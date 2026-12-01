@@ -116,6 +116,7 @@ SDL key-repeat is ignored while `key_dest == key_game`. Named keys include `TAB`
 | `-data <folder>` | Sets `data` cvar (game asset directory) |
 | `-connect <host[:port]>` | Sets `connect` cvar (remote server address) |
 | `-config <path>` | Sets `config` cvar (generated config path) |
+| `-setup` | Opens the first-run setup even when a Warcraft III folder is remembered, to choose another ([first-run setup](../first-run-setup.md)) |
 | `-vid_modes` | Sets session cvar `vid_modes` to `"1"`; logs SDL display modes during renderer startup |
 | `-tft` | Sets `fs_expansion` to `"1"` (TFT skin/data edition; expose mounted TFT MPQs) |
 | `-roc` | Sets `fs_expansion` to `"0"` (RoC skin/data edition; hide `War3x*` archives from lookup) |

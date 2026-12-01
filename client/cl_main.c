@@ -1352,12 +1352,11 @@ static void CL_RendererPlaySoundAt(cstring_t path, vec3_t const *origin, float v
     S_PlaySoundPacket(path, origin, origin != NULL, CHAN_AUTO, volume, 1.0f, 0.0f);
 }
 
-void CL_Init(void) {
+/* The renderer comes up once: by the first-run setup (cl_setup.c) when it runs, otherwise here from CL_Init. */
+static bool cl_renderer_ready;
+void CL_InitRenderer(void) {
     videoMode_t mode;
-
-    CON_printf("OpenWarcraft3 v0.1");
-    fprintf(stderr, "Console initialized.\n");
-
+    if (cl_renderer_ready) return;
     re = R_GetAPI((refImport_t) {
         .MemAlloc = MemAlloc,
         .MemFree = MemFree,
@@ -1371,11 +1370,20 @@ void CL_Init(void) {
         .PlaySoundAt = CL_RendererPlaySoundAt,
         .error = CON_printf,
     });
-
-    Cmd_AddCommand("vid_apply", CL_VideoApply_f);
-    
     mode = CL_VideoMode();
     re.Init(mode.width, mode.height);
+    cl_renderer_ready = true;
+}
+
+void CL_Init(void) {
+    videoMode_t mode;
+
+    CON_printf("OpenWarcraft3 v0.1");
+    fprintf(stderr, "Console initialized.\n");
+
+    Cmd_AddCommand("vid_apply", CL_VideoApply_f);
+    (void)mode;
+    CL_InitRenderer(); /* already up when the first-run setup ran */
     CL_CanvasInit();
     
     S_Init();
@@ -1442,7 +1450,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("quit", CL_Quit_f);
     Cmd_AddCommand("disconnect", CL_Disconnect_f);
-    Cmd_AddCommand("screenshot", CL_Screenshot_f);
+    if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     Cmd_AddCommand("menu_restart", CL_MenuRestart_f);
 
     CON_Init();

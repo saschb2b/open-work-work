@@ -10,6 +10,13 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   starts with its terrain, buildings, units and setup dialogs, and spawns, bounties and hero stats follow the map's
   script. Reforged frame UI, skins and the abilities and units only newer data has stay missing; the map's
   observer slots cannot be taken. Saves from earlier builds no longer load (save version 156).
+- **No terminal needed to start.** On the first start the game finds your Warcraft III files by itself: Battle.net
+  installs, Wine, Lutris, Bottles, Heroic and Steam prefixes, your home folder, SD cards and USB drives. Pick the
+  one you want and press Play. You can also choose a folder or drop it onto the window, or browse to it inside
+  the game, which is how Steam Deck Game Mode does it. It looks like Warcraft III's own menus, drawn with the art of
+  the install it found. It works with mouse, keyboard or controller. If you point it at Reforged, a folder without
+  the game files or a damaged copy, it says exactly what's missing. Your choice is remembered, and The Frozen
+  Throne starts when it's there.
 - **LAN games work across Linux, Windows and the Steam Deck, like the original.** A player who joins without the
   host's map downloads it in the lobby, and the lobby chat shows the progress. The host's Start button stays off
   until everyone has the map. Downloaded maps go to your own `Maps/Download` folder, and maps you put in

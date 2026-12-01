@@ -158,11 +158,7 @@ struct client_static {
 
 // cl_main.c
 void CL_Connect(cstring_t host, unsigned short port);
-/* LAN map transfer, joiner side (cl_mapxfer.c). */
-void CL_MapTransferLobby(cstring_t map_path);
-void CL_MapTransferFrame(void);
-bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg);
-void CL_MapTransferReset(void);
+#include "cl_session.h" /* LAN map transfer and first-run setup */
 void CL_RequestMenuReturn(void);
 void CL_Disconnect(cstring_t reason, bool notify);
 void CL_SetMenuBindings(void);

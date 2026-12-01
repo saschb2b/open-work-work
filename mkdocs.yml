@@ -28,6 +28,7 @@ theme:
 nav:
   - Home: index.md
   - Reading Map: reading-map.md
+  - First-Run Setup: first-run-setup.md
   - Games:
     - Warcraft III:
       - Overview: games/warcraft-3/readme.md
