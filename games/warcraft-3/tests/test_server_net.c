@@ -2613,24 +2613,240 @@ TEST(netchan, lossless_streams_too_large_for_one_packet_go_as_two) {
     free(peer);
 }
 
+/* Every datagram a test transmits, kept in send order so the test can drop, reorder or repeat them on delivery. */
+#define WIRE_MAX_DATAGRAMS 256 // datagrams; every fragment of a largest packet and a reliable one, or of two 100 KB
+static struct {
+    uint32_t count, oversized; // datagrams kept; datagrams over NETCHAN_DATAGRAM_SIZE (or past capacity), not kept
+    uint32_t size[WIRE_MAX_DATAGRAMS];
+    uint8_t data[WIRE_MAX_DATAGRAMS][NETCHAN_DATAGRAM_SIZE];
+} wire;
+
+static void wire_hook(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
+    (void)netsrc; (void)to;
+    if ((uint32_t)length > NETCHAN_DATAGRAM_SIZE || wire.count == WIRE_MAX_DATAGRAMS) {
+        wire.oversized++;
+        return;
+    }
+    memcpy(wire.data[wire.count], data, (size_t)length);
+    wire.size[wire.count++] = (uint32_t)length;
+}
+
+/* Send everything queued on chan onto the wire; returns how many datagrams that took. */
+static uint32_t wire_transmit(struct netchan *chan) {
+    uint32_t const first = wire.count;
+    NET_SetPacketHook(wire_hook);
+    Netchan_Transmit(NS_SERVER, chan);
+    NET_SetPacketHook(NULL);
+    return wire.count - first;
+}
+
+/* Hand datagram i to chan as the socket would; true when it completed a packet, which msg then holds. */
+static bool wire_deliver(struct netchan *chan, uint32_t i, sizeBuf_t *msg) {
+    static uint8_t buf[MAX_MSGLEN];
+    memcpy(buf, wire.data[i], wire.size[i]);
+    *msg = (sizeBuf_t){ .data = buf, .maxsize = sizeof(buf), .cursize = wire.size[i] };
+    return Netchan_Process(chan, msg);
+}
+
+/* True for a sequenced datagram that is one fragment of a larger packet (an out-of-band one starts with -1). */
+static bool is_fragment(void const *datagram, uint32_t length) {
+    uint32_t sequence = 0;
+    if (length >= sizeof(sequence)) memcpy(&sequence, datagram, sizeof(sequence));
+    return sequence != (uint32_t)-1 && sequence & NETCHAN_FRAGMENT_BIT;
+}
+
+static bool wire_is_fragment(uint32_t i) { return is_fragment(wire.data[i], wire.size[i]); }
+
+/* Payload bytes that differ at every fragment boundary and between seeds, so a misplaced fragment shows. */
+static uint8_t pattern_byte(uint32_t i, uint32_t seed) { return (uint8_t)((i + seed) * 131 + (i >> 9)); }
+
+static void fill_message(struct netchan *chan, uint32_t size, uint32_t seed) {
+    uint8_t *data = SZ_GetSpace(&chan->message, size);
+    FOR_LOOP(i, size) data[i] = pattern_byte(i, seed);
+}
+
+/* True when the accepted msg holds exactly the size bytes fill_message wrote with seed. */
+static bool message_matches(sizeBuf_t const *msg, uint32_t size, uint32_t seed) {
+    if (msg->cursize - msg->readcount != size) return false;
+    FOR_LOOP(i, size) if (msg->data[msg->readcount + i] != pattern_byte(i, seed)) return false;
+    return true;
+}
+
 /* The unreliable message (a snapshot) is never dropped to make room for the reliable stream: the reliable message
- * waits for the next packet, which goes straight after. */
+ * waits for the next packet, which goes straight after. Both packets are larger than a datagram, so both go as
+ * fragments, and the reliable bit of the second survives reassembly. */
 TEST(netchan, snapshot_is_never_dropped_for_the_reliable_stream) {
-    testPeer_t *peer = test_peer_create();
-    T_NOT_NULL(peer);
-    if (!peer) return;
+    testPeer_t *peer = test_peer_create(), *client = test_peer_create();
+    uint32_t packets = 0, size[2] = { 0 }, first[2] = { 0 };
+    sizeBuf_t msg;
+    T_NOT_NULL(peer); T_NOT_NULL(client);
+    if (!peer || !client) { free(peer); free(client); return; }
     memset(SZ_GetSpace(Netchan_Reliable(&peer->chan), 12 * 1024), 0xA1, 12 * 1024);
     memset(SZ_GetSpace(&peer->chan.message, MAX_MSGLEN - 6 * 1024), 0xB2, MAX_MSGLEN - 6 * 1024);
-    memset(&captured, 0, sizeof(captured));
-    NET_SetPacketHook(capture_hook);
-    Netchan_Transmit(NS_SERVER, &peer->chan);
-    NET_SetPacketHook(NULL);
-    T_EQ(captured.count, 2);
-    T_EQ(captured.size[0], NETCHAN_HEADER_SIZE + MAX_MSGLEN - 6 * 1024); T_EQ(captured.data[0][NETCHAN_HEADER_SIZE], 0xB2);
-    T_EQ(captured.size[1], NETCHAN_HEADER_SIZE + 12 * 1024); T_EQ(captured.data[1][NETCHAN_HEADER_SIZE], 0xA1);
+    wire.count = wire.oversized = 0;
+    wire_transmit(&peer->chan);
+    T_EQ(wire.oversized, 0);
+    FOR_LOOP(i, wire.count) {
+        if (!wire_deliver(&client->chan, i, &msg)) continue;
+        if (packets < 2) size[packets] = msg.cursize, first[packets] = msg.data[msg.readcount];
+        packets++;
+    }
+    T_EQ(packets, 2);
+    T_EQ(size[0], NETCHAN_HEADER_SIZE + MAX_MSGLEN - 6 * 1024); T_EQ(first[0], 0xB2);
+    T_EQ(size[1], NETCHAN_HEADER_SIZE + 12 * 1024); T_EQ(first[1], 0xA1);
+    T_EQ(client->chan.incoming_reliable_sequence, 1);
     T_EQ(peer->chan.unreliable_sequence, 1);
     T_EQ(peer->chan.last_reliable_sequence, 2);
-    free(peer);
+    free(peer); free(client);
+}
+
+/* A 100 KB packet, the full snapshot of a LAN game with hundreds of units, leaves as fragments of at most
+ * NETCHAN_DATAGRAM_SIZE bytes and arrives byte for byte, handed on only with its last fragment. It used to leave as
+ * one datagram, which sendto refused (EMSGSIZE). */
+TEST(netchan, large_packet_goes_as_small_fragments_and_reassembles_exactly) {
+    enum { SIZE = 100 * 1024 };
+    testPeer_t *server = test_peer_create(), *client = test_peer_create();
+    uint32_t completed = 0;
+    sizeBuf_t msg;
+    T_NOT_NULL(server); T_NOT_NULL(client);
+    if (!server || !client) { free(server); free(client); return; }
+    wire.count = wire.oversized = 0;
+    fill_message(&server->chan, SIZE, 1);
+    T_EQ(wire_transmit(&server->chan), (SIZE + NETCHAN_FRAGMENT_SIZE - 1) / NETCHAN_FRAGMENT_SIZE);
+    T_EQ(wire.oversized, 0);
+    FOR_LOOP(i, wire.count) {
+        T_ASSERT(wire_is_fragment(i));
+        bool const done = wire_deliver(&client->chan, i, &msg);
+        T_EQ(done, i + 1 == wire.count);
+        if (!done) continue;
+        completed++;
+        T_ASSERT(message_matches(&msg, SIZE, 1));
+    }
+    T_EQ(completed, 1);
+    T_EQ(client->chan.incoming_sequence, 1);
+    T_ASSERT(client->chan.ack_owed);
+    free(server); free(client);
+}
+
+/* Losing one fragment loses its packet and nothing else: the packet with the hole is never handed on, the next one
+ * arrives whole and counts the lost one as dropped, and the lost fragment arriving late is stale. */
+TEST(netchan, lost_fragment_drops_only_its_packet) {
+    enum { SIZE = 100 * 1024 };
+    testPeer_t *server = test_peer_create(), *client = test_peer_create();
+    uint32_t accepted = 0;
+    sizeBuf_t msg;
+    T_NOT_NULL(server); T_NOT_NULL(client);
+    if (!server || !client) { free(server); free(client); return; }
+    wire.count = wire.oversized = 0;
+    fill_message(&server->chan, SIZE, 1);
+    uint32_t const first = wire_transmit(&server->chan), lost = first / 2;
+    fill_message(&server->chan, SIZE, 2);
+    T_EQ(wire_transmit(&server->chan), first);
+    T_ASSERT(first > 2);
+    if (first <= 2) { free(server); free(client); return; }
+    FOR_LOOP(i, wire.count) {
+        if (i == lost || !wire_deliver(&client->chan, i, &msg)) continue;
+        accepted++;
+        T_ASSERT(message_matches(&msg, SIZE, 2));
+    }
+    T_EQ(accepted, 1);
+    T_EQ(client->chan.incoming_sequence, 2);
+    T_EQ(client->chan.dropped, 1);
+    T_ASSERT(!wire_deliver(&client->chan, lost, &msg));
+    free(server); free(client);
+}
+
+/* Fragments that overtake each other and arrive twice still make one exact packet. A repeated fragment is not
+ * counted twice, and a fragment of an older packet that turns up in the middle neither disturbs the newer packet
+ * nor restarts the older one. */
+TEST(netchan, reordered_and_duplicated_fragments_reassemble_once) {
+    enum { SIZE = 100 * 1024 };
+    testPeer_t *server = test_peer_create(), *client = test_peer_create();
+    uint32_t completed = 0;
+    sizeBuf_t msg;
+    T_NOT_NULL(server); T_NOT_NULL(client);
+    if (!server || !client) { free(server); free(client); return; }
+    wire.count = wire.oversized = 0;
+    fill_message(&server->chan, SIZE, 1);
+    uint32_t const first = wire_transmit(&server->chan);
+    fill_message(&server->chan, SIZE, 2);
+    T_EQ(wire_transmit(&server->chan), first);
+    T_ASSERT(first > 2);
+    if (first <= 2) { free(server); free(client); return; }
+    T_ASSERT(!wire_deliver(&client->chan, first - 1, &msg)); /* packet 1 begins with its last fragment... */
+    for (uint32_t i = wire.count; i-- > first;) { /* ...then packet 2 arrives backwards, every fragment twice */
+        if (wire_deliver(&client->chan, i, &msg)) {
+            completed++;
+            T_EQ(i, first);
+            T_ASSERT(message_matches(&msg, SIZE, 2));
+        }
+        T_ASSERT(!wire_deliver(&client->chan, i, &msg));
+        if (i == first + (wire.count - first) / 2) T_ASSERT(!wire_deliver(&client->chan, 0, &msg));
+    }
+    T_EQ(completed, 1);
+    T_EQ(client->chan.incoming_sequence, 2);
+    FOR_LOOP(i, first) T_ASSERT(!wire_deliver(&client->chan, i, &msg)); /* the rest of packet 1 is stale now */
+    free(server); free(client);
+}
+
+/* A packet of exactly NETCHAN_DATAGRAM_SIZE bytes goes whole, without a fragment header. One byte more goes as a full
+ * fragment and one carrying the remainder; a payload of exactly two fragments needs no empty third one. */
+TEST(netchan, packets_around_the_datagram_size) {
+    enum { WHOLE = NETCHAN_DATAGRAM_SIZE - NETCHAN_HEADER_SIZE, TWO = 2 * NETCHAN_FRAGMENT_SIZE };
+    testPeer_t *server = test_peer_create(), *client = test_peer_create();
+    sizeBuf_t msg;
+    T_NOT_NULL(server); T_NOT_NULL(client);
+    if (!server || !client) { free(server); free(client); return; }
+    wire.count = wire.oversized = 0;
+    fill_message(&server->chan, WHOLE, 3);
+    T_EQ(wire_transmit(&server->chan), 1);
+    T_EQ(wire.size[0], NETCHAN_DATAGRAM_SIZE); T_ASSERT(!wire_is_fragment(0));
+    T_ASSERT(wire_deliver(&client->chan, 0, &msg)); T_ASSERT(message_matches(&msg, WHOLE, 3));
+    fill_message(&server->chan, WHOLE + 1, 4);
+    T_EQ(wire_transmit(&server->chan), 2);
+    T_EQ(wire.size[1], NETCHAN_DATAGRAM_SIZE); T_ASSERT(wire_is_fragment(1));
+    T_EQ(wire.size[2], NETCHAN_FRAGMENT_HEADER_SIZE + WHOLE + 1 - NETCHAN_FRAGMENT_SIZE); T_ASSERT(wire_is_fragment(2));
+    T_ASSERT(!wire_deliver(&client->chan, 1, &msg));
+    T_ASSERT(wire_deliver(&client->chan, 2, &msg)); T_ASSERT(message_matches(&msg, WHOLE + 1, 4));
+    fill_message(&server->chan, TWO, 5);
+    T_EQ(wire_transmit(&server->chan), 2);
+    T_EQ(wire.size[3], NETCHAN_DATAGRAM_SIZE); T_EQ(wire.size[4], NETCHAN_DATAGRAM_SIZE);
+    T_ASSERT(!wire_deliver(&client->chan, 3, &msg));
+    T_ASSERT(wire_deliver(&client->chan, 4, &msg)); T_ASSERT(message_matches(&msg, TWO, 5));
+    T_EQ(client->chan.incoming_sequence, 3); T_EQ(wire.oversized, 0);
+    free(server); free(client);
+}
+
+/* The 100 KB packet through the real UDP sockets on 127.0.0.1 (NET_SendUDPPacket, NET_GetUDPPacket): every datagram
+ * fits, so sendto no longer fails with EMSGSIZE, and the receiving channel puts the packet back together. */
+TEST(netchan, fragments_cross_a_real_udp_socket) {
+    enum { SIZE = 100 * 1024, FRAGMENTS = (SIZE + NETCHAN_FRAGMENT_SIZE - 1) / NETCHAN_FRAGMENT_SIZE };
+    testPeer_t *server = test_peer_create(), *client = test_peer_create();
+    static uint8_t buf[MAX_MSGLEN];
+    sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf) };
+    netadr_t from;
+    bool done = false;
+    T_NOT_NULL(server); T_NOT_NULL(client);
+    if (!server || !client) { free(server); free(client); return; }
+    T_ASSERT(bind_server_socket(PORT_SERVER + 60));
+    T_ASSERT(NET_StringToAdr("127.0.0.1", PORT_SERVER + 60, &client->chan.remote_address));
+    NET_ClearLoopPackets(NS_SERVER);
+    fill_message(&client->chan, SIZE, 6);
+    T_EQ(Netchan_Transmit(NS_CLIENT, &client->chan), SIZE + FRAGMENTS * NETCHAN_FRAGMENT_HEADER_SIZE);
+    T_EQ(client->chan.unreliable_sequence, 1);
+    for (uint32_t idle = 0; !done && idle < 500;) {
+        int const bytes = NET_GetPacket(NS_SERVER, &from, &msg);
+        if (!bytes) {
+            idle++, usleep(1000);
+            continue;
+        }
+        T_EQ(from.type, NA_IP); T_ASSERT(bytes <= NETCHAN_DATAGRAM_SIZE);
+        done = Netchan_Process(&server->chan, &msg);
+    }
+    T_ASSERT(done);
+    T_ASSERT(message_matches(&msg, SIZE, 6));
+    NET_Config(false);
+    free(server); free(client);
 }
 
 /* ---------------------------------------------------------------------------
@@ -2656,7 +2872,7 @@ static struct {
     char names[CS_MAX_NAMES / ENT_NAMES_PER_CS][MAX_PATHLEN];
     uint32_t names_set;
     bool got_frame[SIM_FRAME_HISTORY];
-    uint32_t frames_received, full_frames, bad_bases, dropped_by_netchan, largest_server_packet;
+    uint32_t frames_received, full_frames, bad_bases, dropped_by_netchan, largest_server_packet, server_fragments;
 } sim;
 
 static uint32_t sim_random(void) { sim.seed = sim.seed * 1664525u + 1013904223u; return sim.seed >> 8; }
@@ -2667,6 +2883,7 @@ static void sim_send_hook(NETSOURCE netsrc, int length, void const *data, netadr
     (void)to;
     sim.sent++;
     if (!to_server) sim.server_bytes += length, sim.largest_server_packet = MAX(sim.largest_server_packet, (uint32_t)length);
+    if (!to_server && is_fragment(data, (uint32_t)length)) sim.server_fragments++;
     if (sim_random() % 100 < sim.loss_percent) { sim.lost++; return; }
     FOR_LOOP(i, SIM_MAX_PACKETS) {
         simPacket_t *slot = &sim.packets[i];
@@ -2864,8 +3081,37 @@ TEST(server_net, overflowed_frame_is_not_sent_or_used_as_delta_base) {
     sim_end();
 }
 
+/* A snapshot whose packet the transport refused (here the socket is closed; before fragments, sendto refused every
+ * full snapshot of a big game) is not recorded as sent, so not even an acknowledgement of that sequence could make it
+ * a delta base. It used to be recorded like a frame that went out. The next frame that does go out is recorded. */
+TEST(server_net, unsent_frame_is_not_recorded_as_a_delta_base) {
+    client_t *client = &svs.clients[0];
+    size_t const ring = sizeof(client->sent_frames) / sizeof(*client->sent_frames);
+    sim_begin(4, 0, "0");
+    sim_spawn_units(4);
+    NET_SetPacketHook(NULL);
+    NET_Config(false); /* real routing without a socket: the send fails */
+    sim_server_tick();
+    T_EQ(client->netchan.outgoing_sequence, 1);
+    T_EQ(client->netchan.unreliable_sequence, 0);
+    T_ASSERT(client->sent_frames[1 % ring].sequence != 1);
+    client->netchan.incoming_acknowledged = 1;
+    SV_AcknowledgeFrames(client);
+    T_EQ(client->lastframe, (uint32_t)-1);
+    NET_SetPacketHook(sim_send_hook);
+    sim_server_tick();
+    T_EQ(client->netchan.unreliable_sequence, 2);
+    T_EQ(client->sent_frames[2 % ring].sequence, 2);
+    sim_run_until(1000, false);
+    T_ASSERT(sim.frames_received > 0);
+    T_EQ(client->lastframe, sv.framenum);
+    T_EQ(sim.bad_bases, 0);
+    sim_end();
+}
+
 /* A startup reply shares its datagram with any reliable message (live configstrings) due in the same packet; the
- * two together, with the netchan header, must stay within BZ_SIGNON_SIZE. */
+ * two together, with the netchan header, must stay within BZ_SIGNON_SIZE. Every datagram is that small since
+ * protocol 28, so the check is that the netchan never had to fragment the reply. */
 TEST(server_net, udp_signon_reply_and_reliable_stream_fit_one_datagram) {
     client_t *client = &svs.clients[0];
     char value[MAX_PATHLEN];
@@ -2880,6 +3126,7 @@ TEST(server_net, udp_signon_reply_and_reliable_stream_fit_one_datagram) {
     sim_command(client, "configstrings");
     T_ASSERT(sim.sent > 0);
     T_ASSERT(sim.largest_server_packet <= BZ_SIGNON_SIZE);
+    T_EQ(sim.server_fragments, 0);
     sim_end();
 }
 
@@ -2928,7 +3175,7 @@ TEST(stress_net, every_unit_name_survives_map_start_over_lossy_modem) {
     T_EQ(sim.bad_bases, 0);
     T_ASSERT(sim.lost > 0); /* the link really was lossy */
     T_ASSERT(done_ms < 60000);
-    printf("[STRESS] %u names over a %u%% lossy 33.6 kbps link: complete after %u ms (%u packets sent, %u lost, %u dropped as stale)\n",
+    printf("[STRESS] %u names over a %u%% lossy 33.6 kbps link: complete after %u ms (%u packets sent, %u lost, %u stale or partial)\n",
            (unsigned)CS_MAX_NAMES, MODEM_LOSS_PERCENT, (unsigned)done_ms, (unsigned)sim.sent, (unsigned)sim.lost,
            (unsigned)sim.dropped_by_netchan);
     sim_end();
@@ -2956,7 +3203,7 @@ TEST(stress_net, mass_spawn_deltas_stay_decodable_over_lossy_modem) {
     T_ASSERT(sim.lost > 0);
     /* sv_rate bounds the modem's load: everything sent fits the link (plus the last in-flight snapshot). */
     T_ASSERT(sim.server_bytes <= (uint64_t)MODEM_BYTES_PER_SEC * (SECONDS + 1) + 64 * 1024);
-    printf("[STRESS] %u units over %us on a %u%% lossy 33.6 kbps link: %u snapshots delivered (%u full), %u bytes sent, %u lost, %u dropped as stale\n",
+    printf("[STRESS] %u units over %us on a %u%% lossy 33.6 kbps link: %u snapshots delivered (%u full), %u bytes sent, %u lost, %u stale or partial\n",
            (unsigned)UNITS, (unsigned)SECONDS, MODEM_LOSS_PERCENT, (unsigned)sim.frames_received, (unsigned)sim.full_frames,
            (unsigned)sim.server_bytes, (unsigned)sim.lost, (unsigned)sim.dropped_by_netchan);
     sim_end();
