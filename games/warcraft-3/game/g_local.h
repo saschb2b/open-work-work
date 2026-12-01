@@ -1722,7 +1722,7 @@ typedef struct shopStockItem_s {
     X(3, POLYMORPH, polymorph, Polymorph, polymorph_t, LIFECYCLE_POOL_CAP, polymorph_fields) \
     X(4, RAVEN, raven, Raven, raven_t, LIFECYCLE_POOL_CAP, raven_fields) \
     X(5, ENSNARE, ensnare, Ensnare, ensnare_t, LIFECYCLE_POOL_CAP, ensnare_fields) \
-    X(6, ARTILLERY, artillery, Artillery, artillery_t, PER_ENTITY_POOL_CAP, artillery_fields) \
+    X(6, ARTILLERY, artillery, Artillery, artillery_t, LIFECYCLE_POOL_CAP, artillery_fields) \
     X(7, SLEEP, sleep, Sleep, sleep_t, LIFECYCLE_POOL_CAP, sleep_fields) \
     X(8, RALLY, rally, Rally, rally_t, LIFECYCLE_POOL_CAP, rally_fields) \
     X(9, SACRIFICE, sacrifice, Sacrifice, sacrifice_t, LIFECYCLE_POOL_CAP, sacrifice_fields) \
@@ -1739,12 +1739,12 @@ typedef struct shopStockItem_s {
     X(20, CARGO, cargo, Cargo, cargo_t, LIFECYCLE_POOL_CAP, cargo_fields) \
     X(21, SOULTRAP, soultrap, SoulTrap, soulTrap_t, LIFECYCLE_POOL_CAP, soultrap_fields) \
     X(22, RESEARCH, research, Research, research_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(23, FOOD, food, Food, food_t, PER_ENTITY_POOL_CAP, scalar_pool_fields) \
+    X(23, FOOD, food, Food, food_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(24, STOCK, stock, Stock, stock_t, LIFECYCLE_POOL_CAP, stock_fields) \
     X(25, CHANNEL, channel, Channel, channel_t, LIFECYCLE_POOL_CAP, channel_fields) \
     X(26, DESTRUCTABLE, destructable, Destructable, destructable_t, DESTRUCTABLE_POOL_CAP, destructable_fields) \
     X(27, CONSTRUCTION, construction, Construction, construction_t, LIFECYCLE_POOL_CAP, construction_fields) \
-    X(28, ITEM, item, Item, item_t, PER_ENTITY_POOL_CAP, item_fields) \
+    X(28, ITEM, item, Item, item_t, LIFECYCLE_POOL_CAP, item_fields) \
     X(29, PILLAGE, pillage, Pillage, pillage_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(30, CARRION_WAVE, carrion_wave, CarrionWave, carrionWave_t, LIFECYCLE_POOL_CAP, carrion_wave_fields) \
     X(31, IMPALE_WAVE, impale_wave, ImpaleWave, impaleWave_t, LIFECYCLE_POOL_CAP, impale_wave_fields) \
@@ -4614,11 +4614,11 @@ extern struct level_locals level;
 /* Most pools peak in the hundreds across the retail campaigns (measured with
  * G_PoolsReportPeaks). Map-placed destructables each own a persistent record
  * and peak near 5,000 (NightElf04, UndeadX01), so that pool is sized separately. */
-#define DESTRUCTABLE_POOL_CAP 8192
-#define LIFECYCLE_POOL_CAP 2048
-/* Records that every unit, splash missile or item owns (food ledger, artillery, item): one per edict at most, so
- * they can never run out before edicts do. 2048 food records stopped spawn maps after about two thousand units. */
-#define PER_ENTITY_POOL_CAP MAX_ENTITIES
+/* Component pools grow in chunks on demand (g_pool.c), so their caps cost no memory until used. One record per
+ * edict means a pool can never run out before edicts do: fixed caps of 2048 stopped spawn maps once that many units
+ * had a food ledger or Shadowmeld. */
+#define DESTRUCTABLE_POOL_CAP MAX_ENTITIES
+#define LIFECYCLE_POOL_CAP MAX_ENTITIES
 /* Edicts left when G_Spawn starts reclaiming finished special effects (g_effects.c). */
 #define G_EDICT_RECLAIM_HEADROOM 1024
 void G_PoolsReset(void);

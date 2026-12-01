@@ -28,7 +28,7 @@ Measured with the stress map below on a Ryzen laptop, release build, host render
 
 | Problem | Before | Now |
 |---|---|---|
-| Per-unit record pools (food ledger, artillery, item) held 2,048 each | The game stopped with "WC3 pool food exhausted" after about 2,000 units | One record per edict (`PER_ENTITY_POOL_CAP`), so they can't run out before edicts do |
+| Per-unit record pools (food ledger, Shadowmeld, artillery, item, …) were fixed arrays of 2,048 | The game stopped with "WC3 pool food exhausted" after about 2,000 units, or "shadowmeld exhausted" with 2,000 archers | Every pool grows in chunks of 256 on demand, up to one record per edict (`g_pool.c`), so none runs out before edicts do and unused capacity costs nothing |
 | The area index (`SV_AreaEdicts`) was a 64-leaf tree; everything crossing a split, including about 4,500 trees on Lost Temple, sat in inner nodes every query walked | 21% of all CPU at 1,700 units; 43 ms simulation frame at 2,000 units | Loose uniform grid, 128-unit cells (`server/sv_world.c`); 23 ms at 2,000 units |
 | Snapshot merge sentinel `HIGH_NUMBER` was 9999 while edicts go to 16,000 | A snapshot with an entity numbered above 9999 hung or crashed the host | `INT_MAX`, with a static assert |
 | Point orders took one of 256 ring waypoints each | A wave wrapped the ring; attack-moving units walked to another order's destination | Orders to the identical spot share a waypoint (`Waypoint_addShared`); the ring holds 1,024 (saves made with 256 keep 256) |
@@ -38,8 +38,8 @@ Measured with the stress map below on a Ryzen laptop, release build, host render
 | A finished special effect that the script never destroyed (GUI maps leak one per death) kept its edict | About 10,000 deaths in, `G_Spawn` ran out of edicts and units silently stopped spawning | Near the limit (1,024 edicts left) finished effects are freed (`G_ReclaimFinishedEffects`); `DestroyEffect` ignores anything that is not an effect, so a stale handle can't remove a unit |
 | Registrations on a specific unit stayed until `DestroyTrigger` | The 16,384-slot handler table filled up, then a NULL registration crashed `TriggerRegisterUnitEvent` | Freeing a unit's edict retires its registrations, and every register native checks for a full table |
 
-Snapshots that don't fit one UDP datagram are split into packets of at most about 1,400 bytes; see
-[the network architecture](../../architecture/network.md).
+| Snapshots held 1,024 entities, and your own units outranked everything wherever they stood | With 1,600 of your own footmen at home, the enemies on screen dropped out of your snapshots and vanished | 2,048 entities; on-screen entities rank first, then your own units elsewhere, then minimap contacts (`server/sv_ents.c`). The entity ring keeps its size; a delta base it has overwritten gets a full frame |
+| A snapshot went out as one UDP datagram | Above about 64 KB (9 KB on macOS) `sendto` failed and the joined player froze | Packets over 1,400 bytes travel as fragments (protocol 28, [network architecture](../../architecture/network.md)) |
 
 ## Measuring it
 
@@ -82,7 +82,11 @@ Measured or read from the code, not fixed yet, roughly by how much they cost:
 - **Fog of war** reveals a disk per unit per viewer every frame (about 5% of host CPU at 2,000 units).
 - **Line Tower Wars mazes.** Every tower that starts, finishes or dies rebakes the whole pathing map and drops every
   cached flow field.
-- **Snapshots carry at most 1,024 entities per client.** Beyond that, the farthest trees, doodads and effects drop
-  out first.
+- **Snapshots carry at most 2,048 entities per client.** A battle with more on screen than that drops the farthest.
+  More needs a bigger `MAX_MSGLEN` (several client stack buffers have that size) or a compact minimap-contact stream.
+- **Dense crowds.** Thousands of units jammed in one spot make each collision query return its 256-entity maximum
+  (`SV_AreaEdicts: MAXCOUNT`), and the entity pass grows past the 100 ms tick at about 2,700 units.
+- **One thread.** Simulation, snapshots and rendering share one core (`common/main.c`); the server/render overlap
+  (`com_server_worker`) is compiled out until archive reads and cvars are thread-safe.
 - **Sound entity numbers** are packed into 13 bits, so sounds on entities numbered 8192 and above get the wrong
   origin.

@@ -120,7 +120,8 @@ TEST(wc3_long_game, a_freed_unit_takes_its_event_registrations_along) {
     T_EQ(live, 0u);
 }
 
-/* Every unit owns a food ledger; 2048 of them used to abort the game ("WC3 pool food exhausted"). */
+/* Every unit owns a food ledger, every archer a Shadowmeld record; 2048 of either used to abort the game
+ * ("WC3 pool food exhausted", "WC3 pool shadowmeld exhausted"). */
 TEST(wc3_long_game, per_unit_records_never_run_out_before_edicts) {
     edict_t *units[3000];
     uint32_t made = 0;
@@ -130,6 +131,7 @@ TEST(wc3_long_game, per_unit_records_never_run_out_before_edicts) {
         units[i] = G_Spawn();
         if (!units[i]) break;
         T_NOT_NULL(G_AddFood(units[i]));
+        T_NOT_NULL(G_AddShadowMeld(units[i])); /* every Night Elf archer has one */
         made++;
     }
     T_EQ(made, 3000u);

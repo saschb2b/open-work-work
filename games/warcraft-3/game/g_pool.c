@@ -11,51 +11,64 @@
 #define POISON_RELEASED(slot) ((void)0)
 #endif
 
-/* Fixed typed storage. Slot zero is reserved, so a zero free index means exhaustion. */
+/* Typed storage that grows in chunks of POOL_CHUNK records, allocated on first use and kept for later maps, up to
+ * POOL_CAP. Records never move, so edicts and component lists keep direct pointers. Slot zero is reserved, so a zero
+ * free index means "none". Fixed arrays of 2048 used to stop spawn maps once that many units had food or Shadowmeld
+ * (docs/games/warcraft-3/long-spawn-games.md); every pool may now hold one record per edict. */
+#define POOL_CHUNK 256
 #define DEFINE_STORAGE(member, Name, type, POOL_CAP) \
-static struct { type data; uint16_t next; bool live; } member##_slots[POOL_CAP]; \
+_Static_assert((POOL_CAP) <= UINT16_MAX, #member " slot indices are 16-bit"); \
+typedef struct { type data; uint16_t next, index; bool live; } member##_slot_t; \
+static member##_slot_t *member##_chunks[((POOL_CAP) + POOL_CHUNK - 1) / POOL_CHUNK]; \
+static uint32_t member##_used; /* slots handed out so far, slot zero included */ \
 static uint16_t member##_free; \
-static bool member##_ready; \
 static uint16_t member##_live, member##_peak; \
 static type *Alloc##Name(void) { \
-    if (!member##_ready) { \
-        member##_free = 1; \
-        for (uint16_t i = 1; i < POOL_CAP - 1; i++) member##_slots[i].next = i + 1; \
-        member##_ready = true; \
+    member##_slot_t *slot; \
+    uint32_t i = member##_free; \
+    if (i) { \
+        member##_free = member##_chunks[i / POOL_CHUNK][i % POOL_CHUNK].next; \
+    } else { \
+        if (!member##_used) member##_used = 1; \
+        i = member##_used; \
+        if (i >= (POOL_CAP)) { \
+            fprintf(stderr, "WC3 pool %s exhausted\n", #member); \
+            gi.error("WC3 pool %s exhausted", #member); \
+            abort(); \
+        } \
+        if (!member##_chunks[i / POOL_CHUNK]) \
+            member##_chunks[i / POOL_CHUNK] = gi.MemAlloc(sizeof(member##_slot_t) * POOL_CHUNK); \
+        member##_used++; \
     } \
-    uint16_t i = member##_free; \
-    if (!i) { \
-        fprintf(stderr, "WC3 pool %s exhausted\n", #member); \
-        gi.error("WC3 pool %s exhausted", #member); \
-        abort(); \
-    } \
-    member##_free = member##_slots[i].next; \
-    memset(&member##_slots[i], 0, sizeof(member##_slots[i])); \
-    member##_slots[i].live = true; \
+    slot = &member##_chunks[i / POOL_CHUNK][i % POOL_CHUNK]; \
+    memset(slot, 0, sizeof(*slot)); \
+    slot->index = (uint16_t)i; \
+    slot->live = true; \
     if (++member##_live > member##_peak) member##_peak = member##_live; \
-    return &member##_slots[i].data; \
+    return &slot->data; \
 } \
 static void Release##Name(void *record) { \
-    uint16_t i = (uint16_t)(((unsigned char *)record - (unsigned char *)member##_slots) / sizeof(member##_slots[0])); \
-    assert(i > 0 && i < POOL_CAP && member##_slots[i].live); \
-    POISON_RELEASED(member##_slots[i]); \
-    member##_slots[i].live = false; \
+    member##_slot_t *slot = (member##_slot_t *)((unsigned char *)record - offsetof(member##_slot_t, data)); \
+    uint16_t const i = slot->index; \
+    assert(i > 0 && i < (POOL_CAP) && slot->live); \
+    POISON_RELEASED(*slot); \
+    slot->live = false; \
     member##_live--; \
-    member##_slots[i].next = member##_free; \
+    slot->next = member##_free; \
+    slot->index = i; \
     member##_free = i; \
 } \
 static void Reset##Name(void) { \
-    member##_ready = false; \
     member##_live = member##_peak = 0; \
-    memset(member##_slots, 0, sizeof(member##_slots)); \
+    member##_used = 0; \
     member##_free = 0; \
 } \
 static void Report##Name(void) { \
     if (member##_peak) fprintf(stderr, "WC3 pool peak %s=%u/%d\n", #member, member##_peak, (POOL_CAP) - 1); \
 } \
 static size_t Describe##Name(string_t out, size_t size, size_t used) { \
-    if (used >= size || member##_live * 4 < (POOL_CAP)) return used; \
-    return used + (size_t)snprintf(out + used, size - used, " %s=%u/%d", #member, member##_live, (POOL_CAP) - 1); \
+    if (used >= size || member##_live < 256) return used; \
+    return used + (size_t)snprintf(out + used, size - used, " %s=%u", #member, member##_live); \
 }
 
 /* Per-unit records that per-frame paths read through direct edict pointers. */
