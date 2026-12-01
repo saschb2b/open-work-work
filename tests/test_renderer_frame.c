@@ -86,6 +86,7 @@ static int frame_profile_printf(FILE *stream, cstring_t format, ...) {
 #undef glEnable
 #undef R_ResetShaderBinding
 #define Cvar_Integer frame_integer
+#define Cvar_String frame_cvar
 #undef main
 #define main FrameTestEngineMain
 #define SDL_GetPerformanceFrequency frame_frequency
@@ -97,6 +98,7 @@ static int frame_profile_printf(FILE *stream, cstring_t format, ...) {
 #undef SDL_GetPerformanceFrequency
 #undef main
 #undef Cvar_Integer
+#undef Cvar_String
 #undef SDL_GetPerformanceCounter
 #undef SDL_GetTicks
 #undef SDL_GL_GetSwapInterval

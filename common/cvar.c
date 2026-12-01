@@ -556,6 +556,8 @@ void Cvar_Init(void) {
     Cvar_GetD("sv_rate",          "0",                 0,            "UDP client link in bytes/second; snapshots due while it drains are skipped; 0=unlimited");
     Cvar_GetD("dedicated",        "0",                 0,            "dedicated server mode (no client)");
     Cvar_GetD("com_frame_limit",  "0",                 0,            "exit after N main-loop iterations; 0=disabled");
+    Cvar_GetD("sv_lobby_waiting", "0",                 0,            "LAN lobby players still without the map (the host's Start stays disabled)");
+    Cvar_GetD("com_cmdfile",      "",                  0,            "run this file's lines as console commands once, then delete it (scripted control)");
     Cvar_GetD("com_profile",      "0",                 0,            "log one-second client/server stage timings and gameplay FPS samples");
     Cvar_GetD("com_server_worker","0",                 0,            "allow local server/render overlap in experimental builds");
 #ifdef WC3

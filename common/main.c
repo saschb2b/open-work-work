@@ -540,6 +540,26 @@ static void Com_ProfileFrame(bool enabled, bool async_server, double worker_ms, 
     sample.wait = sample.online = sample.prepare = sample.server = sample.client = sample.server_max = 0; sample.worker = 0.0;
 }
 
+/* Scripted control for agents and LAN tests (tools/lan_pair.py): when com_cmdfile names a file, its lines run as
+ * console commands once and the file is deleted. Writers create it under another name and rename it into place, so
+ * a half-written file is never read. Works the same for native builds and Windows builds under Wine. */
+static void Com_RunCommandFile(void) {
+    cstring_t path = Cvar_String("com_cmdfile", "");
+    char text[4096];
+    size_t length;
+    FILE *file;
+
+    if (!path || !*path || !(file = fopen(path, "rb"))) return;
+    length = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    remove(path);
+    text[length] = '\0';
+    fprintf(stderr, "com_cmdfile: running %u bytes from %s\n", (unsigned)length, path);
+    Cbuf_AddText(text);
+    Cbuf_AddText("\n");
+    Cbuf_Execute();
+}
+
 static void OpenRealm_Frame(void *argument) {
     openrealm_frame_state_t *state = (openrealm_frame_state_t *)argument;
     uint32_t current_time = SDL_GetTicks();
@@ -595,6 +615,9 @@ static void OpenRealm_Frame(void *argument) {
         }
 #endif
     }
+#ifndef __EMSCRIPTEN__
+    Com_RunCommandFile();
+#endif
     Com_ProfileFrame(profile, async_server, worker_ms, start, wait_end, online_end, prepare_end, server_end, profile ? SDL_GetPerformanceCounter() : 0);
     state->previous_time = current_time;
     state->frame_count++;
@@ -709,6 +732,8 @@ int main(int argc, string_t argv[]) {
     if (extra_data_dir && *extra_data_dir) {
         FS_AddDataDirectory(extra_data_dir);
     }
+    /* After the data folders: <home>/Maps holds the user's own maps and those received from LAN hosts. */
+    FS_AddUserMapsDirectory();
 
     if (!data) {
         printf(USAGE);
