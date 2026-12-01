@@ -12,7 +12,6 @@
 #define CL_REJOIN_HEX "0123456789abcdef"
 
 static clRejoin_t cl_rejoin;   /* the game this connection rejoins; game[0] is empty for an ordinary join */
-static UINAME cl_rejoin_name;  /* the name this connection joined with; a rejoin must repeat it */
 static bool cl_rejoin_waiting; /* "new" waits until the map download is done */
 
 static bool CL_RejoinHexId(cstring_t text) {
@@ -92,14 +91,15 @@ void CL_RejoinStore(clRejoin_t const *entry) {
     }
 }
 
-/* svc_rejoin: the host's game id and this player's token, kept with what a later rejoin needs. */
+/* svc_rejoin: the host's game id, this player's token and its name as the host compares it (sanitized there), kept
+ * with the host's address and the map. */
 void CL_ParseRejoin(sizeBuf_t *msg) {
     clRejoin_t entry = { 0 };
 
     MSG_ReadStringN(msg, entry.game, sizeof(entry.game));
     MSG_ReadStringN(msg, entry.token, sizeof(entry.token));
+    MSG_ReadStringN(msg, entry.name, sizeof(entry.name));
     snprintf(entry.host, sizeof(entry.host), "%s", NET_AdrToString(&cls.netchan.remote_address));
-    snprintf(entry.name, sizeof(entry.name), "%s", cl_rejoin_name[0] ? cl_rejoin_name : "Player");
     snprintf(entry.map, sizeof(entry.map), "%s", cl.configstrings[CS_WORLD]);
     CL_RejoinStore(&entry);
 }
@@ -111,13 +111,12 @@ void CL_RejoinSelect(clRejoin_t const *entry) {
     cl_rejoin_waiting = false;
 }
 
-/* The connect request's userinfo. A rejoin sends the game and token with the name it first joined with. */
+/* The connect request's userinfo. A rejoin sends the game and token with the name the host knew it by. */
 void CL_RejoinUserinfo(cstring_t name, string_t out, uint32_t size) {
-    snprintf(cl_rejoin_name, sizeof(cl_rejoin_name), "%s", cl_rejoin.game[0] ? cl_rejoin.name : name);
     if (cl_rejoin.game[0])
-        snprintf(out, size, "\\name\\%s\\game\\%s\\rejoin\\%s", cl_rejoin_name, cl_rejoin.game, cl_rejoin.token);
+        snprintf(out, size, "\\name\\%s\\game\\%s\\rejoin\\%s", cl_rejoin.name, cl_rejoin.game, cl_rejoin.token);
     else
-        snprintf(out, size, "\\name\\%s", cl_rejoin_name);
+        snprintf(out, size, "\\name\\%s", name);
 }
 
 static void CL_RejoinSendNew(void) {
@@ -194,6 +193,34 @@ TEST(client_rejoin, tokens_are_kept_per_game_in_the_user_folder) {
     T_ASSERT(CL_RejoinFind("000000000000000a", NULL)); /* the newest stayed */
     T_ASSERT(!CL_RejoinFind("", NULL));
     FS_SetHomeDirectory(old_home);
+}
+
+/* svc_rejoin keeps the host's game id, the token and the name as the host knows it, with this connection's host and
+ * the map, so a restarted game can find all of it. */
+TEST(client_rejoin, svc_rejoin_is_kept_with_host_and_map) {
+    struct client_static const old_cls = cls;
+    PATHSTR old_home, old_world;
+    uint8_t bytes[256];
+    sizeBuf_t msg;
+    clRejoin_t found;
+
+    strlcpy(old_home, FS_HomePath(), sizeof(old_home));
+    strlcpy(old_world, cl.configstrings[CS_WORLD], sizeof(old_world));
+    FS_SetHomeDirectory(Test_TempPath("rejoin-parse-home"));
+    strlcpy(cl.configstrings[CS_WORLD], "Maps\\Download\\FF.w3x", sizeof(cl.configstrings[CS_WORLD]));
+    T_ASSERT(NET_StringToAdr("192.168.1.20:27910", PORT_SERVER, &cls.netchan.remote_address));
+    SZ_Init(&msg, bytes, sizeof(bytes));
+    MSG_WriteString(&msg, "0123456789abcdef");
+    MSG_WriteString(&msg, "fedcba9876543210");
+    MSG_WriteString(&msg, "Frank 'the tank'");
+    CL_ParseRejoin(&msg);
+    T_EQ(msg.readcount, msg.cursize);
+    T_ASSERT(CL_RejoinFind("0123456789abcdef", &found));
+    T_STREQ(found.token, "fedcba9876543210"); T_STREQ(found.name, "Frank 'the tank'");
+    T_STREQ(found.host, "192.168.1.20:27910"); T_STREQ(found.map, "Maps\\Download\\FF.w3x");
+    strlcpy(cl.configstrings[CS_WORLD], old_world, sizeof(cl.configstrings[CS_WORLD]));
+    FS_SetHomeDirectory(old_home);
+    cls = old_cls;
 }
 
 /* A rejoin repeats the stored name and carries game and token; an ordinary join sends only the current name. */

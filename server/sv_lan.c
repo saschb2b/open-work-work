@@ -363,8 +363,8 @@ static void SV_RejoinGiveUp(uint32_t player) {
     ge->PlayerConnection(player, PLAYER_CONNECTION_GONE, 0);
 }
 
-/* A remote player has begun: it gets (or, after a rejoin, gets again) this game's id and its token on the reliable
- * stream, and the client keeps them in its user folder. */
+/* A remote player has begun: it gets (or, after a rejoin, gets again) this game's id, its token and its name as the
+ * host knows it on the reliable stream, and the client keeps them in its user folder. */
 void SV_RejoinBegin(client_t *cl) {
     uint32_t const player = cl->playernum;
     rejoinSlot_t *slot;
@@ -390,6 +390,7 @@ void SV_RejoinBegin(client_t *cl) {
     MSG_WriteString(reliable, text);
     snprintf(text, sizeof(text), "%016llx", (unsigned long long)slot->token);
     MSG_WriteString(reliable, text);
+    MSG_WriteString(reliable, slot->name); /* the name as the host compares it, sanitized */
     if (!returned) return;
     fprintf(stderr, "SV_Rejoin: player %u (%s) rejoined\n", (unsigned)player, slot->name);
     ge->PlayerConnection(player, PLAYER_CONNECTION_RETURNED, 0);

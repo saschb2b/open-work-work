@@ -178,7 +178,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 14: JASS rawcode integers are big-endian (native 154). */
 /* Browser version 15 persists allied and enemy start priorities (native 155). */
 /* Browser version 16: per-unit bounty, level, attribute gains and BlzPauseUnitEx count (native 156). */
-static uint32_t const save_version = 16;
+/* Browser version 17: playerScript_t.left, a LAN slot given up (native 157). */
+static uint32_t const save_version = 17;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -3124,6 +3125,21 @@ TEST(wc3_save, allied_and_enemy_start_priorities_round_trip) {
     T_EQ(level.setup.enemy_start_prio[2].count, 2);
     T_EQ(level.setup.enemy_start_prio[2].slots[1].location, 8);
     T_EQ(level.setup.enemy_start_prio[2].slots[1].priority, 1);
+}
+
+/* A LAN player whose slot was given up stays LEFT to GetPlayerSlotState after a load; one merely away is not. */
+TEST(wc3_save, lan_player_left_state_round_trips) {
+    cstring_t filename = Test_TempPath("lan-left.bin");
+    reset_entities();
+    setup_test_world();
+    game.clients[1].jass.left = true;
+    game.clients[2].jass.left = false;
+    T_ASSERT(WriteGame(filename));
+    game.clients[1].jass.left = false;
+    game.clients[2].jass.left = true;
+    T_ASSERT(ReadGame(filename));
+    T_ASSERT(game.clients[1].jass.left);
+    T_ASSERT(!game.clients[2].jass.left);
 }
 
 TEST(wc3_save, spell_approach_callback_uses_current_roster_identity) {

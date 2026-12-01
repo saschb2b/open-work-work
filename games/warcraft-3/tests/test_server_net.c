@@ -2612,8 +2612,8 @@ static bool recv_oob_reply(int sock, cstring_t prefix, string_t out, uint32_t si
     FOR_LOOP(i, 20) {
         while ((bytes = (int)recv(sock, datagram, sizeof(datagram) - 1, MSG_DONTWAIT)) > 0) {
             datagram[bytes] = 0;
-            if (bytes < 4 || memcmp(datagram, "\xff\xff\xff\xff", 4) || strncmp((char *)datagram + 4, prefix, strlen(prefix)))
-                continue;
+            bool const oob = bytes >= 4 && !memcmp(datagram, "\xff\xff\xff\xff", 4);
+            if (!oob || strncmp((char *)datagram + 4, prefix, strlen(prefix))) continue;
             cstring_t text = strchr((char *)datagram + 4, '\n');
             if (out) snprintf(out, size, "%s", text ? text + 1 : "");
             return true;
@@ -2673,8 +2673,10 @@ static int64_t peer_frame_delta(int sock, testPeer_t *peer) {
         if (bytes >= 4 && !memcmp(buf, "\xff\xff\xff\xff", 4)) continue;
         if (!Netchan_Process(&peer->chan, &msg)) continue;
         frame = memmem(buf + msg.readcount, msg.cursize - msg.readcount, header, sizeof(header));
-        if (frame && frame + 13 <= buf + msg.cursize)
-            delta = (int32_t)((uint32_t)frame[9] | (uint32_t)frame[10] << 8 | (uint32_t)frame[11] << 16 | (uint32_t)frame[12] << 24);
+        if (frame && frame + 13 <= buf + msg.cursize) {
+            sizeBuf_t base = { .data = (uint8_t *)frame + 9, .maxsize = 4, .cursize = 4 };
+            delta = (int32_t)MSG_ReadLong(&base); /* svc_frame: byte, long frame, long time, long delta base */
+        }
     }
     return delta;
 }
@@ -2813,6 +2815,35 @@ TEST(server_net, rejoin_with_wrong_token_name_or_game_is_refused) {
     T_EQ(svs.clients[svs.rejoin.players[1].client].state, cs_spawned);
     T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1);
     free(peer); free(again); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+}
+
+/* A restarted game can get the old connection's port again. The host has not noticed the old game is dead, so it
+ * drops that connection for the rejoin, but without svc_disconnect: the new game, listening there, would take it for
+ * its own and give up before the host's client_connect arrives. */
+TEST(server_net, rejoin_from_the_old_port_gets_no_disconnect_meant_for_the_old_game) {
+    testPeer_t *peer = test_peer_create();
+    char userinfo[256];
+    peerDrain_t got;
+    int sock;
+
+    T_NOT_NULL(peer);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 6, peer);
+    T_ASSERT(sock >= 0);
+    peer_drain(sock, peer, NULL);
+    T_EQ(svs.clients[1].state, cs_spawned);
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 6, 2, userinfo);
+    pump_server_connects();
+    got = peer_drain(sock, peer, NULL);
+    T_EQ(got.connects, 1); T_EQ(got.accepted, 0); T_EQ(got.stale, 0); /* no svc_disconnect before client_connect */
+    T_EQ(test_disconnect_calls, 1); T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1);
+    T_ASSERT(svs.rejoin.players[1].client < MAX_CLIENTS);
+    T_EQ(svs.clients[svs.rejoin.players[1].client].state, cs_connected);
+    T_EQ(svs.num_clients, 2); /* the old slot was reused, not shadowed by a zombie at the same address */
+    peer_send(sock, peer, REJOIN_PORT_BASE + 6, "begin");
+    SV_Frame(FRAMETIME); drain_client_packets();
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1);
+    free(peer); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
 }
 
 /* A slot nobody reclaims within sv_rejoin_minutes is given up: the game hears GONE once (the map's leave rules), a

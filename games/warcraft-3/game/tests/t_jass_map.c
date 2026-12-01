@@ -1716,7 +1716,8 @@ TEST(wc3_jass_map, victory_publishes_event) {
 
 /* A LAN player that lost the connection (server/sv_lan.c) has not left: its slot stays a playing slot and no leave
  * trigger runs, so a rejoin finds the game as it was. Only when the slot is given up does GetPlayerSlotState say LEFT
- * and EVENT_PLAYER_LEAVE run the map's own leave rules, once. A returning player's camera goes to its start location. */
+ * and EVENT_PLAYER_LEAVE run the map's own leave rules, once. A returning player's camera goes to its start
+ * location. */
 TEST(wc3_jass_map, lan_player_leaves_only_when_its_slot_is_given_up) {
     static mapPlayer_t start;
     gameClient_t *client;

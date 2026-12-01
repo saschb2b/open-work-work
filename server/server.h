@@ -104,14 +104,15 @@ typedef struct {
     UINAME name;                // the player's sanitized name, which a rejoin must repeat
     uint32_t lobby_slot;        // restored on the rejoining client_t
     uint32_t client;            // index of the client_t holding the slot (playing or rejoining), MAX_CLIENTS if none
-    uint32_t since;             // svs.realtime when the slot was lost or last claimed by a rejoin; the hold counts from it
+    uint32_t since;             // svs.realtime when lost or last claimed by a rejoin; the hold counts from it
     bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
 } rejoinSlot_t;
 
 extern struct server_static {
     struct client clients[MAX_CLIENTS];
     lobbyState_t lobby;
-    struct { uint64_t game; rejoinSlot_t players[MAX_PLAYERS]; } rejoin; /* game: this game's id, 0 outside a LAN game */
+    /* LAN rejoin (sv_lan.c); game is this game's id, 0 outside a game. */
+    struct { uint64_t game; rejoinSlot_t players[MAX_PLAYERS]; } rejoin;
     entityState_t *client_entities;
     bool initialized;
     uint32_t num_clients;

@@ -354,6 +354,9 @@ Automatic melee start assignment using these priorities remains unimplemented.
   added to the network contract automatically.
 - `GetPlayerSlotState` distinguishes empty, playing, and left. Deriving only
   empty/playing from W3I cannot represent a player that left at runtime.
+  A LAN player whose connection is lost stays `PLAYER_SLOT_STATE_PLAYING` while the host holds the slot for a
+  rejoin; it becomes `PLAYER_SLOT_STATE_LEFT` (`playerScript_t.left`) and `EVENT_PLAYER_LEAVE` fires only when the
+  slot is given up ([LAN rejoin](../../docs/architecture/network.md#lan-rejoin-protocol-29)).
 - `SetPlayerHandicap` and `SetPlayerHandicapXP` are percentages represented by
   real values; their getters must return the stored values, not normalized
   fractions unless runtime evidence demonstrates that contract.
