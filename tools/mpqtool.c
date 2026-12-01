@@ -573,8 +573,12 @@ static int    data_archive_count;
 static void data_collect_archive(cstring_t path, void *ud) {
     (void)ud;
     if (data_archive_count >= DATA_MAX_ARCHIVES) return;
-    strncpy(data_archive_paths[data_archive_count], path,
-            sizeof(data_archive_paths[0]) - 1);
+    if (snprintf(data_archive_paths[data_archive_count], sizeof(data_archive_paths[0]), "%s", path) >=
+        (int)sizeof(data_archive_paths[0])) {
+        fprintf(stderr, "mpqtool: skipping archive with a path longer than %zu bytes: %s\n",
+                sizeof(data_archive_paths[0]) - 1, path);
+        return;
+    }
     data_archive_count++;
 }
 

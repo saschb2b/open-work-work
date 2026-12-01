@@ -74,6 +74,8 @@ jobs:
           name: junit
           path: build/tests/junit/
           if-no-files-found: ignore
+      - name: Release build (warnings are errors; -O2 adds checks the debug build lacks)
+        run: make clean && make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
       - name: Upload Linux build
         uses: actions/upload-artifact@v4
         with:

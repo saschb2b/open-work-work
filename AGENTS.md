@@ -477,7 +477,7 @@ on every push.
 | Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |
 | Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
-| Build flags, Makefile, new files | `make clean && make WERROR=1 build`, `make lint` | no warnings; new files have doc/layout rows |
+| Build flags, Makefile, new files | `make clean && make WERROR=1 build`, then the same with `BUILD=release` (its `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
@@ -486,7 +486,8 @@ on every push.
 ### CI is the gate
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and `dev` and on every pull
-request: shellcheck and actionlint, `make lint`, a `WERROR=1` Linux build with `make test`, and a `WERROR=1` Windows
+request: shellcheck and actionlint, `make lint`, a `WERROR=1` Linux debug build with `make test` plus a `WERROR=1` Linux
+release build, and a `WERROR=1` Windows
 (MSYS2) release build with its DLLs bundled. CI never has game data; shots stay local. Push and let CI run the full
 matrix rather than holding a branch back for a local full run; read the failing job's log and fix forward.
 
