@@ -383,6 +383,14 @@ void MDX_RenderModel(renderEntity_t const *entity, mdxModel_t const *model, mat4
     }
 }
 
+/* r_mdx_instance.c is not linked here: count the view's crowd-batch lifecycle instead. */
+static uint32_t test_instance_begins, test_instance_flushes, test_instance_ends, test_instance_shutdowns;
+static uint32_t test_instance_flush_order, test_instance_end_order;
+void MDLX_InstanceBegin(void) { test_instance_begins++; }
+void MDLX_InstanceFlush(void) { test_instance_flushes++; test_instance_flush_order = ++test_alpha_draw_order; }
+void MDLX_InstanceEnd(void) { test_instance_ends++; test_instance_end_order = ++test_alpha_draw_order; }
+void MDLX_InstanceShutdown(void) { test_instance_shutdowns++; }
+
 void R_TestWaterAlphaSurfacePass(void) {
     test_water_alpha_order = ++test_alpha_draw_order;
 }
@@ -436,7 +444,11 @@ TEST(renderer_game, shadow_footprint_keeps_source_texel_scale_pivot_and_explicit
 }
 #endif
 
+static texture_t const *test_splat_last_texture;
+static uint32_t test_splat_texture_changes;
 void R_RenderRectSplatUV(rectSplatParams_t const *params) {
+    if (params->texture != test_splat_last_texture) test_splat_texture_changes++;
+    test_splat_last_texture = params->texture;
     test_splat_count++;
     test_splat_origin = MAKE(vec2_t, (params->mins->x + params->maxs->x) * 0.5f,
                              (params->mins->y + params->maxs->y) * 0.5f);
@@ -743,6 +755,9 @@ TEST(renderer_game, unit_alpha_models_draw_after_the_water_alpha_pass) {
 
     T_ASSERT(test_water_alpha_order > 0);
     T_ASSERT(test_unit_alpha_order > test_water_alpha_order);
+    /* Instanced blended layers draw after the alpha entity loop, then the view's batches end. */
+    T_ASSERT(test_instance_flush_order > test_unit_alpha_order);
+    T_ASSERT(test_instance_end_order > test_instance_flush_order);
 
     tr.viewDef.entities = saved_entities;
     tr.viewDef.num_entities = saved_num_entities;
@@ -1709,4 +1724,82 @@ TEST(renderer_game, wc3_entity_bounds_share_the_exact_culling_matrix) {
     T_ASSERT(!R_GetEntityBoundsAndMatrix(&entity, &bounds, NULL));
     model.modeltype = 0;
     T_ASSERT(!R_GetEntityBoundsAndMatrix(&entity, &bounds, &matrix));
+}
+
+#ifndef USE_SHADOWMAPS
+/* A mixed crowd's shadows alternate textures in scene order; drawn grouped, each texture is one run. */
+TEST(renderer_game, entity_shadows_draw_grouped_by_texture) {
+    struct render_globals saved = tr;
+    war3map_t map = {0};
+    texture_t first = { .width = 4, .height = 4 }, second = { .width = 8, .height = 8 };
+    model_t model = { .modeltype = ID_MDLX };
+    renderEntity_t entities[6];
+    FOR_LOOP(i, 6) entities[i] = (renderEntity_t){ .model = &model, .shadow = i % 2 ? &second : &first,
+                                                   .origin = { 100.0f * (float)i, 0, 0 } };
+    entities[5].flags = RF_HIDDEN;
+    tr.world = &map; tr.viewDef.rdflags = RDF_NOFRUSTUMCULL;
+    tr.viewDef.entities = entities; tr.viewDef.num_entities = 6;
+    test_splat_count = test_splat_texture_changes = 0; test_splat_last_texture = NULL;
+    R_DrawEntityShadows(true);
+    T_EQ(test_splat_count, 5u);
+    T_EQ(test_splat_texture_changes, 2u);
+    tr = saved;
+}
+#endif
+
+/* Retail team-colour images are solid: their contacts draw as white quads of that colour, so every
+ * player's contacts share one batch. A patterned image keeps its texture. */
+TEST(renderer_game, minimap_solid_team_colours_share_the_white_batch) {
+    struct render_globals saved = tr;
+    texture_t white = { .texid = 1 }, red = { .texid = 2, .solid = true, .has_first_pixel = true,
+        .first_pixel = { 255, 3, 3, 255 } }, patterned = { .texid = 3, .has_first_pixel = true };
+    renderEntity_t entity = { .team = 0, .owner = 1 };
+    color32_t color;
+    tr.texture[TEX_WHITE] = &white;
+    tr.texture[TEX_TEAM_COLOR + 0] = &red;
+    tr.texture[TEX_TEAM_COLOR + 1] = &patterned;
+    tr.viewDef.game_variant = 0; /* team colours, not alliance colours */
+    if (R_MinimapColorKind(&entity) == WC3_MINIMAP_COLOR_TEAM) {
+        T_ASSERT(R_MinimapOrdinaryContactTexture(&entity, &color) == &white);
+        T_EQ(color.r, 255); T_EQ(color.g, 3); T_EQ(color.a, 255);
+        entity.team = 1;
+        T_ASSERT(R_MinimapOrdinaryContactTexture(&entity, &color) == &patterned);
+        T_EQ(color.r, 255); T_EQ(color.g, 255);
+    } else {
+        T_ASSERT(false); /* the fixture must exercise the team-colour path */
+    }
+    tr = saved;
+}
+
+/* An attached effect finds its parent by entity number through a per-scene index: first match wins as
+ * the scan did, a moved or added entity is found after a rebuild, and a miss stays a miss. */
+TEST(renderer_game, attachment_parents_resolve_through_the_scene_number_index) {
+    struct render_globals saved = tr;
+    renderEntity_t entities[4] = { { .number = 7 }, { .number = 9 }, { .number = 7 }, { .number = 3 } };
+    tr.viewDef.entities = entities; tr.viewDef.num_entities = 4; tr.viewDef.time = 1234;
+    T_ASSERT(R_W3SceneEntityByNumber(7) == &entities[0]);
+    T_ASSERT(R_W3SceneEntityByNumber(3) == &entities[3]);
+    T_NULL(R_W3SceneEntityByNumber(42));
+    T_NULL(R_W3SceneEntityByNumber(MAX_GAME_ENTITIES));
+    /* Same array and time, but the slots changed: the stale hit is rechecked and rebuilt. */
+    entities[0].number = 11; entities[3].number = 7;
+    T_ASSERT(R_W3SceneEntityByNumber(7) == &entities[2]);
+    T_ASSERT(R_W3SceneEntityByNumber(11) == &entities[0]);
+    T_NULL(R_W3SceneEntityByNumber(3));
+    /* A new frame (render time) rebuilds even when the slots look unchanged. */
+    entities[1].number = 5;
+    tr.viewDef.time++;
+    T_ASSERT(R_W3SceneEntityByNumber(5) == &entities[1]);
+    T_NULL(R_W3SceneEntityByNumber(9));
+    tr = saved;
+}
+
+/* The engine's entity pass ends with the game's deferred draws (WC3: instanced unit batches). */
+TEST(renderer_game, entity_pass_finishes_with_deferred_game_draws) {
+    struct render_globals saved = tr;
+    uint32_t const flushes = test_instance_flushes;
+    tr.viewDef.entities = NULL; tr.viewDef.num_entities = 0;
+    R_DrawEntities();
+    T_EQ(test_instance_flushes, flushes + 1);
+    tr = saved;
 }

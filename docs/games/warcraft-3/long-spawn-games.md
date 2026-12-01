@@ -44,6 +44,32 @@ Measured with the stress map below on a Ryzen laptop, release build, host render
 | A snapshot went out as one UDP datagram | Above about 64 KB (9 KB on macOS) `sendto` failed and the joined player froze | Packets over 1,400 bytes travel as fragments (protocol 28, [network architecture](../../architecture/network.md)) |
 | Simulation, snapshots and rendering took turns on one core | 116 host FPS at 2,000 units (10th percentile 59); with a 120 FPS cap, 68 | The local server runs on its own thread while the client draws ([threads](../../architecture/threads.md)): 277 FPS (238), and a steady 120 with the cap |
 
+### Rendering
+
+Measured with the render bench below (standing units, 1280×720, release build, uncapped, the server on its own
+thread) on an Intel Core Ultra laptop's integrated graphics (Mesa 26, desktop GL; the GLES 3.0 build gives the same
+numbers and picture).
+Draws are all renderer submissions per frame; renderer CPU is `r_profile`'s frame time, the GPU column its
+`r_profile 2` sample at 2,000 units.
+
+| Units on screen | FPS before → after | Draws | Renderer CPU (ms) |
+|---|---|---|---|
+| 500 | 153 → 328 | 2,379 → 184 | 6.5 → 3.0 |
+| 1,000 | 83 → 250 | 4,531 → 205 | 12.1 → 4.0 |
+| 2,000 | 36 → 158 | 8,811 → 237 | 27.4 → 6.3 (GPU 21 → 2.5) |
+| 2,000 walking (`--bench-walk`) | 36 → 147 | 8,891 → 236 | 27.0 → 6.7 |
+
+| Problem | Before | Now |
+|---|---|---|
+| One draw per unit per geoset layer, each uploading a bone palette of up to 128 matrices | ~4 draws per unit; at 2,000 units 8,800 draws, and the GL driver took a quarter of the CPU | Units of one model draw as one instanced draw per geoset layer and texture; bone palettes go to a float texture ([instanced models](../../architecture/model-shader.md#instanced-models)) |
+| The alpha pass evaluated skeletons again beyond a 96-entry pose cache | 9 ms of alpha pass at 2,000 units | Blended layers draw from the pose the solid pass wrote: 0.5 ms |
+| Every visible unit evaluated its skeleton, though waves spawned together play the same frames | 2,000 skeletons a frame; about 100-300 distinct samples | One evaluation per sample (model, frames, clock); units without billboarded bones share its palette, the others restore it and redo only those bones |
+| An animation event (footstep, sound) evaluated the whole skeleton, on screen or not | One skeleton per key crossing | Only the event node's chain of parents (`MDLX_BindNodeChains`); the position is the same, so sounds and splats are unchanged |
+| An event dispatch searched the sequence table twice per event key | Two searches per key per unit per frame | Two per unit per frame (`MDLX_EventSpan`) |
+| An attached effect found its parent by scanning the scene, then bound the parent's whole skeleton | O(attachments × entities) per pass | A per-scene number index, and only the attachment's node chain |
+| Shadows of a mixed crowd alternated textures in scene order | One shadow draw per unit | Grouped by texture (a shadow darkens by a constant, so order doesn't matter); the geometry cache holds 4,096 rectangles |
+| Minimap contacts used each player's team-colour texture | One minimap draw per contact | Solid team colours draw as tinted white quads: one draw for all contacts |
+
 ## Measuring it
 
 `wc3_frame_profile <seconds>` prints one line per interval: frames, average and worst simulation frame time, live
@@ -83,6 +109,21 @@ build/bin/openwarcraft3 -data "/path/to/Warcraft III" -roc +set vid_hidden 1 +se
 time went, and `server_worker_ms`, the server thread's) per second. Add `+set com_server_worker 0` to compare with
 the server on the main thread. SIGINT and SIGTERM do not end a game in progress; `timeout -k` does.
 
+For rendering, `--bench N` builds a fixed scene instead of the spawn loop: N allied units of the four stress types
+in one grid at the map centre, fog off and the camera pulled back until all of them are on screen. It writes
+`build/stress/(4)FrenzyBenchN.w3m`; `--bench-walk` makes the units patrol, `--bench-look` keeps fog of war, uses
+the normal camera over the grid's corner and selects a group there, for comparing pictures.
+
+```bash
+tools/make_stress_map.py --bench 2000
+cp "build/stress/(4)FrenzyBench2000.w3m" "$XDG_DATA_HOME/warcraft-3/Maps/"
+build/bin/openwarcraft3 -data "/path/to/Warcraft III" -roc +set vid_mode 4 +set com_maxfps 0 +set r_vsync 0 \
+  +set r_stats 1 +set r_profile 1 +set cl_camera_edge_scroll 0 +map 'Maps/(4)FrenzyBench2000.w3m'
+```
+
+Give each run its own `XDG_DATA_HOME`: quitting writes `config.cfg`. `+set r_mdx_instancing 0` draws every unit
+one layer at a time in the same build, which is how the pictures were compared.
+
 `make test` covers the limits in `games/warcraft-3/game/tests/t_long_game.c`: timer and trigger reuse,
 retired unit registrations, pool sizes, shared waypoints, and the grid against a full scan.
 
@@ -90,8 +131,9 @@ retired unit registrations, pool sizes, shared waypoints, and the grid against a
 
 Measured or read from the code, not fixed yet, roughly by how much they cost:
 
-- **Rendering is now the host's largest cost.** Each unit is one draw per geoset layer, with no instancing, and its
-  skeleton is evaluated on the CPU. The frame rate fell from 64 to 42 at about 2,000 units on screen.
+- **Rendering** of 2,000 units now takes about 6 ms of CPU. What remains: walking crowds whose units are out of step
+  evaluate one skeleton each, shadows of moving units are clipped to the terrain every frame, and units with light
+  nodes, ribbons or texture animation (heroes, missiles) still draw one layer at a time.
 - **JASS VM copies.** Every filter, condition and thread copies an ~80 KB VM state. `GroupEnum*` runs the filter
   once per candidate. JASS arrays are linked lists, so `a[i]` walks the list.
 - **Event dispatch** scans every handler up to the high-water mark for every queued event.

@@ -7,16 +7,18 @@ struct render_globals tr;
 refImport_t ri;
 mdlx_state_t mdlx;
 mat4_t node_matrices[MDX_MAX_NODES];
-static uint32_t drawn[16], draw_count;
-static uint32_t depth_mask_calls;
+static uint32_t drawn[16], drawn_instances[16], draw_count;
+static uint32_t depth_mask_calls, instanced_draw_calls;
 
 /* Keep material evaluation and submission intact; capture only the GPU boundary. */
 #undef R_Call
 static void TestRCall(cstring_t name) {
     if (!strcmp(name, "glDepthMask")) depth_mask_calls++;
+    if (!strcmp(name, "glDrawElementsInstanced")) instanced_draw_calls++;
 }
 #define R_Call(func, ...) TestRCall(#func)
 #include "games/warcraft-3/renderer/mdx/r_mdx_geoset.c"
+#include "games/warcraft-3/renderer/mdx/r_mdx_instance.c"
 
 texture_t const *R_FindTextureByID(uint32_t id) { (void)id; return NULL; }
 void R_BindTexture(texture_t const *tex, uint32_t unit) { (void)tex; (void)unit; }
@@ -24,8 +26,49 @@ void R_SetAlphaKeyState(bool enabled) { (void)enabled; }
 texture_t const *R_W3CliffReplacementAt(float x, float y) { (void)x; (void)y; return NULL; }
 void R_UploadShader(shaderProg_t *prog, void const *state) { (void)prog; (void)state; }
 void R_StatsDraw(GLenum mode, uint32_t count, uint32_t instances) {
-    (void)mode; (void)instances; T_ASSERT(draw_count < sizeof(drawn) / sizeof(*drawn)); drawn[draw_count++] = count;
+    (void)mode; T_ASSERT(draw_count < sizeof(drawn) / sizeof(*drawn));
+    drawn_instances[draw_count] = instances; drawn[draw_count++] = count;
 }
+void MDLX_SetViewState(modelProg_t *shader) { (void)shader; }
+void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) { (void)shader; T_NULL(draw); }
+void R_ActiveTexture(GLenum unit) { (void)unit; }
+void R_DeleteGLTextures(GLsizei count, GLuint const *textures) { (void)count; (void)textures; }
+void R_BindGLTexture(GLenum target, GLuint texture) { (void)target; (void)texture; }
+static modelProg_t test_instanced_shader;
+modelProg_t *R_ModelShaderInstanced(void) { return &test_instanced_shader; }
+uint32_t MDLX_SceneIndex(renderEntity_t const *entity) {
+    uintptr_t const base = (uintptr_t)tr.viewDef.entities, addr = (uintptr_t)entity;
+    if (!entity || !base || addr < base || (addr - base) % sizeof(*entity)) return UINT32_MAX;
+    return (addr - base) / sizeof(*entity) < tr.viewDef.num_entities ? (uint32_t)((addr - base) / sizeof(*entity))
+                                                                       : UINT32_MAX;
+}
+/* The pose-sample table lives in r_mdx_anim.c (tested in test-renderer-model); this fake keeps its contract:
+ * a repeated (model, frame) of a model without a billboarded palette shares the palette recorded for it. */
+static struct { mdxModel_t const *model; uint32_t frame, palette; } test_samples[8];
+static uint32_t test_sample_count, test_pose_binds, test_pending_sample = UINT32_MAX;
+mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette) {
+    test_pending_sample = UINT32_MAX;
+    FOR_LOOP(i, test_sample_count) {
+        if (test_samples[i].model == pose->model && test_samples[i].frame == pose->frame &&
+            !pose->model->view_palette) {
+            *palette = test_samples[i].palette;
+            return MDLX_SAMPLE_SHARED;
+        }
+    }
+    test_pose_binds++;
+    if (test_sample_count < 8) {
+        test_samples[test_sample_count] = (typeof(test_samples[0])){ .model = pose->model, .frame = pose->frame };
+        test_pending_sample = test_sample_count++;
+    }
+    return MDLX_SAMPLE_BOUND;
+}
+void MDLX_SetPoseSamplePalette(uint32_t palette) {
+    if (test_pending_sample != UINT32_MAX) test_samples[test_pending_sample].palette = palette;
+    test_pending_sample = UINT32_MAX;
+}
+void MDLX_ReleasePoseSamples(void) { test_sample_count = 0; }
+static handle_t test_mem_alloc(long size) { return calloc(1, (size_t)size); }
+static void test_mem_free(handle_t mem) { free(mem); }
 void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *track, uint32_t time, handle_t out) {
     (void)model; (void)track; (void)time; (void)out; T_ASSERT(false);
 }
@@ -113,4 +156,143 @@ TEST(mdx_geoset, portal_base_blends_before_additive_texture_at_same_priority) {
     MDLX_RenderGeosets(&entity, &model);
     T_EQ(draw_count, 3); T_EQ(drawn[0], 3); T_EQ(drawn[1], 2); T_EQ(drawn[2], 1);
     mdlx.shader = NULL;
+}
+
+/* One model, two geosets: a team-colour layer under an alpha-key texture, and a blended overlay. */
+typedef struct {
+    mdxMaterialLayer_t opaque[2], blended[1];
+    mdxMaterial_t materials[2];
+    mdxGeoset_t geosets[2];
+    mdxTexture_t textures[2];
+    int palette[2];
+    uint32_t vao;
+    mdxModel_t model;
+    model_t handle;
+    texture_t team[2];
+} testCrowdModel_t;
+
+static void test_crowd_model(testCrowdModel_t *t) {
+    memset(t, 0, sizeof(*t));
+    t->vao = 1;
+    t->textures[0] = (mdxTexture_t){ .replaceableID = TEXREPL_TEAMCOLOR };
+    t->opaque[0] = (mdxMaterialLayer_t){ .blendMode = BLEND_MODE_NONE, .staticAlpha = 1, .textureId = 0,
+                                         .transformId = UINT32_MAX };
+    t->opaque[1] = (mdxMaterialLayer_t){ .blendMode = BLEND_MODE_ALPHAKEY, .staticAlpha = 0.5f, .textureId = 1,
+                                         .transformId = UINT32_MAX };
+    t->blended[0] = (mdxMaterialLayer_t){ .blendMode = BLEND_MODE_BLEND, .staticAlpha = 1, .textureId = 1,
+                                          .transformId = UINT32_MAX };
+    t->materials[0] = (mdxMaterial_t){ .num_layers = 2, .layers = t->opaque, .next = &t->materials[1] };
+    t->materials[1] = (mdxMaterial_t){ .num_layers = 1, .layers = t->blended };
+    FOR_LOOP(i, 2) {
+        t->palette[i] = -1;
+        t->geosets[i] = (mdxGeoset_t){ .material = &t->materials[i], .num_triangles = 30 + 3 * (int)i,
+            .matrixPalette = &t->palette[i], .num_matrixPalette = 1, .vaos = &t->vao, .vaos_count = 1,
+            .next = i ? NULL : &t->geosets[1] };
+    }
+    /* What MDLX_PrepareInstancing (r_mdx_load.c, tested in test-renderer-model) lays out for this model. */
+    FOR_LOOP(i, 2) { t->geosets[i].index = (uint32_t)i; t->geosets[i].palette_ofs = (uint32_t)i; }
+    t->model = (mdxModel_t){ .geosets = t->geosets, .materials = t->materials, .textures = t->textures,
+                             .num_textures = 2, .palette_size = 2, .instanced = true };
+    t->handle = (model_t){ .modeltype = ID_MDLX, .mdx = &t->model };
+    FOR_LOOP(i, 2) tr.texture[TEX_TEAM_COLOR + i] = &t->team[i];
+}
+
+static bool test_crowd_submit(renderEntity_t const *entity, mdxModel_t const *model) {
+    mat4_t transform;
+    Matrix4_identity(&transform);
+    Matrix4_translate(&transform, &entity->origin);
+    return MDLX_InstanceSubmit(&MAKE(mdxEntityDraw_t, .scene = entity, .entity = entity, .model = model,
+                                     .transform = &transform));
+}
+
+/* Three units of one model draw each layer as one instanced draw per texture: team colours split the
+ * team-colour layer, the alpha-key layer is one batch. The alpha pass draws the overlay from the poses the
+ * solid pass wrote, and identical poses share a palette. */
+TEST(mdx_instance, crowd_draws_one_batch_per_layer_and_texture) {
+    static testCrowdModel_t t;
+    static renderEntity_t entities[3];
+    ri.MemAlloc = test_mem_alloc; ri.MemFree = test_mem_free;
+    test_crowd_model(&t);
+    T_ASSERT(t.model.instanced);
+    T_EQ(t.model.palette_size, 2u);
+    FOR_LOOP(i, 3) entities[i] = (renderEntity_t){ .model = &t.handle, .origin = { 100.0f * (float)i, 0, 0 },
+                                                   .team = i == 2 ? 1 : 0, .frame = 500, .oldframe = 500 };
+    tr.viewDef = (viewDef_t){ .entities = entities, .num_entities = 3, .time = 1000 };
+    MDLX_InstanceBegin();
+    inst.max_rows = 4; /* GL is mocked: no GL_MAX_TEXTURE_SIZE */
+    MDLX_InstanceBegin();
+    test_sample_count = test_pose_binds = 0;
+
+    tr.render_phase = RENDER_PHASE_SOLID;
+    FOR_LOOP(i, 3) T_ASSERT(test_crowd_submit(&entities[i], &t.model));
+    T_EQ(test_pose_binds, 1u); /* one sample: the others share its palette */
+    T_EQ(MDLX_InstanceStats().instances, 3u);
+    T_EQ(MDLX_InstanceStats().shared, 2u);
+    T_EQ(MDLX_InstanceStats().records, 6u);
+    draw_count = instanced_draw_calls = 0;
+    MDLX_InstanceFlush();
+    T_EQ(instanced_draw_calls, 3u);
+    T_EQ(draw_count, 3u);
+    T_EQ(drawn[0], 30u); T_EQ(drawn_instances[0] + drawn_instances[1], 3u); /* team-colour layer, two teams */
+    T_EQ(drawn_instances[2], 3u); /* alpha-key layer */
+    /* Records follow the batches. The alpha-key layer's colour carries its 0.5 layer alpha. */
+    vec4_t const *records = inst.texels + inst.count - 6 * MDX_INSTANCE_RECORD_TEXELS;
+    T_FEQ(records[0].w, 1.0f, 0.0001f);
+    T_FEQ(records[3 * MDX_INSTANCE_RECORD_TEXELS].x, 0.5f, 0.0001f);
+    T_FEQ(records[1].y, records[3].y, 0.0001f); /* shared palette texel */
+    T_ASSERT(records[1].x != records[3].x); /* own matrices */
+
+    tr.render_phase = RENDER_PHASE_ALPHA;
+    FOR_LOOP(i, 3) T_ASSERT(test_crowd_submit(&entities[i], &t.model));
+    T_EQ(test_pose_binds, 1u);
+    T_EQ(MDLX_InstanceStats().reused, 3u);
+    draw_count = instanced_draw_calls = 0;
+    MDLX_InstanceFlush();
+    T_EQ(instanced_draw_calls, 1u);
+    T_EQ(drawn[0], 33u); T_EQ(drawn_instances[0], 3u);
+    MDLX_InstanceEnd();
+    MDLX_InstanceShutdown();
+}
+
+/* Translucent instances, fog-exempt units, draw-local copies, ineligible models and a closed view keep
+ * the single-draw path; a full instance texture refuses further units instead of dropping them. */
+TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
+    static testCrowdModel_t t;
+    static renderEntity_t entities[2];
+    renderEntity_t copy;
+    ri.MemAlloc = test_mem_alloc; ri.MemFree = test_mem_free;
+    test_crowd_model(&t);
+    FOR_LOOP(i, 2) entities[i] = (renderEntity_t){ .model = &t.handle, .frame = 500, .oldframe = 500 };
+    tr.viewDef = (viewDef_t){ .entities = entities, .num_entities = 2, .time = 1000 };
+    tr.render_phase = RENDER_PHASE_SOLID;
+    T_ASSERT(!test_crowd_submit(&entities[0], &t.model)); /* no view begun */
+    MDLX_InstanceBegin();
+    inst.max_rows = 4;
+    MDLX_InstanceBegin();
+
+    entities[0].tint = (color32_t){ 255, 255, 255, 128 };
+    T_ASSERT(!test_crowd_submit(&entities[0], &t.model));
+    entities[0].tint = (color32_t){ 255, 0, 0, 255 }; /* opaque tint stays instanced */
+    T_ASSERT(test_crowd_submit(&entities[0], &t.model));
+    entities[1].flags = RF_NO_FOGOFWAR;
+    T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
+    entities[1].flags = RF_PORTRAIT_LIGHTING;
+    T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
+    entities[1].flags = 0;
+    copy = entities[1];
+    T_ASSERT(!test_crowd_submit(&copy, &t.model));
+    t.model.instanced = false;
+    T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
+    t.model.instanced = true;
+    tr.render_phase = RENDER_PHASE_LIGHTS;
+    T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
+    tr.render_phase = RENDER_PHASE_SOLID;
+
+    t.model.palette_size = 4 * BZ_INSTANCE_ROW_TEXELS; /* larger than the whole texture */
+    T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
+    T_EQ(MDLX_InstanceStats().refused, 1u);
+    t.model.palette_size = 2;
+    MDLX_InstanceEnd();
+    T_ASSERT(!test_crowd_submit(&entities[1], &t.model)); /* view ended */
+    MDLX_InstanceShutdown();
 }

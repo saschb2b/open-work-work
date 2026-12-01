@@ -68,8 +68,9 @@ model_t *R_LoadModel(cstring_t modelFilename);
 void R_ReleaseModel(model_t *model);
 void R_UpdateEntityPresentation(renderEntity_t const *entity);
 void R_RenderModel(renderEntity_t const *entity);
-void R_RenderModelInstanced(model_t const *model, instanceBuffer_t const *instances, uint32_t flags);
-bool R_ModelCanStaticInstance(model_t const *model);
+/* End of R_DrawEntities: draw what the game renderer deferred during the pass (WC3 batches units into
+ * instanced draws). Runs before alpha surfaces, so deferred opaque models still sit under water. */
+void R_FinishEntities(void);
 bool R_TraceModel(renderEntity_t const *entity, line3_t const *line, float *distance);
 bool R_GetEntityBounds(renderEntity_t const *entity, box3_t *bounds);
 /* As above, but return the exact matrix used to select the model bounds.

@@ -1027,7 +1027,6 @@ void R_ShutdownRenderer(void) {
     R_DrawCinematicFrame(NULL);
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
     R_ShutdownTextureCache();
-    R_ShutdownDrawBufferInstanced();
     R_ResetShaderBinding(true);
     
 #ifdef __EMSCRIPTEN__

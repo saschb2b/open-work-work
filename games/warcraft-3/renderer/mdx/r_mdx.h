@@ -77,6 +77,7 @@ enum { BZ_MDX_VERTEX_BUFFER, BZ_MDX_INDEX_BUFFER, BZ_MDX_UV_BUFFER, BZ_MDX_BUFFE
 #define MDLXNODE_Unfogged 262144
 #define MDLXNODE_ModelSpace 524288
 #define MDLXNODE_XYQuad 1048576
+#define MDLXNODE_ViewDependent 0x80000000u // engine-private, set at load: billboarded, or under a billboarded node
 
 typedef enum {
     SHAPETYPE_BOX,
@@ -442,6 +443,8 @@ typedef struct mdxGeoset_s {
     int num_texcoordChannels;    
     ARRAY(uint32_t, vaos); /* One binding per authored UV channel, sharing positions, skinning and indices. */
     uint32_t indexofs; // bytes into the model-owned index buffer; indices remain geoset-local
+    uint32_t index; /* file order; instanced alpha draws sort by it like MDLX_CompareGeosetDrawOrder */
+    uint32_t palette_ofs; /* first entry of this geoset's bones in an instance's palette (MDLX_PrepareInstancing) */
     struct mdxGeoset_s *next;
 } mdxGeoset_t;
 
@@ -492,6 +495,10 @@ typedef struct mdxModel_s {
     int num_sequences;
     int num_globalSequences;
     int num_pivots;
+    uint32_t palette_size; /* bone matrices per instance: every geoset's palette, one entry minimum each */
+    uint32_t num_view_nodes; /* nodes flagged MDLXNODE_ViewDependent */
+    bool instanced; /* layers can share instanced draws: no light nodes, ribbons, texture animation or flipbooks */
+    bool view_palette; /* a bone palette uses a view-dependent node, so instances of one sample differ */
 } mdxModel_t;
 
 /* Model camera inputs and output matrices travel together through cinematic extraction. */
@@ -511,7 +518,29 @@ typedef struct {
 extern mdlx_state_t mdlx;
 extern mat4_t node_matrices[MDX_MAX_NODES];
 
+/* One pose sample of a model: the inputs of MDLX_BindBoneMatrices. */
+typedef struct mdxPose_s {
+    mdxModel_t const *model;
+    mat4_t const *transform;
+    uint32_t frame, oldframe;
+} mdxPose_t;
+
+/* The animation interval an event dispatch tests keys against, with both ends' sequences resolved. */
+typedef struct mdxEventSpan_s {
+    mdxModel_t const *model;
+    uint32_t previous_frame, current_frame, previous_time, current_time;
+    mdxSequence_t const *previous_seq, *current_seq;
+} mdxEventSpan_t;
+
 mdxSequence_t const *R_FindSequenceAtTime(mdxModel_t const *model, uint32_t time);
+mdxEventSpan_t MDLX_EventSpan(mdxModel_t const *model, uint32_t const frames[2], uint32_t const times[2]);
+bool MDLX_EventKeyCrossedSpan(mdxEventSpan_t const *span, mdxEvent_t const *event, uint32_t key);
+void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, uint32_t count);
+typedef enum { MDLX_SAMPLE_BOUND, MDLX_SAMPLE_SHARED } mdxSampleBind_t;
+mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette);
+void MDLX_SetPoseSamplePalette(uint32_t palette);
+uint32_t MDLX_PoseSampleHits(void);
+void MDLX_ReleasePoseSamples(void);
 bool MDLX_EventKeyCrossed(mdxModel_t const *model, mdxEvent_t const *event, uint32_t key, uint32_t previous_frame, uint32_t current_frame, uint32_t previous_time, uint32_t current_time);
 void MDLX_GetModelKeytrackValue(mdxModel_t const *model, mdxKeyTrack_t const *keytrack, uint32_t time, handle_t output);
 void MDLX_PushEntityAnimationTime(renderEntity_t const *entity, mdxAnimationTimeScope_t *scope);
@@ -594,5 +623,61 @@ void MDLX_ForgetRibbonModel(mdxModel_t *model); /* model release: drop registry 
 uint32_t MDLX_DetachedRibbonCount(void); /* headless lifecycle diagnostic; no material or GL state */
 bool MDLX_SetLayerBlend(mdxMaterialLayer_t const *layer, uint32_t layerID);
 void MDLX_ApplyLayerFlags(mdxMaterialLayer_t const *layer);
+
+/* Shared by single and instanced geoset draws (r_mdx_geoset.c). */
+typedef struct mdxLayerState_s {
+    modelProg_t *shader;
+    mdxModel_t const *model;
+    mdxMaterialLayer_t const *layer;
+    uint32_t layerID;
+    bool translucent; /* instance tint alpha below one: opaque layers blend */
+    bool unshaded;
+} mdxLayerState_t;
+/* One entity's draw: the scene-array entry (cache identity), the entity actually drawn (an animation
+ * remap may substitute a stack copy) and its resolved model and world transform. */
+typedef struct mdxEntityDraw_s {
+    renderEntity_t const *scene, *entity;
+    mdxModel_t const *model;
+    mat4_t const *transform;
+} mdxEntityDraw_t;
+bool MDLX_ApplyLayerState(mdxLayerState_t const *state);
+void MDLX_ResetGeosetState(modelProg_t *shader, bool forceUnshaded);
+void MDLX_SetViewState(modelProg_t *shader);
+void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw);
+mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *layer, uint32_t frame);
+mdxMaterial_t *MDLX_GetMaterialAtIndex(mdxGeoset_t const *geoset, mdxModel_t const *model);
+bool MDLX_MaterialHasPass(mdxMaterial_t const *material, bool blendedPass);
+bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer);
+vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame);
+float MDLX_EvaluateLayerAlpha(mdxModel_t const *model, mdxMaterial_t const *material,
+                              mdxMaterialLayer_t const *layer, uint32_t frame);
+texture_t const *MDLX_EntitySkin(renderEntity_t const *entity, mdxModel_t const *model, uint32_t *slot);
+
+/* Crowd rendering (r_mdx_instance.c). Every visible scene entity of an eligible model gets its pose
+ * evaluated once per view, in the solid pass, and its model matrix and bone palette written to a float
+ * texture. Geoset layers of all such entities then draw as one glDrawElementsInstanced per (model, geoset,
+ * layer, texture): the solid pass at the end of the entity pass, blended layers at the end of the alpha
+ * pass, which reads the poses the solid pass stored instead of evaluating them again. See
+ * docs/architecture/model-shader.md#instanced-models. */
+#define MDX_INSTANCE_MATRIX_TEXELS 3 // texels; an affine 3x4 matrix as three RGBA32F rows
+#define MDX_INSTANCE_RECORD_TEXELS 2 // texels; one draw record: colour multiplier, then its instance and palette texels
+
+typedef struct mdxInstanceStats_s {
+    uint32_t instances; /* instances (model matrices) written to the instance texture this view */
+    uint32_t shared; /* of those, instances that share another instance's palette (same pose sample) */
+    uint32_t reused; /* alpha-pass entities that drew from a pose the solid pass wrote */
+    uint32_t records; /* geoset layers queued, one per entity per layer */
+    uint32_t batches; /* glDrawElementsInstanced calls */
+    uint32_t refused; /* eligible entities drawn the single way because the instance texture was full */
+} mdxInstanceStats_t;
+
+void MDLX_PrepareInstancing(mdxModel_t *model); /* r_mdx_load.c: palette layout and eligibility at load */
+void MDLX_InstanceBegin(void);
+bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw);
+void MDLX_InstanceFlush(void);
+void MDLX_InstanceEnd(void);
+void MDLX_InstanceShutdown(void);
+mdxInstanceStats_t MDLX_InstanceStats(void);
+uint32_t MDLX_SceneIndex(renderEntity_t const *entity);
 
 #endif

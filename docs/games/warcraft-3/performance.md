@@ -540,8 +540,9 @@ cached stationary shadow whenever a different rectangle hashed to the same
 slot. A large number of units can therefore defeat the reuse even when none
 moves. These figures are profiler sample shares, not frame-time measurements.
 
-The cache now has 128 hash sets with four LRU ways each, a 512 KiB maximum
-vertex allocation budget and a two-observation admission rule. Four distinct
+The cache now has 1,024 hash sets with four LRU ways each, a 4 MiB maximum
+vertex allocation budget and a two-observation admission rule (128 sets and 512 KiB
+until the instanced-crowd change: a standing crowd of 2,000 units thrashed it). Four distinct
 rectangles in one set can coexist; a fifth evicts the least recently used way.
 If the vertex budget fills, admission releases the oldest baked entries until
 there is room. Transient/moving splats still follow the original generator on

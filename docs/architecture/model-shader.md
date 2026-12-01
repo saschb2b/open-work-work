@@ -102,20 +102,49 @@ inputs for games that author lights as animated models. `R_SetupEnvironmentLight
 `[0, 1]` before texture modulation; game-specific MDX channel/animation conventions must be normalized before constructing
 `MODELLIGHTING`, not encoded in the shared shader schema.
 
-## Instanced grass
+## Instanced models
 
-The instanced model shader receives the complete effect state in `uGrassParams`, not seven independent uniforms. Its columns are:
+`sd_model` compiles twice. The second variant (`BZ_USE_INSTANCING`, `R_ModelShaderInstanced`) draws many
+units of one MDX model in one `glDrawElementsInstanced` (`games/warcraft-3/renderer/mdx/r_mdx_instance.c`).
+It reads every unit's model matrix and bone palette from `u_instances`, an RGBA32F texture with
+`BZ_INSTANCE_ROW_TEXELS` (1024) texels per row, addressed as one texel array:
 
-| Column | Values |
-|---|---|
-| `0` | camera XY, fade start, fade end |
-| `1` | elapsed seconds, wind speed, wind amplitude, root fraction |
-| `2` | phase X/Y, sway direction X/Y |
-| `3` | model Z min/max, enabled (`0` or `1`), reserved (`0`) |
+| Data | Texels | Contents |
+|---|---|---|
+| instance | 3 | model matrix as three rows of an affine 3x4 matrix |
+| palette | 3 per matrix | every geoset's bone palette in geoset order; `mdxGeoset_t.palette_ofs` is a geoset's first entry |
+| record | 2 | colour multiplier (geoset colour × instance tint × layer alpha), then the instance's and palette's first texels |
 
-`R_SetModelGrass` is the upload boundary and `R_PackModelGrass` is its CPU-side schema helper. Camera Z is deliberately absent because distance fade is evaluated in world XY.
+A batch sets `u_instanceBase` to its first record and `u_firstBoneLookupIndex` to the geoset's palette offset;
+`gl_InstanceID` selects the record. The record colour multiplies `v_color`, so `u_geosetColor` and
+`u_layerAlpha` stay one. The vertex shader rebuilds the normal matrix as the model matrix's cofactor matrix,
+which after normalisation equals `u_normalMatrix`. Everything after the vertex shader is the single-draw path.
 
-The instance transform is declared as one `in mat4 i_instance`. OpenGL assigns its four columns to consecutive attribute locations beginning at `attrib_instance`; buffer setup still describes those four columns because the vertex API operates per location.
+This is the one place the palette has a second representation. A per-unit palette in uniforms would need one
+draw per unit; GL 3.1 and GLES 3.0 share no texture buffers, and a 16 KB uniform block holds one large
+palette. The texture needs `texelFetch` and `gl_InstanceID`, so `GLSL=120` builds draw every model the single way.
+On GLES the sampler is declared `highp` (`PRECISION_HIGH`, see `vendor/gl_shader/README.md`); the prologue's
+default `lowp` sampler would return the matrices at low precision.
+
+Which units take this path:
+
+- `MDLX_PrepareInstancing` (load time) rejects models with light nodes, ribbons, texture animations,
+  flipbooks or a layer without a texture, and flags nodes under a billboard (`MDLXNODE_ViewDependent`).
+- `MDLX_InstanceSubmit` takes scene entities of the world view in the solid and alpha passes with an opaque
+  instance tint, world lighting and their own model (no terrain-fitted replacement). Everything else, including
+  `r_mdx_instancing 0`, draws one layer at a time as before.
+- The solid pass binds each unit's pose once and writes it; the alpha pass draws blended layers from that pose.
+  Units with the same animation sample (model, frame, previous frame, global clock) share a pose sample
+  (`MDLX_BindPoseSample`): a model without billboarded palette bones shares the palette outright, the others
+  restore the sample and recompute only their billboarded bones.
+- Solid batches sort by model, geoset, layer and texture, the order one unit draws its layers, and draw at the end
+  of the entity pass (`R_FinishEntities`). Alpha batches sort by the model's layer order
+  (`MDLX_CompareGeosetDrawOrder`'s priority, filter mode, file order) and draw after the alpha entity loop. Between
+  different units, blended layers now draw layer by layer instead of unit by unit; scene order was never depth
+  order, so neither is more correct.
+
+`make test-mdx-geoset` covers batching, records, alpha reuse and the fallbacks;
+`make test-renderer-model` covers the shader source, the load-time layout and the pose samples.
 
 ## Per-instance model tint
 
@@ -159,7 +188,7 @@ pattern and native math structs, not enums whose runtime contracts differ.
 - Matrices/vectors are native shared math types. Arrays are contiguous inline storage and submit with one
   count-based GL call. The shader keeps its 128-matrix bone capacity, while `boneCount` limits ordinary draws
   to the active MDX geoset palette. Lights keep eight slots and `lightCount` selects
-  active entries. Instanced bones initialize to the full identity palette once at program creation.
+  active entries. The instanced variant keeps one identity entry (its palettes are in `u_instances`).
 - `UT_FLOAT_MAT3_TRANSPOSE` describes row-major CPU normal matrices; UV matrices remain column-major.
 - Every descriptor uses `UNIFORM`: three arguments describe a scalar, a fourth adds fixed array capacity,
   and a fifth names the state field containing a counted array's active upload count.

@@ -236,6 +236,7 @@ void R_DrawEntities(void) {
             culled++;
         }
     }
+    R_FinishEntities();
 
     if (debug_entities) {
         if (initialized) {
@@ -374,20 +375,43 @@ static void R_DrawEntityShadow(renderEntity_t const *entity, vec2_t const *origi
 #endif
 }
 
+#ifndef USE_SHADOWMAPS
+/* One shadow to draw: its texture is the sort key, the scene slot keeps the order inside a texture. */
+typedef struct { uintptr_t texture; uint32_t slot; } shadowOrder_t;
+
+static int R_CompareShadowOrder(void const *a, void const *b) {
+    shadowOrder_t const *lhs = a, *rhs = b;
+    if (lhs->texture != rhs->texture) return lhs->texture < rhs->texture ? -1 : 1;
+    return lhs->slot < rhs->slot ? -1 : lhs->slot > rhs->slot;
+}
+#endif
+
 /* Unit shadows are ground decals that share one shader and differ only by
  * texture and rect.  Drawing each in isolation re-uploaded the vertex buffer
  * and re-issued all splat GL state per unit; batching them across the scene
  * collapses runs of same-texture shadows into one upload + draw (flushing on
- * texture change or buffer capacity), instead of one per unit. */
+ * texture change or buffer capacity), instead of one per unit.
+ * Shadows draw grouped by texture: a mixed crowd in scene order changed
+ * texture at almost every unit, which made the batch one draw per unit (2,000
+ * draws for 2,000 footmen, grunts, ghouls and archers). A shadow darkens with a
+ * constant colour and alpha (dst * (1 - a)), so overlapping shadows give the
+ * same image in any order. */
 static void R_DrawEntityShadows(bool shad) {
 #ifndef USE_SHADOWMAPS
+    static shadowOrder_t order[MAX_GAME_ENTITIES];
+    uint32_t count = 0;
     if (!shad) return;
-    R_BeginSplatBatch(R_SPLAT_SHADER(&tr.shader_shadowSplat));
-    FOR_LOOP(i, tr.viewDef.num_entities) {
+    FOR_LOOP(i, MIN(tr.viewDef.num_entities, (uint32_t)MAX_GAME_ENTITIES)) {
         renderEntity_t const *ent = tr.viewDef.entities + i;
         if ((ent->flags & RF_HIDDEN) || !ent->model) {
             continue;
         }
+        order[count++] = (shadowOrder_t){ .texture = (uintptr_t)ent->shadow, .slot = i };
+    }
+    qsort(order, count, sizeof(*order), R_CompareShadowOrder);
+    R_BeginSplatBatch(R_SPLAT_SHADER(&tr.shader_shadowSplat));
+    FOR_LOOP(i, count) {
+        renderEntity_t const *ent = tr.viewDef.entities + order[i].slot;
         R_DrawEntityShadow(ent, (vec2_t const *)&ent->origin, shad);
     }
     R_EndSplatBatch();

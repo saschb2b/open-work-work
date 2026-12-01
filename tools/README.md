@@ -11,6 +11,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `oww_mcp.py`: the same two commands as MCP tools, registered in `.mcp.json`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
   (browser join, map download, Start gate, spawn) with a screenshot from every player.
+- `make_stress_map.py`: a Footmen Frenzy-style stress map from your own install, or with `--bench N` a fixed
+  render scene of N units ([long spawn games](../docs/games/warcraft-3/long-spawn-games.md#measuring-it)).
 - `ci/`: the Ubuntu package list CI installs and a Dockerfile with the same environment.
 
 See [AGENTS.md](../AGENTS.md#build-and-verify).

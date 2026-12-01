@@ -81,6 +81,7 @@ view-dependent costs without changing asset loading or simulation:
 | Cvar | Default | Draws |
 |---|---:|---|
 | `r_entities` | 1 | Snapshot entities |
+| `r_mdx_instancing` | 1 | Instanced unit batches (`0` draws every unit one layer at a time, for comparisons) |
 | `r_particles` | 2 | Particle batches (`0` disables) |
 | `r_fogofwar` | 1 | Fog-of-war passes |
 | `r_vsync` | 0 | SDL/OpenGL presentation interval (`0` uncapped request, `1` display synchronized) |
@@ -92,6 +93,18 @@ toggle before testing the next so effects do not overlap.
 Renderer cvars are registered during common initialization, so the shorter Quake-style
 console form is also valid: `r_entities 0` and `r_stats 1`. `set` remains useful
 for creating an ad-hoc cvar; renderer controls must not rely on that side effect.
+
+With `r_stats 1` the Warcraft III renderer adds one line per second about its instanced units
+([instanced models](architecture/model-shader.md#instanced-models)):
+
+```text
+[MDX_INSTANCES] frames=... instances=... shared=... reused=... records=... batches=... refused=...
+```
+
+`instances` are units whose matrix went into the instance texture, `shared` of those reused another unit's
+bone palette (same animation sample), `reused` are alpha-pass units drawn from the solid pass's pose,
+`records` are queued geoset layers and `batches` the instanced draws they became. `refused` counts units
+drawn one by one because the instance texture was full.
 
 The FPS overlay uses one batched system-font submission and displays
 `FPS ##  Drawcalls ##`; its draw count is captured before the overlay itself.

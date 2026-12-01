@@ -333,7 +333,7 @@ void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT) {
 
 texture_t *R_AllocateTexture(uint32_t width, uint32_t height) {
     texture_t *texture = ri.MemAlloc(sizeof(texture_t));
-    texture->has_first_pixel = false;
+    texture->has_first_pixel = texture->solid = false;
     R_Call(glGenTextures, 1, &texture->texid);
     R_BindGLTexture(GL_TEXTURE_2D, texture->texid);
     texture->width = width;
@@ -370,10 +370,17 @@ void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) {
         return;
     if (!mip->level) {
         texture->has_first_pixel = mip->pixels != NULL;
+        texture->solid = false;
         if (mip->pixels) {
-            color32_t const pixel = *(color32_t const *)mip->pixels;
+            color32_t const *texels = mip->pixels;
+            color32_t const pixel = texels[0];
+            size_t const count = (size_t)mip->width * mip->height;
+            size_t i = 1;
             texture->first_pixel = mip->format == PIXEL_BGRA ?
                 (color32_t){pixel.b, pixel.g, pixel.r, pixel.a} : pixel;
+            /* Team-colour images are solid; most others differ within a few texels. */
+            while (i < count && !memcmp(&texels[i], &pixel, sizeof(pixel))) i++;
+            texture->solid = i == count;
         }
     }
     if (mip->format == PIXEL_BGRA) {

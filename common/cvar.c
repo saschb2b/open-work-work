@@ -691,6 +691,7 @@ void Cvar_Init(void) {
     Cvar_GetD("r_profile",        "0",                 0,            "frame timings: 0=off, 1=CPU/particles, 2=CPU and async GPU queries");
     Cvar_GetD("r_program_cache",  "1",                 0,            "skip unchanged GL program bindings; 0 enables uncached profiling");
     Cvar_GetD("r_mdx_local_pose_cache", "1",            0,            "reuse exact MDX local poses between instances within a render view");
+    Cvar_GetD("r_mdx_instancing", "1",                 0,            "draw units of one model as instanced batches (0: one draw per unit and layer)");
     Cvar_GetD("r_norefresh",      "0",                 0,            "skip all screen rendering while client/server processing continues");
     Cvar_GetD("r_entities",       "1",                 0,            "render game entities (units, buildings, etc.)");
     Cvar_GetD("r_fogofwar",       "1",                 0,            "render fog-of-war overlay");
