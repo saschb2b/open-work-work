@@ -270,6 +270,15 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "endglobals\n", "loop iteration limit reached; thread ended like retail's op limit"));
 }
 
+/* A wrong argument type names the native and the thread's function, so a map's error can be found in its script. */
+TEST(wc3_jass_map, native_argument_error_names_the_native) {
+    T_ASSERT(run_test_jass_error(
+        "function main takes nothing returns nothing\n"
+        "  local real r = 1.5\n"
+        "  call Player(r)\n"
+        "endfunction\n", "invalid native argument: expected jasstype_integer (Player in main)"));
+}
+
 /* DotA's compiled script is CR-only and glues )then / if( the way Vexorian does. */
 TEST(wc3_jass_map, minified_constant_function) {
     T_ASSERT(run_test_jass(

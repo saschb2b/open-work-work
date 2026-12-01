@@ -141,6 +141,7 @@ struct jass_s {
     jassmissing_t *missing;
     bool rterror_pending;
     char rterror_message[512];
+    cstring_t calling_native; /* native running now, for argument errors; NULL between calls, never saved */
     jmp_buf sync_rterror_jmp;
     bool sync_rterror_jmp_set;
     uint32_t next_handle_id;

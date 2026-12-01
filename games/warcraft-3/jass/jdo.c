@@ -43,12 +43,13 @@ typedef struct {
     bool timer_pending;
 } jassTriggerContextParams_t;
 
-/* Name the script function that passed the bad argument; the bare type left map errors untraceable. */
+/* Name the native and the script thread's function; the bare type left map errors untraceable. */
 #define assert_type(var, type) do { \
     if (!jass_checktype(var, type)) { \
-        char assert_message[160]; \
-        snprintf(assert_message, sizeof(assert_message), "invalid native argument: expected " #type " (in %s)", \
-                 jass_currentfunctionname(j)); \
+        char assert_message[200]; \
+        cstring_t const native = jass_root(j)->calling_native; \
+        snprintf(assert_message, sizeof(assert_message), "invalid native argument: expected " #type " (%s in %s)", \
+                 native ? native : "?", jass_currentfunctionname(j)); \
         jass_rterror(j, assert_message); \
     } \
 } while (0)
@@ -754,6 +755,7 @@ cstring_t jass_missingname(jass_t *j, uint32_t index) {
 void jass_rterror(jass_t *j, cstring_t message) {
     jass_t *root = jass_root(j);
     jass_setruntimeerror(root, message);
+    root->calling_native = NULL; /* the longjmp below skips the native call's own restore */
 
     jasscoroutine_t *co = root->current_coroutine;
     if (co && co->rterror_jmp_set) {
@@ -3178,7 +3180,10 @@ static uint32_t jass_call_impl(jass_t *j, uint32_t args) {
         if (func->nativefunc) {
             uint32_t const rawcodes = func->rawcode_mask | func->rawcode_order_mask;
             if (rawcodes) jass_rawcode_swap_args(j, &j->stack_pointer[1], func->rawcode_mask, func->rawcode_order_mask);
+            cstring_t const outer = jass_root(j)->calling_native;
+            jass_root(j)->calling_native = func->name;
             ret = func->nativefunc(j);
+            jass_root(j)->calling_native = outer;
             if ((rawcodes & JASS_RAWCODE_RESULT) && ret)
                 jass_rawcode_swap_var(&j->stack[j->num_stack - ret], !(func->rawcode_mask & JASS_RAWCODE_RESULT));
         } else {

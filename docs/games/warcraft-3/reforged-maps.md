@@ -57,9 +57,14 @@ numbers and are translated where they meet the engine:
   The FF addons build stubs functions with `return // stubbed ...` above their old body.
 - **Integer compared with real** compares the numbers (`var_eq`). The Missiles library's
   `exitwhen i == Missiles_SWEET_SPOT` (a `constant real`) never ended and spawned dummies until no edicts were left.
-- **Loop limit.** A loop past `INF_LOOP_PROTECTION` iterations ends its thread with a runtime error, as retail's op
-  limit does, instead of aborting the process. Footmen Frenzy's name parser (`Trig_playernameandtag_Actions`) never
-  leaves its loop on its own and relies on this.
+- **Loop limit.** A loop past `INF_LOOP_PROTECTION` (300,000) iterations ends its thread with a runtime error, as
+  retail's op limit (300,000 operations per thread run) does, instead of aborting the process. No loop that works in
+  retail can run longer. Footmen Frenzy's name parser (`Trig_playernameandtag_Actions`) never leaves its loop on its
+  own and relies on this.
+- **Variable events.** `G_JassVariableChanged` runs on every numeric global write and visits only the
+  `variable_event_mask` slots. Scanning every handler made that name-parser loop cost 20 s of Footmen Frenzy's
+  27 s map load, longer than a LAN guest waits (`CL_TIMEOUT_MSEC`, 10 s); the load is now about 9 s.
+- **Argument errors** name the script function: `invalid native argument: expected jasstype_integer (in <function>)`.
 - **Reforged declarations.** After the data set's `Scripts\common.j`, `G_SpawnEntities` loads `Scripts\common.txt`
   (the repository's `games/warcraft-3/game/common.txt`, installed to `build/share/warcraft-3/Scripts/` by
   `make install-share`) in `JASS_MODE_JASS_MISSING`: only types, globals and natives the VM does not have yet are
