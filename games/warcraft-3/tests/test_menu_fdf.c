@@ -6,12 +6,12 @@
 
 #include "test.h"
 
+#include "common/ui_canvas.h"
+#include "common/common.h"
 /* The focused menu harness links common.c without the engine frame loop. */
 void Com_ServerWorkerShutdown(void) {}
 void Com_ServerWorkerJoin(void) {}
 bool Com_ServerWorkerBusy(void) { return false; }
-#include "common/ui_canvas.h"
-#include "common/common.h"
 #include "../menu/menu_local.h"
 #include "../renderer/mdx/r_mdx.h"
 #include "../menu/menu_dialog.h"

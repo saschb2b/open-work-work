@@ -15,6 +15,11 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+/* CI's MinGW build of the tools (tools/tool_common.h includes mpq.c after common.h) saw windows.h without these two
+ * declared, as if _WIN32_WINNT were below Vista; every Windows the game runs on has them. These are windows.h's own
+ * prototypes, so declaring them again is harmless where it did declare them. */
+WINBASEAPI VOID WINAPI AcquireSRWLockExclusive(PSRWLOCK SRWLock);
+WINBASEAPI VOID WINAPI ReleaseSRWLockExclusive(PSRWLOCK SRWLock);
 typedef SRWLOCK sysNativeLock_t;
 #define SYS_NATIVE_LOCK_INIT SRWLOCK_INIT
 static inline uintptr_t Sys_ThreadId(void) { return (uintptr_t)GetCurrentThreadId() + 1; }
