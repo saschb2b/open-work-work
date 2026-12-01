@@ -1,6 +1,8 @@
 #ifndef api_unitfield_h
 #define api_unitfield_h
 
+#include "jass/jass.h"
+
 /* Per-unit stat natives: the 1.29 setters (BlzSetUnitMaxHP, BlzSetUnitArmor, BlzSetUnitBaseDamage, ...) and the
  * Reforged unit field natives (BlzGet/SetUnit*Field, BlzGet/SetUnitWeapon*Field) that Reforged-era maps use to
  * restat spawned units. Both write the unit's live state: health/mana, unit_state attacks and armor, and the
@@ -345,8 +347,11 @@ uint32_t BlzGetUnitAbilityManaCost(jass_t *j) {
 uint32_t BlzGetUnitAbility(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    uint32_t *handle;
     if (!unit || !G_UnitAbilityLevel(unit, code)) return jass_pushnullhandle(j, "ability");
-    return JassPushEnumHandle(j, "ability", (int32_t)code);
+    handle = jass_newhandle(j, sizeof(*handle), "ability");
+    *handle = code;
+    return 1;
 }
 uint32_t BlzGetAbilityRealLevelField(jass_t *j) {
     uint32_t const *ability = jass_checkhandle(j, 1, "ability");

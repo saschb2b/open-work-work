@@ -1,6 +1,8 @@
 #ifndef api_frame_h
 #define api_frame_h
 
+#include "jass/jass.h"
+
 /* TODO: Reforged frame UI (BlzCreateFrame, BlzGetOriginFrame, TOC files, frame events) needs script-created FDF
  * frames in the server-authored layout, which does not exist yet. Until then these natives keep a map script
  * running: frame getters and constructors give null, setters do nothing, TOC loads fail and frame events never

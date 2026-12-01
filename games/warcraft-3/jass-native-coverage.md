@@ -12,6 +12,10 @@ same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldow
 because OpenRealm does not yet have per-unit mutable ability-field overrides. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
 
+Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (loaded for what the data set's
+`common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in
+[Reforged-era maps](../../docs/games/warcraft-3/reforged-maps.md#natives).
+
 `TimerStart(timer, timeout, periodic, null)` is legal and starts or resets the
 timer without an expiration callback. `TimerStart` must detect that null before
 calling strict `jass_checkcode()`; non-null handlers still require the exact

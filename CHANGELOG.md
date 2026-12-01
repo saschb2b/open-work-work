@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Maps made with the Reforged World Editor load and play on your 1.29.2 data.** Footmen Frenzy Solo 1.7 now
+  starts with its terrain, buildings, units and setup dialogs, and spawns, bounties and hero stats follow the map's
+  script. Reforged frame UI, skins and the abilities and units only newer data has stay missing; the map's
+  observer slots cannot be taken. Saves from earlier builds no longer load (save version 156).
 - **LAN games work across Linux, Windows and the Steam Deck, like the original.** A player who joins without the
   host's map downloads it in the lobby, and the lobby chat shows the progress. The host's Start button stays off
   until everyone has the map. Downloaded maps go to your own `Maps/Download` folder, and maps you put in

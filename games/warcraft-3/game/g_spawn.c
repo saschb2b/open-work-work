@@ -294,7 +294,6 @@ static void G_DumpPrologue02BurrowHandoffSource(cstring_t script) {
     G_DumpTutorialJassFunctionsReferencing(script, "gg_snd_T02Narrator035");
 }
 
-
 cstring_t targs[] = {
     "none", // NONE
     "air",  // AIR

@@ -781,8 +781,7 @@ TEST(client_world, reads_reforged_doodads_and_units_with_distinct_skin_ids) {
                 T_EQ(d->unitID, 101u - truncated - nd);
                 nd++;
                 T_EQ(d->color, 0xff887766u);
-                T_EQ(d->treeLife, 85);
-                T_EQ(d->flags, 2);
+                T_ASSERT(d->treeLife == 85 && d->flags == 2);
             }
             CM_W3FreeDoodadPlacement(d);
             MemFree(d);
@@ -806,13 +805,11 @@ TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
             uint8_t *d = doodads + 16 + i * dsize, *u = units + 16 + i * usize;
             memcpy(d, "LTlt", 4);
             if (skin) memcpy(d + 36, "LTlt", 4);
-            d[36 + skin] = 2;
-            d[37 + skin] = 85;
+            d[36 + skin] = 2, d[37 + skin] = 85; /* flags, life */
             W3_TestWriteLE32(d + 38 + skin, UINT32_MAX); /* drop table, zero item sets */
             W3_TestWriteLE32(d + 46 + skin, 100 + i); /* editor ID */
-            memcpy(u, "hfoo", 4);
+            memcpy(u, "hfoo", 4), u[36 + skin] = 1;
             if (skin) memcpy(u + 36, "hfoo", 4);
-            u[36 + skin] = 1;
             W3_TestWriteLE32(u + 37 + skin, 27); /* owner: 1.29+ Neutral Passive */
             W3_TestWriteLE32(u + 43 + skin, 350); /* HP */
             W3_TestWriteLE32(u + 51 + skin, UINT32_MAX); /* drop table */
@@ -829,8 +826,7 @@ TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
         doodad_t *saved = world.doodads;
         world.doodads = NULL;
         world.info.fileFormat = v ? 33 : 28;
-        world.info.gameVersionMajor = versions[v][0];
-        world.info.gameVersionMinor = versions[v][1];
+        world.info.gameVersionMajor = versions[v][0], world.info.gameVersionMinor = versions[v][1];
         CM_ReadDoodads(archive);
         CM_ReadUnitDoodads(archive);
         SFileCloseArchive(archive);
@@ -841,8 +837,7 @@ TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
             if (d->doodID == MAKEFOURCC('h','f','o','o')) {
                 T_EQ(d->unitID, 301u - nu);
                 nu++;
-                T_EQ(d->player, 27);
-                T_EQ(d->hitPoints, 350);
+                T_ASSERT(d->player == 27 && d->hitPoints == 350);
             } else {
                 T_EQ(d->doodID, MAKEFOURCC('L','T','l','t'));
                 T_EQ(d->unitID, 101u - nd);
@@ -854,19 +849,14 @@ TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
             MemFree(d);
         }
         world.doodads = saved;
-        T_EQ(nd, 2u);
-        T_EQ(nu, 2u);
+        T_ASSERT(nd == 2 && nu == 2);
     }
     world.info = saved_info;
 }
 
 typedef struct { uint8_t data[1024]; size_t size; } w3TestBlob_t;
-
-static void W3_TestPut(w3TestBlob_t *b, void const *bytes, size_t size) {
-    memcpy(b->data + b->size, bytes, size);
-    b->size += size;
-}
-static void W3_TestPut32(w3TestBlob_t *b, uint32_t value) { W3_TestPut(b, &value, 4); }
+#define W3_PUT(b, ...) W3_TestPut(b, (uint32_t[]){ __VA_ARGS__ }, sizeof((uint32_t[]){ __VA_ARGS__ }))
+static void W3_TestPut(w3TestBlob_t *b, void const *bytes, size_t size) { memcpy(b->data + b->size, bytes, size); b->size += size; }
 static void W3_TestPutStr(w3TestBlob_t *b, cstring_t text) { W3_TestPut(b, text, strlen(text) + 1); }
 
 /* A w3i shaped like Footmen Frenzy Solo 1.7's: format 33 (Reforged 2.0), players 0 and 11 plus observer slots 12
@@ -874,33 +864,33 @@ static void W3_TestPutStr(w3TestBlob_t *b, cstring_t text) { W3_TestPut(b, text,
 static void W3_TestInfoBlob(w3TestBlob_t *b, uint32_t format, uint32_t const *players, uint32_t count) {
     static float const camera[8] = { -2816, -3328, 2816, 2816, -2816, 2816, 2816, -3328 };
     b->size = 0;
-    W3_TestPut32(b, format); W3_TestPut32(b, 11681); W3_TestPut32(b, 6117);
-    if (format >= 28) FOR_LOOP(i, 4) W3_TestPut32(b, (uint32_t[]){ 2, 0, 4, 23745 }[i]);
+    W3_PUT(b, format, 11681, 6117);
+    if (format >= 28) W3_PUT(b, 2, 0, 4, 23745);
     FOR_LOOP(i, 4) W3_TestPutStr(b, "TRIGSTR_001");
     W3_TestPut(b, camera, sizeof(camera));
-    FOR_LOOP(i, 4) W3_TestPut32(b, 6);
-    W3_TestPut32(b, 52); W3_TestPut32(b, 52); W3_TestPut32(b, 0x2fe7a);
+    W3_PUT(b, 6, 6, 6, 6, 52, 52, 0x2fe7a); /* camera complements, playable size, flags */
     W3_TestPut(b, "Y", 1);
-    W3_TestPut32(b, UINT32_MAX);
+    W3_PUT(b, UINT32_MAX);
     FOR_LOOP(i, 4) W3_TestPutStr(b, "");
-    W3_TestPut32(b, 1); /* game data set */
+    W3_PUT(b, 1); /* game data set */
     FOR_LOOP(i, 4) W3_TestPutStr(b, "");
-    W3_TestPut32(b, 0); FOR_LOOP(i, 3) W3_TestPut32(b, 0); W3_TestPut32(b, 0xff000000); /* fog */
-    W3_TestPut32(b, 0); W3_TestPutStr(b, ""); W3_TestPut(b, "\0", 1); W3_TestPut32(b, UINT32_MAX);
-    if (format >= 28) W3_TestPut32(b, 0); /* script type */
-    if (format >= 31) { W3_TestPut32(b, 3); W3_TestPut32(b, 1); }
-    if (format >= 32) { W3_TestPut32(b, 1250); W3_TestPut32(b, 3000); }
-    if (format >= 33) W3_TestPut32(b, 900);
-    W3_TestPut32(b, count);
+    W3_PUT(b, 0, 0, 0, 0, 0xff000000, 0); /* fog style, start, end, density, color; weather */
+    W3_TestPut(b, "\0\0", 2); /* sound environment, light environment */
+    W3_PUT(b, UINT32_MAX); /* water color */
+    if (format >= 28) W3_PUT(b, 0); /* script type */
+    if (format >= 31) W3_PUT(b, 3, 1);
+    if (format >= 32) W3_PUT(b, 1250, 3000);
+    if (format >= 33) W3_PUT(b, 900);
+    W3_PUT(b, count);
     FOR_LOOP(i, count) {
-        W3_TestPut32(b, players[i]); W3_TestPut32(b, 1); W3_TestPut32(b, 1); W3_TestPut32(b, 1);
+        W3_PUT(b, players[i], 1, 1, 1);
         W3_TestPutStr(b, players[i] < 12 ? "Red" : "Observer");
-        W3_TestPut32(b, 0); W3_TestPut32(b, 0); /* start position */
-        W3_TestPut32(b, 0); W3_TestPut32(b, 0);
-        if (format >= 31) { W3_TestPut32(b, 0); W3_TestPut32(b, 0); }
+        W3_PUT(b, 0, 0, 0, 0); /* start position, ally priorities */
+        if (format >= 31) W3_PUT(b, 0, 0);
     }
-    W3_TestPut32(b, 1); W3_TestPut32(b, 0xb); W3_TestPut32(b, 0xff000801); W3_TestPutStr(b, "Force 1");
-    FOR_LOOP(i, 4) W3_TestPut32(b, 0); /* upgrades, techs, random units, random items */
+    W3_PUT(b, 1, 0xb, 0xff000801);
+    W3_TestPutStr(b, "Force 1");
+    W3_PUT(b, 0, 0, 0, 0); /* upgrades, techs, random units, random items */
 }
 
 static bool W3_TestReadInfo(w3TestBlob_t const *b, cstring_t name, mapInfo_t *info) {
@@ -925,12 +915,8 @@ TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
     mapInfo_t info;
     W3_TestInfoBlob(&blob, 33, reforged, 4);
     T_ASSERT(W3_TestReadInfo(&blob, "w3i-33.mpq", &info));
-    T_EQ(info.fileFormat, 33u);
-    T_EQ(info.gameVersionMajor, 2u);
-    T_EQ(info.gameVersionBuild, 23745u);
-    T_EQ(info.supportedModes, 3u);
-    T_EQ(info.defaultZoomOverride, 1250u);
-    T_EQ(info.maximumZoomOverride, 3000u);
+    T_ASSERT(info.fileFormat == 33 && info.gameVersionMajor == 2 && info.gameVersionBuild == 23745);
+    T_ASSERT(info.supportedModes == 3 && info.defaultZoomOverride == 1250 && info.maximumZoomOverride == 3000);
     T_EQ(info.minimumZoomOverride, 900u);
     T_ASSERT(info.players[0].used && info.players[11].used);
     FOR_LOOP(i, MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE) T_ASSERT(!info.players[PLAYER_NEUTRAL_AGGRESSIVE + i].used);
@@ -939,7 +925,6 @@ TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
     T_EQ(info.num_teams, 1u);
     if (info.num_teams == 1) T_EQ(info.teams[0].playerMasks, 0xff000801u);
     CM_FreeMapInfo(&info);
-
     W3_TestInfoBlob(&blob, 25, classic, 2);
     T_ASSERT(W3_TestReadInfo(&blob, "w3i-25.mpq", &info));
     T_ASSERT(info.players[1].used && !info.wideSlots);

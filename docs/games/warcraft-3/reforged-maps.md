@@ -1,0 +1,113 @@
+# Reforged-Era Maps on 1.29.2 Data
+
+Maps saved by the 1.31+ and Reforged World Editors (w3i format 28 and later) load and play on the 1.29.2 Legacy
+data the engine uses. The reference map is Footmen Frenzy Solo 1.7 (`Footmen_Frenzy_Solo_v1.7-4.w3x`, w3i format
+33, game version 2.0.4). This page lists what such a map needs beyond a classic one, where each piece lives, and
+what cannot work with 1.29.2 data.
+
+Check a map with a shot and a LAN pair:
+
+```
+tools/oww.py shot 'Maps/Download/Footmen_Frenzy_Solo_v1.7-4.w3x' -- +set extra_data <dir with Maps/Download>
+tools/lan_pair.py --guest native --map ~/Downloads/Footmen_Frenzy_Solo_v1.7-4.w3x
+```
+
+## File formats
+
+| File | Reforged change | Reader | Test |
+|---|---|---|---|
+| `war3map.w3i` | Format 31 adds supported modes, game data version and enemy priorities; 32 the default/maximum zoom; 33 the minimum zoom | `CM_ReadInfoInto` (`common/world.c`), `UI_ReadInfoInto` (menu) | `client_world.reads_w3i_format_33_with_24_player_slots` |
+| `war3map.doo`, `war3mapUnits.doo` | 1.32+ adds a skin rawcode after the scale but keeps version 8 / subversion 11; the w3i game version decides ([doo](file-docs/doo.md)) | `CM_ReadPlacementHeader` (`header.skins`) | `client_world.reads_v8_placements_with_skins_only_for_1_32_maps` |
+| `war3map.w3u/w3t/w3a/w3b/w3d/w3h/w3q` | Object data version 3: after the two ids, a set count, then per set a flag word and its own modification count | `CM_ReadObjectOverrides` | `wc3_slk.object_overrides_use_the_archive_version_for_w3u_and_w3a` (two sets) |
+| `war3map.w3e` | Version 12: 16-bit ground/flags word, shifted variation and cliff bits | `W3E_DecodeVertex` (already supported) | `wc3_terrain.w3e_v12_decodes_expanded_texture_and_flag_bits` |
+| `war3mapSkin.w3u` | Skin overrides for HD/SD art | not read | |
+
+Every object seen so far has one set with flag 0. A set with another flag is applied with the rest and logged once
+(`CM_ReadObjectData: ... has flag`), because what other flags select is unknown.
+
+## Player slots
+
+1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27). The engine keeps 16 slots
+in the old layout (`MAX_PLAYERS`, `PLAYER_NEUTRAL_*`). A map uses the 24-slot layout when its w3i is format 28+ or
+lists a player past slot 11 (`MapInfo_NeutralSlot`, `mapInfo_t.wideSlots`). Map data and JASS keep the map's own
+numbers and are translated where they meet the engine:
+
+| Map slot | 12-slot map | 24-slot map |
+|---|---|---|
+| 0-11 | player 0-11 | player 0-11 |
+| 12-15 | neutrals 12-15 | no engine player |
+| 16-23 | no engine player | no engine player |
+| 24-27 | neutrals 12-15 | neutrals 12-15 |
+
+- `G_MapSlotPlayer` / `G_PlayerMapSlot` (`g_main.c`) do the translation; tests: `wc3_reforged.map_slots_*`.
+- W3I players past slot 11 are not stored (`MapInfo_W3IPlayer`); they used to land in `players[12-15]` and turn
+  Footmen Frenzy's observer slots into human neutral players in the lobby.
+- Placements owned by slots 12-23 are skipped with one summary line; 24-27 are the neutrals in either layout
+  (before, 24 fell back to Neutral Passive, so Neutral Hostile creeps spawned passive).
+- JASS `Player(n)` gives null for slots 12-23 of a 24-slot map. `GetPlayerId`, `GetPlayerNeutralAggressive/Passive`,
+  `GetBJPlayerNeutralVictim/Extra` and `GetBJMaxPlayerSlots` answer in the map's numbering, `GetBJMaxPlayers` is 24.
+  Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`, `TriggerRegisterPlayer*Event`, fog
+  modifiers); a fog modifier for a null player used to fall back to player 0 and reveal for Red.
+- Limit: slots 12-23 (Footmen Frenzy's 12 observers) cannot be occupied. Supporting them means a 28-slot engine:
+  `MAX_PLAYERS`, player bitmasks, the lobby, the protocol and the save format.
+
+## JASS
+
+- **Bare `return`.** A statement ends at its line break, so `return` with nothing after it on the line has no value.
+  The FF addons build stubs functions with `return // stubbed ...` above their old body.
+- **Integer compared with real** compares the numbers (`var_eq`). The Missiles library's
+  `exitwhen i == Missiles_SWEET_SPOT` (a `constant real`) never ended and spawned dummies until no edicts were left.
+- **Loop limit.** A loop past `INF_LOOP_PROTECTION` iterations ends its thread with a runtime error, as retail's op
+  limit does, instead of aborting the process. Footmen Frenzy's name parser (`Trig_playernameandtag_Actions`) never
+  leaves its loop on its own and relies on this.
+- **Reforged declarations.** After the data set's `Scripts\common.j`, `G_SpawnEntities` loads `Scripts\common.txt`
+  (the repository's `games/warcraft-3/game/common.txt`, installed to `build/share/warcraft-3/Scripts/` by
+  `make install-share`) in `JASS_MODE_JASS_MISSING`: only types, globals and natives the VM does not have yet are
+  declared, so the data set's constants (some numbered differently) stay authoritative. After `Blizzard.j`,
+  `Scripts\ReforgedBlizzard.j` (`games/warcraft-3/share/Scripts/`) adds the 1.31+ BJ wrappers Reforged maps call
+  (`BlzSetUnit*FieldBJ`, `BlzSetUnitWeapon*FieldBJ`, `SetPlayerHandicapReviveTimeBJ`) the same way.
+- A `return` inside a stubbed function used to make the whole script fail to parse (`error parsing function at line
+  16024 near 'then'`), so neither `config` nor `main` ran.
+
+## Natives
+
+Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
+
+| Group | Natives | State |
+|---|---|---|
+| 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`) |
+| Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
+| Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetAbilityRealLevelField` | implemented (read the shared ability data) |
+| Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
+| Groups, misc | `BlzGroupGetSize`, `BlzGroupUnitAt`, `GetTerrainCliffLevel`, `IsItemIdSellable`, `BlzGetAbilityTooltip`, `Set/GetPlayerHandicapReviveTime`, every `Convert*` of the Reforged handle types | implemented |
+| Frame UI | `BlzGetOriginFrame`, `BlzCreateFrame*`, `BlzGetFrameByName`, `BlzFrameSet*`, `BlzLoadTOCFile`, `BlzTriggerRegisterFrameEvent`, ... | placeholders (`api_frame.h`): null frames, setters do nothing, TOC loads fail, events never fire; one log line |
+| Sync and keys | `BlzTriggerRegisterPlayerSyncEvent`, `BlzSendSyncData`, `BlzGetTriggerSyncData/Prefix`, `BlzTriggerRegisterPlayerKeyEvent` | placeholders: registrations never fire, sends fail |
+| Not yet | `BlzSetAbilityRealLevelField`, `BlzUnitDisableAbility`, `BlzSetAbilityTooltip`, `UnitSetUpgradeProgress` | logged once, no effect |
+
+Unit fields (field rawcodes; `JassUnit*Field` in `api_unitfield.h`):
+
+- integer: `ubba`, `ubdi`, `ubsi` (gold bounty), `ulba`, `ulbd`, `ulbs` (lumber bounty), `ulev`, `udty`, `ustc`,
+  `uagc`, `uinc`, `uclr`, `uclg`, `uclb`
+- real: `uhpc` (current life), `umpc`, `uhpr`, `usca`, `usir`, `umvr`, `uacq`, `ustp`, `uagp`, `uinp`; `ussc` read only
+- weapon: `ua1b`, `ua1d`, `ua1s`, `ua1t`, `utc1`, `ua1c`, `ua1r`, `udp1`, `ubs1`
+
+An unknown field returns false and logs once per rawcode. Bounty, level and Hero attribute gains are copied from
+`UnitBalance` into `edict_t.runtime` on the first write (`G_RestatUnit`, `UNIT_BALANCE_RESTATED`); until then every
+reader uses the table. `UNIT_WEAPON_RF_ATTACK_RANGE` is read one weapon slot up (index 1 is attack 1), as Footmen
+Frenzy and community documentation use it (`BZ_COMPAT_GUESS`). Save version 156 carries the new `runtime` fields,
+`unit_state->pause_count` and `jass.handicap_revive`.
+
+Footmen Frenzy creates 256 dialogs at init (ten per-slot arrays over 25 slots); `MAX_JASS_DIALOGS` is 512 and
+`MAX_JASS_DIALOG_BUTTONS` 2048.
+
+## What 1.29.2 data cannot provide
+
+These objects only exist in 1.31+ data. The map loads and plays without them; whatever uses them is missing or inert:
+
+- Base abilities `Ahsb`, `Aotr`, `AIdg`, `Augf`, `Ahan`, `Augh` (`G_SetMapAbilityOverrides: no AbilityData base`), so the
+  custom abilities `A0C1` and `A0IG` built on them do nothing.
+- Unit bases `Nswt`, `ncco`, `nccu` and item base `scav`; the w3q also modifies `R004`, which no data set defines.
+- Skin data (`war3mapSkin.w3u`, skin rawcodes in placements and `BlzCreateUnitWithSkin`): units use their base model.
+- Frame UI (Footmen Frenzy's zoom slider is already stubbed by the map itself), sync data (its anti-maphack
+  telemetry counts every player as silent; it never changes play) and OS key events.
+- Observer slots 12-23 (see Player slots).

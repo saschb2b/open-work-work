@@ -236,7 +236,7 @@ static void ignore_jass_error(cstring_t message) { (void)message; }
  * Returns true if no JASS runtime error occurred. The test host captures VM
  * errors so callers can distinguish expected failures from test failures.
  */
-static bool run_test_jass_impl(cstring_t src, cstring_t expected) {
+static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged) {
     /* jass_dobuffer mutates the string in-place; duplicate to avoid clobbering read-only literals. */
     uint32_t len = strlen(src);
     string_t buf = gi.MemAlloc(len + 1);
@@ -261,7 +261,14 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected) {
     level.vm = jass_newstate();
 
     jass_dofile(level.vm, "Scripts\\common.j");
+    /* G_SpawnEntities' order: the shared Reforged declarations add only what the data set's scripts lack. */
+    bool const loaded = !reforged || jass_dofile_ex(level.vm, "Scripts\\common.txt", JASS_MODE_JASS_MISSING);
     jass_dofile(level.vm, "Scripts\\Blizzard.j");
+    if (!loaded || (reforged && !jass_dofile_ex(level.vm, "Scripts\\ReforgedBlizzard.j", JASS_MODE_JASS_MISSING))) {
+        fprintf(stderr, "JASS test error: share/Scripts Reforged declarations did not load\n");
+        gi.MemFree(buf);
+        return false;
+    }
     jass_dobuffer(level.vm, buf);
     gi.MemFree(buf);
 
@@ -275,8 +282,9 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected) {
     return false;
 }
 
-bool run_test_jass(cstring_t src) { return run_test_jass_impl(src, NULL); }
-bool run_test_jass_error(cstring_t src, cstring_t expected) { return run_test_jass_impl(src, expected); }
+bool run_test_jass(cstring_t src) { return run_test_jass_impl(src, NULL, false); }
+bool run_test_jass_error(cstring_t src, cstring_t expected) { return run_test_jass_impl(src, expected, false); }
+bool run_test_jass_reforged(cstring_t src) { return run_test_jass_impl(src, NULL, true); }
 
 /* Engine-side map launch tests (games/warcraft-3/tests/test_map_launch.c) run
  * SV_Map and read one player of the loaded match here. Returns false unless
