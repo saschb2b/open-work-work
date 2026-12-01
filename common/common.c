@@ -1460,6 +1460,58 @@ bool FS_FindClose(handle_t handle) {
     return true;
 }
 
+/* The user's Maps folder (<home>/Maps, with Maps/Download for maps received from a LAN host) is searched after the
+ * data folders, like Warcraft III's Documents\Warcraft III\Maps. */
+void FS_AddUserMapsDirectory(void) {
+    PATHSTR dir;
+
+    if (!fs_home_dir[0]) return;
+    if (snprintf(dir, sizeof(dir), "%s/Maps/Download", fs_home_dir) >= (int)sizeof(dir)) return;
+    FS_CreateDirectoryPath(dir);
+    FS_AddGameDirectory(fs_home_dir);
+}
+
+/* A received map keeps the host's relative path ("Maps\Download\x.w3x"); only plain map names below Maps qualify. */
+bool FS_UserMapPathValid(cstring_t path) {
+    if (!path || strncasecmp(path, "Maps", 4) || (path[4] != '\\' && path[4] != '/')) return false;
+    if (strlen(path) >= MAX_PATHLEN - 32 || strstr(path, "..") || !FS_IsMapPath(path)) return false;
+    for (cstring_t p = path; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c < 32 || strchr(":*?\"<>|", c)) return false;
+    }
+    return true;
+}
+
+/* Store a received map at <home>/<path>, written to a .part file first so a broken transfer never looks complete. */
+bool FS_WriteUserMap(cstring_t path, void const *data, uint32_t size) {
+    PATHSTR rel, file, part, dir;
+    string_t slash;
+    FILE *out;
+    bool ok;
+
+    if (!fs_home_dir[0] || !FS_UserMapPathValid(path)) return false;
+    snprintf(rel, sizeof(rel), "%s", path);
+    for (string_t p = rel; *p; p++) {
+        if (*p == '\\') *p = '/';
+    }
+    if (snprintf(file, sizeof(file), "%s/%s", fs_home_dir, rel) >= (int)sizeof(file) ||
+        snprintf(part, sizeof(part), "%s.part", file) >= (int)sizeof(part)) return false;
+    snprintf(dir, sizeof(dir), "%s", file);
+    if ((slash = strrchr(dir, '/'))) {
+        *slash = '\0';
+        FS_CreateDirectoryPath(dir);
+    }
+    if (!(out = fopen(part, "wb"))) return false;
+    ok = fwrite(data, 1, size, out) == size;
+    ok = fclose(out) == 0 && ok;
+    remove(file); /* rename does not replace an existing file on Windows */
+    if (!ok || rename(part, file) != 0) {
+        remove(part);
+        return false;
+    }
+    return true;
+}
+
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData) {
     PATHSTR *maps;
     sfileFindData_t findData;

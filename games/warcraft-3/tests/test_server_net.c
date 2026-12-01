@@ -1363,6 +1363,15 @@ TEST(server_net, lobby_start_preserves_connected_clients) {
     T_EQ(svs.num_clients, 2);
     T_EQ(svs.clients[1].playernum, 1);
 
+    /* The host waits for every joined player's copy of the map. */
+    SV_Map("Maps\\Melee\\Test.w3m");
+    T_EQ(sv.state, ss_lobby);
+    SV_LobbyUpdateWaiting();
+    T_STREQ(Cvar_String("sv_lobby_waiting", ""), "1");
+    snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
+    SV_LobbyUpdateWaiting();
+    T_STREQ(Cvar_String("sv_lobby_waiting", ""), "0");
+
     SV_Map("Maps\\Melee\\Test.w3m");
 
     T_EQ(sv.state, ss_game);
@@ -2432,6 +2441,8 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     }
     T_ASSERT(svs.clients[1].netchan.incoming_sequence >= 3);
 
+    /* The peer stands for a joiner that already confirmed the map ("mapready"). */
+    snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
     SV_Map("Maps\\Melee\\Test.w3m");
     T_EQ(sv.state, ss_game);
     drain_client_packets();

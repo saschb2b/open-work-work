@@ -204,7 +204,9 @@ static bool GameSetup_IsLanGuest(void) {
 
 static bool GameSetup_CanStart(void) {
     bool const internet = !strcmp(mi.Cvar_String("online_mode", "0"), "1");
-    return GameSetup_IsHost() && (!internet || (mi.Online_HostReady && mi.Online_HostReady()));
+    /* A LAN host starts when every joined player has the map (sv_lobby_waiting, kept by the server). */
+    bool const maps_ready = setup.skirmish || atoi(mi.Cvar_String("sv_lobby_waiting", "0")) == 0;
+    return GameSetup_IsHost() && maps_ready && (!internet || (mi.Online_HostReady && mi.Online_HostReady()));
 }
 
 static void GameSetup_UpdateStartButton(void) {
