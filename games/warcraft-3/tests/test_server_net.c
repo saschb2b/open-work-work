@@ -1236,7 +1236,8 @@ TEST(server_net, server_snapshot_ring_scales_to_client_capacity) {
 
     SV_InitGame();
     /* History is required; the old test omitted it before the per-frame packet budget was reduced. */
-    T_EQ(svs.num_client_entities, (uint32_t)(test_ge.max_clients * MAX_PACKET_ENTITIES * UPDATE_BACKUP));
+    T_EQ(svs.num_client_entities, (uint32_t)(MAX(test_ge.max_clients * SNAPSHOT_RING_ENTITIES_PER_CLIENT,
+                                                 2 * MAX_PACKET_ENTITIES) * UPDATE_BACKUP));
     T_ASSERT(svs.num_client_entities < (uint32_t)(UPDATE_BACKUP * test_ge.max_clients * MAX_GAME_ENTITIES));
     T_ASSERT(svs.client_entities != NULL);
 }
@@ -1256,7 +1257,8 @@ TEST(server_net, snapshot_overflow_keeps_nearest_entities_in_wire_order) {
         test_edicts[i].inuse = true;
         test_edicts[i].s.number = i; test_edicts[i].s.model = 1;
         test_edicts[i].s.player = 1;
-        test_edicts[i].s.origin.x = (float)(test_ge.num_edicts - i);
+        /* Half a unit apart, so all of them stay inside the fallback visibility range (VISUAL_DISTANCE). */
+        test_edicts[i].s.origin.x = 0.5f * (float)(test_ge.num_edicts - i);
     }
 
     SV_BuildClientFrame(client);
@@ -2337,6 +2339,40 @@ TEST(server_net, udp_signon_without_baselines_disconnects_client) {
     T_ASSERT(recv_client_connect_oob(sock));
 
     close(sock); close(other_sock); NET_Shutdown();
+}
+
+/* A spawn map: the player's own units, far from the camera, outnumber the snapshot; the enemies on screen must still
+ * arrive (they used to lose to every owned unit, wherever it stood). */
+TEST(server_net, snapshot_keeps_enemies_on_screen_over_distant_own_units) {
+    static struct client_s game_client;
+    client_t *client;
+    clientFrame_t *frame;
+    uint32_t enemies = 0;
+
+    reset_server_state(1);
+    SV_InitGame();
+    client = &svs.clients[0]; frame = &client->frames[0];
+    memset(&game_client, 0, sizeof(game_client));
+    test_edicts[0].client = &game_client; client->edict = &test_edicts[0];
+    game_client.ps.number = 0;
+    test_ge.CanSeeEntity = NULL;
+    test_ge.num_edicts = MAX_PACKET_ENTITIES + 101;
+    for (int i = 1; i < test_ge.num_edicts; i++) {
+        bool const enemy = i <= 100;
+        test_edicts[i].inuse = true;
+        test_edicts[i].s.number = i; test_edicts[i].s.model = 1;
+        test_edicts[i].s.player = enemy ? 2 : 0;
+        /* Own units farther from the camera than the enemies (the fallback visibility range is 1500). */
+        test_edicts[i].s.origin.x = enemy ? 600.0f : 1400.0f + 0.01f * (float)i;
+        test_edicts[i].s.origin.y = enemy ? 0.0f : 1450.0f;
+    }
+
+    SV_BuildClientFrame(client);
+
+    T_EQ(frame->num_entities, MAX_PACKET_ENTITIES);
+    FOR_LOOP(i, frame->num_entities) enemies += svs.client_entities[frame->first_entity + i].number <= 100;
+    T_EQ(enemies, 100u);
+    SV_Shutdown();
 }
 
 /* Review regression: minimap decoration must not remove nearby world presentation. */

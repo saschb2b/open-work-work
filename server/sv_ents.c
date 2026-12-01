@@ -21,14 +21,29 @@
  * entities went up to MAX_GAME_ENTITIES (16000), which hung or crashed the delta once numbers passed it. */
 #define HIGH_NUMBER INT_MAX
 _Static_assert(MAX_GAME_ENTITIES < HIGH_NUMBER, "the delta merge sentinel must exceed every entity number");
-#define OWNED_ENTITY_SCORE_BIAS 1000000000.0f
+/* A full snapshot (no delta base) of MAX_PACKET_ENTITIES must fit one message with room for the header, player state
+ * and game datagram; an entity delta never exceeds its state plus the change mask and number. */
+_Static_assert((sizeof(entityState_t) + 8) * MAX_PACKET_ENTITIES + 16 * 1024 <= MAX_MSGLEN,
+               "a full snapshot of MAX_PACKET_ENTITIES must fit MAX_MSGLEN");
+/* The camera's view, roughly: what lies within this box of the view origin is on screen and ranks first. */
+#define SNAPSHOT_VIEW_HALF_WIDTH 2048.0f // world units
+#define SNAPSHOT_VIEW_HALF_DEPTH 1536.0f // world units
 
 typedef struct {
     edict_t *edict;
     float score;
     bool priority;
-    bool near_world;
+    uint8_t tier;
 } visibleEntityCandidate_t;
+
+/* When more entities are visible than a snapshot holds, the lowest tier goes first. Your own units used to outrank
+ * everything wherever they were, so a spawn map with 1,600 footmen at home dropped the enemies on screen. */
+enum {
+    SNAPSHOT_TIER_OTHER,     /* off screen: scenery, effects, projectiles */
+    SNAPSHOT_TIER_OWNED,     /* your own units off screen (control groups, minimap) */
+    SNAPSHOT_TIER_ON_SCREEN, /* anything in the camera's view */
+    SNAPSHOT_TIER_NEAR,      /* world presentation right at the camera focus */
+};
 
 /* Determine whether a client should receive updates for the given entity.
  * Games with visibility rules own that decision; otherwise, always send the
@@ -51,12 +66,7 @@ static float SV_ClientEntityVisibilityScore(client_t const *client, edict_t cons
     edict_t *clent = client->edict;
     float dx = edict->s.origin.x - clent->client->ps.vieworigin.x;
     float dy = edict->s.origin.y - clent->client->ps.vieworigin.y;
-    float score = dx * dx + dy * dy;
-
-    if (edict->s.player == clent->client->ps.number) {
-        score -= OWNED_ENTITY_SCORE_BIAS;
-    }
-    return score;
+    return dx * dx + dy * dy;
 }
 
 static int SV_CompareCandidateByNumber(void const *a, void const *b) {
@@ -67,7 +77,7 @@ static int SV_CompareCandidateByNumber(void const *a, void const *b) {
 
 /* Candidate heap root is the lowest-priority, farthest retained entity. */
 static bool SV_CandidateWorse(visibleEntityCandidate_t const *a, visibleEntityCandidate_t const *b) {
-    if (a->near_world != b->near_world) return !a->near_world;
+    if (a->tier != b->tier) return a->tier < b->tier;
     if (a->priority != b->priority) return !a->priority;
     return a->score > b->score;
 }
@@ -78,9 +88,9 @@ static void SV_AddVisibleEntityCandidate(visibleEntityCandidate_t *candidates,
                                          edict_t *edict,
                                          float score,
                                          bool priority,
-                                         bool near_world)
+                                         uint8_t tier)
 {
-    visibleEntityCandidate_t candidate = { edict, score, priority, near_world };
+    visibleEntityCandidate_t candidate = { edict, score, priority, tier };
     if (*num_candidates < MAX_PACKET_ENTITIES) {
         int index = (*num_candidates)++;
         candidates[index] = candidate;
@@ -184,12 +194,16 @@ void SV_BuildClientFrame(client_t *client) {
         {
             bool const priority = ge->IsSnapshotPriorityEntity &&
                 ge->IsSnapshotPriorityEntity(clent->client->ps.number, edict);
-            bool const owned = edict->s.player == clent->client->ps.number;
-            bool const near_world = owned || (!priority &&
-                fabs(edict->s.origin.x - clent->client->ps.vieworigin.x) <= SNAPSHOT_NEAR_ENTITY_DISTANCE &&
-                fabs(edict->s.origin.y - clent->client->ps.vieworigin.y) <= SNAPSHOT_NEAR_ENTITY_DISTANCE);
+            float const dx = fabsf(edict->s.origin.x - clent->client->ps.vieworigin.x);
+            float const dy = fabsf(edict->s.origin.y - clent->client->ps.vieworigin.y);
+            uint8_t const tier =
+                !priority && dx <= SNAPSHOT_NEAR_ENTITY_DISTANCE && dy <= SNAPSHOT_NEAR_ENTITY_DISTANCE
+                    ? SNAPSHOT_TIER_NEAR
+                : dx <= SNAPSHOT_VIEW_HALF_WIDTH && dy <= SNAPSHOT_VIEW_HALF_DEPTH ? SNAPSHOT_TIER_ON_SCREEN
+                : edict->s.player == clent->client->ps.number ? SNAPSHOT_TIER_OWNED
+                : SNAPSHOT_TIER_OTHER;
             SV_AddVisibleEntityCandidate(candidates, &num_candidates, edict,
-                                         SV_ClientEntityVisibilityScore(client, edict), priority, near_world);
+                                         SV_ClientEntityVisibilityScore(client, edict), priority, tier);
         }
     }
 

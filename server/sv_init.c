@@ -788,7 +788,10 @@ void SV_InitGame(void) {
      * directly into slot 0, so drop the dead session's loopback datagrams at the boundary. */
     NET_ClearLoopPackets(NS_SERVER);
     svs.initialized = true;
-    svs.num_client_entities = ge->max_clients * MAX_PACKET_ENTITIES * UPDATE_BACKUP;
+    /* Sized by an average frame, not the largest: a few clients with 2,048-entity frames share the slots of idle
+     * ones, and a delta base the ring has since overwritten is answered with a full frame (SV_QueueFrameForClient). */
+    svs.num_client_entities = MAX(ge->max_clients * SNAPSHOT_RING_ENTITIES_PER_CLIENT, 2 * MAX_PACKET_ENTITIES) *
+                              UPDATE_BACKUP;
     svs.client_entities = MemAlloc(sizeof(entityState_t) * svs.num_client_entities);
     
     FOR_LOOP(i, ge->max_clients) {
