@@ -19,7 +19,8 @@
 #define JASS_UNM       "-"
 #define JASS_COMMA     ","
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
-#define INF_LOOP_PROTECTION 1000000  /* iterations; map scripts can have large but legitimate loops */
+#define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
+                                       iteration costs at least one, so no loop that works there runs longer */
 #define JASS_LOOP_LIMIT_ERROR "loop iteration limit reached; thread ended like retail's op limit"
 #define BZ_JASS_SNAPSHOT_VERSION 11 // format version; v10 persists event type and filter unit, v11 big-endian rawcodes
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
@@ -42,7 +43,15 @@ typedef struct {
     bool timer_pending;
 } jassTriggerContextParams_t;
 
-#define assert_type(var, type) do { if (!jass_checktype(var, type)) jass_rterror(j, "invalid native argument: expected " #type); } while (0)
+/* Name the script function that passed the bad argument; the bare type left map errors untraceable. */
+#define assert_type(var, type) do { \
+    if (!jass_checktype(var, type)) { \
+        char assert_message[160]; \
+        snprintf(assert_message, sizeof(assert_message), "invalid native argument: expected " #type " (in %s)", \
+                 jass_currentfunctionname(j)); \
+        jass_rterror(j, assert_message); \
+    } \
+} while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
 #define BZ_JASS_REQUIRE_STACK(j) if (j->num_stack >= MAX_JASS_STACK) jass_rterror(j, "stack overflow")
 

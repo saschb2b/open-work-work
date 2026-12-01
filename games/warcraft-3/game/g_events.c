@@ -99,13 +99,17 @@ bool G_LimitMatches(uint32_t op, float value, float limit) {
     }
 }
 
+/* Runs on every numeric global write, so it visits only the variable-event slots: scanning all handlers made a map
+ * with thousands of registrations (Footmen Frenzy) spend seconds in one script loop. */
 void G_JassVariableChanged(cstring_t name, float before, float after) {
-    for (uint32_t event_index = 0; event_index < G_EventRegistryHighWater(); ++event_index) {
-        event_t *evt = &level.events.handlers[event_index];
-        if (!evt->inuse) continue;
-        if (evt->type == EVENT_GAME_VARIABLE_LIMIT && evt->variable && !strcmp(evt->variable, name) &&
-            !G_LimitMatches(evt->limitop, before, evt->limitval) && G_LimitMatches(evt->limitop, after, evt->limitval))
-            G_PublishEventResponse(NULL, EVENT_GAME_VARIABLE_LIMIT, evt);
+    uint32_t const high_water = G_EventRegistryHighWater();
+    for (uint32_t word = 0; word < (high_water + 63) / 64; ++word) {
+        for (uint64_t events = level.events.variable_event_mask[word]; events; events &= events - 1) {
+            event_t *evt = &level.events.handlers[word * 64 + (uint32_t)__builtin_ctzll(events)];
+            if (evt->inuse && evt->variable && !strcmp(evt->variable, name) &&
+                !G_LimitMatches(evt->limitop, before, evt->limitval) && G_LimitMatches(evt->limitop, after, evt->limitval))
+                G_PublishEventResponse(NULL, EVENT_GAME_VARIABLE_LIMIT, evt);
+        }
     }
 }
 
