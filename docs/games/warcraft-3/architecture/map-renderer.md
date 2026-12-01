@@ -321,14 +321,14 @@ Commit `639ce3a4` restored those faces by returning 1, following Warsmash, but s
 instead of grass. Retail resolves nearby authored corners; all 671 cells select `CLgr` after that lookup (652
 find an explicit neighbour and 19 use the logged slot-zero default). The northeast waygate is at world `(4032,-1856)`.
 
-`renderer/r_cliff.h` shares the dynamic triangle bake and normal welder with SC2. The welder keys quantized XYZ, combines only
+`renderer/r_cliff.h` owns the dynamic triangle bake and normal welder. The welder keys quantized XYZ, combines only
 similarly-facing normals from distinct placements, and leaves stacked, opposing and zero normals alone. Expanded triangles must
 count each placement/authored normal once: counting repeated indices biases opposite sides of a seam differently. WC3 defers uploads
 until all segments and cliff materials have been baked, so seams across segment/material boundaries participate in the same pass.
-Native MDX axes, ramp footprints and UVs remain WC3-owned; SC2's M3 placement/catalog rules remain SC2-owned.
+Native MDX axes, ramp footprints and UVs remain WC3-owned.
 
 Blight preserves corners owned by any omitted cliff/transition cell, including low ramp neighbours. Ground, splats, snapping and
-Blight share `R_TileHasGround`; see [Blight presentation](../blight.md) and [SC2 ramps and welding](../../starcraft-2/terrain-and-world-rendering.md).
+Blight share `R_TileHasGround`; see [Blight presentation](../blight.md).
 
 Regression coverage in `test_renderer_model` includes `undead04_implicit_cliff_and_ground_join`,
 `blight_preserves_cliff_corners`, and `cliff_welding_ignores_triangle_multiplicity_and_stacked_faces`. Run `make test-renderer-model`

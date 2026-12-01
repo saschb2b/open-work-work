@@ -87,8 +87,7 @@ for the measured framebuffer differences and remaining precision gap. Missing cu
 
 WC3 defaults enable `r_cursor 1` and set `cl_camera_edge_margin 0`. User overrides
 remain supported: `r_cursor 0` selects the native SDL cursor; a larger edge margin
-expands both scrolling and indicator activation. Other games retain their own
-cursor behavior. The server now selects the cursor through the local race skin and map
+expands both scrolling and indicator activation. The server now selects the cursor through the local race skin and map
 `CustomSkin` override. Scrolling temporarily supersedes Target/HoldItem; see
 [cursor state integration](cursor-rendering.md#race-targeting-and-held-item-integration).
 

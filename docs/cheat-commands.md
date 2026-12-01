@@ -291,50 +291,6 @@ camera edge <0|1>
 
 The `camera` family is diagnostic rather than a gameplay cheat. `camera move` moves the gameplay camera to the requested world coordinates, subject to the map's camera bounds. `camera selected` focuses and follows the primary selected unit using the same persistent target controller as portrait camera focusing. `camera edge 0` disables mouse screen-edge scrolling and `camera edge 1` restores it; keyboard camera binds and drag-pan remain available. Edge scrolling is client-local, while `move` and `selected` are forwarded through the normal authoritative WC3 game-command path.
 
-## StarCraft II
-
-SC2 cheat commands follow the same `sv_cheats 1` gate and `svc_console_print` feedback pattern as WC3 and WoW:
-
-```
-spawn <UnitType> [player] [x y]   # create a unit by catalog name
-god                                # toggle selected unit invulnerability
-kill                               # kill the selected unit
-```
-
-`spawn` resolves the unit type through `SC2_MapResolveUnit` (the same catalog lookup as Galaxy `UnitCreate`). Unit type names are catalog identifiers such as `Marine`, `Zealot`, `Zergling`, `SiegeTank`, `Colossus`, etc. The unit spawns at the selected unit's position (offset by collision radius), an explicit coordinate, or the map center (48, 48) as fallback. The optional `player` argument assigns ownership (defaults to the issuing player).
-
-Player IDs must be integers from 0 through 31. Coordinates must be finite decimal numbers; invalid players, coordinates, and extra arguments are rejected before creating a unit.
-
-Examples:
-
-```sh
-# Spawn a Marine next to the selected unit
-build/bin/opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components +spawn Marine
-
-# Spawn a Zealot for player 2 at a specific position
-spawn Zealot 2 60 60
-
-# Spawn and screenshot for verification
-make run-sc2-terran ARGS="+set sv_cheats 1 +spawn Marine +spawn Zealot +vid_hidden 1 +screenshot 5 +com_frame_limit 10"
-```
-
-## World of Warcraft
-
-Commands target the player. Success, usage, and disabled-cheat replies use `svc_console_print` to the issuing
-client as well as stderr, matching WC3 feedback:
-
-```
-give all
-give health [amount]
-give mana [amount]
-give gold <amount>      # copper
-give xp <amount>
-god                     # toggle player invulnerability
-kill
-```
-
-WoW’s current prototype action bar is class-authored rather than a learned-spell container, so `give spell` and item creation by database entry are intentionally not claimed yet. They should be added only when the server has a real spell-known/item-entry model to mutate.
-
 ## Console ownership
 
 The client owns the console/menu input destination. A `CLIENT_UI_GAME` player-state update must not overwrite `key_console` or `key_menu`; otherwise the console opens for one frame and is immediately hidden by the next server snapshot.
@@ -347,7 +303,7 @@ with no death flag. The resource fixture armed its bonus with `sv_cheats=0`. The
 but emitted zero reply packets. Temporary traces were removed after reproducing these paths.
 
 Focused tests: `commands.deferred_*`, `commands.canceled_*`, `wc3_game.selected_unit_cheats_*`,
-`wc3_game.unit_cheats_*`, `wc3_game.starting_resource_cheat_*`, and `wow_combat.cheat_feedback_*`.
+`wc3_game.unit_cheats_*`, and `wc3_game.starting_resource_cheat_*`.
 Use `make test` for all command, network, and game suites. Runtime startup check (ROC or `-tft`):
 
 ```sh

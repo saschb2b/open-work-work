@@ -22,7 +22,7 @@ After map media is ready, the shared client sends those two local preferences as
 server accepts that preference during signon, stores it on the WC3 player client, and applies the effective default in
 `G_ClientBegin` before starting map scripts. This initializes the first camera sample with the selected default.
 W3I forced values still take precedence, and scripts that set camera fields after startup retain control. The generic
-client has no WC3 cvar names; each game supplies preferences through `CL_GameCameraPreferences()`.
+client has no WC3 cvar names; the game supplies preferences through `CL_GameCameraPreferences()`.
 
 `CL_GameDefaultCamera()` supplies the built-in camera fallback. Server-side `ResetToGameCamera` resolves the connected player's `wc3_camera_default_distance` and `wc3_camera_max_distance` preferences through the same W3I policy, so a map-forced default still takes precedence. This makes cinematic exits such as Human02's intro reset to the player's configured gameplay zoom.
 

@@ -43,9 +43,8 @@ and override `BUILD_DIR` or `ARCH`.
   `<OpenGLES/ES3/gl.h>` under `TARGET_OS_IPHONE`, and `r_main.c` requests an
   ES 3.0 SDL GL context. Epoxy is never used on Apple targets. The macOS-only
   `NSApplication` activation-policy block in `r_main.c` is guarded out on iOS,
-  where SDL owns the `UIApplication` lifecycle. WC3 links no Lua (the vendored
-  `liblua.a` is a WoW-menu dependency) and no FFmpeg, matching the default
-  desktop WC3 configuration.
+  where SDL owns the `UIApplication` lifecycle. WC3 links no FFmpeg, matching
+  the default desktop WC3 configuration.
 - The SDL2 runtime (2.32.10, matching the macOS native build) is downloaded
   from the official release and built with CMake's Unix Makefiles generator
   for the selected SDK (`CMAKE_SYSTEM_NAME=iOS`, SDK sysroot, static only).

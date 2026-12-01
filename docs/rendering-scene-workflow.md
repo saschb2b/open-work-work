@@ -7,7 +7,7 @@ For gameplay functionality, first reproduce the situation in tests using product
 simulation time. Extend the test harness before starting another game session, and do not repeat a scene once its behavior
 is covered by a regression test. See [test-first verification](https://github.com/corepunch/open-realm/blob/main/CONTRIBUTING.md#test-first-behavior-verification).
 
-Use these commands to launch a selected game's UI or model scene without entering a full gameplay session. Build the target first, then pass the scene command as a late `+` command.
+Use these commands to launch the game's UI or model scene without entering a full gameplay session. Build the target first, then pass the scene command as a late `+` command.
 
 ## Warcraft III
 
@@ -54,99 +54,12 @@ because assigning that old object as the head discards every newer entry. Reprod
 build/bin/openwarcraft3 -data 'data/Warcraft III' +menu_game +com_frame_limit 1
 ```
 
-## World of Warcraft
-
-The character-create scene is the fastest character renderer test:
-
-```bash
-make openwow
-build/bin/openwow -data data/world-of-warcraft +menu_character_create
-```
-
-The scene can also be selected through the character-select flow with `+menu_character_select`. Race, gender, class, and appearance are initialized by the WoW UI and passed through `wow_playerinfo`; for a gameplay-model test without the UI use:
-
-```bash
-build/bin/openwow -data data/world-of-warcraft \
-  +map World/Maps/Azeroth/Azeroth.wdt \
-  +set wow_playerinfo '\race\Human\sex\Male\class\1\appearance\0'
-```
-
-The character-create model is assembled in `games/world-of-warcraft/menu/menu_xml.c` and rendered through the M2 path in `games/world-of-warcraft/renderer/m2/r_m2.c`.
-For default appearance, starter-outfit, saved-character, and DBC diagnosis, see [WoW Character Display](wow-character.md).
-
-### Make shortcuts
-
-Build and launch in one step:
-
-```bash
-make build-run-wow-map        # map ID 1 (Kalimdor)
-```
-
-If the binary is already built, skip the rebuild:
-
-```bash
-make run-wow                  # same map, no rebuild
-make run-wow ARGS="+map 0"    # pass extra args (e.g. Eastern Kingdoms)
-```
-
-Per-race playercreate spawns (build + run):
-
-```bash
-make build-run-wow-human
-make build-run-wow-orc
-make build-run-wow-dwarf
-make build-run-wow-undead
-make build-run-wow-tauren
-make build-run-wow-nightelf
-make build-run-wow-gnome
-make build-run-wow-troll
-```
-
-## StarCraft II
-
-The default map is `Maps/TerranTest.SC2Components` — a flat 96×96 Mar Sara terrain with a Terran
-Command Center, 2 SCVs, 2 Marines, and a Vespene Geyser for player 1.
-
-```bash
-make opensc2
-build/bin/opensc2 -data data/StarCraft2 +map Maps/TerranTest.SC2Components
-```
-
-Per-race test maps place starter units for each faction on a flat 96x96 Mar Sara terrain:
-
-```bash
-make opensc2
-build/bin/opensc2 -data data/StarCraft2 +map Maps/TerranTest.SC2Components   # full Terran roster (19 units)
-build/bin/opensc2 -data data/StarCraft2 +map Maps/ProtossTest.SC2Components  # full Protoss roster (19 units)
-build/bin/opensc2 -data data/StarCraft2 +map Maps/ZergTest.SC2Components     # full Zerg roster (18 units)
-```
-
-To spawn additional units at runtime, enable cheats and use the `spawn` command:
-
-```bash
-build/bin/opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components +spawn Marine +spawn SiegeTank
-```
-
-SC2 UI and map rendering are separate from the WoW character scene; do not use a WoW-style character command unless a future SC2 screen registers one.
-
-### Make shortcuts
-
-```bash
-make build-run-sc2            # build + launch TRaynor01 campaign map
-make run-sc2                  # launch TRaynor01, no rebuild
-make run-sc2 ARGS="+map Foo"  # override map
-make run-sc2-terran           # TerranTest map (CC, SCVs, Marines)
-make run-sc2-protoss          # ProtossTest map (Nexus, Probes, Zealots, Stalker)
-make run-sc2-zerg             # ZergTest map (Hatchery, Drones, Zerglings, Roach)
-```
-
 ## Screenshots
 
 Use the engine `screenshot [frame-delay]` command rather than desktop capture. It writes `screenshots/shotNNNN.png`; with a delay,
 the Nth fully rendered frame after command execution is captured. This makes bounded command-line QA deterministic:
 
 ```bash
-build/bin/openwow -data data/world-of-warcraft +map playercreate +screenshot 10 +com_frame_limit 20
 build/bin/openwarcraft3 -data 'data/Warcraft III' +menu_main +screenshot 10 +com_frame_limit 20
 ```
 
@@ -162,8 +75,7 @@ application does not steal keyboard focus from the IDE. All rendering and screen
 
 ```bash
 # Screenshot without window appearing — VS Code keeps focus
-make run-sc2 ARGS="+vid_hidden 1 +screenshot 5 +com_frame_limit 20"
-make run-wow ARGS="+vid_hidden 1 +screenshot 5 +com_frame_limit 20"
+build/bin/openwarcraft3 -data 'data/Warcraft III' +vid_hidden 1 +menu_main +screenshot 5 +com_frame_limit 20
 ```
 
 `+vid_hidden 1` sets the `vid_hidden` cvar before the renderer initialises. It is implemented in

@@ -102,7 +102,7 @@ Populate the state, then call `R_ApplyShader` at the draw boundary. See
 
 ## Game Compile-Time Selectors
 
-Each game build defines its game selector on every module and application translation unit: `WC3`, `WOW`, or `SC2`. Warcraft III uses `WC3_CFLAGS` for this just as the other games use `WOW_CFLAGS` and `SC2_CFLAGS`. Keep game-specific fields and network descriptors behind the matching selector only when all producers and consumers are compiled with that same game flag. In particular, a field added to `PLAYER` under `#ifdef WC3` must see `-DWC3` in `libgame`, `libjass`, renderer/UI modules, the client/server application unity build, and WC3 standalone tests; otherwise the game module and client disagree on the `PLAYER` layout and guarded client logic is silently omitted.
+The Warcraft III build defines its `WC3` game selector on every module and application translation unit through `WC3_CFLAGS`. Keep game-specific fields and network descriptors behind that selector only when all producers and consumers are compiled with that same game flag. In particular, a field added to `PLAYER` under `#ifdef WC3` must see `-DWC3` in `libgame`, `libjass`, renderer/UI modules, the client/server application unity build, and WC3 standalone tests; otherwise the game module and client disagree on the `PLAYER` layout and guarded client logic is silently omitted.
 
 ## JASS Header Dependencies
 
@@ -138,7 +138,7 @@ buffer. Null-data storage allocation needs no conversion. See the distinct forma
 | BLP1 JPEG/palette; BLP2 palette/raw/DXT | BGRA; retain decoder output and upload directly when supported |
 | STB PNG/TGA/JPEG | RGBA; no intermediate BGRA copy |
 | PCX | RGBA; read palette RGB components into matching fields |
-| Generated pixels / SC2 terrain masks | RGBA; never compensate for platform in generators |
+| Generated pixels | RGBA; never compensate for platform in generators |
 | 32-bit uncompressed DDS | RGBA or BGRA from DDS channel masks; same common upload policy |
 | Compressed / 24-bit DDS | Existing separate compressed / RGB/BGR upload paths |
 
@@ -161,7 +161,7 @@ Verification: `make test-renderer-model` intercepts GL uploads. It emulates desk
 GLES contexts, checks the exact internal/external pair, asymmetric R/B/alpha values, zero allocation for direct uploads,
 one allocation/free for converted BGRA, unchanged input memory, and no extension queries during uploads. BLP1 palette,
 BLP2 raw/palette/DXT, PCX and 32-bit DDS tests cover loader format declarations. `make test` includes this suite.
-Run bounded ROC/TFT, WoW and SC2 scenes after changes (see [scene workflow](rendering-scene-workflow.md)).
+Run bounded ROC/TFT scenes after changes (see [scene workflow](rendering-scene-workflow.md)).
 
 For platform reports, collect OS, build flags (`GL_BACKEND`), startup `GL_VENDOR`/`GL_RENDERER`/`GL_VERSION`, the texture
 upload capability log, and an engine `+screenshot 10 +com_frame_limit 20` of the same scene. Ask whether textures,
@@ -179,7 +179,7 @@ For Android SDK/emulator setup and remaining mobile bring-up work, see [Android 
 
 The supported renderer floors are desktop OpenGL 3.1 and OpenGL ES 3.0. GLES3 shaders are generated from the same GLSL 1.40 bodies with a `#version 300 es` header and precision declarations.
 
-OpenGL 2.0 and OpenGL ES 2.0 are intentionally unsupported. The renderer relies on vertex-array objects, instanced drawing, vertex attribute divisors, and GLSL `in`/`out` syntax. More importantly, the shared MDX/M2/M3 skinning shader needs a sizeable matrix palette; ES2 guarantees too little vertex-uniform storage for the current renderer contract. Supporting ES2 would require a separate renderer design rather than version-string substitutions.
+OpenGL 2.0 and OpenGL ES 2.0 are intentionally unsupported. The renderer relies on vertex-array objects, instanced drawing, vertex attribute divisors, and GLSL `in`/`out` syntax. More importantly, the shared MDX skinning shader needs a sizeable matrix palette; ES2 guarantees too little vertex-uniform storage for the current renderer contract. Supporting ES2 would require a separate renderer design rather than version-string substitutions.
 
 The shared model shader keeps a fixed 128-matrix palette, emitted as literal `uBones[128]` from one C constant shared with
 CPU storage and uploads. There is no hardware-derived sizing or index clamp. Startup logs:
@@ -217,7 +217,7 @@ Shared video policy is controlled separately from the fallback resolution index:
 - `vid_native 0` uses `vid_mode`; with fullscreen enabled the renderer requests an exact SDL fullscreen mode and falls back to a window if the requested display mode is unavailable;
 - `vid_hidden 1` suppresses native/fullscreen transitions so bounded hidden renderer tests retain their explicit logical size.
 
-The shared cvar defaults remain windowed/non-native so other games are unchanged. Warcraft III ships `vid_native 1`, `vid_fullscreen 1`, and `vid_mode 4`: a clean WC3 launch therefore fills the current desktop at native resolution (1280x800 on an undocked Steam Deck), while 1280x720 remains the widescreen fallback if native mode is disabled or desktop-mode discovery fails. WoW retains its existing `vid_mode 2` policy and SC2 retains its own setting. User config, autoexec, and command-line cvars can override these values.
+The shared cvar defaults remain windowed/non-native. Warcraft III ships `vid_native 1`, `vid_fullscreen 1`, and `vid_mode 4`: a clean WC3 launch therefore fills the current desktop at native resolution (1280x800 on an undocked Steam Deck), while 1280x720 remains the widescreen fallback if native mode is disabled or desktop-mode discovery fails. User config, autoexec, and command-line cvars can override these values.
 
 The WC3 Resolution popup appends a `Native` choice after all numbered modes. Choosing `Native` enables native fullscreen. Choosing a fixed resolution disables `vid_native` without renumbering the persisted `vid_mode` table; `vid_fullscreen` can still be controlled independently from the console/config.
 
@@ -228,18 +228,18 @@ to a non-archived cvar, which `R_Init` reads through `ri.CvarString` before enum
 both enumeration and its log; SDL/GL driver and drawable-size diagnostics remain. The old unconditional call
 enumerated 132 modes on the verification Mac. `vid_modes` controls logging; singular `vid_mode` selects resolution.
 
-Check WoW's shipped default without a saved config, then repeat with `-vid_modes` to see the list:
+Check Warcraft III's shipped default without a saved config, then repeat with `-vid_modes` to see the list:
 
 ```bash
-make openwow
-build/bin/openwow -data data/world-of-warcraft -config '' +menu_character_create +com_frame_limit 10
-build/bin/openwow -data data/world-of-warcraft -config '' -vid_modes +menu_character_create +com_frame_limit 10
+make openwarcraft3
+build/bin/openwarcraft3 -data 'data/Warcraft III' -config '' +menu_main +com_frame_limit 10
+build/bin/openwarcraft3 -data 'data/Warcraft III' -config '' -vid_modes +menu_main +com_frame_limit 10
 ```
 
-`make test-commands` covers exact flag matching, disabled/enabled diagnostics, loading the actual WoW defaults,
-and an explicit resolution override. Runtime checks must cover logs with and without the flag in ROC/TFT, WoW and SC2.
+`make test-commands` covers exact flag matching, disabled/enabled diagnostics, loading the actual Warcraft III defaults,
+and an explicit resolution override. Runtime checks must cover logs with and without the flag in ROC and TFT.
 Verified on macOS: all eight 10-frame launches exited successfully; the list appeared only with `-vid_modes`.
-Those historical verification results predate native-fullscreen WC3 defaults: WoW still uses its configured 1024x768 window unless overridden, while WC3 now defaults to the current desktop resolution/fullscreen. SC2 retains its own configured policy.
+Those historical verification results predate native-fullscreen WC3 defaults: WC3 now defaults to the current desktop resolution/fullscreen.
 
 Use this bounded diagnostic after changing video or renderer setup:
 

@@ -373,9 +373,6 @@ Public references inspected:
   consumes volume, pitch, distance and loop fields, but not Priority. MeleeUI
   advances from three What responses to sequential Pissed responses. These are
   emulator choices, not proof of retail arbitration.
-- [binanana](https://github.com/wowemulation-dev/binanana): modern Ghidra/PyGhidra
-  RTTI, string and cross-version analysis tooling for Classic **World of Warcraft**.
-  Its workflow is relevant; its client types and offsets are not WC3 types.
 
 Before the fixes below, local code inspection confirmed two separate gaps:
 `sound/s_sound.c:S_StartSound` chose the first inactive channel and silently

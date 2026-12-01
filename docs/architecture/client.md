@@ -58,8 +58,8 @@ Controller changes are typed `INPUTCMD` operations: focus XY, orbit Euler/distan
 Game commands such as selection and abilities continue through `clc_stringcmd`.
 
 Shared input sends a game-specific string command only when the selected game's `CL_Game*` hook provides one.
-`CL_GameOrderQueueReleaseCommand()` is implemented by Warcraft III and returns `NULL` in WoW and SC2, so the
-WC3-only `orderqueuerelease` command is not sent to servers without its handler. See the [WC3 Shift Order Queue](../games/warcraft-3/order-queue.md#input-protocol).
+`CL_GameOrderQueueReleaseCommand()` returns `orderqueuerelease` in Warcraft III; a hook that returns `NULL` (as the client
+test stubs do) sends nothing, so the command is not sent to servers without its handler. See the [WC3 Shift Order Queue](../games/warcraft-3/order-queue.md#input-protocol).
 
 Player-controlled orbit zoom follows the same boundary. `CL_GameCameraZoomPolicy()` lets a game provide an effective
 minimum/default/maximum without putting game data rules in `client/cl_input.c`; WC3 uses it for Reforged preferences
@@ -124,7 +124,7 @@ and entity-number reuse paths.
 
 `playerState.viewangles` is the only view orientation on the wire: Euler degrees in `ROTATE_ZYX` order `{pitch, roll, yaw}`. Do not send a parallel quaternion — Euler→quat is lossless, quat→Euler is not.
 
-`CL_ParsePlayerInfo` copies `vieworigin`, `viewangles`, `distance`, `fov`, `znear`, and `zfar` onto `viewDef.camerastate[]`. Clip planes are required camera samples, same as `fov`: every game must author them on `playerState` through `player_set_lens` so FOV and clip cannot be written apart. Zero is a real value, not a keep-previous sentinel. Gameplay defaults live in `CL_GameDefaultCamera` (`WC3_CAMERA_DEFAULT_*`, `WOW_CAMERA_FOV` plus `WOW_WORLD_*_CLIP`, SC2 map camera); Input controls do not invent clip. Every game supplies full focus XYZ, including actor eye height where needed. `Matrix4_getCameraMatrix` converts both snapshots with `Quaternion_fromEuler`, slerps, and builds the orbit view with `Matrix4_fromViewQuat`. Games that previously packed a non-Euler value into a component (SC2 camera height on `z`) must put a real Euler on the snapshot; height belongs in `vieworigin.z`.
+`CL_ParsePlayerInfo` copies `vieworigin`, `viewangles`, `distance`, `fov`, `znear`, and `zfar` onto `viewDef.camerastate[]`. Clip planes are required camera samples, same as `fov`: the game must author them on `playerState` through `player_set_lens` so FOV and clip cannot be written apart. Zero is a real value, not a keep-previous sentinel. Gameplay defaults live in `CL_GameDefaultCamera` (`WC3_CAMERA_DEFAULT_*`); Input controls do not invent clip. The game supplies full focus XYZ, including actor eye height where needed. `Matrix4_getCameraMatrix` converts both snapshots with `Quaternion_fromEuler`, slerps, and builds the orbit view with `Matrix4_fromViewQuat`. Do not pack a non-Euler value such as camera height into a component; put a real Euler on the snapshot. Height belongs in `vieworigin.z`.
 
 Terrain-relative cameras keep exact terrain plus authored offset in each `camerastate` sample. `CL_PredictCameraPosition`
 rebases Z by `height(new XY) - height(old XY)` before changing either sample's XY; the same helper handles immediate input and
@@ -153,9 +153,8 @@ packets; `client_camera.terrain_offsets_interpolate` checks the actual projectio
 plane. Run `make test` for all three, `make test-client-camera` for the focused projection check, or the in-engine command
 `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'client_camera.*' +com_frame_limit 100`.
 
-WoW authors actor Z plus `WOW_CAMERA_EYE_HEIGHT` in its server focus sample; the client does not replace it.
 Native camera angles convert at the game boundary; see [coordinates and camera angles](https://github.com/corepunch/open-realm/blob/main/AXIS.md) for the
-SC2 azimuth and WoW horizon/heading mappings. The historical `{pitch, roll, yaw}` shorthand describes view Euler
+Warcraft III camera mapping. The historical `{pitch, roll, yaw}` shorthand describes view Euler
 components, not interchangeable native gameplay angles.
 
 ## Entity Interpolation

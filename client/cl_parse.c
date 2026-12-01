@@ -604,7 +604,7 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
  * next byte as a new message id, so server frames written outside a layer (no
  * svc_layout header) are never attributed to any layer and are silently dropped
  * as an unknown message.  The server must open a layer before writing frames
- * (see UI_WriteStart/UI_WriteEnd in games/world-of-warcraft/game/g_ui.c). */
+ * (see UI_WriteStart in games/warcraft-3/common/stb_fdf.h and its use in g_local.h). */
 void CL_ParseLayout(sizeBuf_t *msg) {
     uint32_t layer = MSG_ReadByte(msg);
     uint32_t payload_size = 0;

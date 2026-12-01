@@ -133,8 +133,6 @@ format version bump.
 Automated WC3 API tests cover `SetTerrainFogEx` state/wire publication, `ResetTerrainFog` restoration, and invalid style disabling. The
 renderer tests also cover shadow fog uniform uploads, unchanged-state caching, fog disable/re-enable, updated colour/range,
 and no-world/portrait isolation. Renderer behavior can be checked visually without debug logging.
-Shared-shader smoke checks also load WoW Azeroth and SC2 TerranTest. Use `+set com_maxfps 64` with bounded runs there:
-their uncapped default can exhaust the main-loop iteration limit before enough wall-clock time passes for server snapshots.
 
 Useful runtime checks are:
 

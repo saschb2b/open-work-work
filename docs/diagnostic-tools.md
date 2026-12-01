@@ -100,62 +100,6 @@ Agent guidance:
 - Use `--front-ortho` for glue sprites, panel layers, logos, and other flat UI-facing models.
 - Use `--use-model-camera` only when the model actually contains a useful embedded camera.
 
-## DBC Inspection (dbctool)
-
-- Use `build/bin/dbctool` to inspect or create WoW DBC files without writing C code or running the game.
-- DBCs live inside WoW MPQ archives under `DBFilesClient\`. You can also pass a raw extracted file with `-file`.
-- CLI synopsis:
-    - `build/bin/dbctool -mpq <archive.mpq> info <DBFilesClient\File.dbc>`
-    - `build/bin/dbctool -mpq <archive.mpq> dump <DBFilesClient\File.dbc> [max-rows]`
-    - `build/bin/dbctool -mpq <archive.mpq> get  <DBFilesClient\File.dbc> <row> <field>`
-    - `build/bin/dbctool -mpq <archive.mpq> str  <DBFilesClient\File.dbc> <row> <field>`
-    - `build/bin/dbctool -file <file.dbc>   info|dump|get|str ...`
-
-Commands:
-- `info` — print header: record count, field count, record size, string block size.
-- `dump` — print all (or up to `max-rows`) records as tab-separated uint32 columns, one row per line.
-- `get  r f` — print field `f` of row `r` (0-based) as a uint32. Use for ID, flags, or integer columns.
-- `str  r f` — resolve field `f` of row `r` as a string-block offset and print the string. Use for name/filename columns.
-
-Examples:
-```
-build/bin/dbctool -mpq data/world-of-warcraft/Data/patch.mpq info DBFilesClient\\ChrRaces.dbc
-build/bin/dbctool -mpq data/world-of-warcraft/Data/patch.mpq dump DBFilesClient\\ChrClasses.dbc 10
-build/bin/dbctool -mpq data/world-of-warcraft/Data/patch.mpq get  DBFilesClient\\ChrRaces.dbc 0 0
-build/bin/dbctool -mpq data/world-of-warcraft/Data/patch.mpq str  DBFilesClient\\ChrRaces.dbc 0 17
-build/bin/dbctool -file /tmp/ChrRaces.dbc dump
-```
-
-### Writing DBC files for tests
-
-Use `create`, `set`, `setstr`, and `save` to build fixture DBCs for unit tests. No `-mpq` or `-file` prefix needed.
-
-- `create <out.dbc> <fields> <record_size>` — create an empty DBC (record_size must be 4× fields).
-- `set <file.dbc> <row> <field> <value>` — set a uint32 field. Row is auto-created.
-- `setstr <file.dbc> <row> <field> <string>` — set a string field (value stored in string block).
-- `save <file.dbc>` — write the in-memory DBC to disk and clean up.
-
-Example:
-```
-build/bin/dbctool create /tmp/test.dbc 3 12
-build/bin/dbctool set /tmp/test.dbc 0 0 1
-build/bin/dbctool setstr /tmp/test.dbc 0 1 "Hello"
-build/bin/dbctool set /tmp/test.dbc 0 2 42
-build/bin/dbctool save /tmp/test.dbc
-build/bin/dbctool -file /tmp/test.dbc dump
-```
-
-Agent guidance:
-- Always use this tool when investigating a DBC layout mismatch or verifying field indices in `menu_dbc.c`.
-- Do not hardcode field indices in C code without first confirming them with `dbctool info` and `dbctool dump`.
-- Before hardcoding any race/class/faction/item/display ID or name in C or Lua: confirm the real value from the authoritative DBC.
-- Prefer `info` first, then `str` for named fields, then `dump` when you need the full picture.
-- Pipe `dump` output through `grep`, `awk`, or `cut` for quick filtering.
-- Use `create`/`set`/`setstr`/`save` to generate minimal DBC fixtures for tests that exercise DBC-dependent code paths.
-- For race spawn/map investigations, start with `docs/games/world-of-warcraft/spawn-and-teleport.md`; it records the server-table/Map.dbc ownership split and bounded launch commands.
-- For first-login camera investigations, start with `docs/games/world-of-warcraft/cinematics.md`; it records the verified row/field indices and camera-only M2 command.
-- For floating ADT objects, read `docs/games/world-of-warcraft/terrain-and-world-rendering.md` before changing game-object code; renderer MDDFs and interactive game entities are separate consumers.
-
 ## MDX Animation Reference (WarsmashModEngine)
 
 The `data/WarsmashModEngine/` directory contains a Java port of the mdx-m3-viewer used as reference for MDX animation behaviour. Key differences from the C implementation:
@@ -177,24 +121,6 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - For startup-menu diagnostics, invoke a concrete menu command directly with `+`. Do not add router-style paths, a generic `ui` console command, or startup cvars for menu routing. Register concrete commands such as `menu_credits` or `menu_options`. Examples:
 	- `build/bin/openwarcraft3 -data data/Warcraft\ III +menu_main +com_frame_limit 1`
 	- `build/bin/openwarcraft3 -data data/Warcraft\ III +menu_single_player_campaign +screenshot 5 +com_frame_limit 10``
-
-## AzerothCore SQL Extraction (extract_quest_data.py)
-
-- Use `data/WoWee/tools/extract_quest_data.py` to generate WoW server data from AzerothCore SQL dumps.
-- Source: `data/azerothcore-wotlk/data/sql/base/db_world/` (quest_template, creature, etc.)
-- Output: `build/generated/g_quests.c` and `quest_spawns.csv`
-
-```sh
-python3 data/WoWee/tools/extract_quest_data.py                        # regenerate from existing IDs
-python3 data/WoWee/tools/extract_quest_data.py --quest-ids 5,6,7,8,9  # specific quests
-python3 data/WoWee/tools/extract_quest_data.py --dry-run              # preview only
-```
-
-Agent guidance:
-- Use this tool when adding new quests or refreshing quest data from upstream SQL.
-- Item-collection quests (`RequiredItemId` in SQL) need manual mapping to kill objectives.
-- The tool resolves creature entries → display IDs via `creature_template_model` for kill objectives.
-- After regenerating, run `make test-wow-game` to verify data integrity.
 
 ## Time Profiler (macOS)
 
@@ -285,9 +211,5 @@ The same tool accepts `"data/Warcraft III/Warcraft III.exe"` (TFT 1.29.2.9231):
 TFT export is `games/warcraft-3/tft-ability-classes.txt`.
 See [binary offsets, validation, and the generated reference](games/warcraft-3/demo-ability-classes.md).
 This differs from `ability_map.c`, whose rawcode relationships are manually transcribed.
-
-## Galaxy Native Coverage Audit
-
-`python3 tools/galaxy_audit.py <MapScript.galaxy> <NativeLib.galaxy> <LibertyLib.galaxy> <CampaignLib.galaxy>` inventories reachable missing bindings and obvious placeholder candidates without executing scripts. See [Galaxy native coverage](games/starcraft-2/galaxy-native-coverage.md) for exact MPQ extraction commands, audit limits, and the complete Markdown snapshot. Use [bounded runtime traces](games/starcraft-2/galaxy-scripting.md#reproducing-detailed-traces) to distinguish static coverage from executed callbacks.
 
 EOS paired gameplay diagnostics (`game-relay`, `game-crash`, `game-guest-crash`) and the no-login loopback check use the generated Transport map; see [paired gameplay acceptance](architecture/epic-online-services.md#paired-gameplay-acceptance).

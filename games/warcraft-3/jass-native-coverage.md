@@ -301,8 +301,9 @@ raw host calls. A script argument typed as `code` copies its value by pointer; c
 #410 crash in `jass_call_impl()` while iterating the apparent argument list. Dispatch resolves `func->nativefunc` only when the
 retained declaration is invoked.
 
-`jass_syntax.native_code_survives_script_argument` reproduces the complete contract: it forwards a declared native callback through
-a script `code` parameter, stores it in a host callback, and invokes it later. Run it through `make test-galaxy`.
+The `jass_syntax.native_code_survives_script_argument` regression, which forwarded a declared native callback through a script
+`code` parameter, stored it in a host callback, and invoked it later, lived in the removed Galaxy suite. No Warcraft III test
+covers this contract yet.
 
 ## Map Configuration Contract
 
@@ -586,12 +587,11 @@ returns `AI_DIFFICULTY_NORMAL` for valid players rather than deriving AI difficu
 `aidifficulty` enum-handle scale remains distinct from `MeleeDifficulty`'s integer scale. See
 [Player AI documentation](../../docs/games/warcraft-3/player-ai.md).
 
-### Shared Galaxy Error Boundaries
+### VM Error Boundaries
 
-The shared VM now also unwinds unknown (undeclared) calls through its protected boundary, validates native scalar/string arguments
+The VM also unwinds unknown (undeclared) calls through its protected boundary, validates native scalar/string arguments
 with runtime errors instead of process assertions, and protects global-initializer evaluation. Unique missing function names remain
-queryable until VM close via `jass_missingcount`/`jass_missingname`. See [Galaxy protected calls and coverage](../../docs/games/starcraft-2/galaxy-scripting.md#protected-calls-and-missing-native-inventory)
-for the SC2 reproduction, inventory workflow, and shared VM regressions. This does not change WC3 quest state ownership or native IDs.
+queryable until VM close via `jass_missingcount`/`jass_missingname`. This does not change WC3 quest state ownership or native IDs.
 
 ### Game save/load event and filename natives
 

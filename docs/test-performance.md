@@ -6,7 +6,7 @@ The aggregate `test` target runs independent standalone, engine, and game-suite 
 
 Standalone test builds emit compiler-generated `build/bin/<test>.d` dependencies with `-MM -MP`. This tracks included headers and C implementation files, including renderer code compiled inside tests. Test binaries also depend on the Make recipes. An existing binary without its `.d` file rebuilds once. Only existing dependency files are included, so an unrelated Make target does not eagerly compile all tests.
 
-`test_fixture_schema` makes each generated archive depend on its source files **and directories** (to detect additions/deletions), generator binaries, generation scripts, and Make recipes. Generated staging directories are cleared before repacking. `.DELETE_ON_ERROR` prevents a failed pack from leaving an apparently current partial archive. The phony `test-*-assets` aliases still validate archives on every invocation; only generation is cached. Removing an archive forces regeneration. SC2 engine tests explicitly depend on `test-sc2-assets`, including when invoked alone or in parallel.
+`test_fixture_schema` makes each generated archive depend on its source files **and directories** (to detect additions/deletions), generator binaries, generation scripts, and Make recipes. Generated staging directories are cleared before repacking. `.DELETE_ON_ERROR` prevents a failed pack from leaving an apparently current partial archive. The phony `test-*-assets` aliases still validate archives on every invocation; only generation is cached. Removing an archive forces regeneration. WC3 engine test shards explicitly depend on `test-assets`, including when invoked alone or in parallel.
 
 The menu suite also depends directly on the `mdxtool` executable used by its model oracles. A cached fixture archive does not guarantee that runtime tools exist; removing `build/bin/mdxtool` and running `make test-menu` must rebuild it before the oracle tests run.
 
@@ -213,15 +213,16 @@ A failed workflow can contain only cancelled jobs and no executed steps. Inspect
 a build or test regression:
 
 ```sh
-gh run view <run-id> --repo corepunch/open-realm --json conclusion,jobs
-gh api repos/corepunch/open-realm/check-runs/<check-run-id>/annotations
+gh run view <run-id> --repo saschb2b/open-work-work --json conclusion,jobs
+gh api repos/saschb2b/open-work-work/check-runs/<check-run-id>/annotations
 ```
 
 In [PR #585's CI run](https://github.com/corepunch/open-realm/actions/runs/37364440458), all four ordinary jobs were cancelled
 after about 15 minutes with empty step lists. Each reported `The job was not acquired by Runner of type hosted even after
 multiple attempts`. This identifies hosted-runner acquisition failure before checkout, compilation, or tests; rerun CI to
 obtain code validation. The accompanying Ubuntu migration notices were notices, not the failure. The EOS job was intentionally
-skipped by the fork-PR condition in `.github/workflows/c-cpp.yml`. See [CI build environment](https://github.com/corepunch/open-realm/blob/main/CONTRIBUTING.md#build-and-linking).
+skipped by the fork-PR condition in upstream's `c-cpp.yml`. This fork replaced that workflow with `.github/workflows/ci.yml`
+(jobs `scripts`, `lint`, `test` and `windows`; no EOS job). See [CI build environment](https://github.com/saschb2b/open-work-work/blob/main/CONTRIBUTING.md#build-and-linking).
 
 ### Incremental test builds (2026-11-11)
 

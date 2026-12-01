@@ -66,7 +66,7 @@ an explicitly partial prefix rather than silently dropping remaining turns.
 `CM_GetPathRevision()` changes on static-pathmap setup/bake and explicit
 cache invalidation, not for transient unit occupancy. The revision is exposed
 by WC3's retained-route invalidation. The generic `CM_AccelerateRoute()`
-remains unchanged for other games, while WC3's movement now uses the bounded
+remains unchanged for its other callers, while WC3's movement now uses the bounded
 multi-waypoint result. `CM_FindPathWaypoint()` deliberately keeps its
 completed-search-only behavior for existing generic callers.
 
@@ -114,8 +114,8 @@ turn for compatible movement checks. Local route arrays are runtime-only in
 `g_save.c`: after a load they are reconstructed from the authoritative order
 and position; no A* parent/search data or flow generation is saved.
 
-The new state is Warcraft III-specific: `CM_AccelerateRoute()` remains
-available unchanged to StarCraft II. Dynamic stationary blocker detours,
+The new state is Warcraft III-specific: the generic `CM_AccelerateRoute()`
+is unchanged. Dynamic stationary blocker detours,
 original-goal vs navigation-goal completion and group-route policy are later
 patches, not part of this mover-state change.
 
@@ -157,7 +157,7 @@ WC3 derives static routing policy from authored `movetp` rather than reducing ev
 | `float` | `CM_PATHING_UNSWIMMABLE` | `nowater` |
 | `amph` | `CM_PATHING_REQUIRE_ALL \| CM_PATHING_UNWALKABLE \| CM_PATHING_UNSWIMMABLE` | both `nowalk` and `nowater` |
 
-`M_UnitStaticPathingFlags()` owns that WC3 mapping. The resulting policy is carried through destination correction, direct/swept line tests, bounded A*, closest-reachable fallback, resumable flow fields, trained-unit exit placement, formation slots, Way Gate/ability movement helpers, and pathing-aware scripted repositioning. The generic `CM_*Walkable*` entry points intentionally remain UNWALKABLE wrappers so SC2 and existing ground callers do not change semantics; games that need another movement class use the mask-aware `CM_*Pathable*Flags` forms. Flow-cache identity includes the full pathing policy as well as adjusted target cell and collision radius, so fields for ground, air, sea, and amphibious movers cannot be reused across incompatible policies.
+`M_UnitStaticPathingFlags()` owns that WC3 mapping. The resulting policy is carried through destination correction, direct/swept line tests, bounded A*, closest-reachable fallback, resumable flow fields, trained-unit exit placement, formation slots, Way Gate/ability movement helpers, and pathing-aware scripted repositioning. The generic `CM_*Walkable*` entry points intentionally remain UNWALKABLE wrappers so existing ground callers do not change semantics; games that need another movement class use the mask-aware `CM_*Pathable*Flags` forms. Flow-cache identity includes the full pathing policy as well as adjusted target cell and collision radius, so fields for ground, air, sea, and amphibious movers cannot be reused across incompatible policies.
 
 The shared router exposes generic pathing channels and a generic `CM_PATHING_REQUIRE_ALL` query modifier; it does not define a Warcraft amphibious unit type. WC3 uses the modifier to express the Warsmash rule that an amphibious unit may traverse a cell when either walking or swimming is legal.
 
@@ -494,17 +494,13 @@ Radius-0 point fields remain available to callers whose interaction contract spe
 - [Unit Altitude And Support Surfaces](unit-altitude.md) — vertical support surfaces share the WPM terrain classification but are independent of horizontal routing.
 - [Naval Movement And Water Pathing](naval-movement.md) — `float`/`amph` reuse this router with water-aware pathing policies and movement collision domains.
 
-### Shared SC2 movement consumers
+### Shared routing helpers
 
-SC2 and WC3 include the same `server/sv_routing.c` in their server worlds.
+WC3 includes the shared `server/sv_routing.c` in its server world.
 `CM_AccelerateRoute` retains the mover-owned waypoint; `CM_SlideRoute` is WC3's
 bounded generic left/right deflection loop extracted from `unit_desired_heading`.
 WC3 retains its speed-priority ring limit, resource-worker policy, collision
-callbacks, and turn-rate handling. SC2 calls the shared search for blocked static
-steps instead of repeatedly rejecting the same flow direction at a corner.
-See [SC2 selection and control](../starcraft-2/selection-and-control.md) for the
-separate snapshot-precision defect that made both ground and cinematic movement
-appear to advance in whole cells.
+callbacks, and turn-rate handling.
 
 ## Stable formation Move legs (PF-04)
 
@@ -527,7 +523,7 @@ units stop contributing; speed modifiers are sampled through the existing
 `unit_effective_speed()` function. To avoid a per-mover global scan every
 tick, one member refreshes the whole active leg at most once per 100 ms. A
 lone remaining member has no cap. The WC3 movement layer owns this policy;
-shared routing, workers, other abilities, and other games do not.
+shared routing, workers, and other abilities do not.
 
 Group identity and authored slots persist in existing order/movement pools,
 while the speed refresh stamps are transient and cleared on load. No route

@@ -81,15 +81,13 @@ See [the exclusive menu/HUD boundary](architecture/ui-system.md).
 
 ## DDX-Style Schema Tables Across Layout Engines
 
-All three game layout engines follow the single-header DDX-style schema table architecture:
+The Warcraft III layout engine follows the single-header DDX-style schema table architecture:
 
 | Game | Header | Schema Tables | Role |
 |---|---|---|---|
 | **Warcraft III** | `games/warcraft-3/common/stb_fdf.h` | `items[]`, `classes[]` (`FDF_F` macros) | Parses `.fdf` frame templates into `FRAMEDEF frames[]` |
-| **StarCraft II** | `games/starcraft-2/common/stb_sc2layout.h` | `sc2_frame_attrs[]`, `sc2_frame_fields[]`, `sc2_child_tags[]` | Parses `.SC2Layout` XML into `sc2Frame_t` and flattened `sc2BaseFrame_t` |
-| **World of Warcraft** | `games/world-of-warcraft/menu/stb_wowxml.h` | `uiwow_node_types[]`, `uiwow_script_tags[]`, `uiwow_button_part_tags[]`, `uiwow_shared_attrs[]`, `uiwow_point_factors[]` | Parses FrameXML (`.xml`) into `uiWowXmlElem_t wow_xml.elems[]` |
 
-Each parser defines the format grammar as data (table of names, offsets, types, flags/callbacks) and dispatches in one generic loop without manual `if`/`else` ladders.
+The parser defines the format grammar as data (table of names, offsets, types, flags/callbacks) and dispatches in one generic loop without manual `if`/`else` ladders.
 
 ## Native Map-Info Preview Placement
 

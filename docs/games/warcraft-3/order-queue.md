@@ -48,8 +48,8 @@ of that click. This leaves the targeting callback armed so the player can add se
 without reopening the command button. Construction additionally marks `menu_t.order_queue_chained`
 after the first successful Shift placement. When the final Shift key is released or focus is lost,
 shared client input asks `CL_GameOrderQueueReleaseCommand()` for the active game's release command.
-Warcraft III returns `orderqueuerelease`; WoW and SC2 return `NULL`, so the shared client sends no
-WC3-only command to those servers. The WC3 server removes the sticky construction ghost only when that
+Warcraft III returns `orderqueuerelease`; a hook that returns `NULL` makes the shared client send no
+release command. The WC3 server removes the sticky construction ghost only when that
 chained state is set. Merely tapping Shift before a successful placement is therefore a no-op. A
 successful non-Shift target returns to the normal command card as before.
 

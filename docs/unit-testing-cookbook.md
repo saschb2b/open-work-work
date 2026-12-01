@@ -1,158 +1,8 @@
 # Unit testing cookbook
 
 Practical command-line recipes for spawning and inspecting units. All commands require `sv_cheats 1`.
-For full command reference see [cheat-commands.md](cheat-commands.md). For test map descriptions
-and make shortcuts see [rendering-scene-workflow.md](rendering-scene-workflow.md).
-
-## StarCraft II
-
-SC2 unit types are catalog identifiers resolved by `SC2_MapResolveUnit`. Case-sensitive.
-
-### Terran
-
-```bash
-# Basic infantry
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn Marine +spawn Marine +spawn Marauder +spawn Ghost
-
-# Mech: tanks and thors
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn SiegeTank +spawn SiegeTank +spawn SiegeTankSieged +spawn Thor
-
-# Air fleet
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn VikingFighter +spawn Medivac +spawn Banshee +spawn Battlecruiser
-
-# Full army composition
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn Marine +spawn Marine +spawn Marine +spawn Marauder +spawn Marauder \
-  +spawn SiegeTank +spawn SiegeTank +spawn Medivac
-```
-
-Terran unit types:
-
-| Unit           | Catalog ID          |
-|----------------|---------------------|
-| SCV            | `SCV`               |
-| Marine         | `Marine`            |
-| Marauder       | `Marauder`          |
-| Reaper         | `Reaper`            |
-| Ghost          | `Ghost`             |
-| Hellion        | `Hellion`           |
-| Siege Tank     | `SiegeTank`         |
-| Siege Tank (sieged) | `SiegeTankSieged` |
-| Thor           | `Thor`              |
-| Viking (air)   | `VikingFighter`     |
-| Viking (ground)| `VikingAssault`     |
-| Medivac        | `Medivac`           |
-| Banshee        | `Banshee`           |
-| Battlecruiser  | `Battlecruiser`     |
-| Raven          | `Raven`             |
-
-### Protoss
-
-```bash
-# Gateway units
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ProtossTest.SC2Components \
-  +spawn Zealot +spawn Stalker +spawn HighTemplar +spawn DarkTemplar
-
-# Robo bay
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ProtossTest.SC2Components \
-  +spawn Immortal +spawn Colossus +spawn Observer +spawn WarpPrism
-
-# Stargate fleet
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ProtossTest.SC2Components \
-  +spawn Phoenix +spawn VoidRay +spawn Carrier +spawn Mothership
-
-# Deathball
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ProtossTest.SC2Components \
-  +spawn Zealot +spawn Zealot +spawn Stalker +spawn Stalker \
-  +spawn Colossus +spawn Colossus +spawn HighTemplar
-```
-
-Protoss unit types:
-
-| Unit           | Catalog ID          |
-|----------------|---------------------|
-| Probe          | `Probe`             |
-| Zealot         | `Zealot`            |
-| Stalker        | `Stalker`           |
-| Sentry         | `Sentry`            |
-| High Templar   | `HighTemplar`       |
-| Dark Templar   | `DarkTemplar`       |
-| Archon         | `Archon`            |
-| Immortal       | `Immortal`          |
-| Colossus       | `Colossus`          |
-| Observer       | `Observer`          |
-| Warp Prism     | `WarpPrism`         |
-| Phoenix        | `Phoenix`           |
-| Void Ray       | `VoidRay`           |
-| Carrier        | `Carrier`           |
-| Mothership     | `Mothership`        |
-
-### Zerg
-
-```bash
-# Ling/bane swarm
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ZergTest.SC2Components \
-  +spawn Zergling +spawn Zergling +spawn Zergling +spawn Zergling \
-  +spawn Baneling +spawn Baneling
-
-# Roach/hydra
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ZergTest.SC2Components \
-  +spawn Roach +spawn Roach +spawn Hydralisk +spawn Hydralisk
-
-# Hive tech
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ZergTest.SC2Components \
-  +spawn Ultralisk +spawn BroodLord +spawn Infestor +spawn Corruptor
-
-# Mutalisk harass
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/ZergTest.SC2Components \
-  +spawn Mutalisk +spawn Mutalisk +spawn Mutalisk +spawn Mutalisk
-```
-
-Zerg unit types:
-
-| Unit           | Catalog ID          |
-|----------------|---------------------|
-| Drone          | `Drone`             |
-| Larva          | `Larva`             |
-| Overlord       | `Overlord`          |
-| Zergling       | `Zergling`          |
-| Baneling       | `Baneling`          |
-| Roach          | `Roach`             |
-| Hydralisk      | `Hydralisk`         |
-| Mutalisk       | `Mutalisk`          |
-| Corruptor      | `Corruptor`         |
-| Infestor       | `Infestor`          |
-| Ultralisk      | `Ultralisk`         |
-| Brood Lord     | `BroodLord`         |
-| Overseer       | `Overseer`          |
-| Queen          | `Queen`             |
-
-### Spawning at specific positions
-
-```bash
-# Place two siege tanks at known coordinates
-spawn SiegeTank 1 30 50
-spawn SiegeTankSieged 1 40 50
-
-# Spawn enemy Zealots (player 2)
-spawn Zealot 2 60 60
-spawn Zealot 2 62 60
-```
-
-### SC2 headless screenshots
-
-```bash
-# Terran army screenshot without showing the window
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn SiegeTank +spawn Marine +spawn Marine \
-  +vid_hidden 1 +screenshot 5 +com_frame_limit 10
-
-# Or use the make target
-make run-sc2-terran ARGS="+set sv_cheats 1 +spawn SiegeTank +spawn SiegeTankSieged +vid_hidden 1 +screenshot 5 +com_frame_limit 10"
-```
+For full command reference see [cheat-commands.md](cheat-commands.md). For scene launch commands
+see [rendering-scene-workflow.md](rendering-scene-workflow.md).
 
 ## Warcraft III
 
@@ -436,8 +286,9 @@ openwarcraft3 -data 'data/Warcraft III' +set sv_cheats 1 \
 
 ```bash
 # 1. Spawn unit headless and capture
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn SiegeTank +vid_hidden 1 +screenshot 5 +com_frame_limit 10
+openwarcraft3 -data 'data/Warcraft III' +set sv_cheats 1 \
+  +map 'Maps/(2)Rivercross.w3m' \
+  +give unit hkni +vid_hidden 1 +screenshot 10 +com_frame_limit 20
 
 # 2. Check the output
 ls screenshots/
@@ -447,10 +298,6 @@ open screenshots/shot0000.png
 ### Test god mode and kill
 
 ```bash
-# SC2: spawn, toggle invulnerability, then kill
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn Marine +god +kill
-
 # WC3: spawn hero, grant abilities, toggle god, test kill
 openwarcraft3 -data 'data/Warcraft III' +set sv_cheats 1 \
   +map 'Maps/(2)Rivercross.w3m' \
@@ -460,11 +307,6 @@ openwarcraft3 -data 'data/Warcraft III' +set sv_cheats 1 \
 ### Multi-race battle scene
 
 ```bash
-# SC2: spawn both sides on the Terran test map
-opensc2 -data data/StarCraft2 +set sv_cheats 1 +map Maps/TerranTest.SC2Components \
-  +spawn Marine +spawn Marine +spawn SiegeTank \
-  +spawn Zealot 2 60 55 +spawn Stalker 2 62 55
-
 # WC3: spawn human vs orc on a melee map
 openwarcraft3 -data 'data/Warcraft III' +set sv_cheats 1 \
   +map 'Maps/(2)Rivercross.w3m' \

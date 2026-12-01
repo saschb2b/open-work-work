@@ -2,14 +2,14 @@
 
 ## Problem
 
-Today WC3 and WoW menu screens call the renderer directly through `mi.GetRenderer()`. This means every UI library must know about the renderer API, hold a renderer reference, and call draw functions itself. The result is two separate rendering paths for menus and HUDs, and every new game UI lib must reimplement the same drawing logic.
+Today WC3 menu screens call the renderer directly through `mi.GetRenderer()`. This means the UI library must know about the renderer API, hold a renderer reference, and call draw functions itself. The result is two separate rendering paths for menus and HUDs.
 
-SC2 already demonstrates a better model: its UI lib is a pure stub and the entire HUD is driven by `svc_layout` blobs rendered generically by `SCR_DrawLayout()` in the client. The goal of this proposal is to extend that model to **all** UI rendering — including menus — so UI libs only handle loading, layout resolution, and event callbacks.
+The in-game HUD already demonstrates a better model: it is driven entirely by `svc_layout` blobs rendered generically by `SCR_DrawLayout()` in the client. The goal of this proposal is to extend that model to **all** UI rendering — including menus — so UI libs only handle loading, layout resolution, and event callbacks.
 
 ## Current Architecture
 
 ```
-[WC3/WoW menu]                      [WC3/WoW/SC2 in-game HUD]
+[WC3 menu]                          [WC3 in-game HUD]
   menu.Refresh()                         svc_layout (net)
     → UI_DrawFrameOne()                  → CL_ParseLayout()
         → re.DrawImageEx()                   → cl.layout[layer]
@@ -68,13 +68,11 @@ Once no UI lib calls `GetRenderer()`, remove it from the import table. This enfo
 
 ## Migration Order
 
-1. **SC2** — already done (UI lib is a stub, all HUD via `svc_layout`).
-2. **WC3** — add `SetLayout` import, rewrite `menu_render.c` to serialize instead of draw. Menu and HUD unify under `SCR_DrawLayout()`.
-3. **WoW** — same as WC3; in-game presentation follows the client/server-authored gameplay path.
+1. **WC3** — add `SetLayout` import, rewrite `menu_render.c` to serialize instead of draw. Menu and HUD unify under `SCR_DrawLayout()`.
 
 ## What UI Libs Retain
 
-- FDF/XML parsing and frame-tree construction.
+- FDF parsing and frame-tree construction.
 - Anchor/SetPoint layout solver.
 - Event callbacks: `KeyEvent`, `MouseEvent`, `TextInput`, `GameCommand`, `ShowWindow`.
 - State machines for screen transitions.
@@ -89,7 +87,7 @@ They do **not** retain: a renderer reference, draw call dispatch, or any knowled
 | Renderer access | UI lib + client | Client only |
 | Menu rendering path | Direct draw calls in UI lib | `SCR_DrawLayout()` |
 | HUD rendering path | `SCR_DrawLayout()` | `SCR_DrawLayout()` |
-| Adding a new game UI | Must reimplement draw dispatch | Implement layout solver only |
+| Adding a new UI library | Must reimplement draw dispatch | Implement layout solver only |
 | `UIFRAME` format scope | HUD subset | Must cover all frame types |
 | Per-frame serialization cost | None (draw directly) | One blob encode per frame |
 

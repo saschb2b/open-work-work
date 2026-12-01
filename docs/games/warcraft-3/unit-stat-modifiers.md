@@ -7,7 +7,7 @@ ledger for a derived stat; they do not replace ability ownership.
 
 ## One authoritative value per stat
 
-- Treat SLK/DBC unit rows as immutable base data. Do not write bonuses back into
+- Treat SLK unit rows as immutable base data. Do not write bonuses back into
   those tables or repeatedly add deltas to a value that will later be rebuilt.
 - Store persistent additive modifiers in named ledgers. Unit-local bonuses
   belong on the edict; researched `rmnx` mana belongs to player tech and is

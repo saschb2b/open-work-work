@@ -166,7 +166,7 @@ The former `FrameFlags == 2 -> MODEL_EMITTER_TAIL` conversion was incorrect. Tai
 pivot-relative positions and extend along particle velocity by `TailLength`; they are not ribbon history samples
 following the emitter. Both primitives use the authored lifespan and color/size curves.
 `R_EncodeParticleSize` preserves fractional model-space sizes in the shared byte curve with a value multiplier;
-previous direct assignment made the UI models' sizes zero. M2 reuses the same conversion.
+previous direct assignment made the UI models' sizes zero.
 
 This change does not claim complete PRE2 format coverage (for example,
 all model-space/XY-quad policies and authored atlas interval variants). The quest and autocast effects use the existing

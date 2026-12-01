@@ -1,6 +1,6 @@
 # Shared Model Shader Contracts
 
-`renderer/r_shader.c` owns the vertex shader shared by WC3 MDX, WoW M2, and SC2 M3 models. Callers use the same contracts regardless of how many sources their game data provides.
+`renderer/r_shader.c` owns the shared model vertex shader that draws WC3 MDX models. Callers use the same contracts regardless of how many sources their game data provides.
 
 ## Bone palette
 
@@ -53,14 +53,12 @@ the truncation mechanism locally; it does not reproduce the user's GLES/gl4es dr
 literal 128-entry storage and direct indices without renderer initialization or a display. Its GL mocks exercise compile/link
 success, vertex/fragment/link rejection, missing/unallocatable driver logs, both shader caches, and the full one-time instanced
 identity palette upload. Failed stages must terminate before using or caching a program. Run `make test`.
-For live verification, build all three games and launch bounded scenes (WC3 must cover both archive variants):
+For live verification, build the game and launch bounded scenes that cover both archive variants:
 
 ```bash
-make -j4 openwarcraft3 openwow opensc2 install-share
+make -j4 openwarcraft3 install-share
 build/bin/openwarcraft3 -data 'data/Warcraft III' +menu_main +screenshot 10 +com_frame_limit 20
 build/bin/openwarcraft3 -data 'data/Warcraft III' -tft +menu_main +com_frame_limit 20
-build/bin/openwow -data data/world-of-warcraft +menu_character_create +com_frame_limit 20
-build/bin/opensc2 -data data/StarCraft2 +map TRaynor01 +com_frame_limit 20
 ```
 
 Fixed 128 entries cannot overcome a real uniform-storage limit. Supporting such devices needs a separate renderer design
@@ -82,7 +80,7 @@ See also [renderer platforms](../build-and-renderer-platforms.md) and
 
 `uLightCount` is always in `[1, 8]`. There is no zero-light fallback and no parallel directional-light uniform family. Game renderers populate one semantic `MODELLIGHTING` value and call `R_SetModelLighting` once; only that renderer proxy packs and uploads `uLightCount` and `uLights[]`.
 
-WoW supplies its world sun, WC3 supplies embedded sources or its default sun, and SC2 supplies the complete three-source key/fill/back rig. Scene ambient is part of `MODELLIGHTING` and the proxy folds it into the first packed entry exactly once.
+WC3 supplies embedded sources or its default sun. Scene ambient is part of `MODELLIGHTING` and the proxy folds it into the first packed entry exactly once.
 
 Each `uLights[i]` mat4 stores one source by GLSL column:
 
@@ -139,14 +137,12 @@ Do not add a special count value, a second uniform family, or a per-game shader 
 
 With `USE_SHADOWMAPS`, the shared model shader exports the first directional light's direct contribution
 separately from accumulated lighting. The fragment shader removes only the occluded part before clamping,
-so scene ambient and other lights remain. `BZ_SHADOW_GLSL` also serves SC2 terrain/cliffs; see
-[SC2 shadow diagnostics](../games/starcraft-2/map-model-unit-data.md#shadow-and-catalog-diagnostics).
+so scene ambient and other lights remain.
 The umbrella suite runs the model shader tests with shadows both enabled and disabled.
 
 ## Descriptor programs and typed state
 
-All renderer shaders (sprites, ground, MDX/M2/M3, particles, FOW raycast, SC2 terrain/cliffs,
-WoW terrain/grass) use `shader_desc_t`. A typed program has `SHADERPROG prog` plus a typed `state`.
+All renderer shaders (sprites, ground, MDX, particles, FOW raycast) use `shader_desc_t`. A typed program has `SHADERPROG prog` plus a typed `state`.
 `SHADERPROG` owns the linked handle and location table; `UNIFORM` offsets address **state values**,
 not locations. `R_LoadShader` resolves inputs once and assigns sampler units in descriptor order.
 Draw paths fill values and call `R_ApplyShader(&shader)` immediately before the draw (or once when
@@ -158,12 +154,11 @@ This is the renderer's DDX-style table, but `uniformType_t` intentionally remain
 `glUniform*` dispatch; parser field types encode conversion and CPU destination storage. Share the descriptor
 pattern and native math structs, not enums whose runtime contracts differ.
 
-- State booleans are C `bool` and GLSL `bool`, including WoW `useWeightedBlend`, `singleTexture`,
-  `wmoIndoor`, model alpha-key/unshaded/fog flags. The backend converts to GLint for GL; never read
-  a bool through a GLint pointer. WMO blend mode remains an integer, since it is not a boolean.
+- State booleans are C `bool` and GLSL `bool`, including model alpha-key/unshaded/fog flags. The
+  backend converts to GLint for GL; never read a bool through a GLint pointer.
 - Matrices/vectors are native shared math types. Arrays are contiguous inline storage and submit with one
   count-based GL call. The shader keeps its 128-matrix bone capacity, while `boneCount` limits ordinary draws
-  to the active MDX geoset, M2 batch, or M3 lookup prefix. Lights keep eight slots and `lightCount` selects
+  to the active MDX geoset palette. Lights keep eight slots and `lightCount` selects
   active entries. Instanced bones initialize to the full identity palette once at program creation.
 - `UT_FLOAT_MAT3_TRANSPOSE` describes row-major CPU normal matrices; UV matrices remain column-major.
 - Every descriptor uses `UNIFORM`: three arguments describe a scalar, a fourth adds fixed array capacity,
@@ -176,8 +171,7 @@ pattern and native math structs, not enums whose runtime contracts differ.
   [#93](https://github.com/corepunch/open-realm/issues/93). Do not add a public fixed-function
   `renderState_t` (`lightingEnabled`, `fogMode`) to pick shader permutations.
 - Samplers use descriptor declaration order, not linker location order. Shared models/default ground
-  use diffuse=0, shadow=1, FOW=2. WoW terrain uses layers=0..3, alpha=4; camera grass explicitly
-  assigns its height/control samplers to 5/6 to match existing bindings.
+  use diffuse=0, shadow=1, FOW=2.
 - Inactive locations (`-1`) mean GLSL optimized out a declared input; the upload skips those.
   Shader compile/link failure still terminates, never substitutes another shader.
 - Release each `SHADERPROG` with `R_DeleteShader` before its GL context is destroyed.
@@ -187,23 +181,6 @@ compile/link failures, typed offsets, preserved non-sampler values, all upload t
 boolean true/false, transpose, and inactive inputs. `make test` additionally needs local UDP socket
 permissions. On macOS, graphical smoke tests need display access (sandboxed SDL can report no displays).
 Use `+screenshot 5 +com_frame_limit 10`; `com_framelimit` is not the registered cvar.
-If `+map playercreate` reports missing spawn-map data, use the authoritative explicit WDT path for
-renderer verification: `+map World/Maps/Azeroth/Azeroth.wdt` (do not add a runtime map fallback).
-
-SC2 shader shutdown must only delete its programs: `R_Shutdown` currently calls `R_ShutdownModels`
-before `R_GameShutdown`. Reusing terrain/map cleanup there attempts to release cliff-model pointers
-already removed from the model registry. A bounded TRaynor01 run with targeted shutdown logs confirmed
-an abort at the first cliff-model release. Keep map cleanup at its registration boundary; do not
-fold it into `R_SC2ShutdownShaders`.
-
-### Packed M2 batch transport
-
-Classic M2 skin sections are expanded into the interleaved `VERTEX` layout because each skin lookup can supply different
-bone indices. Once expanded, each output vertex is consumed exactly once and consecutive batches occupy consecutive ranges
-of the model-owned VBO. Store those ranges as `DRAWRANGE { first, count }` and submit them with `R_DrawBufferRange` or
-`R_DrawBufferRangeInstanced`. Do not add an identity EBO: sequential 32-bit indices provide no reuse and impose avoidable
-bandwidth and `glDrawElements*` translation work on GLES compatibility layers. MDX/M3 retain real indexed geometry because
-their packed element buffers do reuse vertices.
 
 ### Model variant define lifetime
 

@@ -212,7 +212,7 @@ read the original RoC TopLeftPanel MDLX header and SEQS chunk from `build/tests/
 the native Blizzard paths; Options includes native Gameplay/Video button subtrees to exercise stationary right-side controls.
 No standalone menu test requires installed Warcraft archives. `make test-renderer-model` covers mirrored/ordinary backgrounds
 with and without tiling, including negative-width repeat detection. Bounded RoC/TFT captures verify all three Options pages,
-LAN, and moving entry/exit frames; WoW/SC2 builds and smoke runs exercise the shared renderer.
+LAN, and moving entry/exit frames.
 
 Build with `WC3_DEBUG_GLUE=1` to log each glue phase boundary and any missing MDX sequence that falls back to sequence zero.
 The diagnostics are transition-scoped rather than frame-scoped. Rebuild when toggling the flag, then reproduce Options directly:
