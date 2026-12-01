@@ -33,7 +33,27 @@ void UI_LoadHudLoading(void) {
     }
 }
 
+static uint32_t loading_humans(mapInfo_t const *info) {
+    uint32_t humans = 0;
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE)
+        humans += info && info->players[i].used && info->players[i].playerType == kPlayerTypeHuman;
+    return humans;
+}
+
 static cstring_t loading_text(mapInfo_t const *info, cstring_t text) { return text && *text ? G_MapString(info, text) : " "; }
+
+/* The row's ready highlight (Loading.fdf: a half-transparent green SHADE) becomes a bar that fills with that
+ * player's loading progress and stays full once they are in (CS_LOADING_PROGRESS, UI_STAT_LOADING_PLAYER_PROGRESS).
+ * Green team colour is the solid green the highlight was authored with. */
+static void loading_progress_bar(frameDef_t *bar, uint32_t player, bool computer) {
+    if (!bar || player >= 16) return;
+    /* A computer player has nothing to load: its row is ready from the start, as in the original. */
+    bar->Type = computer ? FT_TEXTURE : FT_SIMPLESTATUSBAR;
+    bar->Stat = computer ? 0 : UI_STAT_LOADING_PLAYER_PROGRESS + player;
+    UI_SetTexture(bar, "ReplaceableTextures\\TeamColor\\TeamColor06.blp", false);
+    bar->Color = (color32_t){ 255, 255, 255, 128 };
+    UI_SetHidden(bar, false);
+}
 
 /* Repeat native rows using their authored stride; only participating lobby slots enter this list. */
 static void loading_players(mapInfo_t const *info) {
@@ -53,6 +73,8 @@ static void loading_players(mapInfo_t const *info) {
         UI_SetPoint(row, FRAMEPOINT_TOPLEFT, pane, FRAMEPOINT_LEFT, (n / rows) * pane->Width, (rows * 0.5f - n % rows) * row->Height);
         UI_SetText(slot->LoadingPlayerSlotName, "%s", loading_text(info, player->playerName));
         UI_SetText(slot->LoadingPlayerSlotRace, "%s", UI_GetString(loadrace[player->playerRace]));
+        loading_progress_bar(slot->LoadingPlayerSlotReadyHighlight, (uint32_t)i,
+                             player->playerType == kPlayerTypeComputer);
         UI_SetHidden(row, false);
         n++;
     }
@@ -67,6 +89,11 @@ void UI_WriteLoadingLayout(edict_t *ent, mapInfo_t const *info) {
                  (!info->loadingScreenModel || !*info->loadingScreenModel);
 
     if (!hud.loading.Loading) return;
+    /* Shown once this player has loaded: retail's text while the others are still loading, or the single-player
+     * "press a key" prompt (cl_loading_wait). */
+    if (hud.loading.LoadingBarText)
+        hud.loading.LoadingBarText->Tip = UI_GetString(loading_humans(info) > 1 ? "LOADING_WAITING_FOR_PLAYERS"
+                                                                                  : "CONTINUE_PLAYING");
     /* The custom panel anchors its title on the right; stock melee art requires the other FDF panel. */
     UI_SetHidden(hud.loading.LoadingCustomPanel, melee);
     UI_SetHidden(hud.loading.LoadingMeleePanel, !melee);

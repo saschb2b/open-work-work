@@ -578,10 +578,23 @@ static void CL_UICvarRegister(cstring_t name, cstring_t default_value, uint32_t 
 }
 
 void CL_SetLoadingProgress(float progress) {
+    static int reported = -1;
+    int percent;
+    char command[32];
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
+    if (cl.loading_progress <= 0.0f) reported = -1; /* a new map starts again from zero */
     if (progress <= cl.loading_progress) return;
     cl.loading_progress = progress;
+    /* The other players' loading screens show this player's bar filling (CS_LOADING_PROGRESS), in 10% steps;
+     * begin reports the rest. */
+    percent = (int)(progress * 10.0f) * 10;
+    if (percent != reported && percent < 100 && cls.state == ca_connected) {
+        reported = percent;
+        snprintf(command, sizeof(command), "loading %d", percent);
+        MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+        MSG_WriteString(&cls.netchan.message, command);
+    }
     SCR_UpdateLoadingPlaque();
 }
 
@@ -1400,6 +1413,11 @@ void CL_InitRenderer(void) {
     cl_renderer_ready = true;
 }
 
+/* "continue_loading": the key press that leaves a finished loading screen (cl_loading_wait), for scripted runs. */
+static void CL_ContinueLoading_f(void) {
+    if (!CL_ContinueLoading(SDL_GetTicks())) fprintf(stderr, "continue_loading: the loading screen is not waiting\n");
+}
+
 void CL_Init(void) {
     videoMode_t mode;
 
@@ -1477,6 +1495,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("quit", CL_Quit_f);
     Cmd_AddCommand("disconnect", CL_Disconnect_f);
+    Cmd_AddCommand("continue_loading", CL_ContinueLoading_f);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     Cmd_AddCommand("menu_restart", CL_MenuRestart_f);
 

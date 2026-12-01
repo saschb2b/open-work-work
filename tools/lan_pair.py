@@ -66,6 +66,8 @@ class Instance:
         engine = ["-tft", *WINDOW, "+set", "name", self.name, *(extra or [])]
         if not fresh and (self.dir / "log.txt").exists():
             os.replace(self.dir / "log.txt", self.dir / f"log-{int(time.time())}.txt")
+        if self.name != "Host" and self.args.slow_guest:
+            engine += ["+set", "cl_loading_wait", "1"]  # finished loading, waits for continue_loading
         if self.kind == "native":
             home = self.dir / "home"
             (home / "warcraft-3/Maps/Download").mkdir(parents=True, exist_ok=True)
@@ -238,6 +240,8 @@ def main() -> int:
     ap.add_argument("--ssh-bin", default="~/Games/open-work-work/bin/openwarcraft3")
     ap.add_argument("--ssh-data", default="~/Games/wc3-legacy")
     ap.add_argument("--keep", action="store_true", help="leave the game running at the end")
+    ap.add_argument("--slow-guest", type=float, default=0, metavar="SECONDS",
+                    help="guests hold their finished loading screen this long; the host must wait for them")
     ap.add_argument("--rejoin", action="store_true",
                     help="kill the first guest mid-game, restart it and rejoin through the LAN list")
     ap.add_argument("--rejoin-without-map", action="store_true",
@@ -292,6 +296,17 @@ def main() -> int:
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
         host.click("StartGameButton")
+        if args.slow_guest:
+            for guest in guests:
+                check(f"{guest.name} loaded and holds its loading screen",
+                      guest.wait(r"Loading: ready, waiting for acknowledgement", 120))
+            time.sleep(args.slow_guest)
+            check("the host waits for the slow guests", "every player has loaded" not in host.log())
+            shot = host.screenshot(run_dir, "-waiting")
+            print(f"     screenshot Host while waiting: {shot or 'none'}")
+            for guest in guests:
+                guest.command("continue_loading")
+            check("the game starts once everyone has loaded", host.wait(r"every player has loaded", 60))
         check("every player spawned", host.wait(r"G_ClientBegin: ", 90, count=1 + len(guests)))
         for guest in guests:
             check(f"{guest.name} entered the game", guest.wait(r"CL_SendBegin: sending begin", 60))
