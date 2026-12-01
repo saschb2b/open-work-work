@@ -11,6 +11,15 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of
   dropping to 68. `com_server_worker 0` turns it off; dedicated servers, Internet games and the browser
   build keep one thread. Game randomness no longer shares a random number generator with the particle effects.
+- **The game updates itself, so a LAN group stays on one version.** A release looks for a newer one when it starts
+  and offers it in the main menu, in Warcraft III's own dialog, with mouse, keyboard or controller (a Steam Deck in
+  Game Mode needs no keyboard). Yes downloads it, checks it against the release's SHA-256 and puts it in place at
+  the next start, or right away with Restart now. The box says when the new version cannot play LAN games with
+  yours. Your Warcraft III files, settings, saves and maps are never touched. Offline, nothing is shown;
+  `seta cl_update_check 0` turns the look off, and builds from source never look.
+- **Releases for Linux, the Steam Deck and Windows carry their version and checksums.** Each release has
+  `open-work-work-linux-x86_64.tar.gz`, `open-work-work-windows-x64.zip`, `update.json` and `SHA256SUMS.txt`, and
+  `openwarcraft3 -version` prints which one you have.
 - **Long spawn games keep going.** Footmen Frenzy-style maps no longer stop after about two thousand units, after
   4,096 game-time waits or timers, or after 4,096 triggers, and units ordered in big waves walk to the right place.
   The host's simulation is about twice as fast with thousands of units, and `wc3_frame_profile 10` shows where

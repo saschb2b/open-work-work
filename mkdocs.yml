@@ -70,6 +70,8 @@ nav:
     - Fog of War Algorithms: architecture/fog-of-war-algorithms.md
   - Build And Packaging:
     - Build And Renderer Platforms: build-and-renderer-platforms.md
+    - GitHub Releases: releasing.md
+    - The Game's Own Updates: updates.md
     - Flatpak And Steam Deck: flatpak-steam-deck.md
   - Renderer Backend: renderer-backend.md
 

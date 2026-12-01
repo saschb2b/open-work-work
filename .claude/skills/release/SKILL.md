@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut an Open Work Work release - CHANGELOG's Unreleased section becomes the version, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives and publishes the GitHub release. Use when the owner asks to release, publish, tag or ship a version.
+description: Cut an Open Work Work release - CHANGELOG's Unreleased section becomes the version, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version.
 ---
 
 # A release
@@ -39,9 +39,14 @@ If the fast-forward fails, main has commits dev lacks: stop and ask the owner; n
 
 ## 4. Check what was published
 
-- `gh run watch` on the Release workflow (`.github/workflows/release.yml`): the Linux and Windows jobs, then
-  `publish`, which takes the notes from CHANGELOG.md's `## X.Y.Z` section (it fails if the heading is missing).
-- `gh release view vX.Y.Z` lists `openwarcraft3-linux-x64.tar.gz` and `openwarcraft3-windows-x64.zip`.
-- Unpack the Linux archive and start it once against your data
-  (`release/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`).
+- `gh run watch` on the Release workflow (`.github/workflows/release.yml`): the Linux and Windows jobs (each builds
+  with `OWW_VERSION=X.Y.Z` and checks the build carries it), then `publish`, which writes `update.json` and
+  `SHA256SUMS.txt` and takes the notes from CHANGELOG.md's `## X.Y.Z` section (it fails if the heading is missing).
+- `gh release view vX.Y.Z` lists `open-work-work-linux-x86_64.tar.gz`, `open-work-work-windows-x64.zip`,
+  `update.json` and `SHA256SUMS.txt`; `gh release download vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and
+  `releases/latest/download/update.json` names X.Y.Z (docs/releasing.md, Verification).
+- Unpack the Linux archive, check `bin/openwarcraft3 -version` prints X.Y.Z, and start it once against your data
+  (`bin/openwarcraft3 -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`).
+- Every copy of the previous release now offers X.Y.Z at its start (docs/updates.md). If `BZ_PROTOCOL_VERSION`
+  changed, the notes say LAN players need the new version.
 - Report the release URL, the version and anything that failed.

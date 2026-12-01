@@ -43,8 +43,14 @@ choose another. The Frozen Throne starts when its files are there; pass `-roc` f
 
 `FFMPEG=1` adds the cinematics and music; ordinary sounds and voices work
 without it. `MSAA=8` turns on 8× anti-aliasing (run `make clean` after changing build flags). Windows builds use
-MSYS2: see [docs/windows-build.md](docs/windows-build.md). Releases for Linux and Windows are on the
-[releases page](https://github.com/saschb2b/open-work-work/releases).
+MSYS2: see [docs/windows-build.md](docs/windows-build.md).
+
+Ready-made builds for Linux (also the Steam Deck's) and Windows are on the
+[releases page](https://github.com/saschb2b/open-work-work/releases), each with its SHA-256 in `SHA256SUMS.txt`.
+Unpack one anywhere you can write to. A release looks for a newer one at each start and offers it in the main menu;
+one press downloads and checks it, and the next start runs it. Your Warcraft III files, settings and saves are
+never touched. `seta cl_update_check 0` in the console turns the look off
+([docs/updates.md](docs/updates.md)). `openwarcraft3 -version` prints the version.
 
 Settings are saved in `~/.local/share/warcraft-3/config.cfg` (`%APPDATA%\warcraft-3\` on Windows). The in-game
 console opens with backtick (`` ` ``). Useful starts:
@@ -61,7 +67,8 @@ work between players on the same build. It is still early: AI, pathfinding, some
 differently from the original, and not every mission has been played to the end. The
 [progress report](docs/games/warcraft-3/progress-report.md) lists what plays and what differs.
 
-LAN play needs every player on the same version, because the network protocol must match.
+LAN play needs every player on the same network protocol, so keep everyone on the latest release; the game's update
+box says when a release cannot play LAN games with yours.
 
 ## Contributing
 

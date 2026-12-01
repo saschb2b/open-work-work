@@ -1,0 +1,248 @@
+/*
+ * cl_http.c — HTTPS GET for the updater (docs/updates.md): libcurl on Linux, loaded by name at the first request
+ * (no build needs its headers and a system without it simply has no updates), WinHTTP on Windows.
+ *
+ * Neither client follows a redirect by itself: every hop's address is checked with UPD_UrlAllowed first, so a
+ * request only ever reaches github.com and GitHub's release storage, over HTTPS with the system's certificates.
+ * Called on the update thread only.
+ */
+#include "client/cl_http.h"
+
+#include <SDL2/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define HTTP_MAX_HOPS 5 // redirects; github.com/latest/download -> /download/<tag> -> release storage is two
+
+#ifdef _WIN32
+#include <winsock2.h> /* before windows.h, as cl_main.c and common/net.c in the same unity build need it */
+#include <winhttp.h>
+/* These SDK aliases would rename renderer/menu API members in the unity build. */
+#undef DrawText
+#undef PlaySound
+#elif defined(UPD_PLATFORM)
+#define HTTP_CURL 1
+/* curl.h's numbers, unchanged since libcurl 7.32 (2013): the library is loaded, its header is not needed. */
+typedef void CURL;
+typedef long long curl_off_t;
+enum {
+    CURLE_OK = 0,
+    CURLOPT_TIMEOUT = 13,
+    CURLOPT_LOW_SPEED_LIMIT = 19,
+    CURLOPT_LOW_SPEED_TIME = 20,
+    CURLOPT_NOPROGRESS = 43,
+    CURLOPT_FOLLOWLOCATION = 52,
+    CURLOPT_CONNECTTIMEOUT = 78,
+    CURLOPT_NOSIGNAL = 99,
+    CURLOPT_PROTOCOLS = 181,
+    CURLOPT_REDIR_PROTOCOLS = 182,
+    CURLOPT_WRITEDATA = 10001,
+    CURLOPT_URL = 10002,
+    CURLOPT_USERAGENT = 10018,
+    CURLOPT_XFERINFODATA = 10057,
+    CURLOPT_WRITEFUNCTION = 20011,
+    CURLOPT_XFERINFOFUNCTION = 20219,
+    CURLINFO_REDIRECT_URL = 0x100000 + 31,
+    CURLINFO_RESPONSE_CODE = 0x200000 + 2,
+};
+#define CURLPROTO_HTTPS (1 << 1) // curl.h's protocol bit for https
+#define CURL_GLOBAL_DEFAULT 3 // curl.h's SSL | WIN32 init flags
+
+/* libcurl's functions, once loaded */
+static struct {
+    void *lib;
+    int (*global_init)(long);
+    CURL *(*easy_init)(void);
+    int (*easy_setopt)(CURL *, int, ...);
+    int (*easy_perform)(CURL *);
+    int (*easy_getinfo)(CURL *, int, ...);
+    void (*easy_cleanup)(CURL *);
+    char const *(*easy_strerror)(int);
+} curl;
+#endif
+
+/* Where a response's body goes and how far it is. */
+typedef struct {
+    httpRequest_t *req;
+    uint64_t got;
+    bool overflow;
+    long code;
+    void *handle;
+} httpSink_t;
+
+/* Only a 200's body is kept; a redirect's or an error page's is dropped. */
+static bool HTTP_Write(httpSink_t *sink, void const *data, size_t size) {
+    httpRequest_t *req = sink->req;
+    if (sink->code != 200) return true;
+    if (req->file) {
+        if (fwrite(data, 1, size, req->file) != size) return false;
+    } else if (req->len + size >= req->cap) {
+        sink->overflow = true;
+        return false;
+    } else {
+        memcpy(req->buf + req->len, data, size), req->len += size, req->buf[req->len] = '\0';
+    }
+    sink->got += size;
+    if (req->progress) req->progress(sink->got, req->total, req->user);
+    return true;
+}
+
+#ifdef HTTP_CURL
+static bool HTTP_LoadCurl(void) {
+    /* Debian's and SteamOS's soname, then the GnuTLS build some distributions ship instead */
+    static cstring_t const names[] = { "libcurl.so.4", "libcurl-gnutls.so.4" };
+    static bool tried;
+    if (tried) return curl.lib != NULL;
+    tried = true;
+    FOR_LOOP(i, sizeof(names) / sizeof(*names))
+        if (!curl.lib) curl.lib = SDL_LoadObject(names[i]);
+    if (!curl.lib) return false;
+#define HTTP_FN(field, name) curl.field = (__typeof__(curl.field))SDL_LoadFunction(curl.lib, name)
+    HTTP_FN(global_init, "curl_global_init");
+    HTTP_FN(easy_init, "curl_easy_init");
+    HTTP_FN(easy_setopt, "curl_easy_setopt");
+    HTTP_FN(easy_perform, "curl_easy_perform");
+    HTTP_FN(easy_getinfo, "curl_easy_getinfo");
+    HTTP_FN(easy_cleanup, "curl_easy_cleanup");
+    HTTP_FN(easy_strerror, "curl_easy_strerror");
+#undef HTTP_FN
+    if (curl.global_init && curl.easy_init && curl.easy_setopt && curl.easy_perform && curl.easy_getinfo &&
+        curl.easy_cleanup && curl.easy_strerror && curl.global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK)
+        return true;
+    SDL_UnloadObject(curl.lib);
+    curl.lib = NULL;
+    return false;
+}
+
+static size_t HTTP_CurlWrite(char *data, size_t size, size_t count, void *user) {
+    httpSink_t *sink = user;
+    curl.easy_getinfo(sink->handle, CURLINFO_RESPONSE_CODE, &sink->code);
+    return HTTP_Write(sink, data, size * count) ? size * count : 0;
+}
+
+/* libcurl asks at least once a second: the total for the progress line, and whether the game is ending. */
+static int HTTP_CurlProgress(void *user, curl_off_t total, curl_off_t now, curl_off_t up_total, curl_off_t up_now) {
+    httpSink_t *sink = user;
+    (void)now, (void)up_total, (void)up_now;
+    if (sink->code == 200 && total > 0) sink->req->total = (uint64_t)total;
+    return sink->req->cancel && SDL_AtomicGet(sink->req->cancel) ? 1 : 0;
+}
+
+/* One hop: 200 fills the request, a redirect leaves its target in next. */
+static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err, size_t errsz, long *code) {
+    CURL *h = curl.easy_init();
+    httpSink_t sink = { .req = req, .handle = h };
+    char const *location = NULL;
+    char agent[64];
+    int rc;
+    if (!h) return snprintf(err, errsz, "libcurl could not start a request"), false;
+    snprintf(agent, sizeof(agent), "OpenWorkWork/%s", BZ_VERSION);
+    curl.easy_setopt(h, CURLOPT_URL, url);
+    curl.easy_setopt(h, CURLOPT_USERAGENT, agent);
+    curl.easy_setopt(h, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
+    curl.easy_setopt(h, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
+    curl.easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
+    curl.easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
+    curl.easy_setopt(h, CURLOPT_CONNECTTIMEOUT, (long)req->connect_s);
+    curl.easy_setopt(h, CURLOPT_TIMEOUT, (long)req->total_s);
+    curl.easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
+    curl.easy_setopt(h, CURLOPT_LOW_SPEED_TIME, (long)req->stall_s);
+    curl.easy_setopt(h, CURLOPT_WRITEFUNCTION, HTTP_CurlWrite);
+    curl.easy_setopt(h, CURLOPT_WRITEDATA, &sink);
+    curl.easy_setopt(h, CURLOPT_NOPROGRESS, 0L);
+    curl.easy_setopt(h, CURLOPT_XFERINFOFUNCTION, HTTP_CurlProgress);
+    curl.easy_setopt(h, CURLOPT_XFERINFODATA, &sink);
+    rc = curl.easy_perform(h);
+    curl.easy_getinfo(h, CURLINFO_RESPONSE_CODE, code);
+    if (rc == CURLE_OK && *code >= 300 && *code < 400 && curl.easy_getinfo(h, CURLINFO_REDIRECT_URL, &location) == CURLE_OK && location)
+        strlcpy(next, location, UPD_URL_MAX);
+    if (rc != CURLE_OK)
+        snprintf(err, errsz, "%s", sink.overflow ? "the answer is too large" : curl.easy_strerror(rc));
+    curl.easy_cleanup(h);
+    return rc == CURLE_OK;
+}
+#endif
+
+#ifdef _WIN32
+/* One hop through WinHTTP, its redirects off; its timeouts are the request's (the read timeout is the stall limit). */
+static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err, size_t errsz, long *code) {
+    static wchar_t wide[UPD_URL_MAX], location[UPD_URL_MAX];
+    wchar_t host[256], agent[64], clen[32];
+    URL_COMPONENTS parts = { .dwStructSize = sizeof(parts), .lpszHostName = host, .dwHostNameLength = 256,
+                             .dwUrlPathLength = (DWORD)-1, .dwExtraInfoLength = (DWORD)-1 };
+    HINTERNET session = NULL, connect = NULL, request = NULL;
+    DWORD status = 0, size = sizeof(status), off = WINHTTP_DISABLE_REDIRECTS;
+    char length[32] = "";
+    httpSink_t sink = { .req = req };
+    bool ok = false;
+    *code = 0;
+    MultiByteToWideChar(CP_UTF8, 0, "OpenWorkWork/" BZ_VERSION, -1, agent, 64);
+    if (!MultiByteToWideChar(CP_UTF8, 0, url, -1, wide, UPD_URL_MAX) || !WinHttpCrackUrl(wide, 0, 0, &parts))
+        return snprintf(err, errsz, "cannot read the address %.200s", url), false;
+    session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (session) WinHttpSetTimeouts(session, req->connect_s * 1000, req->connect_s * 1000, req->stall_s * 1000, req->stall_s * 1000);
+    if (session) connect = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
+    if (connect) request = WinHttpOpenRequest(connect, L"GET", parts.lpszUrlPath, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    if (request) WinHttpSetOption(request, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof(off));
+    if (request && WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+        WinHttpReceiveResponse(request, NULL) &&
+        WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
+        sink.code = *code = (long)status;
+        size = sizeof(location);
+        if (status >= 300 && status < 400 && WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, location, &size, WINHTTP_NO_HEADER_INDEX))
+            WideCharToMultiByte(CP_UTF8, 0, location, -1, next, UPD_URL_MAX, NULL, NULL);
+        size = sizeof(clen);
+        if (status == 200 && WinHttpQueryHeaders(request, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_HEADER_NAME_BY_INDEX, clen, &size, WINHTTP_NO_HEADER_INDEX))
+            WideCharToMultiByte(CP_UTF8, 0, clen, -1, length, sizeof(length), NULL, NULL), req->total = strtoull(length, NULL, 10);
+        ok = true;
+        for (DWORD got = 0; ok && status == 200; ) {
+            static uint8_t buf[65536];
+            if (req->cancel && SDL_AtomicGet(req->cancel)) { snprintf(err, errsz, "cancelled"); ok = false; break; }
+            if (!WinHttpReadData(request, buf, sizeof(buf), &got)) { snprintf(err, errsz, "the download stopped (error %lu)", GetLastError()); ok = false; break; }
+            if (!got) break;
+            if (!HTTP_Write(&sink, buf, got)) { snprintf(err, errsz, "%s", sink.overflow ? "the answer is too large" : "cannot write the download"); ok = false; }
+        }
+    } else {
+        snprintf(err, errsz, "no connection to the release server (error %lu)", GetLastError());
+    }
+    if (request) WinHttpCloseHandle(request);
+    if (connect) WinHttpCloseHandle(connect);
+    if (session) WinHttpCloseHandle(session);
+    return ok;
+}
+#endif
+
+bool HTTP_Available(void) {
+#ifdef HTTP_CURL
+    return HTTP_LoadCurl();
+#elif defined(_WIN32)
+    return true;
+#else
+    return false;
+#endif
+}
+
+/* GET url into req, following up to HTTP_MAX_HOPS redirects, each checked against the allowed hosts. */
+bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
+#if defined(HTTP_CURL) || defined(_WIN32)
+    static char at[UPD_URL_MAX], next[UPD_URL_MAX];
+    long code = 0;
+    if (!HTTP_Available()) return snprintf(err, errsz, "no HTTPS client (libcurl) on this system"), false;
+    strlcpy(at, url, sizeof(at));
+    FOR_LOOP(hop, HTTP_MAX_HOPS) {
+        next[0] = '\0';
+        if (!UPD_UrlAllowed(at)) return snprintf(err, errsz, "refused to reach %.200s", at), false;
+        req->len = 0, req->total = 0;
+        if (req->file && (fflush(req->file) || fseek(req->file, 0, SEEK_SET))) return snprintf(err, errsz, "cannot rewind the download"), false;
+        if (!HTTP_Hop(at, req, next, err, errsz, &code)) return false;
+        if (code == 200) return true;
+        if (code < 300 || code >= 400 || !next[0]) return snprintf(err, errsz, "the release server answered %ld", code), false;
+        strlcpy(at, next, sizeof(at));
+    }
+    return snprintf(err, errsz, "too many redirects"), false;
+#else
+    (void)url, (void)req;
+    return snprintf(err, errsz, "no HTTPS client on this platform"), false;
+#endif
+}

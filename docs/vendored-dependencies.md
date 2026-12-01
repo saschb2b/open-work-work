@@ -30,3 +30,16 @@ OpenWarcraft compiles the dependencies below from checked-in sources, matching Q
 - Local change: the Huffman bit reader bounds reads at the main-data buffer end (upstream issue
   [#145](https://github.com/lieff/minimp3/issues/145)). Keep that guard when updating the header.
 - `make test-sound` and `make test-music-mp3` decode the checked-in `tests/resources/sound-test.mp3`.
+
+## Loaded from the system, not vendored
+
+The game's own updater ([updates.md](updates.md)) needs HTTPS and SHA-256 and vendors nothing for them:
+
+- **libcurl (Linux):** loaded by name at the first update request (`libcurl.so.4`, then `libcurl-gnutls.so.4`) with
+  `SDL_LoadObject`; `client/cl_http.c` declares the few curl.h numbers it uses, unchanged since libcurl 7.32. No
+  build needs curl's headers or library, and a system without libcurl simply has no updates. SteamOS and the usual
+  desktop distributions ship it. TLS and the certificate store are the system's.
+- **WinHTTP (Windows):** part of Windows, linked with `-lwinhttp`.
+- **zlib:** already linked for MPQ archives; it also unpacks the release's `.tar.gz` and `.zip`.
+- **SHA-256:** a short FIPS 180-4 implementation in `common/update.c`, checked against the standard's known answers
+  by `make test-update`.
