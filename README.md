@@ -32,10 +32,16 @@ sudo apt-get install build-essential pkg-config libsdl2-dev \
 git clone https://github.com/saschb2b/open-work-work.git
 cd open-work-work
 make -j BUILD=release FFMPEG=1 build
-build/bin/openwarcraft3 -data "/path/to/Warcraft III" -tft
+build/bin/openwarcraft3
 ```
 
-Leave out `-tft` to play Reign of Chaos. `FFMPEG=1` adds the cinematics and music; ordinary sounds and voices work
+On the first start the game looks for your Warcraft III files on its own. It checks the Battle.net folders, Wine,
+Lutris, Bottles, Heroic and Steam prefixes, your home folder, SD cards and USB drives, and lists what it finds.
+Pick one and press Play. You can also choose the folder yourself or drop it onto the window. It works with mouse,
+keyboard or controller, so a Steam Deck needs no keyboard. The folder is remembered; start with `-setup` to
+choose another. The Frozen Throne starts when its files are there; pass `-roc` for Reign of Chaos.
+
+`FFMPEG=1` adds the cinematics and music; ordinary sounds and voices work
 without it. `MSAA=8` turns on 8× anti-aliasing (run `make clean` after changing build flags). Windows builds use
 MSYS2: see [docs/windows-build.md](docs/windows-build.md). Releases for Linux and Windows are on the
 [releases page](https://github.com/saschb2b/open-work-work/releases).

@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **No terminal needed to start.** On the first start the game finds your Warcraft III files by itself: Battle.net
+  installs, Wine, Lutris, Bottles, Heroic and Steam prefixes, your home folder, SD cards and USB drives. Pick the
+  one you want and press Play. You can also choose a folder or drop it onto the window. It works with mouse,
+  keyboard or controller, and on the Steam Deck too. If you point it at Reforged or at a folder without the game
+  files, it says exactly what's missing. Your choice is remembered, and The Frozen Throne starts when it's there.
 - **LAN games work across Linux, Windows and the Steam Deck, like the original.** A player who joins without the
   host's map downloads it in the lobby, and the lobby chat shows the progress. The host's Start button stays off
   until everyone has the map. Downloaded maps go to your own `Maps/Download` folder, and maps you put in
