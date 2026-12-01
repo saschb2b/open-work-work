@@ -277,6 +277,49 @@ TEST(wc3_jass_map, native_argument_error_names_the_native) {
         "  local real r = 1.5\n"
         "  call Player(r)\n"
         "endfunction\n", "invalid native argument: expected jasstype_integer (Player in main)"));
+    T_ASSERT(run_test_jass_error(
+        "function Bad takes real r returns nothing\n"
+        "  call Player(r)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  call Bad(1.5)\n"
+        "endfunction\n", "invalid native argument: expected jasstype_integer (Player in Bad)"));
+}
+
+/* Footmen Frenzy's FF_gr_Poll: an elseif whose condition calls a script function with a local and then indexes an
+ * array with the same local. */
+TEST(wc3_jass_map, elseif_condition_reads_local_after_function_call) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  boolean array dead\n"
+        "  integer hits = 0\n"
+        "endglobals\n"
+        "function Alive takes integer side returns boolean\n"
+        "  local integer p = 1\n"
+        "  return side == 3\n"
+        "endfunction\n"
+        "function Played takes integer side returns boolean\n"
+        "  local integer p = 1\n"
+        "  loop\n"
+        "    exitwhen p > 2\n"
+        "    set p = p + 1\n"
+        "  endloop\n"
+        "  return true\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer s = 1\n"
+        "  loop\n"
+        "    exitwhen s > 4\n"
+        "    if Alive(s) then\n"
+        "      set hits = hits + 10\n"
+        "    elseif Played(s) and not dead[s] then\n"
+        "      set dead[s] = true\n"
+        "      set hits = hits + 1\n"
+        "    endif\n"
+        "    set s = s + 1\n"
+        "  endloop\n"
+        "  call BJassAssert(hits == 13, \"elseif condition lost the local\")\n"
+        "endfunction\n"));
 }
 
 /* DotA's compiled script is CR-only and glues )then / if( the way Vexorian does. */

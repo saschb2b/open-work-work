@@ -43,13 +43,16 @@ typedef struct {
     bool timer_pending;
 } jassTriggerContextParams_t;
 
-/* Name the native and the script thread's function; the bare type left map errors untraceable. */
+/* Name the native and the innermost script function (a synchronous call, else the thread's); the bare type left
+ * map errors untraceable. "?" for the native means the VM itself checked the value, for example an array index. */
 #define assert_type(var, type) do { \
     if (!jass_checktype(var, type)) { \
         char assert_message[200]; \
-        cstring_t const native = jass_root(j)->calling_native; \
+        jass_t *const assert_root = jass_root(j); \
+        cstring_t const native = assert_root->calling_native; \
         snprintf(assert_message, sizeof(assert_message), "invalid native argument: expected " #type " (%s in %s)", \
-                 native ? native : "?", jass_currentfunctionname(j)); \
+                 native ? native : "?", assert_root->calling_function ? jass_functionname(assert_root->calling_function) \
+                                                                       : jass_currentfunctionname(j)); \
         jass_rterror(j, assert_message); \
     } \
 } while (0)
@@ -755,7 +758,7 @@ cstring_t jass_missingname(jass_t *j, uint32_t index) {
 void jass_rterror(jass_t *j, cstring_t message) {
     jass_t *root = jass_root(j);
     jass_setruntimeerror(root, message);
-    root->calling_native = NULL; /* the longjmp below skips the native call's own restore */
+    root->calling_native = NULL, root->calling_function = NULL; /* the longjmp below skips the calls' own restore */
 
     jasscoroutine_t *co = root->current_coroutine;
     if (co && co->rterror_jmp_set) {
@@ -935,6 +938,10 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
                 if (branch->body)
                     jass_coroutine_pushframe(co, JASS_FRAME_BLOCK, NULL, branch->body, NULL);
             } else {
+                /* An elseif condition reads the enclosing function's locals. Without this the VM still held the
+                 * returned condition function's (popped) locals, so FF_gr_Poll's `elseif A(s) and not x[s]` read
+                 * no `s`. */
+                jass_coroutine_useframe(j, co);
                 jass_coroutine_schedule_if(j, co, branch->elseblock);
             }
             continue;
@@ -3198,7 +3205,10 @@ static uint32_t jass_call_impl(jass_t *j, uint32_t args) {
             root->env.done = false;
             root->env.returnstack = -1;
             root->env.locals = locals;
+            jassFunc_t const *outer = jass_root(j)->calling_function;
+            jass_root(j)->calling_function = func;
             eval_TOKENS(j, func->code);
+            jass_root(j)->calling_function = outer;
             if (root->env.returnstack != -1) ret = j->num_stack - root->env.returnstack;
         }
     }

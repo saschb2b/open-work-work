@@ -64,7 +64,13 @@ numbers and are translated where they meet the engine:
 - **Variable events.** `G_JassVariableChanged` runs on every numeric global write and visits only the
   `variable_event_mask` slots. Scanning every handler made that name-parser loop cost 20 s of Footmen Frenzy's
   27 s map load, longer than a LAN guest waits (`CL_TIMEOUT_MSEC`, 10 s); the load is now about 9 s.
-- **Argument errors** name the script function: `invalid native argument: expected jasstype_integer (in <function>)`.
+- **`elseif` after a script-call condition.** When an `if` condition is a single script function call, a thread
+  runs it as its own frame; on a false result the next `elseif` was evaluated while the VM still held that
+  function's popped locals. Footmen Frenzy's `FF_gr_Poll` (`elseif FF_gr_SideParticipated(s) and not
+  FF_gr_sideDead[s]`) failed every second in multiplayer. Test: `wc3_jass_map.elseif_condition_reads_local_after_function_call`.
+- **Argument errors** name the native and the innermost script function:
+  `invalid native argument: expected jasstype_integer (Player in Bad)`; `?` for the native means the VM checked the
+  value itself, for example an array index.
 - **Reforged declarations.** After the data set's `Scripts\common.j`, `G_SpawnEntities` loads `Scripts\common.txt`
   (the repository's `games/warcraft-3/game/common.txt`, installed to `build/share/warcraft-3/Scripts/` by
   `make install-share`) in `JASS_MODE_JASS_MISSING`: only types, globals and natives the VM does not have yet are
