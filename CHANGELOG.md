@@ -6,6 +6,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Big battles render several times faster.** Units of the same kind are drawn together in one batch, a crowd
+  that moves in step is animated once instead of once per unit, and unit shadows and minimap dots no longer cost a
+  draw each. With 2,000 units on screen the frame rate went from 31 to 122 on a laptop's integrated graphics
+  (13 to 50 while they all walk, where the simulation is now the limit). Units look the same: team colours,
+  transparent parts, fog of war, selection circles and shadows. `tools/make_stress_map.py --bench 2000` builds the
+  scene used to measure it.
 - **A LAN player whose game crashes can come back.** When a player's game crashes, their PC dies or they quit by
   mistake, the others keep playing and see that the player lost the connection. The host holds the slot for 10
   minutes (`sv_rejoin_minutes`; 0 gives it up at once, as the original did). The player starts the game again,
