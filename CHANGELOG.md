@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The host's game runs on its own CPU core.** When you host or play alone, the simulation now runs beside the
+  drawing instead of taking turns with it, so a big battle no longer makes the picture stutter ten times a second.
+  With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of
+  dropping to 68. `com_server_worker 0` turns it off; dedicated servers, Internet games and the browser
+  build keep one thread. Game randomness no longer shares a random number generator with the particle effects.
 - **Multiplayer games start for everyone at once.** Whoever finishes loading first waits on the loading screen,
   which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. Each player's row on the
   loading screen fills as that player loads. It used to start as soon as the first player had loaded, while the

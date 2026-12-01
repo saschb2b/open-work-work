@@ -37,6 +37,7 @@
 #include "jass/jass.h"
 #include "hud/score_screen_table.h"
 #include <stdarg.h>
+#include <time.h>
 
 struct game_export globals;
 struct game_import gi;
@@ -1063,6 +1064,12 @@ static void G_InitGame(void) {
     G_ResetScoreTransition();
     G_ResetDifficultyTransition();
     G_CampaignProgressResetRuntime();
+#ifndef BZ_TESTS
+    /* A new random sequence per run. libc rand() had one only by accident (the renderer's particles drew from it);
+     * the in-engine tests keep seed 1, the start they were written against. SetRandomSeed and the SC2API seed
+     * still set it later. */
+    G_SeedRandom((uint32_t)time(NULL) ^ (uint32_t)gi.MonotonicMilliseconds());
+#endif
     fprintf(stderr, "Game initialization.\n");
     fprintf(stderr, "Game is starting up.\n");
     fprintf(stderr, "Game is openwarcraft3 built on %s.\n", __DATE__);

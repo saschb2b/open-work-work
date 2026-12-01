@@ -363,7 +363,7 @@ static uint32_t polymorph_form_type(edict_t const *target, uint32_t level, uint3
                 UnitUI_t const *ui = candidate ? G_UnitUI(candidate) : NULL;
                 if (ui && ui->modelFile) candidates[count++] = candidate;
             }
-            return count ? candidates[(uint32_t)rand() % count] : 0;
+            return count ? candidates[(uint32_t)G_Rand() % count] : 0;
         }
     }
     movetp = target->data.UnitData->moveTypeName;
@@ -1085,7 +1085,7 @@ static bool defend_projectile_reaction(edict_t *projectile) {
      * corresponding attack class. */
     if (deflect_factor >= 1.0f) return false;
     chance = S_SpellData(MAKEFOURCC('A','d','e','f'), level, 6);
-    if (chance <= 0.0f || (chance < 100.0f && ((float)rand() / (float)RAND_MAX) * 100.0f >= chance))
+    if (chance <= 0.0f || (chance < 100.0f && ((float)G_Rand() / (float)G_RAND_MAX) * 100.0f >= chance))
         return false;
 
     /* A deflected hit can still leak authored damage through Data G/H. It is

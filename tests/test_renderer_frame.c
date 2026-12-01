@@ -15,7 +15,7 @@ static struct {
     int vsync, applied, maxfps;
     bool shader_cache, cache_applied;
     bool server_worker, online_mode, external_control, fast_forward;
-    bool pending_request, worker_release_timed_out;
+    bool pending_request, worker_release_timed_out, hold_worker;
     bool client_worker_ready, server_client_ready, prepare_enters_loading;
     bool prepare_replaces_server_world, prepare_disables_worker;
     renderPass_t passes[8];
@@ -91,9 +91,7 @@ static int frame_profile_printf(FILE *stream, cstring_t format, ...) {
 #define main FrameTestEngineMain
 #define SDL_GetPerformanceFrequency frame_frequency
 #define fprintf frame_profile_printf
-#define BZ_EXPERIMENTAL_SERVER_WORKER 1
 #include "common/main.c"
-#undef BZ_EXPERIMENTAL_SERVER_WORKER
 #undef fprintf
 #undef SDL_GetPerformanceFrequency
 #undef main
@@ -144,6 +142,8 @@ bool SV_ProcessPendingRequests(void) {
     return true;
 }
 void SV_ApplyDeferredPauseCvar(void) { frame_test.pause_applies++; }
+void Cvar_SetConcurrent(bool concurrent) { (void)concurrent; }
+void Cvar_ReleaseRetired(void) {}
 void SV_Frame(uint32_t msec) { (void)msec; frame_test.serial_frames++; }
 void SV_FrameWorker(uint32_t msec) {
     /* Timeout is a deadlock guard, not a performance/timing assertion. */
@@ -164,7 +164,13 @@ void CL_FramePrepare(uint32_t msec) {
 }
 void CL_FrameRender(uint32_t msec) {
     (void)msec; frame_test.client_renders++;
-    if (frame_test_release_worker) SDL_SemPost(frame_test_release_worker);
+    if (frame_test_release_worker && !frame_test.hold_worker) SDL_SemPost(frame_test_release_worker);
+}
+
+/* Spin until the posted server frame has finished without collecting it, so the next Main_Frame finds it done. The
+ * bound only guards against a hang. */
+static void frame_test_wait_worker_done(void) {
+    for (uint64_t i = 0; i < 4000000000ull && server_worker.pending && !SDL_SemValue(server_worker.done); i++) {}
 }
 void CL_Frame(uint32_t msec) { (void)msec; frame_test.client_frames++; }
 
@@ -234,13 +240,12 @@ TEST(renderer_frame, cpu_report_counts_complete_stage_windows_and_resets_when_di
     Com_ProfileFrame(false, false, 0, 0, 0, 0, 0, 0, 0);
 }
 
-TEST(renderer_frame, local_server_worker_waits_between_frames_and_shuts_down_cleanly) {
+TEST(renderer_frame, local_server_worker_collects_between_frames_and_shuts_down_cleanly) {
     memset(&frame_test, 0, sizeof(frame_test));
     frame_test.server_worker = true;
     frame_test.client_worker_ready = true;
     frame_test.server_client_ready = true;
-    frame_test.fast_forward = true;
-    frame_test.current_time = 100;
+    frame_test.clock = 100000;
     frame_state = (main_frame_state_t){ .previous_time = 80 };
 
     Main_Frame(&frame_state);
@@ -249,15 +254,65 @@ TEST(renderer_frame, local_server_worker_waits_between_frames_and_shuts_down_cle
     T_EQ(frame_test.client_frames, 0);
     T_EQ(frame_test.serial_frames, 0);
 
-    frame_test.current_time = 120;
-    Main_Frame(&frame_state); /* joins the first worker tick, then queues the next */
+    frame_test_wait_worker_done();
+    frame_test.clock = 120000;
+    Main_Frame(&frame_state); /* collects the finished server frame, then posts the next */
     Com_ServerWorkerShutdown();
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 2);
-    T_EQ(frame_test.worker_msec, FRAMETIME);
+    T_EQ(frame_test.worker_msec, 20);
     T_EQ(frame_test.client_prepares, 2);
     T_EQ(frame_test.client_renders, 2);
     T_EQ(frame_test.serial_frames, 0);
+}
+
+/* A server frame still running when the next client frame starts is not waited for: the client prepares and draws
+ * again, no second server frame is posted, and the time that passed goes to the next one. Com_ServerWorkerJoin, the
+ * wait every main-thread command and server call takes, returns only once the running frame has finished. */
+TEST(renderer_frame, running_server_frame_is_not_waited_for_and_its_time_is_owed) {
+    memset(&frame_test, 0, sizeof(frame_test));
+    frame_test_release_worker = SDL_CreateSemaphore(0);
+    T_NOT_NULL(frame_test_release_worker);
+    frame_test.server_worker = frame_test.client_worker_ready = frame_test.server_client_ready = true;
+    frame_test.hold_worker = true;
+    frame_test.clock = 100000;
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state);
+    frame_test.clock = 130000;
+    Main_Frame(&frame_state);
+    frame_test.clock = 150000;
+    Main_Frame(&frame_state);
+    T_EQ(frame_test.client_prepares, 3u); T_EQ(frame_test.client_renders, 3u);
+    T_EQ(frame_test.client_frames, 0u); T_EQ(frame_test.serial_frames, 0u);
+    T_EQ(server_worker.owed, 50u);
+    T_ASSERT(Com_ServerWorkerBusy());
+    SDL_SemPost(frame_test_release_worker);
+    Com_ServerWorkerJoin();
+    T_ASSERT(!Com_ServerWorkerBusy());
+    T_EQ(frame_test.worker_frames, 1u); T_EQ(frame_test.worker_msec, 20u);
+    T_EQ(frame_test.pause_applies, 1u);
+    frame_test.hold_worker = false;
+    frame_test.clock = 160000;
+    Main_Frame(&frame_state); /* its render releases the second server frame */
+    Com_ServerWorkerShutdown();
+    T_ASSERT(!frame_test.worker_release_timed_out);
+    T_EQ(frame_test.worker_frames, 2u); T_EQ(frame_test.worker_msec, 60u);
+    T_EQ(frame_test.client_prepares, 4u); T_EQ(frame_test.serial_frames, 0u);
+    SDL_DestroySemaphore(frame_test_release_worker);
+    frame_test_release_worker = NULL;
+}
+
+/* Fast-forward runs one tick per loop, so it keeps the server on the main thread. */
+TEST(renderer_frame, fast_forward_keeps_the_server_on_the_main_thread) {
+    memset(&frame_test, 0, sizeof(frame_test));
+    frame_test.server_worker = frame_test.client_worker_ready = frame_test.server_client_ready = true;
+    frame_test.fast_forward = true;
+    frame_test.clock = 100000;
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state);
+    Com_ServerWorkerShutdown();
+    T_EQ(frame_test.worker_frames, 0u); T_EQ(frame_test.serial_frames, 1u);
+    T_EQ(frame_test.client_frames, 1u); T_EQ(frame_test.client_prepares, 0u);
 }
 
 /* The worker is released by rendering; the loop must not wait for its tick
@@ -315,6 +370,7 @@ TEST(renderer_frame, pending_server_request_short_circuits_after_worker_join) {
     frame_state = (main_frame_state_t){ .previous_time = 80 };
     Main_Frame(&frame_state);
 
+    frame_test_wait_worker_done();
     frame_test.pending_request = true;
     frame_test.clock = 120000;
     Main_Frame(&frame_state);
@@ -381,6 +437,7 @@ TEST(renderer_frame, leaving_active_world_joins_worker_and_returns_to_serial) {
     frame_test.clock = 100000;
     frame_state = (main_frame_state_t){ .previous_time = 80 };
     Main_Frame(&frame_state);
+    frame_test_wait_worker_done();
     frame_test.client_worker_ready = false;
     frame_test.clock = 120000;
     Main_Frame(&frame_state);

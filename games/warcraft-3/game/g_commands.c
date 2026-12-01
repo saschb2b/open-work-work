@@ -658,7 +658,7 @@ static void G_ResetSelectionResponseForUnit(edict_t *ent) {
 static int G_RandomResponseSound(edict_t const *ent, uint16_t const *sounds, uint32_t count) {
     int index = 0;
     if (count) for (int tries = 0; tries < 11; tries++) {
-        index = sounds[rand() % count];
+        index = sounds[G_Rand() % count];
         if (count == 1 || !G_SoundVariantIsLast(index, ent->s.player)) break;
     }
     return index;
@@ -710,7 +710,7 @@ void G_QueueAttackOrderSound(edict_t *ent) {
     count = G_UnitAckSoundVariantCount(label, "YesAttack");
     sound = 0;
     if (count) for (int tries = 0; tries < 11; tries++) {
-        sound = G_UnitAckSoundVariantIndex(label, "YesAttack", (uint32_t)(rand() % count));
+        sound = G_UnitAckSoundVariantIndex(label, "YesAttack", (uint32_t)(G_Rand() % count));
         if (count == 1 || !G_SoundVariantIsLast(sound, ent->s.player)) break;
     }
     if (!sound && ent->sound && ent->sound->num_yes) sound = G_RandomResponseSound(ent, ent->sound->yes, ent->sound->num_yes);

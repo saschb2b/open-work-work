@@ -146,8 +146,8 @@ Early commands (`+set`, `+<cvar>`) are processed during `Com_Init()`, before mod
 
 Game modules submit typed `gi.RequestSession` requests rather than calling the local client. The server validates
 and copies a single pending transition (a later valid transition replaces it) and keeps local presentation in a
-separate bounded FIFO. Requests are not wire messages. The listen host consumes them in serial
-`CL_FramePrepare`, after the previous server tick/worker; dedicated mode consumes authored map and zone transitions
+separate bounded FIFO. Requests are not wire messages. The listen host consumes them in `CL_FramePrepare` once the
+server frame that queued them has finished ([threads](threads.md)); dedicated mode consumes authored map and zone transitions
 from the server scheduler, never local menus, movies or control-group writes. A load callback may request a later
 transition, but cannot run it recursively. Shutdown, including a failed map load, discards the failed session's
 queued requests. The external controller uses `RequestExternalTransition` and keeps its separate completion semantics.
@@ -165,8 +165,8 @@ pauses the outgoing simulation until the queue reaches EOF/skip and falls throug
 [Warcraft III pre-rendered movies](../games/warcraft-3/pre-rendered-movies.md).
 
 After a manual save commits, the host persists local control groups before another console command or
-map transition can reset them. On the experimental server worker, the host drains save completions as
-soon as it joins the tick, before processing any pending map changes, input, or shutdown. These
+map transition can reset them. With the server on its own thread, the host drains save completions as
+soon as it takes the finished server frame, before processing any pending map changes, input, or shutdown. These
 completions do not use the bounded cinematic FIFO. Dedicated saves never write client sidecars.
 Sidecar failures are reported independently of the authoritative save.
 

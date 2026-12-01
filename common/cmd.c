@@ -300,9 +300,12 @@ cstring_t Cmd_ArgsFrom(int arg) {
     return cmd_args;
 }
 
+/* A command may touch server state (map, save, pause, kick, cheats), so it runs between server frames like it did
+ * when the server ran on this thread: Com_ServerWorkerJoin waits for a running one. */
 void Cmd_ExecuteString(cstring_t text) {
     cstring_t token;
 
+    Com_ServerWorkerJoin();
     Cmd_TokenizeString(text);
     if (!cmd_argc)
         return;

@@ -455,8 +455,9 @@ bool NET_StringToAdr(cstring_t s, unsigned short default_port, netadr_t *adr) {
 }
 
 cstring_t NET_AdrToString(netadr_t const *adr) {
-    static char buffers[4][64];
-    static uint32_t index;
+    /* Per thread: the server thread and the client thread both format addresses (docs/architecture/threads.md). */
+    static _Thread_local char buffers[4][64];
+    static _Thread_local uint32_t index;
     char host[INET_ADDRSTRLEN] = "0.0.0.0";
     char *out = buffers[index++ & 3];
 
@@ -632,10 +633,13 @@ static uint32_t Netchan_SendDatagrams(NETSOURCE netsrc, struct netchan *chan, si
 
 /* Send everything queued on the channel; returns the bytes put on the wire (headers included). */
 uint32_t Netchan_Transmit(NETSOURCE netsrc, struct netchan *netchan) {
-    static uint8_t data[MAX_MSGLEN];
-    sizeBuf_t packet = { .data = data, .maxsize = sizeof(data) };
+    /* One buffer per side: the client sends on its thread while the local server sends on its own. Static rather
+     * than on the stack, which is too small for 256 KiB on WebAssembly threads. */
+    static uint8_t buffers[2][MAX_MSGLEN];
+    uint8_t *data = buffers[netsrc == NS_SERVER];
+    sizeBuf_t packet = { .data = data, .maxsize = MAX_MSGLEN };
     uint32_t sent, total = 0;
-    while ((packet.cursize = Netchan_BuildPacket(netchan, data, sizeof(data)))) {
+    while ((packet.cursize = Netchan_BuildPacket(netchan, data, MAX_MSGLEN))) {
         if ((sent = Netchan_SendDatagrams(netsrc, netchan, &packet))) {
             total += sent;
             continue;
@@ -758,12 +762,18 @@ void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t 
     free(send_buf);
 }
 
+/* Formats into the heap: both threads send out-of-band text (LAN queries, server info replies). */
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...) {
     va_list argptr;
-    static char string[MAX_MSGLEN - 4];
+    char *string = malloc(MAX_MSGLEN - 4);
+    if (!string) {
+        fprintf(stderr, "Netchan_OutOfBandPrint: out of memory\n");
+        return;
+    }
     va_start(argptr, format);
-    vsnprintf(string, sizeof(string), format, argptr);
+    vsnprintf(string, MAX_MSGLEN - 4, format, argptr);
     va_end(argptr);
-    string[sizeof(string) - 1] = '\0';
+    string[MAX_MSGLEN - 5] = '\0';
     Netchan_OutOfBand(netsrc, adr, (uint32_t)strlen(string), (uint8_t *)string);
+    free(string);
 }

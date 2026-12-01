@@ -280,6 +280,20 @@ TEST(server_net, local_worker_requires_current_spawned_loopback_client) {
     T_ASSERT(!SV_LocalClientReadyForWorker());
 }
 
+/* The client thread's calls into the server wait for a running server-thread frame first (common/main.c). */
+TEST(server_net, main_thread_server_entry_points_wait_for_the_server_thread) {
+    extern uint32_t test_server_thread_joins;
+    reset_server_state(1);
+    sv.state = ss_game;
+    test_server_thread_joins = 0;
+    SV_SetPaused(true);
+    T_EQ(test_server_thread_joins, 1u);
+    SV_SetPaused(false);
+    SV_RequestSession(SESSION_MOVIE, "test-movie");
+    SV_Shutdown();
+    T_EQ(test_server_thread_joins, 4u);
+}
+
 TEST(server_net, ready_wait_keeps_handshake_alive_without_advancing_simulation) {
     NET_Shutdown(); reset_server_state(1);
     test_client_stubs_set_cvar("sv_wait_for_begin", "1");

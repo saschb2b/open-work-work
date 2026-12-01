@@ -6,10 +6,12 @@
 
 #include "test.h"
 
-/* The focused menu harness links common.c without the engine frame loop. */
-void Com_ServerWorkerShutdown(void) {}
 #include "common/ui_canvas.h"
 #include "common/common.h"
+/* The focused menu harness links common.c without the engine frame loop. */
+void Com_ServerWorkerShutdown(void) {}
+void Com_ServerWorkerJoin(void) {}
+bool Com_ServerWorkerBusy(void) { return false; }
 #include "../menu/menu_local.h"
 #include "../renderer/mdx/r_mdx.h"
 #include "../menu/menu_dialog.h"
@@ -99,7 +101,6 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t size) { (void)name; (v
 bool SV_LoadGame(cstring_t name, cstring_t map) { (void)name; (void)map; return false; }
 void SV_Shutdown(void) {}
 void Sys_Quit(void) {}
-void PF_Sleep(uint32_t msec) { (void)msec; }
 
 static void test_command_imports(void) {
     static bool ready;

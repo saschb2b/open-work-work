@@ -1088,7 +1088,7 @@ static void sc2_handle_create(uint32_t id, wc3Sc2PbReader_t *request) {
     if (disable_fog) { sc2_send_create_response(id, 7, "disable_fog is not supported"); return; }
     if (unsupported_setup) { sc2_send_create_response(id, 7, "unsupported player setup; Warcraft map slots remain authoritative"); return; }
     if (!gi.RequestExternalTransition || !gi.RequestExternalTransition(GAME_EXTERNAL_MAP, map)) { sc2_send_create_response(id, 2, "map path could not be resolved"); return; }
-    if (seed_set) srand(seed);
+    if (seed_set) G_SeedRandom(seed);
     session.player_setup_count = player_setup_count;
     FOR_LOOP(i, player_setup_count) { session.player_setup[i].type = setup_types[i]; session.player_setup[i].race = setup_races[i]; }
     strlcpy(session.map_path, map, sizeof(session.map_path));

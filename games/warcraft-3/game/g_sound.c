@@ -239,7 +239,7 @@ static int G_RegisterSoundRowVariant(UnitAckSounds_t const *row, uint32_t varian
 /* Register one random authored file from a Warcraft sound-data row. */
 static int G_RegisterSoundRow(UnitAckSounds_t const *row) {
     uint32_t count = G_SoundRowVariantCount(row);
-    return count ? G_RegisterSoundRowVariant(row, (uint32_t)(rand() % count)) : 0;
+    return count ? G_RegisterSoundRowVariant(row, (uint32_t)(G_Rand() % count)) : 0;
 }
 
 uint32_t G_UnitAckSoundVariantCount(cstring_t label, cstring_t suffix) {
@@ -299,7 +299,7 @@ void G_SetConstructionLoopSound(edict_t *building, bool active) {
 }
 
 /* Ability sounds are simulation-triggered presentation. Pick the first authored
- * variant on the server rather than consuming gameplay rand(); presentation
+ * variant on the server rather than consuming gameplay G_Rand(); presentation
  * variant randomization can move client-side without perturbing simulation RNG. */
 static int G_RegisterAbilitySoundRow(UnitAckSounds_t const *row) {
     return G_RegisterSoundRowVariant(row, 0);
@@ -531,7 +531,7 @@ void G_ShowCommandErrorText(edict_t *clent, cstring_t text) {
 
 void G_QueueReadySound(edict_t *ent) {
     if (!ent || !ent->sound || !ent->sound->num_ready) return;
-    ent->sound->owner_pending = ent->sound->ready[rand() % ent->sound->num_ready];
+    ent->sound->owner_pending = ent->sound->ready[G_Rand() % ent->sound->num_ready];
 }
 
 void G_QueueOwnerSoundAlias(edict_t *ent, cstring_t alias) {

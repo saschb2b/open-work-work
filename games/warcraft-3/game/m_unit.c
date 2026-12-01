@@ -384,7 +384,7 @@ static int32_t G_RollBounty(int32_t base, int32_t dice, int32_t sides) {
         /* Cap pathological custom-map values without signed overflow or unbounded work. */
         dice = MIN(dice, 1024);
         FOR_LOOP(i, (uint32_t)dice) {
-            amount += 1 + rand() % sides;
+            amount += 1 + G_Rand() % sides;
             if (amount >= INT32_MAX / 100) return INT32_MAX / 100;
         }
     }

@@ -7,7 +7,7 @@ static uint32_t dark_portal_count(uint32_t code, uint32_t level) {
     if (maxc < minc) { uint32_t tmp = minc; minc = maxc; maxc = tmp; }
     if (!maxc) return 0;
     if (minc == maxc) return minc;
-    return minc + (uint32_t)(rand() % (int)(maxc - minc + 1));
+    return minc + (uint32_t)(G_Rand() % (int)(maxc - minc + 1));
 }
 
 /* Permanent campaign troop: food/stand/summon events, but no owner/BTLF mark. */

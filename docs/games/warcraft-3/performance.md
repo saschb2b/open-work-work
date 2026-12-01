@@ -2353,13 +2353,14 @@ NightElf07 scenes and frame times on the target ARM64 device.
 
 The ARM64 Mali-G72 experiment ran the local server frame on a persistent SDL
 thread during client rendering. Client input, packet parsing, and asset
-preparation stayed on the main thread. Standard builds run the server
-serially. The experiment requires a build with
-`BZ_EXPERIMENTAL_SERVER_WORKER=1` and the runtime setting
-`com_server_worker 1`. The two threads can still access shared archive
-streams and mutable cvars, which need synchronization before enabling
-the worker in standard builds. Online and externally controlled sessions
-stay serial. The main thread applies deferred pause and session changes.
+preparation stayed on the main thread. At the time this needed a build with
+`BZ_EXPERIMENTAL_SERVER_WORKER=1`, because archive streams and cvars were not
+yet thread-safe, and it waited for the server frame at the start of every
+client frame. Since December 2026 the server thread is on by default on
+desktops (`com_server_worker`, [threads](../../architecture/threads.md)): the
+shared state is locked and the client no longer waits for a running server
+frame. Online and externally controlled sessions stay serial. The main thread
+applies deferred pause and session changes.
 
 On slower hosts, the worker must not compete with the client's map registration
 or signon handshake. `CL_LocalServerWorkerReady` stays false until the client
