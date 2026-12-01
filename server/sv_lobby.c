@@ -349,6 +349,7 @@ void SV_LobbyWriteSetup(client_t *cl) {
 }
 
 void SV_LobbyBroadcastSetup(void) {
+    SV_LobbyUpdateWaiting();
     if (sv.state != ss_lobby || !svs.lobby.active) {
         return;
     }

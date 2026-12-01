@@ -1013,6 +1013,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
     if (!state.map_path[0]) {
         return;
     }
+    CL_MapTransferLobby(state.map_path);
     if (CL_MenuActive()) menu.UpdateLobbySetup(&state);
 }
 

@@ -12,7 +12,7 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 26 // v26 Warcraft III-only fork: WoW temp entities removed, so TE_* values after TE_MISSILE shifted
+#define BZ_PROTOCOL_VERSION 27 // v27 LAN map transfer: joiners confirm the lobby map (mapready) before the host can start
 
 
 typedef struct entityState_s entityState_t;
@@ -102,6 +102,17 @@ bool Netchan_IsSequenced(struct netchan const *netchan);
 void Netchan_Reset(struct netchan *netchan);
 bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg); // false: stale, duplicate or malformed; drop it
 void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t *data);
+
+/* LAN map transfer, connectionless like the original game's map download (docs/architecture/network.md):
+ * a joiner without the lobby map asks "getmap <protocol> <offset>"; the host answers with up to BZ_MAPXFER_BURST
+ * packets of BZ_MAPXFER_TAG, then u32 file size, u32 CRC-32, u32 offset, u16 length (little-endian) and the bytes.
+ * The joiner then confirms with the reliable command "mapready <crc> <path>"; the host starts only when all have. */
+#define BZ_MAPXFER_TAG      "mapdata\n"
+#define BZ_MAPXFER_TAG_SIZE 8
+#define BZ_MAPXFER_HEADER   (BZ_MAPXFER_TAG_SIZE + 14)
+#define BZ_MAPXFER_CHUNK    1200                 // bytes per packet; header included it stays under a 1400-byte LAN MTU
+#define BZ_MAPXFER_BURST    32                   // packets per request (about 38 KiB per round trip)
+#define BZ_MAPXFER_MAX_SIZE (128u << 20)         // largest map a joiner accepts (classic maps are at most 8 MiB)
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
 
 void MSG_Write(sizeBuf_t *buf, void const *value, uint32_t size);

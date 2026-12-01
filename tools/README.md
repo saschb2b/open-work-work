@@ -9,6 +9,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
   `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`).
 - `oww_mcp.py`: the same two commands as MCP tools, registered in `.mcp.json`.
+- `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
+  (browser join, map download, Start gate, spawn) with a screenshot from every player.
 - `ci/`: the Ubuntu package list CI installs and a Dockerfile with the same environment.
 
 See [AGENTS.md](../AGENTS.md#build-and-verify).

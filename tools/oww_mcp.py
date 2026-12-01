@@ -39,9 +39,8 @@ TOOLS = [
         "name": "shot",
         "description": "Start the game with the developer's own Warcraft III data ($WC3DATA or .wc3data), "
                        "capture one frame with the engine's screenshot command, quit, and answer with the log "
-                       "lines worth reading plus the picture. Menus run hidden; maps open a small visible window "
-                       "(a hidden window draws a black world, see TODO.md). Builds first when the binary is "
-                       "missing. 60 frames are about one second.",
+                       "lines worth reading plus the picture. The window is hidden and edge scrolling is off. "
+                       "Builds first when the binary is missing. 60 frames are about one second.",
         "inputSchema": {"type": "object", "properties": {
             "start": {"type": "string", "description": "menu (default), a menu_<scene> command "
                                                        "(menu_options, menu_single_player_campaign, ...) or a map "
@@ -52,7 +51,7 @@ TOOLS = [
             "args": {"type": "array", "items": {"type": "string"},
                      "description": "Extra engine arguments, e.g. [\"+set\", \"r_render_scale\", \"75\"]"},
             "picture": {"type": "boolean", "description": "Include the picture (true)"},
-            "hidden": {"type": "boolean", "description": "Force a hidden window (default: menus hidden, maps visible)"},
+            "hidden": {"type": "boolean", "description": "Hidden window (default true)"},
         }},
     },
 ]

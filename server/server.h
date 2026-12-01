@@ -90,6 +90,8 @@ struct client {
     uint32_t connect_attempt;     // UDP connection attempt, unchanged across lobby-to-game signon
     char userinfo[256];
     UINAME name;
+    PATHSTR map_ready_path;       // lobby map this client confirmed with "mapready" (matching the host's CRC-32)
+    uint32_t map_percent;         // last map download progress the client reported, for the lobby announcements
 };
 
 extern struct server_static {
@@ -162,6 +164,13 @@ client_t *SV_FindClientByAddr(netadr_t const *from);
 void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt);
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg);
 void SV_LobbySetConfig(uint32_t speed, uint32_t slots, cstring_t map_name);
+/* LAN map transfer (sv_lan.c). */
+void SV_MapTransferRequest(netadr_t const *from, uint32_t offset);
+void SV_MapTransferReset(void);
+bool SV_LobbyMapsReady(void);
+void SV_LobbyUpdateWaiting(void);
+void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);
+void SV_MapProgress_f(client_t *client, int argc, cstring_t *argv);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);
 void SV_LobbyInit(cstring_t mapFilename);
 void SV_LobbyClientInit(client_t *cl, cstring_t userinfo);

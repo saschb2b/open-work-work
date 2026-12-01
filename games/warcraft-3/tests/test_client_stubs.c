@@ -268,3 +268,12 @@ bool CL_ChatActive(void) { return false; }
 cstring_t CL_ChatText(void) { return ""; }
 uint32_t CL_EntityOverlayMask(void) { return 0; }
 bool CL_EntityOverlayAllHeld(void) { return false; }
+
+/* LAN map transfer: the stubbed client never has a lobby map to fetch, and the stubbed server reads no files. */
+void CL_MapTransferLobby(cstring_t map_path) { (void)map_path; }
+handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
+    (void)filename;
+    if (size) *size = 0;
+    return NULL;
+}
+void FS_FreeFile(void *buf) { (void)buf; }

@@ -651,6 +651,11 @@ void SV_Map(cstring_t mapFilename) {
     uint32_t num_lobby_clients;
     bool had_lobby;
 
+    /* A LAN lobby starts only when every joined player has the map; SV_LobbyMapsReady says who is missing it. */
+    if (!SV_LobbyMapsReady()) {
+        fprintf(stderr, "SV_Map: waiting for players to get %s\n", mapFilename);
+        return;
+    }
     fprintf(stderr, "Server initialization (loopback/local map).\n");
     had_lobby = sv.state == ss_lobby && svs.lobby.active;
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
@@ -794,6 +799,7 @@ void SV_InitGame(void) {
 }
 
 void SV_Shutdown(void) {
+    SV_MapTransferReset();
     Cbuf_ClearDefer();
     if (!svs.initialized) {
         SV_ClearSessionRequests();

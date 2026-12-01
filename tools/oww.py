@@ -8,9 +8,8 @@ START is `menu` (the default), any `menu_<scene>` command such as `menu_options`
 or `menu_single_player_campaign`, or a map path such as `Maps/(4)LostTemple.w3m`
 or `Maps/Campaign/Human01.w3m`. The game captures frame N with the engine's
 `screenshot` command, quits, and prints the picture's path plus the log lines
-worth reading. Menus run in a hidden window. Maps open a visible window: a hidden
-(or SDL offscreen) window draws the HUD over a black world, a known engine issue
-(TODO.md); `--hidden` forces a hidden window anyway.
+worth reading. The window is hidden and edge scrolling is off: with the mouse outside
+the window the camera would otherwise scroll into the fog of war and the world looks black.
 
 Retail data is never in the repository. The data directory comes from $WC3DATA
 or, failing that, the first line of the git-ignored file `.wc3data` at the
@@ -100,7 +99,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     data = data_dir()
     is_map = start.lower().endswith((".w3m", ".w3x"))
     frame = frame or (900 if is_map else 360)
-    hidden = (not is_map) if hidden is None else hidden
+    hidden = True if hidden is None else hidden
     if size.lower() not in VIDEO_MODES:
         raise SystemExit(f"size {size} is not a video mode: {', '.join(VIDEO_MODES)}")
     out_dir = SHOTS / time.strftime("%Y%m%d-%H%M%S")
@@ -109,6 +108,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
            "+set", "vid_hidden", "1" if hidden else "0", "+set", "vid_native", "0", "+set", "vid_fullscreen", "0",
            "+set", "vid_mode", str(VIDEO_MODES.index(size.lower())),
            "+set", "com_maxfps", "60", "+set", "r_vsync", "0",  # 60 frames ≈ one second
+           "+set", "cl_camera_edge_scroll", "0",
            *start_args(start), *(extra or []),
            "+screenshot", str(frame), "+com_frame_limit", str(frame + 20)]
     started = time.time()
@@ -133,7 +133,7 @@ def main() -> int:
     s.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
     s.add_argument("--frame", type=int, default=0, help="frame to capture at 60 per second (menu 360, map 900)")
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
-    s.add_argument("--hidden", action="store_true", default=None, help="hidden window even for maps (world draws black)")
+    s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
     argv = sys.argv[1:]
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
