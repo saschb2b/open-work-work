@@ -357,6 +357,7 @@ bool CM_FindApproachPointToFootprintForRadius(struct edict_s const *target, vec2
 bool CM_FindInnerApproachPointToFootprintForRadius(struct edict_s const *target, vec2_t const *from, float range, float radius, vec2_t *out);
 float CM_GetHeightAtPoint(float sx, float sy);
 float CM_GetWaterHeightAtPoint(float sx, float sy);
+int32_t CM_GetCliffLevelAtPoint(float sx, float sy);
 bool CM_TerrainPointIsWalkable(vec2_t const *location);
 bool CM_TerrainPointIsSwimmable(vec2_t const *location);
 float CM_GetCameraHeightOffset(void);

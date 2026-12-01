@@ -15,7 +15,8 @@ static void TutorialTextDebugContextPlayer(jass_t *j, int32_t *trigger_ordinal, 
 uint32_t SetPlayerTeam(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t whichTeam = jass_checkinteger(j, 2);
-    whichPlayer->team = whichTeam;
+    /* A null player (an unused 24-slot map slot) has no team to set. */
+    if (whichPlayer) whichPlayer->team = whichTeam;
     return 0;
 }
 uint32_t SetPlayerStartLocation(jass_t *j) {
@@ -110,7 +111,7 @@ uint32_t SetPlayerOnScoreScreen(jass_t *j) {
 }
 uint32_t GetPlayerTeam(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushinteger(j, whichPlayer->team);
+    return jass_pushinteger(j, whichPlayer ? whichPlayer->team : 0);
 }
 uint32_t GetPlayerStartLocation(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
@@ -211,10 +212,17 @@ uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     //handle_t target = jass_checkhandle(j, 4, "widget");
     return jass_pushboolean(j, 0);
 }
+/* JASS numbers players in the map's own layout (G_MapSlotPlayer). Slots 12-23 of a 1.29+ 24-slot map have no
+ * engine player and give null, like an unused slot; they used to alias the neutrals, so the map's observer setup
+ * rewired Neutral Hostile and Neutral Passive. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
-    player_t *player = G_GetPlayerByNumber(number);
-    return jass_pushlighthandle(j, player, "player");
+    uint32_t engine;
+    if (G_MapSlotPlayer((uint32_t)number, &engine))
+        return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
+    if (MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS) return jass_pushnullhandle(j, "player");
+    /* TODO: a 12-slot map's Player(16-23) still gets G_GetPlayerByNumber's Neutral Passive (see GetBJMaxPlayers). */
+    return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
 }
 uint32_t GetLocalPlayer(jass_t *j) {
     return jass_pushlighthandle(j, (mapPlayer_t *)currentplayer, "player");
@@ -281,7 +289,7 @@ uint32_t GetPlayerRace(jass_t *j) {
 }
 uint32_t GetPlayerId(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    return jass_pushinteger(j, whichPlayer ? (int32_t)whichPlayer->number : 0);
+    return jass_pushinteger(j, whichPlayer ? (int32_t)G_PlayerMapSlot(whichPlayer->number) : 0);
 }
 uint32_t GetPlayerUnitCount(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
@@ -384,14 +392,15 @@ uint32_t GetPlayerScore(jass_t *j) {
 uint32_t GetPlayerState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
-    gameClient_t *client = PLAYER_CLIENT(whichPlayer);
-    return jass_pushinteger(j, client->ps.stats[*whichPlayerState]);
+    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
+    return jass_pushinteger(j, client && whichPlayerState ? client->ps.stats[*whichPlayerState] : 0);
 }
 uint32_t GetPlayerAlliance(jass_t *j) {
     player_t *sourcePlayer = jass_checkhandle(j, 1, "player");
     player_t *otherPlayer = jass_checkhandle(j, 2, "player");
     PLAYERALLIANCE *whichAllianceSetting = jass_checkhandle(j, 3, "alliancetype");
-    return jass_pushboolean(j, G_GetPlayerAlliance(sourcePlayer, otherPlayer, *whichAllianceSetting));
+    return jass_pushboolean(j, sourcePlayer && otherPlayer && whichAllianceSetting &&
+                               G_GetPlayerAlliance(sourcePlayer, otherPlayer, *whichAllianceSetting));
 }
 uint32_t GetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
@@ -613,6 +622,8 @@ uint32_t CreateFogModifierRect(jass_t *j) {
     uint32_t *whichState = jass_checkhandle(j, 2, "fogstate");
     box2_t const *where = jass_checkhandle(j, 3, "rect");
     bool useSharedVision = jass_checkboolean(j, 4);
+    /* A modifier for a null player used to fall back to player 0 and reveal for Red. */
+    if (!forWhichPlayer) return jass_pushnullhandle(j, "fogmodifier");
     fogModifier_t *mod = G_NewFogModifier(j, forWhichPlayer, whichState, useSharedVision);
     if (mod && where) {
         mod->is_rect = true;
@@ -627,6 +638,8 @@ uint32_t CreateFogModifierRadius(jass_t *j) {
     float centerY = jass_checknumber(j, 4);
     float radius = jass_checknumber(j, 5);
     bool useSharedVision = jass_checkboolean(j, 6);
+    /* A modifier for a null player used to fall back to player 0 and reveal for Red. */
+    if (!forWhichPlayer) return jass_pushnullhandle(j, "fogmodifier");
     fogModifier_t *mod = G_NewFogModifier(j, forWhichPlayer, whichState, useSharedVision);
     if (mod) {
         mod->center = MAKE(vec2_t, centerx, centerY);
@@ -640,6 +653,8 @@ uint32_t CreateFogModifierRadiusLoc(jass_t *j) {
     vec2_t const *center = jass_checkhandle(j, 3, "location");
     float radius = jass_checknumber(j, 4);
     bool useSharedVision = jass_checkboolean(j, 5);
+    /* A modifier for a null player used to fall back to player 0 and reveal for Red. */
+    if (!forWhichPlayer) return jass_pushnullhandle(j, "fogmodifier");
     fogModifier_t *mod = G_NewFogModifier(j, forWhichPlayer, whichState, useSharedVision);
     if (mod && center) {
         mod->center = *center;
@@ -841,4 +856,14 @@ uint32_t SelectUnit(jass_t *j) {
     }
     JassMarkSelectionDirty(currentplayer);
     return 0;
+}
+/* Scales the owner's Hero revive time (G_HeroReviveTime); 1 is the authored time. */
+uint32_t SetPlayerHandicapReviveTime(jass_t *j) {
+    player_t *player = jass_checkhandle(j, 1, "player");
+    if (player) PLAYER_CLIENT(player)->jass.handicap_revive = MAX(0, jass_checknumber(j, 2));
+    return 0;
+}
+uint32_t GetPlayerHandicapReviveTime(jass_t *j) {
+    player_t *player = jass_checkhandle(j, 1, "player");
+    return jass_pushnumber(j, player ? PLAYER_CLIENT(player)->jass.handicap_revive : 1.0f);
 }

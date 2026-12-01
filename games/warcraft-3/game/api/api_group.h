@@ -336,3 +336,14 @@ uint32_t FirstOfGroup(jass_t *j) {
     }
     return jass_pushnullhandle(j, "unit");
 }
+uint32_t BlzGroupGetSize(jass_t *j) {
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    return jass_pushinteger(j, G_JassGroupValid(whichGroup) ? (int32_t)whichGroup->num_units : 0);
+}
+uint32_t BlzGroupUnitAt(jass_t *j) {
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    int32_t index = jass_checkinteger(j, 2);
+    if (!G_JassGroupValid(whichGroup) || index < 0 || (uint32_t)index >= whichGroup->num_units)
+        return jass_pushnullhandle(j, "unit");
+    return jass_pushlighthandle(j, whichGroup->units[index], "unit");
+}

@@ -10,6 +10,8 @@
 #define PLAYER_NEUTRAL_VICTIM 13 // player slot; Warcraft III neutral victim owner
 #define PLAYER_NEUTRAL_EXTRA 14 // player slot; Warcraft III extra neutral owner
 #define PLAYER_NEUTRAL_PASSIVE 15 // player slot; Warcraft III passive neutral owner
+#define MAP_WIDE_PLAYER_SLOTS 24 // playable slots of a map saved by 1.29+; its neutrals follow at 24-27, not 12-15
+#define MAP_WIDE_INFO_FORMAT 28 // first w3i format (1.31) whose maps always use the 24-slot layout
 
 typedef struct {
     float bounds[8];
@@ -245,6 +247,7 @@ struct mapInfo_s {
     uint32_t defaultZoomOverride; // format 32+
     uint32_t maximumZoomOverride; // format 32+
     uint32_t minimumZoomOverride; // format 33+
+    bool wideSlots; // a w3i player past slot 11: the 1.29+ 24-slot layout, also before format 28
 //    uint32_t num_players;
     uint32_t num_teams;
     uint32_t num_upgradeAvailabilities;
@@ -288,5 +291,19 @@ struct mapInfo_s {
     mapWeatherRegion_t *weatherRegions;
     string_t mapscript;
 };
+
+/* 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27); the engine keeps 16 slots in
+ * the old layout. The first neutral slot in the map's own numbering, which its JASS and placements use. */
+static inline uint32_t MapInfo_NeutralSlot(mapInfo_t const *info) {
+    return info && (info->fileFormat >= MAP_WIDE_INFO_FORMAT || info->wideSlots) ? MAP_WIDE_PLAYER_SLOTS
+                                                                                  : PLAYER_NEUTRAL_AGGRESSIVE;
+}
+
+/* W3I lists only playable slots, so a number past 11 is the 24-slot layout. Slots 12-23 have no engine player;
+ * storing them in players[12-15] turned a 24-slot map's observer slots into the neutral players. */
+static inline mapPlayer_t *MapInfo_W3IPlayer(mapInfo_t *info, uint32_t number, mapPlayer_t *scratch) {
+    if (number >= PLAYER_NEUTRAL_AGGRESSIVE) info->wideSlots = true;
+    return number < PLAYER_NEUTRAL_AGGRESSIVE ? info->players + number : scratch;
+}
 
 #endif

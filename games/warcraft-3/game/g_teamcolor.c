@@ -7,7 +7,7 @@ static uint32_t G_ClampTeamColor(uint32_t color) {
 }
 
 /* Resolve a player's configured color while retaining the slot default for unconfigured players. */
-static uint32_t G_PlayerTeamColor(uint32_t player) {
+uint32_t G_PlayerTeamColor(uint32_t player) {
     gameClient_t *client = G_GetPlayerClientByNumber(player);
     if (client && client->ps.number == player) return G_ClampTeamColor(client->ps.color);
     return G_ClampTeamColor(player);

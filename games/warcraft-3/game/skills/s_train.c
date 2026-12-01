@@ -303,6 +303,8 @@ static bool HeroReviveValues(edict_t const *hero, uint32_t *gold, uint32_t *lumb
         float const maximum = (float)MAX(0, hero->data.UnitBalance->buildTime) * maxTimeFactor;
         factor = MIN(factor, maximum);
     }
+    /* SetPlayerHandicapReviveTime scales the owner's revive times. */
+    if (hero->s.player < MAX_PLAYERS) factor *= game.clients[hero->s.player].jass.handicap_revive;
     if (seconds) *seconds = MAX(0.0f, factor);
     return true;
 }

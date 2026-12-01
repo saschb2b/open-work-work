@@ -155,7 +155,7 @@ static bool CM_ReadInfoInto(handle_t archive, mapInfo_t *info, bool setup_only) 
         mapPlayer_t *player;
 
         SFileReadFile(file, &playerNumber, sizeof(uint32_t), NULL, NULL);
-        player = playerNumber < MAX_PLAYERS ? info->players + playerNumber : &scratch;
+        player = MapInfo_W3IPlayer(info, playerNumber, &scratch);
         player->used = true;
         SFileReadFile(file, &player->playerType, sizeof(playerType_t), NULL, NULL);
         SFileReadFile(file, &player->playerRace, sizeof(playerRace_t), NULL, NULL);
@@ -480,6 +480,11 @@ static bool CM_ReadDroppedItemSets(handle_t file, uint32_t *num_sets, droppableI
     return true;
 }
 
+/* Doodads have no owner on disk; give them Neutral Passive in the map's own numbering, like unit placements. */
+static uint32_t CM_NeutralPassiveSlot(void) {
+    return MapInfo_NeutralSlot(&world.info) + PLAYER_NEUTRAL_PASSIVE - PLAYER_NEUTRAL_AGGRESSIVE;
+}
+
 static void __attribute__((unused)) CM_ReadDoodads(handle_t archive) {
     handle_t file;
     cmPlacementHeader_t header;
@@ -501,7 +506,7 @@ static void __attribute__((unused)) CM_ReadDoodads(handle_t archive) {
 
         snprintf(context, sizeof(context), "war3map.doo doodad %u", (unsigned)index);
         doodad->specialDoodad = false;
-        doodad->player = PLAYER_NEUTRAL_PASSIVE;
+        doodad->player = CM_NeutralPassiveSlot();
         doodad->hitPoints = (uint32_t)-1;
         doodad->manaPoints = (uint32_t)-1;
         doodad->droppedItemSetPtr = (uint32_t)-1;
@@ -575,7 +580,7 @@ static void __attribute__((unused)) CM_ReadDoodads(handle_t archive) {
                 uint32_t z, x, y;
                 doodad_t *doodad = MemAlloc(sizeof(*doodad));
                 memset(doodad, 0, sizeof(*doodad));
-                doodad->player = PLAYER_NEUTRAL_PASSIVE;
+                doodad->player = CM_NeutralPassiveSlot();
                 doodad->hitPoints = (uint32_t)-1;
                 doodad->manaPoints = (uint32_t)-1;
                 doodad->droppedItemSetPtr = (uint32_t)-1;

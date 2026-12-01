@@ -294,12 +294,6 @@ static void G_DumpPrologue02BurrowHandoffSource(cstring_t script) {
     G_DumpTutorialJassFunctionsReferencing(script, "gg_snd_T02Narrator035");
 }
 
-static uint32_t G_NormalizeMapObjectPlayer(uint32_t player) {
-    if (player < MAX_PLAYERS) {
-        return player;
-    }
-    return PLAYER_NEUTRAL_PASSIVE;
-}
 
 cstring_t targs[] = {
     "none", // NONE
@@ -776,6 +770,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     clent->client->jass.race_selectable = true;
     clent->client->jass.handicap = 100.0f;
     clent->client->jass.handicap_xp = 1.0f;
+    clent->client->jass.handicap_revive = 1.0f;
     /* Single-player retail displays the profile name for the local human
      * slot, rather than the W3I placeholder (often "Player 1"). JASS
      * SetPlayerName runs later and can intentionally override this value. */
@@ -1008,7 +1003,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_InitWaypoints();
 
     uint32_t spawn_count = 0, spawned_entities = 0, spawned_units = 0;
-    uint32_t spawned_destructables = 0, spawned_static_scenery = 0, skipped_script_owned = 0;
+    uint32_t spawned_destructables = 0, spawned_static_scenery = 0, skipped_script_owned = 0, skipped_slot_owned = 0;
     FOR_EACH_LIST(doodad_t const, doodad, entities) {
         if ((spawn_count++ & 127u) == 0) yield();
         if (!G_LoadMapUnitData() && G_MapObjectCreatedByMapScript(doodad->doodID)) {
@@ -1019,6 +1014,13 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
 //            int a=0;
 //            printf("%.4s", )
 //        }
+        uint32_t owner;
+        /* Doodads default to Neutral Passive; 1.29+ placements name the neutrals 24-27, which used to fall back to
+         * Neutral Passive, so Neutral Hostile creeps spawned passive. */
+        if (!G_MapSlotPlayer(doodad->player, &owner)) {
+            skipped_slot_owned++;
+            continue;
+        }
         edict_t *ent = G_Spawn();
         if (!ent) {
             break;
@@ -1026,7 +1028,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
         ent->class_id = doodad->doodID;
         ent->variation = doodad->variation;
         G_InitMapPlacementUnitState(ent, doodad);
-        ent->s.player = G_NormalizeMapObjectPlayer(doodad->player);
+        ent->s.player = owner;
         ent->s.origin = doodad->position;
         ent->s.angle = doodad->angle;
         ent->s.scale = doodad->scale.x;
@@ -1088,8 +1090,14 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
         if (common) gi.MemFree(common);
     }
     jass_dofile(level.vm, "Scripts\\common.j");
+    /* Reforged-era maps call API that 1.29's scripts lack (Blz* natives, framehandle, unit fields, their BJ
+     * wrappers). The bundled declarations add only what the data set's own scripts do not declare. */
+    if (!jass_dofile_ex(level.vm, "Scripts\\common.txt", JASS_MODE_JASS_MISSING))
+        fprintf(stderr, "WC3: Scripts\\common.txt (share) did not load; Reforged natives stay undeclared\n");
     yield();
     jass_dofile(level.vm, "Scripts\\Blizzard.j");
+    if (!jass_dofile_ex(level.vm, "Scripts\\ReforgedBlizzard.j", JASS_MODE_JASS_MISSING))
+        fprintf(stderr, "WC3: Scripts\\ReforgedBlizzard.j (share) did not load\n");
     yield();
 //    jass_dofilenative(level.vm, "/Users/igor/Desktop/war3map.j");
     G_DumpPrologue02BurrowHandoffSource(level.mapinfo->mapscript);
@@ -1109,6 +1117,9 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     MAP_LOAD_LOG("map=%s phase=spawn-counts placements=%u spawned=%u units=%u destructables=%u static-scenery=%u skipped-script-owned=%u\n",
                      map_path, spawn_count, spawned_entities, spawned_units, spawned_destructables,
                      spawned_static_scenery, skipped_script_owned);
+    if (skipped_slot_owned)
+        fprintf(stderr, "WC3: skipped %u placements owned by slots %u-%u; the engine has 12 player slots\n",
+                skipped_slot_owned, PLAYER_NEUTRAL_AGGRESSIVE, MAP_WIDE_PLAYER_SLOTS - 1);
 }
  
 /* Spawn a unit at a point while allowing map-restoration paths to skip presentation-only birth. */

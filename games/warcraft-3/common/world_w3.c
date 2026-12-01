@@ -632,6 +632,15 @@ float CM_GetHeightAtPoint(float sx, float sy) {
     return CM_W3SampleHeight(sx, sy, CM_GetWar3MapVertexHeight, 0);
 }
 
+/* GetTerrainCliffLevel: the W3E cliff layer of the vertex at the point's tile corner; 0 without a map. */
+int32_t CM_GetCliffLevelAtPoint(float sx, float sy) {
+    war3map_t const *map = world.map;
+    if (!map || !map->vertices || !map->width || !map->height) return 0;
+    uint32_t const x = (uint32_t)fminf(fmaxf((sx - map->center.x) / TILE_SIZE, 0), map->width - 1);
+    uint32_t const y = (uint32_t)fminf(fmaxf((sy - map->center.y) / TILE_SIZE, 0), map->height - 1);
+    return ((war3mapVertex_t const *)map->vertices)[(size_t)y * map->width + x].level;
+}
+
 float CM_GetWaterHeightAtPoint(float sx, float sy) {
     return CM_W3SampleHeight(sx, sy, CM_GetWar3MapVertexWaterHeight, -FLT_MAX);
 }
@@ -849,6 +858,93 @@ TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
         T_EQ(nu, 2u);
     }
     world.info = saved_info;
+}
+
+typedef struct { uint8_t data[1024]; size_t size; } w3TestBlob_t;
+
+static void W3_TestPut(w3TestBlob_t *b, void const *bytes, size_t size) {
+    memcpy(b->data + b->size, bytes, size);
+    b->size += size;
+}
+static void W3_TestPut32(w3TestBlob_t *b, uint32_t value) { W3_TestPut(b, &value, 4); }
+static void W3_TestPutStr(w3TestBlob_t *b, cstring_t text) { W3_TestPut(b, text, strlen(text) + 1); }
+
+/* A w3i shaped like Footmen Frenzy Solo 1.7's: format 33 (Reforged 2.0), players 0 and 11 plus observer slots 12
+ * and 23 of the 24-slot layout, and the optional tables empty. */
+static void W3_TestInfoBlob(w3TestBlob_t *b, uint32_t format, uint32_t const *players, uint32_t count) {
+    static float const camera[8] = { -2816, -3328, 2816, 2816, -2816, 2816, 2816, -3328 };
+    b->size = 0;
+    W3_TestPut32(b, format); W3_TestPut32(b, 11681); W3_TestPut32(b, 6117);
+    if (format >= 28) FOR_LOOP(i, 4) W3_TestPut32(b, (uint32_t[]){ 2, 0, 4, 23745 }[i]);
+    FOR_LOOP(i, 4) W3_TestPutStr(b, "TRIGSTR_001");
+    W3_TestPut(b, camera, sizeof(camera));
+    FOR_LOOP(i, 4) W3_TestPut32(b, 6);
+    W3_TestPut32(b, 52); W3_TestPut32(b, 52); W3_TestPut32(b, 0x2fe7a);
+    W3_TestPut(b, "Y", 1);
+    W3_TestPut32(b, UINT32_MAX);
+    FOR_LOOP(i, 4) W3_TestPutStr(b, "");
+    W3_TestPut32(b, 1); /* game data set */
+    FOR_LOOP(i, 4) W3_TestPutStr(b, "");
+    W3_TestPut32(b, 0); FOR_LOOP(i, 3) W3_TestPut32(b, 0); W3_TestPut32(b, 0xff000000); /* fog */
+    W3_TestPut32(b, 0); W3_TestPutStr(b, ""); W3_TestPut(b, "\0", 1); W3_TestPut32(b, UINT32_MAX);
+    if (format >= 28) W3_TestPut32(b, 0); /* script type */
+    if (format >= 31) { W3_TestPut32(b, 3); W3_TestPut32(b, 1); }
+    if (format >= 32) { W3_TestPut32(b, 1250); W3_TestPut32(b, 3000); }
+    if (format >= 33) W3_TestPut32(b, 900);
+    W3_TestPut32(b, count);
+    FOR_LOOP(i, count) {
+        W3_TestPut32(b, players[i]); W3_TestPut32(b, 1); W3_TestPut32(b, 1); W3_TestPut32(b, 1);
+        W3_TestPutStr(b, players[i] < 12 ? "Red" : "Observer");
+        W3_TestPut32(b, 0); W3_TestPut32(b, 0); /* start position */
+        W3_TestPut32(b, 0); W3_TestPut32(b, 0);
+        if (format >= 31) { W3_TestPut32(b, 0); W3_TestPut32(b, 0); }
+    }
+    W3_TestPut32(b, 1); W3_TestPut32(b, 0xb); W3_TestPut32(b, 0xff000801); W3_TestPutStr(b, "Force 1");
+    FOR_LOOP(i, 4) W3_TestPut32(b, 0); /* upgrades, techs, random units, random items */
+}
+
+static bool W3_TestReadInfo(w3TestBlob_t const *b, cstring_t name, mapInfo_t *info) {
+    handle_t archive = NULL;
+    cstring_t path = Test_TempPath(name);
+    bool ok;
+    memset(info, 0, sizeof(*info));
+    if (!SFileCreateArchive(path, 0, 16, &archive)) return false;
+    ok = SFileAddFileFromBuffer(archive, "war3map.w3i", b->data, (uint32_t)b->size);
+    SFileCloseArchive(archive);
+    if (!ok || !SFileOpenArchive(path, 0, 0, &archive)) return false;
+    ok = CM_ReadInfoInto(archive, info, false);
+    SFileCloseArchive(archive);
+    return ok;
+}
+
+/* Format 33 adds the minimum zoom after 31's modes and 32's zoom pair. A player past slot 11 is the 1.29+ 24-slot
+ * layout: its observer slots must not land in the engine's neutral slots 12-15, and its neutrals are 24-27. */
+TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
+    static uint32_t const reforged[] = { 0, 11, 12, 23 }, classic[] = { 0, 1 };
+    w3TestBlob_t blob;
+    mapInfo_t info;
+    W3_TestInfoBlob(&blob, 33, reforged, 4);
+    T_ASSERT(W3_TestReadInfo(&blob, "w3i-33.mpq", &info));
+    T_EQ(info.fileFormat, 33u);
+    T_EQ(info.gameVersionMajor, 2u);
+    T_EQ(info.gameVersionBuild, 23745u);
+    T_EQ(info.supportedModes, 3u);
+    T_EQ(info.defaultZoomOverride, 1250u);
+    T_EQ(info.maximumZoomOverride, 3000u);
+    T_EQ(info.minimumZoomOverride, 900u);
+    T_ASSERT(info.players[0].used && info.players[11].used);
+    FOR_LOOP(i, MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE) T_ASSERT(!info.players[PLAYER_NEUTRAL_AGGRESSIVE + i].used);
+    T_ASSERT(info.wideSlots);
+    T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)MAP_WIDE_PLAYER_SLOTS);
+    T_EQ(info.num_teams, 1u);
+    if (info.num_teams == 1) T_EQ(info.teams[0].playerMasks, 0xff000801u);
+    CM_FreeMapInfo(&info);
+
+    W3_TestInfoBlob(&blob, 25, classic, 2);
+    T_ASSERT(W3_TestReadInfo(&blob, "w3i-25.mpq", &info));
+    T_ASSERT(info.players[1].used && !info.wideSlots);
+    T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)PLAYER_NEUTRAL_AGGRESSIVE);
+    CM_FreeMapInfo(&info);
 }
 
 static size_t W3_TestVersionBlob(uint8_t *blob, size_t size) {

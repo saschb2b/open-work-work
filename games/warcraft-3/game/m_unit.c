@@ -394,7 +394,6 @@ static int32_t G_RollBounty(int32_t base, int32_t dice, int32_t sides) {
 /* Exposed for combat regression coverage. The real death hook calls this
  * once, guarded by unit_die()'s SVF_DEADMONSTER early exit. */
 void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
-    UnitBalance_t const *bal;
     gameClient_t *victim_owner, *recipient;
     uint32_t killer_player;
     int32_t gold, lumber;
@@ -411,9 +410,15 @@ void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
     if (!victim_owner || !recipient || victim_owner->ps.number != victim->s.player ||
         recipient->ps.number != killer_player ||
         !victim_owner->ps.stats[PLAYERSTATE_GIVES_BOUNTY]) return;
-    bal = victim->data.UnitBalance;
-    gold = G_RollBounty(bal->goldBountyBase, bal->goldBountyDice, bal->goldBountySides);
-    lumber = G_RollBounty(bal->lumberBountyBase, bal->lumberBountyDice, bal->lumberBountySides);
+    if (victim->runtime.flags & UNIT_BALANCE_RESTATED) {
+        /* A map script restated this unit's bounty (Reforged unit fields). */
+        gold = G_RollBounty(victim->runtime.bounty[0].base, victim->runtime.bounty[0].dice, victim->runtime.bounty[0].sides);
+        lumber = G_RollBounty(victim->runtime.bounty[1].base, victim->runtime.bounty[1].dice, victim->runtime.bounty[1].sides);
+    } else {
+        UnitBalance_t const *bal = victim->data.UnitBalance;
+        gold = G_RollBounty(bal->goldBountyBase, bal->goldBountyDice, bal->goldBountySides);
+        lumber = G_RollBounty(bal->lumberBountyBase, bal->lumberBountyDice, bal->lumberBountySides);
+    }
 
     /* Retail upkeep only taxes gold returned from mines. A kill bounty is a
      * direct resource change like Bundle of Gold, so credit the rolled amount
@@ -3106,9 +3111,14 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
 
     float const steps = (float)(level - 1);
     ent->unit_state->hero.level = level;
-    ent->unit_state->hero.str = (uint32_t)MAX(0, ent->unit_state->hero.bonus_str + baseStr + (int32_t)(steps * balance->strengthPerLevel));
-    ent->unit_state->hero.agi = (uint32_t)MAX(0, ent->unit_state->hero.bonus_agi + baseAgi + (int32_t)(steps * balance->agilityPerLevel));
-    ent->unit_state->hero.intel = (uint32_t)MAX(0, ent->unit_state->hero.bonus_intel + baseInt + (int32_t)(steps * balance->intelligencePerLevel));
+    /* Reforged unit fields can restate a Hero's per-level gains (G_RestatUnit). */
+    bool const restated = ent->runtime.flags & UNIT_BALANCE_RESTATED;
+    float const gain[3] = { restated ? ent->runtime.attribute_gain[0] : balance->strengthPerLevel,
+                            restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel,
+                            restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel };
+    ent->unit_state->hero.str = (uint32_t)MAX(0, ent->unit_state->hero.bonus_str + baseStr + (int32_t)(steps * gain[0]));
+    ent->unit_state->hero.agi = (uint32_t)MAX(0, ent->unit_state->hero.bonus_agi + baseAgi + (int32_t)(steps * gain[1]));
+    ent->unit_state->hero.intel = (uint32_t)MAX(0, ent->unit_state->hero.bonus_intel + baseInt + (int32_t)(steps * gain[2]));
     G_RecomputeHeroStats(ent);
 }
 
@@ -3503,7 +3513,7 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
 
     bool const victimHero = G_UnitIsHero(victim);
     uint32_t const victimLevel = victimHero ? (uint32_t)MAX(1, (int32_t)victim->unit_state->hero.level)
-                                         : (uint32_t)MAX(1, victim->data.UnitBalance->level);
+                                         : (uint32_t)MAX(1, G_UnitLevel(victim));
     uint32_t baseXP;
     if (victimHero) {
         baseXP = G_KillXPForLevel("GrantHeroXP", "GrantHeroXPFormulaA",

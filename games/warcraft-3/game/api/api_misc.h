@@ -2020,26 +2020,101 @@ uint32_t Preloader(jass_t *j) {
 }
 
 // **************
+// Reforged (1.31+) handle conversions
+// **************
+
+CONVERT_FUNC(AnimType, animtype);
+CONVERT_FUNC(ArmorType, armortype);
+CONVERT_FUNC(DefenseType, defensetype);
+CONVERT_FUNC(FrameEventType, frameeventtype);
+CONVERT_FUNC(FramePointType, framepointtype);
+CONVERT_FUNC(HeroAttribute, heroattribute);
+CONVERT_FUNC(MoveType, movetype);
+CONVERT_FUNC(OriginFrameType, originframetype);
+CONVERT_FUNC(OsKeyType, oskeytype);
+CONVERT_FUNC(PathingFlag, pathingflag);
+CONVERT_FUNC(RegenType, regentype);
+CONVERT_FUNC(SubAnimType, subanimtype);
+CONVERT_FUNC(TargetFlag, targetflag);
+CONVERT_FUNC(TextAlignType, textaligntype);
+CONVERT_FUNC(UnitCategory, unitcategory);
+/* Field handles carry the field's rawcode; swap it to engine byte order like every other object id. */
+#define CONVERT_RAWCODE_FUNC(NAME, TYPE) \
+uint32_t Convert##NAME(jass_t *j) { \
+    return JassPushEnumHandle(j, #TYPE, (int32_t)jass_rawcode_swap((uint32_t)jass_checkinteger(j, 1))); \
+}
+CONVERT_RAWCODE_FUNC(AbilityIntegerField, abilityintegerfield)
+CONVERT_RAWCODE_FUNC(AbilityRealField, abilityrealfield)
+CONVERT_RAWCODE_FUNC(AbilityBooleanField, abilitybooleanfield)
+CONVERT_RAWCODE_FUNC(AbilityStringField, abilitystringfield)
+CONVERT_RAWCODE_FUNC(AbilityIntegerLevelField, abilityintegerlevelfield)
+CONVERT_RAWCODE_FUNC(AbilityRealLevelField, abilityreallevelfield)
+CONVERT_RAWCODE_FUNC(AbilityBooleanLevelField, abilitybooleanlevelfield)
+CONVERT_RAWCODE_FUNC(AbilityStringLevelField, abilitystringlevelfield)
+CONVERT_RAWCODE_FUNC(AbilityIntegerLevelArrayField, abilityintegerlevelarrayfield)
+CONVERT_RAWCODE_FUNC(AbilityRealLevelArrayField, abilityreallevelarrayfield)
+CONVERT_RAWCODE_FUNC(AbilityBooleanLevelArrayField, abilitybooleanlevelarrayfield)
+CONVERT_RAWCODE_FUNC(AbilityStringLevelArrayField, abilitystringlevelarrayfield)
+CONVERT_RAWCODE_FUNC(UnitIntegerField, unitintegerfield)
+CONVERT_RAWCODE_FUNC(UnitRealField, unitrealfield)
+CONVERT_RAWCODE_FUNC(UnitBooleanField, unitbooleanfield)
+CONVERT_RAWCODE_FUNC(UnitStringField, unitstringfield)
+CONVERT_RAWCODE_FUNC(UnitWeaponIntegerField, unitweaponintegerfield)
+CONVERT_RAWCODE_FUNC(UnitWeaponRealField, unitweaponrealfield)
+CONVERT_RAWCODE_FUNC(UnitWeaponBooleanField, unitweaponbooleanfield)
+CONVERT_RAWCODE_FUNC(UnitWeaponStringField, unitweaponstringfield)
+CONVERT_RAWCODE_FUNC(ItemIntegerField, itemintegerfield)
+CONVERT_RAWCODE_FUNC(ItemRealField, itemrealfield)
+CONVERT_RAWCODE_FUNC(ItemBooleanField, itembooleanfield)
+CONVERT_RAWCODE_FUNC(ItemStringField, itemstringfield)
+
+/* TODO: tooltip overrides need a per-map ability string table the HUD reads; the File library only reads them back
+ * after Preloader, which does not run preload files either, so the authored tooltip stays authoritative. */
+uint32_t BlzSetAbilityTooltip(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzSetAbilityTooltip is not implemented; ignoring\n"); }
+    return 0;
+}
+/* The authored Tip for a 0-based level, unformatted, from the profile list the command card shows. */
+uint32_t BlzGetAbilityTooltip(jass_t *j) {
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 1);
+    int32_t const level = jass_checkinteger(j, 2);
+    cstring_t const tip = G_StringForLevel(FindConfigValue(GetClassName(code), STR_TIP), (uint32_t)MAX(0, level) + 1);
+    return jass_pushstring(j, tip ? tip : "");
+}
+uint32_t GetTerrainCliffLevel(jass_t *j) {
+    return jass_pushinteger(j, CM_GetCliffLevelAtPoint(jass_checknumber(j, 1), jass_checknumber(j, 2)));
+}
+uint32_t IsItemIdSellable(jass_t *j) {
+    return jass_pushboolean(j, G_ItemData((uint32_t)jass_checkinteger(j, 1))->sellable);
+}
+
+// **************
 // 1.29 additions
 // **************
 
+/* These name slots in the map's own layout: 12 players and neutrals 12-15, or 24 and 24-27 for a 1.29+ map. */
 uint32_t GetPlayerNeutralPassive(jass_t *j) {
-    return jass_pushinteger(j, PLAYER_NEUTRAL_PASSIVE);
+    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_PASSIVE));
 }
 uint32_t GetPlayerNeutralAggressive(jass_t *j) {
-    return jass_pushinteger(j, PLAYER_NEUTRAL_AGGRESSIVE);
+    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE));
 }
+/* TODO: a 12-slot map still gets game.max_clients (24) here, so Blizzard.j's player loops reach Player(16-23),
+ * which G_GetPlayerByNumber answers with Neutral Passive. Retail gives such maps 12. */
 uint32_t GetBJMaxPlayers(jass_t *j) {
-    return jass_pushinteger(j, game.max_clients);
+    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS
+                                                                                            : game.max_clients);
 }
 uint32_t GetBJPlayerNeutralVictim(jass_t *j) {
-    return jass_pushinteger(j, PLAYER_NEUTRAL_VICTIM);
+    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM));
 }
 uint32_t GetBJPlayerNeutralExtra(jass_t *j) {
-    return jass_pushinteger(j, PLAYER_NEUTRAL_EXTRA);
+    return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_EXTRA));
 }
 uint32_t GetBJMaxPlayerSlots(jass_t *j) {
-    return jass_pushinteger(j, MAX_PLAYERS);
+    return jass_pushinteger(j, G_PlayerMapSlot(MAX_PLAYERS - 1) + 1);
 }
 uint32_t ConvertVersion(jass_t *j) {
     API_ALLOC(uint32_t, version);

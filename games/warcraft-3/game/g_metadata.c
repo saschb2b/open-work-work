@@ -2209,6 +2209,26 @@ abilityLevel_t const *G_AbilityLevel(uint32_t id, uint32_t level) {
     level = MAX(1, MIN(level, 4));
     return row->level + level - 1;
 }
+/* Reforged ability level fields by rawcode: the named AbilityData columns, and DataA-I through AbilityMetaData's
+ * data index (Oeq4 is Earthquake's DataD). Level counts from 1, like G_AbilityLevel. */
+bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *value) {
+    abilityLevel_t const *row = G_AbilityLevel(id, level);
+    abilityMetaData_t const *meta;
+    switch (field) {
+        case MAKEFOURCC('a','c','a','s'): *value = row->cast; return true;
+        case MAKEFOURCC('a','d','u','r'): *value = row->dur; return true;
+        case MAKEFOURCC('a','h','d','u'): *value = row->heroDur; return true;
+        case MAKEFOURCC('a','c','d','n'): *value = row->cool; return true;
+        case MAKEFOURCC('a','m','c','s'): *value = row->cost; return true;
+        case MAKEFOURCC('a','a','r','e'): *value = row->area; return true;
+        case MAKEFOURCC('a','r','a','n'): *value = row->range; return true;
+        default: break;
+    }
+    meta = FS_SLKLookup(&ability_meta_idx, field);
+    if (!meta || !meta->field || strcmp(meta->field, "Data") || meta->data < 1 || meta->data > 9) return false;
+    *value = row->data[meta->data - 1].number;
+    return true;
+}
 AbilityBuffData_t const *G_AbilityBuffData(uint32_t id) { static AbilityBuffData_t zero; AbilityBuffData_t *row = FS_SLKLookup(&ability_buff_idx, id); return row ? row : &zero; }
 uint32_t G_AbilityCode(uint32_t id) { uint32_t code = G_AbilityData(id)->code; return code ? code : id; }
 uint32_t G_AbilityCodeName(cstring_t name) { return G_AbilityCode(FS_SLKKey(name)); }

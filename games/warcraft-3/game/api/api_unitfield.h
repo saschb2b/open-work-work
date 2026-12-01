@@ -1,0 +1,380 @@
+#ifndef api_unitfield_h
+#define api_unitfield_h
+
+/* Per-unit stat natives: the 1.29 setters (BlzSetUnitMaxHP, BlzSetUnitArmor, BlzSetUnitBaseDamage, ...) and the
+ * Reforged unit field natives (BlzGet/SetUnit*Field, BlzGet/SetUnitWeapon*Field) that Reforged-era maps use to
+ * restat spawned units. Both write the unit's live state: health/mana, unit_state attacks and armor, and the
+ * per-unit balance copy in edict_t.runtime. Field handles carry the field rawcode in engine byte order
+ * (Convert*Field swaps it). See docs/games/warcraft-3/reforged-maps.md for the supported fields. */
+
+/* A unit field the natives below cannot apply yet; said once per field rawcode so a spawn loop does not flood. */
+static bool JassUnitFieldUnsupported(cstring_t native, uint32_t field) {
+    static uint32_t seen[64], count;
+    FOR_LOOP(i, count) if (seen[i] == field) return false;
+    if (count < sizeof(seen) / sizeof(*seen)) seen[count++] = field;
+    fprintf(stderr, "WC3: %s field %.4s is not supported; ignoring\n", native, (char const *)&field);
+    return false;
+}
+
+static edict_t *JassCheckUnit(jass_t *j, int arg) {
+    edict_t *unit = jass_checkhandle(j, arg, "unit");
+    return unit && unit->unit_state && (unit->s.flags & EF_UNIT) ? unit : NULL;
+}
+
+/* Weapon slots are 0-based (attack 1, attack 2) in the 1.29 natives and the Reforged weapon fields. */
+static unitAttack_t *JassUnitAttack(edict_t *unit, int32_t index) {
+    if (!unit || index < 0 || index > 1) return NULL;
+    return index ? &unit->unit_state->attack2 : &unit->unit_state->attack1;
+}
+
+/* Max life and mana keep the current fraction, as SetUnitState(UNIT_STATE_MAX_LIFE) does. A Hero's recompute
+ * rebuilds the maximum from its attributes, so the change also lands in the bonus that recompute keeps. */
+static void JassSetUnitMaxStat(edict_t *unit, edictStat_t *stat, float *bonus, float value) {
+    float const ratio = stat->max_value > 0.0f ? stat->value / stat->max_value : 0.0f;
+    *bonus += value - stat->max_value;
+    stat->max_value = value;
+    if (stat == &unit->health) G_SetHealth(unit, MAX(1.0f, value * ratio));
+    else stat->value = value * ratio;
+}
+
+static void JassSetUnitTint(edict_t *unit, uint32_t channel, int32_t value) {
+    if (!G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET)) unit->vertex_color = COLOR32_WHITE;
+    ((uint8_t *)&unit->vertex_color)[channel] = (uint8_t)BZ_CLAMP_U8(value);
+    G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET, true);
+    G_SetUnitFlag(unit, UNIT_FLAG_VERTEX_COLOR_OVERRIDE_SET, true);
+}
+
+/* Integer unit fields; get/set share one switch so each field names its storage once. */
+static bool JassUnitIntegerField(edict_t *unit, uint32_t field, int32_t *value, bool set) {
+    unitState_t *state = unit->unit_state;
+    int32_t *slot = NULL;
+    switch (field) {
+        case MAKEFOURCC('u','b','b','a'): slot = &G_RestatUnit(unit)->bounty[0].base; break;
+        case MAKEFOURCC('u','b','d','i'): slot = &G_RestatUnit(unit)->bounty[0].dice; break;
+        case MAKEFOURCC('u','b','s','i'): slot = &G_RestatUnit(unit)->bounty[0].sides; break;
+        case MAKEFOURCC('u','l','b','a'): slot = &G_RestatUnit(unit)->bounty[1].base; break;
+        case MAKEFOURCC('u','l','b','d'): slot = &G_RestatUnit(unit)->bounty[1].dice; break;
+        case MAKEFOURCC('u','l','b','s'): slot = &G_RestatUnit(unit)->bounty[1].sides; break;
+        case MAKEFOURCC('u','d','t','y'): slot = (int32_t *)&state->defense_type; break;
+        case MAKEFOURCC('u','l','e','v'):
+            if (!G_UnitIsHero(unit)) { slot = &G_RestatUnit(unit)->level; break; }
+            if (set) G_HeroApplyLevel(unit, (uint32_t)MAX(1, *value));
+            else *value = (int32_t)state->hero.level;
+            return true;
+        case MAKEFOURCC('u','s','t','c'):
+        case MAKEFOURCC('u','a','g','c'):
+        case MAKEFOURCC('u','i','n','c'): {
+            uint32_t *attr = field == MAKEFOURCC('u','s','t','c') ? &state->hero.str
+                           : field == MAKEFOURCC('u','a','g','c') ? &state->hero.agi : &state->hero.intel;
+            if (!G_UnitIsHero(unit)) return false;
+            if (!set) { *value = (int32_t)*attr; return true; }
+            *attr = (uint32_t)MAX(0, *value);
+            G_RecomputeHeroStats(unit);
+            return true;
+        }
+        case MAKEFOURCC('u','c','l','r'):
+        case MAKEFOURCC('u','c','l','g'):
+        case MAKEFOURCC('u','c','l','b'): {
+            uint32_t const channel = field == MAKEFOURCC('u','c','l','r') ? 0 : field == MAKEFOURCC('u','c','l','g') ? 1 : 2;
+            color32_t const tint = G_UnitHasFlag(unit, UNIT_FLAG_VERTEX_COLOR_SET) ? unit->vertex_color : COLOR32_WHITE;
+            if (set) JassSetUnitTint(unit, channel, *value);
+            else *value = ((uint8_t const *)&tint)[channel];
+            return true;
+        }
+        default:
+            return false;
+    }
+    if (set) *slot = *value;
+    else *value = *slot;
+    return true;
+}
+
+static bool JassUnitRealField(edict_t *unit, uint32_t field, float *value, bool set) {
+    unitState_t *state = unit->unit_state;
+    float *slot = NULL;
+    switch (field) {
+        case MAKEFOURCC('u','h','p','c'):
+            if (set) G_SetHealth(unit, MIN(unit->health.max_value, *value));
+            else *value = unit->health.value;
+            return true;
+        case MAKEFOURCC('u','m','p','c'):
+            if (set) unit->mana.value = MAX(0.0f, MIN(unit->mana.max_value, *value));
+            else *value = unit->mana.value;
+            return true;
+        case MAKEFOURCC('u','h','p','r'): {
+            /* Natural regeneration is the authored rate plus the per-unit bonus g_phys.c adds to it. */
+            float const authored = unit->data.UnitBalance ? unit->data.UnitBalance->healthRegen : 0.0f;
+            if (set) state->health_regen_bonus = *value - authored;
+            else *value = authored + state->health_regen_bonus;
+            return true;
+        }
+        case MAKEFOURCC('u','s','c','a'): slot = &unit->s.scale; break;
+        case MAKEFOURCC('u','s','i','r'): slot = &unit->runtime.sight_radius.day; break;
+        case MAKEFOURCC('u','m','v','r'): slot = &unit->unitinfo.TurnSpeed; break;
+        case MAKEFOURCC('u','a','c','q'): slot = &unit->runtime.acquisition_range; break;
+        case MAKEFOURCC('u','s','t','p'): slot = &G_RestatUnit(unit)->attribute_gain[0]; break;
+        case MAKEFOURCC('u','a','g','p'): slot = &G_RestatUnit(unit)->attribute_gain[1]; break;
+        case MAKEFOURCC('u','i','n','p'): slot = &G_RestatUnit(unit)->attribute_gain[2]; break;
+        case MAKEFOURCC('u','s','s','c'):
+            /* TODO: the selection circle size comes from UnitUI and has no per-unit override yet. */
+            if (set) return false;
+            *value = unit->data.UnitUI ? unit->data.UnitUI->selectionScale : 0.0f;
+            return true;
+        default:
+            return false;
+    }
+    if (set) *slot = *value;
+    else *value = *slot;
+    if (set && field == MAKEFOURCC('u','s','c','a') && (unit->s.flags & EF_FOW_BLOCKER)) G_FowMarkBlockersDirty();
+    return true;
+}
+
+/* BZ_COMPAT_GUESS: Reforged reads the attack range field one weapon slot up (index 1 is attack 1); maps such as
+ * Footmen Frenzy pass 1 for range and 0 for every other weapon field of the same single attack. */
+static unitAttack_t *JassUnitWeaponField(edict_t *unit, uint32_t field, int32_t index) {
+    return JassUnitAttack(unit, field == MAKEFOURCC('u','a','1','r') ? index - 1 : index);
+}
+
+static bool JassUnitWeaponIntegerField(edict_t *unit, uint32_t field, int32_t index, int32_t *value, bool set) {
+    unitAttack_t *attack = JassUnitWeaponField(unit, field, index);
+    uint32_t *slot = NULL;
+    if (!attack) return false;
+    switch (field) {
+        case MAKEFOURCC('u','a','1','b'):
+            /* damageBase includes permanent research bonuses; the field is the unit's own base. */
+            if (set) attack->damageBase = (uint32_t)MAX(0, *value + (int32_t)attack->permanentDamageBonus);
+            else *value = (int32_t)attack->damageBase - (int32_t)attack->permanentDamageBonus;
+            return true;
+        case MAKEFOURCC('u','a','1','t'):
+            /* The field's integer is the UnitWeapons attack type order, which attackType_t follows. */
+            if (set && (*value < ATK_NONE || *value > ATK_HERO)) return false;
+            if (set) attack->type = (attackType_t)*value;
+            else *value = (int32_t)attack->type;
+            return true;
+        case MAKEFOURCC('u','a','1','d'): slot = &attack->numberOfDice; break;
+        case MAKEFOURCC('u','a','1','s'): slot = &attack->sidesPerDie; break;
+        case MAKEFOURCC('u','t','c','1'): slot = &attack->maxTargets; break;
+        default:
+            return false;
+    }
+    if (set) *slot = (uint32_t)MAX(0, *value);
+    else *value = (int32_t)*slot;
+    return true;
+}
+
+static bool JassUnitWeaponRealField(edict_t *unit, uint32_t field, int32_t index, float *value, bool set) {
+    unitAttack_t *attack = JassUnitWeaponField(unit, field, index);
+    float *slot = NULL;
+    if (!attack) return false;
+    switch (field) {
+        case MAKEFOURCC('u','a','1','c'): slot = &attack->cooldown; break;
+        case MAKEFOURCC('u','a','1','r'): slot = &attack->range; break;
+        case MAKEFOURCC('u','d','p','1'): slot = &attack->damagePoint; break;
+        case MAKEFOURCC('u','b','s','1'): slot = &attack->backswingPoint; break;
+        default:
+            return false;
+    }
+    if (set) *slot = MAX(0.0f, *value);
+    else *value = *slot;
+    return true;
+}
+
+uint32_t BlzGetUnitIntegerField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitintegerfield");
+    int32_t value = 0;
+    if (unit && field && !JassUnitIntegerField(unit, *field, &value, false)) JassUnitFieldUnsupported("BlzGetUnitIntegerField", *field);
+    return jass_pushinteger(j, value);
+}
+uint32_t BlzSetUnitIntegerField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitintegerfield");
+    int32_t value = jass_checkinteger(j, 3);
+    bool const ok = unit && field && (JassUnitIntegerField(unit, *field, &value, true) ||
+                                      JassUnitFieldUnsupported("BlzSetUnitIntegerField", *field));
+    return jass_pushboolean(j, ok);
+}
+uint32_t BlzGetUnitRealField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitrealfield");
+    float value = 0.0f;
+    if (unit && field && !JassUnitRealField(unit, *field, &value, false)) JassUnitFieldUnsupported("BlzGetUnitRealField", *field);
+    return jass_pushnumber(j, value);
+}
+uint32_t BlzSetUnitRealField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitrealfield");
+    float value = jass_checknumber(j, 3);
+    bool const ok = unit && field && (JassUnitRealField(unit, *field, &value, true) ||
+                                      JassUnitFieldUnsupported("BlzSetUnitRealField", *field));
+    return jass_pushboolean(j, ok);
+}
+uint32_t BlzGetUnitWeaponIntegerField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitweaponintegerfield");
+    int32_t value = 0;
+    if (unit && field && !JassUnitWeaponIntegerField(unit, *field, jass_checkinteger(j, 3), &value, false))
+        JassUnitFieldUnsupported("BlzGetUnitWeaponIntegerField", *field);
+    return jass_pushinteger(j, value);
+}
+uint32_t BlzSetUnitWeaponIntegerField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitweaponintegerfield");
+    int32_t value = jass_checkinteger(j, 4);
+    bool const ok = unit && field && (JassUnitWeaponIntegerField(unit, *field, jass_checkinteger(j, 3), &value, true) ||
+                                      JassUnitFieldUnsupported("BlzSetUnitWeaponIntegerField", *field));
+    return jass_pushboolean(j, ok);
+}
+uint32_t BlzGetUnitWeaponRealField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitweaponrealfield");
+    float value = 0.0f;
+    if (unit && field && !JassUnitWeaponRealField(unit, *field, jass_checkinteger(j, 3), &value, false))
+        JassUnitFieldUnsupported("BlzGetUnitWeaponRealField", *field);
+    return jass_pushnumber(j, value);
+}
+uint32_t BlzSetUnitWeaponRealField(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    uint32_t const *field = jass_checkhandle(j, 2, "unitweaponrealfield");
+    float value = jass_checknumber(j, 4);
+    bool const ok = unit && field && (JassUnitWeaponRealField(unit, *field, jass_checkinteger(j, 3), &value, true) ||
+                                      JassUnitFieldUnsupported("BlzSetUnitWeaponRealField", *field));
+    return jass_pushboolean(j, ok);
+}
+
+/* 1.29 stat natives. */
+uint32_t BlzSetUnitMaxHP(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    if (unit) JassSetUnitMaxStat(unit, &unit->health, &unit->unit_state->permanent_health_bonus, MAX(1, jass_checkinteger(j, 2)));
+    return 0;
+}
+uint32_t BlzGetUnitMaxHP(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    return jass_pushinteger(j, unit ? (int32_t)unit->health.max_value : 0);
+}
+uint32_t BlzSetUnitMaxMana(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    if (unit) JassSetUnitMaxStat(unit, &unit->mana, &unit->unit_state->temporary_mana_bonus, MAX(0, jass_checkinteger(j, 2)));
+    return 0;
+}
+uint32_t BlzGetUnitMaxMana(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    return jass_pushinteger(j, unit ? (int32_t)unit->mana.max_value : 0);
+}
+/* The set armor is the unit's base (white) armor; temporary bonuses from items and buffs stay on top of it. */
+uint32_t BlzSetUnitArmor(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    if (unit) unit->unit_state->armor_value = jass_checknumber(j, 2) + unit->unit_state->temporary_armor_bonus;
+    return 0;
+}
+uint32_t BlzGetUnitArmor(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    return jass_pushnumber(j, unit ? unit->unit_state->armor_value : 0.0f);
+}
+static uint32_t JassSetUnitWeaponInteger(jass_t *j, uint32_t field) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    int32_t value = jass_checkinteger(j, 2);
+    if (unit) JassUnitWeaponIntegerField(unit, field, jass_checkinteger(j, 3), &value, true);
+    return 0;
+}
+static uint32_t JassGetUnitWeaponInteger(jass_t *j, uint32_t field) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    int32_t value = 0;
+    if (unit) JassUnitWeaponIntegerField(unit, field, jass_checkinteger(j, 2), &value, false);
+    return jass_pushinteger(j, value);
+}
+uint32_t BlzSetUnitBaseDamage(jass_t *j) { return JassSetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','b')); }
+uint32_t BlzGetUnitBaseDamage(jass_t *j) { return JassGetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','b')); }
+uint32_t BlzSetUnitDiceNumber(jass_t *j) { return JassSetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','d')); }
+uint32_t BlzGetUnitDiceNumber(jass_t *j) { return JassGetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','d')); }
+uint32_t BlzSetUnitDiceSides(jass_t *j) { return JassSetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','s')); }
+uint32_t BlzGetUnitDiceSides(jass_t *j) { return JassGetUnitWeaponInteger(j, MAKEFOURCC('u','a','1','s')); }
+uint32_t BlzSetUnitAttackCooldown(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    unitAttack_t *attack = JassUnitAttack(unit, jass_checkinteger(j, 3));
+    if (attack) attack->cooldown = MAX(0.0f, jass_checknumber(j, 2));
+    return 0;
+}
+uint32_t BlzGetUnitAttackCooldown(jass_t *j) {
+    unitAttack_t *attack = JassUnitAttack(JassCheckUnit(j, 1), jass_checkinteger(j, 2));
+    return jass_pushnumber(j, attack ? attack->cooldown : 0.0f);
+}
+uint32_t BlzGetUnitCollisionSize(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    return jass_pushnumber(j, unit ? G_UnitCollision(unit->class_id) : 0.0f);
+}
+uint32_t BlzIsUnitInvulnerable(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    return jass_pushboolean(j, unit && G_UnitHasFlag(unit, UNIT_FLAG_INVULNERABLE));
+}
+uint32_t BlzSetUnitFacingEx(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    if (unit) unit->s.angle = DEG2RAD(jass_checknumber(j, 2));
+    return 0;
+}
+/* BlzPauseUnitEx nests like a stun: each true needs its false. It shares UNIT_FLAG_PAUSED with PauseUnit but keeps
+ * its own count, so a script stun ending does not lift PauseUnit and the reverse. */
+uint32_t BlzPauseUnitEx(jass_t *j) {
+    edict_t *unit = JassCheckUnit(j, 1);
+    bool const flag = jass_checkboolean(j, 2);
+    if (!unit) return 0;
+    if (flag) unit->unit_state->pause_count++;
+    else if (unit->unit_state->pause_count) unit->unit_state->pause_count--;
+    G_SetUnitFlag(unit, UNIT_FLAG_PAUSED, unit->unit_state->pause_count || G_UnitHasFlag(unit, UNIT_FLAG_SCRIPT_PAUSED));
+    return 0;
+}
+
+/* Ability data reads take a 0-based level like every Reforged ability native; G_AbilityLevel counts from 1. */
+uint32_t BlzGetAbilityCooldown(jass_t *j) {
+    abilityLevel_t const *row = G_AbilityLevel((uint32_t)jass_checkinteger(j, 1), (uint32_t)MAX(0, jass_checkinteger(j, 2)) + 1);
+    return jass_pushnumber(j, row ? row->cool : 0.0f);
+}
+uint32_t BlzGetUnitAbilityCooldown(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    abilityLevel_t const *row = unit ? G_AbilityLevel(code, (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1) : NULL;
+    return jass_pushnumber(j, row && G_UnitAbilityLevel(unit, code) ? row->cool : 0.0f);
+}
+uint32_t BlzGetUnitAbilityManaCost(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    abilityLevel_t const *row = unit ? G_AbilityLevel(code, (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1) : NULL;
+    return jass_pushinteger(j, row && G_UnitAbilityLevel(unit, code) ? (int32_t)row->cost : 0);
+}
+/* An ability handle names the rawcode a unit has; field reads go to that ability's level data. */
+uint32_t BlzGetUnitAbility(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    if (!unit || !G_UnitAbilityLevel(unit, code)) return jass_pushnullhandle(j, "ability");
+    return JassPushEnumHandle(j, "ability", (int32_t)code);
+}
+uint32_t BlzGetAbilityRealLevelField(jass_t *j) {
+    uint32_t const *ability = jass_checkhandle(j, 1, "ability");
+    uint32_t const *field = jass_checkhandle(j, 2, "abilityreallevelfield");
+    float value = 0.0f;
+    if (ability && field && !G_AbilityLevelField(*ability, *field, (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1, &value))
+        JassUnitFieldUnsupported("BlzGetAbilityRealLevelField", *field);
+    return jass_pushnumber(j, value);
+}
+/* TODO: ability level data is shared per rawcode; a per-unit copy is needed before one unit's ability can change. */
+uint32_t BlzSetAbilityRealLevelField(jass_t *j) {
+    uint32_t const *field = jass_checkhandle(j, 2, "abilityreallevelfield");
+    if (field) JassUnitFieldUnsupported("BlzSetAbilityRealLevelField", *field);
+    return jass_pushboolean(j, false);
+}
+/* TODO: per-unit ability disabling (Reforged's BlzUnitDisableAbility) has no state yet; player availability does. */
+uint32_t BlzUnitDisableAbility(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: BlzUnitDisableAbility is not implemented; ignoring\n"); }
+    return 0;
+}
+/* TODO: building upgrade progress is driven by the production queue; scripts cannot set it yet. */
+uint32_t UnitSetUpgradeProgress(jass_t *j) {
+    static bool warned;
+    (void)j;
+    if (!warned) { warned = true; fprintf(stderr, "WC3: UnitSetUpgradeProgress is not implemented; ignoring\n"); }
+    return 0;
+}
+
+#endif

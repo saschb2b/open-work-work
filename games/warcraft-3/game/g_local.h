@@ -32,9 +32,9 @@
 #define SEL_SCALE 72
 #define MAX_BUILD_QUEUE 7
 #define MAX_EVENT_QUEUE 4096 // pending events; a map's init script can publish thousands before the first drain (power of two)
-#define MAX_JASS_DIALOGS 64 // dialogs; bounds live handles, freed slots are reused; used by the JASS registry
-#define MAX_JASS_DIALOG_BUTTONS 256 // buttons; bounds live handles, freed slots are reused; used by the JASS registry
-#define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 256 buttons), high bits the reuse generation
+#define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
+#define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
+#define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
 #define MAX_JASS_DIALOG_TEXT 512 // bytes; bounds retained dialog messages; used by save and UI serialization
 #define MAX_JASS_DIALOG_BUTTON_TEXT 192 // bytes; bounds retained choice labels; used by save and UI serialization
 #define MAX_JASS_DIALOG_UI_BUTTONS 12 // buttons; stock template has no scrolling container; excess choices are logged
@@ -667,6 +667,7 @@ typedef struct {
     uint32_t race_pref, controller;
     uint8_t tax[MAX_PLAYERS][PLAYERSTATE_LUMBER_GATHERED + 1];
     float handicap, handicap_xp;
+    float handicap_revive; /* SetPlayerHandicapReviveTime: Hero revive time multiplier, 1 = authored */
     bool race_selectable, on_score_screen;
     /* An explicit false differs from the default (unspecified) setting. */
     bool on_score_screen_set;
@@ -1478,11 +1479,18 @@ typedef struct {
     struct { float day, night; } sight_radius;
     float acquisition_range;
     uint32_t flags;
+    /* Reforged unit fields (api_unitfield.h) restat one unit; valid once UNIT_BALANCE_RESTATED seeded them from
+     * UnitBalance, until then readers use the table (G_UnitLevel, G_AwardKillBounty, G_HeroApplyLevel). */
+    struct { int32_t base, dice, sides; } bounty[2]; /* gold, lumber kill bounty */
+    int32_t level; /* non-Hero unit level: GetUnitLevel and kill XP; Heroes use unit_state->hero.level */
+    float attribute_gain[3]; /* Hero strength, agility, intelligence per level */
 } unitbalance_t;
 
 #define UNIT_BALANCE_BUILDING 0x1 // bit; current rooted/building mode; immutable unit-type metadata remains separate
 #define UNIT_BALANCE_PERMANENT_INVISIBLE 0x2 // bit; cached Apiv classification for hot per-viewer FOW checks
 #define UNIT_BALANCE_GHOST_INVISIBLE 0x4 // bit; Agho persistent invisibility; detection reveals without breaking it
+#define UNIT_BALANCE_RESTATED 0x8 // bit; bounty, level and attribute gains above are this unit's own (G_RestatUnit)
+
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
 #define WC3_UNIT_TYPE_POLYMORPHED 22 // handle value; Warcraft Polymorphed type; used by IsUnitType
@@ -2389,6 +2397,7 @@ typedef struct {
     float temporary_mana_bonus; /* item/temporary maximum-mana modifiers preserved across hero recompute */
     float health_regen_bonus; /* researched/permanent HP regeneration modifiers */
     float mana_regen_bonus; /* research/permanent mana regeneration modifiers */
+    uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
@@ -2532,6 +2541,25 @@ typedef struct clientCamera_s clientCamera_s;
 /* Borrow a physical inventory slot without synthesizing storage or changing ability capacity. */
 static inline edict_t *G_InventoryItem(edict_t const *unit, uint32_t slot) {
     return unit && unit->inventory && slot < MAX_INVENTORY ? unit->inventory->slots[slot] : NULL;
+}
+
+/* Seed a unit's own bounty, level and Hero attribute gains from UnitBalance before a map script changes one. */
+static inline unitbalance_t *G_RestatUnit(edict_t *ent) {
+    UnitBalance_t const *b = ent->data.UnitBalance;
+    if (!(ent->runtime.flags & UNIT_BALANCE_RESTATED) && b) {
+        ent->runtime.bounty[0].base = b->goldBountyBase, ent->runtime.bounty[0].dice = b->goldBountyDice;
+        ent->runtime.bounty[0].sides = b->goldBountySides, ent->runtime.bounty[1].base = b->lumberBountyBase;
+        ent->runtime.bounty[1].dice = b->lumberBountyDice, ent->runtime.bounty[1].sides = b->lumberBountySides;
+        ent->runtime.level = b->level;
+        ent->runtime.attribute_gain[0] = b->strengthPerLevel, ent->runtime.attribute_gain[1] = b->agilityPerLevel;
+        ent->runtime.attribute_gain[2] = b->intelligencePerLevel;
+    }
+    ent->runtime.flags |= UNIT_BALANCE_RESTATED;
+    return &ent->runtime;
+}
+static inline int32_t G_UnitLevel(edict_t const *ent) {
+    if (ent->runtime.flags & UNIT_BALANCE_RESTATED) return ent->runtime.level;
+    return ent->data.UnitBalance ? ent->data.UnitBalance->level : 0;
 }
 
 /* Normalize flag reads for script booleans and saved temporary-state snapshots. */
@@ -3031,6 +3059,8 @@ typedef struct {
 
 // g_main.c
 player_t *G_GetPlayerByNumber(uint32_t);
+bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (24-slot 12-23) */
+uint32_t G_PlayerMapSlot(uint32_t number); /* engine player -> the map's slot number */
 void G_InitJassHost(void);
 edict_t *G_GetPlayerEntityByNumber(uint32_t);
 gameClient_t *G_GetPlayerClientByNumber(uint32_t);
@@ -3566,6 +3596,7 @@ bool G_QueueSacrifice(edict_t *producer, edict_t *worker, uint32_t result_id);
 void G_SetUnitPlayer(edict_t *unit, uint32_t player);
 uint32_t G_GetUnitTeamColor(edict_t const *unit);
 void G_SetEntityTeamColor(entityState_t *state, uint32_t color);
+uint32_t G_PlayerTeamColor(uint32_t player); /* the player's configured color, clamped to the entity payload */
 void G_SetUnitTeamColor(edict_t *unit, uint32_t color);
 void G_InheritUnitTeamColor(edict_t *entity, edict_t const *source);
 void G_InitializeUnitTeamColor(edict_t *unit);
@@ -3692,6 +3723,8 @@ bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
 #endif
 cstring_t GetClassName(uint32_t);
+cstring_t G_StringForLevel(cstring_t text, uint32_t level);
+bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *value); /* Reforged ability level field */ /* 1-based entry of a per-level profile list; 0: all */
 
 // g_effects.c
 cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t index);
