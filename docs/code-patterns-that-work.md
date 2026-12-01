@@ -4,7 +4,7 @@ Patterns observed across the codebase that are consistently good. Reference thes
 
 ## File-shaped structs with trailing arrays
 
-`SC2Map` loads binary terrain layers (heightmap, cell flags, texture masks) as one flat struct with trailing array fields. Read the blob once, validate dimensions, keep the pointer. No per-element decoding, no parallel arrays to keep in sync.
+An MDX key track (`mdxKeyTrack_t` in `games/warcraft-3/renderer/mdx/r_mdx.h`) is one allocation: a fixed header followed by a trailing `values[]` array that `ReadKeyTrack` fills with a single read. Read the blob once, validate dimensions, keep the pointer. No per-element decoding, no parallel arrays to keep in sync.
 
 ```c
 typedef struct {
@@ -19,22 +19,23 @@ Zero intermediate allocations. Zero pointer chasing during draw.
 
 ## Read-whole-file → archive-from-memory
 
-The SC2 map loading pattern: read the outer file once into a buffer, then open that buffer as an MPQ archive via `SFileOpenArchiveFromMemory`. All subsequent reads decompress from that pointer. When done, close the archive handle, free the outer buffer once. No repeated file opens, no seeking.
+The WC3 map loading pattern (`CM_ReadMapInfo` in `common/world.c`): read the outer `.w3m`/`.w3x` file once into a buffer, then open that buffer as an MPQ archive via `SFileOpenArchiveFromMemory`. All subsequent reads decompress from that pointer. When done, close the archive handle, free the outer buffer once. No repeated file opens, no seeking.
 
-**When to use:** any format that wraps a container (SC2Map, MPQ, ZIP, any archive-inside-a-file).
+**When to use:** any format that wraps a container (W3M/W3X, MPQ, ZIP, any archive-inside-a-file).
 
 **When not:** single flat files like BLP textures — just read and parse directly.
 
 ## Pointer-walk parsers with uint8_t const *
 
-ADT, M2, and MDX parsers all take `uint8_t const *data` and walk the chunk tree with pointer arithmetic. No re-reading, no intermediate buffers, no fseek. This works identically with heap pointers and mmap'd pointers.
+`W3E_DecodeVertex` decodes packed terrain records straight from a `uint8_t const *` buffer, and the MDX loader walks its chunk tree through a `sizeBuf_t` cursor over the loaded file. No re-reading, no intermediate buffers, no fseek. This works identically with heap pointers and mmap'd pointers.
 
 ```c
-// Wow_LoadAdt pattern: walk chunk tree in-place
-uint8_t const *p = data + header->mcnk_offset;
-for (i = 0; i < MCNK_COUNT; i++) {
-    MCNK const *chunk = (MCNK const *)p;
-    // read from chunk->*, advance p
+// ReadMaterialLayer pattern: walk tagged blocks in place
+while (MSG_Read(buffer, &blockHeader, 4)) {
+    switch (blockHeader) {
+        case ID_KMTA: ReadKeyTrack(buffer, TDATA_FLOAT1, &layer->alpha); break;
+        default: PrintTag(blockHeader); break;
+    }
 }
 ```
 
@@ -45,19 +46,6 @@ a case-insensitive hit returns that same resident pointer. Missing-model placeho
 caller ownership, while registration sequence marks and shutdown provide the actual release points. Model formats do not add a second
 appearance, outfit, or decoded-array cache; textures remain separately registered by filename.
 
-For WoW M2s, the placeholder/fallback shell returned for a missing model has `model->m2->file == NULL`. Any renderer-side
-classification code that walks M2 arrays must short-circuit on that condition before reading file-backed arrays. The regression
-smoke test lives in `games/world-of-warcraft/game/tests/t_smoke.c` and is runnable with:
-
-```sh
-make test-wow-engine PATTERN='wow_smoke.missing_m2*'
-```
-
-## Keep file-format owners separate
-
-WoW M2 geometry and animation remain in `renderer/m2/r_m2.c`; WDBC file images, indexes, schema offsets, and character-data
-resolution remain in `renderer/m2/r_dbc.c`. The boundary passes resolved value structs and texture paths, never raw DBC records.
-
 ## Hidden-header allocation for free-function dispatch
 
 `FS_MmapFile` stores metadata (size, flags) in 16 bytes before the returned pointer. The free function reads this header to decide which deallocation strategy to use (munmap vs MemFree). This keeps the API surface clean — one allocate function, one free function, no side-channel.
@@ -66,7 +54,7 @@ Used also in the UI pool allocator and renderer shader caches where mixed alloca
 
 ## Table-driven parsing for keyed/text formats
 
-All UI layout engines (`stb_fdf.h`, `stb_sc2layout.h`, `stb_wowxml.h`), SLK tables (`stb_slk.h`), and catalog XML (`sc2_map.c`) use DDX-style schema tables + generic loop dispatch:
+The FDF layout engine (`stb_fdf.h`) and SLK tables (`stb_slk.h`) use DDX-style schema tables + generic loop dispatch:
 
 ```c
 static const struct field_s {
@@ -84,26 +72,17 @@ static const struct field_s {
 No manual `if/else`, `strcmp` ladders, or ad hoc token handlers. Adding a field is one table entry.
 
 - **WC3 FDF (`games/warcraft-3/common/stb_fdf.h`)**: `fdf_parseItem_t items[]` and `fdf_parse_class_t classes[]` use `FDF_F(field, type)` descriptors with typed conversion callbacks (`FDF_ParseFloat`, `FDF_ParseVector2`, `FDF_ParseColor`, etc.).
-- **SC2 Layout (`games/starcraft-2/common/stb_sc2layout.h`)**: `sc2_frame_attrs[]` (XML attributes), `sc2_frame_fields[]` with `sc2FrameFieldType_t` typed dispatch (`FLOAT`, `RESOLVED_FLOAT`, `BOOL`, `COLOR`, `DESC_FLAGS`, `PROJECTION`, `LAYER_*`, `TEXTURE_TYPE`), `sc2_child_tags[]` (child node dispatch), and enum tables (`sc2_sides[]`, `sc2_positions[]`, `sc2_frame_types[]`).
-- **WoW FrameXML (`games/world-of-warcraft/menu/stb_wowxml.h`)**: `uiwow_node_types[]` (tag-to-type and flags), `uiwow_script_tags[]` (script handlers), `uiwow_button_part_tags[]` / `uiwow_button_text_tags[]` (button layers), `uiwow_shared_attrs[]` (typed XML attributes), and `uiwow_point_factors[]` (anchor positioning factors).
 
 Treat the table as a grammar, not merely a lookup optimization. Ordinary scalar productions use `{ name/column/tag, offset, type, count/flags }`; nested, repeated, versioned, or context-sensitive productions use explicit callbacks referenced by that grammar. Keep data-layer merging and inheritance after decoding so an absent field remains distinguishable from an authored zero.
 
-Parser descriptors share `bzFieldType_t` from `common/shared.h`. These values describe conversion and destination-storage contracts, not source syntax: DBC's `STB_DBC_STR` aliases pointer-valued `BZ_FIELD_CSTR`, while SC2 XML's string field aliases bounded inline `BZ_FIELD_CHAR_ARRAY`. The source parser remains responsible for little-endian reads versus textual conversion and must reject shared types it cannot decode. Shader descriptors use the same table pattern but keep `uniformType_t`; samplers, GLSL matrix forms, precision, and `glUniform*` dispatch are a GPU ABI rather than parser field types.
-
-The same idea covers **binary** files: WoW DBC rows are read with a `stbDbcField_t` schema table
-(`{ column, offsetof(struct, field), type, count }`) plus `Stb_DbcParseRows` / `Stb_DbcCacheDecode`, where a
-file-shaped struct mirrors the consumed subset of a row and a per-version dispatch function picks the schema when a
-table's layout shifts across client versions. See
-[`docs/games/world-of-warcraft/dbc-reference.md`](games/world-of-warcraft/dbc-reference.md#reading-a-dbc-the-schema-pattern).
+Parser descriptors share `bzFieldType_t` from `common/shared.h`. These values describe conversion and destination-storage contracts, not source syntax: SLK's `STB_SLK_STR` aliases pointer-valued `BZ_FIELD_CSTR`, while the campaign fields in `games/warcraft-3/menu/screens/single_player.c` use bounded inline `BZ_FIELD_CHAR_ARRAY`. The source parser remains responsible for little-endian reads versus textual conversion and must reject shared types it cannot decode. Shader descriptors use the same table pattern but keep `uniformType_t`; samplers, GLSL matrix forms, precision, and `glUniform*` dispatch are a GPU ABI rather than parser field types.
 
 ### Audit targets
 
 The remaining high-confidence manual grammars are bounded and should be converted when their subsystem is touched:
 
-- `games/world-of-warcraft/common/world_wow.c`, `renderer/wow/r_wowmap_adt.c`, and `game/g_gameobject.c`: simple WoW chunk-tag bindings; use the descriptor shape already present in `renderer/wow/r_wowmap_wmo.c`.
 - `games/warcraft-3/menu/screens/single_player.c`: scalar campaign keys; keep indexed mission/file productions specialized.
-- `games/warcraft-3/game/hud/hud_unit.c`, `tools/m2tool.c`, and `tools/mpqtool.c`: direct string-to-value maps.
+- `games/warcraft-3/game/hud/hud_unit.c` and `tools/mpqtool.c`: direct string-to-value maps.
 
 Do not mechanically table-drive ordinary control flow, two-way checks, or binary productions whose meaning depends on previously decoded context. The table must clarify the format grammar rather than hide it behind generic callbacks.
 
@@ -154,11 +133,11 @@ refExport_t R_GetAPI(refImport_t imp) { ri = imp; return re; }
 
 ## Unity source ownership
 
-Game libraries compile selected `.c` files into one unity translation unit. A function included from a shared implementation must have one owner in that unit even when a game needs different empty-data behavior. For example, SC2's `g_world.c` includes WC3's generic `routing.c`; its `CM_GetPathingFlagsAt()` already returns false when no pathmap is loaded, so `world_sc2.c` must not define a parallel stub with the same name.
+Game libraries compile selected `.c` files into one unity translation unit. A function included from a shared implementation must have one owner in that unit even when a game needs different empty-data behavior; do not define a parallel stub with the same name in a game file.
 
 ## Static utils in nearby headers
 
-Pure, reusable local helpers go in a small header as `static` functions (e.g., `sc2_utils.h`). Subsystem-owned helpers that touch globals stay in the `.c` file that owns that state. No dedicated header for a single tiny helper.
+Pure, reusable local helpers go in a small header as `static` functions (e.g., `games/warcraft-3/common/war3map_vertices.h`). Subsystem-owned helpers that touch globals stay in the `.c` file that owns that state. No dedicated header for a single tiny helper.
 
 ## flags & FLAG — implicit bool
 
@@ -172,8 +151,8 @@ if (ent->flags & EF_DEAD) return;
 A pointer and its element count are one unit, not two loose variables. Declare them with `ARRAY(type, name)`, then read the count and iterate through the macros — never touch `name##_count` directly:
 
 ```c
-typedef struct { ARRAY(wowVec3_t const, vertices); ARRAY(uint16_t const, indices); } chunks_t;
-// expands to: wowVec3_t const *vertices; uint32_t vertices_count; uint16_t const *indices; uint32_t indices_count;
+typedef struct { ARRAY(vec3_t const, vertices); ARRAY(uint16_t const, indices); } chunks_t;
+// expands to: vec3_t const *vertices; uint32_t vertices_count; uint16_t const *indices; uint32_t indices_count;
 
 FOR_EACH_ARRAY(uint16_t const, idx, chunks.indices)   // pointer loop
     draw_vertex(chunks.vertices[*idx]);
@@ -200,12 +179,12 @@ typedef enum { CLIENT_UI_GAME, CLIENT_UI_LOADING, CLIENT_UI_CINEMATIC } client_u
 
 `playerState_t.uiflags` bitmask controls which UI layers are visible. The server sets bits, the client checks them. No client-side game-mode `if` ladders, no hardcoded level names.
 
-## WoW UI: log once, keep going
+## UI: log once, keep going
 
 ```c
 static cstring_t last_missing = NULL;
 void warn_missing(cstring_t path) {
-    if (last_missing != path) { fprintf(stderr, "UIWow: missing %s\n", path); last_missing = path; }
+    if (last_missing != path) { fprintf(stderr, "UI: missing %s\n", path); last_missing = path; }
 }
 ```
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Open Realm — Open Source Game Engines</title>
+<title>Open Work Work — Open Source Warcraft III Engine</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 <style>
@@ -230,7 +230,7 @@
   .hero-screens {
     margin-top: 72px;
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-columns: 1fr;
     gap: 16px;
     border-radius: 12px;
     overflow: hidden;
@@ -320,7 +320,7 @@
   .games-header { margin-bottom: 52px; }
   .games-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: 1fr;
     gap: 24px;
   }
   .game-card {
@@ -348,8 +348,6 @@
     border-bottom: 1px solid var(--border);
   }
   .wc3-thumb { background: linear-gradient(135deg, #0d1a2e 0%, #1a2e0d 100%); }
-  .wow-thumb { background: linear-gradient(135deg, #1a0d2e 0%, #2e0d1a 100%); }
-  .sc2-thumb { background: linear-gradient(135deg, #0d1a1a 0%, #1a1a0d 100%); }
   .thumb-placeholder-icon { font-size: 3.5rem; opacity: 0.22; }
   .thumb-note {
     font-family: var(--font-mono);
@@ -725,7 +723,7 @@
 
   /* ── Responsive ──────────────────────────────────────────── */
   @media (max-width: 900px) {
-    .games-grid, .community-grid { grid-template-columns: 1fr 1fr; }
+    .community-grid { grid-template-columns: 1fr 1fr; }
     .hero-screens { grid-template-columns: 1fr; }
     .arch-inner { grid-template-columns: 1fr; }
     .downloads-banner { flex-direction: column; align-items: flex-start; }
@@ -751,7 +749,7 @@
   <div class="nav-inner">
     <a href="#" class="nav-logo">
       <div class="logo-mark">⬡</div>
-      Open Realm
+      Open Work Work
     </a>
     <ul class="nav-links">
       <li><a href="#games">Games</a></li>
@@ -759,7 +757,7 @@
       <li><a href="#news">News</a></li>
       <li><a href="#community">Community</a></li>
     </ul>
-    <a href="https://github.com/corepunch/open-realm" target="_blank" class="nav-github">
+    <a href="https://github.com/saschb2b/open-work-work" target="_blank" class="nav-github">
       <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       GitHub
     </a>
@@ -771,40 +769,30 @@
   <div class="wrap">
     <div class="hero-eyebrow">
       <span class="dot"></span>
-      Open Source · C + Lua · SDL2
+      Open Source · C · SDL2
     </div>
-    <h1>Relive the <span>Classics</span>,<br>Open Source.</h1>
+    <h1>Relive the <span>Classic</span>,<br>Open Source.</h1>
     <p class="hero-sub">
-      Open Realm reimplements legendary RTS and MMO engines from scratch —
-      Warcraft III, World of Warcraft, StarCraft II — with full source code
-      and native builds for every platform.
+      Open Work Work reimplements the Warcraft III engine from scratch,
+      with full source code and native builds for every platform.
+      It is a fork of OpenRealm.
     </p>
     <div class="hero-cta">
       <a href="#downloads" class="btn-primary">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
         Download Latest Build
       </a>
-      <a href="https://github.com/corepunch/open-realm" target="_blank" class="btn-ghost">
+      <a href="https://github.com/saschb2b/open-work-work" target="_blank" class="btn-ghost">
         View Source on GitHub
       </a>
     </div>
 
-    <!-- 3-up screenshot strip -->
+    <!-- Screenshot strip -->
     <div class="hero-screens">
       <div class="hero-screen-slot wc3-thumb">
         <span class="game-tag">Warcraft III</span>
         <div class="placeholder-icon">🗡️</div>
         <div class="placeholder-label">In-game screenshot — WC3 terrain / units render</div>
-      </div>
-      <div class="hero-screen-slot wow-thumb">
-        <span class="game-tag">WoW M2</span>
-        <div class="placeholder-icon">🌌</div>
-        <div class="placeholder-label">In-game screenshot — WoW character / world render</div>
-      </div>
-      <div class="hero-screen-slot sc2-thumb">
-        <span class="game-tag">StarCraft II</span>
-        <div class="placeholder-icon">🚀</div>
-        <div class="placeholder-label">In-game screenshot — SC2 unit / map render</div>
       </div>
     </div>
 
@@ -815,15 +803,15 @@
         <div class="stat-label">GitHub Stars</div>
       </div>
       <div class="stat-item">
-        <div class="stat-num">3</div>
-        <div class="stat-label">Game Engines</div>
+        <div class="stat-num">WC3</div>
+        <div class="stat-label">Target Game</div>
       </div>
       <div class="stat-item">
         <div class="stat-num" id="stat-commits">—</div>
         <div class="stat-label">Commits</div>
       </div>
       <div class="stat-item">
-        <div class="stat-num">C + Lua</div>
+        <div class="stat-num">C + SDL2</div>
         <div class="stat-label">Core Stack</div>
       </div>
     </div>
@@ -836,10 +824,10 @@
 <section class="games-section" id="games">
   <div class="wrap">
     <div class="games-header">
-      <div class="section-label">// Implementations</div>
-      <h2 class="section-heading">Three Worlds.<br>One Engine.</h2>
+      <div class="section-label">// Implementation</div>
+      <h2 class="section-heading">Warcraft III.<br>Rebuilt in C.</h2>
       <p class="section-desc">
-        Each implementation faithfully recreates the original asset pipeline —
+        The implementation faithfully recreates the original asset pipeline —
         loading real game files to render authentic visuals using modern OpenGL.
       </p>
     </div>
@@ -862,61 +850,9 @@
             <span class="tag">MDX</span>
             <span class="tag">MPQ</span>
             <span class="tag">OpenGL</span>
-            <span class="tag">Lua</span>
+            <span class="tag">JASS</span>
           </div>
-          <div class="download-btn" id="dl-wc3" onclick="downloadRelease('openwarcraft3', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download for macOS
-          </div>
-        </div>
-      </div>
-
-      <!-- WoW M2 -->
-      <div class="game-card">
-        <div class="game-card-thumb wow-thumb">
-          <div class="thumb-placeholder-icon">🌌</div>
-          <div class="thumb-note">
-            📸 Placeholder: WoW character render<br>
-            with cloth / armor geosets visible,<br>
-            or M2 model viewer screenshot
-          </div>
-        </div>
-        <div class="game-card-body">
-          <h3>World of Warcraft — M2</h3>
-          <p>Character model renderer with geoset toggling, outfit system, cloth sim, and texture blending layers.</p>
-          <div class="game-tags">
-            <span class="tag">M2</span>
-            <span class="tag">WDT/WMO</span>
-            <span class="tag">Geosets</span>
-            <span class="tag">GLSL</span>
-          </div>
-          <div class="download-btn" id="dl-wow" onclick="downloadRelease('open-realm', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            Download for macOS
-          </div>
-        </div>
-      </div>
-
-      <!-- StarCraft II -->
-      <div class="game-card">
-        <div class="game-card-thumb sc2-thumb">
-          <div class="thumb-placeholder-icon">🚀</div>
-          <div class="thumb-note">
-            📸 Placeholder: SC2 unit models<br>
-            or map doodad render,<br>
-            M3 viewer or in-game scene
-          </div>
-        </div>
-        <div class="game-card-body">
-          <h3>StarCraft II</h3>
-          <p>M3 model format support, CASC archive reading, node-based material system, doodad placement.</p>
-          <div class="game-tags">
-            <span class="tag">M3</span>
-            <span class="tag">CASC</span>
-            <span class="tag">Materials</span>
-            <span class="tag">C</span>
-          </div>
-          <div class="download-btn" id="dl-sc2" onclick="downloadRelease('open-realm', this)">
+          <div class="download-btn" id="dl-wc3" onclick="downloadRelease('open-work-work', this)">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Download for macOS
           </div>
@@ -938,13 +874,13 @@
         <p>Pre-built binaries for macOS (Apple Silicon + Intel), Linux, and Windows. All builds are CI-generated straight from the main branch on GitHub Releases.</p>
       </div>
       <div class="downloads-actions">
-        <a href="https://github.com/corepunch/open-realm/releases" target="_blank" class="platform-btn">
+        <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" class="platform-btn">
           <span class="platform-icon">🍎</span> macOS
         </a>
-        <a href="https://github.com/corepunch/open-realm/releases" target="_blank" class="platform-btn">
+        <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" class="platform-btn">
           <span class="platform-icon">🐧</span> Linux
         </a>
-        <a href="https://github.com/corepunch/open-realm/releases" target="_blank" class="platform-btn">
+        <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" class="platform-btn">
           <span class="platform-icon">🪟</span> Windows
         </a>
       </div>
@@ -962,18 +898,18 @@
         <div class="section-label">// Architecture</div>
         <h2 class="section-heading">Built for Hackers.</h2>
         <p class="section-desc">
-          Pure C core with a Lua scripting layer. No game engine abstractions —
+          Pure C core with an in-tree JASS VM for map scripts. No game engine abstractions —
           just SDL2, OpenGL, and direct asset format parsers.
           Designed to be read, forked, and understood.
         </p>
         <br />
         <p class="section-desc">
-          The renderer supports multiple file format families side-by-side:
-          MDX for Warcraft III, M2/WMO for WoW, M3 for StarCraft II.
-          Each shares a common OpenGL render pipeline and scene graph.
+          The renderer loads Warcraft III's MDX models, W3E terrain and BLP
+          textures straight from the original MPQ archives through one
+          OpenGL render pipeline.
         </p>
         <br />
-        <a href="https://github.com/corepunch/open-realm" target="_blank" class="btn-ghost" style="width:fit-content">
+        <a href="https://github.com/saschb2b/open-work-work" target="_blank" class="btn-ghost" style="width:fit-content">
           Browse Source →
         </a>
       </div>
@@ -982,28 +918,32 @@
         <div class="arch-code-block">
           <div class="code-bar">
             <div class="code-dots"><i></i><i></i><i></i></div>
-            <span>r_m2.c — M2 character renderer</span>
+            <span>r_mdx_load.c — MDX key-track loader</span>
           </div>
           <div class="code-body">
-<pre><span class="cm">// Determine visible geosets from outfit</span>
-<span class="kw">void</span> <span class="fn">M2_CharacterGeosetVisible</span>(
-    <span class="ty">struct m2_model_t</span> *model,
-    <span class="ty">struct outfit_t</span> *outfit
+<pre><span class="cm">// One allocation: header plus trailing keyframes</span>
+<span class="kw">void</span> <span class="fn">ReadKeyTrack</span>(<span class="ty">sizeBuf_t</span> *buffer,
+    <span class="ty">MODELKEYTRACKDATATYPE</span> dataType,
+    <span class="ty">mdxKeyTrack_t</span> **output
 ) {
-    <span class="kw">for</span> (<span class="ty">int</span> i = <span class="str">0</span>; i &lt; model-&gt;num_geosets; i++) {
-        <span class="ty">struct m2_geoset_t</span> *gs = 
-            &amp;model-&gt;geosets[i];
-        gs-&gt;visible = <span class="fn">outfit_has_geoset</span>(
-            outfit, gs-&gt;id
-        );
-    }
+    <span class="ty">uint32_t</span> keyframeCount = <span class="fn">MSG_ReadLong</span>(buffer);
+    <span class="ty">MODELKEYTRACKTYPE</span> keyTrackType = <span class="fn">MSG_ReadLong</span>(buffer);
+    <span class="ty">uint32_t</span> globalSeqId = <span class="fn">MSG_ReadLong</span>(buffer);
+    <span class="ty">uint32_t const</span> dataSize = keyframeCount *
+        <span class="fn">GetModelKeyFrameSize</span>(dataType, keyTrackType);
+    *output = ri.<span class="fn">MemAlloc</span>(<span class="kw">sizeof</span>(<span class="ty">mdxKeyTrack_t</span>) + dataSize);
+    (*output)-&gt;keyframeCount = keyframeCount;
+    (*output)-&gt;datatype = dataType;
+    (*output)-&gt;linetype = keyTrackType;
+    (*output)-&gt;globalSeqId = globalSeqId;
+    <span class="fn">MSG_Read</span>(buffer, (*output)-&gt;values, dataSize);
 }</pre>
           </div>
           <div class="code-placeholder">
             <p>
               📸 Code screenshot placeholder<br>
               e.g. render loop, MDX parser, or<br>
-              Lua binding snippet from your codebase
+              JASS native snippet from your codebase
             </p>
           </div>
         </div>
@@ -1022,7 +962,7 @@
         <div class="section-label">// GitHub Feed</div>
         <h2 class="section-heading">Latest Activity</h2>
       </div>
-      <a href="https://github.com/corepunch/open-realm/commits/main" target="_blank" class="btn-ghost" style="white-space:nowrap; font-size:0.82rem; padding: 8px 18px;">
+      <a href="https://github.com/saschb2b/open-work-work/commits/main" target="_blank" class="btn-ghost" style="white-space:nowrap; font-size:0.82rem; padding: 8px 18px;">
         All commits →
       </a>
     </div>
@@ -1040,7 +980,7 @@
     <div class="section-label">// Community</div>
     <h2 class="section-heading">Get Involved</h2>
     <p class="section-desc">
-      Open Realm is community-driven. Whether you're reversing file formats,
+      Open Work Work is community-driven. Whether you're reversing file formats,
       writing shaders, or just curious — there's a place for you.
     </p>
     <div class="community-grid">
@@ -1049,7 +989,7 @@
         <div class="card-icon">🐛</div>
         <h3>Issues & Bugs</h3>
         <p>Found a rendering glitch or a crash? File an issue on GitHub and help us track it down.</p>
-        <a href="https://github.com/corepunch/open-realm/issues" target="_blank" class="card-link">
+        <a href="https://github.com/saschb2b/open-work-work/issues" target="_blank" class="card-link">
           Open an issue →
         </a>
       </div>
@@ -1058,7 +998,7 @@
         <div class="card-icon">💬</div>
         <h3>Discussions</h3>
         <p>File format questions, render technique ideas, architecture proposals — GitHub Discussions is the place.</p>
-        <a href="https://github.com/corepunch/open-realm/discussions" target="_blank" class="card-link">
+        <a href="https://github.com/saschb2b/open-work-work/discussions" target="_blank" class="card-link">
           Join the discussion →
         </a>
       </div>
@@ -1066,8 +1006,8 @@
       <div class="community-card">
         <div class="card-icon">🔀</div>
         <h3>Pull Requests</h3>
-        <p>Want to add Diablo III support or improve the MDX parser? Fork the repo and send a PR.</p>
-        <a href="https://github.com/corepunch/open-realm/pulls" target="_blank" class="card-link">
+        <p>Want to improve the MDX parser or implement a missing JASS native? Fork the repo and send a PR.</p>
+        <a href="https://github.com/saschb2b/open-work-work/pulls" target="_blank" class="card-link">
           Contribute code →
         </a>
       </div>
@@ -1075,8 +1015,8 @@
       <div class="community-card">
         <div class="card-icon">📖</div>
         <h3>File Format Docs</h3>
-        <p>In-repo documentation on M2, MDX, WDT, M3 structures. A reference for anyone reversing Blizzard formats.</p>
-        <a href="https://github.com/corepunch/open-realm/tree/main/docs" target="_blank" class="card-link">
+        <p>In-repo documentation on MDX, MPQ, W3E, W3X and FDF structures. A reference for anyone reversing Warcraft III formats.</p>
+        <a href="https://github.com/saschb2b/open-work-work/tree/main/docs" target="_blank" class="card-link">
           Read the docs →
         </a>
       </div>
@@ -1085,7 +1025,7 @@
         <div class="card-icon">⭐</div>
         <h3>Star the Repo</h3>
         <p>If this project is useful to you, a GitHub star helps others find it and shows the project is alive.</p>
-        <a href="https://github.com/corepunch/open-realm" target="_blank" class="card-link">
+        <a href="https://github.com/saschb2b/open-work-work" target="_blank" class="card-link">
           Star on GitHub →
         </a>
       </div>
@@ -1094,7 +1034,7 @@
         <div class="card-icon">📡</div>
         <h3>Watch Releases</h3>
         <p>Subscribe to GitHub Release notifications and get pinged every time a new build drops.</p>
-        <a href="https://github.com/corepunch/open-realm/releases" target="_blank" class="card-link">
+        <a href="https://github.com/saschb2b/open-work-work/releases" target="_blank" class="card-link">
           Watch releases →
         </a>
       </div>
@@ -1107,12 +1047,12 @@
 <footer>
   <div class="wrap">
     <div class="footer-inner">
-      <div class="footer-logo">Open Realm</div>
+      <div class="footer-logo">Open Work Work</div>
       <ul class="footer-links">
-        <li><a href="https://github.com/corepunch/open-realm" target="_blank">GitHub</a></li>
-        <li><a href="https://github.com/corepunch/open-realm/releases" target="_blank">Releases</a></li>
-        <li><a href="https://github.com/corepunch/open-realm/issues" target="_blank">Issues</a></li>
-        <li><a href="https://github.com/corepunch/openwarcraft3" target="_blank">openwarcraft3</a></li>
+        <li><a href="https://github.com/saschb2b/open-work-work" target="_blank">GitHub</a></li>
+        <li><a href="https://github.com/saschb2b/open-work-work/releases" target="_blank">Releases</a></li>
+        <li><a href="https://github.com/saschb2b/open-work-work/issues" target="_blank">Issues</a></li>
+        <li><a href="https://github.com/corepunch/open-realm" target="_blank">OpenRealm (upstream)</a></li>
       </ul>
       <div class="footer-copy">Open source. No affiliation with Blizzard Entertainment.</div>
     </div>
@@ -1167,8 +1107,7 @@
 
 /* ── GitHub API ────────────────────────────────────────── */
 const REPOS = [
-  { owner: 'corepunch', name: 'open-realm' },
-  { owner: 'corepunch', name: 'openwarcraft3' }
+  { owner: 'saschb2b', name: 'open-work-work' }
 ];
 
 async function fetchCommits() {
@@ -1224,13 +1163,13 @@ async function fetchCommits() {
 
 async function fetchRepoStats() {
   try {
-    const res = await fetch('https://api.github.com/repos/corepunch/open-realm');
+    const res = await fetch('https://api.github.com/repos/saschb2b/open-work-work');
     if (!res.ok) return;
     const d = await res.json();
     document.getElementById('stat-stars').textContent = d.stargazers_count ?? '—';
 
     // commits: approximate via contributor stats or just show from commits list
-    const cRes = await fetch('https://api.github.com/repos/corepunch/open-realm/commits?per_page=1');
+    const cRes = await fetch('https://api.github.com/repos/saschb2b/open-work-work/commits?per_page=1');
     // GitHub puts total in Link header; skip for simplicity, just show last fetched
   } catch (_) {}
 }
@@ -1239,7 +1178,7 @@ async function downloadRelease(repo, btn) {
   btn.classList.add('loading');
   btn.textContent = 'Fetching release…';
   try {
-    const res = await fetch(`https://api.github.com/repos/corepunch/${repo}/releases/latest`);
+    const res = await fetch(`https://api.github.com/repos/saschb2b/${repo}/releases/latest`);
     if (!res.ok) throw new Error('No release');
     const d = await res.json();
     const macAsset = d.assets.find(a =>
@@ -1253,7 +1192,7 @@ async function downloadRelease(repo, btn) {
       btn.textContent = 'View release page';
     }
   } catch (e) {
-    window.open(`https://github.com/corepunch/${repo}/releases`, '_blank');
+    window.open(`https://github.com/saschb2b/${repo}/releases`, '_blank');
     btn.textContent = 'View releases on GitHub';
   }
   btn.classList.remove('loading');

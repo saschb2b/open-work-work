@@ -482,7 +482,7 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
         case FT_SEGMENTED_STATUSBAR: {
             /* NormalImage/HoverImage semantics: when the frame has no explicit
                size AND no anchors on either axis, it fills the parent rect
-               completely (SC2 button image fill-parent behaviour). */
+               completely (fill-parent button image behaviour). */
             bool has_x_anchor = frame->points.x[FPP_MIN].used || frame->points.x[FPP_MID].used || frame->points.x[FPP_MAX].used;
             bool has_y_anchor = frame->points.y[FPP_MIN].used || frame->points.y[FPP_MID].used || frame->points.y[FPP_MAX].used;
             bool no_explicit_size = frame->size.width == 0 && frame->size.height == 0;
@@ -551,7 +551,7 @@ static float scr_frame_abs_y(uint32_t idx) {
     return parent_y + off;
 }
 
-/* SC2 panels (CommandPanel, InfoPanel, etc.) often have only a Bottom anchor and
+/* Panels (CommandPanel, InfoPanel, etc.) can have only a Bottom anchor and
  * no explicit Height.  After wire parsing, for any FT_FRAME with size.height==0
  * and only pmax_y set, infer height from the max y-extent of all descendants. */
 static void SCR_InferContainerHeights(void) {

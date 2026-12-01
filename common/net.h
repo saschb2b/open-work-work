@@ -10,13 +10,9 @@
 #define BZ_XSTR(x) BZ_STR(x)
 #define BZ_STR(x) #x
 
-#ifdef WOW
-#define PORT_SERVER 27911
-#else
 #define PORT_SERVER 27910
-#endif
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 25 // v25 typed camera preference during signon; reject peers with the old input contract
+#define BZ_PROTOCOL_VERSION 26 // v26 Warcraft III-only fork: WoW temp entities removed, so TE_* values after TE_MISSILE shifted
 
 
 typedef struct entityState_s entityState_t;

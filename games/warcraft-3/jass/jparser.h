@@ -51,7 +51,6 @@ struct token {
 };
 
 token_t *JASS_ParseTokens(wordExtractor_t *p);
-token_t *GALAXY_ParseTokens(wordExtractor_t *p);
 void JASS_FreeTokens(token_t *tokens);
 
 #endif

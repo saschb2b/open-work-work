@@ -4,12 +4,7 @@
 #include "common/common.h"
 #include <SDL2/SDL.h>
 
-/* SoundEntries.dbc field layout (classic WoW, 29 fields, 116 bytes/record):
-   0=ID 1=type 2=name(string) 3-12=file[0..9](strings)
-   13-22=freq[0..9] 23=directoryBase(string) 24=volumeFloat
-   25=flags 26=minDistance 27=distanceCutoff 28=eaxdef 29=advancedID */
-#define SENTRY_FIELDS       29
-#define SENTRY_RECORD_SIZE  116
+/* Files per named sound kit (UISounds.slk FileNames lists). */
 #define SENTRY_MAX_FILES    10
 
 #define S_MAX_KITS          8192
@@ -71,7 +66,7 @@ typedef struct sHashNode_s {
 } sHashNode_t;
 
 typedef struct {
-    /* DBC kit table */
+    /* Named sound kits (UISounds.slk rows) */
     sSoundKit_t  kits[S_MAX_KITS];
     uint32_t        kit_count;
     sHashNode_t *hash_buckets[S_HASH_BUCKETS];
@@ -124,8 +119,7 @@ typedef struct {
     SDL_AudioDeviceID device;
     float             user_volume;
     bool              initialized;
-    uint8_t             *dbc_data;
-    void         *slk_rows;       /* UISounds.slk rows backing named kits when no SoundEntries.dbc exists */
+    void         *slk_rows;       /* UISounds.slk rows backing the named kits */
     uint32_t      slk_row_count;
 } sState_t;
 

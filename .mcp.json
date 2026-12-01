@@ -1,0 +1,11 @@
+{
+    "mcpServers": {
+        "open-work-work": {
+            "command": "python3",
+            "args": [
+                "-I",
+                "tools/oww_mcp.py"
+            ]
+        }
+    }
+}

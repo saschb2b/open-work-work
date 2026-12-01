@@ -140,23 +140,6 @@ float CM_DistanceToPathingFootprintFlags(struct edict_s const *target, vec2_t co
                                          uint8_t blocked_flags);
 box2_t CM_GetWorldBounds(void);
 
-/* WoW-only: all WorldSafeLocs entries for the current map.  Populated during
- * CM_LoadMap; null until a WoW map is loaded.  Callers must not free. */
-#ifdef WOW
-uint32_t CM_WowGetMapId(void);
-uint32_t CM_WowAreaAtPoint(float sx, float sy);
-uint32_t CM_WowGetAllSpawnCount(void);
-vec3_t const *CM_WowGetSpawnPos(uint32_t index);
-cstring_t CM_WowGetSpawnName(uint32_t index);
-cstring_t CM_WowAdtPath(int tile_x, int tile_y, string_t out, uint32_t out_size);
-float CM_WowFloorHeight(float x, float y, float ref_z, float step_up);
-bool CM_WowMoveBlocked(vec3_t const *from, vec3_t const *to);
-bool CM_WowRayTriangle(vec3_t const *start, vec3_t const *end, vec3_t const *a, vec3_t const *b, vec3_t const *c, float *fraction);
-#ifdef BZ_TESTS
-bool CM_WowTestBspRay(vec3_t const *start, vec3_t const *end, float *fraction);
-bool CM_WowTestWallRay(bool wall);
-#endif
-#endif
 void CM_BakeStaticObstacles(void);
 void CM_InvalidatePathCache(void);
 void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells);

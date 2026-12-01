@@ -327,8 +327,19 @@ TEST(commands, config_loader_reports_missing_files) {
     setup_command_tests();
 
     T_ASSERT(!Cvar_LoadConfig(Test_TempPath("config-path-test/missing.cfg")));
-    T_ASSERT(Cvar_LoadConfig("games/world-of-warcraft/share/config.cfg"));
-    Cbuf_Execute();
+    {
+        /* A private file keeps the shipped game config's cvars out of later tests. */
+        char path[MAX_PATHLEN];
+        FILE *f;
+        snprintf(path, sizeof(path), "%s", Test_TempPath("config-loader-present.cfg"));
+        f = fopen(path, "w");
+        T_ASSERT(f != NULL);
+        fputs("set test_config_loader_probe \"1\"\n", f);
+        fclose(f);
+        T_ASSERT(Cvar_LoadConfig(path));
+        Cbuf_Execute();
+        T_STREQ(Cvar_String("test_config_loader_probe", NULL), "1");
+    }
 }
 
 TEST(commands, share_authored_ui_assets_are_readable) {
@@ -802,14 +813,14 @@ TEST(video_modes, wc3_defaults_to_native_fullscreen_with_vid_mode_fallback) {
     T_STREQ(Cvar_String("cl_gamepad_start_tap_action", NULL), "cmd menu");
 }
 
-TEST(video_modes, wow_defaults_allow_explicit_override) {
+TEST(video_modes, shipped_defaults_allow_explicit_override) {
     cstring_t args[] = { "test_commands", "+set", "vid_mode", "0" };
 
     setup_command_tests();
     Cvar_Set("vid_mode", "0");
-    Cvar_LoadConfig("games/world-of-warcraft/share/config.cfg");
+    Cvar_LoadConfig("games/warcraft-3/share/config.cfg");
     Cbuf_Execute();
-    T_STREQ(Cvar_String("vid_mode", NULL), "2");
+    T_STREQ(Cvar_String("vid_mode", NULL), "4");
     COM_InitArgv(4, args);
     Cbuf_AddEarlyCommands(true);
     T_STREQ(Cvar_String("vid_mode", NULL), "0");

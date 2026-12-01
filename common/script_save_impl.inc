@@ -236,7 +236,7 @@ bool FS_ScriptSavePath(cstring_t name, string_t out, uint32_t out_size) {
     PATHSTR existing;
     if (!FS_ScriptWindowsDirectory(parent, true, existing)) return false;
     char path[MAX_PATHLEN];
-    snprintf(path, sizeof(path), "%s/%s", existing, leaf);
+    if (snprintf(path, sizeof(path), "%s/%s", existing, leaf) >= (int)sizeof(path)) return false;
     DWORD attr = GetFileAttributesA(path);
     if (attr != INVALID_FILE_ATTRIBUTES && ((attr & FILE_ATTRIBUTE_REPARSE_POINT) ||
                                              (attr & FILE_ATTRIBUTE_DIRECTORY))) return false;
@@ -302,7 +302,7 @@ bool FS_ScriptSaveExists(cstring_t name) {
 #else
     PATHSTR root, file;
     if (!FS_ScriptWindowsDirectory(parent, false, root)) return false;
-    snprintf(file, sizeof(file), "%s/%s", root, leaf);
+    if (snprintf(file, sizeof(file), "%s/%s", root, leaf) >= (int)sizeof(file)) return false;
     DWORD attr = GetFileAttributesA(file);
     return attr != INVALID_FILE_ATTRIBUTES && !(attr & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY));
 #endif
@@ -412,8 +412,9 @@ bool FS_ScriptRenameDirectory(cstring_t source, cstring_t target) {
 #else
     PATHSTR dir, from, to;
     if (!FS_ScriptWindowsDirectory("Blizzard", false, dir)) return false;
-    snprintf(from, sizeof(from), "%s/%s", dir, aLeaf);
-    snprintf(to, sizeof(to), "%s/%s", dir, bLeaf);
+    if (snprintf(from, sizeof(from), "%s/%s", dir, aLeaf) >= (int)sizeof(from) ||
+        snprintf(to, sizeof(to), "%s/%s", dir, bLeaf) >= (int)sizeof(to))
+        return false;
     DWORD attr = GetFileAttributesA(from);
     if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) ||
         (attr & FILE_ATTRIBUTE_REPARSE_POINT) || GetFileAttributesA(to) != INVALID_FILE_ATTRIBUTES) return false;

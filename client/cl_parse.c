@@ -515,7 +515,7 @@ void CL_ParseFrame(sizeBuf_t *msg) {
         FOR_LOOP(i, cl.num_active) cl.ents[cl.active_entities[i]].tint_valid = false;
         FOR_LOOP(i, tint_count) {
             uint32_t number = (uint16_t)MSG_ReadShort(msg);
-            color32_t color;
+            color32_t color = { 0 };
             MSG_Read(msg, &color, sizeof(color));
             if (number >= MAX_CLIENT_ENTITIES) continue;
             cl.ents[number].tint = color;
@@ -604,7 +604,7 @@ void CL_ParsePlayerInfo(sizeBuf_t *msg) {
  * next byte as a new message id, so server frames written outside a layer (no
  * svc_layout header) are never attributed to any layer and are silently dropped
  * as an unknown message.  The server must open a layer before writing frames
- * (see UI_WriteStart/UI_WriteEnd in games/world-of-warcraft/game/g_ui.c). */
+ * (see UI_WriteStart in games/warcraft-3/common/stb_fdf.h and its use in g_local.h). */
 void CL_ParseLayout(sizeBuf_t *msg) {
     uint32_t layer = MSG_ReadByte(msg);
     uint32_t payload_size = 0;

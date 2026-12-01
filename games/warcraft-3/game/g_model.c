@@ -40,116 +40,6 @@ static void ConvertMDLXAnimationName(animation_t *seq) {
     seq->syncpoint = fnv1a32(buffer);
 }
 
-/* ---- MD34 (StarCraft II / SC2 M3) ---- */
-
-typedef struct {
-    uint32_t nEntries;
-    uint32_t offset;
-    uint32_t flags;
-} md34Reference_t;
-
-struct md33Header {
-    uint32_t ofsRefs;
-    uint32_t nRefs;
-    md34Reference_t MODL;
-};
-
-struct md34ReferenceEntry {
-    uint32_t id;
-    uint32_t offset;
-    uint32_t nEntries;
-    uint32_t version;
-};
-
-struct md34BoundingSphere {
-    vec3_t min;
-    vec3_t max;
-    float radius;
-};
-
-struct md34NameRef {
-    uint32_t nEntries;
-    uint32_t ref;
-    uint32_t flags;
-};
-
-struct md34Sequence {
-    uint32_t unknown[2];
-    struct md34NameRef name;
-    uint32_t interval[2];
-    float movementSpeed;
-    uint32_t flags;
-    uint32_t frequency;
-    int32_t unk[3];
-    int32_t unk2;
-    struct md34BoundingSphere boundingSphere;
-    int32_t d5[3];
-};
-
-static uint8_t const *ModelDataAt(uint8_t const *data, uint32_t data_size, uint32_t offset, uint32_t size) {
-    if (!data || offset > data_size || size > data_size - offset)
-        return NULL;
-    return data + offset;
-}
-
-static int compare_animation_name(void const *a, void const *b) {
-    return strcmp(((animation_t const *)a)->name, ((animation_t const *)b)->name);
-}
-
-static animation_t *LoadModelMD34(uint8_t const *data, uint32_t data_size, uint32_t *out_count) {
-    struct md33Header const *hdr = (struct md33Header const *)ModelDataAt(data, data_size, 4, sizeof(*hdr));
-    struct md34ReferenceEntry const *ent;
-
-    animation_t *animations = NULL;
-    uint32_t num = 0;
-
-    if (!hdr) {
-        *out_count = 0;
-        return NULL;
-    }
-    ent = (struct md34ReferenceEntry const *)ModelDataAt(data, data_size, hdr->ofsRefs,
-        sizeof(struct md34ReferenceEntry) * hdr->nRefs);
-    if (!ent) {
-        *out_count = 0;
-        return NULL;
-    }
-
-    FOR_LOOP(i, hdr->nRefs) {
-        struct md34ReferenceEntry const *re = ent + i;
-        if (re->id != MAKEFOURCC('S','Q','E','S'))
-            continue;
-        struct md34Sequence const *seq = (struct md34Sequence const *)ModelDataAt(data, data_size, re->offset,
-            re->nEntries * sizeof(struct md34Sequence));
-        if (!seq)
-            continue;
-        animations = gi.MemAlloc(sizeof(animation_t) * re->nEntries);
-        memset(animations, 0, sizeof(animation_t) * re->nEntries);
-        num = re->nEntries;
-        uint32_t startanim = 0;
-        FOR_LOOP(j, re->nEntries) {
-            struct md34Sequence const *src = seq + j;
-            char const *name = src->name.ref < hdr->nRefs
-                ? (char const *)ModelDataAt(data, data_size, ent[src->name.ref].offset, src->name.nEntries)
-                : NULL;
-            animation_t *dest = animations + j;
-            if (name) {
-                uint32_t name_len = MIN(src->name.nEntries, sizeof(dest->name) - 1);
-                memcpy(dest->name, name, name_len);
-            }
-            dest->interval[0] = startanim + src->interval[0];
-            dest->interval[1] = startanim + src->interval[1];
-            startanim += src->interval[1];
-        }
-        qsort(animations, num, sizeof(animation_t), compare_animation_name);
-        FOR_LOOP(j, num) {
-            ConvertMDLXAnimationName(animations + j);
-        }
-        break;
-    }
-    *out_count = num;
-    return animations;
-}
-
 /* ---- MDLX (Warcraft III) ---- */
 
 static animation_t *LoadModelMDLX(uint8_t const *data, uint32_t data_size, uint32_t *out_count) {
@@ -286,9 +176,6 @@ static g_cmodel_t *LoadModel(cstring_t filename) {
     switch (fileheader) {
         case ID_MDLX:
             model->animations = LoadModelMDLX(data, data_size, &model->num_animations);
-            break;
-        case ID_43DM:
-            model->animations = LoadModelMD34(data, data_size, &model->num_animations);
             break;
         default:
             break;

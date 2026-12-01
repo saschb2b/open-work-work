@@ -1,6 +1,5 @@
 # Contributing
 
-For repository webhook formatting and local payload checks, see [Discord notifications](docs/discord-notifications.md).
 For release publication and artifact verification, see [GitHub Releases](docs/releasing.md).
 
 ## Developer Documentation
@@ -48,9 +47,9 @@ Documentation-only changes need text, relative-link, and `git diff --check` vali
 
 ## Test Fixtures and MPQ Assets
 
-- Tests must not depend on a developer's local Warcraft III data or `War3.mpq`. Add game-specific archive fixtures under `games/<game>/tests/resources-src`; Warcraft III packs `games/warcraft-3/tests/resources-src` into the generated `build/tests/tests.mpq` through `make test-assets`, and tests should read from that fixture MPQ instead.
+- Tests must not depend on a developer's local Warcraft III data or `War3.mpq`. Add archive fixtures under `games/warcraft-3/tests/resources-src`; `make test-assets` packs that tree into the generated `build/tests/tests.mpq`, and tests should read from that fixture MPQ instead.
 - Tests must not read from ignored local extraction folders such as `data/fdf` or `data/Warcraft III`. If a Warcraft III test needs FDF, map, texture, model, or other archive content, copy the minimal fixture into `games/warcraft-3/tests/resources-src`, add it to `build/tests/tests.mpq`, and read it from that generated archive.
-- When a test fixture intentionally replaces an actual game archive file with custom content, use the same archive path and filename as the real game file. Do not invent project-specific replacement names for files that are meant to stand in for game files; keep the name WoW/Warcraft-style and make only the contents custom.
+- When a test fixture intentionally replaces an actual game archive file with custom content, use the same archive path and filename as the real game file. Do not invent project-specific replacement names for files that are meant to stand in for game files; keep the Warcraft-style name and make only the contents custom.
 
 ## Test Framework
 
@@ -76,7 +75,7 @@ Warcraft III tests share `alloc_test_unit()` from `games/warcraft-3/game/tests/t
 
 Assertion failures always include `__FILE__` and `__LINE__`. Under GitHub Actions, the runner also emits a workflow error annotation so failures are clickable at the originating source line.
 
-`make test` also writes one JUnit XML report per `shared/test.h` suite invocation under `build/tests/junit/`. The test runner enables the same output for direct runs when `TEST_JUNIT=/path/to/report.xml` is set; `TEST_JUNIT_SUITE=name` optionally overrides the `<testsuite>` name. Reports are separate per executable/in-engine mode so parallel `TEST_JOBS` runs never share a writable XML file. Shell-only checks such as `test-jass-build` continue to report through their process exit status and console output. The `CI` workflow uploads the raw reports as the `junit-test-results` artifact. A separate `workflow_run` workflow downloads that artifact and publishes the `OpenRealm Unit Tests` GitHub Check against the tested commit. Keeping publication separate allows fork pull requests to receive a real Check without granting the untrusted test workflow a write-capable token; the privileged report workflow must not check out or execute pull-request code. The artifact upload, cross-run download, and JUnit publisher actions used by this path are pinned to immutable commit SHAs.
+`make test` also writes one JUnit XML report per `shared/test.h` suite invocation under `build/tests/junit/`. The test runner enables the same output for direct runs when `TEST_JUNIT=/path/to/report.xml` is set; `TEST_JUNIT_SUITE=name` optionally overrides the `<testsuite>` name. Reports are separate per executable/in-engine mode so parallel `TEST_JOBS` runs never share a writable XML file. Shell-only checks such as `test-jass-build` continue to report through their process exit status and console output. The `test` job in [ci.yml](.github/workflows/ci.yml) uploads the raw reports as the `junit` artifact.
 
 Tests that write files (saves, progress files, scratch homes) must use `Test_TempPath("name")` from
 `shared/test.h` instead of fixed `/tmp/...` or working-directory paths. It returns
@@ -98,7 +97,7 @@ Every field or flag added to `entityState_t` travels over the network via `MSG_W
 Write a round-trip test whenever you add a new field, flag, or packed value to confirm the serialization contract:
 
 ```c
-TEST(wow_appearance, entity_delta_preserves_my_flag) {
+TEST(net, entity_delta_preserves_my_flag) {
     uint8_t buf[256];
     sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
     entityState_t from = { 0 }, to = { .number = 9, .model = 3, .flags = EF_MY_FLAG }, out = { 0 };
@@ -119,50 +118,42 @@ Key points:
 - Set `from` to all-zero and `to` to only the fields under test so the delta is minimal.
 - Always set a non-zero `model` alongside new fields — a zero-model entity may be skipped by the delta encoder.
 - Reset `sb.readcount = 0` between write and read; `make_msg_buf` is defined in the same test file.
-- These tests live in `games/world-of-warcraft/tests/test_wow_appearance.c` for WoW entity fields.
+- Engine field tests live in `tests/test_net.c`; WC3 snapshot flag tests live in `games/warcraft-3/tests/test_server_net.c`.
 - After verifying network survival, test the game-logic side separately (see below).
 
 ### Unit Behaviour Tests via `CustomizeEntity`
 
-Server-side per-client state filtering happens in `Wow_CustomizeEntity` (called via `game->CustomizeEntity`).
+Server-side per-client state filtering happens in WC3's `G_CustomizeEntity` (exported as `globals.CustomizeEntity`).
 Test that function by driving game state, calling it with a copied `entityState_t`, and asserting the resulting flags:
 
 ```c
-TEST(wow_game, my_feature_sets_correct_flags) {
-    struct game_export *game = init_game();
-    entityState_t state;
-    edict_t *npc = /* find or spawn the entity */;
+TEST(wc3_api, my_feature_sets_correct_flags) {
+    entityState_t state = { .number = 7, .model = 11 };
+    edict_t ent = { 0 };
 
     /* Drive the entity into the desired server state here */
 
-    state = npc->s;
-    game->CustomizeEntity(0, npc, &state);   /* player 0 */
+    globals.CustomizeEntity(3, &ent, &state);   /* player 3 */
     T_ASSERT(state.flags & EF_MY_FLAG);
     T_ASSERT(!(state.flags & EF_OTHER_FLAG));
-
-    if (game->Shutdown) game->Shutdown();
 }
 ```
 
 Key points:
-- `CustomizeEntity` receives a *copy* of `npc->s` and mutates it; `npc->s` is unchanged.
-- Call it once per logical state transition (e.g. before quest accept, after quest accept) to test each branch.
-- Combine with `wow_clients[player].selected_entity` changes to test visibility gating.
-- These tests live in `games/world-of-warcraft/tests/test_wow_game.c`.
+- `CustomizeEntity` receives a *copy* of the entity state and mutates it; the edict's own `s` is unchanged.
+- Call it once per logical state transition to test each branch.
+- Change the recipient player argument to test visibility gating.
+- These tests live in `games/warcraft-3/game/tests/t_api.c` (`wc3_api.customize_entity_*`).
 
 ## Build and Linking
 
-The Linux CI build and test jobs use `ghcr.io/corepunch/open-realm-ci:ubuntu-24.04`, built from
-`.github/docker/ci/Dockerfile`. Keep Linux build dependencies in that Dockerfile rather than installing them in each job or relying
-on software preinstalled on the GitHub-hosted runner. The `prepare-linux-image` job checks only that Dockerfile: when it changes on
-`main`, CI builds and publishes the replacement image before the Linux test/build jobs start; ordinary commits reuse the existing
-image without running APT. Pull requests that change the Dockerfile build a local candidate and run the Linux tests/build inside it,
-but do not publish it. `.github/workflows/ci-image-refresh.yml` also rebuilds the published image once per day with `--pull --no-cache`
-so unchanged Dockerfiles still pick up current Ubuntu base and APT security updates; it can also be run manually. The same published
-image is used for the Linux release build. `--no-install-recommends` keeps optional packages out, and deleting `/var/lib/apt/lists`
-keeps the published image smaller. The isolated Ubuntu image also avoids host APT
-repository failures such as CI #1487. The Flatpak release path uses Flathub's matching `freedesktop-25.08` build image instead of
-installing Flatpak tooling with APT on the runner.
+[ci.yml](.github/workflows/ci.yml) runs on every push to `main` or `dev` and on every pull request. Its jobs are `scripts`
+(shellcheck and actionlint), `lint` (`make lint`), `test` (a `WERROR=1` build and `make test` on ubuntu-24.04) and `windows`
+(an MSYS2 release build). The Linux CI jobs and the Linux job in [release.yml](.github/workflows/release.yml) install exactly the
+Ubuntu 24.04 packages listed in `tools/ci/apt-packages.txt` with `--no-install-recommends`. Keep Linux build dependencies in that
+file rather than installing them in individual jobs or relying on software preinstalled on the GitHub-hosted runner.
+`tools/ci/Dockerfile` bakes the same list into a local image (`docker build -f tools/ci/Dockerfile -t open-work-work-ci .`), so a
+container build matches CI. No CI image is published.
 
 - Never add `DYLIB_LOOKUP := -Wl,-undefined,dynamic_lookup` or otherwise rely on `-Wl,-undefined,dynamic_lookup` in this repository.
 - If a target has unresolved symbols, fix the dependency graph or shared implementation instead of weakening the linker contract.

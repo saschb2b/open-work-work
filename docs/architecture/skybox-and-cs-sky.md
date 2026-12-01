@@ -100,10 +100,8 @@ WC3 supplies a normal model through its own game module.
 
 - Warcraft III W3I stores `mainGroundType` and, in newer formats, `lightEnvironmentTileset`; neither is an authoritative sky-model
   path.
-- StarCraft II fixtures and the current lighting parser expose no equivalent `CS_SKY` model contract.
-- Classic WoW WDT/ADT data in this repository has no current per-map producer for `CS_SKY`.
 
-Do not publish guessed paths for those games. Add a producer only when its game data establishes an authoritative asset mapping.
+Do not publish guessed paths. Add a producer only when game data establishes an authoritative asset mapping.
 
 ## Verification
 

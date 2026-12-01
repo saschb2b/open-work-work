@@ -12,16 +12,19 @@ else
   controlfolder="/roms/ports/PortMaster"
 fi
 
-source $controlfolder/control.txt # We source the control.txt file contents here
+# shellcheck source=/dev/null
+source "$controlfolder/control.txt" # We source the control.txt file contents here
 # The $ESUDO, $directory, $param_device and necessary sdl configuration controller configurations will be sourced from the control.txt file shown [here]
 
 # We source custom mod files from the portmaster folder example mod_jelos.txt which containts pipewire fixes
+# shellcheck source=/dev/null
 [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
 
 # We pull the controller configs like the correct SDL2 Gamecontrollerdb GUID from the get_controls function from the control.txt file here
 get_controls
 
 # We switch to the port's directory location below & set the variable for the gamedir and a configuration dir  easier handling below
+# shellcheck disable=SC2154 # $directory and $sdl_controllerconfig come from control.txt
 GAMEDIR=/$directory/ports/open-realm-wc3/
 CONFDIR="$GAMEDIR/conf/"
 
@@ -29,10 +32,10 @@ CONFDIR="$GAMEDIR/conf/"
 mkdir -p "$GAMEDIR/conf"
 
 # Switch to the game directory
-cd $GAMEDIR
+cd "$GAMEDIR" || exit 1
 
 # Log the execution of the script, the script overwrites itself on each launch
-> "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
+: > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
 # Some ports like to create save files or settings files in the user's home folder or other locations. We map these config folders so we can either preconfigure games and or have the savefiles in one place. I
 # You can either use XDG variables to redirect the Ports to our gamefolder if the port supports it:
@@ -50,6 +53,7 @@ export LD_LIBRARY_PATH="$GAMEDIR/libs.${DEVICE_ARCH}:$LD_LIBRARY_PATH"
 export LD_LIBRARY_PATH="$GAMEDIR/ffmpeg.${DEVICE_ARCH}:$LD_LIBRARY_PATH"
 
 # Provide appropriate controller configuration if it recognizes SDL controller input
+# shellcheck disable=SC2154
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 
 # If a port uses GL4ES (libgl.so.1) a folder named gl4es.aarch64 etc. needs to be created with the libgl.so.1 file in it. This makes sure that each cfw and device get the correct GL4ES export.
@@ -329,7 +333,6 @@ fi
 # For a proper documentation how gptokeyb works: [Link](https://github.com/PortsMaster/gptokeyb)
 # $GPTOKEYB "openwarcraft3.${DEVICE_ARCH}" -c "$GAMEDIR/open-realm.gptk" &
 #$GPTOKEYB2 -1 "openwarcraft3.${DEVICE_ARCH}" -c "$GAMEDIR/openrealm-wc3.gptk2.ini" >/dev/null &
-#$GPTOKEYB2 -1 "openwow.${DEVICE_ARCH}" -c "$GAMEDIR/openrealm.gptk2.ini" >/dev/null &
 
 # Do some platform specific stuff right before the port is launched but after GPTOKEYB is run.
 pm_platform_helper "$GAMEDIR/openwarcraft3.${DEVICE_ARCH}"

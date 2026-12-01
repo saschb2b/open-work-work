@@ -1,27 +1,7 @@
 # Parity harness
 
 Tools for launching maps and keeping the reimplementation visually faithful to
-the original games, including rendering regression checks.
-
-## StarCraft II map picker
-
-`sc2.sh` uses the same terminal picker as Warcraft III. Its catalog is built from
-installed `.SC2Maps` archive listfiles and loose `.SC2Map` directories. Display
-names come from the map's `DocInfo/Name` game string.
-
-```bash
-make mpqtool opensc2
-SC2DATA=data/StarCraft2 tools/parity/sc2.sh --list
-SC2DATA=data/StarCraft2 tools/parity/sc2.sh --select
-SC2DATA=data/StarCraft2 tools/parity/sc2.sh --map=traynor01
-SC2DATA=data/StarCraft2 SC2_DRY_RUN=1 tools/parity/sc2.sh --map=traynor01
-make test-sc2-parity
-```
-
-`--refresh` rebuilds `build/parity/sc2-maps.json`. `SC2_BINARY` selects another
-OpenRealm binary and `SC2_PARITY_LOGS` selects the log directory. Loose
-`.SC2Map` and `.SC2Components` maps below `SC2DATA` are included. See the
-[SC2 map picker contract](../../docs/games/starcraft-2/map-picker.md).
+the original game, including rendering regression checks.
 
 ## Linux retail comparison with Wine
 

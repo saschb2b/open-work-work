@@ -193,7 +193,6 @@ enum {
     FLAG(RF_HOVERED, 14),
     FLAG(RF_ORTHO_CAMERA, 15), /* HUD model: use orthographic camera (console chrome) */
     FLAG(RF_GROUND_EFFECT, 15),
-    FLAG(RF_MOUNTED, 16),      /* riding a mount; overhead name resolves to the mounted attachment */
     FLAG(RF_HAS_QUEST, 17),    /* show overhead "?" sprite */
     FLAG(RF_QUEST_COMPLETE, 18), /* tint "?" sprite yellow */
     FLAG(RF_NOT_SELECTABLE, 19), /* render normally but exclude from world hit/box selection */
@@ -213,7 +212,6 @@ enum {
     FLAG(EF_GROUND_ANCHOR, 0),
     FLAG(EF_FOW_BLOCKER, 1),
     FLAG(EF_FOW_REVEALER, 2),
-    FLAG(EF_MOUNTED, 3),        /* WoW: entity is riding a mount */
     FLAG(EF_HAS_QUEST, 4),      /* entity has a quest in progress — show "?" sprite */
     FLAG(EF_QUEST_COMPLETE, 5), /* quest is ready to turn in — tint "?" yellow */
     FLAG(EF_HOSTILE, 6),        /* hostile relationship to this snapshot recipient */
@@ -761,9 +759,6 @@ typedef struct entityState_s {
         struct { vec2_t origin2; float z; };
     };
     float angle; /* Canonical actor heading, radians. */
-#ifdef WOW
-    vec3_t rotation; /* Raw placement Euler degrees; preserve the wire layout and decode in the game pose hook. */
-#endif
     float scale;
     float radius;
     float collision;    /* gameplay collision radius when a client preview must mirror occupancy */
@@ -787,10 +782,6 @@ typedef struct entityState_s {
     uint16_t pathing_height;  /* authored cursor/building pathing texture height in 32-unit cells */
     uint32_t pathing_preview;  /* low16 ignore entity, bits16..23 prevented predicates, bits24..31 required predicates */
     uint32_t splat;
-#ifdef WOW
-    uint32_t appearance;
-    uint32_t equipment;
-#endif
 #ifndef USE_SHADOWMAPS
     uint32_t shadow;
     uint32_t shadow_rect;
@@ -822,75 +813,6 @@ static inline uint8_t EntityPathingPreviewRequired(uint32_t preview) {
     return (uint8_t)((preview >> 24) & 0xffu);
 }
 
-#ifdef WOW
-typedef struct wowAppearance_s {
-    uint8_t skinColorID;
-    uint8_t faceID;
-    uint8_t hairStyleID;
-    uint8_t hairColorID;
-    uint8_t facialHairStyleID;
-    uint8_t classID;
-    uint8_t flags;
-} wowAppearance_t;
-
-typedef struct wowEquipment_s {
-    uint8_t upperBodyItem;
-    uint8_t lowerBodyItem;
-    uint8_t handItem;
-    uint8_t footItem;
-} wowEquipment_t;
-
-static inline uint32_t Wow_PackAppearance(uint8_t skinColorID,
-                                       uint8_t faceID,
-                                       uint8_t hairStyleID,
-                                       uint8_t hairColorID,
-                                       uint8_t facialHairStyleID,
-                                       uint8_t classID,
-                                       uint8_t flags) {
-    return ((uint32_t)(skinColorID & 0x1f)) |
-           ((uint32_t)(faceID & 0x0f) << 5) |
-           ((uint32_t)(hairStyleID & 0x1f) << 10) |
-           ((uint32_t)(hairColorID & 0x0f) << 15) |
-           ((uint32_t)(facialHairStyleID & 0x0f) << 19) |
-           ((uint32_t)(facialHairStyleID & 0x10) << 5) |
-           ((uint32_t)(classID & 0x0f) << 23) |
-           ((uint32_t)(flags & 0x1f) << 27);
-}
-
-static inline wowAppearance_t Wow_UnpackAppearance(uint32_t appearance) {
-    wowAppearance_t unpacked = {
-        .skinColorID = (uint8_t)(appearance & 0x1f),
-        .faceID = (uint8_t)((appearance >> 5) & 0x0f),
-        .hairStyleID = (uint8_t)((appearance >> 10) & 0x1f),
-        .hairColorID = (uint8_t)((appearance >> 15) & 0x0f),
-        /* Classic face IDs stop at 14, so its spare fifth bit carries facial-feature ID bit 4. */
-        .facialHairStyleID = (uint8_t)(((appearance >> 19) & 0x0f) | ((appearance >> 5) & 0x10)),
-        .classID = (uint8_t)((appearance >> 23) & 0x0f),
-        .flags = (uint8_t)((appearance >> 27) & 0x1f),
-    };
-    return unpacked;
-}
-
-static inline uint32_t Wow_PackEquipment(uint8_t upperBodyItem,
-                                      uint8_t lowerBodyItem,
-                                      uint8_t handItem,
-                                      uint8_t footItem) {
-    return ((uint32_t)upperBodyItem) |
-           ((uint32_t)lowerBodyItem << 8) |
-           ((uint32_t)handItem << 16) |
-           ((uint32_t)footItem << 24);
-}
-
-static inline wowEquipment_t Wow_UnpackEquipment(uint32_t equipment) {
-    wowEquipment_t unpacked = {
-        .upperBodyItem = (uint8_t)(equipment & 0xff),
-        .lowerBodyItem = (uint8_t)((equipment >> 8) & 0xff),
-        .handItem = (uint8_t)((equipment >> 16) & 0xff),
-        .footItem = (uint8_t)((equipment >> 24) & 0xff),
-    };
-    return unpacked;
-}
-#endif
 
 #define SHADOW_RECT_STEP 4.0f
 
@@ -945,7 +867,7 @@ typedef struct {
  * The client resolves it (common/ui_canvas.h), the renderer projects it, the game authors chrome per class. */
 typedef enum {
     UI_CANVAS_STRETCH,       // authored scene fills the window at any aspect; classic WC3 without widescreen chrome
-    UI_CANVAS_EXPAND,        // scene widens with the window aspect and the HUD root is the whole scene; SC2 and WoW
+    UI_CANVAS_EXPAND,        // scene widens with the window aspect and the HUD root is the whole scene
     UI_CANVAS_EXPAND_CENTER, // scene widens, the authored 4:3 HUD root stays centered, extension chrome fills the sides
 } UICANVASPOLICY;
 
@@ -970,8 +892,6 @@ typedef enum {
     TE_BLOOD,
     TE_MOVE_CONFIRMATION,
     TE_MISSILE,
-    TE_FIREBOLT_IMPACT,    /* WoW: fire explosion — payload: POSITION, model int16_t */
-    TE_FROSTBOLT_IMPACT,   /* WoW: frost burst — payload: POSITION, model int16_t */
     TE_ATTACK_CONFIRMATION,
     /* Generic server-selected world text. Payload: POSITION, STRING, RGBA int32_t,
      * font int16_t, lifetime int32_t ms, fade-start int32_t ms, velocity float/float px/s. */

@@ -369,8 +369,7 @@ retail target reference and JASS Z-offset) and always sends `znear`/`zfar` with
 `games/warcraft-3/common/ui_constants.h`). `CL_GameDefaultCamera` uses that
 same set. The client copies that vec3 into the camera sample; it does not keep a
 previous clip or invent 100/5000. It does not rebuild Z from the heightmap.
-`viewangles` travel on the player snapshot; camera target bounds do not. Unused
-WoW map metadata is carried by one map-info configstring. Do not add a WC3-only
+`viewangles` travel on the player snapshot; camera target bounds do not. Do not add a WC3-only
 `camera_render` field. Retain the existing cinematic cleanup tests because all
 of this camera state is client-visible. Camera JASS regression tests run against
 the deliberately minimal `games/warcraft-3/tests/resources-src/Scripts/common.j`;

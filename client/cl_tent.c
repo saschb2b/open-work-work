@@ -1,12 +1,10 @@
 #include "client.h"
 
 #define MAX_MISSILES 64
-#define MAX_SPELL_IMPACTS 32
 #define MAX_FLOATING_TEXTS 128     /* entries; fits 100 WC3 tags plus transient labels without dropping script text */
 #define MAX_ENTITY_INDICATORS 32     /* entries; repeated calls for one entity reuse its slot */
 #define ENTITY_INDICATOR_LOOKUP_SIZE 64 /* power-of-two, at most half filled */
 #define FLOATING_TEXT_CAPACITY 128 /* bytes including terminator; JASS texttags can contain full labels */
-#define SPELL_IMPACT_LIFETIME 800  /* ms — one-shot birth animation duration */
 #define ENTITY_INDICATOR_LIFETIME 1000 /* ms — retail AddIndicator flashes twice */
 #define ENTITY_INDICATOR_PERIOD 500    /* ms per flash cycle */
 #define ENTITY_INDICATOR_ON_TIME 250   /* ms visible at the start of each cycle */
@@ -32,13 +30,6 @@ typedef struct {
     uint32_t killtime;
 } missile_t;
 
-typedef struct {
-    bool active;
-    vec3_t origin;
-    uint32_t model;       /* configstring model index */
-    uint32_t starttime;
-    uint32_t lifetime;    /* ms */
-} spellImpact_t;
 
 typedef struct {
     bool active;
@@ -67,7 +58,6 @@ typedef struct {
 
 struct {
     missile_t missiles[MAX_MISSILES];
-    spellImpact_t impacts[MAX_SPELL_IMPACTS];
     entityIndicator_t indicators[MAX_ENTITY_INDICATORS];
     floatingText_t texts[MAX_FLOATING_TEXTS];
 } tents = { 0 };
@@ -118,16 +108,6 @@ static void CL_BuildIndicatorLookup(void) {
 
 moveConfirmation_t cl_confs[MAX_CONFIRMATION_OBJECTS] = { 0 };
 uint32_t cl_confcounter = 0;
-
-/* Keep impact bursts bounded; overwrite the oldest only when every slot is active. */
-static spellImpact_t *CL_AllocSpellImpact(void) {
-    spellImpact_t *oldest = &tents.impacts[0];
-    FOR_LOOP(i, MAX_SPELL_IMPACTS) {
-        if (!tents.impacts[i].active) return &tents.impacts[i];
-        if (tents.impacts[i].starttime < oldest->starttime) oldest = &tents.impacts[i];
-    }
-    return oldest;
-}
 
 /* Transient labels are presentation-only. If a pathological burst fills the
  * bounded pool, replacing the oldest label avoids unbounded client memory. */
@@ -198,17 +178,6 @@ void CL_ParseTEnt(sizeBuf_t *msg) {
             missile->angle = MSG_ReadAngle(msg);
             missile->starttime = cl.time;
             missile->type = MISSILE_NORMAL;
-            break;
-        case TE_FIREBOLT_IMPACT:
-        case TE_FROSTBOLT_IMPACT:
-            {
-                spellImpact_t *imp = CL_AllocSpellImpact();
-                MSG_ReadPos(msg, &imp->origin);
-                imp->model     = MSG_ReadShort(msg);
-                imp->starttime = cl.time;
-                imp->lifetime  = SPELL_IMPACT_LIFETIME;
-                imp->active    = true;
-            }
             break;
         case TE_ENTITY_INDICATOR:
             {
@@ -398,24 +367,6 @@ void CL_AddMissiles(void) {
     }
 }
 
-
-static void CL_AddSpellImpacts(void) {
-    FOR_LOOP(i, MAX_SPELL_IMPACTS) {
-        spellImpact_t *imp = &tents.impacts[i];
-        if (!imp->active) continue;
-        uint32_t age = cl.time - imp->starttime;
-        if (age >= imp->lifetime) { imp->active = false; continue; }
-        renderEntity_t ent;
-        memset(&ent, 0, sizeof(ent));
-        ent.origin    = imp->origin;
-        ent.scale     = 1.0f;
-        ent.frame     = age;
-        ent.oldframe  = age;
-        ent.model     = cl.models[imp->model];
-        ent.flags     = RF_GROUND_ANCHOR | RF_NO_SHADOW | RF_NO_FOGOFWAR;
-        V_AddEntity(&ent);
-    }
-}
 
 /* Draw generic world labels after the 3D frame so they remain presentation
  * overlays while still projecting from a stable world-space spawn point. */
@@ -825,5 +776,4 @@ void CL_ClearTEnts(void) {
 void CL_AddTEnts(void) {
     CL_AddConfirmations();
     CL_AddMissiles();
-    CL_AddSpellImpacts();
 }

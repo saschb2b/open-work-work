@@ -31,7 +31,7 @@ Compilation uses a sizing pass, so declarations are not limited to a fixed
 
 ```sh
 make -j4 test-gl-shader test-renderer-model test-renderer-shadows
-make -j4 test openwarcraft3 openwow opensc2
+make -j4 test openwarcraft3
 python3 tools/engine_boundary_audit.py --base origin/main
 ```
 

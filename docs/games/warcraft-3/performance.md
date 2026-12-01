@@ -765,9 +765,7 @@ The Warcraft III model-bounds provider needs a world matrix to choose the
 correct fitted doodad model. Previously the common entity culler called that
 provider, which computed the matrix, then recomputed the same matrix to test
 the resulting bounds. The new `R_GetEntityBoundsAndMatrix` contract returns
-both in one call. Warcraft III shares the matrix with fitted-model selection,
-while the StarCraft II provider computes a matrix only when model bounds
-exist; WoW retains its sphere-only fallback without introducing transforms.
+both in one call. Warcraft III shares the matrix with fitted-model selection.
 The old `R_GetEntityBounds` API remains available for rings and other callers.
 
 `Frustum_ContainsBox` now computes a support corner for each frustum plane in
@@ -2010,7 +2008,7 @@ Why pose *caching* was rejected: a persistent cache key would have to include bo
 
 Unit shadows are ground decals: one shader (`SHADER_SHADOWSPLAT`), differing only by texture and rect. `R_RenderShadow` previously called `R_RenderRectSplat` per unit, which bound the splat shader/VAO/VBO, uploaded view uniforms, re-set blend/depth-mask, re-set texture wrap, then uploaded the vertex buffer (`glBufferData`) and issued a draw per shadow — hundreds of tiny draws/upload per scene.
 
-Fix: `r_war3map_ground.c` now exposes `R_BeginSplatBatch` / `R_AddRectSplat` / `R_EndSplatBatch`. `R_RenderRectSplat` was refactored to share `R_SetupSplatState` + `R_GenerateSplatTiles` with the batch path. `R_DrawEntityShadows` (in `renderer/r_ents.c`) runs a dedicated pre-pass that accumulates every visible unit shadow and flushes only when the texture changes or the buffer fills, collapsing N shadows into one upload + draw per contiguous texture run. WoW and SC2 provide immediate fallback implementations (WoW shadows already go through `R_GameRenderShadow` returning true; SC2 splats are flat quads).
+Fix: `r_war3map_ground.c` now exposes `R_BeginSplatBatch` / `R_AddRectSplat` / `R_EndSplatBatch`. `R_RenderRectSplat` was refactored to share `R_SetupSplatState` + `R_GenerateSplatTiles` with the batch path. `R_DrawEntityShadows` (in `renderer/r_ents.c`) runs a dedicated pre-pass that accumulates every visible unit shadow and flushes only when the texture changes or the buffer fills, collapsing N shadows into one upload + draw per contiguous texture run.
 
 ## Client entity collection + snapshot copying (was ~11%)
 
@@ -2041,7 +2039,7 @@ The unreachable-interior-tree behavior remains unchanged: when no direct harvest
 ```bash
 make test                    # full umbrella, incl. in-engine WC3 suites
 make test-wc3-engine         # 344 tests / 918 assertions, incl. wc3_perf.run_entities_1900
-make -j4 openwarcraft3 openwow opensc2   # all three renderers still build
+make -j4 openwarcraft3       # renderer still builds
 build/bin/openwarcraft3 -data 'data/Warcraft III' +menu_main +screenshot 10 +com_frame_limit 20       # ROC
 build/bin/openwarcraft3 -data 'data/Warcraft III' -tft +menu_main +com_frame_limit 20                 # TFT
 ```
@@ -2142,8 +2140,8 @@ Do not apply the remaining proposals without a weighted same-scene A/B capture:
 1. `nlerp` changes authored rotation timing, while Hermite/Bezier quaternion tracks require spherical quadrangle
    interpolation. Add a visual corpus and angular-error threshold before changing either the key-track interpolation or
    the separate old-frame/current-frame render blend.
-2. MDX, M2, and M3 have separate loaders, animation clocks, and render paths. A shared SoA runtime is a cross-game
-   architecture change, not an MDX load-time cleanup; measure each path before replacing its file-shaped representation.
+2. A shared SoA runtime is an animation architecture change, not an MDX load-time cleanup; measure the MDX loader,
+   animation clock, and render path before replacing its file-shaped representation.
 3. NEON is useful only after a scalar batch with four independent bones exists. Hierarchy concatenation is parent
    dependent, and the current global matrix cache is indexed by sparse authored node IDs. Benchmark a scalar packed-pose
    prototype before adding an architecture-specific kernel.

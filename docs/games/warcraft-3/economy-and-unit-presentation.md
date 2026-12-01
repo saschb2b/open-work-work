@@ -513,8 +513,7 @@ TraceEntity -> cl.hover_entity -> generic context projection/bindings -> SCR_Dra
 ```
 
 The renderer does not construct or draw this widget. `SCR_LayoutWorldHoverRoot` projects the model-authored overhead point and rejects
-points outside the world scissor before the generic layout drawer evaluates the server-declared frames. WoW uses the same context
-layer with its own frame tree; SC2 currently sends an empty layer as an explicit server-owned placeholder.
+points outside the world scissor before the generic layout drawer evaluates the server-declared frames.
 
 The hover nameplate/stat bar is native runtime UI, not an FDF-defined frame. ROC `FrameDef.toc` contains no world-hover frame;
 retail constructs `CUnitTip` and `CStatBar` directly, so `game.dll` mirrors that lifecycle with proxy `uiFrame_t` frames rather than

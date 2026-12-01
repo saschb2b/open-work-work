@@ -1,7 +1,17 @@
 # Tools
 
 This directory contains the standalone command-line tools used to inspect
-Warcraft III assets and game data.
+Warcraft III assets and game data, plus the repository's own checks.
+
+## Repository checks and agent tools
+
+- `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
+- `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
+  `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`).
+- `oww_mcp.py`: the same two commands as MCP tools, registered in `.mcp.json`.
+- `ci/`: the Ubuntu package list CI installs and a Dockerfile with the same environment.
+
+See [AGENTS.md](../AGENTS.md#build-and-verify).
 
 ## `ability_audit`
 
@@ -62,7 +72,6 @@ Commands:
 - `grep <text> [path]` search file contents for a string (case-insensitive, skips binary files, prints `file:line:content`)
 - `create [max-files]` create a new archive
 - `pack <src> <archive-file> [<src> <archive-file> ...]` add files to an archive
-- `wow-install [-strip-data-prefix] <output-dir> <disc1.mpq> <disc2.mpq> <disc3.mpq> <disc4.mpq>` rebuild vanilla WoW runtime MPQ archives from installer tomes; `-strip-data-prefix` writes manifest containers such as `Data\terrain.MPQ` directly as `<output-dir>/terrain.MPQ`
 
 Examples:
 
@@ -70,21 +79,9 @@ Examples:
 build/bin/mpqtool -mpq "data/Warcraft III/War3.mpq" ls UI/FrameDef
 build/bin/mpqtool -mpq "data/Warcraft III/War3.mpq" cat UI/FrameDef/Glue/MainMenu.fdf
 build/bin/mpqtool -mpq "data/Warcraft III/War3.mpq" imginfo UI/Widgets/Glues/GlueScreen-Button1-Border.blp
-build/bin/mpqtool wow-install -strip-data-prefix "data/world-of-warcraft" "build/wow-install/WoWDisc1/Installer Tome.mpq" "build/wow-install/WoWDisc2/Installer Tome 2.mpq" "build/wow-install/WoWDisc3/Installer Tome 3.mpq" "build/wow-install/WoWDisc4/Installer Tome 4.mpq"
 
-# Find which archive file defines a given SC2 skin texture key:
-build/bin/mpqtool -mpq "data/StarCraft2/Mods/Core.SC2Mod/Base.SC2Data" grep "MenuBarButtonNormal" GameData
-# → GameData/Assets.txt:567:UI/MenuBarButtonNormal=Assets\Textures\ui_gamemenu_topbuttons_normalpressed.dds
-
-# Scan the Liberty mod for all minimap button definitions:
-build/bin/mpqtool -mpq "data/StarCraft2/Mods/Liberty.SC2Mod/Base.SC2Data" grep "UI/Minimap" GameData
-```
-
-The Makefile shortcut extracts all four WoW disc ISOs into build scratch space
-and repacks `data/world-of-warcraft/*.MPQ`:
-
-```bash
-make install-wow WOW_ISO_DIR="/path/to/wow-isos"
+# Find which FDF file mentions a frame name:
+build/bin/mpqtool -mpq "data/Warcraft III/War3.mpq" grep "ConsoleUI" UI/FrameDef
 ```
 
 ## `fdftool`
@@ -189,8 +186,8 @@ make font
 
 ## `isoextract`
 
-Dependency-free ISO 9660/Joliet extractor for installer discs such as classic
-World of Warcraft media.
+Dependency-free ISO 9660/Joliet extractor for installer discs such as the original
+Warcraft III CDs.
 
 Syntax:
 
@@ -203,8 +200,8 @@ build/bin/isoextract "<image.iso>" "<output-dir>"
 Examples:
 
 ```bash
-build/bin/isoextract ls "/Users/igor/Documents/worldofwarcraftstandardeditioneu/WoWDisc1.iso"
-build/bin/isoextract "/Users/igor/Documents/worldofwarcraftstandardeditioneu/WoWDisc1.iso" "data/world-of-warcraft/WoWDisc1"
+build/bin/isoextract ls "/path/to/Warcraft3.iso"
+build/bin/isoextract "/path/to/Warcraft3.iso" "build/wc3-iso"
 ```
 
 ## `mdxtool`
@@ -235,50 +232,6 @@ Examples:
 build/bin/mdxtool -mpq "data/Warcraft III/War3.mpq" -model "UI\\Glues\\SpriteLayers\\TopRightPanel.mdx" --front-ortho
 build/bin/mdxtool -mpq "data/Warcraft III/War3.mpq" -model "UI\\Glues\\MainMenu\\WarCraftIIILogo\\WarCraftIIILogo.mdx" --info
 build/bin/mdxtool -mpq "data/Warcraft III/War3.mpq" -model "units\\orc\\Peon\\Peon.mdx" --use-model-camera
-```
-
-## `m2tool`
-
-M2 model viewer and inspector for World of Warcraft assets.
-
-Use it to preview M2 models through the WoW renderer, inspect M2 headers, array
-offsets, bounds, vertex bounds, texture references, embedded/external skin
-counts, animation rows, and the player character outfit configuration used by
-the WoW renderer.
-
-Syntax:
-
-```bash
-build/bin/m2tool -mpq "<archive.mpq>" -model "<file.m2>" [options]
-```
-
-Useful options:
-
-- `--viewer` force viewer mode, which is also the default
-- `--once` render one frame and exit
-- `--info` print model metadata and exit
-- `--dump-all` include animation rows
-- `--skin "<file00.skin>"` inspect an explicit skin file instead of the derived path
-- `--wow-player-config` load `CharStartOutfit.dbc` and `ItemDisplayInfo.dbc`
-  for the model race/gender, print the starting display IDs, component texture
-  paths, and visible/hidden character section IDs in info mode; in viewer mode,
-  pass the same packed appearance/equipment to the render entity
-- `--wow-player-config-only` print only the in-game character outfit/geoset
-  configuration and exit
-- `--appearance <bits>` override the packed WoW appearance bits used by
-  `--wow-player-config`
-- `--equipment <bits>` override the packed WoW equipment bits printed by
-  `--wow-player-config`. Equipment bytes are local slot item indices into
-  race/gender/slot item lists; byte value `0` means empty, while value `1`
-  currently selects DBC-backed Horde plate preview items for Orc male upper
-  body, lower body, hands, and feet.
-
-Example:
-
-```bash
-build/bin/m2tool -mpq "data/world-of-warcraft/model.MPQ" -model "Character\\Orc\\Male\\OrcMale.m2"
-build/bin/m2tool -mpq "data/world-of-warcraft/model.MPQ" -model "Character\\Orc\\Male\\OrcMale.m2" --info
-make m2tool-wow-orcmale-player
 ```
 
 ## `maptool`

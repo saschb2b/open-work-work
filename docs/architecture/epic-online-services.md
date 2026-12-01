@@ -90,9 +90,10 @@ a local build. Do not upload the private config as a public CI debug artifact.
 
 ## GitHub release builds
 
-`.github/workflows/release.yml` downloads the C SDK for Linux x64, macOS x64,
-Windows x64 and Flatpak releases from a private GitHub mirror. The repository
-Actions configuration is:
+Open Work Work's `.github/workflows/release.yml` builds without EOS (`EOS=0`); it needs no SDK
+or secrets. The rest of this section records upstream OpenRealm's EOS release setup, for when EOS
+builds are wanted again. Upstream's release workflow downloaded the C SDK for Linux x64, macOS x64,
+Windows x64 and Flatpak releases from a private GitHub mirror, with this Actions configuration:
 
 | Name | Kind | Value |
 | --- | --- | --- |
@@ -154,16 +155,6 @@ adjacent ignored manifest setting `EOS=1` and `EOS_CONFIG_FILE`, installs the
 runtime under `/app/lib` and notices under `/app/share/licenses/EOS`, then
 publishes the final bundle only. Flatpak source/build caches are disabled so
 SDK files and private configuration are not saved as cache artifacts.
-
-Published-release events upload assets normally. Manual dispatch supports
-`publish=false` to build/package all platforms without uploading release assets
-or Flatpak artifacts. It does not require creating a release for the supplied
-tag, because upload steps are skipped:
-
-```sh
-gh workflow run release.yml --ref feature/eos-online-multiplayer \
-    -f tag=eos-setup-check -f publish=false
-```
 
 Validate release preparation without any SDK or service access using
 `make test-eos-release` (also included in `make test`). To check a downloaded

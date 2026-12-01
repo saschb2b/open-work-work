@@ -85,8 +85,7 @@ The client passes its validated world-hover state in `drawCursor_t.hover`.
 The WC3 renderer selects `Select` while hovering; scroll artwork has priority.
 Changing animation resets its epoch, while continued hover advances the same
 loop. Leaving the object restores `Normal`. Surrounding quotes retained by the INI cache are removed before publishing
-the name. Other games may ignore the new
-local renderer input; no snapshot or save format changes are required.
+the name. This is local renderer input; no snapshot or save format changes are required.
 A rendered OpenRealm run and Frida trace confirmed `Normal` → `Select` →
 `Normal` over the opening gate. The cursor model/race selection remains a
 separate concern.

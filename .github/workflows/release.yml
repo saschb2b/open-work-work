@@ -1,84 +1,67 @@
 name: Release
 
+# An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds the
+# Linux and Windows archives and publishes the GitHub release with that version's CHANGELOG section.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to attach assets to (e.g. v0.0.1-alpha)'
+        description: "Existing tag to build (e.g. v0.1.0); assets are attached only when publish is set"
         required: true
       publish:
-        description: 'Upload the completed assets to the release (disable for validation)'
+        description: "Create or update the GitHub release"
         type: boolean
-        default: true
+        default: false
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            name: linux-x64
-            archive: openwarcraft3-linux-x64.tar.gz
-          - os: macos-15-intel
-            name: macos-x64
-            archive: openwarcraft3-macos-x64.tar.gz
-          - os: windows-latest
-            name: windows-x64
-            archive: openwarcraft3-windows-x64.zip
-
-    runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
-      packages: read
-
+  linux:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
-          # Uploads must build the release tag, even when dispatched from a recovery branch.
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag || github.ref }}
-
-      - name: Fetch the pinned private EOS SDK archive
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.EOS_SDK_REPOSITORY }}
-          ref: ${{ vars.EOS_SDK_REF }}
-          ssh-key: ${{ secrets.EOS_SDK_DEPLOY_KEY }}
           persist-credentials: false
-          path: data/eos-archive
-
-      - name: Install dependencies (Linux)
-        if: runner.os == 'Linux'
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Install build dependencies
         run: |
-          # Keep releases independent of the asynchronously published shared CI image.
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            ca-certificates \
-            git \
-            libavcodec-dev \
-            libavformat-dev \
-            libavutil-dev \
-            libgl-dev \
-            libgles2-mesa-dev \
-            libjpeg-dev \
-            libsdl2-dev \
-            libswresample-dev \
-            libswscale-dev \
-            patchelf \
-            pkg-config \
-            python3 \
-            zlib1g-dev
+          grep -v '^#' tools/ci/apt-packages.txt | xargs sudo env DEBIAN_FRONTEND=noninteractive \
+            apt-get install -y --no-install-recommends
+      - name: Build (Linux)
+        # FFmpeg also decodes background music; without it a release is silent.
+        # No WERROR here: CI already gates warnings on the same runner images, and a release should not
+        # fail because a runner's compiler was updated between the last CI run and the tag.
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 build
+      - name: Archive
+        run: |
+          # Keep the executable's ../lib and ../share lookup paths.
+          mkdir -p release/bin release/lib
+          cp build/bin/openwarcraft3 release/bin/
+          cp -r build/lib/. release/lib/
+          cp -r build/share release/
+          python3 dist-scripts/linux/bundle_media.py build/bin/openwarcraft3 release/lib
+          tar -czf openwarcraft3-linux-x64.tar.gz -C release .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: openwarcraft3-linux-x64.tar.gz
+          if-no-files-found: error
 
-      - name: Install dependencies (macOS)
-        if: runner.os == 'macOS'
-        run: brew install sdl2 libjpeg
-
-      - name: Install dependencies (Windows)
-        if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
           update: false
@@ -93,239 +76,58 @@ jobs:
             make
             zip
             diffutils
-
-      - name: Set up release SDK downloader
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Download and verify EOS C SDK
-        shell: bash
-        env:
-          EOS_PLATFORM: ${{ runner.os }}
-          OPENREALM_EOS_PRODUCT_ID: ${{ secrets.OPENREALM_EOS_PRODUCT_ID }}
-          OPENREALM_EOS_SANDBOX_ID: ${{ secrets.OPENREALM_EOS_SANDBOX_ID }}
-          OPENREALM_EOS_DEPLOYMENT_ID: ${{ secrets.OPENREALM_EOS_DEPLOYMENT_ID }}
-          OPENREALM_EOS_CLIENT_ID: ${{ secrets.OPENREALM_EOS_CLIENT_ID }}
-          OPENREALM_EOS_CLIENT_SECRET: ${{ secrets.OPENREALM_EOS_CLIENT_SECRET }}
-        run: python dist-scripts/eos/prepare_release.py --platform "$EOS_PLATFORM" --archive data/eos-archive/EOS-SDK-1.19.2.1-CL58105819-runtime.zip
-
-      - name: Build (Linux)
-        if: runner.os == 'Linux'
-        # FFmpeg also decodes background music; omitting it made releases silent.
-        run: make BUILD=release FFMPEG=1 EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg build
-
-      - name: Build (macOS)
-        if: runner.os == 'macOS'
-        run: make BUILD=release ARCH=x86_64 EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg build
-
       - name: Build (Windows)
-        if: runner.os == 'Windows'
-        shell: msys2 {0}
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 build
+      - name: Archive
         run: |
-          set -euo pipefail
-          make BUILD=release FFMPEG=1 EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg build
-          # FFmpeg decodes pre-rendered movies and compressed music; fail if it was
-          # silently compiled out instead of shipping a media-less build.
-          ldd build/bin/openwarcraft3.exe | grep -i -E 'avcodec|avformat|avutil|swscale|swresample'
-          if grep -aq "playback is disabled in this build" build/bin/openwarcraft3.exe; then
-            echo "FFmpeg was not compiled into the binary" >&2
-            exit 1
-          fi
-
-      - name: Verify EOS session regressions (Unix)
-        if: runner.os != 'Windows'
-        run: >-
-          make BUILD=release ARCH=x86_64 EOS=1
-          BIN_DIR=build/eos-tests/bin LIB_DIR=build/eos-tests/lib
-          SHARE_INSTALL=build/eos-tests/share test-eos-service
-
-      - name: Verify EOS session regressions (Windows)
-        if: runner.os == 'Windows'
-        shell: msys2 {0}
-        run: |
-          # Windows has no Unix rpath; fixture tools and the test client need these DLLs on PATH.
-          export PATH="$PWD/build/eos-tests/lib:$PATH"
-          make BUILD=release EOS=1 \
-            BIN_DIR=build/eos-tests/bin LIB_DIR=build/eos-tests/lib \
-            SHARE_INSTALL=build/eos-tests/share test-eos-service
-
-      - name: Create release archive (Unix)
-        if: runner.os != 'Windows'
-        run: |
-          # Preserve the executable's ../lib and ../share lookup paths.
-          mkdir -p release/bin release/lib release/licenses/EOS
-          cp build/bin/openwarcraft3 release/bin/
-          cp -r build/lib/. release/lib/
-          cp -r build/share release/
-          cp data/eos/ThirdPartyNotices/ThirdPartySoftwareNotice.txt release/licenses/EOS/
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            python3 dist-scripts/linux/bundle_media.py build/bin/openwarcraft3 release/lib
-          fi
-          tar -czf ${{ matrix.archive }} -C release .
-
-      - name: Create release archive (Windows)
-        if: runner.os == 'Windows'
-        shell: msys2 {0}
-        run: |
-          mkdir -p release/licenses/EOS
+          mkdir -p release
           cp build/bin/openwarcraft3.exe release/
-          cp build/bin/EOSSDK-Win64-Shipping.dll release/
           cp -r build/lib/. release/
           cp -r build/share release/
-          cp data/eos/ThirdPartyNotices/ThirdPartySoftwareNotice.txt release/licenses/EOS/
-          # Bundle the MinGW runtime closure (SDL2, zlib, libepoxy, FFmpeg plus
-          # transitive deps like libgcc/libwinpthread) beside the exe: a
-          # clean Windows install has no MSYS2. Fails the job when a
-          # dependency is unresolved or a required DLL is absent (issue #462).
-          bash dist-scripts/windows/bundle_mingw_dlls.sh release \
-            build/bin/openwarcraft3.exe build/lib/*.dll release/EOSSDK-Win64-Shipping.dll
-          # The FFmpeg DLLs the binary imports must actually be in the archive.
+          # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.
+          bash dist-scripts/windows/bundle_mingw_dlls.sh release build/bin/openwarcraft3.exe build/lib/*.dll
           ls release/avcodec-*.dll release/avformat-*.dll >/dev/null
-          cd release && zip -r ../${{ matrix.archive }} .
+          cd release && zip -r ../openwarcraft3-windows-x64.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: openwarcraft3-windows-x64.zip
+          if-no-files-found: error
 
-      - name: Determine release tag
-        id: get_tag
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload release asset
-        if: github.event_name == 'release' || inputs.publish
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          gh release upload "${{ steps.get_tag.outputs.tag }}" \
-            "${{ matrix.archive }}" \
-            --clobber
-
-  flatpak-build:
-    name: Build Flatpak
-    runs-on: ubuntu-latest
+  publish:
+    needs: [linux, windows]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
     permissions:
-      contents: read
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
-      options: --privileged
-
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && inputs.tag || github.ref }}
-
-      - name: Fetch the pinned private EOS SDK archive
-        uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.EOS_SDK_REPOSITORY }}
-          ref: ${{ vars.EOS_SDK_REF }}
-          ssh-key: ${{ secrets.EOS_SDK_DEPLOY_KEY }}
           persist-credentials: false
-          path: data/eos-archive
-
-      - name: Download and verify EOS C SDK
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release notes from CHANGELOG.md
         env:
-          OPENREALM_EOS_PRODUCT_ID: ${{ secrets.OPENREALM_EOS_PRODUCT_ID }}
-          OPENREALM_EOS_SANDBOX_ID: ${{ secrets.OPENREALM_EOS_SANDBOX_ID }}
-          OPENREALM_EOS_DEPLOYMENT_ID: ${{ secrets.OPENREALM_EOS_DEPLOYMENT_ID }}
-          OPENREALM_EOS_CLIENT_ID: ${{ secrets.OPENREALM_EOS_CLIENT_ID }}
-          OPENREALM_EOS_CLIENT_SECRET: ${{ secrets.OPENREALM_EOS_CLIENT_SECRET }}
-        run: python3 dist-scripts/eos/prepare_release.py --platform Linux --archive data/eos-archive/EOS-SDK-1.19.2.1-CL58105819-runtime.zip
-
-      - name: Prepare EOS Flatpak release manifest
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          mkdir -p build
-          cp dist-scripts/flathub/io.github.corepunch.OpenRealm.yml dist-scripts/flathub/eos-release.yml
-          cat >> dist-scripts/flathub/eos-release.yml <<'EOS_ENV'
-
-          build-options:
-            env:
-              EOS: '1'
-              EOS_CONFIG_FILE: data/eos/eos.cfg
-          EOS_ENV
-
-      - name: Build Flatpak bundle
-        uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3
-        with:
-          manifest-path: dist-scripts/flathub/eos-release.yml
-          bundle: build/io.github.corepunch.OpenRealm.flatpak
-          arch: x86_64
-          # Source snapshots contain licensed SDK files and player credentials.
-          cache: false
-          restore-cache: false
-          save-cache: false
-          upload-artifact: false
-
-      - name: Upload Flatpak release inputs
-        if: github.event_name == 'release' || inputs.publish
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: openrealm-flatpak-release-inputs
-          path: |
-            build/io.github.corepunch.OpenRealm.flatpak
-            dist-scripts/flathub/install.sh
-            dist-scripts/flathub/uninstall.sh
-          if-no-files-found: error
-          retention-days: 1
-
-  flatpak-release:
-    name: Publish Flatpak
-    needs: flatpak-build
-    if: github.event_name == 'release' || inputs.publish
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: write
-
-    steps:
-      - name: Download Flatpak release inputs
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: openrealm-flatpak-release-inputs
-          path: release-flatpak
-
-      - name: Determine release tag
-        id: get_tag
-        shell: bash
+          version="${TAG#v}"
+          awk -v v="$version" '
+            $0 ~ "^## " v "( |$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no '## $version' section" >&2; exit 1; }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RAW_TAG="${{ github.event.inputs.tag }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
           else
-            RAW_TAG="${{ github.ref_name }}"
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "Open Work Work ${TAG#v}" --notes-file notes.md --verify-tag
           fi
-          SAFE_TAG="$(printf '%s' "$RAW_TAG" | sed 's#[^A-Za-z0-9._-]#-#g')"
-          echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
-          echo "safe_tag=$SAFE_TAG" >> "$GITHUB_OUTPUT"
-
-      - name: Assemble Flatpak installer package
-        shell: bash
-        run: |
-          python3 - <<'PYZIP'
-          from pathlib import Path
-          from zipfile import ZIP_DEFLATED, ZipFile
-
-          root = Path("release-flatpak")
-          output = root / "openrealm-flatpak-${{ steps.get_tag.outputs.safe_tag }}.zip"
-          files = [
-              root / "build/io.github.corepunch.OpenRealm.flatpak",
-              root / "dist-scripts/flathub/install.sh",
-              root / "dist-scripts/flathub/uninstall.sh",
-          ]
-          with ZipFile(output, "w", ZIP_DEFLATED) as archive:
-              for path in files:
-                  archive.write(path, path.name)
-          PYZIP
-
-      - name: Upload Flatpak release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload "${{ steps.get_tag.outputs.tag }}" \
-            release-flatpak/build/io.github.corepunch.OpenRealm.flatpak \
-            "release-flatpak/openrealm-flatpak-${{ steps.get_tag.outputs.safe_tag }}.zip" \
-            --repo "$GITHUB_REPOSITORY" \
-            --clobber

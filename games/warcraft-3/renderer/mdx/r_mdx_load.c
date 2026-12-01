@@ -332,7 +332,7 @@ void ReadNode(sizeBuf_t *buffer, mdxNode_t *node, uint32_t blockSize) {
     node->flags = MSG_ReadLong(buffer);
     
     while (buffer->readcount < blockEnd) {
-        uint32_t blockHeader;
+        uint32_t blockHeader = 0; /* a short read leaves 0, which no block tag matches */
         MSG_Read(buffer, &blockHeader, 4);
         switch (blockHeader) {
             case ID_KGTR: ReadKeyTrack(buffer, TDATA_FLOAT3, &node->translation); break;
@@ -508,7 +508,7 @@ void ReadCamera(sizeBuf_t *buffer, mdxCamera_t *camera) {
 
 void ReadEvent(sizeBuf_t *buffer, mdxEvent_t *event) {
     ReadNode(buffer, &event->node, buffer->cursize - buffer->readcount);
-    uint32_t blockHeader;
+    uint32_t blockHeader = 0; /* a short read leaves 0, which is not ID_KEVT */
     MSG_ReadOverflow(buffer, &blockHeader, 4);
     if (blockHeader == ID_KEVT) {
         MSG_ReadOverflow(buffer, &event->num_keys, sizeof(uint32_t));

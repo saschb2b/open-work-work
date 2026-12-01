@@ -3,6 +3,8 @@ BIN_DIR := build/bin
 LIB_DIR := build/lib
 SHARE_INSTALL := build/share
 CFLAGS  := -Wall -Wmisleading-indentation -fno-common -I. -Ishared -Ishared/types
+# CI builds with WERROR=1: a new warning fails the build.
+WERROR  ?= 0
 BUILD   ?= debug
 # Keep compatibility workarounds enabled unless explicitly disabled.
 COMPAT_WORKAROUNDS ?= 1
@@ -17,6 +19,12 @@ else ifneq ($(BUILD),debug)
 	$(error BUILD must be debug or release)
 else
 	CFLAGS += -O0 -g
+endif
+ifeq ($(filter $(WERROR),0 1),)
+	$(error WERROR must be 0 or 1)
+endif
+ifeq ($(WERROR),1)
+	CFLAGS += -Werror
 endif
 ifeq ($(filter $(COMPAT_WORKAROUNDS),0 1),)
 	$(error COMPAT_WORKAROUNDS must be 0 or 1)
@@ -75,12 +83,6 @@ endif
 # Include Warcraft III result/score investigation logging only when requested.
 ifeq ($(WC3_DEBUG_SCORE),1)
 	CFLAGS += -DBZ_WC3_DEBUG_SCORE
-endif
-# Use CascLib instead of the built-in MPQ reader (for CASC archives like SC2 retail).
-# Requires CascLib headers and library: https://github.com/ladislav-zezula/CascLib
-USE_CASC ?= 0
-ifeq ($(USE_CASC),1)
-	CFLAGS += -DHAVE_CASC
 endif
 # ---------------------------------------------------------------------------
 # Platform detection
@@ -164,34 +166,10 @@ endif
 
 SHARED_LIB := $(LIB_DIR)/libshared$(LIB_EXT)
 
-# Vendored Lua 5.4 (checked in under vendor/lua, compiled like Quake 3's jpeg).
-# The interpreter/compiler drivers (lua.c, luac.c) are excluded; only the VM
-# library is built, into a static archive linked by the WoW UI module.
-LUA_DIR    := vendor/lua/src
-LUA_SRCS   := $(filter-out $(LUA_DIR)/lua.c $(LUA_DIR)/luac.c, $(wildcard $(LUA_DIR)/*.c))
-LUA_OBJ    := $(LIB_DIR)/lua.o
-LUA_LIB    := $(LIB_DIR)/liblua.a
-LUA_CFLAGS := -I$(LUA_DIR)
-ifeq ($(UNAME_S),Linux)
-LUA_CFLAGS += -DLUA_USE_LINUX
-else ifeq ($(UNAME_S),Darwin)
-LUA_CFLAGS += -DLUA_USE_MACOSX
-endif
-
-$(LUA_LIB): $(LUA_SRCS) $(wildcard $(LUA_DIR)/*.h) | $(LIB_DIR)
-	@echo "[lua]"
-	@$(call UNITY,$(LUA_DIR),! -name 'lua.c' ! -name 'luac.c') | \
-		$(CC) $(CFLAGS) $(LUA_CFLAGS) -c -x c -o $(LUA_OBJ) -
-	@ar rcs $@ $(LUA_OBJ)
-
 TOOL_SRCS := $(shell find tools -maxdepth 1 -name '*.c' ! -name 'jass.c' | sort)
 TOOL_NAMES := $(patsubst tools/%.c,%,$(TOOL_SRCS))
 TOOL_BINS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXE_EXT),$(TOOL_NAMES)))
-ifeq ($(USE_CASC),1)
-TOOL_DEPS := $(shell find tools -maxdepth 1 -name '*.h' | sort) common/casc.c common/mpq.h
-else
 TOOL_DEPS := $(shell find tools -maxdepth 1 -name '*.h' | sort) common/mpq.c common/mpq.h
-endif
 CLIENT_HEADERS := $(shell find client -name '*.h' | sort)
 COMMON_HEADERS := $(shell find common -name '*.h' | sort)
 # Included implementation fragments must invalidate unity-build dependents.
@@ -209,11 +187,7 @@ FONT_SYMBOL := conchars_sysfont_pcx
 UNITY = find $1 -name '*.c' $2 | sort | awk '{printf "\043include \"%s\"\n", $$0}'
 CSRC = $(shell find $(1) -name '*.c' $(2) | sort)
 COMMON_SRCS      := $(filter-out common/main.c, $(call CSRC,common))
-ifeq ($(USE_CASC),1)
-COMMON_GAME_SRCS := common/casc.c
-else
 COMMON_GAME_SRCS := common/mpq.c vendor/blast/blast.c
-endif
 
 define unity_lib_schema
 $(1): $(2) $$(SERVER_HEADERS) | $$(LIB_DIR)
@@ -271,12 +245,8 @@ shared:      $(SHARED_LIB)
 install-share:
 	@mkdir -p $(SHARE_INSTALL)
 	@cp -R share/. $(SHARE_INSTALL)/
-	@for g in warcraft-3 world-of-warcraft starcraft-2; do \
-		if [ -d games/$$g/share ]; then \
-			mkdir -p $(SHARE_INSTALL)/$$g; \
-			cp -R games/$$g/share/. $(SHARE_INSTALL)/$$g/; \
-		fi; \
-	done
+	@mkdir -p $(SHARE_INSTALL)/warcraft-3
+	@cp -R games/warcraft-3/share/. $(SHARE_INSTALL)/warcraft-3/
 	@echo "[install-share]"
 tools:       $(TOOL_BINS)
 	@echo "[tools]"
@@ -292,12 +262,7 @@ $(BIN_DIR) $(LIB_DIR):
 
 APP_SRCS          := $(filter-out server/sv_routing.c,$(shell find client server common sound -name '*.c'))
 RENDERER_BASE_DEPS  := $(wildcard vendor/gl_shader/*.[ch]) $(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS) $(COMMON_SRCS) $(FONT_HEADER)
-ifeq ($(USE_CASC),1)
-CASC_LIBS := -lcasc -lstdc++
-else
-CASC_LIBS :=
-endif
-RENDERER_SHARED_LIBS := -lshared $(LIBS) -lz $(CASC_LIBS)
+RENDERER_SHARED_LIBS := -lshared $(LIBS) -lz
 SERVER_GAME_SRCS  := server/sv_quest.c
 GAME_BASE_DEPS    := $(SHARED_LIB) $(COMMON_HEADERS) $(COMMON_SRCS) $(SERVER_GAME_SRCS)
 UI_BASE_DEPS      := $(SHARED_LIB) $(CLIENT_HEADERS) $(COMMON_HEADERS)
@@ -311,12 +276,10 @@ $(TEST_JUNIT_DIR):
 	@mkdir -p $@
 
 include games/warcraft-3/game.mk
-include games/world-of-warcraft/game.mk
-include games/starcraft-2/game.mk
 
 $(BIN_DIR)/%$(EXE_EXT): tools/%.c $(TOOL_DEPS) $(CLIENT_HEADERS) $(COMMON_HEADERS) | $(BIN_DIR) $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) $(RENDERER_LIB) $(GAME_LIB) $(MENU_LIB)
 	@$(CC) $(CFLAGS) -o $@ $< \
-		$(RPATH) $(LDFLAGS) -lsheet -lshared -ljass -lrenderer -lgame -lmenu $(LIBS) -lm -lz $(CASC_LIBS)
+		$(RPATH) $(LDFLAGS) -lsheet -lshared -ljass -lrenderer -lgame -lmenu $(LIBS) -lm -lz
 
 $(BIN_DIR)/img2sysfont$(EXE_EXT): tools/img2sysfont.c | $(BIN_DIR)
 	@$(CC) $(CFLAGS) -o $@ tools/img2sysfont.c
@@ -340,6 +303,12 @@ $(FONT_HEADER): $(FONT_SRC) $(BIN_DIR)/img2sysfont$(EXE_EXT)
 clean:
 	rm -rf build
 
+# Repository lint: ratcheting baselines in tests/lint/ (see AGENTS.md, "Build and verify").
+lint:
+	@python3 -I tools/lint.py
+lint-update:
+	@python3 -I tools/lint.py --update
+
 # iPad builds (no Xcode project; see packaging/ipad/README.md). Delegates to
 # packaging/ipad/build.mk, mirroring the mapview/ui ipad workflow: direct
 # xcrun SDK compiles, CMake-built SDL2 runtime, SDK-only bundling/signing.
@@ -357,7 +326,7 @@ ipad-mac:
 list-devices:
 	xcrun devicectl list devices
 
-.PHONY: default build shared tools font $(TOOL_NAMES) diag clean install-share $(WC3_PHONY) $(WOW_PHONY) $(SC2_PHONY)
+.PHONY: default build shared tools font $(TOOL_NAMES) diag clean lint lint-update install-share $(WC3_PHONY)
 
 # Browser foundation is isolated from native module linking and platform flags.
 include port/web/build.mk

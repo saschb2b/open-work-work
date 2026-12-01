@@ -15,8 +15,8 @@ The UI canvas is the engine layer between SDL window geometry and everything dra
 
 `common/ui_canvas.h::UI_ResolveCanvas(window, policy)` is the single resolver. Aspects at or below `UI_MIN_ASPECT`
 keep the authored scene (narrower windows squash it, as retail does). Wider windows stretch it (`STRETCH`) or widen it
-to `UI_BASE_HEIGHT * aspect` (`EXPAND`, `EXPAND_CENTER`). Types live in `common/shared.h`; the per-game default is
-`UI_CANVAS_POLICY` in `games/<game>/common/ui_constants.h` (SC2 and WoW: `EXPAND`; WC3: `STRETCH` for classic data).
+to `UI_BASE_HEIGHT * aspect` (`EXPAND`, `EXPAND_CENTER`). Types live in `common/shared.h`; the game default is
+`UI_CANVAS_POLICY` in `games/warcraft-3/common/ui_constants.h` (WC3: `STRETCH` for classic data).
 
 ### Why the policy is data-driven
 

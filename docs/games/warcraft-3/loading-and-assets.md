@@ -147,7 +147,7 @@ The normal registration pass retains those loaded handles; reconnect clears them
 Both background and progress bar retain the FDF's `FT_SPRITE` type. The background uses `#!sequence` for native
 screen-space geometry. The zero-size bar uses `#0` plus `UI_STAT_LOADING_PROGRESS`, a client-local normalized
 binding, so `SCR_LayoutDrawSprite` supplies `#0@ratio`. No player-state field or network layout size changes.
-`FT_LOADING_BAR` is the image-bar contract used by WoW; an image and a model may have the same numeric index.
+`FT_LOADING_BAR` is the separate image-bar contract; an image and a model may have the same numeric index.
 
 ### Melee loading panels, minimap, and roster
 
@@ -214,13 +214,11 @@ about 0.8 s of loading artwork. Menu FDF initialization took about 61 ms. Earlie
 History identifies `aa5f89f73` (`wc3: move loading UI into initial layout`) as the late-publication boundary.
 
 After the fix, a local Human02 run presented loading art at 4.61 s, immediately before entering bulk server loading
-at 4.61 s; that work finished at 6.05 s. Its initial batch was 4405 bytes. WoW Azeroth follows the same early
-batch path; its separate artwork defects and visual verification are covered in [WoW data loading](../world-of-warcraft/data-loading.md). These are individual hidden-window observations, not timing
+at 4.61 s; that work finished at 6.05 s. Its initial batch was 4405 bytes. These are individual hidden-window observations, not timing
 guarantees: renderer/game initialization and loading-presentation metadata/assets still take startup time.
 
 ```sh
 build/bin/openwarcraft3 -data 'data/Warcraft III' +screenshot 2 +map 'Maps/Campaign/Human02.w3m' +vid_hidden 1 +com_frame_limit 100
-build/bin/openwow -data data/world-of-warcraft +screenshot 2 +map 0 +vid_hidden 1 +com_frame_limit 100
 ```
 
 `run-map` does not forward `ARGS`, so use the binary for bounded diagnostics. To measure, temporarily probe
@@ -428,7 +426,6 @@ corrupt/truncated/oversized payloads, missing chunks, and changed totals.
 `server_net.loading_batch_precedes_world_and_retains_resource_indices` exercises a later connection against the
 retained layout and resource endpoints. `make test-server-net` also covers complete text above the former 2 KiB
 limit, binary preservation over real UDP within the signon budget, and maximum-size loopback chunking.
-The WoW game test verifies that `PrepareMap` resolves and writes loading art before clearing/spawning the world.
 The version-4 change passed the 156-test core suite, 32-test server network suite, and 59-test WoW game suite,
 plus WC3/WoW/SC2 builds. A bounded Human02 launch with `-roc +vid_hidden 1 +com_frame_limit 100` reached
 `CL_SendBegin` and `G_ClientBegin`; this confirms registration and gameplay entry, not visual asset completeness.

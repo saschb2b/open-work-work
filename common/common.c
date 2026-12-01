@@ -139,7 +139,8 @@ static void FS_NormalizePath(cstring_t in, string_t out, uint32_t out_size) {
     if (!in) {
         return;
     }
-    snprintf(out, out_size, "%s", in);
+    if (snprintf(out, out_size, "%s", in) >= (int)out_size)
+        fprintf(stderr, "FS_NormalizePath: path truncated to %u bytes: %s\n", out_size - 1, in);
     for (i = 0; out[i]; i++) {
         if (out[i] == '/') {
             out[i] = '\\';
@@ -163,24 +164,12 @@ static bool FS_PathHasExtension(cstring_t filename, cstring_t extension) {
 }
 
 static bool FS_IsMapPath(cstring_t filename) {
-#ifdef SC2
-    return FS_PathHasExtension(filename, ".SC2Map") ||
-           FS_PathHasExtension(filename, ".s2ma") ||
-           FS_PathHasExtension(filename, ".SC2Components");
-#else
     return FS_PathHasExtension(filename, ".w3m") || FS_PathHasExtension(filename, ".w3x");
-#endif
 }
 
 static size_t FS_MapExtensionLength(cstring_t filename) {
-#ifdef SC2
-    if (FS_PathHasExtension(filename, ".SC2Components")) return strlen(".SC2Components");
-    if (FS_PathHasExtension(filename, ".SC2Map")) return strlen(".SC2Map");
-    if (FS_PathHasExtension(filename, ".s2ma")) return strlen(".s2ma");
-#else
     if (FS_PathHasExtension(filename, ".w3m")) return strlen(".w3m");
     if (FS_PathHasExtension(filename, ".w3x")) return strlen(".w3x");
-#endif
     return 0;
 }
 
@@ -321,43 +310,6 @@ static bool FS_MapListHas(PATHSTR *maps, uint32_t count, cstring_t path) {
     return false;
 }
 
-#ifdef SC2
-static cstring_t FS_FindSC2MapExtension(cstring_t path) {
-    static cstring_t const ext = ".SC2Map";
-    size_t extLen = strlen(ext);
-
-    if (!path) {
-        return NULL;
-    }
-    for (cstring_t p = path; *p; p++) {
-        if (!strncasecmp(p, ext, extLen) &&
-            (p[extLen] == '\0' || p[extLen] == '/' || p[extLen] == '\\')) {
-            return p;
-        }
-    }
-    return NULL;
-}
-
-static bool FS_CollapseSC2MapPath(cstring_t path, string_t out, uint32_t out_size) {
-    cstring_t map_ext;
-    size_t len;
-
-    if (!path || !out || out_size == 0) {
-        return false;
-    }
-    map_ext = FS_FindSC2MapExtension(path);
-    if (!map_ext) {
-        return false;
-    }
-    len = (size_t)(map_ext - path) + strlen(".SC2Map");
-    if (len >= out_size) {
-        return false;
-    }
-    memcpy(out, path, len);
-    out[len] = '\0';
-    return true;
-}
-#endif
 
 handle_t FS_AddArchive(cstring_t filename) {
     if (!filename || !*filename) {
@@ -580,7 +532,8 @@ static bool FS_EnsureSaveDirectory(void) {
     if (!fs_save_dir[0]) {
         /* HACK: Portable builds lack a configured per-user directory; keep saves writable beside the data tree. */
         fprintf(stderr, "FS_EnsureSaveDirectory: no writable home path, using the portable game directory\n");
-        snprintf(fs_save_dir, sizeof(fs_save_dir), "%s/%s/saves", FS_BasePath(), BZ_GAME);
+        if (snprintf(fs_save_dir, sizeof(fs_save_dir), "%s/%s/saves", FS_BasePath(), BZ_GAME) >= (int)sizeof(fs_save_dir))
+            fprintf(stderr, "FS_EnsureSaveDirectory: portable save path is too long\n");
 #ifdef _WIN32
         _mkdir(fs_save_dir);
 #else
@@ -648,19 +601,7 @@ static bool FS_HasExtension(cstring_t filename, cstring_t extension) {
 }
 
 static bool FS_IsArchiveExtensionAt(cstring_t path, size_t dot) {
-#ifdef SC2
-    static cstring_t const extensions[] = {
-        ".mpq",
-        ".SC2Map",
-        ".s2ma",
-        ".SC2Assets",
-        ".SC2Data",
-        ".SC2Maps",
-        NULL
-    };
-#else
     static cstring_t const extensions[] = { ".mpq", ".w3m", ".w3x", NULL };
-#endif
 
     if (!path || path[dot] != '.') {
         return false;
@@ -910,14 +851,7 @@ static void FS_AddArchiveScanEntry(cstring_t name, cstring_t path, bool isDirect
     }
     (void)isDirectory;
     if (isFile && scan->count < scan->maxPaths &&
-#ifdef SC2
-        (FS_HasExtension(name, ".mpq") ||
-         FS_HasExtension(name, ".SC2Assets") ||
-         FS_HasExtension(name, ".SC2Data") ||
-         FS_HasExtension(name, ".SC2Maps"))
-#else
         FS_HasExtension(name, ".mpq")
-#endif
         ) {
         snprintf(scan->paths[scan->count++], sizeof(PATHSTR), "%s", path);
     }
@@ -998,53 +932,6 @@ bool FS_ArchiveFileVisible(cstring_t archive, cstring_t filename) {
     return strcasecmp(base, "War3Local.mpq") || strncasecmp(filename, "Scripts\\", 8) ||
            !FS_HasExtension(filename, ".ai");
 }
-
-#if 0
-static void ExtractStarCraft2(void) {
-    handle_t archive;
-    SFileOpenArchive("/Users/igor/Documents/SC2Install/Installer Tome 1.MPQ", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Desktop/terrain.MPQ", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Documents/StarCraft2/Campaigns/Liberty.SC2Campaign/base.SC2Assets", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Documents/StarCraft2/Mods/Liberty.SC2Mod/base.SC2Assets", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Documents/StarCraft2/Mods/Liberty.SC2Mod/base.SC2Data", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Downloads/War3-1.27-Installer-enUS-TFT/Installer Tome.mpq", 0, 0, &archive);
-//    SFileExtractFile(archive, "Assets\\Units\\Terran\\MarineTychus\\MarineTychus.m3", "/Users/igor/Desktop/MarineTychus.m3", 0);
-//    SFileExtractFile(archive, "Assets\\Textures\\SpecialOps_Dropship_Diffuse.dds", "/Users/igor/Desktop/SpecialOps_Dropship_Diffuse.dds", 0);
-    
-    sfileFindData_t findData;
-    handle_t handle = SFileFindFirstFile(archive, "*", &findData, 0);
-    if (handle) {
-        cstring_t skip[] = { NULL };// ".m3", ".ogg", ".ogv", ".fx", ".bls", ".gfx", ".wav", ".dds", ".tga", "\\Cache\\", NULL };
-        do {
-            for (cstring_t *s = skip; *s; s++) {
-                if (strstr(findData.cFileName, *s))
-                    goto skip_print;
-            }
-            if (strstr(findData.cFileName, ".galaxy")) {
-//                printf("%s\n", findData.cFileName);
-            }
-            if (strstr(findData.cFileName, "MapScript.galaxy")) {
-                handle_t file;
-                SFileOpenFileEx(archive, findData.cFileName, SFILE_OPEN_FROM_MPQ, &file);
-                char ch;
-                while (SFileReadFile(file, &ch, 1, NULL, NULL)) {
-                    printf("%c", ch);
-                }
-                SFileCloseFile(file);
-                printf("\n");
-            }
-
-        skip_print:;
-        } while (SFileFindNextFile(handle, &findData));
-        SFileFindClose(handle);
-    }
-
-//    LoadModel(archive, "Assets\\Cliffs\\CliffMade0\\CliffMade0_ABAB_01.m3");
-//    SFileExtractFile(archive, "Repack-MPQ\\fileset.base#Campaigns#Liberty.SC2Campaign#Base.SC2Maps\\Maps\\Campaign\\TRaynor01.SC2Map\\t3Terrain.xml", "/Users/igor/Desktop/t3Terrain.xml", 0);
-
-    exit(0);
-}
-#endif
 
 static bool filelock = false;
 void PF_Sleep(uint32_t msec);
@@ -1226,16 +1113,6 @@ bool FS_FileExists(cstring_t fileName) {
         FS_CloseFile(file);
         return true;
     }
-#ifdef SC2
-    /* .SC2Map is a directory — it has no file entry of its own in MPQ archives.
-     * Probe its canonical MapInfo child instead. */
-    if (FS_PathHasExtension(fileName, ".SC2Map")) {
-        char mapInfoPath[MAX_PATHLEN + 16];
-        snprintf(mapInfoPath, sizeof(mapInfoPath), "%s/MapInfo", fileName);
-        handle_t h = FS_OpenFile(mapInfoPath);
-        if (h) { FS_CloseFile(h); return true; }
-    }
-#endif
     FOR_LOOP(i, MAX_GAME_DIRS) {
         char path[MAX_PATHLEN * 2];
 
@@ -1246,11 +1123,6 @@ bool FS_FileExists(cstring_t fileName) {
         if (FS_FileOnDiskExists(path)) {
             return true;
         }
-#ifdef SC2
-        if (FS_PathHasExtension(fileName, ".SC2Components") && FS_DirectoryExists(path)) {
-            return true;
-        }
-#endif
     }
     return false;
 }
@@ -1601,16 +1473,8 @@ uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData) {
     handle = FS_FindFirstFile("Maps\\*", &findData);
     while (handle && count < MAX_FS_MAPS) {
         PATHSTR path;
-#ifdef SC2
-        PATHSTR mapPath;
-#endif
 
         FS_NormalizePath(findData.cFileName, path, sizeof(path));
-#ifdef SC2
-        if (FS_CollapseSC2MapPath(path, mapPath, sizeof(mapPath))) {
-            snprintf(path, sizeof(path), "%s", mapPath);
-        }
-#endif
         if (FS_IsMapPath(path) && !FS_MapListHas(maps, count, path)) {
             snprintf(maps[count++], sizeof(maps[count]), "%s", path);
         }
@@ -1699,65 +1563,11 @@ void FS_Init(void) {
     /* Project-owned loose assets stay separate from authoritative game
      * archives.  Per-game defaults (share/<game>/) take precedence over the
      * engine-wide share/ root, mirroring ioquake3's fs_basepath/fs_game. */
-    snprintf(gameDir, sizeof(gameDir), "%s/%s", FS_BasePath(), BZ_GAME);
-    FS_AddGameDirectory(gameDir);
+    if (snprintf(gameDir, sizeof(gameDir), "%s/%s", FS_BasePath(), BZ_GAME) < (int)sizeof(gameDir))
+        FS_AddGameDirectory(gameDir);
+    else
+        fprintf(stderr, "FS_Init: game directory path is too long: %s\n", FS_BasePath());
     FS_AddGameDirectory(FS_BasePath());
-//    ExtractStarCraft2();
-    
-//    FS_AddArchive("/Users/igor/Documents/Warcraft III Demo/war3.mpq");
-//    FS_AddArchive("/Users/igor/Documents/StarCraft2/Campaigns/Liberty.SC2Campaign/base.SC2Assets");
-
-//    FS_ExtractFile("Scripts\\common.j", "/Users/igor/Desktop/common.j");
-//    FS_ExtractFile("Units\\UnitAbilities.slk", "/Users/igor/Desktop/UnitAbilities.slk");
-//    FS_ExtractFile("Units\\UnitData.slk", "/Users/igor/Desktop/UnitData.slk");
-//    FS_ExtractFile("Units\\UnitUI.slk", "/Users/igor/Desktop/UnitUI.slk");
-//    FS_ExtractFile("Units\\UnitMetaData.slk", "/Users/igor/Desktop/UnitMetaData.slk");
-//    FS_ExtractFile("Units\\UnitBalance.slk", "/Users/igor/Desktop/UnitBalance.slk");
-//    FS_ExtractFile("Units\\UnitWeapons.slk", "/Users/igor/Desktop/UnitWeapons.slk");
-//    FS_ExtractFile("Units\\AbilityData.slk", "/Users/igor/Desktop/AbilityData.slk");
-//    FS_ExtractFile("Units\\ItemData.slk", "/Users/igor/Desktop/ItemData.slk");
-//    FS_ExtractFile("Splats\\SplatData.slk", "/Users/igor/Desktop/SplatData.slk");
-//    FS_ExtractFile("Splats\\UberSplatData.slk", "/Users/igor/Desktop/UberSplatData.slk");
-//    FS_ExtractFile("Units\\MiscData.txt", "/Users/igor/Desktop/MiscData.txt");
-//    FS_ExtractFile("Abilities\\Weapons\\FireBallMissile\\FireBallMissile.mdx", "/Users/igor/Desktop/FireBallMissile.mdx");
-//    FS_ExtractFile("UI\\FrameDef\\GlobalStrings.fdf", "/Users/igor/Desktop/GlobalStrings.fdf");
-//    FS_ExtractFile("UI\\FrameDef\\UI\\ConsoleUI.fdf", "/Users/igor/Desktop/ConsoleUI.fdf");
-
-#if 0
-    sfileFindData_t findData;
-    handle_t handle = SFileFindFirstFile(archives[0], "*", &findData, 0);
-    if (handle) {
-         do {
-//             if(strstr(findData.cFileName, ".fdf")) {
-//                 printf("%s\n", findData.cFileName);
-//             }
-#if 1
-//             if (strstr(findData.cFileName, "EscMenuTemplates")||strstr(findData.cFileName, "QuestDialog")){
-//             if (strstr(findData.cFileName, "Blizzard.j")) {
-//             if (strstr(findData.cFileName, "EscMenuTemplates") ||
-//                strstr(findData.cFileName, "CinematicPanel")) {
-              if (strstr(findData.cFileName, ".txt")){
-                 handle_t file;
-                 SFileOpenFileEx(archives[0], findData.cFileName, SFILE_OPEN_FROM_MPQ, &file);
-                 char ch;
-                 while (SFileReadFile(file, &ch, 1, NULL, NULL)) {
-                     printf("%c", ch);
-                 }
-                 SFileCloseFile(file);
-                 printf("\n");
-             }
-#endif
-         } while (SFileFindNextFile(handle, &findData));
-         SFileFindClose(handle);
-     }
-#endif
-//    for (cstring_t* s = WarcraftSheets; *s; s++) {
-//        printf("%s\n", *s);
-//        FS_ReadSheet(*s);
-//    }
-
-//    void FPrintSheetStructs(cstring_t *fileNames);
-//    FPrintSheetStructs(WarcraftSheets);
 }
 
 void FS_Shutdown(void) {
@@ -1880,71 +1690,10 @@ static void Com_PrintMapMatchCallback(cstring_t path, void *userData) {
     matches->count++;
 }
 
-#ifdef WOW
-#include "stb_dbc.h"
-
-/* AzerothCore supplies numeric map IDs; the client Map.dbc owns their MPQ directory names. */
-static bool Com_WowMapPathForId(uint32_t map_id, string_t out, uint32_t out_size) {
-    stbDbc_t h;
-    uint8_t *data;
-    uint32_t size = 0;
-
-    if (!out || !out_size)
-        return false;
-    out[0] = '\0';
-    data = FS_ReadFile("DBFilesClient\\Map.dbc", &size);
-    if (!Stb_DbcValid(data, size, &h) || h.fields < 2) {
-        SAFE_DELETE(data, FS_FreeFile);
-        return false;
-    }
-    {
-        uint8_t const *record = Stb_DbcFindID(data, &h, map_id);
-        if (record) {
-            cstring_t dir = Stb_DbcString(Stb_DbcStrings(data, &h), h.string_size, Stb_DbcField(&h, record, 1));
-            if (dir && *dir) {
-                int written = snprintf(out, out_size, "World/Maps/%s/%s.wdt", dir, dir);
-                FS_FreeFile(data);
-                return written > 0 && (uint32_t)written < out_size;
-            }
-        }
-    }
-    FS_FreeFile(data);
-    return false;
-}
-#endif
 
 bool Com_ResolveMapArgument(cstring_t arg, string_t out, uint32_t out_size) {
     fsMapResolve_t status;
 
-#ifdef WOW
-    if (arg && !strcmp(arg, "preview")) {
-        /* UI sandbox: no real WDT — renderer shows black background. */
-        snprintf(out, out_size, "%s", arg);
-        return true;
-    }
-    if (arg && !strcmp(arg, "playercreate")) {
-        uint32_t map_id = SV_PlayerCreateMap();
-
-        if (map_id != ~0u && Com_WowMapPathForId(map_id, out, out_size))
-            return true;
-        fprintf(stderr, "Can't resolve selected character spawn map from playercreateinfo and Map.dbc\n");
-        return false;
-    }
-    if (arg && *arg) {
-        uint32_t map_id = 0;
-        cstring_t p = arg;
-
-        while (*p >= '0' && *p <= '9') {
-            uint32_t digit = (uint32_t)(*p++ - '0');
-            if (map_id > (~0u - digit) / 10)
-                break;
-            map_id = map_id * 10 + digit;
-        }
-        /* WoW server spawn data names maps by ID; Map.dbc owns the archive directory name. */
-        if (!*p && Com_WowMapPathForId(map_id, out, out_size))
-            return true;
-    }
-#endif
     status = FS_ResolveMapPath(arg, out, out_size);
     if (status == FS_MAP_RESOLVE_OK) {
         return true;
@@ -1992,7 +1741,7 @@ static bool Com_DirExtensionMatches(cstring_t path, cstring_t extension) {
     if (*extension == '.') {
         return FS_PathHasExtension(path, extension);
     }
-    snprintf(dotted, sizeof(dotted), ".%s", extension);
+    if (snprintf(dotted, sizeof(dotted), ".%s", extension) >= (int)sizeof(dotted)) return false;
     return FS_PathHasExtension(path, dotted);
 }
 
@@ -2004,10 +1753,11 @@ static void Com_Dir_f(void) {
     handle_t handle;
     uint32_t count = 0;
 
-    if (strchr(path, '*')) {
-        snprintf(mask, sizeof(mask), "%s", path);
-    } else {
-        snprintf(mask, sizeof(mask), "%s\\*", path);
+    int written = strchr(path, '*') ? snprintf(mask, sizeof(mask), "%s", path)
+                                    : snprintf(mask, sizeof(mask), "%s\\*", path);
+    if (written < 0 || written >= (int)sizeof(mask)) {
+        fprintf(stderr, "dir: path is too long\n");
+        return;
     }
     handle = FS_FindFirstFile(mask, &findData);
     while (handle) {
@@ -2096,8 +1846,8 @@ void Com_Init(int argc, cstring_t *argv) {
     {
         PATHSTR cfg;
         /* Shipped game defaults (bindings, per-game cvars): share/<game>/config.cfg. */
-        snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME);
-        Cvar_LoadConfig(cfg);
+        if (snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME) < (int)sizeof(cfg))
+            Cvar_LoadConfig(cfg);
     }
     Cbuf_Execute();
     /* Writable user config (~/.local/share/<game>/config.cfg, or the

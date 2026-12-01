@@ -1,0 +1,183 @@
+name: CI
+
+# Every push to main or dev and every pull request. CI is the gate (AGENTS.md, "Build and verify"):
+# warnings fail every build (WERROR=1), make lint's baselines only shrink, the whole test suite runs, and the docs
+# build strictly. CI never has Warcraft III data; checks that need it stay local (tools/oww.py shot).
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A pull request's newer push cancels its older run; every main/dev commit runs to the end.
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes (docs only?)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+        run: |
+          # Pushes to main/dev and manual runs build everything; a pull request that only touches
+          # documentation skips the builds and tests (lint and the docs build still run).
+          if [ "$EVENT" != "pull_request" ] || [ "${CHANGED:-0}" -ge 3000 ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
+          code=false
+          while IFS= read -r f; do
+            case "$f" in
+              docs/*|*.md|mkdocs.yml|requirements-docs.txt|LICENSE|.github/ISSUE_TEMPLATE/*|.github/FUNDING.yml) ;;
+              *) code=true; echo "builds needed: $f"; break ;;
+            esac
+          done <<< "$files"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  scripts:
+    name: scripts (shellcheck, actionlint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+      - name: actionlint
+        run: |
+          version=1.7.12
+          curl -sSfL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint -color
+
+  lint:
+    name: lint (make lint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-deps
+      - name: make lint
+        run: make lint
+
+  docs:
+    name: docs (mkdocs --strict)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-docs.txt
+      - run: python -m pip install -r requirements-docs.txt
+      - name: Build the docs site (broken nav or links fail)
+        run: mkdocs build --strict
+
+  test:
+    name: build and test (Linux)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-deps
+      - name: Build
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 build
+      - name: Test
+        run: make WERROR=1 FFMPEG=1 test
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit
+          path: build/tests/junit/
+          if-no-files-found: ignore
+
+  release-linux:
+    name: release build (Linux)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-deps
+      - name: Build (BUILD=release; -O2 adds warnings the debug build lacks)
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwarcraft3-linux-x64
+          path: |
+            build/bin/openwarcraft3
+            build/lib/
+            build/share/
+          if-no-files-found: error
+
+  windows:
+    name: release build (Windows)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          cache: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-libepoxy
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-ffmpeg
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-python
+            make
+            diffutils
+      - name: Build (BUILD=release, MinGW warns where Linux GCC doesn't)
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+      - name: Bundle the MinGW runtime beside the executable
+        run: |
+          mkdir -p release
+          cp build/bin/openwarcraft3.exe release/
+          cp -r build/lib/. release/
+          cp -r build/share release/
+          bash dist-scripts/windows/bundle_mingw_dlls.sh release build/bin/openwarcraft3.exe build/lib/*.dll
+          ls release/avcodec-*.dll release/avformat-*.dll >/dev/null
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwarcraft3-windows-x64
+          path: release/
+          if-no-files-found: error

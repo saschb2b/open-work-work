@@ -648,10 +648,15 @@ void CL_Movie_f(void) {
         return;
     }
     arg = Cmd_Argv(1);
+    int written;
     if (strchr(arg, '/') || strchr(arg, '\\') || strchr(arg, '.')) {
-        snprintf(path, sizeof(path), "%s", arg);
+        written = snprintf(path, sizeof(path), "%s", arg);
     } else {
-        snprintf(path, sizeof(path), "Movies\\%s.mpq", arg);
+        written = snprintf(path, sizeof(path), "Movies\\%s.mpq", arg);
+    }
+    if (written < 0 || written >= (int)sizeof(path)) {
+        CON_printf("playmovie: path is too long");
+        return;
     }
     CL_PlayMovie(path);
 }

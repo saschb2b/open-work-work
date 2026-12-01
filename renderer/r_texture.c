@@ -232,8 +232,8 @@ texture_t *R_LoadTextureStreamed(cstring_t name) {
     return texture;
 }
 
-/* Called when a streaming caller's working set changes (e.g. the WoW ADT window
-   slides); every texture still needed is re-stamped during the reload that follows. */
+/* Called when a streaming caller's working set changes (e.g. a map load);
+   every texture still needed is re-stamped during the reload that follows. */
 void R_AdvanceTextureGeneration(void) {
     r_stream_generation++;
 }

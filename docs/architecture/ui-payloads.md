@@ -90,13 +90,13 @@ Both layout decoders now read `uiFrame_t.buffer.size` as
 `(BYTE)MSG_ReadByte(...)`, so all legal sizes from 0 through 255 retain their
 wire value. The server-side layout diagnostic uses the same interpretation.
 
-The WoW scrollbar now sends `uiScrollBarImage_t`:
+The compact scrollbar payload is `uiScrollBarImage_t`:
 
 | Field | Bytes | Meaning |
 |-------|------:|---------|
 | `RESOURCE image[3]` | 6 | Down arrow, up arrow, and thumb texture IDs |
 | `BYTE texcoord[4]` | 4 | One UV crop shared by all three textures |
-| **Total** | **10** | Asserted by the WoW quest serialization test |
+| **Total** | **10** | Drawn by `net.layout_scrollbar_draws_cropped_texture_parts_top_to_bottom` |
 
 The client selects compact scrollbar art only when the payload size exactly
 matches `sizeof(uiScrollBarImage_t)`. Otherwise it accepts the full legacy
@@ -113,14 +113,14 @@ at the window origin. The WC3 bridge also applies TextArea's declared scrollbar
 relationship before flattening anchors, so a template that provides only a
 scrollbar width still resolves to the text viewport's right edge.
 
-Compact mode deliberately supports only what the authoritative WoW template
-requires:
+Compact mode deliberately supports only what the authoritative WoW quest
+template required when the payload was added:
 
 - one visual state;
 - one UV rectangle shared by all parts;
 - no track backdrop;
 - square arrow and thumb parts whose height is the frame width multiplied by
-  the per-game `UI_PIXEL_ASPECT`;
+  the game's `UI_PIXEL_ASPECT`;
 - white texture tint.
 
 Those limits reduced the type payload from 192 to 10 bytes (94.8%) without
@@ -180,7 +180,6 @@ Verification commands:
 
 ```sh
 make test
-make run-wow-preview ARGS="+com_frame_limit 100"
 git diff --check
 ```
 
@@ -189,7 +188,6 @@ Relevant regressions:
 - `net.layout_parser_accepts_scrollbar_payload_above_127_bytes`
 - `net.layout_scrollbar_draws_cropped_texture_parts_top_to_bottom`
 - `net.layout_scrollbar_without_art_draws_nothing`
-- `wow_game.deputy_willem_opens_classic_first_human_quest_frame`
 
 ## Entity-Context Bindings
 
@@ -222,12 +220,12 @@ for example, `FT_COMMANDBUTTON` stores its active ability index there and Warcra
 which numerically overlaps `UI_STAT_CONTEXT_MANA`. Parsing or drawing another layout layer must therefore leave those values alone.
 `SCR_ClearLayer` records the layer currently being evaluated; plain `SCR_Clear` deliberately has no entity context, which also keeps
 transient windows and non-hover test layouts isolated. Within `LAYER_WORLD_HOVER`, the existing generic bindings remain frame-type
-agnostic enough for both games: Warcraft III uses `FT_NAMETAG`, while WoW uses `FT_STRING` for `UI_STAT_CONTEXT_NAME`.
+agnostic: Warcraft III uses `FT_NAMETAG`, and an `FT_STRING` frame bound to `UI_STAT_CONTEXT_NAME` resolves the same way.
 
 Do not infer visibility from a zero rectangle: `FT_SPRITE` uses model-authored geometry and only needs an anchor, while other drawers
 can measure their own content. A blanket size check in PR #482 suppressed autocast and time-of-day sprites;
 `client_layout.sprite_overlay_draws_after_button_artwork` reproduces that regression.
-`client_layout.context_bindings_are_world_hover_layer_scoped` protects the shared-stat collision and the cross-game name binding.
+`client_layout.context_bindings_are_world_hover_layer_scoped` protects the shared-stat collision and the `FT_STRING` name binding.
 `client_layout.context_visibility_and_empty_slot_art_survive_wire_draw_dispatch` checks capability changes against one retained layout
 and the secondary art's wire round trip (`tex.index` and `tex.index2` are two USHORTs encoded together by the existing `NFT_LONG`
 field).
@@ -245,9 +243,7 @@ Spawnable and movable gameplay panels use `svc_window`, not new `UILAYOUTLAYER` 
 into a trailing packet text arena, allowing long text independently of the one-byte frame-type payload size. See
 [Client Windows](client-windows.md).
 
-Game modules own the layer contents. WC3 and WoW send their native frame trees during `ClientBegin`; WoW authors compressed creature
-vitals through `CustomizeEntity` and keeps `entityState_t.name` hidden until that recipient selects the creature. SC2 sends a header
-and terminator with no frames until its gameplay state can author a real widget. Optional entity overlay category flags let the
+The game module owns the layer contents. WC3 sends its native frame tree during `ClientBegin`. Optional entity overlay category flags let the
 client reuse that same tree for multiple visible entities, projecting each model top and suppressing labels and cargo while the
 overlay context is active. The game assigns categories and mana eligibility; generic held commands select categories locally.
 `LAYER_CLIENT_MESSAGE` similarly lets the game author the local message-entry panel, with `UI_STAT_CLIENT_MESSAGE_TEXT` binding
@@ -281,7 +277,6 @@ only resolves renderer-dependent geometry. A newline-separated block is the righ
 - [UI System Architecture](ui-system.md)
 - [Network Architecture](network.md)
 - [UI Screen Authoring](../ui-authoring.md)
-- [WoW Quest UI](../games/world-of-warcraft/quest-ui.md)
 - [WC3 Triggered Dialogue](../games/warcraft-3/triggered-dialogue.md)
 
 ## Checkbox Payloads

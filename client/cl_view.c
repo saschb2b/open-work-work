@@ -317,9 +317,6 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     /* model is a uint16_t and MAX_MODELS bounds the configstring lookup. */
     re.origin = Vector3_lerp(&ent->prev.origin, &ent->current.origin, cl.viewDef.lerpfrac);
     re.angle = LerpRotation(ent->prev.angle, ent->current.angle, cl.viewDef.lerpfrac);
-#ifdef WOW
-    re.rotation = Vector3_lerp(&ent->prev.rotation, &ent->current.rotation, cl.viewDef.lerpfrac);
-#endif
     re.scale = LerpNumber(ent->prev.scale, ent->current.scale, cl.viewDef.lerpfrac);
     /* Entity scale defaults to one; an omitted replacement delta must not
      * collapse the rendered model and its collision shape to zero. */
@@ -347,12 +344,6 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
             (ent->current.effect_flags & EFX_TEAM_COLOR_MASK) >> EFX_TEAM_COLOR_SHIFT;
         re.team = encoded_color ? encoded_color - 1 : ent->current.player;
     }
-#ifdef WOW
-    /* WoW reuses the existing snapshot class ID for the DBC creature display ID. */
-    re.display_id = ent->current.class_id;
-    re.appearance = ent->current.appearance;
-    re.equipment = ent->current.equipment;
-#endif
     re.flags = ent->current.renderfx;
     if (ent->current.flags & EF_GROUND_ANCHOR) {
         re.flags |= RF_GROUND_ANCHOR;
@@ -363,7 +354,6 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     if (ent->current.flags & EF_FOW_REVEALER) {
         re.flags |= RF_FOW_REVEALER;
     }
-    if (ent->current.flags & EF_MOUNTED) re.flags |= RF_MOUNTED;
     if (ent->current.flags & EF_HAS_QUEST) re.flags |= RF_HAS_QUEST;
     if (ent->current.flags & EF_QUEST_COMPLETE) re.flags |= RF_QUEST_COMPLETE;
     if (ent->current.flags & EF_HOSTILE) re.flags |= RF_HOSTILE;
@@ -415,22 +405,11 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
                           ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 16) & 0xff)),
                           ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 24) & 0xff)));
 #endif
-#ifdef WOW
-    /* model2 is a uint16_t; validate it against the negotiated model pool. */
-    if (ent->current.model2 > 0 && ent->current.model2 < MAX_MODELS &&
-        (ent->current.renderfx & RF_ATTACH_OVERHEAD))
-        re.overhead_model = cl.models[ent->current.model2];
-    else if (ent->current.model2 > 0 && ent->current.model2 < MAX_MODELS)
-        re.attachment.model = cl.models[ent->current.model2];
-#endif
 
     CL_ApplyIndicator(&re);
     view_state.entities[view_state.num_entities++] = re;
 
     if (ent->current.model2 > 0 && ent->current.model2 < MAX_MODELS) {
-#ifdef WOW
-        if (re.attachment.model || re.overhead_model) return;
-#endif
         if (view_state.num_entities >= MAX_CLIENT_ENTITIES) {
             return;
         }
@@ -692,26 +671,6 @@ void CL_PrepRefresh(void) {
     bool register_sounds = !cl.refresh_prepped;
     if (register_sounds) S_BeginRegistration();
 
-#ifdef SC2
-    if (world_loaded && cls.state != ca_active) {
-        viewCamera_t camera = { 0 };
-        gameCamera_t defaults;
-
-        CL_GameDefaultCamera(&defaults);
-        camera.origin = defaults.target;
-        camera.viewangles = (vec3_t){ defaults.pitch, 0.0f, defaults.yaw };
-        camera.fov = defaults.fov;
-        camera.distance = defaults.distance;
-        camera.znear = defaults.znear;
-        camera.zfar = defaults.zfar;
-        cl.viewDef.camerastate[0] = camera;
-        cl.viewDef.camerastate[1] = camera;
-        cl.playerstate.vieworigin = camera.origin;
-        cl.playerstate.distance = camera.distance;
-        cl.playerstate.viewangles = camera.viewangles;
-        player_set_lens(&cl.playerstate, &defaults);
-    }
-#endif
 
     uint32_t registered_models = 0;
     stage_start = MAP_LOAD_NOW();
@@ -844,28 +803,21 @@ void V_RenderView(void) {
     if (rebuild) {
         cl.viewDef.lerpfrac = (float)(cl.time - cl.frame.servertime) / FRAMETIME;
         cl.viewDef.lerpfrac = MAX(0.0f, MIN(1.0f, cl.viewDef.lerpfrac));
-#if defined(WOW) || defined(SC2)
-        cl.viewDef.viewport = (rect_t) { 0, 0, 1, 1 };
-        cl.viewDef.scissor = cl.viewDef.viewport;
-#else
         /* Warcraft III's 3D world occupies the area above the command console.
          * Use that rectangle as the real projection viewport rather than drawing a
          * full-window camera and merely clipping it afterwards. */
         cl.viewDef.viewport = (rect_t) { 0, 0.22, 1, 0.76 };
         cl.viewDef.scissor = cl.viewDef.viewport;
-#endif
         cl.viewDef.rdflags = cl.playerstate.rdflags;
         cl.viewDef.player = cl.playerstate.number;
         cl.viewDef.hover_entity = cl.hover_entity;
     
-#if !defined(WOW) && !defined(SC2)
         {
             float yaw_rad = (float)DEG2RAD(cl.playerstate.viewangles.z);
             vec2_t listener_origin = { cl.playerstate.vieworigin.x, cl.playerstate.vieworigin.y };
             vec2_t listener_right = { cosf(yaw_rad), sinf(yaw_rad) };
             S_SetListener(&listener_origin, &listener_right);
         }
-#endif
         Matrix4_getCameraMatrix(&cl.viewDef.viewProjectionMatrix);
         Matrix4_getLightMatrix(&lightAngles, VIEW_SHADOW_SIZE, &cl.viewDef.lightMatrix);
 

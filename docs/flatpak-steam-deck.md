@@ -226,21 +226,14 @@ than treating this development manifest as a final Flathub submission.
 
 ## CI And Release Workflows
 
-Pull-request CI in `.github/workflows/c-cpp.yml` is intentionally limited to
-Linux unit tests and a Linux native build. Windows and Flatpak packaging run in
-the release workflow instead of on every pull request.
+[ci.yml](https://github.com/saschb2b/open-work-work/blob/main/.github/workflows/ci.yml) runs the `scripts`
+(shellcheck, actionlint), `lint` (`make lint`), `test` (Linux `WERROR=1` build and `make test`) and `windows`
+(MSYS2 release build) jobs. None of them builds Flatpak.
 
+The fork's `.github/workflows/release.yml` publishes only `openwarcraft3-linux-x64.tar.gz` and
+`openwarcraft3-windows-x64.zip`. It has no Flatpak job yet, so `build/io.github.corepunch.OpenRealm.flatpak` and the
+`build/openrealm-flatpak-<tag>.zip` installer bundle are local builds for now.
 `dist-scripts/flathub/deps.sh` remains the supported local-developer setup path.
-The separate release workflow intentionally keeps the local-style build flow so
-its bundle/installer-ZIP assembly remains independent of the frequent CI job.
-
-`.github/workflows/release.yml` builds Windows alongside the other native
-platforms and uploads `openwarcraft3-windows-x64.zip`. Its separate Linux
-`flatpak` job installs host Flatpak tooling, installs the 25.08 runtime/SDK for
-the CI user, builds the bundle, and uploads both
-`build/io.github.corepunch.OpenRealm.flatpak` and a
-`build/openrealm-flatpak-<tag>.zip` containing the bundle plus `install.sh` and
-`uninstall.sh` to the same existing GitHub release as the native archives.
 
 Keep Flatpak packaging independent from native release archives: release
 bundles must build from source through the manifest so their runtime and

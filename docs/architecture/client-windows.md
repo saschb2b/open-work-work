@@ -32,9 +32,9 @@ The legacy `menu.dll` is a menu module, following the Quake II `key_dest` split:
 and `cl_input.c` forwards its keyboard/mouse events only for `key_menu`. The active-game pass draws server-authored layout and
 windows through `SCR_DrawLayout()`/`CL_WindowDraw()`; it must not call a UI-DLL game overlay or send UI-DLL input.
 
-WoW incoming messages use `FT_MESSAGE_QUEUE` on `LAYER_MESSAGE`. The server emits one compact record per unread message and,
-when selected, one additional record carrying the server-owned popup text. `cl_scrn.c` draws both the unread icon pool and the
-popup; clicks send `message_open <id>` or `message_close` back to the server, which updates the authoritative layer.
+`FT_MESSAGE_QUEUE` takes one compact record per unread message and, when selected, one additional record carrying the
+server-owned popup text. `cl_scrn.c` draws both the unread icon pool and the popup; clicks send the frame's server-authored
+command back to the server, which updates the authoritative layer. Warcraft III does not author message-queue records today.
 
 `UI_WINDOW_PRESENTATION` is a separate, opt-in full-surface ownership flag.
 While such a window exists, the active-game draw path paints a black background
@@ -187,7 +187,7 @@ with missing bindings. Submenu/navigation actions remain ordinary server command
 
 ## Legacy UI Windows
 
-`svc_ui_window` retains the older WoW `ui.ShowWindow` named-XML toggle. It is migration debt and does not participate in the
+`svc_ui_window` retains the older menu-module named-XML window toggle; the client only logs it as obsolete. It is migration debt and does not participate in the
 generic linked list, focus, dragging, or modal ownership. New gameplay windows must use `svc_window`.
 
 ## Validation

@@ -59,7 +59,7 @@ window is replaced or closed.
 
 Particle sprite UVs use the BLP top-down row convention. The billboard quad maps
 its top edge to V=1, so the selected atlas cell reverses its V endpoints before
-upload. This keeps generic MDX, weather, and M2 particle sprites upright while
+upload. This keeps generic MDX and weather particle sprites upright while
 leaving authored UV frame selection unchanged.
 
 Current runtime consumers are:

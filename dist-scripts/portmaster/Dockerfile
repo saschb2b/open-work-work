@@ -96,7 +96,6 @@ COPY . .
 # Native GLES3 build:
 # - no GL4ES
 # - no desktop OpenGL wrapper
-# - no WoW build
 # - no MSAA
 RUN make clean && \
     make \

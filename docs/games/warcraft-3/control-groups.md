@@ -2,13 +2,13 @@
 
 ## Contract
 
-Numbered control groups are a generic client feature stored on `cl.groups`. Warcraft III and StarCraft II ship default 0–9 binds; other games can bind `group` the same way. Recalling a group uses the normal server-authoritative selection mechanism.
+Numbered control groups are a generic client feature stored on `cl.groups`. Warcraft III ships default 0–9 binds. Recalling a group uses the normal server-authoritative selection mechanism.
 
 For classic 12-unit selection, set `wc3_selection_limit 12` and also `cl_selection_limit 12` to make local box selection match the authoritative cap. See [Selection Limit](selection-limit.md).
 
 ## Key Bindings
 
-Shipped in `games/warcraft-3/share/config.cfg` and `games/starcraft-2/share/config.cfg`. Do **not** add number-key handling in `CL_Input`; new gameplay hotkeys belong in `bind` lines. WoW does not ship these binds because 0–9 are action-bar slots.
+Shipped in `games/warcraft-3/share/config.cfg`. Do **not** add number-key handling in `CL_Input`; new gameplay hotkeys belong in `bind` lines.
 
 | Key | Bind | Action |
 |-----|------|--------|
@@ -23,9 +23,8 @@ Number-key strokes match exactly in ctrl, alt, shift order (see [modifier key bi
 ### Single-target groups
 
 With `cl_selection_limit 1`, the same group commands have a one-target capacity. Assign replaces the target; add fills an
-empty group and retains an existing target; `cl_group_focus 0` disables double-tap camera panning. WoW selection clicks,
-recalls, and server target changes share `cl.selection` through `svc_set_selection`. Number keys remain action-bar
-bindings unless the user opts in. See [shared input](../../architecture/shared-input.md).
+empty group and retains an existing target; `cl_group_focus 0` disables double-tap camera panning. Selection clicks,
+recalls, and server target changes share `cl.selection` through `svc_set_selection`. See [shared input](../../architecture/shared-input.md).
 
 ### Storage
 

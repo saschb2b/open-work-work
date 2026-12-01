@@ -349,7 +349,7 @@ texture_t *R_MakeLoadingIndicatorTexture(void) {
     return texture;
 }
 
-/* WoW archives do not contain Warcraft III's selection-circle assets. */
+/* Procedural selection circle for data sets that lack the selection-circle assets. */
 texture_t *R_MakeSelectionCircleTexture(void) {
     enum { TEXTURE_SIZE = 128 };
     /* Keep the procedural pixel buffer off the limited WASM pthread stack. */
@@ -828,11 +828,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
-#ifdef SC2
-    SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0);
-#else
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-#endif
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 #ifdef BZ_GL_ES3
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
@@ -1246,15 +1242,9 @@ void R_BeginFrame(void) {
     R_Call(glCullFace, GL_BACK);
     R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     R_Call(glClear, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-#ifdef SC2
-    R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
-#endif
 }
 
 void R_EndFrame(void) {
-#ifdef SC2
-    R_Call(glColorMask, GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-#endif
     R_FinishFrameStats();
     R_UpdateSwapInterval();
     R_ProfileStage(RP_SWAP);

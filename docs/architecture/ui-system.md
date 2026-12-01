@@ -10,8 +10,7 @@ There is no player/selected-unit state or gameplay resource-resolution API.
 
 The game authors HUD and in-game dialogs through `svc_layout` and `svc_window`. The client binds replicated state,
 renders frames, and handles focus/input. WC3 resolves skin keys through `UI_ThemeImagePath` using `ui_current_client`
-before publishing concrete `CS_IMAGES` paths. WoW's action bar, inventory, and welcome window already use these
-regular protocols; it no longer emits redundant `svc_unit_ui` packets.
+before publishing concrete `CS_IMAGES` paths.
 
 ## Exclusive Presentation
 
@@ -92,7 +91,7 @@ Navigation is command-driven — buttons in FDF files have `OnClick = "menu_game
 | `menu_startserver` | Create LAN game |
 | `menu_ingame` | Release the standalone menu screen with `UI_SetScreen(NULL)` |
 
-The startup command is hardcoded: `menu_main` for Warcraft III, `menu_login` for World of Warcraft.
+The startup command comes from the `cl_start_menu` cvar; Warcraft III ships `menu_main`.
 
 ## FDF Layout System
 
@@ -240,7 +239,7 @@ FT_PORTRAIT → SCR_LayoutDrawPortrait
 FT_STRING   → SCR_LayoutDrawString
 ```
 
-This is the generic renderer — it handles all three games (WC3, SC2, WoW) the same way. Game-specific layout is built by the game module on the server side and transmitted as `uiFrame_t` arrays.
+This is the generic layout renderer. Game-specific layout is built by the game module on the server side and transmitted as `uiFrame_t` arrays.
 
 #### Status-bar paint order
 
@@ -297,7 +296,7 @@ The no-screen guard matters because `UI_SetScreen(NULL)` stops drawing the menu 
 
 Button clicks call `UI_QueueCommand(frame->OnClick)` to append console text and a newline. The client command buffer later invokes the registered callback; WC3 has no separate menu command dispatcher. See [WC3 console command ownership](../games/warcraft-3/architecture/ui-flow.md#console-command-ownership).
 
-Game-mode mouse behavior lives in per-game `cl_input_<game>.c` files. Never create a separate mouse state struct or poll mouse state during draw.
+Game-mode mouse behavior lives in the shared `client/cl_input.c`. Never create a separate mouse state struct or poll mouse state during draw.
 
 ## Loading Screen
 
@@ -320,15 +319,15 @@ frame submission, but `SCR_UpdateLoadingPlaque()` explicitly repaints after a pr
 a player-state/network field. The loading layout stays visible until the first usable server frame sets
 `client_ui_state = CLIENT_UI_GAME`, promotes the client to `ca_active`, and ends the plaque.
 
-## WC3 vs SC2 vs WoW UI
+## Warcraft III UI
 
-| Aspect | Warcraft III | StarCraft II | World of Warcraft |
-|--------|-------------|-------------|-------------------|
-| Menu UI library | `games/warcraft-3/menu/` | Default UI (no SC2-specific) | `games/world-of-warcraft/menu/` |
-| Layout format | FDF files (MPQ) | `.SC2Layout` XML | FDF files (wow-specific) |
-| In-game HUD | Server-authored `svc_layout` | Server-authored `svc_layout` | Server-authored `svc_layout` |
-| Screen controllers | `uiScreen_t` in `screens/` | Fallback only | N/A (loading screen only) |
-| Startup screen | `menu_main` | `menu_main` (default) | `menu_login` |
+| Aspect | Warcraft III |
+|--------|-------------|
+| Menu UI library | `games/warcraft-3/menu/` |
+| Layout format | FDF files (MPQ) |
+| In-game HUD | Server-authored `svc_layout` |
+| Screen controllers | `uiScreen_t` in `screens/` |
+| Startup screen | `menu_main` |
 
 ## Authored Pixel Aspect
 
@@ -340,18 +339,17 @@ authored horizontal pixel span to the equivalent vertical UI span:
 UI_PIXEL_ASPECT = UI_MIN_ASPECT * UI_BASE_HEIGHT / UI_BASE_WIDTH
 ```
 
-It is `1` for WC3's 0.8x0.6 scene and SC2's 1600x1200 scene, but `4/3` for
-WoW's normalized 1x1 scene. Font glyph Y offsets, heights, line advance, inline
+It is `1` for WC3's 0.8x0.6 scene, but `4/3` for a normalized 1x1 scene such as
+the one the removed WoW target used. Font glyph Y offsets, heights, line advance, inline
 icons, and inferred square control heights must apply this factor. X advances
 and widths must not. Applying one normalization divisor to both axes made WoW
 glyphs and inferred square scrollbar sprites exactly 25% too short vertically.
 
 Frames with authoritative width and height already converted independently
-(for example WoW `PW(16)` and `PH(16)`) must not apply the factor a second time.
+must not apply the factor a second time.
 
 The client UI canvas (`client/cl_canvas.c`, [ui-canvas.md](ui-canvas.md)) owns
-how the authored scene maps onto the window. SC2 and WoW expand the scene with
-the window aspect. WC3 stretches the authored 0.8 × 0.6 scene when the mounted
+how the authored scene maps onto the window. WC3 stretches the authored 0.8 × 0.6 scene when the mounted
 archives author no widescreen console chrome (classic retail behaviour) and
 widens it with the authored 4:3 HUD root centered when `ConsoleUI.fdf` authors
 the `ConsoleTexture05`/`06` extension tiles (retail 1.30+ behaviour). The
@@ -377,7 +375,7 @@ policy that is the authored 0.8 width.
 | `client/cl_canvas.c` | UI canvas: scene/root resolution, settle-gated `ui_canvas` class commits |
 | `client/cl_input.c` | Mouse state, input sampling |
 | `common/shared.h` | `CLIENTUISTATE` enum, `UILAYOUTLAYER` enum, `playerState_t` |
-| `games/*/common/ui_constants.h` | Per-game scene dimensions and `UI_PIXEL_ASPECT` |
+| `games/warcraft-3/common/ui_constants.h` | Game scene dimensions and `UI_PIXEL_ASPECT` |
 | `games/warcraft-3/menu/menu_main.c` | UI library entry point, menu command dispatch |
 | `games/warcraft-3/menu/menu_screen.h` | `uiScreen_t` struct and screen declarations |
 | `games/warcraft-3/common/stb_fdf.h` | FDF parser, `FRAMEDEF` struct, `frames[]` registry |

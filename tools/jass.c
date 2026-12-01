@@ -68,8 +68,13 @@ static handle_t read_file(cstring_t filename, uint32_t *out_size) {
         fclose(f);
         return NULL;
     }
-    fread(buf, 1, size, f);
+    size_t got = fread(buf, 1, size, f);
     fclose(f);
+    if (got != (size_t)size) {
+        fprintf(stderr, "jass: short read of %s\n", filename);
+        Tool_MemFree(buf);
+        return NULL;
+    }
     *out_size = (uint32_t)size;
     return buf;
 }

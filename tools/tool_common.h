@@ -36,8 +36,7 @@ static inline char const *Tool_PathExt(char const *path);
 #include <sys/stat.h>
 
 /* Recursively walk 'dir', calling cb(archive_path, ud) for every file
- * whose extension is a recognised archive type (.mpq / .SC2Assets /
- * .SC2Data / .SC2Maps).  Caller collects paths, sorts, then opens. */
+ * whose extension is .mpq.  Caller collects paths, sorts, then opens. */
 static inline void Tool_ForEachArchive(char const *dir,
                                        void (*cb)(char const *path, void *ud),
                                        void *ud) {
@@ -54,10 +53,7 @@ static inline void Tool_ForEachArchive(char const *dir,
             Tool_ForEachArchive(path, cb, ud);
         } else if (S_ISREG(st.st_mode)) {
             char const *ext = Tool_PathExt(e->d_name);
-            if (!strcasecmp(ext, "mpq") ||
-                !strcasecmp(ext, "SC2Assets") ||
-                !strcasecmp(ext, "SC2Data") ||
-                !strcasecmp(ext, "SC2Maps"))
+            if (!strcasecmp(ext, "mpq"))
                 cb(path, ud);
         }
     }

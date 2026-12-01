@@ -393,7 +393,9 @@ static void LAN_BuildMapView(cstring_t select_path) {
             memset(item, 0, sizeof(*item));
             item->kind = UI_MAP_ITEM_FOLDER;
             snprintf(item->name, sizeof(item->name), "%s", child);
-            snprintf(item->path, sizeof(item->path), "Maps\\%s%s%s", lan.dir, lan.dir[0] ? "\\" : "", child);
+            if (snprintf(item->path, sizeof(item->path), "Maps\\%s%s%s", lan.dir, lan.dir[0] ? "\\" : "", child) >=
+                (int)sizeof(item->path))
+                view->count--; /* a folder past the map path limit could never be opened */
         }
     }
     qsort(view->items, view->count, sizeof(view->items[0]), LAN_CompareItems);
@@ -433,7 +435,8 @@ void LAN_OpenSelectedFolder(void) {
     } else if (item->kind == UI_MAP_ITEM_PARENT) {
         char *slash;
 
-        snprintf(left, sizeof(left), "Maps\\%s", lan.dir);
+        if (snprintf(left, sizeof(left), "Maps\\%s", lan.dir) >= (int)sizeof(left))
+            left[0] = '\0'; /* too long to match a listed folder; keep the default selection */
         slash = strrchr(lan.dir, '\\');
         if (slash) *slash = '\0'; else lan.dir[0] = '\0';
         LAN_BuildMapView(left);

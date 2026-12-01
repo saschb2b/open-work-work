@@ -4,21 +4,14 @@
 
 Server-authored layouts today fill the entire screen. Every root frame in a `svc_layout`
 payload must carry an anchor that positions it relative to the scene root (0, 0, BASE_W,
-BASE_H). This creates two pain points:
+BASE_H). This creates anchor-chain fragility.
 
-1. **Anchor-chain fragility.** The client layout resolver (`cl_layout.c`) only follows
-   `FPP_MIN` (top/left) anchor chains to compute a frame's absolute position. A
-   `FRAMEPOINT_BOTTOM`-only anchor returns y = 0, placing the frame at the wrong position.
-   Workaround today: every server-authored parent container must use an explicit
-   `FRAMEPOINT_TOPLEFT` anchor with pre-computed inline coordinates — a pattern that
-   recreates what `UI_SetFrameRect` did before, just without named `#define` constants.
-
-2. **No floating windows for WoW.** WoW has independent panels (inventory bag, chat box,
-   quest log, spellbook) that exist at different screen positions and can overlap. Today,
-   the FrameXML layer handles these client-side. For server-authored WoW HUD elements
-   (buff bar, target frame, resource bars) it would be cleaner to send a bounded "window"
-   once and keep layout frames relative to that window, rather than repeating screen-space
-   anchors on every root frame.
+The client layout resolver (`cl_layout.c`) only follows
+`FPP_MIN` (top/left) anchor chains to compute a frame's absolute position. A
+`FRAMEPOINT_BOTTOM`-only anchor returns y = 0, placing the frame at the wrong position.
+Workaround today: every server-authored parent container must use an explicit
+`FRAMEPOINT_TOPLEFT` anchor with pre-computed inline coordinates — a pattern that
+recreates what `UI_SetFrameRect` did before, just without named `#define` constants.
 
 ## Proposal
 
@@ -70,21 +63,6 @@ Each logical HUD region becomes a window:
 Frames within each layer use `SetAllPoints` or relative anchors — no screen-space
 literals appear in the C code that populates them.
 
-### WoW windows
-
-WoW server-authored HUD elements (target frame, buff/debuff row, cast bar, resource bars)
-can be sent as windows. Each window is a standalone panel:
-
-```c
-UI_SendWindow("WoWTargetFrame",  MAKE(RECT, 0.30f, 0.02f, 0.20f, 0.10f), LAYER_HUD);
-UI_SendWindow("WoWBuffRow",      MAKE(RECT, 0.65f, 0.00f, 0.35f, 0.05f), LAYER_HUD);
-UI_SendWindow("WoWCastBar",      MAKE(RECT, 0.30f, 0.88f, 0.40f, 0.04f), LAYER_HUD);
-```
-
-Client-side FrameXML panels (inventory, chat, quest log) remain handled by the WoW UI
-layer and do not go through `svc_layout`. The window mechanism is exclusively for panels
-whose content is server-authored.
-
 ## Client-side changes
 
 - `cl_layout.c`: read `uiWindow_t` header when present; store rect in a per-name window
@@ -99,7 +77,6 @@ whose content is server-authored.
    do not declare a window — no immediate breakage.
 2. Convert WC3 HUD layers one at a time: introduce `UI_SendWindow` in `hud_write.c` and
    update the layer's root frames to use `SetAllPoints` / `FRAMEPOINT_TOPLEFT, 0, 0`.
-3. Add WoW window sends when server-authored WoW HUD panels are authored.
 
 ## What this is not
 

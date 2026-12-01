@@ -39,7 +39,6 @@ static void usage(void) {
         "  mpqtool -data <dir> cat <file>\n"
         "  mpqtool -mpq <archive.mpq> create [max-files]\n"
         "  mpqtool -mpq <archive.mpq> pack <src> <archive-file> [<src> <archive-file> ...]\n"
-        "  mpqtool wow-install [-strip-data-prefix] <output-dir> <disc1.mpq> <disc2.mpq> <disc3.mpq> <disc4.mpq>\n"
         "\n"
         "Notes:\n"
         "  -mpq operates on a single archive.\n"
@@ -47,7 +46,7 @@ static void usage(void) {
         "  then grep/cat search across every archive, reporting which archive each\n"
         "  match comes from.  Higher-priority archives are searched last so their\n"
         "  results appear at the bottom.\n"
-        "  create, pack, and wow-install create new archives, overwriting existing targets.\n"
+        "  create and pack create new archives, overwriting existing targets.\n"
         "  grep searches text content of archive files (case-insensitive); skips binary files.\n"
         "\n"
         "Examples:\n"
@@ -56,11 +55,8 @@ static void usage(void) {
         "  mpqtool -mpq War3.mpq cat Units/UnitData.slk\n"
         "  mpqtool -mpq War3.mpq info Maps/Campaign/Human02.w3m\n"
         "  mpqtool -mpq tests.mpq pack ./basic.fdf TestUI/Frames/basic.fdf ./checker.blp TestUI/Textures/checker.blp\n"
-        "  mpqtool wow-install data/world-of-warcraft/installed data/world-of-warcraft/WoWDisc1.mpq data/world-of-warcraft/WoWDisc2.mpq data/world-of-warcraft/WoWDisc3.mpq data/world-of-warcraft/WoWDisc4.mpq\n"
         "  mpqtool -mpq War3.mpq imginfo UI/Widgets/Glues/GlueScreen-Button1-Border.blp\n"
-        "  mpqtool -mpq data/StarCraft2/Mods/Core.SC2Mod/Base.SC2Data grep UI/MenuBarButtonNormal GameData\n"
-        "  mpqtool -data data/StarCraft2 grep UI/ResourceIconMinerals\n"
-        "  mpqtool -data data/StarCraft2 cat GameData/Assets.txt\n");
+        );
 }
 
 static unsigned short rd_u16le(const unsigned char *p) {
@@ -562,369 +558,6 @@ static int cmd_pack(char const *mpq_path, int pair_count, char **pairs)
     return 0;
 }
 
-typedef struct {
-    char container[256];
-    char path[512];
-    handle_t archive;
-    unsigned int files;
-} wow_target_t;
-
-static void xml_unescape(char *s)
-{
-    char *out = s;
-
-    while (*s) {
-        if (strncmp(s, "&amp;", 5) == 0) {
-            *out++ = '&';
-            s += 5;
-        } else if (strncmp(s, "&quot;", 6) == 0) {
-            *out++ = '"';
-            s += 6;
-        } else if (strncmp(s, "&apos;", 6) == 0) {
-            *out++ = '\'';
-            s += 6;
-        } else if (strncmp(s, "&lt;", 4) == 0) {
-            *out++ = '<';
-            s += 4;
-        } else if (strncmp(s, "&gt;", 4) == 0) {
-            *out++ = '>';
-            s += 4;
-        } else {
-            *out++ = *s++;
-        }
-    }
-    *out = '\0';
-}
-
-static bool xml_attr(char const *line, char const *attr, char *out, size_t out_size)
-{
-    char pattern[64];
-    char const *p;
-    char const *end;
-    size_t len;
-
-    snprintf(pattern, sizeof(pattern), "%s=\"", attr);
-    p = strstr(line, pattern);
-    if (!p) {
-        return false;
-    }
-    p += strlen(pattern);
-    end = strchr(p, '"');
-    if (!end) {
-        return false;
-    }
-    len = (size_t)(end - p);
-    if (len >= out_size) {
-        len = out_size - 1;
-    }
-    memcpy(out, p, len);
-    out[len] = '\0';
-    xml_unescape(out);
-    return true;
-}
-
-static int mkpath(char const *path)
-{
-    char tmp[512];
-    size_t len;
-
-    if (!path || !*path) {
-        return 0;
-    }
-
-    strncpy(tmp, path, sizeof(tmp) - 1);
-    tmp[sizeof(tmp) - 1] = '\0';
-    len = strlen(tmp);
-    while (len > 1 && tmp[len - 1] == '/') {
-        tmp[--len] = '\0';
-    }
-
-    for (char *p = tmp + 1; *p; p++) {
-        if (*p == '/') {
-            *p = '\0';
-#ifdef _WIN32
-            if (_mkdir(tmp) != 0 && errno != EEXIST) {
-#else
-            if (mkdir(tmp, 0777) != 0 && errno != EEXIST) {
-#endif
-                return 1;
-            }
-            *p = '/';
-        }
-    }
-
-#ifdef _WIN32
-    if (_mkdir(tmp) != 0 && errno != EEXIST) {
-#else
-    if (mkdir(tmp, 0777) != 0 && errno != EEXIST) {
-#endif
-        return 1;
-    }
-    return 0;
-}
-
-static int ensure_parent_dir(char const *path)
-{
-    char tmp[512];
-    char *slash;
-
-    strncpy(tmp, path, sizeof(tmp) - 1);
-    tmp[sizeof(tmp) - 1] = '\0';
-    slash = strrchr(tmp, '/');
-    if (!slash) {
-        return 0;
-    }
-    *slash = '\0';
-    return mkpath(tmp);
-}
-
-static bool read_archive_file(handle_t archive, char const *path, uint8_t **out_data, uint32_t *out_size)
-{
-    handle_t file;
-    uint32_t size;
-    uint32_t total = 0;
-    uint8_t *data;
-
-    if (!SFileOpenFileEx(archive, path, SFILE_OPEN_FROM_MPQ, &file)) {
-        return false;
-    }
-
-    size = SFileGetFileSize(file, NULL);
-    data = (uint8_t *)malloc(size ? size : 1);
-    if (!data) {
-        SFileCloseFile(file);
-        return false;
-    }
-
-    while (total < size) {
-        uint32_t read_bytes = 0;
-        uint32_t chunk = size - total;
-        if (!SFileReadFile(file, data + total, chunk, &read_bytes, NULL) || read_bytes == 0) {
-            free(data);
-            SFileCloseFile(file);
-            return false;
-        }
-        total += read_bytes;
-    }
-
-    SFileCloseFile(file);
-    *out_data = data;
-    *out_size = size;
-    return true;
-}
-
-static void archive_path_join(char *out, size_t out_size, char const *base, char const *from)
-{
-    snprintf(out, out_size, "%s%s", base ? base : "", from ? from : "");
-    Tool_NormalizeSlashes(out, '\\');
-    Tool_TrimEdgeSlashes(out);
-}
-
-static void output_path_for_container(char *out, size_t out_size, char const *out_dir, char const *container)
-{
-    char converted[256];
-
-    strncpy(converted, container, sizeof(converted) - 1);
-    converted[sizeof(converted) - 1] = '\0';
-    Tool_NormalizeSlashes(converted, '/');
-    Tool_TrimEdgeSlashes(converted);
-    snprintf(out, out_size, "%s/%s", out_dir, converted);
-}
-
-static void strip_wow_data_prefix(char *container)
-{
-    if (starts_with_ci(container, "Data\\")) {
-        memmove(container, container + 5, strlen(container + 5) + 1);
-    }
-}
-
-static wow_target_t *get_wow_target(wow_target_t *targets, size_t *count, char const *out_dir, char const *container)
-{
-    size_t i;
-
-    for (i = 0; i < *count; i++) {
-        if (strcmp(targets[i].container, container) == 0) {
-            return &targets[i];
-        }
-    }
-
-    if (*count >= 32) {
-        return NULL;
-    }
-
-    wow_target_t *target = &targets[(*count)++];
-    memset(target, 0, sizeof(*target));
-    strncpy(target->container, container, sizeof(target->container) - 1);
-    output_path_for_container(target->path, sizeof(target->path), out_dir, container);
-    if (ensure_parent_dir(target->path) != 0) {
-        fprintf(stderr, "Cannot create output directory for %s\n", target->path);
-        return NULL;
-    }
-    if (!SFileCreateArchive(target->path, 0, 65535, &target->archive)) {
-        fprintf(stderr, "Cannot create archive: %s\n", target->path);
-        return NULL;
-    }
-    fprintf(stderr, "creating %s\n", target->path);
-    return target;
-}
-
-static int close_wow_targets(wow_target_t *targets, size_t count)
-{
-    int rc = 0;
-    size_t i;
-
-    for (i = 0; i < count; i++) {
-        if (!targets[i].archive) {
-            continue;
-        }
-        if (!SFileCloseArchive(targets[i].archive)) {
-            fprintf(stderr, "Cannot finalize archive: %s\n", targets[i].path);
-            rc = 1;
-        } else {
-            fprintf(stderr, "finalized %s (%u files)\n", targets[i].path, targets[i].files);
-        }
-        targets[i].archive = NULL;
-    }
-    return rc;
-}
-
-static int cmd_wow_install(char const *out_dir, char const **disc_paths, bool strip_data_prefix)
-{
-    handle_t discs[4] = { 0 };
-    uint8_t *manifest = NULL;
-    uint32_t manifest_size = 0;
-    wow_target_t targets[32];
-    size_t target_count = 0;
-    char current_container[256] = "";
-    char current_base[512] = "";
-    int current_disc = 0;
-    unsigned int added = 0;
-    int rc = 1;
-
-    memset(targets, 0, sizeof(targets));
-    if (mkpath(out_dir) != 0) {
-        fprintf(stderr, "Cannot create output directory: %s\n", out_dir);
-        goto done;
-    }
-
-    for (int i = 0; i < 4; i++) {
-        if (!SFileOpenArchive(disc_paths[i], 0, 0, &discs[i])) {
-            fprintf(stderr, "Cannot open disc archive: %s\n", disc_paths[i]);
-            goto done;
-        }
-    }
-
-    if (!read_archive_file(discs[0], "InstallCD\\InstallerFileList\\InstallerFileList.xml", &manifest, &manifest_size)) {
-        fprintf(stderr, "Cannot read installer manifest from disc 1\n");
-        goto done;
-    }
-
-    {
-        uint8_t *resized = (uint8_t *)realloc(manifest, (size_t)manifest_size + 1);
-        if (!resized) {
-            fprintf(stderr, "Out of memory\n");
-            goto done;
-        }
-        manifest = resized;
-        manifest[manifest_size] = '\0';
-    }
-
-    for (char *line = strtok((char *)manifest, "\n"); line; line = strtok(NULL, "\n")) {
-        char value[512];
-
-        if (strstr(line, "<disc") && xml_attr(line, "with_file", value, sizeof(value))) {
-            if (strcmp(value, "{Tome1}") == 0) current_disc = 1;
-            else if (strcmp(value, "{Tome2}") == 0) current_disc = 2;
-            else if (strcmp(value, "{Tome3}") == 0) current_disc = 3;
-            else if (strcmp(value, "{Tome4}") == 0) current_disc = 4;
-            else current_disc = 0;
-            current_container[0] = '\0';
-            current_base[0] = '\0';
-            continue;
-        }
-
-        if (strstr(line, "<repack_into")) {
-            char type[32];
-            if (xml_attr(line, "type", type, sizeof(type)) &&
-                strcmp(type, "mpq") == 0 &&
-                xml_attr(line, "container", current_container, sizeof(current_container))) {
-                Tool_NormalizeSlashes(current_container, '\\');
-                Tool_TrimEdgeSlashes(current_container);
-                if (strip_data_prefix) {
-                    strip_wow_data_prefix(current_container);
-                }
-                current_base[0] = '\0';
-            } else {
-                current_container[0] = '\0';
-                current_base[0] = '\0';
-            }
-            continue;
-        }
-
-        if (strstr(line, "</repack_into>")) {
-            current_container[0] = '\0';
-            current_base[0] = '\0';
-            continue;
-        }
-
-        if (!current_disc || !current_container[0]) {
-            continue;
-        }
-
-        if (strstr(line, "<base") && xml_attr(line, "path", current_base, sizeof(current_base))) {
-            Tool_NormalizeSlashes(current_base, '\\');
-            continue;
-        }
-
-        if (strstr(line, "<repack") && xml_attr(line, "from", value, sizeof(value))) {
-            char source_path[1024];
-            char dest_path[512];
-            uint8_t *data = NULL;
-            uint32_t size = 0;
-            wow_target_t *target;
-
-            archive_path_join(source_path, sizeof(source_path), current_base, value);
-            if (!xml_attr(line, "to", dest_path, sizeof(dest_path))) {
-                strncpy(dest_path, value, sizeof(dest_path) - 1);
-                dest_path[sizeof(dest_path) - 1] = '\0';
-            }
-            Tool_NormalizeSlashes(dest_path, '\\');
-            Tool_TrimEdgeSlashes(dest_path);
-
-            fprintf(stderr, "%s\n", source_path);
-            if (!read_archive_file(discs[current_disc - 1], source_path, &data, &size)) {
-                fprintf(stderr, "Cannot read disc %d source: %s\n", current_disc, source_path);
-                goto done;
-            }
-
-            target = get_wow_target(targets, &target_count, out_dir, current_container);
-            if (!target || !SFileAddFileFromBuffer(target->archive, dest_path, data, size)) {
-                fprintf(stderr, "Cannot add %s to %s as %s\n", source_path, current_container, dest_path);
-                free(data);
-                goto done;
-            }
-            free(data);
-            target->files++;
-            added++;
-        }
-    }
-
-    fprintf(stderr, "repacked %u files total\n", added);
-    rc = close_wow_targets(targets, target_count);
-
-done:
-    if (rc != 0) {
-        close_wow_targets(targets, target_count);
-    }
-    for (int i = 0; i < 4; i++) {
-        if (discs[i]) {
-            SFileCloseArchive(discs[i]);
-        }
-    }
-    free(manifest);
-    return rc;
-}
-
 /* ------------------------------------------------------------------ */
 /* -data mode: scan a game data directory for all archives (same order
  * as the engine), open them, then grep/cat across all of them.
@@ -940,8 +573,12 @@ static int    data_archive_count;
 static void data_collect_archive(cstring_t path, void *ud) {
     (void)ud;
     if (data_archive_count >= DATA_MAX_ARCHIVES) return;
-    strncpy(data_archive_paths[data_archive_count], path,
-            sizeof(data_archive_paths[0]) - 1);
+    if (snprintf(data_archive_paths[data_archive_count], sizeof(data_archive_paths[0]), "%s", path) >=
+        (int)sizeof(data_archive_paths[0])) {
+        fprintf(stderr, "mpqtool: skipping archive with a path longer than %zu bytes: %s\n",
+                sizeof(data_archive_paths[0]) - 1, path);
+        return;
+    }
     data_archive_count++;
 }
 
@@ -1100,24 +737,6 @@ int main(int argc, char **argv) {
     int extra_count = 0;
     handle_t archive;
     int rc;
-
-    if (argc >= 7 && strcmp(argv[1], "wow-install") == 0) {
-        bool strip_data_prefix = false;
-        int argi = 2;
-
-        if (strcmp(argv[argi], "-strip-data-prefix") == 0) {
-            strip_data_prefix = true;
-            argi++;
-        }
-        if (argc < argi + 5) {
-            usage();
-            return 1;
-        }
-        {
-            char const *disc_paths[4] = { argv[argi + 1], argv[argi + 2], argv[argi + 3], argv[argi + 4] };
-            return cmd_wow_install(argv[argi], disc_paths, strip_data_prefix);
-        }
-    }
 
     if (argc < 4) {
         usage();

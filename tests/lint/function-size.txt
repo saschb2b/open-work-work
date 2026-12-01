@@ -1,0 +1,79 @@
+# function-size: known findings; this list only shrinks. Rewrite with `make lint-update`.
+client/cl_input.c: CL_GamepadRole() over 120 lines
+client/cl_input.c: CL_InputEvents() over 120 lines
+client/cl_input.c: CL_TouchFingerEvent() over 120 lines
+client/cl_input.c: TEST(client_input, minimap_sdl_click_drag_release_over_hud) over 120 lines
+client/cl_input.c: TEST(client_input, two_finger_tap_sends_right_click) over 120 lines
+client/cl_scrn.c: SCR_GamepadCaptureFrame() over 120 lines
+client/cl_scrn.c: SCR_GamepadRadialDraw() over 120 lines
+client/cl_scrn.c: SCR_LayoutMouseEvent() over 120 lines
+client/cl_tent.c: CL_ParseTEnt() over 120 lines
+client/cl_view.c: CL_PrepRefresh() over 120 lines
+client/cl_window.c: CL_WindowDebugLayout() over 120 lines
+client/cl_window.c: CL_WindowMouseEventWithMods() over 120 lines
+common/main.c: main() over 120 lines
+common/mpq.c: FinalizeCreatedArchive() over 120 lines
+common/mpq.c: PreloadListfileCache() over 120 lines
+common/mpq.c: SFileReadFile() over 120 lines
+common/world.c: CM_ReadInfoInto() over 120 lines
+common/world.c: __attribute__() over 120 lines
+dist-scripts/flathub/openrealm-flatpak-helper.c: pick_data_directory() over 120 lines
+games/warcraft-3/game/g_building.c: G_UnitAbilityResearchState() over 120 lines
+games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Hero) over 120 lines
+games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Select) over 120 lines
+games/warcraft-3/game/g_commands.c: CLIENTCOMMAND(Unit) over 120 lines
+games/warcraft-3/game/g_events.c: G_ExecuteEvent() over 120 lines
+games/warcraft-3/game/g_fow.c: G_FowUpdate() over 120 lines
+games/warcraft-3/game/g_main.c: G_CustomizeEntity() over 120 lines
+games/warcraft-3/game/g_monster.c: SP_SpawnUnit() over 120 lines
+games/warcraft-3/game/g_save.c: G_SaveJassHandle() over 120 lines
+games/warcraft-3/game/g_save.c: ReadGame() over 120 lines
+games/warcraft-3/game/g_save.c: TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) over 120 lines
+games/warcraft-3/game/g_spawn.c: G_SpawnEntities() over 120 lines
+games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
+games/warcraft-3/game/hud/hud_leaderboard.c: UI_WriteLeaderboard() over 120 lines
+games/warcraft-3/game/hud/hud_menu.c: UI_LoadHudMenu() over 120 lines
+games/warcraft-3/game/hud/hud_multiboard.c: UI_WriteMultiboard() over 120 lines
+games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
+games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
+games/warcraft-3/game/m_unit.c: G_GrantKillXP() over 120 lines
+games/warcraft-3/game/m_unit.c: unit_die() over 120 lines
+games/warcraft-3/game/sc2api/sc2api_raw.c: WC3_SC2API_FillRawUnit() over 120 lines
+games/warcraft-3/game/skills/s_attack.c: fire_rocket() over 120 lines
+games/warcraft-3/game/skills/s_build.c: build_build() over 120 lines
+games/warcraft-3/game/skills/s_locust_swarm.c: locust_member_think() over 120 lines
+games/warcraft-3/game/skills/s_move.c: ai_move_walk() over 120 lines
+games/warcraft-3/game/skills/s_move.c: unit_changeangle_policy() over 120 lines
+games/warcraft-3/game/skills/s_move.c: unit_moveindirection_policy() over 120 lines
+games/warcraft-3/game/skills/s_spell.c: S_SpellTargetApproachThink() over 120 lines
+games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, acolyte_builds_ziggurat_then_can_move_away) over 120 lines
+games/warcraft-3/game/tests/t_building.c: TEST(wc3_building, caster_training_gates_sorceress_and_priest_spell_tiers) over 120 lines
+games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_edict_and_player_state) over 120 lines
+games/warcraft-3/game/tests/t_game.c: TEST(wc3_save, round_trip_jass_globals) over 120 lines
+games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, neutral_tavern_stocks_and_hires_hero_sellunits) over 120 lines
+games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, point_target_item_walks_into_range_then_places_at_clicked_point) over 120 lines
+games/warcraft-3/game/tests/t_items.c: TEST(wc3_items, soul_gem_target_capture_keeps_live_hero_until_carrier_death) over 120 lines
+games/warcraft-3/game/tests/t_neutral_creep_contract_extended_impl.inc: contract_extended() over 120 lines
+games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, bear_form_hides_normal_form_spells_and_uses_reverse_button_art) over 120 lines
+games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, far_seer_feral_spirit_summons_two_ranked_wolf_types_with_authored_lifetimes) over 120 lines
+games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, immolation_command_toggle_damages_enemy_land_units_until_mana_or_toggle_off) over 120 lines
+games/warcraft-3/game/tests/t_spell.c: TEST(wc3_spell, tornado_spin_lift_lasts_ten_seconds) over 120 lines
+games/warcraft-3/jass/jdo.c: jass_resumecoroutine() over 120 lines
+games/warcraft-3/renderer/mdx/r_mdx_anim.c: MDLX_GetModelKeytrackValueResolved() over 120 lines
+games/warcraft-3/renderer/mdx/r_mdx_geoset.c: MDX_RenderModel() over 120 lines
+games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) over 120 lines
+games/warcraft-3/tests/test_menu_fdf.c: TEST(menu_fdf, main_menu_quit_dialog_commands_quit) over 120 lines
+games/warcraft-3/tests/test_menu_fdf.c: test_single_player_campaign_profile() over 120 lines
+games/warcraft-3/tests/test_mpq_compat.c: main() over 120 lines
+renderer/r_dds.c: R_LoadTextureDDS() over 120 lines
+renderer/r_fogofwar.c: R_RenderFogOfWar() over 120 lines
+renderer/r_main.c: R_InitRenderer() over 120 lines
+server/sv_routing.c: find_approach_point_to_footprint_for_radius() over 120 lines
+tests/test_renderer_game.c: TEST(renderer_model, production_spn_dispatch_retains_spawn_after_parent_update) over 120 lines
+tools/ability_audit.c: main() over 120 lines
+tools/mdxtool.c: DumpLoadedModel() over 120 lines
+tools/mdxtool.c: RenderModelFrame() over 120 lines
+tools/mdxtool.c: main() over 120 lines
+tools/mpqtool.c: cmd_imginfo() over 120 lines
+tools/mpqtool.c: main() over 120 lines
+tools/toolbox.c: main() over 120 lines

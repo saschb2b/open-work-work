@@ -133,7 +133,7 @@ The `+` prefix is for **command-line only**. It tells `Cbuf_AddEarlyCommands` / 
 
 ## Cursor Ownership
 
-SDL owns the native platform cursor on macOS, Linux, Windows, and other supported video backends. WoW changes that native cursor with `SDL_CreateSystemCursor` and `SDL_SetCursor` for hover context. The renderer does not duplicate platform cursor APIs or draw a generic software fallback.
+SDL owns the native platform cursor on macOS, Linux, Windows, and other supported video backends. With `cl_context_cursor 1`, the client changes that native cursor with `SDL_CreateSystemCursor` and `SDL_SetCursor` for hover context. The renderer does not duplicate platform cursor APIs or draw a generic software fallback.
 
 `r_cursor 0` keeps the SDL cursor and is the default. `r_cursor 1` explicitly replaces it with a game-authored cursor when the active game renderer provides one; Warcraft III renders `UI\\Cursor\\HumanCursor.mdx`. If that asset cannot load, the client leaves the SDL cursor visible.
 
@@ -245,25 +245,22 @@ The runtime libraries are built into `build/lib/`:
 - `libmenu` — selected-game UI library; for Warcraft III this is `games/warcraft-3/menu/`
 - `libgame` — selected-game server-side game logic; for Warcraft III this is `games/warcraft-3/game/`
 
-Game-owned sources live under `games/<game>/`:
+Game-owned sources live under `games/warcraft-3/`:
 
 | Game | Game logic | Renderer hooks | UI | Other game-owned sources |
 |------|------------|----------------|----|--------------------------|
 | Warcraft III | `games/warcraft-3/game/` | `games/warcraft-3/renderer/` | `games/warcraft-3/menu/` | `jass/`, `sheet/`, `tests/` |
-| World of Warcraft | `games/world-of-warcraft/game/` | `games/world-of-warcraft/renderer/` | `games/world-of-warcraft/menu/` | none today |
-| StarCraft II | `games/starcraft-2/game/` | `games/starcraft-2/renderer/` | uses the default UI library today | none today |
 
 The project follows the Quake 2/Quake 3 module style: modules communicate through import/export function tables, not by reaching directly into each other's internals. The renderer exposes `R_GetAPI`; the UI exposes `M_GetAPI`; the game module has a server/game API boundary.
 
-The renderer has one extra internal boundary: engine code in `renderer/` calls the `R_Game*` functions declared in `renderer/r_game.h`. Those hooks are implemented by the selected `games/<game>/renderer/` tree. This keeps common renderer code from switching on game-specific model formats such as MDX, M2, or M3.
+The renderer has one extra internal boundary: engine code in `renderer/` calls the `R_Game*` functions declared in `renderer/r_game.h`. Those hooks are implemented by the `games/warcraft-3/renderer/` tree. This keeps common renderer code from switching on game-specific model formats such as MDX.
 
 The cvars `menu_module` and `g_module` currently document the configured module names and keep the config shape ready for fully dynamic library selection. There is no renderer-module cvar; `CL_Init` always binds `R_GetAPI`.
 
 ### Game-Owned World Composition
 
-Entity-aware flow-field routing is composed by each game world wrapper from `server/sv_routing.c`. It is excluded from the shared game-common unity scans because it consumes `edict_t`, `ge`, and `EDICT_NUM`; the algorithm is shared by the current game wrappers, but its dependency boundary is game-owned.
-The wrappers also supply `entity_is_live_walkable_surface`: WC3 resolves live bridge/destructable state, while
-SC2 currently has no dynamic walkable-surface state. The shared router cannot read WC3-only edict fields. Startup code in `common/main.c` uses the neutral declarations in `common/server_api.h`, including `SV_IsActive`, instead of importing server state structs.
+Entity-aware flow-field routing is composed by the game world wrapper from `server/sv_routing.c`. It is excluded from the shared game-common unity scans because it consumes `edict_t`, `ge`, and `EDICT_NUM`; the algorithm is engine code, but its dependency boundary is game-owned.
+The wrapper also supplies `entity_is_live_walkable_surface`: WC3 resolves live bridge/destructable state. The shared router cannot read WC3-only edict fields. Startup code in `common/main.c` uses the neutral declarations in `common/server_api.h`, including `SV_IsActive`, instead of importing server state structs.
 
 ## See Also
 

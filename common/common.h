@@ -165,8 +165,8 @@ KNOWN_AS(CliffInfo, cliffInfo_t);
 
 #include "cmodel.h"
 
-/* Per-game identity, defined by each game.mk (warcraft-3, world-of-warcraft,
- * starcraft-2). Used to scope share/<game>/ defaults and writable user data. */
+/* Game identity ("warcraft-3"), defined by games/warcraft-3/game.mk. Used to
+ * scope share/<game>/ defaults and writable user data. */
 #ifndef BZ_GAME
 #define BZ_GAME "openwarcraft3"
 #endif
@@ -308,9 +308,6 @@ bool SV_GetSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadGame(cstring_t name, cstring_t map);
 bool SV_GetScriptSaveMap(cstring_t name, string_t map, uint32_t map_size);
 bool SV_LoadScriptGame(cstring_t name, cstring_t map);
-#ifdef WOW
-uint32_t SV_PlayerCreateMap(void);
-#endif
 void SV_LobbyBroadcastChat(cstring_t sender, cstring_t text);
 void SV_LobbyBroadcastChatFrom(uint32_t sender_client, cstring_t sender, cstring_t text);
 

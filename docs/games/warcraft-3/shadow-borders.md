@@ -72,9 +72,9 @@ The source assets and their mip levels are not rewritten.
 
 ## Ownership and composition
 
-`R_DrawEntityShadow` computes the authored source footprint once and passes it to the per-game `R_RenderShadow` hook.
+`R_DrawEntityShadow` computes the authored source footprint once and passes it to the game's `R_RenderShadow` hook.
 With no explicit rectangle, dimensions are texture dimensions times 32 world units, with rounded pivots `width*0.3`
-and `height*0.7`. WC3 owns the filtering expansion and shader. WoW and SC2 retain their existing shadow behavior.
+and `height*0.7`. WC3 owns the filtering expansion and shader.
 This is an internal renderer contract; no client export, network, or save format changes.
 
 `G_LoadShadowTexture` resolves `ReplaceableTextures\\Shadows\\<name>.blp`. Destructables use the SLK `shadow` row;

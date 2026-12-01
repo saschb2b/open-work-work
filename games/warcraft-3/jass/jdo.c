@@ -19,9 +19,7 @@
 #define JASS_UNM       "-"
 #define JASS_COMMA     ","
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
-#define INF_LOOP_PROTECTION 1000000  /* SC2 Galaxy scripts have large but legitimate loops */
-#define SYNTAX_C_OPERATORS 1 // bitmask; enables Galaxy symbolic logic and shift operators
-#define SYNTAX_INCLUDES    2 // bitmask; enables Galaxy include preprocessing
+#define INF_LOOP_PROTECTION 1000000  /* map scripts can have large but legitimate loops */
 #define BZ_JASS_SNAPSHOT_VERSION 11 // format version; v10 persists event type and filter unit, v11 big-endian rawcodes
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
 #define BZ_JASS_SNAPSHOT_MAX_STRING (1u << 20) // bytes; bounds strings from corrupt snapshots
@@ -108,12 +106,10 @@ static jassHost_t jass_host;
 typedef struct {
     cstring_t delimiters;
     token_t * (*parse)(wordExtractor_t *p);
-    uint32_t flags;
 } jassSyntax_t;
 
 static const jassSyntax_t jass_syntax[] = {
-    [JASS_MODE_JASS] = { ",;()[]+-/*=<>!", JASS_ParseTokens, 0 },
-    [JASS_MODE_GALAXY] = { ",;()[]+-/*={}!<>&|", GALAXY_ParseTokens, SYNTAX_C_OPERATORS | SYNTAX_INCLUDES },
+    [JASS_MODE_JASS] = { ",;()[]+-/*=<>!", JASS_ParseTokens },
 };
 
 
@@ -276,7 +272,7 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
             if (a->type && b->type && jass_eventid_family(a->type->name) && jass_eventid_family(b->type->name))
                 return !memcmp(a->value, b->value, sizeof(uint32_t));
             if (a->type != b->type) return false;
-            /* Galaxy opaque types have no JASS declaration; unequal identities must not dereference a null type. */
+            /* Undeclared (opaque) types have no type record; unequal identities must not dereference a null type. */
             return a->type && jass_valuehandle(a->type->name) && !memcmp(a->value, b->value, sizeof(uint32_t));
     }
     return false;
@@ -1412,13 +1408,6 @@ static jassCFunction_t find_cfunction(jass_t const *j, cstring_t name) {
             }
         }
     }
-    if (jass_host.galaxy_natives) {
-        for (jassModule_t const *m = jass_host.galaxy_natives; m->name; m++) {
-            if (!strcmp(m->name, name)) {
-                return m->func;
-            }
-        }
-    }
     return NULL;
 }
 
@@ -1469,7 +1458,7 @@ static jassType_t const *find_type(jass_t const *j, cstring_t name) {
 }
 
 jassType_t const *get_base_type(jassType_t const *type) {
-    if (!type) return &jass_types[jasstype_handle];  /* Galaxy SC2 types → opaque handle */
+    if (!type) return &jass_types[jasstype_handle];  /* undeclared types → opaque handle */
     while (type->inherit) {
         type = type->inherit;
     }
@@ -1662,7 +1651,7 @@ void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other) {
             var->value = other->value;
             break;
         default:
-            /* Unknown type (e.g. Galaxy SC2 handle subtype) — copy as handle. */
+            /* Unknown (undeclared) type — copy as handle. */
             var->value = other->value;
             break;
     }
@@ -1792,7 +1781,7 @@ float jass_checknumber(jass_t *j, int index) {
     if (jass_checktype(var, jasstype_boolean)) {
         return *(bool *)var->value ? 1 : 0;
     }
-    return 0.0f;  /* Galaxy: treat unknown numeric type as 0 */
+    return 0.0f;  /* unknown numeric type reads as 0 */
 }
 
 bool jass_checkboolean(jass_t *j, int index) {
@@ -1849,7 +1838,7 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type) {
     if (!var->value || (var->ref && var->ref->invalid)) {
         return NULL;
     }
-    /* Skip type check for Galaxy — SC2 types are unregistered (type == NULL). */
+    /* Skip the type check for undeclared types (type == NULL). */
     if (var->type) {
         jassType_t const *expected = find_type(j, type);
         if (expected && !is_handle_convertible(var->type, expected)) {
@@ -2171,7 +2160,6 @@ TOKENFUNC(IF) {
             }
             currentplayer = NULL;
         }
-        /* Galaxy: if-else with localplayer ignored */
     } else while (token) {
         if (!token->condition) {
             eval_TOKENS(j, token->body);
@@ -2239,10 +2227,6 @@ TOKENFUNC(FUNCTION) {
             if (mod) func->nativefunc = mod->func;
         }
         if (func->nativefunc) jass_rawcode_lookup(func->name, &func->rawcode_mask, &func->rawcode_order_mask);
-        if (!func->nativefunc && jass_host.galaxy_natives) {
-            jassModule_t const *mod = find_in_array(jass_host.galaxy_natives, sizeof(jassModule_t), func->name);
-            if (mod) func->nativefunc = mod->func;
-        }
     }
     bucket = &j->function_hash[jass_hash(func->name)];
     ADD_TO_LIST(func, j->functions);
@@ -2268,7 +2252,7 @@ TOKENFUNC(LOOP) {
             if (jass_mustreturn(j) || jass_yielded(j)) {
                 return;
             }
-            /* Galaxy `break` bubbled up through nested blocks — consume it here. */
+            /* An exitwhen inside a nested block bubbled up — consume it here. */
             if (jass_stackvalue(j, 0)->env.break_pending) {
                 jass_stackvalue(j, 0)->env.break_pending = false;
                 return;
@@ -2321,7 +2305,7 @@ TOKENFUNC(SINGLETOKEN) {
         }
     }
     fprintf(stderr, "Can't evaluate token of type %d\n", token->type); fflush(stderr);
-    /* Don't assert: Galaxy TT_EXITWHEN may appear here via break-in-nested-block. */
+    /* Don't assert: TT_EXITWHEN can reach here from an exitwhen inside a nested block. */
 }
 
 TOKENFUNC(TOKENS) {
@@ -2334,7 +2318,7 @@ TOKENFUNC(TOKENS) {
             jass_setreturn(j);
             jass_dotoken(j, tok->body);
         } else if (tok->type == TT_EXITWHEN) {
-            /* Galaxy `break` — fire exitwhen condition; if true, signal loop exit. */
+            /* exitwhen inside a nested block: if true, signal the enclosing loop to exit. */
             jass_dotoken(j, tok->condition);
             if (jass_popboolean(j)) {
                 jass_stackvalue(j, 0)->env.break_pending = true;
@@ -2427,76 +2411,6 @@ bool jass_find_integer_call_constant(cstring_t source, uint32_t size, cstring_t 
     return found;
 }
 
-/* Forward declaration — galaxy_preprocess_includes calls jass_dofile_ex. */
-bool jass_dofile_ex(jass_t *j, cstring_t fileName, JASSMODE mode);
-
-/* Include-once guard: tracks files already loaded in this VM to prevent
- * re-parsing when multiple files include the same library. */
-#define GALAXY_MAX_INCLUDES 256
-static char galaxy_loaded[GALAXY_MAX_INCLUDES][512];
-static uint32_t galaxy_loaded_n;
-
-static bool galaxy_already_loaded(cstring_t path) {
-    for (uint32_t i = 0; i < galaxy_loaded_n; i++) {
-        if (!strcmp(galaxy_loaded[i], path)) return true;
-    }
-    assert(galaxy_loaded_n < GALAXY_MAX_INCLUDES);
-    strlcpy(galaxy_loaded[galaxy_loaded_n++], path, 512);
-    return false;
-}
-
-void galaxy_loaded_reset(void) {
-    galaxy_loaded_n = 0;
-}
-
-/* galaxy_preprocess_includes — scan buffer for `include "path"` directives,
- * overwrite each with spaces (preserving newlines for line-number stability),
- * and recursively load the included file before the main buffer is parsed.
- * Each unique path is loaded at most once per VM lifetime. */
-static void galaxy_preprocess_includes(jass_t *j, string_t buf, JASSMODE mode) {
-    string_t cur = buf;
-    while (*cur) {
-        while (*cur && isspace((unsigned char)*cur)) cur++;
-        if (strncmp(cur, "include", 7) == 0 &&
-            (cur[7] == ' ' || cur[7] == '\t' || cur[7] == '"')) {
-            string_t line_start = cur;
-            cur += 7;
-            while (*cur == ' ' || *cur == '\t') cur++;
-            if (*cur == '"') {
-                cur++;
-                string_t path_start = cur;
-                while (*cur && *cur != '"' && *cur != '\n') cur++;
-                if (*cur == '"') {
-                    uint32_t path_len = (uint32_t)(cur - path_start);
-                    cur++;
-                    char path[512];
-                    uint32_t copy_len = path_len < 500 ? path_len : 500;
-                    memcpy(path, path_start, copy_len);
-                    path[copy_len] = '\0';
-                    /* Append .galaxy if path has no extension. */
-                    cstring_t slash = strrchr(path, '/');
-                    cstring_t dot   = strrchr(path, '.');
-                    if (!dot || (slash && dot < slash)) {
-                        strlcat(path, ".galaxy", sizeof(path));
-                    }
-                    /* Erase directive in place; keep newlines for line numbers. */
-                    for (string_t p = line_start; p < cur; p++) {
-                        if (*p != '\n') *p = ' ';
-                    }
-                    /* Include-once guard: skip if already loaded. */
-                    if (!galaxy_already_loaded(path)) {
-                        jass_dofile_ex(j, path, mode);
-                        /* Don't let parse errors in included files abort the outer file. */
-                        jass_rterror_clear(j);
-                    }
-                    continue;
-                }
-            }
-        }
-        while (*cur && *cur != '\n') cur++;
-    }
-}
-
 /* Global initializers can call natives before a script entry point establishes its call boundary. */
 static void jass_evalprogram(jass_t *j, token_t const *program) {
     jass_t *root = jass_root(j);
@@ -2524,8 +2438,6 @@ bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
         return false;
     }
     jassSyntax_t const *syntax = &jass_syntax[mode];
-    if (syntax->flags & SYNTAX_INCLUDES)
-        galaxy_preprocess_includes(j, buffer, mode);
     wordExtractor_t parser = MAKE(wordExtractor_t, .buffer = buffer, .start = buffer, .delimiters = syntax->delimiters);
     token_t *program = syntax->parse(&parser);
     if (parser.error) {
@@ -3126,7 +3038,6 @@ jass_t *jass_newstate(void) {
     jass_t *j = JASSALLOC(jass_t);
     j->stack_pointer = j->stack;
     j->root = j;
-    galaxy_loaded_reset(); /* each new VM session starts with a fresh include-once guard */
     return j;
 }
 
@@ -3174,10 +3085,7 @@ bool jass_dofile_ex(jass_t *j, cstring_t fileName, JASSMODE mode) {
 }
 
 bool jass_dofile(jass_t *j, cstring_t fileName) {
-    /* Auto-detect Galaxy mode from file extension. */
-    cstring_t dot = strrchr(fileName, '.');
-    JASSMODE mode = (dot && !strcmp(dot, ".galaxy")) ? JASS_MODE_GALAXY : JASS_MODE_JASS;
-    return jass_dofile_ex(j, fileName, mode);
+    return jass_dofile_ex(j, fileName, JASS_MODE_JASS);
 }
 
 /* =========================================================================

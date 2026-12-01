@@ -1,0 +1,50 @@
+name: Bug report
+description: Something in Open Work Work behaves differently from Warcraft III, crashes, or looks wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. **Never attach game files**: no MPQs, no maps or saves taken from the game, no movies.
+        Logs, screenshots and the command you ran are what helps.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The release (e.g. 0.1.0) or the commit you built (`git rev-parse --short HEAD`).
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Linux, SteamOS / Steam Deck, Windows, macOS, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Edition
+      options: [The Frozen Throne (-tft), Reign of Chaos (-roc)]
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Game data
+      options: [1.29.2 Legacy (Battle.net), Original CDs, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where and what
+      description: The mission, map or menu; what you did; what happened; what retail Warcraft III does instead.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or command line
+      description: The command you started the game with and the console output around the problem.
+      render: text

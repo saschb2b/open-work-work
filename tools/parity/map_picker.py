@@ -16,7 +16,7 @@ def filter_maps(rows, query):
 
 def picker_theme():
     theme = dict(text=curses.A_NORMAL, muted=curses.A_DIM, accent=curses.A_BOLD,
-                 roc=curses.A_BOLD, tft=curses.A_BOLD, sc2=curses.A_BOLD,
+                 roc=curses.A_BOLD, tft=curses.A_BOLD,
                  selected=curses.A_REVERSE | curses.A_BOLD)
     if not curses.has_colors():
         return theme
@@ -31,7 +31,6 @@ def picker_theme():
             background = curses.COLOR_YELLOW
         curses.init_pair(pair, foreground, background)
         theme[name] = curses.color_pair(pair) | (curses.A_BOLD if name in ('accent', 'selected') else 0)
-    theme['sc2'] = theme['roc']
     return theme
 
 

@@ -1,9 +1,8 @@
 # OpenWarcraft Architecture
 
-See the [multi-game architecture review](docs/architecture/multi-game-review.md) for the API assessment and
-[shared client input](docs/architecture/shared-input.md) for the implemented controller and orbit-camera contract.
+See [shared client input](docs/architecture/shared-input.md) for the implemented controller and orbit-camera contract.
 
-OpenWarcraft is an id-Tech (Quake 2 / Quake 3) inspired engine designed to run Warcraft III, World of Warcraft, and StarCraft II assets and game modes. The architecture strictly separates authoritative server simulation, client presentation, network protocols, client-side UI, and low-level rendering.
+OpenWarcraft is an id-Tech (Quake 2 / Quake 3) inspired engine that runs Warcraft III assets and game modes. The architecture strictly separates authoritative server simulation, client presentation, network protocols, client-side UI, and low-level rendering.
 
 ---
 
@@ -13,15 +12,15 @@ The engine is structured as vertical layers communicating through explicit funct
 
 ```mermaid
 flowchart TB
-    subgraph RendererLayer["Top: Renderer Layer (renderer/ + games/*/renderer/)"]
+    subgraph RendererLayer["Top: Renderer Layer (renderer/ + games/warcraft-3/renderer/)"]
         R_Main["R_RenderFrame / V_RenderView / R_DrawPic / R_DrawString"]
         R_Backends["OpenGL / Metal"]
     end
 
-    subgraph ClientPresentation["Client Layer (client/ + games/*/menu/)"]
+    subgraph ClientPresentation["Client Layer (client/ + games/warcraft-3/menu/)"]
         SCR["Screen Dispatcher (client/cl_scrn.c)"]
         CL_Layout["Generic UI Frame Drawer (client/cl_layout.c)"]
-        UI_Lib["Menu / Glue UI Library (games/*/menu/)"]
+        UI_Lib["Menu / Glue UI Library (games/warcraft-3/menu/)"]
         CL_Parse["Packet Dispatcher (client/cl_parse.c)"]
         CL_Input["Input & Command Builder (client/cl_input.c)"]
     end
@@ -30,11 +29,11 @@ flowchart TB
         Loopback["NA_LOOPBACK (Zero-copy ring buffer) / NA_IP (UDP)"]
     end
 
-    subgraph ServerLayer["Server Simulation Layer (server/ + games/*/game/)"]
+    subgraph ServerLayer["Server Simulation Layer (server/ + games/warcraft-3/game/)"]
         SV_Main["Server Frame Loop (server/sv_main.c)"]
         SV_Ents["Snapshot & Delta Compressor (server/sv_ents.c)"]
-        G_Game["Authoritative Game Logic (games/*/game/)"]
-        G_UI["Server-Authored UI Builder (g_ui.c / hud.c)"]
+        G_Game["Authoritative Game Logic (games/warcraft-3/game/)"]
+        G_UI["Server-Authored UI Builder (game/hud/)"]
     end
 
     %% Communication channels
@@ -46,7 +45,7 @@ flowchart TB
     Loopback -->|"Dispatches svc_* opcodes"| CL_Parse
     CL_Parse -->|"Stores entity snapshots & playerState_t"| SCR
     CL_Parse -->|"Unpacks uiFrame_t layers"| CL_Layout
-    CL_Input -->|"clc_input (focus / view / move)\nclc_stringcmd ('loot', 'cast 1', 'use 0', etc.)"| Loopback
+    CL_Input -->|"clc_input (focus / view / move)\nclc_stringcmd ('select', 'smart', 'button', etc.)"| Loopback
 
     SCR -->|"In-game HUD: Draw parsed layout layers"| CL_Layout
     SCR -->|"Menu/Glue UI: Draw active screen"| UI_Lib
@@ -62,12 +61,12 @@ flowchart TB
 
 | Layer | Directory | Responsibilities | Key APIs / Entry Points |
 |---|---|---|---|
-| **Renderer (Top)** | [renderer/](renderer/) + [games/<game>/renderer/](games/) | Low-level drawing: world terrain, models (MDX/M2/M3), water, particles, 2D sprites, font glyphs. Agnostic of game rules. | [renderer/r_main.c](renderer/r_main.c), `refexport_t` (`re`), `R_BeginFrame`, `R_RenderFrame`, `R_EndFrame`, `R_DrawPic` |
+| **Renderer (Top)** | [renderer/](renderer/) + [games/warcraft-3/renderer/](games/warcraft-3/renderer/) | Low-level drawing: world terrain, models (MDX), water, particles, 2D sprites, font glyphs. Agnostic of game rules. | [renderer/r_main.c](renderer/r_main.c), `refexport_t` (`re`), `R_BeginFrame`, `R_RenderFrame`, `R_EndFrame`, `R_DrawPic` |
 | **Client & UI Dispatch** | [client/](client/) | Owns window, input sampling, entity interpolation, screen dispatching, in-game layout rendering via `SCR_DrawLayout()`. | [client/cl_main.c](client/cl_main.c), [client/cl_scrn.c](client/cl_scrn.c), [client/cl_layout.c](client/cl_layout.c), [client/cl_input.c](client/cl_input.c) |
-| **Menu / Glue UI Library** | [games/<game>/menu/](games/) | Client-side menus, glue screens, character creation/selection, loading screens (Quake 3 style UI module). | `menuExport_t` (`menu`), `uiScreen_t`, `M_GetAPI`, `M_Refresh()` |
+| **Menu / Glue UI Library** | [games/warcraft-3/menu/](games/warcraft-3/menu/) | Client-side menus, glue screens, campaign and LAN screens, loading screens (Quake 3 style UI module). | `menuExport_t` (`menu`), `uiScreen_t`, `M_GetAPI`, `M_Refresh()` |
 | **Transport / Common** | [common/](common/) | Network packet dispatch, loopback ring buffers, VFS / MPQ archives, cvars, command buffer, memory allocators. | [common/net.c](common/net.c), [common/mpq.c](common/mpq.c), [common/cmd.c](common/cmd.c), [common/cvar.c](common/cvar.c) |
 | **Server Core** | [server/](server/) | Authoritative server loop, client connection slots, snapshot delta-compression, spatial indexing, packet transmission. | [server/sv_main.c](server/sv_main.c), [server/sv_ents.c](server/sv_ents.c), [server/sv_game.c](server/sv_game.c) |
-| **Game Logic (Bottom)** | [games/<game>/game/](games/) | Authoritative simulation: units, combat, AI, spells, loot, quests, inventory, server-authored HUD definitions. | `game_export_t` (`ge`), `game_import_t` (`gi`), `G_RunFrame`, `Wow_RunFrame` |
+| **Game Logic (Bottom)** | [games/warcraft-3/game/](games/warcraft-3/game/) | Authoritative simulation: units, combat, AI, spells, items, quests, JASS triggers, server-authored HUD definitions. | `game_export_t` (`ge`), `game_import_t` (`gi`), `G_RunFrame` |
 
 ---
 
@@ -82,27 +81,27 @@ A crucial architectural principle in OpenWarcraft is the distinction between **M
 |               MENU / GLUE UI              |                IN-GAME HUD                |
 |       (Client-Side UI Module)             |     (Server-Authored svc_layout)          |
 +-------------------------------------------+-------------------------------------------+
-| - Runs entirely on client                 | - Authored on server (g_ui.c, hud.c)      |
-| - Defined by FDF / FrameXML / catalogs    | - Serialized as binary uiFrame_t arrays   |
+| - Runs entirely on client                 | - Authored on server (game/hud/)          |
+| - Defined by FDF                          | - Serialized as binary uiFrame_t arrays   |
 | - Driven by uiScreen_t controllers        | - Sent via svc_layout wire packets        |
-| - Handles menus, login, char create,      | - Generic client drawer (cl_layout.c)     |
+| - Handles menus, campaign, single player, | - Generic client drawer (cl_layout.c)     |
 |   options, LAN lobby, loading screen      | - Dynamically updated by server triggers  |
 | - Key function: menu.Refresh(msec)          | - Key function: SCR_DrawLayout()          |
 +-------------------------------------------+-------------------------------------------+
 ```
 
 ### A. Server-Authored In-Game HUD (`svc_layout`)
-1. **Server authors UI frames**: The server game module constructs frames (buttons, health/mana bars, loot windows, action bars, quest dialogs, backpack panels) using `UI_WriteProxyFrame` and `gi.Write(PF_UIFRAME)`.
-2. **Binary wire packet**: The server emits a `svc_layout` packet containing a layer ID (e.g. `LAYER_HUD`, `LAYER_INVENTORY`, `LAYER_LOOT`, `LAYER_QUESTDIALOG`), followed by delta-compressed `uiFrame_t` structures and compact wire payloads (such as 10-byte `uiScrollBarImage_t`).
+1. **Server authors UI frames**: The server game module constructs frames (command buttons, health/mana bars, info panels, inventory, quest dialogs, leaderboards) using `UI_WriteProxyFrame` and `gi.Write(PF_UIFRAME)`.
+2. **Binary wire packet**: The server emits a `svc_layout` packet containing a layer ID (e.g. `LAYER_COMMANDBAR`, `LAYER_INFOPANEL`, `LAYER_INVENTORY`, `LAYER_QUESTDIALOG`), followed by delta-compressed `uiFrame_t` structures and compact wire payloads (such as 10-byte `uiScrollBarImage_t`).
 3. **Generic client rendering**: The client receives `svc_layout` in [client/cl_parse.c](client/cl_parse.c) and stores the frame tree in [client/cl_layout.c](client/cl_layout.c). In [client/cl_scrn.c](client/cl_scrn.c), `SCR_DrawLayout()` draws all active layout layers. The client has zero game-specific knowledge of the HUD content—it simply executes draw instructions for the frames.
 4. **Layer visibility control**: The server controls which HUD layers are visible using the `uiflags` bitmask in `playerState_t` (`1 << layer`).
 5. **Entity-context layers**: The server can declare generic bindings such as context name, health, mana, and an optional recipient-filtered numeric hover detail. For `LAYER_WORLD_HOVER`, the client chooses `cl.hover_entity`, projects its model-authored overhead point every render frame, and resolves those values from the existing `entityState_t` snapshot and `CS_GENERAL` pool. Mouse movement and projection do not make a server round trip; the server still owns the frame tree, labels, bindings, and visibility.
 
 ### B. Dynamic HUD State Binding
-- **Player Stats & Status**: Carried per-frame in `playerState_t` inside `svc_frame` (health, mana, max stats, current target entity, copper, cast progress, `client_ui_state`).
+- **Player Stats & Status**: Carried per-frame in `playerState_t` inside `svc_frame` (resource and presentation stats, `uiflags`, `client_ui_state`).
 - **Entity Context**: Carried in recipient-filtered `entityState_t` snapshots and configstring pools. Layout context bindings consume these fields locally without a hover/selection RPC.
 - **Unit Abilities & RTS HUD**: Authored into `svc_layout` command, inventory, and queue frames. `svc_unit_ui` is retained only as a legacy compatibility parser and must not be extended.
-- **Interactive UI Commands**: Buttons created in server-authored layouts specify string commands (e.g. `OnClick = "loot_take 0"`, `"cast 1"`, `"use 0"`, `"quest_accept"`). Clicking a button executes the command on the client command buffer, transmitting a `clc_stringcmd` to the server for authoritative execution.
+- **Interactive UI Commands**: Buttons created in server-authored layouts specify string commands (e.g. `OnClick = "button <command>"`, `"select <entity>"`, `"quests"`). Clicking a button executes the command on the client command buffer, transmitting a `clc_stringcmd` to the server for authoritative execution.
 
 ---
 
@@ -116,7 +115,7 @@ All communication uses discrete message opcodes defined in [common/common.h](com
 | `svc_frame` | Server frame number, delta frame, `playerState_t` | Per-tick simulation timing, player stats (HP, mana, gold, target, `uiflags`, `client_ui_state`). |
 | `svc_packetentities` | Delta-compressed `entityState_t[]` | Visible entity snapshot (positions, rotations, models, animations, effects). |
 | `svc_layout` | `uint8_t layer`, `uiFrame_t[]`, optional compact payloads | Server-authored UI frame tree for a specific HUD layer. |
-| `svc_unit_ui` | `num_units`, entity IDs, buttons, inventory, queues | RTS / WoW unit abilities, quick-bar inventory items, and construction queue state. |
+| `svc_unit_ui` | `num_units`, entity IDs, buttons, inventory, queues | Legacy unit abilities, inventory items, and construction queue state. |
 | `svc_configstring` | 16-bit index, string or fixed binary statusbar slot | Media registry and map metadata. |
 | `svc_loading_screen` | 32-bit total, offset, and size, then compressed bytes | Chunked loading frame tree, sent after its media; complete receipt presents the screen. |
 | `svc_serverdata` | Protocol version, map name, player slot | Initial connection handshake and map setup. |
@@ -127,85 +126,12 @@ All communication uses discrete message opcodes defined in [common/common.h](com
 | Opcode | Payload / Structure | Purpose |
 |---|---|---|
 | `clc_input` | Tagged `INPUTCMD`: focus XY, orbit Euler/distance, or movement bits/msec | Shared controls; game-owned controller/actor movement and camera limits. |
-| `clc_stringcmd` | `STRING command` (e.g., `"loot"`, `"loot_take 0"`, `"cast 2"`, `"use 0"`) | Game actions, UI button interactions, inventory usage, chat, and console commands. |
+| `clc_stringcmd` | `STRING command` (e.g., `"select <entity>"`, `"smart <entity> <x> <y>"`, `"button <command>"`) | Game actions, UI button interactions, inventory usage, chat, and console commands. |
 | `clc_connect` | Userinfo key-value string | Requesting client slot on server connection. |
 
 ---
 
-## 5. Practical Feature Guides: Where to Start
-
-If you are implementing gameplay features, here is how the architectural pieces fit together:
-
-### Workflow: Implementing Backpack & Inventory
-
-```mermaid
-sequenceDiagram
-    participant P as Player / Input
-    participant CL as Client (cl_layout / cl_scrn)
-    participant SV as Server (g_wow / g_ui)
-    
-    Note over SV: State in wowEntityLocal_t.inventory[]
-    SV->>CL: svc_unit_ui (inventory slot icons & quantities)
-    SV->>CL: svc_layout (LAYER_INVENTORY: backpack frame & slot buttons)
-    CL->>CL: SCR_DrawLayout renders backpack
-    
-    P->>CL: Clicks Slot 0 (OnClick: "use 0" or "loot_take 0")
-    CL->>SV: clc_stringcmd ("use 0")
-    SV->>SV: ClientCommand executes action, mutates inventory[]
-    SV->>CL: svc_frame (updated stats) / svc_layout (refreshed inventory layer)
-```
-
-1. **State Ownership**:
-   - Inventory items are stored in server-side entity records (e.g. `wowEntityLocal_t.inventory[]` in [games/world-of-warcraft/game/g_wow.c](games/world-of-warcraft/game/g_wow.c) or `gameInventoryItem_t` in [server/game.h](server/game.h)).
-2. **UI Generation**:
-   - The server draws the backpack window using `UI_WriteBackpack` in [games/world-of-warcraft/game/g_ui.c](games/world-of-warcraft/game/g_ui.c), emitting `uiFrame_t` buttons onto `LAYER_INVENTORY`.
-   - Each slot button sets its command string to `"use <slot>"` or `"equip <slot>"`.
-3. **Visibility & Toggling**:
-   - Controlled via `playerState_t.uiflags` or client toggles (`"backpack_toggle"`).
-4. **Interaction**:
-   - When the user clicks an item slot, `CL_LayoutClick` fires the button's command, sending `clc_stringcmd` (`"use <slot>"`) to the server.
-   - `ClientCommand` in [games/world-of-warcraft/game/g_wow.c](games/world-of-warcraft/game/g_wow.c) validates the action, modifies server state, and re-emits updated UI frames.
-
-### Workflow: Monster Kill & Loot Collection
-
-```mermaid
-sequenceDiagram
-    participant Monster as Monster Edict
-    participant Server as Server Simulation (g_ai / g_wow)
-    participant Client as Client (cl_parse / cl_layout)
-    participant Player as Player
-    
-    Monster->>Server: Dies (Wow_AIDie in g_ai.c)
-    Server->>Server: Wow_RollLoot(ent) populates corpse loot_items[] & copper
-    Server->>Client: svc_packetentities (corpse model, death animation)
-    
-    Player->>Client: Right-clicks corpse or types 'loot'
-    Client->>Server: clc_stringcmd ("loot")
-    Server->>Server: Wow_OpenLootTarget snapshots loot, auto-takes copper
-    Server->>Client: svc_layout (LAYER_LOOT: UI_WriteLootWindow)
-    
-    Client->>Player: Displays Loot Dialog (item icons + 'loot_take <slot>')
-    Player->>Client: Clicks Item Slot 0
-    Client->>Server: clc_stringcmd ("loot_take 0")
-    Server->>Server: Moves item from corpse to player inventory[]
-    Server->>Client: svc_layout (updated loot window / auto-close if empty)
-```
-
-1. **Loot Generation on Death**:
-   - In [games/world-of-warcraft/game/g_ai.c](games/world-of-warcraft/game/g_ai.c), `Wow_AIDie()` calls `Wow_RollLoot(ent)` in [games/world-of-warcraft/game/g_wow.c](games/world-of-warcraft/game/g_wow.c).
-   - `Wow_RollLoot()` queries `wow_loot_table[]` by creature `display_id`, rolling random copper and drop items into `local->loot_items[]` and `local->loot_copper` on the corpse entity.
-2. **Player Interaction**:
-   - Player right-clicks the corpse entity or runs the `"loot"` command (`clc_stringcmd`).
-   - Server handler `Wow_OpenLootTarget` verifies distance ($\le 10$ units), snapshots corpse items to `client->loot_snap[]`, auto-credits copper to `player->copper`, and sets `client->loot_target`.
-3. **Loot Window Rendering**:
-   - `UI_WriteLootWindow()` in [games/world-of-warcraft/game/g_ui.c](games/world-of-warcraft/game/g_ui.c) emits `svc_layout` on `LAYER_LOOT` with item rows and buttons bound to `"loot_take <slot>"`.
-4. **Item Acquisition**:
-   - Clicking an item sends `"loot_take <slot>"`.
-   - The server moves the item from corpse storage to the player's first open `inventory[]` slot, syncs the change, and re-emits `svc_layout` (or closes the window with `loot_close` when empty).
-
----
-
-## 6. Architecture Documentation Index
+## 5. Architecture Documentation Index
 
 For in-depth details on specific engine subsystems, consult the following dedicated documents:
 
@@ -213,7 +139,6 @@ For in-depth details on specific engine subsystems, consult the following dedica
 | Topic | Document |
 |---|---|
 | Shared input, orbit camera, config compatibility, and target groups | [docs/architecture/shared-input.md](docs/architecture/shared-input.md) |
-| Multi-game client boundaries, API audit, and input/config migration | [docs/architecture/multi-game-review.md](docs/architecture/multi-game-review.md) |
 | Server-Authored UI Payloads & Limits | [docs/architecture/ui-payloads.md](docs/architecture/ui-payloads.md) |
 | UI System Architecture & Screen Flow | [docs/architecture/ui-system.md](docs/architecture/ui-system.md) |
 | Server Architecture & Snapshot Delta Compression | [docs/architecture/server.md](docs/architecture/server.md) |
@@ -231,15 +156,9 @@ For in-depth details on specific engine subsystems, consult the following dedica
 | Game / Client Boundary (Universal Client) | [docs/architecture/game-client-boundary.md](docs/architecture/game-client-boundary.md) |
 | Code Patterns & Struct Disciplines That Work | [docs/code-patterns-that-work.md](docs/code-patterns-that-work.md) |
 
-### Game-Specific Implementations
+### Warcraft III Implementation
 | Topic | Document |
 |---|---|
-| WoW Gameplay Features (Loot, Spells, Quests) | [docs/games/world-of-warcraft/gameplay-features.md](docs/games/world-of-warcraft/gameplay-features.md) |
-| WoW Quest UI & Dialog Server-Authoring | [docs/games/world-of-warcraft/quest-ui.md](docs/games/world-of-warcraft/quest-ui.md) |
-| WoW Creatures, Threat & Think-Function Dispatch | [docs/games/world-of-warcraft/enemies-and-creatures.md](docs/games/world-of-warcraft/enemies-and-creatures.md) |
-| WoW M2 Model & Character Customization / DBCs | [docs/games/world-of-warcraft/m2-and-character-display.md](docs/games/world-of-warcraft/m2-and-character-display.md) |
-| WoW DBC Format & Schema Reference | [docs/games/world-of-warcraft/dbc-reference.md](docs/games/world-of-warcraft/dbc-reference.md) |
-| SC2 HUD Layout Pipeline (`.SC2Layout` $\to$ `svc_layout`) | [docs/games/starcraft-2/hud-layout-pipeline.md](docs/games/starcraft-2/hud-layout-pipeline.md) |
 | WC3 SLK Data Model, Units & Combat Formulas | [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | WC3 Sparse Entity State: Component List, Pools & Persistence | [docs/games/warcraft-3/pooled-entity-state.md](docs/games/warcraft-3/pooled-entity-state.md) |
 | WC3 Game Save/Load Format | [docs/games/warcraft-3/save-load.md](docs/games/warcraft-3/save-load.md) |
@@ -247,7 +166,7 @@ For in-depth details on specific engine subsystems, consult the following dedica
 
 ---
 
-## 7. Engine & Coding Discipline Rules
+## 6. Engine & Coding Discipline Rules
 
 - **Strict Engine/Game Boundary**: Modules under `renderer/`, `client/`, `common/`, and `server/` must remain
   completely game-agnostic. No game-specific hardcoded names, paths, or literals in engine files. This also

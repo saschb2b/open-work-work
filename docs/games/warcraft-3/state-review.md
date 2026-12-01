@@ -209,7 +209,7 @@ process addresses are cleared from the raw record.
 
 No entity/player network fields or wire layouts changed. The SC2API Raw endpoint
 remains the optional Warcraft-owned adapter: it translates agent protocol values
-into WC3 state/orders and does not belong to the StarCraft II game module.
+into WC3 state/orders; no StarCraft II game module is involved.
 
 ## Verification
 

@@ -1,7 +1,7 @@
 #include "jlex.h"
 #include <ctype.h>
 
-#define MAX_SEGMENT_SIZE 16384  /* Galaxy scripts contain long string literals */
+#define MAX_SEGMENT_SIZE 16384  /* map scripts can contain long string literals */
 
 bool eat_token(wordExtractor_t *p, cstring_t value) {
     cstring_t tok = peek_token(p);

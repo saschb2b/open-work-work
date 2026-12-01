@@ -1,0 +1,20 @@
+# Ubuntu 24.04 packages for building and testing Open Work Work on Linux.
+# CI installs exactly this list (.github/workflows/ci.yml) and tools/ci/Dockerfile
+# bakes it into an image, so a local container build matches CI.
+build-essential
+ca-certificates
+git
+libavcodec-dev
+libavformat-dev
+libavutil-dev
+libgl-dev
+libgles2-mesa-dev
+libgl1-mesa-dri
+libjpeg-dev
+libsdl2-dev
+libswresample-dev
+libswscale-dev
+patchelf
+pkg-config
+python3
+zlib1g-dev
