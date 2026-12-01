@@ -36,7 +36,10 @@ it arrives, like a LAN guest. A tick of 60 ms used to freeze the host's picture 
 The server thread is used only when `Com_ServerWorkerWanted` (cvar on, not dedicated, not an Internet session,
 not `com_fast_forward`) and `Com_ServerWorkerReady` (the local client is in the world: `CL_LocalServerWorkerReady`,
 `SV_LocalClientReadyForWorker`, no SC2API controller). Signon, loading screens and map changes run serially.
-Fast-forward stays serial because it promises one tick per loop.
+Fast-forward stays serial because it promises one tick per loop. The multiplayer start hold
+(`SV_HoldForLoadingPlayers`) runs in every server frame, on whichever thread runs it; while it holds, the host gets no
+snapshots and stays on the loading screen, so the server is still on the main thread until every player has loaded.
+The loading screen's own state (`cl.loading_waiting`, `cl.loading_alternate`) is the client's alone.
 
 ## Waiting for the server frame (joins)
 
