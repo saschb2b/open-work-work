@@ -1,0 +1,155 @@
+# The game's own updates
+
+A LAN game needs every player on the same network protocol, and players on Linux, Windows and the Steam Deck rarely
+update at the same time. A release build therefore looks for a newer release at each start and, with one press,
+downloads it, checks it and puts it in place. The release side (what a release publishes) is in
+[GitHub Releases](releasing.md).
+
+## What the player sees
+
+- **The offer.** Once the main menu is up after a newer release was found, Warcraft III's own dialog asks:
+  "Open Work Work 0.2.0 is out. You have 0.1.0. Update now?" When the release changed the network protocol, the
+  line says so: "You have 0.1.0, which cannot join its LAN games." **No** closes it for this session; the next
+  start asks again.
+- **The download.** **Yes** downloads this platform's file. The box shows its percent; **OK** closes the box and
+  the download goes on.
+- **Ready.** "Open Work Work 0.2.0 is ready. Restart now to finish the update?" **Yes** quits and starts the game
+  again, which puts the new version in place first. **No** leaves it for the next start.
+- **A failure** (offline during the download, a file that does not match the release, a file another running copy
+  holds) shows its reason, with **Yes** to try again where the release is known.
+- **A copy that cannot update itself** (a Flatpak, a read-only folder, settings kept beside the game, a folder that
+  is not a release's) only says where the release is: github.com/saschb2b/open-work-work/releases.
+
+The dialog is the quit question's (DialogWar3.fdf), so mouse, keyboard and controller reach its buttons the same
+way, and Steam Deck Game Mode needs no keyboard. It shows only on the main menu, never in a game; a download started
+there keeps going in a game.
+
+Offline, or when GitHub does not answer within 10 seconds, nothing is shown; the log has one `update:` line.
+
+| Console | Does |
+| --- | --- |
+| `update_status` | Prints the state, this build's and the release's version, the download's percent and any error |
+| `update_check` | Looks now, past the hour-long cache (also in a copy with `cl_update_check 0`) |
+| `update_install` | Downloads and stages the release found |
+| `update_restart` | Quits and starts again, putting a staged release in place |
+
+**Turning it off:** `seta cl_update_check 0` in the console or in `config.cfg`. The default is `1` in a release
+build and `0` in a dev build. A dev build (version `dev`) never looks, whatever the cvar says: it has no release
+version to compare.
+
+**When nothing looks:** a dev build, a dedicated server, `cl_update_check 0`, a scripted run (`com_frame_limit`
+above zero, unless `OWW_UPDATE_FEED` is set), a Linux system without libcurl, a platform the release has no file
+for.
+
+## The release's update.json
+
+The release workflow writes `update.json` with [tools/update_manifest.py](https://github.com/saschb2b/open-work-work/blob/dev/tools/update_manifest.py)
+and attaches it to every release, so `https://github.com/saschb2b/open-work-work/releases/latest/download/update.json`
+is always the newest release's. That address is GitHub's download redirect, not its API, which limits a machine to
+60 calls an hour. GitHub's "latest" skips drafts and pre-releases.
+
+```json
+{
+  "version": "0.2.0",
+  "tag": "v0.2.0",
+  "protocol": 28,
+  "notes": "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0",
+  "files": {
+    "linux-x86_64": { "name": "open-work-work-linux-x86_64.tar.gz", "size": 61234567, "sha256": "..." },
+    "windows-x64": { "name": "open-work-work-windows-x64.zip", "size": 70000000, "sha256": "..." }
+  }
+}
+```
+
+The keys under `files` are `UPD_PLATFORM` in `common/update.h`; the Steam Deck runs the Linux file. `protocol` is
+`BZ_PROTOCOL_VERSION` from `common/net.h` at the tag. update.json holds no address: the game builds
+`https://github.com/saschb2b/open-work-work/releases/download/<tag>/<name>` itself and refuses a name that is more
+than one plain path segment. The cached copy lives in the install's `.oww-update/update.json` and answers later
+starts for an hour.
+
+## How it works
+
+| Path | Contents |
+| --- | --- |
+| `common/update.h`, `common/update.c` | Release versions (`X.Y.Z` only), the host allowlist, update.json's reader, the asset address, SHA-256 |
+| `common/update_apply.c` | The `.tar.gz` (Linux) and `.zip` (Windows) readers on zlib, the entries a release may hold, staging, and the move into the install with rollback |
+| `client/cl_http.c` | HTTPS GET: libcurl on Linux, WinHTTP on Windows, redirects followed by hand |
+| `client/cl_update.c` | The cvar and commands, the start's look and the download on a thread, the state the menu reads (`menuImport_t.UpdateStatus`) |
+| `common/main.c` | `-version`, `Sys_ApplyStagedUpdate` before `Com_Init`, `Sys_Relaunch` for Restart now |
+| `games/warcraft-3/menu/screens/main_menu.c` | The box: one per new state (`menuUpdate_t.serial`), sharing the main menu's one DialogWar3 with the quit question |
+| `tools/update_manifest.py` | update.json from the release's files |
+
+1. **The look.** `CL_UpdateInit` starts one thread that reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub with
+   a 5-second connect and 10-second total limit), parses it with `UPD_ParseManifest` and compares the release with
+   `BZ_VERSION`. Every failure is one `update:` line on stderr and nothing on screen.
+2. **The download.** `update_install` streams the file to `<root>/.oww-update/<name>.part` (no total time limit;
+   30 seconds without a byte stops it), checks its size and SHA-256 against update.json (`UPD_VerifyFile`), and
+   unpacks it into `<root>/.oww-update/staged` (`UPD_Stage`), then writes `.oww-update/ready` with the version. The
+   archive is refused before anything is written when an entry has `..`, an absolute or drive path, a link, or
+   lies outside `bin/`, `lib/`, `share/`, `licenses/` and top-level `.exe`/`.dll` files; a staged release must hold
+   the executable. The download is deleted once unpacked.
+3. **The next start.** `Sys_ApplyStagedUpdate` runs before anything is loaded. A staged release newer than this
+   build is moved over the install file by file; each file it replaces goes to `.oww-update/old/` (Windows can move
+   a running executable or DLL, not delete it). If one move fails (another copy of the game holds a file), every
+   moved file goes back, the staged release stays for the next start, and the main menu shows why. A staged release
+   no newer than the build is removed. The next start removes `old/`.
+4. **Starting the new version.** The game starts `<root>/<UPD_EXE_REL>` again with its arguments: on Linux with
+   `execv`, so the process stays the same and Steam's Game Mode keeps the game; on Windows with `CreateProcessW`.
+   The root is found once at the start: after the move, the system names the moved-aside file as the running one.
+
+The install's root is the folder above `bin/` on Linux and the executable's folder on Windows (`CL_UpdateRoot`).
+Only files the release has are replaced; nothing is deleted. Warcraft III's archives (a Windows copy may sit in the
+Warcraft III folder), maps, and the player's `config.cfg`, saves and downloaded maps in `~/.local/share/warcraft-3/`
+or `%APPDATA%\warcraft-3\` are never written. A copy with no writable home keeps its settings in
+`share/warcraft-3/`, which a release replaces, so such a copy does not update itself.
+
+### HTTPS
+
+Neither client follows a redirect by itself. Every hop is checked by `UPD_UrlAllowed`: HTTPS on the default port,
+no user info, and the host one of `github.com`, `objects.githubusercontent.com` (GitHub's release storage until 2025)
+or `release-assets.githubusercontent.com` (since). A release download takes two hops from github.com; `latest/download`
+takes three. Certificates are the system's. The request sends the User-Agent `OpenWorkWork/<version>` and nothing else.
+
+- **Linux:** libcurl, loaded at the first request as `libcurl.so.4` or `libcurl-gnutls.so.4`. The build needs no
+  curl headers or library; SteamOS and the usual desktop distributions have it. Without it the game logs that and
+  never looks.
+- **Windows:** WinHTTP (`-lwinhttp`), part of Windows.
+
+### The version
+
+The Makefile's `OWW_VERSION` is `X.Y.Z` when `HEAD` is exactly at a tag `vX.Y.Z`, else `dev`; the release workflow
+passes it explicitly. It becomes `BZ_VERSION` in the game executable (a change rebuilds it through
+`build/bin/.version`). `openwarcraft3 -version` prints it and exits; the log's first line and the console's
+greeting show it.
+
+## Testing
+
+- `make test-update`: versions, the host allowlist, update.json and its refusals, SHA-256's known answers, the
+  archive readers, the entries a release may hold, staging, the move into a made-up install (Warcraft III's files,
+  a map and the player's config untouched), a discarded older stage and a failed move put back.
+- `make test-update-manifest`: the tool's update.json from made-up files, its refusals, and its platform keys and
+  names against `common/update.h`, the workflow and the C test.
+- `make test-menu`: `main_menu_update_box_follows_the_update_state` drives the box through every state.
+
+**End to end with a local feed.** `OWW_UPDATE_FEED=<folder>` reads `update.json` and the release file from a
+folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a whole update without a release:
+
+```bash
+. ~/Games/open-realm-deps/env.sh                       # or a normal build environment
+make -j FFMPEG=1 OWW_VERSION=0.0.2 build                # the "new release"
+mkdir -p /tmp/oww/feed /tmp/oww/pack/bin /tmp/oww/pack/lib
+cp build/bin/openwarcraft3 /tmp/oww/pack/bin/ && cp -r build/lib/. /tmp/oww/pack/lib/ && cp -r build/share /tmp/oww/pack/
+tar --format=ustar -czf /tmp/oww/feed/open-work-work-linux-x86_64.tar.gz -C /tmp/oww/pack .
+echo placeholder > /tmp/oww/feed/open-work-work-windows-x64.zip
+python3 tools/update_manifest.py v0.0.2 /tmp/oww/feed > /tmp/oww/feed/update.json
+make -j FFMPEG=1 OWW_VERSION=0.0.1 build                # the installed copy: pack it the same way into /tmp/oww/install
+OWW_UPDATE_FEED=/tmp/oww/feed OPENREALM_UI_TEST=1 XDG_DATA_HOME=/tmp/oww/home \
+  /tmp/oww/install/bin/openwarcraft3 -data "$(cat .wc3data)" +set com_cmdfile /tmp/oww/cmd +menu_main
+```
+
+Then `echo 'click DialogButtonYes' > /tmp/oww/cmd` answers the box (the offer, then Restart now), and `update_status`
+in the same file prints the state. The log shows `update: v0.0.2 is out`, `is ready`, `installed the downloaded
+release, starting it`, the banner `Open Work Work 0.0.2` and finally `0.0.2 is the newest release`.
+
+Not covered by tests: WinHTTP against GitHub (a Windows or Wine run of a release build), and a controller on a Steam
+Deck in Game Mode (the box is the quit question's dialog, which the controller already reaches).

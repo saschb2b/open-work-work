@@ -6,6 +6,15 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The game updates itself, so a LAN group stays on one version.** A release looks for a newer one when it starts
+  and offers it in the main menu, in Warcraft III's own dialog, with mouse, keyboard or controller (a Steam Deck in
+  Game Mode needs no keyboard). Yes downloads it, checks it against the release's SHA-256 and puts it in place at
+  the next start, or right away with Restart now. The box says when the new version cannot play LAN games with
+  yours. Your Warcraft III files, settings, saves and maps are never touched. Offline, nothing is shown;
+  `seta cl_update_check 0` turns the look off, and builds from source never look.
+- **Releases for Linux, the Steam Deck and Windows carry their version and checksums.** Each release has
+  `open-work-work-linux-x86_64.tar.gz`, `open-work-work-windows-x64.zip`, `update.json` and `SHA256SUMS.txt`, and
+  `openwarcraft3 -version` prints which one you have.
 - **Maps made with the Reforged World Editor load and play on your 1.29.2 data.** Footmen Frenzy Solo 1.7 now
   starts with its terrain, buildings, units and setup dialogs, and spawns, bounties and hero stats follow the map's
   script. Reforged frame UI, skins and the abilities and units only newer data has stay missing; the map's

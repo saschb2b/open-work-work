@@ -42,6 +42,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Network messages, protocol versions, LAN | [docs/architecture/network.md](docs/architecture/network.md) |
 | Cvars, paths, config files, startup order | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | First start, finding the game files, the setup screen | [docs/first-run-setup.md](docs/first-run-setup.md) |
+| Releases, their artifacts, the game's own updater, `OWW_VERSION` | [docs/releasing.md](docs/releasing.md), [docs/updates.md](docs/updates.md) |
 | Server-authored UI, FDF, menus | [docs/architecture/ui-system.md](docs/architecture/ui-system.md), [docs/ui-authoring.md](docs/ui-authoring.md) |
 | Rendering, shaders, model formats | [docs/renderer-backend.md](docs/renderer-backend.md), [docs/architecture/model-shader.md](docs/architecture/model-shader.md) |
 | Archives, MPQ loading, data search order | [docs/fs-loading-architecture.md](docs/fs-loading-architecture.md), [docs/wc3-data-model.md](docs/wc3-data-model.md) |
@@ -487,6 +488,7 @@ on every push.
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
+| Updater, release packaging | `make test-update test-update-manifest test-menu`; a changed download or install path also gets the local-feed run in [docs/updates.md](docs/updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](.claude/skills/release/SKILL.md)) | |
 
 ### CI is the gate
@@ -525,8 +527,10 @@ matrix rather than holding a branch back for a local full run; read the failing 
   `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Several PRs: merge in dependency
   order, and update the next branch from `dev` before merging it.
 - **Releases** follow the release skill: rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
-  `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds Linux and Windows
-  archives and publishes the release. Versions are `0.MINOR.PATCH`: minor for features, patch for fixes.
+  `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Linux and Windows
+  archives with that version baked in and publishes them with `update.json` and `SHA256SUMS.txt`, which every copy's
+  updater reads ([docs/releasing.md](docs/releasing.md)). Versions are `0.MINOR.PATCH`: minor for features, patch
+  for fixes.
 
 ## Owner decisions
 
