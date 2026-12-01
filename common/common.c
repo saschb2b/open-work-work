@@ -335,6 +335,18 @@ handle_t FS_AddArchive(cstring_t filename) {
     return NULL;
 }
 
+void FS_RemoveArchive(handle_t archive) {
+    if (!archive) return;
+    if (priority_archive == archive) priority_archive = NULL;
+    FOR_LOOP(i, MAX_ARCHIVES) {
+        if (archives[i] != archive) continue;
+        SFileCloseArchive(archives[i]);
+        archives[i] = NULL;
+        archiveNames[i][0] = '\0';
+        return;
+    }
+}
+
 bool FS_IsArchiveMounted(cstring_t archive_name) {
     if (!archive_name || !*archive_name) return false;
     FOR_LOOP(i, MAX_ARCHIVES) {

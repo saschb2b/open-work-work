@@ -41,6 +41,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Where code goes, module boundaries, struct/API discipline | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/architecture/game-client-boundary.md](docs/architecture/game-client-boundary.md) |
 | Network messages, protocol versions, LAN | [docs/architecture/network.md](docs/architecture/network.md) |
 | Cvars, paths, config files, startup order | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
+| First start, finding the game files, the setup screen | [docs/first-run-setup.md](docs/first-run-setup.md) |
 | Server-authored UI, FDF, menus | [docs/architecture/ui-system.md](docs/architecture/ui-system.md), [docs/ui-authoring.md](docs/ui-authoring.md) |
 | Rendering, shaders, model formats | [docs/renderer-backend.md](docs/renderer-backend.md), [docs/architecture/model-shader.md](docs/architecture/model-shader.md) |
 | Archives, MPQ loading, data search order | [docs/fs-loading-architecture.md](docs/fs-loading-architecture.md), [docs/wc3-data-model.md](docs/wc3-data-model.md) |

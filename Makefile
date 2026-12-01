@@ -98,7 +98,7 @@ ifeq ($(OS),Windows_NT)
     RPATH     :=
     LIB_RPATH :=
     LDFLAGS   := -L$(LIB_DIR)
-	LIBS      := -lmingw32 -mwindows -lSDL2main -lSDL2 -lm -lepoxy -lopengl32 -lgdi32 -lws2_32
+	LIBS      := -lmingw32 -mwindows -lSDL2main -lSDL2 -lm -lepoxy -lopengl32 -lgdi32 -lws2_32 -lole32 -luuid
 	NET_LIBS  := -lws2_32
 else
     UNAME_S := $(shell uname -s)

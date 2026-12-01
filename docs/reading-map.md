@@ -210,3 +210,4 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Shared model shader lighting and packed grass uniform contracts | [docs/architecture/model-shader.md](architecture/model-shader.md) |
 | Renderer backend: thin pipelines, root struct, GL state cache, MSAA/alpha-key, `r_stats` | [docs/renderer-backend.md](renderer-backend.md) |
 | `CS_SKY`, WC3 `SetSkyModel`, camera-relative sky models, sequence-0 animation, cross-game producer gaps | [docs/architecture/skybox-and-cs-sky.md](architecture/skybox-and-cs-sky.md) |
+| First-run setup: finding the player's Warcraft III files, the setup screen, folder picker, test hooks | [first-run-setup.md](first-run-setup.md) |
