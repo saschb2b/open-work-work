@@ -83,7 +83,7 @@ mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose);
  * Return true when the game renderer handled the shadow, including custom fallbacks. */
 bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t const *footprint);
 #endif
-/* Selection-circle radius for the shared entity path; per-game tuning (e.g. WoW's fractional-creature clamp). */
+/* Selection-circle radius for the shared entity path; the game renderer may tune it. */
 float R_SelectionRadius(renderEntity_t const *entity);
 float R_EntityHeight(renderEntity_t const *entity);
 bool R_EntityOverheadPosition(renderEntity_t const *entity, vec3_t *out);

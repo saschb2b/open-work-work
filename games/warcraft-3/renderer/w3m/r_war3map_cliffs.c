@@ -236,7 +236,7 @@ texture_t const *R_W3CliffReplacementAt(float world_x, float world_y) {
     return R_LoadCliffTexture(cliff_id, map->tileset, &data);
 }
 
-/* Like SC2, only snap mesh edges that border emitted terrain, leaving stacked/internal faces intact. */
+/* Only snap mesh edges that border emitted terrain, leaving stacked/internal faces intact. */
 static bool R_CliffGroundJoin(war3map_t const *map, vec3_t *pos) {
     float gx = (pos->x - map->center.x) / TILE_SIZE, gy = (pos->y - map->center.y) / TILE_SIZE;
     int ix = (int)floorf(gx), iy = (int)floorf(gy);

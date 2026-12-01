@@ -35,7 +35,6 @@ typedef struct {
  *
  * Design mirrors:
  *   - WarSmash: CAbilitySpellBase with target-type dispatch
- *   - WoW: data-driven spell table + cast state machine (Wow_RunSpellCast)
  *   - Quake2: flat flags and callbacks around a shared processor */
 
 /* Build the borrowed typed payload used by the synchronous spell messages. */

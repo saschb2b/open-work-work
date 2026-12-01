@@ -354,7 +354,6 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     if (ent->current.flags & EF_FOW_REVEALER) {
         re.flags |= RF_FOW_REVEALER;
     }
-    if (ent->current.flags & EF_MOUNTED) re.flags |= RF_MOUNTED;
     if (ent->current.flags & EF_HAS_QUEST) re.flags |= RF_HAS_QUEST;
     if (ent->current.flags & EF_QUEST_COMPLETE) re.flags |= RF_QUEST_COMPLETE;
     if (ent->current.flags & EF_HOSTILE) re.flags |= RF_HOSTILE;

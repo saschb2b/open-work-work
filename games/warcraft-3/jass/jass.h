@@ -168,8 +168,7 @@ void   jass_rterror_clear(jass_t *j);
  * spawn_coroutine=false: call synchronously on the current stack. */
 void jass_callbyname(jass_t *j, cstring_t name, bool spawn_coroutine);
 
-/* jass_dofile / jass_dobuffer — load and evaluate source (JASS mode).
- * jass_dofile auto-detects Galaxy mode for .galaxy filenames. */
+/* jass_dofile / jass_dobuffer — load and evaluate JASS source. */
 bool jass_dofile(jass_t *j, cstring_t fileName);
 bool jass_dobuffer(jass_t *j, string_t buffer);
 /* Inspect a constant initialized by a one-integer-argument call without evaluating it. */

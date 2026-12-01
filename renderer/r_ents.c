@@ -43,7 +43,7 @@ void R_GetEntityMatrix(renderEntity_t const *entity, mat4_t *matrix) {
     mat4_t const *basis = R_EntityPose(entity, &pose);
     mat4_t placement;
 
-    /* R_EntityPose can author pitch/roll or non-finite data (e.g. WoW
+    /* R_EntityPose can author pitch/roll or non-finite data (e.g. authored
      * doodads). Preserve the generic path for those cases, including its
      * NaN/Inf propagation, rather than changing culling in invalid poses. */
     if (pose.angles.pitch == 0.0f && pose.angles.roll == 0.0f &&

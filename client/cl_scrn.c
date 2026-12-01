@@ -1001,7 +1001,7 @@ static void SCR_LayoutDrawBackdropPart(uiFrame_t const *frame, rect_t const *scr
         SCR_LayoutDrawBackdrop2(frame, screen, bd);
 }
 
-/* WoW sliders use compact cropped textures; retain backdrop drawing for legacy FDF scrollbars. */
+/* Sliders with compact cropped textures skip backdrop drawing; FDF scrollbars keep it. */
 static bool SCR_LayoutDrawScrollImage(RESOURCE texture, uint8_t const *texcoord, rect_t const *screen) {
     rect_t uv, suv;
     texture_t const *image = SCR_LayoutPic(texture);
@@ -1120,7 +1120,7 @@ void SCR_LayoutDrawScrollBar(uiFrame_t const *frame, rect_t const *screen) {
 
     if (sb) SCR_LayoutDrawBackdropPart(frame, screen, &sb->background);
 
-    /* Equal authored pixel dimensions need a taller Y span in WoW's normalized square UI scene. */
+    /* Equal authored pixel dimensions need a taller Y span in a normalized square UI scene. */
     float bh = MIN(screen->w * UI_PIXEL_ASPECT, screen->h * 0.5f);
     rect_t inc   = MAKE(rect_t, screen->x, screen->y + screen->h - bh, screen->w, bh);
     rect_t dec   = MAKE(rect_t, screen->x, screen->y, screen->w, bh);

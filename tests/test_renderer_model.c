@@ -6074,7 +6074,7 @@ static void test_backdrop_batch_ex(drawImageBatchParams_t const *params) {
 #undef R_DrawImageBatch
 #undef R_DrawImageBatchEx
 
-/* Q2 Draw_Pic never drops alpha: WoW-style backdrops (only DRAW_TILE) and translucent tints must blend. */
+/* Q2 Draw_Pic never drops alpha: tiled backdrops (only DRAW_TILE) and translucent tints must blend. */
 TEST(renderer_backdrop, default_and_translucent_backgrounds_blend) {
     drawBackdrop_t draw = { .screen = {0, 0, .2f, .1f}, .bg.texture = (texture_t const *)1, .bg.color = COLOR32_WHITE };
     backdrop_calls = backdrop_opaque_calls = 0;

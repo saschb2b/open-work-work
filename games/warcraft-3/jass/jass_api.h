@@ -44,10 +44,9 @@ uint32_t jass_rawcode_swap(uint32_t value);
 
 typedef enum {
     JASS_MODE_JASS   = 0,
-    JASS_MODE_GALAXY = 1,
 } JASSMODE;
 
-/* Forward-declared — WC3 defines playerState_s body; SC2 passes NULL for GetPlayerByNumber */
+/* Forward-declared; the game module defines playerState_s. */
 struct playerState_s;
 
 typedef struct {
@@ -56,7 +55,6 @@ typedef struct {
     uint32_t  (*GetTime)(void);
     handle_t (*ReadFile)(cstring_t filename, uint32_t *size);
     jassModule_t const *natives;
-    jassModule_t const *galaxy_natives;
     jassRawcode_t const *rawcodes; /* terminated by a NULL name */
     struct playerState_s *(*GetPlayerByNumber)(uint32_t number);
     void (*RuntimeError)(cstring_t message);

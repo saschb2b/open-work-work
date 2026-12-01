@@ -2640,7 +2640,7 @@ TEST(wc3_game, hud_empty_text_frame_serializes_empty_text) {
     T_STREQ(wire.text, "");
 }
 
-/* The wire bit is opt-in opaque so zero-initialized WoW/SC2 backdrops keep Q2 alpha; WC3 sets it from FDF. */
+/* The wire bit is opt-in opaque so zero-initialized backdrops keep Q2 alpha; WC3 sets it from FDF. */
 TEST(wc3_game, hud_backdrop_without_blend_all_serializes_opaque) {
     FRAMEDEF frame = { .Type = FT_BACKDROP };
     uiFrame_t wire = {0};

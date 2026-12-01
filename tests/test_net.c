@@ -493,8 +493,8 @@ TEST(client_layout, context_bindings_are_world_hover_layer_scoped) {
     rect = context_bound_layout_rect(LAYER_COMMANDBAR, FT_COMMANDBUTTON, UI_STAT_CONTEXT_MANA, state, 0.039f);
     T_FEQ(rect.h, 0.039f, 0.0001f);
 
-    /* The layer gate must not become a WC3 frame-type gate: WoW authors its
-     * hover name as FT_STRING rather than FT_NAMETAG. */
+    /* The layer gate must not become a frame-type gate: a hover name can be
+     * authored as FT_STRING rather than FT_NAMETAG. */
     test_client_stubs_init(); cl.hover_entity = 7; cl.ents[7].current = state;
     SCR_ClearLayer(NULL, LAYER_WORLD_HOVER);
     T_ASSERT(SCR_LayoutContextFrameVisible(&wow_name));
@@ -761,7 +761,7 @@ static netadr_t loopback_adr(void) {
     return adr;
 }
 
-/* Server-authored WoW scrollbars use cropped textures while legacy FDF data keeps backdrop parts. */
+/* Server-authored scrollbars with cropped textures skip backdrop parts while FDF data keeps them. */
 TEST(net, layout_scrollbar_draws_cropped_texture_parts_top_to_bottom) {
     uiScrollBarImage_t scroll = {0};
     uiFrame_t frame = { .value = 0.0f, .buffer = { &scroll, sizeof(scroll) } };
@@ -2517,7 +2517,7 @@ TEST(net, layout_terminator_only_payload_clears_modal_layer) {
     T_ASSERT(!SCR_LayoutModalActive());
 }
 
-/* Layout payload sizes are one unsigned wire byte; WoW's textured scrollbar is larger than signed-char range. */
+/* Layout payload sizes are one unsigned wire byte; a textured scrollbar is larger than signed-char range. */
 TEST(net, layout_parser_accepts_scrollbar_payload_above_127_bytes) {
     uint8_t buf[512];
     sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
@@ -4625,7 +4625,7 @@ TEST(client_screen, selection_rect_ignores_upper_ui_outside_bottom_console) {
     T_FEQ(rect.h, original.h, 0.01f);
 }
 
-/* WoW/SC2-style full-screen world viewports do not opt into the WC3
+/* Full-screen world viewports do not opt into the WC3
  * bottom-console protrusion rule. */
 TEST(client_screen, selection_rect_fullscreen_world_does_not_use_console_clamp) {
     rect_t rect = { 128.0f, 128.0f, 768.0f, 576.0f };

@@ -140,8 +140,6 @@ float CM_DistanceToPathingFootprintFlags(struct edict_s const *target, vec2_t co
                                          uint8_t blocked_flags);
 box2_t CM_GetWorldBounds(void);
 
-/* WoW-only: all WorldSafeLocs entries for the current map.  Populated during
- * CM_LoadMap; null until a WoW map is loaded.  Callers must not free. */
 void CM_BakeStaticObstacles(void);
 void CM_InvalidatePathCache(void);
 void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells);

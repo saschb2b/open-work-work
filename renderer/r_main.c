@@ -349,7 +349,7 @@ texture_t *R_MakeLoadingIndicatorTexture(void) {
     return texture;
 }
 
-/* WoW archives do not contain Warcraft III's selection-circle assets. */
+/* Procedural selection circle for data sets that lack the selection-circle assets. */
 texture_t *R_MakeSelectionCircleTexture(void) {
     enum { TEXTURE_SIZE = 128 };
     /* Keep the procedural pixel buffer off the limited WASM pthread stack. */

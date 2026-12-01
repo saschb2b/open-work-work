@@ -931,53 +931,6 @@ bool FS_ArchiveFileVisible(cstring_t archive, cstring_t filename) {
            !FS_HasExtension(filename, ".ai");
 }
 
-#if 0
-static void ExtractStarCraft2(void) {
-    handle_t archive;
-    SFileOpenArchive("/Users/igor/Documents/SC2Install/Installer Tome 1.MPQ", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Desktop/terrain.MPQ", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Documents/StarCraft2/Campaigns/Liberty.SC2Campaign/base.SC2Assets", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Documents/StarCraft2/Mods/Liberty.SC2Mod/base.SC2Assets", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Documents/StarCraft2/Mods/Liberty.SC2Mod/base.SC2Data", 0, 0, &archive);
-//    SFileOpenArchive("/Users/igor/Downloads/War3-1.27-Installer-enUS-TFT/Installer Tome.mpq", 0, 0, &archive);
-//    SFileExtractFile(archive, "Assets\\Units\\Terran\\MarineTychus\\MarineTychus.m3", "/Users/igor/Desktop/MarineTychus.m3", 0);
-//    SFileExtractFile(archive, "Assets\\Textures\\SpecialOps_Dropship_Diffuse.dds", "/Users/igor/Desktop/SpecialOps_Dropship_Diffuse.dds", 0);
-    
-    sfileFindData_t findData;
-    handle_t handle = SFileFindFirstFile(archive, "*", &findData, 0);
-    if (handle) {
-        cstring_t skip[] = { NULL };// ".m3", ".ogg", ".ogv", ".fx", ".bls", ".gfx", ".wav", ".dds", ".tga", "\\Cache\\", NULL };
-        do {
-            for (cstring_t *s = skip; *s; s++) {
-                if (strstr(findData.cFileName, *s))
-                    goto skip_print;
-            }
-            if (strstr(findData.cFileName, ".galaxy")) {
-//                printf("%s\n", findData.cFileName);
-            }
-            if (strstr(findData.cFileName, "MapScript.galaxy")) {
-                handle_t file;
-                SFileOpenFileEx(archive, findData.cFileName, SFILE_OPEN_FROM_MPQ, &file);
-                char ch;
-                while (SFileReadFile(file, &ch, 1, NULL, NULL)) {
-                    printf("%c", ch);
-                }
-                SFileCloseFile(file);
-                printf("\n");
-            }
-
-        skip_print:;
-        } while (SFileFindNextFile(handle, &findData));
-        SFileFindClose(handle);
-    }
-
-//    LoadModel(archive, "Assets\\Cliffs\\CliffMade0\\CliffMade0_ABAB_01.m3");
-//    SFileExtractFile(archive, "Repack-MPQ\\fileset.base#Campaigns#Liberty.SC2Campaign#Base.SC2Maps\\Maps\\Campaign\\TRaynor01.SC2Map\\t3Terrain.xml", "/Users/igor/Desktop/t3Terrain.xml", 0);
-
-    exit(0);
-}
-#endif
-
 static bool filelock = false;
 void PF_Sleep(uint32_t msec);
 
@@ -1611,62 +1564,6 @@ void FS_Init(void) {
     snprintf(gameDir, sizeof(gameDir), "%s/%s", FS_BasePath(), BZ_GAME);
     FS_AddGameDirectory(gameDir);
     FS_AddGameDirectory(FS_BasePath());
-//    ExtractStarCraft2();
-    
-//    FS_AddArchive("/Users/igor/Documents/Warcraft III Demo/war3.mpq");
-//    FS_AddArchive("/Users/igor/Documents/StarCraft2/Campaigns/Liberty.SC2Campaign/base.SC2Assets");
-
-//    FS_ExtractFile("Scripts\\common.j", "/Users/igor/Desktop/common.j");
-//    FS_ExtractFile("Units\\UnitAbilities.slk", "/Users/igor/Desktop/UnitAbilities.slk");
-//    FS_ExtractFile("Units\\UnitData.slk", "/Users/igor/Desktop/UnitData.slk");
-//    FS_ExtractFile("Units\\UnitUI.slk", "/Users/igor/Desktop/UnitUI.slk");
-//    FS_ExtractFile("Units\\UnitMetaData.slk", "/Users/igor/Desktop/UnitMetaData.slk");
-//    FS_ExtractFile("Units\\UnitBalance.slk", "/Users/igor/Desktop/UnitBalance.slk");
-//    FS_ExtractFile("Units\\UnitWeapons.slk", "/Users/igor/Desktop/UnitWeapons.slk");
-//    FS_ExtractFile("Units\\AbilityData.slk", "/Users/igor/Desktop/AbilityData.slk");
-//    FS_ExtractFile("Units\\ItemData.slk", "/Users/igor/Desktop/ItemData.slk");
-//    FS_ExtractFile("Splats\\SplatData.slk", "/Users/igor/Desktop/SplatData.slk");
-//    FS_ExtractFile("Splats\\UberSplatData.slk", "/Users/igor/Desktop/UberSplatData.slk");
-//    FS_ExtractFile("Units\\MiscData.txt", "/Users/igor/Desktop/MiscData.txt");
-//    FS_ExtractFile("Abilities\\Weapons\\FireBallMissile\\FireBallMissile.mdx", "/Users/igor/Desktop/FireBallMissile.mdx");
-//    FS_ExtractFile("UI\\FrameDef\\GlobalStrings.fdf", "/Users/igor/Desktop/GlobalStrings.fdf");
-//    FS_ExtractFile("UI\\FrameDef\\UI\\ConsoleUI.fdf", "/Users/igor/Desktop/ConsoleUI.fdf");
-
-#if 0
-    sfileFindData_t findData;
-    handle_t handle = SFileFindFirstFile(archives[0], "*", &findData, 0);
-    if (handle) {
-         do {
-//             if(strstr(findData.cFileName, ".fdf")) {
-//                 printf("%s\n", findData.cFileName);
-//             }
-#if 1
-//             if (strstr(findData.cFileName, "EscMenuTemplates")||strstr(findData.cFileName, "QuestDialog")){
-//             if (strstr(findData.cFileName, "Blizzard.j")) {
-//             if (strstr(findData.cFileName, "EscMenuTemplates") ||
-//                strstr(findData.cFileName, "CinematicPanel")) {
-              if (strstr(findData.cFileName, ".txt")){
-                 handle_t file;
-                 SFileOpenFileEx(archives[0], findData.cFileName, SFILE_OPEN_FROM_MPQ, &file);
-                 char ch;
-                 while (SFileReadFile(file, &ch, 1, NULL, NULL)) {
-                     printf("%c", ch);
-                 }
-                 SFileCloseFile(file);
-                 printf("\n");
-             }
-#endif
-         } while (SFileFindNextFile(handle, &findData));
-         SFileFindClose(handle);
-     }
-#endif
-//    for (cstring_t* s = WarcraftSheets; *s; s++) {
-//        printf("%s\n", *s);
-//        FS_ReadSheet(*s);
-//    }
-
-//    void FPrintSheetStructs(cstring_t *fileNames);
-//    FPrintSheetStructs(WarcraftSheets);
 }
 
 void FS_Shutdown(void) {

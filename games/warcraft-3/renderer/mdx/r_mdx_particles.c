@@ -68,7 +68,7 @@ static void mdx_spawn_particle(void *raw) {
 
 /* Frame-relative accumulator emission via R_EmitParticles — replaces the old
    whole-second time-anchored loop.  Uses emitter->accumulator to track fractional
-   emission across frames (same pattern as WoW's M2_DrawParticles). */
+   emission across frames. */
 static void MDLX_RenderHeadEmitter(mdxModel_t const *model,
                                    mdxParticleEmitter_t *emitter,
                                    mat4_t const *modelMatrix,

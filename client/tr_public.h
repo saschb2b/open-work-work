@@ -38,7 +38,6 @@ enum {
     DRAW_WORD_WRAP = 1 << 1,
     DRAW_TILE      = 1 << 2,
     DRAW_MIRRORED  = 1 << 3,
-    DRAW_EDGE_2X2  = 1 << 4, /* edge texture uses WoW 2×2 quadrant UV layout */
     DRAW_BG_OPAQUE = 1 << 5, /* FDF backdrop without BackdropBlendAll ignores texture alpha */
 };
 
@@ -154,7 +153,7 @@ typedef struct {
     uint16_t effect_flags;
     model_t const *effect_model;
     float angle;        /* Canonical actor heading in radians, independent of height anchoring. */
-    uint32_t hover_value; /* Game-specific passthrough; SC2 uses 1-65535 = packed turret angle, 0 = none. */
+    uint32_t hover_value; /* Game-specific passthrough value; 0 = none. */
     float scale;
     float radius;
     float splatsize;

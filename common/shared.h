@@ -193,7 +193,6 @@ enum {
     FLAG(RF_HOVERED, 14),
     FLAG(RF_ORTHO_CAMERA, 15), /* HUD model: use orthographic camera (console chrome) */
     FLAG(RF_GROUND_EFFECT, 15),
-    FLAG(RF_MOUNTED, 16),      /* riding a mount; overhead name resolves to the mounted attachment */
     FLAG(RF_HAS_QUEST, 17),    /* show overhead "?" sprite */
     FLAG(RF_QUEST_COMPLETE, 18), /* tint "?" sprite yellow */
     FLAG(RF_NOT_SELECTABLE, 19), /* render normally but exclude from world hit/box selection */
@@ -213,7 +212,6 @@ enum {
     FLAG(EF_GROUND_ANCHOR, 0),
     FLAG(EF_FOW_BLOCKER, 1),
     FLAG(EF_FOW_REVEALER, 2),
-    FLAG(EF_MOUNTED, 3),        /* WoW: entity is riding a mount */
     FLAG(EF_HAS_QUEST, 4),      /* entity has a quest in progress — show "?" sprite */
     FLAG(EF_QUEST_COMPLETE, 5), /* quest is ready to turn in — tint "?" yellow */
     FLAG(EF_HOSTILE, 6),        /* hostile relationship to this snapshot recipient */
@@ -869,7 +867,7 @@ typedef struct {
  * The client resolves it (common/ui_canvas.h), the renderer projects it, the game authors chrome per class. */
 typedef enum {
     UI_CANVAS_STRETCH,       // authored scene fills the window at any aspect; classic WC3 without widescreen chrome
-    UI_CANVAS_EXPAND,        // scene widens with the window aspect and the HUD root is the whole scene; SC2 and WoW
+    UI_CANVAS_EXPAND,        // scene widens with the window aspect and the HUD root is the whole scene
     UI_CANVAS_EXPAND_CENTER, // scene widens, the authored 4:3 HUD root stays centered, extension chrome fills the sides
 } UICANVASPOLICY;
 
@@ -894,8 +892,6 @@ typedef enum {
     TE_BLOOD,
     TE_MOVE_CONFIRMATION,
     TE_MISSILE,
-    TE_FIREBOLT_IMPACT,    /* WoW: fire explosion — payload: POSITION, model int16_t */
-    TE_FROSTBOLT_IMPACT,   /* WoW: frost burst — payload: POSITION, model int16_t */
     TE_ATTACK_CONFIRMATION,
     /* Generic server-selected world text. Payload: POSITION, STRING, RGBA int32_t,
      * font int16_t, lifetime int32_t ms, fade-start int32_t ms, velocity float/float px/s. */

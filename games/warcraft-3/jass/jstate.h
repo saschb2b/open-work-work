@@ -21,7 +21,7 @@ KNOWN_AS(jass_missing, jassmissing_t);
 
 struct jass_missing { jassmissing_t *next; char name[]; };
 
-#define BZ_JASS_HASH_SIZE 4096 // buckets; keeps Galaxy lookup chains near one entry; used for root globals/functions
+#define BZ_JASS_HASH_SIZE 4096 // buckets; keeps lookup chains near one entry; used for root globals/functions
 
 struct jass_var {
     jassType_t const *type;
@@ -33,7 +33,7 @@ struct jass_var {
         jassdict_t *locals;
         uint32_t returnstack;
         bool done;
-        bool break_pending;  /* set by Galaxy `break`; cleared by eval_LOOP */
+        bool break_pending;  /* set by an exitwhen inside a nested block; cleared by eval_LOOP */
     } env;
     jassArray_t *_array;
 };
