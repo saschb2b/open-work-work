@@ -1376,6 +1376,11 @@ void CL_InitRenderer(void) {
     cl_renderer_ready = true;
 }
 
+/* "continue_loading": the key press that leaves a finished loading screen (cl_loading_wait), for scripted runs. */
+static void CL_ContinueLoading_f(void) {
+    if (!CL_ContinueLoading(SDL_GetTicks())) fprintf(stderr, "continue_loading: the loading screen is not waiting\n");
+}
+
 void CL_Init(void) {
     videoMode_t mode;
 
@@ -1453,6 +1458,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("quit", CL_Quit_f);
     Cmd_AddCommand("disconnect", CL_Disconnect_f);
+    Cmd_AddCommand("continue_loading", CL_ContinueLoading_f);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     Cmd_AddCommand("menu_restart", CL_MenuRestart_f);
 

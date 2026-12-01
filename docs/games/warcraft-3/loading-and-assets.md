@@ -70,6 +70,20 @@ The optional server gate continues signon/keepalive traffic but does not advance
 are connected and none is spawned. It rebases the frame deadline while waiting, avoiding a catch-up burst.
 The default desktop/dedicated and already-spawned multiplayer behavior remains unchanged.
 
+### Multiplayer start
+
+As in the original, a multiplayer game starts for everyone at once. While any player is still loading (connected,
+no `begin` yet) and a remote player is in the game, `SV_HoldForLoadingPlayers` (`server/sv_main.c`) advances no
+simulation frame and sends no snapshot, so whoever loaded first stays on the loading screen. Half a second after its
+`begin` without a snapshot, the client shows the status text's alternate string (`CL_LoadingShowsAlternateText`),
+which WC3 sets to `LOADING_WAITING_FOR_PLAYERS` ("WAITING FOR OTHER PLAYERS") when the lobby has more than one human,
+and to `CONTINUE_PLAYING` otherwise. The plaque repaints twice a second while waiting and skips its 2-minute guard.
+
+The hold ends for good once nobody is loading (`SV_HoldForLoadingPlayers: every player has loaded after N ms` in the
+host's log), so a player who joins or rejoins later never pauses the game. `sv_load_wait_ms` (default 300000) starts
+without a player stuck loading. Single player and loopback-only games never wait. `continue_loading` presses the
+loading screen's key prompt from a script, and `tools/lan_pair.py --slow-guest 10` checks the whole flow over LAN.
+
 Regression coverage: `client_loading.acknowledgement_rejects_stale_input_and_sends_begin_once`,
 `client_loading.ready_label_uses_authored_alternate_and_resets`, the server-net ready-wait test and
 `wc3_loading.initial_layout_resolves_campaign_custom_and_melee_art` (including both authored captions).

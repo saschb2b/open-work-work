@@ -282,6 +282,62 @@ TEST(server_net, ready_wait_keeps_handshake_alive_without_advancing_simulation) 
     SV_Shutdown(); NET_Shutdown();
 }
 
+/* A host on loopback and a guest over LAN: the host loads first, but nobody plays until the guest is in too. */
+static void loading_gate_two_players(void) {
+    NET_Shutdown(); reset_server_state(2);
+    test_client_stubs_set_cvar("sv_wait_for_begin", "0");
+    sv.state = ss_game;
+    SV_ClientConnect(); /* slot 0, loopback host */
+    svs.num_clients = 2;
+    memset(&svs.clients[1], 0, sizeof(svs.clients[1]));
+    svs.clients[1].state = cs_connected;
+    svs.clients[1].lastframe = (uint32_t)-1;
+    svs.clients[1].netchan.remote_address.type = NA_IP;
+    SZ_Init(&svs.clients[1].netchan.message, svs.clients[1].netchan.message_buf, MAX_MSGLEN);
+    svs.clients[0].state = cs_spawned; /* the host has loaded */
+}
+
+TEST(server_net, multiplayer_start_waits_until_every_player_has_loaded) {
+    loading_gate_two_players();
+    FOR_LOOP(i, 3) {
+        SV_Frame(1000);
+        T_EQ(sv.framenum, 0);            /* no simulation while the guest loads */
+        T_ASSERT(sv.loading_hold);       /* and no snapshot: the host stays on its loading screen */
+        T_EQ(svs.clients[0].built_frames, 0);
+    }
+    svs.clients[1].state = cs_spawned; /* the guest sent begin */
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    T_ASSERT(sv.loading_released);
+    /* A player who joins later (or rejoins) never pauses the running game. */
+    svs.clients[1].state = cs_connected;
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    SV_Shutdown(); NET_Shutdown();
+}
+
+TEST(server_net, multiplayer_start_gives_up_on_a_player_stuck_loading) {
+    loading_gate_two_players();
+    test_client_stubs_set_cvar("sv_load_wait_ms", "2000");
+    svs.realtime = 5000;
+    T_ASSERT(SV_HoldForLoadingPlayers());
+    svs.realtime = 6999;
+    T_ASSERT(SV_HoldForLoadingPlayers());
+    svs.realtime = 7000;
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    T_ASSERT(sv.loading_released);
+    test_client_stubs_set_cvar("sv_load_wait_ms", "300000");
+    SV_Shutdown(); NET_Shutdown();
+}
+
+TEST(server_net, single_player_start_does_not_wait_for_loading) {
+    NET_Shutdown(); reset_server_state(1);
+    test_client_stubs_set_cvar("sv_wait_for_begin", "0");
+    sv.state = ss_game;
+    SV_ClientConnect(); /* the local player is still loading */
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    T_ASSERT(!sv.loading_hold);
+    SV_Shutdown(); NET_Shutdown();
+}
+
 TEST(server_net, hidden_entity_baseline_matches_what_signon_sends) {
     reset_server_state(3);
     test_edicts[0].s = (entityState_t){ .number = 0, .model = 7, .origin = { 1, 2, 3 } };

@@ -43,6 +43,7 @@ static bool V_EntityDebugEnabled(void) {
 
 static bool world_loaded = false;
 static bool begin_sent = false;
+static uint32_t begin_sent_time; /* SDL ticks when begin went out */
 static double client_map_load_debug_start;
 
 void CL_MapLoadDebugBegin(void) {
@@ -182,12 +183,22 @@ static void CL_SendBegin(void) {
     MSG_WriteString(&cls.netchan.message, "begin");
 }
 
+/* A server that holds the start until everyone has loaded sends no snapshot yet. Half a second without one after
+ * begin means waiting for other players; a single-player start arrives sooner and never shows the text. */
+#define LOADING_OTHERS_DELAY_MS 500
+
+bool CL_LoadingShowsAlternateText(uint32_t now) {
+    if (cl.loading_waiting) return true;
+    return begin_sent && cls.state != ca_active && SDL_TICKS_PASSED(now, begin_sent_time + LOADING_OTHERS_DELAY_MS);
+}
+
 bool CL_ContinueLoading(uint32_t timestamp) {
     if (!cl.loading_waiting || !cl.refresh_prepped || cls.state != ca_connected ||
         !SDL_TICKS_PASSED(timestamp, cl.loading_ready_time)) return false;
     cl.loading_waiting = false;
     CL_SendBegin();
     begin_sent = true;
+    begin_sent_time = timestamp;
     fprintf(stderr, "Loading: acknowledged, entering mission\n");
     return true;
 }
@@ -747,6 +758,7 @@ void CL_PrepRefresh(void) {
         } else {
             CL_SendBegin();
             begin_sent = true;
+            begin_sent_time = SDL_GetTicks();
         }
     }
     if (report_load) {
@@ -893,6 +905,25 @@ TEST(client_cursor, clearing_scene_disables_cursor_area) {
     cl.viewDef.num_decals = old_view_decals;
     cl.viewDef.num_splat_rects = old_view_rects;
 }
+/* After begin, a multiplayer start held by the server shows "WAITING FOR OTHER PLAYERS"; a quick single-player
+ * start never does. */
+TEST(client_loading, waiting_text_appears_only_when_the_first_snapshot_is_late) {
+    int old_state = cls.state;
+    bool old_waiting = cl.loading_waiting, old_begin = begin_sent;
+    uint32_t old_time = begin_sent_time;
+    cls.state = ca_connected; cl.loading_waiting = false;
+    begin_sent = false;
+    T_ASSERT(!CL_LoadingShowsAlternateText(5000));
+    begin_sent = true; begin_sent_time = 1000;
+    T_ASSERT(!CL_LoadingShowsAlternateText(1200));
+    T_ASSERT(CL_LoadingShowsAlternateText(1600));
+    cls.state = ca_active;
+    T_ASSERT(!CL_LoadingShowsAlternateText(1600));
+    cls.state = ca_connected; begin_sent = false; cl.loading_waiting = true;
+    T_ASSERT(CL_LoadingShowsAlternateText(0)); /* the press-a-key prompt */
+    cls.state = old_state; cl.loading_waiting = old_waiting; begin_sent = old_begin; begin_sent_time = old_time;
+}
+
 TEST(client_loading, acknowledgement_rejects_stale_input_and_sends_begin_once) {
     sizeBuf_t old_message = cls.netchan.message;
     int old_state = cls.state;

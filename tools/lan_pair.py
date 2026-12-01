@@ -56,6 +56,8 @@ class Instance:
     # -- process
     def start(self, data_maps: Path | None = None) -> None:
         engine = ["-tft", *WINDOW, "+set", "name", self.name]
+        if self.name != "Host" and self.args.slow_guest:
+            engine += ["+set", "cl_loading_wait", "1"]  # finished loading, waits for continue_loading
         if self.kind == "native":
             home = self.dir / "home"
             (home / "warcraft-3/Maps/Download").mkdir(parents=True, exist_ok=True)
@@ -138,10 +140,10 @@ class Instance:
             time.sleep(1)
         return False
 
-    def screenshot(self, out: Path) -> Path | None:
+    def screenshot(self, out: Path, label: str = "") -> Path | None:
         self.command("screenshot")
         time.sleep(3)
-        target = out / f"{self.name}.jpg"
+        target = out / f"{self.name}{label}.jpg"
         if self.remote:
             subprocess.run(["scp", "-q", f"{self.remote}:{self.rdir}/screenshots/shot0000.jpg", str(target)])
         else:
@@ -162,6 +164,8 @@ def main() -> int:
     ap.add_argument("--ssh-bin", default="~/Games/open-work-work/bin/openwarcraft3")
     ap.add_argument("--ssh-data", default="~/Games/wc3-legacy")
     ap.add_argument("--keep", action="store_true", help="leave the game running at the end")
+    ap.add_argument("--slow-guest", type=float, default=0, metavar="SECONDS",
+                    help="guests hold their finished loading screen this long; the host must wait for them")
     args = ap.parse_args()
     if not args.guest:
         args.guest = ["native"]
@@ -212,6 +216,17 @@ def main() -> int:
         for guest in guests:
             check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
         host.click("StartGameButton")
+        if args.slow_guest:
+            for guest in guests:
+                check(f"{guest.name} loaded and holds its loading screen",
+                      guest.wait(r"Loading: ready, waiting for acknowledgement", 120))
+            time.sleep(args.slow_guest)
+            check("the host waits for the slow guests", "every player has loaded" not in host.log())
+            shot = host.screenshot(run_dir, "-waiting")
+            print(f"     screenshot Host while waiting: {shot or 'none'}")
+            for guest in guests:
+                guest.command("continue_loading")
+            check("the game starts once everyone has loaded", host.wait(r"every player has loaded", 60))
         check("every player spawned", host.wait(r"G_ClientBegin: ", 90, count=1 + len(guests)))
         for guest in guests:
             check(f"{guest.name} entered the game", guest.wait(r"CL_SendBegin: sending begin", 60))

@@ -33,6 +33,13 @@ void UI_LoadHudLoading(void) {
     }
 }
 
+static uint32_t loading_humans(mapInfo_t const *info) {
+    uint32_t humans = 0;
+    FOR_LOOP(i, PLAYER_NEUTRAL_AGGRESSIVE)
+        humans += info && info->players[i].used && info->players[i].playerType == kPlayerTypeHuman;
+    return humans;
+}
+
 static cstring_t loading_text(mapInfo_t const *info, cstring_t text) { return text && *text ? G_MapString(info, text) : " "; }
 
 /* Repeat native rows using their authored stride; only participating lobby slots enter this list. */
@@ -67,6 +74,11 @@ void UI_WriteLoadingLayout(edict_t *ent, mapInfo_t const *info) {
                  (!info->loadingScreenModel || !*info->loadingScreenModel);
 
     if (!hud.loading.Loading) return;
+    /* Shown once this player has loaded: retail's text while the others are still loading, or the single-player
+     * "press a key" prompt (cl_loading_wait). */
+    if (hud.loading.LoadingBarText)
+        hud.loading.LoadingBarText->Tip = UI_GetString(loading_humans(info) > 1 ? "LOADING_WAITING_FOR_PLAYERS"
+                                                                                  : "CONTINUE_PLAYING");
     /* The custom panel anchors its title on the right; stock melee art requires the other FDF panel. */
     UI_SetHidden(hud.loading.LoadingCustomPanel, melee);
     UI_SetHidden(hud.loading.LoadingMeleePanel, !melee);

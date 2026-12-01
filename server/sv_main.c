@@ -287,7 +287,8 @@ static void SV_SendClientMessages(void) {
     SV_QueuePendingConfigStrings();
     FOR_LOOP(i, svs.num_clients) {
         client_t *client = &svs.clients[i];
-        if (client->state == cs_spawned && sv.state == ss_game) {
+        /* A player who loaded first stays on the loading screen until the others are in: no snapshot yet. */
+        if (client->state == cs_spawned && sv.state == ss_game && !sv.loading_hold) {
             SV_SendClientDatagram(client);
         } else if (client->state == cs_connected || client->state == cs_spawned) {
             /* Q2 sends pending messages or a one-second keepalive while a client has no gameplay frames. */
@@ -536,17 +537,10 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
         return;
     }
 
-    if (sv.state == ss_game && Cvar_Integer("sv_wait_for_begin", 0)) {
-        bool connected = false, spawned = false;
-        FOR_LOOP(i, svs.num_clients) {
-            connected |= svs.clients[i].state == cs_connected;
-            spawned |= svs.clients[i].state == cs_spawned;
-        }
-        if (connected && !spawned) {
-            sv.next_frame_msec = svs.realtime;
-            SV_SendClientMessages();
-            return;
-        }
+    if (sv.state == ss_game && SV_HoldForLoadingPlayers()) {
+        sv.next_frame_msec = svs.realtime;
+        SV_SendClientMessages();
+        return;
     }
 
     if (sv.state != ss_game || svs.realtime < sv.next_frame_msec) {
@@ -557,6 +551,44 @@ static void SV_FrameInternal(uint32_t msec, bool process_requests) {
     SV_RunGameFrame();
     sv.next_frame_msec += FRAMETIME;
     SV_SendClientMessages();
+}
+
+/* Like the original, a multiplayer game starts for everyone at once: while any player is still loading (connected,
+ * no `begin` yet) and a remote player is in the game, the simulation does not advance and nobody gets a snapshot, so
+ * whoever loaded first waits on the loading screen ("WAITING FOR OTHER PLAYERS"). It used to start as soon as the
+ * first player was in. The wait ends for good once nobody is loading; a player who joins or rejoins later never
+ * pauses the game. sv_load_wait_ms (default 5 minutes) starts without a player stuck loading. sv_wait_for_begin keeps
+ * Android's single-player rule: no simulation until the local player has acknowledged the loading screen. */
+bool SV_HoldForLoadingPlayers(void) {
+    bool loading = false, spawned = false, remote = false;
+    uint32_t limit;
+
+    sv.loading_hold = false;
+    FOR_LOOP(i, svs.num_clients) {
+        client_t const *client = &svs.clients[i];
+        if (client->state != cs_connected && client->state != cs_spawned) continue;
+        loading |= client->state == cs_connected;
+        spawned |= client->state == cs_spawned;
+        remote |= client->netchan.remote_address.type != NA_LOOPBACK;
+    }
+    if (loading && !spawned && Cvar_Integer("sv_wait_for_begin", 0)) return sv.loading_hold = true;
+    if (sv.loading_released) return false;
+    if (!loading) {
+        sv.loading_released = spawned;
+        if (spawned && sv.loading_wait_start)
+            fprintf(stderr, "SV_HoldForLoadingPlayers: every player has loaded after %u ms; the game starts\n",
+                    (unsigned)(svs.realtime - sv.loading_wait_start));
+        return false;
+    }
+    if (!remote) return false;
+    if (!sv.loading_wait_start) sv.loading_wait_start = svs.realtime ? svs.realtime : 1;
+    limit = (uint32_t)Cvar_Integer("sv_load_wait_ms", 300000);
+    if (limit && svs.realtime - sv.loading_wait_start >= limit) {
+        fprintf(stderr, "SV_HoldForLoadingPlayers: starting after %u ms without every player loaded\n", (unsigned)limit);
+        sv.loading_released = true;
+        return false;
+    }
+    return sv.loading_hold = true;
 }
 
 void SV_Frame(uint32_t msec) {

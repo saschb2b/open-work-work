@@ -314,7 +314,18 @@ void SCR_UpdateScreen(uint32_t msec) {
     no_refresh_elapsed = 0; no_refresh_frames = 0;
 
     if (cls.disable_screen) {
-        if (SDL_GetTicks() - cls.disable_screen > 120000) {
+        static uint32_t waiting_repaint;
+        uint32_t const now = SDL_GetTicks();
+        /* Finished loading and waiting for the others (or a key): the plaque must show it, and must not give up
+         * on the 2-minute guard while a slow player is still loading. Repaint it twice a second. */
+        if (CL_LoadingShowsAlternateText(now)) {
+            if (now - waiting_repaint >= 500) {
+                waiting_repaint = now;
+                SCR_UpdateLoadingPlaque();
+            }
+            return;
+        }
+        if (now - cls.disable_screen > 120000) {
             cls.disable_screen = 0;
             fprintf(stderr, "Loading plaque timed out.\n");
         }

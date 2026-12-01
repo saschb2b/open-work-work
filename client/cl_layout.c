@@ -281,7 +281,7 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
         return text;
     }
     if (frame->stat == UI_STAT_LOADING_STATUS_TEXT)
-        return cl.loading_waiting && frame->tooltip && *frame->tooltip
+        return CL_LoadingShowsAlternateText(SDL_GetTicks()) && frame->tooltip && *frame->tooltip
             ? frame->tooltip : frame->text ? frame->text : "";
     if (frame->stat == UI_STAT_SELECTION_HEALTH_TEXT) {
         snprintf(text, sizeof(text), "%u / %u",
