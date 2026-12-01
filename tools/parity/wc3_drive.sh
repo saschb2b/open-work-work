@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Drive OpenRealm (Warcraft III) on a private headless display: real X11 input, screenshots, UI steps by frame name.
+# Drive Open Work Work (Warcraft III) on a private headless display: real X11 input, screenshots, UI steps by frame name.
 # Nothing touches the desktop session. Linux only: needs gamescope (headless backend), gamescopectl and xdotool.
 usage() {
     cat <<'EOF'
 Usage: WC3DATA=/path/to/Warcraft tools/parity/wc3_drive.sh VERB [ARGS]
-  start [engine args]       launch (e.g. start -tft); exports OPENREALM_UI_TEST=1 so `click` exists
+  start [engine args]       launch (e.g. start -tft); exports OWW_UI_TEST=1 so `click` exists
   stop | status | log [N]
   shot [NAME]               screenshot, prints the PNG path
   move X Y | click X Y [BUTTON] | rclick X Y | dclick X Y (real double click)
@@ -85,7 +85,7 @@ start)
     for tool in gamescope gamescopectl xdotool; do command -v "$tool" >/dev/null || fail "$tool not found"; done
     "$0" stop >/dev/null
     rm -f "$state/mark"
-    export OPENREALM_UI_TEST=${OPENREALM_UI_TEST:-1} WC3DATA
+    export OWW_UI_TEST=${OWW_UI_TEST:-1} WC3DATA
     # The console opens with the key that types ` on a US keyboard; pin that layout so a desktop's
     # XKB_DEFAULT_* settings (e.g. de, fr) cannot remap it on the private display.
     XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT='' XKB_DEFAULT_OPTIONS='' setsid gamescope --backend headless -W "$W" -H "$H" -r 30 -- "$0" _inner "$@" +set vid_fullscreen 0 \
@@ -133,7 +133,7 @@ cmd) console "$*" ;;
 ui) out=$(console "uidump $*" '^UIDUMP end') || exit 1; grep -a '^UI\(DUMP\|FRAME\)' <<< "$out" ;;
 uiclick)
     out=$(console "click $*" '^UICLICK\|Unknown command "click') || exit 1
-    [[ $out == *'Unknown command "click'* ]] && fail 'the game has no click command: start it with OPENREALM_UI_TEST=1'
+    [[ $out == *'Unknown command "click'* ]] && fail 'the game has no click command: start it with OWW_UI_TEST=1'
     out=$(grep -a '^UICLICK' <<< "$out")
     echo "$out"; [[ $out == *'UICLICK ok'* ]] ;;
 uiwait)

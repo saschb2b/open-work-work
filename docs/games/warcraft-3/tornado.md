@@ -51,7 +51,7 @@ Do not substitute these for the summoned unit or fabricate ANto CasterArt.
 
 The focused tests cover separate active/passive registration, the three
 non-stock damage bands, enemy/ally and building/ground exclusion. The patch
-must also be verified in retail and in OpenRealm (no automatic local run):
+must also be verified in retail and in Open Work Work (no automatic local run):
 
 1. Cast and move the Tornado; Birth plays once, Stand Walk loops while idle
    and moving, Death once at 40 seconds. Check the original channel caster

@@ -65,7 +65,7 @@ Human and Orc buildings use the standard fire family. Undead and Night Elf struc
 | Medium | `Environment\\LargeBuildingFire\\LargeBuildingFire2.mdx` | `Environment\\UndeadBuildingFire\\UndeadLargeBuildingFire2.mdx` | `Environment\\NightElfBuildingFire\\ElfLargeBuildingFire2.mdx` |
 | Severe | `Environment\\LargeBuildingFire\\LargeBuildingFire1.mdx` | `Environment\\UndeadBuildingFire\\UndeadLargeBuildingFire1.mdx` | `Environment\\NightElfBuildingFire\\ElfLargeBuildingFire1.mdx` |
 
-These Warcraft asset names are corroborated by the shipped MPQ and by long-lived community asset lists; they are external compatibility evidence, not OpenRealm-owned assets:
+These Warcraft asset names are corroborated by the shipped MPQ and by long-lived community asset lists; they are external compatibility evidence, not assets owned by this project:
 
 - <https://www.hiveworkshop.com/threads/attachment-points-for-buildings.94223/>
 - <https://www.hiveworkshop.com/threads/building-burn.359430/>

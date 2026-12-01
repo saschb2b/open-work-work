@@ -11,7 +11,7 @@ until every guest has the map, starts the game, waits until every player has spa
 each instance under build/lan/<time>/. Every instance gets a fresh, private user folder (config, maps, saves), so
 your own settings are never touched.
 
-Instances are driven through com_cmdfile (menu clicks need OPENREALM_UI_TEST=1) and checked through their logs.
+Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
   wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
                     (default: GE-Proton's wine from Steam's compatibilitytools.d) in --wine-prefix
@@ -61,7 +61,7 @@ class Instance:
             (home / "warcraft-3/Maps/Download").mkdir(parents=True, exist_ok=True)
             if data_maps:
                 shutil.copy(data_maps, home / "warcraft-3/Maps/Download" / data_maps.name)
-            env = {**os.environ, "XDG_DATA_HOME": str(home), "OPENREALM_UI_TEST": "1"}
+            env = {**os.environ, "XDG_DATA_HOME": str(home), "OWW_UI_TEST": "1"}
             cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), *engine, "+set", "com_cmdfile", str(self.dir / "cmd")]
             self.proc = subprocess.Popen(cmd, cwd=self.dir, env=env, stdout=open(self.dir / "log.txt", "w"),
                                          stderr=subprocess.STDOUT, start_new_session=True)
@@ -69,7 +69,7 @@ class Instance:
             prefix = Path(self.args.wine_prefix).expanduser()
             for roaming in prefix.glob("drive_c/users/*/AppData/Roaming/warcraft-3"):
                 shutil.rmtree(roaming)  # a fresh user folder: no maps, no config from earlier runs
-            env = {**os.environ, "WINEPREFIX": str(prefix), "WINEDEBUG": "-all", "OPENREALM_UI_TEST": "1"}
+            env = {**os.environ, "WINEPREFIX": str(prefix), "WINEDEBUG": "-all", "OWW_UI_TEST": "1"}
             exe = Path(self.args.win_dir).expanduser() / "openwarcraft3.exe"
             cmd = [self.args.wine, str(exe), "-data", "Z:" + str(oww.data_dir()).replace("/", "\\"), *engine,
                    "+set", "com_cmdfile", "Z:" + str(self.dir / "cmd").replace("/", "\\")]
@@ -81,7 +81,7 @@ class Instance:
             script = (f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; rm -rf {g}; mkdir -p {g}/xdg; "
                       f"systemd-run --user --unit=oww-lan-{self.name} --collect -p WorkingDirectory={g} "
                       f"-E XDG_DATA_HOME={g}/xdg -E XDG_RUNTIME_DIR=/run/user/$(id -u) -E WAYLAND_DISPLAY=wayland-0 "
-                      f"-E SDL_VIDEODRIVER=wayland -E OPENREALM_UI_TEST=1 sh -c "
+                      f"-E SDL_VIDEODRIVER=wayland -E OWW_UI_TEST=1 sh -c "
                       + shlex.quote(f"exec {self.args.ssh_bin} -data {self.args.ssh_data} {engine_args} "
                                     f"+set com_cmdfile {g}/cmd > {g}/log.txt 2>&1"))
             self.ssh(script)

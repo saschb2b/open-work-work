@@ -478,7 +478,7 @@ static void cannibalize_finish(edict_t *thinker) {
     if (thinker) S_SpellEndChannel(thinker);
 }
 
-/* Warsmash models DataA as an HP-regeneration stat buff.  OpenRealm applies the
+/* Warsmash models DataA as an HP-regeneration stat buff.  Open Work Work applies the
  * same continuous HP/sec amount on the simulation cadence while the channel is
  * active, which preserves fractional healing and ends immediately at full HP. */
 void cannibalize_think(edict_t *thinker) {

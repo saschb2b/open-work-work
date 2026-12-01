@@ -153,7 +153,7 @@ packets; `client_camera.terrain_offsets_interpolate` checks the actual projectio
 plane. Run `make test` for all three, `make test-client-camera` for the focused projection check, or the in-engine command
 `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'client_camera.*' +com_frame_limit 100`.
 
-Native camera angles convert at the game boundary; see [coordinates and camera angles](https://github.com/corepunch/open-realm/blob/main/AXIS.md) for the
+Native camera angles convert at the game boundary; see [coordinates and camera angles](https://github.com/saschb2b/open-work-work/blob/main/AXIS.md) for the
 Warcraft III camera mapping. The historical `{pitch, roll, yaw}` shorthand describes view Euler
 components, not interchangeable native gameplay angles.
 

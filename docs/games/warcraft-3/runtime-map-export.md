@@ -23,7 +23,7 @@ owner, current and maximum HP, current armor, attack 1 base/dice/sides/cooldown,
 and gold/lumber bounty base/dice/sides. The snapshot preserves differences
 between instances of the same rawcode.
 
-This is OpenRealm state, not a capture from Blizzard's Warcraft III executable.
+This is Open Work Work state, not a capture from Blizzard's Warcraft III executable.
 It contains units created during map initialization; later gameplay spawns are
 not included. Renderer-only skin, fog, water, pitch/roll, and tint settings may
 be ignored by the dedicated capture host. Event processing after the snapshot

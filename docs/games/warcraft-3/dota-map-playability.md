@@ -1,6 +1,6 @@
 # DotA Custom-Map Playability
 
-OpenRealm cannot yet *play* Defense of the Ancients (custom `A00Y` abilities,
+Open Work Work cannot yet *play* Defense of the Ancients (custom `A00Y` abilities,
 HUD draw). The load path on `feature/dota-jass-followup` parses the 4.1 MiB
 CR-only Vexorian script and enters `main()`: identifier scan stops at quotes,
 fourccs, and `0x`/`$` hex so `'Hpal'or` / `851983then` / `I2R(0x540BE3FF)`
@@ -31,7 +31,7 @@ Authoritative inner members (hash lookup, not the listfile):
 
 The archive is MPQ v1 at file offset 512 (`HM3W` user data). Header
 `wSectorSizeShift` is **15** (16 MiB sectors). Storm's sector size is
-`512 << wSectorSizeShift` (max shift 15). OpenRealm must honor that value;
+`512 << wSectorSizeShift` (max shift 15). Open Work Work must honor that value;
 clamping anything above 64 KiB down to 4096 makes `SectorTableLooksValid` reject
 every multi-kilobyte compressed member. 1,299 files exist; 1,296 of them are
 compressed+encrypted. One file uses PKWARE implode (`(listfile)`).
@@ -220,5 +220,5 @@ field stream plus a per-slot entry payload **after edicts**, so nested unit/item
 handles resolve against restored `inuse` bits (production `SV_Map` runs `main()`
 before `ReadGame`). See [Save/Load](save-load.md).
 
-See also [Campaign Map Audit](map-audit.md), [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md),
+See also [Campaign Map Audit](map-audit.md), [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md),
 [WC3 Data Model](../../wc3-data-model.md), and [Loading and Assets](loading-and-assets.md).

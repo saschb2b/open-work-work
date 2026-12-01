@@ -42,7 +42,7 @@ async function launch(mapPath, {corruptBase = false, edition, completeness, expa
     ...(expansion ? {'War3x.mpq':new Blob([mpq])} : {}), 'Maps':dir({
     '(4)LostTemple.w3m':new Blob([map])
   })});
-  const store = dir({openrealm:dir({'game-data':dir({wc3:dir({
+  const store = dir({oww:dir({'game-data':dir({wc3:dir({
     'installation.json':new Blob([JSON.stringify(manifest)]),
     'install-abcd-1234':stage
   })})})});
@@ -51,7 +51,7 @@ async function launch(mapPath, {corruptBase = false, edition, completeness, expa
   const activeLocks = new Set();
   const status = {textContent:''};
   const selector = {value:'roc',disabled:true,handlers:{},addEventListener(name,fn){this.handlers[name]=fn;}};
-  const session = new Map(requested ? [['openrealm-wc3-browser-mode',requested]] : []);
+  const session = new Map(requested ? [['oww-wc3-browser-mode',requested]] : []);
   let reloads = 0;
   const context = vm.createContext({
     navigator:{storage:{getDirectory:async () => store}, locks:{
@@ -65,7 +65,7 @@ async function launch(mapPath, {corruptBase = false, edition, completeness, expa
     document:{getElementById:id => id === 'game-edition' ? selector : status},
     sessionStorage:{getItem:key=>session.get(key) ?? null,setItem:(key,value)=>session.set(key,value)},
     location:{reload:()=>{reloads++;}},
-    window:{openrealmStartEngine:args => { starts.push(args); return startResult; },
+    window:{owwStartEngine:args => { starts.push(args); return startResult; },
       MPQHeader:require('../site/mpq-header.js')},
     Uint8Array, Number, DataView
   });
@@ -76,7 +76,7 @@ async function launch(mapPath, {corruptBase = false, edition, completeness, expa
 test('launcher accepts a validated version-3 map under Maps/', async () => {
   const {starts, status} = await launch('Maps/(4)LostTemple.w3m');
   assert.equal(starts.length, 1);
-  assert.equal(starts[0][0], '+openrealm-data=/opfs/openrealm/game-data/wc3/install-abcd-1234');
+  assert.equal(starts[0][0], '+oww-data=/opfs/oww/game-data/wc3/install-abcd-1234');
   assert.match(status.textContent, /Validated/);
 });
 test('launcher rejects path traversal in a version-3 manifest', async () => {
@@ -89,10 +89,10 @@ test('launcher holds a shared commit lock and generation lease while starting', 
   const {starts, lockRequests, activeLocks} = await launch('Maps/(4)LostTemple.w3m');
   assert.equal(starts.length, 1);
   assert.deepEqual(lockRequests, [
-    ['openrealm-wc3-installation', 'shared'],
-    ['openrealm-wc3-generation:install-abcd-1234', 'shared']
+    ['oww-wc3-installation', 'shared'],
+    ['oww-wc3-generation:install-abcd-1234', 'shared']
   ]);
-  assert.deepEqual(Array.from(activeLocks), ['openrealm-wc3-generation:install-abcd-1234']);
+  assert.deepEqual(Array.from(activeLocks), ['oww-wc3-generation:install-abcd-1234']);
 });
 
 test('failed isolated startup releases the generation lease', async () => {
@@ -138,7 +138,7 @@ test('TFT selection passes expansion mode on next page launch', async () => {
   assert.deepEqual(Array.from(result.starts[0].slice(-3)), ['+set','fs_expansion','1']);
   result.selector.value = 'roc';
   result.selector.handlers.change();
-  assert.equal(result.session.get('openrealm-wc3-browser-mode'), 'roc');
+  assert.equal(result.session.get('oww-wc3-browser-mode'), 'roc');
   assert.equal(result.reloads, 1);
 });
 

@@ -100,7 +100,7 @@ Run the larger randomized check used before implementing the C policy with:
 python3 tools/wc3_peasant_crowd_sim.py --stress-seeds 1000
 ```
 
-The script writes `openrealm_peasant_simulation_results.csv`.  If matplotlib is installed it also writes `openrealm_peasant_simulation.png`; plotting is optional and is not required for the simulation itself.
+The script writes `oww_peasant_simulation_results.csv`.  If matplotlib is installed it also writes `oww_peasant_simulation.png`; plotting is optional and is not required for the simulation itself.
 
 ### Logged 30-Peasant Return Scenario
 

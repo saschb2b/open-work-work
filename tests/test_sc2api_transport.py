@@ -123,7 +123,7 @@ class WebSocket:
 class EndpointTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.directory = tempfile.TemporaryDirectory(prefix="openrealm-sc2api-")
+        cls.directory = tempfile.TemporaryDirectory(prefix="oww-sc2api-")
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             cls.port = probe.getsockname()[1]

@@ -4594,7 +4594,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     game_test_media.SoundIndex = capture_ui_sound_index;
     game_test_media.SoundIndexAlias = capture_ui_sound_index_alias;
 
-    G_ShowCommandErrorText(ent, "OpenRealm-only failure.");
+    G_ShowCommandErrorText(ent, "Engine-only failure.");
     T_EQ(command_error_header_count, 2);
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 2);
@@ -6421,7 +6421,7 @@ TEST(wc3_api, multiselect_order_matches_warsmash_priority_level_and_rawcode) {
     T_EQ(G_GetOrderedSelectedUnits(client, ordered, sizeof(ordered) / sizeof(ordered[0])), 6);
     T_ASSERT(ordered[0] == higher_priority);
     T_ASSERT(ordered[1] == higher_level);
-    /* OpenRealm stores FourCC bytes little-endian.  Canonical Warcraft rawcode
+    /* Open Work Work stores FourCC bytes little-endian.  Canonical Warcraft rawcode
      * ordering still places "hkni" ahead of "hfoo" for the final tie-break. */
     T_ASSERT(ordered[2] == rawcode_knight);
     T_ASSERT(ordered[3] == rawcode_foo_first);
@@ -8695,7 +8695,7 @@ TEST(wc3_api, campaign_progress_campaign_keys_match_blizzard_offsets) {
 TEST(wc3_api, gamecache_scalar_values_round_trip_and_flush_by_type) {
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  local gamecache c = InitGameCache(\"openrealm-test-memory-only.w3v\")\n"
+        "  local gamecache c = InitGameCache(\"oww-test-memory-only.w3v\")\n"
         "  call FlushGameCache(c)\n"
         "  call StoreInteger(c, \"mission\", \"value\", 42)\n"
         "  call StoreReal(c, \"mission\", \"real\", 3.5)\n"
@@ -8718,12 +8718,12 @@ TEST(wc3_api, gamecache_disabled_keeps_handle_local_and_does_not_commit) {
     gi.CvarString = gamecache_disabled_cvar;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  local gamecache source = InitGameCache(\"openrealm-test-disabled.w3v\")\n"
+        "  local gamecache source = InitGameCache(\"oww-test-disabled.w3v\")\n"
         "  local gamecache fresh\n"
         "  call StoreInteger(source, \"Human01\", \"Stage\", 2)\n"
         "  call BJassAssert(GetStoredInteger(source, \"Human01\", \"Stage\") == 2, \"disabled mode broke local handle state\")\n"
         "  call BJassAssert(SaveGameCache(source), \"disabled SaveGameCache should remain script-compatible\")\n"
-        "  set fresh = InitGameCache(\"openrealm-test-disabled.w3v\")\n"
+        "  set fresh = InitGameCache(\"oww-test-disabled.w3v\")\n"
         "  call BJassAssert(not HaveStoredInteger(fresh, \"Human01\", \"Stage\"), \"disabled mode committed cache state\")\n"
         "endfunction\n"));
     gi.CvarString = old_cvar;
@@ -8735,16 +8735,16 @@ TEST(wc3_api, gamecache_save_commits_to_process_memory) {
     gi.CvarString = gamecache_memory_cvar;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
-        "  local gamecache source = InitGameCache(\"openrealm-test-memory-save.w3v\")\n"
+        "  local gamecache source = InitGameCache(\"oww-test-memory-save.w3v\")\n"
         "  local gamecache unsaved\n"
         "  local gamecache saved\n"
         "  call FlushGameCache(source)\n"
         "  call BJassAssert(SaveGameCache(source), \"initial memory save failed\")\n"
         "  call StoreInteger(source, \"Human01\", \"Stage\", 2)\n"
-        "  set unsaved = InitGameCache(\"openrealm-test-memory-save.w3v\")\n"
+        "  set unsaved = InitGameCache(\"oww-test-memory-save.w3v\")\n"
         "  call BJassAssert(not HaveStoredInteger(unsaved, \"Human01\", \"Stage\"), \"unsaved value leaked into committed cache\")\n"
         "  call BJassAssert(SaveGameCache(source), \"memory save failed\")\n"
-        "  set saved = InitGameCache(\"openrealm-test-memory-save.w3v\")\n"
+        "  set saved = InitGameCache(\"oww-test-memory-save.w3v\")\n"
         "  call BJassAssert(GetStoredInteger(saved, \"Human01\", \"Stage\") == 2, \"saved value did not survive new cache handle\")\n"
         "endfunction\n"));
     gi.CvarString = old_cvar;
@@ -8885,7 +8885,7 @@ TEST(wc3_api, gamecache_restore_does_not_publish_pickup_events) {
         "endfunction\n"
         "function main takes nothing returns nothing\n"
         "  local trigger t = CreateTrigger()\n"
-        "  local gamecache c = InitGameCache(\"openrealm-test-pickup-restore-memory-only.w3v\")\n"
+        "  local gamecache c = InitGameCache(\"oww-test-pickup-restore-memory-only.w3v\")\n"
         "  local unit source = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
         "  local item i = CreateItem('spro', 0.0, 0.0)\n"
         "  call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_PICKUP_ITEM, null)\n"
@@ -9115,7 +9115,7 @@ TEST(wc3_api, gamecache_restore_preserves_hero_progression) {
         "  unit restoredHero = null\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
-        "  local gamecache c = InitGameCache(\"openrealm-test-hero-memory-only.w3v\")\n"
+        "  local gamecache c = InitGameCache(\"oww-test-hero-memory-only.w3v\")\n"
         "  local unit h = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
         "  call FlushGameCache(c)\n"
         "  call SetHeroLevel(h, 2, false)\n"
@@ -9151,7 +9151,7 @@ TEST(wc3_api, gamecache_restore_dead_hero_at_quarter_health) {
         "  unit restoredDeadHero = null\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
-        "  local gamecache c = InitGameCache(\"openrealm-test-dead-hero-memory-only.w3v\")\n"
+        "  local gamecache c = InitGameCache(\"oww-test-dead-hero-memory-only.w3v\")\n"
         "  local unit h = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
         "  call FlushGameCache(c)\n"
         "  call SetHeroLevel(h, 2, false)\n"
@@ -9185,7 +9185,7 @@ TEST(wc3_api, gamecache_restore_preserves_explicit_red_unit_color) {
         "  unit restoredUnit = null\n"
         "endglobals\n"
         "function main takes nothing returns nothing\n"
-        "  local gamecache c = InitGameCache(\"openrealm-test-color-memory-only.w3v\")\n"
+        "  local gamecache c = InitGameCache(\"oww-test-color-memory-only.w3v\")\n"
         "  local unit u = CreateUnit(Player(4), 'hfoo', 0.0, 0.0, 0.0)\n"
         "  call FlushGameCache(c)\n"
         "  call SetUnitColor(u, PLAYER_COLOR_RED)\n"

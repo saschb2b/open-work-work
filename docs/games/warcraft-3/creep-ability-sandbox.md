@@ -45,7 +45,7 @@ make build -j4 FFMPEG=1 && ./build/bin/openwarcraft3 \
 
 The units are distributed in separate groups across the map. Use the minimap to move between groups; select a unit to inspect its command card and abilities. The `unit enemy`, `unit own`, and `unit sleep` developer cheats are documented in [Cheat Commands](../../cheat-commands.md) and can help exercise enemy-targeted effects.
 
-The bounded OpenRealm startup smoke audit can be run with:
+The bounded Open Work Work startup smoke audit can be run with:
 
 ```sh
 python3 tools/wc3_map_audit.py \

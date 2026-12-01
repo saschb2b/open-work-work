@@ -61,7 +61,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     } else {
         char bucket[sizeof(online.bucket)];
         strlcpy(bucket, online.bucket, sizeof(bucket));
-        strlcpy(online.bucket, "OpenRealm-incompatible-protocol", sizeof(online.bucket));
+        strlcpy(online.bucket, "OpenWorkWork-incompatible-protocol", sizeof(online.bucket));
         if (!Online_LiveFind(room, false)) return false;
         strlcpy(online.bucket, bucket, sizeof(online.bucket));
         if (!Online_LiveFind(room, true)) return false;

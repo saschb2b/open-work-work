@@ -47,7 +47,7 @@ and callers that own a Birth or construction lifecycle continue to use
 | Problem | Confirmed cause | Solution |
 | --- | --- | --- |
 | Human07 did not finish after the visible enemy force was destroyed | `RemoveUnit` freed the edict while JASS trigger/group/entity iteration was still using the handle. The map's objective query could therefore observe stale or invalid state. | Hide the unit immediately, remove it from JASS groups and command state, then defer `G_FreeEdict` until the entity iteration has completed. `G_RunDeferredFrees()` runs after collision solving. |
-| The campaign script could not launch its authored assault | OpenRealm did not expose the `SuicidePlayer` AI native used by the campaign AI path. | Implement and register `G_BotSuicidePlayer`: validate the AI player, captain, and `check_full`; issue attack orders against valid units owned by the target player, falling back to the staged point when no target is visible; launch live captain members and update captain state. |
+| The campaign script could not launch its authored assault | Open Work Work did not expose the `SuicidePlayer` AI native used by the campaign AI path. | Implement and register `G_BotSuicidePlayer`: validate the AI player, captain, and `check_full`; issue attack orders against valid units owned by the target player, falling back to the staged point when no target is visible; launch live captain members and update captain state. |
 | A runtime-created building could be walked through | `SP_SpawnAtLocationInternal()` linked the entity before `SP_CallSpawn()`. `SP_SpawnUnit()` populated building collision during spawn, but `SV_LinkEntity()` had already calculated zero-sized broad-phase bounds. `BoxEdicts()` consequently could not return the building as a blocker. | Call `SP_CallSpawn()` first and link afterward. This preserves the authored collision in the server spatial index. |
 | The Town Hall could remain on the Birth model or retain a birth delay | `unit_create()` used the presentation-aware Birth path and then immediately requested Stand. Stand changed the animation but did not clear `edict.wait`, which still contained the authored build time. | Use `SP_SpawnAtLocationNoBirth()` in `unit_create()`, request Stand once, apply facing, and activate food. Immediate JASS creation now starts ready. |
 | The deferred replacement Town Hall could render as an unselectable construction-shaped model | A replacement entity could receive an entity delta without an explicit scale. The client baseline and interpolated render state then treated the omitted scale as zero, collapsing the model and its picking shape. | Seed client baselines with scale `1.0` and clamp interpolated non-positive scales to `1.0` in `V_AddClientEntity()`. This preserves the normal model and selection behavior when deferred-release entities are replaced. |
@@ -58,21 +58,21 @@ map-placed entities.
 
 ## Implementation locations
 
-- [`g_spawn.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/g_spawn.c) owns the post-spawn link
+- [`g_spawn.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_spawn.c) owns the post-spawn link
   ordering and the Birth/no-Birth spawn entry points.
-- [`m_unit.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/m_unit.c) owns the JASS `CreateUnit`
+- [`m_unit.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/m_unit.c) owns the JASS `CreateUnit`
   immediate-ready path.
-- [`g_utils.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/g_utils.c) owns deferred edict
-  retirement; [`g_main.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/g_main.c) drains it after
+- [`g_utils.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_utils.c) owns deferred edict
+  retirement; [`g_main.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_main.c) drains it after
   the frame's entity iteration and collision solve.
-- [`api_group.h`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/api/api_group.h) keeps deferred
+- [`api_group.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_group.h) keeps deferred
   removals out of JASS unit enumerations while their edicts remain live for the
   rest of the frame.
-- [`g_bot.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/g_bot.c), [`api_ai.h`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/api/api_ai.h),
-  and [`api_module.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/api/api_module.c) own the
+- [`g_bot.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_bot.c), [`api_ai.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_ai.h),
+  and [`api_module.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/api/api_module.c) own the
   `SuicidePlayer` native implementation and registration.
-- [`cl_parse.c`](https://github.com/corepunch/open-realm/blob/main/client/cl_parse.c) seeds entity baseline scale and
-  [`cl_view.c`](https://github.com/corepunch/open-realm/blob/main/client/cl_view.c) protects interpolated render scale so
+- [`cl_parse.c`](https://github.com/saschb2b/open-work-work/blob/main/client/cl_parse.c) seeds entity baseline scale and
+  [`cl_view.c`](https://github.com/saschb2b/open-work-work/blob/main/client/cl_view.c) protects interpolated render scale so
   deferred replacement entities retain their normal presentation and picking.
 
 ## Confirmed fixes
@@ -111,11 +111,11 @@ The following evidence is reproducible in the current tree:
   whitespace errors.
 
 The lifecycle regression tests are in
-[`games/warcraft-3/game/tests/t_api.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/tests/t_api.c)
+[`games/warcraft-3/game/tests/t_api.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/tests/t_api.c)
 and
-[`games/warcraft-3/game/tests/t_jass_map.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/tests/t_jass_map.c);
+[`games/warcraft-3/game/tests/t_jass_map.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/tests/t_jass_map.c);
 the AI behavior tests are in
-[`games/warcraft-3/game/tests/t_bot.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/tests/t_bot.c).
+[`games/warcraft-3/game/tests/t_bot.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/tests/t_bot.c).
 
 ## Confirmed regressions
 
@@ -139,7 +139,7 @@ creation from presentation/construction creation:
 - A building construction path explicitly enters constructing state and owns the
   Birth presentation.
 
-OpenRealm now matches the important `CreateUnit` and building-construction ownership
+Open Work Work now matches the important `CreateUnit` and building-construction ownership
 boundary. The summon path still deserves a separate parity test because
 `s_summon.c` uses the presentation-aware spawn path and then requests Stand directly;
 that is a potential lifecycle difference, but no confirmed regression from it has

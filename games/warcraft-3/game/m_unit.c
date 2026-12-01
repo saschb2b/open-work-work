@@ -687,7 +687,7 @@ typedef struct {
 
 /* Warcraft order ids are not FourCCs. Keep this table restricted to stock
  * orders whose ids are established by Warcraft/Warsmash and to spell orders
- * that OpenRealm already implements through ability_t. Duplicate names are
+ * that Open Work Work already implements through ability_t. Duplicate names are
  * intentional when more than one stock ability shares a base order. */
 static unitOrderDef_t const unit_order_defs[] = {
     { "smart", 851971, 0 },
@@ -2960,7 +2960,7 @@ void G_RecomputeHeroStats(edict_t *ent) {
     ent->unit_state->armor_value = newArmor + ent->unit_state->permanent_armor_bonus + ent->unit_state->temporary_armor_bonus;
 
     /* Warsmash applies Misc.StrAttackBonus to whichever attribute is primary.
-     * OpenRealm does not yet split hero base-vs-bonus attributes, so the current
+     * Open Work Work does not yet split hero base-vs-bonus attributes, so the current
      * primary value remains in the permanent displayed range; attack/item
      * bonuses themselves are kept separate below. */
     {

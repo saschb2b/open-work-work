@@ -8,7 +8,7 @@ foreground panel sprites are separate draws. Do not recreate background effects 
 
 ## Issues 620 / 621: regression versus missing support
 
-Investigation of [TFT #620](https://github.com/corepunch/open-realm/issues/620) and
+Investigation of upstream OpenRealm issues [TFT #620](https://github.com/corepunch/open-realm/issues/620) and
 [RoC #621](https://github.com/corepunch/open-realm/issues/621) found two distinct causes:
 
 | Symptom | Cause and history |

@@ -1,11 +1,11 @@
-/* GitHub Pages-only cross-origin isolation bootstrap for /open-realm/play/.
+/* GitHub Pages-only cross-origin isolation bootstrap for /open-work-work/play/.
  * This script runs before the OPFS mount and game launcher, but is not a
  * replacement for COOP/COEP response headers on the original navigation.
  */
 (function (root) {
   'use strict';
-  const PATH = '/open-realm/play/';
-  const RELOAD_KEY = 'openrealm-pages-coi-reloaded-v1';
+  const PATH = '/open-work-work/play/';
+  const RELOAD_KEY = 'oww-pages-coi-reloaded-v1';
 
   function pageMatches(pathname) {
     return pathname === PATH || pathname === PATH + 'index.html';
@@ -103,5 +103,5 @@
   if (typeof module === 'object' && module.exports)
     module.exports = {pageMatches, ensurePagesIsolation, waitForActivation};
   else
-    root.openrealmPagesReady = ensurePagesIsolation(root);
+    root.owwPagesReady = ensurePagesIsolation(root);
 })(globalThis);

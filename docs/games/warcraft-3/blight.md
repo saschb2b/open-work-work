@@ -2,7 +2,7 @@
 
 ## Scope
 
-OpenRealm owns gameplay Blight as mutable Warcraft game state rather than as an ability-local decal or a shared-engine policy. The WPM `0x20` bit seeds a dedicated 32-unit-cell plane in `games/warcraft-3/game/g_blight.c` when the map starts. The shared routing pathmap remains game-agnostic and immutable with respect to runtime Blight; WC3 placement overlays the game-owned current Blight bit when evaluating authored pathing cells. Static obstacle rebakes therefore cannot erase JASS or `Abli` mutations.
+Open Work Work owns gameplay Blight as mutable Warcraft game state rather than as an ability-local decal or a shared-engine policy. The WPM `0x20` bit seeds a dedicated 32-unit-cell plane in `games/warcraft-3/game/g_blight.c` when the map starts. The shared routing pathmap remains game-agnostic and immutable with respect to runtime Blight; WC3 placement overlays the game-owned current Blight bit when evaluating authored pathing cells. Static obstacle rebakes therefore cannot erase JASS or `Abli` mutations.
 
 The authoritative consumers are:
 
@@ -16,7 +16,7 @@ Blight is global terrain state. The JASS setter natives validate their `player` 
 
 ## Rasterization and pathing ownership
 
-WC3/Warsmash Blight is authored on 128-world-unit terrain corners, with each changed corner projecting to the surrounding 4x4 32-unit pathing cells. OpenRealm follows that shape for point/radius/rect operations. `G_BlightInit()` samples the initial shared pathing flags into `level.blight.cells`. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
+WC3/Warsmash Blight is authored on 128-world-unit terrain corners, with each changed corner projecting to the surrounding 4x4 32-unit pathing cells. Open Work Work follows that shape for point/radius/rect operations. `G_BlightInit()` samples the initial shared pathing flags into `level.blight.cells`. Runtime add/remove operations then mutate only that WC3-owned field, so scripts can both create Blight and clear authored map Blight.
 
 `G_SetBlightPoint`, `G_SetBlightRadius`, and `G_SetBlightRect` aggregate the
 number of actually changed 32-unit cells returned by `G_SetBlightCorner`.

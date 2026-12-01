@@ -25,7 +25,7 @@ RUNTIMES = {
     "macOS": "libEOSSDK-Mac-Shipping.dylib",
     "Windows": "EOSSDK-Win64-Shipping.dll",
 }
-CONFIG_KEYS = tuple("OPENREALM_EOS_" + suffix for suffix in (
+CONFIG_KEYS = tuple("OWW_EOS_" + suffix for suffix in (
     "PRODUCT_ID", "SANDBOX_ID", "DEPLOYMENT_ID", "CLIENT_ID", "CLIENT_SECRET"))
 MAX_DOWNLOAD = 2 * 1024 * 1024 * 1024
 MAX_EXTRACTED = 256 * 1024 * 1024

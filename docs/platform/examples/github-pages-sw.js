@@ -4,7 +4,7 @@
  * All fetched content must originate from the same site; this does not bypass
  * CORS and does not cache user-imported MPQ/ISO files in OPFS.
  */
-const VERSION = 'openrealm-wc3-pages-example-v1';
+const VERSION = 'oww-wc3-pages-example-v1';
 const APP_CACHE = VERSION + '-app';
 const OFFLINE_ENTRY = 'index.html';
 const CORE = ['index.html', 'index.js', 'index.wasm'];
@@ -49,7 +49,7 @@ self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys();
     await Promise.all(names.filter(name =>
-      name.startsWith('openrealm-wc3-pages-example-') && name !== APP_CACHE
+      name.startsWith('oww-wc3-pages-example-') && name !== APP_CACHE
     ).map(name => caches.delete(name)));
     await self.clients.claim();
   })());

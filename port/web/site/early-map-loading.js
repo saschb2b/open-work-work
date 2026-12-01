@@ -30,5 +30,5 @@
   if (typeof module !== 'undefined' && module.exports)
     module.exports = {makeEarlyMapLoading};
   else
-    root.openrealmEarlyMapLoading = makeEarlyMapLoading(root.document);
+    root.owwEarlyMapLoading = makeEarlyMapLoading(root.document);
 })(globalThis);

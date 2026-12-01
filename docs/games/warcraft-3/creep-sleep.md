@@ -52,7 +52,7 @@ natural sleep as stun or freezing a `Stand` frame.
 Warcraft also authors the yellow sleeping `Zzz` through the hidden `Creep Sleep`
 ability (`ACsp`) TARGET presentation. Retail/modding references identify its
 model as `Abilities\Spells\Other\CreepSleep\CreepSleepTarget.mdl`/`.mdx` and
-attach it to the sleeping unit's `overhead` point. OpenRealm first resolves
+attach it to the sleeping unit's `overhead` point. Open Work Work first resolves
 `ACsp` through the existing ability-effect data path so map/test overrides remain
 authoritative. Some retail data sets do not expose a `TargetArt` entry for this
 hidden ability through the loaded `*AbilityFunc.txt` metadata; when that lookup
@@ -121,7 +121,7 @@ a placeholder. `CAbilitySleepAlways` currently supplies shared exit behavior to
 ## Player-wide creep sleep switch
 
 Warcraft's `EnableCreepSleepBJ` writes
-`PLAYER_STATE_NO_CREEP_SLEEP` on `PLAYER_NEUTRAL_AGGRESSIVE`.  OpenRealm already
+`PLAYER_STATE_NO_CREEP_SLEEP` on `PLAYER_NEUTRAL_AGGRESSIVE`.  Open Work Work already
 allows that playerstate index through the generic 32-slot player-state storage;
 natural sleep now consumes it when deciding whether an idle hostile creep may
 enter sleep.
@@ -183,7 +183,7 @@ the sleeper and disappears on wake, and direct damage wakes it.
 
 - [Ability ownership](ability-implementation.md#ability-owned-orders-and-persistent-behavior)
 - [Time of Day](time-of-day.md)
-- [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md)
+- [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md)
 - [Attack and Damage](attack-damage.md)
 - [Ability, Buff, And Item Presentation Effects](ability-and-item-effects.md)
 - [Save / Load](save-load.md)

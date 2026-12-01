@@ -212,5 +212,5 @@
   if (typeof module !== 'undefined' && module.exports)
     module.exports = {installGameShortcutMenus};
   else
-    root.openrealmInstallGameShortcutMenus = installGameShortcutMenus;
+    root.owwInstallGameShortcutMenus = installGameShortcutMenus;
 })(globalThis);

@@ -2,12 +2,12 @@
 
 ## Contract
 
-The Flatpak packages only OpenRealm-owned runtime files. It does not ship, copy,
+The Flatpak packages only the project's own runtime files. It does not ship, copy,
 or download Warcraft III retail assets.
 
 The x86_64 package uses:
 
-- app ID `io.github.corepunch.OpenRealm`;
+- app ID `io.github.saschb2b.OpenWorkWork`;
 - `org.freedesktop.Platform//25.08` and `org.freedesktop.Sdk//25.08`;
 - `BUILD=release GL_BACKEND=gl MSAA=0`;
 - `/app/bin/openwarcraft3` as the engine executable;
@@ -19,14 +19,14 @@ Do not reconstruct the generated share tree in packaging code. `make
 openwarcraft3` already runs `install-share`, and Linux binaries/libraries use
 `$ORIGIN` RUNPATHs that match `/app/bin` and `/app/lib`.
 
-The Flatpak entry point is `/app/bin/openrealm-start`. Direct command-line
+The Flatpak entry point is `/app/bin/open-work-work-start`. Direct command-line
 launches may still pass `-data`, `-tft`, `-roc`, cvars, and commands through the
 wrapper.
 
 Warcraft III's shipped video policy enables `vid_native 1` and
 `vid_fullscreen 1`. SDL therefore uses fullscreen-desktop at the current display
 resolution without a mode switch. In Steam Deck handheld mode this is normally
-1280x800; when docked, OpenRealm follows the desktop resolution exposed by
+1280x800; when docked, Open Work Work follows the desktop resolution exposed by
 Gamescope/the desktop session. `vid_native 0` returns control to the persisted
 `vid_mode` fallback table.
 
@@ -43,27 +43,27 @@ unset or not absolute. For Warcraft III this is where generated `config.cfg`, `a
 and other writable game state live.
 
 Flatpak sets its XDG paths inside the application sandbox, so no broad
-`--filesystem=home` permission is required for normal OpenRealm state.
+`--filesystem=home` permission is required for normal Open Work Work state.
 
 The launcher separately stores the selected Warcraft III portal path in:
 
 ```text
-$XDG_CONFIG_HOME/openrealm/warcraft3-data-path
+$XDG_CONFIG_HOME/open-work-work/warcraft3-data-path
 ```
 
 Use the desktop launcher action **Select Warcraft III Data** or run
-`flatpak run io.github.corepunch.OpenRealm --select-data` to replace that selection.
+`flatpak run io.github.saschb2b.OpenWorkWork --select-data` to replace that selection.
 
 ## Retail Data Selection
 
-If no explicit `-data` argument is supplied, `openrealm-start` validates the
+If no explicit `-data` argument is supplied, `open-work-work-start` validates the
 saved data path. A valid root contains a top-level `War3.mpq` (matched
 case-insensitively).
 
-When no valid path is saved, `/app/bin/openrealm-flatpak-helper prompt-data`
-first explains why OpenRealm needs original Warcraft III data and asks whether
+When no valid path is saved, `/app/bin/open-work-work-flatpak-helper prompt-data`
+first explains why Open Work Work needs original Warcraft III data and asks whether
 to continue. Choosing **Choose Warcraft III folder** then runs
-`/app/bin/openrealm-flatpak-helper pick-data`, which calls
+`/app/bin/open-work-work-flatpak-helper pick-data`, which calls
 `org.freedesktop.portal.FileChooser.OpenFile` with `directory=true` over
 GIO/GDBus. The chooser title is **Select Warcraft III game data folder** and
 its accept action is **Use this folder**. Folder selection is part of FileChooser portal version 3 and newer.
@@ -108,11 +108,11 @@ temporary single-artwork setup.
 
 ## Steam Deck Shortcut Integration
 
-When OpenRealm is launched outside Steam and no matching Flatpak shortcut is
+When Open Work Work is launched outside Steam and no matching Flatpak shortcut is
 present, the launcher offers an explicit optional **Install Steam shortcut**
 prompt. Choosing **Not now** leaves Steam untouched; choosing **Install Steam
 shortcut** performs the integration. The prompt is
-implemented by `openrealm-flatpak-helper` with SDL so it does not add a GUI
+implemented by `open-work-work-flatpak-helper` with SDL so it does not add a GUI
 toolkit dependency.
 
 `steam_shortcut.py` is the MIT-licensed helper supplied from the proven
@@ -121,7 +121,7 @@ Nox-Decomp packaging workflow. Keep its original copyright/license header. It:
 - detects the active Steam userdata directory, checking the sandbox-visible
   `$XDG_DATA_HOME/Steam` mapping first and then native/Flatpak Steam fallbacks;
 - safely parses and rewrites `shortcuts.vdf` with a backup;
-- records `FlatpakAppID=io.github.corepunch.OpenRealm`;
+- records `FlatpakAppID=io.github.saschb2b.OpenWorkWork`;
 - installs packaged grid/hero/icon artwork;
 - configures Valve's `controller_neptune_gamepad+mouse.vdf` template when it is
   available.
@@ -129,7 +129,7 @@ Nox-Decomp packaging workflow. Keep its original copyright/license header. It:
 The resulting non-Steam shortcut launches:
 
 ```text
-/usr/bin/flatpak run io.github.corepunch.OpenRealm --skip-steam-install
+/usr/bin/flatpak run io.github.saschb2b.OpenWorkWork --skip-steam-install
 ```
 
 `SteamAppId`, `SteamGameId`, and `--skip-steam-install` suppress the prompt so a
@@ -163,7 +163,7 @@ The `~/.steam` grant is intentionally limited to Steam's own directory; do not
 widen it to the whole home directory.
 
 The current profile is intentionally a gamepad-and-mouse Steam Input template,
-not native OpenRealm controller support.
+not native Open Work Work controller support.
 
 ## Build And Bundle
 
@@ -181,16 +181,16 @@ cd dist-scripts/flathub
 `deps.sh` installs the Freedesktop 25.08 runtime/SDK into the user's Flatpak
 installation. Freedesktop SDK 25.08 provides `sdl2-compat` as its SDL2 source/ABI
 compatibility layer; the Flatpak helper probes the current `sdl2-compat` pkg-config
-name first and falls back to `sdl2`. OpenRealm itself deliberately keeps its
+name first and falls back to `sdl2`. Open Work Work itself deliberately keeps its
 existing SDL2 includes and `-lSDL2` link contract. Do not bundle a private SDL2
 unless this compatibility path is shown to be insufficient on the target runtime.
 
 `build.sh` keeps Flatpak Builder state and the temporary OSTree
-repository under `${TMPDIR:-/tmp}/openrealm-flatpak`, outside the source tree,
+repository under `${TMPDIR:-/tmp}/open-work-work-flatpak`, outside the source tree,
 and writes the finished bundle into the normal repository build directory:
 
 ```text
-build/io.github.corepunch.OpenRealm.flatpak
+build/io.github.saschb2b.OpenWorkWork.flatpak
 ```
 
 Install a local bundle with:
@@ -207,8 +207,8 @@ cd dist-scripts/flathub
 ./uninstall.sh
 ```
 
-The uninstaller removes an OpenRealm Steam shortcut/artwork created by the
-Flatpak where possible, then removes the Flatpak. It preserves OpenRealm's
+The uninstaller removes an Open Work Work Steam shortcut/artwork created by the
+Flatpak where possible, then removes the Flatpak. It preserves Open Work Work's
 Flatpak-owned configuration/saves by default. For a complete purge use:
 
 ```bash
@@ -231,8 +231,8 @@ than treating this development manifest as a final Flathub submission.
 (MSYS2 release build) jobs. None of them builds Flatpak.
 
 The fork's `.github/workflows/release.yml` publishes only `openwarcraft3-linux-x64.tar.gz` and
-`openwarcraft3-windows-x64.zip`. It has no Flatpak job yet, so `build/io.github.corepunch.OpenRealm.flatpak` and the
-`build/openrealm-flatpak-<tag>.zip` installer bundle are local builds for now.
+`openwarcraft3-windows-x64.zip`. It has no Flatpak job yet, so `build/io.github.saschb2b.OpenWorkWork.flatpak` and the
+`build/open-work-work-flatpak-<tag>.zip` installer bundle are local builds for now.
 `dist-scripts/flathub/deps.sh` remains the supported local-developer setup path.
 
 Keep Flatpak packaging independent from native release archives: release
@@ -246,12 +246,12 @@ After building, verify on a Deck or equivalent Flatpak desktop:
 
 1. first launch opens the directory portal;
 2. selecting a directory without `War3.mpq` is rejected;
-3. a valid selected directory launches OpenRealm;
+3. a valid selected directory launches Open Work Work;
 4. `War3x.mpq` selects TFT automatically and RoC-only data selects RoC;
 5. the same portal path works after restarting the app;
 6. generated config/state survives app restarts and updates;
 7. `ldd /app/bin/openwarcraft3` from `flatpak run --command=sh` resolves the
-   six OpenRealm libraries from `/app/lib`;
+   six Open Work Work libraries from `/app/lib`;
 8. rendering, audio, networking, mouse/keyboard input, and the selected game
    data work under the sandbox;
 9. opting into Steam integration creates one shortcut and does not prompt again
@@ -259,6 +259,6 @@ After building, verify on a Deck or equivalent Flatpak desktop:
 10. Steam sees the packaged artwork and the Deck gamepad+mouse template after a
     Steam restart.
 
-This initial package is x86_64 only. Native OpenRealm controller bindings,
+This initial package is x86_64 only. Native Open Work Work controller bindings,
 bespoke Steam Input mappings, ARM Flatpak builds, retail installer extraction,
 and a formal Flathub submission are separate follow-up work.

@@ -86,7 +86,7 @@ def analyze(events):
     return {'counts': dict(collections.Counter(e.get('event', e.get('type')) for e in events)),
             'variant_rollbacks': rollback, 'rejected_what_counts': rejected_counts,
             'shared_file_policies': aliases, 'playback_notifications': lifecycle, 'violations': violations,
-            'scope': 'Observed retail traces only; not an end-to-end OpenRealm parity verdict.'}
+            'scope': 'Observed retail traces only; not an end-to-end Open Work Work parity verdict.'}
 
 
 def main():
@@ -100,7 +100,7 @@ def main():
     raw = args.trace.read_bytes()
     result = analyze([json.loads(line) for line in raw.splitlines()])
     if args.response_probe:
-        result['openrealm_queue_state'] = json.loads(subprocess.check_output([str(args.response_probe.resolve())], text=True))
+        result['oww_queue_state'] = json.loads(subprocess.check_output([str(args.response_probe.resolve())], text=True))
     result['trace_sha256'] = hashlib.sha256(raw).hexdigest()
     result['missing_witnesses'] = [k for k in ('variant_rollbacks', 'rejected_what_counts', 'shared_file_policies', 'playback_notifications') if not result[k]]
     if args.require_preemption and not any(w['end_slot'] == 3 for w in result['playback_notifications']):

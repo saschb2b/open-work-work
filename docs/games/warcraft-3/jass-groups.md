@@ -19,7 +19,7 @@ failure that exposed mutation during enumeration and its regression tests.
 
 ## Why the registry is dynamic
 
-The original OpenRealm registry used `level.groups[MAX_GROUPS]` with `MAX_GROUPS == 1024`. Reusing `DestroyGroup` holes fixed ordinary temporary-group churn, but real Blizzard campaign JASS can intentionally or accidentally retain more than 1024 group handles.
+The original Open Work Work registry used `level.groups[MAX_GROUPS]` with `MAX_GROUPS == 1024`. Reusing `DestroyGroup` holes fixed ordinary temporary-group churn, but real Blizzard campaign JASS can intentionally or accidentally retain more than 1024 group handles.
 
 Prologue02 provides a concrete compatibility case. `Trig_Shaman_Acquired_Conditions` runs every 0.50 seconds and contains:
 
@@ -39,7 +39,7 @@ UndeadX06 also calls Blizzard.j's `PauseAllUnitsBJ(true)` before unpausing its t
 
 Set `wc3_group_debug 1` to retain non-persistent ownership diagnostics for live JASS groups. Diagnostics are allocated in a parallel growable side table only when debugging is enabled; normal gameplay does not pay that per-slot metadata cost.
 
-The side table records the immediate creator, active JASS call chain, and trigger ordinal. Pointer-table expansion emits `WC3_GROUP_DEBUG grow old_capacity=... new_capacity=... highwater=...`, which is the expected confirmation when a map legitimately passes the former 1024-handle boundary. `DestroyGroup` records a matching free and clears that slot's metadata. If a real allocation failure occurs, OpenRealm emits one `WC3_GROUP_DEBUG allocation-failed` summary followed by grouped `WC3_GROUP_DEBUG chain ...` lines with live, allocated, freed, outstanding, trigger, and call-path counts. There is no longer a synthetic `registry is full` failure at 1024 groups.
+The side table records the immediate creator, active JASS call chain, and trigger ordinal. Pointer-table expansion emits `WC3_GROUP_DEBUG grow old_capacity=... new_capacity=... highwater=...`, which is the expected confirmation when a map legitimately passes the former 1024-handle boundary. `DestroyGroup` records a matching free and clears that slot's metadata. If a real allocation failure occurs, Open Work Work emits one `WC3_GROUP_DEBUG allocation-failed` summary followed by grouped `WC3_GROUP_DEBUG chain ...` lines with live, allocated, freed, outstanding, trigger, and call-path counts. There is no longer a synthetic `registry is full` failure at 1024 groups.
 
 
 ## Save/load

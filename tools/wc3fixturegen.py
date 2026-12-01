@@ -55,7 +55,7 @@ def generate(directory, name, players, script):
     string = lambda value: value.encode() + b"\0"
     # ROC W3I v18, 32x32 tiles, one team holding every player.
     info = pack("3I", 18, 1, 6060)
-    for value in (name, "OpenRealm", "Generated test map", str(len(players))):
+    for value in (name, "Open Work Work", "Generated test map", str(len(players))):
         info += string(value)
     info += pack("8f4i2IIcI", -1536, -1536, -1536, 1536, 1536, 1536, 1536, -1536,
                  4, 4, 4, 4, 24, 24, 0x40, b"L", 0xFFFFFFFF)

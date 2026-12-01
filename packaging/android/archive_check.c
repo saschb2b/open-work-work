@@ -2,7 +2,7 @@
 #include <jni.h>
 
 /* Validate staged imports with the same archive reader used by the game. */
-JNIEXPORT jboolean JNICALL Java_org_openrealm_wc3_LauncherActivity_checkArchive(JNIEnv *env, jclass cls, jstring path) {
+JNIEXPORT jboolean JNICALL Java_io_github_saschb2b_openworkwork_LauncherActivity_checkArchive(JNIEnv *env, jclass cls, jstring path) {
     (void)cls;
     char const *name = (*env)->GetStringUTFChars(env, path, NULL);
     if (!name) return JNI_FALSE;

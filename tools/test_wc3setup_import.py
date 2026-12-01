@@ -181,7 +181,7 @@ class TestImporter(unittest.TestCase):
         iso.write_bytes(iso_with_nested_setup(setup, ('IntroX.mpq', movie)))
         (self.root / 'isoextract.test').symlink_to(self.iso_tool)
         (self.root / 'wc3setup.test').symlink_to(self.setup_tool)
-        launcher_path = pathlib.Path(__file__).resolve().parents[1] / 'dist-scripts/portmaster/open-realm-wc3.sh'
+        launcher_path = pathlib.Path(__file__).resolve().parents[1] / 'dist-scripts/portmaster/open-work-work.sh'
         installer = launcher_path.read_text().split('\ninstall() {', 1)[1].split('\nif ! install;', 1)[0]
         script = 'GAMEDIR=$1\nDEVICE_ARCH=test\npm_message() { echo "$*"; }\n'
         proc = self.invoke('bash', '-c', script + 'install() {' + installer + '\ninstall', 'install-test', self.root)

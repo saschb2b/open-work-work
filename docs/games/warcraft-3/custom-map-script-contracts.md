@@ -3,7 +3,7 @@
 Custom maps lean on retail behaviour that stock melee data rarely exercises:
 abilities added and removed by script, buffs tested by rawcode, `Channel`-based
 spells whose effect lives entirely in triggers, and map-wide `Misc` constants.
-This page lists those contracts, where OpenRealm implements them, and the
+This page lists those contracts, where Open Work Work implements them, and the
 regression test that pins each one.
 
 The evidence map was Hero Line Wars RoC 5.3b (`Maps\Download\HLWRoCv5.3b.w3m`,

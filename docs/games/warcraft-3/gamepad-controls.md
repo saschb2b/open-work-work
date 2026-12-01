@@ -1,7 +1,7 @@
-# Warcraft III gamepad controls (OpenRealm)
+# Warcraft III gamepad controls (Open Work Work)
 
-This document describes the SDL2 controller layer for OpenRealm's Warcraft III
-module. It is an **OpenRealm design**, not a claim about retail Warcraft III's
+This document describes the SDL2 controller layer for Open Work Work's Warcraft III
+module. It is an **Open Work Work design**, not a claim about retail Warcraft III's
 controller support. Keyboard/mouse and controller input remain available together.
 
 ## Enablement and button style
@@ -174,7 +174,7 @@ currently focused selected unit, when it has that ability. This keeps the
 complete selection intact for the normal targeting path. If nothing is selected,
 the original caster is selected as a fallback.
 
-**Current limitation:** The supplied OpenRealm baseline defines a `ChatDialog`
+**Current limitation:** The supplied Open Work Work baseline defines a `ChatDialog`
 FDF binding but does not expose a working gameplay `chat` game command or chat
 window. Start+RT is reserved and sends that command; it cannot open a working
 chat UI until the game module implements one. The screenshot's Chat(F12) button

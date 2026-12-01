@@ -1467,7 +1467,7 @@ def remove_flatpak_shortcut_for_steamid(steam_root: Path, steamid: str, flatpak_
     shortcuts = parse_shortcuts_vdf(data)
     removed = [sc for sc in shortcuts if (sc.flatpak_app_id or "") == flatpak_app_id]
     if not removed:
-        return 0, f"SteamID {steamid}: OpenRealm shortcut not present"
+        return 0, f"SteamID {steamid}: Open Work Work shortcut not present"
 
     kept = [sc for sc in shortcuts if (sc.flatpak_app_id or "") != flatpak_app_id]
     vdf_path.parent.mkdir(parents=True, exist_ok=True)

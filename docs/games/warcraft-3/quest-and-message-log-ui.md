@@ -177,7 +177,7 @@ message_log       -> preserved
 ```
 
 Command failures use the dedicated `WC3_LAYER_COMMAND_ERROR` presentation. Established
-Warcraft failures are resolved from `Units\CommandStrings.txt` keys; OpenRealm-only
+Warcraft failures are resolved from `Units\CommandStrings.txt` keys; engine-only
 failures can still supply plain text. Neither path mutates `client_s.message` or
 pollutes F12-style history.
 

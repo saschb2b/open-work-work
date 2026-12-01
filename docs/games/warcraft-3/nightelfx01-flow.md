@@ -3,7 +3,7 @@
 ## Confirmed failure: cinematic trackers trigger the rescue sequence
 
 The September 27, 2026 comparison used the installed TFT `NightElfX01.w3x`
-from `War3xlocal.mpq`, retail 1.27.1.7085 under Wine, and OpenRealm with
+from `War3xlocal.mpq`, retail 1.27.1.7085 under Wine, and Open Work Work with
 `skip_cutscene=0`. Retail `game.dll` SHA-256:
 `d51e5680243fc90e19c9d6074f7fac433c466d3cf5f46e2364291725574d8236`.
 Recordings and Frida traces are retained locally under `build/elves01-audit/`;
@@ -12,7 +12,7 @@ they are ignored diagnostic artifacts, not portable test fixtures.
 The opening's main dialogue/order sequence ran in both implementations. The
 first proven story-order divergence was the cleanup handoff:
 
-| Milestone | Retail | OpenRealm before fix |
+| Milestone | Retail | Open Work Work before fix |
 | --- | --- | --- |
 | Intro cleanup | Removes all fourteen trackers from two seven-unit groups | Skips alternating members and repeatedly removes the last member |
 | Player handoff | Maiev's group assembles at the starting gate | Surviving cinematic trackers keep moving elsewhere on the map |
@@ -106,7 +106,7 @@ replaying the opening to re-prove this bug.
 
 ## Comparison pitfalls and remaining scope
 
-- `build/parity/wc3 openrealm --map=elf1` sets `skip_cutscene=1`; this also
+- `build/parity/wc3 oww --map=elf1` sets `skip_cutscene=1`; this also
   shortens later cinematics. Use `--intro` for normal timing in both runs.
 - The Xvfb renderer used software rasterization. Raw wall-clock durations are
   not simulation-time parity measurements. Align script milestones and record

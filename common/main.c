@@ -285,7 +285,7 @@ static void Sys_ResolveHomeDirectory(void) {
 #ifdef __EMSCRIPTEN__
     /* WasmFS mounts OPFS before home-directory resolution; keep saves and
      * user settings on the persistent backend, not the ephemeral root. */
-    FS_SetHomeDirectory("/opfs/openrealm/user");
+    FS_SetHomeDirectory("/opfs/oww/user");
     return;
 #endif
     PATHSTR dir;
@@ -384,9 +384,9 @@ typedef struct {
     uint32_t previous_time;
     uint32_t frame_count;
     bool dedicated;
-} openrealm_frame_state_t;
+} main_frame_state_t;
 
-static openrealm_frame_state_t frame_state;
+static main_frame_state_t frame_state;
 
 #ifndef BZ_EXPERIMENTAL_SERVER_WORKER
 /* Render and game code can still share archive streams and mutable cvars. */
@@ -561,8 +561,8 @@ void Com_RunCommandFile(void) {
     Cbuf_Execute();
 }
 
-static void OpenRealm_Frame(void *argument) {
-    openrealm_frame_state_t *state = (openrealm_frame_state_t *)argument;
+static void Main_Frame(void *argument) {
+    main_frame_state_t *state = (main_frame_state_t *)argument;
     uint32_t current_time = SDL_GetTicks();
     uint32_t elapsed = current_time - state->previous_time;
     bool profile = Cvar_Integer("com_profile", 0) != 0;
@@ -665,13 +665,14 @@ int main(int argc, string_t argv[]) {
      * because PROXY_TO_PTHREAD runs main in a worker. */
     const char *web_data_dir = NULL;
     for (int i = 1; i < argc; i++) {
-        if (!strncmp(argv[i], "+openrealm-data=", 16)) {
-            web_data_dir = argv[i] + 16;
+        static const char data_prefix[] = "+oww-data=";
+        if (!strncmp(argv[i], data_prefix, sizeof(data_prefix) - 1)) {
+            web_data_dir = argv[i] + sizeof(data_prefix) - 1;
             break;
         }
     }
     if (!web_data_dir || !*web_data_dir) {
-        fprintf(stderr, "OpenRealm: no validated browser installation\n");
+        fprintf(stderr, "Open Work Work: no validated browser installation\n");
         return 1;
     }
     Cvar_Set("data", web_data_dir);
@@ -919,12 +920,12 @@ int main(int argc, string_t argv[]) {
 #ifdef __EMSCRIPTEN__
     /* The launcher and storage mount must be ready before main() executes.
      * Browser scheduling yields to input, rendering and other page tasks. */
-    emscripten_set_main_loop_arg(OpenRealm_Frame, &frame_state, 0, 1);
+    emscripten_set_main_loop_arg(Main_Frame, &frame_state, 0, 1);
 #else
     Uint64 performanceFrequency = SDL_GetPerformanceFrequency();
     while (true) {
         Uint64 frame_start = SDL_GetPerformanceCounter();
-        OpenRealm_Frame(&frame_state);
+        Main_Frame(&frame_state);
         Com_LimitFrameRate(frame_start, performanceFrequency, dedicated);
     }
 #endif

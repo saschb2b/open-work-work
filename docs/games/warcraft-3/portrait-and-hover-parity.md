@@ -31,7 +31,7 @@ away produced state 0 and tag `[0]` (`Normal`). Repeating this transition
 confirmed it was hover-driven, without issuing an order. The gate showed a
 neutral highlight and its name, without a unit health bar.
 
-The isolated comparison used Wine prefix `/tmp/openrealm-portrait-wine`,
+The isolated comparison used Wine prefix `/tmp/oww-portrait-wine`,
 Xvfb `:94`, and Frida port 27046. Other investigations used the original
 prefix/display; sharing it caused focus interference and a second retail
 instance initialization failure. Use separate prefixes for concurrent runs.
@@ -59,7 +59,7 @@ requests retain their existing behavior. The exact-name lookup moved beside
 the UI selector so its regression uses the production lookup, not a test copy.
 This does not implement retail's full weighted/random animation selection.
 
-A live OpenRealm Frida trace after the fix recorded `Portrait Talk` frames
+A live Open Work Work Frida trace after the fix recorded `Portrait Talk` frames
 7600, 7700, 7800, 7900, then 5000, within Maiev's authored talk interval.
 The rendered capture shows the mouth changing during dialogue. Xvfb uses
 software rendering, so wall-clock playback speed is not a timing-parity claim.
@@ -86,7 +86,7 @@ The WC3 renderer selects `Select` while hovering; scroll artwork has priority.
 Changing animation resets its epoch, while continued hover advances the same
 loop. Leaving the object restores `Normal`. Surrounding quotes retained by the INI cache are removed before publishing
 the name. This is local renderer input; no snapshot or save format changes are required.
-A rendered OpenRealm run and Frida trace confirmed `Normal` → `Select` →
+A rendered Open Work Work run and Frida trace confirmed `Normal` → `Select` →
 `Normal` over the opening gate. The cursor model/race selection remains a
 separate concern.
 

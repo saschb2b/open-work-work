@@ -167,7 +167,7 @@ if several one-shots are pending on the same entity.
 
 ### Construction loops, completion, and UI sounds
 
-When a building enters the explicit construction state, OpenRealm resolves its
+When a building enters the explicit construction state, Open Work Work resolves its
 `BuildingSoundLabel` through the keyed sound tables and places the resulting
 sound index in `entityState_t.sound`. The existing generic snapshot loop mixer
 therefore owns start/restart/movement/removal behavior without a WC3-specific
@@ -218,7 +218,7 @@ Confirmed stock failures use their external keys directly: Repair at full health
 uses `RepairHPmaxed`, neutral-shop stock exhaustion uses `Outofstock`, Call to
 Arms with no eligible Peasants uses `Calltoarms`, and Back to Work with no eligible
 Militia uses `Backtowork`. There is deliberately no English-to-key reverse mapping.
-`G_ShowCommandErrorText` is retained only for OpenRealm-specific failures that do
+`G_ShowCommandErrorText` is retained only for engine-specific failures that do
 not have a confirmed Warcraft key; those receive `InterfaceError` rather than a
 guessed race response.
 
@@ -239,7 +239,7 @@ the same feedback immediately because the button click is the cast attempt.
 
 ### Ability/effect sounds
 
-Ability and buff/effect UI objects may author an `Effectsound` alias. OpenRealm
+Ability and buff/effect UI objects may author an `Effectsound` alias. Open Work Work
 resolves that alias from the requested rawcode (falling back to its base
 ability/buff object), then resolves the sound row through `AbilitySounds.slk`
 with `UISounds.slk` as the same keyed-table fallback used by Warsmash. One-shot

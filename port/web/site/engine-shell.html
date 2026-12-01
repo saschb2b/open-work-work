@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="OpenRealm">
+<meta name="apple-mobile-web-app-title" content="Open Work Work">
 <meta name="theme-color" content="#0b1220">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/openrealm-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/openrealm-192.png">
-<title>OpenRealm</title>
+<title>Open Work Work</title>
 <style>
 body { background: #0b1220; color: #e6ecf4; font: 16px system-ui, sans-serif; margin: 0; }
 main { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
@@ -142,20 +142,20 @@ body.ios-web-app #game-fullscreen { display: none; }
 <main>
 <section id="browser-unsupported" role="alert" hidden>
   <h1>Browser not supported</h1>
-  <p id="browser-unsupported-message">OpenRealm requires WebGL 2 and OffscreenCanvas support.</p>
+  <p id="browser-unsupported-message">Open Work Work requires WebGL 2 and OffscreenCanvas support.</p>
 </section>
 <div id="page-content" hidden>
-<h1>OpenRealm</h1>
+<h1>Open Work Work</h1>
 <section id="ios-app-guide" aria-labelledby="ios-app-guide-title" hidden>
   <h2 id="ios-app-guide-title">Play fullscreen on iPhone or iPad</h2>
-  <p>Safari cannot make this game's canvas fullscreen in a normal tab. Add OpenRealm
+  <p>Safari cannot make this game's canvas fullscreen in a normal tab. Add Open Work Work
     to your Home Screen to open it without Safari's browser bars:</p>
   <ol>
     <li>Tap <strong>Share</strong> in Safari (the square with an upward arrow, or
       <strong>More → Share</strong> beside the address bar).</li>
     <li>Scroll to <strong>Add to Home Screen</strong>; if offered, leave
       <strong>Open as Web App</strong> enabled, then tap <strong>Add</strong>.</li>
-    <li>Return to the Home Screen and launch <strong>OpenRealm</strong> from its icon.</li>
+    <li>Return to the Home Screen and launch <strong>Open Work Work</strong> from its icon.</li>
   </ol>
   <p>On iPad, Share is generally in Safari's top toolbar. Imported game files may
     need to be imported again in the Home Screen app because its storage can be separate.</p>
@@ -268,7 +268,7 @@ body.ios-web-app #game-fullscreen { display: none; }
     <button id="game-fullscreen" type="button" aria-label="Enter fullscreen" title="Toggle fullscreen">⛶</button>
   </div>
 </div>
-<p>Experimental OpenRealm browser runtime. Imported archives are read directly from OPFS through WasmFS. Engine compatibility is experimental.</p>
+<p>Experimental Open Work Work browser runtime. Imported archives are read directly from OPFS through WasmFS. Engine compatibility is experimental.</p>
 </div>
 </main>
 <script src="pages-isolation.js"></script>
@@ -283,7 +283,7 @@ var browserUnsupported = document.getElementById('browser-unsupported');
 var browserUnsupportedMessage = document.getElementById('browser-unsupported-message');
 if (!browserCapable) {
   browserUnsupported.hidden = false;
-} else if (!window.openrealmPagesReady) {
+} else if (!window.owwPagesReady) {
   if (window.crossOriginIsolated) {
     pageContent.hidden = false;
   } else {
@@ -292,8 +292,8 @@ if (!browserCapable) {
     browserUnsupported.hidden = false;
   }
 }
-if (browserCapable && window.openrealmPagesReady) {
-  window.openrealmPagesReady.then(function (ready) {
+if (browserCapable && window.owwPagesReady) {
+  window.owwPagesReady.then(function (ready) {
     if (ready) {
       pageContent.hidden = false;
       return;
@@ -316,7 +316,7 @@ window.addEventListener('error', function (event) {
   document.getElementById('status').textContent = 'Error: ' + event.message;
 });
 /* The game canvas stays absent from layout until archive validation succeeds. */
-window.openrealmGamePresentation = function (state) {
+window.owwGamePresentation = function (state) {
   var playing = state === 'playing';
   document.getElementById('game-container').hidden = !playing;
   document.body.classList.toggle('ios-game-playing', playing);
@@ -344,93 +344,93 @@ document.getElementById('game-escape').addEventListener('click', function (event
 });
 /* Start Web Audio on a direct user gesture, never in the engine worker.
  * An iOS playback audio session permits sound with the ringer on silent. */
-var openrealmAudio = { context: null, node: null, pending: null,
+var owwAudio = { context: null, node: null, pending: null,
                        connecting: false, workletLoaded: false };
-var openrealmIOSAudio = openrealmCreateIOSAudioSession(window, document);
-function openrealmAudioUnlock() {
+var owwIOSAudio = owwCreateIOSAudioSession(window, document);
+function owwAudioUnlock() {
   if (document.hidden) return;
-  openrealmIOSAudio.unlock();
-  if (!openrealmAudio.context) {
+  owwIOSAudio.unlock();
+  if (!owwAudio.context) {
     try {
-      openrealmAudio.context = new (window.AudioContext || window.webkitAudioContext)();
+      owwAudio.context = new (window.AudioContext || window.webkitAudioContext)();
     } catch (e) { return; }
   }
-  if (openrealmAudio.context.state !== 'running')
-    openrealmAudio.context.resume().catch(function () {});
-  if (openrealmAudio.pending) openrealmAudioConnect();
+  if (owwAudio.context.state !== 'running')
+    owwAudio.context.resume().catch(function () {});
+  if (owwAudio.pending) owwAudioConnect();
 }
-document.addEventListener('pointerdown', openrealmAudioUnlock, { capture: true });
-document.addEventListener('touchstart', openrealmAudioUnlock, { capture: true, passive: true });
-document.addEventListener('keydown', openrealmAudioUnlock, { capture: true });
+document.addEventListener('pointerdown', owwAudioUnlock, { capture: true });
+document.addEventListener('touchstart', owwAudioUnlock, { capture: true, passive: true });
+document.addEventListener('keydown', owwAudioUnlock, { capture: true });
 document.addEventListener('visibilitychange', function () {
-  openrealmIOSAudio.visibilityChanged();
-  if (!openrealmAudio.context) return;
+  owwIOSAudio.visibilityChanged();
+  if (!owwAudio.context) return;
   if (document.hidden)
-    openrealmAudio.context.suspend().catch(function () {});
+    owwAudio.context.suspend().catch(function () {});
   else
-    openrealmAudio.context.resume().catch(function () {});
+    owwAudio.context.resume().catch(function () {});
 });
-async function openrealmAudioConnect() {
-  if (!openrealmAudio.pending || !openrealmAudio.context ||
-      openrealmAudio.node || openrealmAudio.connecting) return;
-  var descriptor = openrealmAudio.pending;
-  openrealmAudio.connecting = true;
+async function owwAudioConnect() {
+  if (!owwAudio.pending || !owwAudio.context ||
+      owwAudio.node || owwAudio.connecting) return;
+  var descriptor = owwAudio.pending;
+  owwAudio.connecting = true;
   try {
-    if (!openrealmAudio.workletLoaded) {
-      await openrealmAudio.context.audioWorklet.addModule('audio-worklet.js');
-      openrealmAudio.workletLoaded = true;
+    if (!owwAudio.workletLoaded) {
+      await owwAudio.context.audioWorklet.addModule('audio-worklet.js');
+      owwAudio.workletLoaded = true;
     }
     // S_Shutdown may detach the ring while addModule is in flight.
-    if (openrealmAudio.pending !== descriptor) return;
-    var node = new AudioWorkletNode(openrealmAudio.context, 'openrealm-audio', {
+    if (owwAudio.pending !== descriptor) return;
+    var node = new AudioWorkletNode(owwAudio.context, 'oww-audio', {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
       processorOptions: descriptor
     });
-    node.connect(openrealmAudio.context.destination);
-    openrealmAudio.node = node;
-    openrealmAudio.pending = null;
+    node.connect(owwAudio.context.destination);
+    owwAudio.node = node;
+    owwAudio.pending = null;
     // Resume may stay pending until Safari receives another user gesture.
     // Ring attachment is complete: never hold the connection lock for it,
     // and never restart playback after the page was hidden during addModule.
     if (!document.hidden)
-      openrealmAudio.context.resume().catch(function (error) {
-        console.warn('OpenRealm browser sound resume deferred:', error);
+      owwAudio.context.resume().catch(function (error) {
+        console.warn('Open Work Work browser sound resume deferred:', error);
       });
   } catch (error) {
     // Preserve pending for retry on the next user gesture.
-    console.warn('OpenRealm browser sound unavailable:', error);
+    console.warn('Open Work Work browser sound unavailable:', error);
   } finally {
-    openrealmAudio.connecting = false;
-    if (openrealmAudio.pending && openrealmAudio.pending !== descriptor)
-      openrealmAudioConnect();
+    owwAudio.connecting = false;
+    if (owwAudio.pending && owwAudio.pending !== descriptor)
+      owwAudioConnect();
   }
 }
-window.openrealmAudioAttach = function (memory, ring, frames, write, read, rate) {
-  openrealmAudio.pending = { memory: memory, ring: ring, frames: frames,
+window.owwAudioAttach = function (memory, ring, frames, write, read, rate) {
+  owwAudio.pending = { memory: memory, ring: ring, frames: frames,
                             write: write, read: read, rate: rate };
-  openrealmAudioConnect();
+  owwAudioConnect();
 };
-window.openrealmAudioDetach = function () {
-  openrealmAudio.pending = null;
-  if (openrealmAudio.node) {
-    openrealmAudio.node.disconnect();
-    openrealmAudio.node = null;
+window.owwAudioDetach = function () {
+  owwAudio.pending = null;
+  if (owwAudio.node) {
+    owwAudio.node.disconnect();
+    owwAudio.node = null;
   }
 };
-window.openrealmStartEngine = function (arguments_) {
+window.owwStartEngine = function (arguments_) {
   // GitHub Pages must reload under its game-scoped Service Worker before
   // pthreads start so the navigation receives COOP/COEP headers.
-  if (window.openrealmPagesReady) {
-    return window.openrealmPagesReady.then(function (ready) {
-      return ready ? openrealmStartIsolatedEngine(arguments_) : false;
+  if (window.owwPagesReady) {
+    return window.owwPagesReady.then(function (ready) {
+      return ready ? owwStartIsolatedEngine(arguments_) : false;
     });
   }
-  return Promise.resolve(openrealmStartIsolatedEngine(arguments_));
+  return Promise.resolve(owwStartIsolatedEngine(arguments_));
 };
-function openrealmStartIsolatedEngine(arguments_) {
+function owwStartIsolatedEngine(arguments_) {
   if (!browserCapable) {
     document.getElementById('status').textContent =
-      'WebGL 2 and OffscreenCanvas support are required to run OpenRealm.';
+      'WebGL 2 and OffscreenCanvas support are required to run Open Work Work.';
     return false;
   }
   if (!window.crossOriginIsolated) {
@@ -442,7 +442,7 @@ function openrealmStartIsolatedEngine(arguments_) {
   var script = document.createElement('script');
   script.src = 'index.js';
   script.onerror = function () {
-    document.getElementById('status').textContent = 'Could not load the OpenRealm engine.';
+    document.getElementById('status').textContent = 'Could not load the Open Work Work engine.';
   };
   document.body.appendChild(script);
   return true;
@@ -450,7 +450,7 @@ function openrealmStartIsolatedEngine(arguments_) {
 </script>
 <script src="game-shortcut-menus.js"></script>
 <script>
-openrealmInstallGameShortcutMenus(window, document, gameCanvas, [
+owwInstallGameShortcutMenus(window, document, gameCanvas, [
   [document.getElementById('game-shortcut-menu'), document.getElementById('game-shortcut-menu-popup')],
   [document.getElementById('game-shortcut-groups'), document.getElementById('game-shortcut-groups-popup')]
 ]);
@@ -458,20 +458,20 @@ openrealmInstallGameShortcutMenus(window, document, gameCanvas, [
 <script src="browser-gamepad.js"></script>
 <script>
 /* The browser owns hardware polling; all gameplay decisions stay in C/SDL2. */
-openrealmInstallBrowserGamepad(window, document, gameContainer, Module);
+owwInstallBrowserGamepad(window, document, gameContainer, Module);
 </script>
 <script src="browser-keyboard.js"></script>
 <script>
-openrealmInstallKeyboardCapture(window, document, gameCanvas, gameContainer);
+owwInstallKeyboardCapture(window, document, gameCanvas, gameContainer);
 </script>
 <script src="fullscreen-resize.js"></script>
 <script src="ios-home-screen.js"></script>
 <script>
-openrealmInstallIOSHomeScreen(window, document);
+owwInstallIOSHomeScreen(window, document);
 </script>
 <script src="fullscreen-controls.js"></script>
 <script>
-openrealmInstallFullscreenControls(window, document, gameContainer, gameCanvas,
+owwInstallFullscreenControls(window, document, gameContainer, gameCanvas,
   gameFullscreen, document.getElementById('status'));
 </script>
 <script src="early-map-loading.js"></script>

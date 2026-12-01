@@ -1,6 +1,6 @@
 # Timer Dialogs And Mission Countdowns
 
-OpenRealm implements ordinary Warcraft III mission countdowns as a JASS timer plus the stock `TimerDialog.fdf` presentation. Campaign code such as a Human05-style survival countdown does not need a mission-specific HUD.
+Open Work Work implements ordinary Warcraft III mission countdowns as a JASS timer plus the stock `TimerDialog.fdf` presentation. Campaign code such as a Human05-style survival countdown does not need a mission-specific HUD.
 
 ## Runtime Ownership
 
@@ -121,4 +121,4 @@ The WC3 engine tests cover:
 - zero-padded countdown formatting; and
 - save/load restoration of timer-dialog state and JASS alias identity.
 
-See [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md), [Save/Load](save-load.md), and the engine-wide [UI System](../../architecture/ui-system.md).
+See [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md), [Save/Load](save-load.md), and the engine-wide [UI System](../../architecture/ui-system.md).

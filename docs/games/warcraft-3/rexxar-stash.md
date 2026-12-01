@@ -11,7 +11,7 @@ Meet Thrall cleanup. **The engine must not spawn a second stash, special-case
 The following fields come from the user's extracted **`war3map.w3u`** report,
 not from the test fixture or a directly mounted OrcX01 archive:
 
-| W3U field | Extracted value | OpenRealm consumer |
+| W3U field | Extracted value | Open Work Work consumer |
 |---|---|---|
 | `unam` | `Rexxar's Stash` | `UnitProfile.name` |
 | `upgr` | `Ropm` | `UnitBalance.upgrades` (unit's upgrade association) |
@@ -32,14 +32,14 @@ selection and from player-issued inventory handoffs.
 ## `Aion`, `Ropm`, and six inventory slots
 
 `Aion` is Orc Unit Inventory (`AInv` mechanic). `Ropm` is Orc Backpack.
-`upgr=Ropm` is **not** a grant of researched tech. OpenRealm checks the owner's
+`upgr=Ropm` is **not** a grant of researched tech. Open Work Work checks the owner's
 **actual** `G_GetPlayerTechResearchedLevel(owner, Ropm)` before exposing `Aion`.
 Thus the original campaign player/owner setup, including
 `SetPlayerTechResearched`, must be examined; never grant Backpack globally to
 make `h003` work. `Avul` is independent of the inventory ability.
 
 The extracted map description says the stash holds **six** items. Stock Orc
-Backpack carriers normally hold two. OpenRealm resolves capacity from the
+Backpack carriers normally hold two. Open Work Work resolves capacity from the
 effective `AInv` ability's `inv1` / `DataA1` and caps it at `MAX_INVENTORY=6`.
 An original-object `Aion` change in `war3map.w3a` setting `inv1=6` would be
 applied by `G_SetMapAbilityOverrides`, but **the actual OrcX01 `war3map.w3a`

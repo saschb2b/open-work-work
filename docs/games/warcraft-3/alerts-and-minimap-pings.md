@@ -2,7 +2,7 @@
 
 ## Contract
 
-Warcraft III location-bearing notifications are local presentation layered over authoritative simulation events. OpenRealm keeps four concerns separate:
+Warcraft III location-bearing notifications are local presentation layered over authoritative simulation events. Open Work Work keeps four concerns separate:
 
 ```text
 simulation event / JASS native
@@ -58,7 +58,7 @@ These guesses are confined to the attack-alert call site and `g_minimap.c`; repl
 
 ## JASS Minimap Pings
 
-`PingMinimap(x, y, duration)` sends the generic packet but does **not** add an automatic recent-alert entry. In a `GetLocalPlayer()` context OpenRealm targets that represented player; with no local-player context it sends the presentation to all connected game clients, matching a native invoked on every retail client.
+`PingMinimap(x, y, duration)` sends the generic packet but does **not** add an automatic recent-alert entry. In a `GetLocalPlayer()` context Open Work Work targets that represented player; with no local-player context it sends the presentation to all connected game clients, matching a native invoked on every retail client.
 
 `PingMinimapEx(x, y, duration, red, green, blue, extraEffects)` transports clamped RGB values and `MINIMAP_PING_EXTRA_EFFECTS`. The generic marker uses the color and adds an outer pulse for extra effects. An authored model draws its own materials and animation, so packet tint does not override that model.
 
@@ -66,9 +66,9 @@ These guesses are confined to the attack-alert call site and `g_minimap.c`; repl
 
 `refExport_t.WorldToMinimap` is the renderer-side inverse companion of `TraceMinimap`. `R_WorldToMinimap()` calls the same `R_MinimapPointForWorld()` helper used by minimap camera/click projection, so pings and clicks share one world/minimap transform instead of duplicating map-coordinate math in JASS or UI code.
 
-For rectangular Warcraft maps, world-space minimap content must **not** be stretched across the whole square HUD frame. Warsmash computes a centred `minimapFilledArea` using `max(worldWidth, worldHeight)`: the authored minimap texture still fills the complete frame, while fog, units, camera geometry, clicks, and alert pings use the aspect-preserving content rectangle. OpenRealm mirrors that contract through `WC3_MinimapContentRect()` and stores that rectangle in `tr.minimapRect` after WC3 draws the minimap. Without this inset, the alert's world coordinate is correct (so Spacebar recall is correct) but its visual ping is displaced relative to the authored map/fog on non-square maps.
+For rectangular Warcraft maps, world-space minimap content must **not** be stretched across the whole square HUD frame. Warsmash computes a centred `minimapFilledArea` using `max(worldWidth, worldHeight)`: the authored minimap texture still fills the complete frame, while fog, units, camera geometry, clicks, and alert pings use the aspect-preserving content rectangle. Open Work Work mirrors that contract through `WC3_MinimapContentRect()` and stores that rectangle in `tr.minimapRect` after WC3 draws the minimap. Without this inset, the alert's world coordinate is correct (so Spacebar recall is correct) but its visual ping is displaced relative to the authored map/fog on non-square maps.
 
-`client/cl_minimap.c` stores up to 16 simultaneously active visual pings. Sixteen is an OpenRealm implementation cap, not a retail Warcraft constant. When all slots are occupied, the oldest active visual ping is replaced. Lifetime uses the normal advancing `cl.time` clock.
+`client/cl_minimap.c` stores up to 16 simultaneously active visual pings. Sixteen is an Open Work Work implementation cap, not a retail Warcraft constant. When all slots are occupied, the oldest active visual ping is replaced. Lifetime uses the normal advancing `cl.time` clock.
 
 `FT_MINIMAP` invokes `CL_LayoutDrawMinimap()`, which first asks the game renderer to draw terrain, fog, entities, and camera bounds, then draws active attention markers. A nonzero model index uses the registered authored model. Model zero, or an unavailable model after a logged warning, uses the generic colored cross/pulse. The stable packet carries no marker-size field, so pings use the authored model or the generic fallback size.
 
@@ -146,7 +146,7 @@ Recommended runtime checks when testing manually:
 6. Call `SetCameraQuickPosition` with no automatic alert history and verify assignment does not move the camera, then Space recalls it.
 7. Verify a ping in fog does not reveal terrain or units.
 
-See also: [Triggered Dialogue](triggered-dialogue.md), [Cinematics And Camera](cinematics.md), [Sound architecture](https://github.com/corepunch/open-realm/blob/main/architecture/sound.md), and [Server-Selected Presentation Effects](../../architecture/server-selected-effects.md).
+See also: [Triggered Dialogue](triggered-dialogue.md), [Cinematics And Camera](cinematics.md), [Sound architecture](https://github.com/saschb2b/open-work-work/blob/main/architecture/sound.md), and [Server-Selected Presentation Effects](../../architecture/server-selected-effects.md).
 
 ## Interactive signal cursor
 

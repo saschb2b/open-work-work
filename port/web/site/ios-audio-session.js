@@ -61,6 +61,6 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {createIOSAudioSession};
   } else {
-    root.openrealmCreateIOSAudioSession = createIOSAudioSession;
+    root.owwCreateIOSAudioSession = createIOSAudioSession;
   }
 })(globalThis);

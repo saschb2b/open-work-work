@@ -1,6 +1,6 @@
 # Warcraft III Trigger Event Dispatch And Response Context
 
-OpenRealm routes Warcraft III gameplay events through `GAMEEVENT` in
+Open Work Work routes Warcraft III gameplay events through `GAMEEVENT` in
 `games/warcraft-3/game/g_events.c`. Map JASS registers `LPEVENT` handlers;
 authoritative gameplay publishes an event only when the corresponding state
 transition actually happens. Tutorial/campaign behavior must use this generic
@@ -167,7 +167,7 @@ GetSpellTargetLoc()   = location for a point target
 
 `GetSpellTargetItem()` / `GetSpellTargetDestructable()` safely classify the
 secondary target handle if future spell target modes carry those widget types.
-OpenRealm does not yet expose a confident ability-instance handle for
+Open Work Work does not yet expose a confident ability-instance handle for
 `GetSpellAbility()`.
 
 Do **not** fake the rest of the lifecycle. `SPELL_CHANNEL`, `SPELL_CAST`,

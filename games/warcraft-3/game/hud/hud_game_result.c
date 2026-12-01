@@ -12,7 +12,7 @@
 #include "hud_local.h"
 
 /* The stock GameResult dialog is authored as a standalone DIALOG, while the
- * rest of OpenRealm's in-game menus are sent through the client window path.
+ * rest of Open Work Work's in-game menus are sent through the client window path.
  * Reuse the already-loaded Esc-menu frame art so victory/defeat has the same
  * race-skinned panel background, pinned to the authored dialog bounds. */
 static void GameResultPrepareWindow(void) {

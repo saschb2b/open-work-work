@@ -22,8 +22,8 @@ the reference lifecycle in `War3MapViewer.setSkyModel()` and `render()`:
 - advance its animation;
 - render its opaque and translucent geometry before terrain/world geometry.
 
-OpenRealm does not mutate the shared model asset to clear lights or material flags. Instead the transient sky entity uses
-`RF_NO_LIGHTING`; OpenRealm MDX lights are entity-local shader inputs, so they do not illuminate the world scene. The sky is also
+Open Work Work does not mutate the shared model asset to clear lights or material flags. Instead the transient sky entity uses
+`RF_NO_LIGHTING`; Open Work Work MDX lights are entity-local shader inputs, so they do not illuminate the world scene. The sky is also
 marked `RF_NO_FOGOFWAR` and `RF_NO_SHADOW`.
 
 The historical Warsmash implementation is a renderer reference, not proof of every retail Warcraft III GL state detail. In
@@ -67,7 +67,7 @@ frame; the WC3 MDX implementation maps `viewDef.time` into that sequence and wri
 advances node, geoset, material, texture-animation, and other ordinary sequence-driven tracks while preserving the existing global
 sequence clock. Games that do not support the indexed selector leave the sky at its default pose.
 
-OpenRealm currently uses the view render clock rather than retaining a separate per-`SetSkyModel` instance start timestamp. That
+Open Work Work currently uses the view render clock rather than retaining a separate per-`SetSkyModel` instance start timestamp. That
 produces a continuously animated sequence 0, which is the compatibility behavior established here; exact phase-on-replacement is an
 unverified retail detail and should not be changed without a reference trace.
 
@@ -93,7 +93,7 @@ camera-relative origin, unlit presentation, sequence-0 animation, and pre-world 
 ## Quake II Distinction
 
 Quake II also uses `CS_SKY`, but its value is a logical environment name. The renderer loads six `env/<name><suffix>` images and
-draws an untranslated skybox. OpenRealm intentionally reuses only the configstring ownership pattern, not Quake II's asset format.
+draws an untranslated skybox. Open Work Work intentionally reuses only the configstring ownership pattern, not Quake II's asset format.
 WC3 supplies a normal model through its own game module.
 
 ## Map Data Audit
@@ -128,7 +128,7 @@ Check that translating/orbiting the camera produces no sky parallax, sequence-dr
 
 - Exact classic-retail depth state for sky-model layers has not been traced.
 - Exact classic-retail interaction between `SetTerrainFogEx` and sky material layers has not been traced.
-- Sequence phase when replacing one sky with another is not proven against retail; OpenRealm currently uses the scene render clock.
+- Sequence phase when replacing one sky with another is not proven against retail; Open Work Work currently uses the scene render clock.
 - WC3 environmental fog styles 1/2 remain a separate issue; see
   [environmental terrain fog](../games/warcraft-3/environmental-fog.md).
 

@@ -64,16 +64,16 @@ The store slug is not an SDK configuration. Runtime needs five values from
 Product Settings → SDK Download & Credentials / Clients:
 
 ```ini
-OPENREALM_EOS_PRODUCT_ID=<product ID>
-OPENREALM_EOS_SANDBOX_ID=<sandbox ID>
-OPENREALM_EOS_DEPLOYMENT_ID=<deployment ID>
-OPENREALM_EOS_CLIENT_ID=<restricted player client ID>
-OPENREALM_EOS_CLIENT_SECRET=<restricted player client secret>
+OWW_EOS_PRODUCT_ID=<product ID>
+OWW_EOS_SANDBOX_ID=<sandbox ID>
+OWW_EOS_DEPLOYMENT_ID=<deployment ID>
+OWW_EOS_CLIENT_ID=<restricted player client ID>
+OWW_EOS_CLIENT_SECRET=<restricted player client secret>
 ```
 
 Save this as private `eos.cfg`, with `KEY=value` syntax and no quoting. The
 engine reads the per-user game directory first, then bundled
-`share/warcraft-3/eos.cfg`. `OPENREALM_EOS_CONFIG` selects an explicit file;
+`share/warcraft-3/eos.cfg`. `OWW_EOS_CONFIG` selects an explicit file;
 individual environment variables override file values. Credentials never
 enter the cvar registry or normal diagnostic output. `eos.cfg` is ignored by
 Git, including a bundled copy.
@@ -100,11 +100,11 @@ Windows x64 and Flatpak releases from a private GitHub mirror, with this Actions
 | `EOS_SDK_REPOSITORY` | Variable | `corepunch/open-realm-eos-sdk` (private) |
 | `EOS_SDK_REF` | Variable | Pinned mirror commit `7306233848a55de428d0bb600c1effd4325f476c` |
 | `EOS_SDK_DEPLOY_KEY` | Secret | SSH private key whose public key is a read-only deploy key on the mirror |
-| `OPENREALM_EOS_PRODUCT_ID` | Secret | Product ID |
-| `OPENREALM_EOS_SANDBOX_ID` | Secret | Sandbox ID |
-| `OPENREALM_EOS_DEPLOYMENT_ID` | Secret | Official Live deployment ID |
-| `OPENREALM_EOS_CLIENT_ID` | Secret | `OpenRealm release player` client ID |
-| `OPENREALM_EOS_CLIENT_SECRET` | Secret | Restricted player client secret |
+| `OWW_EOS_PRODUCT_ID` | Secret | Product ID |
+| `OWW_EOS_SANDBOX_ID` | Secret | Sandbox ID |
+| `OWW_EOS_DEPLOYMENT_ID` | Secret | Official Live deployment ID |
+| `OWW_EOS_CLIENT_ID` | Secret | `OpenRealm release player` client ID |
+| `OWW_EOS_CLIENT_SECRET` | Secret | Restricted player client secret |
 
 Epic's portal issues signed archive URLs containing `Expires`, `Key-Pair-Id` and
 `Signature`. The recorded download URL had expired and returned HTTP 403 when
@@ -179,7 +179,7 @@ successfully; its SDK state checks passed 31 assertions in three tests, and the
 full SDK-free `make test TEST_JOBS=4` passed with local UDP socket access.
 These checks do not establish two-installation gameplay or relay behavior.
 
-The hosted [release validation run](https://github.com/corepunch/open-realm/actions/runs/37110255488)
+Upstream's hosted [release validation run](https://github.com/corepunch/open-realm/actions/runs/37110255488)
 at commit `88657b56133536f757764894ef327ac6064c00ba` completed SDK mirror checkout,
 checksum verification, compilation and packaging successfully on Linux x64,
 macOS x64, Windows x64 and Flatpak. `publish=false` skipped every release-asset
@@ -233,14 +233,14 @@ new EOS clients after the map transition even while the service update is pendin
 
 `NA_EOS` contains a complete Product User ID; address comparison does not alias
 peers through their empty IP bytes. The host's own client remains on loopback.
-P2P socket `OpenRealm` uses channel 0 for client→server and 1 for server→client.
+P2P socket `OpenWorkWork` uses channel 0 for client→server and 1 for server→client.
 Send requests and receives admit only current lobby members; guests accept
 only the owner as a server. A client also checks the packet source against its
 connected host. The initial engine handshake retries once per second and times
 out after 10 seconds, including when the host disappears before replying. LAN replies never populate the Internet list.
 
 The adapter registers established/closed notifications for the authenticated
-user and `OpenRealm` socket. Established notifications log the actual network
+user and `OpenWorkWork` socket. Established notifications log the actual network
 type, including reconnections. Closed notifications validate local identity,
 socket and active peer membership before changing state. Local close callbacks
 are ignored so delayed teardown cannot invalidate a new room. A guest's
@@ -348,7 +348,7 @@ The first GitHub live run on 2026-10-03 passed solo login/publication/reconnect
 in 11.9 seconds but reproduced that acceptance-driver race after the guest
 joined and both peers established direct connectivity.
 
-After fixing that race, [CI run 37130087222](https://github.com/corepunch/open-realm/actions/runs/37130087222)
+After fixing that race, upstream [CI run 37130087222](https://github.com/corepunch/open-realm/actions/runs/37130087222)
 passed all jobs on 2026-10-03 at commit `521e49d1d`. The EOS-enabled full suite
 passed 38,202 assertions in 2,286 engine tests per edition. Linux x64 containers
 used distinct native Device ID guests, the same fixture map and Live deployment:
@@ -397,7 +397,7 @@ Build fixtures and run the single-installation publication/reconnect check:
 
 ```sh
 make EOS=1 test-eos-service
-OPENREALM_EOS_CONFIG=/private/path/eos.cfg \
+OWW_EOS_CONFIG=/private/path/eos.cfg \
   build/bin/openwarcraft3-tests -data build/tests +dedicated 1 \
   +online_force_relay 1 +online_acceptance solo acceptance-unique-name
 ```
@@ -411,11 +411,11 @@ On installation A, then promptly on installation B, run:
 
 ```sh
 # A
-OPENREALM_EOS_CONFIG=/private/path/eos.cfg \
+OWW_EOS_CONFIG=/private/path/eos.cfg \
   build/bin/openwarcraft3-tests -data build/tests +dedicated 1 \
   +online_force_relay 1 +online_acceptance host acceptance-unique-name
 # B
-OPENREALM_EOS_CONFIG=/private/path/eos.cfg \
+OWW_EOS_CONFIG=/private/path/eos.cfg \
   build/bin/openwarcraft3-tests -data build/tests +dedicated 1 \
   +online_force_relay 1 +online_acceptance guest acceptance-unique-name
 ```

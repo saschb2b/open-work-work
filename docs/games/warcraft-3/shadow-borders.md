@@ -2,9 +2,9 @@
 
 ## Result and visual evidence
 
-[Issue 684](https://github.com/corepunch/open-realm/issues/684) exposed two independent defects:
+Upstream OpenRealm [issue 684](https://github.com/corepunch/open-realm/issues/684) exposed two independent defects:
 entity shadows omitted cliff-owned terrain cells, and opaque texture-border texels were cropped without a transparent
-filtering border. Both are corrected by [PR 689](https://github.com/corepunch/open-realm/pull/689).
+filtering border. Both are corrected by upstream [PR 689](https://github.com/corepunch/open-realm/pull/689).
 Snow makes the cutoffs conspicuous; the correction does not depend on terrain colour or reduce overall shadow opacity.
 
 The reported scene is **Human08, Chapter Eight: Dissension**. Its `war3map.wts` contains both `Ships Remaining:` and

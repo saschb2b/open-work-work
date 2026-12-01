@@ -72,7 +72,7 @@ class ParityDriveTest(unittest.TestCase):
         args = (self.fake / 'args').read_text().splitlines()
         self.assertEqual(args[:3], ['-data', str(self.fake), '-roc'])
         env = (self.fake / 'env').read_text().splitlines()
-        self.assertIn('OPENREALM_UI_TEST=1', env)
+        self.assertIn('OWW_UI_TEST=1', env)
         self.assertIn(f'XDG_DATA_HOME={self.state}/data', env)
         # The console key is the US grave key whatever the desktop layout is.
         self.assertIn('XKB_DEFAULT_LAYOUT=us', env)
@@ -104,7 +104,7 @@ class ParityDriveTest(unittest.TestCase):
         self.reply('echo "Unknown command \\"$1\\""')
         result = self.drive('uiclick', 'Ok')
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('OPENREALM_UI_TEST=1', result.stderr)
+        self.assertIn('OWW_UI_TEST=1', result.stderr)
 
     def dump(self, *frames, name='dump'):
         """Make the fake game answer uidump with FRAMES (and, as a real dump does, a header and an end line)."""

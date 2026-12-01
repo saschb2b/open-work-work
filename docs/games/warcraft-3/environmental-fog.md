@@ -43,7 +43,7 @@ The default reset target comes from the merged MiscData cache's `[DefaultZFog]` 
 in both MPQs (`Style=0/Start=20000/End=50000/Density=0/Color=0,0,0,0`); only `[MenuZFog]` was ever versioned in TFT.
 `fs_expansion == 0` therefore selects the same index-0 entry as TFT: the parser tries the expansion cell per field
 (per `Color` lane) and retries index 0 when that cell is absent. `Style`, `Start`, `End`, and `Density` use that
-resolved index. `Color` is stored as four values per version in A,R,G,B order; OpenRealm retains RGB after dividing
+resolved index. `Color` is stored as four values per version in A,R,G,B order; Open Work Work retains RGB after dividing
 the authored 0..255 values by 255. `war3mapMisc.txt` participates in
 the same existing merged MiscData cache, so its row can override earlier data through the normal loader.
 
@@ -73,7 +73,7 @@ result  = mix(fogColor, shadedColor, clarity)
 ```
 
 A zero-length range is guarded in the shader so malformed `start == end` input cannot produce a division-by-zero NaN/Inf. The existing
-OpenRealm depth expression remains unchanged; changing depth-space semantics requires a separate retail/rendering comparison rather
+Open Work Work depth expression remains unchanged; changing depth-space semantics requires a separate retail/rendering comparison rather
 than being bundled into the JASS wiring change.
 
 MDX layers apply environmental fog only when all of these are true:

@@ -24,7 +24,7 @@ The client interpolates both complete focus samples, slerps their Euler-derived 
 `Matrix4_fromViewQuat` camera. Scripts, terrain
 height, actor movement, camera target tracking, and lens defaults remain game-owned. Native angles are
 converted inside the game module; the client speaks canonical Euler degrees only. Native angle origins and inverse
-input mappings are documented in [coordinates and camera angles](https://github.com/corepunch/open-realm/blob/main/AXIS.md).
+input mappings are documented in [coordinates and camera angles](https://github.com/saschb2b/open-work-work/blob/main/AXIS.md).
 
 ## Controller API and protocol
 

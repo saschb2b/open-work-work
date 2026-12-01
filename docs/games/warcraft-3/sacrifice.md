@@ -36,7 +36,7 @@ accepted Sacrifice
        nudge/rally result normally
 ```
 
-OpenRealm mirrors this in the existing production queue. The hidden Shade edict
+Open Work Work mirrors this in the existing production queue. The hidden Shade edict
 is the queue item and owns an `edictSacrifice_s` record pointing at the consumed
 Acolyte plus its spawn generation. Train keeps queue allocation, progress,
 ordering, placement and resource mechanisms; the worker lifecycle (validation,

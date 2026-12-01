@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(openrealm_probe C)
+project(oww_probe C)
 
 if(NOT ANDROID OR NOT IS_DIRECTORY "${SDL_SOURCE_DIR}/include")
     message(FATAL_ERROR "Use the Android NDK toolchain and set SDL_SOURCE_DIR to SDL2 sources")

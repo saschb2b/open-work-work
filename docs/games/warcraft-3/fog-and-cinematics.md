@@ -7,7 +7,7 @@
 Camera position, fog state, and entity visibility are independent systems. Camera natives move the gameplay camera without changing
 fog, while fog natives can reveal or mask remote terrain without moving the camera.
 
-OpenRealm represents Warcraft's three fog states with the existing per-player `explored` and `visible` planes:
+Open Work Work represents Warcraft's three fog states with the existing per-player `explored` and `visible` planes:
 
 | JASS state | `explored` | `visible` | Meaning |
 | --- | ---: | ---: | --- |

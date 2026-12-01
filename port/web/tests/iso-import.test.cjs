@@ -239,7 +239,7 @@ function makeWorker({estimate, failWritesFor = null, failMovesFor = null,
     return messages.slice();
   }
   async function gameDir() {
-    return (await (await root.getDirectoryHandle('openrealm')).getDirectoryHandle('game-data'))
+    return (await (await root.getDirectoryHandle('oww')).getDirectoryHandle('game-data'))
       .getDirectoryHandle('wc3');
   }
   return {run, messages, context, gameDir, locks};
@@ -861,7 +861,7 @@ test('older unleased OPFS generations are reclaimed, retaining current and prior
 test('leased older generation is not pruned until a later import', async () => {
   const worker = makeWorker();
   const a = (await worker.run([namedBlob(mpq(), 'War3.mpq')])).at(-1).manifest.generation;
-  const release = worker.locks.hold('openrealm-wc3-generation:' + a);
+  const release = worker.locks.hold('oww-wc3-generation:' + a);
   await worker.run([namedBlob(mpq(), 'War3.mpq')]);
   await worker.run([namedBlob(mpq(), 'War3.mpq')]);
   assert.equal((await worker.gameDir()).dirs.has(a), true);
@@ -872,7 +872,7 @@ test('leased older generation is not pruned until a later import', async () => {
 
 test('cross-tab writer lock prevents import, and leased generation blocks removal', async () => {
   const worker = makeWorker();
-  const locked = worker.locks.hold('openrealm-wc3-installation', 'exclusive');
+  const locked = worker.locks.hold('oww-wc3-installation', 'exclusive');
   const denied = await worker.run([namedBlob(mpq(), 'War3.mpq')]);
   assert.equal(denied.at(-1).type, 'error');
   assert.match(denied.at(-1).message, /Another browser tab/);
@@ -880,7 +880,7 @@ test('cross-tab writer lock prevents import, and leased generation blocks remova
   const installed = await worker.run([namedBlob(mpq(), 'War3.mpq')]);
   assert.equal(installed.at(-1).type, 'done');
   const gen = installed.at(-1).manifest.generation;
-  const release = worker.locks.hold('openrealm-wc3-generation:' + gen);
+  const release = worker.locks.hold('oww-wc3-generation:' + gen);
   await worker.context.onmessage({data:{type:'remove'}});
   assert.match(worker.messages.at(-1).message, /Close other Warcraft III game tabs/);
   assert.equal((await worker.gameDir()).dirs.has(gen), true);

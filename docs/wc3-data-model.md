@@ -17,7 +17,7 @@ miscellaneous, command, and ability text files remain `stbIniCache_t` values que
 
 ## RoC/TFT Edition And W3I Game Data Sets
 
-OpenRealm has two independent inputs when selecting Warcraft object data:
+Open Work Work has two independent inputs when selecting Warcraft object data:
 
 1. `fs_expansion` selects the installed game edition. `0` is Reign of Chaos and hides the configured `War3x*` archive family; `1` is The Frozen Throne and exposes it.
 2. `war3map.w3i::gameDataSet` selects the map data overlay inside that edition. `1` selects `Custom_V0`/`Custom_V1`; other explicit values (including `2`) select `Melee_V0`/`Melee_V1`. When the W3I field is absent, zero, or `0xFFFFFFFF` (unset sentinel), the `melee_map` flag selects Melee and other maps select Custom. Explicit selections continue to override the map flag.
@@ -45,7 +45,7 @@ Archive precedence and the existing RoC/TFT `War3x*` visibility rule therefore r
 
 `CM_LoadMapFormat` keeps the open map MPQ mounted as the FS priority archive for the lifetime of the map so `Units\CampaignUnitFunc.txt`, `war3mapMisc.txt`, and other map-imported sheets win over Custom_V*/base. `FS_SetPriorityArchive(NULL)` runs on map clear.
 
-`G_LoadMap` applies the W3I-selected prefix only after `gi.ClearWorld()`, because live edicts retain typed-row pointers. When the prefix changes **or** a map archive is mounted, OpenRealm reloads `war3skins.txt`, misc constants, typed unit/ability/upgrade tables, profile/command INI data, and ability `A_INIT` caches as one map-boundary operation, then rebuilds map-local `war3map.w3u` / `war3map.w3a` overrides. Command-card `Builds`, `Trains`, `Researches`, unit `abilList`, and in-place `Upgrade` lists consequently come from the active data set instead of being filtered by a TFT rawcode blacklist.
+`G_LoadMap` applies the W3I-selected prefix only after `gi.ClearWorld()`, because live edicts retain typed-row pointers. When the prefix changes **or** a map archive is mounted, Open Work Work reloads `war3skins.txt`, misc constants, typed unit/ability/upgrade tables, profile/command INI data, and ability `A_INIT` caches as one map-boundary operation, then rebuilds map-local `war3map.w3u` / `war3map.w3a` overrides. Command-card `Builds`, `Trains`, `Researches`, unit `abilList`, and in-place `Upgrade` lists consequently come from the active data set instead of being filtered by a TFT rawcode blacklist.
 
 `war3mapMisc.txt` is listed first in `miscdata_files[]` so `FS_FindSheetCell` (first-match) prefers map Misc keys such as `MaxHeroLevel` over stock `MiscGame.txt`.
 
@@ -254,7 +254,7 @@ For negative armor:
 
 `dmg *= 2 - (1 - K)^(-A)`
 
-This is the Warsmash/WC3 exponential negative-armor curve. Minimum final physical-attack damage remains 1 in the current OpenRealm path.
+This is the Warsmash/WC3 exponential negative-armor curve. Minimum final physical-attack damage remains 1 in the current Open Work Work path.
 
 Attack-type/defense-type rows are also loaded from the active `DamageBonus*` Misc fields rather than being fixed in `s_attack.c`; if `DamageBonusSpells` is absent, the active Magic row is used as Warsmash's fallback. Basic missile attacks roll at launch and apply type/armor mitigation at impact.
 
@@ -276,7 +276,7 @@ Stats are precomputed at base attributes; deltas are applied live on attribute c
 
 ### XP and Leveling
 - Max level: `Misc/MaxHeroLevel` from `MiscGame.txt` (default 10).
-- XP to reach level L is accumulated from `Misc/NeedHeroXP`; when the table runs out, `NeedHeroXPFormulaA/B/C` extend the per-level requirements. Stock TFT data has `NeedHeroXP=200` with A/B/C=`1/100/0`; retail measurements yield per-level requirements `200,300,400,...` and cumulative thresholds L1=0, L2=200, L3=500, L4=900, L10=5400. OpenRealm treats this stock one-entry configuration as the measured linear sequence; custom tables use the general formula recurrence. If no Misc data is available, the fallback is also `200,300,400,...`.
+- XP to reach level L is accumulated from `Misc/NeedHeroXP`; when the table runs out, `NeedHeroXPFormulaA/B/C` extend the per-level requirements. Stock TFT data has `NeedHeroXP=200` with A/B/C=`1/100/0`; retail measurements yield per-level requirements `200,300,400,...` and cumulative thresholds L1=0, L2=200, L3=500, L4=900, L10=5400. Open Work Work treats this stock one-entry configuration as the measured linear sequence; custom tables use the general formula recurrence. If no Misc data is available, the fallback is also `200,300,400,...`.
 - Attributes at level L: `base + trunc((L-1) * perLevelGain)` — **truncated** toward zero (bare float→int cast, no rounding), matching the WC3 binary.
 - XP is the source of truth; level only ever increases. `SetHeroLevel` works by granting enough XP to reach the target level.
 - Level-up fires both `EVENT_PLAYER_HERO_LEVEL` and `EVENT_UNIT_HERO_LEVEL` once per level gained. `GetLevelingUnit()` resolves to the Hero for either event family.

@@ -25,7 +25,7 @@ get_controls
 
 # We switch to the port's directory location below & set the variable for the gamedir and a configuration dir  easier handling below
 # shellcheck disable=SC2154 # $directory and $sdl_controllerconfig come from control.txt
-GAMEDIR=/$directory/ports/open-realm-wc3/
+GAMEDIR=/$directory/ports/open-work-work/
 CONFDIR="$GAMEDIR/conf/"
 
 # Ensure the conf directory exists
@@ -331,13 +331,13 @@ fi
 # With -c we assign a custom mapping file else gptokeyb will only run as a tool to kill the process.
 # For $ANALOG_STICKS we have the ability to supply multiple gptk files to support 1 and 2 analogue stick devices in different ways.
 # For a proper documentation how gptokeyb works: [Link](https://github.com/PortsMaster/gptokeyb)
-# $GPTOKEYB "openwarcraft3.${DEVICE_ARCH}" -c "$GAMEDIR/open-realm.gptk" &
-#$GPTOKEYB2 -1 "openwarcraft3.${DEVICE_ARCH}" -c "$GAMEDIR/openrealm-wc3.gptk2.ini" >/dev/null &
+# $GPTOKEYB "openwarcraft3.${DEVICE_ARCH}" -c "$GAMEDIR/open-work-work.gptk" &
+#$GPTOKEYB2 -1 "openwarcraft3.${DEVICE_ARCH}" -c "$GAMEDIR/open-work-work.gptk2.ini" >/dev/null &
 
 # Do some platform specific stuff right before the port is launched but after GPTOKEYB is run.
 pm_platform_helper "$GAMEDIR/openwarcraft3.${DEVICE_ARCH}"
 
-# Now we launch the port's executable with multiarch support. Make sure to rename your file according to the architecture you built for. E.g. open-realm.aarch64
+# Now we launch the port's executable with multiarch support. Make sure to rename your file according to the architecture you built for. E.g. open-work-work.aarch64
 #export LIBGL_ES=2
 #export LIBGL_LOGSHADERERROR=1
 #export LIBGL_SILENTSTUB=0

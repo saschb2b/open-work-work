@@ -2,7 +2,7 @@
 
 ## Contract
 
-OpenRealm keeps corpse existence in authoritative unit state. `UnitData.deathType`
+Open Work Work keeps corpse existence in authoritative unit state. `UnitData.deathType`
 controls the stock authored policy: bit 0 means the dead unit may be raised and bit 1
 means its remains use a decay lifetime. Runtime lifecycle flags may further remove a
 corpse from eligibility (`AI_CORPSE_UNRAISABLE`) or temporarily reserve it for an
@@ -56,7 +56,7 @@ corpse for the entire channel by setting `AI_CORPSE_RESERVED` and installing the
 ability-alias targeting status used by the Warsmash behavior definition. Other corpse
 consumers therefore cannot claim the same remains.
 
-`DataA` is HP restored per second. OpenRealm applies that amount continuously on the
+`DataA` is HP restored per second. Open Work Work applies that amount continuously on the
 simulation cadence while the shared channel remains valid. The channel ends when:
 
 - the caster reaches maximum life;
@@ -68,13 +68,13 @@ including interruption. No valid corpse rejects before spell commitment and repo
 Warcraft `Cantfindcorpse` CommandStrings key. Warsmash confirms that the remaining cast
 presentation belongs to the shared spell behavior (`Animnames`, unit cast point/
 backswing, and the ability's looped sound) rather than an `Acan`-specific effect model;
-OpenRealm does not yet have that complete generic cast-presentation scheduler.
+Open Work Work does not yet have that complete generic cast-presentation scheduler.
 
 ## Raise Dead (`Arai`, `ACrd`, `AIrd`)
 
 Raise Dead is an automatic corpse-target spell. Retail documentation states that it
 preserves stronger corpses by choosing a lower-ranked eligible corpse first (for example,
-a critter before a Ghoul); OpenRealm uses the same `UnitBalance.level` rank already used
+a critter before a Ghoul); Open Work Work uses the same `UnitBalance.level` rank already used
 for the inverse "most powerful corpse" ordering of Resurrection/Animate Dead, then distance
 as the equal-rank tie-breaker. This intentionally differs from current Warsmash, which
 selects the nearest corpse. `Arai` retains autocast; `AIrd` uses the same implementation
@@ -108,7 +108,7 @@ Skeletal Mage without acting as an unlock requirement.
 
 `UnitID`/`Raiu` is not a summon-output field for this ability family: Warcraft metadata
 labels it **Unit Type for Limit Check**. Stock Raise Dead limits that authored type to 25
-living summoned units per player; after a cast crosses the cap, OpenRealm retires the
+living summoned units per player; after a cast crosses the cap, Open Work Work retires the
 oldest matching summon first (stable `spawn_time`, then entity-number tie-break). Clearing
 `Raiu` in a custom ability disables this check. Skeletal Mastery's second summon type does
 not implicitly join the limit unless authored as the `Raiu` type.
@@ -126,7 +126,7 @@ interval, `DataA`/`Gyd1` the corpse cap, `DataB`/`Gyd2` **Radius of Gravestones*
 radius), `DataC`/`Gyd3` **Radius of Corpses** (the area used for the cap), and `UnitID`/`Gydu`
 the generated corpse type.
 
-OpenRealm arms an ability-owned saveable thinker only after the Graveyard has completed
+Open Work Work arms an ability-owned saveable thinker only after the Graveyard has completed
 construction; both the explicit construction state and the legacy self-linked build marker mean
 the building is incomplete. The first `Cool` interval starts after completion rather than while
 the building is still being summoned. A restored/stale producer also retires if its owner is
@@ -162,7 +162,7 @@ Remaining work is deliberately limited to behavior that still lacks an exact con
   multi-selection/group-order policy; do not add an `Acan` special case to generic orders.
 - Cargo evidence establishes a bone-phase timer restart on unload. Exact behavior for a
   corpse picked up during the brief flesh phase, plus exact multi-corpse unload facing and
-  placement, remains unresolved; OpenRealm keeps the generic unstuck placement path.
+  placement, remains unresolved; Open Work Work keeps the generic unstuck placement path.
 - Corpse state requests the standard model sequences `Decay Flesh` and `Decay Bone` at
   the matching simulation phase and maps model-frame progress across the authoritative
   gameplay duration. Missing secondary tags fall back within the same primary animation

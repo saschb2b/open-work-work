@@ -2,7 +2,7 @@
 
 ## Contract
 
-OpenRealm's neutral-shop path is data-driven from unit/item tables rather than shop-specific rawcodes. A live unit with a non-empty
+Open Work Work's neutral-shop path is data-driven from unit/item tables rather than shop-specific rawcodes. A live unit with a non-empty
 `UnitProfile.sellItems` (`Sellitems` / `usei`) or `UnitProfile.makeItems` (`Makeitems` / `umki`) is an item shop; a live unit with a non-empty `UnitProfile.sellUnits` (`Sellunits` /
 `useu`) is a unit shop. Neutral Passive shops are public; owned/racial shops require ordinary `G_UnitCanControl()` authority. Enemy
 shops are not made usable merely because they carry merchandise, and allied `Aall` sharing remains explicit future policy. A Neutral
@@ -70,7 +70,7 @@ defaults. No `F_EDICT` pointer fixups are required.
 
 ## Patron Selection
 
-Warsmash's `CAbilityNeutralBuilding` retains one selected interaction unit per player and periodically reacquires it. OpenRealm's
+Warsmash's `CAbilityNeutralBuilding` retains one selected interaction unit per player and periodically reacquires it. Open Work Work's
 current implementation resolves the patron deterministically when UI/purchase state is requested and attaches the authored Aneu target
 arrow above the focused shop's eligible patron. The effect is removed or retargeted when the focused shop/patron changes. It reads Aneu/Aall `DataA` for
 activation radius and `DataB` for the authored interaction type (inventory unit, non-building, or any unit), then chooses the nearest
@@ -79,7 +79,7 @@ inventory-carrier rule; `Sellunits` has no safe interaction fallback and therefo
 
 Item purchase still requires inventory capacity even when Aneu is more permissive. Unit purchase does not incorrectly require an
 inventory. The selected item shop's inventory panel borrows the resolved inventory patron's display while the shop remains the selected
-world entity. OpenRealm still resolves patrons on demand rather than persisting Warsmash's explicit per-player selected patron.
+world entity. Open Work Work still resolves patrons on demand rather than persisting Warsmash's explicit per-player selected patron.
 
 ## Command Card And Purchase
 
@@ -106,7 +106,7 @@ eligibility. Failures leave resources and stock unchanged. Hero hires do not inc
 
 ## JASS Stock Overrides
 
-Warcraft campaign scripts can override neutral item and unit stock at runtime. OpenRealm registers `AddItemToStock`,
+Warcraft campaign scripts can override neutral item and unit stock at runtime. Open Work Work registers `AddItemToStock`,
 `AddItemToAllStock`, `RemoveItemFromStock`, `RemoveItemFromAllStock`, and the corresponding four unit-stock natives. Add natives use
 their explicit `currentStock` and `stockMax` immediately, intentionally bypassing an authored `stockStart` delay for that runtime
 entry. If current stock is below the supplied maximum, the item's or unit's authored `stockRegen` controls later replenishment.
@@ -133,7 +133,7 @@ is not inserted into the shop's authored merchandise or stock.
 ## Known Gaps
 
 - `Aall` shop-sharing/allied-building policy is not implemented.
-- OpenRealm bounds patron reacquisition to the selected-shop refresh (every 150 ms), rather than running independent
+- Open Work Work bounds patron reacquisition to the selected-shop refresh (every 150 ms), rather than running independent
   Aneu acquisition on all neutral shops when the UI is closed.
 - Walking an out-of-range Hero to the shop before pawning is not implemented; pawn targeting succeeds only when already in range.
 - Shared hero availability across separate Taverns and retail-specific duplicate-hero restrictions beyond the configured per-type limits still need validation.

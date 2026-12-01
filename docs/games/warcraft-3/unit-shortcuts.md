@@ -4,7 +4,7 @@
 
 Warcraft III's Hero buttons and idle-worker button are persistent gameplay HUD controls, not command-card abilities and not neutral-shop `Anei` interaction.
 
-OpenRealm implements them as a server-authored `LAYER_UNIT_SHORTCUTS` layout. The game owns the roster, validates control, performs authoritative selection, and moves the authoritative camera. The client loads configurable key bindings that forward opaque game-command strings and mirrors shortcut-driven authoritative selection into its local selection cache.
+Open Work Work implements them as a server-authored `LAYER_UNIT_SHORTCUTS` layout. The game owns the roster, validates control, performs authoritative selection, and moves the authoritative camera. The client loads configurable key bindings that forward opaque game-command strings and mirrors shortcut-driven authoritative selection into its local selection cache.
 
 The current behavior is:
 
@@ -15,7 +15,7 @@ The current behavior is:
 | Idle-worker HUD button | Select and center the next idle worker, then advance the cycle cursor. |
 | Default F8 | Same cycle operation as the idle-worker HUD button. |
 
-The default bindings are declared in `games/warcraft-3/share/config.cfg`; user config overrides can bind any supported key to the same server command strings. The classic backtick/tilde idle-worker shortcut is not bound because OpenRealm currently reserves backtick for its developer console.
+The default bindings are declared in `games/warcraft-3/share/config.cfg`; user config overrides can bind any supported key to the same server command strings. The classic backtick/tilde idle-worker shortcut is not bound because Open Work Work currently reserves backtick for its developer console.
 
 The same config path now owns the upper system-button defaults too: F9 opens
 Quests, F10 routes to Menu, F11 routes to Allies, and F12 opens the single-player
@@ -34,7 +34,7 @@ is separate from this shortcut subsystem.
 - is not currently hidden through `ShowUnit(false)` / `RF_HIDDEN`;
 - does not have `UnitUI.hideHeroBar` set.
 
-Dead Heroes remain in the roster because Warcraft Hero identity survives death and OpenRealm keeps the Hero edict for revival. A dead Hero cannot become normal selection, but its shortcut can still center the camera on its current location.
+Dead Heroes remain in the roster because Warcraft Hero identity survives death and Open Work Work keeps the Hero edict for revival. A dead Hero cannot become normal selection, but its shortcut can still center the camera on its current location.
 
 Hero slots use the same stable Warcraft selection ordering as the multiselect status panel: unit-type priority descending, unit level descending, then canonical Warcraft rawcode descending, with entity scan order preserved for equal entries. This keeps a group of selected Heroes in the same top-to-bottom order in both presentations. F1-F7 address the first seven Heroes in that ordered roster; the HUD itself is not artificially capped.
 
@@ -161,7 +161,7 @@ The server stores only a transient deadline on the Hero edict and marks the owne
 
 ## Known Gaps
 
-The first implementation intentionally does not guess at retail behavior that is not already represented by reliable OpenRealm state:
+The first implementation intentionally does not guess at retail behavior that is not already represented by reliable Open Work Work state:
 
 - no additional low-health flashing tied to the Hero bars (the existing real-damage red pulse remains on the portrait);
 - no dedicated dead/reviving visual treatment beyond retaining the Hero icon;

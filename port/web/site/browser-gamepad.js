@@ -78,7 +78,7 @@
       const heap = module.HEAP32;
       if (!address || typeof win.SharedArrayBuffer !== 'function' ||
           !(heap.buffer instanceof win.SharedArrayBuffer)) {
-        if (!warned) { console.warn('OpenRealm gamepad: shared WASM memory unavailable'); warned = true; }
+        if (!warned) { console.warn('Open Work Work gamepad: shared WASM memory unavailable'); warned = true; }
         return;
       }
       const base = address >>> 2;
@@ -119,6 +119,6 @@
     doc.addEventListener('visibilitychange', sample);
     return true;
   }
-  root.openrealmInstallBrowserGamepad = install;
+  root.owwInstallBrowserGamepad = install;
   if (typeof module !== 'undefined' && module.exports) module.exports = { mapPad, install, BUTTON };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -45,7 +45,7 @@ point safe because the schema still copies only four bytes.
 The mixed enum/`uint8_t`/`int16_t` point declaration occupies four bytes with
 the Unix ABI but eight with Microsoft bitfield packing. The enum/`uint8_t`
 `flags` declaration similarly puts `alphaMode` outside `flagsvalue` under that
-ABI. [PR #628](https://github.com/corepunch/open-realm/pull/628) uses four-byte
+ABI. Upstream [PR #628](https://github.com/corepunch/open-realm/pull/628) uses four-byte
 bitfield base types for both, preserving the Unix wire image. A point with
 `targetPos=FPP_MAX`, `used=1`, `relativeTo=UI_PARENT`, and `offset=-12345`
 must encode as `82 ff c7 cf` on supported little-endian targets.

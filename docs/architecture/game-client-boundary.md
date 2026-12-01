@@ -1,6 +1,6 @@
 # Game / Client Boundary — the Universal Client
 
-OpenRealm follows the Quake 2 / Quake 3 split: **the game module owns logic, the client is a universal
+Open Work Work follows the Quake 2 / Quake 3 split: **the game module owns logic, the client is a universal
 player for whatever the game authored.** `games/<game>/game/` is the project's `game.dll`; `client/` is
 `client.dll`. The goal is that `client/` could run a game it has never heard of, given only that game's
 server, renderer module and data.
@@ -36,7 +36,7 @@ Before adding code under `client/`, ask:
 Quake 2 is the reference for every one of these: damage and earthquake kicks are computed in the game's
 `p_view.c` and sent as `kick_angles` / `viewoffset`; HUD content is a server-authored layout string;
 temp entities carry a type and the data needed to draw it, never a rule. Quake 3's `cgame` is the
-counter-example people reach for — OpenRealm has no `cgame`. Per-frame presentation that genuinely cannot
+counter-example people reach for — Open Work Work has no `cgame`. Per-frame presentation that genuinely cannot
 run at the server tick lives in the game's *renderer* module, which is loaded per game and may read that
 game's assets.
 

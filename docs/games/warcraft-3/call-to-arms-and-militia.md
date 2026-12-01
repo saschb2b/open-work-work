@@ -43,7 +43,7 @@ generic pairing behavior. Non-zero `Area` remains a literal search radius.
 
 A worker pairs only with a living, unpaused, same-owner unit exposing `Amic`.
 TFT melee initialization can add `Amic` dynamically to the starting Human Town
-Hall. OpenRealm therefore honors runtime-added `Amic`; for the standard Human
+Hall. Open Work Work therefore honors runtime-added `Amic`; for the standard Human
 Hall chain it can recover the missing runtime add for the first `htow` and for
 `hkee`/`hcas`, while an explicit `UnitRemoveAbility('Amic')` remains
 respectable state.

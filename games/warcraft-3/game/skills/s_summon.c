@@ -480,7 +480,7 @@ BZ_SIMPLE_SPELL_PROC(AbilityWaterElemental) {
         summon->s.angle = caster->s.angle;
         gi.LinkEntity(summon);
         /* Warsmash's CBuffTimedLife uses the ability's authored BuffID.
-         * OpenRealm keeps BTLF as the authoritative timed-life clock (needed
+         * Open Work Work keeps BTLF as the authoritative timed-life clock (needed
          * by UnitPauseTimedLife/the timed-life bar), while this persistent
          * authored status supplies the correct buff identity/presentation for
          * Water Elemental without creating a second expiry clock. */

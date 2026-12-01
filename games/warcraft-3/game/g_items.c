@@ -745,7 +745,7 @@ static bool G_DropItemAtInternal(edict_t *unit, uint32_t slot, vec2_t const *pos
     }
 
     /* Warsmash finishes a point drop through setPointAndCheckUnstuck rather
-     * than assigning the requested coordinates blindly. Reuse OpenRealm's
+     * than assigning the requested coordinates blindly. Reuse Open Work Work's
      * deterministic WC3 unstuck search so blocked terrain resolves to a legal
      * nearby position while preserving the requested point as its fallback. */
     drop_position = *position;

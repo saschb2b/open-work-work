@@ -1,11 +1,11 @@
-# Build and run OpenRealm Warcraft III in a browser
+# Build and run Open Work Work in a browser
 
 > **Experimental:** use the native build for the best performance and stability.
 > The browser target is a real, statically linked engine build, but full runtime
 > compatibility is still under development. A long loading pause can look like
 > a freeze; allow a minute or more before concluding that startup failed.
 > Warcraft III Save/Load uses browser-local OPFS storage
-> (`/opfs/openrealm/user/saves/`). These saves are not compatible with native
+> (`/opfs/oww/user/saves/`). These saves are not compatible with native
 > desktop saves, and clearing the site's browser data removes them. A browser
 > reload/save/load round-trip still needs manual verification. Audio uses an
 > AudioWorklet after a user gesture and can underrun during loading stalls. On iPhone/iPad,

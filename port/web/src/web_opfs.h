@@ -1,5 +1,5 @@
-#ifndef OPENREALM_WEB_OPFS_H
-#define OPENREALM_WEB_OPFS_H
+#ifndef OWW_WEB_OPFS_H
+#define OWW_WEB_OPFS_H
 #ifdef __EMSCRIPTEN__
 int WebOPFS_Mount(void);
 #endif

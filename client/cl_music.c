@@ -241,7 +241,7 @@ static void CL_MusicCloseDecoder(void) {
 static bool CL_MusicResolveDiskPath(cstring_t path) {
     if (FS_ResolveLoosePath(path, cl_music.disk_path, sizeof(cl_music.disk_path))) return true;
 
-    FS_UserPath("openrealm-music.tmp", cl_music.disk_path, sizeof(cl_music.disk_path));
+    FS_UserPath("oww-music.tmp", cl_music.disk_path, sizeof(cl_music.disk_path));
     remove(cl_music.disk_path);
     if (!FS_ExtractFile(path, cl_music.disk_path)) {
         cl_music.disk_path[0] = '\0';

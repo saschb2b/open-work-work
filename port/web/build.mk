@@ -20,7 +20,7 @@ $(WEB_PROBE_HTML): $(WEB_PROBE_SRC) port/web/site/shell.html port/web/site/brows
 # integration contract without claiming the full engine is yet linkable to WASM.
 .PHONY: web-warcraft3-engine-check
 web-warcraft3-engine-check:
-	@grep -q 'emscripten_set_main_loop_arg(OpenRealm_Frame' common/main.c || { echo 'Browser engine frame scheduler missing' >&2; exit 1; }
+	@grep -q 'emscripten_set_main_loop_arg(Main_Frame' common/main.c || { echo 'Browser engine frame scheduler missing' >&2; exit 1; }
 	@grep -q 'GetGameAPI(&import)' server/sv_game.c || { echo 'Game module contract changed' >&2; exit 1; }
 	@grep -q 'refExport_t R_GetAPI(' renderer/r_main.c || { echo 'Renderer module entry point missing' >&2; exit 1; }
 	@grep -q 'menuExport_t M_GetAPI(' games/warcraft-3/menu/menu_main.c || { echo 'Menu module entry point missing' >&2; exit 1; }

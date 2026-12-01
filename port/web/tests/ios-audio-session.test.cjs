@@ -87,11 +87,11 @@ test('engine loads session before its audio initialization and publishes it', ()
   const shell = fs.readFileSync(path.join(root, 'site/engine-shell.html'), 'utf8');
   const build = fs.readFileSync(path.join(root, 'build-engine.py'), 'utf8');
   assert.ok(shell.includes('src="ios-audio-session.js"'));
-  assert.ok(shell.indexOf('src="ios-audio-session.js"') < shell.indexOf('var openrealmAudio ='));
-  assert.match(shell, /openrealmIOSAudio\.unlock\(\)/);
-  assert.match(shell, /addEventListener\('touchstart', openrealmAudioUnlock/);
+  assert.ok(shell.indexOf('src="ios-audio-session.js"') < shell.indexOf('var owwAudio ='));
+  assert.match(shell, /owwIOSAudio\.unlock\(\)/);
+  assert.match(shell, /addEventListener\('touchstart', owwAudioUnlock/);
   assert.match(shell, /addEventListener\('visibilitychange'/);
-  assert.match(shell, /openrealmAudio\.pending !== descriptor/);
+  assert.match(shell, /owwAudio\.pending !== descriptor/);
   assert.match(build, /"ios-audio-session\.js"/);
 });
 
@@ -100,7 +100,7 @@ test('engine loads session before its audio initialization and publishes it', ()
 function bridgeFixture({failFirstModule = false} = {}) {
   const shell = fs.readFileSync(path.resolve(__dirname, '../site/engine-shell.html'), 'utf8');
   const start = shell.indexOf('/* Start Web Audio on a direct user gesture');
-  const end = shell.indexOf('window.openrealmStartEngine = function', start);
+  const end = shell.indexOf('window.owwStartEngine = function', start);
   assert.ok(start > 0 && end > start);
   const vm = require('node:vm');
   const events = new Map();
@@ -119,7 +119,7 @@ function bridgeFixture({failFirstModule = false} = {}) {
   };
   function WorkletNode(context, name, options) {
     assert.equal(context, audio);
-    assert.equal(name, 'openrealm-audio');
+    assert.equal(name, 'oww-audio');
     this.options = options;
     this.connected = false;
     this.connect = dest => {assert.equal(dest, audio.destination); this.connected = true;};
@@ -130,7 +130,7 @@ function bridgeFixture({failFirstModule = false} = {}) {
   const doc = {hidden: false, addEventListener(name, handler) {events.set(name, handler);}};
   vm.runInNewContext(shell.slice(start, end), {
     window: win, document: doc, AudioWorkletNode: WorkletNode,
-    openrealmCreateIOSAudioSession: () => ({unlock() {}, visibilityChanged() {}}),
+    owwCreateIOSAudioSession: () => ({unlock() {}, visibilityChanged() {}}),
     console: {warn(...args) {warnings.push(args);}}
   });
   return {win, doc, events, audio, nodes, warnings, attempts: () => attempts};
@@ -140,7 +140,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('worklet load failure keeps the ring and retries on next touch', async () => {
   const f = bridgeFixture({failFirstModule: true});
-  f.win.openrealmAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
+  f.win.owwAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
   f.events.get('pointerdown')();
   await flush();
   assert.equal(f.nodes.length, 0);
@@ -151,7 +151,7 @@ test('worklet load failure keeps the ring and retries on next touch', async () =
   assert.equal(f.nodes[0].connected, true);
   assert.equal(f.nodes[0].options.processorOptions.rate, 44100);
   assert.equal(f.attempts(), 2);
-  f.win.openrealmAudioDetach();
+  f.win.owwAudioDetach();
   assert.equal(f.nodes[0].connected, false);
 });
 
@@ -160,8 +160,8 @@ test('detaching before worklet registration completes does not attach a stale ri
   let release;
   f.audio.audioWorklet.addModule = () => new Promise(resolve => {release = resolve;});
   f.events.get('pointerdown')();
-  f.win.openrealmAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
-  f.win.openrealmAudioDetach();
+  f.win.owwAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
+  f.win.owwAudioDetach();
   release();
   await flush();
   assert.equal(f.nodes.length, 0);
@@ -172,7 +172,7 @@ test('worklet registration completing in a hidden page does not resume audio', a
   let release;
   f.audio.audioWorklet.addModule = () => new Promise(resolve => {release = resolve;});
   f.events.get('pointerdown')();
-  f.win.openrealmAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
+  f.win.owwAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
   f.doc.hidden = true;
   f.events.get('visibilitychange')();
   release();
@@ -190,12 +190,12 @@ test('an interrupted resume cannot block a replacement audio ring', async () => 
   f.events.get('pointerdown')();
   // Safari may leave resume pending until a future user gesture.
   f.audio.resume = () => new Promise(() => {});
-  f.win.openrealmAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
+  f.win.owwAudioAttach(new SharedArrayBuffer(128), 0, 8, 64, 68, 44100);
   await flush();
   assert.equal(f.nodes.length, 1);
-  f.win.openrealmAudioDetach();
+  f.win.owwAudioDetach();
   const replacement = new SharedArrayBuffer(128);
-  f.win.openrealmAudioAttach(replacement, 0, 8, 64, 68, 48000);
+  f.win.owwAudioAttach(replacement, 0, 8, 64, 68, 48000);
   await flush();
   assert.equal(f.nodes.length, 2);
   assert.equal(f.nodes[0].connected, false);

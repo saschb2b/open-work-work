@@ -4,7 +4,7 @@ For browser controller support and the Gamepad API bridge, see
 [browser gamepad input](browser-gamepad.md).
 
 For end-user build, serving, import and run instructions, see
-[Build and run OpenRealm Warcraft III in a browser](browser-run.md). This page
+[Build and run Open Work Work in a browser](browser-run.md). This page
 records implementation stages, ownership and technical limitations. The
 foundation target below remains a separate smoke test, not the playable engine.
 
@@ -44,7 +44,7 @@ for Emscripten pthreads and shared memory. Do not open generated HTML from
 `file://` or serve it with a plain static server that omits those headers.
 A dark canvas and a status of "WebGL 2 probe running" indicate browser-side
 SDL2, WASM and WebGL 2 initialization. This
-is **not** proof that OpenRealm's actual GLES3 renderer is WebGL 2 compatible.
+is **not** proof that Open Work Work's actual GLES3 renderer is WebGL 2 compatible.
 No Warcraft game files are used or distributed.
 
 ## Next integration stages
@@ -62,7 +62,7 @@ gesture and may be unavailable under restrictive embedding policies.
    `shared`, `client`, `server`, `renderer`, `games/warcraft-3` and `jass`
    modules. Introduce explicit static registration instead of native dynamic
    loading where required; retain the existing game/client ABI boundaries.
-2. Port the native OpenRealm entry point and frame pump to browser scheduling.
+2. Port the native Open Work Work entry point and frame pump to browser scheduling.
 3. Audit the existing GLES3 renderer and shader paths against WebGL 2.
 4. Provide a WASM filesystem bridge with random-access archive reads and
    persistent local game data.
@@ -75,7 +75,7 @@ native module ownership.
 
 ## Phase 2 — engine frame scheduling and module audit
 
-`common/main.c` now provides `OpenRealm_Frame`, shared by the native busy loop
+`common/main.c` now provides `Main_Frame`, shared by the native busy loop
 and the Emscripten callback (`emscripten_set_main_loop_arg`). It preserves the
 online → server → client frame order, clock deltas, fast-forward behavior and
 frame-limit shutdown. Native frame throttling remains native-only. Dedicated
@@ -110,7 +110,7 @@ unknown layouts are reported and skipped.
 The platform probe page now exposes a launcher-only file importer.
 `site/installer.js` sends File objects to `site/install-worker.js`, which
 reads them in 1 MiB chunks and stores them under OPFS
-`openrealm/game-data/wc3/`. A versioned `installation.json` manifest is
+`oww/game-data/wc3/`. A versioned `installation.json` manifest is
 written last, after copying completes. The worker supports cancellation and
 removal. OPFS is origin-scoped and no data is sent to a server.
 
@@ -183,8 +183,8 @@ edict-size, footer, and checksum guards still apply; there is no cross-platform
 migration or import/export support.
 
 `WebOPFS_Mount()` mounts persistent storage at `/opfs` before
-`FS_SetHomeDirectory("/opfs/openrealm/user")`. Normal save paths therefore
-resolve under `/opfs/openrealm/user/saves/`, separate from the user-imported
+`FS_SetHomeDirectory("/opfs/oww/user")`. Normal save paths therefore
+resolve under `/opfs/oww/user/saves/`, separate from the user-imported
 Warcraft archives. Saving still uses the existing temp-file, flush, `fsync`,
 rename and checksum/commit transaction; verify that those operations succeed
 on the target browser's WasmFS OPFS backend. Data is scoped to the browser
@@ -430,7 +430,7 @@ installer continues to use local OPFS. No documentation navigation or Play
 link is added.
 
 GitHub Pages does not provide the required COOP/COEP headers. The game registers
-`coi-serviceworker.js` at `/open-realm/play/` with that exact scope; its fetch
+`coi-serviceworker.js` at `/open-work-work/play/` with that exact scope; its fetch
 handler adds the required isolation headers only to GET responses within the
 game directory. It does not cache assets or intercept documentation requests.
 On first visit, `pages-isolation.js` waits for the worker to control the page

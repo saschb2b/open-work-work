@@ -71,7 +71,7 @@ Each pending entry stores:
 
 Entity pointers are intentionally not stored in the queue. An edict slot can be freed and reused before a delayed command reaches the head of the FIFO. Number + `spawn_time` re-resolution makes that stale command fail closed rather than retargeting the new occupant of the same slot.
 
-The FIFO is currently a bounded inline ring (`MAX_UNIT_ORDER_QUEUE`, 16 pending commands). Warsmash itself uses an unbounded `LinkedList<COrder>`; the OpenRealm cap is an implementation safety bound, not a claimed retail/Warsmash limit. Hitting the cap currently rejects the newest queued command without a dedicated command-error message.
+The FIFO is currently a bounded inline ring (`MAX_UNIT_ORDER_QUEUE`, 16 pending commands). Warsmash itself uses an unbounded `LinkedList<COrder>`; the Open Work Work cap is an implementation safety bound, not a claimed retail/Warsmash limit. Hitting the cap currently rejects the newest queued command without a dedicated command-error message.
 
 ## Submission rules
 
@@ -105,7 +105,7 @@ Issued-order trigger events describe command submission rather than delayed exec
 
 The existing `move_selectlocation()` formation allocator remains authoritative for a command-card or SmartPoint Move click. It resolves the per-unit slot and group speed at issue time.
 
-For a non-queued Move it retains the shared route-waypoint optimization and starts the existing Move behavior immediately. For a queued Move it stores each unit's resolved slot and group-speed cap in that unit's FIFO. When the leg begins later, OpenRealm creates the normal private waypoint and reuses the existing `order_move()` behavior.
+For a non-queued Move it retains the shared route-waypoint optimization and starts the existing Move behavior immediately. For a queued Move it stores each unit's resolved slot and group-speed cap in that unit's FIFO. When the leg begins later, Open Work Work creates the normal private waypoint and reuses the existing `order_move()` behavior.
 
 This preserves two important properties:
 
@@ -161,7 +161,7 @@ normal X
 
 Unmodified Stop still clears the FIFO before standing, and unmodified Hold Position clears the FIFO before installing the existing holding-position state. Their queued forms use the same state transitions without clearing later entries. `UNIT_ORDER_TARGET_NONE` replay handles those delayed Stop/Hold commands, and ordinary Stop/Hold idle updates can advance any command intentionally queued after them. `unit_die()` clears the FIFO before entering the death lifecycle.
 
-OpenRealm does not yet have Warsmash's per-ability `onCancelFromQueue()` reservation callback. Queued construction does not reserve gold/lumber at insertion time: the placement is validated when clicked, and `G_ExecuteBuildOrder()` revalidates command state and placement when that queued build actually begins. Spell queueing remains disabled because mana/cooldown/cast reservations need an explicit policy first.
+Open Work Work does not yet have Warsmash's per-ability `onCancelFromQueue()` reservation callback. Queued construction does not reserve gold/lumber at insertion time: the placement is validated when clicked, and `G_ExecuteBuildOrder()` revalidates command state and placement when that queued build actually begins. Spell queueing remains disabled because mana/cooldown/cast reservations need an explicit policy first.
 
 ## Save/load
 
@@ -175,13 +175,13 @@ The existing save/load limitation still applies: arbitrary active `umove_t` beha
 
 The following are intentionally not guessed in this patch:
 
-- **Queued waypoint models.** Warsmash derives waypoint indicators from the current queued order plus pending orders. OpenRealm has no server-to-client order-queue presentation channel yet.
-- **Patrol Shift extension.** Current OpenRealm Patrol owns two waypoints and cycles forever. Warsmash can append patrol points to an active patrol behavior; implementing that requires changing the patrol state representation rather than pretending it is a normal Move FIFO.
+- **Queued waypoint models.** Warsmash derives waypoint indicators from the current queued order plus pending orders. Open Work Work has no server-to-client order-queue presentation channel yet.
+- **Patrol Shift extension.** Current Open Work Work Patrol owns two waypoints and cycles forever. Warsmash can append patrol points to an active patrol behavior; implementing that requires changing the patrol state representation rather than pretending it is a normal Move FIFO.
 - **Explicit spell queuing.** Spell mana/cooldown/target validation and cast lifecycle must define when cost/reservations happen before queueing is enabled.
 - **General queued construction reservations.** Shift placement is implemented, but queued sites do not reserve resources or pathing footprints before their turn; they are revalidated when execution begins.
-- **Generic cancellation callbacks.** Warsmash abilities have `onCancelFromQueue()`; OpenRealm's supported queued families currently need no reservation cleanup.
-- **Uninterruptible replacement policy.** Warsmash can replace pending future work while letting an uninterruptible current behavior finish. OpenRealm does not yet expose a general `interruptable()` behavior contract.
-- **`BlzQueue*OrderById` natives.** The 1.29 native declarations exist in Warcraft data, but OpenRealm's current order-ID mapping is not yet a safe basis for implementing them here.
+- **Generic cancellation callbacks.** Warsmash abilities have `onCancelFromQueue()`; Open Work Work's supported queued families currently need no reservation cleanup.
+- **Uninterruptible replacement policy.** Warsmash can replace pending future work while letting an uninterruptible current behavior finish. Open Work Work does not yet expose a general `interruptable()` behavior contract.
+- **`BlzQueue*OrderById` natives.** The 1.29 native declarations exist in Warcraft data, but Open Work Work's current order-ID mapping is not yet a safe basis for implementing them here.
 - **Queue-full feedback and exact queue length parity.** The current 16-entry safety cap has no dedicated Warcraft command error and is not claimed as a retail limit.
 - **Shift-click selection toggle.** This remains a selection-system gap and is separate from Shift order queuing.
 
