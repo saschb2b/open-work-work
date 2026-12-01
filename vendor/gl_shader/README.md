@@ -1,4 +1,4 @@
-# GL Shader 1.0.0
+# GL Shader 1.1.0
 
 Standalone C99 shader descriptors, GLSL generation, GL/GLES compilation and
 typed uniform submission. Extracted from Corepunch Open Realm. MIT; see LICENSE.
@@ -25,7 +25,9 @@ their renderer translation unit. Build dependencies must include this directory.
   compiler's responsibility.
 - Descriptor precision metadata is retained for source compatibility with
   Open Realm. ES3 uses matching highp float/int defaults in both stages;
-  sampler defaults are lowp. Per-field precision overrides are not emitted.
+  sampler defaults are lowp. The one per-field override emitted is a
+  `PRECISION_HIGH` sampler on ES3, declared `highp`: float textures that hold
+  matrices (instanced bone palettes) lose precision through a lowp sampler.
 - Profiles: GLSL 120, 140, 150 and ES 300. Legacy `texture()` maps to
   `texture2D()` for 2D sampling. Rectangle samplers are rejected on ES3 and
   array samplers on GLSL 120. This is not a general shader-language translator.

@@ -13,12 +13,17 @@ uint32_t GetModelKeyFrameSize(MODELKEYTRACKDATATYPE dataType, MODELKEYTRACKTYPE 
 void R_GetKeyframeValue(mdxKeyFrame_t const *left, mdxKeyFrame_t const *right, mdxKeyTrack_t const *keytrack, uint32_t time, handle_t out);
 void R_EvalKeyframeValue(void const *left, void const *right, float t, MODELKEYTRACKDATATYPE datatype, MODELKEYTRACKTYPE linetype, handle_t out);
 
+#define MDLX_ATTACHMENT_CHAINS 16 // nodes; an attachment query evaluates up to this many chains, else the skeleton
+
 static mat4_t local_matrices[MDX_MAX_NODES];
 mat4_t node_matrices[MDX_MAX_NODES];
 
 /* node_matrices is a single scratch pose, shared by all MDX models. Its
  * generation changes on every bind, so child rendering cannot make an older
- * parent pose look reusable. This is a one-draw hint, not a frame cache. */
+ * parent pose look reusable. This is a one-draw hint, not a frame cache.
+ * model is set while node_matrices holds at least every attachment node of
+ * that pose: a full bind, or chains evaluated for all attachments. Attachment
+ * collection is the only reader. */
 static struct {
     uint64_t generation;
     mdxModel_t const *model;
@@ -49,10 +54,20 @@ mdxSequence_t const *R_FindSequenceAtTime(mdxModel_t const *model, uint32_t time
     return NULL;
 }
 
-bool MDLX_EventKeyCrossed(mdxModel_t const *model, mdxEvent_t const *event, uint32_t key,
-                          uint32_t previous_frame, uint32_t current_frame,
-                          uint32_t previous_time, uint32_t current_time) {
-    mdxSequence_t const *previous_seq, *current_seq;
+/* Resolve the two sequences an event dispatch compares once, not once per event key: a crowd of units
+ * crosses keys of many events every frame. */
+mdxEventSpan_t MDLX_EventSpan(mdxModel_t const *model, uint32_t const frames[2], uint32_t const times[2]) {
+    return (mdxEventSpan_t){ .model = model, .previous_frame = frames[0], .current_frame = frames[1],
+        .previous_time = times[0], .current_time = times[1],
+        .previous_seq = model ? R_FindSequenceAtTime(model, frames[0]) : NULL,
+        .current_seq = model ? R_FindSequenceAtTime(model, frames[1]) : NULL };
+}
+
+bool MDLX_EventKeyCrossedSpan(mdxEventSpan_t const *span, mdxEvent_t const *event, uint32_t key) {
+    mdxModel_t const *model = span->model;
+    uint32_t const previous_frame = span->previous_frame, current_frame = span->current_frame;
+    uint32_t const previous_time = span->previous_time, current_time = span->current_time;
+    mdxSequence_t const *previous_seq = span->previous_seq, *current_seq = span->current_seq;
 
     if (!model || !event) return false;
     if (event->globalSeqId != (uint32_t)-1) {
@@ -67,12 +82,18 @@ bool MDLX_EventKeyCrossed(mdxModel_t const *model, mdxEvent_t const *event, uint
                                    : (key > previous || key <= current);
     }
 
-    previous_seq = R_FindSequenceAtTime(model, previous_frame);
-    current_seq = R_FindSequenceAtTime(model, current_frame);
     if (!current_seq || key < current_seq->interval[0] || key > current_seq->interval[1]) return false;
     if (previous_seq != current_seq) return key >= current_seq->interval[0] && key <= current_frame;
     if (current_frame >= previous_frame) return key > previous_frame && key <= current_frame;
     return key > previous_frame || key <= current_frame;
+}
+
+bool MDLX_EventKeyCrossed(mdxModel_t const *model, mdxEvent_t const *event, uint32_t key,
+                          uint32_t previous_frame, uint32_t current_frame,
+                          uint32_t previous_time, uint32_t current_time) {
+    mdxEventSpan_t const span = MDLX_EventSpan(model, (uint32_t[2]){ previous_frame, current_frame },
+                                               (uint32_t[2]){ previous_time, current_time });
+    return MDLX_EventKeyCrossedSpan(&span, event, key);
 }
 
 bool MDLX_EventObjectId(mdxEvent_t const *event, cstring_t type, char *out, uint32_t out_size) {
@@ -96,7 +117,11 @@ bool MDLX_EventWorldTransform(mdxModel_t const *model, mdxEvent_t const *event,
                               mat4_t *out) {
     vec3_t pivot = {0}, local, world;
     if (!model || !event || !entity || !model_transform || !out) return false;
-    MDLX_BindBoneMatrices(model, model_transform, entity->frame, entity->oldframe);
+    if (event->node.node_id < MDX_MAX_NODES && model->nodes[event->node.node_id]) {
+        mdxNode_t const *node = model->nodes[event->node.node_id];
+        MDLX_BindNodeChains(&MAKE(mdxPose_t, .model = model, .transform = model_transform,
+                                  .frame = entity->frame, .oldframe = entity->oldframe), &node, 1);
+    }
     if (event->node.node_id < (uint32_t)model->num_pivots) pivot = model->pivots[event->node.node_id];
     local = pivot; *out = *model_transform;
     if (event->node.node_id < MDX_MAX_NODES && model->nodes[event->node.node_id]) {
@@ -183,6 +208,30 @@ static struct {
     mat4_t matrices[MDLX_LOCAL_POSE_NODES];
 } local_pose_cache;
 
+/* Per-view pose samples for instanced crowds: a wave of units spawned together plays the same frames, so
+ * 2,000 visible units are often 100-300 distinct samples (model, frame, oldframe, global clock). The first
+ * instance of a sample evaluates it and keeps its node matrices; later instances restore them instead of
+ * evaluating, then recompute only nodes under a billboard (they face the camera through the instance's own
+ * transform). A model with no such node in its bone palettes shares the first instance's palette outright. */
+#define MDLX_POSE_SAMPLE_SLOTS 4096 // samples; per-view open-addressed table of distinct poses (power of two)
+#define MDLX_POSE_SAMPLE_PROBES 8 // slots; linear probe length before a sample goes uncached
+#define MDLX_POSE_SAMPLE_MATRICES (128 * 1024) // matrices; 8 MB of snapshots, about 2,000 sixty-node samples
+
+typedef struct {
+    mdxModel_t const *model;
+    uint32_t frame, oldframe, global_time, start, palette;
+    uint16_t epoch;
+} mdxPoseSample_t;
+
+static struct {
+    uint16_t epoch;
+    mdxPoseSample_t slots[MDLX_POSE_SAMPLE_SLOTS];
+    mat4_t *matrices;
+    uint32_t used, capacity;
+    mdxPoseSample_t *last; /* sample created by the last miss; its palette arrives from the caller */
+    uint32_t hits, misses;
+} pose_samples;
+
 #ifdef BZ_TESTS
 static int test_local_pose_cache_override = -1;
 static uint32_t test_local_pose_cache_hits;
@@ -210,6 +259,12 @@ void MDLX_ViewPoseBegin(void) {
 #endif
     local_pose_cache.count = local_pose_cache.nodes = 0;
     local_pose_cache.lookups = local_pose_cache.hits = local_pose_cache.stores = 0;
+    if (++pose_samples.epoch == 0) {
+        FOR_LOOP(i, MDLX_POSE_SAMPLE_SLOTS) pose_samples.slots[i].epoch = 0;
+        pose_samples.epoch = 1;
+    }
+    pose_samples.used = pose_samples.hits = pose_samples.misses = 0;
+    pose_samples.last = NULL;
     if (local_pose_cache.enabled)
         memset(local_pose_cache.entries, 0, sizeof(local_pose_cache.entries));
 }
@@ -295,8 +350,9 @@ static void MDLX_LocalPoseRestore(mdxModel_t const *model,
 
 /* Never admit temporary child/sprite entities. Use pointer subtraction only
  * after checking the scene-array range: a draw-local copy is not a cache key.
- * The explicit cap keeps out-of-range views on the uncached render path. */
-static uint32_t MDLX_ViewPoseSceneIndex(renderEntity_t const *entity) {
+ * The explicit cap keeps out-of-range views on the uncached render path.
+ * Pose caches (this one and the instanced crowd path) key by this slot. */
+uint32_t MDLX_SceneIndex(renderEntity_t const *entity) {
     uintptr_t base, addr, distance;
     uintptr_t index;
     if (!entity || !tr.viewDef.entities || !tr.viewDef.num_entities) return UINT32_MAX;
@@ -320,7 +376,7 @@ static mdxViewPoseEntry_t const *MDLX_ViewPoseFind(renderEntity_t const *entity)
     uint32_t index, slot;
     mdxViewPoseEntry_t const *entry;
     if (!view_pose_cache.active) return NULL;
-    index = MDLX_ViewPoseSceneIndex(entity);
+    index = MDLX_SceneIndex(entity);
     if (index == UINT32_MAX || view_pose_cache.scene_epoch[index] != view_pose_cache.epoch)
         return NULL;
     slot = view_pose_cache.scene_entry[index];
@@ -357,7 +413,7 @@ void MDLX_ViewPoseStore(renderEntity_t const *entity, mdxModel_t const *model,
     uint32_t scene_index;
     if (tr.render_phase == RENDER_PHASE_SOLID && !view_pose_cache.active)
         MDLX_ViewPoseBegin(); /* isolated portrait/entity-camera view */
-    scene_index = MDLX_ViewPoseSceneIndex(entity);
+    scene_index = MDLX_SceneIndex(entity);
     if (!view_pose_cache.active || tr.render_phase != RENDER_PHASE_SOLID ||
         scene_index == UINT32_MAX || !entity->model || !model || !transform ||
         model != entity->model->mdx || model->num_nodes < 0 ||
@@ -982,6 +1038,148 @@ void MDLX_BindBoneMatrices(mdxModel_t const *model, mat4_t const *model_matrix, 
     bound_bone_pose.oldframe = frame0;
 }
 
+/* World matrices of a few nodes, for an event or attachment position: evaluate those nodes and their
+ * ancestors only, not the whole skeleton (footsteps of a thousand walking units would otherwise rebuild a
+ * thousand skeletons a second, on screen or not). The matrices equal a full bind's for these nodes; every
+ * other node_matrices entry is stale afterwards, so the full pose generation is spent. */
+void MDLX_BindNodeChains(mdxPose_t const *pose, mdxNode_t const *const *nodes, uint32_t count) {
+    static uint32_t stamp[MDX_MAX_NODES], epoch;
+    mdxModel_t const *model = pose->model;
+    mdxPoseSequencePair_t sequences = { 0 };
+    if (++epoch == 0) {
+        memset(stamp, 0, sizeof(stamp));
+        epoch = 1;
+    }
+    FOR_LOOP(i, count) {
+        mdxNode_t const *node = nodes[i];
+        while (node && node->node_id < MDX_MAX_NODES && stamp[node->node_id] != epoch) {
+            stamp[node->node_id] = epoch;
+            R_CalculateNodeMatrix(model, (mdxNode_t *)node, pose->frame, pose->oldframe, &sequences,
+                                  &local_matrices[node->node_id]);
+            memset(&node_matrices[node->node_id], 0, sizeof(mat4_t)); /* reset computed flag */
+            node = node->parent_id < MDX_MAX_NODES ? model->nodes[node->parent_id] : NULL;
+        }
+    }
+    FOR_LOOP(i, count)
+        R_GetNodeGlobalMatrix(model, pose->transform, nodes[i]);
+    if (!++bound_bone_pose.generation) bound_bone_pose.generation++;
+    bound_bone_pose.model = NULL; /* partial: never reusable as a model's full pose */
+}
+
+static void MDLX_MarkBoundPose(mdxPose_t const *pose) {
+    if (!++bound_bone_pose.generation) bound_bone_pose.generation++;
+    bound_bone_pose.model = pose->model;
+    bound_bone_pose.transform = *pose->transform;
+    bound_bone_pose.frame = pose->frame;
+    bound_bone_pose.oldframe = pose->oldframe;
+}
+
+static void MDLX_RestorePoseSample(mdxPose_t const *pose, mdxPoseSample_t const *sample, bool view_nodes) {
+    mdxModel_t const *model = pose->model;
+    mat4_t const *snapshot = pose_samples.matrices + sample->start;
+    uint32_t locals = (uint32_t)model->num_nodes;
+    FOR_LOOP(i, model->num_nodes)
+        node_matrices[model->node_list[i]->node_id] = snapshot[i];
+    if (view_nodes) {
+        FOR_LOOP(i, model->num_nodes) {
+            mdxNode_t const *node = model->node_list[i];
+            if (!(node->flags & MDLXNODE_ViewDependent)) continue;
+            local_matrices[node->node_id] = snapshot[locals++];
+            memset(&node_matrices[node->node_id], 0, sizeof(mat4_t)); /* recompute with this transform */
+        }
+        FOR_LOOP(i, model->num_nodes)
+            if (model->node_list[i]->flags & MDLXNODE_ViewDependent)
+                R_GetNodeGlobalMatrix(model, pose->transform, model->node_list[i]);
+    }
+    MDLX_MarkBoundPose(pose);
+}
+
+/* Bind an instanced entity's pose through the sample table. MDLX_SAMPLE_SHARED: *palette is a palette
+ * another instance of the sample already wrote, and node_matrices holds this pose only if the model has
+ * particle emitters (they read it). MDLX_SAMPLE_BOUND: node_matrices is this instance's full pose; the
+ * caller writes a palette and, after a miss, hands its location to MDLX_SetPoseSamplePalette. */
+mdxSampleBind_t MDLX_BindPoseSample(mdxPose_t const *pose, uint32_t *palette) {
+    mdxModel_t const *model = pose->model;
+    uint32_t slot, need;
+    mdxPoseSample_t *sample = NULL, *empty = NULL;
+    pose_samples.last = NULL;
+    if (!view_pose_cache.active || !entity_global_time_valid || !tr.viewDef.time || model->num_nodes <= 0) {
+        MDLX_BindBoneMatrices(model, pose->transform, pose->frame, pose->oldframe);
+        return MDLX_SAMPLE_BOUND;
+    }
+    {
+        uintptr_t const addr = (uintptr_t)model;
+        uint32_t hash = (uint32_t)(addr >> 4) ^ (uint32_t)(addr >> 19);
+        hash ^= pose->frame * 2654435761u;
+        hash ^= pose->oldframe * 2246822519u;
+        hash ^= entity_global_time * 3266489917u;
+        hash ^= hash >> 15;
+        slot = (hash * 668265263u) >> 20; /* top 12 bits: MDLX_POSE_SAMPLE_SLOTS */
+    }
+    FOR_LOOP(probe, MDLX_POSE_SAMPLE_PROBES) {
+        mdxPoseSample_t *candidate = &pose_samples.slots[(slot + probe) & (MDLX_POSE_SAMPLE_SLOTS - 1)];
+        if (candidate->epoch != pose_samples.epoch) { empty = candidate; break; }
+        if (candidate->model == model && candidate->frame == pose->frame && candidate->oldframe == pose->oldframe &&
+            candidate->global_time == entity_global_time) { sample = candidate; break; }
+    }
+    if (sample) {
+        pose_samples.hits++;
+        if (!model->view_palette && sample->palette != UINT32_MAX) {
+            *palette = sample->palette;
+            if (model->emitters || model->emitters1) MDLX_RestorePoseSample(pose, sample, false);
+            return MDLX_SAMPLE_SHARED;
+        }
+        MDLX_RestorePoseSample(pose, sample, true);
+        return MDLX_SAMPLE_BOUND;
+    }
+    pose_samples.misses++;
+    MDLX_BindBoneMatrices(model, pose->transform, pose->frame, pose->oldframe);
+    need = (uint32_t)model->num_nodes + model->num_view_nodes;
+    if (!empty || need > MDLX_POSE_SAMPLE_MATRICES - pose_samples.used) return MDLX_SAMPLE_BOUND;
+    if (pose_samples.used + need > pose_samples.capacity) {
+        uint32_t capacity = MAX(pose_samples.capacity, 4096u);
+        mat4_t *grown;
+        while (capacity < pose_samples.used + need) capacity *= 2;
+        capacity = MIN(capacity, (uint32_t)MDLX_POSE_SAMPLE_MATRICES);
+        if (!(grown = ri.MemAlloc((long)(capacity * sizeof(*grown))))) return MDLX_SAMPLE_BOUND;
+        if (pose_samples.matrices) {
+            memcpy(grown, pose_samples.matrices, pose_samples.used * sizeof(*grown));
+            ri.MemFree(pose_samples.matrices);
+        }
+        pose_samples.matrices = grown;
+        pose_samples.capacity = capacity;
+    }
+    *empty = (mdxPoseSample_t){ .model = model, .frame = pose->frame, .oldframe = pose->oldframe,
+        .global_time = entity_global_time, .start = pose_samples.used, .palette = UINT32_MAX,
+        .epoch = pose_samples.epoch };
+    {
+        mat4_t *snapshot = pose_samples.matrices + pose_samples.used;
+        uint32_t locals = (uint32_t)model->num_nodes;
+        FOR_LOOP(i, model->num_nodes) {
+            mdxNode_t const *node = model->node_list[i];
+            snapshot[i] = node_matrices[node->node_id];
+            if (node->flags & MDLXNODE_ViewDependent) snapshot[locals++] = local_matrices[node->node_id];
+        }
+    }
+    pose_samples.used += need;
+    pose_samples.last = empty;
+    return MDLX_SAMPLE_BOUND;
+}
+
+void MDLX_SetPoseSamplePalette(uint32_t palette) {
+    if (pose_samples.last) pose_samples.last->palette = palette;
+    pose_samples.last = NULL;
+}
+
+uint32_t MDLX_PoseSampleHits(void) { return pose_samples.hits; }
+
+void MDLX_ReleasePoseSamples(void) {
+    if (pose_samples.matrices) ri.MemFree(pose_samples.matrices);
+    pose_samples.matrices = NULL;
+    pose_samples.used = pose_samples.capacity = 0;
+    pose_samples.last = NULL;
+}
+
 /* Resolve authored attachment pivots from the same interpolated node pose used
  * for geometry. Callers can filter by a name prefix (for example "Sprite ")
  * without depending on list order in the MDX file. */
@@ -1016,7 +1214,25 @@ uint32_t MDLX_CollectAttachmentPositionsWithPose(mdxModel_t const *model, mat4_t
         bound_bone_pose.model != model || bound_bone_pose.frame != frame ||
         bound_bone_pose.oldframe != oldframe ||
         memcmp(&bound_bone_pose.transform, model_matrix, sizeof(*model_matrix))) {
-        MDLX_BindBoneMatrices(model, model_matrix, frame, oldframe);
+        /* No usable pose: evaluate the matching attachments' chains, or the skeleton if they are many. */
+        mdxNode_t const *nodes[MDLX_ATTACHMENT_CHAINS];
+        uint32_t chains = 0;
+        bool all = true;
+        FOR_EACH_LIST(mdxAttachment_t, attachment, model->attachments) {
+            uint32_t const id = attachment->node.node_id;
+            if (prefix_len && strncasecmp(attachment->node.name, prefix, prefix_len)) continue;
+            if (id >= MDX_MAX_NODES || !model->nodes[id]) continue;
+            if (chains == MDLX_ATTACHMENT_CHAINS) { all = false; break; }
+            nodes[chains++] = model->nodes[id];
+        }
+        mdxPose_t const pose = { .model = model, .transform = model_matrix, .frame = frame, .oldframe = oldframe };
+        if (all) {
+            MDLX_BindNodeChains(&pose, nodes, chains);
+            /* Every attachment's node is current, so later queries of this pose may reuse it. */
+            if (!prefix_len) MDLX_MarkBoundPose(&pose);
+        } else {
+            MDLX_BindBoneMatrices(model, model_matrix, frame, oldframe);
+        }
     }
     FOR_EACH_LIST(mdxAttachment_t, attachment, model->attachments) {
         mdxNode_t const *node = &attachment->node;

@@ -128,3 +128,76 @@ bool MDLX_SampleFirstLight(model_t const *model, float ratio, rModelLight_t *out
         return true;
     }
 }
+
+static int MDLX_CollectModelLights(mdxModel_t const *model,
+                                   mat4_t const *modelMatrix,
+                                   uint32_t frame,
+                                   rModelLight_t *lights,
+                                   int maxLights)
+{
+    int count = 0;
+
+    FOR_EACH_LIST(mdxLight_t, light, model->lights) {
+        rModelLight_t evaluated;
+        if (!MDLX_EvaluateLight(model, light, modelMatrix, frame, true, &evaluated))
+            continue;
+        if (count < maxLights)
+            lights[count] = evaluated;
+        count++;
+    }
+
+    return MIN(count, maxLights);
+}
+
+/* View uniforms shared by every model draw of one pass: camera (or light) projection, fog-of-war texture
+ * matrix and scene fog. */
+void MDLX_SetViewState(modelProg_t *shader) {
+    GLfloat const *viewProjection =
+#ifdef USE_SHADOWMAPS
+        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v :
+#endif
+        tr.viewDef.viewProjectionMatrix.v;
+    memcpy(&shader->state.viewProjection, viewProjection, sizeof(mat4_t));
+    shader->state.textureMatrix = tr.viewDef.textureMatrix;
+    shader->state.lightMatrix = tr.viewDef.lightMatrix;
+    shader->state.fogEnable = tr.viewDef.fogEnable ? 1 : 0;
+    if (tr.viewDef.fogEnable) {
+        shader->state.fogColor = (vec3_t){ tr.viewDef.fogColor.x, tr.viewDef.fogColor.y, tr.viewDef.fogColor.z };
+        shader->state.fogParams = (vec2_t){ tr.viewDef.fogStart, tr.viewDef.fogEnd };
+    }
+}
+
+/* The view's environment light plus the model's own light nodes; a fixed sun stands in when there are
+ * neither. A NULL draw is an instanced batch: world lighting, no portrait, no light nodes (such models are
+ * never instanced). The pose must be bound first, light nodes read it. */
+void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw) {
+    modelLighting_t lighting = { 0 };
+    bool const portrait = draw && (draw->entity->flags & RF_PORTRAIT_LIGHTING);
+    environLight_t const *environment = !portrait && tr.viewDef.entityLight.valid
+        ? &tr.viewDef.entityLight
+        : (!portrait && tr.viewDef.terrainLight.valid ? &tr.viewDef.terrainLight : NULL);
+    int numLights = 0;
+
+    if (environment && R_LightingFromEnviron(environment, &lighting))
+        numLights = lighting.count;
+    if (draw)
+        numLights += MDLX_CollectModelLights(draw->model, draw->transform, draw->entity->frame,
+                                            &lighting.lights[numLights], BZ_MODEL_LIGHT_MAX - numLights);
+    float ambient = numLights ? (portrait ? 0.22f : 0.0f) : (portrait ? 0.58f : 0.35f);
+    float directional = portrait ? 0.62f : 0.75f;
+    vec3_t lightDir = {
+        -tr.viewDef.lightMatrix.v[2],
+        -tr.viewDef.lightMatrix.v[6],
+        -tr.viewDef.lightMatrix.v[10],
+    };
+    rModelLight_t sun = {
+        .dir = lightDir,
+        .color = { directional, directional, directional },
+        .intensity = 1.0f,
+        .type = R_MODEL_LIGHT_DIRECT,
+    };
+    lighting.ambient = (vec3_t){ ambient, ambient, ambient };
+    lighting.count = numLights ? numLights : 1;
+    if (!numLights) lighting.lights[0] = sun;
+    R_SetModelLighting(shader, &lighting);
+}

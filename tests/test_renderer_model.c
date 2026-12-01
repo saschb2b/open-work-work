@@ -541,7 +541,6 @@ static void test_attrptr(GLuint index, GLint size, GLenum type, GLboolean normal
     (void)index; (void)size; (void)type; (void)normalized; (void)stride; (void)ptr;
     if (uv_upload.active && index == attrib_texcoord) { uv_upload.stride = stride; uv_upload.offset = (uintptr_t)ptr; }
 }
-static void test_divisor(GLuint index, GLuint divisor) { (void)index; (void)divisor; }
 static void test_drawarrays(GLenum mode, GLint first, GLsizei count) {
     (void)mode; draw_test.calls++; draw_test.first = first; draw_test.count = count; draw_test.instances = 1;
 }
@@ -567,7 +566,6 @@ static void test_delete_ids(GLsizei count, GLuint const *ids) { (void)count; (vo
 #define glBindBuffer test_bindbuf
 #define glEnableVertexAttribArray test_enableattr
 #define glVertexAttribPointer test_attrptr
-#define glVertexAttribDivisor test_divisor
 #define glDrawArrays test_drawarrays
 #define glDrawArraysInstanced test_drawarrays_inst
 #include "renderer/r_buffer.c"
@@ -583,7 +581,6 @@ static void test_delete_ids(GLsizei count, GLuint const *ids) { (void)count; (vo
 #undef glBindBuffer
 #undef glEnableVertexAttribArray
 #undef glVertexAttribPointer
-#undef glVertexAttribDivisor
 #undef glDrawArrays
 #undef glDrawArraysInstanced
 
@@ -2324,6 +2321,224 @@ TEST(renderer_model, mdx_parented_eye_and_pendant_billboards_face_camera_without
     tr.viewDef = saved;
 }
 
+/* A small animated skeleton for the pose tests: rotating root, a billboarded child, a translated child with
+ * a grandchild, and an unrelated rotating node. Sequence 100..1001. */
+typedef struct {
+    uint8_t rot[sizeof(mdxKeyTrack_t) + 2 * (sizeof(int) + sizeof(quaternion_t))];
+    uint8_t move[sizeof(mdxKeyTrack_t) + 2 * (sizeof(int) + sizeof(vec3_t))];
+    mdxSequence_t seq;
+    mdxNode_t root, board, arm, hand, other;
+    vec3_t pivots[5];
+    int palette[2];
+    mdxGeoset_t geoset;
+    mdxModel_t model;
+} testSkeleton_t;
+
+static void test_skeleton(testSkeleton_t *t, bool billboard_in_palette) {
+    mdxKeyTrack_t *rot = (mdxKeyTrack_t *)t->rot, *move = (mdxKeyTrack_t *)t->move;
+    uint32_t const rstride = sizeof(int) + sizeof(quaternion_t), mstride = sizeof(int) + sizeof(vec3_t);
+    memset(t, 0, sizeof(*t));
+    *rot = (mdxKeyTrack_t){ .keyframeCount = 2, .datatype = TDATA_FLOAT4, .linetype = TRACK_LINEAR,
+                            .globalSeqId = UINT32_MAX };
+    *move = (mdxKeyTrack_t){ .keyframeCount = 2, .datatype = TDATA_FLOAT3, .linetype = TRACK_LINEAR,
+                             .globalSeqId = UINT32_MAX };
+    FOR_LOOP(i, 2) {
+        mdxKeyFrame_t *key = (mdxKeyFrame_t *)((uint8_t *)rot->values + i * rstride);
+        quaternion_t q = Quaternion_fromEuler(&(vec3_t){ i ? 30.0f : -10.0f, i ? 15.0f : 5.0f, i ? 45.0f : -20.0f },
+                                              ROTATE_XYZ);
+        vec3_t v = { i ? 8.0f : 1.0f, i ? -3.0f : 2.0f, i ? 6.0f : 0.5f };
+        key->time = i ? 900 : 100; memcpy(key->data, &q, sizeof(q));
+        key = (mdxKeyFrame_t *)((uint8_t *)move->values + i * mstride);
+        key->time = i ? 900 : 100; memcpy(key->data, &v, sizeof(v));
+    }
+    t->seq = (mdxSequence_t){ .interval = { 100, 1001 } };
+    t->root = (mdxNode_t){ .node_id = 0, .parent_id = UINT32_MAX, .rotation = rot };
+    t->board = (mdxNode_t){ .node_id = 1, .parent_id = 0, .flags = MDLXNODE_Billboarded };
+    t->arm = (mdxNode_t){ .node_id = 2, .parent_id = 0, .translation = move };
+    t->hand = (mdxNode_t){ .node_id = 3, .parent_id = 2, .rotation = rot };
+    t->other = (mdxNode_t){ .node_id = 4, .parent_id = UINT32_MAX, .rotation = rot };
+    mdxNode_t *nodes[] = { &t->root, &t->board, &t->arm, &t->hand, &t->other };
+    FOR_LOOP(i, 5) {
+        t->model.nodes[i] = t->model.node_list[i] = nodes[i];
+        t->pivots[i] = (vec3_t){ (float)i, 2.0f * (float)i, 1.0f };
+    }
+    t->palette[0] = 3;
+    t->palette[1] = billboard_in_palette ? 1 : 2;
+    t->geoset = (mdxGeoset_t){ .matrixPalette = t->palette, .num_matrixPalette = 2 };
+    t->model.num_nodes = 5;
+    t->model.sequences = &t->seq; t->model.num_sequences = 1;
+    t->model.pivots = t->pivots; t->model.num_pivots = 5;
+    t->model.geosets = &t->geoset;
+    MDLX_PrepareInstancing(&t->model);
+}
+
+static void test_skeleton_view(void) {
+    mat4_t proj, view;
+    vec3_t dir = { -1.0f, -0.2f, -0.6f }, up = { 0.0f, 0.0f, 1.0f };
+    Vector3_normalize(&dir);
+    Matrix4_perspective(&proj, 45, 1.7f, 1, 1000);
+    Matrix4_lookAt(&view, &(vec3_t){ 10, 20, 30 }, &dir, &up);
+    Matrix4_multiply(&proj, &view, &tr.viewDef.viewProjectionMatrix);
+}
+
+/* An event or attachment needs a few nodes: evaluating their chains gives the full bind's matrices for
+ * them, leaves every other node alone and spends the pose generation (the scratch pose is partial). */
+TEST(renderer_model, mdx_node_chains_match_full_bind_for_requested_nodes) {
+    static testSkeleton_t t;
+    mat4_t entity, full[5], poison;
+    viewDef_t const saved = tr.viewDef;
+    uint64_t generation;
+    test_skeleton(&t, true);
+    test_skeleton_view();
+    Matrix4_identity(&entity); Matrix4_rotate(&entity, &(vec3_t){ 0, 0, 33 }, ROTATE_XYZ);
+    Matrix4_translate(&entity, &(vec3_t){ 7, -4, 2 });
+    MDLX_BindBoneMatrices(&t.model, &entity, 400, 300);
+    memcpy(full, node_matrices, sizeof(full));
+    FOR_LOOP(i, 16) poison.v[i] = 99.0f;
+    FOR_LOOP(i, 5) node_matrices[i] = poison;
+    generation = MDLX_BoundBonePoseGeneration();
+    mdxNode_t const *wanted[] = { &t.hand, &t.board };
+    MDLX_BindNodeChains(&MAKE(mdxPose_t, .model = &t.model, .transform = &entity, .frame = 400, .oldframe = 300),
+                        wanted, 2);
+    FOR_LOOP(id, 4) FOR_LOOP(i, 16) T_FEQ(node_matrices[id].v[i], full[id].v[i], 0.0001f);
+    FOR_LOOP(i, 16) T_EQ(node_matrices[4].v[i], 99.0f); /* not on a requested chain */
+    T_NE(MDLX_BoundBonePoseGeneration(), generation);
+    tr.viewDef = saved;
+}
+
+/* A dispatch resolves both ends' sequences once; testing each key costs no further sequence search. */
+TEST(renderer_model, mdx_event_span_matches_per_key_test_and_searches_sequences_once) {
+    mdxSequence_t sequences[2] = { { .interval = { 100, 200 } }, { .interval = { 300, 400 } } };
+    mdxGlobalSequence_t global = { .value = 1000 };
+    mdxModel_t model = { .sequences = sequences, .num_sequences = 2, .globalSequences = &global,
+                         .num_globalSequences = 1 };
+    mdxEvent_t local = { .globalSeqId = UINT32_MAX }, timed = { .globalSeqId = 0 };
+    uint32_t const frames[][2] = { { 120, 160 }, { 160, 180 }, { 190, 110 }, { 150, 320 } };
+    uint32_t const times[][2] = { { 50, 150 }, { 950, 1050 }, { 0, 0 }, { 50, 1050 } };
+    FOR_LOOP(f, 4) {
+        mdxEventSpan_t const span = MDLX_EventSpan(&model, frames[f], times[f]);
+        for (uint32_t key = 0; key < 1100; key += 5) {
+            T_EQ(MDLX_EventKeyCrossedSpan(&span, &local, key),
+                 MDLX_EventKeyCrossed(&model, &local, key, frames[f][0], frames[f][1], times[f][0], times[f][1]));
+            T_EQ(MDLX_EventKeyCrossedSpan(&span, &timed, key),
+                 MDLX_EventKeyCrossed(&model, &timed, key, frames[f][0], frames[f][1], times[f][0], times[f][1]));
+        }
+    }
+    MDLX_TestResetSequenceSearches();
+    mdxEventSpan_t const span = MDLX_EventSpan(&model, frames[0], times[0]);
+    FOR_LOOP(key, 50) MDLX_EventKeyCrossedSpan(&span, &local, 100 + key);
+    T_EQ(MDLX_TestSequenceSearches(), 2u);
+}
+
+/* Instances of one pose sample: a model whose palettes avoid billboards shares the first instance's
+ * palette; one with a billboarded palette bone restores the sample and recomputes that bone for its own
+ * transform, which must equal a full bind. A new view forgets every sample. */
+TEST(renderer_model, mdx_pose_samples_share_or_restore_billboards_per_instance) {
+    static testSkeleton_t plain, boarded;
+    mat4_t first, second, full[5];
+    renderEntity_t entity = { .number = 1 };
+    mdxAnimationTimeScope_t scope;
+    viewDef_t const saved = tr.viewDef;
+    render_phase_t const phase = tr.render_phase;
+    uint32_t palette = 0;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free; /* snapshot storage */
+    test_skeleton(&plain, false);
+    test_skeleton(&boarded, true);
+    T_ASSERT(!plain.model.view_palette);
+    T_ASSERT(boarded.model.view_palette);
+    test_skeleton_view();
+    tr.viewDef.time = 5000;
+    tr.render_phase = RENDER_PHASE_SOLID;
+    Matrix4_identity(&first); Matrix4_translate(&first, &(vec3_t){ 1, 2, 3 });
+    Matrix4_identity(&second); Matrix4_rotate(&second, &(vec3_t){ 0, 0, 70 }, ROTATE_XYZ);
+    Matrix4_translate(&second, &(vec3_t){ -40, 9, 0 });
+    MDLX_ViewPoseBegin();
+    MDLX_PushEntityAnimationTime(&entity, &scope);
+
+    uint32_t hits = MDLX_PoseSampleHits();
+    T_EQ(MDLX_BindPoseSample(&MAKE(mdxPose_t, .model = &plain.model, .transform = &first, .frame = 500,
+                                   .oldframe = 450), &palette), MDLX_SAMPLE_BOUND);
+    MDLX_SetPoseSamplePalette(42);
+    T_EQ(MDLX_BindPoseSample(&MAKE(mdxPose_t, .model = &plain.model, .transform = &second, .frame = 500,
+                                   .oldframe = 450), &palette), MDLX_SAMPLE_SHARED);
+    T_EQ(palette, 42u);
+    T_EQ(MDLX_PoseSampleHits(), hits + 1);
+    /* Another frame is another sample. */
+    T_EQ(MDLX_BindPoseSample(&MAKE(mdxPose_t, .model = &plain.model, .transform = &second, .frame = 501,
+                                   .oldframe = 450), &palette), MDLX_SAMPLE_BOUND);
+
+    MDLX_BindBoneMatrices(&boarded.model, &second, 600, 550);
+    memcpy(full, node_matrices, sizeof(full));
+    T_EQ(MDLX_BindPoseSample(&MAKE(mdxPose_t, .model = &boarded.model, .transform = &first, .frame = 600,
+                                   .oldframe = 550), &palette), MDLX_SAMPLE_BOUND);
+    MDLX_SetPoseSamplePalette(7);
+    FOR_LOOP(i, 5) FOR_LOOP(j, 16) node_matrices[i].v[j] = -1.0f;
+    hits = MDLX_PoseSampleHits();
+    T_EQ(MDLX_BindPoseSample(&MAKE(mdxPose_t, .model = &boarded.model, .transform = &second, .frame = 600,
+                                   .oldframe = 550), &palette), MDLX_SAMPLE_BOUND);
+    T_EQ(MDLX_PoseSampleHits(), hits + 1);
+    FOR_LOOP(i, 5) FOR_LOOP(j, 16) T_FEQ(node_matrices[i].v[j], full[i].v[j], 0.0001f);
+
+    MDLX_PopEntityAnimationTime(&scope);
+    MDLX_ViewPoseEnd();
+    MDLX_ViewPoseBegin();
+    MDLX_PushEntityAnimationTime(&entity, &scope);
+    hits = MDLX_PoseSampleHits();
+    T_EQ(MDLX_BindPoseSample(&MAKE(mdxPose_t, .model = &plain.model, .transform = &first, .frame = 500,
+                                   .oldframe = 450), &palette), MDLX_SAMPLE_BOUND);
+    T_EQ(MDLX_PoseSampleHits(), hits);
+    MDLX_PopEntityAnimationTime(&scope);
+    MDLX_ViewPoseEnd();
+    MDLX_ReleasePoseSamples();
+    tr.viewDef = saved;
+    tr.render_phase = phase;
+}
+
+/* Load time: each geoset's palette slice (clamped like a single draw, one entry minimum), and which models
+ * can share instanced draws. Billboards flag their subtree; a reprepare recomputes the flags. */
+TEST(renderer_model, mdx_instancing_layout_and_eligibility) {
+    static testSkeleton_t t;
+    int big[200] = { 0 };
+    mdxGeoset_t empty = { 0 }, wide = { .matrixPalette = big, .num_matrixPalette = 200 };
+    mdxMaterialLayer_t layer = { .transformId = UINT32_MAX, .textureId = 0 };
+    mdxMaterial_t material = { .num_layers = 1, .layers = &layer };
+    mdxTexture_t texture = { 0 };
+    mdxLight_t light = { 0 };
+    mdxRibbonEmitter_t ribbon = { 0 };
+    uint8_t flip[sizeof(mdxKeyTrack_t)] = { 0 };
+    test_skeleton(&t, true);
+    t.geoset.next = &empty; empty.next = &wide;
+    t.model.materials = &material; t.model.textures = &texture; t.model.num_textures = 1;
+    MDLX_PrepareInstancing(&t.model);
+    T_EQ(t.geoset.palette_ofs, 0u); T_EQ(empty.palette_ofs, 2u); T_EQ(wide.palette_ofs, 3u);
+    T_EQ(t.geoset.index, 0u); T_EQ(empty.index, 1u); T_EQ(wide.index, 2u);
+    T_EQ(t.model.palette_size, 3u + BZ_BONE_PALETTE_MAX);
+    T_ASSERT(t.model.instanced);
+    T_ASSERT(t.board.flags & MDLXNODE_ViewDependent);
+    T_ASSERT(!(t.root.flags & MDLXNODE_ViewDependent));
+    T_ASSERT(!(t.hand.flags & MDLXNODE_ViewDependent));
+    T_EQ(t.model.num_view_nodes, 1u);
+    T_ASSERT(t.model.view_palette);
+    /* A billboard above the arm flags its hand too. */
+    t.arm.flags |= MDLXNODE_Billboarded;
+    MDLX_PrepareInstancing(&t.model);
+    T_ASSERT(t.hand.flags & MDLXNODE_ViewDependent);
+    T_EQ(t.model.num_view_nodes, 3u);
+    t.arm.flags = 0; t.board.flags = 0;
+    MDLX_PrepareInstancing(&t.model);
+    T_EQ(t.model.num_view_nodes, 0u);
+    T_ASSERT(!(t.hand.flags & MDLXNODE_ViewDependent));
+    T_ASSERT(!t.model.view_palette);
+    /* Per-entity lighting, ribbons, UV animation, flipbooks and missing textures keep single draws. */
+    t.model.lights = &light; MDLX_PrepareInstancing(&t.model); T_ASSERT(!t.model.instanced);
+    t.model.lights = NULL; t.model.ribbons = &ribbon; MDLX_PrepareInstancing(&t.model); T_ASSERT(!t.model.instanced);
+    t.model.ribbons = NULL; layer.transformId = 0; MDLX_PrepareInstancing(&t.model); T_ASSERT(!t.model.instanced);
+    layer.transformId = UINT32_MAX; layer.flipbook = (mdxKeyTrack_t *)flip;
+    MDLX_PrepareInstancing(&t.model); T_ASSERT(!t.model.instanced);
+    layer.flipbook = NULL; layer.textureId = 1; MDLX_PrepareInstancing(&t.model); T_ASSERT(!t.model.instanced);
+    layer.textureId = 0; MDLX_PrepareInstancing(&t.model); T_ASSERT(t.model.instanced);
+}
+
 TEST(renderer_model, mdx_event_world_transform_uses_event_pivot) {
     mdxEvent_t event = { 0 };
     vec3_t pivots[] = { { 4.0f, 5.0f, 6.0f } };
@@ -3179,16 +3394,6 @@ TEST(renderer_alpha, active_samples_require_a_real_multisample_buffer) {
     T_EQ(R_MsaaActiveSamples(1, 4), 4);
 }
 
-TEST(renderer_instances, upload_size_uses_wide_arithmetic) {
-    T_EQ(R_InstanceBufferBytes(465524), (size_t)29793536);
-}
-
-TEST(renderer_instances, dynamic_capacity_reuses_and_grows_power_of_two) {
-    T_EQ(R_InstanceBufferCapacity(0, 1), (uint32_t)16);
-    T_EQ(R_InstanceBufferCapacity(16, 16), (uint32_t)16);
-    T_EQ(R_InstanceBufferCapacity(16, 17), (uint32_t)32);
-}
-
 TEST(renderer_shader, environ_light_converts_to_model_lighting) {
     environLight_t env = {
         .dir = { 1, 0, 0 }, .color = { 0.4f, 0.5f, 0.6f }, .ambient = { 0.1f, 0.2f, 0.3f },
@@ -3235,18 +3440,6 @@ TEST(renderer_shader, lighting_state_packs_all_sources) {
     T_EQ(packed[0].v[8], 1.0f); T_EQ(packed[1].v[8], 2.0f); T_EQ(packed[2].v[8], 3.0f);
 }
 
-TEST(renderer_shader, grass_state_uses_one_matrix) {
-    mat4_t packed;
-    modelGrass_t grass = {
-        .camera = { 1, 2 }, .fade = { 3, 4 }, .time = 5, .wind = { 6, 7, 8 },
-        .phase = { 9, 10, 11, 12 }, .height = { 13, 14 }, .enabled = true,
-    };
-    R_PackModelGrass(&packed, &grass);
-    FOR_LOOP(i, 14) T_EQ(packed.v[i], (float)i + 1.0f);
-    T_EQ(packed.v[14], 1.0f); T_EQ(packed.v[15], 0.0f);
-    grass.enabled = false; R_PackModelGrass(&packed, &grass); T_EQ(packed.v[14], 0.0f); T_EQ(packed.v[15], 0.0f);
-}
-
 TEST(renderer_bones, model_shader_preserves_high_palette_indices) {
     memset(&tr, 0, sizeof(tr));
     test_shader_source(1, &sd_model, true, NULL);
@@ -3260,11 +3453,32 @@ TEST(renderer_bones, model_shader_preserves_high_palette_indices) {
     T_NULL(strstr(shader_src, "#define BZ_USE_INSTANCING"));
 }
 
-TEST(renderer_bones, instanced_shader_uses_the_same_palette_contract) {
+/* The instanced variant reads matrices and palettes from the instance texture: two-texel records, three
+ * rows per matrix, the record's palette texel plus the geoset's first entry, rows of 1024 texels. */
+TEST(renderer_bones, instanced_shader_reads_palettes_from_the_instance_texture) {
     test_shader_source(1, &sd_model, true, "#define BZ_USE_INSTANCING 1\n");
     T_NOT_NULL(strstr(shader_src, "#define BZ_USE_INSTANCING 1\n"));
-    T_NOT_NULL(strstr(shader_src, "uniform mat4 u_bones[128];"));
+    T_NOT_NULL(strstr(shader_src, "uniform sampler2D u_instances;"));
+    T_NOT_NULL(strstr(shader_src, "uniform int u_instanceBase;"));
+    T_NOT_NULL(strstr(shader_src, "texelFetch(u_instances, ivec2(index & 1023, index >> 10), 0)"));
+    T_NOT_NULL(strstr(shader_src, "int record = u_instanceBase + gl_InstanceID * 2;"));
+    T_NOT_NULL(strstr(shader_src, "int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;"));
+    T_NOT_NULL(strstr(shader_src, "mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);"));
+    /* The single-draw palette stays in the same source for the other variant. */
     T_NOT_NULL(strstr(shader_src, "int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);"));
+    T_NULL(strstr(shader_src, "a_instance"));
+    T_EQ(BZ_INSTANCE_ROW_TEXELS, 1 << BZ_INSTANCE_ROW_SHIFT);
+    T_EQ(BZ_INSTANCE_ROW_MASK, BZ_INSTANCE_ROW_TEXELS - 1);
+}
+
+/* GLES samples a float texture through a lowp sampler by default; the palette sampler must say highp. */
+TEST(renderer_bones, instanced_palette_sampler_is_highp_on_gles) {
+    char decls[8192];
+    T_ASSERT(R_BuildShaderDeclarations(decls, sizeof(decls), &sd_model, true, GLSL_DIALECT_ES3) > 0);
+    T_NOT_NULL(strstr(decls, "uniform highp sampler2D u_instances;"));
+    T_NOT_NULL(strstr(decls, "uniform sampler2D u_texture;"));
+    T_ASSERT(R_BuildShaderDeclarations(decls, sizeof(decls), &sd_model, true, GLSL_DIALECT_140) > 0);
+    T_NOT_NULL(strstr(decls, "uniform sampler2D u_instances;"));
 }
 
 TEST(renderer_shader, normal_model_defines_do_not_inherit_instancing) {
@@ -3401,12 +3615,14 @@ TEST(renderer_shader, model_cache_checks_compile_and_link_once) {
     R_ShutdownModelShader();
 }
 
-TEST(renderer_shader, instanced_cache_initializes_full_identity_palette_once) {
+TEST(renderer_shader, instanced_cache_keeps_one_identity_palette_entry) {
     reset_shader();
     modelProg_t *shader = R_ModelShaderInstanced();
     T_NOT_NULL(shader); T_ASSERT(R_ModelShaderInstanced() == shader);
     T_EQ(shader_test.creates, 2); T_EQ(shader_test.links, 1); T_EQ(shader_test.uploads, 0);
-    FOR_LOOP(i, BZ_BONE_PALETTE_MAX) FOR_LOOP(j, 16) T_EQ(shader->state.bones[i].v[j], j % 5 == 0 ? 1.0f : 0.0f);
+    /* The palette lives in the instance texture; one identity entry keeps the counted upload valid. */
+    T_EQ(shader->state.boneCount, 1);
+    FOR_LOOP(j, 16) T_EQ(shader->state.bones[0].v[j], j % 5 == 0 ? 1.0f : 0.0f);
     T_EQ(shader_test.deleted, 2); T_EQ(shader_test.exitcode, 0);
     R_ShutdownModelShader();
 }
@@ -3468,6 +3684,19 @@ TEST(renderer_texture, rgba_upload_preserves_red_blue_and_alpha) {
     T_ASSERT(!memcmp(&tex.first_pixel, &pixel, sizeof(pixel)));
     R_LoadTextureMipLevel(&tex, &(texMip_t){ &pixel, 1, 1, 0, PIXEL_RGBA });
     T_EQ(upload_pixel.r, 241); T_EQ(upload_pixel.g, 37); T_EQ(upload_pixel.b, 9); T_EQ(upload_pixel.a, 123);
+}
+
+/* A solid level-zero image (retail team colours) is flagged; one different texel clears it. */
+TEST(renderer_texture, solid_flag_requires_every_level_zero_texel_to_match) {
+    texture_t tex = { .texid = 98 };
+    color32_t pixels[4] = { { 9, 8, 7, 255 }, { 9, 8, 7, 255 }, { 9, 8, 7, 255 }, { 9, 8, 7, 255 } };
+    R_LoadTextureMipLevel(&tex, &(texMip_t){ pixels, 2, 2, 0, PIXEL_RGBA });
+    T_ASSERT(tex.solid);
+    pixels[3].a = 254;
+    R_LoadTextureMipLevel(&tex, &(texMip_t){ pixels, 2, 2, 0, PIXEL_RGBA });
+    T_ASSERT(!tex.solid);
+    R_LoadTextureMipLevel(&tex, &(texMip_t){ NULL, 2, 2, 0, PIXEL_RGBA });
+    T_ASSERT(!tex.solid);
 }
 
 /* Emulate the advertised API, not the host OS; check byte order, ownership and the EXT/APPLE format pairs. */
@@ -6037,18 +6266,6 @@ TEST(renderer_buffer, array_range_uses_first_and_count) {
     T_EQ(draw_test.calls, 1); T_EQ(draw_test.first, 17); T_EQ(draw_test.count, 12); T_EQ(draw_test.instances, 1);
     T_EQ(draw_test.stats_count, 12); T_EQ(draw_test.stats_instances, 1);
     draw.count = 0; R_DrawBufferRange(&buffer, &draw); T_EQ(draw_test.calls, 1);
-}
-
-/* Instanced packed batches use the same range and reject an empty instance stream. */
-TEST(renderer_buffer, instanced_array_range_uses_first_count_and_instances) {
-    buffer_t buffer = { .vbo = 4 };
-    instanceBuffer_t instances = { .vbo = 5, .count = 9 };
-    drawRange_t draw = { .first = 23, .count = 18 };
-    memset(&draw_test, 0, sizeof(draw_test));
-    R_DrawBufferRangeInstanced(&buffer, &draw, &instances);
-    T_EQ(draw_test.calls, 1); T_EQ(draw_test.first, 23); T_EQ(draw_test.count, 18); T_EQ(draw_test.instances, 9);
-    T_EQ(draw_test.stats_count, 18); T_EQ(draw_test.stats_instances, 9);
-    instances.count = 0; R_DrawBufferRangeInstanced(&buffer, &draw, &instances); T_EQ(draw_test.calls, 1);
 }
 
 /* Capture backdrop UV generation before GPU submission, including mirrored repeat. */

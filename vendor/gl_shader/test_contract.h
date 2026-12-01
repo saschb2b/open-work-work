@@ -137,7 +137,20 @@ static bool gs_test_contract(void) {
   GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, false, GLSL_DIALECT_ES3) == -1);
   desc.Uniforms[0].type = UT_SAMPLER_2D_ARRAY;
   GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, false, GLSL_DIALECT_120) == -1);
+  /* Float data sampled on ES3 needs a highp sampler; every other profile and precision stays unqualified. */
+  desc.Uniforms[0].type = UT_SAMPLER_2D;
+  desc.Uniforms[0].precision = PRECISION_HIGH;
+  GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, true, GLSL_DIALECT_ES3) > 0 &&
+           strstr(buf, "uniform highp sampler2D value;"));
+  GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, true, GLSL_DIALECT_140) > 0 &&
+           strstr(buf, "uniform sampler2D value;"));
+  desc.Uniforms[0].precision = PRECISION_LOW;
+  GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, true, GLSL_DIALECT_ES3) > 0 &&
+           strstr(buf, "uniform sampler2D value;"));
   desc.Uniforms[0].type = UT_FLOAT;
+  desc.Uniforms[0].precision = PRECISION_HIGH;
+  GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, true, GLSL_DIALECT_ES3) > 0 && strstr(buf, "uniform float value;"));
+  desc.Uniforms[0].precision = PRECISION_LOW;
   desc.Uniforms[0].count = 1;
   GS_CHECK(gs_declarations(buf, sizeof(buf), &desc, false, GLSL_DIALECT_150) > 0 && strstr(buf, "value[1]"));
   desc.Uniforms[0].count = 0;

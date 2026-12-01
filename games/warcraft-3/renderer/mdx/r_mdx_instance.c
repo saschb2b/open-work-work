@@ -1,0 +1,389 @@
+#include "r_mdx.h"
+#include "renderer/r_local.h"
+#include "renderer/r_shader.h"
+#include <stdlib.h>
+#include <string.h>
+
+/* Crowd rendering: one glDrawElementsInstanced per (model, geoset, layer, texture) instead of one
+ * glDrawElements per entity per layer.
+ *
+ * Instance texture (RGBA32F, BZ_INSTANCE_ROW_TEXELS texels per row, one texel array folded into rows):
+ *   instance  = model matrix (3 texels)
+ *   palette   = bone palette (palette_size matrices, 3 texels each), one per instance or shared by every
+ *               instance of a pose sample (MDLX_BindPoseSample)
+ *   record    = colour multiplier, then (instance texel, palette texel) (MDX_INSTANCE_RECORD_TEXELS)
+ * Instances and palettes are written while entities are submitted; records are appended, in batch order,
+ * when the queued draws flush. A batch passes the index of its first record and its geoset's palette
+ * offset. The instanced vertex shader (BZ_USE_INSTANCING in sd_model) does the rest.
+ *
+ * The solid pass writes every eligible visible entity's pose and remembers it by scene slot. The alpha pass
+ * draws blended layers from that pose, so a pose is evaluated at most once per view for any crowd size. */
+
+#define MDX_INSTANCE_TEXTURES 3 // textures; ring, so a view's upload never waits on the GPU reading the last frame's
+#define MDX_INSTANCE_MAX_ROWS 2048 // rows; 2M texels (32 MB staging) caps one view, about 10,000 footman-sized poses
+#define MDX_INSTANCE_DRAWS_MIN 1024 // draw entries; first allocation of the per-view queue, doubled when full
+#define MDX_INSTANCE_TEXELS_MIN (64 * BZ_INSTANCE_ROW_TEXELS) // texels; first staging allocation, doubled when full
+#define MDX_INSTANCE_TEXTURE_UNIT 3 // texture unit of u_instances: sd_model's fourth sampler after diffuse, shadow, FOW
+
+/* One geoset layer of one entity, waiting for its batch. */
+typedef struct mdxInstanceDraw_s {
+    mdxModel_t const *model;
+    mdxGeoset_t const *geoset;
+    mdxMaterial_t const *material;
+    texture_t const *texture;
+    uint32_t layer, base, palette, seq;
+    bool unshaded;
+    vec4_t color;
+} mdxInstanceDraw_t;
+
+/* Per-view crowd state, owned by the WC3 world view (R_DrawWorld .. R_DrawAlphaSurfaces). */
+static struct {
+    bool active, full_logged, queried; /* queried: max_rows read from this GL context */
+    render_phase_t phase; /* phase of the queued draws */
+    uint16_t epoch;
+    uint16_t scene_epoch[MAX_GAME_ENTITIES];
+    uint32_t scene_base[MAX_GAME_ENTITIES]; /* texel index of the scene slot's instance this view */
+    uint32_t scene_palette[MAX_GAME_ENTITIES]; /* texel index of its bone palette */
+    vec4_t *texels;
+    uint32_t count, capacity, uploaded, reserved; /* reserved: record texels the queued draws will need */
+    mdxInstanceDraw_t *draws;
+    uint32_t ndraws, draw_capacity, seq;
+    uint32_t textures[MDX_INSTANCE_TEXTURES], rows[MDX_INSTANCE_TEXTURES], current, max_rows;
+    mdxInstanceStats_t stats;
+} inst;
+
+/* GL_MAX_TEXTURE_SIZE bounds the rows. GLSL 1.20 has neither texelFetch nor gl_InstanceID, so builds for
+ * it (GLSL=120) keep every model on the single path. */
+static uint32_t MDLX_InstanceMaxRows(void) {
+#ifdef BZ_GLSL_120
+    return 0;
+#else
+    GLint size = 0;
+    R_Call(glGetIntegerv, GL_MAX_TEXTURE_SIZE, &size);
+    if (size < BZ_INSTANCE_ROW_TEXELS) {
+        fprintf(stderr, "MDX instances: GL_MAX_TEXTURE_SIZE %d is below %d; instancing off\n", size,
+                BZ_INSTANCE_ROW_TEXELS);
+        return 0;
+    }
+    return MIN((uint32_t)size, (uint32_t)MDX_INSTANCE_MAX_ROWS);
+#endif
+}
+
+/* World views only: portraits, cursors and UI sprites draw a handful of models through the single path.
+ * r_mdx_instancing 0 draws every model one by one (comparison runs). */
+void MDLX_InstanceBegin(void) {
+    if (!inst.queried) {
+        inst.max_rows = MDLX_InstanceMaxRows();
+        inst.queried = true;
+    }
+    if (++inst.epoch == 0) {
+        memset(inst.scene_epoch, 0, sizeof(inst.scene_epoch));
+        inst.epoch = 1;
+    }
+    inst.active = inst.max_rows && R_CvarEnabled("r_mdx_instancing", "1") &&
+        !(tr.viewDef.rdflags & (RDF_NOWORLDMODEL | RDF_USE_ENTITY_CAMERA | RDF_UI_SPRITE));
+    inst.count = inst.uploaded = inst.reserved = inst.ndraws = inst.seq = 0;
+    if (inst.active) inst.current = (inst.current + 1) % MDX_INSTANCE_TEXTURES; /* portraits upload nothing */
+    inst.stats = (mdxInstanceStats_t){0};
+}
+
+void MDLX_InstanceEnd(void) {
+    static uint32_t stats_start, frames;
+    static mdxInstanceStats_t sum;
+    if (inst.ndraws) MDLX_InstanceFlush(); /* a view that skipped its alpha flush still draws */
+    if (inst.active) {
+        uint32_t const now = SDL_GetTicks();
+        frames++;
+        sum.instances += inst.stats.instances; sum.shared += inst.stats.shared; sum.reused += inst.stats.reused;
+        sum.records += inst.stats.records; sum.batches += inst.stats.batches; sum.refused += inst.stats.refused;
+        if (!stats_start) stats_start = now;
+        if (now - stats_start >= 1000) {
+            if (ri.CvarString && atoi(ri.CvarString("r_stats", "0")))
+                fprintf(stderr, "[MDX_INSTANCES] frames=%u instances=%.1f shared=%.1f reused=%.1f records=%.1f "
+                        "batches=%.1f refused=%.1f\n", frames, (double)sum.instances / frames,
+                        (double)sum.shared / frames, (double)sum.reused / frames,
+                        (double)sum.records / frames, (double)sum.batches / frames, (double)sum.refused / frames);
+            stats_start = now; frames = 0; sum = (mdxInstanceStats_t){0};
+        }
+    }
+    inst.active = false;
+}
+
+mdxInstanceStats_t MDLX_InstanceStats(void) { return inst.stats; }
+
+void MDLX_InstanceShutdown(void) {
+    FOR_LOOP(i, MDX_INSTANCE_TEXTURES) {
+        if (inst.textures[i]) R_DeleteGLTextures(1, &inst.textures[i]);
+    }
+    if (inst.texels) ri.MemFree(inst.texels);
+    if (inst.draws) ri.MemFree(inst.draws);
+    memset(&inst, 0, sizeof(inst));
+    MDLX_ReleasePoseSamples();
+}
+
+/* Staging grows by doubling up to the texture's capacity; false means the view is full. */
+static bool MDLX_InstanceReserve(uint32_t texels) {
+    uint32_t const limit = inst.max_rows * BZ_INSTANCE_ROW_TEXELS;
+    uint32_t need = inst.count + inst.reserved + texels, capacity;
+    vec4_t *grown;
+    if (need > limit) return false;
+    if (need <= inst.capacity) return true;
+    for (capacity = MAX(inst.capacity, MDX_INSTANCE_TEXELS_MIN); capacity < need; capacity *= 2) {}
+    capacity = MIN(capacity, limit);
+    grown = ri.MemAlloc((long)(capacity * sizeof(*grown)));
+    if (!grown) {
+        fprintf(stderr, "MDX instances: cannot allocate %u texels of staging\n", capacity);
+        return false;
+    }
+    if (inst.texels) {
+        memcpy(grown, inst.texels, inst.count * sizeof(*grown));
+        ri.MemFree(inst.texels);
+    }
+    inst.texels = grown;
+    inst.capacity = capacity;
+    return true;
+}
+
+static void MDLX_InstanceWriteMatrix(vec4_t *out, mat4_t const *m) {
+    FOR_LOOP(row, MDX_INSTANCE_MATRIX_TEXELS)
+        out[row] = (vec4_t){ m->v[row], m->v[4 + row], m->v[8 + row], m->v[12 + row] };
+}
+
+/* Write an affine 3x4 copy of the instance's matrix, then bind its pose through the sample table (the pose
+ * stays bound for particles and attachments) and write its palette unless the sample shares one. The palette
+ * mirrors MDLX_BindGeosetMatrixPalette for every geoset in turn. */
+static void MDLX_InstanceWritePose(mdxEntityDraw_t const *draw, uint32_t *base, uint32_t *palette) {
+    mdxModel_t const *model = draw->model;
+    mdxPose_t const pose = { .model = model, .transform = draw->transform,
+                             .frame = draw->entity->frame, .oldframe = draw->entity->oldframe };
+    mat4_t identity;
+    vec4_t *out;
+    *base = inst.count;
+    MDLX_InstanceWriteMatrix(inst.texels + inst.count, draw->transform);
+    inst.count += MDX_INSTANCE_MATRIX_TEXELS;
+    inst.stats.instances++;
+    if (MDLX_BindPoseSample(&pose, palette) == MDLX_SAMPLE_SHARED) {
+        inst.stats.shared++;
+        return;
+    }
+    Matrix4_identity(&identity);
+    *palette = inst.count;
+    out = inst.texels + inst.count;
+    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
+        uint32_t const authored = (uint32_t)MAX(geoset->num_matrixPalette, 0);
+        uint32_t const count = MAX(1u, MIN(authored, (uint32_t)BZ_BONE_PALETTE_MAX));
+        FOR_LOOP(i, count) {
+            int const node = i < authored ? geoset->matrixPalette[i] : -1;
+            bool const valid = node >= 0 && node < MDX_MAX_NODES && model->nodes[node];
+            MDLX_InstanceWriteMatrix(out, valid ? &node_matrices[node] : &identity);
+            out += MDX_INSTANCE_MATRIX_TEXELS;
+        }
+    }
+    inst.count += MDX_INSTANCE_MATRIX_TEXELS * model->palette_size;
+    MDLX_SetPoseSamplePalette(*palette);
+}
+
+static bool MDLX_InstanceQueue(mdxInstanceDraw_t const *draw) {
+    if (inst.ndraws == inst.draw_capacity) {
+        uint32_t const capacity = MAX(inst.draw_capacity * 2, MDX_INSTANCE_DRAWS_MIN);
+        mdxInstanceDraw_t *grown = ri.MemAlloc((long)(capacity * sizeof(*grown)));
+        if (!grown) {
+            fprintf(stderr, "MDX instances: cannot allocate %u queued draws\n", capacity);
+            return false;
+        }
+        if (inst.draws) {
+            memcpy(grown, inst.draws, inst.ndraws * sizeof(*grown));
+            ri.MemFree(inst.draws);
+        }
+        inst.draws = grown;
+        inst.draw_capacity = capacity;
+    }
+    inst.draws[inst.ndraws++] = *draw;
+    inst.reserved += MDX_INSTANCE_RECORD_TEXELS;
+    inst.stats.records++;
+    return true;
+}
+
+/* Queue an entity's layers for this pass, or return false for the single-draw path. Opaque instance tint
+ * only (a translucent instance moves opaque layers to the alpha pass), world lighting only, and the scene's
+ * own model (terrain-fitted replacements are map-owned meshes). */
+bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
+    renderEntity_t const *entity = draw->entity;
+    mdxModel_t const *model = draw->model;
+    bool const solid = tr.render_phase == RENDER_PHASE_SOLID;
+    uint32_t index, base, palette, worst, skin_slot;
+    color32_t const color = (entity->tint_valid || entity->tint.a) ? entity->tint : COLOR32_WHITE;
+
+    if (!inst.active || !model->instanced || color.a != 255 ||
+        (tr.render_phase != RENDER_PHASE_SOLID && tr.render_phase != RENDER_PHASE_ALPHA) ||
+        (entity->flags & (RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING)) ||
+        !draw->scene->model || draw->scene->model->mdx != model ||
+        (index = MDLX_SceneIndex(draw->scene)) == UINT32_MAX)
+        return false;
+    if (inst.ndraws && inst.phase != tr.render_phase) MDLX_InstanceFlush();
+    inst.phase = tr.render_phase;
+    /* Worst case: a new pose plus one record per layer. Refusing here keeps every queued draw drawable. */
+    worst = MDX_INSTANCE_MATRIX_TEXELS * (1 + model->palette_size);
+    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
+        mdxMaterial_t const *material = MDLX_GetMaterialAtIndex(geoset, model);
+        worst += material ? MDX_INSTANCE_RECORD_TEXELS * (uint32_t)material->num_layers : 0;
+    }
+    if (!MDLX_InstanceReserve(worst)) {
+        if (!inst.full_logged)
+            fprintf(stderr, "MDX instances: instance texture full (%u rows); further units draw one by one\n",
+                    inst.max_rows);
+        inst.full_logged = true;
+        inst.stats.refused++;
+        return false;
+    }
+    if (!solid && inst.scene_epoch[index] == inst.epoch) {
+        base = inst.scene_base[index];
+        palette = inst.scene_palette[index];
+        inst.stats.reused++;
+    } else {
+        MDLX_InstanceWritePose(draw, &base, &palette);
+        inst.scene_epoch[index] = inst.epoch;
+        inst.scene_base[index] = base;
+        inst.scene_palette[index] = palette;
+    }
+
+    texture_t const *skin = MDLX_EntitySkin(entity, model, &skin_slot);
+    bool const force_unshaded = (entity->flags & RF_NO_LIGHTING) != 0;
+    vec4_t const tint = { BYTE2FLOAT(color.r), BYTE2FLOAT(color.g), BYTE2FLOAT(color.b), 1.0f };
+    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
+        mdxMaterial_t const *material = MDLX_GetMaterialAtIndex(geoset, model);
+        vec4_t geoset_color;
+        if (!MDLX_MaterialHasPass(material, !solid)) continue;
+        geoset_color = MDLX_EvaluateGeosetColor(model, geoset, entity->frame);
+        if (geoset->geosetAnim && geoset_color.w < EPSILON) continue; /* MDLX_IsGeosetVisible */
+        geoset_color = (vec4_t){ geoset_color.x * tint.x, geoset_color.y * tint.y, geoset_color.z * tint.z,
+                                 geoset_color.w * tint.w };
+        FOR_LOOP(layerID, material->num_layers) {
+            mdxMaterialLayer_t const *layer = &material->layers[layerID];
+            float alpha;
+            if (MDLX_IsBlendedLayer(layer) != !solid) continue;
+            alpha = MDLX_EvaluateLayerAlpha(model, material, layer, entity->frame);
+            if (alpha < EPSILON) continue;
+            mdxTexture_t const *modeltex = &model->textures[layer->textureId];
+            if (!MDLX_InstanceQueue(&MAKE(mdxInstanceDraw_t, .model = model, .geoset = geoset,
+                    .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
+                    .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED),
+                    .texture = MDLX_GetTexture(model, entity->team & TEAM_MASK, layer->textureId,
+                                               modeltex->replaceableID, skin, skin_slot),
+                    .color = { geoset_color.x * alpha, geoset_color.y * alpha, geoset_color.z * alpha,
+                               geoset_color.w * alpha })))
+                return true; /* allocation failure is logged; the entity's remaining layers are lost */
+        }
+    }
+    return true;
+}
+
+/* Batch order. Solid: geoset, then layer, the order one entity draws them (team-colour layer under its
+ * texture). Alpha: MDLX_CompareGeosetDrawOrder's priority, filter mode, file order. Then texture, so a
+ * batch is one key run, and submission order inside a batch. */
+static int MDLX_CompareInstanceDraws(void const *a, void const *b) {
+    mdxInstanceDraw_t const *lhs = a, *rhs = b;
+    if (lhs->model != rhs->model) return (uintptr_t)lhs->model < (uintptr_t)rhs->model ? -1 : 1;
+    if (inst.phase == RENDER_PHASE_ALPHA) {
+        BLEND_MODE const left = lhs->material->layers[lhs->layer].blendMode;
+        BLEND_MODE const right = rhs->material->layers[rhs->layer].blendMode;
+        if (lhs->material->priority != rhs->material->priority)
+            return lhs->material->priority < rhs->material->priority ? -1 : 1;
+        if (left != right) return left < right ? -1 : 1;
+    }
+    if (lhs->geoset->index != rhs->geoset->index) return lhs->geoset->index < rhs->geoset->index ? -1 : 1;
+    if (lhs->layer != rhs->layer) return lhs->layer < rhs->layer ? -1 : 1;
+    if (lhs->texture != rhs->texture) return (uintptr_t)lhs->texture < (uintptr_t)rhs->texture ? -1 : 1;
+    if (lhs->unshaded != rhs->unshaded) return lhs->unshaded < rhs->unshaded ? -1 : 1;
+    return lhs->seq < rhs->seq ? -1 : lhs->seq > rhs->seq;
+}
+
+static bool MDLX_SameBatch(mdxInstanceDraw_t const *a, mdxInstanceDraw_t const *b) {
+    return a->model == b->model && a->geoset == b->geoset && a->layer == b->layer &&
+           a->texture == b->texture && a->unshaded == b->unshaded;
+}
+
+/* Upload the texels written since the last flush. Rows are whole, so the first one may be sent again. */
+static void MDLX_InstanceUpload(void) {
+    uint32_t *texture = &inst.textures[inst.current], *rows = &inst.rows[inst.current];
+    uint32_t const used = (inst.count + BZ_INSTANCE_ROW_TEXELS - 1) / BZ_INSTANCE_ROW_TEXELS;
+    uint32_t first;
+
+    R_ActiveTexture(GL_TEXTURE0 + MDX_INSTANCE_TEXTURE_UNIT);
+    if (!*texture) {
+        R_Call(glGenTextures, 1, texture);
+        R_BindGLTexture(GL_TEXTURE_2D, *texture);
+        /* texelFetch reads only level 0; an incomplete mip chain would read zeros. */
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+    }
+    R_BindGLTexture(GL_TEXTURE_2D, *texture);
+    if (used > *rows) {
+        uint32_t grow = MAX(*rows, 16u);
+        while (grow < used) grow *= 2;
+        *rows = MIN(grow, inst.max_rows);
+        R_Call(glTexImage2D, GL_TEXTURE_2D, 0, GL_RGBA32F, BZ_INSTANCE_ROW_TEXELS, (GLsizei)*rows, 0, GL_RGBA,
+               GL_FLOAT, NULL);
+        inst.uploaded = 0; /* a new image starts empty */
+    }
+    first = inst.uploaded / BZ_INSTANCE_ROW_TEXELS;
+    if (used > first) {
+        /* Staging past inst.count is uninitialised but never addressed by a record. */
+        R_Call(glTexSubImage2D, GL_TEXTURE_2D, 0, 0, (GLint)first, BZ_INSTANCE_ROW_TEXELS, (GLsizei)(used - first),
+               GL_RGBA, GL_FLOAT, inst.texels + first * BZ_INSTANCE_ROW_TEXELS);
+    }
+    inst.uploaded = inst.count;
+    R_ActiveTexture(GL_TEXTURE0);
+}
+
+/* Draw everything queued, one instanced draw per batch, then leave GL as a single model draw would. */
+void MDLX_InstanceFlush(void) {
+    modelProg_t *shader;
+    uint32_t start;
+    if (!inst.ndraws) return;
+    if (inst.ndraws > 1)
+        qsort(inst.draws, inst.ndraws, sizeof(*inst.draws), MDLX_CompareInstanceDraws);
+    start = inst.count;
+    FOR_LOOP(i, inst.ndraws) {
+        inst.texels[inst.count++] = inst.draws[i].color;
+        inst.texels[inst.count++] = (vec4_t){ (float)inst.draws[i].base, (float)inst.draws[i].palette, 0.0f, 0.0f };
+    }
+    inst.reserved = 0;
+    MDLX_InstanceUpload();
+
+    shader = R_ModelShaderInstanced();
+    MDLX_SetViewState(shader);
+    MDLX_SetLighting(shader, NULL);
+    shader->state.geosetColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
+    shader->state.layerAlpha = 1.0f;
+    for (uint32_t i = 0, next; i < inst.ndraws; i = next) {
+        mdxInstanceDraw_t const *draw = &inst.draws[i];
+        mdxMaterialLayer_t const *layer = &draw->material->layers[draw->layer];
+        uint32_t vao = MDX_GeosetArray(draw->geoset, layer->coordId);
+        for (next = i + 1; next < inst.ndraws && MDLX_SameBatch(draw, &inst.draws[next]); next++) {}
+        if (!vao) {
+            fprintf(stderr, "MDX model '%s': layer references unavailable UV channel %d\n",
+                    draw->model->info.name, layer->coordId);
+            continue;
+        }
+        if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = draw->model, .layer = layer,
+                .layerID = draw->layer, .unshaded = draw->unshaded)))
+            continue;
+        shader->state.uvMatrix = MDLX_LayerUVMatrix(draw->model, layer, 0); /* no texture animation */
+        shader->state.firstBoneLookupIndex = (float)draw->geoset->palette_ofs;
+        shader->state.instanceBase = (int)(start + i * MDX_INSTANCE_RECORD_TEXELS);
+        R_BindTexture(draw->texture, 0);
+        R_ActiveTexture(GL_TEXTURE0 + MDX_INSTANCE_TEXTURE_UNIT);
+        R_BindGLTexture(GL_TEXTURE_2D, inst.textures[inst.current]);
+        R_ActiveTexture(GL_TEXTURE0);
+        R_Call(glBindVertexArray, vao);
+        R_StatsDraw(GL_TRIANGLES, draw->geoset->num_triangles, next - i);
+        R_ApplyShader(shader);
+        R_Call(glDrawElementsInstanced, GL_TRIANGLES, draw->geoset->num_triangles, GL_UNSIGNED_SHORT,
+               (void *)(uintptr_t)draw->geoset->indexofs, (GLsizei)(next - i));
+        inst.stats.batches++;
+    }
+    MDLX_ResetGeosetState(shader, false);
+    inst.ndraws = 0;
+}

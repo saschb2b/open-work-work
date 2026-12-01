@@ -50,7 +50,7 @@ bool MDLX_SetLayerBlend(mdxMaterialLayer_t const *layer, uint32_t layerID) {
             R_Call(glDepthMask, GL_TRUE);
             break;
         case BLEND_MODE_ALPHAKEY:
-            mdlx.shader->state.alphaKey = 1;
+            /* The caller sets its shader's alphaKey; this sets only GL state. */
             R_SetAlphaKeyState(true);
             break;
         case BLEND_MODE_BLEND:
@@ -99,11 +99,11 @@ void MDLX_ApplyLayerFlags(mdxMaterialLayer_t const *layer) {
     }
 }
 
-static bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer) {
+bool MDLX_IsBlendedLayer(mdxMaterialLayer_t const *layer) {
     return layer->blendMode >= BLEND_MODE_BLEND;
 }
 
-static bool MDLX_MaterialHasPass(mdxMaterial_t const *material, bool blendedPass) {
+bool MDLX_MaterialHasPass(mdxMaterial_t const *material, bool blendedPass) {
     if (!material) {
         return false;
     }
@@ -115,10 +115,6 @@ static bool MDLX_MaterialHasPass(mdxMaterial_t const *material, bool blendedPass
     return false;
 }
 
-static vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model,
-                                        mdxGeoset_t const *geoset,
-                                        uint32_t frame);
-
 typedef struct mdxGeosetDrawOrder_s {
     mdxGeoset_t const *geoset;
     mdxMaterial_t const *material;
@@ -126,7 +122,7 @@ typedef struct mdxGeosetDrawOrder_s {
     uint32_t layer, order;
 } mdxGeosetDrawOrder_t;
 
-static mdxMaterial_t *MDLX_GetMaterialAtIndex(mdxGeoset_t const *geoset, mdxModel_t const *model) {
+mdxMaterial_t *MDLX_GetMaterialAtIndex(mdxGeoset_t const *geoset, mdxModel_t const *model) {
     mdxMaterial_t *material;
     uint32_t id;
     if (geoset && geoset->material) return geoset->material;
@@ -200,10 +196,7 @@ static uint32_t MDLX_EvaluateLayerTextureId(mdxModel_t const *model,
     return textureId;
 }
 
-static void MDLX_BindLayerTextureAnimation(mdxModel_t const *model,
-                                           mdxMaterialLayer_t const *layer,
-                                           uint32_t frame)
-{
+mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *layer, uint32_t frame) {
     vec3_t translation = { 0, 0, 0 };
     quaternion_t rotation = { 0, 0, 0, 1 };
     vec3_t scale = { 1, 1, 1 };
@@ -243,7 +236,9 @@ static void MDLX_BindLayerTextureAnimation(mdxModel_t const *model,
         float tx = scale.x * (c * (translation.x - 0.5f) - s * (translation.y - 0.5f)) + 0.5f;
         float ty = scale.y * (s * (translation.x - 0.5f) + c * (translation.y - 0.5f)) + 0.5f;
         GLfloat m[9] = { scale.x*c, scale.y*s, 0, -scale.x*s, scale.y*c, 0, tx, ty, 1 };
-        memcpy(&mdlx.shader->state.uvMatrix, m, (1) * sizeof(mat3_t));
+        mat3_t uv;
+        memcpy(&uv, m, sizeof(uv));
+        return uv;
     }
 }
 
@@ -267,10 +262,7 @@ static void MDLX_BindGeosetMatrixPalette(mdxModel_t const *model, mdxGeoset_t co
     shader->state.boneCount = count;
 }
 
-static vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model,
-                                        mdxGeoset_t const *geoset,
-                                        uint32_t frame)
-{
+vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model, mdxGeoset_t const *geoset, uint32_t frame) {
     vec4_t color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
     if (!geoset->geosetAnim) {
@@ -301,11 +293,8 @@ static vec4_t MDLX_EvaluateGeosetColor(mdxModel_t const *model,
     return color;
 }
 
-static float MDLX_EvaluateLayerAlpha(mdxModel_t const *model,
-                                     mdxMaterial_t const *material,
-                                     mdxMaterialLayer_t const *layer,
-                                     uint32_t frame)
-{
+float MDLX_EvaluateLayerAlpha(mdxModel_t const *model, mdxMaterial_t const *material,
+                              mdxMaterialLayer_t const *layer, uint32_t frame) {
     float alpha = layer->staticAlpha;
 
     if (!isfinite(alpha)) {
@@ -330,6 +319,50 @@ static float MDLX_EvaluateLayerAlpha(mdxModel_t const *model,
     return alpha;
 }
 
+/* Depth, cull, blend, fog and lighting state of one layer, before its draw. The single and the instanced
+ * geoset paths share it so that a batch looks exactly like the draws it replaces. False skips the layer
+ * (blended layers in the shadow-map pass). */
+bool MDLX_ApplyLayerState(mdxLayerState_t const *state) {
+    modelProg_t *shader = state->shader;
+    mdxMaterialLayer_t const *layer = state->layer;
+
+    R_Call(glEnable, GL_DEPTH_TEST);
+    if (state->model && !state->model->cameras) {
+        R_Call(glDisable, GL_CULL_FACE);
+    } else {
+        R_Call(glEnable, GL_CULL_FACE);
+        R_Call(glCullFace, GL_BACK);
+    }
+    R_Call(glDepthMask, GL_TRUE);
+    if (!MDLX_SetLayerBlend(layer, state->layerID))
+        return false;
+    shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
+    /* Instance tint alpha is presentation opacity, not authored material
+     * alpha. Opaque and alpha-key layers therefore need a real blend path
+     * when the caller supplies a translucent instance; multiplying the
+     * shader alpha alone would otherwise leave opaque layers fully opaque. */
+    if (state->translucent &&
+        (layer->blendMode == BLEND_MODE_NONE ||
+         layer->blendMode == BLEND_MODE_ALPHAKEY)) {
+        shader->state.alphaKey = 0;
+        R_SetAlphaKeyState(false);
+        R_Call(glEnable, GL_BLEND);
+        R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        R_Call(glDepthMask, GL_FALSE);
+    }
+    MDLX_ApplyLayerFlags(layer);
+    shader->state.unshaded = state->unshaded;
+    /* Fog only affects opaque/alpha-blended geometry.  Additive and
+     * modulate layers (glows, the blue spire flare) must NOT mix toward
+     * the fog colour or they turn into solid fog-coloured quads. */
+    shader->state.fogEnable = tr.viewDef.fogEnable &&
+        !(layer->flags & MODEL_GEO_UNFOGGED) &&
+        (layer->blendMode == BLEND_MODE_NONE ||
+         layer->blendMode == BLEND_MODE_ALPHAKEY ||
+         layer->blendMode == BLEND_MODE_BLEND);
+    return true;
+}
+
 static void MDLX_RenderGeoset(mdxModel_t const *model,
                              mdxGeoset_t const *geoset,
                              mdxMaterial_t const *material,
@@ -342,7 +375,6 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
                              bool blendedPass,
                              int drawLayer)
 {
-    bool force_two_sided = model && !model->cameras;
     modelProg_t *shader = mdlx.shader;
     vec4_t geosetColor;
 
@@ -367,49 +399,15 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
         if ((drawLayer >= 0 && layerID != (uint32_t)drawLayer) || MDLX_IsBlendedLayer(layer) != blendedPass) {
             continue;
         }
-        R_Call(glEnable, GL_DEPTH_TEST);
-        shader->state.alphaKey = 0;
-        if (force_two_sided) {
-            R_Call(glDisable, GL_CULL_FACE);
-        } else {
-            R_Call(glEnable, GL_CULL_FACE);
-            R_Call(glCullFace, GL_BACK);
-        }
-        R_Call(glDepthMask, GL_TRUE);
-        if (!MDLX_SetLayerBlend(layer, layerID))
+        if (!MDLX_ApplyLayerState(&MAKE(mdxLayerState_t, .shader = shader, .model = model, .layer = layer,
+                .layerID = layerID, .translucent = tint->w < 1.0f - EPSILON,
+                .unshaded = forceUnshaded || (layer->flags & MODEL_GEO_UNSHADED))))
             continue;
-        /* Instance tint alpha is presentation opacity, not authored material
-         * alpha. Opaque and alpha-key layers therefore need a real blend path
-         * when the caller supplies a translucent instance; multiplying the
-         * shader alpha alone would otherwise leave opaque layers fully opaque. */
-        if (tint->w < 1.0f - EPSILON &&
-            (layer->blendMode == BLEND_MODE_NONE ||
-             layer->blendMode == BLEND_MODE_ALPHAKEY)) {
-            shader->state.alphaKey = 0;
-            R_SetAlphaKeyState(false);
-            R_Call(glEnable, GL_BLEND);
-            R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            R_Call(glDepthMask, GL_FALSE);
-        }
-        MDLX_ApplyLayerFlags(layer);
-        bool unshaded = forceUnshaded || (layer->flags & MODEL_GEO_UNSHADED);
-        shader->state.unshaded = unshaded;
-        /* Fog only affects opaque/alpha-blended geometry.  Additive and
-         * modulate layers (glows, the blue spire flare) must NOT mix toward
-         * the fog colour or they turn into solid fog-coloured quads. */
-        {
-            bool layerFog = tr.viewDef.fogEnable &&
-                !(layer->flags & MODEL_GEO_UNFOGGED) &&
-                (layer->blendMode == BLEND_MODE_NONE ||
-                 layer->blendMode == BLEND_MODE_ALPHAKEY ||
-                 layer->blendMode == BLEND_MODE_BLEND);
-            shader->state.fogEnable = layerFog ? 1 : 0;
-        }
         alpha = MDLX_EvaluateLayerAlpha(model, material, layer, frame);
         if (alpha < EPSILON)
             continue;
         shader->state.layerAlpha = alpha;
-        MDLX_BindLayerTextureAnimation(model, layer, frame);
+        shader->state.uvMatrix = MDLX_LayerUVMatrix(model, layer, frame);
         uint32_t textureId = MDLX_EvaluateLayerTextureId(model, layer, frame);
         mdxTexture_t const *modeltex = &model->textures[textureId];
         texture_t const *texture = MDLX_GetTexture(model, team, textureId, modeltex->replaceableID, overrideTexture, overrideSlot);
@@ -431,8 +429,7 @@ static void MDLX_RenderGeoset(mdxModel_t const *model,
 /* Every geoset layer sets its draw state before submitting geometry. Restore
  * the shared MDX baseline once after the model's opaque and ordered alpha
  * submissions, instead of repeating five GL state calls after every geoset. */
-static void MDLX_ResetGeosetState(bool forceUnshaded) {
-    modelProg_t *shader = mdlx.shader;
+void MDLX_ResetGeosetState(modelProg_t *shader, bool forceUnshaded) {
     R_Call(glEnable, GL_DEPTH_TEST);
     R_Call(glEnable, GL_CULL_FACE);
     R_SetAlphaKeyState(false);
@@ -591,23 +588,27 @@ bool MDLX_TraceModel(renderEntity_t const *ent, line3_t const *line, vec3_t *int
     return hit;
 }
 
+/* The texture that replaceable texture slots resolve to for this entity, and the slot it replaces. */
+texture_t const *MDLX_EntitySkin(renderEntity_t const *entity, mdxModel_t const *model, uint32_t *slot) {
+    *slot = entity->skin_slot;
+    if (entity->skin) return entity->skin;
+    /* Cliff/cave meshes usually have an empty TEXS path for replacement ID 11.
+     * Resolve their map-specific image only when an explicit skin is absent. */
+    FOR_LOOP(i, model->num_textures) {
+        if (model->textures[i].replaceableID == 11) {
+            *slot = 11;
+            return R_W3CliffReplacementAt(entity->origin.x, entity->origin.y);
+        }
+    }
+    return NULL;
+}
+
 static void MDLX_RenderGeosets(renderEntity_t const *entity,
                                mdxModel_t const *model)
 {
     bool forceUnshaded = (entity->flags & RF_NO_LIGHTING) != 0;
-    texture_t const *skin = entity->skin;
-    uint32_t skin_slot = entity->skin_slot;
-    /* Cliff/cave meshes usually have an empty TEXS path for replacement ID 11.
-     * Resolve their map-specific image only when an explicit skin is absent. */
-    if (!skin) {
-        FOR_LOOP(i, model->num_textures) {
-            if (model->textures[i].replaceableID == 11) {
-                skin = R_W3CliffReplacementAt(entity->origin.x, entity->origin.y);
-                skin_slot = 11;
-                break;
-            }
-        }
-    }
+    uint32_t skin_slot;
+    texture_t const *skin = MDLX_EntitySkin(entity, model, &skin_slot);
     color32_t const color = (entity->tint_valid || entity->tint.a) ? entity->tint : COLOR32_WHITE;
     vec4_t const tint = {
         BYTE2FLOAT(color.r), BYTE2FLOAT(color.g),
@@ -634,7 +635,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
 
     if (layerCount == 0 ||
         !MDLX_RenderPhaseIncludesPass(tr.render_phase, true, translucent_instance)) {
-        MDLX_ResetGeosetState(forceUnshaded);
+        MDLX_ResetGeosetState(mdlx.shader, forceUnshaded);
         return;
     }
 
@@ -650,7 +651,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
                 MDLX_RenderGeoset(model, geoset, material, entity->team&TEAM_MASK, skin, skin_slot, forceUnshaded, entity->frame, &tint, true, -1);
             }
         }
-        MDLX_ResetGeosetState(forceUnshaded);
+        MDLX_ResetGeosetState(mdlx.shader, forceUnshaded);
         return;
     }
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
@@ -684,27 +685,7 @@ static void MDLX_RenderGeosets(renderEntity_t const *entity,
     if (drawOrder != stackDrawOrder) {
         ri.MemFree(drawOrder);
     }
-    MDLX_ResetGeosetState(forceUnshaded);
-}
-
-static int MDLX_CollectModelLights(mdxModel_t const *model,
-                                   mat4_t const *modelMatrix,
-                                   uint32_t frame,
-                                   rModelLight_t *lights,
-                                   int maxLights)
-{
-    int count = 0;
-
-    FOR_EACH_LIST(mdxLight_t, light, model->lights) {
-        rModelLight_t evaluated;
-        if (!MDLX_EvaluateLight(model, light, modelMatrix, frame, true, &evaluated))
-            continue;
-        if (count < maxLights)
-            lights[count] = evaluated;
-        count++;
-    }
-
-    return MIN(count, maxLights);
+    MDLX_ResetGeosetState(mdlx.shader, forceUnshaded);
 }
 
 static buffer_t ribbon_buf;
@@ -762,8 +743,8 @@ void MDLX_DrawRibbonVerts(mdxModel_t const *model, vertex_t *verts, uint32_t nve
         if (textureId >= (uint32_t)model->num_textures) continue;
         R_Call(glEnable, GL_DEPTH_TEST);
         R_Call(glDisable, GL_CULL_FACE);
-        shader->state.alphaKey = 0;
         if (!MDLX_SetLayerBlend(layer, layerID)) continue;
+        shader->state.alphaKey = layer->blendMode == BLEND_MODE_ALPHAKEY;
         MDLX_ApplyLayerFlags(layer);
         shader->state.unshaded = (layer->flags & MODEL_GEO_UNSHADED) ? 1 : 0;
         layerFog = tr.viewDef.fogEnable &&
@@ -879,23 +860,31 @@ void MDX_RenderModel(renderEntity_t const *entity,
 
     mdxAnimationTimeScope_t animation_time_scope;
     MDLX_PushEntityAnimationTime(entity, &animation_time_scope);
-    
+    mdxEntityDraw_t const draw = { .scene = scene_entity, .entity = entity, .model = model, .transform = transform };
+    if (MDLX_InstanceSubmit(&draw)) {
+        /* The instance's pose is bound in the solid pass; particles read it. Ribbons are never instanced. */
+        if (tr.render_phase != RENDER_PHASE_ALPHA)
+            MDLX_RenderParticleEmitters(entity, model, transform);
+        MDLX_PopEntityAnimationTime(&animation_time_scope);
+        return;
+    }
+
     modelProg_t *shader = mdlx.shader;
     mat3_t normalMatrix;
-    GLfloat const *viewProjectionMatrix =
-#ifdef USE_SHADOWMAPS
-        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v :
-#endif
-        tr.viewDef.viewProjectionMatrix.v;
     Matrix3_normal(&normalMatrix, transform);
 
     shader->state.model = *transform;
     shader->state.normalMatrix = normalMatrix;
     shader->state.unshaded = (entity->flags & RF_NO_LIGHTING) != 0;
 
-    /* uViewProjectionMatrix/uTextureMatrix/uLightMatrix/fog uniforms are the
+    /* uViewProjection/uTextureMatrix/uLightMatrix/fog uniforms are the
        same for every entity drawn within one R_DrawEntities pass (one view).
        Re-uploading them per-instance was pure overhead; skip when unchanged. */
+    GLfloat const *viewProjectionMatrix =
+#ifdef USE_SHADOWMAPS
+        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v :
+#endif
+        tr.viewDef.viewProjectionMatrix.v;
     static struct {
         GLfloat vp[16];
         mat4_t tex, light;
@@ -914,15 +903,8 @@ void MDX_RenderModel(renderEntity_t const *entity,
              || last.fogStart != tr.viewDef.fogStart
              || last.fogEnd != tr.viewDef.fogEnd));
     if (view_changed) {
-        memcpy(&shader->state.viewProjection, viewProjectionMatrix, (1) * sizeof(mat4_t));
-        shader->state.textureMatrix = tr.viewDef.textureMatrix;
-        shader->state.lightMatrix = tr.viewDef.lightMatrix;
-        shader->state.fogEnable = tr.viewDef.fogEnable ? 1 : 0;
+        MDLX_SetViewState(shader);
         shader->state.firstBoneLookupIndex = 0.0f;
-        if (tr.viewDef.fogEnable) {
-            shader->state.fogColor = (vec3_t){ tr.viewDef.fogColor.x, tr.viewDef.fogColor.y, tr.viewDef.fogColor.z };
-            shader->state.fogParams = (vec2_t){ tr.viewDef.fogStart, tr.viewDef.fogEnd };
-        }
         memcpy(last.vp, viewProjectionMatrix, sizeof(last.vp));
         last.tex = tr.viewDef.textureMatrix;
         last.light = tr.viewDef.lightMatrix;
@@ -932,15 +914,6 @@ void MDX_RenderModel(renderEntity_t const *entity,
         last.fogEnd = tr.viewDef.fogEnd;
         last_valid = true;
     }
-    modelLighting_t lighting = { 0 };
-    bool const portraitLighting = (entity->flags & RF_PORTRAIT_LIGHTING) != 0;
-    environLight_t const *environment = !portraitLighting && tr.viewDef.entityLight.valid
-        ? &tr.viewDef.entityLight
-        : (!portraitLighting && tr.viewDef.terrainLight.valid ? &tr.viewDef.terrainLight : NULL);
-    int numLights = 0;
-
-    if (environment && R_LightingFromEnviron(environment, &lighting))
-        numLights = lighting.count;
 
     /* Environment light is already on viewDef from R_SetupEnvironmentLighting.
      * Rebind this entity before evaluating its local lights or rendering. */
@@ -951,27 +924,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
         if (tr.render_phase == RENDER_PHASE_SOLID && MDLX_ModelHasAlphaWork(entity, model))
             MDLX_ViewPoseStore(scene_entity, model, transform, entity->frame, entity->oldframe);
     }
-    numLights += MDLX_CollectModelLights(model, transform, entity->frame,
-                                        &lighting.lights[numLights],
-                                        BZ_MODEL_LIGHT_MAX - numLights);
-    float ambient = numLights ? (portraitLighting ? 0.22f : 0.0f)
-                              : (portraitLighting ? 0.58f : 0.35f);
-    float directional = (entity->flags & RF_PORTRAIT_LIGHTING) ? 0.62f : 0.75f;
-    vec3_t lightDir = {
-        -tr.viewDef.lightMatrix.v[2],
-        -tr.viewDef.lightMatrix.v[6],
-        -tr.viewDef.lightMatrix.v[10],
-    };
-    rModelLight_t sun = {
-        .dir = lightDir,
-        .color = { directional, directional, directional },
-        .intensity = 1.0f,
-        .type = R_MODEL_LIGHT_DIRECT,
-    };
-    lighting.ambient = (vec3_t){ ambient, ambient, ambient };
-    lighting.count = numLights ? numLights : 1;
-    if (!numLights) lighting.lights[0] = sun;
-    R_SetModelLighting(shader, &lighting);
+    MDLX_SetLighting(shader, &draw);
 
     if (entity->flags & RF_NO_FOGOFWAR) {
         R_ActiveTexture(GL_TEXTURE2);
