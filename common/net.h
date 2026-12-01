@@ -12,7 +12,7 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 28 // v28 netchan fragments: a UDP packet over NETCHAN_DATAGRAM_SIZE goes in several pieces
+#define BZ_PROTOCOL_VERSION 29 // v29 LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply
 
 
 typedef struct entityState_s entityState_t;
@@ -128,6 +128,12 @@ void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t 
 #define BZ_MAPXFER_BURST    32                   // packets per request (about 38 KiB per round trip)
 #define BZ_MAPXFER_MAX_SIZE (128u << 20)         // largest map a joiner accepts (classic maps are at most 8 MiB)
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
+
+/* LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player gets svc_rejoin when it begins; a connect
+ * whose userinfo carries "\\game\\<id>\\rejoin\\<token>" and the same name takes that slot back mid-game. A refused
+ * connect is answered "client_reject <protocol> <attempt>\n<reason>". */
+#define BZ_REJOIN_MINUTES 10 // minutes; sv_rejoin_minutes default; long enough to restart the game or reboot a PC
+#define BZ_REJOIN_KEEP    8  // games the client remembers a token for in <home>/rejoin.txt
 
 void MSG_Write(sizeBuf_t *buf, void const *value, uint32_t size);
 void MSG_WriteByte(sizeBuf_t *buf, int value);

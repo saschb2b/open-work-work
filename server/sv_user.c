@@ -90,6 +90,7 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     cl->state = cs_spawned;
     cl->lastframe = (uint32_t)-1;
     ge->ClientBegin(cl->edict);
+    SV_RejoinBegin(cl);
 }
 
 /* The client could not decode a snapshot because it does not hold its delta base (Q2 sends -1 as its last frame).

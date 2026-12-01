@@ -1429,6 +1429,9 @@ void CL_ParseServerMessage(sizeBuf_t *msg) {
             case svc_console_print:
                 CL_ParseConsolePrint(msg);
                 break;
+            case svc_rejoin:
+                CL_ParseRejoin(msg);
+                break;
             case svc_fogofwar:
                 CL_ParseFogOfWar(msg);
                 break;

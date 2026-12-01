@@ -658,6 +658,7 @@ void Cvar_Init(void) {
     Cvar_GetD("sv_hostname",      "OpenWarcraft3",     CVAR_ARCHIVE, "server name shown in lobby browser");
     Cvar_GetD("sv_cheats",        "0",                 0,            "enable cheat commands on this server");
     Cvar_GetD("sv_rate",          "0",                 0,            "UDP client link in bytes/second; snapshots due while it drains are skipped; 0=unlimited");
+    Cvar_GetD("sv_rejoin_minutes", BZ_XSTR(BZ_REJOIN_MINUTES), CVAR_ARCHIVE, "minutes a LAN game holds a lost slot for a rejoin; 0=leave at once");
     Cvar_GetD("dedicated",        "0",                 0,            "dedicated server mode (no client)");
     Cvar_GetD("com_frame_limit",  "0",                 0,            "exit after N main-loop iterations; 0=disabled");
     Cvar_GetD("sv_lobby_waiting", "0",                 0,            "LAN lobby players still without the map (the host's Start stays disabled)");

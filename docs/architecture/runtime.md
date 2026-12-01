@@ -77,6 +77,9 @@ The load order in `Com_Init()` is:
 
 When neither a usable `$XDG_DATA_HOME` nor `$HOME` is available (portable/read-only deploy), `fs_homepath` is empty and steps 5–6 degrade to `<base>/<game>/config.cfg` and `<base>/<game>/autoexec.cfg`, so a `share/` tree copied beside the executable still works.
 
+LAN rejoin tokens live in `<fs_homepath>/rejoin.txt`: one tab-separated line per game (game id, token, host, name,
+map), newest first, at most eight games ([LAN rejoin](network.md#lan-rejoin-protocol-29)).
+
 Gameplay saves resolve under the same home directory: `$XDG_DATA_HOME/<game>/saves/<name>.sav` when set to an absolute path, otherwise `~/.local/share/<game>/saves/<name>.sav` on Unix; `%APPDATA%\<game>\saves\<name>.sav` on Windows; else `share/<game>/saves/`. See [Warcraft III Save/Load](../games/warcraft-3/save-load.md).
 
 After step 6, `map` and `connect` cvars are explicitly cleared, then re-populated from command-line arguments in steps 7–8.
@@ -219,6 +222,8 @@ All cvars registered in `Cvar_Init()`:
 | `com_frame_limit` | `"0"` | 0 | Exit after N frames; `0` means run forever |
 | `com_cmdfile` | `""` | 0 | Run this file's lines as console commands once, then delete it. Write a temporary file and rename it into place. This is how `tools/lan_pair.py` and agents drive a running game, native or under Wine |
 | `sv_lobby_waiting` | `"0"` | 0 | Set by the server: LAN lobby players still without the map; the host's Start stays disabled while it is above zero |
+| `sv_rejoin_minutes` | `"10"` | CVAR_ARCHIVE | Minutes a LAN game holds a lost player's slot for a rejoin before the map's leave rules apply; `0` gives the slot up at once ([LAN rejoin](network.md#lan-rejoin-protocol-29)) |
+| `cl_reject_reason` | `""` | 0 | Set by the client when a host refuses a rejoin; the main menu's disconnected box shows it once, then clears it |
 | `scr_showfps` | `"1"` | CVAR_ARCHIVE | Show FPS counter |
 | `skip_cutscene` | `"0"` | 0 | Skip cutscenes |
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |

@@ -86,6 +86,7 @@ enum svc_ops {
     svc_nop,                     // transport keepalive; no payload or presentation change
     svc_loading_screen,          // [long total] [long offset] [long size] [size bytes of zlib loading layout]
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
+    svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
 };
 
 // client to server
