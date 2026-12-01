@@ -1665,7 +1665,7 @@ edict_t *Waypoint_add(vec2_t const *spot) {
     if (!waypoint->route) waypoint->route = G_AllocRoute();
     waypoint->route->serial++;
     if (!waypoint->route->serial) waypoint->route->serial = 1;
-    level.waypoints.cursor = (level.waypoints.cursor + 1) % MAX_WAYPOINTS;
+    level.waypoints.cursor = (level.waypoints.cursor + 1) % level.waypoints.count;
     waypoint->s.origin.x = spot->x;
     waypoint->s.origin.y = spot->y;
     waypoint->route->field = 0;
@@ -1674,6 +1674,23 @@ edict_t *Waypoint_add(vec2_t const *spot) {
     waypoint->collision = 0;
     M_CheckGround(waypoint);
     return waypoint;
+}
+
+/* Spawn maps order whole waves to one point every few seconds; private waypoints for each unit wrapped the ring
+ * within one wave, and recycled slots sent attack-moving units to another order's destination. A waypoint at the
+ * identical spot shares its flow field anyway. Slots within the last quarter before recycling are not reused, so
+ * a shared waypoint always has most of the ring's lifetime ahead of it. Group moves keep private slot waypoints
+ * (their shared_goal is set), and those are never handed out here. */
+edict_t *Waypoint_addShared(vec2_t const *spot) {
+    G_InitWaypoints();
+    for (uint32_t age = 1; age <= level.waypoints.count * 3 / 4; age++) {
+        uint32_t const slot = (level.waypoints.cursor + level.waypoints.count - age) % level.waypoints.count;
+        edict_t *waypoint = g_edicts + level.waypoints.base + slot;
+        if (waypoint->route && !waypoint->route->shared_goal && waypoint->route->serial &&
+            waypoint->s.origin.x == spot->x && waypoint->s.origin.y == spot->y)
+            return waypoint;
+    }
+    return Waypoint_add(spot);
 }
 
 static int move_harvest_path_debug_level(void) {

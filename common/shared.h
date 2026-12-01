@@ -279,7 +279,8 @@ enum {
 #define MAX_STATS 32
 
 #define MAX_GAME_ENTITIES 16000
-#define MAX_PACKET_ENTITIES 1024 // per-frame packet snapshot budget
+#define MAX_PACKET_ENTITIES 2048 // per-frame packet snapshot budget; a full snapshot of this many stays under MAX_MSGLEN
+#define SNAPSHOT_RING_ENTITIES_PER_CLIENT 1024 // server entity ring per client slot and frame; larger frames share it
 #define MAX_CLIENTS 24
 #define MAX_MODELS 512 // campaign maps can reference more than 255 distinct models
 #define MAX_FONTSTYLES 256

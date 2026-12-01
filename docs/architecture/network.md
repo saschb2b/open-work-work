@@ -85,7 +85,8 @@ LAN lobby is hosted, the server socket opens on `game_port`, defaulting to
 
 UDP datagrams are sent raw, matching Quake 2.  An out-of-band packet begins
 with the normal `-1` message marker in the payload; there is no extra network
-length prefix.
+length prefix. A sequenced packet larger than `NETCHAN_DATAGRAM_SIZE` (1400 bytes) leaves as several datagrams; see
+[Netchan fragments](#netchan-fragments-protocol-28).
 
 ## Initialisation
 
@@ -176,9 +177,9 @@ it overflowed). The rest of this section applies to `NA_IP`.
 
 - **Header.** Every in-game datagram starts with two 32-bit words: its own sequence number, whose top bit says the packet
   carries the reliable message, and the highest sequence it has received from the peer, whose top bit is the parity of the
-  reliable messages received. `Netchan_Process` drops stale, duplicated or overtaken packets, and acknowledgements for packets
-  never sent, so the game never parses the same unreliable data twice or out of order. Out-of-band packets (`-1` marker) are
-  untouched.
+  reliable messages received. Bit 30 of the sequence word marks a fragment (protocol 28, below). `Netchan_Process` drops
+  stale, duplicated or overtaken packets, and acknowledgements for packets never sent, so the game never parses the same
+  unreliable data twice or out of order. Out-of-band packets (`-1` marker) are untouched.
 - **Sessions.** Every `client_connect` starts a new netchan session on both ends: the server rebuilds or resets the slot
   (`SV_Map` -> `SV_RestoreLobbyClients` when a lobby starts its game, `SV_DirectConnect` for a repeated connect from the same
   address, which also forgets the old session's delta bases via `SV_ResetDeltaBase`), and the client resets in
@@ -196,7 +197,9 @@ it overflowed). The rest of this section applies to `NA_IP`.
 - **Datagram budget.** A startup reply plus whatever reliable message the same packet may carry (a new batch, or a resend of
   the one in flight) plus the 8-byte header stays within `BZ_SIGNON_SIZE`: `SV_SignonLimit` subtracts the pending reliable
   bytes from `SV_DatagramLimit`, and `SV_QueueConfigString` bounds a batch by `SV_DatagramLimit`
-  (`server_net.udp_signon_reply_and_reliable_stream_fit_one_datagram`). In-game snapshots are not bounded by it.
+  (`server_net.udp_signon_reply_and_reliable_stream_fit_one_datagram`). `BZ_SIGNON_SIZE` is `NETCHAN_DATAGRAM_SIZE`, so a
+  startup page is one unfragmented datagram and a lost one costs one page. In-game snapshots are not bounded by it: one
+  that is larger goes as fragments.
 - **Acknowledgements.** A peer that received data answers with at least a bare header-only packet. A bare acknowledge is never
   acknowledged back.
 - **Deltas against what the client holds.** After sending, the server records which snapshot the packet carried, only if
@@ -228,6 +231,65 @@ Tests: `netchan.*` and `server_net.udp_deltas_use_acknowledged_frames_and_config
 the `client_frames.*` suite, and the `stress_net.*` suite (`make test-stress`):
 a 33.6 kbps link with latency, jitter that reorders packets and 8% loss, asserting every delta base is a frame the client
 holds and every unit name arrives.
+
+## Netchan fragments (protocol 28)
+
+A full snapshot of a LAN game with hundreds of visible units (spawn maps such as Footmen Frenzy) is 60-90 KB. It
+used to leave as one UDP datagram. Above the MTU the IP layer split it, so one lost piece lost the snapshot; above
+65,507 bytes (about 9 KB on macOS) `sendto` refused it with `EMSGSIZE`. The frame was still recorded as sent, the
+client never acknowledged it, the next snapshot was full again, and the joined player froze. Now any sequenced
+(`NA_IP`) packet up to `MAX_MSGLEN` travels as datagrams of at most `NETCHAN_DATAGRAM_SIZE` (1400) bytes, like Quake 3.
+
+A packet of up to 1400 bytes (header included) goes whole, exactly as in protocol 27. A larger one goes as fragments,
+sent back to back by `Netchan_SendDatagrams` from `Netchan_Transmit`. Each fragment is 16 bytes of header, then payload:
+
+| Bytes | Field |
+|---|---|
+| 0-3 | sequence word: the packet's sequence, bit 31 reliable as before, bit 30 `NETCHAN_FRAGMENT_BIT` |
+| 4-7 | acknowledge word, as before |
+| 8-11 | u32 offset of this fragment in the payload (the packet without its 8-byte header) |
+| 12-15 | u32 size of the whole payload |
+| 16- | `NETCHAN_FRAGMENT_SIZE` (1384) payload bytes; the last fragment carries the rest |
+
+The payload is what `Netchan_BuildPacket` built: the reliable message, if any, then the unreliable message. Words are
+little-endian, like every `MSG_WriteLong`. A payload of an exact multiple of 1384 bytes needs no empty trailer.
+
+- **Reassembly.** `Netchan_Process` checks the sequence and acknowledgement as for any packet, then hands a fragment
+  to `Netchan_Reassemble`. It keeps one packet in `netchan.fragments`, with a bit per fragment received, so fragments
+  may arrive in any order and a repeated one is not counted twice. A fragment of a newer packet drops the partial one;
+  a fragment of an older packet is ignored. A fragment whose offset is not a multiple of 1384, whose length does not
+  match its offset, or whose total disagrees with the packet's other fragments is logged and dropped. When the last
+  missing fragment arrives, the whole packet is copied into the caller's buffer behind its header and processed like
+  an unfragmented one: only then do the sequence, the acknowledgement and the reliable bit count. `Netchan_Reset`
+  forgets a partial packet, because the next session's sequences start at 1 again. The reassembly buffer is
+  `MAX_MSGLEN` inside every `struct netchan`, so the 24 server slots grow by 6 MiB of zeroed static memory.
+- **Loss.** Losing one fragment loses its packet, like losing a whole packet before. The unreliable message is not
+  resent: the next snapshot deltas against what the client acknowledged. A reliable message is resent when a later
+  packet is acknowledged without it. A reliable message rides in the same packet as the snapshot, so on a lossy link
+  it arrives only with a snapshot whose every fragment arrived; LAN loss is low enough for this not to matter.
+- **Failed sends.** `NET_SendPacket` returns whether the transport took the packet (a closed socket, `sendto` failing,
+  an unroutable address; each is logged; a test packet hook always takes it). When any datagram of a packet fails,
+  `Netchan_Transmit` logs "packet N to ADDRESS not sent" and clears `netchan.unreliable_sequence`, so
+  `SV_WriteFrameToClient` does not record the snapshot in `client->sent_frames` and it can never become a delta base.
+- **Socket buffers.** `NET_UDPSocket` asks for `BZ_UDP_SOCKET_BUFFER` (1 MiB) send and receive buffers, so the fragments
+  of a full snapshot wait in the socket until the next `NET_GetPacket` loop. Windows' default is 64 KiB; Linux clamps the
+  request to `net.core.rmem_max`/`wmem_max` (doubled), about 416 KiB by default.
+- **Not fragmented.** Loopback carries any size in its ring buffer, and EOS already splits packets in
+  `Online_Send`/`Online_ReadFragment` and delivers them reliably and in order; neither is sequenced. Out-of-band packets
+  are sent as they are; the map transfer keeps its chunks at `BZ_MAPXFER_CHUNK`.
+
+Tests in `games/warcraft-3/tests/test_server_net.c`: `netchan.large_packet_goes_as_small_fragments_and_reassembles_exactly`
+(100 KB in 74 datagrams of at most 1400 bytes, byte-exact), `netchan.lost_fragment_drops_only_its_packet`,
+`netchan.reordered_and_duplicated_fragments_reassemble_once`, `netchan.packets_around_the_datagram_size` (1400 bytes
+whole, 1401 as two fragments, two full fragments without a trailer), `netchan.fragments_cross_a_real_udp_socket` (the
+same 100 KB through `NET_SendUDPPacket` on 127.0.0.1; without fragments `sendto` fails with `EMSGSIZE`),
+`netchan.snapshot_is_never_dropped_for_the_reliable_stream` (a 250 KiB snapshot and a 12 KiB reliable message, both
+fragmented), and `server_net.unsent_frame_is_not_recorded_as_a_delta_base`.
+
+The `stress_net` modem link now drops single fragments, so a big snapshot arrives only if all its fragments do: in
+`stress_net.mass_spawn_deltas_stay_decodable_over_lossy_modem` (900 units, 8% loss per datagram) 9 snapshots arrive
+in 90 s instead of 23. The old figure let a snapshot larger than the MTU be lost or kept as one piece; a real IP path
+splits it too, and drops it when any piece is lost.
 
 ## Cinematic filter player state (protocol 23)
 
@@ -309,7 +371,9 @@ The September 10 reproduction used two macOS processes and `Maps/(2)PlunderIsle.
 after 10,034 ms without server traffic. The remote configstring reply was 25,395 bytes and failed `sendto`
 with `EMSGSIZE` (40); paging exposed 10,772 bytes of queued initial-table updates already included in that reply. A subsequent remote-only
 world-registration crash resolved to `G_WorldReadFile` calling an uninitialized game import. A listen server
-masks that boundary error because it initializes the game module before client registration.
+masks that boundary error because it initializes the game module before client registration. Since protocol 28 no
+sequenced packet is sent as one oversized datagram ([netchan fragments](#netchan-fragments-protocol-28)); the paging
+still matters, because a startup page that fits one datagram is lost or delivered whole.
 
 An instrumented two-process audit of the same ROC map measured the complete configstring reply's table
 at 14,612 bytes, including each entry's opcode, index and string terminator (excluding the early binary loading slots):

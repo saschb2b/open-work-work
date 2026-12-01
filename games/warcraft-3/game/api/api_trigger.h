@@ -69,6 +69,10 @@ uint32_t DestroyTrigger(jass_t *j) {
      * registration and disables automatic dispatch without freeing the trigger
      * object underneath a currently executing condition or action. */
     whichTrigger->disabled = true;
+    if (!whichTrigger->destroyed) {
+        whichTrigger->destroyed = true;
+        whichTrigger->destroyed_at = level.time;
+    }
     FOR_LOOP(i, MAX_EVENTS) {
         event_t *event = &level.events.handlers[i];
         if (event->inuse && event->trigger == whichTrigger) G_RetireEvent(event);
@@ -223,7 +227,8 @@ uint32_t TriggerRegisterTimerEvent(jass_t *j) {
     event_t *evt;
     if (!whichTrigger || !(timer = G_AllocJassTimer())) return jass_pushnullhandle(j, "event");
     G_TimerStart(timer, (uint32_t)(MAX(0.0f, timeout) * 1000.0f), periodic, NULL);
-    evt = G_MakeEvent(EVENT_GAME_TIMER_EXPIRED); evt->trigger = whichTrigger; evt->timer = timer;
+    if (!(evt = G_MakeEvent(EVENT_GAME_TIMER_EXPIRED))) return jass_pushnullhandle(j, "event");
+    evt->trigger = whichTrigger; evt->timer = timer;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_TIMER_EXPIRED, NULL, "timer");
     return jass_pushlighthandle(j, evt, "event");
 }
@@ -232,7 +237,8 @@ uint32_t TriggerRegisterTimerExpireEvent(jass_t *j) {
     gtimer_t *timer = jass_checkhandle(j, 2, "timer");
     event_t *evt;
     if (!whichTrigger || !timer) return jass_pushnullhandle(j, "event");
-    evt = G_MakeEvent(EVENT_GAME_TIMER_EXPIRED); evt->trigger = whichTrigger; evt->timer = timer;
+    if (!(evt = G_MakeEvent(EVENT_GAME_TIMER_EXPIRED))) return jass_pushnullhandle(j, "event");
+    evt->trigger = whichTrigger; evt->timer = timer;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_GAME_TIMER_EXPIRED, NULL, "timer-expire");
     return jass_pushlighthandle(j, evt, "event");
 }
@@ -242,6 +248,7 @@ uint32_t TriggerRegisterGameStateEvent(jass_t *j) {
     uint32_t *opcode = jass_checkhandle(j, 3, "limitop");
     float limitval = jass_checknumber(j, 4);
     event_t *evt = G_MakeEvent(EVENT_GAME_STATE_LIMIT);
+    if (!evt) return jass_pushnullhandle(j, "event");
     evt->trigger = whichTrigger;
     evt->state = whichState ? *whichState : 0;
     evt->limitop = opcode ? *opcode : 0;
@@ -331,6 +338,7 @@ uint32_t TriggerRegisterPlayerEvent(jass_t *j) {
     EVENTTYPE *whichPlayerEvent = jass_checkhandle(j, 3, "playerevent");
     if (!whichTrigger || !whichPlayer || !whichPlayerEvent) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(*whichPlayerEvent);
+    if (!evt) return jass_pushnullhandle(j, "event");
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
     QuestPeonStageLogRegistration(whichTrigger, *whichPlayerEvent, evt->subject, "player");
@@ -346,6 +354,7 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
     //handle_t filter = jass_checkhandle(j, 4, "boolexpr");
     if (!whichTrigger || !whichPlayer || !whichPlayerUnitEvent) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(*whichPlayerUnitEvent);
+    if (!evt) return jass_pushnullhandle(j, "event");
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
     QuestPeonStageLogRegistration(whichTrigger, *whichPlayerUnitEvent, evt->subject, "player-unit");
@@ -407,6 +416,7 @@ uint32_t TriggerRegisterDeathEvent(jass_t *j) {
     edict_t *whichWidget = jass_checkhandle(j, 2, "widget");
     if (!whichTrigger || !whichWidget) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(EVENT_UNIT_DEATH);
+    if (!evt) return jass_pushnullhandle(j, "event");
     G_SetEventSubject(evt, whichWidget);
     evt->trigger = whichTrigger;
     QuestPeonStageLogRegistration(whichTrigger, EVENT_UNIT_DEATH, evt->subject, "death");
@@ -446,6 +456,7 @@ uint32_t TriggerRegisterUnitEvent(jass_t *j) {
         return jass_pushnullhandle(j, "event");
     }
     event_t *evt = G_MakeEvent(*whichEvent);
+    if (!evt) return jass_pushnullhandle(j, "event");
     G_SetEventSubject(evt, whichUnit);
     evt->trigger = whichTrigger;
     QuestPeonStageLogRegistration(whichTrigger, *whichEvent, evt->subject, "unit");
@@ -477,6 +488,7 @@ uint32_t TriggerRegisterUnitInRange(jass_t *j) {
         return jass_pushnullhandle(j, "event");
     }
     event_t *evt = G_MakeEvent(EVENT_UNIT_IN_RANGE);
+    if (!evt) return jass_pushnullhandle(j, "event");
     G_SetEventSubject(evt, whichUnit);
     evt->trigger = whichTrigger;
     evt->range = range;

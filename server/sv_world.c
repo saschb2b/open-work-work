@@ -1,27 +1,23 @@
 #include "server.h"
 
-#define AREA_DEPTH 6
-#define AREA_NODES 128
+/* The area index is a loose uniform grid. An entity is filed in the cell that holds its centre; a query widens its
+ * box by AREA_LOOSE so neighbours whose bounds reach in are still visited. Entities wider than that (big doodads,
+ * some buildings) go in one oversized list that every query scans. Dense fights used to walk hundreds of candidates
+ * per query in the old 64-leaf tree, and everything crossing a split plane sat in an inner node every query visited:
+ * 21% of all CPU with 1,700 units in a spawn map (docs/games/warcraft-3/performance.md). */
+#define AREA_CELL 128.0f          /* world units per cell */
+#define AREA_LOOSE AREA_CELL      /* largest half-extent filed by centre */
+#define AREA_MAX_CELLS_PER_AXIS 1024
 
 #define STRUCT_FROM_LINK(l,t,m) ((t *)((uint8_t *)l - (long long)&(((t *)0)->m)))
 #define EDICT_FROM_AREA(l) STRUCT_FROM_LINK(l,edict_t,area)
-#define GET_AXIS(vec, axis) (*((float const *)(vec)+axis))
-#define SET_AXIS(vec, axis, value) (*((float *)(vec)+axis))=value
 
-KNOWN_AS(areanode_s, areaNode_t);
-
-struct areanode_s {
-    uint32_t axis;  // -1 = leaf node
-    uint32_t depth; // for debug
+static struct {
     box2_t bounds;
-    float dist;
-    struct areanode_s *children[2];
-//    link_t trigger_edicts;
-    link_t solid_edicts;
-};
-
-static areaNode_t sv_areanodes[AREA_NODES];
-static uint32_t sv_numareanodes;
+    int32_t width, height;
+    link_t *cells;      /* width * height list heads */
+    link_t oversized;
+} sv_grid;
 
 /* Optional inspection counters. No global scans or logs on ordinary builds.
  * The server already publishes Link/Unlink immediately; measure redundant
@@ -52,40 +48,37 @@ void InsertLinkBefore (link_t *l, link_t *before) {
     l->next->prev = l;
 }
 
-areaNode_t *SV_CreateAreaNode(uint32_t depth, vec2_t const *mins, vec2_t const *maxs) {
-    areaNode_t *anode = &sv_areanodes[sv_numareanodes++];
-    vec2_t size = Vector2_sub(maxs, mins);
-    vec2_t mins1 = *mins, mins2 = *mins, maxs1 = *maxs, maxs2 = *maxs;
+static int32_t SV_GridColumn(float x) {
+    int32_t const column = (int32_t)floorf((x - sv_grid.bounds.min.x) / AREA_CELL);
+    return column < 0 ? 0 : column >= sv_grid.width ? sv_grid.width - 1 : column;
+}
 
-    ClearLink (&anode->solid_edicts);
- 
-    anode->bounds = MAKE(box2_t, *mins, *maxs);
-    anode->depth = depth;
-
-    if (depth == AREA_DEPTH) {
-        anode->axis = -1;
-        anode->children[0] = anode->children[1] = NULL;
-        return anode;
-    }
-        
-    anode->axis = size.x < size.y;
-    anode->dist = 0.5 * (GET_AXIS(maxs, anode->axis) + GET_AXIS(mins, anode->axis));
-    
-    SET_AXIS(&maxs1, anode->axis, anode->dist);
-    SET_AXIS(&mins2, anode->axis, anode->dist);
-
-    anode->children[0] = SV_CreateAreaNode(depth+1, &mins2, &maxs2);
-    anode->children[1] = SV_CreateAreaNode(depth+1, &mins1, &maxs1);
-    
-    return anode;
+static int32_t SV_GridRow(float y) {
+    int32_t const row = (int32_t)floorf((y - sv_grid.bounds.min.y) / AREA_CELL);
+    return row < 0 ? 0 : row >= sv_grid.height ? sv_grid.height - 1 : row;
 }
 
 void SV_ClearWorld(void) {
-    memset(sv_areanodes, 0, sizeof(sv_areanodes));
-    sv_numareanodes = 0;
+    box2_t const bounds = ge->GetWorldBounds();
+    float const w = MAX(AREA_CELL, bounds.max.x - bounds.min.x), h = MAX(AREA_CELL, bounds.max.y - bounds.min.y);
+    int32_t const width = MIN(AREA_MAX_CELLS_PER_AXIS, (int32_t)ceilf(w / AREA_CELL) + 1);
+    int32_t const height = MIN(AREA_MAX_CELLS_PER_AXIS, (int32_t)ceilf(h / AREA_CELL) + 1);
+
     SV_ResetSpatialProfile();
-    box2_t bounds = ge->GetWorldBounds();
-    SV_CreateAreaNode(0, &bounds.min, &bounds.max);
+    /* Forget every membership first: the cell array may be reallocated below, and a stale link must never be
+     * followed into it (SV_LinkEntity's reciprocal check reads prev->next). */
+    if (ge && ge->edicts)
+        for (int i = 0; i < ge->max_edicts; i++) EDICT_NUM(i)->area.prev = EDICT_NUM(i)->area.next = NULL;
+    if (!sv_grid.cells || sv_grid.width * sv_grid.height < width * height) {
+        free(sv_grid.cells);
+        sv_grid.cells = malloc(sizeof(*sv_grid.cells) * (size_t)width * (size_t)height);
+        if (!sv_grid.cells) Com_Error(ERR_FATAL, "SV_ClearWorld: out of memory for a %dx%d area grid", width, height);
+    }
+    sv_grid.bounds = bounds;
+    sv_grid.width = width;
+    sv_grid.height = height;
+    for (int32_t i = 0; i < width * height; i++) ClearLink(&sv_grid.cells[i]);
+    ClearLink(&sv_grid.oversized);
 }
 
 void SV_UnlinkEntity(edict_t *ent) {
@@ -124,22 +117,21 @@ void SV_LinkEntity(edict_t *ent) {
     }
     SV_SPATIAL_COUNT(rebuilt_links);
     SV_UnlinkEntity(ent);
-    ent->areanum = 0;
     ent->bounds = bounds;
-
-    areaNode_t *node = sv_areanodes;
-    while (1) {
-        if (node->axis == -1)
-            break;
-        if (GET_AXIS(&ent->bounds.min, node->axis) > node->dist)
-            node = node->children[0];
-        else if (GET_AXIS(&ent->bounds.max, node->axis) < node->dist)
-            node = node->children[1];
-        else
-            break; // crosses the node
+    if (!sv_grid.cells) return; /* no map loaded */
+    if (size.x > AREA_LOOSE) {
+        ent->areanum = (uint32_t)-1;
+        ent->areabounds = sv_grid.bounds;
+        InsertLinkBefore(&ent->area, &sv_grid.oversized);
+        return;
     }
-    InsertLinkBefore(&ent->area, &node->solid_edicts);
-    ent->areabounds = node->bounds;
+    {
+        int32_t const column = SV_GridColumn(ent->s.origin2.x), row = SV_GridRow(ent->s.origin2.y);
+        vec2_t const min = { sv_grid.bounds.min.x + column * AREA_CELL, sv_grid.bounds.min.y + row * AREA_CELL };
+        ent->areanum = (uint32_t)(row * sv_grid.width + column);
+        ent->areabounds = MAKE(box2_t, min, { min.x + AREA_CELL, min.y + AREA_CELL });
+        InsertLinkBefore(&ent->area, &sv_grid.cells[ent->areanum]);
+    }
 }
 
 typedef struct {
@@ -150,38 +142,24 @@ typedef struct {
     bool (*pred)(edict_t const *);
 } areaworker_t;
 
-void SV_AreaEdicts_r(areaNode_t const *node, areaworker_t *worker) {
-    link_t const *start = &node->solid_edicts;
-    
+/* False once the list is full. */
+static bool SV_AreaCollect(link_t const *start, areaworker_t *worker) {
     for (link_t const *l = start->next; l != start; l = l->next) {
         edict_t *check = EDICT_FROM_AREA(l);
         SV_SPATIAL_COUNT(area_candidates);
-
         if (   check->bounds.min.x > worker->bounds.max.x
             || check->bounds.min.y > worker->bounds.max.y
             || check->bounds.max.x < worker->bounds.min.x
             || check->bounds.max.y < worker->bounds.min.y)
             continue; // not touching
-
+        if (worker->pred && !worker->pred(check)) continue;
         if (worker->count == worker->maxcount) {
             fprintf(stdout, "SV_AreaEdicts: MAXCOUNT\n");
-            return;
+            return false;
         }
-
-        if (!worker->pred || worker->pred(check)) {
-            worker->list[worker->count++] = check;
-        }
+        worker->list[worker->count++] = check;
     }
-
-    if (node->axis == -1)
-        return; // terminal node
-
-    // recurse down both sides
-    if (GET_AXIS(&worker->bounds.max, node->axis) > node->dist)
-        SV_AreaEdicts_r(node->children[0], worker);
-    
-    if (GET_AXIS(&worker->bounds.min, node->axis) < node->dist)
-        SV_AreaEdicts_r(node->children[1], worker);
+    return true;
 }
 
 uint32_t SV_AreaEdicts(box2_t const *area, edict_t * *list, uint32_t maxcount, bool (*pred)(edict_t const *)) {
@@ -193,6 +171,13 @@ uint32_t SV_AreaEdicts(box2_t const *area, edict_t * *list, uint32_t maxcount, b
         .maxcount = maxcount,
         .pred = pred,
     };
-    SV_AreaEdicts_r(sv_areanodes, &w);
+    if (!sv_grid.cells || !SV_AreaCollect(&sv_grid.oversized, &w)) return w.count;
+    {
+        int32_t const x0 = SV_GridColumn(area->min.x - AREA_LOOSE), x1 = SV_GridColumn(area->max.x + AREA_LOOSE);
+        int32_t const y0 = SV_GridRow(area->min.y - AREA_LOOSE), y1 = SV_GridRow(area->max.y + AREA_LOOSE);
+        for (int32_t y = y0; y <= y1; y++)
+            for (int32_t x = x0; x <= x1; x++)
+                if (!SV_AreaCollect(&sv_grid.cells[y * sv_grid.width + x], &w)) return w.count;
+    }
     return w.count;
 }

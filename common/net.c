@@ -54,6 +54,9 @@ typedef socklen_t net_socklen_t;
 
 #define BZ_LOOPBACK_LIMIT (8 * 1024 * 1024) // bytes per direction; preserves the existing maximum queued burst
 #define BZ_LOOPBACK_MIN MAX_MSGLEN // bytes; one maximum packet of initial storage, grown with its length prefix
+/* UDP send and receive buffers hold the fragments of a few largest packets, sent back to back, until the next read.
+ * Windows defaults to 64 KiB, less than one full 90 KB snapshot; Linux clamps the request to net.core.[rw]mem_max. */
+#define BZ_UDP_SOCKET_BUFFER (4 * MAX_MSGLEN) // bytes; fragment bursts between reads (Windows' default is 64 KiB)
 
 /* ---------------------------------------------------------------------------
  * Loopback ring buffers
@@ -81,13 +84,13 @@ static void NET_UnlockLoopback(struct loopback *buf) {
     atomic_flag_clear_explicit(&buf->lock, memory_order_release);
 }
 
-static void NET_SendLoopPacket(NETSOURCE netsrc, int length, void const *data) {
+static bool NET_SendLoopPacket(NETSOURCE netsrc, int length, void const *data) {
     struct loopback *buf = &loopbufs[netsrc];
     NET_LockLoopback(buf);
     if (length <= 0 || length > BZ_LOOPBACK_LIMIT - (int)sizeof(uint32_t)) {
         fprintf(stderr, "NET_SendLoopPacket: bad packet length %d\n", length);
         NET_UnlockLoopback(buf);
-        return;
+        return false;
     }
     uint32_t packet_size = length + sizeof(uint32_t), used = buf->write - buf->read;
     if (used + packet_size > BZ_LOOPBACK_LIMIT) {
@@ -102,7 +105,7 @@ static void NET_SendLoopPacket(NETSOURCE netsrc, int length, void const *data) {
         if (!data) {
             fprintf(stderr, "NET_SendLoopPacket: could not grow queue to %u bytes\n", cap);
             NET_UnlockLoopback(buf);
-            return;
+            return false;
         }
         /* Keep wrapped pending packets in order; the old fixed queues touched 16 MiB at startup. */
         FOR_LOOP(i, used) data[i] = buf->data[(buf->read + i) % ARRAY_COUNT(buf->data)];
@@ -117,6 +120,7 @@ static void NET_SendLoopPacket(NETSOURCE netsrc, int length, void const *data) {
         buf->data[(buf->write++) % ARRAY_COUNT(buf->data)] = ((char const *)data)[i];
     }
     NET_UnlockLoopback(buf);
+    return true;
 }
 
 /* Discard everything queued for netsrc to read, e.g. a dead session's datagrams. */
@@ -203,6 +207,10 @@ static net_socket_t NET_UDPSocket(unsigned short port) {
     }
 
     setsockopt(newsocket, SOL_SOCKET, SO_BROADCAST, (char const *)&flag, sizeof(flag));
+    int const buffer = BZ_UDP_SOCKET_BUFFER;
+    if (setsockopt(newsocket, SOL_SOCKET, SO_RCVBUF, (char const *)&buffer, sizeof(buffer)) == SOCKET_ERROR ||
+        setsockopt(newsocket, SOL_SOCKET, SO_SNDBUF, (char const *)&buffer, sizeof(buffer)) == SOCKET_ERROR)
+        fprintf(stderr, "NET_UDPSocket: could not set %d-byte socket buffers: %d\n", buffer, NET_SocketError());
 
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
@@ -262,7 +270,7 @@ static void NET_OpenIP(NETSOURCE netsrc) {
     }
 }
 
-static void NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
+static bool NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
     net_socket_t sock = udp_sockets[netsrc];
 
     if (sock == NET_INVALID_SOCKET) {
@@ -270,11 +278,11 @@ static void NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, ne
                 "NET_SendUDPPacket: %s socket is closed, dropping packet to %s\n",
                 NET_SourceName(netsrc),
                 NET_AdrToString(&to));
-        return;
+        return false;
     }
     if (length <= 0 || length > MAX_MSGLEN) {
         fprintf(stderr, "NET_SendUDPPacket: bad packet length %d\n", length);
-        return;
+        return false;
     }
 
     struct sockaddr_in addr;
@@ -293,7 +301,9 @@ static void NET_SendUDPPacket(NETSOURCE netsrc, int length, void const *data, ne
                 "NET_SendUDPPacket: sendto %s failed: %d\n",
                 NET_AdrToString(&to),
                 NET_SocketError());
+        return false;
     }
+    return true;
 }
 
 static int NET_GetUDPPacket(NETSOURCE netsrc, netadr_t *from, sizeBuf_t *msg) {
@@ -485,24 +495,24 @@ void NET_SetPacketHook(void (*hook)(NETSOURCE netsrc, int length, void const *da
     net_packet_hook = hook;
 }
 
-void NET_SendPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
+bool NET_SendPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
     if (net_packet_hook) {
         net_packet_hook(netsrc, length, data, to);
-        return;
+        return true;
     }
     switch (to.type) {
     case NA_LOOPBACK:
-        NET_SendLoopPacket(netsrc, length, data);
-        break;
+        return NET_SendLoopPacket(netsrc, length, data);
     case NA_EOS:
+        /* EOS logs its own failures; its channels are not sequenced, so no delta base depends on the answer. */
         Online_Send(netsrc, length, data, &to);
-        break;
+        return true;
     case NA_IP:
     case NA_BROADCAST:
-        NET_SendUDPPacket(netsrc, length, data, to);
-        break;
+        return NET_SendUDPPacket(netsrc, length, data, to);
     default:
-        break;
+        fprintf(stderr, "NET_SendPacket: no transport for address type %d\n", (int)to.type);
+        return false;
     }
 }
 
@@ -533,10 +543,9 @@ void Netchan_Reset(struct netchan *netchan) {
     netchan->last_reliable_sequence = netchan->unreliable_sequence = netchan->dropped = 0;
     netchan->reliable_sequence = netchan->incoming_reliable_sequence = netchan->incoming_reliable_acknowledged = 0;
     netchan->ack_owed = false;
+    netchan->fragments.sequence = 0; // the new session's sequences start again at 1
     if (netchan->reliable.data) SZ_Clear(&netchan->reliable);
 }
-
-#define NETCHAN_RELIABLE_BIT (1u << 31)
 
 /* Assemble the next datagram for this channel into out. Returns its size, or 0 when there is nothing to send.
  * The unreliable message is never dropped to make room for the reliable stream: when both do not fit, the reliable
@@ -579,7 +588,7 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
     }
     if (!reliable_length && !netchan->message.cursize && !netchan->ack_owed) return 0;
 
-    MSG_WriteLong(&send, (int)((++netchan->outgoing_sequence & ~NETCHAN_RELIABLE_BIT) | (reliable_length ? NETCHAN_RELIABLE_BIT : 0)));
+    MSG_WriteLong(&send, (int)((++netchan->outgoing_sequence & (NETCHAN_FRAGMENT_BIT - 1)) | (reliable_length ? NETCHAN_RELIABLE_BIT : 0)));
     MSG_WriteLong(&send, (int)((netchan->incoming_sequence & ~NETCHAN_RELIABLE_BIT) |
                                ((uint32_t)netchan->incoming_reliable_sequence << 31)));
     if (reliable_length) {
@@ -595,31 +604,97 @@ uint32_t Netchan_BuildPacket(struct netchan *netchan, uint8_t *out, uint32_t out
     return send.cursize;
 }
 
+/* Put one packet from Netchan_BuildPacket on the wire; returns the bytes sent, 0 when a datagram could not be sent.
+ * A sequenced packet larger than NETCHAN_DATAGRAM_SIZE goes as fragments, back to back: each repeats the header with
+ * NETCHAN_FRAGMENT_BIT set, then u32 offset and u32 size of the whole payload, then up to NETCHAN_FRAGMENT_SIZE
+ * payload bytes. It used to go as one datagram, which IP split above the MTU (one lost piece lost it all) and sendto
+ * refused above 64 KiB (9 KiB on macOS), so the full snapshot of a big LAN game never arrived. */
+static uint32_t Netchan_SendDatagrams(NETSOURCE netsrc, struct netchan *chan, sizeBuf_t *packet) {
+    if (!Netchan_IsSequenced(chan) || packet->cursize <= NETCHAN_DATAGRAM_SIZE)
+        return NET_SendPacket(netsrc, (int)packet->cursize, packet->data, chan->remote_address) ? packet->cursize : 0;
+    uint8_t datagram[NETCHAN_DATAGRAM_SIZE];
+    uint32_t const total = packet->cursize - NETCHAN_HEADER_SIZE;
+    uint32_t bytes = 0;
+    packet->readcount = 0;
+    uint32_t const sequence = (uint32_t)MSG_ReadLong(packet) | NETCHAN_FRAGMENT_BIT;
+    uint32_t const ack = (uint32_t)MSG_ReadLong(packet);
+    for (uint32_t offset = 0; offset < total; offset += NETCHAN_FRAGMENT_SIZE) {
+        sizeBuf_t out;
+        SZ_Init(&out, datagram, sizeof(datagram));
+        MSG_WriteLong(&out, (int)sequence); MSG_WriteLong(&out, (int)ack);
+        MSG_WriteLong(&out, (int)offset); MSG_WriteLong(&out, (int)total);
+        SZ_Write(&out, packet->data + NETCHAN_HEADER_SIZE + offset, MIN(NETCHAN_FRAGMENT_SIZE, total - offset));
+        if (!NET_SendPacket(netsrc, (int)out.cursize, datagram, chan->remote_address)) return 0;
+        bytes += out.cursize;
+    }
+    return bytes;
+}
+
 /* Send everything queued on the channel; returns the bytes put on the wire (headers included). */
 uint32_t Netchan_Transmit(NETSOURCE netsrc, struct netchan *netchan) {
-    static uint8_t packet[MAX_MSGLEN];
-    uint32_t size, total = 0;
-    while ((size = Netchan_BuildPacket(netchan, packet, sizeof(packet)))) {
-        NET_SendPacket(netsrc, (int)size, packet, netchan->remote_address);
-        total += size;
+    static uint8_t data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = data, .maxsize = sizeof(data) };
+    uint32_t sent, total = 0;
+    while ((packet.cursize = Netchan_BuildPacket(netchan, data, sizeof(data)))) {
+        if ((sent = Netchan_SendDatagrams(netsrc, netchan, &packet))) {
+            total += sent;
+            continue;
+        }
+        /* The peer never sees this packet, so its snapshot must not count as sent (it did, which kept a frame the send
+         * failed for in the delta history). A reliable message in it is resent once a later packet is acknowledged. */
+        cstring_t const to = NET_AdrToString(&netchan->remote_address);
+        fprintf(stderr, "Netchan_Transmit: packet %u to %s not sent\n", (unsigned)netchan->outgoing_sequence, to);
+        if (netchan->unreliable_sequence == netchan->outgoing_sequence) netchan->unreliable_sequence = 0;
     }
     return total;
 }
 
+/* Collect one fragment (NETCHAN_FRAGMENT_BIT) of packet `sequence`. Fragments may come in any order and twice; a
+ * fragment of a newer packet drops the one being collected, a fragment of an older one is ignored. Returns true when
+ * the last missing fragment is in: msg then holds the header and the whole payload, read from just past the header,
+ * as if the packet had come in one datagram. Every fragment but the last is full, so its offset names its index. */
+static bool Netchan_Reassemble(struct netchan *chan, sizeBuf_t *msg, uint32_t sequence) {
+    typeof(chan->fragments) *frag = &chan->fragments;
+    if (msg->cursize <= NETCHAN_FRAGMENT_HEADER_SIZE || sequence < frag->sequence) return false;
+    uint32_t const offset = (uint32_t)MSG_ReadLong(msg), total = (uint32_t)MSG_ReadLong(msg);
+    uint32_t const length = msg->cursize - NETCHAN_FRAGMENT_HEADER_SIZE, index = offset / NETCHAN_FRAGMENT_SIZE;
+    if (sequence > frag->sequence) {
+        frag->sequence = sequence, frag->total = total, frag->received = 0;
+        memset(frag->have, 0, sizeof(frag->have));
+    }
+    if (total != frag->total || total > sizeof(frag->buf) || total > msg->maxsize - NETCHAN_HEADER_SIZE ||
+        offset % NETCHAN_FRAGMENT_SIZE || offset >= total || length != MIN(NETCHAN_FRAGMENT_SIZE, total - offset)) {
+        fprintf(stderr, "Netchan_Process: malformed fragment of packet %u\n", (unsigned)sequence);
+        return false;
+    }
+    if (frag->have[index / 32] & (1u << index % 32)) return false; // duplicate
+    frag->have[index / 32] |= 1u << index % 32;
+    memcpy(frag->buf + offset, msg->data + NETCHAN_FRAGMENT_HEADER_SIZE, length);
+    if ((frag->received += length) < total) return false;
+    memcpy(msg->data + NETCHAN_HEADER_SIZE, frag->buf, total);
+    msg->cursize = NETCHAN_HEADER_SIZE + total;
+    msg->readcount = NETCHAN_HEADER_SIZE;
+    return true;
+}
+
+/* Accept the next packet from the peer: false for a stale, duplicate or malformed one, and for a fragment until its
+ * packet is complete. On true, msg is positioned just past the header. */
 bool Netchan_Process(struct netchan *netchan, sizeBuf_t *msg) {
     uint32_t sequence, acknowledge;
-    bool reliable_message, reliable_acknowledge;
+    bool reliable_message, reliable_acknowledge, fragment;
 
     msg->readcount = 0;
     if (msg->cursize < NETCHAN_HEADER_SIZE) return false;
     sequence = (uint32_t)MSG_ReadLong(msg);
     acknowledge = (uint32_t)MSG_ReadLong(msg);
-    reliable_message = (sequence & NETCHAN_RELIABLE_BIT) != 0;
-    reliable_acknowledge = (acknowledge & NETCHAN_RELIABLE_BIT) != 0;
-    sequence &= ~NETCHAN_RELIABLE_BIT;
+    reliable_message = sequence & NETCHAN_RELIABLE_BIT;
+    fragment = sequence & NETCHAN_FRAGMENT_BIT;
+    reliable_acknowledge = acknowledge & NETCHAN_RELIABLE_BIT;
+    sequence &= ~(NETCHAN_RELIABLE_BIT | NETCHAN_FRAGMENT_BIT);
     acknowledge &= ~NETCHAN_RELIABLE_BIT;
     if (sequence <= netchan->incoming_sequence) return false; // duplicate, or overtaken by a newer packet
     if (acknowledge > netchan->outgoing_sequence) return false; // acknowledges a packet we never sent
+    if (fragment && !Netchan_Reassemble(netchan, msg, sequence)) return false; // more fragments to come
     netchan->dropped = sequence - (netchan->incoming_sequence + 1);
     if (netchan->inflight_length && reliable_acknowledge == netchan->reliable_sequence) netchan->inflight_length = 0;
     netchan->incoming_sequence = sequence;

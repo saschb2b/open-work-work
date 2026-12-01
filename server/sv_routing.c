@@ -8,6 +8,15 @@
 #include <limits.h>
 #include <stdlib.h>  /* abs (CM_LineIsWalkable) */
 
+/* Point orders stamp every live unit into pathmap.data to snap a blocked target to a free spot. A spawn wave's group
+ * order used to copy the whole map and restamp every unit once per unit. Inside one CM_BeginPathingBatch /
+ * CM_EndPathingBatch bracket no unit moves, spawns or dies, so the first stamp is reused; outside a batch every
+ * query stamps afresh, so a unit that died between two orders is never left behind. */
+static uint32_t dynamic_batch_depth;
+static bool dynamic_stamped;
+static uint8_t dynamic_stamp_flags;
+
+
 /* Upper bound on flow-field BFS expansion.  Each cell is closed at most once,
  * so the connected pathable component is fully covered in at most width*height
  * iterations, after which the open queue empties and the loop exits naturally.
@@ -330,6 +339,7 @@ void CM_SetupPathMap(uint32_t width, uint32_t height, uint8_t const *cells) {
     }
     memcpy(pathmap.original, pathmap.terrain, n);
     memcpy(pathmap.data, pathmap.original, n);
+    dynamic_stamped = false;
     memset(pathmap.heatmap, 0, n * sizeof(routeNode_t));
     memset(pathmap.pathnodes, 0, n * sizeof(pathNode_t));
     memset(pathmap.approach_mask, 0, n);
@@ -373,6 +383,14 @@ static bool path_cell_blocks(pathMapCell_t const *cell, uint8_t blocked_flags) {
     return ((selected & CM_PATHING_UNWALKABLE) && cell->nowalk) ||
            ((selected & CM_PATHING_UNFLYABLE) && cell->nofly) ||
            ((selected & CM_PATHING_UNSWIMMABLE) && cell->nowater);
+}
+
+void CM_BeginPathingBatch(void) {
+    dynamic_batch_depth++;
+}
+
+void CM_EndPathingBatch(void) {
+    if (dynamic_batch_depth && !--dynamic_batch_depth) dynamic_stamped = false;
 }
 
 static void reset_pathmap_data(void) {
@@ -660,6 +678,7 @@ void CM_BakeStaticObstacles(void) {
     if (pathmap.data) {
         memcpy(pathmap.data, pathmap.original, cells);
     }
+    dynamic_stamped = false;
     rebuild_static_obstacle_prefix();
     /* Invalidate the cache so the next build uses the updated original. */
     heatmap_cache_invalidate();
@@ -801,8 +820,12 @@ bool CM_ClosestPathablePointForRadiusFlags(vec2_t const *location, float radius,
         return true;
     }
 
-    reset_pathmap_data();
-    apply_dynamic_obstacles(NULL, blocked_flags);
+    if (!dynamic_batch_depth || !dynamic_stamped || dynamic_stamp_flags != blocked_flags) {
+        reset_pathmap_data();
+        apply_dynamic_obstacles(NULL, blocked_flags);
+        dynamic_stamped = dynamic_batch_depth > 0;
+        dynamic_stamp_flags = blocked_flags;
+    }
     n = CM_GetNormalizedMapPosition(location->x, location->y);
     tx = (int)floorf(n.x * pathmap.width);
     ty = (int)floorf(n.y * pathmap.height);

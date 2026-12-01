@@ -5244,7 +5244,7 @@ TEST(wc3_save, round_trip_edict_and_player_state) {
 }
 
 /* A load restores the Q2-style server tick; timers are clock-free countdowns and need no rebase. */
-TEST(wc3_timer, registry_enforces_capacity_without_reusing_destroyed_slots) {
+TEST(wc3_timer, registry_enforces_capacity_and_reuses_the_oldest_destroyed_slot) {
     gtimer_t *first, *timer = NULL;
 
     setup_test_world();
@@ -5262,8 +5262,15 @@ TEST(wc3_timer, registry_enforces_capacity_without_reusing_destroyed_slots) {
     T_ASSERT(level.num_timers == MAX_TIMERS);
     T_NULL(G_AllocJassTimer());
 
+    /* A full table reuses the oldest destroyed timer (PolledWait creates one per wait); its generation moves on
+     * so the old timer's pending callbacks stay invalid. */
     G_TimerDestroy(first);
     T_ASSERT(!first->running);
+    {
+        uint32_t const generation = first->generation;
+        T_ASSERT(G_AllocJassTimer() == first);
+        T_ASSERT(first->generation > generation);
+    }
     T_NULL(G_AllocJassTimer());
     T_EQ(level.num_timers, MAX_TIMERS);
 }
