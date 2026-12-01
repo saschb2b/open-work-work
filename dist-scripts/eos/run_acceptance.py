@@ -40,7 +40,7 @@ def run_scenario(root, image, run_id, scenario):
                 "docker", "run", "--rm", "--name", name,
                 "--mount", f"type=bind,source={root},target=/workspace,readonly",
                 "--workdir", "/workspace",
-                "--env", "OPENREALM_EOS_CONFIG=/workspace/data/eos/eos.cfg",
+                "--env", "OWW_EOS_CONFIG=/workspace/data/eos/eos.cfg",
                 "--env", "SDL_VIDEODRIVER=offscreen",
                 "--env", "SDL_AUDIODRIVER=dummy",
                 "--env", "LIBGL_ALWAYS_SOFTWARE=1",

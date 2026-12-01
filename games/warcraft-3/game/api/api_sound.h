@@ -82,7 +82,7 @@ uint32_t SetSoundParamsFromLabel(jass_t *j) {
     float volume = 1.0f;
 
     /* This native changes the label-authored playback parameters, not the
-     * filename chosen when the handle was created. OpenRealm currently
+     * filename chosen when the handle was created. Open Work Work currently
      * transports authored volume; pitch/channel/distance remain mixer gaps. */
     if (sound && G_SoundLabelDescriptor(soundLabel, NULL, 0, NULL, &volume))
         G_JassSoundSetVolume(sound, volume);

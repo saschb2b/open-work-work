@@ -30,3 +30,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   own data and return a screenshot.
 - **The LAN map browser no longer truncates long folder paths.** A folder whose path would not fit is left out of the
   list instead of being shown under a cut-off name.
+- **The repository's files use the Open Work Work name.** Environment variables start with `OWW_` instead of
+  `OPENREALM_` (`OWW_UI_TEST`, `OWW_EOS_CONFIG` and the other EOS keys). The Flatpak is
+  `io.github.saschb2b.OpenWorkWork`, the PortMaster port installs to `ports/open-work-work/`, the Android package is
+  `io.github.saschb2b.openworkwork`, the browser build runs from `/open-work-work/play/` and keeps its files under
+  `oww/`, and the parity launcher takes `oww` where it took `openrealm`.

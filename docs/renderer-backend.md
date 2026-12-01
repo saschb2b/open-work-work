@@ -1,6 +1,6 @@
 # Renderer Frontend/Backend Split
 
-Tracking: [#89](https://github.com/corepunch/open-realm/issues/89) (implement),
+Tracking (upstream OpenRealm): [#89](https://github.com/corepunch/open-realm/issues/89) (implement),
 [#93](https://github.com/corepunch/open-realm/issues/93) (research). Packed shader
 contracts: [model-shader.md](architecture/model-shader.md). Platforms:
 [build-and-renderer-platforms.md](build-and-renderer-platforms.md).
@@ -101,7 +101,7 @@ The FPS overlay uses one batched system-font submission and displays
 Do **not** emulate OpenGL 1.x (`glEnable(GL_LIGHTING)`, fog modes, texture-env, uber-shader permutations).
 Call-site `glUniform*` is already gone (`shader_desc_t` + typed `state` + `R_ApplyShader`). The remaining work
 follows Sebastian Aaltonen's thin-pipeline / root-struct design, mapped onto the current OpenGL 3.1 / GLES3
-backend. Issues: [#89](https://github.com/corepunch/open-realm/issues/89),
+backend. Upstream OpenRealm issues: [#89](https://github.com/corepunch/open-realm/issues/89),
 [#93](https://github.com/corepunch/open-realm/issues/93). Source:
 [SebAaltonen, 2026-09-03](https://x.com/SebAaltonen/status/2095562458467287266).
 

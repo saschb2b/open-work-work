@@ -5,13 +5,13 @@ target-mask column and the static-scenery recipient boundary.
 
 ## Contract
 
-OpenRealm implements the Warcraft III regeneration-aura base codes `Aoar`, `Aabr`, and
+Open Work Work implements the Warcraft III regeneration-aura base codes `Aoar`, `Aabr`, and
 `Aarm` as passive, data-driven auras. Stock/custom aliases continue to resolve through
 `AbilityData.code`, so aliases such as Fountain of Health `ACnr -> Aoar` and Fountain
 of Mana `ANre -> Aarm` use their own authored level row while sharing the base runtime
 handler.
 
-The implementation deliberately follows the existing OpenRealm passive-aura model:
+The implementation deliberately follows the existing Open Work Work passive-aura model:
 recipients do not retain a persistent aura buff. A regeneration consumer queries live
 nearby sources when health/mana regeneration is evaluated. This keeps source removal,
 `UnitAddAbility`/`UnitRemoveAbility`, save/load, and range changes from needing a second
@@ -39,7 +39,7 @@ Two sources of the same base-code family do not add; the strongest eligible valu
 
 ## Ability Ownership
 
-Aura lookup covers the three ability ownership paths used by OpenRealm:
+Aura lookup covers the three ability ownership paths used by Open Work Work:
 
 - static `UnitAbilities.abilList` entries;
 - runtime `UnitAddAbility` entries in `edictAbilities_s.added`;
@@ -72,7 +72,7 @@ The same `S_AuraUnitActive` predicate is also used by Endurance Aura's direct mo
 and attack-speed scans, keeping its source/recipient visibility rule aligned with the cached
 aura families.
 
-OpenRealm currently represents these classifications with its existing unit target type,
+Open Work Work currently represents these classifications with its existing unit target type,
 Hero predicate, alliance state, and invulnerability flag. This is not a general replacement
 for the broader WC3 target-mask system; keep future target-category work centralized rather
 than adding fountain rawcode checks.
@@ -96,7 +96,7 @@ rather than per-frame.
 Regeneration aura presentation follows the same independent-effect-edict path as other
 Warcraft ability/buff art.  The strongest live source in each regeneration family also
 retains its authored `buffID`.  If an alias leaves `BuffID` empty, its base regeneration
-ability supplies the authored buff.  While a recipient remains eligible, OpenRealm
+ability supplies the authored buff.  While a recipient remains eligible, Open Work Work
 resolves that buff through `AbilityBuffData.TargetArt` and maintains one persistent target effect
 for that family.  The effect follows the target, loops its `stand` sequence, and is
 destroyed through the ordinary effect lifecycle when the recipient leaves range, the

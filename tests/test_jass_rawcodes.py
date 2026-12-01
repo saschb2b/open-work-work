@@ -134,7 +134,7 @@ class RawcodeTableTest(unittest.TestCase):
     def test_every_table_bit_points_at_a_rawcode_or_order_slot(self):
         # The reverse check: a bit on the wrong parameter (or on a non-integer one)
         # would swap an innocent value. Natives absent from the scanned scripts
-        # (OpenRealm-only ones) are skipped.
+        # (engine-only ones) are skipped.
         table = parse_table()
         wrong = []
         for path, name, args, result in signatures():

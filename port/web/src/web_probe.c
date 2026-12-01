@@ -35,7 +35,7 @@ int main(void)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-    window = SDL_CreateWindow("OpenRealm WebGL 2 probe", SDL_WINDOWPOS_CENTERED,
+    window = SDL_CreateWindow("Open Work Work WebGL 2 probe", SDL_WINDOWPOS_CENTERED,
                               SDL_WINDOWPOS_CENTERED, 960, 540,
                               SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
     if (!window) {

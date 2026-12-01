@@ -6,7 +6,7 @@ The Firelord and Lava Spawn were introduced after the 1.07 TFT baseline; see
 ## Data source and implementation scope
 
 Active TFT `AbilityData.slk` and the 2026-11-01 read-only Firelord research report
-are the numerical contract. The checked-in 2026-10-29 OpenRealm source, with the
+are the numerical contract. The checked-in 2026-10-29 Open Work Work source, with the
 pending combined changes and subsequent Tinker/Alchemist patches, is the baseline.
 All behavior is owned in the Warcraft III game module; no universal client changes.
 

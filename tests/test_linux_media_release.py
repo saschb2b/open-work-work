@@ -103,11 +103,11 @@ class LinuxMediaReleaseTests(unittest.TestCase):
         self.assertNotIn("libavformat-dev", dockerfile)
         self.assertNotIn("--enable-vaapi", dockerfile)
 
-        launcher = (ROOT / "dist-scripts/portmaster/open-realm-wc3.sh").read_text()
+        launcher = (ROOT / "dist-scripts/portmaster/open-work-work.sh").read_text()
         self.assertIn('"$GAMEDIR/ffmpeg.${DEVICE_ARCH}:$LD_LIBRARY_PATH"', launcher)
 
     def test_portmaster_import_stages_loose_movie_payloads(self):
-        launcher = (ROOT / "dist-scripts/portmaster/open-realm-wc3.sh").read_text()
+        launcher = (ROOT / "dist-scripts/portmaster/open-work-work.sh").read_text()
         self.assertIn('extract-dir "$disc" Movies "$source/movies"', launcher)
         self.assertIn('"$data/Movies/$movie_name"', launcher)
         self.assertIn('.portmaster-iso-import-v2', launcher)

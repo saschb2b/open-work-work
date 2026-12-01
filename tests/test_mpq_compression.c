@@ -14,7 +14,7 @@ TEST(mpq_compression, encrypted_raw_full_partial_and_seek_reads) {
         input[i] = (uint8_t)random;
     }
     for (unsigned variant = 0; variant < 4; variant++) {
-        char path[] = "/tmp/openrealm-mpq-encrypted-XXXXXX";
+        char path[] = "/tmp/oww-mpq-encrypted-XXXXXX";
         uint32_t header[8], block[4], key, read;
         handle_t archive, file;
         int fd = mkstemp(path);
@@ -61,7 +61,7 @@ TEST(mpq_compression, encrypted_raw_full_partial_and_seek_reads) {
 /* Our reader scans the whole table. Retail stops at the first free slot;
  * inspect the written table so a self-roundtrip cannot hide bad placement. */
 TEST(mpq_compression, writer_retail_hash_probe) {
-    char path[] = "/tmp/openrealm-mpq-hash-XXXXXX";
+    char path[] = "/tmp/oww-mpq-hash-XXXXXX";
     char const *names[] = {"war3map.j", "war3map.w3e", "war3map.w3i"};
     uint32_t header[8], *hashes, count, i;
     handle_t archive;
@@ -105,7 +105,7 @@ TEST(mpq_compression, writer_retail_hash_probe) {
 }
 
 TEST(mpq_compression, writer_retail_sector_layout) {
-    char path[] = "/tmp/openrealm-mpq-sectors-XXXXXX";
+    char path[] = "/tmp/oww-mpq-sectors-XXXXXX";
     uint8_t input[9001], output[9001];
     uint32_t header[8], block[4], offsets[4], read;
     handle_t archive, file;

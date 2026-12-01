@@ -52,11 +52,11 @@ by the prefixed path alone.
 ## iPhone and iPad Safari: Add to Home Screen
 
 Safari on iPhone/iPad does not offer arbitrary element fullscreen for this game.
-OpenRealm follows the Home Screen installation path used by HCE-Mobile:
+Open Work Work follows the Home Screen installation path used by HCE-Mobile:
 
 - `port/web/site/manifest.webmanifest` requests `fullscreen` display, a
   landscape orientation preference, and icons. The start URL and scope are
-  relative so a GitHub Pages project subpath such as `/open-realm/play/` works.
+  relative so a GitHub Pages project subpath such as `/open-work-work/play/` works.
 - `engine-shell.html` contains Apple's standalone-capable meta tags and the
   `viewport-fit=cover` viewport. It deliberately does not disable pinch zoom.
 - `ios-home-screen.js` shows the **Share → Add to Home Screen → Open as Web App**
@@ -163,7 +163,7 @@ this cannot be proven by static checks alone.
 Fullscreen sizing is a separate case from resizing the **ordinary browser
 window**. Previously, `engine-shell.html` forced the windowed canvas to
 `aspect-ratio: 16 / 9`. Changing the browser width therefore changed the
-canvas height proportionally: OpenRealm kept seeing the same logical aspect,
+canvas height proportionally: Open Work Work kept seeing the same logical aspect,
 so the `UI_CANVAS_STANDARD`/`UI_CANVAS_WIDE` boundary could never be crossed.
 For browsers where SDL wrote inline canvas dimensions, the CSS rules could
 also stop following the actual windowed-page layout.

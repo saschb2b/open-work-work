@@ -1945,7 +1945,7 @@ uint32_t EndCinematicScene(jass_t *j) {
 uint32_t ForceCinematicSubtitles(jass_t *j) {
     /* Current Warsmash always renders transmission subtitles even when this
      * override is false. Consume the native so campaign scripts remain valid
-     * without pretending OpenRealm has a separate subtitle preference yet. */
+     * without pretending Open Work Work has a separate subtitle preference yet. */
     (void)jass_checkboolean(j, 1);
     return 0;
 }

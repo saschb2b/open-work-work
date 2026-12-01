@@ -11,13 +11,13 @@ const repo = path.resolve(__dirname, '../../..');
 function windowStub(pathname) {
   const store = new Map();
   const listeners = new Map();
-  const swURL = 'https://corepunch.github.io/open-realm/play/coi-serviceworker.js';
+  const swURL = 'https://saschb2b.github.io/open-work-work/play/coi-serviceworker.js';
   const serviceWorker = {
     controller: {scriptURL: swURL},
     ready: Promise.resolve(),
     register: async (url, options) => {
       assert.equal(url, swURL);
-      assert.deepEqual(options, {scope: '/open-realm/play/'});
+      assert.deepEqual(options, {scope: '/open-work-work/play/'});
       return {active: {scriptURL: swURL}};
     },
     addEventListener: (type, callback) => listeners.set(type, callback),
@@ -25,7 +25,7 @@ function windowStub(pathname) {
   };
   const status = {textContent: ''};
   const win = {
-    location: {href: 'https://corepunch.github.io' + pathname, pathname,
+    location: {href: 'https://saschb2b.github.io' + pathname, pathname,
       reload() {win.reloadCount++;}},
     isSecureContext: true, crossOriginIsolated: false,
     sessionStorage: {getItem:key => store.get(key), setItem:(key,value) => store.set(key,value), removeItem:key => store.delete(key)},
@@ -36,18 +36,18 @@ function windowStub(pathname) {
 }
 
 test('Pages registration is limited to the game directory', async () => {
-  assert.equal(pageMatches('/open-realm/play/'), true);
-  assert.equal(pageMatches('/open-realm/play/index.html'), true);
+  assert.equal(pageMatches('/open-work-work/play/'), true);
+  assert.equal(pageMatches('/open-work-work/play/index.html'), true);
   assert.equal(pageMatches('/openwarcraft3/play/'), false);
-  assert.equal(pageMatches('/open-realm/'), false);
-  assert.equal(pageMatches('/open-realm/docs/'), false);
-  const {win} = windowStub('/open-realm/docs/');
+  assert.equal(pageMatches('/open-work-work/'), false);
+  assert.equal(pageMatches('/open-work-work/docs/'), false);
+  const {win} = windowStub('/open-work-work/docs/');
   win.navigator.serviceWorker.register = () => {throw Error('docs must not register worker');};
   assert.equal(await ensurePagesIsolation(win), true);
 });
 
 test('first visit reloads once after control, but never loops', async () => {
-  const {win, store, status} = windowStub('/open-realm/play/');
+  const {win, store, status} = windowStub('/open-work-work/play/');
   assert.equal(await ensurePagesIsolation(win), false);
   assert.equal(win.reloadCount, 1);
   assert.match(status.textContent, /Enabling browser isolation/);
@@ -60,7 +60,7 @@ test('first visit reloads once after control, but never loops', async () => {
 });
 
 test('unsupported Service Worker fails without attempting the engine', async () => {
-  const {win, status} = windowStub('/open-realm/play/');
+  const {win, status} = windowStub('/open-work-work/play/');
   delete win.navigator.serviceWorker;
   assert.equal(await ensurePagesIsolation(win), false);
   assert.match(status.textContent, /Service Worker support/);
@@ -74,7 +74,7 @@ test('a Service Worker that never activates times out instead of holding startup
 test('worker rewrites only same-origin game resources; no docs interception or cache', async () => {
   const callbacks = new Map();
   const worker = {
-    location: {origin: 'https://corepunch.github.io'},
+    location: {origin: 'https://saschb2b.github.io'},
     addEventListener: (type, handler) => callbacks.set(type, handler),
     skipWaiting: () => Promise.resolve(),
     clients: {claim: () => Promise.resolve()}
@@ -83,16 +83,16 @@ test('worker rewrites only same-origin game resources; no docs interception or c
   const context = {self:worker, URL, Headers, Response, fetch: async () => new Response('ok')};
   vm.runInNewContext(source, context);
   let responsePromise;
-  const nav = {request: {method:'GET', url:'https://corepunch.github.io/open-realm/play/index.html'}, respondWith:p => responsePromise = p};
+  const nav = {request: {method:'GET', url:'https://saschb2b.github.io/open-work-work/play/index.html'}, respondWith:p => responsePromise = p};
   callbacks.get('fetch')(nav);
   const response = await responsePromise;
   assert.equal(response.headers.get('cross-origin-opener-policy'), 'same-origin');
   assert.equal(response.headers.get('cross-origin-embedder-policy'), 'require-corp');
   assert.equal(response.headers.get('cross-origin-resource-policy'), 'same-origin');
   responsePromise = null;
-  callbacks.get('fetch')({request:{method:'GET',url:'https://corepunch.github.io/open-realm/index.html'}, respondWith:p => responsePromise=p});
+  callbacks.get('fetch')({request:{method:'GET',url:'https://saschb2b.github.io/open-work-work/index.html'}, respondWith:p => responsePromise=p});
   assert.equal(responsePromise, null);
-  callbacks.get('fetch')({request:{method:'GET',url:'https://example.org/open-realm/play/index.html'}, respondWith:p => responsePromise=p});
+  callbacks.get('fetch')({request:{method:'GET',url:'https://example.org/open-work-work/play/index.html'}, respondWith:p => responsePromise=p});
   assert.equal(responsePromise, null);
   assert.doesNotMatch(source, /caches\.open\(/);
 });
@@ -107,9 +107,9 @@ test('boot script loads before filesystem launcher and gates engine startup', ()
   assert.match(shell, /if \(ready\) \{\s*pageContent\.hidden = false/);
   assert.match(shell, /browserUnsupportedMessage\.textContent =/);
   assert.doesNotMatch(shell, /document\.getElementById\(browserCapable \? 'page-content'/);
-  assert.match(shell, /return window\.openrealmPagesReady\.then/);
+  assert.match(shell, /return window\.owwPagesReady\.then/);
   assert.match(shell, /var browserCapable =/);
-  assert.match(shell, /return ready \? openrealmStartIsolatedEngine\(arguments_\) : false/);
+  assert.match(shell, /return ready \? owwStartIsolatedEngine\(arguments_\) : false/);
   assert.match(shell, /if \(!window\.crossOriginIsolated\)/);
   const build = fs.readFileSync(path.join(repo, 'port/web/build-engine.py'), 'utf8');
   assert.match(build, /site\/pages-isolation\.js/);

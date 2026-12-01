@@ -3,8 +3,8 @@
  * symbols distinct link names while leaving GetGameAPI/M_GetAPI intact.
  * Include only when building the game/menu object, never the engine.
  */
-#ifndef OPENREALM_WEB_FDF_NAMESPACE_H
-#define OPENREALM_WEB_FDF_NAMESPACE_H
+#ifndef OWW_WEB_FDF_NAMESPACE_H
+#define OWW_WEB_FDF_NAMESPACE_H
 #if defined(BZ_WEB_FDF_GAME) == defined(BZ_WEB_FDF_MENU)
 #error "Select exactly one browser FDF module"
 #endif

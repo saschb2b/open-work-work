@@ -56,7 +56,7 @@ and restores an ordinary timed message if that message is still alive.
 
 `ForceCinematicSubtitles` is registered and consumes its boolean argument, but
 current Warsmash effectively renders gameplay transmission subtitles regardless
-of that override. OpenRealm intentionally matches that behavior for now rather
+of that override. Open Work Work intentionally matches that behavior for now rather
 than inventing an unverified user-preference policy.
 
 Build with `WC3_DEBUG_TUTORIAL_FLOW=1` and enable `wc3_quest_debug 1` at runtime to emit `WC3_TUTORIAL_TEXT` diagnostics before message/transmission presentation state is mutated. Without the build option, these diagnostics are compiled out. Timestamps in the cinematic-scene diagnostics are elapsed simulation time in `HH:MM:SS.mmm`, not wall-clock time. Each record includes the active trigger ordinal and JASS caller plus both the raw map string token and its resolved text. Ordinary `DisplayText*` calls also record target/position/duration; `SetCinematicScene` records speaker, dialogue, portrait and scene/voice lifetimes, and `EndCinematicScene` records the clear. This is intended for campaign tutorial progression debugging and does not alter message timing or retention.
@@ -163,7 +163,7 @@ Command errors are deliberately different: established Warcraft failures are
 resolved from their `CommandStrings` key and written to the dedicated
 `WC3_LAYER_COMMAND_ERROR` slot. That slot is independent of `LAYER_MESSAGE`, is not
 recorded in Message Log history, and is replaced by the next command failure.
-OpenRealm-specific failures without a confirmed Warcraft key use the same
+Engine-specific failures without a confirmed Warcraft key use the same
 dedicated presentation through `G_ShowCommandErrorText`.
 
 During a gameplay transmission, `LAYER_MESSAGE` belongs to the transmission.
@@ -265,7 +265,7 @@ the transmission itself, and fog state is unchanged.
 
 - [Quest And Message Log UI](quest-and-message-log-ui.md)
 - [Server-Authored UI Payloads](../../architecture/ui-payloads.md)
-- [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md)
+- [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md)
 
 See also: [Alerts And Minimap Pings](alerts-and-minimap-pings.md).
 

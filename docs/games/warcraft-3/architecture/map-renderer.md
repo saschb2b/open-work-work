@@ -195,7 +195,7 @@ Corner order is `[NW, NE, SE, SW]` (`r_cliff_corners[] = {1,0,2,3}`), while `Get
 `R_CliffTexture` selects the first authored cliff index in **SW, SE, NW, NE** order, independently of the model order.
 W3E index 15 means no explicit cliff texture on that corner. When all four are 15, retail searches vertices in
 `[x-2,x+2] × [y-2,y+2]`, ascending X first, then ascending Y, skipping out-of-map coordinates. The first non-15
-index wins. If none exists, retail uses slot zero; OpenRealm logs this unresolved-data case. Never interpret
+index wins. If none exists, retail uses slot zero; Open Work Work logs this unresolved-data case. Never interpret
 all-15 as a fixed second cliff set. See [retail evidence](#undead04-cliff-material-verification).
 
 The per-map model cache keys the full asset path, not just four configuration letters. `Cliffs` and `CityCliffs`
@@ -314,7 +314,7 @@ normal while vertical faces retain their authored direction.
 
 ### Shared Normal Welding and Undead04
 
-Issue [#477](https://github.com/corepunch/open-realm/issues/477) exposed a second cliff-index case after the mixed-corner fix in
+Upstream OpenRealm issue [#477](https://github.com/corepunch/open-realm/issues/477) exposed a second cliff-index case after the mixed-corner fix in
 `5ae558b7`. The local ROC `Undead04.w3m` has 671 cliff cells with all four indices 15, plus 606 with explicit cliff 0. Its W3E cliff
 list is `CLgr,CVdi`. Returning 15 skipped every material layer, leaving black holes beside the river and waygates.
 Commit `639ce3a4` restored those faces by returning 1, following Warsmash, but selected the wrong material: dirt
@@ -458,7 +458,7 @@ r2 -q -c 'af @ 0x781d10; pdg @ 0x781d10; pxw 32 @ 0xea93c8' "data/Warcraft III/W
 
 The demo's W3E loader `0x6f0fc490` reads the stored cliff list; `0x6f11ce60` deduplicates it and remaps valid
 indices while preserving 15. This is not the editor's ground-palette-derived cliff list described by some
-format references. OpenRealm keeps the stored palette order.
+format references. Open Work Work keeps the stored palette order.
 
 #### Regression and visual evidence
 

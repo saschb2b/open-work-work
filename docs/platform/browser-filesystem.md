@@ -1,13 +1,13 @@
 # Browser filesystem: Patch 9 (experimental)
 
 The game-data importer writes immutable installation generations to the
-origin-private file system at `openrealm/game-data/wc3/install-*`, with the
-active manifest in `openrealm/game-data/wc3/installation.json`.
+origin-private file system at `oww/game-data/wc3/install-*`, with the
+active manifest in `oww/game-data/wc3/installation.json`.
 
 The launcher checks manifest versions 1, 2 and 3, file names/sizes, byte totals,
 required `War3.mpq`, and MPQ header/table extents before native startup.
-Manifest version 1 mounts `/opfs/openrealm/game-data/wc3`; versions 2 and 3 mount
-`/opfs/openrealm/game-data/wc3/<generation>` via the engine's `-data` argument.
+Manifest version 1 mounts `/opfs/oww/game-data/wc3`; versions 2 and 3 mount
+`/opfs/oww/game-data/wc3/<generation>` via the engine's `-data` argument.
 Version 3 permits strictly validated nested `Maps/...` paths (not arbitrary
 relative paths); versions 1 and 2 continue to accept their existing flat
 archive files. These checks are only format checks, not integrity hashes or
@@ -53,9 +53,9 @@ still fail during a write, in which case the uncommitted generation is removed
 and the active manifest is retained. Importing again **replaces** the manifest
 rather than merging with the current installation; select both RoC and TFT in
 the same operation. The importer and launcher coordinate through the origin-scoped Web Locks API:
-- The importer holds `openrealm-wc3-installation` exclusively for imports or removals.
+- The importer holds `oww-wc3-installation` exclusively for imports or removals.
 - The launcher holds the same lock in shared mode while resolving the manifest
-  and acquiring a shared lease named `openrealm-wc3-generation:<generation>`
+  and acquiring a shared lease named `oww-wc3-generation:<generation>`
   (or `:legacy` for version-1 root installations).
 - That lease lasts for the running page's lifetime; generation garbage collection
   obtains a non-blocking exclusive lease before deleting an old generation.

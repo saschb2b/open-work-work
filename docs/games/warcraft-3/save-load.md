@@ -59,7 +59,7 @@ each raw edict in the exact order of `edict_fields` and consumed as the fields
 are fixed up. The native `W3SV` version-136 format, including its in-slot
 hashes, is unchanged. The existing version, size and checksum checks reject
 incompatible layouts; there is no migration and no native/web interchange.
-Browser save files live at `/opfs/openrealm/user/saves/` on the mounted WasmFS
+Browser save files live at `/opfs/oww/user/saves/` on the mounted WasmFS
 OPFS backend. The `wc3_save.move_and_c_callback_relocations_round_trip` test
 exercises the relocation path under either pointer width. See
 [Browser platform](../../platform/browser.md) for persistence and browser
@@ -498,7 +498,7 @@ The walker retries 80/160/256/512 and eight directions until `goalentity` XY
 actually leaves.
 
 Do not teach `skip_cutscene` to unpause, fire ESC skip, or end cinematic; JASS
-cleanup owns that. Close-note: tracked by
+cleanup owns that. Close-note: tracked by upstream OpenRealm
 [#438](https://github.com/corepunch/open-realm/issues/438).
 
 Manual cheats (`sv_cheats 1`): `hero dump` prints the same snapshot line, and
@@ -579,7 +579,7 @@ The list payload may name an edit target. Selecting a saved-game row copies its 
 the same Save action to overwrite that slot or save an amended name.
 
 The gameplay Save/Load dialog serializes Blizzard's `EscMenuSaveGamePanel` directly. Its `FileListFrame` is an intentionally empty
-placeholder populated by retail code, so OpenRealm instantiates the authored `MapListBox` backdrop and scrollbar there and adds a
+placeholder populated by retail code, so Open Work Work instantiates the authored `MapListBox` backdrop and scrollbar there and adds a
 native `FT_LISTBOX` state child constrained by its anchors. The panel is hosted inside the shared Esc-menu backdrop, and the FDF remains
 the geometry source of truth. The transient client owns list selection, scrolling, and edit state while the
 modal is open; gameplay code only fills data, visibility, enable state, and click handlers.

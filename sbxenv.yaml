@@ -1,5 +1,5 @@
 schemaVersion: "1"
-name: openrealm-dev
+name: open-work-work-dev
 agent: codex
 
 args:
@@ -19,7 +19,7 @@ args:
 workspace: .
 
 kits:
-  - source: ./tools/docker-sandbox/openrealm-dev
+  - source: ./tools/docker-sandbox/open-work-work-dev
     args:
       ffmpeg: "${{ env.args.ffmpeg }}"
       retail_tools: "${{ env.args.retail_tools }}"

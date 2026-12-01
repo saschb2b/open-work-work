@@ -67,6 +67,6 @@
     const controller = installFullscreenResize(scope, scope.document,
       scope.document.getElementById('game-container'),
       scope.document.getElementById('canvas'));
-    scope.openrealmRequestFullscreenResize = controller && controller.request;
+    scope.owwRequestFullscreenResize = controller && controller.request;
   }
 })(globalThis);

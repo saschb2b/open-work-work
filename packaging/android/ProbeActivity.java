@@ -1,4 +1,4 @@
-package org.openrealm.probe;
+package io.github.saschb2b.openworkwork.probe;
 
 import android.os.Bundle;
 import android.graphics.Color;
@@ -17,7 +17,7 @@ public class ProbeActivity extends SDLActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         report = new TextView(this);
-        report.setText("OpenRealm: creating SDL2 / GLES3 context...");
+        report.setText("Open Work Work: creating SDL2 / GLES3 context...");
         report.setTextSize(16);
         report.setTextColor(Color.WHITE);
         report.setBackgroundColor(0xd916202c);

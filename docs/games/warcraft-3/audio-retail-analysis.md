@@ -185,7 +185,7 @@ and sequential indexing; random mode retries to avoid the previous index, with
 a bounded retry count. `6f34b150` restores the previous variant index when the
 backend rejects playback. Failed requests should not blindly advance the cycle.
 
-## Implications for OpenRealm
+## Implications for Open Work Work
 
 The implementation now sends Channel/Flags/32-bit Priority and response identity
 in a generic explicit sound policy (protocol 12). The game owns recovered
@@ -202,8 +202,8 @@ non-admission fidelity gaps and simultaneous-request RNG limits. The server now
 commits What/Pissed progress on client admission and switches portrait talking
 on client start/end receipts.
 
-See also [sound implementation](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/sounds.md) and
-[entity sound architecture](https://github.com/corepunch/open-realm/blob/main/architecture/sound.md).
+See also [sound implementation](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md) and
+[entity sound architecture](https://github.com/saschb2b/open-work-work/blob/main/architecture/sound.md).
 
 ## Unattended broad-analysis continuation
 
@@ -320,7 +320,7 @@ response progression, first sample starts the portrait, and completion/preemptio
 ends it. It removes the duration-based deadline rather than tuning an estimate.
 The client sends generic request-correlated events; the game retains ownership
 checks and unit/selection lifetime state. See the
-[sound contract](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/sounds.md#authored-admission-and-response-timing).
+[sound contract](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md#authored-admission-and-response-timing).
 This closes the premature state progression gap; it is not a claim of complete
 retail audio parity. In particular, server-side random variant choice can precede
 another unit's outstanding admission receipt for the same label.
@@ -342,7 +342,7 @@ An isolated Xvfb display makes Wine input independent of the user's desktop focu
 Xvfb :97 -screen 0 1024x768x24 -nolisten tcp
 # In another terminal, with the dedicated analysis Wine prefix:
 DISPLAY=:97 WAYLAND_DISPLAY= WINEDEBUG=-all \
-  WINEPREFIX="$HOME/.local/share/open-realm/wine-wc3" \
+  WINEPREFIX="$HOME/.local/share/open-work-work/wine-wc3" \
   wine /GitHub/wc3-analysis/frida/server.exe --listen=127.0.0.1:27043
 # The Frida Python module is in uv's frida-tools environment:
 "$HOME/.local/share/uv/tools/frida-tools/bin/python" \

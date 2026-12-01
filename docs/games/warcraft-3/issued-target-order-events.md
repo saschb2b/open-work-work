@@ -2,7 +2,7 @@
 
 ## Contract
 
-Warcraft trigger events describe an order when the order is **accepted**, not when a delayed behavior later reaches the front of a unit's queue. OpenRealm publishes the matching player-unit and unit event families from the authoritative order submission path:
+Warcraft trigger events describe an order when the order is **accepted**, not when a delayed behavior later reaches the front of a unit's queue. Open Work Work publishes the matching player-unit and unit event families from the authoritative order submission path:
 
 | Order shape | Player-unit event | Unit event | Event context |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Warcraft trigger events describe an order when the order is **accepted**, not wh
 | point | `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` (39) | `EVENT_UNIT_ISSUED_POINT_ORDER` | plus `GetOrderPointX/Y/Loc()` |
 | widget/unit target | `EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER` (40) | `EVENT_UNIT_ISSUED_TARGET_ORDER` | plus `GetOrderTarget*()` |
 
-Immediate, target, and point orders publish at acceptance. Named Warcraft orders now use the canonical numeric order IDs covered by OpenRealm's stock order table rather than the historical first-four-bytes approximation; build placement remains a special case whose issued order ID is the building rawcode.
+Immediate, target, and point orders publish at acceptance. Named Warcraft orders now use the canonical numeric order IDs covered by Open Work Work's stock order table rather than the historical first-four-bytes approximation; build placement remains a special case whose issued order ID is the building rawcode.
 
 ## Point orders
 
@@ -40,7 +40,7 @@ Publication happens before the worker travels to the site, including when Shift 
 
 The Orc tutorial map registers `Trig_B4_PlaceBox_Done` as trigger ordinal 122 for player-unit event 39. Runtime tracing showed that the Burrow placement completed and later construction-complete narration ran, but trigger 122 never dispatched. The following lumber tutorial triggers (`Trig_L_HarvestingLumber` and `Trig_L1_HarvestLumber_Q`) therefore never started.
 
-The missing contract was not a trigger-queue or coroutine failure: OpenRealm's construction placement path simply did not publish the issued point-order event. Publishing event 39 from accepted building placement restores the authored handoff without adding map-specific behavior.
+The missing contract was not a trigger-queue or coroutine failure: Open Work Work's construction placement path simply did not publish the issued point-order event. Publishing event 39 from accepted building placement restores the authored handoff without adding map-specific behavior.
 
 ## Target orders
 
@@ -48,7 +48,7 @@ The missing contract was not a trigger-queue or coroutine failure: OpenRealm's c
 
 ## Known limitations
 
-- The numeric order table intentionally covers the established movement orders and stock spell orders that OpenRealm can route through its implemented spell pipeline; it is not yet Warcraft's complete order catalog. Unknown/custom four-character order strings retain the historical FourCC fallback. Build orders use the structure rawcode directly.
+- The numeric order table intentionally covers the established movement orders and stock spell orders that Open Work Work can route through its implemented spell pipeline; it is not yet Warcraft's complete order catalog. Unknown/custom four-character order strings retain the historical FourCC fallback. Build orders use the structure rawcode directly.
 - Point rally changes now publish point-order events, but entity-target rally changes still return through the older rally metadata path without target-order publication.
 - Shift-queued spell casts are not accepted yet; a spell-aware queued-order representation is required before those can preserve Warcraft cast semantics.
 - Order event callback data is only meaningful while handling an issued-order event; callers should not treat the getters as durable unit state.

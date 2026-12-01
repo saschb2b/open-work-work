@@ -13,7 +13,7 @@ The generic temporary-event IDs append `TE_ATTACK_CONFIRMATION` after the pre-ex
 
 ## Entity-target Smart confirmation
 
-Retail Warcraft III briefly flashes the normal selection-circle ring on a unit/building widget after a successful Smart/right-click target order. This is not `TargetPointConfirm`: OpenRealm reuses the existing `TE_ENTITY_INDICATOR` path already used by JASS `AddIndicator`, so the marker follows the target and owns no simulation state. The current client timing is the existing one-second, two-flash indicator lifetime; the two-flash behavior is established, while the exact 250 ms on/off duty cycle remains an OpenRealm approximation rather than a measured 1.29.2 constant.
+Retail Warcraft III briefly flashes the normal selection-circle ring on a unit/building widget after a successful Smart/right-click target order. This is not `TargetPointConfirm`: Open Work Work reuses the existing `TE_ENTITY_INDICATOR` path already used by JASS `AddIndicator`, so the marker follows the target and owns no simulation state. The current client timing is the existing one-second, two-flash indicator lifetime; the two-flash behavior is established, while the exact 250 ms on/off duty cycle remains an Open Work Work approximation rather than a measured 1.29.2 constant.
 
 The issuing player's relationship selects the ring colour. `G_SmartTargetIndicatorColor` reads `[SelectionCircle]` from the already-loaded `UI\MiscData.txt` cache. Warcraft stores these fields as `A,R,G,B`:
 
@@ -31,7 +31,7 @@ The acknowledgement is emitted once per accepted player click, even when several
 
 Rally uses the generic world-indicator protocol documented in [server-selected-effects.md](../../architecture/server-selected-effects.md) and the gameplay/presentation contract in [rally-points.md](rally-points.md). It is rebuilt from authoritative Rally state instead of being kept alive by the original mouse click.
 
-Warsmash-style queued `WaypointIndicator` flags remain unimplemented because the current OpenRealm order model does not yet expose an equivalent queued player-command target list. Internal movement route waypoints must not be rendered as a substitute.
+Warsmash-style queued `WaypointIndicator` flags remain unimplemented because the current Open Work Work order model does not yet expose an equivalent queued player-command target list. Internal movement route waypoints must not be rendered as a substitute.
 
 ## Validation
 

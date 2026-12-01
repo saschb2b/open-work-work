@@ -318,7 +318,7 @@ void UI_LoadHudMenu(void) {
     UI_SetHidden(hud.save_menu.EscMenuSaveGamePanel, true);
     if (hud.options.EscMenuOptionsPanel) UI_SetHidden(hud.options.EscMenuOptionsPanel, true);
 
-    /* Warsmash leaves these authored controls present but disabled. OpenRealm
+    /* Warsmash leaves these authored controls present but disabled. Open Work Work
      * wires the retail Save/Load panel to the existing serializer while keeping
      * unsupported Delete/overwrite-confirm behavior disabled for now.
      * Restart is backed by the same deferred current-map reload used by the
@@ -407,7 +407,7 @@ static void MenuSelectPanel(menuPanel_t panel) {
     if (hud.options.EscMenuOptionsPanel) UI_SetHidden(hud.options.EscMenuOptionsPanel, true);
 
     /* Warsmash sizes both the wrapper and backdrop from the active authored
-     * panel. Keep the latest OpenRealm centering policy while updating those
+     * panel. Keep the latest Open Work Work centering policy while updating those
      * dimensions for EndGame/ConfirmQuit instead of retaining MainPanel size. */
     if (active && active->Width > 0.0f && active->Height > 0.0f) {
         UI_SetSize(hud.menu.EscMenuMainPanel, active->Width, active->Height);

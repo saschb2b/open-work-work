@@ -1,7 +1,7 @@
 # Docker Sandbox Dependencies
 
 This document records the Debian/Ubuntu packages installed in the development
-[sandbox (docker sbx)](https://docs.docker.com/ai/sandboxes/) used to build and inspect OpenRealm. The recorded package names are the
+[sandbox (docker sbx)](https://docs.docker.com/ai/sandboxes/) used to build and inspect Open Work Work. The recorded package names are the
 explicit dependencies requested from APT; APT also installed their normal
 runtime and development transitive dependencies.
 
@@ -15,7 +15,7 @@ runtime and development transitive dependencies.
 ## Recreate the sandbox environment
 
 The repository includes a Docker Sandbox environment file at `sbxenv.yaml` and a
-local mixin kit at `tools/docker-sandbox/openrealm-dev/spec.yaml`. Docker Sandbox
+local mixin kit at `tools/docker-sandbox/open-work-work-dev/spec.yaml`. Docker Sandbox
 environment files cannot declare APT packages directly, so the environment file
 loads the local kit and the kit installs the package set recorded below when the
 sandbox is created.
@@ -28,7 +28,7 @@ sbx env plan
 sbx env run
 ```
 
-The default environment installs the normal OpenRealm build/debug dependencies,
+The default environment installs the normal Open Work Work build/debug dependencies,
 radare2, and the Xvfb packages used for headless campaign runs. To include the
 optional FFmpeg development libraries as well:
 
@@ -50,7 +50,7 @@ change. The recorded Ubuntu 26.04/amd64 versions below describe the environment 
 which these dependencies were verified; `sbxenv.yaml` does not independently pin the
 base Ubuntu release, APT package versions, or CPU architecture.
 
-## OpenRealm build and debug tools
+## Open Work Work build and debug tools
 
 ```sh
 sudo apt-get update
@@ -99,12 +99,12 @@ liblz4, and xxHash development files.
 
 ## Wine, Ghidra, and Frida
 
-With `retail_tools=1`, the `openrealm-dev` mixin enables i386 packages and installs `wine`, `wine64`,
+With `retail_tools=1`, the `open-work-work-dev` mixin enables i386 packages and installs `wine`, `wine64`,
 and `libwine:i386` so the 32-bit retail Warcraft III executable can run under
-Wine. It installs OpenJDK 21 for Ghidra and creates `/opt/openrealm-tools` with
+Wine. It installs OpenJDK 21 for Ghidra and creates `/opt/open-work-work-tools` with
 Ghidra 12.1.4 and a Frida virtual environment containing Frida 17.19.0 and
 `frida-tools` 14.10.4. The Ghidra archive and Windows Frida server archive are
-SHA-256 checked in `tools/docker-sandbox/openrealm-dev/spec.yaml` before use.
+SHA-256 checked in `tools/docker-sandbox/open-work-work-dev/spec.yaml` before use.
 
 This install path has not been exercised end to end (the `sbx` CLI was unavailable when it was written);
 verify it the first time it is used and correct package names or release URLs here. The mixin adds these
@@ -121,8 +121,8 @@ For a local Frida server attached to a Wine-hosted game, start the bundled
 Windows server under Wine (the example binds only to localhost):
 
 ```sh
-WINEPREFIX="$HOME/.local/share/open-realm/wine-wc3" \
-  wine /opt/openrealm-tools/frida-server.exe --listen=127.0.0.1:27043
+WINEPREFIX="$HOME/.local/share/open-work-work/wine-wc3" \
+  wine /opt/open-work-work-tools/frida-server.exe --listen=127.0.0.1:27043
 ```
 
 The Frida scripts under `tools/frida/` use that endpoint by default. Their

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_ID="io.github.corepunch.OpenRealm"
+APP_ID="io.github.saschb2b.OpenWorkWork"
 DELETE_DATA=0
 KEEP_STEAM_SHORTCUT=0
 
@@ -9,14 +9,14 @@ usage() {
     cat <<USAGE
 Usage: $0 [--delete-data] [--keep-steam-shortcut]
 
-Uninstall the OpenRealm Flatpak for the current user.
+Uninstall the Open Work Work Flatpak for the current user.
 
-By default the script removes an OpenRealm Steam shortcut/artwork created by
-OpenRealm, then uninstalls the Flatpak while preserving saved/config data.
+By default the script removes an Open Work Work Steam shortcut/artwork created by
+Open Work Work, then uninstalls the Flatpak while preserving saved/config data.
 
 Options:
-  --delete-data          Also delete Flatpak-owned OpenRealm user data.
-  --keep-steam-shortcut  Leave any OpenRealm non-Steam shortcut in Steam.
+  --delete-data          Also delete Flatpak-owned Open Work Work user data.
+  --keep-steam-shortcut  Leave any Open Work Work non-Steam shortcut in Steam.
   -h, --help             Show this help.
 USAGE
 }
@@ -49,10 +49,10 @@ if flatpak info --user "$APP_ID" >/dev/null 2>&1; then
             --all-steamids \
             --remove-flatpak-app-id "$APP_ID" \
             >/dev/null 2>&1; then
-            echo "Warning: could not remove the OpenRealm Steam shortcut automatically." >&2
+            echo "Warning: could not remove the Open Work Work Steam shortcut automatically." >&2
             echo "Steam may need to be restarted after removing it manually." >&2
         else
-            echo "Removed OpenRealm Steam shortcut data where present."
+            echo "Removed Open Work Work Steam shortcut data where present."
         fi
     fi
 
@@ -67,7 +67,7 @@ else
         data_dir="${HOME}/.var/app/${APP_ID}"
         if [[ -d "$data_dir" ]]; then
             rm -rf -- "$data_dir"
-            echo "Removed preserved OpenRealm Flatpak data: $data_dir"
+            echo "Removed preserved Open Work Work Flatpak data: $data_dir"
         fi
     fi
 fi

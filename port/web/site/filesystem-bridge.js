@@ -3,11 +3,11 @@
  * No copies into MEMFS, and no legacy IDBFS writes or migrations. */
 (function () {
   'use strict';
-  const ROOT = '/opfs/openrealm/game-data/wc3';
-  const MANIFEST_PATH = ['openrealm', 'game-data', 'wc3'];
-  const COMMIT_LOCK = 'openrealm-wc3-installation';
-  const GENERATION_LOCK = 'openrealm-wc3-generation:';
-  const MODE_KEY = 'openrealm-wc3-browser-mode';
+  const ROOT = '/opfs/oww/game-data/wc3';
+  const MANIFEST_PATH = ['oww', 'game-data', 'wc3'];
+  const COMMIT_LOCK = 'oww-wc3-installation';
+  const GENERATION_LOCK = 'oww-wc3-generation:';
+  const MODE_KEY = 'oww-wc3-browser-mode';
   function status(message) {
     const node = document.getElementById('status');
     if (node) node.textContent = message;
@@ -112,16 +112,16 @@
               status(installation.edition === 'demo'
                 ? 'Warcraft III Demo installation — limited content; starting experimental engine…'
                 : 'Validated browser installation; starting engine…');
-              const started = await window.openrealmStartEngine([
-                '+openrealm-data=' + installation.path,
+              const started = await window.owwStartEngine([
+                '+oww-data=' + installation.path,
                 '+set', 'fs_expansion', mode === 'tft' ? '1' : '0']);
               if (!started) {
                 const error = new Error('Browser support or cross-origin isolation is unavailable.');
-                error.code = 'OPENREALM_STARTUP_UNAVAILABLE';
+                error.code = 'OWW_STARTUP_UNAVAILABLE';
                 reject(error);
                 return;
               }
-              if (window.openrealmGamePresentation) window.openrealmGamePresentation('playing');
+              if (window.owwGamePresentation) window.owwGamePresentation('playing');
               resolve(); // Release commit lock after acquiring the lease.
             } catch (err) { reject(err); return; }
             // The engine may access WasmFS indefinitely. Keep this lease until
@@ -140,12 +140,12 @@
     location.reload();
   });
   // Installer's removal-only reload must never re-acquire the game-data lease.
-  if (sessionStorage.getItem('openrealm-wc3-remove-after-reload') !== '1')
+  if (sessionStorage.getItem('oww-wc3-remove-after-reload') !== '1')
     begin().catch(error => {
     const message = error && error.message || String(error);
-    status(error && error.code === 'OPENREALM_STARTUP_UNAVAILABLE'
-      ? 'Cannot start OpenRealm: ' + message
-      : 'Cannot start OpenRealm: ' + message + ' Import the game files above, then reload this page.');
+    status(error && error.code === 'OWW_STARTUP_UNAVAILABLE'
+      ? 'Cannot start Open Work Work: ' + message
+      : 'Cannot start Open Work Work: ' + message + ' Import the game files above, then reload this page.');
   });
   // The previous IDBFS save directory is intentionally left untouched.
   // A follow-up migration is required before claiming old saves are accessible.

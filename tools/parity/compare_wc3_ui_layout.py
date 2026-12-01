@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Compare Warsmash and OpenRealm WC3_UI_TRACE layout logs.
+"""Compare Warsmash and Open Work Work WC3_UI_TRACE layout logs.
 
-OpenRealm emits FDF/asset provenance at stage=source and solved client geometry
+Open Work Work emits FDF/asset provenance at stage=source and solved client geometry
 at stage=final.  This tool joins those records by frame_number, then compares
 frames to Warsmash stage=final records by FDF frame name.
 """
@@ -31,7 +31,7 @@ class TraceRecord:
 
 
 @dataclass
-class OpenRealmTraceStats:
+class OwwTraceStats:
     source: int = 0
     final: int = 0
     local: int = 0
@@ -72,7 +72,7 @@ def load_warsmash(path: Path) -> dict[str, TraceRecord]:
     return result
 
 
-def openrealm_key(record: TraceRecord) -> tuple[str, str, str]:
+def oww_key(record: TraceRecord) -> tuple[str, str, str]:
     return (
         record.fields.get("layer", "-"),
         record.fields.get("generation", "-"),
@@ -80,24 +80,24 @@ def openrealm_key(record: TraceRecord) -> tuple[str, str, str]:
     )
 
 
-def load_openrealm(path: Path) -> tuple[dict[str, TraceRecord], OpenRealmTraceStats]:
+def load_oww(path: Path) -> tuple[dict[str, TraceRecord], OwwTraceStats]:
     source_by_number: dict[tuple[str, str, str], TraceRecord] = {}
     final_by_number: dict[tuple[str, str, str], TraceRecord] = {}
     local_by_name: dict[str, TraceRecord] = {}
-    stats = OpenRealmTraceStats()
+    stats = OwwTraceStats()
 
     for record in parse_trace(path):
-        if record.fields.get("engine") != "openrealm":
+        if record.fields.get("engine") != "oww":
             continue
         stage = record.fields.get("stage")
         if stage == "source":
             stats.source += 1
-            key = openrealm_key(record)
+            key = oww_key(record)
             if key[2]:
                 source_by_number[key] = record
         elif stage == "final" and record.rect:
             stats.final += 1
-            key = openrealm_key(record)
+            key = oww_key(record)
             if key[2]:
                 final_by_number[key] = record
         elif stage == "local" and record.rect:
@@ -127,17 +127,17 @@ def load_openrealm(path: Path) -> tuple[dict[str, TraceRecord], OpenRealmTraceSt
     return result, stats
 
 
-def validate_capture(warsmash: dict[str, TraceRecord], openrealm: dict[str, TraceRecord],
-                     stats: OpenRealmTraceStats) -> None:
+def validate_capture(warsmash: dict[str, TraceRecord], oww: dict[str, TraceRecord],
+                     stats: OwwTraceStats) -> None:
     if not warsmash:
         raise SystemExit(
             "No Warsmash stage=final WC3_UI_TRACE records were found. "
             "Capture stderr with WARSMASH_UI_LAYOUT_TRACE=1 enabled."
         )
-    if openrealm:
+    if oww:
         return
     detail = (
-        f"OpenRealm trace is unusable: source={stats.source} final={stats.final} "
+        f"Open Work Work trace is unusable: source={stats.source} final={stats.final} "
         f"local={stats.local} joined={stats.joined}."
     )
     if stats.final and not stats.source:
@@ -149,15 +149,15 @@ def validate_capture(warsmash: dict[str, TraceRecord], openrealm: dict[str, Trac
     if stats.source and not stats.final:
         raise SystemExit(
             detail + " Named FDF source records were captured, but no client-solved rectangles "
-            "were found. Capture the OpenRealm process stderr through the rendered gameplay frame."
+            "were found. Capture the Open Work Work process stderr through the rendered gameplay frame."
         )
     if stats.source and stats.final:
         raise SystemExit(
             detail + " Source and final records exist but no (layer, generation, frame_number) keys joined. "
-            "Use source/final records from the same single-client OpenRealm run."
+            "Use source/final records from the same single-client Open Work Work run."
         )
     raise SystemExit(
-        detail + " No OpenRealm WC3_UI_TRACE records were found. Start with "
+        detail + " No Open Work Work WC3_UI_TRACE records were found. Start with "
         "'+set ui_layout_trace 1' before '+map ...' and redirect stderr to the log."
     )
 
@@ -168,10 +168,10 @@ def fmt(value: Optional[float]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Compare WC3 UI rectangles from Warsmash and OpenRealm WC3_UI_TRACE logs."
+        description="Compare WC3 UI rectangles from Warsmash and Open Work Work WC3_UI_TRACE logs."
     )
     parser.add_argument("warsmash_log", type=Path)
-    parser.add_argument("openrealm_log", type=Path)
+    parser.add_argument("oww_log", type=Path)
     parser.add_argument("--csv", type=Path, help="Write full comparison table as CSV")
     parser.add_argument(
         "--threshold",
@@ -182,20 +182,20 @@ def main() -> int:
     args = parser.parse_args()
 
     warsmash = load_warsmash(args.warsmash_log)
-    openrealm, openrealm_stats = load_openrealm(args.openrealm_log)
-    validate_capture(warsmash, openrealm, openrealm_stats)
+    oww, oww_stats = load_oww(args.oww_log)
+    validate_capture(warsmash, oww, oww_stats)
     print(
-        f"OpenRealm trace: source={openrealm_stats.source} final={openrealm_stats.final} "
-        f"local={openrealm_stats.local} joined={openrealm_stats.joined} "
-        f"named={len(openrealm)}.",
+        f"Open Work Work trace: source={oww_stats.source} final={oww_stats.final} "
+        f"local={oww_stats.local} joined={oww_stats.joined} "
+        f"named={len(oww)}.",
         file=sys.stderr,
     )
-    names = sorted(set(warsmash) | set(openrealm))
+    names = sorted(set(warsmash) | set(oww))
     rows: list[dict[str, str]] = []
 
     for name in names:
         w = warsmash.get(name)
-        o = openrealm.get(name)
+        o = oww.get(name)
         wr = w.rect if w else None
         or_ = o.rect if o else None
         deltas = None
@@ -203,23 +203,23 @@ def main() -> int:
             deltas = tuple(or_[i] - wr[i] for i in range(4))
         row = {
             "frame": name,
-            "status": "both" if w and o else ("warsmash_only" if w else "openrealm_only"),
+            "status": "both" if w and o else ("warsmash_only" if w else "oww_only"),
             "warsmash_x": fmt(wr[0] if wr else None),
             "warsmash_y": fmt(wr[1] if wr else None),
             "warsmash_w": fmt(wr[2] if wr else None),
             "warsmash_h": fmt(wr[3] if wr else None),
-            "openrealm_x": fmt(or_[0] if or_ else None),
-            "openrealm_y": fmt(or_[1] if or_ else None),
-            "openrealm_w": fmt(or_[2] if or_ else None),
-            "openrealm_h": fmt(or_[3] if or_ else None),
+            "oww_x": fmt(or_[0] if or_ else None),
+            "oww_y": fmt(or_[1] if or_ else None),
+            "oww_w": fmt(or_[2] if or_ else None),
+            "oww_h": fmt(or_[3] if or_ else None),
             "dx": fmt(deltas[0] if deltas else None),
             "dy": fmt(deltas[1] if deltas else None),
             "dw": fmt(deltas[2] if deltas else None),
             "dh": fmt(deltas[3] if deltas else None),
             "warsmash_source": w.fields.get("source", "") if w else "",
-            "openrealm_source": o.fields.get("source", "") if o else "",
+            "oww_source": o.fields.get("source", "") if o else "",
             "warsmash_file": w.fields.get("file", "") if w else "",
-            "openrealm_file": o.fields.get("file", "") if o else "",
+            "oww_file": o.fields.get("file", "") if o else "",
         }
         rows.append(row)
 
@@ -239,8 +239,8 @@ def main() -> int:
         # raw coordinates in CSV, but do not count origin-only differences.
         if (abs(float(row["warsmash_w"])) <= args.threshold and
                 abs(float(row["warsmash_h"])) <= args.threshold and
-                abs(float(row["openrealm_w"])) <= args.threshold and
-                abs(float(row["openrealm_h"])) <= args.threshold):
+                abs(float(row["oww_w"])) <= args.threshold and
+                abs(float(row["oww_h"])) <= args.threshold):
             continue
         delta_values = [abs(float(row[k])) for k in ("dx", "dy", "dw", "dh")]
         if max(delta_values) <= args.threshold:
@@ -250,15 +250,15 @@ def main() -> int:
             f'{row["frame"]}: dx={row["dx"]} dy={row["dy"]} '
             f'dw={row["dw"]} dh={row["dh"]} '
             f'Warsmash={row["warsmash_source"] or "-"} '
-            f'OpenRealm={row["openrealm_source"] or "-"}'
+            f'Open Work Work={row["oww_source"] or "-"}'
         )
 
     matched = sum(1 for row in rows if row["status"] == "both")
     warsmash_only = sum(1 for row in rows if row["status"] == "warsmash_only")
-    openrealm_only = sum(1 for row in rows if row["status"] == "openrealm_only")
+    oww_only = sum(1 for row in rows if row["status"] == "oww_only")
     print(
         f"Compared {matched} matched frames; {mismatches} exceeded {args.threshold:.6f} FDF units; "
-        f"Warsmash-only={warsmash_only} OpenRealm-only={openrealm_only} union={len(names)}.",
+        f"Warsmash-only={warsmash_only} OWW-only={oww_only} union={len(names)}.",
         file=sys.stderr,
     )
     return 0

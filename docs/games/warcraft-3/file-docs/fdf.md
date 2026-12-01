@@ -264,7 +264,7 @@ Code: `BlzFrameSetModel(frame, "path.mdl", cameraIndex)`, `BlzFrameSetSpriteAnim
 
 Models ignore frame size; scale with `BlzFrameSetScale`.
 
-OpenRealm's WC3 MDX UI selector accepts an explicit normalized frame suffix: `#0@0.5` selects sequence 0 and scrubs it to the
+Open Work Work's WC3 MDX UI selector accepts an explicit normalized frame suffix: `#0@0.5` selects sequence 0 and scrubs it to the
 midpoint instead of advancing from render time. Named sequences use the same form (`Stand@0.5`). Server-authored `FT_SPRITE`
 frames can bind a numeric `playerState_t.stats[]` slot; the generic layout client maps the `USHORT` value to `0.0..1.0` and supplies
 that `@ratio` each draw.
@@ -393,7 +393,7 @@ Those keys are resolved through `UI/war3skins.txt`.
 In this project, the theme table is loaded by the client-side UI library from `UI\war3skins.txt`,
 and keys are resolved through `Theme_String(...)` in `games/warcraft-3/menu/menu_theme.c` and `games/warcraft-3/menu/menu_fdf.c`.
 
-Decorated lookups first try the unversioned key. If it is absent, OpenRealm follows Warcraft's edition suffix selected by
+Decorated lookups first try the unversioned key. If it is absent, Open Work Work follows Warcraft's edition suffix selected by
 `fs_expansion`: RoC (`0`) tries `<Key>_V0`, while TFT (`1`) tries `<Key>_V1`. It does not fall through to the other edition's
 suffix. Category/race fallback still applies independently: the effective race category is tried first, then `[Default]`.
 
@@ -406,7 +406,7 @@ Theme_String("GlueSpriteLayerBackground", "Default")
 ```
 
 This matters for menu glue because `fs_expansion` controls both expansion-archive visibility and which versioned skin fields are
-selected. OpenRealm mounts installed `War3x*` archives during data-directory discovery, but `FS_ArchiveFileVisible` hides every file
+selected. Open Work Work mounts installed `War3x*` archives during data-directory discovery, but `FS_ArchiveFileVisible` hides every file
 from those archives while `fs_expansion=0`; switching to TFT exposes the already-mounted higher-priority expansion data. Do not
 infer the edition by preferring `_V1` merely because that field exists in the loaded table.
 

@@ -1,7 +1,7 @@
 # Original Warcraft III ISO import (PortMaster)
 
 Place your original **Reign of Chaos** and, optionally, **The Frozen Throne**
-`.iso` images directly in `open-realm-wc3/gamefiles/` and launch OpenRealm
+`.iso` images directly in `open-work-work/gamefiles/` and launch Open Work Work
 from PortMaster. `.ISO` is also accepted; names can contain spaces. Do **not**
 create an `isos/` subdirectory.
 
@@ -15,13 +15,13 @@ The native importer copies the loose `Movies/` directory from the discs (the
 classic movie payloads use `.mpq` filenames but are AVI media, not MPQ archives),
 copies explicitly named game MPQs, then opens `Setup.mpq` if present. It recovers
 named embedded game archives, including compressed entries supported by
-OpenRealm's MPQ reader. For **anonymous**
+Open Work Work's MPQ reader. For **anonymous**
 embedded archives, it accepts only unencrypted, uncompressed, complete MPQs
 that match multiple known paths inside the archive; it never guesses based on
 file sizes or block order. Other installer contents are not extracted.
 
 When an RoC installer includes `SetupDat/maps.lst` or
-`SetupDat/Scenario.lst`, its `Setup.mpq` is kept for OpenRealm's in-game
+`SetupDat/Scenario.lst`, its `Setup.mpq` is kept for Open Work Work's in-game
 map browser. The TFT `Setup.mpq` remains temporary. The game archives and movies
 are installed in `gamefiles/warcraft-3/`, with movies under `Movies/` so
 campaign playback can resolve them as loose files.
@@ -39,13 +39,13 @@ Keep your own backups if you want to retain the original disc images.
 If you imported with an older launcher, copy your original ISOs back into
 `gamefiles/` and relaunch to import the campaign movies.
 
-If identification fails, see `open-realm-wc3/log.txt`. An unrecognised retail
+If identification fails, see `open-work-work/log.txt`. An unrecognised retail
 edition may need a newer fingerprint or separately supplied **legally owned**
 installed-game MPQs. Neither the initial importer nor its synthetic tests
 prove support for every original retail ISO layout. The original Blizzard
 installer is never executed and no CD-key validation or DRM bypass is added.
 
-Troubleshooting: Check `open-realm-wc3/log.txt` after a failed import.
+Troubleshooting: Check `open-work-work/log.txt` after a failed import.
 The installer never replaces existing game archives. To retry importing a
 previously successful ISO, restore the ISO in `gamefiles/` and remove
 `gamefiles/warcraft-3/.portmaster-iso-import-v2` first.

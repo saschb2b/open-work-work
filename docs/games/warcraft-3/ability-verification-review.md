@@ -225,15 +225,15 @@ with a stock flat provider.
 
 This pass still does not invent cold/spell damage typing, per-shard sound
 semantics, or an engine-wide organic/mechanical target-class rewrite. Those
-remain shared-system fidelity work because the current OpenRealm representations
+remain shared-system fidelity work because the current Open Work Work representations
 do not model them cleanly enough for a low-risk Jaina-specific change.
 
 ### Jaina / Archmage summon identity and Blizzard effect-object follow-up (September 19, 2026)
 
 A fourth conservative pass closes two presentation/lifecycle details that the
-bundled Warsmash implementation makes explicit without extending OpenRealm's
+bundled Warsmash implementation makes explicit without extending Open Work Work's
 shared damage model. Summon Water Elemental now also applies the ability's
-authored BuffID to each created Elemental. OpenRealm deliberately keeps `BTLF`
+authored BuffID to each created Elemental. Open Work Work deliberately keeps `BTLF`
 as the authoritative timed-life clock because the existing timed-life bar and
 `UnitPauseTimedLife` native are built around that status; the authored Water
 Elemental buff supplies the WC3 ability-specific status/presentation identity
@@ -272,7 +272,7 @@ The test MPQ also carries a minimal AbilitySounds fixture and verifies it is pac
 
 The server intentionally selects the first authored ability-sound file rather than
 calling `rand()`: Warsmash performs variant selection in rendering/audio code, while
-using OpenRealm's simulation RNG for presentation would perturb deterministic game
+using Open Work Work's simulation RNG for presentation would perturb deterministic game
 state. Client-side random variant selection plus authored pitch/pitch-variance are
 still presentation refinements. SPELLS/COLD Blizzard damage typing, the broader
 organic/mechanical target model, and finer Mass Teleport placement/order parity

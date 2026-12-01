@@ -69,7 +69,7 @@ the item. `G_AddItemToSlot`, `G_PickupItem`, `G_DropItemAt`, `G_DropItem`, and
 ## Blizzard.j Item Drop Helpers
 
 `UnitDropItem(unit, itemId)` and `WidgetDropItem(widget, itemId)` are **Blizzard.j
-script functions**, not the native `UnitDropItemPoint` inventory operation. OpenRealm
+script functions**, not the native `UnitDropItemPoint` inventory operation. Open Work Work
 loads the retail `Scripts\Blizzard.j` before the map script, so no separate C
 implementation or additional game-owned loot store is needed.
 
@@ -104,7 +104,7 @@ Inventory is ability-defined, not hero-defined. `G_InventoryCapacity` scans the
 unit's normal ability list for an ability whose AbilityData `code` is `AInv`.
 Its first data slot is Warcraft III field `inv1` (Item Capacity). `AB_Data`
 resolves the archive-version spelling (`Data11` in ROC, `DataA1` in TFT).
-Capacity is clamped to the six-slot OpenRealm storage/UI ceiling.
+Capacity is clamped to the six-slot Open Work Work storage/UI ceiling.
 
 Reign of Chaos heroes have one compatibility exception. On ROC maps
 (`war3map.w3i` format version `<= 24`), a hero without an authored inventory
@@ -201,7 +201,7 @@ abilities, plus stock item-defense AOE (`AIda`, used by Scroll of Protection).
 Their successful presentation uses the same ability `TargetArt`
 resolver documented in [Ability, Buff, And Item Presentation Effects](ability-and-item-effects.md).
 
-For `AIda`, OpenRealm reads the authored defense amount, area, normal/hero
+For `AIda`, Open Work Work reads the authored defense amount, area, normal/hero
 duration, target mask and BuffID. Eligible friendly units receive the timed
 `Bdef` status. Combat armor calculation and the displayed armor value both
 include the status bonus while it is live, so normal status expiration removes
@@ -370,7 +370,7 @@ The focused unit authors one of three states:
 - capacity `6`: leave all six normal slots visible.
 
 Both texture keys come from `UI\war3skins.txt`, using the local player's race
-section with `Default` fallback. Classic ROC data used by OpenRealm does not
+section with `Default` fallback. Classic ROC data used by Open Work Work does not
 provide a usable inventory-cover FDF, so the cover is one of the WC3 native
 frames constructed in C: a static `FRAMEDEF` owns the confirmed texture crop,
 `ALPHAKEY` mode, `0.128 x 0.175` size, and bottom-right screen anchor. No
@@ -745,7 +745,7 @@ uniqueness or global population limits; map triggers must implement such policy.
 Pools, their aliases, and destroyed state survive VM snapshots through the owned
 handle codec; see [save/load](save-load.md#item-pools-and-version-100).
 
-The 256-entry maximum is an OpenRealm implementation limit, not a verified
+The 256-entry maximum is an Open Work Work implementation limit, not a verified
 Warcraft III retail limit. Weighted selection and invalid-weight handling still
 require retail comparison where exact edge-case compatibility matters.
 

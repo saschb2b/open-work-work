@@ -8,7 +8,7 @@
 int WebOPFS_Mount(void) {
     backend_t backend = wasmfs_create_opfs_backend();
     if (!backend || wasmfs_create_directory("/opfs", 0777, backend) != 0) {
-        fputs("OpenRealm: unable to mount browser OPFS storage\n", stderr);
+        fputs("Open Work Work: unable to mount browser OPFS storage\n", stderr);
         return 0;
     }
     return 1;

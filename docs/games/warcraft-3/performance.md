@@ -2067,7 +2067,7 @@ counter after capturing the result.
 
 ### PortMaster building-cache claim audit
 
-[Commit `f98c70c9`](https://github.com/corepunch/open-realm/commit/f98c70c94a3d01a784f5d6c9492ad50338e97199)
+[Upstream OpenRealm commit `f98c70c9`](https://github.com/corepunch/open-realm/commit/f98c70c94a3d01a784f5d6c9492ad50338e97199)
 reports a Human02 increase from about 20 to 25 FPS after adding `G_FowUnitIsBuilding`. The submitted helper is never
 called: `G_FowPlayerCanSeeEntity` still expands `UNIT_IS_BUILDING(ent->class_id)` directly, and the only executed change
 is `g_fow_building_cache_count = 0` once during `G_FowInit`. Release `-O2` may remove the unused static helper entirely;
@@ -2126,7 +2126,7 @@ checks the final wire order.
 Unchanged entity deltas now compare the contiguous `entityState_t` first. Exact matches skip the descriptor-table walk;
 changed or forced states retain field-granular encoding and the existing wire format. This benefits local and remote
 clients equally. ioquake3's `SV_SendClientSnapshot` does not bypass serialization for loopback clients: it exempts
-loopback from rate limiting, while only bots consume snapshots without transmission. Keep Open Realm's one snapshot
+loopback from rate limiting, while only bots consume snapshots without transmission. Keep Open Work Work's one snapshot
 contract too; a direct-pointer loopback path would hide remote-client cost and create a second state-delivery path.
 
 WC3 MDX key tracks were already contiguous file-shaped allocations, so repacking was not the prerequisite claimed by
@@ -2214,7 +2214,7 @@ map-space window, reads table entries, and calls those span helpers. Retail ther
 planes rather than a byte setter for every cell.
 
 The packed-mask series ending at `af82327b` is closer to retail in storage and update shape: it adds 16-bit current
-and explored planes and writes word spans. It is not retail-exact. OpenRealm uses `(width + 15) / 16` rows rather than
+and explored planes and writes word spans. It is not retail-exact. Open Work Work uses `(width + 15) / 16` rows rather than
 retail's power-of-two dimensions, generates circular spans with `sqrtf` instead of the unrecovered mask table, and
 enables that path only with `wc3_fow_fast`, which skips blocker occlusion. The normal shadowcast remains the closer
 visibility behavior around blockers; packed storage alone is not evidence that fast fog matches retail silhouettes,
@@ -2365,7 +2365,7 @@ On slower hosts, the worker must not compete with the client's map registration
 or signon handshake. `CL_LocalServerWorkerReady` stays false until the client
 has completed precache/refresh, accepted its first playable world snapshot,
 and left the loading UI; `SV_LocalClientReadyForWorker` independently requires
-a spawned loopback client in the *current* server world. `OpenRealm_Frame`
+a spawned loopback client in the *current* server world. `Main_Frame`
 therefore runs `SV_Frame` serially during initial loading, loading-screen
 acknowledgement, disconnect, and map transitions. It rechecks both predicates
 after `CL_FramePrepare` because that call can execute a deferred map or quit

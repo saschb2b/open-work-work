@@ -1,6 +1,6 @@
 # Warcraft III Research And Upgrades
 
-OpenRealm models Warcraft III research as player-owned techtree state started by
+Open Work Work models Warcraft III research as player-owned techtree state started by
 a producer building. A Blacksmith only supplies the research command and queue;
 a completed upgrade belongs to the player and survives the researching building.
 
@@ -309,7 +309,7 @@ research returns it to level 1. The `base` and `mod` numeric columns are not use
 by this effect.
 
 Some Warcraft units author a research-granted command in their normal ability
-list before the research completes. For those units, OpenRealm correlates the
+list before the research completes. For those units, Open Work Work correlates the
 unit's `Upgrades Used` list with any `rlev` effect targeting that command. The
 command is hidden when its required upgrade level exceeds the player's maximum
 allowed level; if that level is allowed but unresearched, the command remains
@@ -321,7 +321,7 @@ same data contract inherit it without rawcode-specific code.
 Some stock dependencies are authored as gate-only upgrade rows with no effect
 or target code. `checkDep` indicates that an ability checks dependencies, but
 it does not identify the governing upgrade. Comments are descriptive text, so
-OpenRealm does not infer links from overlapping words. These retail-only facts
+Open Work Work does not infer links from overlapping words. These retail-only facts
 are held in `stock_ability_requirements` in `g_building.c`, separately from the
 generic `rlev` data path. This is a deliberate, narrow hardcoded compatibility
 exception: retail rows contain no structured link to parse, comments are not
@@ -347,7 +347,7 @@ Hero level at which each skill rank can be learned. It is unrelated to caster
 training, and map ability edits can change it through `arlv` without changing
 the meaning.
 
-OpenRealm therefore uses one small stock compatibility table in
+Open Work Work therefore uses one small stock compatibility table in
 `g_building.c` for the links that retail omits: Invisibility (`Aivs`) requires
 `Rhst` level 1, Polymorph (`Aply`) level 2, Dispel Magic (`Adis`) requires
 `Rhpt` level 1, Inner Fire
@@ -362,7 +362,7 @@ Sorceress still lists `Rhst` as its training upgrade and `UnitAbilities` still
 contains `Aivs` and `Aply`. Its script sets Player 1's maximum allowed `Rhst`
 level to 1, so Invisibility is permitted while Polymorph is hidden.
 
-OpenRealm uses the resolved requirement for both command-card and direct
+Open Work Work uses the resolved requirement for both command-card and direct
 activation checks. If the required level exceeds `GetPlayerTechMaxAllowed`,
 the command is hidden. If the level is allowed but not researched, the command
 stays visible and disabled. The ability is usable only while its required level
@@ -376,7 +376,7 @@ real player's slot.
 Map object overrides can edit a unit's `UnitBalance.upgrades` and map ability
 data is parsed from `war3map.w3a`. The ability override path applies fields
 such as `alev`, `arlv`, and DataA-I, but `arlv` retains its Hero-level meaning.
-OpenRealm does not currently merge `war3map.w3q` upgrade-object overrides, so
+Open Work Work does not currently merge `war3map.w3q` upgrade-object overrides, so
 custom maps cannot yet supply a new `rlev` upgrade-to-ability relation through
 that file. Unit object edits can change which upgrades a unit uses, but cannot
 author the missing spell-to-upgrade tier. The stock table remains necessary

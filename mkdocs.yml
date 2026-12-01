@@ -1,10 +1,10 @@
 site_name: Open Work Work
 site_url: https://saschb2b.github.io/open-work-work/
-site_description: Open-source Warcraft III engine forked from OpenRealm, using SDL2, running on Linux and macOS.
-site_author: corepunch
+site_description: Open-source reimplementation of the Warcraft III engine in C, for Linux, Windows, the Steam Deck and other handhelds. A Warcraft III–only fork of OpenRealm.
+site_author: Open Work Work contributors
 repo_url: https://github.com/saschb2b/open-work-work
 repo_name: saschb2b/open-work-work
-edit_uri: edit/main/docs/
+edit_uri: edit/dev/docs/
 docs_dir: docs
 
 validation:

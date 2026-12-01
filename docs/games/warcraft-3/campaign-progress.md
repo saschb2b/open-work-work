@@ -24,13 +24,13 @@ Documents\Warcraft III\BattleNet\<account>\Campaigns\Reforged\Reforged.w3p
 The `.w3p` file is the frontend campaign-progress record: unlocked campaigns and
 mission progression. The `.w3v` file is the game-cache container used by map
 scripts for state carried between campaign maps. See
-[campaign-game-cache.md](campaign-game-cache.md) for OpenRealm's `.w3v`-equivalent
+[campaign-game-cache.md](campaign-game-cache.md) for Open Work Work's `.w3v`-equivalent
 runtime and Hero persistence.
 
-OpenRealm does not claim binary compatibility with retail `.w3p` or `.w3v`
+Open Work Work does not claim binary compatibility with retail `.w3p` or `.w3v`
 files. Both are represented by private, versioned sidecars.
 
-## OpenRealm ownership and file
+## Open Work Work ownership and file
 
 Campaign/menu availability is persisted in:
 
@@ -108,7 +108,7 @@ calling the natives:
 | 3 | `Orc` |
 
 RoC and TFT progress are therefore stored as separate editions inside the same
-OpenRealm sidecar.
+Open Work Work sidecar.
 
 ## JASS update boundary
 
@@ -133,7 +133,7 @@ SetCampaignAvailable(1, true)
 SetMissionAvailable(1, 0, true)
 ```
 
-before the long ending cinematic finishes. OpenRealm writes both unlocks at that
+before the long ending cinematic finishes. Open Work Work writes both unlocks at that
 point. `ForceCampaignSelectScreen()` only selects the destination for the later
 `EndGame`, so the cinematic can continue while the newly unlocked state is
 already durable.
@@ -186,7 +186,7 @@ are authoritative.
 
 The retail RoC references show Human's 14 rows, Undead's 11, Orc's 11, and Night Elf's 9 without scrolling,
 including opening/ending movie rows. The old ten-slot mission box truncated Human and the other longer columns;
-[PR #581](https://github.com/corepunch/open-realm/pull/581) provides sixteen mission slots while retaining ten campaign
+Upstream [PR #581](https://github.com/corepunch/open-realm/pull/581) provides sixteen mission slots while retaining ten campaign
 slots, the row pitch, and the shared column centre. This is a box-capacity issue, not an icon-position or text-size issue.
 
 For framebuffer comparison, initialize Single Player before choosing a campaign. `menu_single_player_campaign` opens
@@ -288,7 +288,7 @@ In the campaign mission list, a completed mission displays its localized best
 difficulty beside its original name, for example `Blackrock & Roll (Hard)`.
 No custom FDF is introduced. The selector still uses the authored mission name,
 button mapping, and visibility rules; a cinematic is never given a completion
-suffix. OpenRealm does not attempt to import retail `.w3p` completion flags.
+suffix. Open Work Work does not attempt to import retail `.w3p` completion flags.
 
 Regression coverage: `wc3_api.campaign_progress_completion_keeps_highest_difficulty`,
 `wc3_api.campaign_progress_migrates_v1_without_inventing_completion`,

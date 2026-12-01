@@ -29,13 +29,13 @@ the SLK agree on Ghoul (`ugho`). AbilityMetaData / ubertip / brief beat wiki.
 
 `Agyd` (Graveyard Create Corpse) shares DataA=5 + UnitID=ugho and uses `Cool=15`
 as its interval; `DataB`/`Gyd2` supplies the gravestone/spawn radius while `DataC`/`Gyd3`
-supplies the nearby-corpse count radius. OpenRealm implements that producer through the
+supplies the nearby-corpse count radius. Open Work Work implements that producer through the
 shared corpse lifecycle. Exhume stores its interval in `Dur` instead.
 
 ## Meat Wagon cargo
 
 Retail places exhumed corpses inside Meat Wagon cargo (`Amel` / `Amed` / `Amtc`).
-OpenRealm now stores the actual dead edict in the authored eight-slot `Sch2` cargo
+Open Work Work now stores the actual dead edict in the authored eight-slot `Sch2` cargo
 hold, suspending its decay state. `Amtc` is corpse-only storage: it contributes corpse capacity
 but does not qualify the Meat Wagon for ordinary living-unit Load or Smart/right-click boarding.
 `Amel` Get Corpse is an autocast-capable command: its scheduler searches the holder's authored

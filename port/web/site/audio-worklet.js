@@ -1,5 +1,5 @@
 /* Browser playback consumes the S16 44.1 kHz mixer output from shared WASM memory. */
-class OpenRealmAudioProcessor extends AudioWorkletProcessor {
+class OwwAudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const o = options.processorOptions;
@@ -42,4 +42,4 @@ class OpenRealmAudioProcessor extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('openrealm-audio', OpenRealmAudioProcessor);
+registerProcessor('oww-audio', OwwAudioProcessor);

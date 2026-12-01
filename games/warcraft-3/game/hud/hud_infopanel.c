@@ -17,7 +17,7 @@
 /* Warsmash anchors its 0.180 x 0.120 simple info panel at the bottom-centre
  * of the 0.800 x 0.600 UI. Cargo icons are TOPLEFT-relative to that panel at
  * y = -0.75 * frontQueueIconWidth. Convert that bottom-origin geometry to
- * OpenRealm's top-left proxy-frame coordinates instead of positioning the
+ * Open Work Work's top-left proxy-frame coordinates instead of positioning the
  * slots in world-screen space above the status panel. */
 static int timed_status_debug_level(void) {
     cstring_t value;
@@ -1849,7 +1849,7 @@ static void WritePortraitStats(edict_t *ent) {
 
     /* Warsmash's UnitPortrait places the stat strings in the 0.029-high strip
      * below the model: HP at BOTTOM + 0.014 and mana at BOTTOM - 0.0005.
-     * OpenRealm keeps the portrait runtime-authored because SmashUI is not a
+     * Open Work Work keeps the portrait runtime-authored because SmashUI is not a
      * retail MPQ FDF, but uses the same final WC3-space geometry. */
     /* Move both baselines up by roughly two pixels while preserving their gap. */
     if (!S_UnitInvulnerable(ent))
@@ -1903,7 +1903,7 @@ static void WriteInventoryCover(edict_t *player) {
     UI_InitFrame(&frame, FT_TEXTURE);
     UI_SetSize(&frame, 0.128f, 0.175f);
     /* Native WC3 anchor is BOTTOMRIGHT at (0.600, 0.000) in bottom-left coordinates.
-     * Relative to OpenRealm's top-left scene origin that is x=0.600, y=0.600. */
+     * Relative to Open Work Work's top-left scene origin that is x=0.600, y=0.600. */
     UI_SetPoint(&frame, FRAMEPOINT_BOTTOMRIGHT, NULL, FRAMEPOINT_TOPLEFT, 0.600f, -0.600f);
     frame.AlphaMode = BLEND_MODE_ALPHAKEY;
     frame.Texture.TexCoord.min.y = 0.380859375f;

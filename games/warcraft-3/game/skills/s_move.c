@@ -2228,7 +2228,7 @@ float G_FollowStopRange(edict_t const *follower, edict_t const *target) {
 
 /* Warsmash's unit canReach() tests a building target against its authored
  * pathing pixels instead of requiring the follower to approach the building
- * centre.  OpenRealm already uses the same footprint distance for Attack,
+ * centre.  Open Work Work already uses the same footprint distance for Attack,
  * Repair, harvesting, militia, and cargo interactions; follow/rally must use
  * it too or a freshly trained unit can be nudged legally out of its producer
  * and then immediately walk back into the producer's blocked footprint.

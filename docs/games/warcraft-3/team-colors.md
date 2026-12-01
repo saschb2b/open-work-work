@@ -1,6 +1,6 @@
 # Team Colors
 
-Warcraft III keeps ownership, alliance team, and presentation color as separate state. OpenRealm follows that contract:
+Warcraft III keeps ownership, alliance team, and presentation color as separate state. Open Work Work follows that contract:
 
 - `playerState_t.number` identifies the player slot/owner.
 - `playerState_t.team` identifies the alliance/team assignment used by lobby/gameplay rules.
@@ -41,7 +41,7 @@ These values are sampled when the transient/derived visual is created. Existing 
 
 ## Runtime color changes
 
-`SetUnitColor` changes presentation only; it does not change ownership. Explicit unit colors are stored with `WC3_UNIT_COLOR_OVERRIDE_FLAG`, allowing explicit red to remain distinguishable from the default/no-override state across campaign game-cache restore. Legacy nonzero raw `unit_color` values remain accepted when restoring older OpenRealm state.
+`SetUnitColor` changes presentation only; it does not change ownership. Explicit unit colors are stored with `WC3_UNIT_COLOR_OVERRIDE_FLAG`, allowing explicit red to remain distinguishable from the default/no-override state across campaign game-cache restore. Legacy nonzero raw `unit_color` values remain accepted when restoring older Open Work Work state.
 
 `SetPlayerColor` updates the player's configured color and recolors existing units that are still displaying that player's previous color. Units already displaying a different explicit/custom color remain unchanged. This matches the Warsmash behavior used as the current compatibility reference.
 
@@ -53,11 +53,11 @@ The game-setup lobby transports team and color independently. Maps with Fixed Pl
 
 ## Known limits
 
-OpenRealm currently exposes Warcraft player-color handles through the extended color range, but the active multiplayer/player and MDX texture contracts are still `MAX_PLAYERS == 16` / `MAX_TEAMS == 16`. Extending rendered/lobby colors past the classic 16 is separate work because it changes those shared limits and resource assumptions.
+Open Work Work currently exposes Warcraft player-color handles through the extended color range, but the active multiplayer/player and MDX texture contracts are still `MAX_PLAYERS == 16` / `MAX_TEAMS == 16`. Extending rendered/lobby colors past the classic 16 is separate work because it changes those shared limits and resource assumptions.
 
 Map `config()` now runs before the map's normal script start/UI initialization, so its gameplay-time player colors are available before `main`. It is still not a distinct **pre-lobby** configuration phase, so exact authored-map-before-lobby slot/color precedence remains separate lifecycle work described in [UI Flow](architecture/ui-flow.md).
 
-Point-only JASS/special effects do not have an owning unit/player color to inherit. OpenRealm intentionally leaves them without an explicit team-color payload rather than guessing a player slot.
+Point-only JASS/special effects do not have an owning unit/player color to inherit. Open Work Work intentionally leaves them without an explicit team-color payload rather than guessing a player slot.
 
 ## Verification
 

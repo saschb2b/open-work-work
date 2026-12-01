@@ -25,15 +25,15 @@ Menu/F10 -> MainPanel
 
 Save and Load are enabled in single-player when Blizzard's authored `EscMenuSaveGamePanel` is available. The Save panel accepts a
 name in `SaveGameFileEditBox`; the Load panel enumerates `.sav` files from the writable save directory and enables Load when at least
-one file has a readable OpenRealm map header. The legacy `quick.sav` row is displayed as `Quick Save`. Options opens the
+one file has a readable Open Work Work map header. The legacy `quick.sav` row is displayed as `Quick Save`. Options opens the
 authored `EscMenuOptionsPanel` Sound page, whose checkboxes and sliders edit client audio cvars through
 [server-authored cvar controls](../../architecture/client-windows.md#server-authored-cvar-controls); OK accepts, while Cancel
-and Escape restore the values from before the page was opened. Help and Tips remain visibly disabled. OpenRealm enables the authored `RestartButton` for single-player missions, labels it `Restart Mission`, and
+and Escape restore the values from before the page was opened. Help and Tips remain visibly disabled. Open Work Work enables the authored `RestartButton` for single-player missions, labels it `Restart Mission`, and
 routes it through the existing deferred current-map reload used by `RestartGame`; multiplayer keeps the button visible but disabled.
-Current Warsmash disables `PauseButton`. OpenRealm hides that duplicate control and keeps `ReturnButton` as the menu's single
+Current Warsmash disables `PauseButton`. Open Work Work hides that duplicate control and keeps `ReturnButton` as the menu's single
 resume action.
 
-## OpenRealm Data Flow
+## Open Work Work Data Flow
 
 ```text
 games/warcraft-3/share/config.cfg
@@ -81,10 +81,10 @@ still sees a modal in the list, so moving MainPanel -> EndGamePanel -> ConfirmQu
 
 ## Layout
 
-`EscMenuMainPanel.fdf` declares `EscMenuBackdrop` separately from `EscMenuMainPanel`. OpenRealm reparents the backdrop under the
+`EscMenuMainPanel.fdf` declares `EscMenuBackdrop` separately from `EscMenuMainPanel`. Open Work Work reparents the backdrop under the
 controller and the authored panel subtrees beneath the backdrop so decoration is serialized/drawn before controls. Each panel change
 copies the active panel's assigned width and height to both the controller and backdrop, matching Warsmash's
-`updateEscMenuCurrentPanel()` sizing rule. The latest OpenRealm implementation centers the bounded controller/backdrop; this rebase
+`updateEscMenuCurrentPanel()` sizing rule. The latest Open Work Work implementation centers the bounded controller/backdrop; this rebase
 preserves that existing policy rather than restoring the older direct TOP/-0.05 anchor experiment.
 
 The client resolves the symbolic `DecorateFileNames` and Esc-menu skin keys through its local `war3skins.txt` after the server sends
@@ -135,7 +135,7 @@ without a live client window.
 The in-game panel now supports persistent named saves. `FS_ListSaves()` enumerates `.sav` basenames from the same directory used by
 `FS_SavePath()`, sorts them newest-first with a case-insensitive tie-break, and the game module filters out entries whose save header no longer resolves to a map.
 The Save/Load presentation uses Blizzard's authored `EscMenuSaveGamePanel` and its `FileListFrame` placeholder; gameplay code does not
-reparent, resize, or otherwise patch that FDF layout. Retail code creates the chooser control in this placeholder, so OpenRealm loads
+reparent, resize, or otherwise patch that FDF layout. Retail code creates the chooser control in this placeholder, so Open Work Work loads
 the authored `MapListBox` backdrop and scrollbar and adds a native `FT_LISTBOX` state child. The transient `uiListBox_t` transport keeps rows selectable and
 scrollable. Rows use `display\thidden-value`; the renderer shows only the display text while the selected hidden basename is
 submitted. The list renderer uses the same whole-row count as scrolling/hit-testing (`floor(innerHeight / itemHeight)`) and clips each
@@ -160,8 +160,8 @@ from the following client frame after the callback has returned.
 - The overwrite-confirm panel remains disabled. Saving an existing name overwrites it immediately.
 - Help and Tips remain disabled. Only the Sound page of Options is functional; its other pages and category toggles are disabled.
 - Restart Mission is enabled only in single-player and reloads the current `map` cvar through `G_RequestRestartGame(false)`.
-- The in-game pause button is an OpenRealm extension over the cited current Warsmash behavior: both Pause and Return resume/close.
-- F10 opens the menu through the established OpenRealm binding. Current Warsmash Java itself wires the upper menu button but not its
+- The in-game pause button is an Open Work Work extension over the cited current Warsmash behavior: both Pause and Return resume/close.
+- F10 opens the menu through the established Open Work Work binding. Current Warsmash Java itself wires the upper menu button but not its
   keyboard F10 route.
 
 ## Validation

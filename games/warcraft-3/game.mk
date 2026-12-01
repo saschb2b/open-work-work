@@ -584,7 +584,7 @@ $(BIN_DIR)/test_renderer_model$(EXE_EXT) $(BIN_DIR)/test_renderer_shadows$(EXE_E
 $(eval $(call test_schema,test-gl-shader,$(wildcard vendor/gl_shader/*.[ch]),$(TEST_CFLAGS),$(BIN_DIR)/test_gl_shader$(EXE_EXT),tests/test_runner.c tests/test_gl_shader.c shared/test.c,$(LIBS),))
 
 # Prepare a local, generated copy of Blizzard's s2client-proto definitions and
-# append OpenRealm's Warcraft III Race values. This target never downloads
+# append Open Work Work's Warcraft III Race values. This target never downloads
 # dependencies; SC2API_PROTO_DIR must name a local checkout/source export.
 .PHONY: wc3-sc2api-proto
 wc3-sc2api-proto:

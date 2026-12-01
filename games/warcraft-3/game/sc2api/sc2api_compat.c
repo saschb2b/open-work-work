@@ -32,7 +32,7 @@ bool WC3_SC2API_FillPlayerCommon(uint32_t player, wc3Sc2PlayerCommon_t *out) {
 
     if (!out || !(client = WC3_SC2API_PlayerClient(player))) return false;
     memset(out, 0, sizeof(*out));
-    /* SC2API player ids are externally one-based; OpenRealm's player slots are zero-based. */
+    /* SC2API player ids are externally one-based; Open Work Work's player slots are zero-based. */
     out->player_id = player + 1;
     out->minerals = client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
     out->vespene = client->ps.stats[PLAYERSTATE_RESOURCE_GOLD];

@@ -82,7 +82,7 @@ Installed expansion archives are mounted during `FS_AddDataDirectory` even when 
 RoC `War3Local.mpq` AI-script filter. TFT mode exposes those already-mounted archives. This avoids closing/remounting MPQs under
 renderer/UI resources and makes the edition cvar safe to change at the disconnected main menu.
 
-The native `EditionButton` is optional and is discovered under the parsed `MainMenuFrame`; OpenRealm does not recreate its layout.
+The native `EditionButton` is optional and is discovered under the parsed `MainMenuFrame`; Open Work Work does not recreate its layout.
 Its click command is `menu_edition`. The main-menu controller suppresses repeated clicks, hides the current frame tree, plays the
 authored `MainMenu Death` glue sequence to completion, then switches the edition cvar, validates expansion campaign data when
 entering TFT, and queues the generic `menu_restart` console command. `Cmd_ExecuteText` appends that command after the current
@@ -187,7 +187,7 @@ sequences during full-screen transitions as well as tab changes. Options therefo
 `Options Stand Alternate`, and leaves with `Options Morph Alternate`; its base Birth does not animate the alternate left
 panel. SinglePlayerSkirmish has a Morph family, whereas BattlenetCustomCreate uses Birth/Stand/Death. MultiplayerSubmenu
 and BattlenetAdvancedOptions lack a Stand sequence and hold their authored Morph endpoint at `@1.0000`.
-See [the extracted sequence inventory](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/menu/panels.txt).
+See [the extracted sequence inventory](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/menu/panels.txt).
 
 Changing Options pages plays left Morph Alternate followed by Morph while the right remains at Stand. Reselecting the
 same page does nothing to the model. Repeated/reversed requests retain the running sequence clock and select the latest
@@ -227,7 +227,7 @@ Campaign backdrop changes play the selected model's authored `Birth` sequence, u
 `Stand`. The duration varies by race and edition, so it has its own clock rather than sharing the fixed panel-transition clock.
 Campaign backdrop views advance their scene clock and isolated particles. Entering campaign selection waits for `SinglePlayer Death`;
 returning declares `SinglePlayer` as the desired panel and the closed-panel state starts its `Birth`. The retail/Warsmash
-`SlidingDoors Birth -> background swap -> SlidingDoors Death` campaign wipe is still separate work; OpenRealm currently keeps
+`SlidingDoors Birth -> background swap -> SlidingDoors Death` campaign wipe is still separate work; Open Work Work currently keeps
 `SlidingDoors` hidden because its campaign-view ownership does not yet implement that intermediate transition state. Remaining glue
 parity gaps also include edition-sensitive `GlueScreenLoop` ambience. Glue backgrounds now apply the edition's
 linear `MenuZFog` settings and render both solid and transparent model passes; see
@@ -341,7 +341,7 @@ cannot be clicked.
 `CampaignMenu.fdf` can also expose legacy/static frames such as `HumanButton`, `OrcButton`,
 `UndeadButton`, `NightElfButton`, and `TutorialButton`. Their presence is not a signal that the authored FDF already
 contains the active campaign selector: Warsmash builds the visible campaign entries dynamically from
-`CampaignStrings`. OpenRealm likewise always creates its data-driven campaign list. Suppressing that list merely
+`CampaignStrings`. Open Work Work likewise always creates its data-driven campaign list. Suppressing that list merely
 because an optional static button frame bound successfully can leave the campaign screen showing only the
 difficulty control, with no campaign entry to click.
 

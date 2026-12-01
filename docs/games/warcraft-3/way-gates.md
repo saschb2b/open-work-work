@@ -89,7 +89,7 @@ the exact-version guard, independently of the `edict_t` header-size check.
 ## Remaining gap: automatic portal routing
 
 Retail Warcraft III can choose a Way Gate while processing an ordinary distant
-movement order when the portal route is preferable to walking. OpenRealm does
+movement order when the portal route is preferable to walking. Open Work Work does
 **not** implement that discovery yet.
 
 The shared router remains game-agnostic. The rectangle helper above is generic

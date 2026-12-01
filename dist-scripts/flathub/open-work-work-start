@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_ID="io.github.corepunch.OpenRealm"
+APP_ID="io.github.saschb2b.OpenWorkWork"
 ENGINE="/app/bin/openwarcraft3"
-HELPER="/app/bin/openrealm-flatpak-helper"
+HELPER="/app/bin/open-work-work-flatpak-helper"
 STEAM_HELPER="/app/bin/steam_shortcut.py"
-STEAM_GRID="/app/share/openrealm/steam-grid.png"
-STEAM_HERO="/app/share/openrealm/steam-hero.png"
-STEAM_ICON="/app/share/openrealm/${APP_ID}.png"
+STEAM_GRID="/app/share/open-work-work/steam-grid.png"
+STEAM_HERO="/app/share/open-work-work/steam-hero.png"
+STEAM_ICON="/app/share/open-work-work/${APP_ID}.png"
 
 : "${XDG_CONFIG_HOME:=${HOME}/.config}"
-STATE_DIR="${XDG_CONFIG_HOME}/openrealm"
+STATE_DIR="${XDG_CONFIG_HOME}/open-work-work"
 DATA_PATH_FILE="${STATE_DIR}/warcraft3-data-path"
 mkdir -p "${STATE_DIR}"
 
@@ -69,7 +69,7 @@ pick_wc3_dir() {
     "$HELPER" prompt-data >/dev/null 2>&1 || prompt_rc=$?
     if [[ "$prompt_rc" != "0" ]]; then
         if [[ "$prompt_rc" != "1" ]]; then
-            echo "OpenRealm could not display the Warcraft III data explanation." >&2
+            echo "Open Work Work could not display the Warcraft III data explanation." >&2
         fi
         return 1
     fi
@@ -115,14 +115,14 @@ maybe_install_steam_shortcut() {
     "$HELPER" prompt-steam >/dev/null 2>&1 || prompt_rc=$?
     if [[ "$prompt_rc" != "0" ]]; then
         if [[ "$prompt_rc" != "1" ]]; then
-            echo "OpenRealm could not display the Steam shortcut prompt." >&2
+            echo "Open Work Work could not display the Steam shortcut prompt." >&2
         fi
         return 0
     fi
 
     if ! python3 "$STEAM_HELPER" \
         --steamid "$steamid" \
-        --name "OpenRealm" \
+        --name "Open Work Work" \
         --exe "/usr/bin/flatpak" \
         --startdir "$HOME" \
         --launch "run ${APP_ID} --skip-steam-install" \
@@ -136,12 +136,12 @@ maybe_install_steam_shortcut() {
         --sspy-parser-id 1 \
         --tags "Installed,Ready TO Play" \
         >/dev/null; then
-        echo "OpenRealm could not install the Steam shortcut; launch will continue normally." >&2
+        echo "Open Work Work could not install the Steam shortcut; launch will continue normally." >&2
     fi
 }
 
 if [[ ! -x "$ENGINE" ]]; then
-    echo "OpenRealm Flatpak is missing $ENGINE" >&2
+    echo "Open Work Work Flatpak is missing $ENGINE" >&2
     exit 127
 fi
 

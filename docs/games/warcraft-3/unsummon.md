@@ -20,7 +20,7 @@ removes all of the building's life. It also documents 50 damage/second and
 notes that enemy damage during Unsummon reduces the returned resources.
 Buildings are spell immune while Unsummon is active.
 
-OpenRealm therefore treats `DataB` as demolition HP/second and earns the
+Open Work Work therefore treats `DataB` as demolition HP/second and earns the
 `DataA` resource pool in proportion to HP actually removed by Unsummon:
 
 ```text
@@ -98,7 +98,7 @@ the live channel rather than serializing a process address.
 ## Temporary spell immunity
 
 TFT class data identifies `Buns` as `CBuffUnsummon` even though stock
-`AbilityData` does not supply a `BuffID` for `Auns`. OpenRealm installs the
+`AbilityData` does not supply a `BuffID` for `Auns`. Open Work Work installs the
 status explicitly for the active demolition and includes it in
 `S_UnitSpellImmune()`. Physical attacks remain possible; that is required for
 the documented reduced-refund behavior when enemies damage a building during
@@ -110,7 +110,7 @@ The base cost is read from `building->data.UnitBalance` when present, otherwise
 `G_UnitBalance(class_id)`. Do not hardcode stock building prices.
 
 Retail patch 1.17 changed upgraded buildings so Unsummon also recovers the
-original building's cost in addition to upgrade cost. OpenRealm currently does
+original building's cost in addition to upgrade cost. Open Work Work currently does
 not retain a completed building's full upgrade-cost ancestry after the in-place
 type transform, so exact upgraded-town-hall refund parity remains separate work.
 

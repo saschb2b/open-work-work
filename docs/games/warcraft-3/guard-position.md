@@ -2,7 +2,7 @@
 
 ## Implemented contract
 
-OpenRealm distinguishes the player's Stop guard point from Hold Position.
+Open Work Work distinguishes the player's Stop guard point from Hold Position.
 
 - Stop captures the unit's current world position as its guard position.
 - Ordinary idle acquisition after Stop is a temporary guard-combat detour. The unit may chase and fight normally.

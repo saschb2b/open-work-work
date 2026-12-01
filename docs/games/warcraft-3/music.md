@@ -165,7 +165,7 @@ Clears the stored default playlist. It does not forcibly destroy an already audi
 PlayMusic(name)
 ```
 
-Starts a temporary explicit playlist. OpenRealm treats Warcraft's random flag as **random initial song only**: the first playable entry is chosen randomly, then the remaining entries advance sequentially from that point. The explicit list is one-pass; after every playable entry in that pass has completed, map music is started again from the stored map-list policy. This is a compatibility policy inferred from Blizzard's "random initial song" terminology plus mapper observations; direct retail measurement can still revise it.
+Starts a temporary explicit playlist. Open Work Work treats Warcraft's random flag as **random initial song only**: the first playable entry is chosen randomly, then the remaining entries advance sequentially from that point. The explicit list is one-pass; after every playable entry in that pass has completed, map music is started again from the stored map-list policy. This is a compatibility policy inferred from Blizzard's "random initial song" terminology plus mapper observations; direct retail measurement can still revise it.
 
 ```text
 PlayMusicEx(name, frommsecs, fadeinmsecs)
@@ -252,7 +252,7 @@ When a selected path cannot be opened/decoded, the client scans the remaining pl
 `client/cl_music.c` follows the proven movie-audio pattern:
 
 1. ask `FS_ResolveLoosePath()` for a normal disk path;
-2. otherwise extract the virtual Warcraft asset to `openrealm-music.tmp` under the user path;
+2. otherwise extract the virtual Warcraft asset to `oww-music.tmp` under the user path;
 3. `avformat_open_input()` and locate the best audio stream;
 4. open the codec with libavcodec;
 5. resample incrementally to stereo S16 / 44.1 kHz with libswresample;
@@ -339,7 +339,7 @@ The Warcraft game module resolves each recipient's skin before serialization. `G
 
 ## Compatibility Assumptions And Remaining Gaps
 
-OpenRealm now implements three behaviors as explicit **best-evidence compatibility assumptions**, rather than leaving internally inconsistent placeholder behavior: `random=true` randomizes the initial song only and then proceeds sequentially; explicit `PlayMusic` is a one-pass override that returns to map music; and thematic music restores the interrupted track at its client-observed audible position. These choices are documented hypotheses and should change if direct retail measurement contradicts them.
+Open Work Work now implements three behaviors as explicit **best-evidence compatibility assumptions**, rather than leaving internally inconsistent placeholder behavior: `random=true` randomizes the initial song only and then proceeds sequentially; explicit `PlayMusic` is a one-pass override that returns to map music; and thematic music restores the interrupted track at its client-observed audible position. These choices are documented hypotheses and should change if direct retail measurement contradicts them.
 
 The remaining unresolved areas are:
 

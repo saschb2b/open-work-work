@@ -2,7 +2,7 @@
 
 ## Runtime contract
 
-OpenRealm models an Orc Burrow as a normal building attack plus a data-driven
+Open Work Work models an Orc Burrow as a normal building attack plus a data-driven
 cargo hold (`Abun`). The loaded Peons remain real units; cargo state controls
 whether the Burrow may attack and which HUD controls are exposed.
 
@@ -58,7 +58,7 @@ selected occupant.
 
 ### Battle Stations and boarding
 
-OpenRealm implements `Abtl` as a data-driven nearby-worker call: eligible Peons
+Open Work Work implements `Abtl` as a data-driven nearby-worker call: eligible Peons
 inside its area are selected up to free capacity and receive the normal board-
 transport movement. Smart right-click on a compatible Burrow uses the same
 boarding movement. Actual loading happens only after the Peon reaches cargo
@@ -66,7 +66,7 @@ range; it is then hidden and paused.
 
 The bundled Warsmash checkout directly confirms generic Load/Smart boarding,
 Burrow cargo combat, Stand Down, and cargo-slot UI. Its checkout does not expose
-an `Abtl` implementation, so OpenRealm's nearby-worker auto-call is Warcraft
+an `Abtl` implementation, so Open Work Work's nearby-worker auto-call is Warcraft
 behavior layered on those confirmed cargo mechanics rather than copied from a
 Warsmash `Abtl` class.
 

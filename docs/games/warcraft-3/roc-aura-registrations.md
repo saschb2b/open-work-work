@@ -139,7 +139,7 @@ conditions not represented in the inspected path.
 
 The analysis did not trace the other aura class methods or exhaustively
 inventory every executable mapping. Do not infer their relationships from
-matching names, RTTI parents, or registration order. For OpenRealm, resolve RoC
+matching names, RTTI parents, or registration order. For Open Work Work, resolve RoC
 Devotion recipients through `BHad` just as TFT's explicit `BuffID` does, while
 keeping the mapping version-aware and avoiding an unverified universal rule.
 

@@ -1,7 +1,7 @@
 # Host the experimental Warcraft III browser build on GitHub Pages
 
 **Status: deployed by the repository's GitHub Pages workflow.**
-OpenRealm's `python3 port/web/serve.py` is a convenient local test server that
+Open Work Work's `python3 port/web/serve.py` is a convenient local test server that
 adds `Cross-Origin-Opener-Policy: same-origin` and
 `Cross-Origin-Embedder-Policy: require-corp`. GitHub Pages is a static host and
 does not offer repository-level control of those response headers. A scoped
@@ -18,16 +18,16 @@ the page*. Initial navigation cannot rely on a not-yet-installed worker.
    object files. Do not publish Blizzard MPQs or imported disc contents.
 3. The game-scoped `coi-serviceworker.js` and startup gate in
    `pages-isolation.js` are shipped with the game. The worker scope is
-   `/open-realm/play/`, matching the repository Pages URL.
+   `/open-work-work/play/`, matching the repository Pages URL.
 4. Pushes to `main` that change documentation or browser-build inputs trigger
    the Pages deployment workflow. No game link is added to documentation
    navigation.
-5. Visit `https://corepunch.github.io/open-realm/play/`. On the first visit,
+5. Visit `https://saschb2b.github.io/open-work-work/play/`. On the first visit,
    the page installs the worker and reloads once under its control. Verify
    `crossOriginIsolated === true` before the threaded engine starts. Ordinary
    `file://` URLs do not work.
 
-The browser build additionally ships `manifest.webmanifest` and OpenRealm PNG
+The browser build additionally ships `manifest.webmanifest` and Open Work Work PNG
 icons for iPhone/iPad Home Screen installation. The publisher admits the
 `.webmanifest` extension, with all links scoped relatively to the game path.
 Safari's **Share → Add to Home Screen** action is a manual install path, not
@@ -46,7 +46,7 @@ sample worker remains a separate reference for a cache-enabled deployment.
 The `Deploy Docs / build` job compiles the browser engine before running
 MkDocs. A compiler or linker failure therefore skips both documentation
 generation and the dependent deploy job. Inspect the first failed step with
-`gh run view <run-id> --repo corepunch/open-realm --log-failed` before changing
+`gh run view <run-id> --repo saschb2b/open-work-work --log-failed` before changing
 Pages permissions or Markdown.
 
 Run 39110161645 at commit `082f398303bd` failed at the Emscripten link:
@@ -107,14 +107,14 @@ async function enablePagesIsolation() {
   if (!navigator.serviceWorker.controller) {
     // The first navigation is not isolated: perform one deliberate reload.
     // Fail visibly instead of looping if the worker still cannot control it.
-    const reloadKey = 'openrealm-pages-worker-reload';
+    const reloadKey = 'oww-pages-worker-reload';
     if (sessionStorage.getItem(reloadKey))
       throw new Error('Service Worker did not take control after reload');
     sessionStorage.setItem(reloadKey, '1');
     location.reload();
     return false;
   }
-  sessionStorage.removeItem('openrealm-pages-worker-reload');
+  sessionStorage.removeItem('oww-pages-worker-reload');
   if (!crossOriginIsolated || typeof SharedArrayBuffer === 'undefined')
     throw new Error('Cross-origin isolation unavailable after worker control');
   return true;
@@ -125,7 +125,7 @@ async function enablePagesIsolation() {
 **Important integration detail:** `port/web/site/filesystem-bridge.js` can
 start the game immediately when it finds OPFS data. The deployed page therefore
 loads `pages-isolation.js` before the filesystem bridge, and
-`openrealmStartEngine` waits for its result before loading the Emscripten
+`owwStartEngine` waits for its result before loading the Emscripten
 engine. A failed isolation check reports an error and releases the archive
 generation lease instead of leaving an unusable tab holding it.
 

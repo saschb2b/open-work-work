@@ -6,7 +6,7 @@
 /* Warcraft-owned adapter for external SC2API agents: translates protocol values
  * into WC3 units/orders; it does not implement the StarCraft II game module. */
 
-/*Blizzard SC2 Race values 0-4 stay unchanged. OpenRealm extends the enum
+/*Blizzard SC2 Race values 0-4 stay unchanged. Open Work Work extends the enum
  * with Warcraft III races so existing wire values remain compatible. */
 #define WC3_SC2_DESTRUCTABLE_TYPE_FLAG 0x80000000u
 
@@ -30,7 +30,7 @@ typedef enum {
 } wc3Sc2Race_t;
 
 /* Protocol-independent subset of SC2API PlayerCommon. The names deliberately
- * match the SC2 wire schema; OpenRealm's mapping is minerals=lumber and
+ * match the SC2 wire schema; Open Work Work's mapping is minerals=lumber and
  * vespene=gold. */
 typedef struct {
     uint32_t player_id;

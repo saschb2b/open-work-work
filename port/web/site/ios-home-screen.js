@@ -46,13 +46,13 @@
       if (panel) panel.hidden = true;
     });
     // The fullscreen control uses this handler only on iOS Safari tabs.
-    win.openrealmShowIOSInstallGuide = showGuide;
+    win.owwShowIOSInstallGuide = showGuide;
     return {ios, safari, installed, showGuide};
   }
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {isIOSDevice, isIOSSafari, isStandalone, installIOSHomeScreen};
   } else {
-    root.openrealmInstallIOSHomeScreen = installIOSHomeScreen;
+    root.owwInstallIOSHomeScreen = installIOSHomeScreen;
   }
 })(globalThis);

@@ -29,7 +29,7 @@ server-authored flattening path otherwise receives a zero-sized stock backdrop.
 Stock Esc-menu button and checkbox state art is resolved for the receiving
 player's race at serialization time.
 
-The retail FDF also contains `AllianceDialogScrollBar`. OpenRealm currently has
+The retail FDF also contains `AllianceDialogScrollBar`. Open Work Work currently has
 at most eleven other regular players and all eleven `AllianceSlot` rows fit in
 the authored dialog above Allied Victory, so that optional scrollbar is hidden.
 Its child arrow/thumb buttons must not be serialized as independent controls.

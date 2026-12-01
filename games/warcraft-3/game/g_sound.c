@@ -521,7 +521,7 @@ void G_ShowCommandErrorKey(edict_t *clent, cstring_t error_key, cstring_t fallba
 
 void G_ShowCommandErrorText(edict_t *clent, cstring_t text) {
     if (!clent || !text || !text[0]) return;
-    /* Plain text remains available for OpenRealm-specific failures that do not
+    /* Plain text remains available for engine-specific failures that do not
      * have a Warcraft CommandStrings key. Known Warcraft failures must call
      * G_ShowCommandErrorKey directly so simulation reasons are never recovered
      * by reverse-matching localized English. */

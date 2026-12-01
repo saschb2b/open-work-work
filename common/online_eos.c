@@ -325,11 +325,11 @@ static void EOS_CALL Online_DeviceCreated(EOS_Connect_CreateDeviceIdCallbackInfo
 
 /* Config never enters the cvar registry, command-line diagnostics or Git. */
 static bool Online_ReadConfig(char values[5][129]) {
-    static char const *keys[] = { "OPENREALM_EOS_PRODUCT_ID", "OPENREALM_EOS_SANDBOX_ID",
-        "OPENREALM_EOS_DEPLOYMENT_ID", "OPENREALM_EOS_CLIENT_ID", "OPENREALM_EOS_CLIENT_SECRET" };
+    static char const *keys[] = { "OWW_EOS_PRODUCT_ID", "OWW_EOS_SANDBOX_ID",
+        "OWW_EOS_DEPLOYMENT_ID", "OWW_EOS_CLIENT_ID", "OWW_EOS_CLIENT_SECRET" };
     PATHSTR path; char line[512];
     FS_UserPath("eos.cfg", path, sizeof(path));
-    cstring_t override = getenv("OPENREALM_EOS_CONFIG");
+    cstring_t override = getenv("OWW_EOS_CONFIG");
     FILE *file = fopen(override && *override ? override : path, "r");
     if (!file && (!override || !*override)) {
         snprintf(path, sizeof(path), "%s/%s/eos.cfg", FS_BasePath(), BZ_GAME);
@@ -375,7 +375,7 @@ bool Online_Begin(void) {
     char config[5][129] = {{0}};
     if (!Online_ReadConfig(config)) return false;
     EOS_InitializeOptions init = { .ApiVersion = EOS_INITIALIZE_API_LATEST,
-        .ProductName = "OpenRealm", .ProductVersion = BZ_XSTR(BZ_PROTOCOL_VERSION) };
+        .ProductName = "Open Work Work", .ProductVersion = BZ_XSTR(BZ_PROTOCOL_VERSION) };
     if (!Online_Result("initialize", EOS_Initialize(&init))) return false;
     online.initialized = true;
     EOS_Platform_Options platform = { .ApiVersion = EOS_PLATFORM_OPTIONS_API_LATEST,
@@ -401,7 +401,7 @@ bool Online_Begin(void) {
         return false;
     }
     online.socket.ApiVersion = EOS_P2P_SOCKETID_API_LATEST;
-    snprintf(online.socket.SocketName, sizeof(online.socket.SocketName), "OpenRealm");
+    snprintf(online.socket.SocketName, sizeof(online.socket.SocketName), "OpenWorkWork");
     EOS_P2P_SetPacketQueueSizeOptions queues = {
         .ApiVersion = EOS_P2P_SETPACKETQUEUESIZE_API_LATEST,
         .IncomingPacketQueueMaxSizeBytes = 8 * 1024 * 1024, .OutgoingPacketQueueMaxSizeBytes = 8 * 1024 * 1024
@@ -426,7 +426,7 @@ bool Online_Begin(void) {
     }
     snprintf(online.bucket, sizeof(online.bucket), "%s-%d-%d", BZ_GAME, BZ_PROTOCOL_VERSION, Cvar_Integer("fs_expansion", 0));
     snprintf(online.status, sizeof(online.status), "Signing in to Internet games...");
-    EOS_Connect_CreateDeviceIdOptions device = { .ApiVersion = EOS_CONNECT_CREATEDEVICEID_API_LATEST, .DeviceModel = "OpenRealm Desktop" };
+    EOS_Connect_CreateDeviceIdOptions device = { .ApiVersion = EOS_CONNECT_CREATEDEVICEID_API_LATEST, .DeviceModel = "Open Work Work Desktop" };
     online.authenticating = true;
     EOS_Connect_CreateDeviceId(online.connect, &device, NULL, Online_DeviceCreated);
     return true;
@@ -770,7 +770,7 @@ static void Online_TestSDKShutdown(void) {
 static bool Online_TestSDK(void) {
     if (online.initialized || online_test_sdk) return true;
     EOS_InitializeOptions init = { .ApiVersion = EOS_INITIALIZE_API_LATEST,
-        .ProductName = "OpenRealm Tests", .ProductVersion = "1" };
+        .ProductName = "Open Work Work Tests", .ProductVersion = "1" };
     EOS_EResult result = EOS_Initialize(&init);
     T_EQ(result, EOS_Success);
     if (result != EOS_Success) return false;
@@ -801,7 +801,7 @@ TEST(online_service, lost_guest_releases_server_slot_without_dropping_host) {
     online.user = EOS_ProductUserId_FromString("0123456789abcdef0123456789abcde1");
     online.hosting = true; online.num_peers = 1;
     online.peers[0].user = EOS_ProductUserId_FromString(svs.clients[1].netchan.remote_address.peer);
-    strlcpy(online.lobby, "test-room", sizeof(online.lobby)); strlcpy(online.socket.SocketName, "OpenRealm", sizeof(online.socket.SocketName));
+    strlcpy(online.lobby, "test-room", sizeof(online.lobby)); strlcpy(online.socket.SocketName, "OpenWorkWork", sizeof(online.socket.SocketName));
     /* A member waiting for its first connection is not a lost connection. */
     T_ASSERT(!Online_ConnectionLost(NS_SERVER, &svs.clients[1].netchan.remote_address));
     SV_ReapZombieClients(); T_EQ(svs.clients[1].state, cs_connected);
@@ -829,7 +829,7 @@ TEST(online_service, lost_host_connection_clears_guest_room_and_partial_packets)
     EOS_ProductUserId owner = (EOS_ProductUserId)(uintptr_t)2;
     EOS_ProductUserId other = (EOS_ProductUserId)(uintptr_t)3;
     EOS_P2P_SocketId socket = { .ApiVersion = EOS_P2P_SOCKETID_API_LATEST };
-    snprintf(socket.SocketName, sizeof(socket.SocketName), "OpenRealm");
+    snprintf(socket.SocketName, sizeof(socket.SocketName), "OpenWorkWork");
     online.socket = socket; online.user = local; online.owner = owner;
     online.enabled = online.ready = online.connecting = true;
     snprintf(online.lobby, sizeof(online.lobby), "test-room");
@@ -862,7 +862,7 @@ TEST(online_service, departing_guest_does_not_close_host_or_other_peer_assembly)
     online.user = online.owner = (EOS_ProductUserId)(uintptr_t)1;
     online.hosting = online.enabled = online.ready = online.published = true;
     snprintf(online.lobby, sizeof(online.lobby), "test-room");
-    snprintf(online.socket.SocketName, sizeof(online.socket.SocketName), "OpenRealm");
+    snprintf(online.socket.SocketName, sizeof(online.socket.SocketName), "OpenWorkWork");
     online.peers[0].user = (EOS_ProductUserId)(uintptr_t)2;
     online.peers[1].user = (EOS_ProductUserId)(uintptr_t)3;
     online.num_peers = 2;

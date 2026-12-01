@@ -227,7 +227,7 @@ static bool CL_MovieResolveDiskPath(cstring_t path) {
         return true;
     }
 
-    FS_UserPath("openrealm-movie.tmp", cl_movie.disk_path, sizeof(cl_movie.disk_path));
+    FS_UserPath("oww-movie.tmp", cl_movie.disk_path, sizeof(cl_movie.disk_path));
     remove(cl_movie.disk_path);
     if (!FS_ExtractFile(path, cl_movie.disk_path)) {
         cl_movie.disk_path[0] = '\0';

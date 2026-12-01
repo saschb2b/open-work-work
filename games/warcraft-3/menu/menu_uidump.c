@@ -263,5 +263,5 @@ void UI_RegisterDiagnosticCommands(void) {
     if (ui_diagnostics_registered) return;
     ui_diagnostics_registered = true;
     mi.Cmd_AddCommand("uidump", UI_Dump_f);
-    if (UI_ClickEnabledByEnvironment(getenv("OPENREALM_UI_TEST"))) mi.Cmd_AddCommand("click", UI_Click_f);
+    if (UI_ClickEnabledByEnvironment(getenv("OWW_UI_TEST"))) mi.Cmd_AddCommand("click", UI_Click_f);
 }

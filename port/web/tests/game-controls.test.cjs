@@ -25,7 +25,7 @@ test('control bar remains above the canvas and fullscreen targets the wrapper', 
   assert.match(html, /#game-container \{[^}]*isolation: isolate/);
   assert.match(html, /#game-controls \{[^}]*z-index: 2147483647/);
   assert.match(html, /src="fullscreen-controls.js"/);
-  assert.match(html, /openrealmInstallFullscreenControls\(window, document, gameContainer, gameCanvas/);
+  assert.match(html, /owwInstallFullscreenControls\(window, document, gameContainer, gameCanvas/);
   assert.match(html, /#game-container\.is-fullscreen canvas \{[^}]*width:\s*100% !important/);
 });
 
@@ -33,7 +33,7 @@ test('menus use the existing canvas keyboard path and ship in the web build', ()
   const build = fs.readFileSync(path.resolve(__dirname, '../build-engine.py'), 'utf8');
   const config = fs.readFileSync(path.resolve(__dirname, '../../../games/warcraft-3/share/config.cfg'), 'utf8');
   assert.match(html, /src="game-shortcut-menus.js"/);
-  assert.match(html, /openrealmInstallGameShortcutMenus\(window, document, gameCanvas/);
+  assert.match(html, /owwInstallGameShortcutMenus\(window, document, gameCanvas/);
   assert.match(html, /grid-template-columns:\s*2fr 1fr 1fr/);
   assert.match(build, /"game-shortcut-menus.js"/);
   assert.match(config, /bind F12 "screenshot"/);

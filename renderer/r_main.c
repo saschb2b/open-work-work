@@ -890,7 +890,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
         R_Call(glGetIntegerv, GL_FRAMEBUFFER_BINDING, &drawable_binding);
         r_default_framebuffer = (GLuint)drawable_binding;
     } else {
-        fprintf(stderr, "OpenRealm browser: WebGL 2 context creation failed (%d)\n", (int)web_gl_context);
+        fprintf(stderr, "Open Work Work browser: WebGL 2 context creation failed (%d)\n", (int)web_gl_context);
     }
 #else
     context = window ? SDL_GL_CreateContext(window) : NULL;

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_ID="io.github.corepunch.OpenRealm"
+APP_ID="io.github.saschb2b.OpenWorkWork"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 MANIFEST="${SCRIPT_DIR}/${APP_ID}.yml"
-WORK_ROOT="${TMPDIR:-/tmp}/openrealm-flatpak"
+WORK_ROOT="${TMPDIR:-/tmp}/open-work-work-flatpak"
 BUILD_DIR="${WORK_ROOT}/build-dir"
 STATE_DIR="${WORK_ROOT}/state"
 REPO="${WORK_ROOT}/repo"

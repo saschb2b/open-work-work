@@ -9,7 +9,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = "org.openrealm.probe"
+PACKAGE = "io.github.saschb2b.openworkwork.probe"
 
 
 def run(args, **kwargs):
@@ -86,9 +86,9 @@ def main():
     key = out / "debug.keystore"
     if not key.exists():
         run([java / "keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android",
-             "-alias", "androiddebugkey", "-dname", "CN=OpenRealm Android Debug", "-keyalg", "RSA",
+             "-alias", "androiddebugkey", "-dname", "CN=Open Work Work Android Debug", "-keyalg", "RSA",
              "-validity", "10000"])
-    apk = out / ("openrealm-warcraft3.apk" if args.game else "openrealm-probe.apk")
+    apk = out / ("open-work-work.apk" if args.game else "open-work-work-probe.apk")
     run([tools / "apksigner", "sign", "--ks", key, "--ks-pass", "pass:android", "--out", apk, aligned])
     run([tools / "apksigner", "verify", "--verbose", apk])
     run([tools / "zipalign", "-c", "-P", "16", "4", apk])
@@ -98,14 +98,14 @@ def main():
     adb = [sdk / "platform-tools/adb", "-s", args.serial]
     run([*adb, "install", "--no-incremental", "-r", apk])
     if args.game:
-        run([*adb, "shell", "am", "start", "-W", "-n", "org.openrealm.wc3/.LauncherActivity"])
+        run([*adb, "shell", "am", "start", "-W", "-n", "io.github.saschb2b.openworkwork/.LauncherActivity"])
         return
     run([*adb, "shell", "am", "force-stop", PACKAGE])
     run([*adb, "shell", "am", "start", "-W", "-n", PACKAGE + "/.ProbeActivity"])
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
         pid = run([*adb, "shell", "pidof", PACKAGE], capture_output=True, text=True).stdout.strip()
-        logs = run([*adb, "logcat", "-d", f"--pid={pid}", "-s", "OpenRealmProbe:I", "*:S"],
+        logs = run([*adb, "logcat", "-d", f"--pid={pid}", "-s", "OWWProbe:I", "*:S"],
                    capture_output=True, text=True).stdout
         if "RESULT " in logs:
             (out / "probe-logcat.txt").write_text(logs)

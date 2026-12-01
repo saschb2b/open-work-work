@@ -247,7 +247,7 @@ static void G_StartCameraPanDefault(gameClient_t *gc, vec2_t destination) {
 }
 
 #ifdef WC3_DEBUG_CAMERA_TRACE
-/* Emit opt-in camera samples for retail/OpenRealm comparisons without changing map JASS. */
+/* Emit opt-in camera samples for retail/Open Work Work comparisons without changing map JASS. */
 void G_CameraTraceSnapshotForClient(gameClient_t *gc, cstring_t label) {
     player_t const *p;
     camerasetup_t *s;

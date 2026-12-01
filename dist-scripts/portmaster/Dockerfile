@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN test "${TARGETARCH}" = "arm64"
 RUN case "${BUNDLE_FFMPEG_LIBS}" in 0|1) ;; *) echo "BUNDLE_FFMPEG_LIBS must be 0 or 1" >&2; exit 1 ;; esac
 
-# OpenRealm WC3 native GLES3 build dependencies + packaging tools.
+# Open Work Work native GLES3 build dependencies + packaging tools.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     ca-certificates \
@@ -108,7 +108,7 @@ RUN make clean && \
       build/bin/wc3setup
 
 # ---------------------------------------------------------------------------
-# Stage OpenRealm build products
+# Stage Open Work Work build products
 # ---------------------------------------------------------------------------
 
 RUN mkdir -p /src/release && \
@@ -126,7 +126,7 @@ RUN set -eux; \
     \
     PM_SRC="/src/dist-scripts/portmaster"; \
     PKG_ROOT="/src/portmaster.package"; \
-    PKG_DIR="${PKG_ROOT}/open-realm-wc3"; \
+    PKG_DIR="${PKG_ROOT}/open-work-work"; \
     \
     rm -rf "${PKG_ROOT}"; \
     mkdir -p \
@@ -137,16 +137,16 @@ RUN set -eux; \
         "${PKG_DIR}/licenses"; \
     \
     # Verify the WC3 PortMaster files exist.
-    test -f "${PM_SRC}/open-realm-wc3.sh"; \
-    test -f "${PM_SRC}/openrealm-wc3.gptk2.ini"; \
+    test -f "${PM_SRC}/open-work-work.sh"; \
+    test -f "${PM_SRC}/open-work-work.gptk2.ini"; \
     test -f "${PM_SRC}/port.json"; \
     test -f "${PM_SRC}/gameinfo.xml"; \
     test -f "${PM_SRC}/README.md"; \
     \
     # Top-level PortMaster launcher.
-    cp "${PM_SRC}/open-realm-wc3.sh" \
-       "${PKG_ROOT}/open-realm-wc3.sh"; \
-    chmod +x "${PKG_ROOT}/open-realm-wc3.sh"; \
+    cp "${PM_SRC}/open-work-work.sh" \
+       "${PKG_ROOT}/open-work-work.sh"; \
+    chmod +x "${PKG_ROOT}/open-work-work.sh"; \
     \
     # PortMaster metadata and controller mapping.
     cp "${PM_SRC}/port.json" \
@@ -154,8 +154,8 @@ RUN set -eux; \
     cp "${PM_SRC}/gameinfo.xml" \
        "${PKG_DIR}/gameinfo.xml"; \
     cp "${PM_SRC}/README.md" "${PKG_DIR}/README.md"; \
-    cp "${PM_SRC}/openrealm-wc3.gptk2.ini" \
-       "${PKG_DIR}/openrealm-wc3.gptk2.ini"; \
+    cp "${PM_SRC}/open-work-work.gptk2.ini" \
+       "${PKG_DIR}/open-work-work.gptk2.ini"; \
     cp "${PM_SRC}/WC3-ISO-IMPORT.md" "${PKG_DIR}/WC3-ISO-IMPORT.md"; \
     \
     # Main ARM64 executable.
@@ -182,25 +182,25 @@ RUN set -eux; \
             "${PKG_DIR}/licenses/ffmpeg/"; \
     fi; \
     \
-    # OpenRealm's built-in configuration/resources.
+    # Open Work Work's built-in configuration/resources.
     # The executable normally resolves these relative to itself.
     if [ -d /src/build/share ]; then \
         cp -a /src/build/share "${PKG_DIR}/share"; \
     fi; \
     \
-    # Optional OpenRealm licence.
+    # Optional Open Work Work licence.
     if [ -f /src/LICENSE ]; then \
         cp /src/LICENSE \
-           "${PKG_DIR}/licenses/open-realm-LICENSE.txt"; \
+           "${PKG_DIR}/licenses/open-work-work-LICENSE.txt"; \
     fi; \
     \
     # Preserve the directory where the user supplies Warcraft III data.
     touch "${PKG_DIR}/gamefiles/warcraft-3/.gitkeep"; \
     \
     # Produce final PortMaster archive.
-    rm -f /src/release/open-realm-wc3.zip; \
+    rm -f /src/release/open-work-work.zip; \
     cd "${PKG_ROOT}"; \
-    zip -9 -r /src/release/open-realm-wc3.zip .; \
+    zip -9 -r /src/release/open-work-work.zip .; \
     \
     # Verify archive integrity.
-    unzip -t /src/release/open-realm-wc3.zip
+    unzip -t /src/release/open-work-work.zip

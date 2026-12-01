@@ -50,9 +50,9 @@ When active data omits a field, the implementation has narrow stock-compatible f
 | Gold | `255,220,0,255` | 2.0 s | 1.0 s | 0.024 UI |
 | Lumber | `0,200,80,255` | 2.0 s | 1.0 s | 0.024 UI |
 
-The font-size conversion mirrors Warsmash's built-in text-tag path: Warsmash renders at `TextHeight * 0.5` UI height, while OpenRealm fonts are registered in authored thousandths, so `0.024 * 500 = 12` pixels for stock data.
+The font-size conversion mirrors Warsmash's built-in text-tag path: Warsmash renders at `TextHeight * 0.5` UI height, while Open Work Work fonts are registered in authored thousandths, so `0.024 * 500 = 12` pixels for stock data.
 
-Warsmash parses `GoldTextVelocity`/`LumberTextVelocity`, but its built-in numeric `spawnTextTag()` currently constructs the tag with a hard-coded `(0, 60)` screen-pixel velocity. OpenRealm intentionally follows that current built-in behavior instead of claiming the parsed velocity is authoritative: labels rise at 60 px/s with no horizontal drift.
+Warsmash parses `GoldTextVelocity`/`LumberTextVelocity`, but its built-in numeric `spawnTextTag()` currently constructs the tag with a hard-coded `(0, 60)` screen-pixel velocity. Open Work Work intentionally follows that current built-in behavior instead of claiming the parsed velocity is authoritative: labels rise at 60 px/s with no horizontal drift.
 
 ## Client lifecycle
 

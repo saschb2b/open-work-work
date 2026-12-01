@@ -2,7 +2,7 @@
 
 ## Required Animation Names
 
-Warcraft unit profile data may provide `animProps` (`uani`, Required Animation Names). OpenRealm copies that authored value into the per-unit `animation_props` set when `SP_SpawnUnit()` initializes a unit. `SetUnitAnimation` retains the logical animation request separately in `animation_request`; animation lookup then combines the request tags with the unit's active Required Animation Names.
+Warcraft unit profile data may provide `animProps` (`uani`, Required Animation Names). Open Work Work copies that authored value into the per-unit `animation_props` set when `SP_SpawnUnit()` initializes a unit. `SetUnitAnimation` retains the logical animation request separately in `animation_request`; animation lookup then combines the request tags with the unit's active Required Animation Names.
 
 `AddUnitAnimationProperties` mutates the active per-unit tag set and immediately reselects the retained logical animation family. This state is inline edict data, so ordinary WC3 save/load persists it with the unit record.
 
@@ -25,7 +25,7 @@ WC3 exposes two stock abilities that use the `ravenform` / `unravenform` order p
 
 The immediate orders `ravenform` and `unravenform` first choose the stock transform ability whose authored Data A / UnitID endpoints contain the current unit, then transform the existing edict between those two authored types. The edict/JASS handle is retained rather than replacing the unit with a new entity. Rebinding the type reruns the normal unit-data initialization, including model, movement layer, collision, attacks, authored Required Animation Names, and other presentation state, while preserving current health/mana ratios and temporary combat bonuses.
 
-Preplaced alternate-form campaign units are valid transformation endpoints even if they did not pass through OpenRealm's runtime ability-add path before the map script issues `unravenform`. This is required by the Prologue campaign Medivh raven: the map starts with the alternate unit and later orders that same unit to return to the base form.
+Preplaced alternate-form campaign units are valid transformation endpoints even if they did not pass through Open Work Work's runtime ability-add path before the map script issues `unravenform`. This is required by the Prologue campaign Medivh raven: the map starts with the alternate unit and later orders that same unit to return to the base form.
 
 The type rebind still happens on the script-issued order so the existing edict immediately owns the destination unit data, but presentation then runs the shared model's authored morph sequence as an active `umove_t`. Human-to-raven temporarily removes alternate-form animation properties to select the untagged `Morph` clip, restores the raven `alternateex` requirement while that clip is active, and enters the raven stand family when it completes. Raven-to-human plays `Morph Alternate` and clears the alternate-form properties at completion before entering the ordinary stand family. The morph move explicitly starts at the selected sequence's first frame, including for cinematic units that may otherwise be paused.
 
@@ -71,7 +71,7 @@ Focused unit tests install both synthetic `Amrf` and unrelated `Arav` object dat
 
 - `ravenform` changes the same unit from Data A to UnitID and adopts the alternate type's `animProps`;
 - `unravenform` restores the Data A unit type and clears the alternate type's authored properties;
-- a preplaced alternate-form endpoint can execute `unravenform` without first being transformed by OpenRealm.
+- a preplaced alternate-form endpoint can execute `unravenform` without first being transformed by Open Work Work.
 - Raven Form holds the transformed unit on its support surface through `Morph`, then interpolates to its authored fly height.
 
 The `mdxgen morph` fixture supplies distinct base/alternate Stand, Walk, and Morph clips at the original
@@ -91,7 +91,7 @@ make test
 
 These headless fixture tests exercise the same order, callback, interruption, and persistence situations as the campaign.
 If another gameplay failure is reported, extend the reproducer rather than relying on another manual replay. See
-[test-first verification](https://github.com/corepunch/open-realm/blob/main/CONTRIBUTING.md#test-first-behavior-verification).
+[test-first verification](https://github.com/saschb2b/open-work-work/blob/main/CONTRIBUTING.md#test-first-behavior-verification).
 
 The original live-archive reproducer is retained for an uncovered visual/platform question only; identify that gap before
 using it (repeat with `-tft` if the gap depends on archive variants):

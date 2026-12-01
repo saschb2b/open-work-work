@@ -88,7 +88,7 @@ for k in range(args.cases):
 p=subprocess.run([str(args.probe.resolve())],input=''.join(inputs),text=True,capture_output=True,check=True)
 actual=[tuple(map(int,line.split())) for line in p.stdout.splitlines()]
 assert len(actual)==len(expected)
-failures=[{'case':i,'request':cases[i][0],'channel_limit':cases[i][1],'active':cases[i][2],'retail':e,'openrealm':a} for i,(e,a) in enumerate(zip(expected,actual)) if e!=a]
+failures=[{'case':i,'request':cases[i][0],'channel_limit':cases[i][1],'active':cases[i][2],'retail':e,'oww':a} for i,(e,a) in enumerate(zip(expected,actual)) if e!=a]
 args.report.write_text(json.dumps({'binary_sha256':binary_hash,'probe_sha256':hashlib.sha256(args.probe.read_bytes()).hexdigest(),'seed':args.seed,'cases':len(cases),'mismatches':failures},indent=2))
 print(f'{len(cases)} retail x86 / C comparisons; {len(failures)} mismatches')
 if failures:print(json.dumps(failures[:2],indent=2));raise SystemExit(1)

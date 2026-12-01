@@ -72,7 +72,7 @@ static int32_t G_SelectionLevel(edict_t const *ent) {
     return balance ? balance->level : 0;
 }
 
-/* OpenRealm's MAKEFOURCC stores the first character in the low byte, while
+/* Open Work Work's MAKEFOURCC stores the first character in the low byte, while
  * Warsmash's War3ID value stores it in the high byte.  Selection ordering uses
  * Warsmash's numeric War3ID tie-break, so compare a canonical byte-swapped
  * value rather than the native class_id integer. */

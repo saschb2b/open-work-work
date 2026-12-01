@@ -110,7 +110,7 @@ A worker carrying lumber or gold may explicitly Smart/right-click a compatible r
 
 Warsmash models `CAbilityHarvest` as one toggled ability rather than two unrelated command-card abilities. `isToggleOn()` is true exactly when the carried-resource amount is positive; while false the command uses the ordinary `Art`, `Buttonpos`, `Tip`, `Ubertip`, and `Hotkey` fields and the Harvest base order, while true the command card uses `Unart`, `UnButtonpos`, `Untip`, `Unubertip`, and `Unhotkey` and the no-target Return Resources base order (`852020`). The resource type does not choose the UI state: carried gold and carried lumber both select the same Return Resources presentation.
 
-OpenRealm mirrors that ownership without adding a second visible `Artn` button. `ability_t::is_toggle_on` exposes dynamic ability presentation to `G_BuildCommandButton()`; `Ahar` reports true when either `edict_t::harvested_gold` or `edict_t::harvested_lumber` is positive, while `Ahrl` reports the same carried-state toggle for its lumber-only worker. Each button keeps its authored ability alias as the client command string, and both authoritative Harvest handlers dispatch to no-target return while carrying. `Artn` remains the base handler/capability used by resource-return structures and aliases rather than becoming a second Peasant command-card entry.
+Open Work Work mirrors that ownership without adding a second visible `Artn` button. `ability_t::is_toggle_on` exposes dynamic ability presentation to `G_BuildCommandButton()`; `Ahar` reports true when either `edict_t::harvested_gold` or `edict_t::harvested_lumber` is positive, while `Ahrl` reports the same carried-state toggle for its lumber-only worker. Each button keeps its authored ability alias as the client command string, and both authoritative Harvest handlers dispatch to no-target return while carrying. `Artn` remains the base handler/capability used by resource-return structures and aliases rather than becoming a second Peasant command-card entry.
 
 `S_SetCarriedResource()` is the transition owner for the two carry counters and `RF_HAS_GOLD`/`RF_HAS_LUMBER`. When its empty/non-empty state flips for a selected worker, it invalidates that viewer's command card so the next server-frame refresh changes Gather to Return Resources after the first resource is acquired and changes it back after deposit. Increasing a positive carried amount or switching directly between positive lumber/gold amounts does not force a redundant command-card rebuild because the toggle state is unchanged.
 
@@ -212,7 +212,7 @@ The local ROC script places `gg_unit_ngol_0009` at (-4736,-3840). Its three init
 these workers and issue `autoharvestgold`. Human02 startup traces also show the preplaced lumber workers receiving
 `autoharvestlumber`; these are immediate orders with no explicit resource target.
 
-OpenRealm resolves both orders through `harvest_auto_start`. The worker must have the normal `Ahar` Harvest ability; gold selects
+Open Work Work resolves both orders through `harvest_auto_start`. The worker must have the normal `Ahar` Harvest ability; gold selects
 the nearest live, non-empty Gold Mine and lumber selects the nearest live tree from the worker's current position. The selected
 resource is then handed to the existing targeted state machine (`harvest_gold_order` / `harvest_start`) so mine capacity, pathing,
 carried resources, drop-off selection, and resume behavior stay in one implementation. If no compatible live target exists, the
@@ -362,16 +362,16 @@ those frames. Native WC3 frame types that have no FDF in the MPQ (portrait, comm
 static `FRAMEDEF` objects in C with inline float literals; do not add `#define` position constants for them.
 `ConsoleUI.fdf` and `ResourceBar.fdf` are loaded directly from War3.mpq; the minimap viewport is a C-constructed `FT_MINIMAP`
 frame anchored inline. Warsmash performs one runtime correction after loading `ResourceBarFrame`: Gold, Lumber, and Supply text are
-all assigned the Upkeep text field's authored width. OpenRealm mirrors that normalization in `ConsoleEnsureLoaded()`. Do not size
+all assigned the Upkeep text field's authored width. Open Work Work mirrors that normalization in `ConsoleEnsureLoaded()`. Do not size
 the food string to its natural `used/cap` text width, because larger supply values otherwise overflow the authored resource-bar
 region.
 
 The selected-unit portrait is one of those runtime-owned frames. Current Warsmash ships a project-only
-`SmashUI/UnitPortrait.fdf`; that file is useful as a parity reference but is not retail MPQ data and must not be loaded by OpenRealm.
+`SmashUI/UnitPortrait.fdf`; that file is useful as a parity reference but is not retail MPQ data and must not be loaded by Open Work Work.
 The runtime portrait therefore mirrors its final WC3-space contract directly: the model is `(0.211, 0.4865, 0.0835, 0.085)`, while
 centered `current / max` health and mana strings occupy the strip below it. The strings retain Warsmash's `TextLength 20` contract.
 The portrait remains authored in the same centered `0.8 x 0.6` safe area as `ConsoleUI`. Do not give the portrait layer an
-independent `UIFLAG_EXTEND_WIDESCREEN_X` root. OpenRealm draws `LAYER_PORTRAIT` before `LAYER_CONSOLE`; the later console art contains
+independent `UIFLAG_EXTEND_WIDESCREEN_X` root. Open Work Work draws `LAYER_PORTRAIT` before `LAYER_CONSOLE`; the later console art contains
 the visible portrait cut-out. Moving only the model to the physical widescreen edge leaves the console in the centered safe area, so
 the valid portrait render is covered by opaque console art and appears completely missing. Gameplay transmissions must use the same
 safe-area coordinates as the normal selected-unit portrait so both remain aligned with the console opening.
@@ -549,7 +549,7 @@ after receipt, preserving ordinary fixed-offset C strings for renderer and UI co
 name in `MSG_WriteString` and leave later hover names empty.
 
 Cargo occupancy is part of the same native hover presentation. Classic Warcraft exposes this as `COccupUI`, a cargo
-`CStatBar`, rather than an MDX attachment or floating-text counter. OpenRealm packs the hovered holder's current cargo count and
+`CStatBar`, rather than an MDX attachment or floating-text counter. Open Work Work packs the hovered holder's current cargo count and
 authored capacity into the otherwise spare fourth entity-stat byte and renders a generic `FT_SEGMENTED_STATUSBAR` as the bottom row
 of the hover stack. Capacity owns the slot count: every authored slot remains visible, occupied slots use the yellow/gold fill, and
 empty slots use the authored secondary dark art, so `0/N` cargo still displays `N` empty segments. Because the state comes from

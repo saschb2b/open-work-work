@@ -74,7 +74,7 @@ The map's authored resource setup and recurring resource triggers remain authori
 - **Counts use equivalence classes.** `TownCountEx` treats upgraded halls/towers and transformed units as satisfying requests for their base form. Native counts must expose the raw facts expected by this JASS helper; C must not add a competing hardcoded substitution policy.
 - **Economy assignment is periodically rewritten.** `InitAI` calls `StopGathering`; `CampaignBasicsA` then clears and reapplies desired gold/lumber worker counts per town. When the defense captain is fighting, campaign wood demand becomes zero temporarily.
 - **Defense and assault are distinct captain roles.** `ATTACK_CAPTAIN`, `DEFENSE_CAPTAIN`, and `BOTH_CAPTAINS` are explicit. Defender requests persist in `defense_*`; each wave resets and repopulates transient `harass_*` min/max requests. `CaptainInCombat(false)` refers to defense work while attack formation uses `CaptainInCombat(true)`.
-- **`SetAssaultGroup(qty, max, unitid)` separates production baseline from formation cap.** Stock `common.ai` stores `qty` in `harass_qty` and `max` in `harass_max`. `BuildAttackers` and `PrepTime` plan against `qty`, while `FormGroup` requests `max` when that many completed units exist, all completed units when the count is between `qty` and `max`, and `qty` when the completed count is below baseline. `qty == 0` makes a type optional: the entry is omitted when none are complete, but existing completed copies may be absorbed up to `max`. Entries append rather than merge, so duplicate rawcodes generate separate additive `AddAssault` requests. OpenRealm's assault backend therefore consumes each `AddAssault(qty, id)` call as **additional** roster demand; persistent `AddDefenders` remains idempotent per-type total reconciliation.
+- **`SetAssaultGroup(qty, max, unitid)` separates production baseline from formation cap.** Stock `common.ai` stores `qty` in `harass_qty` and `max` in `harass_max`. `BuildAttackers` and `PrepTime` plan against `qty`, while `FormGroup` requests `max` when that many completed units exist, all completed units when the count is between `qty` and `max`, and `qty` when the completed count is below baseline. `qty == 0` makes a type optional: the entry is omitted when none are complete, but existing completed copies may be absorbed up to `max`. Entries append rather than merge, so duplicate rawcodes generate separate additive `AddAssault` requests. Open Work Work's assault backend therefore consumes each `AddAssault(qty, id)` call as **additional** roster demand; persistent `AddDefenders` remains idempotent per-type total reconciliation.
 - **Attacks are blocking script procedures.** `SuicideOnPlayer` does not enqueue a fire-and-forget order. It prepares and fills the attack captain, starts the player assault, then yields until combat and captain-empty conditions finish or time out before the script advances.
 - **`CommandAI` is a per-player ordered interrupt channel.** `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` support polling and interruptible sleeps. Preserve command/data pairing and determine FIFO versus LIFO behavior from authoritative runtime evidence before implementing it; do not model this as one overwriteable flag.
 - **AI mode is native state.** `StandardAI` and `CampaignAI` select different flee, repair, hero, targeting, timed-life, and artillery policies through setter natives. These settings belong to the player AI runtime even when Human02 does not exercise every one. `SetPeonsRepair` now consumes the existing Repair-family autocast path rather than inventing a second repair scheduler: each active bot reconciles owned repair-capable workers to the requested state, including workers created later through JASS `CreateUnit`. The established nearest-valid target scan, normal Repair order, pathing, target masks, costs, and repair rates own the actual work.
@@ -283,7 +283,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 
-`EnableUserUI` is separate from `EnableUserControl` and must not be treated as a gameplay-command authorization gate. Warcraft uses it to suppress UI affordances such as unit/ability/item hover presentation and tooltips; disabling it does not make world selection, point targeting, Smart orders, inventory actions, research, or menu commands inert. OpenRealm records the per-client state for the presentation path, while `EnableUserControl` remains the control/input policy native. Gating `select`/`point`/`smart` on `EnableUserUI(false)` caused campaign fade/filter calls to leave ordinary mouse selection apparently dead after the rebase. Bounded TFT runs can still execute the native without a JASS error; client-side suppression of the corresponding hover/tooltips remains presentation work rather than server command filtering.
+`EnableUserUI` is separate from `EnableUserControl` and must not be treated as a gameplay-command authorization gate. Warcraft uses it to suppress UI affordances such as unit/ability/item hover presentation and tooltips; disabling it does not make world selection, point targeting, Smart orders, inventory actions, research, or menu commands inert. Open Work Work records the per-client state for the presentation path, while `EnableUserControl` remains the control/input policy native. Gating `select`/`point`/`smart` on `EnableUserUI(false)` caused campaign fade/filter calls to leave ordinary mouse selection apparently dead after the rebase. Bounded TFT runs can still execute the native without a JASS error; client-side suppression of the corresponding hover/tooltips remains presentation work rather than server command filtering.
 
 World selection itself may be updated before a reserved player slot has completed `ClientBegin` (notably in in-engine tests). In that state `CMD_Select` updates the authoritative selection and marks command presentation dirty, but defers portrait/info/inventory/command-bar serialization until the client is connected. Do not make selection correctness depend on an initialized server UI transport buffer.
 
@@ -331,7 +331,7 @@ After Human02 is complete:
 
 This phase is not part of Human02's definition of done.
 
-Full multiplayer melee AI is tracked by [issue #215](https://github.com/corepunch/open-realm/issues/215). A two-player
+Full multiplayer melee AI is tracked by [upstream OpenRealm issue #215](https://github.com/corepunch/open-realm/issues/215). A two-player
 Booty Bay lobby with an Orc computer slot reaches `MeleeStartingAI`, starts the unchanged `Scripts/orc.ai`, and uses the
 same per-player VM as campaign AI. The first confirmed melee-only registration is `SetHeroLevels(function SkillArrays)`:
 the callback is retained as VM-owned bot policy rather than eagerly called during `StandardAI` startup. When an AI-owned
@@ -388,7 +388,7 @@ natives than these four scripts use. `StartMeleeAI` is a separate map-facing JAS
 is not declared in `common.ai`.
 
 The same 72 `common.ai` native names are reachable for each race. The race libraries vary their calls to common helper
-functions, but their reachable native surface is the same. All 72 names are registered in OpenRealm's JASS module.
+functions, but their reachable native surface is the same. All 72 names are registered in Open Work Work's JASS module.
 
 ### Alliance Assault Target
 
@@ -397,13 +397,13 @@ mutually allied melee AIs. Publishing a target stores the common value for the c
 `ALLIANCE_PASSIVE`; publishing `null` clears that shared value. `GetAllianceTarget` returns the stored live unit. These
 natives only share target state: Blizzard scripts explicitly form groups and issue `AttackMoveKillA` orders.
 
-OpenRealm implements this coordination contract without minimap signaling or automatic group/order behavior. Other
+Open Work Work implements this coordination contract without minimap signaling or automatic group/order behavior. Other
 alliance arbitration and expiration policies remain separate compatibility work.
 
 `RemoveInjuries()` removes dead entries and live attack-captain members below 50% health from that roster, then orders
 injured units toward the invoking player's primary gold-dropoff when one exists. The AI Editor documents below 50% as
 the injured threshold and describes returning injured assault units home or to a healing location. `BZ_COMPAT_GUESS`:
-the exact preference between a captain home, town, and nearby Fountain of Health is unresolved; OpenRealm uses the main
+the exact preference between a captain home, town, and nearby Fountain of Health is unresolved; Open Work Work uses the main
 gold-dropoff and keeps that destination choice inside this behavior.
 
 ### Unit Conversion
@@ -417,7 +417,7 @@ morph identity.
 
 `BZ_COMPAT_GUESS`: Blizzard does not document the `qty` interpretation directly; deriving it as a desired final target
 count comes from the surrounding stock `Conversions(desire, unitid)` helper and avoids over-converting when target-form
-units already exist. OpenRealm's generic `CAbilityMetamorphosis` path does not yet model Destroyer Form's retail
+units already exist. Open Work Work's generic `CAbilityMetamorphosis` path does not yet model Destroyer Form's retail
 gold/lumber/food delta, so that resource-cost parity remains separate ability work rather than special-cased AI-native
 accounting.
 
@@ -426,11 +426,11 @@ accounting.
 `TownThreatened()` reports whether any live unit or building owned by the invoking AI is currently the target of a live
 hostile unit's active Warcraft attack behavior. The name is misleading: retail-facing `common.ai` documentation records
 that the native covers any owned unit/building, and stock melee AI uses it as a global defense gate before launching
-attacks and while refreshing `AttackMoveKill` pursuit. OpenRealm therefore does not invent a town radius, base
+attacks and while refreshing `AttackMoveKill` pursuit. Open Work Work therefore does not invent a town radius, base
 classifier, or recent-damage timer.
 
 `BZ_COMPAT_GUESS`: retail documentation establishes the broad "any owned unit/building is being attacked" condition,
-but not whether the engine latches that state briefly after an attack order or damage event ends. OpenRealm currently
+but not whether the engine latches that state briefly after an attack order or damage event ends. Open Work Work currently
 uses the live attack-order state itself; keep that timing choice local to `G_BotTownThreatened` if direct retail capture
 later establishes a persistence window.
 
@@ -446,10 +446,10 @@ defense captain or issue any orders.
 player while the target is also in that player's base area. Stock melee AI uses this before attacking an enemy expansion:
 without siege support it avoids a hall that is tower-defended. Retail-facing AI documentation also records that custom
 attack-capable buildings may qualify and that the defending building's authored attack/acquisition ranges do not control
-the query. OpenRealm therefore classifies a defender from ordinary unit metadata (`G_UnitIsBuilding`, enabled attack slot,
+the query. Open Work Work therefore classifies a defender from ordinary unit metadata (`G_UnitIsBuilding`, enabled attack slot,
 non-`ATK_NONE` attack) rather than hardcoded Guard Tower/Cannon Tower/etc. rawcodes.
 
-`BZ_COMPAT_GUESS`: Blizzard does not expose the internal base-proximity or tower-proximity radii. OpenRealm currently uses
+`BZ_COMPAT_GUESS`: Blizzard does not expose the internal base-proximity or tower-proximity radii. Open Work Work currently uses
 1024 world units for each test. Those constants live only in `g_bot.c`; direct retail/native capture can replace them without
 changing generic combat range, acquisition, building metadata, or the JASS API. The defending tower is required to share the
 target's owner; the invoking AI player's own towers do not make an enemy expansion "towered".
@@ -457,7 +457,7 @@ target's owner; the invoking AI player's own towers do not make an enemy expansi
 ### Zeppelin Purchase
 
 `PurchaseZeppelin()` implements the `common.ai` convenience action for obtaining a Goblin Zeppelin (`nzep`). Retail-facing
-native documentation says the call requires one of the AI player's Heroes near a Goblin Laboratory. OpenRealm searches
+native documentation says the call requires one of the AI player's Heroes near a Goblin Laboratory. Open Work Work searches
 live Neutral Passive unit shops that sell `nzep`, requires a live owned Hero within the shop's authored `Aneu`/`Aall`
 activation radius plus ordinary unit/shop collision reach, then delegates to `G_ShopPurchaseUnit`.
 
@@ -473,7 +473,7 @@ from the nearest qualifying camp. Retail-facing `common.ai` documentation define
 `flyers_ok` is false, a camp containing a unit whose authored movement type is `fly` is excluded. Stock helpers use
 `GetCreepCamp(0, 9, false)` for minor camps and `GetCreepCamp(10, 100, allow_air_creeps)` for major camps.
 
-`BZ_COMPAT_GUESS`: Blizzard does not expose the internal camp-membership structure or grouping radius. OpenRealm groups
+`BZ_COMPAT_GUESS`: Blizzard does not expose the internal camp-membership structure or grouping radius. Open Work Work groups
 Neutral Hostile units into connected components where neighboring creeps are at most 600 world units apart, then chooses
 the qualifying component nearest the invoking AI's primary town. If no town exists, the first live owned unit supplies
 the search origin. The returned representative is the camp member nearest that origin. Keep this geometry confined to
@@ -494,7 +494,7 @@ regression covers live filtering, transitive membership and changing camp state.
 
 `StartGetEnemyBase()` / `WaitGetEnemyBase()` / `GetEnemyBase()` implement the stock asynchronous enemy-base query
 contract. Retail-facing documentation requires Start before Get, and unchanged melee AI polls Wait once per second until
-it returns false. OpenRealm keeps discovery state per AI player: Start clears any prior result and begins a search, Wait
+it returns false. Open Work Work keeps discovery state per AI player: Start clears any prior result and begins a search, Wait
 reports that search as pending until completion, and Get returns only the completed live hostile town-hall result.
 Calling Get before Start or while discovery remains pending returns null.
 
@@ -505,19 +505,19 @@ enemy base, while stock `common.ai` separately gives `GetEnemyExpansion()` highe
 The query is read-only and does not issue captain orders, publish an alliance target, or reveal fog.
 
 `BZ_COMPAT_GUESS`: Warcraft exposes this as an asynchronous search but does not document its exact latency or internal
-search algorithm. OpenRealm currently holds the search pending for 1000 milliseconds, matching the stock script's polling
+search algorithm. Open Work Work currently holds the search pending for 1000 milliseconds, matching the stock script's polling
 cadence, then performs the deterministic nearest-town query above. Keep the delay and target arbitration confined to the
 bot discovery helpers so direct retail/native capture can replace them without changing the JASS API or town bookkeeping.
 
 ### Enemy Expansion Query
 
-`GetEnemyExpansion()` returns a live hostile expansion hall using OpenRealm's existing AI town model. Retail
+`GetEnemyExpansion()` returns a live hostile expansion hall using Open Work Work's existing AI town model. Retail
 `common.ai` describes it as the enemy expansion base and calls it before asynchronous
-`StartGetEnemyBase` / `WaitGetEnemyBase` / `GetEnemyBase` discovery. OpenRealm treats hostile town IDs after the primary
+`StartGetEnemyBase` / `WaitGetEnemyBase` / `GetEnemyBase` discovery. Open Work Work treats hostile town IDs after the primary
 town (`1+`) as expansions. The query does not publish an alliance target, form a captain, issue an attack, or modify
 enemy-base discovery state.
 
-`BZ_COMPAT_GUESS`: Blizzard does not publish how this native chooses among several valid enemy expansions. OpenRealm
+`BZ_COMPAT_GUESS`: Blizzard does not publish how this native chooses among several valid enemy expansions. Open Work Work
 selects the hostile expansion nearest the invoking AI's primary town, with entity order as a stable tie-break. If the
 caller has no primary town, stable player/town enumeration wins. Because town IDs currently enumerate live owned gold
 drop-offs in spawn order, destroying an enemy primary hall can cause a former expansion to become town `0` and no longer
@@ -527,7 +527,7 @@ be classified as an expansion. Stable historical town identity remains separate 
 
 `GetMegaTarget()` participates only when `SetWatchMegaTargets(true)` has enabled the bot's `BOT_WATCH_MEGA` policy. Stock
 melee AI gives this query priority over ordinary enemy-expansion/base discovery, and contemporary analysis describes the
-mega target as an enemy main base left vulnerable while its defending army is elsewhere. OpenRealm therefore considers
+mega target as an enemy main base left vulnerable while its defending army is elsewhere. Open Work Work therefore considers
 only each hostile player's primary town hall (`G_BotTown(enemy, 0)`), never an arbitrary unit or expansion.
 
 A main hall is eligible only when it is live, hostile, not `IsTowered`, and has no nearby live non-worker combat unit owned
@@ -535,7 +535,7 @@ by that player. Workers carrying the stock/custom `Ahar` harvest command do not 
 The native is a read-only selector: it does not publish an alliance target, form a captain, issue orders, or ping the minimap.
 
 `BZ_COMPAT_GUESS`: Blizzard does not publish the internal mega-target defender radius, combat-unit weighting, or arbitration
-when several enemy mains are simultaneously vulnerable. OpenRealm currently uses a 1200-world-unit protection radius and,
+when several enemy mains are simultaneously vulnerable. Open Work Work currently uses a 1200-world-unit protection radius and,
 when the invoking AI has a primary town, selects the qualifying main nearest that town; otherwise stable player-slot order
 wins. Keep those choices local to `G_BotGetMegaTarget` so direct retail/native capture can replace them without changing
 ordinary enemy-base discovery or captain attack behavior.
@@ -544,7 +544,7 @@ ordinary enemy-base discovery or captain attack behavior.
 melee assault group is assembled. This matches stock `common.ai`, where `InitMeleeGroup()` calls `RemoveInjuries()` and
 then `RemoveSiege()` before adding the new assault specification. Removed siege units remain ordinary owned world units;
 the native does not issue movement/attack orders or destroy them, leaving artillery policy separate from roster cleanup.
-`BZ_COMPAT_GUESS`: Blizzard does not document the native's exact siege classifier. OpenRealm currently treats a unit as
+`BZ_COMPAT_GUESS`: Blizzard does not document the native's exact siege classifier. Open Work Work currently treats a unit as
 siege when either authored attack slot uses `ATK_SIEGE`. This is data-driven and matches the stock siege-engine combat
 profile without baking race/unit rawcodes into AI code, but direct retail/native reverse engineering could reveal an
 additional unit-class or weapon-type test. Keep that classifier local to `G_BotRemoveSiege`.
@@ -575,7 +575,7 @@ The remaining reachable natives are registered: `AddAssault`, `CaptainInCombat`,
 
 Registration and behavior are separate questions. Remaining policy gaps and the compatibility guesses used by the
 current consumers are described above. `StartMeleeAI`, `StartCampaignAI`, and
-`GetAIDifficulty` are declared by `common.j` rather than `common.ai`; OpenRealm registers all three, and the startup
+`GetAIDifficulty` are declared by `common.j` rather than `common.ai`; Open Work Work registers all three, and the startup
 functions load the requested player-bound AI script. `CommandAI` is likewise a `common.j` native and is implemented
 through the ordered per-player command queue. `Player`, `GetRandomInt`, `VersionCompatible`, JASS control flow, and
 `GetGameDifficulty` are ordinary JASS/common.j facilities, not `common.ai` natives.

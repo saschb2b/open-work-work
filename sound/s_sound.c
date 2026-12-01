@@ -676,7 +676,7 @@ bool S_Init(void) {
     atomic_store(&web_audio_read, 0);
     atomic_store(&web_audio_write, 0);
     SDL_AtomicSet(&web_audio_running, 1);
-    web_audio_thread = SDL_CreateThread(S_WebAudioProduce, "openrealm-audio", NULL);
+    web_audio_thread = SDL_CreateThread(S_WebAudioProduce, "oww-audio", NULL);
     if (!web_audio_thread) {
         SDL_AtomicSet(&web_audio_running, 0);
         s.initialized = false;
@@ -687,8 +687,8 @@ bool S_Init(void) {
     /* The browser main thread owns AudioContext, while the worklet reads the
      * shared WASM heap without invoking the game thread or SDL audio APIs. */
     MAIN_THREAD_ASYNC_EM_ASM({
-        if (window.openrealmAudioAttach)
-            window.openrealmAudioAttach(HEAPU8.buffer, $0, $1, $2, $3, $4);
+        if (window.owwAudioAttach)
+            window.owwAudioAttach(HEAPU8.buffer, $0, $1, $2, $3, $4);
     }, web_audio_samples, WEB_AUDIO_FRAMES, &web_audio_write,
        &web_audio_read, 44100);
     return true;
@@ -724,7 +724,7 @@ void S_Shutdown(void) {
     if (web_audio_thread) SDL_WaitThread(web_audio_thread, NULL);
     web_audio_thread = NULL;
     MAIN_THREAD_ASYNC_EM_ASM({
-        if (window.openrealmAudioDetach) window.openrealmAudioDetach();
+        if (window.owwAudioDetach) window.owwAudioDetach();
     });
 #else
     SDL_CloseAudioDevice(s.device);

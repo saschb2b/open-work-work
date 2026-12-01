@@ -474,7 +474,7 @@ Missing or malformed pathing textures do not remove geometry. The mask is
 cleared on map replacement.
 
 Warsmash's `War3MapViewer` suppresses both ground and generated cliff cells
-for special doodads, but OpenRealm renders the special cave as an ordinary
+for special doodads, but Open Work Work renders the special cave as an ordinary
 height-adjusted MDX entity. For the observed OrcX01 result, retaining authored
 ground while suppressing generated cliffs is a narrow compatibility adjustment,
 **not yet a verified retail-equivalent terrain replacement rule**. This does
@@ -501,7 +501,7 @@ height, ground, model scale/rotation, or textures are changed.
 ### Special terrain doodad elevation (W3E terrain height)
 
 Special `war3map.doo` records provide indexed XY cells, not an absolute model
-Z. OpenRealm currently renders special doodads through the ordinary MDX entity
+Z. Open Work Work currently renders special doodads through the ordinary MDX entity
 path, which does **not** deform their vertices using the W3E heightmap.
 Previously the spawn helper forced every special model origin to `Z=0`, even
 where surrounding terrain/cliffs were raised. That could bury the cave model

@@ -54,7 +54,7 @@ bounces currently resolve immediately at primary impact. **A travelling
 projectile between successive targets and per-secondary-target defense/armor
 recomputation remain future parity work.** The secondary damage is derived
 from the final mitigated primary hit (without a second mitigation pass),
-consistent with the existing OpenRealm secondary-effect contract. The modern
+consistent with the existing Open Work Work secondary-effect contract. The modern
 (2025+) rule changing Huntress armor to Heavy on research is likewise not
 implemented here; it requires explicit modern-balance support, and must not
 silently alter ROC/TFT behavior.

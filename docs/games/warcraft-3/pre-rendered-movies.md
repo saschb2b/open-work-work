@@ -43,7 +43,7 @@ The renderer exposes a Quake-II-style `DrawCinematicFrame` operation. The client
 
 The decoder first asks `FS_ResolveLoosePath()` for a real disk path. This lets libavformat stream a normal loose
 `Movies\\*.mpq` file without loading the whole movie into memory. If the movie is found only inside an archive,
-`FS_ExtractFile()` copies it to the per-user `openrealm-movie.tmp` file for the duration of playback and removes that file
+`FS_ExtractFile()` copies it to the per-user `oww-movie.tmp` file for the duration of playback and removes that file
 when playback ends. Do not hold `FS_OpenFile()` open for a movie: the archive API's global file lock is intentionally
 short-lived and would block unrelated asset reads.
 
@@ -100,7 +100,7 @@ and stores them separately from the numbered `Mission0`, `Mission1`, ... list. C
 but its current mission-list construction iterates only `getMissions()`, so the reference code does not itself provide a
 finished movie-selection implementation.
 
-OpenRealm's `games/warcraft-3/menu/screens/single_player.c` now parses those three records into separate campaign cinematic
+Open Work Work's `games/warcraft-3/menu/screens/single_player.c` now parses those three records into separate campaign cinematic
 slots. As a first integration step, builds compiled with `FFMPEG=1` add each authored cinematic to the existing mission
 `MapListBox`. The temporary rows follow the campaign structure rather than the declaration order in the data: `IntroCinematic`
 and `OpenCinematic` precede the numbered missions, while `EndCinematic` follows the final mission. The temporary diagnostic

@@ -55,7 +55,7 @@ Frida and check the binary hash before reusing them.
 Retail captures and scratch traces from this investigation are under ignored
 `build/scroll-arrow-audit/`; they are not test fixtures. The separate retail
 session used display `:95`, a copy of the analysis Wine prefix in
-`/tmp/openrealm-scroll-wine`, and a separate Frida server on port 27045 so the
+`/tmp/oww-scroll-wine`, and a separate Frida server on port 27045 so the
 existing audio analysis session was undisturbed.
 
 Inspect authored sequences without launching a game:

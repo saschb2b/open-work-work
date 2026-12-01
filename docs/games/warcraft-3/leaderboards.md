@@ -1,6 +1,6 @@
 # Leaderboards And Counted Objective HUDs
 
-OpenRealm implements Warcraft III leaderboards as server-owned JASS state rendered through the stock `UI\\FrameDef\\UI\\LeaderBoard.fdf` frame. This covers campaign-style counted objectives such as a title plus a numeric row that changes as units are trained.
+Open Work Work implements Warcraft III leaderboards as server-owned JASS state rendered through the stock `UI\\FrameDef\\UI\\LeaderBoard.fdf` frame. This covers campaign-style counted objectives such as a title plus a numeric row that changes as units are trained.
 
 ## Ownership
 

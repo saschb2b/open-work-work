@@ -167,7 +167,7 @@ static bool AlliesEnsureLoaded(void) {
 
     UI_CenterFrame(hud.allies.AllianceDialog);
     AlliesPinBackdropToDialog();
-    /* OpenRealm exposes at most eleven other regular players and the stock
+    /* Open Work Work exposes at most eleven other regular players and the stock
      * AllianceSlot stride fits all eleven above Allied Victory.  The retail
      * dialog's optional scrollbar is therefore unused here; keeping its
      * unbound control tree visible only creates orphan arrow/thumb controls. */
@@ -271,7 +271,7 @@ static void AlliesPopulateSlot(AllianceSlot_t *slot, uint32_t target,
                                                       (1u << ALLIANCE_SHARED_ADVANCED_CONTROL))) != 0,
                       controls_enabled, command);
 
-    /* Resource trading remains intentionally inert until OpenRealm has an
+    /* Resource trading remains intentionally inert until Open Work Work has an
      * authoritative transfer command and Warcraft-compatible validation. */
     UI_SetOnClick(slot->GoldBackdrop, "");
     UI_SetOnClick(slot->LumberBackdrop, "");

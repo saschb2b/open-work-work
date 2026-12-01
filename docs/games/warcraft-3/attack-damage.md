@@ -5,7 +5,7 @@ damage-entry contracts used by attack, armor, spell, and direct damage effects.
 
 ## Contract
 
-OpenRealm keeps normal WC3 attack damage in three layers:
+Open Work Work keeps normal WC3 attack damage in three layers:
 
 1. `unitAttack_t.damageBase` + dice describe the permanent displayed range.
 2. `unitAttack_t.temporaryDamageBonus` is added after the dice roll and is shown as a green/red `+N/-N` suffix.
@@ -115,7 +115,7 @@ raw = damageBase
 
 Malformed zero-sided dice contribute `+1` rather than taking modulo zero, matching the current Warsmash edge behavior.
 
-OpenRealm still uses the process C `rand()` stream. It does not yet have Warsmash's dedicated seeded simulation RNG contract for attack rolls.
+Open Work Work still uses the process C `rand()` stream. It does not yet have Warsmash's dedicated seeded simulation RNG contract for attack rolls.
 
 ### Hit resolution order
 
@@ -205,7 +205,7 @@ multiplier = 2 - (1 - K)^(-A)
 final = raw * DamageBonus[attackType][defenseType] * armorMultiplier
 ```
 
-and preserves OpenRealm's existing minimum-one physical-hit rule.
+and preserves Open Work Work's existing minimum-one physical-hit rule.
 
 `armor_value` is the derived/base armor plus tracked persistent modifiers. `permanent_armor_bonus` (research) and `temporary_armor_bonus` (items) are kept separately so `G_RecomputeHeroStats()` cannot erase them when Agility changes. `G_UnitArmorValue()` then layers timed status armor such as `Bdef` on top.
 
@@ -213,7 +213,7 @@ and preserves OpenRealm's existing minimum-one physical-hit rule.
 
 For heroes, `G_RecomputeHeroStats()` applies the active `Misc.StrAttackBonus` to the current primary attribute (`STR`, `AGI`, or `INT`) and adds `permanentDamageBonus` when rebuilding each runtime attack.
 
-Current limitation: OpenRealm's `doodadHero_t` stores only total STR/AGI/INT, not Warsmash's separate base and bonus attributes. Therefore primary-attribute item/stat bonuses are still folded into the permanent damage range rather than displayed as a separate green primary-attribute damage bonus. `AIat` attack bonuses are separated correctly.
+Current limitation: Open Work Work's `doodadHero_t` stores only total STR/AGI/INT, not Warsmash's separate base and bonus attributes. Therefore primary-attribute item/stat bonuses are still folded into the permanent damage range rather than displayed as a separate green primary-attribute damage bonus. `AIat` attack bonuses are separated correctly.
 
 Agility attack timing uses:
 
@@ -308,7 +308,7 @@ Relevant regression coverage is in `games/warcraft-3/game/tests/t_combat.c`: gro
 Destructables use their `targType`/Targeted As category together with the
 attacking unit's `targs1` target list. Warcraft stores `UnitWeapons.slk`
 `targs1`/`targs2` as comma-separated names such as
-`ground,structure,debris,item,ward`; OpenRealm decodes those names to the
+`ground,structure,debris,item,ward`; Open Work Work decodes those names to the
 `targetflag` mask (`tree=64`, `wall=128`, `debris=256`, `decoration=512`,
 `bridge=1024`) before copying Attack 1 into runtime state. Map object-data
 `ua1g`/`ua2g` overrides remain numeric masks.

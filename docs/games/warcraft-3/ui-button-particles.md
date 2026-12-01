@@ -127,7 +127,7 @@ make `R_DrawUIAttentionParticles` model-driven. The pivot change was inspected s
 against a rendered retail scene. No claims about authorship or AI use can be inferred from this diff.
 
 
-## OpenRealm implementation
+## Open Work Work implementation
 
 `FlashQuestDialogButton` resolves `[QuestIndicatorTimeout].QuestIndicatorTimeout` from `UI\MiscData.txt`
 (10 seconds in both inspected stock data and the test fixture). The demo's UI routine reads that key at

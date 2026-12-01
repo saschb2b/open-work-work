@@ -1,14 +1,14 @@
 [Desktop Entry]
 Type=Application
-Name=OpenRealm
+Name=Open Work Work
 Comment=Open-source Warcraft III implementation using original game data
-Exec=openrealm-start
-Icon=io.github.corepunch.OpenRealm
+Exec=open-work-work-start
+Icon=io.github.saschb2b.OpenWorkWork
 Categories=Game;StrategyGame;
 Terminal=false
-Keywords=Warcraft;RTS;Strategy;OpenRealm;
+Keywords=Warcraft;RTS;Strategy;Open Work Work;
 Actions=SelectData;
 
 [Desktop Action SelectData]
 Name=Select Warcraft III Data
-Exec=openrealm-start --select-data
+Exec=open-work-work-start --select-data
