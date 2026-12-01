@@ -192,6 +192,7 @@ cstring_t Cmd_ArgsFrom(int arg) { (void)arg; return ""; }
 void Cmd_AddCommand(cstring_t name, xcommand_t function) { (void)name; (void)function; }
 void CL_RequestMenuReturn(void) { test_menu_return_requests++; }
 bool CL_MovieActive(void) { return false; }
+bool CL_LoadingShowsAlternateText(uint32_t now) { (void)now; return false; }
 void CL_MovieDraw(void) {}
 void CL_MusicSetMap(cstring_t playlist, bool random, int32_t index, uint32_t session_id) { (void)playlist; (void)random; (void)index; (void)session_id; }
 void CL_MusicClearMap(void) {}
