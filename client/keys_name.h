@@ -127,7 +127,7 @@ static bool Key_ParseName(cstring_t str, keyCode_t *key, uint32_t *mods) {
     int last_rank = -1;
 
     if (!str || !*str || !key || !mods) return false;
-    snprintf(buf, sizeof(buf), "%s", str);
+    if (snprintf(buf, sizeof(buf), "%s", str) >= (int)sizeof(buf)) return false; /* longer than any key name */
     for (p = buf; p; p = next) {
         bool ismod = false;
         next = strchr(p, '+');

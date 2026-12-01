@@ -139,7 +139,8 @@ static void FS_NormalizePath(cstring_t in, string_t out, uint32_t out_size) {
     if (!in) {
         return;
     }
-    snprintf(out, out_size, "%s", in);
+    if (snprintf(out, out_size, "%s", in) >= (int)out_size)
+        fprintf(stderr, "FS_NormalizePath: path truncated to %u bytes: %s\n", out_size - 1, in);
     for (i = 0; out[i]; i++) {
         if (out[i] == '/') {
             out[i] = '\\';
@@ -531,7 +532,8 @@ static bool FS_EnsureSaveDirectory(void) {
     if (!fs_save_dir[0]) {
         /* HACK: Portable builds lack a configured per-user directory; keep saves writable beside the data tree. */
         fprintf(stderr, "FS_EnsureSaveDirectory: no writable home path, using the portable game directory\n");
-        snprintf(fs_save_dir, sizeof(fs_save_dir), "%s/%s/saves", FS_BasePath(), BZ_GAME);
+        if (snprintf(fs_save_dir, sizeof(fs_save_dir), "%s/%s/saves", FS_BasePath(), BZ_GAME) >= (int)sizeof(fs_save_dir))
+            fprintf(stderr, "FS_EnsureSaveDirectory: portable save path is too long\n");
 #ifdef _WIN32
         _mkdir(fs_save_dir);
 #else
@@ -1561,8 +1563,10 @@ void FS_Init(void) {
     /* Project-owned loose assets stay separate from authoritative game
      * archives.  Per-game defaults (share/<game>/) take precedence over the
      * engine-wide share/ root, mirroring ioquake3's fs_basepath/fs_game. */
-    snprintf(gameDir, sizeof(gameDir), "%s/%s", FS_BasePath(), BZ_GAME);
-    FS_AddGameDirectory(gameDir);
+    if (snprintf(gameDir, sizeof(gameDir), "%s/%s", FS_BasePath(), BZ_GAME) < (int)sizeof(gameDir))
+        FS_AddGameDirectory(gameDir);
+    else
+        fprintf(stderr, "FS_Init: game directory path is too long: %s\n", FS_BasePath());
     FS_AddGameDirectory(FS_BasePath());
 }
 
@@ -1737,7 +1741,7 @@ static bool Com_DirExtensionMatches(cstring_t path, cstring_t extension) {
     if (*extension == '.') {
         return FS_PathHasExtension(path, extension);
     }
-    snprintf(dotted, sizeof(dotted), ".%s", extension);
+    if (snprintf(dotted, sizeof(dotted), ".%s", extension) >= (int)sizeof(dotted)) return false;
     return FS_PathHasExtension(path, dotted);
 }
 
@@ -1749,10 +1753,11 @@ static void Com_Dir_f(void) {
     handle_t handle;
     uint32_t count = 0;
 
-    if (strchr(path, '*')) {
-        snprintf(mask, sizeof(mask), "%s", path);
-    } else {
-        snprintf(mask, sizeof(mask), "%s\\*", path);
+    int written = strchr(path, '*') ? snprintf(mask, sizeof(mask), "%s", path)
+                                    : snprintf(mask, sizeof(mask), "%s\\*", path);
+    if (written < 0 || written >= (int)sizeof(mask)) {
+        fprintf(stderr, "dir: path is too long\n");
+        return;
     }
     handle = FS_FindFirstFile(mask, &findData);
     while (handle) {
@@ -1841,8 +1846,8 @@ void Com_Init(int argc, cstring_t *argv) {
     {
         PATHSTR cfg;
         /* Shipped game defaults (bindings, per-game cvars): share/<game>/config.cfg. */
-        snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME);
-        Cvar_LoadConfig(cfg);
+        if (snprintf(cfg, sizeof(cfg), "%s/%s/config.cfg", FS_BasePath(), BZ_GAME) < (int)sizeof(cfg))
+            Cvar_LoadConfig(cfg);
     }
     Cbuf_Execute();
     /* Writable user config (~/.local/share/<game>/config.cfg, or the

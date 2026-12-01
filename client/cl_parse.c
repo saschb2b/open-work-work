@@ -515,7 +515,7 @@ void CL_ParseFrame(sizeBuf_t *msg) {
         FOR_LOOP(i, cl.num_active) cl.ents[cl.active_entities[i]].tint_valid = false;
         FOR_LOOP(i, tint_count) {
             uint32_t number = (uint16_t)MSG_ReadShort(msg);
-            color32_t color;
+            color32_t color = { 0 };
             MSG_Read(msg, &color, sizeof(color));
             if (number >= MAX_CLIENT_ENTITIES) continue;
             cl.ents[number].tint = color;

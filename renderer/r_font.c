@@ -3,9 +3,17 @@
 #ifndef _WIN32
 #include <strings.h>
 #endif
+/* Vendored stb_truetype: GCC 13 at -O2 reports a maybe-uninitialized false positive inside it. */
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb/stb_truetype.h"
 #undef STB_TRUETYPE_IMPLEMENTATION
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 #define MAX_GLYPHSET 256
 #define MAX_CACHED_FONTS 64
