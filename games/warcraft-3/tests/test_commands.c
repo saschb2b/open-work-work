@@ -15,8 +15,11 @@
 #include "test.h"
 #include "common/video_modes.h"
 
-/* The focused command harness does not link common/main.c's optional worker. */
+/* The focused command harness does not link common/main.c's server thread; joins are counted. */
+static uint32_t server_thread_joins;
 void Com_ServerWorkerShutdown(void) {}
+void Com_ServerWorkerJoin(void) { server_thread_joins++; }
+bool Com_ServerWorkerBusy(void) { return false; }
 
 static PATHSTR last_loading_map;
 static PATHSTR last_sv_map;
@@ -93,10 +96,6 @@ void SV_Shutdown(void) {
 void Sys_Quit(void) {
 }
 
-void PF_Sleep(uint32_t msec) {
-    (void)msec;
-}
-
 static void reset_map_handoff(void) {
     last_loading_map[0] = '\0';
     last_sv_map[0] = '\0';
@@ -127,6 +126,9 @@ static void setup_command_tests(void) {
     reset_map_handoff();
     command_tests_initialized = true;
 }
+
+/* test_threads.c shares this harness's engine start-up and fixture archive. */
+void test_commands_setup(void) { setup_command_tests(); }
 
 TEST(commands, deferred_tail_preserves_unknown_commands_arguments_and_order) {
     char text[512];
@@ -185,6 +187,17 @@ TEST(commands, command_registration) {
     T_ASSERT(Cmd_Exists("maps"));
     T_ASSERT(Cmd_Exists("dir"));
     T_ASSERT(Cmd_Exists("path"));
+}
+
+/* Every command runs between server frames: one that changes server state must not race the server thread. */
+TEST(commands, every_executed_command_waits_for_the_server_thread) {
+    setup_command_tests();
+    server_thread_joins = 0;
+    Cmd_ExecuteString("cmdlist");
+    T_EQ(server_thread_joins, 1u);
+    Cbuf_AddText("set test_join_a 1\nset test_join_b 2\n");
+    Cbuf_Execute();
+    T_EQ(server_thread_joins, 3u);
 }
 
 TEST(commands, save_path_adds_one_sav_extension) {

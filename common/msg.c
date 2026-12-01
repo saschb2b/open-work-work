@@ -286,7 +286,7 @@ void MSG_ReadStringN(sizeBuf_t *buf, string_t value, int maxlen) {
 }
 
 cstring_t MSG_ReadString2(sizeBuf_t *buf) {
-    static char buffer[2048];
+    static _Thread_local char buffer[2048];
     MSG_ReadStringN(buf, buffer, sizeof(buffer));
     return buffer;
 }

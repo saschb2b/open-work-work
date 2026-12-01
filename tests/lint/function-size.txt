@@ -14,7 +14,6 @@ client/cl_window.c: CL_WindowMouseEventWithMods() over 120 lines
 common/main.c: main() over 120 lines
 common/mpq.c: FinalizeCreatedArchive() over 120 lines
 common/mpq.c: PreloadListfileCache() over 120 lines
-common/mpq.c: SFileReadFile() over 120 lines
 common/world.c: CM_ReadInfoInto() over 120 lines
 common/world.c: __attribute__() over 120 lines
 dist-scripts/flathub/open-work-work-flatpak-helper.c: pick_data_directory() over 120 lines

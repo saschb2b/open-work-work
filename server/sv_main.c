@@ -41,6 +41,7 @@ void SV_ClearSessionRequests(void) {
 void SV_RequestSession(sessionAction_t action, cstring_t arg) {
     sessionRequest_t pending = { .type = action };
     bool local_only = false;
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
 
     switch (action) {
     case SESSION_MAP:
@@ -452,6 +453,7 @@ void SV_RunGameFrame(void) {
  * need traffic so their normal connection timeout does not fire. */
 void SV_SetPaused(bool paused) {
     paused = !!paused;
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     if (sv_frame_worker) {
         sv_deferred_pause_cvar = true;
         sv_deferred_pause_value = paused;

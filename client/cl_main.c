@@ -812,10 +812,11 @@ TEST(client_cinematic, queue_capacity_never_discards_existing_scenes) {
 }
 #endif
 
-/* Serial prepare runs after the previous server tick has finished. Rendering
- * may overlap the server worker, so it must never consume this mailbox. */
+/* The server thread fills this mailbox during its frame; take it only between frames. While one runs the requests
+ * wait for the next client frame (common/main.c). */
 static void CL_TakeServerSessionRequests(void) {
     sessionRequest_t request;
+    if (Com_ServerWorkerBusy()) return;
     while (SV_TakeSessionPresentation(&request)) {
         switch (request.type) {
         case SESSION_MOVIE:

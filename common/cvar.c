@@ -1,5 +1,6 @@
 #include "common.h"
 #include "common/ui_constants.h"
+#include "sys_lock.h"
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -7,6 +8,15 @@
 extern void Key_WriteBindings(FILE *file);
 
 #define CVAR_COMPLETE_CHARS 1024
+
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+#define BZ_SERVER_THREAD_DEFAULT "0" // browser, Android, iPad: not measured there, so the server stays on the main thread
+#else
+#define BZ_SERVER_THREAD_DEFAULT "1" // desktop: measured faster with the server on its own thread (docs/architecture/threads.md)
+#endif
 
 typedef struct cvaralias_s {
     struct cvaralias_s *next;
@@ -19,6 +29,15 @@ typedef struct cvaralias_s {
 static cvar_t *cvar_vars;
 static cvarAlias_t *aliases;
 static bool aliases_open;
+
+/* The local server thread reads cvars while the client thread sets them (docs/architecture/threads.md). Every
+ * public function holds cvar_lock. A value Cvar_String handed out stays readable after the lock is released:
+ * while the server thread is running, Cvar_Set retires the old string instead of freeing it, and the main loop
+ * frees retired strings with Cvar_ReleaseRetired once the server thread is between frames. */
+static sysMutex_t cvar_lock = SYS_MUTEX_INIT;
+static bool cvar_concurrent;
+static ARRAY(string_t, cvar_retired);
+static uint32_t cvar_retired_capacity;
 
 static bool Cvar_NameMatches(cstring_t name, cstring_t partial) {
     size_t len;
@@ -97,7 +116,7 @@ static bool Cvar_IsObsolete(cstring_t name) {
     return name && !strcmp(name, "r_module");
 }
 
-cvar_t *Cvar_Get(cstring_t name, cstring_t value, uint32_t flags) {
+static cvar_t *Cvar_GetLocked(cstring_t name, cstring_t value, uint32_t flags) {
     cvar_t *var;
 
     if (Cvar_IsObsolete(name))
@@ -121,8 +140,49 @@ cvar_t *Cvar_Get(cstring_t name, cstring_t value, uint32_t flags) {
     return var;
 }
 
-cvar_t *Cvar_Set(cstring_t name, cstring_t value) {
-    cvar_t *var = Cvar_Get(name, value ? value : "", 0);
+cvar_t *Cvar_Get(cstring_t name, cstring_t value, uint32_t flags) {
+    cvar_t *var;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_GetLocked(name, value, flags);
+    Sys_MutexUnlock(&cvar_lock);
+    return var;
+}
+
+/* Keep a replaced value alive for a reader on the other thread; it is freed at the next Cvar_ReleaseRetired. */
+static void Cvar_RetireString(string_t text) {
+    if (!cvar_concurrent) {
+        MemFree(text);
+        return;
+    }
+    if (ARRAY_COUNT(cvar_retired) == cvar_retired_capacity) {
+        uint32_t const capacity = cvar_retired_capacity ? cvar_retired_capacity * 2 : 16;
+        string_t *grown = realloc(cvar_retired, capacity * sizeof(*grown));
+        if (!grown) {
+            /* Leaking is safe, freeing is not: the server thread may still read it. */
+            fprintf(stderr, "Cvar_Set: out of memory keeping a replaced value; it stays allocated\n");
+            return;
+        }
+        cvar_retired = grown;
+        cvar_retired_capacity = capacity;
+    }
+    cvar_retired[ARRAY_COUNT(cvar_retired)++] = text;
+}
+
+void Cvar_SetConcurrent(bool concurrent) {
+    Sys_MutexLock(&cvar_lock);
+    cvar_concurrent = concurrent;
+    Sys_MutexUnlock(&cvar_lock);
+}
+
+void Cvar_ReleaseRetired(void) {
+    Sys_MutexLock(&cvar_lock);
+    FOR_LOOP(i, ARRAY_COUNT(cvar_retired)) MemFree(cvar_retired[i]);
+    ARRAY_COUNT(cvar_retired) = 0;
+    Sys_MutexUnlock(&cvar_lock);
+}
+
+static cvar_t *Cvar_SetLocked(cstring_t name, cstring_t value) {
+    cvar_t *var = Cvar_GetLocked(name, value ? value : "", 0);
 
     if (!var) {
         return NULL;
@@ -131,10 +191,18 @@ cvar_t *Cvar_Set(cstring_t name, cstring_t value) {
     if (!strcmp(var->string, value)) {
         return var;
     }
-    MemFree(var->string);
+    Cvar_RetireString(var->string);
     var->string = Cvar_CopyString(value);
     var->modified = true;
     Cvar_UpdateValue(var);
+    return var;
+}
+
+cvar_t *Cvar_Set(cstring_t name, cstring_t value) {
+    cvar_t *var;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_SetLocked(name, value);
+    Sys_MutexUnlock(&cvar_lock);
     return var;
 }
 
@@ -146,47 +214,73 @@ cvar_t *Cvar_SetValue(cstring_t name, float value) {
 }
 
 cstring_t Cvar_String(cstring_t name, cstring_t fallback) {
-    cvar_t *var = Cvar_FindVar(name);
-
-    return var ? var->string : fallback;
+    cvar_t *var;
+    cstring_t value;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_FindVar(name);
+    value = var ? var->string : fallback;
+    Sys_MutexUnlock(&cvar_lock);
+    return value;
 }
 
 int Cvar_Integer(cstring_t name, int fallback) {
-    cvar_t *var = Cvar_FindVar(name);
-
-    return var ? var->integer : fallback;
+    cvar_t *var;
+    int value;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_FindVar(name);
+    value = var ? var->integer : fallback;
+    Sys_MutexUnlock(&cvar_lock);
+    return value;
 }
 
 float Cvar_Value(cstring_t name, float fallback) {
-    cvar_t *var = Cvar_FindVar(name);
-
-    return var ? var->value : fallback;
+    cvar_t *var;
+    float value;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_FindVar(name);
+    value = var ? var->value : fallback;
+    Sys_MutexUnlock(&cvar_lock);
+    return value;
 }
 
 /* Flags of a registered cvar; 0 when the name is unknown, so callers can gate on a flag without creating it. */
 uint32_t Cvar_Flags(cstring_t name) {
-    cvar_t *var = Cvar_FindVar(name);
-    return var ? var->flags : 0;
+    cvar_t *var;
+    uint32_t flags;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_FindVar(name);
+    flags = var ? var->flags : 0;
+    Sys_MutexUnlock(&cvar_lock);
+    return flags;
 }
 
 void Cvar_Describe(cstring_t name, cstring_t description) {
-    cvar_t *var = Cvar_FindVar(name);
+    cvar_t *var;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_FindVar(name);
     if (var) var->description = description;
+    Sys_MutexUnlock(&cvar_lock);
 }
 
 cvar_t *Cvar_GetD(cstring_t name, cstring_t value, uint32_t flags, cstring_t description) {
-    cvar_t *var = Cvar_Get(name, value, flags);
+    cvar_t *var;
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_GetLocked(name, value, flags);
     if (var) var->description = description;
+    Sys_MutexUnlock(&cvar_lock);
     return var;
 }
 
+/* The callback runs under cvar_lock (recursive), so it may read cvars; names never move. */
 void Cvar_ForEachVariable(cmdListFunc_t func, void *userData) {
     if (!func) {
         return;
     }
+    Sys_MutexLock(&cvar_lock);
     FOR_EACH_LIST(cvar_t, var, cvar_vars) {
         func(var->name, userData);
     }
+    Sys_MutexUnlock(&cvar_lock);
 }
 
 int Cvar_CompleteVariable(cstring_t partial, string_t out, uint32_t out_size, bool print) {
@@ -198,6 +292,7 @@ int Cvar_CompleteVariable(cstring_t partial, string_t out, uint32_t out_size, bo
     }
     common[0] = '\0';
     partial = partial ? partial : "";
+    Sys_MutexLock(&cvar_lock);
     FOR_EACH_LIST(cvar_t, var, cvar_vars) {
         if (!Cvar_NameMatches(var->name, partial)) {
             continue;
@@ -211,6 +306,7 @@ int Cvar_CompleteVariable(cstring_t partial, string_t out, uint32_t out_size, bo
         Cvar_CommonPrefix(common, sizeof(common), var->name);
         matches++;
     }
+    Sys_MutexUnlock(&cvar_lock);
     if (out && out_size > 0 && matches > 0) {
         snprintf(out, out_size, "%s", common);
     }
@@ -226,12 +322,14 @@ static void Cvar_Set_f(void) {
         return;
     }
     if (argc == 2) {
+        Sys_MutexLock(&cvar_lock);
         cvar_t *var = Cvar_FindVar(name);
         if (var) {
             fprintf(stderr, "\"%s\" is \"%s\"\n", var->name, var->string);
         } else {
             fprintf(stderr, "\"%s\" is undefined\n", name);
         }
+        Sys_MutexUnlock(&cvar_lock);
         return;
     }
     Cvar_Set(name, Cmd_ArgsFrom(2));
@@ -246,15 +344,18 @@ static void Cvar_SetA_f(void) {
         Cvar_Set_f();
         return;
     }
-    var = Cvar_Set(name, Cmd_ArgsFrom(2));
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_SetLocked(name, Cmd_ArgsFrom(2));
     if (var) {
         var->flags |= CVAR_ARCHIVE;
     }
+    Sys_MutexUnlock(&cvar_lock);
 }
 
 static void Cvar_List_f(void) {
     uint32_t count = 0;
 
+    Sys_MutexLock(&cvar_lock);
     FOR_EACH_LIST(cvar_t, var, cvar_vars) {
         if (var->description)
             fprintf(stderr, "%c %-28s \"%s\"  — %s\n",
@@ -266,24 +367,25 @@ static void Cvar_List_f(void) {
                     var->name, var->string);
         count++;
     }
+    Sys_MutexUnlock(&cvar_lock);
     fprintf(stderr, "%u cvars\n", count);
 }
 
 bool Cvar_Command(void) {
-    cvar_t *var = Cvar_FindVar(Cmd_Argv(0));
+    cvar_t *var;
 
-    if (!var) {
-        return false;
-    }
-    if (Cmd_Argc() == 1) {
+    Sys_MutexLock(&cvar_lock);
+    var = Cvar_FindVar(Cmd_Argv(0));
+    if (var && Cmd_Argc() == 1) {
         if (var->description)
             fprintf(stderr, "\"%s\" is \"%s\"  — %s\n", var->name, var->string, var->description);
         else
             fprintf(stderr, "\"%s\" is \"%s\"\n", var->name, var->string);
-    } else {
-        Cvar_Set(var->name, Cmd_ArgsFrom(1));
+    } else if (var) {
+        Cvar_SetLocked(var->name, Cmd_ArgsFrom(1));
     }
-    return true;
+    Sys_MutexUnlock(&cvar_lock);
+    return var != NULL;
 }
 
 static string_t Cvar_ReadLocalConfig(cstring_t filename) {
@@ -364,6 +466,7 @@ void Cvar_WriteConfig(cstring_t filename) {
     fprintf(file, "// Loaded after the shipped game defaults and before autoexec.cfg.\n\n");
     Key_WriteBindings(file);
     fprintf(file, "\n");
+    Sys_MutexLock(&cvar_lock);
     FOR_EACH_LIST(cvar_t, var, cvar_vars) {
         if (!(var->flags & CVAR_ARCHIVE) || Cvar_IsSessionOnly(var->name) || Cvar_IsObsolete(var->name)) {
             continue;
@@ -373,6 +476,7 @@ void Cvar_WriteConfig(cstring_t filename) {
         fprintf(file, "\"\n");
         count++;
     }
+    Sys_MutexUnlock(&cvar_lock);
     fclose(file);
     fprintf(stderr, "Wrote %u archived cvars to %s\n", count, filename);
 }
@@ -559,7 +663,7 @@ void Cvar_Init(void) {
     Cvar_GetD("sv_lobby_waiting", "0",                 0,            "LAN lobby players still without the map (the host's Start stays disabled)");
     Cvar_GetD("com_cmdfile",      "",                  0,            "run this file's lines as console commands once, then delete it (scripted control)");
     Cvar_GetD("com_profile",      "0",                 0,            "log one-second client/server stage timings and gameplay FPS samples");
-    Cvar_GetD("com_server_worker","0",                 0,            "allow local server/render overlap in experimental builds");
+    Cvar_GetD("com_server_worker",BZ_SERVER_THREAD_DEFAULT, CVAR_ARCHIVE, "run the local server on its own thread while the client draws; 0=one thread");
 #ifdef WC3
     Cvar_GetD("com_maxfps",       "64",                CVAR_ARCHIVE, "maximum client frame rate; 0=unlimited");
 #else

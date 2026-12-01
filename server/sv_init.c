@@ -268,6 +268,7 @@ static bool SV_RestoreSaveFile(cstring_t path, cstring_t name, cstring_t map, ga
 
 bool SV_LoadGame(cstring_t name, cstring_t map) {
     PATHSTR path;
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     if (!name || !SV_SavePath(name, path)) return false;
     return SV_RestoreSaveFile(path, name, map, GAME_CHECKPOINT_USER_RESTORED);
 }
@@ -610,6 +611,7 @@ void SV_SendLoadingScreen(client_t *cl) {
 }
 
 bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_map)(cstring_t)) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     switch (request->type) {
     case SESSION_MAP:
 #ifndef TOOL_COMMON_NO_MPQ
@@ -650,6 +652,7 @@ void SV_Map(cstring_t mapFilename) {
     savedLobbyClient_t lobby_clients[MAX_CLIENTS];
     uint32_t num_lobby_clients;
     bool had_lobby;
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
 
     /* A LAN lobby starts only when every joined player has the map; SV_LobbyMapsReady says who is missing it. */
     if (!SV_LobbyMapsReady()) {
@@ -742,6 +745,7 @@ static bool SV_BeginLobby(cstring_t mapFilename, bool local_only) {
 }
 
 void SV_StartLobby(cstring_t mapFilename) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_BeginLobby(mapFilename, false);
 }
 
@@ -802,6 +806,7 @@ void SV_InitGame(void) {
 }
 
 void SV_Shutdown(void) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_MapTransferReset();
     Cbuf_ClearDefer();
     if (!svs.initialized) {
@@ -831,6 +836,7 @@ void SV_Shutdown(void) {
 }
 
 void SV_Init(void) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     memset(&svs, 0, sizeof(struct server_static));
     memset(&sv, 0, sizeof(struct server));
 

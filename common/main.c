@@ -388,23 +388,24 @@ typedef struct {
 
 static main_frame_state_t frame_state;
 
-#ifndef BZ_EXPERIMENTAL_SERVER_WORKER
-/* Render and game code can still share archive streams and mutable cvars. */
-#define BZ_EXPERIMENTAL_SERVER_WORKER 0
-#endif
-
+/* The local server's thread (docs/architecture/threads.md). The main thread hands it one SV_FrameWorker call at a time
+ * and keeps preparing and drawing client frames while it runs; it waits for a running call only before it touches
+ * server state itself (Com_ServerWorkerJoin). Every field is the main thread's except the semaphores' handoff:
+ * msec goes to the worker before work is posted, last_ms comes back before done is posted. */
 typedef struct {
     SDL_Thread *thread;
     SDL_sem *work;
     SDL_sem *done;
     bool stop;
-    bool pending;
-    uint32_t msec;
-    double last_ms;
+    bool pending;   /* posted and not yet collected */
+    uint32_t msec;  /* milliseconds the posted call advances the server */
+    uint32_t owed;  /* milliseconds that passed while a call was running, given to the next one */
+    double last_ms; /* wall time of the last call, for com_profile */
 } server_worker_t;
 
 static server_worker_t server_worker;
 static _Thread_local bool com_in_server_worker;
+static bool com_server_worker_failed; /* thread creation failed once: stay serial instead of retrying every frame */
 
 typedef struct comLocalCheckpoint {
     struct comLocalCheckpoint *next;
@@ -470,37 +471,60 @@ static int Com_ServerWorkerMain(void *unused) {
 
 static bool Com_ServerWorkerStart(void) {
     if (server_worker.thread) return true;
+    if (com_server_worker_failed) return false;
     server_worker.work = SDL_CreateSemaphore(0);
     server_worker.done = SDL_CreateSemaphore(0);
     if (!server_worker.work || !server_worker.done) goto fail;
+    /* From here on a cvar the main thread replaces may still be read by the server thread. */
+    Cvar_SetConcurrent(true);
     server_worker.thread = SDL_CreateThread(Com_ServerWorkerMain, "server-frame", NULL);
     if (!server_worker.thread) goto fail;
     return true;
 fail:
+    fprintf(stderr, "Server thread unavailable (%s); the server runs on the main thread\n", SDL_GetError());
+    com_server_worker_failed = true;
+    Cvar_SetConcurrent(false);
     if (server_worker.work) SDL_DestroySemaphore(server_worker.work);
     if (server_worker.done) SDL_DestroySemaphore(server_worker.done);
     server_worker.work = server_worker.done = NULL;
     return false;
 }
 
-static double Com_ServerWorkerWait(void) {
-    if (!server_worker.pending) return 0.0;
-    SDL_SemWait(server_worker.done);
+/* Finish a posted call: wait for it, or with wait false only take it when it is done. Returns false while it is
+ * still running. What the call left for the main thread (control-group checkpoints, the paused cvar) is settled
+ * here, before input, commands, map changes or shutdown can act on server state. */
+static bool Com_ServerWorkerCollect(bool wait) {
+    if (!server_worker.pending) return true;
+    if (wait) SDL_SemWait(server_worker.done);
+    else if (SDL_SemTryWait(server_worker.done) != 0) return false;
     server_worker.pending = false;
-    /* This must precede pending map changes, client input/commands, and shutdown. */
     Com_FinishLocalCheckpoints();
-    return server_worker.last_ms;
+    SV_ApplyDeferredPauseCvar();
+    return true;
+}
+
+bool Com_ServerWorkerBusy(void) {
+    return !com_in_server_worker && server_worker.pending;
+}
+
+/* Called by every main-thread path that reads or changes server state outside a server frame: console commands
+ * (Cmd_ExecuteString), shutdown, map and save loads, pause and session transitions (server/sv_*.c). The server
+ * thread's own calls through the game import pass straight through. */
+void Com_ServerWorkerJoin(void) {
+    if (!com_in_server_worker) Com_ServerWorkerCollect(true);
 }
 
 void Com_ServerWorkerShutdown(void) {
     if (!server_worker.thread) return;
-    Com_ServerWorkerWait();
+    Com_ServerWorkerCollect(true);
     server_worker.stop = true;
     SDL_SemPost(server_worker.work);
     SDL_WaitThread(server_worker.thread, NULL);
     SDL_DestroySemaphore(server_worker.work);
     SDL_DestroySemaphore(server_worker.done);
     memset(&server_worker, 0, sizeof(server_worker));
+    Cvar_ReleaseRetired();
+    Cvar_SetConcurrent(false);
 }
 
 /* Stage wall time includes driver waits; loop calls are not necessarily rendered frames. */
@@ -561,50 +585,70 @@ void Com_RunCommandFile(void) {
     Cbuf_Execute();
 }
 
+/* What only the main thread's settings decide. Dedicated servers, Internet (EOS) sessions and fast-forward runs keep
+ * the server on the main thread: fast-forward promises one tick per loop. */
+static bool Com_ServerWorkerWanted(main_frame_state_t const *state) {
+    return !state->dedicated && Cvar_Integer("com_server_worker", 0) && !Cvar_Integer("online_mode", 0) &&
+        !Cvar_Integer("com_fast_forward", 0);
+}
+
+/* What the server and client state decide; read only while no server frame runs. Signon, loading, map changes and
+ * externally driven sessions (SC2API) stay serial until the local client is in the world. */
+static bool Com_ServerWorkerReady(void) {
+    return !SV_HasExternalControl() && SV_NeedsFrame() && SV_LocalClientReadyForWorker() &&
+        CL_LocalServerWorkerReady();
+}
+
+/* Give the server the time owed to it: on its thread when it may run there, else here. Returns true when it went
+ * to the thread. Requests a finished server frame left (a map change, quit) come first, as in SV_Frame. */
+static bool Com_ServerStep(main_frame_state_t const *state, bool thread) {
+    uint32_t const msec = Cvar_Integer("com_fast_forward", 0) ? FRAMETIME : server_worker.owed;
+    server_worker.owed = 0;
+    if (thread && server_worker.thread && SV_ProcessPendingRequests()) return false;
+    if (thread && Com_ServerWorkerWanted(state) && Com_ServerWorkerReady() && Com_ServerWorkerStart()) {
+        server_worker.msec = msec;
+        server_worker.pending = true;
+        SDL_SemPost(server_worker.work);
+        return true;
+    }
+    if (SV_NeedsFrame()) SV_Frame(msec);
+    return false;
+}
+
+/* One pass of the main loop. With the server thread the order is: take a finished server frame, prepare the client
+ * (input, snapshots, commands), hand the server its next frame, draw. A server frame still running at the start
+ * keeps running through this pass; the client draws the last snapshot it has and the server gets the time later. */
 static void Main_Frame(void *argument) {
     main_frame_state_t *state = (main_frame_state_t *)argument;
     uint32_t current_time = SDL_GetTicks();
     uint32_t elapsed = current_time - state->previous_time;
     bool profile = Cvar_Integer("com_profile", 0) != 0;
     Uint64 start = profile ? SDL_GetPerformanceCounter() : 0;
-    double worker_ms = Com_ServerWorkerWait();
-    if (server_worker.thread) {
-        SV_ApplyDeferredPauseCvar();
-        if (SV_ProcessPendingRequests()) {
-            state->previous_time = current_time;
-            state->frame_count++;
-            return;
-        }
+    bool const wanted = Com_ServerWorkerWanted(state), was_pending = server_worker.pending;
+    bool async_server = false, prepared = false;
+    double const worker_ms = was_pending && Com_ServerWorkerCollect(!wanted) ? server_worker.last_ms : 0.0;
+    if (!server_worker.pending) Cvar_ReleaseRetired(); /* nothing on the server thread can hold an old value now */
+    if (server_worker.thread && !server_worker.pending && SV_ProcessPendingRequests()) {
+        state->previous_time = current_time;
+        state->frame_count++;
+        return;
     }
     Uint64 wait_end = profile ? SDL_GetPerformanceCounter() : 0;
     Online_Frame(elapsed);
     Uint64 online_end = profile ? SDL_GetPerformanceCounter() : 0;
     Uint64 prepare_end = online_end;
-    /* Serial ticks own the entire signon and asset-loading handshake. Deferred
-     * map/menu commands can run in CL_FramePrepare, so eligibility is checked
-     * again before any work is submitted to the SDL thread. */
-    bool const prepare_for_worker = BZ_EXPERIMENTAL_SERVER_WORKER &&
-        !state->dedicated && Cvar_Integer("com_server_worker", 0) &&
-        !Cvar_Integer("online_mode", 0) && !SV_HasExternalControl() &&
-        SV_NeedsFrame() && SV_LocalClientReadyForWorker() && CL_LocalServerWorkerReady();
-    if (prepare_for_worker) {
-        CL_FramePrepare(elapsed);
+    server_worker.owed += elapsed;
+    if (wanted && (server_worker.pending || Com_ServerWorkerReady())) {
+        CL_FramePrepare(elapsed); /* a command or transition in here may wait for the server thread */
+        prepared = true;
         prepare_end = profile ? SDL_GetPerformanceCounter() : 0;
-    }
-    bool const async_server = prepare_for_worker && Cvar_Integer("com_server_worker", 0) &&
-        !Cvar_Integer("online_mode", 0) && !SV_HasExternalControl() &&
-        SV_NeedsFrame() && SV_LocalClientReadyForWorker() &&
-        CL_LocalServerWorkerReady() && Com_ServerWorkerStart();
-    if (async_server) {
-        server_worker.msec = Cvar_Integer("com_fast_forward", 0) ? FRAMETIME : elapsed;
-        server_worker.pending = true;
-        SDL_SemPost(server_worker.work);
-    } else if (SV_NeedsFrame()) {
-        SV_Frame(Cvar_Integer("com_fast_forward", 0) ? FRAMETIME : elapsed);
+        if (!server_worker.pending) async_server = Com_ServerStep(state, true);
+    } else {
+        Com_ServerStep(state, false);
     }
     Uint64 server_end = profile ? SDL_GetPerformanceCounter() : 0;
     if (!state->dedicated) {
-        if (prepare_for_worker) CL_FrameRender(elapsed);
+        if (prepared) CL_FrameRender(elapsed);
         else CL_Frame(elapsed);
     } else {
 #ifndef __EMSCRIPTEN__

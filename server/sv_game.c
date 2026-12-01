@@ -1,7 +1,4 @@
 #include <stdarg.h>
-#ifndef _WIN32
-#include <unistd.h>
-#endif
 
 #include "server.h"
 
@@ -127,12 +124,6 @@ void PF_error(cstring_t fmt, ...) {
     fprintf(stderr, "Game Error: %s\n", msg);
 }
 
-
-
-
-void PF_Sleep(uint32_t msec) {
-    usleep(msec * 1000);
-}
 
 static bool PF_RequestExternalTransition(gameExternalAction_t action, cstring_t map) {
     switch (action) {

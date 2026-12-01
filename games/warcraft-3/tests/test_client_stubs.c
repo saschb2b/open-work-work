@@ -31,6 +31,10 @@ uint32_t CL_RealTime(void) { return test_client_realtime; }
 color32_t test_cursor_tint;
 drawCursor_t test_cursor_presented;
 bool test_mouse_captured;
+/* The server-net harness has no common/main.c: the server thread's join is counted, never busy. */
+uint32_t test_server_thread_joins;
+void Com_ServerWorkerJoin(void) { test_server_thread_joins++; }
+bool Com_ServerWorkerBusy(void) { return false; }
 bool CL_MouseCaptured(void) { return test_mouse_captured; }
 char test_forwarded_command[128];
 uint32_t test_menu_return_requests;
