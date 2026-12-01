@@ -203,6 +203,26 @@ TEST(wc3_jass_map, minified_set_empty_string) {
         "endfunction\n"));
 }
 
+/* Reforged map builds stub a function with a bare return above its old body (Footmen Frenzy's FF addons build):
+ * the return ends at the line break, so the next line's `if ... then` is unreachable code, not a return value. */
+TEST(wc3_jass_map, bare_return_ends_at_line_break) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  integer stub_ran = 0\n"
+        "endglobals\n"
+        "function stubbed takes nothing returns nothing\n"
+        "  local integer x = 1\n"
+        "  return // stubbed by the FF addons build\n"
+        "  if ( x == 1 ) then\r\n"
+        "    set stub_ran = 1\n"
+        "  endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  call stubbed()\n"
+        "  call BJassAssert(stub_ran == 0, \"code after a bare return ran\")\n"
+        "endfunction\n"));
+}
+
 /* DotA's compiled script is CR-only and glues )then / if( the way Vexorian does. */
 TEST(wc3_jass_map, minified_constant_function) {
     T_ASSERT(run_test_jass(
