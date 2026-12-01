@@ -215,6 +215,8 @@ All cvars registered in `Cvar_Init()`:
 | `name` | `"Player"` | CVAR_ARCHIVE | Player name |
 | `sv_hostname` | `"OpenWarcraft3"` | CVAR_ARCHIVE | Server hostname |
 | `com_frame_limit` | `"0"` | 0 | Exit after N frames; `0` means run forever |
+| `com_cmdfile` | `""` | 0 | Run this file's lines as console commands once, then delete it. Write a temporary file and rename it into place. This is how `tools/lan_pair.py` and agents drive a running game, native or under Wine |
+| `sv_lobby_waiting` | `"0"` | 0 | Set by the server: LAN lobby players still without the map; the host's Start stays disabled while it is above zero |
 | `scr_showfps` | `"1"` | CVAR_ARCHIVE | Show FPS counter |
 | `skip_cutscene` | `"0"` | 0 | Skip cutscenes |
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |

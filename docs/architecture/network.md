@@ -431,6 +431,38 @@ active frame, so the default queued `menu_main` would otherwise reopen after loa
 setting is unnecessary when joining through the LAN menu. Final engine screenshots confirmed the blue guest
 and red host at their respective bases with terrain, units, fog, and HUD visible.
 
+## LAN map transfer (protocol 27)
+
+A LAN game works like the original: a player who joins a lobby without its map downloads it from the host, and the
+host can start only when everyone has it. Both sides live outside the netchan, so a 25 MB map never competes with
+lobby traffic.
+
+1. The client parses every lobby setup (`CL_ParseLobbySetup` → `CL_MapTransferLobby`). If `FS_ReadFile` finds the
+   lobby map, the client confirms at once with the reliable command `mapready <crc32> "<path>"`. Otherwise it starts
+   a download, but only for a safe path (`FS_UserMapPathValid`: below `Maps\`, a map extension, no `..` and no
+   drive or reserved characters).
+2. The client asks with the connectionless `getmap <protocol> <offset>`. The host (`SV_MapTransferRequest` in
+   `server/sv_lan.c`) answers connected clients only, and only with the current lobby or game map. It sends up to
+   `BZ_MAPXFER_BURST` (32) packets: `mapdata\n`, then u32 file size, u32 CRC-32, u32 offset and u16 length
+   (little-endian), then up to `BZ_MAPXFER_CHUNK` (1200) bytes, which keeps each datagram under a 1400-byte MTU. A
+   zero size means the host cannot send the map.
+3. The client keeps only the packet that continues its contiguous `received` offset. It asks again when a burst
+   ends, or after 250 ms of silence, so lost packets cost one round trip. Progress goes to the host as
+   `mapprogress <percent>`, and the host announces it in the lobby chat in 25% steps.
+4. With every byte in, the client checks the CRC-32 and writes the file through `FS_WriteUserMap` to
+   `<home>/<host path>`. For example, `Maps\Download\x.w3x` lands in `~/.local/share/warcraft-3/Maps/Download/`.
+   It writes a `.part` file first, then renames it. The filesystem searches `<home>` after the data folders
+   (`FS_AddUserMapsDirectory`), so the received map resolves under the host's path. The client then sends
+   `mapready`.
+5. The host records each client's confirmed path (`client_t.map_ready_path`), but only when the CRC matches its
+   own copy. A mismatch is announced ("has a different version of this map"). `SV_LobbyUpdateWaiting` refreshes
+   the `sv_lobby_waiting` cvar before every lobby broadcast. While it is above zero, the host's setup screen keeps
+   Start disabled. `SV_Map` refuses a lobby start as a safety net.
+
+Measured on 2026-12-01: a 25.5 MB map moved between two processes on one laptop in about 25 s, and the copy was
+byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. `tools/lan_pair.py` runs the
+whole flow with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+
 ## Player-stat deltas (protocol 14)
 
 Player-state fields retain a 32-bit field mask. After those fields, a separate
