@@ -1267,6 +1267,38 @@ TEST(server_net, snapshot_overflow_keeps_nearest_entities_in_wire_order) {
     SV_Shutdown();
 }
 
+/* The merge used 9999 as its "list exhausted" sentinel while entity numbers go up to MAX_GAME_ENTITIES: a delta
+ * whose lists ended in entities above 9999 looped forever or dereferenced a missing entity. Spawn maps reach those
+ * numbers (docs/games/warcraft-3/long-spawn-games.md). */
+void SV_EmitPacketEntities(clientFrame_t const *from, clientFrame_t const *to, sizeBuf_t *msg);
+
+TEST(server_net, snapshot_delta_handles_entity_numbers_above_9999) {
+    static uint8_t buffer[65536];
+    clientFrame_t from = { 0 }, to = { 0 };
+    sizeBuf_t msg;
+    uint32_t const old_numbers[] = { 10, 10500, 15000 }, new_numbers[] = { 10, 12000, 15999 };
+
+    reset_server_state(1);
+    SV_InitGame();
+    from.first_entity = 0; from.num_entities = 3;
+    to.first_entity = 3; to.num_entities = 3;
+    FOR_LOOP(i, 3) {
+        entityState_t *old = &svs.client_entities[from.first_entity + i], *new = &svs.client_entities[to.first_entity + i];
+        memset(old, 0, sizeof(*old)); memset(new, 0, sizeof(*new));
+        old->number = old_numbers[i]; old->model = 1;
+        new->number = new_numbers[i]; new->model = 1; new->origin.x = 64.0f;
+    }
+    SZ_Init(&msg, buffer, sizeof(buffer));
+    SV_EmitPacketEntities(&from, &to, &msg);
+    T_ASSERT(!msg.overflowed);
+    T_ASSERT(msg.cursize > 0 && msg.cursize < 1024); /* three changes, not a runaway stream of removes */
+    SZ_Init(&msg, buffer, sizeof(buffer));
+    SV_EmitPacketEntities(&to, &from, &msg); /* and back: the new list ends first */
+    T_ASSERT(!msg.overflowed);
+    T_ASSERT(msg.cursize > 0 && msg.cursize < 1024);
+    SV_Shutdown();
+}
+
 TEST(server_net, snapshot_overflow_retains_game_prioritized_minimap_contact) {
     static struct client_s game_client;
     client_t *client;
