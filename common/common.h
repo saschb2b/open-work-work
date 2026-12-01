@@ -226,6 +226,8 @@ static inline void Sys_Exit(int status) {
 }
 
 handle_t FS_AddArchive(cstring_t filename);
+/* Close one archive FS_AddArchive opened (the first-run setup borrows art from a found install). */
+void FS_RemoveArchive(handle_t archive);
 bool FS_IsArchiveMounted(cstring_t archive_name);
 bool FS_AddDataDirectory(cstring_t dirname);
 bool FS_ArchiveFileVisible(cstring_t archive, cstring_t filename);
@@ -271,6 +273,7 @@ typedef struct {
 void FS_SetSheetHost(sheetHost_t const *host);
 
 void CL_Init(void);
+void CL_FirstRunSetupMounted(void); /* after FS_AddDataDirectory, when the setup ran */
 bool CL_FirstRunSetup(string_t out, size_t out_size, bool *tft, cstring_t problem);
 void Com_RunCommandFile(void);
 void CL_Frame(uint32_t msec);

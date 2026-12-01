@@ -717,6 +717,7 @@ int main(int argc, string_t argv[]) {
 #if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
     /* First-run setup (docs/first-run-setup.md): no terminal needed. It opens when no usable Warcraft III folder is
      * stored yet, when the stored one moved, or on -setup. A dedicated server never shows UI. */
+    bool setup_ran = false;
     {
         bool force_setup = false, edition_given = false, data_given = false;
         wc3Data_t probe;
@@ -746,6 +747,7 @@ int main(int argc, string_t argv[]) {
             }
             Cvar_Set("data", chosen);
             data_dir = Cvar_String("data", "");
+            setup_ran = true;
             if (!edition_given) Cvar_Set("fs_expansion", tft ? "1" : "0");
             Cmd_ExecuteString("writeconfig"); /* remember the folder even if this session ends abruptly */
         } else if (usable && !edition_given && !data_given && probe.tft) {
@@ -775,6 +777,9 @@ int main(int argc, string_t argv[]) {
     }
     /* After the data folders: <home>/Maps holds the user's own maps and those received from LAN hosts. */
     FS_AddUserMapsDirectory();
+#if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
+    if (setup_ran) CL_FirstRunSetupMounted();
+#endif
 
     if (!data) {
         printf(USAGE);

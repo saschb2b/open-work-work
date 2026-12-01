@@ -277,6 +277,8 @@ typedef struct {
 
 typedef struct {
     void (*Init)(uint32_t width, uint32_t height);
+    /* Load the start-up assets again: the first-run setup starts the renderer before any game data is mounted. */
+    void (*LoadAssets)(void);
     void (*Shutdown)(void);
     void (*RegisterMap)(cstring_t mapFileName);
     void (*SetAssetScope)(cstring_t scope);
