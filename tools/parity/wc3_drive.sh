@@ -88,7 +88,7 @@ start)
     export OPENREALM_UI_TEST=${OPENREALM_UI_TEST:-1} WC3DATA
     # The console opens with the key that types ` on a US keyboard; pin that layout so a desktop's
     # XKB_DEFAULT_* settings (e.g. de, fr) cannot remap it on the private display.
-    XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT= XKB_DEFAULT_OPTIONS= setsid gamescope --backend headless -W "$W" -H "$H" -r 30 -- "$0" _inner "$@" +set vid_fullscreen 0 \
+    XKB_DEFAULT_LAYOUT=us XKB_DEFAULT_VARIANT='' XKB_DEFAULT_OPTIONS='' setsid gamescope --backend headless -W "$W" -H "$H" -r 30 -- "$0" _inner "$@" +set vid_fullscreen 0 \
         > "$log" 2>&1 < /dev/null &
     pid=$!
     echo "$pid" > "$state/pid"
@@ -161,7 +161,7 @@ as)
     WC3_DRIVE_STATE=$state-$name exec "$0" "$@" ;;
 run)
     [[ -f ${1:-} ]] || fail "no scenario file: ${1:-}"
-    n=0 child= owned=()
+    n=0 child='' owned=()
     # Stop every instance this scenario started; logs and screenshots stay in their state directories.
     cleanup() {
         local who

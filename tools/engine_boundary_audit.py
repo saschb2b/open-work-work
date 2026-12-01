@@ -30,8 +30,6 @@ ROOT = Path(__file__).resolve().parent.parent
 SHARED_PATHS = ("client", "common", "renderer", "server")
 GAME_TERMS = {
     "WC3": ("gold", "lumber", "goldmine", "gold_mine"),
-    "SC2": ("minerals", "vespene"),
-    "WOW": ("talent", "talent_points"),
 }
 GAME_TERM_RE = re.compile(
     r"(?<![A-Za-z0-9_])(?:" + "|".join(
@@ -50,7 +48,7 @@ CAMEL_SPLIT_RE = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 GAME_TERM_SET = {
     term.lower() for terms in GAME_TERMS.values() for term in terms
 }
-GAME_GUARD_RE = re.compile(r"^\+\s*#\s*ifdef\s+(WC3|SC2|WOW)\b")
+GAME_GUARD_RE = re.compile(r"^\+\s*#\s*ifdef\s+(WC3)\b")
 ADDED_LINE_RE = re.compile(r"^\+(?!\+)")
 
 

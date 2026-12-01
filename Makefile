@@ -3,6 +3,8 @@ BIN_DIR := build/bin
 LIB_DIR := build/lib
 SHARE_INSTALL := build/share
 CFLAGS  := -Wall -Wmisleading-indentation -fno-common -I. -Ishared -Ishared/types
+# CI builds with WERROR=1: a new warning fails the build.
+WERROR  ?= 0
 BUILD   ?= debug
 # Keep compatibility workarounds enabled unless explicitly disabled.
 COMPAT_WORKAROUNDS ?= 1
@@ -17,6 +19,12 @@ else ifneq ($(BUILD),debug)
 	$(error BUILD must be debug or release)
 else
 	CFLAGS += -O0 -g
+endif
+ifeq ($(filter $(WERROR),0 1),)
+	$(error WERROR must be 0 or 1)
+endif
+ifeq ($(WERROR),1)
+	CFLAGS += -Werror
 endif
 ifeq ($(filter $(COMPAT_WORKAROUNDS),0 1),)
 	$(error COMPAT_WORKAROUNDS must be 0 or 1)
@@ -295,6 +303,12 @@ $(FONT_HEADER): $(FONT_SRC) $(BIN_DIR)/img2sysfont$(EXE_EXT)
 clean:
 	rm -rf build
 
+# Repository lint: ratcheting baselines in tests/lint/ (see AGENTS.md, "Build and verify").
+lint:
+	@python3 -I tools/lint.py
+lint-update:
+	@python3 -I tools/lint.py --update
+
 # iPad builds (no Xcode project; see packaging/ipad/README.md). Delegates to
 # packaging/ipad/build.mk, mirroring the mapview/ui ipad workflow: direct
 # xcrun SDK compiles, CMake-built SDL2 runtime, SDK-only bundling/signing.
@@ -312,7 +326,7 @@ ipad-mac:
 list-devices:
 	xcrun devicectl list devices
 
-.PHONY: default build shared tools font $(TOOL_NAMES) diag clean install-share $(WC3_PHONY)
+.PHONY: default build shared tools font $(TOOL_NAMES) diag clean lint lint-update install-share $(WC3_PHONY)
 
 # Browser foundation is isolated from native module linking and platform flags.
 include port/web/build.mk

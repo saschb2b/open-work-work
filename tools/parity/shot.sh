@@ -57,7 +57,7 @@ PY
 }
 
 capture_one() {
-  local owner="$1" launch_pid="$2" out="$3"
+  local owner="$1" out="$3"  # $2 is the launch pid, unused here
   local wid=""
   for _ in $(seq 1 20); do
     wid="$(find_window "$owner" || true)"
