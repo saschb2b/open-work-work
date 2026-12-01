@@ -1,13 +1,5 @@
 # TODO
 
-## Warning-free release builds in CI
-
-- CI's release builds run without `WERROR=1` for now. Ubuntu 24.04's GCC 13 reports `maybe-uninitialized` in
-  vendored `renderer/stb/stb_truetype.h`; MinGW (MSYS2) reports `format-truncation` in `tools/toolbox.c`,
-  `client/keys_name.h`, `common/common.c`, `common/script_save_impl.inc` and more. The debug build is already
-  warning-free under `WERROR=1`. Fix the reported warnings (check `snprintf` results, size buffers), then set
-  `WERROR=1` on the Linux and Windows release steps in `.github/workflows/ci.yml` and in `release.yml`.
-
 ## Headless map rendering
 
 - In a hidden SDL window (`vid_hidden 1`) or with `SDL_VIDEODRIVER=offscreen`, a loaded map draws the HUD over a

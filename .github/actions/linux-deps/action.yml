@@ -1,0 +1,13 @@
+name: Linux build dependencies
+description: Install tools/ci/apt-packages.txt on ubuntu-24.04, restored from the Actions cache between runs.
+runs:
+  using: composite
+  steps:
+    - id: list
+      shell: bash
+      run: echo "packages=$(grep -v '^#' tools/ci/apt-packages.txt | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+    # A cache hit skips apt-get update and the downloads, which took from 30 s to over 3 min per job.
+    - uses: awalsh128/cache-apt-pkgs-action@acb598e5ddbc6f68a970c5da0688d2f3a9f04d05 # v1.6.0
+      with:
+        packages: ${{ steps.list.outputs.packages }}
+        version: ubuntu-24.04-1

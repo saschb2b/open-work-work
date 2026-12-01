@@ -33,6 +33,8 @@ jobs:
             apt-get install -y --no-install-recommends
       - name: Build (Linux)
         # FFmpeg also decodes background music; without it a release is silent.
+        # No WERROR here: CI already gates warnings on the same runner images, and a release should not
+        # fail because a runner's compiler was updated between the last CI run and the tag.
         run: make -j"$(nproc)" BUILD=release FFMPEG=1 build
       - name: Archive
         run: |
