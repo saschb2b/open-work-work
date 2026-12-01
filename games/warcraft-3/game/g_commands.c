@@ -1517,7 +1517,7 @@ bool G_ReadRawcode(cstring_t s, uint32_t *out) {
 CLIENTCOMMAND(Give) {
     gameClient_t *client = clent->client;
     edict_t *unit;
-    uint32_t code;
+    uint32_t code = 0;
 
     if (!G_CheatsEnabled()) {
         G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
