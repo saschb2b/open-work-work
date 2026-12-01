@@ -142,6 +142,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_joinserver", M_ShowLanBrowserMenu },
     { "menu_credits", M_ShowCreditsMenu },
     { "menu_quit", UI_MenuQuit_f },
+    { "menu_update_close", MainMenu_CloseUpdate },
     { "menu_disconnected", UI_MenuDisconnected_f },
     { "menu_realm_select", UI_MenuRealmSelect_f },
     { "menu_options_gameplay", UI_MenuOptionsGameplay_f },

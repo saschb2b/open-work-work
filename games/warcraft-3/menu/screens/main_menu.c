@@ -11,13 +11,16 @@
  * - Exit
  *
  * The screen loads MainMenu.fdf frame definitions and sends menu commands
- * to the console command buffer for navigation.
+ * to the console command buffer for navigation. It also shows the game's own
+ * updates (docs/updates.md): a newer release, its download and its restart, in
+ * Warcraft III's dialog, which mouse, keyboard and controller all reach.
  */
 
 #include "../menu_local.h"
 #include "../menu_dialog.h"
 #include "../menu_screen.h"
 #include "../generated/main_menu.h"
+#include "common/update.h"
 
 /* Generated FDF frame references */
 static cstring_t const main_lft[] = {
@@ -26,8 +29,21 @@ static cstring_t const main_lft[] = {
     NULL,
 };
 
+/* What the main menu's one dialog shows: DialogWar3.fdf's frame exists once, so the quit question, the disconnect
+ * message and the update box take turns in it. */
+typedef enum {
+    MAIN_DIALOG_QUIT,
+    MAIN_DIALOG_MESSAGE,
+    MAIN_DIALOG_UPDATE,
+} mainDialog_t;
+
 static MainMenu_t main_menu;
-static uiDialogWar3_t quit_dialog;
+static uiDialogWar3_t main_dialog;
+static mainDialog_t main_dialog_kind;
+/* The update state whose box was last shown (menuUpdate_t.serial): each new state shows once a session, so Later
+ * and OK keep the box away until something changes. Kept across screen changes on purpose. */
+static uint32_t update_shown_serial;
+static menuUpdateState_t update_shown_state;
 
 /* State */
 static frameDef_t *edition_button;
@@ -43,7 +59,68 @@ static void MainMenu_InitQuitDialog(void) {
         .template_name = "DialogWar3",
     };
 
-    UI_DialogWar3Init(&quit_dialog, main_menu.MainMenuFrame, &init);
+    UI_DialogWar3Init(&main_dialog, main_menu.MainMenuFrame, &init);
+}
+
+/* The box for one update state; message holds its text. */
+static uiDialogWar3Config_t MainMenu_UpdateConfig(menuUpdate_t const *u, string_t message, size_t size) {
+    uiDialogWar3Config_t config = {
+        .message = message,
+        .icon = UI_DIALOG_WAR3_ICON_QUESTION,
+        .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO,
+        .no_command = "menu_update_close",
+        .ok_command = "menu_update_close",
+    };
+    switch (u->state) {
+    case MENU_UPDATE_AVAILABLE:
+        if (!u->can_install) {
+            snprintf(message, size, "Open Work Work %s is out, you have %s. This copy cannot update itself (%s): "
+                     "get it from github.com/" UPD_REPO "/releases.", u->version, u->current, u->why_not);
+            config.buttons = UI_DIALOG_WAR3_BUTTONS_OK, config.icon = UI_DIALOG_WAR3_ICON_MESSAGE;
+            break;
+        }
+        snprintf(message, size, "Open Work Work %s is out. You have %s%s. Update now?", u->version, u->current,
+                 u->lan_differs ? ", which cannot join its LAN games" : "");
+        config.yes_command = "update_install";
+        break;
+    case MENU_UPDATE_DOWNLOADING:
+        snprintf(message, size, "Downloading Open Work Work %s... %u%%", u->version, u->percent);
+        config.buttons = UI_DIALOG_WAR3_BUTTONS_OK, config.icon = UI_DIALOG_WAR3_ICON_MESSAGE;
+        break;
+    case MENU_UPDATE_READY:
+        snprintf(message, size, "Open Work Work %s is ready. Restart now to finish the update?", u->version);
+        config.yes_command = "update_restart";
+        break;
+    case MENU_UPDATE_FAILED:
+        snprintf(message, size, "The update failed: %s.%s", u->error, u->can_retry ? " Try again?" : "");
+        config.icon = UI_DIALOG_WAR3_ICON_ERROR;
+        config.yes_command = "update_install";
+        if (!u->can_retry) config.buttons = UI_DIALOG_WAR3_BUTTONS_OK;
+        break;
+    case MENU_UPDATE_NONE:
+        break;
+    }
+    return config;
+}
+
+/* Show each new update state once, and keep the download's percent current while its box is up. */
+static void MainMenu_RefreshUpdate(void) {
+    static char message[512];
+    menuUpdate_t u;
+    mi.UpdateStatus(&u);
+    bool const visible = UI_DialogWar3Visible(&main_dialog), shown = visible && main_dialog_kind == MAIN_DIALOG_UPDATE;
+    bool const fresh = u.serial != update_shown_serial && u.state != MENU_UPDATE_NONE;
+    if (!main_dialog.frame || (visible && !shown) || M_IsTransitioning()) return; /* the quit question goes first */
+    if (!fresh && !(shown && u.state == MENU_UPDATE_DOWNLOADING && update_shown_state == u.state)) return;
+    uiDialogWar3Config_t const config = MainMenu_UpdateConfig(&u, message, sizeof(message));
+    UI_DialogWar3Show(&main_dialog, &config);
+    main_dialog_kind = MAIN_DIALOG_UPDATE;
+    update_shown_serial = u.serial, update_shown_state = u.state;
+}
+
+/* Later, OK: the download goes on and the next state shows its own box. */
+void MainMenu_CloseUpdate(void) {
+    if (main_dialog_kind == MAIN_DIALOG_UPDATE) UI_DialogWar3Hide(&main_dialog);
 }
 
 static void MainMenu_ShowQuitDialog(void) {
@@ -55,7 +132,8 @@ static void MainMenu_ShowQuitDialog(void) {
         .yes_command = "quit",
     };
 
-    UI_DialogWar3Show(&quit_dialog, &config);
+    UI_DialogWar3Show(&main_dialog, &config);
+    main_dialog_kind = MAIN_DIALOG_QUIT;
 }
 
 static void MainMenu_InitFrames(void) {
@@ -165,6 +243,7 @@ static void MainMenu_FinishEditionSwitch(void) {
 
 static void MainMenu_Refresh(int msec) {
     (void)msec;
+    MainMenu_RefreshUpdate();
 }
 
 static void MainMenu_Draw(void) {
@@ -175,8 +254,8 @@ static void MainMenu_Draw(void) {
     if (main_menu.MainMenuFrame) {
         roots[num_roots++] = main_menu.MainMenuFrame;
     }
-    if (UI_DialogWar3Visible(&quit_dialog)) {
-        roots[num_roots++] = quit_dialog.modal;
+    if (UI_DialogWar3Visible(&main_dialog)) {
+        roots[num_roots++] = main_dialog.modal;
     }
     if (num_roots > 0) {
         UI_DrawFrames(roots, num_roots);
@@ -191,12 +270,12 @@ static void MainMenu_KeyEvent(int key, bool down) {
 
 void MainMenu_BeginEditionSwitch(void) {
     if (!main_menu.MainMenuFrame) return;
-    UI_DialogWar3Hide(&quit_dialog);
+    UI_DialogWar3Hide(&main_dialog);
     M_TransitionToAction(MainMenu_FinishEditionSwitch);
 }
 
 void MainMenu_ShowMainPanel(void) {
-    UI_DialogWar3Hide(&quit_dialog);
+    UI_DialogWar3Hide(&main_dialog);
     if (main_menu.MainMenuFrame) {
         UI_SetHidden(main_menu.MainMenuFrame, false);
     }
@@ -212,7 +291,7 @@ void MainMenu_ShowMainPanel(void) {
 }
 
 void MainMenu_ShowRealmSelect(void) {
-    UI_DialogWar3Hide(&quit_dialog);
+    UI_DialogWar3Hide(&main_dialog);
     if (main_menu.RealmSelect) {
         UI_SetHidden(main_menu.RealmSelect, false);
     }
@@ -245,7 +324,8 @@ void MainMenu_ShowDisconnected(void) {
     if (main_menu.WarCraftIIILogo) {
         UI_SetHidden(main_menu.WarCraftIIILogo, false);
     }
-    UI_DialogWar3Show(&quit_dialog, &config);
+    UI_DialogWar3Show(&main_dialog, &config);
+    main_dialog_kind = MAIN_DIALOG_MESSAGE;
 }
 
 uiScreen_t mainMenuScreen = {

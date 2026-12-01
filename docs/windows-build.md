@@ -43,7 +43,7 @@ list, so new third-party links are picked up automatically:
   find the engine DLLs. `tests/test_windows_bundle.py` (`make
   test-windows-bundle`) covers both cases with a fake `ldd` on Linux.
 - `tools/build-windows.ps1` calls that script for local packages;
-  `.github/workflows/release.yml` calls it for `openwarcraft3-windows-x64.zip`
+  `.github/workflows/release.yml` calls it for `open-work-work-windows-x64.zip`
   (MINGW64 runner packages `mingw-w64-x86_64-zlib` explicitly since the
   engine links `-lz`).
 
