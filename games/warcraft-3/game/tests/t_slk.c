@@ -1688,7 +1688,7 @@ TEST(wc3_slk, randomized_walk_variants_keep_the_selected_tag_set) {
         { .name = "Stand - 1", .syncpoint = 17 },
     };
 
-    srand(1);
+    G_SeedRandom(1);
     for (int i = 0; i < 64; i++) {
         animation_t const *generic = G_SelectAnimationVariantForProperties(animations, 5, "walk", "", true);
         animation_t const *alternate = G_SelectAnimationVariantForProperties(animations, 5, "walk", "alternate", true);

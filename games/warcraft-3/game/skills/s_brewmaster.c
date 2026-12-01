@@ -69,7 +69,7 @@ bool S_BrewmasterHazeMiss(edict_t const *victim) {
     if (!status || !status->level || (status->timestamp && status->timestamp <= G_Time())) return false;
     code = brewmaster_haze_ability(status);
     rank = status->rank ? status->rank : status->level;
-    return (float)(rand() % 10000) / 10000.0f <
+    return (float)(G_Rand() % 10000) / 10000.0f <
            MIN(1.0f, MAX(0.0f, S_SpellData(code, rank, 2)));
 }
 

@@ -853,9 +853,9 @@ static void ai_chop(edict_t *ent) {
     /* Tree-fall supersedes chop: play one-shot world sound for all clients. */
     if (felled && g_numTreeFallSounds) {
         G_PublishMessage(ent, GAME_MSG_HARVEST_TREE_FELLED, tree);
-        G_PlaySound(NULL, ent, CHAN_BODY, g_treeFallSounds[rand() % g_numTreeFallSounds], 1.0f, 1.0f, 0.0f);
+        G_PlaySound(NULL, ent, CHAN_BODY, g_treeFallSounds[G_Rand() % g_numTreeFallSounds], 1.0f, 1.0f, 0.0f);
     } else if (ent->sound && ent->sound->num_chop) {
-        int sound = ent->sound->chop[rand() % ent->sound->num_chop];
+        int sound = ent->sound->chop[G_Rand() % ent->sound->num_chop];
         G_PlaySound(NULL, ent, CHAN_WEAPON, sound, G_SoundIndexVolume(sound), 1.0f, 0.0f);
     }
 }

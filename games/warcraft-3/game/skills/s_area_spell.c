@@ -105,8 +105,8 @@ static void blizzard_spawn_shards(edict_t *ent) {
 #endif
 
     FOR_LOOP(i, shards) {
-        float angle = ((float)rand() / (float)RAND_MAX) * 2.0f * (float)M_PI;
-        float distance = ((float)rand() / (float)RAND_MAX) * ent->collision;
+        float angle = ((float)G_Rand() / (float)G_RAND_MAX) * 2.0f * (float)M_PI;
+        float distance = ((float)G_Rand() / (float)G_RAND_MAX) * ent->collision;
         vec2_t point = ent->s.origin2;
         point.x += cosf(angle) * distance;
         point.y += sinf(angle) * distance;

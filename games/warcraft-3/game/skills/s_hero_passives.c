@@ -1668,11 +1668,11 @@ bool S_EvasionRoll(edict_t *target) {
             }
         }
     }
-    if (chance > 0.0f && (float)(rand() % 10000) / 10000.0f < chance) return true;
+    if (chance > 0.0f && (float)(G_Rand() % 10000) / 10000.0f < chance) return true;
     level = G_UnitAbilityLevel(target, ID_DRUNKEN_BRAWLER);
     uint32_t code = ID_DRUNKEN_BRAWLER;
     if (!level) { code = ID_DRUNKEN_BRAWLER_CAMPAIGN; level = G_UnitAbilityLevel(target, code); }
-    return level && (float)(rand() % 10000) / 10000.0f < S_SpellData(code, level, 4);
+    return level && (float)(G_Rand() % 10000) / 10000.0f < S_SpellData(code, level, 4);
 }
 
 int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
@@ -1685,7 +1685,7 @@ int S_CriticalStrikeDamage(edict_t *attacker, int damage) {
     FOR_LOOP(i, sizeof(bases) / sizeof(bases[0])) {
         abilityAliasRef_t const own = S_ResolveAbilityAlias(attacker, bases[i]);
         if (!own.level) continue;
-        if ((float)(rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
+        if ((float)(G_Rand() % 100) >= S_SpellData(own.alias, own.level, 1)) return damage;
         return (int)((float)damage * MAX(1.0f, S_SpellData(own.alias, own.level, 2)));
     }
     return damage;
@@ -1755,7 +1755,7 @@ void S_PulverizeAttack(edict_t *attacker, edict_t const *primary) {
     float full_radius, partial_radius, chance, full_damage, partial_damage;
     if (!level || !primary) return;
     chance = S_SpellData(code, level, 1) * 0.01f;
-    if ((float)(rand() % 10000) / 10000.0f >= chance) return;
+    if ((float)(G_Rand() % 10000) / 10000.0f >= chance) return;
     full_damage = S_SpellData(code, level, 2);
     partial_damage = full_damage * 0.5f;
     full_radius = S_SpellData(code, level, 3);

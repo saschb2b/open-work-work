@@ -759,7 +759,7 @@ static uint32_t item_random_tileset_critter(char tileset) {
         balance = G_UnitBalance(unit->id);
         if (balance->id != unit->id || !(tilesets = balance->tilesets) || !*tilesets ||
             (!strchr(tilesets, tileset) && !strchr(tilesets, '*'))) continue;
-        if ((uint32_t)rand() % ++count == 0) selected = unit->id;
+        if ((uint32_t)G_Rand() % ++count == 0) selected = unit->id;
     }
     return selected;
 }
