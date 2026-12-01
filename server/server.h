@@ -94,6 +94,7 @@ struct client {
     UINAME name;
     PATHSTR map_ready_path;       // lobby map this client confirmed with "mapready" (matching the host's CRC-32)
     uint32_t map_percent;         // last map download progress the client reported, for the lobby announcements
+    uint32_t loading_percent;     // last game loading progress the client reported (CS_LOADING_PROGRESS)
 };
 
 /* One LAN player's claim on its game slot (sv_lan.c, docs/architecture/network.md "LAN rejoin"). A remote player gets
@@ -139,6 +140,10 @@ extern struct server {
     bool paused;
     uint32_t next_frame_msec; /* real-time deadline for the next simulation frame */
     uint32_t pause_msec; /* wall-clock accumulator used only for paused keepalive snapshots */
+    /* Multiplayer start: nobody plays until every player has loaded (SV_HoldForLoadingPlayers). */
+    bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
+    bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
+    uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
     uint32_t keepalive; /* real-time deadline for connected clients without gameplay snapshots */
     entityState_t *baselines;
     sizeBuf_t loading; /* retained compressed loading layout for initial and late connections */
@@ -215,6 +220,8 @@ bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);
 void SV_ResetDeltaBase(client_t *client);
 void SV_SetPaused(bool paused);
+bool SV_HoldForLoadingPlayers(void);
+void SV_PublishLoadingProgress(void);
 bool SV_HasExternalControl(void);
 bool SV_NeedsFrame(void);
 bool SV_RequestMap(cstring_t map);

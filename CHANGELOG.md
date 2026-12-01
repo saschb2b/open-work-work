@@ -11,6 +11,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of
   dropping to 68. `com_server_worker 0` turns it off; dedicated servers, Internet games and the browser
   build keep one thread. Game randomness no longer shares a random number generator with the particle effects.
+- **Multiplayer games start for everyone at once.** Whoever finishes loading first waits on the loading screen,
+  which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. Each player's row on the
+  loading screen fills as that player loads. It used to start as soon as the first player had loaded, while the
+  others were still loading. A player stuck loading for five minutes is left behind.
 - **A LAN player whose game crashes can come back.** When a player's game crashes, their PC dies or they quit by
   mistake, the others keep playing and see that the player lost the connection. The host holds the slot for 10
   minutes (`sv_rejoin_minutes`; 0 gives it up at once, as the original did). The player starts the game again,

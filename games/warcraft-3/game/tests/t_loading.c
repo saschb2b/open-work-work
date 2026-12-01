@@ -9,6 +9,7 @@ typedef struct {
     int32_t opcode, layer;
     uiFrame_t progress;
     char anim[32];
+    char ready_tip[64];
 } loadCap_t;
 static loadCap_t loadcap;
 
@@ -34,7 +35,7 @@ static void loading_write(pfWriteType_t type, void const *data) {
     if (frame->stat == UI_STAT_LOADING_STATUS_TEXT) {
         loadcap.ready_labels++;
         T_STREQ(frame->text, "L O A D I N G");
-        T_STREQ(frame->tooltip, "Continue playing");
+        strlcpy(loadcap.ready_tip, frame->tooltip ? frame->tooltip : "", sizeof(loadcap.ready_tip));
     }
     if (frame->flags.type == FT_BACKDROP) loadcap.rows++;
     if (frame->flags.type == FT_MINIMAP) { loadcap.previews++; loadcap.preview = *frame; }
@@ -79,6 +80,7 @@ TEST(wc3_loading, initial_layout_resolves_campaign_custom_and_melee_art) {
         memset(&loadcap, 0, sizeof(loadcap));
         UI_WriteLoadingLayout(g_edicts, &info);
         T_EQ(loadcap.opcode, svc_layout); T_EQ(loadcap.layer, LAYER_LOADING); T_EQ(loadcap.sent, 1); T_EQ(loadcap.ready_labels, 1);
+        T_STREQ(loadcap.ready_tip, "Continue playing"); /* one human: the single-player prompt */
         T_EQ(loadcap.sprites, 2); T_NE(loadcap.bar, 0); T_NE(loadcap.back, 0); T_EQ(loadcap.texts, i == 3 ? 1 : 7);
         T_EQ(loadcap.previews, i == 3 ? 1 : 0);
         T_EQ(loadcap.names, i == 3 ? 2 : 0);
@@ -103,6 +105,8 @@ TEST(wc3_loading, initial_layout_resolves_campaign_custom_and_melee_art) {
     UI_WriteLoadingLayout(g_edicts, &info);
     T_EQ(loadcap.previews, 1); T_EQ(loadcap.rows, PLAYER_NEUTRAL_AGGRESSIVE);
     T_EQ(loadcap.names, PLAYER_NEUTRAL_AGGRESSIVE);
+    /* Several humans: retail's text while the others are still loading. */
+    T_STREQ(loadcap.ready_tip, UI_GetString("LOADING_WAITING_FOR_PLAYERS"));
     gi.Write = old_write; gi.unicast = old_send; level.mapinfo = old_info;
     UI_ResetHud();
 }
