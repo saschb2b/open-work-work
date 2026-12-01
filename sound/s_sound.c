@@ -1,14 +1,13 @@
 /*
  * s_sound.c — Sound system modelled after Quake 2's snd_dma/snd_mem.
  *
- * DBC SoundEntries kits and raw file paths are the two handle types.
+ * Named UISounds.slk kits and raw file paths are the two handle types.
  * Both carry a sfxcache_t* that is NULL until first use (lazy load).
  * WAV parsing and resampling follow Q2's GetWavinfo/ResampleSfx; minimp3
  * decodes MP3 dialogue into the same S16, 44100 Hz, mono cache format.
  */
 #include "s_local.h"
 #include <ctype.h>
-#include "common/stb_dbc.h"
 #include "common/stb_slk.h"
 #include "common/map_load_debug.h"
 #ifdef __EMSCRIPTEN__
@@ -305,7 +304,7 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
 }
 
 /* =========================================================================
- * Name hash (for DBC kit lookup by name)
+ * Name hash (for kit lookup by name)
  * ========================================================================= */
 
 static uint32_t S_HashString(cstring_t str) {
@@ -398,10 +397,10 @@ static sfx_t *S_FindSfx(cstring_t path, bool create) {
 }
 
 /* =========================================================================
- * DBC SoundEntries loader
+ * UISounds.slk loader
  * ========================================================================= */
 
-/* Warcraft III names its interface sounds in UI\SoundInfo\UISounds.slk rather than a DBC. Registering
+/* Warcraft III names its interface sounds in UI\SoundInfo\UISounds.slk. Registering
  * those rows as kits lets every menu use the same imported PlaySoundByName("GlueScreenClick") path. */
 typedef struct {
     cstring_t name, FileNames, DirectoryBase;
@@ -454,38 +453,7 @@ static void S_LoadUISoundsSlk(void) {
 }
 
 void S_LoadSoundEntries(void) {
-    stbDbc_t h;
-    uint32_t size = 0;
-    uint8_t *data = FS_ReadFile("DBFilesClient\\SoundEntries.dbc", &size);
-    if (!Stb_DbcValid(data, (uint32_t)size, &h) ||
-        h.fields != SENTRY_FIELDS || h.record_size != SENTRY_RECORD_SIZE) {
-        FS_FreeFile(data);
-        S_LoadUISoundsSlk();
-        return;
-    }
-    uint8_t *records = data + 20;
-    uint8_t *strings = records + h.records * h.record_size;
-
-    for (uint32_t i = 0; i < h.records && i < S_MAX_KITS; i++) {
-        uint8_t *rec = records + i * h.record_size;
-        uint32_t id = Stb_DbcField(&h, rec, 0);
-        if (id == 0 || id >= S_MAX_KITS) continue;
-        sSoundKit_t *k = &s.kits[id];
-        k->id   = id;
-        k->type = Stb_DbcField(&h, rec, 1);
-        k->name = Stb_DbcString(strings, h.string_size, Stb_DbcField(&h, rec, 2));
-        for (uint32_t j = 0; j < SENTRY_MAX_FILES; j++)
-            k->files[j] = Stb_DbcString(strings, h.string_size, Stb_DbcField(&h, rec, 3 + j));
-        for (uint32_t j = 0; j < SENTRY_MAX_FILES; j++)
-            k->freq[j] = Stb_DbcField(&h, rec, 13 + j);
-        k->directoryBase = Stb_DbcString(strings, h.string_size, Stb_DbcField(&h, rec, 23));
-        k->volume = Stb_DbcReadFloat(rec + 24 * sizeof(uint32_t));
-        k->flags  = Stb_DbcField(&h, rec, 25);
-        k->registration_sequence = s.registration_sequence;
-        if (k->id >= s.kit_count) s.kit_count = k->id + 1;
-        S_InsertHash(id, k->name);
-    }
-    s.dbc_data = data;
+    S_LoadUISoundsSlk();
 }
 
 /* =========================================================================
@@ -763,7 +731,6 @@ void S_Shutdown(void) {
 #endif
     for (int i = 0; i < s.num_sfx; i++)
         free(s.known_sfx[i].cache);
-    FS_FreeFile(s.dbc_data);
     FS_SLKFreeRows(s_slk_sound_schema, s.slk_rows, s.slk_row_count, sizeof(sSlkSound_t));
     FOR_LOOP(stream_id, S_STREAM_COUNT) free(s.streams[stream_id].data);
     memset(&s, 0, sizeof(s));

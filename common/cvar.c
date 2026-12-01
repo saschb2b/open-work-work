@@ -1,8 +1,5 @@
 #include "common.h"
 #include "common/ui_constants.h"
-#ifdef WOW
-#include "common/wow_ui_shared.h"
-#endif
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -591,18 +588,6 @@ void Cvar_Init(void) {
     Cvar_GetD("r_entities",       "1",                 0,            "render game entities (units, buildings, etc.)");
     Cvar_GetD("r_fogofwar",       "1",                 0,            "render fog-of-war overlay");
     Cvar_GetD("r_render_scale",   "100",               CVAR_ARCHIVE, "3D render scale percentage; UI remains at native resolution");
-#ifdef WOW
-    /* Bare Quake-style console assignment only works for cvars registered before command dispatch. */
-    Cvar_GetD("r_fog",            "1",                 CVAR_ARCHIVE, "render world distance fog");
-    Cvar_GetD("r_fog_start",      WOW_WORLD_FOG_START_STRING, CVAR_ARCHIVE, "fog start distance in WoW yards");
-    Cvar_GetD("r_fog_end",        WOW_WORLD_FOG_END_STRING,   CVAR_ARCHIVE, "fog cutoff distance in WoW yards");
-    Cvar_GetD("r_grass",          "1",                 0,            "render ground-cover grass (14 M2 instanced draw calls when on)");
-    Cvar_GetD("r_doodads",        "1",                 0,            "render terrain and WMO doodad props");
-    Cvar_GetD("r_wmos",           "1",                 0,            "render WMO buildings and structures");
-    Cvar_GetD("r_terrain",        "1",                 0,            "render ADT terrain chunks");
-    Cvar_GetD("r_minimap",        "1",                 0,            "render minimap overlay in corner");
-    Cvar_GetD(BZ_WOW_CVAR_SHOW_TIPS,"1",                CVAR_ARCHIVE, "show WoW tutorial tip windows and alerts");
-#endif
     Cvar_GetD("ui_chat_support",  "0",                 CVAR_ARCHIVE, "enable in-game chat UI panel");
     Cvar_GetD("s_sound",          "1",                 CVAR_ARCHIVE | CVAR_UI, "enable game sound effects");
     Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");

@@ -146,13 +146,6 @@ typedef struct {
     uintptr_t instance_id; /* Stable identity for retained renderer presentation state. */
     uint32_t owner;                     /* authoritative entity owner/player slot when the game assigns one */
     uint32_t team;
-#ifdef WOW
-    uint32_t display_id;
-    uint32_t appearance;
-    uint32_t equipment;
-    model_t const *overhead_model;
-    vec3_t rotation;   /* Authored placement Euler degrees; game adapter decodes to yaw/pitch/roll. */
-#endif
     uint32_t frame;
     uint32_t oldframe;
     uint32_t camera_index; /* dedicated model-cinematic scene; zero for ordinary portraits */

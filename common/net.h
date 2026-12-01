@@ -10,11 +10,7 @@
 #define BZ_XSTR(x) BZ_STR(x)
 #define BZ_STR(x) #x
 
-#ifdef WOW
-#define PORT_SERVER 27911
-#else
 #define PORT_SERVER 27910
-#endif
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
 #define BZ_PROTOCOL_VERSION 25 // v25 typed camera preference during signon; reject peers with the old input contract
 

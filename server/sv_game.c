@@ -250,11 +250,3 @@ void SV_InitGameProgs(void) {
     ge->Init();
 }
 
-#ifdef WOW
-/* Character creation data is server-owned; initialize the game module before asking it for the selected spawn map. */
-uint32_t SV_PlayerCreateMap(void) {
-    if (!ge)
-        SV_InitGameProgs();
-    return ge && ge->PlayerCreateMap ? ge->PlayerCreateMap() : ~0u;
-}
-#endif

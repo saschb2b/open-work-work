@@ -1,9 +1,5 @@
 #include "r_local.h"
 #include "r_game.h"
-#ifdef WOW
-#include "common/ui_constants.h"
-#include "common/wow_view.h"
-#endif
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>

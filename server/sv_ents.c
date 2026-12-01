@@ -30,11 +30,6 @@ typedef struct {
  * Games with visibility rules own that decision; otherwise, always send the
  * client's own entities and use a simple distance check for other entities. */
 static bool SV_CanClientSeeEntity(client_t const *client, edict_t const *edict) {
-#ifdef WOW
-    (void)client;
-    (void)edict;
-    return true;
-#else
     edict_t *clent = client->edict;
     if (ge->CanSeeEntity) {
         return ge->CanSeeEntity(clent->client->ps.number, edict);
@@ -46,15 +41,9 @@ static bool SV_CanClientSeeEntity(client_t const *client, edict_t const *edict) 
     if (fabs(edict->s.origin.y - clent->client->ps.vieworigin.y) > VISUAL_DISTANCE)
         return false;
     return true;
-#endif
 }
 
 static float SV_ClientEntityVisibilityScore(client_t const *client, edict_t const *edict) {
-#ifdef WOW
-    (void)client;
-    (void)edict;
-    return 0.0f;
-#else
     edict_t *clent = client->edict;
     float dx = edict->s.origin.x - clent->client->ps.vieworigin.x;
     float dy = edict->s.origin.y - clent->client->ps.vieworigin.y;
@@ -64,7 +53,6 @@ static float SV_ClientEntityVisibilityScore(client_t const *client, edict_t cons
         score -= OWNED_ENTITY_SCORE_BIAS;
     }
     return score;
-#endif
 }
 
 static int SV_CompareCandidateByNumber(void const *a, void const *b) {
@@ -133,11 +121,7 @@ void SV_BuildClientFrame(client_t *client) {
     /* Keep the per-client, per-frame candidate workspace off the stack. */
     static visibleEntityCandidate_t candidates[MAX_PACKET_ENTITIES];
     int num_candidates = 0;
-#ifdef WOW
-    int first_entity = 0;
-#else
     int first_entity = 1;
-#endif
 
     frame->ps = clent->client->ps;
     frame->num_entities = 0;

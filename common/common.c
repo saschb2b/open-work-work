@@ -163,24 +163,12 @@ static bool FS_PathHasExtension(cstring_t filename, cstring_t extension) {
 }
 
 static bool FS_IsMapPath(cstring_t filename) {
-#ifdef SC2
-    return FS_PathHasExtension(filename, ".SC2Map") ||
-           FS_PathHasExtension(filename, ".s2ma") ||
-           FS_PathHasExtension(filename, ".SC2Components");
-#else
     return FS_PathHasExtension(filename, ".w3m") || FS_PathHasExtension(filename, ".w3x");
-#endif
 }
 
 static size_t FS_MapExtensionLength(cstring_t filename) {
-#ifdef SC2
-    if (FS_PathHasExtension(filename, ".SC2Components")) return strlen(".SC2Components");
-    if (FS_PathHasExtension(filename, ".SC2Map")) return strlen(".SC2Map");
-    if (FS_PathHasExtension(filename, ".s2ma")) return strlen(".s2ma");
-#else
     if (FS_PathHasExtension(filename, ".w3m")) return strlen(".w3m");
     if (FS_PathHasExtension(filename, ".w3x")) return strlen(".w3x");
-#endif
     return 0;
 }
 
@@ -321,43 +309,6 @@ static bool FS_MapListHas(PATHSTR *maps, uint32_t count, cstring_t path) {
     return false;
 }
 
-#ifdef SC2
-static cstring_t FS_FindSC2MapExtension(cstring_t path) {
-    static cstring_t const ext = ".SC2Map";
-    size_t extLen = strlen(ext);
-
-    if (!path) {
-        return NULL;
-    }
-    for (cstring_t p = path; *p; p++) {
-        if (!strncasecmp(p, ext, extLen) &&
-            (p[extLen] == '\0' || p[extLen] == '/' || p[extLen] == '\\')) {
-            return p;
-        }
-    }
-    return NULL;
-}
-
-static bool FS_CollapseSC2MapPath(cstring_t path, string_t out, uint32_t out_size) {
-    cstring_t map_ext;
-    size_t len;
-
-    if (!path || !out || out_size == 0) {
-        return false;
-    }
-    map_ext = FS_FindSC2MapExtension(path);
-    if (!map_ext) {
-        return false;
-    }
-    len = (size_t)(map_ext - path) + strlen(".SC2Map");
-    if (len >= out_size) {
-        return false;
-    }
-    memcpy(out, path, len);
-    out[len] = '\0';
-    return true;
-}
-#endif
 
 handle_t FS_AddArchive(cstring_t filename) {
     if (!filename || !*filename) {
@@ -648,19 +599,7 @@ static bool FS_HasExtension(cstring_t filename, cstring_t extension) {
 }
 
 static bool FS_IsArchiveExtensionAt(cstring_t path, size_t dot) {
-#ifdef SC2
-    static cstring_t const extensions[] = {
-        ".mpq",
-        ".SC2Map",
-        ".s2ma",
-        ".SC2Assets",
-        ".SC2Data",
-        ".SC2Maps",
-        NULL
-    };
-#else
     static cstring_t const extensions[] = { ".mpq", ".w3m", ".w3x", NULL };
-#endif
 
     if (!path || path[dot] != '.') {
         return false;
@@ -910,14 +849,7 @@ static void FS_AddArchiveScanEntry(cstring_t name, cstring_t path, bool isDirect
     }
     (void)isDirectory;
     if (isFile && scan->count < scan->maxPaths &&
-#ifdef SC2
-        (FS_HasExtension(name, ".mpq") ||
-         FS_HasExtension(name, ".SC2Assets") ||
-         FS_HasExtension(name, ".SC2Data") ||
-         FS_HasExtension(name, ".SC2Maps"))
-#else
         FS_HasExtension(name, ".mpq")
-#endif
         ) {
         snprintf(scan->paths[scan->count++], sizeof(PATHSTR), "%s", path);
     }
@@ -1226,16 +1158,6 @@ bool FS_FileExists(cstring_t fileName) {
         FS_CloseFile(file);
         return true;
     }
-#ifdef SC2
-    /* .SC2Map is a directory — it has no file entry of its own in MPQ archives.
-     * Probe its canonical MapInfo child instead. */
-    if (FS_PathHasExtension(fileName, ".SC2Map")) {
-        char mapInfoPath[MAX_PATHLEN + 16];
-        snprintf(mapInfoPath, sizeof(mapInfoPath), "%s/MapInfo", fileName);
-        handle_t h = FS_OpenFile(mapInfoPath);
-        if (h) { FS_CloseFile(h); return true; }
-    }
-#endif
     FOR_LOOP(i, MAX_GAME_DIRS) {
         char path[MAX_PATHLEN * 2];
 
@@ -1246,11 +1168,6 @@ bool FS_FileExists(cstring_t fileName) {
         if (FS_FileOnDiskExists(path)) {
             return true;
         }
-#ifdef SC2
-        if (FS_PathHasExtension(fileName, ".SC2Components") && FS_DirectoryExists(path)) {
-            return true;
-        }
-#endif
     }
     return false;
 }
@@ -1601,16 +1518,8 @@ uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData) {
     handle = FS_FindFirstFile("Maps\\*", &findData);
     while (handle && count < MAX_FS_MAPS) {
         PATHSTR path;
-#ifdef SC2
-        PATHSTR mapPath;
-#endif
 
         FS_NormalizePath(findData.cFileName, path, sizeof(path));
-#ifdef SC2
-        if (FS_CollapseSC2MapPath(path, mapPath, sizeof(mapPath))) {
-            snprintf(path, sizeof(path), "%s", mapPath);
-        }
-#endif
         if (FS_IsMapPath(path) && !FS_MapListHas(maps, count, path)) {
             snprintf(maps[count++], sizeof(maps[count]), "%s", path);
         }
@@ -1880,71 +1789,10 @@ static void Com_PrintMapMatchCallback(cstring_t path, void *userData) {
     matches->count++;
 }
 
-#ifdef WOW
-#include "stb_dbc.h"
-
-/* AzerothCore supplies numeric map IDs; the client Map.dbc owns their MPQ directory names. */
-static bool Com_WowMapPathForId(uint32_t map_id, string_t out, uint32_t out_size) {
-    stbDbc_t h;
-    uint8_t *data;
-    uint32_t size = 0;
-
-    if (!out || !out_size)
-        return false;
-    out[0] = '\0';
-    data = FS_ReadFile("DBFilesClient\\Map.dbc", &size);
-    if (!Stb_DbcValid(data, size, &h) || h.fields < 2) {
-        SAFE_DELETE(data, FS_FreeFile);
-        return false;
-    }
-    {
-        uint8_t const *record = Stb_DbcFindID(data, &h, map_id);
-        if (record) {
-            cstring_t dir = Stb_DbcString(Stb_DbcStrings(data, &h), h.string_size, Stb_DbcField(&h, record, 1));
-            if (dir && *dir) {
-                int written = snprintf(out, out_size, "World/Maps/%s/%s.wdt", dir, dir);
-                FS_FreeFile(data);
-                return written > 0 && (uint32_t)written < out_size;
-            }
-        }
-    }
-    FS_FreeFile(data);
-    return false;
-}
-#endif
 
 bool Com_ResolveMapArgument(cstring_t arg, string_t out, uint32_t out_size) {
     fsMapResolve_t status;
 
-#ifdef WOW
-    if (arg && !strcmp(arg, "preview")) {
-        /* UI sandbox: no real WDT — renderer shows black background. */
-        snprintf(out, out_size, "%s", arg);
-        return true;
-    }
-    if (arg && !strcmp(arg, "playercreate")) {
-        uint32_t map_id = SV_PlayerCreateMap();
-
-        if (map_id != ~0u && Com_WowMapPathForId(map_id, out, out_size))
-            return true;
-        fprintf(stderr, "Can't resolve selected character spawn map from playercreateinfo and Map.dbc\n");
-        return false;
-    }
-    if (arg && *arg) {
-        uint32_t map_id = 0;
-        cstring_t p = arg;
-
-        while (*p >= '0' && *p <= '9') {
-            uint32_t digit = (uint32_t)(*p++ - '0');
-            if (map_id > (~0u - digit) / 10)
-                break;
-            map_id = map_id * 10 + digit;
-        }
-        /* WoW server spawn data names maps by ID; Map.dbc owns the archive directory name. */
-        if (!*p && Com_WowMapPathForId(map_id, out, out_size))
-            return true;
-    }
-#endif
     status = FS_ResolveMapPath(arg, out, out_size);
     if (status == FS_MAP_RESOLVE_OK) {
         return true;

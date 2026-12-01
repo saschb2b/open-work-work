@@ -34,19 +34,12 @@ netField_t entityStateFields[] = {
     /* Whole-unit coordinates turned fractional RTS movement into visible grid steps. */
     { NETF(entityState_t, origin), NFT_VECTOR3_FLOAT },
     { NETF(entityState_t, angle), NFT_ANGLE },
-#ifdef WOW
-    { NETF(entityState_t, rotation), NFT_VECTOR3 },
-#endif
     { NETF(entityState_t, scale), NFT_PACKED_FLOAT },
     { NETF(entityState_t, frame), NFT_LONG },
     { NETF(entityState_t, model), NFT_SHORT },
     { NETF(entityState_t, model2), NFT_SHORT },
     { NETF(entityState_t, effect), NFT_SHORT },
     { NETF(entityState_t, effect_flags), NFT_SHORT },
-#ifdef WOW
-    { NETF(entityState_t, appearance), NFT_LONG },
-    { NETF(entityState_t, equipment), NFT_LONG },
-#endif
     { NETF(entityState_t, image), NFT_SHORT },
     { NETF(entityState_t, name), NFT_SHORT },
     { NETF(entityState_t, hover_value), NFT_LONG },

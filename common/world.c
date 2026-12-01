@@ -1129,11 +1129,7 @@ bool CM_LoadMap(cstring_t mapFilename, cmLoadYield_t yield) {
 uint32_t CM_GetMapChecksum(void) { return cm_map_checksum; }
 
 bool CM_IsMapLoaded(cstring_t mapFilename) {
-#ifdef WOW
-    return cm_loaded_map[0] && mapFilename && !strcmp(cm_loaded_map, mapFilename);
-#else
     return world.map && mapFilename && !strcmp(cm_loaded_map, mapFilename);
-#endif
 }
 
 doodad_t *CM_GetDoodads(void) {
