@@ -47,7 +47,7 @@ version (format 28+, `gameVersionMajor * 100 + gameVersionMinor >= 132`) tells t
 Solo 1.7 (game version 2.0.4) is such a map; `client_world.reads_v8_placements_with_skins_only_for_1_32_maps` covers
 both layouts.
 
-Version 13 adds a skin ID and color before flags, then four integers after the editor ID. Some 3.0 maps also interleave zero-rawcode, 36-byte placement slots that are not included in `doodad_count`; these carry no renderable doodad ID and must be skipped as a whole. OpenRealm's reader handles these slots when loading version 13 maps.
+Version 13 adds a skin ID and color before flags, then four integers after the editor ID. Some 3.0 maps also interleave zero-rawcode, 36-byte placement slots that are not included in `doodad_count`; these carry no renderable doodad ID and must be skipped as a whole. Open Work Work's reader handles these slots when loading version 13 maps.
 
 The 36-byte slot was reported for Werewolf Transylvania on Reforged 3.0.
 The exact editor build is unknown. The generated regression fixture uses
