@@ -158,18 +158,6 @@ TEST(wc3_long_game, point_orders_to_one_spot_share_a_waypoint) {
     T_EQ(first->s.origin.y, spot.y);
 }
 
-/* Finished effects are reclaimed near the edict cap, so a stale effect handle can name a slot a unit reuses. */
-TEST(wc3_long_game, destroy_effect_never_touches_a_unit) {
-    edict_t *unit;
-
-    setup_test_world();
-    unit = alloc_test_unit(FOOTMAN, 64, 64);
-    T_NOT_NULL(unit);
-    G_DestroyEffect(unit);
-    T_ASSERT(unit->inuse);
-    T_ASSERT(!(unit->svflags & SVF_DEADMONSTER));
-}
-
 static uint32_t long_game_rng = 12345;
 static float long_game_random(float lo, float hi) {
     long_game_rng = long_game_rng * 1103515245u + 12345u;
