@@ -1,0 +1,126 @@
+name: CI
+
+# Every push to main or dev and every pull request. CI is the gate (AGENTS.md, "Build and verify"):
+# warnings fail the build (WERROR=1), make lint's baselines only shrink, and the whole test suite runs.
+# CI never has Warcraft III data; checks that need it stay local (tools/oww.py shot).
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A pull request's newer push cancels its older run; every main/dev commit runs to the end.
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scripts:
+    name: scripts (shellcheck, actionlint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
+      - name: actionlint
+        run: |
+          version=1.7.12
+          curl -sSfL -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz" | sha256sum -c -
+          tar -xzf actionlint.tar.gz actionlint
+          ./actionlint -color
+
+  lint:
+    name: lint (make lint)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          grep -v '^#' tools/ci/apt-packages.txt | xargs sudo env DEBIAN_FRONTEND=noninteractive \
+            apt-get install -y --no-install-recommends
+      - name: make lint
+        run: make lint
+
+  test:
+    name: build and test (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          grep -v '^#' tools/ci/apt-packages.txt | xargs sudo env DEBIAN_FRONTEND=noninteractive \
+            apt-get install -y --no-install-recommends
+      - name: Build (warnings are errors)
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 build
+      - name: Test
+        run: make WERROR=1 FFMPEG=1 test
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit
+          path: build/tests/junit/
+          if-no-files-found: ignore
+      - name: Upload Linux build
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwarcraft3-linux-x64
+          path: |
+            build/bin/openwarcraft3
+            build/lib/
+            build/share/
+          if-no-files-found: error
+
+  windows:
+    name: build (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-SDL2
+            mingw-w64-x86_64-libepoxy
+            mingw-w64-x86_64-zlib
+            mingw-w64-x86_64-ffmpeg
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-python
+            make
+            diffutils
+      - name: Build (release, warnings are errors)
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+      - name: Bundle the MinGW runtime beside the executable
+        run: |
+          mkdir -p release
+          cp build/bin/openwarcraft3.exe release/
+          cp -r build/lib/. release/
+          cp -r build/share release/
+          bash dist-scripts/windows/bundle_mingw_dlls.sh release build/bin/openwarcraft3.exe build/lib/*.dll
+          ls release/avcodec-*.dll release/avformat-*.dll >/dev/null
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: openwarcraft3-windows-x64
+          path: release/
+          if-no-files-found: error
