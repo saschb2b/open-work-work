@@ -10,7 +10,7 @@
 #define EDICT_NUM(n) ((edict_t *)((string_t)ge->edicts + ge->edict_size*(n)))
 #define NUM_FOR_EDICT(e) (uint32_t)(((string_t)(e)-(string_t)ge->edicts) / ge->edict_size)
 
-#define BZ_SIGNON_SIZE 1400 // bytes; fits a 1500-byte LAN MTU with UDP/IP headers; bounds remote startup batches
+#define BZ_SIGNON_SIZE NETCHAN_DATAGRAM_SIZE // bytes; one unfragmented datagram per remote startup batch
 #define BZ_CLIENT_ZOMBIE_MSEC 2000 // milliseconds; Quake 2 disconnect grace period before a client slot can be reused
 #define BZ_LOBBY_TIMEOUT_MSEC 45000 // milliseconds; retail 1.29 dropped a silent LAN lobby guest after 43-49 s
 

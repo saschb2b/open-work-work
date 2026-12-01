@@ -3,7 +3,7 @@
 
 #include "common/rle.h"
 
-#define MAX_MSGLEN 256 * 1024
+#define MAX_MSGLEN (256 * 1024) // bytes; largest netchan packet; over UDP it travels as NETCHAN_DATAGRAM_SIZE fragments
 
 #define BZ_LOADING_HEADER_SIZE 13 // bytes; opcode and three 32-bit lengths; bounds loading-screen chunks
 
@@ -12,7 +12,7 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 27 // v27 LAN map transfer: joiners confirm the lobby map (mapready) before the host can start
+#define BZ_PROTOCOL_VERSION 28 // v28 netchan fragments: a UDP packet over NETCHAN_DATAGRAM_SIZE goes in several pieces
 
 
 typedef struct entityState_s entityState_t;
@@ -47,12 +47,20 @@ typedef struct {
 } netadr_t;
 
 #define NETCHAN_HEADER_SIZE 8 // bytes; sequence word then acknowledge word, on sequenced (NA_IP) packets only
+#define NETCHAN_RELIABLE_BIT (1u << 31) // sequence word: carries the reliable message; acknowledge word: its parity
+#define NETCHAN_FRAGMENT_BIT (1u << 30) // sequence word: this datagram is one fragment of a larger packet
+#define NETCHAN_DATAGRAM_SIZE 1400 // bytes of UDP payload; a 1500-byte MTU holds it with IP/UDP headers, unsplit
+#define NETCHAN_FRAGMENT_HEADER_SIZE 16 // bytes; the netchan header, then u32 offset and u32 size of the whole payload
+#define NETCHAN_FRAGMENT_SIZE (NETCHAN_DATAGRAM_SIZE - NETCHAN_FRAGMENT_HEADER_SIZE) // bytes of payload per fragment
+#define NETCHAN_MAX_FRAGMENTS (MAX_MSGLEN / NETCHAN_FRAGMENT_SIZE + 1) // fragments of the largest packet
 #define NETCHAN_RELIABLE_MAX (16 * 1024) // bytes; one reliable message in flight plus one being built
 
 /* Quake 2 netchan. message is the unreliable stream (frames, sounds, layouts): sent once, never resent. reliable
  * is the reliable stream (live configstrings, a client's "nodelta"): resent until the peer acknowledges it. Only
  * NA_IP is sequenced; loopback and EOS (reliable-ordered) deliver every packet in order, so they carry no header and
- * the reliable stream rides in front of the message, or in its own packet just before it when both do not fit. */
+ * the reliable stream rides in front of the message, or in its own packet just before it when both do not fit.
+ * A sequenced packet larger than NETCHAN_DATAGRAM_SIZE goes as fragments, as in Quake 3. The receiver gathers them in
+ * `fragments` and passes the packet on only once every fragment is in, so a lost fragment loses that packet. */
 struct netchan {
     netadr_t remote_address;    // where packets are sent/expected from
     sizeBuf_t message;
@@ -67,6 +75,11 @@ struct netchan {
     uint32_t dropped;           // packets lost between the last two accepted packets
     uint8_t reliable_sequence, incoming_reliable_sequence, incoming_reliable_acknowledged; // alternating 0/1 bits
     bool ack_owed;              // the last accepted packet carried data the peer is waiting to hear acknowledged
+    struct {                    // the fragmented packet being received; a fragment of a newer packet replaces it
+        uint32_t sequence, total, received; // its sequence, payload size and payload bytes collected so far
+        uint32_t have[(NETCHAN_MAX_FRAGMENTS + 31) / 32]; // one bit per fragment already in, so duplicates don't count
+        uint8_t buf[MAX_MSGLEN];
+    } fragments;
 };
 
 // Initialise loopback state. UDP sockets are opened lazily by NET_Config().
@@ -84,7 +97,8 @@ bool NET_CompareAdr(netadr_t const *a, netadr_t const *b);
 
 // Send a packet.  Routes to the loopback buffer (NA_LOOPBACK) or the
 // UDP socket (NA_IP / NA_BROADCAST) or EOS P2P (NA_EOS), based on to.type.
-void NET_SendPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to);
+// False when the transport refused the packet (it logs why); a test packet hook always takes it.
+bool NET_SendPacket(NETSOURCE netsrc, int length, void const *data, netadr_t to);
 
 // Receive one packet.  Checks the loopback buffer first, then the UDP
 // socket.  Fills *from with the sender's address.  Returns packet size

@@ -1245,7 +1245,7 @@ _Static_assert(MAX_EVENTS <= 1u << (EVENT_TOKEN_SLOT_BITS - 2), "event slot must
 _Static_assert(EVENT_TOKEN_SLOT_BITS - 2 + EVENT_HANDLE_ID_GENERATION_BITS <= 28, "region-event handle ids must stay below 0x10000000 offset");
 #define MAX_QUESTS 256 // quests; fixed quest slots preserve stable pointers across removal
 #define MAX_QUESTITEMS 16 // items per quest; matches the practical quest objective display capacity
-#define MAX_WAYPOINTS 256 // entities; fixed g_edicts ring used by point-target movement
+#define MAX_WAYPOINTS 1024 // entities; fixed g_edicts ring used by point-target movement (saves made with 256 keep 256)
 #define WC3_PLAYERSTATE_NO_CREEP_SLEEP 25 // common.j playerstate; prevents Neutral Hostile from entering natural night sleep
 
 #ifdef WC3_DEBUG_TUTORIAL_FLOW
@@ -1328,6 +1328,8 @@ struct gtrigger_s {
     gTriggerAction_t *actions;
     gTriggerCondition_t *conditions;
     bool disabled;
+    bool destroyed;        /* runtime only: DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
+    uint32_t destroyed_at; /* level.time of DestroyTrigger */
 };
 
 /* JASS timer identity, callback and simulation countdown owned by the timer registry. */
@@ -1336,6 +1338,8 @@ struct gtimer_s {
     uint32_t duration, remaining;
     uint32_t generation;
     bool periodic, paused, running;
+    bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
+    uint32_t destroyed_at; /* level.time of DestroyTimer */
 };
 
 /* Script timer HUD record referencing its timer and per-player visibility/title. */
@@ -3473,6 +3477,8 @@ bool G_TimerCoroutineValid(handle_t timer, uint32_t generation);
 uint32_t G_TimerRemaining(gtimer_t const *timer);
 
 edict_t *Waypoint_add(vec2_t const *);
+/* Point orders: reuses a live waypoint already at exactly this spot, so a wave ordered to one point holds one slot. */
+edict_t *Waypoint_addShared(vec2_t const *);
 void G_InitWaypoints(void);
 void M_CheckGround (edict_t *);
 void G_RegisterGroundSurface(edict_t *);
@@ -3740,6 +3746,7 @@ edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, u
 edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_t attach_point);
 void G_DestroyStatusEffectTarget(uint32_t status_id, edict_t *target);
 void G_DestroyEffect(edict_t *effect);
+void G_ReclaimFinishedEffects(void);
 uint32_t G_AbilityLightningId(uint32_t ability_id, uint32_t index);
 gLightning_t *G_LightningAdd(lightningAddParams_t const *params);
 bool G_LightningValid(gLightning_t const *effect);
@@ -4607,10 +4614,26 @@ extern struct level_locals level;
 /* Most pools peak in the hundreds across the retail campaigns (measured with
  * G_PoolsReportPeaks). Map-placed destructables each own a persistent record
  * and peak near 5,000 (NightElf04, UndeadX01), so that pool is sized separately. */
-#define DESTRUCTABLE_POOL_CAP 8192
-#define LIFECYCLE_POOL_CAP 2048
+/* Component pools grow in chunks on demand (g_pool.c), so their caps cost no memory until used. One record per
+ * edict means a pool can never run out before edicts do: fixed caps of 2048 stopped spawn maps once that many units
+ * had a food ledger or Shadowmeld. */
+#define DESTRUCTABLE_POOL_CAP MAX_ENTITIES
+#define LIFECYCLE_POOL_CAP MAX_ENTITIES
+/* Edicts left when G_Spawn starts reclaiming finished special effects (g_effects.c). */
+#define G_EDICT_RECLAIM_HEADROOM 1024
 void G_PoolsReset(void);
 void G_PoolsReportPeaks(void);
+/* " name=live/cap" for each record pool at least a quarter full (wc3_frame_profile). */
+void G_PoolsDescribe(string_t out, size_t out_size);
+
+/* Game-frame sections timed by wc3_frame_profile (g_perf.c), in G_RunFrame order. */
+typedef enum {
+    G_PERF_SCRIPTS, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
+    G_PERF_FOW, G_PERF_SELECT, G_PERF_COUNT
+} gPerfSection_t;
+void G_PerfBeginFrame(void);
+void G_PerfMark(gPerfSection_t next);
+void G_PerfEndFrame(void);
 void G_PoolsReleaseEdict(edict_t *ent);
 void *G_GetComponent(edict_t const *ent, componentId_t id);
 /* Restore and caller-owned test fixtures attach records they already hold;

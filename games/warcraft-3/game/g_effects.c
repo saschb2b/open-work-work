@@ -809,6 +809,30 @@ void G_DestroyOwnedEffects(edict_t *owner) {
     }
 }
 
+/* An effect whose finite stand ended is hidden and inert, but scripts that never call DestroyEffect (most GUI maps
+ * leak one per death) used to keep it as an edict for the rest of the game, until spawning stopped at 16000.
+ * Near the cap they are freed; until then nothing changes, so a handle kept for a later DestroyEffect still works. */
+#define RECLAIMED_EFFECT_QUARANTINE_MS 60000
+
+void G_ReclaimFinishedEffects(void) {
+    static uint32_t last_reclaim;
+    uint32_t freed = 0;
+    if (last_reclaim && level.time - last_reclaim < 1000) return;
+    last_reclaim = level.time ? level.time : 1;
+    for (uint32_t i = game.max_clients; i < globals.num_edicts; i++) {
+        edict_t *ent = &g_edicts[i];
+        if (!ent->inuse || ent->currentmove != &wc3_effect_stand || ent->think ||
+            !(ent->s.renderfx & RF_HIDDEN))
+            continue;
+        G_FreeEdict(ent);
+        /* Sit out RECLAIMED_EFFECT_QUARANTINE_MS before reuse: a script may still hold the handle for a later
+         * DestroyEffect ("wait, then destroy last created effect"), which then finds a free slot and does nothing. */
+        ent->freetime = level.time + RECLAIMED_EFFECT_QUARANTINE_MS;
+        freed++;
+    }
+    if (freed) fprintf(stderr, "WC3: reclaimed %u finished special effects near the edict limit\n", freed);
+}
+
 void G_DestroyEffect(edict_t *effect) {
     if (!effect || !effect->inuse) return;
     if ((effect->aiflags & AI_HOLD_FRAME) && effect->currentmove == &wc3_effect_stand) {

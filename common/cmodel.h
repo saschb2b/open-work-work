@@ -77,6 +77,10 @@ vec2_t CM_GetNormalizedMapPosition(float x, float y);
 vec2_t CM_GetDenormalizedMapPosition(float x, float y);
 bool CM_ClosestPathablePoint(vec2_t const *location, vec2_t *out);
 bool CM_ClosestPathablePointForRadius(vec2_t const *location, float radius, vec2_t *out);
+/* Bracket one group order: its point orders share one unit stamp of the pathing map (nothing moves or dies in
+ * between). Nests; the stamp is dropped at the outermost end. */
+void CM_BeginPathingBatch(void);
+void CM_EndPathingBatch(void);
 bool CM_ClosestPathablePointForRadiusFlags(vec2_t const *location, float radius, uint8_t blocked_flags,
                                            vec2_t *out);
 bool CM_ClosestReachablePointForRadius(vec2_t const *from, vec2_t const *target, float radius, vec2_t *out);

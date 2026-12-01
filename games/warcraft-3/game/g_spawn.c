@@ -392,6 +392,8 @@ edict_t *G_Spawn(void) {
             return e;
         }
     }
+    /* The last slots are headroom while reclaimed effect slots sit out their one-second reuse delay. */
+    if (globals.num_edicts + G_EDICT_RECLAIM_HEADROOM >= globals.max_edicts) G_ReclaimFinishedEffects();
     if (globals.num_edicts >= globals.max_edicts) {
         gi.error("G_Spawn: no free edicts (%d max)\n", globals.max_edicts);
         return NULL;

@@ -2844,7 +2844,7 @@ bool ReadGame(cstring_t filename) {
         fclose(f); return false;
     }
     if (level.waypoints.count > MAX_WAYPOINTS ||
-        (level.waypoints.count && (level.waypoints.count != MAX_WAYPOINTS || level.waypoints.cursor >= MAX_WAYPOINTS ||
+        (level.waypoints.count && (level.waypoints.cursor >= level.waypoints.count ||
         header.num_edicts < level.waypoints.count ||
         level.waypoints.base > header.num_edicts - level.waypoints.count)) ||
         (!level.waypoints.count && (level.waypoints.base || level.waypoints.cursor))) {
