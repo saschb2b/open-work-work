@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Maps made with the Reforged World Editor load and play on your 1.29.2 data.** Footmen Frenzy Solo 1.7 now
+  starts with its terrain, buildings, units and setup dialogs, and spawns, bounties and hero stats follow the map's
+  script. Reforged frame UI, skins and the abilities and units only newer data has stay missing; the map's
+  observer slots cannot be taken. Saves from earlier builds no longer load (save version 156).
 - **No terminal needed to start.** On the first start the game finds your Warcraft III files by itself: Battle.net
   installs, Wine, Lutris, Bottles, Heroic and Steam prefixes, your home folder, SD cards and USB drives. Pick the
   one you want and press Play. You can also choose a folder or drop it onto the window, or browse to it inside

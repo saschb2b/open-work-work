@@ -19,7 +19,9 @@
 #define JASS_UNM       "-"
 #define JASS_COMMA     ","
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
-#define INF_LOOP_PROTECTION 1000000  /* map scripts can have large but legitimate loops */
+#define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
+                                       iteration costs at least one, so no loop that works there runs longer */
+#define JASS_LOOP_LIMIT_ERROR "loop iteration limit reached; thread ended like retail's op limit"
 #define BZ_JASS_SNAPSHOT_VERSION 11 // format version; v10 persists event type and filter unit, v11 big-endian rawcodes
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
 #define BZ_JASS_SNAPSHOT_MAX_STRING (1u << 20) // bytes; bounds strings from corrupt snapshots
@@ -41,7 +43,19 @@ typedef struct {
     bool timer_pending;
 } jassTriggerContextParams_t;
 
-#define assert_type(var, type) do { if (!jass_checktype(var, type)) jass_rterror(j, "invalid native argument: expected " #type); } while (0)
+/* Name the native and the innermost script function (a synchronous call, else the thread's); the bare type left
+ * map errors untraceable. "?" for the native means the VM itself checked the value, for example an array index. */
+#define assert_type(var, type) do { \
+    if (!jass_checktype(var, type)) { \
+        char assert_message[200]; \
+        jass_t *const assert_root = jass_root(j); \
+        cstring_t const native = assert_root->calling_native; \
+        snprintf(assert_message, sizeof(assert_message), "invalid native argument: expected " #type " (%s in %s)", \
+                 native ? native : "?", assert_root->calling_function ? jass_functionname(assert_root->calling_function) \
+                                                                       : jass_currentfunctionname(j)); \
+        jass_rterror(j, assert_message); \
+    } \
+} while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
 #define BZ_JASS_REQUIRE_STACK(j) if (j->num_stack >= MAX_JASS_STACK) jass_rterror(j, "stack overflow")
 
@@ -108,8 +122,11 @@ typedef struct {
     token_t * (*parse)(wordExtractor_t *p);
 } jassSyntax_t;
 
+#define JASS_DELIMITERS ",;()[]+-/*=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
+
 static const jassSyntax_t jass_syntax[] = {
-    [JASS_MODE_JASS] = { ",;()[]+-/*=<>!", JASS_ParseTokens },
+    [JASS_MODE_JASS] = { JASS_DELIMITERS, JASS_ParseTokens },
+    [JASS_MODE_JASS_MISSING] = { JASS_DELIMITERS, JASS_ParseTokens },
 };
 
 
@@ -150,6 +167,7 @@ static jassType_t const *find_type(jass_t const *j, cstring_t name);
 static jassType_t const *get_base_type(jassType_t const *type);
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index);
 static void jass_discard(jass_t *j, uint32_t count);
+static float jass_numbervalue(jassVar_t const *var);
 
 /* =========================================================================
  * Host interface
@@ -258,7 +276,13 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
             return false;
         }
     }
-    if (jass_getvarbasetype(a) != jass_getvarbasetype(b)) return false;
+    if (jass_getvarbasetype(a) != jass_getvarbasetype(b)) {
+        /* JASS promotes an integer compared with a real. Treating them as unequal kept the Missiles library's
+         * `exitwhen i == Missiles_SWEET_SPOT` (a constant real) from ever ending, spawning dummies forever. */
+        bool const an = jass_getvarbasetype(a) == jasstype_integer || jass_getvarbasetype(a) == jasstype_real;
+        bool const bn = jass_getvarbasetype(b) == jasstype_integer || jass_getvarbasetype(b) == jasstype_real;
+        return an && bn && jass_numbervalue(a) == jass_numbervalue(b);
+    }
     switch (jass_getvarbasetype(a)) {
         case jasstype_integer: return !memcmp(a->value, b->value, sizeof(int32_t));
         case jasstype_real: return !memcmp(a->value, b->value, sizeof(float));
@@ -734,6 +758,7 @@ cstring_t jass_missingname(jass_t *j, uint32_t index) {
 void jass_rterror(jass_t *j, cstring_t message) {
     jass_t *root = jass_root(j);
     jass_setruntimeerror(root, message);
+    root->calling_native = NULL, root->calling_function = NULL; /* the longjmp below skips the calls' own restore */
 
     jasscoroutine_t *co = root->current_coroutine;
     if (co && co->rterror_jmp_set) {
@@ -913,6 +938,10 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
                 if (branch->body)
                     jass_coroutine_pushframe(co, JASS_FRAME_BLOCK, NULL, branch->body, NULL);
             } else {
+                /* An elseif condition reads the enclosing function's locals. Without this the VM still held the
+                 * returned condition function's (popped) locals, so FF_gr_Poll's `elseif A(s) and not x[s]` read
+                 * no `s`. */
+                jass_coroutine_useframe(j, co);
                 jass_coroutine_schedule_if(j, co, branch->elseblock);
             }
             continue;
@@ -922,9 +951,9 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
         if (!token) {
             if (frame->type == JASS_FRAME_LOOP) {
                 frame->pc = frame->body;
-                /* Keep the increment outside assert: NDEBUG used to remove it together with the diagnostic check. */
-                frame->loop_count++;
-                assert(frame->loop_count <= INF_LOOP_PROTECTION);
+                /* Retail ends a thread that runs past its op limit and the map plays on; Footmen Frenzy's name
+                 * parser never leaves its loop otherwise. An assert here aborted the whole game. */
+                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
             } else {
                 jass_coroutine_popframe(co);
             }
@@ -2278,7 +2307,10 @@ TOKENFUNC(LOOP) {
                 }
             }
         }
-        assert(i < INF_LOOP_PROTECTION);
+        if (i >= INF_LOOP_PROTECTION) {
+            jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
+            return;
+        }
     }
 }
 
@@ -2423,6 +2455,26 @@ static void jass_evalprogram(jass_t *j, token_t const *program) {
     root->sync_rterror_jmp_set = false;
 }
 
+/* Unlink the top-level declarations this VM already has. A newer API description (Reforged's common.j) then adds
+ * what the data set's own Scripts\common.j lacks without shadowing it: the two number some constants differently. */
+static token_t *jass_dropdeclared(jass_t const *j, token_t *program) {
+    token_t * *link = &program;
+    while (*link) {
+        token_t *t = *link;
+        bool const known = (t->type == TT_TYPEDEF && find_type(j, t->primary)) ||
+                           (t->type == TT_GLOBAL && find_global(j, t->secondary)) ||
+                           (t->type == TT_FUNCTION && find_function(j, t->primary));
+        if (!known) {
+            link = &t->next;
+            continue;
+        }
+        *link = t->next;
+        t->next = NULL;
+        JASS_FreeTokens(t);
+    }
+    return program;
+}
+
 bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
     if (!buffer) {
         /* Missing mapscript used to SIGSEGV in jass_remove_comments(NULL). */
@@ -2446,6 +2498,7 @@ bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
         snprintf(root->rterror_message, sizeof(root->rterror_message), "parse error");
         return false;
     }
+    if (mode == JASS_MODE_JASS_MISSING) program = jass_dropdeclared(j, program);
     jassprogram_t *owned = JASSALLOC(jassprogram_t);
     owned->tokens = program;
     ADD_TO_LIST(owned, jass_root(j)->programs);
@@ -3134,7 +3187,10 @@ static uint32_t jass_call_impl(jass_t *j, uint32_t args) {
         if (func->nativefunc) {
             uint32_t const rawcodes = func->rawcode_mask | func->rawcode_order_mask;
             if (rawcodes) jass_rawcode_swap_args(j, &j->stack_pointer[1], func->rawcode_mask, func->rawcode_order_mask);
+            cstring_t const outer = jass_root(j)->calling_native;
+            jass_root(j)->calling_native = func->name;
             ret = func->nativefunc(j);
+            jass_root(j)->calling_native = outer;
             if ((rawcodes & JASS_RAWCODE_RESULT) && ret)
                 jass_rawcode_swap_var(&j->stack[j->num_stack - ret], !(func->rawcode_mask & JASS_RAWCODE_RESULT));
         } else {
@@ -3149,7 +3205,10 @@ static uint32_t jass_call_impl(jass_t *j, uint32_t args) {
             root->env.done = false;
             root->env.returnstack = -1;
             root->env.locals = locals;
+            jassFunc_t const *outer = jass_root(j)->calling_function;
+            jass_root(j)->calling_function = func;
             eval_TOKENS(j, func->code);
+            jass_root(j)->calling_function = outer;
             if (root->env.returnstack != -1) ret = j->num_stack - root->env.returnstack;
         }
     }

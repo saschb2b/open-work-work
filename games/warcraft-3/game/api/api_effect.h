@@ -104,3 +104,110 @@ uint32_t AddSpellEffectTargetById(jass_t *j) {
     if (!abilityId || !targetWidget || !JassEffectType(j, 2, &type)) return jass_pushnullhandle(j, "effect");
     return JassPushEffect(j, G_SpawnAbilityEffectTarget(abilityId, type, 0, targetWidget, attachPoint, false));
 }
+/* Reforged special-effect transforms act on the effect edict a point effect created; an effect attached to a widget
+ * keeps following it. Z is absolute world height, as Reforged's position natives define it. */
+static edict_t *JassCheckEffect(jass_t *j) {
+    edict_t *effect = jass_checkhandle(j, 1, "effect");
+    return effect && effect->inuse ? effect : NULL;
+}
+static void JassMoveEffect(edict_t *effect, float x, float y, float z) {
+    effect->s.origin = (vec3_t){ x, y, z };
+    effect->s.origin2 = (vec2_t){ x, y };
+}
+uint32_t BlzSetSpecialEffectPosition(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) JassMoveEffect(effect, jass_checknumber(j, 2), jass_checknumber(j, 3), jass_checknumber(j, 4));
+    return 0;
+}
+uint32_t BlzSetSpecialEffectX(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) JassMoveEffect(effect, jass_checknumber(j, 2), effect->s.origin.y, effect->s.origin.z);
+    return 0;
+}
+uint32_t BlzSetSpecialEffectY(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) JassMoveEffect(effect, effect->s.origin.x, jass_checknumber(j, 2), effect->s.origin.z);
+    return 0;
+}
+uint32_t BlzSetSpecialEffectZ(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) effect->s.origin.z = jass_checknumber(j, 2);
+    return 0;
+}
+/* Height is above the terrain under the effect. */
+uint32_t BlzSetSpecialEffectHeight(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) effect->s.origin.z = CM_GetHeightAtPoint(effect->s.origin.x, effect->s.origin.y) + jass_checknumber(j, 2);
+    return 0;
+}
+uint32_t BlzGetLocalSpecialEffectX(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.x : 0); }
+uint32_t BlzGetLocalSpecialEffectY(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.y : 0); }
+uint32_t BlzGetLocalSpecialEffectZ(jass_t *j) { edict_t *e = JassCheckEffect(j); return jass_pushnumber(j, e ? e->s.origin.z : 0); }
+uint32_t BlzSetSpecialEffectScale(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) effect->s.scale = jass_checknumber(j, 2);
+    return 0;
+}
+/* Yaw is in radians. TODO: entityState_t carries yaw only, so pitch and roll are dropped. */
+uint32_t BlzSetSpecialEffectYaw(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) effect->s.angle = jass_checknumber(j, 2);
+    return 0;
+}
+uint32_t BlzSetSpecialEffectOrientation(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) effect->s.angle = jass_checknumber(j, 2);
+    return 0;
+}
+uint32_t BlzSetSpecialEffectTimeScale(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) effect->animation_speed = MAX(0.0f, jass_checknumber(j, 2));
+    return 0;
+}
+static void JassTintEffect(edict_t *effect, int32_t r, int32_t g, int32_t b, int32_t a) {
+    effect->vertex_color = MAKE(color32_t, BZ_CLAMP_U8(r), BZ_CLAMP_U8(g), BZ_CLAMP_U8(b), BZ_CLAMP_U8(a));
+    G_SetUnitFlag(effect, UNIT_FLAG_VERTEX_COLOR_SET, true);
+}
+uint32_t BlzSetSpecialEffectColor(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) {
+        uint8_t const alpha = G_UnitHasFlag(effect, UNIT_FLAG_VERTEX_COLOR_SET) ? effect->vertex_color.a : 255;
+        JassTintEffect(effect, jass_checkinteger(j, 2), jass_checkinteger(j, 3), jass_checkinteger(j, 4), alpha);
+    }
+    return 0;
+}
+uint32_t BlzSetSpecialEffectAlpha(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    if (effect) {
+        color32_t const c = G_UnitHasFlag(effect, UNIT_FLAG_VERTEX_COLOR_SET) ? effect->vertex_color : COLOR32_WHITE;
+        JassTintEffect(effect, c.r, c.g, c.b, jass_checkinteger(j, 2));
+    }
+    return 0;
+}
+uint32_t BlzSetSpecialEffectColorByPlayer(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    player_t *player = jass_checkhandle(j, 2, "player");
+    if (effect && player) G_SetEntityTeamColor(&effect->s, G_PlayerTeamColor(player->number));
+    return 0;
+}
+/* animtype order of common.j's ANIM_TYPE_* constants. */
+static cstring_t const jass_anim_types[] = {
+    "birth",
+    "death",
+    "decay",
+    "dissipate",
+    "stand",
+    "walk",
+    "attack",
+    "morph",
+    "sleep",
+    "spell",
+    "portrait",
+};
+uint32_t BlzPlaySpecialEffect(jass_t *j) {
+    edict_t *effect = JassCheckEffect(j);
+    uint32_t const *anim = jass_checkhandle(j, 2, "animtype");
+    if (effect && anim && *anim < sizeof(jass_anim_types) / sizeof(*jass_anim_types))
+        G_SetUnitAnimation(effect, jass_anim_types[*anim]);
+    return 0;
+}

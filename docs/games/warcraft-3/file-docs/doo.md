@@ -26,7 +26,7 @@ float    angle            rotation in radians  (degrees = radians * 180 / π)
 float    scale_x
 float    scale_y
 float    scale_z
-char[4]  skin_id          version 13 only
+char[4]  skin_id          version 13, or version 8 in a 1.32+ map (see below)
 int      v13_color        version 13 only; raw value retained
 byte     flags            visibility/solidity (see below)
 byte     life             HP percentage (0x64 = 100%, 0xAA = 170%)
@@ -38,6 +38,14 @@ int      item_set_count   number of item sets (only > 0 if item_table_ptr == -1)
 int      editor_id        unique editor ID for this doodad instance
 int[4]   v13_extension    version 13 only; first value is the placement ID in observed maps
 ```
+
+Reforged 1.32 added the skin ID to version 8 / subversion 11 without changing the header, so a 1.32+ map's
+`war3map.doo` and `war3mapUnits.doo` look like TFT files with four extra bytes per placement. Only the w3i game
+version (format 28+, `gameVersionMajor * 100 + gameVersionMinor >= 132`) tells the layouts apart, which is why
+`CM_ReadInfo` runs before the placement readers. Read as TFT, the first drop-table count of such a file comes out as
+`0xffffffff` (`CM_ReadCount: invalid war3map.doo doodad 0 count 4294967295`) and nothing spawns. Footmen Frenzy
+Solo 1.7 (game version 2.0.4) is such a map; `client_world.reads_v8_placements_with_skins_only_for_1_32_maps` covers
+both layouts.
 
 Version 13 adds a skin ID and color before flags, then four integers after the editor ID. Some 3.0 maps also interleave zero-rawcode, 36-byte placement slots that are not included in `doodad_count`; these carry no renderable doodad ID and must be skipped as a whole. OpenRealm's reader handles these slots when loading version 13 maps.
 

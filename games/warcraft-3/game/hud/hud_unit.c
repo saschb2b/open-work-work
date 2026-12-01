@@ -195,7 +195,7 @@ static cstring_t G_ProcessTooltipString(cstring_t input) {
     return out;
 }
 
-static cstring_t G_StringForLevel(cstring_t text, uint32_t level) {
+cstring_t G_StringForLevel(cstring_t text, uint32_t level) {
     if (!text || level == 0) {
         return text;
     }

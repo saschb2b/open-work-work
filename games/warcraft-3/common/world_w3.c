@@ -175,11 +175,11 @@ static struct {
     cmW3Read_t read;
     cstring_t name;
 } const cm_w3_readers[] = {
+    { CM_ReadInfo, "info" }, /* first: its game version selects the placement layout */
     { CM_ReadPathMap, "pathing" },
     { CM_ReadHeightmap, "heightmap" },
     { CM_ReadDoodads, "doodads" },
     { CM_ReadUnitDoodads, "unit-doodads" },
-    { CM_ReadInfo, "info" },
     { CM_ReadWeather, "weather" },
     { CM_ReadUnits, "units" },
     { CM_ReadItems, "items" },
@@ -632,6 +632,15 @@ float CM_GetHeightAtPoint(float sx, float sy) {
     return CM_W3SampleHeight(sx, sy, CM_GetWar3MapVertexHeight, 0);
 }
 
+/* GetTerrainCliffLevel: the W3E cliff layer of the vertex at the point's tile corner; 0 without a map. */
+int32_t CM_GetCliffLevelAtPoint(float sx, float sy) {
+    war3map_t const *map = world.map;
+    if (!map || !map->vertices || !map->width || !map->height) return 0;
+    uint32_t const x = (uint32_t)fminf(fmaxf((sx - map->center.x) / TILE_SIZE, 0), map->width - 1);
+    uint32_t const y = (uint32_t)fminf(fmaxf((sy - map->center.y) / TILE_SIZE, 0), map->height - 1);
+    return ((war3mapVertex_t const *)map->vertices)[(size_t)y * map->width + x].level;
+}
+
 float CM_GetWaterHeightAtPoint(float sx, float sy) {
     return CM_W3SampleHeight(sx, sy, CM_GetWar3MapVertexWaterHeight, -FLT_MAX);
 }
@@ -772,8 +781,7 @@ TEST(client_world, reads_reforged_doodads_and_units_with_distinct_skin_ids) {
                 T_EQ(d->unitID, 101u - truncated - nd);
                 nd++;
                 T_EQ(d->color, 0xff887766u);
-                T_EQ(d->treeLife, 85);
-                T_EQ(d->flags, 2);
+                T_ASSERT(d->treeLife == 85 && d->flags == 2);
             }
             CM_W3FreeDoodadPlacement(d);
             MemFree(d);
@@ -782,6 +790,146 @@ TEST(client_world, reads_reforged_doodads_and_units_with_distinct_skin_ids) {
         T_EQ(nd, 2u - truncated);
         T_EQ(nu, 2u - truncated);
     }
+}
+
+/* Reforged 1.32+ keeps doo version 8 / subversion 11 and adds a skin rawcode after the scale (Footmen Frenzy
+ * Solo 1.7, w3i game version 2.0.4). The same header from a 1.31 map has no skin, so the w3i game version decides. */
+TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
+    static uint32_t const versions[][2] = { { 1, 31 }, { 2, 0 } };
+    mapInfo_t const saved_info = world.info;
+    FOR_LOOP(v, 2) {
+        uint32_t const skin = v ? 4 : 0, dsize = 50 + skin, usize = 107 + skin;
+        uint8_t doodads[16 + 2 * 54 + 8] = { 'W','3','d','o', 8,0,0,0, 11,0,0,0, 2 };
+        uint8_t units[16 + 2 * 111] = { 'W','3','d','o', 8,0,0,0, 11,0,0,0, 2 };
+        for (unsigned i = 0; i < 2; i++) {
+            uint8_t *d = doodads + 16 + i * dsize, *u = units + 16 + i * usize;
+            memcpy(d, "LTlt", 4);
+            if (skin) memcpy(d + 36, "LTlt", 4);
+            d[36 + skin] = 2, d[37 + skin] = 85; /* flags, life */
+            W3_TestWriteLE32(d + 38 + skin, UINT32_MAX); /* drop table, zero item sets */
+            W3_TestWriteLE32(d + 46 + skin, 100 + i); /* editor ID */
+            memcpy(u, "hfoo", 4), u[36 + skin] = 1;
+            if (skin) memcpy(u + 36, "hfoo", 4);
+            W3_TestWriteLE32(u + 37 + skin, 27); /* owner: 1.29+ Neutral Passive */
+            W3_TestWriteLE32(u + 43 + skin, 350); /* HP */
+            W3_TestWriteLE32(u + 51 + skin, UINT32_MAX); /* drop table */
+            W3_TestWriteLE32(u + 91 + skin, UINT32_MAX); /* no random unit data */
+            W3_TestWriteLE32(u + 103 + skin, 300 + i); /* editor ID */
+        }
+        handle_t archive = NULL;
+        cstring_t path = Test_TempPath(v ? "placements-v8-skins.mpq" : "placements-v8.mpq");
+        if (!SFileCreateArchive(path, 0, 16, &archive)) { T_ASSERT(false); return; }
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.doo", doodads, 16 + 2 * dsize + 8));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapUnits.doo", units, 16 + 2 * usize));
+        T_ASSERT(SFileCloseArchive(archive));
+        if (!SFileOpenArchive(path, 0, 0, &archive)) { T_ASSERT(false); return; }
+        doodad_t *saved = world.doodads;
+        world.doodads = NULL;
+        world.info.fileFormat = v ? 33 : 28;
+        world.info.gameVersionMajor = versions[v][0], world.info.gameVersionMinor = versions[v][1];
+        CM_ReadDoodads(archive);
+        CM_ReadUnitDoodads(archive);
+        SFileCloseArchive(archive);
+        unsigned nd = 0, nu = 0;
+        while (world.doodads) {
+            doodad_t *d = world.doodads;
+            world.doodads = d->next;
+            if (d->doodID == MAKEFOURCC('h','f','o','o')) {
+                T_EQ(d->unitID, 301u - nu);
+                nu++;
+                T_ASSERT(d->player == 27 && d->hitPoints == 350);
+            } else {
+                T_EQ(d->doodID, MAKEFOURCC('L','T','l','t'));
+                T_EQ(d->unitID, 101u - nd);
+                nd++;
+                T_EQ(d->treeLife, 85);
+                T_EQ(d->flags, 2);
+            }
+            CM_W3FreeDoodadPlacement(d);
+            MemFree(d);
+        }
+        world.doodads = saved;
+        T_ASSERT(nd == 2 && nu == 2);
+    }
+    world.info = saved_info;
+}
+
+typedef struct { uint8_t data[1024]; size_t size; } w3TestBlob_t;
+#define W3_PUT(b, ...) W3_TestPut(b, (uint32_t[]){ __VA_ARGS__ }, sizeof((uint32_t[]){ __VA_ARGS__ }))
+static void W3_TestPut(w3TestBlob_t *b, void const *bytes, size_t size) { memcpy(b->data + b->size, bytes, size); b->size += size; }
+static void W3_TestPutStr(w3TestBlob_t *b, cstring_t text) { W3_TestPut(b, text, strlen(text) + 1); }
+
+/* A w3i shaped like Footmen Frenzy Solo 1.7's: format 33 (Reforged 2.0), players 0 and 11 plus observer slots 12
+ * and 23 of the 24-slot layout, and the optional tables empty. */
+static void W3_TestInfoBlob(w3TestBlob_t *b, uint32_t format, uint32_t const *players, uint32_t count) {
+    static float const camera[8] = { -2816, -3328, 2816, 2816, -2816, 2816, 2816, -3328 };
+    b->size = 0;
+    W3_PUT(b, format, 11681, 6117);
+    if (format >= 28) W3_PUT(b, 2, 0, 4, 23745);
+    FOR_LOOP(i, 4) W3_TestPutStr(b, "TRIGSTR_001");
+    W3_TestPut(b, camera, sizeof(camera));
+    W3_PUT(b, 6, 6, 6, 6, 52, 52, 0x2fe7a); /* camera complements, playable size, flags */
+    W3_TestPut(b, "Y", 1);
+    W3_PUT(b, UINT32_MAX);
+    FOR_LOOP(i, 4) W3_TestPutStr(b, "");
+    W3_PUT(b, 1); /* game data set */
+    FOR_LOOP(i, 4) W3_TestPutStr(b, "");
+    W3_PUT(b, 0, 0, 0, 0, 0xff000000, 0); /* fog style, start, end, density, color; weather */
+    W3_TestPut(b, "\0\0", 2); /* sound environment, light environment */
+    W3_PUT(b, UINT32_MAX); /* water color */
+    if (format >= 28) W3_PUT(b, 0); /* script type */
+    if (format >= 31) W3_PUT(b, 3, 1);
+    if (format >= 32) W3_PUT(b, 1250, 3000);
+    if (format >= 33) W3_PUT(b, 900);
+    W3_PUT(b, count);
+    FOR_LOOP(i, count) {
+        W3_PUT(b, players[i], 1, 1, 1);
+        W3_TestPutStr(b, players[i] < 12 ? "Red" : "Observer");
+        W3_PUT(b, 0, 0, 0, 0); /* start position, ally priorities */
+        if (format >= 31) W3_PUT(b, 0, 0);
+    }
+    W3_PUT(b, 1, 0xb, 0xff000801);
+    W3_TestPutStr(b, "Force 1");
+    W3_PUT(b, 0, 0, 0, 0); /* upgrades, techs, random units, random items */
+}
+
+static bool W3_TestReadInfo(w3TestBlob_t const *b, cstring_t name, mapInfo_t *info) {
+    handle_t archive = NULL;
+    cstring_t path = Test_TempPath(name);
+    bool ok;
+    memset(info, 0, sizeof(*info));
+    if (!SFileCreateArchive(path, 0, 16, &archive)) return false;
+    ok = SFileAddFileFromBuffer(archive, "war3map.w3i", b->data, (uint32_t)b->size);
+    SFileCloseArchive(archive);
+    if (!ok || !SFileOpenArchive(path, 0, 0, &archive)) return false;
+    ok = CM_ReadInfoInto(archive, info, false);
+    SFileCloseArchive(archive);
+    return ok;
+}
+
+/* Format 33 adds the minimum zoom after 31's modes and 32's zoom pair. A player past slot 11 is the 1.29+ 24-slot
+ * layout: its observer slots must not land in the engine's neutral slots 12-15, and its neutrals are 24-27. */
+TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
+    static uint32_t const reforged[] = { 0, 11, 12, 23 }, classic[] = { 0, 1 };
+    w3TestBlob_t blob;
+    mapInfo_t info;
+    W3_TestInfoBlob(&blob, 33, reforged, 4);
+    T_ASSERT(W3_TestReadInfo(&blob, "w3i-33.mpq", &info));
+    T_ASSERT(info.fileFormat == 33 && info.gameVersionMajor == 2 && info.gameVersionBuild == 23745);
+    T_ASSERT(info.supportedModes == 3 && info.defaultZoomOverride == 1250 && info.maximumZoomOverride == 3000);
+    T_EQ(info.minimumZoomOverride, 900u);
+    T_ASSERT(info.players[0].used && info.players[11].used);
+    FOR_LOOP(i, MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE) T_ASSERT(!info.players[PLAYER_NEUTRAL_AGGRESSIVE + i].used);
+    T_ASSERT(info.wideSlots);
+    T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)MAP_WIDE_PLAYER_SLOTS);
+    T_EQ(info.num_teams, 1u);
+    if (info.num_teams == 1) T_EQ(info.teams[0].playerMasks, 0xff000801u);
+    CM_FreeMapInfo(&info);
+    W3_TestInfoBlob(&blob, 25, classic, 2);
+    T_ASSERT(W3_TestReadInfo(&blob, "w3i-25.mpq", &info));
+    T_ASSERT(info.players[1].used && !info.wideSlots);
+    T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)PLAYER_NEUTRAL_AGGRESSIVE);
+    CM_FreeMapInfo(&info);
 }
 
 static size_t W3_TestVersionBlob(uint8_t *blob, size_t size) {

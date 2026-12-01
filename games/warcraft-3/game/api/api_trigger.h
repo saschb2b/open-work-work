@@ -329,6 +329,7 @@ uint32_t TriggerRegisterPlayerEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     EVENTTYPE *whichPlayerEvent = jass_checkhandle(j, 3, "playerevent");
+    if (!whichTrigger || !whichPlayer || !whichPlayerEvent) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(*whichPlayerEvent);
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
@@ -343,6 +344,7 @@ uint32_t TriggerRegisterPlayerUnitEvent(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
     EVENTTYPE *whichPlayerUnitEvent = jass_checkhandle(j, 3, "playerunitevent");
     //handle_t filter = jass_checkhandle(j, 4, "boolexpr");
+    if (!whichTrigger || !whichPlayer || !whichPlayerUnitEvent) return jass_pushnullhandle(j, "event");
     event_t *evt = G_MakeEvent(*whichPlayerUnitEvent);
     G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
     evt->trigger = whichTrigger;
@@ -684,4 +686,27 @@ uint32_t GetTriggerDestructable(jass_t *j) {
         j,
         jass_getcontext(j)->unit,
         "destructable");
+}
+/* TODO: player sync data (BlzSendSyncData) needs a client-to-server message so each player's local values reach
+ * every machine, and OS key events need the client to forward raw keys. Until then registrations are accepted but
+ * never fire, sends report failure, and the response is empty. Said once per native. */
+static void JassTriggerUnsupported(cstring_t native, bool *warned) {
+    if (!*warned) { *warned = true; fprintf(stderr, "WC3: %s is not implemented; its event never fires\n", native); }
+}
+uint32_t BlzTriggerRegisterPlayerSyncEvent(jass_t *j) {
+    static bool warned;
+    JassTriggerUnsupported("BlzTriggerRegisterPlayerSyncEvent", &warned);
+    return jass_pushnullhandle(j, "event");
+}
+uint32_t BlzSendSyncData(jass_t *j) {
+    static bool warned;
+    JassTriggerUnsupported("BlzSendSyncData", &warned);
+    return jass_pushboolean(j, false);
+}
+uint32_t BlzGetTriggerSyncPrefix(jass_t *j) { return jass_pushstring(j, ""); }
+uint32_t BlzGetTriggerSyncData(jass_t *j) { return jass_pushstring(j, ""); }
+uint32_t BlzTriggerRegisterPlayerKeyEvent(jass_t *j) {
+    static bool warned;
+    JassTriggerUnsupported("BlzTriggerRegisterPlayerKeyEvent", &warned);
+    return jass_pushnullhandle(j, "event");
 }

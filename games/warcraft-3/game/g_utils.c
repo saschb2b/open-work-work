@@ -167,17 +167,26 @@ void G_RunDeferredFrees(void) {
 
 void G_ResetDeferredFrees(void) { deferred_free_count = 0; }
 
+/* Derived per-type slot masks let hot paths visit only one event type's subscriptions instead of every handler. */
+static uint64_t *G_EventTypeMask(EVENTTYPE type) {
+    switch (type) {
+        case EVENT_GAME_ENTER_REGION: case EVENT_GAME_LEAVE_REGION: case EVENT_UNIT_IN_RANGE:
+            return level.events.touch_trigger_mask;
+        case EVENT_GAME_STATE_LIMIT: return level.events.game_state_event_mask;
+        case EVENT_GAME_VARIABLE_LIMIT: return level.events.variable_event_mask;
+        default: return NULL;
+    }
+}
+
 event_t *G_MakeEvent(EVENTTYPE type) {
     FOR_LOOP(i, MAX_EVENTS) if (!level.events.handlers[i].inuse && !level.events.handlers[i].generation_exhausted) {
         event_t *evt = &level.events.handlers[i];
         uintptr_t generation = evt->handle_generation;
         memset(evt, 0, sizeof(*evt)); evt->handle_generation = generation;
         evt->inuse = true; evt->type = type;
+        uint64_t *mask = G_EventTypeMask(type);
         if (i >= level.events.registry_high_water) level.events.registry_high_water = i + 1;
-        if (type == EVENT_GAME_ENTER_REGION || type == EVENT_GAME_LEAVE_REGION || type == EVENT_UNIT_IN_RANGE)
-            level.events.touch_trigger_mask[i / 64] |= UINT64_C(1) << (i % 64);
-        if (type == EVENT_GAME_STATE_LIMIT)
-            level.events.game_state_event_mask[i / 64] |= UINT64_C(1) << (i % 64);
+        if (mask) mask[i / 64] |= UINT64_C(1) << (i % 64);
         return evt;
     }
     fprintf(stderr, "WC3: event slot limit %u reached\n", MAX_EVENTS);
@@ -204,11 +213,8 @@ void G_RetireEvent(event_t *event) {
     if (event_address >= first_event_address && event_address < handlers_end_address &&
         (event_address - first_event_address) % sizeof(level.events.handlers[0]) == 0) {
         uint32_t const slot = (uint32_t)((event_address - first_event_address) / sizeof(level.events.handlers[0]));
-        if (event->type == EVENT_GAME_ENTER_REGION || event->type == EVENT_GAME_LEAVE_REGION ||
-            event->type == EVENT_UNIT_IN_RANGE)
-            level.events.touch_trigger_mask[slot / 64] &= ~(UINT64_C(1) << (slot % 64));
-        if (event->type == EVENT_GAME_STATE_LIMIT)
-            level.events.game_state_event_mask[slot / 64] &= ~(UINT64_C(1) << (slot % 64));
+        uint64_t *mask = G_EventTypeMask(event->type);
+        if (mask) mask[slot / 64] &= ~(UINT64_C(1) << (slot % 64));
         if (slot + 1 == level.events.registry_high_water) {
             while (level.events.registry_high_water &&
                    !level.events.handlers[level.events.registry_high_water - 1].inuse)
@@ -225,15 +231,13 @@ void G_RebuildEventRegistryCache(void) {
     uint32_t high_water = MAX_EVENTS;
     memset(level.events.touch_trigger_mask, 0, sizeof(level.events.touch_trigger_mask));
     memset(level.events.game_state_event_mask, 0, sizeof(level.events.game_state_event_mask));
+    memset(level.events.variable_event_mask, 0, sizeof(level.events.variable_event_mask));
     while (high_water && !level.events.handlers[high_water - 1].inuse) high_water--;
     level.events.registry_high_water = high_water;
     FOR_LOOP(i, high_water) {
         event_t const *event = &level.events.handlers[i];
-        if (event->inuse && (event->type == EVENT_GAME_ENTER_REGION || event->type == EVENT_GAME_LEAVE_REGION ||
-                             event->type == EVENT_UNIT_IN_RANGE))
-            level.events.touch_trigger_mask[i / 64] |= UINT64_C(1) << (i % 64);
-        if (event->inuse && event->type == EVENT_GAME_STATE_LIMIT)
-            level.events.game_state_event_mask[i / 64] |= UINT64_C(1) << (i % 64);
+        uint64_t *mask = event->inuse ? G_EventTypeMask(event->type) : NULL;
+        if (mask) mask[i / 64] |= UINT64_C(1) << (i % 64);
     }
 }
 

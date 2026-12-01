@@ -71,6 +71,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 multiboard/texttag JASS registries, single visible board, suppression, HUD limitations | [docs/games/warcraft-3/multiboard-and-texttag.md](games/warcraft-3/multiboard-and-texttag.md) |
 | WC3 campaign map bulk runtime and static difficulty-source audit, per-map reports, commands | [docs/games/warcraft-3/map-audit.md](games/warcraft-3/map-audit.md) |
 | WC3 DotA custom-map playability, protected-MPQ load, hashtable demand | [docs/games/warcraft-3/dota-map-playability.md](games/warcraft-3/dota-map-playability.md) |
+| WC3 Reforged-era maps on 1.29.2 data: w3i 33, doo skins, object data v3, 24-slot players, Reforged natives | [docs/games/warcraft-3/reforged-maps.md](games/warcraft-3/reforged-maps.md) |
 | WC3 JASS group handle lifecycle, DestroyGroup slot reuse, save/load identity | [docs/games/warcraft-3/jass-groups.md](games/warcraft-3/jass-groups.md) |
 | WC3 campaign game cache, persisted Hero progression, `StoreUnit`/`RestoreUnit` | [docs/games/warcraft-3/campaign-game-cache.md](games/warcraft-3/campaign-game-cache.md) |
 | WC3 Human09 cinematic lifecycle, selection/region diagnostics, and campaign failure evidence | [docs/games/warcraft-3/human09-cinematic-lifecycle.md](games/warcraft-3/human09-cinematic-lifecycle.md) |

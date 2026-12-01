@@ -139,13 +139,17 @@ TEST(wc3_slk, doodad_w3d_uses_ability_style_modification_layout) {
     world.info.originalDoodads = world.info.userCreatedDoodads = NULL;
 }
 
+/* Version 3 (Reforged 1.33+, e.g. Footmen Frenzy Solo 1.7) stores each object's modifications as a set count, then
+ * per set a flag word and that set's own modification count; versions 1-2 have one implicit set. Two sets per
+ * object here, so reading the set count as a number of words to skip cannot pass. */
 TEST(wc3_slk, object_overrides_use_the_archive_version_for_w3u_and_w3a) {
     uint32_t const original_id = MAKEFOURCC('h','f','o','o');
     uint32_t const custom_id = MAKEFOURCC('h','0','0','1');
     uint32_t const field = MAKEFOURCC('u','h','p','m');
-    uint32_t const value = 125;
+    uint32_t const values[2] = { 125, 250 };
 
     for (uint32_t version = 2; version <= 3; version++) {
+        uint32_t const sets = version == 3 ? 2 : 1;
         char name[64];
         snprintf(name, sizeof(name), "object-overrides-v%u.mpq", (unsigned)version);
         cstring_t path = Test_TempPath(name);
@@ -153,27 +157,24 @@ TEST(wc3_slk, object_overrides_use_the_archive_version_for_w3u_and_w3a) {
         if (!SFileCreateArchive(path, 0, 16, &archive)) { T_ASSERT(false); return; }
 
         FOR_LOOP(extended, 2) {
-            uint8_t bytes[128], *cursor = bytes;
+            uint8_t bytes[160], *cursor = bytes;
             wc3_slk_write_u32(&cursor, version);
             wc3_slk_write_u32(&cursor, 0); /* original objects */
             wc3_slk_write_u32(&cursor, 1); /* custom objects */
             wc3_slk_write_u32(&cursor, original_id);
             wc3_slk_write_u32(&cursor, custom_id);
-            if (version == 3) {
-                wc3_slk_write_u32(&cursor, extended ? 2 : 0);
+            if (version == 3) wc3_slk_write_u32(&cursor, sets);
+            FOR_LOOP(set, sets) {
+                if (version == 3) wc3_slk_write_u32(&cursor, 0); /* set flag */
+                wc3_slk_write_u32(&cursor, 1); /* modifications in this set */
                 if (extended) {
+                    wc3_slk_write_w3d_mod(&cursor, field, mod_int, 2, 1, &values[set], sizeof(values[set]));
+                } else {
+                    wc3_slk_write_u32(&cursor, field);
+                    wc3_slk_write_u32(&cursor, mod_int);
+                    wc3_slk_write_u32(&cursor, values[set]);
                     wc3_slk_write_u32(&cursor, 0);
-                    wc3_slk_write_u32(&cursor, 1);
                 }
-            }
-            wc3_slk_write_u32(&cursor, 1); /* modifications */
-            if (extended) {
-                wc3_slk_write_w3d_mod(&cursor, field, mod_int, 2, 1, &value, sizeof(value));
-            } else {
-                wc3_slk_write_u32(&cursor, field);
-                wc3_slk_write_u32(&cursor, mod_int);
-                wc3_slk_write_u32(&cursor, value);
-                wc3_slk_write_u32(&cursor, 0);
             }
             T_ASSERT(SFileAddFileFromBuffer(archive, extended ? "war3map.w3a" : "war3map.w3u",
                                             bytes, (uint32_t)(cursor - bytes)));
@@ -192,15 +193,15 @@ TEST(wc3_slk, object_overrides_use_the_archive_version_for_w3u_and_w3a) {
                 unitData_t const *object = *objects;
                 T_EQ(object->originalUnitID, original_id);
                 T_EQ(object->newUnitID, custom_id);
-                T_EQ(object->numbeOfModifications, 1);
-                if (object->numbeOfModifications == 1) {
-                    unitModification_t const *mod = object->modifications;
+                T_EQ(object->numbeOfModifications, sets);
+                FOR_LOOP(m, MIN(object->numbeOfModifications, sets)) {
+                    unitModification_t const *mod = object->modifications + m;
                     T_EQ(mod->modID, field);
                     T_EQ(mod->type, mod_int);
                     T_EQ(mod->level, extended ? 2 : 0);
                     T_EQ(mod->dataPointer, extended ? 1 : 0);
                     T_ASSERT(mod->data != NULL);
-                    if (mod->data) T_EQ(*(uint32_t *)mod->data, value);
+                    if (mod->data) T_EQ(*(uint32_t *)mod->data, values[m]);
                 }
             }
             FOR_LOOP(i, *count) {

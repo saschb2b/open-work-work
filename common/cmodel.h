@@ -62,6 +62,7 @@ uint32_t CM_GetMapChecksum(void);
 bool CM_IsMapLoaded(cstring_t mapFilename);
 float CM_GetHeightAtPoint(float sx, float sy);
 float CM_GetWaterHeightAtPoint(float sx, float sy);
+int32_t CM_GetCliffLevelAtPoint(float sx, float sy);
 doodad_t *CM_GetDoodads(void);
 //mapPlayer_t const *CM_GetPlayer(uint32_t index);
 uint32_t CM_GetLocalPlayerNumber(void);

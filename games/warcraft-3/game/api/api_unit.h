@@ -620,7 +620,7 @@ uint32_t GetUnitLevel(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     if (!whichUnit) return jass_pushinteger(j, 0);
     if (G_UnitIsHero(whichUnit)) return jass_pushinteger(j, (int32_t)whichUnit->unit_state->hero.level);
-    return jass_pushinteger(j, whichUnit->data.UnitBalance ? whichUnit->data.UnitBalance->level : 0);
+    return jass_pushinteger(j, G_UnitLevel(whichUnit));
 }
 uint32_t GetUnitCurrentOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -781,7 +781,7 @@ uint32_t PauseUnit(jass_t *j) {
         /* A split Brewmaster remains paused until the split itself ends,
          * even if the map unpauses it during the transformation. */
         if (flag || !(whichUnit->aiflags & AI_SOUL_TRAPPED))
-            G_SetUnitFlag(whichUnit, UNIT_FLAG_PAUSED, flag);
+            G_SetUnitFlag(whichUnit, UNIT_FLAG_PAUSED, flag || (whichUnit->unit_state && whichUnit->unit_state->pause_count));
     }
     return 0;
 }

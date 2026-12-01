@@ -203,6 +203,125 @@ TEST(wc3_jass_map, minified_set_empty_string) {
         "endfunction\n"));
 }
 
+/* Reforged map builds stub a function with a bare return above its old body (Footmen Frenzy's FF addons build):
+ * the return ends at the line break, so the next line's `if ... then` is unreachable code, not a return value. */
+TEST(wc3_jass_map, bare_return_ends_at_line_break) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  integer stub_ran = 0\n"
+        "endglobals\n"
+        "function stubbed takes nothing returns nothing\n"
+        "  local integer x = 1\n"
+        "  return // stubbed by the FF addons build\n"
+        "  if ( x == 1 ) then\r\n"
+        "    set stub_ran = 1\n"
+        "  endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  call stubbed()\n"
+        "  call BJassAssert(stub_ran == 0, \"code after a bare return ran\")\n"
+        "endfunction\n"));
+}
+
+/* A real global initialized from an integer literal is still a real, and integer == real compares the numbers:
+ * the Missiles library's `exitwhen i == Missiles_SWEET_SPOT` (constant real ... = 100) looped forever. */
+TEST(wc3_jass_map, integer_equals_real_global_initialized_from_integer) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  constant real SPOT = 100\n"
+        "  real half = 2\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == SPOT or i > 200\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call BJassAssert(i == 100, \"integer never equalled the real 100\")\n"
+        "  call BJassAssert(5 / half == 2.5, \"real global from an integer literal divided as an integer\")\n"
+        "  call BJassAssert(SPOT != 99, \"integer != real\")\n"
+        "endfunction\n"));
+}
+
+/* Retail ends a thread that runs past its op limit and the map plays on. Footmen Frenzy's name parser never leaves
+ * its loop on its own; asserting on the iteration limit aborted the game. Both the coroutine path (trigger actions)
+ * and the synchronous path (global initializers, conditions) end the thread with a runtime error. */
+TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
+    T_ASSERT(run_test_jass_error(
+        "function main takes nothing returns nothing\n"
+        "  local integer x = 50\n"
+        "  loop\n"
+        "    exitwhen x > 50\n"
+        "    set x = 49\n"
+        "    set x = x + 1\n"
+        "  endloop\n"
+        "endfunction\n", "loop iteration limit reached; thread ended like retail's op limit"));
+    T_ASSERT(run_test_jass_error(
+        "function main takes nothing returns nothing\n"
+        "endfunction\n"
+        "function Spin takes nothing returns integer\n"
+        "  loop\n"
+        "    exitwhen false\n"
+        "  endloop\n"
+        "  return 1\n"
+        "endfunction\n"
+        "globals\n"
+        "  integer spun = Spin()\n"
+        "endglobals\n", "loop iteration limit reached; thread ended like retail's op limit"));
+}
+
+/* A wrong argument type names the native and the thread's function, so a map's error can be found in its script. */
+TEST(wc3_jass_map, native_argument_error_names_the_native) {
+    T_ASSERT(run_test_jass_error(
+        "function main takes nothing returns nothing\n"
+        "  local real r = 1.5\n"
+        "  call Player(r)\n"
+        "endfunction\n", "invalid native argument: expected jasstype_integer (Player in main)"));
+    T_ASSERT(run_test_jass_error(
+        "function Bad takes real r returns nothing\n"
+        "  call Player(r)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  call Bad(1.5)\n"
+        "endfunction\n", "invalid native argument: expected jasstype_integer (Player in Bad)"));
+}
+
+/* Footmen Frenzy's FF_gr_Poll: an elseif whose condition calls a script function with a local and then indexes an
+ * array with the same local. */
+TEST(wc3_jass_map, elseif_condition_reads_local_after_function_call) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  boolean array dead\n"
+        "  integer hits = 0\n"
+        "endglobals\n"
+        "function Alive takes integer side returns boolean\n"
+        "  local integer p = 1\n"
+        "  return side == 3\n"
+        "endfunction\n"
+        "function Played takes integer side returns boolean\n"
+        "  local integer p = 1\n"
+        "  loop\n"
+        "    exitwhen p > 2\n"
+        "    set p = p + 1\n"
+        "  endloop\n"
+        "  return true\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer s = 1\n"
+        "  loop\n"
+        "    exitwhen s > 4\n"
+        "    if Alive(s) then\n"
+        "      set hits = hits + 10\n"
+        "    elseif Played(s) and not dead[s] then\n"
+        "      set dead[s] = true\n"
+        "      set hits = hits + 1\n"
+        "    endif\n"
+        "    set s = s + 1\n"
+        "  endloop\n"
+        "  call BJassAssert(hits == 13, \"elseif condition lost the local\")\n"
+        "endfunction\n"));
+}
+
 /* DotA's compiled script is CR-only and glues )then / if( the way Vexorian does. */
 TEST(wc3_jass_map, minified_constant_function) {
     T_ASSERT(run_test_jass(

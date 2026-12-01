@@ -102,7 +102,7 @@ static bool UI_ReadInfoInto(handle_t archive, mapInfo_t *info) {
         mapPlayer_t *player;
 
         SFileReadFile(file, &playerNumber, sizeof(uint32_t), NULL, NULL);
-        player = playerNumber < MAX_PLAYERS ? info->players + playerNumber : &scratch;
+        player = MapInfo_W3IPlayer(info, playerNumber, &scratch);
         player->used = true;
         SFileReadFile(file, &player->playerType, sizeof(playerType_t), NULL, NULL);
         SFileReadFile(file, &player->playerRace, sizeof(playerRace_t), NULL, NULL);

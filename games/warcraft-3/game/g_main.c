@@ -1951,6 +1951,20 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
+/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine has 12 playable
+ * slots and the neutrals at 12-15. Placement owners 24-27 are the neutrals in either layout. Slots 12-23 of a
+ * 24-slot map have no engine player: false. */
+bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
+    uint32_t const base = slot >= MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS : MapInfo_NeutralSlot(level.mapinfo);
+    *number = slot < PLAYER_NEUTRAL_AGGRESSIVE ? slot : slot - base + PLAYER_NEUTRAL_AGGRESSIVE;
+    return slot < PLAYER_NEUTRAL_AGGRESSIVE || (slot >= base && slot < base + MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE);
+}
+
+uint32_t G_PlayerMapSlot(uint32_t number) {
+    return number < PLAYER_NEUTRAL_AGGRESSIVE ? number
+                                              : number - PLAYER_NEUTRAL_AGGRESSIVE + MapInfo_NeutralSlot(level.mapinfo);
+}
+
 player_t *G_GetPlayerByNumber(uint32_t number) {
     FOR_LOOP(i, game.max_clients) {
         if (game.clients[i].ps.number == number) {

@@ -436,9 +436,13 @@ wordExtractor_t(statement_loop) {
     return loop;
 }
 
+/* A JASS statement ends at its line break, so a bare `return` has no value. Reading on into the next line took
+ * the unreachable code Reforged map builds leave under a stub `return` (`if ... then`) as the return value. */
 wordExtractor_t(statement_return) {
     token_t *ret = alloc_token(TT_RETURN);
-    ret->body = parse_logical_expression(p);
+    cstring_t c = p->buffer;
+    while (*c == ' ' || *c == '\t') c++;
+    ret->body = (*c && *c != '\n' && *c != '\r') ? parse_logical_expression(p) : NULL;
     return ret;
 }
 
