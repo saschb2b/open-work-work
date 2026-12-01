@@ -44,7 +44,8 @@ FOREIGN_GAME_PATTERNS = [
     (re.compile(r"\b(openwow|opensc2)\b"), "removed openwow/opensc2 target"),
     (re.compile(r"games/(world-of-warcraft|starcraft-2)\b"), "removed game directory"),
 ]
-FOREIGN_GAME_SKIP = re.compile(r"^(CHANGELOG\.md|tools/lint\.py|tests/lint/)")
+# Code and build files only: docs may keep dated history ("built openwow and opensc2 on ...").
+FOREIGN_GAME_SKIP = re.compile(r"(^tools/lint\.py$|^tests/lint/|\.md$)")
 
 TEXT_SUFFIXES = {
     ".c", ".h", ".inc", ".py", ".sh", ".md", ".txt", ".yml", ".yaml", ".json", ".mk",
@@ -103,7 +104,7 @@ def check_large_files(files):
 
 def check_foreign_games(files):
     for path in files:
-        if FOREIGN_GAME_SKIP.match(path) or not is_text(path):
+        if FOREIGN_GAME_SKIP.search(path) or not is_text(path):
             continue
         text = read_text(path)
         if text is None:
@@ -125,6 +126,8 @@ def check_doc_paths(files):
         if text is None:
             continue
         base = Path(path).parent
+        # mkdocs.yml names pages relative to its docs_dir.
+        prefix = "docs/" if path == "mkdocs.yml" else ""
         seen = set()
         for n, line in enumerate(text.splitlines(), 1):
             for m in MD_LINK.finditer(line):
@@ -141,6 +144,10 @@ def check_doc_paths(files):
             for m in DOC_REF.finditer(line):
                 ref = m.group(1).rstrip("/.")
                 if any(ch in ref for ch in "*<>{}$") or "..." in ref:
+                    continue
+                if prefix and (ROOT / prefix / ref).exists():
+                    continue
+                if (ROOT / base / ref).exists():  # written relative to the document itself
                     continue
                 if ref in tracked or ref in dirs or (ROOT / ref).exists():
                     continue
@@ -188,6 +195,9 @@ def check_function_size(files):
                 if at_col0 and "(" in line and not NOT_FUNC.match(line) and not stripped.endswith(";"):
                     m = FUNC_NAME.search(line)
                     pending = m.group(1) if m else None
+                    if pending and pending.isupper():  # TEST(suite, name) and similar macros
+                        inner = re.match(r"[^(]*\(([^)]*)\)", line)
+                        pending = f"{pending}({inner.group(1).strip()})" if inner else pending
                 if pending and (stripped.endswith("{") or line.startswith("{")):
                     if line.startswith("{") or at_col0 or line[:1].isspace():
                         name, start, pending = pending, n, None
@@ -195,7 +205,8 @@ def check_function_size(files):
                     pending = None
             elif line.startswith("}"):
                 if n - start - 1 > FUNCTION_LIMIT:
-                    yield f"{path}: {name}() over {FUNCTION_LIMIT} lines"
+                    shown = name if "(" in name else f"{name}()"
+                    yield f"{path}: {shown} over {FUNCTION_LIMIT} lines"
                 name, start = None, None
 
 

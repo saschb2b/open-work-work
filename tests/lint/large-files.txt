@@ -1,0 +1,5 @@
+# large-files: known findings; this list only shrinks. Rewrite with `make lint-update`.
+docs/images/logo-hd.png: larger than 1 MiB
+docs/images/openrealm.png: larger than 1 MiB
+docs/images/screenshot1.jpg: larger than 1 MiB
+packaging/ipad/icons/warcraft3.png: larger than 1 MiB

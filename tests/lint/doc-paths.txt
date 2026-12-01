@@ -1,0 +1,20 @@
+# doc-paths: known findings; this list only shrinks. Rewrite with `make lint-update`.
+docs/games/warcraft-3/ability-implementation.md: names missing path games/warcraft-3/game/skills/s_
+docs/games/warcraft-3/ability-implementation.md: names missing path games/warcraft-3/game/tests/t_
+docs/games/warcraft-3/architecture/map-renderer.md: names missing path games/warcraft-3/common/mapinfo.h
+docs/games/warcraft-3/dark-ranger.md: names missing path tests/resources-src/Units/NeutralAbilityFunc.txt
+docs/games/warcraft-3/entangling-roots.md: names missing path tests/resources-src/Units/NightElfAbilityFunc.txt
+docs/games/warcraft-3/impale.md: names missing path tests/t_game.c
+docs/games/warcraft-3/impale.md: names missing path tests/t_impale.c
+docs/games/warcraft-3/pathfinding.md: names missing path tests/tools
+docs/games/warcraft-3/performance.md: names missing path tests/t_exhume.c
+docs/games/warcraft-3/performance.md: names missing path tests/t_shadowmeld.c
+docs/games/warcraft-3/sc2api-agent-interface.md: names missing path games/warcraft-3/game/tests/t_sc2api
+docs/games/warcraft-3/team-resources.md: names missing path tests/t_api.c
+docs/games/warcraft-3/team-resources.md: names missing path tests/t_building.c
+docs/games/warcraft-3/team-resources.md: names missing path tests/t_game.c
+docs/games/warcraft-3/team-resources.md: names missing path tests/t_multiboard.c
+docs/games/warcraft-3/tiny-structures.md: names missing path tests/t_building.c
+docs/games/warcraft-3/triggered-dialogue.md: names missing path games/warcraft-3/game/client_s
+tools/parity/README.md: names missing path tools/parity/_last_fail_
+vendor/gl_shader/README.md: names missing path tests/shader_module_test.c
