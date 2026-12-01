@@ -35,6 +35,7 @@ Measured with the stress map below on a Ryzen laptop, release build, host render
 | Every point order copied the whole pathing map and stamped every unit | One full copy per unit per group order | One stamp per group order (`CM_BeginPathingBatch`) |
 | Timers were never reused; Blizzard.j `PolledWait` (GUI "Wait (game-time)") creates one per wait | After 4,096 waits `CreateTimer` failed and waits stopped | Destroyed timers are reused after 10 s, oldest first, with a new generation |
 | Triggers were never reused | Damage-detection systems ran out after 4,096 units | Destroyed triggers are reused after 5 minutes, and their actions and conditions are freed then |
+| A finished special effect that the script never destroyed (GUI maps leak one per death) kept its edict | About 10,000 deaths in, `G_Spawn` ran out of edicts and units silently stopped spawning | Near the limit (1,024 edicts left) finished effects are freed (`G_ReclaimFinishedEffects`); `DestroyEffect` ignores anything that is not an effect, so a stale handle can't remove a unit |
 | Registrations on a specific unit stayed until `DestroyTrigger` | The 16,384-slot handler table filled up, then a NULL registration crashed `TriggerRegisterUnitEvent` | Freeing a unit's edict retires its registrations, and every register native checks for a full table |
 
 Snapshots that don't fit one UDP datagram are split into packets of at most about 1,400 bytes; see
@@ -83,6 +84,5 @@ Measured or read from the code, not fixed yet, roughly by how much they cost:
   cached flow field.
 - **Snapshots carry at most 1,024 entities per client.** Beyond that, the farthest trees, doodads and effects drop
   out first.
-- **Leaked special effects** become hidden edicts that never go away.
 - **Sound entity numbers** are packed into 13 bits, so sounds on entities numbered 8192 and above get the wrong
   origin.
