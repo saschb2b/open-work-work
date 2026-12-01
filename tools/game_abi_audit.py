@@ -60,7 +60,8 @@ def main():
     source = re.sub(r"/\*.*?\*/|//[^\n]*", "", HEADER.read_text(), flags=re.S)
     for table, budget, data, forbidden in (
         ("game_import", 30, (), FORBIDDEN_IMPORTS),
-        ("game_export", 28, EXPORT_DATA, ()),
+        # 29: PlayerConnection (LAN rejoin), one export for the lost/returned/gone family, as Checkpoint is for saves.
+        ("game_export", 29, EXPORT_DATA, ()),
     ):
         try:
             print(f"game-abi-audit: {table} {audit(source, table, budget, data, forbidden)}/{budget} callbacks")

@@ -1714,6 +1714,63 @@ TEST(wc3_jass_map, victory_publishes_event) {
     T_ASSERT(!event_in_queue(EVENT_PLAYER_DEFEAT));
 }
 
+/* A LAN player that lost the connection (server/sv_lan.c) has not left: its slot stays a playing slot and no leave
+ * trigger runs, so a rejoin finds the game as it was. Only when the slot is given up does GetPlayerSlotState say LEFT
+ * and EVENT_PLAYER_LEAVE run the map's own leave rules, once. A returning player's camera goes to its start location. */
+TEST(wc3_jass_map, lan_player_leaves_only_when_its_slot_is_given_up) {
+    static mapPlayer_t start;
+    gameClient_t *client;
+
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  integer leaves = 0\n"
+        "endglobals\n"
+        "function OnLeave takes nothing returns nothing\n"
+        "  set leaves = leaves + 1\n"
+        "  call BJassAssert(GetTriggerPlayer() == Player(1), \"the leaving player\")\n"
+        "  call BJassAssert(GetPlayerSlotState(Player(1)) == PLAYER_SLOT_STATE_LEFT, \"left in its leave trigger\")\n"
+        "endfunction\n"
+        "function VerifyAway takes nothing returns nothing\n"
+        "  call BJassAssert(leaves == 0, \"no leave trigger while away\")\n"
+        "  call BJassAssert(GetPlayerSlotState(Player(1)) != PLAYER_SLOT_STATE_LEFT, \"away is not left\")\n"
+        "endfunction\n"
+        "function VerifyGone takes nothing returns nothing\n"
+        "  call BJassAssert(leaves == 1, \"one leave trigger\")\n"
+        "  call BJassAssert(GetPlayerSlotState(Player(1)) == PLAYER_SLOT_STATE_LEFT, \"gone is left\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local trigger t = CreateTrigger()\n"
+        "  call TriggerRegisterPlayerEvent(t, Player(1), EVENT_PLAYER_LEAVE)\n"
+        "  call TriggerAddAction(t, function OnLeave)\n"
+        "endfunction\n"));
+    client = G_GetPlayerClientByNumber(1);
+    T_NOT_NULL(client);
+    globals.PlayerConnection(1, PLAYER_CONNECTION_LOST, 10);
+    T_ASSERT(!event_in_queue(EVENT_PLAYER_LEAVE));
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "VerifyAway", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(!client->jass.left);
+
+    start.startingPosition = (vec2_t){ 256.0f, 384.0f };
+    client->mapplayer = &start;
+    client->camera.state.position = (vec2_t){ 0.0f, 0.0f };
+    globals.PlayerConnection(1, PLAYER_CONNECTION_RETURNED, 0);
+    vec2_t const expected = G_ClampCameraPosition(client, &start.startingPosition);
+    T_EQ(client->camera.state.position.x, expected.x); T_EQ(client->camera.state.position.y, expected.y);
+    T_ASSERT(expected.x != 0.0f || expected.y != 0.0f);
+    T_ASSERT(!event_in_queue(EVENT_PLAYER_LEAVE));
+
+    globals.PlayerConnection(1, PLAYER_CONNECTION_GONE, 0);
+    globals.PlayerConnection(1, PLAYER_CONNECTION_GONE, 0); /* reported twice, left once */
+    T_ASSERT(client->jass.left); T_ASSERT(!client->jass.removed);
+    T_ASSERT(event_in_queue(EVENT_PLAYER_LEAVE));
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "VerifyGone", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    client->mapplayer = NULL;
+}
+
 TEST(wc3_jass_map, win_cheat_uses_remove_player_result_pipeline) {
     cstring_t (*old_cvar)(cstring_t, cstring_t);
     cstring_t command[] = { "win" };

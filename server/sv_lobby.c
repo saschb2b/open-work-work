@@ -97,7 +97,8 @@ static void SV_LobbySanitizeText(cstring_t in, string_t out, uint32_t out_size) 
     out[write] = '\0';
 }
 
-static cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint32_t out_size) {
+/* One "\\key\\value" from a connect request's userinfo; empty when absent. */
+cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint32_t out_size) {
     uint32_t key_len;
 
     if (!out || out_size == 0) {
@@ -261,23 +262,24 @@ static bool SV_LobbyClientAssigned(uint32_t clientnum) {
     return false;
 }
 
-void SV_LobbyClientInit(client_t *cl, cstring_t userinfo) {
-    char raw_name[sizeof(cl->name)];
+/* The display name a connect request asks for, as the lobby shows it; a rejoin must repeat the same name. */
+void SV_UserinfoName(cstring_t userinfo, string_t out, uint32_t out_size) {
+    UINAME raw_name;
 
+    SV_UserinfoValue(userinfo, "name", raw_name, sizeof(raw_name));
+    if (!raw_name[0]) snprintf(raw_name, sizeof(raw_name), "%s", Cvar_String("name", "Player"));
+    SV_LobbySanitizeText(raw_name, out, out_size);
+    if (!out[0]) snprintf(out, out_size, "Player");
+}
+
+void SV_LobbyClientInit(client_t *cl, cstring_t userinfo) {
     if (!cl) {
         return;
     }
     cl->playernum = MAX_PLAYERS;
     cl->lobby_slot = MAX_PLAYERS;
     snprintf(cl->userinfo, sizeof(cl->userinfo), "%s", userinfo ? userinfo : "");
-    SV_UserinfoValue(userinfo, "name", raw_name, sizeof(raw_name));
-    if (!raw_name[0]) {
-        snprintf(raw_name, sizeof(raw_name), "%s", Cvar_String("name", "Player"));
-    }
-    SV_LobbySanitizeText(raw_name, cl->name, sizeof(cl->name));
-    if (!cl->name[0]) {
-        snprintf(cl->name, sizeof(cl->name), "Player");
-    }
+    SV_UserinfoName(userinfo, cl->name, sizeof(cl->name));
 }
 
 void SV_LobbyInit(cstring_t mapFilename) {

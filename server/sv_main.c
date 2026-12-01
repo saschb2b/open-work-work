@@ -322,18 +322,22 @@ static void SV_ProcessPacket(netadr_t *from, sizeBuf_t *net_message, int r) {
 
 /* A LAN guest that left without a disconnect (killed, cable pulled) only goes silent; without this its lobby slot
  * stayed taken for good. Only sequenced (UDP) channels are checked: there a live client acknowledges every keepalive,
- * so silence means it is gone. Loopback and EOS send no bare acknowledgement, and in a game or while loading a
- * client may be silent for other reasons, so the timeout covers the lobby only. */
+ * so silence means it is gone. Loopback and EOS send no bare acknowledgement. In a game only playing clients are
+ * timed out, after BZ_GAME_TIMEOUT_MSEC: their slot then waits for a rejoin (SV_RejoinDrop). A client still loading
+ * may be busy for longer than that and is waited for. */
 static void SV_CheckTimeouts(void) {
-    if (sv.state != ss_lobby) return;
+    uint32_t const limit = sv.state == ss_lobby ? BZ_LOBBY_TIMEOUT_MSEC : BZ_GAME_TIMEOUT_MSEC;
+    if (sv.state != ss_lobby && sv.state != ss_game) return;
     FOR_LOOP(i, svs.num_clients) {
         client_t *cl = &svs.clients[i];
-        if ((cl->state != cs_connected && cl->state != cs_spawned) || !Netchan_IsSequenced(&cl->netchan) ||
-            svs.realtime - cl->lastmessage <= BZ_LOBBY_TIMEOUT_MSEC)
+        bool const watched = cl->state == cs_spawned || (sv.state == ss_lobby && cl->state == cs_connected);
+        if (!watched || !Netchan_IsSequenced(&cl->netchan) || svs.realtime - cl->lastmessage <= limit)
             continue;
-        fprintf(stderr, "SV_CheckTimeouts: lobby client %u (%s) timed out\n", i, NET_AdrToString(&cl->netchan.remote_address));
+        fprintf(stderr, "SV_CheckTimeouts: %s client %u (%s) timed out\n", sv.state == ss_lobby ? "lobby" : "game", i,
+                NET_AdrToString(&cl->netchan.remote_address));
         SV_DropClient(cl);
     }
+    SV_RejoinFrame();
 }
 
 /* Read and dispatch all pending client messages from the network buffers. */

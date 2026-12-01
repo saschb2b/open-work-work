@@ -349,6 +349,7 @@ void SV_DropClient(client_t *cl) {
         return;
     clientnum = (uint32_t)(cl - svs.clients); /* after the range check: the subtraction is undefined for a foreign pointer */
     if (cl->state == cs_spawned && cl->edict) ge->ClientDisconnect(cl->edict);
+    SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
     MSG_WriteByte(&cl->netchan.message, svc_disconnect);
     Netchan_Transmit(NS_SERVER, &cl->netchan);
     cl->state = cs_zombie;
@@ -491,6 +492,51 @@ static void SV_ReplyConnect(client_t const *cl) {
         Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "client_connect %d", BZ_PROTOCOL_VERSION);
 }
 
+/* A LAN player taking its slot back mid-game (sv_lan.c checks the claim). Its old connection, which the server may
+ * not have noticed is dead yet, gives way, and the new client_t starts the ordinary signon (loading screen,
+ * configstrings, baselines, begin) as that map player, with a fresh netchan and a full first snapshot. */
+static void SV_RejoinConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
+    cstring_t reason = NULL;
+    uint32_t const player = SV_RejoinFind(userinfo, &reason);
+    uint32_t clientnum, old;
+    client_t *cl;
+
+    if (player >= MAX_PLAYERS) {
+        SV_RejoinRefuse(from, attempt, reason);
+        return;
+    }
+    cl = SV_FindClientByAddr(from);
+    if (cl && cl->state >= cs_connected && cl->playernum == player && attempt && cl->connect_attempt == attempt) {
+        if (!cl->netchan.incoming_sequence) SV_ReplyConnect(cl); /* a retry: the reply was lost */
+        return;
+    }
+    if ((old = svs.rejoin.players[player].client) < MAX_CLIENTS) SV_DropClient(&svs.clients[old]);
+    /* The old connection's zombie at this very address would shadow the new slot in SV_FindClientByAddr. */
+    while ((cl = SV_FindClientByAddr(from))) {
+        SV_DropClient(cl);
+        memset(cl, 0, sizeof(*cl));
+    }
+    SV_TrimClientSlots();
+    if (!(cl = SV_AllocClientSlot(&clientnum))) {
+        SV_RejoinRefuse(from, attempt, "The game has no free connection.");
+        return;
+    }
+    memset(cl, 0, sizeof(*cl));
+    cl->state = cs_connected;
+    cl->lastframe = (uint32_t)-1;
+    cl->lastmessage = svs.realtime;
+    cl->connect_attempt = attempt;
+    SV_LobbyClientInit(cl, userinfo);
+    cl->playernum = player;
+    cl->lobby_slot = svs.rejoin.players[player].lobby_slot;
+    cl->netchan.remote_address = *from;
+    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
+    SV_InitMulticast();
+    SV_RejoinClaim(player, clientnum);
+    fprintf(stderr, "SV_DirectConnect: %s rejoins as player %u from %s\n", cl->name, (unsigned)player, NET_AdrToString(from));
+    SV_ReplyConnect(cl);
+}
+
 /* Register a new remote client that sent the first connection packet. */
 void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
     client_t *existing;
@@ -499,6 +545,10 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
 
     if (!from) return;
     SV_ReapZombieClients();
+    if (from->type == NA_IP && SV_RejoinRequested(userinfo)) {
+        SV_RejoinConnect(from, userinfo, attempt);
+        return;
+    }
     /* A repeated request means the first reply was lost or a local map restart
      * pre-created this address. Re-send the idempotent handshake response so
      * the client cannot remain on the loading plaque waiting for `new`. */
@@ -661,6 +711,7 @@ void SV_Map(cstring_t mapFilename) {
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
     SV_ClearLobbyClients();
     SV_InitGame();
+    SV_RejoinReset(true); /* a new game id: tokens of an earlier game cannot claim a slot in this one */
     SAFE_DELETE(sv.loading.data, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
     memset(&sv, 0, sizeof(struct server));
@@ -731,6 +782,7 @@ static bool SV_BeginLobby(cstring_t mapFilename, bool local_only) {
     SAFE_DELETE(sv.loading.data, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
     SV_ClearLobbyClients();
+    SV_RejoinReset(false);
     memset(&sv, 0, sizeof(struct server));
     sv.state = ss_lobby;
     snprintf(sv.configstrings[CS_WORLD], sizeof(sv.configstrings[CS_WORLD]), "%s", mapFilename);
@@ -823,6 +875,7 @@ void SV_Shutdown(void) {
     SAFE_DELETE(svs.client_entities, MemFree);
     svs.num_clients = 0;
     memset(&svs.lobby, 0, sizeof(svs.lobby));
+    SV_RejoinReset(false);
     svs.initialized = false;
     if (ge && ge->Shutdown) {
         ge->Shutdown();

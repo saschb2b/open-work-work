@@ -1,6 +1,7 @@
 #include "server.h"
 
 #include <stdlib.h>
+#include <time.h>
 
 static uint32_t SV_LanPlayerCount(void) {
     uint32_t count = 0;
@@ -40,6 +41,7 @@ static void SV_LanInfo(netadr_t const *from) {
     char hostname[80];
     char speed[16];
     char slots[16];
+    char rejoin[64] = "";
 
     if ((sv.state != ss_lobby && sv.state != ss_game) || !from) {
         if (from) {
@@ -61,15 +63,23 @@ static void SV_LanInfo(netadr_t const *from) {
         SV_LanSanitizeValue(Cvar_String("sv_game_speed", "2"), speed, sizeof(speed));
         snprintf(slots, sizeof(slots), "%u", (unsigned)(ge ? ge->max_clients : MAX_CLIENTS));
     }
+    /* A running LAN game also names itself ("game") and counts the slots waiting for a rejoin ("away"): the browser
+     * lists it only to a player holding a token for that game id. */
+    if (sv.state == ss_game && svs.rejoin.game) {
+        uint32_t away = 0;
+        FOR_LOOP(i, MAX_PLAYERS) away += svs.rejoin.players[i].away;
+        snprintf(rejoin, sizeof(rejoin), "\\game\\%016llx\\away\\%u", (unsigned long long)svs.rejoin.game, (unsigned)away);
+    }
     Netchan_OutOfBandPrint(NS_SERVER,
                            *from,
-                           "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s",
+                           "info\n\\hostname\\%s\\mapname\\%s\\players\\%u\\maxplayers\\%u\\speed\\%s\\slots\\%s%s",
                            hostname[0] ? hostname : "OpenWarcraft3",
                            mapname,
                            (unsigned)SV_LanPlayerCount(),
                            (unsigned)(ge ? ge->max_clients : MAX_CLIENTS),
                            speed,
-                           slots);
+                           slots,
+                           rejoin);
 }
 
 void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
@@ -267,4 +277,159 @@ bool SV_LobbyMapsReady(void) {
         }
     }
     return ready;
+}
+
+/* =========================================================================
+ * LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player that crashed, or whose PC died, keeps its
+ * slot for sv_rejoin_minutes while the game runs on. It comes back from the LAN list with the token it was given at
+ * begin; the game hears LOST, RETURNED and GONE through ge->PlayerConnection.
+ * ========================================================================= */
+
+static uint32_t SV_RejoinMinutes(void) {
+    int const minutes = Cvar_Integer("sv_rejoin_minutes", BZ_REJOIN_MINUTES);
+    return minutes > 0 ? (uint32_t)minutes : 0;
+}
+
+/* Game ids and tokens only have to be unguessable between friends on a LAN, not cryptographically: the wall clock,
+ * the process clock and an ASLR address seed splitmix64 (as xoshiro seeds itself). Zero means "none". */
+static uint64_t SV_RejoinRandom(void) {
+    static uint64_t state;
+    uint64_t z;
+    if (!state) state = ((uint64_t)time(NULL) << 32) ^ (uint64_t)clock() ^ (uint64_t)(uintptr_t)&state;
+    z = (state += 0x9e3779b97f4a7c15ull + svs.realtime);
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+    z ^= z >> 31;
+    return z ? z : 1;
+}
+
+/* A new game gets a new id and forgets every token; SV_Shutdown clears it to "no LAN game". */
+void SV_RejoinReset(bool new_game) {
+    memset(&svs.rejoin, 0, sizeof(svs.rejoin));
+    FOR_LOOP(i, MAX_PLAYERS) svs.rejoin.players[i].client = MAX_CLIENTS;
+    if (new_game) svs.rejoin.game = SV_RejoinRandom();
+}
+
+bool SV_RejoinRequested(cstring_t userinfo) {
+    char token[24];
+    return *SV_UserinfoValue(userinfo, "rejoin", token, sizeof(token)) != '\0';
+}
+
+/* The slot a rejoin may take: this game's id, a token the server handed out and the same player name must all match,
+ * and the slot must not have been given up. Returns the map player, or MAX_PLAYERS with *reason for the refusal. */
+uint32_t SV_RejoinFind(cstring_t userinfo, cstring_t *reason) {
+    char game[24], token[24];
+    UINAME name;
+    uint64_t want;
+
+    SV_UserinfoValue(userinfo, "game", game, sizeof(game));
+    SV_UserinfoValue(userinfo, "rejoin", token, sizeof(token));
+    SV_UserinfoName(userinfo, name, sizeof(name));
+    want = strtoull(token, NULL, 16);
+    *reason = "This game has ended.";
+    if (sv.state != ss_game || !svs.rejoin.game || strtoull(game, NULL, 16) != svs.rejoin.game) return MAX_PLAYERS;
+    *reason = "The host does not know this player in this game.";
+    FOR_LOOP(i, MAX_PLAYERS) {
+        rejoinSlot_t const *slot = &svs.rejoin.players[i];
+        if (!want || slot->token != want || strcmp(slot->name, name)) continue;
+        if (!slot->gone) return i;
+        *reason = "The host gave up your slot; the game went on without you.";
+    }
+    return MAX_PLAYERS;
+}
+
+void SV_RejoinRefuse(netadr_t const *from, uint32_t attempt, cstring_t reason) {
+    fprintf(stderr, "SV_Rejoin: refused %s: %s\n", NET_AdrToString(from), reason);
+    Netchan_OutOfBandPrint(NS_SERVER, *from, "client_reject %d %u\n%s", BZ_PROTOCOL_VERSION, (unsigned)attempt, reason);
+}
+
+/* A rejoining client_t holds the slot from its connect on, and the hold starts again: a rejoin that dies while loading
+ * gets the full time once more, but only the token's owner can keep the slot from being given up. */
+void SV_RejoinClaim(uint32_t player, uint32_t clientnum) {
+    rejoinSlot_t *slot = &svs.rejoin.players[player];
+    slot->client = clientnum;
+    slot->since = svs.realtime;
+}
+
+static void SV_RejoinGiveUp(uint32_t player) {
+    rejoinSlot_t *slot = &svs.rejoin.players[player];
+    uint32_t const clientnum = slot->client;
+
+    slot->client = MAX_CLIENTS; /* a rejoin still loading comes too late; SV_RejoinDrop must not hold the slot again */
+    slot->away = false;
+    slot->gone = true;
+    if (clientnum < MAX_CLIENTS) SV_DropClient(&svs.clients[clientnum]);
+    fprintf(stderr, "SV_Rejoin: player %u (%s) did not come back; the slot is given up\n", (unsigned)player, slot->name);
+    ge->PlayerConnection(player, PLAYER_CONNECTION_GONE, 0);
+}
+
+/* A remote player has begun: it gets (or, after a rejoin, gets again) this game's id and its token on the reliable
+ * stream, and the client keeps them in its user folder. */
+void SV_RejoinBegin(client_t *cl) {
+    uint32_t const player = cl->playernum;
+    rejoinSlot_t *slot;
+    sizeBuf_t *reliable;
+    char text[24];
+    bool returned;
+
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || cl->netchan.remote_address.type != NA_IP)
+        return;
+    slot = &svs.rejoin.players[player];
+    if (slot->gone) return;
+    returned = slot->away;
+    if (!slot->token) {
+        slot->token = SV_RejoinRandom();
+        slot->lobby_slot = cl->lobby_slot;
+        snprintf(slot->name, sizeof(slot->name), "%s", cl->name);
+    }
+    slot->client = (uint32_t)(cl - svs.clients);
+    slot->away = false;
+    reliable = Netchan_Reliable(&cl->netchan);
+    MSG_WriteByte(reliable, svc_rejoin);
+    snprintf(text, sizeof(text), "%016llx", (unsigned long long)svs.rejoin.game);
+    MSG_WriteString(reliable, text);
+    snprintf(text, sizeof(text), "%016llx", (unsigned long long)slot->token);
+    MSG_WriteString(reliable, text);
+    if (!returned) return;
+    fprintf(stderr, "SV_Rejoin: player %u (%s) rejoined\n", (unsigned)player, slot->name);
+    ge->PlayerConnection(player, PLAYER_CONNECTION_RETURNED, 0);
+}
+
+/* Called for every dropped client before its lobby assignment is cleared. A playing remote player's slot starts to wait
+ * (or, with sv_rejoin_minutes 0, is given up at once); a player that never began has no token and leaves for good. */
+void SV_RejoinDrop(client_t *cl) {
+    uint32_t const player = cl->playernum, clientnum = (uint32_t)(cl - svs.clients), minutes = SV_RejoinMinutes();
+    rejoinSlot_t *slot;
+
+    if (sv.state != ss_game || !svs.rejoin.game || player >= MAX_PLAYERS || cl->netchan.remote_address.type != NA_IP)
+        return;
+    slot = &svs.rejoin.players[player];
+    if (slot->gone) return;
+    if (!slot->token) {
+        SV_RejoinGiveUp(player);
+        return;
+    }
+    if (slot->client != clientnum) return; /* an older connection the rejoin already replaced */
+    slot->client = MAX_CLIENTS;
+    slot->since = svs.realtime;
+    if (slot->away) return; /* a rejoin that died while loading: the hold restarts, the others were told already */
+    slot->away = true;
+    if (!minutes) {
+        SV_RejoinGiveUp(player);
+        return;
+    }
+    fprintf(stderr, "SV_Rejoin: player %u (%s) lost connection; the slot is held for %u minutes\n", (unsigned)player,
+            slot->name, (unsigned)minutes);
+    ge->PlayerConnection(player, PLAYER_CONNECTION_LOST, minutes);
+}
+
+/* A slot nobody reclaimed within sv_rejoin_minutes is given up, and the map's own leave rules take over. */
+void SV_RejoinFrame(void) {
+    uint32_t const hold = SV_RejoinMinutes() * 60000u;
+
+    if (sv.state != ss_game || !svs.rejoin.game) return;
+    FOR_LOOP(i, MAX_PLAYERS) {
+        rejoinSlot_t const *slot = &svs.rejoin.players[i];
+        if (slot->away && svs.realtime - slot->since > hold) SV_RejoinGiveUp(i);
+    }
 }

@@ -199,7 +199,8 @@ static uint32_t const save_version = 16;
 /* Version 154 stores JASS rawcode integers big-endian, as scripts see them. */
 /* Version 155 persists both start-location priority tables. */
 /* Version 156 adds per-unit bounty, level and attribute gains to edict_t.runtime and the BlzPauseUnitEx count. */
-static uint32_t const save_version = 156;
+/* Version 157 adds playerScript_t.left: a LAN player whose slot was given up is LEFT to GetPlayerSlotState. */
+static uint32_t const save_version = 157;
 
 #endif
 

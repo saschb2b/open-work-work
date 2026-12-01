@@ -42,6 +42,8 @@ typedef struct {
     uint32_t maxPlayers;
     uint32_t speed;
     uint32_t slots;
+    char game[17];              /* a running game's id (LAN "game" key); empty for a lobby */
+    bool rejoin;                /* running, and this player holds a token for it (client/cl_rejoin.c) */
 } menuLanGame_t;
 
 /* The game's own updates as the main menu shows them (client/cl_update.c, docs/updates.md). */
