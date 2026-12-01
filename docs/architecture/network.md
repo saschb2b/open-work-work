@@ -340,8 +340,10 @@ rejected by the versioned handshake.
 | `common/net.h` | `netadr_t`, `netchan_t`, `NETSOURCE`, public API |
 | `common/main.c` | CLI parsing, `NET_Init`, mode selection |
 | `server/sv_init.c` | `SV_ClientConnect` (loopback slot), `SV_DirectConnect` (UDP slot) |
-| `server/sv_main.c` | `SV_ReadPackets` — OOB routing and per-slot dispatch |
-| `client/cl_main.c` | `CL_Connect`, `CL_ReadPackets` |
+| `server/sv_main.c` | `SV_ReadPackets` — OOB routing and per-slot dispatch; `SV_CheckTimeouts` |
+| `server/sv_lan.c` | LAN discovery (`info`), map transfer, rejoin slots and tokens |
+| `client/cl_main.c` | `CL_Connect`, `CL_ReadPackets`, the LAN list |
+| `client/cl_rejoin.c` | Rejoin tokens in `<home>/rejoin.txt`, the rejoin connect and its map check |
 
 ## See Also
 
@@ -526,6 +528,86 @@ lobby traffic.
 Measured on 2026-12-01: a 25.5 MB map moved between two processes on one laptop in about 25 s, and the copy was
 byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. `tools/lan_pair.py` runs the
 whole flow with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+
+## LAN rejoin (protocol 29)
+
+In the original game a LAN player whose game crashed, or whose PC died, was out for good. Here the game goes on
+without them and holds their slot, and they come back from the LAN list into their own slot with their units, gold
+and everything else the game kept running for them.
+
+**Identity.** When a remote (`NA_IP`) player first begins (`SV_Begin_f` -> `SV_RejoinBegin`), the server gives its
+map-player slot a random 64-bit token and sends `svc_rejoin` on the reliable stream: this game's id
+(`svs.rejoin.game`, new at every `SV_Map`) and the token, each as 16 lowercase hex digits, and the player's name as
+the host sanitized it (the name a rejoin must repeat). A rejoin gets the same again. The client keeps them in `<home>/rejoin.txt` (`client/cl_rejoin.c`): one tab-separated line per game with the
+game id, token, host address, the name it joined with and the map path, newest first, the last `BZ_REJOIN_KEEP` (8)
+games. Only the token's owner can take the slot: a connect needs this game's id, the token and the same player name.
+
+**Lost players.** `SV_CheckTimeouts` now covers games too: a playing (`cs_spawned`) UDP client that sent nothing for
+`BZ_GAME_TIMEOUT_MSEC` (20 s; it acknowledges ten snapshots a second) is dropped. A client still loading is never
+timed out (a big map keeps it busy). `SV_DropClient` calls `SV_RejoinDrop` before the lobby forgets the player, so a
+timeout and a `disconnect` (the window closed, Quit) both leave the slot waiting (`rejoinSlot_t.away`) for
+`sv_rejoin_minutes` (default 10, archived). The game hears `ge->PlayerConnection(player, PLAYER_CONNECTION_LOST,
+minutes)` after its usual `ClientDisconnect`. A guest lost before it ever began has no token and can never come
+back, so its slot is given up at once. The host's own loopback player and EOS players are never held.
+
+**Discovery.** `SV_LanInfo` keeps answering `info` for a running game and appends `\game\<id>\away\<n>` (n slots
+waiting). The client lists a running game only when `rejoin.txt` holds a token for that id; it then shows as "(in
+progress - rejoin)". Other running games are left out, like the original's LAN list, and a lobby entry whose game
+started without us drops off the list.
+
+**Rejoining.** Joining that entry sends the usual connect with
+`\name\<stored name>\game\<id>\rejoin\<token>` (`CL_RejoinUserinfo`). `SV_DirectConnect` hands every connect with a
+`rejoin` key to `SV_RejoinConnect`, before the address lookup:
+
+1. `SV_RejoinFind` checks the game id, the token and the name. A mismatch, or a slot already given up, is answered
+   `client_reject <protocol> <attempt>\n<reason>`; the client disconnects and the main menu's box shows the reason
+   (`cl_reject_reason`) instead of a 10-second timeout.
+2. A repeat of the same attempt only repeats the reply. Otherwise the player's old connection gives way: a live one
+   the host has not timed out yet is dropped (LOST), and any zombie at the same address is freed, so it cannot shadow
+   the new slot in `SV_FindClientByAddr`. When the restarted game got the old connection's port again, the old
+   connection is dropped without `svc_disconnect`, which the new game would take for its own.
+3. A new `client_t` gets the map player and lobby slot, a fresh netchan and `lastframe = -1`, and the slot is claimed
+   (`SV_RejoinClaim`). The hold starts again from the claim, so a rejoin that dies while loading gets the full time
+   once more, but only the token's owner can keep the slot from being given up.
+4. The client skips the lobby. On `client_connect` (`CL_RejoinSignon`) it sends `new` at once, or, when the map from
+   `rejoin.txt` is not here (another PC, a cleared folder), first fetches it with the `getmap`/`mapdata` transfer
+   above and sends `new` when the download is written (`CL_RejoinMapReady`).
+5. The ordinary signon follows: loading screen, configstrings, baselines, `begin`. `ClientBegin` rebuilds the HUD,
+   fog and dialogs for the player, `ge->PlayerConnection(..., RETURNED)` follows, and the first snapshot is full.
+
+**Given up.** `SV_RejoinFrame` (called from `SV_CheckTimeouts`) gives up a slot that waited longer than
+`sv_rejoin_minutes`; a rejoin still loading at that moment is dropped. `sv_rejoin_minutes 0` gives up at once, as the
+original did. The game hears `PLAYER_CONNECTION_GONE` once, and later rejoins are refused.
+
+**What the game does** (`G_PlayerConnection`, `games/warcraft-3/game/g_main.c`):
+
+| Report | What the players see | Game state |
+|---|---|---|
+| `LOST` | "X has lost the connection. Their slot is held for N minutes; they can rejoin from the Local Area Network game list." (a player already defeated or victorious: "X has left the game.") | The slot stays a playing slot. Units keep their orders and keep fighting; nothing is handed to allies; `GetPlayerSlotState` stays `PLAYER_SLOT_STATE_PLAYING`; no `EVENT_PLAYER_LEAVE` |
+| `RETURNED` | "X has rejoined the game." | The returning player's camera goes to its start location |
+| `GONE` | "X has left the game." | `playerScript_t.left`: `GetPlayerSlotState` says `PLAYER_SLOT_STATE_LEFT`, and `EVENT_PLAYER_LEAVE` runs the map's own leave rules (Blizzard.j melee shares units with allies or defeats the player; Footmen Frenzy and the like do their own thing) |
+
+Retail fires the leave event as soon as the connection is gone. Here it fires only when the slot is given up: a leave
+trigger usually removes the player's units or hands them out, which would leave nothing to come back to. A map that
+counts players by slot state sees a player who is away as still playing. `playerScript_t.left` is saved (save
+version 157).
+
+**Not covered.** A host crash ends the game for everyone (the host runs the simulation); a rejoin needs the host that
+started the game. Saved multiplayer games do not keep tokens: a loaded game starts a new game id. Internet (EOS)
+games do not hold slots. A player cannot rejoin from a different player name, and a token file lost with the user
+folder cannot be recovered.
+
+Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
+`server_net.rejoin_with_token_restores_slot_netchan_and_full_frame`,
+`server_net.rejoin_with_wrong_token_name_or_game_is_refused`,
+`server_net.rejoin_from_the_old_port_gets_no_disconnect_meant_for_the_old_game`,
+`server_net.unclaimed_slot_is_given_up_after_sv_rejoin_minutes`, `server_net.guest_lost_before_it_began_leaves_at_once`,
+`client_rejoin.*`, `client_session.lan_list_shows_running_games_only_as_rejoins`,
+`client_session.rejoin_refusal_disconnects_with_the_hosts_reason`,
+`client_session.rejoin_without_the_map_downloads_it_before_new` and
+`wc3_jass_map.lan_player_leaves_only_when_its_slot_is_given_up`. End to end, `tools/lan_pair.py --rejoin` kills the
+first guest with SIGKILL mid-game, checks that the host holds the slot, restarts the guest with the same user
+folder, rejoins through the LAN menu and checks that the guest controls its own units again.
 
 ## Player-stat deltas (protocol 14)
 

@@ -699,7 +699,9 @@ static void LAN_CopyGame(uiMapListItem_t *item, menuLanGame_t const *game, uint3
 
     path_changed = strcmp(item->path, path) != 0;
     snprintf(item->path, sizeof(item->path), "%s", path);
-    snprintf(item->name, sizeof(item->name), "%s", game->hostname[0] ? game->hostname : game->address);
+    /* A running game is only listed to a player who can rejoin it (client/cl_rejoin.c); the row says so. */
+    snprintf(item->name, sizeof(item->name), game->rejoin ? "%s (in progress - rejoin)" : "%s",
+             game->hostname[0] ? game->hostname : game->address);
     item->players = game->slots ? game->slots : game->maxPlayers;
     item->flags = index;
 
