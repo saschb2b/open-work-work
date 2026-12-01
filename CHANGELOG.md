@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Long spawn games keep going.** Footmen Frenzy-style maps no longer stop after about two thousand units, after
+  4,096 game-time waits or timers, or after 4,096 triggers, and units ordered in big waves walk to the right place.
+  The host's simulation is about twice as fast with thousands of units, and `wc3_frame_profile 10` shows where
+  each frame goes. `tools/make_stress_map.py` builds a stress map from your own copy of the game.
 - **Maps made with the Reforged World Editor load and play on your 1.29.2 data.** Footmen Frenzy Solo 1.7 now
   starts with its terrain, buildings, units and setup dialogs, and spawns, bounties and hero stats follow the map's
   script. Reforged frame UI, skins and the abilities and units only newer data has stay missing; the map's

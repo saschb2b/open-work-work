@@ -1846,6 +1846,7 @@ static void G_RunFrame(void) {
     level.framenum++;
     level.time = gi.GetTime();
 
+    G_PerfBeginFrame();
     G_StartScripts();
     G_UpdateTimeOfDay();
     G_RunTimers();
@@ -1861,8 +1862,10 @@ static void G_RunFrame(void) {
     G_DrainPausedResultEvents();
     G_BotRunFrame();
 
+    G_PerfMark(G_PERF_CLIENTS);
     G_RunClients();
 
+    G_PerfMark(G_PERF_ENTITIES);
     G_RunEntities();
 
     /* The client needs only this recipient-safe activity bit for the gamepad
@@ -1892,8 +1895,10 @@ static void G_RunFrame(void) {
     if (path_work_value)
         path_work_budget = atoi(path_work_value);
     path_work_budget = MAX(256, MIN(path_work_budget, 65536));
+    G_PerfMark(G_PERF_PATH);
     CM_ProcessPathJobs((uint32_t)path_work_budget);
 
+    G_PerfMark(G_PERF_UI);
     G_UpdateClientCommandCards();
 
     G_UpdateClientInfoPanels();
@@ -1908,10 +1913,14 @@ static void G_RunFrame(void) {
      * first; the overlay is emitted once that cinematic has returned to gameplay. */
     UI_FlushPendingGameResults();
 
+    G_PerfMark(G_PERF_COLLIDE);
     G_SolveCollisions();
+    G_PerfMark(G_PERF_FREES);
     G_RunDeferredFrees();
     G_RunConsumedItemFrees();
+    G_PerfMark(G_PERF_FOW);
     G_FowUpdate();
+    G_PerfMark(G_PERF_SELECT);
     G_UpdateClientSelections();
     G_FowSendDeltas();
     /* Optional live-map diagnostic: walk the player Hero, save, load, compare. */
@@ -1920,6 +1929,7 @@ static void G_RunFrame(void) {
      * contain any transient outgoing session request. */
     G_FlushScriptSave();
     G_FlushScoreTransition();
+    G_PerfEndFrame();
 }
 
 static cstring_t G_GetThemeValue(cstring_t filename) {
