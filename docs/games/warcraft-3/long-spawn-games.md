@@ -46,25 +46,23 @@ Measured with the stress map below on a Ryzen laptop, release build, host render
 
 ### Rendering
 
-Measured with the render bench below (standing units, 1280×720, release build, uncapped) on an Intel Core Ultra
-laptop's integrated graphics (Mesa 26, desktop GL; the GLES 3.0 build gives the same numbers).
+Measured with the render bench below (standing units, 1280×720, release build, uncapped, the server on its own
+thread) on an Intel Core Ultra laptop's integrated graphics (Mesa 26, desktop GL; the GLES 3.0 build gives the same
+numbers and picture).
 Draws are all renderer submissions per frame; renderer CPU is `r_profile`'s frame time, the GPU column its
 `r_profile 2` sample at 2,000 units.
 
 | Units on screen | FPS before → after | Draws | Renderer CPU (ms) |
 |---|---|---|---|
-| 500 | 88 → 263 | 2,383 → 183 | 9.8 → 3.4 |
-| 1,000 | 72 → 201 | 4,532 → 217 | 11.7 → 4.2 |
-| 2,000 | 31 → 122 | 8,806 → 232 | 23.3 → 6.0 (GPU 23 → 2.5) |
-| 2,000 walking (`--bench-walk`) | 13 → 50 | 8,841 → 215 | 28.0 → 6.8 |
-
-These runs are from before the server got its own thread: the walking crowd was then held back by its simulation tick
-(60 ms at 10 Hz) on the same core. With both changes, 2,000 units draw at 163 FPS standing and 144 walking.
+| 500 | 153 → 328 | 2,379 → 184 | 6.5 → 3.0 |
+| 1,000 | 83 → 250 | 4,531 → 205 | 12.1 → 4.0 |
+| 2,000 | 36 → 158 | 8,811 → 237 | 27.4 → 6.3 (GPU 21 → 2.5) |
+| 2,000 walking (`--bench-walk`) | 36 → 147 | 8,891 → 236 | 27.0 → 6.7 |
 
 | Problem | Before | Now |
 |---|---|---|
 | One draw per unit per geoset layer, each uploading a bone palette of up to 128 matrices | ~4 draws per unit; at 2,000 units 8,800 draws, and the GL driver took a quarter of the CPU | Units of one model draw as one instanced draw per geoset layer and texture; bone palettes go to a float texture ([instanced models](../../architecture/model-shader.md#instanced-models)) |
-| The alpha pass evaluated skeletons again beyond a 96-entry pose cache | 7 ms of alpha pass at 2,000 units | Blended layers draw from the pose the solid pass wrote: 0.5 ms |
+| The alpha pass evaluated skeletons again beyond a 96-entry pose cache | 9 ms of alpha pass at 2,000 units | Blended layers draw from the pose the solid pass wrote: 0.5 ms |
 | Every visible unit evaluated its skeleton, though waves spawned together play the same frames | 2,000 skeletons a frame; about 100-300 distinct samples | One evaluation per sample (model, frames, clock); units without billboarded bones share its palette, the others restore it and redo only those bones |
 | An animation event (footstep, sound) evaluated the whole skeleton, on screen or not | One skeleton per key crossing | Only the event node's chain of parents (`MDLX_BindNodeChains`); the position is the same, so sounds and splats are unchanged |
 | An event dispatch searched the sequence table twice per event key | Two searches per key per unit per frame | Two per unit per frame (`MDLX_EventSpan`) |
