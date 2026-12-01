@@ -330,12 +330,16 @@ void CM_FreeMapInfo(mapInfo_t *mapInfo) {
 #define CM_INVENTORY_ITEM_DISK_SIZE 8
 #define CM_MODIFIED_ABILITY_DISK_SIZE 12
 
+/* Header of war3map.doo / war3mapUnits.doo; `skins` says whether each placement stores a skin rawcode. */
 typedef struct {
     uint32_t version;
     uint32_t subversion;
     uint32_t count;
     bool tft;
+    bool skins;
 } cmPlacementHeader_t;
+
+#define CM_SKIN_GAME_VERSION 132 // w3i game version major*100+minor; 1.32 (Reforged) added placement skin rawcodes
 
 static bool CM_ReadPlacementHeader(handle_t file, cstring_t filename, cmPlacementHeader_t *header) {
     uint32_t magic;
@@ -366,6 +370,11 @@ static bool CM_ReadPlacementHeader(handle_t file, cstring_t filename, cmPlacemen
     }
     /* Version 13 is the Reforged placement format; sub-version controls several records. */
     header->tft = header->version >= CM_PLACEMENT_TFT_VERSION;
+    /* Reforged 1.32 added a skin rawcode after each placement's scale but kept version 8 / subversion 11, so only
+     * the w3i game version (format 28+, read before placements) tells the layouts apart. Reading 1.32+ files as
+     * TFT shifted every field by four bytes: the first drop-table count read as 0xffffffff and nothing spawned. */
+    header->skins = header->version >= 13 || (header->subversion >= 11 && world.info.fileFormat >= 28 &&
+                    world.info.gameVersionMajor * 100 + world.info.gameVersionMinor >= CM_SKIN_GAME_VERSION);
     return true;
 }
 
@@ -520,11 +529,11 @@ static void __attribute__((unused)) CM_ReadDoodads(handle_t archive) {
         SFileReadFile(file, &doodad->position, sizeof(vec3_t), NULL, NULL);
         SFileReadFile(file, &doodad->angle, sizeof(float), NULL, NULL);
         SFileReadFile(file, &doodad->scale, sizeof(vec3_t), NULL, NULL);
-        if (header.version >= 13) {
+        if (header.skins) {
             uint32_t skin_id;
             SFileReadFile(file, &skin_id, sizeof(skin_id), NULL, NULL);
-            SFileReadFile(file, &doodad->color, sizeof(doodad->color), NULL, NULL);
         }
+        if (header.version >= 13) SFileReadFile(file, &doodad->color, sizeof(doodad->color), NULL, NULL);
         SFileReadFile(file, &doodad->flags, sizeof(uint8_t), NULL, NULL);
         SFileReadFile(file, &doodad->treeLife, sizeof(uint8_t), NULL, NULL);
         if (header.tft) {
@@ -657,7 +666,7 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
     SFileReadFile(file, &unit->position, sizeof(vec3_t), NULL, NULL);
     SFileReadFile(file, &unit->angle, sizeof(float), NULL, NULL);
     SFileReadFile(file, &unit->scale, sizeof(vec3_t), NULL, NULL);
-    if (header->version >= 13) {
+    if (header->skins) {
         uint32_t skin_id;
         SFileReadFile(file, &skin_id, sizeof(skin_id), NULL, NULL);
     }
@@ -823,19 +832,22 @@ static bool CM_ReadObjectModification(handle_t file, unitModification_t *mod, bo
            CM_ReadExact(file, &terminator, 4);
 }
 
-static bool CM_ReadObjectHeader(handle_t file, unitData_t *object, uint32_t version,
-                                uint32_t *mod_count) {
-    if (!CM_ReadExact(file, &object->originalUnitID, 4) ||
-        !CM_ReadExact(file, &object->newUnitID, 4)) return false;
-    if (version == 3) {
-        uint32_t extra_words;
-        if (!CM_ReadExact(file, &extra_words, 4) ||
-            extra_words > SFileBytesRemaining(file) / 4 ||
-            extra_words > INT32_MAX / 4 ||
-            SFileSetFilePointer(file, (int32_t)(extra_words * 4), NULL, FILE_CURRENT) == SFILE_INVALID_POS)
-            return false;
+/* Read one modification set's records onto the object. Version 3 object data (Reforged 1.33+) stores an object's
+ * modifications as a set count, then per set a flag word and its own count; versions 1-2 have one implicit set. */
+static bool CM_ReadObjectModificationSet(handle_t file, unitData_t *object, bool extended) {
+    uint32_t count;
+    if (!CM_ReadExact(file, &count, 4) || count > SFileBytesRemaining(file) / (extended ? 21 : 13) ||
+        object->numbeOfModifications + count > UINT16_MAX) return false;
+    if (count == 0) return true;
+    unitModification_t *mods = MemAlloc((object->numbeOfModifications + count) * sizeof(*mods));
+    if (object->modifications)
+        memcpy(mods, object->modifications, object->numbeOfModifications * sizeof(*mods));
+    SAFE_DELETE(object->modifications, MemFree);
+    object->modifications = mods;
+    FOR_LOOP(j, count) {
+        if (!CM_ReadObjectModification(file, &mods[object->numbeOfModifications++], extended)) return false;
     }
-    return CM_ReadExact(file, mod_count, 4) && *mod_count <= UINT16_MAX;
+    return true;
 }
 
 static bool CM_ReadObjectOverrides(handle_t file, uint32_t version, bool extended,
@@ -848,16 +860,18 @@ static bool CM_ReadObjectOverrides(handle_t file, uint32_t version, bool extende
     *objects = MemAlloc(count * sizeof(**objects));
     FOR_LOOP(i, count) {
         unitData_t *object = &(*objects)[i];
-        uint32_t mod_count;
-        if (!CM_ReadObjectHeader(file, object, version, &mod_count) ||
-            mod_count > SFileBytesRemaining(file) / (extended ? 21 : 13)) return false;
+        uint32_t sets = 1, flag = 0;
+        if (!CM_ReadExact(file, &object->originalUnitID, 4) || !CM_ReadExact(file, &object->newUnitID, 4) ||
+            (version >= 3 && (!CM_ReadExact(file, &sets, 4) || sets > SFileBytesRemaining(file) / 8))) return false;
         (*num_objects)++;
-        if (mod_count == 0) continue;
-        object->modifications = MemAlloc(mod_count * sizeof(*object->modifications));
-        FOR_LOOP(j, mod_count) {
-            object->numbeOfModifications++;
-            if (!CM_ReadObjectModification(file, &object->modifications[j], extended))
-                return false;
+        FOR_LOOP(set, sets) {
+            if (version >= 3 && !CM_ReadExact(file, &flag, 4)) return false;
+            /* TODO: every set seen so far has flag 0; what other flags select is unknown, so their records are
+             * applied with the rest and reported instead of being dropped. */
+            if (flag) fprintf(stderr, "CM_ReadObjectData: %.4s set %u has flag 0x%x; applying its modifications\n",
+                              (char const *)(object->newUnitID ? &object->newUnitID : &object->originalUnitID),
+                              (unsigned)set, (unsigned)flag);
+            if (!CM_ReadObjectModificationSet(file, object, extended)) return false;
         }
     }
     return true;

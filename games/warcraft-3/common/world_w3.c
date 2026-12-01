@@ -175,11 +175,11 @@ static struct {
     cmW3Read_t read;
     cstring_t name;
 } const cm_w3_readers[] = {
+    { CM_ReadInfo, "info" }, /* first: its game version selects the placement layout */
     { CM_ReadPathMap, "pathing" },
     { CM_ReadHeightmap, "heightmap" },
     { CM_ReadDoodads, "doodads" },
     { CM_ReadUnitDoodads, "unit-doodads" },
-    { CM_ReadInfo, "info" },
     { CM_ReadWeather, "weather" },
     { CM_ReadUnits, "units" },
     { CM_ReadItems, "items" },
@@ -782,6 +782,73 @@ TEST(client_world, reads_reforged_doodads_and_units_with_distinct_skin_ids) {
         T_EQ(nd, 2u - truncated);
         T_EQ(nu, 2u - truncated);
     }
+}
+
+/* Reforged 1.32+ keeps doo version 8 / subversion 11 and adds a skin rawcode after the scale (Footmen Frenzy
+ * Solo 1.7, w3i game version 2.0.4). The same header from a 1.31 map has no skin, so the w3i game version decides. */
+TEST(client_world, reads_v8_placements_with_skins_only_for_1_32_maps) {
+    static uint32_t const versions[][2] = { { 1, 31 }, { 2, 0 } };
+    mapInfo_t const saved_info = world.info;
+    FOR_LOOP(v, 2) {
+        uint32_t const skin = v ? 4 : 0, dsize = 50 + skin, usize = 107 + skin;
+        uint8_t doodads[16 + 2 * 54 + 8] = { 'W','3','d','o', 8,0,0,0, 11,0,0,0, 2 };
+        uint8_t units[16 + 2 * 111] = { 'W','3','d','o', 8,0,0,0, 11,0,0,0, 2 };
+        for (unsigned i = 0; i < 2; i++) {
+            uint8_t *d = doodads + 16 + i * dsize, *u = units + 16 + i * usize;
+            memcpy(d, "LTlt", 4);
+            if (skin) memcpy(d + 36, "LTlt", 4);
+            d[36 + skin] = 2;
+            d[37 + skin] = 85;
+            W3_TestWriteLE32(d + 38 + skin, UINT32_MAX); /* drop table, zero item sets */
+            W3_TestWriteLE32(d + 46 + skin, 100 + i); /* editor ID */
+            memcpy(u, "hfoo", 4);
+            if (skin) memcpy(u + 36, "hfoo", 4);
+            u[36 + skin] = 1;
+            W3_TestWriteLE32(u + 37 + skin, 27); /* owner: 1.29+ Neutral Passive */
+            W3_TestWriteLE32(u + 43 + skin, 350); /* HP */
+            W3_TestWriteLE32(u + 51 + skin, UINT32_MAX); /* drop table */
+            W3_TestWriteLE32(u + 91 + skin, UINT32_MAX); /* no random unit data */
+            W3_TestWriteLE32(u + 103 + skin, 300 + i); /* editor ID */
+        }
+        handle_t archive = NULL;
+        cstring_t path = Test_TempPath(v ? "placements-v8-skins.mpq" : "placements-v8.mpq");
+        if (!SFileCreateArchive(path, 0, 16, &archive)) { T_ASSERT(false); return; }
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.doo", doodads, 16 + 2 * dsize + 8));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapUnits.doo", units, 16 + 2 * usize));
+        T_ASSERT(SFileCloseArchive(archive));
+        if (!SFileOpenArchive(path, 0, 0, &archive)) { T_ASSERT(false); return; }
+        doodad_t *saved = world.doodads;
+        world.doodads = NULL;
+        world.info.fileFormat = v ? 33 : 28;
+        world.info.gameVersionMajor = versions[v][0];
+        world.info.gameVersionMinor = versions[v][1];
+        CM_ReadDoodads(archive);
+        CM_ReadUnitDoodads(archive);
+        SFileCloseArchive(archive);
+        unsigned nd = 0, nu = 0;
+        while (world.doodads) {
+            doodad_t *d = world.doodads;
+            world.doodads = d->next;
+            if (d->doodID == MAKEFOURCC('h','f','o','o')) {
+                T_EQ(d->unitID, 301u - nu);
+                nu++;
+                T_EQ(d->player, 27);
+                T_EQ(d->hitPoints, 350);
+            } else {
+                T_EQ(d->doodID, MAKEFOURCC('L','T','l','t'));
+                T_EQ(d->unitID, 101u - nd);
+                nd++;
+                T_EQ(d->treeLife, 85);
+                T_EQ(d->flags, 2);
+            }
+            CM_W3FreeDoodadPlacement(d);
+            MemFree(d);
+        }
+        world.doodads = saved;
+        T_EQ(nd, 2u);
+        T_EQ(nu, 2u);
+    }
+    world.info = saved_info;
 }
 
 static size_t W3_TestVersionBlob(uint8_t *blob, size_t size) {
