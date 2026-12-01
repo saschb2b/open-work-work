@@ -55,7 +55,14 @@ static uint8_t upd_buf[UPD_CHUNK], upd_out[UPD_CHUNK]; /* the download thread un
 
 static uint16_t upd_le16(uint8_t const *p) { return (uint16_t)(p[0] | p[1] << 8); }
 static uint32_t upd_le32(uint8_t const *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
-static bool upd_join(string_t out, cstring_t a, cstring_t b) { return snprintf(out, MAX_PATHLEN, "%s%s%s", a, *a && *b ? "/" : "", b) < MAX_PATHLEN; }
+/* a/b into a PATHSTR; false when it does not fit. Not snprintf: MinGW's GCC inlines this into callers with
+ * 256-byte arguments and fails -Werror=format-truncation on a fit only the length check here proves. */
+static bool upd_join(string_t out, cstring_t a, cstring_t b) {
+    size_t const na = strlen(a), nb = strlen(b), sep = na && nb;
+    if (na + sep + nb >= MAX_PATHLEN) return false;
+    memmove(out, a, na), out[na] = '/', memmove(out + na + sep, b, nb), out[na + sep + nb] = '\0';
+    return true;
+}
 static bool upd_exists(cstring_t path) { struct stat st; return !stat(path, &st); }
 
 /* A release archive's entry as a path inside the install: '/' separated, no '.', '..', drive or absolute part,
