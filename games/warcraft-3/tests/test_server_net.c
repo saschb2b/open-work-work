@@ -2725,6 +2725,9 @@ static int start_game_with_udp_guest(unsigned short port, testPeer_t *peer) {
     drain_client_packets();
     peer_drain(sock, peer, NULL); /* client_connect: the game's netchan session */
     peer_send(sock, peer, port, "begin");
+    /* A running game: the host's own loopback client never sends begin in this harness, and a real start would hold
+     * until it had (SV_HoldForLoadingPlayers). */
+    sv.loading_released = true;
     SV_Frame(FRAMETIME);
     drain_client_packets();
     return sock;
