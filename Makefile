@@ -56,6 +56,14 @@ ifneq ($(MSAA),0)
 	CFLAGS += -DBZ_USE_MSAA
 endif
 
+# The release version the game reports and the updater compares (docs/updates.md): X.Y.Z when HEAD is exactly at a
+# tag vX.Y.Z (the release workflow passes it explicitly), else dev. A dev build never looks for updates.
+OWW_VERSION ?= $(or $(patsubst v%,%,$(shell git describe --tags --exact-match --match 'v[0-9]*' HEAD 2>/dev/null)),dev)
+ifneq ($(shell printf '%s' '$(OWW_VERSION)' | tr -d 'A-Za-z0-9.+-'),)
+	$(error OWW_VERSION may hold only letters, digits, '.', '+' and '-')
+endif
+VERSION_CFLAGS := -DBZ_VERSION=\"$(OWW_VERSION)\"
+
 ifeq ($(DIAG_OUTPUT),1)
 	CFLAGS += -DDIAG_OUTPUT
 endif
@@ -98,7 +106,7 @@ ifeq ($(OS),Windows_NT)
     RPATH     :=
     LIB_RPATH :=
     LDFLAGS   := -L$(LIB_DIR)
-	LIBS      := -lmingw32 -mwindows -lSDL2main -lSDL2 -lm -lepoxy -lopengl32 -lgdi32 -lws2_32 -lole32 -luuid
+	LIBS      := -lmingw32 -mwindows -lSDL2main -lSDL2 -lm -lepoxy -lopengl32 -lgdi32 -lws2_32 -lole32 -luuid -lwinhttp
 	NET_LIBS  := -lws2_32
 else
     UNAME_S := $(shell uname -s)

@@ -3,6 +3,7 @@
 #include "../client/client.h"
 #include "server_api.h"
 #include "common/wc3data.h"
+#include "../client/cl_update.h"
 
 #include <SDL2/SDL.h>
 #ifdef __ANDROID__
@@ -330,6 +331,7 @@ static unsigned short Sys_GamePort(void) {
 }
 
 void Sys_Quit(void) {
+    CL_UpdateRelaunchIfAsked(); /* the updater's Restart now: returns only when the game could not start again */
     Sys_Exit(0);
 }
 
@@ -644,11 +646,14 @@ int main(int argc, string_t argv[]) {
     PATHSTR discovered_data_dir = { 0 };
 #endif
 
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "-version")) return printf("%s\n", BZ_VERSION), 0;
     fprintf(stderr,
-            "\nOpenWarcraft3\n"
+            "\nOpen Work Work %s\n"
             "Platform: %s\n"
             "Architecture: %s\n"
             "Byte ordering: %s\n\n",
+            BZ_VERSION,
             BZ_PLATFORM,
             BZ_ARCH,
             BZ_BYTE_ORDER);
@@ -658,6 +663,7 @@ int main(int argc, string_t argv[]) {
 #endif
     Sys_ResolveShareDirectory();
     Sys_ResolveHomeDirectory();
+    CL_UpdateStartup(argv); /* a release downloaded last time goes in before anything is loaded (docs/updates.md) */
     Com_Init(argc, (cstring_t *)argv);
 
 #ifdef __EMSCRIPTEN__

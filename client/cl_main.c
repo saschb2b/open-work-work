@@ -18,6 +18,7 @@
 #include <arpa/inet.h>
 #endif
 #include "client.h"
+#include "cl_update.h"
 #include "cl_control_groups.h"
 #include "cl_input_local.h"
 #include "../common/video_modes.h"
@@ -1378,7 +1379,7 @@ void CL_InitRenderer(void) {
 void CL_Init(void) {
     videoMode_t mode;
 
-    CON_printf("OpenWarcraft3 v0.1");
+    CON_printf("Open Work Work %s", BZ_VERSION);
     fprintf(stderr, "Console initialized.\n");
 
     Cmd_AddCommand("vid_apply", CL_VideoApply_f);
@@ -1389,6 +1390,7 @@ void CL_Init(void) {
     S_Init();
     CL_MusicInit();
     CL_MovieInit();
+    CL_UpdateInit();
 
     /* Initialize UI library */
     menu = M_GetAPI((menuImport_t) {
@@ -1439,6 +1441,7 @@ void CL_Init(void) {
         .PlayMusic = CL_MusicPlayMenu,
         .StopMusic = CL_MusicStopMenu,
         .PlayMovie = CL_PlayMovie,
+        .UpdateStatus = CL_UpdateStatus,
     });
     
     cl_menu_life = CL_MENU_SUSPENDED;
@@ -1855,6 +1858,7 @@ TEST(client_session, udp_connect_request_is_resent_until_answered) {
 /* Quitting (the window closed, Alt+F4, "quit") tells the server too, as Q2's CL_Quit_f does: a LAN guest that quit
  * from the host's lobby used to keep its slot until the host's lobby timeout. */
 void CL_Shutdown(void) {
+    CL_UpdateShutdown();
     CL_SendDisconnect();
     cls.state = ca_disconnected;
     Sys_UpdateLoadingPresentation(false, 1.0f, true);
