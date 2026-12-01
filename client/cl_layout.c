@@ -223,6 +223,19 @@ bool SCR_LayoutContextValue(uint32_t stat, float *value) {
         *value = cl.loading_progress;
         return true;
     }
+    if (stat >= UI_STAT_LOADING_PLAYER_PROGRESS && stat < UI_STAT_LOADING_PLAYER_PROGRESS + 16) {
+        /* "player:percent" pairs from the server; a player not listed has not reported yet. */
+        unsigned const player = stat - UI_STAT_LOADING_PLAYER_PROGRESS;
+        cstring_t text = cl.configstrings[CS_LOADING_PROGRESS];
+        unsigned number, percent;
+        int read = 0;
+        *value = 0.0f;
+        while (text && sscanf(text, "%u:%u%n", &number, &percent, &read) == 2) {
+            if (number == player) *value = MIN(percent, 100u) / 100.0f;
+            text += read;
+        }
+        return true;
+    }
     if (stat == UI_STAT_SELECTION_TIMED_STATUS) {
         *value = cl.playerstate.stats[UI_PLAYERSTAT_SELECTION_TIMED_STATUS] / (float)USHRT_MAX;
         return true;
@@ -281,7 +294,7 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
         return text;
     }
     if (frame->stat == UI_STAT_LOADING_STATUS_TEXT)
-        return CL_LoadingShowsAlternateText(SDL_GetTicks()) && frame->tooltip && *frame->tooltip
+        return (cl.loading_waiting || cl.loading_alternate) && frame->tooltip && *frame->tooltip
             ? frame->tooltip : frame->text ? frame->text : "";
     if (frame->stat == UI_STAT_SELECTION_HEALTH_TEXT) {
         snprintf(text, sizeof(text), "%u / %u",

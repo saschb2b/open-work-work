@@ -314,6 +314,20 @@ TEST(server_net, multiplayer_start_waits_until_every_player_has_loaded) {
     SV_Shutdown(); NET_Shutdown();
 }
 
+/* Everyone's loading screen fills each player's row from CS_LOADING_PROGRESS. */
+TEST(server_net, loading_progress_lists_every_player) {
+    loading_gate_two_players();
+    svs.clients[0].playernum = 0;
+    svs.clients[1].playernum = 1;
+    svs.clients[1].loading_percent = 40;
+    SV_PublishLoadingProgress();
+    T_STREQ(sv.configstrings[CS_LOADING_PROGRESS], "0:100 1:40");
+    svs.clients[1].state = cs_spawned;
+    SV_PublishLoadingProgress();
+    T_STREQ(sv.configstrings[CS_LOADING_PROGRESS], "0:100 1:100");
+    SV_Shutdown(); NET_Shutdown();
+}
+
 TEST(server_net, multiplayer_start_gives_up_on_a_player_stuck_loading) {
     loading_gate_two_players();
     test_client_stubs_set_cvar("sv_load_wait_ms", "2000");

@@ -7,9 +7,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 ## Unreleased
 
 - **Multiplayer games start for everyone at once.** Whoever finishes loading first waits on the loading screen,
-  which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. It used to start as soon as
-  the first player had loaded, while the others were still loading. A player stuck loading for five minutes is left
-  behind.
+  which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. Each player's row on the
+  loading screen fills as that player loads. It used to start as soon as the first player had loaded, while the
+  others were still loading. A player stuck loading for five minutes is left behind.
 - **The game updates itself, so a LAN group stays on one version.** A release looks for a newer one when it starts
   and offers it in the main menu, in Warcraft III's own dialog, with mouse, keyboard or controller (a Steam Deck in
   Game Mode needs no keyboard). Yes downloads it, checks it against the release's SHA-256 and puts it in place at

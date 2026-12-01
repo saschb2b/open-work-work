@@ -155,6 +155,7 @@ void CL_RestartRefresh(void) {
     world_loaded = false;
     begin_sent = false;
     cl.loading_waiting = false;
+    cl.loading_alternate = false;
     cl.loading_ready_time = 0;
     cl.refresh_prepped = false;
 }

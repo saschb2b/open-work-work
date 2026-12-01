@@ -42,6 +42,19 @@ static uint32_t loading_humans(mapInfo_t const *info) {
 
 static cstring_t loading_text(mapInfo_t const *info, cstring_t text) { return text && *text ? G_MapString(info, text) : " "; }
 
+/* The row's ready highlight (Loading.fdf: a half-transparent green SHADE) becomes a bar that fills with that
+ * player's loading progress and stays full once they are in (CS_LOADING_PROGRESS, UI_STAT_LOADING_PLAYER_PROGRESS).
+ * Green team colour is the solid green the highlight was authored with. */
+static void loading_progress_bar(frameDef_t *bar, uint32_t player, bool computer) {
+    if (!bar || player >= 16) return;
+    /* A computer player has nothing to load: its row is ready from the start, as in the original. */
+    bar->Type = computer ? FT_TEXTURE : FT_SIMPLESTATUSBAR;
+    bar->Stat = computer ? 0 : UI_STAT_LOADING_PLAYER_PROGRESS + player;
+    UI_SetTexture(bar, "ReplaceableTextures\\TeamColor\\TeamColor06.blp", false);
+    bar->Color = (color32_t){ 255, 255, 255, 128 };
+    UI_SetHidden(bar, false);
+}
+
 /* Repeat native rows using their authored stride; only participating lobby slots enter this list. */
 static void loading_players(mapInfo_t const *info) {
     frameDef_t *pane = hud.loading.LoadingMeleePlayerContainer;
@@ -60,6 +73,8 @@ static void loading_players(mapInfo_t const *info) {
         UI_SetPoint(row, FRAMEPOINT_TOPLEFT, pane, FRAMEPOINT_LEFT, (n / rows) * pane->Width, (rows * 0.5f - n % rows) * row->Height);
         UI_SetText(slot->LoadingPlayerSlotName, "%s", loading_text(info, player->playerName));
         UI_SetText(slot->LoadingPlayerSlotRace, "%s", UI_GetString(loadrace[player->playerRace]));
+        loading_progress_bar(slot->LoadingPlayerSlotReadyHighlight, (uint32_t)i,
+                             player->playerType == kPlayerTypeComputer);
         UI_SetHidden(row, false);
         n++;
     }

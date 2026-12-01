@@ -92,6 +92,7 @@ struct client {
     UINAME name;
     PATHSTR map_ready_path;       // lobby map this client confirmed with "mapready" (matching the host's CRC-32)
     uint32_t map_percent;         // last map download progress the client reported, for the lobby announcements
+    uint32_t loading_percent;     // last game loading progress the client reported (CS_LOADING_PROGRESS)
 };
 
 extern struct server_static {
@@ -193,6 +194,7 @@ void SV_AcknowledgeFrames(client_t *client);
 void SV_ResetDeltaBase(client_t *client);
 void SV_SetPaused(bool paused);
 bool SV_HoldForLoadingPlayers(void);
+void SV_PublishLoadingProgress(void);
 bool SV_HasExternalControl(void);
 bool SV_NeedsFrame(void);
 bool SV_RequestMap(cstring_t map);

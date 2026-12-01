@@ -89,7 +89,33 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     }
     cl->state = cs_spawned;
     cl->lastframe = (uint32_t)-1;
+    cl->loading_percent = 100;
     ge->ClientBegin(cl->edict);
+    SV_PublishLoadingProgress();
+}
+
+/* "loading <percent>": the client's map loading progress, shown on every player's loading screen. */
+static void SV_Loading_f(client_t *cl, int argc, cstring_t *argv) {
+    int const percent = argc > 1 ? atoi(argv[1]) : 0;
+    if (cl->state != cs_connected || percent < 0 || percent > 100 || (uint32_t)percent == cl->loading_percent) return;
+    cl->loading_percent = (uint32_t)percent;
+    SV_PublishLoadingProgress();
+}
+
+/* Every loading player's progress in one configstring, "player:percent" pairs; a loaded player is at 100. */
+void SV_PublishLoadingProgress(void) {
+    char text[MAX_PLAYERS * 8] = "";
+    size_t used = 0;
+    if (sv.state != ss_game || sv.loading_released) return;
+    FOR_LOOP(i, svs.num_clients) {
+        client_t *client = &svs.clients[i];
+        if ((client->state != cs_connected && client->state != cs_spawned) || used >= sizeof(text)) continue;
+        used += (size_t)snprintf(text + used, sizeof(text) - used, "%s%u:%u", used ? " " : "",
+                                 (unsigned)SV_ClientPlayerNumber(client),
+                                 (unsigned)(client->state == cs_spawned ? 100 : client->loading_percent));
+    }
+    if (strcmp(sv.configstrings[CS_LOADING_PROGRESS], text))
+        SV_SetConfigString(CS_LOADING_PROGRESS, text, (uint32_t)strlen(text) + 1);
 }
 
 /* The client could not decode a snapshot because it does not hold its delta base (Q2 sends -1 as its last frame).
@@ -179,6 +205,7 @@ ucmd_t ucmds[] = {
     { "lobby_say", SV_LobbySayClient_f },
     { "mapready", SV_MapReady_f },
     { "mapprogress", SV_MapProgress_f },
+    { "loading", SV_Loading_f },
     { NULL }
 };
 

@@ -73,6 +73,7 @@ struct frame {
 struct client_state {
     bool refresh_prepped;
     bool loading_waiting;     /* media ready; begin waits for a fresh acknowledgement */
+    bool loading_alternate;   /* loading done, waiting for a key or the others: the status shows its tooltip */
     uint32_t loading_ready_time;
     sizeBuf_t loading;        /* compressed loading-screen chunks; released after decode or disconnect */
     float loading_progress;   /* client-owned normalized loading progress [0,1] */

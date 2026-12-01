@@ -554,10 +554,23 @@ static void CL_UICvarRegister(cstring_t name, cstring_t default_value, uint32_t 
 }
 
 void CL_SetLoadingProgress(float progress) {
+    static int reported = -1;
+    int percent;
+    char command[32];
     if (progress < 0.0f) progress = 0.0f;
     if (progress > 1.0f) progress = 1.0f;
+    if (cl.loading_progress <= 0.0f) reported = -1; /* a new map starts again from zero */
     if (progress <= cl.loading_progress) return;
     cl.loading_progress = progress;
+    /* The other players' loading screens show this player's bar filling (CS_LOADING_PROGRESS), in 10% steps;
+     * begin reports the rest. */
+    percent = (int)(progress * 10.0f) * 10;
+    if (percent != reported && percent < 100 && cls.state == ca_connected) {
+        reported = percent;
+        snprintf(command, sizeof(command), "loading %d", percent);
+        MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
+        MSG_WriteString(&cls.netchan.message, command);
+    }
     SCR_UpdateLoadingPlaque();
 }
 
