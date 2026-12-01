@@ -91,6 +91,7 @@ void SV_Begin_f(client_t *cl, int argc, cstring_t *argv) {
     cl->lastframe = (uint32_t)-1;
     cl->loading_percent = 100;
     ge->ClientBegin(cl->edict);
+    SV_RejoinBegin(cl);
     SV_PublishLoadingProgress();
 }
 

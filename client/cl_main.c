@@ -141,6 +141,7 @@ static void CL_LANRefreshServers(void);
 static uint32_t CL_LANNumServers(void);
 static bool CL_LANServer(uint32_t index, menuLanGame_t *out);
 static void CL_LANConnectServer(uint32_t index);
+static void CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t const *rejoin);
 static refExport_t *CL_UIGetRenderer(void);
 /* This uses the same deferred, map-aware path as an in-game named load. */
 static void CL_UI_LoadSavedGame(cstring_t name) {
@@ -476,6 +477,7 @@ static bool CL_LANServer(uint32_t index, menuLanGame_t *out) {
 
 static void CL_LANConnectServer(uint32_t index) {
     menuLanGame_t *game;
+    clRejoin_t rejoin;
     unsigned short port = (unsigned short)Cvar_Integer("game_port", PORT_SERVER);
 
     if (index >= cl_num_lan_servers) {
@@ -483,6 +485,11 @@ static void CL_LANConnectServer(uint32_t index) {
     }
     game = &cl_lan_servers[index];
     Cvar_Set("connect", game->address);
+    /* A running game is only listed with a token for it (CL_AddLANServer); joining it is a rejoin. */
+    if (game->rejoin && CL_RejoinFind(game->game, &rejoin)) {
+        CL_ConnectRejoin(game->address, port, &rejoin);
+        return;
+    }
     CL_Connect(game->address, port);
 }
 
@@ -506,20 +513,35 @@ static void CL_OnlineLeave(void) {
     Online_Leave();
 }
 
+/* A LAN host answered "info". A lobby is listed for everyone. A running game ("game" key, protocol 29) is listed only
+ * when this player holds a token for it (client/cl_rejoin.c), as a rejoin: like the original, nobody else can join a
+ * game in progress. */
 static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     menuLanGame_t *game;
-    char value[128];
+    char value[128], id[sizeof(((menuLanGame_t *)0)->game)];
     cstring_t address;
+    bool running, rejoin;
 
     if (!from || !info) {
         return;
     }
     address = NET_AdrToString(from);
+    CL_InfoValue(info, "game", id, sizeof(id));
+    running = id[0] != '\0';
+    rejoin = running && CL_RejoinFind(id, NULL);
     FOR_LOOP(i, cl_num_lan_servers) {
         if (!strcmp(cl_lan_servers[i].address, address)) {
             game = &cl_lan_servers[i];
+            if (running && !rejoin) { /* its lobby started without us: it leaves the list */
+                memmove(game, game + 1, (cl_num_lan_servers - i - 1) * sizeof(*game));
+                cl_num_lan_servers--;
+                return;
+            }
             goto update;
         }
+    }
+    if (running && !rejoin) {
+        return;
     }
     if (cl_num_lan_servers >= CL_MAX_LAN_SERVERS) {
         fprintf(stderr, "CL_AddLANServer: ignoring %s, LAN server list is full\n", address);
@@ -530,6 +552,8 @@ static void CL_AddLANServer(netadr_t const *from, cstring_t info) {
     snprintf(game->address, sizeof(game->address), "%s", address);
 
 update:
+    snprintf(game->game, sizeof(game->game), "%s", running ? id : "");
+    game->rejoin = rejoin;
     CL_InfoValue(info, "hostname", game->hostname, sizeof(game->hostname));
     CL_InfoValue(info, "mapname", game->mapname, sizeof(game->mapname));
     CL_InfoValue(info, "players", value, sizeof(value));
@@ -1510,6 +1534,15 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
         if (from->type == NA_IP) CL_AddLANServer(from, info ? info + 1 : "");
         return;
     }
+    /* The host refused this connect (a rejoin it does not accept): say why instead of timing out. */
+    if (!strcmp(command, "client_reject")) {
+        if (protocol != BZ_PROTOCOL_VERSION || cls.state != ca_connecting || attempt != cl_connect_attempt ||
+            !NET_CompareAdr(from, &cls.netchan.remote_address)) return;
+        info = strchr(payload, '\n');
+        Cvar_Set("cl_reject_reason", info && info[1] ? info + 1 : "The host refused the connection.");
+        CL_Disconnect(Cvar_String("cl_reject_reason", ""), true);
+        return;
+    }
     if (strcmp(command, "client_connect")) {
         return;
     }
@@ -1525,11 +1558,10 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
      * must not be retained or rebound after a same-map save/load. */
     CL_ClearState();
     CL_RestartRefresh();
-    MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
-    MSG_WriteString(&cls.netchan.message, "new");
     if (cls.state < ca_connected) {
         cls.state = ca_connected;
     }
+    CL_RejoinSignon(); /* "new", or for a rejoin without the map: the download first */
 }
 
 #ifdef BZ_TESTS
@@ -1663,6 +1695,110 @@ TEST(client_session, lan_discovery_survives_leaving_online_but_foreign_host_pack
 }
 #endif
 
+#ifdef BZ_TESTS
+static void CL_TestLanInfo(netadr_t const *from, cstring_t info) {
+    uint8_t bytes[256]; sizeBuf_t message;
+    SZ_Init(&message, bytes, sizeof(bytes));
+    MSG_WriteLong(&message, -1);
+    MSG_WriteString(&message, info);
+    CL_ReadPacketMessage(from, &message, message.cursize);
+}
+
+/* Like the original LAN list, a game in progress is not joinable, so it is not listed; a player holding a token for
+ * it (client/cl_rejoin.c) sees it as a rejoin. A lobby that starts without us leaves the list. */
+TEST(client_session, lan_list_shows_running_games_only_as_rejoins) {
+    struct client_static old_cls = cls;
+    uint32_t old_count = cl_num_lan_servers;
+    menuLanGame_t *saved = malloc(sizeof(cl_lan_servers));
+    netadr_t a = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28100) }, b = a;
+    clRejoin_t entry = { .game = "00000000000000aa", .token = "00000000000000bb", .host = "127.0.0.1:28100",
+                         .name = "Dave", .map = "Maps\\Test.w3m" };
+    PATHSTR old_home;
+    T_NOT_NULL(saved); if (!saved) return;
+    memcpy(saved, cl_lan_servers, sizeof(cl_lan_servers));
+    strlcpy(old_home, FS_HomePath(), sizeof(old_home));
+    FS_SetHomeDirectory(Test_TempPath("lan-rejoin-home"));
+    CL_RejoinStore(&entry);
+    cl_num_lan_servers = 0;
+    cls.state = ca_disconnected;
+    b.port = htons(28101);
+    CL_TestLanInfo(&a, "info\n\\hostname\\Lobby\\mapname\\Test.w3m");
+    CL_TestLanInfo(&b, "info\n\\hostname\\Stranger\\mapname\\Test.w3m\\game\\00000000000000cc\\away\\1");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].hostname, "Lobby"); T_ASSERT(!cl_lan_servers[0].rejoin);
+    CL_TestLanInfo(&a, "info\n\\hostname\\Lobby\\mapname\\Test.w3m\\game\\00000000000000dd\\away\\0");
+    T_EQ(cl_num_lan_servers, 0); /* our lobby started without us */
+    CL_TestLanInfo(&b, "info\n\\hostname\\Ours\\mapname\\Test.w3m\\game\\00000000000000aa\\away\\1");
+    T_EQ(cl_num_lan_servers, 1); T_STREQ(cl_lan_servers[0].hostname, "Ours");
+    T_ASSERT(cl_lan_servers[0].rejoin); T_STREQ(cl_lan_servers[0].game, "00000000000000aa");
+    FS_SetHomeDirectory(old_home);
+    cls = old_cls; cl_num_lan_servers = old_count;
+    memcpy(cl_lan_servers, saved, sizeof(cl_lan_servers)); free(saved);
+}
+
+/* A refused rejoin ends the connect at once and keeps the host's reason for the menu; a reject for another attempt,
+ * or from another host, is ignored. */
+TEST(client_session, rejoin_refusal_disconnects_with_the_hosts_reason) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    uint32_t const old_attempt = cl_connect_attempt;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    netadr_t host = { .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28102) }, other = host;
+    uint8_t bytes[256]; sizeBuf_t msg;
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestRegisterMap;
+    other.port = htons(28103);
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    cls.netchan.remote_address = host; cls.state = ca_connecting; cl_connect_attempt = 42;
+    Cvar_Set("cl_reject_reason", "");
+    SZ_Init(&msg, bytes, sizeof(bytes)); MSG_WriteLong(&msg, -1);
+    MSG_WriteString(&msg, "client_reject " BZ_XSTR(BZ_PROTOCOL_VERSION) " 41\nnot this attempt");
+    CL_ConnectionlessPacket(&host, &msg);
+    T_EQ(cls.state, ca_connecting);
+    SZ_Init(&msg, bytes, sizeof(bytes)); MSG_WriteLong(&msg, -1);
+    MSG_WriteString(&msg, "client_reject " BZ_XSTR(BZ_PROTOCOL_VERSION) " 42\nThis game has ended.");
+    CL_ConnectionlessPacket(&other, &msg);
+    T_EQ(cls.state, ca_connecting);
+    CL_ConnectionlessPacket(&host, &msg);
+    T_EQ(cls.state, ca_disconnected);
+    T_STREQ(Cvar_String("cl_reject_reason", ""), "This game has ended.");
+    Cvar_Set("cl_reject_reason", "");
+    re.RegisterMap = old_register_map; cl_connect_attempt = old_attempt;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+/* A rejoin whose map is not here asks for it (getmap) before it asks for the game; "new" follows the download. With
+ * the map here, it asks for the game at once, like an ordinary join. */
+TEST(client_session, rejoin_without_the_map_downloads_it_before_new) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    clRejoin_t entry = { .game = "00000000000000aa", .token = "00000000000000bb", .name = "Eve",
+                         .map = "Maps\\Download\\NotHere.w3x" };
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    cls.netchan.remote_address = (netadr_t){ .type = NA_IP, .ip = {127, 0, 0, 1}, .port = htons(28104) };
+    cls.state = ca_connected;
+    NET_ConfigSource(NS_CLIENT, true);
+    CL_RejoinSelect(&entry);
+    CL_RejoinSignon();
+    T_EQ(cls.netchan.message.cursize, 0); /* no "new" yet: the map comes first */
+    CL_RejoinMapReady();
+    cls.netchan.message.readcount = 0;
+    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+    T_STREQ(MSG_ReadString2(&cls.netchan.message), "new");
+    SZ_Clear(&cls.netchan.message);
+    CL_RejoinMapReady(); /* once */
+    T_EQ(cls.netchan.message.cursize, 0);
+    CL_MapTransferReset();
+    CL_RejoinSelect(NULL);
+    CL_RejoinSignon();
+    cls.netchan.message.readcount = 0;
+    T_EQ(MSG_ReadByte(&cls.netchan.message), clc_stringcmd);
+    T_STREQ(MSG_ReadString2(&cls.netchan.message), "new");
+    NET_ConfigSource(NS_CLIENT, false);
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+#endif
+
 /* Read all available server packets from the network buffer and dispatch each
  * message type to the appropriate CL_Parse* handler in cl_parse.c. */
 void CL_ReadPackets(void) {
@@ -1746,12 +1882,13 @@ static void CL_SanitizeUserinfoValue(cstring_t in, string_t out, uint32_t out_si
 
 static void CL_SendConnectRequest(netadr_t address) {
     UINAME name;
+    char userinfo[256];
     CL_SanitizeUserinfoValue(Cvar_String("name", "Player"), name, sizeof(name));
+    CL_RejoinUserinfo(name[0] ? name : "Player", userinfo, sizeof(userinfo));
     if (address.type == NA_IP)
-        Netchan_OutOfBandPrint(NS_CLIENT, address, "connect %d %u\n\\name\\%s", BZ_PROTOCOL_VERSION,
-                              cl_connect_attempt, name[0] ? name : "Player");
+        Netchan_OutOfBandPrint(NS_CLIENT, address, "connect %d %u\n%s", BZ_PROTOCOL_VERSION, cl_connect_attempt, userinfo);
     else
-        Netchan_OutOfBandPrint(NS_CLIENT, address, "connect %d\n\\name\\%s", BZ_PROTOCOL_VERSION, name[0] ? name : "Player");
+        Netchan_OutOfBandPrint(NS_CLIENT, address, "connect %d\n%s", BZ_PROTOCOL_VERSION, userinfo);
 }
 
 /* A connect request is one datagram. Over UDP and EOS it is sent again every second until the host answers: a lost
@@ -1767,9 +1904,11 @@ static void CL_ResendConnect(void) {
     }
 }
 
-void CL_Connect(cstring_t host, unsigned short port) {
+/* Connect to a host; rejoin names the running game this player takes its slot back in (NULL: an ordinary join). */
+static void CL_ConnectRejoin(cstring_t host, unsigned short port, clRejoin_t const *rejoin) {
     netadr_t adr;
 
+    CL_RejoinSelect(rejoin);
     if (!NET_StringToAdr(host, port, &adr)) {
         fprintf(stderr, "CL_Connect: bad server address \"%s\"\n", host);
         return;
@@ -1802,7 +1941,11 @@ void CL_Connect(cstring_t host, unsigned short port) {
     if (adr.type == NA_LOOPBACK)
         fprintf(stderr, "CL_Connect: connecting to local server via loopback\n");
     else
-        fprintf(stderr, "CL_Connect: connecting to %s\n", NET_AdrToString(&adr));
+        fprintf(stderr, "CL_Connect: %s %s\n", rejoin ? "rejoining the game at" : "connecting to", NET_AdrToString(&adr));
+}
+
+void CL_Connect(cstring_t host, unsigned short port) {
+    CL_ConnectRejoin(host, port, NULL);
 }
 
 #ifdef BZ_TESTS

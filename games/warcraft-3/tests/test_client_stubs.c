@@ -272,6 +272,8 @@ bool CL_EntityOverlayAllHeld(void) { return false; }
 
 /* LAN map transfer: the stubbed client never has a lobby map to fetch, and the stubbed server reads no files. */
 void CL_MapTransferLobby(cstring_t map_path) { (void)map_path; }
+/* cl_rejoin.c keeps tokens in the user folder; these suites only need the message consumed. */
+void CL_ParseRejoin(sizeBuf_t *msg) { UINAME text; FOR_LOOP(i, 3) MSG_ReadStringN(msg, text, sizeof(text)); }
 handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
     (void)filename;
     if (size) *size = 0;

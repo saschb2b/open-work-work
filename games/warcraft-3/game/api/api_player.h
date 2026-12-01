@@ -137,7 +137,7 @@ uint32_t GetPlayerSlotState(jass_t *j) {
     gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
     int32_t state = 0;
 
-    if (client && client->jass.removed) {
+    if (client && (client->jass.removed || client->jass.left)) {
         state = 2;
     } else if (client && client->mapplayer &&
         (client->mapplayer->playerType == kPlayerTypeHuman ||

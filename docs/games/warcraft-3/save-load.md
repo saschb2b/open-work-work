@@ -1346,6 +1346,11 @@ Native version 155 and browser version 15 save the counted allied and enemy
 start-location priorities for each location. The regression
 `wc3_save.allied_and_enemy_start_priorities_round_trip` restores both tables.
 
+Native version 157 and browser version 17 add `playerScript_t.left`: a LAN player whose slot was given up after a
+lost connection ([LAN rejoin](../../architecture/network.md#lan-rejoin-protocol-29)) stays `PLAYER_SLOT_STATE_LEFT`
+after a load. Rejoin tokens are not saved: a loaded game is a new game id. Regression:
+`wc3_save.lan_player_left_state_round_trips`.
+
 Native version 154, browser version 14, and JASS snapshot version 11 store JASS
 rawcodes as big-endian integers. JASS integers in globals and hashtables carry
 no rawcode type marker, so older values cannot be converted independently of

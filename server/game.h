@@ -285,6 +285,13 @@ typedef enum {
     GAME_CHECKPOINT_SCRIPT_RESTORED,
 } gameCheckpointPhase_t;
 
+/* Where a remote player's connection stands mid-game; the server reports each change through PlayerConnection. */
+typedef enum {
+    PLAYER_CONNECTION_LOST,     /* dropped or timed out; the slot waits for a rejoin, the game keeps running */
+    PLAYER_CONNECTION_RETURNED, /* the same player rejoined with its token and has begun again */
+    PLAYER_CONNECTION_GONE,     /* nobody reclaimed the slot in time (or rejoin is off): the player has left */
+} playerConnection_t;
+
 struct game_export {
     void (*Init)(void);
     void (*Shutdown)(void);
@@ -308,6 +315,10 @@ struct game_export {
     void (*ClientBegin)(edict_t *ent);
     /* Quake 2 ClientDisconnect: a client that completed ClientBegin has left; release what it owned. */
     void (*ClientDisconnect)(edict_t *ent);
+    /* A LAN player's connection during a game (server/sv_lan.c, docs/architecture/network.md "LAN rejoin"). LOST
+     * follows ClientDisconnect when the slot is held for hold_minutes; RETURNED follows the rejoined client's
+     * ClientBegin; GONE gives the slot up for good, so the map's own leave rules apply. */
+    void (*PlayerConnection)(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes);
     bool (*CanSeeEntity)(uint32_t player, edict_t const *ent);
     /* Cheap predicate, called for each visible candidate to preserve it under saturation. */
     bool (*IsSnapshotPriorityEntity)(uint32_t player, edict_t const *ent);

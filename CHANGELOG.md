@@ -10,6 +10,14 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. Each player's row on the
   loading screen fills as that player loads. It used to start as soon as the first player had loaded, while the
   others were still loading. A player stuck loading for five minutes is left behind.
+- **A LAN player whose game crashes can come back.** When a player's game crashes, their PC dies or they quit by
+  mistake, the others keep playing and see that the player lost the connection. The host holds the slot for 10
+  minutes (`sv_rejoin_minutes`; 0 gives it up at once, as the original did). The player starts the game again,
+  finds the running game in the Local Area Network list marked "in progress - rejoin" and joins it straight into
+  their own slot, with their units, gold and buildings and the camera at their base; a missing map is downloaded
+  first. Only that player can take the slot back. If nobody comes back in time, the player has left: the map's own
+  leave rules apply. A host crash still ends the game. This changes the network protocol to 29, so LAN players need
+  the same version, and saves from earlier builds no longer load (save version 157).
 - **The game updates itself, so a LAN group stays on one version.** A release looks for a newer one when it starts
   and offers it in the main menu, in Warcraft III's own dialog, with mouse, keyboard or controller (a Steam Deck in
   Game Mode needs no keyboard). Yes downloads it, checks it against the release's SHA-256 and puts it in place at

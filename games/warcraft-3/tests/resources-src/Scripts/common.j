@@ -410,6 +410,7 @@ globals
     constant integer CAMERA_MARGIN_BOTTOM = 3
     constant playerevent     EVENT_PLAYER_VICTORY       = ConvertPlayerEvent(14)
     constant playerevent     EVENT_PLAYER_DEFEAT        = ConvertPlayerEvent(13)
+    constant playerevent     EVENT_PLAYER_LEAVE         = ConvertPlayerEvent(15)
     constant playerevent     EVENT_PLAYER_END_CINEMATIC = ConvertPlayerEvent(17)
     constant playerunitevent EVENT_PLAYER_UNIT_DEATH   = ConvertPlayerUnitEvent(20)
     constant playerunitevent EVENT_PLAYER_UNIT_SELECTED = ConvertPlayerUnitEvent(24)

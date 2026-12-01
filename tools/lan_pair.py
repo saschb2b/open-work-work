@@ -11,6 +11,12 @@ until every guest has the map, starts the game, waits until every player has spa
 each instance under build/lan/<time>/. Every instance gets a fresh, private user folder (config, maps, saves), so
 your own settings are never touched.
 
+With --rejoin the first guest's game is then killed (SIGKILL: no disconnect, like a crash or a dead PC). The run
+checks that the host holds its slot while the game goes on, restarts the guest with the same user folder, rejoins
+through the LAN list (LAN, Join) and checks that the guest is back in its own slot and controls its own units again
+(a host cheat, "unit health", answers only for a selected unit the guest may control). See docs/architecture/
+network.md, "LAN rejoin".
+
 Instances are driven through com_cmdfile (menu clicks need OWW_UI_TEST=1) and checked through their logs.
   native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
   wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
@@ -27,6 +33,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -54,8 +61,11 @@ class Instance:
         self.rdir = f"Games/oww-lan-{name}" if self.remote else ""
 
     # -- process
-    def start(self, data_maps: Path | None = None) -> None:
-        engine = ["-tft", *WINDOW, "+set", "name", self.name]
+    def start(self, data_maps: Path | None = None, fresh: bool = True, extra: list[str] | None = None) -> None:
+        """fresh=False keeps the user folder (rejoin tokens, downloaded maps) of an earlier start."""
+        engine = ["-tft", *WINDOW, "+set", "name", self.name, *(extra or [])]
+        if not fresh and (self.dir / "log.txt").exists():
+            os.replace(self.dir / "log.txt", self.dir / f"log-{int(time.time())}.txt")
         if self.name != "Host" and self.args.slow_guest:
             engine += ["+set", "cl_loading_wait", "1"]  # finished loading, waits for continue_loading
         if self.kind == "native":
@@ -69,7 +79,7 @@ class Instance:
                                          stderr=subprocess.STDOUT, start_new_session=True)
         elif self.kind == "wine":
             prefix = Path(self.args.wine_prefix).expanduser()
-            for roaming in prefix.glob("drive_c/users/*/AppData/Roaming/warcraft-3"):
+            for roaming in prefix.glob("drive_c/users/*/AppData/Roaming/warcraft-3") if fresh else []:
                 shutil.rmtree(roaming)  # a fresh user folder: no maps, no config from earlier runs
             env = {**os.environ, "WINEPREFIX": str(prefix), "WINEDEBUG": "-all", "OWW_UI_TEST": "1"}
             exe = Path(self.args.win_dir).expanduser() / "openwarcraft3.exe"
@@ -80,13 +90,27 @@ class Instance:
         else:
             g = f"$HOME/{self.rdir}"
             engine_args = " ".join(shlex.quote(a) for a in engine)
-            script = (f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; rm -rf {g}; mkdir -p {g}/xdg; "
+            wipe = f"rm -rf {g}; " if fresh else f"mv {g}/log.txt {g}/log-$(date +%s).txt 2>/dev/null; "
+            script = (f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; {wipe}mkdir -p {g}/xdg; "
                       f"systemd-run --user --unit=oww-lan-{self.name} --collect -p WorkingDirectory={g} "
                       f"-E XDG_DATA_HOME={g}/xdg -E XDG_RUNTIME_DIR=/run/user/$(id -u) -E WAYLAND_DISPLAY=wayland-0 "
                       f"-E SDL_VIDEODRIVER=wayland -E OWW_UI_TEST=1 sh -c "
                       + shlex.quote(f"exec {self.args.ssh_bin} -data {self.args.ssh_data} {engine_args} "
                                     f"+set com_cmdfile {g}/cmd > {g}/log.txt 2>&1"))
             self.ssh(script)
+
+    def kill(self) -> None:
+        """End the game the way a crash does: SIGKILL, so it sends nothing to the host."""
+        if self.remote:
+            self.ssh(f"systemctl --user kill -s SIGKILL oww-lan-{self.name}; sleep 1; "
+                     f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; true")
+        elif getattr(self, "proc", None) and self.proc.poll() is None:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+            self.proc.wait(timeout=10)
+        if self.kind == "wine":
+            subprocess.run([str(Path(self.args.wine).with_name("wineserver")), "-k"],
+                           env={**os.environ, "WINEPREFIX": str(Path(self.args.wine_prefix).expanduser())},
+                           capture_output=True)
 
     def stop(self) -> None:
         try:
@@ -140,10 +164,10 @@ class Instance:
             time.sleep(1)
         return False
 
-    def screenshot(self, out: Path, label: str = "") -> Path | None:
+    def screenshot(self, out: Path, suffix: str = "") -> Path | None:
         self.command("screenshot")
         time.sleep(3)
-        target = out / f"{self.name}{label}.jpg"
+        target = out / f"{self.name}{suffix}.jpg"
         if self.remote:
             subprocess.run(["scp", "-q", f"{self.remote}:{self.rdir}/screenshots/shot0000.jpg", str(target)])
         else:
@@ -151,6 +175,58 @@ class Instance:
             if shots:
                 shutil.copy(shots[-1], target)
         return target if target.exists() else None
+
+
+def controls_units(host: Instance, guest: Instance) -> bool:
+    """The guest selects one of its idle workers and asks the host to heal what it selected; the host answers (in its
+    own log) only for selected units this player may control."""
+    done = host.log().count("WC3: health updated for ")
+    guest.command("cmd idleworker")
+    time.sleep(1)
+    guest.command("cmd unit health")
+    end = time.time() + 15
+    while time.time() < end:
+        if host.log().count("WC3: health updated for ") > done:
+            return True
+        time.sleep(1)
+    return False
+
+
+def rejoin(host: Instance, guest: Instance, run_dir: Path, check, drop_map: str = "") -> None:
+    """Kill the guest's game mid-game, restart it with the same user folder and rejoin through the LAN list. With
+    drop_map the guest's downloaded copy of that map is deleted first, so the rejoin has to fetch it again."""
+    player = re.findall(rf'G_ClientBegin: .* player=(\d+) .* name="{re.escape(guest.name)}"', host.log())
+    check(f"{guest.name} controls its units before the crash", controls_units(host, guest))
+    guest.kill()
+    t_kill = time.time()
+    check(f"host holds {guest.name}'s slot after the crash",
+          host.wait(rf"SV_Rejoin: player \d+ \({re.escape(guest.name)}\) lost connection", 45))
+    print(f"     the host noticed after {time.time() - t_kill:.0f} s")
+    print(f"     screenshot {host.name} while {guest.name} is away: {host.screenshot(run_dir, '-while-away') or 'none'}")
+    if drop_map:
+        if guest.kind != "native":
+            print("     (--rejoin-without-map needs a native guest; the map stays)")
+        else:
+            (guest.dir / "home/warcraft-3/Maps/Download" / drop_map).unlink(missing_ok=True)
+    guest.start(fresh=False)
+    check(f"{guest.name} restarted at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
+    guest.click("LocalAreaNetworkButton")
+    time.sleep(4)
+    guest.click("JoinButton")
+    check(f"{guest.name} rejoined from the LAN list", guest.wait(r"CL_Connect: rejoining the game at", 20))
+    if drop_map and guest.kind == "native":
+        check(f"{guest.name} fetched the map again before rejoining",
+              guest.wait(r"CL_MapTransfer: received ", 120) and "is not here; downloading it" in guest.log())
+    check(f"host took {guest.name} back into its slot",
+          host.wait(rf"SV_Rejoin: player \d+ \({re.escape(guest.name)}\) rejoined", 120))
+    check(f"{guest.name} entered the game again", guest.wait(r"CL_SendBegin: sending begin", 60))
+    again = re.findall(rf'G_ClientBegin: .* player=(\d+) .* name="{re.escape(guest.name)}"', host.log())
+    check(f"{guest.name} is back as player {player[0] if player else '?'}",
+          bool(player) and len(again) >= 2 and again[-1] == player[0])
+    time.sleep(5)
+    check(f"{guest.name} controls its units again", controls_units(host, guest))
+    for inst in (host, guest):
+        print(f"     screenshot {inst.name} after the rejoin: {inst.screenshot(run_dir, '-after-rejoin') or 'none'}")
 
 
 def main() -> int:
@@ -166,6 +242,10 @@ def main() -> int:
     ap.add_argument("--keep", action="store_true", help="leave the game running at the end")
     ap.add_argument("--slow-guest", type=float, default=0, metavar="SECONDS",
                     help="guests hold their finished loading screen this long; the host must wait for them")
+    ap.add_argument("--rejoin", action="store_true",
+                    help="kill the first guest mid-game, restart it and rejoin through the LAN list")
+    ap.add_argument("--rejoin-without-map", action="store_true",
+                    help="with --rejoin: delete the native guest's downloaded map first, so the rejoin fetches it")
     args = ap.parse_args()
     if not args.guest:
         args.guest = ["native"]
@@ -185,7 +265,7 @@ def main() -> int:
         return ok
 
     try:
-        host.start(lan_map)
+        host.start(lan_map, extra=["+set", "sv_cheats", "1"] if args.rejoin or args.rejoin_without_map else None)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
         host.command("menu_lan_select 0", "menu_lan_open")
@@ -234,6 +314,8 @@ def main() -> int:
         for inst in [host, *guests]:
             shot = inst.screenshot(run_dir)
             print(f"     screenshot {inst.name}: {shot or 'none'}")
+        if args.rejoin or args.rejoin_without_map:
+            rejoin(host, guests[0], run_dir, check, lan_map.name if args.rejoin_without_map else "")
     finally:
         if not args.keep:
             for inst in [*guests, host]:

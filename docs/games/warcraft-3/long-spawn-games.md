@@ -20,7 +20,9 @@ These come from community measurements and engine notes. Blizzard never publishe
   ([GHost++](https://github.com/Shiox/ghostpp), [W3GS_START_LAG](https://bnetdocs.org/packet/519/w3gs-start-lag)).
 
 This engine is server-authoritative, not lockstep: a slow guest drops frames without stopping the others. The host
-runs the whole simulation, so its costs and its hard limits decide how long a game can go.
+runs the whole simulation, so its costs and its hard limits decide how long a game can go. A guest whose game crashes
+mid-game can come back: the host holds the slot and the player rejoins from the LAN list
+([LAN rejoin](../../architecture/network.md#lan-rejoin-protocol-29)).
 
 ## What changed
 

@@ -108,6 +108,7 @@ static void CL_MapXferFinish(void) {
     free(cl_mapxfer.data);
     cl_mapxfer.data = NULL;
     cl_mapxfer.active = false;
+    CL_RejoinMapReady(); /* a rejoin waits for the map before it asks for the game */
 }
 
 /* Handles a "mapdata" packet; returns false for every other connectionless packet. */
