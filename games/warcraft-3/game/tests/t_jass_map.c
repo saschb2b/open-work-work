@@ -223,6 +223,53 @@ TEST(wc3_jass_map, bare_return_ends_at_line_break) {
         "endfunction\n"));
 }
 
+/* A real global initialized from an integer literal is still a real, and integer == real compares the numbers:
+ * the Missiles library's `exitwhen i == Missiles_SWEET_SPOT` (constant real ... = 100) looped forever. */
+TEST(wc3_jass_map, integer_equals_real_global_initialized_from_integer) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  constant real SPOT = 100\n"
+        "  real half = 2\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == SPOT or i > 200\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call BJassAssert(i == 100, \"integer never equalled the real 100\")\n"
+        "  call BJassAssert(5 / half == 2.5, \"real global from an integer literal divided as an integer\")\n"
+        "  call BJassAssert(SPOT != 99, \"integer != real\")\n"
+        "endfunction\n"));
+}
+
+/* Retail ends a thread that runs past its op limit and the map plays on. Footmen Frenzy's name parser never leaves
+ * its loop on its own; asserting on the iteration limit aborted the game. Both the coroutine path (trigger actions)
+ * and the synchronous path (global initializers, conditions) end the thread with a runtime error. */
+TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
+    T_ASSERT(run_test_jass_error(
+        "function main takes nothing returns nothing\n"
+        "  local integer x = 50\n"
+        "  loop\n"
+        "    exitwhen x > 50\n"
+        "    set x = 49\n"
+        "    set x = x + 1\n"
+        "  endloop\n"
+        "endfunction\n", "loop iteration limit reached; thread ended like retail's op limit"));
+    T_ASSERT(run_test_jass_error(
+        "function main takes nothing returns nothing\n"
+        "endfunction\n"
+        "function Spin takes nothing returns integer\n"
+        "  loop\n"
+        "    exitwhen false\n"
+        "  endloop\n"
+        "  return 1\n"
+        "endfunction\n"
+        "globals\n"
+        "  integer spun = Spin()\n"
+        "endglobals\n", "loop iteration limit reached; thread ended like retail's op limit"));
+}
+
 /* DotA's compiled script is CR-only and glues )then / if( the way Vexorian does. */
 TEST(wc3_jass_map, minified_constant_function) {
     T_ASSERT(run_test_jass(

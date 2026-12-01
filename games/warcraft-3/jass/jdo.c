@@ -19,7 +19,8 @@
 #define JASS_UNM       "-"
 #define JASS_COMMA     ","
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
-#define INF_LOOP_PROTECTION 1000000  /* map scripts can have large but legitimate loops */
+#define INF_LOOP_PROTECTION 1000000  /* iterations; map scripts can have large but legitimate loops */
+#define JASS_LOOP_LIMIT_ERROR "loop iteration limit reached; thread ended like retail's op limit"
 #define BZ_JASS_SNAPSHOT_VERSION 11 // format version; v10 persists event type and filter unit, v11 big-endian rawcodes
 #define BZ_JASS_SNAPSHOT_MAX_COUNT (1u << 20) // records; bounds allocations and list walks from corrupt snapshots
 #define BZ_JASS_SNAPSHOT_MAX_STRING (1u << 20) // bytes; bounds strings from corrupt snapshots
@@ -108,8 +109,11 @@ typedef struct {
     token_t * (*parse)(wordExtractor_t *p);
 } jassSyntax_t;
 
+#define JASS_DELIMITERS ",;()[]+-/*=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
+
 static const jassSyntax_t jass_syntax[] = {
-    [JASS_MODE_JASS] = { ",;()[]+-/*=<>!", JASS_ParseTokens },
+    [JASS_MODE_JASS] = { JASS_DELIMITERS, JASS_ParseTokens },
+    [JASS_MODE_JASS_MISSING] = { JASS_DELIMITERS, JASS_ParseTokens },
 };
 
 
@@ -150,6 +154,7 @@ static jassType_t const *find_type(jass_t const *j, cstring_t name);
 static jassType_t const *get_base_type(jassType_t const *type);
 static jassVar_t *ensure_array_value(jass_t *j, jassVar_t *dest, uint32_t index);
 static void jass_discard(jass_t *j, uint32_t count);
+static float jass_numbervalue(jassVar_t const *var);
 
 /* =========================================================================
  * Host interface
@@ -258,7 +263,13 @@ static bool var_eq(jassVar_t const *a, jassVar_t const *b) {
             return false;
         }
     }
-    if (jass_getvarbasetype(a) != jass_getvarbasetype(b)) return false;
+    if (jass_getvarbasetype(a) != jass_getvarbasetype(b)) {
+        /* JASS promotes an integer compared with a real. Treating them as unequal kept the Missiles library's
+         * `exitwhen i == Missiles_SWEET_SPOT` (a constant real) from ever ending, spawning dummies forever. */
+        bool const an = jass_getvarbasetype(a) == jasstype_integer || jass_getvarbasetype(a) == jasstype_real;
+        bool const bn = jass_getvarbasetype(b) == jasstype_integer || jass_getvarbasetype(b) == jasstype_real;
+        return an && bn && jass_numbervalue(a) == jass_numbervalue(b);
+    }
     switch (jass_getvarbasetype(a)) {
         case jasstype_integer: return !memcmp(a->value, b->value, sizeof(int32_t));
         case jasstype_real: return !memcmp(a->value, b->value, sizeof(float));
@@ -922,9 +933,9 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
         if (!token) {
             if (frame->type == JASS_FRAME_LOOP) {
                 frame->pc = frame->body;
-                /* Keep the increment outside assert: NDEBUG used to remove it together with the diagnostic check. */
-                frame->loop_count++;
-                assert(frame->loop_count <= INF_LOOP_PROTECTION);
+                /* Retail ends a thread that runs past its op limit and the map plays on; Footmen Frenzy's name
+                 * parser never leaves its loop otherwise. An assert here aborted the whole game. */
+                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
             } else {
                 jass_coroutine_popframe(co);
             }
@@ -2278,7 +2289,10 @@ TOKENFUNC(LOOP) {
                 }
             }
         }
-        assert(i < INF_LOOP_PROTECTION);
+        if (i >= INF_LOOP_PROTECTION) {
+            jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
+            return;
+        }
     }
 }
 
@@ -2423,6 +2437,26 @@ static void jass_evalprogram(jass_t *j, token_t const *program) {
     root->sync_rterror_jmp_set = false;
 }
 
+/* Unlink the top-level declarations this VM already has. A newer API description (Reforged's common.j) then adds
+ * what the data set's own Scripts\common.j lacks without shadowing it: the two number some constants differently. */
+static token_t *jass_dropdeclared(jass_t const *j, token_t *program) {
+    token_t * *link = &program;
+    while (*link) {
+        token_t *t = *link;
+        bool const known = (t->type == TT_TYPEDEF && find_type(j, t->primary)) ||
+                           (t->type == TT_GLOBAL && find_global(j, t->secondary)) ||
+                           (t->type == TT_FUNCTION && find_function(j, t->primary));
+        if (!known) {
+            link = &t->next;
+            continue;
+        }
+        *link = t->next;
+        t->next = NULL;
+        JASS_FreeTokens(t);
+    }
+    return program;
+}
+
 bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
     if (!buffer) {
         /* Missing mapscript used to SIGSEGV in jass_remove_comments(NULL). */
@@ -2446,6 +2480,7 @@ bool jass_dobuffer_ex(jass_t *j, string_t buffer, JASSMODE mode) {
         snprintf(root->rterror_message, sizeof(root->rterror_message), "parse error");
         return false;
     }
+    if (mode == JASS_MODE_JASS_MISSING) program = jass_dropdeclared(j, program);
     jassprogram_t *owned = JASSALLOC(jassprogram_t);
     owned->tokens = program;
     ADD_TO_LIST(owned, jass_root(j)->programs);

@@ -44,6 +44,7 @@ uint32_t jass_rawcode_swap(uint32_t value);
 
 typedef enum {
     JASS_MODE_JASS   = 0,
+    JASS_MODE_JASS_MISSING, /* JASS that declares only the types, globals and functions the VM lacks */
 } JASSMODE;
 
 /* Forward-declared; the game module defines playerState_s. */
