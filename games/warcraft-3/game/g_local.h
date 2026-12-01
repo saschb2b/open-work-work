@@ -3746,6 +3746,7 @@ edict_t *G_SpawnAbilityEffectTarget(uint32_t ability_id, wc3EffectType_t type, u
 edict_t *G_SpawnStatusEffectTarget(uint32_t status_id, edict_t *target, cstring_t attach_point);
 void G_DestroyStatusEffectTarget(uint32_t status_id, edict_t *target);
 void G_DestroyEffect(edict_t *effect);
+void G_ReclaimFinishedEffects(void);
 uint32_t G_AbilityLightningId(uint32_t ability_id, uint32_t index);
 gLightning_t *G_LightningAdd(lightningAddParams_t const *params);
 bool G_LightningValid(gLightning_t const *effect);
@@ -4618,6 +4619,8 @@ extern struct level_locals level;
 /* Records that every unit, splash missile or item owns (food ledger, artillery, item): one per edict at most, so
  * they can never run out before edicts do. 2048 food records stopped spawn maps after about two thousand units. */
 #define PER_ENTITY_POOL_CAP MAX_ENTITIES
+/* Edicts left when G_Spawn starts reclaiming finished special effects (g_effects.c). */
+#define G_EDICT_RECLAIM_HEADROOM 1024
 void G_PoolsReset(void);
 void G_PoolsReportPeaks(void);
 /* " name=live/cap" for each record pool at least a quarter full (wc3_frame_profile). */
