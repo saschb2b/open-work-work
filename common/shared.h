@@ -306,6 +306,8 @@ enum {
     CS_SCENE_FOG = 13,
     /* Generic scene water tint: "r g b a" as normalized floats. Empty means neutral white. */
     CS_SCENE_WATER_COLOR = 14,
+    /* Loading progress of every player in a multiplayer start: "player:percent" pairs, e.g. "0:100 1:45". */
+    CS_LOADING_PROGRESS = 15,
     CS_MAXCLIENTS = 30,
     CS_MAPCHECKSUM = 31,        // for catching cheater maps
     CS_MODELS = 32,
@@ -580,6 +582,7 @@ typedef enum {
     /* uiFrame_t.stat is NFT_BYTE on the wire. Keep generic special bindings
      * inside the reserved high-byte range and below 251 so the established
      * selection/context bindings retain their values. */
+    UI_STAT_LOADING_PLAYER_PROGRESS = 231, /* 231..246: loading progress of player 0..15 (CS_LOADING_PROGRESS) */
     UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor */
     UI_STAT_LOADING_STATUS_TEXT = 248, /* text while busy, tooltip text while awaiting acknowledgement */
     UI_STAT_LOADING_PROGRESS = 249, /* client-local normalized resource registration progress */

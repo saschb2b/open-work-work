@@ -314,7 +314,19 @@ void SCR_UpdateScreen(uint32_t msec) {
     no_refresh_elapsed = 0; no_refresh_frames = 0;
 
     if (cls.disable_screen) {
-        if (SDL_GetTicks() - cls.disable_screen > 120000) {
+        static uint32_t waiting_repaint;
+        uint32_t const now = SDL_GetTicks();
+        /* Finished loading and waiting for the others (or a key): the plaque must show it, and must not give up
+         * on the 2-minute guard while a slow player is still loading. Repaint it twice a second. */
+        cl.loading_alternate = CL_LoadingShowsAlternateText(now);
+        if (cl.loading_alternate) {
+            if (now - waiting_repaint >= 500) {
+                waiting_repaint = now;
+                SCR_UpdateLoadingPlaque();
+            }
+            return;
+        }
+        if (now - cls.disable_screen > 120000) {
             cls.disable_screen = 0;
             fprintf(stderr, "Loading plaque timed out.\n");
         }
@@ -2875,6 +2887,17 @@ TEST(client_layout, health_fraction_gradient_follows_portrait_colour) {
 
 /* Exercise transport decoding and actual renderer fraction binding together.
  * Deliberately leave the world snapshot missing: these are HUD-only values. */
+TEST(client_layout, loading_rows_read_each_players_progress) {
+    PATHSTR saved;
+    float value = -1.0f;
+    strlcpy(saved, cl.configstrings[CS_LOADING_PROGRESS], sizeof(saved));
+    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], "0:100 3:40", sizeof(saved));
+    T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 3, &value)); T_FEQ(value, 0.4f, 0.0001f);
+    T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 0, &value)); T_FEQ(value, 1.0f, 0.0001f);
+    T_ASSERT(SCR_LayoutContextValue(UI_STAT_LOADING_PLAYER_PROGRESS + 7, &value)); T_FEQ(value, 0.0f, 0.0001f);
+    strlcpy(cl.configstrings[CS_LOADING_PROGRESS], saved, sizeof(saved));
+}
+
 TEST(client_layout, hero_statusbars_decode_out_of_view_vitals_and_mana_pool_changes) {
     uint32_t const number = 17;
     __typeof__(cl.ui_entity_stats[number]) const saved = cl.ui_entity_stats[number];

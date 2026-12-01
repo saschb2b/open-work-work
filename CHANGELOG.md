@@ -12,6 +12,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   (13 to 50 while they all walk, where the simulation is now the limit). Units look the same: team colours,
   transparent parts, fog of war, selection circles and shadows. `tools/make_stress_map.py --bench 2000` builds the
   scene used to measure it.
+- **Multiplayer games start for everyone at once.** Whoever finishes loading first waits on the loading screen,
+  which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. Each player's row on the
+  loading screen fills as that player loads. It used to start as soon as the first player had loaded, while the
+  others were still loading. A player stuck loading for five minutes is left behind.
 - **A LAN player whose game crashes can come back.** When a player's game crashes, their PC dies or they quit by
   mistake, the others keep playing and see that the player lost the connection. The host holds the slot for 10
   minutes (`sv_rejoin_minutes`; 0 gives it up at once, as the original did). The player starts the game again,
