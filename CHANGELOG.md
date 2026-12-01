@@ -12,6 +12,7 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   from 36 to 147 while they all walk. Units look the same: team colours, transparent parts, fog of war, selection
   circles and shadows.
   `tools/make_stress_map.py --bench 2000` builds the scene used to measure it.
+- **The README compares Open Work Work with the original game**, feature by feature, including where it does less.
 - **The host's game runs on its own CPU core.** When you host or play alone, the simulation now runs beside the
   drawing instead of taking turns with it, so a big battle no longer makes the picture stutter ten times a second.
   With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of

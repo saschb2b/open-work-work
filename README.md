@@ -1,8 +1,8 @@
 # Open Work Work
 
 Open Work Work is an open-source reimplementation of the Warcraft III engine in C. It plays **Reign of Chaos** and
-**The Frozen Throne** (campaigns, skirmish and LAN) from your own copy of the game, on Linux, Windows, the Steam
-Deck and other handhelds.
+**The Frozen Throne** (campaigns, skirmish, custom maps and LAN) from your own copy of the game, on Linux, Windows,
+the Steam Deck and other handhelds.
 
 [![CI](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -16,13 +16,42 @@ No game data ships with it: the engine reads the original MPQ archives from a Wa
 Open Work Work is not affiliated with Blizzard Entertainment. It is a Warcraft III–only fork of
 [OpenRealm](https://github.com/corepunch/open-realm), whose authors wrote the engine.
 
+## Compared with the original
+
+The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Work does less, the table says so.
+
+| | Warcraft III 1.29.2 | Open Work Work |
+|---|---|---|
+| Platforms | Windows, macOS | Linux, Windows, Steam Deck and other Linux handhelds |
+| First start | Installer | Finds your Warcraft III files by itself (Battle.net, Wine and Proton prefixes, SD cards) in Warcraft III's own menu look ([first-run setup](docs/first-run-setup.md)) |
+| Input | Mouse and keyboard | Mouse, keyboard or controller; Steam Deck Game Mode needs no keyboard |
+| Campaigns and skirmish | Complete | Both campaigns load and play. Computer AI, pathfinding, some abilities and effects behave differently ([progress report](docs/games/warcraft-3/progress-report.md)) |
+| Custom maps | Maps up to 1.29 | The same, plus maps saved by the Reforged World Editor, played on 1.29.2 data. Reforged-only units, abilities and frame UI are missing ([Reforged maps](docs/games/warcraft-3/reforged-maps.md)) |
+| LAN | Windows and macOS on the same patch, map download in the lobby | Linux, Windows and Steam Deck in one game, map download in the lobby, Start waits until everyone has the map |
+| Game start | Everyone starts together | The same; each player's row on the loading screen fills as that player loads |
+| A player's game crashes | That player is out | The host holds the slot for 10 minutes; the player restarts and rejoins into their own slot with units, gold and buildings ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)) |
+| Long spawn maps (Footmen Frenzy, Line Tower Wars) | Slow down over the game as leaks and units pile up | The limits that stopped long games (record pools, timers, triggers, leaked effects) are gone; thousands of units stay playable ([long spawn games](docs/games/warcraft-3/long-spawn-games.md)) |
+| CPU use | One core | The host runs the simulation and the drawing on separate cores ([threads](docs/architecture/threads.md)) |
+| Internet play | Battle.net | Not in the releases; LAN only |
+| Updates | Battle.net patcher | The game offers new releases in the main menu and checks them against their SHA-256 ([updates](docs/updates.md)) |
+| Map editor | World Editor | None; maps made with Blizzard's World Editor play |
+
 ## What you need
 
 - Warcraft III data: the **1.29.2 Legacy** install from Battle.net (the reference version) or the original CDs.
   The folder needs `War3.mpq` and `War3Local.mpq`, plus `War3x.mpq` and `War3xLocal.mpq` for The Frozen Throne.
 - A graphics driver with OpenGL 3.1 (or OpenGL ES 3.0 on Linux handhelds).
 
-## Build and run
+## Get it
+
+Ready-made builds for Linux (also the Steam Deck's) and Windows are on the
+[releases page](https://github.com/saschb2b/open-work-work/releases), each with its SHA-256 in `SHA256SUMS.txt`.
+Unpack one anywhere you can write to and start `openwarcraft3`.
+
+The first start finds your Warcraft III files and remembers the folder; `-setup` chooses another one. The Frozen
+Throne starts when its files are there; `-roc` starts Reign of Chaos.
+
+## Build it
 
 Linux (Ubuntu or Debian; the full package list is [tools/ci/apt-packages.txt](tools/ci/apt-packages.txt)):
 
@@ -35,46 +64,18 @@ make -j BUILD=release FFMPEG=1 build
 build/bin/openwarcraft3
 ```
 
-On the first start the game looks for your Warcraft III files on its own. It checks the Battle.net folders, Wine,
-Lutris, Bottles, Heroic and Steam prefixes, your home folder, SD cards and USB drives, and lists what it finds.
-Pick one and press Play. You can also choose the folder yourself or drop it onto the window. It works with mouse,
-keyboard or controller, so a Steam Deck needs no keyboard. The folder is remembered; start with `-setup` to
-choose another. The Frozen Throne starts when its files are there; pass `-roc` for Reign of Chaos.
+`FFMPEG=1` adds the cinematics and music. Windows builds use MSYS2: see [docs/windows-build.md](docs/windows-build.md).
 
-`FFMPEG=1` adds the cinematics and music; ordinary sounds and voices work
-without it. `MSAA=8` turns on 8× anti-aliasing (run `make clean` after changing build flags). Windows builds use
-MSYS2: see [docs/windows-build.md](docs/windows-build.md).
+## Playing
 
-Ready-made builds for Linux (also the Steam Deck's) and Windows are on the
-[releases page](https://github.com/saschb2b/open-work-work/releases), each with its SHA-256 in `SHA256SUMS.txt`.
-Unpack one anywhere you can write to. A release looks for a newer one at each start and offers it in the main menu;
-one press downloads and checks it, and the next start runs it. Your Warcraft III files, settings and saves are
-never touched. `seta cl_update_check 0` in the console turns the look off
-([docs/updates.md](docs/updates.md)). `openwarcraft3 -version` prints the version.
-
-Settings are saved in `~/.local/share/warcraft-3/config.cfg` (`%APPDATA%\warcraft-3\` on Windows). The in-game
-console opens with backtick (`` ` ``). Useful starts:
-
-```bash
-build/bin/openwarcraft3 -data "/path/to/Warcraft III" -tft +map 'Maps/(4)LostTemple.w3m'
-build/bin/openwarcraft3 -data "/path/to/Warcraft III" -roc +map 'Maps/Campaign/Human01.w3m'
-```
-
-## What works
-
-The campaigns of both games load and play. All four races build bases, the abilities and items are in, and LAN games
-work between players on the same build. It is still early: AI, pathfinding, some abilities and effects behave
-differently from the original, and not every mission has been played to the end. The
-[progress report](docs/games/warcraft-3/progress-report.md) lists what plays and what differs.
-
-LAN play needs every player on the same network protocol, so keep everyone on the latest release; the game's update
-box says when a release cannot play LAN games with yours.
+Settings live in `~/.local/share/warcraft-3/` (`%APPDATA%\warcraft-3\` on Windows), and maps you add go in its `Maps`
+folder. LAN games need every player on the same release; the update box says when yours cannot play with theirs.
+Command-line options and cvars are listed in [docs/architecture/runtime.md](docs/architecture/runtime.md).
 
 ## Contributing
 
-Bug reports are welcome; please never attach game files. Code changes go through pull requests against `dev`.
-[AGENTS.md](AGENTS.md) holds the rules, the build and test commands, and a map of the documentation; it is written
-for people and coding agents alike. `make test` runs the test suite and `make lint` runs the repository checks.
+Bug reports are welcome; please never attach game files. Pull requests go against `dev`.
+[AGENTS.md](AGENTS.md) has the rules, the build and test commands, and a map of the documentation.
 
 ## License
 
