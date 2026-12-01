@@ -13,10 +13,14 @@
 #include <stdlib.h>
 
 #include "server.h"
+#include <limits.h>
 
 #define VISUAL_DISTANCE 1500
 #define SNAPSHOT_NEAR_ENTITY_DISTANCE 256 // world units; nearby world presentation outranks distant contacts under saturation
-#define HIGH_NUMBER 9999
+/* Merge sentinel for an exhausted old or new entity list: above every real entity number. It was 9999 while
+ * entities went up to MAX_GAME_ENTITIES (16000), which hung or crashed the delta once numbers passed it. */
+#define HIGH_NUMBER INT_MAX
+_Static_assert(MAX_GAME_ENTITIES < HIGH_NUMBER, "the delta merge sentinel must exceed every entity number");
 #define OWNED_ENTITY_SCORE_BIAS 1000000000.0f
 
 typedef struct {
