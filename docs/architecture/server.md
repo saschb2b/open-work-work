@@ -12,7 +12,8 @@ The server (`server/`) is the authoritative simulation layer. It owns the canoni
 
 ## Main Loop
 
-`SV_Frame(DWORD msec)` is called from the platform main loop alongside `CL_Frame`. Unlike the client, the server advances only when its monotonic real-time clock reaches the next fixed `FRAMETIME` (100 ms) simulation deadline:
+`SV_Frame(DWORD msec)` is called from the platform main loop alongside `CL_Frame`; on a listen host the same frame
+(`SV_FrameWorker`) runs on its own thread while the client draws ([threads](threads.md)). Unlike the client, the server advances only when its monotonic real-time clock reaches the next fixed `FRAMETIME` (100 ms) simulation deadline:
 
 ```c
 void SV_Frame(DWORD msec) {

@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The host's game runs on its own CPU core.** When you host or play alone, the simulation now runs beside the
+  drawing instead of taking turns with it, so a big battle no longer makes the picture stutter ten times a second.
+  With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of
+  dropping to 68. `com_server_worker 0` turns it off; dedicated servers, Internet games and the browser
+  build keep one thread. Game randomness no longer shares a random number generator with the particle effects.
 - **Long spawn games keep going.** Footmen Frenzy-style maps no longer stop after about two thousand units, after
   4,096 game-time waits or timers, or after 4,096 triggers, and units ordered in big waves walk to the right place.
   The host's simulation is about twice as fast with thousands of units, and `wc3_frame_profile 10` shows where
