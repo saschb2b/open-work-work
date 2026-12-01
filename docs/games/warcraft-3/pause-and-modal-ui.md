@@ -2,7 +2,7 @@
 
 ## Contract
 
-OpenRealm separates application/network progress from deterministic Warcraft III simulation time.
+Open Work Work separates application/network progress from deterministic Warcraft III simulation time.
 
 - `server/sv_main.c` owns the authoritative simulation pause gate. `SV_SetPaused(true)` stops `SV_RunGameFrame()`; it does **not** stop `SV_ReadPackets()` or client transport.
 - `SV_SetPaused` publishes the authoritative state through the shared `paused` cvar, matching Quake II's client/server pause contract without widening snapshot structs.
@@ -69,7 +69,7 @@ On resume, `SV_SetPaused(false)` rebases only `sv.next_frame_msec` to the curren
 
 ## Client Render Pause
 
-Quake II rebuilds `cl.refdef` only when unpaused and submits the cached refdef while paused. OpenRealm follows that lifecycle, with one additional requirement: WC3 MDX particle emitters run from `R_DrawEntities()` during `RenderFrame`, not while the client constructs its entity list. A cached entity list alone therefore still re-enters emitters.
+Quake II rebuilds `cl.refdef` only when unpaused and submits the cached refdef while paused. Open Work Work follows that lifecycle, with one additional requirement: WC3 MDX particle emitters run from `R_DrawEntities()` during `RenderFrame`, not while the client constructs its entity list. A cached entity list alone therefore still re-enters emitters.
 
 Paused world submission must set `viewDef.deltaTime = 0`. Otherwise an emitter held on an active animation frame repeatedly accumulates and drains particles in `R_EmitParticles`; Instruments then reports the main thread continuously in `MDLX_RenderHeadEmitter -> R_EmitParticles -> R_SpawnParticle`, and the application appears hung at full CPU. Keep the raw client clock current during pause so resume receives only the next real frame delta rather than the whole paused duration.
 
@@ -144,6 +144,6 @@ Build and test:
 ## See Also
 
 - [UI Flow](architecture/ui-flow.md)
-- [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md)
+- [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md)
 - [Triggered Dialogue](triggered-dialogue.md)
 - [Runtime Architecture](../../architecture/runtime.md)

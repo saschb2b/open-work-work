@@ -145,7 +145,7 @@ vec2_t SCR_SolveAxisPosition(uiFrame_t const *frame,
 
     /* Warcraft preserves an authored Width/Height when both opposing anchors
      * exist.  Horizontal layout is left/min anchored; vertical layout is
-     * bottom/max anchored (OpenRealm stores UI Y in top-left coordinates).
+     * bottom/max anchored (Open Work Work stores UI Y in top-left coordinates).
      * Only an auto-sized axis stretches between min and max. */
     if (assigned_size && pmin->used && pmax->used) {
         if (is_x_axis) {

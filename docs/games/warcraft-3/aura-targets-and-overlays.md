@@ -96,7 +96,7 @@ also a recipient when `targs` includes `friend` or `self`. The executable path
 and registration evidence are documented in [RoC Aura Registrations](roc-aura-registrations.md).
 
 This engine mapping has only been traced for `AHad`→`BHad` in this investigation.
-The matching OpenRealm fallback is a stock `AHad` compatibility entry gated by
+The matching Open Work Work fallback is a stock `AHad` compatibility entry gated by
 `BZ_COMPAT_WORKAROUNDS`; it applies when the resolved aura has no authored buff
 ID. Explicit `BuffID` values continue to take precedence. Do not generalize the
 mapping to every aura from the class registration table alone.

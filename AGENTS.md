@@ -449,7 +449,7 @@ reference) into the git-ignored `.wc3data`, or set `WC3DATA`.
 `Maps/Campaign/Human01.w3m`); 60 frames are about one second (menus settle by 360, maps by 900). Any scripted run
 needs `+set cl_camera_edge_scroll 0`: with the mouse outside the window the camera scrolls into the fog of war and
 the world looks black (oww and lan_pair set it). A running game takes console commands from the file named by
-`com_cmdfile` (`click <Frame>` works with `OPENREALM_UI_TEST=1`). The project MCP
+`com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The project MCP
 server in [.mcp.json](.mcp.json) (`tools/oww_mcp.py`) offers `build` and `shot` as tools and returns the picture
 inline; prefer it to hand-rolled launches. Read the picture before saying a visual change works.
 

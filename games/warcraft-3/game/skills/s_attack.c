@@ -576,7 +576,7 @@ bool G_AttackTypeDamageMultiplierIsDefault(uint32_t atk, uint32_t def) {
 /* Apply the Warsmash/WC3 damage formula: active attack×defense multiplier,
  * then numeric armor. Positive armor is 1/(1+K*A); negative armor uses the
  * Warcraft exponential curve 2-(1-K)^(-A). Result remains minimum 1 for the
- * existing OpenRealm physical-attack contract. */
+ * existing Open Work Work physical-attack contract. */
 static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint32_t atk);
 int G_AttackDamage(edict_t *attacker, edict_t *target, int base) {
     return attack_damage_type(attacker, target, base,
@@ -1462,7 +1462,7 @@ static float attack_speed_divisor(edict_t *self) {
                       unit_status_modifier_total(self, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT)
                       - S_DefendAttackReduction(self) - S_CreepAttackSpeedReduction(self) - S_SlowAuraAttackReduction(self);
     total_bonus += S_EnduranceAttackBonus(self);
-    /* Warsmash clamps total attack-speed bonus to [-90%, +400%]. OpenRealm
+    /* Warsmash clamps total attack-speed bonus to [-90%, +400%]. Open Work Work
      * combines authored buffs/debuffs with Agility before applying the same
      * timing bounds. */
     total_bonus = MAX(-0.9f, MIN(4.0f, total_bonus));

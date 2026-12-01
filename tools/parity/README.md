@@ -5,7 +5,7 @@ the original game, including rendering regression checks.
 
 ## Linux retail comparison with Wine
 
-`wc3.sh` launches retail or OpenRealm against the same installation and optional map, in a window. It records
+`wc3.sh` launches retail or Open Work Work against the same installation and optional map, in a window. It records
 the command, edition, map, source revision/dirty files, Wine version, and process output under `build/parity/logs/`.
 Retail requires your own installed executable and archives. No disassembler or debugger is required.
 
@@ -13,17 +13,17 @@ The edition defaults to TFT and the destination defaults to the menu. The local 
 wrapper supplies `WC3DATA` and forwards all arguments to this script:
 
 ```bash
-./build/parity/wc3 openrealm                    # TFT menu
-./build/parity/wc3 openrealm --map=menu         # same destination
-./build/parity/wc3 openrealm --map=elf1         # Maiev, Rise of the Naga
-./build/parity/wc3 openrealm roc --map=elf1     # Tyrande, Enemies at the Gate
-./build/parity/wc3 openrealm --map=elf1 --intro # normal cinematic timing
-./build/parity/wc3 openrealm --list           # all maps with in-game names
-./build/parity/wc3 openrealm --select         # searchable terminal picker
-./build/parity/wc3 openrealm --map=roc-human2-interlude
-./build/parity/wc3 openrealm --map=tft-undead7b
-./build/parity/wc3 openrealm --map=tft-orc2-10  # Outland Arena
-./build/parity/wc3 openrealm --select --maps-dir='/path/to/optional/maps'
+./build/parity/wc3 oww                    # TFT menu
+./build/parity/wc3 oww --map=menu         # same destination
+./build/parity/wc3 oww --map=elf1         # Maiev, Rise of the Naga
+./build/parity/wc3 oww roc --map=elf1     # Tyrande, Enemies at the Gate
+./build/parity/wc3 oww --map=elf1 --intro # normal cinematic timing
+./build/parity/wc3 oww --list           # all maps with in-game names
+./build/parity/wc3 oww --select         # searchable terminal picker
+./build/parity/wc3 oww --map=roc-human2-interlude
+./build/parity/wc3 oww --map=tft-undead7b
+./build/parity/wc3 oww --map=tft-orc2-10  # Outland Arena
+./build/parity/wc3 oww --select --maps-dir='/path/to/optional/maps'
 ```
 
 All slugs are generated from installed map identifiers, not a compiled campaign list. Unqualified
@@ -77,10 +77,10 @@ See [MPQ decoding](../../docs/fs-loading-architecture.md) and
 export WC3DATA='/path/to/Warcraft III'
 # TFT Night Elf 1 (Maiev), as distinct from ROC Night Elf 1 (Tyrande):
 tools/parity/wc3.sh retail tft 'Maps/FrozenThrone/Campaign/NightElfX01.w3x'
-tools/parity/wc3.sh openrealm tft 'Maps/FrozenThrone/Campaign/NightElfX01.w3x'
+tools/parity/wc3.sh oww tft 'Maps/FrozenThrone/Campaign/NightElfX01.w3x'
 # Reign of Chaos:
 tools/parity/wc3.sh retail roc 'Maps/Campaign/NightElf01.w3m'
-tools/parity/wc3.sh openrealm roc 'Maps/Campaign/NightElf01.w3m'
+tools/parity/wc3.sh oww roc 'Maps/Campaign/NightElf01.w3m'
 # Omit the map to use the menus; print commands without launching:
 WC3_DRY_RUN=1 tools/parity/wc3.sh retail tft
 ```
@@ -90,7 +90,7 @@ different build. Install Wine with your distribution's package manager (Arch/Cac
 Wine's AVI demuxer may also need `gst-plugins-good`; a `Missing decoder: Audio Video Interleave` log means movie
 playback cannot be used as evidence yet. Use a consistent retail patch and locale for each comparison.
 
-The default prefix is `${XDG_DATA_HOME:-$HOME/.local/share}/open-realm/wine-wc3`, separate from `~/.wine`.
+The default prefix is `${XDG_DATA_HOME:-$HOME/.local/share}/open-work-work/wine-wc3`, separate from `~/.wine`.
 `WINEPREFIX` and `WINE` override the prefix and runner. Modern Wine can run the 32-bit game in its default
 64-bit/WoW64 prefix; do not force `WINEARCH=win32` on a WoW64-only distribution build.
 See the upstream [Wine manual](https://man.archlinux.org/man/wine.1.en) for prefix and argument semantics.
@@ -120,7 +120,7 @@ repeated manual launches. Existing sound-path regressions and known limits are d
 
 ## Headless UI driver (Linux): `wc3_drive.sh`
 
-`wc3_drive.sh` runs OpenRealm on its own headless [gamescope](https://github.com/ValveSoftware/gamescope) display and
+`wc3_drive.sh` runs Open Work Work on its own headless [gamescope](https://github.com/ValveSoftware/gamescope) display and
 sends real X11 pointer and keyboard input with `xdotool`. Nothing appears on, or reads from, your desktop session, so it
 also works over SSH. Use it for what the headless test suite cannot see: the full process with real data archives, real
 SDL input, screen transitions over many frames and a chosen resolution. Typical uses are reproducing a menu bug report as
@@ -129,7 +129,7 @@ difference is understood, still encode it in a fixture-backed test.
 
 Menu steps address frames by name through the `uidump` and `click` console commands
 ([UI authoring](../../docs/ui-authoring.md#console-diagnostics-uidump-and-click)). `start` exports
-`OPENREALM_UI_TEST=1`, which the game requires before it registers `click`. A name-based step does not depend on
+`OWW_UI_TEST=1`, which the game requires before it registers `click`. A name-based step does not depend on
 layout, resolution or aspect, and `uiwait` polls the frame table instead of sleeping for a guessed time.
 
 ```bash

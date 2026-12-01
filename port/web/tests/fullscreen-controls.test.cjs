@@ -26,7 +26,7 @@ function fixture() {
     else styles.delete(name);
   }};
   button.setAttribute=(name, value)=>attrs.set(name, value);
-  win.openrealmRequestFullscreenResize=()=>notifications.push('resize');
+  win.owwRequestFullscreenResize=()=>notifications.push('resize');
   doc.fullscreenElement=null;
   doc.webkitFullscreenElement=null;
   installFullscreenControls(win,doc,container,canvas,button,status);
@@ -107,7 +107,7 @@ test('request rejection and missing API show useful errors', async () => {
 test('iPhone Safari fullscreen control shows the Home Screen guide instead of requesting fullscreen', () => {
   const f=fixture();
   let guideCalls=0;
-  f.win.openrealmShowIOSInstallGuide=()=>{guideCalls++;return true;};
+  f.win.owwShowIOSInstallGuide=()=>{guideCalls++;return true;};
   f.container.requestFullscreen=()=>{throw new Error('fullscreen should not be requested');};
   f.button.fire('click');
   assert.equal(guideCalls,1);

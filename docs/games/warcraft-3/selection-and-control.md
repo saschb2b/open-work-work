@@ -92,14 +92,14 @@ Warsmash `MeleeUI.selectWidgets()`:
 2. `UnitBalance.slk` `level` / `UnitBalance_t.level`, descending;
 3. unit type rawcode, descending in canonical Warcraft `War3ID` byte order.
 
-The third comparison needs an explicit conversion. OpenRealm's `MAKEFOURCC`
+The third comparison needs an explicit conversion. Open Work Work's `MAKEFOURCC`
 stores the first character in the low byte (`'hfoo'` is little-endian in the
 native integer), while Warsmash `War3ID` stores the first character in the high
 byte before comparing its integer value. Comparing `edict.class_id` directly is
 therefore not equivalent; `G_SelectionRawcodeValue()` converts to canonical
 Warcraft byte order first.
 
-The sort is stable for equal comparator keys. OpenRealm's authoritative selection
+The sort is stable for equal comparator keys. Open Work Work's authoritative selection
 membership is currently only an entity bit per player, so it does not retain the
 original click/rectangle insertion order. Equal unit types therefore preserve the
 server's deterministic edict scan order rather than Warsmash's original input-list
@@ -122,7 +122,7 @@ and command card), so focus cannot change only the command card while leaving th
 status panel stale.
 
 The focused subgroup follows Warsmash's `RenderUnit.groupsWith()` rule: selected
-units with the same unit type (`class_id` in OpenRealm) are marked focused together.
+units with the same unit type (`class_id` in Open Work Work) are marked focused together.
 The client draws the active skin's `SelectedSubgroupHighlight` behind those icons.
 Selection membership remains unchanged; the concrete clicked unit is still the
 focused unit used by focused-unit commands, inventory, and the persistent unit
@@ -167,7 +167,7 @@ reuses the normal focus refresh path, so subgroup highlight, portrait, inventory
 and command card stay synchronized, and a successful change plays the authored
 `SubGroupSelectionChange` UI sound.
 
-OpenRealm still does not reproduce Warsmash's focused/unfocused icon scaling.
+Open Work Work still does not reproduce Warsmash's focused/unfocused icon scaling.
 That is a presentation gap, not a reason to merge inventory state across the
 group.
 
@@ -283,7 +283,7 @@ The following are deliberately not inferred by the current implementation:
 - `EVENT_PLAYER_UNIT_SELECTED`/`DESELECTED` currently reuse the generic player-unit owner-matching dispatcher. This is sufficient for own-unit campaign/tutorial selections such as Prologue02 Peons, but selecting a foreign unit should ultimately bind/match the selecting player rather than the selected unit's owner.
 
 Combat reaction remains a separate gap from relationship classification:
-OpenRealm does not yet apply Warsmash's PEON suppression/`canFlee` civilian
+Open Work Work does not yet apply Warsmash's PEON suppression/`canFlee` civilian
 reaction policy when a non-combat unit is damaged. Likewise, a hostile
 relationship does not yet imply correct per-weapon attackability for ordinary
 units. Destructables now decode `UnitWeapons.targs1` target-name lists, use debris for

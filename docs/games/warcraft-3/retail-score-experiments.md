@@ -64,11 +64,11 @@ Start from the campaign member in `War3x.mpq`, not a previously repacked
 variant. Keep the original and all work products separate:
 
 ```sh
-export OPENREALM_ROOT="$(pwd)"
-export TRACE="$OPENREALM_ROOT/build/retail-score-test"
+export OWW_ROOT="$(pwd)"
+export TRACE="$OWW_ROOT/build/retail-score-test"
 mkdir -p "$TRACE/original" "$TRACE/work"
 
-build/bin/mpqtool -mpq "$OPENREALM_ROOT/data/Warcraft III/War3x.mpq" \
+build/bin/mpqtool -mpq "$OWW_ROOT/data/Warcraft III/War3x.mpq" \
   cat 'Maps/FrozenThrone/Campaign/UndeadX07c.w3x' \
   > "$TRACE/original/UndeadX07c.w3x"
 build/bin/mpqtool -mpq "$TRACE/original/UndeadX07c.w3x" ls \
@@ -315,7 +315,7 @@ screenshot together when repeating these cases.
 
 This paired run also verifies the retail XP thresholds used by HumanX03's
 default Kael/Vashj setup: `SetHeroLevel(4)` yields 900 XP, `SetHeroLevel(3)`
-yields 500 XP, and the Heroes page totals them to 1400. The OpenRealm log from
+yields 500 XP, and the Heroes page totals them to 1400. The Open Work Work log from
 the mismatching HumanX03 run recorded scripted XP transitions of 1000 and 500;
 the 100-point excess came from formula-extension indexing, not the 10× score
 weight. See [Hero XP and leveling](hero-abilities.md#experience-and-map-startup)
@@ -343,12 +343,12 @@ These runs support the following retail behavior with high confidence:
 - A same-match `StoreUnit` / `RestoreUnit` round trip restores one portrait at
   the restored level; the removed source handle is not a second listed hero.
 
-OpenRealm currently represents this cell differently: `G_PlayerScoreUnitTrained`
+Open Work Work currently represents this cell differently: `G_PlayerScoreUnitTrained`
 increments the scalar `client->score.heroes_used` for each hero creation in
-[`g_score.c`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/g_score.c), and
+[`g_score.c`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/g_score.c), and
 `WC3_ScoreCellValue` returns that scalar in
-[`score_screen_table.h`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/game/hud/score_screen_table.h).
-Thus OpenRealm's `2` for the campaign is two creation events, whereas retail's
+[`score_screen_table.h`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/game/hud/score_screen_table.h).
+Thus Open Work Work's `2` for the campaign is two creation events, whereas retail's
 visible `3` is the level on one listed portrait. They are not comparable
 values. The score-screen payload should retain current player-owned hero
 instances and their levels, then render a portrait plus level for each; the
@@ -508,7 +508,7 @@ PY
 The inspected map prints `format=25 flags=0x0000DE61 melee=False
 gameDataSet=0xFFFFFFFF`. That last value must be interpreted as an unset/default
 marker for this map: the map is not marked melee, the retail score values match
-`Custom_V1`, and the OpenRealm log shows the incorrect `Melee_V1` lookup. The
+`Custom_V1`, and the Open Work Work log shows the incorrect `Melee_V1` lookup. The
 code path to audit is `G_MapGameDataSet()` in
 `games/warcraft-3/game/g_metadata.c`, followed by
 `G_ReadGameDataFile()` in `games/warcraft-3/game/g_main.c`. The latter tries
@@ -519,9 +519,9 @@ search order is wrong.
 
 The map W3I parser reads the `gameDataSet` field for format 25 and later. In
 this map the field is `0xFFFFFFFF`, and `flags=0x0000DE61` does not set the
-`melee_map` bit (`0x4`). The latest OpenRealm log requested
+`melee_map` bit (`0x4`). The latest Open Work Work log requested
 `Melee_V1\\Units\\UnitBalance.slk`, logged that it was missing, then fell back
-to root data. When repeating an OpenRealm comparison, preserve the complete
+to root data. When repeating an Open Work Work comparison, preserve the complete
 startup log and search it with:
 
 ```sh
@@ -532,16 +532,16 @@ That logged requested path is the decisive check for data-set selection; the
 presence of `Custom_V1` in the archive alone does not prove the map loader used
 it.
 
-To retain a matching OpenRealm startup log (when comparing the same map state),
+To retain a matching Open Work Work startup log (when comparing the same map state),
 launch the TFT map with result diagnostics enabled and capture both output
 streams:
 
 ```sh
-cd "$OPENREALM_ROOT"
-build/bin/openwarcraft3 -data "$OPENREALM_ROOT/data/Warcraft III" -tft \
+cd "$OWW_ROOT"
+build/bin/openwarcraft3 -data "$OWW_ROOT/data/Warcraft III" -tft \
   +map 'Maps\\FrozenThrone\\Campaign\\UndeadX07c.w3x' \
-  +set wc3_game_result_debug 1 2>&1 | tee "$TRACE/openrealm.log"
-rg -n 'Added archive|overlay missing .*UnitBalance' "$TRACE/openrealm.log"
+  +set wc3_game_result_debug 1 2>&1 | tee "$TRACE/oww.log"
+rg -n 'Added archive|overlay missing .*UnitBalance' "$TRACE/oww.log"
 ```
 
 Check that the startup includes the TFT archive family and then inspect which

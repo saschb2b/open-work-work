@@ -139,7 +139,7 @@ static void Test_JUnitBeginCase(FILE *out, const test_t *test) {
     Test_WriteXmlEscaped(out, test->name, strlen(test->name));
     fputs("\" classname=\"", out);
     if (dot) Test_WriteXmlEscaped(out, test->name, (size_t)(dot - test->name));
-    else fputs("OpenRealm", out);
+    else fputs("OpenWorkWork", out);
     fputs("\"", out);
     if (test->file) {
         fputs(" file=\"", out);
@@ -168,7 +168,7 @@ static void Test_WriteJUnitReport(const char *path, const char *suite_name,
     if (suite_name && suite_name[0])
         Test_WriteXmlEscaped(out, suite_name, strlen(suite_name));
     else
-        fputs("OpenRealm", out);
+        fputs("OpenWorkWork", out);
     fprintf(out,
             "\" tests=\"%d\" failures=\"%d\" errors=\"0\" skipped=\"0\" assertions=\"%d\">\n",
             tests, failed_tests, assertions);

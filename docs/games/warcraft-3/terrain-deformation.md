@@ -2,7 +2,7 @@
 
 ## Scope
 
-This document describes the generic terrain deformation path used by the Warcraft III renderer. It does not claim that OpenRealm's deformation equations reproduce Blizzard's native equations. Earthquake now sends provisional random deformation pulses to make the presentation testable; their parameters are guesses and are not verified retail behavior.
+This document describes the generic terrain deformation path used by the Warcraft III renderer. It does not claim that Open Work Work's deformation equations reproduce Blizzard's native equations. Earthquake now sends provisional random deformation pulses to make the presentation testable; their parameters are guesses and are not verified retail behavior.
 
 The native names and signatures below are verified in the repository's retail-shaped `games/warcraft-3/game/common.txt`, which contains the World Editor API declarations:
 
@@ -23,7 +23,7 @@ The descriptor is `terrainDeform_t` in `common/shared.h`. `type` selects one of 
 
 The WC3 renderer samples its map vertices from the sum of active descriptors, updates only the union of previously and currently affected grid bounds at a 33 ms minimum interval, and rebuilds dirty terrain segments before drawing. Ground, terrain-conforming splats, and exact terrain height queries consume the deformed heights. The camera adds a bilinearly sampled deformation offset to its separately blurred base height; that offset does not receive the camera blur. Renderer arrays and active descriptors are released/reset on map changes.
 
-Each deformation type currently uses a documented OpenRealm approximation:
+Each deformation type currently uses a documented Open Work Work approximation:
 
 - Crater: radial smooth depression using the absolute authored depth, with a time envelope unless permanent.
 - Ripple: radial sinusoidal rings bounded by radius, with an optional nonnegative clamp.
@@ -65,7 +65,7 @@ Ground stays in one whole-map vertex buffer per ground texture (one draw call pe
 
 - **Verified from declarations:** the six native names and argument shapes listed above.
 - **Verified from code:** map renderer terrain is a separate client map copy; the height offset and transient descriptor state stay renderer-owned; map-change cleanup clears both.
-- **Implemented but not runtime-verified:** OpenRealm's four generic profile approximations, overlapping additive composition, stop fade, and the provisional AOeq pulse wiring described above.
+- **Implemented but not runtime-verified:** Open Work Work's four generic profile approximations, overlapping additive composition, stop fade, and the provisional AOeq pulse wiring described above.
 - **Still unknown:** Blizzard's exact native math, whether persistent crater state survives save/load, retail overlap/combination semantics, gameplay height/pathing consumers, and whether Earthquake uses one of these natives or a separate hard-coded engine path.
 - **Explicitly not implemented:** Retail-parity AOeq deformation, inferred `Oeq4` behavior, modification of server collision/pathing, and permanent source-map mutation.
 

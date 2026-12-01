@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Launch the same installation/map in retail Wine or OpenRealm, retaining evidence per run.
+# Launch the same installation/map in retail Wine or Open Work Work, retaining evidence per run.
 set -euo pipefail
 
 usage() {
-    echo 'Usage: WC3DATA=/path/to/Warcraft tools/parity/wc3.sh retail|openrealm [roc|tft] [--map=menu|slug|archive/path] [--intro] [--list|--select] [--maps-dir=PATH] [--refresh]'
+    echo 'Usage: WC3DATA=/path/to/Warcraft tools/parity/wc3.sh retail|oww [roc|tft] [--map=menu|slug|archive/path] [--intro] [--list|--select] [--maps-dir=PATH] [--refresh]'
     echo 'Defaults: TFT menu. Campaign aliases fast-forward native cinematics; --intro keeps normal timing.'
     echo 'Use --list for every installed campaign map; --select opens a searchable picker.'
     echo 'Add optional loose maps with --maps-dir=PATH (repeatable). Qualified slugs: roc-human1, tft-elf1.'
@@ -16,7 +16,7 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
 app=$1 edition=tft map=menu intro=0 edition_set=0 map_set=0 skip=0 action=resolve refresh=0
 map_dirs=()
 shift
-case "$app" in retail|openrealm) ;; *) usage >&2; exit 2 ;; esac
+case "$app" in retail|oww) ;; *) usage >&2; exit 2 ;; esac
 for arg in "$@"; do
     case "$arg" in
         roc|tft)
@@ -64,7 +64,7 @@ else
     IFS=$'\t' read -r edition map <<< "$resolved"
     [[ -z $map || $intro == 1 ]] || skip=1
 fi
-export WINEPREFIX=${WINEPREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/open-realm/wine-wc3}
+export WINEPREFIX=${WINEPREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/open-work-work/wine-wc3}
 [[ $WINEPREFIX == /* ]] || { echo 'WINEPREFIX must be absolute' >&2; exit 2; }
 
 if [[ $app == retail ]]; then

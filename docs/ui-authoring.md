@@ -24,7 +24,7 @@ after building the tool to check the name boundaries.
 
 For runtime controls that have no FDF geometry in War3.mpq — portraits, command buttons, minimap content, tooltip payloads — construct a
 small proxy frame in C. Warsmash ships a project-owned `UI\FrameDef\SmashUI\UnitPortrait.fdf` to describe its portrait geometry;
-that file is not a retail MPQ source and must not be introduced as an OpenRealm data dependency. OpenRealm's portrait remains a runtime
+that file is not a retail MPQ source and must not be introduced as an Open Work Work data dependency. Open Work Work's portrait remains a runtime
 proxy, with its coordinates kept in parity with the reference runtime layout.
 
 ### Passive FDF tooltips
@@ -118,7 +118,7 @@ carries frame numbers, not names, so it is not covered. Both need the menu to be
 | `uidump [filter]` | One line per frame whose name contains `filter` (case-sensitive), written to stderr (`game.log`) and the console. |
 | `click <name>[#n] [button]` | Move, press and release at the frame centre. `button` is `1`/`left` (default), `2`/`middle`, `3`/`right`. |
 
-`click` exists only when the process starts with the environment variable `OPENREALM_UI_TEST=1` (exact value). The check runs
+`click` exists only when the process starts with the environment variable `OWW_UI_TEST=1` (exact value). The check runs
 once when the menu library registers its commands. It is deliberately not a cvar: the command buffer can be fed from other
 sources than the local console, and a cvar can be set from it. `uidump` is read-only and always registered.
 
@@ -153,4 +153,4 @@ focus are unaffected.
 `games/warcraft-3/tests/test_menu_fdf.c` (`uidump_*`, `click_*`) covers the line format, the click pixel at 1280x800, 1920x1080,
 a 1600x700 expanding canvas and an expand-center canvas, refusals, duplicate names and the environment gate.
 To drive a real game process by frame name on a headless display (scenario files, `uiwait`, screenshots), see
-[`tools/parity/wc3_drive.sh`](https://github.com/corepunch/open-realm/blob/main/tools/parity/README.md#headless-ui-driver-linux-wc3_drivesh).
+[`tools/parity/wc3_drive.sh`](https://github.com/saschb2b/open-work-work/blob/main/tools/parity/README.md#headless-ui-driver-linux-wc3_drivesh).

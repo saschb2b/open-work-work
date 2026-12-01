@@ -21,7 +21,7 @@ The audit observed non-looping `Birth` (0–567 ms) and `Death` (1700–1900 ms)
 for the area effect. The target model has non-looping `Birth` (333–667 ms),
 looping `Stand` (1000–1333 ms), and non-looping `Death` (1667–2000 ms).
 These sequence times describe authored model data, not hardcoded lifetimes in
-OpenRealm. `Silence1.wav` is present in MPQ but its ability/sound alias binding
+Open Work Work. `Silence1.wav` is present in MPQ but its ability/sound alias binding
 was not established; this patch does not invent a sound mapping.
 
 ## Runtime lifecycle

@@ -938,7 +938,7 @@ static void haunted_mine_slot_position(edict_t *mine, uint32_t slot, uint32_t ca
 
 /* CAbilityBlightedGoldMine.onAdd() creates one persistent EFFECT render
  * component at every authored Acolyte ring slot and faces it radially. Point
- * effects are ordinary edicts in OpenRealm, so tag them with their owning mine,
+ * effects are ordinary edicts in Open Work Work, so tag them with their owning mine,
  * ability alias, and one-based slot number. That gives teardown/save-load a
  * stable identity without adding another serialized pointer array. */
 static bool haunted_ring_effect_matches(edict_t const *effect, edict_t const *mine, uint32_t alias, uint32_t slot) {

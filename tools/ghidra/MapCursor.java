@@ -19,7 +19,7 @@ public class MapCursor extends GhidraScript {
             throw new Exception("Preserve existing annotation: " + f.getName());
         f.setName(name, SourceType.USER_DEFINED);
         f.setComment(evidence + "\nRecovered descriptive name, not an original debug symbol. "
-            + "See open-realm/docs/games/warcraft-3/cursor-rendering.md. SHA256 " + HASH);
+            + "See open-work-work/docs/games/warcraft-3/cursor-rendering.md. SHA256 " + HASH);
     }
     void field(StructureDataType s, int offset, DataType type, String name) {
         s.replaceAtOffset(offset, type, type.getLength(), name, "Partial recovered layout");

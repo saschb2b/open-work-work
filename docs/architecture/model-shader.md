@@ -166,7 +166,7 @@ pattern and native math structs, not enums whose runtime contracts differ.
 - One renderer API submission is **not** one GL call or a UBO. The GL backend walks the descriptor
   and submits active fields, preserving the existing supported dialects without std140 assumptions.
   The long-term shape is Aaltonen's root struct + one push (UBO / persistent-mapped buffer on GL);
-  see [renderer-backend.md](../renderer-backend.md) and issues
+  see [renderer-backend.md](../renderer-backend.md) and upstream OpenRealm issues
   [#89](https://github.com/corepunch/open-realm/issues/89) /
   [#93](https://github.com/corepunch/open-realm/issues/93). Do not add a public fixed-function
   `renderState_t` (`lightingEnabled`, `fogMode`) to pick shader permutations.

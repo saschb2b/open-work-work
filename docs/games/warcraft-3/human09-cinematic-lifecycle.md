@@ -2,7 +2,7 @@
 
 ## Contract
 
-Human09's generated JASS script owns the cinematic transitions. OpenRealm must
+Human09's generated JASS script owns the cinematic transitions. Open Work Work must
 preserve the server-side state changes made by those actions and synchronize
 the resulting presentation state to the client.
 
@@ -43,7 +43,7 @@ entity simulation, dispatches queued events, and verifies that
 
 `RestoreUnit` creates a fresh entity. If a cached Hero has zero or negative
 health, restoring that value would create an immediately dead Hero even though
-the map expects a usable carried-over Hero. OpenRealm restores such Heroes at
+the map expects a usable carried-over Hero. Open Work Work restores such Heroes at
 25% of their cached maximum health; living Heroes retain their exact cached
 health.
 

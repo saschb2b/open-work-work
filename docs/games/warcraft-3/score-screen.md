@@ -140,7 +140,7 @@ level, not an aggregate count. Controlled retail maps show that it follows
 current ownership, displays duplicate instances separately, retains dead or
 hidden heroes, and omits removed heroes. See
 [Heroes Used presentation experiments](retail-score-experiments.md#heroes-used-presentation-experiments).
-OpenRealm's scalar hero-entry count is diagnostic data and must not be
+Open Work Work's scalar hero-entry count is diagnostic data and must not be
 presented as the retail cell; implementation parity requires snapshotting
 current player-owned hero instances and rendering their portraits and levels.
 Static preplaced heroes and campaign-cache restoration seeded by prior mission
@@ -164,7 +164,7 @@ remains subject to local visual/manual verification.
 
 Missing mandatory FDF frames prevent score-window presentation so deferred
 navigation can proceed; optional cosmetic/model data is not replaced with
-OpenRealm art. No local compilation or runtime validation was performed.
+Open Work Work art. No local compilation or runtime validation was performed.
 
 ### Score interactions: Patch 3
 
@@ -376,7 +376,7 @@ The new entity field requires save version 93. Unit cost values and technology
 percentage remain provisional pending further retail evidence.
 
 Retail testing of HumanX03 exposed a stock XP-threshold bug in the formula
-extension: OpenRealm used 1000 XP for the scripted level-4 Kael, plus 500 for
+extension: Open Work Work used 1000 XP for the scripted level-4 Kael, plus 500 for
 level-3 Vashj, producing 15000 Heroes Score. Retail reports 900 + 500 XP and
 14000 Heroes Score. `NeedHeroXP=200` with the stock A/B/C formula was being
 extended using the absolute table index, creating a 500-XP third requirement
@@ -640,7 +640,7 @@ bevel coverage and button frame with the retail screenshot.
 
 ### Score ribbon/button sizing refinement (14 October 2026)
 
-Comparing retail and OpenRealm screenshots at their respective UI scales,
+Comparing retail and Open Work Work screenshots at their respective UI scales,
 the preceding 0.205 x 0.051 ribbon texture frame covered too much of the
 coloured score row. Use 0.198 x 0.047 with the same stock silver BLP; this
 retains the ribbon bevel and avoids changing the team icon or score cells.
@@ -717,7 +717,7 @@ until that run succeeds.
 ### Buildings Produced from preplaced and scripted units (14 October 2026)
 
 Retail Prologue02 reports **7 Buildings Produced** for both Alliance Forces
-and Player. OpenRealm previously credited only completed worker construction.
+and Player. Open Work Work previously credited only completed worker construction.
 The ordinary enter-play score path now credits an already-finished structure
 as Buildings Produced (and its authored cost as structure value), rather than
 ignoring it or classifying it as a trained unit. Map preplacements call this

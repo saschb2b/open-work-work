@@ -36,7 +36,7 @@ static char *portal_handle_token(void) {
             *p = '_';
         }
     }
-    token = g_strdup_printf("openrealm_%s", uuid);
+    token = g_strdup_printf("oww_%s", uuid);
     g_free(uuid);
     return token;
 }
@@ -87,13 +87,13 @@ static int prompt_data_directory(void) {
     const SDL_MessageBoxData message = {
         SDL_MESSAGEBOX_INFORMATION,
         NULL,
-        "OpenRealm - Warcraft III data",
-        "OpenRealm requires the original Warcraft III game data, which is not "
-        "included with OpenRealm.\n\n"
+        "Open Work Work - Warcraft III data",
+        "Open Work Work requires the original Warcraft III game data, which is not "
+        "included with Open Work Work.\n\n"
         "Next, choose the Warcraft III installation/data folder containing "
         "War3.mpq. If War3x.mpq is also present, The Frozen Throne will be "
         "enabled automatically.\n\n"
-        "OpenRealm will remember the selected portal folder for future launches.",
+        "Open Work Work will remember the selected portal folder for future launches.",
         (int)(sizeof(buttons) / sizeof(buttons[0])),
         buttons,
         NULL,
@@ -248,10 +248,10 @@ static int prompt_steam_shortcut(void) {
     const SDL_MessageBoxData message = {
         SDL_MESSAGEBOX_INFORMATION,
         NULL,
-        "OpenRealm",
-        "Would you like to install an OpenRealm shortcut in Steam?\n\n"
+        "Open Work Work",
+        "Would you like to install an Open Work Work shortcut in Steam?\n\n"
         "This updates Steam's non-Steam shortcuts, installs the packaged "
-        "OpenRealm artwork, and assigns Valve's Steam Deck gamepad + mouse "
+        "Open Work Work artwork, and assigns Valve's Steam Deck gamepad + mouse "
         "template.\n\n"
         "Nothing is changed if you choose Not now. Restart Steam after "
         "installation to see the shortcut.",
@@ -284,7 +284,7 @@ static int show_data_error(void) {
     }
     rc = SDL_ShowSimpleMessageBox(
         SDL_MESSAGEBOX_ERROR,
-        "OpenRealm",
+        "Open Work Work",
         "That folder does not contain War3.mpq.\n\n"
         "Select the Warcraft III installation/data folder itself, not a parent folder.",
         NULL);
@@ -298,7 +298,7 @@ static int show_data_error(void) {
 static void usage(const char *argv0) {
     fprintf(stderr,
             "usage: %s prompt-data | pick-data | prompt-steam | data-error\n",
-            argv0 ? argv0 : "openrealm-flatpak-helper");
+            argv0 ? argv0 : "open-work-work-flatpak-helper");
 }
 
 int main(int argc, char **argv) {

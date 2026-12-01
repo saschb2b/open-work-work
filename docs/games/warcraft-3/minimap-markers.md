@@ -1,6 +1,6 @@
 # Warcraft III minimap markers
 
-OpenRealm keeps four minimap concepts separate: the authored gameplay minimap,
+Open Work Work keeps four minimap concepts separate: the authored gameplay minimap,
 automatic live entity contacts, transient pings/alerts, and preview-only
 `war3map.mmp` icons. This document covers the automatic live contact path.
 
@@ -87,7 +87,7 @@ ability uses the normal Gold Mine contact.
 ## Compatibility evidence
 
 The two minimap-hide fields are independently documented World Editor additions,
-not names invented by OpenRealm: Warcraft III patch 1.13 added `Stats - Hero -
+not names invented by Open Work Work: Warcraft III patch 1.13 added `Stats - Hero -
 Hide Hero Minimap Display`, while patch 1.15 later added the generic `Stats -
 Hide Minimap Display` field. Preserved patch notes are available at
 `https://warcraft.wiki.gg/wiki/Warcraft_III/Patch_1.13` and
@@ -95,7 +95,7 @@ Hide Minimap Display` field. Preserved patch notes are available at
 describes the Hero field as hiding the special Hero symbol and the generic field
 as controlling minimap visibility; historical editor guidance reports that both
 are needed to completely hide a Hero. The resulting Hero-to-ordinary fallback is
-covered by OpenRealm's contact-classification tests.
+covered by Open Work Work's contact-classification tests.
 
 For colour presentation, Blizzard's classic recon documentation describes the
 allied-colour minimap toggle making enemies red
@@ -104,7 +104,7 @@ Throne beta notes preserved at
 `https://forum.dvdtalk.com/video-game-talk/271375-warcraft-iii-expansion-beta-test-printthread.html`
 record the minimap relationship palette as self white, allies teal, enemies red,
 and creeps black. The screenshot comparison that found
-OpenRealm's own contacts should be white is captured as an automated policy test
+Open Work Work's own contacts should be white is captured as an automated policy test
 rather than relying on future manual recollection.
 
 ## Marker artwork and asset scope
@@ -181,10 +181,10 @@ markers are not implemented yet.
 
 ## Marker size calibration
 
-OpenRealm's WC3 UI uses FDF canvas units, not raw pixels. A prior patch passed
+Open Work Work's WC3 UI uses FDF canvas units, not raw pixels. A prior patch passed
 Warsmash-reference pixel values directly to `R_DrawImage()`, which made markers
 several UI canvases wide. A later comparison used the inner minimap rectangle in
-a retail screenshot and an OpenRealm screenshot to normalize away the different
+a retail screenshot and an Open Work Work screenshot to normalize away the different
 screenshot resolutions; that comparison showed the corrected first pass still
 about twice retail size.
 
@@ -199,7 +199,7 @@ The current screenshot-calibrated FDF sizes are therefore:
 
 `wc3_minimap_marker_size()` and `wc3_minimap_marker_rect()` own the size and
 centered-rectangle path used by the renderer. `wc3_minimap.marker_sizes_match_retail_capture_calibration`
-locks the values and rectangle geometry into an automated test. These values are capture-derived OpenRealm
+locks the values and rectangle geometry into an automated test. These values are capture-derived Open Work Work
 calibration, not independently recovered retail engine constants; like-for-like
 retail captures may refine them later without changing the snapshot contract.
 

@@ -1,14 +1,14 @@
 /* Game data never leaves the user's origin. This worker owns writes to OPFS. */
 'use strict';
-const ROOT = 'openrealm';
+const ROOT = 'oww';
 const GAME = 'game-data';
 const WC3 = 'wc3';
 const META = 'installation.json';
 const CHUNK = 1024 * 1024;
 const MAX_INPUT_FILES = 512; // Match filesystem-bridge.js manifest limit.
 const MAX_ISO_IMAGES = 8; // Limit expensive full-directory scans per import.
-const COMMIT_LOCK = 'openrealm-wc3-installation';
-const GENERATION_LOCK = 'openrealm-wc3-generation:';
+const COMMIT_LOCK = 'oww-wc3-installation';
+const GENERATION_LOCK = 'oww-wc3-generation:';
 // Only recognized game archives are mountable. Setup.mpq is an installer
 // container: recover known map payloads but never mount the container itself.
 const DISC_ARCHIVES = Object.freeze({

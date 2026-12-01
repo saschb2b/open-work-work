@@ -42,4 +42,4 @@ descriptions for expansion items such as Moonstone. The item can still appear
 and function when its gameplay data is available from another source, which
 can make this look like an item-specific presentation defect.
 
-The CSV roster is useful for locating a particular rawcode or confirming which retail items were included. The map exercises item placement and pickup interactively; it does not assert that every item's gameplay effect is implemented by OpenRealm.
+The CSV roster is useful for locating a particular rawcode or confirming which retail items were included. The map exercises item placement and pickup interactively; it does not assert that every item's gameplay effect is implemented by Open Work Work.

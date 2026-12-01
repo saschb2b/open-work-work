@@ -8,9 +8,9 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 BUILD_DIR="${REPO_ROOT}/build"
 
-IMAGE_NAME="openrealm-portmaster"
-CONTAINER_NAME="openrealm-portmaster-extract"
-ZIP_NAME="open-realm-wc3.zip"
+IMAGE_NAME="open-work-work-portmaster"
+CONTAINER_NAME="open-work-work-portmaster-extract"
+ZIP_NAME="open-work-work.zip"
 BUNDLE_FFMPEG_LIBS="${BUNDLE_FFMPEG_LIBS:-1}"
 
 mkdir -p "${BUILD_DIR}"

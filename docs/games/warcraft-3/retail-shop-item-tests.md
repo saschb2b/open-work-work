@@ -8,7 +8,7 @@ files. It uses `shared/test.h` through the game's test harness. The latest full
 ## Source priority
 
 1. Real `War3.mpq`/`War3x.mpq` object-data values (user's archive audit below).
-2. Actual production OpenRealm logic.
+2. Actual production Open Work Work logic.
 3. Blizzard shop and item web pages for behavioral descriptions where the data
    does not specify semantics.
 4. Synthetic SLKs **only as controlled test fixture transport**; do not infer

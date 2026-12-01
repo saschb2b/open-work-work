@@ -1,6 +1,6 @@
 # Hero revival
 
-OpenRealm models Altar-style Hero revival as production of an existing Hero
+Open Work Work models Altar-style Hero revival as production of an existing Hero
 entity, not as training a replacement unit.
 
 ## Capability

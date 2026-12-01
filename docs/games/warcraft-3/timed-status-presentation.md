@@ -4,7 +4,7 @@
 
 Warcraft III's selected-unit countdown bar is a generic presentation of specific timed statuses, not a Militia-specific widget and not a timer for every temporary buff. The simulation owns expiry; the HUD only renders the selected unit's remaining fraction.
 
-OpenRealm currently opts these statuses into the timed bar:
+Open Work Work currently opts these statuses into the timed bar:
 
 | Buff | Producer | Expiry behavior |
 | --- | --- | --- |
@@ -115,11 +115,11 @@ Status add/remove/expiry already calls `G_InvalidateUnitInfoPanel()`, so startin
 
 ## Known Gap Versus Warsmash
 
-Warsmash locally decrements its cached remaining duration every rendered frame between authoritative UI refreshes. OpenRealm currently updates the normalized timer through ordinary server/player-state snapshots instead. The simulation and displayed fraction remain authoritative and correct, but very low snapshot rates can make the visual drain step rather than interpolate perfectly smoothly.
+Warsmash locally decrements its cached remaining duration every rendered frame between authoritative UI refreshes. Open Work Work currently updates the normalized timer through ordinary server/player-state snapshots instead. The simulation and displayed fraction remain authoritative and correct, but very low snapshot rates can make the visual drain step rather than interpolate perfectly smoothly.
 
 Do not move expiration to the client to fix that. A future interpolation pass should transmit enough timing information to predict presentation only, then reconcile to the server value.
 
-Other Warsmash buffs that opt into `isTimedLifeBar()` are not automatically classified here because their corresponding OpenRealm gameplay paths are not yet implemented/verified. Add them alongside their gameplay implementation rather than guessing from duration alone.
+Other Warsmash buffs that opt into `isTimedLifeBar()` are not automatically classified here because their corresponding Open Work Work gameplay paths are not yet implemented/verified. Add them alongside their gameplay implementation rather than guessing from duration alone.
 
 ## Verification
 

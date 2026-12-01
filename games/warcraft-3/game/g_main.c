@@ -1598,7 +1598,7 @@ static void G_StartScripts(void) {
     }
 
     /*
-     * war3map.doo objects already exist in OpenRealm before generated
+     * war3map.doo objects already exist in Open Work Work before generated
      * war3map.j main() runs. During this initial execution only,
      * CreateDestructable() may rebind generated gg_dest_* handles to those
      * preplaced instances.

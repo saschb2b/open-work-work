@@ -7,7 +7,7 @@ visual definition is `TerrainArt\Weather.slk`; a weather rawcode such as `RAhr`
 selects one SLK row.  It is not an MDX model entity and it does not change
 pathfinding, fog-of-war simulation, combat, or unit state.
 
-OpenRealm has three sources of weather instances:
+Open Work Work has three sources of weather instances:
 
 1. `war3map.w3i` global `weatherID` -> one enabled effect covering
    `CM_GetWorldBounds()`;
@@ -103,7 +103,7 @@ map's SLK remains authoritative at runtime.
 camera-local world window.  Large map-wide weather therefore does not allocate
 particles across the entire map. Emission accrues the authored `emrate` across
 frame time. Retail tracing confirms that `emrate` is a per-second rate for each
-weather emitter. OpenRealm applies that rate directly to its single renderer
+weather emitter. Open Work Work applies that rate directly to its single renderer
 effect; retail's multiple emitter fan-out is not yet reconstructed. The
 authored `particles` count caps logical weather particles per effect.
 
@@ -126,10 +126,10 @@ Weather also supplies separate head/tail `hUV*` / `tUV*` atlas-frame curves,
 interpolated across the same authored `midTime`; ordinary shared particles keep
 the existing full-lifetime atlas animation unless they opt into that curve.
 
-OpenRealm currently multiplies weather texture and particle color and uses
+Open Work Work currently multiplies weather texture and particle color and uses
 ordinary source-alpha blending; it parses `alphaMode` but does not map its
 values. A retail trace of Prologue01's `RLhr` (`alphaMode=0`) confirms those
-parts of the path and also reveals a retail alpha-test cutoff that OpenRealm
+parts of the path and also reveals a retail alpha-test cutoff that Open Work Work
 does not currently reproduce. See [Retail Rain Alpha](#retail-rain-alpha) for
 the evidence, parity gap, and reproducible probe. Behavior for other
 `alphaMode` values remains unverified.
@@ -175,11 +175,11 @@ correlation with `RLhr` (`alphaMode=0`), but the draw probe does not recover a
 texture filename and dimensions plus vertex alpha are not unique identifiers.
 Treat the GL state as observed on the rain-matching batch, not as a definitive
 asset-to-draw link. It does not establish what `alphaMode=1` or other weather
-rows do. OpenRealm's weather path already multiplies texture and vertex color
+rows do. Open Work Work's weather path already multiplies texture and vertex color
 and uses the same
 source-alpha blend factors, but it does not apply the observed `4/255` alpha
-test. In the implementation, [`R_WeatherSpawn`](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/renderer/r_weather.c)
-selects `BLEND_MODE_BLEND`; the shared [particle shader](https://github.com/corepunch/open-realm/blob/main/renderer/r_particles.c)
+test. In the implementation, [`R_WeatherSpawn`](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/renderer/r_weather.c)
+selects `BLEND_MODE_BLEND`; the shared [particle shader](https://github.com/saschb2b/open-work-work/blob/main/renderer/r_particles.c)
 discards only for its separate alpha-key mode. The missing `4/255` cutoff is a
 confirmed parity gap. The effect of nonzero `alphaMode` values remains
 unverified.
@@ -197,7 +197,7 @@ game process. To recreate the client/server install, download
 then run:
 
 ```sh
-FRIDA_TOOLS="$HOME/.local/share/open-realm/tools"
+FRIDA_TOOLS="$HOME/.local/share/open-work-work/tools"
 python3 -m venv "$FRIDA_TOOLS/frida-venv"
 "$FRIDA_TOOLS/frida-venv/bin/python" -m pip install 'frida==17.19.0'
 mkdir -p "$FRIDA_TOOLS/frida"
@@ -229,16 +229,16 @@ Xvfb :97 -screen 0 1280x720x24 -nolisten tcp
 ```
 
 ```sh
-export WINEPREFIX="$HOME/.local/share/open-realm/wine-wc3"
+export WINEPREFIX="$HOME/.local/share/open-work-work/wine-wc3"
 export DISPLAY=:97
 DISPLAY=:97 WAYLAND_DISPLAY= WINEDEBUG=-all \
-  wine "$HOME/.local/share/open-realm/tools/frida/server.exe" --listen=127.0.0.1:27043
+  wine "$HOME/.local/share/open-work-work/tools/frida/server.exe" --listen=127.0.0.1:27043
 ```
 
 In another terminal on that display, launch the extracted map:
 
 ```sh
-export WINEPREFIX="$HOME/.local/share/open-realm/wine-wc3"
+export WINEPREFIX="$HOME/.local/share/open-work-work/wine-wc3"
 export DISPLAY=:97
 WC3DATA="$PWD/data/warcraft-3"
 DISPLAY=:97 WAYLAND_DISPLAY= WINEDEBUG=-all wine "$WC3DATA/Warcraft III.exe" -window -graphicsapi OpenGL2 \
@@ -252,7 +252,7 @@ running after the probe detaches:
 
 ```sh
 WC3DATA="$PWD/data/warcraft-3"
-"$HOME/.local/share/open-realm/tools/frida-venv/bin/python" \
+"$HOME/.local/share/open-work-work/tools/frida-venv/bin/python" \
   tools/frida/trace_wc3_weather_alpha.py --exe "$WC3DATA/Warcraft III.exe" \
   --seconds 10 --output /tmp/wc3-weather-alpha.jsonl
 ```
@@ -322,7 +322,7 @@ trace](#reproduce-the-trace). Then attach the read-only rate probe:
 
 ```sh
 WC3DATA="$PWD/data/warcraft-3"
-"$HOME/.local/share/open-realm/tools/frida-venv/bin/python" \
+"$HOME/.local/share/open-work-work/tools/frida-venv/bin/python" \
   tools/frida/trace_wc3_weather_density.py --exe "$WC3DATA/Warcraft III.exe" \
   --seconds 10 --rate 100 --output /tmp/wc3-weather-density.jsonl
 ```
@@ -337,7 +337,7 @@ This confirms the rate semantics for `RLhr` and the shared retail weather
 emitter path. It strongly supports the same interpretation for `RLlr`, though
 that row has not had its own runtime capture. Nominal single-emitter rates are
 100 * 0.9 = 90 live particles for `RLhr` and 40 * 1.1 = 44 for `RLlr`, before
-effect-wide limits and emitter multiplicity. OpenRealm intentionally uses the
+effect-wide limits and emitter multiplicity. Open Work Work intentionally uses the
 confirmed per-emitter rate without guessing the number or placement of retail
 emitters; aggregate density can therefore be lower than retail until that
 fan-out is reconstructed.
@@ -349,7 +349,7 @@ The shipped `RLlr` row has `head=0,tail=1`; the renderer draws its tail
 primitive. Rows with both flags clear have no authored primitive and are
 skipped with a diagnostic instead of being silently converted to a head.
 
-**Implementation status:** OpenRealm uses the authored per-second `emrate`
+**Implementation status:** Open Work Work uses the authored per-second `emrate`
 directly and enforces `particles` as a logical live-particle cap per weather
 effect. It does not yet reproduce retail's multiple spatial weather emitters,
 so aggregate density can be low. Do not restore a fixed ×20 multiplier: the
@@ -449,8 +449,8 @@ as the acceptance checks.
 
 ## See Also
 
-- [SLK Spreadsheet Format](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/file-formats/slk.md)
-- [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md)
+- [SLK Spreadsheet Format](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/file-formats/slk.md)
+- [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md)
 - [Server-Selected Presentation Effects](../../architecture/server-selected-effects.md)
 - [Ability, Buff, And Item Presentation Effects](ability-and-item-effects.md)
 - [Save/Load](save-load.md)

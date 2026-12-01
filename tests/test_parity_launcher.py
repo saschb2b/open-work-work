@@ -35,7 +35,7 @@ class ParityLauncherTest(unittest.TestCase):
         return shlex.split(result.stdout.split('Command: ', 1)[1]) if 'Command: ' in result.stdout else result.stdout
 
     def test_default_and_explicit_menu(self):
-        for args in [('openrealm',), ('openrealm', '--map=menu')]:
+        for args in [('oww',), ('oww', '--map=menu')]:
             cmd = self.launch(*args)
             self.assertIn('+menu_main', cmd)
             self.assertNotIn('+map', cmd)
@@ -45,17 +45,17 @@ class ParityLauncherTest(unittest.TestCase):
                                               ('roc', 'Maps/Campaign', 'w3m', '01')]:
             for slug, name in [('elf1', 'NightElf'), ('human1', 'Human'),
                                ('undead1', 'Undead'), ('orc1', 'Orc')]:
-                cmd = self.launch('openrealm', edition, '--map=' + slug)
+                cmd = self.launch('oww', edition, '--map=' + slug)
                 self.assertEqual(cmd[cmd.index('+map') + 1], f'{folder}/{name}{suffix}.{ext}')
                 self.assertEqual(cmd[cmd.index('skip_cutscene') + 1], '1')
 
     def test_intro_opt_in(self):
-        cmd = self.launch('openrealm', '--map=elf1', '--intro')
+        cmd = self.launch('oww', '--map=elf1', '--intro')
         self.assertEqual(cmd[cmd.index('skip_cutscene') + 1], '0')
 
     def test_custom_map_and_legacy_syntax(self):
         path = 'Maps/My custom map.w3x'
-        for args in [('openrealm', 'tft', path), ('openrealm', '--map=' + path)]:
+        for args in [('oww', 'tft', path), ('oww', '--map=' + path)]:
             cmd = self.launch(*args)
             self.assertEqual(cmd[cmd.index('+map') + 1], path)
             self.assertEqual(cmd[cmd.index('skip_cutscene') + 1], '0')
@@ -68,17 +68,17 @@ class ParityLauncherTest(unittest.TestCase):
         self.assertNotIn('skip_cutscene', cmd)
 
     def test_listing_and_qualified_alias(self):
-        listing = self.launch('openrealm', '--list')
+        listing = self.launch('oww', '--list')
         self.assertIn('Rise of the Naga', listing)
         self.assertIn('roc-elf1', listing)
-        cmd = self.launch('openrealm', '--map=roc-elf1')
+        cmd = self.launch('oww', '--map=roc-elf1')
         self.assertEqual(cmd[cmd.index('fs_expansion') + 1], '0')
         self.assertEqual(cmd[cmd.index('+map') + 1], 'Maps/Campaign/NightElf01.w3m')
 
     def test_invalid_arguments(self):
-        for args in [('openrealm', '--map=typo'), ('openrealm', '--map='),
-                     ('openrealm', '--oops'), ('openrealm', 'tft', 'roc'),
-                     ('openrealm', '--map=menu', '--map=elf1')]:
+        for args in [('oww', '--map=typo'), ('oww', '--map='),
+                     ('oww', '--oops'), ('oww', 'tft', 'roc'),
+                     ('oww', '--map=menu', '--map=elf1')]:
             self.launch(*args, ok=False)
 
 

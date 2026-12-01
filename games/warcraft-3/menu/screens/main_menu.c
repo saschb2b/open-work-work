@@ -183,7 +183,7 @@ static void MainMenu_InitFrames(void) {
         if (expansion_available) {
             expansion_button = UI_CloneFrameTree(main_menu.RealmButton, main_menu.SinglePlayerBackdrop);
             if (expansion_button) {
-                strlcpy(expansion_button->Name, "OpenRealmExpansionButton", sizeof(expansion_button->Name));
+                strlcpy(expansion_button->Name, "OpenWorkWorkExpansionButton", sizeof(expansion_button->Name));
                 UI_SetOnClick(expansion_button, "menu_edition");
                 UI_SetPoint(expansion_button, FRAMEPOINT_TOPRIGHT,
                             main_menu.SinglePlayerBackdrop, FRAMEPOINT_TOPRIGHT, -0.012f, -0.0165f);

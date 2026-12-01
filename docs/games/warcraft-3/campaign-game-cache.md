@@ -12,11 +12,11 @@ campaign file
 ```
 
 Retail Warcraft III campaign caches persist state only when map script crosses
-the explicit `SaveGameCache()` boundary. OpenRealm follows the same lifecycle:
+the explicit `SaveGameCache()` boundary. Open Work Work follows the same lifecycle:
 `Store*()` mutates only the current JASS handle, while `SaveGameCache()` commits
 that handle according to `wc3_gamecache_mode`.
 
-OpenRealm supports three modes:
+Open Work Work supports three modes:
 
 ```text
 wc3_gamecache_mode disk       (default)
@@ -25,7 +25,7 @@ wc3_gamecache_mode disabled
 ```
 
 `disk` is the default: an explicit `SaveGameCache()` commits the
-cache to the process snapshot and an OpenRealm sidecar in the engine-owned
+cache to the process snapshot and an Open Work Work sidecar in the engine-owned
 script-save session sandbox so later maps in **the same session** can restore it.
 The previous global sidecar location is not accessible to map scripts:
 without isolation, an untrusted map could overwrite another campaign's
@@ -47,7 +47,7 @@ empty new handles and does not commit campaign values, although handle-local
 This distinction matters for the Reign of Chaos Human campaign. Human02 first
 tries to restore the carried-over Arthas. If that data is absent, its map script
 uses a fallback level-2 Arthas and spends the fallback Hero skill points. Before
-game-cache support, OpenRealm's `RestoreUnit()` always returned null, so the map
+game-cache support, Open Work Work's `RestoreUnit()` always returned null, so the map
 could only take that fallback path. With the default disk mode, a normal Human01
 completion that executes `SaveGameCache()` preserves the Hero state for Human02.
 
@@ -74,7 +74,7 @@ with the same mission/key pair are independent so the matching `HaveStored*`,
 
 ## Stored Unit State
 
-`StoreUnit()` snapshots the gameplay state OpenRealm currently owns and can
+`StoreUnit()` snapshots the gameplay state Open Work Work currently owns and can
 restore deterministically:
 
 - unit rawcode;
@@ -87,7 +87,7 @@ restore deterministically:
 `RestoreUnit()` creates a fresh unit for the `forWhichPlayer` argument at the
 requested position/facing, restores Hero progression and learned ranks, rebuilds
 Hero-derived stats, then restores health/mana and inventory. If a cached Hero's
-current health is zero or below, OpenRealm restores that Hero with 25% of the
+current health is zero or below, Open Work Work restores that Hero with 25% of the
 cached maximum health instead of recreating a zero-health living entity. Living
 Heroes retain their exact cached current health, including values below 25%.
 
@@ -163,7 +163,7 @@ Set:
 ```
 
 to retain the same explicit `SaveGameCache()` boundary while keeping committed
-state only in process memory. This survives map transitions in one OpenRealm
+state only in process memory. This survives map transitions in one Open Work Work
 process but not a restart.
 
 Set:
@@ -180,9 +180,9 @@ campaign map's authored cache-miss fallback directly.
 Unknown mode values are reported and treated as `disk`, so a typo does not
 silently disable campaign persistence.
 
-OpenRealm does **not** write a fake retail `.w3v` file. Retail game-cache binary
+Open Work Work does **not** write a fake retail `.w3v` file. Retail game-cache binary
 compatibility has not been established. Campaign selector unlock/completion state is a separate retail `.w3p`
-concept and is persisted separately by OpenRealm in `campaign-progress.orcp`; see
+concept and is persisted separately by Open Work Work in `campaign-progress.orcp`; see
 [campaign-progress.md](campaign-progress.md).
 
 For a JASS cache name such as:
@@ -191,7 +191,7 @@ For a JASS cache name such as:
 Campaigns.w3v
 ```
 
-OpenRealm writes a versioned private sidecar through the engine-owned
+Open Work Work writes a versioned private sidecar through the engine-owned
 `FS_ScriptCachePath()` policy:
 
 ```text
@@ -241,7 +241,7 @@ Implemented campaign-cache operations:
 sufficient for the local single-player campaign path; multiplayer synchronization
 semantics remain separate work.
 
-`ReloadGameCachesFromDisk` is registered and returns success. OpenRealm loads the
+`ReloadGameCachesFromDisk` is registered and returns success. Open Work Work loads the
 committed sidecar when `InitGameCache()` creates a handle, and the retail
 campaign flow calls this native immediately before creating its cache handles.
 Refreshing already-created cache handles mid-map is not implemented.
@@ -262,7 +262,7 @@ Refreshing already-created cache handles mid-map is not implemented.
 
 For a retail-like campaign run, use the default `disk` mode: complete Human01 so
 its script reaches `SaveGameCache()`, then load Human02. The carried state may be
-restored when both maps run in the same play session. Restarting OpenRealm creates a fresh scope for a new game, but loading a
+restored when both maps run in the same play session. Restarting Open Work Work creates a fresh scope for a new game, but loading a
 previously bound manual save reauthorizes its original committed cache
 sidecar. In `disk` mode that sidecar is preferred over a process-memory
 cache of the same name. In `memory` mode, committed cache memory survives

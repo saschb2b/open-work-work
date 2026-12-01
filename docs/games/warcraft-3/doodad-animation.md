@@ -9,7 +9,7 @@ SetDoodadAnimation(x, y, radius, doodadID, nearestOnly, animName, animRandom)
 SetDoodadAnimationRect(rect, doodadID, animName, animRandom)
 ```
 
-The map's `war3map.doo` placement owns each doodad's type, position, variation, scale and facing. OpenRealm represents those placements as `SVF_STATIC_SCENERY` edicts. The `data.Doodads` row comes from `Doodads\Doodads.slk` **plus map-local `war3map.w3d` edits and custom IDs** when present. Original-object edits are applied before custom IDs inherit their parent rows; the original global SLK data is not mutated.
+The map's `war3map.doo` placement owns each doodad's type, position, variation, scale and facing. Open Work Work represents those placements as `SVF_STATIC_SCENERY` edicts. The `data.Doodads` row comes from `Doodads\Doodads.slk` **plus map-local `war3map.w3d` edits and custom IDs** when present. Original-object edits are applied before custom IDs inherit their parent rows; the original global SLK data is not mutated.
 
 Changing a doodad animation is presentation state only.  It does not turn the doodad into a destructable and does not change its pathing footprint.
 
@@ -29,7 +29,7 @@ JASS SetDoodadAnimation*
 
 ## Undead07 Energy Field
 
-Undead07's `YZef` Energy Field uses a `Stand` sequence marked non-looping in its MDX, but retail keeps that shield effect active after the sequence ends. OpenRealm treats only `YZef` `Stand` as looping; its other sequences, including one-shot `Death` animations, keep the normal MDX non-looping behavior. This narrow exception preserves the Prologue01 banner's terminal Death pose.
+Undead07's `YZef` Energy Field uses a `Stand` sequence marked non-looping in its MDX, but retail keeps that shield effect active after the sequence ends. Open Work Work treats only `YZef` `Stand` as looping; its other sequences, including one-shot `Death` animations, keep the normal MDX non-looping behavior. This narrow exception preserves the Prologue01 banner's terminal Death pose.
 
 The special animation names `show` and `hide` toggle doodad presentation without changing pathing.  The retail `soundon`/`soundoff` special names are still outside the current doodad-audio implementation.
 

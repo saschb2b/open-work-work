@@ -103,6 +103,6 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {installKeyboardCapture};
   } else {
-    root.openrealmInstallKeyboardCapture = installKeyboardCapture;
+    root.owwInstallKeyboardCapture = installKeyboardCapture;
   }
 })(globalThis);

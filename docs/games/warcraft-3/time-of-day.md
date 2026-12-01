@@ -30,7 +30,7 @@ but does not prevent a queued explicit set from applying.
 
 ### Temporary / false time
 
-Warsmash has a second clock state for `AIct` (`itemchangetimeofday`, used by Moonstone-style items). OpenRealm mirrors the inspected
+Warsmash has a second clock state for `AIct` (`itemchangetimeofday`, used by Moonstone-style items). Open Work Work mirrors the inspected
 Warsmash contract in `TIMEOFDAY.false_time`:
 
 - `G_SetFalseTimeOfDay(hour, minute, duration)` creates an uninitialized override whose lifetime is stored in simulation ticks;
@@ -111,12 +111,12 @@ TIME_OF_DAY_TOOLTIP "Time of Day ( |Cfffed312%s|R )"
 TIME_OF_DAY_UBERTIP "This is the current time of day.|N |NThe time of day can affect visibility of units and the use of some abilities."
 ```
 
-`|Cfffed312` / `|R` makes only the substituted `HH:MM` value yellow. OpenRealm resolves these global-string keys (with the retail
+`|Cfffed312` / `|R` makes only the substituted `HH:MM` value yellow. Open Work Work resolves these global-string keys (with the retail
 English text as a fallback), replaces the authored `%s` with a client-side `{time}` token, and expands that token from
 `UI_PLAYERSTAT_ENV_PHASE` whenever the tooltip is evaluated. The passive listener also carries `DayHours` in `frame.value`, so the
 displayed time stays coherent with non-default gameplay constants while the HUD layout itself remains static.
 
-Retail exposes the clock input region separately from the model as a `Day Time Clock Mouse Listener`. OpenRealm mirrors that
+Retail exposes the clock input region separately from the model as a `Day Time Clock Mouse Listener`. Open Work Work mirrors that
 structure with an invisible `FT_FRAME` covering the strip between the upper-button bar and resource bar. The existing `FT_SPRITE`
 therefore remains render-only; generic passive-frame hover handling owns the standard tooltip.
 
@@ -124,10 +124,10 @@ therefore remains render-only; generic passive-frame hover handling owns the sta
 
 Warsmash keeps two hidden Day/Night Cycle MDX instances: one for terrain and one for units. Generated Warcraft map scripts call
 `SetDayNightModels(terrainDNC, unitDNC)` from `main()`, so the map script already supplies the correct environment-specific assets;
-OpenRealm must not invent a tileset-to-DNC filename table. Warsmash holds both instances on sequence 0, scrubs them with the same
+Open Work Work must not invent a tileset-to-DNC filename table. Warsmash holds both instances on sequence 0, scrubs them with the same
 `time / DayHours` ratio used by the HUD clock, and uses the **first light** from each model as the base terrain/unit world light.
 
-OpenRealm now follows that ownership contract:
+Open Work Work now follows that ownership contract:
 
 1. `SetDayNightModels` registers both authored paths through `gi.ModelIndex()`. The ordinary `CS_MODELS` pool therefore owns the
    resources and late calls use the existing reliable configstring resynchronization path.
@@ -154,7 +154,7 @@ Two MDX animation details are easy to miss and materially affect the stock DNC a
 - Animated `KGAC` geoset-color keys use BGR components and `MDLX_GetAnimatedColorTrackValue()` converts them to RGB.
   Static `GEOA` base colors are already RGB and `MDLX_GetGeosetAnimationStaticColor()` preserves them. Warsmash's
   `GeosetAnimation` constructor swaps static RGB into its BGR uniform convention, then `MdxShaders` consumes
-  `u_geosetColor.bgra`, cancelling that swap. Copying only the constructor's conversion into OpenRealm swapped red
+  `u_geosetColor.bgra`, cancelling that swap. Copying only the constructor's conversion into Open Work Work swapped red
   and blue in static campaign sky/light-beam tints. The animated HUD clock conversion stays intact.
   DNC light `KLAC`/`KLBC` tracks continue through the existing animated-color evaluator. These float-component
   semantics are separate from `PIXEL_BGRA` texture bytes and have no GL/GLES or host-endianness dependency.
@@ -184,9 +184,9 @@ Implemented against the authoritative clock:
 Still intentionally unresolved:
 
 - `SetTimeOfDayScale` / `GetTimeOfDayScale`: a fresh inspection of `WarsmashModEngine-main` found no implementation or registered
-  native to mirror, so OpenRealm keeps these placeholders rather than inventing a scale contract.
+  native to mirror, so Open Work Work keeps these placeholders rather than inventing a scale contract.
 
-Warsmash also registers a non-retail `SetFalseTimeOfDay` helper inside its ability-builder JASS environment. OpenRealm registers the
+Warsmash also registers a non-retail `SetFalseTimeOfDay` helper inside its ability-builder JASS environment. Open Work Work registers the
 same host native so an extension script that explicitly declares it can call the simulation operation, but deliberately does not add
 that non-retail declaration to the bundled Warcraft `common.j` API.
 
@@ -220,7 +220,7 @@ the frozen canonical phase on expiry, and maps without DNC models retain the leg
 
 - [Environment Lighting](../../architecture/environment-lighting.md)
 - [Fog And Cinematics](fog-and-cinematics.md)
-- [JASS Native Coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md)
+- [JASS Native Coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md)
 - [HUD Media Lifetime](hud-media.md)
 - [Server-Authored UI Payloads](../../architecture/ui-payloads.md)
 

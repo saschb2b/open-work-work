@@ -3,7 +3,7 @@
 ## Developer cinematic cheats
 
 In-map Warcraft III cutscenes are ordinary map JASS triggers. With `sv_cheats 1`,
-OpenRealm exposes a thin debugging layer over the same trigger/event machinery:
+Open Work Work exposes a thin debugging layer over the same trigger/event machinery:
 
 ```text
 cinematic list [filter]
@@ -286,7 +286,7 @@ scripted camera state, interpolation endpoints, controllers, `StopCamera`,
 camera getters, input focus movement, and `target_height` all keep reading a
 steady camera. Passing zero magnitude or velocity clears the corresponding
 noise. `vertOnly` constrains the noise to world Z, as requested by Blizzard's
-earthquake helper. Retail's exact waveform is not documented, so OpenRealm uses
+earthquake helper. Retail's exact waveform is not documented, so Open Work Work uses
 a deterministic oscillator (constants in `g_main.c`, marked `TODO`) while
 preserving magnitude/rate inputs and source-versus-target independence. Because
 the waveform is sampled at the server frame rate and interpolated linearly, the
@@ -306,7 +306,7 @@ channels and their stored flags.
 `SetCameraTargetController`, but with distinct ownership semantics. Activating
 it samples the realized in-flight camera, captures that camera's source/eye,
 and then keeps the source fixed while the unit plus X/Y offset determines the
-look direction. The authored target distance is preserved: OpenRealm moves the
+look direction. The authored target distance is preserved: Open Work Work moves the
 virtual orbit target along the look ray instead of moving the camera source to
 the unit. Manual camera movement, `ResetToGameCamera`, a replacement target
 controller, or removal of the controlled entity clears the controller. This is
@@ -332,13 +332,13 @@ Camera target bounds are map-global. `G_SpawnEntities()` initializes `level.came
 
 W3I stores its four integer camera complements in **left, right, bottom, top** order, while the JASS `CAMERA_MARGIN_*` selector constants are left, right, top, bottom. `mapCameraBounds_t.complement` deliberately follows the W3I on-disk order because `CM_ReadInfoInto()` reads the structure directly. The complements crop the complete W3E terrain to the playable rectangle; they are not camera margins themselves. `GetCameraMargin()` first reconstructs that playable rectangle from `CM_GetWorldBounds()` plus the complements, derives the axis-aligned default camera rectangle from the eight W3I camera-bound floats, and returns the gap between those two rectangles on the requested side. This matches Warsmash's `GetCameraMargin`: playable-map area and default camera bounds are separate inputs.
 
-Do not implement `GetCameraMargin()` as `complement * TILE_SIZE`. World Editor generated `main` functions already start from playable-area edge constants and add/subtract `GetCameraMargin()` before calling `SetCameraBounds`; using the complement width there applies the unplayable terrain border a second time. Once `SetCameraBounds` became authoritative in OpenRealm, that old approximation manifested as the camera stopping roughly a viewport too early at the map edge. Warsmash's `GameCameraManager.applyVelocity()` also clamps its camera target directly to the rectangle supplied by `SetCameraBounds`, so the correct fix is to reproduce the native margin calculation rather than expanding the runtime clamp by a guessed viewport offset.
+Do not implement `GetCameraMargin()` as `complement * TILE_SIZE`. World Editor generated `main` functions already start from playable-area edge constants and add/subtract `GetCameraMargin()` before calling `SetCameraBounds`; using the complement width there applies the unplayable terrain border a second time. Once `SetCameraBounds` became authoritative in Open Work Work, that old approximation manifested as the camera stopping roughly a viewport too early at the map edge. Warsmash's `GameCameraManager.applyVelocity()` also clamps its camera target directly to the rectangle supplied by `SetCameraBounds`, so the correct fix is to reproduce the native margin calculation rather than expanding the runtime clamp by a guessed viewport offset.
 
 Ordinary server camera target writers use `G_ClampCameraPosition()` against `level.camera_bounds`. `SetCameraOrientController` is the deliberate exception: its `camera.state.position` is a virtual orbit target placed on the look ray so the captured camera source stays fixed, and clamping that virtual point would translate the source instead of merely constraining player panning. The client clamps predicted user-movement targets with `CM_GetWorldBounds()` — the loaded map, not a per-player snapshot. `CL_ParsePlayerInfo()` reclamps pending prediction to those world bounds before comparing it with the authoritative server origin.
 
 Scripted target panning is independent from scalar camera-field interpolation. `PanCameraTo` and `PanCameraToWithZ` read Warcraft's `UI\MiscData.txt` `[CameraRates]` `Strafe` and `Forward` values and move X/Y independently at those authored world-unit rates, matching Warsmash's `GameCameraManager.panTo()`. `PanCameraToTimed*` derives one X rate and one Y rate from the requested duration so both axes arrive at the destination at that duration. `CameraSetupApply(setup, doPan=true, panTimed=true)` and `CameraSetupApplyWithZ` use the same normal-rate pan path; a non-timed setup apply snaps its destination, while the ForceDuration variants retain their explicit duration interpolation. The pan track owns target XY only, so a timed Z offset or other scalar field can advance concurrently without forcing all camera properties through one shared movement rate. `StopCamera`, direct player movement, reset, and target/orient controllers sample or cancel the active pan rather than leaving stale movement behind.
 
-The `[CameraRates]` values are Warcraft data, not OpenRealm tuning constants. Production reads them through the existing merged MiscData cache; the WC3 test fixture authors small deterministic `Strafe=100` / `Forward=200` values so JASS tests can assert per-axis movement without depending on a retail MPQ installation.
+The `[CameraRates]` values are Warcraft data, not Open Work Work tuning constants. Production reads them through the existing merged MiscData cache; the WC3 test fixture authors small deterministic `Strafe=100` / `Forward=200` values so JASS tests can assert per-axis movement without depending on a retail MPQ installation.
 
 The camera bounds constrain the **target**, not the visible frustum. Do not widen `SetCameraBounds` to compensate for a view that appears to stop too early. WC3's world projection must instead use the actual gameplay viewport above the command console. `V_RenderView()` assigns `{0, 0.22, 1, 0.76}` to both `viewDef.viewport` and `viewDef.scissor`; `Matrix4_getCameraMatrix()` derives aspect ratio from that viewport rather than the full window. Renderer screen rays (`R_LineForScreenPoint`) and drag-selection normalization use the same viewport, so ground picking, middle-dragging, minimap camera-footprint projection, and the visible world all agree. A full-window projection followed only by scissoring narrows the horizontal ground footprint and leaves the camera target vertically off-center inside the visible WC3 world area; near map edges this can look like an over-tight camera clamp even when the JASS bounds themselves are correct.
 

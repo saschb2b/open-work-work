@@ -1,4 +1,4 @@
-package org.openrealm.wc3;
+package io.github.saschb2b.openworkwork;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -34,7 +34,7 @@ public class LauncherActivity extends Activity {
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(32, 32, 32, 32);
         TextView title = new TextView(this);
-        title.setText("OpenRealm — Warcraft III");
+        title.setText("Open Work Work");
         title.setTextSize(26);
         panel.addView(title);
         status = new TextView(this);
@@ -75,7 +75,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void failed(Exception error) {
-        Log.e("OpenRealm", "Import/startup failed", error);
+        Log.e("OpenWorkWork", "Import/startup failed", error);
         busy = false;
         updateStatus();
         new AlertDialog.Builder(this).setTitle("Could not prepare Warcraft III").setMessage(error.getMessage())
@@ -106,7 +106,7 @@ public class LauncherActivity extends Activity {
                     runOnUiThread(() -> status.setText("Importing " + current + "…"));
                     ArchiveStore.copy(dataDirectory(), name, getContentResolver().openInputStream(uri), size,
                         LauncherActivity::checkArchive);
-                    Log.i("OpenRealm", "Imported " + name);
+                    Log.i("OpenWorkWork", "Imported " + name);
                 }
                 runOnUiThread(() -> { busy = false; updateStatus(); });
             } catch (Exception error) { runOnUiThread(() -> failed(error)); }

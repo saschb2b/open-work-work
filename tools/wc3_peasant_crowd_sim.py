@@ -4,7 +4,7 @@ Human02 Peasant crowd-routing simulation.
 
 Purpose
 -------
-Reproduce the worker corridor seen in OpenRealm Human02 logs and compare
+Reproduce the worker corridor seen in Open Work Work Human02 logs and compare
 simple local-collision policies without touching the engine.
 
 Logged constants used here:
@@ -40,7 +40,7 @@ Candidate algorithm: queue_pass_right
    no left/right hysteresis are needed.
 
 The collision test is a swept-circle check, matching the important property
-of OpenRealm's move_is_valid(): a Peasant cannot jump through another one
+of Open Work Work's move_is_valid(): a Peasant cannot jump through another one
 between ticks.
 
 The Python implementation intentionally uses an O(N^2) neighbour scan.
@@ -181,7 +181,7 @@ def swept_step_valid(index, start, candidate, agents):
         if segment_distance >= rr:
             continue
 
-        # Match OpenRealm's important overlap escape rule: if two units already
+        # Match Open Work Work's important overlap escape rule: if two units already
         # overlap, allow a step that does not deepen the overlap.
         current_distance = length(sub(start, other.pos))
         if current_distance < rr and segment_distance >= current_distance - 0.5:
@@ -506,8 +506,8 @@ def plot_logged(result, output):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--stress-seeds", type=int, default=100)
-    parser.add_argument("--csv", default="openrealm_peasant_simulation_results.csv")
-    parser.add_argument("--plot", default="openrealm_peasant_simulation.png")
+    parser.add_argument("--csv", default="oww_peasant_simulation_results.csv")
+    parser.add_argument("--plot", default="oww_peasant_simulation.png")
     args = parser.parse_args()
 
     rows = []

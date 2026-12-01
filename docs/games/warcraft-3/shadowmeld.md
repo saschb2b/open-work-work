@@ -2,7 +2,7 @@
 
 ## Scope
 
-OpenRealm models Night Elf Shadow Meld as conditional gameplay invisibility, separate from both the explicit Hide order and the overloaded `RF_HIDDEN` presentation flag.
+Open Work Work models Night Elf Shadow Meld as conditional gameplay invisibility, separate from both the explicit Hide order and the overloaded `RF_HIDDEN` presentation flag.
 
 - `Ashm` maps to `CAbilityShadowMeld`. It owns passive/update state **and** exposes the stock `ambush` Hide order (`852131`).
 - `Ahid` maps separately to `CAbilityShadowMeldAkama`. Warcraft ability metadata identifies it as the Akama Shadow Meld class; it also exposes `ambush`, but additionally suppresses automatic hostile acquisition without requiring an explicit Hide order.
@@ -33,7 +33,7 @@ This also avoids one invisibility source accidentally clearing another source's 
 
 ## Known gaps
 
-OpenRealm's current classic Warcraft data baseline is 1.29.2. Patch 1.31 later made the Cloak of Shadows Hide variant usable during daytime and able to work with units that already have Shadow Meld. That exception should be driven by item/dataset provenance rather than making every Shadow Meld class daytime-capable.
+Open Work Work's current classic Warcraft data baseline is 1.29.2. Patch 1.31 later made the Cloak of Shadows Hide variant usable during daytime and able to work with units that already have Shadow Meld. That exception should be driven by item/dataset provenance rather than making every Shadow Meld class daytime-capable.
 
 The Akama class is now kept separate and its documented no-auto-acquire distinction is modeled. Other class-specific `Ahid` differences are not inferred without stronger evidence.
 

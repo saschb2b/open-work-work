@@ -1,7 +1,7 @@
 # Shared GL shader module
 
-Open Realm and Orion UI vendor byte-identical GL Shader releases under
-`vendor/gl_shader/`. The [module contract](https://github.com/corepunch/open-realm/blob/main/vendor/gl_shader/README.md)
+Open Work Work vendors the GL Shader release that OpenRealm and Orion UI share, byte-identical,
+under `vendor/gl_shader/`. The [module contract](https://github.com/saschb2b/open-work-work/blob/main/vendor/gl_shader/README.md)
 describes GLSL generation, typed storage, profile limits, allocators and release
 synchronization. No game, SDL or engine math types are part of that module.
 
@@ -11,7 +11,7 @@ keeps the public `R_LoadShader` / `R_ApplyShader` API and field-description macr
 all offsets and fixed array capacities. Existing game descriptors and GLSL
 bodies stay renderer-owned. Profiles still follow `GL_BACKEND` and `GLSL`.
 
-The reusable functions return failure and clean up rejected programs. Open Realm's
+The reusable functions return failure and clean up rejected programs. Open Work Work's
 wrapper deliberately exits on a built-in failure: `ri.error` is a logger and
 cannot guarantee termination. No failed program is cached or drawn. Storage
 uses the module's matching malloc/free pair; optional allocator hooks allow

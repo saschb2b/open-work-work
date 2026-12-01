@@ -19,7 +19,7 @@ OpenWarcraft compiles the dependencies below from checked-in sources, matching Q
 - GL Shader 1.0.0, extracted from Open Realm and shared with Corepunch Orion UI.
 - Standalone C99 descriptors, profile generation, compilation and cached typed uniforms; MIT license retained.
 - Unity-included once by `renderer/r_shader.c`; update both repositories' complete vendor directory together.
-- See [shared shaders](architecture/shared-shaders.md) and the [module contract](https://github.com/corepunch/open-realm/blob/main/vendor/gl_shader/README.md).
+- See [shared shaders](architecture/shared-shaders.md) and the [module contract](https://github.com/saschb2b/open-work-work/blob/main/vendor/gl_shader/README.md).
 - `make test-gl-shader` exercises the shared contract; renderer model/shadow tests exercise integration.
 
 ## MP3 decoder (`vendor/minimp3/`)

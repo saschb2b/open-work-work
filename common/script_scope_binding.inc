@@ -98,7 +98,7 @@ static bool FS_ScopeBindingDir(bool create, PATHSTR path) {
 #endif
 
 #ifndef _WIN32
-/* All OpenRealm instances using this save directory cooperate on this
+/* All Open Work Work instances using this save directory cooperate on this
  * advisory lock. A checkpoint cannot be reclaimed while another instance
  * is restoring it through a player-selected save binding. */
 static int FS_ScopeBindingLock(bool write_lock) {
@@ -139,7 +139,7 @@ static bool FS_ScopeCheckpointReferenced(int bindings, cstring_t id) {
 }
 
 /* Conservative opportunistic GC: prune a few checkpoints with no binding,
- * only after a seven-day grace period, never while another OpenRealm process
+ * only after a seven-day grace period, never while another Open Work Work process
  * holds the shared restore lock. Unrecognized directories are left alone. */
 static void FS_ScopeCollectOrphans(void) {
     enum { MAX_GC_PER_SAVE = 8, GC_GRACE_SECONDS = 7 * 24 * 60 * 60 };

@@ -6,7 +6,7 @@ The first target is Warcraft III on an arm64 Android tablet using SDL2 and GLES3
 `make android-probe` builds a standalone production-shader diagnostic.
 `make android-warcraft3` builds the full Warcraft III runtime and a platform MPQ importer.
 Retail game data is supplied by the user and is never included in either APK.
-See [iPad packaging](https://github.com/corepunch/open-realm/blob/main/packaging/ipad/README.md) for the existing mobile module/source split and
+See [iPad packaging](https://github.com/saschb2b/open-work-work/blob/main/packaging/ipad/README.md) for the existing mobile module/source split and
 [renderer platforms](build-and-renderer-platforms.md) for the GLES3 contract.
 
 Keep SDK downloads, AVD images, logs, and screenshots under ignored `build/android/`.
@@ -32,20 +32,20 @@ verify its published SHA-256, and extract its `cmdline-tools/` directory as
   'emulator' 'platform-tools' 'system-images;android-35;default;arm64-v8a'
 mkdir -p "$ANDROID_AVD_HOME"
 printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-  --name openrealm_tablet_api35 --package 'system-images;android-35;default;arm64-v8a' \
-  --device medium_tablet --path "$ANDROID_AVD_HOME/openrealm_tablet_api35.avd"
+  --name oww_tablet_api35 --package 'system-images;android-35;default;arm64-v8a' \
+  --device medium_tablet --path "$ANDROID_AVD_HOME/oww_tablet_api35.avd"
 ```
 
 Review and accept the SDK license when prompted. SDK tools build 15859902 still provides `sdkmanager`
 and `avdmanager`; `sdkmanager` prints a deprecation notice recommending the newer Android CLI.
 The selected image is Android 15 / API 35, arm64-v8a, without Google Play or Google APIs.
 
-Before first boot, edit matching keys in `$ANDROID_AVD_HOME/openrealm_tablet_api35.avd/config.ini`
+Before first boot, edit matching keys in `$ANDROID_AVD_HOME/oww_tablet_api35.avd/config.ini`
 to use the smaller landscape tablet configuration verified here (the stock medium-tablet profile is 2560x1600):
 
 ```ini
-avd.id=openrealm_tablet_api35
-avd.name=OpenRealm Tablet API 35
+avd.id=oww_tablet_api35
+avd.name=Open Work Work Tablet API 35
 hw.lcd.width=1280
 hw.lcd.height=800
 hw.lcd.density=160
@@ -64,7 +64,7 @@ images are unsupported on Apple Silicon; app data remains on the virtual data pa
 Launch in a terminal (closing the emulator window stops the device):
 
 ```sh
-"$ANDROID_HOME/emulator/emulator" -avd openrealm_tablet_api35 -port 5554 \
+"$ANDROID_HOME/emulator/emulator" -avd oww_tablet_api35 -port 5554 \
   -gpu auto -memory 2048 -cores 4 -no-snapshot -no-boot-anim \
   -camera-back none -camera-front none
 ```
@@ -130,9 +130,9 @@ The APK supports arm64-v8a, minSdk 26 and targetSdk 35. It contains `libSDL2.so`
 the Java SDLActivity shim/subclass. No storage permissions, retail game files, or network permissions are needed.
 The debug keystore, SDK, and outputs stay under ignored `build/android/`.
 
-`android-probe-run` installs only to the explicitly selected serial, restarts `org.openrealm.probe`,
+`android-probe-run` installs only to the explicitly selected serial, restarts `io.github.saschb2b.openworkwork.probe`,
 waits up to 45 seconds for that process's `RESULT PASS`, and saves `probe-logcat.txt` and `probe.png`.
-Build-only output is `build/android/probe/openrealm-probe.apk`; use
+Build-only output is `build/android/probe/open-work-work-probe.apk`; use
 `python3 tools/android/build_probe.py --help` for SDK, SDL source and output overrides.
 The diagnostic stays open with an animated triangle; Android Back exits it.
 
@@ -170,7 +170,7 @@ make android-warcraft3-run ANDROID_SERIAL=emulator-5554
 ```
 
 These use the same SDK/JAVA_HOME/SDL prerequisites as the probe. Output:
-`build/android/game/openrealm-warcraft3.apk`, package `org.openrealm.wc3`.
+`build/android/game/open-work-work.apk`, package `io.github.saschb2b.openworkwork`.
 The native build tree is shared at `build/android/probe/native` to reuse SDL across APKs.
 The builder disables incremental adb installation after an observed stalled transport;
 `adb -s emulator-5554 reconnect` recovered that local transport without restarting other devices.
@@ -196,7 +196,7 @@ The native `common/main.c` Android paths are `files/share` for read-only default
 for config/saves. Native stdout/stderr are retained in `files/engine.log`:
 
 ```sh
-"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 exec-out run-as org.openrealm.wc3 \
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 exec-out run-as io.github.saschb2b.openworkwork \
   cat files/engine.log > build/android/game/engine.log
 ```
 
@@ -213,11 +213,11 @@ The renderer explicitly requests depth24 on Android, as on iPad.
 Generate `build/tests/tests.mpq` with the existing `make test-assets` workflow, then:
 
 ```sh
-"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 push build/tests/tests.mpq /data/local/tmp/openrealm-fixture.mpq
-"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell run-as org.openrealm.wc3 mkdir -p files
-"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell run-as org.openrealm.wc3 \
-  cp /data/local/tmp/openrealm-fixture.mpq files/fixture.mpq
-"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell am instrument -w org.openrealm.wc3/.ImportTests
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 push build/tests/tests.mpq /data/local/tmp/oww-fixture.mpq
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell run-as io.github.saschb2b.openworkwork mkdir -p files
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell run-as io.github.saschb2b.openworkwork \
+  cp /data/local/tmp/oww-fixture.mpq files/fixture.mpq
+"$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell am instrument -w io.github.saschb2b.openworkwork/.ImportTests
 ```
 
 `ImportTests` checks successful imports, case normalization, unknown size, malformed MPQ, truncation,
@@ -252,7 +252,7 @@ There was no separate War3Local.mpq. All four archives opened with the productio
 archive validity. A temporary host checker compiled `common/mpq.c` and `vendor/blast/blast.c` unchanged.
 
 For this developer setup, each archive was pushed via adb to a temporary path under `/data/local/tmp/`,
-copied with `run-as org.openrealm.wc3` to a staging file in `files/data/`, checked against the host SHA-256,
+copied with `run-as io.github.saschb2b.openworkwork` to a staging file in `files/data/`, checked against the host SHA-256,
 then renamed to its canonical lowercase name. Temporary adb copies were removed. No original archive
 was changed and no MPQ was added to the APK or repository. This verifies developer installation,
 not an end-to-end run through the system document picker.
@@ -276,7 +276,7 @@ Reproduce a bounded launch from a stopped app:
 
 ```sh
 "$ANDROID_HOME/platform-tools/adb" -s emulator-5554 shell am start -W \
-  -n org.openrealm.wc3/.LauncherActivity --ez play true --ei frames 300
+  -n io.github.saschb2b.openworkwork/.LauncherActivity --ez play true --ei frames 300
 # For TFT, additionally pass --ez tft true. frames=0 leaves the app open.
 ```
 
@@ -367,12 +367,12 @@ An optional `map` string extra selects a map explicitly. It forwards a restricte
 to the ordinary `+map` command, allowing bounded on-device checks without navigating campaign menus:
 
 ```sh
-adb -s DEVICE shell am start -n org.openrealm.wc3/.LauncherActivity \
+adb -s DEVICE shell am start -n io.github.saschb2b.openworkwork/.LauncherActivity \
   --ez play true --ei frames 20000 --es map Maps/Campaign/Undead05Interlude.w3m
 ```
 
 Avoid `am start -W` for these checks: on Honor it could continue waiting after the SDL activity was
-already visible. Poll `files/engine.log` with `run-as org.openrealm.wc3` instead. Once it logs
+already visible. Poll `files/engine.log` with `run-as io.github.saschb2b.openworkwork` instead. Once it logs
 `Loading: ready, waiting for acknowledgement`, a fresh touch starts the map. Android enables the
 client acknowledgement and server pre-begin simulation gate by default. See
 [loading lifecycle and ARM64 interlude continuation](games/warcraft-3/loading-and-assets.md#touch-acknowledgement).
@@ -446,7 +446,7 @@ perf_root="$PWD"
 perf_ndk="$perf_root/build/android/sdk/ndk/28.2.13676358"
 mkdir -p build/android/profile
 cd build/android/profile
-python3 "$perf_ndk/simpleperf/app_profiler.py" -p org.openrealm.wc3 \
+python3 "$perf_ndk/simpleperf/app_profiler.py" -p io.github.saschb2b.openworkwork \
   --disable_adb_root --ndk_path "$perf_ndk" \
   -lib "$perf_root/build/android/probe/native" \
   -r '-e task-clock:u -f 1000 -g --duration 10' -o perf.data
@@ -457,10 +457,10 @@ The direct rootless record/report path was verified on Honor (Android 12) on Oct
 
 ```sh
 adb -s DEVICE_SERIAL push "$perf_ndk/simpleperf/bin/android/arm64/simpleperf" /data/local/tmp/simpleperf
-adb -s DEVICE_SERIAL shell /data/local/tmp/simpleperf record --app org.openrealm.wc3 \
-  -e task-clock:u -f 1000 -g --duration 15 -o /data/local/tmp/openrealm-cpu.data
-adb -s DEVICE_SERIAL pull /data/local/tmp/openrealm-cpu.data perf.data
-adb -s DEVICE_SERIAL shell /data/local/tmp/simpleperf report -i /data/local/tmp/openrealm-cpu.data \
+adb -s DEVICE_SERIAL shell /data/local/tmp/simpleperf record --app io.github.saschb2b.openworkwork \
+  -e task-clock:u -f 1000 -g --duration 15 -o /data/local/tmp/oww-cpu.data
+adb -s DEVICE_SERIAL pull /data/local/tmp/oww-cpu.data perf.data
+adb -s DEVICE_SERIAL shell /data/local/tmp/simpleperf report -i /data/local/tmp/oww-cpu.data \
   --children --sort comm,dso,symbol > report.txt
 ```
 
@@ -468,7 +468,7 @@ No root or system perf-setting changes were needed; the first steady capture rec
 15,147 samples with no loss. Keep the matching unstripped native libraries/APK for
 call-site resolution. The `app_profiler.py` helper above additionally copies symbols;
 its full workflow was exercised on the emulator, while the direct commands were used on Honor.
-Inspect the native `org.openrealm.wc3:game` process separately from the Java launcher and audio
+Inspect the native `io.github.saschb2b.openworkwork:game` process separately from the Java launcher and audio
 threads. CPU samples alone cannot measure GPU execution or time blocked in presentation.
 The Honor extension log advertises `GL_EXT_disjoint_timer_query`, but extension presence
 does not establish valid timings. The current optional asynchronous profiler rejects
@@ -477,7 +477,7 @@ disjoint and implausible results; this Honor driver has returned invalid duratio
 The implementation is in `renderer/r_profile.c`; use `make test-renderer-view test-renderer-frame` for its automated checks.
 
 Before a capture that changes user files, back up both their bytes and whether
-each optional file exists. Check presence with `adb shell run-as org.openrealm.wc3
+each optional file exists. Check presence with `adb shell run-as io.github.saschb2b.openworkwork
 test -f PATH` before reading: on this Honor, `adb exec-out ... cat` returned zero
 while its output was `cat: ...: No such file or directory`. That error text is
 not a configuration backup. Restore absence with `rm -f`, verify config/map/
@@ -494,9 +494,9 @@ window, with the scene still running:
 ```sh
 adb -s DEVICE_SERIAL shell atrace --list_categories
 adb -s DEVICE_SERIAL shell atrace -b 16384 -t 10 \
-  -a org.openrealm.wc3,org.openrealm.wc3:game \
-  -o /data/local/tmp/openrealm-frames.trace gfx sched freq idle sync
-adb -s DEVICE_SERIAL pull /data/local/tmp/openrealm-frames.trace frames.trace
+  -a io.github.saschb2b.openworkwork,io.github.saschb2b.openworkwork:game \
+  -o /data/local/tmp/oww-frames.trace gfx sched freq idle sync
+adb -s DEVICE_SERIAL pull /data/local/tmp/oww-frames.trace frames.trace
 ```
 
 Read `sched_switch` slices for the actual native `SDLThread` TID, not the

@@ -3,19 +3,19 @@
 ## Contract
 
 Warcraft III exposes `GetUpgradeGoldCost(integer id)`, `GetUpgradeWoodCost(integer id)`,
-`SetUpgrade(integer id)`, and `ShiftTownSpot(real x, real y)` through `common.ai`. OpenRealm
+`SetUpgrade(integer id)`, and `ShiftTownSpot(real x, real y)` through `common.ai`. Open Work Work
 implements them in the AI JASS context, so the current AI player comes from
 `jass_getcontext(j)->playerState`; there is no explicit player parameter.
 
 `GetUpgradeGoldCost` and `GetUpgradeWoodCost` are next-level queries. They read the AI player's
 researched level, add one, and pass that target level through the same `UpgradeData.slk`
 base/mod cost helpers used by research. An unknown upgrade, missing AI player, or request beyond
-`maxLevel` returns zero. `GetUpgradeLumberCost` remains registered only as an OpenRealm
+`maxLevel` returns zero. `GetUpgradeLumberCost` remains registered only as an Open Work Work
 compatibility alias for older local scripts; retail `common.ai` names the native
 `GetUpgradeWoodCost`.
 
 `SetUpgrade` is a one-shot request. `common.ai` owns desired-level planning, next-level cost
-checks, retry timing, and build-loop ordering. OpenRealm selects a live, completed, owned producer
+checks, retry timing, and build-loop ordering. Open Work Work selects a live, completed, owned producer
 whose ordinary research command is currently available and calls the shared `G_QueueResearch`
 path. That path remains authoritative for requirements, resource payment, per-player in-progress
 locking, queue limits, research time, events, cancellation/refund, and completion. A duplicate
@@ -65,7 +65,7 @@ is shifting it into shallow water to start a Shipyard and shifting it back after
 buildings are not placed by the water.
 
 These sources establish the next-level cost contract and construction-placement effect. They do
-not establish retail's exact invalid-rawcode or max-level return values, so OpenRealm uses the
+not establish retail's exact invalid-rawcode or max-level return values, so Open Work Work uses the
 existing safe zero convention for those cases.
 
 ## Verification

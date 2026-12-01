@@ -41,7 +41,7 @@ test('Safari on iPhone shows instructions; fullscreen button can reopen them', (
   assert.equal(f.classes.has('ios-web-app'), false);
   f.events.click();
   assert.equal(f.panel.hidden, true);
-  assert.equal(f.win.openrealmShowIOSInstallGuide(), true);
+  assert.equal(f.win.owwShowIOSInstallGuide(), true);
   assert.equal(f.panel.hidden, false);
   assert.equal(f.panel.scrolls, 1);
 });
@@ -62,7 +62,7 @@ test('installed Home Screen app hides prompt and selects viewport mode', () => {
     assert.equal(result.installed, true);
     assert.equal(f.panel.hidden, true);
     assert.equal(f.classes.has('ios-web-app'), true);
-    assert.equal(f.win.openrealmShowIOSInstallGuide(), false);
+    assert.equal(f.win.owwShowIOSInstallGuide(), false);
   }
 });
 
@@ -73,7 +73,7 @@ test('desktop Safari and iOS Chrome do not show Safari-specific instructions', (
     assert.equal(isIOSSafari(f.win.navigator), false);
     installIOSHomeScreen(f.win, f.doc);
     assert.equal(f.panel.hidden, true);
-    assert.equal(f.win.openrealmShowIOSInstallGuide(), false);
+    assert.equal(f.win.owwShowIOSInstallGuide(), false);
   }
 });
 

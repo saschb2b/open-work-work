@@ -1,8 +1,8 @@
 schemaVersion: "2"
 kind: mixin
-name: openrealm-dev
-displayName: OpenRealm development dependencies
-description: Build, debug, binary-inspection, and headless Warcraft III dependencies for OpenRealm.
+name: open-work-work-dev
+displayName: Open Work Work development dependencies
+description: Build, debug, binary-inspection, and headless Warcraft III dependencies for Open Work Work.
 
 args:
   ffmpeg:
@@ -20,7 +20,7 @@ args:
 
 setup:
   install:
-    - description: Install OpenRealm development dependencies
+    - description: Install Open Work Work development dependencies
       user: "0"
       command: |
         set -eu
@@ -73,7 +73,7 @@ setup:
         apt-get install -y $packages
 
         if [ "${{ kit.args.retail_tools }}" = "1" ]; then
-        tools_dir=/opt/openrealm-tools
+        tools_dir=/opt/open-work-work-tools
         mkdir -p "$tools_dir"
 
         ghidra_zip=/tmp/ghidra_12.1.4_PUBLIC_20260921.zip
@@ -99,7 +99,7 @@ setup:
         cat > /usr/local/bin/ghidra <<'EOF'
         #!/bin/sh
         export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
-        exec /opt/openrealm-tools/ghidra_12.1.4_PUBLIC/ghidraRun "$@"
+        exec /opt/open-work-work-tools/ghidra_12.1.4_PUBLIC/ghidraRun "$@"
         EOF
         chmod 755 /usr/local/bin/ghidra
 
@@ -108,8 +108,8 @@ setup:
         test -x /usr/local/bin/frida
         test -x /usr/local/bin/frida-ps
         test -x /usr/local/bin/frida-server.exe
-        test -x /opt/openrealm-tools/ghidra_12.1.4_PUBLIC/ghidraRun
-        /opt/openrealm-tools/frida-venv/bin/python -c 'import frida; assert frida.__version__ == "17.19.0"'
+        test -x /opt/open-work-work-tools/ghidra_12.1.4_PUBLIC/ghidraRun
+        /opt/open-work-work-tools/frida-venv/bin/python -c 'import frida; assert frida.__version__ == "17.19.0"'
         fi
 
         apt-get clean

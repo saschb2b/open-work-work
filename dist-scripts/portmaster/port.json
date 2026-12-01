@@ -1,14 +1,14 @@
 {
     "version": 2,
-    "name": "open-realm-wc3.zip",
+    "name": "open-work-work.zip",
     "items": [
-        "open-realm-wc3.sh",
-        "open-realm-wc3"
+        "open-work-work.sh",
+        "open-work-work"
     ],
     "items_opt": null,
     "attr": {
-        "title": "OpenRealm WC3",
-        "desc": "OpenRealm WC3 is an open-source implementation of Warcraft III that uses SDL2 and runs on Windows, Linux, and macOS.",
+        "title": "Open Work Work",
+        "desc": "Open Work Work is an open-source reimplementation of the Warcraft III engine in C. It plays Reign of Chaos and The Frozen Throne from your own game files.",
         "inst": "",
         "genres": [
             "strategy"

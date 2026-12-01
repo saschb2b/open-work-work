@@ -241,16 +241,16 @@ TEST(renderer_frame, local_server_worker_waits_between_frames_and_shuts_down_cle
     frame_test.server_client_ready = true;
     frame_test.fast_forward = true;
     frame_test.current_time = 100;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
 
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     T_EQ(frame_test.client_prepares, 1);
     T_EQ(frame_test.client_renders, 1);
     T_EQ(frame_test.client_frames, 0);
     T_EQ(frame_test.serial_frames, 0);
 
     frame_test.current_time = 120;
-    OpenRealm_Frame(&frame_state); /* joins the first worker tick, then queues the next */
+    Main_Frame(&frame_state); /* joins the first worker tick, then queues the next */
     Com_ServerWorkerShutdown();
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 2);
@@ -270,9 +270,9 @@ TEST(renderer_frame, server_worker_can_overlap_client_render_without_a_frame_del
     frame_test.client_worker_ready = true;
     frame_test.server_client_ready = true;
     frame_test.clock = 100000;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
 
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 1u);
     T_ASSERT(!frame_test.worker_release_timed_out);
@@ -290,12 +290,12 @@ TEST(renderer_frame, disabling_local_server_worker_joins_before_serial_fallback)
     frame_test.client_worker_ready = true;
     frame_test.server_client_ready = true;
     frame_test.clock = 100000;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
-    OpenRealm_Frame(&frame_state);
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state);
 
     frame_test.server_worker = false;
     frame_test.clock = 120000;
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 1u);
     T_EQ(frame_test.serial_frames, 1u);
@@ -312,12 +312,12 @@ TEST(renderer_frame, pending_server_request_short_circuits_after_worker_join) {
     frame_test.client_worker_ready = true;
     frame_test.server_client_ready = true;
     frame_test.clock = 100000;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
-    OpenRealm_Frame(&frame_state);
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state);
 
     frame_test.pending_request = true;
     frame_test.clock = 120000;
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 1u);
     T_EQ(frame_test.pending_request_applies, 1u);
@@ -340,8 +340,8 @@ TEST(renderer_frame, online_and_externally_controlled_frames_stay_serial) {
         frame_test.online_mode = i == 0;
         frame_test.external_control = i != 0;
         frame_test.current_time = 100;
-        frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
-        OpenRealm_Frame(&frame_state);
+        frame_state = (main_frame_state_t){ .previous_time = 80 };
+        Main_Frame(&frame_state);
         T_EQ(frame_test.serial_frames, 1);
         T_EQ(frame_test.worker_frames, 0);
         T_EQ(frame_test.client_frames, 1);
@@ -356,19 +356,19 @@ TEST(renderer_frame, loading_remains_serial_until_client_is_active) {
     frame_test.server_worker = true;
     frame_test.server_client_ready = true;
     frame_test.clock = 100000;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
 
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     T_EQ(frame_test.serial_frames, 1u); T_EQ(frame_test.worker_frames, 0u);
     T_EQ(frame_test.client_frames, 1u); T_EQ(frame_test.client_prepares, 0u);
     frame_test.client_worker_ready = true;
     frame_test.server_client_ready = false;
     frame_test.clock = 120000;
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     T_EQ(frame_test.serial_frames, 2u); T_EQ(frame_test.worker_frames, 0u);
     frame_test.server_client_ready = true;
     frame_test.clock = 140000;
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 1u); T_EQ(frame_test.serial_frames, 2u);
     T_EQ(frame_test.client_prepares, 1u); T_EQ(frame_test.client_renders, 1u);
@@ -379,11 +379,11 @@ TEST(renderer_frame, leaving_active_world_joins_worker_and_returns_to_serial) {
     frame_test.server_worker = true;
     frame_test.client_worker_ready = frame_test.server_client_ready = true;
     frame_test.clock = 100000;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
-    OpenRealm_Frame(&frame_state);
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state);
     frame_test.client_worker_ready = false;
     frame_test.clock = 120000;
-    OpenRealm_Frame(&frame_state);
+    Main_Frame(&frame_state);
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 1u); T_EQ(frame_test.serial_frames, 1u);
     T_EQ(frame_test.client_prepares, 1u); T_EQ(frame_test.client_renders, 1u);
@@ -398,13 +398,13 @@ TEST(renderer_frame, map_change_during_client_prepare_cancels_worker_submission)
         frame_test.prepare_enters_loading = i == 0;
         frame_test.prepare_replaces_server_world = i != 0;
         frame_test.clock = 100000;
-        frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
-        OpenRealm_Frame(&frame_state);
+        frame_state = (main_frame_state_t){ .previous_time = 80 };
+        Main_Frame(&frame_state);
         T_EQ(frame_test.worker_frames, 0u); T_EQ(frame_test.serial_frames, 1u);
         T_EQ(frame_test.client_prepares, 1u); T_EQ(frame_test.client_renders, 1u);
         T_EQ(frame_test.client_frames, 0u);
         frame_test.clock = 120000;
-        OpenRealm_Frame(&frame_state);
+        Main_Frame(&frame_state);
         T_EQ(frame_test.serial_frames, 2u); T_EQ(frame_test.client_frames, 1u);
         T_EQ(frame_test.worker_frames, 0u);
         Com_ServerWorkerShutdown();
@@ -417,8 +417,8 @@ TEST(renderer_frame, disabling_cvar_during_prepare_uses_serial_server_once) {
     frame_test.client_worker_ready = frame_test.server_client_ready = true;
     frame_test.prepare_disables_worker = true;
     frame_test.clock = 100000;
-    frame_state = (openrealm_frame_state_t){ .previous_time = 80 };
-    OpenRealm_Frame(&frame_state);
+    frame_state = (main_frame_state_t){ .previous_time = 80 };
+    Main_Frame(&frame_state);
     Com_ServerWorkerShutdown();
     T_EQ(frame_test.worker_frames, 0u); T_EQ(frame_test.serial_frames, 1u);
     T_EQ(frame_test.client_prepares, 1u); T_EQ(frame_test.client_renders, 1u);

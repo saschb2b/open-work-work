@@ -2,7 +2,7 @@
 
 ## Ownership and contract
 
-OpenRealm has three distinct difficulty concerns:
+Open Work Work has three distinct difficulty concerns:
 
 | Value | Owner | Meaning |
 | --- | --- | --- |
@@ -89,7 +89,7 @@ Patch 2 are not saved; they are only meaningful when starting the next map.
 Stock `CustomDefeatReduceDifficultyBJ` changes *current* difficulty from Hard to
 Normal or Normal to Easy, leaves default unchanged, unpauses and restarts the
 mission. Script-authored `DialogDisplay` actions own their result presentation,
-including this original Blizzard.j action. OpenRealm's native GameResultDialog
+including this original Blizzard.j action. Open Work Work's native GameResultDialog
 fallback now offers a localized **Reduce Difficulty** action for single-player
 defeat when the current value is Normal or Hard. It clones the existing
 GameResultRestartButton FDF template for consistent styling rather than
@@ -130,7 +130,7 @@ regression cases cover server-authoritative native defeat reduction and the
 fallback button's visibility, styling and command wiring.
 
 See [Campaign progress](campaign-progress.md) for *separate* mission unlock
-persistence, [JASS native coverage](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md)
+persistence, [JASS native coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md)
 for runtime difficulty handles, and [Save/load](save-load.md) for current
 serialization boundaries.
 

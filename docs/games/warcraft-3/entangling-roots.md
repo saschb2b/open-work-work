@@ -28,7 +28,7 @@ it remains active:
 
 The status scheduler uses one-second pulses because `Eer1` is authored as
 damage per second and the existing Warcraft status-DPS path uses a deterministic
-1000 ms interval. This is an OpenRealm scheduling convention; the exact retail
+1000 ms interval. This is an Open Work Work scheduling convention; the exact retail
 internal pulse granularity is not claimed as recovered behavior.
 
 ## Removal and persistence
@@ -41,7 +41,7 @@ new serialized or network state is required. Damage stops once the status slot
 is gone.
 
 The persistent target visual is owned by the active buff/status presentation,
-not by a one-shot cast effect. OpenRealm resolves the target model from the
+not by a one-shot cast effect. Open Work Work resolves the target model from the
 authored buff rawcode (`BEer` for the stock spell), attaches it at `origin`, and
 keeps one persistent effect entity per status/target generation. For stock data
 this resolves to the Entangling Roots target model.
@@ -73,7 +73,7 @@ immobile artillery.
 
 ## Verification
 
-The regression coverage exercises the production order/status paths for normal attacks, Attack Ground, authored DPS, source attribution, Hero duration, alias-specific data, channel interruption, status removal, death cleanup, and allocation failure. The damage scheduler uses OpenRealm's deterministic 1000 ms DPS pulse convention; that interval is an engine convention, not a claim about retail Warcraft III's internal pulse granularity.
+The regression coverage exercises the production order/status paths for normal attacks, Attack Ground, authored DPS, source attribution, Hero duration, alias-specific data, channel interruption, status removal, death cleanup, and allocation failure. The damage scheduler uses Open Work Work's deterministic 1000 ms DPS pulse convention; that interval is an engine convention, not a claim about retail Warcraft III's internal pulse granularity.
 
 Recommended verification after applying this change:
 

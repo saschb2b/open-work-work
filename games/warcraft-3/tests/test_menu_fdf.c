@@ -3737,7 +3737,7 @@ TEST(menu_fdf, main_menu_clones_expansion_switch_when_retail_button_is_absent) {
     }
     UI_FreeFrameTree(edition);
     mainMenuScreen.init();
-    expansion = UI_FindChildFrame(root, "OpenRealmExpansionButton");
+    expansion = UI_FindChildFrame(root, "OpenWorkWorkExpansionButton");
     single_player = UI_FindChildFrame(root, "SinglePlayerButton");
     if (!require_not_null(expansion) || !require_not_null(single_player)) {
         mainMenuScreen.shutdown();
@@ -3750,7 +3750,7 @@ TEST(menu_fdf, main_menu_clones_expansion_switch_when_retail_button_is_absent) {
     T_FEQ(single_player->Width, 0.149f, 0.0001f);
 
     mainMenuScreen.shutdown();
-    T_NULL(UI_FindChildFrame(root, "OpenRealmExpansionButton"));
+    T_NULL(UI_FindChildFrame(root, "OpenWorkWorkExpansionButton"));
     test_war3x_archive_mounted = false;
     mi = saved;
 }

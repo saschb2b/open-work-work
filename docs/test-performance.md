@@ -217,7 +217,7 @@ gh run view <run-id> --repo saschb2b/open-work-work --json conclusion,jobs
 gh api repos/saschb2b/open-work-work/check-runs/<check-run-id>/annotations
 ```
 
-In [PR #585's CI run](https://github.com/corepunch/open-realm/actions/runs/37364440458), all four ordinary jobs were cancelled
+In upstream [PR #585's CI run](https://github.com/corepunch/open-realm/actions/runs/37364440458), all four ordinary jobs were cancelled
 after about 15 minutes with empty step lists. Each reported `The job was not acquired by Runner of type hosted even after
 multiple attempts`. This identifies hosted-runner acquisition failure before checkout, compilation, or tests; rerun CI to
 obtain code validation. The accompanying Ubuntu migration notices were notices, not the failure. The EOS job was intentionally

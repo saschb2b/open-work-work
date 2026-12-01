@@ -97,8 +97,8 @@ class EOSReleaseTests(unittest.TestCase):
 
     def test_missing_or_malformed_config_never_prints_secret_values(self):
         for value in ("", "secret\nINJECTED=value", "secret value", "s" * 128):
-            environment = dict(self.environment, OPENREALM_EOS_CLIENT_SECRET=value)
-            with self.assertRaisesRegex(ValueError, "OPENREALM_EOS_CLIENT_SECRET") as caught:
+            environment = dict(self.environment, OWW_EOS_CLIENT_SECRET=value)
+            with self.assertRaisesRegex(ValueError, "OWW_EOS_CLIENT_SECRET") as caught:
                 eos.prepare(None, self.output, "Linux", environment)
             if value:
                 self.assertNotIn(value, str(caught.exception))

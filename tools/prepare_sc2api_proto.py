@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare an OpenRealm-compatible copy of Blizzard's s2client-proto schemas.
+"""Prepare a copy of Blizzard's s2client-proto schemas compatible with Open Work Work.
 
 The script deliberately does not download anything. Pass a local checkout or
 source export with s2clientprotocol/ and PROTOCOL_LICENSE. The copied
@@ -29,7 +29,7 @@ RACE_EXTENSION = (
     "  Zerg = 2;\n"
     "  Protoss = 3;\n"
     "  Random = 4;\n"
-    "  // OpenRealm Warcraft III extension. Keep Blizzard values 0-4 unchanged.\n"
+    "  // Open Work Work Warcraft III extension. Keep Blizzard values 0-4 unchanged.\n"
     "  Human = 5;\n"
     "  Orc = 6;\n"
     "  Undead = 7;\n"
@@ -60,7 +60,7 @@ def prepare(source: Path, output: Path) -> None:
         text = text.replace(RACE_BLOCK, RACE_EXTENSION, 1)
         common_output.write_text(text, encoding="utf-8")
     else:
-        raise SystemExit("common.proto Race enum no longer matches the expected Blizzard/OpenRealm schema")
+        raise SystemExit("common.proto Race enum no longer matches the expected Blizzard/Open Work Work schema")
 
     license_source = source / "PROTOCOL_LICENSE"
     if not license_source.is_file():

@@ -4,7 +4,7 @@
 
 Rally is producer-owned metadata. A unit whose `UnitProfile.trains` is non-empty or whose normalized `Revive` field is non-zero exposes `CmdRally`. The producer stores one current target independently of its production queue; queue entries do not snapshot the rally destination.
 
-Zero-initialized `edict.rally.type == RALLY_TARGET_SELF` is the default state. It means the producer itself is the rally widget for the marker and JASS getters, without allocating a separate target object during spawn. When a unit finishes training with this untouched default, retail leaves the new unit without an order; OpenRealm does not Smart-interact with the producer. This matters for Peasants: a damaged Town Hall must not trigger Repair when Auto Repair is off.
+Zero-initialized `edict.rally.type == RALLY_TARGET_SELF` is the default state. It means the producer itself is the rally widget for the marker and JASS getters, without allocating a separate target object during spawn. When a unit finishes training with this untouched default, retail leaves the new unit without an order; Open Work Work does not Smart-interact with the producer. This matters for Peasants: a damaged Town Hall must not trigger Repair when Auto Repair is off.
 
 The runtime target forms are:
 
@@ -58,7 +58,7 @@ Changing Rally while a unit is queued therefore affects that unit if the change 
 
 `G_ResolveRallyTarget` validates stored widget identity before dereferencing it. A freed/reused edict resets to self. `G_FreeEdict` proactively invalidates matching rally references before clearing an entity.
 
-Current Warsmash explicitly resets dead *unit* rally targets. OpenRealm mirrors that rule: a `SVF_MONSTER` target is invalid when either `SVF_DEADMONSTER` is set or its authoritative life is zero, resolves to `RALLY_TARGET_SELF`, and `unit_die` invalidates matching rally references immediately. Checking both representations is intentional because lifecycle code and focused tests may observe the death flag before or independently of a life-value transition.
+Current Warsmash explicitly resets dead *unit* rally targets. Open Work Work mirrors that rule: a `SVF_MONSTER` target is invalid when either `SVF_DEADMONSTER` is set or its authoritative life is zero, resolves to `RALLY_TARGET_SELF`, and `unit_die` invalidates matching rally references immediately. Checking both representations is intentional because lifecycle code and focused tests may observe the death flag before or independently of a life-value transition.
 
 Destroyed destructable and consumed/removed item semantics are intentionally not guessed beyond safe edict-lifetime validation. A destructable that remains an in-use dead object remains a stored widget until a later compatibility decision is backed by retail/Warsmash evidence.
 
@@ -72,7 +72,7 @@ The following declared natives are registered and read the same producer state:
 
 There is no JASS rally-item getter in `common.txt`, although the runtime rally state may store an item widget.
 
-String-based `IssuePointOrder`/`IssueTargetOrder` work with `"setrally"` through the normal order functions. OpenRealm now has a canonical numeric table for the movement and implemented stock spell orders needed by JASS casting, but `setrally` is not yet part of that table; `Issue*OrderById`/`OrderId("setrally") == 851980` therefore remain unclaimed by this subsystem.
+String-based `IssuePointOrder`/`IssueTargetOrder` work with `"setrally"` through the normal order functions. Open Work Work now has a canonical numeric table for the movement and implemented stock spell orders needed by JASS casting, but `setrally` is not yet part of that table; `Issue*OrderById`/`OrderId("setrally") == 851980` therefore remain unclaimed by this subsystem.
 
 ## Presentation
 
@@ -89,7 +89,7 @@ Point rallies are terrain-grounded. Widget rallies follow their target through `
 
 Successful explicit Rally and Smart/right-click Rally also play the authored `RallyPointPlace` UI sound. Point Rally displays the same transient green `UI\Feedback\Confirmation\Confirmation.mdx` feedback used by movement; this remains separate from the persistent rally marker.
 
-Queued-order `WaypointIndicator` flags are still a presentation gap. OpenRealm does not yet expose a Warsmash-equivalent player order queue suitable for reconstructing those flags without broader order-queue work, so this change intentionally does not synthesize them from internal movement route waypoints.
+Queued-order `WaypointIndicator` flags are still a presentation gap. Open Work Work does not yet expose a Warsmash-equivalent player order queue suitable for reconstructing those flags without broader order-queue work, so this change intentionally does not synthesize them from internal movement route waypoints.
 
 ## Verification
 
@@ -130,4 +130,4 @@ The implementation task that introduced this document intentionally did not comp
 - [economy-and-unit-presentation.md](economy-and-unit-presentation.md) — Smart worker/resource behavior reused by Rally.
 - [hero-revival.md](hero-revival.md) — persistent Hero object and Altar production lifecycle.
 - [building-construction.md](building-construction.md) — production queue and command-card ownership.
-- [jass-native-coverage.md](https://github.com/corepunch/open-realm/blob/main/games/warcraft-3/jass-native-coverage.md) — native registration/conformance rules.
+- [jass-native-coverage.md](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md) — native registration/conformance rules.

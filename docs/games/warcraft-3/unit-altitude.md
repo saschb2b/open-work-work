@@ -31,7 +31,7 @@ Units/UnitData.slk moveHeight / umvh
 `unitinfo.FlyHeight`.
 
 `SetUnitFlyHeight(unit, height, rate)` updates `unitinfo.FlyHeight` and immediately recomputes Z through
-`M_CheckGround`. Current Warsmash also leaves `rate` unimplemented, so OpenRealm intentionally applies `height`
+`M_CheckGround`. Current Warsmash also leaves `rate` unimplemented, so Open Work Work intentionally applies `height`
 immediately until rate interpolation is implemented as a separate feature.
 
 ## Supporting Surface
@@ -89,7 +89,7 @@ resolution, bounded A*, shared flow fields, closest-reachable fallback, trained-
 
 Dynamic collision remains an independent layer rule: flying units collide with/avoid other flying units, ground units
 collide with/avoid ground units, and the two layers ignore each other. `FlyHeight` is still only the vertical offset from
-the selected support surface; OpenRealm does not compare model geometry or model Z extents when deciding whether a
+the selected support surface; Open Work Work does not compare model geometry or model Z extents when deciding whether a
 flyer can cross a building, tree, bridge, or other object. An object blocks a flyer only when its authored/static pathing
 contributes UNFLYABLE cells.
 

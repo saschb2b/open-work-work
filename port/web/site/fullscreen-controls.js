@@ -59,8 +59,8 @@
       button.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
       button.title = active ? 'Exit fullscreen' : 'Toggle fullscreen';
       if (notifyResize) {
-        if (typeof win.openrealmRequestFullscreenResize === 'function')
-          win.openrealmRequestFullscreenResize();
+        if (typeof win.owwRequestFullscreenResize === 'function')
+          win.owwRequestFullscreenResize();
         else
           win.dispatchEvent(new win.Event('resize'));
       }
@@ -70,8 +70,8 @@
       event.stopPropagation();
       // iPhone/iPad Safari does not provide element fullscreen for the game.
       // Direct the user to the installed Home Screen app instead.
-      if (typeof win.openrealmShowIOSInstallGuide === 'function' &&
-          win.openrealmShowIOSInstallGuide()) return;
+      if (typeof win.owwShowIOSInstallGuide === 'function' &&
+          win.owwShowIOSInstallGuide()) return;
       const element = fullscreenElement(doc);
       if (element === container || element === canvas) exit();
       else request();
@@ -85,6 +85,6 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {fullscreenElement, installFullscreenControls};
   } else {
-    root.openrealmInstallFullscreenControls = installFullscreenControls;
+    root.owwInstallFullscreenControls = installFullscreenControls;
   }
 })(globalThis);

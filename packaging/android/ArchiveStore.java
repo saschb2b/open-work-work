@@ -1,4 +1,4 @@
-package org.openrealm.wc3;
+package io.github.saschb2b.openworkwork;
 
 import java.io.File;
 import java.io.FileOutputStream;

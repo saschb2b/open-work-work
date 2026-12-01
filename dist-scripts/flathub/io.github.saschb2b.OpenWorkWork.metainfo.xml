@@ -1,27 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.corepunch.OpenRealm</id>
-  <name>OpenRealm</name>
-  <summary>Open-source Warcraft III implementation using original game data</summary>
+  <id>io.github.saschb2b.OpenWorkWork</id>
+  <name>Open Work Work</name>
+  <summary>Open-source Warcraft III engine that plays your own copy of the game</summary>
 
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
 
-  <developer id="io.github.corepunch">
-    <name>corepunch</name>
+  <developer id="io.github.saschb2b">
+    <name>saschb2b</name>
   </developer>
 
-  <launchable type="desktop-id">io.github.corepunch.OpenRealm.desktop</launchable>
+  <launchable type="desktop-id">io.github.saschb2b.OpenWorkWork.desktop</launchable>
 
   <description>
     <p>
-      OpenRealm is an open-source implementation of Warcraft III built around a
-      Quake-style engine architecture and SDL.
+      Open Work Work is an open-source reimplementation of the Warcraft III engine
+      in C. It plays Reign of Chaos and The Frozen Throne from your own copy of the
+      game. It is a Warcraft III–only fork of OpenRealm.
     </p>
     <p>
       This package does not contain Blizzard game assets. A legally obtained
       Warcraft III data folder containing War3.mpq is required. On first launch,
-      OpenRealm asks you to select that folder through the desktop file chooser.
+      Open Work Work asks you to select that folder through the desktop file chooser.
     </p>
     <p>
       When War3x.mpq is present, the launcher starts the Frozen Throne data set;
@@ -33,7 +34,7 @@
 
   <provides>
     <binary>openwarcraft3</binary>
-    <binary>openrealm-start</binary>
+    <binary>open-work-work-start</binary>
   </provides>
 
   <categories>
@@ -48,18 +49,18 @@
     <keyword>Steam Deck</keyword>
   </keywords>
 
-  <icon type="stock">io.github.corepunch.OpenRealm</icon>
+  <icon type="stock">io.github.saschb2b.OpenWorkWork</icon>
 
   <screenshots>
     <screenshot type="default">
-      <caption>OpenRealm</caption>
-      <image type="source">https://raw.githubusercontent.com/corepunch/open-realm/main/docs/images/openrealm.png</image>
+      <caption>The Frozen Throne main menu</caption>
+      <image type="source">https://raw.githubusercontent.com/saschb2b/open-work-work/main/docs/images/oww-tft-main-menu.jpg</image>
     </screenshot>
   </screenshots>
 
-  <url type="homepage">https://github.com/corepunch/open-realm</url>
-  <url type="bugtracker">https://github.com/corepunch/open-realm/issues</url>
-  <url type="vcs-browser">https://github.com/corepunch/open-realm</url>
+  <url type="homepage">https://github.com/saschb2b/open-work-work</url>
+  <url type="bugtracker">https://github.com/saschb2b/open-work-work/issues</url>
+  <url type="vcs-browser">https://github.com/saschb2b/open-work-work</url>
 
   <content_rating type="oars-1.1">
     <content_attribute id="violence-cartoon">moderate</content_attribute>

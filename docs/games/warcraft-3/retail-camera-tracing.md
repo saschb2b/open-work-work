@@ -25,10 +25,10 @@ than hard-coding an installation path:
 
 ```sh
 make mpqtool
-export OPENREALM_ROOT=/path/to/open-realm
-trace="$OPENREALM_ROOT/build/retail-camera-trace"
+export OWW_ROOT=/path/to/open-work-work
+trace="$OWW_ROOT/build/retail-camera-trace"
 mkdir -p "$trace/Human02Interlude-original" "$trace/Human02Interlude-instrumented"
-build/bin/mpqtool -mpq "$OPENREALM_ROOT/data/Warcraft III/War3Local.mpq" \
+build/bin/mpqtool -mpq "$OWW_ROOT/data/Warcraft III/War3Local.mpq" \
   cat 'Maps/Campaign/Human02Interlude.w3m' > "$trace/Human02Interlude-original/Human02Interlude.w3m"
 build/bin/mpqtool -mpq "$trace/Human02Interlude-original/Human02Interlude.w3m" \
   cat 'war3map.j' > "$trace/Human02Interlude-original/war3map.j"
@@ -45,7 +45,7 @@ repacking anything:
 ```sh
 control="$trace/retail-original/Human02Interlude.w3m"
 mkdir -p "$(dirname "$control")"
-build/bin/mpqtool -mpq "$OPENREALM_ROOT/data/Warcraft III/War3Local.mpq" \
+build/bin/mpqtool -mpq "$OWW_ROOT/data/Warcraft III/War3Local.mpq" \
   cat 'Maps/Campaign/Human02Interlude.w3m' > "$control"
 build/bin/mpqtool -mpq "$control" ls
 ```
@@ -98,7 +98,7 @@ payload="$work/map-payload.mpq"
 output="$trace/Human02Interlude-end-to-end-event.w3m"
 instrumented_script="$trace/Human02Interlude-instrumented/war3map.j"
 mkdir -p "$files"
-build/bin/mpqtool -mpq "$OPENREALM_ROOT/data/Warcraft III/War3Local.mpq" \
+build/bin/mpqtool -mpq "$OWW_ROOT/data/Warcraft III/War3Local.mpq" \
   cat 'Maps/Campaign/Human02Interlude.w3m' > "$original"
 (cd "$files" && smpq -n -x "$original")
 cp "$instrumented_script" "$files/war3map.j"
@@ -310,7 +310,7 @@ to the filter state. The exact timer update and screen-compositing methods are
 inside the stripped `CCinematicFilter`/`CFadeTimer` implementation and still
 need runtime breakpoints or further call-graph analysis.
 
-The corresponding OpenRealm path is `api_cinefilter.h` to `G_CineFilterColor()` to
+The corresponding Open Work Work path is `api_cinefilter.h` to `G_CineFilterColor()` to
 `playerState.cinefilter_color` to the renderer's view overlay. Compare the overlay alpha at
 `t=0`, `t=2.0`, and `t=2.1` through `t=3.1`; the camera may already be
 positioned beneath a fully opaque filter while the scene is black.
@@ -364,9 +364,9 @@ archive during this investigation.
 For the installed 1.29 executable, this was the working form:
 
 ```sh
-export OPENREALM_ROOT=/path/to/open-realm
-map="$OPENREALM_ROOT/build/retail-camera-trace/Human02Interlude-instrumented/Human02Interlude-CAMTRACE-legacy.w3m"
-wine "$OPENREALM_ROOT/data/Warcraft III/Warcraft III.exe" \
+export OWW_ROOT=/path/to/open-work-work
+map="$OWW_ROOT/build/retail-camera-trace/Human02Interlude-instrumented/Human02Interlude-CAMTRACE-legacy.w3m"
+wine "$OWW_ROOT/data/Warcraft III/Warcraft III.exe" \
   -window -graphicsapi OpenGL2 \
   -loadfile "$(winepath -w "$map")"
 ```
@@ -374,7 +374,7 @@ wine "$OPENREALM_ROOT/data/Warcraft III/Warcraft III.exe" \
 `Z:` is Wine's mapping of the Linux filesystem. Verify the Linux source first:
 
 ```sh
-map="$OPENREALM_ROOT/build/retail-camera-trace/Human02Interlude-instrumented/Human02Interlude-CAMTRACE-legacy.w3m"
+map="$OWW_ROOT/build/retail-camera-trace/Human02Interlude-instrumented/Human02Interlude-CAMTRACE-legacy.w3m"
 test -f "$map" && echo "Linux path exists" || echo "Missing"
 winepath -w "$map"
 ```
@@ -425,9 +425,9 @@ the packer/package is the problem, not JASS instrumentation.
 - `BJDebugMsg` alone did not create a trace file. It only displayed messages
   in the game UI, and the long camera line wrapped visually. `PreloadGen*` is
   the validated retail file-output route.
-- Starting OpenRealm with a temporary data directory containing only selected
+- Starting Open Work Work with a temporary data directory containing only selected
   archives did not load the map reliably. The complete Warcraft data layout and
-  the expected map path are safer for OpenRealm runs.
+  the expected map path are safer for Open Work Work runs.
 
 ## Reducing output noise
 
@@ -481,16 +481,16 @@ grep 'call Preload( "CAMTRACE ' camtrace-transition.txt \
 python3 tools/retail_camera_trace.py retail-camtrace.txt -o retail-camtrace.csv
 ```
 
-## OpenRealm engine-side trace
+## Open Work Work engine-side trace
 
-OpenRealm can emit the same event-only format without modifying or repacking
+Open Work Work can emit the same event-only format without modifying or repacking
 the map. Enable the opt-in cvar before loading the original map:
 
 ```sh
 build/bin/openwarcraft3 -data 'data/Warcraft III' \
   +set vid_hidden 1 +set camera_trace 1 \
   +map 'Maps/Campaign/Human02Interlude.w3m' +com_frame_limit 300 \
-  > openrealm-camtrace.log 2>&1
+  > oww-camtrace.log 2>&1
 ```
 
 The trace is emitted by the `CameraSetupApply*` camera natives after they
@@ -507,7 +507,7 @@ Use mode `2` for a bounded transition capture:
 build/bin/openwarcraft3 -data 'data/Warcraft III' \
   +set vid_hidden 1 +set camera_trace 2 \
   +map 'Maps/Campaign/Human02Interlude.w3m' +com_frame_limit 500 \
-  > openrealm-camtrace-fine.log 2>&1
+  > oww-camtrace-fine.log 2>&1
 ```
 
 Mode `2` is intentionally opt-in because it writes one diagnostic line per
@@ -539,25 +539,25 @@ grep 'call Preload( "CAMTRACE ' "$trace_file" \
   | sed -E 's/^.*Preload\( "([^"]+)" \).*$/\1/' > retail-full-camtrace.txt
 ```
 
-Run OpenRealm long enough to finish Human02, then stop it before the automatic
+Run Open Work Work long enough to finish Human02, then stop it before the automatic
 Human03 load if necessary:
 
 ```sh
 build/bin/openwarcraft3 -data 'data/Warcraft III' \
   +set vid_hidden 1 +set camera_trace 1 \
   +map 'Maps/Campaign/Human02Interlude.w3m' +com_frame_limit 5000 \
-  > openrealm-full-camtrace.log 2>&1
+  > oww-full-camtrace.log 2>&1
 ```
 
 The comparator aligns retail `cinematic-camera-01-after` through
-`cinematic-camera-10-after` with OpenRealm's ten camera-setup events:
+`cinematic-camera-10-after` with Open Work Work's ten camera-setup events:
 
 ```sh
 python3 tools/compare_wc3_camera_trace.py \
-  retail-full-camtrace.txt openrealm-full-camtrace.log
+  retail-full-camtrace.txt oww-full-camtrace.log
 ```
 
-The OpenRealm log may contain the first camera events from the next campaign
+The Open Work Work log may contain the first camera events from the next campaign
 map after Human02 victory. Ignore rows after the Human02 tenth camera event;
 the comparator uses the first aligned camera sequence.
 

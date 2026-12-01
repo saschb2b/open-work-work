@@ -489,7 +489,7 @@ void G_BotPurchaseZeppelin(player_t *player) {
 /* Start/Wait/Get form one asynchronous discovery contract in common.ai. Retail-facing
  * documentation requires Start before Get, while stock scripts poll Wait once per second.
  * BZ_COMPAT_GUESS: retail does not expose the exact discovery latency or internal path/search
- * algorithm. OpenRealm uses a one-second asynchronous latch and chooses the nearest live hostile
+ * algorithm. Open Work Work uses a one-second asynchronous latch and chooses the nearest live hostile
  * AI town hall to the caller's primary town (or first live owned unit when no town exists). */
 static edict_t *G_BotFindEnemyBase(player_t *player) {
     edict_t *origin = NULL, *best = NULL;
@@ -1335,7 +1335,7 @@ static bool G_BotUnitInjured(edict_t const *unit) {
 
 /* RemoveInjuries operates on the assault captain before a new melee wave is formed.
  * Retail AI Editor documentation defines injured as below 50% life and describes
- * these units as being sent home (or to a healing fountain). OpenRealm does not yet
+ * these units as being sent home (or to a healing fountain). Open Work Work does not yet
  * have a recovered healing-site chooser, so use the player's primary gold-dropoff
  * as the deterministic retreat point and keep that destination policy isolated here. */
 void G_BotRemoveInjuries(player_t *player) {

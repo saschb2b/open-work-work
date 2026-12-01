@@ -142,7 +142,7 @@ test('cancellation, failed import and removal do not display stale discoveries',
   e['remove-data'].fire('click');
   assert.equal(worker.messages.some(message => message.type === 'remove'), false);
   assert.equal(page.reloads, 1); // Removal requires a fresh document to release the lease.
-  assert.equal(session.get('openrealm-wc3-remove-after-reload'), '1');
+  assert.equal(session.get('oww-wc3-remove-after-reload'), '1');
   assert.equal(e['remove-data'].disabled, true);
   assert.equal(e['discovered-files'].hidden, true);
   assert.equal(e['remove-data'].disabled, true);
@@ -219,17 +219,17 @@ test('removal reloads to stop game before worker removes local files', () => {
   before.elements['remove-data'].fire('click');
   assert.equal(before.reloads, 1);
   assert.equal(before.worker.messages.some(m => m.type === 'remove'), false);
-  assert.equal(session.get('openrealm-wc3-remove-after-reload'), '1');
+  assert.equal(session.get('oww-wc3-remove-after-reload'), '1');
 
   const after = harness({session});
   assert.deepEqual(Array.from(after.worker.messages, m => m.type), ['remove']);
   after.worker.send({type:'list', manifest:null});
-  assert.equal(session.has('openrealm-wc3-remove-after-reload'), false);
+  assert.equal(session.has('oww-wc3-remove-after-reload'), false);
   assert.equal(after.elements['data-status'].textContent, 'No game data installed.');
 });
 
 test('failed removal clears deferred action without reporting deletion', () => {
-  const session = new Map([['openrealm-wc3-remove-after-reload', '1']]);
+  const session = new Map([['oww-wc3-remove-after-reload', '1']]);
   const page = harness({session});
   page.worker.send({type:'error', message:'Close other Warcraft III game tabs before removing installed data'});
   assert.equal(session.size, 0);
@@ -238,7 +238,7 @@ test('failed removal clears deferred action without reporting deletion', () => {
 
 test('engine startup is suppressed on removal-only reload', () => {
   const bridge = fs.readFileSync(path.join(SITE, 'filesystem-bridge.js'), 'utf8');
-  assert.match(bridge, /sessionStorage\.getItem\('openrealm-wc3-remove-after-reload'\) !== '1'/);
+  assert.match(bridge, /sessionStorage\.getItem\('oww-wc3-remove-after-reload'\) !== '1'/);
 });
 
 
@@ -247,7 +247,7 @@ test('engine page initially hides game canvas and uses the data-panel Play Game 
   assert.match(html, /id="game-container" hidden/);
   assert.doesNotMatch(html, /game-launch-placeholder|reload-to-play/);
   assert.match(html, /id="play-game-row"[^>]*><button id="play-game"/);
-  assert.match(html, /openrealmGamePresentation/);
+  assert.match(html, /owwGamePresentation/);
 });
 
 test('successful playable import reveals Play Game and reloads into autostart', () => {

@@ -16,7 +16,7 @@ static struct { shader_desc_t const *desc; size_t size; } cases[] = {
 
 /* SDL owns the Activity; only the diagnostic subclass knows about the text overlay. */
 static void show_report(char const *text) {
-    __android_log_print(ANDROID_LOG_INFO, "OpenRealmProbe", "%s", text);
+    __android_log_print(ANDROID_LOG_INFO, "OWWProbe", "%s", text);
     JNIEnv *env = SDL_AndroidGetJNIEnv();
     jobject activity = SDL_AndroidGetActivity();
     jclass cls = (*env)->GetObjectClass(env, activity);
@@ -29,7 +29,7 @@ static void show_report(char const *text) {
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionDescribe(env);
         (*env)->ExceptionClear(env);
-        __android_log_print(ANDROID_LOG_ERROR, "OpenRealmProbe", "Diagnostic overlay update failed");
+        __android_log_print(ANDROID_LOG_ERROR, "OWWProbe", "Diagnostic overlay update failed");
     }
     (*env)->DeleteLocalRef(env, cls);
     (*env)->DeleteLocalRef(env, activity);
@@ -43,7 +43,7 @@ static int check_shaders(void) {
         shaderProg_t prog = {0};
         void *state = calloc(1, cases[i].size);
         bool ok = state && gs_load(&prog, cases[i].desc, state, cases[i].size, &options);
-        __android_log_print(ANDROID_LOG_INFO, "OpenRealmProbe", "SHADER %s %s", cases[i].desc->Name, ok ? "PASS" : "FAIL");
+        __android_log_print(ANDROID_LOG_INFO, "OWWProbe", "SHADER %s %s", cases[i].desc->Name, ok ? "PASS" : "FAIL");
         passed += ok;
         gs_delete(&prog);
         free(state);
@@ -57,7 +57,7 @@ static int check_shaders(void) {
         options.defines = defines;
         modelProg_t next = {0};
         bool ok = gs_load(&next.prog, &sd_model, &next.state, sizeof(next.state), &options);
-        __android_log_print(ANDROID_LOG_INFO, "OpenRealmProbe", "SHADER model variant=%d bones=%d %s",
+        __android_log_print(ANDROID_LOG_INFO, "OWWProbe", "SHADER model variant=%d bones=%d %s",
             variant, BZ_BONE_PALETTE_MAX, ok ? "PASS" : "FAIL");
         passed += ok;
         if (ok && !variant) model = next;
@@ -122,7 +122,7 @@ static bool check_pixels(int width, int height) {
         unsigned char const *lit = step ? right : left, *dark = step ? left : right;
         ok = ok && abs(lit[0] - 51) <= 3 && abs(lit[1] - 184) <= 3 && abs(lit[2] - 235) <= 3;
         ok = ok && dark[0] < 20 && dark[1] < 30 && dark[2] < 40 && glGetError() == GL_NO_ERROR;
-        __android_log_print(ANDROID_LOG_INFO, "OpenRealmProbe", "PIXELS step=%d left=%u,%u,%u right=%u,%u,%u",
+        __android_log_print(ANDROID_LOG_INFO, "OWWProbe", "PIXELS step=%d left=%u,%u,%u right=%u,%u,%u",
             step, left[0], left[1], left[2], right[0], right[1], right[2]);
     }
     return ok;
@@ -143,7 +143,7 @@ int main(int argc, char **argv) {
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
     /* Keep Android navigation visible in this diagnostic app; immersive mode adds first-run system chrome. */
-    SDL_Window *window = SDL_CreateWindow("OpenRealm GLES Probe", 0, 0, 1280, 800, SDL_WINDOW_OPENGL);
+    SDL_Window *window = SDL_CreateWindow("Open Work Work GLES Probe", 0, 0, 1280, 800, SDL_WINDOW_OPENGL);
     SDL_GLContext context = window ? SDL_GL_CreateContext(window) : NULL;
     if (!context) {
         show_report(SDL_GetError());
@@ -169,7 +169,7 @@ int main(int argc, char **argv) {
     }
     bool ok = passed == 15 && pixels && bone >= 0 && depth >= 24;
     char report[2048];
-    snprintf(report, sizeof(report), "OpenRealm Android / SDL2 / GLES3\n%s\n%s\n"
+    snprintf(report, sizeof(report), "Open Work Work Android / SDL2 / GLES3\n%s\n%s\n"
         "Shaders: %d/15 | bones: %d | last bone location: %d\n"
         "Vertex uniforms: %d vectors / %d components | depth: %d bits\n"
         "Bone 127 movement + pixel readback: %s\nRESULT %s",

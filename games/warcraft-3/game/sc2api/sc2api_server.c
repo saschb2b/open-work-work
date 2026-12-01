@@ -344,7 +344,7 @@ static bool sc2_send_ping(uint32_t id) {
     wc3Sc2PbMessageMark_t mark;
     if (!sc2_ensure_response_buffer()) return false;
     mark = sc2_response_begin(&writer, 19);
-    WC3_SC2API_PbWriteStringField(&writer, 1, "OpenRealm Warcraft III SC2API");
+    WC3_SC2API_PbWriteStringField(&writer, 1, "Open Work Work SC2API");
     WC3_SC2API_PbWriteStringField(&writer, 2, "warcraft-3");
     WC3_SC2API_PbWriteVarintField(&writer, 3, 0);
     WC3_SC2API_PbWriteVarintField(&writer, 4, 0);
@@ -1325,7 +1325,7 @@ static void sc2_dispatch_request(uint8_t const *data, uint32_t size) {
             break;
         case 17: sc2_send_available_maps(id); break;
         case 19: sc2_send_ping(id); break;
-        default: sc2_send_empty(request_field, id, "request is not supported by OpenRealm"); break;
+        default: sc2_send_empty(request_field, id, "request is not supported by Open Work Work"); break;
     }
 }
 

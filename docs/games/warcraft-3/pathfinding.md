@@ -12,7 +12,7 @@ order / behavior -> target + interaction range -> routing -> collision-aware ste
 
 ### Research inspiration
 
-The following commits were inspired by WC3 pathfinding research by [lofcz](https://github.com/lofcz) in [`lofcz/open-realm`](https://github.com/lofcz/open-realm/tree/wc3-pathfinding). They adapt that research to OpenRealm's routing APIs, WC3 movement lifecycle, and save/load contracts.
+The following commits were inspired by WC3 pathfinding research by [lofcz](https://github.com/lofcz) in [`lofcz/open-realm`](https://github.com/lofcz/open-realm/tree/wc3-pathfinding). They adapt that research to Open Work Work's routing APIs, WC3 movement lifecycle, and save/load contracts.
 
 | Commit | Commit message |
 |---|---|
@@ -179,7 +179,7 @@ Mine/drop-off interaction legs route with the **worker's collision radius** even
 
 Flow-generation handles remain monotonic across cache invalidation.  Route entities can retain an old generation after `CM_BakeStaticObstacles()`; recycling generation `1` after every rebuild could otherwise let that stale handle activate an unrelated newly built field.
 
-The implementation reuses OpenRealm's direct-line, bounded-waypoint, and shared resumable flow routing rather than replacing the entire worker pathfinder. Warsmash itself keeps a longer per-unit waypoint path in `CBehaviorMove`; a full mover-owned path remains a later option if runtime cases still expose shared-field limitations.
+The implementation reuses Open Work Work's direct-line, bounded-waypoint, and shared resumable flow routing rather than replacing the entire worker pathfinder. Warsmash itself keeps a longer per-unit waypoint path in `CBehaviorMove`; a full mover-owned path remains a later option if runtime cases still expose shared-field limitations.
 
 ## Walkable Bridges And Water
 
@@ -349,14 +349,14 @@ Group movement at `+0x46a130` and `+0x46a330` derives per-mover coordinates and 
 
 This supports the direction of commit `4bad783d`: using the mover's collision size consistently and resolving an
 unreachable click to a legal endpoint are closer to retail's per-mover, adjusted-endpoint architecture than routing a
-point toward an impossible destination. The binary does not establish that OpenRealm's bounded A*, nearest-cell flood,
+point toward an impossible destination. The binary does not establish that Open Work Work's bounded A*, nearest-cell flood,
 SPFA integration field, four-slot cache policy, or exact `ox/xo` diagonal test matches Blizzard's algorithm. Treat the
 accelerator as a behaviorally supported approximation: it reproduces immediate nearby route output and mover-owned
-progress while retaining OpenRealm's group-friendly cache for long routes.
+progress while retaining Open Work Work's group-friendly cache for long routes.
 
-### Retail and OpenRealm algorithm outline
+### Retail and Open Work Work algorithm outline
 
-| Stage | Retail evidence | OpenRealm |
+| Stage | Retail evidence | Open Work Work |
 |---|---|---|
 | Open ground | Route setup can retain or reset mover path state by destination and mode | Collision-sized Bresenham line; no search |
 | Nearby detour | Persistent mover path object emits coordinate pairs; global accelerator is consulted | Bounded octile A* emits one smoothed, persistent waypoint |
@@ -382,7 +382,7 @@ remain permissive, matching the existing no-map movement behavior.
 
 Retail Warcraft III continues lumber gathering when the explicitly clicked tree is alive but buried inside an unreachable group of trees.
 
-OpenRealm keeps the clicked tree authoritative while routing can still approach it. If the worker reaches the collision-sized flow field's adjusted goal but remains outside `HARVEST_RANGE`, or the active field has no route from the worker's component, Harvest treats that approach as failed and selects a replacement tree. The replacement search excludes the failed tree and prefers the nearest live tree with a directly reachable legal harvest approach; a tree already within `HARVEST_RANGE` is immediately eligible.
+Open Work Work keeps the clicked tree authoritative while routing can still approach it. If the worker reaches the collision-sized flow field's adjusted goal but remains outside `HARVEST_RANGE`, or the active field has no route from the worker's component, Harvest treats that approach as failed and selects a replacement tree. The replacement search excludes the failed tree and prefers the nearest live tree with a directly reachable legal harvest approach; a tree already within `HARVEST_RANGE` is immediately eligible.
 
 This fallback is gameplay behavior in `s_harvest_lumber.c`, not a pathfinder rule. Normal movement, attack, patrol, item pickup, and spells do not acquire a different target when routing fails.
 
@@ -407,7 +407,7 @@ Do not reintroduce a distance-only timeout around Harvest to hide these routing 
 `CUnit.setPointAndCheckUnstuck()`: it tests the requested point, then checks a deterministic 64-world-unit square spiral for up to
 300 candidates against unit collision and movement pathing. If no candidate is legal, the requested point remains the fallback.
 
-OpenRealm mirrors that contract in `G_FindUnitUnstuckPosition()` (`g_spawn.c`). The requested point is checked against
+Open Work Work mirrors that contract in `G_FindUnitUnstuckPosition()` (`g_spawn.c`). The requested point is checked against
 the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live blockers in the mover's overlapping collision domain(s) before the spiral advances. Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
