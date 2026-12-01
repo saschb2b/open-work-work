@@ -271,6 +271,8 @@ typedef struct {
 void FS_SetSheetHost(sheetHost_t const *host);
 
 void CL_Init(void);
+bool CL_FirstRunSetup(string_t out, size_t out_size, bool *tft, cstring_t problem);
+void Com_RunCommandFile(void);
 void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);
 void CL_FrameRender(uint32_t msec);

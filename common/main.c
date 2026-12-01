@@ -2,6 +2,7 @@
 #include "common/online.h"
 #include "../client/client.h"
 #include "server_api.h"
+#include "common/wc3data.h"
 
 #include <SDL2/SDL.h>
 #ifdef __ANDROID__
@@ -543,7 +544,7 @@ static void Com_ProfileFrame(bool enabled, bool async_server, double worker_ms, 
 /* Scripted control for agents and LAN tests (tools/lan_pair.py): when com_cmdfile names a file, its lines run as
  * console commands once and the file is deleted. Writers create it under another name and rename it into place, so
  * a half-written file is never read. Works the same for native builds and Windows builds under Wine. */
-static void Com_RunCommandFile(void) {
+void Com_RunCommandFile(void) {
     cstring_t path = Cvar_String("com_cmdfile", "");
     char text[4096];
     size_t length;
@@ -711,6 +712,46 @@ int main(int argc, string_t argv[]) {
         Cvar_Set("fs_expansion", "1");
         data_dir = Cvar_String("data", "");
         fprintf(stderr, "Discovered Warcraft III data: %s\n", data_dir);
+    }
+#endif
+#if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
+    /* First-run setup (docs/first-run-setup.md): no terminal needed. It opens when no usable Warcraft III folder is
+     * stored yet, when the stored one moved, or on -setup. A dedicated server never shows UI. */
+    {
+        bool force_setup = false, edition_given = false, data_given = false;
+        wc3Data_t probe;
+        char problem[MAX_PATHLEN + 96] = "";
+        bool usable;
+
+        for (int i = 1; i < argc; i++) {
+            if (!strcmp(argv[i], "-setup")) force_setup = true;
+            if (!strcmp(argv[i], "-tft") || !strcmp(argv[i], "-roc")) edition_given = true;
+            if (!strcmp(argv[i], "-data") || !strncmp(argv[i], "-data=", 6)) data_given = true;
+        }
+        usable = data_dir && *data_dir && WC3Data_Probe(data_dir, &probe);
+        if (data_dir && *data_dir && !usable) {
+            if (probe.reforged)
+                snprintf(problem, sizeof(problem), "%s holds Warcraft III: Reforged. Choose the classic game files "
+                         "(the folder with War3.mpq).", data_dir);
+            else
+                snprintf(problem, sizeof(problem), "Your Warcraft III files are no longer in %s. Choose the folder "
+                         "again.", data_dir);
+        }
+        if ((!usable || force_setup) && !Cvar_Integer("dedicated", 0)) {
+            PATHSTR chosen;
+            bool tft = false;
+            if (!CL_FirstRunSetup(chosen, sizeof(chosen), &tft, problem)) {
+                fprintf(stderr, "First-run setup closed without a Warcraft III folder.\n");
+                return 0;
+            }
+            Cvar_Set("data", chosen);
+            data_dir = Cvar_String("data", "");
+            if (!edition_given) Cvar_Set("fs_expansion", tft ? "1" : "0");
+            Cmd_ExecuteString("writeconfig"); /* remember the folder even if this session ends abruptly */
+        } else if (usable && !edition_given && !data_given && probe.tft) {
+            /* Started without arguments (launcher, double-click): play The Frozen Throne when it is there. */
+            Cvar_Set("fs_expansion", "1");
+        }
     }
 #endif
     if (data_dir && *data_dir) {
