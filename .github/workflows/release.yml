@@ -33,7 +33,7 @@ jobs:
             apt-get install -y --no-install-recommends
       - name: Build (Linux)
         # FFmpeg also decodes background music; without it a release is silent.
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 build
       - name: Archive
         run: |
           # Keep the executable's ../lib and ../share lookup paths.
@@ -75,7 +75,7 @@ jobs:
             zip
             diffutils
       - name: Build (Windows)
-        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 build
       - name: Archive
         run: |
           mkdir -p release

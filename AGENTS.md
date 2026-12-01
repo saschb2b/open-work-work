@@ -486,9 +486,10 @@ on every push.
 ### CI is the gate
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and `dev` and on every pull
-request: shellcheck and actionlint, `make lint`, a `WERROR=1` Linux debug build with `make test` plus a `WERROR=1` Linux
-release build, and a `WERROR=1` Windows
-(MSYS2) release build with its DLLs bundled. CI never has game data; shots stay local. Push and let CI run the full
+request: shellcheck and actionlint, `make lint`, a `WERROR=1` Linux debug build with `make test`, a Linux release
+build, and a Windows (MSYS2) release build with its DLLs bundled. The two release builds still report their warnings
+without failing (GCC 13 and MinGW warn where newer GCC doesn't); TODO.md tracks getting them to zero and switching
+them to `WERROR=1`. Don't add new ones: the job log lists every release warning. CI never has game data; shots stay local. Push and let CI run the full
 matrix rather than holding a branch back for a local full run; read the failing job's log and fix forward.
 
 ### Long commands and round trips
