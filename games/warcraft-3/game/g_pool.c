@@ -52,6 +52,10 @@ static void Reset##Name(void) { \
 } \
 static void Report##Name(void) { \
     if (member##_peak) fprintf(stderr, "WC3 pool peak %s=%u/%d\n", #member, member##_peak, (POOL_CAP) - 1); \
+} \
+static size_t Describe##Name(string_t out, size_t size, size_t used) { \
+    if (used >= size || member##_live * 4 < (POOL_CAP)) return used; \
+    return used + (size_t)snprintf(out + used, size - used, " %s=%u/%d", #member, member##_live, (POOL_CAP) - 1); \
 }
 
 /* Per-unit records that per-frame paths read through direct edict pointers. */
@@ -203,6 +207,18 @@ void G_PoolsReportPeaks(void) {
     G_DIRECT_POOLS(REPORT_DIRECT)
 #undef REPORT_COMPONENT
 #undef REPORT_DIRECT
+}
+
+void G_PoolsDescribe(string_t out, size_t out_size) {
+    size_t used = 0;
+    if (!out || !out_size) return;
+    out[0] = '\0';
+#define DESCRIBE_COMPONENT(id, ID, member, Name, type, cap, fields) used = Describe##Name(out, out_size, used);
+#define DESCRIBE_DIRECT(member, Name, type) used = Describe##Name(out, out_size, used);
+    G_COMPONENTS(DESCRIBE_COMPONENT)
+    G_DIRECT_POOLS(DESCRIBE_DIRECT)
+#undef DESCRIBE_COMPONENT
+#undef DESCRIBE_DIRECT
 }
 
 void G_PoolsReset(void) {

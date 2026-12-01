@@ -249,9 +249,11 @@ uint32_t GroupPointOrder(jass_t *j) {
     vec2_t dest = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
     if (!G_JassGroupValid(whichGroup)) return jass_pushboolean(j, 0);
     bool any = false;
+    CM_BeginPathingBatch();
     FOR_LOOP(i, whichGroup->num_units) {
         if (unit_issueorder(whichGroup->units[i], order, &dest)) any = true;
     }
+    CM_EndPathingBatch();
     return jass_pushboolean(j, any);
 }
 uint32_t GroupPointOrderLoc(jass_t *j) {
@@ -260,9 +262,11 @@ uint32_t GroupPointOrderLoc(jass_t *j) {
     vec2_t const *dest = jass_checkhandle(j, 3, "location");
     if (!G_JassGroupValid(whichGroup) || !dest) return jass_pushboolean(j, 0);
     bool any = false;
+    CM_BeginPathingBatch();
     FOR_LOOP(i, whichGroup->num_units) {
         if (unit_issueorder(whichGroup->units[i], order, dest)) any = true;
     }
+    CM_EndPathingBatch();
     return jass_pushboolean(j, any);
 }
 uint32_t GroupPointOrderById(jass_t *j) {

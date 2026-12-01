@@ -1245,7 +1245,7 @@ _Static_assert(MAX_EVENTS <= 1u << (EVENT_TOKEN_SLOT_BITS - 2), "event slot must
 _Static_assert(EVENT_TOKEN_SLOT_BITS - 2 + EVENT_HANDLE_ID_GENERATION_BITS <= 28, "region-event handle ids must stay below 0x10000000 offset");
 #define MAX_QUESTS 256 // quests; fixed quest slots preserve stable pointers across removal
 #define MAX_QUESTITEMS 16 // items per quest; matches the practical quest objective display capacity
-#define MAX_WAYPOINTS 256 // entities; fixed g_edicts ring used by point-target movement
+#define MAX_WAYPOINTS 1024 // entities; fixed g_edicts ring used by point-target movement (saves made with 256 keep 256)
 #define WC3_PLAYERSTATE_NO_CREEP_SLEEP 25 // common.j playerstate; prevents Neutral Hostile from entering natural night sleep
 
 #ifdef WC3_DEBUG_TUTORIAL_FLOW
@@ -1328,6 +1328,8 @@ struct gtrigger_s {
     gTriggerAction_t *actions;
     gTriggerCondition_t *conditions;
     bool disabled;
+    bool destroyed;        /* runtime only: DestroyTrigger ran; the slot may be reused (G_AllocJassTrigger) */
+    uint32_t destroyed_at; /* level.time of DestroyTrigger */
 };
 
 /* JASS timer identity, callback and simulation countdown owned by the timer registry. */
@@ -1336,6 +1338,8 @@ struct gtimer_s {
     uint32_t duration, remaining;
     uint32_t generation;
     bool periodic, paused, running;
+    bool destroyed;        /* runtime only: DestroyTimer ran; the slot may be reused (G_AllocJassTimer) */
+    uint32_t destroyed_at; /* level.time of DestroyTimer */
 };
 
 /* Script timer HUD record referencing its timer and per-player visibility/title. */
@@ -1718,7 +1722,7 @@ typedef struct shopStockItem_s {
     X(3, POLYMORPH, polymorph, Polymorph, polymorph_t, LIFECYCLE_POOL_CAP, polymorph_fields) \
     X(4, RAVEN, raven, Raven, raven_t, LIFECYCLE_POOL_CAP, raven_fields) \
     X(5, ENSNARE, ensnare, Ensnare, ensnare_t, LIFECYCLE_POOL_CAP, ensnare_fields) \
-    X(6, ARTILLERY, artillery, Artillery, artillery_t, LIFECYCLE_POOL_CAP, artillery_fields) \
+    X(6, ARTILLERY, artillery, Artillery, artillery_t, PER_ENTITY_POOL_CAP, artillery_fields) \
     X(7, SLEEP, sleep, Sleep, sleep_t, LIFECYCLE_POOL_CAP, sleep_fields) \
     X(8, RALLY, rally, Rally, rally_t, LIFECYCLE_POOL_CAP, rally_fields) \
     X(9, SACRIFICE, sacrifice, Sacrifice, sacrifice_t, LIFECYCLE_POOL_CAP, sacrifice_fields) \
@@ -1735,12 +1739,12 @@ typedef struct shopStockItem_s {
     X(20, CARGO, cargo, Cargo, cargo_t, LIFECYCLE_POOL_CAP, cargo_fields) \
     X(21, SOULTRAP, soultrap, SoulTrap, soulTrap_t, LIFECYCLE_POOL_CAP, soultrap_fields) \
     X(22, RESEARCH, research, Research, research_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
-    X(23, FOOD, food, Food, food_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
+    X(23, FOOD, food, Food, food_t, PER_ENTITY_POOL_CAP, scalar_pool_fields) \
     X(24, STOCK, stock, Stock, stock_t, LIFECYCLE_POOL_CAP, stock_fields) \
     X(25, CHANNEL, channel, Channel, channel_t, LIFECYCLE_POOL_CAP, channel_fields) \
     X(26, DESTRUCTABLE, destructable, Destructable, destructable_t, DESTRUCTABLE_POOL_CAP, destructable_fields) \
     X(27, CONSTRUCTION, construction, Construction, construction_t, LIFECYCLE_POOL_CAP, construction_fields) \
-    X(28, ITEM, item, Item, item_t, LIFECYCLE_POOL_CAP, item_fields) \
+    X(28, ITEM, item, Item, item_t, PER_ENTITY_POOL_CAP, item_fields) \
     X(29, PILLAGE, pillage, Pillage, pillage_t, LIFECYCLE_POOL_CAP, scalar_pool_fields) \
     X(30, CARRION_WAVE, carrion_wave, CarrionWave, carrionWave_t, LIFECYCLE_POOL_CAP, carrion_wave_fields) \
     X(31, IMPALE_WAVE, impale_wave, ImpaleWave, impaleWave_t, LIFECYCLE_POOL_CAP, impale_wave_fields) \
@@ -3473,6 +3477,8 @@ bool G_TimerCoroutineValid(handle_t timer, uint32_t generation);
 uint32_t G_TimerRemaining(gtimer_t const *timer);
 
 edict_t *Waypoint_add(vec2_t const *);
+/* Point orders: reuses a live waypoint already at exactly this spot, so a wave ordered to one point holds one slot. */
+edict_t *Waypoint_addShared(vec2_t const *);
 void G_InitWaypoints(void);
 void M_CheckGround (edict_t *);
 void G_RegisterGroundSurface(edict_t *);
@@ -4609,8 +4615,22 @@ extern struct level_locals level;
  * and peak near 5,000 (NightElf04, UndeadX01), so that pool is sized separately. */
 #define DESTRUCTABLE_POOL_CAP 8192
 #define LIFECYCLE_POOL_CAP 2048
+/* Records that every unit, splash missile or item owns (food ledger, artillery, item): one per edict at most, so
+ * they can never run out before edicts do. 2048 food records stopped spawn maps after about two thousand units. */
+#define PER_ENTITY_POOL_CAP MAX_ENTITIES
 void G_PoolsReset(void);
 void G_PoolsReportPeaks(void);
+/* " name=live/cap" for each record pool at least a quarter full (wc3_frame_profile). */
+void G_PoolsDescribe(string_t out, size_t out_size);
+
+/* Game-frame sections timed by wc3_frame_profile (g_perf.c), in G_RunFrame order. */
+typedef enum {
+    G_PERF_SCRIPTS, G_PERF_CLIENTS, G_PERF_ENTITIES, G_PERF_PATH, G_PERF_UI, G_PERF_COLLIDE, G_PERF_FREES,
+    G_PERF_FOW, G_PERF_SELECT, G_PERF_COUNT
+} gPerfSection_t;
+void G_PerfBeginFrame(void);
+void G_PerfMark(gPerfSection_t next);
+void G_PerfEndFrame(void);
 void G_PoolsReleaseEdict(edict_t *ent);
 void *G_GetComponent(edict_t const *ent, componentId_t id);
 /* Restore and caller-owned test fixtures attach records they already hold;

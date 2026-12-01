@@ -58,6 +58,8 @@ void G_SetPlayerText(gameClient_t *client, PLAYERTEXT index, cstring_t text) {
     client->ps.texts[index] = client->playerTextStorage[index][cursor];
 }
 
+static void G_RetireSubjectEvents(edict_t const *ent);
+
 void G_FreeEdict(edict_t *ent) {
     cargo_t *hold = G_GetCargo(ent);
     mineOverlay_t *ovl = G_GetMineOverlay(ent);
@@ -66,6 +68,7 @@ void G_FreeEdict(edict_t *ent) {
     static_footprint = ent->inuse && !(ent->s.renderfx & RF_HIDDEN) &&
         ((ent->s.flags & EF_BUILDING) ||
          (!(ent->svflags & SVF_MONSTER) && (ent->pathtex || ent->collision > 0.0f)));
+    G_RetireSubjectEvents(ent);
     S_BrewmasterOnUnitRemoved(ent);
     S_LavaSpawnRelease(ent);
     S_DevourUnitExit(ent);
@@ -658,10 +661,39 @@ handle_t G_EventHandle(event_t *event) {
     return (handle_t)((event->handle_generation << EVENT_TOKEN_SLOT_BITS) | ((uintptr_t)slot << 2) | 3);
 }
 
+/* Damage-detection systems create a trigger per unit and destroy it when the unit dies, so slots that were never
+ * reused ran out after 4096 triggers. A destroyed trigger is reused after TRIGGER_REUSE_DELAY_MS, long enough for
+ * a sleeping action that still holds it (GetTriggeringTrigger) to have finished; its actions and conditions are
+ * freed then. With every slot taken, the oldest destroyed one is used. */
+#define TRIGGER_REUSE_DELAY_MS 300000
+
 trigger_t *G_AllocJassTrigger(void) {
-    if (level.num_triggers >= MAX_TRIGGERS) return NULL;
-    trigger_t *trigger = &level.triggers[level.num_triggers++];
-    memset(trigger, 0, sizeof(*trigger)); return trigger;
+    trigger_t *trigger = NULL, *oldest = NULL;
+    FOR_LOOP(i, level.num_triggers) {
+        trigger_t *candidate = &level.triggers[i];
+        if (candidate->destroyed && (!oldest || candidate->destroyed_at < oldest->destroyed_at)) oldest = candidate;
+    }
+    if (oldest && (level.time - oldest->destroyed_at >= TRIGGER_REUSE_DELAY_MS || level.num_triggers >= MAX_TRIGGERS))
+        trigger = oldest;
+    else if (level.num_triggers < MAX_TRIGGERS)
+        trigger = &level.triggers[level.num_triggers++];
+    if (!trigger) return NULL;
+    DELETE_LIST(gTriggerAction_t, trigger->actions, gi.MemFree);
+    DELETE_LIST(gTriggerCondition_t, trigger->conditions, gi.MemFree);
+    memset(trigger, 0, sizeof(*trigger));
+    return trigger;
+}
+
+/* Registrations on a specific unit can never fire again once its edict is freed; without this they stayed in
+ * the 16384-slot handler table for the rest of the game, and every event scanned past them. */
+static void G_RetireSubjectEvents(edict_t const *ent) {
+    if (!ent->inuse) return;
+    FOR_LOOP(i, level.events.registry_high_water) {
+        event_t *event = &level.events.handlers[i];
+        if (event->inuse && event->subject == ent && event->subject_spawn_tracked &&
+            event->subject_spawn_time == ent->spawn_time)
+            G_RetireEvent(event);
+    }
 }
 
 bool G_RegionContains(region_t const *region, vec2_t const *point) {

@@ -27,10 +27,28 @@ static timerdialog_t *VisibleTimerDialogForPlayer(uint32_t player_num, int32_t *
     return NULL;
 }
 
+/* Every GUI "Wait (game-time)" (Blizzard.j PolledWait) creates and destroys a timer, so slots that were never reused
+ * ran out after 4096 waits and long spawn games stopped. A destroyed timer is reused once it has been dead for
+ * TIMER_REUSE_DELAY_MS, oldest first, which leaves stale handles a grace period; the bumped generation keeps an old
+ * timer's pending callbacks from firing on the new one. With every slot taken, the oldest destroyed one is used. */
+#define TIMER_REUSE_DELAY_MS 10000
+
 gtimer_t *G_AllocJassTimer(void) {
-    if (level.num_timers >= MAX_TIMERS) return NULL;
-    gtimer_t *timer = &level.timers[level.num_timers++];
-    memset(timer, 0, sizeof(*timer)); return timer;
+    gtimer_t *timer = NULL, *oldest = NULL;
+    uint32_t generation;
+    FOR_LOOP(i, level.num_timers) {
+        gtimer_t *candidate = &level.timers[i];
+        if (candidate->destroyed && (!oldest || candidate->destroyed_at < oldest->destroyed_at)) oldest = candidate;
+    }
+    if (oldest && (level.time - oldest->destroyed_at >= TIMER_REUSE_DELAY_MS || level.num_timers >= MAX_TIMERS))
+        timer = oldest;
+    else if (level.num_timers < MAX_TIMERS)
+        timer = &level.timers[level.num_timers++];
+    if (!timer) return NULL;
+    generation = timer->generation + 1;
+    memset(timer, 0, sizeof(*timer));
+    timer->generation = generation;
+    return timer;
 }
 
 timerdialog_t *G_AllocTimerDialog(gtimer_t *timer) {
@@ -122,10 +140,17 @@ void G_TimerResume(gtimer_t *timer) {
 }
 
 void G_TimerDestroy(gtimer_t *timer) {
-    if (!timer) return;
+    if (!timer || timer->destroyed) return;
     timer->generation++;
     timer->running = false;
     timer->paused = true;
+    timer->destroyed = true;
+    timer->destroyed_at = level.time;
+    /* An expiry registration on this timer could otherwise fire for the timer that reuses the slot. */
+    FOR_LOOP(i, level.events.registry_high_water) {
+        event_t *event = &level.events.handlers[i];
+        if (event->inuse && event->type == EVENT_GAME_TIMER_EXPIRED && event->timer == timer) G_RetireEvent(event);
+    }
 }
 
 bool G_TimerCoroutineValid(handle_t handle, uint32_t generation) {

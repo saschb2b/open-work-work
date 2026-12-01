@@ -1255,7 +1255,7 @@ static bool unit_issueorder_now(edict_t *self, cstring_t order, vec2_t const *po
     target = *point;
     if (!G_UnitHasFlag(self, UNIT_FLAG_NO_PATHING))
         CM_ClosestPathablePointForRadiusFlags(point, self->collision, M_UnitStaticPathingFlags(self), &target);
-    waypoint = Waypoint_add(&target);
+    waypoint = Waypoint_addShared(&target);
     if (!waypoint) return false;
     if (!strcmp(order, "patrol")) {
         order_patrol(self, waypoint);
