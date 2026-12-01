@@ -2,6 +2,7 @@
 #include "online.h"
 
 #include "mpq.h"
+#include "sys_lock.h"
 #include "test.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -108,7 +109,7 @@ const cstring_t WarcraftSheets[] = {
 
 static handle_t archives[MAX_ARCHIVES] = { 0 };
 static PATHSTR archiveNames[MAX_ARCHIVES];
-static PATHSTR gameDirs[MAX_GAME_DIRS];
+static PATHSTR gameDirs[MAX_GAME_DIRS]; /* set at start-up and by the setup screen, before any server thread runs */
 static handle_t priority_archive; /* optional session overlay; searched before archives[] */
 
 typedef struct {
@@ -120,6 +121,11 @@ typedef struct {
 
 static fsMapArchiveSource_t map_archive_sources[MAX_MAP_ARCHIVE_SOURCES];
 static uint32_t num_map_archive_sources;
+
+/* Guards the search path above (archives[], priority_archive, the map sources) for the local server thread and the
+ * client thread. Lookups hold it; reading an opened file only takes that archive's own lock (common/mpq.c). Lock
+ * order is fs_lock, then an archive lock. */
+static sysMutex_t fs_lock = SYS_MUTEX_INIT;
 
 static cstring_t FS_BaseName(cstring_t path);
 static void FS_NormalizePath(cstring_t in, string_t out, uint32_t out_size);
@@ -206,19 +212,21 @@ void FS_RegisterArchiveMapSource(cstring_t archive, cstring_t manifest,
         strlen(archive_prefix) >= sizeof(map_archive_sources[0].archive_prefix)) return;
     FS_NormalizePath(virtual_prefix, normalized_virtual, sizeof(normalized_virtual));
     FS_NormalizePath(archive_prefix, normalized_archive, sizeof(normalized_archive));
+    Sys_MutexLock(&fs_lock);
     FOR_LOOP(i, num_map_archive_sources) {
         fsMapArchiveSource_t *candidate = map_archive_sources + i;
         if (!strcasecmp(candidate->archive, FS_BaseName(archive)) &&
             !strcasecmp(candidate->manifest, manifest)) { source = candidate; break; }
     }
-    if (!source) {
-        if (num_map_archive_sources >= MAX_MAP_ARCHIVE_SOURCES) return;
+    if (!source && num_map_archive_sources < MAX_MAP_ARCHIVE_SOURCES)
         source = map_archive_sources + num_map_archive_sources++;
+    if (source) {
+        strlcpy(source->archive, FS_BaseName(archive), sizeof(source->archive));
+        strlcpy(source->manifest, manifest, sizeof(source->manifest));
+        strlcpy(source->virtual_prefix, normalized_virtual, sizeof(source->virtual_prefix));
+        strlcpy(source->archive_prefix, normalized_archive, sizeof(source->archive_prefix));
     }
-    strlcpy(source->archive, FS_BaseName(archive), sizeof(source->archive));
-    strlcpy(source->manifest, manifest, sizeof(source->manifest));
-    strlcpy(source->virtual_prefix, normalized_virtual, sizeof(source->virtual_prefix));
-    strlcpy(source->archive_prefix, normalized_archive, sizeof(source->archive_prefix));
+    Sys_MutexUnlock(&fs_lock);
 }
 
 static handle_t FS_FindMountedArchive(cstring_t archive_name) {
@@ -311,53 +319,74 @@ static bool FS_MapListHas(PATHSTR *maps, uint32_t count, cstring_t path) {
 }
 
 
-handle_t FS_AddArchive(cstring_t filename) {
-    if (!filename || !*filename) {
-        return NULL;
-    }
+static handle_t FS_AddArchiveLocked(cstring_t filename) {
     FOR_LOOP(i, MAX_ARCHIVES) {
         if (archives[i] && !strcasecmp(archiveNames[i], filename)) {
             return archives[i];
         }
     }
     FOR_LOOP(i, MAX_ARCHIVES) {
+        handle_t archive = NULL;
         if (archives[i])
             continue;
-        SFileOpenArchive(filename, 0, 0, &archives[i]);
-        if (!archives[i]) {
+        /* Opened first and published complete: a lookup on the other thread never sees a half-made slot. */
+        if (!SFileOpenArchive(filename, 0, 0, &archive) || !archive) {
             fprintf(stderr, "Can't add archive %s\n", filename);
-        } else {
-            snprintf(archiveNames[i], sizeof(archiveNames[i]), "%s", filename);
-            fprintf(stderr, "Added archive '%s'.\n", filename);
+            return NULL;
         }
-        return archives[i];
+        snprintf(archiveNames[i], sizeof(archiveNames[i]), "%s", filename);
+        archives[i] = archive;
+        fprintf(stderr, "Added archive '%s'.\n", filename);
+        return archive;
     }
     return NULL;
 }
 
+handle_t FS_AddArchive(cstring_t filename) {
+    handle_t archive;
+    if (!filename || !*filename) {
+        return NULL;
+    }
+    Sys_MutexLock(&fs_lock);
+    archive = FS_AddArchiveLocked(filename);
+    Sys_MutexUnlock(&fs_lock);
+    return archive;
+}
+
+/* Closing an archive is safe only while no other thread holds a file opened from it: archives are removed at map
+ * changes and in the setup screen, when the server runs on the main thread (common/main.c). */
 void FS_RemoveArchive(handle_t archive) {
     if (!archive) return;
+    Sys_MutexLock(&fs_lock);
     if (priority_archive == archive) priority_archive = NULL;
     FOR_LOOP(i, MAX_ARCHIVES) {
         if (archives[i] != archive) continue;
         SFileCloseArchive(archives[i]);
         archives[i] = NULL;
         archiveNames[i][0] = '\0';
-        return;
+        break;
     }
+    Sys_MutexUnlock(&fs_lock);
 }
 
 bool FS_IsArchiveMounted(cstring_t archive_name) {
+    bool mounted = false;
     if (!archive_name || !*archive_name) return false;
+    Sys_MutexLock(&fs_lock);
     FOR_LOOP(i, MAX_ARCHIVES) {
-        if (archives[i] && !strcasecmp(FS_BaseName(archiveNames[i]), FS_BaseName(archive_name)))
-            return true;
+        if (archives[i] && !strcasecmp(FS_BaseName(archiveNames[i]), FS_BaseName(archive_name))) {
+            mounted = true;
+            break;
+        }
     }
-    return false;
+    Sys_MutexUnlock(&fs_lock);
+    return mounted;
 }
 
 void FS_SetPriorityArchive(handle_t archive) {
+    Sys_MutexLock(&fs_lock);
     priority_archive = archive;
+    Sys_MutexUnlock(&fs_lock);
 }
 
 handle_t FS_GetPriorityArchive(void) {
@@ -945,9 +974,6 @@ bool FS_ArchiveFileVisible(cstring_t archive, cstring_t filename) {
            !FS_HasExtension(filename, ".ai");
 }
 
-static bool filelock = false;
-void PF_Sleep(uint32_t msec);
-
 typedef struct fsFind_s {
     uint32_t archiveIndex;
     handle_t current;
@@ -1034,16 +1060,13 @@ static void FS_FindCollectLooseDir(fsFind_t *find, cstring_t root, cstring_t rel
 
 static handle_t FS_OpenNestedLooseFile(cstring_t filename);
 
-handle_t FS_OpenFile(cstring_t fileName) {
-    while (filelock) {
-        PF_Sleep(10);
-    }
-    filelock = true;
+/* Search order: the map overlay (unless `overlay` is false), the mounted archives newest first, the map sources, then
+ * an archive nested in a loose file. Caller holds fs_lock. */
+static handle_t FS_OpenFileLayered(cstring_t fileName, bool overlay) {
     if (!fileName || !*fileName) {
-        filelock = false;
         return NULL;
     }
-    if (priority_archive) {
+    if (overlay && priority_archive) {
         handle_t file;
         if (SFileOpenFileEx(priority_archive, fileName, SFILE_OPEN_FROM_MPQ, &file))
             return file;
@@ -1075,7 +1098,6 @@ handle_t FS_OpenFile(cstring_t fileName) {
         for (int i = MAX_ARCHIVES - 1; i >= 0; i--) {
             handle_t file;
             if (archives[i] && SFileOpenFileEx(archives[i], fileName, SFILE_OPEN_FROM_MPQ, &file)) {
-                filelock = false;
                 return file;
             }
         }
@@ -1084,12 +1106,16 @@ handle_t FS_OpenFile(cstring_t fileName) {
         handle_t file;
         if (FS_OpenMapSourceMember(map_archive_sources + i, fileName, &file)) return file;
     }
-    handle_t looseNestedFile = FS_OpenNestedLooseFile(fileName);
-    if (looseNestedFile) {
-        return looseNestedFile;
-    }
-    filelock = false;
-    return NULL;
+    return FS_OpenNestedLooseFile(fileName);
+}
+
+/* The handle is the caller's alone; FS_CloseFile releases it on any thread. */
+handle_t FS_OpenFile(cstring_t fileName) {
+    handle_t file;
+    Sys_MutexLock(&fs_lock);
+    file = FS_OpenFileLayered(fileName, true);
+    Sys_MutexUnlock(&fs_lock);
+    return file;
 }
 
 bool FS_ResolveLoosePath(cstring_t fileName, string_t out, uint32_t out_size) {
@@ -1212,7 +1238,6 @@ static handle_t FS_OpenNestedLooseFile(cstring_t filename) {
 
 void FS_CloseFile(handle_t file) {
     SFileCloseFile(file);
-    filelock = false;
 }
 
 // Quake 3-style FS_ReadFile: returns size, allocates buffer via buf pointer
@@ -1231,10 +1256,14 @@ int FS_ReadFileQ3(cstring_t filename, void **buf) {
 /* Read a file only from the mounted map archive. Empty entries (protectors leave them as
  * placeholders) count as absent. */
 handle_t FS_ReadPriorityFile(cstring_t filename, uint32_t *size) {
-    handle_t fp = NULL;
+    handle_t fp = NULL, overlay;
     uint32_t read_size = 0;
     string_t buffer;
-    if (!priority_archive || !SFileOpenFileEx(priority_archive, filename, SFILE_OPEN_FROM_MPQ, &fp)) return NULL;
+    Sys_MutexLock(&fs_lock);
+    overlay = priority_archive;
+    if (!overlay || !SFileOpenFileEx(overlay, filename, SFILE_OPEN_FROM_MPQ, &fp)) fp = NULL;
+    Sys_MutexUnlock(&fs_lock);
+    if (!fp) return NULL;
     *size = SFileGetFileSize(fp, NULL);
     if (!*size) { SFileCloseFile(fp); return NULL; }
     buffer = MemAlloc(*size + 1);
@@ -1247,22 +1276,22 @@ handle_t FS_ReadPriorityFile(cstring_t filename, uint32_t *size) {
     return buffer;
 }
 
-handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
-    handle_t fp = FS_OpenFile(filename);
+static handle_t FS_ReadFileLayered(cstring_t filename, uint32_t *size, bool overlay) {
+    handle_t fp;
     uint32_t read_size = 0;
+    Sys_MutexLock(&fs_lock);
+    fp = FS_OpenFileLayered(filename, overlay);
+    overlay = overlay && priority_archive;
+    Sys_MutexUnlock(&fs_lock);
     if (!fp) {
         return FS_ReadLooseFile(filename, size, 0);
     }
     *size = SFileGetFileSize(fp, NULL);
-    if (!*size && priority_archive) {
-        /* An empty map placeholder must not hide the stock file underneath it. */
-        handle_t const overlay = priority_archive;
-        handle_t buffer;
+    if (!*size && overlay) {
+        /* An empty map placeholder must not hide the stock file underneath it. This used to clear priority_archive
+         * for the nested read, which the other thread could see mid-lookup; the search now skips it by argument. */
         FS_CloseFile(fp);
-        priority_archive = NULL;
-        buffer = FS_ReadFile(filename, size);
-        priority_archive = overlay;
-        return buffer;
+        return FS_ReadFileLayered(filename, size, false);
     }
     string_t buffer = MemAlloc(*size + 1);
     if (!SFileReadFile(fp, buffer, *size, &read_size, NULL) || read_size != *size) {
@@ -1273,6 +1302,10 @@ handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
     buffer[*size] = '\0';
     FS_CloseFile(fp);
     return buffer;
+}
+
+handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
+    return FS_ReadFileLayered(filename, size, true);
 }
 
 void FS_FreeFile(void *buf) {
@@ -1349,12 +1382,20 @@ void FS_MunmapFile(void *ptr) { MemFree(ptr); }
  * NUL-terminated buffer + its byte length; it must NOT free the buffer — the
  * caller owns it and frees after the callback returns. */
 void FS_ReadFileAll(cstring_t filename, void (*callback)(handle_t buf, uint32_t size, void *ud), void *ud) {
+    handle_t layers[MAX_ARCHIVES + 1];
+    uint32_t count = 0;
     if (!filename || !*filename || !callback) return;
+    /* Pick the layers under fs_lock, read them without it: a callback may take other locks (sheet pools) that are
+     * taken before fs_lock elsewhere. */
+    Sys_MutexLock(&fs_lock);
     for (int i = 0; i < MAX_ARCHIVES; i++) {
+        if (archives[i] && FS_ArchiveFileVisible(archiveNames[i], filename)) layers[count++] = archives[i];
+    }
+    if (priority_archive) layers[count++] = priority_archive;
+    Sys_MutexUnlock(&fs_lock);
+    FOR_LOOP(i, count) {
         handle_t file;
-        if (!archives[i]) continue;
-        if (!FS_ArchiveFileVisible(archiveNames[i], filename)) continue;
-        if (!SFileOpenFileEx(archives[i], filename, SFILE_OPEN_FROM_MPQ, &file)) continue;
+        if (!SFileOpenFileEx(layers[i], filename, SFILE_OPEN_FROM_MPQ, &file)) continue;
         uint32_t sz = SFileGetFileSize(file, NULL);
         string_t buf = MemAlloc(sz + 1);
         SFileReadFile(file, buf, sz, NULL, NULL);
@@ -1362,18 +1403,6 @@ void FS_ReadFileAll(cstring_t filename, void (*callback)(handle_t buf, uint32_t 
         SFileCloseFile(file);
         callback(buf, sz, ud);
         MemFree(buf);
-    }
-    if (priority_archive) {
-        handle_t file;
-        if (SFileOpenFileEx(priority_archive, filename, SFILE_OPEN_FROM_MPQ, &file)) {
-            uint32_t sz = SFileGetFileSize(file, NULL);
-            string_t buf = MemAlloc(sz + 1);
-            SFileReadFile(file, buf, sz, NULL, NULL);
-            buf[sz] = '\0';
-            SFileCloseFile(file);
-            callback(buf, sz, ud);
-            MemFree(buf);
-        }
     }
 }
 
@@ -1411,21 +1440,16 @@ static bool FS_FindAdvance(fsFind_t *find, sfileFindData_t *findData) {
     return false;
 }
 
-handle_t FS_FindFirstFile(cstring_t mask, sfileFindData_t *findData) {
+/* Each call takes fs_lock for itself; the search path only changes while the server runs on the main thread. */
+static handle_t FS_FindFirstFileLocked(cstring_t mask, sfileFindData_t *findData) {
     fsFind_t *find;
 
-    while (filelock) {
-        PF_Sleep(10);
-    }
-    filelock = true;
     if (!mask || !*mask || !findData) {
-        filelock = false;
         return NULL;
     }
 
     find = calloc(1, sizeof(*find));
     if (!find) {
-        filelock = false;
         return NULL;
     }
     snprintf(find->mask, sizeof(find->mask), "%s", mask);
@@ -1449,13 +1473,25 @@ handle_t FS_FindFirstFile(cstring_t mask, sfileFindData_t *findData) {
     if (FS_FindAdvance(find, findData)) {
         return find;
     }
+    free(find->looseFiles);
     free(find);
-    filelock = false;
     return NULL;
 }
 
+handle_t FS_FindFirstFile(cstring_t mask, sfileFindData_t *findData) {
+    handle_t find;
+    Sys_MutexLock(&fs_lock);
+    find = FS_FindFirstFileLocked(mask, findData);
+    Sys_MutexUnlock(&fs_lock);
+    return find;
+}
+
 bool FS_FindNextFile(handle_t handle, sfileFindData_t *findData) {
-    return FS_FindAdvance(handle, findData);
+    bool found;
+    Sys_MutexLock(&fs_lock);
+    found = FS_FindAdvance(handle, findData);
+    Sys_MutexUnlock(&fs_lock);
+    return found;
 }
 
 bool FS_FindClose(handle_t handle) {
@@ -1468,7 +1504,6 @@ bool FS_FindClose(handle_t handle) {
         free(find->looseFiles);
         free(find);
     }
-    filelock = false;
     return true;
 }
 
@@ -1549,9 +1584,11 @@ uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData) {
     if (handle) {
         FS_FindClose(handle);
     }
+    Sys_MutexLock(&fs_lock);
     FOR_LOOP(i, num_map_archive_sources) {
         if (count < MAX_FS_MAPS) FS_ListArchiveMapSource(map_archive_sources + i, maps, &count);
     }
+    Sys_MutexUnlock(&fs_lock);
     qsort(maps, count, sizeof(maps[0]), FS_CompareMapPaths);
     if (func) {
         FOR_LOOP(i, count) {
@@ -1614,11 +1651,14 @@ fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size
 }
 
 bool FS_ExtractFile(cstring_t toExtract, cstring_t extracted) {
+    bool found = false;
+    Sys_MutexLock(&fs_lock);
     FOR_LOOP(i, MAX_ARCHIVES) {
-        if (SFileExtractFile(archives[i], toExtract, extracted, 0))
-            return true;
+        if ((found = SFileExtractFile(archives[i], toExtract, extracted, 0)))
+            break;
     }
-    return false;
+    Sys_MutexUnlock(&fs_lock);
+    return found;
 }
 
 void FS_Init(void) {
@@ -1635,6 +1675,7 @@ void FS_Init(void) {
 }
 
 void FS_Shutdown(void) {
+    Sys_MutexLock(&fs_lock);
     priority_archive = NULL;
     memset(map_archive_sources, 0, sizeof(map_archive_sources));
     num_map_archive_sources = 0;
@@ -1643,6 +1684,7 @@ void FS_Shutdown(void) {
         archives[i] = NULL;
         archiveNames[i][0] = '\0';
     }
+    Sys_MutexUnlock(&fs_lock);
     FOR_LOOP(i, MAX_GAME_DIRS) {
         gameDirs[i][0] = '\0';
     }

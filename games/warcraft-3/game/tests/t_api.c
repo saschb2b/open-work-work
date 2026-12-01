@@ -7852,37 +7852,32 @@ TEST(wc3_api, substring_single_char) {
  * ========================================================================= */
 
 TEST(wc3_api, random_int_in_range) {
-    srand(42);
+    G_SeedRandom(42);
     for (int i = 0; i < 50; i++) {
         int32_t lo = 1, hi = 10;
-        int32_t r = lo + rand() % (hi - lo + 1);
+        int32_t r = lo + G_Rand() % (hi - lo + 1);
         T_ASSERT(r >= lo && r <= hi);
     }
-}
-
-TEST(wc3_api, random_int_single_value) {
-    srand(1);
-    int32_t lo = 7, hi = 7;
-    int32_t r = lo + rand() % (hi - lo + 1);
-    T_EQ((int)r, 7);
 }
 
 TEST(wc3_api, random_real_in_range) {
-    srand(42);
+    G_SeedRandom(42);
     for (int i = 0; i < 50; i++) {
-        float lo = 0.0f, hi = 1.0f;
-        float t = (float)rand() / (float)RAND_MAX;
-        float r = lo + t * (hi - lo);
-        T_ASSERT(r >= lo && r <= hi);
+        float t = (float)G_Rand() / (float)G_RAND_MAX;
+        T_ASSERT(t >= 0.0f && t <= 1.0f);
     }
 }
 
-TEST(wc3_api, random_seed_deterministic) {
-    srand(12345);
-    int a = rand();
-    srand(12345);
-    int b = rand();
-    T_EQ(a, b);
+/* The game draws from its own generator (SetRandomSeed reseeds it), not libc rand(): the renderer's particles
+ * draw rand() on the client thread while the game runs on the server thread, and must not move its sequence. */
+TEST(wc3_api, random_seed_deterministic_and_independent_of_libc_rand) {
+    G_SeedRandom(12345);
+    int const a = G_Rand(), b = G_Rand();
+    G_SeedRandom(12345);
+    srand(7); (void)rand(); (void)rand(); /* what a particle emitter does between two game draws */
+    T_EQ(G_Rand(), a);
+    T_EQ(G_Rand(), b);
+    T_ASSERT(a != b);
 }
 
 /* =========================================================================

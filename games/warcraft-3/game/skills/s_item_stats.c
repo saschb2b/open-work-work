@@ -164,7 +164,7 @@ static void orb_lightning_on_hit(edict_t *attacker, edict_t *target) {
     spellTarget_t spell_target;
     if (!attacker || !target ||
         !(G_UnitAbilityLevel(attacker, ID_ORB_LIGHTNING_TFT) || item_has_ability(attacker, ID_ORB_LIGHTNING_TFT)) ||
-        (float)(rand() % 100) >= S_SpellData(ID_ORB_LIGHTNING_TFT, 1, 2)) return;
+        (float)(G_Rand() % 100) >= S_SpellData(ID_ORB_LIGHTNING_TFT, 1, 2)) return;
     purge = S_AbilityItem(ID_ORB_LIGHTNING_PROC);
     if (!purge.ability || purge.ability->proc != CAbilityPurge) return;
     spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
@@ -181,7 +181,7 @@ static void orb_slow_on_hit(edict_t *attacker, edict_t *target) {
     abilityCall_t call;
     if (!attacker || !target ||
         !(G_UnitAbilityLevel(attacker, ID_ORB_SLOW) || item_has_ability(attacker, ID_ORB_SLOW)) ||
-        (float)(rand() % 100) >= S_SpellData(ID_ORB_SLOW, 1, 2)) return;
+        (float)(G_Rand() % 100) >= S_SpellData(ID_ORB_SLOW, 1, 2)) return;
     slow = S_AbilityItem(ID_ORB_SLOW_PROC);
     if (!slow.ability || slow.ability->proc != CAbilitySlow) return;
     spell_target = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);

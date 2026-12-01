@@ -42,6 +42,7 @@ Measured with the stress map below on a Ryzen laptop, release build, host render
 
 | Snapshots held 1,024 entities, and your own units outranked everything wherever they stood | With 1,600 of your own footmen at home, the enemies on screen dropped out of your snapshots and vanished | 2,048 entities; on-screen entities rank first, then your own units elsewhere, then minimap contacts (`server/sv_ents.c`). The entity ring keeps its size; a delta base it has overwritten gets a full frame |
 | A snapshot went out as one UDP datagram | Above about 64 KB (9 KB on macOS) `sendto` failed and the joined player froze | Packets over 1,400 bytes travel as fragments (protocol 28, [network architecture](../../architecture/network.md)) |
+| Simulation, snapshots and rendering took turns on one core | 116 host FPS at 2,000 units (10th percentile 59); with a 120 FPS cap, 68 | The local server runs on its own thread while the client draws ([threads](../../architecture/threads.md)): 277 FPS (238), and a steady 120 with the cap |
 
 ### Rendering
 
@@ -57,7 +58,8 @@ Draws are all renderer submissions per frame; renderer CPU is `r_profile`'s fram
 | 2,000 | 31 → 122 | 8,806 → 232 | 23.3 → 6.0 (GPU 23 → 2.5) |
 | 2,000 walking (`--bench-walk`) | 13 → 50 | 8,841 → 215 | 28.0 → 6.8 |
 
-The walking crowd stays slow because its simulation tick (60 ms at 10 Hz) shares the thread; see "One thread" below.
+These runs are from before the server got its own thread: the walking crowd was then held back by its simulation tick
+(60 ms at 10 Hz) on the same core. With both changes, 2,000 units draw at 163 FPS standing and 144 walking.
 
 | Problem | Before | Now |
 |---|---|---|
@@ -96,6 +98,19 @@ It is Lost Temple with a spawn loop. Every 2 seconds each of the four players sp
 the opposite base. Waves grow by one unit every 20 seconds. The script leaks a location and a group per wave and an
 effect per death, the way GUI maps do.
 
+For numbers at a fixed size, `--cap N` skips a wave while N units are alive and `--wave 20` starts every wave at 20
+units, so the map reaches N within a minute and stays there:
+
+```bash
+tools/make_stress_map.py --cap 2000 --wave 20 --out "build/stress/(4)FrenzyStress2000.w3m"
+build/bin/openwarcraft3 -data "/path/to/Warcraft III" -roc +set vid_hidden 1 +set com_maxfps 0 +set r_vsync 0 \
+  +set cl_camera_edge_scroll 0 +set com_profile 1 +set wc3_frame_profile 10 +map 'Maps/(4)FrenzyStress2000.w3m'
+```
+
+`com_profile 1` adds one `SCR_FPS` line (host frames per second) and one `COM_FRAME` line (where the main thread's
+time went, and `server_worker_ms`, the server thread's) per second. Add `+set com_server_worker 0` to compare with
+the server on the main thread. SIGINT and SIGTERM do not end a game in progress; `timeout -k` does.
+
 For rendering, `--bench N` builds a fixed scene instead of the spawn loop: N allied units of the four stress types
 in one grid at the map centre, fog off and the camera pulled back until all of them are on screen. It writes
 `build/stress/(4)FrenzyBenchN.w3m`; `--bench-walk` makes the units patrol, `--bench-look` keeps fog of war, uses
@@ -131,7 +146,14 @@ Measured or read from the code, not fixed yet, roughly by how much they cost:
   More needs a bigger `MAX_MSGLEN` (several client stack buffers have that size) or a compact minimap-contact stream.
 - **Dense crowds.** Thousands of units jammed in one spot make each collision query return its 256-entity maximum
   (`SV_AreaEdicts: MAXCOUNT`), and the entity pass grows past the 100 ms tick at about 2,700 units.
-- **One thread.** Simulation, snapshots and rendering share one core (`common/main.c`); the server/render overlap
-  (`com_server_worker`) is compiled out until archive reads and cvars are thread-safe.
+- **The server frame is one thread.** Since the server got its own thread ([threads](../../architecture/threads.md)) a
+  slow tick no longer holds up the host's picture, but the tick itself (unit thinks and movement, pathing, fog,
+  scripts, snapshots) still runs on one core, so above 100 ms it slows game time. The entity pass is most of it and
+  depends on order. Snapshots (about 2.5 ms per client per tick at 2,000 units) and fog (about 1 ms) could be
+  split per client and per player; snapshots first need a per-client slice of the shared entity ring
+  (`svs.next_client_entities`) and their own candidate scratch (`SV_BuildClientFrame`'s static `candidates`).
+- **Saves of the stress map do not load.** `load` of a save made in `(4)FrenzyStress` reports
+  `WC3 LoadGame: saved event registry dropped live non-region slot 0` and falls back to the map's start, with the
+  server thread on or off.
 - **Sound entity numbers** are packed into 13 bits, so sounds on entities numbered 8192 and above get the wrong
   origin.

@@ -1086,9 +1086,12 @@ void S_StreamStop(sStreamId_t stream) {
     S_Unlock();
 }
 
+/* The mixer reads the listener on the audio thread (S_SpatializeChannel); ThreadSanitizer caught the unlocked write. */
 void S_SetListener(vec2_t const *origin, vec2_t const *right) {
+    S_Lock();
     s.listener.origin = *origin;
     s.listener.right  = *right;
+    S_Unlock();
 }
 
 void S_SetUserVolume(float volume) {

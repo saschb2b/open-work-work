@@ -108,7 +108,7 @@ cstring_t G_SelectHeroProperName(edict_t const *hero) {
         if (*cursor == ',') cursor++;
     }
     if (!count) return NULL;
-    selected = (uint32_t)rand() % count;
+    selected = (uint32_t)G_Rand() % count;
 
     cursor = names;
     while (*cursor) {

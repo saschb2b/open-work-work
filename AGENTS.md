@@ -41,6 +41,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Where code goes, module boundaries, struct/API discipline | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/architecture/game-client-boundary.md](docs/architecture/game-client-boundary.md) |
 | Network messages, protocol versions, LAN | [docs/architecture/network.md](docs/architecture/network.md) |
 | Cvars, paths, config files, startup order | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
+| State both the server thread and the client touch, the main loop | [docs/architecture/threads.md](docs/architecture/threads.md) |
 | First start, finding the game files, the setup screen | [docs/first-run-setup.md](docs/first-run-setup.md) |
 | Releases, their artifacts, the game's own updater, `OWW_VERSION` | [docs/releasing.md](docs/releasing.md), [docs/updates.md](docs/updates.md) |
 | Server-authored UI, FDF, menus | [docs/architecture/ui-system.md](docs/architecture/ui-system.md), [docs/ui-authoring.md](docs/ui-authoring.md) |
@@ -485,6 +486,7 @@ on every push.
 | Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |
 | Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
+| Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](docs/architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
 | Build flags, Makefile, new files | `make clean && make WERROR=1 build`, then the same with `BUILD=release` (its `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |

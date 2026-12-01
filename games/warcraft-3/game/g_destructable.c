@@ -288,7 +288,7 @@ void G_SpawnDestructableLoot(edict_t *ent) {
         uint32_t item_id, roll;
 
         if (!set->droppableItems || set->num_droppableItems <= 0) continue;
-        roll = (uint32_t)(rand() % 100);
+        roll = (uint32_t)(G_Rand() % 100);
         item_id = G_SelectDropItem(set->droppableItems, (uint32_t)set->num_droppableItems, roll);
         G_QueueDestructableDrop(item_id, selected, &selected_count);
     }
@@ -298,7 +298,7 @@ void G_SpawnDestructableLoot(edict_t *ent) {
             uint32_t item_id, roll;
 
             if (!set->items || !set->num_items) continue;
-            roll = (uint32_t)(rand() % 100);
+            roll = (uint32_t)(G_Rand() % 100);
             item_id = G_SelectRandomTableItem(set->items, set->num_items, roll);
             G_QueueDestructableDrop(item_id, selected, &selected_count);
         }
