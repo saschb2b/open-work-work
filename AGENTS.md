@@ -440,10 +440,14 @@ reference) into the git-ignored `.wc3data`, or set `WC3DATA`.
 | `make WERROR=1 ...` | Warnings are errors, as in CI |
 | `tools/oww.py build [build\|test\|lint\|release]` | The same, answering with only the complaints |
 | `tools/oww.py shot [START] [--roc] [--frame N]` | Hidden-window run with your data; captures one frame and prints the picture's path and the log lines that matter |
+| `tools/lan_pair.py --guest native\|wine\|ssh:USER@HOST` | A LAN game between this machine's host and the guests: browser join, map download, Start gate, spawn, a screenshot from each |
 | `make run`, `make run-roc`, `make run-map MAP=...` | Play with `WC3DATA` |
 
 `tools/oww.py shot` takes `menu`, any `menu_<scene>` command, or a map path (`Maps/(4)LostTemple.w3m`,
-`Maps/Campaign/Human01.w3m`); 60 frames are about one second (menus settle by 360, maps by 900). The project MCP
+`Maps/Campaign/Human01.w3m`); 60 frames are about one second (menus settle by 360, maps by 900). Any scripted run
+needs `+set cl_camera_edge_scroll 0`: with the mouse outside the window the camera scrolls into the fog of war and
+the world looks black (oww and lan_pair set it). A running game takes console commands from the file named by
+`com_cmdfile` (`click <Frame>` works with `OPENREALM_UI_TEST=1`). The project MCP
 server in [.mcp.json](.mcp.json) (`tools/oww_mcp.py`) offers `build` and `shot` as tools and returns the picture
 inline; prefer it to hand-rolled launches. Read the picture before saying a visual change works.
 
@@ -472,6 +476,7 @@ on every push.
 |---|---|---|
 | Game rules, abilities, AI, JASS natives | the new reproducer, `make test-wc3-engine`, `make test-jass-build` | the assertion that failed before the fix passes |
 | Network messages, snapshots, lobby | `make test-core test-server-net`; bump `BZ_PROTOCOL_VERSION` if the wire changed | PR states network impact |
+| LAN play, map transfer, cross-OS | `make test-server-net test-commands`, then `tools/lan_pair.py --guest native` (add `--guest wine` with a Windows build and `--guest ssh:USER@HOST` for another machine) | every check `ok`; the screenshots in `build/lan/<time>/` show each player's base |
 | Saves | the save/load suites in `make test-wc3-engine` | save version bumped if the format changed |
 | Client UI, FDF, menus, canvas | `make test-menu test-ui-canvas`, then `tools/oww.py shot menu_<scene>` | the picture against retail |
 | Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |

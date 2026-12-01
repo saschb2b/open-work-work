@@ -221,6 +221,7 @@ static void CL_DisconnectInternal(cstring_t reason, bool notify, bool queue_menu
     fprintf(stderr, "CL_Disconnect: %s\n", reason && *reason ? reason : "disconnected");
 
     CL_SendDisconnect();
+    CL_MapTransferReset();
 
     if (cls.netchan.remote_address.type == NA_EOS) Online_Leave();
     CL_ClearState();
@@ -1465,6 +1466,9 @@ void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
     if (msg->cursize <= 4) {
         return;
     }
+    if (CL_MapTransferPacket(from, msg)) {
+        return;
+    }
     length = msg->cursize - 4;
     if (length >= sizeof(payload)) {
         length = sizeof(payload) - 1;
@@ -1905,6 +1909,7 @@ void CL_FramePrepare(uint32_t msec) {
     if (cls.netchan.remote_address.type == NA_EOS && cls.state != ca_disconnected && !Online_InLobby())
         CL_Disconnect("The Internet room has closed.", true);
     CL_TakeServerSessionRequests();
+    CL_MapTransferFrame();
     CL_ProcessSessionRequest();
     CL_Input();
     CL_CanvasFrame(cl_realtime);

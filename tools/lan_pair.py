@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Cross-OS LAN game test: one host and any number of guests, each native, under Wine, or on another machine.
+
+  tools/lan_pair.py --guest native
+  tools/lan_pair.py --guest wine --guest ssh:deck@192.168.1.43 --map ~/Downloads/SomeMap.w3x
+
+The host (this machine, native build) puts --map into its user Maps/Download folder, opens a LAN lobby on it through
+the real menus (LAN, Create, Download folder, Play). Every guest finds the game in its LAN browser and joins; guests
+never have the map, so each downloads it from the host. The run then checks that the host's Start stays disabled
+until every guest has the map, starts the game, waits until every player has spawned, and saves a screenshot from
+each instance under build/lan/<time>/. Every instance gets a fresh, private user folder (config, maps, saves), so
+your own settings are never touched.
+
+Instances are driven through com_cmdfile (menu clicks need OPENREALM_UI_TEST=1) and checked through their logs.
+  native            build/bin/openwarcraft3 with the data in .wc3data / $WC3DATA
+  wine              a Windows build (--win-dir, default ~/Games/open-work-work-win) run by --wine
+                    (default: GE-Proton's wine from Steam's compatibilitytools.d) in --wine-prefix
+  ssh:USER@HOST     a Linux build on another machine (--ssh-bin, --ssh-data), started with systemd-run --user so it
+                    survives the SSH session; its display is the user's Wayland session (wayland-0)
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import oww  # noqa: E402
+
+ROOT = oww.ROOT
+WINDOW = ["+set", "vid_mode", "4", "+set", "vid_native", "0", "+set", "vid_fullscreen", "0",
+          "+set", "com_maxfps", "30", "+set", "cl_camera_edge_scroll", "0"]
+
+
+def default_wine() -> str:
+    found = sorted(glob.glob(os.path.expanduser("~/.local/share/Steam/compatibilitytools.d/*/files/bin/wine")))
+    return found[-1] if found else "wine"
+
+
+class Instance:
+    def __init__(self, name: str, kind: str, run_dir: Path, args: argparse.Namespace):
+        self.name, self.kind, self.args = name, kind, args
+        self.dir = run_dir / name
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.remote = kind.split(":", 1)[1] if kind.startswith("ssh:") else ""
+        self.rdir = f"Games/oww-lan-{name}" if self.remote else ""
+
+    # -- process
+    def start(self, data_maps: Path | None = None) -> None:
+        engine = ["-tft", *WINDOW, "+set", "name", self.name]
+        if self.kind == "native":
+            home = self.dir / "home"
+            (home / "warcraft-3/Maps/Download").mkdir(parents=True, exist_ok=True)
+            if data_maps:
+                shutil.copy(data_maps, home / "warcraft-3/Maps/Download" / data_maps.name)
+            env = {**os.environ, "XDG_DATA_HOME": str(home), "OPENREALM_UI_TEST": "1"}
+            cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), *engine, "+set", "com_cmdfile", str(self.dir / "cmd")]
+            self.proc = subprocess.Popen(cmd, cwd=self.dir, env=env, stdout=open(self.dir / "log.txt", "w"),
+                                         stderr=subprocess.STDOUT, start_new_session=True)
+        elif self.kind == "wine":
+            prefix = Path(self.args.wine_prefix).expanduser()
+            for roaming in prefix.glob("drive_c/users/*/AppData/Roaming/warcraft-3"):
+                shutil.rmtree(roaming)  # a fresh user folder: no maps, no config from earlier runs
+            env = {**os.environ, "WINEPREFIX": str(prefix), "WINEDEBUG": "-all", "OPENREALM_UI_TEST": "1"}
+            exe = Path(self.args.win_dir).expanduser() / "openwarcraft3.exe"
+            cmd = [self.args.wine, str(exe), "-data", "Z:" + str(oww.data_dir()).replace("/", "\\"), *engine,
+                   "+set", "com_cmdfile", "Z:" + str(self.dir / "cmd").replace("/", "\\")]
+            self.proc = subprocess.Popen(cmd, cwd=self.dir, env=env, stdout=open(self.dir / "log.txt", "w"),
+                                         stderr=subprocess.STDOUT, start_new_session=True)
+        else:
+            g = f"$HOME/{self.rdir}"
+            engine_args = " ".join(shlex.quote(a) for a in engine)
+            script = (f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; rm -rf {g}; mkdir -p {g}/xdg; "
+                      f"systemd-run --user --unit=oww-lan-{self.name} --collect -p WorkingDirectory={g} "
+                      f"-E XDG_DATA_HOME={g}/xdg -E XDG_RUNTIME_DIR=/run/user/$(id -u) -E WAYLAND_DISPLAY=wayland-0 "
+                      f"-E SDL_VIDEODRIVER=wayland -E OPENREALM_UI_TEST=1 sh -c "
+                      + shlex.quote(f"exec {self.args.ssh_bin} -data {self.args.ssh_data} {engine_args} "
+                                    f"+set com_cmdfile {g}/cmd > {g}/log.txt 2>&1"))
+            self.ssh(script)
+
+    def stop(self) -> None:
+        try:
+            self.command("quit")
+        except Exception:
+            pass
+        time.sleep(2)
+        if self.remote:
+            self.ssh(f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; true")
+        elif getattr(self, "proc", None) and self.proc.poll() is None:
+            os.killpg(self.proc.pid, 15)
+        if self.kind == "wine":
+            subprocess.run([str(Path(self.args.wine).with_name("wineserver")), "-k"],
+                           env={**os.environ, "WINEPREFIX": str(Path(self.args.wine_prefix).expanduser())},
+                           capture_output=True)
+
+    # -- control
+    def ssh(self, script: str, input_text: str | None = None) -> str:
+        return subprocess.run(["ssh", "-o", "BatchMode=yes", self.remote, script], input=input_text, text=True,
+                              capture_output=True, timeout=60).stdout
+
+    def command(self, *lines: str) -> None:
+        text = "\n".join(lines) + "\n"
+        if self.remote:
+            self.ssh(f"cat > $HOME/{self.rdir}/cmd.tmp && mv $HOME/{self.rdir}/cmd.tmp $HOME/{self.rdir}/cmd", text)
+            return
+        (self.dir / "cmd.tmp").write_text(text)
+        os.replace(self.dir / "cmd.tmp", self.dir / "cmd")
+
+    def log(self) -> str:
+        if self.remote:
+            return self.ssh(f"cat $HOME/{self.rdir}/log.txt 2>/dev/null")
+        return (self.dir / "log.txt").read_text(errors="replace") if (self.dir / "log.txt").exists() else ""
+
+    def click(self, frame: str, seconds: float = 20) -> bool:
+        """Click a frame by name, retrying while the menu is still animating in (input-refused, not-laid-out)."""
+        done = len(re.findall(rf"UICLICK ok name={re.escape(frame)} ", self.log()))
+        end = time.time() + seconds
+        while time.time() < end:
+            self.command(f"click {frame}")
+            time.sleep(1.5)
+            if len(re.findall(rf"UICLICK ok name={re.escape(frame)} ", self.log())) > done:
+                return True
+        return False
+
+    def wait(self, pattern: str, seconds: float, count: int = 1) -> bool:
+        end = time.time() + seconds
+        while time.time() < end:
+            if len(re.findall(pattern, self.log(), re.M)) >= count:
+                return True
+            time.sleep(1)
+        return False
+
+    def screenshot(self, out: Path) -> Path | None:
+        self.command("screenshot")
+        time.sleep(3)
+        target = out / f"{self.name}.jpg"
+        if self.remote:
+            subprocess.run(["scp", "-q", f"{self.remote}:{self.rdir}/screenshots/shot0000.jpg", str(target)])
+        else:
+            shots = sorted((self.dir / "screenshots").glob("shot*.jpg"))
+            if shots:
+                shutil.copy(shots[-1], target)
+        return target if target.exists() else None
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--guest", action="append", default=[], help="native, wine or ssh:USER@HOST (repeatable)")
+    ap.add_argument("--map", default=str(Path(oww.data_dir()) / "Maps" / "(4)LostTemple.w3m"),
+                    help="map the host serves; it is renamed so no guest already has it")
+    ap.add_argument("--wine", default=default_wine())
+    ap.add_argument("--wine-prefix", default="~/Games/open-work-work-win/prefix")
+    ap.add_argument("--win-dir", default="~/Games/open-work-work-win")
+    ap.add_argument("--ssh-bin", default="~/Games/open-work-work/bin/openwarcraft3")
+    ap.add_argument("--ssh-data", default="~/Games/wc3-legacy")
+    ap.add_argument("--keep", action="store_true", help="leave the game running at the end")
+    args = ap.parse_args()
+    if not args.guest:
+        args.guest = ["native"]
+
+    run_dir = ROOT / "build" / "lan" / time.strftime("%Y%m%d-%H%M%S")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    source = Path(args.map).expanduser()
+    lan_map = run_dir / f"LAN-{source.stem.replace('(', '').replace(')', '')}{source.suffix}"
+    shutil.copy(source, lan_map)
+    host = Instance("Host", "native", run_dir, args)
+    guests = [Instance(f"Guest{i + 1}", kind, run_dir, args) for i, kind in enumerate(args.guest)]
+    results: list[tuple[str, bool]] = []
+
+    def check(label: str, ok: bool) -> bool:
+        results.append((label, ok))
+        print(f"{'ok  ' if ok else 'FAIL'} {label}", flush=True)
+        return ok
+
+    try:
+        host.start(lan_map)
+        check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
+        check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
+        host.command("menu_lan_select 0", "menu_lan_open")
+        time.sleep(1)
+        host.command("menu_lan_select 1")
+        time.sleep(1)
+        host.click("PlayButton")
+        if not check(f"host lobby on Maps\\Download\\{lan_map.name}",
+                     host.wait(re.escape(f'map="Maps\\Download\\{lan_map.name}"'), 20)):
+            return 1
+        for guest in guests:
+            guest.start()
+        for guest in guests:
+            check(f"{guest.name} ({guest.kind}) at the main menu", guest.wait(r"UI_SetScreen: \(null\) -> main", 90))
+            guest.click("LocalAreaNetworkButton")
+        time.sleep(4)
+        for guest in guests:
+            guest.click("JoinButton")
+            check(f"{guest.name} found the game and joined", host.wait(rf'name="{guest.name}"', 30))
+        pending = [g.name for g in guests if f"{g.name} has the map." not in host.log()]
+        if pending:
+            host.command("click StartGameButton")
+            time.sleep(2)
+            check(f"Start disabled while {', '.join(pending)} had no map",
+                  "UICLICK fail name=StartGameButton reason=disabled" in host.log())
+        else:
+            print("     (every download finished before Start could be tried; the gate was not exercised)")
+        for guest in guests:
+            check(f"{guest.name} downloaded the map", host.wait(rf"{guest.name} has the map\.", 180))
+        host.click("StartGameButton")
+        check("every player spawned", host.wait(r"G_ClientBegin: ", 90, count=1 + len(guests)))
+        for guest in guests:
+            check(f"{guest.name} entered the game", guest.wait(r"CL_SendBegin: sending begin", 60))
+        time.sleep(8)
+        for inst in [host, *guests]:
+            shot = inst.screenshot(run_dir)
+            print(f"     screenshot {inst.name}: {shot or 'none'}")
+    finally:
+        if not args.keep:
+            for inst in [*guests, host]:
+                inst.stop()
+    failed = [label for label, ok in results if not ok]
+    print(f"{len(results) - len(failed)}/{len(results)} checks passed; logs in {run_dir}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

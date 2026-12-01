@@ -1,13 +1,5 @@
 # TODO
 
-## Headless map rendering
-
-- In a hidden SDL window (`vid_hidden 1`) or with `SDL_VIDEODRIVER=offscreen`, a loaded map draws the HUD over a
-  black world (Lost Temple, TFT, Mesa Intel, XWayland; the upstream OpenRealm build behaves the same). Menus render
-  fine. A visible window renders the world, so `tools/oww.py shot` opens one for maps. Find what the 3D pass depends
-  on (default framebuffer state, depth, viewport from window events) and make hidden runs draw the world, then make
-  map shots hidden again and add a CI smoke shot with the fixture map.
-
 ## LAN Game Hosting
 
 - Add a LAN server browser screen that sends Quake 2-style broadcast `info`

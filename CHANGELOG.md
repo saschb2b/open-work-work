@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **LAN games work across Linux, Windows and the Steam Deck, like the original.** A player who joins without the
+  host's map downloads it in the lobby, and the lobby chat shows the progress. The host's Start button stays off
+  until everyone has the map. Downloaded maps go to your own `Maps/Download` folder, and maps you put in
+  `Maps` (in `~/.local/share/warcraft-3/` or `%APPDATA%\warcraft-3\`) show up in the game lists. This changes the
+  network protocol to 27, so every player in a LAN game needs this version.
 - **Open Work Work is a Warcraft III–only fork of OpenRealm.** Reign of Chaos and The Frozen Throne are the one
   game now: the World of Warcraft and StarCraft II targets, their tools and the Galaxy script dialect are gone,
   which makes the engine smaller and every change easier to test. Network protocol 26: LAN games need every player

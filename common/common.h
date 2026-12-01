@@ -253,6 +253,9 @@ bool FS_FindNextFile(handle_t find, sfileFindData_t *findData);
 bool FS_FindClose(handle_t find);
 uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
+void FS_AddUserMapsDirectory(void);
+bool FS_UserMapPathValid(cstring_t path);
+bool FS_WriteUserMap(cstring_t path, void const *data, uint32_t size);
 fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size);
 /* Register one generic archive manifest that exposes map basenames below a virtual path. */
 void FS_RegisterArchiveMapSource(cstring_t archive, cstring_t manifest,
