@@ -11,6 +11,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
   Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
   your enemies see what your units see until you build a new one.
+- **Map scripts can pass an `and`/`or` condition to a function again.** A trigger that called a function with a
+  condition such as `u != null and IsUnitEnemy(u, p)` followed by more arguments handed the function the wrong
+  arguments and stopped with a script error, so its action never happened. The function now gets every argument,
+  and the second half of an `and`/`or` is skipped once the first half decides the result, as Warcraft III does.
 
 ## 0.1.0 (2026-12-02)
 
