@@ -19,6 +19,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   of a player, of a type or selected into a group that already held units used to keep the old ones too; now the
   group holds just this pick, as in Warcraft III. The counted forms no longer stop early either: Warcraft III
   1.29.2 ignores their count, and maps were made with that.
+- **Windows finds Battle.net's Warcraft III (Legacy) by itself.** Battle.net installs it wherever your game library
+  is, such as `D:\Warcraft III (Legacy)`, and the first start used to list only Reforged there and ask you to
+  choose the folder. It now reads where Battle.net put it, on any drive.
+- **Open Work Work has its own icon and name on Windows.** The taskbar, Alt+Tab, Explorer and Task Manager show the
+  castle emblem and "Open Work Work" instead of a blank window icon and no title.
 
 ## 0.1.0 (2026-12-02)
 

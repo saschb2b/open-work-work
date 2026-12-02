@@ -589,6 +589,13 @@ static bool R_VideoHidden(void) {
     return R_CvarEnabled("vid_hidden", "0");
 }
 
+/* The game window, made once and again when an MSAA context is refused. Its title names the game in the taskbar,
+ * Alt+Tab and window lists; it used to be empty. */
+static SDL_Window *R_CreateWindow(uint32_t width, uint32_t height) {
+    Uint32 const vis = R_VideoHidden() ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
+    return SDL_CreateWindow("Open Work Work", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+}
+
 static bool R_VideoNative(void) {
     return R_CvarEnabled("vid_native", "0") && !R_VideoHidden();
 }
@@ -854,8 +861,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     fprintf(stderr, "Video initialized.\n\n");
     
     fprintf(stderr, "Refresher initialization.\n");
-    Uint32 win_vis = R_VideoHidden() ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
-    window = SDL_CreateWindow("", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | win_vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+    window = R_CreateWindow(width, height);
 #ifdef __EMSCRIPTEN__
     /* WasmFS OPFS uses a worker. SDL owns window/input but not GL creation:
      * use the canvas transferred to this worker, with no synchronous GL proxy
@@ -893,7 +899,7 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
         if (window) SDL_DestroyWindow(window);
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 0);
         SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, 0);
-        window = SDL_CreateWindow("", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL | win_vis | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE);
+        window = R_CreateWindow(width, height);
         context = window ? SDL_GL_CreateContext(window) : NULL;
     }
     if (context && SDL_GL_MakeCurrent(window, context) == 0) {
