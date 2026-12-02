@@ -1,6 +1,13 @@
 #include "test.h"
 #include "common/shared.h"
 
+/* Suites share engine state that a later test may leave behind, so TEST()s run in source order on every platform,
+ * although MinGW calls a module's constructors in reverse (see Test_Register). */
+TEST(test_registry, earlier_test) {}
+TEST(test_registry, registers_in_source_order) {
+    T_ASSERT(test_registry_earlier_test_node.next == &test_registry_registers_in_source_order_node);
+}
+
 TEST(compat, strlcpy_reports_source_length_and_truncates) {
     char destination[4];
 
