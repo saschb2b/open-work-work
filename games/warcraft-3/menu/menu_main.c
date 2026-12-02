@@ -41,6 +41,10 @@ static bool ui_menu_commands_registered;
 static void UI_ClearScreen(void);
 static void M_ShowSinglePlayerSkirmishMenu(void);
 static void M_ShowOnlineBrowserMenu(void);
+static void M_ShowMapBrowser(void);
+static void UI_MenuMapSiteSelect_f(void);
+static void UI_MenuMapSiteSort_f(void);
+static void UI_MenuMapSitePlayers_f(void);
 
 #if BZ_COMPAT_WORKAROUNDS
 static void UI_RegisterClassicInstallerMaps(void) {
@@ -181,6 +185,14 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_slot_race", UI_MenuSlotRace_f },
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
+    { "menu_map_browser", M_ShowMapBrowser },
+    { "menu_mapsite_search", MapBrowser_Search },
+    { "menu_mapsite_more", MapBrowser_More },
+    { "menu_mapsite_select", UI_MenuMapSiteSelect_f },
+    { "menu_mapsite_sort", UI_MenuMapSiteSort_f },
+    { "menu_mapsite_players", UI_MenuMapSitePlayers_f },
+    { "menu_mapsite_get", MapBrowser_Get },
+    { "menu_mapsite_back", MapBrowser_Back },
 };
 
 /* Some classic/pre-widescreen skin tables expose only one of the paired
@@ -304,6 +316,13 @@ static void M_ShowOnlineBrowserMenu(void) {
     if (mi.Cvar_Set) mi.Cvar_Set("online_mode", "1");
     if (mi.Online_Begin) mi.Online_Begin();
     UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
+}
+
+/* The map browser (screens/map_browser.c), from the custom game's or the LAN create screen's map list. */
+static void M_ShowMapBrowser(void) {
+    if (ui_state.transition_action) return;
+    MapBrowser_Prepare();
+    UI_RequestScreen(&mapBrowserScreen, mapBrowserScreen.glue, NULL);
 }
 
 void M_ShowLanBrowserMenu(void) {
@@ -727,6 +746,9 @@ static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSave
 static void UI_MenuMissionSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchMissionIndex); }
 static void UI_MenuDifficulty_f(void) { UI_MenuIndex(SinglePlayerMenu_SetDifficulty); }
 static void UI_MenuLANSelect_f(void) { UI_MenuIndex(LAN_SelectMapIndex); }
+static void UI_MenuMapSiteSelect_f(void) { UI_MenuIndex(MapBrowser_Select); }
+static void UI_MenuMapSiteSort_f(void) { UI_MenuIndex(MapBrowser_SetSort); }
+static void UI_MenuMapSitePlayers_f(void) { UI_MenuIndex(MapBrowser_SetPlayers); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }

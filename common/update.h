@@ -74,6 +74,7 @@ typedef enum {
 
 bool UPD_ParseVersion(cstring_t text, updVersion_t *out);
 int UPD_CompareVersions(updVersion_t a, updVersion_t b);
+bool UPD_UrlHostIn(cstring_t url, cstring_t const *hosts, uint32_t count);
 bool UPD_UrlAllowed(cstring_t url);
 bool UPD_ParseManifest(char const *json, size_t len, cstring_t platform, updManifest_t *out, string_t err, size_t errsz);
 void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size);

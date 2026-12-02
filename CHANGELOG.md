@@ -6,6 +6,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Find and download custom maps without leaving the game.** **Online Maps**, above the map list of LAN Create Game
+  and in the single-player custom game, opens a Warcraft III-style browser for epicwar.com: search by name, sort by
+  newest, most downloaded or best rated, filter by player count, and see each map's preview, author, game version,
+  size, players and description. **Download** stores it in `Maps/epicwar/<map name>/`, and **Use Map** takes you
+  back with the map selected. A map you already have, by the site's id or by its exact content anywhere in your
+  Maps folders, shows green and is never downloaded twice.
 - **Big battles render several times faster.** Units of the same kind are drawn together in one batch, a crowd
   that moves in step is animated once instead of once per unit, and unit shadows and minimap dots no longer cost a
   draw each. With 2,000 units on screen the frame rate went from 36 to 158 on a laptop's integrated graphics, and

@@ -117,8 +117,9 @@ carries frame numbers, not names, so it is not covered. Both need the menu to be
 |---------|--------|
 | `uidump [filter]` | One line per frame whose name contains `filter` (case-sensitive), written to stderr (`game.log`) and the console. |
 | `click <name>[#n] [button]` | Move, press and release at the frame centre. `button` is `1`/`left` (default), `2`/`middle`, `3`/`right`. |
+| `type <text>` | The text as if typed into the focused edit box (`click` the box first); scripts fill search and name boxes with it. |
 
-`click` exists only when the process starts with the environment variable `OWW_UI_TEST=1` (exact value). The check runs
+`click` and `type` exist only when the process starts with the environment variable `OWW_UI_TEST=1` (exact value). The check runs
 once when the menu library registers its commands. It is deliberately not a cvar: the command buffer can be fed from other
 sources than the local console, and a cvar can be set from it. `uidump` is read-only and always registered.
 

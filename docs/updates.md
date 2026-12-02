@@ -108,7 +108,9 @@ or `%APPDATA%\warcraft-3\` are never written. A copy with no writable home keeps
 Neither client follows a redirect by itself. Every hop is checked by `UPD_UrlAllowed`: HTTPS on the default port,
 no user info, and the host one of `github.com`, `objects.githubusercontent.com` (GitHub's release storage until 2025)
 or `release-assets.githubusercontent.com` (since). A release download takes two hops from github.com; `latest/download`
-takes three. Certificates are the system's. The request sends the User-Agent `OpenWorkWork/<version>` and nothing else.
+takes three. Certificates are the system's. The request sends the User-Agent
+`OpenWorkWork/<version> (+https://github.com/saschb2b/open-work-work)` and nothing else. The same client serves the
+[map browser](map-browser.md) with its own list of hosts.
 
 - **Linux:** libcurl, loaded at the first request as `libcurl.so.4` or `libcurl-gnutls.so.4`. The build needs no
   curl headers or library; SteamOS and the usual desktop distributions have it. Without it the game logs that and
