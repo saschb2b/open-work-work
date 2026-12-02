@@ -3,6 +3,7 @@
 
   tools/oww.py build [build|test|lint|release]   run make; print only the complaints
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
+  tools/oww.py roundtrip [MAP ...]               maptool -roundtrip over maps; print the ones that fail
 
 START is `menu` (the default), any `menu_<scene>` command such as `menu_options`
 or `menu_single_player_campaign`, or a map path such as `Maps/(4)LostTemple.w3m`
@@ -10,6 +11,12 @@ or `Maps/Campaign/Human01.w3m`. The game captures frame N with the engine's
 `screenshot` command, quits, and prints the picture's path plus the log lines
 worth reading. The window is hidden and edge scrolling is off: with the mouse outside
 the window the camera would otherwise scroll into the fog of war and the world looks black.
+
+`roundtrip` reads each map through the map-file codecs, writes every file back and
+saves a copy (docs/editor.md). Without MAP it takes every map of the data folder:
+the .w3m/.w3x files under Maps/ and the maps inside War3.mpq, War3x.mpq,
+War3Local.mpq and War3xLocal.mpq (a Battle.net install keeps the campaigns in the
+Local archives). It prints the report of each map that does not round-trip.
 
 Retail data is never in the repository. The data directory comes from $WC3DATA
 or, failing that, the first line of the git-ignored file `.wc3data` at the
@@ -30,6 +37,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BINARY = ROOT / "build" / "bin" / "openwarcraft3"
+MAPTOOL = ROOT / "build" / "bin" / "maptool"
+MPQTOOL = ROOT / "build" / "bin" / "mpqtool"
+MAP_ARCHIVES = ("War3.mpq", "War3x.mpq", "War3Local.mpq", "War3xLocal.mpq")
 SHOTS = ROOT / "build" / "shots"
 COMPLAINT = re.compile(r"(error|warning:|\bFAIL\b|\*\*\*|new finding|fixed; run|undefined reference|No rule)", re.I)
 NOISE = re.compile(r"^(GL_EXTENSIONS|Can't add archive|WC3: map data overlay missing)")
@@ -123,6 +133,39 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     return picture, "\n".join([head, f"log {out_dir / 'log.txt'}", *keep])
 
 
+def tool_env() -> dict[str, str]:
+    # Windows finds the tools' DLLs (libshared, librenderer, ...) through PATH.
+    return {**os.environ, "PATH": str(ROOT / "build" / "lib") + os.pathsep + os.environ.get("PATH", "")}
+
+
+def data_maps() -> list[list[str]]:
+    data = data_dir()
+    jobs = [[str(path)] for path in sorted((data / "Maps").rglob("*")) if path.suffix.lower() in (".w3m", ".w3x")]
+    for archive in MAP_ARCHIVES:
+        if not (data / archive).exists():
+            continue
+        listing = subprocess.run([str(MPQTOOL), "-mpq", str(data / archive), "cat", "(listfile)"],
+                                 capture_output=True, text=True, env=tool_env()).stdout.splitlines()
+        names = sorted({line.strip() for line in listing if line.strip().lower().endswith((".w3m", ".w3x"))})
+        jobs += [[name, "-mpq", str(data / archive)] for name in names]
+    return jobs
+
+
+def roundtrip(maps: list[str] | None = None) -> tuple[bool, str]:
+    if not MAPTOOL.exists() and not MAPTOOL.with_suffix(".exe").exists():
+        ok, text = run_make("build")
+        if not ok:
+            return False, text
+    jobs = [[m] for m in maps] if maps else data_maps()
+    failed = []
+    for job in jobs:
+        proc = subprocess.run([str(MAPTOOL), "-roundtrip", *job], capture_output=True, text=True, env=tool_env())
+        if proc.returncode:
+            failed.append((proc.stdout + proc.stderr).strip() or f"roundtrip {' '.join(job)}: exit {proc.returncode}")
+    head = f"roundtrip: {len(jobs)} maps, {len(failed)} do not round-trip"
+    return not failed, "\n".join([head, *failed])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -134,11 +177,17 @@ def main() -> int:
     s.add_argument("--frame", type=int, default=0, help="frame to capture at 60 per second (menu 360, map 900)")
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
     s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
+    r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
+    r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
     if args.cmd == "build":
         ok, text = run_make(args.kind)
+        print(text)
+        return 0 if ok else 1
+    if args.cmd == "roundtrip":
+        ok, text = roundtrip(args.maps)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden)

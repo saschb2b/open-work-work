@@ -7,7 +7,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
-  `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`).
+  `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`);
+  `tools/oww.py roundtrip [map ...]` runs `maptool -roundtrip` over the given maps or every map of that data.
 - `oww_mcp.py`: the same two commands as MCP tools, registered in `.mcp.json`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
   (browser join, map download, Start gate, spawn) with a screenshot from every player.
@@ -242,20 +243,29 @@ build/bin/mdxtool -mpq "data/Warcraft III/War3.mpq" -model "units\\orc\\Peon\\Pe
 
 ## `maptool`
 
-Map viewer for Warcraft III world maps.
+Map viewer for Warcraft III world maps, and the round-trip check of the map-file codecs.
 
-Use it to open a map and inspect the world renderer with the current camera.
+Use it to open a map and inspect the world renderer with the current camera, or with `-roundtrip` to read every
+file of a map through the codecs (`games/warcraft-3/common/w3_mapfiles.c`), write each back and compare the bytes,
+then save the map as a new archive and compare that copy file by file. `-roundtrip` opens no window and exits 0 only
+when every file came back byte for byte. `-v` lists every file with its codec and layout; `-save` keeps the copy
+(test-assets makes `Maps/Launch-saved.w3m` this way). See
+[the editor's codecs](../docs/editor.md#m0-map-file-codecs-built).
 
 Syntax:
 
 ```bash
 build/bin/maptool -mpq "<archive.mpq>" -map "<file.w3m>"
+build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3m>"] [-v]
+tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
 Example:
 
 ```bash
 build/bin/maptool -mpq "data/Warcraft III/War3.mpq" -map "Maps\\Campaign\\Human02.w3m"
+build/bin/maptool -roundtrip "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -v
+build/bin/maptool -roundtrip "Maps\\FrozenThrone\\Campaign\\HumanX01.w3x" -mpq "data/Warcraft III/War3x.mpq"
 ```
 
 ## `toolbox`

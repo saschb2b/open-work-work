@@ -1,0 +1,185 @@
+#include "games/warcraft-3/common/w3_mapdoc.h"
+#include "common/mpq.h"
+#include <ctype.h>
+#include <stdlib.h>
+
+#define W3MAP_HEADER_SEARCH 1024 // bytes; Storm and common/mpq.c look this far for "MPQ\x1a" behind a map's HM3W header
+#define W3MAP_MAX_FILES 4096     // entries; hash table sizing for a saved map, well above any retail map's file count
+
+/* Files a map may hold that no listfile is needed to find: the map's own files besides the codec ones. Protected maps
+ * strip the (listfile); these and the imports war3map.imp names are what can still be read from them. */
+static cstring_t const w3map_known_names[] = {
+    "war3map.w3i", "war3map.w3e", "war3map.doo", "war3mapUnits.doo", "war3map.w3r", "war3map.w3c", "war3map.w3s",
+    "war3map.wts", "war3map.j", "scripts\\war3map.j", "war3map.lua", "war3map.wpm", "war3map.shd", "war3map.w3u",
+    "war3map.w3t", "war3map.w3b", "war3map.w3d", "war3map.w3a", "war3map.w3h", "war3map.w3q", "war3map.w3o",
+    "war3map.imp", "war3map.mmp", "war3map.wtg", "war3map.wct", "war3map.wai", "war3mapMap.blp", "war3mapMap.tga",
+    "war3mapPreview.tga", "war3mapPath.tga", "war3mapMisc.txt", "war3mapSkin.txt", "war3mapExtra.txt",
+    "war3mapSkin.w3u", "war3mapSkin.w3t", "war3mapSkin.w3b", "war3mapSkin.w3d", "war3mapSkin.w3a",
+    "war3mapSkin.w3h", "war3mapSkin.w3q", "conversation.json",
+};
+
+/* Archive bookkeeping that a save rebuilds ((listfile)) or that no longer matches the new archive ((attributes)
+ * holds per-block CRCs and times, (signature) a signature over the old bytes). */
+static cstring_t const w3map_archive_names[] = { "(listfile)", "(attributes)", "(signature)" };
+
+static bool W3Map_SameName(cstring_t a, cstring_t b) {
+    for (; *a && *b; a++, b++) {
+        char const x = *a == '/' ? '\\' : (char)tolower((unsigned char)*a);
+        char const y = *b == '/' ? '\\' : (char)tolower((unsigned char)*b);
+        if (x != y) return false;
+    }
+    return *a == *b;
+}
+
+w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name) {
+    FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) if (W3Map_SameName(file->name, name)) return file;
+    return NULL;
+}
+
+/* Read one named file into the document; a name the archive does not hold is skipped. */
+static bool W3Map_ReadFile(w3MapDoc_t *doc, handle_t archive, cstring_t name, uint32_t *cap) {
+    handle_t handle;
+    uint32_t size, got = 0;
+    FOR_LOOP(i, sizeof(w3map_archive_names) / sizeof(*w3map_archive_names))
+        if (W3Map_SameName(name, w3map_archive_names[i])) return true;
+    if (W3Map_Find(doc, name) || !SFileOpenFileEx(archive, name, SFILE_OPEN_FROM_MPQ, &handle)) return true;
+    size = SFileGetFileSize(handle, NULL);
+    uint8_t *bytes = malloc(size ? size : 1);
+    bool const ok = bytes && (!size || (SFileReadFile(handle, bytes, size, &got, NULL) && got == size));
+    SFileCloseFile(handle);
+    if (!ok) {
+        free(bytes);
+        fprintf(stderr, "W3Map_Open: cannot read %s (%u of %u bytes)\n", name, got, size);
+        return false;
+    }
+    if (ARRAY_COUNT(doc->files) == *cap) {
+        uint32_t const next = MAX(*cap * 2, 32u);
+        w3MapFile_t *grown = realloc(doc->files, next * sizeof(*grown));
+        if (!grown) return free(bytes), false;
+        doc->files = grown, *cap = next;
+    }
+    doc->files[ARRAY_COUNT(doc->files)++] = (w3MapFile_t){
+        .name = strdup(name), .kind = W3_FileKind(name), .bytes = bytes, .bytes_count = size,
+    };
+    return doc->files[ARRAY_COUNT(doc->files) - 1].name != NULL;
+}
+
+/* Imported files are named by war3map.imp: flags 5 and 8 put them under war3mapImported\, 10 and 13 keep the path. */
+static bool W3Map_ReadImports(w3MapDoc_t *doc, handle_t archive, uint32_t *cap) {
+    w3MapFile_t *imp = W3Map_Find(doc, "war3map.imp");
+    char err[160];
+    if (!imp) return true;
+    impFile_t *list = W3_DecodeFile(W3F_IMP, imp->bytes, ARRAY_COUNT(imp->bytes), NULL, err, sizeof(err));
+    bool ok = true;
+    if (!list) return true;
+    FOR_EACH_ARRAY(impEntry_t, entry, list->files) {
+        char path[1024];
+        cstring_t const folder = entry->flags == 5 || entry->flags == 8 ? "war3mapImported\\" : "";
+        snprintf(path, sizeof(path), "%s%s", folder, entry->path);
+        ok &= W3Map_ReadFile(doc, archive, path, cap);
+    }
+    W3_FreeFile(W3F_IMP, list);
+    return ok;
+}
+
+bool W3Map_Open(w3MapDoc_t *doc, uint8_t const *data, uint32_t size, char *err, size_t errsz) {
+    handle_t archive, find;
+    sfileFindData_t found;
+    uint32_t cap = 0, at = 0;
+    bool ok = true;
+
+    memset(doc, 0, sizeof(*doc));
+    while (at + 4 <= MIN(size, W3MAP_HEADER_SEARCH) && memcmp(data + at, "MPQ\x1a", 4)) at++;
+    if (at + 4 > MIN(size, W3MAP_HEADER_SEARCH)) return snprintf(err, errsz, "no MPQ header"), false;
+    if (at && (doc->prefix = malloc(at))) memcpy(doc->prefix, data, at), ARRAY_COUNT(doc->prefix) = at;
+    if (!SFileOpenArchiveFromMemory(data, size, 0, &archive)) return snprintf(err, errsz, "not an MPQ archive"), false;
+    if ((find = SFileFindFirstFile(archive, "*", &found, NULL))) {
+        doc->listed = true;
+        do ok &= W3Map_ReadFile(doc, archive, found.cFileName, &cap);
+        while (SFileFindNextFile(find, &found));
+        SFileFindClose(find);
+    }
+    FOR_LOOP(i, sizeof(w3map_known_names) / sizeof(*w3map_known_names))
+        ok &= W3Map_ReadFile(doc, archive, w3map_known_names[i], &cap);
+    ok &= W3Map_ReadImports(doc, archive, &cap);
+    FOR_LOOP(i, sizeof(w3map_archive_names) / sizeof(*w3map_archive_names)) {
+        handle_t handle;
+        if (SFileOpenFileEx(archive, w3map_archive_names[i], SFILE_OPEN_FROM_MPQ, &handle))
+            doc->dropped++, SFileCloseFile(handle);
+    }
+    doc->held = SFileCountFiles(archive);
+    SFileCloseArchive(archive);
+    if (!ok) snprintf(err, errsz, "some files could not be read");
+    return ok;
+}
+
+static void W3Map_DecodeOne(w3MapDoc_t *doc, w3MapFile_t *file) {
+    if (file->kind == W3F_RAW || file->data) return;
+    file->data = W3_DecodeFile(file->kind, file->bytes, ARRAY_COUNT(file->bytes), &doc->ctx, file->note, sizeof(file->note));
+}
+
+void W3Map_Decode(w3MapDoc_t *doc) {
+    w3MapFile_t *info = W3Map_Find(doc, "war3map.w3i");
+    if (info) {
+        W3Map_DecodeOne(doc, info);
+        doc->ctx = W3_MapContext(info->data);
+    }
+    FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) W3Map_DecodeOne(doc, file);
+}
+
+bool W3Map_EncodeFile(w3MapFile_t const *file, uint8_t **out, uint32_t *size, char *err, size_t errsz) {
+    if (file->data) return W3_EncodeFile(file->kind, file->data, out, size, err, errsz);
+    *size = ARRAY_COUNT(file->bytes);
+    *out = malloc(MAX(ARRAY_COUNT(file->bytes), 1u));
+    if (!*out) return snprintf(err, errsz, "out of memory"), false;
+    memcpy(*out, file->bytes, ARRAY_COUNT(file->bytes));
+    return true;
+}
+
+bool W3Map_RoundTrips(w3MapFile_t *file) {
+    uint8_t *out;
+    uint32_t size;
+    if (!file->data) return false;
+    if (!W3Map_EncodeFile(file, &out, &size, file->note, sizeof(file->note))) return false;
+    uint32_t at = 0;
+    while (at < size && at < ARRAY_COUNT(file->bytes) && out[at] == file->bytes[at]) at++;
+    free(out);
+    if (at == size && size == ARRAY_COUNT(file->bytes)) return true;
+    snprintf(file->note, sizeof(file->note), "writes %u bytes, read %u; differs from offset %u", size, ARRAY_COUNT(file->bytes), at);
+    return false;
+}
+
+bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) {
+    handle_t archive;
+    bool ok = true;
+    uint32_t const slots = MAX(ARRAY_COUNT(doc->files) + 1, W3MAP_MAX_FILES);
+    if (!SFileCreateArchiveWithPrefix(path, doc->prefix, ARRAY_COUNT(doc->prefix), slots, &archive))
+        return snprintf(err, errsz, "cannot create %s", path), false;
+    FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
+        uint8_t *bytes;
+        uint32_t size;
+        if (!W3Map_EncodeFile(file, &bytes, &size, err, errsz)) {
+            ok = false;
+            break;
+        }
+        ok = SFileAddFileFromBuffer(archive, file->name, bytes, size);
+        free(bytes);
+        if (!ok) {
+            snprintf(err, errsz, "cannot add %s", file->name);
+            break;
+        }
+    }
+    if (!SFileCloseArchive(archive) && ok) return snprintf(err, errsz, "cannot finish %s", path), false;
+    return ok;
+}
+
+void W3Map_Free(w3MapDoc_t *doc) {
+    FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
+        W3_FreeFile(file->kind, file->data);
+        free(file->name);
+        free(file->bytes);
+    }
+    free(doc->files);
+    free(doc->prefix);
+    memset(doc, 0, sizeof(*doc));
+}

@@ -1,0 +1,41 @@
+#ifndef W3_MAPDOC_H
+#define W3_MAPDOC_H
+
+#include "games/warcraft-3/common/w3_mapfiles.h"
+
+/* A map archive opened for editing: every file it holds, decoded where a codec knows the format and kept byte for
+ * byte otherwise. Saving encodes each file again and packs a new archive behind the map's own HM3W header. Owned by
+ * w3_mapdoc.c; used by tools/maptool.c (-roundtrip), the codec tests and the editor. See docs/editor.md. */
+
+typedef struct {
+    char *name;            /* archive path as the listfile spells it */
+    w3FileKind_t kind;     /* W3F_RAW for a file no codec reads */
+    ARRAY(uint8_t, bytes); /* the file as read */
+    void *data;            /* the decoded struct (w3_mapfiles.h), NULL while the file is kept raw */
+    char note[160];        /* why a known file is kept raw */
+} w3MapFile_t;
+
+typedef struct {
+    ARRAY(uint8_t, prefix); /* bytes before the MPQ header: the map's 512-byte HM3W header, if it has one */
+    ARRAY(w3MapFile_t, files);
+    w3MapCtx_t ctx;         /* from war3map.w3i, once decoded */
+    bool listed;            /* the archive has a (listfile); without one only well-known and imported names are found */
+    uint32_t dropped;       /* (listfile), (attributes) and (signature): rebuilt or invalid after a save */
+    uint32_t held;          /* files in the archive's block table; more than files_count + dropped means some are
+                             * unnamed and a save cannot carry them over */
+} w3MapDoc_t;
+
+/* Read every file of a map archive held in memory. */
+bool W3Map_Open(w3MapDoc_t *doc, uint8_t const *data, uint32_t size, char *err, size_t errsz);
+/* Decode every file a codec knows, war3map.w3i first; a file that does not decode stays raw with a note. */
+void W3Map_Decode(w3MapDoc_t *doc);
+/* The bytes a save writes for one file: its codec's output, or the original bytes of a raw file. */
+bool W3Map_EncodeFile(w3MapFile_t const *file, uint8_t **out, uint32_t *size, char *err, size_t errsz);
+/* Whether a decoded file encodes back to exactly the bytes it was read from; a mismatch goes into its note. */
+bool W3Map_RoundTrips(w3MapFile_t *file);
+/* Write the map as a new archive at path: its prefix, every file encoded, and a fresh (listfile). */
+bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz);
+w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name);
+void W3Map_Free(w3MapDoc_t *doc);
+
+#endif

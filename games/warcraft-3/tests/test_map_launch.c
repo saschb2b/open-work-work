@@ -66,3 +66,16 @@ TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
+
+/* Launch-saved is Launch-direct read and written again through the map-file codecs (maptool -roundtrip -save at
+ * fixture time, docs/editor.md): the saved archive plays exactly as the original. */
+TEST(process_map_launch, saved_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-saved.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}
