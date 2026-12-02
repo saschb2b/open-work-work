@@ -1,38 +1,102 @@
-# Warcraft III Progress Report
+# What Plays and What Differs
 
-Open Work Work is a playable reimplementation of Warcraft III built from the game data and campaign scripts. It supports both **Reign of Chaos** and **The Frozen Throne** campaign content.
+Open Work Work plays Reign of Chaos and The Frozen Throne from the 1.29.2 Legacy data or the original CDs. It is a
+rewrite, not a decompilation of Blizzard's executable, so anything nobody has measured against the original can
+behave differently. This page lists the differences that are known. Each one was checked against the code on
+2 December 2026.
 
-The browser version is not tested as extensively as the native builds, runs slowly, and does not currently support network play. You can [try it in your web browser](https://saschb2b.github.io/open-work-work/play/).
+When you find another difference, open an [issue](https://github.com/saschb2b/open-work-work/issues). Name the
+campaign and mission or the map, your Warcraft III data version and your Open Work Work version.
 
-It has been tested with the original Reign of Chaos and The Frozen Throne CDs, and with the legacy version 1.29 available through the Reforged download. The Reforged version itself is not supported yet.
+## What plays
 
-Open Work Work is still a work in progress, so changes may occasionally introduce regressions.
+- Both campaigns, The Founding of Durotar, and the Exodus of the Horde prologue (Tutorial, in the Reign of Chaos
+  edition). Not every mission has been played to the end; see [campaign status](#campaign-status).
+- Skirmish against computer players, with all four races.
+- Custom maps, including maps saved by the Reforged World Editor, played on 1.29.2 data
+  ([Reforged maps](reforged-maps.md)).
+- LAN games between Linux, Windows and the Steam Deck, with map download in the lobby and
+  [rejoin after a crash](../../architecture/network.md#lan-rejoin-protocol-29).
+- Single-player save and load, cinematics, music, unit voices and the score screen.
 
-## Performance
+## Differences from 1.29.2
 
-The frame rate is limited to 60 FPS by default. The contributor reported around 30 FPS on simple levels on an RG40xx H. This is a playtest observation, not a benchmark or a minimum hardware requirement.
+### Computer players
 
-## Current status
+- Every computer player plays at Normal. The lobby offers no Easy or Insane, and `GetAIDifficulty` always answers
+  Normal.
+- The AI runs Blizzard's own `.ai` scripts unchanged, so build orders, army size and attack timing are Blizzard's.
+  The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
+  which items heroes pick up or buy, and when the AI helps an ally. They are marked `BZ_COMPAT_GUESS` in
+  `games/warcraft-3/game/g_bot.c`.
+- How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
 
-- The contributor reported playable campaign levels in Reign of Chaos and The Frozen Throne. The upstream OpenRealm [build and automated tests for this report](https://github.com/corepunch/open-realm/actions/runs/46138432397) passed; they do not establish that every campaign level can be completed from start to finish.
-- Core base-building mechanics work for all four races: Human, Orc, Undead, and Night Elf.
-- The game implements Warcraft III abilities and items, with fidelity gaps noted below.
-- Network play works, but has not been tested as extensively as single-player.
+### Movement and combat
 
-## Differences from retail
+- Pathfinding is Open Work Work's own, because Blizzard's router was never recovered from `Game.dll`. Routes, how a
+  group spreads out and how units get around tight corners can differ ([pathfinding](pathfinding.md)).
+- A unit can hit or shoot a target behind it while it is still turning: nothing checks that it faces the target
+  before the swing ([attack and chase gaps](group-attack-chase-gaps.md)).
+- Spells take effect as soon as the caster is in range. The cast point and backswing in the unit data are read but
+  not used, so a spell has no wind-up and the caster can act again at once. Attacks do use their timing.
 
-Open Work Work is a rewrite, not a decompilation of Blizzard's original executable. Some behavior therefore differs from retail, and individual systems can still have bugs or compatibility gaps. In particular:
+### Abilities and items
 
-- Campaign and computer-player AI may behave differently and can be broken in some situations.
-- Abilities with complex damage paths may resolve differently.
-- Pathfinding can produce different movement and routing.
-- Particle and other visual effects may differ.
+- Mirror Image: the images deal full damage and take normal damage, where the original's data gives them none and
+  double, and the real hero always stays in the middle instead of taking a random place among them.
+- Strength, Agility and Intelligence set by a map script (`SetHeroStr` and its siblings) or added by the Tinker's
+  Robo-Goblin form are lost at the hero's next level-up. Tomes keep theirs.
+- A full inventory blocks every purchase, tomes and other items used on pickup included.
+- Shop Sharing does nothing: allies cannot buy from your Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of
+  Wonders.
+- Ghost (Visible) does nothing. Ghost works.
+- Haunted and Entangled Gold Mine income uses Warsmash's formula, which nobody has measured against the original;
+  rates may differ slightly.
+- On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options, and Couple
+  Instant accepts only the stock Hippogryph rows (`Aco2`, `Aco3`).
 
-These differences can affect individual levels. Include the campaign, mission, game-data version, and Open Work Work build when reporting a blocker.
+The [ability coverage](architecture/ability-coverage.md) table lists every ability with its status.
 
-## How to help
+### Effects and sound
 
-- Test the game and compare its behavior with retail Warcraft III; report differences and bugs.
-- Try custom maps and report compatibility issues.
-- Contribute fixes for gameplay and presentation disparities.
-- Join the conversation on our [friendly Discord](https://discord.gg/MxkUMWsKGs).
+- Many spells and buffs make no sound. Ability sounds play only where an ability's code asks for them.
+- Buffs without their own effect code show no model; Earthquake's slow marker, for example, never appears.
+- Effects at a unit's `overhead` point sit at a fixed height instead of the model's own overhead point.
+- Spell effects placed on the ground are not team-coloured.
+- Immolation shows no burn on the units it damages.
+
+### Lobby and multiplayer
+
+- Only the host sets race, team and colour; guests cannot pick their own. Maps with fixed player settings still let
+  the host change the race.
+- There is no handicap, no observer or referee slot, and no Advanced Options (Hide Terrain, Map Explored, Always
+  Visible).
+- The game speed setting has no effect: every game runs at the same speed.
+- LAN games cannot be paused or saved. A map's own script can still pause everyone.
+- In-game chat goes to every player; there is no chat to allies only.
+- Minimap pings are white and last one second; their colour and length have not been compared with the original.
+
+### Not included
+
+- Internet play. The releases are LAN-only. An [Epic Online Services](../../architecture/epic-online-services.md)
+  build exists in the source (`EOS=1`), but it is not released and CI does not test it.
+- Replays: games cannot be recorded or watched.
+- Custom campaigns (`.w3n`).
+- `CustomKeys.txt`. Ability hotkeys come from the game data; the shortcut keys (F1 to F12, idle worker) can be
+  rebound with `bind` in `config.cfg` ([unit shortcuts](unit-shortcuts.md)).
+- Some options: scroll speed and tooltips are missing, and in a game only the Sound page of Options works.
+- Retail save games (`.w3z`). Open Work Work has its own save format ([save and load](save-load.md)).
+- A map editor. Maps made with Blizzard's World Editor play.
+- The browser and Android builds inherited from OpenRealm are still in the source but are not part of the releases.
+
+## Campaign status
+
+Nobody has confirmed that every mission can be finished. The automated map audit only checks that a map runs for 60
+simulated seconds without an error ([map audit](map-audit.md)). Missions with known open questions:
+
+- Human07: the ending and the computer's assault were fixed but have not been replayed to the end
+  ([troubleshooting](human07-troubleshooting.md)).
+- NightElfX01: the rescue order was fixed; the villages, the Watcher prisons, the harbour and the victory have not
+  been checked end to end ([mission flow](nightelfx01-flow.md)).
+- The Founding of Durotar: carrying Rexxar's stash into the next chapter has not been shown to work end to end
+  ([Rexxar's stash](rexxar-stash.md)).

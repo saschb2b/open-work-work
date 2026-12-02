@@ -25,7 +25,7 @@ The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Wo
 | Platforms | Windows, macOS | Linux, Windows, Steam Deck and other Linux handhelds |
 | First start | Installer | Finds your Warcraft III files by itself (Battle.net, Wine and Proton prefixes, SD cards) in Warcraft III's own menu look ([first-run setup](docs/first-run-setup.md)) |
 | Input | Mouse and keyboard | Mouse, keyboard or controller; Steam Deck Game Mode needs no keyboard |
-| Campaigns and skirmish | Complete | Both campaigns load and play. Computer AI, pathfinding, some abilities and effects behave differently ([progress report](docs/games/warcraft-3/progress-report.md)) |
+| Campaigns and skirmish | Complete | Both campaigns load and play. Computer AI, pathfinding, some abilities and effects behave differently ([what differs](docs/games/warcraft-3/progress-report.md)) |
 | Custom maps | Maps up to 1.29 | The same, plus maps saved by the Reforged World Editor, played on 1.29.2 data. Reforged-only units, abilities and frame UI are missing ([Reforged maps](docs/games/warcraft-3/reforged-maps.md)) |
 | LAN | Windows and macOS on the same patch, map download in the lobby | Linux, Windows and Steam Deck in one game, map download in the lobby, Start waits until everyone has the map |
 | Game start | Everyone starts together | The same; each player's row on the loading screen fills as that player loads |
