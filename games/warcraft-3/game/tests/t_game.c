@@ -7463,8 +7463,6 @@ TEST(wc3_save, round_trip_timer_dialog_state_and_handle) {
 
     currentplayer = NULL;
     T_ASSERT(run_test_jass(
-        "type timer extends handle\n"
-        "type timerdialog extends handle\n"
         "globals\n"
         "  timer savedTimerDialogTimer = null\n"
         "  timerdialog savedTimerDialog = null\n"
@@ -7594,10 +7592,6 @@ TEST(wc3_save, round_trip_weather_effect_state_and_handle) {
 TEST(wc3_save, round_trip_jass_timers) {
     cstring_t filename = Test_TempPath("wc3-jass-timer-save-test.bin");
     T_ASSERT(run_test_jass(
-        "type timer extends handle\n"
-        "type trigger extends handle\n"
-        "type triggeraction extends handle\n"
-        "type event extends handle\n"
         "globals\n"
         "  timer pausedTimer = null\n"
         "  timer pausedTimerAlias = null\n"
@@ -7684,10 +7678,6 @@ TEST(wc3_save, restores_triggers_and_events_created_after_main) {
     cstring_t filename = Test_TempPath("wc3-late-trigger-save-test.bin");
     uint32_t main_triggers, main_events = 0, saved_triggers, saved_events = 0, skip, live_events;
     T_ASSERT(run_test_jass(
-        "type trigger extends handle\n"
-        "type triggeraction extends handle\n"
-        "type event extends handle\n"
-        "type timer extends handle\n"
         "globals\n"
         "  trigger lateTrig = null\n"
         "endglobals\n"

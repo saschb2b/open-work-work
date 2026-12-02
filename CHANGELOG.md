@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Melee games no longer threaten to reveal you from the first second.** Every skirmish and LAN game showed a
+  `CRIPPLE_TIMER_HUMAN` countdown and a `CRIPPLE_WARNING_HUMAN` line at the start, although you had a Town Hall.
+  The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
+  Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
+  your enemies see what your units see until you build a new one.
 - **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
   Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
   maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
