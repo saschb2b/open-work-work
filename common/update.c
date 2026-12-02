@@ -56,19 +56,22 @@ int UPD_CompareVersions(updVersion_t a, updVersion_t b) {
     return a.patch < b.patch ? -1 : a.patch > b.patch;
 }
 
-/* HTTPS to one of upd_hosts, on its default port, without user info: every hop of a request is checked, since
- * the HTTP clients follow no redirect by themselves. */
-bool UPD_UrlAllowed(cstring_t url) {
+/* HTTPS to one of hosts[0..count), on its default port, without user info: every hop of a request is checked,
+ * since the HTTP clients follow no redirect by themselves. The map browser (common/mapsite.c) checks its own hosts
+ * with it. */
+bool UPD_UrlHostIn(cstring_t url, cstring_t const *hosts, uint32_t count) {
     char host[256];
     int stop = 0;
     if (!url || strncmp(url, "https://", 8) || sscanf(url + 8, "%255[^/?#]%n", host, &stop) != 1) return false;
     if (!strchr("/?#", url[8 + stop]) || strchr(host, '@') || strchr(host, ':')) return false;
     for (cstring_t p = url; *p; p++)
         if ((unsigned char)*p <= ' ' || *p == 0x7f) return false;
-    FOR_LOOP(i, sizeof(upd_hosts) / sizeof(*upd_hosts))
-        if (!strcasecmp(host, upd_hosts[i])) return true;
+    FOR_LOOP(i, count)
+        if (!strcasecmp(host, hosts[i])) return true;
     return false;
 }
+
+bool UPD_UrlAllowed(cstring_t url) { return UPD_UrlHostIn(url, upd_hosts, sizeof(upd_hosts) / sizeof(*upd_hosts)); }
 
 static char const *upd_json_ws(char const *p, char const *e) {
     while (p < e && isspace((unsigned char)*p)) p++;
@@ -246,17 +249,21 @@ void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]) {
     FOR_LOOP(i, 32) out[i] = (uint8_t)(s->h[i / 4] >> (24 - 8 * (i % 4)));
 }
 
+/* Its buffer is the call's own: the update thread and the map browser's thread (client/cl_mapsite.c) hash files at
+ * the same time. */
 bool UPD_Sha256File(cstring_t path, uint8_t out[32], uint64_t *size) {
-    static uint8_t buf[65536]; /* the download thread's alone: one file is hashed at a time */
+    enum { UPD_HASH_CHUNK = 65536 };
     updSha256_t s;
     size_t n;
-    FILE *f = fopen(path, "rb");
-    if (!f) return false;
+    uint8_t *buf = malloc(UPD_HASH_CHUNK);
+    FILE *f = buf ? fopen(path, "rb") : NULL;
+    if (!f) return free(buf), false;
     UPD_Sha256Init(&s);
     *size = 0;
-    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) UPD_Sha256Update(&s, buf, n), *size += n;
+    while ((n = fread(buf, 1, UPD_HASH_CHUNK, f)) > 0) UPD_Sha256Update(&s, buf, n), *size += n;
     bool const ok = !ferror(f);
     fclose(f);
+    free(buf);
     UPD_Sha256Final(&s, out);
     return ok;
 }
