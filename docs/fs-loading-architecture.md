@@ -18,6 +18,11 @@ catalog from these archives and optional loose-map metadata, without C map-name 
 | `FS_ReadLooseFile(name, &size, extra)` | loose-file only | `HANDLE` (heap) | `fopen/fread/MemAlloc` | `FS_FreeFile` |
 | `FS_MmapFile(name, &size)` | loose-file only | `void *` | `mmap` backed by file | `FS_MunmapFile` |
 | `FS_ReadFileAll(name, cb, ud)` | loose or MPQ path | none (callback) | same as FS_ReadFile | caller owns buffer in callback |
+| `FS_OpenStream(name, &stream)` | loose or MPQ path, FS_ReadFile's order | `fsStream_t` (`FILE *` or MPQ handle, size) | none: `FS_ReadStream` reads any range, `FS_CrcStream` the CRC-32 in 64 KiB pieces | `FS_CloseStream` |
+| `FS_CreateUserMap(path)` | `<home>/<path>.part` for writing | `FILE *` | written piece by piece | `FS_CloseUserMap(path, f, keep)`: rename into place or delete |
+
+The LAN map transfer ([network](architecture/network.md#lan-map-transfer-protocol-27)) uses the last two, so neither
+the host nor the joiner holds a map of hundreds of MB in memory.
 
 `FS_ReadFile` tries MPQ archives first (`FS_OpenFile` → the in-tree `common/mpq.c` reader), then falls back to
 `FS_ReadLooseFile`. `FS_OpenFile` consults an optional `FS_SetPriorityArchive` handle before `archives[]` — WC3

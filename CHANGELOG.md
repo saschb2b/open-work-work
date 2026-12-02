@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Large custom maps download in the map browser and travel to LAN players.** The map browser no longer marks maps
+  over 128 MB *too large*: a 177 MB map downloads like any other. In a LAN lobby the host sends such a map to players
+  who lack it, writing it to disk piece by piece instead of holding it in memory. A joiner whose map path has a space,
+  as most maps from the map browser have, now counts as having the map, so the host's Start button comes on.
 - **Melee games no longer threaten to reveal you from the first second.** Every skirmish and LAN game showed a
   `CRIPPLE_TIMER_HUMAN` countdown and a `CRIPPLE_WARNING_HUMAN` line at the start, although you had a Town Hall.
   The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or

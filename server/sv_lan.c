@@ -126,16 +126,15 @@ void SV_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg) {
  * LAN map transfer (host side). Only the current lobby or game map is ever served, and only to connected clients.
  * ========================================================================= */
 
-#include <zlib.h>
-
+/* The map being served: open for the lobby and the game, each burst read from disk when it is asked for. */
 static struct {
     PATHSTR path;
-    uint8_t *data;
-    uint32_t size, crc;
+    fsStream_t file;
+    uint32_t crc;
 } sv_mapxfer;
 
 void SV_MapTransferReset(void) {
-    if (sv_mapxfer.data) FS_FreeFile(sv_mapxfer.data);
+    FS_CloseStream(&sv_mapxfer.file);
     memset(&sv_mapxfer, 0, sizeof(sv_mapxfer));
 }
 
@@ -144,26 +143,24 @@ static cstring_t SV_MapTransferPath(void) {
     return sv.configstrings[CS_WORLD];
 }
 
-/* Read and checksum the map once per lobby map; the host's copy is what every joiner must match. */
+/* Open and checksum the map once per lobby map; the host's copy is what every joiner must match. The map used to be
+ * read whole and kept in memory for the whole game. */
 static bool SV_MapTransferLoad(void) {
     cstring_t path = SV_MapTransferPath();
-    uint32_t size = 0;
-    handle_t data;
 
     if (!path || !*path) return false;
-    if (sv_mapxfer.data && !strcasecmp(sv_mapxfer.path, path)) return true;
+    if (sv_mapxfer.file.size && !strcasecmp(sv_mapxfer.path, path)) return true;
     SV_MapTransferReset();
-    data = FS_ReadFile(path, &size);
-    if (!data || !size || size > BZ_MAPXFER_MAX_SIZE) {
-        if (data) FS_FreeFile(data);
-        fprintf(stderr, "SV_MapTransfer: cannot serve %s\n", path);
+    if (!FS_OpenStream(path, &sv_mapxfer.file) || !sv_mapxfer.file.size || sv_mapxfer.file.size > BZ_MAPXFER_MAX_SIZE ||
+        !FS_CrcStream(&sv_mapxfer.file, &sv_mapxfer.crc)) {
+        fprintf(stderr, "SV_MapTransfer: cannot serve %s (%u bytes, at most %u)\n", path,
+                (unsigned)sv_mapxfer.file.size, (unsigned)BZ_MAPXFER_MAX_SIZE);
+        SV_MapTransferReset();
         return false;
     }
     snprintf(sv_mapxfer.path, sizeof(sv_mapxfer.path), "%s", path);
-    sv_mapxfer.data = data;
-    sv_mapxfer.size = size;
-    sv_mapxfer.crc = (uint32_t)crc32(0, data, (uInt)size);
-    fprintf(stderr, "SV_MapTransfer: serving %s (%u bytes, crc %08x)\n", path, (unsigned)size, (unsigned)sv_mapxfer.crc);
+    fprintf(stderr, "SV_MapTransfer: serving %s (%u bytes, crc %08x)\n", path, (unsigned)sv_mapxfer.file.size,
+            (unsigned)sv_mapxfer.crc);
     return true;
 }
 
@@ -180,27 +177,33 @@ static void SV_PutLong(uint8_t *out, uint32_t value) {
 }
 
 void SV_MapTransferRequest(netadr_t const *from, uint32_t offset) {
+    static uint8_t burst[BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK]; /* the server thread's alone */
     uint8_t packet[BZ_MAPXFER_HEADER + BZ_MAPXFER_CHUNK];
 
     if (!from || !SV_ClientForAddress(from)) return;
-    if (!SV_MapTransferLoad()) {
+    bool const loaded = SV_MapTransferLoad();
+    uint32_t const size = sv_mapxfer.file.size, want = offset < size ? MIN((uint32_t)sizeof(burst), size - offset) : 0;
+    if (!loaded || (want && !FS_ReadStream(&sv_mapxfer.file, offset, burst, want))) {
+        if (sv_mapxfer.file.size)
+            fprintf(stderr, "SV_MapTransfer: cannot read %s at %u\n", sv_mapxfer.path, (unsigned)offset);
+        SV_MapTransferReset();
         /* A zero size tells the joiner that this host cannot send the map. */
         memcpy(packet, BZ_MAPXFER_TAG, BZ_MAPXFER_TAG_SIZE);
         memset(packet + BZ_MAPXFER_TAG_SIZE, 0, 14);
         Netchan_OutOfBand(NS_SERVER, *from, BZ_MAPXFER_HEADER, packet);
         return;
     }
-    for (uint32_t sent = 0; sent < BZ_MAPXFER_BURST && offset < sv_mapxfer.size; sent++) {
-        uint32_t length = MIN(BZ_MAPXFER_CHUNK, sv_mapxfer.size - offset);
+    for (uint32_t at = 0; at < want; ) {
+        uint32_t const length = MIN(BZ_MAPXFER_CHUNK, want - at);
         memcpy(packet, BZ_MAPXFER_TAG, BZ_MAPXFER_TAG_SIZE);
-        SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE, sv_mapxfer.size);
+        SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE, size);
         SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE + 4, sv_mapxfer.crc);
         SV_PutLong(packet + BZ_MAPXFER_TAG_SIZE + 8, offset);
         packet[BZ_MAPXFER_TAG_SIZE + 12] = (uint8_t)length;
         packet[BZ_MAPXFER_TAG_SIZE + 13] = (uint8_t)(length >> 8);
-        memcpy(packet + BZ_MAPXFER_HEADER, sv_mapxfer.data + offset, length);
+        memcpy(packet + BZ_MAPXFER_HEADER, burst + at, length);
         Netchan_OutOfBand(NS_SERVER, *from, BZ_MAPXFER_HEADER + length, packet);
-        offset += length;
+        offset += length, at += length;
     }
 }
 
@@ -211,19 +214,28 @@ static void SV_MapTransferAnnounce(client_t const *client, cstring_t text) {
     SV_LobbyBroadcastChatFrom(0, "Host", line);
 }
 
-/* "mapready <crc> <path>": the client holds the lobby map; it counts only when it is the host's map and copy. */
+/* "mapready <crc> <path>": the client holds the lobby map; it counts only when it is the host's map and copy. The
+ * stringcmd tokenizer splits at spaces and quotes, so a path with spaces (the map browser's
+ * "Maps\epicwar\Footmen Frenzy Forever\...") arrives as several arguments and is joined again, as lobby_say does.
+ * Only argv[2] used to be read, so such a map was never confirmed and the host could not start. */
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv) {
+    PATHSTR path = "";
     uint32_t crc;
 
     if (!client || argc < 3) return;
     crc = (uint32_t)strtoul(argv[1], NULL, 16);
-    if (strcasecmp(argv[2], SV_MapTransferPath()) || !SV_MapTransferLoad()) return;
+    for (int i = 2; i < argc; i++) strlcat(path, i > 2 ? " " : "", sizeof(path)), strlcat(path, argv[i], sizeof(path));
+    if (strcasecmp(path, SV_MapTransferPath())) {
+        fprintf(stderr, "SV_MapTransfer: a player has %s, not the lobby map %s\n", path, SV_MapTransferPath());
+        return;
+    }
+    if (!SV_MapTransferLoad()) return;
     if (crc != sv_mapxfer.crc) {
         client->map_ready_path[0] = '\0';
         SV_MapTransferAnnounce(client, "has a different version of this map and cannot join the game.");
         return;
     }
-    snprintf(client->map_ready_path, sizeof(client->map_ready_path), "%s", argv[2]);
+    snprintf(client->map_ready_path, sizeof(client->map_ready_path), "%s", path);
     client->map_percent = 100;
     SV_MapTransferAnnounce(client, "has the map.");
     SV_LobbyBroadcastSetup(); /* lets the host's Start button come on */
