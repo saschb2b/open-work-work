@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Bundle the Linux FFmpeg runtime closure without replacing the host's libc."""
+"""Bundle the Linux FFmpeg runtime closure without replacing the host's libc.
+
+--with adds more linked libraries and their closures: the AppImage brings SDL2 (--with libSDL2-2.0), which a desktop
+may lack, while the tarball keeps using the system's (dist-scripts/linux/package.sh). Each library's Debian copyright
+notice goes to licenses/<package>/copyright beside the destination."""
 
 import argparse
 from pathlib import Path
@@ -19,11 +23,15 @@ def dependencies(paths):
     return {Path(match.group(1)) for match in re.finditer(r"=> (/[^\n]+?) \(", result.stdout)}
 
 
-def bundle(binary, destination):
+def bundle(binary, destination, extra=()):
+    names = REQUIRED + tuple(extra)
     linked = dependencies([binary])
-    roots = [path for path in linked if any(path.name.startswith(name + ".so.") for name in REQUIRED)]
-    if not all(any(path.name.startswith(name + ".so.") for path in roots) for name in REQUIRED):
+    roots = [path for path in linked if any(path.name.startswith(name + ".so.") for name in names)]
+    missing = [name for name in names if not any(path.name.startswith(name + ".so.") for path in roots)]
+    if any(name in REQUIRED for name in missing):
         raise RuntimeError("Linux releases require FFMPEG=1 for background music playback")
+    if missing:
+        raise RuntimeError(f"{binary} does not link {', '.join(missing)}")
     libraries = sorted(path for path in set(roots) | dependencies(roots) if not HOST_RUNTIME.match(path.name))
     notices = {}
     for library in libraries:
@@ -46,14 +54,16 @@ def bundle(binary, destination):
         # Executable RUNPATH is not inherited for FFmpeg's transitive libraries.
         subprocess.run(["patchelf", "--set-rpath", "$ORIGIN", str(output)], check=True)
     for package, notice in notices.items():
-        output = destination.parent / "licenses/ffmpeg" / package / "copyright"
+        output = destination.parent / "licenses" / package / "copyright"
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(notice, output)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--with", dest="extra", action="append", default=[], metavar="LIBRARY",
+                        help="also bundle this linked library (soname up to .so, e.g. libSDL2-2.0)")
     parser.add_argument("binary", type=Path)
     parser.add_argument("destination", type=Path)
     args = parser.parse_args()
-    bundle(args.binary, args.destination)
+    bundle(args.binary, args.destination, args.extra)

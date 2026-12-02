@@ -68,7 +68,28 @@ class LinuxMediaReleaseTests(unittest.TestCase):
         self.assertFalse((self.destination / driver.name).exists())
         self.assertFalse((self.destination / va.name).exists())
         self.assertFalse((self.destination / cpp.name).exists())
-        self.assertEqual(len(list((self.destination.parent / "licenses/ffmpeg").glob("*/copyright"))), 6)
+        self.assertEqual(len(list((self.destination.parent / "licenses").glob("*/copyright"))), 6)
+
+    def test_appimage_also_bundles_sdl2_and_its_closure(self):
+        sdl = self.library_file("libSDL2-2.0.so.0")
+        sdl_support = self.library_file("libdecor-support.so.0")
+        x11 = self.library_file("libX11.so.6")
+        self.roots = [self.library_file(name + ".so.60") for name in media.REQUIRED] + [sdl]
+        self.closure = self.roots + [sdl_support, x11]
+        with patch.object(media, "DOC_ROOT", self.docs), patch.object(media.subprocess, "run", self.run_tool):
+            media.bundle(self.binary, self.destination, ["libSDL2-2.0"])
+        for path in (sdl, sdl_support):
+            self.assertEqual((self.destination / path.name).read_bytes(), path.read_bytes())
+        self.assertFalse((self.destination / x11.name).exists())  # the display server's libraries stay the host's
+        self.assertTrue((self.destination.parent / "licenses/fixture-libSDL2-2/copyright").is_file())
+
+    def test_a_library_asked_for_but_not_linked_fails_before_packaging(self):
+        self.roots = [self.library_file(name + ".so.60") for name in media.REQUIRED]
+        self.closure = self.roots
+        with patch.object(media, "DOC_ROOT", self.docs), patch.object(media.subprocess, "run", self.run_tool):
+            with self.assertRaisesRegex(RuntimeError, "does not link libSDL2-2.0"):
+                media.bundle(self.binary, self.destination, ["libSDL2-2.0"])
+        self.assertFalse(self.destination.exists())
 
     def test_disabled_decoder_fails_before_packaging(self):
         self.roots = []

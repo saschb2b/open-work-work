@@ -198,6 +198,17 @@ void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size) {
     snprintf(out, size, UPD_RELEASES "/download/%s/%s", manifest->tag, manifest->name);
 }
 
+/* update.json's key for this copy: the AppImage's when it runs from one (appimage: its file, or NULL), else the
+ * platform's archive. */
+cstring_t UPD_PlatformKey(cstring_t appimage) {
+#ifdef UPD_PLATFORM_APPIMAGE
+    if (appimage && *appimage) return UPD_PLATFORM_APPIMAGE;
+#else
+    (void)appimage;
+#endif
+    return UPD_PLATFORM_KEY;
+}
+
 #define UPD_ROR(x, n) (((x) >> (n)) | ((x) << (32 - (n))))
 
 static void upd_sha256_block(uint32_t h[8], uint8_t const *p) {

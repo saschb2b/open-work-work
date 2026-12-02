@@ -27,6 +27,7 @@ $env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'
 C:\msys64\usr\bin\bash.exe -lc 'pacman -Syu --noconfirm'                                   # twice: core first
 C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-{gcc,SDL2,libepoxy,zlib,ffmpeg,pkgconf,python}'
 C:\msys64\usr\bin\bash.exe -lc 'make -j$(nproc) BUILD=release FFMPEG=1 WERROR=1 build'    # from the checkout
+C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm zip unzip mingw-w64-x86_64-nsis'  # to package
 ```
 
 `build/bin/openwarcraft3.exe` then runs from the checkout with `build\lib` (the engine DLLs) and
@@ -66,9 +67,47 @@ list, so new third-party links are picked up automatically:
   find the engine DLLs. `tests/test_windows_bundle.py` (`make
   test-windows-bundle`) covers both cases with a fake `ldd` on Linux.
 - `tools/build-windows.ps1` calls that script for local packages;
-  `.github/workflows/release.yml` calls it for `open-work-work-windows-x64.zip`
+  `dist-scripts/windows/package.sh` calls it for the release files below
   (MINGW64 runner packages `mingw-w64-x86_64-zlib` explicitly since the
   engine links `-lz`).
+
+## Release files
+
+`bash dist-scripts/windows/package.sh <version> <out>`, in MSYS2 MINGW64 after `make BUILD=release FFMPEG=1 build`
+with `zip`, `unzip` and `mingw-w64-x86_64-nsis` installed, makes both Windows files of a release; CI's Windows job and
+`release.yml` run it. It copies the exe, the engine DLLs (only `*.dll`: `build/lib` also holds build stamps), the
+`share` tree and the MinGW closure into `build/package/windows`, then:
+
+- zips it as `open-work-work-windows-x64.zip`, the file every Windows copy updates from
+  ([updates](updates.md)), and checks each entry against the updater's rule (`UPD_SafeEntry`: under `bin/`, `lib/`,
+  `share/`, `licenses/`, or a top-level `.exe`/`.dll`). The 0.1.0 zip had `.wc3-sc2api-build-config` at its top
+  level; a 0.1.0 copy refuses such a zip ("holds .wc3-sc2api-build-config, which no release has"), and accepts the
+  new one;
+- builds `Open-Work-Work-Setup.exe`, the download, from `dist-scripts/windows/installer.nsi`.
+
+### Installer
+
+`Open-Work-Work-Setup.exe` (NSIS 3, LZMA, about 45 MB):
+
+- installs for the current user into `%LOCALAPPDATA%\Programs\Open Work Work`, with no administrator prompt, so the
+  game's own updater can replace its files there;
+- starts installing when opened, then offers **Run Open Work Work** (checked) on its last page. Its pages follow the
+  Windows display language among Warcraft III's locales (English as the fallback);
+- adds `Open Work Work` shortcuts to the Start menu and the desktop, and an entry in Settings > Apps (`HKCU\...\
+  Uninstall\OpenWorkWork`: name, icon, publisher, location, uninstaller). There is no `DisplayVersion`: the game
+  updates itself in place, so the entry would keep the installer's version;
+- removes the release's files of a copy already there before installing, so no DLL of an older release lingers, and
+  leaves anything else in the folder alone;
+- `uninstall.exe` removes the shortcuts, the entry and the release's files (`share`, `licenses`, `.oww-update`,
+  `*.dll`, the exe), and the folder when it is empty: screenshots taken in the game stay, and so do the player's
+  settings, saves and maps in `%APPDATA%\warcraft-3`.
+
+`/S` installs or uninstalls silently, and `/D=<folder>` (the last argument) installs elsewhere. The setup is unsigned,
+so Windows SmartScreen asks once ("More info", then "Run anyway") until it is signed.
+
+Checked on Windows 11: a silent install, the installed copy started with a `PATH` of only `C:\Windows`, an update in
+place from a local feed (`OWW_UPDATE_FEED`, [updates](updates.md#testing)) to a newer zip, and a silent uninstall
+that leaves no file, shortcut or entry.
 
 ## Icon and program name
 
