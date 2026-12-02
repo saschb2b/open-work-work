@@ -176,10 +176,46 @@ looks, `shadowMode_t` in `renderer/r_local.h`:
 Retail 1.29.2 has only the classic look (its Shadows popup offers Off and On). Real-time is an extra and stays opt-in.
 
 **Why real-time turns the classic textures off.** The shadow textures and `war3map.shd` were made for one fixed sun
-(they fall north-east); real-time shadows follow the day/night light, which points elsewhere for most of the day (at
-the start of a Lordaeron melee map they fall south-west). Keeping both gives every tree, building and unit two
-shadows pointing different ways and doubles the darkening under each unit, where the real-time shadow already lies at
-noon. The baked map also holds cliff shadows, which the cliff casters now draw from the real light.
+(they fall north-east); real-time shadows follow the day/night light, which moves through the day (at the start of
+(2)BootyBay and (2)TerenasStand_LV they fall east-north-east, longer than the textures). Keeping both gives every
+tree, building and unit two shadows pointing different ways and doubles the darkening under each unit, where the
+real-time shadow already lies at noon. The baked map also holds cliff shadows, which the cliff casters now draw from
+the real light.
+
+**Classic draw order.** In the solid pass `R_DrawEntities` (`renderer/r_ents.c`) draws every visible building's
+ground texture (its ubersplat, `R_DrawUberSplats`), then every Classic shadow texture in one batch
+(`R_DrawEntityShadows`), then the models. A ground texture is ground, so shadows lie on it. Commit 34a556f2 moved the
+batched shadows ahead of the entity loop while each ubersplat still drew with its own model, after the shadows: every
+ubersplat covered the part of its building's shadow that lay on it, and every unit shadow on it. A Town Hall's shadow
+then started outside its stone ring, a gold mine showed none and sat in a bright ring, and workers at the mine had
+none. Test: `renderer_shadow.classic_shadows_lie_on_building_ground_textures`. `war3map.shd` is applied in the terrain
+shader, so it still lies under ubersplats (`_W3M_DrawWorld` ends `BAKED` before splats). Whether retail darkens
+ubersplats by it is not established.
+
+**Where each shadow lands** (checked against map data and shots, December 2026):
+
+- `war3map.shd` has `(w-1)*4 × (h-1)*4` bytes for a `war3map.w3e` of `w × h` corners: one byte per 32 world units
+  from the `.w3e` origin, rows south first, alpha = byte / 2. Drawn over the placed doodads of `war3map.doo` (173
+  maps), every baked streak starts at its doodad and runs north-east, and the cliff bands hug the cliffs. Doodads
+  are baked; trees (`LTlt` and the other `BuildingShadowSmall` destructables) are not: they draw their texture at
+  run time.
+- A shadow texture's image row 0 is north. Without a UnitUI rectangle, `R_DrawEntityShadow` puts the origin 0.3 of
+  the width from the west edge and 0.7 of the height from the north edge, at 32 world units per texel. With one,
+  `shadowX`/`shadowY` place the south-west corner relative to the origin. The textures are drawn for the same
+  north-east sun as the baked map.
+- Real-time: `rModelLight_t.dir` points toward the light, `R_PackModelLighting` stores `-dir`, and the shaders light
+  along `-light[1]`: the same vector `R_ShadowLightDir` casts along, so the shadow falls on the unlit side.
+- Shots with Classic and Real-time from the same camera, Reign of Chaos and The Frozen Throne, several tilesets and
+  sizes, day and night (`cmd night` through `com_cmdfile`), up to camera distance 3,000: every shadow starts at its
+  object. `sd_model` discards fragments under the black mask (`fog <= 0`) in the colour pass only, so in Real-time
+  a model the player cannot see yet still casts: its shadow can reach explored ground, and it starts at that model.
+
+Shot command (Windows: `build/bin/openwarcraft3.exe`, with `build/lib` on `PATH`):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set r_unit_shadows 1 +map 'Maps/FrozenThrone/(2)TerenasStand_LV.w3x' +screenshot 600 +com_frame_limit 620
+```
 
 **One switch, no build flag.** The former `USE_SHADOWMAPS` build flag removed the shadow fields from
 `entityState_t` and the shadow textures from the game; both now always travel (the wire layout is the default build's
@@ -245,7 +281,8 @@ draws from the poses the depth pass evaluated. It roughly doubles GPU time; at 7
 GPU-bound setup (high resolution, a handheld) pays that instead. `R_CPU shadow_ms` shows the pass for any scene.
 
 Tests: `renderer_view.realtime_shadow_pass_runs_once_per_world_view_only`,
-`renderer_shadow.*` (mode parsing, classic textures only in classic mode, the light box and its texel snapping),
+`renderer_shadow.*` (mode parsing, classic textures only in classic mode, classic shadows over building ground
+textures, the light box and its texel snapping),
 `renderer_shader.shadow_receiver_contract`, `mdx_instance.shadow_pass_writes_the_poses_the_colour_pass_reuses`.
 
 ## Descriptor programs and typed state

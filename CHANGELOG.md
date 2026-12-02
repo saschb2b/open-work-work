@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on
+  (the Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's
+  shadow began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs.
+  Shadows lie on that ground now.
 - **Ideas have their own issue form.** Opening an issue now offers *Feature idea* next to *Bug report*. It asks what
   you want to do, how it would work, and how Warcraft III 1.29.2 does it, if it does. The page also links to the list
   of what is known to be missing, and its link to the download and build instructions works again.
