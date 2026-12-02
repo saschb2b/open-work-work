@@ -155,9 +155,6 @@ Known examples include:
 
 - `GroupAddUnit` and `GroupRemoveUnit` are declared to return `boolean`, but the
   current callbacks push no return value.
-- Several group enumeration callbacks collect matching edicts but ignore their
-  `boolexpr` filter. Counted variants must apply the filter before decrementing
-  the accepted-unit limit.
 - `ForceEnumPlayers` and its variants do not yet evaluate filters.
 - `ForcePlayerStartLocation` changes the index but does not reserve it against
   random placement.
@@ -390,7 +387,7 @@ engine shards.
 | `UnitId2String(id)` | The name, or null |
 | `GetPlayerTypedUnitCount` | Counts the named type (see [Melee Cripple Reveal](#melee-cripple-reveal)) |
 | `CreateUnitByName`, `CreateUnitAtLocByName` | `CreateUnit` / `CreateUnitAtLoc` with the named type; null for an unknown name |
-| `GroupEnumUnitsOfType`, `...Counted` | Units of the named type, any owner, through the filter |
+| `GroupEnumUnitsOfType`, `...Counted` | Replaces the group with the named type's units, any owner, through the filter ([group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations)) |
 | `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
 | `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
 | `IssueNeutralImmediateOrder`, `...PointOrder`, `...TargetOrder` | Placeholders, see below |
@@ -418,10 +415,6 @@ Still open:
 - `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
   `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
   order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
-- Retail's group enumerations clear the group first (setup `0x00503310`), and the shared per-unit callback
-  (`0x005028E0`) counts a unit only when adding it fails, so no `...Counted` limit takes effect in 1.29.2. Here every
-  `GroupEnum*` native appends and the `...Counted` ones cap the units the filter accepts; changing that is one
-  decision for the whole family.
 
 ## Order Strings
 
@@ -551,6 +544,9 @@ Groups contain unit handles; forces contain player handles. Enumeration uses a
 temporary JASS context so `GetFilterUnit` or `GetFilterPlayer` resolves to the
 candidate being tested. `ForGroup`/`ForForce` similarly bind the enum handle for
 the callback and restore the prior context afterward for nested enumeration.
+Every `GroupEnumUnits*` native replaces the group's members, and no `...Counted`
+limit takes effect, as in 1.29.2; see
+[group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations).
 
 Every `Group*OrderById` callback must resolve the numeric order through the same
 order table used by the string variant, then call the existing unit order path.
