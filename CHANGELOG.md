@@ -11,6 +11,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
   Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
   your enemies see what your units see until you build a new one.
+- **Map scripts that name a unit type now work as in Warcraft III.** Triggers that create a unit, send a worker to
+  build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
+  Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
+  and a four-letter code is no longer taken for a name.
 
 ## 0.1.0 (2026-12-02)
 

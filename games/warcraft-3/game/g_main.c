@@ -1031,6 +1031,8 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .TimerCoroutineValid = G_TimerCoroutineValid,
     ));
 
+    /* No map or entity yet, but the unit tables: UnitId and UnitId2String read UnitUI.slk names. */
+    InitUnitData();
     jass_t *j = jass_newstate();
     if (!jass_dofile(j, script)) {
         fprintf(stderr, "JASS test error: could not load '%s'\n", script);
