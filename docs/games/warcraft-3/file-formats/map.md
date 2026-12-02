@@ -15,18 +15,32 @@ A typical map archive contains the following files:
 |------|-------------|
 | `war3map.w3i` | Map info (name, author, players, camera bounds) |
 | `war3map.w3e` | Terrain environment (tile types, heights, cliff levels) |
-| `war3map.doo` | Doodad placement |
+| `war3map.doo` | Doodad and destructable placement |
+| `war3mapUnits.doo` | Unit, item and start location placement |
 | `war3map.w3u` | Unit object data overrides |
 | `war3map.w3t` | Item object data overrides |
 | `war3map.w3b` | Destructible object data overrides |
 | `war3map.w3d` | Doodad object data overrides |
 | `war3map.w3a` | Ability object data overrides |
-| `war3map.w3q` | Upgrade object data overrides |
+| `war3map.w3h` | Buff object data overrides (TFT) |
+| `war3map.w3q` | Upgrade object data overrides (TFT) |
+| `war3map.w3r` | Regions |
+| `war3map.w3c` | Cameras |
+| `war3map.w3s` | Sounds |
+| `war3map.wts` | Trigger strings (`TRIGSTR_n` texts) |
+| `war3map.imp` | Imported file list |
+| `war3map.mmp` | Minimap icons |
+| `war3map.wtg`, `war3map.wct` | GUI triggers and their custom text |
 | `war3map.shd` | Shadow map |
 | `war3map.wpm` | Pathing map |
 | `war3map.j` | JASS script (map triggers) |
 | `war3map.lua` | Lua script (maps saved in v1.31+) |
 | `(listfile)` | Archive file list |
+
+Each of these but `wtg`, `wct` and `lua` has a reader and writer in the map-file codecs
+(`games/warcraft-3/common/w3_mapfiles.c`); the versions and layouts they accept, and what retail maps hold, are listed
+in [the editor's M0 section](../../../editor.md#m0-map-file-codecs-built). `maptool -roundtrip <map>` reads a map
+through them and reports any file that does not come back byte for byte.
 
 ## Map Info File (`war3map.w3i`)
 
@@ -129,7 +143,18 @@ Doodads are decorative or destructible objects placed in the editor. Each record
 - world-space X, Y, Z position
 - rotation angle (radians)
 - scale X, Y, Z
-- skin override flags and life percentage
+- a skin rawcode, only in maps saved by 1.32 or later (the file's version does not say so; the `w3i` game version does)
+- flags and life percentage
+- version 8 (TFT): an item table pointer and the item sets dropped on death
+- the editor ID
+
+After the doodads, a special-doodad section (a version word and `id, z, x, y` per terrain doodad) ends the file.
+
+`war3mapUnits.doo` shares the header (`W3do`, version 7 or 8, subversion 9 or 11). Each unit adds owner, hit points and
+mana, dropped item sets, gold (mines), acquisition range, hero level and (subversion 11) attributes, inventory,
+abilities, and a random flag: 0 is followed by a level word, 1 by a group and position, 2 by its own table. Retail
+maps hold other values with nothing after them (`(4)Roundabout.w3x` gives its start locations and gold mines 641);
+a reader must skip them, not stop.
 
 ## Pathing Map (`war3map.wpm`)
 
@@ -150,8 +175,9 @@ DWORD  num_custom_records
 Each record begins with the original and new rawcodes. Versions 1 and 2 place the modification count immediately
 after the rawcodes. Version 3 places a count followed by that many extra DWORDs before the modification count.
 The one-word extension found in some Reforged maps produces two DWORDs on disk, including its count. The loader
-skips the version 3 extension and reads the modifications in order. W3A and versions 2–3 of W3D read a level and
-data pointer before each value. W3U, W3T, W3H, W3B, and W3D version 1 use the simple modification layout.
+skips the version 3 extension and reads the modifications in order. W3A, W3Q and versions 2–3 of W3D read a level
+and data pointer before each value (the retail TFT campaign's W3D files are version 1). W3U, W3T, W3H, W3B, and W3D
+version 1 use the simple modification layout.
 Each modification ends with a DWORD marker. The loader discards both tables for a file with malformed records.
 [War3Net's object data reader](https://github.com/Drake53/War3Net/blob/master/src/War3Net.Build.Core/Serialization/Binary/Object/SimpleObjectModification.cs) also documents the version 3 prefix.
 
@@ -167,6 +193,8 @@ fields yet. See
 | Source | Purpose |
 |--------|---------|
 | `common/world.c` | Map archive loading and info parsing |
+| `games/warcraft-3/common/w3_mapfiles.c` | Reader and writer of every map file (schema tables), used by `maptool -roundtrip` and the editor |
+| `games/warcraft-3/common/w3_mapdoc.c` | A map archive as a document of decoded files; saving it as a new archive |
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | Terrain mesh construction |
 | `games/warcraft-3/renderer/w3m/r_war3map_ground.c` | Ground layer geometry |
 | `games/warcraft-3/renderer/w3m/r_war3map_cliffs.c` | Cliff geometry |

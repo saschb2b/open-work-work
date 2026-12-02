@@ -3,6 +3,10 @@
 
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
+    wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
+
+A codec map is a folder of files named as in the archive (war3mapImported/Readme.txt is war3mapImported\\Readme.txt);
+games/warcraft-3/game.mk packs each into Maps/Codec/<name>.w3m or .w3x.
 """
 
 from pathlib import Path
@@ -38,6 +42,10 @@ LAUNCH_EXPECT = {
                ("USER", "PLAYING"), ("CREEP", "EMPTY")),
 }
 
+pack = lambda fmt, *values: struct.pack("<" + fmt, *values)
+string = lambda value: value.encode() + b"\0"
+fourcc = lambda code: struct.unpack("<I", code.encode())[0]
+
 
 def launch_script(kind):
     script = LAUNCH_CONFIG + "function main takes nothing returns nothing\n"
@@ -51,8 +59,6 @@ def launch_script(kind):
 
 def generate(directory, name, players, script):
     directory.mkdir(parents=True, exist_ok=True)
-    pack = lambda fmt, *values: struct.pack("<" + fmt, *values)
-    string = lambda value: value.encode() + b"\0"
     # ROC W3I v18, 32x32 tiles, one team holding every player.
     info = pack("3I", 18, 1, 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
@@ -64,7 +70,9 @@ def generate(directory, name, players, script):
         info += pack("4I", number, player_type, 1, 1) + string(f"Player {number + 1}")
         info += pack("2f2I", -256 + number * 512, 0, 0, 0)
     mask = (1 << len(players)) - 1
-    info += pack("3I", 1, 3, mask) + string("Team 1") + pack("4I", 0, 0, 0, 0)
+    # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
+    # extra zero here was a 4-byte tail every RoC reader skipped; the map codecs keep tails, so it is gone.
+    info += pack("3I", 1, 3, mask) + string("Team 1") + pack("3I", 0, 0, 0)
     (directory / "war3map.w3i").write_bytes(info)
     terrain = b"W3E!" + pack("IcI", 11, b"L", 0)
     terrain += pack("I", 1) + b"Ldrt" + pack("I", 0)
@@ -80,6 +88,197 @@ def generate(directory, name, players, script):
     (directory / "war3map.j").write_text(script)
 
 
+# Codec maps: one per war3map.w3i format the codecs keep. game is the version of the game that saved the map (w3i
+# format 28+), which selects placement skins (1.32+) and camera local rotations (1.31+). doo is the placement version
+# and subversion, obj the object data version, w3e the terrain version.
+CODEC_MAPS = {
+    "RoC": dict(ext="w3m", w3i=18, game=None, doo=(7, 9), obj=1, w3e=11),
+    "TFT": dict(ext="w3x", w3i=25, game=None, doo=(8, 11), obj=2, w3e=11),
+    "F28": dict(ext="w3x", w3i=28, game=(1, 31, 1, 12164), doo=(8, 11), obj=2, w3e=11),
+    "F31": dict(ext="w3x", w3i=31, game=(1, 32, 10, 18820), doo=(8, 11), obj=3, w3e=11),
+    "F32": dict(ext="w3x", w3i=32, game=(1, 36, 0, 20257), doo=(8, 11), obj=3, w3e=11),
+    "F33": dict(ext="w3x", w3i=33, game=(2, 0, 0, 22104), doo=(8, 11), obj=3, w3e=12),
+}
+
+
+def drop_sets(sets):
+    return pack("I", len(sets)) + b"".join(pack("I", len(s)) + b"".join(pack("2I", *d) for d in s) for s in sets)
+
+
+def codec_w3i(m, name):
+    f = m["w3i"]
+    data = pack("3I", f, 12, 6072 if f >= 25 else 6052) + (pack("4I", *m["game"]) if f >= 28 else b"")
+    data += string(name) + string("TRIGSTR_002") + string("Codec fixture with every field set") + string("2-4")
+    data += pack("8f4i3Ic", -2304, -2240, 2304, 2240, -2304, 2240, 2304, -2240, 2, 2, 1, 3, 36, 36, 0x8C04, b"Y")
+    data += pack("I", 3 if f >= 25 else 2)
+    data += (string("Objects\\LoadingScreen.mdx") if f >= 25 else b"") + string("Loading text") + string("Title")
+    data += string("Subtitle") + pack("I", 1)
+    data += (string("Objects\\Prologue.mdx") if f >= 25 else b"") + string("Prologue") + string("") + string("Sub")
+    if f >= 25:
+        data += pack("I3f4BI", 1, 1000.5, 5000.25, 0.75, 10, 20, 30, 255, fourcc("RAhr"))
+        data += string("Lordaeron") + b"Y" + pack("4B", 40, 80, 160, 255)
+    data += pack("I", 0) if f >= 28 else b""
+    data += pack("2I", 3, 2) if f >= 31 else b""
+    data += pack("2I", 3000, 5000) if f >= 32 else b""
+    data += pack("I", 1000) if f >= 33 else b""
+    data += pack("I", 3)
+    for number, (kind, race) in enumerate(((1, 1), (2, 2), (1, 4))):
+        data += pack("4I", number * 2, kind, race, number & 1) + string(f"TRIGSTR_{10 + number:03d}")
+        data += pack("2f2I", -1600 + number * 1600, 1200 - number * 600, 0x2 << number, 0)
+        data += pack("2I", 0x5, 0x10) if f >= 31 else b""
+    data += pack("I", 2) + pack("2I", 0x6, 0x5) + string("Force 1") + pack("2I", 0x1C, 0x2) + string("Force 2")
+    if f == 28:
+        return data  # some maps end after the forces; the codec records which tables follow
+    data += pack("I", 2) + pack("4I", 0x1, fourcc("Rhme"), 1, 0) + pack("4I", 0x4, fourcc("Rhar"), 2, 1)
+    data += pack("I", 1) + pack("2I", 0x5, fourcc("hfoo"))
+    data += pack("I", 1) + pack("I", 0) + string("Random group") + pack("I", 2) + pack("2I", 0, 2)
+    data += pack("I", 2) + pack("3I", 60, fourcc("hfoo"), fourcc("ratc")) + pack("3I", 40, fourcc("hkni"), 0)
+    if f >= 25:
+        data += pack("I", 1) + pack("I", 0) + string("Item table") + pack("I", 2)
+        data += pack("I", 2) + pack("4I", 50, fourcc("ratc"), 50, fourcc("rde1")) + pack("I", 0)
+    return data
+
+
+def codec_w3e(m):
+    width = height = 5
+    data = b"W3E!" + pack("IcI", m["w3e"], b"L", 0) + pack("I", 2) + b"LdrtLgrs" + pack("I", 1) + b"CLdi"
+    data += pack("2I2f", width, height, -256, -256)
+    for i in range(width * height):
+        if m["w3e"] >= 12:
+            data += pack("3H2B", 0x2000 + i * 4, 0x1E00, 0x40 | i % 2, i % 16, 0x20 | i % 3)
+        else:
+            data += pack("2H3B", 0x2000 + i * 4, 0x1E00 | (0x4000 if i % 7 == 0 else 0), 0x10 | i % 2, i % 16, i % 3)
+    return data
+
+
+def codec_doo(m):
+    version, sub = m["doo"]
+    skin = m["game"] is not None and m["game"][:2] >= (1, 32)
+    data = b"W3do" + pack("3I", version, sub, 3)
+    for n, code in enumerate(("LTlt", "ATtr", "LOtz")):
+        data += pack("2I3ff3f", fourcc(code), n, -300 + n * 200, 100.5, 16, 4.71, 1, 1.25, 1)
+        data += pack("I", fourcc(code)) if skin else b""
+        data += pack("2B", 2 if n else 0, 100 - n * 10)
+        if version >= 8:
+            sets = [((fourcc("ratc"), 30), (fourcc("rde1"), 70))] if n == 1 else []
+            data += pack("i", -1 if n != 2 else 0)
+            data += drop_sets(sets)
+        data += pack("I", 100 + n)
+    return data + pack("2I", 0, 2) + pack("4I", fourcc("D000"), 0, 3, 2) + pack("4I", fourcc("D001"), 0, 1, 4)
+
+
+def codec_unit(m, n, code, player, random, skin):
+    sub = m["doo"][1]
+    data = pack("2I3ff3f", fourcc(code), 0, -500 + n * 150, 300 - n * 40, 0, 1.57, 1, 1, 1)
+    data += (pack("I", fourcc(code)) if skin else b"") + pack("BI2B", 2, player, 0, 0) + pack("2i", -1, 75 if n else -1)
+    data += pack("i", 1 if n == 1 else -1) if sub >= 11 else b""
+    drops = [((fourcc("ratc"), 100),), ((fourcc("rde1"), 40), (fourcc("rde2"), 60))] if n == 1 else []
+    data += drop_sets(drops)
+    data += pack("If", 12500 if code == "ngol" else 0, -1.0 if n else 500.0)
+    data += pack("I", 3 if n == 0 else 1) + (pack("3I", 18, 14, 22) if sub >= 11 else b"")
+    items = [(0, fourcc("ratc")), (3, fourcc("rde1"))] if n == 0 else []
+    data += pack("I", len(items)) + b"".join(pack("2I", *it) for it in items)
+    abilities = [(fourcc("AHbz"), 1, 2), (fourcc("AHab"), 0, 1)] if n == 0 else []
+    data += pack("I", len(abilities)) + b"".join(pack("3I", *a) for a in abilities)
+    data += pack("I", random & 0xFFFFFFFF)
+    if random == 0:
+        data += pack("I", 0x02000005)
+    elif random == 1:
+        data += pack("2I", 0, 1)
+    elif random == 2:
+        data += pack("I", 2) + pack("4I", fourcc("hfoo"), 70, fourcc("hkni"), 30)
+    return data + pack("2i", -1 if n else 2, -1) + pack("I", 200 + n)
+
+
+def codec_units(m):
+    version, sub = m["doo"]
+    skin = m["game"] is not None and m["game"][:2] >= (1, 32)
+    # Random flags 0 to 2 carry their data; -1 (not random) and other values such as the 641 on a gold mine of the
+    # retail (4)Roundabout carry none.
+    units = (("Hpal", 0, -1), ("hfoo", 0, 0), ("nfod", 12, 1), ("nmrl", 12, 2), ("ngol", 15, 641), ("sloc", 1, -1))
+    data = b"W3do" + pack("3I", version, sub, len(units))
+    return data + b"".join(codec_unit(m, n, *u, skin) for n, u in enumerate(units))
+
+
+def codec_object(m, ext, strings):
+    version = m["obj"]
+
+    def mods(entries):
+        out = pack("I", len(entries))
+        for code, kind, value in entries:
+            out += pack("2I", fourcc(code), kind) + (pack("2I", 1, 2) if ext else b"")
+            out += string(value) if kind == 3 else pack("f" if kind in (1, 2) else "i", value)
+            out += pack("I", 0)
+        return out
+
+    def record(base, new, sets):
+        out = pack("2I", fourcc(base), fourcc(new) if new else 0)
+        if version >= 3:
+            return out + pack("I", len(sets)) + b"".join(pack("I", flag) + mods(s) for flag, s in sets)
+        return out + mods(sets[0][1])
+
+    first = [(0, [("unam", 3, strings[0]), ("uhpm", 0, 500), ("uaen", 1, 1.5)])]
+    second = [(0, [("unam", 3, strings[1]), ("ucol", 2, 0.25)])]
+    second += [(1, [("unam", 3, "Set 2")])] if version >= 3 else []
+    return (pack("I", version) + pack("I", 1) + record("hfoo", None, first) + pack("I", 2)
+            + record("hkni", "h000", second) + record("hpea", "h001", [(0, [])]))
+
+
+def codec_wts(m):
+    newline = "\r\n" if m["w3i"] >= 25 else "\n"
+    lines = ["STRING 1", "{", "Codec fixture", "}", "", "STRING 2", "// author", "{", "Open Work Work", "}", "",
+             "STRING 10", "{", "First line", "second line", "}", "STRING 11", "{", "", "}", "STRING 12", "{", "Red",
+             "}", ""]
+    return ("﻿" if m["w3i"] >= 25 else "") + newline.join(lines)
+
+
+def codec_files(m, name):
+    skin = m["game"] is not None and m["game"][:2] >= (1, 32)
+    local = m["game"] is not None and m["game"][:2] >= (1, 31)
+    camera = pack("10f", 128, -256, 0, 90, 304, 1650, 0, 70, 5000, 100) + (pack("3f", 1, 2, 3) if local else b"")
+    sound = (string("gg_snd_Rain") + string("Sound\\Ambient\\Rain.wav") + string("DefaultEAXON")
+             + pack("4I2f2I5fi3f", 0x5, 10, 10, 100, 1.0, 0.0, 0, 1, 600, 10000, 3000, 0, 0, 127, 0, 0, 0))
+    region = lambda n, weather: (pack("4f", -512 + n * 256, -256, -256 + n * 256, 256) + string(f"Region {n:03d}")
+                                 + pack("2I", n, fourcc(weather) if weather else 0) + string("" if n else "gg_snd_Rain")
+                                 + pack("4B", 255, 64 * n, 0, 255))
+    objects = {
+        "war3map.w3u": False, "war3map.w3t": False, "war3map.w3b": False, "war3map.w3a": True,
+    }
+    if m["w3i"] >= 25:
+        objects.update({"war3map.w3h": False, "war3map.w3q": True})
+    if skin:
+        objects["war3mapSkin.w3u"] = False
+    files = {
+        "war3map.w3i": codec_w3i(m, name),
+        "war3map.w3e": codec_w3e(m),
+        "war3map.doo": codec_doo(m),
+        "war3mapUnits.doo": codec_units(m),
+        "war3map.w3r": pack("2I", 5, 2) + region(0, None) + region(1, "RAhr"),
+        "war3map.w3c": pack("2I", 0, 2) + camera + string("Camera 001") + camera + string("Camera 002"),
+        "war3map.w3s": pack("2I", 1, 1) + sound,
+        "war3map.wts": codec_wts(m).encode(),
+        "war3map.j": b"function main takes nothing returns nothing\r\nendfunction\r\n",
+        "war3map.wpm": b"MP3W" + pack("3I", 0, 8, 8) + bytes((i * 7) & 0xCE for i in range(64)),
+        "war3map.shd": bytes((i * 13) & 0xFF for i in range(4 * 4 * 16)),
+        "war3map.w3d": codec_object(m, m["obj"] >= 2, ("Tree", "Tower")),
+        "war3map.imp": pack("2I", 1, 2) + b"\x05" + string("Readme.txt") + b"\x0d" + string("Sounds\\Custom.txt"),
+        "war3map.mmp": pack("2I3I4B3I4B", 0, 2, 0, 32, 32, 255, 0, 0, 255, 2, 200, 96, 0, 0, 255, 0),
+        "war3mapImported\\Readme.txt": b"An imported file kept byte for byte.\n",
+        "Sounds\\Custom.txt": b"Imported with its own path.\n",
+        "war3map.wtg": bytes(range(64)),
+        "war3mapMisc.txt": b"[Misc]\r\nGoldMineMaxGold=12500\r\n",
+    }
+    files.update({file: codec_object(m, ext, ("TRIGSTR_010", "Knight")) for file, ext in objects.items()})
+    return files
+
+
+def generate_codec(directory, name):
+    for path, data in codec_files(CODEC_MAPS[name], f"Codec fixture ({name})").items():
+        target = directory.joinpath(*path.split("\\"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
 if __name__ == "__main__":
     target = Path(sys.argv[1])
     kind = sys.argv[2] if len(sys.argv) > 2 else "transport"
@@ -88,5 +287,9 @@ if __name__ == "__main__":
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
+    elif kind.startswith("codec-") and kind[6:] in CODEC_MAPS:
+        generate_codec(target, kind[6:])
+    elif kind == "codec-list":
+        print(" ".join(f"{name}.{m['ext']}" for name, m in CODEC_MAPS.items()))
     else:
         sys.exit(f"unknown fixture {kind}")

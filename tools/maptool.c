@@ -1,6 +1,10 @@
 #include "renderer/r_local.h"
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include "tools/viewer_common.h"
+/* -roundtrip reads and writes maps through the game's own map-file codecs. */
+#include "games/warcraft-3/common/w3_codec.c"
+#include "games/warcraft-3/common/w3_mapfiles.c"
+#include "games/warcraft-3/common/w3_mapdoc.c"
 
 #include <SDL2/SDL.h>
 #include <math.h>
@@ -42,9 +46,124 @@ static void usage(void) {
     fprintf(stderr,
         "Usage:\n"
         "  maptool -mpq <archive.mpq> -map <file.w3m>\n"
+        "  maptool -roundtrip <file.w3m> [-mpq <archive.mpq>] [-save <out.w3m>] [-v]\n"
+        "\n"
+        "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
+        "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
+        "file of the saved copy. It exits 0 only when every file came back byte for byte; -v lists every file.\n"
         "\n"
         "Examples:\n"
-        "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n");
+        "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
+        "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
+        "  maptool -roundtrip Maps\\\\Campaign\\\\Human02.w3m -mpq War3.mpq\n");
+}
+
+/* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
+static cstring_t const maptool_layouts[8] = {
+    "", "  [ext]", "  [skin]", "  [ext] [skin]",
+    "  [local]", "  [ext] [local]", "  [skin] [local]", "  [ext] [skin] [local]",
+};
+
+/* The map's bytes: a file inside -mpq when one is given, else a file on disk. */
+static uint8_t *MapTool_ReadMap(cstring_t mpq, cstring_t map, uint32_t *size) {
+    uint8_t *data = NULL;
+    handle_t archive, file;
+    *size = 0;
+    if (mpq) {
+        if (!SFileOpenArchive(mpq, 0, 0, &archive)) return NULL;
+        if (SFileOpenFileEx(archive, map, SFILE_OPEN_FROM_MPQ, &file)) {
+            uint32_t got = 0;
+            *size = SFileGetFileSize(file, NULL);
+            if ((data = malloc(MAX(*size, 1u))) && (!SFileReadFile(file, data, *size, &got, NULL) || got != *size))
+                SAFE_DELETE(data, free);
+            SFileCloseFile(file);
+        }
+        SFileCloseArchive(archive);
+        return data;
+    }
+    FILE *fp = fopen(map, "rb");
+    if (!fp) return NULL;
+    fseek(fp, 0, SEEK_END);
+    long const length = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    if (length > 0 && (data = malloc((size_t)length)) && fread(data, 1, (size_t)length, fp) != (size_t)length)
+        SAFE_DELETE(data, free);
+    fclose(fp);
+    *size = data ? (uint32_t)length : 0;
+    return data;
+}
+
+/* Every file of the saved copy against the original: same names, same bytes. Returns the files that differ. */
+static uint32_t MapTool_CompareSaved(w3MapDoc_t *doc, cstring_t path, bool verbose) {
+    uint32_t size, bad = 0;
+    char err[160] = "";
+    w3MapDoc_t saved;
+    uint8_t *data = MapTool_ReadMap(NULL, path, &size);
+    if (!data || !W3Map_Open(&saved, data, size, err, sizeof(err))) {
+        printf("  saved copy %s does not open: %s\n", path, err);
+        free(data);
+        return ARRAY_COUNT(doc->files);
+    }
+    FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
+        w3MapFile_t const *copy = W3Map_Find(&saved, file->name);
+        bool const same = copy && ARRAY_COUNT(copy->bytes) == ARRAY_COUNT(file->bytes) &&
+                          !memcmp(copy->bytes, file->bytes, ARRAY_COUNT(file->bytes));
+        if (!same || verbose)
+            printf("  saved %-6s %-40s %s\n", same ? "same" : "DIFFER", file->name, copy ? "" : "(missing)");
+        bad += !same;
+    }
+    uint32_t const head = ARRAY_COUNT(doc->prefix);
+    if (ARRAY_COUNT(saved.prefix) != head || memcmp(saved.prefix, doc->prefix, head))
+        printf("  saved copy's %u-byte header differs from the map's %u bytes\n", ARRAY_COUNT(saved.prefix), head), bad++;
+    W3Map_Free(&saved);
+    free(data);
+    return bad;
+}
+
+/* -roundtrip: read every file of a map through the codecs, write each back and compare, then repack the map and
+ * compare the saved copy file by file. Exit status 0 only when every file came back byte for byte. */
+static int MapTool_RoundTrip(cstring_t mpq, cstring_t map, cstring_t save, bool verbose) {
+    uint32_t size, decoded = 0, raw = 0, unread = 0, differ = 0, tails = 0;
+    char err[160] = "", temp[1024];
+    w3MapDoc_t doc;
+    uint8_t *data = MapTool_ReadMap(mpq, map, &size);
+    if (!data) {
+        printf("roundtrip %s: cannot read the map\n", map);
+        return 1;
+    }
+    if (!W3Map_Open(&doc, data, size, err, sizeof(err))) {
+        printf("roundtrip %s: %s\n", map, err);
+        W3Map_Free(&doc);
+        free(data);
+        return 1;
+    }
+    W3Map_Decode(&doc);
+    FOR_EACH_ARRAY(w3MapFile_t, file, doc.files) {
+        w3FileHead_t const *head = file->data;
+        cstring_t const none = file->kind == W3F_RAW ? "raw" : "UNREAD";
+        cstring_t const state = !file->data ? none : W3Map_RoundTrips(file) ? "ok" : "DIFFER";
+        raw += file->kind == W3F_RAW, unread += *state == 'U', differ += *state == 'D', decoded += *state == 'o';
+        /* Text after a wts file's last "}" is its tail by design; any other file's tail is bytes no field read. */
+        bool const tail = head && ARRAY_COUNT(head->tail) && file->kind != W3F_WTS;
+        tails += tail;
+        if (verbose || *state == 'U' || *state == 'D' || tail)
+            printf("  %-6s %-6s %-40s %8u bytes%s%s%s%s\n", state, W3_FileKindName(file->kind), file->name, ARRAY_COUNT(file->bytes), file->note[0] ? "  " : "", file->note, tail ? "  (tail)" : "", head ? maptool_layouts[head->layout & 7] : "");
+    }
+    if (!save) {
+        cstring_t dir = getenv("TMPDIR") ? getenv("TMPDIR") : getenv("TEMP") ? getenv("TEMP") : ".";
+        snprintf(temp, sizeof(temp), "%s/maptool-roundtrip.w3x", dir);
+    }
+    uint32_t saved_bad = 0;
+    if (!W3Map_Save(&doc, save ? save : temp, err, sizeof(err))) printf("  save failed: %s\n", err), saved_bad = 1;
+    else saved_bad = MapTool_CompareSaved(&doc, save ? save : temp, verbose);
+    if (!save) remove(temp);
+    uint32_t const named = ARRAY_COUNT(doc.files) + doc.dropped, lost = doc.held > named ? doc.held - named : 0;
+    printf("roundtrip %s: w3i %u, %u files, %u decoded, %u raw, %u unread, %u differ, %u with a tail; ", map, doc.ctx.format, ARRAY_COUNT(doc.files), decoded, raw, unread, differ, tails);
+    printf("saved copy %s\n", saved_bad ? "DIFFERS" : "identical");
+    if (lost) printf("  %u of the archive's %u files have no known name and are not in the saved copy\n", lost, doc.held);
+    W3Map_Free(&doc);
+    free(data);
+    return unread || differ || saved_bad || lost;
 }
 
 static void errorf(cstring_t fmt, ...) {
@@ -130,40 +249,8 @@ static void BuildMapCamera(refExport_t const *re, viewDef_t *viewdef) {
     Matrix4_getLightMatrix(&(vec3_t){ -40, 0, 60 }, &target, radius, &viewdef->lightMatrix);
 }
 
-int main(int argc, char **argv) {
-    char const *mpq = NULL;
-    char const *mapPath = NULL;
-
-    for (int i = 1; i < argc; i++) {
-        if (!strncmp(argv[i], "-mpq=", 5)) {
-            mpq = argv[i] + 5;
-        } else if (!strcmp(argv[i], "-mpq")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
-            mpq = argv[i];
-        } else if (!strncmp(argv[i], "-map=", 5)) {
-            mapPath = argv[i] + 5;
-        } else if (!strcmp(argv[i], "-map")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
-            mapPath = argv[i];
-        } else if (argv[i][0] != '-' && !mapPath) {
-            mapPath = argv[i];
-        } else {
-            usage();
-            return 1;
-        }
-    }
-
-    if (!mpq || !mapPath) {
-        usage();
-        return 1;
-    }
-
+/* The viewer: the map in a window with the orbit camera until Escape or the window closes. */
+static int MapTool_View(char const *mpq, char const *mapPath) {
     if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mpq)) {
         return 1;
     }
@@ -241,4 +328,53 @@ int main(int argc, char **argv) {
     re.Shutdown();
     Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
     return 0;
+}
+
+int main(int argc, char **argv) {
+    char const *mpq = NULL;
+    char const *mapPath = NULL;
+    char const *save = NULL;
+    bool roundtrip = false, verbose = false;
+
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "-roundtrip")) {
+            roundtrip = true;
+        } else if (!strcmp(argv[i], "-v")) {
+            verbose = true;
+        } else if (!strcmp(argv[i], "-save")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            save = argv[i];
+        } else if (!strncmp(argv[i], "-mpq=", 5)) {
+            mpq = argv[i] + 5;
+        } else if (!strcmp(argv[i], "-mpq")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            mpq = argv[i];
+        } else if (!strncmp(argv[i], "-map=", 5)) {
+            mapPath = argv[i] + 5;
+        } else if (!strcmp(argv[i], "-map")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            mapPath = argv[i];
+        } else if (argv[i][0] != '-' && !mapPath) {
+            mapPath = argv[i];
+        } else {
+            usage();
+            return 1;
+        }
+    }
+
+    if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
+    if (!mpq || !mapPath || roundtrip) {
+        usage();
+        return 1;
+    }
+    return MapTool_View(mpq, mapPath);
 }

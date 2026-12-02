@@ -893,7 +893,7 @@ static bool WriterAddData(mpqArchive_t *mpq, char const *archivedName, uint8_t c
         return false;
     }
     memcpy(entry->name, path, strlen(path) + 1);
-    entry->offset = (uint32_t)pos;
+    entry->offset = (uint32_t)pos - mpq->base_offset;
     entry->block_size = write_size;
     entry->file_size = size;
     entry->flags = flags;
@@ -985,7 +985,7 @@ static bool FinalizeCreatedArchive(mpqArchive_t *mpq)
     header.dwHashTableSize = hash_size;
     header.dwBlockTableSize = total_entries;
 
-    offset = (uint32_t)table_pos;
+    offset = (uint32_t)table_pos - mpq->base_offset;
     for (i = 0; i < total_entries; i++) {
         mpqWriteEntry_t *entry = &mpq->write_entries[i];
         uint32_t slot = HashString(entry->name, MPQ_HASH_TABLE_OFFSET) & (hash_size - 1);
@@ -1022,7 +1022,7 @@ static bool FinalizeCreatedArchive(mpqArchive_t *mpq)
     if (fwrite(block_table, sizeof(*block_table), total_entries, mpq->fp) != total_entries) {
         goto done;
     }
-    if (fseek(mpq->fp, 0, SEEK_SET) != 0) {
+    if (fseek(mpq->fp, (long)mpq->base_offset, SEEK_SET) != 0) {
         goto done;
     }
     if (fwrite(&header, sizeof(header), 1, mpq->fp) != 1) {
@@ -1351,13 +1351,21 @@ bool SFileOpenArchiveFromMemory(void const *data, uint32_t size, uint32_t flags,
 
 bool SFileCreateArchive(cstring_t filename, uint32_t flags, uint32_t maxFiles, handle_t *archive)
 {
+    (void)flags;
+    return SFileCreateArchiveWithPrefix(filename, NULL, 0, maxFiles, archive);
+}
+
+/* A Warcraft III map starts with a 512-byte HM3W header (its name, flags and player count for the map list) before
+ * the MPQ header; Storm finds the archive after it. The writer keeps every MPQ offset relative to that header, as
+ * Storm reads them, by recording the prefix as the archive's base offset. */
+bool SFileCreateArchiveWithPrefix(cstring_t filename, void const *prefix, uint32_t prefixSize, uint32_t maxFiles,
+                                  handle_t *archive)
+{
     mpqArchive_t *mpq;
     mpqHeaderV1_t header;
     FILE *fp;
 
-    (void)flags;
-
-    if (!filename || !archive) {
+    if (!filename || !archive || (prefixSize && !prefix)) {
         return false;
     }
 
@@ -1374,13 +1382,14 @@ bool SFileCreateArchive(cstring_t filename, uint32_t flags, uint32_t maxFiles, h
     mpq->lock = (sysMutex_t)SYS_MUTEX_INIT;
 
     memset(&header, 0, sizeof(header));
-    if (fwrite(&header, sizeof(header), 1, fp) != 1) {
+    if ((prefixSize && fwrite(prefix, 1, prefixSize, fp) != prefixSize) || fwrite(&header, sizeof(header), 1, fp) != 1) {
         free(mpq);
         fclose(fp);
         return false;
     }
 
     mpq->fp = fp;
+    mpq->base_offset = prefixSize;
     mpq->write_mode = true;
     mpq->write_hash_table_size = NextPowerOfTwo(MAX(maxFiles * 2, 16));
     strncpy(mpq->filename, filename, sizeof(mpq->filename) - 1);
@@ -1444,6 +1453,22 @@ bool SFileAddFileFromBuffer(handle_t archive, cstring_t archivedName, void const
     }
 
     return WriterAddData(mpq, archivedName, (uint8_t const *)data, size);
+}
+
+/* How many files the block table holds, named or not: a map without a (listfile) may hold files no known name
+ * reaches, and a tool that repacks it must say how many it could not carry over. */
+uint32_t SFileCountFiles(handle_t archive)
+{
+    mpqArchive_t const *mpq = (mpqArchive_t const *)archive;
+    uint32_t count = 0;
+
+    if (!mpq || mpq->write_mode || !mpq->blocktable) {
+        return 0;
+    }
+    for (uint32_t i = 0; i < mpq->header.dwBlockTableSize; i++) {
+        count += (mpq->blocktable[i].dwFlags & MPQ_FILE_EXISTS) != 0;
+    }
+    return count;
 }
 
 bool SFileCloseArchive(handle_t archive)

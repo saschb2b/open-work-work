@@ -42,8 +42,11 @@ typedef struct {
 bool SFileOpenArchive(cstring_t filename, uint32_t priority, uint32_t flags, handle_t *archive);
 bool SFileOpenArchiveFromMemory(void const *data, uint32_t size, uint32_t flags, handle_t *archive);
 bool SFileCloseArchive(handle_t archive);
+uint32_t SFileCountFiles(handle_t archive);
 
 bool SFileCreateArchive(cstring_t filename, uint32_t flags, uint32_t maxFiles, handle_t *archive);
+bool SFileCreateArchiveWithPrefix(cstring_t filename, void const *prefix, uint32_t prefixSize, uint32_t maxFiles,
+                                  handle_t *archive);
 bool SFileAddFile(handle_t archive, cstring_t sourceFile, cstring_t archivedName);
 bool SFileAddFileFromBuffer(handle_t archive, cstring_t archivedName, void const *data, uint32_t size);
 
