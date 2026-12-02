@@ -36,6 +36,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
   their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
   started. Saves now keep them; saves from earlier versions no longer load.
+- **Map scripts can pass an `and`/`or` condition to a function again.** A trigger that called a function with a
+  condition such as `u != null and IsUnitEnemy(u, p)` followed by more arguments handed the function the wrong
+  arguments and stopped with a script error, so its action never happened. The function now gets every argument,
+  and the second half of an `and`/`or` is skipped once the first half decides the result, as Warcraft III does.
 
 ## 0.1.0 (2026-12-02)
 
