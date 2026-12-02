@@ -1,0 +1,100 @@
+name: Feature idea
+description: Propose something Open Work Work does not do yet, whether Warcraft III has it or not.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for things Open Work Work does not do yet. If something it already does behaves differently from
+        Warcraft III, crashes or looks wrong, use **Bug report** instead.
+
+        Before you write, look at [what plays and what differs](https://github.com/saschb2b/open-work-work/blob/dev/docs/games/warcraft-3/progress-report.md),
+        which lists what is known to be missing, and at the
+        [open ideas](https://github.com/saschb2b/open-work-work/issues?q=is%3Aissue%20label%3Aenhancement). If your idea
+        is already there, add to that issue.
+
+        Open Work Work plays Warcraft III only: Reign of Chaos and The Frozen Throne. Support for other games is out of
+        scope. **Never attach game files**: no MPQs, no maps or saves taken from the game, no movies.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do
+      description: |
+        What you are trying to do as a player, LAN host, map maker or modder, and what stops you today.
+        Describe the need here; the solution comes in the next field.
+      placeholder: When I host a LAN game, I cannot let a friend watch without taking a player slot.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: |
+        How it would work from where you sit: what you see, click, press or type, and what happens then.
+        Sketches, mock-ups and screenshots help.
+    validations:
+      required: true
+  - type: dropdown
+    id: retail
+    attributes:
+      label: Compared with Warcraft III 1.29.2
+      description: Open Work Work follows the last classic patch. How does your idea relate to it?
+      options:
+        - Warcraft III has it; Open Work Work does not yet
+        - New, and games play the same (an option, a tool, a platform, convenience)
+        - New, and it changes how games play (rules, balance, controls, what players see)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: How Warcraft III does it
+      description: |
+        If Warcraft III, the World Editor or Battle.net has this, describe it as exactly as you can: the menu or
+        hotkey, the text it shows, the numbers, the order things happen in. Leave this empty if it has nothing like it.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Pick every area it touches.
+      multiple: true
+      options:
+        - Gameplay (units, abilities, items, computer players)
+        - Campaigns
+        - Custom maps and map scripts
+        - LAN and multiplayer
+        - Menus, HUD and options
+        - Controls (mouse, keyboard, controller)
+        - Graphics
+        - Sound and music
+        - Saved games
+        - Map browser
+        - Map editor
+        - Launcher, first start and updates
+        - Platforms (Windows, Linux, Steam Deck, handhelds)
+        - Tools and modding
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do instead today
+      description: The workaround you use now, if any, and other solutions you considered.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I would like to build this myself and open a pull request.
+        - label: I can test it (I have the game data and the system it needs).
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the open and closed issues, and this idea is not there yet.
+          required: true
+        - label: This asks for something new, not for a fix to something that already exists.
+          required: true
