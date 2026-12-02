@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Melee games no longer threaten to reveal you from the first second.** Every skirmish and LAN game showed a
+  `CRIPPLE_TIMER_HUMAN` countdown and a `CRIPPLE_WARNING_HUMAN` line at the start, although you had a Town Hall.
+  The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
+  Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
+  your enemies see what your units see until you build a new one.
 - **Windows finds Battle.net's Warcraft III (Legacy) by itself.** Battle.net installs it wherever your game library
   is, such as `D:\Warcraft III (Legacy)`, and the first start used to list only Reforged there and ask you to
   choose the folder. It now reads where Battle.net put it, on any drive.
