@@ -42,6 +42,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Network messages, protocol versions, LAN | [docs/architecture/network.md](docs/architecture/network.md) |
 | Cvars, paths, config files, startup order | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | First start, finding the game files, the setup screen | [docs/first-run-setup.md](docs/first-run-setup.md) |
+| The in-game map browser, epicwar.com, downloaded map folders and duplicates | [docs/map-browser.md](docs/map-browser.md) |
 | Releases, their artifacts, the game's own updater, `OWW_VERSION` | [docs/releasing.md](docs/releasing.md), [docs/updates.md](docs/updates.md) |
 | Server-authored UI, FDF, menus | [docs/architecture/ui-system.md](docs/architecture/ui-system.md), [docs/ui-authoring.md](docs/ui-authoring.md) |
 | Rendering, shaders, model formats | [docs/renderer-backend.md](docs/renderer-backend.md), [docs/architecture/model-shader.md](docs/architecture/model-shader.md) |
@@ -488,6 +489,7 @@ on every push.
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
+| Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](docs/map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
 | Updater, release packaging | `make test-update test-update-manifest test-menu`; a changed download or install path also gets the local-feed run in [docs/updates.md](docs/updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](.claude/skills/release/SKILL.md)) | |
 

@@ -6,6 +6,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Find and download custom maps without leaving the game.** **Online Maps**, above the map list of LAN Create Game
+  and in the single-player custom game, opens a Warcraft III-style browser for epicwar.com: search by name, sort by
+  newest, most downloaded or best rated, filter by player count, and see each map's preview, author, game version,
+  size, players and description. **Download** stores it in `Maps/epicwar/<map name>/`, and **Use Map** takes you
+  back with the map selected. A map you already have, by the site's id or by its exact content anywhere in your
+  Maps folders, shows green and is never downloaded twice.
 - **The game updates itself, so a LAN group stays on one version.** A release looks for a newer one when it starts
   and offers it in the main menu, in Warcraft III's own dialog, with mouse, keyboard or controller (a Steam Deck in
   Game Mode needs no keyboard). Yes downloads it, checks it against the release's SHA-256 and puts it in place at
