@@ -9,6 +9,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Ideas have their own issue form.** Opening an issue now offers *Feature idea* next to *Bug report*. It asks what
   you want to do, how it would work, and how Warcraft III 1.29.2 does it, if it does. The page also links to the list
   of what is known to be missing, and its link to the download and build instructions works again.
+- **Roundabout's start locations and gold mines appear.** The melee map (4)Roundabout placed only the first 2 of its
+  144 units: its gold mines, start locations and the rest were missing. Every unit is placed now, as in any map that
+  marks its units the same way.
 
 ## 0.2.0 (2026-12-02)
 
