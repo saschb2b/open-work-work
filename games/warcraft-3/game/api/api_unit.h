@@ -1316,8 +1316,12 @@ uint32_t IssueInstantTargetOrderById(jass_t *j) {
     //handle_t instantTargetWidget = jass_checkhandle(j, 4, "widget");
     return jass_pushboolean(j, 0);
 }
+/* IssueBuildOrderById with the building named by its UnitUI name ("barracks"); false for a name no unit has. */
 uint32_t IssueBuildOrder(jass_t *j) {
-    return jass_pushboolean(j, 0);
+    edict_t *whichPeon = jass_checkhandle(j, 1, "unit");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    vec2_t point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, whichPeon && type && G_IssueBuildOrder(whichPeon, type, &point));
 }
 uint32_t IssueBuildOrderById(jass_t *j) {
     edict_t *whichPeon = jass_checkhandle(j, 1, "unit");
@@ -1424,13 +1428,14 @@ uint32_t BlzCreateUnitWithSkin(jass_t *j) {
     edict_t *unit = player ? unit_create(PLAYER_NUM(player), unitid, &location, facing) : NULL;
     return jass_pushlighthandle(j, unit, "unit");
 }
+/* CreateUnit with the type named by its UnitUI name ("footman"); a name no unit has gives null, as in retail. */
 uint32_t CreateUnitByName(jass_t *j) {
-    //handle_t whichPlayer = jass_checkhandle(j, 1, "player");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    //float face = jass_checknumber(j, 5);
-    return jass_pushnullhandle(j, "unit");
+    player_t *player = jass_checkhandle(j, 1, "player");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    vec2_t location = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
+    float facing = jass_checknumber(j, 5);
+    edict_t *unit = player && type ? unit_create(PLAYER_NUM(player), type, &location, facing) : NULL;
+    return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateUnitAtLoc(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
@@ -1443,12 +1448,14 @@ uint32_t CreateUnitAtLoc(jass_t *j) {
     edict_t *unit = unit_create(PLAYER_NUM(player), unitid, location, facing);
     return jass_pushlighthandle(j, unit, "unit");
 }
+/* CreateUnitAtLoc with the type named by its UnitUI name; null for a name no unit has. */
 uint32_t CreateUnitAtLocByName(jass_t *j) {
-    //handle_t id = jass_checkhandle(j, 1, "player");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //handle_t whichLocation = jass_checkhandle(j, 3, "location");
-    //float face = jass_checknumber(j, 4);
-    return jass_pushnullhandle(j, "unit");
+    player_t *player = jass_checkhandle(j, 1, "player");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    vec2_t const *location = jass_checkhandle(j, 3, "location");
+    float facing = jass_checknumber(j, 4);
+    edict_t *unit = player && type && location ? unit_create(PLAYER_NUM(player), type, location, facing) : NULL;
+    return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateCorpse(jass_t *j) {
     //handle_t whichPlayer = jass_checkhandle(j, 1, "player");

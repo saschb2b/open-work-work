@@ -1839,8 +1839,10 @@ cstring_t jass_checkstring(jass_t *j, int index) {
     jassVar_t const *var = jass_stackvalue(j, index);
     /* JASS null is polymorphic.  The VM stores it as a null handle, but Blizzard's
      * cinematic helpers pass null through string parameters; treat that value as
-     * the empty string while retaining argument validation for non-null values. */
-    if (jass_getvarbasetype(var) == jasstype_handle && !var->value)
+     * the empty string while retaining argument validation for non-null values.
+     * A string-typed null (UnitId2String of an id without a name) reads the same
+     * way: natives such as S2I would otherwise get NULL. */
+    if ((jass_getvarbasetype(var) == jasstype_handle || jass_getvarbasetype(var) == jasstype_string) && !var->value)
         return "";
     assert_type(var, jasstype_string);
     return var->value;

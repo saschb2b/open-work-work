@@ -246,7 +246,9 @@ Building rawcodes passed to `IssuePointOrderById` or
 order-id translation. Canonical movement/spell numeric IDs continue through the
 normal `G_OrderId2String()` router added by the JASS spell-order work; building
 rawcodes are a distinct Warcraft point-order case and are not entries in that
-order table. The string-form `IssueBuildOrder` remains a stub.
+order table. The string-form `IssueBuildOrder(whichPeon, "barracks", x, y)`
+resolves the building's UnitUI.slk name and takes the same path; a name no unit
+has returns false (see [Unit Type Names](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#unit-type-names)).
 
 Construction completion publishes both
 `EVENT_PLAYER_UNIT_CONSTRUCT_FINISH` and `EVENT_UNIT_CONSTRUCT_FINISH` for the
@@ -398,7 +400,7 @@ Construction and Repair now share the behavior described above. The following cl
 - placement supports the currently decoded walk/build/blight flags, not every Warcraft compound placement type; unsupported tokens are reported to `stderr` instead of being silently discarded;
 - spawned construction cancellation records the base payment for each implemented race strategy and has the base 75% gold/lumber refund, worker release/consumption teardown, cancel/death events, command/UI wiring, and footprint teardown; retail damage-adjusted cancellation refund behavior is not yet modeled because the exact damage/repair interaction still needs observation;
 - Orc worker-inside, Night Elf worker/Ancient consumption, and Undead summon/release construction strategies are implemented; Haunted/Entangled Mine overlays, authoritative Blight placement, Blight presentation/client sync, Wisp direct lumber harvesting, and Moon Well automatic/night presentation behavior are implemented, while full Ancient Root/Uproot remains tracked in [Race Mechanics](race-mechanics.md) and [Blight](blight.md);
-- string-form `IssueBuildOrder` remains a stub. `IssueBuildOrderById` and building rawcodes passed to the numeric point-order natives reuse `G_IssueBuildOrder()`; canonical movement/spell numeric IDs continue through the existing order table;
+- `IssueBuildOrder` (by UnitUI name), `IssueBuildOrderById` and building rawcodes passed to the numeric point-order natives reuse `G_IssueBuildOrder()`; canonical movement/spell numeric IDs continue through the existing order table;
 - Repair implements the stock high-confidence `structure` / `mechanical`, ground/air, Friend, Ancient/Non-Ancient subset, but complete generic target-mask semantics and destructible Repair remain; destructibles need their own repair-time/cost data path rather than being treated as `UnitBalance` targets;
 - Auto Repair uses the same expanded validator and can choose allied completed structures or authored damaged mechanical units. Canonical numeric orders `repair=852024`, `repairon=852025`, and `repairoff=852026` are present in the order table for the `...OrderById` natives; broader generic autocast policies remain future work. The command-card transport uses the normalized multi-selection `autocast <rawcode>` command;
 - the per-player technology table is intentionally bounded at `MAX_PLAYER_TECH_STATE`; exhaustion is reported as a warning and does not overwrite an existing entry;
