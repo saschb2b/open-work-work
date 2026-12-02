@@ -458,6 +458,7 @@ static void CL_MapSiteRunGet(uint32_t id) {
     FOR_LOOP(i, ms.count)
         if (ms.rows[i].map.id == id) m = ms.rows[i].map, fresh = ms.rows[i].fetched && SDL_GetTicks() - ms.rows[i].fetched < MS_TOKEN_S * 1000u;
     SDL_UnlockMutex(ms.lock);
+    if (!m.id) snprintf(err, sizeof(err), "the map is no longer in the list");
     ok = m.id && (fresh || CL_MapSiteRunDetail(id, &m, err, sizeof(err)));
     if (ok && m.bytes > MS_MAP_MAX) ok = (snprintf(err, sizeof(err), "%s is larger than %u MB", m.size, MS_MAP_MAX >> 20), false);
     if (ok && (!MS_MapPath(&m, false, path, sizeof(path)) || !CL_MapSiteHomePath(file, path)))
@@ -557,7 +558,8 @@ static void CL_MapSiteSearch_f(void) {
         MS_SAY("mapsite: %s", ms.status);
         return;
     }
-    for (; i + 1 < Cmd_Argc() && Cmd_Argv(i)[0] == '-'; i += 2)
+    /* only the two options are options: a map name may start with '-' ("-=Hero Siege=-") */
+    for (; i + 1 < Cmd_Argc() && (!strcmp(Cmd_Argv(i), "-sort") || !strcmp(Cmd_Argv(i), "-players")); i += 2)
         if (!strcmp(Cmd_Argv(i), "-players")) q.players = (uint32_t)MIN(atoi(Cmd_Argv(i + 1)) > 0 ? atoi(Cmd_Argv(i + 1)) : 0, 24);
         else FOR_LOOP(s, MS_SORT_COUNT)
             if (!strcmp(Cmd_Argv(i), "-sort") && !strcmp(Cmd_Argv(i + 1), sorts[s])) q.sort = (mapSiteSort_t)s;

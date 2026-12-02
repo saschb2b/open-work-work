@@ -244,10 +244,13 @@ static void MapBrowser_ShowRow(void) {
     MapBrowser_Text(mb.value[2], have ? text : NULL);
 }
 
-/* The client's rows into the list, keeping the selected map selected. */
+/* The client's rows into the list, keeping the selected map selected and the list where the player scrolled it:
+ * a map's page arriving rebuilds the list too. */
 static void MapBrowser_FillList(void) {
-    uint32_t const keep = mb.row.id, generation = mb.list.generation + 1;
+    uint32_t const keep = mb.row.id, generation = mb.list.generation + 1, scroll = mb.list.scroll;
+    float const visual = mb.list.visualScroll;
     uint32_t selected = 0;
+    bool kept = false;
     menuMapSiteRow_t r;
     memset(&mb.list, 0, sizeof(mb.list));
     mb.list.generation = generation;
@@ -257,11 +260,11 @@ static void MapBrowser_FillList(void) {
         snprintf(item->path, sizeof(item->path), "%s", r.path);
         item->players = MIN(r.players, 24);
         item->kind = UI_MAP_ITEM_MAP;
-        if (r.id == keep) selected = i;
+        if (keep && r.id == keep) selected = i, kept = true;
     }
     mb.list.selected = selected;
-    mb.list.scroll = selected >= MB_VISIBLE_ROWS ? selected - MB_VISIBLE_ROWS + 1 : 0;
-    mb.list.visualScroll = (float)mb.list.scroll;
+    mb.list.scroll = kept && scroll < mb.list.count ? scroll : selected >= MB_VISIBLE_ROWS ? selected - MB_VISIBLE_ROWS + 1 : 0;
+    mb.list.visualScroll = kept && scroll < mb.list.count ? visual : (float)mb.list.scroll;
 }
 
 /* The buttons and the info line follow the state: Download, or Use Map when the map is on disk. */
