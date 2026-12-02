@@ -45,7 +45,7 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | `Open-Work-Work-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
 | `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/`, `share/`, the bundled FFmpeg media libraries and their notices in `licenses/`. ustar format, which the game's updater unpacks |
 | `open-work-work-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
-| `update.json` | The version, tag, network protocol, and each update file's name, size and SHA-256 ([format](updates.md#the-releases-updatejson)) |
+| `update.json` | The version, tag, network protocol, each update file's name, size and SHA-256, and the launcher's What's New from the notes page ([format](updates.md#the-releases-updatejson)) |
 | `SHA256SUMS.txt` | `sha256sum` lines for the four files above and `update.json`, for `sha256sum -c` |
 
 The archives' names follow Cyberworld Endless's `<project>-<os>-<arch>` scheme; the downloads are named for players.

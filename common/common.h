@@ -205,6 +205,7 @@ BOMStatus PF_TextRemoveBom(string_t buffer);
 
 void Com_Quit(void);
 void Sys_Quit(void);
+void Sys_OpenURL(cstring_t url);
 #ifdef __EMSCRIPTEN__
 void Sys_UpdateLoadingPresentation(bool active, float progress, bool loading_screen_submitted);
 #else
@@ -292,8 +293,14 @@ typedef struct {
 void FS_SetSheetHost(sheetHost_t const *host);
 
 void CL_Init(void);
-void CL_FirstRunSetupMounted(void); /* after FS_AddDataDirectory, when the setup ran */
-bool CL_FirstRunSetup(string_t out, size_t out_size, bool *tft, cstring_t problem);
+/* What the launcher (client/cl_launcher.c, docs/first-run-setup.md) asks common/main.c to do next. */
+typedef enum {
+    LAUNCH_PLAY,   /* mount data (and fs_expansion's edition) and go on into the game */
+    LAUNCH_EDITOR, /* start the editor (docs/editor.md); only offered when its module is present */
+    LAUNCH_QUIT,   /* Quit, the window closed, or the updater's Restart */
+} launchResult_t;
+launchResult_t CL_Launcher(int argc, cstring_t *argv);
+void CL_LauncherMounted(void); /* after FS_AddDataDirectory */
 void Com_RunCommandFile(void);
 void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);

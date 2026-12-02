@@ -331,8 +331,13 @@ static unsigned short Sys_GamePort(void) {
 }
 
 void Sys_Quit(void) {
-    CL_UpdateRelaunchIfAsked(); /* the updater's Restart now: returns only when the game could not start again */
+    CL_UpdateRelaunchIfAsked(); /* the updater's Restart: returns only when the game could not start again */
     Sys_Exit(0);
+}
+
+/* A web page in the system's browser (the launcher's release notes); a failure is logged, the game goes on. */
+void Sys_OpenURL(cstring_t url) {
+    if (SDL_OpenURL(url)) fprintf(stderr, "Sys_OpenURL: cannot open %s: %s\n", url, SDL_GetError());
 }
 
 /* Read a line from stdin for dedicated server console input.
@@ -766,46 +771,20 @@ int main(int argc, string_t argv[]) {
     }
 #endif
 #if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
-    /* First-run setup (docs/first-run-setup.md): no terminal needed. It opens when no usable Warcraft III folder is
-     * stored yet, when the stored one moved, or on -setup. A dedicated server never shows UI. */
-    bool setup_ran = false;
-    {
-        bool force_setup = false, edition_given = false, data_given = false;
-        wc3Data_t probe;
-        char problem[MAX_PATHLEN + 96] = "";
-        bool usable;
-
-        for (int i = 1; i < argc; i++) {
-            if (!strcmp(argv[i], "-setup")) force_setup = true;
-            if (!strcmp(argv[i], "-tft") || !strcmp(argv[i], "-roc")) edition_given = true;
-            if (!strcmp(argv[i], "-data") || !strncmp(argv[i], "-data=", 6)) data_given = true;
-        }
-        usable = data_dir && *data_dir && WC3Data_Probe(data_dir, &probe);
-        if (data_dir && *data_dir && !usable) {
-            if (probe.reforged)
-                snprintf(problem, sizeof(problem), "%s holds Warcraft III: Reforged. Choose the classic game files "
-                         "(the folder with War3.mpq).", data_dir);
-            else
-                snprintf(problem, sizeof(problem), "Your Warcraft III files are no longer in %s. Choose the folder "
-                         "again.", data_dir);
-        }
-        if ((!usable || force_setup) && !Cvar_Integer("dedicated", 0)) {
-            PATHSTR chosen;
-            bool tft = false;
-            if (!CL_FirstRunSetup(chosen, sizeof(chosen), &tft, problem)) {
-                fprintf(stderr, "First-run setup closed without a Warcraft III folder.\n");
-                return 0;
-            }
-            Cvar_Set("data", chosen);
-            data_dir = Cvar_String("data", "");
-            setup_ran = true;
-            if (!edition_given) Cvar_Set("fs_expansion", tft ? "1" : "0");
-            Cmd_ExecuteString("writeconfig"); /* remember the folder even if this session ends abruptly */
-        } else if (usable && !edition_given && !data_given && probe.tft) {
-            /* Started without arguments (launcher, double-click): play The Frozen Throne when it is there. */
-            Cvar_Set("fs_expansion", "1");
-        }
+    /* The launcher (docs/first-run-setup.md): the install, the edition, Play, updates and news, at every start that
+     * does not go straight into the game. It sets data and fs_expansion; a dedicated server never shows it. */
+    switch (CL_Launcher(argc, (cstring_t *)argv)) {
+    case LAUNCH_PLAY:
+        break;
+    case LAUNCH_EDITOR: /* TODO: the editor shell (docs/editor.md, M1) starts here once libeditor exists */
+        fprintf(stderr, "The editor is not part of this build yet.\n");
+        Sys_Quit();
+        break;
+    case LAUNCH_QUIT:
+        Sys_Quit(); /* the launcher's Restart starts the updated game again from here */
+        break;
     }
+    data_dir = Cvar_String("data", "");
 #endif
     if (data_dir && *data_dir) {
         if (!FS_AddDataDirectory(data_dir)) {
@@ -829,7 +808,7 @@ int main(int argc, string_t argv[]) {
     /* After the data folders: <home>/Maps holds the user's own maps and those received from LAN hosts. */
     FS_AddUserMapsDirectory();
 #if !defined(__EMSCRIPTEN__) && !(defined(__APPLE__) && (TARGET_OS_IPHONE || TARGET_IPHONE_SIMULATOR)) && !defined(__ANDROID__)
-    if (setup_ran) CL_FirstRunSetupMounted();
+    CL_LauncherMounted();
 #endif
 
     if (!data) {

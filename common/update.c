@@ -198,6 +198,97 @@ void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size) {
     snprintf(out, size, UPD_RELEASES "/download/%s/%s", manifest->tag, manifest->name);
 }
 
+/* The release's notes page, from its tag as the download's address is: update.json's "notes" is not followed. */
+void UPD_NotesUrl(cstring_t tag, string_t out, size_t size) { snprintf(out, size, UPD_RELEASES "/tag/%s", tag); }
+
+/* Four hex digits at p, or -1. */
+static long upd_hex4(char const *p, char const *e) {
+    char text[5] = "";
+    if (e - p < 4) return -1;
+    memcpy(text, p, 4);
+    FOR_LOOP(i, 4)
+        if (!isxdigit((unsigned char)text[i])) return -1;
+    return strtol(text, NULL, 16);
+}
+
+/* A code point as UTF-8 into out; returns its length. */
+static uint32_t upd_utf8(uint32_t c, char *out) {
+    static uint8_t const lead[] = { 0, 0, 0xC0, 0xE0, 0xF0 };
+    uint32_t const len = c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    for (uint32_t i = len - 1; i > 0; i--, c >>= 6) out[i] = (char)(0x80 | (c & 0x3F));
+    out[0] = (char)(lead[len] | c);
+    return len;
+}
+
+/* A JSON string with its escapes decoded into UTF-8 text, for news shown to the player. \b \f \n \r \t become
+ * spaces (a line of news is one paragraph); a raw control character or a broken escape fails. Text longer than out
+ * is cut at a character's boundary. */
+static bool upd_json_string(updSpan_t v, string_t out, size_t size) {
+    static char const simple[] = "\"\"\\\\//b f n r t "; /* the escape's letter, then the character it stands for */
+    char const *p = v.p + 1, *e = v.p + v.n - 1, *esc;
+    char utf[4];
+    size_t n = 0;
+    long c, lo;
+    if (v.n < 2 || v.p[0] != '"' || !size) return false;
+    while (p < e) {
+        uint32_t len = 1;
+        if ((c = (unsigned char)*p++) < 0x20) return false;
+        if (c != '\\') utf[0] = (char)c;
+        else if (p >= e) return false;
+        else if (*p != 'u') {
+            if (!*p || !(esc = strchr(simple, *p++)) || (esc - simple) % 2) return false;
+            utf[0] = esc[1];
+        } else {
+            if ((c = upd_hex4(p + 1, e)) < 0 || (c >= 0xDC00 && c < 0xE000)) return false;
+            p += 5;
+            if (c >= 0xD800 && c < 0xDC00) { /* a surrogate pair: its low half follows as \uDCxx..\uDFxx */
+                if (e - p < 6 || p[0] != '\\' || p[1] != 'u' || (lo = upd_hex4(p + 2, e)) < 0xDC00 || lo >= 0xE000)
+                    return false;
+                c = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00), p += 6;
+            }
+            if (!c) return false;
+            len = upd_utf8((uint32_t)c, utf);
+        }
+        if (n + len < size) memcpy(out + n, utf, len), n += len;
+        else size = n + 1; /* full: nothing after this character fits either */
+    }
+    /* a raw multi-byte character cut by the size: drop its first bytes */
+    for (size_t k = n; k > 0 && n - k < 4; k--) {
+        uint8_t const b = (uint8_t)out[k - 1];
+        if ((b & 0xC0) == 0x80) continue;
+        if (b >= 0xC0 && n - (k - 1) < (b >= 0xF0 ? 4u : b >= 0xE0 ? 3u : 2u)) n = k - 1;
+        break;
+    }
+    out[n] = '\0';
+    return true;
+}
+
+/* update.json's news (tools/update_manifest.py): its "tag" and, from 0.3.0's on, "title" (a string) and "entries"
+ * (an array of strings), each optional. A title or entry update.json breaks fails the whole news, so the launcher
+ * says it could not be read instead of showing part of it; entries past UPD_NEWS_ENTRIES are not kept. */
+bool UPD_ParseNews(char const *json, size_t len, updNews_t *out) {
+    updSpan_t const root = { json, len };
+    updSpan_t v, list;
+    updVersion_t version;
+    char const *p, *e, *end;
+    *out = (updNews_t){ 0 };
+    if (!upd_json_text(root, "tag", out->tag, sizeof(out->tag)) || out->tag[0] != 'v' ||
+        !UPD_ParseVersion(out->tag + 1, &version))
+        return false;
+    if (upd_json_member(root, "title", &v) && !upd_json_string(v, out->title, sizeof(out->title))) return false;
+    if (!upd_json_member(root, "entries", &list)) return true;
+    if (list.p[0] != '[') return false;
+    e = list.p + list.n - 1;
+    for (p = upd_json_ws(list.p + 1, e); p < e; p = upd_json_ws(p, e)) {
+        if (!(end = upd_json_skip(p, e)) || out->num_entries == UPD_NEWS_ENTRIES) break;
+        if (!upd_json_string((updSpan_t){ p, (size_t)(end - p) }, out->entries[out->num_entries], UPD_NEWS_TEXT))
+            return false;
+        out->num_entries += out->entries[out->num_entries][0] != '\0';
+        if ((p = upd_json_ws(end, e)) < e && *p++ != ',') return false;
+    }
+    return true;
+}
+
 /* update.json's key for this copy: the AppImage's when it runs from one (appimage: its file, or NULL), else the
  * platform's archive. */
 cstring_t UPD_PlatformKey(cstring_t appimage) {

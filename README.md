@@ -23,7 +23,7 @@ The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Wo
 | | Warcraft III 1.29.2 | Open Work Work |
 |---|---|---|
 | Platforms | Windows, macOS | Linux, Windows, Steam Deck and other Linux handhelds |
-| First start | Installer | Finds your Warcraft III files by itself (Battle.net, Wine and Proton prefixes, SD cards) in Warcraft III's own menu look ([first-run setup](docs/first-run-setup.md)) |
+| First start | Installer | Finds your Warcraft III files by itself (Battle.net, Wine and Proton prefixes, SD cards); a launcher in Warcraft III's own menu look opens every start with the edition, Play, updates and the latest release's news ([the launcher](docs/first-run-setup.md)) |
 | Input | Mouse and keyboard | Mouse, keyboard or controller; Steam Deck Game Mode needs no keyboard |
 | Campaigns and skirmish | Complete | Both campaigns load and play. Computer AI, pathfinding, some abilities and effects behave differently ([what differs](docs/games/warcraft-3/progress-report.md)) |
 | Custom maps | Maps up to 1.29 | The same, plus maps saved by the Reforged World Editor, played on 1.29.2 data. Reforged-only units, abilities and frame UI are missing ([Reforged maps](docs/games/warcraft-3/reforged-maps.md)) |
@@ -33,7 +33,7 @@ The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Wo
 | Long spawn maps (Footmen Frenzy, Line Tower Wars) | Slow down over the game as leaks and units pile up | The limits that stopped long games (record pools, timers, triggers, leaked effects) are gone; thousands of units stay playable ([long spawn games](docs/games/warcraft-3/long-spawn-games.md)) |
 | CPU use | One core | The host runs the simulation and the drawing on separate cores ([threads](docs/architecture/threads.md)) |
 | Internet play | Battle.net | Not in the releases; LAN only |
-| Updates | Battle.net patcher | The game offers new releases in the main menu and checks them against their SHA-256 ([updates](docs/updates.md)) |
+| Updates | Battle.net patcher | The launcher offers new releases and checks them against their SHA-256 ([updates](docs/updates.md)) |
 | Map editor | World Editor | None; maps made with Blizzard's World Editor play |
 
 ## What you need
@@ -56,8 +56,9 @@ Download one file from the [releases page](https://github.com/saschb2b/open-work
 Both update themselves when a new release is out. Each file's SHA-256 is in `SHA256SUMS.txt`; the `.zip` and
 `.tar.gz` are the same game for copies unpacked from them.
 
-The first start finds your Warcraft III files and remembers the folder; `-setup` chooses another one. The Frozen
-Throne starts when its files are there; `-roc` starts Reign of Chaos.
+Every start opens the launcher: your Warcraft III files (found by itself on the first start, **Change** for another
+folder), Reign of Chaos or The Frozen Throne, **Play**, updates and what the newest release brings. Its settings can
+start the game directly instead; `-play` does the same once, and `-launcher` brings the page back.
 
 ## Build it
 
@@ -77,7 +78,7 @@ build/bin/openwarcraft3
 ## Playing
 
 Settings live in `~/.local/share/warcraft-3/` (`%APPDATA%\warcraft-3\` on Windows), and maps you add go in its `Maps`
-folder. LAN games need every player on the same release; the update box says when yours cannot play with theirs.
+folder. LAN games need every player on the same release; the launcher says when yours cannot play with theirs.
 Command-line options and cvars are listed in [docs/architecture/runtime.md](docs/architecture/runtime.md).
 
 ## Contributing

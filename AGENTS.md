@@ -42,7 +42,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Network messages, protocol versions, LAN | [docs/architecture/network.md](docs/architecture/network.md) |
 | Cvars, paths, config files, startup order | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | State both the server thread and the client touch, the main loop | [docs/architecture/threads.md](docs/architecture/threads.md) |
-| First start, finding the game files, the setup screen | [docs/first-run-setup.md](docs/first-run-setup.md) |
+| The launcher at every start, finding the game files | [docs/first-run-setup.md](docs/first-run-setup.md) |
 | The in-game map browser, epicwar.com, downloaded map folders and duplicates | [docs/map-browser.md](docs/map-browser.md) |
 | Releases, their artifacts, the game's own updater, `OWW_VERSION` | [docs/releasing.md](docs/releasing.md), [docs/updates.md](docs/updates.md) |
 | Server-authored UI, FDF, menus | [docs/architecture/ui-system.md](docs/architecture/ui-system.md), [docs/ui-authoring.md](docs/ui-authoring.md) |

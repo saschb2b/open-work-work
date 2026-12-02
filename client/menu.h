@@ -46,28 +46,6 @@ typedef struct {
     bool rejoin;                /* running, and this player holds a token for it (client/cl_rejoin.c) */
 } menuLanGame_t;
 
-/* The game's own updates as the main menu shows them (client/cl_update.c, docs/updates.md). */
-typedef enum {
-    MENU_UPDATE_NONE,        /* no newer release known, or updates are off */
-    MENU_UPDATE_AVAILABLE,   /* a newer release: offer it */
-    MENU_UPDATE_DOWNLOADING, /* fetching and unpacking it; percent */
-    MENU_UPDATE_READY,       /* unpacked: it goes in at the next start */
-    MENU_UPDATE_FAILED,      /* the download, or this start's install, failed; error says why */
-} menuUpdateState_t;
-
-typedef struct {
-    menuUpdateState_t state;
-    uint32_t serial;      /* changes with each new state: the menu shows each state's box once */
-    uint32_t percent;     /* of the download */
-    bool can_install;     /* this copy can replace its own files; why_not says why not */
-    bool can_retry;       /* a failed update can be tried again (the release is known) */
-    bool lan_differs;     /* the release's network protocol is not this build's: no LAN games between them */
-    char version[32];     /* the release's X.Y.Z */
-    char current[32];     /* this build's version */
-    char error[160];
-    char why_not[96];
-} menuUpdate_t;
-
 /* One map of the map browser's list (client/cl_mapsite.c, docs/map-browser.md): the site's row, its own page once
  * fetched (detailed), and whether this exact file is on disk. */
 typedef struct {
@@ -171,7 +149,6 @@ typedef struct {
     /* Full-screen pre-rendered movie playback. Returns false when unsupported or unavailable. */
     bool (*PlayMovie)(cstring_t path);
     void (*SavePath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve a game-owned save below the user save directory. */
-    void (*UpdateStatus)(menuUpdate_t *out); /* The game's own updates, for the main menu's box. */
     void (*MapSiteStatus)(menuMapSite_t *out);                 /* The map browser (docs/map-browser.md). */
     bool (*MapSiteRow)(uint32_t index, menuMapSiteRow_t *out); /* One of its rows; false past the end. */
 } menuImport_t;

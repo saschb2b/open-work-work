@@ -83,9 +83,6 @@ static void test_glue_tick(uint32_t msec);
 
 static void test_play_music(cstring_t playlist) { (void)playlist; }
 static void test_stop_music(void) {}
-/* The client's update state as the main menu reads it (menuImport_t.UpdateStatus). */
-static menuUpdate_t test_update;
-static void test_update_status(menuUpdate_t *out) { *out = test_update; }
 
 /* Host boundaries only: tests link the real command buffer, tokenizer, registration, and cvars. */
 void Key_Init(void) {}
@@ -112,7 +109,6 @@ static void test_command_imports(void) {
     mi.PlayMusic = test_play_music;
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
-    mi.UpdateStatus = test_update_status;
 }
 
 static int fake_image_index(cstring_t name) {
@@ -640,7 +636,6 @@ static void load_ui_files(cstring_t const *file_names, size_t count) {
 
     UI_ClearTemplates();
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.FS_ReadFile = test_fs_read_file;
     mi.FS_FreeFile = test_fs_free_file;
     mi.MemAlloc = test_ui_mem_alloc;
@@ -2637,81 +2632,6 @@ TEST(menu_fdf, main_menu_quit_dialog_commands_quit) {
     mi = saved;
 }
 
-/* The game's own updates: each new state's box shows once over the main menu, its buttons run the client's
- * update commands, the download's percent follows, and a copy that cannot update itself only says where to get it. */
-TEST(menu_fdf, main_menu_update_box_follows_the_update_state) {
-    menuImport_t saved = mi;
-    frameDef_t *modal, *dialog, *text, *ok, *yes, *no;
-    test_glue_setup();
-    test_update = (menuUpdate_t){ .state = MENU_UPDATE_NONE, .serial = 0 };
-    Cmd_ExecuteString("menu_main");
-    test_glue_tick(1000); /* the box waits for the menu's slide-in to finish */
-    T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen && !M_IsTransitioning());
-    modal = UI_FindFrame("MainMenuQuitModal"); /* the main menu's one dialog */
-    dialog = modal ? UI_FindChildFrame(modal, "DialogWar3") : NULL;
-    if (!require_not_null(dialog)) { mi = saved; return; }
-    text = UI_FindChildFrame(dialog, "DialogText");
-    ok = UI_FindChildFrame(dialog, "DialogButtonOK");
-    yes = UI_FindChildFrame(dialog, "DialogButtonYes");
-    no = UI_FindChildFrame(dialog, "DialogButtonNo");
-    if (!require_not_null(text) || !require_not_null(ok) || !require_not_null(yes) || !require_not_null(no)) { mi = saved; return; }
-    mainMenuScreen.refresh(0);
-    T_ASSERT(modal->hidden); /* nothing known: no box */
-
-    test_update = (menuUpdate_t){ .state = MENU_UPDATE_AVAILABLE, .serial = 1, .can_install = true, .lan_differs = true,
-                                  .version = "0.2.0", .current = "0.1.0" };
-    mainMenuScreen.refresh(0);
-    T_ASSERT(!modal->hidden);
-    T_STREQ(text->Text, "Open Work Work 0.2.0 is out. You have 0.1.0, which cannot join its LAN games. Update now?");
-    T_STREQ(yes->OnClick, "update_install");
-    T_STREQ(no->OnClick, "menu_update_close");
-    Cmd_ExecuteString(no->OnClick); /* Later */
-    T_ASSERT(modal->hidden);
-    mainMenuScreen.refresh(0);
-    T_ASSERT(modal->hidden); /* the same state does not come back this session */
-
-    test_update.state = MENU_UPDATE_DOWNLOADING, test_update.serial = 2, test_update.percent = 7;
-    mainMenuScreen.refresh(0);
-    T_ASSERT(!modal->hidden);
-    T_STREQ(text->Text, "Downloading Open Work Work 0.2.0... 7%");
-    T_STREQ(ok->OnClick, "menu_update_close");
-    test_update.percent = 42;
-    mainMenuScreen.refresh(0);
-    T_STREQ(text->Text, "Downloading Open Work Work 0.2.0... 42%");
-
-    test_update.state = MENU_UPDATE_READY, test_update.serial = 3;
-    mainMenuScreen.refresh(0);
-    T_STREQ(text->Text, "Open Work Work 0.2.0 is ready. Restart now to finish the update?");
-    T_STREQ(yes->OnClick, "update_restart");
-
-    MainMenu_ShowQuitConfirm(); /* the quit question takes the update box's place */
-    T_STREQ(text->Text, "Do you want to Quit?");
-    test_update.state = MENU_UPDATE_FAILED, test_update.serial = 4, test_update.can_retry = true;
-    strlcpy(test_update.error, "release.zip does not match the release's SHA-256", sizeof(test_update.error));
-    mainMenuScreen.refresh(0);
-    T_STREQ(text->Text, "Do you want to Quit?"); /* waits while the quit question is up */
-    Cmd_ExecuteString("menu_update_close");
-    T_STREQ(text->Text, "Do you want to Quit?"); /* closes only an update box */
-    T_ASSERT(!modal->hidden);
-    Cmd_ExecuteString("menu_main");
-    test_glue_tick(1000);
-    mainMenuScreen.refresh(0);
-    T_ASSERT(!modal->hidden);
-    T_STREQ(text->Text, "The update failed: release.zip does not match the release's SHA-256. Try again?");
-    T_STREQ(yes->OnClick, "update_install");
-
-    test_update = (menuUpdate_t){ .state = MENU_UPDATE_AVAILABLE, .serial = 5, .version = "0.3.0", .current = "0.1.0",
-                                  .why_not = "Flatpak updates it" };
-    mainMenuScreen.refresh(0);
-    T_ASSERT(strstr(text->Text, "This copy cannot update itself (Flatpak updates it)") != NULL);
-    T_ASSERT(UI_FindChildFrame(dialog, "DialogButtonYesBackdrop")->hidden);
-    T_ASSERT(!UI_FindChildFrame(dialog, "DialogButtonOKBackdrop")->hidden);
-    test_update = (menuUpdate_t){ 0 };
-    Cmd_ExecuteString("menu_ingame");
-    UI_ResetGlueSceneModels();
-    mi = saved;
-}
-
 TEST(menu_fdf, main_menu_realm_select_uses_realm_panel_anim) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",
@@ -2812,7 +2732,6 @@ TEST(menu_fdf, initial_glue_panel_finishes_birth_before_opening_screen) {
 
     reset_ui_state();
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.GetRenderer = test_get_renderer;
     UI_ResetGlueSceneModels();
 
@@ -2833,7 +2752,6 @@ TEST(menu_fdf, options_glue_panel_tab_state_during_birth_and_idle) {
 
     reset_ui_state();
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.GetRenderer = test_get_renderer;
     UI_ResetGlueSceneModels();
 
@@ -2875,7 +2793,6 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
 
     reset_ui_state();
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.GetRenderer = test_get_renderer;
     UI_ResetGlueSceneModels();
 
@@ -4312,7 +4229,6 @@ TEST(menu_fdf, utf16le_fdf_is_parsed_correctly) {
         "}\n";
 
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.FS_ReadFile = utf16le_fs_read;
     mi.FS_FreeFile = utf16le_fs_free;
     mi.MemAlloc = test_ui_mem_alloc;
@@ -4517,7 +4433,6 @@ TEST(menu_fdf, map_strings_survive_mangled_bom) {
     char out[64];
 
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.MemAlloc = test_ui_mem_alloc;
     mi.MemFree = test_ui_mem_free;
 
@@ -4557,7 +4472,6 @@ TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     menuImport_t saved = mi;
 
     memset(&mi, 0, sizeof(mi));
-    mi.UpdateStatus = test_update_status; /* a main menu left current refreshes with it */
     mi.MemAlloc = test_ui_mem_alloc;
     mi.MemFree = test_ui_mem_free;
     UI_ClearWorldEditStrings();

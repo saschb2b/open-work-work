@@ -29,25 +29,30 @@ def at_tag(text, tag):
     return re.sub(r'(\]\(|src="|href=")\.\./', lambda m: f"{m.group(1)}https://raw.githubusercontent.com/{REPO}/{tag}/docs/", text)
 
 
+def source(tag, root=ROOT):
+    """The tag's notes as written: ("page", the text of docs/releases/TAG.md without its front matter and "# Title"
+    line), else ("changelog", its CHANGELOG.md section), else None. tools/update_manifest.py takes the launcher's
+    What's New from it too."""
+    page = os.path.join(root, "docs", "releases", tag + ".md")
+    if os.path.exists(page):
+        with open(page, encoding="utf-8") as f:
+            text = re.sub(r"\A---\n.*?\n---\n", "", f.read(), flags=re.S)
+        # The page's own "# Title" line is the documentation site's; the release has its own title.
+        return "page", re.sub(r"\A\s*# [^\n]*\n", "", text).strip()
+    with open(os.path.join(root, "CHANGELOG.md"), encoding="utf-8") as f:
+        text = f.read()
+    m = re.search(r"^## " + re.escape(tag[1:]) + r"(?![\w.-]).*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    return ("changelog", m.group(1).strip()) if m and m.group(1).strip() else None
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     tag = sys.argv[1] if sys.argv[1].startswith("v") else "v" + sys.argv[1]
-    version = tag[1:]
-    page = os.path.join(ROOT, "docs", "releases", tag + ".md")
-    if os.path.exists(page):
-        with open(page, encoding="utf-8") as f:
-            text = re.sub(r"\A---\n.*?\n---\n", "", f.read(), flags=re.S)
-            # The page's own "# Title" line is the documentation site's; the release has its own title.
-            text = re.sub(r"\A\s*# [^\n]*\n", "", text)
-            print(at_tag(text.strip(), tag))
-        return
-    with open(os.path.join(ROOT, "CHANGELOG.md"), encoding="utf-8") as f:
-        text = f.read()
-    m = re.search(r"^## " + re.escape(version) + r"(?![\w.-]).*?\n(.*?)(?=^## |\Z)", text, re.M | re.S)
-    if not m or not m.group(1).strip():
-        sys.exit(f"CHANGELOG.md has no section for {version}")
-    print(m.group(1).strip())
+    found = source(tag)
+    if not found:
+        sys.exit(f"CHANGELOG.md has no section for {tag[1:]}")
+    print(at_tag(found[1], tag) if found[0] == "page" else found[1])
 
 
 if __name__ == "__main__":
