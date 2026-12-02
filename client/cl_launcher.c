@@ -352,7 +352,8 @@ static void CL_LauncherDrawNews(float W, float nw) {
     CL_SetupPanel(&panel, PANEL_DIALOG);
     y += CL_SetupText(&(setupText_t){ look.title, "What's New", x, y, w, SETUP_YELLOW, FONT_JUSTIFYLEFT }) + 0.01f;
     if (CL_UpdateNews(&news)) {
-        snprintf(line, sizeof(line), "Open Work Work %s", news.tag + 1);
+        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
+        snprintf(line, sizeof(line), "Open Work Work %.30s", news.tag + 1);
         y += CL_SetupText(&(setupText_t){ look.heading, line, x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT }) + 0.005f;
         if (news.title[0])
             y += CL_SetupText(&(setupText_t){ look.body, news.title, x, y, w, SETUP_YELLOW, FONT_JUSTIFYLEFT, true }) + 0.014f;
