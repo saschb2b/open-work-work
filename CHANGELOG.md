@@ -6,6 +6,14 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Protected custom maps open.** Map makers scramble their maps with protectors that Warcraft III does not mind,
+  and Open Work Work refused them. Castle Fight v1.14b from epicwar.com is one: it now shows its name, players,
+  description and preview in the map list, and plays. Such maps are now read the way Warcraft III reads them: the
+  header fields Warcraft III ignores are ignored, each table is read only as far as the file goes, decoy entries that
+  hide each file are skipped, and a file's stored compressed size is no longer trusted. One log line says what was
+  read past.
+- **The LAN map list no longer reads the selected map from disk on every frame.** It looked up the map's preview 30
+  times a second; now it does so when the selection changes.
 - **Tomes work as in the original.** A Tome of Strength, Agility or Intelligence raised the Hero's attribute only
   until the Hero's next level, when the point was gone again. It now stays through level-ups, saved games and Heroes
   carried to the next campaign map. A Hero with a full inventory can buy tomes and other items that are used when

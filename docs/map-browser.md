@@ -136,3 +136,6 @@ The screen runs these same commands; `menu_map_browser` opens it.
 - A second site (wc3maps.com) and author search.
 - Map names outside ASCII draw as boxes: Warcraft III's font lacks those letters.
 - Steam Deck Game Mode with a controller only, and the Windows build's WinHTTP against the site, were not run.
+- Protected maps whose MPQ header is found only past the first 1 KB, or behind a fake header smaller than 32 bytes,
+  still fail. Maps with junk header fields, oversized tables, decoy entries or junk sizes, such as Castle Fight
+  v1.14b, open: see [protected maps](fs-loading-architecture.md#protected-maps).

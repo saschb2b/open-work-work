@@ -4462,6 +4462,34 @@ TEST(menu_fdf, sidecar_map_files_are_not_listed) {
     mi = saved;
 }
 
+/* The LAN screens refresh every frame. Finding the selected map's preview reads the whole map file, so it happens
+ * when the selection changes, not on every refresh: it read the map 30 times a second, and a protected map logged
+ * what its MPQ header carries each time. */
+TEST(menu_fdf, lan_create_reads_selected_map_once) {
+    menuImport_t saved = mi;
+    uint32_t reads;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_refresh");
+    Cmd_ExecuteString("menu_lan_select 1"); /* the folders are FrozenThrone and Melee */
+    Cmd_ExecuteString("menu_lan_open");
+    Cmd_ExecuteString("menu_lan_select 1"); /* row 0 is "[..]" */
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Melee\\TwinRivers.w3m");
+    reads = map_reads;
+    T_ASSERT(reads > 0);
+    for (int i = 0; i < 30; i++)
+        test_glue_tick(16);
+    T_EQ(map_reads, reads);
+    Cmd_ExecuteString("menu_lan_refresh"); /* a refresh rescans the maps and finds the preview again */
+    T_ASSERT(map_reads > reads);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* Localized Blizzard maps start their war3map.wts with the UTF-8 BOM re-encoded through CP1250, which hid
  * STRING 0 (the map name) and left the raw TRIGSTR_000 in the list. */
 TEST(menu_fdf, map_strings_survive_mangled_bom) {
