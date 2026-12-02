@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 
 #include "test.h"
 
@@ -3788,4 +3789,199 @@ TEST(server_net, external_step_budget_uses_server_clock_and_stops_at_terminal_st
     T_EQ(test_external_completed, 3);
     T_EQ(sv.time, 8 * FRAMETIME);
     svs.initialized = false;
+}
+
+/* =========================================================================
+ * LAN map transfer. One process is host and joiner: the hook queues every out-of-band datagram, and the test hands
+ * it to the other machine's real entry point (SV_ConnectionlessPacket, CL_MapTransferPacket). Each machine reads and
+ * writes files only in its own folder (test_client_stubs_set_fs_root).
+ * ========================================================================= */
+void test_client_stubs_set_fs_root(cstring_t root);
+
+#define XFER_SLOTS 64 // datagrams in flight; one burst of BZ_MAPXFER_BURST and the request that follows it
+#define XFER_DATAGRAM (4 + BZ_MAPXFER_HEADER + BZ_MAPXFER_CHUNK) // bytes; the out-of-band marker and a full mapdata
+#define XFER_BIG_MAP ((128u << 20) + 3 * BZ_MAPXFER_CHUNK + 7) // bytes; past the old 128 MiB limit; a short last piece
+#define XFER_BURST (BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK) // bytes one "getmap" request is answered with
+#define XFER_MAP "Maps\\Download\\Big Map.w3x" /* the host's map path, which the joiner stores the map under */
+
+static struct {
+    uint32_t head, count, delivered, other;   /* the queue; datagrams handed over; sequenced ones, not queued */
+    NETSOURCE src[XFER_SLOTS];
+    uint32_t size[XFER_SLOTS];
+    uint8_t data[XFER_SLOTS][XFER_DATAGRAM];
+    PATHSTR host, joiner;                     /* each machine's folder */
+    netadr_t host_adr, joiner_adr;
+} xfer;
+
+static void xfer_hook(NETSOURCE netsrc, int length, void const *data, netadr_t to) {
+    int32_t marker = 0;
+    (void)to;
+    if (length >= 4) memcpy(&marker, data, sizeof(marker));
+    if (marker != -1 || length > XFER_DATAGRAM || xfer.count == XFER_SLOTS) {
+        xfer.other++;
+        return;
+    }
+    uint32_t const i = (xfer.head + xfer.count++) % XFER_SLOTS;
+    xfer.src[i] = netsrc, xfer.size[i] = (uint32_t)length, memcpy(xfer.data[i], data, (size_t)length);
+}
+
+/* Hand every queued datagram to the other machine, in order, until none is left. */
+static void xfer_pump(void) {
+    static uint8_t copy[XFER_DATAGRAM];
+    while (xfer.count) {
+        uint32_t const i = xfer.head;
+        NETSOURCE const src = xfer.src[i];
+        sizeBuf_t msg = { .data = copy, .maxsize = sizeof(copy), .cursize = xfer.size[i] };
+        memcpy(copy, xfer.data[i], xfer.size[i]);
+        xfer.head = (xfer.head + 1) % XFER_SLOTS, xfer.count--, xfer.delivered++;
+        if (src == NS_CLIENT) test_client_stubs_set_fs_root(xfer.host), SV_ConnectionlessPacket(&xfer.joiner_adr, &msg);
+        else test_client_stubs_set_fs_root(xfer.joiner), (void)CL_MapTransferPacket(&xfer.host_adr, &msg);
+    }
+}
+
+/* <machine>/Maps/Download/Big Map.w3x<suffix> on disk. */
+static void xfer_file(cstring_t machine, cstring_t suffix, string_t out) {
+    snprintf(out, MAX_PATHLEN, "%s/Maps/Download/Big Map.w3x%s", machine, suffix);
+}
+
+/* The host's map: every byte depends on its offset, so a piece stored at the wrong place changes the CRC. */
+static uint32_t xfer_write_map(uint32_t size) {
+    static uint8_t block[65536];
+    PATHSTR path;
+    uint32_t crc = (uint32_t)crc32(0, NULL, 0);
+    FILE *f;
+    xfer_file(xfer.host, "", path);
+    T_NOT_NULL(f = fopen(path, "wb"));
+    for (uint32_t at = 0, n; f && at < size; at += n) {
+        n = MIN((uint32_t)sizeof(block), size - at);
+        FOR_LOOP(i, n) block[i] = (uint8_t)(((at + i) * 2654435761u) >> 24);
+        T_EQ(fwrite(block, 1, n, f), n);
+        crc = (uint32_t)crc32(crc, block, n);
+    }
+    if (f) fclose(f);
+    return crc;
+}
+
+/* A host lobby on XFER_MAP with the joiner connected through the real connect path; the hook is in place and each
+ * machine has an empty Maps/Download. Returns the client_t the host keeps for the joiner. */
+static client_t *xfer_begin(void) {
+    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
+    static mapInfo_t info;
+    static char const connect[] = "\xff\xff\xff\xff" "connect " BZ_XSTR(BZ_PROTOCOL_VERSION);
+    uint8_t buf[sizeof(connect)];
+    sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf), .cursize = sizeof(connect) - 1 };
+    client_t *joiner = NULL;
+
+    memset(&xfer, 0, sizeof(xfer));
+    snprintf(xfer.host, sizeof(xfer.host), "%s", Test_TempPath("mapxfer-host"));
+    snprintf(xfer.joiner, sizeof(xfer.joiner), "%s", Test_TempPath("mapxfer-joiner"));
+    FOR_LOOP(i, 2) {
+        char dir[MAX_PATHLEN + 16];
+        cstring_t const machine = i ? xfer.joiner : xfer.host;
+        mkdir(machine, 0755);
+        snprintf(dir, sizeof(dir), "%s/Maps", machine), mkdir(dir, 0755);
+        snprintf(dir, sizeof(dir), "%s/Maps/Download", machine), mkdir(dir, 0755);
+    }
+    xfer.host_adr = (netadr_t){ .type = NA_IP, .ip = { 192, 168, 1, 10 }, .port = htons(6112) };
+    xfer.joiner_adr = (netadr_t){ .type = NA_IP, .ip = { 192, 168, 1, 11 }, .port = htons(6113) };
+    NET_Shutdown();
+    test_client_stubs_set_cvar("game_port", "28080");
+    reset_server_state(4);
+    memset(&info, 0, sizeof(info));
+    test_mapinfo = &info;
+    SV_StartLobby(XFER_MAP);
+    SV_LobbySetConfig(2, 2, "Test");
+    SV_LobbySetSlot(0, &slot);
+    slot.type = LOBBY_SLOT_OPEN, slot.map_player = 1, slot.race = kPlayerRaceOrc;
+    SV_LobbySetSlot(1, &slot);
+    NET_SetPacketHook(xfer_hook);
+    memcpy(buf, connect, sizeof(connect));
+    SV_ConnectionlessPacket(&xfer.joiner_adr, &msg);
+    FOR_LOOP(i, svs.num_clients)
+        if (svs.clients[i].state >= cs_connected &&
+            NET_CompareAdr(&svs.clients[i].netchan.remote_address, &xfer.joiner_adr))
+            joiner = &svs.clients[i];
+    CL_MapTransferReset();
+    cls.state = ca_connected;
+    cls.netchan.remote_address = xfer.host_adr;
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    return joiner;
+}
+
+static void xfer_end(void) {
+    PATHSTR path;
+    test_client_stubs_set_fs_root(xfer.joiner);
+    CL_MapTransferReset();
+    NET_SetPacketHook(NULL);
+    test_client_stubs_set_fs_root(NULL);
+    test_client_stubs_clear_cvars();
+    xfer_file(xfer.host, "", path), remove(path);
+    xfer_file(xfer.joiner, "", path), remove(path);
+    xfer_file(xfer.joiner, ".part", path), remove(path);
+    cls.state = ca_disconnected;
+    NET_Shutdown();
+}
+
+/* A joiner without the lobby map gets one larger than 128 MiB from the host: every byte in order, renamed into place,
+ * and the host accepts its copy. Both sides used to refuse anything over 128 MiB ("SV_MapTransfer: cannot serve",
+ * "the host cannot send"), which stopped a LAN game on a 177 MB map. */
+TEST(server_net, lan_map_transfer_sends_a_map_larger_than_128_mib) {
+    client_t *joiner = xfer_begin();
+    PATHSTR part;
+    fsStream_t got;
+    uint32_t crc, got_crc = 0;
+
+    T_NOT_NULL(joiner);
+    if (!joiner) {
+        xfer_end();
+        return;
+    }
+    crc = xfer_write_map(XFER_BIG_MAP);
+    test_client_stubs_set_fs_root(xfer.joiner);
+    CL_MapTransferLobby(XFER_MAP);
+    xfer_pump();
+    /* every burst answered one request and nothing came twice: the connect reply, the pieces and the requests */
+    T_EQ(xfer.delivered, 1 + (XFER_BIG_MAP + BZ_MAPXFER_CHUNK - 1) / BZ_MAPXFER_CHUNK +
+                         (XFER_BIG_MAP + XFER_BURST - 1) / XFER_BURST);
+    test_client_stubs_set_fs_root(xfer.joiner);
+    T_ASSERT(FS_OpenStream(XFER_MAP, &got));
+    T_EQ(got.size, XFER_BIG_MAP);
+    T_ASSERT(FS_CrcStream(&got, &got_crc));
+    T_EQ(got_crc, crc);
+    FS_CloseStream(&got);
+    xfer_file(xfer.joiner, ".part", part);
+    T_ASSERT(access(part, F_OK) != 0);
+    /* the joiner's progress and "mapready" go through the host's real command path, which takes this copy */
+    test_client_stubs_set_fs_root(xfer.host);
+    cls.netchan.message.readcount = 0;
+    SV_ParseClientMessage(&cls.netchan.message, joiner);
+    T_STREQ(joiner->map_ready_path, XFER_MAP);
+    T_EQ(joiner->map_percent, 100);
+    xfer_end();
+}
+
+/* A size no map has (past BZ_MAPXFER_MAX_SIZE) is garbage: the joiner stops before it writes a byte, and a piece
+ * after that is not taken either. */
+TEST(server_net, lan_map_transfer_refuses_a_size_no_map_has) {
+    client_t *joiner = xfer_begin();
+    uint8_t packet[XFER_DATAGRAM] = { 0xff, 0xff, 0xff, 0xff };
+    uint8_t *in = packet + 4 + BZ_MAPXFER_TAG_SIZE;
+    sizeBuf_t msg = { .data = packet, .maxsize = sizeof(packet), .cursize = 4 + BZ_MAPXFER_HEADER + 16 };
+    PATHSTR part;
+
+    T_NOT_NULL(joiner);
+    test_client_stubs_set_fs_root(xfer.joiner);
+    CL_MapTransferLobby(XFER_MAP);
+    T_EQ(xfer.count, 2u); /* the connect reply and the joiner's first "getmap" */
+    memcpy(packet + 4, BZ_MAPXFER_TAG, BZ_MAPXFER_TAG_SIZE);
+    FOR_LOOP(i, 4) in[i] = (uint8_t)((BZ_MAPXFER_MAX_SIZE + 1u) >> (8 * i)); /* size; CRC and offset stay 0 */
+    in[12] = 16;                                                              /* length */
+    T_ASSERT(CL_MapTransferPacket(&xfer.host_adr, &msg));
+    xfer_file(xfer.joiner, ".part", part);
+    T_ASSERT(access(part, F_OK) != 0);
+    in[3] = 0, in[2] = 0, in[1] = 0, in[0] = 64; /* a plausible 64-byte map now: no transfer is running to take it */
+    T_ASSERT(CL_MapTransferPacket(&xfer.host_adr, &msg));
+    T_ASSERT(access(part, F_OK) != 0);
+    T_EQ(cls.netchan.message.cursize, 0u); /* no "mapready" for a map that never came */
+    xfer_end();
 }

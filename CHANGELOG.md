@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Large custom maps download in the map browser and travel to LAN players.** The map browser no longer marks maps
+  over 128 MB *too large*: a 177 MB map downloads like any other. In a LAN lobby the host sends such a map to players
+  who lack it, writing it to disk piece by piece instead of holding it in memory. A joiner whose map path has a space,
+  as most maps from the map browser have, now counts as having the map, so the host's Start button comes on.
+
 ## 0.1.0 (2026-12-02)
 
 The first release. Every player in a LAN game needs this same release; the game offers newer ones itself.
