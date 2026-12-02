@@ -88,7 +88,9 @@ Tests that write files (saves, progress files, scratch homes) must use `Test_Tem
 `shared/test.h` instead of fixed `/tmp/...` or working-directory paths. It returns
 `$TMPDIR/openwarcraft3-tests-<pid>/name` and removes that directory tree at exit, so concurrent suites (several
 worktrees, or ROC/TFT engine runs) never share a file. Results come from a 32-entry ring; copy a path into a
-buffer if a test keeps more alive. Fixed paths caused intermittent `wc3_save.rejects_prior_save_versions` failures.
+buffer if a test keeps more alive. Fixed paths caused intermittent `wc3_save.rejects_prior_save_versions` failures,
+and a native Windows build reads `/tmp` as `\tmp` on the current drive: `test-mpq-compression`'s `/tmp/oww-mpq-*`
+templates failed in the Windows CI job (checkout on `D:`) while passing on machines that happen to have `C:\tmp`.
 
 ### Warcraft III Save/Load
 

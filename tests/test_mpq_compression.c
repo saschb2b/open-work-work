@@ -4,6 +4,16 @@
 #include <stdlib.h>
 #include <unistd.h>
 
+#define MPQ_TEMP_PATH_SIZE 512 // bytes; Test_TempPath's own limit (TEST_TEMP_PATH_SIZE in shared/test.c)
+
+/* A fresh scratch archive in this process's Test_TempPath directory. These tests used fixed /tmp/oww-mpq-* templates,
+ * which a native Windows build reads as \tmp on the current drive: CI checks out on D:, which has none, so every
+ * mkstemp failed there (it passed only on machines that happen to have C:\tmp). */
+static int MpqTempFile(char path[MPQ_TEMP_PATH_SIZE], char const *name) {
+    snprintf(path, MPQ_TEMP_PATH_SIZE, "%s", Test_TempPath(name));
+    return mkstemp(path);
+}
+
 /* Retail encrypts uncompressed files per sector too; partial reads must decrypt
  * from the sector's start, not restart the cipher at the requested byte. */
 TEST(mpq_compression, encrypted_raw_full_partial_and_seek_reads) {
@@ -14,10 +24,10 @@ TEST(mpq_compression, encrypted_raw_full_partial_and_seek_reads) {
         input[i] = (uint8_t)random;
     }
     for (unsigned variant = 0; variant < 4; variant++) {
-        char path[] = "/tmp/oww-mpq-encrypted-XXXXXX";
+        char path[MPQ_TEMP_PATH_SIZE];
         uint32_t header[8], block[4], key, read;
         handle_t archive, file;
-        int fd = mkstemp(path);
+        int fd = MpqTempFile(path, "mpq-encrypted-XXXXXX");
         T_ASSERT(fd >= 0); close(fd);
         T_ASSERT(SFileCreateArchive(path, 0, 16, &archive));
         T_ASSERT(SFileAddFileFromBuffer(archive, "image.blp", input, sizeof(input)));
@@ -61,12 +71,12 @@ TEST(mpq_compression, encrypted_raw_full_partial_and_seek_reads) {
 /* Our reader scans the whole table. Retail stops at the first free slot;
  * inspect the written table so a self-roundtrip cannot hide bad placement. */
 TEST(mpq_compression, writer_retail_hash_probe) {
-    char path[] = "/tmp/oww-mpq-hash-XXXXXX";
+    char path[MPQ_TEMP_PATH_SIZE];
     char const *names[] = {"war3map.j", "war3map.w3e", "war3map.w3i"};
     uint32_t header[8], *hashes, count, i;
     handle_t archive;
     FILE *fp;
-    int fd = mkstemp(path);
+    int fd = MpqTempFile(path, "mpq-hash-XXXXXX");
 
     T_ASSERT(fd >= 0);
     close(fd);
@@ -105,12 +115,12 @@ TEST(mpq_compression, writer_retail_hash_probe) {
 }
 
 TEST(mpq_compression, writer_retail_sector_layout) {
-    char path[] = "/tmp/oww-mpq-sectors-XXXXXX";
+    char path[MPQ_TEMP_PATH_SIZE];
     uint8_t input[9001], output[9001];
     uint32_t header[8], block[4], offsets[4], read;
     handle_t archive, file;
     FILE *fp;
-    int fd = mkstemp(path);
+    int fd = MpqTempFile(path, "mpq-sectors-XXXXXX");
 
     T_ASSERT(fd >= 0);
     close(fd);
@@ -173,13 +183,13 @@ static char const *const pm_names[] = { "war3map.w3i", "Scripts\\war3map.j" };
  * the junk map protectors write. data[0] compresses into sectors, data[1] is stored. */
 static uint8_t *ProtectedMap(uint8_t data[2][PM_FILE_SIZE], uint32_t *size)
 {
-    char path[] = "/tmp/oww-mpq-protected-XXXXXX";
+    char path[MPQ_TEMP_PATH_SIZE];
     uint32_t random = 0x9e3779b9;
     uint8_t *map = NULL;
     handle_t archive;
     FILE *fp;
     long len;
-    int fd = mkstemp(path);
+    int fd = MpqTempFile(path, "mpq-protected-XXXXXX");
 
     T_ASSERT(fd >= 0);
     close(fd);
@@ -209,10 +219,10 @@ static uint8_t *ProtectedMap(uint8_t data[2][PM_FILE_SIZE], uint32_t *size)
 /* Opens the map from memory (a map sent over LAN) and from a file (the map list), and reads both members back. */
 static bool ProtectedMapReads(uint8_t const *map, uint32_t size, uint8_t data[2][PM_FILE_SIZE])
 {
-    char path[] = "/tmp/oww-mpq-protected-XXXXXX";
+    char path[MPQ_TEMP_PATH_SIZE];
     uint8_t got[PM_FILE_SIZE];
     bool ok = true;
-    int fd = mkstemp(path);
+    int fd = MpqTempFile(path, "mpq-protected-XXXXXX");
 
     T_ASSERT(fd >= 0 && write(fd, map, size) == (ssize_t)size);
     close(fd);
