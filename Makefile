@@ -108,6 +108,12 @@ ifeq ($(OS),Windows_NT)
     LDFLAGS   := -L$(LIB_DIR)
 	LIBS      := -lmingw32 -mwindows -lSDL2main -lSDL2 -lm -lepoxy -lopengl32 -lgdi32 -lws2_32 -lole32 -luuid -lwinhttp
 	NET_LIBS  := -lws2_32
+    # Windows has no RPATH: the loader finds build/lib/*.dll only beside the .exe or on PATH. Put LIB_DIR first on
+    # PATH so every recipe (test binaries, fixture tools such as mpqtool, make run) starts without copying DLLs.
+    # Recursive makes inherit the exported PATH; the findstring guard keeps them from prepending it again.
+    ifeq ($(findstring $(abspath $(LIB_DIR)):,$(PATH)),)
+        export PATH := $(abspath $(LIB_DIR)):$(PATH)
+    endif
 else
     UNAME_S := $(shell uname -s)
     EXE_EXT :=
