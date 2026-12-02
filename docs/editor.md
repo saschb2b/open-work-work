@@ -7,7 +7,8 @@ was built, and the page loses "(plan)" when version 1 ships.
 ## Goal
 
 A map editor that runs natively on Linux, Windows and the Steam Deck, saves maps that play in Open Work Work and open
-in Blizzard's World Editor, and starts the map in the game in one step. Like the game, it reads the player's own
+in Blizzard's World Editor, and starts the map in the game in one step. It is not a second program to install: the
+game's launcher offers Play and Editor side by side. Like the game, it reads the player's own
 Warcraft III data at run time (`War3.mpq`, `War3x.mpq`: SLK tables, `TriggerData.txt`, `WorldEditStrings.txt`, models,
 textures); no Blizzard code or data is in the repository. It is not a recompilation of `World Editor.exe`, which already
 runs on Windows and under Wine.
@@ -43,10 +44,12 @@ or `wtg`/`wct` (GUI triggers); the editor needs readers for those too.
   document, which gives undo and redo. Saving writes each changed file and repacks the archive with its listfile.
 - **Versions stay.** A map keeps its own format versions (`w3i` 18 or 25, `w3e` 11, `doo` 8). A new map is a Frozen
   Throne `.w3x` in the 1.29.2 formats.
-- **Code and executable.** A new editor folder in `games/warcraft-3/` (and its row in AGENTS.md's layout table) builds
-  `build/bin/wc3edit` (the name is an open decision),
-  linking `librenderer`, `libsheet`, `libjass` and `libshared` the way `tools/maptool.c` does. The game's client,
-  server and game module are not linked: test-play starts `openwarcraft3 -data <data> +map <saved map>` as a new process.
+- **Code and module.** A new editor folder in `games/warcraft-3/` (and its row in AGENTS.md's layout table) builds
+  `libeditor`, a module like `libgame` and `libmenu`: `openwarcraft3` loads it and talks to it through one function
+  table (`editorExport_t`), as Quake 2 talks to `game.dll`. It uses `librenderer`, `libsheet`, `libjass` and `libshared`
+  the way `tools/maptool.c` does, and never the server or the game module: test-play starts
+  `openwarcraft3 -data <data> +map <saved map>` as a new process, so a crash in the game cannot cost unsaved edits.
+  There is no second executable and no second setup ([Starting it](#starting-it-one-launcher)).
 - **UI toolkit.** The game's UI draws Warcraft III's own FDF frames and has no tree views, property tables or text
   editors. The editor uses [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear): a single-header ANSI C
   immediate-mode toolkit with an SDL2 and OpenGL 3 backend, vendored under `vendor/nuklear/` like the other vendored
@@ -54,14 +57,46 @@ or `wtg`/`wct` (GUI triggers); the editor needs readers for those too.
 - **The viewport** is the game's renderer, as in `maptool`. Editing overlays (brush circle, selection boxes, region
   rectangles, the pathing view) are drawn by the editor on top, never by changing what the renderer reads from the game.
 
+## Starting it: one launcher
+
+Players and map makers start the same program the same way. The [first-run setup](first-run-setup.md)
+(`client/cl_setup.c`, run from `common/main.c` before any data is mounted) already finds the Warcraft III install,
+draws with that install's own menu art, works with mouse, keyboard and controller, and hands its renderer to the game.
+It grows into the launcher every start shows, laid out like the big studios' launchers: the structure (a game page, one
+large Play button, the tool's button beside it, an edition picker, a settings gear, news), never Blizzard's app or its
+branding.
+
+| Launcher part | Does | Built from |
+|---|---|---|
+| The install | The Warcraft III folder in use, with Change (today's install list, folder picker, drop, in-game browser) | the setup screen, as is |
+| Edition | Reign of Chaos or The Frozen Throne, remembered (today `-roc`/`-tft`) | `WC3Data_Probe`'s `tft` |
+| **Play** | Mounts the data and continues into the main menu in the same window | today's `CL_FirstRunSetup` hand-over |
+| **Editor** | Loads `libeditor` and continues into the editor in the same window; shown only when the module is present | new |
+| Update | "0.3.0 is ready" with Update, or the download's progress; Restart puts it in place | the updater's state (`CL_UpdateStatus`) moves here from the main menu's box |
+| What's new | The latest release's title and entries, with a link to the full notes | the release's `update.json` (`notes`) and `docs/releases/<tag>.md` |
+| Settings | Video mode, fullscreen, language of the notes, "start the game directly" | existing cvars |
+| Quit | | the setup screen, as is |
+
+- **Starting without it.** `-play` (and any `+map`, `+menu_*` or `-data` start, as today) skips the launcher;
+  `-editor [map]` opens the editor directly. The installer's Start menu gets "Open Work Work" (the launcher) and,
+  when the editor ships, "Open Work Work Editor" (`-editor`); a Steam Deck non-Steam-game entry can use `-play`.
+- **Steam Deck Game Mode** keeps the controller path the setup screen has. The Editor button stays hidden there: the
+  editor wants a mouse and keyboard, which Desktop Mode has.
+- **One window, one renderer.** As the setup screen does today, the launcher brings up the renderer once; Play and
+  Editor keep it, so neither starts a second window or loads the art twice.
+- **Size.** `cl_setup.c` is 925 lines against the 1000-line limit: the launcher page goes into its own `cl_launcher.c`,
+  and `cl_setup.c` keeps finding and choosing the install.
+- **Boundary.** The launcher is engine code and names no game rule; it shows what the editor module and the updater
+  report through their function tables.
+
 ## Milestones
 
 Each milestone ends with its tests in `make test` and a working editor build; later ones build on earlier ones.
 
 | | Work | Done when |
 |---|---|---|
-| M0 | Codecs: writers for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `wts`, `j`, `wpm`, `shd`, the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); readers and writers for `w3c`, `w3s`, `imp`, `mmp`; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical. Locally, a `wc3edit -roundtrip <map>` run over all retail and downloaded maps does the same, and a saved copy loads in `make test-wc3-map-launch` |
-| M1 | Editor shell: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | A map opened and saved without edits is identical to the original; test-play starts it in the game |
+| M0 | Codecs: writers for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `wts`, `j`, `wpm`, `shd`, the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); readers and writers for `w3c`, `w3s`, `imp`, `mmp`; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical. Locally, `maptool -roundtrip <map>` (a new mode of `tools/maptool.c`) run over all retail and downloaded maps does the same, and a saved copy loads in `make test-wc3-map-launch` |
+| M1 | The launcher (above): the setup screen becomes the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. Then the editor shell behind its Editor button: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, with mouse, keyboard and controller (tests through the real event path, as the setup screen's have); a map opened and saved without edits is identical to the original; test-play starts it in the game |
 | M2 | Terrain: raise, lower, smooth, plateau, noise; tile painting with the tileset's limit of 16 ground tiles; cliffs and ramps; water. Regenerates `wpm`, `shd`, the minimap (`war3mapMap.blp`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
 | M3 | Placement: palettes of doodads, destructables, units and items from the SLK tables; owner, facing, scale, variation; start locations; regions and cameras | Placed objects appear in the game where they were put; footprints block pathing as in the game |
 | M4 | Map properties (`w3i`: players, forces, size, tileset, loading screen, flags) and the Object Editor (every field of the SLK and profile tables, custom objects in `w3u` and friends) | A custom unit made in the editor plays in the game with its changed fields |
@@ -84,10 +119,12 @@ that map; the editor says so when such a map's script is changed.
 ## Decisions for the owner
 
 1. **UI toolkit:** Nuklear (C, recommended) or Dear ImGui (C++).
-2. **Name of the executable:** `wc3edit`, `openwarcraft3-editor` or another.
-3. **Shipping:** whether the editor goes into the releases' installer and AppImage from version 1, or stays a developer
-   build until the Trigger Editor exists.
-4. **Scope of version 1:** as above, or a smaller first cut (for example terrain and placement only).
+2. **The launcher at every start:** shown at every start (recommended, as the studios' launchers do, with "start the
+   game directly" in its settings), or only when the game cannot start by itself, as the setup screen is today.
+3. **Where the main menu's update box goes:** into the launcher only (recommended: one place for updates), or both.
+4. **Shipping:** whether `libeditor` goes into the releases' installer and AppImage from version 1 (the Editor button
+   then appears for everyone), or stays in developer builds until the Trigger Editor exists.
+5. **Scope of version 1:** as above, or a smaller first cut (for example terrain and placement only).
 
 ## Risks
 
