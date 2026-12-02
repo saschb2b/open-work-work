@@ -896,7 +896,8 @@ uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params) {
                         (float)(wares->items[i].delay_end - wares->items[i].delay_start);
                 }
             }
-        } else if (G_FindFreeInventorySlot(patron) < 0) {
+        } else if (G_FindFreeInventorySlot(patron) < 0 && !G_ItemTypeUsedOnAcquire(patron, wares->items[i].id, item)) {
+            /* Tomes and other powerups are used up when bought; only items that need a slot are blocked. */
             G_DisableShopButton(button, "Inventory is full.");
         } else if (item && client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, item->goldcost)) {
             G_DisableShopButton(button, "Not enough gold.");
@@ -1035,7 +1036,8 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
         G_ShowCommandErrorKey(clent, "Outofstock", "Out of stock.");
         return false;
     }
-    if (G_FindFreeInventorySlot(patron) < 0) {
+    /* A full inventory used to refuse every purchase; powerups such as tomes need no slot (G_PickupItem uses them). */
+    if (G_FindFreeInventorySlot(patron) < 0 && !G_ItemTypeUsedOnAcquire(patron, item_id, item)) {
         G_ShowCommandErrorKey(clent, "Inventoryfull", NULL);
         return false;
     }

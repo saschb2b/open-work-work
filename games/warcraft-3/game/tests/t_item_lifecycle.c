@@ -244,6 +244,52 @@ TEST(wc3_item_lifecycle, strength_tome_modifies_strength) {
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
+/* Tome gains are permanent. Every level-up rebuilds str/agi/int from base, level growth and item bonus, so the tome
+ * share must survive it, a save/load, and the level-up after the load. Compared with an untouched Hero of the same
+ * type, the tomed one keeps exactly the tome gain. AIsm is stock-shaped (DataC 1, zero DataA/B); AIxm is non-stock
+ * (DataA 2 agi, DataB 4 int, DataC 3 str) so a hardcoded +1 cannot pass. */
+TEST(wc3_item_lifecycle, tome_gains_survive_level_up_and_save_load) {
+    const char slk[] =
+        "ID;PWXL;N;EBB;Y3;X5\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
+        "C;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"DataC1\"\n"
+        "C;Y2;X1;K\"AIsm\"\nC;Y2;X2;K\"AIsm\"\nC;Y2;X3;K0\nC;Y2;X4;K0\nC;Y2;X5;K1\n"
+        "C;Y3;X1;K\"AIxm\"\nC;Y3;X2;K\"AIxm\"\nC;Y3;X3;K2\nC;Y3;X4;K4\nC;Y3;X5;K3\nE\n";
+    static uint32_t const tomes[] = { MAKEFOURCC('A','I','s','m'), MAKEFOURCC('A','I','x','m') };
+    cstring_t path = Test_TempPath("tome-level-save.bin");
+    slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
+    setup_test_world();
+    edict_t *hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
+    edict_t *plain = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 64, 0);
+    uint32_t const hero_index = hero->s.number, plain_index = plain->s.number;
+    hero->s.player = plain->s.player = 0;
+    FOR_LOOP(i, 2) {
+        abilityitem_t item = S_AbilityItem(tomes[i]);
+        abilityCall_t call = { .item = &item, .entity = hero };
+        T_ASSERT(S_AbilityMessage(hero, A_ITEM_USE, &call));
+    }
+#define T_TOME_GAINS() do { \
+        T_EQ(hero->unit_state->hero.level, plain->unit_state->hero.level); \
+        T_EQ((int32_t)hero->unit_state->hero.str - (int32_t)plain->unit_state->hero.str, 4); \
+        T_EQ((int32_t)hero->unit_state->hero.agi - (int32_t)plain->unit_state->hero.agi, 2); \
+        T_EQ((int32_t)hero->unit_state->hero.intel - (int32_t)plain->unit_state->hero.intel, 4); \
+    } while (0)
+    T_TOME_GAINS();
+    G_HeroSetXP(hero, G_HeroXPForLevel(2)); G_HeroSetXP(plain, G_HeroXPForLevel(2));
+    T_EQ(hero->unit_state->hero.level, 2);
+    T_TOME_GAINS();
+    T_ASSERT(WriteGame(path));
+    T_ASSERT(ReadGame(path));
+    hero = g_edicts + hero_index; plain = g_edicts + plain_index;
+    T_TOME_GAINS();
+    G_HeroSetXP(hero, G_HeroXPForLevel(3)); G_HeroSetXP(plain, G_HeroXPForLevel(3));
+    T_EQ(hero->unit_state->hero.level, 3);
+    T_TOME_GAINS();
+#undef T_TOME_GAINS
+    remove(path);
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
 /* Orb data is non-stock (ROC AIfb DataA=12, AIob DataA=6); pickup must apply the
  * item's own row and drop must reverse it, like CAbilityAttackBonus aliases. */
 TEST(wc3_item_lifecycle, orb_pickup_applies_authored_bonus_damage) {

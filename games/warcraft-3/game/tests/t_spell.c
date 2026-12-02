@@ -4464,6 +4464,65 @@ TEST(wc3_spell, frost_arrows_apply_rank_damage_slow_duration_and_mana_cost) {
 	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
+/* Stock 1.29.2 AbilityData.slk (ROC and TFT archives carry the same file): AHca and ACcw author BuffID
+ * "BHca,Bcsd,Bcsi", ANfa "BHca,Bcsd". The list is positional by role: non-stacking buff, stacking slow (Bcsd,
+ * CBuffColdArrowStackDoT), stacking info (Bcsi); DataD is the stack flags, 7 in stock data. The slow is therefore
+ * Bcsd at index 1 for every stock row. Only Bcsd is applied, and it carries the authored DataB/DataC slow; the
+ * one-entry list in the test above reaches Bcsd only through the missing-entry default. */
+TEST(wc3_spell, cold_arrows_stock_buff_lists_apply_the_stacking_slow) {
+	const char slk[] =
+		"ID;PWXL;N;EBB;Y3;X27\n"
+		"C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"Cost1\"\n"
+		"C;Y1;X5;K\"Cost2\"\nC;Y1;X6;K\"Cost3\"\nC;Y1;X7;K\"DataA1\"\nC;Y1;X8;K\"DataA2\"\n"
+		"C;Y1;X9;K\"DataA3\"\nC;Y1;X10;K\"DataB1\"\nC;Y1;X11;K\"DataB2\"\nC;Y1;X12;K\"DataB3\"\n"
+		"C;Y1;X13;K\"DataC1\"\nC;Y1;X14;K\"DataC2\"\nC;Y1;X15;K\"DataC3\"\nC;Y1;X16;K\"DataD1\"\n"
+		"C;Y1;X17;K\"DataD2\"\nC;Y1;X18;K\"DataD3\"\nC;Y1;X19;K\"Dur1\"\nC;Y1;X20;K\"Dur2\"\n"
+		"C;Y1;X21;K\"Dur3\"\nC;Y1;X22;K\"HeroDur1\"\nC;Y1;X23;K\"HeroDur2\"\nC;Y1;X24;K\"HeroDur3\"\n"
+		"C;Y1;X25;K\"BuffID1\"\nC;Y1;X26;K\"BuffID2\"\nC;Y1;X27;K\"BuffID3\"\n"
+		"C;Y2;X1;K\"AHca\"\nC;Y2;X2;K\"AHca\"\nC;Y2;X3;K3\nC;Y2;X4;K8\nC;Y2;X5;K8\nC;Y2;X6;K8\n"
+		"C;Y2;X7;K5\nC;Y2;X8;K10\nC;Y2;X9;K15\nC;Y2;X10;K0.3\nC;Y2;X11;K0.5\nC;Y2;X12;K0.7\n"
+		"C;Y2;X13;K0.3\nC;Y2;X14;K0.5\nC;Y2;X15;K0.7\nC;Y2;X16;K7\nC;Y2;X17;K7\nC;Y2;X18;K7\n"
+		"C;Y2;X19;K6\nC;Y2;X20;K6\nC;Y2;X21;K6\nC;Y2;X22;K1\nC;Y2;X23;K1\nC;Y2;X24;K1\n"
+		"C;Y2;X25;K\"BHca,Bcsd,Bcsi\"\nC;Y2;X26;K\"BHca,Bcsd,Bcsi\"\nC;Y2;X27;K\"BHca,Bcsd,Bcsi\"\n"
+		"C;Y3;X1;K\"ANfa\"\nC;Y3;X2;K\"AHca\"\nC;Y3;X3;K3\nC;Y3;X4;K8\nC;Y3;X5;K8\nC;Y3;X6;K8\n"
+		"C;Y3;X7;K5\nC;Y3;X8;K10\nC;Y3;X9;K15\nC;Y3;X10;K0.3\nC;Y3;X11;K0.5\nC;Y3;X12;K0.7\n"
+		"C;Y3;X13;K0.3\nC;Y3;X14;K0.5\nC;Y3;X15;K0.7\nC;Y3;X16;K7\nC;Y3;X17;K7\nC;Y3;X18;K7\n"
+		"C;Y3;X19;K6\nC;Y3;X20;K6\nC;Y3;X21;K6\nC;Y3;X22;K1\nC;Y3;X23;K1\nC;Y3;X24;K1\n"
+		"C;Y3;X25;K\"BHca,Bcsd\"\nC;Y3;X26;K\"BHca,Bcsd\"\nC;Y3;X27;K\"BHca,Bcsd\"\nE\n";
+	static uint32_t const aliases[] = { MAKEFOURCC('A','H','c','a'), MAKEFOURCC('A','N','f','a') };
+	static float const expected_bonus[] = { 5, 10, 15 };
+	static float const expected_slow[] = { -0.3f, -0.5f, -0.7f };
+	slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
+	edict_t *attacker = make_hero(MAKEFOURCC('n','n','s','s'), 100, 100, 0, 0);
+	edict_t *target = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 64, 0);
+
+	attacker->s.player = 0; target->s.player = 1;
+	target->svflags |= SVF_MONSTER; target->targtype = TARG_GROUND;
+	attacker->unit_state->attack1.weapon = WPN_MISSILE;
+	attacker->unit_state->attack1.type = ATK_NORMAL;
+	attacker->unit_state->attack1.targetsAllowed = G_TargetFlagForType(TARG_GROUND);
+	FOR_LOOP(a, 2) FOR_LOOP(rank, 3) {
+		heroabilitystatus_t *status;
+		attacker->unit_state->ranks[0] = MAKE(heroability_t, .code = aliases[a], .level = rank + 1);
+		target->health.value = target->health.max_value = 1000.0f;
+		attacker->mana.value = attacker->mana.max_value = 100.0f;
+		T_ASSERT(S_ColdArrowsIssueOrder(attacker, target, aliases[a]));
+		S_ResolveAttackHit(attacker, target, 100);
+		T_FEQ(target->health.value, 1000 - (100 + expected_bonus[rank]), 0.01f);
+		T_FEQ(attacker->mana.value, 92.0f, 0.001f);
+		T_ASSERT(!S_UnitHasStatus(target, MAKEFOURCC('B','H','c','a')));
+		T_ASSERT(!S_UnitHasStatus(target, MAKEFOURCC('B','c','s','i')));
+		T_FEQ(unit_status_modifier_total(target, WC3_STATUS_MOD_MOVE_SPEED_PERCENT), expected_slow[rank], 0.001f);
+		T_FEQ(unit_status_modifier_total(target, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), expected_slow[rank], 0.001f);
+		status = unit_findstatus(target, MAKEFOURCC('B','c','s','d'));
+		T_NOT_NULL(status);
+		if (!status) continue;
+		T_EQ(status->timestamp, G_Time() + 6000);
+		unit_removestatus(target, status, STATUS_REMOVE_SCRIPT);
+	}
+	G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
+}
+
 TEST(wc3_spell, first_new_ability_handlers_are_real_spells) {
 	abilityitem_t force_item = S_AbilityItem(FS_SLKKey("AEfn"));
 	ability_t const *force = force_item.ability;

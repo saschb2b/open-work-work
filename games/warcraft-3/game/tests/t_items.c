@@ -2390,6 +2390,76 @@ TEST(wc3_items, neutral_shop_purchases_authored_item_into_nearby_hero_inventory)
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 75);
 }
 
+/* A tome is used up when it is bought, so a Hero with a full inventory can still buy one, as in the original: the
+ * shop button stays enabled, the gold is spent and the gain applies. An ordinary item stays blocked. tstr is the
+ * stock 1.29.2 row (AIsm, powerup, usable, perishable, 150 gold, stock 1); only the model path is a fixture
+ * placeholder. AIsm is stock-shaped (DataC 1), AInv is the fixture's six-slot inventory. */
+TEST(wc3_items, full_inventory_hero_buys_tome_but_not_ordinary_item) {
+    const char items[] =
+        "ID;PWXL;N;EBB;Y4;X12\n"
+        "C;Y1;X1;K\"itemID\"\nC;Y1;X2;K\"file\"\nC;Y1;X3;K\"abilList\"\nC;Y1;X4;K\"usable\"\n"
+        "C;Y1;X5;K\"powerup\"\nC;Y1;X6;K\"perishable\"\nC;Y1;X7;K\"goldcost\"\nC;Y1;X8;K\"lumbercost\"\n"
+        "C;Y1;X9;K\"stockMax\"\nC;Y1;X10;K\"stockRegen\"\nC;Y1;X11;K\"stockStart\"\nC;Y1;X12;K\"droppable\"\n"
+        "C;Y2;X1;K\"tstr\"\nC;Y2;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\nC;Y2;X3;K\"AIsm\"\nC;Y2;X4;K1\n"
+        "C;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K150\nC;Y2;X8;K0\nC;Y2;X9;K1\nC;Y2;X10;K120\nC;Y2;X11;K0\nC;Y2;X12;K1\n"
+        "C;Y3;X1;K\"spro\"\nC;Y3;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\nC;Y3;X3;K\"AIda\"\nC;Y3;X4;K1\n"
+        "C;Y3;X5;K0\nC;Y3;X6;K1\nC;Y3;X7;K150\nC;Y3;X8;K25\nC;Y3;X9;K2\nC;Y3;X10;K60\nC;Y3;X11;K0\nC;Y3;X12;K1\n"
+        "C;Y4;X1;K\"ratf\"\nC;Y4;X2;K\"TestUI\\Models\\anim_pulse.mdx\"\nC;Y4;X3;K\"AIat\"\nC;Y4;X12;K1\nE\n";
+    const char abilities[] =
+        "ID;PWXL;N;EBB;Y3;X7\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"DataB1\"\n"
+        "C;Y1;X5;K\"DataC1\"\nC;Y1;X6;K\"DataD1\"\nC;Y1;X7;K\"DataE1\"\n"
+        "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K6\nC;Y2;X4;K0\nC;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K1\n"
+        "C;Y3;X1;K\"AIsm\"\nC;Y3;X2;K\"AIsm\"\nC;Y3;X3;K0\nC;Y3;X4;K0\nC;Y3;X5;K1\nE\n";
+    static UnitProfile_t profile = { .sellItems = "tstr,spro" };
+    static UnitAbilities_t shop_abilities = { .abilList = "Apit", .heroAbilList = "" };
+    slkTestData_t *item_rows = parse_slk_string(items), *old_items = G_SetSLKRows("ItemData", item_rows);
+    slkTestData_t *abil_rows = parse_slk_string(abilities), *old_abil = G_SetSLKRows("AbilityData", abil_rows);
+    gameCommandButton_t buttons[2];
+    shopItemButtonsParams_t params;
+    edict_t *player, *hero, *shop;
+    gameClient_t *client;
+    uint32_t str;
+
+    setup_test_world();
+    player = &g_edicts[0];
+    client = player->client;
+    client->ps.number = 0;
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 500;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 100;
+    hero = make_item_test_inventory_unit(100, 0);
+    hero->s.player = 0;
+    T_EQ(G_InventoryCapacity(hero), 6);
+    FOR_LOOP(slot, G_InventoryCapacity(hero)) {
+        edict_t *held = make_item_test_world_item(MAKEFOURCC('r','a','t','f'), 100, 0);
+        T_ASSERT(G_AddItemToSlot(hero, held, slot));
+    }
+    T_EQ(G_FindFreeInventorySlot(hero), -1);
+    shop = make_item_test_shop(0, 0);
+    shop->data.UnitProfile = &profile;
+    shop->data.UnitAbilities = &shop_abilities;
+    T_ASSERT(G_FindShopPatron(client, shop) == hero);
+    params = (shopItemButtonsParams_t){ .client = client, .shop = shop, .buttons = buttons, .max_buttons = 2 };
+
+    T_EQ(G_GetShopItemButtons(&params), 2);
+    T_STREQ(buttons[0].command, "tstr");
+    T_STREQ(buttons[1].command, "spro");
+    T_ASSERT(!buttons[0].disabled);
+    T_ASSERT(buttons[1].disabled);
+    T_ASSERT(!G_ShopPurchaseItem(player, shop, MAKEFOURCC('s','p','r','o')));
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 500);
+    str = hero->unit_state->hero.str;
+    T_ASSERT(G_ShopPurchaseItem(player, shop, MAKEFOURCC('t','s','t','r')));
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 350);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 100);
+    T_EQ(hero->unit_state->hero.str, str + 1);
+    T_EQ(hero->unit_state->hero.perm_str, 1);
+    FOR_LOOP(slot, G_InventoryCapacity(hero)) T_EQ(G_InventoryItem(hero, slot)->class_id, MAKEFOURCC('r','a','t','f'));
+    T_EQ(G_GetStock(shop)->items[0].current, 0);
+    G_SetSLKRows("AbilityData", old_abil); free_slk_rows(abil_rows);
+    G_SetSLKRows("ItemData", old_items); free_slk_rows(item_rows);
+}
+
 TEST(wc3_items, enemy_item_shop_does_not_gain_neutral_shop_access) {
     edict_t *player;
     gameClient_t *client;

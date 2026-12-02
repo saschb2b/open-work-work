@@ -18,6 +18,7 @@
 
 #include "test.h"
 #include "../g_local.h"
+#include "../skills/s_skills.h"
 #include "common/ui_constants.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "common/campaign_progress.h"
@@ -29,6 +30,8 @@ void setup_test_world(void);
 void CM_SetupTestPathmap(uint32_t width, uint32_t height, uint8_t const *cells);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
 bool run_test_jass(cstring_t src);
+slkTestData_t *parse_slk_string(char const *text);
+void free_slk_rows(slkTestData_t *rows);
 extern player_t *currentplayer;
 void unit_die(edict_t *self, edict_t *attacker);
 void unit_build(edict_t *self, uint32_t class_id);
@@ -8808,8 +8811,10 @@ TEST(wc3_api, init_game_cache_never_uses_creating_cache_resolver) {
     gi.StoragePath = old_storage;
 }
 
+/* Version 1 stored four Hero ability slots, version 2 no permanent (tome) attribute gains: both are rejected. */
 TEST(wc3_api, gamecache_rejects_prior_hero_ability_layout) {
-    static uint8_t const version_one_cache[] = {
+    static uint8_t const prior_versions[] = { 1, 2 };
+    uint8_t prior_cache[] = {
         'O','R','G','C','A','C','H','E', 1,0,0,0, 1,0,0,0,
         1, 7,0, 'm','i','s','s','i','o','n', 5,0, 'v','a','l','u','e', 42,0,0,0
     };
@@ -8821,27 +8826,91 @@ TEST(wc3_api, gamecache_rejects_prior_hero_ability_layout) {
 
     T_NOT_NULL(cache);
     if (!cache) return;
-    strlcpy(gamecache_disk_fixture_path, Test_TempPath("gamecache-v1.orcgc"),
+    strlcpy(gamecache_disk_fixture_path, Test_TempPath("gamecache-prior.orcgc"),
             sizeof(gamecache_disk_fixture_path));
-    file = fopen(gamecache_disk_fixture_path, "wb");
-    T_NOT_NULL(file);
-    if (!file) { free(cache); return; }
-    T_EQ(fwrite(version_one_cache, 1, sizeof(version_one_cache), file), sizeof(version_one_cache));
-    fclose(file);
-
     gi.CvarString = gamecache_disk_cvar;
     gi.ScriptScopeIdentity = test_gamecache_scope_identity;
     gi.StoragePath = gamecache_fixture_storage;
-    gamecache_fixture_read_count = 0;
-    G_GameCacheInit(cache, "Fixture.w3v");
-    T_EQ(gamecache_fixture_read_count, 1);
-    T_EQ(cache->num_entries, 0);
+    FOR_LOOP(i, sizeof(prior_versions)) {
+        prior_cache[8] = prior_versions[i];
+        file = fopen(gamecache_disk_fixture_path, "wb");
+        T_NOT_NULL(file);
+        if (!file) break;
+        T_EQ(fwrite(prior_cache, 1, sizeof(prior_cache), file), sizeof(prior_cache));
+        fclose(file);
+        memset(cache, 0, sizeof(*cache));
+        gamecache_fixture_read_count = 0;
+        G_GameCacheInit(cache, "Fixture.w3v");
+        T_EQ(gamecache_fixture_read_count, 1);
+        T_EQ(cache->num_entries, 0);
+    }
 
     gi.CvarString = old_cvar;
     gi.ScriptScopeIdentity = old_scope;
     gi.StoragePath = old_storage;
     remove(gamecache_disk_fixture_path);
     free(cache);
+}
+
+static bool gamecache_round_trip_storage(gameStorageKind_t kind, gameStorageAccess_t access,
+                                         cstring_t name, string_t out, uint32_t size) {
+    (void)access; (void)name;
+    if (kind != GAME_STORAGE_SCRIPT_CACHE || !out || strlen(gamecache_disk_fixture_path) >= size) return false;
+    strlcpy(out, gamecache_disk_fixture_path, size);
+    return true;
+}
+
+/* A tome's gain travels between campaign maps in the disk cache: StoreUnit, SaveGameCache, a fresh InitGameCache
+ * from the file, RestoreUnit and the next level-up keep it. Compared with an untouched Hero of the same type; the
+ * AIxm row is non-stock (2 agi, 4 int, 3 str). */
+TEST(wc3_api, gamecache_disk_keeps_tome_gains_across_restore_and_level_up) {
+    const char slk[] =
+        "ID;PWXL;N;EBB;Y2;X5\n"
+        "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\n"
+        "C;Y1;X4;K\"DataB1\"\nC;Y1;X5;K\"DataC1\"\n"
+        "C;Y2;X1;K\"AIxm\"\nC;Y2;X2;K\"AIxm\"\nC;Y2;X3;K2\nC;Y2;X4;K4\nC;Y2;X5;K3\nE\n";
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
+    cstring_t (*old_scope)(void) = gi.ScriptScopeIdentity;
+    __typeof__(gi.StoragePath) old_storage = gi.StoragePath;
+    slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
+    gameCache_t *cache = calloc(1, sizeof(*cache)), *loaded = calloc(1, sizeof(*loaded));
+    abilityitem_t item = S_AbilityItem(MAKEFOURCC('A','I','x','m'));
+    edict_t *hero, *plain;
+
+    T_NOT_NULL(cache); T_NOT_NULL(loaded);
+    if (!cache || !loaded) { free(cache); free(loaded); G_SetSLKRows("AbilityData", old); free_slk_rows(rows); return; }
+    setup_test_world();
+    hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
+    plain = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 64, 0);
+    hero->s.player = plain->s.player = 0;
+    T_ASSERT(S_AbilityMessage(hero, A_ITEM_USE, &(abilityCall_t){ .item = &item, .entity = hero }));
+    strlcpy(gamecache_disk_fixture_path, Test_TempPath("gamecache-tome.orcgc"), sizeof(gamecache_disk_fixture_path));
+    remove(gamecache_disk_fixture_path);
+    gi.CvarString = gamecache_disk_cvar;
+    gi.ScriptScopeIdentity = test_gamecache_scope_identity;
+    gi.StoragePath = gamecache_round_trip_storage;
+    G_GameCacheInit(cache, "Tome.w3v");
+    T_ASSERT(G_GameCacheStoreUnit(cache, "Human01", "Tomed", hero));
+    T_ASSERT(G_GameCacheStoreUnit(cache, "Human01", "Plain", plain));
+    T_ASSERT(G_GameCacheSave(cache));
+    G_GameCacheInit(loaded, "Tome.w3v");
+    T_EQ(loaded->num_entries, 2);
+    hero = G_GameCacheRestoreUnit(loaded, "Human01", "Tomed", 0, &(vec2_t){ 128, 0 }, 0);
+    plain = G_GameCacheRestoreUnit(loaded, "Human01", "Plain", 0, &(vec2_t){ 192, 0 }, 0);
+    T_NOT_NULL(hero); T_NOT_NULL(plain);
+    if (hero && plain) {
+        G_HeroSetXP(hero, G_HeroXPForLevel(2)); G_HeroSetXP(plain, G_HeroXPForLevel(2));
+        T_EQ(hero->unit_state->hero.level, 2);
+        T_EQ((int32_t)hero->unit_state->hero.str - (int32_t)plain->unit_state->hero.str, 3);
+        T_EQ((int32_t)hero->unit_state->hero.agi - (int32_t)plain->unit_state->hero.agi, 2);
+        T_EQ((int32_t)hero->unit_state->hero.intel - (int32_t)plain->unit_state->hero.intel, 4);
+    }
+    gi.CvarString = old_cvar;
+    gi.ScriptScopeIdentity = old_scope;
+    gi.StoragePath = old_storage;
+    remove(gamecache_disk_fixture_path);
+    free(cache); free(loaded);
+    G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
 
 TEST(wc3_api, gamecache_memory_never_crosses_engine_session_scope) {

@@ -77,7 +77,9 @@ activation radius and `DataB` for the authored interaction type (inventory unit,
 eligible living **unit the local player can control**, including units with explicit shared-control authority, with entity number as a stable tie-break. Item shops without Aneu/Aall preserve their older
 inventory-carrier rule; `Sellunits` has no safe interaction fallback and therefore requires valid Aneu/Aall `DataB` data.
 
-Item purchase still requires inventory capacity even when Aneu is more permissive. Unit purchase does not incorrectly require an
+Item purchase still requires inventory capacity even when Aneu is more permissive, except for items used up when acquired: a
+tome, rune or ability-less quest powerup (`G_ItemTypeUsedOnAcquire`, the same rule as world pickup, asked by item type because
+the item does not exist yet) can be bought with a full inventory, and `G_PickupItem` uses it at once. Unit purchase does not incorrectly require an
 inventory. The selected item shop's inventory panel borrows the resolved inventory patron's display while the shop remains the selected
 world entity. Open Work Work still resolves patrons on demand rather than persisting Warsmash's explicit per-player selected patron.
 
@@ -89,7 +91,7 @@ and `ItemData`; unit art/text/cost formatting reuses the normal unit command-but
 
 A shop button click is handled before the ordinary `G_UnitCanControl()` check. The authoritative path first verifies that the selected
 shop actually carries the raw object ID, then dispatches to item or unit purchase. Item purchase revalidates patron, stock, inventory
-space, gold and lumber. Unit purchase revalidates patron, stock, gold, lumber and food before spawning anything.
+space (not needed for powerups), gold and lumber. Unit purchase revalidates patron, stock, gold, lumber and food before spawning anything.
 
 Merchandise uses the unit profile's `Sellitems` and `Makeitems` lists, including bot shopping. Each item's `ItemFunc.txt` `Requires` list is checked when building its button, when selecting bot purchases, and again at purchase. A requirement category with `DependencyOr` is satisfied when any listed unit type is present; for example, retail `phea` requires `TWN2`, whose `ItemFunc.txt` `DependencyOr` lists `hkee`, `ostr`, `etoa`, and `unp1`. Moonstone and Lesser Clarity Potion have no such requirement and remain available without a Tree of Ages. Malformed requirement entries are logged and fail closed. These checks are independent from `stockStart`/`stockRegen`: unlocking a tier does not recreate or reset the shop's stock state.
 
@@ -137,7 +139,7 @@ is not inserted into the shop's authored merchandise or stock.
   Aneu acquisition on all neutral shops when the UI is closed.
 - Walking an out-of-range Hero to the shop before pawning is not implemented; pawn targeting succeeds only when already in range.
 - Shared hero availability across separate Taverns and retail-specific duplicate-hero restrictions beyond the configured per-type limits still need validation.
-- Power-up/auto-use-on-acquire item semantics remain part of the broader item lifecycle and are not special-cased by the shop.
+- What a bought powerup does is the item lifecycle's job (`G_PickupItem`); the shop only skips the free-slot check for it.
 - Item `Requires` / `DependencyOr` processing currently uses completed unit-type counts; other requirement categories and amount semantics need separate evidence before expanding the contract.
 
 ## Verification
@@ -146,6 +148,8 @@ is not inserted into the shop's authored merchandise or stock.
 
 - nearby inventory-unit item-shop patron resolution;
 - item purchase cost deduction and authoritative inventory handoff;
+- a Hero with a full inventory buys a stock-shaped `tstr` tome (button enabled, gold spent, Strength gained) while an ordinary item
+  stays blocked (`wc3_items.full_inventory_hero_buys_tome_but_not_ordinary_item`);
 - Ancient of Wonders `Makeitems` merchandise, ItemFunc `Requires` / `DependencyOr` button gating, and authoritative locked-purchase rejection;
 - malformed requirement rejection;
 - out-of-range item purchase rejection with unchanged resources;

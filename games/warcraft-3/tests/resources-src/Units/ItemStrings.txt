@@ -2,6 +2,9 @@
 Tip="Purchase Scroll of Protection"
 Ubertip="Temporarily increases the armor of nearby units."
 Description="Increases nearby friendly units' armor for a short duration."
+[tstr]
+Tip="Purchase Tome of Strength"
+Ubertip="Permanently increases the Hero's Strength by 1 when used."
 [ktrm]
 Tip="Urn of KelThuzad"
 Ubertip="Carries the remains of Kel'Thuzad."

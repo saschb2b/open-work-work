@@ -324,7 +324,7 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Amin` | Mine - exploding | Partial | DataA arming, DataB invisibility transition, Cast Range enemy-ground trigger, walk-over collision, True Sight integration, rooted-Ancient/mobile-uprooted distinction, normal self-death, `Death Spell`, and renderer `SPN` child-model presentation are wired. Broader unusual target edge cases remain. See [Land Mines](../land-mines.md). |
 | `Amnx` / `Adda` | AOE Damage Upon Death | Partial | DataA/B full ring, DataC/D partial ring, authored unit target masks, Duration-delayed resolution at the death position, and authored destructible target classes are wired. Mine explosion presentation is model-driven through `Death Spell`/`SPN`; broader alliance/target-mask edge cases remain. See [Land Mines](../land-mines.md). |
 | `AIco` | Item command using Charm behavior | Partial | Shares Charm ownership/target-validation handler and data-selected TargetArt; inventory alias-to-base dispatch is wired. |
-| `AHca` | Cold Arrows | Partial | Autocast and one-shot orders, mana spent on hit, DataA bonus damage and the `Bcsd` movement/attack slow (`s_hero_passives.c`). The slow is the second BuffID entry, which matches 1.29.2's `BHca,Bcsd,Bcsi`; the test covers only the `ANfa` manual path. |
+| `AHca` | Cold Arrows | Partial | Autocast and one-shot orders, mana spent on hit, DataA bonus damage and the `Bcsd` movement/attack slow (DataB/DataC) for Dur/HeroDur (`s_hero_passives.c`). BuffID is positional by role (non-stacking, stacking slow, stacking info): stock 1.29.2 `AHca`/`ACcw` author `BHca,Bcsd,Bcsi` and `ANfa` `BHca,Bcsd`, so the second entry is the slow (`wc3_spell.cold_arrows_stock_buff_lists_apply_the_stacking_slow`). DataD stack flags, the non-stacking `BHca` and the `Bcsi` info buff are not modelled. |
 | `Afzy` | Frenzy | Partial | Autocast unit-target timed status, attack-speed and armor consumers wired. Aliased creep variants resolve through SLK. Art/sound effects and exact retail target mask remain. |
 | `Auhf` | Unholy Frenzy | Partial | Friendly unit-target timed status; attack-speed bonus and life drain per second are wired. Vision of Faerie Fire is analogous but here the drain carries the risk. Aliased creep/item variants resolve through SLK. Art/sound effects remain. |
 | `Acrs` | Curse | Partial | Autocast enemy unit-target timed status; miss-chance consumer checked before attack damage. Vision reveal of cursed targets is not yet implemented. |
@@ -360,7 +360,7 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Aren` | Repair | Partial | Shares completed structure/mechanical Repair, Friend/classification target subset, DataA/DataB costs, floating-target DataE range, Shift target order, numeric Repair toggle IDs, and nearest-valid Auto Repair; rejects construction. Complete generic target masks and destructibles remain. |
 | `Arst` | Repair | Partial | Shares completed structure/mechanical Repair, Friend/classification target subset, DataA/DataB costs, floating-target DataE range, Shift target order, numeric Repair toggle IDs, and nearest-valid Auto Repair; rejects construction. Its stock-style target row can admit Ancient targets because it lacks `nonancient`. Complete generic target masks and destructibles remain. |
 | `Avul` | Invulnerable | Partial | Units with `Avul` spawn with damage immunity; damage guard is tested. Needs targetability/UI status polish. |
-| `Apit` | Shop Purchase Item | Partial | `Sellitems` item buttons, authoritative item purchase, local-player resource charging, inventory handoff, shared item stock/restock, and pawnable sell-back are wired through the neutral-shop subsystem. The JASS stock natives work. The Apit ability procedure itself remains a marker, and a full inventory blocks every purchase, including powerups such as tomes. |
+| `Apit` | Shop Purchase Item | Partial | `Sellitems` item buttons, authoritative item purchase, local-player resource charging, inventory handoff, shared item stock/restock, and pawnable sell-back are wired through the neutral-shop subsystem. The JASS stock natives work. A full inventory blocks ordinary items but not powerups such as tomes. The Apit ability procedure itself remains a marker. |
 | `Aneu` | Neutral Building | Partial | Neutral item shops expose a command card without granting control, use Aneu/Aall DataA as activation radius, deterministically choose a nearby owned Hero/inventory unit as patron, and present that patron's inventory. Explicit neutralinteract selection button/indicator and persistent per-player patron state remain. |
 | `Aall` | Shop Sharing | Stub | Registered as a plain passive. The shop code reads its DataA/DataB like `Aneu`, but `G_CanUseShop` and patron selection in `g_stock.c` accept only neutral-passive shops or shops the buyer controls, so allies cannot buy from an Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of Wonders. No test. |
 | `Acoi` | Couple Instant | Partial | The stock `Aco2`/`Aco3` Hippogryph rows work: nearest partner in Area, walk-up and merge (`couple_instant_hippogryph_command_picks_nearest_archer`). The validator accepts only those two codes, so the base `Acoi` row and custom aliases are rejected (`s_couple.c`). |
@@ -371,10 +371,10 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `AIda` | Item Defense AOE | Partial | Authored area/duration/target mask applies `Bdef`; live status contributes its authored armor bonus to combat/HUD. Persistent buff-world-art ownership and shared item cooldown groups remain. |
 | `AIat` | Item Attack Bonus | Partial | Passive item bonus updates temporary Attack 1/2 damage and HUD modifier; broader stacking/modifier framework remains. |
 | `AIab` | Item Stat Bonus | Implemented | Applies on pickup and reverses on drop through `bonus_*`, so it survives level-up (`s_item_stats.c`; `max_resource_item_bonuses_survive_hero_recompute`). |
-| `AIim` | Permanent Intelligence Gain | Partial | `CAbilityStrengthMod` adds the gain on use. Bug: `G_HeroApplyLevel` rebuilds attributes from base, level and `bonus_*`, so the gain is lost at the next level-up. |
-| `AIsm` | Permanent Strength Gain | Partial | As `AIim` (`strength_tome_modifies_strength` covers the gain, not a later level-up). |
-| `AIam` | Permanent Agility Gain | Partial | As `AIim`. |
-| `AIxm` | Permanent Multi-stat Gain | Partial | As `AIim`. |
+| `AIim` | Permanent Intelligence Gain | Implemented | `CAbilityStrengthMod` adds the gain on use and records it in `doodadHero_t.perm_*`, which `G_HeroApplyLevel`, save/load and the campaign cache keep (`tome_gains_survive_level_up_and_save_load`). Bought with a full inventory like other powerups (`full_inventory_hero_buys_tome_but_not_ordinary_item`). |
+| `AIsm` | Permanent Strength Gain | Implemented | As `AIim`. |
+| `AIam` | Permanent Agility Gain | Implemented | As `AIim`. |
+| `AIxm` | Permanent Multi-stat Gain | Implemented | As `AIim`. |
 | `AIde` | Item Defense Bonus | Partial | Passive item armor modifier applies on inventory acquisition and reverses on removal, using the shared temporary armor bonus preserved across Hero Agility recomputation; this matches Warsmash Ring-of-Protection-style add/remove semantics. Broader armor modifier framework remains. |
 | `AIml` | Item Life Bonus | Implemented | Applies on pickup and reverses on drop (`s_item_stats.c`). |
 | `AImm` | Item Mana Bonus | Implemented | Applies on pickup and reverses on drop (`s_item_stats.c`). |
@@ -409,10 +409,9 @@ items, checked against the code on 2 December 2026:
    called, so spells resolve as soon as the caster is in range.
 2. Mirror Image (`AOmi`): images ignore DataB (damage dealt, 0 in 1.29.2) and DataC (damage taken, 2), and the
    hero always stays in the middle.
-3. Tomes (`AIsm`, `AIam`, `AIim`, `AIxm`): keep the gain through `G_HeroApplyLevel`.
-4. Shops: Shop Sharing (`Aall`) for allies, and powerup purchases with a full inventory.
-5. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
-6. Repair on destructables and the full target-mask vocabulary.
+3. Shops: Shop Sharing (`Aall`) for allies.
+4. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
+5. Repair on destructables and the full target-mask vocabulary.
 
 [What plays and what differs](../progress-report.md) lists the player-visible gaps.
 

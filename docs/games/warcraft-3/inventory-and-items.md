@@ -666,6 +666,14 @@ silently consumed.
 Hero-only attribute and XP/level effects require a hero recipient. Further
 retail comparison is needed for consumption on failed hero-only effects.
 
+`CAbilityStrengthMod` (`AIsm`, `AIam`, `AIim`, `AIxm`) adds DataC to Strength,
+DataA to Agility and DataB to Intelligence, and records the same amounts in
+`doodadHero_t.perm_str/agi/intel`. Level-ups rebuild the attributes from base,
+level growth, item bonus and that permanent share, so the gain stays. The share
+is saved (save version 158) and written to the campaign game cache (sidecar
+version 3). The HUD counts it in the white base value; only the item share
+shows as the green bonus.
+
 ### Rune of Dispel Magic (`AIdi`)
 
 The `AIdi` power-up invokes shared `S_DispelMagicArea` at the collecting

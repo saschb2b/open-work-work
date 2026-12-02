@@ -1,6 +1,9 @@
 [spro]
 Art=TestUI\Textures\solid_white.blp
 Hotkey=S
+[tstr]
+Art=TestUI\Textures\solid_white.blp
+Hotkey=R
 [ktrm]
 Art=TestUI\Textures\solid_white.blp
 Hotkey=U
