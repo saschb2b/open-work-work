@@ -3513,7 +3513,12 @@ static void CL_TestWorldBounds(bool set) {
 
 TEST(client_input, quick_arrow_press_is_sampled_before_release) {
     uint8_t data[256];
-    struct client_state old_cl = cl;
+    /* On the heap: the client state holds a record per entity slot, about 8 MB at 32768 slots, and a copy on the
+     * stack overflowed Linux's 8 MB stack. */
+    struct client_state *old_cl = malloc(sizeof(cl));
+    T_NOT_NULL(old_cl);
+    if (!old_cl) return;
+    *old_cl = cl;
     struct client_static old_cls = cls;
     refExport_t saved = re;
     __typeof__(input) old_input = input;
@@ -3539,7 +3544,8 @@ TEST(client_input, quick_arrow_press_is_sampled_before_release) {
     Cbuf_AddText("-camwest\n"); Cbuf_Execute();
     T_ASSERT(!cam_west);
 
-    cl = old_cl; cls = old_cls; re = saved; input = old_input;
+    cl = *old_cl; cls = old_cls; re = saved; input = old_input;
+    free(old_cl);
     cls.state = old_state; cls.key_dest = old_dest; cl.playerstate.client_ui_state = old_ui;
     Cvar_SetValue("cl_camera_scroll_speed", old_speed);
     if (add_down) Cmd_RemoveCommand("+camwest");

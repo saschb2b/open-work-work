@@ -278,7 +278,9 @@ enum {
 #define MAX_COMMANDS 12
 #define MAX_STATS 32
 
-#define MAX_GAME_ENTITIES 16000
+#define MAX_GAME_ENTITIES 32768 // entities; was 16000, which a map's own scenery can fill (Elder Siege Defense places
+                                // 16,149 doodads first, so its units never spawned); 32768 is the most a number read
+                                // back as a signed 16-bit short reaches (MSG_ReadEntityBits); unused slots cost no RAM
 #define MAX_PACKET_ENTITIES 2048 // per-frame packet snapshot budget; a full snapshot of this many stays under MAX_MSGLEN
 #define SNAPSHOT_RING_ENTITIES_PER_CLIENT 1024 // server entity ring per client slot and frame; larger frames share it
 #define MAX_CLIENTS 24
@@ -379,7 +381,7 @@ typedef enum {
 #define SND_VOLUME      0x01 // byte; overrides default volume; used by svc_sound
 #define SND_ATTENUATION 0x02 // byte; overrides default attenuation; used by svc_sound
 #define SND_POS         0x04 // packed position; identifies an explicit world origin
-#define SND_ENT         0x08 // short; entity number plus channel; identifies an entity source
+#define SND_ENT         0x08 // short entity number, then a byte channel; identifies an entity source
 #define SND_OFFSET      0x10 // byte; start delay in milliseconds; used by svc_sound
 #define SND_PRIORITY    0x20 // ushort; playback importance, higher values win
 #define SND_POLICY      0x40 // explicit admission policy, independent of spatial source
@@ -794,6 +796,7 @@ typedef struct entityState_s {
 
 _Static_assert(MAX_CLIENTS     <= 256,  "entityState_t.player is uint8_t — bump to uint16_t if MAX_CLIENTS exceeds 255");
 _Static_assert(MAX_GAME_ENTITIES <= 65535, "entityState_t.pathing_preview reserves 16 bits for the ignored entity number");
+_Static_assert(MAX_GAME_ENTITIES <= 32768, "entity numbers travel as 16-bit shorts that MSG_ReadEntityBits reads signed");
 _Static_assert(MAX_MODELS      <= 65535, "entityState_t.model/model2 are uint16_t — bump to uint32_t if MAX_MODELS exceeds 65534");
 _Static_assert(MAX_SOUNDS      <= 65535, "entityState_t.sound is uint16_t — bump to uint32_t if MAX_SOUNDS exceeds 65534");
 _Static_assert(MAX_CONFIGSTRINGS <= 65536, "entityState_t.image is uint16_t — bump to uint32_t if MAX_CONFIGSTRINGS exceeds 65535");

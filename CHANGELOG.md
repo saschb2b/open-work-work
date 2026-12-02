@@ -29,6 +29,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   of a player, of a type or selected into a group that already held units used to keep the old ones too; now the
   group holds just this pick, as in Warcraft III. The counted forms no longer stop early either: Warcraft III
   1.29.2 ignores their count, and maps were made with that.
+- **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
+  Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
+  maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
+  every machine (network protocol 30).
 
 ## 0.1.0 (2026-12-02)
 
