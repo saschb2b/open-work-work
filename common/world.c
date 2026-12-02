@@ -715,9 +715,11 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
 
     SFileReadFile(file, &unit->randomUnitFlag, sizeof(uint32_t), NULL, NULL); // "r" (for uDNR units and iDNR items)
 
+    /* Only flags 0 to 2 carry data; -1 and any other value carry none, the map-file codec's rule (UNIT_RANDOM in
+     * games/warcraft-3/common/w3_mapfiles.c). Retail (4)Roundabout.w3x gives its start locations and gold mines 641
+     * from its third unit on: rejecting that flag stopped the loop and placed only 2 of its 144 units. The value
+     * stays in randomUnitFlag. */
     switch ((int32_t)unit->randomUnitFlag) {
-        case -1:
-            break;
         case 0:
             SFileReadFile(file, &unit->levelOfRandomItem, sizeof(uint32_t), NULL, NULL);
             break;
@@ -731,12 +733,6 @@ static bool CM_ReadUnit(handle_t file, struct Doodad *unit, cmPlacementHeader_t 
                 return false;
             }
             break;
-        default:
-            fprintf(stderr,
-                    "CM_ReadUnit: invalid random unit flag %d in %s\n",
-                    (int)unit->randomUnitFlag,
-                    context);
-            return false;
     }
     SFileReadFile(file, &unit->color, sizeof(uint32_t), NULL, NULL);
     SFileReadFile(file, &unit->waygate, sizeof(uint32_t), NULL, NULL);

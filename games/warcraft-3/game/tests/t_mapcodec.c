@@ -1,11 +1,12 @@
 /* Map-file codecs (games/warcraft-3/common/w3_*.c): every file of every generated fixture map reads and writes back
- * byte for byte, a saved archive holds the same files, and the decoded structs carry the authored fields. The codec
- * maps come from tools/wc3fixturegen.py (codec-*); the engine runs these in its ROC and TFT shards. See
- * docs/editor.md. */
+ * byte for byte, a saved archive holds the same files, and the decoded structs carry the authored fields. The game's
+ * own unit placement reader places the same units. The codec maps come from tools/wc3fixturegen.py (codec-*); the
+ * engine runs these in its ROC and TFT shards. See docs/editor.md. */
 #include "../g_local.h"
 
 #ifdef BZ_TESTS
 #include "shared/test.h"
+#include "common/mpq.h"
 #include "games/warcraft-3/common/w3_mapdoc.h"
 
 #define MAPCODEC_HM3W_SIZE 512 // bytes; the HM3W header World Editor writes before a map's MPQ header
@@ -177,6 +178,7 @@ TEST(wc3_mapcodec, tft_codec_map_decodes_authored_fields) {
         T_EQ(ARRAY_COUNT(units->units[3].randTable), 2u);
         /* A random flag outside 0 to 2 (641, as on a retail gold mine) carries no data: the next unit reads whole. */
         T_EQ(units->units[4].random, 641u);
+        T_EQ(units->units[5].random, 641u);
         T_EQ(units->units[5].id, MAKEFOURCC('s','l','o','c'));
         T_EQ(units->units[5].editorId, 205u);
     }
@@ -200,6 +202,57 @@ TEST(wc3_mapcodec, tft_codec_map_decodes_authored_fields) {
     }
     T_EQ(wts ? ARRAY_COUNT(wts->strings) : 0, 5u);
     W3Map_Free(&doc);
+}
+
+/* The game's own reader (common/world.c, in CM_LoadMap's order: map info, then war3mapUnits.doo) places every unit of
+ * the codec maps, the gold mine and start location whose random flag 641 carries no data included. The reader used to
+ * reject that flag and stop, so retail (4)Roundabout.w3x got 2 of its 144 units and these maps 4 of their 6. */
+TEST(wc3_mapcodec, game_reader_places_units_after_random_flags_without_data) {
+    static cstring_t const maps[] = { "Maps\\Codec\\RoC.w3m", "Maps\\Codec\\TFT.w3x", "Maps\\Codec\\F31.w3x" };
+    /* tools/wc3fixturegen.py codec_units: unit n has editor ID 200 + n at (-500 + 150n, 300 - 40n). */
+    static struct { uint32_t id, player, random; } const placed[] = {
+        { MAKEFOURCC('H','p','a','l'), 0, ~0u },
+        { MAKEFOURCC('h','f','o','o'), 0, 0 },
+        { MAKEFOURCC('n','f','o','d'), 12, 1 },
+        { MAKEFOURCC('n','m','r','l'), 12, 2 },
+        { MAKEFOURCC('n','g','o','l'), 15, 641 },
+        { MAKEFOURCC('s','l','o','c'), 1, 641 },
+    };
+    uint32_t const count = sizeof(placed) / sizeof(*placed);
+    struct world_state const saved = world;
+    FOR_LOOP(m, sizeof(maps) / sizeof(*maps)) {
+        uint32_t size = 0, seen = 0;
+        handle_t bytes = Game_ReadFile(maps[m], &size), archive = NULL;
+        T_ASSERT(bytes && SFileOpenArchiveFromMemory(bytes, size, 0, &archive));
+        if (!archive) {
+            gi.MemFree(bytes);
+            continue;
+        }
+        memset(&world, 0, sizeof(world));
+        CM_ReadInfo(archive);
+        CM_ReadUnitDoodads(archive);
+        SFileCloseArchive(archive), gi.MemFree(bytes);
+        while (world.doodads) {
+            doodad_t *d = world.doodads;
+            uint32_t const n = d->unitID - 200;
+            world.doodads = d->next;
+            T_ASSERT(n < count);
+            if (n < count) {
+                seen |= 1u << n;
+                T_EQ(d->doodID, placed[n].id);
+                T_EQ(d->player, placed[n].player);
+                T_EQ(d->randomUnitFlag, placed[n].random);
+                T_FEQ(d->position.x, -500.0f + 150.0f * n, 0.0f);
+                T_FEQ(d->position.y, 300.0f - 40.0f * n, 0.0f);
+            }
+            CM_W3FreeDoodadPlacement(d);
+            gi.MemFree(d);
+        }
+        if (seen != (1u << count) - 1) fprintf(stderr, "mapcodec: %s placed units 0x%x\n", maps[m], seen);
+        T_EQ(seen, (1u << count) - 1);
+        CM_FreeMapInfo(&world.info);
+    }
+    world = saved;
 }
 
 static uint32_t mapcodec_layout(w3MapDoc_t *doc, cstring_t name) {

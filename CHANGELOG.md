@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Roundabout's start locations and gold mines appear.** The melee map (4)Roundabout placed only the first 2 of its
+  144 units: its gold mines, start locations and the rest were missing. Every unit is placed now, as in any map that
+  marks its units the same way.
+
 ## 0.2.0 (2026-12-02)
 
 One file to start the game on Windows, Linux and the Steam Deck. Every player in a LAN game needs this

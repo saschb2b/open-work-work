@@ -154,7 +154,9 @@ After the doodads, a special-doodad section (a version word and `id, z, x, y` pe
 mana, dropped item sets, gold (mines), acquisition range, hero level and (subversion 11) attributes, inventory,
 abilities, and a random flag: 0 is followed by a level word, 1 by a group and position, 2 by its own table. Retail
 maps hold other values with nothing after them (`(4)Roundabout.w3x` gives its start locations and gold mines 641);
-a reader must skip them, not stop.
+a reader must skip them, not stop. The game's reader (`CM_ReadUnit` in `common/world.c`) and the map-file codec both
+read any flag but 0, 1 and 2 as no random data and keep its value; `wc3_mapcodec.game_reader_places_units_*` checks
+it on the codec fixture maps, whose gold mine and start location carry 641.
 
 ## Pathing Map (`war3map.wpm`)
 
