@@ -3,7 +3,7 @@
 #include <errno.h>
 
 #define GAMECACHE_FILE_MAGIC "ORGCACHE"
-#define GAMECACHE_FILE_VERSION 2
+#define GAMECACHE_FILE_VERSION 3 // sidecar layout; 3 adds Hero tome gains (perm_*), older files are rejected
 #define GAMECACHE_FILE_SUFFIX ".orcgc"
 #define MAX_GAMECACHE_MEMORY_CACHES 8
 #define GAMECACHE_DEAD_HERO_RESTORE_HEALTH_FACTOR 0.25f
@@ -272,7 +272,10 @@ static bool G_GameCacheWriteUnit(FILE *f, gameCacheUnit_t const *unit) {
         !G_GameCacheWriteU32(f, unit->hero.intel) ||
         !G_GameCacheWriteU32(f, unit->hero.xp) ||
         !G_GameCacheWriteU32(f, unit->hero.suspend_xp ? 1 : 0) ||
-        !G_GameCacheWriteU32(f, unit->hero.skillpoints)) {
+        !G_GameCacheWriteU32(f, unit->hero.skillpoints) ||
+        !G_GameCacheWriteU32(f, (uint32_t)unit->hero.perm_str) ||
+        !G_GameCacheWriteU32(f, (uint32_t)unit->hero.perm_agi) ||
+        !G_GameCacheWriteU32(f, (uint32_t)unit->hero.perm_intel)) {
         return false;
     }
     FOR_LOOP(i, MAX_HERO_ABILITIES) {
@@ -308,7 +311,10 @@ static bool G_GameCacheReadUnit(FILE *f, gameCacheUnit_t *unit) {
         !G_GameCacheReadU32(f, &unit->hero.intel) ||
         !G_GameCacheReadU32(f, &unit->hero.xp) ||
         !G_GameCacheReadU32(f, &suspend_xp) ||
-        !G_GameCacheReadU32(f, &unit->hero.skillpoints)) {
+        !G_GameCacheReadU32(f, &unit->hero.skillpoints) ||
+        !G_GameCacheReadU32(f, (uint32_t *)&unit->hero.perm_str) ||
+        !G_GameCacheReadU32(f, (uint32_t *)&unit->hero.perm_agi) ||
+        !G_GameCacheReadU32(f, (uint32_t *)&unit->hero.perm_intel)) {
         return false;
     }
     unit->hero.suspend_xp = suspend_xp != 0;

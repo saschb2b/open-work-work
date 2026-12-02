@@ -1337,6 +1337,7 @@ typedef struct {
     uint32_t xp;           // accumulated experience points
     bool  suspend_xp;   // when true, XP gains are suspended
     int32_t bonus_str, bonus_agi, bonus_intel; /* item share of str/agi/intel, shown as a green + */
+    int32_t perm_str, perm_agi, perm_intel; /* permanent gains (tomes); part of the base value, kept by level-ups */
     uint32_t skillpoints;  // available skill points for hero ability learning
 } doodadHero_t;
 

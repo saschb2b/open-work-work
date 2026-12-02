@@ -247,6 +247,7 @@ BZ_ABILITY_PROC(CAbilityItemLumber);
 BZ_ABILITY_PROC(CAbilityItemSpeed);
 BZ_ABILITY_PROC(CAbilityItemSpeedAoe);
 abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item);
+abilityitem_t S_ItemTypePowerup(edict_t const *unit, uint32_t class_id, ItemData_t const *data);
 bool S_ItemSpeedActive(edict_t const *unit);
 BZ_ABILITY_PROC(CAbilityItemChangeTOD);
 BZ_ABILITY_PROC(CAbilitySoulTrap);

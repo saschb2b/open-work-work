@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Tomes work as in the original.** A Tome of Strength, Agility or Intelligence raised the Hero's attribute only
+  until the Hero's next level, when the point was gone again. It now stays through level-ups, saved games and Heroes
+  carried to the next campaign map. A Hero with a full inventory can buy tomes and other items that are used when
+  acquired; other items still need a free slot. Saves from earlier builds no longer load (save version 158), and
+  campaign caches written by earlier builds are not read.
 - **Find and download custom maps without leaving the game.** **Online Maps**, above the map list of LAN Create Game
   and in the single-player custom game, opens a Warcraft III-style browser for epicwar.com: search by name, sort by
   newest, most downloaded or best rated, filter by player count, and see each map's preview, author, game version,

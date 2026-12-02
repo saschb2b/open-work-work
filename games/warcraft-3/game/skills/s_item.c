@@ -651,16 +651,21 @@ BZ_ABILITY_PROC(CAbilityStrengthMod) {
     if (msg != A_ITEM_USE) return false;
     edict_t *target = item_stat_recipient(ent);
     uint32_t code = call && call->item ? call->item->code : 0;
-    float str = S_SpellData(code, 1, 3);
-    float agi = S_SpellData(code, 1, 1);
-    float intel = S_SpellData(code, 1, 2);
+    int32_t const str = (int32_t)S_SpellData(code, 1, 3);
+    int32_t const agi = (int32_t)S_SpellData(code, 1, 1);
+    int32_t const intel = (int32_t)S_SpellData(code, 1, 2);
+    doodadHero_t *hero;
 
     if (!target || !G_UnitIsHero(target)) {
         return false;
     }
-    target->unit_state->hero.str += (uint32_t)str;
-    target->unit_state->hero.agi += (uint32_t)agi;
-    target->unit_state->hero.intel += (uint32_t)intel;
+    /* The gain is also recorded in perm_*: G_HeroApplyLevel rebuilds the attributes on every level-up, and it used to
+     * drop a tome added only to str/agi/intel at the next level. */
+    hero = &target->unit_state->hero;
+    hero->perm_str += str; hero->perm_agi += agi; hero->perm_intel += intel;
+    hero->str = (uint32_t)MAX(0, (int32_t)hero->str + str);
+    hero->agi = (uint32_t)MAX(0, (int32_t)hero->agi + agi);
+    hero->intel = (uint32_t)MAX(0, (int32_t)hero->intel + intel);
     G_RecomputeHeroStats(target);
     G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
     return true;
@@ -1350,16 +1355,20 @@ BZ_ABILITY_PROC(CAbilityItemRebirth) {
 }
 
 /* Quake's itemlist decides what a touch picks up; here the AB_POWERUP row
- * flag decides which item abilities are consumed on pickup. */
-abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item) {
-    cstring_t abilities = unit && G_IsItem(item) && item->data.ItemData && item->data.ItemData->powerup &&
-        item->data.ItemData->usable && G_InventoryCanUseItems(unit) ? G_ItemAbilityList(item) : NULL;
+ * flag decides which item abilities are consumed on pickup. Shops ask by type. */
+abilityitem_t S_ItemTypePowerup(edict_t const *unit, uint32_t class_id, ItemData_t const *data) {
+    cstring_t abilities = unit && data && data->powerup && data->usable && G_InventoryCanUseItems(unit) ?
+        G_ItemTypeAbilityList(class_id, data) : NULL;
     if (!abilities) return MAKE(abilityitem_t, 0);
     PARSE_LIST(abilities, ability_name, parse_segment) {
         abilityitem_t const powerup = S_AbilityItem(FS_SLKKey(ability_name));
         if (powerup.ability && powerup.ability->flags & AB_POWERUP) return powerup;
     }
     return MAKE(abilityitem_t, 0);
+}
+
+abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item) {
+    return G_IsItem(item) ? S_ItemTypePowerup(unit, item->class_id, item->data.ItemData) : MAKE(abilityitem_t, 0);
 }
 
 /* Scroll of Protection / item defense AOE (AIda). Warcraft data carries the
