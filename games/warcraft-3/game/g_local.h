@@ -3734,7 +3734,8 @@ bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
 #endif
 cstring_t GetClassName(uint32_t);
-uint32_t G_UnitIdByName(cstring_t name); /* UnitUI.slk "name" ("townhall"), or a rawcode string; 0 if neither */
+uint32_t G_UnitIdByName(cstring_t name); /* UnitUI.slk "name" ("townhall", "custom_h000"); 0 if no unit has it */
+cstring_t G_UnitIdName(uint32_t id); /* the name G_UnitIdByName reads back; NULL for an unknown id or an unnamed row */
 cstring_t G_StringForLevel(cstring_t text, uint32_t level);
 bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *value); /* Reforged ability level field */ /* 1-based entry of a per-level profile list; 0: all */
 

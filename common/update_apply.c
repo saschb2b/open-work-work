@@ -13,6 +13,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -261,6 +262,21 @@ bool UPD_Extract(cstring_t archive, cstring_t dest, string_t err, size_t errsz) 
     if (n > 7 && !strcasecmp(archive + n - 7, ".tar.gz")) return upd_untar(archive, dest, err, errsz);
     if (n > 4 && !strcasecmp(archive + n - 4, ".zip")) return upd_unzip(archive, dest, err, errsz);
     return snprintf(err, errsz, "%s is neither .tar.gz nor .zip", archive), false;
+}
+
+/* An AppImage's update: the checked download takes the AppImage's place in one rename, so a failure at any point
+ * leaves the old file whole. The running copy keeps the old file open and runs on until it starts the new one. */
+bool UPD_ReplaceFile(cstring_t part, cstring_t target, string_t err, size_t errsz) {
+#ifdef _WIN32
+    (void)part, (void)target;
+    return snprintf(err, errsz, "only an AppImage replaces its own file"), false;
+#else
+    if (chmod(part, 0755))
+        return snprintf(err, errsz, "cannot make %.100s executable: %s", part, strerror(errno)), false;
+    if (rename(part, target))
+        return snprintf(err, errsz, "cannot replace %.100s: %s", target, strerror(errno)), false;
+    return true;
+#endif
 }
 
 void UPD_RemoveTree(cstring_t path) {
