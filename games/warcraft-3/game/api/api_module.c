@@ -692,6 +692,7 @@ jassModule_t jass_funcs[] = {
     { "GetPlayerId", GetPlayerId },
     { "GetPlayerUnitCount", GetPlayerUnitCount },
     { "GetPlayerTypedUnitCount", GetPlayerTypedUnitCount },
+    { "CripplePlayer", CripplePlayer },
     { "GetPlayerStructureCount", GetPlayerStructureCount },
     { "GetPlayerState", GetPlayerState },
     { "GetPlayerAlliance", GetPlayerAlliance },

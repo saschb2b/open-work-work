@@ -1356,6 +1356,12 @@ permanent attribute gains from tomes. `G_HeroApplyLevel` adds them back on every
 was lost at the next level. They live in the raw `unitState_t` record, so the record size changed. Regression:
 `wc3_item_lifecycle.tome_gains_survive_level_up_and_save_load` (tome, level-up, save, load, level-up).
 
+Native version 159 and browser version 19 add `level.exposed`, a viewer mask per player that `CripplePlayer` sets
+when a crippled melee player's reveal countdown runs out
+([Melee Cripple Reveal](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#melee-cripple-reveal)).
+It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
+`wc3_save.cripple_exposure_round_trips`.
+
 Native version 154, browser version 14, and JASS snapshot version 11 store JASS
 rawcodes as big-endian integers. JASS integers in globals and hashtables carry
 no rawcode type marker, so older values cannot be converted independently of

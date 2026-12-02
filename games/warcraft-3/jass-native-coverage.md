@@ -365,7 +365,7 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - Unit-type structure upgrading (`UnitProfile.Upgrade` / `uupt`, for example Town Hall -> Keep) now publishes `EVENT_PLAYER_UNIT_UPGRADE_START/CANCEL/FINISH` and the corresponding unit-scoped events on the same building edict. Completion performs the in-place type rebind before the finish event is queued, so the lifecycle preserves the original unit handle/edict identity instead of substituting a newly spawned structure. This lifecycle is separate from `UpgradeData.slk` research events. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md#in-place-structure-upgrades-uupt).
 - `GetPlayerStructureCount` scans live owned unit edicts classified by `G_UnitIsBuilding`. `includeIncomplete=false` excludes `construction.active` structures; dead/zero-life structures never count. Campaign defeat conditions may query this native from an ordinary unit-death trigger, so the result is derived from all surviving structures rather than from the triggering unit.
 - `GetPlayerUnitCount` scans live owned non-structure units. Dead/zero-life entities never count, and `includeIncomplete=false` excludes entities still carrying the shared construction-active state.
-- `GetPlayerTypedUnitCount` scans live owned units and structures by Warcraft's legacy string identity. It accepts both the four-character value returned by `UnitId2String` and the authored unit profile name (for example `Peon`), and honors `includeIncomplete` through the same construction-active state. `includeUpgrades` is accepted but upgrade-equivalence expansion remains unimplemented because equivalence groups are not represented yet. This native is used by campaign/tutorial goals that re-count an owned unit type after training finishes.
+- `GetPlayerTypedUnitCount` scans live owned units and structures of one unit type, named as `UnitId` names it (see [Melee Cripple Reveal](#melee-cripple-reveal)). `includeUpgrades` also counts every type the named one upgrades into through UnitFunc `Upgrade` (`uupt`), so `"townhall"` counts a Keep and a Castle. `includeIncomplete` uses the same construction-active state as the other counts. Campaign/tutorial goals use it to re-count a trained type (`"Peon"`), Blizzard.j's melee rules to count key structures.
 - `EVENT_PLAYER_UNIT_TRAIN_START` and `EVENT_UNIT_TRAIN_START` are published when an accepted trainee enters a producer queue. The producer remains `GetTriggerUnit()`, while the hidden queued trainee is carried as callback source so `GetTrainedUnitType` and `GetTrainedUnit` expose the trainee for both train-start and train-finish callbacks.
 - `GetTrainedUnitType` returns the class/rawcode of the current trained unit, using the event source for train-start callbacks and the event subject for train-finish callbacks rather than returning the previous zero stub.
 - Accepted point orders publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. `GetOrderedUnit()` identifies the ordered unit, `GetIssuedOrderId()` exposes the accepted order ID, and `GetOrderPointX/Y/Loc()` expose the event point. Construction placement uses the building rawcode as its issued order ID and publishes at placement acceptance, which is required by Prologue02's Burrow-to-lumber tutorial handoff. See [issued-target-order-events.md](../../docs/games/warcraft-3/issued-target-order-events.md).
@@ -374,6 +374,33 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - `IssueBuildOrderById` routes directly through `G_IssueBuildOrder()`, so JASS construction uses the same worker `Builds`, technology/resource, placement/pathing, waypoint, and issued-point-order validation as player/AI construction. Building rawcodes passed to `IssuePointOrderById` or `IssuePointOrderByIdLoc` are special-cased into that same build path before generic order-id translation; canonical movement/spell ids continue through the order table. `CreateUnit` remains an immediate spawn rather than construction, and string-form `IssueBuildOrder` remains incomplete.
 - Construction completion publishes both `EVENT_PLAYER_UNIT_CONSTRUCT_FINISH` and `EVENT_UNIT_CONSTRUCT_FINISH`; `GetConstructedStructure()` resolves the completed structure in either callback family. `GetConstructingStructure()` and `GetCancelledStructure()` continue to expose the corresponding implemented start/cancel event structure. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md).
 - Stock spell orders owned by the caster route through the unified spell pipeline. Successful casts publish `EVENT_PLAYER_UNIT_SPELL_EFFECT` and `EVENT_UNIT_SPELL_EFFECT` after mana/cooldown commit and before the gameplay callback. `GetSpellAbilityUnit`, `GetSpellAbilityId`, `GetSpellTargetUnit`, `GetSpellTargetX/Y/Loc`, `GetSpellTargetItem`, and `GetSpellTargetDestructable` expose that response context. `GetSpellAbility` and the CHANNEL/CAST/FINISH/ENDCAST lifecycle remain unsupported rather than being synthesized.
+
+## Melee Cripple Reveal
+
+Blizzard.j's `MeleeInitVictoryDefeat` gives every playing slot a hidden reveal countdown
+(`bj_MELEE_CRIPPLE_TIMEOUT`, 120 s). Two seconds after the start, and again whenever a structure dies or a
+construction starts or is cancelled, `MeleeCheckForCrippledPlayers` starts the countdown for a team that still has
+structures but no `"townhall"`, `"greathall"`, `"treeoflife"` or `"necropolis"` (`MeleeGetAllyKeyStructureCount`,
+upgrades included). When it runs out, `MeleeExposePlayer` calls `CripplePlayer` for the enemies.
+
+- **Unit names.** `UnitId` and `GetPlayerTypedUnitCount` share `G_UnitIdByName` (`g_metadata.c`): the
+  UnitUI.slk `name` column (`htow` is `townhall`, `opeo` is `peon`), compared without case. The localized profile
+  `Name` (`Town Hall`, `Rathaus`) is never a match; comparing against it is what crippled every melee player at
+  the start in 0.1.0. A four-character string that names no row is read as the rawcode, because `UnitId2String`
+  here still returns the rawcode where retail returns the name (`'hfoo'` → `"footman"`).
+- **`GetLocalizedString`** looks the key up in the game's string table, the `StringList` of
+  `UI\FrameDef\GlobalStrings.fdf` (`UI_EnsureFDF`, `UI_GetString`). The edition and locale archives decide which
+  copy loads, so ROC, TFT and localized installs get their own text. A key the table lacks comes back unchanged.
+  The FDF parser keeps the spaces inside the quotes: `CRIPPLE_REVEALING_PREFIX` + name + `CRIPPLE_REVEALING_POSTFIX`
+  depends on them.
+- **`CripplePlayer(player, force, flag)`** sets (`true`) or clears (`false`) the force's players in
+  `level.exposed[player]`. `G_FowUpdate` adds those viewers to the player's unit sight sources, so the enemies see
+  what the exposed player's units see. Shared vision is not granted: the exposed player's fog modifiers stay theirs,
+  and an invisible unit still needs detection. Whether retail also lets the enemies see invisible units of an
+  exposed player is unverified. `level.exposed` is saved (save version 159).
+
+The fixture Blizzard.j carries the cripple part of these functions; `wc3_melee.*` in
+`games/warcraft-3/game/tests/t_melee.c` drives it through `G_RunFrame`, in both engine-suite shards (ROC and TFT).
 
 ## Time Of Day Game State
 

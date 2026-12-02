@@ -1495,10 +1495,14 @@ void G_FowUpdate(void) {
 #ifdef WC3_FOW_PACKED_MASK
     g_fow_fast = atoi(gi.CvarString("wc3_fow_fast", "0"));
 #endif
-    FOR_LOOP(owner, MAX_PLAYERS)
+    /* A melee player exposed by CripplePlayer lends its enemies its units' sight and nothing more; unlike shared
+     * vision, its fog modifiers and invisible units stay hidden from them. */
+    FOR_LOOP(owner, MAX_PLAYERS) {
+        owner_viewers[owner] = level.exposed[owner] & viewers;
         FOR_LOOP(viewer, MAX_PLAYERS)
             if ((viewers & (1u << viewer)) && G_FowPlayersShareVision(viewer, owner))
                 owner_viewers[owner] |= 1u << viewer;
+    }
 
 #ifdef BZ_TESTS
     double test_phase_start = 0.0;
