@@ -58,6 +58,41 @@ class UpdateManifestTests(unittest.TestCase):
         for key, name in tool.FILES.items():
             self.assertIn(f'\\"{key}\\"', test)
             self.assertIn(f'\\"name\\": \\"{name}\\"', test)
+        for key in ("title", "entries"):
+            self.assertIn(f'\\"{key}\\"', test)
+
+    def repo(self, files):
+        root = Path(self.directory.name) / "repo"
+        for name, text in {"common/net.h": "#define BZ_PROTOCOL_VERSION 31 // v31\n", **files}.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text, encoding="utf-8")
+        return root
+
+    def test_whats_new_comes_from_the_release_page(self):
+        root = self.repo({"docs/releases/v0.3.0.md": (
+            "# Open Work Work 0.3.0\n\n<h2 align=\"center\">The <i>launcher</i> opens every start.</h2>\n\n"
+            "## 🚀 Start playing\n\n### A [launcher](../launcher.md) with `Play` &amp; What's New\n\nText.\n\n"
+            "### The <b>Editor</b> waits for its module\n"),
+            "CHANGELOG.md": "## 0.3.0 (2026-12-03)\n\n- **Not this one.** The page wins.\n"})
+        data = tool.manifest("v0.3.0", self.dist, root)
+        self.assertEqual(data["title"], "The launcher opens every start")
+        self.assertEqual(data["entries"], ["A launcher with Play & What's New", "The Editor waits for its module"])
+
+    def test_whats_new_falls_back_to_the_changelog(self):
+        root = self.repo({"CHANGELOG.md": (
+            "## Unreleased\n\n## 0.3.0 (2026-12-03)\n\nOne launcher for every start. Saves still load.\n\n"
+            "- **The launcher opens every start.** It shows the install.\n- **`-play` goes past it.** As before.\n"
+            "## 0.2.0 (2026-12-02)\n\n- **Older.** No.\n")})
+        data = tool.manifest("v0.3.0", self.dist, root)
+        self.assertEqual(data["title"], "One launcher for every start")
+        self.assertEqual(data["entries"], ["The launcher opens every start", "-play goes past it"])
+
+    def test_a_release_without_notes_has_no_whats_new(self):
+        root = self.repo({"CHANGELOG.md": "## Unreleased\n"})
+        data = tool.manifest("v0.3.0", self.dist, root)
+        self.assertNotIn("title", data)
+        self.assertNotIn("entries", data)
+        self.assertEqual(data["version"], "0.3.0")
 
     def test_protocol_comes_from_net_h(self):
         root = Path(self.directory.name) / "repo"

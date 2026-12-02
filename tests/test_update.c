@@ -1,6 +1,7 @@
 /*
  * test_update.c — the updater's pure parts (docs/updates.md): versions, the host allowlist, update.json as
- * tools/update_manifest.py writes it, this platform's file, SHA-256's known answers, archive entries a release may
+ * tools/update_manifest.py writes it, this platform's file, the launcher's news from it, SHA-256's known answers,
+ * archive entries a release may
  * hold, the tar.gz and zip readers, and a staged release put over a made-up install without touching its
  * Warcraft III files.
  */
@@ -13,13 +14,19 @@
 
 #define TEST_UPDATE_DIR "build/tests/update" // scratch folder below the repository's build tree
 
-/* update.json as tools/update_manifest.py writes it (tests/test_update_manifest.py checks the tool's side). */
+/* update.json as tools/update_manifest.py writes it (tests/test_update_manifest.py checks the tool's side). The news
+ * keys, title and entries, came with 0.3.0; the download's parser skips them like any unknown key. */
 static char const manifest_json[] =
     "{\n"
     "  \"version\": \"0.2.0\",\n"
     "  \"tag\": \"v0.2.0\",\n"
     "  \"protocol\": 28,\n"
     "  \"notes\": \"https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0\",\n"
+    "  \"title\": \"One file to start, on Windows, Linux and the Steam Deck\",\n"
+    "  \"entries\": [\n"
+    "    \"One download that starts the game, on Windows and Linux\",\n"
+    "    \"Windows finds Battle.net\\u2019s Warcraft III (Legacy) by itself\"\n"
+    "  ],\n"
     "  \"files\": {\n"
     "    \"linux-x86_64\": {\n"
     "      \"name\": \"open-work-work-linux-x86_64.tar.gz\",\n"
@@ -264,6 +271,79 @@ TEST(update, manifest_rejects_what_the_download_cannot_trust) {
     T_ASSERT(UPD_ParseManifest(shuffled, strlen(shuffled), "linux-x86_64", &m, err, sizeof(err)));
     T_EQ(m.size, 7ull);
     T_EQ(m.protocol, 3u);
+}
+
+/* The launcher's What's New: update.json's title and entries, with JSON's escapes decoded into UTF-8. */
+TEST(update, news_reads_the_title_and_entries) {
+    updNews_t news;
+    char url[UPD_URL_MAX];
+    T_ASSERT(UPD_ParseNews(manifest_json, strlen(manifest_json), &news));
+    T_STREQ(news.tag, "v0.2.0");
+    T_STREQ(news.title, "One file to start, on Windows, Linux and the Steam Deck");
+    T_EQ(news.num_entries, 2u);
+    T_STREQ(news.entries[0], "One download that starts the game, on Windows and Linux");
+    T_STREQ(news.entries[1], "Windows finds Battle.net\xe2\x80\x99s Warcraft III (Legacy) by itself");
+    UPD_NotesUrl(news.tag, url, sizeof(url));
+    T_STREQ(url, "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0");
+
+    cstring_t const escapes = "{\"tag\":\"v1.2.3\",\"title\":\"\\\"Quoted\\\" a\\\\b c\\/d\\ne\\tf \\u00e9 \\ud83d\\ude80\","
+                              "\"entries\":[\"\",\"caf\xc3\xa9\" , \"x\"]}";
+    T_ASSERT(UPD_ParseNews(escapes, strlen(escapes), &news));
+    T_STREQ(news.title, "\"Quoted\" a\\b c/d e f \xc3\xa9 \xf0\x9f\x9a\x80");
+    T_EQ(news.num_entries, 2u); /* an empty entry is not one */
+    T_STREQ(news.entries[0], "caf\xc3\xa9");
+    T_STREQ(news.entries[1], "x");
+
+    /* a release before 0.3.0: its tag and no news text */
+    cstring_t const old = "{\"version\":\"0.1.0\",\"tag\":\"v0.1.0\",\"protocol\":27,\"files\":{}}";
+    T_ASSERT(UPD_ParseNews(old, strlen(old), &news));
+    T_STREQ(news.tag, "v0.1.0");
+    T_STREQ(news.title, "");
+    T_EQ(news.num_entries, 0u);
+}
+
+/* More than fits: entries past UPD_NEWS_ENTRIES are dropped, and long text is cut between characters, never inside
+ * one, whether the character came escaped or as raw UTF-8. */
+TEST(update, news_keeps_what_fits_in_whole_characters) {
+    static char json[8192];
+    updNews_t news;
+    size_t n = (size_t)snprintf(json, sizeof(json), "{\"tag\":\"v0.3.0\",\"title\":\"");
+    FOR_LOOP(i, UPD_NEWS_TEXT) n += (size_t)snprintf(json + n, sizeof(json) - n, "\u00e9"); /* 2 bytes each */
+    n += (size_t)snprintf(json + n, sizeof(json) - n, "\",\"entries\":[\"a");
+    FOR_LOOP(i, UPD_NEWS_TEXT) n += (size_t)snprintf(json + n, sizeof(json) - n, "\xe2\x82\xac"); /* raw, 3 bytes */
+    n += (size_t)snprintf(json + n, sizeof(json) - n, "\"");
+    FOR_LOOP(i, UPD_NEWS_ENTRIES + 4) n += (size_t)snprintf(json + n, sizeof(json) - n, ",\"e%u\"", (unsigned)i);
+    snprintf(json + n, sizeof(json) - n, "]}");
+    T_ASSERT(UPD_ParseNews(json, strlen(json), &news));
+    T_EQ(strlen(news.title), (size_t)(UPD_NEWS_TEXT - 2)); /* 95 whole characters of 2 bytes in 191 */
+    T_EQ((uint8_t)news.title[0], 0xc3u);
+    T_EQ(strlen(news.entries[0]), (size_t)(1 + (UPD_NEWS_TEXT - 2) / 3 * 3)); /* "a" and 63 whole characters */
+    T_EQ((uint8_t)news.entries[0][strlen(news.entries[0]) - 1], 0xacu);
+    T_EQ(news.num_entries, (uint32_t)UPD_NEWS_ENTRIES);
+    T_STREQ(news.entries[UPD_NEWS_ENTRIES - 1], "e14");
+}
+
+/* News update.json breaks is not shown in part: the launcher says it could not be read. */
+TEST(update, news_refuses_broken_text) {
+    static cstring_t const cases[] = {
+        "{\"title\":\"no tag\"}",
+        "{\"tag\":\"0.3.0\"}",
+        "{\"tag\":\"v0.3\"}",
+        "{\"tag\":\"v0.3.0\",\"title\":3}",
+        "{\"tag\":\"v0.3.0\",\"title\":\"bad \\x escape\"}",
+        "{\"tag\":\"v0.3.0\",\"title\":\"raw\ttab\"}",
+        "{\"tag\":\"v0.3.0\",\"title\":\"\\u00\"}",
+        "{\"tag\":\"v0.3.0\",\"title\":\"\\u0000\"}",
+        "{\"tag\":\"v0.3.0\",\"title\":\"lone \\udc00 half\"}",
+        "{\"tag\":\"v0.3.0\",\"title\":\"high \\ud83d alone\"}",
+        "{\"tag\":\"v0.3.0\",\"entries\":\"not a list\"}",
+        "{\"tag\":\"v0.3.0\",\"entries\":[\"a\",2]}",
+        "{\"tag\":\"v0.3.0\",\"entries\":[\"a\" \"b\"]}",
+    };
+    updNews_t news;
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        T_ASSERT(!UPD_ParseNews(cases[i], strlen(cases[i]), &news));
+    }
 }
 
 TEST(update, sha256_known_answers) {

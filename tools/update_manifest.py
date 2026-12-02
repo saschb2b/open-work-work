@@ -8,13 +8,20 @@ always serves the newest one. It names the release's version, tag and network pr
 file its name, size and SHA-256, which the game checks before it unpacks the file. It holds no address: the game
 builds it from the tag, so update.json cannot send a download anywhere else.
 
+The launcher's What's New (client/cl_launcher.c) shows its title and entries: the centred <h2> and the "### "
+headings of docs/releases/TAG.md, else the CHANGELOG section's bold lead sentences, as plain text.
+
     python3 tools/update_manifest.py vX.Y.Z dist > dist/update.json
 """
 import hashlib
+import html
 import json
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import release_notes  # noqa: E402  (beside this file; finds the tag's notes page or CHANGELOG section)
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "saschb2b/open-work-work"
@@ -44,6 +51,33 @@ def protocol(root=ROOT):
     return int(found.group(1))
 
 
+def plain(text):
+    """One line the launcher draws as it is: no HTML, links as their words, no Markdown marks, no < or > (the
+    game's fonts read those as markup) and no closing full stop on a heading."""
+    text = re.sub(r"<[^>]*>", "", text)
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)
+    text = html.unescape(re.sub(r"[`*]", "", text)).replace("<", "").replace(">", "")
+    return re.sub(r"\s+", " ", text).strip().rstrip(".")
+
+
+def news(tag, root=ROOT):
+    """The release's title and entries for the launcher, or {} with a warning when it has no notes yet."""
+    found = release_notes.source(tag, str(root))
+    if not found:
+        print(f"update_manifest: {tag} has no docs/releases/{tag}.md or CHANGELOG section: no What's New",
+              file=sys.stderr)
+        return {}
+    kind, text = found
+    if kind == "page":
+        title = re.search(r"<h2[^>]*>(.*?)</h2>", text, re.S)
+        entries = re.findall(r"^### (.+)$", text, re.M)
+    else:  # the CHANGELOG's section: its first sentence, then each entry's bold lead sentence
+        title = re.match(r"([^\n-][^.]*\.)", text)
+        entries = re.findall(r"^- \*\*(.+?)\*\*", text, re.M)
+    out = {"title": plain(title.group(1))} if title else {}
+    return {**out, "entries": [plain(e) for e in entries if plain(e)]}
+
+
 def manifest(tag, folder, root=ROOT):
     if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
         raise SystemExit(f"{tag} is not a release tag vX.Y.Z")
@@ -58,6 +92,7 @@ def manifest(tag, folder, root=ROOT):
         "tag": tag,
         "protocol": protocol(root),
         "notes": f"https://github.com/{REPO}/releases/tag/{tag}",
+        **news(tag, root),
         "files": files,
     }
 

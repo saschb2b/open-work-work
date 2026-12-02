@@ -23,6 +23,8 @@ layout follows Cyberworld Endless's release notes.
   `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
 - The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
   mechanics.
+- The title line and the `###` headings are also the launcher's What's New: `tools/update_manifest.py` writes them
+  into `update.json` as plain text ([updates](../updates.md#whats-new)), so each heading has to read on its own.
 
 ## The releases
 

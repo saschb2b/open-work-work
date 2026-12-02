@@ -24,6 +24,8 @@
 #define UPD_URL_MAX 4096 // bytes; GitHub's signed release-asset redirects run past 1500 characters
 #define UPD_MANIFEST_MAX 65536 // bytes; update.json is about 600 bytes, so a larger answer is not ours
 #define UPD_ASSET_MAX (1024ull * 1024 * 1024) // bytes; a release archive is ~60 MB, 1 GiB rejects garbage sizes
+#define UPD_NEWS_ENTRIES 16 // entries kept from update.json; 0.2.0's notes have 11, the launcher shows what fits
+#define UPD_NEWS_TEXT 192 // bytes of UTF-8 per title or entry; 0.2.0's longest line, its title, has 55
 
 /* The release file this build downloads and the executable's place inside it (and so inside the install). The
  * Linux archive is what the Steam Deck runs; platforms without a key here never look for updates. */
@@ -59,6 +61,16 @@ typedef struct {
     uint8_t sha256[32]; /* its SHA-256 */
 } updManifest_t;
 
+/* The newest release's news as the launcher's What's New shows it (client/cl_launcher.c): update.json's title and
+ * entries, which tools/update_manifest.py takes from the release's players' notes (docs/releases/<tag>.md). Plain
+ * UTF-8 text. */
+typedef struct {
+    char tag[32];                                  /* vX.Y.Z; the release notes' address is built from it */
+    char title[UPD_NEWS_TEXT];                     /* the release's one-line summary; may be empty */
+    char entries[UPD_NEWS_ENTRIES][UPD_NEWS_TEXT]; /* its entries' headings, in the notes' order */
+    uint32_t num_entries;
+} updNews_t;
+
 /* Incremental SHA-256 (FIPS 180-4), fed as a download comes in. */
 typedef struct {
     uint32_t h[8];
@@ -82,6 +94,8 @@ bool UPD_UrlAllowed(cstring_t url);
 bool UPD_ParseManifest(char const *json, size_t len, cstring_t platform, updManifest_t *out, string_t err, size_t errsz);
 cstring_t UPD_PlatformKey(cstring_t appimage);
 void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size);
+bool UPD_ParseNews(char const *json, size_t len, updNews_t *out);
+void UPD_NotesUrl(cstring_t tag, string_t out, size_t size);
 void UPD_Sha256Init(updSha256_t *s);
 void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size);
 void UPD_Sha256Final(updSha256_t *s, uint8_t out[32]);
