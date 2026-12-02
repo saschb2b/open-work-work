@@ -68,6 +68,13 @@ TEST(suite_name, test_name) {
 
 The registry lives in `libshared` so game-module constructors register into the same list as engine tests. Run with `+dedicated 1 +test '<pattern>'` where pattern supports `*` wildcards and `suite.*` prefix matching.
 
+Tests run in source order (link order across files, dependency modules first) on Linux and Windows alike. MinGW calls a
+module's constructors in reverse, so `Test_Register` in `shared/test.c` inserts each Windows registration at the start
+of its module's run; `test_registry.registers_in_source_order` in `tests/test_compat.c` guards it. Before that, Windows
+ran every suite backwards, and tests that read a value a later test changes (`r_cursor`, the Setup.mpq map list in
+`test-commands`) failed only there. A test that passes alone but fails in its suite is reading state an earlier test
+left behind.
+
 Available assertions: `T_ASSERT(cond)`, `T_EQ(a,b)`, `T_NE(a,b)`, `T_FEQ(a,b,eps)`, `T_STREQ(a,b)`, `T_NULL(p)`, `T_NOT_NULL(p)`.
 
 Warcraft III tests share `alloc_test_unit()` from `games/warcraft-3/game/tests/t_utils.c`. For IDs backed by a real `UnitBalance` row, the helper initializes current/max health to the authored `maxHealth`, matching the live-unit contract of `SP_SpawnUnit`. Tests that need a dead unit must set `health.value = 0` explicitly; otherwise selection and order validation will correctly reject the fixture through `M_IsDead()`.
@@ -149,7 +156,7 @@ Key points:
 
 [ci.yml](.github/workflows/ci.yml) runs on every push to `main` or `dev` and on every pull request. Its jobs are `scripts`
 (shellcheck and actionlint), `lint` (`make lint`), `test` (a `WERROR=1` build and `make test` on ubuntu-24.04) and `windows`
-(an MSYS2 release build). The Linux CI jobs and the Linux job in [release.yml](.github/workflows/release.yml) install exactly the
+(an MSYS2 release build, then `make test-windows`, the suites listed in [Windows build](docs/windows-build.md#tests-on-windows)). The Linux CI jobs and the Linux job in [release.yml](.github/workflows/release.yml) install exactly the
 Ubuntu 24.04 packages listed in `tools/ci/apt-packages.txt` with `--no-install-recommends`. Keep Linux build dependencies in that
 file rather than installing them in individual jobs or relying on software preinstalled on the GitHub-hosted runner.
 `tools/ci/Dockerfile` bakes the same list into a local image (`docker build -f tools/ci/Dockerfile -t open-work-work-ci .`), so a

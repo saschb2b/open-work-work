@@ -181,3 +181,13 @@ jobs:
           name: openwarcraft3-windows-x64
           path: release/
           if-no-files-found: error
+      # After the bundle, so nothing a test builds lands in the artifact. The same flags reuse the release libraries.
+      - name: Test (make test-windows, the suites that pass on Windows; docs/windows-build.md)
+        run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 test-windows
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-windows
+          path: build/tests/junit/
+          if-no-files-found: ignore
