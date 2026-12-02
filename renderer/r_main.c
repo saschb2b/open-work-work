@@ -509,11 +509,7 @@ void R_SetupGL(bool drawLight) {
     R_Call(glEnable, GL_CULL_FACE);
     R_Call(glCullFace, GL_BACK);
     
-    GLfloat const *viewProjectionMatrix =
-#ifdef USE_SHADOWMAPS
-        drawLight ? tr.viewDef.lightMatrix.v :
-#endif
-        tr.viewDef.viewProjectionMatrix.v;
+    GLfloat const *viewProjectionMatrix = drawLight ? tr.viewDef.lightMatrix.v : tr.viewDef.viewProjectionMatrix.v;
 
     memcpy(&tr.shader_default.state.viewProjection, viewProjectionMatrix, (1) * sizeof(mat4_t));
     tr.shader_default.state.textureMatrix = tr.viewDef.textureMatrix;
@@ -521,6 +517,7 @@ void R_SetupGL(bool drawLight) {
     tr.shader_default.state.lightMatrix = tr.viewDef.lightMatrix;
     tr.shader_default.state.normalMatrix = normal_matrix;
     tr.shader_default.state.baseColor = (vec4_t){ 1.0f, 1.0f, 1.0f, 1.0f };
+    tr.shader_default.state.shadowMode = !drawLight && tr.shadow_ready ? BZ_SHADOW_RECEIVE : BZ_SHADOW_NONE;
 
     tr.shader_ui.state.viewProjection = ui_matrix;
     tr.shader_ui.state.model = model_matrix;
@@ -529,22 +526,19 @@ void R_SetupGL(bool drawLight) {
     R_Call(glDepthMask, GL_TRUE);
     R_Call(glDepthFunc, GL_LEQUAL);
 
-#ifdef USE_SHADOWMAPS
     if (drawLight) {
         R_Call(glViewport, 0, 0, SHADOW_TEXSIZE, SHADOW_TEXSIZE);
         R_Call(glScissor, 0, 0, SHADOW_TEXSIZE, SHADOW_TEXSIZE);
         R_Call(glBindFramebuffer, GL_FRAMEBUFFER, tr.rt[RT_DEPTHMAP]->buffer);
-        R_Call(glDepthMask, GL_TRUE);
         R_Call(glClear, GL_DEPTH_BUFFER_BIT);
     } else {
         R_BindDefaultFramebuffer();
-        R_ActiveTexture(GL_TEXTURE1);
-        R_BindGLTexture(GL_TEXTURE_2D, tr.rt[RT_DEPTHMAP]->texture);
     }
-#else
-    (void)drawLight;
-    R_BindDefaultFramebuffer();
-#endif
+    /* Unit 1 is the receivers' shadow sampler. The depth pass must not have its own attachment bound there. */
+    R_ActiveTexture(GL_TEXTURE1);
+    R_BindGLTexture(GL_TEXTURE_2D, !drawLight && tr.shadow_ready ? tr.rt[RT_DEPTHMAP]->texture
+                                                                 : tr.texture[TEX_WHITE]->texid);
+    R_ActiveTexture(GL_TEXTURE0);
 }
 
 static cstring_t R_GLString(GLenum name) {
@@ -961,9 +955,6 @@ void R_InitRenderer(uint32_t width, uint32_t height) {
     tr.texture[TEX_BLOB_SHADOW] = R_MakeBlobShadowTexture();
     tr.texture[TEX_LOADING_INDICATOR] = R_MakeLoadingIndicatorTexture();
     tr.texture[TEX_FONT] = R_MakeSysFontTexture();
-#ifdef USE_SHADOWMAPS
-    tr.rt[RT_DEPTHMAP] = R_AllocateRenderTexture(SHADOW_TEXSIZE, SHADOW_TEXSIZE, GL_DEPTH_COMPONENT, GL_FLOAT, GL_DEPTH_ATTACHMENT);
-#endif
     R_Call(glDisable, GL_DEPTH_TEST);
     R_Call(glClearColor, 0.0, 0.0, 0.0, 1.0);
     R_Call(glViewport, 0, 0, tr.drawableSize.width, tr.drawableSize.height);
@@ -978,17 +969,14 @@ void R_SetAlphaKeyState(bool enabled) {
         R_Call(glDisable, GL_SAMPLE_ALPHA_TO_COVERAGE);
         return;
     }
-#ifdef BZ_USE_MSAA
-#ifdef USE_SHADOWMAPS
+    /* The single-sample depth map has no coverage to convert: its cutout is a discard (sd_model's cast path). */
     if (tr.render_phase == RENDER_PHASE_LIGHTS) {
-        /* TODO: Single-sample shadow targets need multisample depth coverage before alpha-key shadows can use ATOC. */
         R_Call(glDisable, GL_SAMPLE_ALPHA_TO_COVERAGE);
-        R_Call(glEnable, GL_BLEND);
-        R_Call(glBlendFunc, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        R_Call(glDepthMask, GL_FALSE);
+        R_Call(glDisable, GL_BLEND);
+        R_Call(glDepthMask, GL_TRUE);
         return;
     }
-#endif
+#ifdef BZ_USE_MSAA
     if (tr.msaa_samples) {
         R_Call(glDisable, GL_BLEND);
         R_Call(glEnable, GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -1023,6 +1011,7 @@ void R_ShutdownRenderer(void) {
     R_ShutdownFonts();
     
     R_ShutdownFogOfWar();
+    R_ShutdownShadows();
     R_ShutdownParticles();
     R_DrawCinematicFrame(NULL);
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
@@ -1088,21 +1077,6 @@ void R_DrawSky(void) {
     tr.viewDef.rdflags = rdflags;
 }
 
-#ifdef USE_SHADOWMAPS
-void R_RenderShadowMap(void) {
-    tr.render_phase = RENDER_PHASE_LIGHTS;
-    R_SetupGL(true);
-    /* Bias depth writes away from receivers; the old unbiased pass made each terrain triangle shadow itself. */
-    R_Call(glEnable, GL_POLYGON_OFFSET_FILL);
-    R_Call(glPolygonOffset, 2.0f, 4.0f);
-    R_BindTexture(tr.texture[TEX_SHADOWMAP], 1);
-    R_DrawWorld();
-    R_DrawTerrainShadows();
-    R_DrawEntities();
-    R_Call(glDisable, GL_POLYGON_OFFSET_FILL);
-    R_Call(glPolygonOffset, 0.0f, 0.0f);
-}
-#endif
 
 void R_RenderView(void) {
     tr.render_phase = RENDER_PHASE_SOLID;

@@ -22,19 +22,6 @@ static color32_t UI_PopupHoverBackgroundColor(color32_t color) {
     return color;
 }
 
-static frameDef_t *UI_PopupMenuFrame(frameDef_t const *popup) {
-    frameDef_t *menu;
-
-    if (!popup || !popup->Popup.MenuFrame[0]) {
-        return NULL;
-    }
-    menu = UI_FindChildFrame((frameDef_t *)popup, popup->Popup.MenuFrame);
-    if (!menu) {
-        menu = UI_FindFrameNear(popup, popup->Popup.MenuFrame);
-    }
-    return menu;
-}
-
 static bool UI_IsActivePopupMenu(frameDef_t const *frame) {
     return frame && active_popup && frame == UI_PopupMenuFrame(active_popup);
 }
@@ -53,27 +40,6 @@ static bool UI_PointerBlockedByPopup(frameDef_t const *frame) {
         return false;
     }
     return !UI_FrameWithinRoot(menu, frame);
-}
-
-static frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup) {
-    frameDef_t *title;
-    frameDef_t *text;
-
-    if (!popup) {
-        return NULL;
-    }
-    title = UI_FindChildFrame((frameDef_t *)popup, popup->Popup.TitleFrame);
-    text = title && title->Text ? UI_FindChildFrame(title, title->Text) : NULL;
-    if (!text) {
-        text = title ? UI_FindChildFrame(title, "StandardPopupMenuTitleTextTemplate") : NULL;
-    }
-    if (!text) {
-        text = title ? UI_FindChildFrame(title, "CampaignPopupMenuTitleTextTemplate") : NULL;
-    }
-    if (!text) {
-        text = title ? UI_FindChildFrame(title, "BattleNetPopupMenuTitleTextTemplate") : NULL;
-    }
-    return text ? text : title;
 }
 
 static float UI_PopupBottomPadding(void) {
@@ -117,49 +83,11 @@ static float UI_PopupMenuMaxHeight(frameDef_t const *popup, frameDef_t const *me
 }
 
 static void UI_PositionPopupParts(frameDef_t *popup) {
-    frameDef_t *title;
-    frameDef_t *arrow;
-    frameDef_t *menu;
-    float inset;
-    float arrow_width;
-    float title_width;
-
-    if (!popup) {
-        return;
-    }
-
-    inset = popup->Popup.ButtonInset;
-    title = UI_FindChildFrame(popup, popup->Popup.TitleFrame);
-    arrow = UI_FindChildFrame(popup, popup->Popup.ArrowFrame);
-    menu = UI_PopupMenuFrame(popup);
-    arrow_width = arrow && arrow->Width > 0.0f ? arrow->Width : 0.011f;
-    title_width = popup->Width - arrow_width - inset * 2.0f;
-
-    if (title && !title->AnyPointsSet) {
-        UI_SetSize(title, MAX(0.0f, title_width), popup->Height);
-        UI_SetPoint(title, FRAMEPOINT_LEFT, popup, FRAMEPOINT_LEFT, inset, 0.0f);
-    }
-    if (title) {
-        frameDef_t *title_text = UI_PopupTitleTextFrame(popup);
-        if (title_text) {
-            title_text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
-            title_text->Font.Justification.Offset.x = 0.0f;
-        }
-    }
-    if (arrow && !arrow->AnyPointsSet) {
-        UI_SetPoint(arrow, FRAMEPOINT_RIGHT, popup, FRAMEPOINT_RIGHT, -inset, 0.0f);
-    }
-    if (menu) {
-        float row_height = menu->Menu.Item.Height > 0.0f ? menu->Menu.Item.Height : 0.014f;
-        float border = menu->Menu.Border > 0.0f ? menu->Menu.Border : 0.006f;
-        if (menu->Menu.ItemCount > 0) {
-            UI_SetSize(menu, popup->Width, UI_PopupMenuMaxHeight(popup, menu, row_height, border));
-        }
-        if (!menu->AnyPointsSet) {
-            UI_SetPoint(menu, FRAMEPOINT_TOPLEFT, popup, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
-            UI_SetPoint(menu, FRAMEPOINT_TOPRIGHT, popup, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
-        }
-    }
+    frameDef_t const *menu = UI_PopupMenuFrame(popup);
+    float const row_height = menu && menu->Menu.Item.Height > 0.0f ? menu->Menu.Item.Height : 0.014f;
+    float const border = menu && menu->Menu.Border > 0.0f ? menu->Menu.Border : 0.006f;
+    float const height = menu && menu->Menu.ItemCount ? UI_PopupMenuMaxHeight(popup, menu, row_height, border) : 0;
+    UI_PlacePopupParts(popup, height);
 }
 
 static void UI_UpdatePopupVisibility(frameDef_t const *const *draw_order, uint32_t count) {

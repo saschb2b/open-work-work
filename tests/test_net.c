@@ -1787,6 +1787,106 @@ TEST(net, window_cvar_accept_keeps_edited_values) {
     CL_WindowClear();
 }
 
+/* A popup bound to a cvar (frame 1), its title text (2) and its FT_MENU rows (3), laid out in canvas units:
+ * popup 0.05..0.25 x 0.1..0.3, rows 0.33..0.48 (0.05 each) under it. */
+static void test_send_popup_window(uint32_t id, cstring_t action) {
+    uint8_t buf[2048], arena[256] = { 0 };
+    sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+    uiFrame_t empty = {0};
+    uiGlueTextButton_t button = {0};
+    uiLabel_t label = {0};
+    uiListBox_t list = { .border = 0.01f, .itemHeight = 0.05f, .selectedIndex = -1 };
+    cstring_t const rows = "Off\nClassic\nReal-time";
+    uint32_t const action_offset = 1, rows_offset = action_offset + (uint32_t)strlen(action) + 1;
+    struct { uiFrame_t frame; void const *payload; uint8_t size; float y, h; } frames[] = {
+        { { .number = 1, .flags = { .type = FT_POPUPMENU }, .onclick = (cstring_t)(uintptr_t)action_offset },
+          &button, sizeof(button), 0.1f, 0.2f },
+        { { .number = 2, .parent = 1, .flags = { .type = FT_TEXT } }, &label, sizeof(label), 0.1f, 0.05f },
+        { { .number = 3, .parent = 1, .flags = { .type = FT_MENU }, .text = (cstring_t)(uintptr_t)rows_offset },
+          &list, sizeof(list), 0.32f, 0.17f },
+    };
+    strlcpy((string_t)arena + action_offset, action, sizeof(arena) - action_offset);
+    strlcpy((string_t)arena + rows_offset, rows, sizeof(arena) - rows_offset);
+    MSG_WriteByte(&sb, svc_window); MSG_WriteByte(&sb, UI_WINDOW_OPEN);
+    MSG_WriteLong(&sb, id); MSG_WriteLong(&sb, id + 1000); MSG_WriteLong(&sb, UI_WINDOW_MODAL | UI_WINDOW_NO_PAUSE);
+    FOR_LOOP(i, sizeof(frames) / sizeof(*frames)) {
+        uiFrame_t *frame = &frames[i].frame;
+        frame->size.width = 0.2f; frame->size.height = frames[i].h;
+        frame->points.x[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .relativeTo = 0, .offset = 0.05f * UI_FRAMEPOINT_SCALE);
+        frame->points.y[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .relativeTo = 0,
+                                        .offset = -frames[i].y * UI_FRAMEPOINT_SCALE);
+        MSG_WriteDeltaUIWindowFrame(&sb, &empty, frame, true);
+        MSG_WriteByte(&sb, frames[i].size); MSG_Write(&sb, frames[i].payload, frames[i].size);
+    }
+    MSG_WriteLong(&sb, 0); MSG_WriteShort(&sb, 0);
+    MSG_WriteLong(&sb, rows_offset + (uint32_t)strlen(rows) + 1);
+    MSG_Write(&sb, arena, rows_offset + strlen(rows) + 1);
+    sb.readcount = 0;
+    CL_ParseServerMessage(&sb);
+}
+
+static void test_click(int x, int y) {
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_DOWN, x, y, 1));
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_UP, x, y, 1));
+}
+
+/* The popup shows its cvar's row. A click opens the rows under it, a click on a row stores that row and closes
+ * them, and a click anywhere else only closes them. Closed rows take no clicks, and nothing reaches the server. */
+TEST(net, window_cvar_popup_opens_picks_a_row_and_shows_it) {
+    int const popup_x = 128, popup_y = 256, row2_y = 582; /* canvas 0.1,0.2 and 0.1,0.455 */
+    test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
+    test_ui_cvar("test_shadows", "1");
+    test_forwarded_command[0] = '\0';
+    test_send_popup_window(60, UI_WINDOW_CVAR_POPUP_PREFIX "test_shadows");
+
+    test_click(popup_x, row2_y); /* closed: the rows have no area */
+    T_STREQ(Cvar_String("test_shadows", ""), "1");
+    T_STREQ(SCR_Frame(2)->text, "Classic");
+    T_FEQ(SCR_LayoutRect(SCR_Frame(3))->h, 0.0f, 0.0001f);
+
+    test_click(popup_x, popup_y);
+    CL_WindowMouseOver(popup_x, popup_y); /* lays the window out again, now open */
+    T_FEQ(SCR_LayoutRect(SCR_Frame(3))->h, 0.17f, 0.0001f);
+    test_click(popup_x, row2_y);
+    T_STREQ(Cvar_String("test_shadows", ""), "2");
+    T_STREQ(SCR_Frame(2)->text, "Real-time");
+    T_FEQ(SCR_LayoutRect(SCR_Frame(3))->h, 0.0f, 0.0001f);
+
+    test_click(popup_x, popup_y);
+    test_click(1000, 100); /* elsewhere: closes only */
+    T_STREQ(Cvar_String("test_shadows", ""), "2");
+    test_click(popup_x, row2_y - 64); /* would be row 1 if still open */
+    T_STREQ(Cvar_String("test_shadows", ""), "2");
+    T_STREQ(test_forwarded_command, "");
+    CL_WindowClear();
+
+    /* A cvar its owner did not offer to UI: the popup neither opens nor edits. */
+    test_client_stubs_set_cvar("r_plain", "1");
+    test_send_popup_window(61, UI_WINDOW_CVAR_POPUP_PREFIX "r_plain");
+    test_click(popup_x, popup_y);
+    test_click(popup_x, row2_y);
+    T_STREQ(Cvar_String("r_plain", ""), "1");
+    T_STREQ(test_forwarded_command, "");
+    CL_WindowClear();
+}
+
+/* Cancel puts a popup's cvar back like any other edit of the Options transaction. */
+TEST(net, window_cvar_popup_cancel_restores_entry_value) {
+    test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
+    test_ui_cvar("test_shadows", "1");
+    test_send_window(62, 162, UI_WINDOW_MODAL | UI_WINDOW_NO_PAUSE, 0.05f,
+                     "Options", UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "wc3_menu_options");
+    test_click(128, 256);
+    CL_WindowClose(62);
+    test_send_popup_window(63, UI_WINDOW_CVAR_POPUP_PREFIX "test_shadows");
+    test_click(128, 256);
+    test_click(128, 582);
+    T_STREQ(Cvar_String("test_shadows", ""), "2");
+    T_ASSERT(CL_WindowKeyEvent(K_ESCAPE, 0));
+    T_STREQ(Cvar_String("test_shadows", ""), "1");
+    CL_WindowClear();
+}
+
 TEST(net, window_cvar_slider_drags_normalized_value_and_releases) {
     test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
     test_ui_cvar("s_volume", "0.200");

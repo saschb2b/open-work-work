@@ -6,6 +6,7 @@
 #define MAX_WINDOW_SCROLL_VALUES 32 // entries; bounds retained scroll state; used per transient window
 #define MAX_WINDOW_EDIT_VALUES 8 // entries; bounds retained edit state; used per transient window
 #define MAX_WINDOW_LIST_VALUES 16 // entries; bounds retained list state; used per transient window
+#define MAX_WINDOW_POPUPS 16 // popup menus bound to cvars per window; the Esc Video page has four
 
 typedef struct {
     uint32_t frame;
@@ -47,6 +48,7 @@ typedef struct clientWindow_s {
     uint32_t num_edit_values;
     clientWindowList_t list_values[MAX_WINDOW_LIST_VALUES];
     uint32_t num_list_values;
+    uint32_t open_popup; /* frame number of the cvar popup whose menu is open; 0 = none */
     struct clientWindow_s *prev, *next;
 } clientWindow_t;
 
@@ -93,19 +95,25 @@ static bool CL_WindowDebugEnabled(void) {
     return Cvar_Integer("ui_window_debug", 0) != 0;
 }
 
-typedef struct { cstring_t name; bool slider; } windowCvar_t;
+/* How a control edits its cvar, chosen by its action prefix (common/shared.h). */
+typedef enum { WINDOW_CVAR_CHECKBOX, WINDOW_CVAR_SLIDER, WINDOW_CVAR_POPUP } windowCvarKind_t;
+typedef struct { cstring_t name; windowCvarKind_t kind; } windowCvar_t;
+static struct { cstring_t prefix; windowCvarKind_t kind; } const window_cvar_prefixes[] = {
+    { UI_WINDOW_CVAR_CHECKBOX_PREFIX, WINDOW_CVAR_CHECKBOX },
+    { UI_WINDOW_CVAR_SLIDER_PREFIX, WINDOW_CVAR_SLIDER },
+    { UI_WINDOW_CVAR_POPUP_PREFIX, WINDOW_CVAR_POPUP },
+};
 
 /* Decode "<prefix><cvar>" from a control's action. The client knows no preference names, but it only binds
  * cvars that their owning subsystem registered with CVAR_UI: a server cannot edit or create any other cvar. */
 static bool CL_WindowCvarBinding(uiFrame_t const *frame, windowCvar_t *out) {
     cstring_t const action = frame ? frame->onclick : NULL;
-    size_t const check_len = sizeof(UI_WINDOW_CVAR_CHECKBOX_PREFIX) - 1;
-    size_t const slider_len = sizeof(UI_WINDOW_CVAR_SLIDER_PREFIX) - 1;
+    uint32_t i = 0, count = sizeof(window_cvar_prefixes) / sizeof(*window_cvar_prefixes);
 
     if (!action || !out) return false;
-    if (!strncmp(action, UI_WINDOW_CVAR_CHECKBOX_PREFIX, check_len)) *out = (windowCvar_t){ action + check_len, false };
-    else if (!strncmp(action, UI_WINDOW_CVAR_SLIDER_PREFIX, slider_len)) *out = (windowCvar_t){ action + slider_len, true };
-    else return false;
+    while (i < count && strncmp(action, window_cvar_prefixes[i].prefix, strlen(window_cvar_prefixes[i].prefix))) i++;
+    if (i == count) return false;
+    *out = (windowCvar_t){ action + strlen(window_cvar_prefixes[i].prefix), window_cvar_prefixes[i].kind };
     if (out->name[0] == '\0' || strlen(out->name) >= sizeof(cl_cvar_transaction.saved[0].name)) return false;
     return (Cvar_Flags(out->name) & CVAR_UI) != 0;
 }
@@ -113,8 +121,9 @@ static bool CL_WindowCvarBinding(uiFrame_t const *frame, windowCvar_t *out) {
 /* Any action the client consumes as a cvar edit or transaction step, whether or not the binding is permitted. */
 static bool CL_WindowIsCvarAction(cstring_t action) {
     static cstring_t const prefixes[] = {
-        UI_WINDOW_CVAR_CHECKBOX_PREFIX, UI_WINDOW_CVAR_SLIDER_PREFIX, UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX,
-        UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX, UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX,
+        UI_WINDOW_CVAR_CHECKBOX_PREFIX, UI_WINDOW_CVAR_SLIDER_PREFIX, UI_WINDOW_CVAR_POPUP_PREFIX,
+        UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX, UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX,
+        UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX,
     };
 
     if (!action) return false;
@@ -125,7 +134,7 @@ static bool CL_WindowIsCvarAction(cstring_t action) {
 
 static bool CL_WindowCvarIsSlider(uiFrame_t const *frame) {
     windowCvar_t binding;
-    return CL_WindowCvarBinding(frame, &binding) && binding.slider;
+    return CL_WindowCvarBinding(frame, &binding) && binding.kind == WINDOW_CVAR_SLIDER;
 }
 
 /* Remember a cvar's value the first time an open transaction edits it. */
@@ -147,8 +156,10 @@ static void CL_WindowSetCvar(windowCvar_t const *binding, float value) {
 
     if (!binding) return;
     CL_WindowCvarRemember(binding->name);
-    if (!binding->slider)
+    if (binding->kind == WINDOW_CVAR_CHECKBOX)
         snprintf(text, sizeof(text), "%u", value >= 0.5f ? 1u : 0u);
+    else if (binding->kind == WINDOW_CVAR_POPUP)
+        snprintf(text, sizeof(text), "%d", (int)value);
     else
         snprintf(text, sizeof(text), "%.3f", (double)MIN(1.0f, MAX(0.0f, value)));
     Cvar_Set(binding->name, text);
@@ -161,9 +172,9 @@ static void CL_WindowApplyCvarBindings(void) {
         windowCvar_t binding;
 
         if (!CL_WindowCvarBinding(frame, &binding)) continue;
-        if (!binding.slider)
+        if (binding.kind == WINDOW_CVAR_CHECKBOX)
             frame->value = Cvar_Integer(binding.name, 0) != 0 ? 1.0f : 0.0f;
-        else
+        else if (binding.kind == WINDOW_CVAR_SLIDER)
             frame->value = MIN(1.0f, MAX(0.0f, Cvar_Value(binding.name, 0.0f)));
     }
 }
@@ -657,6 +668,91 @@ static bool CL_WindowRunCvarTransactionCommand(clientWindow_t *window, cstring_t
     return true;
 }
 
+/* The FT_MENU child listing a popup's rows (one per line of its text). */
+static uiFrame_t *CL_WindowPopupMenu(uiFrame_t const *popup) {
+    FOR_LOOP(i, SCR_NumFrames()) {
+        uiFrame_t *frame = SCR_Frame(i);
+        if (frame && popup && frame->parent == popup->number && frame->flags.type == FT_MENU &&
+            frame->buffer.data && frame->buffer.size >= sizeof(uiListBox_t) && frame->text && *frame->text)
+            return frame;
+    }
+    return NULL;
+}
+
+static uint32_t CL_WindowMenuRows(uiFrame_t const *menu) {
+    uint32_t rows = 1;
+    for (cstring_t p = menu->text; *p; p++) rows += *p == '\n';
+    return rows;
+}
+
+/* True when frame lies under the frame numbered ancestor; layout parents always have lower numbers. */
+static bool CL_WindowFrameWithin(uiFrame_t const *frame, uint32_t ancestor) {
+    while (frame && frame->number > ancestor) {
+        if (frame->parent == ancestor) return true;
+        frame = frame->parent < frame->number ? SCR_Frame(frame->parent) : NULL;
+    }
+    return false;
+}
+
+/* The popup's title text: its first text frame outside the menu, else its first button child. */
+static uiFrame_t *CL_WindowPopupTitle(uiFrame_t const *popup, uiFrame_t const *menu) {
+    uiFrame_t *button = NULL;
+    FOR_LOOP(i, SCR_NumFrames()) {
+        uiFrame_t *frame = SCR_Frame(i);
+        if (!frame || !CL_WindowFrameWithin(frame, popup->number) || CL_WindowFrameWithin(frame, menu->number) ||
+            frame == menu) continue;
+        if (frame->flags.type == FT_TEXT) return frame;
+        if (!button && frame->parent == popup->number &&
+            (frame->flags.type == FT_GLUETEXTBUTTON || frame->flags.type == FT_TEXTBUTTON)) button = frame;
+    }
+    return button;
+}
+
+/* Popup controls bound to a cvar: the cvar is the chosen row and the title shows that row. The menu keeps its
+ * authored place (UI_PlacePopupParts hangs it under the popup) while open and has no area while closed. */
+static void CL_WindowApplyPopups(clientWindow_t const *window) {
+    static UINAME titles[MAX_WINDOW_POPUPS];
+    uint32_t count = 0;
+    FOR_LOOP(i, SCR_NumFrames()) {
+        uiFrame_t *popup = SCR_Frame(i), *menu, *title;
+        uiListBox_t *list;
+        rect_t const *at;
+        windowCvar_t binding;
+        uint32_t rows;
+        if (!CL_WindowCvarBinding(popup, &binding) || binding.kind != WINDOW_CVAR_POPUP) continue;
+        if (count >= MAX_WINDOW_POPUPS || !(menu = CL_WindowPopupMenu(popup))) continue;
+        list = menu->buffer.data;
+        rows = CL_WindowMenuRows(menu);
+        list->selectedIndex = (int16_t)MIN(MAX(Cvar_Integer(binding.name, 0), 0), (int)rows - 1);
+        title = CL_WindowPopupTitle(popup, menu);
+        if (title) {
+            windowTextOut_t out = { .data = titles[count], .size = sizeof(*titles) };
+            CL_WindowListSelectedText(menu, list->selectedIndex, &out);
+            title->text = titles[count];
+            title->textLength = (uint32_t)strlen(titles[count]);
+        }
+        at = SCR_LayoutRect(menu);
+        if (window->open_popup != popup->number) SCR_LayoutPlaceFrame(menu, &MAKE(rect_t, at->x, at->y, 0, 0));
+        count++;
+    }
+}
+
+/* A click while a popup is open picks the row under it, or only closes the popup, as retail menus do. */
+static void CL_WindowPopupPick(clientWindow_t *window, vec2_t const *point) {
+    uiFrame_t *popup = SCR_Frame(window->open_popup), *menu = popup ? CL_WindowPopupMenu(popup) : NULL;
+    windowCvar_t binding;
+    uiListBox_t const *list;
+    rect_t rows;
+    int row;
+    window->open_popup = 0;
+    if (!menu || !CL_WindowCvarBinding(popup, &binding)) return;
+    list = menu->buffer.data;
+    rows = Rect_inset(SCR_LayoutRect(menu), list->border);
+    row = list->itemHeight > 0.0f ? (int)floorf((point->y - rows.y) / list->itemHeight) : -1;
+    if (Rect_contains(&rows, point) && row >= 0 && row < (int)CL_WindowMenuRows(menu))
+        CL_WindowSetCvar(&binding, (float)row);
+}
+
 static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
     if (!window) return;
     SCR_WindowPrepare(window->layout, root);
@@ -680,6 +776,7 @@ static void CL_WindowPrepareState(clientWindow_t *window, rect_t const *root) {
             ((uiListBox_t *)frame->buffer.data)->selectedIndex = value->selected;
     }
     CL_WindowApplyCvarBindings();
+    CL_WindowApplyPopups(window);
 }
 
 /* A window takes part in the open transaction when it carries bound controls or a transaction step. */
@@ -865,7 +962,11 @@ static void CL_WindowActivateFrame(clientWindow_t *window, uiFrame_t const *fram
     if (!window || !frame || window->blackout) return;
     if (CL_WindowRunCvarTransactionCommand(window, frame->onclick)) return;
     if (CL_WindowCvarBinding(frame, &binding)) {
-        CL_WindowSetCvar(&binding, binding.slider ? frame->value : (frame->value < 0.5f ? 1.0f : 0.0f));
+        if (binding.kind == WINDOW_CVAR_POPUP)
+            window->open_popup = window->open_popup == frame->number ? 0 : frame->number;
+        else
+            CL_WindowSetCvar(&binding, binding.kind == WINDOW_CVAR_SLIDER ? frame->value
+                                                                         : (frame->value < 0.5f ? 1.0f : 0.0f));
         return;
     }
     if (CL_WindowIsCvarAction(frame->onclick)) {
@@ -973,6 +1074,7 @@ void CL_WindowOpen(uiWindowDef_t const *def, handle_t layout) {
     strlcpy(window->blackout_command, old_blackout_command, sizeof(window->blackout_command));
     window->num_edit_values = 0;
     window->num_list_values = 0;
+    window->open_popup = 0;
     CL_WindowFocus(window);
     CL_WindowDebugLayout(window);
     {
@@ -1086,6 +1188,9 @@ void CL_WindowDraw(void) {
         }
         if (!window->blackout || !window->blackout_command_sent)
             SCR_LayoutDrawOverlay(window->layout);
+        /* An open popup menu covers the controls below it, which the layout drew after it. */
+        if (window->open_popup && CL_WindowPopupMenu(SCR_Frame(window->open_popup)))
+            SCR_LayoutDrawFrame(CL_WindowPopupMenu(SCR_Frame(window->open_popup)));
         if (window->blackout) {
             uint8_t const alpha = CL_WindowBlackoutAlpha(SDL_GetTicks() - window->blackout_start_ms);
             size2_t const size = re.GetWindowSize();
@@ -1105,7 +1210,7 @@ static void CL_WindowSliderSetFromPoint(clientWindow_t *window, uiFrame_t *slide
     float value;
 
     if (!window || !slider || !point || slider->flags.type != FT_SLIDER) return;
-    if (!CL_WindowCvarBinding(slider, &binding) || !binding.slider) return;
+    if (!CL_WindowCvarBinding(slider, &binding) || binding.kind != WINDOW_CVAR_SLIDER) return;
     rect = SCR_LayoutRect(slider);
     if (!rect || rect->w <= 0.0f || rect->h <= 0.0f) return;
     value = (point->x - rect->x) / rect->w;
@@ -1192,6 +1297,12 @@ bool CL_WindowMouseEventWithMods(menuMouseEvent_t event, int x, int y, int32_t p
         rect_t root;
         uiFrame_t *scrollbar;
         if (modal && window != modal) continue;
+        if (window->open_popup && event == MENU_MOUSE_DOWN && param == 1) {
+            root = CL_WindowRoot(window);
+            CL_WindowPrepareState(window, &root);
+            CL_WindowPopupPick(window, &point);
+            return true;
+        }
         if (!CL_WindowContains(window, &point)) continue;
         if (event == MENU_MOUSE_DOWN && param == 1) CL_WindowFocus(window);
 

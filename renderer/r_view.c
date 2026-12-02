@@ -93,6 +93,7 @@ void R_ReleaseEntityCameraEvents(uintptr_t instance_id) {
 static void R_RenderFrameNative(viewDef_t const *viewDef) {
     viewDef_t saved = tr.viewDef;
     tr.viewDef = *viewDef;
+    tr.shadow_ready = false; /* a depth map belongs to the world view that drew it, never to portraits or UI */
     /* Shadows used to darken the fog itself; give their colour blend the same scene fog as terrain. */
     tr.shader_shadowSplat.state.fogEnable = viewDef->fogEnable && !(viewDef->rdflags & RDF_NOWORLDMODEL);
     tr.shader_shadowSplat.state.fogColor = viewDef->fogColor;
@@ -162,12 +163,9 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     R_ActiveTexture(GL_TEXTURE2);
     R_BindGLTexture(GL_TEXTURE_2D, R_GetFogOfWarTexture());
     R_ActiveTexture(GL_TEXTURE0);
-#ifdef USE_SHADOWMAPS
     /* Layout-provided model cameras have no world shadow pass either. */
-    if (!(tr.viewDef.rdflags & (RDF_USE_ENTITY_CAMERA | RDF_NOWORLDMODEL))) {
+    if (!(tr.viewDef.rdflags & (RDF_USE_ENTITY_CAMERA | RDF_NOWORLDMODEL)) && R_ShadowMode() == SHADOWS_REALTIME)
         R_RenderShadowMap();
-    }
-#endif
     particleScene_t temporary_particles = {0};
     bool const retain_camera_particles = (tr.viewDef.rdflags & RDF_ISOLATED_PARTICLES) != 0;
     bool const discard_suppressed_particles =
@@ -188,6 +186,7 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
         previous_particles = R_BeginParticleScene(particle_scene);
     }
     R_RenderView();
+    tr.shadow_ready = false;
     if (manage_camera_particles) {
         R_EndParticleScene(particle_scene, previous_particles);
         if (temporary_particle_scene || (tr.viewDef.rdflags & RDF_NOPARTICLES))

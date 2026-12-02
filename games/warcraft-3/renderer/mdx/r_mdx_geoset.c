@@ -29,7 +29,7 @@ texture_t const *MDLX_GetTexture(mdxModel_t const *model,
 
 bool MDLX_SetLayerBlend(mdxMaterialLayer_t const *layer, uint32_t layerID) {
     R_SetAlphaKeyState(false);
-#ifdef USE_SHADOWMAPS
+    /* Blended layers (glows, smoke, water sheets) cast no shadow; opaque and alpha-keyed ones do. */
     switch (tr.render_phase == RENDER_PHASE_LIGHTS ? (int)layer->blendMode : -1) {
         case BLEND_MODE_BLEND:
         case BLEND_MODE_ADD:
@@ -38,7 +38,6 @@ bool MDLX_SetLayerBlend(mdxMaterialLayer_t const *layer, uint32_t layerID) {
         case BLEND_MODE_MODULATE_2X:
             return false;
     }
-#endif
     switch (layer->blendMode) {
         case BLEND_MODE_NONE:
             R_Call(glDisable, GL_BLEND);
@@ -863,7 +862,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
     mdxEntityDraw_t const draw = { .scene = scene_entity, .entity = entity, .model = model, .transform = transform };
     if (MDLX_InstanceSubmit(&draw)) {
         /* The instance's pose is bound in the solid pass; particles read it. Ribbons are never instanced. */
-        if (tr.render_phase != RENDER_PHASE_ALPHA)
+        if (tr.render_phase == RENDER_PHASE_SOLID)
             MDLX_RenderParticleEmitters(entity, model, transform);
         MDLX_PopEntityAnimationTime(&animation_time_scope);
         return;
@@ -881,10 +880,7 @@ void MDX_RenderModel(renderEntity_t const *entity,
        same for every entity drawn within one R_DrawEntities pass (one view).
        Re-uploading them per-instance was pure overhead; skip when unchanged. */
     GLfloat const *viewProjectionMatrix =
-#ifdef USE_SHADOWMAPS
-        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v :
-#endif
-        tr.viewDef.viewProjectionMatrix.v;
+        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v : tr.viewDef.viewProjectionMatrix.v;
     static struct {
         GLfloat vp[16];
         mat4_t tex, light;
@@ -914,6 +910,8 @@ void MDX_RenderModel(renderEntity_t const *entity,
         last.fogEnd = tr.viewDef.fogEnd;
         last_valid = true;
     }
+    /* Not part of the cached view key: a portrait can share the world camera's matrices but never its depth map. */
+    shader->state.shadowMode = MDLX_ShadowMode();
 
     /* Environment light is already on viewDef from R_SetupEnvironmentLighting.
      * Rebind this entity before evaluating its local lights or rendering. */
@@ -935,9 +933,9 @@ void MDX_RenderModel(renderEntity_t const *entity,
 
     if (tr.render_phase == RENDER_PHASE_ALPHA) {
         MDLX_RenderRibbonEmitters(entity, model, transform);
-    } else {
+    } else if (tr.render_phase == RENDER_PHASE_SOLID) {
         /* Particle emitters enqueue particles; the particle renderer draws
-         * them after water. Do not enqueue a second copy in the alpha pass. */
+         * them after water. Do not enqueue a second copy in the alpha or shadow pass. */
         MDLX_RenderParticleEmitters(entity, model, transform);
     }
 

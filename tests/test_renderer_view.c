@@ -83,7 +83,40 @@ void R_DrawAlphaSurfaces(void) {
     alpha_phase = tr.render_phase;
     if (capture_camera_pass_order) camera_pass_order = camera_pass_order * 10 + 3;
 }
-void R_RenderView(void) { drawn = tr.viewDef; scenes++; }
+static bool view_shadow_ready;
+void R_RenderView(void) { drawn = tr.viewDef; scenes++; view_shadow_ready = tr.shadow_ready; }
+static shadowMode_t test_shadow_mode = SHADOWS_CLASSIC;
+static int shadow_passes;
+shadowMode_t R_ShadowMode(void) { return test_shadow_mode; }
+void R_RenderShadowMap(void) { shadow_passes++; tr.shadow_ready = true; }
+
+/* The depth map belongs to the world view that drew it: one pass per world view in real-time mode, read by that
+ * view's colour pass only, and never drawn or read by portraits, entity cameras or the classic modes. */
+TEST(renderer_view, realtime_shadow_pass_runs_once_per_world_view_only) {
+    renderEntity_t entity = {0};
+    viewDef_t view = { .time = 1234 };
+    test_shadow_mode = SHADOWS_REALTIME; shadow_passes = 0;
+    R_RenderFrame(&view);
+    T_EQ(shadow_passes, 1);
+    T_ASSERT(view_shadow_ready);
+    T_ASSERT(!tr.shadow_ready);
+    view.rdflags = RDF_NOWORLDMODEL;
+    R_RenderFrame(&view);
+    T_EQ(shadow_passes, 1);
+    T_ASSERT(!view_shadow_ready);
+    view = (viewDef_t){ .time = 1234, .entities = &entity, .num_entities = 1, .rdflags = RDF_USE_ENTITY_CAMERA };
+    R_RenderFrame(&view);
+    T_EQ(shadow_passes, 1);
+    T_ASSERT(!tr.shadow_ready);
+    FOR_LOOP(mode, 2) {
+        test_shadow_mode = (shadowMode_t)mode;
+        view = (viewDef_t){ .time = 1234 };
+        R_RenderFrame(&view);
+        T_EQ(shadow_passes, 1);
+        T_ASSERT(!view_shadow_ready);
+    }
+    test_shadow_mode = SHADOWS_CLASSIC;
+}
 
 TEST(renderer_view, scaled_target_restored_after_world_and_entity_camera) {
     renderEntity_t entity = {0};

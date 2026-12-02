@@ -42,7 +42,7 @@ static struct {
     bool enabled, gpu_ok, ext, active;
 } r_prof;
 static char const *const r_pass_names[RP_COUNT] = {
-    "other", "fog", "world", "entities", "alpha", "particles", "scale", "ui", "swap", "sleep"
+    "other", "fog", "shadow", "world", "entities", "alpha", "particles", "scale", "ui", "swap", "sleep"
 };
 
 /* Each context owns its queries; disabling profiling and video restart release pending names too. */

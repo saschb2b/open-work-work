@@ -1069,11 +1069,12 @@ static int SCR_LayoutListBoxVisibleRows(uiFrame_t const *frame, rect_t const *vi
     uiListBox_t const *lb;
     float item_height;
 
-    if (!frame || !view || frame->flags.type != FT_LISTBOX || !frame->buffer.data ||
-        frame->buffer.size < sizeof(uiListBox_t) || view->h <= 0.0f) return 0;
+    if (!frame || !view || (frame->flags.type != FT_LISTBOX && frame->flags.type != FT_MENU) ||
+        !frame->buffer.data || frame->buffer.size < sizeof(uiListBox_t) || view->h <= 0.0f) return 0;
     lb = frame->buffer.data;
     item_height = lb->itemHeight > 0.0f ? lb->itemHeight : 0.018f;
-    return MAX((int)floorf(view->h / item_height), 1);
+    /* A view authored to hold exactly N rows must not lose the last one to float rounding. */
+    return MAX((int)floorf(view->h / item_height + 0.0001f), 1);
 }
 
 static int SCR_LayoutListBoxMaxScroll(uiFrame_t const *frame) {
@@ -1081,7 +1082,7 @@ static int SCR_LayoutListBoxMaxScroll(uiFrame_t const *frame) {
     rect_t view;
     int count = 0, visible;
 
-    if (!frame || frame->flags.type != FT_LISTBOX || !frame->buffer.data ||
+    if (!frame || (frame->flags.type != FT_LISTBOX && frame->flags.type != FT_MENU) || !frame->buffer.data ||
         frame->buffer.size < sizeof(uiListBox_t)) return 0;
     lb = frame->buffer.data;
     view = Rect_inset(SCR_LayoutRect(frame), lb->border);
@@ -1926,6 +1927,7 @@ static drawer_t drawers[] = {
     { FT_GLUEEDITBOX,    SCR_LayoutDrawEditBox },
     { FT_SLASHCHATBOX,   SCR_LayoutDrawEditBox },
     { FT_LISTBOX,        SCR_LayoutDrawListBox },
+    { FT_MENU,           SCR_LayoutDrawListBox }, /* popup rows; the client places and opens it (cl_window.c) */
     { FT_SCROLLBAR,      SCR_LayoutDrawScrollBar },
     { FT_SLIDER,         SCR_LayoutDrawScrollBar },
     { FT_TOOLTIPTEXT,    SCR_LayoutDrawTooltip },
