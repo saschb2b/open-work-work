@@ -52,8 +52,8 @@ or `wtg`/`wct` (GUI triggers); the editor needs readers for those too.
   There is no second executable and no second setup ([Starting it](#starting-it-one-launcher)).
 - **UI toolkit.** The game's UI draws Warcraft III's own FDF frames and has no tree views, property tables or text
   editors. The editor uses [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear): a single-header ANSI C
-  immediate-mode toolkit with an SDL2 and OpenGL 3 backend, vendored under `vendor/nuklear/` like the other vendored
-  code. Dear ImGui would do the same but brings C++ into a C-only build.
+  immediate-mode toolkit with an SDL2 and OpenGL 3 backend, vendored as checked-in sources in its own `vendor/` folder
+  like the other vendored code. Dear ImGui would do the same but brings C++ into a C-only build.
 - **The viewport** is the game's renderer, as in `maptool`. Editing overlays (brush circle, selection boxes, region
   rectangles, the pathing view) are drawn by the editor on top, never by changing what the renderer reads from the game.
 
@@ -116,15 +116,17 @@ that map; the editor says so when such a map's script is changed.
 - Maps that matter end to end: load in `make test-wc3-map-launch`, a shot with `tools/oww.py shot`, and opening the
   saved map in Blizzard's World Editor (a manual check by the owner).
 
-## Decisions for the owner
+## Decisions
 
-1. **UI toolkit:** Nuklear (C, recommended) or Dear ImGui (C++).
-2. **The launcher at every start:** shown at every start (recommended, as the studios' launchers do, with "start the
-   game directly" in its settings), or only when the game cannot start by itself, as the setup screen is today.
-3. **Where the main menu's update box goes:** into the launcher only (recommended: one place for updates), or both.
-4. **Shipping:** whether `libeditor` goes into the releases' installer and AppImage from version 1 (the Editor button
-   then appears for everyone), or stays in developer builds until the Trigger Editor exists.
-5. **Scope of version 1:** as above, or a smaller first cut (for example terrain and placement only).
+Decided by the owner on 2026-12-02:
+
+1. **UI toolkit:** Nuklear, so the build stays C.
+2. **The launcher shows at every start**, with "start the game directly" in its settings and `-play` to skip it.
+3. **Updates live in the launcher only:** the main menu's update box goes away when the launcher has it.
+4. **The editor ships from version 1:** `libeditor` goes into the installer and the AppImage, and the Editor button
+   appears for everyone once version 1 is done.
+
+Still open: the **scope of version 1**, as above or a smaller first cut (for example terrain and placement only).
 
 ## Risks
 
