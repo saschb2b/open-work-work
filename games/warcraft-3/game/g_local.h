@@ -3008,6 +3008,7 @@ struct level_locals {
         uint32_t base, cursor, count;
     } waypoints;
     quest_t quests[MAX_QUESTS];
+    /* Directional [source][other] PLAYERALLIANCE bits (G_SetPlayerAlliance); saved in level_fields. */
     uint16_t alliances[MAX_PLAYERS][MAX_PLAYERS];
     fowGrid_t fow;
     blightGrid_t blight;

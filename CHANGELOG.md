@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
+  their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
+  started. Saves now keep them; saves from earlier versions no longer load.
+
 ## 0.1.0 (2026-12-02)
 
 The first release. Every player in a LAN game needs this same release; the game offers newer ones itself.
