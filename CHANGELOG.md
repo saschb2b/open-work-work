@@ -11,6 +11,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
   Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
   your enemies see what your units see until you build a new one.
+- **Windows finds Battle.net's Warcraft III (Legacy) by itself.** Battle.net installs it wherever your game library
+  is, such as `D:\Warcraft III (Legacy)`, and the first start used to list only Reforged there and ask you to
+  choose the folder. It now reads where Battle.net put it, on any drive.
+- **Open Work Work has its own icon and name on Windows.** The taskbar, Alt+Tab, Explorer and Task Manager show the
+  castle emblem and "Open Work Work" instead of a blank window icon and no title.
 - **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
   their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
   started. Saves now keep them; saves from earlier versions no longer load.
