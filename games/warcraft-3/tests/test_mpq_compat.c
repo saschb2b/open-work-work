@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#define MPQ_HASH_TABLE_OFFSET 0
 #define MPQ_HASH_NAME_A 1
 #define MPQ_HASH_NAME_B 2
 #define MPQ_HASH_FILE_KEY 3
@@ -150,7 +151,8 @@ static uint8_t *build_large_sector_archive(uint32_t *out_size, uint8_t *expected
         hashes[i].bFlags = 0xFF;
         hashes[i].dwBlockIndex = MPQ_HASH_ENTRY_FREE;
     }
-    slot = Mpq_TestHashString(name, MPQ_HASH_NAME_A) & (HASH_SIZE - 1);
+    /* Storm probes from the table-offset hash; this used NAME_A, which only the old whole-table scan found. */
+    slot = Mpq_TestHashString(name, MPQ_HASH_TABLE_OFFSET) & (HASH_SIZE - 1);
     hashes[slot].dwNameHash1 = Mpq_TestHashString(name, MPQ_HASH_NAME_A);
     hashes[slot].dwNameHash2 = Mpq_TestHashString(name, MPQ_HASH_NAME_B);
     hashes[slot].wLocale = 0;

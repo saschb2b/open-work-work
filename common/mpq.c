@@ -38,6 +38,7 @@
 #define MPQ_HASH_ENTRY_FREE 0xFFFFFFFF
 #define MPQ_BLOCK_INDEX_MASK 0x0FFFFFFF
 #define MPQ_SECTOR_SIZE_SHIFT_MAX 15 // Storm max; 1<<(15+9) = 16 MiB sectors (protected WC3 maps)
+#define MPQ_SECTOR_TABLE_EXTRA 0x400 // bytes; StormLib's limit on data between a sector table and its first sector
 #define MPQ_FILE_COMPRESS 0x00000200
 #define MPQ_FILE_IMPLODE 0x00000100
 #define MPQ_FILE_ENCRYPTED 0x00010000
@@ -298,12 +299,15 @@ bool Mpq_TestDecompressSector(uint8_t const *src, uint32_t src_size, uint8_t *ds
 }
 #endif
 
+/* The MPQ header as Warcraft III's Storm reads it. Storm never reads dwArchiveSize, reads every archive as format 0
+ * whatever wFormatVersion and dwHeaderSize say, and reads only the low byte of wSectorSizeShift; map protectors fill
+ * those with junk (SFileOpenArchiveSource). */
 typedef struct {
     uint32_t dwID;                 // "MPQ\x1a"
-    uint32_t dwHeaderSize;         // Size of MPQ header
-    uint32_t dwArchiveSize;        // Size of entire archive
-    uint16_t wFormatVersion;      // 0 for v1, 1 for v2, etc.
-    uint16_t wSectorSizeShift;    // Power of 2 for sector size (usually 12 = 4096)
+    uint32_t dwHeaderSize;         // Size of MPQ header; 32 for format 0, junk in protected maps
+    uint32_t dwArchiveSize;        // Size of entire archive; never read, as Storm never reads it
+    uint16_t wFormatVersion;      // 0 for v1, 1 for v2, etc.; Warcraft III reads every archive as 0
+    uint16_t wSectorSizeShift;    // Sector size is 512 << its low byte (usually 3 = 4096); the high byte is junk
     uint32_t dwHashTablePos;       // Offset to hash table from archive start
     uint32_t dwBlockTablePos;      // Offset to block table from archive start
     uint32_t dwHashTableSize;      // Number of hash table entries
@@ -343,6 +347,7 @@ typedef struct {
     uint32_t lookup_cache_size;
     mpqHeaderV1_t header;
     mpqHashEntry_t *hashtable;
+    uint32_t hash_held; /* hash slots the file holds; slots of dwHashTableSize past its end hold no file */
     mpqBlockEntry_t *blocktable;
     uint32_t sector_size;
     uint8_t *sector_buffer;
@@ -393,17 +398,6 @@ typedef struct mpq_write_entry {
     uint32_t file_size;
     uint32_t flags;
 } mpqWriteEntry_t;
-
-typedef struct {
-    char *name;
-    uint32_t hash1;
-    uint32_t hash2;
-} mpqListfileEntry_t;
-
-typedef struct mpq_listfile_bucket_entry {
-    mpqListfileEntry_t *entry;
-    struct mpq_listfile_bucket_entry *next;
-} mpqListfileBucketEntry_t;
 
 #define STORM_BUFFER_SIZE 0x500
 
@@ -617,71 +611,40 @@ static bool HasArchiveExtensionAt(cstring_t path, size_t dot)
     return false;
 }
 
-static bool FindBlockIndex(mpqArchive_t *mpq, char const *fileName, uint32_t hash1, uint32_t hash2, uint32_t *block_index)
+/* Finds a file's block the way Warcraft III's Storm does: probe from the name's table-offset hash up to a free slot
+ * and take the last entry with both name hashes and neutral locale and platform (StormLib's GetHashEntryLocale models
+ * Storm's choice; retail archives hold only neutral entries). Protected maps add decoys with the same name hashes, a
+ * platform or a junk locale, and garbage blocks: Castle Fight v1.14b has three per file. This used to start at the
+ * NAME_A hash, then scan the whole table and take the first match, a decoy. */
+static bool FindBlockIndex(mpqArchive_t *mpq, char const *fileName, uint32_t *block_index)
 {
-    uint32_t hash_pos;
-    uint32_t index;
-    bool trace = getenv("BZ_MPQ_TRACE") != NULL;
+    uint32_t mask = mpq->header.dwHashTableSize - 1, start = HashString(fileName, MPQ_HASH_TABLE_OFFSET) & mask;
+    uint32_t hash1 = HashString(fileName, MPQ_HASH_NAME_A), hash2 = HashString(fileName, MPQ_HASH_NAME_B);
+    mpqHashEntry_t const *best = NULL;
 
-    hash_pos = (hash1 & (mpq->header.dwHashTableSize - 1));
-    if (trace) {
-        fprintf(stderr, "MPQ lookup: %s hash1=%08x hash2=%08x table=%u start=%u\n",
-                fileName, hash1, hash2, mpq->header.dwHashTableSize, hash_pos);
-    }
-    for (index = 0; index < mpq->header.dwHashTableSize; index++) {
-        mpqHashEntry_t *entry = &mpq->hashtable[(hash_pos + index) & (mpq->header.dwHashTableSize - 1)];
+    for (uint32_t index = 0; index < mpq->header.dwHashTableSize; index++) {
+        uint32_t slot = (start + index) & mask;
+        mpqHashEntry_t const *entry = slot < mpq->hash_held ? mpq->hashtable + slot : NULL;
 
-        if (trace && index < 8) {
-            fprintf(stderr, "MPQ lookup probe[%u]: block=%08x h1=%08x h2=%08x\n",
-                    index, entry->dwBlockIndex, entry->dwNameHash1, entry->dwNameHash2);
-        }
-        if (entry->dwBlockIndex == MPQ_HASH_ENTRY_FREE) {
-            if (trace) {
-                fprintf(stderr, "MPQ lookup: stopped at free slot after %u probes\n", index);
-            }
+        /* A slot past the end of the file holds no file and does not end the probe, like a deleted entry: Storm
+         * zero-fills it, and it never decrypts to a match (SFileOpenArchiveSource). */
+        if (!entry || entry->dwBlockIndex == MPQ_HASH_ENTRY_DELETED)
+            continue;
+        if (entry->dwBlockIndex == MPQ_HASH_ENTRY_FREE)
             break;
-        }
-
-        if (entry->dwBlockIndex == MPQ_HASH_ENTRY_DELETED) {
-            continue;
-        }
-
-        if (entry->dwNameHash1 == hash1 && entry->dwNameHash2 == hash2) {
-            *block_index = entry->dwBlockIndex & MPQ_BLOCK_INDEX_MASK;
-            if (trace) {
-                fprintf(stderr, "MPQ lookup: found via probe at block_index=%u\n", *block_index);
-            }
-            CacheBlockLookup(mpq, fileName, *block_index);
-            return true;
-        }
+        /* An entry whose block lies past the block table names no file and is passed over (StormLib's
+         * GetFirstHashEntry), so a neutral decoy behind the real entry cannot win. */
+        if (entry->dwNameHash1 == hash1 && entry->dwNameHash2 == hash2 && !entry->wLocale && !entry->bPlatform &&
+            (entry->dwBlockIndex & MPQ_BLOCK_INDEX_MASK) < mpq->header.dwBlockTableSize)
+            best = entry;
     }
-
-    if (trace) {
-        fprintf(stderr, "MPQ lookup: falling back to full scan\n");
-    }
-    for (index = 0; index < mpq->header.dwHashTableSize; index++) {
-        mpqHashEntry_t *entry = &mpq->hashtable[index];
-
-        if (entry->dwBlockIndex == MPQ_HASH_ENTRY_DELETED ||
-            entry->dwBlockIndex == MPQ_HASH_ENTRY_FREE) {
-            continue;
-        }
-
-        if (entry->dwNameHash1 == hash1 && entry->dwNameHash2 == hash2) {
-            *block_index = entry->dwBlockIndex & MPQ_BLOCK_INDEX_MASK;
-            if (trace) {
-                fprintf(stderr, "MPQ lookup: found via full scan at slot=%u block_index=%u\n", index, *block_index);
-            }
-            CacheBlockLookup(mpq, fileName, *block_index);
-            return true;
-        }
-    }
-
-    if (trace) {
-        fprintf(stderr, "MPQ lookup: not found after full scan\n");
-    }
-
-    return false;
+    if (getenv("BZ_MPQ_TRACE"))
+        fprintf(stderr, "MPQ lookup: %s start=%u block=%d\n", fileName, start, best ? (int)(best->dwBlockIndex & MPQ_BLOCK_INDEX_MASK) : -1);
+    if (!best)
+        return false;
+    *block_index = best->dwBlockIndex & MPQ_BLOCK_INDEX_MASK;
+    CacheBlockLookup(mpq, fileName, *block_index);
+    return true;
 }
 
 static char const *BaseNamePtr(char const *path)
@@ -1077,31 +1040,21 @@ done:
     return ok;
 }
 
-static bool SectorTableLooksValid(uint32_t const *offsets, uint32_t sector_count, uint32_t compressed_size)
+/* Whether a sector offset table reads as one, so the reader can tell a plain table from an encrypted one. Storm never
+ * reads the block's compressed size, and protected maps fill it with junk (Castle Fight v1.14b: 5 bytes for every
+ * file), so this checks the table the way StormLib's AllocateSectorOffsets does: the offsets ascend, no sector is
+ * larger than a sector, and at most MPQ_SECTOR_TABLE_EXTRA bytes follow the table. It used to bound the offsets by
+ * the compressed size and refused those maps. */
+static bool SectorTableLooksValid(uint32_t const *offsets, uint32_t sector_count, uint32_t sector_size)
 {
-    uint32_t i;
-
-    if (!offsets || sector_count == 0) {
+    if (!offsets || !sector_count || !offsets[0] || offsets[0] > (sector_count + 1) * 4 + MPQ_SECTOR_TABLE_EXTRA)
         return false;
-    }
-
-    if (offsets[0] == 0 || offsets[0] > compressed_size) {
-        return false;
-    }
-
-    for (i = 0; i < sector_count; i++) {
-        if (offsets[i] > offsets[i + 1]) {
+    for (uint32_t i = 0; i < sector_count; i++)
+        if (offsets[i + 1] < offsets[i] || offsets[i + 1] - offsets[i] > sector_size)
             return false;
-        }
-        if (offsets[i + 1] > compressed_size) {
-            return false;
-        }
-    }
-
     return true;
 }
 
-static void PreloadListfileCache(mpqArchive_t *mpq);
 
 static bool TryInflateSector(uint8_t const *compressed, uint32_t compressed_size, uint32_t uncompressed_size, uint8_t *out, uint32_t *out_size)
 {
@@ -1213,11 +1166,41 @@ static void MpqFreeReadArchive(mpqArchive_t *mpq)
     free(mpq);
 }
 
+/* The size of the archive's source, the memory block or the file: Storm reads the tables only as far as it goes. */
+static uint32_t MpqSourceSize(mpqArchive_t *mpq)
+{
+    long end;
+
+    if (mpq->memory)
+        return mpq->memory_size;
+    end = fseek(mpq->fp, 0, SEEK_END) ? -1 : ftell(mpq->fp);
+    return end > 0 ? (uint32_t)end : 0;
+}
+
+/* Bytes from an offset relative to the MPQ header to the end of the source. The sum is 32-bit, as in Storm: BOBA
+ * protected maps place the block table before the header with a "negative" offset. */
+static uint32_t MpqBytesFrom(mpqArchive_t const *mpq, uint32_t end, uint32_t offset)
+{
+    uint32_t pos = mpq->base_offset + offset;
+
+    return pos < end ? end - pos : 0;
+}
+
+/* Reads `size` bytes of the hash or block table at `offset` and decrypts them. */
+static bool MpqReadTable(mpqArchive_t *mpq, uint32_t offset, void *table, uint32_t size, uint32_t key)
+{
+    return MpqSeek(mpq, offset) && MpqRead(mpq, table, size) == size && DecryptBlock((uint8_t *)table, size, key);
+}
+
 static bool SFileOpenArchiveSource(mpqArchive_t *mpq, handle_t *archive)
 {
+    mpqHeaderV1_t *hdr = &mpq->header;
     unsigned char probe[1024];
     size_t read;
     long archive_offset = -1;
+    uint32_t end, blocks;
+    char note[256]; /* what was read past in a protected header: four short clauses */
+    int len = 0;
     size_t i;
 
     if (!mpq || !archive) {
@@ -1256,14 +1239,43 @@ static bool SFileOpenArchiveSource(mpqArchive_t *mpq, handle_t *archive)
         goto fail;
     }
 
+    /* Warcraft III's Storm reads every archive as format 0 and checks dwHeaderSize only against a 32-byte minimum, and
+     * it reads only the low byte of the sector shift (StormLib, ConvertMpqHeaderToFormat4, models both). It also reads
+     * as much of each table as the file holds and zero-fills the rest (StormLib, LoadMpqTable). Protected maps fill
+     * those fields with junk: Castle Fight v1.14b has header size 0x504f7856, shift 0xff0c and 60,000 blocks in an
+     * 843 KB map, Spazzler maps 0x100000 hash slots. This reader refused such maps, which Warcraft III plays; it now
+     * reads them as Storm does and says in one line what it read past. A zero-filled block holds no file, so the block
+     * table is cut to the blocks the file holds, as StormLib cuts it. A zero-filled hash slot matches no name and does
+     * not end a probe, so the hash table keeps its size, which lookups mask by, and its slots past hash_held count as
+     * deleted (FindBlockIndex). */
+    if (hdr->wFormatVersion || hdr->dwHeaderSize != sizeof(*hdr))
+        len += snprintf(note + len, sizeof(note) - len, " header size 0x%x and format %u ignored;", hdr->dwHeaderSize, hdr->wFormatVersion);
+    if (hdr->wSectorSizeShift & 0xFF00)
+        len += snprintf(note + len, sizeof(note) - len, " sector shift 0x%04x read as %u;", hdr->wSectorSizeShift, hdr->wSectorSizeShift & 0xFF);
+    hdr->wSectorSizeShift &= 0xFF;
+    end = MpqSourceSize(mpq);
+    mpq->hash_held = MIN(MpqBytesFrom(mpq, end, hdr->dwHashTablePos) / sizeof(mpqHashEntry_t), hdr->dwHashTableSize);
+    blocks = MpqBytesFrom(mpq, end, hdr->dwBlockTablePos) / sizeof(mpqBlockEntry_t);
+    if (mpq->hash_held < hdr->dwHashTableSize)
+        len += snprintf(note + len, sizeof(note) - len, " hash table of %u slots holds %u in the file;", hdr->dwHashTableSize, mpq->hash_held);
+    if (blocks < hdr->dwBlockTableSize)
+        len += snprintf(note + len, sizeof(note) - len, " block table of %u entries cut to the %u in the file;", hdr->dwBlockTableSize, blocks);
+    if (len)
+        fprintf(stderr, "MPQ: %s: read as Warcraft III reads it:%.*s\n", mpq->filename, len - 1, note);
     /* Sector size is 512 << wSectorSizeShift. Storm accepts up to shift 15 (16 MiB).
      * Protected maps such as DotA v6.83d use that max; never clamp it down to 4096. */
-    if (mpq->header.wSectorSizeShift > MPQ_SECTOR_SIZE_SHIFT_MAX) {
-        fprintf(stderr, "MPQ: unsupported wSectorSizeShift %u (max %u)\n",
-                mpq->header.wSectorSizeShift, MPQ_SECTOR_SIZE_SHIFT_MAX);
+    if (hdr->wSectorSizeShift > MPQ_SECTOR_SIZE_SHIFT_MAX) {
+        fprintf(stderr, "MPQ: unsupported wSectorSizeShift %u (max %u)\n", hdr->wSectorSizeShift, MPQ_SECTOR_SIZE_SHIFT_MAX);
         goto fail;
     }
-    mpq->sector_size = 1u << (mpq->header.wSectorSizeShift + 9);
+    /* A table that starts past the end of the file is not one Storm can read: the header is fake (StormLib's
+     * ERROR_FAKE_MPQ_HEADER). */
+    if ((hdr->dwHashTableSize && !mpq->hash_held) || (hdr->dwBlockTableSize && !blocks)) {
+        fprintf(stderr, "MPQ: %s: hash table at 0x%x or block table at 0x%x starts past the end of the file\n", mpq->filename, hdr->dwHashTablePos, hdr->dwBlockTablePos);
+        goto fail;
+    }
+    hdr->dwBlockTableSize = MIN(blocks, hdr->dwBlockTableSize);
+    mpq->sector_size = 1u << (hdr->wSectorSizeShift + 9);
 
     // Allocate sector buffer (one scratch sector; 16 MiB once at open is acceptable)
     mpq->sector_buffer = (uint8_t *)malloc(mpq->sector_size);
@@ -1271,44 +1283,12 @@ static bool SFileOpenArchiveSource(mpqArchive_t *mpq, handle_t *archive)
         fprintf(stderr, "MPQ: failed to allocate %u-byte sector buffer\n", mpq->sector_size);
         goto fail;
     }
-
-    // Read hash table
-    mpq->hashtable = (mpqHashEntry_t *)malloc(mpq->header.dwHashTableSize * sizeof(mpqHashEntry_t));
-    if (!mpq->hashtable) {
+    mpq->hashtable = (mpqHashEntry_t *)malloc(mpq->hash_held * sizeof(mpqHashEntry_t));
+    mpq->blocktable = (mpqBlockEntry_t *)malloc(hdr->dwBlockTableSize * sizeof(mpqBlockEntry_t));
+    if (!mpq->hashtable || !mpq->blocktable ||
+        !MpqReadTable(mpq, hdr->dwHashTablePos, mpq->hashtable, mpq->hash_held * sizeof(mpqHashEntry_t), MPQ_KEY_HASH_TABLE) ||
+        !MpqReadTable(mpq, hdr->dwBlockTablePos, mpq->blocktable, hdr->dwBlockTableSize * sizeof(mpqBlockEntry_t), MPQ_KEY_BLOCK_TABLE))
         goto fail;
-    }
-
-    if (!MpqSeek(mpq, mpq->header.dwHashTablePos)) {
-        goto fail;
-    }
-    read = MpqRead(mpq, mpq->hashtable, mpq->header.dwHashTableSize * sizeof(mpqHashEntry_t));
-    if (read != mpq->header.dwHashTableSize * sizeof(mpqHashEntry_t)) {
-        goto fail;
-    }
-
-    // Decrypt hash table
-    DecryptBlock((uint8_t *)mpq->hashtable, mpq->header.dwHashTableSize * sizeof(mpqHashEntry_t),
-                 MPQ_KEY_HASH_TABLE);
-
-    // Read block table
-    mpq->blocktable = (mpqBlockEntry_t *)malloc(mpq->header.dwBlockTableSize * sizeof(mpqBlockEntry_t));
-    if (!mpq->blocktable) {
-        goto fail;
-    }
-
-    if (!MpqSeek(mpq, mpq->header.dwBlockTablePos)) {
-        goto fail;
-    }
-    read = MpqRead(mpq, mpq->blocktable, mpq->header.dwBlockTableSize * sizeof(mpqBlockEntry_t));
-    if (read != mpq->header.dwBlockTableSize * sizeof(mpqBlockEntry_t)) {
-        goto fail;
-    }
-
-    // Decrypt block table
-    DecryptBlock((uint8_t *)mpq->blocktable, mpq->header.dwBlockTableSize * sizeof(mpqBlockEntry_t),
-                 MPQ_KEY_BLOCK_TABLE);
-
-    PreloadListfileCache(mpq);
 
     *archive = (handle_t)mpq;
     return true;
@@ -1492,7 +1472,6 @@ static bool SFileOpenFileDirect(handle_t archive, cstring_t fileName, uint32_t s
     mpqArchive_t *mpq = (mpqArchive_t *)archive;
     mpqFile_t *mpqfile;
     char canonical_name[1024];
-    uint32_t hash1, hash2;
     uint32_t block_index;
 
     if (!mpq || !fileName || !file || searchScope != SFILE_OPEN_FROM_MPQ) {
@@ -1505,15 +1484,8 @@ static bool SFileOpenFileDirect(handle_t archive, cstring_t fileName, uint32_t s
         return false;
     }
 
-    // Calculate file name hashes
-    hash1 = HashString(canonical_name, MPQ_HASH_NAME_A);
-    hash2 = HashString(canonical_name, MPQ_HASH_NAME_B);
-
-    if (!LookupCachedBlock(mpq, canonical_name, &block_index)) {
-        if (!FindBlockIndex(mpq, canonical_name, hash1, hash2, &block_index)) {
-            return false;
-        }
-    }
+    if (!LookupCachedBlock(mpq, canonical_name, &block_index) && !FindBlockIndex(mpq, canonical_name, &block_index))
+        return false;
 
     if (block_index >= mpq->header.dwBlockTableSize) {
         return false;
@@ -1564,10 +1536,10 @@ static bool SFileOpenFileDirect(handle_t archive, cstring_t fileName, uint32_t s
             return false;
         }
 
-        offsets_valid = SectorTableLooksValid(mpqfile->sector_offsets, sector_count, mpqfile->compressed_size);
+        offsets_valid = SectorTableLooksValid(mpqfile->sector_offsets, sector_count, mpq->sector_size);
         if (!offsets_valid && (mpqfile->flags & MPQ_FILE_ENCRYPTED)) {
             DecryptBlock((uint8_t *)mpqfile->sector_offsets, offset_count * sizeof(uint32_t), mpqfile->file_key - 1);
-            offsets_valid = SectorTableLooksValid(mpqfile->sector_offsets, sector_count, mpqfile->compressed_size);
+            offsets_valid = SectorTableLooksValid(mpqfile->sector_offsets, sector_count, mpq->sector_size);
         }
         if (!offsets_valid) {
             free(mpqfile->sector_offsets);
@@ -2083,188 +2055,6 @@ bool SFileExtractFile(handle_t archive, cstring_t toExtract, cstring_t extracted
     return success;
 }
 
-static uint32_t PreloadBucketHash(uint32_t hash1, uint32_t hash2)
-{
-    return hash1 ^ (hash2 * 16777619u);
-}
-
-static void PreloadListfileCache(mpqArchive_t *mpq)
-{
-    handle_t list_file;
-    uint32_t list_size;
-    uint8_t *buffer = NULL;
-    uint32_t bytes_read = 0;
-    char *cursor;
-    char *line;
-    size_t entry_count = 0;
-    size_t bucket_count = 0;
-    mpqListfileEntry_t *entries = NULL;
-    mpqListfileBucketEntry_t **buckets = NULL;
-    size_t i;
-    bool trace = getenv("BZ_MPQ_TRACE") != NULL;
-
-    if (!mpq || !mpq->hashtable || !mpq->blocktable) {
-        return;
-    }
-
-    if (!SFileOpenFileEx((handle_t)mpq, "(listfile)", SFILE_OPEN_FROM_MPQ, &list_file)) {
-        return;
-    }
-
-    list_size = SFileGetFileSize(list_file, NULL);
-    if (list_size == 0) {
-        SFileCloseFile(list_file);
-        return;
-    }
-
-    buffer = (uint8_t *)malloc(list_size + 1);
-    if (!buffer) {
-        SFileCloseFile(list_file);
-        return;
-    }
-
-    if (!SFileReadFile(list_file, buffer, list_size, &bytes_read, NULL) || bytes_read == 0) {
-        free(buffer);
-        SFileCloseFile(list_file);
-        return;
-    }
-    buffer[bytes_read] = '\0';
-    SFileCloseFile(list_file);
-
-    cursor = (char *)buffer;
-    while (*cursor) {
-        while (*cursor == '\r' || *cursor == '\n') {
-            cursor++;
-        }
-        if (!*cursor) {
-            break;
-        }
-        line = cursor;
-        while (*cursor && *cursor != '\r' && *cursor != '\n') {
-            cursor++;
-        }
-        if (*cursor) {
-            *cursor++ = '\0';
-        }
-        if (*line == '\0') {
-            continue;
-        }
-        entry_count++;
-    }
-
-    if (entry_count == 0) {
-        free(buffer);
-        return;
-    }
-
-    entries = (mpqListfileEntry_t *)calloc(entry_count, sizeof(mpqListfileEntry_t));
-    if (!entries) {
-        free(buffer);
-        return;
-    }
-
-    cursor = (char *)buffer;
-    for (i = 0; i < entry_count; i++) {
-        while (*cursor == '\r' || *cursor == '\n') {
-            cursor++;
-        }
-        line = cursor;
-        while (*cursor && *cursor != '\r' && *cursor != '\n') {
-            cursor++;
-        }
-        if (*cursor) {
-            *cursor++ = '\0';
-        }
-
-        entries[i].name = (char *)malloc(strlen(line) + 1);
-        if (!entries[i].name) {
-            break;
-        }
-        memcpy(entries[i].name, line, strlen(line) + 1);
-        CanonicalizeMpqKey(entries[i].name, entries[i].name, strlen(entries[i].name) + 1);
-        entries[i].hash1 = HashString(entries[i].name, MPQ_HASH_NAME_A);
-        entries[i].hash2 = HashString(entries[i].name, MPQ_HASH_NAME_B);
-    }
-
-    if (i != entry_count) {
-        for (i = 0; i < entry_count; i++) {
-            free(entries[i].name);
-        }
-        free(entries);
-        free(buffer);
-        return;
-    }
-
-    bucket_count = 1;
-    while (bucket_count < entry_count * 2) {
-        bucket_count <<= 1;
-    }
-
-    buckets = (mpqListfileBucketEntry_t **)calloc(bucket_count, sizeof(mpqListfileBucketEntry_t *));
-    if (!buckets) {
-        for (i = 0; i < entry_count; i++) {
-            free(entries[i].name);
-        }
-        free(entries);
-        free(buffer);
-        return;
-    }
-
-    for (i = 0; i < entry_count; i++) {
-        mpqListfileBucketEntry_t *node = (mpqListfileBucketEntry_t *)malloc(sizeof(mpqListfileBucketEntry_t));
-        uint32_t slot;
-
-        if (!node) {
-            continue;
-        }
-        slot = PreloadBucketHash(entries[i].hash1, entries[i].hash2) & (bucket_count - 1);
-        node->entry = &entries[i];
-        node->next = buckets[slot];
-        buckets[slot] = node;
-    }
-
-    for (i = 0; i < mpq->header.dwHashTableSize; i++) {
-        mpqHashEntry_t *hash_entry = &mpq->hashtable[i];
-        uint32_t slot;
-        mpqListfileBucketEntry_t *node;
-
-        if (hash_entry->dwBlockIndex == MPQ_HASH_ENTRY_FREE ||
-            hash_entry->dwBlockIndex == MPQ_HASH_ENTRY_DELETED) {
-            continue;
-        }
-
-        slot = PreloadBucketHash(hash_entry->dwNameHash1, hash_entry->dwNameHash2) & (bucket_count - 1);
-        node = buckets[slot];
-        while (node) {
-            if (node->entry->hash1 == hash_entry->dwNameHash1 &&
-                node->entry->hash2 == hash_entry->dwNameHash2) {
-                CacheBlockLookup(mpq, node->entry->name, hash_entry->dwBlockIndex & MPQ_BLOCK_INDEX_MASK);
-                break;
-            }
-            node = node->next;
-        }
-    }
-
-    if (trace) {
-        fprintf(stderr, "MPQ preload: cached %zu listfile names\n", entry_count);
-    }
-
-    for (i = 0; i < bucket_count; i++) {
-        mpqListfileBucketEntry_t *node = buckets[i];
-        while (node) {
-            mpqListfileBucketEntry_t *next = node->next;
-            free(node);
-            node = next;
-        }
-    }
-    for (i = 0; i < entry_count; i++) {
-        free(entries[i].name);
-    }
-    free(entries);
-    free(buckets);
-    free(buffer);
-}
-
 static bool FilenameMatches(char const *filename, char const *mask);
 static void FreeFindList(mpqFind_t *find);
 static bool AppendFindListEntry(mpqFind_t *find, char const *name);
@@ -2451,9 +2241,7 @@ bool SFileFindNextFile(handle_t find, sfileFindData_t *findData)
     findData->cFileName[sizeof(findData->cFileName) - 1] = '\0';
     findData->szPlainName = findData->cFileName;
     Sys_MutexLock(&mpqfind->archive->lock);
-    found = LookupCachedBlock(mpqfind->archive, name, &block_index) ||
-            FindBlockIndex(mpqfind->archive, name, HashString(name, MPQ_HASH_NAME_A), HashString(name, MPQ_HASH_NAME_B),
-                           &block_index);
+    found = LookupCachedBlock(mpqfind->archive, name, &block_index) || FindBlockIndex(mpqfind->archive, name, &block_index);
     if (found) {
         mpqBlockEntry_t *block = &mpqfind->archive->blocktable[block_index];
 
