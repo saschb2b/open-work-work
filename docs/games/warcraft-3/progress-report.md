@@ -46,7 +46,6 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
   double, and the real hero always stays in the middle instead of taking a random place among them.
 - Strength, Agility and Intelligence set by a map script (`SetHeroStr` and its siblings) or added by the Tinker's
   Robo-Goblin form are lost at the hero's next level-up. Tomes keep theirs.
-- A full inventory blocks every purchase, tomes and other items used on pickup included.
 - Shop Sharing does nothing: allies cannot buy from your Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of
   Wonders.
 - Ghost (Visible) does nothing. Ghost works.

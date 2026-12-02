@@ -1355,16 +1355,20 @@ BZ_ABILITY_PROC(CAbilityItemRebirth) {
 }
 
 /* Quake's itemlist decides what a touch picks up; here the AB_POWERUP row
- * flag decides which item abilities are consumed on pickup. */
-abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item) {
-    cstring_t abilities = unit && G_IsItem(item) && item->data.ItemData && item->data.ItemData->powerup &&
-        item->data.ItemData->usable && G_InventoryCanUseItems(unit) ? G_ItemAbilityList(item) : NULL;
+ * flag decides which item abilities are consumed on pickup. Shops ask by type. */
+abilityitem_t S_ItemTypePowerup(edict_t const *unit, uint32_t class_id, ItemData_t const *data) {
+    cstring_t abilities = unit && data && data->powerup && data->usable && G_InventoryCanUseItems(unit) ?
+        G_ItemTypeAbilityList(class_id, data) : NULL;
     if (!abilities) return MAKE(abilityitem_t, 0);
     PARSE_LIST(abilities, ability_name, parse_segment) {
         abilityitem_t const powerup = S_AbilityItem(FS_SLKKey(ability_name));
         if (powerup.ability && powerup.ability->flags & AB_POWERUP) return powerup;
     }
     return MAKE(abilityitem_t, 0);
+}
+
+abilityitem_t S_ItemPowerup(edict_t const *unit, edict_t const *item) {
+    return G_IsItem(item) ? S_ItemTypePowerup(unit, item->class_id, item->data.ItemData) : MAKE(abilityitem_t, 0);
 }
 
 /* Scroll of Protection / item defense AOE (AIda). Warcraft data carries the
