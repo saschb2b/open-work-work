@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: How to build and run
-    url: https://github.com/saschb2b/open-work-work#build-and-run
-    about: Getting the data, building, launching TFT or RoC, and the in-game console.
+  - name: How to get, build and run it
+    url: https://github.com/saschb2b/open-work-work#get-it
+    about: The download, the Warcraft III data it needs, building from source, starting The Frozen Throne or Reign of Chaos.
+  - name: What plays and what differs
+    url: https://github.com/saschb2b/open-work-work/blob/dev/docs/games/warcraft-3/progress-report.md
+    about: The known differences from Warcraft III 1.29.2 and what is not included yet. Read it before reporting either.

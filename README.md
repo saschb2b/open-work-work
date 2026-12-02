@@ -82,7 +82,8 @@ Command-line options and cvars are listed in [docs/architecture/runtime.md](docs
 
 ## Contributing
 
-Bug reports are welcome; please never attach game files. Pull requests go against `dev`.
+Bug reports and feature ideas are welcome: the [issue forms](https://github.com/saschb2b/open-work-work/issues/new/choose)
+ask for what helps. Please never attach game files. Pull requests go against `dev`.
 [AGENTS.md](AGENTS.md) has the rules, the build and test commands, and a map of the documentation.
 
 ## License
