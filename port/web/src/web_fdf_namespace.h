@@ -25,6 +25,7 @@
 #define CL_GameLerpDegrees BZ_WEB_FDF_NAME(CL_GameLerpDegrees)
 #define CM_FreeMapInfo BZ_WEB_FDF_NAME(CM_FreeMapInfo)
 #define CM_GetCameraHeightOffset BZ_WEB_FDF_NAME(CM_GetCameraHeightOffset)
+#define CM_GetCliffLevelAtPoint BZ_WEB_FDF_NAME(CM_GetCliffLevelAtPoint)
 #define CM_GetDenormalizedMapPosition BZ_WEB_FDF_NAME(CM_GetDenormalizedMapPosition)
 #define CM_GetDoodads BZ_WEB_FDF_NAME(CM_GetDoodads)
 #define CM_GetHeightAtPoint BZ_WEB_FDF_NAME(CM_GetHeightAtPoint)

@@ -47,12 +47,17 @@ jobs:
           version: "4.0.21"
       - name: Prepare embedded font
         run: make font
+      # The documentation site must not wait on the browser build: when it fails, the site
+      # deploys without /play/ and this step's error stays visible in the run.
       - name: Build Warcraft III browser engine
+        id: web
+        continue-on-error: true
         run: make web-warcraft3-engine
       - name: Build with MkDocs
         # Broken navigation and document links must fail before publication.
         run: mkdocs build --strict
       - name: Package browser game into Pages artifact
+        if: steps.web.outcome == 'success'
         run: python3 port/web/publish-pages.py build/web/engine site/play
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
