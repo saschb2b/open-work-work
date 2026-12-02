@@ -3116,9 +3116,11 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
     float const gain[3] = { restated ? ent->runtime.attribute_gain[0] : balance->strengthPerLevel,
                             restated ? ent->runtime.attribute_gain[1] : balance->agilityPerLevel,
                             restated ? ent->runtime.attribute_gain[2] : balance->intelligencePerLevel };
-    ent->unit_state->hero.str = (uint32_t)MAX(0, ent->unit_state->hero.bonus_str + baseStr + (int32_t)(steps * gain[0]));
-    ent->unit_state->hero.agi = (uint32_t)MAX(0, ent->unit_state->hero.bonus_agi + baseAgi + (int32_t)(steps * gain[1]));
-    ent->unit_state->hero.intel = (uint32_t)MAX(0, ent->unit_state->hero.bonus_intel + baseInt + (int32_t)(steps * gain[2]));
+    doodadHero_t *hero = &ent->unit_state->hero;
+    /* perm_* keeps tome gains: without it a level-up rebuilt the attributes from base and items only and lost them. */
+    hero->str = (uint32_t)MAX(0, hero->bonus_str + hero->perm_str + baseStr + (int32_t)(steps * gain[0]));
+    hero->agi = (uint32_t)MAX(0, hero->bonus_agi + hero->perm_agi + baseAgi + (int32_t)(steps * gain[1]));
+    hero->intel = (uint32_t)MAX(0, hero->bonus_intel + hero->perm_intel + baseInt + (int32_t)(steps * gain[2]));
     G_RecomputeHeroStats(ent);
 }
 

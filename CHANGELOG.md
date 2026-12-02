@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Tomes keep their gain after a level-up.** A Tome of Strength, Agility or Intelligence raised the Hero's
+  attribute only until the Hero's next level, when the point was gone again. It now stays through level-ups, saved
+  games and Heroes carried to the next campaign map. Saves from earlier builds no longer load (save version 158),
+  and campaign caches written by earlier builds are not read.
 - **Big battles render several times faster.** Units of the same kind are drawn together in one batch, a crowd
   that moves in step is animated once instead of once per unit, and unit shadows and minimap dots no longer cost a
   draw each. With 2,000 units on screen the frame rate went from 36 to 158 on a laptop's integrated graphics, and

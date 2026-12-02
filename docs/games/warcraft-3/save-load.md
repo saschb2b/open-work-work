@@ -1351,6 +1351,11 @@ lost connection ([LAN rejoin](../../architecture/network.md#lan-rejoin-protocol-
 after a load. Rejoin tokens are not saved: a loaded game is a new game id. Regression:
 `wc3_save.lan_player_left_state_round_trips`.
 
+Native version 158 and browser version 18 add `doodadHero_t.perm_str`, `perm_agi` and `perm_intel`, the Hero's
+permanent attribute gains from tomes. `G_HeroApplyLevel` adds them back on every level-up; without them a tome's gain
+was lost at the next level. They live in the raw `unitState_t` record, so the record size changed. Regression:
+`wc3_item_lifecycle.tome_gains_survive_level_up_and_save_load` (tome, level-up, save, load, level-up).
+
 Native version 154, browser version 14, and JASS snapshot version 11 store JASS
 rawcodes as big-endian integers. JASS integers in globals and hashtables carry
 no rawcode type marker, so older values cannot be converted independently of
