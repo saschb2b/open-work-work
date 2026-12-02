@@ -21,6 +21,7 @@
 
 #include "client.h"
 #include "client/cl_http.h"
+#include "client/cl_editor.h"
 #include "client/cl_launcher.h"
 #include "test.h"
 
@@ -55,6 +56,7 @@ static struct {
     uint32_t window_sets;
     size2_t window;          /* the last re.SetWindowSize */
     bool timed_out;
+    bool editor;             /* CL_EditorPresent's answer: a libeditor module is beside the program */
     ltStep_t step;
     char url[256];           /* the last page Sys_OpenURL opened */
     char feed[MAX_PATHLEN];
@@ -100,6 +102,8 @@ static void LT_DrawText(drawText_t const *d) {
 }
 
 void CL_InitRenderer(void) { lt.renderer_inits++; }
+/* client/cl_editor_lib.c's probe; the tests say whether the module is there, whatever the build tree holds. */
+bool CL_EditorPresent(void) { return lt.editor; }
 void CON_printf(cstring_t fmt, ...) { (void)fmt; }
 bool HTTP_Available(void) { return false; }
 bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
@@ -549,6 +553,33 @@ TEST(launcher, editor_waits_for_its_module) {
     Cvar_Set("data", dir);
     T_EQ(LT_Run(2, (cstring_t *)editor), LAUNCH_QUIT);
     T_EQ(lt.stage, 1u);
+}
+
+/* With the editor's module: the Editor button beside Play opens the editor, and -editor goes straight to it with the
+ * edition the launcher remembers, as -play goes to the game. */
+static void LT_StepEditorButton(void) {
+    if (lt.stage == 0 && LT_Click("Editor")) lt.stage++;
+}
+
+TEST(launcher, editor_button_opens_the_editor) {
+    PATHSTR dir;
+    cstring_t const editor[] = { "openwarcraft3", "-editor", "Maps\\Codec\\RoC.w3m" };
+    LT_Begin(LT_StepEditorButton);
+    LT_Install("launcher-editor-module", true, dir);
+    Cvar_Set("data", dir);
+    lt.editor = true;
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_EDITOR);
+    T_EQ(lt.stage, 1u);
+    T_EQ(lt.renderer_inits, 1u);
+    LT_Begin(NULL);
+    Cvar_Set("data", dir);
+    lt.editor = true;
+    T_EQ(LT_Run(3, (cstring_t *)editor), LAUNCH_EDITOR);
+    T_EQ(lt.renderer_inits, 0u);
+    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+    cstring_t map;
+    T_ASSERT(CL_EditorArgs(3, editor, &map));
+    T_STREQ(map, "Maps\\Codec\\RoC.w3m");
 }
 
 /* The update row for each updater state: its line, its button and what the button does. */

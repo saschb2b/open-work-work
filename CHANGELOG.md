@@ -18,6 +18,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   controller. Settings has the resolution, fullscreen and **Start the game directly**; `-play` skips the page once
   and `-launcher` brings it back. Updates now live here only: the main menu no longer shows an update box. A folder
   dropped on the window that is not a Warcraft III folder is now refused instead of taking the folder around it.
+- **The map editor opens maps, saves them and starts them in the game.** In a development build, the launcher's
+  **Editor** button or `openwarcraft3 -editor [map]` opens Open Work Work's own editor in the same window. Open a
+  map and see its terrain with markers for its doodads and units, its pathing and its regions; drag or delete
+  placements with undo and redo; save it (a map saved without changes stays the same byte for byte) and start it in
+  the game with Ctrl+F9. Releases leave the editor out until its version 1.
 
 ## 0.2.0 (2026-12-02)
 

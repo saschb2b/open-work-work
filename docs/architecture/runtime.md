@@ -122,7 +122,7 @@ SDL key-repeat is ignored while `key_dest == key_game`. Named keys include `TAB`
 | `-play` | Goes past the launcher into the main menu, as `+map`, `+menu_*`, `+load`, `-connect` and `-data` starts do ([the launcher](../first-run-setup.md#when-it-opens)) |
 | `-launcher` | Shows the launcher even with `cl_launcher 0` or a direct start |
 | `-setup` | Shows the launcher with its install chooser open, to choose another Warcraft III folder |
-| `-editor` | Reserved for the map editor ([editor](../editor.md)); without its module the launcher opens and says so |
+| `-editor [map]` | Opens the map editor ([editor](../editor.md)) in the launcher's window, with the map when a game path follows; without its module the launcher opens and says so |
 | `-version` | Prints the build's version (`X.Y.Z` in a release, `dev` otherwise) and exits before anything starts ([updates](../updates.md#the-version)) |
 | `-vid_modes` | Sets session cvar `vid_modes` to `"1"`; logs SDL display modes during renderer startup |
 | `-tft` | Sets `fs_expansion` to `"1"` (TFT skin/data edition; expose mounted TFT MPQs) |

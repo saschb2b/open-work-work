@@ -1,0 +1,194 @@
+/*
+ * ed_main.c - the editor module's entry point (GetEditorAPI, client/editor.h) and its frame: window events become
+ * Nuklear input, then the map, its overlays and the editor's own window parts are drawn, Nuklear last.
+ */
+#include "ed_local.h"
+#include <stdarg.h>
+
+edState_t ed;
+
+/* SDL keys Nuklear's fields and lists know; with Ctrl, the editing keys of the second table come first. */
+typedef struct {
+    SDL_Keycode sym;
+    enum nk_keys key;
+} edKey_t;
+
+static edKey_t const ed_keys[] = {
+    { SDLK_LSHIFT, NK_KEY_SHIFT },
+    { SDLK_RSHIFT, NK_KEY_SHIFT },
+    { SDLK_LCTRL, NK_KEY_CTRL },
+    { SDLK_RCTRL, NK_KEY_CTRL },
+    { SDLK_DELETE, NK_KEY_DEL },
+    { SDLK_RETURN, NK_KEY_ENTER },
+    { SDLK_KP_ENTER, NK_KEY_ENTER },
+    { SDLK_TAB, NK_KEY_TAB },
+    { SDLK_BACKSPACE, NK_KEY_BACKSPACE },
+    { SDLK_LEFT, NK_KEY_LEFT },
+    { SDLK_RIGHT, NK_KEY_RIGHT },
+    { SDLK_UP, NK_KEY_UP },
+    { SDLK_DOWN, NK_KEY_DOWN },
+    { SDLK_HOME, NK_KEY_TEXT_START },
+    { SDLK_END, NK_KEY_TEXT_END },
+    { SDLK_PAGEUP, NK_KEY_SCROLL_UP },
+    { SDLK_PAGEDOWN, NK_KEY_SCROLL_DOWN },
+};
+
+static edKey_t const ed_ctrl_keys[] = {
+    { SDLK_a, NK_KEY_TEXT_SELECT_ALL },
+    { SDLK_c, NK_KEY_COPY },
+    { SDLK_v, NK_KEY_PASTE },
+    { SDLK_x, NK_KEY_CUT },
+    { SDLK_LEFT, NK_KEY_TEXT_WORD_LEFT },
+    { SDLK_RIGHT, NK_KEY_TEXT_WORD_RIGHT },
+};
+
+static struct {
+    uint8_t sdl;
+    enum nk_buttons nk;
+} const ed_buttons[] = {
+    { SDL_BUTTON_LEFT, NK_BUTTON_LEFT },
+    { SDL_BUTTON_MIDDLE, NK_BUTTON_MIDDLE },
+    { SDL_BUTTON_RIGHT, NK_BUTTON_RIGHT },
+};
+
+static void Ed_SetStatus(bool fail, cstring_t fmt, va_list args) {
+    vsnprintf(ed.status, sizeof(ed.status), fmt, args);
+    if (fail) fprintf(stderr, "editor: %s\n", ed.status);
+}
+
+void Ed_Status(cstring_t fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    Ed_SetStatus(false, fmt, args);
+    va_end(args);
+}
+
+void Ed_Fail(cstring_t fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    Ed_SetStatus(true, fmt, args);
+    va_end(args);
+}
+
+static bool Ed_FindKey(edKey_t const *table, size_t count, SDL_Keycode sym, enum nk_keys *key) {
+    FOR_LOOP(i, count) if (table[i].sym == sym) return *key = table[i].key, true;
+    return false;
+}
+
+/* One SDL event as Nuklear input, as the backend's nk_sdl_handle_event does; the modifiers come with the event. */
+static void Ed_NuklearInput(SDL_Event const *e) {
+    enum nk_keys key;
+    switch (e->type) {
+    case SDL_KEYDOWN:
+    case SDL_KEYUP:
+        if (((e->key.keysym.mod & KMOD_CTRL) &&
+             Ed_FindKey(ed_ctrl_keys, sizeof(ed_ctrl_keys) / sizeof(*ed_ctrl_keys), e->key.keysym.sym, &key)) ||
+            Ed_FindKey(ed_keys, sizeof(ed_keys) / sizeof(*ed_keys), e->key.keysym.sym, &key))
+            nk_input_key(ed.nk, key, e->type == SDL_KEYDOWN);
+        break;
+    case SDL_TEXTINPUT:
+        for (cstring_t p = e->text.text; *p;) {
+            nk_rune rune;
+            int const len = nk_utf_decode(p, &rune, (int)strlen(p));
+            if (!len) break;
+            nk_input_unicode(ed.nk, rune), p += len;
+        }
+        break;
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEBUTTONUP:
+        FOR_LOOP(i, sizeof(ed_buttons) / sizeof(*ed_buttons)) {
+            if (ed_buttons[i].sdl != e->button.button) continue;
+            bool const down = e->type == SDL_MOUSEBUTTONDOWN;
+            if (ed_buttons[i].nk == NK_BUTTON_LEFT && e->button.clicks > 1)
+                nk_input_button(ed.nk, NK_BUTTON_DOUBLE, e->button.x, e->button.y, down);
+            nk_input_button(ed.nk, ed_buttons[i].nk, e->button.x, e->button.y, down);
+        }
+        break;
+    case SDL_MOUSEMOTION:
+        nk_input_motion(ed.nk, e->motion.x, e->motion.y);
+        break;
+    case SDL_MOUSEWHEEL:
+        nk_input_scroll(ed.nk, nk_vec2((float)e->wheel.x, (float)e->wheel.y));
+        break;
+    }
+}
+
+/* The pointer is over a menu, dialog or bar of the last frame, not over the map; the overlay canvas, a background
+ * window, does not count. */
+static bool Ed_OverUI(void) {
+    struct nk_input const *in = &ed.nk->input;
+    for (struct nk_window const *w = ed.nk->begin; w; w = w->next) {
+        if (w->flags & (NK_WINDOW_HIDDEN | NK_WINDOW_BACKGROUND)) continue;
+        if (nk_input_is_mouse_hovering_rect(in, w->bounds)) return true;
+        if (w->popup.active && w->popup.win && nk_input_is_mouse_hovering_rect(in, w->popup.win->bounds)) return true;
+    }
+    return false;
+}
+
+static void Ed_Event(SDL_Event const *e) {
+    if (!ed.input) nk_input_begin(ed.nk), ed.input = true;
+    Ed_NuklearInput(e);
+    if (e->type == SDL_QUIT) {
+        Ed_Ask(AFTER_QUIT);
+        return;
+    }
+    if (ed.dialog != DLG_NONE) return;
+    if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
+    else if (ed.drag != DRAG_NONE || !Ed_OverUI()) Ed_ViewEvent(e);
+}
+
+static bool Ed_Frame(uint32_t msec) {
+    ed.time += msec;
+    if (!ed.input) nk_input_begin(ed.nk);
+    nk_input_end(ed.nk);
+    ed.input = false;
+    ed.window = ed.re->GetWindowSize();
+    Ed_ViewFrame(msec);
+    Ed_UIFrame();
+    EdGL_Render();
+    return !ed.quit;
+}
+
+/* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. */
+static struct nk_font *Ed_Font(struct nk_font_atlas *atlas) {
+    void *ttf;
+    int const size = ed.ei.FS_ReadFile("fonts/NotoSans-Regular.ttf", &ttf);
+    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, ED_FONT_SIZE, NULL) : NULL;
+    if (size > 0) ed.ei.FS_FreeFile(ttf);
+    if (font) return font;
+    fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
+    return nk_font_atlas_add_default(atlas, ED_FONT_SIZE, NULL);
+}
+
+static bool Ed_Init(cstring_t map) {
+    struct nk_font_atlas *atlas;
+    ed.nk = EdGL_Init(&atlas);
+    struct nk_font *font = Ed_Font(atlas);
+    EdGL_FontDone();
+    nk_style_set_font(ed.nk, &font->handle);
+    ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
+    ed.sel.index = -1;
+    Ed_Status("File > Open opens a map");
+    if (map) Ed_Open(map);
+    return true;
+}
+
+static void Ed_Shutdown(void) {
+    Ed_Close();
+    free(ed.maps);
+    EdGL_Shutdown();
+    editorImport_t const ei = ed.ei;
+    memset(&ed, 0, sizeof(ed));
+    ed.ei = ei, ed.re = ei.re;
+}
+
+editorExport_t GetEditorAPI(editorImport_t const *import) {
+    ed.ei = *import, ed.re = import->re;
+    return (editorExport_t){
+        .version = EDITOR_API_VERSION,
+        .Init = Ed_Init,
+        .Shutdown = Ed_Shutdown,
+        .Event = Ed_Event,
+        .Frame = Ed_Frame,
+    };
+}

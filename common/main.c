@@ -3,6 +3,7 @@
 #include "../client/client.h"
 #include "server_api.h"
 #include "common/wc3data.h"
+#include "../client/cl_editor.h"
 #include "../client/cl_update.h"
 
 #include <SDL2/SDL.h>
@@ -679,7 +680,7 @@ static void Main_Frame(void *argument) {
 }
 
 int main(int argc, string_t argv[]) {
-    bool data = 0;
+    bool data = 0, editor = false; /* the launcher chose the editor (docs/editor.md) */
 #ifdef __ANDROID__
     /* Native stdio is otherwise invisible after SDLActivity starts its thread; retain startup failures in app storage. */
     PATHSTR android_log;
@@ -776,9 +777,8 @@ int main(int argc, string_t argv[]) {
     switch (CL_Launcher(argc, (cstring_t *)argv)) {
     case LAUNCH_PLAY:
         break;
-    case LAUNCH_EDITOR: /* TODO: the editor shell (docs/editor.md, M1) starts here once libeditor exists */
-        fprintf(stderr, "The editor is not part of this build yet.\n");
-        Sys_Quit();
+    case LAUNCH_EDITOR: /* the editor (client/cl_editor.c) runs once the data is mounted */
+        editor = true;
         break;
     case LAUNCH_QUIT:
         Sys_Quit(); /* the launcher's Restart starts the updated game again from here */
@@ -822,6 +822,12 @@ int main(int argc, string_t argv[]) {
             "You can also set the WARCRAFT_III_PATH environment variable.");
 #endif
         return 1;
+    }
+    if (editor) {
+        /* The editor takes the launcher's window and renderer and runs no server or game module (docs/editor.md). */
+        cstring_t editor_map;
+        CL_EditorArgs(argc, (cstring_t const *)argv, &editor_map);
+        Sys_Exit(CL_Editor(editor_map));
     }
 
     Game_StartupDiagnostics();

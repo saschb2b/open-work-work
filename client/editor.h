@@ -1,0 +1,55 @@
+/*
+ * editor.h - the editor module's public interface (docs/editor.md).
+ *
+ * A game's editor is a library of its own (libeditor), loaded by name only when it is present, the way Quake 2 loads
+ * game.dll: the engine fills editorImport_t with the window's renderer and the file system, calls the module's one
+ * exported symbol GetEditorAPI and drives it through editorExport_t (client/cl_editor.c). The module never reaches the
+ * server or the game module; test-play starts the game as a process of its own (StartGame). Engine code: it names no
+ * game rule.
+ */
+#ifndef editor_h
+#define editor_h
+
+#include <SDL2/SDL.h>
+
+#include "client/tr_public.h"
+
+#define EDITOR_API_VERSION 1 // bumped whenever editorImport_t or editorExport_t changes; a mismatch is refused
+
+/* What the engine gives the editor: everything it reads or starts goes through here. */
+typedef struct {
+    uint32_t version;     /* EDITOR_API_VERSION the engine was built with */
+    refExport_t const *re; /* the window's renderer, already up, with the game data mounted */
+    /* A file of the mounted data, of a map folder or inside a map archive the data holds; -1 when there is none. */
+    int (*FS_ReadFile)(cstring_t name, void **buf);
+    void (*FS_FreeFile)(void *buf);
+    /* Every map the game can start, by the path +map takes. */
+    void (*FS_ListMaps)(void (*callback)(cstring_t path, void *user), void *user);
+    /* The disk file behind a game path, when it is a loose file (not inside an archive). */
+    bool (*FS_LoosePath)(cstring_t name, string_t out, uint32_t size);
+    /* The disk file in the user's own folder for a map path (Maps\...\name.w3x), its folders created; the game finds
+     * it there again by that path. False for a path that is not a map below Maps. */
+    bool (*FS_UserMapPath)(cstring_t name, string_t out, uint32_t size);
+    cstring_t (*CvarString)(cstring_t name, cstring_t def);
+    /* Start this program again as a separate process with these arguments; does not wait for it. */
+    bool (*StartGame)(cstring_t const *args, uint32_t count);
+} editorImport_t;
+
+/* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */
+typedef struct {
+    uint32_t version; /* EDITOR_API_VERSION the module was built with */
+    /* Open the editor; map (a game path) is opened at once when given. False: it could not start. */
+    bool (*Init)(cstring_t map);
+    void (*Shutdown)(void);
+    /* One window event, as SDL_PollEvent returned it. A quit request is the editor's to answer (unsaved work). */
+    void (*Event)(SDL_Event const *event);
+    /* Draw one frame between the renderer's BeginFrame and EndFrame. False: the editor has closed. */
+    bool (*Frame)(uint32_t msec);
+} editorExport_t;
+
+typedef editorExport_t (*getEditorAPI_t)(editorImport_t const *import);
+
+/* The module's one exported symbol. */
+editorExport_t GetEditorAPI(editorImport_t const *import);
+
+#endif

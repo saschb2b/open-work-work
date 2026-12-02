@@ -11,16 +11,9 @@
  */
 
 #include "client.h"
+#include "client/cl_editor.h"
 #include "client/cl_launcher.h"
 #include "common/video_modes.h"
-
-#if defined(_WIN32)
-#define LAUNCHER_EDITOR_LIB "libeditor.dll"
-#elif defined(__APPLE__)
-#define LAUNCHER_EDITOR_LIB "libeditor.dylib"
-#else
-#define LAUNCHER_EDITOR_LIB "libeditor.so"
-#endif
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
@@ -95,14 +88,9 @@ static bool launcher_renderer; /* it brought the renderer up before the data was
 
 /* ------------------------------------------------------------------------------------------------ choices */
 
-/* The Editor button needs libeditor's entry point (docs/editor.md); the library is opened to look and closed again.
- * Steam Deck Game Mode never shows it: the editor wants the mouse and keyboard of Desktop Mode. */
-static bool CL_LauncherFindEditor(void) {
-    void *lib = CL_SetupGameMode() ? NULL : SDL_LoadObject(LAUNCHER_EDITOR_LIB);
-    bool const found = lib && SDL_LoadFunction(lib, "GetEditorAPI");
-    if (lib) SDL_UnloadObject(lib);
-    return found;
-}
+/* The Editor button needs libeditor's entry point (docs/editor.md, cl_editor.c). Steam Deck Game Mode never shows it:
+ * the editor wants the mouse and keyboard of Desktop Mode. */
+static bool CL_LauncherFindEditor(void) { return !CL_SetupGameMode() && CL_EditorPresent(); }
 
 bool CL_LauncherDirectArg(cstring_t arg) {
     for (size_t i = 0; i < sizeof(launcher_direct) / sizeof(*launcher_direct); i++) {
@@ -686,12 +674,13 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
                                                             "folder again.", dir);
     memset(&ln, 0, sizeof(ln));
     ln.editor = CL_LauncherFindEditor();
-    if (usable && args.editor && ln.editor) return LAUNCH_EDITOR;
-    if (usable && !args.launcher && !args.setup && !args.editor && (args.direct || !Cvar_Integer("cl_launcher", 1))) {
+    bool const editor = args.editor && ln.editor; /* -editor goes past it like -play, to the editor */
+    if (usable && (editor || (!args.launcher && !args.setup && !args.editor &&
+                              (args.direct || !Cvar_Integer("cl_launcher", 1))))) {
         /* Past the launcher without -tft/-roc or -data: the edition it remembers. -data starts keep Reign of Chaos. */
         if (!args.edition && !args.data)
             Cvar_Set("fs_expansion", probe.tft && Cvar_Integer("cl_launcher_expansion", 1) ? "1" : "0");
-        return LAUNCH_PLAY;
+        return editor ? LAUNCH_EDITOR : LAUNCH_PLAY;
     }
     CL_LauncherBegin(usable ? &probe : NULL, problem, &args);
     while (!ln.done) CL_LauncherFrame();
