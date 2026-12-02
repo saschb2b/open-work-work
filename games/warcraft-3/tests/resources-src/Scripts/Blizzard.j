@@ -9,6 +9,15 @@ globals
     boolean array bj_stockAllowedCharged
     boolean array bj_stockAllowedArtifact
     boolean bj_pauseAllUnitsFlag = true
+
+    // Melee cripple reveal: retail's timeout and message duration.
+    constant integer bj_MAX_PLAYERS = GetBJMaxPlayers()
+    constant real bj_MELEE_CRIPPLE_TIMEOUT = 120.00
+    constant real bj_MELEE_CRIPPLE_MSG_DURATION = 20.00
+    boolean array bj_playerIsCrippled
+    boolean array bj_playerIsExposed
+    timer array bj_crippledTimer
+    timerdialog array bj_crippledTimerWindows
 endglobals
 
 // The campaign-progress tests do not inspect the selected race; retain the call
@@ -136,4 +145,196 @@ function MeleeStartingAI takes nothing returns nothing
         set index = index + 1
         exitwhen index == 12
     endloop
+endfunction
+
+// Melee cripple reveal, shaped like retail MeleeInitVictoryDefeat and its
+// helpers but reduced to the cripple path: a playing team that still has a
+// structure but no Town Hall, Great Hall, Tree of Life or Necropolis (or an
+// upgrade of one) gets a reveal countdown; when it runs out the player is
+// exposed to every player it is not co-allied with.
+function PlayersAreCoAllied takes player playerA, player playerB returns boolean
+    if (playerA == playerB) then
+        return true
+    endif
+    return GetPlayerAlliance(playerA, playerB, ALLIANCE_PASSIVE) and GetPlayerAlliance(playerB, playerA, ALLIANCE_PASSIVE)
+endfunction
+
+function MeleeGetAllyStructureCount takes player whichPlayer returns integer
+    local integer playerIndex = 0
+    local integer buildingCount = 0
+    local player indexPlayer
+    loop
+        set indexPlayer = Player(playerIndex)
+        if (PlayersAreCoAllied(whichPlayer, indexPlayer)) then
+            set buildingCount = buildingCount + GetPlayerStructureCount(indexPlayer, true)
+        endif
+        set playerIndex = playerIndex + 1
+        exitwhen playerIndex == bj_MAX_PLAYERS
+    endloop
+    return buildingCount
+endfunction
+
+function MeleeGetAllyKeyStructureCount takes player whichPlayer returns integer
+    local integer playerIndex = 0
+    local integer keyStructs = 0
+    local player indexPlayer
+    loop
+        set indexPlayer = Player(playerIndex)
+        if (PlayersAreCoAllied(whichPlayer, indexPlayer)) then
+            set keyStructs = keyStructs + GetPlayerTypedUnitCount(indexPlayer, "townhall", true, true)
+            set keyStructs = keyStructs + GetPlayerTypedUnitCount(indexPlayer, "greathall", true, true)
+            set keyStructs = keyStructs + GetPlayerTypedUnitCount(indexPlayer, "treeoflife", true, true)
+            set keyStructs = keyStructs + GetPlayerTypedUnitCount(indexPlayer, "necropolis", true, true)
+        endif
+        set playerIndex = playerIndex + 1
+        exitwhen playerIndex == bj_MAX_PLAYERS
+    endloop
+    return keyStructs
+endfunction
+
+function MeleePlayerIsCrippled takes player whichPlayer returns boolean
+    // Dead teams are not considered to be crippled.
+    return MeleeGetAllyStructureCount(whichPlayer) > 0 and MeleeGetAllyKeyStructureCount(whichPlayer) <= 0
+endfunction
+
+function MeleeGetCrippledWarningMessage takes player whichPlayer returns string
+    local race r = GetPlayerRace(whichPlayer)
+    if (r == RACE_HUMAN) then
+        return GetLocalizedString("CRIPPLE_WARNING_HUMAN")
+    elseif (r == RACE_ORC) then
+        return GetLocalizedString("CRIPPLE_WARNING_ORC")
+    elseif (r == RACE_NIGHTELF) then
+        return GetLocalizedString("CRIPPLE_WARNING_NIGHTELF")
+    elseif (r == RACE_UNDEAD) then
+        return GetLocalizedString("CRIPPLE_WARNING_UNDEAD")
+    endif
+    return ""
+endfunction
+
+function MeleeGetCrippledTimerMessage takes player whichPlayer returns string
+    local race r = GetPlayerRace(whichPlayer)
+    if (r == RACE_HUMAN) then
+        return GetLocalizedString("CRIPPLE_TIMER_HUMAN")
+    elseif (r == RACE_ORC) then
+        return GetLocalizedString("CRIPPLE_TIMER_ORC")
+    elseif (r == RACE_NIGHTELF) then
+        return GetLocalizedString("CRIPPLE_TIMER_NIGHTELF")
+    elseif (r == RACE_UNDEAD) then
+        return GetLocalizedString("CRIPPLE_TIMER_UNDEAD")
+    endif
+    return ""
+endfunction
+
+function MeleeGetCrippledRevealedMessage takes player whichPlayer returns string
+    return GetLocalizedString("CRIPPLE_REVEALING_PREFIX") + GetPlayerName(whichPlayer) + GetLocalizedString("CRIPPLE_REVEALING_POSTFIX")
+endfunction
+
+function MeleeExposePlayer takes player whichPlayer, boolean expose returns nothing
+    local integer playerIndex = 0
+    local player indexPlayer
+    local force toExposeTo = CreateForce()
+    call CripplePlayer(whichPlayer, toExposeTo, false)
+    set bj_playerIsExposed[GetPlayerId(whichPlayer)] = expose
+    loop
+        set indexPlayer = Player(playerIndex)
+        if (not PlayersAreCoAllied(whichPlayer, indexPlayer)) then
+            call ForceAddPlayer(toExposeTo, indexPlayer)
+        endif
+        set playerIndex = playerIndex + 1
+        exitwhen playerIndex == bj_MAX_PLAYERS
+    endloop
+    call CripplePlayer(whichPlayer, toExposeTo, expose)
+    call DestroyForce(toExposeTo)
+endfunction
+
+function MeleeCrippledPlayerTimeout takes nothing returns nothing
+    local timer expiredTimer = GetExpiredTimer()
+    local integer playerIndex = 0
+    local player exposedPlayer
+    loop
+        exitwhen bj_crippledTimer[playerIndex] == expiredTimer
+        set playerIndex = playerIndex + 1
+        if (playerIndex == bj_MAX_PLAYERS) then
+            return
+        endif
+    endloop
+    set exposedPlayer = Player(playerIndex)
+    if (GetLocalPlayer() == exposedPlayer) then
+        call TimerDialogDisplay(bj_crippledTimerWindows[playerIndex], false)
+    endif
+    call DisplayTimedTextToPlayer(GetLocalPlayer(), 0, 0, bj_MELEE_CRIPPLE_MSG_DURATION, MeleeGetCrippledRevealedMessage(exposedPlayer))
+    call MeleeExposePlayer(exposedPlayer, true)
+endfunction
+
+function MeleeCheckForCrippledPlayers takes nothing returns nothing
+    local integer playerIndex = 0
+    local player indexPlayer
+    local boolean isNowCrippled
+    loop
+        set indexPlayer = Player(playerIndex)
+        set isNowCrippled = MeleePlayerIsCrippled(indexPlayer)
+        if (not bj_playerIsCrippled[playerIndex] and isNowCrippled) then
+            set bj_playerIsCrippled[playerIndex] = true
+            call TimerStart(bj_crippledTimer[playerIndex], bj_MELEE_CRIPPLE_TIMEOUT, false, function MeleeCrippledPlayerTimeout)
+            if (GetLocalPlayer() == indexPlayer) then
+                call TimerDialogDisplay(bj_crippledTimerWindows[playerIndex], true)
+                call DisplayTimedTextToPlayer(indexPlayer, 0, 0, bj_MELEE_CRIPPLE_MSG_DURATION, MeleeGetCrippledWarningMessage(indexPlayer))
+            endif
+        elseif (bj_playerIsCrippled[playerIndex] and not isNowCrippled) then
+            set bj_playerIsCrippled[playerIndex] = false
+            call PauseTimer(bj_crippledTimer[playerIndex])
+            if (GetLocalPlayer() == indexPlayer) then
+                call TimerDialogDisplay(bj_crippledTimerWindows[playerIndex], false)
+                if (MeleeGetAllyStructureCount(indexPlayer) > 0) then
+                    if (bj_playerIsExposed[playerIndex]) then
+                        call DisplayTimedTextToPlayer(indexPlayer, 0, 0, bj_MELEE_CRIPPLE_MSG_DURATION, GetLocalizedString("CRIPPLE_UNREVEALED"))
+                    else
+                        call DisplayTimedTextToPlayer(indexPlayer, 0, 0, bj_MELEE_CRIPPLE_MSG_DURATION, GetLocalizedString("CRIPPLE_UNCRIPPLED"))
+                    endif
+                endif
+            endif
+            call MeleeExposePlayer(indexPlayer, false)
+        endif
+        set playerIndex = playerIndex + 1
+        exitwhen playerIndex == bj_MAX_PLAYERS
+    endloop
+endfunction
+
+function MeleeTriggerActionUnitDeath takes nothing returns nothing
+    if (IsUnitType(GetDyingUnit(), UNIT_TYPE_STRUCTURE)) then
+        call MeleeCheckForCrippledPlayers()
+    endif
+endfunction
+
+function MeleeTriggerActionCrippleCheck takes nothing returns nothing
+    call MeleeCheckForCrippledPlayers()
+endfunction
+
+function MeleeInitVictoryDefeat takes nothing returns nothing
+    local trigger trig
+    local integer index = 0
+    local player indexPlayer
+    loop
+        set indexPlayer = Player(index)
+        if (GetPlayerSlotState(indexPlayer) == PLAYER_SLOT_STATE_PLAYING) then
+            set bj_playerIsCrippled[index] = false
+            set bj_playerIsExposed[index] = false
+            set bj_crippledTimer[index] = CreateTimer()
+            set bj_crippledTimerWindows[index] = CreateTimerDialog(bj_crippledTimer[index])
+            call TimerDialogSetTitle(bj_crippledTimerWindows[index], MeleeGetCrippledTimerMessage(indexPlayer))
+            set trig = CreateTrigger()
+            call TriggerRegisterPlayerUnitEvent(trig, indexPlayer, EVENT_PLAYER_UNIT_CONSTRUCT_CANCEL, null)
+            call TriggerAddAction(trig, function MeleeTriggerActionCrippleCheck)
+            set trig = CreateTrigger()
+            call TriggerRegisterPlayerUnitEvent(trig, indexPlayer, EVENT_PLAYER_UNIT_DEATH, null)
+            call TriggerAddAction(trig, function MeleeTriggerActionUnitDeath)
+            set trig = CreateTrigger()
+            call TriggerRegisterPlayerUnitEvent(trig, indexPlayer, EVENT_PLAYER_UNIT_CONSTRUCT_START, null)
+            call TriggerAddAction(trig, function MeleeTriggerActionCrippleCheck)
+        endif
+        set index = index + 1
+        exitwhen index == bj_MAX_PLAYERS
+    endloop
+    // Retail checks once two seconds in, so the map can finish loading first.
+    call TimerStart(CreateTimer(), 2.0, false, function MeleeTriggerActionCrippleCheck)
 endfunction
