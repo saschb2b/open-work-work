@@ -172,8 +172,9 @@ and `War3xLocal.mpq` (`War3.mpq` holds none). 89 have `w3i` format 18 and 248 fo
 without level words (the TFT campaign) and version 2 with them.
 
 **Found on the way.** Retail `(4)Roundabout.w3x` gives its start locations and gold mines random flag 641 with no
-data after it. `CM_ReadUnit` in `common/world.c` rejects any flag but -1 to 2 and stops, so the game places only the
-first 2 of that map's 144 units; the codec reads all of them. The game's reader needs the codec's rule, with a test.
+data after it. `CM_ReadUnit` in `common/world.c` rejected any flag but -1 to 2 and stopped, so the game placed only
+the first 2 of that map's 144 units, while the codec read all of them. The game's reader now follows the codec's rule
+(any other flag carries nothing), tested on the codec fixture maps.
 
 ## Testing
 

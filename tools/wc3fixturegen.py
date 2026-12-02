@@ -193,9 +193,9 @@ def codec_unit(m, n, code, player, random, skin):
 def codec_units(m):
     version, sub = m["doo"]
     skin = m["game"] is not None and m["game"][:2] >= (1, 32)
-    # Random flags 0 to 2 carry their data; -1 (not random) and other values such as the 641 on a gold mine of the
-    # retail (4)Roundabout carry none.
-    units = (("Hpal", 0, -1), ("hfoo", 0, 0), ("nfod", 12, 1), ("nmrl", 12, 2), ("ngol", 15, 641), ("sloc", 1, -1))
+    # Random flags 0 to 2 carry their data; -1 (not random) and other values carry none, such as the 641 the retail
+    # (4)Roundabout gives its gold mines and start locations after its first units.
+    units = (("Hpal", 0, -1), ("hfoo", 0, 0), ("nfod", 12, 1), ("nmrl", 12, 2), ("ngol", 15, 641), ("sloc", 1, 641))
     data = b"W3do" + pack("3I", version, sub, len(units))
     return data + b"".join(codec_unit(m, n, *u, skin) for n, u in enumerate(units))
 
