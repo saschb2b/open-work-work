@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut an Open Work Work release - the CHANGELOG's Unreleased section becomes the version, the players' notes page docs/releases/vX.Y.Z.md shows every entry with its picture, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with those notes, update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version, or to prepare one (changelog, notes, pictures).
+description: Cut an Open Work Work release - the CHANGELOG's Unreleased section becomes the version, the players' notes page docs/releases/<tag>.md shows every entry with its picture, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with those notes, update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version, or to prepare one (changelog, notes, pictures).
 ---
 
 # A release
@@ -26,13 +26,13 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
 
 ## 2. The notes and their pictures
 
-`docs/releases/vX.Y.Z.md`, written as [Release notes](../../../docs/releases/overview.md) says: one picture, a
+`docs/releases/<tag>.md`, written as [Release notes](../../../docs/releases/overview.md) says: one picture, a
 short title line and one paragraph of the news, then every CHANGELOG entry as a `###` with its own picture, grouped
 into player-facing sections. The GitHub release opens with this page (`tools/release_notes.py`).
 
 - Pictures come from real runs: each pull request's own shots on the `pr-media` branch
   (`git show origin/pr-media:pr-N/NAME.jpg`), or a scripted run (docs/rendering-scene-workflow.md, `tools/oww.py`).
-  They go to `docs/images/vX.Y.Z/`, each under 1 MiB (`make lint`).
+  They go to `docs/images/<tag>/`, each under 1 MiB (`make lint`).
 - Look at every picture, at full size where text matters. Alt texts say what is really there (counters, names);
   shots from test builds say so. Capturing has found real bugs before: raw string keys on screen, a stale line.
   Fix them or keep that shot out of the notes' lead picture, and report them.

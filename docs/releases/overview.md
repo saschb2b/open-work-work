@@ -6,7 +6,7 @@ layout follows Cyberworld Endless's release notes.
 
 ## How a release's notes are written
 
-- The page is `docs/releases/vX.Y.Z.md`. Its `# Open Work Work X.Y.Z` line is the documentation site's title; the
+- The page is `docs/releases/<tag>.md`. Its `# Open Work Work X.Y.Z` line is the documentation site's title; the
   release drops it and takes its title from the workflow.
 - It opens with one picture of the game (the first entry may share it), then a short title line
   (`<h2 align="center">`) and one paragraph of the release's news: what changed for the player, nothing else.
@@ -19,7 +19,7 @@ layout follows Cyberworld Endless's release notes.
 - Pictures are whole frames of the game from real runs (the pull request's own shots, or a scripted run:
   [scene workflow](../rendering-scene-workflow.md)), never a sprite cropped out. Look at every picture before the
   tag: the alt text says what is really in it, counters included.
-- Pictures live in `docs/images/vX.Y.Z/` and are named by paths relative to the page (`../images/vX.Y.Z/...`).
+- Pictures live in `docs/images/<tag>/` and are named by paths relative to the page (`../images/vX.Y.Z/...`).
   `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
 - The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
   mechanics.

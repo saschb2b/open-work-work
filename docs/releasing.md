@@ -8,7 +8,7 @@ player-facing entry under `## Unreleased` in `CHANGELOG.md`. The release skill
 walks an agent through the same steps.
 
 1. On `dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and open a fresh empty `## Unreleased`
-   above it, and write the players' notes, `docs/releases/vX.Y.Z.md`, as [Release notes](releases/overview.md)
+   above it, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
    says. Merge that release commit through a pull request once CI passes.
 2. Fast-forward `main` to `dev`, then push an annotated tag:
 
@@ -26,7 +26,7 @@ walks an agent through the same steps.
    Its `linux` and `windows` jobs build with `OWW_VERSION=X.Y.Z` (the version the game reports and its updater
    compares, [The game's own updates](updates.md)), check that the build carries it, and pack the archives.
    The `publish` job then writes `update.json` (`tools/update_manifest.py`) and `SHA256SUMS.txt` and publishes
-   the release as GitHub's latest. Its notes are the players' page `docs/releases/vX.Y.Z.md` with its pictures at
+   the release as GitHub's latest. Its notes are the players' page `docs/releases/<tag>.md` with its pictures at
    the tag, else the `## X.Y.Z` section of `CHANGELOG.md` (`tools/release_notes.py`). It fails if there is
    neither or the tag is not `vX.Y.Z`.
 4. Every copy of the game that looks for updates finds the release at its next start
