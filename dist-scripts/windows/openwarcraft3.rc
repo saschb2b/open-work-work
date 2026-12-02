@@ -1,0 +1,38 @@
+/*
+ * openwarcraft3.rc - what Windows shows for openwarcraft3.exe (docs/windows-build.md).
+ *
+ * The icon is the exe's first icon, which Explorer shows and SDL2 also takes for the window and the taskbar.
+ * The version block names the program in Task Manager, the firewall prompt of a first LAN game and the file's
+ * Properties. games/warcraft-3/game.mk compiles it with windres and passes BZ_VERSION_TOKEN (OWW_VERSION as a bare
+ * token, e.g. 0.1.0) and BZ_VERSION_NUMS (e.g. 0,1,0,0).
+ */
+#include <winver.h>
+
+#define BZ_STR(x) #x
+#define BZ_XSTR(x) BZ_STR(x)
+
+1 ICON "open-work-work.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION BZ_VERSION_NUMS
+PRODUCTVERSION BZ_VERSION_NUMS
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "Open Work Work"
+            VALUE "ProductName", "Open Work Work"
+            VALUE "FileVersion", BZ_XSTR(BZ_VERSION_TOKEN)
+            VALUE "ProductVersion", BZ_XSTR(BZ_VERSION_TOKEN)
+            VALUE "InternalName", "openwarcraft3"
+            VALUE "OriginalFilename", "openwarcraft3.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
