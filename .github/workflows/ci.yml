@@ -128,14 +128,18 @@ jobs:
       - uses: ./.github/actions/linux-deps
       - name: Build (BUILD=release; -O2 adds warnings the debug build lacks)
         run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
+      - name: Package the AppImage and the tarball, as a release does
+        run: bash dist-scripts/linux/package.sh dev dist
+      - name: The AppImage starts
+        # The runner has no FUSE: the AppImage unpacks itself and runs.
+        run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-x86_64.AppImage -version)" = dev
       - name: Upload Linux build
         uses: actions/upload-artifact@v4
         with:
           name: openwarcraft3-linux-x64
           path: |
-            build/bin/openwarcraft3
-            build/lib/
-            build/share/
+            dist/Open-Work-Work-x86_64.AppImage
+            dist/open-work-work-linux-x86_64.tar.gz
           if-no-files-found: error
 
   windows:
@@ -163,21 +167,20 @@ jobs:
             mingw-w64-x86_64-ffmpeg
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
+            mingw-w64-x86_64-nsis
             make
+            zip
+            unzip
             diffutils
       - name: Build (BUILD=release, MinGW warns where Linux GCC doesn't)
         run: make -j"$(nproc)" BUILD=release FFMPEG=1 WERROR=1 build
-      - name: Bundle the MinGW runtime beside the executable
-        run: |
-          mkdir -p release
-          cp build/bin/openwarcraft3.exe release/
-          cp -r build/lib/. release/
-          cp -r build/share release/
-          bash dist-scripts/windows/bundle_mingw_dlls.sh release build/bin/openwarcraft3.exe build/lib/*.dll
-          ls release/avcodec-*.dll release/avformat-*.dll >/dev/null
+      - name: Package the installer and the zip, as a release does
+        run: bash dist-scripts/windows/package.sh dev dist
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
           name: openwarcraft3-windows-x64
-          path: release/
+          path: |
+            dist/Open-Work-Work-Setup.exe
+            dist/open-work-work-windows-x64.zip
           if-no-files-found: error
