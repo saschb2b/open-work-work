@@ -14,6 +14,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Windows finds Battle.net's Warcraft III (Legacy) by itself.** Battle.net installs it wherever your game library
   is, such as `D:\Warcraft III (Legacy)`, and the first start used to list only Reforged there and ask you to
   choose the folder. It now reads where Battle.net put it, on any drive.
+- **One download that starts the game, on Windows and Linux.** On Windows, `Open-Work-Work-Setup.exe` installs
+  without an administrator prompt, puts Open Work Work in the Start menu and on the desktop with an uninstaller in
+  Settings > Apps, and starts it. On Linux and the Steam Deck, `Open-Work-Work-x86_64.AppImage` is one file to start,
+  with everything it needs inside, and replaces itself when you update. The `.zip` and `.tar.gz` stay for copies
+  unpacked from them.
 - **Open Work Work has its own icon and name on Windows.** The taskbar, Alt+Tab, Explorer and Task Manager show the
   castle emblem and "Open Work Work" instead of a blank window icon and no title.
 
