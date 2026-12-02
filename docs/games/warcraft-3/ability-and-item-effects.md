@@ -300,13 +300,17 @@ Persistent ability state stays in its owning procedure: `CAbilityPermanentInvisi
 
 The following are deliberately outside this implementation slice:
 
-- arbitrary MDX attachment-token resolution and team-coloured spell-effect attachment;
+- attachment points beyond the first case-insensitive prefix match, the model's own `overhead` point (a fixed height
+  offset is used) and team colour for effects placed on the ground; unit-attached effects and missiles are team-coloured
+  (`g_effects.c`);
 - generic binding of buff lifetime to persistent world-art ownership and non-stacking FX
   beyond explicitly owned lifecycles such as natural creep sleep;
-- ability/buff `EffectSound` and `EffectSoundLooped`;
-- Ghost/Ghost Visible remain separate from the player-aware invisibility paths covered here; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;
+- `EffectSound` and `EffectSoundLooped` outside the abilities whose code plays them; neither the generic spell path
+  (`spell_execute_unit_target`/`spell_execute_point_target` in `s_spell.c`) nor buff application plays them;
+- Ghost (`Agho`) uses the player-aware invisibility path (`s_wards.c`); Ghost (Visible) (`Aeth`) is still a no-op; Shadow Meld now uses dedicated saved state and the same owner/shared-vision/detector visibility query as the implemented `Apiv`/`Binv`/`BOwk`/ward mechanics;
 - Earthquake `Oeq4`/`Final Area` semantics, the retail meaning of `UberSplatData.BlendMode=1`, `BOea`'s contribution, and overlapping-Earthquake stacking remain unverified;
-- generic buff `TargetArt`/`Targetattach` creation and lifetime binding remain unimplemented, including the authored `BOeq` overhead model;
+- buff `TargetArt`/`Targetattach` for plain timed buffs: timed target buffs bind and release their art (`s_spell.c`,
+  `m_unit.c`), but buffs without such a path show none, including the authored `BOeq` overhead model;
 - automatic `powerup` acquisition/use outside the implemented Speed (`AIsp`/`AIsa`/`APsa`), Gold (`AIgo`), Lumber (`AIlu`), Area Healing (`AIha`), and Area Mana (`AImr`/`APmr`/`APmg`) families;
 - spell cast-point/backswing timing changes;
 - a fully generalized missile-art/arc object separate from existing projectile simulation.

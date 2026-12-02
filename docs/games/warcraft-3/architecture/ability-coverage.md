@@ -161,7 +161,7 @@ owner-race dependent, with explicit map `UnitID` overrides preserved. See
 | `CmdAttack` | `s_attack.c` | Implemented basic melee/ranged attack and projectiles. Explicit Attack may target friendly units and buildings; Smart/right-click attack selection remains unchanged. Building attack range is measured to authored pathing footprints so large blocked structures do not cause attackers to orbit their centres. |
 | `CmdBuild` | `s_build.c` | Implemented build menu and placement flow. |
 | `CmdHoldPos` | `s_holdpos.c` | Implemented persistent Hold Position state; command-card and scripted `holdposition` orders share the same transition, interrupt active channels, support Shift-queued no-target replay, retain the Hold command-card engaged state through automatic combat, acquire at normal `uacq`, and suppress chase movement. Generic Hold-safe autocast remains. |
-| `CmdPatrol` | `s_patrol.c` | Registered stub. |
+| `CmdPatrol` | `s_patrol.c` | Implemented two-point patrol with automatic target acquisition, Shift-queue handoff and resume after combat (`wc3_order_lifecycle.patrol_*` tests). |
 | `CmdCancel` | `s_cancel.c` | Implemented UI cancel. |
 | `CmdSelectSkill` | `s_selectskill.c` | Partial; candidate skill menu, next-rank Research UI, point/level gating, max-rank hiding, and authoritative learning are implemented. Skill-point and next-rank numeric overlays are implemented; multi-selection presentation remains. |
 | `Ahar` | `s_harvest_lumber.c` | Partial worker harvest implementation. |
@@ -219,7 +219,7 @@ owner-race dependent, with explicit map `UnitID` overrides preserved. See
 | `ANrc`, `ANr3` | `s_summon.c` | `CAbilityRainOfChaos`. Not channeled. DataA Inferno abilCode, DataB landing count, Dur interval, Area scatter. Each landing calls `S_InfernoLand`. |
 | `ANdp` | `s_dark_portal.c` | `CAbilityDarkPortal`. Point-target, not Mass Teleport. DataA unitList, DataB/C min/max count, Dur exit interval. Permanent troops (no owner/BTLF). See [dark-portal.md](../dark-portal.md). |
 | `AIda` | `s_item.c` | Scroll of Protection item-defense AOE: applies authored `Bdef` duration/area/armor bonus to allowed friendly targets and consumes the successful charged use. |
-| Heavy/system abilities | `s_ability_stubs.c` | Registered explicit stubs for passive autocast, cargo, mine, shop, harvest variants, item passives, and stat/XP item families. |
+| Shared spell handlers | `s_ability_stubs.c` | Despite the file name, every handler does real work: Immolation (`AEim`, `ACim`, `ANpi`, `Apig`), item Immolation (`AIcf`), the Cold Arrows dispatcher, War Stomp, Mana Burn, Dark Ritual, Frost Armor, Divine Shield and Phase Shift. Cargo, mines, shops and item stats live in `s_cargo.c`, `s_goldmine.c`, `s_shop.c`, `s_item.c` and `s_item_stats.c`. |
 
 ## Evidence-backed additions
 
@@ -310,7 +310,7 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Abtl` | Battle Stations | Partial | Open Work Work uses its data-driven AoE, busy-unit flag, and allowed unit type to choose the nearest eligible workers up to remaining cargo capacity; selected workers path to the Burrow and load on arrival. The bundled Warsmash source defines the order/error keys but has no `Abtl` implementation, so this auto-call flow is retail/data-derived rather than source-confirmed Warsmash behavior. Needs localized no-Peons command feedback and broader custom-map validation. |
 | `Astd` | Stand Down | Partial | Occupied Burrows synthesize the stock Stand Down command even when the unit ability list omits `Astd`; empty Burrows hide it. Activation first applies normal Stop semantics so any persistent Burrow attack/order is retired, then unloads all occupants through the shared unstuck/unpause path. Needs explicit reference-style remembered-resource Back-to-Work state and remaining presentation parity. |
 | `Agra` | Mountain Giant War Club | Partial | Tree-targeted `grabtree`/Smart cast, target-preserving movement, destructable death, runtime Attack 2 switch, 15 committed strikes, Upgrade animation and save state are implemented. Per-tree club replaceable texture, exact missed-swing/recast retail behaviour and additional animation verification remain. See [War Club](../mountain-giant-war-club.md). |
-| `AEim` | Immolation | Stub | Toggle status exists; needs mana drain, periodic area damage, and caster buff art/rules. |
+| `AEim` | Immolation | Partial | Toggle with activation cost, one-second DataA damage pulse to enemy ground units in Area, DataB mana drain, automatic deactivation at zero mana and the `BEim` buff (`immolation_*` tests in `t_spell.c`). The target filter is fixed to enemy ground units instead of the authored targets, and damaged units show no hit art. |
 | `Adtn` | Wisp Detonate | Partial | Point-order `detonate` (852145), authored Area/Rng/DataA mana/DataB summon damage, shared magical-status removal, friendly mana drain, invulnerable/immune/resistant protection, loose-Blight removal, and Wisp SpecialArt self-sacrifice through the normal death lifecycle. [Design and regression notes](../detonate.md). Exact occupied-point behaviour, Blight provenance, and stock visual/event timing remain retail-parity work. |
 | `Aenc` | Entangled mine cargo hold | Partial | Reuses generic cargo capacity/Smart boarding, hides+pauses loaded Wisps, preserves a rallied/Smart-ordered Wisp's boarding intent while the mine is incomplete, automatically retries loading after construction, and drives first-through-fifth occupancy animation tags. Needs remaining retail presentation/target-error verification. |
 | `Aent` | Entangle Gold Mine | Implemented | Validates an ordinary live Gold Mine with footprint-aware building range, supports `entangle`/`autoentangle` and instant variants, lets Blizzard melee `entangleinstant` create a completed starting overlay, auto-entangles an eligible nearby mine when Root completes, reports `Targetgoldmine` for invalid mine targets, owns persistent caster art/state, and hides/marks the caster ability permanent until overlay teardown restores it. |
@@ -324,7 +324,7 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Amin` | Mine - exploding | Partial | DataA arming, DataB invisibility transition, Cast Range enemy-ground trigger, walk-over collision, True Sight integration, rooted-Ancient/mobile-uprooted distinction, normal self-death, `Death Spell`, and renderer `SPN` child-model presentation are wired. Broader unusual target edge cases remain. See [Land Mines](../land-mines.md). |
 | `Amnx` / `Adda` | AOE Damage Upon Death | Partial | DataA/B full ring, DataC/D partial ring, authored unit target masks, Duration-delayed resolution at the death position, and authored destructible target classes are wired. Mine explosion presentation is model-driven through `Death Spell`/`SPN`; broader alliance/target-mask edge cases remain. See [Land Mines](../land-mines.md). |
 | `AIco` | Item command using Charm behavior | Partial | Shares Charm ownership/target-validation handler and data-selected TargetArt; inventory alias-to-base dispatch is wired. |
-| `AHca` | Cold Arrows | TODO | Needs autocast/toggle projectile modifier and slow buff. |
+| `AHca` | Cold Arrows | Partial | Autocast and one-shot orders, mana spent on hit, DataA bonus damage and the `Bcsd` movement/attack slow (`s_hero_passives.c`). The slow is the second BuffID entry, which matches 1.29.2's `BHca,Bcsd,Bcsi`; the test covers only the `ANfa` manual path. |
 | `Afzy` | Frenzy | Partial | Autocast unit-target timed status, attack-speed and armor consumers wired. Aliased creep variants resolve through SLK. Art/sound effects and exact retail target mask remain. |
 | `Auhf` | Unholy Frenzy | Partial | Friendly unit-target timed status; attack-speed bonus and life drain per second are wired. Vision of Faerie Fire is analogous but here the drain carries the risk. Aliased creep/item variants resolve through SLK. Art/sound effects remain. |
 | `Acrs` | Curse | Partial | Autocast enemy unit-target timed status; miss-chance consumer checked before attack damage. Vision reveal of cursed targets is not yet implemented. |
@@ -353,31 +353,31 @@ is applied. All three abilities share the `melee_status_execute` path.
 | `Awrp` | Way Gate | Partial | `Awrp`-derived aliases read authored DataA/DataB as the rectangular entry area; `CAbilityWarp` owns target-order validation, approach/cleanup, and traversal. All five `Waygate*` JASS natives, active `alternate` presentation, static-pathing entrance selection, unstuck relocation, generation guarding, Shift continuation, and save/load are implemented. Ordinary Move/Attack-Move pathfinding does not yet discover portal routes automatically. See [Way Gates](../way-gates.md). |
 | `Awha` | Wisp Harvest | Implemented | Persistent direct DataA lumber income at the attached tree, authored `Rng` reacquisition radius and `Dur` interval (stock 900/8), one-Wisp-per-tree reservation, free-tree retargeting, Smart orders, TargetArt at DataC height, and authored `EffectSoundLooped`; missing required tuning rejects orders instead of borrowing Harvest defaults. No carry/drop-off cycle or tree damage. |
 | `Ahrl` | Harvest Lumber | Partial | Shares the lumber harvest/return state machine with `Ahar`, but remains lumber-only: Smart, the Harvest command, and `autoharvestlumber` target trees; `DataA`/`DataB`/`Rng`/`Dur` are resolved from the worker's actual `Ahrl` (including derived aliases), and gold mining is rejected. Remaining parity is mostly exact target-error/presentation behavior and Undead tree-blight marking. |
-| `ANcl` | Channel test | Stub | Opens cancel mode as a generic channel scaffold. |
+| `ANcl` | Channel | Partial | DataB target type, DataA channel time and the DataC visibility bit work (`channel_*` tests). DataD base order ID, the other DataC flags (such as disabling other abilities) and art duration are not read. |
 | `AUcs`, `ACca`, `ACcv`, `ACc2`, `ACc3` | Carrion Swarm / Crushing Wave | Partial | Finite travelling wave resolves area hits once per target, in spatial order for damage caps, independently of missile art. See [Travelling Waves](../carrion-wave.md). Visual parity and extreme-density performance remain to verify. |
 | `AInv` | Inventory | Partial | Inventory storage and item use exist, but no `AInv` ability type/capacity/drop rules. |
 | `Arep` | Human Repair | Partial | Entity targeting, Smart/Shift orders, completed structure and authored mechanical-unit Repair, Friend + Ancient/Non-Ancient target subset, DataA/DataB costs, floating-target DataE range, owner-only Human DataC/DataD power building, canonical numeric Repair toggle IDs, and nearest-valid Auto Repair are implemented. Complete generic target masks and destructible Repair remain. |
 | `Aren` | Repair | Partial | Shares completed structure/mechanical Repair, Friend/classification target subset, DataA/DataB costs, floating-target DataE range, Shift target order, numeric Repair toggle IDs, and nearest-valid Auto Repair; rejects construction. Complete generic target masks and destructibles remain. |
 | `Arst` | Repair | Partial | Shares completed structure/mechanical Repair, Friend/classification target subset, DataA/DataB costs, floating-target DataE range, Shift target order, numeric Repair toggle IDs, and nearest-valid Auto Repair; rejects construction. Its stock-style target row can admit Ancient targets because it lacks `nonancient`. Complete generic target masks and destructibles remain. |
 | `Avul` | Invulnerable | Partial | Units with `Avul` spawn with damage immunity; damage guard is tested. Needs targetability/UI status polish. |
-| `Apit` | Shop Purchase Item | Partial | `Sellitems` item buttons, authoritative item purchase, local-player resource charging, inventory handoff, shared item stock/restock, and pawnable sell-back are wired through the neutral-shop subsystem. The Apit ability procedure itself remains a marker; power-up acquisition and JASS stock mutation remain. |
+| `Apit` | Shop Purchase Item | Partial | `Sellitems` item buttons, authoritative item purchase, local-player resource charging, inventory handoff, shared item stock/restock, and pawnable sell-back are wired through the neutral-shop subsystem. The JASS stock natives work. The Apit ability procedure itself remains a marker, and a full inventory blocks every purchase, including powerups such as tomes. |
 | `Aneu` | Neutral Building | Partial | Neutral item shops expose a command card without granting control, use Aneu/Aall DataA as activation radius, deterministically choose a nearby owned Hero/inventory unit as patron, and present that patron's inventory. Explicit neutralinteract selection button/indicator and persistent per-player patron state remain. |
-| `Aall` | Shop Sharing | TODO | Allied/shared neutral-building policy is not implemented; current patron resolution is intentionally local-player-owned only. |
-| `Acoi` | Couple Instant | TODO | Test/special ability; low priority unless map data requires it. |
+| `Aall` | Shop Sharing | Stub | Registered as a plain passive. The shop code reads its DataA/DataB like `Aneu`, but `G_CanUseShop` and patron selection in `g_stock.c` accept only neutral-passive shops or shops the buyer controls, so allies cannot buy from an Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of Wonders. No test. |
+| `Acoi` | Couple Instant | Partial | The stock `Aco2`/`Aco3` Hippogryph rows work: nearest partner in Area, walk-up and merge (`couple_instant_hippogryph_command_picks_nearest_archer`). The validator accepts only those two codes, so the base `Acoi` row and custom aliases are rejected (`s_couple.c`). |
 | `AIhe` | Item Heal | Partial | Inventory dispatch, selected-unit heal, target art and synchronous charge/consume rules exist. Shared item cooldown groups remain. |
 | `AIma` | Item Mana Regain | Partial | Inventory dispatch, selected-unit mana restore, target art and synchronous charge/consume rules exist. Shared item cooldown groups remain. |
 | `AIso` | Item Soul Theft / Soul Trap | Partial | Retail `CAbilitySoulTrap` uses the shared unit-target spell pipeline and authored target masks; it preserves the originating item through approach, publishes successful use-item events, traps the same target edict without death, binds the filled `soul`, and reveals the carrier to the trapped unit's owner. Custom target-mask parity remains. |
 | `Asou` | Item Soul Possession | Partial | `CAbilitySoulTrapped` owns the persistent carrier/target relationship, carrier-death release at the death position, carrier-removal cleanup, and target-removal item cleanup. Unusual custom targets and subsystem-specific timer/building behavior remain unverified. |
 | `AIda` | Item Defense AOE | Partial | Authored area/duration/target mask applies `Bdef`; live status contributes its authored armor bonus to combat/HUD. Persistent buff-world-art ownership and shared item cooldown groups remain. |
 | `AIat` | Item Attack Bonus | Partial | Passive item bonus updates temporary Attack 1/2 damage and HUD modifier; broader stacking/modifier framework remains. |
-| `AIab` | Item Stat Bonus | TODO | Needs hero stat modifier system. |
-| `AIim` | Permanent Intelligence Gain | TODO | Needs permanent hero stat updates. |
-| `AIsm` | Permanent Strength Gain | TODO | Needs permanent hero stat updates. |
-| `AIam` | Permanent Agility Gain | TODO | Needs permanent hero stat updates. |
-| `AIxm` | Permanent Multi-stat Gain | TODO | Needs permanent hero stat updates. |
+| `AIab` | Item Stat Bonus | Implemented | Applies on pickup and reverses on drop through `bonus_*`, so it survives level-up (`s_item_stats.c`; `max_resource_item_bonuses_survive_hero_recompute`). |
+| `AIim` | Permanent Intelligence Gain | Partial | `CAbilityStrengthMod` adds the gain on use. Bug: `G_HeroApplyLevel` rebuilds attributes from base, level and `bonus_*`, so the gain is lost at the next level-up. |
+| `AIsm` | Permanent Strength Gain | Partial | As `AIim` (`strength_tome_modifies_strength` covers the gain, not a later level-up). |
+| `AIam` | Permanent Agility Gain | Partial | As `AIim`. |
+| `AIxm` | Permanent Multi-stat Gain | Partial | As `AIim`. |
 | `AIde` | Item Defense Bonus | Partial | Passive item armor modifier applies on inventory acquisition and reverses on removal, using the shared temporary armor bonus preserved across Hero Agility recomputation; this matches Warsmash Ring-of-Protection-style add/remove semantics. Broader armor modifier framework remains. |
-| `AIml` | Item Life Bonus | TODO | Needs max-health modifier system. |
-| `AImm` | Item Mana Bonus | TODO | Needs max-mana modifier system. |
+| `AIml` | Item Life Bonus | Implemented | Applies on pickup and reverses on drop (`s_item_stats.c`). |
+| `AImm` | Item Mana Bonus | Implemented | Applies on pickup and reverses on drop (`s_item_stats.c`). |
 | `AIfs` | Figurine Summon | Partial | `CAbilityFigurineSkeleton` reads DataA/DataB unit counts and DataC/DataD unit IDs (or UnitID), spawns authored summons around the selected unit, and uses the ability duration. Book of the Dead rawcode identity and exact retail summon counts/lifetime still need archive verification and production-path coverage. |
 | `AImi` | Permanent Life Gain | Partial | Selected-unit max-health/current-health gain plus synchronous charge/consume rules exist. Shared item cooldown groups remain. |
 | `AIem` | Experience Gain | Implemented | Grants Data A XP through the shared Hero progression path and plays the target effect. |
@@ -400,19 +400,21 @@ supported order pair. Obsidian Statue `Arpl` (`replenishlifeon/off`) and `Arpm`
 (`replenishmanaon/off`) were confirmed missing and have now been registered;
 continue the audit across the remaining autocast abilities.
 
-## Suggested Port Order
+## Remaining Work
 
-1. Finish the common spell plumbing: ability level data, mana/cooldown checks,
-   target filters, point/unit/no-target command flows, and buff/status storage.
-2. Complete one targeted spell end to end, preferably `AHtb` Thunder Bolt, then
-   reuse that path for `ANfb`.
-3. Finish `AHhb` retail parity around the existing target validation/healing path: preserve selected-unit portrait targeting, add retail-complete invalid-target feedback when its authoritative error mapping is known, and complete richer damage/dispel typing.
-4. Add no-target summon spells (`AHwe`, `AOsf`) once timed-life units are
-   available.
-5. Finish Repair's remaining generic target categories and destructible behavior, expand generic autocast beyond Repair's nearest-valid policy, and then generalize the remaining Wisp harvest variant (`Awha`).
-6. Defer cargo, shops, inventory item modifiers, root/entangle mine, and passive
-   autocast abilities until the underlying status, item, and transform systems
-   exist.
+The earlier port order (spell plumbing, Thunder Bolt, timed summons, cargo, shops and item modifiers) is done. Open
+items, checked against the code on 2 December 2026:
+
+1. Spell cast point and backswing: `G_UnitCastPoint`/`G_UnitCastBackSwing` are read from the unit data but never
+   called, so spells resolve as soon as the caster is in range.
+2. Mirror Image (`AOmi`): images ignore DataB (damage dealt, 0 in 1.29.2) and DataC (damage taken, 2), and the
+   hero always stays in the middle.
+3. Tomes (`AIsm`, `AIam`, `AIim`, `AIxm`): keep the gain through `G_HeroApplyLevel`.
+4. Shops: Shop Sharing (`Aall`) for allies, and powerup purchases with a full inventory.
+5. `AHhb` Holy Light: dispel/damage typing and retail invalid-target feedback.
+6. Repair on destructables and the full target-mask vocabulary.
+
+[What plays and what differs](../progress-report.md) lists the player-visible gaps.
 
 Beastmaster/Rexxar beast summons (`ANsg`, `ANsq`, `ANsw`, `Arsg`, `Arsq`) share Feral Spirit's magical no-blood death presentation on combat death and timed expiry; regular summoned units retain normal death handling.
 
