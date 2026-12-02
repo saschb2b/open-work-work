@@ -215,8 +215,11 @@ never supplied by a map. Scripted save-copy and directory operations cannot
 address the cache directory.
 
 The sidecar uses an explicit little-endian, length-prefixed format with the
-`ORGCACHE` magic and version `2`. Version 2 stores five Hero ability slots;
-version 1 used four and is rejected rather than migrated. Writes go to a
+`ORGCACHE` magic and version `3`. Version 3 adds the Hero's permanent (tome)
+attribute gains after the skill points, so a restored Hero keeps them at its
+next level-up (`wc3_api.gamecache_disk_keeps_tome_gains_across_restore_and_level_up`).
+Version 2 stores five Hero ability slots; version 1 used four. Both are rejected
+rather than migrated. Writes go to a
 temporary file and are renamed into place after the complete cache has been
 written, so a failed write does not silently leave a partially updated cache.
 

@@ -51,6 +51,10 @@ typedef struct lan_join_state_s {
     PATHSTR dir;                /* browsed folder relative to Maps, backslash separated */
     PATHSTR last_dir;           /* folder and map of the LAN create list, kept between visits */
     PATHSTR last_map;
+    PATHSTR preview_map;        /* the map whose preview `preview` names ("" if none); reset on entry and rescan */
+    PATHSTR preview;
+    PATHSTR pick;               /* a map to open the next list at (the map browser's Use Map), then cleared */
+    frameDef_t *browse_button;  /* Online Maps, above the LAN create list */
     bool ready;
     frameDef_t *root;
     frameDef_t *join_button;
@@ -466,9 +470,12 @@ static void LAN_LoadMapsWithExtension(cstring_t extension) {
 
 static void LAN_LoadMaps(void) {
     memset(&lan.all_maps, 0, sizeof(lan.all_maps));
+    lan.preview_map[0] = '\0'; /* a map may have changed on disk */
     LAN_LoadMapsWithExtension(".w3m");
     LAN_LoadMapsWithExtension(".w3x");
-    LAN_BuildMapView(lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL);
+    if (lan.pick[0]) LAN_ParentDir(lan.pick, lan.dir, sizeof(lan.dir));
+    LAN_BuildMapView(lan.pick[0] ? lan.pick : lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL);
+    if (lan.pick[0]) lan.pick[0] = '\0', LAN_RememberSelection();
     mi.Printf("LAN_LoadMaps: %d maps\n", (int)lan.all_maps.count);
 }
 
@@ -630,14 +637,15 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
         return;
     }
     if (pane->MinimapImage) {
-        PATHSTR preview;
-
-        if (UI_FindMapPreviewTexture(item->path, preview, sizeof(preview))) {
-            UI_SetTexture(pane->MinimapImage, preview, false);
-            UI_SetHidden(pane->MinimapImage, false);
-        } else {
-            UI_SetHidden(pane->MinimapImage, true);
+        /* Finding the preview reads the whole map file, and the LAN screens refresh every frame: look it up when the
+         * selected map changes. It used to read the map 30 times a second. */
+        if (strcmp(lan.preview_map, item->path)) {
+            snprintf(lan.preview_map, sizeof(lan.preview_map), "%s", item->path);
+            UI_FindMapPreviewTexture(item->path, lan.preview, sizeof(lan.preview));
         }
+        if (lan.preview[0])
+            UI_SetTexture(pane->MinimapImage, lan.preview, false);
+        UI_SetHidden(pane->MinimapImage, !lan.preview[0]);
     }
     LAN_SetTextIfPresent(pane->MaxPlayersValue, "%u", (unsigned)item->players);
     LAN_SetTextIfPresent(pane->MapNameValue, "%s", item->name[0] ? item->name : item->path);
@@ -877,6 +885,8 @@ static bool LAN_BuildCreateFrames(void) {
                            &lan.maps,
                            LAN_VISIBLE_MAPS);
     LAN_BindMapInfoPane(lan.create_frames.MapInfoPaneContainer, &lan.create_map_info_pane);
+    if (!lan.browse_button && (lan.browse_button = MapBrowser_OpenButton(lan.create_frames.GameSettingsPanel)))
+        UI_SetPoint(lan.browse_button, FRAMEPOINT_BOTTOMRIGHT, lan.create_frames.MapListContainer, FRAMEPOINT_TOPRIGHT, 0.0f, 0.003f);
 
     UI_SetHidden(lan.create_frames.MapInfoPanel, false);
     UI_SetHidden(lan.create_frames.AdvancedOptionsPanel, true);
@@ -901,6 +911,7 @@ static void LAN_BuildFrames(lanMode_t mode) {
 
 static void LANJoin_Init(void) {
     mi.Printf("LANJoin_Init\n");
+    lan.preview_map[0] = '\0'; /* a game's map may have been downloaded since */
     LAN_BuildFrames(lan.mode);
     if (!lan.ready) {
         return;
@@ -1170,6 +1181,9 @@ void LAN_ShowCreate(void) {
 void LAN_ShowSinglePlayerCreate(void) {
     LAN_ShowMode(LAN_MODE_SINGLE_PLAYER_CREATE);
 }
+
+/* The next map list opens at this map's folder with it selected (the map browser's Use Map). */
+void LAN_PickMap(cstring_t map_path) { snprintf(lan.pick, sizeof(lan.pick), "%s", map_path ? map_path : ""); }
 
 bool LAN_IsSinglePlayerCreate(void) {
     return lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE;

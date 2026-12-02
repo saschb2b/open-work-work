@@ -8,6 +8,8 @@ The code here owns Warcraft III-specific game logic, JASS, SLK/profile parsing, 
 
 Playable prototype. Not parity yet.
 
+For players, [What plays and what differs](progress-report.md) lists every known difference from 1.29.2.
+
 The current build can start from the menu, launch campaign or map content, render Warcraft III terrain/models/UI, run a server-authoritative simulation, and execute a growing slice of unit, command, combat, JASS, UI, and networking behavior. It is still an indie engine project in motion: solid foundations, visible gameplay, lots of systems present, and plenty of rough edges.
 
 

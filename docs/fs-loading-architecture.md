@@ -77,7 +77,8 @@ Retail WC3 1.27b cursor audit maps exposed two writer defects that reader-only
 round trips did not catch. Hash-table placement must use hash type **0**;
 types **1/2** are the two filename comparison hashes stored in each entry.
 Classic Storm probes from the type-0 slot and stops at an unused entry. Our
-reader's full-table search masked incorrectly placed entries.
+reader used to search the whole table, which masked incorrectly placed entries;
+it now probes as Storm does (see [protected maps](#protected-maps)).
 
 Compressed writer members now use 4096-byte sectors (header shift 3), an
 `N+1` offset table, and a compression-method byte before each compressed sector.
@@ -93,3 +94,42 @@ written table using classic probing) and `writer_retail_sector_layout`
 (inspect offsets/flags and read across sector boundaries). These use generated
 bytes and require no retail files. See [cursor rendering](games/warcraft-3/cursor-rendering.md)
 for the retail scene generator that exposed the incompatibility.
+
+## Protected maps
+
+Map protectors write junk into the parts of a map's MPQ that Warcraft III's Storm does not read, so tools built on
+the format break while the game still plays the map. `common/mpq.c` reads those parts the way Storm does, following
+StormLib, which documents Storm's behavior (`ConvertMpqHeaderToFormat4`, `LoadMpqTable`, `GetHashEntryLocale`,
+`AllocateSectorOffsets`):
+
+| Field | What protectors write | How the reader treats it |
+|---|---|---|
+| `dwHeaderSize`, `wFormatVersion` | anything | ignored; every archive is read as format 0 |
+| `dwArchiveSize` | anything | never read |
+| `wSectorSizeShift` | junk in the high byte | only the low byte counts; above 15 the archive is still refused |
+| Hash table size | more slots than the file holds (Spazzler: 0x100000) | the slots in the file are read; the rest hold no file and do not end a probe |
+| Block table size | more entries than the file holds | cut to the entries in the file |
+| Hash entries | decoys with the same name hashes, a platform or a junk locale, pointing at garbage blocks | a lookup probes from the name's type-0 slot to a free slot and takes the last entry with neutral locale and platform whose block is in the table |
+| Block compressed size | junk (5 bytes) for files split into sectors | not used; the sector offset table is checked on its own: ascending offsets, no sector larger than the sector size |
+
+A table that starts past the end of the file is refused, as Storm refuses such a header. Each archive that needed any
+of the header or table rules logs one line, for example:
+
+```text
+MPQ: <memory>: read as Warcraft III reads it: header size 0x504f7856 and format 0 ignored; sector shift 0xff0c read as 12; block table of 60000 entries cut to the 52582 in the file
+```
+
+The reproducer is Castle Fight v1.14b from epicwar.com (map 106495), which uses every rule but the hash table one.
+`make test-mpq-compression` builds the same headers, decoys and table sizes onto an archive the writer made
+(`protected_map_*`, `hash_probe_stops_at_free_slot`); no downloaded map is committed. Retail archives hold only
+neutral entries placed at their type-0 slots: every listed file of the five 1.29 archives and of 188 retail and
+downloaded maps, 24,502 files, read byte-identical before and after the change.
+
+### Not covered yet
+
+- Storm looks for the MPQ header every 512 bytes through the whole file and skips one whose `dwHeaderSize` is below
+  32 (another Spazzler trick). This reader takes the first `MPQ\x1A` in the first 1 KB.
+- Entries with a locale are never chosen: the reader behaves like a Storm with no locale set. Retail Warcraft III
+  archives hold none.
+- A protected map's `(listfile)` is often junk or missing; nothing needs it, so `mpqtool ls` cannot list such a map.
+

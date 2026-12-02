@@ -19,6 +19,7 @@
 #endif
 #include "client.h"
 #include "cl_update.h"
+#include "cl_mapsite.h"
 #include "cl_control_groups.h"
 #include "cl_input_local.h"
 #include "../common/video_modes.h"
@@ -1434,6 +1435,7 @@ void CL_Init(void) {
     CL_MusicInit();
     CL_MovieInit();
     CL_UpdateInit();
+    CL_MapSiteInit();
 
     /* Initialize UI library */
     menu = M_GetAPI((menuImport_t) {
@@ -1485,6 +1487,8 @@ void CL_Init(void) {
         .StopMusic = CL_MusicStopMenu,
         .PlayMovie = CL_PlayMovie,
         .UpdateStatus = CL_UpdateStatus,
+        .MapSiteStatus = CL_MapSiteStatus,
+        .MapSiteRow = CL_MapSiteRow,
     });
     
     cl_menu_life = CL_MENU_SUSPENDED;
@@ -2022,6 +2026,7 @@ TEST(client_session, udp_connect_request_is_resent_until_answered) {
  * from the host's lobby used to keep its slot until the host's lobby timeout. */
 void CL_Shutdown(void) {
     CL_UpdateShutdown();
+    CL_MapSiteShutdown();
     CL_SendDisconnect();
     cls.state = ca_disconnected;
     Sys_UpdateLoadingPresentation(false, 1.0f, true);

@@ -1518,8 +1518,10 @@ int S_ColdArrowsDamage(edict_t *attacker, edict_t *target, int damage) {
     }
     if (manual) unit_removestatus(attacker, manual, STATUS_REMOVE_SCRIPT);
     buff_list = S_SpellBuffId(code, level);
-    /* Afra authors only Bfro. Cold Arrows aliases such as ANfa author a
-     * two-entry list whose second entry is the visible slow status. */
+    /* Afra authors only Bfro. Cold Arrows rows list their buffs by role:
+     * non-stacking, stacking slow (Bcsd), stacking info. Stock 1.29.2 AHca and
+     * ACcw author "BHca,Bcsd,Bcsi" and ANfa "BHca,Bcsd", so index 1 is the slow
+     * Bcsd whose modifiers status_apply_authored_modifiers owns. */
     buff = S_SpellBuffToken(buff_list, G_AbilityCode(code) == ID_FROST_ATTACK ? 0 : 1);
     if (!buff) buff = "Bcsd";
     S_SpellApplyTimedTargetStatus(target, code, level, buff,

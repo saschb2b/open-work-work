@@ -1,0 +1,406 @@
+/*
+ * map_browser.c — the map browser's glue screen (docs/map-browser.md).
+ *
+ * epicwar.com's maps in Warcraft III's own LAN game list (LocalMultiplayerJoin.fdf, cloned once so the LAN screen
+ * keeps its frames): the search box where the player name was, the maps where the games were, the map info pane,
+ * and the author, game version, file size, downloads and whether it is on disk below it. client/cl_mapsite.c does the
+ * fetching; this screen runs its mapsite_* commands and shows mi.MapSiteStatus and mi.MapSiteRow. It is opened
+ * from the custom game and LAN create map lists (MapBrowser_OpenButton), and Use Map selects the stored map there.
+ */
+#include <math.h>
+#include <stdarg.h>
+
+#include "../menu_local.h"
+#include "../menu_screen.h"
+#include "../generated/local_multiplayer_join.h"
+#include "../generated/map_list_box.h"
+#include "../generated/map_info_pane.h"
+
+/* Menu key events carry engine key codes (client/keys.h), as in lan_join.c. */
+#define MB_KEY_ENTER 13 // the Return key
+#define MB_KEY_ESCAPE 27 // the Escape key
+#define MB_KEY_UP 140 // client/keys.h K_UPARROW
+#define MB_KEY_DOWN 141 // client/keys.h K_DOWNARROW
+#define MB_VISIBLE_ROWS 11 // rows; LocalMultiplayerJoin's game list shows eleven
+#define MB_QUERY_MAX 40 // characters of a search
+#define MB_INFO_ROWS 3 // label rows below the author and game version: file size, downloads, on disk
+#define MB_DESC_HEIGHT 0.17f // FDF units; the description below the rows, down to the panel's lower edge
+#define MB_ON_DISK "|cff80ff80" // the green of a map that is on disk, in the list and the On Disk row
+#define MB_POPUP_WIDTH 0.15f // FDF units; the sort and players popups beside "Maps:" fit the list's 0.37 width
+#define MB_POPUP_HEIGHT 0.025f // FDF units; OptionsPopupMenuTemplate's height
+
+/* Where the browser was opened from, and so where Back and Use Map return to. */
+typedef enum {
+    MB_FROM_SKIRMISH,   /* the single-player custom game */
+    MB_FROM_LAN_CREATE, /* the LAN create-game screen */
+} mbOrigin_t;
+
+/* A popup's entry: its text and the value its command gets. */
+typedef struct {
+    cstring_t text;
+    uint32_t value;
+} mbItem_t;
+
+/* A filter popup (a clone of the options screen's ModelDetailMenu): its frames and the chosen entry. */
+typedef struct {
+    frameDef_t *popup, *menu;
+    mbItem_t const *items;
+    uint32_t count, chosen;
+} mbPopup_t;
+
+/* The screen's frames (a clone of LocalMultiplayerJoin) and what it shows. */
+typedef struct {
+    LocalMultiplayerJoin_t join, f; /* the loaded original, and the browser's clone */
+    MapListBox_t list_template, list_box;
+    MapInfoPane_t pane_template, pane;
+    frameDef_t *label[MB_INFO_ROWS], *value[MB_INFO_ROWS];
+    frameDef_t *desc_label, *desc;  /* the pane's Map Description, below the rows: the compact pane hides its own */
+    mbPopup_t sort, players;        /* the site's order, and at least this many player slots */
+    uiMapListState_t list;
+    menuMapSiteRow_t row;      /* the selected row as last read */
+    menuMapSite_t site;        /* the browser's state as last read */
+    mbOrigin_t origin;
+    bool built, searched;
+} mapBrowser_t;
+
+static cstring_t const mb_left[] = {
+    "GameListPanel",
+    "CustomCreateTitle",
+    "CustomCreateInfo",
+    "CreateBackdrop",
+    "LoadBackdrop",
+    NULL,
+};
+
+/* The site's orders, in mapSiteSort_t's order, with the names mapsite_search takes. */
+static mbItem_t const mb_sorts[] = {
+    { "Newest First", 0 },
+    { "Most Downloaded", 1 },
+    { "Best Rated", 2 },
+};
+static cstring_t const mb_sort_names[] = { "newest", "downloads", "rating" };
+
+static mbItem_t const mb_players[] = {
+    { "Any Players", 0 },
+    { "2+ Players", 2 },
+    { "4+ Players", 4 },
+    { "6+ Players", 6 },
+    { "8+ Players", 8 },
+    { "10+ Players", 10 },
+    { "12+ Players", 12 },
+};
+
+static cstring_t const mb_info_labels[MB_INFO_ROWS] = { "File Size:", "Downloads:", "On Disk:" };
+
+static mapBrowser_t mb;
+
+static bool MapBrowser_LoadScreen(void) {
+    return UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && UI_EnsureFDF("UI\\FrameDef\\Glue\\StandardTemplates.fdf") &&
+           UI_EnsureFDF("UI\\FrameDef\\Glue\\OptionsMenu.fdf") &&
+           LocalMultiplayerJoin_Load(&mb.join) && MapListBox_Load(&mb.list_template) && MapInfoPane_Load(&mb.pane_template);
+}
+
+/* One console command: the browser's requests go to client/cl_mapsite.c as commands, as a script would send them. */
+static void MapBrowser_Run(cstring_t fmt, ...) {
+    char text[160];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(text, sizeof(text), fmt, args);
+    va_end(args);
+    mi.Cmd_ExecuteText(text);
+}
+
+static void MapBrowser_Text(frameDef_t *frame, cstring_t text) {
+    if (frame) UI_SetText(frame, "%s", text && text[0] ? text : " ");
+}
+
+/* A label and value row like GameCreatorLabel/Value, below the frame above. */
+static void MapBrowser_AddInfoRow(uint32_t i, frameDef_t *above) {
+    frameDef_t *label = UI_CloneFrameTree(mb.f.GameCreatorLabel, mb.f.GameSummaryPanel);
+    frameDef_t *value = UI_CloneFrameTree(mb.f.GameCreatorValue, mb.f.GameSummaryPanel);
+    if (!label || !value) return;
+    snprintf(label->Name, sizeof(label->Name), "MapBrowserInfoLabel%u", i);
+    snprintf(value->Name, sizeof(value->Name), "MapBrowserInfoValue%u", i);
+    UI_SetPoint(label, FRAMEPOINT_TOP, above, FRAMEPOINT_BOTTOM, 0.0f, -0.002f);
+    UI_SetPoint(value, FRAMEPOINT_TOPLEFT, label, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+    MapBrowser_Text(label, mb_info_labels[i]);
+    mb.label[i] = label, mb.value[i] = value;
+}
+
+/* The container's map list or info pane: the copy LocalMultiplayerJoin already holds when the LAN screen was built
+ * before the clone was made, else a new one from the template. */
+static frameDef_t *MapBrowser_Child(frameDef_t *container, frameDef_t *template_root, cstring_t name) {
+    frameDef_t *root = UI_FindChildFrame(container, name);
+    if (!root && template_root) root = UI_CloneFrameTree(template_root, container);
+    if (root) {
+        UI_SetPoint(root, FRAMEPOINT_TOPLEFT, container, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+        UI_SetPoint(root, FRAMEPOINT_BOTTOMRIGHT, container, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    }
+    return root;
+}
+
+/* The chosen entry's text on the popup's title. */
+static void MapBrowser_PopupTitle(mbPopup_t *p) {
+    frameDef_t *title = p->popup ? UI_FindChildFrame(p->popup, p->popup->Popup.TitleFrame) : NULL;
+    frameDef_t *text = title ? UI_FindChildFrame(title, "StandardPopupMenuTitleTextTemplate") : NULL;
+    MapBrowser_Text(text ? text : title, p->items[p->chosen].text);
+}
+
+/* A filter popup from the options screen's ModelDetailMenu (its art and font), with its own entries and command. */
+static void MapBrowser_AddPopup(mbPopup_t *p, cstring_t name, mbItem_t const *items, uint32_t count, cstring_t command) {
+    frameDef_t const *source = UI_FindFrame("ModelDetailMenu");
+    *p = (mbPopup_t){ .items = items, .count = count };
+    if (!source || !(p->popup = UI_CloneFrameTree(source, mb.f.GameListPanel)) ||
+        !(p->menu = UI_FindChildFrame(p->popup, p->popup->Popup.MenuFrame))) {
+        mi.Printf("MapBrowser: no ModelDetailMenu to make the %s popup from\n", name);
+        return;
+    }
+    snprintf(p->popup->Name, sizeof(p->popup->Name), "MapBrowser%sMenu", name);
+    snprintf(p->menu->Name, sizeof(p->menu->Name), "MapBrowser%sPopupMenuMenu", name);
+    snprintf(p->popup->Popup.MenuFrame, sizeof(p->popup->Popup.MenuFrame), "%s", p->menu->Name);
+    p->popup->AnyPointsSet = false; /* the clone still hangs on ModelDetailBackdrop: its next point replaces them */
+    UI_SetSize(p->popup, MB_POPUP_WIDTH, MB_POPUP_HEIGHT);
+    UI_MenuClearItems(p->menu);
+    FOR_LOOP(i, count) UI_MenuAddItem(p->menu, items[i].text, (int32_t)i);
+    UI_SetHidden(p->menu, true);
+    UI_SetOnClick(p->menu, "%s %%u", command);
+    MapBrowser_PopupTitle(p);
+}
+
+/* Clone LocalMultiplayerJoin once and give its frames the browser's words and commands. */
+static bool MapBrowser_Build(void) {
+    frameDef_t *root;
+    if (mb.built) return true;
+    if (!mb.join.LocalMultiplayerJoin || !(root = UI_CloneFrameTree(mb.join.LocalMultiplayerJoin, NULL)) ||
+        !LocalMultiplayerJoin_Bind(&mb.f, root)) {
+        mi.Printf("MapBrowser: LocalMultiplayerJoin could not be cloned\n");
+        return false;
+    }
+    snprintf(root->Name, sizeof(root->Name), "MapBrowser");
+    UI_SetAllPoints(root);
+    if ((root = MapBrowser_Child(mb.f.GameListContainer, mb.list_template.MapListBox, "MapListBox")) && MapListBox_Bind(&mb.list_box, root))
+        UI_BindMapList(root, &mb.list, mb.f.GameListLabel, MB_VISIBLE_ROWS, "menu_mapsite_select %u");
+    if ((root = MapBrowser_Child(mb.f.MapInfoPaneContainer, mb.pane_template.MapInfoPane, "MapInfoPane")) && MapInfoPane_Bind(&mb.pane, root))
+        UI_LayoutMapInfoPane(root);
+    FOR_LOOP(i, MB_INFO_ROWS) MapBrowser_AddInfoRow(i, i ? mb.label[i - 1] : mb.f.GameSpeedLabel);
+    if (mb.pane.MapDescLabel && (mb.desc_label = UI_CloneFrameTree(mb.pane.MapDescLabel, mb.f.GameSummaryPanel)) &&
+        (mb.desc = UI_CloneFrameTree(mb.pane.MapDescValue, mb.f.GameSummaryPanel))) {
+        snprintf(mb.desc_label->Name, sizeof(mb.desc_label->Name), "MapBrowserDescLabel");
+        snprintf(mb.desc->Name, sizeof(mb.desc->Name), "MapBrowserDesc");
+        UI_SetHidden(mb.desc_label, false), UI_SetHidden(mb.desc, false);
+        UI_SetPoint(mb.desc_label, FRAMEPOINT_TOPLEFT, mb.label[MB_INFO_ROWS - 1], FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.012f);
+        UI_SetSize(mb.desc, mb.f.GameCreatorLabel->Width, MB_DESC_HEIGHT);
+        UI_SetPoint(mb.desc, FRAMEPOINT_TOPLEFT, mb.desc_label, FRAMEPOINT_BOTTOMLEFT, 0.0f, -0.002f);
+    }
+    MapBrowser_AddPopup(&mb.players, "Players", mb_players, sizeof(mb_players) / sizeof(*mb_players), "menu_mapsite_players");
+    MapBrowser_AddPopup(&mb.sort, "Sort", mb_sorts, sizeof(mb_sorts) / sizeof(*mb_sorts), "menu_mapsite_sort");
+    if (mb.players.popup) UI_SetPoint(mb.players.popup, FRAMEPOINT_BOTTOMRIGHT, mb.f.GameListContainer, FRAMEPOINT_TOPRIGHT, 0.0f, 0.004f);
+    if (mb.sort.popup && mb.players.popup) UI_SetPoint(mb.sort.popup, FRAMEPOINT_RIGHT, mb.players.popup, FRAMEPOINT_LEFT, -0.004f, 0.0f);
+    UI_SetHidden(mb.f.AdvancedOptionsContainer, true);
+    MapBrowser_Text(mb.f.GameListTitle, "Maps on epicwar.com");
+    MapBrowser_Text(mb.f.PlayerNameLabel, "Map Name");
+    MapBrowser_Text(mb.f.GameListLabel, "Maps:");
+    MapBrowser_Text(mb.f.GameCreatorLabel, "Author:");
+    MapBrowser_Text(mb.f.GameSpeedLabel, "Game Version:");
+    MapBrowser_Text(mb.f.CustomCreateTitle, "epicwar.com");
+    MapBrowser_Text(mb.f.LoadButtonText, "Search");
+    MapBrowser_Text(mb.f.CreateButtonText, "More Maps");
+    MapBrowser_Text(mb.f.CancelButtonText, UI_GetString("KEY_BACK"));
+    if (mb.f.PlayerNameEditBox) mb.f.PlayerNameEditBox->Edit.MaxChars = MB_QUERY_MAX, UI_SetEditValue(mb.f.PlayerNameEditBox, "");
+    UI_SetOnClick(mb.f.LoadButton, "menu_mapsite_search");
+    UI_SetOnClick(mb.f.CreateButton, "menu_mapsite_more");
+    UI_SetOnClick(mb.f.JoinButton, "menu_mapsite_get");
+    UI_SetOnClick(mb.f.CancelButton, "menu_mapsite_back");
+    return mb.built = true;
+}
+
+/* The selected row into the info pane and the rows below it. */
+static void MapBrowser_ShowRow(void) {
+    menuMapSiteRow_t *r = &mb.row;
+    PATHSTR preview;
+    char text[160];
+    bool const have = mb.list.count && mb.list.selected < mb.list.count && mi.MapSiteRow && mi.MapSiteRow(mb.list.selected, r);
+    cstring_t const tileset = have && r->tileset ? UI_MapTilesetName((uint8_t)r->tileset) : NULL;
+    if (!have) memset(r, 0, sizeof(*r));
+    /* the map's own preview when it is on disk, else the site's picture once the client has it */
+    bool const shown = (r->on_disk && UI_FindMapPreviewTexture(r->path, preview, sizeof(preview))) ||
+                       (r->preview[0] && snprintf(preview, sizeof(preview), "%s", r->preview) > 0);
+    UI_SetHidden(mb.pane.MinimapImage, !shown);
+    if (shown) UI_SetTexture(mb.pane.MinimapImage, preview, false);
+    snprintf(text, sizeof(text), "%u", r->players);
+    MapBrowser_Text(mb.pane.MaxPlayersValue, have ? text : NULL);
+    MapBrowser_Text(mb.pane.MapNameValue, r->name);
+    MapBrowser_Text(mb.pane.SuggestedPlayersValue, r->suggested[0] ? r->suggested : have ? "?" : NULL);
+    MapBrowser_Text(mb.pane.MapSizeValue, r->width ? UI_MapSizeName(r->width, r->height) : have ? "?" : NULL);
+    MapBrowser_Text(mb.pane.MapTilesetValue, tileset ? tileset : have ? "?" : NULL);
+    MapBrowser_Text(mb.desc, r->desc[0] ? r->desc : have && !r->detailed ? "Loading the map's page..." : r->desc);
+    MapBrowser_Text(mb.f.GameCreatorValue, r->author);
+    MapBrowser_Text(mb.f.GameSpeedValue, r->version);
+    snprintf(text, sizeof(text), r->too_big ? "|cffff6060%s, too large|r" : "%s", r->size);
+    MapBrowser_Text(mb.value[0], have ? text : NULL);
+    snprintf(text, sizeof(text), "%u", r->downloads);
+    MapBrowser_Text(mb.value[1], have ? text : NULL);
+    snprintf(text, sizeof(text), r->on_disk ? MB_ON_DISK "Yes|r" : r->newer ? "No (the site has a newer version)" : "No");
+    MapBrowser_Text(mb.value[2], have ? text : NULL);
+}
+
+/* The client's rows into the list, keeping the selected map selected and the list where the player scrolled it:
+ * a map's page arriving rebuilds the list too. */
+static void MapBrowser_FillList(void) {
+    uint32_t const keep = mb.row.id, generation = mb.list.generation + 1, scroll = mb.list.scroll;
+    float const visual = mb.list.visualScroll;
+    uint32_t selected = 0;
+    bool kept = false;
+    menuMapSiteRow_t r;
+    memset(&mb.list, 0, sizeof(mb.list));
+    mb.list.generation = generation;
+    for (uint32_t i = 0; mi.MapSiteRow && i < UI_MAX_MAP_LIST_ITEMS && mi.MapSiteRow(i, &r); i++) {
+        uiMapListItem_t *item = &mb.list.items[mb.list.count++];
+        snprintf(item->name, sizeof(item->name), "%s%.110s%s", r.on_disk ? MB_ON_DISK : "", r.name, r.on_disk ? "|r" : "");
+        snprintf(item->path, sizeof(item->path), "%s", r.path);
+        item->players = MIN(r.players, 24);
+        item->kind = UI_MAP_ITEM_MAP;
+        if (keep && r.id == keep) selected = i, kept = true;
+    }
+    mb.list.selected = selected;
+    mb.list.scroll = kept && scroll < mb.list.count ? scroll : selected >= MB_VISIBLE_ROWS ? selected - MB_VISIBLE_ROWS + 1 : 0;
+    mb.list.visualScroll = kept && scroll < mb.list.count ? visual : (float)mb.list.scroll;
+}
+
+/* The buttons and the info line follow the state: Download, or Use Map when the map is on disk. */
+static void MapBrowser_UpdateControls(void) {
+    menuMapSite_t const *s = &mb.site;
+    char info[200];
+    bool const row = mb.row.id != 0, busy = s->getting != 0;
+    MapBrowser_Text(mb.f.JoinButtonText, row && mb.row.on_disk ? "Use Map" : "Download");
+    UI_SetEnabled(mb.f.JoinButton, row && !busy && s->available && (mb.row.on_disk || !mb.row.too_big));
+    UI_SetEnabled(mb.f.LoadButton, s->available && !s->busy);
+    UI_SetEnabled(mb.f.CreateButton, s->available && !s->busy && s->page && s->page < s->pages);
+    if (busy) snprintf(info, sizeof(info), "%s... %u%%", s->status, s->percent);
+    else snprintf(info, sizeof(info), "%s", s->status[0] ? s->status : "Search by map name, or browse the newest maps.");
+    MapBrowser_Text(mb.f.CustomCreateInfo, info);
+}
+
+/* Read the client's state; rebuild what changed. */
+static void MapBrowser_Sync(void) {
+    menuMapSite_t now;
+    if (!mi.MapSiteStatus) return;
+    mi.MapSiteStatus(&now);
+    if (now.serial != mb.site.serial || !mb.list.count != !now.count) {
+        bool const fresh = now.count && mb.list.count == 0;
+        mb.site = now;
+        MapBrowser_FillList();
+        MapBrowser_ShowRow();
+        if (fresh) MapBrowser_Run("mapsite_select %u\n", mb.list.selected);
+    }
+    mb.site.percent = now.percent;
+    MapBrowser_UpdateControls();
+}
+
+void MapBrowser_Search(void);
+
+static void MapBrowser_Init(void) {
+    if (!MapBrowser_Build()) return;
+    if (!mb.searched) {
+        mb.searched = true;
+        MapBrowser_Search(); /* the newest maps: opening the browser asks for one page */
+    }
+    mb.site.serial = UINT32_MAX;
+    MapBrowser_Sync();
+}
+
+static void MapBrowser_Refresh(int msec) {
+    float const target = (float)mb.list.scroll, diff = target - mb.list.visualScroll;
+    MapBrowser_Sync();
+    mb.list.visualScroll = fabsf(diff) < 0.001f ? target : mb.list.visualScroll + diff * MIN((float)msec / 90.0f, 1.0f);
+}
+
+static void MapBrowser_Draw(void) {
+    if (mb.built) UI_DrawFrame(mb.f.LocalMultiplayerJoin);
+}
+
+/* Back to the screen the browser was opened from; with a map path, that map is selected there. */
+static void MapBrowser_Return(cstring_t map) {
+    if (map && map[0]) LAN_PickMap(map);
+    mi.Cmd_ExecuteText(mb.origin == MB_FROM_SKIRMISH ? "menu_single_player_skirmish\n" : "menu_startserver\n");
+}
+
+void MapBrowser_Search(void) {
+    char query[MB_QUERY_MAX + 1], *p;
+    snprintf(query, sizeof(query), "%s", mb.f.PlayerNameEditBox ? UI_EditValue(mb.f.PlayerNameEditBox) : "");
+    for (p = query; *p; p++)
+        if (*p == '"' || *p == ';' || (unsigned char)*p < ' ') *p = ' '; /* one console command, its words as typed */
+    UI_ClearEditFocus();
+    mb.row.id = 0;
+    MapBrowser_Run("mapsite_search -sort %s -players %u %s\n", mb_sort_names[mb.sort.chosen], mb.players.items[mb.players.chosen].value, query);
+}
+
+/* A popup's entry chosen: its title shows it, and the search runs again with it. */
+static void MapBrowser_Choose(mbPopup_t *p, uint32_t index) {
+    if (!p->items || index >= p->count) return;
+    p->chosen = index;
+    MapBrowser_PopupTitle(p);
+    MapBrowser_Search();
+}
+
+void MapBrowser_SetSort(uint32_t index) { MapBrowser_Choose(&mb.sort, index); }
+void MapBrowser_SetPlayers(uint32_t index) { MapBrowser_Choose(&mb.players, index); }
+
+void MapBrowser_More(void) { mi.Cmd_ExecuteText("mapsite_more\n"); }
+void MapBrowser_Back(void) { MapBrowser_Return(NULL); }
+
+void MapBrowser_Select(uint32_t index) {
+    if (index >= mb.list.count) return;
+    mb.list.selected = index;
+    if (index < mb.list.scroll) mb.list.scroll = index;
+    if (index >= mb.list.scroll + MB_VISIBLE_ROWS) mb.list.scroll = index - MB_VISIBLE_ROWS + 1;
+    MapBrowser_ShowRow();
+    MapBrowser_UpdateControls();
+    MapBrowser_Run("mapsite_select %u\n", index);
+}
+
+/* Download, or on disk: Use Map. */
+void MapBrowser_Get(void) {
+    if (!mb.row.id || (mb.row.too_big && !mb.row.on_disk)) return;
+    if (mb.row.on_disk) MapBrowser_Return(mb.row.path);
+    else MapBrowser_Run("mapsite_get %u\n", mb.list.selected);
+}
+
+static void MapBrowser_KeyEvent(int key, bool down) {
+    bool const typing = UI_EditHasFocus(mb.f.PlayerNameEditBox);
+    if (!down || !mb.built) return;
+    if (key == MB_KEY_ENTER) typing ? MapBrowser_Search() : MapBrowser_Get();
+    else if (key == MB_KEY_ESCAPE) typing ? UI_ClearEditFocus() : MapBrowser_Back();
+    else if (!typing && key == MB_KEY_UP && mb.list.selected > 0) MapBrowser_Select(mb.list.selected - 1);
+    else if (!typing && key == MB_KEY_DOWN) MapBrowser_Select(mb.list.selected + 1);
+}
+
+/* menu_map_browser, before the screen opens: Back returns to the custom game's or the LAN create screen's list. */
+void MapBrowser_Prepare(void) { mb.origin = LAN_IsSinglePlayerCreate() ? MB_FROM_SKIRMISH : MB_FROM_LAN_CREATE; }
+
+/* A Warcraft III glue button that opens the browser, for a map list's screen to place. */
+frameDef_t *MapBrowser_OpenButton(frameDef_t *parent) {
+    frameDef_t const *button_template = UI_FindFrame("StandardButtonTemplate");
+    frameDef_t const *text_template = UI_FindFrame("StandardButtonTextTemplate");
+    frameDef_t *button = button_template ? UI_CloneFrameTree(button_template, parent) : NULL;
+    frameDef_t *text = button && text_template ? UI_CloneFrameTree(text_template, button) : NULL;
+    if (!text) return mi.Printf("MapBrowser: no StandardButtonTemplate for the Online Maps button\n"), button;
+    snprintf(button->Name, sizeof(button->Name), "MapBrowserOpenButton");
+    snprintf(text->Name, sizeof(text->Name), "MapBrowserOpenButtonText");
+    button->Text = text->Name;
+    UI_SetSize(button, 0.14f, 0.031f);
+    UI_SetText(text, "Online Maps");
+    UI_SetOnClick(button, "menu_map_browser");
+    return button;
+}
+
+uiScreen_t mapBrowserScreen = {
+    .name = "map-browser",
+    .left = mb_left,
+    .glue = { .panel = UI_GLUE_BATTLENET_CUSTOM },
+    .load = MapBrowser_LoadScreen,
+    .init = MapBrowser_Init,
+    .refresh = MapBrowser_Refresh,
+    .draw = MapBrowser_Draw,
+    .key_event = MapBrowser_KeyEvent,
+};

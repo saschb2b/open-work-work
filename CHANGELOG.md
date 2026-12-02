@@ -10,8 +10,30 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   game's own menu. Classic stays the default and is the original look: each unit, building, tree and item draws its
   shadow texture, and the map's baked shadows of doodads and cliffs now show too (they were loaded but never drawn).
   Real-time casts every model and cliff from the day/night sun, so shadows follow the time of day and fall over
-  units and buildings; it replaces the shadow textures instead of adding to them. BENCH_SENTENCE
+  units and buildings; it replaces the shadow textures instead of adding to them.
+  With 2,000 units on a laptop's integrated graphics it draws 171 frames a second, against 163 with classic
+  shadows: the crowd's shadow textures go away. It doubles the graphics chip's work, so it costs frames where that
+  chip is the limit.
   `r_unit_shadows` holds the choice (`0` off, `1` classic, `2` real-time).
+- **Protected custom maps open.** Map makers scramble their maps with protectors that Warcraft III does not mind,
+  and Open Work Work refused them. Castle Fight v1.14b from epicwar.com is one: it now shows its name, players,
+  description and preview in the map list, and plays. Such maps are now read the way Warcraft III reads them: the
+  header fields Warcraft III ignores are ignored, each table is read only as far as the file goes, decoy entries that
+  hide each file are skipped, and a file's stored compressed size is no longer trusted. One log line says what was
+  read past.
+- **The LAN map list no longer reads the selected map from disk on every frame.** It looked up the map's preview 30
+  times a second; now it does so when the selection changes.
+- **Tomes work as in the original.** A Tome of Strength, Agility or Intelligence raised the Hero's attribute only
+  until the Hero's next level, when the point was gone again. It now stays through level-ups, saved games and Heroes
+  carried to the next campaign map. A Hero with a full inventory can buy tomes and other items that are used when
+  acquired; other items still need a free slot. Saves from earlier builds no longer load (save version 158), and
+  campaign caches written by earlier builds are not read.
+- **Find and download custom maps without leaving the game.** **Online Maps**, above the map list of LAN Create Game
+  and in the single-player custom game, opens a Warcraft III-style browser for epicwar.com: search by name, sort by
+  newest, most downloaded or best rated, filter by player count, and see each map's preview, author, game version,
+  size, players and description. **Download** stores it in `Maps/epicwar/<map name>/`, and **Use Map** takes you
+  back with the map selected. A map you already have, by the site's id or by its exact content anywhere in your
+  Maps folders, shows green and is never downloaded twice.
 - **Big battles render several times faster.** Units of the same kind are drawn together in one batch, a crowd
   that moves in step is animated once instead of once per unit, and unit shadows and minimap dots no longer cost a
   draw each. With 2,000 units on screen the frame rate went from 36 to 158 on a laptop's integrated graphics, and
@@ -19,6 +41,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   circles and shadows.
   `tools/make_stress_map.py --bench 2000` builds the scene used to measure it.
 - **The README compares Open Work Work with the original game**, feature by feature, including where it does less.
+- **The list of what differs from the original is current.** It names each known difference from 1.29.2, from
+  computer players and spell timing to lobby options and missions not yet played to the end, and drops claims about
+  features that were finished long ago.
 - **The host's game runs on its own CPU core.** When you host or play alone, the simulation now runs beside the
   drawing instead of taking turns with it, so a big battle no longer makes the picture stutter ten times a second.
   With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of

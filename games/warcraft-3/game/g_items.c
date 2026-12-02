@@ -62,21 +62,25 @@ static void G_ShowInventoryFull(edict_t *unit) {
     }
 }
 
-cstring_t G_ItemAbilityList(edict_t const *item) {
+/* Shops ask by item type before the item exists; a spawned item passes its class and bound row. */
+cstring_t G_ItemTypeAbilityList(uint32_t class_id, ItemData_t const *data) {
     cstring_t abilities;
 
-    if (!item || !item->class_id) return NULL;
+    if (!class_id) return NULL;
 
     /* abilList is authored on ItemData.slk. Prefer the normalized typed row:
      * FindConfigValue() searches the TXT/INI configuration tables and cannot
      * be relied on to find this SLK field. Keep the config lookup only as a
      * compatibility fallback for hand-authored/custom data that did not make
      * it into the typed item row. */
-    if (item->data.ItemData && item->data.ItemData->abilList && *item->data.ItemData->abilList)
-        return item->data.ItemData->abilList;
+    if (data && data->abilList && *data->abilList) return data->abilList;
 
-    abilities = FindConfigValue(GetClassName(item->class_id), "abilList");
+    abilities = FindConfigValue(GetClassName(class_id), "abilList");
     return abilities && *abilities ? abilities : NULL;
+}
+
+cstring_t G_ItemAbilityList(edict_t const *item) {
+    return item ? G_ItemTypeAbilityList(item->class_id, item->data.ItemData) : NULL;
 }
 
 uint32_t G_ItemCooldownCode(edict_t const *item, uint32_t ability_code) {
@@ -506,12 +510,25 @@ int32_t G_FindFreeInventorySlot(edict_t const *unit) {
     return -1;
 }
 
-/* A zero-slot inventory may still use a rune or ability-less quest powerup.
- * Ordinary items still require an available inventory slot. */
-static bool G_IsAbilitylessPowerup(edict_t const *item);
-static bool G_CanConsumePickupPowerup(edict_t *unit, edict_t *item) {
+/* Ability-less powerups such as campaign Shimmerweed are quest pickups,
+ * not inventory items. Keep ability-bearing powerups on the existing ability
+ * dispatch path; an unsupported ability must not silently lose its effect. */
+static bool G_IsAbilitylessPowerupType(uint32_t class_id, ItemData_t const *data) {
+    cstring_t abilities;
+    if (!data || !data->powerup) return false;
+    abilities = G_ItemTypeAbilityList(class_id, data);
+    return !abilities || !*abilities || !strcmp(abilities, "_");
+}
+
+/* A zero-slot or full inventory may still use a rune, tome or ability-less quest powerup: it is used up when
+ * acquired. Ordinary items still require an available inventory slot. Shops ask by type before the item exists. */
+bool G_ItemTypeUsedOnAcquire(edict_t const *unit, uint32_t class_id, ItemData_t const *data) {
     return G_InventoryCanUseItems(unit) &&
-           (S_ItemPowerup(unit, item).ability || G_IsAbilitylessPowerup(item));
+           (S_ItemTypePowerup(unit, class_id, data).ability || G_IsAbilitylessPowerupType(class_id, data));
+}
+
+static bool G_CanConsumePickupPowerup(edict_t *unit, edict_t *item) {
+    return G_IsItem(item) && G_ItemTypeUsedOnAcquire(unit, item->class_id, item->data.ItemData);
 }
 
 bool G_CanPickupItem(edict_t *unit, edict_t *item) {
@@ -601,15 +618,8 @@ bool G_TransferCarriedItem(edict_t *recipient, edict_t *item) {
     return G_TransferCarriedItemInternal(recipient, item, false);
 }
 
-/* Ability-less powerups such as campaign Shimmerweed are quest pickups,
- * not inventory items. Keep ability-bearing powerups on the existing ability
- * dispatch path; an unsupported ability must not silently lose its effect. */
 static bool G_IsAbilitylessPowerup(edict_t const *item) {
-    cstring_t abilities;
-    if (!G_IsItem(item) || !item->data.ItemData || !item->data.ItemData->powerup)
-        return false;
-    abilities = G_ItemAbilityList(item);
-    return !abilities || !*abilities || !strcmp(abilities, "_");
+    return G_IsItem(item) && G_IsAbilitylessPowerupType(item->class_id, item->data.ItemData);
 }
 
 static void G_CompletePowerupUse(edict_t *unit, edict_t *item) {

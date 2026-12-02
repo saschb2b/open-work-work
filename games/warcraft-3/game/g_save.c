@@ -179,7 +179,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 15 persists allied and enemy start priorities (native 155). */
 /* Browser version 16: per-unit bounty, level, attribute gains and BlzPauseUnitEx count (native 156). */
 /* Browser version 17: playerScript_t.left, a LAN slot given up (native 157). */
-static uint32_t const save_version = 17;
+/* Browser version 18: permanent Hero attribute gains (tomes) in doodadHero_t (native 158). */
+static uint32_t const save_version = 18;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -201,7 +202,8 @@ static uint32_t const save_version = 17;
 /* Version 155 persists both start-location priority tables. */
 /* Version 156 adds per-unit bounty, level and attribute gains to edict_t.runtime and the BlzPauseUnitEx count. */
 /* Version 157 adds playerScript_t.left: a LAN player whose slot was given up is LEFT to GetPlayerSlotState. */
-static uint32_t const save_version = 157;
+/* Version 158 adds doodadHero_t.perm_str/agi/intel: tome gains a level-up must keep. */
+static uint32_t const save_version = 158;
 
 #endif
 
