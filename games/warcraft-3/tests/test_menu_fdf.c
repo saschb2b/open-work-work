@@ -1037,6 +1037,23 @@ TEST(menu_fdf, global_stringlist_keys_resolve_and_clear_with_templates) {
     T_STREQ(UI_GetString("COLON_DAMAGE"), "COLON_DAMAGE");
 }
 
+/* Blizzard.j joins CRIPPLE_REVEALING_PREFIX + name + CRIPPLE_REVEALING_POSTFIX: the
+ * spaces inside the quotes separate the words and must survive the parse. */
+TEST(menu_fdf, stringlist_keeps_spaces_inside_quotes) {
+    reset_ui_state();
+    parse_fdf("GlobalStrings.fdf",
+              "StringList {\n"
+              "    CRIPPLE_REVEALING_PREFIX \"Revealing \",\n"
+              "    CRIPPLE_REVEALING_POSTFIX \" to the enemy.\",\n"
+              "    PADDED \"  both sides  \",\n"
+              "    EMPTY \"\",\n"
+              "}\n");
+    T_STREQ(UI_GetString("CRIPPLE_REVEALING_PREFIX"), "Revealing ");
+    T_STREQ(UI_GetString("CRIPPLE_REVEALING_POSTFIX"), " to the enemy.");
+    T_STREQ(UI_GetString("PADDED"), "  both sides  ");
+    T_STREQ(UI_GetString("EMPTY"), "");
+}
+
 TEST(menu_fdf, split_infopanel_stringlists_resolve_before_frame_parse) {
     frameDef_t *damage;
     frameDef_t *strength;

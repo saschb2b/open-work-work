@@ -314,45 +314,71 @@ uint32_t GetPlayerUnitCount(jass_t *j) {
     return jass_pushinteger(j, count);
 }
 
-static bool PlayerTypedUnitNameMatches(edict_t *ent, cstring_t unitName) {
-    UnitProfile_t const *profile;
+#define TYPED_UNIT_TYPES 16 // a named type and its upgrade tiers; retail's longest chain is three (Town Hall, Keep, Castle)
 
-    if (!ent || !ent->class_id || !unitName || !*unitName) return false;
-
-    /* UnitId2String() returns the four-character object id, while legacy
-     * campaign helpers also pass the unit's authored display/legacy name
-     * (for example "Peon"). Accept both representations. */
-    if (!strcmp(GetClassName(ent->class_id), unitName)) return true;
-
-    profile = G_UnitProfile(ent->class_id);
-    return profile && profile->name && !strcmp(profile->name, unitName);
+/* includeUpgrades: a Keep or Castle still counts as "townhall". Collect the named type and every type its UnitFunc
+ * Upgrade (uupt) lists lead to; the visited check stops a map whose overrides upgrade in a circle. */
+static uint32_t PlayerTypedUnitTypes(uint32_t type, bool upgrades, uint32_t *types) {
+    uint32_t count = 1, k;
+    types[0] = type;
+    for (uint32_t i = 0; upgrades && i < count; i++) {
+        cstring_t list = G_UnitProfile(types[i])->upgrade;
+        if (!list) continue;
+        PARSE_LIST(list, token, parse_segment) {
+            uint32_t const next = FS_SLKKey(token);
+            for (k = 0; k < count && types[k] != next; k++);
+            if (!next || k < count) continue;
+            if (count == TYPED_UNIT_TYPES) {
+                fprintf(stderr, "GetPlayerTypedUnitCount: more than %d upgrade tiers from %s\n", TYPED_UNIT_TYPES,
+                        GetClassName(type));
+                return count;
+            }
+            types[count++] = next;
+        }
+    }
+    return count;
 }
 
+/* Blizzard.j's melee cripple check counts "townhall", "greathall", "treeoflife" and "necropolis" this way; the old
+ * comparison against the localized Name ("Town Hall", "Rathaus") counted none, so every melee player was crippled. */
 uint32_t GetPlayerTypedUnitCount(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    cstring_t unitName = jass_checkstring(j, 2);
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
     bool includeIncomplete = jass_checkboolean(j, 3);
     bool includeUpgrades = jass_checkboolean(j, 4);
+    uint32_t types[TYPED_UNIT_TYPES], ntypes, k;
     int32_t count = 0;
 
-    (void)includeUpgrades; /* Unit-type upgrade equivalence is not represented yet. */
-
-    if (!whichPlayer || !unitName || !*unitName) return jass_pushinteger(j, 0);
+    if (!whichPlayer || !type) return jass_pushinteger(j, 0);
+    ntypes = PlayerTypedUnitTypes(type, includeUpgrades, types);
 
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *ent = globals.edicts + i;
 
         if (!ent->inuse || !ent->class_id ||
-            ent->s.player != PLAYER_NUM(whichPlayer) || M_IsDead(ent) ||
-            !PlayerTypedUnitNameMatches(ent, unitName)) {
+            ent->s.player != PLAYER_NUM(whichPlayer) || M_IsDead(ent)) {
             continue;
         }
+        for (k = 0; k < ntypes && types[k] != ent->class_id; k++);
+        if (k == ntypes) continue;
         if (!includeIncomplete && G_GetConstruction(ent)) {
             continue;
         }
         count++;
     }
     return jass_pushinteger(j, count);
+}
+/* Blizzard.j's MeleeExposePlayer: when a crippled player's countdown runs out, flag true lends its unit sight to
+ * every player in the force (its enemies); flag false takes it back from them once it has a key structure again. */
+uint32_t CripplePlayer(jass_t *j) {
+    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
+    uint32_t *force = jass_checkhandle(j, 2, "force");
+    bool flag = jass_checkboolean(j, 3);
+    uint32_t *exposed;
+    if (!whichPlayer || !force || PLAYER_NUM(whichPlayer) >= MAX_PLAYERS) return 0;
+    exposed = &level.exposed[PLAYER_NUM(whichPlayer)];
+    *exposed = flag ? *exposed | *force : *exposed & ~*force;
+    return 0;
 }
 uint32_t GetPlayerStructureCount(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");

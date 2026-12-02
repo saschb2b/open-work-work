@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Melee games no longer threaten to reveal you from the first second.** Every skirmish and LAN game showed a
+  `CRIPPLE_TIMER_HUMAN` countdown and a `CRIPPLE_WARNING_HUMAN` line at the start, although you had a Town Hall.
+  The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
+  Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
+  your enemies see what your units see until you build a new one.
 - **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
   their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
   started. Saves now keep them; saves from earlier versions no longer load.

@@ -3010,6 +3010,9 @@ struct level_locals {
     quest_t quests[MAX_QUESTS];
     /* Directional [source][other] PLAYERALLIANCE bits (G_SetPlayerAlliance); saved in level_fields. */
     uint16_t alliances[MAX_PLAYERS][MAX_PLAYERS];
+    /* CripplePlayer (melee reveal): bit v of exposed[p] lends player p's unit sight to player v. Saved;
+     * read by G_FowUpdate. */
+    uint32_t exposed[MAX_PLAYERS];
     fowGrid_t fow;
     blightGrid_t blight;
     cineFilter_t cinefilter;
@@ -3732,6 +3735,7 @@ bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
 #endif
 cstring_t GetClassName(uint32_t);
+uint32_t G_UnitIdByName(cstring_t name); /* UnitUI.slk "name" ("townhall"), or a rawcode string; 0 if neither */
 cstring_t G_StringForLevel(cstring_t text, uint32_t level);
 bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *value); /* Reforged ability level field */ /* 1-based entry of a per-level profile list; 0: all */
 
