@@ -542,3 +542,7 @@ matrix rather than holding a branch back for a local full run; read the failing 
 - 2026-12-01: Fork of OpenRealm, renamed **Open Work Work**; **Warcraft III only** (World of Warcraft and StarCraft II
   removed); **independent** of upstream (upstream fixes are ported by hand when wanted, not merged); **dev + pull
   requests**, with releases fast-forwarding `main`. The executable keeps its name `openwarcraft3` for now.
+- 2026-12-02: Open Work Work gets **its own map editor** ([docs/editor.md](docs/editor.md)), started from **one
+  launcher** that grows out of the first-run setup and shows at every start with Play and Editor side by side;
+  updates live in the launcher only; the editor is a module (`libeditor`) built with **Nuklear** and ships from
+  its version 1.
