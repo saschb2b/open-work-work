@@ -39,6 +39,52 @@ PATH="$PWD/build/lib:/mingw64/bin:$PATH" APPDATA=/tmp/oww-appdata build/bin/open
   +set vid_fullscreen 0 +set com_cmdfile /tmp/oww-appdata/cmd                # then: echo screenshot > ...cmd
 ```
 
+Make recognises Windows by the `OS=Windows_NT` environment variable, which
+every Windows process inherits. A launcher that starts bash with a cleared
+environment (for example `env.exe` from another shell) loses it; make then
+treats the machine as an unknown Unix, names the library `build/lib/libshared`
+without `.dll`, and the link fails with `undefined reference to 'WinMain'`.
+Pass `OS=Windows_NT` to make in that case.
+
+## Tests on Windows
+
+`make test-windows` runs the suites that build with the Windows CI flags and
+pass on Windows: `test-core`, `test-commands`, `test-mpq-compression`,
+`test-sound`, `test-mdx-texture` and `test-ui-canvas`. The
+`windows` job in [ci.yml](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) runs
+`make BUILD=release FFMPEG=1 WERROR=1 test-windows` after the release build
+(MSYS2 MINGW64, the packages listed in that job) and uploads
+`build/tests/junit/` as `junit-windows` when a suite fails. Any single suite
+works the same way, e.g. `make test-commands`.
+
+Windows has no RPATH, so the Makefile puts `build/lib` (`LIB_DIR`) first on
+`PATH` for every recipe. Test binaries, fixture tools such as `mpqtool.exe`,
+and `make run` find `libshared.dll` and the other engine DLLs without copying
+them. A test binary started by hand needs the same:
+`PATH="$PWD/build/lib:$PATH" build/bin/test_commands.exe`.
+
+Tests run in source order, as on Linux. MinGW calls a module's constructors in
+reverse, so `Test_Register` (`shared/test.c`) undoes that per module; see
+[Test Framework](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md#test-framework).
+
+The rest of `make test` does not pass on Windows yet (checked on MINGW64,
+GCC 16):
+
+| Suite | What stops it |
+|---|---|
+| `test-mdx-ui`, `test-renderer-view`, `test-gl-shader` | The tests `#define glDisable`, `glCreateShader` and other GL names for their mocks; libepoxy already defines them as macros, so the redefinition warns and `WERROR=1` fails (all three pass without it) |
+| `test-mapsite`, `test-update` | `mkdir(path, mode)`: MinGW's `mkdir` takes one argument |
+| `test-server-net` | includes `arpa/inet.h` |
+| `test-music-mp3`, `test-mdx-geoset`, `test-renderer-font`, `test-renderer-frame` | link with `--gc-sections` and rely on ELF dropping unused functions; on PE their undefined references stay |
+| `test-renderer-model` | `r_war3map.c`'s GL 1.x calls (`glEnable`, `glBlendFunc`) have no declaration in the test build |
+| `test-menu` | `menu_fdf.map_list_double_click_matches_the_entry` crashes (exit 127), also run alone; `BUILD=release WERROR=1` also stops on a `-Wformat-truncation` in `test_menu_fdf.c` |
+| `test-wc3-engine` | crashes (exit 127), e.g. `wc3_api.event_registry_indexes_reuse_slots_and_rebuild_from_live_handlers` run alone; `BUILD=release WERROR=1` also stops on `-Wstringop-truncation` in `t_api.c` |
+| `test-client-camera`, `test-wc3-map-launch` | pass in a debug build, but need `libgame-wc3-test.dll`, which hits the `t_api.c` warning above under the CI flags |
+| `test-windows-bundle`, `test-eos-release`, `test-linux-media-release`, `test-wc3-iso-import`, `test-render-harness` | Python and shell helpers that fail on Windows; not investigated |
+
+The Python source audits (`test-menu-boundary`, `test-game-abi-boundary`, and
+the like) read the same files on any platform and run in the Linux job.
+
 ## What a runnable Windows folder must contain
 
 A clean Windows install has no MSYS2, and Windows resolves DLLs from the
