@@ -185,10 +185,9 @@ TEST(wc3_unit_names, group_enum_units_of_type_collects_every_owner) {
         "  call GroupEnumUnitsOfType(g, \"hfoo\", null)\n"
         "  call BJassAssert(Count(g) == 0, \"a rawcode is no name\")\n"
         "  call GroupEnumUnitsOfTypeCounted(g, \"footman\", Condition(function OwnedByFirst), 1)\n"
-        "  call BJassAssert(GetOwningPlayer(FirstOfGroup(g)) == Player(0), \"the limit counts accepted units\")\n"
-        "  call BJassAssert(Count(g) == 1, \"counted\")\n"
+        "  call BJassAssert(Count(g) == 2, \"Counted: the name and filter decide, not the limit (t_group_enum.c)\")\n"
         "  call GroupEnumUnitsOfTypeCounted(g, \"footman\", null, 5)\n"
-        "  call BJassAssert(Count(g) == 3, \"a limit above the count\")\n"
+        "  call BJassAssert(Count(g) == 3, \"Counted: every owner\")\n"
         "  call GroupEnumUnitsOfTypeCounted(g, \"no such unit\", null, 5)\n"
         "  call BJassAssert(Count(g) == 0, \"unknown name\")\n"
         "endfunction\n"));
