@@ -56,12 +56,16 @@ is always the newest release's. That address is GitHub's download redirect, not 
   "notes": "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0",
   "files": {
     "linux-x86_64": { "name": "open-work-work-linux-x86_64.tar.gz", "size": 61234567, "sha256": "..." },
+    "linux-x86_64-appimage": { "name": "Open-Work-Work-x86_64.AppImage", "size": 65000000, "sha256": "..." },
     "windows-x64": { "name": "open-work-work-windows-x64.zip", "size": 70000000, "sha256": "..." }
   }
 }
 ```
 
-The keys under `files` are `UPD_PLATFORM` in `common/update.h`; the Steam Deck runs the Linux file. `protocol` is
+The keys under `files` are `UPD_PLATFORM` and `UPD_PLATFORM_APPIMAGE` in `common/update.h`, picked by
+`UPD_PlatformKey`: a copy run from the AppImage asks for the AppImage, every other copy for its platform's archive (a
+copy installed by `Open-Work-Work-Setup.exe` too: the installer is no update). Old copies ignore keys they do not
+know, so a new key costs them nothing. `protocol` is
 `BZ_PROTOCOL_VERSION` from `common/net.h` at the tag. update.json holds no address: the game builds
 `https://github.com/saschb2b/open-work-work/releases/download/<tag>/<name>` itself and refuses a name that is more
 than one plain path segment. The cached copy lives in the install's `.oww-update/update.json` and answers later
@@ -97,11 +101,30 @@ starts for an hour.
    `execv`, so the process stays the same and Steam's Game Mode keeps the game; on Windows with `CreateProcessW`.
    The root is found once at the start: after the move, the system names the moved-aside file as the running one.
 
-The install's root is the folder above `bin/` on Linux and the executable's folder on Windows (`CL_UpdateRoot`).
+The install's root is the folder above `bin/` on Linux and the executable's folder on Windows (`CL_UpdateRoot`);
+the installer puts it at `%LOCALAPPDATA%\Programs\Open Work Work`, which needs no administrator to write, and its
+`uninstall.exe` stays there through every update.
 Only files the release has are replaced; nothing is deleted. Warcraft III's archives (a Windows copy may sit in the
 Warcraft III folder), maps, and the player's `config.cfg`, saves and downloaded maps in `~/.local/share/warcraft-3/`
 or `%APPDATA%\warcraft-3\` are never written. A copy with no writable home keeps its settings in
 `share/warcraft-3/`, which a release replaces, so such a copy does not update itself.
+
+### An AppImage
+
+Run from `Open-Work-Work-x86_64.AppImage`, the game's root is the AppImage's read-only mount, so it updates the file
+itself. `CL_UpdateAppImage` reads the AppImage runtime's `APPIMAGE` (the file) and `APPDIR` (its mount), and counts
+only when the executable lies in that mount, so a game started from another AppImage's shell is not taken for one.
+Such a copy:
+
+- asks update.json for `linux-x86_64-appimage`, and keeps no cached update.json (its mount is read-only, its
+  folder the player's);
+- can update when the AppImage's folder is writable (`~/Applications`, `~/Downloads`, the Deck's home); otherwise
+  the box names the releases page;
+- downloads to `<AppImage>.part` beside it, checks size and SHA-256, and `UPD_ReplaceFile` makes it executable and
+  renames it over the AppImage: one step, so a failure leaves the old file whole. The running game keeps the old
+  file open and goes on;
+- stages nothing, so the next start has nothing to apply. **Restart now** `execv`s the AppImage again, and the
+  runtime mounts the new one.
 
 ### HTTPS
 
@@ -145,7 +168,7 @@ tar --format=ustar -czf /tmp/oww/feed/open-work-work-linux-x86_64.tar.gz -C /tmp
 echo placeholder > /tmp/oww/feed/open-work-work-windows-x64.zip
 python3 tools/update_manifest.py v0.0.2 /tmp/oww/feed > /tmp/oww/feed/update.json
 make -j FFMPEG=1 OWW_VERSION=0.0.1 build                # the installed copy: pack it the same way into /tmp/oww/install
-OWW_UPDATE_FEED=/tmp/oww/feed OPENREALM_UI_TEST=1 XDG_DATA_HOME=/tmp/oww/home \
+OWW_UPDATE_FEED=/tmp/oww/feed OWW_UI_TEST=1 XDG_DATA_HOME=/tmp/oww/home \
   /tmp/oww/install/bin/openwarcraft3 -data "$(cat .wc3data)" +set com_cmdfile /tmp/oww/cmd +menu_main
 ```
 

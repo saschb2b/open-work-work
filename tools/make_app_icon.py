@@ -3,9 +3,10 @@
 web icon's navy (port/web/site/icons), in a rounded square.
 
 Writes dist-scripts/windows/open-work-work.ico, which windres embeds in openwarcraft3.exe (SDL2 takes the window
-and taskbar icon from it). Run by hand after the logo changes; needs Pillow (pip install pillow).
+and taskbar icon from it), and dist-scripts/linux/open-work-work.png, the AppImage's icon. Run by hand after the logo
+changes and commit both; needs Pillow (pip install pillow).
 
-    python3 tools/make_app_icon.py [--png preview.png]
+    python3 tools/make_app_icon.py
 """
 import argparse
 from pathlib import Path
@@ -15,6 +16,7 @@ from PIL import Image, ImageChops, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 LOGO = ROOT / "docs/images/openrealm.png"
 ICO = ROOT / "dist-scripts/windows/open-work-work.ico"
+PNG = ROOT / "dist-scripts/linux/open-work-work.png"
 NAVY, WHITE = (11, 18, 32), (255, 255, 255)
 EMBLEM = (386, 8, 1146, 628)  # logo pixels: compass points left/right/top, down to the top of the lettering
 CANVAS = 800                  # square the emblem sits in before scaling; leaves a small navy margin
@@ -39,14 +41,11 @@ def make_icon():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--png", type=Path, help="also write the 256-pixel icon as a PNG preview")
-    args = parser.parse_args()
+    argparse.ArgumentParser(description=__doc__.splitlines()[0]).parse_args()
     icon = make_icon()
     icon.save(ICO, sizes=[(s, s) for s in SIZES])
-    if args.png:
-        icon.save(args.png)
-    print(f"wrote {ICO.relative_to(ROOT)}")
+    icon.save(PNG, optimize=True)
+    print(f"wrote {ICO.relative_to(ROOT)} and {PNG.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

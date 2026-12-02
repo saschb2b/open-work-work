@@ -3,6 +3,7 @@
 # bakes it into an image, so a local container build matches CI.
 build-essential
 ca-certificates
+curl
 git
 libavcodec-dev
 libavformat-dev
@@ -17,4 +18,5 @@ libswscale-dev
 patchelf
 pkg-config
 python3
+squashfs-tools
 zlib1g-dev
