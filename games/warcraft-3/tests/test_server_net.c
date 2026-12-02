@@ -490,6 +490,30 @@ TEST(server_net, unit_ack_uses_game_player_identity_after_campaign_begin) {
     T_NULL(SV_ClientForEntityRecipient(&test_edicts[5]));
 }
 
+/* A sound tied to an entity carries the entity's whole number and its channel. Packed together into one short, the
+ * number lost every bit above 8191, so on a map with that many entities (Elder Siege Defense places 16,149 doodads
+ * before its first unit) units sounded from another entity's place. */
+TEST(server_net, entity_sound_carries_every_entity_number) {
+    static uint32_t const numbers[] = { 5, 8191, 8192, 16149, MAX_CLIENT_ENTITIES - 1 };
+    sizeBuf_t *msg = &svs.clients[0].netchan.message;
+
+    reset_server_state(1);
+    svs.num_clients = 1;
+    svs.clients[0].state = cs_spawned;
+    SZ_Init(msg, svs.clients[0].netchan.message_buf, MAX_MSGLEN);
+    FOR_LOOP(i, sizeof(numbers) / sizeof(*numbers)) {
+        SZ_Clear(msg);
+        SV_StartSound(NULL, &test_edicts[numbers[i]], CHAN_WEAPON, 118, DEFAULT_SOUND_PACKET_VOLUME, DEFAULT_SOUND_PACKET_ATTENUATION, 0);
+        msg->readcount = 0;
+        T_EQ(MSG_ReadByte(msg), svc_sound);
+        T_EQ(MSG_ReadByte(msg), SND_ENT);
+        T_EQ(MSG_ReadShort(msg), 118);
+        T_EQ((uint16_t)MSG_ReadShort(msg), numbers[i]);
+        T_EQ(MSG_ReadByte(msg), CHAN_WEAPON);
+        T_EQ(msg->readcount, msg->cursize);
+    }
+}
+
 TEST(server_net, edict_recipient_rejects_unowned_edict) {
     client_t *client;
     uint8_t data[16];
