@@ -66,6 +66,39 @@ typedef struct {
     char why_not[96];
 } menuUpdate_t;
 
+/* One map of the map browser's list (client/cl_mapsite.c, docs/map-browser.md): the site's row, its own page once
+ * fetched (detailed), and whether this exact file is on disk. */
+typedef struct {
+    uint32_t id;          /* the site's map id */
+    uint32_t players, downloads;
+    uint32_t width, height; /* playable area in cells; 0 until detailed */
+    char tileset;         /* war3map.w3i's tileset letter; 0 until detailed */
+    bool detailed;        /* the map's own page was read: version, tileset, description */
+    bool newer;           /* the site has a newer version of this map */
+    bool on_disk;         /* this map and version is on disk at path */
+    bool too_big;         /* larger than a LAN game can send (BZ_MAPXFER_MAX_SIZE): not downloaded */
+    char name[128], author[64], file[128], size[24], category[48], date[24];
+    char version[32], suggested[48];
+    char desc[512];
+    char path[MAX_PATHLEN]; /* "Maps\epicwar\<folder>\<file>" or wherever the same file already was */
+    char preview[MAX_PATHLEN]; /* the site's preview picture once decoded: cache\mapsite\<id>.tga */
+} menuMapSiteRow_t;
+
+/* The map browser's state. Actions are console commands (mapsite_search, mapsite_more, mapsite_select,
+ * mapsite_get), so scripts drive it as the screen does. */
+typedef struct {
+    uint32_t serial;      /* changes whenever a row or the state changes: the screen rebuilds then */
+    uint32_t count;       /* rows loaded */
+    uint32_t page, pages; /* pages loaded, and how many the site has for the search */
+    bool available;       /* this system can reach the site (libcurl on Linux) */
+    bool busy;            /* a search page is on its way */
+    uint32_t getting;     /* the id being downloaded, 0 for none */
+    uint32_t percent;     /* of that download */
+    uint32_t stored;      /* the id last stored or found on disk: the screen offers to use it */
+    char query[64];
+    char status[160];     /* what happened last, for the info line */
+} menuMapSite_t;
+
 /* Callbacks provided by the client to the menu library.
  * The UI imports file I/O, memory allocation, and command forwarding. */
 typedef struct {
@@ -137,6 +170,8 @@ typedef struct {
     bool (*PlayMovie)(cstring_t path);
     void (*SavePath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve a game-owned save below the user save directory. */
     void (*UpdateStatus)(menuUpdate_t *out); /* The game's own updates, for the main menu's box. */
+    void (*MapSiteStatus)(menuMapSite_t *out);                 /* The map browser (docs/map-browser.md). */
+    bool (*MapSiteRow)(uint32_t index, menuMapSiteRow_t *out); /* One of its rows; false past the end. */
 } menuImport_t;
 
 /* Function table exported by the menu library to the client. */

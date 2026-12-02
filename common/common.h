@@ -125,6 +125,7 @@ struct m2Model_s;
 typedef void (*xcommand_t)(void);
 typedef void (*cmdListFunc_t)(cstring_t name, void *userData);
 typedef void (*fsMapListFunc_t)(cstring_t path, void *userData);
+typedef void (*fsDiskEntryFunc_t)(cstring_t name, cstring_t path, bool isDirectory, bool isFile, void *userData);
 
 typedef enum {
     FS_MAP_RESOLVE_OK,
@@ -258,6 +259,8 @@ uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
 bool FS_WriteUserMap(cstring_t path, void const *data, uint32_t size);
+void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData);
+uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max);
 fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size);
 /* Register one generic archive manifest that exposes map basenames below a virtual path. */
 void FS_RegisterArchiveMapSource(cstring_t archive, cstring_t manifest,

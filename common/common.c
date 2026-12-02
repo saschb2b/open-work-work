@@ -127,7 +127,6 @@ static bool FS_PathHasExtension(cstring_t filename, cstring_t extension);
 static bool FS_IsMapPath(cstring_t filename);
 static bool FS_MapListHas(PATHSTR *maps, uint32_t count, cstring_t path);
 
-typedef void (*fsDiskEntryFunc_t)(cstring_t name, cstring_t path, bool isDirectory, bool isFile, void *userData);
 
 static void FS_NormalizePath(cstring_t in, string_t out, uint32_t out_size) {
     uint32_t i;
@@ -678,7 +677,9 @@ static void FS_MakeDiskPath(cstring_t root, cstring_t filename, string_t out, ui
     }
 }
 
-static void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData) {
+/* Each entry of one folder on disk, not below it. Also the map browser's duplicate check (client/cl_mapsite.c),
+ * which walks the Maps folders on its own thread: nothing here touches the file system's state. */
+void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData) {
     if (!dirname || !*dirname || !func) {
         return;
     }
@@ -1470,6 +1471,14 @@ bool FS_FindClose(handle_t handle) {
     }
     filelock = false;
     return true;
+}
+
+/* The folders loose files are read from (data folders, then <home>), into out; returns how many. */
+uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max) {
+    uint32_t n = 0;
+    FOR_LOOP(i, MAX_GAME_DIRS)
+        if (gameDirs[i][0] && n < max) strlcpy(out[n++], gameDirs[i], sizeof(PATHSTR));
+    return n;
 }
 
 /* The user's Maps folder (<home>/Maps, with Maps/Download for maps received from a LAN host) is searched after the
