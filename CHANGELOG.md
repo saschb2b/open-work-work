@@ -25,6 +25,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
   Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
   and a four-letter code is no longer taken for a name.
+- **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
+  Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
+  maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
+  every machine (network protocol 30).
 
 ## 0.1.0 (2026-12-02)
 
