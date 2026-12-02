@@ -1,0 +1,594 @@
+/*
+ * test_launcher.c — the launcher every start shows (client/cl_launcher.c, docs/first-run-setup.md), run through its
+ * real entry point CL_Launcher. A test's step pushes clicks, keys and controller buttons into SDL's own event queue
+ * between frames, as a player's hand would (dropped folders: LT_Drop); the renderer is a stand-in that remembers each
+ * frame's texts and where they were drawn; update.json comes from a local feed (OWW_UPDATE_FEED), as in
+ * docs/updates.md.
+ * The installs are made-up folders (test_wc3data_install).
+ */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#ifdef _WIN32
+#include <direct.h>
+#define lt_mkdir(path) _mkdir(path)
+#define lt_setenv(name, value) _putenv_s(name, value) /* the C runtime's copy, which getenv reads */
+#else
+#include <sys/stat.h>
+#define lt_mkdir(path) mkdir(path, 0755)
+#define lt_setenv(name, value) setenv(name, value, 1)
+#endif
+
+#include "client.h"
+#include "client/cl_http.h"
+#include "client/cl_launcher.h"
+#include "test.h"
+
+#define LT_WINDOW_W 1280 // pixels; the stand-in's window, 16:9 like most screens
+#define LT_WINDOW_H 720 // pixels
+#define LT_MAX_FRAMES 900 // launcher frames (16 ms each) before a test closes the window itself: a stuck step fails
+#define LT_MAX_TEXTS 192 // texts the stand-in keeps from one frame; the page draws about 70 with their shadows
+#define LT_CHAR_W 0.0062f // FDF units per character in the stand-in's measure, about the launcher's body font
+#define LT_LINE_H 0.015f // FDF units per line in the stand-in's measure
+
+void test_commands_setup(void);
+void test_wc3data_install(cstring_t dir, bool tft);
+
+/* One text of the last frame, in FDF units (the launcher's own coordinates). */
+typedef struct {
+    char text[192];
+    rect_t rect;
+    color32_t color;
+} ltText_t;
+
+/* A test's script: called once a launcher frame, before that frame is drawn, so it sees the frame before. */
+typedef void (*ltStep_t)(void);
+
+/* What the stand-ins saw during one test. */
+static struct {
+    ltText_t texts[LT_MAX_TEXTS];
+    uint32_t num_texts;
+    uint32_t frames;         /* launcher frames so far */
+    uint32_t stage;          /* the step's progress */
+    uint32_t renderer_inits; /* CL_InitRenderer calls: the launcher showed */
+    uint32_t load_assets;
+    uint32_t window_sets;
+    size2_t window;          /* the last re.SetWindowSize */
+    bool timed_out;
+    ltStep_t step;
+    char url[256];           /* the last page Sys_OpenURL opened */
+    char feed[MAX_PATHLEN];
+} lt;
+
+static char lt_font, lt_texture;
+refExport_t re; /* client/cl_main.c's in the game; here the stand-in below */
+
+/* ------------------------------------------------------------------------------------------------ stand-ins */
+
+static font_t *LT_LoadFont(cstring_t name, uint32_t size) { return (void)name, (void)size, (font_t *)&lt_font; }
+static texture_t *LT_LoadTexture(cstring_t name) { return (void)name, (texture_t *)&lt_texture; }
+static model_t *LT_LoadModel(cstring_t name) { return (void)name, NULL; }
+static size2_t LT_GetWindowSize(void) { return (size2_t){ LT_WINDOW_W, LT_WINDOW_H }; }
+static void LT_SetUIScene(rect_t const *scene) { (void)scene; }
+static void LT_DrawFill(rect_t const *rect, color32_t color) { (void)rect, (void)color; }
+static void LT_DrawImageEx(drawImage_t const *image) { (void)image; }
+static void LT_DrawBackdrop(drawBackdrop_t const *backdrop) { (void)backdrop; }
+static void LT_RenderFrame(viewDef_t const *view) { (void)view; }
+static bool LT_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEntity_t *entity) {
+    return (void)model, (void)anim, (void)entity, false;
+}
+static void LT_BeginFrame(void) { lt.num_texts = 0; }
+static void LT_EndFrame(void) { lt.frames++; }
+static void LT_Screenshot(void) {}
+static void LT_WindowChanged(void) {}
+static void LT_SetWindowSize(uint32_t w, uint32_t h) { lt.window = (size2_t){ w, h }, lt.window_sets++; }
+static void LT_LoadAssets(void) { lt.load_assets++; }
+
+/* Text LT_CHAR_W per character and LT_LINE_H per line, wrapped where the launcher asks for it. */
+static vec2_t LT_GetTextSize(drawText_t const *d) {
+    float const k = look.k, w = (float)strlen(d->text) * LT_CHAR_W * k;
+    bool const wrap = (d->flags & DRAW_WORD_WRAP) && d->textWidth > 0;
+    return (vec2_t){ wrap ? MIN(w, d->textWidth) : w, (wrap ? MAX(1.0f, ceilf(w / d->textWidth)) : 1) * LT_LINE_H * k };
+}
+
+static void LT_DrawText(drawText_t const *d) {
+    ltText_t *t = lt.num_texts < LT_MAX_TEXTS ? &lt.texts[lt.num_texts++] : NULL;
+    if (!t) return;
+    snprintf(t->text, sizeof(t->text), "%s", d->text);
+    t->rect = (rect_t){ d->rect.x / look.k, d->rect.y / look.k, d->rect.w / look.k, d->rect.h / look.k };
+    t->color = d->color;
+}
+
+void CL_InitRenderer(void) { lt.renderer_inits++; }
+void CON_printf(cstring_t fmt, ...) { (void)fmt; }
+bool HTTP_Available(void) { return false; }
+bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
+    return (void)url, (void)req, snprintf(err, errsz, "no network in tests"), false;
+}
+void Sys_OpenURL(cstring_t url) { snprintf(lt.url, sizeof(lt.url), "%s", url); }
+
+/* common/main.c's com_cmdfile, once a launcher frame: here the test's step. */
+void Com_RunCommandFile(void) {
+    if (lt.frames < LT_MAX_FRAMES) {
+        if (lt.step) lt.step();
+        return;
+    }
+    lt.timed_out = true;
+    SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
+}
+
+/* ------------------------------------------------------------------------------------------------ the hand */
+
+static ltText_t const *LT_Find(cstring_t text) {
+    for (uint32_t i = lt.num_texts; i-- > 0;)
+        if (!strcmp(lt.texts[i].text, text)) return &lt.texts[i];
+    return NULL;
+}
+
+static bool LT_DrawnPart(cstring_t part) {
+    for (uint32_t i = 0; i < lt.num_texts; i++)
+        if (strstr(lt.texts[i].text, part)) return true;
+    return false;
+}
+
+/* The chooser is open: its title is "Select Warcraft III", or "Warcraft III Not Found" on a machine without an
+ * install (CI's), since its search also looks at the machine's own folders. */
+static bool LT_Chooser(void) { return LT_DrawnPart("Select Warcraft III") || LT_DrawnPart("Warcraft III Not Found"); }
+
+static bool LT_Off(cstring_t label) {
+    ltText_t const *t = LT_Find(label);
+    return t && !memcmp(&t->color, &SETUP_OFF, sizeof(color32_t));
+}
+
+/* A left click on the middle of the control whose label is text, through SDL's queue in window pixels. */
+static bool LT_Click(cstring_t label) {
+    ltText_t const *t = LT_Find(label);
+    if (!t) return false;
+    int const x = (int)((t->rect.x + t->rect.w / 2) / look.px), y = (int)((t->rect.y + LT_LINE_H / 2) / look.px);
+    SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } });
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
+                                            .state = SDL_PRESSED, .x = x, .y = y } });
+    return true;
+}
+
+static void LT_Key(SDL_Keycode sym) {
+    SDL_PushEvent(&(SDL_Event){ .key = { .type = SDL_KEYDOWN, .state = SDL_PRESSED, .keysym = { .sym = sym } } });
+}
+
+static void LT_Pad(SDL_GameControllerButton button) {
+    SDL_PushEvent(&(SDL_Event){ .cbutton = { .type = SDL_CONTROLLERBUTTONDOWN, .button = (uint8_t)button,
+                                             .state = SDL_PRESSED } });
+}
+
+/* A folder dropped on the window, handed to the launcher's event handler as SDL_PollEvent hands it one. Not through
+ * SDL's queue: sdl2-compat (SDL2 2.32.50 and later on SDL3, MSYS2's SDL2) crashed in SDL_PollEvent on an
+ * SDL_DROPFILE that SDL_PushEvent queued; drops the system makes are not affected. */
+static void LT_Drop(cstring_t path) {
+    CL_LauncherEvent(&(SDL_Event){ .drop = { .type = SDL_DROPFILE, .file = SDL_strdup(path) } });
+}
+
+/* update.json in the feed: a release, its title and two entries. */
+static void LT_Feed(cstring_t tag, cstring_t title) {
+    char path[MAX_PATHLEN + 16];
+    FILE *f;
+    snprintf(path, sizeof(path), "%s/update.json", lt.feed);
+    if (!(f = fopen(path, "wb"))) return;
+    fprintf(f, "{\"version\":\"%s\",\"tag\":\"%s\",\"protocol\":1,\"title\":\"%s\",\"entries\":[\"First entry\","
+               "\"Second entry\"],\"files\":{}}", tag + 1, tag, title);
+    fclose(f);
+}
+
+static void LT_Install(cstring_t name, bool tft, string_t out) {
+    snprintf(out, MAX_PATHLEN, "%s", Test_TempPath(name));
+    test_wc3data_install(out, tft);
+}
+
+/* A fresh launcher test: the stand-in renderer, the feed the updater reads at its first start, and the defaults. */
+static void LT_Begin(ltStep_t step) {
+    static bool started;
+    test_commands_setup();
+    if (!started) {
+        snprintf(lt.feed, sizeof(lt.feed), "%s", Test_TempPath("launcher-feed"));
+        lt_mkdir(lt.feed);
+        LT_Feed("v0.2.0", "One file to start");
+        lt_setenv("OWW_UPDATE_FEED", lt.feed);
+        T_ASSERT(!SDL_InitSubSystem(SDL_INIT_EVENTS));
+        started = true;
+    }
+    re = (refExport_t){ .LoadFont = LT_LoadFont, .LoadTexture = LT_LoadTexture, .LoadModel = LT_LoadModel,
+                        .GetWindowSize = LT_GetWindowSize, .SetUIScene = LT_SetUIScene, .DrawFill = LT_DrawFill,
+                        .DrawImageEx = LT_DrawImageEx, .DrawBackdrop = LT_DrawBackdrop,
+                        .RenderFrame = LT_RenderFrame, .SetEntityAnimFrame = LT_SetEntityAnimFrame,
+                        .BeginFrame = LT_BeginFrame, .EndFrame = LT_EndFrame, .Screenshot = LT_Screenshot,
+                        .WindowChanged = LT_WindowChanged, .SetWindowSize = LT_SetWindowSize,
+                        .LoadAssets = LT_LoadAssets, .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
+    lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.load_assets = lt.window_sets = 0;
+    lt.timed_out = false, lt.step = step, lt.url[0] = '\0';
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    Cvar_Set("cl_launcher", "1");
+    Cvar_Set("cl_launcher_expansion", "1");
+    Cvar_Set("dedicated", "0");
+    Cvar_Set("fs_expansion", "0");
+    Cvar_Set("data", "");
+}
+
+static launchResult_t LT_Run(int argc, cstring_t *argv) {
+    launchResult_t const result = CL_Launcher(argc, argv);
+    T_ASSERT(!lt.timed_out);
+    lt.step = NULL;
+    return result;
+}
+
+static cstring_t const lt_plain[] = { "openwarcraft3" };
+
+/* ------------------------------------------------------------------------------------------------ tests */
+
+/* -play, +map, +menu_*, -connect and -data start the game at once, as does "Start the game directly"; without -tft,
+ * -roc or -data the edition is the one the launcher remembers. A dedicated server never shows it. */
+TEST(launcher, direct_starts_go_past_it) {
+    PATHSTR dir;
+    LT_Begin(NULL);
+    LT_Install("launcher-direct", true, dir);
+    cstring_t const map[] = { "openwarcraft3", "+map", "Maps/(2)Rivercross.w3m" };
+    cstring_t const play[] = { "openwarcraft3", "-play" };
+    cstring_t const menu[] = { "openwarcraft3", "+menu_options" };
+    cstring_t const join[] = { "openwarcraft3", "-connect", "192.168.0.2" };
+    cstring_t const roc[] = { "openwarcraft3", "-roc", "-play" };
+    cstring_t const data[] = { "openwarcraft3", "-data", dir };
+    struct { cstring_t const *argv; int argc; cstring_t expansion; } const starts[] = {
+        { map, 3, "1" },
+        { play, 2, "1" },
+        { menu, 2, "1" },
+        { join, 3, "1" },
+        { roc, 3, "0" },  /* -roc was the start's own choice */
+        { data, 3, "0" }, /* a -data start keeps Reign of Chaos, as before the launcher */
+    };
+    FOR_LOOP(i, sizeof(starts) / sizeof(*starts)) {
+        Cvar_Set("data", dir);
+        Cvar_Set("fs_expansion", "0");
+        T_EQ(LT_Run(starts[i].argc, (cstring_t *)starts[i].argv), LAUNCH_PLAY);
+        T_STREQ(Cvar_String("fs_expansion", ""), starts[i].expansion);
+    }
+    T_EQ(lt.renderer_inits, 0u);
+    T_ASSERT(CL_LauncherDirectArg("+menu_single_player_campaign"));
+    T_ASSERT(CL_LauncherDirectArg("-data=D:/Warcraft III"));
+    T_ASSERT(!CL_LauncherDirectArg("-tft") && !CL_LauncherDirectArg("+set") && !CL_LauncherDirectArg("+menu"));
+
+    Cvar_Set("cl_launcher", "0"); /* Start the game directly */
+    Cvar_Set("cl_launcher_expansion", "0");
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_STREQ(Cvar_String("fs_expansion", ""), "0");
+    T_EQ(lt.renderer_inits, 0u);
+
+    Cvar_Set("data", "");
+    Cvar_Set("dedicated", "1");
+    T_EQ(LT_Run(3, (cstring_t *)map), LAUNCH_PLAY);
+    T_EQ(lt.renderer_inits, 0u);
+    Cvar_Set("dedicated", "0");
+    Cvar_Set("cl_launcher", "1");
+}
+
+/* A start with a map but no usable folder still needs one: the chooser opens and says why; its Quit (controller B,
+ * with no install to go back to) quits. */
+static void LT_StepMovedFolder(void) {
+    if (lt.stage == 0 && LT_DrawnPart("are no longer in")) {
+        T_ASSERT(LT_Chooser());
+        LT_Pad(SDL_CONTROLLER_BUTTON_B);
+        lt.stage++;
+    }
+}
+
+TEST(launcher, a_moved_folder_opens_the_chooser) {
+    cstring_t const map[] = { "openwarcraft3", "+map", "Maps/(2)Rivercross.w3m" };
+    LT_Begin(LT_StepMovedFolder);
+    Cvar_Set("data", Test_TempPath("launcher-no-such-folder"));
+    T_EQ(LT_Run(3, (cstring_t *)map), LAUNCH_QUIT);
+    T_EQ(lt.stage, 1u);
+    T_EQ(lt.renderer_inits, 1u);
+}
+
+/* Mouse: Reign of Chaos, then Play. */
+static void LT_StepMouse(void) {
+    if (lt.stage == 0 && LT_Click("Reign of Chaos")) lt.stage++;
+    else if (lt.stage == 1 && LT_Click("Play")) lt.stage++;
+}
+
+/* The window closed while the chooser is open (-setup): the next launcher shows its page, which takes the mouse. */
+static void LT_StepCloseWindow(void) {
+    if (lt.stage == 0 && LT_Chooser()) SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT }), lt.stage++;
+}
+
+TEST(launcher, closing_the_window_closes_the_chooser) {
+    PATHSTR dir;
+    cstring_t const setup[] = { "openwarcraft3", "-setup" };
+    LT_Begin(LT_StepCloseWindow);
+    LT_Install("launcher-closed", true, dir);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(2, (cstring_t *)setup), LAUNCH_QUIT);
+    T_EQ(lt.stage, 1u);
+    LT_Begin(LT_StepMouse);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(lt.stage, 2u);
+}
+
+/* Keyboard from Play's focus: up to Reign of Chaos, right to The Frozen Throne, Enter; down lands on Play (Editor is
+ * not there without its module), Enter. */
+static void LT_StepKeys(void) {
+    if (lt.stage != 0 || !LT_Find("Play")) return;
+    T_ASSERT(!LT_Find("Editor"));
+    LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_RETURN), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+    lt.stage++;
+}
+
+TEST(launcher, plays_the_edition_chosen_on_it) {
+    PATHSTR dir;
+    LT_Begin(LT_StepMouse);
+    LT_Install("launcher-edition", true, dir);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(lt.stage, 2u);
+    T_EQ(lt.renderer_inits, 1u);
+    T_STREQ(Cvar_String("data", ""), dir);
+    T_STREQ(Cvar_String("fs_expansion", ""), "0");
+    T_STREQ(Cvar_String("cl_launcher_expansion", ""), "0"); /* remembered */
+    CL_LauncherMounted();
+    T_EQ(lt.load_assets, 1u); /* the renderer's start-up assets again, now that the data is mounted */
+
+    LT_Begin(LT_StepKeys);
+    Cvar_Set("data", dir);
+    Cvar_Set("cl_launcher_expansion", "0");
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(lt.stage, 1u);
+    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+    T_STREQ(Cvar_String("cl_launcher_expansion", ""), "1");
+}
+
+/* The first start: no folder yet, so the chooser is open; a folder dropped on the window is taken, the page shows it,
+ * and the controller's Start plays it. */
+static char lt_drop[MAX_PATHLEN];
+static void LT_StepFirstStart(void) {
+    if (lt.stage == 0 && LT_Chooser()) LT_Drop(lt_drop), lt.stage++;
+    else if (lt.stage == 1 && LT_Find("Reign of Chaos + The Frozen Throne") && !LT_Chooser())
+        LT_Pad(SDL_CONTROLLER_BUTTON_START), lt.stage++;
+}
+
+TEST(launcher, first_start_chooses_a_folder_then_plays) {
+    LT_Begin(LT_StepFirstStart);
+    LT_Install("launcher-first", true, lt_drop);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(lt.stage, 2u);
+    T_STREQ(Cvar_String("data", ""), lt_drop);
+    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+}
+
+/* A Reign of Chaos install: The Frozen Throne is off. A folder without War3.mpq dropped on the page is explained and
+ * not taken, even inside an install (its Maps folder); a dropped War3.mpq stands for its folder. Change (controller
+ * X) opens the chooser, which takes a folder picked by script (launcher_pick). */
+static char lt_other[MAX_PATHLEN], lt_maps[MAX_PATHLEN + 16], lt_mpq[MAX_PATHLEN + 16];
+static void LT_StepChange(void) {
+    char pick[MAX_PATHLEN + 16];
+    switch (lt.stage) {
+    case 0:
+        if (!LT_Find("Play")) return;
+        T_ASSERT(LT_Off("The Frozen Throne"));
+        LT_Click("The Frozen Throne"); /* does nothing */
+        LT_Drop(lt_maps);
+        lt.stage++;
+        break;
+    case 1:
+        if (!LT_DrawnPart("There is no War3.mpq in")) return;
+        T_ASSERT(LT_Find("Reign of Chaos")); /* the install in use stays */
+        T_ASSERT(!LT_Find("Reign of Chaos + The Frozen Throne"));
+        LT_Drop(lt_mpq);
+        lt.stage++;
+        break;
+    case 2:
+        if (!LT_Find("Reign of Chaos + The Frozen Throne")) return;
+        T_ASSERT(!LT_DrawnPart("There is no War3.mpq in"));
+        LT_Pad(SDL_CONTROLLER_BUTTON_X);
+        lt.stage++;
+        break;
+    case 3:
+        if (!LT_Chooser()) return;
+        T_ASSERT(LT_Find("Back")); /* there is an install to go back to */
+        snprintf(pick, sizeof(pick), "launcher_pick %s", lt_other);
+        Cmd_ExecuteString(pick);
+        lt.stage++;
+        break;
+    case 4:
+        if (LT_Chooser() || !LT_Find("Reign of Chaos + The Frozen Throne")) return;
+        T_ASSERT(!LT_Off("The Frozen Throne"));
+        Cmd_ExecuteString("launcher_button start");
+        lt.stage++;
+        break;
+    }
+}
+
+TEST(launcher, change_takes_another_folder) {
+    PATHSTR dir, drop;
+    LT_Begin(LT_StepChange);
+    LT_Install("launcher-roc", false, dir);
+    LT_Install("launcher-other", true, lt_other);
+    LT_Install("launcher-dropped", true, drop);
+    snprintf(lt_maps, sizeof(lt_maps), "%s/Maps", dir);
+    lt_mkdir(lt_maps);
+    snprintf(lt_mpq, sizeof(lt_mpq), "%s/War3.mpq", drop);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(lt.stage, 5u);
+    T_STREQ(Cvar_String("data", ""), lt_other);
+    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+}
+
+/* Settings (controller Y): Start the game directly, the resolution and fullscreen, each applied at once and written
+ * to config.cfg when the launcher closes. */
+static void LT_StepSettings(void) {
+    switch (lt.stage) {
+    case 0:
+        if (LT_Find("Play")) LT_Pad(SDL_CONTROLLER_BUTTON_Y), lt.stage++;
+        break;
+    case 1:
+        if (!LT_Find("Start the game directly")) return;
+        T_ASSERT(LT_Find("Off")); /* the launcher shows: start directly is off */
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        LT_Pad(SDL_CONTROLLER_BUTTON_A);
+        lt.stage++;
+        break;
+    case 2:
+        T_STREQ(Cvar_String("cl_launcher", ""), "0");
+        LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT);
+        lt.stage++;
+        break;
+    case 3:
+        T_STREQ(Cvar_String("vid_mode", ""), "1");
+        T_EQ(lt.window_sets, 1u);
+        T_EQ(lt.window.width, 800u);
+        LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+        lt.stage++;
+        break;
+    case 4:
+        T_ASSERT(LT_Find("800 x 600")); /* the frame after the change */
+        T_STREQ(Cvar_String("vid_fullscreen", ""), "1");
+        T_EQ(lt.window_sets, 2u);
+        LT_Pad(SDL_CONTROLLER_BUTTON_B); /* closes the dialog */
+        lt.stage++;
+        break;
+    case 5:
+        if (LT_Find("Start the game directly")) return;
+        T_ASSERT(LT_DrawnPart("(Start) Play"));
+        LT_Key(SDLK_ESCAPE); /* quits */
+        lt.stage++;
+        break;
+    }
+}
+
+TEST(launcher, settings_apply_at_once_and_are_kept) {
+    PATHSTR dir;
+    char config[MAX_PATHLEN], text[8192] = "";
+    FILE *f;
+    LT_Begin(LT_StepSettings);
+    LT_Install("launcher-settings", true, dir);
+    snprintf(config, sizeof(config), "%s", Test_TempPath("launcher-config.cfg"));
+    remove(config);
+    Cvar_Set("config", config);
+    Cvar_Set("data", dir);
+    Cvar_Set("vid_native", "0");
+    Cvar_Set("vid_mode", "0");
+    Cvar_Set("vid_fullscreen", "0");
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 6u);
+    if ((f = fopen(config, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
+    T_ASSERT(strstr(text, "seta cl_launcher \"0\"") != NULL);
+    T_ASSERT(strstr(text, "seta vid_fullscreen \"1\"") != NULL);
+
+    /* the next start goes straight into the game; -launcher shows the page again */
+    LT_Begin(NULL);
+    Cvar_Set("cl_launcher", "0");
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(lt.renderer_inits, 0u);
+    Cvar_Set("config", "");
+    Cvar_Set("vid_mode", "0");
+    Cvar_Set("vid_fullscreen", "0");
+}
+
+/* What's New: update.json's title and entries; Release Notes opens the release's page by its tag; Check Now reads
+ * update.json again. */
+static void LT_StepNews(void) {
+    switch (lt.stage) {
+    case 0:
+        if (!LT_Find("One file to start")) return;
+        T_ASSERT(LT_Find("Open Work Work 0.2.0"));
+        T_ASSERT(LT_Find("First entry") && LT_Find("Second entry"));
+        T_ASSERT(LT_Click("Release Notes"));
+        lt.stage++;
+        break;
+    case 1:
+        if (!LT_Find("Check Now") || LT_Off("Check Now")) return; /* the start's look is over */
+        T_STREQ(lt.url, "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0");
+        LT_Feed("v0.3.0", "Second release");
+        T_ASSERT(LT_Click("Check Now"));
+        lt.stage++;
+        break;
+    case 2:
+        if (!LT_Find("Second release")) return;
+        T_ASSERT(LT_Find("Open Work Work 0.3.0"));
+        Cmd_ExecuteString("launcher_quit");
+        lt.stage++;
+        break;
+    }
+}
+
+TEST(launcher, whats_new_comes_from_update_json) {
+    PATHSTR dir;
+    LT_Begin(LT_StepNews);
+    LT_Feed("v0.2.0", "One file to start");
+    LT_Install("launcher-news", true, dir);
+    Cvar_Set("data", dir);
+    Cmd_ExecuteString("update_check"); /* this test's feed, whatever an earlier launcher read */
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 3u);
+    LT_Feed("v0.2.0", "One file to start");
+}
+
+/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. */
+static void LT_StepEditor(void) {
+    if (lt.stage != 0 || !LT_Find("Play")) return;
+    T_ASSERT(!LT_Find("Editor"));
+    T_ASSERT(LT_DrawnPart("no editor yet"));
+    LT_Pad(SDL_CONTROLLER_BUTTON_B);
+    lt.stage++;
+}
+
+TEST(launcher, editor_waits_for_its_module) {
+    PATHSTR dir;
+    cstring_t const editor[] = { "openwarcraft3", "-editor" };
+    LT_Begin(LT_StepEditor);
+    LT_Install("launcher-editor", true, dir);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(2, (cstring_t *)editor), LAUNCH_QUIT);
+    T_EQ(lt.stage, 1u);
+}
+
+/* The update row for each updater state: its line, its button and what the button does. */
+TEST(launcher, update_row_follows_the_updater) {
+    launcherUpdateView_t v;
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_AVAILABLE, .can_install = true, .lan_differs = true,
+                                             .version = "0.3.0", .current = "0.2.0" }, &v);
+    T_STREQ(v.text, "Open Work Work 0.3.0 is out: LAN games need it.");
+    T_STREQ(v.button, "Update");
+    T_EQ(v.action, LU_INSTALL);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_AVAILABLE, .version = "0.3.0",
+                                             .why_not = "Flatpak updates it" }, &v);
+    T_STREQ(v.text, "Open Work Work 0.3.0 is out. This copy cannot update itself (Flatpak updates it).");
+    T_EQ(v.action, LU_RELEASES);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_DOWNLOADING, .version = "0.3.0", .percent = 42 }, &v);
+    T_STREQ(v.text, "Downloading Open Work Work 0.3.0: 42%");
+    T_EQ(v.action, LU_NONE);
+    T_FEQ(v.progress, 0.42f, 0.001f);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_READY, .version = "0.3.0" }, &v);
+    T_STREQ(v.button, "Restart");
+    T_EQ(v.action, LU_RESTART);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_FAILED, .can_retry = true, .error = "no space" }, &v);
+    T_STREQ(v.text, "The update failed: no space.");
+    T_STREQ(v.button, "Try Again");
+    T_EQ(v.action, LU_INSTALL);
+    CL_LauncherUpdateView(&(updateStatus_t){ .state = UPDATE_FAILED, .error = "no space" }, &v);
+    T_EQ(v.action, LU_RELEASES);
+    CL_LauncherUpdateView(&(updateStatus_t){ .looking = true, .can_look = true }, &v);
+    T_STREQ(v.text, "Looking for a newer release...");
+    T_EQ(v.action, LU_NONE);
+    CL_LauncherUpdateView(&(updateStatus_t){ .answered = true, .can_look = true, .current = "0.2.0" }, &v);
+    T_STREQ(v.text, "Open Work Work 0.2.0 is the newest release.");
+    T_STREQ(v.button, "Check Now");
+    T_EQ(v.action, LU_CHECK);
+    CL_LauncherUpdateView(&(updateStatus_t){ .answered = true, .current = "dev" }, &v);
+    T_STREQ(v.text, "A development build: it does not update itself.");
+    T_EQ(v.action, LU_NONE);
+    CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true, .skipped = "cl_update_check is 0" }, &v);
+    T_STREQ(v.text, "No update check: cl_update_check is 0.");
+    T_EQ(v.action, LU_CHECK);
+    CL_LauncherUpdateView(&(updateStatus_t){ .can_look = true }, &v);
+    T_STREQ(v.text, "The newest release could not be read.");
+}

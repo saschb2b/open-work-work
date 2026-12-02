@@ -1392,7 +1392,7 @@ static void CL_RendererPlaySoundAt(cstring_t path, vec3_t const *origin, float v
     S_PlaySoundPacket(path, origin, origin != NULL, CHAN_AUTO, volume, 1.0f, 0.0f);
 }
 
-/* The renderer comes up once: by the first-run setup (cl_setup.c) when it runs, otherwise here from CL_Init. */
+/* The renderer comes up once: by the launcher (cl_launcher.c) when it shows, otherwise here from CL_Init. */
 static bool cl_renderer_ready;
 void CL_InitRenderer(void) {
     videoMode_t mode;
@@ -1428,13 +1428,13 @@ void CL_Init(void) {
 
     Cmd_AddCommand("vid_apply", CL_VideoApply_f);
     (void)mode;
-    CL_InitRenderer(); /* already up when the first-run setup ran */
+    CL_InitRenderer(); /* already up when the launcher showed */
     CL_CanvasInit();
     
     S_Init();
     CL_MusicInit();
     CL_MovieInit();
-    CL_UpdateInit();
+    CL_UpdateInit(); /* already started when the launcher showed */
     CL_MapSiteInit();
 
     /* Initialize UI library */
@@ -1486,7 +1486,6 @@ void CL_Init(void) {
         .PlayMusic = CL_MusicPlayMenu,
         .StopMusic = CL_MusicStopMenu,
         .PlayMovie = CL_PlayMovie,
-        .UpdateStatus = CL_UpdateStatus,
         .MapSiteStatus = CL_MapSiteStatus,
         .MapSiteRow = CL_MapSiteRow,
     });

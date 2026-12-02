@@ -119,7 +119,10 @@ SDL key-repeat is ignored while `key_dest == key_game`. Named keys include `TAB`
 | `-data <folder>` | Sets `data` cvar (game asset directory) |
 | `-connect <host[:port]>` | Sets `connect` cvar (remote server address) |
 | `-config <path>` | Sets `config` cvar (generated config path) |
-| `-setup` | Opens the first-run setup even when a Warcraft III folder is remembered, to choose another ([first-run setup](../first-run-setup.md)) |
+| `-play` | Goes past the launcher into the main menu, as `+map`, `+menu_*`, `+load`, `-connect` and `-data` starts do ([the launcher](../first-run-setup.md#when-it-opens)) |
+| `-launcher` | Shows the launcher even with `cl_launcher 0` or a direct start |
+| `-setup` | Shows the launcher with its install chooser open, to choose another Warcraft III folder |
+| `-editor` | Reserved for the map editor ([editor](../editor.md)); without its module the launcher opens and says so |
 | `-version` | Prints the build's version (`X.Y.Z` in a release, `dev` otherwise) and exits before anything starts ([updates](../updates.md#the-version)) |
 | `-vid_modes` | Sets session cvar `vid_modes` to `"1"`; logs SDL display modes during renderer startup |
 | `-tft` | Sets `fs_expansion` to `"1"` (TFT skin/data edition; expose mounted TFT MPQs) |
@@ -241,11 +244,14 @@ All cvars registered in `Cvar_Init()`:
 | `ui_chat_support` | `"0"` | CVAR_ARCHIVE | Chat UI support |
 | `s_provider` | `"1"` | CVAR_ARCHIVE | Sound provider |
 
-The client registers the updater's cvar in `CL_UpdateInit` ([The game's own updates](../updates.md)):
+The client registers the updater's cvar in `CL_UpdateInit` ([The game's own updates](../updates.md)) and the
+launcher's in `CL_Launcher` ([the launcher](../first-run-setup.md)):
 
 | cvar | Default | Flags | Description |
 |------|---------|-------|-------------|
-| `cl_update_check` | `"1"` in a release build, `"0"` in a dev build | CVAR_ARCHIVE | Look for a newer release at the start. A dev build never looks; `OWW_UPDATE_FEED=<folder>` reads releases from a local folder for tests |
+| `cl_update_check` | `"1"` | CVAR_ARCHIVE | Look for a newer release at the start. A dev build looks only with `OWW_UPDATE_FEED=<folder>`, which reads releases from a local folder for tests, and then only for the news |
+| `cl_launcher` | `"1"` | CVAR_ARCHIVE | `1` shows the launcher at every start; `0` is its setting "Start the game directly" (`-launcher` shows it anyway) |
+| `cl_launcher_expansion` | `"1"` | CVAR_ARCHIVE | The launcher's edition: `1` The Frozen Throne when the install has it, `0` Reign of Chaos; sets `fs_expansion` for starts without `-tft`, `-roc` or `-data` |
 
 For Warcraft III gameplay data, `fs_expansion` supplies the `V0`/`V1` half of the map-selected sheet overlay. After W3I is parsed, `gameDataSet` (with the `melee_map` fallback) selects `Custom_V<edition>` or `Melee_V<edition>`; missing prefixed files fall back to the ordinary path in the already-filtered archive view. See [WC3 Data Model](../wc3-data-model.md#roctft-edition-and-w3i-game-data-sets).
 

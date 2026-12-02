@@ -3,12 +3,11 @@
 
 #include "common/common.h"
 
-/* Getting a player into a game before the menus: the first-run setup, LAN map transfer and LAN rejoin. */
+/* Getting a player into a game before the menus: the launcher, LAN map transfer and LAN rejoin. */
 
-/* First-run setup (cl_setup.c): find or choose the Warcraft III folder before any data is mounted. The renderer it
- * brings up is the one the game keeps; CL_Init calls CL_InitRenderer, which does nothing the second time. */
+/* The launcher (cl_launcher.c, cl_setup.c) brings the renderer up before any data is mounted. The renderer is the
+ * one the game keeps; CL_Init calls CL_InitRenderer, which does nothing the second time. */
 void CL_InitRenderer(void);
-bool CL_FirstRunSetup(string_t out, size_t out_size, bool *tft, cstring_t problem);
 
 /* LAN map transfer, joiner side (cl_mapxfer.c; docs/architecture/network.md). */
 void CL_MapTransferLobby(cstring_t map_path);

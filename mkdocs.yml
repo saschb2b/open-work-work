@@ -28,7 +28,7 @@ theme:
 nav:
   - Home: index.md
   - Reading Map: reading-map.md
-  - First-Run Setup: first-run-setup.md
+  - Launcher and First-Run Setup: first-run-setup.md
   - The Map Browser: map-browser.md
   - The World Editor (plan): editor.md
   - Games:

@@ -7,24 +7,31 @@ downloads it, checks it and puts it in place. The release side (what a release p
 
 ## What the player sees
 
-- **The offer.** Once the main menu is up after a newer release was found, Warcraft III's own dialog asks:
-  "Open Work Work 0.2.0 is out. You have 0.1.0. Update now?" When the release changed the network protocol, the
-  line says so: "You have 0.1.0, which cannot join its LAN games." **No** closes it for this session; the next
-  start asks again.
-- **The download.** **Yes** downloads this platform's file. The box shows its percent; **OK** closes the box and
-  the download goes on.
-- **Ready.** "Open Work Work 0.2.0 is ready. Restart now to finish the update?" **Yes** quits and starts the game
-  again, which puts the new version in place first. **No** leaves it for the next start.
+Updates live in the launcher every start shows ([the launcher](first-run-setup.md#the-page)); the main menu and the
+game show nothing about them (owner decision, 2026-12-02, [editor.md](editor.md)). The launcher's Update row has one
+line and one button for the updater's state:
+
+- **Newest.** "Open Work Work 0.2.0 is the newest release." **Check Now** looks again.
+- **The offer.** "Open Work Work 0.3.0 is out." When the release changed the network protocol: "Open Work Work 0.3.0
+  is out: LAN games need it." **Update** downloads this platform's file.
+- **The download.** "Downloading Open Work Work 0.3.0: 42%", with a bar. Play still works; the download goes on in
+  the game.
+- **Ready.** "Open Work Work 0.3.0 is ready: restart to finish the update." **Restart** quits and starts the game
+  again, which puts the new version in place first. Play leaves it for the next start.
 - **A failure** (offline during the download, a file that does not match the release, a file another running copy
-  holds) shows its reason, with **Yes** to try again where the release is known.
+  holds, a staged release that could not be moved in) shows its reason, with **Try Again** where the release is
+  known.
 - **A copy that cannot update itself** (a Flatpak, a read-only folder, settings kept beside the game, a folder that
-  is not a release's) only says where the release is: github.com/saschb2b/open-work-work/releases.
+  is not a release's) says why, and **Releases** opens github.com/saschb2b/open-work-work/releases.
+- **What's New** beside it shows the newest release's title and entries ([below](#whats-new)); **Release Notes**
+  opens its page.
 
-The dialog is the quit question's (DialogWar3.fdf), so mouse, keyboard and controller reach its buttons the same
-way, and Steam Deck Game Mode needs no keyboard. It shows only on the main menu, never in a game; a download started
-there keeps going in a game.
+Mouse, keyboard and controller reach these buttons like the rest of the page, so Steam Deck Game Mode needs no
+keyboard. A start that goes past the launcher (`-play`, `+map`, `-data`, **Start the game directly**) still looks;
+`update_status` prints what it found, and the next start's launcher offers it.
 
-Offline, or when GitHub does not answer within 10 seconds, nothing is shown; the log has one `update:` line.
+Offline, or when GitHub does not answer within 10 seconds, the row says "The newest release could not be read." and
+the log has one `update:` line.
 
 | Console | Does |
 | --- | --- |
@@ -33,13 +40,13 @@ Offline, or when GitHub does not answer within 10 seconds, nothing is shown; the
 | `update_install` | Downloads and stages the release found |
 | `update_restart` | Quits and starts again, putting a staged release in place |
 
-**Turning it off:** `seta cl_update_check 0` in the console or in `config.cfg`. The default is `1` in a release
-build and `0` in a dev build. A dev build (version `dev`) never looks, whatever the cvar says: it has no release
-version to compare.
+**Turning it off:** `seta cl_update_check 0` in the console or in `config.cfg` (default `1`). The launcher then
+says "No update check: cl_update_check is 0." and **Check Now** still looks once.
 
-**When nothing looks:** a dev build, a dedicated server, `cl_update_check 0`, a scripted run (`com_frame_limit`
-above zero, unless `OWW_UPDATE_FEED` is set), a Linux system without libcurl, a platform the release has no file
-for.
+**When nothing looks:** a dev build (version `dev`) without `OWW_UPDATE_FEED`, a dedicated server,
+`cl_update_check 0`, a scripted run (`com_frame_limit` above zero, unless `OWW_UPDATE_FEED` is set), a Linux system
+without libcurl, a platform the release has no file for. A dev build has no release version to compare, so with a
+feed it reads only the news and says "A development build: it does not update itself."
 
 ## The release's update.json
 
@@ -54,6 +61,11 @@ is always the newest release's. That address is GitHub's download redirect, not 
   "tag": "v0.2.0",
   "protocol": 28,
   "notes": "https://github.com/saschb2b/open-work-work/releases/tag/v0.2.0",
+  "title": "One file to start, on Windows, Linux and the Steam Deck",
+  "entries": [
+    "One download that starts the game, on Windows and Linux",
+    "Windows finds Battle.net's Warcraft III (Legacy) by itself"
+  ],
   "files": {
     "linux-x86_64": { "name": "open-work-work-linux-x86_64.tar.gz", "size": 61234567, "sha256": "..." },
     "linux-x86_64-appimage": { "name": "Open-Work-Work-x86_64.AppImage", "size": 65000000, "sha256": "..." },
@@ -71,21 +83,36 @@ know, so a new key costs them nothing. `protocol` is
 than one plain path segment. The cached copy lives in the install's `.oww-update/update.json` and answers later
 starts for an hour.
 
+### What's New
+
+`title` and `entries` (since 0.3.0) are the launcher's news: plain text, no markup. `tools/update_manifest.py` takes
+them from the release's notes page `docs/releases/<tag>.md` (the centred `<h2>` and every `### ` heading), else from
+its `CHANGELOG.md` section (the first sentence and each entry's bold lead sentence), with HTML, links' addresses,
+backticks, `*`, `<`, `>` and a closing full stop removed. A tag with neither gets no news and a warning on stderr.
+
+The game reads them with `UPD_ParseNews` (`common/update.c`), apart from the download's `UPD_ParseManifest`, so news
+that does not parse never stops an update: JSON escapes are decoded (`\u` with surrogate pairs to UTF-8), and a
+broken string, `\u0000` or a raw control character drops the news. It keeps up to `UPD_NEWS_ENTRIES` (16) entries
+of up to `UPD_NEWS_TEXT` (192) bytes, cut at a whole character; empty entries are skipped. Older copies ignore both
+keys. **Release Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`, built from the tag
+(`UPD_NotesUrl`), like the downloads.
+
 ## How it works
 
 | Path | Contents |
 | --- | --- |
-| `common/update.h`, `common/update.c` | Release versions (`X.Y.Z` only), the host allowlist, update.json's reader, the asset address, SHA-256 |
+| `common/update.h`, `common/update.c` | Release versions (`X.Y.Z` only), the host allowlist, update.json's reader and its news reader, the asset and notes addresses, SHA-256 |
 | `common/update_apply.c` | The `.tar.gz` (Linux) and `.zip` (Windows) readers on zlib, the entries a release may hold, staging, and the move into the install with rollback |
 | `client/cl_http.c` | HTTPS GET: libcurl on Linux, WinHTTP on Windows, redirects followed by hand |
-| `client/cl_update.c` | The cvar and commands, the start's look and the download on a thread, the state the menu reads (`menuImport_t.UpdateStatus`) |
-| `common/main.c` | `-version`, `Sys_ApplyStagedUpdate` before `Com_Init`, `Sys_Relaunch` for Restart now |
-| `games/warcraft-3/menu/screens/main_menu.c` | The box: one per new state (`menuUpdate_t.serial`), sharing the main menu's one DialogWar3 with the quit question |
-| `tools/update_manifest.py` | update.json from the release's files |
+| `client/cl_update.c` | The cvar and commands, the start's look and the download on a thread, the state and news the launcher reads (`CL_UpdateStatus`, `CL_UpdateNews`) |
+| `client/cl_launcher.c` | The Update row (`CL_LauncherUpdateView`: each state's line and button) and What's New |
+| `common/main.c` | `-version`, `Sys_ApplyStagedUpdate` before `Com_Init`, `Sys_Relaunch` for Restart |
+| `tools/update_manifest.py` | update.json from the release's files, and its news from the release's notes (`tools/release_notes.py`) |
 
-1. **The look.** `CL_UpdateInit` starts one thread that reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub with
-   a 5-second connect and 10-second total limit), parses it with `UPD_ParseManifest` and compares the release with
-   `BZ_VERSION`. Every failure is one `update:` line on stderr and nothing on screen.
+1. **The look.** `CL_UpdateInit` (from the launcher, or from `CL_Init` on a start that goes past it) starts one
+   thread that reads update.json (cache, `OWW_UPDATE_FEED`, or GitHub with a 5-second connect and 10-second total
+   limit), parses it with `UPD_ParseManifest` and `UPD_ParseNews` and compares the release with `BZ_VERSION`. Every
+   failure is one `update:` line on stderr and one line in the launcher.
 2. **The download.** `update_install` streams the file to `<root>/.oww-update/<name>.part` (no total time limit;
    30 seconds without a byte stops it), checks its size and SHA-256 against update.json (`UPD_VerifyFile`), and
    unpacks it into `<root>/.oww-update/staged` (`UPD_Stage`), then writes `.oww-update/ready` with the version. The
@@ -95,7 +122,7 @@ starts for an hour.
 3. **The next start.** `Sys_ApplyStagedUpdate` runs before anything is loaded. A staged release newer than this
    build is moved over the install file by file; each file it replaces goes to `.oww-update/old/` (Windows can move
    a running executable or DLL, not delete it). If one move fails (another copy of the game holds a file), every
-   moved file goes back, the staged release stays for the next start, and the main menu shows why. A staged release
+   moved file goes back, the staged release stays for the next start, and the launcher shows why. A staged release
    no newer than the build is removed. The next start removes `old/`.
 4. **Starting the new version.** The game starts `<root>/<UPD_EXE_REL>` again with its arguments: on Linux with
    `execv`, so the process stays the same and Steam's Game Mode keeps the game; on Windows with `CreateProcessW`.
@@ -119,11 +146,11 @@ Such a copy:
 - asks update.json for `linux-x86_64-appimage`, and keeps no cached update.json (its mount is read-only, its
   folder the player's);
 - can update when the AppImage's folder is writable (`~/Applications`, `~/Downloads`, the Deck's home); otherwise
-  the box names the releases page;
+  the launcher offers the releases page;
 - downloads to `<AppImage>.part` beside it, checks size and SHA-256, and `UPD_ReplaceFile` makes it executable and
   renames it over the AppImage: one step, so a failure leaves the old file whole. The running game keeps the old
   file open and goes on;
-- stages nothing, so the next start has nothing to apply. **Restart now** `execv`s the AppImage again, and the
+- stages nothing, so the next start has nothing to apply. **Restart** `execv`s the AppImage again, and the
   runtime mounts the new one.
 
 ### HTTPS
@@ -149,12 +176,16 @@ greeting show it.
 
 ## Testing
 
-- `make test-update`: versions, the host allowlist, update.json and its refusals, SHA-256's known answers, the
-  archive readers, the entries a release may hold, staging, the move into a made-up install (Warcraft III's files,
-  a map and the player's config untouched), a discarded older stage and a failed move put back.
-- `make test-update-manifest`: the tool's update.json from made-up files, its refusals, and its platform keys and
-  names against `common/update.h`, the workflow and the C test.
-- `make test-menu`: `main_menu_update_box_follows_the_update_state` drives the box through every state.
+- `make test-update`: versions, the host allowlist, update.json and its refusals, the news (escapes, whole
+  characters, broken text refused), SHA-256's known answers, the archive readers, the entries a release may hold,
+  staging, the move into a made-up install (Warcraft III's files, a map and the player's config untouched), a
+  discarded older stage and a failed move put back.
+- `make test-update-manifest`: the tool's update.json from made-up files, its refusals, the news from a notes page,
+  from the CHANGELOG and from neither, and its platform keys and names against `common/update.h`, the workflow and
+  the C test.
+- `make test-commands`: `launcher.update_row_follows_the_updater` checks every state's line and button;
+  `launcher.whats_new_comes_from_update_json` reads a local feed through the real launcher, opens Release Notes and
+  looks again with Check Now.
 
 **End to end with a local feed.** `OWW_UPDATE_FEED=<folder>` reads `update.json` and the release file from a
 folder instead of GitHub (and lets a `com_frame_limit` run look). This plays a whole update without a release:
@@ -168,13 +199,14 @@ tar --format=ustar -czf /tmp/oww/feed/open-work-work-linux-x86_64.tar.gz -C /tmp
 echo placeholder > /tmp/oww/feed/open-work-work-windows-x64.zip
 python3 tools/update_manifest.py v0.0.2 /tmp/oww/feed > /tmp/oww/feed/update.json
 make -j FFMPEG=1 OWW_VERSION=0.0.1 build                # the installed copy: pack it the same way into /tmp/oww/install
-OWW_UPDATE_FEED=/tmp/oww/feed OWW_UI_TEST=1 XDG_DATA_HOME=/tmp/oww/home \
-  /tmp/oww/install/bin/openwarcraft3 -data "$(cat .wc3data)" +set com_cmdfile /tmp/oww/cmd +menu_main
+OWW_UPDATE_FEED=/tmp/oww/feed XDG_DATA_HOME=/tmp/oww/home \
+  /tmp/oww/install/bin/openwarcraft3 -launcher -data "$(cat .wc3data)" +set com_cmdfile /tmp/oww/cmd
 ```
 
-Then `echo 'click DialogButtonYes' > /tmp/oww/cmd` answers the box (the offer, then Restart now), and `update_status`
-in the same file prints the state. The log shows `update: v0.0.2 is out`, `is ready`, `installed the downloaded
-release, starting it`, the banner `Open Work Work 0.0.2` and finally `0.0.2 is the newest release`.
+The launcher offers 0.0.2. `echo update_install > /tmp/oww/cmd` does what **Update** does, `echo update_restart >
+/tmp/oww/cmd` what **Restart** does, and `update_status` in the same file prints the state. The log shows
+`update: v0.0.2 is out`, `is ready`, `installed the downloaded release, starting it`, the banner
+`Open Work Work 0.0.2` and finally `0.0.2 is the newest release`.
 
 Not covered by tests: WinHTTP against GitHub (a Windows or Wine run of a release build), and a controller on a Steam
-Deck in Game Mode (the box is the quit question's dialog, which the controller already reaches).
+Deck in Game Mode (the launcher's tests press controller buttons through SDL's event queue).

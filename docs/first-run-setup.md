@@ -1,46 +1,102 @@
-# First-run setup
+# The launcher and first-run setup
 
-Open Work Work plays the player's own copy of Warcraft III. Nobody should need a terminal to tell the game where those
-files are. When no usable Warcraft III folder is remembered, the game opens a setup screen before anything else.
-It lists the installs it found, takes a folder the player picks, drops or browses to, explains any folder that won't
-work, and then carries straight on into the main menu in the same window.
+Open Work Work plays the player's own copy of Warcraft III, and nobody should need a terminal to tell the game where
+those files are. Every start opens the launcher (`client/cl_launcher.c`): one page with the install in use and its
+edition, Play, the updater, the latest release's news and the start-up settings. When no usable Warcraft III folder
+is remembered, the install chooser (`client/cl_setup.c`) opens over it first. Play mounts the chosen folder and goes
+on into the main menu in the same window, with the renderer the launcher started.
 
-![First-run setup on the Steam Deck](images/first-run-setup.jpg)
+![The launcher](images/launcher.jpg)
 
 ## When it opens
 
-| Situation | What happens |
+| Start | What happens |
 |---|---|
-| First start: no `data` in `config.cfg` and no `-data` argument | Setup opens |
-| The remembered folder moved or lost its MPQs | Setup opens with "Your Warcraft III files are no longer in …" |
-| The remembered folder is a Reforged install | Setup opens and explains that the classic files are needed |
-| Started with `-setup` | Setup opens to choose another folder |
-| `-data <folder>` given and valid, or a remembered valid folder | No setup; the game starts |
-| Dedicated server (`+set dedicated 1`) | Never; the old usage text applies |
-| Windows, with the executable inside or next to a Warcraft III folder | Found silently, as before (`Sys_DiscoverWarcraftDataDirectory`) |
+| Plain start (`openwarcraft3`, the Start menu, the AppImage) | The launcher |
+| First start: no `data` in `config.cfg` | The launcher with the chooser open |
+| The remembered folder moved, lost its MPQs or is Reforged | The chooser, saying so ("Your Warcraft III files are no longer in …"), even on a direct start below |
+| `-play`, `+map …`, `+menu_<scene>`, `+load …`, `-connect`/`+connect`, `+test …` | Straight into the game, with the remembered edition unless `-tft`/`-roc` is given |
+| `-data <folder>` or `-data=<folder>` | Straight into the game; Reign of Chaos unless `-tft` is given, as before the launcher |
+| **Start the game directly** on (`cl_launcher 0`) | Straight into the game |
+| `-launcher` | The launcher, even with `cl_launcher 0` or a direct start |
+| `-setup` | The launcher with the chooser open, to choose another folder |
+| `-editor` | Reserved for the editor ([editor.md](editor.md)): its module starts when there is one; without it the launcher opens and says so |
+| Dedicated server (`+set dedicated 1`) | Never |
 | Web, iOS, Android | Not used; those ports have their own data flow |
 
-The choice is stored in the archived `data` cvar and written at once (`writeconfig`), so a crash on the first
-session doesn't lose it. A start without `-tft`/`-roc` and without `-data` plays The Frozen Throne when `War3x.mpq` is
-present; command-line starts with `-data` keep the old Reign of Chaos default.
+`CL_Launcher` (called from `common/main.c` before the file system is mounted) decides this and returns
+`LAUNCH_PLAY`, `LAUNCH_EDITOR` or `LAUNCH_QUIT`. The direct-start arguments are the `launcher_direct` table in
+`cl_launcher.c`. On Windows an executable inside or next to a Warcraft III folder still finds it silently
+(`Sys_DiscoverWarcraftDataDirectory`) and remembers it, so the page shows it.
 
-## What it shows
+## The page
+
+- **The install in use**: its description ("Reign of Chaos + The Frozen Throne (1.29.2)") and path. **Change** opens
+  the chooser over the page; **Back** there returns without changing anything. A folder dropped on the window, or a
+  file inside it such as `War3.mpq`, replaces the install at once, or is explained and refused ("There is no
+  War3.mpq in …"). A folder stands only for itself: `Maps` dropped from inside an install is refused, not taken as
+  the install.
+- **Edition**: Reign of Chaos or The Frozen Throne, a pushed button each. The Frozen Throne is off for an install
+  without `War3x.mpq`. The choice is the archived `cl_launcher_expansion` (1 = The Frozen Throne when the install has
+  it), and the main-menu scene behind the page follows it (`MainMenu3D_exp` or `MainMenu3D`).
+- **Play** sets `data` and `fs_expansion` and goes on into the main menu. Settings that changed are written at once
+  (`writeconfig`), so a crash in the first game does not lose them.
+- **Update**: one line and one button from the updater's state (`CL_UpdateStatus`, [updates.md](updates.md)).
+
+  | Updater | Line | Button |
+  |---|---|---|
+  | Looking | Looking for a newer release... | Check Now, off |
+  | Newest | Open Work Work X.Y.Z is the newest release. | Check Now |
+  | Newer, installable | Open Work Work X.Y.Z is out (": LAN games need it" when the protocol differs). | Update |
+  | Newer, not installable | … This copy cannot update itself (Flatpak updates it, …). | Releases |
+  | Downloading | Downloading Open Work Work X.Y.Z: N% (with a bar) | Update, off |
+  | Ready | Open Work Work X.Y.Z is ready: restart to finish the update. | Restart |
+  | Failed | The update failed: … | Try Again, or Releases when it cannot retry |
+  | Development build | A development build: it does not update itself. | — |
+  | Check skipped | No update check: … | Check Now |
+
+  Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
+- **What's New**: the newest release's title and entries from `update.json` (`title`, `entries`; see
+  [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the release notes". **Release
+  Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
+  Releases** and opens the releases page.
+- **Editor**: shown only when the editor's module is there: `libeditor.dll`/`.so`/`.dylib` loads with
+  `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). Steam Deck Game Mode never shows it.
+- **Settings** and **Quit** at the top right.
+
+![The settings dialog](images/launcher-settings.jpg)
+
+**Settings** holds what the game needs before it starts. Each row applies at once (`re.SetWindowSize`) and is
+written when the launcher closes:
+
+| Row | Cvar | Values |
+|---|---|---|
+| Resolution | `vid_mode`, `vid_native` | The fixed video modes, then **Desktop** (`vid_native 1`) |
+| Fullscreen | `vid_fullscreen` | On, Off |
+| Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
+
+Input: mouse (hover and click); keyboard (arrows, Tab, Enter or Space, Escape quits); controller (D-pad, A select,
+Start plays, X Change, Y Settings, B quits; in Settings A changes and B closes). The footer shows the controller's
+buttons once one is used. Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
+
+## The chooser
+
+![The chooser over the launcher on a first start](images/first-run-setup.jpg)
 
 - **Found installs** (`WC3Data_Find`). Playable folders come first (The Frozen Throne before Reign of Chaos-only),
   then folders it recognises but can't play. Each row has a one-line description ("Reign of Chaos + The Frozen
-  Throne (1.29.2)"), the path (shortened in the middle when long), and a tag: where it was found, gold **check**
+  Throne (1.29.2)"), the path (shortened in the middle when long), and a tag: where it was found, yellow **check**
   when it plays but something is missing (`War3Local.mpq`, half of The Frozen Throne), or red **cannot play**
   (Reforged, a damaged or incomplete `War3.mpq`). The focused row explains its tag under the list.
-- **Play** uses the selected install. **Choose Folder…** opens a folder picker (below). **Search Again** rescans.
-  **Quit** closes the game.
+- **Select** uses the selected install. **Choose Folder…** opens a folder picker (below). **Search Again** rescans.
+  **Quit** closes the game; with an install to go back to it reads **Back**.
 - **Drag and drop**: dropping the folder, or a file inside it such as `War3.mpq`, onto the window uses that folder.
 - **Messages** say exactly what is wrong. For a folder without `War3.mpq`: "There is no War3.mpq in …, choose the
   folder that contains War3.mpq". For Reforged: "That is Warcraft III: Reforged …".
-- **Nothing found**: an empty state explains which folder is needed and where Battle.net, CD and Steam Deck users
-  find it.
+- **Nothing found**: the title reads "Warcraft III Not Found", and an empty state explains which folder is needed and
+  where Battle.net, CD and Steam Deck users find it.
 
-Input: mouse (hover and click); keyboard (arrows, Tab, Enter, Escape); controller (D-pad, A select, X choose folder,
-Y search again, B quit). Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
+Controller: D-pad, A select, X choose folder, Y search again, B back or quit.
 
 ### Folder browser
 
@@ -54,34 +110,36 @@ cannot play**, and enables **Use This Folder** once the folder shown holds the g
 X goes back to the list; the mouse wheel moves the selection. Game Mode is detected from `XDG_CURRENT_DESKTOP`
 containing `gamescope`, `SteamGamepadUI` or `GAMESCOPE_WAYLAND_DISPLAY`.
 
-### How it looks
+## How it looks
 
-It looks like Warcraft III's own menus because it is drawn with their art. The installs found on the first scan lend
-it: the best playable one has `War3.mpq` (plus `War3x.mpq` and `War3Patch.mpq` when present) opened with
-`FS_AddArchive` for the setup only. From those come the animated main-menu scene behind the dialog (`MainMenu3D_exp`
-for The Frozen Throne, `MainMenu3D` otherwise, rendered like `menu_glue_scene.c` does), the Battle.net dialog box
-(`DialogWar3.fdf`), the list-box frame (`ListBoxWar3.fdf`), the glue buttons with their keyboard and mouse-over
-highlights (`StandardTemplates.fdf`), Friz Quadrata (`Fonts\FRIZQT__.TTF`) and the template text colours.
-`fs_expansion` is switched on during the setup when the lending install has The Frozen Throne, because the file system
-hides `War3x.mpq` otherwise. When the setup ends, the archives are closed again (`FS_RemoveArchive`) and
-`fs_expansion` restored, so the chosen folder is mounted normally by `FS_AddDataDirectory`.
+The launcher and the chooser look like Warcraft III's own menus because they are drawn with their art. The install
+in use lends it (on a first start, the best one the search found): `War3.mpq` (plus `War3x.mpq` and `War3Patch.mpq`
+when present) is opened with `FS_AddArchive` for the launcher only. From those come the animated main-menu scene
+behind the page (`MainMenu3D_exp` for The Frozen Throne, `MainMenu3D` otherwise, rendered like
+`menu_glue_scene.c` does), the Battle.net dialog box (`DialogWar3.fdf`), the list-box frame (`ListBoxWar3.fdf`), the
+glue buttons with their keyboard and mouse-over highlights (`StandardTemplates.fdf`), Friz Quadrata
+(`Fonts\FRIZQT__.TTF`) and the template text colours. `fs_expansion` follows the page's edition, because the file
+system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed again (`FS_RemoveArchive`) and
+`fs_expansion` is set for the game, so the chosen folder is mounted normally by `FS_AddDataDirectory`. The page
+itself carries no Blizzard logo or branding: the title is "Open Work Work" and its version.
 
 ![Nothing found](images/first-run-setup-empty.jpg)
 
-With nothing found there is no art to borrow. The same layout is then drawn in plain dark-and-gold shapes with the
+With nothing found there is no art to borrow. The same layout is then drawn in plain dark-and-yellow shapes with the
 bundled Noto Sans (`share/fonts/NotoSans-*.ttf`, OFL, see `share/fonts/OFL.txt`).
 
-Layout is in FDF units (screen height 0.6) on a centred 0.8-wide canvas, like the game's menus. Shapes are drawn in
-that scene, so the 9-slice borders tile exactly as in game. Text switches to a scene of one unit per 2000 window
-pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K.
+Layout is in FDF units (screen height 0.6). The page spans the window's width (the edition's panel bottom left, What's
+New on the right); dialogs sit on a centred 0.8-wide canvas, like the game's menus. Shapes are drawn in that scene,
+so the 9-slice borders tile exactly as in game. Text switches to a scene of one unit per 2000 window pixels, where
+glyphs bake at their on-screen size and stay sharp from 720p to 4K. A dialog dims the page under it.
 
 ### The renderer it starts
 
-The renderer the setup brings up is the one the game keeps: `CL_InitRenderer` runs once, from the setup or from
-`CL_Init`. Because it starts before any game data is mounted, its start-up assets (`TerrainArt\Terrain.slk`,
+The renderer the launcher brings up is the one the game keeps: `CL_InitRenderer` runs once, from the launcher or
+from `CL_Init`. Because it starts before any game data is mounted, its start-up assets (`TerrainArt\Terrain.slk`,
 `CliffTypes.slk`, the splat tables, selection circles, team colours and glows) find nothing. Those misses are not
-cached, so `CL_FirstRunSetupMounted` calls `re.LoadAssets` again right after `FS_AddDataDirectory`. Without it,
-units would lose their team colours after a first-run start.
+cached, so `CL_LauncherMounted` calls `re.LoadAssets` again right after `FS_AddDataDirectory`. Without it, units
+would lose their team colours after a start through the launcher.
 
 ## Where it looks
 
@@ -113,23 +171,32 @@ clients list it as "Warcraft III (Archiv)"). Battle.net writes no `InstallPath`;
 
 ## Testing it
 
-Give each run its own user folder, so the player's real config isn't touched. Drive the setup through
+`make test-commands` runs the launcher through its real entry point `CL_Launcher` (`launcher.*` in
+`games/warcraft-3/tests/test_launcher.c`): clicks, keys and controller buttons go through SDL's event queue, the
+renderer is a stand-in that records each frame's texts and where they were drawn, the installs are made-up folders
+(`test_wc3data_install`) and `update.json` comes from a local feed (`OWW_UPDATE_FEED`). A test waits for the chooser
+by either title, since its search also looks at the machine's own folders. Dropped folders are handed to
+`CL_LauncherEvent` directly: sdl2-compat (SDL2 2.32.50 and later on SDL3, MSYS2's SDL2) crashed in `SDL_PollEvent`
+on an `SDL_DROPFILE` that `SDL_PushEvent` queued. The same suite covers the detector (`wc3data.*`: letter case,
+versions, Reforged, empty folders, damaged and incomplete archives, half-present The Frozen Throne).
+
+To see it, give each run its own user folder, so the player's real config isn't touched, and drive it through
 `com_cmdfile`:
 
 ```bash
-XDG_DATA_HOME=/tmp/oww-setup build/bin/openwarcraft3 +set vid_native 0 +set vid_fullscreen 0 \
-  +set com_cmdfile /tmp/oww-setup/cmd
-echo screenshot > /tmp/oww-setup/cmd                                  # capture the setup screen
-echo 'setup_pick /path/to/Warcraft III' > /tmp/oww-setup/cmd          # as if picked; continues into the menu
-echo 'setup_button x' > /tmp/oww-setup/cmd                            # a controller button: a b x y up down left right
-echo setup_quit > /tmp/oww-setup/cmd                                  # as if Quit was pressed
+XDG_DATA_HOME=/tmp/oww-launcher build/bin/openwarcraft3 +set vid_native 0 +set vid_fullscreen 0 \
+  +set com_cmdfile /tmp/oww-launcher/cmd
+echo screenshot > /tmp/oww-launcher/cmd                                 # capture the page (or the chooser)
+echo 'launcher_pick /path/to/Warcraft III' > /tmp/oww-launcher/cmd      # as if chosen or dropped
+echo 'launcher_button y' > /tmp/oww-launcher/cmd                        # a controller button: a b x y start up down left right
+echo launcher_rescan > /tmp/oww-launcher/cmd                            # the chooser's Search Again
+echo launcher_quit > /tmp/oww-launcher/cmd                              # as if Quit was pressed
 ```
 
-Write each command to a temporary file and rename it into place; the game runs the file once and deletes it.
-Screenshots land in `screenshots/` under the working folder.
-`setup_button` goes through SDL's event queue, so it takes the same path as a real controller. Set
+On Windows set `APPDATA` instead of `XDG_DATA_HOME`. Write each command to a temporary file and rename it into place;
+the game runs the file once and deletes it. Screenshots land in `screenshots/` under the working folder.
+`launcher_pick` goes to the chooser when it is open and to the page otherwise; `launcher_button` goes through SDL's
+event queue, so it takes the same path as a real controller. Set `OWW_UPDATE_FEED` to a folder with an
+`update.json` to fill What's New in a development build ([updates.md](updates.md#testing)),
 `XDG_CURRENT_DESKTOP=gamescope` to get the in-game browser on a desktop, `HOME` to an empty folder for the
 nothing-found state, and `WARCRAFT_III_PATH` to a folder to add it to the list.
-
-`make test-commands` covers the detector (`wc3data.*`: letter case, versions, Reforged, empty folders, damaged
-and incomplete archives, half-present The Frozen Throne).

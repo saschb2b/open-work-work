@@ -9,6 +9,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Ideas have their own issue form.** Opening an issue now offers *Feature idea* next to *Bug report*. It asks what
   you want to do, how it would work, and how Warcraft III 1.29.2 does it, if it does. The page also links to the list
   of what is known to be missing, and its link to the download and build instructions works again.
+- **A launcher opens every start.** It shows your Warcraft III files with **Change** to pick another folder, Reign of
+  Chaos or The Frozen Throne (remembered), a large **Play**, the update with **Update** and **Restart**, and What's
+  New from the newest release with a link to its notes, in the game's own menu look with mouse, keyboard or
+  controller. Settings has the resolution, fullscreen and **Start the game directly**; `-play` skips the page once
+  and `-launcher` brings it back. Updates now live here only: the main menu no longer shows an update box. A folder
+  dropped on the window that is not a Warcraft III folder is now refused instead of taking the folder around it.
 
 ## 0.2.0 (2026-12-02)
 

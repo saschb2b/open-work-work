@@ -51,7 +51,6 @@ void M_ShowGameSetupMenu(void);
 void MainMenu_ShowMainPanel(void);
 void MainMenu_ShowRealmSelect(void);
 void MainMenu_ShowQuitConfirm(void);
-void MainMenu_CloseUpdate(void);
 void MainMenu_ShowDisconnected(void);
 void MainMenu_BeginEditionSwitch(void);
 

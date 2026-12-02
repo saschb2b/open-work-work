@@ -2,10 +2,11 @@
  * cl_update.c — the game's own updates (docs/updates.md).
  *
  * A release build looks once at the start, on a thread, for the newest release's update.json (cached for an hour,
- * silent when offline). A newer version is offered in the main menu (games/warcraft-3/menu/screens/main_menu.c
- * reads CL_UpdateStatus): Yes downloads this platform's file, checks its size and SHA-256 and unpacks it into the
- * install's .oww-update/staged folder; the next start (or Restart now) puts it in place before anything is loaded
- * (common/main.c). Off in dev builds, in a dedicated server, in scripted runs, and with cl_update_check 0.
+ * silent when offline). The launcher (client/cl_launcher.c) reads CL_UpdateStatus and offers a newer version: Update
+ * downloads this platform's file, checks its size and SHA-256 and unpacks it into the install's .oww-update/staged
+ * folder; the next start (or Restart) puts it in place before anything is loaded (common/main.c). update.json's news
+ * (CL_UpdateNews) is the launcher's What's New. Off in a dedicated server, in scripted runs, and with
+ * cl_update_check 0; a dev build looks only at OWW_UPDATE_FEED, for the news.
  *
  * OWW_UPDATE_FEED=<folder> reads update.json and the release file from a local folder instead of GitHub: the
  * end-to-end test in docs/updates.md uses it to play a release through without publishing one.
@@ -39,17 +40,20 @@
 /* A command's answer, in the console and in the log scripted runs read. */
 #define UPD_SAY(...) (CON_printf(__VA_ARGS__), fprintf(stderr, __VA_ARGS__), fputc('\n', stderr))
 
-/* The updater's state, shared by the main thread (commands, the menu) and the one update thread at a time. Set
+/* The updater's state, shared by the main thread (commands, the launcher) and the one update thread at a time. Set
  * before any thread starts and then read-only: root, feed, why_not, release. The rest is under lock. */
 typedef struct {
     SDL_mutex *lock;
     SDL_atomic_t busy, cancel;
-    menuUpdateState_t state;
-    uint32_t serial;           /* bumped with each new state: the menu shows each state's box once */
+    updateState_t state;
     uint32_t percent;
     bool known;                /* manifest holds a newer release */
+    bool answered;             /* a look read update.json */
     updManifest_t manifest;
+    bool has_news;             /* news holds the newest release's (UPD_ParseNews) */
+    updNews_t news;
     char error[160];
+    char skipped[96];          /* why the start's look did not run, until a player's update_check runs */
     PATHSTR root;              /* the install's root folder */
     char why_not[96];          /* why this copy cannot update itself; empty when it can */
     char feed[MAX_PATHLEN];    /* OWW_UPDATE_FEED */
@@ -69,12 +73,11 @@ typedef struct {
 
 static clUpdate_t upd = { .why_not = "the updater has not started" };
 static clUpdateLaunch_t upd_launch;
-static char upd_startup_error[160]; /* this start's failed install (CL_UpdateStartup), shown once the menu is up */
+static char upd_startup_error[160]; /* this start's failed install (CL_UpdateStartup), shown in the launcher */
 
-/* Under lock: a new state, with a new serial so the menu shows it. */
-static void CL_UpdateSet(menuUpdateState_t state, cstring_t error) {
+/* Under lock: a new state. */
+static void CL_UpdateSet(updateState_t state, cstring_t error) {
     upd.state = state;
-    upd.serial++;
     strlcpy(upd.error, error ? error : "", sizeof(upd.error));
 }
 
@@ -174,30 +177,38 @@ static bool CL_UpdateFetchManifest(char *buf, size_t cap, size_t *len, bool fres
     return true;
 }
 
-/* The update thread's look: newer than this build means AVAILABLE. */
+/* The update thread's look: newer than this build means AVAILABLE. The release's news is read whether or not it is
+ * newer, and whether or not it has a file for this platform. */
 static int SDLCALL CL_UpdateCheckThread(void *data) {
     static char json[UPD_MANIFEST_MAX];
+    static updNews_t news;
     char err[160] = "";
     size_t len = 0;
     updManifest_t m;
     updVersion_t have;
     bool const asked = data != NULL;
-    bool const ok = CL_UpdateFetchManifest(json, sizeof(json), &len, asked, err, sizeof(err)) &&
-                    UPD_ParseManifest(json, len, UPD_PlatformKey(upd_launch.appimage), &m, err, sizeof(err));
-    bool const newer = ok && UPD_ParseVersion(BZ_VERSION, &have) && UPD_CompareVersions(m.version, have) > 0;
+    bool const fetched = CL_UpdateFetchManifest(json, sizeof(json), &len, asked, err, sizeof(err));
+    bool const ok = fetched && UPD_ParseManifest(json, len, UPD_PlatformKey(upd_launch.appimage), &m, err, sizeof(err));
+    bool const has_news = fetched && UPD_ParseNews(json, len, &news);
+    bool const release = UPD_ParseVersion(BZ_VERSION, &have);
+    bool const newer = ok && release && UPD_CompareVersions(m.version, have) > 0;
     SDL_LockMutex(upd.lock);
+    if (has_news) upd.news = news, upd.has_news = true;
+    upd.answered |= ok;
     if (newer) {
         upd.manifest = m, upd.known = true;
         /* a failed install from the start stays on screen, now with Try again; a staged one stays ready */
-        if (upd.state == MENU_UPDATE_FAILED) CL_UpdateSet(MENU_UPDATE_FAILED, upd.error);
-        else if (upd.state != MENU_UPDATE_READY) CL_UpdateSet(MENU_UPDATE_AVAILABLE, NULL);
-    } else if (asked && upd.state != MENU_UPDATE_FAILED) {
-        CL_UpdateSet(MENU_UPDATE_NONE, NULL);
+        if (upd.state == UPDATE_FAILED) CL_UpdateSet(UPDATE_FAILED, upd.error);
+        else if (upd.state != UPDATE_READY) CL_UpdateSet(UPDATE_AVAILABLE, NULL);
+    } else if (asked && upd.state != UPDATE_FAILED) {
+        CL_UpdateSet(UPDATE_NONE, NULL);
     }
     SDL_UnlockMutex(upd.lock);
     if (!ok) fprintf(stderr, "update: no answer from the release (%s)\n", err);
     else if (newer) fprintf(stderr, "update: %s is out, this is %s\n", m.tag, BZ_VERSION);
+    else if (!release) fprintf(stderr, "update: %s is the newest release, this is a dev build\n", m.tag);
     else fprintf(stderr, "update: %s is the newest release\n", BZ_VERSION);
+    if (fetched && !has_news) fprintf(stderr, "update: update.json's news cannot be read\n");
     SDL_AtomicSet(&upd.busy, 0);
     return 0;
 }
@@ -263,7 +274,7 @@ static int SDLCALL CL_UpdateInstallThread(void *data) {
     }
     remove(part);
     SDL_LockMutex(upd.lock);
-    CL_UpdateSet(ok ? MENU_UPDATE_READY : MENU_UPDATE_FAILED, ok ? NULL : err);
+    CL_UpdateSet(ok ? UPDATE_READY : UPDATE_FAILED, ok ? NULL : err);
     SDL_UnlockMutex(upd.lock);
     fprintf(stderr, ok ? "update: %s is ready, it starts with the next start\n" : "update: %s failed: %s\n", m.tag, err);
     SDL_AtomicSet(&upd.busy, 0);
@@ -282,9 +293,10 @@ static bool CL_UpdateStart(SDL_ThreadFunction fn, cstring_t name, void *data) {
     return true;
 }
 
-/* Why the start-up look is skipped, or NULL to look. A player's update_check skips only the hard limits. */
+/* Why the start-up look is skipped, or NULL to look. A player's update_check skips only the hard limits. A dev build
+ * looks only at a local feed: it has no version to compare, but the launcher shows the feed's news. */
 static cstring_t CL_UpdateSkipReason(bool asked) {
-    if (!upd.release) return "a dev build";
+    if (!upd.release && !upd.feed[0]) return "a dev build";
 #ifndef UPD_PLATFORM
     return "no release file for this platform";
 #endif
@@ -300,6 +312,7 @@ static void CL_UpdateCheck_f(void) {
     cstring_t why = CL_UpdateSkipReason(true);
     if (why) UPD_SAY("update: no update check in %s", why);
     else if (!CL_UpdateStart(CL_UpdateCheckThread, "update-check", (void *)1)) UPD_SAY("update: busy");
+    else SDL_LockMutex(upd.lock), upd.skipped[0] = '\0', SDL_UnlockMutex(upd.lock); /* the player's look runs */
 }
 
 static void CL_UpdateInstall_f(void) {
@@ -313,50 +326,68 @@ static void CL_UpdateInstall_f(void) {
     else {
         SDL_LockMutex(upd.lock);
         upd.percent = 0;
-        CL_UpdateSet(MENU_UPDATE_DOWNLOADING, NULL);
+        CL_UpdateSet(UPDATE_DOWNLOADING, NULL);
         SDL_UnlockMutex(upd.lock);
     }
 }
 
-/* Quit and start again (Sys_Quit calls CL_UpdateRelaunchIfAsked): the new process puts the staged release in place
- * first. */
+/* Start again at the next quit (Sys_Quit calls CL_UpdateRelaunchIfAsked): the new process puts the staged release in
+ * place first. The launcher's Restart asks for it and quits by itself. */
+void CL_UpdateRestart(void) { upd_launch.restart = true; }
+
 static void CL_UpdateRestart_f(void) {
-    upd_launch.restart = true;
+    CL_UpdateRestart();
     Cbuf_AddText("quit\n");
 }
 
 static void CL_UpdateStatus_f(void) {
-    menuUpdate_t s;
+    updateStatus_t s;
     static cstring_t const names[] = { "none", "available", "downloading", "ready", "failed" };
     CL_UpdateStatus(&s);
     UPD_SAY("update: %s, this %s, release %s, %u%%%s%s%s%s", names[s.state], s.current, s.version[0] ? s.version : "-",
                s.percent, s.error[0] ? ", " : "", s.error, s.can_install ? "" : ", cannot install: ", upd.why_not);
 }
 
-/* The menu's view (menuImport_t.UpdateStatus). */
-void CL_UpdateStatus(menuUpdate_t *out) {
-    *out = (menuUpdate_t){ 0 };
+/* The launcher's view (client/cl_launcher.c). */
+void CL_UpdateStatus(updateStatus_t *out) {
+    *out = (updateStatus_t){ 0 };
+    strlcpy(out->current, BZ_VERSION, sizeof(out->current));
     if (!upd.lock) return;
+    out->can_look = !CL_UpdateSkipReason(true);
     SDL_LockMutex(upd.lock);
     out->state = upd.state;
-    out->serial = upd.serial;
     out->percent = upd.percent;
     out->can_install = !upd.why_not[0];
     out->can_retry = upd.known && !upd.why_not[0];
+    out->looking = SDL_AtomicGet(&upd.busy) && upd.state != UPDATE_DOWNLOADING;
+    out->answered = upd.answered;
     out->lan_differs = upd.known && upd.manifest.protocol != BZ_PROTOCOL_VERSION;
     if (upd.known) strlcpy(out->version, upd.manifest.tag + 1, sizeof(out->version));
     strlcpy(out->error, upd.error, sizeof(out->error));
+    strlcpy(out->skipped, upd.skipped, sizeof(out->skipped));
     SDL_UnlockMutex(upd.lock);
-    strlcpy(out->current, BZ_VERSION, sizeof(out->current));
     strlcpy(out->why_not, upd.why_not, sizeof(out->why_not));
 }
 
+/* The newest release's news, once a look has read update.json (the launcher's What's New). */
+bool CL_UpdateNews(updNews_t *out) {
+    bool has = false;
+    if (!upd.lock) return false;
+    SDL_LockMutex(upd.lock);
+    if ((has = upd.has_news)) *out = upd.news;
+    SDL_UnlockMutex(upd.lock);
+    return has;
+}
+
+/* Once per process: the launcher starts it before the game data is mounted, CL_Init calls it again when the launcher
+ * was skipped. */
 void CL_UpdateInit(void) {
     updVersion_t v;
     cstring_t feed = getenv("OWW_UPDATE_FEED"), why;
+    if (upd.lock) return;
     upd.release = UPD_ParseVersion(BZ_VERSION, &v);
-    /* the default follows the build: on in a release, off in a dev build (which has nothing to compare anyway) */
-    Cvar_GetD("cl_update_check", upd.release ? "1" : "0", CVAR_ARCHIVE, "look for a newer release at the start (docs/updates.md): 0=off, 1=on");
+    /* on by default; a dev build without OWW_UPDATE_FEED never looks whatever it says (CL_UpdateSkipReason) */
+    Cvar_GetD("cl_update_check", "1", CVAR_ARCHIVE, "look for a newer release at the start (docs/updates.md): 0=off, 1=on");
     Cmd_AddCommand("update_check", CL_UpdateCheck_f);
     Cmd_AddCommand("update_install", CL_UpdateInstall_f);
     Cmd_AddCommand("update_restart", CL_UpdateRestart_f);
@@ -366,8 +397,11 @@ void CL_UpdateInit(void) {
     if (upd.release) CL_UpdateCheckInstall(); /* a dev build has nothing to install, so no .oww-update in its tree */
     else strlcpy(upd.why_not, "a dev build", sizeof(upd.why_not));
     if (upd.why_not[0] && upd.release) fprintf(stderr, "update: this copy cannot update itself: %s\n", upd.why_not);
-    if (upd_startup_error[0]) CL_UpdateSet(MENU_UPDATE_FAILED, upd_startup_error);
-    if ((why = CL_UpdateSkipReason(false))) fprintf(stderr, "update: no update check in %s\n", why);
+    if (upd_startup_error[0]) CL_UpdateSet(UPDATE_FAILED, upd_startup_error);
+    if ((why = CL_UpdateSkipReason(false))) {
+        strlcpy(upd.skipped, why, sizeof(upd.skipped));
+        fprintf(stderr, "update: no update check in %s\n", why);
+    }
     else CL_UpdateStart(CL_UpdateCheckThread, "update-check", NULL);
 }
 
@@ -414,7 +448,7 @@ void CL_UpdateRelaunchIfAsked(void) {
 }
 
 /* common/main.c, before anything is loaded: put a release the updater staged last time in place and start it. A
- * failure leaves this version running and is shown in the main menu. */
+ * failure leaves this version running and is shown in the launcher. */
 void CL_UpdateStartup(string_t *argv) {
     PATHSTR old;
     char err[160] = "";

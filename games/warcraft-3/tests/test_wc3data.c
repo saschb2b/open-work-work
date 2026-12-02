@@ -36,6 +36,17 @@ static void wc3data_touch(cstring_t dir, cstring_t name, cstring_t text) {
     }
 }
 
+/* A made-up install the launcher's tests (test_launcher.c) play from: Reign of Chaos, and The Frozen Throne when tft.
+ * Its archives are headers only: WC3Data_Probe takes them, a game could not load them. */
+void test_wc3data_install(cstring_t dir, bool tft) {
+    test_mkdir(dir);
+    wc3data_mpq(dir, "War3.mpq", 64, 64);
+    wc3data_touch(dir, "War3Local.mpq", "MPQ");
+    if (!tft) return;
+    wc3data_mpq(dir, "War3x.mpq", 64, 64);
+    wc3data_touch(dir, "War3xLocal.mpq", "MPQ");
+}
+
 TEST(wc3data, classic_folders_play_whatever_the_case_of_the_names) {
     char dir[MAX_PATHLEN];
     wc3Data_t data;
