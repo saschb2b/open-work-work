@@ -67,13 +67,22 @@ uint32_t GroupClear(jass_t *j) {
 }
 /* Enumeration filters run with each candidate bound as GetFilterUnit(). Apply
  * counted limits after the filter accepts a unit, and restore context so nested
- * group callbacks do not leak their candidate. */
-uint32_t GroupEnumUnitsOfType(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //handle_t filter = jass_checkhandle(j, 3, "boolexpr");
+ * group callbacks do not leak their candidate.
+ * GroupEnumUnitsOfType(Counted): units of the type a UnitUI name names ("marketplace" in Blizzard.j's stock
+ * updates), whoever owns them; limit caps the units the filter accepts. A name no unit has adds nothing. */
+static uint32_t group_enum_units_of_type(jass_t *j, int32_t limit) {
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
+    if (!G_JassGroupValid(whichGroup) || !type) return 0;
+    for (uint32_t i = 0; i < globals.num_edicts && limit > 0; i++) {
+        edict_t *ent = &globals.edicts[i];
+        if (IS_UNIT(ent) && !G_IsDeferredFree(ent) && ent->class_id == type && jass_evaluateboolexpr(j, filter, ent))
+            group_add_entity(whichGroup, ent), limit--;
+    }
     return 0;
 }
+uint32_t GroupEnumUnitsOfType(jass_t *j) { return group_enum_units_of_type(j, INT32_MAX); }
 uint32_t GroupEnumUnitsOfPlayer(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     player_t *whichPlayer = jass_checkhandle(j, 2, "player");
@@ -90,13 +99,7 @@ uint32_t GroupEnumUnitsOfPlayer(jass_t *j) {
     }
     return 0;
 }
-uint32_t GroupEnumUnitsOfTypeCounted(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //handle_t filter = jass_checkhandle(j, 3, "boolexpr");
-    //int32_t countLimit = jass_checkinteger(j, 4);
-    return 0;
-}
+uint32_t GroupEnumUnitsOfTypeCounted(jass_t *j) { return group_enum_units_of_type(j, jass_checkinteger(j, 4)); }
 uint32_t GroupEnumUnitsInRect(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
     box2_t *r = jass_checkhandle(j, 2, "rect");

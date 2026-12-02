@@ -21,6 +21,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   unpacked from them.
 - **Open Work Work has its own icon and name on Windows.** The taskbar, Alt+Tab, Explorer and Task Manager show the
   castle emblem and "Open Work Work" instead of a blank window icon and no title.
+- **Map scripts that name a unit type now work as in Warcraft III.** Triggers that create a unit, send a worker to
+  build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
+  Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
+  and a four-letter code is no longer taken for a name.
 
 ## 0.1.0 (2026-12-02)
 
