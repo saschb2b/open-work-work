@@ -1137,11 +1137,9 @@ static void CL_ParseSound(sizeBuf_t *msg) {
         policy.max_duplicates = MSG_ReadByte(msg);
     }
     if (flags & SND_ENT) {
-        /* Entity/channel is an unsigned bitfield; sign extension rejected
-         * valid campaign entities 4096..8191 as negative entity numbers. */
-        uint16_t packed = (uint16_t)MSG_ReadShort(msg);
-        entity = packed >> 3;
-        channel |= packed & 7;
+        /* An unsigned short entity number, then the channel byte (server/sv_send.c). */
+        entity = (uint16_t)MSG_ReadShort(msg);
+        channel |= MSG_ReadByte(msg) & 7;
         if (entity <= 0 || entity >= MAX_CLIENT_ENTITIES) {
             fprintf(stderr, "CL_ParseSound: bad entity=%d sound=%d\n", entity, sound_index);
             return;
@@ -1162,9 +1160,10 @@ static void CL_ParseSound(sizeBuf_t *msg) {
 #include "shared/test.h"
 #include "sound/s_local.h"
 
-/* High entity numbers set the packed short's sign bit; playback must retain all 13 entity bits. */
-TEST(client_sound, packed_entity_above_4095_reaches_mixer) {
-    static uint32_t const entities[] = { 4095, 4096, 4257, 8191 };
+/* Every entity number reaches the mixer: the number is a whole unsigned short (its sign bit set above 32767 would
+ * once have rejected it) and the channel a byte of its own. Packed into one short they kept only 13 entity bits. */
+TEST(client_sound, entity_sound_reaches_mixer_for_every_entity_number) {
+    static uint32_t const entities[] = { 4095, 8191, 8192, 16149, MAX_CLIENT_ENTITIES - 1 };
     sState_t *saved = malloc(sizeof(s));
     sfxcache_t sample = { .length = 1, .loopstart = -1, .data = { 1000 } };
     PATHSTR path;
@@ -1189,7 +1188,8 @@ TEST(client_sound, packed_entity_above_4095_reaches_mixer) {
         MSG_WriteByte(&msg, SND_ENT | SND_POS | (i ? SND_PRIORITY : 0));
         MSG_WriteShort(&msg, 1);
         if (i) MSG_WriteShort(&msg, 1731);
-        MSG_WriteShort(&msg, (entity << 3) | CHAN_WEAPON);
+        MSG_WriteShort(&msg, entity);
+        MSG_WriteByte(&msg, CHAN_WEAPON);
         MSG_WritePos(&msg, &cl.ents[entity].current.origin);
         CL_ParseSound(&msg);
         T_EQ(msg.readcount, msg.cursize);
