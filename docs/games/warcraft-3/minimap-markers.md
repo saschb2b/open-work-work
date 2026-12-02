@@ -148,6 +148,11 @@ camera outline/border. The existing world-to-minimap transform is reused, so
 contacts share rectangular-map letterboxing with pings, camera projection, and
 minimap input.
 
+Contacts queue into one marker batch that draws whenever the texture changes, so painter order holds. A
+team-colour texture whose level-zero texels are all equal (`texture_t.solid`; retail's are) is drawn as the white
+texture tinted with that colour, which looks the same and keeps every player's contacts in one batch. With four
+players in a crowd the batch used to flush at almost every contact, one draw each.
+
 For ordinary unit/building contacts:
 
 - the local player's contacts are white in every ally-filter state;

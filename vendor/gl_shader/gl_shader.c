@@ -53,9 +53,12 @@ int gs_declarations(char *buf, size_t size, const shader_desc_t *desc, bool vert
   for (size_t i = 0; i < MAX_SHADER_UNIFORMS && desc->Uniforms[i].name; i++) {
     const shaderUniform_t *u = &desc->Uniforms[i];
     if (!gs_type(u->type, dialect) || u->count > INT_MAX || u->precision > PRECISION_DEFAULT) goto fail;
+    /* ES samplers default to the prologue's lowp; a high-precision sampler (float data) must say so. */
+    const char *prec = dialect == GLSL_DIALECT_ES3 && u->type >= UT_SAMPLER_2D && u->precision == PRECISION_HIGH
+                       ? "highp " : "";
     if (u->count) {
-      if (!gs_append(buf, size, &n, "uniform %s %s[%u];\n", gs_types[u->type], u->name, u->count)) goto fail;
-    } else if (!gs_append(buf, size, &n, "uniform %s %s;\n", gs_types[u->type], u->name)) goto fail;
+      if (!gs_append(buf, size, &n, "uniform %s%s %s[%u];\n", prec, gs_types[u->type], u->name, u->count)) goto fail;
+    } else if (!gs_append(buf, size, &n, "uniform %s%s %s;\n", prec, gs_types[u->type], u->name)) goto fail;
   }
   if (vertex) for (size_t i = 0; i < MAX_SHADER_ATTRIBS && desc->Attributes[i].name; i++) {
     const shaderAttrib_t *a = &desc->Attributes[i];

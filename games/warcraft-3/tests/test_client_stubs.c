@@ -31,6 +31,10 @@ uint32_t CL_RealTime(void) { return test_client_realtime; }
 color32_t test_cursor_tint;
 drawCursor_t test_cursor_presented;
 bool test_mouse_captured;
+/* The server-net harness has no common/main.c: the server thread's join is counted, never busy. */
+uint32_t test_server_thread_joins;
+void Com_ServerWorkerJoin(void) { test_server_thread_joins++; }
+bool Com_ServerWorkerBusy(void) { return false; }
 bool CL_MouseCaptured(void) { return test_mouse_captured; }
 char test_forwarded_command[128];
 uint32_t test_menu_return_requests;
@@ -192,6 +196,7 @@ cstring_t Cmd_ArgsFrom(int arg) { (void)arg; return ""; }
 void Cmd_AddCommand(cstring_t name, xcommand_t function) { (void)name; (void)function; }
 void CL_RequestMenuReturn(void) { test_menu_return_requests++; }
 bool CL_MovieActive(void) { return false; }
+bool CL_LoadingShowsAlternateText(uint32_t now) { (void)now; return false; }
 void CL_MovieDraw(void) {}
 void CL_MusicSetMap(cstring_t playlist, bool random, int32_t index, uint32_t session_id) { (void)playlist; (void)random; (void)index; (void)session_id; }
 void CL_MusicClearMap(void) {}
@@ -271,6 +276,8 @@ bool CL_EntityOverlayAllHeld(void) { return false; }
 
 /* LAN map transfer: the stubbed client never has a lobby map to fetch, and the stubbed server reads no files. */
 void CL_MapTransferLobby(cstring_t map_path) { (void)map_path; }
+/* cl_rejoin.c keeps tokens in the user folder; these suites only need the message consumed. */
+void CL_ParseRejoin(sizeBuf_t *msg) { UINAME text; FOR_LOOP(i, 3) MSG_ReadStringN(msg, text, sizeof(text)); }
 handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {
     (void)filename;
     if (size) *size = 0;

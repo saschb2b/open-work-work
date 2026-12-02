@@ -1,4 +1,4 @@
-/* GL Shader 1.0.0. Copyright (c) 2024 corepunch. MIT; see LICENSE. */
+/* GL Shader 1.1.0. Copyright (c) 2024 corepunch. MIT; see LICENSE. */
 #ifndef __GL_SHADER_H__
 #define __GL_SHADER_H__
 
@@ -6,7 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GL_SHADER_VERSION "1.0.0"
+#define GL_SHADER_VERSION "1.1.0"
 #define MAX_SHADER_UNIFORMS 32 // uniforms; bounds descriptor, locations and validity mask
 #define MAX_SHADER_ATTRIBS 8 // attributes; bounds the declared vertex interface
 #define MAX_SHADER_SHARED 8 // varyings; bounds the inter-stage interface

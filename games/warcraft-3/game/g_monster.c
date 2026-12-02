@@ -188,7 +188,7 @@ void monster_start(edict_t *self) {
     animation_t const *anim = self->animation;
     if (anim) {
         uint32_t len = MAX(1, anim->interval[1] - anim->interval[0] - 1);
-        self->s.frame = (anim->interval[0] + (rand() % len));
+        self->s.frame = (anim->interval[0] + (G_Rand() % len));
     }
 }
 

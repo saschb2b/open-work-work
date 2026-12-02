@@ -41,6 +41,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Where code goes, module boundaries, struct/API discipline | [ARCHITECTURE.md](ARCHITECTURE.md), [docs/architecture/game-client-boundary.md](docs/architecture/game-client-boundary.md) |
 | Network messages, protocol versions, LAN | [docs/architecture/network.md](docs/architecture/network.md) |
 | Cvars, paths, config files, startup order | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
+| State both the server thread and the client touch, the main loop | [docs/architecture/threads.md](docs/architecture/threads.md) |
 | First start, finding the game files, the setup screen | [docs/first-run-setup.md](docs/first-run-setup.md) |
 | The in-game map browser, epicwar.com, downloaded map folders and duplicates | [docs/map-browser.md](docs/map-browser.md) |
 | Releases, their artifacts, the game's own updater, `OWW_VERSION` | [docs/releasing.md](docs/releasing.md), [docs/updates.md](docs/updates.md) |
@@ -443,7 +444,7 @@ reference) into the git-ignored `.wc3data`, or set `WC3DATA`.
 | `make WERROR=1 ...` | Warnings are errors, as in CI |
 | `tools/oww.py build [build\|test\|lint\|release]` | The same, answering with only the complaints |
 | `tools/oww.py shot [START] [--roc] [--frame N]` | Hidden-window run with your data; captures one frame and prints the picture's path and the log lines that matter |
-| `tools/lan_pair.py --guest native\|wine\|ssh:USER@HOST` | A LAN game between this machine's host and the guests: browser join, map download, Start gate, spawn, a screenshot from each |
+| `tools/lan_pair.py --guest native\|wine\|ssh:USER@HOST` | A LAN game between this machine's host and the guests: browser join, map download, Start gate, spawn, a screenshot from each. `--rejoin` then kills the first guest mid-game (SIGKILL), restarts it and rejoins through the LAN list, and checks it controls its units again |
 | `make run`, `make run-roc`, `make run-map MAP=...` | Play with `WC3DATA` |
 
 `tools/oww.py shot` takes `menu`, any `menu_<scene>` command, or a map path (`Maps/(4)LostTemple.w3m`,
@@ -480,11 +481,13 @@ on every push.
 | Game rules, abilities, AI, JASS natives | the new reproducer, `make test-wc3-engine`, `make test-jass-build` | the assertion that failed before the fix passes |
 | Network messages, snapshots, lobby | `make test-core test-server-net`; bump `BZ_PROTOCOL_VERSION` if the wire changed | PR states network impact |
 | LAN play, map transfer, cross-OS | `make test-server-net test-commands`, then `tools/lan_pair.py --guest native` (add `--guest wine` with a Windows build and `--guest ssh:USER@HOST` for another machine) | every check `ok`; the screenshots in `build/lan/<time>/` show each player's base |
+| LAN rejoin, timeouts, held slots | `make test-server-net`, the `client_rejoin.*`/`client_session.*` and `wc3_jass_map.lan*` engine tests, then `tools/lan_pair.py --guest native --rejoin` | every check `ok`; `Host-while-away.jpg` shows the game going on, `*-after-rejoin.jpg` the guest back at its base |
 | Saves | the save/load suites in `make test-wc3-engine` | save version bumped if the format changed |
 | Client UI, FDF, menus, canvas | `make test-menu test-ui-canvas`, then `tools/oww.py shot menu_<scene>` | the picture against retail |
 | Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |
 | Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
+| Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](docs/architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
 | Build flags, Makefile, new files | `make clean && make WERROR=1 build`, then the same with `BUILD=release` (its `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |

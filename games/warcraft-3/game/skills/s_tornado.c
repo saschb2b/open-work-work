@@ -85,7 +85,7 @@ static void tornado_damage_buildings(edict_t *tornado) {
 
 /* Atsp temporarily makes a nearby ground unit airborne and uncommandable
  * through the shared Cyclone status. The Bcyc buff owns its persistent art.
- * The chooser is a persisted per-thinker PRNG, not process rand(). */
+ * The chooser is a persisted per-thinker PRNG, not the game-wide G_Rand(). */
 static void tornado_spin_one(edict_t *tornado, edict_t *thinker) {
     abilityAliasRef_t ability = S_ResolveAbilityAlias(tornado, TORNADO_SPIN);
     abilityLevel_t const *row;

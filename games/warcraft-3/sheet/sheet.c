@@ -5,6 +5,7 @@
 
 #include "common/common.h"
 #include "common/stb_slk.h"
+#include "common/sys_lock.h"
 
 #define MAX_INI_LINE 1024
 #define MAX_SHEET_COLUMNS 256
@@ -44,6 +45,8 @@ static sheet_t *current_cell = cells;
 static sheet_t *previous_cell = cells;
 static sheetRow_t *current_row = rows;
 static sheetField_t *current_field = fields;
+/* The pools above are one parse's scratch space; the renderer and the game (on the server thread) both load SLKs. */
+static sysMutex_t sheet_pool_lock = SYS_MUTEX_INIT;
 
 static sheetTable_t *FS_MakeTable(sheetRow_t *rows, sheetRow_t *tail)
 {
@@ -483,6 +486,7 @@ static void *FS_LoadSheetTyped(sheetTable_t const *sheet, slkField_t const *sche
  * pools are only scratch space during parsing.  Reset cursors so they can be
  * reused by the next load without exhausting the fixed-size arenas. */
 #define SHEET_POOL_SAVE() \
+    Sys_MutexLock(&sheet_pool_lock); \
     sheet_t *_saved_cell  = current_cell;  \
     sheet_t *_saved_prev  = previous_cell; \
     sheetRow_t *_saved_row   = current_row;   \
@@ -494,7 +498,8 @@ static void *FS_LoadSheetTyped(sheetTable_t const *sheet, slkField_t const *sche
     previous_cell = _saved_prev;  \
     current_row   = _saved_row;   \
     current_field = _saved_fld;   \
-    current_text  = _saved_text
+    current_text  = _saved_text;  \
+    Sys_MutexUnlock(&sheet_pool_lock)
 
 uint32_t Stb_SlkLoad(cstring_t filename, slkField_t const *schema, void **dest, uint32_t row_stride) {
     SHEET_POOL_SAVE();

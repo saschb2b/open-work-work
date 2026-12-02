@@ -815,6 +815,49 @@ mdxMaterial_t *MDLX_MaterialAt(mdxModel_t const *model, uint32_t id) {
     return material;
 }
 
+/* Load time: lay out each geoset's slice of an instance palette and decide whether the model can share
+ * instanced draws at all. Light nodes make lighting per entity, ribbons need their pose in the alpha pass,
+ * and texture animations and flipbooks make a layer's UVs or texture per entity. */
+void MDLX_PrepareInstancing(mdxModel_t *model) {
+    uint32_t ofs = 0, index = 0;
+    bool ok = model->geosets && !model->lights && !model->ribbons;
+    /* Billboarded nodes face the camera through each instance's own transform; so do their descendants. */
+    model->num_view_nodes = 0;
+    FOR_LOOP(i, model->num_nodes) {
+        mdxNode_t *node = model->node_list[i];
+        node->flags &= ~MDLXNODE_ViewDependent;
+        mdxNode_t const *up = node;
+        for (uint32_t steps = 0; up && steps < MDX_MAX_NODES; steps++) { /* bounded: a parent cycle ends it */
+            if (up->flags & MDLXNODE_Billboarded) { node->flags |= MDLXNODE_ViewDependent; break; }
+            up = up->parent_id < MDX_MAX_NODES ? model->nodes[up->parent_id] : NULL;
+        }
+        if (node->flags & MDLXNODE_ViewDependent) model->num_view_nodes++;
+    }
+    model->view_palette = false;
+    FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets) {
+        geoset->index = index++;
+        geoset->palette_ofs = ofs;
+        /* MDLX_BindGeosetMatrixPalette binds MIN(count, BZ_BONE_PALETTE_MAX); keep one entry for a
+         * geoset without a palette so its skin index 0 still reads an (identity) matrix. */
+        ofs += MAX(1u, MIN((uint32_t)MAX(geoset->num_matrixPalette, 0), (uint32_t)BZ_BONE_PALETTE_MAX));
+        FOR_LOOP(i, MAX(geoset->num_matrixPalette, 0)) {
+            int const id = geoset->matrixPalette[i];
+            if (id >= 0 && id < MDX_MAX_NODES && model->nodes[id] && (model->nodes[id]->flags & MDLXNODE_ViewDependent))
+                model->view_palette = true;
+        }
+    }
+    FOR_EACH_LIST(mdxMaterial_t, material, model->materials) {
+        FOR_LOOP(i, material->num_layers) {
+            mdxMaterialLayer_t const *layer = &material->layers[i];
+            if (layer->transformId != UINT32_MAX || layer->flipbook ||
+                layer->textureId >= (uint32_t)model->num_textures)
+                ok = false;
+        }
+    }
+    model->palette_size = ofs;
+    model->instanced = ok;
+}
+
 mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
     static bool warned_prem_runtime;
     mdxModel_t *model = ri.MemAlloc(sizeof(mdxModel_t));
@@ -868,6 +911,7 @@ mdxModel_t *R_LoadModelMDLX(void *data, uint32_t size) {
     FOR_EACH_LIST(mdxGeoset_t, geoset, model->geosets)
         geoset->material = MDLX_MaterialAt(model, (uint32_t)geoset->materialID);
     MDX_BuildBuffers(model);
+    MDLX_PrepareInstancing(model);
     model->bounds = MDX_CalculateBounds(model);
     return model;
 }

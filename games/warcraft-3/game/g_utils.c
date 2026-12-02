@@ -10,6 +10,16 @@ static deferred_free_t deferred_frees[MAX_ENTITIES];
 static uint32_t deferred_free_count;
 
 /* A trapped unit keeps its identity but is absent from normal world interaction. */
+static uint64_t g_random_state = 1; /* G_SeedRandom; one 64-bit LCG step per draw */
+
+/* 64-bit LCG (Knuth's MMIX constants); the top 31 bits are the result, as the low bits of an LCG repeat quickly. */
+int G_Rand(void) {
+    g_random_state = g_random_state * 6364136223846793005ULL + 1442695040888963407ULL;
+    return (int)(g_random_state >> 33);
+}
+
+void G_SeedRandom(uint32_t seed) { g_random_state = seed; }
+
 bool G_UnitIsWorldActive(edict_t const *ent) {
     return ent && ent->inuse && !(ent->aiflags & (AI_SOUL_TRAPPED | AI_DEVOURED));
 }

@@ -1287,13 +1287,13 @@ uint32_t GetRandomInt(jass_t *j) {
     int32_t lowBound = jass_checkinteger(j, 1);
     int32_t highBound = jass_checkinteger(j, 2);
     if (lowBound >= highBound) return jass_pushinteger(j, lowBound);
-    return jass_pushinteger(j, lowBound + rand() % (highBound - lowBound + 1));
+    return jass_pushinteger(j, lowBound + G_Rand() % (highBound - lowBound + 1));
 }
 uint32_t GetRandomReal(jass_t *j) {
     float lowBound = jass_checknumber(j, 1);
     float highBound = jass_checknumber(j, 2);
     if (lowBound >= highBound) return jass_pushnumber(j, lowBound);
-    float t = (float)rand() / (float)RAND_MAX;
+    float t = (float)G_Rand() / (float)G_RAND_MAX;
     return jass_pushnumber(j, lowBound + t * (highBound - lowBound));
 }
 uint32_t CreateUnitPool(jass_t *j) {
@@ -1398,7 +1398,7 @@ uint32_t PlaceRandomItem(jass_t *j) {
         if (data && data->file) total += pool->entries[i].weight;
     }
     if (total <= 0) return jass_pushnullhandle(j, "item");
-    roll = ((double)rand() / ((double)RAND_MAX + 1.0)) * total;
+    roll = ((double)G_Rand() / ((double)G_RAND_MAX + 1.0)) * total;
     for (i = 0; i < pool->count; ++i) {
         ItemData_t const *data = G_ItemData(pool->entries[i].type_id);
         if (!data || !data->file) continue;
@@ -1504,7 +1504,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
 
     if (!count) return 0;
 
-    selected_index = (uint32_t)(rand() % count);
+    selected_index = (uint32_t)(G_Rand() % count);
 
     /*
      * Second pass returns the selected candidate.
@@ -1537,7 +1537,7 @@ uint32_t ChooseRandomItemEx(jass_t *j) {
 
 uint32_t SetRandomSeed(jass_t *j) {
     int32_t seed = jass_checkinteger(j, 1);
-    srand((unsigned int)seed);
+    G_SeedRandom((unsigned int)seed);
     return 0;
 }
 uint32_t SetTerrainFog(jass_t *j) {

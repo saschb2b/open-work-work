@@ -540,8 +540,9 @@ cached stationary shadow whenever a different rectangle hashed to the same
 slot. A large number of units can therefore defeat the reuse even when none
 moves. These figures are profiler sample shares, not frame-time measurements.
 
-The cache now has 128 hash sets with four LRU ways each, a 512 KiB maximum
-vertex allocation budget and a two-observation admission rule. Four distinct
+The cache now has 1,024 hash sets with four LRU ways each, a 4 MiB maximum
+vertex allocation budget and a two-observation admission rule (128 sets and 512 KiB
+until the instanced-crowd change: a standing crowd of 2,000 units thrashed it). Four distinct
 rectangles in one set can coexist; a fifth evicts the least recently used way.
 If the vertex budget fills, admission releases the oldest baked entries until
 there is room. Transient/moving splats still follow the original generator on
@@ -2353,13 +2354,14 @@ NightElf07 scenes and frame times on the target ARM64 device.
 
 The ARM64 Mali-G72 experiment ran the local server frame on a persistent SDL
 thread during client rendering. Client input, packet parsing, and asset
-preparation stayed on the main thread. Standard builds run the server
-serially. The experiment requires a build with
-`BZ_EXPERIMENTAL_SERVER_WORKER=1` and the runtime setting
-`com_server_worker 1`. The two threads can still access shared archive
-streams and mutable cvars, which need synchronization before enabling
-the worker in standard builds. Online and externally controlled sessions
-stay serial. The main thread applies deferred pause and session changes.
+preparation stayed on the main thread. At the time this needed a build with
+`BZ_EXPERIMENTAL_SERVER_WORKER=1`, because archive streams and cvars were not
+yet thread-safe, and it waited for the server frame at the start of every
+client frame. Since December 2026 the server thread is on by default on
+desktops (`com_server_worker`, [threads](../../architecture/threads.md)): the
+shared state is locked and the client no longer waits for a running server
+frame. Online and externally controlled sessions stay serial. The main thread
+applies deferred pause and session changes.
 
 On slower hosts, the worker must not compete with the client's map registration
 or signon handshake. `CL_LocalServerWorkerReady` stays false until the client

@@ -12,6 +12,7 @@
  */
 
 
+#include "sys_lock.h" /* first: on Windows its windows.h defines what mpq.h falls back to */
 #include "mpq.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -327,7 +328,11 @@ typedef struct {
 
 struct mpq_cache_entry;
 
+/* One open archive. `lock` serialises everything that moves the shared read position or touches the shared sector
+ * buffer and lookup cache: the local server thread and the client thread read the same archives
+ * (docs/architecture/threads.md). File handles (mpqFile_t) belong to one thread at a time and need no lock. */
 typedef struct {
+    sysMutex_t lock;
     FILE *fp;
     uint8_t const *memory;
     uint32_t memory_size;
@@ -403,14 +408,19 @@ typedef struct mpq_listfile_bucket_entry {
 #define STORM_BUFFER_SIZE 0x500
 
 static uint32_t storm_buffer[STORM_BUFFER_SIZE];
-static bool storm_buffer_ready = false;
+/* Published with release order after the table is filled, read with acquire: a thread that sees it set also sees
+ * the whole table (the server and client threads may both hash a name first). */
+static atomic_bool storm_buffer_ready;
+static sysMutex_t storm_buffer_lock = SYS_MUTEX_INIT;
 
 static void InitStormBuffer(void)
 {
     uint32_t seed = 0x00100001;
     uint32_t index1, index2, i;
 
-    if (storm_buffer_ready) {
+    Sys_MutexLock(&storm_buffer_lock);
+    if (atomic_load_explicit(&storm_buffer_ready, memory_order_acquire)) {
+        Sys_MutexUnlock(&storm_buffer_lock);
         return;
     }
 
@@ -428,7 +438,8 @@ static void InitStormBuffer(void)
         }
     }
 
-    storm_buffer_ready = true;
+    atomic_store_explicit(&storm_buffer_ready, true, memory_order_release);
+    Sys_MutexUnlock(&storm_buffer_lock);
 }
 
 static uint8_t AsciiToUpper(uint8_t ch)
@@ -448,7 +459,7 @@ static uint32_t HashString(char const *str, uint32_t hash_type)
     uint32_t seed2 = 0xEEEEEEEE;
     uint8_t ch;
 
-    if (!storm_buffer_ready) {
+    if (!atomic_load_explicit(&storm_buffer_ready, memory_order_acquire)) {
         InitStormBuffer();
     }
 
@@ -700,7 +711,7 @@ static bool DecryptBlock(uint8_t *data, uint32_t size, uint32_t seed1)
     uint32_t seed2 = 0xEEEEEEEE;
     uint32_t index;
 
-    if (!storm_buffer_ready) {
+    if (!atomic_load_explicit(&storm_buffer_ready, memory_order_acquire)) {
         InitStormBuffer();
     }
 
@@ -725,7 +736,7 @@ static bool EncryptBlock(uint8_t *data, uint32_t size, uint32_t seed1)
     uint32_t seed2 = 0xEEEEEEEE;
     uint32_t index;
 
-    if (!storm_buffer_ready) {
+    if (!atomic_load_explicit(&storm_buffer_ready, memory_order_acquire)) {
         InitStormBuffer();
     }
 
@@ -1330,6 +1341,7 @@ bool SFileOpenArchive(cstring_t filename, uint32_t priority, uint32_t flags, han
         return false;
     }
 
+    mpq->lock = (sysMutex_t)SYS_MUTEX_INIT;
     mpq->fp = fp;
     strncpy(mpq->filename, filename, sizeof(mpq->filename) - 1);
     return SFileOpenArchiveSource(mpq, archive);
@@ -1350,6 +1362,7 @@ bool SFileOpenArchiveFromMemory(void const *data, uint32_t size, uint32_t flags,
         return false;
     }
 
+    mpq->lock = (sysMutex_t)SYS_MUTEX_INIT;
     mpq->memory = (uint8_t const *)data;
     mpq->memory_size = size;
     strncpy(mpq->filename, "<memory>", sizeof(mpq->filename) - 1);
@@ -1378,6 +1391,7 @@ bool SFileCreateArchive(cstring_t filename, uint32_t flags, uint32_t maxFiles, h
         fclose(fp);
         return false;
     }
+    mpq->lock = (sysMutex_t)SYS_MUTEX_INIT;
 
     memset(&header, 0, sizeof(header));
     if (fwrite(&header, sizeof(header), 1, fp) != 1) {
@@ -1638,10 +1652,17 @@ static bool SFileOpenNestedFile(handle_t archive, cstring_t fileName, uint32_t s
 
 bool SFileOpenFileEx(handle_t archive, cstring_t fileName, uint32_t searchScope, handle_t *file)
 {
-    if (SFileOpenFileDirect(archive, fileName, searchScope, file)) {
-        return true;
+    mpqArchive_t *mpq = (mpqArchive_t *)archive;
+    bool found;
+
+    if (!mpq) {
+        return false;
     }
-    return SFileOpenNestedFile(archive, fileName, searchScope, file);
+    Sys_MutexLock(&mpq->lock);
+    found = SFileOpenFileDirect(archive, fileName, searchScope, file) ||
+            SFileOpenNestedFile(archive, fileName, searchScope, file);
+    Sys_MutexUnlock(&mpq->lock);
+    return found;
 }
 
 bool SFileOpenFileFromArchiveMemory(uint8_t *data, uint32_t size, cstring_t fileName, uint32_t searchScope, handle_t *file)
@@ -1688,155 +1709,156 @@ bool SFileCloseFile(handle_t file)
     return true;
 }
 
-bool SFileReadFile(handle_t file, void *buffer, uint32_t toRead, uint32_t *bytesRead, void *overlapped)
-{
-    mpqFile_t *mpqfile = (mpqFile_t *)file;
+/* One SFileReadFile call, already clamped to the file: where it reads from and into. */
+typedef struct {
+    mpqFile_t *file;
     mpqArchive_t *mpq;
-    mpqBlockEntry_t *block;
-    uint8_t *dest = (uint8_t *)buffer;
+    mpqBlockEntry_t const *block;
+    uint8_t *dest;
+    uint32_t offset; /* position in the file */
+    uint32_t size;   /* bytes wanted */
+} mpqRead_t;
+
+/* Stored (uncompressed) files: encrypted ones decrypt whole sectors before slicing an unaligned read. */
+static bool Mpq_ReadStored(mpqRead_t const *r, uint32_t *bytesRead)
+{
+    mpqFile_t *mpqfile = r->file;
+    mpqArchive_t *mpq = r->mpq;
+    mpqBlockEntry_t const *block = r->block;
     uint32_t read_so_far = 0;
-    uint32_t to_read_in_block;
-    uint32_t sector_start;
-    uint32_t sector_offset;
-    uint32_t bytes_in_sector;
-    uint32_t file_offset;
 
-    (void)overlapped;
+    if (mpqfile->flags & MPQ_FILE_ENCRYPTED) {
+        /* Raw files still use independently keyed sectors. Always decrypt
+         * a complete sector before slicing an unaligned caller read. */
+        uint32_t unit_size = (block->dwFlags & MPQ_FILE_SINGLE_UNIT)
+            ? mpqfile->file_size : mpq->sector_size;
+        uint8_t *scratch = (block->dwFlags & MPQ_FILE_SINGLE_UNIT)
+            ? malloc(unit_size) : mpq->sector_buffer;
+        if (!scratch) { if (bytesRead) *bytesRead = 0; return false; }
+        while (read_so_far < r->size) {
+            uint32_t pos = r->offset + read_so_far;
+            uint32_t sector = pos / unit_size;
+            uint32_t start = sector * unit_size;
+            uint32_t length = MIN(unit_size, mpqfile->file_size - start);
+            uint32_t offset = pos - start;
+            uint32_t count = MIN(r->size - read_so_far, length - offset);
+            MpqSeek(mpq, block->dwBlockOffset + start);
+            if (MpqRead(mpq, scratch, length) != length) break;
+            DecryptBlock(scratch, length, mpqfile->file_key + sector);
+            memcpy(r->dest + read_so_far, scratch + offset, count);
+            read_so_far += count;
+        }
+        if (block->dwFlags & MPQ_FILE_SINGLE_UNIT) free(scratch);
+        mpqfile->current_pos += read_so_far;
+        if (bytesRead) *bytesRead = read_so_far;
+        return read_so_far == r->size;
+    }
+    // Uncompressed file
+    MpqSeek(mpq, block->dwBlockOffset + r->offset);
+    uint32_t actually_read = (uint32_t)MpqRead(mpq, r->dest, r->size);
+    mpqfile->current_pos += actually_read;
+    if (bytesRead) *bytesRead = actually_read;
+    return actually_read > 0;
+}
 
-    if (!mpqfile || !buffer || toRead == 0) {
+/* A compressed file stored as one unit: inflated whole once, then served from the file's cache. */
+static bool Mpq_ReadSingleUnit(mpqRead_t const *r, uint32_t *bytesRead)
+{
+    mpqFile_t *mpqfile = r->file;
+    mpqArchive_t *mpq = r->mpq;
+    mpqBlockEntry_t const *block = r->block;
+    uint32_t const file_offset = r->offset;
+    uint32_t toRead = r->size;
+    uint8_t *compressed;
+    uint8_t *whole_file;
+    uint32_t bytes_in_file = 0;
+    bool ok;
+
+    if (mpqfile->cache_sector_plus1 == 1 && mpqfile->cache_data) {
+        if (file_offset >= mpqfile->cache_size) {
+            if (bytesRead) *bytesRead = 0;
+            return false;
+        }
+        if (toRead > mpqfile->cache_size - file_offset) {
+            toRead = mpqfile->cache_size - file_offset;
+        }
+        memcpy(r->dest, mpqfile->cache_data + file_offset, toRead);
+        mpqfile->current_pos += toRead;
+        if (bytesRead) *bytesRead = toRead;
+        return true;
+    }
+
+    compressed = (uint8_t *)malloc(block->dwBlockSize ? block->dwBlockSize : 1);
+    whole_file = (uint8_t *)malloc(mpqfile->file_size ? mpqfile->file_size : 1);
+    if (!compressed || !whole_file) {
+        free(compressed);
+        free(whole_file);
         if (bytesRead) *bytesRead = 0;
         return false;
     }
 
-    mpq = mpqfile->archive;
-    block = &mpq->blocktable[mpqfile->block_index];
-
-    if (mpqfile->current_pos >= mpqfile->file_size) {
-        if (bytesRead) *bytesRead = 0;
-        return true;
-    }
-
-    // Limit read to file size
-    if (mpqfile->current_pos + toRead > mpqfile->file_size) {
-        toRead = mpqfile->file_size - mpqfile->current_pos;
-    }
-
-    file_offset = mpqfile->current_pos;
-
-    // Determine if file is compressed
-    if (!(block->dwFlags & MPQ_FILE_COMPRESS)) {
-        if (mpqfile->flags & MPQ_FILE_ENCRYPTED) {
-            /* Raw files still use independently keyed sectors. Always decrypt
-             * a complete sector before slicing an unaligned caller read. */
-            uint32_t unit_size = (block->dwFlags & MPQ_FILE_SINGLE_UNIT)
-                ? mpqfile->file_size : mpq->sector_size;
-            uint8_t *scratch = (block->dwFlags & MPQ_FILE_SINGLE_UNIT)
-                ? malloc(unit_size) : mpq->sector_buffer;
-            if (!scratch) { if (bytesRead) *bytesRead = 0; return false; }
-            while (read_so_far < toRead) {
-                uint32_t pos = file_offset + read_so_far;
-                uint32_t sector = pos / unit_size;
-                uint32_t start = sector * unit_size;
-                uint32_t length = MIN(unit_size, mpqfile->file_size - start);
-                uint32_t offset = pos - start;
-                uint32_t count = MIN(toRead - read_so_far, length - offset);
-                MpqSeek(mpq, block->dwBlockOffset + start);
-                if (MpqRead(mpq, scratch, length) != length) break;
-                DecryptBlock(scratch, length, mpqfile->file_key + sector);
-                memcpy(dest + read_so_far, scratch + offset, count);
-                read_so_far += count;
-            }
-            if (block->dwFlags & MPQ_FILE_SINGLE_UNIT) free(scratch);
-            mpqfile->current_pos += read_so_far;
-            if (bytesRead) *bytesRead = read_so_far;
-            return read_so_far == toRead;
-        }
-        // Uncompressed file
-        MpqSeek(mpq, block->dwBlockOffset + file_offset);
-        uint32_t actually_read = (uint32_t)MpqRead(mpq, dest, toRead);
-        mpqfile->current_pos += actually_read;
-        if (bytesRead) *bytesRead = actually_read;
-        return actually_read > 0;
-    }
-
-    if (block->dwFlags & MPQ_FILE_SINGLE_UNIT) {
-        uint8_t *compressed;
-        uint8_t *whole_file;
-        uint32_t bytes_in_file = 0;
-        bool ok;
-
-        if (mpqfile->cache_sector_plus1 == 1 && mpqfile->cache_data) {
-            if (file_offset >= mpqfile->cache_size) {
-                if (bytesRead) *bytesRead = 0;
-                return false;
-            }
-            if (toRead > mpqfile->cache_size - file_offset) {
-                toRead = mpqfile->cache_size - file_offset;
-            }
-            memcpy(dest, mpqfile->cache_data + file_offset, toRead);
-            mpqfile->current_pos += toRead;
-            if (bytesRead) *bytesRead = toRead;
-            return true;
-        }
-
-        compressed = (uint8_t *)malloc(block->dwBlockSize ? block->dwBlockSize : 1);
-        whole_file = (uint8_t *)malloc(mpqfile->file_size ? mpqfile->file_size : 1);
-        if (!compressed || !whole_file) {
-            free(compressed);
-            free(whole_file);
-            if (bytesRead) *bytesRead = 0;
-            return false;
-        }
-
-        MpqSeek(mpq, block->dwBlockOffset);
-        if (MpqRead(mpq, compressed, block->dwBlockSize) != block->dwBlockSize) {
-            free(compressed);
-            free(whole_file);
-            if (bytesRead) *bytesRead = 0;
-            return false;
-        }
-
-        ok = TryInflateSector(compressed, block->dwBlockSize, mpqfile->file_size, whole_file, &bytes_in_file);
-        if (!ok && (mpqfile->flags & MPQ_FILE_ENCRYPTED)) {
-            DecryptBlock(compressed, block->dwBlockSize, mpqfile->file_key);
-            ok = TryInflateSector(compressed, block->dwBlockSize, mpqfile->file_size, whole_file, &bytes_in_file);
-        }
-        if (!ok && block->dwBlockSize >= mpqfile->file_size) {
-            memcpy(whole_file, compressed, mpqfile->file_size);
-            bytes_in_file = mpqfile->file_size;
-            ok = true;
-        }
-
-        if (!ok || file_offset >= bytes_in_file) {
-            free(compressed);
-            free(whole_file);
-            if (bytesRead) *bytesRead = 0;
-            return false;
-        }
-
-        if (toRead > bytes_in_file - file_offset) {
-            toRead = bytes_in_file - file_offset;
-        }
-        memcpy(dest, whole_file + file_offset, toRead);
-        mpqfile->current_pos += toRead;
-        if (bytesRead) *bytesRead = toRead;
-
+    MpqSeek(mpq, block->dwBlockOffset);
+    if (MpqRead(mpq, compressed, block->dwBlockSize) != block->dwBlockSize) {
         free(compressed);
-        free(mpqfile->cache_data);
-        mpqfile->cache_data = whole_file;
-        mpqfile->cache_size = bytes_in_file;
-        mpqfile->cache_sector_plus1 = 1;
-        return true;
+        free(whole_file);
+        if (bytesRead) *bytesRead = 0;
+        return false;
     }
 
-    // File is compressed - read through the sector offset table.
+    ok = TryInflateSector(compressed, block->dwBlockSize, mpqfile->file_size, whole_file, &bytes_in_file);
+    if (!ok && (mpqfile->flags & MPQ_FILE_ENCRYPTED)) {
+        DecryptBlock(compressed, block->dwBlockSize, mpqfile->file_key);
+        ok = TryInflateSector(compressed, block->dwBlockSize, mpqfile->file_size, whole_file, &bytes_in_file);
+    }
+    if (!ok && block->dwBlockSize >= mpqfile->file_size) {
+        memcpy(whole_file, compressed, mpqfile->file_size);
+        bytes_in_file = mpqfile->file_size;
+        ok = true;
+    }
+
+    if (!ok || file_offset >= bytes_in_file) {
+        free(compressed);
+        free(whole_file);
+        if (bytesRead) *bytesRead = 0;
+        return false;
+    }
+
+    if (toRead > bytes_in_file - file_offset) {
+        toRead = bytes_in_file - file_offset;
+    }
+    memcpy(r->dest, whole_file + file_offset, toRead);
+    mpqfile->current_pos += toRead;
+    if (bytesRead) *bytesRead = toRead;
+
+    free(compressed);
+    free(mpqfile->cache_data);
+    mpqfile->cache_data = whole_file;
+    mpqfile->cache_size = bytes_in_file;
+    mpqfile->cache_sector_plus1 = 1;
+    return true;
+}
+
+/* A compressed file in sectors: read through the sector offset table, one sector cached per file. */
+static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
+{
+    mpqFile_t *mpqfile = r->file;
+    mpqArchive_t *mpq = r->mpq;
+    mpqBlockEntry_t const *block = r->block;
+    uint8_t *dest = r->dest;
+    uint32_t const toRead = r->size;
+    uint32_t read_so_far = 0;
+    uint32_t to_read_in_block;
+    uint32_t bytes_in_sector;
+    uint32_t sector_start;
+    uint32_t sector_offset;
+
     if (!mpqfile->sector_offsets || mpqfile->sector_count == 0) {
         if (bytesRead) *bytesRead = 0;
         return false;
     }
 
-    sector_start = (file_offset / mpq->sector_size);
-    sector_offset = (file_offset % mpq->sector_size);
+    sector_start = (r->offset / mpq->sector_size);
+    sector_offset = (r->offset % mpq->sector_size);
 
     while (read_so_far < toRead && sector_start < mpqfile->sector_count) {
         uint32_t sector_start_offset;
@@ -1936,6 +1958,40 @@ bool SFileReadFile(handle_t file, void *buffer, uint32_t toRead, uint32_t *bytes
 
     return read_so_far > 0 || toRead == 0;
 }
+
+/* Reads seek the archive's shared stream and decompress into its shared sector buffer, so they hold the archive's
+ * lock: the local server thread and the client thread read the same archives (docs/architecture/threads.md). */
+bool SFileReadFile(handle_t file, void *buffer, uint32_t toRead, uint32_t *bytesRead, void *overlapped)
+{
+    mpqFile_t *mpqfile = (mpqFile_t *)file;
+    mpqRead_t read;
+    bool ok;
+
+    (void)overlapped;
+
+    if (!mpqfile || !buffer || toRead == 0) {
+        if (bytesRead) *bytesRead = 0;
+        return false;
+    }
+    if (mpqfile->current_pos >= mpqfile->file_size) {
+        if (bytesRead) *bytesRead = 0;
+        return true;
+    }
+    // Limit read to file size
+    if (mpqfile->current_pos + toRead > mpqfile->file_size) {
+        toRead = mpqfile->file_size - mpqfile->current_pos;
+    }
+    read = (mpqRead_t){ .file = mpqfile, .mpq = mpqfile->archive,
+                        .block = &mpqfile->archive->blocktable[mpqfile->block_index],
+                        .dest = (uint8_t *)buffer, .offset = mpqfile->current_pos, .size = toRead };
+    Sys_MutexLock(&read.mpq->lock);
+    ok = !(read.block->dwFlags & MPQ_FILE_COMPRESS) ? Mpq_ReadStored(&read, bytesRead) :
+         read.block->dwFlags & MPQ_FILE_SINGLE_UNIT ? Mpq_ReadSingleUnit(&read, bytesRead) :
+                                                      Mpq_ReadSectors(&read, bytesRead);
+    Sys_MutexUnlock(&read.mpq->lock);
+    return ok;
+}
+
 
 uint32_t SFileGetFileSize(handle_t file, uint32_t *highSize)
 {
@@ -2213,7 +2269,7 @@ static bool FilenameMatches(char const *filename, char const *mask);
 static void FreeFindList(mpqFind_t *find);
 static bool AppendFindListEntry(mpqFind_t *find, char const *name);
 
-handle_t SFileFindFirstFile(handle_t archive, cstring_t mask, sfileFindData_t *findData, cstring_t listFile)
+static handle_t Mpq_FindFirstFile(handle_t archive, cstring_t mask, sfileFindData_t *findData, cstring_t listFile)
 {
     mpqArchive_t *mpq = (mpqArchive_t *)archive;
     mpqFind_t *find;
@@ -2359,11 +2415,27 @@ static bool AppendFindListEntry(mpqFind_t *find, char const *name)
     return true;
 }
 
+handle_t SFileFindFirstFile(handle_t archive, cstring_t mask, sfileFindData_t *findData, cstring_t listFile)
+{
+    mpqArchive_t *mpq = (mpqArchive_t *)archive;
+    handle_t find;
+
+    if (!mpq) {
+        return NULL;
+    }
+    Sys_MutexLock(&mpq->lock);
+    find = Mpq_FindFirstFile(archive, mask, findData, listFile);
+    Sys_MutexUnlock(&mpq->lock);
+    return find;
+}
+
+/* The listing was copied at FindFirst; the block lookup below still reads the archive's tables and lookup cache. */
 bool SFileFindNextFile(handle_t find, sfileFindData_t *findData)
 {
     mpqFind_t *mpqfind = (mpqFind_t *)find;
     char const *name;
     uint32_t block_index;
+    bool found;
 
     if (!mpqfind || !findData) {
         return false;
@@ -2378,12 +2450,11 @@ bool SFileFindNextFile(handle_t find, sfileFindData_t *findData)
     strncpy(findData->cFileName, name, sizeof(findData->cFileName) - 1);
     findData->cFileName[sizeof(findData->cFileName) - 1] = '\0';
     findData->szPlainName = findData->cFileName;
-    if (LookupCachedBlock(mpqfind->archive, name, &block_index) ||
-        FindBlockIndex(mpqfind->archive,
-                       name,
-                       HashString(name, MPQ_HASH_NAME_A),
-                       HashString(name, MPQ_HASH_NAME_B),
-                       &block_index)) {
+    Sys_MutexLock(&mpqfind->archive->lock);
+    found = LookupCachedBlock(mpqfind->archive, name, &block_index) ||
+            FindBlockIndex(mpqfind->archive, name, HashString(name, MPQ_HASH_NAME_A), HashString(name, MPQ_HASH_NAME_B),
+                           &block_index);
+    if (found) {
         mpqBlockEntry_t *block = &mpqfind->archive->blocktable[block_index];
 
         findData->dwBlockIndex = block_index;
@@ -2391,6 +2462,7 @@ bool SFileFindNextFile(handle_t find, sfileFindData_t *findData)
         findData->dwCompSize = block->dwBlockSize;
         findData->dwFileFlags = block->dwFlags;
     }
+    Sys_MutexUnlock(&mpqfind->archive->lock);
     return true;
 }
 

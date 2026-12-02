@@ -104,6 +104,7 @@ typedef struct vertex {
 struct texture {
     color32_t first_pixel; /* Decoded level-zero texel, for authored solid-color assets. */
     bool has_first_pixel;
+    bool solid; /* every level-zero texel equals first_pixel: drawing it equals a first_pixel-tinted white quad */
     uint32_t texid;
     uint32_t width;
     uint32_t height;
@@ -121,20 +122,11 @@ typedef struct drawElements_s { uint32_t count, offset; } drawElements_t;
 typedef struct drawRange_s { uint32_t first, count; } drawRange_t;
 
 
-typedef struct instanceBuffer_s {
-    uint32_t vbo;
-    uint32_t count;
-    uint32_t capacity;
-} instanceBuffer_t;
-
-
-
-static inline size_t R_InstanceBufferBytes(uint32_t count) { return (size_t)count * sizeof(mat4_t); }
-static inline uint32_t R_InstanceBufferCapacity(uint32_t capacity, uint32_t count) {
-    if (capacity >= count) return capacity;
-    for (capacity = capacity ? capacity : 16; capacity < count; capacity *= 2) {}
-    return capacity;
-}
+/* The instanced model shader addresses its float texture as one long texel array folded into rows. 1024
+ * is GL 3.1's minimum GL_MAX_TEXTURE_SIZE, so a row always fits; the shader masks and shifts the index. */
+#define BZ_INSTANCE_ROW_SHIFT 10 // log2 texels per row; GLSL splits a texel index with >> and &
+#define BZ_INSTANCE_ROW_TEXELS 1024 // texels; one row of the instance texture (1 << BZ_INSTANCE_ROW_SHIFT)
+#define BZ_INSTANCE_ROW_MASK 1023 // texel index bits inside a row (BZ_INSTANCE_ROW_TEXELS - 1)
 static inline void R_SwapRedBlue(uint8_t *pixels, uint32_t count, uint32_t stride) {
     FOR_LOOP(i, count) {
         uint8_t tmp = pixels[i * stride]; pixels[i * stride] = pixels[i * stride + 2]; pixels[i * stride + 2] = tmp;
@@ -214,7 +206,6 @@ typedef struct modelState_s {
     int lightCount;
     float firstBoneLookupIndex;
     mat4_t lights[BZ_MODEL_LIGHT_MAX];
-    mat4_t grassParams;
     mat4_t model;
     mat3_t normalMatrix;
     int texture;
@@ -229,6 +220,8 @@ typedef struct modelState_s {
     bool fogEnable;
     vec3_t fogColor;
     vec2_t fogParams;
+    int instances; /* sampler unit of the instance texture (instanced variant) */
+    int instanceBase; /* texel index of the first draw record of an instanced draw */
 } modelState_t;
 
 
@@ -463,14 +456,6 @@ void R_DrawIndexedBuffer16(buffer_t const *buffer, drawElements_t const *draw);
 void R_DrawIndexedBuffer32(buffer_t const *buffer, drawElements_t const *draw);
 void R_DrawBufferCopies(buffer_t const *buffer, uint32_t num_vertices, uint32_t num_instances);
 void R_DrawIndexedBuffer(buffer_t const *buffer, uint32_t num_indices);
-bool R_MakeInstanceBuffer(instanceBuffer_t *buffer, mat4_t const *matrices, uint32_t count);
-bool R_UpdateInstanceBuffer(instanceBuffer_t *buffer, mat4_t const *matrices, uint32_t count);
-void R_ReleaseInstanceBuffer(instanceBuffer_t *buffer);
-void R_DrawBufferInstanced(buffer_t const *buffer, uint32_t num_vertices, instanceBuffer_t const *instances);
-void R_DrawBufferRangeInstanced(buffer_t const *buffer, drawRange_t const *draw, instanceBuffer_t const *instances);
-void R_DrawIndexedBuffer16Instanced(buffer_t const *buffer, drawElements_t const *draw, instanceBuffer_t const *instances);
-void R_DrawIndexedBuffer32Instanced(buffer_t const *buffer, drawElements_t const *draw, instanceBuffer_t const *instances);
-void R_ShutdownDrawBufferInstanced(void);
 
 // r_draw.c
 void R_DrawChar(int x, int y, int c);

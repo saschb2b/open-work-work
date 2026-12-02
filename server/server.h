@@ -13,6 +13,8 @@
 #define BZ_SIGNON_SIZE NETCHAN_DATAGRAM_SIZE // bytes; one unfragmented datagram per remote startup batch
 #define BZ_CLIENT_ZOMBIE_MSEC 2000 // milliseconds; Quake 2 disconnect grace period before a client slot can be reused
 #define BZ_LOBBY_TIMEOUT_MSEC 45000 // milliseconds; retail 1.29 dropped a silent LAN lobby guest after 43-49 s
+#define BZ_GAME_TIMEOUT_MSEC 20000 // milliseconds; a playing UDP client acknowledges 10 snapshots a second, so 20 s of
+                                   // silence means its game is gone (the client itself gives up after 10 s)
 
 /* Loopback accepts engine-sized messages; a UDP or EOS datagram must fit BZ_SIGNON_SIZE with its netchan header. */
 static inline uint32_t SV_DatagramLimit(struct netchan const *chan) { return chan->remote_address.type == NA_LOOPBACK ? chan->message.maxsize : MIN(chan->message.maxsize, BZ_SIGNON_SIZE - (Netchan_IsSequenced(chan) ? NETCHAN_HEADER_SIZE : 0)); }
@@ -92,11 +94,26 @@ struct client {
     UINAME name;
     PATHSTR map_ready_path;       // lobby map this client confirmed with "mapready" (matching the host's CRC-32)
     uint32_t map_percent;         // last map download progress the client reported, for the lobby announcements
+    uint32_t loading_percent;     // last game loading progress the client reported (CS_LOADING_PROGRESS)
 };
+
+/* One LAN player's claim on its game slot (sv_lan.c, docs/architecture/network.md "LAN rejoin"). A remote player gets
+ * a token when it first begins; while it is away the slot waits, and only a connect carrying this game, token and name
+ * takes it back. Indexed by map player number; svs.rejoin is reset when a game starts. */
+typedef struct {
+    uint64_t token;             // 0: no remote player has begun in this slot
+    UINAME name;                // the player's sanitized name, which a rejoin must repeat
+    uint32_t lobby_slot;        // restored on the rejoining client_t
+    uint32_t client;            // index of the client_t holding the slot (playing or rejoining), MAX_CLIENTS if none
+    uint32_t since;             // svs.realtime when lost or last claimed by a rejoin; the hold counts from it
+    bool away, gone;            // away: the slot waits for its player; gone: given up, rejoins are refused
+} rejoinSlot_t;
 
 extern struct server_static {
     struct client clients[MAX_CLIENTS];
     lobbyState_t lobby;
+    /* LAN rejoin (sv_lan.c); game is this game's id, 0 outside a game. */
+    struct { uint64_t game; rejoinSlot_t players[MAX_PLAYERS]; } rejoin;
     entityState_t *client_entities;
     bool initialized;
     uint32_t num_clients;
@@ -123,6 +140,10 @@ extern struct server {
     bool paused;
     uint32_t next_frame_msec; /* real-time deadline for the next simulation frame */
     uint32_t pause_msec; /* wall-clock accumulator used only for paused keepalive snapshots */
+    /* Multiplayer start: nobody plays until every player has loaded (SV_HoldForLoadingPlayers). */
+    bool loading_hold;           /* this frame: still waiting; spawned clients get no snapshots yet */
+    bool loading_released;       /* every player loaded (or the wait timed out); later joins never pause */
+    uint32_t loading_wait_start; /* svs.realtime when the wait began, for sv_load_wait_ms */
     uint32_t keepalive; /* real-time deadline for connected clients without gameplay snapshots */
     entityState_t *baselines;
     sizeBuf_t loading; /* retained compressed loading layout for initial and late connections */
@@ -171,9 +192,20 @@ bool SV_LobbyMapsReady(void);
 void SV_LobbyUpdateWaiting(void);
 void SV_MapReady_f(client_t *client, int argc, cstring_t *argv);
 void SV_MapProgress_f(client_t *client, int argc, cstring_t *argv);
+/* LAN rejoin (sv_lan.c): slots held for players whose game crashed, and the tokens that take them back. */
+void SV_RejoinReset(bool new_game);
+bool SV_RejoinRequested(cstring_t userinfo);
+uint32_t SV_RejoinFind(cstring_t userinfo, cstring_t *reason);
+void SV_RejoinRefuse(netadr_t const *from, uint32_t attempt, cstring_t reason);
+void SV_RejoinClaim(uint32_t player, uint32_t clientnum);
+void SV_RejoinBegin(client_t *cl);
+void SV_RejoinDrop(client_t *cl);
+void SV_RejoinFrame(void);
 void SV_LobbySetSlot(uint32_t slot, lobbySlot_t const *config);
 void SV_LobbyInit(cstring_t mapFilename);
 void SV_LobbyClientInit(client_t *cl, cstring_t userinfo);
+cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint32_t out_size);
+void SV_UserinfoName(cstring_t userinfo, string_t out, uint32_t out_size);
 void SV_LobbyRemoveClient(uint32_t clientnum);
 bool SV_LobbyAssignClient(uint32_t clientnum, bool host);
 void SV_ApplyLobbySettings(mapInfo_t *info);
@@ -188,6 +220,8 @@ bool SV_ClientLinkBusy(client_t const *client);
 void SV_AcknowledgeFrames(client_t *client);
 void SV_ResetDeltaBase(client_t *client);
 void SV_SetPaused(bool paused);
+bool SV_HoldForLoadingPlayers(void);
+void SV_PublishLoadingProgress(void);
 bool SV_HasExternalControl(void);
 bool SV_NeedsFrame(void);
 bool SV_RequestMap(cstring_t map);

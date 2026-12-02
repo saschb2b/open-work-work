@@ -401,7 +401,7 @@ static float ai_rolldamage1(edict_t *self, int weapon) {
         /* Warsmash treats a malformed zero-sided die as contributing +1
          * instead of taking modulo zero. Normal Warcraft data has S > 0. */
         damageBase += atk->sidesPerDie
-                    ? (float)(rand() % atk->sidesPerDie + 1)
+                    ? (float)(G_Rand() % atk->sidesPerDie + 1)
                     : 1.0f;
     }
     return damageBase + atk->temporaryDamageBonus;
@@ -748,7 +748,7 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
     if (!attacker || !target || M_IsDead(target) ||
         !S_AttackHitAllowed(attacker, target, target)) return;
     if (S_EvasionRoll(target) || S_BrewmasterHazeMiss(attacker)) return;
-    { float const miss = S_CurseMissChance(attacker); if (miss > 0.0f && (float)(rand() % 100) < miss * 100.0f) return; }
+    { float const miss = S_CurseMissChance(attacker); if (miss > 0.0f && (float)(G_Rand() % 100) < miss * 100.0f) return; }
     S_HumanBreakInvisibility(attacker);
     S_PermanentInvisibilityReveal(attacker);
     damage = S_CriticalStrikeDamage(attacker, damage);
@@ -768,7 +768,7 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
     if (damage <= 0) return;
     { abilityAliasRef_t bash = S_ResolveAbilityAlias(attacker, MAKEFOURCC('A', 'H', 'b', 'h'));
     if (!bash.alias) bash = item_bash_ability(attacker);
-    if (bash.alias && bash.level && (float)(rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
+    if (bash.alias && bash.level && (float)(G_Rand() % 100) < S_SpellData(bash.alias, bash.level, 1)) {
         damage += (int)S_SpellData(bash.alias, bash.level, 3);
         S_SpellApplyStun(target, S_SpellDuration(bash.alias, bash.level, false));
     } }

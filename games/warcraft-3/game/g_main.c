@@ -37,6 +37,7 @@
 #include "jass/jass.h"
 #include "hud/score_screen_table.h"
 #include <stdarg.h>
+#include <time.h>
 
 struct game_export globals;
 struct game_import gi;
@@ -1063,6 +1064,12 @@ static void G_InitGame(void) {
     G_ResetScoreTransition();
     G_ResetDifficultyTransition();
     G_CampaignProgressResetRuntime();
+#ifndef BZ_TESTS
+    /* A new random sequence per run. libc rand() had one only by accident (the renderer's particles drew from it);
+     * the in-engine tests keep seed 1, the start they were written against. SetRandomSeed and the SC2API seed
+     * still set it later. */
+    G_SeedRandom((uint32_t)time(NULL) ^ (uint32_t)gi.MonotonicMilliseconds());
+#endif
     fprintf(stderr, "Game initialization.\n");
     fprintf(stderr, "Game is starting up.\n");
     fprintf(stderr, "Game is openwarcraft3 built on %s.\n", __DATE__);
@@ -2223,6 +2230,57 @@ static void G_ClientDisconnect(edict_t *edict) {
          * gameplay frame remains to finalize it. This helper checks that a
          * score transition was actually requested before draining anything. */
         G_FlushPausedScoreTransition();
+    }
+}
+
+/* A returning LAN player looks at its start location, where its base is, not wherever its camera was left. */
+static void G_CameraToStartLocation(gameClient_t *client) {
+    vec2_t position;
+
+    if (!client->mapplayer) return;
+    position = G_ClampCameraPosition(client, &client->mapplayer->startingPosition);
+    G_ClearCameraTarget(client, "rejoin");
+    G_ClearCameraPan(client);
+    client->camera.old_state = client->camera.state;
+    client->camera.state.position = position;
+    client->camera.start_time = client->camera.end_time = G_Time();
+}
+
+/* A LAN player's connection mid-game (server/sv_lan.c). While it is away the game runs on and its slot stays a playing
+ * slot: units keep their orders, nothing is handed to allies and no leave trigger fires, so a returning player finds
+ * what it left. GONE is retail's "player left": GetPlayerSlotState says LEFT and EVENT_PLAYER_LEAVE runs the map's own
+ * leave rules (Blizzard.j melee shares units with allies or defeats the player; custom maps do their own thing). */
+static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uint32_t hold_minutes) {
+    gameClient_t *client = G_GetPlayerClientByNumber(playernum);
+    edict_t *pent = G_GetPlayerEntityByNumber(playernum);
+    cstring_t name;
+    char line[256];
+
+    if (!client || !pent) return;
+    name = client->ps.name && *client->ps.name ? client->ps.name : "A player";
+    switch (state) {
+        case PLAYER_CONNECTION_LOST:
+            /* A player whose game was already decided only leaves; there is nothing to come back to. */
+            if (client->jass.removed) snprintf(line, sizeof(line), "%s has left the game.", name);
+            else snprintf(line, sizeof(line), "%s has lost the connection. Their slot is held for %u minutes; they can "
+                          "rejoin from the Local Area Network game list.", name, (unsigned)hold_minutes);
+            break;
+        case PLAYER_CONNECTION_RETURNED:
+            G_CameraToStartLocation(client);
+            snprintf(line, sizeof(line), "%s has rejoined the game.", name);
+            break;
+        case PLAYER_CONNECTION_GONE:
+            if (client->jass.left) return;
+            client->jass.left = true;
+            G_PublishEvent(pent, EVENT_PLAYER_LEAVE);
+            snprintf(line, sizeof(line), "%s has left the game.", name);
+            break;
+        default:
+            return;
+    }
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *other = game.clients + i;
+        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, -1.0f);
     }
 }
 
@@ -3561,6 +3619,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.PrepareMap = G_PrepareMap;
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;
+    globals.PlayerConnection = G_PlayerConnection;
     globals.CanSeeEntity = G_FowPlayerCanSeeEntity;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;

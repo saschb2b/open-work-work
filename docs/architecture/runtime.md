@@ -77,6 +77,9 @@ The load order in `Com_Init()` is:
 
 When neither a usable `$XDG_DATA_HOME` nor `$HOME` is available (portable/read-only deploy), `fs_homepath` is empty and steps 5–6 degrade to `<base>/<game>/config.cfg` and `<base>/<game>/autoexec.cfg`, so a `share/` tree copied beside the executable still works.
 
+LAN rejoin tokens live in `<fs_homepath>/rejoin.txt`: one tab-separated line per game (game id, token, host, name,
+map), newest first, at most eight games ([LAN rejoin](network.md#lan-rejoin-protocol-29)).
+
 Gameplay saves resolve under the same home directory: `$XDG_DATA_HOME/<game>/saves/<name>.sav` when set to an absolute path, otherwise `~/.local/share/<game>/saves/<name>.sav` on Unix; `%APPDATA%\<game>\saves\<name>.sav` on Windows; else `share/<game>/saves/`. See [Warcraft III Save/Load](../games/warcraft-3/save-load.md).
 
 After step 6, `map` and `connect` cvars are explicitly cleared, then re-populated from command-line arguments in steps 7–8.
@@ -143,8 +146,8 @@ Early commands (`+set`, `+<cvar>`) are processed during `Com_Init()`, before mod
 
 Game modules submit typed `gi.RequestSession` requests rather than calling the local client. The server validates
 and copies a single pending transition (a later valid transition replaces it) and keeps local presentation in a
-separate bounded FIFO. Requests are not wire messages. The listen host consumes them in serial
-`CL_FramePrepare`, after the previous server tick/worker; dedicated mode consumes authored map and zone transitions
+separate bounded FIFO. Requests are not wire messages. The listen host consumes them in `CL_FramePrepare` once the
+server frame that queued them has finished ([threads](threads.md)); dedicated mode consumes authored map and zone transitions
 from the server scheduler, never local menus, movies or control-group writes. A load callback may request a later
 transition, but cannot run it recursively. Shutdown, including a failed map load, discards the failed session's
 queued requests. The external controller uses `RequestExternalTransition` and keeps its separate completion semantics.
@@ -162,8 +165,8 @@ pauses the outgoing simulation until the queue reaches EOF/skip and falls throug
 [Warcraft III pre-rendered movies](../games/warcraft-3/pre-rendered-movies.md).
 
 After a manual save commits, the host persists local control groups before another console command or
-map transition can reset them. On the experimental server worker, the host drains save completions as
-soon as it joins the tick, before processing any pending map changes, input, or shutdown. These
+map transition can reset them. With the server on its own thread, the host drains save completions as
+soon as it takes the finished server frame, before processing any pending map changes, input, or shutdown. These
 completions do not use the bounded cinematic FIFO. Dedicated saves never write client sidecars.
 Sidecar failures are reported independently of the authoritative save.
 
@@ -219,6 +222,8 @@ All cvars registered in `Cvar_Init()`:
 | `com_frame_limit` | `"0"` | 0 | Exit after N frames; `0` means run forever |
 | `com_cmdfile` | `""` | 0 | Run this file's lines as console commands once, then delete it. Write a temporary file and rename it into place. This is how `tools/lan_pair.py` and agents drive a running game, native or under Wine |
 | `sv_lobby_waiting` | `"0"` | 0 | Set by the server: LAN lobby players still without the map; the host's Start stays disabled while it is above zero |
+| `sv_rejoin_minutes` | `"10"` | CVAR_ARCHIVE | Minutes a LAN game holds a lost player's slot for a rejoin before the map's leave rules apply; `0` gives the slot up at once ([LAN rejoin](network.md#lan-rejoin-protocol-29)) |
+| `cl_reject_reason` | `""` | 0 | Set by the client when a host refuses a rejoin; the main menu's disconnected box shows it once, then clears it |
 | `scr_showfps` | `"1"` | CVAR_ARCHIVE | Show FPS counter |
 | `skip_cutscene` | `"0"` | 0 | Skip cutscenes |
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |

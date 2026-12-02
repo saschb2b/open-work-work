@@ -307,13 +307,21 @@ void MainMenu_ShowQuitConfirm(void) {
     MainMenu_ShowQuitDialog();
 }
 
+/* A host that refused a rejoin says why (client "cl_reject_reason"); the box shows that once instead. */
 void MainMenu_ShowDisconnected(void) {
+    char reason[256];
     uiDialogWar3Config_t config = {
         .message = "You were disconnected from the game.",
         .icon = UI_DIALOG_WAR3_ICON_MESSAGE,
         .buttons = UI_DIALOG_WAR3_BUTTONS_OK,
         .ok_command = "menu_main",
     };
+
+    snprintf(reason, sizeof(reason), "%s", mi.Cvar_String("cl_reject_reason", ""));
+    if (reason[0]) {
+        config.message = reason;
+        mi.Cvar_Set("cl_reject_reason", "");
+    }
 
     if (main_menu.RealmSelect) {
         UI_SetHidden(main_menu.RealmSelect, true);

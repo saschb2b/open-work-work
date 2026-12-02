@@ -396,8 +396,8 @@ void rain_of_chaos_think(edict_t *ent) {
     vec2_t loc = ent->s.origin2;
     if (!ent->owner || !ent->owner->inuse || !ent->resources) { G_FreeEdict(ent); return; }
     if (ent->freetime && now < ent->freetime) return;
-    angle = ((float)rand() / (float)RAND_MAX) * 2.0f * (float)M_PI;
-    radius = sqrtf((float)rand() / (float)RAND_MAX) * ent->collision;
+    angle = ((float)G_Rand() / (float)G_RAND_MAX) * 2.0f * (float)M_PI;
+    radius = sqrtf((float)G_Rand() / (float)G_RAND_MAX) * ent->collision;
     loc.x += cosf(angle) * radius; loc.y += sinf(angle) * radius;
     S_InfernoLand(ent->owner, inferno, level, &loc);
     if (!--ent->resources) { G_FreeEdict(ent); return; }

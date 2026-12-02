@@ -959,6 +959,7 @@ void R_Shutdown(void) {
     R_W3ShutdownShadowShader();
     R_WeatherShutdown();
     R_LightningShutdown();
+    MDLX_InstanceShutdown();
     MDLX_Shutdown();
 }
 
@@ -1174,8 +1175,15 @@ static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
 static texture_t const *R_MinimapOrdinaryContactTexture(renderEntity_t const *entity, color32_t *color) {
     wc3MinimapColorKind_t const kind = R_MinimapColorKind(entity);
     if (kind == WC3_MINIMAP_COLOR_TEAM) {
+        texture_t const *team = tr.texture[TEX_TEAM_COLOR + (entity->team & TEAM_MASK)];
+        /* A solid team-colour image (retail's are) draws the same as a white quad of its colour, and white
+         * quads of every player share one batch: 2,000 contacts of four players were 2,000 draws. */
+        if (team && team->solid && tr.texture[TEX_WHITE]) {
+            *color = team->first_pixel;
+            return tr.texture[TEX_WHITE];
+        }
         *color = COLOR32_WHITE;
-        return tr.texture[TEX_TEAM_COLOR + (entity->team & TEAM_MASK)];
+        return team;
     }
     *color = R_MinimapAllianceColor(entity);
     return tr.texture[TEX_WHITE];
@@ -1184,7 +1192,7 @@ static texture_t const *R_MinimapOrdinaryContactTexture(renderEntity_t const *en
 /* Minimap contacts are painter-ordered by the snapshot. Accumulate only
  * adjacent markers with the same texture so the original overlap order is
  * preserved while avoiding one GL upload/draw for every marker. */
-#define R_MINIMAP_MARKER_BATCH_SIZE 256u
+#define R_MINIMAP_MARKER_BATCH_SIZE 1024u // markers; one draw for a crowd's contacts (256 made 8 for 2,000)
 static texture_t const *minimap_marker_batch_texture;
 static vertex_t minimap_marker_batch_vertices[R_MINIMAP_MARKER_BATCH_SIZE * 6u];
 static uint32_t minimap_marker_batch_count;
@@ -1418,20 +1426,61 @@ static uint32_t R_W3ViewMatrixSceneIndex(renderEntity_t const *entity) {
     return (uint32_t)index;
 }
 
+/* Scene slot of each entity number, so an attached effect finds its parent unit without scanning the scene:
+ * a scan per attachment per pass was O(attachments x entities). Built once per scene array and render time;
+ * the first slot with a number wins, as the scan's did. A hit is re-checked against the live array, and a
+ * stale index (other array, other time, moved entity) is rebuilt once before reporting a miss. */
+static struct {
+    renderEntity_t const *scene;
+    uint32_t count, time;
+    uint16_t epoch;
+    uint16_t number_epoch[MAX_GAME_ENTITIES];
+    uint16_t number_slot[MAX_GAME_ENTITIES];
+} wc3_scene_numbers;
+
+static renderEntity_t const *R_W3SceneEntityByNumber(uint32_t number) {
+    renderEntity_t const *scene = tr.viewDef.entities;
+    uint32_t const count = MIN(tr.viewDef.num_entities, (uint32_t)MAX_GAME_ENTITIES);
+    if (!scene || number >= MAX_GAME_ENTITIES) return NULL;
+    FOR_LOOP(pass, 2) {
+        bool const current = wc3_scene_numbers.scene == scene && wc3_scene_numbers.count == count &&
+                             wc3_scene_numbers.time == tr.viewDef.time;
+        if (current && wc3_scene_numbers.number_epoch[number] == wc3_scene_numbers.epoch) {
+            renderEntity_t const *hit = scene + wc3_scene_numbers.number_slot[number];
+            if (hit->number == number) return hit;
+        } else if (current) {
+            return NULL;
+        }
+        if (pass) break;
+        if (++wc3_scene_numbers.epoch == 0) {
+            memset(wc3_scene_numbers.number_epoch, 0, sizeof(wc3_scene_numbers.number_epoch));
+            wc3_scene_numbers.epoch = 1;
+        }
+        wc3_scene_numbers.scene = scene;
+        wc3_scene_numbers.count = count;
+        wc3_scene_numbers.time = tr.viewDef.time;
+        FOR_LOOP(i, count) {
+            uint32_t const n = scene[i].number;
+            if (n >= MAX_GAME_ENTITIES || wc3_scene_numbers.number_epoch[n] == wc3_scene_numbers.epoch) continue;
+            wc3_scene_numbers.number_epoch[n] = wc3_scene_numbers.epoch;
+            wc3_scene_numbers.number_slot[n] = (uint16_t)i;
+        }
+    }
+    return NULL;
+}
+
 static bool R_W3ResolveAttachmentMatrix(renderEntity_t const *entity, mat4_t *matrix) {
-    renderEntity_t const *parent = NULL;
-    mdxAttachmentPosition_t attachments[32];
+    renderEntity_t const *parent;
+    mdxAttachmentPosition_t attachments[1];
     mat4_t parent_matrix;
     uint32_t count;
     if (!entity || !entity->attachment_entity || !entity->attachment_name || !*entity->attachment_name)
         return false;
-    FOR_LOOP(i, tr.viewDef.num_entities) {
-        renderEntity_t const *candidate = tr.viewDef.entities + i;
-        if (candidate->number == entity->attachment_entity) { parent = candidate; break; }
-    }
+    parent = R_W3SceneEntityByNumber(entity->attachment_entity);
     if (!parent || !parent->model || parent->model->modeltype != ID_MDLX || !parent->model->mdx)
         return false;
     R_GetEntityMatrix(parent, &parent_matrix);
+    /* Only the first visible match is used; its node chain is all that gets evaluated. */
     count = MDLX_CollectAttachmentPositionsWithPose(parent->model->mdx, &parent_matrix,
         parent->frame, parent->oldframe, entity->attachment_name, attachments,
         sizeof(attachments) / sizeof(attachments[0]), 0);
@@ -1487,6 +1536,7 @@ static void R_W3GetViewEntityMatrix(renderEntity_t const *entity, mat4_t *matrix
 void R_DrawWorld(void) {
     if (tr.render_phase == RENDER_PHASE_SOLID) {
         MDLX_ViewPoseBegin();
+        MDLX_InstanceBegin();
         R_W3ViewMatricesBegin();
         R_SolidVisibilityBegin();
     }
@@ -1497,6 +1547,11 @@ void R_DrawWorld(void) {
     if (tr.viewDef.rdflags & RDF_NOWORLDMODEL) return;
     R_W3DrawEventSplats();
     R_W3DrawEventSpawns(false, NULL, 0);
+}
+
+/* Units queued for instanced draws during the entity pass draw now, before water and alpha surfaces. */
+void R_FinishEntities(void) {
+    MDLX_InstanceFlush();
 }
 
 void R_DrawEntityCameraEventSpawns(model_t const *source_model, uintptr_t source_instance_id) {
@@ -1568,6 +1623,7 @@ void R_DrawAlphaSurfaces(void) {
 #endif
         R_RenderModel(entity);
     }
+    MDLX_InstanceFlush(); /* blended layers of instanced units, in their models' layer order */
     if ((tr.viewDef.rdflags & RDF_USE_ENTITY_CAMERA) && tr.viewDef.num_entities) {
         renderEntity_t const *source = tr.viewDef.entities;
         R_W3DrawEventSpawns(true, source->model, source->instance_id);
@@ -1575,6 +1631,7 @@ void R_DrawAlphaSurfaces(void) {
         R_W3DrawEventSpawns(false, NULL, 0);
     }
     MDLX_ViewPoseEnd(); /* no entries can outlive this view or a model reload */
+    MDLX_InstanceEnd();
     R_W3ViewMatricesEnd();
     R_SolidVisibilityEnd();
 }
@@ -2277,6 +2334,9 @@ static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
     if (params->state->frame == params->entity->frame &&
         params->state->render_time == tr.viewDef.time) return;
 
+    mdxEventSpan_t const span = MDLX_EventSpan(params->model,
+        (uint32_t[2]){ params->state->frame, params->entity->frame },
+        (uint32_t[2]){ params->state->render_time, tr.viewDef.time });
     FOR_EACH_LIST(mdxEvent_t, event, params->model->events) {
         wc3EventFamily_t const *family = R_W3EventFamily(event);
         wc3EventParams_t event_params;
@@ -2297,9 +2357,7 @@ static void R_W3DispatchModelEvents(wc3EventDispatchParams_t const *params) {
             .source_model = params->source_model, .source_instance_id = params->source_instance_id);
         FOR_LOOP(i, event->num_keys) {
             uint32_t key = event->keys[i];
-            if (!MDLX_EventKeyCrossed(params->model, event, key, params->state->frame,
-                                      params->entity->frame, params->state->render_time,
-                                      tr.viewDef.time)) continue;
+            if (!MDLX_EventKeyCrossedSpan(&span, event, key)) continue;
             switch (family->kind) {
             case WC3_EVENT_SOUND:
                 R_W3EmitSoundEvent(&event_params, key);

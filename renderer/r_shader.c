@@ -348,9 +348,16 @@ const shader_desc_t sd_default = {
 };
 #undef SHADER_TYPE
 
-/* --- model: shared skinned shader for MDX/M2/M3, compiled twice -----------
+#define R_GLSL_STR(x) #x
+#define R_GLSL_INT(x) R_GLSL_STR(x) /* expands a C integer macro into GLSL source text */
+
+/* --- model: shared skinned shader for MDX, compiled twice -----------------
  * (normal + BZ_USE_INSTANCING).  USE_SHADOWMAPS/USE_FOGOFWAR/BZ_USE_MSAA are
- * injected as GLSL defines from the matching C preprocessor macros. */
+ * injected as GLSL defines from the matching C preprocessor macros. The
+ * instanced variant reads each instance's matrix and bone palette from a float
+ * texture (u_instances): GL 3.1 and GLES 3.0 have no texture buffers on both,
+ * and a 16 KB uniform block holds one footman's palette, not a crowd's. That
+ * is why bones have two representations; see docs/architecture/model-shader.md. */
 #define SHADER_TYPE modelState_t
 const shader_desc_t sd_model = {
     .Name = "model",
@@ -362,7 +369,6 @@ const shader_desc_t sd_model = {
         UNIFORM(lightCount,                UT_INT,        PRECISION_LOW),
         UNIFORM(firstBoneLookupIndex,      UT_FLOAT,      PRECISION_LOW),
         UNIFORM(lights,                    UT_FLOAT_MAT4, PRECISION_HIGH, BZ_MODEL_LIGHT_MAX),
-        UNIFORM(grassParams,               UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(model,                     UT_FLOAT_MAT4, PRECISION_HIGH),
         UNIFORM(normalMatrix,       UT_FLOAT_MAT3_TRANSPOSE, PRECISION_HIGH),
         UNIFORM(texture,                   UT_SAMPLER_2D, PRECISION_LOW),
@@ -377,6 +383,9 @@ const shader_desc_t sd_model = {
         UNIFORM(fogEnable,                 UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogColor,                  UT_FLOAT_VEC3, PRECISION_LOW),
         UNIFORM(fogParams,                 UT_FLOAT_VEC2, PRECISION_LOW),
+        /* Instanced variant only: float32 matrices need a highp sampler on GLES (the prologue's default is lowp). */
+        UNIFORM(instances,                 UT_SAMPLER_2D, PRECISION_HIGH),
+        UNIFORM(instanceBase,              UT_INT,        PRECISION_HIGH),
     },
     .Attributes = {
         ATTRIB(position,     attrib_position,     UT_FLOAT_VEC3),
@@ -385,7 +394,6 @@ const shader_desc_t sd_model = {
         ATTRIB(normal,       attrib_normal,       UT_FLOAT_VEC3),
         ATTRIB(skin1,        attrib_skin1,        UT_FLOAT_VEC4),
         ATTRIB(boneWeight1,  attrib_boneWeight1,  UT_FLOAT_VEC4),
-        ATTRIB(instance,     attrib_instance,     UT_FLOAT_MAT4),
     },
     .Shared = {
         SHARED(color,       UT_COLOR),
@@ -431,39 +439,58 @@ const shader_desc_t sd_model = {
         "  }\n"
         "  return lighting;\n"
         "}\n"
+        /* One RGBA32F texel per row of an affine 3x4 matrix, BZ_INSTANCE_ROW_TEXELS texels per texture row. */
+        "#ifdef BZ_USE_INSTANCING\n"
+        "vec4 instance_texel(int index) {\n"
+        "  return texelFetch(u_instances, ivec2(index & " R_GLSL_INT(BZ_INSTANCE_ROW_MASK) ", index >> "
+        R_GLSL_INT(BZ_INSTANCE_ROW_SHIFT) "), 0);\n"
+        "}\n"
+        "mat4 instance_matrix(int index) {\n"
+        "  vec4 r0 = instance_texel(index), r1 = instance_texel(index + 1), r2 = instance_texel(index + 2);\n"
+        "  return mat4(r0.x, r1.x, r2.x, 0.0, r0.y, r1.y, r2.y, 0.0, r0.z, r1.z, r2.z, 0.0, r0.w, r1.w, r2.w, 1.0);\n"
+        "}\n"
+        "#endif\n"
         "vec4 vert() {\n"
         "  vec4 pos4 = vec4(a_position, 1.0);\n"
         "  vec4 norm4 = vec4(a_normal, 0.0);\n"
         "  vec4 position = vec4(0.0);\n"
         "  vec4 normal = vec4(0.0);\n"
+        /* A draw record is two texels: colour multiplier, then the texel indices of the instance's model matrix
+         * and of its bone palette (shared by instances of one pose); u_firstBoneLookupIndex is the geoset's
+         * first palette entry. */
+        "#ifdef BZ_USE_INSTANCING\n"
+        "  int record = u_instanceBase + gl_InstanceID * 2;\n"
+        "  vec4 tint = instance_texel(record);\n"
+        "  vec2 where = instance_texel(record + 1).xy;\n"
+        "  int base = int(where.x);\n"
+        "  int palette = int(where.y) + int(u_firstBoneLookupIndex) * 3;\n"
+        "  for (int i = 0; i < 4; ++i) {\n"
+        "    if (a_boneWeight1[i] <= 0.0) continue;\n"
+        "    mat4 bone = instance_matrix(palette + int(a_skin1[i]) * 3);\n"
+        "    position += bone * pos4 * a_boneWeight1[i];\n"
+        "    normal += bone * norm4 * a_boneWeight1[i];\n"
+        "  }\n"
+        "  position.w = 1.0;\n"
+        "  mat4 model = instance_matrix(base);\n"
+        /* The cofactor matrix is det(M) * inverse(M)^T: after normalize, the same normal as u_normalMatrix. */
+        "  mat3 basis = mat3(model);\n"
+        "  mat3 normalMatrix = mat3(cross(basis[1], basis[2]), cross(basis[2], basis[0]), cross(basis[0], basis[1]));\n"
+        "  vec4 worldPos4 = model * position;\n"
+        "  v_color = a_color * tint;\n"
+        "  v_texcoord = a_texcoord;\n"
+        "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
+        "  v_lighting = vertex_lighting(normalize(normalMatrix * normal.xyz), worldPos4.xyz);\n"
+        "#ifdef USE_SHADOWMAPS\n"
+        "  v_shadow = u_lightMatrix * worldPos4;\n"
+        "#endif\n"
+        "  return u_viewProjection * worldPos4;\n"
+        "#else\n"
         "  for (int i = 0; i < 4; ++i) {\n"
         "    int boneIdx = int(a_skin1[i]) + int(u_firstBoneLookupIndex);\n"
         "    position += u_bones[boneIdx] * pos4 * a_boneWeight1[i];\n"
         "    normal += u_bones[boneIdx] * norm4 * a_boneWeight1[i];\n"
         "  }\n"
         "  position.w = 1.0;\n"
-        "#ifdef BZ_USE_INSTANCING\n"
-        "  if (u_grassParams[3].z > 0.5) {\n"
-        "    float grassHeight = max(u_grassParams[3].y - u_grassParams[3].x, 0.001);\n"
-        "    float grassTop = smoothstep(u_grassParams[1].w, 1.0, clamp((position.z - u_grassParams[3].x) / grassHeight, 0.0, 1.0));\n"
-        "    float grassPhase = dot(a_instance[3].xy, u_grassParams[2].xy);\n"
-        "    float grassSway = sin(u_grassParams[1].x * u_grassParams[1].y + grassPhase) * u_grassParams[1].z * grassHeight * grassTop;\n"
-        "    position.xy += u_grassParams[2].zw * grassSway;\n"
-        "  }\n"
-        "  vec4 worldPos4 = a_instance * position;\n"
-        "  v_color = a_color;\n"
-        "  if (u_grassParams[3].z > 0.5) {\n"
-        "    float fadeDist = length(worldPos4.xy - u_grassParams[0].xy);\n"
-        "    v_color.a *= 1.0 - smoothstep(u_grassParams[0].z, u_grassParams[0].w, fadeDist);\n"
-        "  }\n"
-        "  v_texcoord = a_texcoord;\n"
-        "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
-        "  v_lighting = vertex_lighting(normalize(mat3(a_instance) * normal.xyz), worldPos4.xyz);\n"
-        "#ifdef USE_SHADOWMAPS\n"
-        "  v_shadow = u_lightMatrix * worldPos4;\n"
-        "#endif\n"
-        "  return u_viewProjection * worldPos4;\n"
-        "#else\n"
         "  v_color = a_color;\n"
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = (u_textureMatrix * u_model * position).xy;\n"
@@ -637,14 +664,14 @@ modelProg_t *R_ModelShader(void) {
     return &model_shader;
 }
 
-/* Instanced model shader for static meshes (ground-effect clutter). Uses the
-   model shader compiled with BZ_USE_INSTANCING to replace uModelMatrix with
-   per-instance attributes. */
+/* Instanced skinned models: the variant compiled with BZ_USE_INSTANCING reads each
+   instance's model matrix and bone palette from the u_instances texture, so the
+   uniform palette goes unused. One identity entry keeps the counted upload valid. */
 modelProg_t *R_ModelShaderInstanced(void) {
     if (!instanced_shader_loaded) {
         R_LoadModelShader(&instanced_shader, true);
-        FOR_LOOP(i, BZ_BONE_PALETTE_MAX) Matrix4_identity(&instanced_shader.state.bones[i]);
-        instanced_shader.state.boneCount = BZ_BONE_PALETTE_MAX;
+        Matrix4_identity(&instanced_shader.state.bones[0]);
+        instanced_shader.state.boneCount = 1;
         instanced_shader_loaded = true;
     }
     return &instanced_shader;
@@ -677,11 +704,6 @@ void R_SetModelLighting(modelProg_t *shader, modelLighting_t const *lighting) {
     }
     R_PackModelLighting(shader->state.lights, lighting);
     shader->state.lightCount = lighting->count;
-}
-
-/* Grass uses the same proxy boundary so game code never uploads its packed matrix directly. */
-void R_SetModelGrass(modelProg_t *shader, modelGrass_t const *grass) {
-    R_PackModelGrass(&shader->state.grassParams, grass);
 }
 
 void R_ShutdownModelShader(void) {

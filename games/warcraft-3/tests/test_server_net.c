@@ -159,6 +159,14 @@ static void test_set_camera(edict_t *ent, inputCmd_t const *cmd) {
 static uint32_t test_disconnect_calls;
 static edict_t *test_disconnect_ent;
 static void test_client_disconnect(edict_t *ent) { test_disconnect_calls++; test_disconnect_ent = ent; }
+static uint32_t test_begin_calls;
+static void test_client_begin(edict_t *ent) { (void)ent; test_begin_calls++; }
+static uint32_t test_connection_calls[PLAYER_CONNECTION_GONE + 1], test_connection_player, test_connection_hold;
+static void test_player_connection(uint32_t player, playerConnection_t state, uint32_t hold_minutes) {
+    test_connection_calls[state]++;
+    test_connection_player = player;
+    test_connection_hold = hold_minutes;
+}
 
 static void test_spawn_entities(void);
 
@@ -236,6 +244,11 @@ static void reset_server_state(int max_players) {
     test_ge.Shutdown = test_game_shutdown;
     test_ge.ClientDisconnect = test_client_disconnect;
     test_disconnect_calls = 0; test_disconnect_ent = NULL;
+    test_ge.ClientBegin = test_client_begin;
+    test_begin_calls = 0;
+    test_ge.PlayerConnection = test_player_connection;
+    memset(test_connection_calls, 0, sizeof(test_connection_calls));
+    test_connection_player = test_connection_hold = MAX_PLAYERS;
     test_ge.CustomizeEntity = test_customize_entity;
     test_ge.WriteClientDatagram = test_write_client_datagram;
     ge = &test_ge;
@@ -267,6 +280,20 @@ TEST(server_net, local_worker_requires_current_spawned_loopback_client) {
     T_ASSERT(!SV_LocalClientReadyForWorker());
 }
 
+/* The client thread's calls into the server wait for a running server-thread frame first (common/main.c). */
+TEST(server_net, main_thread_server_entry_points_wait_for_the_server_thread) {
+    extern uint32_t test_server_thread_joins;
+    reset_server_state(1);
+    sv.state = ss_game;
+    test_server_thread_joins = 0;
+    SV_SetPaused(true);
+    T_EQ(test_server_thread_joins, 1u);
+    SV_SetPaused(false);
+    SV_RequestSession(SESSION_MOVIE, "test-movie");
+    SV_Shutdown();
+    T_EQ(test_server_thread_joins, 4u);
+}
+
 TEST(server_net, ready_wait_keeps_handshake_alive_without_advancing_simulation) {
     NET_Shutdown(); reset_server_state(1);
     test_client_stubs_set_cvar("sv_wait_for_begin", "1");
@@ -279,6 +306,76 @@ TEST(server_net, ready_wait_keeps_handshake_alive_without_advancing_simulation) 
         T_EQ(sv.next_frame_msec, svs.realtime);
     }
     test_client_stubs_set_cvar("sv_wait_for_begin", "0");
+    SV_Shutdown(); NET_Shutdown();
+}
+
+/* A host on loopback and a guest over LAN: the host loads first, but nobody plays until the guest is in too. */
+static void loading_gate_two_players(void) {
+    NET_Shutdown(); reset_server_state(2);
+    test_client_stubs_set_cvar("sv_wait_for_begin", "0");
+    sv.state = ss_game;
+    SV_ClientConnect(); /* slot 0, loopback host */
+    svs.num_clients = 2;
+    memset(&svs.clients[1], 0, sizeof(svs.clients[1]));
+    svs.clients[1].state = cs_connected;
+    svs.clients[1].lastframe = (uint32_t)-1;
+    svs.clients[1].netchan.remote_address.type = NA_IP;
+    SZ_Init(&svs.clients[1].netchan.message, svs.clients[1].netchan.message_buf, MAX_MSGLEN);
+    svs.clients[0].state = cs_spawned; /* the host has loaded */
+}
+
+TEST(server_net, multiplayer_start_waits_until_every_player_has_loaded) {
+    loading_gate_two_players();
+    FOR_LOOP(i, 3) {
+        SV_Frame(1000);
+        T_EQ(sv.framenum, 0);            /* no simulation while the guest loads */
+        T_ASSERT(sv.loading_hold);       /* and no snapshot: the host stays on its loading screen */
+        T_EQ(svs.clients[0].built_frames, 0);
+    }
+    svs.clients[1].state = cs_spawned; /* the guest sent begin */
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    T_ASSERT(sv.loading_released);
+    /* A player who joins later (or rejoins) never pauses the running game. */
+    svs.clients[1].state = cs_connected;
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    SV_Shutdown(); NET_Shutdown();
+}
+
+/* Everyone's loading screen fills each player's row from CS_LOADING_PROGRESS. */
+TEST(server_net, loading_progress_lists_every_player) {
+    loading_gate_two_players();
+    svs.clients[0].playernum = 0;
+    svs.clients[1].playernum = 1;
+    svs.clients[1].loading_percent = 40;
+    SV_PublishLoadingProgress();
+    T_STREQ(sv.configstrings[CS_LOADING_PROGRESS], "0:100 1:40");
+    svs.clients[1].state = cs_spawned;
+    SV_PublishLoadingProgress();
+    T_STREQ(sv.configstrings[CS_LOADING_PROGRESS], "0:100 1:100");
+    SV_Shutdown(); NET_Shutdown();
+}
+
+TEST(server_net, multiplayer_start_gives_up_on_a_player_stuck_loading) {
+    loading_gate_two_players();
+    test_client_stubs_set_cvar("sv_load_wait_ms", "2000");
+    svs.realtime = 5000;
+    T_ASSERT(SV_HoldForLoadingPlayers());
+    svs.realtime = 6999;
+    T_ASSERT(SV_HoldForLoadingPlayers());
+    svs.realtime = 7000;
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    T_ASSERT(sv.loading_released);
+    test_client_stubs_set_cvar("sv_load_wait_ms", "300000");
+    SV_Shutdown(); NET_Shutdown();
+}
+
+TEST(server_net, single_player_start_does_not_wait_for_loading) {
+    NET_Shutdown(); reset_server_state(1);
+    test_client_stubs_set_cvar("sv_wait_for_begin", "0");
+    sv.state = ss_game;
+    SV_ClientConnect(); /* the local player is still loading */
+    T_ASSERT(!SV_HoldForLoadingPlayers());
+    T_ASSERT(!sv.loading_hold);
     SV_Shutdown(); NET_Shutdown();
 }
 
@@ -2077,8 +2174,10 @@ TEST(server_net, udp_lobby_guest_that_acknowledges_keepalives_stays) {
     close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
 }
 
-/* In a game a silent player is waited for (retail shows a "waiting for player" dialog), so the lobby timeout must not
- * drop it. The paused server only sends messages, so the guest stays silent for well past the lobby limit. */
+/* In a game a client that is still loading the map is waited for, however long it is silent: a big map can keep it
+ * busy for longer than any timeout. Only a playing client is timed out, and then its slot is held for a rejoin
+ * (server_net.silent_playing_guest_times_out_and_its_slot_is_held). The paused server only sends messages, so the
+ * guest stays silent for well past both limits. */
 TEST(server_net, silent_udp_client_in_game_is_not_timed_out) {
     uint8_t buf[MAX_MSGLEN];
     int last = 0, sock = start_lobby_with_udp_guest(28076);
@@ -2565,6 +2664,363 @@ TEST(server_net, udp_same_port_reconnect_restarts_server_netchan) {
     T_EQ(svs.clients[0].lastframe, (uint32_t)-1); /* old-session packets carried frame 7; these did not */
 
     free(peer); close(sock); NET_Shutdown();
+}
+
+/* ---------------------------------------------------------------------------
+ * LAN rejoin (docs/architecture/network.md, "LAN rejoin"): a playing guest that vanishes keeps its slot, and only a
+ * connect with this game's id, its token and its name takes the slot back.
+ * ------------------------------------------------------------------------- */
+#define REJOIN_PORT_BASE 28080 // UDP ports 28080-28089 for the rejoin tests; clear of the lobby tests' 2807x ports
+
+/* A connect request with userinfo, as CL_SendConnectRequest sends it over UDP. */
+static void send_connect_userinfo(int sock, unsigned short port, uint32_t attempt, cstring_t userinfo) {
+    uint8_t datagram[512];
+    struct sockaddr_in to = { .sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = htons(port) };
+    int const length = snprintf((char *)datagram + 4, sizeof(datagram) - 4, "connect %d %u\n%s", BZ_PROTOCOL_VERSION,
+                                (unsigned)attempt, userinfo);
+    memset(datagram, 0xff, 4);
+    (void)sendto(sock, datagram, 4 + (size_t)length, 0, (struct sockaddr *)&to, sizeof(to));
+    usleep(20000);
+}
+
+/* The userinfo of a rejoin: the name, then this game's id and the player's token, as CL_RejoinUserinfo writes it. */
+static void rejoin_userinfo(string_t out, uint32_t size, cstring_t name, uint64_t game, uint64_t token) {
+    snprintf(out, size, "\\name\\%s\\game\\%016llx\\rejoin\\%016llx", name, (unsigned long long)game,
+             (unsigned long long)token);
+}
+
+/* The first connectionless reply on a socket that starts with prefix; the text after its newline goes to out. */
+static bool recv_oob_reply(int sock, cstring_t prefix, string_t out, uint32_t size) {
+    uint8_t datagram[512];
+    int bytes;
+    FOR_LOOP(i, 20) {
+        while ((bytes = (int)recv(sock, datagram, sizeof(datagram) - 1, MSG_DONTWAIT)) > 0) {
+            datagram[bytes] = 0;
+            bool const oob = bytes >= 4 && !memcmp(datagram, "\xff\xff\xff\xff", 4);
+            if (!oob || strncmp((char *)datagram + 4, prefix, strlen(prefix))) continue;
+            cstring_t text = strchr((char *)datagram + 4, '\n');
+            if (out) snprintf(out, size, "%s", text ? text + 1 : "");
+            return true;
+        }
+        usleep(5000);
+    }
+    return false;
+}
+
+static struct client_s rejoin_game_clients[2];
+
+/* A LAN game on map player 1 for a UDP guest named "Guest" that has begun: returns its socket, peer holds its
+ * netchan. The host's own loopback client stays connected in slot 0. */
+static int start_game_with_udp_guest(unsigned short port, testPeer_t *peer) {
+    static mapInfo_t info;
+    char text[16];
+    int sock;
+
+    NET_Shutdown();
+    snprintf(text, sizeof(text), "%u", (unsigned)port);
+    test_client_stubs_set_cvar("game_port", text);
+    test_client_stubs_set_cvar("sv_rejoin_minutes", BZ_XSTR(BZ_REJOIN_MINUTES));
+    reset_server_state(4);
+    memset(&info, 0, sizeof(info));
+    test_mapinfo = &info;
+    memset(rejoin_game_clients, 0, sizeof(rejoin_game_clients));
+    FOR_LOOP(i, 2) test_edicts[i].client = &rejoin_game_clients[i], rejoin_game_clients[i].ps.number = i;
+    SV_StartLobby("Maps\\Melee\\Test.w3m");
+    SV_LobbySetConfig(2, 2, "Test");
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+                                       .team = 1, .color = 1, .name = "Open" });
+    if ((sock = open_peer_socket()) < 0) return -1;
+    send_connect_userinfo(sock, port, 1, "\\name\\Guest");
+    pump_server_connects();
+    peer_drain(sock, peer, NULL);
+    snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
+    SV_Map("Maps\\Melee\\Test.w3m");
+    drain_client_packets();
+    peer_drain(sock, peer, NULL); /* client_connect: the game's netchan session */
+    peer_send(sock, peer, port, "begin");
+    /* A running game: the host's own loopback client never sends begin in this harness, and a real start would hold
+     * until it had (SV_HoldForLoadingPlayers). */
+    sv.loading_released = true;
+    SV_Frame(FRAMETIME);
+    drain_client_packets();
+    return sock;
+}
+
+/* The full-or-delta base of the svc_frame for sv.framenum in what the peer receives next; -2 when none arrived. */
+static int64_t peer_frame_delta(int sock, testPeer_t *peer) {
+    static uint8_t buf[MAX_MSGLEN];
+    uint8_t header[5] = { svc_frame, (uint8_t)sv.framenum, (uint8_t)(sv.framenum >> 8), (uint8_t)(sv.framenum >> 16),
+                          (uint8_t)(sv.framenum >> 24) };
+    int64_t delta = -2;
+    int bytes;
+    while ((bytes = (int)recv(sock, buf, sizeof(buf), 0)) > 0) {
+        sizeBuf_t msg = { .data = buf, .maxsize = sizeof(buf), .cursize = (uint32_t)bytes };
+        uint8_t const *frame;
+        if (bytes >= 4 && !memcmp(buf, "\xff\xff\xff\xff", 4)) continue;
+        if (!Netchan_Process(&peer->chan, &msg)) continue;
+        frame = memmem(buf + msg.readcount, msg.cursize - msg.readcount, header, sizeof(header));
+        if (frame && frame + 13 <= buf + msg.cursize) {
+            sizeBuf_t base = { .data = (uint8_t *)frame + 9, .maxsize = 4, .cursize = 4 };
+            delta = (int32_t)MSG_ReadLong(&base); /* svc_frame: byte, long frame, long time, long delta base */
+        }
+    }
+    return delta;
+}
+
+/* A playing guest that goes silent (its game crashed, its PC died) is timed out after BZ_GAME_TIMEOUT_MSEC, but its
+ * slot is held: no defeat, no leave event, the game told LOST once. It used to stay "playing" forever, and a restarted
+ * game could not get back in. */
+TEST(server_net, silent_playing_guest_times_out_and_its_slot_is_held) {
+    testPeer_t *peer = test_peer_create();
+    char info[512], token[24];
+    int sock;
+
+    T_NOT_NULL(peer);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE, peer);
+    T_ASSERT(sock >= 0);
+    T_EQ(svs.clients[1].state, cs_spawned); T_EQ(test_begin_calls, 1);
+    T_ASSERT(svs.rejoin.game != 0);
+    T_ASSERT(svs.rejoin.players[1].token != 0); T_STREQ(svs.rejoin.players[1].name, "Guest");
+    snprintf(token, sizeof(token), "%016llx", (unsigned long long)svs.rejoin.players[1].token);
+    T_ASSERT(peer_drain(sock, peer, token).found); /* svc_rejoin reached the guest on the reliable stream */
+    T_EQ(svs.rejoin.players[0].token, 0); /* the host's loopback player needs none */
+
+    FOR_LOOP(i, BZ_GAME_TIMEOUT_MSEC / 1000) SV_Frame(1000), drain_client_packets(), peer_drain(sock, peer, NULL);
+    T_EQ(svs.clients[1].state, cs_spawned); /* exactly at the limit it is still waited for */
+    SV_Frame(1);
+    T_EQ(svs.clients[1].state, cs_zombie);
+    T_EQ(test_disconnect_calls, 1);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1); T_EQ(test_connection_player, 1);
+    T_EQ(test_connection_hold, BZ_REJOIN_MINUTES);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 0);
+    T_ASSERT(svs.rejoin.players[1].away); T_EQ(svs.rejoin.players[1].client, MAX_CLIENTS);
+    T_EQ(svs.clients[0].state, cs_connected); /* the silent loopback host stays */
+
+    /* LAN discovery still answers, and names the running game and its waiting slot. */
+    usleep(20000); peer_drain(sock, peer, NULL); /* the svc_disconnect the drop sent */
+    send_info_oob(sock, REJOIN_PORT_BASE); pump_server_connectionless();
+    T_ASSERT(recv_info_oob(sock, info, sizeof(info)));
+    snprintf(token, sizeof(token), "\\game\\%016llx", (unsigned long long)svs.rejoin.game);
+    T_NOT_NULL(strstr(info, token)); T_NOT_NULL(strstr(info, "\\away\\1"));
+    free(peer); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+    T_EQ(svs.rejoin.game, 0);
+}
+
+/* The guest restarts its game before the host noticed it was gone, from a new port: the token takes its slot back.
+ * The old connection gives way, the new one gets a fresh netchan and the ordinary signon, and its first frame is a
+ * full one, not a delta against what the dead game held. */
+TEST(server_net, rejoin_with_token_restores_slot_netchan_and_full_frame) {
+    testPeer_t *peer = test_peer_create(), *again = test_peer_create();
+    char userinfo[256];
+    int sock, sock2;
+    client_t *cl;
+
+    T_NOT_NULL(peer); T_NOT_NULL(again);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 1, peer);
+    T_ASSERT(sock >= 0);
+    FOR_LOOP(i, 5) SV_Frame(FRAMETIME), drain_client_packets(), peer_send(sock, peer, REJOIN_PORT_BASE + 1, NULL);
+    T_ASSERT(peer_drain(sock, peer, NULL).accepted > 0);
+    svs.clients[1].lastframe = sv.framenum; /* as if the dead game had acknowledged frames to delta against */
+
+    sock2 = open_peer_socket();
+    T_ASSERT(sock2 >= 0);
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 1, 7, userinfo);
+    pump_server_connects();
+    T_EQ(test_disconnect_calls, 1); /* the old, still "playing" connection was dropped first */
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1);
+    T_EQ(svs.clients[1].state, cs_zombie);
+    T_ASSERT(svs.rejoin.players[1].client < MAX_CLIENTS);
+    cl = &svs.clients[svs.rejoin.players[1].client];
+    T_EQ(cl->state, cs_connected); T_EQ(cl->playernum, 1); T_EQ(cl->lobby_slot, 1); T_STREQ(cl->name, "Guest");
+    T_EQ(cl->lastframe, (uint32_t)-1);
+    T_EQ(cl->netchan.incoming_sequence, 0); T_EQ(cl->netchan.outgoing_sequence, 0);
+    T_EQ(peer_drain(sock2, again, NULL).connects, 1);
+
+    /* A lost reply: the same attempt again only repeats it; no second slot, the session stays. */
+    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 1, 7, userinfo);
+    pump_server_connects();
+    T_EQ(peer_drain(sock2, again, NULL).connects, 1);
+    T_ASSERT(cl == &svs.clients[svs.rejoin.players[1].client]);
+
+    peer_send(sock2, again, REJOIN_PORT_BASE + 1, "new");
+    SV_Frame(FRAMETIME); drain_client_packets();
+    peerDrain_t const got = peer_drain(sock2, again, "configstrings");
+    T_ASSERT(got.found); T_EQ(got.stale, 0); /* the loading screen and the signon pages, on the new netchan */
+    T_ASSERT(svs.rejoin.players[1].away); /* away until it has begun */
+    peer_send(sock2, again, REJOIN_PORT_BASE + 1, "begin");
+    SV_Frame(FRAMETIME); drain_client_packets();
+    T_EQ(cl->state, cs_spawned); T_EQ(test_begin_calls, 2);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1); T_EQ(test_connection_player, 1);
+    T_ASSERT(!svs.rejoin.players[1].away);
+    SV_Frame(FRAMETIME); drain_client_packets();
+    T_EQ(peer_frame_delta(sock2, again), -1); /* a full frame */
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 0);
+    free(peer); free(again); close(sock); close(sock2); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+}
+
+/* Only the player that held the slot gets it back: a wrong token, another name or another game's id is refused with
+ * a reason, and the slot keeps waiting. A rejoin from the very address of the old connection replaces its zombie. */
+TEST(server_net, rejoin_with_wrong_token_name_or_game_is_refused) {
+    testPeer_t *peer = test_peer_create(), *again = test_peer_create();
+    char userinfo[256], reason[256];
+    int sock;
+    uint32_t clients;
+
+    T_NOT_NULL(peer); T_NOT_NULL(again);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 2, peer);
+    T_ASSERT(sock >= 0);
+    peer_send(sock, peer, REJOIN_PORT_BASE + 2, "disconnect"); /* it quit; the slot waits all the same */
+    SV_Frame(1); drain_client_packets(); peer_drain(sock, peer, NULL);
+    T_EQ(svs.clients[1].state, cs_zombie); T_ASSERT(svs.rejoin.players[1].away);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1);
+    clients = svs.num_clients;
+
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token ^ 1);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 3, userinfo); pump_server_connects();
+    T_ASSERT(recv_oob_reply(sock, "client_reject " BZ_XSTR(BZ_PROTOCOL_VERSION) " 3", reason, sizeof(reason)));
+    T_STREQ(reason, "The host does not know this player in this game.");
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Mallory", svs.rejoin.game, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 4, userinfo); pump_server_connects();
+    T_ASSERT(recv_oob_reply(sock, "client_reject", reason, sizeof(reason)));
+    T_STREQ(reason, "The host does not know this player in this game.");
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game + 1, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 5, userinfo); pump_server_connects();
+    T_ASSERT(recv_oob_reply(sock, "client_reject", reason, sizeof(reason)));
+    T_STREQ(reason, "This game has ended.");
+    T_EQ(svs.num_clients, clients); T_EQ(svs.clients[1].state, cs_zombie);
+    T_ASSERT(svs.rejoin.players[1].away); T_EQ(svs.rejoin.players[1].client, MAX_CLIENTS);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 0);
+
+    /* The right token from the old address: the zombie there must not shadow the new connection. */
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 2, 6, userinfo); pump_server_connects();
+    T_EQ(peer_drain(sock, again, NULL).connects, 1);
+    peer_send(sock, again, REJOIN_PORT_BASE + 2, "begin");
+    SV_Frame(FRAMETIME); drain_client_packets();
+    T_EQ(svs.clients[svs.rejoin.players[1].client].state, cs_spawned);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1);
+    free(peer); free(again); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+}
+
+/* A restarted game can get the old connection's port again. The host has not noticed the old game is dead, so it
+ * drops that connection for the rejoin, but without svc_disconnect: the new game, listening there, would take it for
+ * its own and give up before the host's client_connect arrives. */
+TEST(server_net, rejoin_from_the_old_port_gets_no_disconnect_meant_for_the_old_game) {
+    testPeer_t *peer = test_peer_create();
+    char userinfo[256];
+    peerDrain_t got;
+    int sock;
+
+    T_NOT_NULL(peer);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 6, peer);
+    T_ASSERT(sock >= 0);
+    peer_drain(sock, peer, NULL);
+    T_EQ(svs.clients[1].state, cs_spawned);
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 6, 2, userinfo);
+    pump_server_connects();
+    got = peer_drain(sock, peer, NULL);
+    T_EQ(got.connects, 1); T_EQ(got.accepted, 0); T_EQ(got.stale, 0); /* no svc_disconnect before client_connect */
+    T_EQ(test_disconnect_calls, 1); T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1);
+    T_ASSERT(svs.rejoin.players[1].client < MAX_CLIENTS);
+    T_EQ(svs.clients[svs.rejoin.players[1].client].state, cs_connected);
+    T_EQ(svs.num_clients, 2); /* the old slot was reused, not shadowed by a zombie at the same address */
+    peer_send(sock, peer, REJOIN_PORT_BASE + 6, "begin");
+    SV_Frame(FRAMETIME); drain_client_packets();
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 1);
+    free(peer); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+}
+
+/* A slot nobody reclaims within sv_rejoin_minutes is given up: the game hears GONE once (the map's leave rules), a
+ * later rejoin is refused, and a rejoin still loading at that moment comes too late. With 0 minutes it is at once. */
+TEST(server_net, unclaimed_slot_is_given_up_after_sv_rejoin_minutes) {
+    testPeer_t *peer = test_peer_create(), *again = test_peer_create();
+    char userinfo[256], reason[256];
+    int sock, sock2;
+    uint32_t claimer;
+
+    T_NOT_NULL(peer); T_NOT_NULL(again);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 3, peer);
+    T_ASSERT(sock >= 0);
+    test_client_stubs_set_cvar("sv_rejoin_minutes", "1");
+    peer_send(sock, peer, REJOIN_PORT_BASE + 3, "disconnect");
+    SV_Frame(1); drain_client_packets();
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 1); T_EQ(test_connection_hold, 1);
+    FOR_LOOP(i, 59) SV_Frame(1000), drain_client_packets();
+    /* A rejoin that starts loading but never begins (it crashed again) restarts the hold once. */
+    sock2 = open_peer_socket();
+    T_ASSERT(sock2 >= 0);
+    rejoin_userinfo(userinfo, sizeof(userinfo), "Guest", svs.rejoin.game, svs.rejoin.players[1].token);
+    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 3, 9, userinfo); pump_server_connects();
+    T_EQ(peer_drain(sock2, again, NULL).connects, 1);
+    claimer = svs.rejoin.players[1].client;
+    T_ASSERT(claimer < MAX_CLIENTS);
+    FOR_LOOP(i, 60) SV_Frame(1000), drain_client_packets();
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 0); /* exactly one minute after the claim */
+    SV_Frame(1000); drain_client_packets();
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1); T_EQ(test_connection_player, 1);
+    T_ASSERT(svs.rejoin.players[1].gone); T_ASSERT(!svs.rejoin.players[1].away);
+    T_EQ(svs.clients[claimer].state, cs_zombie); /* the rejoin that never began was dropped */
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_RETURNED], 0);
+
+    send_connect_userinfo(sock2, REJOIN_PORT_BASE + 3, 10, userinfo); pump_server_connects();
+    T_ASSERT(recv_oob_reply(sock2, "client_reject", reason, sizeof(reason)));
+    T_STREQ(reason, "The host gave up your slot; the game went on without you.");
+    SV_Frame(1000);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1); /* once */
+    free(peer); free(again); close(sock); close(sock2); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+
+    peer = test_peer_create();
+    T_NOT_NULL(peer);
+    sock = start_game_with_udp_guest(REJOIN_PORT_BASE + 4, peer);
+    T_ASSERT(sock >= 0);
+    test_client_stubs_set_cvar("sv_rejoin_minutes", "0");
+    peer_send(sock, peer, REJOIN_PORT_BASE + 4, "disconnect");
+    SV_Frame(1); drain_client_packets();
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 0);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1); /* retail: the leave rules apply at once */
+    T_ASSERT(svs.rejoin.players[1].gone);
+    test_client_stubs_set_cvar("sv_rejoin_minutes", BZ_XSTR(BZ_REJOIN_MINUTES));
+    free(peer); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
+}
+
+/* A guest whose game dies while loading the map at the start has no token yet and can never come back: its slot is
+ * given up at once instead of "playing" forever. The host's own loopback player is never held or given up. */
+TEST(server_net, guest_lost_before_it_began_leaves_at_once) {
+    static mapInfo_t info;
+    testPeer_t *peer = test_peer_create();
+    int sock;
+
+    T_NOT_NULL(peer);
+    NET_Shutdown();
+    char port_text[16];
+    snprintf(port_text, sizeof(port_text), "%u", (unsigned)(REJOIN_PORT_BASE + 5));
+    test_client_stubs_set_cvar("game_port", port_text);
+    reset_server_state(4);
+    memset(&info, 0, sizeof(info));
+    test_mapinfo = &info;
+    SV_StartLobby("Maps\\Melee\\Test.w3m");
+    SV_LobbySetConfig(2, 2, "Test");
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+                                       .name = "Open" });
+    sock = open_peer_socket();
+    T_ASSERT(sock >= 0);
+    send_connect_userinfo(sock, REJOIN_PORT_BASE + 5, 1, "\\name\\Guest"); pump_server_connects();
+    snprintf(svs.clients[1].map_ready_path, sizeof(svs.clients[1].map_ready_path), "Maps\\Melee\\Test.w3m");
+    SV_Map("Maps\\Melee\\Test.w3m");
+    drain_client_packets(); peer_drain(sock, peer, NULL);
+    T_EQ(svs.clients[1].state, cs_connected); T_EQ(svs.clients[1].playernum, 1);
+    peer_send(sock, peer, REJOIN_PORT_BASE + 5, "disconnect");
+    SV_Frame(1); drain_client_packets();
+    T_EQ(test_disconnect_calls, 0); /* it never began */
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1); T_EQ(test_connection_player, 1);
+    SV_DropClient(&svs.clients[0]); /* the host's loopback client */
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_GONE], 1);
+    T_EQ(test_connection_calls[PLAYER_CONNECTION_LOST], 0);
+    free(peer); close(sock); SV_Shutdown(); NET_Shutdown(); test_mapinfo = NULL;
 }
 
 static void stress_server_client(client_t *client) {

@@ -2,9 +2,10 @@
 
 These are retained results from a completed experiment. The worker
 implementations and their cvars have been removed; none of the switches below
-is available in the current build. The renderer, client, and server run
-sequentially in `common/main.c`: `SV_Frame` precedes `CL_Frame`, which draws
-the world. Offloading only helps when it overlaps useful main-thread work and
+is available in the current build. These experiments split work inside one frame.
+What did pay off is running the whole local server frame on its own thread while
+the client draws ([threads](../../architecture/threads.md)), on by default on
+desktops since December 2026. Offloading only helps when it overlaps useful main-thread work and
 does not block presentation. The measurements below found no benefit.
 
 ## Experiment design

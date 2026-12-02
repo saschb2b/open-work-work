@@ -64,13 +64,6 @@ typedef struct modelLighting_s {
 
 
 
-typedef struct modelGrass_s {
-    vec2_t camera, fade, height;
-    vec3_t wind;
-    vec4_t phase;
-    float time;
-    bool enabled;
-} modelGrass_t;
 
 
 
@@ -90,15 +83,6 @@ static inline void R_PackModelLighting(mat4_t *out, modelLighting_t const *in) {
     out[0].v[15] = 1.0f;
 }
 
-/* Instanced grass uses four packed vec4 columns so one upload owns the complete effect state. */
-static inline void R_PackModelGrass(mat4_t *out, modelGrass_t const *in) {
-    *out = (mat4_t){ .v = {
-        in->camera.x, in->camera.y, in->fade.x, in->fade.y,
-        in->time, in->wind.x, in->wind.y, in->wind.z,
-        in->phase.x, in->phase.y, in->phase.z, in->phase.w,
-        in->height.x, in->height.y, in->enabled ? 1.0f : 0.0f, 0.0f,
-    }};
-}
 
 static inline environLight_t R_EnvironLightFromModel(rModelLight_t const *in) {
     if (!in) return (environLight_t){0};
@@ -124,6 +108,5 @@ static inline bool R_LightingFromEnviron(environLight_t const *in, modelLighting
 
 void R_SetDefaultLighting(defaultProg_t *shader, modelLighting_t const *lighting);
 void R_SetModelLighting(modelProg_t *shader, modelLighting_t const *lighting);
-void R_SetModelGrass(modelProg_t *shader, modelGrass_t const *grass);
 
 #endif

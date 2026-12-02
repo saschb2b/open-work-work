@@ -12,6 +12,30 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   size, players and description. **Download** stores it in `Maps/epicwar/<map name>/`, and **Use Map** takes you
   back with the map selected. A map you already have, by the site's id or by its exact content anywhere in your
   Maps folders, shows green and is never downloaded twice.
+- **Big battles render several times faster.** Units of the same kind are drawn together in one batch, a crowd
+  that moves in step is animated once instead of once per unit, and unit shadows and minimap dots no longer cost a
+  draw each. With 2,000 units on screen the frame rate went from 36 to 158 on a laptop's integrated graphics, and
+  from 36 to 147 while they all walk. Units look the same: team colours, transparent parts, fog of war, selection
+  circles and shadows.
+  `tools/make_stress_map.py --bench 2000` builds the scene used to measure it.
+- **The README compares Open Work Work with the original game**, feature by feature, including where it does less.
+- **The host's game runs on its own CPU core.** When you host or play alone, the simulation now runs beside the
+  drawing instead of taking turns with it, so a big battle no longer makes the picture stutter ten times a second.
+  With 2,000 units on a laptop the host draws 277 frames a second instead of 116, and holds a 120 FPS cap instead of
+  dropping to 68. `com_server_worker 0` turns it off; dedicated servers, Internet games and the browser
+  build keep one thread. Game randomness no longer shares a random number generator with the particle effects.
+- **Multiplayer games start for everyone at once.** Whoever finishes loading first waits on the loading screen,
+  which says "WAITING FOR OTHER PLAYERS", until every player is in, as in the original. Each player's row on the
+  loading screen fills as that player loads. It used to start as soon as the first player had loaded, while the
+  others were still loading. A player stuck loading for five minutes is left behind.
+- **A LAN player whose game crashes can come back.** When a player's game crashes, their PC dies or they quit by
+  mistake, the others keep playing and see that the player lost the connection. The host holds the slot for 10
+  minutes (`sv_rejoin_minutes`; 0 gives it up at once, as the original did). The player starts the game again,
+  finds the running game in the Local Area Network list marked "in progress - rejoin" and joins it straight into
+  their own slot, with their units, gold and buildings and the camera at their base; a missing map is downloaded
+  first. Only that player can take the slot back. If nobody comes back in time, the player has left: the map's own
+  leave rules apply. A host crash still ends the game. This changes the network protocol to 29, so LAN players need
+  the same version, and saves from earlier builds no longer load (save version 157).
 - **The game updates itself, so a LAN group stays on one version.** A release looks for a newer one when it starts
   and offers it in the main menu, in Warcraft III's own dialog, with mouse, keyboard or controller (a Steam Deck in
   Game Mode needs no keyboard). Yes downloads it, checks it against the release's SHA-256 and puts it in place at

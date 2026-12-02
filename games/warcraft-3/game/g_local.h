@@ -672,6 +672,7 @@ typedef struct {
     /* An explicit false differs from the default (unspecified) setting. */
     bool on_score_screen_set;
     bool removed;
+    bool left; /* gave up a LAN slot nobody reclaimed (PLAYER_CONNECTION_GONE): GetPlayerSlotState says LEFT */
     uint8_t pending_game_result; /* 0 = none, PLAYER_GAME_RESULT_* + 1 while fallback UI is deferred */
     uint32_t pending_game_result_event; /* level.events.read must reach this write ordinal before fallback UI */
     char name[MAX_PATHLEN];
@@ -4687,6 +4688,13 @@ extern struct edict_s *g_edicts;
 /* Simulation clock reader. Spell-rank parameters named `level` shadow the global in
  * several skill functions, so clock reads go through this instead of `level.time`. */
 static inline uint32_t G_Time(void) { return level.time; }
+
+/* Game random numbers (g_utils.c). The simulation owns its generator instead of libc rand(): the renderer draws
+ * particles with rand() on the client thread while the game runs on the local server thread, and on Windows rand()
+ * keeps one state per thread, so a seed set on one thread was lost on the other. Not saved, like rand() was. */
+#define G_RAND_MAX 0x7fffffff // largest G_Rand() result; glibc's RAND_MAX, so rand() % n and rand() / RAND_MAX callers kept their ranges
+int G_Rand(void);
+void G_SeedRandom(uint32_t seed);
 
 extern unitMeta_t const UnitsMetaData[];
 

@@ -506,12 +506,12 @@ static void R_FlushSplatBatch(void) {
  * shadows must not evict each other merely because their positions hash to
  * the same index. A two-observation admission rule still excludes one-frame
  * and moving effects, and both the entry count and vertex budget are bounded. */
-#define SPLAT_CACHE_SETS 128u
-#define SPLAT_CACHE_WAYS 4u
+#define SPLAT_CACHE_SETS 1024u // sets; 4,096 rects: a standing crowd of 2,000 units keeps every shadow baked (512 rects thrashed)
+#define SPLAT_CACHE_WAYS 4u // ways per set; collision partners stay resident
 #define SPLAT_CACHE_SLOTS (SPLAT_CACHE_SETS * SPLAT_CACHE_WAYS)
-#define SPLAT_CACHE_MAX_VERTICES 512u
-#define SPLAT_CACHE_MAX_TILES 32u
-#define SPLAT_CACHE_BUDGET (512u * 1024u)
+#define SPLAT_CACHE_MAX_VERTICES 512u // vertices; largest rect geometry baked
+#define SPLAT_CACHE_MAX_TILES 32u // tiles; larger rects are generated each draw
+#define SPLAT_CACHE_BUDGET (4u * 1024u * 1024u) // bytes; ~4,000 unit shadows of about 1 KB, up from 512 KB
 typedef struct {
     war3map_t const *map;
     vec2_t mins, maxs;

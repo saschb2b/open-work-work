@@ -268,6 +268,7 @@ static bool SV_RestoreSaveFile(cstring_t path, cstring_t name, cstring_t map, ga
 
 bool SV_LoadGame(cstring_t name, cstring_t map) {
     PATHSTR path;
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     if (!name || !SV_SavePath(name, path)) return false;
     return SV_RestoreSaveFile(path, name, map, GAME_CHECKPOINT_USER_RESTORED);
 }
@@ -339,18 +340,21 @@ static client_t *SV_AllocClientSlot(uint32_t *clientnum) {
     return &svs.clients[*clientnum];
 }
 
-/* Quake 2 SV_DropClient: tell the game a spawned player left, tell the peer, then keep a remote address
- * as a zombie briefly so stale datagrams are rejected. Loopback has no stale datagrams, and a lingering
+/* Quake 2 SV_DropClient: tell the game a spawned player left, tell the peer (unless notify is false), then keep a
+ * remote address as a zombie briefly so stale datagrams are rejected. Loopback has no stale datagrams, and a lingering
  * zombie would push the next local connect off slot 0, so that slot is released at once. */
-void SV_DropClient(client_t *cl) {
+static void SV_DropClientNotify(client_t *cl, bool notify) {
     uint32_t clientnum;
     if (!cl || cl < svs.clients || cl >= svs.clients + MAX_CLIENTS ||
         cl->state == cs_free || cl->state == cs_zombie)
         return;
     clientnum = (uint32_t)(cl - svs.clients); /* after the range check: the subtraction is undefined for a foreign pointer */
     if (cl->state == cs_spawned && cl->edict) ge->ClientDisconnect(cl->edict);
-    MSG_WriteByte(&cl->netchan.message, svc_disconnect);
-    Netchan_Transmit(NS_SERVER, &cl->netchan);
+    SV_RejoinDrop(cl); /* before SV_LobbyRemoveClient forgets which player this was */
+    if (notify) {
+        MSG_WriteByte(&cl->netchan.message, svc_disconnect);
+        Netchan_Transmit(NS_SERVER, &cl->netchan);
+    }
     cl->state = cs_zombie;
     cl->drop_time = svs.realtime;
     cl->edict = NULL;
@@ -359,6 +363,10 @@ void SV_DropClient(client_t *cl) {
         memset(cl, 0, sizeof(*cl));
         SV_TrimClientSlots();
     }
+}
+
+void SV_DropClient(client_t *cl) {
+    SV_DropClientNotify(cl, true);
 }
 
 static void SV_ClearLobbyClients(void) {
@@ -491,6 +499,54 @@ static void SV_ReplyConnect(client_t const *cl) {
         Netchan_OutOfBandPrint(NS_SERVER, cl->netchan.remote_address, "client_connect %d", BZ_PROTOCOL_VERSION);
 }
 
+/* A LAN player taking its slot back mid-game (sv_lan.c checks the claim). Its old connection, which the server may
+ * not have noticed is dead yet, gives way, and the new client_t starts the ordinary signon (loading screen,
+ * configstrings, baselines, begin) as that map player, with a fresh netchan and a full first snapshot. */
+static void SV_RejoinConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
+    cstring_t reason = NULL;
+    uint32_t const player = SV_RejoinFind(userinfo, &reason);
+    uint32_t clientnum, old;
+    client_t *cl;
+
+    if (player >= MAX_PLAYERS) {
+        SV_RejoinRefuse(from, attempt, reason);
+        return;
+    }
+    cl = SV_FindClientByAddr(from);
+    if (cl && cl->state >= cs_connected && cl->playernum == player && attempt && cl->connect_attempt == attempt) {
+        if (!cl->netchan.incoming_sequence) SV_ReplyConnect(cl); /* a retry: the reply was lost */
+        return;
+    }
+    /* The new game may listen on the old connection's very address and port: it must not get that connection's
+     * svc_disconnect, which it would take for its own. */
+    if ((old = svs.rejoin.players[player].client) < MAX_CLIENTS)
+        SV_DropClientNotify(&svs.clients[old], !NET_CompareAdr(&svs.clients[old].netchan.remote_address, from));
+    /* The old connection's zombie at this address would shadow the new slot in SV_FindClientByAddr. */
+    while ((cl = SV_FindClientByAddr(from))) {
+        SV_DropClientNotify(cl, false);
+        memset(cl, 0, sizeof(*cl));
+    }
+    SV_TrimClientSlots();
+    if (!(cl = SV_AllocClientSlot(&clientnum))) {
+        SV_RejoinRefuse(from, attempt, "The game has no free connection.");
+        return;
+    }
+    memset(cl, 0, sizeof(*cl));
+    cl->state = cs_connected;
+    cl->lastframe = (uint32_t)-1;
+    cl->lastmessage = svs.realtime;
+    cl->connect_attempt = attempt;
+    SV_LobbyClientInit(cl, userinfo);
+    cl->playernum = player;
+    cl->lobby_slot = svs.rejoin.players[player].lobby_slot;
+    cl->netchan.remote_address = *from;
+    SZ_Init(&cl->netchan.message, cl->netchan.message_buf, MAX_MSGLEN);
+    SV_InitMulticast();
+    SV_RejoinClaim(player, clientnum);
+    fprintf(stderr, "SV_DirectConnect: %s rejoins as player %u from %s\n", cl->name, (unsigned)player, NET_AdrToString(from));
+    SV_ReplyConnect(cl);
+}
+
 /* Register a new remote client that sent the first connection packet. */
 void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt) {
     client_t *existing;
@@ -499,6 +555,10 @@ void SV_DirectConnect(netadr_t const *from, cstring_t userinfo, uint32_t attempt
 
     if (!from) return;
     SV_ReapZombieClients();
+    if (from->type == NA_IP && SV_RejoinRequested(userinfo)) {
+        SV_RejoinConnect(from, userinfo, attempt);
+        return;
+    }
     /* A repeated request means the first reply was lost or a local map restart
      * pre-created this address. Re-send the idempotent handshake response so
      * the client cannot remain on the loading plaque waiting for `new`. */
@@ -610,6 +670,7 @@ void SV_SendLoadingScreen(client_t *cl) {
 }
 
 bool SV_ExecuteSessionTransition(sessionRequest_t const *request, void (*before_map)(cstring_t)) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     switch (request->type) {
     case SESSION_MAP:
 #ifndef TOOL_COMMON_NO_MPQ
@@ -650,6 +711,7 @@ void SV_Map(cstring_t mapFilename) {
     savedLobbyClient_t lobby_clients[MAX_CLIENTS];
     uint32_t num_lobby_clients;
     bool had_lobby;
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
 
     /* A LAN lobby starts only when every joined player has the map; SV_LobbyMapsReady says who is missing it. */
     if (!SV_LobbyMapsReady()) {
@@ -661,6 +723,7 @@ void SV_Map(cstring_t mapFilename) {
     num_lobby_clients = SV_SaveLobbyClients(lobby_clients, MAX_CLIENTS);
     SV_ClearLobbyClients();
     SV_InitGame();
+    SV_RejoinReset(true); /* a new game id: tokens of an earlier game cannot claim a slot in this one */
     SAFE_DELETE(sv.loading.data, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
     memset(&sv, 0, sizeof(struct server));
@@ -731,6 +794,7 @@ static bool SV_BeginLobby(cstring_t mapFilename, bool local_only) {
     SAFE_DELETE(sv.loading.data, MemFree);
     SAFE_DELETE(sv.baselines, MemFree);
     SV_ClearLobbyClients();
+    SV_RejoinReset(false);
     memset(&sv, 0, sizeof(struct server));
     sv.state = ss_lobby;
     snprintf(sv.configstrings[CS_WORLD], sizeof(sv.configstrings[CS_WORLD]), "%s", mapFilename);
@@ -742,6 +806,7 @@ static bool SV_BeginLobby(cstring_t mapFilename, bool local_only) {
 }
 
 void SV_StartLobby(cstring_t mapFilename) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_BeginLobby(mapFilename, false);
 }
 
@@ -802,6 +867,7 @@ void SV_InitGame(void) {
 }
 
 void SV_Shutdown(void) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     SV_MapTransferReset();
     Cbuf_ClearDefer();
     if (!svs.initialized) {
@@ -823,6 +889,7 @@ void SV_Shutdown(void) {
     SAFE_DELETE(svs.client_entities, MemFree);
     svs.num_clients = 0;
     memset(&svs.lobby, 0, sizeof(svs.lobby));
+    SV_RejoinReset(false);
     svs.initialized = false;
     if (ge && ge->Shutdown) {
         ge->Shutdown();
@@ -831,6 +898,7 @@ void SV_Shutdown(void) {
 }
 
 void SV_Init(void) {
+    Com_ServerWorkerJoin(); /* main-thread callers wait for a running server frame (common/main.c) */
     memset(&svs, 0, sizeof(struct server_static));
     memset(&sv, 0, sizeof(struct server));
 

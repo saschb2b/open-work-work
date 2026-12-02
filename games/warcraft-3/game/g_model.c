@@ -468,7 +468,7 @@ animation_t const *G_SelectAnimationVariantForProperties(animation_t const *anim
         if (strcasecmp(primary, candidate_primary)) continue;
         if (!AnimationTagSetsEqual(&selected_tags, &candidate_tags)) continue;
         matches++;
-        if ((uint32_t)(rand() % matches) == 0) choice = candidate;
+        if ((uint32_t)(G_Rand() % matches) == 0) choice = candidate;
     }
     return choice ? choice : selected;
 }

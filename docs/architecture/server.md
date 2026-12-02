@@ -12,7 +12,8 @@ The server (`server/`) is the authoritative simulation layer. It owns the canoni
 
 ## Main Loop
 
-`SV_Frame(DWORD msec)` is called from the platform main loop alongside `CL_Frame`. Unlike the client, the server advances only when its monotonic real-time clock reaches the next fixed `FRAMETIME` (100 ms) simulation deadline:
+`SV_Frame(DWORD msec)` is called from the platform main loop alongside `CL_Frame`; on a listen host the same frame
+(`SV_FrameWorker`) runs on its own thread while the client draws ([threads](threads.md)). Unlike the client, the server advances only when its monotonic real-time clock reaches the next fixed `FRAMETIME` (100 ms) simulation deadline:
 
 ```c
 void SV_Frame(DWORD msec) {
@@ -104,6 +105,7 @@ The server fills this struct and passes it to `GetGameAPI`. It provides:
 | `ClientConnect` | Called when a new client slot is allocated |
 | `ClientBegin` | Called when a client finishes loading the map |
 | `ClientDisconnect` | Quake 2 contract: called once from `SV_DropClient` for a client that had reached `ClientBegin` (`cs_spawned`). The game releases connection-scoped state (WC3: `connected`, modal/pause ownership) and keeps the player's simulation state. Reached by the client's `disconnect` stringcmd (`SV_Disconnect_f`) or a server-side drop. Remote slots then sit in `cs_zombie` for `BZ_CLIENT_ZOMBIE_MSEC`; loopback slots are freed at once. |
+| `PlayerConnection` | A remote LAN player's connection mid-game (`server/sv_lan.c`): `LOST` after `ClientDisconnect` while the slot is held for a rejoin, `RETURNED` after the rejoined client's `ClientBegin`, `GONE` once when the slot is given up (WC3 then runs `EVENT_PLAYER_LEAVE`). See [LAN rejoin](network.md#lan-rejoin-protocol-29). |
 | `ClientThink` | Per-frame input processing for each client |
 
 ## Entity System

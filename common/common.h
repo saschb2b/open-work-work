@@ -86,6 +86,7 @@ enum svc_ops {
     svc_nop,                     // transport keepalive; no payload or presentation change
     svc_loading_screen,          // [long total] [long offset] [long size] [size bytes of zlib loading layout]
     svc_ui_entity_stats,         // [byte clear] [byte count] [count * (short entity, byte hp, mana, has_mana)]
+    svc_rejoin,                  // [string game] [string token] [string name] what a LAN player keeps to rejoin
 };
 
 // client to server
@@ -114,8 +115,7 @@ typedef enum t_attrib_id {
     attrib_particleTail,
     attrib_particleQuadRight,
     attrib_particleQuadUp,
-    attrib_instance,
-    attrib_count = attrib_instance + 4, /* mat4 attributes reserve four consecutive locations */
+    attrib_count,
 } t_attrib_id;
 
 struct texture;
@@ -312,6 +312,8 @@ void SV_FrameWorker(uint32_t msec);
 bool SV_ProcessPendingRequests(void);
 void SV_ApplyDeferredPauseCvar(void);
 void Com_ServerWorkerShutdown(void);
+void Com_ServerWorkerJoin(void); /* wait for a running server-thread frame; no-op on the server thread */
+bool Com_ServerWorkerBusy(void); /* a server-thread frame is running and must not be raced from this thread */
 void SV_Shutdown(void);
 void SV_StartLobby(cstring_t pFilename);
 void SV_Map(cstring_t pFilename);
@@ -469,6 +471,8 @@ void COM_ClearArgv(int arg);
 // cvar.c
 void Cvar_Init(void);
 void Cvar_EndConfig(void);
+void Cvar_SetConcurrent(bool concurrent); /* true while a server thread may read cvars */
+void Cvar_ReleaseRetired(void); /* free values Cvar_Set replaced; only while no server frame runs */
 cvar_t *Cvar_Get(cstring_t name, cstring_t value, uint32_t flags);
 cvar_t *Cvar_GetD(cstring_t name, cstring_t value, uint32_t flags, cstring_t description);
 cvar_t *Cvar_Set(cstring_t name, cstring_t value);

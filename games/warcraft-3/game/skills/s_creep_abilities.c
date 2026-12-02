@@ -747,6 +747,6 @@ int S_HardenedSkinDamage(edict_t *target, int damage) {
         if ((level = G_UnitAbilityLevel(target, codes[i]))) { code = codes[i]; break; }
     if (code && target->class_id == MAKEFOURCC('e','m','t','g') &&
         !G_UnitAbilityResearchAvailable(target, code)) return damage;
-    if (!code || (float)(rand() % 100) >= S_SpellData(code, level, 1)) return damage;
+    if (!code || (float)(G_Rand() % 100) >= S_SpellData(code, level, 1)) return damage;
     return MAX((int)S_SpellData(code, level, 2), damage - (int)S_SpellData(code, level, 3));
 }
