@@ -22,6 +22,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Building, serving, importing game data, and running the experimental browser engine | [docs/platform/browser-run.md](platform/browser-run.md) |
 | Browser static hosting on GitHub Pages, Service Worker isolation and example | [docs/platform/browser-github-pages.md](platform/browser-github-pages.md) |
 | GitHub release publication, contributor notes, platform artifacts (archives, `update.json`, `SHA256SUMS.txt`) and verification | [docs/releasing.md](releasing.md) |
+| The planned world editor: goal, what exists to build on, map codecs and the document model, Nuklear, milestones M0 to M6, open decisions | [docs/editor.md](editor.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
 | The game's own updates: the start's look, the main menu's box, download, SHA-256, staging and the swap at the next start, `cl_update_check`, `OWW_UPDATE_FEED`, `-version` | [docs/updates.md](updates.md) |
 | Agent documentation capture, placement, templates, and indexing | [docs/documentation-guide.md](documentation-guide.md) |
