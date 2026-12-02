@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
+  Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
+  maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
+  every machine (network protocol 30).
+
 ## 0.1.0 (2026-12-02)
 
 The first release. Every player in a LAN game needs this same release; the game offers newer ones itself.
