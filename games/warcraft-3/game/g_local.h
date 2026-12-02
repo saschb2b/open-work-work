@@ -4216,6 +4216,9 @@ bool G_PlayerTreatsPlayerAsAlly(uint32_t, uint32_t);
 bool unit_issueorder(edict_t *, cstring_t, vec2_t const *);
 bool unit_issueimmediateorder(edict_t *, cstring_t);
 bool unit_issuetargetorder(edict_t *, cstring_t, edict_t *);
+bool G_IssueImmediateOrderById(edict_t *, uint32_t); /* an order id, or a type to train, upgrade into or research */
+bool G_IssuePointOrderById(edict_t *, uint32_t, vec2_t const *); /* an order id, or a building to build */
+bool G_IssueTargetOrderById(edict_t *, uint32_t, edict_t *); /* an order id, or 'ugol' on a gold mine */
 bool G_TransformUnitType(edict_t *, uint32_t);
 bool G_IssueUnitPointOrder(edict_t *, cstring_t, vec2_t const *, bool, uint32_t, float);
 /* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
@@ -4235,8 +4238,9 @@ bool G_GetActiveUnitOrder(edict_t const *, unitOrder_t *);
 bool G_GetQueuedUnitOrder(edict_t const *, uint32_t index, unitOrder_t *);
 void G_ClearActiveUnitOrder(edict_t *);
 void G_SetActiveUnitOrder(edict_t *, unitOrder_t const *);
-uint32_t G_OrderId(cstring_t );
-cstring_t G_OrderId2String(uint32_t);
+uint32_t G_OrderId(cstring_t ); /* the order table only; 0 for "footman", as OrderId */
+cstring_t G_OrderId2String(uint32_t); /* the order table only; NULL for 'hfoo', as OrderId2String */
+uint32_t G_StringOrderId(cstring_t); /* what a string-order native issues: an order, else a UnitUI name's type */
 uint32_t G_OrderDefinitionCount(void);
 bool G_OrderDefinitionInfo(uint32_t index, uint32_t *id, cstring_t  *name, uint32_t *ability);
 bool G_UnitStartNextQueuedOrder(edict_t *);

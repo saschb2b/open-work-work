@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X65;Y15;D0
+B;X65;Y16;D0
 C;X1;Y1;K"unitBalanceID"
 C;X5;K"level"
 C;X8;K"goldcost"
@@ -109,4 +109,9 @@ C;X61;K"1"
 C;X63;K"1"
 C;X64;K"30"
 C;X65;K"0"
+C;X1;Y16;K"hkee"
+C;X8;K"310"
+C;X9;K"190"
+C;X24;K"2000"
+C;X38;K"140"
 E

@@ -514,7 +514,7 @@ static bool sc2_send_observation(uint32_t id) {
 
 static uint32_t sc2_ability_target_type(ability_t const *ability, cstring_t order_name) {
     if (!ability) {
-        if (order_name && (!strcmp(order_name, "smart") || !strcmp(order_name, "attack") || !strcmp(order_name, "rally"))) return 4;
+        if (order_name && (!strcmp(order_name, "smart") || !strcmp(order_name, "attack") || !strcmp(order_name, "setrally"))) return 4;
         if (order_name && (!strcmp(order_name, "move") || !strcmp(order_name, "patrol") || !strcmp(order_name, "attackground"))) return 2;
         return 1; /*AbilityData.Target.None */
     }
@@ -854,7 +854,7 @@ static cstring_t sc2_query_order_name(cstring_t command) {
         { STR_CmdMove, "move" }, { STR_CmdStop, "stop" },
         { STR_CmdHoldPos, "holdposition" }, { STR_CmdAttack, "attack" },
         { STR_CmdAttackGround, "attackground" }, { STR_CmdPatrol, "patrol" },
-        { STR_CmdRally, "rally" }
+        { STR_CmdRally, "setrally" }
     };
     FOR_LOOP(i, sizeof(commands) / sizeof(commands[0]))
         if (!strcmp(command, commands[i].button)) return commands[i].order;
@@ -874,14 +874,16 @@ static void sc2_query_available_abilities(wc3Sc2PbWriter_t *writer, uint64_t tag
             wc3Sc2PbMessageMark_t ability;
             if (!sc2_query_button_available(unit, &buttons[i], ignore_resource_requirements)) continue;
             cstring_t const order_name = sc2_query_order_name(buttons[i].command);
+            uint32_t const rawcode = strlen(buttons[i].command) == 4 ? FS_SLKKey(buttons[i].command) : 0;
             if (!order_name) continue;
-            ability_id = G_OrderId(order_name);
+            /* A four-character command is a rawcode, a type to produce or a command-card ability, and is its own
+             * ability id; it names no order (G_OrderId("hfoo") is 0). Built-in commands map to their order. */
+            ability_id = rawcode ? rawcode : G_OrderId(order_name);
             if (!ability_id) continue;
             ability = WC3_SC2API_PbBeginMessage(writer, 1);
             WC3_SC2API_PbWriteSInt32Field(writer, 1, (int32_t)ability_id);
             {
                 ability_t const *definition = strlen(order_name) == 4 ? FindAbilityForCommand(order_name) : NULL;
-                uint32_t const rawcode = strlen(buttons[i].command) == 4 ? FS_SLKKey(buttons[i].command) : 0;
                 bool const building = rawcode && G_UnitBalance(rawcode)->id == rawcode && G_UnitIsBuilding(rawcode);
                 if (building || sc2_ability_target_type(definition, order_name) == 2)
                     WC3_SC2API_PbWriteBoolField(writer, 2, true);

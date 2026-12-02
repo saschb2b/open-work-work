@@ -72,7 +72,7 @@ The following declared natives are registered and read the same producer state:
 
 There is no JASS rally-item getter in `common.txt`, although the runtime rally state may store an item widget.
 
-String-based `IssuePointOrder`/`IssueTargetOrder` work with `"setrally"` through the normal order functions. Open Work Work now has a canonical numeric table for the movement and implemented stock spell orders needed by JASS casting, but `setrally` is not yet part of that table; `Issue*OrderById`/`OrderId("setrally") == 851980` therefore remain unclaimed by this subsystem.
+`IssuePointOrder`/`IssueTargetOrder` with `"setrally"` and their `...ById` forms with `OrderId("setrally")` (851980) set the rally point through the normal order functions; `setrally` is in the complete order table.
 
 ## Presentation
 

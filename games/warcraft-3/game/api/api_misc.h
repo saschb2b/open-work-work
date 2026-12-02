@@ -124,8 +124,11 @@ MATH_FUNC2(Atan2, atan2, number);
 uint32_t OrderId(jass_t *j) {
     return jass_pushinteger(j, (int32_t)G_OrderId(jass_checkstring(j, 1)));
 }
+/* Only the order table, as retail: 'hfoo' gives a string-typed null (Blizzard.j's OrderId2StringBJ then asks
+ * UnitId2String), and OrderId("footman") gives 0. */
 uint32_t OrderId2String(jass_t *j) {
-    return jass_pushstring(j, G_OrderId2String((uint32_t)jass_checkinteger(j, 1)));
+    cstring_t const name = G_OrderId2String((uint32_t)jass_checkinteger(j, 1));
+    return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
 }
 MATH_FUNC(UnitId, G_UnitIdByName, string, integer); /* "footman" -> 'hfoo', as GetPlayerTypedUnitCount reads it */
 MATH_FUNC(AbilityId, class_id, string, integer);

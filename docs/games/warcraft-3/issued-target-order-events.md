@@ -10,7 +10,7 @@ Warcraft trigger events describe an order when the order is **accepted**, not wh
 | point | `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` (39) | `EVENT_UNIT_ISSUED_POINT_ORDER` | plus `GetOrderPointX/Y/Loc()` |
 | widget/unit target | `EVENT_PLAYER_UNIT_ISSUED_TARGET_ORDER` (40) | `EVENT_UNIT_ISSUED_TARGET_ORDER` | plus `GetOrderTarget*()` |
 
-Immediate, target, and point orders publish at acceptance. Named Warcraft orders now use the canonical numeric order IDs covered by Open Work Work's stock order table rather than the historical first-four-bytes approximation; build placement remains a special case whose issued order ID is the building rawcode.
+Immediate, target, and point orders publish at acceptance. Named orders carry their retail numeric id from the complete order table (`g_orders.c`); production orders carry the produced type's rawcode instead: the building for a build placement, and the trained unit, the type upgraded into or the researched upgrade for an order issued through `IssueImmediateOrder(ById)`. See [Order Strings](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#order-strings).
 
 ## Point orders
 
@@ -48,7 +48,8 @@ The missing contract was not a trigger-queue or coroutine failure: Open Work Wor
 
 ## Known limitations
 
-- The numeric order table intentionally covers the established movement orders and stock spell orders that Open Work Work can route through its implemented spell pipeline; it is not yet Warcraft's complete order catalog. Unknown/custom four-character order strings retain the historical FourCC fallback. Build orders use the structure rawcode directly.
+- The order table holds all 348 orders of Warcraft III 1.29.2, so every order the engine dispatches by name has its retail id; a string outside it gives 0. Build orders use the structure rawcode directly.
+- Training, upgrading and researching publish the immediate issued-order event only when a JASS order native starts them; the command card's buttons and the AI do not publish it yet.
 - Point rally changes now publish point-order events, but entity-target rally changes still return through the older rally metadata path without target-order publication.
 - Shift-queued spell casts are not accepted yet; a spell-aware queued-order representation is required before those can preserve Warcraft cast semantics.
 - Order event callback data is only meaningful while handling an issued-order event; callers should not treat the getters as durable unit state.
