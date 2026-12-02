@@ -116,6 +116,26 @@ TEST(wc3_unit, orc07_obelisk_keeps_scripted_second_stand_through_idle_cycle) {
     T_ASSERT(ordinary->currentmove && ordinary->currentmove->think == ai_stand);
 }
 
+/* Elder Siege Defense places 16,149 doodads and destructables, each a static-scenery entity, before its script
+ * creates a single unit. With room for 16,000 entities no unit spawned, and the game showed only black: the player
+ * owned nothing that sees. */
+TEST(wc3_unit, units_spawn_after_more_scenery_than_sixteen_thousand_entities) {
+    reset_entities();
+    FOR_LOOP(i, 16149) {
+        edict_t *scenery = G_Spawn();
+        T_NOT_NULL(scenery);
+        if (!scenery) return reset_entities();
+        scenery->svflags |= SVF_STATIC_SCENERY;
+    }
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local unit footman = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  call BJassAssert(footman != null, \"the script's unit must spawn after the map's scenery\")\n"
+        "  call BJassAssert(GetUnitTypeId(footman) == 'hfoo', \"the unit must be the footman\")\n"
+        "endfunction\n"));
+    reset_entities();
+}
+
 /* Effects/waypoints must not acquire fixed unit ability buffers through queries. */
 TEST(wc3_unit, unrelated_entities_have_no_unit_state) {
     reset_entities();
