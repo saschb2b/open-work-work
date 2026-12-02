@@ -1,0 +1,29 @@
+# Release Notes
+
+The players' notes of each release, which each GitHub release opens with (`tools/release_notes.py`, called by
+`.github/workflows/release.yml`). A release without its own page gets its `CHANGELOG.md` section instead. The
+layout follows Cyberworld Endless's release notes.
+
+## How a release's notes are written
+
+- The page is `docs/releases/<tag>.md`. Its `# Open Work Work X.Y.Z` line is the documentation site's title; the
+  release drops it and takes its title from the workflow.
+- It opens with one picture of the game (the first entry may share it), then a short title line
+  (`<h2 align="center">`) and one paragraph of the release's news: what changed for the player, nothing else.
+  No "the Nth release".
+- Right under that paragraph, one line pointing to GitHub's issues, and, when `BZ_PROTOCOL_VERSION` changed since
+  the last release, that every player in a LAN game needs the new one.
+- Every `CHANGELOG.md` entry of the release is shown, a `###` each, grouped into player-facing sections with an
+  emoji (Start playing, LAN, Custom maps, Big games, Looks, Updates, Fixes). An entry with something to see has its
+  own picture; a fix with nothing on screen goes under Fixes with its text only.
+- Pictures are whole frames of the game from real runs (the pull request's own shots, or a scripted run:
+  [scene workflow](../rendering-scene-workflow.md)), never a sprite cropped out. Look at every picture before the
+  tag: the alt text says what is really in it, counters included.
+- Pictures live in `docs/images/<tag>/` and are named by paths relative to the page (`../images/vX.Y.Z/...`).
+  `tools/release_notes.py` rewrites them to the tag's raw files and links to other pages to the tag's blob view.
+- The words are the CHANGELOG's: short, for players who know Warcraft III, never explaining the original's own
+  mechanics.
+
+## The releases
+
+- [Open Work Work 0.1.0](v0.1.0.md): Your Warcraft III, on Linux, Windows and the Steam Deck.

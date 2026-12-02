@@ -141,15 +141,10 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: sha256sum open-work-work-linux-x86_64.tar.gz open-work-work-windows-x64.zip update.json > SHA256SUMS.txt
-      - name: Release notes from CHANGELOG.md
-        run: |
-          version="${TAG#v}"
-          awk -v v="$version" '
-            $0 ~ "^## " v "( |$)" { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "CHANGELOG.md has no '## $version' section" >&2; exit 1; }
+      # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
+      # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
+      - name: Release notes
+        run: python3 tools/release_notes.py "$TAG" > notes.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

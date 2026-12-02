@@ -8,23 +8,27 @@ player-facing entry under `## Unreleased` in `CHANGELOG.md`. The release skill
 walks an agent through the same steps.
 
 1. On `dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and open a fresh empty `## Unreleased`
-   above it. Merge that release commit through a pull request once CI passes.
+   above it, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
+   says. Merge that release commit through a pull request once CI passes.
 2. Fast-forward `main` to `dev`, then push an annotated tag:
 
    ```sh
    git fetch origin
-   git checkout main && git merge --ff-only origin/dev
-   git tag -a vX.Y.Z -m "Open Work Work X.Y.Z"
-   git push origin main vX.Y.Z
+   git merge-base --is-ancestor origin/main origin/dev
+   git push origin origin/dev:refs/heads/main
+   git tag -a vX.Y.Z -m "Open Work Work X.Y.Z" origin/dev
+   git push origin vX.Y.Z
    ```
 
-   If the fast-forward fails, `main` has commits `dev` lacks; stop and resolve that instead of forcing.
+   This needs no checkout of `main`. If `origin/main` is not an ancestor of `origin/dev`, `main` has commits `dev`
+   lacks; stop and resolve that instead of forcing.
 3. The tag triggers [release.yml](https://github.com/saschb2b/open-work-work/blob/main/.github/workflows/release.yml).
    Its `linux` and `windows` jobs build with `OWW_VERSION=X.Y.Z` (the version the game reports and its updater
    compares, [The game's own updates](updates.md)), check that the build carries it, and pack the archives.
    The `publish` job then writes `update.json` (`tools/update_manifest.py`) and `SHA256SUMS.txt` and publishes
-   the release as GitHub's latest, with the `## X.Y.Z` section of `CHANGELOG.md` as its notes. It fails if that
-   heading is missing or the tag is not `vX.Y.Z`.
+   the release as GitHub's latest. Its notes are the players' page `docs/releases/<tag>.md` with its pictures at
+   the tag, else the `## X.Y.Z` section of `CHANGELOG.md` (`tools/release_notes.py`). It fails if there is
+   neither or the tag is not `vX.Y.Z`.
 4. Every copy of the game that looks for updates finds the release at its next start
    (`releases/latest/download/update.json`) and offers it. LAN players need the same network protocol, so a
    release that changes `BZ_PROTOCOL_VERSION` says so in its notes; the game's offer says it too.
