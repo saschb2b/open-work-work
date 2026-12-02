@@ -1,52 +1,80 @@
 ---
 name: release
-description: Cut an Open Work Work release - CHANGELOG's Unreleased section becomes the version, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version.
+description: Cut an Open Work Work release - the CHANGELOG's Unreleased section becomes the version, the players' notes page docs/releases/vX.Y.Z.md shows every entry with its picture, dev is fast-forwarded into main, the annotated tag vX.Y.Z triggers release.yml, which builds the Linux and Windows archives with the version baked in and publishes the GitHub release with those notes, update.json (what the game's own updater reads) and SHA256SUMS.txt. Use when the owner asks to release, publish, tag or ship a version, or to prepare one (changelog, notes, pictures).
 ---
 
 # A release
 
 Publishing is the owner's call: prepare everything, then ask for the go-ahead before pushing `main` or the tag,
-unless the request already gave it. AGENTS.md ("Pull requests") has the branch model; this is the order.
+unless the request already gave it. AGENTS.md ("Pull requests") has the branch model; this is the order. It
+follows Cyberworld Endless's release skill, without its trailer, store and Discord steps.
 
 ## 1. What ships
 
 - `git fetch origin && git log --merges --first-parent vPREV..origin/dev` lists every pull request since the last
-  tag (`git describe --tags --abbrev=0 origin/main` finds vPREV; the first release has none).
-- `## Unreleased` in CHANGELOG.md has an entry for every player-facing change: a bold lead sentence, then a line or
-  two for players who know Warcraft III. Developer-only work stays out unless it changes what players get
-  (platforms, LAN compatibility).
+  tag (`git describe --tags --abbrev=0 origin/main` finds vPREV; the first release has none). Open pull requests
+  the owner wants in are merged first.
+- `## Unreleased` in CHANGELOG.md has an entry for every player-facing change, in its voice: a bold lead sentence,
+  then a few lines for players who know Warcraft III, never explaining the original's own mechanics. Developer-only
+  work (CI, lint, agent tools, file renames) stays out. Order the entries by what matters to players, not by merge
+  order: new ways to play first, fixes last.
+- Entries name no build internals a player cannot use: no save or protocol numbers, no profiling cvars or tools.
+  LAN compatibility is said once, in the version's opening line: if `BZ_PROTOCOL_VERSION` (common/net.h) moved
+  since vPREV (or for the first release), every player in a LAN game needs the new release.
 - Version: `0.MINOR.PATCH`. A feature since the last tag is a minor release; only fixes, a patch release.
-- Say when LAN compatibility changes: if `BZ_PROTOCOL_VERSION` (common/net.h) moved since vPREV, the notes tell
-  players that everyone on a LAN needs the new version.
 - Stale pages are release bugs: README.md and docs/games/warcraft-3/progress-report.md say what the build does.
 
-## 2. The release commit on dev
+## 2. The notes and their pictures
 
-On a branch from `origin/dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` (today's date) and open a fresh
-empty `## Unreleased` above it. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
+`docs/releases/vX.Y.Z.md`, written as [Release notes](../../../docs/releases/overview.md) says: one picture, a
+short title line and one paragraph of the news, then every CHANGELOG entry as a `###` with its own picture, grouped
+into player-facing sections. The GitHub release opens with this page (`tools/release_notes.py`).
+
+- Pictures come from real runs: each pull request's own shots on the `pr-media` branch
+  (`git show origin/pr-media:pr-N/NAME.jpg`), or a scripted run (docs/rendering-scene-workflow.md, `tools/oww.py`).
+  They go to `docs/images/vX.Y.Z/`, each under 1 MiB (`make lint`).
+- Look at every picture, at full size where text matters. Alt texts say what is really there (counters, names);
+  shots from test builds say so. Capturing has found real bugs before: raw string keys on screen, a stale line.
+  Fix them or keep that shot out of the notes' lead picture, and report them.
+- Add the page to `docs/releases/overview.md`'s list and to `mkdocs.yml`'s Release Notes.
+- `python3 tools/release_notes.py vX.Y.Z` prints what the release will show: every picture and link at the tag.
+
+## 3. The release commit on dev
+
+On a branch from `origin/dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` (today's date), open a fresh
+empty `## Unreleased` above it, and add the notes page and its pictures. Run `make lint` and
+`mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
 (`gh pr merge N --merge --match-head-commit <sha>`).
 
-## 3. main and the tag
+## 4. main and the tag
+
+Without switching branches (other sessions may share the checkout):
 
 ```bash
 git fetch origin
-git checkout main && git merge --ff-only origin/dev   # main only ever fast-forwards
-git tag -a vX.Y.Z -m "Open Work Work X.Y.Z"
-git push origin main vX.Y.Z
+git merge-base --is-ancestor origin/main origin/dev   # main only ever fast-forwards
+git push origin origin/dev:refs/heads/main
+git tag -a vX.Y.Z -m "Open Work Work X.Y.Z" origin/dev
+git push origin vX.Y.Z
 ```
 
-If the fast-forward fails, main has commits dev lacks: stop and ask the owner; never force.
+If `origin/main` is not an ancestor of `origin/dev`, main has commits dev lacks: stop and ask the owner; never
+force. Pushing main also runs `docs.yml`, which deploys the documentation site and the browser build to GitHub
+Pages.
 
-## 4. Check what was published
+## 5. Check what was published
 
-- `gh run watch` on the Release workflow (`.github/workflows/release.yml`): the Linux and Windows jobs (each builds
-  with `OWW_VERSION=X.Y.Z` and checks the build carries it), then `publish`, which writes `update.json` and
-  `SHA256SUMS.txt` and takes the notes from CHANGELOG.md's `## X.Y.Z` section (it fails if the heading is missing).
+- `gh run watch ID --exit-status` (in the background) on the Release workflow (`.github/workflows/release.yml`):
+  the Linux and Windows jobs (each builds with `OWW_VERSION=X.Y.Z` and checks the build carries it), then
+  `publish`, which writes `update.json` and `SHA256SUMS.txt` and takes the notes from `tools/release_notes.py`.
 - `gh release view vX.Y.Z` lists `open-work-work-linux-x86_64.tar.gz`, `open-work-work-windows-x64.zip`,
-  `update.json` and `SHA256SUMS.txt`; `gh release download vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and
-  `releases/latest/download/update.json` names X.Y.Z (docs/releasing.md, Verification).
+  `update.json` and `SHA256SUMS.txt`, and its page shows the notes with their pictures. `gh release download
+  vX.Y.Z` and `sha256sum -c SHA256SUMS.txt` pass, and `releases/latest/download/update.json` names X.Y.Z
+  (docs/releasing.md, Verification).
 - Unpack the Linux archive, check `bin/openwarcraft3 -version` prints X.Y.Z, and start it once against your data
-  (`bin/openwarcraft3 -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`).
-- Every copy of the previous release now offers X.Y.Z at its start (docs/updates.md). If `BZ_PROTOCOL_VERSION`
-  changed, the notes say LAN players need the new version.
+  (`bin/openwarcraft3 -data "$(cat .wc3data)" -tft +menu_main +com_frame_limit 300`) with its own
+  `XDG_DATA_HOME`.
+- Every copy of the previous release now offers X.Y.Z at its start (docs/updates.md).
+- Issues fixed since vPREV get "In vX.Y.Z." once on main.
+- Sweep merged branches and worktrees: keep `main`, `dev` and `pr-media`.
 - Report the release URL, the version and anything that failed.
