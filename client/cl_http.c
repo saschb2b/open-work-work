@@ -1,10 +1,12 @@
 /*
- * cl_http.c — HTTPS GET for the updater (docs/updates.md): libcurl on Linux, loaded by name at the first request
- * (no build needs its headers and a system without it simply has no updates), WinHTTP on Windows.
+ * cl_http.c — HTTPS GET for the updater (docs/updates.md) and the map browser (docs/map-browser.md): libcurl on
+ * Linux, loaded by name at the first request (no build needs its headers and a system without it simply has no
+ * updates or online maps), WinHTTP on Windows.
  *
- * Neither client follows a redirect by itself: every hop's address is checked with UPD_UrlAllowed first, so a
- * request only ever reaches github.com and GitHub's release storage, over HTTPS with the system's certificates.
- * Called on the update thread only.
+ * Neither client follows a redirect by itself: every hop's address is checked with the request's allowed hosts
+ * first (the updater's: github.com and GitHub's release storage; the browser's: epicwar.com and its storage), over
+ * HTTPS with the system's certificates. Called on the update and map-browser threads, which may run at once: no
+ * state outside the request is written after libcurl is loaded.
  */
 #include "client/cl_http.h"
 
@@ -89,7 +91,7 @@ static bool HTTP_Write(httpSink_t *sink, void const *data, size_t size) {
 }
 
 #ifdef HTTP_CURL
-static bool HTTP_LoadCurl(void) {
+static bool HTTP_LoadCurlLocked(void) {
     /* Debian's and SteamOS's soname, then the GnuTLS build some distributions ship instead */
     static cstring_t const names[] = { "libcurl.so.4", "libcurl-gnutls.so.4" };
     static bool tried;
@@ -115,6 +117,15 @@ static bool HTTP_LoadCurl(void) {
     return false;
 }
 
+/* Once, under a lock: the update and map-browser threads may both make their first request at the same time. */
+static bool HTTP_LoadCurl(void) {
+    static SDL_SpinLock lock;
+    SDL_AtomicLock(&lock);
+    bool const ok = HTTP_LoadCurlLocked();
+    SDL_AtomicUnlock(&lock);
+    return ok;
+}
+
 static size_t HTTP_CurlWrite(char *data, size_t size, size_t count, void *user) {
     httpSink_t *sink = user;
     curl.easy_getinfo(sink->handle, CURLINFO_RESPONSE_CODE, &sink->code);
@@ -134,12 +145,10 @@ static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err
     CURL *h = curl.easy_init();
     httpSink_t sink = { .req = req, .handle = h };
     char const *location = NULL;
-    char agent[64];
     int rc;
     if (!h) return snprintf(err, errsz, "libcurl could not start a request"), false;
-    snprintf(agent, sizeof(agent), "OpenWorkWork/%s", BZ_VERSION);
     curl.easy_setopt(h, CURLOPT_URL, url);
-    curl.easy_setopt(h, CURLOPT_USERAGENT, agent);
+    curl.easy_setopt(h, CURLOPT_USERAGENT, HTTP_USER_AGENT);
     curl.easy_setopt(h, CURLOPT_PROTOCOLS, (long)CURLPROTO_HTTPS);
     curl.easy_setopt(h, CURLOPT_REDIR_PROTOCOLS, (long)CURLPROTO_HTTPS);
     curl.easy_setopt(h, CURLOPT_FOLLOWLOCATION, 0L);
@@ -167,8 +176,11 @@ static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err
 #ifdef _WIN32
 /* One hop through WinHTTP, its redirects off; its timeouts are the request's (the read timeout is the stall limit). */
 static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err, size_t errsz, long *code) {
-    static wchar_t wide[UPD_URL_MAX], location[UPD_URL_MAX];
-    wchar_t host[256], agent[64], clen[32];
+    enum { HTTP_READ_CHUNK = 65536 };
+    /* the hop's own buffers: the update and map-browser threads may both be in a request */
+    wchar_t *wide = malloc(sizeof(wchar_t) * UPD_URL_MAX * 2), *location = wide ? wide + UPD_URL_MAX : NULL;
+    uint8_t *buf = malloc(HTTP_READ_CHUNK);
+    wchar_t host[256], agent[160], clen[32];
     URL_COMPONENTS parts = { .dwStructSize = sizeof(parts), .lpszHostName = host, .dwHostNameLength = 256,
                              .dwUrlPathLength = (DWORD)-1, .dwExtraInfoLength = (DWORD)-1 };
     HINTERNET session = NULL, connect = NULL, request = NULL;
@@ -177,9 +189,10 @@ static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err
     httpSink_t sink = { .req = req };
     bool ok = false;
     *code = 0;
-    MultiByteToWideChar(CP_UTF8, 0, "OpenWorkWork/" BZ_VERSION, -1, agent, 64);
+    if (!wide || !buf) return free(wide), free(buf), snprintf(err, errsz, "out of memory"), false;
+    MultiByteToWideChar(CP_UTF8, 0, HTTP_USER_AGENT, -1, agent, 160);
     if (!MultiByteToWideChar(CP_UTF8, 0, url, -1, wide, UPD_URL_MAX) || !WinHttpCrackUrl(wide, 0, 0, &parts))
-        return snprintf(err, errsz, "cannot read the address %.200s", url), false;
+        return free(wide), free(buf), snprintf(err, errsz, "cannot read the address %.200s", url), false;
     session = WinHttpOpen(agent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (session) WinHttpSetTimeouts(session, req->connect_s * 1000, req->connect_s * 1000, req->stall_s * 1000, req->stall_s * 1000);
     if (session) connect = WinHttpConnect(session, host, INTERNET_DEFAULT_HTTPS_PORT, 0);
@@ -189,7 +202,7 @@ static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err
         WinHttpReceiveResponse(request, NULL) &&
         WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX)) {
         sink.code = *code = (long)status;
-        size = sizeof(location);
+        size = sizeof(wchar_t) * UPD_URL_MAX;
         if (status >= 300 && status < 400 && WinHttpQueryHeaders(request, WINHTTP_QUERY_LOCATION, WINHTTP_HEADER_NAME_BY_INDEX, location, &size, WINHTTP_NO_HEADER_INDEX))
             WideCharToMultiByte(CP_UTF8, 0, location, -1, next, UPD_URL_MAX, NULL, NULL);
         size = sizeof(clen);
@@ -197,18 +210,18 @@ static bool HTTP_Hop(cstring_t url, httpRequest_t *req, char *next, string_t err
             WideCharToMultiByte(CP_UTF8, 0, clen, -1, length, sizeof(length), NULL, NULL), req->total = strtoull(length, NULL, 10);
         ok = true;
         for (DWORD got = 0; ok && status == 200; ) {
-            static uint8_t buf[65536];
             if (req->cancel && SDL_AtomicGet(req->cancel)) { snprintf(err, errsz, "cancelled"); ok = false; break; }
-            if (!WinHttpReadData(request, buf, sizeof(buf), &got)) { snprintf(err, errsz, "the download stopped (error %lu)", GetLastError()); ok = false; break; }
+            if (!WinHttpReadData(request, buf, HTTP_READ_CHUNK, &got)) { snprintf(err, errsz, "the download stopped (error %lu)", GetLastError()); ok = false; break; }
             if (!got) break;
             if (!HTTP_Write(&sink, buf, got)) { snprintf(err, errsz, "%s", sink.overflow ? "the answer is too large" : "cannot write the download"); ok = false; }
         }
     } else {
-        snprintf(err, errsz, "no connection to the release server (error %lu)", GetLastError());
+        snprintf(err, errsz, "no connection to the server (error %lu)", GetLastError());
     }
     if (request) WinHttpCloseHandle(request);
     if (connect) WinHttpCloseHandle(connect);
     if (session) WinHttpCloseHandle(session);
+    free(wide), free(buf);
     return ok;
 }
 #endif
@@ -226,18 +239,19 @@ bool HTTP_Available(void) {
 /* GET url into req, following up to HTTP_MAX_HOPS redirects, each checked against the allowed hosts. */
 bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
 #if defined(HTTP_CURL) || defined(_WIN32)
-    static char at[UPD_URL_MAX], next[UPD_URL_MAX];
+    char at[UPD_URL_MAX], next[UPD_URL_MAX];
+    bool (*allowed)(cstring_t) = req->allowed ? req->allowed : UPD_UrlAllowed;
     long code = 0;
     if (!HTTP_Available()) return snprintf(err, errsz, "no HTTPS client (libcurl) on this system"), false;
     strlcpy(at, url, sizeof(at));
     FOR_LOOP(hop, HTTP_MAX_HOPS) {
         next[0] = '\0';
-        if (!UPD_UrlAllowed(at)) return snprintf(err, errsz, "refused to reach %.200s", at), false;
+        if (!allowed(at)) return snprintf(err, errsz, "refused to reach %.200s", at), false;
         req->len = 0, req->total = 0;
         if (req->file && (fflush(req->file) || fseek(req->file, 0, SEEK_SET))) return snprintf(err, errsz, "cannot rewind the download"), false;
         if (!HTTP_Hop(at, req, next, err, errsz, &code)) return false;
         if (code == 200) return true;
-        if (code < 300 || code >= 400 || !next[0]) return snprintf(err, errsz, "the release server answered %ld", code), false;
+        if (code < 300 || code >= 400 || !next[0]) return snprintf(err, errsz, "the server answered %ld", code), false;
         strlcpy(at, next, sizeof(at));
     }
     return snprintf(err, errsz, "too many redirects"), false;
