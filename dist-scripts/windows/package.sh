@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Package a Windows build into the release's Windows files (docs/windows-build.md#release-files):
+#   Open-Work-Work-Setup.exe        the download: a per-user installer (installer.nsi)
+#   open-work-work-windows-x64.zip  what the game's own updater unpacks over a copy (docs/updates.md)
+# Run from the checkout after `make BUILD=release FFMPEG=1 build`, in MSYS2 MINGW64 with zip, unzip and NSIS:
+#   bash dist-scripts/windows/package.sh <version> <out dir>
+set -euo pipefail
+
+version=$1
+out=$2
+here=$(cd "$(dirname "$0")" && pwd)
+tree=build/package/windows
+
+rm -rf "$tree"
+mkdir -p "$tree" "$out"
+cp build/bin/openwarcraft3.exe "$tree/"
+# Only the modules: build/lib also holds build stamps such as .wc3-sc2api-build-config, and the updater refuses an
+# archive with a top-level file that is not an .exe or .dll, so 0.1.0 could not have updated from such a zip.
+for dll in build/lib/*.dll; do
+    [[ $dll == *-test.dll ]] || cp "$dll" "$tree/"
+done
+cp -r build/share "$tree/"
+# A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.
+bash "$here/bundle_mingw_dlls.sh" "$tree" build/bin/openwarcraft3.exe build/lib/*.dll
+ls "$tree"/avcodec-*.dll "$tree"/avformat-*.dll >/dev/null # a release plays movies and music (FFMPEG=1)
+
+zip="$(cd "$out" && pwd)/open-work-work-windows-x64.zip"
+rm -f "$zip"
+(cd "$tree" && zip -qr "$zip" .)
+# The updater's rule for entries (UPD_SafeEntry, common/update_apply.c): under bin/ lib/ share/ licenses/, or a
+# top-level .exe or .dll. One entry outside it and every copy refuses the update. Listed first, so an unzip
+# failure stops the script instead of reading as "nothing outside".
+entries=$(unzip -Z1 "$zip")
+if bad=$(grep -vE '^(bin|lib|share|licenses)/' <<<"$entries" | grep -viE '^[^/]+\.(exe|dll)$'); then
+    echo "package.sh: the game's updater would refuse $zip for: $bad" >&2
+    exit 1
+fi
+
+nums=0.0.0.0
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && nums=$version.0
+# makensis works in the script's folder: every path it gets is absolute.
+makensis -V2 -WX -DVERSION="$version" -DVERSION_NUMS="$nums" -DSOURCE="$(cygpath -wa "$tree")" \
+    -DOUTFILE="$(cygpath -wa "$out/Open-Work-Work-Setup.exe")" "$(cygpath -wa "$here/installer.nsi")"
+ls -l "$zip" "$out/Open-Work-Work-Setup.exe"

@@ -230,9 +230,9 @@ than treating this development manifest as a final Flathub submission.
 (shellcheck, actionlint), `lint` (`make lint`), `test` (Linux `WERROR=1` build and `make test`) and `windows`
 (MSYS2 release build) jobs. None of them builds Flatpak.
 
-The fork's `.github/workflows/release.yml` publishes only `open-work-work-linux-x86_64.tar.gz` (which the Steam Deck
-runs as a non-Steam game and which updates itself, [The game's own updates](updates.md)) and
-`open-work-work-windows-x64.zip`. A Flatpak never replaces its own files: the game sees `/.flatpak-info` and only
+The fork's `.github/workflows/release.yml` publishes `Open-Work-Work-x86_64.AppImage` (which the Steam Deck runs as
+a non-Steam game and which replaces itself when it updates, [The game's own updates](updates.md#an-appimage)),
+`Open-Work-Work-Setup.exe`, and the archives older copies update from ([GitHub Releases](releasing.md)). A Flatpak never replaces its own files: the game sees `/.flatpak-info` and only
 names the release. It has no Flatpak job yet, so `build/io.github.saschb2b.OpenWorkWork.flatpak` and the
 `build/open-work-work-flatpak-<tag>.zip` installer bundle are local builds for now.
 `dist-scripts/flathub/deps.sh` remains the supported local-developer setup path.

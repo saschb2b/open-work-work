@@ -129,7 +129,12 @@ uint32_t OrderId2String(jass_t *j) {
 }
 MATH_FUNC(UnitId, G_UnitIdByName, string, integer); /* "footman" -> 'hfoo', as GetPlayerTypedUnitCount reads it */
 MATH_FUNC(AbilityId, class_id, string, integer);
-MATH_FUNC(UnitId2String, GetClassName, integer, string);
+/* 'hfoo' -> "footman". An id without a name gives a string-typed null, as retail does: Blizzard.j's
+ * UnitId2StringBJ checks for it, it is not "", and it concatenates as nothing. */
+uint32_t UnitId2String(jass_t *j) {
+    cstring_t const name = G_UnitIdName((uint32_t)jass_checkinteger(j, 1));
+    return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
+}
 MATH_FUNC(AbilityId2String, GetClassName, integer, string);
 MATH_FUNC(S2I, atoi, string, integer);
 MATH_FUNC(S2R, atoi, string, number);

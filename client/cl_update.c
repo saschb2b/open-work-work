@@ -58,10 +58,12 @@ typedef struct {
 
 /* The command line and the install's root, kept for a start again, and whether the player asked for one. The root
  * is found once at the start: once an update has moved the running executable aside, the system names that moved
- * file as the running one. */
+ * file as the running one. appimage is the AppImage file this copy runs from, else empty: such a copy replaces that
+ * one file instead of its read-only root, and starts it again. */
 typedef struct {
     string_t *argv;
     PATHSTR root;
+    PATHSTR appimage;
     bool restart;
 } clUpdateLaunch_t;
 
@@ -97,13 +99,32 @@ static bool CL_UpdateRoot(string_t out, size_t size) {
 #endif
 }
 
+/* The AppImage this copy runs from, or "": the AppImage runtime names its file in APPIMAGE and its mount in APPDIR.
+ * Only when this executable lies in that mount, so a game started from another AppImage's shell is not taken for
+ * one. */
+static void CL_UpdateAppImage(string_t out, size_t size) {
+    cstring_t file = getenv("APPIMAGE"), mount = getenv("APPDIR");
+    string_t base = SDL_GetBasePath();
+    out[0] = '\0';
+    if (file && *file && mount && *mount && base && !strncmp(base, mount, strlen(mount))) strlcpy(out, file, size);
+    SDL_free(base);
+}
+
 /* Whether this copy may replace its own files; why_not says why not. */
 static void CL_UpdateCheckInstall(void) {
     PATHSTR dir;
     struct stat st;
+    string_t slash;
     upd.why_not[0] = '\0';
     if (!stat("/.flatpak-info", &st) || getenv("FLATPAK_ID")) strlcpy(upd.why_not, "Flatpak updates it", sizeof(upd.why_not));
     else if (!FS_HomePath()[0]) strlcpy(upd.why_not, "it keeps its settings beside the game", sizeof(upd.why_not));
+    else if (upd_launch.appimage[0]) {
+        /* the new AppImage is downloaded beside the old one, to take its place with one rename */
+        strlcpy(dir, upd_launch.appimage, sizeof(dir));
+        if ((slash = strrchr(dir, '/'))) slash[slash == dir] = '\0'; /* its folder; "/" keeps its slash */
+        if (!upd_writable(slash ? dir : "."))
+            strlcpy(upd.why_not, "its AppImage's folder is read-only", sizeof(upd.why_not));
+    }
     else if (!CL_UpdateRoot(upd.root, sizeof(upd.root))) strlcpy(upd.why_not, "its folders are not a release's", sizeof(upd.why_not));
     else if (snprintf(dir, sizeof(dir), "%s/" UPD_DIR, upd.root) >= (int)sizeof(dir)) strlcpy(upd.why_not, "its folder's path is too long", sizeof(upd.why_not));
     else {
@@ -142,7 +163,8 @@ static bool CL_UpdateFetchManifest(char *buf, size_t cap, size_t *len, bool fres
         bool const ok = CL_UpdatePath(cache, upd.feed, "update.json") && CL_UpdateReadFile(cache, buf, cap, len);
         return ok || (snprintf(err, errsz, "no update.json in %.100s", upd.feed), false);
     }
-    bool const cached = !upd.why_not[0] && CL_UpdatePath(cache, upd.root, UPD_DIR "/update.json");
+    /* no cache for an AppImage: its root is a read-only mount, and its folder is the player's, not ours */
+    bool const cached = !upd.why_not[0] && upd.root[0] && CL_UpdatePath(cache, upd.root, UPD_DIR "/update.json");
     if (cached && !fresh && !stat(cache, &st) && time(NULL) - st.st_mtime < UPD_CACHE_S &&
         CL_UpdateReadFile(cache, buf, cap, len))
         return true;
@@ -161,7 +183,7 @@ static int SDLCALL CL_UpdateCheckThread(void *data) {
     updVersion_t have;
     bool const asked = data != NULL;
     bool const ok = CL_UpdateFetchManifest(json, sizeof(json), &len, asked, err, sizeof(err)) &&
-                    UPD_ParseManifest(json, len, UPD_PLATFORM_KEY, &m, err, sizeof(err));
+                    UPD_ParseManifest(json, len, UPD_PlatformKey(upd_launch.appimage), &m, err, sizeof(err));
     bool const newer = ok && UPD_ParseVersion(BZ_VERSION, &have) && UPD_CompareVersions(m.version, have) > 0;
     SDL_LockMutex(upd.lock);
     if (newer) {
@@ -209,11 +231,13 @@ static bool CL_UpdateDownload(updManifest_t const *m, FILE *part, string_t err, 
     return HTTP_Get(url, &req, err, errsz);
 }
 
-/* The update thread's install: download, check against update.json, unpack into staged/ for the next start. */
+/* The update thread's install: download, check against update.json, unpack into staged/ for the next start. An
+ * AppImage's download is the next AppImage: it goes beside the old one and takes its place at once. */
 static int SDLCALL CL_UpdateInstallThread(void *data) {
     updManifest_t m;
     PATHSTR dir, part, file;
     char err[160] = "", name[sizeof(m.name) + 8];
+    cstring_t const appimage = upd_launch.appimage;
     FILE *f = NULL;
     bool ok;
     (void)data;
@@ -223,17 +247,21 @@ static int SDLCALL CL_UpdateInstallThread(void *data) {
     snprintf(name, sizeof(name), "%.*s.part", (int)sizeof(m.name) - 1, m.name);
     fprintf(stderr, "update: downloading %s\n", m.name);
     ok = CL_UpdatePath(dir, upd.root, UPD_DIR) && CL_UpdatePath(part, dir, name) && CL_UpdatePath(file, dir, m.name);
+    if (appimage[0]) ok = snprintf(part, sizeof(part), "%s.part", appimage) < (int)sizeof(part); /* beside it */
     if (!ok || !(f = fopen(part, "wb"))) ok = (snprintf(err, sizeof(err), "cannot write %.100s", ok ? part : m.name), false);
     else {
         ok = CL_UpdateDownload(&m, f, err, sizeof(err));
         ok = !fclose(f) && ok;
     }
     ok = ok && UPD_VerifyFile(part, &m, err, sizeof(err));
-    remove(file);
-    if (ok && rename(part, file)) ok = (snprintf(err, sizeof(err), "cannot rename %.100s", part), false);
-    ok = ok && UPD_Stage(upd.root, file, m.tag + 1, err, sizeof(err));
+    if (appimage[0]) ok = ok && UPD_ReplaceFile(part, appimage, err, sizeof(err));
+    else {
+        remove(file);
+        if (ok && rename(part, file)) ok = (snprintf(err, sizeof(err), "cannot rename %.100s", part), false);
+        ok = ok && UPD_Stage(upd.root, file, m.tag + 1, err, sizeof(err));
+        remove(file);
+    }
     remove(part);
-    remove(file);
     SDL_LockMutex(upd.lock);
     CL_UpdateSet(ok ? MENU_UPDATE_READY : MENU_UPDATE_FAILED, ok ? NULL : err);
     SDL_UnlockMutex(upd.lock);
@@ -354,7 +382,10 @@ void CL_UpdateShutdown(void) {
 static void CL_UpdateRelaunch(void) {
 #ifdef UPD_EXE_REL
     PATHSTR exe;
-    if (!upd_launch.root[0] || snprintf(exe, sizeof(exe), "%s/%s", upd_launch.root, UPD_EXE_REL) >= (int)sizeof(exe)) {
+    /* an AppImage starts its file again, which now holds the new release */
+    bool const found = upd_launch.appimage[0] ? strlcpy(exe, upd_launch.appimage, sizeof(exe)) < sizeof(exe) :
+        upd_launch.root[0] && snprintf(exe, sizeof(exe), "%s/%s", upd_launch.root, UPD_EXE_REL) < (int)sizeof(exe);
+    if (!found) {
         fprintf(stderr, "update: the game's own executable was not found\n");
         return;
     }
@@ -389,8 +420,10 @@ void CL_UpdateStartup(string_t *argv) {
     char err[160] = "";
     updVersion_t v;
     upd_launch.argv = argv;
+    CL_UpdateAppImage(upd_launch.appimage, sizeof(upd_launch.appimage));
     if (!CL_UpdateRoot(upd_launch.root, sizeof(upd_launch.root))) upd_launch.root[0] = '\0';
-    if (!UPD_ParseVersion(BZ_VERSION, &v) || !upd_launch.root[0]) return;
+    /* an AppImage stages nothing: its update already replaced the file this start runs from */
+    if (!UPD_ParseVersion(BZ_VERSION, &v) || !upd_launch.root[0] || upd_launch.appimage[0]) return;
     if (CL_UpdatePath(old, upd_launch.root, UPD_DIR "/old")) UPD_RemoveTree(old); /* the last update's replaced files */
     switch (UPD_ApplyStaged(upd_launch.root, BZ_VERSION, err, sizeof(err))) {
     case UPD_APPLY_DONE:
