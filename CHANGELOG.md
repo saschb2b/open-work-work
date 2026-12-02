@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Large custom maps download in the map browser and travel to LAN players.** The map browser no longer marks maps
+  over 128 MB *too large*: a 177 MB map downloads like any other. In a LAN lobby the host sends such a map to players
+  who lack it, writing it to disk piece by piece instead of holding it in memory. A joiner whose map path has a space,
+  as most maps from the map browser have, now counts as having the map, so the host's Start button comes on.
 - **Melee games no longer threaten to reveal you from the first second.** Every skirmish and LAN game showed a
   `CRIPPLE_TIMER_HUMAN` countdown and a `CRIPPLE_WARNING_HUMAN` line at the start, although you had a Town Hall.
   The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
@@ -33,6 +37,13 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
   maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
   every machine (network protocol 30).
+- **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
+  their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
+  started. Saves now keep them; saves from earlier versions no longer load.
+- **Map scripts can pass an `and`/`or` condition to a function again.** A trigger that called a function with a
+  condition such as `u != null and IsUnitEnemy(u, p)` followed by more arguments handed the function the wrong
+  arguments and stopped with a script error, so its action never happened. The function now gets every argument,
+  and the second half of an `and`/`or` is skipped once the first half decides the result, as Warcraft III does.
 
 ## 0.1.0 (2026-12-02)
 

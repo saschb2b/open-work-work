@@ -26,6 +26,7 @@ typedef enum {
     TT_ELSE,
     TT_EXITWHEN,
     TT_RETURN,
+    TT_LOGIC, /* `and`/`or`: primary "__and" or "__or", two args; VM_EvalLogic short-circuits them */
 } TOKENTYPE;
 
 enum {

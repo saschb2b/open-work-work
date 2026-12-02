@@ -672,6 +672,15 @@ The VM also unwinds unknown (undeclared) calls through its protected boundary, v
 with runtime errors instead of process assertions, and protects global-initializer evaluation. Unique missing function names remain
 queryable until VM close via `jass_missingcount`/`jass_missingname`. This does not change WC3 quest state ownership or native IDs.
 
+### `and` / `or`
+
+`parse_logic_chain` (`jparser.c`) parses an `and`/`or` chain as `TT_LOGIC` tokens, apart from the argument list
+around it: `f(a and b, c)` passes `c` to `f`. Before, the right operand was parsed with the rest of the list, `c`
+became a third operand and the call failed with `invalid native argument`. `VM_EvalLogic` (`jdo.c`) short-circuits:
+the right operand runs only when the left one leaves the result open, so `u != null and GetUnitTypeId(u) == 'hfoo'`
+never passes null on. Mixed chains group from the right (`a or b and c` is `a or (b and c)`), unchanged and not
+checked against retail. Tests: `wc3_jass_map.logic_operator_*`.
+
 ### Game save/load event and filename natives
 
 `TriggerRegisterGameEvent` supports `EVENT_GAME_SAVE` and `EVENT_GAME_LOADED`

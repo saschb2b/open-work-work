@@ -18,7 +18,6 @@
 #define MS_INDEX "Maps/" MS_SITE "/index.txt" /* below the user folder: one line per downloaded map */
 #define MS_PAGE_ROWS 20 // maps; epicwar.com lists 20 maps on each search page
 #define MS_PAGE_MAX (1024 * 1024) // bytes; a search page is about 140 KB, a map page 35 KB
-#define MS_MAP_MAX (128u << 20) // bytes; BZ_MAPXFER_MAX_SIZE: a larger map could not be sent to LAN players either
 #define MS_URL_MAX 1024 // bytes; a signed preview link from the storage is about 520 characters
 #define MS_PREVIEW_DIR "cache/mapsite" /* below the user folder: one <id>.tga per previewed map */
 #define MS_PREVIEW_MAX (1024 * 1024) // bytes; the site's previews are 256x256 WebP pictures (named .jpg) of ~15 KB

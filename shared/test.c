@@ -13,6 +13,8 @@
 #include <sys/stat.h>
 #include <time.h>
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h> // GetModuleHandleExA: which module a TEST() node belongs to
 #include <direct.h>
 #include <process.h>
 #include <sys/timeb.h> // _ftime64: MSVCRT/UCRT millisecond clock; MSVCRT has no C11 timespec_get
@@ -100,14 +102,28 @@ static FILE *test_junit_body = NULL;
 /* Modules with stateful in-engine tests register one reset hook for their binary. */
 void Test_SetBeforeEach(void (*fn)(void)) { test_before_each = fn; }
 
-/* Append preserves source/registration order for stable, readable output. */
+/* Tests run in source order on every platform: tests of one suite share engine state, and one that leaves a cvar or
+ * an archive behind must not run before a test that reads the pristine value. ELF calls a module's constructors in
+ * link and source order, so appending is enough there. MinGW's __do_global_ctors walks the PE .ctors list backwards,
+ * so each module's tests arrive in reverse (Windows ran test-commands from its last test to its first). Modules still
+ * initialise dependencies first on both, so on Windows every test is inserted at the start of its own module's run. */
 void Test_Register(test_t *t) {
-    test_t **tail = &test_head;
+    test_t **at = &test_head;
+#ifdef _WIN32
+    static HMODULE run_mod;
+    static test_t **run_at;
+    HMODULE mod = NULL;
+#endif
 
     if (!t) return;
-    while (*tail) tail = &(*tail)->next;
-    t->next = NULL;
-    *tail = t;
+    while (*at) at = &(*at)->next;
+#ifdef _WIN32
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)t, &mod);
+    if (!run_at || mod != run_mod) run_mod = mod, run_at = at;
+    at = run_at;
+#endif
+    t->next = *at;
+    *at = t;
 }
 
 static void Test_WriteXmlEscaped(FILE *out, const char *text, size_t len) {

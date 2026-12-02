@@ -2962,7 +2962,9 @@ TEST(client_layout, hero_statusbars_clear_roster_on_reuse_and_ignore_malformed_p
     uint8_t data[64];
     sizeBuf_t msg;
     uiFrame_t frame = { .flags = { .type = FT_SIMPLESTATUSBAR }, .stat = ENT_HEALTH, .value = 17.0f };
-    float value;
+    /* Set before the lookups: MinGW's -O2 cannot see that a true SCR_LayoutStatusbarValue writes it
+     * (-Wmaybe-uninitialized in the Windows release test build). -1 matches no expected fraction. */
+    float value = -1.0f;
 
     T_NOT_NULL(saved);
     if (!saved) return;

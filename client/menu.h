@@ -78,7 +78,7 @@ typedef struct {
     bool detailed;        /* the map's own page was read: version, tileset, description */
     bool newer;           /* the site has a newer version of this map */
     bool on_disk;         /* this map and version is on disk at path */
-    bool too_big;         /* larger than a LAN game can send (BZ_MAPXFER_MAX_SIZE): not downloaded */
+    bool too_big;         /* the site states more than any map (BZ_MAPXFER_MAX_SIZE): garbage, not downloaded */
     char name[128], author[64], file[128], size[24], category[48], date[24];
     char version[32], suggested[48];
     char desc[512];

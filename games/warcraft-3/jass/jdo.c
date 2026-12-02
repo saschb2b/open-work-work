@@ -310,14 +310,6 @@ uint32_t __ne(jass_t *j) {
     return jass_pushboolean(j, !var_eq(jass_stackvalue(j, 1), jass_stackvalue(j, 2)));
 }
 
-uint32_t __and(jass_t *j) {
-    return jass_pushboolean(j, jass_toboolean(j, 1) && jass_toboolean(j, 2));
-}
-
-uint32_t __or(jass_t *j) {
-    return jass_pushboolean(j, jass_toboolean(j, 1) || jass_toboolean(j, 2));
-}
-
 uint32_t __not(jass_t *j) {
     return jass_pushboolean(j, !jass_toboolean(j, 1));
 }
@@ -349,8 +341,6 @@ jassModule_t jass_operators[] = {
     JASS_OPERATOR(__le),
     JASS_OPERATOR(__gt),
     JASS_OPERATOR(__lt),
-    JASS_OPERATOR(__and),
-    JASS_OPERATOR(__or),
     JASS_OPERATOR(__unm),
     JASS_OPERATOR(__not),
     JASS_OPERATOR(__lsh),
@@ -2005,6 +1995,17 @@ uint32_t VM_EvalFourCC(jass_t *j, token_t const *token) {
     return jass_pushinteger(j, value);
 }
 
+/* JASS `and`/`or` short-circuit: the right operand runs only when the left one leaves the result open, so
+ * `u != null and GetUnitTypeId(u) == 'hfoo'` never calls the native with null. They were __and/__or operator
+ * calls before, which evaluated both operands first. A missing value reads as false, as a null argument did there. */
+static uint32_t VM_EvalLogic(jass_t *j, token_t const *token) {
+    bool const is_or = !strcmp(token->primary, "__or");
+    bool value = jass_dotoken(j, token->args) && jass_popboolean(j);
+    if (value != is_or)
+        value = jass_dotoken(j, token->args->next) && jass_popboolean(j);
+    return jass_pushboolean(j, value);
+}
+
 uint32_t VM_EvalCall(jass_t *j, token_t const *token) {
     jassFunc_t const *f = NULL;
     jassCFunction_t cf = NULL;
@@ -2080,6 +2081,7 @@ static struct {
     { TT_ARRAYACCESS, VM_EvalArrayAccess },
     { TT_FOURCC,      VM_EvalFourCC      },
     { TT_CALL,        VM_EvalCall        },
+    { TT_LOGIC,       VM_EvalLogic       },
 };
 
 uint32_t jass_dotoken(jass_t *j, token_t const *token) {

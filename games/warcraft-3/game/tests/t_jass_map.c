@@ -429,6 +429,88 @@ TEST(wc3_jass_map, bjassassert_error_message_must_match) {
     , "assertion failed: different failure"));
 }
 
+/* =========================================================================
+ * and/or — an argument before other arguments, short-circuited
+ * ========================================================================= */
+
+/* One and/or argument case: the condition and the runtime error its call must raise (NULL: none). */
+typedef struct { cstring_t cond, error; } logicArgCase_t;
+
+/* Runs `call <prefix><cond><suffix>` from main. Expect takes a string on each side of the boolean, so a shifted
+ * argument list fails as "arguments shifted" before the boolean is checked. */
+static bool logic_argument_case(cstring_t prefix, cstring_t suffix, logicArgCase_t const *c) {
+    char src[2048];
+    snprintf(src, sizeof(src), "%s  call %s%s%s\nendfunction\n",
+        "function IsTrue takes nothing returns boolean\n"
+        "  return true\n"
+        "endfunction\n"
+        "function Expect takes string lead, boolean b, string tail returns nothing\n"
+        "  call BJassAssert(lead + tail == \"leadtail\", \"arguments shifted\")\n"
+        "  call BJassAssert(b, \"plain\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local group g = CreateGroup()\n", prefix, c->cond, suffix);
+    bool const ok = c->error ? run_test_jass_error(src, c->error) : run_test_jass(src);
+    if (!ok) fprintf(stderr, "and/or argument case failed: call %s%s%s\n", prefix, c->cond, suffix);
+    return ok;
+}
+
+/* `call BJassAssert(false and true, "plain")` used to fail with "invalid native argument: expected jasstype_string":
+ * the right operand of and/or was parsed together with the rest of the argument list, so "plain" became a third
+ * operand of the and and BJassAssert got one argument. Each case runs as a native and as a user-function argument. */
+TEST(wc3_jass_map, logic_operator_argument_keeps_the_following_arguments) {
+    static logicArgCase_t const cases[] = {
+        { "false and true", "assertion failed: plain" },
+        { "true and false", "assertion failed: plain" },
+        { "false or false", "assertion failed: plain" },
+        { "true and true and false", "assertion failed: plain" },
+        { "(true or false) and false", "assertion failed: plain" },
+        { "1 > 2 or \"a\" == \"b\"", "assertion failed: plain" },
+        { "IsTrue() and not IsTrue()", "assertion failed: plain" },
+        { "FirstOfGroup(g) != null and GetUnitTypeId(FirstOfGroup(g)) == 'nmrk'", "assertion failed: plain" },
+        { "true and true", NULL },
+        { "false or true", NULL },
+        { "(false or true) and true", NULL },
+        { "IsTrue() and IsTrue()", NULL },
+        { "FirstOfGroup(g) == null or GetUnitTypeId(FirstOfGroup(g)) == 'nmrk'", NULL },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        T_ASSERT(logic_argument_case("BJassAssert(", ", \"plain\")", &cases[i]));
+        T_ASSERT(logic_argument_case("Expect(\"lead\", ", ", \"tail\")", &cases[i]));
+    }
+}
+
+/* JASS and/or short-circuit: the right operand runs only when the left one leaves the result open, in conditions,
+ * assignments and call arguments alike, so `u != null and GetUnitTypeId(u) == ...` never reads a null unit. */
+TEST(wc3_jass_map, logic_operator_skips_the_right_operand_once_the_left_decides) {
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  integer calls = 0\n"
+        "endglobals\n"
+        "function Count takes boolean b returns boolean\n"
+        "  set calls = calls + 1\n"
+        "  return b\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "  local boolean b\n"
+        "  if false and Count(true) then\n"
+        "    call BJassAssert(false, \"false and ... was true\")\n"
+        "  endif\n"
+        "  if not (true or Count(false)) then\n"
+        "    call BJassAssert(false, \"true or ... was false\")\n"
+        "  endif\n"
+        "  set b = false and Count(true)\n"
+        "  set b = true or Count(true)\n"
+        "  call BJassAssert(not (false and Count(true)), \"argument and\")\n"
+        "  call BJassAssert(true or Count(false), \"argument or\")\n"
+        "  call BJassAssert(calls == 0, \"the right operand ran after the left decided\")\n"
+        "  call BJassAssert(not (true and Count(false)), \"true and false\")\n"
+        "  call BJassAssert(false or Count(true), \"false or true\")\n"
+        "  set b = true and Count(true)\n"
+        "  call BJassAssert(b and calls == 3, \"the right operand must run when the left does not decide\")\n"
+        "endfunction\n"));
+}
+
 TEST(wc3_jass_map, array_assignment_and_access_evaluate_expressions) {
     T_ASSERT(run_test_jass(
         "globals\n"

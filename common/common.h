@@ -258,7 +258,23 @@ uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
-bool FS_WriteUserMap(cstring_t path, void const *data, uint32_t size);
+/* A received map is written to <home>/<path>.part as it arrives and renamed into place only once complete, so a
+ * broken transfer never looks like a map. NULL for a path FS_UserMapPathValid refuses or a file that cannot be made. */
+FILE *FS_CreateUserMap(cstring_t path);
+/* Close what FS_CreateUserMap opened. keep: rename it to <home>/<path> (false when that fails); else delete it. */
+bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep);
+
+/* A file read in pieces at any offset, never whole (the LAN map transfer's host and its CRC): an archive member
+ * through its MPQ handle, else the loose file, found in FS_ReadFile's order. Sizes past 4 GiB are refused. */
+typedef struct {
+    FILE *disk;
+    handle_t member;
+    uint32_t size;
+} fsStream_t;
+bool FS_OpenStream(cstring_t name, fsStream_t *out);
+bool FS_ReadStream(fsStream_t *stream, uint32_t offset, void *buf, uint32_t len); /* false unless all len bytes came */
+bool FS_CrcStream(fsStream_t *stream, uint32_t *crc); /* CRC-32 (zlib's) of the whole file */
+void FS_CloseStream(fsStream_t *stream);
 void FS_ForEachDiskEntry(cstring_t dirname, fsDiskEntryFunc_t func, void *userData);
 uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max);
 fsMapResolve_t FS_ResolveMapPath(cstring_t name, string_t out, uint32_t out_size);
