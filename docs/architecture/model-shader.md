@@ -229,9 +229,20 @@ R_RenderView        colour pass reuses the depth pass's poses
 - **Server thread.** Everything here runs on the client/render thread and reads only the snapshot already copied
   into `viewDef`; the server thread ([threads](threads.md)) is not involved. LAN guests choose their own mode.
 
-**Measured cost** (release, 1280×720, Core Ultra iGPU, Mesa; `tools/make_stress_map.py --bench 2000`; see
-[long-spawn games](../games/warcraft-3/long-spawn-games.md#measuring-it)): see the table in the CHANGELOG entry's PR
-and `R_CPU shadow_ms` in `r_profile 1` output for your own scene.
+**Measured cost** (release, 1280×720, uncapped, Core Ultra laptop iGPU on Mesa, two 35-second runs each;
+`tools/make_stress_map.py --bench 2000`, see [long-spawn games](../games/warcraft-3/long-spawn-games.md#measuring-it)).
+CPU and GPU are `r_profile 2`'s per-frame `R_CPU frame_ms` / `R_GPU frame_ms`; `shadow_ms` is the depth pass.
+
+| 2,000 units | FPS | Renderer CPU ms | of which depth pass | Entity pass | GPU ms |
+|---|---|---|---|---|---|
+| `dev` before this change | 163-166 | 6.0 | - | 4.8 | 1.6 |
+| Classic | 163 | 5.9 | - | 4.8 | 1.6-2.7 |
+| Real-time | 171 | 5.5 | 3.2 | 1.3 | 3.2-3.4 |
+| Off | 204-223 | 4.7 | - | 3.5 | 1.4-1.6 |
+
+Real-time costs less CPU than Classic in a crowd: the 2,000 shadow splats go away (about 1.4 ms) and the colour pass
+draws from the poses the depth pass evaluated. It roughly doubles GPU time; at 720p this iGPU is not the limit, a
+GPU-bound setup (high resolution, a handheld) pays that instead. `R_CPU shadow_ms` shows the pass for any scene.
 
 Tests: `renderer_view.realtime_shadow_pass_runs_once_per_world_view_only`,
 `renderer_shadow.*` (mode parsing, classic textures only in classic mode, the light box and its texel snapping),
