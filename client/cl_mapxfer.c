@@ -2,20 +2,24 @@
  * cl_mapxfer.c - LAN map transfer, joiner side (docs/architecture/network.md, "LAN map transfer").
  *
  * When the lobby names a map this client does not have, it asks the host for it with connectionless
- * "getmap" requests, collects the bursts in order, checks the CRC-32 and stores the file under the user's
- * Maps folder with the host's relative path, where the filesystem finds it. Then, or right away when the
- * map was already here, it confirms with the reliable "mapready <crc> <path>" the host waits for.
+ * "getmap" requests, collects the bursts in order and writes each piece as it arrives to the map's .part file
+ * under the user's Maps folder (the host's relative path), keeping a running CRC-32. With every byte in and the
+ * CRC equal to the host's, the file is renamed into place, where the filesystem finds it. Then, or right away
+ * when the map was already here, it confirms with the reliable "mapready <crc> <path>" the host waits for.
  */
 
 #include "client.h"
 
+#include <SDL2/SDL_timer.h>
 #include <zlib.h>
 
 static struct {
     bool active;
     PATHSTR path;          /* lobby map being received */
-    uint8_t *data;
-    uint32_t size, crc, received, requested_end, last_request, last_percent;
+    FILE *part;            /* its .part file once the first piece came (FS_CreateUserMap) */
+    uint32_t size, crc;    /* as the host states them */
+    uint32_t sum;          /* CRC-32 of the bytes written so far */
+    uint32_t received, requested_end, last_request, last_percent;
 } cl_mapxfer;
 static PATHSTR cl_mapxfer_confirmed; /* lobby map already confirmed on this connection */
 
@@ -40,9 +44,14 @@ static void CL_MapXferRequest(void) {
     cl_mapxfer.last_request = SDL_GetTicks();
 }
 
-void CL_MapTransferReset(void) {
-    free(cl_mapxfer.data);
+/* Drop a transfer and the .part file it wrote; the confirmed map stays confirmed. */
+static void CL_MapXferStop(void) {
+    if (cl_mapxfer.part) FS_CloseUserMap(cl_mapxfer.path, cl_mapxfer.part, false);
     memset(&cl_mapxfer, 0, sizeof(cl_mapxfer));
+}
+
+void CL_MapTransferReset(void) {
+    CL_MapXferStop();
     cl_mapxfer_confirmed[0] = '\0';
 }
 
@@ -53,20 +62,21 @@ static void CL_MapXferConfirm(cstring_t path, uint32_t crc) {
 
 /* Called for every lobby setup: confirm the lobby map, or start fetching it from the host. */
 void CL_MapTransferLobby(cstring_t map_path) {
-    uint32_t size = 0;
-    handle_t data;
+    fsStream_t local;
+    uint32_t crc;
 
     if (!map_path || !*map_path || cls.netchan.remote_address.type == NA_LOOPBACK) return;
     if (!strcasecmp(cl_mapxfer_confirmed, map_path)) return;
     if (cl_mapxfer.active && !strcasecmp(cl_mapxfer.path, map_path)) return;
-    free(cl_mapxfer.data);
-    memset(&cl_mapxfer, 0, sizeof(cl_mapxfer));
-    data = FS_ReadFile(map_path, &size);
-    if (data) {
-        uint32_t crc = (uint32_t)crc32(0, data, (uInt)size);
-        FS_FreeFile(data);
-        CL_MapXferConfirm(map_path, crc);
-        return;
+    CL_MapXferStop();
+    if (FS_OpenStream(map_path, &local)) {
+        bool const read = FS_CrcStream(&local, &crc);
+        FS_CloseStream(&local);
+        if (read) {
+            CL_MapXferConfirm(map_path, crc);
+            return;
+        }
+        fprintf(stderr, "CL_MapTransfer: cannot read %s; downloading it from the host\n", map_path);
     }
     if (!FS_UserMapPathValid(map_path)) {
         fprintf(stderr, "CL_MapTransfer: refusing to download a map with an unsafe path: %s\n", map_path);
@@ -86,27 +96,27 @@ void CL_MapTransferFrame(void) {
 }
 
 static void CL_MapXferFinish(void) {
-    uint32_t crc = (uint32_t)crc32(0, cl_mapxfer.data, (uInt)cl_mapxfer.size);
+    FILE *part = cl_mapxfer.part;
 
-    if (crc != cl_mapxfer.crc) {
+    cl_mapxfer.part = NULL;
+    if (cl_mapxfer.sum != cl_mapxfer.crc) {
         fprintf(stderr, "CL_MapTransfer: %s arrived damaged (crc %08x, host %08x); asking again\n",
-                cl_mapxfer.path, (unsigned)crc, (unsigned)cl_mapxfer.crc);
+                cl_mapxfer.path, (unsigned)cl_mapxfer.sum, (unsigned)cl_mapxfer.crc);
+        FS_CloseUserMap(cl_mapxfer.path, part, false);
         cl_mapxfer.received = 0;
         CL_MapXferRequest();
         return;
     }
-    if (!FS_WriteUserMap(cl_mapxfer.path, cl_mapxfer.data, cl_mapxfer.size)) {
+    if (!FS_CloseUserMap(cl_mapxfer.path, part, true)) {
         fprintf(stderr, "CL_MapTransfer: cannot store %s\n", cl_mapxfer.path);
         CON_printf("The downloaded map could not be saved.");
         CL_MapTransferReset();
         return;
     }
     fprintf(stderr, "CL_MapTransfer: received %s (%u bytes, crc %08x)\n", cl_mapxfer.path,
-            (unsigned)cl_mapxfer.size, (unsigned)crc);
+            (unsigned)cl_mapxfer.size, (unsigned)cl_mapxfer.sum);
     CON_printf("Map download complete.");
-    CL_MapXferConfirm(cl_mapxfer.path, crc);
-    free(cl_mapxfer.data);
-    cl_mapxfer.data = NULL;
+    CL_MapXferConfirm(cl_mapxfer.path, cl_mapxfer.sum);
     cl_mapxfer.active = false;
     CL_RejoinMapReady(); /* a rejoin waits for the map before it asks for the game */
 }
@@ -124,22 +134,34 @@ bool CL_MapTransferPacket(netadr_t const *from, sizeBuf_t *msg) {
     offset = CL_MapXferLong(in + 8);
     length = (uint32_t)in[12] | ((uint32_t)in[13] << 8);
     if (!size || size > BZ_MAPXFER_MAX_SIZE) {
-        fprintf(stderr, "CL_MapTransfer: the host cannot send %s\n", cl_mapxfer.path);
+        if (size) fprintf(stderr, "CL_MapTransfer: the host states %u bytes for %s, more than any map (%u); refused\n",
+                          (unsigned)size, cl_mapxfer.path, (unsigned)BZ_MAPXFER_MAX_SIZE);
+        else fprintf(stderr, "CL_MapTransfer: the host cannot send %s\n", cl_mapxfer.path);
         CON_printf("The host cannot send this map.");
         CL_MapTransferReset();
         return true;
     }
     if (length > BZ_MAPXFER_CHUNK || msg->cursize < 4 + BZ_MAPXFER_HEADER + length) return true;
-    if (!cl_mapxfer.data) {
-        if (!(cl_mapxfer.data = malloc(size))) {
+    if (!cl_mapxfer.part) {
+        if (!(cl_mapxfer.part = FS_CreateUserMap(cl_mapxfer.path))) {
+            fprintf(stderr, "CL_MapTransfer: cannot write %s\n", cl_mapxfer.path);
+            CON_printf("The downloaded map could not be saved.");
             CL_MapTransferReset();
             return true;
         }
         cl_mapxfer.size = size;
         cl_mapxfer.crc = crc;
+        cl_mapxfer.sum = (uint32_t)crc32(0, NULL, 0);
     }
+    /* a piece of another size belongs to an older transfer; only the next piece in order is taken */
     if (size != cl_mapxfer.size || offset != cl_mapxfer.received || offset + length > size) return true;
-    memcpy(cl_mapxfer.data + offset, in + 14, length);
+    if (fwrite(in + 14, 1, length, cl_mapxfer.part) != length) {
+        fprintf(stderr, "CL_MapTransfer: cannot write %s at %u\n", cl_mapxfer.path, (unsigned)offset);
+        CON_printf("The downloaded map could not be saved.");
+        CL_MapTransferReset();
+        return true;
+    }
+    cl_mapxfer.sum = (uint32_t)crc32(cl_mapxfer.sum, in + 14, length);
     cl_mapxfer.received += length;
     percent = (uint32_t)((uint64_t)cl_mapxfer.received * 100 / size);
     if (percent / 10 != cl_mapxfer.last_percent / 10) {
