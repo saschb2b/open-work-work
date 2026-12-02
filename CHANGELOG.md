@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Ideas have their own issue form.** Opening an issue now offers *Feature idea* next to *Bug report*. It asks what
+  you want to do, how it would work, and how Warcraft III 1.29.2 does it, if it does. The page also links to the list
+  of what is known to be missing, and its link to the download and build instructions works again.
+
 ## 0.2.0 (2026-12-02)
 
 One file to start the game on Windows, Linux and the Steam Deck. Every player in a LAN game needs this
