@@ -410,6 +410,11 @@ TEST_BROWSER_SUITE := # test-browser
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas \
 		test-menu test-wc3-engine test-wc3-map-launch test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
 
+# The suites that build with CI's Windows flags (BUILD=release WERROR=1, MinGW) and pass there; the windows job in
+# ci.yml runs this. docs/windows-build.md lists why each other suite is still missing. Add a suite once it is green.
+.PHONY: test-windows
+test-windows: test-core test-commands test-mpq-compression test-sound test-mdx-texture test-ui-canvas
+
 # Lossy 33.6 kbps modem simulation; kept off the default `make test` critical path (the `stress_` suites skip a `*` run).
 .PHONY: test-stress
 test-stress: $(BIN_DIR)/test_server_net$(EXE_EXT) test-assets | $(TEST_JUNIT_DIR)

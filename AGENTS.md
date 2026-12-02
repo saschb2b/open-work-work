@@ -501,7 +501,7 @@ on every push.
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and `dev` and on every pull
 request, as parallel jobs: shellcheck and actionlint, `make lint`, a strict docs build (`mkdocs build --strict`), a
 `WERROR=1` Linux debug build with `make test`, a `WERROR=1` Linux release build, and a `WERROR=1` Windows (MSYS2)
-release build with its DLLs bundled. CI's compilers (Ubuntu 24.04's GCC 13, MinGW) warn in places a newer local GCC
+release build with its DLLs bundled, then `make test-windows` ([the suites that pass there](docs/windows-build.md#tests-on-windows)). CI's compilers (Ubuntu 24.04's GCC 13, MinGW) warn in places a newer local GCC
 doesn't, so a green local build can still fail there: read the job log and fix the warning, never silence it with a
 flag. Apt packages come from the Actions cache (`.github/actions/linux-deps`) and MSYS2 packages from setup-msys2's
 cache. A pull request that only touches docs (`docs/`, `*.md`, `mkdocs.yml`, issue templates) skips the three
