@@ -6,6 +6,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Real-time shadows, as an option.** Options → Video → Unit Shadows now offers Off, Classic and Real-time in the
+  game's own menu. Classic stays the default and is the original look: each unit, building, tree and item draws its
+  shadow texture, and the map's baked shadows of doodads and cliffs now show too (they were loaded but never drawn).
+  Real-time casts every model and cliff from the day/night sun, so shadows follow the time of day and fall over
+  units and buildings; it replaces the shadow textures instead of adding to them. BENCH_SENTENCE
+  `r_unit_shadows` holds the choice (`0` off, `1` classic, `2` real-time).
 - **Big battles render several times faster.** Units of the same kind are drawn together in one batch, a crowd
   that moves in step is animated once instead of once per unit, and unit shadows and minimap dots no longer cost a
   draw each. With 2,000 units on screen the frame rate went from 36 to 158 on a laptop's integrated graphics, and

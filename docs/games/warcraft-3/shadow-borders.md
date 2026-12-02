@@ -83,8 +83,9 @@ WC3's descriptor derives from `sd_shadow_splat`, adds source dimensions, and use
 equation from `renderer/r_shader.h`. It is created lazily and released at renderer shutdown.
 
 `R_SetupSplatState` retains `GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`, disables depth writes, and enables polygon offset.
-The separate `war3map.shd` terrain helper retains the shared shader and its sample/2 alpha. Both paths can now receive
-on cliff geometry. Fog-aware RGB composition remains as described in [environmental fog](environmental-fog.md#ground-shadow-composition).
+The baked `war3map.shd` map is not a splat any more: the terrain shader darkens ground and cliffs by its sample/2 alpha
+in Classic mode ([map renderer](architecture/map-renderer.md#shadows)). Entity shadows can now receive on cliff
+geometry. Fog-aware RGB composition remains as described in [environmental fog](environmental-fog.md#ground-shadow-composition).
 
 ## Measured assets
 
@@ -197,7 +198,7 @@ Validation on macOS desktop OpenGL:
 
 - `make BUILD=release -j4 build`: WC3 binary and all three game renderer libraries built without compiler warnings.
 - `make BUILD=release TEST_JOBS=4 test`: complete suite passed, including RoC/TFT fixtures.
-- `make BUILD=release -j4 test-renderer-model test-renderer-shadows`: both focused suites passed.
+- `make BUILD=release -j4 test-renderer-model` and the former `-DUSE_SHADOWMAPS` build of the same suite: both passed.
 - `make BUILD=release test-renderer-shadow-pixels`: framebuffer matrix passed.
 - `python3 tools/engine_boundary_audit.py --base origin/main`: clean.
 - Human08 camp before/after captures above verify the reported tree and guard-tower defects in the running game.

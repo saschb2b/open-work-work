@@ -267,12 +267,12 @@ still point into the removed compatibility keg. No SDL2_image/net/ttf/mixer add-
 
 ### Headless MDX loader tests
 
-`make test-renderer-model test-renderer-shadows` runs the production MDX parser, geometry packing,
+`make test-renderer-model` runs the production MDX parser, geometry packing,
 and model cleanup with intercepted GL buffer/VAO calls in `tests/test_renderer_model.c`.
 The SPN fixture loads a real model through `R_LoadModelMDLX`; compiling the loader/buffer sources
 separately bypasses those intercepts and crashes in macOS `glGenBuffers` without a current context.
 Keep their test compilation inside the intercepted translation unit; production builds remain unchanged.
-The shadow target uses the same fixture sources with `USE_SHADOWMAPS`. Keep `tests/test_mdx_geoset.c`
+Real-time shadows are a runtime mode (`r_unit_shadows 2`), not a build flag, so one build covers both. Keep `tests/test_mdx_geoset.c`
 in its separate `test-mdx-geoset` target: it supplies independent renderer globals and stubs that conflict
 with the model fixture when linked together.
 Fatal shader tests intercept `Sys_Exit`, the renderer's termination boundary, so rejected compile/link

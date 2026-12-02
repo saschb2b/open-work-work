@@ -162,12 +162,80 @@ existing sentinel meaning of unmodified/white rather than invisible.
 
 Do not add a special count value, a second uniform family, or a per-game shader branch when an existing entry can encode the state. Extend the common schema only when authoritative data requires another value. If the common representation is genuinely incapable of expressing a title's behavior, document the exact constraint before adding an exception.
 
-## Shadow receivers
+## Real-time shadows
 
-With `USE_SHADOWMAPS`, the shared model shader exports the first directional light's direct contribution
-separately from accumulated lighting. The fragment shader removes only the occluded part before clamping,
-so scene ambient and other lights remain.
-The umbrella suite runs the model shader tests with shadows both enabled and disabled.
+`r_unit_shadows` (archived, `CVAR_UI`, the in-game **Options → Video → Unit Shadows** popup) picks one of three
+looks, `shadowMode_t` in `renderer/r_local.h`:
+
+| Value | Row | What draws |
+|---|---|---|
+| `0` | Off | No shadows. |
+| `1` | Classic (default) | Warcraft III 1.29.2's: each unit, building, destructable and item draws its shadow texture from `ReplaceableTextures\Shadows` (`R_DrawEntityShadows`, [shadow borders](../games/warcraft-3/shadow-borders.md)), and the terrain shader darkens ground and cliffs by the map's baked `war3map.shd`. |
+| `2` | Real-time | Every model's opaque and alpha-keyed layers and the map's cliffs are drawn into a depth map from the scene's directional light; terrain and models remove that light where the map says it is blocked. No shadow textures, no baked map. |
+
+Retail 1.29.2 has only the classic look (its Shadows popup offers Off and On). Real-time is an extra and stays opt-in.
+
+**Why real-time turns the classic textures off.** The shadow textures and `war3map.shd` were made for one fixed sun
+(they fall north-east); real-time shadows follow the day/night light, which points elsewhere for most of the day (at
+the start of a Lordaeron melee map they fall south-west). Keeping both gives every tree, building and unit two
+shadows pointing different ways and doubles the darkening under each unit, where the real-time shadow already lies at
+noon. The baked map also holds cliff shadows, which the cliff casters now draw from the real light.
+
+**One switch, no build flag.** The former `USE_SHADOWMAPS` build flag removed the shadow fields from
+`entityState_t` and the shadow textures from the game; both now always travel (the wire layout is the default build's
+and unchanged), and the renderer picks per frame. GLSL gates the work on one uniform, `u_shadowMode`
+(`BZ_SHADOW_*` in `renderer/r_shader.h`) of `sd_model` and `sd_default`:
+
+| `u_shadowMode` | Set when | Shader |
+|---|---|---|
+| `NONE` | portraits, UI sprites, entity cameras, Off/Classic models | ignores unit 1 |
+| `RECEIVE` | the colour pass of a world view after its depth pass (`tr.shadow_ready`) | `light -= v_shadowlight * (1 - shadow_visibility(...))`: only the first directional light's direct part is removed, ambient and other lights stay |
+| `CAST` | the depth pass (`RENDER_PHASE_LIGHTS`) | keeps only the alpha-key cutout (a discard, also under MSAA: a single-sample depth map has no coverage to convert) and returns |
+| `BAKED` | Classic terrain: ground and cliffs only (`_W3M_BeginBakedShadows`) | `col.rgb *= 1 - texture(u_shadowmap, v_texcoord2).a`, the baked map read at the fog-of-war coordinates |
+
+Unit 1 is the shadow sampler of both programs. `R_SetupGL` binds the depth map there for receivers and a white texture
+otherwise; the depth pass never has its own attachment bound. `tr.shadow_ready` is cleared at the start and end of
+every `R_RenderFrameNative`, so only the world view that drew the depth map reads it.
+
+**Frame order** (`renderer/r_view.c`, `renderer/r_shadow.c`):
+
+```
+R_RenderFogOfWar
+R_RenderShadowMap   (real-time, world views only)
+  R_FitShadowMatrix  light box over the visible ground, from R_ShadowLightDir
+  R_DrawWorld        game: opens the view's pose/instance caches, draws cliff casters
+  R_DrawEntities     casters culled against the light's frustum; instanced
+R_RenderView        colour pass reuses the depth pass's poses
+```
+
+- **Direction.** `R_ShadowLightDir` takes the evaluated DNC light that lights units, else the terrain's, else the
+  client's fixed sun in `lightMatrix` (the rows `MDLX_SetLighting` reads for its fallback), so shadows always fall away
+  from the side the shaders light. A DNC light below 25° elevation is raised to 25°: dawn and dusk lights sit near the
+  horizon, where a footman's shadow would cross the screen.
+- **Fit.** The four view corners are intersected with the plane at the camera target's height
+  (`R_ViewGroundQuad`, at most 6,000 units out), widened by 384 units above, below and around for hills, and bounded in
+  light space. The extent grows in 256-unit steps and the window snaps to whole texels, so panning moves the map by
+  exact texels instead of resampling it (no shimmer). The depth range reaches 2,048 units toward the light for casters
+  outside the view. `SHADOW_TEXSIZE` is 2048 (24-bit depth, nearest filtering, 3×3 PCF in the shader).
+- **Casters.** `R_DrawEntity` in `RENDER_PHASE_LIGHTS` draws `R_RenderModel` only, for entities without
+  `RF_NO_SHADOW`. `MDLX_SetLayerBlend` skips blended layers (glows, smoke, water sheets). Particles, ribbons, model
+  events and building-fire attachments are colour-pass only. Cliffs cast (`_W3M_DrawShadowCasters`); ground tiles only
+  receive. Polygon offset (2, 4) and a 0.0005 compare bias keep receivers from shadowing themselves.
+- **Instancing.** The depth pass is the view's first pass: `R_DrawWorld` opens `MDLX_InstanceBegin`/`MDLX_ViewPoseBegin`
+  there, `MDLX_InstanceSubmit` accepts `RENDER_PHASE_LIGHTS` like the solid pass (opaque and alpha-key layers), and
+  every later pass of the view finds the pose by scene slot and reuses it. A crowd's skeletons are therefore evaluated
+  once for both passes; the colour pass's entity time drops by the same amount the depth pass adds. Solid visibility
+  (the alpha pass's cull hand-off) still starts with the camera's solid pass.
+- **Server thread.** Everything here runs on the client/render thread and reads only the snapshot already copied
+  into `viewDef`; the server thread ([threads](threads.md)) is not involved. LAN guests choose their own mode.
+
+**Measured cost** (release, 1280×720, Core Ultra iGPU, Mesa; `tools/make_stress_map.py --bench 2000`; see
+[long-spawn games](../games/warcraft-3/long-spawn-games.md#measuring-it)): see the table in the CHANGELOG entry's PR
+and `R_CPU shadow_ms` in `r_profile 1` output for your own scene.
+
+Tests: `renderer_view.realtime_shadow_pass_runs_once_per_world_view_only`,
+`renderer_shadow.*` (mode parsing, classic textures only in classic mode, the light box and its texel snapping),
+`renderer_shader.shadow_receiver_contract`, `mdx_instance.shadow_pass_writes_the_poses_the_colour_pass_reuses`.
 
 ## Descriptor programs and typed state
 

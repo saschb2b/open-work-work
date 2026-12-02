@@ -130,7 +130,7 @@ W3E heights/layers and checks these joins, another interior height, shared-model
 channels, cache reuse, terrain invalidation, transport-anchor rebinding and the outer entity culler's fitted bounds. The full-footprint
 regression also checks clipped/overflowing bounds. Both failed before the geometry fix.
 
-Run `make test-renderer-model test-renderer-shadows` for the headless coverage. A bounded hidden
+Run `make test-renderer-model` for the headless coverage. A bounded hidden
 OrcX01 capture at that camera verifies the visible roof join; tests alone do not establish the silhouette.
 
 ## Cave material UV channels (#630)
@@ -153,7 +153,7 @@ no secondary buffer. Model release deletes every channel VAO and the optional se
 
 `renderer_model.mdx_cave_uv_channels_do_not_overwrite_the_cliff_coordinates` drives the binary geoset parser,
 GPU upload/binding construction (with only GL calls intercepted), channel selection and release. It also covers
-single-channel data and rejection of a missing declared channel. Run `make test-renderer-model test-renderer-shadows`.
+single-channel data and rejection of a missing declared channel. Run `make test-renderer-model`.
 The fixture uses distinct UV0/UV1 values and needs no installed Warcraft archives. This UV contract also applies to
 RoC two-layer cave models: the inspected base `CliffDoodadCave2.mdx` also declares `UVAS=2`.
 See [doodad lifecycle](doodad-animation.md) and

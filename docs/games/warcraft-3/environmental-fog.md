@@ -92,7 +92,8 @@ For missing cliff receivers and opaque texture-border cutoffs, see [ground shado
 Those spatial corrections preserve the fog composition below.
 
 `R_RenderFrame` copies the current view's fog enable, colour, and range into `shader_shadowSplat`; no-world views disable it.
-The terrain-shadow helper uses `sd_shadow_splat`; WC3 entity shadows use a derived descriptor with a transparent
+The baked `war3map.shd` shadows are darkened in the terrain shader before its scene fog, which gives the same
+composition. WC3 entity shadows use a descriptor derived from `sd_shadow_splat` with a transparent
 filtering border and refresh fog from the same view. Terrain, models, and both shadow shaders share
 `BZ_SCENE_FOG_GLSL` from `renderer/r_shader.h`, including the existing fragment-depth expression and zero-length-range guard.
 

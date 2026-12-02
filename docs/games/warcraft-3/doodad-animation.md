@@ -103,7 +103,7 @@ path overrides; the minimum modification width is 13 bytes. Tests cover a
 stock-shaped path record, an empty path followed by a scalar modification,
 unaligned fields, and every truncated prefix of the latter record.
 
-Run `make test-renderer-model test-renderer-shadows` for these parser and
+Run `make test-renderer-model` for these parser and
 cutout checks. The cutout test installs its own memory imports so filtered
 `build/bin/test_renderer_model 'wc3_terrain.*'` runs are independent of model
 test order.

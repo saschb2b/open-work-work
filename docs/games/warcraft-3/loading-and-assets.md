@@ -399,7 +399,7 @@ in world space.
 `renderer_terrain.splat_rect_stops_at_partial_tile_edge` reproduces the out-of-bounds vertices and UVs;
 `renderer_terrain.clipped_splat_follows_both_terrain_triangles` checks the height on a non-planar cell; and
 `renderer_terrain.splat_draw_biases_coplanar_terrain_geometry` locks the depth-bias state contract. Run them through
-`make test-renderer-model test-renderer-shadows`. A framebuffer comparison against a real map remains a visual check
+`make test-renderer-model`. A framebuffer comparison against a real map remains a visual check
 beyond these headless geometry assertions.
 
 ## Diagnostics and verification
