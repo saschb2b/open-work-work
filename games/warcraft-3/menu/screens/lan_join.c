@@ -51,6 +51,8 @@ typedef struct lan_join_state_s {
     PATHSTR dir;                /* browsed folder relative to Maps, backslash separated */
     PATHSTR last_dir;           /* folder and map of the LAN create list, kept between visits */
     PATHSTR last_map;
+    PATHSTR pick;               /* a map to open the next list at (the map browser's Use Map), then cleared */
+    frameDef_t *browse_button;  /* Online Maps, above the LAN create list */
     bool ready;
     frameDef_t *root;
     frameDef_t *join_button;
@@ -468,7 +470,9 @@ static void LAN_LoadMaps(void) {
     memset(&lan.all_maps, 0, sizeof(lan.all_maps));
     LAN_LoadMapsWithExtension(".w3m");
     LAN_LoadMapsWithExtension(".w3x");
-    LAN_BuildMapView(lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL);
+    if (lan.pick[0]) LAN_ParentDir(lan.pick, lan.dir, sizeof(lan.dir));
+    LAN_BuildMapView(lan.pick[0] ? lan.pick : lan.mode == LAN_MODE_CREATE && lan.last_map[0] ? lan.last_map : NULL);
+    if (lan.pick[0]) lan.pick[0] = '\0', LAN_RememberSelection();
     mi.Printf("LAN_LoadMaps: %d maps\n", (int)lan.all_maps.count);
 }
 
@@ -875,6 +879,8 @@ static bool LAN_BuildCreateFrames(void) {
                            &lan.maps,
                            LAN_VISIBLE_MAPS);
     LAN_BindMapInfoPane(lan.create_frames.MapInfoPaneContainer, &lan.create_map_info_pane);
+    if (!lan.browse_button && (lan.browse_button = MapBrowser_OpenButton(lan.create_frames.GameSettingsPanel)))
+        UI_SetPoint(lan.browse_button, FRAMEPOINT_BOTTOMRIGHT, lan.create_frames.MapListContainer, FRAMEPOINT_TOPRIGHT, 0.0f, 0.003f);
 
     UI_SetHidden(lan.create_frames.MapInfoPanel, false);
     UI_SetHidden(lan.create_frames.AdvancedOptionsPanel, true);
@@ -1168,6 +1174,9 @@ void LAN_ShowCreate(void) {
 void LAN_ShowSinglePlayerCreate(void) {
     LAN_ShowMode(LAN_MODE_SINGLE_PLAYER_CREATE);
 }
+
+/* The next map list opens at this map's folder with it selected (the map browser's Use Map). */
+void LAN_PickMap(cstring_t map_path) { snprintf(lan.pick, sizeof(lan.pick), "%s", map_path ? map_path : ""); }
 
 bool LAN_IsSinglePlayerCreate(void) {
     return lan.mode == LAN_MODE_SINGLE_PLAYER_CREATE;

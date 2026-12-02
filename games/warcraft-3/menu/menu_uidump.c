@@ -254,6 +254,12 @@ static void UI_Click_f(void) {
     UI_DumpPrint(result, NULL);
 }
 
+/* type <text>: the text as if typed into the focused edit box, so scripts can fill a search or name box. */
+static void UI_Type_f(void) {
+    if (mi.Cmd_Argc() < 2) fprintf(stderr, "Usage: type <text>\n");
+    else UI_EditTextInput(mi.Cmd_ArgsFrom(1));
+}
+
 /* Only the exact value "1" enables synthetic clicks. */
 bool UI_ClickEnabledByEnvironment(cstring_t value) {
     return value && !strcmp(value, "1");
@@ -263,5 +269,5 @@ void UI_RegisterDiagnosticCommands(void) {
     if (ui_diagnostics_registered) return;
     ui_diagnostics_registered = true;
     mi.Cmd_AddCommand("uidump", UI_Dump_f);
-    if (UI_ClickEnabledByEnvironment(getenv("OWW_UI_TEST"))) mi.Cmd_AddCommand("click", UI_Click_f);
+    if (UI_ClickEnabledByEnvironment(getenv("OWW_UI_TEST"))) mi.Cmd_AddCommand("click", UI_Click_f), mi.Cmd_AddCommand("type", UI_Type_f);
 }
