@@ -1185,7 +1185,6 @@ static uintptr_t ui_camera_event_instance_id = 1;
 static void (*ui_release_camera_event_instance)(uintptr_t);
 
 void FDF_ParseFrame(wordExtractor_t *p, frameDef_t *frame);
-static char *UI_Trim(char *text);
 static void UI_CopyDisplayString(char *out, size_t out_size, cstring_t in);
 static void UI_SetFrameDisplayString(frameDef_t *frame, cstring_t text);
 static void UI_FixCopiedFrameTextPointer(frameDef_t *frame, frameDef_t const *source);
@@ -1298,13 +1297,6 @@ int FDF_ParseEnumString(cstring_t token, cstring_t const *values) {
         }
     }
     return -1;
-}
-
-static char *UI_Trim(char *text) {
-    text += strspn(text, " \t\r\n");
-    for (char *end = text + strlen(text); end > text && isspace((unsigned char)end[-1]); )
-        *--end = '\0';
-    return text;
 }
 
 static void UI_RemoveBom(string_t buffer) {
@@ -1536,32 +1528,25 @@ static void UI_ClearStringList(void) {
     strings = NULL;
 }
 
+/* The FDF tokenizer (eat_quotes) hands over the text inside the quotes; keep it exactly. Blizzard.j joins
+ * CRIPPLE_REVEALING_PREFIX + player name + CRIPPLE_REVEALING_POSTFIX, so the spaces at their edges are the
+ * separators. This used to trim them, and the joined line ran the words together. */
 static void UI_AddStringListItem(cstring_t name, cstring_t token) {
-    char value[1024];
-    char *start;
-    char *end;
     size_t length;
     stringListItem_t *item;
 
     if (!name || !*name || !token) return;
-    snprintf(value, sizeof(value), "%s", token);
-    start = UI_Trim(value);
-    if (*start == '"') start++;
-    end = start + strlen(start);
-    while (end > start && isspace((unsigned char)end[-1])) *--end = '\0';
-    if (end > start && end[-1] == '"') *--end = '\0';
-
     item = UI_FdfAlloc(sizeof(*item));
     if (!item) return;
     memset(item, 0, sizeof(*item));
     strlcpy(item->name, name, sizeof(item->name));
-    length = strlen(start);
+    length = strlen(token);
     item->value = UI_FdfAlloc((long)length + 1);
     if (!item->value) {
         UI_FdfFree(item);
         return;
     }
-    memcpy(item->value, start, length + 1);
+    memcpy(item->value, token, length + 1);
     ADD_TO_LIST(item, strings);
 }
 

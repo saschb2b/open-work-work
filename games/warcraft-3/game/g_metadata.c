@@ -2803,6 +2803,16 @@ cstring_t GetClassName(uint32_t class_id) {
     return classname;
 }
 
+/* UnitId() and the natives that take a unit type as a string (GetPlayerTypedUnitCount, as Blizzard.j's melee
+ * "townhall" count) name it by UnitUI.slk's "name" column, compared without case, never by the localized Name.
+ * A four-character string that names no row is the rawcode itself, which is what UnitId2String returns here. */
+uint32_t G_UnitIdByName(cstring_t name) {
+    if (!name || !*name) return 0;
+    FOR_LOOP(i, g_UnitUICount)
+        if (g_UnitUI[i].name && !strcasecmp(g_UnitUI[i].name, name)) return g_UnitUI[i].id;
+    return strlen(name) == 4 ? FS_SLKKey(name) : 0;
+}
+
 /* GetObjectName: unit/item/ability profile Name, then fourcc fallback. */
 cstring_t G_ObjectName(uint32_t objectId) {
     UnitProfile_t const *profile;
