@@ -1,9 +1,10 @@
 name: Release
 
-# An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds the Linux (also the
-# Steam Deck's) and Windows archives with that version baked in, and publishes the GitHub release: the archives,
-# update.json (what the game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's
-# CHANGELOG section as its notes. docs/releasing.md has the whole procedure; docs/updates.md the updater.
+# An annotated tag vX.Y.Z on main (cut with the release skill, .claude/skills/release/) builds Linux (also the Steam
+# Deck's) and Windows with that version baked in, and publishes the GitHub release: what players download
+# (Open-Work-Work-x86_64.AppImage, Open-Work-Work-Setup.exe), the archives copies update from, update.json (what the
+# game's own updater reads, tools/update_manifest.py) and SHA256SUMS.txt, with that version's CHANGELOG section as its
+# notes. docs/releasing.md has the whole procedure; docs/updates.md the updater.
 on:
   push:
     tags: ["v*"]
@@ -53,20 +54,18 @@ jobs:
         run: make -j"$(nproc)" BUILD=release FFMPEG=1 OWW_VERSION="$VERSION" build
       - name: The build reports the release's version
         run: test "$(build/bin/openwarcraft3 -version)" = "$VERSION"
-      - name: Archive
-        run: |
-          # Keep the executable's ../lib and ../share lookup paths. ustar: the game's own updater unpacks it.
-          mkdir -p release/bin release/lib
-          cp build/bin/openwarcraft3 release/bin/
-          cp -r build/lib/. release/lib/
-          rm -f release/lib/*-test.so
-          cp -r build/share release/
-          python3 dist-scripts/linux/bundle_media.py build/bin/openwarcraft3 release/lib
-          tar --format=ustar --owner=0 --group=0 -czf open-work-work-linux-x86_64.tar.gz -C release .
+      - name: Package
+        # The AppImage players download and the tarball older copies update from (dist-scripts/linux/package.sh).
+        run: bash dist-scripts/linux/package.sh "$VERSION" dist
+      - name: The AppImage starts and reports the release's version
+        # The runner has no FUSE: the AppImage unpacks itself and runs.
+        run: test "$(APPIMAGE_EXTRACT_AND_RUN=1 dist/Open-Work-Work-x86_64.AppImage -version)" = "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: open-work-work-linux-x86_64.tar.gz
+          path: |
+            dist/Open-Work-Work-x86_64.AppImage
+            dist/open-work-work-linux-x86_64.tar.gz
           if-no-files-found: error
 
   windows:
@@ -91,8 +90,10 @@ jobs:
             mingw-w64-x86_64-ffmpeg
             mingw-w64-x86_64-pkgconf
             mingw-w64-x86_64-python
+            mingw-w64-x86_64-nsis
             make
             zip
+            unzip
             diffutils
       - name: Release tag
         run: |
@@ -103,21 +104,15 @@ jobs:
       - name: The build carries the release's version
         # A GUI-subsystem exe prints nothing here; its updater's User-Agent holds the version as one string.
         run: grep -a -q "OpenWorkWork/$VERSION" build/bin/openwarcraft3.exe
-      - name: Archive
-        run: |
-          mkdir -p release
-          cp build/bin/openwarcraft3.exe release/
-          cp -r build/lib/. release/
-          rm -f release/*-test.dll
-          cp -r build/share release/
-          # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.
-          bash dist-scripts/windows/bundle_mingw_dlls.sh release build/bin/openwarcraft3.exe build/lib/*.dll
-          ls release/avcodec-*.dll release/avformat-*.dll >/dev/null
-          cd release && zip -r ../open-work-work-windows-x64.zip .
+      - name: Package
+        # The installer players download and the zip every Windows copy updates from (dist-scripts/windows/package.sh).
+        run: bash dist-scripts/windows/package.sh "$VERSION" dist
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: open-work-work-windows-x64.zip
+          path: |
+            dist/Open-Work-Work-Setup.exe
+            dist/open-work-work-windows-x64.zip
           if-no-files-found: error
 
   publish:
@@ -140,7 +135,8 @@ jobs:
         run: python3 tools/update_manifest.py "$TAG" dist > dist/update.json
       - name: Checksums
         working-directory: dist
-        run: sha256sum open-work-work-linux-x86_64.tar.gz open-work-work-windows-x64.zip update.json > SHA256SUMS.txt
+        run: |
+          sha256sum Open-Work-Work-x86_64.AppImage Open-Work-Work-Setup.exe open-work-work-linux-x86_64.tar.gz             open-work-work-windows-x64.zip update.json > SHA256SUMS.txt
       # The players' notes: docs/releases/TAG.md with its pictures at the tag, else the CHANGELOG's
       # "## X.Y.Z" section. It fails when there is neither (docs/releasing.md, "Release notes").
       - name: Release notes
