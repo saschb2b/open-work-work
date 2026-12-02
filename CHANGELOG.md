@@ -15,6 +15,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
   Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
   and a four-letter code is no longer taken for a name.
+- **Triggers can train, upgrade, research and build through orders.** A map's "Issue Train Order" and "Issue
+  Upgrade Order" actions, for one unit or a whole group, and orders such as `"footman"` to a Barracks, `"keep"` to
+  a Town Hall or `"barracks"` to a worker now queue the unit, start the upgrade or research, or send the worker to
+  build; before, they did nothing. Every Warcraft III order now has its real number, so a trigger waiting for a
+  worker's "harvest" or "return resources" order sees it, and a name that is no order no longer passes for one.
 
 ## 0.1.0 (2026-12-02)
 

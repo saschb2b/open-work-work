@@ -370,7 +370,7 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - `EVENT_PLAYER_UNIT_TRAIN_START` and `EVENT_UNIT_TRAIN_START` are published when an accepted trainee enters a producer queue. The producer remains `GetTriggerUnit()`, while the hidden queued trainee is carried as callback source so `GetTrainedUnitType` and `GetTrainedUnit` expose the trainee for both train-start and train-finish callbacks.
 - `GetTrainedUnitType` returns the class/rawcode of the current trained unit, using the event source for train-start callbacks and the event subject for train-finish callbacks rather than returning the previous zero stub.
 - Accepted point orders publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. `GetOrderedUnit()` identifies the ordered unit, `GetIssuedOrderId()` exposes the accepted order ID, and `GetOrderPointX/Y/Loc()` expose the event point. Construction placement uses the building rawcode as its issued order ID and publishes at placement acceptance, which is required by Prologue02's Burrow-to-lumber tutorial handoff. See [issued-target-order-events.md](../../docs/games/warcraft-3/issued-target-order-events.md).
-- `OrderId` / `OrderId2String` now use canonical Warcraft numeric IDs for the covered movement and implemented stock spell orders, with the previous FourCC conversion retained only as an unknown/custom fallback. `IssueImmediateOrderById`, `IssuePointOrderById`, `IssuePointOrderByIdLoc`, and `IssueTargetOrderById` route through the same string-order paths.
+- `OrderId` / `OrderId2String` read retail's complete order table and nothing else; the string-order natives also take unit names, and the `...ById` natives issue train, upgrade, research and build orders by rawcode. See [Order Strings](#order-strings).
 - Polymorph participates in that table as `polymorph = 852074`; owned `Aply` casts use the shared unit-target spell path. `IsUnitType(whichUnit, UNIT_TYPE_POLYMORPHED)` reflects the live reversible Polymorph state rather than a sheep rawcode. See [polymorph.md](../../docs/games/warcraft-3/polymorph.md).
 - `IssueBuildOrderById` routes directly through `G_IssueBuildOrder()`, so JASS construction uses the same worker `Builds`, technology/resource, placement/pathing, waypoint, and issued-point-order validation as player/AI construction. Building rawcodes passed to `IssuePointOrderById` or `IssuePointOrderByIdLoc` are special-cased into that same build path before generic order-id translation; canonical movement/spell ids continue through the order table. `CreateUnit` remains an immediate spawn rather than construction. String-form `IssueBuildOrder` resolves the building's UnitUI name ([Unit Type Names](#unit-type-names)) and takes the same path.
 - Construction completion publishes both `EVENT_PLAYER_UNIT_CONSTRUCT_FINISH` and `EVENT_UNIT_CONSTRUCT_FINISH`; `GetConstructedStructure()` resolves the completed structure in either callback family. `GetConstructingStructure()` and `GetCancelledStructure()` continue to expose the corresponding implemented start/cancel event structure. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md).
@@ -392,6 +392,7 @@ engine shards.
 | `CreateUnitByName`, `CreateUnitAtLocByName` | `CreateUnit` / `CreateUnitAtLoc` with the named type; null for an unknown name |
 | `GroupEnumUnitsOfType`, `...Counted` | Units of the named type, any owner, through the filter |
 | `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
+| `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
 | `IssueNeutralImmediateOrder`, `...PointOrder`, `...TargetOrder` | Placeholders, see below |
 
 - **Names.** A stock unit's name is its row's (`hfoo` is `footman`). A map's object-editor unit is `custom_` and
@@ -417,14 +418,54 @@ Still open:
 - `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
   `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
   order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
-- Retail's string-order natives (`IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`,
-  `IssueInstant*Order`, `Group*Order`) and `OrderId` itself fall back to the unit-name table when the order table
-  has no match, so `OrderId("footman")` is `'hfoo'` and `IssueImmediateOrder(barracks, "footman")` trains one.
-  `G_OrderId` instead reads up to four bytes of an unknown string as the id.
 - Retail's group enumerations clear the group first (setup `0x00503310`), and the shared per-unit callback
   (`0x005028E0`) counts a unit only when adding it fails, so no `...Counted` limit takes effect in 1.29.2. Here every
   `GroupEnum*` native appends and the `...Counted` ones cap the units the filter accepts; changing that is one
   decision for the whole family.
+
+## Order Strings
+
+Orders have a numeric id and most have a name. `games/warcraft-3/game/g_orders.c` holds the order table: the 348
+orders Warcraft III 1.29.2 registers at start (`"smart"` at `0x0047ABBF`, the rest in `0x00B11550`, one call to
+`0x0047C550` each; ids 851971 to 852672), with the stock ability of each spell order the engine casts. Names compare
+without case, as retail's hash table does. What follows was read from the 1.29.2 Legacy `Warcraft III.exe`;
+`wc3_order_names.*` in `games/warcraft-3/game/tests/t_order_names.c` covers it in both engine shards.
+
+| Native | Behavior |
+|---|---|
+| `OrderId(name)` | The order's id; 0 for anything else, a unit name or a rawcode string included |
+| `OrderId2String(id)` | The order's name; null for anything else, a unit's rawcode included |
+| `IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`, `Group*Order` | The string as an order, else as a UnitUI name, through the `...ById` form; false when it is neither |
+| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches |
+| `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
+| `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
+
+- **Two lookups.** `OrderId` (`0x004A3BE0`) calls only the order table (`0x00477030`) and turns a miss into 0;
+  `OrderId2String` (`0x004A3BA0`) calls only its reverse (`0x00477070`) and returns null. The string-order natives
+  (`IssueImmediateOrder` `0x0049A610`, `IssuePointOrder` `0x0049AC20`, `IssuePointOrderLoc` `0x0049AED0`,
+  `IssueTargetOrder` `0x0049AF80`, `IssueInstantPointOrder` `0x0049A730`, `IssueInstantTargetOrder` `0x0049A820`,
+  `GroupImmediateOrder` `0x00498490`, `GroupPointOrder` `0x00498530`, `GroupPointOrderLoc` `0x00498630`,
+  `GroupTargetOrder` `0x00498700`) call the order table, then the UnitUI name table (`0x004770C0`, `UnitId`'s),
+  return false when both miss and otherwise jump into their `...ById` native. Blizzard.j's `String2OrderIdBJ` and
+  `OrderId2StringBJ` write the same layering out for scripts: `OrderId("footman")` is 0 and
+  `String2OrderIdBJ("footman")` is `'hfoo'`. Here those three lookups are `G_OrderId`, `G_OrderId2String` and
+  `G_StringOrderId`, and the per-unit `...ById` order is `G_Issue{Immediate,Point,Target}OrderById` in `m_unit.c`.
+- **Production ids.** A train, upgrade or research order's id is the produced type's rawcode, as on retail's
+  command-card buttons. `G_IssueImmediateOrderById` hands such an id to `SP_TrainUnit`, `G_StartBuildingUpgrade` or
+  `G_QueueResearch`, whichever of the producer's `Trains`, `Upgrade` and `Researches` lists it, and publishes the
+  issued-order event with that rawcode (`GetIssuedOrderId()` is `'hfoo'`). Blizzard.j's `IssueTrainOrderByIdBJ` and
+  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only.
+- **No four-byte ids.** The order table used to hold only the 84 orders the engine had routed, and any other string
+  became an id from its first four bytes (`"harvest"` was `'harv'`, `"footman"` `'foot'`). With retail's full table
+  that fallback is gone, and an unknown string gives 0. The SC2 API's available-ability query, which relied on it
+  to turn command-card rawcodes into ids, takes the rawcode directly, and its rally button is retail's `setrally`.
+
+Still open:
+
+- `IssueInstantPointOrder(ById)` are unregistered and `IssueInstantTargetOrder(ById)` are placeholders returning
+  false.
+- The command card's own train, upgrade and research buttons (`g_commands.c`) and the AI's `SP_TrainUnit` calls
+  publish no issued-order event; retail fires one with the produced rawcode. Only the JASS order natives do here.
 
 ## Melee Cripple Reveal
 

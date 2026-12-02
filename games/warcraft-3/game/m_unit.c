@@ -679,123 +679,6 @@ static bool unit_order_name_valid(cstring_t order) {
     return order && *order && strlen(order) < UNIT_ORDER_NAME_SIZE;
 }
 
-typedef struct {
-    cstring_t name;
-    uint32_t id;
-    uint32_t ability;
-} unitOrderDef_t;
-
-/* Warcraft order ids are not FourCCs. Keep this table restricted to stock
- * orders whose ids are established by Warcraft/Warsmash and to spell orders
- * that Open Work Work already implements through ability_t. Duplicate names are
- * intentional when more than one stock ability shares a base order. */
-static unitOrderDef_t const unit_order_defs[] = {
-    { "smart", 851971, 0 },
-    { "stop", 851972, 0 },
-    { "attack", 851983, 0 },
-    { "attackground", 851984, 0 },
-    { "move", 851986, 0 },
-    { "patrol", 851990, 0 },
-    { "holdposition", 851993, 0 },
-    { "repair", 852024, 0 },
-    { "ambush", 852131, MAKEFOURCC('A','h','i','d') },
-    { "repairon", 852025, 0 },
-    { "repairoff", 852026, 0 },
-
-    { "avatar", 852086, MAKEFOURCC('A','H','a','v') },
-    { "blizzard", 852089, MAKEFOURCC('A','H','b','z') },
-    { "divineshield", 852090, MAKEFOURCC('A','H','d','s') },
-    { "holybolt", 852092, MAKEFOURCC('A','H','h','b') },
-    { "massteleport", 852093, MAKEFOURCC('A','H','m','t') },
-    { "resurrection", 852094, MAKEFOURCC('A','H','r','e') },
-    { "thunderbolt", 852095, MAKEFOURCC('A','H','t','b') },
-    { "thunderclap", 852096, MAKEFOURCC('A','H','t','c') },
-    { "waterelemental", 852097, MAKEFOURCC('A','H','w','e') },
-    { "chainlightning", 852119, MAKEFOURCC('A','O','c','l') },
-    { "earthquake", 852121, MAKEFOURCC('A','O','e','q') },
-    { "farsight", 852122, MAKEFOURCC('A','O','f','s') },
-    { "mirrorimage", 852123, MAKEFOURCC('A','O','m','i') },
-    { "shockwave", 852125, MAKEFOURCC('A','O','s','h') },
-    { "spiritwolf", 852126, MAKEFOURCC('A','O','s','f') },
-    { "stomp", 852127, MAKEFOURCC('A','O','w','s') },
-    { "whirlwind", 852128, MAKEFOURCC('A','O','w','w') },
-    { "windwalk", 852129, MAKEFOURCC('A','O','w','k') },
-    { "detonate", 852145, MAKEFOURCC('A','d','t','n') },
-    { "eattree", 852146, MAKEFOURCC('A','e','a','t') },
-    { "entangle", 852147, 0 },
-    { "entangleinstant", 852148, 0 },
-    { "autoentangle", 852505, 0 },
-    { "autoentangleinstant", 852506, 0 },
-    { "barkskin", 852135, MAKEFOURCC('A','b','a','r') },
-    { "entanglingroots", 852171, MAKEFOURCC('A','E','e','r') },
-    { "forceofnature", 852176, MAKEFOURCC('A','E','f','n') },
-    { "manaburn", 852179, MAKEFOURCC('A','E','m','b') },
-    { "metamorphosis", 852180, MAKEFOURCC('A','E','m','e') },
-    { "starfall", 852183, MAKEFOURCC('A','E','s','f') },
-    { "tranquility", 852184, MAKEFOURCC('A','E','t','q') },
-    { "animatedead", 852217, MAKEFOURCC('A','U','a','n') },
-    { "carrionswarm", 852218, MAKEFOURCC('A','U','c','s') },
-    { "darkritual", 852219, MAKEFOURCC('A','U','d','r') },
-    { "darkconversion", 852228, MAKEFOURCC('S','N','d','c') },
-    { "darkconversion", 852228, MAKEFOURCC('A','N','d','c') },
-    { "deathanddecay", 852221, MAKEFOURCC('A','U','d','d') },
-    { "deathcoil", 852222, MAKEFOURCC('A','U','d','c') },
-    { "deathpact", 852223, MAKEFOURCC('A','U','d','p') },
-    { "frostarmor", 852225, MAKEFOURCC('A','U','f','a') },
-    { "frostarmor", 852225, MAKEFOURCC('A','U','f','u') },
-    { "frostnova", 852226, MAKEFOURCC('A','U','f','n') },
-    { "sleep", 852227, MAKEFOURCC('A','U','s','l') },
-    { "polymorph", WC3_ORDER_ID_POLYMORPH, MAKEFOURCC('A','p','l','y') },
-    { "firebolt", 852231, MAKEFOURCC('A','N','f','b') },
-    { "inferno", 852232, MAKEFOURCC('A','U','i','n') },
-    { "rainoffire", 852238, MAKEFOURCC('A','N','r','f') },
-    { "drain", 852487, MAKEFOURCC('A','N','d','r') },
-    { "flamestrike", 852488, MAKEFOURCC('A','H','f','s') },
-    { "flamestrike", 852488, MAKEFOURCC('A','N','f','s') },
-    { "healingwave", 852501, MAKEFOURCC('A','O','h','w') },
-    { "hex", 852502, MAKEFOURCC('A','O','h','x') },
-    { "vengeance", 852521, MAKEFOURCC('A','E','s','v') },
-    { "blink", 852525, MAKEFOURCC('A','E','b','l') },
-    { "fanofknives", 852526, MAKEFOURCC('A','E','f','k') },
-    { "shadowstrike", 852527, MAKEFOURCC('A','E','s','h') },
-    { "spiritofvengeance", 852528, MAKEFOURCC('A','E','s','v') },
-    { "impale", 852555, MAKEFOURCC('A','U','i','m') },
-    { "locustswarm", 852556, MAKEFOURCC('A','U','l','s') },
-    { "breathoffire", 852580, MAKEFOURCC('A','N','b','f') },
-    { "charm", 852581, MAKEFOURCC('A','N','c','h') },
-    { "drunkenhaze", 852585, MAKEFOURCC('A','N','d','h') },
-    { "forkedlightning", 852587, MAKEFOURCC('A','N','f','l') },
-    { "manashieldon", 852589, 0 },
-    { "manashieldoff", 852590, 0 },
-    { "manaflareon", 852512, MAKEFOURCC('A','m','f','l') },
-    { "manaflareoff", 852513, MAKEFOURCC('A','m','f','l') },
-    { "silence", 852592, MAKEFOURCC('A','N','s','i') },
-    { "stampede", 852593, MAKEFOURCC('A','N','s','t') },
-    { "summongrizzly", 852594, MAKEFOURCC('A','N','s','g') },
-    { "summonquillbeast", 852595, MAKEFOURCC('A','N','s','q') },
-    { "summonwareagle", 852596, MAKEFOURCC('A','N','s','w') },
-    { "tornado", 852597, MAKEFOURCC('A','N','t','o') },
-};
-
-uint32_t G_OrderId(cstring_t order) {
-    uint32_t id = 0;
-    if (!order) return 0;
-    FOR_LOOP(i, sizeof(unit_order_defs) / sizeof(unit_order_defs[0])) {
-        if (!strcmp(order, unit_order_defs[i].name)) return unit_order_defs[i].id;
-    }
-    /* Preserve the old custom-order fallback for maps that intentionally used
-     * a four-character order string. */
-    memcpy(&id, order, MIN(sizeof(id), strlen(order)));
-    return id;
-}
-
-cstring_t G_OrderId2String(uint32_t id) {
-    FOR_LOOP(i, sizeof(unit_order_defs) / sizeof(unit_order_defs[0])) {
-        if (id == unit_order_defs[i].id) return unit_order_defs[i].name;
-    }
-    return GetClassName(id);
-}
-
 static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code) {
     if (!unit || !base_code) return 0;
     /* A shared order can belong to a concrete campaign alias (for example
@@ -830,18 +713,6 @@ static uint32_t unit_spell_code_for_base(edict_t const *unit, uint32_t base_code
     return G_UnitAbilityLevel(unit, base_code) ? base_code : 0;
 }
 
-uint32_t G_OrderDefinitionCount(void) {
-    return (uint32_t)(sizeof(unit_order_defs) / sizeof(unit_order_defs[0]));
-}
-
-bool G_OrderDefinitionInfo(uint32_t index, uint32_t *id, cstring_t  *name, uint32_t *ability) {
-    if (index >= G_OrderDefinitionCount()) return false;
-    if (id) *id = unit_order_defs[index].id;
-    if (name) *name = unit_order_defs[index].name;
-    if (ability) *ability = unit_order_defs[index].ability;
-    return true;
-}
-
 static uint32_t unit_spell_code_for_order(edict_t const *unit, cstring_t order) {
     if (!unit || !order) return 0;
     if ((!strcmp(order, "burrow") || !strcmp(order, "unburrow")) &&
@@ -855,10 +726,11 @@ static uint32_t unit_spell_code_for_order(edict_t const *unit, cstring_t order) 
         memcpy(&code, ordered->classname, MIN(sizeof(code), strlen(ordered->classname)));
         if (G_UnitAbilityLevel(unit, code) && S_SpellAbilityForCode(code)) return code;
     }
-    FOR_LOOP(i, sizeof(unit_order_defs) / sizeof(unit_order_defs[0])) {
-        uint32_t const code = unit_order_defs[i].ability;
-        ability_t const *spell = code ? S_SpellAbilityForCode(code) : NULL;
-        if (code && !strcmp(order, unit_order_defs[i].name) && spell) {
+    FOR_LOOP(i, G_OrderDefinitionCount()) {
+        uint32_t code = 0;
+        cstring_t name = NULL;
+        G_OrderDefinitionInfo(i, NULL, &name, &code);
+        if (code && !strcmp(order, name) && S_SpellAbilityForCode(code)) {
             uint32_t const resolved = unit_spell_code_for_base(unit, G_AbilityCode(code));
             if (resolved && S_SpellAbilityForCode(resolved)) return resolved;
         }
@@ -1793,6 +1665,38 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
         return accepted;
     }
     return false;
+}
+
+/* The ById order natives, and through G_StringOrderId the string ones. An order-table id runs its named order; any
+ * other id is a production order carrying the produced type's rawcode, as on retail's train, upgrade and research
+ * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. */
+bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
+    cstring_t const order = G_OrderId2String(id);
+    bool accepted;
+
+    if (order) return unit_issueimmediateorder(self, order);
+    if (!self || M_IsDead(self)) return false;
+    accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
+        G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
+        G_ProducerCanResearch(self, id) && G_QueueResearch(self, id);
+    if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
+    return accepted;
+}
+
+/* A building's rawcode is a point order too, the build order of retail's build buttons; it is no entry of the
+ * order table, so it takes the construction path rather than the order router. */
+bool G_IssuePointOrderById(edict_t *self, uint32_t id, vec2_t const *point) {
+    if (!self || !point) return false;
+    return G_UnitIsBuilding(id) ? G_IssueBuildOrder(self, id, point) : unit_issueorder(self, G_OrderId2String(id), point);
+}
+
+/* Blizzard.j's IssueBuildOrderByIdLocBJ sends a Haunted Gold Mine as a target order on the gold mine it found: the
+ * Acolyte's build-on-mine order, which walks to the mine and binds the overlay on arrival. Other ids are orders. */
+bool G_IssueTargetOrderById(edict_t *self, uint32_t id, edict_t *target) {
+    if (!self) return false;
+    if (id == BZ_WC3_UNIT_HAUNTED_GOLD_MINE && target && target->class_id == BZ_WC3_UNIT_GOLD_MINE)
+        return G_IssueBuildOrder(self, id, &target->s.origin2);
+    return unit_issuetargetorder(self, G_OrderId2String(id), target);
 }
 
 /* Create a new runtime unit; explicit JASS creation must not reuse a nearby

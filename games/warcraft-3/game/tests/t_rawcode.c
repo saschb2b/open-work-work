@@ -96,11 +96,10 @@ TEST(wc3_rawcode, string_conversions_use_big_endian_ids) {
 
 /* Order ids and rawcodes share one integer (build and train orders carry the
  * unit's rawcode). Only values that no numeric order id can reach are
- * converted (order_mask): the largest id of the order table is 852597
- * (0xD0275), the smallest four-character rawcode with a printable first
- * letter is 0x30303030. Tested end to end through the order natives; the
- * string conversions of OrderId2String are deliberately not pinned, they
- * differ from retail outside the order table. */
+ * converted (order_mask): the largest id of the order table is 852672
+ * (0xD02C0), the smallest four-character rawcode with a printable first
+ * letter is 0x30303030. Tested end to end through the order natives;
+ * OrderId and OrderId2String themselves are wc3_order_names.*. */
 TEST(wc3_rawcode, order_ids_convert_only_rawcode_values) {
     gameClient_t *client = &game.clients[0];
     edict_t *builder;

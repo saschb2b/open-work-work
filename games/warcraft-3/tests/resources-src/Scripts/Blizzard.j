@@ -48,6 +48,28 @@ function IsUnitAliveBJ takes unit whichUnit returns boolean
     return GetWidgetLife(whichUnit) > 0.405
 endfunction
 
+// Stock order-string wrappers: OrderId and OrderId2String know only orders, so these
+// try the unit-type names next, as a train or build order's id is the unit's rawcode.
+function String2OrderIdBJ takes string orderIdString returns integer
+    if OrderId(orderIdString) != 0 then
+        return OrderId(orderIdString)
+    endif
+    return UnitId(orderIdString)
+endfunction
+
+function OrderId2StringBJ takes integer orderId returns string
+    if OrderId2String(orderId) != null then
+        return OrderId2String(orderId)
+    elseif UnitId2String(orderId) != null then
+        return UnitId2String(orderId)
+    endif
+    return ""
+endfunction
+
+function IssueTrainOrderByIdBJ takes unit whichUnit, integer unitId returns boolean
+    return IssueImmediateOrderById(whichUnit, unitId)
+endfunction
+
 // Stock PauseAllUnitsBJ enumerates through GetBJMaxPlayerSlots, including the
 // neutral player slots. Keep this wrapper for the intro-pause regression test.
 function PauseAllUnitsBJEnum takes nothing returns nothing
