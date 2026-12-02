@@ -1,0 +1,5 @@
+#!/bin/sh
+# The AppImage's entry (dist-scripts/linux/package.sh): the game from the AppImage's mount, with its arguments. The
+# executable finds lib/ and share/ beside its bin/ as in the tarball; the runtime sets APPIMAGE and APPDIR, which the
+# game's updater reads to replace the AppImage file (docs/updates.md).
+exec "$(dirname "$(readlink -f "$0")")/bin/openwarcraft3" "$@"

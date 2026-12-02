@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Open Work Work
+Comment=Open-source Warcraft III implementation using original game data
+Exec=openwarcraft3
+Icon=open-work-work
+Categories=Game;StrategyGame;
+Terminal=false
+Keywords=Warcraft;RTS;Strategy;Open Work Work;

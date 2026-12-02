@@ -78,7 +78,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | `tools/` | Archive/model tools, `lint.py`, `oww.py`, `oww_mcp.py`, parity harness | [tools/README.md](tools/README.md) |
 | `tests/lint/` | Lint baselines (only shrink) | [Build and verify](#build-and-verify) |
 | `vendor/` | Vendored third-party code | [docs/vendored-dependencies.md](docs/vendored-dependencies.md) |
-| `port/`, `packaging/`, `dist-scripts/` | Browser port, Android/iPad, Flatpak/PortMaster/Windows packaging | [docs/platform/browser.md](docs/platform/browser.md) |
+| `port/`, `packaging/`, `dist-scripts/` | Browser port, Android/iPad, Flatpak/PortMaster packaging, the release's AppImage and Windows installer (`dist-scripts/*/package.sh`) | [docs/platform/browser.md](docs/platform/browser.md) |
 | `docs/` | The knowledge base | [docs/reading-map.md](docs/reading-map.md) |
 
 A new top-level directory or subsystem gets a row here and a doc.
@@ -493,7 +493,7 @@ on every push.
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
 | Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](docs/map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
-| Updater, release packaging | `make test-update test-update-manifest test-menu`; a changed download or install path also gets the local-feed run in [docs/updates.md](docs/updates.md#testing) | the log reaches `is the newest release` on the new version |
+| Updater, release packaging | `make test-update test-update-manifest test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](docs/releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](docs/updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](.claude/skills/release/SKILL.md)) | |
 
 ### CI is the gate

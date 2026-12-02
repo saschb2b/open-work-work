@@ -26,6 +26,11 @@ static char const manifest_json[] =
     "      \"size\": 61234567,\n"
     "      \"sha256\": \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"\n"
     "    },\n"
+    "    \"linux-x86_64-appimage\": {\n"
+    "      \"name\": \"Open-Work-Work-x86_64.AppImage\",\n"
+    "      \"size\": 65000000,\n"
+    "      \"sha256\": \"2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824\"\n"
+    "    },\n"
     "    \"windows-x64\": {\n"
     "      \"name\": \"open-work-work-windows-x64.zip\",\n"
     "      \"size\": 70000000,\n"
@@ -183,6 +188,50 @@ TEST(update, manifest_picks_this_platforms_file) {
 #endif
 }
 
+/* A copy run from the AppImage asks for the next AppImage; every other copy, a tarball one included, for its archive.
+ * The keys share a prefix, so the archive's must not find the AppImage's. */
+TEST(update, appimage_copy_asks_for_the_appimage) {
+    updManifest_t m;
+    char err[256] = "";
+    T_ASSERT(UPD_ParseManifest(manifest_json, strlen(manifest_json), "linux-x86_64-appimage", &m, err, sizeof(err)));
+    T_STREQ(m.name, "Open-Work-Work-x86_64.AppImage");
+    T_EQ(m.sha256[0], 0x2c);
+    T_ASSERT(UPD_ParseManifest(manifest_json, strlen(manifest_json), "linux-x86_64", &m, err, sizeof(err)));
+    T_STREQ(m.name, "open-work-work-linux-x86_64.tar.gz");
+#ifdef UPD_PLATFORM
+    T_STREQ(UPD_PlatformKey(NULL), UPD_PLATFORM);
+    T_STREQ(UPD_PlatformKey(""), UPD_PLATFORM);
+#endif
+#ifdef UPD_PLATFORM_APPIMAGE
+    T_STREQ(UPD_PlatformKey("/home/deck/Games/Open-Work-Work-x86_64.AppImage"), "linux-x86_64-appimage");
+#elif defined(UPD_PLATFORM)
+    T_STREQ(UPD_PlatformKey("C:/Open-Work-Work-x86_64.AppImage"), UPD_PLATFORM); /* no AppImage outside Linux */
+#endif
+}
+
+#ifndef _WIN32
+/* The checked download takes the AppImage's place, executable; a failed rename leaves the old AppImage whole. */
+TEST(update, appimage_download_takes_the_old_ones_place) {
+    char err[256] = "";
+    struct stat st;
+    cstring_t const appimage = TEST_UPDATE_DIR "/Games/Open-Work-Work-x86_64.AppImage";
+    cstring_t const part = TEST_UPDATE_DIR "/Games/Open-Work-Work-x86_64.AppImage.part";
+    UPD_RemoveTree(TEST_UPDATE_DIR);
+    put_file(appimage, "old AppImage");
+    put_file(part, "new AppImage");
+    chmod(part, 0644);
+    T_ASSERT(UPD_ReplaceFile(part, appimage, err, sizeof(err)));
+    T_ASSERT(file_is(appimage, "new AppImage"));
+    T_ASSERT(!exists(part));
+    T_ASSERT(!stat(appimage, &st) && (st.st_mode & 0111) == 0111);
+    put_file(part, "newer AppImage");
+    T_ASSERT(!UPD_ReplaceFile(part, TEST_UPDATE_DIR "/gone/Open-Work-Work-x86_64.AppImage", err, sizeof(err)));
+    T_ASSERT(strstr(err, "cannot replace") != NULL);
+    T_ASSERT(file_is(appimage, "new AppImage"));
+    T_ASSERT(file_is(part, "newer AppImage"));
+}
+#endif
+
 TEST(update, manifest_rejects_what_the_download_cannot_trust) {
     static struct { cstring_t json; cstring_t why; } const cases[] = {
         { "{\"tag\":\"v0.2.0\",\"protocol\":1,\"files\":{}}", "no release version" },
@@ -277,7 +326,8 @@ TEST(update, archive_entries_stay_in_the_release_folders) {
     T_ASSERT(UPD_SafeEntry("licenses/ffmpeg/libavcodec60/copyright", out, sizeof(out)));
     cstring_t const bad[] = { "../evil", "bin/../../evil", "/etc/passwd", "\\evil", "C:/Windows/evil.dll", "War3.mpq",
                               "War3x.mpq", "Maps/Download/x.w3x", "data/War3.mpq", "saves/a.w3z", "config.cfg", "bin",
-                              ".oww-update/ready", "", "./", "share/a\nb", NULL };
+                              ".oww-update/ready", "", "./", "share/a\nb",
+                              ".wc3-sc2api-build-config", /* a build stamp the 0.1.0 Windows zip carried */ NULL };
     for (cstring_t const *b = bad; *b; b++) T_ASSERT(!UPD_SafeEntry(*b, out, sizeof(out)));
     T_ASSERT(!UPD_SafeEntry("bin/openwarcraft3", out, 8)); /* does not fit */
 }

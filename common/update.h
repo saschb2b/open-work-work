@@ -33,6 +33,9 @@
 #elif defined(__linux__) && defined(__x86_64__) && !defined(__ANDROID__)
 #define UPD_PLATFORM "linux-x86_64"
 #define UPD_EXE_REL "bin/openwarcraft3"
+/* A copy run from the AppImage downloads the next AppImage and puts it in the old one's place: its own folder is the
+ * AppImage's read-only mount. The tarball's key above stays for copies unpacked from it. */
+#define UPD_PLATFORM_APPIMAGE "linux-x86_64-appimage"
 #endif
 #ifdef UPD_PLATFORM
 #define UPD_PLATFORM_KEY UPD_PLATFORM
@@ -77,6 +80,7 @@ int UPD_CompareVersions(updVersion_t a, updVersion_t b);
 bool UPD_UrlHostIn(cstring_t url, cstring_t const *hosts, uint32_t count);
 bool UPD_UrlAllowed(cstring_t url);
 bool UPD_ParseManifest(char const *json, size_t len, cstring_t platform, updManifest_t *out, string_t err, size_t errsz);
+cstring_t UPD_PlatformKey(cstring_t appimage);
 void UPD_AssetUrl(updManifest_t const *manifest, string_t out, size_t size);
 void UPD_Sha256Init(updSha256_t *s);
 void UPD_Sha256Update(updSha256_t *s, void const *data, size_t size);
@@ -88,6 +92,7 @@ bool UPD_SafeEntry(cstring_t name, string_t out, size_t size);
 bool UPD_Extract(cstring_t archive, cstring_t dest, string_t err, size_t errsz);
 bool UPD_Stage(cstring_t root, cstring_t archive, cstring_t version, string_t err, size_t errsz);
 updApply_t UPD_ApplyStaged(cstring_t root, cstring_t running, string_t err, size_t errsz);
+bool UPD_ReplaceFile(cstring_t part, cstring_t target, string_t err, size_t errsz);
 void UPD_RemoveTree(cstring_t path);
 
 #endif
