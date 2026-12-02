@@ -349,9 +349,6 @@ void MDLX_DrawSpriteInstance(drawSprite_t const *sprite, color32_t tint) {
     if (state) mdx->emitters = state->emitters;
     tr.viewDef = viewdef;
 
-#ifdef USE_SHADOWMAPS
-    R_RenderShadowMap();
-#endif
     R_RenderView();
     mdx->emitters = emitters;
     R_EndParticleScene(scene, previous);

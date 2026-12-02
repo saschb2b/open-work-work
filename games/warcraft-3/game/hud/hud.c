@@ -625,6 +625,38 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
             } else { buf.overflowed = true; }
             break;
         }
+        case FT_MENU: {
+            /* A popup's item list travels like a list box, one row per item; the client opens it under its
+             * popup and picks the row (cl_window.c). The FDF's MenuItem rows are the defaults. */
+            uiListBox_t data = {
+                .background = MakeButtonBackdrop(frame, frame->Control.Backdrop.Normal),
+                .text = MakeLabel(frame),
+                .border = frame->Menu.Border,
+                .itemHeight = frame->Menu.Item.Height,
+                .selectedIndex = -1,
+            };
+            uint32_t used = 0;
+            if (!data.text.font && gi.RegisterMedia)
+                data.text.font = GI_FontIndex(&gi, "Fonts\\FRIZQT__.TTF", HUD_FONT_SIZE);
+            FOR_LOOP(i, frame->Menu.ItemCount) {
+                cstring_t const item = UI_GetString(frame->Menu.Items[i].text);
+                int n = snprintf(textbuf + used, textbuf_max - used, "%s%s", i ? "\n" : "", item);
+                if (n < 0 || used + (uint32_t)n >= textbuf_max) {
+                    fprintf(stderr, "UI: menu %s items exceed %u bytes\n", frame->Name, (unsigned)textbuf_max);
+                    buf.overflowed = true;
+                    break;
+                }
+                used += (uint32_t)n;
+            }
+            out->text = textbuf;
+            out->textLength = used;
+            strlcpy(data.id, frame->Name, sizeof(data.id));
+            if (buf.cursize + sizeof(data) <= buf.maxsize) {
+                memcpy(buf.data + buf.cursize, &data, sizeof(data));
+                buf.cursize += sizeof(data);
+            } else { buf.overflowed = true; }
+            break;
+        }
         case FT_SCROLLBAR:
         case FT_SLIDER: {
             uiScrollBar_t data = MakeScrollBar(frame);

@@ -347,6 +347,28 @@ static void CL_GamepadDispatchPointer(uint32_t type, uint8_t button, int x, int 
     SDL_PushEvent(&event);
 }
 
+/* Test hook: `click_at <x> <y>` moves to window pixels and clicks the left button through the same SDL events as
+ * a mouse. Server-authored windows carry frame numbers, not names, so the menu library's `click <name>` cannot
+ * reach them. Registered only with OWW_UI_TEST=1, like `click` (docs/ui-authoring.md). */
+static void CL_ClickAt_f(void) {
+    static uint32_t const types[] = { SDL_MOUSEMOTION, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP };
+    if (Cmd_Argc() != 3) {
+        fprintf(stderr, "usage: click_at <x> <y>\n");
+        return;
+    }
+    FOR_LOOP(i, sizeof(types) / sizeof(*types)) {
+        SDL_Event event = { .type = types[i] };
+        if (types[i] == SDL_MOUSEMOTION) {
+            event.motion.x = atoi(Cmd_Argv(1)); event.motion.y = atoi(Cmd_Argv(2));
+        } else {
+            event.button = (SDL_MouseButtonEvent){ .type = types[i], .button = SDL_BUTTON_LEFT, .clicks = 1,
+                .state = types[i] == SDL_MOUSEBUTTONDOWN ? SDL_PRESSED : SDL_RELEASED,
+                .x = atoi(Cmd_Argv(1)), .y = atoi(Cmd_Argv(2)) };
+        }
+        SDL_PushEvent(&event);
+    }
+}
+
 /* A controller's final A-up can be queued immediately before its device-removal
  * event. If removal follows before the synthetic mouse-up is consumed, move
  * that release off all controls so it clears the press without activating it. */
@@ -2880,6 +2902,7 @@ void CL_InitInput(void) {
             Cmd_AddCommand(gamepad_cmd_names[1][i], CL_GamepadCommand_f);
         }
     }
+    if (getenv("OWW_UI_TEST") && !strcmp(getenv("OWW_UI_TEST"), "1")) Cmd_AddCommand("click_at", CL_ClickAt_f);
     Cmd_AddCommand("+attack", IN_AttackDown); Cmd_AddCommand("-attack", IN_AttackUp);
     Cmd_AddCommand("+look", IN_LookDown); Cmd_AddCommand("-look", IN_LookUp);
     Cmd_AddCommand("+forward", IN_ForwardDown); Cmd_AddCommand("-forward", IN_ForwardUp);

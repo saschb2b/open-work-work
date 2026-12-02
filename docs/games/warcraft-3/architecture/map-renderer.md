@@ -8,13 +8,14 @@ Each frame the renderer executes the following passes in order:
 
 ```
 R_RenderFogOfWar   → update fog-of-war render targets
-R_RenderShadowMap  → depth-only pass into RT_DEPTHMAP
+R_RenderShadowMap  → real-time shadows only: depth pass into RT_DEPTHMAP
+                     (cliffs and models, from the DNC light)
 R_RenderView       → colour pass: ground + cliffs, then entities,
                      then water depth/color, transparent MDX geosets,
                      supported selection overlays + particles
 ```
 
-`R_DrawWorld` is called in both the shadow-map and the colour passes. It iterates every `MAPSEGMENT` and draws its `GROUND` and `CLIFF` layers. `R_DrawAlphaSurfaces` is called only in the colour pass; it establishes water depth, blends water color, emits lightning/weather, and then draws transparent MDX geosets.
+`R_DrawWorld` is called in both the shadow-map and the colour passes. In the shadow-map pass it opens the view's pose and instance caches and draws only the `CLIFF` layers as casters; in the colour pass it iterates every `MAPSEGMENT` and draws its `GROUND` and `CLIFF` layers. `R_DrawAlphaSurfaces` is called only in the colour pass; it establishes water depth, blends water color, emits lightning/weather, and then draws transparent MDX geosets.
 
 ## Data Loading
 
@@ -28,7 +29,7 @@ R_RenderView       → colour pass: ground + cliffs, then entities,
    - Map dimensions in vertices: `map->width` × `map->height`.
    - World-space centre offset `map->center` (loaded directly from the file).
    - Flat vertex array `map->vertices` — `map->width × map->height` entries, each `MAP_VERTEX_SIZE` bytes.
-4. `R_FileReadShadowMap` reads `war3map.shd` and uploads it as an inverted greyscale texture to `tr.texture[TEX_SHADOWMAP]`.
+4. `R_FileReadShadowMap` reads `war3map.shd` and uploads it as black with alpha = byte/2 to `tr.texture[TEX_TERRAIN_SHADOW]`.
 5. `R_LoadMapSegments` partitions the vertex grid into segments. Cliff triangles remain in a map-wide CPU bake until `R_FinishCliffs` welds seams and uploads the per-segment/material ranges. Ground layers are built afterward.
 
 ## Segment System
@@ -142,7 +143,7 @@ production W3E loader recomputes the markers. Tests never read installed Warcraf
 endpoints. It checks coincident ground/mesh Z and preserves the low cell's mesh ownership.
 `renderer_terrain.nightelfx04_restored_ground_has_no_raised_high_ramp_corner` covers both
 NightElf crops through the loader, emitted ground, splat eligibility and exact endpoint height.
-Both failed before this correction. Run `make test-renderer-model test-renderer-shadows`.
+Both failed before this correction. Run `make test-renderer-model`.
 
 For a bounded silhouette check, retain **every** entry of a campaign archive in a temporary copy,
 replace only its `war3map.j`, disable fog and remove trees in that diagnostic script, then position
@@ -283,7 +284,7 @@ The base and locale archives' W3E data were identical; the discrepancy was not d
 Windowed, bounded visual check (the built-in screenshot captures only the game drawable):
 
 ```sh
-make -j8 build test-renderer-model test-renderer-shadows
+make -j8 build test-renderer-model
 build/bin/openwarcraft3 -data 'data/Warcraft III' +set vid_fullscreen 0 +set vid_native 0 +set vid_mode 4 +set skip_cutscene 1 +com_frame_limit 230 +map 'Maps/Campaign/Human02Interlude.w3m' +screenshot 180
 ```
 
@@ -357,13 +358,23 @@ Water art, tint, animation and surface height come from the tileset's `TerrainAr
 
 Water color and opacity are computed per vertex from the Water.slk shallow/deep bands (`R_WaterDepthColor`).
 
-## Shadow Map Pass
+## Shadows
 
-`R_RenderShadowMap` uses the same `SHADER_DEFAULT` program but passes `tr.viewDef.lightMatrix` as the view-projection matrix. OpenGL depth-writes go into `RT_DEPTHMAP` (a 1024×1024 depth texture). The colour pass reads this texture to compute `get_shadow()` in the fragment shader.
+`r_unit_shadows` selects Off, Classic (default) or Real-time; the full contract is in
+[model shader: real-time shadows](../../../architecture/model-shader.md#real-time-shadows).
 
-The static baked shadow texture (`war3map.shd`) is bound to texture unit 1 during `R_DrawWorld`. It stores pre-computed shadow data from the Warcraft III World Editor at 4× heightmap resolution ((`width`-1)×4 × (`height`-1)×4 texels).
+**Baked terrain shadows (Classic).** `war3map.shd` is the World Editor's bake of doodad and cliff shadows, one byte per
+32-unit texel ((`width`-1)×4 × (`height`-1)×4, row 0 at the south edge like every other map grid; 0 = lit, 255 =
+shadow). `_W3M_DrawWorld` binds it to unit 1 and sets `u_shadowMode = BZ_SHADOW_BAKED` for the ground and cliff layers
+only, and the terrain shader darkens by its alpha (half the byte, the same 50% as unit shadow textures) at the
+fog-of-war texture coordinates. Splats, ubersplats and water draw after it with the mode reset. Until this change the
+map was loaded but drawn only from the `USE_SHADOWMAPS` depth pass, where a depth-only target hid it, so default builds
+never showed it. Clipping it into splat geometry over the visible ground cost 0.35 ms a frame in a wide view; the
+shader read costs nothing measurable.
 
-> **Gotcha — two shadow inputs**: the fragment shader currently reads both the runtime depth map (`uShadowmap`) and the static baked shadow map (`TEX_SHADOWMAP`) via the same `uShadowmap` uniform slot. The baked shadow map is bound at load time; the runtime depth map is bound in `R_RenderView` via `glBindTexture(GL_TEXTURE2D, tr.rt[RT_DEPTHMAP]->texture)`. Whichever binding wins at draw time determines the shadow look.
+**Real-time depth pass.** `R_RenderShadowMap` (`renderer/r_shadow.c`) draws into `RT_DEPTHMAP` (2048², 24-bit) with
+`tr.viewDef.lightMatrix` replaced by a light box fitted to the visible ground. `R_DrawWorld` draws the cliff layers
+(`_W3M_DrawShadowCasters`); ground tiles only receive. The colour pass samples the map on unit 1.
 
 ## Fog of War (`r_fogofwar.c`)
 
@@ -503,7 +514,7 @@ and cliff choices before the next map is registered; texture storage remains own
 |----------|-------|-----------|---------|
 | `TILE_SIZE` | 128 | `games/warcraft-3/common/mapinfo.h` | World units per heightmap tile |
 | `SEGMENT_SIZE` | 8 | `games/warcraft-3/common/mapinfo.h` | Tiles per segment side |
-| `SHADOW_TEXSIZE` | 1024 | `r_local.h` | Shadow-map texture resolution |
+| `SHADOW_TEXSIZE` | 2048 | `r_local.h` | Real-time shadow depth map, texels per side |
 | `DECODE_HEIGHT(v)` | `(v - 0x2000) / 4` | `games/warcraft-3/common/terrain.h` | Raw W3E heightmap int → world units |
 | `HEIGHT_COR` | `TILE_SIZE * 2` | `games/warcraft-3/common/terrain.h` | Cliff-level baseline correction |
 | `W3_WaterSurfaceHeight` | `raw/4 - 0x800 + height*128` | `games/warcraft-3/common/terrain.h` | Water surface from W3E level and Water.slk height |
@@ -520,6 +531,7 @@ and cliff choices before the next map is registered; texture storage remains own
 | `games/warcraft-3/renderer/w3m/r_war3map_water.c` | Water tile geometry and opacity |
 | `games/warcraft-3/renderer/w3m/r_war3map_utils.c` | Shared helpers: `GetTile`, `SetTileUV`, `GetTileDepth`, vertex accessors |
 | `renderer/r_fogofwar.c` | Fog-of-war render targets and ray-cast sight shader |
-| `renderer/r_main.c` | `R_RenderShadowMap`, `R_RenderView`, `R_RenderFrame` |
+| `renderer/r_main.c` | `R_SetupGL`, `R_RenderView`, `R_RenderFrame` |
+| `renderer/r_shadow.c` | `r_unit_shadows`, `R_RenderShadowMap`, light-box fit, depth target |
 | `renderer/r_shader.c` | GLSL sources for `SHADER_DEFAULT`, `SHADER_UI`, `SHADER_SPLAT` |
 | `games/warcraft-3/common/mapinfo.h` | `TILE_SIZE`, `SEGMENT_SIZE`, `WAR3MAP` struct layout |

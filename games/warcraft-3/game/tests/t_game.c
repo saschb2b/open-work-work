@@ -1311,7 +1311,49 @@ TEST(wc3_game, hud_stock_escmenu_control_parts_map_to_skin_keys) {
     T_STREQ(UI_ControlHighlightSkin("EscMenuDisabledCheckHighlightTemplate"),
             "EscMenuDisabledCheckHighlight");
 }
-TEST(wc3_game, ingame_options_only_show_sound_after_selecting_sound) {
+/* Retail lays out popup parts at run time: title up to the arrow, arrow inside the right edge, menu under the
+ * popup; the title text fills its button and takes the button's font when the template has none. */
+TEST(wc3_game, popup_parts_follow_the_retail_runtime_layout) {
+    frameDef_t *popup, *title, *text, *arrow, *menu;
+    UI_ClearTemplates();
+    popup = UI_Spawn(FT_POPUPMENU, NULL); T_NOT_NULL(popup);
+    title = UI_Spawn(FT_GLUETEXTBUTTON, popup); T_NOT_NULL(title);
+    text = UI_Spawn(FT_TEXT, title); T_NOT_NULL(text);
+    arrow = UI_Spawn(FT_BUTTON, popup); T_NOT_NULL(arrow);
+    menu = UI_Spawn(FT_MENU, popup); T_NOT_NULL(menu);
+    strlcpy(popup->Popup.TitleFrame, "ShadowsTitle", sizeof(popup->Popup.TitleFrame));
+    strlcpy(popup->Popup.ArrowFrame, "ShadowsArrow", sizeof(popup->Popup.ArrowFrame));
+    strlcpy(popup->Popup.MenuFrame, "ShadowsMenu", sizeof(popup->Popup.MenuFrame));
+    strlcpy(title->Name, "ShadowsTitle", sizeof(title->Name));
+    strlcpy(text->Name, "ShadowsTitleText", sizeof(text->Name));
+    strlcpy(arrow->Name, "ShadowsArrow", sizeof(arrow->Name));
+    strlcpy(menu->Name, "ShadowsMenu", sizeof(menu->Name));
+    title->Text = "ShadowsTitleText";
+    title->Font.Index = 7; title->Font.Size = 0.011f;
+    popup->Popup.ButtonInset = 0.01f;
+    UI_SetSize(popup, 0.1375f, 0.0245f);
+    UI_SetSize(arrow, 0.011f, 0.011f);
+
+    UI_PlacePopupParts(popup, 0.06f);
+    T_FEQ(title->Width, 0.1375f - 0.011f - 0.02f, 0.0001f);
+    T_FEQ(title->Height, 0.0245f, 0.0001f);
+    T_ASSERT(title->AnyPointsSet && arrow->AnyPointsSet && menu->AnyPointsSet && text->AnyPointsSet);
+    T_EQ(text->Font.Index, 7u);
+    T_EQ(text->Font.Justification.Vertical, FONT_JUSTIFYMIDDLE);
+    /* The menu spans the popup's width through its left and right anchors. */
+    T_ASSERT(menu->Points.x[FPP_MIN].used && menu->Points.x[FPP_MAX].used);
+    T_ASSERT(menu->Points.x[FPP_MIN].relativeTo == popup && menu->Points.y[FPP_MIN].relativeTo == popup);
+    T_FEQ(menu->Height, 0.06f, 0.0001f);
+    T_ASSERT(UI_PopupMenuFrame(popup) == menu);
+    T_ASSERT(UI_PopupTitleTextFrame(popup) == text);
+
+    /* Authored points and sizes stay: a second call with no height keeps the menu's. */
+    UI_PlacePopupParts(popup, 0.0f);
+    T_FEQ(menu->Height, 0.06f, 0.0001f);
+    UI_ClearTemplates();
+}
+
+TEST(wc3_game, ingame_options_show_only_the_selected_page) {
     frameDef_t categories = { 0 }, gameplay = { 0 }, video = { 0 }, sound = { 0 };
     frameDef_t network = { 0 }, bottom_buttons = { 0 };
     EscMenuOptionsPanel_t options = {
@@ -1323,7 +1365,7 @@ TEST(wc3_game, ingame_options_only_show_sound_after_selecting_sound) {
         .NetworkPanel = &network,
     };
 
-    UI_SetGameMenuOptionsPage(&options, false);
+    UI_SetGameMenuOptionsPage(&options, MENU_OPTIONS_CATEGORIES);
     T_ASSERT(!categories.hidden);
     T_ASSERT(bottom_buttons.hidden);
     T_ASSERT(gameplay.hidden);
@@ -1331,13 +1373,19 @@ TEST(wc3_game, ingame_options_only_show_sound_after_selecting_sound) {
     T_ASSERT(sound.hidden);
     T_ASSERT(network.hidden);
 
-    UI_SetGameMenuOptionsPage(&options, true);
+    UI_SetGameMenuOptionsPage(&options, MENU_OPTIONS_SOUND);
     T_ASSERT(categories.hidden);
     T_ASSERT(!bottom_buttons.hidden);
     T_ASSERT(gameplay.hidden);
     T_ASSERT(video.hidden);
     T_ASSERT(!sound.hidden);
     T_ASSERT(network.hidden);
+
+    UI_SetGameMenuOptionsPage(&options, MENU_OPTIONS_VIDEO);
+    T_ASSERT(categories.hidden);
+    T_ASSERT(!bottom_buttons.hidden);
+    T_ASSERT(!video.hidden);
+    T_ASSERT(sound.hidden);
 }
 
 static uint32_t options_window_frame_count;
@@ -1353,7 +1401,7 @@ static void options_window_test_unicast(edict_t *ent) {
     options_window_unicast_count++;
 }
 
-TEST(wc3_game, ingame_options_commands_write_categories_then_sound_window) {
+TEST(wc3_game, ingame_options_commands_write_categories_sound_and_video_windows) {
     EscMenuMainPanelGame_t old_menu = hud.menu;
     EscMenuOptionsPanel_t old_options = hud.options;
     EscMenuSaveGamePanel_t old_save_menu = hud.save_menu;
@@ -1416,6 +1464,13 @@ TEST(wc3_game, ingame_options_commands_write_categories_then_sound_window) {
     G_ClientCommand(player, open_sound_count, open_sound);
     T_ASSERT(categories->hidden);
     T_ASSERT(!bottom->hidden && !sound->hidden && network->hidden);
+    T_ASSERT(options_window_frame_count > 0);
+    T_EQ(options_window_unicast_count, 1);
+
+    options_window_frame_count = options_window_unicast_count = 0;
+    G_ClientCommand(player, 1, (cstring_t[]){ "wc3_menu_options_video" });
+    T_ASSERT(categories->hidden && sound->hidden);
+    T_ASSERT(!bottom->hidden && !video->hidden);
     T_ASSERT(options_window_frame_count > 0);
     T_EQ(options_window_unicast_count, 1);
 

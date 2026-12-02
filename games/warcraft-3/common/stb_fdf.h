@@ -519,6 +519,9 @@ void UI_SetHidden(frameDef_t *frame, bool value);
 void UI_SetOnClick(frameDef_t *frame, cstring_t format, ...);
 uint32_t UI_CollectFrameTree(frameDef_t const *root, frameDef_t const * *out, uint32_t max);
 void UI_MenuClearItems(frameDef_t *frame);
+frameDef_t *UI_PopupMenuFrame(frameDef_t const *popup);
+frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup);
+void UI_PlacePopupParts(frameDef_t *popup, float menu_height);
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value);
 #endif /* !STB_FDF_IMPLEMENTATION */
 
@@ -975,6 +978,65 @@ void UI_MenuClearItems(frameDef_t *frame) {
     UI_FdfFree(frame->Menu.Items);
     frame->Menu.Items = NULL;
     frame->Menu.ItemCount = 0;
+}
+
+/* A POPUPMENU's item list: its PopupMenuFrame child, or the nearest frame of that name. */
+frameDef_t *UI_PopupMenuFrame(frameDef_t const *popup) {
+    frameDef_t *menu;
+    if (!popup || !popup->Popup.MenuFrame[0]) return NULL;
+    menu = UI_FindChildFrame((frameDef_t *)popup, popup->Popup.MenuFrame);
+    return menu ? menu : UI_FindFrameNear(popup, popup->Popup.MenuFrame);
+}
+
+/* The text frame showing a popup's current item: its title's ButtonText child or a stock title template, else
+ * the title button itself. */
+frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup) {
+    static cstring_t const templates[] = {
+        "StandardPopupMenuTitleTextTemplate", "CampaignPopupMenuTitleTextTemplate",
+        "BattleNetPopupMenuTitleTextTemplate",
+    };
+    frameDef_t *title = popup ? UI_FindChildFrame((frameDef_t *)popup, popup->Popup.TitleFrame) : NULL;
+    frameDef_t *text = title && title->Text ? UI_FindChildFrame(title, title->Text) : NULL;
+    for (uint32_t i = 0; title && !text && i < sizeof(templates) / sizeof(*templates); i++)
+        text = UI_FindChildFrame(title, templates[i]);
+    return text ? text : title;
+}
+
+/* Retail lays out a popup's parts at run time, so the FDF leaves them unanchored: the title fills the popup up to
+ * the arrow, the arrow sits PopupButtonInset from the right edge, and the menu hangs under the popup at
+ * menu_height (0 keeps its authored size). Parts the FDF does anchor keep their points. */
+void UI_PlacePopupParts(frameDef_t *popup, float menu_height) {
+    frameDef_t *title, *arrow, *menu, *title_text;
+    float inset, arrow_width;
+    if (!popup) return;
+    inset = popup->Popup.ButtonInset;
+    title = UI_FindChildFrame(popup, popup->Popup.TitleFrame);
+    arrow = UI_FindChildFrame(popup, popup->Popup.ArrowFrame);
+    menu = UI_PopupMenuFrame(popup);
+    arrow_width = arrow && arrow->Width > 0.0f ? arrow->Width : 0.011f;
+    if (title && !title->AnyPointsSet) {
+        UI_SetSize(title, MAX(0.0f, popup->Width - arrow_width - inset * 2.0f), popup->Height);
+        UI_SetPoint(title, FRAMEPOINT_LEFT, popup, FRAMEPOINT_LEFT, inset, 0.0f);
+    }
+    if (title && (title_text = UI_PopupTitleTextFrame(popup))) {
+        title_text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
+        title_text->Font.Justification.Offset.x = 0.0f;
+        if (title_text != title) title_text->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+        /* Like any ButtonText, the title text fills its button and, without a FrameFont of its own, uses the
+         * button's (EscMenuPopupMenuTitleTextTemplate has none). */
+        if (title_text != title && !title_text->AnyPointsSet) UI_SetAllPoints(title_text);
+        if (title_text != title && !title_text->Font.Index) {
+            title_text->Font.Index = title->Font.Index;
+            title_text->Font.Size = title->Font.Size;
+        }
+    }
+    if (arrow && !arrow->AnyPointsSet) UI_SetPoint(arrow, FRAMEPOINT_RIGHT, popup, FRAMEPOINT_RIGHT, -inset, 0.0f);
+    if (!menu) return;
+    if (menu_height > 0.0f) UI_SetSize(menu, popup->Width, menu_height);
+    if (!menu->AnyPointsSet) {
+        UI_SetPoint(menu, FRAMEPOINT_TOPLEFT, popup, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
+        UI_SetPoint(menu, FRAMEPOINT_TOPRIGHT, popup, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    }
 }
 
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value) {

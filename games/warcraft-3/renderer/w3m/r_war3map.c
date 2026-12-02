@@ -921,20 +921,24 @@ float R_W3TerrainHeightAtPoint(float x, float y) {
     return LerpNumber(h0, h1, ty) + R_W3TerrainOffsetAtPoint(x, y);
 }
 
-void _W3M_DrawTerrainShadows(void) {
-    if (!tr.world || !tr.texture[TEX_TERRAIN_SHADOW] || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) {
-        return;
-    }
+/* war3map.shd: the World Editor's baked doodad and cliff shadows, one byte per 32-unit texel over the whole
+ * map (R_FileReadShadowMap halves it into alpha, the opacity of unit shadow textures). Classic mode darkens
+ * ground and cliffs by it in the terrain shader, reading unit 1 at the fog-of-war coordinates: no geometry,
+ * where clipping it as a splat cost 0.35 ms a frame over a wide view. Real-time mode replaces it. */
+static bool _W3M_BeginBakedShadows(void) {
+    if (!tr.texture[TEX_TERRAIN_SHADOW] || tr.render_phase != RENDER_PHASE_SOLID ||
+        R_ShadowMode() != SHADOWS_CLASSIC) return false;
+    R_BindTexture(tr.texture[TEX_TERRAIN_SHADOW], 1);
+    tr.shader_default.state.shadowMode = BZ_SHADOW_BAKED;
+    return true;
+}
 
-    vec2_t size = GetWar3MapSize(tr.world);
-    vec2_t mins = tr.world->center;
-    vec2_t maxs = {
-        .x = tr.world->center.x + size.x,
-        .y = tr.world->center.y + size.y,
-    };
-    color32_t shadowColor = {0, 0, 0, 255};
-
-    R_RenderRectSplat(&mins, &maxs, tr.texture[TEX_TERRAIN_SHADOW], R_SPLAT_SHADER(&tr.shader_shadowSplat), shadowColor);
+/* Real-time shadows' terrain casters: the cliff meshes, which also hold war3map.shd's largest baked shadows.
+ * Ground tiles only receive; their gentle slopes would mostly shadow themselves. */
+void _W3M_DrawShadowCasters(void) {
+    if (!tr.world || (tr.viewDef.rdflags & RDF_NOWORLDMODEL)) return;
+    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
+        R_DrawTerrainSegment(segment, 1 << MAPLAYERTYPE_CLIFF);
 }
 
 /* Copy the server-authored scene fog into the terrain shader before each pass. */
@@ -957,6 +961,7 @@ void _W3M_DrawWorld(void) {
     R_Call(glDepthMask, GL_TRUE);
     R_Call(glDepthFunc, GL_LEQUAL);
     _W3M_SetSceneFog();
+    bool const baked = _W3M_BeginBakedShadows();
 
     {
         modelLighting_t lighting;
@@ -991,6 +996,8 @@ void _W3M_DrawWorld(void) {
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
         R_DrawTerrainSegment(segment, (1 << MAPLAYERTYPE_CLIFF));
     }
+    /* Splats, ubersplats and water share this program but lie on top of the shadowed terrain. */
+    if (baked) tr.shader_default.state.shadowMode = BZ_SHADOW_NONE;
     R_W3DrawShoreWaves();
 }
 

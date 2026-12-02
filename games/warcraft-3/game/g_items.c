@@ -169,14 +169,12 @@ void SP_SpawnItem(edict_t *self) {
         self->s.scale = scale;
     }
     self->s.radius = self->data.ItemData->selectionSize;
-#ifndef USE_SHADOWMAPS
     self->s.shadow = G_LoadShadowTexture(Stb_IniCacheFind(&game.config.misc, "Misc", "ItemShadowFile"), false);
     self->s.shadow_rect = ShadowPackRect(
         G_MiscVectorValue("ItemShadowOffset", 0),
         G_MiscVectorValue("ItemShadowOffset", 1),
         G_MiscVectorValue("ItemShadowSize", 0),
         G_MiscVectorValue("ItemShadowSize", 1));
-#endif
     self->movetype = MOVETYPE_NONE;
     self->targtype = TARG_ITEM;
     rec = G_AddItem(self);

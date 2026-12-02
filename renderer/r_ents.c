@@ -216,9 +216,12 @@ void R_DrawEntities(void) {
         initialized = false;
     }
 
-    bool shad = R_CvarEnabled("r_unit_shadows", "1");
+    /* Classic draws each entity's shadow texture; real-time casts every model into the depth map instead.
+     * Both at once gave every object two shadows pointing different ways (see model-shader.md). */
+    shadowMode_t const shadows = R_ShadowMode();
+    bool shad = shadows != SHADOWS_OFF;
 
-    R_DrawEntityShadows(shad);
+    if (tr.render_phase == RENDER_PHASE_SOLID) R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
 
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities+i;
@@ -341,7 +344,6 @@ static void R_RenderUberSplat(renderEntity_t const *entity, vec2_t const *origin
 }
 
 static void R_DrawEntityShadow(renderEntity_t const *entity, vec2_t const *origin, bool shad) {
-#ifndef USE_SHADOWMAPS
     texture_t const *shadow = entity->shadow;
     box3_t bounds;
 
@@ -372,10 +374,8 @@ static void R_DrawEntityShadow(renderEntity_t const *entity, vec2_t const *origi
         }
     }
     R_AddRectSplat(&mins, &maxs, shadow, shadowColor);
-#endif
 }
 
-#ifndef USE_SHADOWMAPS
 /* One shadow to draw: its texture is the sort key, the scene slot keeps the order inside a texture. */
 typedef struct { uintptr_t texture; uint32_t slot; } shadowOrder_t;
 
@@ -384,7 +384,6 @@ static int R_CompareShadowOrder(void const *a, void const *b) {
     if (lhs->texture != rhs->texture) return lhs->texture < rhs->texture ? -1 : 1;
     return lhs->slot < rhs->slot ? -1 : lhs->slot > rhs->slot;
 }
-#endif
 
 /* Unit shadows are ground decals that share one shader and differ only by
  * texture and rect.  Drawing each in isolation re-uploaded the vertex buffer
@@ -397,7 +396,6 @@ static int R_CompareShadowOrder(void const *a, void const *b) {
  * constant colour and alpha (dst * (1 - a)), so overlapping shadows give the
  * same image in any order. */
 static void R_DrawEntityShadows(bool shad) {
-#ifndef USE_SHADOWMAPS
     static shadowOrder_t order[MAX_GAME_ENTITIES];
     uint32_t count = 0;
     if (!shad) return;
@@ -415,7 +413,6 @@ static void R_DrawEntityShadows(bool shad) {
         R_DrawEntityShadow(ent, (vec2_t const *)&ent->origin, shad);
     }
     R_EndSplatBatch();
-#endif
 }
 
 static void R_RenderSelectedCircle(renderEntity_t const *entity, vec2_t const *origin, bool supported_pass) {
@@ -517,13 +514,12 @@ void R_DrawEntity(renderEntity_t const *entity, bool shad) {
     if ((entity->flags & RF_HIDDEN) || !entity->model)
         return;
 
-#ifdef USE_SHADOWMAPS
+    /* The depth pass draws casters only: no ubersplat, selection or indicator. */
     if (tr.render_phase == RENDER_PHASE_LIGHTS) {
         if (shad && !(entity->flags & RF_NO_SHADOW))
             R_RenderModel(entity);
         return;
     }
-#endif
 
     R_RenderUberSplat(entity, (vec2_t const *)&entity->origin);
     R_RenderModel(entity);

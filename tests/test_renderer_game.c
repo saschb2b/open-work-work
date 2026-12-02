@@ -32,6 +32,7 @@
  * or flat geometry, without needing a GL context. */
 #define R_GetEntityMatrix R_TestEntityMatrixFromEnts
 #include "../renderer/r_ents.c"
+#include "../renderer/r_shadow.c"
 #undef R_GetEntityMatrix
 #undef R_BeginSplatBatch
 #undef R_AddRectSplat
@@ -418,7 +419,6 @@ void R_TestEventAddRectSplat(vec2_t const *mins, vec2_t const *maxs,
     test_splat_color = color;
 }
 
-#ifndef USE_SHADOWMAPS
 TEST(renderer_game, shadow_footprint_keeps_source_texel_scale_pivot_and_explicit_rect) {
     struct render_globals saved = tr;
     war3map_t map = {0};
@@ -442,7 +442,6 @@ TEST(renderer_game, shadow_footprint_keeps_source_texel_scale_pivot_and_explicit
         -test_splat_uv_mins.x / (test_splat_uv_maxs.x-test_splat_uv_mins.x)), 987, 0.001f);
     tr = saved;
 }
-#endif
 
 static texture_t const *test_splat_last_texture;
 static uint32_t test_splat_texture_changes;
@@ -1726,7 +1725,6 @@ TEST(renderer_game, wc3_entity_bounds_share_the_exact_culling_matrix) {
     T_ASSERT(!R_GetEntityBoundsAndMatrix(&entity, &bounds, &matrix));
 }
 
-#ifndef USE_SHADOWMAPS
 /* A mixed crowd's shadows alternate textures in scene order; drawn grouped, each texture is one run. */
 TEST(renderer_game, entity_shadows_draw_grouped_by_texture) {
     struct render_globals saved = tr;
@@ -1745,7 +1743,91 @@ TEST(renderer_game, entity_shadows_draw_grouped_by_texture) {
     T_EQ(test_splat_texture_changes, 2u);
     tr = saved;
 }
-#endif
+
+static cstring_t test_shadow_cvar_value = "1";
+static cstring_t test_shadow_cvar(cstring_t name, cstring_t fallback) {
+    return !strcmp(name, "r_unit_shadows") ? test_shadow_cvar_value : fallback;
+}
+
+/* r_unit_shadows is archived and hand-editable: anything but the three popup rows means the default look. */
+TEST(renderer_shadow, mode_reads_the_three_rows_and_defaults_to_classic) {
+    __typeof__(ri.CvarString) saved = ri.CvarString;
+    static struct { cstring_t value; shadowMode_t mode; } const cases[] = {
+        { "0", SHADOWS_OFF }, { "1", SHADOWS_CLASSIC }, { "2", SHADOWS_REALTIME },
+        { "3", SHADOWS_CLASSIC }, { "-1", SHADOWS_CLASSIC }, { "", SHADOWS_OFF },
+    };
+    ri.CvarString = test_shadow_cvar;
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        test_shadow_cvar_value = cases[i].value;
+        T_EQ(R_ShadowMode(), cases[i].mode);
+    }
+    ri.CvarString = saved;
+    test_shadow_cvar_value = "1";
+}
+
+/* Classic draws every entity's shadow texture; real-time casts the models instead, so the colour pass draws
+ * none of the textures (two shadows per object otherwise), and Off draws neither. */
+TEST(renderer_shadow, classic_textures_only_in_classic_mode) {
+    struct render_globals saved = tr;
+    __typeof__(ri.CvarString) saved_cvar = ri.CvarString;
+    war3map_t map = {0};
+    texture_t blob = { .width = 4, .height = 4 };
+    model_t model = { .modeltype = 0 }; /* not MDX: R_RenderModel returns at once */
+    renderEntity_t entities[3];
+    static struct { cstring_t value; uint32_t splats; } const cases[] = { { "1", 3 }, { "2", 0 }, { "0", 0 } };
+    FOR_LOOP(i, 3) entities[i] = (renderEntity_t){ .model = &model, .shadow = &blob,
+                                                   .origin = { 100.0f * (float)i, 0, 0 } };
+    tr.world = &map; tr.viewDef.rdflags = RDF_NOFRUSTUMCULL;
+    tr.viewDef.entities = entities; tr.viewDef.num_entities = 3;
+    tr.render_phase = RENDER_PHASE_SOLID;
+    ri.CvarString = test_shadow_cvar;
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        test_shadow_cvar_value = cases[i].value;
+        test_splat_count = 0;
+        R_DrawEntities();
+        T_EQ(test_splat_count, cases[i].splats);
+    }
+    /* The depth pass never draws shadow textures either. */
+    test_shadow_cvar_value = "1";
+    tr.render_phase = RENDER_PHASE_LIGHTS;
+    test_splat_count = 0;
+    R_DrawEntities();
+    T_EQ(test_splat_count, 0u);
+    ri.CvarString = saved_cvar;
+    tr = saved;
+}
+
+/* The light's ortho box covers the ground the camera sees, plus casters up to SHADOW_CASTER_REACH toward the
+ * light; panning by less than a texel keeps the extent and moves the box by whole texels only. */
+TEST(renderer_shadow, light_box_covers_the_visible_ground_and_snaps_to_texels) {
+    viewDef_t view = { .target = { 1000, -500, 0 } };
+    mat4_t proj, look, fitted, moved;
+    vec3_t const eye = { 1000, -2200, 1700 }, dir = { 0, 1700, -1700 }, up = { 0, 0, 1 };
+    vec3_t to_light = { 0.4f, 0.3f, 0.866f };
+    vec3_t quad[4];
+    Vector3_normalize(&to_light);
+    Matrix4_perspective(&proj, 70.0f, 16.0f / 9.0f, 100.0f, 5000.0f);
+    Matrix4_lookAt(&look, &eye, &dir, &up);
+    Matrix4_multiply(&proj, &look, &view.viewProjectionMatrix);
+    R_FitShadowMatrix(&view, &to_light, &fitted);
+    R_ViewGroundQuad(&view, 0.0f, quad);
+    FOR_LOOP(i, 4) {
+        vec3_t const ground = Matrix4_multiply_vector3(&fitted, &quad[i]);
+        vec3_t const above = { quad[i].x, quad[i].y, quad[i].z + 900.0f };
+        vec3_t const caster = Matrix4_multiply_vector3(&fitted, &above);
+        T_ASSERT(fabsf(ground.x) <= 1.0f && fabsf(ground.y) <= 1.0f && fabsf(ground.z) <= 1.0f);
+        T_ASSERT(fabsf(caster.z) <= 1.0f); /* a 900-unit tower over the far corner still writes depth */
+        T_ASSERT(caster.z < ground.z); /* nearer the light */
+    }
+    view.target.x += 1.0f; /* a one-unit pan */
+    Matrix4_translate(&view.viewProjectionMatrix, &(vec3_t){ -1.0f, 0, 0 });
+    R_FitShadowMatrix(&view, &to_light, &moved);
+    T_FEQ(moved.v[0], fitted.v[0], 1e-6f); /* same extent: same texel size */
+    T_FEQ(moved.v[5], fitted.v[5], 1e-6f);
+    float const texel = 2.0f / SHADOW_TEXSIZE; /* in clip units */
+    float const shift = (moved.v[12] - fitted.v[12]) / texel;
+    T_FEQ(shift, roundf(shift), 0.01f);
+}
 
 /* Retail team-colour images are solid: their contacts draw as white quads of that colour, so every
  * player's contacts share one batch. A patterned image keeps its texture. */

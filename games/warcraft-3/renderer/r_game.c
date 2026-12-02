@@ -16,7 +16,7 @@
 
 void _W3M_RegisterMap(cstring_t mapFileName);
 void _W3M_DrawWorld(void);
-void _W3M_DrawTerrainShadows(void);
+void _W3M_DrawShadowCasters(void);
 void _W3M_DrawAlphaSurfaces(void);
 bool _W3M_TraceLocation(viewDef_t const *viewdef, float x, float y, vec3_t *output);
 
@@ -1534,12 +1534,19 @@ static void R_W3GetViewEntityMatrix(renderEntity_t const *entity, mat4_t *matrix
 }
 
 void R_DrawWorld(void) {
-    if (tr.render_phase == RENDER_PHASE_SOLID) {
+    /* The view's first pass opens its pose, instance and matrix caches: the shadow pass when real-time shadows
+     * draw one (its poses are reused by the colour pass), else the solid pass. Solid visibility is the camera's
+     * own and always starts with the solid pass. Of the terrain, only cliffs cast. */
+    if (tr.render_phase == RENDER_PHASE_LIGHTS || (tr.render_phase == RENDER_PHASE_SOLID && !tr.shadow_ready)) {
         MDLX_ViewPoseBegin();
         MDLX_InstanceBegin();
         R_W3ViewMatricesBegin();
-        R_SolidVisibilityBegin();
     }
+    if (tr.render_phase == RENDER_PHASE_LIGHTS) {
+        _W3M_DrawShadowCasters();
+        return;
+    }
+    if (tr.render_phase == RENDER_PHASE_SOLID) R_SolidVisibilityBegin();
     _W3M_DrawWorld();
     /* HUD models and cursors render in their own no-world views. Keep the
      * terrain update above, but do not replay world decals or child effects
@@ -1556,10 +1563,6 @@ void R_FinishEntities(void) {
 
 void R_DrawEntityCameraEventSpawns(model_t const *source_model, uintptr_t source_instance_id) {
     R_W3DrawEventSpawns(true, source_model, source_instance_id);
-}
-
-void R_DrawTerrainShadows(void) {
-    _W3M_DrawTerrainShadows();
 }
 
 /* The parent model's alpha contribution is not the whole draw: attached
@@ -2562,7 +2565,6 @@ mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose) {
     return &wc3_model_basis;
 }
 
-#ifndef USE_SHADOWMAPS
 bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t const *footprint) {
     texture_t const *texture = entity->shadow;
     (void)origin;
@@ -2580,7 +2582,6 @@ bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t c
         .texture = texture, .shader = R_W3ShadowShader(texture), .color = {0,0,0,128} });
     return true;
 }
-#endif
 
 float R_SelectionRadius(renderEntity_t const *entity) {
     return entity->radius;

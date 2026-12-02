@@ -6,6 +6,15 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Real-time shadows, as an option.** Options → Video → Unit Shadows now offers Off, Classic and Real-time in the
+  game's own menu. Classic stays the default and is the original look: each unit, building, tree and item draws its
+  shadow texture, and the map's baked shadows of doodads and cliffs now show too (they were loaded but never drawn).
+  Real-time casts every model and cliff from the day/night sun, so shadows follow the time of day and fall over
+  units and buildings; it replaces the shadow textures instead of adding to them.
+  With 2,000 units on a laptop's integrated graphics it draws 171 frames a second, against 163 with classic
+  shadows: the crowd's shadow textures go away. It doubles the graphics chip's work, so it costs frames where that
+  chip is the limit.
+  `r_unit_shadows` holds the choice (`0` off, `1` classic, `2` real-time).
 - **Protected custom maps open.** Map makers scramble their maps with protectors that Warcraft III does not mind,
   and Open Work Work refused them. Castle Fight v1.14b from epicwar.com is one: it now shows its name, players,
   description and preview in the map list, and plays. Such maps are now read the way Warcraft III reads them: the

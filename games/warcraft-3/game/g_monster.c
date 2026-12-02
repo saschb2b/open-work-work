@@ -286,7 +286,6 @@ static void M_SetUnitShadow(edict_t *self) {
         return;
     }
 
-#ifndef USE_SHADOWMAPS
     self->s.shadow = shadow;
     float shadow_x = ui->shadowCenterX;
     float shadow_y = ui->shadowCenterY;
@@ -300,7 +299,6 @@ static void M_SetUnitShadow(edict_t *self) {
         shadow_h = size;
     }
     self->s.shadow_rect = ShadowPackRect(shadow_x, shadow_y, shadow_w, shadow_h);
-#endif
 }
 
 static void M_SetBuildingShadow(edict_t *self) {
@@ -314,10 +312,8 @@ static void M_SetBuildingShadow(edict_t *self) {
         return;
     }
 
-#ifndef USE_SHADOWMAPS
     self->s.shadow = shadow;
     self->s.shadow_rect = 0;
-#endif
 }
 
 int g_treeFallSounds[3]; uint8_t g_numTreeFallSounds;

@@ -246,7 +246,14 @@ void UI_AlliesToggleVictory(edict_t *ent);
 void UI_AlliesAccept(edict_t *ent);
 void UI_AlliesCancel(edict_t *ent);
 void UI_ShowMainMenu(edict_t *ent);
-void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, bool sound_page);
+/* In-game Options pages: the category list, then the pages it opens. */
+typedef enum {
+    MENU_OPTIONS_CATEGORIES,
+    MENU_OPTIONS_VIDEO,
+    MENU_OPTIONS_SOUND,
+} menuOptionsPanel_t;
+void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
+void UI_ShowGameMenuOptionsVideo(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);
 void UI_ShowGameMenuEndGame(edict_t *ent);
 void UI_ShowGameMenuConfirmExit(edict_t *ent);

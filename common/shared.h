@@ -549,10 +549,12 @@ _Static_assert(LAYER_CLIENT_MESSAGE < MAX_LAYOUT_LAYERS, "every UILAYOUTLAYER ne
 #define UI_WINDOW_DISCONNECT_ACTION "disconnect_game" // client action; leaves the current server/map and returns to the front-end
 #define UI_WINDOW_QUIT_ACTION "quit_application" // client action; exits the application after an explicit local click
 /* Server-authored controls name the client cvar they edit: "<prefix><cvar>". Checkbox rows store 0/1, slider
- * rows store the normalized 0..1 frame value. The client never interprets which setting a cvar controls.
+ * rows store the normalized 0..1 frame value, popup menus store the chosen row's index (their FT_MENU child
+ * lists the rows). The client never interprets which setting a cvar controls.
  * Transaction forms also forward their suffix command; Cancel restores every cvar edited since Begin. */
 #define UI_WINDOW_CVAR_CHECKBOX_PREFIX "local_cvar_checkbox "
 #define UI_WINDOW_CVAR_SLIDER_PREFIX "local_cvar_slider "
+#define UI_WINDOW_CVAR_POPUP_PREFIX "local_cvar_popup "
 #define UI_WINDOW_CVAR_TX_BEGIN_COMMAND_PREFIX "local_cvar_begin_command "
 #define UI_WINDOW_CVAR_TX_ACCEPT_COMMAND_PREFIX "local_cvar_accept_command "
 #define UI_WINDOW_CVAR_TX_CANCEL_COMMAND_PREFIX "local_cvar_cancel_command "
@@ -786,10 +788,8 @@ typedef struct entityState_s {
     uint16_t pathing_height;  /* authored cursor/building pathing texture height in 32-unit cells */
     uint32_t pathing_preview;  /* low16 ignore entity, bits16..23 prevented predicates, bits24..31 required predicates */
     uint32_t splat;
-#ifndef USE_SHADOWMAPS
     uint32_t shadow;
     uint32_t shadow_rect;
-#endif
 } entityState_t;
 
 _Static_assert(MAX_CLIENTS     <= 256,  "entityState_t.player is uint8_t — bump to uint16_t if MAX_CLIENTS exceeds 255");

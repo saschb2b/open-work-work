@@ -248,6 +248,7 @@ const shader_desc_t sd_default = {
         UNIFORM(fogColor,       UT_FLOAT_VEC3, PRECISION_LOW),
         UNIFORM(fogParams,      UT_FLOAT_VEC2, PRECISION_LOW),
         UNIFORM(baseColor,      UT_FLOAT_VEC4, PRECISION_LOW),
+        UNIFORM(shadowMode,     UT_INT,        PRECISION_LOW),
     },
     .Attributes = {
         ATTRIB(position, attrib_position, UT_FLOAT_VEC3),
@@ -304,9 +305,7 @@ const shader_desc_t sd_default = {
         "  v_normal = normalize(u_normalMatrix * a_normal);\n"
         "  v_shadowlight = vec3(0.0);\n"
         "  v_lighting = u_lightCount > 0 ? environment_lighting(v_normal, pos.xyz) : vec3(0.0);\n"
-        "#ifdef USE_SHADOWMAPS\n"
         "  v_shadow = u_lightMatrix * pos;\n"
-        "#endif\n"
         "  v_color = a_color;\n"
         "  v_lightDir = -normalize(vec3(u_lightMatrix[0][2], u_lightMatrix[1][2], u_lightMatrix[2][2])) * 1.2;\n"
         "  return u_viewProjection * pos;\n"
@@ -315,21 +314,14 @@ const shader_desc_t sd_default = {
         "float get_light() {\n"
         "  return dot(v_normal, v_lightDir);\n"
         "}\n"
-        "#ifdef USE_SHADOWMAPS\n"
+        BZ_SHADOW_GLSL
         "float get_shadow() {\n"
-        "  float depth = texture(u_shadowmap, vec2(v_shadow.x + 1.0, v_shadow.y + 1.0) * 0.5).r;\n"
-        "  return depth < (v_shadow.z + 0.99) * 0.5 ? 0.0 : 1.0;\n"
+        "  return u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0;\n"
         "}\n"
         "vec3 get_lighting() {\n"
         "  if (u_lightCount > 0) return clamp(v_lighting - v_shadowlight * (1.0 - get_shadow()), vec3(0.0), vec3(1.0));\n"
         "  return vec3(min(1.0, mix(0.35, 1.0, get_shadow() * get_light()) * 1.1));\n"
         "}\n"
-        "#else\n"
-        "vec3 get_lighting() {\n"
-        "  if (u_lightCount > 0) return clamp(v_lighting, vec3(0.0), vec3(1.0));\n"
-        "  return vec3(min(1.0, mix(0.35, 1.0, get_light()) * 1.1));\n"
-        "}\n"
-        "#endif\n"
         "#ifdef USE_FOGOFWAR\n"
         "float get_fogofwar() {\n"
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
@@ -342,17 +334,17 @@ const shader_desc_t sd_default = {
         "#else\n"
         "  col.rgb *= get_lighting();\n"
         "#endif\n"
+        /* Baked map texels cover the whole map like the fog-of-war texture; their alpha is the shadow's opacity. */
+        "  if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;\n"
         BZ_SCENE_FOG_GLSL
         "  return col;\n"
         "}\n",
 };
 #undef SHADER_TYPE
 
-#define R_GLSL_STR(x) #x
-#define R_GLSL_INT(x) R_GLSL_STR(x) /* expands a C integer macro into GLSL source text */
 
 /* --- model: shared skinned shader for MDX, compiled twice -----------------
- * (normal + BZ_USE_INSTANCING).  USE_SHADOWMAPS/USE_FOGOFWAR/BZ_USE_MSAA are
+ * (normal + BZ_USE_INSTANCING).  USE_FOGOFWAR/BZ_USE_MSAA are
  * injected as GLSL defines from the matching C preprocessor macros. The
  * instanced variant reads each instance's matrix and bone palette from a float
  * texture (u_instances): GL 3.1 and GLES 3.0 have no texture buffers on both,
@@ -383,6 +375,7 @@ const shader_desc_t sd_model = {
         UNIFORM(fogEnable,                 UT_BOOL,       PRECISION_LOW),
         UNIFORM(fogColor,                  UT_FLOAT_VEC3, PRECISION_LOW),
         UNIFORM(fogParams,                 UT_FLOAT_VEC2, PRECISION_LOW),
+        UNIFORM(shadowMode,                UT_INT,        PRECISION_LOW),
         /* Instanced variant only: float32 matrices need a highp sampler on GLES (the prologue's default is lowp). */
         UNIFORM(instances,                 UT_SAMPLER_2D, PRECISION_HIGH),
         UNIFORM(instanceBase,              UT_INT,        PRECISION_HIGH),
@@ -425,17 +418,13 @@ const shader_desc_t sd_model = {
         "vec3 vertex_lighting(vec3 normal, vec3 worldPos) {\n"
         "  vec3 n = normalize(normal);\n"
         "  vec3 lighting = vec3(0.0);\n"
-        "#ifdef USE_SHADOWMAPS\n"
         "  v_shadowlight = vec3(0.0);\n"
-        "#endif\n"
         "  for (int i = 0; i < 8; ++i) {\n"
         "    if (i >= u_lightCount) break;\n"
         "    vec3 contribution = apply_light(u_lights[i], n, worldPos);\n"
         "    lighting += contribution;\n"
-        "#ifdef USE_SHADOWMAPS\n"
         "    if (i == 0 && int(u_lights[i][0].w + 0.5) == MODEL_LIGHT_DIRECT)\n"
         "      v_shadowlight = contribution - u_lights[i][3].rgb * u_lights[i][3].a;\n"
-        "#endif\n"
         "  }\n"
         "  return lighting;\n"
         "}\n"
@@ -480,9 +469,7 @@ const shader_desc_t sd_model = {
         "  v_texcoord = a_texcoord;\n"
         "  v_texcoord2 = (u_textureMatrix * worldPos4).xy;\n"
         "  v_lighting = vertex_lighting(normalize(normalMatrix * normal.xyz), worldPos4.xyz);\n"
-        "#ifdef USE_SHADOWMAPS\n"
         "  v_shadow = u_lightMatrix * worldPos4;\n"
-        "#endif\n"
         "  return u_viewProjection * worldPos4;\n"
         "#else\n"
         "  for (int i = 0; i < 4; ++i) {\n"
@@ -497,9 +484,7 @@ const shader_desc_t sd_model = {
         "  vec3 worldNormal = normalize(u_normalMatrix * normal.xyz);\n"
         "  vec3 worldPos = (u_model * position).xyz;\n"
         "  v_lighting = vertex_lighting(worldNormal, worldPos);\n"
-        "#ifdef USE_SHADOWMAPS\n"
         "  v_shadow = u_lightMatrix * u_model * position;\n"
-        "#endif\n"
         "  return u_viewProjection * u_model * position;\n"
         "#endif\n"
         "}\n",
@@ -509,20 +494,22 @@ const shader_desc_t sd_model = {
         "  return texture(u_fogOfWar, v_texcoord2).r;\n"
         "}\n"
         "#endif\n"
-        "#ifdef USE_SHADOWMAPS\n"
         BZ_SHADOW_GLSL
-        "#endif\n"
         "vec4 frag() {\n"
         "  vec2 uv = (u_uvMatrix * vec3(v_texcoord, 1.0)).xy;\n"
         "  vec4 col = texture(u_texture, uv);\n"
         "  col *= u_geosetColor;\n"
         "  col *= u_layerAlpha;\n"
         "  col *= v_color;\n"
+        /* The depth pass needs the cutout only: MSAA's alpha-to-coverage has no samples in a depth map. */
+        "  if (u_shadowMode == SHADOW_CAST) {\n"
+        "    if (u_alphaKey && col.a < u_alphaCutoff) discard;\n"
+        "    return col;\n"
+        "  }\n"
         "  if (!u_unshaded) {\n"
         "    vec3 light = v_lighting;\n"
-        "#ifdef USE_SHADOWMAPS\n"
-        "    light -= v_shadowlight * (1.0 - shadow_visibility(u_shadowmap, v_shadow));\n"
-        "#endif\n"
+        "    if (u_shadowMode == SHADOW_RECEIVE)\n"
+        "      light -= v_shadowlight * (1.0 - shadow_visibility(u_shadowmap, v_shadow));\n"
         "    light = min(light, vec3(1.0));\n"
         "    col.rgb *= light;\n"
         "  }\n"
@@ -555,9 +542,6 @@ cstring_t R_ShaderDefines(bool instancing) {
     shader_defines_buf[0] = '\0';
     if (instancing)
         n += snprintf(shader_defines_buf + n, sizeof(shader_defines_buf) - n, "#define BZ_USE_INSTANCING 1\n");
-#ifdef USE_SHADOWMAPS
-    n += snprintf(shader_defines_buf + n, sizeof(shader_defines_buf) - n, "#define USE_SHADOWMAPS 1\n");
-#endif
 #ifdef USE_FOGOFWAR
     n += snprintf(shader_defines_buf + n, sizeof(shader_defines_buf) - n, "#define USE_FOGOFWAR 1\n");
 #endif

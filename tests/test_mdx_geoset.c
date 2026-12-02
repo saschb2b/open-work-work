@@ -254,6 +254,40 @@ TEST(mdx_instance, crowd_draws_one_batch_per_layer_and_texture) {
     MDLX_InstanceShutdown();
 }
 
+/* Real-time shadows: the depth pass is the view's first, so it writes each pose and casts the opaque and
+ * alpha-key layers in batches; the colour pass draws from the same poses, and the blended overlay casts nothing. */
+TEST(mdx_instance, shadow_pass_writes_the_poses_the_colour_pass_reuses) {
+    static testCrowdModel_t t;
+    static renderEntity_t entities[3];
+    ri.MemAlloc = test_mem_alloc; ri.MemFree = test_mem_free;
+    test_crowd_model(&t);
+    FOR_LOOP(i, 3) entities[i] = (renderEntity_t){ .model = &t.handle, .origin = { 100.0f * (float)i, 0, 0 },
+                                                   .frame = 500, .oldframe = 500 };
+    tr.viewDef = (viewDef_t){ .entities = entities, .num_entities = 3, .time = 1000 };
+    MDLX_InstanceBegin();
+    inst.max_rows = 4;
+    MDLX_InstanceBegin();
+    test_sample_count = test_pose_binds = 0;
+
+    tr.render_phase = RENDER_PHASE_LIGHTS;
+    FOR_LOOP(i, 3) T_ASSERT(test_crowd_submit(&entities[i], &t.model));
+    T_EQ(test_pose_binds, 1u);
+    T_EQ(MDLX_InstanceStats().records, 6u); /* team colour and alpha key; the blended geoset casts nothing */
+    draw_count = instanced_draw_calls = 0;
+    MDLX_InstanceFlush();
+    T_EQ(instanced_draw_calls, 2u); /* one team: team-colour layer and alpha-key layer */
+    T_EQ(drawn_instances[0] + drawn_instances[1], 6u);
+
+    tr.render_phase = RENDER_PHASE_SOLID;
+    FOR_LOOP(i, 3) T_ASSERT(test_crowd_submit(&entities[i], &t.model));
+    T_EQ(test_pose_binds, 1u); /* no second evaluation */
+    T_EQ(MDLX_InstanceStats().reused, 3u);
+    MDLX_InstanceFlush();
+    MDLX_InstanceEnd();
+    MDLX_InstanceShutdown();
+    tr.render_phase = RENDER_PHASE_SOLID;
+}
+
 /* Translucent instances, fog-exempt units, draw-local copies, ineligible models and a closed view keep
  * the single-draw path; a full instance texture refuses further units instead of dropping them. */
 TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
@@ -284,9 +318,6 @@ TEST(mdx_instance, ineligible_entities_and_a_full_texture_draw_one_by_one) {
     t.model.instanced = false;
     T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
     t.model.instanced = true;
-    tr.render_phase = RENDER_PHASE_LIGHTS;
-    T_ASSERT(!test_crowd_submit(&entities[1], &t.model));
-    tr.render_phase = RENDER_PHASE_SOLID;
 
     t.model.palette_size = 4 * BZ_INSTANCE_ROW_TEXELS; /* larger than the whole texture */
     T_ASSERT(!test_crowd_submit(&entities[1], &t.model));

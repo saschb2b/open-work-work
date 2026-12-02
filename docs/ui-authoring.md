@@ -123,6 +123,12 @@ carries frame numbers, not names, so it is not covered. Both need the menu to be
 once when the menu library registers its commands. It is deliberately not a cvar: the command buffer can be fed from other
 sources than the local console, and a cvar can be set from it. `uidump` is read-only and always registered.
 
+In-game windows (`svc_window`) carry frame numbers, not names, so `click` cannot reach them. With the same
+`OWW_UI_TEST=1`, the client registers `click_at <x> <y>`: a move, left press and release at window pixels, pushed as SDL
+events through the normal input path. Read the pixel from a screenshot of the same window size. Open a window the way a
+player does (`cmd menu`, then `cmd wc3_menu_options`, then the page): opening a page directly leaves the Esc menu's root
+frame unsized, and the window then takes no clicks.
+
 ### Output format
 
 ```text

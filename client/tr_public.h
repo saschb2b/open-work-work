@@ -160,10 +160,8 @@ typedef struct {
     float ground_offset; /* current altitude above an authored ground/support surface */
     float ground_snapshot_z; /* authoritative current snapshot Z, before client interpolation */
     bool ground_snapshot_valid;
-#ifndef USE_SHADOWMAPS
     texture_t const *shadow;
     rect_t shadow_rect;
-#endif
     color32_t tint;  /* optional per-instance model RGBA */
     bool tint_valid; /* distinguishes explicit alpha 0 from an unset tint */
     color32_t indicator; /* optional transient entity ground-ring RGBA; alpha 0 = none */

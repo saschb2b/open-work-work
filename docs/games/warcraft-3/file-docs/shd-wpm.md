@@ -13,6 +13,10 @@ Each byte controls one **1/16-tile** cell (tiles are subdivided 4×4):
 | `0x00` | No shadow |
 | `0xFF` | Shadow |
 
+Rows run south to north like the other map grids (row 0 is the bottom edge). The World Editor bakes doodad and cliff
+shadows into it for one fixed sun (they fall north-east). The game draws it at half opacity in Classic shadows only; see
+[map renderer](../architecture/map-renderer.md#shadows).
+
 ---
 
 # war3mapPath.tga — Image Path File (old, ≤ patch 1.21)

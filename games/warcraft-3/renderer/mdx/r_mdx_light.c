@@ -149,15 +149,19 @@ static int MDLX_CollectModelLights(mdxModel_t const *model,
     return MIN(count, maxLights);
 }
 
+/* This pass's use of the real-time shadow map: write it, read it, or (portraits, UI, classic) ignore it. */
+int MDLX_ShadowMode(void) {
+    if (tr.render_phase == RENDER_PHASE_LIGHTS) return BZ_SHADOW_CAST;
+    return tr.shadow_ready ? BZ_SHADOW_RECEIVE : BZ_SHADOW_NONE;
+}
+
 /* View uniforms shared by every model draw of one pass: camera (or light) projection, fog-of-war texture
  * matrix and scene fog. */
 void MDLX_SetViewState(modelProg_t *shader) {
     GLfloat const *viewProjection =
-#ifdef USE_SHADOWMAPS
-        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v :
-#endif
-        tr.viewDef.viewProjectionMatrix.v;
+        tr.render_phase == RENDER_PHASE_LIGHTS ? tr.viewDef.lightMatrix.v : tr.viewDef.viewProjectionMatrix.v;
     memcpy(&shader->state.viewProjection, viewProjection, sizeof(mat4_t));
+    shader->state.shadowMode = MDLX_ShadowMode();
     shader->state.textureMatrix = tr.viewDef.textureMatrix;
     shader->state.lightMatrix = tr.viewDef.lightMatrix;
     shader->state.fogEnable = tr.viewDef.fogEnable ? 1 : 0;

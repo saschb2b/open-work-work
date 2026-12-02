@@ -234,7 +234,7 @@ All cvars registered in `Cvar_Init()`:
 | `r_texture_quality` | `"2"` | CVAR_ARCHIVE | Texture quality |
 | `r_particles` | `"2"` | CVAR_ARCHIVE | Particle quality |
 | `r_lights` | `"2"` | CVAR_ARCHIVE | Light quality |
-| `r_unit_shadows` | `"1"` | CVAR_ARCHIVE | Unit shadow rendering |
+| `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
 | `r_occlusion` | `"1"` | CVAR_ARCHIVE | Occlusion culling |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |
