@@ -17,6 +17,40 @@ excluded by their lifetime identity. See the retail-backed
 [NightElfX01 flow investigation](nightelfx01-flow.md) for the cinematic cleanup
 failure that exposed mutation during enumeration and its regression tests.
 
+## Group enumerations
+
+The ten `GroupEnumUnits*` natives (`games/warcraft-3/game/api/api_group.h`, one `group_enum` over a `groupEnum_t`
+query) behave as Warcraft III 1.29.2's do. Read from the 1.29.2 Legacy `Warcraft III.exe` (virtual addresses; the
+natives are registered at `0x0049CD20..0x0049CE30` as `push signature; push name; push function; call 0x008CCC80`):
+
+| Natives | Function | Enumerator |
+|---|---|---|
+| `InRange`, `InRangeCounted`, `InRangeOfLoc`, `InRangeOfLocCounted` | `0x498000`, `0x498040`, `0x498080`, `0x4980E0` | range `0x502460` |
+| `InRect`, `InRectCounted` | `0x498140`, `0x4981B0` | rect `0x5024D0` |
+| `OfPlayer` | `0x498220` | every unit, by owner `0x502540` |
+| `OfType`, `OfTypeCounted` | `0x498280`, `0x4982E0` | every unit, by type `0x502580` |
+| `Selected` | `0x498340` | its own walk of the player's selection |
+
+- **The group is replaced.** The four enumerators share setup `0x00503310`, which first calls the member list's
+  clear (vtable slot `+0xC`, `0x4F14F0`, the method `GroupClear` uses), then stores the filter, limit, type and
+  player for the shared per-unit callback `0x005028E0`. `Selected` calls `GroupClear`'s method `0x502350` itself.
+  Before this, every native here appended to what the group held.
+- **`...Counted` limits take no effect.** The callback stops once `limit != 0 && failed >= limit` (unsigned, so -1
+  never stops it), and `failed` grows only when the list's add (`0x4EF7D0`: 0 for null or a unit already present,
+  1 after adding) returns 0 (`test eax,eax; jne` at `0x005029AC`). Right after the clear, an add fails only when the
+  filter itself put the candidate into the same group; only then does a limit act. Blizzard.j and Cheats.j never
+  call a `...Counted` native, and jassdoc reports the limit as not working. Before this, the limit capped the units
+  the filter accepted.
+- **Unresolved arguments leave the group alone.** These natives return before the setup: an invalid group, a null
+  rect (`InRect*`), a null location (`InRangeOfLoc*`), a null player (`OfPlayer`, `Selected`), or a unit name no
+  row has (`OfType*` looks it up with `0x4770C0` before the group). `Selected` clears once its player resolves, so
+  a player with nothing selected gets an empty group.
+- The filter is evaluated with each candidate as `GetFilterUnit()`; a null boolexpr accepts every candidate.
+
+No stock script relied on appending: Blizzard.j enumerates into fresh groups or calls `GroupClear` before reusing
+one (`PauseAllUnitsBJ`, `GetUnitsOfTypeIdAll`). `wc3_group_enum.*` in `games/warcraft-3/game/tests/t_group_enum.c`
+covers all ten natives in both engine shards.
+
 ## Why the registry is dynamic
 
 The original Open Work Work registry used `level.groups[MAX_GROUPS]` with `MAX_GROUPS == 1024`. Reusing `DestroyGroup` holes fixed ordinary temporary-group churn, but real Blizzard campaign JASS can intentionally or accidentally retain more than 1024 group handles.

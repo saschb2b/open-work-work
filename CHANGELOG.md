@@ -29,6 +29,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
   Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
   and a four-letter code is no longer taken for a name.
+- **Triggers that pick units into a group get only the units they found.** Picking units in range, in a region,
+  of a player, of a type or selected into a group that already held units used to keep the old ones too; now the
+  group holds just this pick, as in Warcraft III. The counted forms no longer stop early either: Warcraft III
+  1.29.2 ignores their count, and maps were made with that.
 - **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
   Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
   maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
