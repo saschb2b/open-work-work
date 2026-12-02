@@ -196,29 +196,6 @@ void MemFree(handle_t mem) { Viewer_MemFree(mem); }
 
 void Sys_Quit(void) { exit(0); }
 
-static void Matrix4_fromViewAngles(vec3_t const *target, vec3_t const *angles, float distance, mat4_t *output) {
-    vec3_t const vieworg = Vector3_unm(target);
-    Matrix4_identity(output);
-    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
-    Matrix4_rotate(output, angles, ROTATE_ZYX);
-    Matrix4_translate(output, &vieworg);
-}
-
-static void Matrix4_fromViewQuat(vec3_t const *target, quaternion_t const *quat, float distance, mat4_t *output) {
-    vec3_t const vieworg = Vector3_unm(target);
-    Matrix4_identity(output);
-    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
-    Matrix4_rotateQuat(output, quat);
-    Matrix4_translate(output, &vieworg);
-}
-
-static void Matrix4_getLightMatrix(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output) {
-    mat4_t proj, view;
-    Matrix4_ortho(&proj, -scale, scale, -scale, scale, 100.0, 3500.0);
-    Matrix4_fromViewAngles(target, sunangles, 1000, &view);
-    Matrix4_multiply(&proj, &view, output);
-}
-
 static void MapTool_Pan(float xrel, float yrel) {
     float const scale = camera.target_distance * 0.0025f;
     camera.position.x -= xrel * scale;
@@ -246,7 +223,7 @@ static void BuildMapCamera(refExport_t const *re, viewDef_t *viewdef) {
     Matrix4_perspective(&proj, camera.fov, aspect, 100.0f, 5000.0f);
     Matrix4_fromViewQuat(&target, &quat, camera.target_distance, &view);
     Matrix4_multiply(&proj, &view, &viewdef->viewProjectionMatrix);
-    Matrix4_getLightMatrix(&(vec3_t){ -40, 0, 60 }, &target, radius, &viewdef->lightMatrix);
+    Matrix4_sunLight(&(vec3_t){ -40, 0, 60 }, &target, radius, &viewdef->lightMatrix);
 }
 
 /* The viewer: the map in a window with the orbit camera until Escape or the window closes. */
