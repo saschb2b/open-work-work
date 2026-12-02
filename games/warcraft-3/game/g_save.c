@@ -180,7 +180,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 16: per-unit bounty, level, attribute gains and BlzPauseUnitEx count (native 156). */
 /* Browser version 17: playerScript_t.left, a LAN slot given up (native 157). */
 /* Browser version 18: permanent Hero attribute gains (tomes) in doodadHero_t (native 158). */
-static uint32_t const save_version = 18;
+/* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
+static uint32_t const save_version = 19;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -203,7 +204,8 @@ static uint32_t const save_version = 18;
 /* Version 156 adds per-unit bounty, level and attribute gains to edict_t.runtime and the BlzPauseUnitEx count. */
 /* Version 157 adds playerScript_t.left: a LAN player whose slot was given up is LEFT to GetPlayerSlotState. */
 /* Version 158 adds doodadHero_t.perm_str/agi/intel: tome gains a level-up must keep. */
-static uint32_t const save_version = 158;
+/* Version 159 adds level.exposed: which players a crippled melee player is revealed to (CripplePlayer). */
+static uint32_t const save_version = 159;
 
 #endif
 
@@ -686,6 +688,7 @@ static field_t const level_fields[] = {
     F(level_locals, dialog_buttons, F_STRUCT, MAX_JASS_DIALOG_BUTTONS, jass_dialog_button_fields),
     F(level_locals, leaderboards, F_STRUCT, MAX_LEADERBOARDS, leaderboard_fields),
     F(level_locals, player_leaderboards, F_INT),
+    F(level_locals, exposed, F_INT),
     F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
     F(level_locals, multiboard_suppressed_clients, F_INT),
     F(level_locals, team_resources_collapsed_clients, F_INT),
@@ -3142,6 +3145,22 @@ TEST(wc3_save, lan_player_left_state_round_trips) {
     T_ASSERT(ReadGame(filename));
     T_ASSERT(game.clients[1].jass.left);
     T_ASSERT(!game.clients[2].jass.left);
+}
+
+/* A crippled melee player revealed by CripplePlayer stays revealed to the same enemies after a load. */
+TEST(wc3_save, cripple_exposure_round_trips) {
+    cstring_t filename = Test_TempPath("cripple-exposed.bin");
+    reset_entities();
+    setup_test_world();
+    level.exposed[0] = (1u << 1) | (1u << 3);
+    level.exposed[2] = 1u << 0;
+    T_ASSERT(WriteGame(filename));
+    memset(level.exposed, 0, sizeof(level.exposed));
+    level.exposed[1] = 1u << 2;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(level.exposed[0], (1u << 1) | (1u << 3));
+    T_EQ(level.exposed[1], 0);
+    T_EQ(level.exposed[2], 1u << 0);
 }
 
 TEST(wc3_save, spell_approach_callback_uses_current_roster_identity) {
