@@ -6,6 +6,50 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Large custom maps download in the map browser and travel to LAN players.** The map browser no longer marks maps
+  over 128 MB *too large*: a 177 MB map downloads like any other. In a LAN lobby the host sends such a map to players
+  who lack it, writing it to disk piece by piece instead of holding it in memory. A joiner whose map path has a space,
+  as most maps from the map browser have, now counts as having the map, so the host's Start button comes on.
+- **Melee games no longer threaten to reveal you from the first second.** Every skirmish and LAN game showed a
+  `CRIPPLE_TIMER_HUMAN` countdown and a `CRIPPLE_WARNING_HUMAN` line at the start, although you had a Town Hall.
+  The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
+  Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
+  your enemies see what your units see until you build a new one.
+- **Windows finds Battle.net's Warcraft III (Legacy) by itself.** Battle.net installs it wherever your game library
+  is, such as `D:\Warcraft III (Legacy)`, and the first start used to list only Reforged there and ask you to
+  choose the folder. It now reads where Battle.net put it, on any drive.
+- **One download that starts the game, on Windows and Linux.** On Windows, `Open-Work-Work-Setup.exe` installs
+  without an administrator prompt, puts Open Work Work in the Start menu and on the desktop with an uninstaller in
+  Settings > Apps, and starts it. On Linux and the Steam Deck, `Open-Work-Work-x86_64.AppImage` is one file to start,
+  with everything it needs inside, and replaces itself when you update. The `.zip` and `.tar.gz` stay for copies
+  unpacked from them.
+- **Open Work Work has its own icon and name on Windows.** The taskbar, Alt+Tab, Explorer and Task Manager show the
+  castle emblem and "Open Work Work" instead of a blank window icon and no title.
+- **Map scripts that name a unit type now work as in Warcraft III.** Triggers that create a unit, send a worker to
+  build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
+  Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
+  and a four-letter code is no longer taken for a name.
+- **Triggers that pick units into a group get only the units they found.** Picking units in range, in a region,
+  of a player, of a type or selected into a group that already held units used to keep the old ones too; now the
+  group holds just this pick, as in Warcraft III. The counted forms no longer stop early either: Warcraft III
+  1.29.2 ignores their count, and maps were made with that.
+- **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
+  Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
+  maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
+  every machine (network protocol 30).
+- **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
+  their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
+  started. Saves now keep them; saves from earlier versions no longer load.
+- **Map scripts can pass an `and`/`or` condition to a function again.** A trigger that called a function with a
+  condition such as `u != null and IsUnitEnemy(u, p)` followed by more arguments handed the function the wrong
+  arguments and stopped with a script error, so its action never happened. The function now gets every argument,
+  and the second half of an `and`/`or` is skipped once the first half decides the result, as Warcraft III does.
+- **Triggers can train, upgrade, research and build through orders.** A map's "Issue Train Order" and "Issue
+  Upgrade Order" actions, for one unit or a whole group, and orders such as `"footman"` to a Barracks, `"keep"` to
+  a Town Hall or `"barracks"` to a worker now queue the unit, start the upgrade or research, or send the worker to
+  build; before, they did nothing. Every Warcraft III order now has its real number, so a trigger waiting for a
+  worker's "harvest" or "return resources" order sees it, and a name that is no order no longer passes for one.
+
 ## 0.1.0 (2026-12-02)
 
 The first release. Every player in a LAN game needs this same release; the game offers newer ones itself.

@@ -15,6 +15,76 @@ From PowerShell, `tools/build-windows.ps1` builds the native executable and
 writes a runnable folder to `dist\windows` by default. Override `-MsysRoot`
 and `-PackageDir` when MSYS2 or the package belongs in a different location.
 
+## Fresh machine, as CI builds it
+
+CI and the release use MINGW64 with FFmpeg (movies and music). A fresh Windows 11 may have no `winget` (App
+Installer not yet installed); MSYS2's self-extracting base archive needs nothing else. From PowerShell:
+
+```powershell
+gh release download 2026-11-20 -R msys2/msys2-installer -p 'msys2-base-x86_64-*.sfx.exe*'   # check the .sha256
+.\msys2-base-x86_64-20261120.sfx.exe -y -oC:\                                              # makes C:\msys64
+$env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'
+C:\msys64\usr\bin\bash.exe -lc 'pacman -Syu --noconfirm'                                   # twice: core first
+C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-{gcc,SDL2,libepoxy,zlib,ffmpeg,pkgconf,python}'
+C:\msys64\usr\bin\bash.exe -lc 'make -j$(nproc) BUILD=release FFMPEG=1 WERROR=1 build'    # from the checkout
+C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm zip unzip mingw-w64-x86_64-nsis'  # to package
+```
+
+`build/bin/openwarcraft3.exe` then runs from the checkout with `build\lib` (the engine DLLs) and
+`C:\msys64\mingw64\bin` on `PATH`; a folder that runs anywhere needs the bundling below. A first run that leaves your
+own settings alone points `APPDATA` at an empty folder (the game keeps its config in `%APPDATA%\warcraft-3`):
+
+```sh
+PATH="$PWD/build/lib:/mingw64/bin:$PATH" APPDATA=/tmp/oww-appdata build/bin/openwarcraft3.exe \
+  +set vid_fullscreen 0 +set com_cmdfile /tmp/oww-appdata/cmd                # then: echo screenshot > ...cmd
+```
+
+Make recognises Windows by the `OS=Windows_NT` environment variable, which
+every Windows process inherits. A launcher that starts bash with a cleared
+environment (for example `env.exe` from another shell) loses it; make then
+treats the machine as an unknown Unix, names the library `build/lib/libshared`
+without `.dll`, and the link fails with `undefined reference to 'WinMain'`.
+Pass `OS=Windows_NT` to make in that case.
+
+## Tests on Windows
+
+`make test-windows` runs the suites that build with the Windows CI flags and
+pass on Windows: `test-core`, `test-commands`, `test-mpq-compression`,
+`test-sound`, `test-mdx-texture` and `test-ui-canvas`. The
+`windows` job in [ci.yml](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) runs
+`make BUILD=release FFMPEG=1 WERROR=1 test-windows` after the release build
+(MSYS2 MINGW64, the packages listed in that job) and uploads
+`build/tests/junit/` as `junit-windows` when a suite fails. Any single suite
+works the same way, e.g. `make test-commands`.
+
+Windows has no RPATH, so the Makefile puts `build/lib` (`LIB_DIR`) first on
+`PATH` for every recipe. Test binaries, fixture tools such as `mpqtool.exe`,
+and `make run` find `libshared.dll` and the other engine DLLs without copying
+them. A test binary started by hand needs the same:
+`PATH="$PWD/build/lib:$PATH" build/bin/test_commands.exe`.
+
+Tests run in source order, as on Linux. MinGW calls a module's constructors in
+reverse, so `Test_Register` (`shared/test.c`) undoes that per module; see
+[Test Framework](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md#test-framework).
+
+The rest of `make test` does not pass on Windows yet (checked on MINGW64,
+GCC 16):
+
+| Suite | What stops it |
+|---|---|
+| `test-mdx-ui`, `test-renderer-view`, `test-gl-shader` | The tests `#define glDisable`, `glCreateShader` and other GL names for their mocks; libepoxy already defines them as macros, so the redefinition warns and `WERROR=1` fails (all three pass without it) |
+| `test-mapsite`, `test-update` | `mkdir(path, mode)`: MinGW's `mkdir` takes one argument |
+| `test-server-net` | includes `arpa/inet.h` |
+| `test-music-mp3`, `test-mdx-geoset`, `test-renderer-font`, `test-renderer-frame` | link with `--gc-sections` and rely on ELF dropping unused functions; on PE their undefined references stay |
+| `test-renderer-model` | `r_war3map.c`'s GL 1.x calls (`glEnable`, `glBlendFunc`) have no declaration in the test build |
+| `test-menu` | `menu_fdf.map_list_double_click_matches_the_entry` crashes (exit 127), also run alone; `BUILD=release WERROR=1` also stops on a `-Wformat-truncation` in `test_menu_fdf.c` |
+| `test-wc3-engine` | crashes (exit 127), e.g. `wc3_api.event_registry_indexes_reuse_slots_and_rebuild_from_live_handlers` run alone; `BUILD=release WERROR=1` also stops on `-Wstringop-truncation` in `t_api.c` |
+| `test-client-camera`, `test-wc3-map-launch` | pass in a debug build, but need `libgame-wc3-test.dll`, which hits the `t_api.c` warning above under the CI flags |
+| `test-windows-bundle`, `test-eos-release`, `test-linux-media-release`, `test-wc3-iso-import`, `test-render-harness` | Python and shell helpers that fail on Windows; not investigated |
+
+The Python source audits (`test-menu-boundary`, `test-game-abi-boundary`, and
+the like) read the same files on any platform and run in the Linux job.
+
 ## What a runnable Windows folder must contain
 
 A clean Windows install has no MSYS2, and Windows resolves DLLs from the
@@ -43,9 +113,70 @@ list, so new third-party links are picked up automatically:
   find the engine DLLs. `tests/test_windows_bundle.py` (`make
   test-windows-bundle`) covers both cases with a fake `ldd` on Linux.
 - `tools/build-windows.ps1` calls that script for local packages;
-  `.github/workflows/release.yml` calls it for `open-work-work-windows-x64.zip`
+  `dist-scripts/windows/package.sh` calls it for the release files below
   (MINGW64 runner packages `mingw-w64-x86_64-zlib` explicitly since the
   engine links `-lz`).
+
+## Release files
+
+`bash dist-scripts/windows/package.sh <version> <out>`, in MSYS2 MINGW64 after `make BUILD=release FFMPEG=1 build`
+with `zip`, `unzip` and `mingw-w64-x86_64-nsis` installed, makes both Windows files of a release; CI's Windows job and
+`release.yml` run it. It copies the exe, the engine DLLs (only `*.dll`: `build/lib` also holds build stamps), the
+`share` tree and the MinGW closure into `build/package/windows`, then:
+
+- zips it as `open-work-work-windows-x64.zip`, the file every Windows copy updates from
+  ([updates](updates.md)), and checks each entry against the updater's rule (`UPD_SafeEntry`: under `bin/`, `lib/`,
+  `share/`, `licenses/`, or a top-level `.exe`/`.dll`). The 0.1.0 zip had `.wc3-sc2api-build-config` at its top
+  level; a 0.1.0 copy refuses such a zip ("holds .wc3-sc2api-build-config, which no release has"), and accepts the
+  new one;
+- builds `Open-Work-Work-Setup.exe`, the download, from `dist-scripts/windows/installer.nsi`.
+
+### Installer
+
+`Open-Work-Work-Setup.exe` (NSIS 3, LZMA, about 45 MB):
+
+- installs for the current user into `%LOCALAPPDATA%\Programs\Open Work Work`, with no administrator prompt, so the
+  game's own updater can replace its files there;
+- starts installing when opened, then offers **Run Open Work Work** (checked) on its last page. Its pages follow the
+  Windows display language among Warcraft III's locales (English as the fallback);
+- adds `Open Work Work` shortcuts to the Start menu and the desktop, and an entry in Settings > Apps (`HKCU\...\
+  Uninstall\OpenWorkWork`: name, icon, publisher, location, uninstaller). There is no `DisplayVersion`: the game
+  updates itself in place, so the entry would keep the installer's version;
+- removes the release's files of a copy already there before installing, so no DLL of an older release lingers, and
+  leaves anything else in the folder alone;
+- `uninstall.exe` removes the shortcuts, the entry and the release's files (`share`, `licenses`, `.oww-update`,
+  `*.dll`, the exe), and the folder when it is empty: screenshots taken in the game stay, and so do the player's
+  settings, saves and maps in `%APPDATA%\warcraft-3`.
+
+`/S` installs or uninstalls silently, and `/D=<folder>` (the last argument) installs elsewhere. The setup is unsigned,
+so Windows SmartScreen asks once ("More info", then "Run anyway") until it is signed.
+
+Checked on Windows 11: a silent install, the installed copy started with a `PATH` of only `C:\Windows`, an update in
+place from a local feed (`OWW_UPDATE_FEED`, [updates](updates.md#testing)) to a newer zip, and a silent uninstall
+that leaves no file, shortcut or entry.
+
+## Icon and program name
+
+`dist-scripts/windows/openwarcraft3.rc` is compiled by `windres` (MinGW binutils) into
+`build/bin/openwarcraft3-res.o` and linked into `openwarcraft3.exe` (`APP_RES` in `games/warcraft-3/game.mk`; the
+link pipes C from stdin with `-x c`, so the object follows `-x none`). It holds:
+
+- the icon `dist-scripts/windows/open-work-work.ico`. Explorer shows the exe's first icon, and SDL2 registers the
+  same one as the window's and the taskbar's, so nothing calls `SDL_SetWindowIcon` on Windows. Without it the
+  taskbar shows Windows' blank program icon;
+- a version block: "Open Work Work" as FileDescription (Task Manager, the firewall prompt of the first LAN game,
+  Properties) and `OWW_VERSION` as file and product version (`0.1.0` gives `0,1,0,0`; `dev` gives `0,0,0,0`).
+
+The window title, "Open Work Work", is set by `R_CreateWindow` in `renderer/r_main.c`.
+
+The icon is the castle emblem of `docs/images/openrealm.png`, white on the web icon's navy, 16 to 256 pixels.
+After the logo changes, make it again (needs Pillow) and commit the result:
+
+```sh
+python3 tools/make_app_icon.py --png /tmp/icon.png   # writes dist-scripts/windows/open-work-work.ico
+```
+
+## Graphics and networking
 
 The Windows renderer uses libepoxy for runtime OpenGL dispatch because the
 system `opengl32.dll` directly exports only OpenGL 1.1. Networking uses Winsock

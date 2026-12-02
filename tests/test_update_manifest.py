@@ -50,7 +50,7 @@ class UpdateManifestTests(unittest.TestCase):
 
     def test_platform_keys_and_names_match_the_game_and_the_workflow(self):
         header = (ROOT / "common/update.h").read_text()
-        self.assertEqual(set(re.findall(r'#define UPD_PLATFORM "([^"]+)"', header)), set(tool.FILES))
+        self.assertEqual(set(re.findall(r'#define UPD_PLATFORM(?:_APPIMAGE)? "([^"]+)"', header)), set(tool.FILES))
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         for name in tool.FILES.values():
             self.assertIn(name, workflow)

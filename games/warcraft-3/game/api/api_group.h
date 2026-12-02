@@ -1,5 +1,22 @@
 #define IS_UNIT(ent) (ent->svflags & SVF_MONSTER)
 
+/* The query of one GroupEnumUnits* native (owner: this file; consumers: group_enum and group_enum_matches). Retail
+ * 1.29.2 runs the ten natives through four enumerators, range 0x00502460, rect 0x005024D0, owner 0x00502540 and
+ * type 0x00502580, and GroupEnumUnitsSelected through its own walk of the player's selection; kind names which. */
+typedef enum { GROUPENUM_RANGE, GROUPENUM_RECT, GROUPENUM_PLAYER, GROUPENUM_TYPE, GROUPENUM_SELECTED } groupEnumKind_t;
+
+/* kind selects the fields that apply. limit is a Counted native's countLimit read as retail compares it, unsigned
+ * against the adds that failed (so -1 never stops anything); 0, and every native without a limit, means none. */
+typedef struct {
+    groupEnumKind_t kind;
+    vec2_t center;           /* GROUPENUM_RANGE: world units */
+    float radius;            /* GROUPENUM_RANGE: world units, inclusive */
+    box2_t const *rect;      /* GROUPENUM_RECT: the JASS rect, borrowed for the call */
+    uint32_t player;         /* GROUPENUM_PLAYER, GROUPENUM_SELECTED: player number */
+    uint32_t type;           /* GROUPENUM_TYPE: unit id */
+    uint32_t limit;
+} groupEnum_t;
+
 bool group_add_entity(ggroup_t *group, edict_t *ent) {
     if (!G_JassGroupValid(group) || !ent) return false;
     FOR_LOOP(i, group->num_units) if (group->units[i] == ent) return false;
@@ -65,239 +82,141 @@ uint32_t GroupClear(jass_t *j) {
     if (G_JassGroupValid(whichGroup)) whichGroup->num_units = 0;
     return 0;
 }
-/* Enumeration filters run with each candidate bound as GetFilterUnit(). Apply
- * counted limits after the filter accepts a unit, and restore context so nested
- * group callbacks do not leak their candidate. */
-uint32_t GroupEnumUnitsOfType(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //handle_t filter = jass_checkhandle(j, 3, "boolexpr");
-    return 0;
-}
-uint32_t GroupEnumUnitsOfPlayer(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
-    jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
-    if (!G_JassGroupValid(whichGroup) || !whichPlayer) {
-        return 0;
+/* Whether ent is a live unit the query names, before the filter decides. */
+static bool group_enum_matches(groupEnum_t const *q, edict_t const *ent) {
+    if (!IS_UNIT(ent) || G_IsDeferredFree(ent)) return false;
+    switch (q->kind) {
+        case GROUPENUM_RANGE: return Vector2_distance(&ent->s.origin2, &q->center) <= q->radius;
+        case GROUPENUM_RECT: return Box2_containsPoint(q->rect, &ent->s.origin2);
+        case GROUPENUM_PLAYER: return ent->s.player == q->player;
+        case GROUPENUM_TYPE: return ent->class_id == q->type;
+        case GROUPENUM_SELECTED: return ent->selected & (1u << q->player);
     }
-    FOR_LOOP(i, globals.num_edicts) {
+    return false;
+}
+/* Every GroupEnumUnits* native: the group (argument 1) ends up holding exactly the live units the query and the
+ * boolexpr (argument filter_arg, evaluated with each candidate as GetFilterUnit()) accept. Retail 1.29.2 clears the
+ * group first (setup 0x00503310); this used to append. Its per-unit callback 0x005028E0 counts a unit against a
+ * Counted limit only when adding it fails (0x005029AC: test eax,eax; jne past the increment), and the add fails only
+ * for a unit already in the group, i.e. one the filter added itself; the limit then ends the enumeration. This used
+ * to cap the units the filter accepted, which 1.29.2 never does. */
+static uint32_t group_enum(jass_t *j, int filter_arg, groupEnum_t const *q) {
+    ggroup_t *group = jass_checkhandle(j, 1, "group");
+    jassFunc_t const *filter = jass_checkhandle(j, filter_arg, "boolexpr");
+    uint32_t failed = 0;
+    if (!G_JassGroupValid(group)) return 0;
+    group->num_units = 0;
+    for (uint32_t i = 0; i < globals.num_edicts && !(q->limit && failed >= q->limit); i++) {
         edict_t *ent = &globals.edicts[i];
-        if (IS_UNIT(ent) && !G_IsDeferredFree(ent) && ent->s.player == PLAYER_NUM(whichPlayer) &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-        }
+        if (group_enum_matches(q, ent) && jass_evaluateboolexpr(j, filter, ent))
+            failed += !group_add_entity(group, ent);
     }
     return 0;
 }
-uint32_t GroupEnumUnitsOfTypeCounted(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //handle_t filter = jass_checkhandle(j, 3, "boolexpr");
-    //int32_t countLimit = jass_checkinteger(j, 4);
-    return 0;
+/* The (x, y) and location forms share one range query; a null location returns before the clear, as in retail. */
+static uint32_t group_enum_in_range(jass_t *j, uint32_t limit) {
+    groupEnum_t const q = { .kind = GROUPENUM_RANGE, .center = { jass_checknumber(j, 2), jass_checknumber(j, 3) },
+        .radius = jass_checknumber(j, 4), .limit = limit };
+    return group_enum(j, 5, &q);
 }
-uint32_t GroupEnumUnitsInRect(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    box2_t *r = jass_checkhandle(j, 2, "rect");
-    /* boolexpr filter (e.g. GetUnitsInRectOfPlayer's owner==player test):
-     * evaluated per candidate with the unit bound so GetFilterUnit() resolves.
-     * NULL passes (no filter). */
-    jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
-    if (!G_JassGroupValid(whichGroup) || !r) {
-        return 0;
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (IS_UNIT(ent) && !G_IsDeferredFree(ent) && Box2_containsPoint(r, &ent->s.origin2) &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-        }
-    }
-    return 0;
+static uint32_t group_enum_in_range_of_loc(jass_t *j, uint32_t limit) {
+    vec2_t const *at = jass_checkhandle(j, 2, "location");
+    if (!at) return 0;
+    groupEnum_t const q = { .kind = GROUPENUM_RANGE, .center = *at, .radius = jass_checknumber(j, 3), .limit = limit };
+    return group_enum(j, 4, &q);
 }
-
-uint32_t GroupEnumUnitsInRectCounted(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+static uint32_t group_enum_in_rect(jass_t *j, uint32_t limit) {
     box2_t const *r = jass_checkhandle(j, 2, "rect");
-    jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
-    int32_t countLimit = jass_checkinteger(j, 4);
-    if (!G_JassGroupValid(whichGroup) || !r) {
-        return 0;
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (countLimit > 0 && IS_UNIT(ent) && !G_IsDeferredFree(ent) && Box2_containsPoint(r, &ent->s.origin2) &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-            countLimit--;
-        }
-    }
-    return 0;
+    return r ? group_enum(j, 3, &MAKE(groupEnum_t, .kind = GROUPENUM_RECT, .rect = r, .limit = limit)) : 0;
 }
-uint32_t GroupEnumUnitsInRange(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    float x = jass_checknumber(j, 2);
-    float y = jass_checknumber(j, 3);
-    float radius = jass_checknumber(j, 4);
-    jassFunc_t const *filter = jass_checkhandle(j, 5, "boolexpr");
-    if (!G_JassGroupValid(whichGroup)) {
-        return 0;
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (IS_UNIT(ent) && !G_IsDeferredFree(ent) &&
-            Vector2_distance(&ent->s.origin2, &MAKE(vec2_t, x, y)) <= radius &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-        }
-    }
-    return 0;
+/* GroupEnumUnitsOfType(Counted): units of the type a UnitUI name names ("marketplace" in Blizzard.j's stock
+ * updates), whoever owns them. Retail looks the name up before the setup, so one no unit has leaves the group. */
+static uint32_t group_enum_of_type(jass_t *j, uint32_t limit) {
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    return type ? group_enum(j, 3, &MAKE(groupEnum_t, .kind = GROUPENUM_TYPE, .type = type, .limit = limit)) : 0;
 }
-uint32_t GroupEnumUnitsInRangeOfLoc(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    vec2_t const *whichLocation = jass_checkhandle(j, 2, "location");
-    float radius = jass_checknumber(j, 3);
-    jassFunc_t const *filter = jass_checkhandle(j, 4, "boolexpr");
-    if (!G_JassGroupValid(whichGroup) || !whichLocation) {
-        return 0;
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (IS_UNIT(ent) && !G_IsDeferredFree(ent) && Vector2_distance(&ent->s.origin2, whichLocation) <= radius &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-        }
-    }
-    return 0;
+uint32_t GroupEnumUnitsOfType(jass_t *j) { return group_enum_of_type(j, 0); }
+uint32_t GroupEnumUnitsOfTypeCounted(jass_t *j) { return group_enum_of_type(j, (uint32_t)jass_checkinteger(j, 4)); }
+uint32_t GroupEnumUnitsOfPlayer(jass_t *j) {
+    player_t *who = jass_checkhandle(j, 2, "player");
+    return who ? group_enum(j, 3, &MAKE(groupEnum_t, .kind = GROUPENUM_PLAYER, .player = PLAYER_NUM(who))) : 0;
 }
-uint32_t GroupEnumUnitsInRangeCounted(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    float x = jass_checknumber(j, 2);
-    float y = jass_checknumber(j, 3);
-    float radius = jass_checknumber(j, 4);
-    jassFunc_t const *filter = jass_checkhandle(j, 5, "boolexpr");
-    int32_t countLimit = jass_checkinteger(j, 6);
-    if (!G_JassGroupValid(whichGroup)) {
-        return 0;
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (countLimit > 0 && IS_UNIT(ent) && !G_IsDeferredFree(ent) &&
-            Vector2_distance(&ent->s.origin2, &MAKE(vec2_t, x, y)) <= radius &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-            countLimit--;
-        }
-    }
-    return 0;
-}
+uint32_t GroupEnumUnitsInRect(jass_t *j) { return group_enum_in_rect(j, 0); }
+uint32_t GroupEnumUnitsInRectCounted(jass_t *j) { return group_enum_in_rect(j, (uint32_t)jass_checkinteger(j, 4)); }
+uint32_t GroupEnumUnitsInRange(jass_t *j) { return group_enum_in_range(j, 0); }
+uint32_t GroupEnumUnitsInRangeOfLoc(jass_t *j) { return group_enum_in_range_of_loc(j, 0); }
+uint32_t GroupEnumUnitsInRangeCounted(jass_t *j) { return group_enum_in_range(j, (uint32_t)jass_checkinteger(j, 6)); }
 uint32_t GroupEnumUnitsInRangeOfLocCounted(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    vec2_t const *whichLocation = jass_checkhandle(j, 2, "location");
-    float radius = jass_checknumber(j, 3);
-    jassFunc_t const *filter = jass_checkhandle(j, 4, "boolexpr");
-    int32_t countLimit = jass_checkinteger(j, 5);
-    if (!G_JassGroupValid(whichGroup) || !whichLocation) {
-        return 0;
-    }
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (countLimit > 0 && IS_UNIT(ent) && !G_IsDeferredFree(ent) &&
-            Vector2_distance(&ent->s.origin2, whichLocation) <= radius &&
-            jass_evaluateboolexpr(j, filter, ent)) {
-            group_add_entity(whichGroup, ent);
-            countLimit--;
-        }
-    }
-    return 0;
+    return group_enum_in_range_of_loc(j, (uint32_t)jass_checkinteger(j, 5));
 }
+/* Retail clears through GroupClear's own method once the player resolves, then walks that player's selection. */
 uint32_t GroupEnumUnitsSelected(jass_t *j) {
-    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
-    jassFunc_t const *filter = jass_checkhandle(j, 3, "boolexpr");
-    if (!G_JassGroupValid(whichGroup) || !whichPlayer) return 0;
-    FOR_LOOP(i, globals.num_edicts) {
-        edict_t *ent = &globals.edicts[i];
-        if (IS_UNIT(ent) && !G_IsDeferredFree(ent) && ent->selected & (1 << PLAYER_NUM(whichPlayer)) &&
-            jass_evaluateboolexpr(j, filter, ent))
-            group_add_entity(whichGroup, ent);
-    }
-    return 0;
+    player_t *who = jass_checkhandle(j, 2, "player");
+    return who ? group_enum(j, 3, &MAKE(groupEnum_t, .kind = GROUPENUM_SELECTED, .player = PLAYER_NUM(who))) : 0;
+}
+/* Each group order issues one order id to every unit and returns whether any accepted it. The string natives
+ * resolve their string as the unit natives do (G_StringOrderId: the order table, then a UnitUI name), so a group
+ * of barracks trains with "footman" and the ById natives run the same per-unit order. */
+static bool group_immediate_order(ggroup_t const *whichGroup, uint32_t order) {
+    bool any = false;
+    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? whichGroup->num_units : 0)
+        any |= G_IssueImmediateOrderById(whichGroup->units[i], order);
+    return any;
+}
+static bool group_point_order(ggroup_t const *whichGroup, uint32_t order, vec2_t const *dest) {
+    bool any = false;
+    if (!G_JassGroupValid(whichGroup) || !dest) return false;
+    CM_BeginPathingBatch();
+    FOR_LOOP(i, whichGroup->num_units)
+        any |= G_IssuePointOrderById(whichGroup->units[i], order, dest);
+    CM_EndPathingBatch();
+    return any;
+}
+static bool group_target_order(ggroup_t const *whichGroup, uint32_t order, edict_t *target) {
+    bool any = false;
+    FOR_LOOP(i, G_JassGroupValid(whichGroup) ? whichGroup->num_units : 0)
+        any |= G_IssueTargetOrderById(whichGroup->units[i], order, target);
+    return any;
 }
 uint32_t GroupImmediateOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    cstring_t order = jass_checkstring(j, 2);
-    if (!G_JassGroupValid(whichGroup)) return jass_pushboolean(j, 0);
-    bool any = false;
-    FOR_LOOP(i, whichGroup->num_units) {
-        if (unit_issueimmediateorder(whichGroup->units[i], order)) any = true;
-    }
-    return jass_pushboolean(j, any);
+    return jass_pushboolean(j, group_immediate_order(whichGroup, G_StringOrderId(jass_checkstring(j, 2))));
 }
-/* By-id orders resolve through the same order table and gameplay dispatch as
- * their string counterparts; the return value is the aggregate acceptance
- * result, not a placeholder success flag. */
 uint32_t GroupImmediateOrderById(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //int32_t order = jass_checkinteger(j, 2);
-    return jass_pushboolean(j, 0);
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    return jass_pushboolean(j, group_immediate_order(whichGroup, (uint32_t)jass_checkinteger(j, 2)));
 }
 uint32_t GroupPointOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    cstring_t order = jass_checkstring(j, 2);
-    vec2_t dest = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
-    if (!G_JassGroupValid(whichGroup)) return jass_pushboolean(j, 0);
-    bool any = false;
-    CM_BeginPathingBatch();
-    FOR_LOOP(i, whichGroup->num_units) {
-        if (unit_issueorder(whichGroup->units[i], order, &dest)) any = true;
-    }
-    CM_EndPathingBatch();
-    return jass_pushboolean(j, any);
+    uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
+    vec2_t const dest = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, group_point_order(whichGroup, order, &dest));
 }
 uint32_t GroupPointOrderLoc(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    cstring_t order = jass_checkstring(j, 2);
-    vec2_t const *dest = jass_checkhandle(j, 3, "location");
-    if (!G_JassGroupValid(whichGroup) || !dest) return jass_pushboolean(j, 0);
-    bool any = false;
-    CM_BeginPathingBatch();
-    FOR_LOOP(i, whichGroup->num_units) {
-        if (unit_issueorder(whichGroup->units[i], order, dest)) any = true;
-    }
-    CM_EndPathingBatch();
-    return jass_pushboolean(j, any);
+    uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
+    return jass_pushboolean(j, group_point_order(whichGroup, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t GroupPointOrderById(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //int32_t order = jass_checkinteger(j, 2);
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    return jass_pushboolean(j, 0);
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    vec2_t const dest = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, group_point_order(whichGroup, order, &dest));
 }
 uint32_t GroupPointOrderByIdLoc(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //int32_t order = jass_checkinteger(j, 2);
-    //handle_t whichLocation = jass_checkhandle(j, 3, "location");
-    return jass_pushboolean(j, 0);
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    return jass_pushboolean(j, group_point_order(whichGroup, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t GroupTargetOrder(jass_t *j) {
     ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    cstring_t order = jass_checkstring(j, 2);
-    edict_t *targetWidget = jass_checkhandle(j, 3, "widget");
-    if (!G_JassGroupValid(whichGroup)) return jass_pushboolean(j, 0);
-    bool any = false;
-    FOR_LOOP(i, whichGroup->num_units) {
-        if (unit_issuetargetorder(whichGroup->units[i], order, targetWidget)) any = true;
-    }
-    return jass_pushboolean(j, any);
+    uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
+    return jass_pushboolean(j, group_target_order(whichGroup, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t GroupTargetOrderById(jass_t *j) {
-    //ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
-    //int32_t order = jass_checkinteger(j, 2);
-    //handle_t targetWidget = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, 0);
+    ggroup_t *whichGroup = jass_checkhandle(j, 1, "group");
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    return jass_pushboolean(j, group_target_order(whichGroup, order, jass_checkhandle(j, 3, "widget")));
 }
 /* Retail enumerates a retained snapshot, so callbacks may remove units or change the group. */
 uint32_t ForGroup(jass_t *j) {

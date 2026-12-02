@@ -503,31 +503,68 @@ A LAN game works like the original: a player who joins a lobby without its map d
 host can start only when everyone has it. Both sides live outside the netchan, so a 25 MB map never competes with
 lobby traffic.
 
-1. The client parses every lobby setup (`CL_ParseLobbySetup` → `CL_MapTransferLobby`). If `FS_ReadFile` finds the
-   lobby map, the client confirms at once with the reliable command `mapready <crc32> "<path>"`. Otherwise it starts
-   a download, but only for a safe path (`FS_UserMapPathValid`: below `Maps\`, a map extension, no `..` and no
-   drive or reserved characters).
+1. The client parses every lobby setup (`CL_ParseLobbySetup` → `CL_MapTransferLobby`). If `FS_OpenStream` finds
+   the lobby map, the client takes its CRC-32 in 64 KiB pieces (`FS_CrcStream`) and confirms at once with the
+   reliable command `mapready <crc32> "<path>"`. Otherwise it starts a download, but only for a safe path
+   (`FS_UserMapPathValid`: below `Maps\`, a map extension, no `..` and no drive or reserved characters).
 2. The client asks with the connectionless `getmap <protocol> <offset>`. The host (`SV_MapTransferRequest` in
    `server/sv_lan.c`) answers connected clients only, and only with the current lobby or game map. It sends up to
    `BZ_MAPXFER_BURST` (32) packets: `mapdata\n`, then u32 file size, u32 CRC-32, u32 offset and u16 length
    (little-endian), then up to `BZ_MAPXFER_CHUNK` (1200) bytes, which keeps each datagram under a 1400-byte MTU. A
-   zero size means the host cannot send the map.
+   zero size means the host cannot send the map. The host keeps the map open as an `fsStream_t` (a loose file, or
+   an archive member such as a Setup.mpq map) and reads each burst from it when it is asked for.
 3. The client keeps only the packet that continues its contiguous `received` offset. It asks again when a burst
-   ends, or after 250 ms of silence, so lost packets cost one round trip. Progress goes to the host as
+   ends, or after 250 ms of silence, so lost packets cost one round trip. Each piece is written at once to
+   `<home>/<host path>.part` (`FS_CreateUserMap`) and added to a running CRC-32. Progress goes to the host as
    `mapprogress <percent>`, and the host announces it in the lobby chat in 25% steps.
-4. With every byte in, the client checks the CRC-32 and writes the file through `FS_WriteUserMap` to
-   `<home>/<host path>`. For example, `Maps\Download\x.w3x` lands in `~/.local/share/warcraft-3/Maps/Download/`.
-   It writes a `.part` file first, then renames it. The filesystem searches `<home>` after the data folders
+4. With every byte in, the client compares its CRC-32 with the host's. A damaged copy is deleted and asked for again
+   from offset 0. A good one is renamed into place (`FS_CloseUserMap`). For example, `Maps\Download\x.w3x` lands
+   in `~/.local/share/warcraft-3/Maps/Download/`. The filesystem searches `<home>` after the data folders
    (`FS_AddUserMapsDirectory`), so the received map resolves under the host's path. The client then sends
    `mapready`.
-5. The host records each client's confirmed path (`client_t.map_ready_path`), but only when the CRC matches its
-   own copy. A mismatch is announced ("has a different version of this map"). `SV_LobbyUpdateWaiting` refreshes
-   the `sv_lobby_waiting` cvar before every lobby broadcast. While it is above zero, the host's setup screen keeps
-   Start disabled. `SV_Map` refuses a lobby start as a safety net.
+5. The host records each client's confirmed path (`client_t.map_ready_path`), but only when it names the lobby map
+   and the CRC matches its own copy. The server's stringcmd tokenizer splits at spaces and quotes, so
+   `SV_MapReady_f` joins the arguments after the CRC with single spaces, as `lobby_say` does: map-browser paths such
+   as `Maps\epicwar\Footmen Frenzy Forever\...` have spaces. A path that still differs is logged ("a player has X,
+   not the lobby map Y"); a different CRC is announced ("has a different version of this map").
+   `SV_LobbyUpdateWaiting` refreshes the `sv_lobby_waiting` cvar before every lobby broadcast. While it is above
+   zero, the host's setup screen keeps Start disabled. `SV_Map` refuses a lobby start as a safety net.
+
+**Map size.** Neither side holds the map in memory, and the wire fields are 32-bit, so the only bound is
+`BZ_MAPXFER_MAX_SIZE` (2 GiB − 1). It is a sanity check, not a limit on real maps, which reach a few hundred MB: a
+joiner refuses a larger stated size before it writes a byte and logs "the host states N bytes for PATH, more than
+any map"; a host does not serve a larger file ("cannot serve PATH (N bytes, at most M)"). File offsets then stay
+within the 32-bit `long` that Windows' `fseek` takes. The bound used to be 128 MiB, because both sides held the whole
+map in memory (the joiner allocated the size the host stated); a 177 MB map could not be sent. The map browser uses
+the same bound ([map browser](../map-browser.md)). This changed no wire field, so the protocol version stayed 29. A
+0.1.0 host or joiner still refuses maps over 128 MiB ("The host cannot send this map"), and a 0.1.0 host never takes
+`mapready` for a path with a space.
 
 Measured on 2026-12-01: a 25.5 MB map moved between two processes on one laptop in about 25 s, and the copy was
-byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. `tools/lan_pair.py` runs the
-whole flow with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. One request moves one burst
+(about 38 KiB), so the time grows with the map's size and the round trip. `tools/lan_pair.py` runs the whole flow
+with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+
+Tests in `games/warcraft-3/tests/test_server_net.c` run host and joiner in one process, each with its own folder,
+handing every datagram to the other side's real entry point: `server_net.lan_map_transfer_sends_a_map_larger_than_128_mib`
+(134 MB, byte for byte, then `mapready` for a path with a space through `SV_ParseClientMessage`) and
+`server_net.lan_map_transfer_refuses_a_size_no_map_has`. `user_maps.*` in `test-commands` cover the `.part` file and
+`FS_OpenStream` on a loose file and on an archive member.
+
+## Entity numbers and entity sounds (protocol 30)
+
+`MAX_GAME_ENTITIES` is 32,768 (`common/shared.h`). Every doodad and destructable a map places is a static-scenery
+entity (`SVF_STATIC_SCENERY`, `SP_SpawnDoodad`), and they spawn before the map script creates its units: Elder Siege
+Defense places 16,149, so with the old 16,000 the script's units never spawned and the game showed only black (the
+player owned nothing that sees). An entity number travels as a 16-bit short that `MSG_ReadEntityBits` reads signed,
+so 32,768 is as far as the encoding goes (a static assert holds it). Unused slots cost no measurable memory: Lost
+Temple's working set was 462 MB at 16,000 and 455 MB at 32,768 (Windows, release build).
+
+`svc_sound` with `SND_ENT` carries the entity number as a whole short (read unsigned) and then the channel as a byte.
+Until protocol 29 the two were packed into one short, `(number << 3) | channel`, which kept 13 bits of the number:
+an entity above 8191 made its sounds at another entity's place. `entity_sound_carries_every_entity_number`
+(`make test-server-net`) and `client_sound.entity_sound_reaches_mixer_for_every_entity_number` (engine tests) cover
+both ends up to the last slot.
 
 ## LAN rejoin (protocol 29)
 

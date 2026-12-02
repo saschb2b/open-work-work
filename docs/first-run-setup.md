@@ -90,10 +90,16 @@ whole disk. On the Deck the full search takes under half a second, including the
 it holds `War3.mpq` (any letter case). `War3x.mpq` adds The Frozen Throne. `.build.info` gives the Battle.net
 version. `_retail_/`, or `Data/` with `.build.info` and no MPQs, marks Reforged.
 
+Battle.net installs each game straight into the library folder the player picked, often a drive's root, so a
+Battle.net Windows machine can hold both `D:\Warcraft III` (Reforged, `_retail_\`) and `D:\Warcraft III (Legacy)`
+(1.29.2: `War3.mpq`, `War3x.mpq`, `War3Local.mpq`, `War3xLocal.mpq`, `Deprecated.mpq`, no `War3Patch.mpq`; German
+clients list it as "Warcraft III (Archiv)"). Battle.net writes no `InstallPath`; its uninstall entry's
+`InstallLocation` is the only record of where the library is.
+
 | OS | Places |
 |---|---|
 | All | `$WARCRAFT_III_PATH`; `.`, `data`, `Warcraft III` next to the game |
-| Windows | Registry `HKCU\Software\Blizzard Entertainment\Warcraft III\InstallPath`; on every drive `Program Files (x86)\Warcraft III (Legacy)`, `Program Files\Warcraft III (Legacy)`, `Program Files (x86)\Warcraft III`, `Program Files\Warcraft III`, `Games\Warcraft III`, `Warcraft III` |
+| Windows | Registry, current user and machine, 64- and 32-bit views: classic `Blizzard Entertainment\Warcraft III\InstallPath`, Battle.net's uninstall entries `Microsoft\Windows\CurrentVersion\Uninstall\Warcraft III Legacy` (the 1.29.2 download) and `...\Uninstall\Warcraft III` (Reforged) `InstallLocation`; on every drive `Program Files (x86)\Warcraft III (Legacy)`, `Program Files\Warcraft III (Legacy)`, `Games\Warcraft III (Legacy)`, `Warcraft III (Legacy)`, `Program Files (x86)\Warcraft III`, `Program Files\Warcraft III`, `Games\Warcraft III`, `Warcraft III` |
 | Linux, macOS | Wine/Lutris/Battle.net prefixes `~/Games/*/drive_c/Program Files*/Warcraft*`, `~/.wine/...`; Heroic `~/Games/Heroic/Prefixes/...`; Bottles (Flatpak and native); Steam Proton `compatdata/*/pfx/...`; Lutris Flatpak; any folder directly in `~/Games`; `~/Warcraft*`, `~/Documents/Warcraft*`, `~/Downloads/Warcraft*`; removable media `/run/media/*/*`, `/run/media/*/*/*`, `/run/media/*/*/Games/*`, `/media/*/*`, `/media/*/*/*`; macOS `/Applications/Warcraft*` |
 
 ## Folder picker

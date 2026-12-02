@@ -18,6 +18,7 @@
 #include "shared/test.h"
 void reset_entities(void);
 void setup_test_world(void);
+bool run_test_jass(cstring_t src);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
 static char save_test_model_paths[4][MAX_PATHLEN];
@@ -180,7 +181,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 16: per-unit bounty, level, attribute gains and BlzPauseUnitEx count (native 156). */
 /* Browser version 17: playerScript_t.left, a LAN slot given up (native 157). */
 /* Browser version 18: permanent Hero attribute gains (tomes) in doodadHero_t (native 158). */
-static uint32_t const save_version = 18;
+/* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
+/* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
+static uint32_t const save_version = 20;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -203,7 +206,9 @@ static uint32_t const save_version = 18;
 /* Version 156 adds per-unit bounty, level and attribute gains to edict_t.runtime and the BlzPauseUnitEx count. */
 /* Version 157 adds playerScript_t.left: a LAN player whose slot was given up is LEFT to GetPlayerSlotState. */
 /* Version 158 adds doodadHero_t.perm_str/agi/intel: tome gains a level-up must keep. */
-static uint32_t const save_version = 158;
+/* Version 159 adds level.exposed: which players a crippled melee player is revealed to (CripplePlayer). */
+/* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
+static uint32_t const save_version = 160;
 
 #endif
 
@@ -637,6 +642,7 @@ static field_t const level_fields[] = {
     F(level_locals, setup.enemy_start_prio, F_STRUCT, MAX_PLAYERS, start_priority_fields),
     F(level_locals, setup.difficulty, F_INT),
     F(level_locals, setup.default_difficulty, F_INT),
+    F(level_locals, alliances, F_INT),
     F(level_locals, framenum, F_INT),
     F(level_locals, time, F_INT),
     F(level_locals, next_group_move_id, F_INT),
@@ -686,6 +692,7 @@ static field_t const level_fields[] = {
     F(level_locals, dialog_buttons, F_STRUCT, MAX_JASS_DIALOG_BUTTONS, jass_dialog_button_fields),
     F(level_locals, leaderboards, F_STRUCT, MAX_LEADERBOARDS, leaderboard_fields),
     F(level_locals, player_leaderboards, F_INT),
+    F(level_locals, exposed, F_INT),
     F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
     F(level_locals, multiboard_suppressed_clients, F_INT),
     F(level_locals, team_resources_collapsed_clients, F_INT),
@@ -3142,6 +3149,54 @@ TEST(wc3_save, lan_player_left_state_round_trips) {
     T_ASSERT(ReadGame(filename));
     T_ASSERT(game.clients[1].jass.left);
     T_ASSERT(!game.clients[2].jass.left);
+}
+
+/* Alliances a map script changes with SetPlayerAlliance are game state: a load restores them, not the map's defaults
+ * (SV_Map has just rerun them). The fixture common.j declares only ALLIANCE_PASSIVE: 5 is shared vision, 7 advanced
+ * shared control. Team Resources, fog sight and targeting read the matrix live; the shortcut bar and the multiboard
+ * are re-authored after every load. */
+TEST(wc3_save, scripted_alliances_round_trip) {
+    cstring_t filename = Test_TempPath("alliances.bin");
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call SetPlayerAlliance(Player(0), Player(1), ConvertAllianceType(5), true)\n"
+        "  call SetPlayerAlliance(Player(2), Player(0), ALLIANCE_PASSIVE, true)\n"
+        "  call SetPlayerAlliance(Player(2), Player(0), ConvertAllianceType(7), true)\n"
+        "  call SetPlayerAlliance(Player(0), Player(PLAYER_NEUTRAL_PASSIVE), ALLIANCE_PASSIVE, false)\n"
+        "endfunction\n"));
+    T_ASSERT(G_CanViewTeamResources(2, 0));
+    T_ASSERT(WriteGame(filename));
+    G_InitPlayerAlliances(NULL);
+    T_ASSERT(!G_CanViewTeamResources(2, 0));
+    T_ASSERT(ReadGame(filename));
+    T_EQ(level.alliances[0][1], 1u << ALLIANCE_SHARED_VISION);
+    T_EQ(level.alliances[1][0], 0);
+    T_ASSERT(G_PlayerTreatsPlayerAsAlly(2, 0));
+    T_ASSERT(!G_PlayerTreatsPlayerAsAlly(0, 2));
+    T_ASSERT(G_CanViewTeamResources(2, 0));
+    T_ASSERT(!G_PlayerTreatsPlayerAsAlly(0, PLAYER_NEUTRAL_PASSIVE));
+    T_ASSERT(G_PlayerTreatsPlayerAsAlly(PLAYER_NEUTRAL_PASSIVE, 0));
+    T_ASSERT(game.clients[0].shortcuts.dirty);
+    T_ASSERT(level.leaderboard_dirty_clients & 1u);
+    remove(filename);
+}
+
+/* A crippled melee player revealed by CripplePlayer stays revealed to the same enemies after a load. */
+TEST(wc3_save, cripple_exposure_round_trips) {
+    cstring_t filename = Test_TempPath("cripple-exposed.bin");
+    reset_entities();
+    setup_test_world();
+    level.exposed[0] = (1u << 1) | (1u << 3);
+    level.exposed[2] = 1u << 0;
+    T_ASSERT(WriteGame(filename));
+    memset(level.exposed, 0, sizeof(level.exposed));
+    level.exposed[1] = 1u << 2;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(level.exposed[0], (1u << 1) | (1u << 3));
+    T_EQ(level.exposed[1], 0);
+    T_EQ(level.exposed[2], 1u << 0);
 }
 
 TEST(wc3_save, spell_approach_callback_uses_current_roster_identity) {

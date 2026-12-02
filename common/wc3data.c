@@ -239,25 +239,33 @@ uint32_t WC3Data_Find(wc3Data_t *out, uint32_t max) {
 #endif
 #ifdef _WIN32
     {
+        /* Battle.net puts each game directly in the library folder the player chose, often a drive's root
+         * (D:\Warcraft III (Legacy)) or a Games folder, so those count as much as Program Files. */
         static cstring_t const folders[] = {
             "Program Files (x86)\\Warcraft III (Legacy)", "Program Files\\Warcraft III (Legacy)",
+            "Games\\Warcraft III (Legacy)", "Warcraft III (Legacy)",
             "Program Files (x86)\\Warcraft III", "Program Files\\Warcraft III", "Games\\Warcraft III",
             "Warcraft III", NULL
         };
+        /* Classic installers record InstallPath. Battle.net records a product's folder only as its uninstall entry's
+         * InstallLocation, wherever the library is: "Warcraft III Legacy" is the 1.29.2 download ("Warcraft III
+         * (Archiv)" on German clients), "Warcraft III" is Reforged. A hint only: each folder is still probed. */
+        static struct { cstring_t key, value; } const entries[] = {
+            { "Blizzard Entertainment\\Warcraft III", "InstallPath" },
+            { "Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft III Legacy", "InstallLocation" },
+            { "Microsoft\\Windows\\CurrentVersion\\Uninstall\\Warcraft III", "InstallLocation" },
+        };
+        static cstring_t const views[] = { "Software\\", "Software\\WOW6432Node\\" }; /* 64- and 32-bit registry */
+        HKEY const hives[] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
         DWORD drives = GetLogicalDrives();
         char path[MAX_PATHLEN], value[MAX_PATHLEN];
-        DWORD size = sizeof(value);
+        DWORD size;
 
-        /* Classic installers record their folder in the registry (a hint only: Battle.net installs often don't). */
-        HKEY const hives[] = { HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE };
-        static cstring_t const keys[] = { "Software\\Blizzard Entertainment\\Warcraft III",
-                                          "Software\\WOW6432Node\\Blizzard Entertainment\\Warcraft III" };
-        for (int h = 0; h < 2; h++) {
-            for (int k = 0; k < 2; k++) {
-                size = sizeof(value);
-                if (RegGetValueA(hives[h], keys[k], "InstallPath", RRF_RT_REG_SZ, NULL, value, &size) == ERROR_SUCCESS)
-                    WC3Data_Consider(&list, value, "Installed");
-            }
+        FOR_LOOP(h, 2) FOR_LOOP(v, 2) FOR_LOOP(e, sizeof(entries) / sizeof(entries[0])) {
+            snprintf(path, sizeof(path), "%s%s", views[v], entries[e].key);
+            size = sizeof(value);
+            if (RegGetValueA(hives[h], path, entries[e].value, RRF_RT_REG_SZ, NULL, value, &size) == ERROR_SUCCESS)
+                WC3Data_Consider(&list, value, "Installed");
         }
         for (int drive = 0; drive < 26; drive++) {
             if (!(drives & (1u << drive))) continue;

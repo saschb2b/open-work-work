@@ -66,7 +66,7 @@ typedef struct {
     SDL_mutex *lock;
     SDL_cond *wake;
     SDL_atomic_t running, cancel;  /* the thread runs; the game is ending */
-    SDL_atomic_t abort_get, too_big; /* stop the running download (the game ends, or it outgrew MS_MAP_MAX) */
+    SDL_atomic_t abort_get, too_big; /* stop the running download (the game ends, or it passed BZ_MAPXFER_MAX_SIZE) */
     bool started, available, loading;
     uint32_t serial;
     mapSiteQuery_t query;
@@ -360,10 +360,11 @@ publish:
     SDL_UnlockMutex(ms.lock);
 }
 
+/* A download stops once it, or the length the server announces, passes BZ_MAPXFER_MAX_SIZE: no map is that large,
+ * so such an answer is garbage, not a map. The percent follows the size the map's page stated. */
 static void CL_MapSiteProgress(uint64_t got, uint64_t total, void *user) {
     uint64_t const want = *(uint64_t const *)user;
-    (void)total; /* the size the page stated: a server's length could be anything */
-    if (got > MS_MAP_MAX) SDL_AtomicSet(&ms.too_big, 1), SDL_AtomicSet(&ms.abort_get, 1);
+    if (MAX(got, total) > BZ_MAPXFER_MAX_SIZE) SDL_AtomicSet(&ms.too_big, 1), SDL_AtomicSet(&ms.abort_get, 1);
     SDL_LockMutex(ms.lock);
     ms.percent = want ? (uint32_t)MIN(got * 100 / want, 99) : 0;
     SDL_UnlockMutex(ms.lock);
@@ -425,12 +426,17 @@ static bool CL_MapSiteFetchFile(mapSiteMap_t *m, cstring_t part, string_t err, s
         PATHSTR from;
         FILE *in, *out;
         uint8_t buf[16384];
+        uint64_t got = 0;
         size_t n;
         if (snprintf(from, sizeof(from), "%s/%s", ms.feed, m->file) >= (int)sizeof(from) || !(in = fopen(from, "rb")))
             return snprintf(err, errsz, "no %s in the feed folder", m->file), false;
+        /* progress and stopping as a download from the site has them, so the feed stands in for the site in tests */
         if ((out = fopen(part, "wb"))) {
-            while ((n = fread(buf, 1, sizeof(buf), in)) > 0 && fwrite(buf, 1, n, out) == n) {}
-            ok = !ferror(in) && !fclose(out);
+            while (!SDL_AtomicGet(&ms.abort_get) && (n = fread(buf, 1, sizeof(buf), in)) > 0 &&
+                   fwrite(buf, 1, n, out) == n)
+                CL_MapSiteProgress(got += n, 0, &m->bytes);
+            ok = !ferror(in) && !SDL_AtomicGet(&ms.abort_get);
+            ok = !fclose(out) && ok;
         }
         fclose(in);
         return ok || (snprintf(err, errsz, "cannot copy %s", m->file), false);
@@ -460,7 +466,7 @@ static void CL_MapSiteRunGet(uint32_t id) {
     SDL_UnlockMutex(ms.lock);
     if (!m.id) snprintf(err, sizeof(err), "the map is no longer in the list");
     ok = m.id && (fresh || CL_MapSiteRunDetail(id, &m, err, sizeof(err)));
-    if (ok && m.bytes > MS_MAP_MAX) ok = (snprintf(err, sizeof(err), "%s is larger than %u MB", m.size, MS_MAP_MAX >> 20), false);
+    if (ok && m.bytes > BZ_MAPXFER_MAX_SIZE) ok = (snprintf(err, sizeof(err), "the site states %s, more than any map", m.size), false);
     if (ok && (!MS_MapPath(&m, false, path, sizeof(path)) || !CL_MapSiteHomePath(file, path)))
         ok = (snprintf(err, sizeof(err), "%s is no .w3m or .w3x map", m.file), false);
     if (ok && snprintf(part, sizeof(part), "%s.part", file) >= (int)sizeof(part)) ok = (snprintf(err, sizeof(err), "the path is too long"), false);
@@ -468,7 +474,7 @@ static void CL_MapSiteRunGet(uint32_t id) {
         fprintf(stderr, "mapsite: downloading %s (%u) to %s\n", m.file, id, path);
         CL_MapSiteMakeDirs(file);
         ok = CL_MapSiteFetchFile(&m, part, err, sizeof(err));
-        if (SDL_AtomicGet(&ms.too_big)) snprintf(err, sizeof(err), "the file is larger than %u MB", MS_MAP_MAX >> 20);
+        if (SDL_AtomicGet(&ms.too_big)) ok = (snprintf(err, sizeof(err), "the server sends more than any map (%u MB)", BZ_MAPXFER_MAX_SIZE >> 20), false);
         if (ok && !CL_MapSiteIsMap(part)) ok = (snprintf(err, sizeof(err), "the file is not a Warcraft III map"), false);
         if (ok && !UPD_Sha256File(part, e.sha256, &e.size)) ok = (snprintf(err, sizeof(err), "cannot read %.120s", part), false);
         if (ok && CL_MapSiteFindCopy(e.size, e.sha256, copy)) {
@@ -642,7 +648,7 @@ bool CL_MapSiteRow(uint32_t index, menuMapSiteRow_t *out) {
         *out = (menuMapSiteRow_t){ .id = m->id, .players = m->players, .downloads = m->downloads, .width = m->width,
                                    .height = m->height, .tileset = m->tileset, .detailed = m->detailed,
                                    .newer = m->newer, .on_disk = ms.rows[index].on_disk,
-                                   .too_big = m->bytes > MS_MAP_MAX };
+                                   .too_big = m->bytes > BZ_MAPXFER_MAX_SIZE };
 #define MS_COPY(field, from) snprintf(out->field, sizeof(out->field), "%.*s", (int)sizeof(out->field) - 1, from)
         MS_COPY(name, m->name), MS_COPY(author, m->author), MS_COPY(file, m->file), MS_COPY(size, m->size);
         MS_COPY(category, m->category), MS_COPY(date, m->date), MS_COPY(version, m->version);

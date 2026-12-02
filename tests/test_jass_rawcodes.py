@@ -23,7 +23,7 @@ WC3 = ROOT / "games/warcraft-3"
 TABLE = WC3 / "game/api/api_rawcode.h"
 REGISTRY = WC3 / "game/api/api_module.c"
 DECLARATIONS = WC3 / "game/common.txt"
-ORDERS = WC3 / "game/m_unit.c"
+ORDERS = WC3 / "game/g_orders.c"
 FIXTURES = WC3 / "tests/resources-src/Scripts"
 
 NATIVE = re.compile(r"native\s+(\w+)\s+takes\s+(.*?)\s+returns\s+(\w+)")
@@ -183,9 +183,9 @@ class RawcodeTableTest(unittest.TestCase):
 
     def test_numeric_order_ids_stay_below_the_rawcode_range(self):
         # Order-id slots convert only values >= 0x01000000; every order id of the
-        # engine's table (the largest is 852597) must stay below that.
+        # engine's table (retail's 348 orders, the largest 852672) must stay below that.
         ids = [int(v) for v in re.findall(r'\{\s*"\w+",\s*(\d+),', ORDERS.read_text())]
-        self.assertGreater(len(ids), 50)
+        self.assertGreater(len(ids), 340)
         self.assertLess(max(ids), 0x01000000)
         # The smallest four-character rawcode with a printable first letter.
         self.assertGreater(int.from_bytes(b"0000", "big"), max(ids))

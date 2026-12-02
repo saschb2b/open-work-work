@@ -1,8 +1,5 @@
 extern player_t *currentplayer;
 
-static uint32_t const order_ugol = BZ_WC3_UNIT_HAUNTED_GOLD_MINE;
-static uint32_t const unit_ngol = BZ_WC3_UNIT_GOLD_MINE;
-
 #define UNIT_TYPED_ACCESS(NAME, FIELD, TYPE) \
 uint32_t SetUnit##NAME(jass_t *j) {  \
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");  \
@@ -1229,78 +1226,48 @@ uint32_t UnitApplyTimedLife(jass_t *j) {
     if (whichUnit && whichUnit->inuse && duration > 0.0f) S_SpellApplyTimedLife(whichUnit, 1, duration);
     return 0;
 }
+/* The string-order natives resolve their string as retail does (the order table, then a unit type's UnitUI name:
+ * "footman" trains, "barracks" builds) and issue that id exactly as their ById sibling; a string that is neither
+ * returns false, a rawcode string ("hfoo") included. */
 uint32_t IssueImmediateOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t order = jass_checkstring(j, 2);
-    return jass_pushboolean(j, unit_issueimmediateorder(whichUnit, order));
+    return jass_pushboolean(j, G_IssueImmediateOrderById(whichUnit, G_StringOrderId(jass_checkstring(j, 2))));
 }
 uint32_t IssueImmediateOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    uint32_t order = (uint32_t)jass_checkinteger(j, 2);
-    return jass_pushboolean(j, unit_issueimmediateorder(whichUnit, G_OrderId2String(order)));
+    return jass_pushboolean(j, G_IssueImmediateOrderById(whichUnit, (uint32_t)jass_checkinteger(j, 2)));
 }
 uint32_t IssuePointOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t order = jass_checkstring(j, 2);
-    float x = jass_checknumber(j, 3);
-    float y = jass_checknumber(j, 4);
-    bool ret = unit_issueorder(whichUnit, order, &MAKE(vec2_t, x, y));
-    return jass_pushboolean(j, ret);
+    uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
+    vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t order = jass_checkstring(j, 2);
-    vec2_t const *whichLocation = jass_checkhandle(j, 3, "location");
-    bool ret = unit_issueorder(whichUnit, order, whichLocation);
-    return jass_pushboolean(j, ret);
+    uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
+    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssuePointOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    uint32_t order = (uint32_t)jass_checkinteger(j, 2);
-    vec2_t point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
-
-    /* Building rawcodes are valid point-order ids, but they are not entries in
-     * the canonical Warcraft order table. Keep construction on the existing
-     * authoritative build path and leave ordinary ids to the generic router. */
-    if (G_UnitIsBuilding(order))
-        return jass_pushboolean(j, G_IssueBuildOrder(whichUnit, order, &point));
-    return jass_pushboolean(j, unit_issueorder(whichUnit, G_OrderId2String(order), &point));
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    vec2_t const point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, &point));
 }
 uint32_t IssuePointOrderByIdLoc(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    uint32_t order = (uint32_t)jass_checkinteger(j, 2);
-    vec2_t const *whichLocation = jass_checkhandle(j, 3, "location");
-
-    if (G_UnitIsBuilding(order))
-        return jass_pushboolean(j, G_IssueBuildOrder(whichUnit, order, whichLocation));
-    return jass_pushboolean(j, unit_issueorder(whichUnit, G_OrderId2String(order), whichLocation));
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    return jass_pushboolean(j, G_IssuePointOrderById(whichUnit, order, jass_checkhandle(j, 3, "location")));
 }
 uint32_t IssueTargetOrder(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t order = jass_checkstring(j, 2);
-    edict_t *targetWidget = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, unit_issuetargetorder(whichUnit, order, targetWidget));
+    uint32_t const order = G_StringOrderId(jass_checkstring(j, 2));
+    return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t IssueTargetOrderById(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    uint32_t order = (uint32_t)jass_checkinteger(j, 2);
-    edict_t *targetWidget = jass_checkhandle(j, 3, "widget");
-    cstring_t order_name = G_OrderId2String(order);
-    bool accepted;
-
-    /* Blizzard.j routes IssueBuildOrderByIdLocBJ('ugol') through this target
-     * native after finding the neutral ngol. Translate that retail-specific
-     * target order into the shared build path so the Acolyte walks to the mine
-     * and construction performs the normal overlay binding on arrival. */
-    if (order == order_ugol && targetWidget && targetWidget->class_id == unit_ngol)
-        accepted = G_IssueBuildOrder(whichUnit, order, &targetWidget->s.origin2);
-    else
-        accepted = unit_issuetargetorder(whichUnit, order_name, targetWidget);
-
-    /* The numeric argument is an order id, not a unit rawcode. Build-on-mine
-     * placement uses the explicit ugol target case above; other ids remain
-     * ordinary order ids and must not be interpreted as unit rawcodes. */
-    return jass_pushboolean(j, accepted);
+    uint32_t const order = (uint32_t)jass_checkinteger(j, 2);
+    return jass_pushboolean(j, G_IssueTargetOrderById(whichUnit, order, jass_checkhandle(j, 3, "widget")));
 }
 uint32_t IssueInstantTargetOrder(jass_t *j) {
     //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1316,8 +1283,12 @@ uint32_t IssueInstantTargetOrderById(jass_t *j) {
     //handle_t instantTargetWidget = jass_checkhandle(j, 4, "widget");
     return jass_pushboolean(j, 0);
 }
+/* IssueBuildOrderById with the building named by its UnitUI name ("barracks"); false for a name no unit has. */
 uint32_t IssueBuildOrder(jass_t *j) {
-    return jass_pushboolean(j, 0);
+    edict_t *whichPeon = jass_checkhandle(j, 1, "unit");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    vec2_t point = { jass_checknumber(j, 3), jass_checknumber(j, 4) };
+    return jass_pushboolean(j, whichPeon && type && G_IssueBuildOrder(whichPeon, type, &point));
 }
 uint32_t IssueBuildOrderById(jass_t *j) {
     edict_t *whichPeon = jass_checkhandle(j, 1, "unit");
@@ -1424,13 +1395,14 @@ uint32_t BlzCreateUnitWithSkin(jass_t *j) {
     edict_t *unit = player ? unit_create(PLAYER_NUM(player), unitid, &location, facing) : NULL;
     return jass_pushlighthandle(j, unit, "unit");
 }
+/* CreateUnit with the type named by its UnitUI name ("footman"); a name no unit has gives null, as in retail. */
 uint32_t CreateUnitByName(jass_t *j) {
-    //handle_t whichPlayer = jass_checkhandle(j, 1, "player");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    //float face = jass_checknumber(j, 5);
-    return jass_pushnullhandle(j, "unit");
+    player_t *player = jass_checkhandle(j, 1, "player");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    vec2_t location = MAKE(vec2_t, jass_checknumber(j, 3), jass_checknumber(j, 4));
+    float facing = jass_checknumber(j, 5);
+    edict_t *unit = player && type ? unit_create(PLAYER_NUM(player), type, &location, facing) : NULL;
+    return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateUnitAtLoc(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
@@ -1443,12 +1415,14 @@ uint32_t CreateUnitAtLoc(jass_t *j) {
     edict_t *unit = unit_create(PLAYER_NUM(player), unitid, location, facing);
     return jass_pushlighthandle(j, unit, "unit");
 }
+/* CreateUnitAtLoc with the type named by its UnitUI name; null for a name no unit has. */
 uint32_t CreateUnitAtLocByName(jass_t *j) {
-    //handle_t id = jass_checkhandle(j, 1, "player");
-    //cstring_t unitname = jass_checkstring(j, 2);
-    //handle_t whichLocation = jass_checkhandle(j, 3, "location");
-    //float face = jass_checknumber(j, 4);
-    return jass_pushnullhandle(j, "unit");
+    player_t *player = jass_checkhandle(j, 1, "player");
+    uint32_t const type = G_UnitIdByName(jass_checkstring(j, 2));
+    vec2_t const *location = jass_checkhandle(j, 3, "location");
+    float facing = jass_checknumber(j, 4);
+    edict_t *unit = player && type && location ? unit_create(PLAYER_NUM(player), type, location, facing) : NULL;
+    return unit ? jass_pushlighthandle(j, unit, "unit") : jass_pushnullhandle(j, "unit");
 }
 uint32_t CreateCorpse(jass_t *j) {
     //handle_t whichPlayer = jass_checkhandle(j, 1, "player");

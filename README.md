@@ -44,9 +44,17 @@ The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Wo
 
 ## Get it
 
-Ready-made builds for Linux (also the Steam Deck's) and Windows are on the
-[releases page](https://github.com/saschb2b/open-work-work/releases), each with its SHA-256 in `SHA256SUMS.txt`.
-Unpack one anywhere you can write to and start `openwarcraft3`.
+Download one file from the [releases page](https://github.com/saschb2b/open-work-work/releases) and start it:
+
+- **Windows:** `Open-Work-Work-Setup.exe`. It installs for you alone, without an administrator prompt, puts Open Work
+  Work in the Start menu and on the desktop, and starts it. Windows may first say it protected your PC: choose
+  **More info**, then **Run anyway**. Uninstall it in Settings > Apps.
+- **Linux and the Steam Deck:** `Open-Work-Work-x86_64.AppImage`. Make it executable (Properties > Permissions, or
+  `chmod +x`) and start it; everything it needs is inside. On the Deck, add it to Steam as a non-Steam game to play
+  in Game Mode.
+
+Both update themselves when a new release is out. Each file's SHA-256 is in `SHA256SUMS.txt`; the `.zip` and
+`.tar.gz` are the same game for copies unpacked from them.
 
 The first start finds your Warcraft III files and remembers the folder; `-setup` chooses another one. The Frozen
 Throne starts when its files are there; `-roc` starts Reign of Chaos.

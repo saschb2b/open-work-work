@@ -3008,7 +3008,11 @@ struct level_locals {
         uint32_t base, cursor, count;
     } waypoints;
     quest_t quests[MAX_QUESTS];
+    /* Directional [source][other] PLAYERALLIANCE bits (G_SetPlayerAlliance); saved in level_fields. */
     uint16_t alliances[MAX_PLAYERS][MAX_PLAYERS];
+    /* CripplePlayer (melee reveal): bit v of exposed[p] lends player p's unit sight to player v. Saved;
+     * read by G_FowUpdate. */
+    uint32_t exposed[MAX_PLAYERS];
     fowGrid_t fow;
     blightGrid_t blight;
     cineFilter_t cinefilter;
@@ -3731,6 +3735,8 @@ bool G_TestPushAbilityConfig(cstring_t);
 void G_TestPopAbilityConfig(void);
 #endif
 cstring_t GetClassName(uint32_t);
+uint32_t G_UnitIdByName(cstring_t name); /* UnitUI.slk "name" ("townhall", "custom_h000"); 0 if no unit has it */
+cstring_t G_UnitIdName(uint32_t id); /* the name G_UnitIdByName reads back; NULL for an unknown id or an unnamed row */
 cstring_t G_StringForLevel(cstring_t text, uint32_t level);
 bool G_AbilityLevelField(uint32_t id, uint32_t field, uint32_t level, float *value); /* Reforged ability level field */ /* 1-based entry of a per-level profile list; 0: all */
 
@@ -4210,6 +4216,9 @@ bool G_PlayerTreatsPlayerAsAlly(uint32_t, uint32_t);
 bool unit_issueorder(edict_t *, cstring_t, vec2_t const *);
 bool unit_issueimmediateorder(edict_t *, cstring_t);
 bool unit_issuetargetorder(edict_t *, cstring_t, edict_t *);
+bool G_IssueImmediateOrderById(edict_t *, uint32_t); /* an order id, or a type to train, upgrade into or research */
+bool G_IssuePointOrderById(edict_t *, uint32_t, vec2_t const *); /* an order id, or a building to build */
+bool G_IssueTargetOrderById(edict_t *, uint32_t, edict_t *); /* an order id, or 'ugol' on a gold mine */
 bool G_TransformUnitType(edict_t *, uint32_t);
 bool G_IssueUnitPointOrder(edict_t *, cstring_t, vec2_t const *, bool, uint32_t, float);
 /* Preserve a group's pre-reserved member slot through Shift FIFO activation. */
@@ -4229,8 +4238,9 @@ bool G_GetActiveUnitOrder(edict_t const *, unitOrder_t *);
 bool G_GetQueuedUnitOrder(edict_t const *, uint32_t index, unitOrder_t *);
 void G_ClearActiveUnitOrder(edict_t *);
 void G_SetActiveUnitOrder(edict_t *, unitOrder_t const *);
-uint32_t G_OrderId(cstring_t );
-cstring_t G_OrderId2String(uint32_t);
+uint32_t G_OrderId(cstring_t ); /* the order table only; 0 for "footman", as OrderId */
+cstring_t G_OrderId2String(uint32_t); /* the order table only; NULL for 'hfoo', as OrderId2String */
+uint32_t G_StringOrderId(cstring_t); /* what a string-order native issues: an order, else a UnitUI name's type */
 uint32_t G_OrderDefinitionCount(void);
 bool G_OrderDefinitionInfo(uint32_t index, uint32_t *id, cstring_t  *name, uint32_t *ability);
 bool G_UnitStartNextQueuedOrder(edict_t *);

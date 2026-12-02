@@ -124,12 +124,20 @@ MATH_FUNC2(Atan2, atan2, number);
 uint32_t OrderId(jass_t *j) {
     return jass_pushinteger(j, (int32_t)G_OrderId(jass_checkstring(j, 1)));
 }
+/* Only the order table, as retail: 'hfoo' gives a string-typed null (Blizzard.j's OrderId2StringBJ then asks
+ * UnitId2String), and OrderId("footman") gives 0. */
 uint32_t OrderId2String(jass_t *j) {
-    return jass_pushstring(j, G_OrderId2String((uint32_t)jass_checkinteger(j, 1)));
+    cstring_t const name = G_OrderId2String((uint32_t)jass_checkinteger(j, 1));
+    return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
 }
-MATH_FUNC(UnitId, class_id, string, integer);
+MATH_FUNC(UnitId, G_UnitIdByName, string, integer); /* "footman" -> 'hfoo', as GetPlayerTypedUnitCount reads it */
 MATH_FUNC(AbilityId, class_id, string, integer);
-MATH_FUNC(UnitId2String, GetClassName, integer, string);
+/* 'hfoo' -> "footman". An id without a name gives a string-typed null, as retail does: Blizzard.j's
+ * UnitId2StringBJ checks for it, it is not "", and it concatenates as nothing. */
+uint32_t UnitId2String(jass_t *j) {
+    cstring_t const name = G_UnitIdName((uint32_t)jass_checkinteger(j, 1));
+    return name ? jass_pushstring(j, name) : jass_pushnullhandle(j, "string");
+}
 MATH_FUNC(AbilityId2String, GetClassName, integer, string);
 MATH_FUNC(S2I, atoi, string, integer);
 MATH_FUNC(S2R, atoi, string, number);
@@ -176,9 +184,16 @@ uint32_t SubString(jass_t *j) {
     gi.MemFree(buf);
     return result;
 }
+/* Blizzard.j's melee texts (CRIPPLE_TIMER_HUMAN, GAMEOVER_*) are keys of the game's string table, the StringList
+ * of GlobalStrings.fdf; the edition and locale archives decide which copy loads. A key the table lacks comes back
+ * unchanged, as in retail, so a map may pass plain text through. */
 uint32_t GetLocalizedString(jass_t *j) {
+    static bool warned;
     cstring_t source = jass_checkstring(j, 1);
-    return jass_pushstring(j, source ? source : "");
+    if (!source) return jass_pushstring(j, "");
+    if (!UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf") && !warned)
+        warned = true, fprintf(stderr, "GetLocalizedString: missing UI\\FrameDef\\GlobalStrings.fdf; keys stay raw\n");
+    return jass_pushstring(j, UI_GetString(source));
 }
 uint32_t GetLocalizedHotkey(jass_t *j) {
     //cstring_t source = jass_checkstring(j, 1);

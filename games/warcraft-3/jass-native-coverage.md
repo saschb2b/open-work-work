@@ -53,8 +53,9 @@ are `BZ_COMPAT_GUESS` policies documented in [Player AI](../../docs/games/warcra
 `make test-jass-rawcodes` checks native arguments and results against each
 bundled script declaration and runs `Scripts/test_host_rawcodes.j` through
 the standalone `+set jass_test` entry point. The script verifies both
-directions using the JASS integer 1751543663 and the unit ID `hfoo`.
-This entry point runs before map and entity initialization. The in-engine
+directions using the JASS integer 1751543663 and `hfoo`'s UnitUI name `footman`.
+This entry point runs before map and entity initialization, after loading the
+unit tables (`InitUnitData`) that `UnitId` and `UnitId2String` read. The in-engine
 `wc3_rawcode` suite exercises orders on spawned units.
 
 ## Baseline
@@ -154,9 +155,6 @@ Known examples include:
 
 - `GroupAddUnit` and `GroupRemoveUnit` are declared to return `boolean`, but the
   current callbacks push no return value.
-- Several group enumeration callbacks collect matching edicts but ignore their
-  `boolexpr` filter. Counted variants must apply the filter before decrementing
-  the accepted-unit limit.
 - `ForceEnumPlayers` and its variants do not yet evaluate filters.
 - `ForcePlayerStartLocation` changes the index but does not reserve it against
   random placement.
@@ -365,15 +363,127 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - Unit-type structure upgrading (`UnitProfile.Upgrade` / `uupt`, for example Town Hall -> Keep) now publishes `EVENT_PLAYER_UNIT_UPGRADE_START/CANCEL/FINISH` and the corresponding unit-scoped events on the same building edict. Completion performs the in-place type rebind before the finish event is queued, so the lifecycle preserves the original unit handle/edict identity instead of substituting a newly spawned structure. This lifecycle is separate from `UpgradeData.slk` research events. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md#in-place-structure-upgrades-uupt).
 - `GetPlayerStructureCount` scans live owned unit edicts classified by `G_UnitIsBuilding`. `includeIncomplete=false` excludes `construction.active` structures; dead/zero-life structures never count. Campaign defeat conditions may query this native from an ordinary unit-death trigger, so the result is derived from all surviving structures rather than from the triggering unit.
 - `GetPlayerUnitCount` scans live owned non-structure units. Dead/zero-life entities never count, and `includeIncomplete=false` excludes entities still carrying the shared construction-active state.
-- `GetPlayerTypedUnitCount` scans live owned units and structures by Warcraft's legacy string identity. It accepts both the four-character value returned by `UnitId2String` and the authored unit profile name (for example `Peon`), and honors `includeIncomplete` through the same construction-active state. `includeUpgrades` is accepted but upgrade-equivalence expansion remains unimplemented because equivalence groups are not represented yet. This native is used by campaign/tutorial goals that re-count an owned unit type after training finishes.
+- `GetPlayerTypedUnitCount` scans live owned units and structures of one unit type, named as `UnitId` names it (see [Melee Cripple Reveal](#melee-cripple-reveal)). `includeUpgrades` also counts every type the named one upgrades into through UnitFunc `Upgrade` (`uupt`), so `"townhall"` counts a Keep and a Castle. `includeIncomplete` uses the same construction-active state as the other counts. Campaign/tutorial goals use it to re-count a trained type (`"Peon"`), Blizzard.j's melee rules to count key structures.
 - `EVENT_PLAYER_UNIT_TRAIN_START` and `EVENT_UNIT_TRAIN_START` are published when an accepted trainee enters a producer queue. The producer remains `GetTriggerUnit()`, while the hidden queued trainee is carried as callback source so `GetTrainedUnitType` and `GetTrainedUnit` expose the trainee for both train-start and train-finish callbacks.
 - `GetTrainedUnitType` returns the class/rawcode of the current trained unit, using the event source for train-start callbacks and the event subject for train-finish callbacks rather than returning the previous zero stub.
 - Accepted point orders publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. `GetOrderedUnit()` identifies the ordered unit, `GetIssuedOrderId()` exposes the accepted order ID, and `GetOrderPointX/Y/Loc()` expose the event point. Construction placement uses the building rawcode as its issued order ID and publishes at placement acceptance, which is required by Prologue02's Burrow-to-lumber tutorial handoff. See [issued-target-order-events.md](../../docs/games/warcraft-3/issued-target-order-events.md).
-- `OrderId` / `OrderId2String` now use canonical Warcraft numeric IDs for the covered movement and implemented stock spell orders, with the previous FourCC conversion retained only as an unknown/custom fallback. `IssueImmediateOrderById`, `IssuePointOrderById`, `IssuePointOrderByIdLoc`, and `IssueTargetOrderById` route through the same string-order paths.
+- `OrderId` / `OrderId2String` read retail's complete order table and nothing else; the string-order natives also take unit names, and the `...ById` natives issue train, upgrade, research and build orders by rawcode. See [Order Strings](#order-strings).
 - Polymorph participates in that table as `polymorph = 852074`; owned `Aply` casts use the shared unit-target spell path. `IsUnitType(whichUnit, UNIT_TYPE_POLYMORPHED)` reflects the live reversible Polymorph state rather than a sheep rawcode. See [polymorph.md](../../docs/games/warcraft-3/polymorph.md).
-- `IssueBuildOrderById` routes directly through `G_IssueBuildOrder()`, so JASS construction uses the same worker `Builds`, technology/resource, placement/pathing, waypoint, and issued-point-order validation as player/AI construction. Building rawcodes passed to `IssuePointOrderById` or `IssuePointOrderByIdLoc` are special-cased into that same build path before generic order-id translation; canonical movement/spell ids continue through the order table. `CreateUnit` remains an immediate spawn rather than construction, and string-form `IssueBuildOrder` remains incomplete.
+- `IssueBuildOrderById` routes directly through `G_IssueBuildOrder()`, so JASS construction uses the same worker `Builds`, technology/resource, placement/pathing, waypoint, and issued-point-order validation as player/AI construction. Building rawcodes passed to `IssuePointOrderById` or `IssuePointOrderByIdLoc` are special-cased into that same build path before generic order-id translation; canonical movement/spell ids continue through the order table. `CreateUnit` remains an immediate spawn rather than construction. String-form `IssueBuildOrder` resolves the building's UnitUI name ([Unit Type Names](#unit-type-names)) and takes the same path.
 - Construction completion publishes both `EVENT_PLAYER_UNIT_CONSTRUCT_FINISH` and `EVENT_UNIT_CONSTRUCT_FINISH`; `GetConstructedStructure()` resolves the completed structure in either callback family. `GetConstructingStructure()` and `GetCancelledStructure()` continue to expose the corresponding implemented start/cancel event structure. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md).
 - Stock spell orders owned by the caster route through the unified spell pipeline. Successful casts publish `EVENT_PLAYER_UNIT_SPELL_EFFECT` and `EVENT_UNIT_SPELL_EFFECT` after mana/cooldown commit and before the gameplay callback. `GetSpellAbilityUnit`, `GetSpellAbilityId`, `GetSpellTargetUnit`, `GetSpellTargetX/Y/Loc`, `GetSpellTargetItem`, and `GetSpellTargetDestructable` expose that response context. `GetSpellAbility` and the CHANNEL/CAST/FINISH/ENDCAST lifecycle remain unsupported rather than being synthesized.
+
+## Unit Type Names
+
+Natives that name a unit type by a string read UnitUI.slk's `name` column through one lookup in `g_metadata.c`:
+`G_UnitIdByName` (name to id) and `G_UnitIdName` (id to name). Retail keeps one table for all of them. What
+follows was read from the 1.29.2 Legacy `Warcraft III.exe` (virtual addresses, for checking again) and its
+`Scripts\Blizzard.j`; `wc3_unit_names.*` in `games/warcraft-3/game/tests/t_unit_names.c` covers it in both
+engine shards.
+
+| Native | Behavior |
+|---|---|
+| `UnitId(name)` | The id, or 0 when no unit has the name |
+| `UnitId2String(id)` | The name, or null |
+| `GetPlayerTypedUnitCount` | Counts the named type (see [Melee Cripple Reveal](#melee-cripple-reveal)) |
+| `CreateUnitByName`, `CreateUnitAtLocByName` | `CreateUnit` / `CreateUnitAtLoc` with the named type; null for an unknown name |
+| `GroupEnumUnitsOfType`, `...Counted` | Replaces the group with the named type's units, any owner, through the filter ([group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations)) |
+| `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
+| `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
+| `IssueNeutralImmediateOrder`, `...PointOrder`, `...TargetOrder` | Placeholders, see below |
+
+- **Names.** A stock unit's name is its row's (`hfoo` is `footman`). A map's object-editor unit is `custom_` and
+  its rawcode (`custom_h000`): UnitMetaData.slk has no field for the UnitUI name, so a w3u cannot set one, and the
+  object-data loader writes the `custom_%s` format (string at `0x00EACCC8`, used at `0x00724ED5` and `0x00726E06`
+  after the id-to-text helper `0x00720D50`) into the copied row. A stock unit the map edits keeps its name.
+- **Lookup.** `UnitId` (`0x004AF290`, table lookup `0x004770C0`) hashes the name upper-cased and compares it with
+  `_strnicmp`, so case does not matter, and it has no rawcode path: `UnitId("hfoo")` is 0. All 836 UnitUI rows of
+  1.29.2 have a name, no two alike and none equal to its rawcode; 13 are four letters long (`keep`, `farm`, `peon`,
+  `wisp`, `lich`). Rawcodes do have case and maps often carry both `h000` and `H000`, which retail's table cannot
+  tell apart; here a custom name whose rawcode matches exactly wins.
+- **Null.** `UnitId2String` (`0x004AF250`, `0x00477100`) returns null for an id without a row or with an empty
+  name; Blizzard.j's `UnitId2StringBJ` and `OrderId2StringBJ` test for that null. Here it is a string-typed null:
+  it equals `null`, not `""`, concatenates as nothing, and `jass_checkstring` hands natives `""` for it. jassdoc
+  reports that retail's also returns null during map initialization and after a load; that is not reproduced.
+- **By-name natives.** `CreateUnitByName`, `CreateUnitAtLocByName`, `GroupEnumUnitsOfType(Counted)`,
+  `GetPlayerTypedUnitCount` and `IssueBuildOrder` all call `0x004770C0`, return null, 0 or false or leave the group
+  alone when it fails, and otherwise run their id form (`IssueBuildOrder` jumps into `IssueBuildOrderById`).
+  Blizzard.j's stock updates call `GroupEnumUnitsOfType(g, "marketplace", null)`.
+
+Still open:
+
+- `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
+  `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
+  order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
+
+## Order Strings
+
+Orders have a numeric id and most have a name. `games/warcraft-3/game/g_orders.c` holds the order table: the 348
+orders Warcraft III 1.29.2 registers at start (`"smart"` at `0x0047ABBF`, the rest in `0x00B11550`, one call to
+`0x0047C550` each; ids 851971 to 852672), with the stock ability of each spell order the engine casts. Names compare
+without case, as retail's hash table does. What follows was read from the 1.29.2 Legacy `Warcraft III.exe`;
+`wc3_order_names.*` in `games/warcraft-3/game/tests/t_order_names.c` covers it in both engine shards.
+
+| Native | Behavior |
+|---|---|
+| `OrderId(name)` | The order's id; 0 for anything else, a unit name or a rawcode string included |
+| `OrderId2String(id)` | The order's name; null for anything else, a unit's rawcode included |
+| `IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`, `Group*Order` | The string as an order, else as a UnitUI name, through the `...ById` form; false when it is neither |
+| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches |
+| `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
+| `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
+
+- **Two lookups.** `OrderId` (`0x004A3BE0`) calls only the order table (`0x00477030`) and turns a miss into 0;
+  `OrderId2String` (`0x004A3BA0`) calls only its reverse (`0x00477070`) and returns null. The string-order natives
+  (`IssueImmediateOrder` `0x0049A610`, `IssuePointOrder` `0x0049AC20`, `IssuePointOrderLoc` `0x0049AED0`,
+  `IssueTargetOrder` `0x0049AF80`, `IssueInstantPointOrder` `0x0049A730`, `IssueInstantTargetOrder` `0x0049A820`,
+  `GroupImmediateOrder` `0x00498490`, `GroupPointOrder` `0x00498530`, `GroupPointOrderLoc` `0x00498630`,
+  `GroupTargetOrder` `0x00498700`) call the order table, then the UnitUI name table (`0x004770C0`, `UnitId`'s),
+  return false when both miss and otherwise jump into their `...ById` native. Blizzard.j's `String2OrderIdBJ` and
+  `OrderId2StringBJ` write the same layering out for scripts: `OrderId("footman")` is 0 and
+  `String2OrderIdBJ("footman")` is `'hfoo'`. Here those three lookups are `G_OrderId`, `G_OrderId2String` and
+  `G_StringOrderId`, and the per-unit `...ById` order is `G_Issue{Immediate,Point,Target}OrderById` in `m_unit.c`.
+- **Production ids.** A train, upgrade or research order's id is the produced type's rawcode, as on retail's
+  command-card buttons. `G_IssueImmediateOrderById` hands such an id to `SP_TrainUnit`, `G_StartBuildingUpgrade` or
+  `G_QueueResearch`, whichever of the producer's `Trains`, `Upgrade` and `Researches` lists it, and publishes the
+  issued-order event with that rawcode (`GetIssuedOrderId()` is `'hfoo'`). Blizzard.j's `IssueTrainOrderByIdBJ` and
+  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only.
+- **No four-byte ids.** The order table used to hold only the 84 orders the engine had routed, and any other string
+  became an id from its first four bytes (`"harvest"` was `'harv'`, `"footman"` `'foot'`). With retail's full table
+  that fallback is gone, and an unknown string gives 0. The SC2 API's available-ability query, which relied on it
+  to turn command-card rawcodes into ids, takes the rawcode directly, and its rally button is retail's `setrally`.
+
+Still open:
+
+- `IssueInstantPointOrder(ById)` are unregistered and `IssueInstantTargetOrder(ById)` are placeholders returning
+  false.
+- The command card's own train, upgrade and research buttons (`g_commands.c`) and the AI's `SP_TrainUnit` calls
+  publish no issued-order event; retail fires one with the produced rawcode. Only the JASS order natives do here.
+
+## Melee Cripple Reveal
+
+Blizzard.j's `MeleeInitVictoryDefeat` gives every playing slot a hidden reveal countdown
+(`bj_MELEE_CRIPPLE_TIMEOUT`, 120 s). Two seconds after the start, and again whenever a structure dies or a
+construction starts or is cancelled, `MeleeCheckForCrippledPlayers` starts the countdown for a team that still has
+structures but no `"townhall"`, `"greathall"`, `"treeoflife"` or `"necropolis"` (`MeleeGetAllyKeyStructureCount`,
+upgrades included). When it runs out, `MeleeExposePlayer` calls `CripplePlayer` for the enemies.
+
+- **Unit names.** `GetPlayerTypedUnitCount` reads the UnitUI.slk `name` column (`htow` is `townhall`, `opeo` is
+  `peon`) like every native in [Unit Type Names](#unit-type-names). The localized profile `Name` (`Town Hall`,
+  `Rathaus`) is never a match; comparing against it is what crippled every melee player at the start in 0.1.0.
+- **`GetLocalizedString`** looks the key up in the game's string table, the `StringList` of
+  `UI\FrameDef\GlobalStrings.fdf` (`UI_EnsureFDF`, `UI_GetString`). The edition and locale archives decide which
+  copy loads, so ROC, TFT and localized installs get their own text. A key the table lacks comes back unchanged.
+  The FDF parser keeps the spaces inside the quotes: `CRIPPLE_REVEALING_PREFIX` + name + `CRIPPLE_REVEALING_POSTFIX`
+  depends on them.
+- **`CripplePlayer(player, force, flag)`** sets (`true`) or clears (`false`) the force's players in
+  `level.exposed[player]`. `G_FowUpdate` adds those viewers to the player's unit sight sources, so the enemies see
+  what the exposed player's units see. Shared vision is not granted: the exposed player's fog modifiers stay theirs,
+  and an invisible unit still needs detection. Whether retail also lets the enemies see invisible units of an
+  exposed player is unverified. `level.exposed` is saved (save version 159).
+
+The fixture Blizzard.j carries the cripple part of these functions; `wc3_melee.*` in
+`games/warcraft-3/game/tests/t_melee.c` drives it through `G_RunFrame`, in both engine-suite shards (ROC and TFT).
 
 ## Time Of Day Game State
 
@@ -434,6 +544,9 @@ Groups contain unit handles; forces contain player handles. Enumeration uses a
 temporary JASS context so `GetFilterUnit` or `GetFilterPlayer` resolves to the
 candidate being tested. `ForGroup`/`ForForce` similarly bind the enum handle for
 the callback and restore the prior context afterward for nested enumeration.
+Every `GroupEnumUnits*` native replaces the group's members, and no `...Counted`
+limit takes effect, as in 1.29.2; see
+[group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations).
 
 Every `Group*OrderById` callback must resolve the numeric order through the same
 order table used by the string variant, then call the existing unit order path.
@@ -599,6 +712,15 @@ returns `AI_DIFFICULTY_NORMAL` for valid players rather than deriving AI difficu
 The VM also unwinds unknown (undeclared) calls through its protected boundary, validates native scalar/string arguments
 with runtime errors instead of process assertions, and protects global-initializer evaluation. Unique missing function names remain
 queryable until VM close via `jass_missingcount`/`jass_missingname`. This does not change WC3 quest state ownership or native IDs.
+
+### `and` / `or`
+
+`parse_logic_chain` (`jparser.c`) parses an `and`/`or` chain as `TT_LOGIC` tokens, apart from the argument list
+around it: `f(a and b, c)` passes `c` to `f`. Before, the right operand was parsed with the rest of the list, `c`
+became a third operand and the call failed with `invalid native argument`. `VM_EvalLogic` (`jdo.c`) short-circuits:
+the right operand runs only when the left one leaves the result open, so `u != null and GetUnitTypeId(u) == 'hfoo'`
+never passes null on. Mixed chains group from the right (`a or b and c` is `a or (b and c)`), unchanged and not
+checked against retail. Tests: `wc3_jass_map.logic_operator_*`.
 
 ### Game save/load event and filename natives
 

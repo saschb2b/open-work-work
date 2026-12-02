@@ -145,7 +145,9 @@ void SV_StartSoundPolicy(vec3_t const *origin, edict_t *ent, int channel, int so
         MSG_WriteByte(&sv.multicast, policy->max_total);
         MSG_WriteByte(&sv.multicast, policy->max_duplicates);
     }
-    if (flags & SND_ENT) MSG_WriteShort(&sv.multicast, (int)((ent_num << 3) | (channel & 7)));
+    /* The whole entity number, then the channel: packed into one short as (number << 3) | channel, every number
+     * above 8191 lost its top bits and the sound played at another entity. */
+    if (flags & SND_ENT) MSG_WriteShort(&sv.multicast, (int)ent_num), MSG_WriteByte(&sv.multicast, channel & 7);
     if (flags & SND_POS) MSG_WritePos(&sv.multicast, pos);
 
     data = sv.multicast.data;

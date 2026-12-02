@@ -1538,34 +1538,88 @@ bool FS_UserMapPathValid(cstring_t path) {
     return true;
 }
 
-/* Store a received map at <home>/<path>, written to a .part file first so a broken transfer never looks complete. */
-bool FS_WriteUserMap(cstring_t path, void const *data, uint32_t size) {
-    PATHSTR rel, file, part, dir;
-    string_t slash;
-    FILE *out;
-    bool ok;
-
+/* A received map's disk paths, <home>/<path> and its .part file; false for a path FS_UserMapPathValid refuses. */
+static bool FS_UserMapFiles(cstring_t path, string_t file, string_t part) {
+    PATHSTR rel;
     if (!fs_home_dir[0] || !FS_UserMapPathValid(path)) return false;
     snprintf(rel, sizeof(rel), "%s", path);
-    for (string_t p = rel; *p; p++) {
+    for (string_t p = rel; *p; p++)
         if (*p == '\\') *p = '/';
+    return snprintf(file, MAX_PATHLEN, "%s/%s", fs_home_dir, rel) < MAX_PATHLEN &&
+           snprintf(part, MAX_PATHLEN, "%s.part", file) < MAX_PATHLEN;
+}
+
+/* The LAN map transfer writes each piece as it arrives: a map of hundreds of MB is never held in memory. This used
+ * to be FS_WriteUserMap, which took the whole map as one buffer. */
+FILE *FS_CreateUserMap(cstring_t path) {
+    PATHSTR file, part;
+    string_t slash;
+    if (!FS_UserMapFiles(path, file, part)) return NULL;
+    if ((slash = strrchr(file, '/'))) *slash = '\0', FS_CreateDirectoryPath(file);
+    return fopen(part, "wb");
+}
+
+bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep) {
+    PATHSTR file, name;
+    bool const named = FS_UserMapFiles(path, file, name);
+    keep = fclose(part) == 0 && keep && named;
+    if (keep) remove(file); /* rename does not replace an existing file on Windows */
+    if (keep && !rename(name, file)) return true;
+    if (named) remove(name);
+    return false;
+}
+
+/* An empty archive member that a map archive placed over a real file counts as absent, as in FS_ReadFileLayered. */
+bool FS_OpenStream(cstring_t name, fsStream_t *out) {
+    *out = (fsStream_t){ 0 };
+    Sys_MutexLock(&fs_lock);
+    out->member = FS_OpenFileLayered(name, true);
+    if (out->member && !SFileGetFileSize(out->member, NULL) && priority_archive)
+        FS_CloseFile(out->member), out->member = FS_OpenFileLayered(name, false);
+    Sys_MutexUnlock(&fs_lock);
+    if (out->member) return out->size = SFileGetFileSize(out->member, NULL), true;
+    FOR_LOOP(i, MAX_GAME_DIRS) {
+        char path[MAX_PATHLEN * 2];
+        long size;
+        if (!gameDirs[i][0]) continue;
+        FS_MakeDiskPath(gameDirs[i], name, path, sizeof(path));
+        if (!(out->disk = fopen(path, "rb"))) continue;
+        size = fseek(out->disk, 0, SEEK_END) ? -1 : ftell(out->disk);
+        if (size >= 0 && (unsigned long)size <= UINT32_MAX) return out->size = (uint32_t)size, true;
+        fprintf(stderr, "FS_OpenStream: cannot take the size of %s (%ld)\n", path, size);
+        fclose(out->disk), out->disk = NULL;
     }
-    if (snprintf(file, sizeof(file), "%s/%s", fs_home_dir, rel) >= (int)sizeof(file) ||
-        snprintf(part, sizeof(part), "%s.part", file) >= (int)sizeof(part)) return false;
-    snprintf(dir, sizeof(dir), "%s", file);
-    if ((slash = strrchr(dir, '/'))) {
-        *slash = '\0';
-        FS_CreateDirectoryPath(dir);
+    return false;
+}
+
+bool FS_ReadStream(fsStream_t *stream, uint32_t offset, void *buf, uint32_t len) {
+    uint32_t got = 0;
+    if (offset > stream->size || len > stream->size - offset) return false;
+    if (stream->member)
+        return SFileSetFilePointer(stream->member, (int32_t)offset, NULL, FILE_BEGIN) == offset &&
+               (!len || SFileReadFile(stream->member, buf, len, &got, NULL)) && got == len;
+    return !fseek(stream->disk, (long)offset, SEEK_SET) && fread(buf, 1, len, stream->disk) == len;
+}
+
+bool FS_CrcStream(fsStream_t *stream, uint32_t *crc) {
+    enum { FS_CRC_CHUNK = 65536 };
+    uint8_t *buf = malloc(FS_CRC_CHUNK);
+    uint32_t at = 0, len;
+    *crc = (uint32_t)crc32(0, NULL, 0);
+    for (; buf && at < stream->size; at += len) {
+        len = MIN(FS_CRC_CHUNK, stream->size - at);
+        if (!FS_ReadStream(stream, at, buf, len)) break;
+        *crc = (uint32_t)crc32(*crc, buf, len);
     }
-    if (!(out = fopen(part, "wb"))) return false;
-    ok = fwrite(data, 1, size, out) == size;
-    ok = fclose(out) == 0 && ok;
-    remove(file); /* rename does not replace an existing file on Windows */
-    if (!ok || rename(part, file) != 0) {
-        remove(part);
-        return false;
-    }
-    return true;
+    bool const ok = buf && at == stream->size;
+    free(buf);
+    return ok;
+}
+
+void FS_CloseStream(fsStream_t *stream) {
+    if (stream->member) FS_CloseFile(stream->member);
+    if (stream->disk) fclose(stream->disk);
+    *stream = (fsStream_t){ 0 };
 }
 
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData) {

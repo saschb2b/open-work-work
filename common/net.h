@@ -12,7 +12,8 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 29 // v29 LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply
+#define BZ_PROTOCOL_VERSION 30 // v30: entity numbers up to 32767 and svc_sound's entity as a whole short plus a channel byte
+                               // (v29 LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply)
 
 
 typedef struct entityState_s entityState_t;
@@ -120,13 +121,16 @@ void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t 
 /* LAN map transfer, connectionless like the original game's map download (docs/architecture/network.md):
  * a joiner without the lobby map asks "getmap <protocol> <offset>"; the host answers with up to BZ_MAPXFER_BURST
  * packets of BZ_MAPXFER_TAG, then u32 file size, u32 CRC-32, u32 offset, u16 length (little-endian) and the bytes.
- * The joiner then confirms with the reliable command "mapready <crc> <path>"; the host starts only when all have. */
+ * The host reads each burst from disk and the joiner writes each piece to disk, so neither holds the map in memory.
+ * The joiner then confirms with the reliable command "mapready <crc> <path>"; the host starts only when all have.
+ * BZ_MAPXFER_MAX_SIZE is a sanity bound, not a limit on maps, which reach a few hundred MB; the map browser uses it
+ * too. It was 128 MiB while both sides held the whole map in memory, which refused a 177 MB map. */
 #define BZ_MAPXFER_TAG      "mapdata\n"
 #define BZ_MAPXFER_TAG_SIZE 8
 #define BZ_MAPXFER_HEADER   (BZ_MAPXFER_TAG_SIZE + 14)
 #define BZ_MAPXFER_CHUNK    1200                 // bytes per packet; header included it stays under a 1400-byte LAN MTU
 #define BZ_MAPXFER_BURST    32                   // packets per request (about 38 KiB per round trip)
-#define BZ_MAPXFER_MAX_SIZE (128u << 20)         // largest map a joiner accepts (classic maps are at most 8 MiB)
+#define BZ_MAPXFER_MAX_SIZE 0x7fffffffu          // bytes; 2 GiB - 1: larger is garbage; offsets fit Windows' long
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
 
 /* LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player gets svc_rejoin when it begins; a connect
