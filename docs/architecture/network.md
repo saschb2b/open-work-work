@@ -551,6 +551,21 @@ handing every datagram to the other side's real entry point: `server_net.lan_map
 `server_net.lan_map_transfer_refuses_a_size_no_map_has`. `user_maps.*` in `test-commands` cover the `.part` file and
 `FS_OpenStream` on a loose file and on an archive member.
 
+## Entity numbers and entity sounds (protocol 30)
+
+`MAX_GAME_ENTITIES` is 32,768 (`common/shared.h`). Every doodad and destructable a map places is a static-scenery
+entity (`SVF_STATIC_SCENERY`, `SP_SpawnDoodad`), and they spawn before the map script creates its units: Elder Siege
+Defense places 16,149, so with the old 16,000 the script's units never spawned and the game showed only black (the
+player owned nothing that sees). An entity number travels as a 16-bit short that `MSG_ReadEntityBits` reads signed,
+so 32,768 is as far as the encoding goes (a static assert holds it). Unused slots cost no measurable memory: Lost
+Temple's working set was 462 MB at 16,000 and 455 MB at 32,768 (Windows, release build).
+
+`svc_sound` with `SND_ENT` carries the entity number as a whole short (read unsigned) and then the channel as a byte.
+Until protocol 29 the two were packed into one short, `(number << 3) | channel`, which kept 13 bits of the number:
+an entity above 8191 made its sounds at another entity's place. `entity_sound_carries_every_entity_number`
+(`make test-server-net`) and `client_sound.entity_sound_reaches_mixer_for_every_entity_number` (engine tests) cover
+both ends up to the last slot.
+
 ## LAN rejoin (protocol 29)
 
 In the original game a LAN player whose game crashed, or whose PC died, was out for good. Here the game goes on

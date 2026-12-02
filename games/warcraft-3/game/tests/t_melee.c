@@ -161,8 +161,8 @@ TEST(wc3_melee, town_hall_keeps_player_unrevealed_until_lost) {
 
 /* Blizzard.j names key structures by UnitUI.slk "name": a Keep is a Town Hall
  * upgrade and counts as "townhall" only with includeUpgrades. UnitId reads the
- * same names; a rawcode string still converts, and unknown keys pass through
- * GetLocalizedString unchanged. */
+ * same names, where a rawcode string names nothing (t_unit_names.c covers the
+ * rest), and unknown keys pass through GetLocalizedString unchanged. */
 TEST(wc3_melee, unit_names_resolve_through_unitui_and_upgrades) {
     edict_t *keep;
 
@@ -177,7 +177,7 @@ TEST(wc3_melee, unit_names_resolve_through_unitui_and_upgrades) {
         "  call BJassAssert(UnitId(\"townhall\") == 'htow', \"UnitId reads the UnitUI name\")\n"
         "  call BJassAssert(UnitId(\"TownHall\") == 'htow', \"names compare without case\")\n"
         "  call BJassAssert(UnitId(\"keep\") == 'hkee', \"Keep name\")\n"
-        "  call BJassAssert(UnitId(\"hfoo\") == 'hfoo', \"rawcode string\")\n"
+        "  call BJassAssert(UnitId(\"hfoo\") == 0, \"a rawcode string is no name\")\n"
         "  call BJassAssert(UnitId(\"no such unit\") == 0, \"unknown name\")\n"
         "  call BJassAssert(GetPlayerTypedUnitCount(Player(0), \"townhall\", true, true) == 1, \"Keep is a Town Hall upgrade\")\n"
         "  call BJassAssert(GetPlayerTypedUnitCount(Player(0), \"townhall\", true, false) == 0, \"only with includeUpgrades\")\n"

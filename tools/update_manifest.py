@@ -18,10 +18,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "saschb2b/open-work-work"
-# The game's key for each platform (common/update.h, UPD_PLATFORM) and the release file it downloads
-# (.github/workflows/release.yml names them the same).
+# The game's key for each platform (common/update.h, UPD_PLATFORM and UPD_PLATFORM_APPIMAGE) and the release file it
+# downloads (.github/workflows/release.yml names them the same). A copy installed by Open-Work-Work-Setup.exe updates
+# from the zip like an unzipped one; the installer itself is no update.
 FILES = {
     "linux-x86_64": "open-work-work-linux-x86_64.tar.gz",
+    "linux-x86_64-appimage": "Open-Work-Work-x86_64.AppImage",
     "windows-x64": "open-work-work-windows-x64.zip",
 }
 

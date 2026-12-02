@@ -896,6 +896,10 @@ typedef struct {
     UnitProfile_t row;
 } mapUnitProfileOverride_t;
 
+/* UnitUI name of a map's object-editor unit is this prefix and its rawcode, "custom_h000": the format retail's
+ * object-data loader writes into the copied row (Warcraft III.exe 1.29.2, see jass-native-coverage.md). */
+#define CUSTOM_UNIT_NAME "custom_"
+
 typedef struct {
     uint32_t id;
     UnitUI_t row;
@@ -2803,14 +2807,37 @@ cstring_t GetClassName(uint32_t class_id) {
     return classname;
 }
 
-/* UnitId() and the natives that take a unit type as a string (GetPlayerTypedUnitCount, as Blizzard.j's melee
- * "townhall" count) name it by UnitUI.slk's "name" column, compared without case, never by the localized Name.
- * A four-character string that names no row is the rawcode itself, which is what UnitId2String returns here. */
+/* UnitUI.slk "name" of a unit type: the stock row's ("footman"), or custom_<rawcode> for a map's object-editor
+ * unit. UnitMetaData has no field for the name, so a w3u cannot set it; retail's object-data loader writes
+ * "custom_%s" with the new rawcode into the copied row. NULL for an unknown id or a row without a name, which
+ * UnitId2String returns as null. */
+cstring_t G_UnitIdName(uint32_t id) {
+    static char custom[sizeof(CUSTOM_UNIT_NAME) + 4];
+    UnitUI_t const *row = FS_SLKLookup(&ui_idx, id);
+    if (row) return row->name && *row->name ? row->name : NULL;
+    if (!FindMapUnitUIOverride(id)) return NULL;
+    snprintf(custom, sizeof(custom), CUSTOM_UNIT_NAME "%s", GetClassName(id));
+    return custom;
+}
+
+/* UnitId() and every native that names a unit type by string (GetPlayerTypedUnitCount's melee "townhall",
+ * CreateUnitByName, GroupEnumUnitsOfType, IssueBuildOrder) read G_UnitIdName's names, compared without case as
+ * retail's one name table does; never the localized Name, and a rawcode string names nothing ("hfoo" is 0).
+ * Rawcodes do keep their case and maps often carry both 'h000' and 'H000', so a custom name whose rawcode matches
+ * exactly wins over one that matches only without case. */
 uint32_t G_UnitIdByName(cstring_t name) {
+    uint32_t loose = 0;
     if (!name || !*name) return 0;
     FOR_LOOP(i, g_UnitUICount)
         if (g_UnitUI[i].name && !strcasecmp(g_UnitUI[i].name, name)) return g_UnitUI[i].id;
-    return strlen(name) == 4 ? FS_SLKKey(name) : 0;
+    FOR_LOOP(i, map_unit_ui_override_count) {
+        uint32_t const id = map_unit_ui_overrides[i].id;
+        cstring_t const custom = FS_SLKLookup(&ui_idx, id) ? NULL : G_UnitIdName(id);
+        if (!custom || strcasecmp(custom, name)) continue;
+        if (!strcmp(custom + sizeof(CUSTOM_UNIT_NAME) - 1, name + sizeof(CUSTOM_UNIT_NAME) - 1)) return id;
+        loose = loose ? loose : id;
+    }
+    return loose;
 }
 
 /* GetObjectName: unit/item/ability profile Name, then fourcc fallback. */

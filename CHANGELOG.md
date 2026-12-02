@@ -15,6 +15,27 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   The countdown now starts only once your team has buildings left but no Town Hall, Great Hall, Tree of Life or
   Necropolis (a Keep or Castle counts), its texts come from your game's own language files, and when it runs out
   your enemies see what your units see until you build a new one.
+- **Windows finds Battle.net's Warcraft III (Legacy) by itself.** Battle.net installs it wherever your game library
+  is, such as `D:\Warcraft III (Legacy)`, and the first start used to list only Reforged there and ask you to
+  choose the folder. It now reads where Battle.net put it, on any drive.
+- **One download that starts the game, on Windows and Linux.** On Windows, `Open-Work-Work-Setup.exe` installs
+  without an administrator prompt, puts Open Work Work in the Start menu and on the desktop with an uninstaller in
+  Settings > Apps, and starts it. On Linux and the Steam Deck, `Open-Work-Work-x86_64.AppImage` is one file to start,
+  with everything it needs inside, and replaces itself when you update. The `.zip` and `.tar.gz` stay for copies
+  unpacked from them.
+- **Open Work Work has its own icon and name on Windows.** The taskbar, Alt+Tab, Explorer and Task Manager show the
+  castle emblem and "Open Work Work" instead of a blank window icon and no title.
+- **Map scripts that name a unit type now work as in Warcraft III.** Triggers that create a unit, send a worker to
+  build, or gather every unit of a type by its name (`"footman"`, `"barracks"`) did nothing before. "Convert
+  Unit-Type To String" now gives that name, or `custom_h000` for a map's own unit, instead of the four-letter code,
+  and a four-letter code is no longer taken for a name.
+- **Maps with many doodads play.** A map that places more than 16,000 doodads and trees, such as Elder Siege
+  Defense, showed only black: its units never appeared. The game now has room for 32,768, and units in such big
+  maps make their sounds where they are instead of somewhere else on the map. LAN players need this release on
+  every machine (network protocol 30).
+- **Saved games keep the alliances the map changed.** When a campaign or custom map made players allies, shared
+  their vision or control, or turned a neutral hostile, loading a save put every alliance back to how the map
+  started. Saves now keep them; saves from earlier versions no longer load.
 
 ## 0.1.0 (2026-12-02)
 
