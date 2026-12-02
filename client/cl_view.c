@@ -409,14 +409,12 @@ static void V_AddClientEntity(centity_t const *ent, bool debug_entities) {
     re.generation = ent->presentation_generation;
     re.splat = cl.pics[ent->current.splat & 0xffff];
     re.splatsize = ent->current.splat >> 16;
-#ifndef USE_SHADOWMAPS
     re.shadow = cl.pics[ent->current.shadow];
     re.shadow_rect = MAKE(rect_t,
                           ShadowUnpackRectComponent((uint8_t)(ent->current.shadow_rect & 0xff)),
                           ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 8) & 0xff)),
                           ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 16) & 0xff)),
                           ShadowUnpackRectComponent((uint8_t)((ent->current.shadow_rect >> 24) & 0xff)));
-#endif
 
     CL_ApplyIndicator(&re);
     view_state.entities[view_state.num_entities++] = re;

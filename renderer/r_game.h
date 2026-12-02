@@ -44,7 +44,6 @@ void R_DrawWorld(void);
 /* Draw retained MDX event children belonging to an isolated entity-camera scene. */
 void R_DrawEntityCameraEventSpawns(model_t const *source_model, uintptr_t source_instance_id);
 void R_ReleaseGameEntityCameraEvents(uintptr_t instance_id);
-void R_DrawTerrainShadows(void);
 void R_DrawAlphaSurfaces(void);
 /* Optional, per-view opaque->alpha cull handoff; -1 means no valid result.
  * The Warcraft III renderer owns its lifecycle. */
@@ -79,11 +78,9 @@ bool R_GetEntityBoundsAndMatrix(renderEntity_t const *entity, box3_t *bounds, ma
 bool R_GetModelInfo(model_t *model, modelInfo_t *info);
 /* Mandatory for every game, including identity conversions. Returns native-model -> actor basis. */
 mat4_t const *R_EntityPose(renderEntity_t const *entity, modelPose_t *pose);
-#ifndef USE_SHADOWMAPS
 /* Authored source footprint before filtering margins; zero when no texture is supplied.
  * Return true when the game renderer handled the shadow, including custom fallbacks. */
 bool R_RenderShadow(renderEntity_t const *entity, vec2_t const *origin, rect_t const *footprint);
-#endif
 /* Selection-circle radius for the shared entity path; the game renderer may tune it. */
 float R_SelectionRadius(renderEntity_t const *entity);
 float R_EntityHeight(renderEntity_t const *entity);

@@ -48,10 +48,8 @@
 #endif
 
 #define R_Call(func, ...) func(__VA_ARGS__); GetError();
-#ifdef USE_SHADOWMAPS
-#define SHADOW_TEXSIZE 1024
-#define SHADOW_SCALE 1500
-#endif
+#define SHADOW_TEXSIZE 2048 // texels per side of the real-time shadow depth map; about 1.5 world units a texel over the
+                            // default camera's ground area, fine enough for a footman's legs; 16 MB of 32-bit depth
 #define MAX_TEAMS 16
 #define TEAM_MASK (MAX_TEAMS - 1)
 #define PORTRAIT_SHADOW_SIZE 50
@@ -63,6 +61,17 @@
 #define SYSFONT_ROWS 16
 #define SYSFONT_DRAW_WIDTH 8
 #define SYSFONT_DRAW_HEIGHT 8
+
+/* r_unit_shadows: which shadows the world view draws. Values are the rows of the Options Shadows popup and
+ * the archived cvar, so they never change meaning. Classic is the original game's look: per-entity shadow
+ * textures plus the map's baked terrain shadows. Real-time replaces both with a depth map rendered from the
+ * scene's directional light (see docs/architecture/model-shader.md#real-time-shadows). */
+typedef enum {
+    SHADOWS_OFF,
+    SHADOWS_CLASSIC,
+    SHADOWS_REALTIME,
+    SHADOWS_COUNT,
+} shadowMode_t;
 
 typedef enum render_phase_e {
     RENDER_PHASE_SOLID = 0,
@@ -176,6 +185,7 @@ typedef struct defaultState_s {
     vec3_t fogColor;
     vec2_t fogParams;
     vec4_t baseColor;
+    int shadowMode; /* BZ_SHADOW_NONE/RECEIVE/BAKED (r_shader.h); terrain casts through the model-less cliff pass */
 } defaultState_t;
 
 
@@ -220,6 +230,7 @@ typedef struct modelState_s {
     bool fogEnable;
     vec3_t fogColor;
     vec2_t fogParams;
+    int shadowMode; /* BZ_SHADOW_* (r_shader.h): this pass's role in the real-time shadow map */
     int instances; /* sampler unit of the instance texture (instanced variant) */
     int instanceBase; /* texel index of the first draw record of an instanced draw */
 } modelState_t;
@@ -253,9 +264,6 @@ typedef enum {
 } MODELKEYTRACKDATATYPE;
 
 enum {
-#ifdef USE_SHADOWMAPS
-    TEX_SHADOWMAP,
-#endif
     TEX_FONT,
     TEX_WHITE,
     TEX_BLACK,
@@ -270,9 +278,7 @@ enum {
 };
 
 enum {
-#ifdef USE_SHADOWMAPS
-    RT_DEPTHMAP,
-#endif
+    RT_DEPTHMAP, /* real-time shadow depth map, allocated on the first frame that uses it */
     RT_COUNT,
 };
 
@@ -289,6 +295,8 @@ enum {
 struct render_globals {
     viewDef_t viewDef;
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
+    bool shadow_ready;              /* RT_DEPTHMAP holds this world view's casters: receivers sample it until the
+                                     * view ends (R_RenderFrameNative clears it; portraits and UI never see it) */
     war3map_t const *world;
     texture_t *texture[TEX_COUNT];
     spriteProg_t  shader_ui;
@@ -360,7 +368,6 @@ void R_SetTextureWrap(texture_t const *texture, bool wrapS, bool wrapT);
 void R_DrawEntity(renderEntity_t const *edict, bool shad);
 void R_DrawSupportedEntityOverlays(void);
 void R_DrawSplatRects(void);
-void R_DrawTerrainShadows(void);
 bool MDLX_TraceModel(renderEntity_t const *edict, line3_t const *line, vec3_t *intersection);
 void R_ReleaseVertexArrayObject(buffer_t *buffer);
 texture_t const *R_FindTextureByID(uint32_t textureID);
@@ -399,9 +406,9 @@ void R_BindDefaultFramebuffer(void);
 bool R_BeginScaledView(viewDef_t const *view);
 void R_EndScaledView(viewDef_t const *view);
 void R_ShutdownRenderScale(void);
-#ifdef USE_SHADOWMAPS
+shadowMode_t R_ShadowMode(void);
 void R_RenderShadowMap(void);
-#endif
+void R_ShutdownShadows(void);
 void R_RenderView(void);
 void R_SetupGL(bool drawLight);
 void R_SetupViewport(rect_t const *r);

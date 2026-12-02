@@ -439,6 +439,12 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .textWidth = avl_width);
 }
 
+/* Client-owned placement after layout, such as an open popup menu under its popup; lasts until the next prepare. */
+void SCR_LayoutPlaceFrame(uiFrame_t const *frame, rect_t const *rect) {
+    runtimes[frame->number].rect = *rect;
+    runtimes[frame->number].calculated = true;
+}
+
 rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
     bool const assigned_width = frame->size.width > 0;
     bool const assigned_height = frame->size.height > 0;

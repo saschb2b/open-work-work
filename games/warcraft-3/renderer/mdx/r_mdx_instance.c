@@ -16,8 +16,9 @@
  * when the queued draws flush. A batch passes the index of its first record and its geoset's palette
  * offset. The instanced vertex shader (BZ_USE_INSTANCING in sd_model) does the rest.
  *
- * The solid pass writes every eligible visible entity's pose and remembers it by scene slot. The alpha pass
- * draws blended layers from that pose, so a pose is evaluated at most once per view for any crowd size. */
+ * The view's first pass writes every eligible entity's pose and remembers it by scene slot: the shadow pass with
+ * real-time shadows (its opaque and alpha-keyed layers into the depth map), else the solid pass. The later passes
+ * draw from that pose, so a pose is evaluated at most once per view for any crowd size. */
 
 #define MDX_INSTANCE_TEXTURES 3 // textures; ring, so a view's upload never waits on the GPU reading the last frame's
 #define MDX_INSTANCE_MAX_ROWS 2048 // rows; 2M texels (32 MB staging) caps one view, about 10,000 footman-sized poses
@@ -210,12 +211,11 @@ static bool MDLX_InstanceQueue(mdxInstanceDraw_t const *draw) {
 bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
     renderEntity_t const *entity = draw->entity;
     mdxModel_t const *model = draw->model;
-    bool const solid = tr.render_phase == RENDER_PHASE_SOLID;
+    bool const solid = tr.render_phase != RENDER_PHASE_ALPHA; /* the shadow and solid passes draw opaque layers */
     uint32_t index, base, palette, worst, skin_slot;
     color32_t const color = (entity->tint_valid || entity->tint.a) ? entity->tint : COLOR32_WHITE;
 
     if (!inst.active || !model->instanced || color.a != 255 ||
-        (tr.render_phase != RENDER_PHASE_SOLID && tr.render_phase != RENDER_PHASE_ALPHA) ||
         (entity->flags & (RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING)) ||
         !draw->scene->model || draw->scene->model->mdx != model ||
         (index = MDLX_SceneIndex(draw->scene)) == UINT32_MAX)
@@ -236,7 +236,8 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
         inst.stats.refused++;
         return false;
     }
-    if (!solid && inst.scene_epoch[index] == inst.epoch) {
+    /* The view's first pass writes the pose (the shadow pass when real-time shadows are on); later passes reuse it. */
+    if (inst.scene_epoch[index] == inst.epoch) {
         base = inst.scene_base[index];
         palette = inst.scene_palette[index];
         inst.stats.reused++;

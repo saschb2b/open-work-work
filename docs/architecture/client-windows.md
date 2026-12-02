@@ -118,7 +118,7 @@ retained arena; it does not duplicate strings.
 - An authored onclick may reference `{ControlId}`. Immediately before forwarding, the window client replaces that token with the
   current edit-box text or selected list value and escapes quotes/backslashes. This is a commit-time control-value handoff, not a
   per-keystroke client-to-server state stream. The WC3 named Save/Load panel is the first consumer.
-- Checkbox and slider controls may edit client cvars locally instead of sending a command; see
+- Checkbox, slider and popup-menu controls may edit client cvars locally instead of sending a command; see
   [Server-authored cvar controls](#server-authored-cvar-controls).
 
 ### Server-authored cvar controls
@@ -129,7 +129,7 @@ Options-style pages are authored by the game module but edit preferences that li
 | Piece | Owner | Role |
 |-------|-------|------|
 | `CVAR_UI` flag | the subsystem that registers the cvar | Declares "server-authored UI may edit this". Set at `Cvar_Get` time, e.g. `s_sound`/`s_volume` in `common/cvar.c`, `s_music`/`s_musicvolume` in `CL_MusicInit`. |
-| Control table | the authoring game module | One `{ control, cvar, checkbox\|slider }` row per control. WC3 Sound page: `options_cvar_controls[]` in `games/warcraft-3/game/hud/hud_menu.c`. Each row becomes the control's `onclick`. |
+| Control table | the authoring game module | One `{ control, cvar, checkbox\|slider }` row per control. WC3 Sound page: `options_cvar_controls[]` in `games/warcraft-3/game/hud/hud_menu.c`. Each row becomes the control's `onclick`. The Video page's Shadows popup is set up by `MenuConfigureVideoPage` in the same file. |
 | Binding + transaction | `client/cl_window.c` | Decodes the action, checks the flag, applies the edit live, and logs previous values for Cancel. |
 
 **Actions** (all defined in `common/shared.h`, all consumed locally):
@@ -138,6 +138,7 @@ Options-style pages are authored by the game module but edit preferences that li
 |--------|--------|
 | `local_cvar_checkbox <cvar>` | Click toggles the cvar between `0` and `1`. |
 | `local_cvar_slider <cvar>` | Click/drag on an `FT_SLIDER` stores the normalized `0..1` position as `%.3f`. |
+| `local_cvar_popup <cvar>` | On an `FT_POPUPMENU`: a click opens its `FT_MENU` child, a click on a row stores the row index (`%d`) and closes it. |
 | `local_cvar_begin_command <cmd>` | Opens an edit transaction, then forwards `<cmd>` to the server. |
 | `local_cvar_accept_command <cmd>` | Ends the transaction keeping the edits, then forwards `<cmd>`. |
 | `local_cvar_cancel_command <cmd>` | Restores every cvar edited since Begin, ends the transaction, then forwards `<cmd>`. |
@@ -150,6 +151,18 @@ change to `cl_window.c` is needed.
 
 **Display.** On every window prepare the client overwrites the `value` of each bound frame from the current cvar, so the
 control always shows the live client value regardless of what the server serialized.
+
+**Popup menus.** The game writes the popup's `FT_MENU` child like a list box: a `uiListBox_t` payload (backdrop, font,
+`MenuBorder`, `MenuItemHeight`) and the item texts joined by `\n` as the frame text (`UI_BuildFrameForWrite` in
+`games/warcraft-3/game/hud/hud.c`). Retail positions a popup's title, arrow and menu at run time, so the FDF leaves them
+unanchored; `UI_PlacePopupParts` (`games/warcraft-3/common/stb_fdf.h`, shared with the menu library's
+`UI_PositionPopupParts`) sets those points: title up to the arrow, arrow `PopupButtonInset` inside the right edge, menu
+under the popup, and the title text filling its button with the button's font. On each prepare the client
+(`CL_WindowApplyPopups`) selects the row equal to the cvar, writes that row's text into the title's text frame, and gives
+the menu no area unless that popup is open (one open popup per window, `clientWindow_t.open_popup`). The open menu is
+drawn again after the window so it covers the controls below it. While a popup is open, the next press in that window
+picks a row or only closes the popup; it never reaches the control under the pointer. Edits join the Options
+transaction like checkboxes, so Cancel and Escape restore them.
 
 **Transaction lifecycle.**
 
@@ -167,7 +180,8 @@ control always shows the live client value regardless of what the server seriali
   client-state/session reset.
 
 **Known limits.** Sliders only store the normalized `0..1` fraction (no authored min/max/step), checkboxes only store
-`0`/`1`, an edit past the 32-entry log is applied but not restorable, and logged values are truncated to 31 characters.
+`0`/`1`, popup rows store their index (row *n* is value *n*; no authored item values, no scrolling past the rows the menu
+shows, no keyboard navigation), an edit past the 32-entry log is applied but not restorable, and logged values are truncated to 31 characters.
 
 ### Client-owned button actions
 

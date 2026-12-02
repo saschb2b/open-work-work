@@ -121,7 +121,7 @@ The missing-pass and versioned-fog tests failed before their fixes. The retained
 test also fails if its alpha-pass traversal is removed.
 
 ```sh
-make test-renderer-view test-renderer-model test-renderer-shadows test-menu
+make test-renderer-view test-renderer-model test-menu
 make openwarcraft3
 build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat UI/MiscData.txt
 build/bin/mpqtool -mpq 'data/Warcraft III/Frozen Throne/War3x.mpq' cat UI/MiscData.txt
@@ -219,7 +219,7 @@ assertions. All 340 assertions pass after normalizing the parent rotation axes.
 The fixture contains no retail assets.
 
 ```sh
-make test-renderer-model test-renderer-shadows
+make test-renderer-model
 build/bin/openwarcraft3 -data 'data/Warcraft III' -roc -vid_hidden 1 \
   +ui_skip_transitions 1 +menu_game +menu_single_player_campaign_night_elf \
   +screenshot 100 +com_frame_limit 120

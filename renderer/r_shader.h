@@ -30,15 +30,29 @@ typedef struct { uint32_t requests, binds; } shaderBindStats_t;
 void R_ResetShaderBinding(bool cache);
 shaderBindStats_t R_GetShaderBindStats(void);
 
-/* Shared comparison/PCF contract; callers supply the existing shadow sampler and light-space position. */
+#define R_GLSL_STR(x) #x
+#define R_GLSL_INT(x) R_GLSL_STR(x) /* expands a C integer macro into GLSL source text */
+
+/* u_shadowMode of the default and model programs: what this draw does with the shadow texture on unit 1, the
+ * real-time depth map or (terrain in classic mode) the map's baked shadows. Off for portraits and UI. */
+#define BZ_SHADOW_NONE 0 // shadowMode value; draw ignores the depth map
+#define BZ_SHADOW_RECEIVE 1 // shadowMode value; colour pass removes the occluded part of the first directional light
+#define BZ_SHADOW_CAST 2 // shadowMode value; depth pass: only depth and the alpha-key cutout matter
+#define BZ_SHADOW_BAKED 3 // shadowMode value (terrain only); darken by the baked map's alpha on unit 1 at v_texcoord2
+
+/* Shared comparison/PCF contract; callers supply the shadow sampler (unit 1) and light-space position.
+ * 3x3 nearest taps: GLES 3 cannot linearly filter depth textures, and GLSL 1.20 has no textureSize. */
 #define BZ_SHADOW_GLSL \
+    "const int SHADOW_RECEIVE = " R_GLSL_INT(BZ_SHADOW_RECEIVE) ";\n" \
+    "const int SHADOW_CAST = " R_GLSL_INT(BZ_SHADOW_CAST) ";\n" \
+    "const int SHADOW_BAKED = " R_GLSL_INT(BZ_SHADOW_BAKED) ";\n" \
     "float shadow_visibility(sampler2D depths, vec4 lightpos) {\n" \
     "    vec3 p = lightpos.xyz / lightpos.w * 0.5 + 0.5;\n" \
     "    if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 1.0;\n" \
-    "    vec2 texel = 1.0 / vec2(textureSize(depths, 0));\n" \
+    "    float texel = 1.0 / " R_GLSL_INT(SHADOW_TEXSIZE) ".0;\n" \
     "    float lit = 0.0;\n" \
     "    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)\n" \
-    "        lit += step(p.z - 0.0001, texture(depths, p.xy + vec2(x, y) * texel).r);\n" \
+    "        lit += step(p.z - 0.0005, texture(depths, p.xy + vec2(float(x), float(y)) * texel).r);\n" \
     "    return lit / 9.0;\n" \
     "}\n"
 

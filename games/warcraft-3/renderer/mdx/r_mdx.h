@@ -642,6 +642,7 @@ typedef struct mdxEntityDraw_s {
 } mdxEntityDraw_t;
 bool MDLX_ApplyLayerState(mdxLayerState_t const *state);
 void MDLX_ResetGeosetState(modelProg_t *shader, bool forceUnshaded);
+int MDLX_ShadowMode(void);
 void MDLX_SetViewState(modelProg_t *shader);
 void MDLX_SetLighting(modelProg_t *shader, mdxEntityDraw_t const *draw);
 mat3_t MDLX_LayerUVMatrix(mdxModel_t const *model, mdxMaterialLayer_t const *layer, uint32_t frame);

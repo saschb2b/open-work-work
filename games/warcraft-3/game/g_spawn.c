@@ -531,10 +531,8 @@ static void SP_SpawnDestructable(edict_t *edict) {
     dstr->item_table = (uint32_t)-1;
     dstr->placement_solid = true;
     dstr->pathing_active = edict->pathtex || edict->collision > 0.0f;
-#ifndef USE_SHADOWMAPS
     edict->s.shadow = G_LoadShadowTexture(row->shadow, false);
     edict->s.shadow_rect = 0;
-#endif
     edict->health.value = row->maxHealth;
     edict->health.max_value = row->maxHealth;
     edict->targtype = G_GetTargetType(row->targetType);

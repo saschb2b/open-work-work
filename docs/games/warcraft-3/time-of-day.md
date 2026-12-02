@@ -168,8 +168,8 @@ benefit from the same compatibility behavior.
 
 This is the high-confidence terrain/unit DNC base-light contract, not complete Warsmash world-light parity. Remaining gaps include the
 separate target DNC model, portrait-light natives/ownership, aggregation of arbitrary scene lights exactly like Warsmash's world light
-manager, and driving the shadow-map projection direction from the animated DNC directional light. The current shadow map still uses
-the renderer's existing light matrix even while DNC color/intensity/direction affect surface lighting.
+manager. Real-time shadows (`r_unit_shadows 2`) take their direction from the same evaluated DNC light that lights units, raised
+to at least 25° elevation ([model shader](../../architecture/model-shader.md#real-time-shadows)).
 
 ## JASS Coverage
 
@@ -205,7 +205,7 @@ sequence with its normalized `@ratio` phase and that the environment-variant sta
 coverage verifies that sequence-0 DNC light sampling follows a normalized phase and that the default world shader exposes the
 environment-light inputs.
 `MDLX_SampleFirstLight()` and the shared MDX light evaluator live in `r_mdx_light.c`. The normal renderer unity build discovers that
-file automatically, while the standalone `test-renderer-model` and `test-renderer-shadows` targets list it explicitly alongside the
+file automatically, while the standalone `test-renderer-model` target lists it explicitly alongside the
 animation/interpolation units. Keep this dependency explicit: these tests intentionally avoid linking the full geoset/render path.
 For runtime cheat verification, enable `sv_cheats`, run `day` and `night`, and confirm the HUD clock, DNC lighting, sight,
 regeneration, and time-of-day event consumers all follow the new phase.

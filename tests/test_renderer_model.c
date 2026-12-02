@@ -3583,7 +3583,8 @@ TEST(renderer_shader, default_world_shader_accepts_environment_lights) {
     memset(shader_src, 0, sizeof(shader_src));
     test_shader_source(1, &sd_default, false, NULL);
     T_ASSERT(strstr(shader_src, "if (u_lightCount > 0)") != NULL);
-    T_ASSERT(strstr(shader_src, "clamp(v_lighting, vec3(0.0), vec3(1.0))") != NULL);
+    /* With nothing blocking the light (get_shadow() == 1) this is clamp(v_lighting). */
+    T_ASSERT(strstr(shader_src, "clamp(v_lighting - v_shadowlight * (1.0 - get_shadow()), vec3(0.0), vec3(1.0))") != NULL);
     T_ASSERT(strstr(shader_src, "mix(0.35, 1.0") != NULL);
 }
 
@@ -5984,9 +5985,8 @@ TEST(renderer_terrain, ramp_footprints_cover_the_low_neighbour) {
     }
 }
 
-/* The shadow and non-shadow builds share lighting; only the key's direct contribution is occluded.
-   The descriptor always emits the receiver wiring and gates it behind GLSL `#ifdef USE_SHADOWMAPS`,
-   so the raw source carries the same body in both builds. */
+/* Every draw shares lighting; only the key's direct contribution is occluded, and only when u_shadowMode says this
+   draw receives the real-time map. The depth pass keeps just the alpha-key cutout (a discard even under MSAA). */
 TEST(renderer_shader, shadow_receiver_contract) {
     test_shader_source(1, &sd_model, true, NULL);
     T_NOT_NULL(strstr(shader_src, "return lighting;")); /* clamp moved out of vertex_lighting */
@@ -6006,8 +6006,15 @@ TEST(renderer_shader, shadow_receiver_contract) {
 #else
     T_NOT_NULL(strstr(shader_src, "in vec3 v_shadowlight;"));
 #endif
+    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_RECEIVE)"));
     T_NOT_NULL(strstr(shader_src, "light -= v_shadowlight * (1.0 - shadow_visibility(u_shadowmap, v_shadow));"));
-    T_NOT_NULL(strstr(shader_src, "textureSize(depths, 0)"));
+    T_NOT_NULL(strstr(shader_src, "if (u_alphaKey && col.a < u_alphaCutoff) discard;"));
+    T_NULL(strstr(shader_src, "textureSize")); /* GLSL 1.20 has none; the texel is SHADOW_TEXSIZE */
+
+    /* Terrain: the same receiver, plus classic mode's baked map on the same sampler. */
+    test_shader_source(1, &sd_default, false, NULL);
+    T_NOT_NULL(strstr(shader_src, "u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0"));
+    T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;"));
 }
 
 /* -----------------------------------------------------------------------
