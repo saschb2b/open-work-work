@@ -10,6 +10,7 @@
 #include <strings.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <zlib.h>
 
 #include "../../client/client.h"
 #ifdef BZ_TESTS
@@ -274,8 +275,62 @@ cstring_t CL_ChatText(void) { return ""; }
 uint32_t CL_EntityOverlayMask(void) { return 0; }
 bool CL_EntityOverlayAllHeld(void) { return false; }
 
-/* LAN map transfer: the stubbed client never has a lobby map to fetch, and the stubbed server reads no files. */
-void CL_MapTransferLobby(cstring_t map_path) { (void)map_path; }
+/* The files the LAN map transfer (client/cl_mapxfer.c, server/sv_lan.c) sees without common/common.c: a map path
+ * names the file below the folder of the machine a test is playing (host or joiner); none is set, no file is there.
+ * Received maps are written there too, into folders the test made. */
+static PATHSTR test_fs_root;
+void test_client_stubs_set_fs_root(cstring_t root) {
+    snprintf(test_fs_root, sizeof(test_fs_root), "%s", root ? root : "");
+}
+static bool test_fs_path(cstring_t name, cstring_t suffix, string_t out) {
+    if (!test_fs_root[0]) return false;
+    if (snprintf(out, MAX_PATHLEN, "%s/%s%s", test_fs_root, name, suffix) >= MAX_PATHLEN) return false;
+    for (char *p = out; *p; p++)
+        if (*p == '\\') *p = '/';
+    return true;
+}
+bool FS_OpenStream(cstring_t name, fsStream_t *out) {
+    PATHSTR path;
+    *out = (fsStream_t){ 0 };
+    if (!test_fs_path(name, "", path) || !(out->disk = fopen(path, "rb"))) return false;
+    fseek(out->disk, 0, SEEK_END), out->size = (uint32_t)ftell(out->disk);
+    return true;
+}
+bool FS_ReadStream(fsStream_t *stream, uint32_t offset, void *buf, uint32_t len) {
+    return offset <= stream->size && len <= stream->size - offset && !fseek(stream->disk, (long)offset, SEEK_SET) &&
+           fread(buf, 1, len, stream->disk) == len;
+}
+bool FS_CrcStream(fsStream_t *stream, uint32_t *crc) {
+    static uint8_t buf[65536];
+    uint32_t at = 0, len;
+    *crc = (uint32_t)crc32(0, NULL, 0);
+    for (; at < stream->size; at += len) {
+        len = MIN((uint32_t)sizeof(buf), stream->size - at);
+        if (!FS_ReadStream(stream, at, buf, len)) return false;
+        *crc = (uint32_t)crc32(*crc, buf, len);
+    }
+    return true;
+}
+void FS_CloseStream(fsStream_t *stream) {
+    if (stream->disk) fclose(stream->disk);
+    *stream = (fsStream_t){ 0 };
+}
+bool FS_UserMapPathValid(cstring_t path) { return path && !strncasecmp(path, "Maps\\", 5) && !strstr(path, ".."); }
+FILE *FS_CreateUserMap(cstring_t path) {
+    PATHSTR part;
+    return FS_UserMapPathValid(path) && test_fs_path(path, ".part", part) ? fopen(part, "wb") : NULL;
+}
+bool FS_CloseUserMap(cstring_t path, FILE *part, bool keep) {
+    PATHSTR file, name;
+    bool const named = test_fs_path(path, "", file) && test_fs_path(path, ".part", name);
+    keep = fclose(part) == 0 && keep && named;
+    if (keep) remove(file);
+    if (keep && !rename(name, file)) return true;
+    if (named) remove(name);
+    return false;
+}
+/* cl_rejoin.c is not linked: no rejoin waits for a map in these suites. */
+void CL_RejoinMapReady(void) {}
 /* cl_rejoin.c keeps tokens in the user folder; these suites only need the message consumed. */
 void CL_ParseRejoin(sizeBuf_t *msg) { UINAME text; FOR_LOOP(i, 3) MSG_ReadStringN(msg, text, sizeof(text)); }
 handle_t FS_ReadFile(cstring_t filename, uint32_t *size) {

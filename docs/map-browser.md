@@ -25,8 +25,15 @@ single-player custom game. It opens a screen laid out like Warcraft III's own LA
   stored, or why something failed.
 
 Keys: Up and Down move the selection, Return downloads or uses the map (in the search box it searches), Escape goes
-back. A controller reaches the buttons like any other glue screen's. Maps larger than 128 MB show *too large* and
-cannot be downloaded: a LAN host could not send them to the other players (`BZ_MAPXFER_MAX_SIZE`).
+back. A controller reaches the buttons like any other glue screen's.
+
+Any map the site serves can be downloaded, however large; a LAN host sends it to the other players the same way
+([LAN map transfer](architecture/network.md#lan-map-transfer-protocol-27)). The download goes straight to disk, and
+the content check reads the file in 64 KiB pieces. One bound remains, `BZ_MAPXFER_MAX_SIZE` (2 GiB − 1), far above any
+real map: a page that states more shows the size in red with *too large* and Download off, `mapsite_get` refuses it
+("the site states 3.00 GB, more than any map"), and a download stops once the server's announced length or the bytes
+received pass it ("the server sends more than any map"). Until 0.1.0 the bound was 128 MB, the LAN transfer's old
+limit, so a 177 MB map could not be downloaded.
 
 ## Where maps go
 
@@ -123,8 +130,12 @@ The screen runs these same commands; `menu_map_browser` opens it.
 - `make test-mapsite`: search and map pages recorded from the site (`tests/resources/mapsite/`, trimmed, with
   signatures and tokens replaced), addresses with sort and players, the allowed hosts, sizes, folder and file names,
   the index, and duplicates by id and by content. No test reaches the network.
+  `mapsite.browser_downloads_a_map_larger_than_128_mib` runs `client/cl_mapsite.c` itself, its commands and thread,
+  against a feed folder in the test's temporary folder: the recorded pages, rewritten to state 130 MB and 3 GB, and
+  a 130 MB map. It downloads the first into the user folder's `Maps\epicwar` and refuses the second.
 - **Offline end to end.** `OWW_MAPSITE_FEED=<folder>` answers from files instead of the site: `search-<page>.html`,
-  `map-<id>.html`, `map-<id>.webp` and the map files under the names the pages give. With `OPENREALM_UI_TEST=1`
+  `map-<id>.html`, `map-<id>.webp` and the map files under the names the pages give. A map copied from the feed
+  reports its percent and stops at the size bound like a download from the site. With `OPENREALM_UI_TEST=1`
   and `OWW_UI_TEST=1`, `com_cmdfile` drives the screen: `menu_map_browser`, `click PlayerNameEditBox`, `type lost
   temple`, `click LoadButton`, `menu_mapsite_select 2`, `click JoinButton` (Download, then Use Map). `type <text>`
   types into the focused edit box. Give each run its own `XDG_DATA_HOME`.

@@ -1,17 +1,38 @@
 /*
- * test_mapsite.c — the map browser's pure parts (docs/map-browser.md): epicwar.com's search and map pages as
- * recorded in tests/resources/mapsite/ (no test reaches the network), the addresses and hosts it may use, the
- * folder and file a download is stored as, and the download index with its duplicate checks.
+ * test_mapsite.c — the map browser (docs/map-browser.md): epicwar.com's search and map pages as recorded in
+ * tests/resources/mapsite/ (no test reaches the network), the addresses and hosts it may use, the folder and file a
+ * download is stored as, the download index with its duplicate checks, and a download through client/cl_mapsite.c
+ * with the feed folder standing in for the site.
  */
 #include "test.h"
+#include "common.h"
 #include "mapsite.h"
 #include "update.h"
+#include "client/cl_http.h"
+#include "client/cl_mapsite.h"
 
+#include <SDL2/SDL.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 
 #define TEST_MAPSITE_RES "tests/resources/mapsite/" // recorded pages, trimmed to the markup around each value
 #define TEST_MAPSITE_DIR "build/tests/mapsite" // scratch folder below the repository's build tree
+#define TEST_MAPSITE_BIG "130.00 MB" // the size the feed's pages state; past the old 128 MiB limit
+#define TEST_MAPSITE_WAIT_MS 60000 // milliseconds the browser's thread gets for a search or a download
+
+/* What client/cl_mapsite.c needs of the engine: its console commands, which the test runs by name; the user folder;
+ * no network. */
+static struct {
+    struct {
+        cstring_t name;
+        xcommand_t func;
+    } cmds[8];
+    uint32_t ncmds;
+    char line[256], args[256];
+    cstring_t argv[16];
+    int argc;
+    PATHSTR home;
+} engine;
 
 /* A recorded page, NUL-terminated as the HTTP layer hands it over. */
 static char *read_page(cstring_t name, size_t *len) {
@@ -261,4 +282,154 @@ TEST(mapsite, duplicates_by_id_and_by_content) {
     T_ASSERT(!MS_SameFile(TEST_MAPSITE_DIR "/samesize.w3x", 9, a.sha256));
     T_ASSERT(!MS_SameFile(TEST_MAPSITE_DIR "/longer.w3x", 9, a.sha256));
     T_ASSERT(!MS_SameFile(TEST_MAPSITE_DIR "/missing.w3x", 9, a.sha256));
+}
+
+/* =========================================================================
+ * The download through client/cl_mapsite.c: its own commands and thread, with the feed folder (OWW_MAPSITE_FEED)
+ * answering in place of the site, and the engine it needs stubbed below.
+ * ========================================================================= */
+
+void Cmd_AddCommand(cstring_t name, xcommand_t func) {
+    if (engine.ncmds < sizeof(engine.cmds) / sizeof(*engine.cmds))
+        engine.cmds[engine.ncmds].name = name, engine.cmds[engine.ncmds++].func = func;
+}
+int Cmd_Argc(void) { return engine.argc; }
+cstring_t Cmd_Argv(int i) { return i >= 0 && i < engine.argc ? engine.argv[i] : ""; }
+cstring_t Cmd_ArgsFrom(int i) {
+    engine.args[0] = '\0';
+    for (int first = i; i < engine.argc; i++) {
+        strlcat(engine.args, i > first ? " " : "", sizeof(engine.args));
+        strlcat(engine.args, engine.argv[i], sizeof(engine.args));
+    }
+    return engine.args;
+}
+void CON_printf(cstring_t fmt, ...) { (void)fmt; }
+cstring_t FS_HomePath(void) { return engine.home; }
+uint32_t FS_GameDirectories(PATHSTR *out, uint32_t max) {
+    if (max) snprintf(out[0], sizeof(out[0]), "%s", engine.home);
+    return max ? 1 : 0;
+}
+/* The content check finds nothing here; MS_SameFile has its own test above. */
+void FS_ForEachDiskEntry(cstring_t dir, fsDiskEntryFunc_t func, void *user) { (void)dir, (void)func, (void)user; }
+bool HTTP_Available(void) { return false; }
+bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
+    (void)url, (void)req;
+    return snprintf(err, errsz, "no network in tests"), false;
+}
+
+/* A console command as typed: words split at spaces, run by name. */
+static void run_command(cstring_t text) {
+    int const most = (int)(sizeof(engine.argv) / sizeof(*engine.argv));
+    snprintf(engine.line, sizeof(engine.line), "%s", text);
+    engine.argc = 0;
+    for (char *w = strtok(engine.line, " "); w && engine.argc < most; w = strtok(NULL, " "))
+        engine.argv[engine.argc++] = w;
+    FOR_LOOP(i, engine.ncmds)
+        if (engine.argc && !strcmp(engine.cmds[i].name, engine.argv[0])) engine.cmds[i].func();
+}
+
+static bool rows_loaded(menuMapSite_t const *s) { return s->count && !s->busy; }
+static bool get_done(menuMapSite_t const *s) { return !s->getting; }
+
+/* The browser's state once done says so, or once TEST_MAPSITE_WAIT_MS has passed. */
+static menuMapSite_t wait_browser(bool (*done)(menuMapSite_t const *)) {
+    menuMapSite_t s;
+    for (uint32_t waited = 0; CL_MapSiteStatus(&s), !done(&s) && waited < TEST_MAPSITE_WAIT_MS; waited += 10)
+        SDL_Delay(10);
+    return s;
+}
+
+/* text with every from replaced by to; text is freed. */
+static char *swap(char *text, cstring_t from, cstring_t to) {
+    size_t const lf = strlen(from), lt = strlen(to);
+    size_t hits = 0;
+    char *out, *o;
+    if (!text) return NULL;
+    for (char const *p = text; (p = strstr(p, from)); p += lf) hits++;
+    if ((o = out = malloc(strlen(text) + hits * lt + 1)))
+        for (char const *p = text, *hit; ; p = hit + lf) {
+            if (!(hit = strstr(p, from))) {
+                strcpy(o, p);
+                break;
+            }
+            memcpy(o, p, (size_t)(hit - p)), o += hit - p, memcpy(o, to, lt), o += lt;
+        }
+    free(text);
+    return out;
+}
+
+/* A map file of size bytes: Warcraft III's HM3W header, then bytes that depend on their offset. */
+static void put_map(cstring_t path, uint64_t size) {
+    static uint8_t block[65536];
+    FILE *f;
+    T_NOT_NULL(f = fopen(path, "wb"));
+    for (uint64_t at = 0; f && at < size; at += sizeof(block)) {
+        size_t const n = (size_t)MIN((uint64_t)sizeof(block), size - at);
+        FOR_LOOP(i, sizeof(block)) block[i] = (uint8_t)(((at + i) * 2654435761u) >> 24);
+        if (!at) memcpy(block, "HM3W", 4);
+        T_EQ(fwrite(block, 1, n, f), n);
+    }
+    if (f) fclose(f);
+}
+
+/* The browser downloads a map whose page states more than 128 MiB, and stores it under the user folder; a size no
+ * map has is refused. A 177 MB map used to show "too large" with Download off, and mapsite_get refused it
+ * ("177.12 MB is larger than 128 MB"): the old MS_MAP_MAX, kept equal to the LAN transfer's old limit. */
+TEST(mapsite, browser_downloads_a_map_larger_than_128_mib) {
+    uint64_t const big = MS_ParseSize(TEST_MAPSITE_BIG);
+    size_t len = 0;
+    char *search = read_page("search-footmen.html", &len), *page = read_page("map-354818.html", &len);
+    char *huge = read_page("map-354818.html", &len);
+    char feed[MAX_PATHLEN], path[2 * MAX_PATHLEN + 8];
+    menuMapSiteRow_t row;
+    menuMapSite_t s;
+    struct stat st;
+
+    T_ASSERT(big > (128ull << 20));
+    snprintf(feed, sizeof(feed), "%s", Test_TempPath("mapsite-feed"));
+    snprintf(engine.home, sizeof(engine.home), "%s", Test_TempPath("mapsite-home"));
+    mkdir(feed, 0755), mkdir(engine.home, 0755);
+    /* the first row is the recorded DotA map, its two pages saying 130 MB; the second row's say 3 GB */
+    search = swap(swap(swap(search, "358240", "354818"), "82.92 MB", TEST_MAPSITE_BIG), "82.94 MB", "3.00 GB");
+    page = swap(page, "7.78 MB", TEST_MAPSITE_BIG);
+    huge = swap(huge, "7.78 MB", "3.00 GB");
+    T_ASSERT(search && page && huge);
+    if (!search || !page || !huge) {
+        free(search), free(page), free(huge);
+        return;
+    }
+    snprintf(path, sizeof(path), "%s/search-1.html", feed), put_bytes(path, search);
+    snprintf(path, sizeof(path), "%s/map-354818.html", feed), put_bytes(path, page);
+    snprintf(path, sizeof(path), "%s/map-358239.html", feed), put_bytes(path, huge);
+    snprintf(path, sizeof(path), "%s/DotA_Allstars_7.07b1.w3x", feed), put_map(path, big);
+    setenv("OWW_MAPSITE_FEED", feed, 1);
+    CL_MapSiteInit();
+
+    run_command("mapsite_search");
+    s = wait_browser(rows_loaded);
+    T_EQ(s.count, 3u);
+    T_ASSERT(CL_MapSiteRow(0, &row));
+    T_EQ(row.id, 354818u);
+    T_STREQ(row.size, TEST_MAPSITE_BIG);
+    T_ASSERT(!row.too_big); /* the screen's Download button is on */
+    T_ASSERT(CL_MapSiteRow(1, &row) && row.too_big);
+
+    run_command("mapsite_get 0");
+    s = wait_browser(get_done);
+    T_EQ(s.stored, 354818u);
+    T_ASSERT(strstr(s.status, "Stored as Maps\\epicwar\\") == s.status);
+    T_ASSERT(CL_MapSiteRow(0, &row) && row.on_disk); /* the index line's size matches the file */
+    snprintf(path, sizeof(path), "%s/%s", engine.home, row.path);
+    for (char *p = path; *p; p++)
+        if (*p == '\\') *p = '/';
+    T_ASSERT(!stat(path, &st) && (uint64_t)st.st_size == big);
+    remove(path);
+
+    run_command("mapsite_get 1");
+    s = wait_browser(get_done);
+    T_ASSERT(strstr(s.status, "the site states 3.00 GB, more than any map") != NULL);
+    T_ASSERT(CL_MapSiteRow(1, &row) && !row.on_disk);
+    CL_MapSiteShutdown();
+    snprintf(path, sizeof(path), "%s/DotA_Allstars_7.07b1.w3x", feed), remove(path);
+    free(search), free(page), free(huge);
 }
