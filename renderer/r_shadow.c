@@ -27,19 +27,20 @@ shadowMode_t R_ShadowMode(void) {
     return mode >= SHADOWS_OFF && mode < SHADOWS_COUNT ? (shadowMode_t)mode : SHADOWS_CLASSIC;
 }
 
-/* Where the four corners of the view meet the plane at height z: the ground the camera shows. A corner whose
- * ray never comes down to z (a tilted camera looking at the sky) is pulled to SHADOW_VIEW_REACH. */
+/* Where the four corners of the view meet the plane at height z: the ground the camera shows. A corner whose ray
+ * never comes down to z (a tilted camera looking at the sky) is pulled to SHADOW_VIEW_REACH. The ray ends are
+ * front/back because Windows headers define near and far as macros (the MinGW build failed on them). */
 static void R_ViewGroundQuad(viewDef_t const *view, float z, vec3_t quad[4]) {
     static vec2_t const corners[4] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
     mat4_t inverse;
     Matrix4_inverse(&view->viewProjectionMatrix, &inverse);
     FOR_LOOP(i, 4) {
         vec3_t const ndc_near = { corners[i].x, corners[i].y, -1 }, ndc_far = { corners[i].x, corners[i].y, 1 };
-        vec3_t const near = Matrix4_multiply_vector3(&inverse, &ndc_near);
-        vec3_t const far = Matrix4_multiply_vector3(&inverse, &ndc_far);
-        vec3_t ray = Vector3_sub(&far, &near), flat;
-        float t = near.z > z && far.z < near.z ? (near.z - z) / (near.z - far.z) : -1.0f;
-        quad[i] = t >= 0.0f ? (vec3_t){ near.x + ray.x * t, near.y + ray.y * t, z } : far;
+        vec3_t const front = Matrix4_multiply_vector3(&inverse, &ndc_near);
+        vec3_t const back = Matrix4_multiply_vector3(&inverse, &ndc_far);
+        vec3_t ray = Vector3_sub(&back, &front), flat;
+        float t = front.z > z && back.z < front.z ? (front.z - z) / (front.z - back.z) : -1.0f;
+        quad[i] = t >= 0.0f ? (vec3_t){ front.x + ray.x * t, front.y + ray.y * t, z } : back;
         flat = (vec3_t){ quad[i].x - view->target.x, quad[i].y - view->target.y, 0 };
         if (t < 0.0f || Vector3_len(&flat) > SHADOW_VIEW_REACH) {
             if (Vector3_lengthsq(&flat) < EPSILON) flat = (vec3_t){ ray.x, ray.y, 0 };
