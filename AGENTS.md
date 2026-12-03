@@ -546,3 +546,7 @@ matrix rather than holding a branch back for a local full run; read the failing 
   launcher** that grows out of the first-run setup and shows at every start with Play and Editor side by side;
   updates live in the launcher only; the editor is a module (`libeditor`) built with **Nuklear** and ships from
   its version 1.
+- 2026-12-03: The editor **reimplements World Editor 1.29.2 from its own data**, as the engine does the game: windows
+  from `WorldEditLayout.txt`, texts from `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object
+  Editor fields from the `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`; no geometry or UI text
+  in C. Nuklear only draws. No recompilation of `World Editor.exe`.
