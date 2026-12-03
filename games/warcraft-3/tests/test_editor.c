@@ -2,8 +2,10 @@
  * test_editor.c - the map editor (games/warcraft-3/editor, docs/editor.md), run through the host's real loop
  * CL_EditorRun with the module linked in. A test's step pushes clicks, keys and typed text into SDL's own queue
  * between frames, as a hand would; Nuklear's device is a stand-in that keeps each frame's texts, marker squares and
- * polygons instead of drawing them, and the renderer is a stand-in whose ground is flat at height 0. The maps are the
- * codec fixtures in build/tests/tests.mpq (tools/wc3fixturegen.py); saved maps go to a scratch home folder.
+ * polygons and images instead of drawing them, and the renderer is a stand-in whose ground is flat at height 0. The
+ * maps are the codec fixtures in build/tests/tests.mpq (tools/wc3fixturegen.py); saved maps go to a scratch home folder.
+ * World Editor's strings and layout come from build/tests/resources/EditorData, one archive per retail archive that
+ * holds them (resources-src/EditorData), mounted as the game mounts them: War3x* only in The Frozen Throne.
  */
 #include <math.h>
 #include <stdio.h>
@@ -21,6 +23,8 @@
 #define TE_MAX_TEXTS 256  // texts kept from one frame; the Open dialog's frame draws about 60
 #define TE_MAX_SQUARES 64 // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
 #define TE_MAX_ARGS 8     // StartGame arguments kept; test-play passes 5
+#define TE_MAX_IMAGES 16  // images kept from one frame: the toolbar's 5 icons
+#define TE_MAX_TEXTURES 8 // textures the stand-in renderer loads: the toolbar's 5 icons
 #define TE_SLOP 1.5f      // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 
 void test_commands_setup(void);
@@ -39,6 +43,10 @@ static struct {
     uint32_t num_texts;
     struct nk_rect squares[TE_MAX_SQUARES];
     uint32_t num_squares;
+    struct { int id; struct nk_rect rect; } images[TE_MAX_IMAGES]; /* id: the texture's GL name */
+    uint32_t num_images;
+    PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
+    uint32_t num_textures;
     uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
     uint32_t frames, stage, renders;
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
@@ -76,8 +84,13 @@ void EdGL_FontDone(void) {
 
 void EdGL_Render(void) {
     struct nk_command const *cmd;
-    te.num_texts = te.num_squares = te.fills = te.strokes = 0;
+    te.num_texts = te.num_squares = te.num_images = te.fills = te.strokes = 0;
     nk_foreach(cmd, &te_nk) {
+        if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
+            struct nk_command_image const *im = (struct nk_command_image const *)cmd;
+            te.images[te.num_images].id = im->img.handle.id;
+            te.images[te.num_images++].rect = nk_rect(im->x, im->y, im->w, im->h);
+        }
         if (cmd->type == NK_COMMAND_TEXT && te.num_texts < TE_MAX_TEXTS) {
             struct nk_command_text const *t = (struct nk_command_text const *)cmd;
             teText_t *out = &te.texts[te.num_texts++];
@@ -104,6 +117,20 @@ static void TE_RegisterMap(cstring_t map) { snprintf(te.map, sizeof(te.map), "%s
 static float TE_GetHeightAtPoint(float x, float y) { return (void)x, (void)y, 0.0f; }
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
+
+/* Textures are names only: texture i is the address i + 1 bytes into a stand-in block, its GL name i + 1. */
+static char te_texture_block[TE_MAX_TEXTURES + 1];
+
+static texture_t *TE_LoadTexture(cstring_t name) {
+    uint32_t i = 0;
+    while (i < te.num_textures && strcmp(te.textures[i], name)) i++;
+    if (i == te.num_textures && i < TE_MAX_TEXTURES) snprintf(te.textures[te.num_textures++], sizeof(PATHSTR), "%s", name);
+    return (texture_t *)(te_texture_block + i + 1);
+}
+
+static uint32_t TE_GetTextureGLName(texture_t const *texture) {
+    return (uint32_t)((char const *)texture - te_texture_block);
+}
 
 /* The flat ground under a window pixel: the view ray through it meets z = 0. */
 static bool TE_TraceLocation(viewDef_t const *view, float x, float y, vec3_t *point) {
@@ -275,21 +302,29 @@ static bool TE_SameAs(cstring_t saved, cstring_t original) {
     return same;
 }
 
-/* A fresh editor test: the stand-ins, a scratch home folder for saves, the frame limit as a safety net. */
+/* A fresh editor test: the stand-ins, World Editor's data in Reign of Chaos, a scratch home folder for saves, the frame
+ * limit as a safety net. */
 static void TE_Begin(teStep_t step) {
     static bool started;
+    static cstring_t const editor_data[] = { "War3", "War3Local", "War3x", "War3xLocal" }; /* FS_AddDataDirectory's order */
     char limit[16];
     test_commands_setup();
     if (!started) {
         T_ASSERT(!SDL_InitSubSystem(SDL_INIT_EVENTS));
+        FOR_LOOP(i, sizeof(editor_data) / sizeof(*editor_data)) {
+            PATHSTR mpq;
+            snprintf(mpq, sizeof(mpq), "build/tests/resources/EditorData/%s.mpq", editor_data[i]);
+            T_NOT_NULL(FS_AddArchive(mpq));
+        }
         started = true;
     }
     re = (refExport_t){ .GetWindowSize = TE_GetWindowSize, .BeginFrame = TE_BeginFrame, .EndFrame = TE_EndFrame,
                         .RenderFrame = TE_RenderFrame, .RegisterMap = TE_RegisterMap,
                         .GetHeightAtPoint = TE_GetHeightAtPoint, .TraceLocation = TE_TraceLocation,
-                        .Screenshot = TE_Screenshot, .WindowChanged = TE_WindowChanged };
-    te.num_texts = te.num_squares = te.frames = te.stage = te.renders = te.fogless = te.wait = 0;
-    te.starts = te.num_args = 0;
+                        .Screenshot = TE_Screenshot, .WindowChanged = TE_WindowChanged,
+                        .LoadTexture = TE_LoadTexture, .GetTextureGLName = TE_GetTextureGLName };
+    te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
+    te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = 0;
     te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0;
     snprintf(te.home, sizeof(te.home), "%s", Test_TempPath("editor-home"));
     FS_SetHomeDirectory(te.home);
@@ -297,6 +332,7 @@ static void TE_Begin(teStep_t step) {
     snprintf(limit, sizeof(limit), "%d", TE_MAX_FRAMES);
     Cvar_Set("com_frame_limit", limit);
     Cvar_Set("fs_expansion", "0");
+    Cvar_Set("fs_expansion_archive_prefix", "War3x"); /* as games/warcraft-3/share/config.cfg sets it */
     Cvar_Set("data", te.home); /* test-play passes the data folder on */
 }
 
@@ -317,13 +353,13 @@ static void TE_Run(cstring_t map) {
 static void TE_StepSaveAsKeys(void) {
     switch (te.stage) {
     case 0:
-        if (!TE_Drawn("Maps\\Codec\\RoC.w3m   3 doodads, 6 units")) break;
+        if (!TE_Drawn("Maps\\Codec\\RoC.w3m   Doodads-R: 3   Einheiten-R: 6")) break;
         T_EQ(TE_Markers(LAYER_DOODADS), 3u);
         T_EQ(TE_Markers(LAYER_UNITS), 6u);
         TE_Key(SDLK_s, KMOD_LCTRL), te.stage++;
         break;
     case 1:
-        if (!TE_Find("Save Map As")) break;
+        if (!TE_Find("Karte speichern unter-R")) break; /* the File item's string without its dots */
         T_ASSERT(TE_Find("Maps\\RoC.w3m") != NULL);
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
@@ -331,28 +367,30 @@ static void TE_StepSaveAsKeys(void) {
     case 3: TE_Type("RoC.w3m"), te.stage++; break;
     case 4: TE_Key(SDLK_RETURN, 0), te.stage++; break;
     case 5:
-        if (TE_Find("Save Map As") || !TE_Drawn("Saved Maps\\Saved\\RoC.w3m")) break;
-        T_ASSERT(TE_Drawn("Maps\\Saved\\RoC.w3m   3 doodads"));
+        if (TE_Find("Karte speichern unter-R") || strcmp(ed.doc.path, "Maps\\Saved\\RoC.w3m")) break;
+        T_ASSERT(TE_Drawn("Maps\\Saved\\RoC.w3m   Doodads-R: 3"));
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
 }
 
-/* The Frozen Throne by mouse: File > Open, a filter typed into its field, the map clicked in the list; File > Save As
- * and its Save button; closing the window quits with nothing to ask. */
+/* The Frozen Throne by mouse: File > Open, a filter typed into its field, the map picked in the list and OK; File >
+ * Save As and its OK button; closing the window quits with nothing to ask. The window has no map: the status bar's
+ * right side is empty. */
 static void TE_StepOpenMouse(void) {
     switch (te.stage) {
-    case 0: if (TE_Drawn("No map") && TE_Click("File")) te.stage++; break;
-    case 1: if (TE_Click("Open...")) te.stage++; break;
-    case 2: if (TE_Find("Open Map")) TE_Type("tft.w3x"), te.stage++; break;
+    case 0: if (!ed.doc.open && TE_Click("Datei-R")) te.stage++; break;
+    case 1: if (TE_Click("Karte öffnen-R ...")) te.stage++; break;
+    case 2: if (TE_Find("Karte öffnen-R") && TE_Find("Filter-R")) TE_Type("tft.w3x"), te.stage++; break;
     case 3:
         T_EQ(TE_Listed(), 1u); /* the field took the typing (focused after the menu's click): one map matches */
         if (TE_Click("Maps\\Codec\\TFT.w3x")) te.stage++;
         break;
-    case 4: if (TE_Drawn("Maps\\Codec\\TFT.w3x   3 doodads, 6 units") && TE_Click("File")) te.stage++; break;
-    case 5: if (TE_Click("Save As...")) te.stage++; break;
-    case 6: if (TE_Find("Maps\\TFT.w3x") && TE_Click("Save")) te.stage++; break;
-    case 7: if (TE_Drawn("Saved Maps\\TFT.w3x")) TE_Close(), te.stage++; break;
+    case 4: if (!strcmp(ed.name, "Maps\\Codec\\TFT.w3x") && TE_Click("OK-R")) te.stage++; break;
+    case 5: if (TE_Drawn("Maps\\Codec\\TFT.w3x   Doodads-R: 3   Einheiten-R: 6") && TE_Click("Datei-R")) te.stage++; break;
+    case 6: if (TE_Click("Karte speichern unter-R ...")) te.stage++; break;
+    case 7: if (TE_Find("Maps\\TFT.w3x") && TE_Click("OK-R")) te.stage++; break;
+    case 8: if (!strcmp(ed.doc.path, "Maps\\TFT.w3x") && ed.dialog == DLG_NONE) TE_Close(), te.stage++; break;
     }
 }
 
@@ -369,7 +407,7 @@ TEST(editor, saves_an_unchanged_map_byte_for_byte) {
     TE_Begin(TE_StepOpenMouse);
     TE_RemoveSaved("Maps\\TFT.w3x");
     TE_Run(NULL);
-    T_EQ(te.stage, 8u);
+    T_EQ(te.stage, 9u);
     T_ASSERT(TE_SameAs("Maps\\TFT.w3x", "Maps\\Codec\\TFT.w3x"));
 }
 
@@ -423,7 +461,9 @@ TEST(editor, undo_and_redo_walk_the_document_history) {
     T_ASSERT(!Ed_Open("Maps\\Codec\\Missing.w3x")); /* a map that does not open leaves the document as it was */
     T_ASSERT(ed.doc.open && ed.doc.count == 2);
     T_STREQ(ed.doc.path, "Maps\\Codec\\TFT.w3x");
+    T_STREQ(ed.status, "Datei kann nicht geöffnet werden-R (Maps\\Codec\\Missing.w3x)"); /* World Editor's error */
     T_ASSERT(!Ed_SaveAs("Scripts\\TFT.w3x")); /* only a map path below Maps */
+    T_STREQ(ed.status, "Datei kann nicht gespeichert werden-R (Scripts\\TFT.w3x)");
     ex.Shutdown();
     T_STREQ(te.map, "");
 }
@@ -539,7 +579,7 @@ static void TE_StepDrag(void) {
         te_drag.to[0] = pos[0], te_drag.to[1] = pos[1];
         T_EQ(ed.doc.count, 1u);
         T_ASSERT(TE_Marker(LAYER_DOODADS, 0) > 0); /* drawn where the pointer let go */
-        T_ASSERT(TE_Drawn("Maps\\Codec\\RoC.w3m *   3 doodads, 6 units"));
+        T_ASSERT(TE_Drawn("Maps\\Codec\\RoC.w3m *   Doodads-R: 3   Einheiten-R: 6"));
         TE_Key(SDLK_z, KMOD_LCTRL), te.stage++;
         break;
     case 4:
@@ -560,8 +600,8 @@ TEST(editor, drags_a_marker_and_undoes_it_with_keys) {
     T_EQ(te.stage, 7u);
 }
 
-/* The View menu: pathing on adds tinted runs, regions off takes their outlines and names away, doodads off their
- * markers. */
+/* The View menu, its items World Editor's strings: pathing on adds tinted runs, regions off takes their outlines and
+ * names away, doodads off their markers. The Reign of Chaos fixture has no WESTRING_MENU_REGIONS: its item is the key. */
 static uint32_t te_path_runs;
 
 static void TE_StepLayers(void) {
@@ -573,27 +613,27 @@ static void TE_StepLayers(void) {
         T_EQ(te.fills, 2u);
         T_EQ(te.strokes, 2u);
         T_ASSERT(TE_Find("Region 000") && TE_Find("Region 001"));
-        T_ASSERT(TE_Click("View"));
+        T_ASSERT(TE_Click("Ansicht-R"));
         te.stage++;
         break;
-    case 1: if (TE_Click("Pathing")) te.stage++; break;
+    case 1: if (TE_Click("Wege & Pfade-R")) te.stage++; break; /* && in the file is one & */
     case 2:
         T_ASSERT(te.fills > 2u);
         te_path_runs = te.fills - 2;
-        T_ASSERT(TE_Click("Regions"));
+        T_ASSERT(TE_Click("WESTRING_MENU_REGIONS"));
         te.stage++;
         break;
     case 3:
         T_EQ(te.fills, te_path_runs);
         T_EQ(te.strokes, 0u);
         T_ASSERT(!TE_Find("Region 000"));
-        T_ASSERT(TE_Click("Doodads"));
+        T_ASSERT(TE_Click("Doodads-R"));
         te.stage++;
         break;
     case 4:
         T_EQ(TE_Markers(LAYER_DOODADS), 0u);
         T_EQ(TE_Markers(LAYER_UNITS), 6u);
-        T_ASSERT(TE_Click("Pathing"));
+        T_ASSERT(TE_Click("Wege & Pfade-R"));
         te.stage++;
         break;
     case 5:
@@ -613,8 +653,8 @@ TEST(editor, view_menu_toggles_the_overlays) {
  * map needs; the document keeps its own path. */
 static void TE_StepTestPlay(void) {
     if (te.stage == 0 && ed.doc.open) TE_Key(SDLK_F9, KMOD_LCTRL), te.stage++;
-    else if (te.stage == 1 && TE_Drawn("Test-play started with Maps\\Test\\TFT.w3x")) {
-        T_ASSERT(TE_Drawn("Maps\\Codec\\TFT.w3x   3 doodads"));
+    else if (te.stage == 1 && te.starts) {
+        T_ASSERT(TE_Drawn("Maps\\Codec\\TFT.w3x   Doodads-R: 3"));
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
     }
 }
@@ -649,8 +689,8 @@ TEST(editor, test_play_starts_the_game_on_a_copy) {
     Cvar_Set("fs_expansion", "0");
 }
 
-/* An edit by mouse and key (select a doodad, Delete), then closing the window asks first: Cancel stays, Discard
- * quits. */
+/* An edit by mouse and key (select a doodad, Delete), then closing the window asks first, as World Editor asks under
+ * its own name: Cancel stays, No quits. */
 static void TE_StepAskBeforeQuit(void) {
     struct nk_vec2 p;
     switch (te.stage) {
@@ -664,15 +704,19 @@ static void TE_StepAskBeforeQuit(void) {
         TE_Key(SDLK_DELETE, 0), te.stage++;
         break;
     case 2:
-        T_ASSERT(TE_Drawn("Maps\\Codec\\RoC.w3m *   2 doodads, 6 units"));
+        T_ASSERT(TE_Drawn("Maps\\Codec\\RoC.w3m *   Doodads-R: 2   Einheiten-R: 6"));
         TE_Close(), te.stage++;
         break;
-    case 3: if (TE_Find("Unsaved Changes") && TE_Click("Cancel")) te.stage++; break;
+    case 3:
+        if (!TE_Find("Welt-Editor RoC-Test")) break;
+        T_ASSERT(TE_Find("Änderungen speichern in-R Maps\\Codec\\RoC.w3m?") && TE_Find("Ja-R"));
+        if (TE_Click("Abbrechen-R")) te.stage++;
+        break;
     case 4:
-        T_ASSERT(!TE_Find("Unsaved Changes") && !ed.quit);
+        T_ASSERT(!TE_Find("Welt-Editor RoC-Test") && !ed.quit);
         TE_Close(), te.stage++;
         break;
-    case 5: if (TE_Find("Unsaved Changes") && TE_Click("Discard")) te.stage++; break;
+    case 5: if (TE_Find("Welt-Editor RoC-Test") && TE_Click("Nein-R")) te.stage++; break;
     }
 }
 
@@ -680,6 +724,173 @@ TEST(editor, unsaved_changes_ask_before_closing) {
     TE_Begin(TE_StepAskBeforeQuit);
     TE_Run("Maps\\Codec\\RoC.w3m");
     T_EQ(te.stage, 6u);
+}
+
+/* World Editor's strings and layout come from the edition's own archives: in Reign of Chaos War3Local.mpq's strings
+ * and War3.mpq's layout; in The Frozen Throne War3xLocal.mpq's strings and War3x.mpq's layout, each replacing the
+ * other file whole. A value naming another key is that key's, quotes and & marks go, && is an &, and a key the file
+ * lacks shows as itself. */
+TEST(editor, world_edit_strings_and_layout_follow_the_edition) {
+    TE_Begin(NULL);
+    editorExport_t const ex = GetEditorAPI(&te_import);
+    T_ASSERT(ex.Init(NULL));
+    T_STREQ(Ed_Text(S_MENU_FILE), "Datei-R");
+    T_STREQ(Ed_Text(S_MENU_OPEN), "Karte öffnen-R ...");
+    T_STREQ(Ed_Text(S_MENU_PATHING), "Wege & Pfade-R");
+    T_STREQ(Ed_Text(S_MENU_REGIONS), "WESTRING_MENU_REGIONS");
+    T_STREQ(Ed_Text(S_TOOLBAR_UNDO), "Rückgängig-R:");
+    T_STREQ(Ed_Text(S_HOTKEY_CTRL), "STRG-R+");
+    T_STREQ(Ed_Text(S_UNDO_DELETE_UNIT), "Einheiten löschen-R");
+    T_ASSERT(ed.lay[LAY_STRING].dlg[0] == 341 && ed.lay[LAY_STRING].dlg[1] == 61); /* not [StringDialogMac]'s */
+    T_ASSERT(ed.lay[LAY_STRING].edit_pos[1] == 7 && ed.lay[LAY_STRING].edit_size[0] == 329);
+    T_ASSERT(ed.lay[LAY_STRING].msg_inc == 19 && ed.lay[LAY_STRING].msg_size[1] == 17);
+    T_ASSERT(ed.lay[LAY_BUTTONS].okc[0] == 71 && ed.lay[LAY_BUTTONS].left[0] == 157 && ed.lay[LAY_BUTTONS].right[1] == 25);
+    T_EQ(ed.lay[LAY_LABEL].height, 17);
+    ex.Shutdown();
+
+    Cvar_Set("fs_expansion", "1");
+    T_ASSERT(ex.Init(NULL));
+    T_STREQ(Ed_Text(S_APPNAME), "Welt-Editor TFT-Test");
+    T_STREQ(Ed_Text(S_MENU_FILE), "Datei-X");
+    T_STREQ(Ed_Text(S_MENU_REGIONS), "Gebiete-X");
+    T_STREQ(Ed_Text(S_MENU_EXIT), "Verlassen-X"); /* not War3x.mpq's base file */
+    T_ASSERT(ed.lay[LAY_STRING].dlg[0] == 353 && ed.lay[LAY_STRING].msg_inc == 21);
+    T_ASSERT(ed.lay[LAY_BUTTONS].okc[1] == 22 && ed.lay[LAY_BUTTONS].right[0] == 83);
+    T_EQ(ed.lay[LAY_LABEL].height, 15);
+    ex.Shutdown();
+    Cvar_Set("fs_expansion", "0");
+}
+
+/* The middle of the image drawn with the texture whose name ends in suffix; false when none is drawn. */
+static bool TE_Icon(cstring_t suffix, float *x, float *y) {
+    FOR_LOOP(t, te.num_textures) {
+        size_t const n = strlen(te.textures[t]), k = strlen(suffix);
+        if (n < k || strcmp(te.textures[t] + n - k, suffix)) continue;
+        FOR_LOOP(i, te.num_images) {
+            if (te.images[i].id != (int)t + 1) continue;
+            *x = te.images[i].rect.x + te.images[i].rect.w / 2, *y = te.images[i].rect.y + te.images[i].rect.h / 2;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The toolbar has World Editor's icons from its archives; the Edit menu names the edit Undo would take back and
+ * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
+ * menu item's action. */
+static void TE_StepToolbar(void) {
+    static cstring_t const icons[] = { "Editor-Toolbar-OpenMap.blp", "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp",
+                                       "Editor-Toolbar-Redo.blp", "Editor-TestMap.blp" };
+    struct nk_vec2 p;
+    float x, y;
+    switch (te.stage) {
+    case 0:
+        if (!TE_Drawn("Doodads-R: 3") || !Ed_Project(Ed_Pos(LAYER_DOODADS, 0)[0], Ed_Pos(LAYER_DOODADS, 0)[1], 0, &p))
+            break;
+        T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R"));
+        T_EQ(te.num_textures, 5u);
+        T_EQ(te.num_images, 5u);
+        FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
+            char path[MAX_PATHLEN];
+            snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);
+            T_STREQ(te.textures[i], path);
+        }
+        TE_Down(p.x, p.y), TE_Up(), te.stage++;
+        break;
+    case 1: TE_Key(SDLK_DELETE, 0), te.stage++; break;
+    case 2: if (TE_Drawn("Doodads-R: 2") && TE_Click("Bearbeiten-R")) te.stage++; break;
+    case 3:
+        if (!TE_Find("Rückgängig-R: Doodads löschen-R")) break;
+        T_ASSERT(TE_Find("STRG-R+Z") && TE_Find("STRG-R+Y") && TE_Find("ENTF-R"));
+        T_ASSERT(TE_Find("Wiederholen-R:")); /* nothing to redo: the bare item */
+        if (TE_Click("Rückgängig-R: Doodads löschen-R")) te.stage++;
+        break;
+    case 4:
+        if (!TE_Drawn("Doodads-R: 3") || !TE_Icon("Editor-Toolbar-Redo.blp", &x, &y)) break;
+        TE_Move(x, y), te.stage++;
+        break;
+    case 5:
+        if (!TE_Find("Wiederholen-R")) break; /* the tooltip */
+        TE_Down(te.mx, te.my), te.release = true, te.stage++;
+        break;
+    case 6: if (TE_Drawn("Doodads-R: 2")) TE_Key(SDLK_z, KMOD_LCTRL), te.stage++; break;
+    case 7: if (TE_Drawn("Doodads-R: 3")) TE_Key(SDLK_q, KMOD_LCTRL), te.stage++; break;
+    }
+}
+
+TEST(editor, toolbar_and_menus_show_world_editor_data) {
+    TE_Begin(TE_StepToolbar);
+    TE_Run("Maps\\Codec\\RoC.w3m");
+    T_EQ(te.stage, 8u);
+}
+
+/* What each edition's fixture layout puts where: [StringDialog]'s Dlg_Size, [OKCancelButtons]' sizes and places. */
+typedef struct {
+    cstring_t save_as, ok, cancel, app, yes, no;
+    float dlg_w, okc_w, okc_h, left_x, right_x, button_y;
+} teEdition_t;
+
+static teEdition_t const te_editions[2] = {
+    { "Karte speichern unter-R", "OK-R", "Abbrechen-R", "Welt-Editor RoC-Test", "Ja-R", "Nein-R", 341, 71, 21, 157, 79, 25 },
+    { "Karte speichern unter-X", "OK-X", "Abbrechen-X", "Welt-Editor TFT-Test", "Ja-X", "Nein-X", 353, 75, 22, 163, 83, 27 },
+};
+static uint32_t te_edition;
+
+/* The button labelled label is OKC_Size large with its top left x, y pixels left of and above the lower right of
+ * window id's client area: its label is centred on it (Nuklear puts a middle-aligned label's top half the font's
+ * height above the middle). */
+static void TE_ExpectButton(cstring_t id, cstring_t label, float x, float y) {
+    struct nk_window const *win = nk_window_find(&te_nk, id);
+    teText_t const *t = TE_Find(label);
+    float const b = te_nk.style.window.border, font = te_nk.style.font->height;
+    T_ASSERT(win && t);
+    if (!win || !t) return;
+    T_FEQ(t->rect.x + t->rect.w / 2, win->bounds.x + win->bounds.w - b - x + te_editions[te_edition].okc_w / 2, TE_SLOP);
+    T_FEQ(t->rect.y + font / 2, win->bounds.y + win->bounds.h - b - y + te_editions[te_edition].okc_h / 2, TE_SLOP);
+}
+
+/* Save As is [StringDialog] as wide as Dlg_Size with OK at Left_Pos and Cancel at Right_Pos; the save-changes question
+ * puts Yes as far left of No as OK is of Cancel. */
+static void TE_StepLayout(void) {
+    teEdition_t const *e = &te_editions[te_edition];
+    float const step = e->left_x - e->right_x;
+    struct nk_window const *win;
+    switch (te.stage) {
+    case 0: if (ed.doc.open) TE_Key(SDLK_s, KMOD_LCTRL), te.stage++; break;
+    case 1:
+        if (!TE_Find(e->save_as) || !(win = nk_window_find(&te_nk, "saveas"))) break;
+        T_FEQ(win->bounds.w, e->dlg_w + 2 * te_nk.style.window.border, 0.01f);
+        TE_ExpectButton("saveas", e->ok, e->left_x, e->button_y);
+        TE_ExpectButton("saveas", e->cancel, e->right_x, e->button_y);
+        if (TE_Click(e->cancel)) te.stage++;
+        break;
+    case 2:
+        if (ed.dialog != DLG_NONE) break;
+        Ed_Delete(LAYER_DOODADS, 0);
+        TE_Close(), te.stage++;
+        break;
+    case 3:
+        if (!TE_Find(e->app)) break;
+        TE_ExpectButton("ask", e->yes, e->left_x + step, e->button_y);
+        TE_ExpectButton("ask", e->no, e->left_x, e->button_y);
+        TE_ExpectButton("ask", e->cancel, e->right_x, e->button_y);
+        if (TE_Click(e->no)) te.stage++;
+        break;
+    }
+}
+
+TEST(editor, dialogs_take_their_places_from_world_edit_layout) {
+    te_edition = 0;
+    TE_Begin(TE_StepLayout);
+    TE_Run("Maps\\Codec\\RoC.w3m");
+    T_EQ(te.stage, 4u);
+
+    te_edition = 1;
+    TE_Begin(TE_StepLayout);
+    Cvar_Set("fs_expansion", "1");
+    TE_Run("Maps\\Codec\\TFT.w3x");
+    Cvar_Set("fs_expansion", "0");
+    T_EQ(te.stage, 4u);
 }
 
 /* Test-play's command line on Windows: quoted the way the C runtime splits it again. */

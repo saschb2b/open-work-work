@@ -5,6 +5,9 @@
 #include "ed_local.h"
 #include <stdarg.h>
 
+#define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
+                         // the 13-pixel font with it and Nuklear's border, not with Nuklear's own 4
+
 edState_t ed;
 
 /* SDL keys Nuklear's fields and lists know; with Ctrl, the editing keys of the second table come first. */
@@ -51,23 +54,56 @@ static struct {
     { SDL_BUTTON_RIGHT, NK_BUTTON_RIGHT },
 };
 
-static void Ed_SetStatus(bool fail, cstring_t fmt, va_list args) {
-    vsnprintf(ed.status, sizeof(ed.status), fmt, args);
-    if (fail) fprintf(stderr, "editor: %s\n", ed.status);
-}
+/* The characters the European editions' World Editor strings use, all in NotoSans: Latin with its accents (Polish,
+ * Czech), Greek, Cyrillic (Russian) and general punctuation. */
+static nk_rune const ed_glyphs[] = { 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F, 0 };
 
-void Ed_Status(cstring_t fmt, ...) {
+/* Nuklear in the colours of the Windows dialogs World Editor is made of: Windows 10's system colours for the button
+ * face, window, text, frame and selection, and its push button's normal, hot and pressed faces. */
+static struct nk_color const ed_colors[NK_COLOR_COUNT] = {
+    [NK_COLOR_TEXT] = { 0, 0, 0, 255 },
+    [NK_COLOR_WINDOW] = { 240, 240, 240, 255 },
+    [NK_COLOR_HEADER] = { 153, 180, 209, 255 },
+    [NK_COLOR_BORDER] = { 160, 160, 160, 255 },
+    [NK_COLOR_BUTTON] = { 225, 225, 225, 255 },
+    [NK_COLOR_BUTTON_HOVER] = { 229, 241, 251, 255 },
+    [NK_COLOR_BUTTON_ACTIVE] = { 204, 228, 247, 255 },
+    [NK_COLOR_TOGGLE] = { 255, 255, 255, 255 },
+    [NK_COLOR_TOGGLE_HOVER] = { 229, 241, 251, 255 },
+    [NK_COLOR_TOGGLE_CURSOR] = { 0, 0, 0, 255 },
+    [NK_COLOR_SELECT] = { 255, 255, 255, 255 },
+    [NK_COLOR_SELECT_ACTIVE] = { 204, 232, 255, 255 },
+    [NK_COLOR_SLIDER] = { 231, 234, 234, 255 },
+    [NK_COLOR_SLIDER_CURSOR] = { 0, 120, 215, 255 },
+    [NK_COLOR_SLIDER_CURSOR_HOVER] = { 23, 23, 23, 255 },
+    [NK_COLOR_SLIDER_CURSOR_ACTIVE] = { 204, 204, 204, 255 },
+    [NK_COLOR_PROPERTY] = { 255, 255, 255, 255 },
+    [NK_COLOR_EDIT] = { 255, 255, 255, 255 },
+    [NK_COLOR_EDIT_CURSOR] = { 0, 0, 0, 255 },
+    [NK_COLOR_COMBO] = { 255, 255, 255, 255 },
+    [NK_COLOR_CHART] = { 255, 255, 255, 255 },
+    [NK_COLOR_CHART_COLOR] = { 0, 120, 215, 255 },
+    [NK_COLOR_CHART_COLOR_HIGHLIGHT] = { 255, 0, 0, 255 },
+    [NK_COLOR_SCROLLBAR] = { 240, 240, 240, 255 },
+    [NK_COLOR_SCROLLBAR_CURSOR] = { 205, 205, 205, 255 },
+    [NK_COLOR_SCROLLBAR_CURSOR_HOVER] = { 166, 166, 166, 255 },
+    [NK_COLOR_SCROLLBAR_CURSOR_ACTIVE] = { 96, 96, 96, 255 },
+    [NK_COLOR_TAB_HEADER] = { 240, 240, 240, 255 },
+    [NK_COLOR_KNOB] = { 231, 234, 234, 255 },
+    [NK_COLOR_KNOB_CURSOR] = { 0, 120, 215, 255 },
+    [NK_COLOR_KNOB_CURSOR_HOVER] = { 23, 23, 23, 255 },
+    [NK_COLOR_KNOB_CURSOR_ACTIVE] = { 204, 204, 204, 255 },
+};
+
+/* The status bar shows World Editor's own error and the path; the log has the detail. */
+void Ed_Fail(edString_t error, cstring_t path, cstring_t fmt, ...) {
+    char detail[256];
     va_list args;
     va_start(args, fmt);
-    Ed_SetStatus(false, fmt, args);
+    vsnprintf(detail, sizeof(detail), fmt, args);
     va_end(args);
-}
-
-void Ed_Fail(cstring_t fmt, ...) {
-    va_list args;
-    va_start(args, fmt);
-    Ed_SetStatus(true, fmt, args);
-    va_end(args);
+    snprintf(ed.status, sizeof(ed.status), *path ? "%s (%s)" : "%s", Ed_Text(error), path);
+    fprintf(stderr, "editor: %s: %s\n", ed.status, detail);
 }
 
 static bool Ed_FindKey(edKey_t const *table, size_t count, SDL_Keycode sym, enum nk_keys *key) {
@@ -152,8 +188,10 @@ static bool Ed_Frame(uint32_t msec) {
 /* NotoSans from the engine's share/fonts, as the launcher uses; Nuklear's own font, logged, when it is missing. */
 static struct nk_font *Ed_Font(struct nk_font_atlas *atlas) {
     void *ttf;
+    struct nk_font_config cfg = nk_font_config(ED_FONT_SIZE);
     int const size = ed.ei.FS_ReadFile("fonts/NotoSans-Regular.ttf", &ttf);
-    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, ED_FONT_SIZE, NULL) : NULL;
+    cfg.range = ed_glyphs;
+    struct nk_font *font = size > 0 ? nk_font_atlas_add_from_memory(atlas, ttf, (nk_size)size, ED_FONT_SIZE, &cfg) : NULL;
     if (size > 0) ed.ei.FS_FreeFile(ttf);
     if (font) return font;
     fprintf(stderr, "editor: fonts/NotoSans-Regular.ttf does not load; Nuklear's own font instead\n");
@@ -165,10 +203,14 @@ static bool Ed_Init(cstring_t map) {
     ed.nk = EdGL_Init(&atlas);
     struct nk_font *font = Ed_Font(atlas);
     EdGL_FontDone();
+    nk_style_from_table(ed.nk, ed_colors);
     nk_style_set_font(ed.nk, &font->handle);
+    ed.nk->style.edit.padding.y = ED_EDIT_PAD;
+    ed.nk->style.button.rounding = 0; /* Windows' push buttons are square */
     ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
     ed.sel.index = -1;
-    Ed_Status("File > Open opens a map");
+    Ed_LoadWorldEdit();
+    Ed_UIInit();
     if (map) Ed_Open(map);
     return true;
 }

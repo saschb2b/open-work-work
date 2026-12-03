@@ -1267,6 +1267,8 @@ void R_SetWindowSize(uint32_t width, uint32_t height) {
             (unsigned)tr.drawableSize.height);
 }
 
+static uint32_t R_GetTextureGLName(texture_t const *texture) { return texture->texid; }
+
 size2_t R_GetTextureSize(texture_t const *texture) {
     if (!texture) {
         return (size2_t) { 0, 0 };
@@ -1356,5 +1358,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .TraceMinimap = R_TraceMinimap,
         .WorldToMinimap = R_WorldToMinimap,
         .EntitiesInRect = R_EntitiesInRect,
+        .GetTextureGLName = R_GetTextureGLName,
     };
 }

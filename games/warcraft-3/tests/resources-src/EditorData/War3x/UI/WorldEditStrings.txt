@@ -1,0 +1,7 @@
+// Test fixture for the map editor (docs/editor.md): The Frozen Throne's base strings in War3x.mpq. War3xLocal.mpq's
+// file replaces this one whole, so none of these values may show in The Frozen Throne.
+[WorldEditStrings]
+WESTRING_APPNAME=World Editor (TFT base)
+WESTRING_MENU_FILE=&File (TFT base)
+WESTRING_MENU_EXIT=E&xit (TFT base)
+WESTRING_MENU_REGIONS=&Regions (TFT base)

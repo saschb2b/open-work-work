@@ -8,12 +8,12 @@
 #include <stdlib.h>
 
 edPlace_t const ed_places[LAYER_COUNT] = {
-    [LAYER_DOODADS] = { "Doodads", "war3map.doo", sizeof(dooDoodad_t), offsetof(dooFile_t, doodads),
+    [LAYER_DOODADS] = { S_MENU_DOODADS, "war3map.doo", sizeof(dooDoodad_t), offsetof(dooFile_t, doodads),
                         offsetof(dooDoodad_t, pos), W3F_DOO },
-    [LAYER_UNITS] = { "Units", "war3mapUnits.doo", sizeof(dooUnit_t), offsetof(unitsFile_t, units),
+    [LAYER_UNITS] = { S_MENU_UNITS, "war3mapUnits.doo", sizeof(dooUnit_t), offsetof(unitsFile_t, units),
                       offsetof(dooUnit_t, pos), W3F_UNITS },
-    [LAYER_PATHING] = { "Pathing" },
-    [LAYER_REGIONS] = { "Regions" },
+    [LAYER_PATHING] = { S_MENU_PATHING },
+    [LAYER_REGIONS] = { S_MENU_REGIONS },
 };
 
 edList_t *Ed_List(edLayer_t layer) {
@@ -53,14 +53,14 @@ bool Ed_Open(cstring_t path) {
     char err[160] = "";
     void *buf;
     int const size = ed.ei.FS_ReadFile(path, &buf);
-    if (size <= 0) return Ed_Fail("Cannot read %s", path), false;
+    if (size <= 0) return Ed_Fail(S_ERROR_CANTOPEN, path, "not in the game data or the user's folder"), false;
     uint8_t *orig = malloc((size_t)size);
     if (orig) memcpy(orig, buf, (size_t)size);
     ed.ei.FS_FreeFile(buf);
     if (!orig || !W3Map_Open(&map, orig, (uint32_t)size, err, sizeof(err))) {
         if (orig) W3Map_Free(&map);
         free(orig);
-        return Ed_Fail("%s: %s", path, orig ? err : "out of memory"), false;
+        return Ed_Fail(S_ERROR_CANTLOAD, path, "%s", orig ? err : "out of memory"), false;
     }
     W3Map_Decode(&map);
     FOR_EACH_ARRAY(w3MapFile_t, file, map.files) {
@@ -72,7 +72,7 @@ bool Ed_Open(cstring_t path) {
     if (!w3e || !w3e->data) {
         W3Map_Free(&map);
         free(orig);
-        return Ed_Fail("%s has no terrain the editor reads (war3map.w3e)", path), false;
+        return Ed_Fail(S_ERROR_CANTLOAD, path, "no terrain the editor reads (war3map.w3e)"), false;
     }
     Ed_Close();
     edDoc_t *doc = &ed.doc;
@@ -88,7 +88,7 @@ bool Ed_Open(cstring_t path) {
     Ed_ResetCamera();
     if (doc->unnamed)
         fprintf(stderr, "editor: %s holds %u files no name reaches; only an unchanged save keeps them\n", path, doc->unnamed);
-    Ed_Status("Opened %s", path);
+    ed.status[0] = '\0';
     return true;
 }
 
@@ -115,7 +115,7 @@ static bool Ed_Rebase(cstring_t disk) {
     uint8_t *data = size > 0 ? malloc((size_t)size) : NULL;
     bool ok = data && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)size, f) == (size_t)size;
     if (f) fclose(f);
-    if (!ok) return free(data), Ed_Fail("Cannot read back %s", disk), false;
+    if (!ok) return free(data), Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
     free(ed.doc.orig);
     ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = (uint32_t)size;
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
@@ -136,19 +136,18 @@ static bool Ed_Write(cstring_t disk) {
         FILE *f = fopen(disk, "wb");
         bool ok = f && fwrite(ed.doc.orig, 1, ARRAY_COUNT(ed.doc.orig), f) == ARRAY_COUNT(ed.doc.orig);
         if (f && fclose(f)) ok = false;
-        return ok ? true : (Ed_Fail("Cannot write %s", disk), false);
+        return ok ? true : (Ed_Fail(S_ERROR_CANTSAVE, disk, "the file does not write"), false);
     }
     if (ed.doc.unnamed)
-        return Ed_Fail("%s holds %u files no name reaches; saving the changes would lose them", ed.doc.path,
-                       ed.doc.unnamed), false;
-    if (!W3Map_Save(&ed.doc.map, disk, err, sizeof(err))) return Ed_Fail("Cannot save %s: %s", disk, err), false;
+        return Ed_Fail(S_ERROR_CANTSAVE, ed.doc.path, "it holds %u files no name reaches; saving the changes would "
+                       "lose them", ed.doc.unnamed), false;
+    if (!W3Map_Save(&ed.doc.map, disk, err, sizeof(err))) return Ed_Fail(S_ERROR_CANTSAVE, disk, "%s", err), false;
     return Ed_Rebase(disk);
 }
 
 bool Ed_Save(void) {
     if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk)) return false;
-    ed.doc.saved = (int32_t)ed.doc.done;
-    Ed_Status("Saved %s", ed.doc.path);
+    ed.doc.saved = (int32_t)ed.doc.done, ed.status[0] = '\0';
     return true;
 }
 
@@ -157,25 +156,27 @@ bool Ed_SaveAs(cstring_t path) {
     PATHSTR disk;
     if (!ed.doc.open) return false;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
-        return Ed_Fail("%s is not a map path below Maps, such as Maps\\MyMap.w3x", path), false;
+        return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps, such as Maps\\MyMap.w3x"), false;
     if (!Ed_Write(disk)) return false;
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
-    ed.doc.saved = (int32_t)ed.doc.done;
-    Ed_Status("Saved %s", path);
+    ed.doc.saved = (int32_t)ed.doc.done, ed.status[0] = '\0';
     return true;
 }
 
 /* The document as a test copy at a map path in the user's folder; the document keeps its own path. */
 bool Ed_WriteCopy(cstring_t path) {
     PATHSTR disk;
-    if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk))) return Ed_Fail("%s is not a map path below Maps", path), false;
+    if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
+        return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps"), false;
     return Ed_Write(disk);
 }
 
 bool Ed_Dirty(void) { return ed.doc.open && ed.doc.saved != (int32_t)ed.doc.done; }
 bool Ed_CanUndo(void) { return ed.doc.open && ed.doc.done > 0; }
 bool Ed_CanRedo(void) { return ed.doc.open && ed.doc.done < ed.doc.count; }
+edCmd_t const *Ed_UndoCmd(void) { return Ed_CanUndo() ? &ed.doc.history[ed.doc.done - 1] : NULL; }
+edCmd_t const *Ed_RedoCmd(void) { return Ed_CanRedo() ? &ed.doc.history[ed.doc.done] : NULL; }
 
 /* Take record index out of its layer's list into rec, or put rec back at index. */
 static void Ed_Remove(edLayer_t layer, uint32_t index, void *rec) {
@@ -192,7 +193,7 @@ static void Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
     size_t const size = ed_places[layer].size;
     uint8_t *grown = realloc(list->recs, (ARRAY_COUNT(list->recs) + 1) * size);
     if (!grown) {
-        Ed_Fail("Out of memory: the deleted record could not be put back");
+        Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory: the deleted record could not be put back");
         return;
     }
     memmove(grown + (index + 1) * size, grown + index * size, (ARRAY_COUNT(list->recs) - index) * size);
@@ -257,7 +258,7 @@ bool Ed_TestPlayArgs(cstring_t map, cstring_t const **args, uint32_t *count) {
     cstring_t const data = ed.ei.CvarString("data", "");
     size_t const len = strlen(map);
     bool const w3x = len > 4 && !strcasecmp(map + len - 4, ".w3x");
-    if (!*data) return Ed_Fail("No game data folder is set (the data cvar)"), false;
+    if (!*data) return Ed_Fail(S_ERROR_CANTEXECUTE, map, "no game data folder is set (the data cvar)"), false;
     bool const tft = w3x || atoi(ed.ei.CvarString("fs_expansion", "0"));
     list[0] = "-data", list[1] = data, list[2] = tft ? "-tft" : "-roc", list[3] = "+map", list[4] = map;
     *args = list, *count = sizeof(list) / sizeof(*list);

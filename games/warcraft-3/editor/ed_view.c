@@ -193,6 +193,7 @@ static void Ed_DrawRegions(struct nk_command_buffer *out) {
 static void Ed_DrawOverlays(void) {
     struct nk_context *nk = ed.nk;
     uint32_t budget = ED_MAX_MARKERS;
+    bool const was = ed.crowded;
     ed.crowded = false;
     nk_style_push_style_item(nk, &nk->style.window.fixed_background, nk_style_item_hide());
     nk_style_push_vec2(nk, &nk->style.window.padding, nk_vec2(0, 0));
@@ -207,6 +208,7 @@ static void Ed_DrawOverlays(void) {
     nk_end(nk);
     nk_style_pop_vec2(nk);
     nk_style_pop_style_item(nk);
+    if (ed.crowded && !was) fprintf(stderr, "editor: more markers or pathing runs than one frame draws; zoom in\n");
 }
 
 void Ed_ViewFrame(uint32_t msec) {

@@ -1,23 +1,28 @@
 /*
- * ed_ui.c - the editor's own window parts: the menu bar (File, Edit, View), the Open, Save As and unsaved-changes
- * dialogs, the status bar, keyboard shortcuts and test-play. Menu items are a table: each runs one action, and its key
- * runs the same action from the keyboard.
+ * ed_ui.c - World Editor's window parts as its own data describes them (ed_we.c): the menu bar (File, Edit, View),
+ * the toolbar with World Editor's icons, the Open, Save As and save-changes dialogs placed by UI\WorldEditLayout.txt,
+ * the status bar, keyboard shortcuts and test-play. Menu items are a table: each runs one action, its key runs the
+ * same action from the keyboard, and a toolbar button runs it too.
  */
 #include "ed_local.h"
 #include <ctype.h>
+#include <limits.h>
 
-#define ED_ITEM_H 24.0f    // pixels; a menu item's or a list row's height
-#define ED_MENU_W 56.0f    // pixels; a menu title's width in the bar
-#define ED_POPUP_W 240.0f  // pixels; an open menu's width
-#define ED_DIALOG_W 560.0f // pixels; the dialogs' width
-#define ED_LIST_H 300.0f   // pixels; the Open dialog's map list
-#define ED_PAD 6.0f        // pixels; Nuklear's window padding and spacing around a menu's rows
+#define ED_ITEM_H 22.0f    // pixels; a menu item's height
+#define ED_PAD 6.0f        // pixels; room per menu row and around a menu's rows, beyond Nuklear's own spacing
+#define ED_POPUP_W 320.0f  // pixels; an open menu's width: the longest item, with the edit Undo names, and its keys
+#define ED_TITLE_PAD 16.0f // pixels; a menu title's room beside its text in the bar
+#define ED_TOOL_W 22.0f    // pixels; a toolbar button: World Editor's 16-pixel icon in Nuklear's frame and padding
+#define ED_TOOL_GAP 8.0f   // pixels; the gap between toolbar groups
+#define ED_LIST_H 300.0f   // pixels; the Open dialog's map list under StringDialog's field: World Editor opens maps
+                           // with the system's file dialog, which WorldEditLayout.txt does not place
 
 typedef struct {
-    cstring_t label, keys;   /* keys: the shortcut as the menu shows it */
-    SDL_Keycode key;         /* with Ctrl, unless it is Delete */
+    edString_t label;
+    SDL_Keycode key;             /* with Ctrl, unless it is Delete; 0: none */
     void (*run)(void);
-    bool (*can)(void);       /* NULL: always */
+    bool (*can)(void);           /* NULL: always */
+    edCmd_t const *(*cmd)(void); /* Undo and Redo: the edit they would apply, named after the label */
 } edItem_t;
 
 static void Ed_CmdOpen(void);
@@ -29,32 +34,67 @@ static bool Ed_HasMap(void);
 static bool Ed_HasSelection(void);
 
 static edItem_t const ed_file_items[] = {
-    { "Open...", "Ctrl+O", SDLK_o, Ed_CmdOpen, NULL },
-    { "Save", "Ctrl+S", SDLK_s, Ed_CmdSave, Ed_HasMap },
-    { "Save As...", "", 0, Ed_CmdSaveAs, Ed_HasMap },
-    { "Test Map", "Ctrl+F9", SDLK_F9, Ed_TestPlay, Ed_HasMap },
-    { "Quit", "Ctrl+Q", SDLK_q, Ed_CmdQuit, NULL },
+    { S_MENU_OPEN, SDLK_o, Ed_CmdOpen },
+    { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
+    { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
+    { S_MENU_TESTMAP, SDLK_F9, Ed_TestPlay, Ed_HasMap },
+    { S_MENU_EXIT, SDLK_q, Ed_CmdQuit },
 };
 
 static edItem_t const ed_edit_items[] = {
-    { "Undo", "Ctrl+Z", SDLK_z, Ed_Undo, Ed_CanUndo },
-    { "Redo", "Ctrl+Y", SDLK_y, Ed_Redo, Ed_CanRedo },
-    { "Delete", "Del", SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection },
+    { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
+    { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
+    { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection },
 };
 
+#define ED_MENUS 3 // File, Edit, View
 static struct {
-    cstring_t title;
-    edItem_t const *items;
+    edString_t title;
+    edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
     uint32_t count;
-} const ed_menus[] = {
-    { "File", ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
-    { "Edit", ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
+} const ed_menus[ED_MENUS] = {
+    { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
+    { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
+    { S_MENU_VIEW, NULL, LAYER_COUNT },
+};
+
+/* World Editor's toolbar as far as the shell has its actions, in its order and groups. */
+static struct {
+    edItem_t const *item; /* NULL: the gap between two groups */
+    edString_t tip;
+    cstring_t icon;
+} const ed_tools[ED_TOOLBAR_SLOTS] = {
+    { &ed_file_items[0], S_TOOLBAR_OPEN, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-OpenMap.blp" },
+    { &ed_file_items[1], S_TOOLBAR_SAVE, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-SaveMap.blp" },
+    { NULL },
+    { &ed_edit_items[0], S_TOOLBAR_UNDO, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-Undo.blp" },
+    { &ed_edit_items[1], S_TOOLBAR_REDO, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-Redo.blp" },
+    { NULL },
+    { &ed_file_items[3], S_TOOLBAR_TESTMAP, "ReplaceableTextures\\WorldEditUI\\Editor-TestMap.blp" },
+};
+
+/* The edit Undo or Redo names, by command and placement layer, as World Editor's Edit menu names it. */
+static edString_t const ed_cmd_names[2][2] = {
+    [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
+    [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
 };
 
 static bool Ed_HasMap(void) { return ed.doc.open; }
 static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
 static void Ed_CmdDelete(void) { Ed_Delete(ed.sel.layer, (uint32_t)ed.sel.index); }
 static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
+
+static float Ed_TextWidth(cstring_t text) {
+    struct nk_user_font const *font = ed.nk->style.font;
+    return font->width(font->userdata, font->height, text, (int)strlen(text));
+}
+
+/* The toolbar's icons from the data as the renderer's textures; a missing one is the renderer's placeholder, which
+ * R_LoadTexture logs. */
+void Ed_UIInit(void) {
+    FOR_LOOP(i, ED_TOOLBAR_SLOTS)
+        ed.icons[i] = ed_tools[i].item ? ed.re->GetTextureGLName(ed.re->LoadTexture(ed_tools[i].icon)) : 0;
+}
 
 static void Ed_ListMap(cstring_t path, void *user) {
     if (ed.num_maps < ED_MAX_MAPS) snprintf(ed.maps[ed.num_maps++], sizeof(*ed.maps), "%s", path);
@@ -63,7 +103,7 @@ static void Ed_ListMap(cstring_t path, void *user) {
 
 static void Ed_CmdOpen(void) {
     if (!ed.maps && !(ed.maps = malloc(ED_MAX_MAPS * sizeof(*ed.maps)))) {
-        Ed_Fail("Out of memory for the map list");
+        Ed_Fail(S_ERROR_SYSTEM, "", "out of memory for the map list");
         return;
     }
     ed.num_maps = 0;
@@ -87,7 +127,7 @@ static void Ed_CmdSave(void) {
     else Ed_Save();
 }
 
-/* What waited for the unsaved-changes question, now that it is answered (or there was nothing to ask). */
+/* What waited for the save-changes question, now that it is answered (or there was nothing to ask). */
 static void Ed_Finish(void) {
     edAfter_t const after = ed.after;
     ed.after = AFTER_NONE, ed.dialog = DLG_NONE;
@@ -104,7 +144,7 @@ void Ed_Ask(edAfter_t after) {
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
     if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1;
-    FOR_LOOP(m, sizeof(ed_menus) / sizeof(*ed_menus)) FOR_LOOP(i, ed_menus[m].count) {
+    FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         if (it->key && it->key == e->key.keysym.sym && ctrl == (it->key != SDLK_DELETE) && (!it->can || it->can())) {
             it->run();
@@ -122,88 +162,170 @@ void Ed_TestPlay(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
     if (snprintf(test, sizeof(test), "Maps\\Test\\%s", base) >= (int)sizeof(test)) {
-        Ed_Fail("%s: the name is too long for a test copy", base);
+        Ed_Fail(S_ERROR_CANTEXECUTE, base, "the name is too long for a test copy");
         return;
     }
     if (!Ed_WriteCopy(test) || !Ed_TestPlayArgs(test, &args, &count)) return;
-    if (ed.ei.StartGame(args, count)) Ed_Status("Test-play started with %s", test);
-    else Ed_Fail("The game did not start for %s", test);
+    if (ed.ei.StartGame(args, count)) ed.status[0] = '\0';
+    else Ed_Fail(S_ERROR_CANTEXECUTE, test, "the game did not start");
+}
+
+/* An item as the menu shows it: its string, then the edit Undo or Redo would apply; its keys as World Editor writes
+ * them (Ctrl+Z, Delete). */
+static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
+    edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
+    bool const del = it->key == SDLK_DELETE;
+    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(ed_cmd_names[cmd->kind][cmd->layer]));
+    else snprintf(label, size, "%s", Ed_Text(it->label));
+    if (!it->key) keys[0] = '\0';
+    else snprintf(keys, ksize, "%s%s", del ? "" : Ed_Text(S_HOTKEY_CTRL), del ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key));
 }
 
 static void Ed_Menu(edItem_t const *items, uint32_t count) {
     FOR_LOOP(i, count) {
+        char label[2 * ED_MAX_STRING], keys[ED_MAX_STRING];
         bool const can = !items[i].can || items[i].can();
-        nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.66f, 0.34f });
+        Ed_ItemText(&items[i], label, sizeof(label), keys, sizeof(keys));
+        nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f });
         if (!can) nk_widget_disable_begin(ed.nk);
-        bool const hit = nk_menu_item_label(ed.nk, items[i].label, NK_TEXT_LEFT);
-        nk_label(ed.nk, items[i].keys, NK_TEXT_RIGHT);
+        bool const hit = nk_menu_item_label(ed.nk, label, NK_TEXT_LEFT);
+        nk_label(ed.nk, keys, NK_TEXT_RIGHT);
         if (!can) nk_widget_disable_end(ed.nk);
         if (hit) items[i].run();
     }
+}
+
+static void Ed_ViewMenu(void) {
+    nk_layout_row_dynamic(ed.nk, ED_ITEM_H, 1);
+    FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]);
 }
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
  * its active one, and every other window read-only, so with the pointer on a bar the dialog's field took no typing. */
 static nk_flags Ed_BarFlags(void) { return NK_WINDOW_NO_SCROLLBAR | (ed.dialog != DLG_NONE ? NK_WINDOW_NO_INPUT : 0); }
 
-/* The menus; while a dialog is up they are shown greyed and do not open. */
+/* The menus, each title as wide as its text; while a dialog is up they are shown greyed and do not open. */
 static void Ed_MenuBar(void) {
     struct nk_context *nk = ed.nk;
     bool const modal = ed.dialog != DLG_NONE;
     if (nk_begin(nk, "menubar", nk_rect(0, 0, (float)ed.window.width, ED_MENU_H), Ed_BarFlags())) {
         if (modal) nk_widget_disable_begin(nk);
         nk_menubar_begin(nk);
-        nk_layout_row_static(nk, ED_MENU_H - 2 * ED_PAD, (int)ED_MENU_W, 3);
-        FOR_LOOP(m, sizeof(ed_menus) / sizeof(*ed_menus)) {
+        nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
+        FOR_LOOP(m, ED_MENUS) {
+            cstring_t const title = Ed_Text(ed_menus[m].title);
             float const h = ed_menus[m].count * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
-            if (!nk_menu_begin_label(nk, ed_menus[m].title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
-            Ed_Menu(ed_menus[m].items, ed_menus[m].count);
+            nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
+            if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
+            if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
+            else Ed_ViewMenu();
             nk_menu_end(nk);
         }
-        if (nk_menu_begin_label(nk, "View", NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, LAYER_COUNT * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD))) {
-            nk_layout_row_dynamic(nk, ED_ITEM_H, 1);
-            FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(nk, ed_places[i].name, &ed.layers[i]);
-            nk_menu_end(nk);
-        }
+        nk_layout_row_end(nk);
         nk_menubar_end(nk);
         if (modal) nk_widget_disable_end(nk);
     }
     nk_end(nk);
 }
 
+/* One toolbar button: its icon, its tooltip while the pointer rests on it, greyed while its action cannot run. */
+static void Ed_Tool(uint32_t slot, bool modal) {
+    edItem_t const *it = ed_tools[slot].item;
+    bool const off = modal || (it->can && !it->can());
+    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, Ed_Text(ed_tools[slot].tip));
+    if (off) nk_widget_disable_begin(ed.nk);
+    bool const hit = nk_button_image(ed.nk, nk_image_id((int)ed.icons[slot]));
+    if (off) nk_widget_disable_end(ed.nk);
+    if (hit && !off) it->run();
+}
+
+static void Ed_Toolbar(void) {
+    struct nk_context *nk = ed.nk;
+    if (nk_begin(nk, "toolbar", nk_rect(0, ED_MENU_H, (float)ed.window.width, ED_TOOLBAR_H), Ed_BarFlags())) {
+        nk_layout_row_begin(nk, NK_STATIC, ED_TOOLBAR_H - 2 * nk->style.window.padding.y, ED_TOOLBAR_SLOTS);
+        FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
+            nk_layout_row_push(nk, ed_tools[i].item ? ED_TOOL_W : ED_TOOL_GAP);
+            if (ed_tools[i].item) Ed_Tool(i, ed.dialog != DLG_NONE);
+            else nk_spacing(nk, 1);
+        }
+        nk_layout_row_end(nk);
+    }
+    nk_end(nk);
+}
+
+/* What went wrong last on the left; the map, whether it changed, and its doodads and units on the right. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
-    char doc[MAX_PATHLEN + 64] = "No map";
+    char doc[MAX_PATHLEN + 2 * ED_MAX_STRING + 32] = "";
     float const y = (float)ed.window.height - ED_STATUS_H;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
-        snprintf(doc, sizeof(doc), "%s%s   %u doodads, %u units", ed.doc.path, Ed_Dirty() ? " *" : "",
-                 doodads ? ARRAY_COUNT(doodads->recs) : 0, units ? ARRAY_COUNT(units->recs) : 0);
+        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS),
+                 doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0);
     }
     if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
-        nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * ED_PAD, 2);
-        nk_label(nk, ed.crowded ? "Zoom in: not every marker fits in one frame" : ed.status, NK_TEXT_LEFT);
+        nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * nk->style.window.padding.y, 2);
+        nk_label(nk, ed.status, NK_TEXT_LEFT);
         nk_label(nk, doc, NK_TEXT_RIGHT);
     }
     nk_end(nk);
 }
 
-/* A dialog window in the middle of the window, in front; false when it is not shown this frame. */
-static bool Ed_DialogBegin(cstring_t title, float height) {
-    struct nk_rect const r = nk_rect((ed.window.width - ED_DIALOG_W) * 0.5f, (ed.window.height - height) * 0.5f,
-                                     ED_DIALOG_W, height);
-    bool const shown = nk_begin(ed.nk, title, r, NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_NO_SCROLLBAR);
-    nk_window_set_focus(ed.nk, title);
+/* A menu item's string as a dialog's title: World Editor's "Save Map As..." without its dots. */
+static cstring_t Ed_Title(edString_t s, char *out, size_t size) {
+    size_t n = strlen(Ed_Text(s));
+    snprintf(out, size, "%s", Ed_Text(s));
+    for (n = MIN(n, size - 1); n && (out[n - 1] == '.' || out[n - 1] == ' '); n--) out[n - 1] = '\0';
+    return out;
+}
+
+/* A dialog with a client area of w by h pixels, as WorldEditLayout.txt sizes it, in the middle of the window and in
+ * front; Ed_Put places its parts from the client area's top left. False when it is not shown this frame. */
+static bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h) {
+    struct nk_context *nk = ed.nk;
+    struct nk_style_window *s = &nk->style.window;
+    float const head = nk->style.font->height + 2 * (s->header.padding.y + s->header.label_padding.y);
+    float const ww = w + 2 * s->border, wh = h + head + 2 * s->border;
+    struct nk_rect const r = nk_rect((ed.window.width - ww) * 0.5f, (ed.window.height - wh) * 0.5f, ww, wh);
+    nk_style_push_vec2(nk, &s->padding, nk_vec2(0, 0));
+    nk_style_push_vec2(nk, &s->spacing, nk_vec2(0, 0));
+    bool const shown = nk_begin_titled(nk, id, title, r, NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_NO_SCROLLBAR);
+    nk_window_set_focus(nk, id);
+    if (shown) nk_layout_space_begin(nk, NK_STATIC, h, INT_MAX);
     return shown;
 }
 
-/* The name field of Open and Save As, focused when the dialog opens; true when Enter was pressed in it. Not in a frame
- * with a mouse press, such as the menu click that opened the dialog: Nuklear would hand the focus to where that press
- * was, away from the field. */
-static bool Ed_NameField(void) {
+static void Ed_DialogEnd(bool shown) {
+    if (shown) nk_layout_space_end(ed.nk);
+    nk_end(ed.nk);
+    nk_style_pop_vec2(ed.nk), nk_style_pop_vec2(ed.nk);
+}
+
+/* The next part of a dialog at x, y, w by h pixels. */
+static void Ed_Put(float x, float y, float w, float h) { nk_layout_space_push(ed.nk, nk_rect(x, y, w, h)); }
+
+/* The buttons along a dialog's lower right, labels from left to right, as [OKCancelButtons] places them: Right_Pos
+ * and Left_Pos count from the corner, and a third button goes as far again to the left. The one pressed, else -1. */
+static int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
+    edLayout_t const *b = &ed.lay[LAY_BUTTONS];
+    int hit = -1;
+    FOR_LOOP(i, count) {
+        uint32_t const j = count - 1 - i;
+        float const x = w - (float)b->right[0] - (float)j * (float)(b->left[0] - b->right[0]);
+        Ed_Put(x, h - (float)(j ? b->left[1] : b->right[1]), (float)b->okc[0], (float)b->okc[1]);
+        if (nk_button_label(ed.nk, Ed_Text(labels[i]))) hit = (int)i;
+    }
+    return hit;
+}
+
+/* The name field of Open and Save As at [StringDialog]'s Edit_Pos (lower by y), focused when the dialog opens; true
+ * when Enter was pressed in it. Not in a frame with a mouse press, such as the menu click that opened the dialog:
+ * Nuklear would hand the focus to where that press was, away from the field. */
+static bool Ed_NameField(float y) {
+    edLayout_t const *s = &ed.lay[LAY_STRING];
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
     if (ed.focus && !(left->clicked && left->down)) nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
-    nk_layout_row_dynamic(ed.nk, ED_ITEM_H + 4, 1);
+    Ed_Put((float)s->edit_pos[0], (float)s->edit_pos[1] + y, (float)s->edit_size[0], (float)s->edit_size[1]);
     return nk_edit_string_zero_terminated(ed.nk, NK_EDIT_FIELD | NK_EDIT_SIG_ENTER, ed.name, sizeof(ed.name), NULL) &
            NK_EDIT_COMMITED;
 }
@@ -223,64 +345,80 @@ static void Ed_OpenMap(cstring_t path) {
     Ed_Ask(AFTER_OPEN);
 }
 
-/* Open: a filter that is also a path field, the maps the game can start, Open and Cancel. */
+/* Open: [StringDialog] with its message, the filter, above a field that filters the maps the game can start and is
+ * also the path OK opens; the list below it picks a map (a double click opens it), then OK and Cancel. */
 static void Ed_OpenDialog(void) {
     struct nk_context *nk = ed.nk;
-    if (Ed_DialogBegin("Open Map", ED_LIST_H + 5 * ED_ITEM_H + 6 * ED_PAD)) {
-        bool open = Ed_NameField();
-        nk_layout_row_dynamic(nk, ED_LIST_H, 1);
+    edLayout_t const *s = &ed.lay[LAY_STRING];
+    float const w = (float)s->dlg[0], gap = (float)s->msg_pos[1];
+    float const top = (float)(s->edit_pos[1] + s->msg_inc + s->edit_size[1]) + gap;
+    float const h = (float)(s->dlg[1] + s->msg_inc) + ED_LIST_H + gap;
+    char title[ED_MAX_STRING];
+    bool const shown = Ed_DialogBegin("open", Ed_Title(S_MENU_OPEN, title, sizeof(title)), w, h);
+    if (shown) {
+        Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
+        nk_label(nk, Ed_Text(S_FILTER), NK_TEXT_LEFT);
+        bool open = Ed_NameField((float)s->msg_inc);
+        Ed_Put((float)s->edit_pos[0], top, (float)s->edit_size[0], ED_LIST_H);
         if (nk_group_begin(nk, "maps", NK_WINDOW_BORDER)) {
-            nk_layout_row_dynamic(nk, ED_ITEM_H, 1);
+            nk_layout_row_dynamic(nk, (float)ed.lay[LAY_LABEL].height, 1);
             FOR_LOOP(i, ed.num_maps) {
                 if (!Ed_Matches(ed.maps[i], ed.name)) continue;
-                if (nk_button_label(nk, ed.maps[i])) Ed_OpenMap(ed.maps[i]);
+                bool const sel = !strcasecmp(ed.maps[i], ed.name);
+                open |= sel && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, nk_widget_bounds(nk));
+                if (nk_select_label(nk, ed.maps[i], NK_TEXT_LEFT, sel) && !sel)
+                    snprintf(ed.name, sizeof(ed.name), "%s", ed.maps[i]);
             }
             nk_group_end(nk);
         }
-        nk_layout_row_dynamic(nk, ED_ITEM_H + 4, 2);
-        open |= nk_button_label(nk, "Open");
-        if (nk_button_label(nk, "Cancel")) ed.dialog = DLG_NONE;
-        if (open && ed.name[0]) Ed_OpenMap(ed.name);
+        int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
+        if (hit == 1) ed.dialog = DLG_NONE;
+        if ((open || hit == 0) && ed.name[0]) Ed_OpenMap(ed.name);
     }
-    nk_end(nk);
+    Ed_DialogEnd(shown);
 }
 
+/* Save As: [StringDialog] without a message, the map path below Maps in the user's own folder, then OK and Cancel. */
 static void Ed_SaveAsDialog(void) {
-    struct nk_context *nk = ed.nk;
-    if (Ed_DialogBegin("Save Map As", 5 * ED_ITEM_H + 6 * ED_PAD)) {
-        nk_layout_row_dynamic(nk, ED_ITEM_H, 1);
-        nk_label(nk, "A map path below Maps, saved in your own folder:", NK_TEXT_LEFT);
-        bool save = Ed_NameField();
-        nk_layout_row_dynamic(nk, ED_ITEM_H + 4, 2);
-        save |= nk_button_label(nk, "Save");
-        if (nk_button_label(nk, "Cancel")) ed.dialog = DLG_NONE, ed.after = AFTER_NONE;
-        if (save && Ed_SaveAs(ed.name)) {
+    edLayout_t const *s = &ed.lay[LAY_STRING];
+    char title[ED_MAX_STRING];
+    bool const shown = Ed_DialogBegin("saveas", Ed_Title(S_MENU_SAVEAS, title, sizeof(title)), (float)s->dlg[0],
+                                      (float)s->dlg[1]);
+    if (shown) {
+        bool const enter = Ed_NameField(0);
+        int const hit = Ed_Buttons((float)s->dlg[0], (float)s->dlg[1], (edString_t[]){ S_OK, S_CANCEL }, 2);
+        if (hit == 1) ed.dialog = DLG_NONE, ed.after = AFTER_NONE;
+        if ((enter || hit == 0) && Ed_SaveAs(ed.name)) {
             ed.dialog = DLG_NONE;
             if (ed.after != AFTER_NONE) Ed_Finish();
         }
     }
-    nk_end(nk);
+    Ed_DialogEnd(shown);
 }
 
-/* Unsaved changes before Open or Quit: Save (then go on), Discard (go on), Cancel (stay). */
+/* World Editor's question before Open or Exit leaves a changed map, titled with its name: Yes saves (then goes on),
+ * No goes on, Cancel stays. As wide as [StringDialog], or as its message needs. */
 static void Ed_DiscardDialog(void) {
-    struct nk_context *nk = ed.nk;
-    if (Ed_DialogBegin("Unsaved Changes", 4 * ED_ITEM_H + 6 * ED_PAD)) {
-        nk_layout_row_dynamic(nk, ED_ITEM_H, 1);
-        nk_labelf(nk, NK_TEXT_LEFT, "Save the changes to %s?", ed.doc.path);
-        nk_layout_row_dynamic(nk, ED_ITEM_H + 4, 3);
-        if (nk_button_label(nk, "Save")) {
-            if (!ed.doc.disk[0]) Ed_CmdSaveAs();
-            else if (Ed_Save()) Ed_Finish();
-        }
-        if (nk_button_label(nk, "Discard")) Ed_Finish();
-        if (nk_button_label(nk, "Cancel")) ed.dialog = DLG_NONE, ed.after = AFTER_NONE;
+    edLayout_t const *s = &ed.lay[LAY_STRING];
+    char msg[ED_MAX_STRING + MAX_PATHLEN + 2];
+    snprintf(msg, sizeof(msg), "%s %s?", Ed_Text(S_SAVECHANGES), ed.doc.path);
+    float const w = MAX((float)s->dlg[0], Ed_TextWidth(msg) + 2 * (float)s->msg_pos[0]);
+    bool const shown = Ed_DialogBegin("ask", Ed_Text(S_APPNAME), w, (float)s->dlg[1]);
+    if (shown) {
+        Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], w - 2 * (float)s->msg_pos[0], (float)s->msg_size[1]);
+        nk_label(ed.nk, msg, NK_TEXT_LEFT);
+        int const hit = Ed_Buttons(w, (float)s->dlg[1], (edString_t[]){ S_YES, S_NO, S_CANCEL }, 3);
+        if (hit == 0 && !ed.doc.disk[0]) Ed_CmdSaveAs();
+        else if (hit == 0 && Ed_Save()) Ed_Finish();
+        else if (hit == 1) Ed_Finish();
+        else if (hit == 2) ed.dialog = DLG_NONE, ed.after = AFTER_NONE;
     }
-    nk_end(nk);
+    Ed_DialogEnd(shown);
 }
 
 void Ed_UIFrame(void) {
     Ed_MenuBar();
+    Ed_Toolbar();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();

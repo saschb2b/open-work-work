@@ -1,0 +1,43 @@
+// Test fixture for the map editor (docs/editor.md): World Editor's strings as The Frozen Throne's War3xLocal.mpq
+// holds them, replacing War3x.mpq's and War3Local.mpq's whole. Every value differs from the Reign of Chaos fixture's.
+[WorldEditStrings]
+WESTRING_APPNAME=Welt-Editor TFT-Test
+WESTRING_MENU_FILE=&Datei-X
+WESTRING_MENU_EDIT=&Bearbeiten-X
+WESTRING_MENU_VIEW=&Ansicht-X
+WESTRING_MENU_OPEN=Karte &öffnen-X ...
+WESTRING_MENU_SAVE=Karte &speichern-X
+WESTRING_MENU_SAVEAS=Karte speichern &unter-X ...
+WESTRING_MENU_TESTMAP=Karte &testen-X
+WESTRING_MENU_EXIT=&Verlassen-X
+WESTRING_MENU_UNDO=&Rückgängig-X:
+WESTRING_MENU_REDO=&Wiederholen-X:
+WESTRING_MENU_CLEAR=&Löschen-X
+WESTRING_UNDO_TRANSLATE_DOODAD=Doodads übertragen-X
+WESTRING_UNDO_TRANSLATE_UNIT=Einheiten übertragen-X
+WESTRING_UNDO_DELETE_DOODAD=Doodads löschen-X
+WESTRING_UNDO_DELETE_UNIT=Einheiten löschen-X
+WESTRING_MENU_DOODADS=&Doodads-X
+WESTRING_MENU_UNITS=&Einheiten-X
+WESTRING_MENU_PATHING=&Wegfindung-X
+WESTRING_MENU_REGIONS=&Gebiete-X
+WESTRING_TOOLBAR_OPEN=Karte öffnen-X
+WESTRING_TOOLBAR_SAVE=Karte speichern-X
+WESTRING_TOOLBAR_UNDO=Rückgängig-X
+WESTRING_TOOLBAR_REDO=Wiederholen-X
+WESTRING_TOOLBAR_TESTMAP=Karte testen-X
+WESTRING_OK=&OK-X
+WESTRING_CANCEL=Abbrechen-X
+WESTRING_YES=Ja-X
+WESTRING_NO=Nein-X
+WESTRING_FILTER=Filter-X
+WESTRING_SAVECHANGES=Änderungen speichern in-X
+WESTRING_DOODADS=Doodads-X
+WESTRING_UNITS=Einheiten-X
+WESTRING_HOTKEY_MOD_CONTROL="STRG-X+"
+WESTRING_HOTKEY_DELETE="ENTF-X"
+WESTRING_ERROR_CANTOPEN=Datei kann nicht geöffnet werden-X
+WESTRING_ERROR_CANTLOAD=Datei kann nicht geladen werden-X
+WESTRING_ERROR_CANTSAVE=Datei kann nicht gespeichert werden-X
+WESTRING_ERROR_CANTEXECUTE=Fehler beim Ausführen-X
+WESTRING_ERROR_SYSTEMERROR=System-Fehler-X

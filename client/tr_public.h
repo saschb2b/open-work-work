@@ -338,7 +338,9 @@ typedef struct {
     bool (*TraceMinimap)(float x, float y, vec2_t *outWorld);
     bool (*WorldToMinimap)(vec2_t const *world, vec2_t *outScreen);
     uint32_t (*EntitiesInRect)(viewDef_t const *viewdef, rect_t const *rect, uint32_t max, uint32_t *array);
-
+    /* The texture's GL object, for a UI toolkit drawing in the renderer's own context: the map editor's Nuklear shows
+     * World Editor's toolbar icons with it (docs/editor.md). Last, so the members before it keep their offsets. */
+    uint32_t (*GetTextureGLName)(texture_t const *texture);
 } refExport_t;
 
 
