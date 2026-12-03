@@ -170,7 +170,10 @@ blend/depth bits) waits until draws are no longer immediate.
 - `R_Call(gl...)` stays for diagnostics; `RB_*` uses it internally.
 - `refExport_t` is the client/renderer ABI. After changing its layout, run `make build` before launching;
   `make test` may rebuild a renderer dylib without relinking an existing game executable, and mixing those
-  artifacts dispatches calls through the wrong function-table slots.
+  artifacts dispatches calls through the wrong function-table slots. New members go at the end.
+- `GetTextureGLName(texture)` (the last member) returns a loaded texture's GL name for a caller that draws in the
+  renderer's context with its own GL code: the map editor's Nuklear backend draws World Editor's toolbar icons with it
+  ([editor.md](editor.md#m1-the-editor-shell-built)). Nothing in the game or the client uses it.
 - Pipeline/root types live in the renderer (`r_backend.h` via `r_local.h`).
 - Callers never reference `progid` or uniform locations. `shader_desc_t` remains the GLSL grammar until
   the root-struct push replaces per-field `glUniform*`.

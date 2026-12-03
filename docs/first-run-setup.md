@@ -20,7 +20,7 @@ on into the main menu in the same window, with the renderer the launcher started
 | **Start the game directly** on (`cl_launcher 0`) | Straight into the game |
 | `-launcher` | The launcher, even with `cl_launcher 0` or a direct start |
 | `-setup` | The launcher with the chooser open, to choose another folder |
-| `-editor` | Reserved for the editor ([editor.md](editor.md)): its module starts when there is one; without it the launcher opens and says so |
+| `-editor [map]` | Straight into the editor ([editor.md](editor.md)) in the launcher's window, with the map when one follows; without its module the launcher opens and says so |
 | Dedicated server (`+set dedicated 1`) | Never |
 | Web, iOS, Android | Not used; those ports have their own data flow |
 
@@ -60,8 +60,10 @@ on into the main menu in the same window, with the renderer the launcher started
   [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the release notes". **Release
   Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
   Releases** and opens the releases page.
-- **Editor**: shown only when the editor's module is there: `libeditor.dll`/`.so`/`.dylib` loads with
-  `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). Steam Deck Game Mode never shows it.
+- **Editor**: shown only when the editor's module is there: `libeditor.dll`/`.so`/`.dylib` beside the program
+  loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It opens the editor in this window
+  once the data is mounted. Development builds have the module; releases leave it out until the editor's version 1.
+  Steam Deck Game Mode never shows it.
 - **Settings** and **Quit** at the top right.
 
 ![The settings dialog](images/launcher-settings.jpg)

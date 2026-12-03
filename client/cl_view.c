@@ -204,22 +204,6 @@ bool CL_ContinueLoading(uint32_t timestamp) {
     return true;
 }
 
-static void Matrix4_fromViewAngles(vec3_t const *target, vec3_t const *angles, float distance, mat4_t *output) {
-    vec3_t const vieworg = Vector3_unm(target);
-    Matrix4_identity(output);
-    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
-    Matrix4_rotate(output, angles, ROTATE_ZYX);
-    Matrix4_translate(output, &vieworg);
-}
-
-void Matrix4_fromViewQuat(vec3_t const *target, quaternion_t const *quat, float distance, mat4_t *output) {
-    vec3_t const vieworg = Vector3_unm(target);
-    Matrix4_identity(output);
-    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
-    Matrix4_rotateQuat(output, quat);
-    Matrix4_translate(output, &vieworg);
-}
-
 static void Matrix4_getLightMatrix(vec3_t const *sunangles, float scale, mat4_t *output) {
     mat4_t proj, view, tmp1, tmp2;
     vec3_t const target = cl.viewDef.target;

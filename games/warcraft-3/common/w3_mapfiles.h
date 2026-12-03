@@ -340,5 +340,7 @@ void *W3_DecodeFile(w3FileKind_t kind, uint8_t const *data, uint32_t size, w3Map
 /* Encode a decoded file; *out is malloc'ed. */
 bool W3_EncodeFile(w3FileKind_t kind, void const *file, uint8_t **out, uint32_t *size, char *err, size_t errsz);
 void W3_FreeFile(w3FileKind_t kind, void *file);
+/* Free what one record of a placement file (W3F_DOO: dooDoodad_t, W3F_UNITS: dooUnit_t) holds, not the record. */
+void W3_ReleaseRecord(w3FileKind_t kind, void *rec);
 
 #endif

@@ -14,21 +14,6 @@
 //} mdxVertexAttribute_t;
 
 
-static void Matrix4_fromViewAngles(vec3_t const *target, vec3_t const *angles, float distance, mat4_t *output) {
-    vec3_t const vieworg = Vector3_unm(target);
-    Matrix4_identity(output);
-    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
-    Matrix4_rotate(output, angles, ROTATE_ZYX);
-    Matrix4_translate(output, &vieworg);
-}
-
-static void Matrix4_getLightMatrix(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output) {
-    mat4_t proj, view;
-    Matrix4_ortho(&proj, -scale, scale, -scale, scale, 100.0, 3500.0);
-    Matrix4_fromViewAngles(target, sunangles, 1000, &view);
-    Matrix4_multiply(&proj, &view, output);
-}
-
 static bool R_GetModelCameraMatrix(mdxCameraView_t const *camera_view, vec3_t *root) {
     mdxModel_t const *model = camera_view->model;
     uint32_t frame = camera_view->frame;
@@ -219,7 +204,7 @@ bool MDLX_ExtractCamera(mdxCameraView_t const *view) {
     if (!view) return false;
     ok = R_GetModelCameraMatrix(view, &root);
     if (ok && view->light) {
-        Matrix4_getLightMatrix(&lightAngles, &root, PORTRAIT_SHADOW_SIZE, view->light);
+        Matrix4_sunLight(&lightAngles, &root, PORTRAIT_SHADOW_SIZE, view->light);
     }
     return ok;
 }

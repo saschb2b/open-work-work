@@ -56,6 +56,12 @@ void Matrix4_from_rotation_origin(mat4_t *out, quaternion_t const *rotation, vec
 void Matrix4_from_rotation_translation_scale_origin(mat4_t *out, quaternion_t const *q, vec3_t const *v, vec3_t const *s, vec3_t const *o);
 void Matrix4_from_translation(mat4_t *out, vec3_t const *v);
 void Matrix4_rotateQuat(mat4_t *m, quaternion_t const *quat);
+/* The orbit camera's view: target seen from distance along the rotation (Euler angles or a quaternion). Shared by the
+ * client's camera (client/cl_view.c), model portraits, tools/maptool.c and the editor's viewport. */
+void Matrix4_fromViewAngles(vec3_t const *target, vec3_t const *angles, float distance, mat4_t *output);
+void Matrix4_fromViewQuat(vec3_t const *target, quaternion_t const *quat, float distance, mat4_t *output);
+/* An orthographic shadow projection of the square of half-size scale around target, seen from the sun's angles. */
+void Matrix4_sunLight(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output);
 vec3_t Matrix4_multiply_vector3(mat4_t const *m1, vec3_t const *v);
 
 #endif /* matrix4_h */

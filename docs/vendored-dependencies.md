@@ -32,6 +32,18 @@ OpenWarcraft compiles the dependencies below from checked-in sources, matching Q
   [#145](https://github.com/lieff/minimp3/issues/145)). Keep that guard when updating the header.
 - `make test-sound` and `make test-music-mp3` decode the checked-in `tests/resources/sound-test.mp3`.
 
+## Nuklear (`vendor/nuklear/`)
+
+- Nuklear 4.13.4 from https://github.com/Immediate-Mode-UI/Nuklear at tag `v4.13.4`: `src/` verbatim and the SDL2 +
+  OpenGL 3 backend `demo/sdl_opengl3/nuklear_sdl_gl3.h`; MIT or public domain, `LICENSE` retained.
+- The editor's UI toolkit ([editor](editor.md)), compiled only into `libeditor`: `games/warcraft-3/editor/ed_nuklear.c`
+  includes `src/` in the order upstream's `paq.sh` joins it (the joined single header is over the 1 MiB file limit),
+  `ed_gl.c` the backend. Its stb_truetype and stb_rect_pack are static there and never meet the renderer's own.
+- Local change: the backend defines `NK_SHADER_VERSION` only when the includer has not, so the editor asks for GLSL 140
+  in the renderer's GL 3.1 context. Keep it when updating; details in
+  [vendor/nuklear/README.md](https://github.com/saschb2b/open-work-work/blob/dev/vendor/nuklear/README.md).
+- `make test-commands` runs the editor's tests (`editor.*`), which use everything but the GL backend.
+
 ## Loaded from the system, not vendored
 
 The game's own updater ([updates.md](updates.md)) needs HTTPS and SHA-256 and vendors nothing for them:

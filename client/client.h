@@ -260,7 +260,6 @@ void CON_TextInput(cstring_t text);
 void CON_KeyEvent(int key, bool down);
 
 // cl_view.c
-//void Matrix4_fromViewAngles(vec3_t const *target, vec3_t const *angles, float distance, mat4_t *output);
 //void Matrix4_getLightMatrix(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output);
 void Matrix4_getCameraMatrix(mat4_t *output);
 /* Paused views retain the last scene and render time. Zero delta is required

@@ -1,0 +1,17 @@
+// Test fixture for the map editor (docs/editor.md): World Editor's dialog layout as The Frozen Throne's War3x.mpq
+// holds it, which replaces War3.mpq's whole; its numbers differ from the Reign of Chaos fixture's and from retail.
+[OKCancelButtons]
+OKC_Size=75,22
+Left_Pos=163,27
+Right_Pos=83,27
+
+[StandardLabel]
+Height=15
+
+[StringDialog]
+Dlg_Size=353,63
+MsgIncrement=21
+Msg_Pos=7,5
+Msg_Size=337,15
+Edit_Pos=7,6
+Edit_Size=339,20

@@ -534,6 +534,13 @@ void W3_FreeFile(w3FileKind_t kind, void *file) {
     free(file);
 }
 
+/* One placement record freed as its file's release would free it: the editor's undo history holds deleted ones. */
+void W3_ReleaseRecord(w3FileKind_t kind, void *rec) {
+    mcField_t const *rows = kind == W3F_DOO ? doo_doodad : kind == W3F_UNITS ? doo_unit : NULL;
+    if (rows) MC_Release(rows, rec);
+    else fprintf(stderr, "W3_ReleaseRecord: %s has no placement records\n", W3_FileKindName(kind));
+}
+
 /* An object modification's value: a 4-byte integer or real, or a string, as its type word says. */
 static bool OBJ_Value(mcIO_t *io, void *rec) {
     objMod_t *mod = rec;

@@ -323,6 +323,30 @@ void Matrix4_rotateQuat(mat4_t *m, quaternion_t const *quat) {
     Matrix4_multiply(&tmp, &tmp2, m);
 }
 
+void Matrix4_fromViewAngles(vec3_t const *target, vec3_t const *angles, float distance, mat4_t *output) {
+    vec3_t const vieworg = Vector3_unm(target);
+    Matrix4_identity(output);
+    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
+    Matrix4_rotate(output, angles, ROTATE_ZYX);
+    Matrix4_translate(output, &vieworg);
+}
+
+void Matrix4_fromViewQuat(vec3_t const *target, quaternion_t const *quat, float distance, mat4_t *output) {
+    vec3_t const vieworg = Vector3_unm(target);
+    Matrix4_identity(output);
+    Matrix4_translate(output, &(vec3_t){0, 0, -distance});
+    Matrix4_rotateQuat(output, quat);
+    Matrix4_translate(output, &vieworg);
+}
+
+/* The sun sits 1000 units from the target; depth covers 100 to 3500 units, the terrain and models around it. */
+void Matrix4_sunLight(vec3_t const *sunangles, vec3_t const *target, float scale, mat4_t *output) {
+    mat4_t proj, view;
+    Matrix4_ortho(&proj, -scale, scale, -scale, scale, 100.0, 3500.0);
+    Matrix4_fromViewAngles(target, sunangles, 1000, &view);
+    Matrix4_multiply(&proj, &view, output);
+}
+
 void Matrix4_from_rotation_origin(mat4_t *out, quaternion_t const *rotation, vec3_t const *origin) {
     const float x = rotation->x;
     const float y = rotation->y;

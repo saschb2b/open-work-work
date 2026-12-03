@@ -259,6 +259,8 @@ uint32_t FS_VisitSaveNames(fsMapListFunc_t func, void *userData);
 uint32_t FS_ListMaps(fsMapListFunc_t func, void *userData);
 void FS_AddUserMapsDirectory(void);
 bool FS_UserMapPathValid(cstring_t path);
+/* <home>/<path> for a path FS_UserMapPathValid accepts, its folders created (the editor's Save As). */
+bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size);
 /* A received map is written to <home>/<path>.part as it arrives and renamed into place only once complete, so a
  * broken transfer never looks like a map. NULL for a path FS_UserMapPathValid refuses or a file that cannot be made. */
 FILE *FS_CreateUserMap(cstring_t path);

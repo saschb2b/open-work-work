@@ -1,0 +1,266 @@
+/*
+ * ed_doc.c - the map document: opening a map through the map-file codecs (w3_mapdoc.c), saving it, and every edit as a
+ * command in a history that undo and redo walk. A save with no file changed writes the archive back byte for byte;
+ * otherwise W3Map_Save packs a new one (docs/editor.md).
+ */
+#include "ed_local.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+edPlace_t const ed_places[LAYER_COUNT] = {
+    [LAYER_DOODADS] = { S_MENU_DOODADS, "war3map.doo", sizeof(dooDoodad_t), offsetof(dooFile_t, doodads),
+                        offsetof(dooDoodad_t, pos), W3F_DOO },
+    [LAYER_UNITS] = { S_MENU_UNITS, "war3mapUnits.doo", sizeof(dooUnit_t), offsetof(unitsFile_t, units),
+                      offsetof(dooUnit_t, pos), W3F_UNITS },
+    [LAYER_PATHING] = { S_MENU_PATHING },
+    [LAYER_REGIONS] = { S_MENU_REGIONS },
+};
+
+edList_t *Ed_List(edLayer_t layer) {
+    return ed.doc.place[layer] ? (edList_t *)((uint8_t *)ed.doc.place[layer] + ed_places[layer].list) : NULL;
+}
+
+float *Ed_Pos(edLayer_t layer, uint32_t index) {
+    return (float *)(Ed_List(layer)->recs + index * ed_places[layer].size + ed_places[layer].pos);
+}
+
+/* A map file's decoded struct; NULL when the map has no such file or keeps it as read. */
+static void *Ed_Decoded(cstring_t name) {
+    w3MapFile_t const *file = W3Map_Find(&ed.doc.map, name);
+    return file ? file->data : NULL;
+}
+
+/* A command leaves the history. A delete that is done holds its record, which goes with it. */
+static void Ed_Drop(edCmd_t *cmd, bool done) {
+    if (cmd->kind == CMD_DELETE && done) W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
+}
+
+void Ed_Close(void) {
+    edDoc_t *doc = &ed.doc;
+    if (!doc->open) return;
+    FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
+    W3Map_Free(&doc->map);
+    free(doc->orig);
+    ed.re->RegisterMap(NULL);
+    memset(doc, 0, sizeof(*doc));
+    ed.sel.index = -1, ed.drag = DRAG_NONE;
+}
+
+/* Open a map by its game path. The map in the editor stays until the new one has been read: a map that does not open
+ * costs nothing. A decoded file that does not write back as read stays raw, so a save can never change it. */
+bool Ed_Open(cstring_t path) {
+    w3MapDoc_t map;
+    char err[160] = "";
+    void *buf;
+    int const size = ed.ei.FS_ReadFile(path, &buf);
+    if (size <= 0) return Ed_Fail(S_ERROR_CANTOPEN, path, "not in the game data or the user's folder"), false;
+    uint8_t *orig = malloc((size_t)size);
+    if (orig) memcpy(orig, buf, (size_t)size);
+    ed.ei.FS_FreeFile(buf);
+    if (!orig || !W3Map_Open(&map, orig, (uint32_t)size, err, sizeof(err))) {
+        if (orig) W3Map_Free(&map);
+        free(orig);
+        return Ed_Fail(S_ERROR_CANTLOAD, path, "%s", orig ? err : "out of memory"), false;
+    }
+    W3Map_Decode(&map);
+    FOR_EACH_ARRAY(w3MapFile_t, file, map.files) {
+        if (!file->data || W3Map_RoundTrips(file)) continue;
+        fprintf(stderr, "editor: %s of %s is kept as read: %s\n", file->name, path, file->note);
+        W3_FreeFile(file->kind, file->data), file->data = NULL;
+    }
+    w3MapFile_t const *w3e = W3Map_Find(&map, "war3map.w3e");
+    if (!w3e || !w3e->data) {
+        W3Map_Free(&map);
+        free(orig);
+        return Ed_Fail(S_ERROR_CANTLOAD, path, "no terrain the editor reads (war3map.w3e)"), false;
+    }
+    Ed_Close();
+    edDoc_t *doc = &ed.doc;
+    doc->map = map, doc->orig = orig, ARRAY_COUNT(doc->orig) = (uint32_t)size;
+    snprintf(doc->path, sizeof(doc->path), "%s", path);
+    if (!ed.ei.FS_LoosePath(path, doc->disk, sizeof(doc->disk))) doc->disk[0] = '\0';
+    doc->unnamed = map.held > ARRAY_COUNT(map.files) + map.dropped ? map.held - ARRAY_COUNT(map.files) - map.dropped : 0;
+    FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
+    doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm"), doc->w3r = Ed_Decoded("war3map.w3r");
+    doc->open = true;
+    ed.sel.index = -1;
+    ed.re->RegisterMap(path);
+    Ed_ResetCamera();
+    if (doc->unnamed)
+        fprintf(stderr, "editor: %s holds %u files no name reaches; only an unchanged save keeps them\n", path, doc->unnamed);
+    ed.status[0] = '\0';
+    return true;
+}
+
+/* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
+static bool Ed_Unchanged(void) {
+    FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
+        uint8_t *out;
+        uint32_t size;
+        char err[160];
+        if (!file->data) continue;
+        if (!W3Map_EncodeFile(file, &out, &size, err, sizeof(err))) return false;
+        bool const same = size == ARRAY_COUNT(file->bytes) && !memcmp(out, file->bytes, size);
+        free(out);
+        if (!same) return false;
+    }
+    return true;
+}
+
+/* After a new archive was written: it becomes orig, and each decoded file's bytes what it wrote, so the next save
+ * compares with this one. */
+static bool Ed_Rebase(cstring_t disk) {
+    FILE *f = fopen(disk, "rb");
+    long const size = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
+    uint8_t *data = size > 0 ? malloc((size_t)size) : NULL;
+    bool ok = data && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)size, f) == (size_t)size;
+    if (f) fclose(f);
+    if (!ok) return free(data), Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
+    free(ed.doc.orig);
+    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = (uint32_t)size;
+    FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
+        uint8_t *out;
+        uint32_t len;
+        char err[160];
+        if (!file->data || !W3Map_EncodeFile(file, &out, &len, err, sizeof(err))) continue;
+        free(file->bytes);
+        file->bytes = out, ARRAY_COUNT(file->bytes) = len;
+    }
+    return true;
+}
+
+/* Write the document to a disk file: the archive as it was when no file changed, else a new one. */
+static bool Ed_Write(cstring_t disk) {
+    char err[256] = "";
+    if (Ed_Unchanged()) {
+        FILE *f = fopen(disk, "wb");
+        bool ok = f && fwrite(ed.doc.orig, 1, ARRAY_COUNT(ed.doc.orig), f) == ARRAY_COUNT(ed.doc.orig);
+        if (f && fclose(f)) ok = false;
+        return ok ? true : (Ed_Fail(S_ERROR_CANTSAVE, disk, "the file does not write"), false);
+    }
+    if (ed.doc.unnamed)
+        return Ed_Fail(S_ERROR_CANTSAVE, ed.doc.path, "it holds %u files no name reaches; saving the changes would "
+                       "lose them", ed.doc.unnamed), false;
+    if (!W3Map_Save(&ed.doc.map, disk, err, sizeof(err))) return Ed_Fail(S_ERROR_CANTSAVE, disk, "%s", err), false;
+    return Ed_Rebase(disk);
+}
+
+bool Ed_Save(void) {
+    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk)) return false;
+    ed.doc.saved = (int32_t)ed.doc.done, ed.status[0] = '\0';
+    return true;
+}
+
+/* Save under a map path in the user's own folder (Maps\...), which the document takes as its own. */
+bool Ed_SaveAs(cstring_t path) {
+    PATHSTR disk;
+    if (!ed.doc.open) return false;
+    if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
+        return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps, such as Maps\\MyMap.w3x"), false;
+    if (!Ed_Write(disk)) return false;
+    snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
+    snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
+    ed.doc.saved = (int32_t)ed.doc.done, ed.status[0] = '\0';
+    return true;
+}
+
+/* The document as a test copy at a map path in the user's folder; the document keeps its own path. */
+bool Ed_WriteCopy(cstring_t path) {
+    PATHSTR disk;
+    if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
+        return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps"), false;
+    return Ed_Write(disk);
+}
+
+bool Ed_Dirty(void) { return ed.doc.open && ed.doc.saved != (int32_t)ed.doc.done; }
+bool Ed_CanUndo(void) { return ed.doc.open && ed.doc.done > 0; }
+bool Ed_CanRedo(void) { return ed.doc.open && ed.doc.done < ed.doc.count; }
+edCmd_t const *Ed_UndoCmd(void) { return Ed_CanUndo() ? &ed.doc.history[ed.doc.done - 1] : NULL; }
+edCmd_t const *Ed_RedoCmd(void) { return Ed_CanRedo() ? &ed.doc.history[ed.doc.done] : NULL; }
+
+/* Take record index out of its layer's list into rec, or put rec back at index. */
+static void Ed_Remove(edLayer_t layer, uint32_t index, void *rec) {
+    edList_t *list = Ed_List(layer);
+    size_t const size = ed_places[layer].size;
+    uint8_t *at = list->recs + index * size;
+    memcpy(rec, at, size);
+    memmove(at, at + size, (ARRAY_COUNT(list->recs) - index - 1) * size);
+    ARRAY_COUNT(list->recs)--;
+}
+
+static void Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
+    edList_t *list = Ed_List(layer);
+    size_t const size = ed_places[layer].size;
+    uint8_t *grown = realloc(list->recs, (ARRAY_COUNT(list->recs) + 1) * size);
+    if (!grown) {
+        Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory: the deleted record could not be put back");
+        return;
+    }
+    memmove(grown + (index + 1) * size, grown + index * size, (ARRAY_COUNT(list->recs) - index) * size);
+    memcpy(grown + index * size, rec, size);
+    list->recs = grown, ARRAY_COUNT(list->recs)++;
+}
+
+/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. */
+static void Ed_Apply(edCmd_t *cmd, bool forward) {
+    if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    else if (forward) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
+    else Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
+    ed.sel = (edPick_t){ cmd->layer, cmd->kind == CMD_DELETE && forward ? -1 : (int32_t)cmd->index };
+}
+
+/* A new edit, already applied: it ends the redo branch and joins the history, which forgets its oldest edit when
+ * full. */
+static void Ed_Push(edCmd_t const *cmd) {
+    edDoc_t *doc = &ed.doc;
+    for (uint32_t i = doc->done; i < doc->count; i++) Ed_Drop(&doc->history[i], false);
+    if (doc->saved > (int32_t)doc->done) doc->saved = -1;
+    doc->count = doc->done;
+    if (doc->count == ED_MAX_HISTORY) {
+        Ed_Drop(&doc->history[0], true);
+        memmove(doc->history, doc->history + 1, (ED_MAX_HISTORY - 1) * sizeof(*doc->history));
+        doc->count--, doc->done--, doc->saved = doc->saved > 0 ? doc->saved - 1 : -1;
+    }
+    doc->history[doc->count++] = *cmd;
+    doc->done = doc->count;
+}
+
+/* An edit in the middle of a drag ends the drag first, so the move joins the history before it. */
+void Ed_Undo(void) {
+    Ed_EndDrag();
+    if (Ed_CanUndo()) Ed_Apply(&ed.doc.history[--ed.doc.done], false);
+}
+
+void Ed_Redo(void) {
+    Ed_EndDrag();
+    if (Ed_CanRedo()) Ed_Apply(&ed.doc.history[ed.doc.done++], true);
+}
+
+/* A drag ended: the record is at to already; the history learns where it came from. */
+void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]) {
+    edCmd_t cmd = { .kind = CMD_MOVE, .layer = layer, .index = index, .from = { from[0], from[1] },
+                    .to = { to[0], to[1] } };
+    Ed_Apply(&cmd, true);
+    Ed_Push(&cmd);
+}
+
+void Ed_Delete(edLayer_t layer, uint32_t index) {
+    Ed_EndDrag();
+    edCmd_t cmd = { .kind = CMD_DELETE, .layer = layer, .index = index };
+    Ed_Apply(&cmd, true);
+    Ed_Push(&cmd);
+}
+
+/* Test-play's arguments for the game: the data in use, the edition the map needs (a .w3x is The Frozen Throne's, a
+ * .w3m plays in the edition the editor runs) and the map. They point into static storage. */
+bool Ed_TestPlayArgs(cstring_t map, cstring_t const **args, uint32_t *count) {
+    static cstring_t list[5];
+    cstring_t const data = ed.ei.CvarString("data", "");
+    size_t const len = strlen(map);
+    bool const w3x = len > 4 && !strcasecmp(map + len - 4, ".w3x");
+    if (!*data) return Ed_Fail(S_ERROR_CANTEXECUTE, map, "no game data folder is set (the data cvar)"), false;
+    bool const tft = w3x || atoi(ed.ei.CvarString("fs_expansion", "0"));
+    list[0] = "-data", list[1] = data, list[2] = tft ? "-tft" : "-roc", list[3] = "+map", list[4] = map;
+    *args = list, *count = sizeof(list) / sizeof(*list);
+    return true;
+}

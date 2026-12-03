@@ -1,0 +1,22 @@
+// Test fixture for the map editor (docs/editor.md): the sections of World Editor's dialog layout the shell reads, as
+// Reign of Chaos's War3.mpq holds them, with numbers no retail file has. The Mac section is there to be passed over.
+[OKCancelButtons]
+OKC_Size=71,21
+Left_Pos=157,25
+Right_Pos=79,25
+
+// Standard label settings
+// Used for most small static text labels
+[StandardLabel]
+Height=17
+
+[StringDialog]
+Dlg_Size=341,61
+MsgIncrement=19 // Amount to move edit box down if there is message text
+Msg_Pos=6,4
+Msg_Size=330,17
+Edit_Pos=6,7
+Edit_Size=329,19
+
+[StringDialogMac]
+Dlg_Size=999,999

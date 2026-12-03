@@ -1,0 +1,44 @@
+// Test fixture for the map editor (docs/editor.md): World Editor's strings as Reign of Chaos's War3Local.mpq holds
+// them. Every value differs from the retail files', so a test passes only when the editor reads this file.
+// WESTRING_MENU_REGIONS is left out: the editor shows a key the file lacks as the key, and logs it.
+// WESTRING_TOOLBAR_UNDO names another key, as retail values sometimes do; && is a literal ampersand.
+[WorldEditStrings]
+WESTRING_APPNAME=Welt-Editor RoC-Test
+WESTRING_MENU_FILE=&Datei-R
+WESTRING_MENU_EDIT=&Bearbeiten-R
+WESTRING_MENU_VIEW=&Ansicht-R
+WESTRING_MENU_OPEN=Karte &öffnen-R ...
+WESTRING_MENU_SAVE=Karte &speichern-R
+WESTRING_MENU_SAVEAS=Karte speichern &unter-R ...
+WESTRING_MENU_TESTMAP=Karte &testen-R
+WESTRING_MENU_EXIT=&Verlassen-R
+WESTRING_MENU_UNDO=&Rückgängig-R:
+WESTRING_MENU_REDO=&Wiederholen-R:
+WESTRING_MENU_CLEAR=&Löschen-R
+WESTRING_UNDO_TRANSLATE_DOODAD=Doodads übertragen-R
+WESTRING_UNDO_TRANSLATE_UNIT=Einheiten übertragen-R
+WESTRING_UNDO_DELETE_DOODAD=Doodads löschen-R
+WESTRING_UNDO_DELETE_UNIT=Einheiten löschen-R
+WESTRING_MENU_DOODADS=&Doodads-R
+WESTRING_MENU_UNITS=&Einheiten-R
+WESTRING_MENU_PATHING=&Wege && Pfade-R
+WESTRING_TOOLBAR_OPEN=Karte öffnen-R
+WESTRING_TOOLBAR_SAVE=Karte speichern-R
+WESTRING_TOOLBAR_UNDO=WESTRING_MENU_UNDO
+WESTRING_TOOLBAR_REDO=Wiederholen-R
+WESTRING_TOOLBAR_TESTMAP=Karte testen-R
+WESTRING_OK=&OK-R
+WESTRING_CANCEL=Abbrechen-R
+WESTRING_YES=Ja-R
+WESTRING_NO=Nein-R
+WESTRING_FILTER=Filter-R
+WESTRING_SAVECHANGES=Änderungen speichern in-R
+WESTRING_DOODADS=Doodads-R
+WESTRING_UNITS=Einheiten-R
+WESTRING_HOTKEY_MOD_CONTROL="STRG-R+"
+WESTRING_HOTKEY_DELETE="ENTF-R"
+WESTRING_ERROR_CANTOPEN=Datei kann nicht geöffnet werden-R
+WESTRING_ERROR_CANTLOAD=Datei kann nicht geladen werden-R
+WESTRING_ERROR_CANTSAVE=Datei kann nicht gespeichert werden-R
+WESTRING_ERROR_CANTEXECUTE=Fehler beim Ausführen-R
+WESTRING_ERROR_SYSTEMERROR=System-Fehler-R

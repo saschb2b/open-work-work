@@ -1549,6 +1549,15 @@ static bool FS_UserMapFiles(cstring_t path, string_t file, string_t part) {
            snprintf(part, MAX_PATHLEN, "%s.part", file) < MAX_PATHLEN;
 }
 
+/* <home>/<path> for a user map path, with its folders created: where the editor saves a map (docs/editor.md). */
+bool FS_UserMapDiskPath(cstring_t path, string_t out, uint32_t out_size) {
+    PATHSTR file, part;
+    string_t slash;
+    if (!FS_UserMapFiles(path, file, part) || snprintf(out, out_size, "%s", file) >= (int)out_size) return false;
+    if ((slash = strrchr(file, '/'))) *slash = '\0', FS_CreateDirectoryPath(file);
+    return true;
+}
+
 /* The LAN map transfer writes each piece as it arrives: a map of hundreds of MB is never held in memory. This used
  * to be FS_WriteUserMap, which took the whole map as one buffer. */
 FILE *FS_CreateUserMap(cstring_t path) {
