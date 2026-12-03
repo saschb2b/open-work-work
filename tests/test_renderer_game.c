@@ -398,9 +398,12 @@ void R_TestWaterAlphaSurfacePass(void) {
 void R_TestLightningDraw(void) {}
 void R_TestWeatherEmit(void) {}
 
+/* Draw order on the ground: the last immediate splat (ubersplats) and the first splat batch (Classic shadows). */
+static uint32_t test_ground_draw_order, test_last_immediate_splat, test_first_splat_batch, test_immediate_splats;
 void R_TestEventBeginSplatBatch(splat_shader_t *shader) {
     (void)shader;
     test_splat_batch_begins++;
+    if (!test_first_splat_batch) test_first_splat_batch = ++test_ground_draw_order;
 }
 void R_TestEventEndSplatBatch(void) { test_splat_batch_ends++; }
 void R_TestEventAddRectSplatUV(rectSplatParams_t const *params) {
@@ -461,6 +464,8 @@ void R_RenderSplat(vec2_t const *position, float radius, texture_t const *textur
                    splat_shader_t *shader, color32_t color) {
     (void)texture; (void)shader;
     test_splat_count++;
+    test_immediate_splats++;
+    test_last_immediate_splat = ++test_ground_draw_order;
     test_splat_origin = *position;
     test_splat_radius = radius;
     test_splat_color = color;
@@ -1794,6 +1799,40 @@ TEST(renderer_shadow, classic_textures_only_in_classic_mode) {
     R_DrawEntities();
     T_EQ(test_splat_count, 0u);
     ri.CvarString = saved_cvar;
+    tr = saved;
+}
+
+/* A building's ground texture (ubersplat) is ground, and Classic shadows lie on it. Drawn after the batched shadows,
+ * it covered the part of its own building's shadow and of every unit shadow on it, so a building's shadow seemed to
+ * start at the edge of its ground texture, away from the building. The ground texture draws once, before any shadow,
+ * in every mode; the depth pass draws none. */
+TEST(renderer_shadow, classic_shadows_lie_on_building_ground_textures) {
+    struct render_globals saved = tr;
+    __typeof__(ri.CvarString) saved_cvar = ri.CvarString;
+    war3map_t map = {0};
+    texture_t blob = { .width = 4, .height = 4 }, ground = { .width = 4, .height = 4 };
+    model_t model = { .modeltype = 0 }; /* not MDX: R_RenderModel returns at once */
+    renderEntity_t entities[2] = {
+        { .model = &model, .shadow = &blob, .origin = { 64, 0, 0 } }, /* a worker standing on the hall's ground */
+        { .model = &model, .shadow = &blob, .splat = &ground, .splatsize = 256, .flags = RF_BUILDING },
+    };
+    static struct { cstring_t value; render_phase_t phase; uint32_t ground, shadows; } const cases[] = {
+        { "1", RENDER_PHASE_SOLID, 1, 2 }, { "2", RENDER_PHASE_SOLID, 1, 0 }, { "2", RENDER_PHASE_LIGHTS, 0, 0 },
+    };
+    tr.world = &map; tr.viewDef.rdflags = RDF_NOFRUSTUMCULL;
+    tr.viewDef.entities = entities; tr.viewDef.num_entities = 2;
+    ri.CvarString = test_shadow_cvar;
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        test_shadow_cvar_value = cases[i].value; tr.render_phase = cases[i].phase;
+        test_ground_draw_order = test_last_immediate_splat = test_first_splat_batch = test_immediate_splats = 0;
+        test_splat_count = 0;
+        R_DrawEntities();
+        T_EQ(test_immediate_splats, cases[i].ground);
+        T_EQ(test_splat_count, cases[i].ground + cases[i].shadows);
+        if (cases[i].ground && cases[i].shadows) T_ASSERT(test_last_immediate_splat < test_first_splat_batch);
+    }
+    ri.CvarString = saved_cvar;
+    test_shadow_cvar_value = "1";
     tr = saved;
 }
 

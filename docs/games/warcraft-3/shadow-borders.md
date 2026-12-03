@@ -83,6 +83,8 @@ WC3's descriptor derives from `sd_shadow_splat`, adds source dimensions, and use
 equation from `renderer/r_shader.h`. It is created lazily and released at renderer shutdown.
 
 `R_SetupSplatState` retains `GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`, disables depth writes, and enables polygon offset.
+Building ground textures (ubersplats) draw before the shadow batch, so shadows lie on them; drawn after it, they cut
+off each building's shadow at their edge ([Classic draw order](../../architecture/model-shader.md#real-time-shadows)).
 The baked `war3map.shd` map is not a splat any more: the terrain shader darkens ground and cliffs by its sample/2 alpha
 in Classic mode ([map renderer](architecture/map-renderer.md#shadows)). Entity shadows can now receive on cliff
 geometry. Fog-aware RGB composition remains as described in [environmental fog](environmental-fog.md#ground-shadow-composition).

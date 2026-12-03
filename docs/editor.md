@@ -1,20 +1,26 @@
 # World editor (plan)
 
 **Status: M0 is built ([the map-file codecs](#m0-map-file-codecs-built)), and so is M1: the launcher
-([Starting it](#starting-it-one-launcher)) and the editor shell ([M1](#m1-the-editor-shell-built)); M2 to M6 are
-planned.** This page is the
+([Starting it](#starting-it-one-launcher)) and the editor shell ([M1](#m1-the-editor-shell-built)), built from
+[World Editor's own data](#world-editors-own-data) since 2026-12-03; M2 to M6 are planned.** This page is the
 target model and the order of work for Open Work Work's own map editor. It becomes the editor's subsystem doc as the
 code lands: each milestone replaces its plan text with what was built, and the page loses "(plan)" when version 1
 ships.
 
 ## Goal
 
-A map editor that runs natively on Linux, Windows and the Steam Deck, saves maps that play in Open Work Work and open
-in Blizzard's World Editor, and starts the map in the game in one step. It is not a second program to install: the
-game's launcher offers Play and Editor side by side. Like the game, it reads the player's own
-Warcraft III data at run time (`War3.mpq`, `War3x.mpq`: SLK tables, `TriggerData.txt`, `WorldEditStrings.txt`, models,
-textures); no Blizzard code or data is in the repository. It is not a recompilation of `World Editor.exe`, which already
-runs on Windows and under Wine.
+World Editor 1.29.2, reimplemented the way Open Work Work reimplements the game: new code that builds its windows,
+texts, palettes, brushes, Object Editor fields and trigger functions from World Editor's own data in the player's
+archives ([below](#world-editors-own-data)), so it looks and works like World Editor, needs the player's Warcraft III
+files as the game does, and runs natively on Linux, Windows and the Steam Deck, with features World Editor lacks on top.
+It saves maps that play in Open Work Work and open in Blizzard's World Editor, and starts the map in the game in one
+step. It is not a second program to install: the game's launcher offers Play and Editor side by side. No Blizzard code
+or data is in the repository.
+
+It is not a recompilation of `World Editor.exe` either, any more than the engine is one of `Warcraft III.exe`. That
+file is about 4.7 MB of x86 Windows code, whose licence forbids decompiling it and whose translation an open-source
+repository could not publish; recompiled, it would still need the Windows API underneath, which is what Wine already
+provides. Its resources hold only 60 icons and one dialog: World Editor's interface is in the data files.
 
 **Version 1:** open and save `.w3m`/`.w3x`, terrain, placing doodads, destructables, units and items, regions,
 cameras, map properties, the Object Editor, the map script as JASS, test-play. **Later:** the GUI Trigger Editor,
@@ -29,7 +35,8 @@ Sound Editor, Import Manager, AI Editor and Campaign Editor.
 | How the game reads a map | `common/world.c` and `games/warcraft-3/common/world_w3.c` (`cm_w3_readers[]`): `w3i` (formats 18, 25, 28 to 33), `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `wpm`, `shd`, `wts`, `j`, `w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, skins and misc text, minimap and preview images |
 | Formats, field by field | [Map (W3M/W3X)](games/warcraft-3/file-formats/map.md), [SLK](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/file-formats/slk.md), [MDX](games/warcraft-3/file-formats/mdx.md) |
 | Drawing the map | `renderer/` and `games/warcraft-3/renderer/` (terrain, cliffs, water, MDX, weather); `tools/maptool.c` already opens a map in its own window with a draggable camera (244 lines) |
-| Unit, item, ability and doodad data | `games/warcraft-3/sheet/` and `g_metadata.c` schema tables (the Object Editor's fields) |
+| Unit, item, ability and doodad data | `games/warcraft-3/sheet/` and `g_metadata.c` schema tables (the Object Editor's fields); `g_metadata.c` already loads `Units\AbilityMetaData.slk` |
+| World Editor's texts and data | `FindConfigValue("WorldEditStrings", key)` (`g_main.c`, tested in `t_slk.c`) and the menu's `UI_LoadWorldEditStrings` (`menu_map_data.c`); `UI\WorldEditData.txt` is read for loading screens (`hud_loading.c`), map sizes (`menu_map_data.c`) and blight (`r_game.c`) |
 | Checking a script | the JASS parser and VM (`games/warcraft-3/jass/`) |
 | Pathing and doodad footprints | `PathTextures\*.tga` loading (`M_LoadPathTex`) and the pathing grid the game builds from `wpm` |
 | Writing BLP images | `tools/blpgen.c` |
@@ -37,6 +44,37 @@ Sound Editor, Import Manager, AI Editor and Campaign Editor.
 
 The game itself reads no `w3c` (cameras), `w3s` (sounds), `w3q` (upgrades), `war3map.imp` (imports), `.mmp` (minimap
 icons) or `wtg`/`wct` (GUI triggers). The codecs read and write all of these but `wtg`/`wct`, which stay raw until M6.
+
+## World Editor's own data
+
+World Editor relates to these files as the game relates to its FDF: they hold its interface, and the editor reads them
+at run time from the player's archives, through the normal search order, as the game reads its own. Found in the
+Battle.net 1.29.2 Legacy install (2026-12-03, `mpqtool ls`/`cat`); Reign of Chaos reads `War3.mpq` and
+`War3Local.mpq`, The Frozen Throne `War3x.mpq` and `War3xLocal.mpq` over them.
+
+| File | Archives | Holds | Drives |
+|---|---|---|---|
+| `UI\WorldEditStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | 7,683 `WESTRING_*` texts in the install's language, 366 of them menu texts (`WESTRING_MENU_FILE` ...) | every menu, button, label, tooltip and message (M1 on) |
+| `UI\WorldEditGameStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | more `WESTRING_*` texts in the same `[WorldEditStrings]` section, such as tileset names (`WESTRING_LOCALE_*`) | read together with `WorldEditStrings.txt` |
+| `UI\WorldEditLayout.txt` | all four | 158 sections: position and size in pixels, from the top left of the window, of every dialog and its controls (`ScenarioDialog`, `MapPropsDialog`, `PrefsDialog`, `ObjectEditor`, `UnitPropertiesDialog`, `RegionPropsDialog`, `NewMapDialog`, `TilesetDialog`, `ImportManager`, `AIEditor`, `CampaignEditor` ...), and the shared `OKCancelButtons`, `StandardLabel`, `StandardEditBox` | every dialog's geometry (M1 on); each section has a `...Mac` variant from the Mac World Editor, which the editor does not use |
+| `UI\WorldEditData.txt` | `War3`, `War3x` | `TileSets`, `TerrainLights`, `UnitLights`, `DoodadCategories`, `DestructibleCategories`, `SkyModels`, ambience and music lists, `LoadingScreens`, `PrologueScreens`, `ObjectEditorCategories`, `MapSizes`, `Palette`, `CliffBrushes`, `PathingBrushes`, `RegionBrushes`, `HeightBrushes`, `BrushShapes`, `BrushSizes00`/`01`, `TerrainCellRarity`, `MinimapGeneration`, `WorldEditColors`, `WorldEditArt`, `WorldEditSounds` | palettes, brushes, tilesets and map properties' choices (M2 to M4) |
+| `Units\UnitMetaData.slk`, `AbilityMetaData.slk`, `AbilityBuffMetaData.slk`, `UpgradeMetaData.slk`, `DestructableMetaData.slk`, `MiscMetaData.slk`, `Doodads\DoodadMetaData.slk` | `War3`, `War3x` | one row per Object Editor field: `ID`, `field`, `slk`, `index`, `category`, `displayName` (a `WESTRING` key), `sort`, `type`, `minVal`, `maxVal`, `canBeEmpty`, `useHero`/`useUnit`/`useBuilding`/`useItem`, `version` (ROC or TFT) and more | the Object Editor's fields, their order, editors and limits (M4) |
+| `UI\UnitEditorData.txt` | `War3`, `War3x` | the choices of each field type (`attackType`, `armorType`, `moveType`, `targetList`, `unitRace` ...) | the Object Editor's drop-down lists (M4) |
+| `UI\TriggerData.txt` | `War3`, `War3x` | `TriggerCategories`, `TriggerTypes`, `TriggerTypeDefaults`, `TriggerParams`, `TriggerEvents`, `TriggerConditions`, `TriggerActions`, `TriggerCalls`, `DefaultTriggerCategories`, `DefaultTriggers` | the Trigger Editor (M6) |
+| `UI\TriggerStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | the texts of every trigger function | the Trigger Editor (M6) |
+| `UI\AIEditorData.txt` | `War3`, `War3x` | `AIFunctions` | the AI Editor (later) |
+| `ReplaceableTextures\WorldEditUI\*.blp` | `War3` (149), `War3x` (30) | toolbar icons (`Editor-Toolbar-NewMap` ... `Editor-Toolbar-Undo`, `ToolBar00` to `07`), palette and brush icons (`CliffBrush00` ...), trigger and Object Editor icons (`Actions-*`, `Editor-Trigger*`, `ObjectEditor-Custom*`), logos | every icon |
+
+**What is not in the data.** The main window's arrangement (which menus there are and which commands each holds, the
+toolbar's order, the tool palette, the minimap and the status bar) is World Editor's code. The editor writes that
+structure as tables in C, each entry naming its text by `WESTRING` key and its icon by `WorldEditUI` file, from World
+Editor 1.29.2 as it runs; never as English text or pixel constants.
+
+**Rules,** as AGENTS.md gives them for the game's FDF: no dialog geometry in C, it comes from `WorldEditLayout.txt`
+through a DDX schema table; no UI text in C, it comes from `WorldEditStrings.txt`, so a German install gets a German
+editor; a missing file, section or key is logged to `stderr` once and never replaced by a guess. A feature World Editor
+lacks (an enhancement) uses the same controls and keeps its own texts and positions in a shipped data file under
+`games/warcraft-3/share/`, never mixed into World Editor's keys.
 
 ## Design
 
@@ -52,14 +90,18 @@ icons) or `wtg`/`wct` (GUI triggers). The codecs read and write all of these but
   module like `libgame` and `libmenu`: `openwarcraft3` loads it and talks to it through one function table each way
   (`editorImport_t`, `editorExport_t` in `client/editor.h`), as Quake 2 talks to `game.dll`. It draws the map with the
   renderer of the window it runs in (the engine hands it its `refExport_t`, as `maptool` uses `librenderer`), links
-  `libshared`, and compiles the map codecs itself; `libsheet` and `libjass` join when placement palettes (M3) and the
-  script (M5) need them. It never reaches the server or the game module: test-play starts
+  `libshared` and `libsheet` (World Editor's INI files), and compiles the map codecs itself; `libjass` joins when the
+  script (M5) needs it. It never reaches the server or the game module: test-play starts
   `openwarcraft3 -data <data> +map <saved map>` as a new process, so a crash in the game cannot cost unsaved edits.
   There is no second executable and no second setup ([Starting it](#starting-it-one-launcher)).
 - **UI toolkit.** The game's UI draws Warcraft III's own FDF frames and has no tree views, property tables or text
-  editors. The editor uses [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear): a single-header ANSI C
+  editors. The editor draws with [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear): a single-header ANSI C
   immediate-mode toolkit with an SDL2 and OpenGL 3 backend, vendored as checked-in sources in its own `vendor/` folder
-  like the other vendored code. Dear ImGui would do the same but brings C++ into a C-only build.
+  like the other vendored code. Dear ImGui would do the same but brings C++ into a C-only build. Nuklear is only the
+  drawing layer: it places each control where `WorldEditLayout.txt` puts it (`nk_layout_space`, pixel rectangles),
+  with World Editor's texts and icons, styled like a Windows dialog, so the windows are World Editor's
+  ([its data](#world-editors-own-data)). Controls Nuklear lacks, such as a tree with icons for the Object and Trigger
+  Editors, are built once on top of it.
 - **The viewport** is the game's renderer, as in `maptool`. Editing overlays (brush circle, selection boxes, region
   rectangles, the pathing view) are drawn by the editor on top, never by changing what the renderer reads from the game.
 
@@ -103,12 +145,12 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 | | Work | Done when |
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
-| M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)): open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line |
-| M2 | Terrain: raise, lower, smooth, plateau, noise; tile painting with the tileset's limit of 16 ground tiles; cliffs and ramps; water. Regenerates `wpm`, `shd`, the minimap (`war3mapMap.blp`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
-| M3 | Placement: palettes of doodads, destructables, units and items from the SLK tables; owner, facing, scale, variation; start locations; regions and cameras | Placed objects appear in the game where they were put; footprints block pathing as in the game |
-| M4 | Map properties (`w3i`: players, forces, size, tileset, loading screen, flags) and the Object Editor (every field of the SLK and profile tables, custom objects in `w3u` and friends) | A custom unit made in the editor plays in the game with its changed fields |
-| M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line | A map whose script was edited plays its triggers in the game |
-| M6 | The GUI Trigger Editor: read and write `wtg` and `wct`, the categories, events, conditions and actions from `TriggerData.txt`, and generate `war3map.j` the way World Editor does | Every retail map's triggers round-trip and generate a script that plays like the original |
+| M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
+| M2 | Terrain, as World Editor's terrain palette: raise, lower, smooth, plateau, noise; tile painting with the tileset's limit of 16 ground tiles; cliffs and ramps; water. Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `wpm`, `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
+| M3 | Placement: the doodad, destructable, unit and item palettes with World Editor's categories (`DoodadCategories`, `DestructibleCategories`) over the SLK tables; owner, facing, scale, variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
+| M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
+| M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
+| M6 | The GUI Trigger Editor: read and write `wtg` and `wct`, the categories, types, events, conditions and actions from `TriggerData.txt` with their texts from `TriggerStrings.txt` and icons from `WorldEditUI`, and generate `war3map.j` the way World Editor does | Every retail map's triggers round-trip and generate a script that plays like the original |
 
 Until M6, a map whose triggers were made in World Editor's GUI keeps `wtg` and `wct` unchanged. Editing its JASS
 directly in M5 is possible, but World Editor would write the script again from the GUI triggers the next time it saves
@@ -182,26 +224,61 @@ the first 2 of that map's 144 units, while the codec read all of them. The game'
 
 ## M1: the editor shell (built)
 
-`openwarcraft3 -editor [map]`, or the launcher's Editor button, opens the editor in the launcher's window: a menu
-bar (File, Edit, View), the map through the game's renderer with overlays over it, and a status bar with the last
-message, the map's path (`*` when changed) and its doodad and unit counts.
+`openwarcraft3 -editor [map]`, or the launcher's Editor button, opens the editor in the launcher's window: World
+Editor's menu bar (File, Edit, View) and toolbar, the map through the game's renderer with overlays over it, and a
+status bar. Every text, icon and dialog size comes from [World Editor's own data](#world-editors-own-data) in the
+player's archives, so a German install shows a German editor; the shell is drawn in the colours of a Windows dialog.
 
-![The editor with Echo Isles open: the terrain, doodad markers in green and a unit marker in orange](images/editor-m1.jpg)
+![The editor with Echo Isles open in a German install: World Editor's menus and toolbar, the terrain, doodad markers in green and a unit marker in orange](images/editor-m1.jpg)
 
 | Code | What it holds |
 |---|---|
 | `client/editor.h` | The module interface, `EDITOR_API_VERSION` 1: `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
 | `client/cl_editor_lib.c` | Finds the module beside the program (`SDL_GetBasePath()`, then its `../lib/`): `CL_EditorPresent` for the launcher, `CL_Editor` for `-editor` and the button. Kept apart so the launcher's tests decide whether a module is there |
 | `client/cl_editor.c` | The host. `CL_EditorRun` fills the import, runs the `+` commands (`+screenshot`, `+com_frame_limit`) and the editor's frames at about 60 a second: window events, `com_cmdfile`, `re.BeginFrame`, `Frame`, `re.EndFrame`. `StartGame` is `CreateProcessW` with `CL_EditorCommandLine`'s quoting on Windows and `posix_spawn` elsewhere; `CL_EditorArgs` reads `-editor [map]` |
-| `games/warcraft-3/editor/ed_main.c` | `GetEditorAPI`, SDL events into Nuklear input, the frame, the font (`fonts/NotoSans-Regular.ttf`) |
+| `games/warcraft-3/editor/ed_main.c` | `GetEditorAPI`, SDL events into Nuklear input, the frame, the font (`fonts/NotoSans-Regular.ttf` with Latin, Greek and Cyrillic glyphs), the Windows colours, `Ed_Fail` |
+| `ed_we.c` | World Editor's data: `UI\WorldEditStrings.txt` by `WESTRING` key, `UI\WorldEditLayout.txt` through a DDX schema |
 | `ed_doc.c` | The document (`edDoc_t`): open, save, save as, test-play's copy, the history of edits |
 | `ed_view.c` | The camera, the overlays, picking and dragging markers |
-| `ed_ui.c` | The menus as a table of items with their shortcuts, the Open, Save As and Unsaved Changes dialogs, the status bar, test-play |
+| `ed_ui.c` | The menus as a table of items with their shortcuts, the toolbar, the Open, Save As and save-changes dialogs, the status bar, test-play |
 | `ed_gl.c`, `ed_nuklear.c`, `ed_nuklear.h` | Nuklear's SDL2 + OpenGL 3 backend in the renderer's context, Nuklear itself, its one configuration ([vendor/nuklear](https://github.com/saschb2b/open-work-work/blob/dev/vendor/nuklear/README.md)) |
 | `shared/source/matrix4.c` | `Matrix4_fromViewAngles`, `Matrix4_fromViewQuat`, `Matrix4_sunLight`: the view and sun matrices the client, the MDX renderer, `maptool` and the editor share |
 
-- **Opening.** File > Open lists every map the game can start (`FS_ListMaps`) under a filter field; a path typed
-  there opens too. Maps inside the data's archives open as well as loose ones. A decoded file that would not write
+- **World Editor's strings.** `ed_we.c`'s `ed_string_keys` names one `WESTRING` key per text the shell shows
+  (`edString_t`); `Ed_Text` returns it as World Editor shows it. `UI\WorldEditStrings.txt` comes from the edition's
+  archives: `War3Local.mpq` in Reign of Chaos, `War3xLocal.mpq` in The Frozen Throne, whose file replaces the others
+  whole. A value naming another key (`WESTRING_TOOLBAR_UNDO=WESTRING_MENU_UNDO`) is that key's, up to four deep; quotes
+  around a value go (`"Ctrl+"`), and so do the `&` of menu mnemonics (`&&` is one `&`). A key the file lacks is logged
+  and shows as the key itself. The strings the shell uses: `APPNAME`; `MENU_FILE`, `EDIT`, `VIEW`, `OPEN`, `SAVE`,
+  `SAVEAS`, `TESTMAP`, `EXIT`, `UNDO`, `REDO`, `CLEAR`, `DOODADS`, `UNITS`, `PATHING`, `REGIONS`; `UNDO_TRANSLATE_` and
+  `UNDO_DELETE_` `DOODAD`/`UNIT` (the Edit menu names the edit Undo takes back: "Rückgängig: Doodads löschen");
+  `TOOLBAR_OPEN`, `SAVE`, `UNDO`, `REDO`, `TESTMAP`; `OK`, `CANCEL`, `YES`, `NO`, `FILTER`, `SAVECHANGES`, `DOODADS`,
+  `UNITS`; `HOTKEY_MOD_CONTROL` and `HOTKEY_DELETE` for the keys beside menu items ("STRG+Z"); `ERROR_CANTOPEN`,
+  `CANTLOAD`, `CANTSAVE`, `CANTEXECUTE`, `SYSTEMERROR`.
+- **World Editor's layout.** `ed_layout_schema` reads `UI\WorldEditLayout.txt` (`War3.mpq`, `War3x.mpq`; pixels) with
+  `Stb_IniDecode`, so libeditor links libsheet. The shell uses three sections, not their `...Mac` twins:
+  `[StringDialog]` (`Dlg_Size` is the client area; `Msg_Pos`, `Msg_Size`, `Edit_Pos`, `Edit_Size`, and `MsgIncrement`,
+  how far the field moves down below a message), `[OKCancelButtons]` (`OKC_Size`; `Left_Pos` for OK and `Right_Pos` for
+  Cancel, measured from the client area's lower right) and `[StandardLabel]` (`Height`, a list row). A key it reads and
+  the file lacks is logged and stays 0. Nuklear places each part at its pixels (`nk_layout_space`), with the window's
+  padding and spacing at 0 and the title bar and border added around the client area.
+- **The dialogs.** Save As is `[StringDialog]` without a message, titled with the File item's string less its dots.
+  Open is `[StringDialog]` with `WESTRING_FILTER` as its message: the field filters the maps the game can start
+  (`FS_ListMaps`) and is the path OK opens; a list `ED_LIST_H` (300) pixels high below it picks one, a double click
+  opens it. World Editor opens maps with the system's file dialog, which `WorldEditLayout.txt` does not place, so the
+  list's height is the shell's own. The save-changes question is World Editor's message box: titled `WESTRING_APPNAME`,
+  "`WESTRING_SAVECHANGES` <map>?" at `Msg_Pos`, at least `Dlg_Size` wide, and Yes, No, Cancel, Yes as far left of No
+  as OK is of Cancel.
+- **The toolbar** is World Editor's, as far as the shell has the actions: Open, Save | Undo, Redo | Test Map, with
+  `ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp`, `-SaveMap`, `-Undo`, `-Redo` and `Editor-TestMap.blp`
+  (all in `War3.mpq`), loaded with `re.LoadTexture` and drawn with Nuklear through `re.GetTextureGLName`, which
+  `refExport_t` gained for this, last so the members before it keep their offsets. A button shows its `WESTRING_TOOLBAR_`
+  string while the pointer rests on it and is greyed while its action cannot run.
+- **Not in the data.** Which menus there are and what each holds, the toolbar's order and groups, the bars' heights
+  and the Open list's height are World Editor's code; they are tables and `#define`s in `ed_ui.c` and `ed_local.h`,
+  their texts and icons from the data. So are the colours (Windows 10's system colours) and the 13-pixel font, which
+  `[StandardLabel]`'s 16-pixel rows and the 18-pixel fields hold with a 1-pixel field padding.
+- **Opening.** A map inside the data's archives opens as well as a loose one. A decoded file that would not write
   back byte for byte stays raw (logged), so a save can never change it. A map needs a decoded `war3map.w3e`.
 - **Saving.** Save writes the map's own disk file. A map inside an archive has none, so Save asks for a name: Save As
   takes a path below `Maps` and writes it into the user's folder (`FS_UserMapDiskPath`: `%APPDATA%\warcraft-3\Maps\`,
@@ -209,6 +286,9 @@ message, the map's path (`*` when changed) and its doodad and unit counts.
   the bytes it was read as (`Ed_Unchanged`), the save writes the archive exactly as read; otherwise `W3Map_Save` packs
   a new archive, which becomes the document's base for the next comparison. A map with files no name reaches saves
   only unchanged.
+- **The status bar** shows on the left what went wrong last as World Editor's error and the path ("Datei kann nicht
+  geöffnet werden. (Maps\X.w3x)"), with the detail in the log (`Ed_Fail`); an open or save that works clears it. On
+  the right: the map's path, `*` when changed, and its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`).
 - **Edits and the history.** An edit is a command (`edCmd_t`): a move with its old and new position, or a delete that
   holds the record while it is out of the file. The history keeps `ED_MAX_HISTORY` (256) of them: undo and redo walk
   it, a new edit ends the redo branch, the oldest is forgotten when it is full. The document remembers where in the
@@ -217,35 +297,43 @@ message, the map's path (`*` when changed) and its doodad and unit counts.
 - **The viewport.** `tools/maptool.c`'s camera: 34 degrees down, 1650 units away, a 50 degree field of view. A drag on
   the map pans, the wheel zooms from 400 to 4000 units. The renderer draws the map's ground as the game does
   (`re.RegisterMap`, `re.RenderFrame`): terrain, cliffs, water. The view sets `RDF_NOFOG`: the renderer's fog of war
-  is filled by the game's server, which the editor never runs, and the map draws black without it. The overlays are Nuklear shapes on a background canvas drawn after it, from the document: doodads
-  (green) and units (orange) as markers, the selected one larger and white; pathing (`war3map.wpm`: unwalkable red,
-  unbuildable blue, blight purple) as tinted runs on the ground; regions (`war3map.w3r`) outlined in their colour with
-  their names. View toggles each; pathing starts off. Placed doodads, destructables and units are entities in the
-  game, sent by its server, so in M1 they show only as markers; drawing their models from the document is M3's.
+  is filled by the game's server, which the editor never runs, and the map draws black without it. The overlays are
+  Nuklear shapes on a background canvas drawn after it, from the document: doodads (green) and units (orange) as
+  markers, the selected one larger and white; pathing (`war3map.wpm`: unwalkable red, unbuildable blue, blight purple)
+  as tinted runs on the ground; regions (`war3map.w3r`) outlined in their colour with their names. View toggles each;
+  pathing starts off. Placed doodads, destructables and units are entities in the game, sent by its server, so in M1
+  they show only as markers; drawing their models from the document is M3's.
 - **Budgets.** The backend indexes vertices with 16 bits, so a frame draws at most `ED_MAX_MARKERS` (6000) markers and
-  `ED_MAX_PATH_RUNS` (6000) pathing runs, and the status bar says to zoom in when there were more. Zoomed out, one
-  run steps over several cells.
+  `ED_MAX_PATH_RUNS` (6000) pathing runs; the log says to zoom in when a frame first has more. Zoomed out, one run
+  steps over several cells.
 - **Test-play** (File > Test Map, Ctrl+F9) writes the document as it is to `Maps\Test\<name>` in the user's folder and
   starts `openwarcraft3 -data <data> -tft|-roc +map Maps\Test\<name>` as a process of its own: a `.w3x` always with
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
-- **Unsaved changes.** Open, Quit (Ctrl+Q) and closing the window ask first: Save, Discard or Cancel.
-- **Keys.** Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q, Ctrl+Z, Ctrl+Y, Delete; Escape deselects.
+- **Keys.** Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape deselects.
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
   with desktop GL calls GLES lacks. A development build has the module, so its launcher shows Editor; releases leave it
   out until version 1 (decision 4; `dist-scripts/*/package.sh`, and the Flatpak lists its modules by name).
 - **Checks.** `editor.*` in `make test-commands` runs the editor through `CL_EditorRun` with the module linked in. A
   step pushes clicks and keys through SDL's queue between frames; typed text goes to the module's `Event` directly,
   since sdl2-compat crashed on a queued `SDL_TEXTINPUT`. A stand-in for `ed_gl.c` keeps each frame's texts, marker
-  squares and polygons, and a stand-in renderer has flat ground. Covered: the codec maps `RoC.w3m` (opened by
-  `-editor`'s map, saved as by keyboard) and `TFT.w3x` (File > Open and its filter, Save As, by mouse) saved byte for
-  byte; undo, redo, the redo branch and a full history on the document; an undone edit saving byte for byte and a real
-  one packing an archive that holds it; dragging a marker, then Ctrl+Z and Ctrl+Y; the View toggles; test-play's
-  arguments and copy; the unsaved-changes question; `CL_EditorCommandLine`'s quoting and `CL_EditorArgs`.
-  `launcher.editor_button_opens_the_editor` covers the button and `-editor` in the launcher.
-- **Found on the way.** Two Nuklear behaviours the tests caught. The click that opens a dialog also took the keyboard
-  away from its name field in the same frame, so the field is focused in the first frame without a mouse press. And
-  with the pointer resting on the menu bar, Nuklear made the bar its active window every frame and left the dialog
-  read-only, so typing went nowhere; the bars take no input while a dialog is up.
+  squares, polygons and images, and a stand-in renderer has flat ground and textures that are names only. World
+  Editor's files come from `build/tests/resources/EditorData/{War3,War3Local,War3x,War3xLocal}.mpq`, packed from
+  `games/warcraft-3/tests/resources-src/EditorData/` and mounted as the game mounts them (`War3x*` only with
+  `fs_expansion` 1). Their values are no retail file's ("Datei-R", `Dlg_Size=341,61`); the Reign of Chaos strings
+  lack `WESTRING_MENU_REGIONS`, name one key from another and quote one value, and The Frozen Throne's base strings
+  must never show. Covered: the strings and layout of each edition; the toolbar's icons, a tooltip and its Redo
+  button; the Edit menu naming the edit; Save As and the save-changes question placed by each edition's layout; the
+  codec maps `RoC.w3m` (opened by `-editor`'s map, saved as by keyboard) and `TFT.w3x` (File > Open, its filter and
+  list, Save As, by mouse) saved byte for byte; undo, redo, the redo branch and a full history on the document; an
+  undone edit saving byte for byte and a real one packing an archive that holds it; World Editor's errors on the
+  status bar; dragging a marker, then Ctrl+Z and Ctrl+Y; the View toggles; test-play's arguments and copy; the
+  save-changes question; `CL_EditorCommandLine`'s quoting and `CL_EditorArgs`. `launcher.editor_button_opens_the_editor`
+  covers the button and `-editor` in the launcher.
+- **Found on the way.** Three Nuklear behaviours. The click that opens a dialog also took the keyboard away from its
+  name field in the same frame, so the field is focused in the first frame without a mouse press. With the pointer
+  resting on the menu bar, Nuklear made the bar its active window every frame and left the dialog read-only, so typing
+  went nowhere; the bars take no input while a dialog is up. And a middle-aligned label's rectangle is not its
+  button's: Nuklear puts its top half the font's height above the button's middle and makes it half the button high.
 
 ## Testing
 
@@ -254,6 +342,10 @@ message, the map's path (`*` when changed) and its doodad and unit counts.
   roundtrip`); retail maps never enter the repository.
 - Edits: tests on the document (a brush, a placement, an object field), then save and load the result through the
   game's own readers.
+- World Editor's data: the fixture archives get small `WorldEditStrings.txt`, `WorldEditLayout.txt`,
+  `WorldEditData.txt` and metadata files for ROC and TFT, from `games/warcraft-3/tests/resources-src/`, with values no
+  retail file has, so a test cannot pass on a constant copied into C; a missing key or section is tested to be
+  logged. Dialogs and the main window are compared with World Editor 1.29.2 on the owner's install by shot.
 - Maps that matter end to end: load in `make test-wc3-map-launch`, a shot with `tools/oww.py shot`, and opening the
   saved map in Blizzard's World Editor (a manual check by the owner).
 
@@ -267,9 +359,22 @@ Decided by the owner on 2026-12-02:
 4. **The editor ships from version 1:** `libeditor` goes into the installer and the AppImage, and the Editor button
    appears for everyone once version 1 is done.
 
+Decided by the owner on 2026-12-03:
+
+5. **World Editor, from its own data.** The editor reimplements World Editor 1.29.2 the way the engine reimplements
+   the game: its windows, texts, palettes, brushes, Object Editor fields, trigger functions and icons come from World
+   Editor's data in the player's archives ([World Editor's own data](#world-editors-own-data)), so it looks and works
+   like World Editor and adds features on top. Nuklear stays as the drawing layer. Recompiling `World Editor.exe` was
+   ruled out (licence, Windows API, Wine already runs it).
+
 Still open: the **scope of version 1**, as above or a smaller first cut (for example terrain and placement only).
 
 ## Risks
+
+- **The main window is code.** World Editor's menus, toolbar, tool palette, minimap and status bar are not in its
+  data; they are rebuilt from World Editor 1.29.2 as it runs (on Windows or under Wine), entry by entry, with their
+  texts and icons from the data. `WorldEditLayout.txt` gives pixels as World Editor drew them at 100% display scaling;
+  on high-density screens the editor scales them.
 
 - **The Trigger Editor** is the largest part: `TriggerData.txt` defines hundreds of functions, and World Editor's script
   generation has many special cases. It comes last and should start with a round-trip over every retail map.

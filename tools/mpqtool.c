@@ -10,6 +10,8 @@
 #include <sys/types.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 #ifndef PATHSTR
@@ -735,6 +737,10 @@ int main(int argc, char **argv) {
     char const *arg = NULL;
     char **extra = NULL;
     int extra_count = 0;
+#ifdef _WIN32
+    /* cat writes archive bytes: in the CRT's default text mode every 0x0a became 0x0d 0x0a (war3map.doo). */
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     handle_t archive;
     int rc;
 

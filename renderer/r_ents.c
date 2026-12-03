@@ -196,6 +196,7 @@ static void R_SolidVisibilityRecord(uint32_t index, bool visible) {
     solid_visibility.slot_visible[index] = visible;
 }
 
+static void R_DrawUberSplats(void);
 static void R_DrawEntityShadows(bool shad);
 
 void R_DrawEntities(void) {
@@ -221,7 +222,10 @@ void R_DrawEntities(void) {
     shadowMode_t const shadows = R_ShadowMode();
     bool shad = shadows != SHADOWS_OFF;
 
-    if (tr.render_phase == RENDER_PHASE_SOLID) R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
+    if (tr.render_phase == RENDER_PHASE_SOLID) {
+        R_DrawUberSplats();
+        R_DrawEntityShadows(shadows == SHADOWS_CLASSIC);
+    }
 
     FOR_LOOP(i, tr.viewDef.num_entities) {
         renderEntity_t const *ent = tr.viewDef.entities+i;
@@ -337,9 +341,14 @@ void R_DrawDecals(void) {
 
 uint32_t selCircles[NUM_SELECTION_CIRCLES] = { 100, 300, 100000 };
 
-static void R_RenderUberSplat(renderEntity_t const *entity, vec2_t const *origin) {
-    if (R_ShouldRenderUberSplat(entity)) {
-        R_RenderSplat(origin, entity->splatsize, entity->splat, R_SPLAT_SHADER(&tr.shader_default), COLOR32_WHITE);
+/* Building ground textures (ubersplats) are ground, so they go down before the Classic shadows that lie on them.
+ * Drawn per entity after the batched shadows (34a556f2), each one covered the part of its own building's shadow and
+ * of every unit shadow lying on it: a building's shadow then started at the edge of its ground texture. */
+static void R_DrawUberSplats(void) {
+    FOR_LOOP(i, tr.viewDef.num_entities) {
+        renderEntity_t const *ent = tr.viewDef.entities + i;
+        if (R_ShouldRenderUberSplat(ent) && R_EntityInView(ent))
+            R_RenderSplat((vec2_t const *)&ent->origin, ent->splatsize, ent->splat, R_SPLAT_SHADER(&tr.shader_default), COLOR32_WHITE);
     }
 }
 
@@ -521,7 +530,6 @@ void R_DrawEntity(renderEntity_t const *entity, bool shad) {
         return;
     }
 
-    R_RenderUberSplat(entity, (vec2_t const *)&entity->origin);
     R_RenderModel(entity);
     R_RenderSelectedCircle(entity, (vec2_t const *)&entity->origin, false);
     R_RenderHoverHighlight(entity, false);
