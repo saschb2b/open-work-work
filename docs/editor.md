@@ -273,7 +273,9 @@ player's archives, so a German install shows a German editor; the shell is drawn
   `ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp`, `-SaveMap`, `-Undo`, `-Redo` and `Editor-TestMap.blp`
   (all in `War3.mpq`), loaded with `re.LoadTexture` and drawn with Nuklear through `re.GetTextureGLName`, which
   `refExport_t` gained for this, last so the members before it keep their offsets. A button shows its `WESTRING_TOOLBAR_`
-  string while the pointer rests on it and is greyed while its action cannot run.
+  string while the pointer rests on it. A button is flat until the pointer is on it; while its action cannot run it is
+  its icon alone, faded (`ED_TOOL_FADE`), as Windows greys a toolbar button. Menu items that cannot run, and the menu
+  titles while a dialog is up, keep their face and show their text in Windows' grey (`Ed_Grey`).
 - **Not in the data.** Which menus there are and what each holds, the toolbar's order and groups, the bars' heights
   and the Open list's height are World Editor's code; they are tables and `#define`s in `ed_ui.c` and `ed_local.h`,
   their texts and icons from the data. So are the colours (Windows 10's system colours) and the 13-pixel font, which
@@ -317,23 +319,27 @@ player's archives, so a German install shows a German editor; the shell is drawn
   step pushes clicks and keys through SDL's queue between frames; typed text goes to the module's `Event` directly,
   since sdl2-compat crashed on a queued `SDL_TEXTINPUT`. A stand-in for `ed_gl.c` keeps each frame's texts, marker
   squares, polygons and images, and a stand-in renderer has flat ground and textures that are names only. World
-  Editor's files come from `build/tests/resources/EditorData/{War3,War3Local,War3x,War3xLocal}.mpq`, packed from
+  Editor's files come from `build/editor-data/{War3,War3Local,War3x,War3xLocal}.mpq`, packed from
   `games/warcraft-3/tests/resources-src/EditorData/` and mounted as the game mounts them (`War3x*` only with
   `fs_expansion` 1). Their values are no retail file's ("Datei-R", `Dlg_Size=341,61`); the Reign of Chaos strings
   lack `WESTRING_MENU_REGIONS`, name one key from another and quote one value, and The Frozen Throne's base strings
-  must never show. Covered: the strings and layout of each edition; the toolbar's icons, a tooltip and its Redo
-  button; the Edit menu naming the edit; Save As and the save-changes question placed by each edition's layout; the
+  must never show. The archives are packed to `build/editor-data/`, not below `build/tests/`: the game mounts every
+  `.mpq` below its data folder, and their strings would replace `tests.mpq`'s in the engine tests. Covered: the strings
+  and layout of each edition; the toolbar's icons, faded while Undo or Redo cannot run, a tooltip and its Redo button;
+  greyed menu items and titles; the Edit menu naming the edit; Save As and the save-changes question placed by each edition's layout; the
   codec maps `RoC.w3m` (opened by `-editor`'s map, saved as by keyboard) and `TFT.w3x` (File > Open, its filter and
   list, Save As, by mouse) saved byte for byte; undo, redo, the redo branch and a full history on the document; an
   undone edit saving byte for byte and a real one packing an archive that holds it; World Editor's errors on the
   status bar; dragging a marker, then Ctrl+Z and Ctrl+Y; the View toggles; test-play's arguments and copy; the
   save-changes question; `CL_EditorCommandLine`'s quoting and `CL_EditorArgs`. `launcher.editor_button_opens_the_editor`
   covers the button and `-editor` in the launcher.
-- **Found on the way.** Three Nuklear behaviours. The click that opens a dialog also took the keyboard away from its
+- **Found on the way.** Four Nuklear behaviours. The click that opens a dialog also took the keyboard away from its
   name field in the same frame, so the field is focused in the first frame without a mouse press. With the pointer
   resting on the menu bar, Nuklear made the bar its active window every frame and left the dialog read-only, so typing
   went nowhere; the bars take no input while a dialog is up. And a middle-aligned label's rectangle is not its
   button's: Nuklear puts its top half the font's height above the button's middle and makes it half the button high.
+  Last, Nuklear shows a disabled widget by scaling its colours by `disabled_factor`, which darkens its face and leaves
+  black text black; the shell sets the factors to 1 and greys the text itself.
 
 ## Testing
 

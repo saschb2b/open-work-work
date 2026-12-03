@@ -4,7 +4,7 @@
  * between frames, as a hand would; Nuklear's device is a stand-in that keeps each frame's texts, marker squares and
  * polygons and images instead of drawing them, and the renderer is a stand-in whose ground is flat at height 0. The
  * maps are the codec fixtures in build/tests/tests.mpq (tools/wc3fixturegen.py); saved maps go to a scratch home folder.
- * World Editor's strings and layout come from build/tests/resources/EditorData, one archive per retail archive that
+ * World Editor's strings and layout come from build/editor-data, one archive per retail archive that
  * holds them (resources-src/EditorData), mounted as the game mounts them: War3x* only in The Frozen Throne.
  */
 #include <math.h>
@@ -32,6 +32,7 @@ void test_commands_setup(void);
 typedef struct {
     char text[160];
     struct nk_rect rect;
+    struct nk_color color;
 } teText_t;
 
 /* A test's script: called after each editor frame, so it sees that frame and its input lands in the next one. */
@@ -43,7 +44,7 @@ static struct {
     uint32_t num_texts;
     struct nk_rect squares[TE_MAX_SQUARES];
     uint32_t num_squares;
-    struct { int id; struct nk_rect rect; } images[TE_MAX_IMAGES]; /* id: the texture's GL name */
+    struct { int id; struct nk_rect rect; uint8_t alpha; } images[TE_MAX_IMAGES]; /* id: the texture's GL name */
     uint32_t num_images;
     PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
     uint32_t num_textures;
@@ -88,14 +89,14 @@ void EdGL_Render(void) {
     nk_foreach(cmd, &te_nk) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
-            te.images[te.num_images].id = im->img.handle.id;
+            te.images[te.num_images].id = im->img.handle.id, te.images[te.num_images].alpha = im->col.a;
             te.images[te.num_images++].rect = nk_rect(im->x, im->y, im->w, im->h);
         }
         if (cmd->type == NK_COMMAND_TEXT && te.num_texts < TE_MAX_TEXTS) {
             struct nk_command_text const *t = (struct nk_command_text const *)cmd;
             teText_t *out = &te.texts[te.num_texts++];
             snprintf(out->text, sizeof(out->text), "%.*s", t->length, t->string);
-            out->rect = nk_rect(t->x, t->y, t->w, t->h);
+            out->rect = nk_rect(t->x, t->y, t->w, t->h), out->color = t->foreground;
         } else if (cmd->type == NK_COMMAND_RECT_FILLED && te.num_squares < TE_MAX_SQUARES) {
             struct nk_command_rect_filled const *r = (struct nk_command_rect_filled const *)cmd;
             if (r->w == r->h) te.squares[te.num_squares++] = nk_rect(r->x, r->y, r->w, r->h);
@@ -198,6 +199,12 @@ static teText_t const *TE_Find(cstring_t text) {
 static bool TE_Drawn(cstring_t part) {
     FOR_LOOP(i, te.num_texts) if (strstr(te.texts[i].text, part)) return true;
     return false;
+}
+
+/* Whether a text is drawn in Windows' grey for what cannot be used, rather than black. */
+static bool TE_Grey(cstring_t text) {
+    teText_t const *t = TE_Find(text);
+    return t && t->color.r == 109 && t->color.g == 109 && t->color.b == 109;
 }
 
 static void TE_Move(float x, float y) {
@@ -313,7 +320,7 @@ static void TE_Begin(teStep_t step) {
         T_ASSERT(!SDL_InitSubSystem(SDL_INIT_EVENTS));
         FOR_LOOP(i, sizeof(editor_data) / sizeof(*editor_data)) {
             PATHSTR mpq;
-            snprintf(mpq, sizeof(mpq), "build/tests/resources/EditorData/%s.mpq", editor_data[i]);
+            snprintf(mpq, sizeof(mpq), "build/editor-data/%s.mpq", editor_data[i]);
             T_NOT_NULL(FS_AddArchive(mpq));
         }
         started = true;
@@ -361,6 +368,7 @@ static void TE_StepSaveAsKeys(void) {
     case 1:
         if (!TE_Find("Karte speichern unter-R")) break; /* the File item's string without its dots */
         T_ASSERT(TE_Find("Maps\\RoC.w3m") != NULL);
+        T_ASSERT(TE_Grey("Datei-R") && TE_Grey("Ansicht-R")); /* the menus wait for the dialog */
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
     case 2: TE_Type("Maps\\Saved\\"), te.stage++; break;
@@ -761,18 +769,19 @@ TEST(editor, world_edit_strings_and_layout_follow_the_edition) {
     Cvar_Set("fs_expansion", "0");
 }
 
-/* The middle of the image drawn with the texture whose name ends in suffix; false when none is drawn. */
-static bool TE_Icon(cstring_t suffix, float *x, float *y) {
+/* The middle of the image drawn with the texture whose name ends in suffix, and its alpha (255: drawn as it is, less:
+ * faded); 0 when none is drawn. */
+static uint8_t TE_Icon(cstring_t suffix, float *x, float *y) {
     FOR_LOOP(t, te.num_textures) {
         size_t const n = strlen(te.textures[t]), k = strlen(suffix);
         if (n < k || strcmp(te.textures[t] + n - k, suffix)) continue;
         FOR_LOOP(i, te.num_images) {
             if (te.images[i].id != (int)t + 1) continue;
             *x = te.images[i].rect.x + te.images[i].rect.w / 2, *y = te.images[i].rect.y + te.images[i].rect.h / 2;
-            return true;
+            return te.images[i].alpha;
         }
     }
-    return false;
+    return 0;
 }
 
 /* The toolbar has World Editor's icons from its archives; the Edit menu names the edit Undo would take back and
@@ -787,7 +796,7 @@ static void TE_StepToolbar(void) {
     case 0:
         if (!TE_Drawn("Doodads-R: 3") || !Ed_Project(Ed_Pos(LAYER_DOODADS, 0)[0], Ed_Pos(LAYER_DOODADS, 0)[1], 0, &p))
             break;
-        T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R"));
+        T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
         T_EQ(te.num_textures, 5u);
         T_EQ(te.num_images, 5u);
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
@@ -795,6 +804,10 @@ static void TE_StepToolbar(void) {
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);
             T_STREQ(te.textures[i], path);
         }
+        /* nothing to undo or redo yet: those two icons are faded, the others drawn as they are */
+        T_EQ(TE_Icon("Editor-Toolbar-OpenMap.blp", &x, &y), 255);
+        T_EQ(TE_Icon("Editor-Toolbar-Undo.blp", &x, &y), ED_TOOL_FADE);
+        T_EQ(TE_Icon("Editor-Toolbar-Redo.blp", &x, &y), ED_TOOL_FADE);
         TE_Down(p.x, p.y), TE_Up(), te.stage++;
         break;
     case 1: TE_Key(SDLK_DELETE, 0), te.stage++; break;
@@ -802,11 +815,13 @@ static void TE_StepToolbar(void) {
     case 3:
         if (!TE_Find("Rückgängig-R: Doodads löschen-R")) break;
         T_ASSERT(TE_Find("STRG-R+Z") && TE_Find("STRG-R+Y") && TE_Find("ENTF-R"));
-        T_ASSERT(TE_Find("Wiederholen-R:")); /* nothing to redo: the bare item */
+        T_ASSERT(TE_Grey("Wiederholen-R:") && TE_Grey("STRG-R+Y")); /* nothing to redo: the bare item, greyed */
+        T_ASSERT(!TE_Grey("Rückgängig-R: Doodads löschen-R") && !TE_Grey("STRG-R+Z"));
         if (TE_Click("Rückgängig-R: Doodads löschen-R")) te.stage++;
         break;
     case 4:
-        if (!TE_Drawn("Doodads-R: 3") || !TE_Icon("Editor-Toolbar-Redo.blp", &x, &y)) break;
+        if (!TE_Drawn("Doodads-R: 3") || TE_Icon("Editor-Toolbar-Redo.blp", &x, &y) != 255) break;
+        T_EQ(TE_Icon("Editor-Toolbar-Undo.blp", &p.x, &p.y), ED_TOOL_FADE); /* the only edit is undone */
         TE_Move(x, y), te.stage++;
         break;
     case 5:

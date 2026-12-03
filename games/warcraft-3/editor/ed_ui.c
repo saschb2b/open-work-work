@@ -12,7 +12,8 @@
 #define ED_PAD 6.0f        // pixels; room per menu row and around a menu's rows, beyond Nuklear's own spacing
 #define ED_POPUP_W 320.0f  // pixels; an open menu's width: the longest item, with the edit Undo names, and its keys
 #define ED_TITLE_PAD 16.0f // pixels; a menu title's room beside its text in the bar
-#define ED_TOOL_W 22.0f    // pixels; a toolbar button: World Editor's 16-pixel icon in Nuklear's frame and padding
+#define ED_TOOL_W 22.0f    // pixels; a toolbar button: World Editor's 16-pixel icon with 3 pixels around it
+#define ED_ICON 16.0f      // pixels; World Editor's toolbar icons (WorldEditUI) are 16 by 16
 #define ED_TOOL_GAP 8.0f   // pixels; the gap between toolbar groups
 #define ED_LIST_H 300.0f   // pixels; the Open dialog's map list under StringDialog's field: World Editor opens maps
                            // with the system's file dialog, which WorldEditLayout.txt does not place
@@ -73,6 +74,9 @@ static struct {
     { &ed_file_items[3], S_TOOLBAR_TESTMAP, "ReplaceableTextures\\WorldEditUI\\Editor-TestMap.blp" },
 };
 
+static struct nk_color const ed_grey = { 109, 109, 109, 255 }; /* Windows 10's GrayText: what cannot be used */
+static struct nk_style_button ed_tool;                         /* a flat toolbar button, Ed_UIInit */
+
 /* The edit Undo or Redo names, by command and placement layer, as World Editor's Edit menu names it. */
 static edString_t const ed_cmd_names[2][2] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
@@ -90,10 +94,31 @@ static float Ed_TextWidth(cstring_t text) {
 }
 
 /* The toolbar's icons from the data as the renderer's textures; a missing one is the renderer's placeholder, which
- * R_LoadTexture logs. */
+ * R_LoadTexture logs. Windows keeps the face of what cannot be used and greys its text (Ed_Grey), where Nuklear's
+ * disabled widgets scale their colours, darkening the face and leaving black text black; so the factors are 1. A
+ * toolbar button is flat until the pointer is on it. */
 void Ed_UIInit(void) {
+    struct nk_style *s = &ed.nk->style;
     FOR_LOOP(i, ED_TOOLBAR_SLOTS)
         ed.icons[i] = ed_tools[i].item ? ed.re->GetTextureGLName(ed.re->LoadTexture(ed_tools[i].icon)) : 0;
+    s->text.disabled_factor = s->button.disabled_factor = 1.0f;
+    s->contextual_button.disabled_factor = s->menu_button.disabled_factor = 1.0f;
+    ed_tool = s->button, ed_tool.normal = s->window.fixed_background, ed_tool.border = 0;
+    ed_tool.padding = nk_vec2((ED_TOOL_W - ED_ICON) / 2, (ED_TOOL_W - ED_ICON) / 2);
+}
+
+/* Greys the menu titles, items and labels between on and off, as Windows shows what cannot be used now. */
+static void Ed_Grey(bool on) {
+    struct nk_style *s = &ed.nk->style;
+    struct nk_color *const text[] = { &s->text.color, &s->contextual_button.text_normal,
+                                      &s->contextual_button.text_hover, &s->contextual_button.text_active,
+                                      &s->menu_button.text_normal, &s->menu_button.text_hover,
+                                      &s->menu_button.text_active };
+    if (on) nk_widget_disable_begin(ed.nk);
+    FOR_LOOP(i, sizeof(text) / sizeof(*text))
+        if (on) nk_style_push_color(ed.nk, text[i], ed_grey);
+        else nk_style_pop_color(ed.nk);
+    if (!on) nk_widget_disable_end(ed.nk);
 }
 
 static void Ed_ListMap(cstring_t path, void *user) {
@@ -183,14 +208,14 @@ static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys
 
 static void Ed_Menu(edItem_t const *items, uint32_t count) {
     FOR_LOOP(i, count) {
-        char label[2 * ED_MAX_STRING], keys[ED_MAX_STRING];
+        char label[2 * ED_MAX_STRING], keys[2 * ED_MAX_STRING]; /* the item and its edit; Ctrl+ and the key */
         bool const can = !items[i].can || items[i].can();
         Ed_ItemText(&items[i], label, sizeof(label), keys, sizeof(keys));
         nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f });
-        if (!can) nk_widget_disable_begin(ed.nk);
+        if (!can) Ed_Grey(true);
         bool const hit = nk_menu_item_label(ed.nk, label, NK_TEXT_LEFT);
         nk_label(ed.nk, keys, NK_TEXT_RIGHT);
-        if (!can) nk_widget_disable_end(ed.nk);
+        if (!can) Ed_Grey(false);
         if (hit) items[i].run();
     }
 }
@@ -209,7 +234,7 @@ static void Ed_MenuBar(void) {
     struct nk_context *nk = ed.nk;
     bool const modal = ed.dialog != DLG_NONE;
     if (nk_begin(nk, "menubar", nk_rect(0, 0, (float)ed.window.width, ED_MENU_H), Ed_BarFlags())) {
-        if (modal) nk_widget_disable_begin(nk);
+        if (modal) Ed_Grey(true);
         nk_menubar_begin(nk);
         nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
         FOR_LOOP(m, ED_MENUS) {
@@ -223,20 +248,25 @@ static void Ed_MenuBar(void) {
         }
         nk_layout_row_end(nk);
         nk_menubar_end(nk);
-        if (modal) nk_widget_disable_end(nk);
+        if (modal) Ed_Grey(false);
     }
     nk_end(nk);
 }
 
-/* One toolbar button: its icon, its tooltip while the pointer rests on it, greyed while its action cannot run. */
+/* One toolbar button: its icon, its tooltip while the pointer rests on it. While its action cannot run it is only its
+ * icon, faded, where the button would draw it. */
 static void Ed_Tool(uint32_t slot, bool modal) {
     edItem_t const *it = ed_tools[slot].item;
-    bool const off = modal || (it->can && !it->can());
+    struct nk_image const img = nk_image_id((int)ed.icons[slot]);
+    float const m = ed_tool.padding.x;
+    struct nk_rect r;
     if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, Ed_Text(ed_tools[slot].tip));
-    if (off) nk_widget_disable_begin(ed.nk);
-    bool const hit = nk_button_image(ed.nk, nk_image_id((int)ed.icons[slot]));
-    if (off) nk_widget_disable_end(ed.nk);
-    if (hit && !off) it->run();
+    if (!modal && (!it->can || it->can())) {
+        if (nk_button_image_styled(ed.nk, &ed_tool, img)) it->run();
+    } else if (nk_widget(&r, ed.nk)) {
+        struct nk_rect const icon = nk_rect(r.x + m, r.y + m, r.w - 2 * m, r.h - 2 * m);
+        nk_draw_image(nk_window_get_canvas(ed.nk), icon, &img, nk_rgba(255, 255, 255, ED_TOOL_FADE));
+    }
 }
 
 static void Ed_Toolbar(void) {
@@ -273,8 +303,7 @@ static void Ed_StatusBar(void) {
 
 /* A menu item's string as a dialog's title: World Editor's "Save Map As..." without its dots. */
 static cstring_t Ed_Title(edString_t s, char *out, size_t size) {
-    size_t n = strlen(Ed_Text(s));
-    snprintf(out, size, "%s", Ed_Text(s));
+    size_t n = (size_t)snprintf(out, size, "%s", Ed_Text(s));
     for (n = MIN(n, size - 1); n && (out[n - 1] == '.' || out[n - 1] == ' '); n--) out[n - 1] = '\0';
     return out;
 }

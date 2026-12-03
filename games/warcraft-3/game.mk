@@ -468,6 +468,9 @@ TESTS_DIR     := build/tests
 TESTS_MPQ     := $(TESTS_DIR)/tests.mpq
 TESTS_RES_DIR := $(TESTS_DIR)/resources
 TESTS_SRC_DIR := $(WC3_TEST_DIR)/resources-src
+# The map editor's World Editor archives (War3.mpq ... War3xLocal.mpq), outside $(TESTS_DIR): the game mounts every
+# .mpq below its data folder, and their strings would replace tests.mpq's in the engine tests.
+EDITOR_DATA_DIR := build/editor-data
 
 $(eval $(call test_fixture_schema,test-assets,$(TESTS_MPQ),$(TESTS_SRC_DIR),$(addprefix $(BIN_DIR)/,$(addsuffix $(EXE_EXT),blpgen mdxgen mpqtool maptool)),games/warcraft-3/game.mk Makefile tools/wc3terrainfixturegen.py tools/wc3fixturegen.py))
 
@@ -547,15 +550,15 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Codec/$$map pack "$$@" || exit 1; \
 	done
 	@# World Editor's UI files as each edition's archives hold them, for the map editor's tests (docs/editor.md).
-	@mkdir -p $(TESTS_RES_DIR)/EditorData
+	@rm -rf $(EDITOR_DATA_DIR) && mkdir -p $(EDITOR_DATA_DIR)
 	@for mpq in War3 War3Local War3x War3xLocal; do \
 		set --; for f in $$(find $(TESTS_SRC_DIR)/EditorData/$$mpq -type f | sort); do \
 			set -- "$$@" "$$f" "$${f#$(TESTS_SRC_DIR)/EditorData/$$mpq/}"; done; \
-		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/EditorData/$$mpq.mpq pack "$$@" || exit 1; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(EDITOR_DATA_DIR)/$$mpq.mpq pack "$$@" || exit 1; \
 	done
 	@set --; \
 	for f in $$(find $(TESTS_RES_DIR) -type f | sort); do \
-		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|EditorData/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
+		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
 	done; \
 	for f in $$(find $(TESTS_SRC_DIR) -type f | sort); do \
 		rel=$${f#$(TESTS_SRC_DIR)/}; arc=$$rel; \

@@ -31,6 +31,7 @@
 #define ED_STATUS_H 22.0f    // pixels; the status bar's height
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
 #define ED_TOOLBAR_SLOTS 7   // toolbar buttons and gaps: Open, Save | Undo, Redo | Test Map
+#define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
 
 /* The World Editor strings the shell shows: one key of UI\WorldEditStrings.txt each (ed_we.c's ed_string_keys). */
 typedef enum {
