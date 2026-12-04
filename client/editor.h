@@ -14,7 +14,8 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 1 // bumped whenever editorImport_t or editorExport_t changes; a mismatch is refused
+#define EDITOR_API_VERSION 2 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+                             // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {

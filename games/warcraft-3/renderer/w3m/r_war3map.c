@@ -27,6 +27,7 @@ static float *w3_terrain_offsets;
 static uint8_t *w3_terrain_dirty_segments;
 static uint32_t w3_terrain_offset_count, w3_deform_last_update, w3_terrain_segment_count;
 static bool w3_terrain_rebuild_pending;
+static uint32_t w3_map_flags; /* war3map.w3i's flags of the drawn map: which shores show waves */
 static int w3_deform_x0, w3_deform_y0, w3_deform_x1, w3_deform_y1;
 static bool w3_deform_bounds_valid;
 static bool w3_warn_deform_unavailable, w3_warn_deform_type, w3_warn_deform_pool;
@@ -614,6 +615,7 @@ void _W3M_ClearMap(void) {
     R_ResetCliffCache();
     R_W3ClearSpecialCutouts();
     R_W3ClearShoreWaves();
+    w3_map_flags = 0;
     R_ResetBlightCache();
     R_FreeCameraHeightMap(&w3_camera_height);
     R_W3CloseTilesetArchive();
@@ -744,6 +746,24 @@ static void R_LoadMapMinimap(handle_t hMpq, cstring_t mapFilename) {
     }
 }
 
+/* Ramp vertices reuse cliffVariation to mark the low end of a ramp, which the cliff and ground bakes lift to the
+ * midpoint; run after the vertices are decoded, from the file or from the map editor (R_W3UpdateTerrain). */
+static void R_W3MarkRampMidpoints(war3map_t const *map) {
+    FOR_LOOP(y, map->height) FOR_LOOP(x, map->width) {
+        war3mapVertex_t *vert = (war3mapVertex_t *)GetWar3MapVertex(map, x, y);
+        if (!vert->ramp) continue;
+        vert->cliffVariation = 0;
+        war3mapVertex_t const *l = GetWar3MapVertex(map, x-1, y), *r = GetWar3MapVertex(map, x+1, y);
+        war3mapVertex_t const *t = GetWar3MapVertex(map, x, y-1), *b = GetWar3MapVertex(map, x, y+1);
+        /* Only the low endpoint is lifted to the midpoint. A high corner can also lie
+         * between differently layered ramp neighbours where two ramps meet (Human03). */
+        if (l && r && l->ramp && r->ramp && l->level != r->level && vert->level == MIN(l->level, r->level))
+            vert->cliffVariation = 1;
+        else if (t && b && t->ramp && b->ramp && t->level != b->level && vert->level == MIN(t->level, b->level))
+            vert->cliffVariation = 1;
+    }
+}
+
 war3map_t *FileReadWar3Map(handle_t archive) {
     handle_t file;
     if (!SFileOpenFileEx(archive, "war3map.w3e", SFILE_OPEN_FROM_MPQ, &file)) return NULL;
@@ -764,31 +784,77 @@ war3map_t *FileReadWar3Map(handle_t archive) {
         return NULL;
     }
     R_AllocateFogOfWar(map);
-    FOR_LOOP(y, map->height) {
-//        printf("%04x  ", y);
-        FOR_LOOP(x, map->width) {
-            war3mapVertex_t *vert = (war3mapVertex_t *)GetWar3MapVertex(map, x, y);
-            if (!vert->ramp)
-                continue;
-            vert->cliffVariation = 0; // used also to mark mid-ramp
-            war3mapVertex_t const *l = GetWar3MapVertex(map, x-1, y);
-            war3mapVertex_t const *r = GetWar3MapVertex(map, x+1, y);
-            war3mapVertex_t const *t = GetWar3MapVertex(map, x, y-1);
-            war3mapVertex_t const *b = GetWar3MapVertex(map, x, y+1);
-            /* Only the low endpoint is lifted to the midpoint. A high corner can also lie
-             * between differently layered ramp neighbours where two ramps meet (Human03). */
-            if (l && r && l->ramp && r->ramp && l->level != r->level &&
-                vert->level == MIN(l->level, r->level)) {
-                vert->cliffVariation = 1;
-            } else if (t && b && t->ramp && b->ramp && t->level != b->level &&
-                       vert->level == MIN(t->level, b->level)) {
-                vert->cliffVariation = 1;
-            }
-//            printf("%x", GetWar3MapVertex(map, x, y)->level);
-        }
-//        printf("\n");
-    }
+    R_W3MarkRampMidpoints(map);
     return map;
+}
+
+/* A map file's bytes read front to back, for the files the map editor hands over (_W3M_UpdateMapFile). */
+typedef struct {
+    uint8_t const *p;
+    uint32_t left;
+} w3Bytes_t;
+
+static bool R_W3Take(w3Bytes_t *b, void *out, uint32_t n) {
+    if (b->left < n) return false;
+    if (out) memcpy(out, b->p, n);
+    b->p += n, b->left -= n;
+    return true;
+}
+
+/* The next word is a tile list's count and its ids follow: the same list as the one drawn. */
+static bool R_W3SameTiles(w3Bytes_t *b, uint32_t const *ids, uint32_t num) {
+    uint32_t count, id;
+    if (!R_W3Take(b, &count, 4) || count != num) return false;
+    FOR_LOOP(i, count) if (!R_W3Take(b, &id, 4) || id != ids[i]) return false;
+    return true;
+}
+
+/* war3map.w3e again, as the map editor changed it (docs/editor.md). With the size, tileset and tile lists drawn, the
+ * vertices are replaced and each one that differs marks its segments, which the next frame rebuilds as it does a
+ * deformation's; the camera heights and shore waves follow at once. Anything else needs the map registered again. */
+static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size) {
+    war3map_t *map = (war3map_t *)tr.world;
+    w3Bytes_t b = { data, size };
+    uint32_t magic, version, custom, width, height, changed = 0;
+    uint8_t tileset;
+    vec2_t center;
+    if (!map || !w3_terrain_dirty_segments)
+        return fprintf(stderr, "WC3 renderer: war3map.w3e changed, but no map with whole segments is drawn\n"), false;
+    bool const same = R_W3Take(&b, &magic, 4) && R_W3Take(&b, &version, 4) && R_W3Take(&b, &tileset, 1) &&
+        R_W3Take(&b, &custom, 4) && version == map->version && tileset == map->tileset &&
+        R_W3SameTiles(&b, map->grounds, map->num_grounds) && R_W3SameTiles(&b, map->cliffs, map->num_cliffs) &&
+        R_W3Take(&b, &width, 4) && R_W3Take(&b, &height, 4) && R_W3Take(&b, &center, sizeof(center)) &&
+        width == map->width && height == map->height && center.x == map->center.x && center.y == map->center.y;
+    uint32_t const count = map->width * map->height, stride = version >= 12 ? W3E_VERTEX_FILE_SIZE_V12
+                                                                               : W3E_VERTEX_FILE_SIZE_V11;
+    if (!same || b.left < count * stride) {
+        fprintf(stderr, "WC3 renderer: war3map.w3e changed its size, tileset or tile lists, or is cut short; "
+                "the map must be registered again\n");
+        return false;
+    }
+    war3mapVertex_t *verts = ri.MemAlloc((long)(count * sizeof(*verts)));
+    if (!verts) return fprintf(stderr, "WC3 renderer: no memory for war3map.w3e's %u vertices\n", count), false;
+    FOR_LOOP(i, count) W3E_DecodeVertex(b.p + i * stride, version, &verts[i]);
+    R_W3MarkRampMidpoints(&MAKE(war3map_t, .width = map->width, .height = map->height, .vertices = verts));
+    FOR_LOOP(i, count) {
+        if (!memcmp(&verts[i], (war3mapVertex_t const *)map->vertices + i, sizeof(*verts))) continue;
+        R_W3MarkMapVertex(map, i % map->width, i / map->width);
+        changed++;
+    }
+    ri.MemFree(map->vertices);
+    map->vertices = verts;
+    if (!changed) return true;
+    R_InvalidateSplatGeometryCache(); /* splats lie on the old heights */
+    w3_terrain_rebuild_pending = true;
+    R_W3RebuildCameraHeightMap();
+    R_W3BuildShoreWaves(map, w3_map_flags);
+    return true;
+}
+
+bool _W3M_UpdateMapFile(cstring_t name, void const *data, uint32_t size) {
+    if (!strcasecmp(name, "war3map.w3e")) return R_W3UpdateTerrain(data, size);
+    fprintf(stderr, "WC3 renderer: %s cannot change while its map is drawn; register the map again\n", name);
+    return false;
 }
 
 void _W3M_RegisterMap(char const *mapFilename) {
@@ -855,7 +921,7 @@ void _W3M_RegisterMap(char const *mapFilename) {
     R_W3LoadSpecialCutouts(hMpq, map);
     MAP_LOAD_LOG("map=%s phase=renderer-world-special-cutouts ms=%.3f\n",
                      mapFilename, MAP_LOAD_NOW() - stage_start);
-    uint32_t const map_flags = R_W3ReadMapInfoFlags(hMpq);
+    w3_map_flags = R_W3ReadMapInfoFlags(hMpq);
     SFileCloseArchive(hMpq);
     ri.FS_FreeFile(mapData);
     stage_start = MAP_LOAD_NOW();
@@ -867,7 +933,7 @@ void _W3M_RegisterMap(char const *mapFilename) {
     MAP_LOAD_LOG("map=%s phase=renderer-world-water-style ms=%.3f\n",
                      mapFilename, MAP_LOAD_NOW() - stage_start);
     stage_start = MAP_LOAD_NOW();
-    R_W3BuildShoreWaves(map, map_flags);
+    R_W3BuildShoreWaves(map, w3_map_flags);
     MAP_LOAD_LOG("map=%s phase=renderer-world-shore-waves count=%u ms=%.3f\n",
                      mapFilename, R_W3ShoreWaveCount(), MAP_LOAD_NOW() - stage_start);
     stage_start = MAP_LOAD_NOW();

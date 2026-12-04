@@ -1359,5 +1359,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .WorldToMinimap = R_WorldToMinimap,
         .EntitiesInRect = R_EntitiesInRect,
         .GetTextureGLName = R_GetTextureGLName,
+        .UpdateMapFile = R_UpdateMapFile,
     };
 }

@@ -1,0 +1,84 @@
+/*
+ * test_editor.h - the map editor's test hand (test_editor.c, docs/editor.md): the editor runs through the host's real
+ * loop CL_EditorRun, Nuklear's device and the renderer are stand-ins that keep what a frame drew, and a test's step
+ * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
+ * palette and its height brushes.
+ */
+#ifndef test_editor_h
+#define test_editor_h
+
+#include "client/client.h"
+#include "client/cl_editor.h"
+#include "games/warcraft-3/editor/ed_local.h"
+#include "test.h"
+
+#define TE_WINDOW_W 1280   // pixels; the stand-in's window, as the launcher tests'
+#define TE_WINDOW_H 720    // pixels
+#define TE_MAX_FRAMES 400  // editor frames before com_frame_limit closes the editor: a stuck step fails
+#define TE_MAX_TEXTS 256   // texts kept from one frame; the Open dialog's frame draws about 60
+#define TE_MAX_SQUARES 64  // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
+#define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
+#define TE_MAX_IMAGES 32   // images kept from one frame: the toolbar's 5 icons and the terrain palette's up to 18
+#define TE_MAX_TEXTURES 32 // textures the stand-in renderer loads: the toolbar's 5 icons and the palette's
+#define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
+
+typedef struct {
+    char text[160];
+    struct nk_rect rect;
+    struct nk_color color;
+} teText_t;
+
+/* A test's script: called after each editor frame, so it sees that frame and its input lands in the next one. */
+typedef void (*teStep_t)(void);
+
+/* What the stand-ins saw during one test. */
+typedef struct {
+    teText_t texts[TE_MAX_TEXTS];
+    uint32_t num_texts;
+    struct nk_rect squares[TE_MAX_SQUARES];
+    struct nk_color square_colors[TE_MAX_SQUARES];
+    uint32_t num_squares;
+    struct { int id; struct nk_rect rect; uint8_t alpha; } images[TE_MAX_IMAGES]; /* id: the texture's GL name */
+    uint32_t num_images;
+    PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
+    uint32_t num_textures;
+    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
+    uint32_t circles;         /* filled circles of the last frame: the vertices under a height brush */
+    uint32_t frames, stage, renders;
+    uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
+    uint32_t wait;            /* frames the step skips: input changes what the frame after next draws */
+    bool release;             /* a click's button goes up after the next frame */
+    float mx, my;             /* the pointer */
+    teStep_t step;
+    char map[MAX_PATHLEN];    /* the renderer's map (RegisterMap); empty once let go */
+    char args[TE_MAX_ARGS][MAX_PATHLEN];
+    uint32_t num_args, starts; /* StartGame */
+    uint32_t updates;         /* UpdateMapFile calls; the last one's file is kept */
+    char update_name[MAX_PATHLEN];
+    ARRAY(uint8_t, update);
+    PATHSTR home;
+    editorExport_t ex;        /* the module CL_EditorRun drives */
+} teState_t;
+
+extern teState_t te;
+extern struct nk_context te_nk;
+extern editorImport_t const te_import; /* the engine's import as CL_EditorRun fills it, StartGame recorded */
+
+teText_t const *TE_Find(cstring_t text);
+bool TE_Drawn(cstring_t part);
+bool TE_Grey(cstring_t text);
+void TE_Move(float x, float y);
+void TE_Down(float x, float y);
+void TE_Up(void);
+bool TE_Click(cstring_t label);
+void TE_Key(SDL_Keycode sym, uint16_t mod);
+void TE_Close(void);
+float TE_Marker(edLayer_t layer, uint32_t index);
+uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size);
+void TE_RemoveSaved(cstring_t path);
+bool TE_SameAs(cstring_t saved, cstring_t original);
+uint8_t TE_Icon(cstring_t suffix, float *x, float *y);
+void TE_Begin(teStep_t step);
+void TE_Run(cstring_t map);
+
+#endif

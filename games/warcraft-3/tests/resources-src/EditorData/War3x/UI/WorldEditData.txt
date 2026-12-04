@@ -1,0 +1,29 @@
+// Test fixture for the map editor (docs/editor.md): World Editor's data as The Frozen Throne's War3x.mpq holds it,
+// which replaces War3.mpq's whole; its rows, sizes and colours differ from the Reign of Chaos fixture's and retail's.
+[Palette]
+ButtonSize_Medium=28
+
+[HeightBrushes]
+0=WESTRING_BRUSH_RAISE,ReplaceableTextures\WorldEditUI\TestRaise-X
+1=WESTRING_BRUSH_LOWER,ReplaceableTextures\WorldEditUI\TestLower-X
+2=WESTRING_BRUSH_PLATEAU,ReplaceableTextures\WorldEditUI\TestPlateau-X
+3=WESTRING_BRUSH_NOISE,ReplaceableTextures\WorldEditUI\TestNoise-X
+4=WESTRING_BRUSH_SMOOTH,ReplaceableTextures\WorldEditUI\TestSmooth-X
+
+[BrushShapes]
+0=WESTRING_BRUSH_CIRCLE,ReplaceableTextures\WorldEditUI\TestCircle-X
+1=WESTRING_BRUSH_SQUARE,ReplaceableTextures\WorldEditUI\TestSquare-X
+
+[BrushSizes00]
+0=WESTRING_1,ReplaceableTextures\WorldEditUI\TestCircle1-X
+1=WESTRING_3,ReplaceableTextures\WorldEditUI\TestCircle3-X
+2=WESTRING_5,ReplaceableTextures\WorldEditUI\TestCircle5-X
+3=WESTRING_7,ReplaceableTextures\WorldEditUI\TestCircle7-X
+4=WESTRING_9,ReplaceableTextures\WorldEditUI\TestCircle9-X
+
+[BrushSizes01]
+0=WESTRING_2,ReplaceableTextures\WorldEditUI\TestSquare2-X
+1=WESTRING_4,ReplaceableTextures\WorldEditUI\TestSquare4-X
+
+[WorldEditColors]
+SelectedButtonOverlay=80,0,0,255

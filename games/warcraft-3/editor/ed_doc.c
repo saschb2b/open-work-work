@@ -30,9 +30,11 @@ static void *Ed_Decoded(cstring_t name) {
     return file ? file->data : NULL;
 }
 
-/* A command leaves the history. A delete that is done holds its record, which goes with it. */
+/* A command leaves the history. A delete that is done holds its record, which goes with it; a terrain edit always
+ * holds its vertices. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
-    if (cmd->kind == CMD_DELETE && done) W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
+    if (cmd->kind == CMD_TERRAIN) Ed_TerrainFree(cmd);
+    else if (cmd->kind == CMD_DELETE && done) W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
 
 void Ed_Close(void) {
@@ -41,9 +43,10 @@ void Ed_Close(void) {
     FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
     W3Map_Free(&doc->map);
     free(doc->orig);
+    free(ed.brush.before);
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
-    ed.sel.index = -1, ed.drag = DRAG_NONE;
+    ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL;
 }
 
 /* Open a map by its game path. The map in the editor stays until the new one has been read: a map that does not open
@@ -201,8 +204,13 @@ static void Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
     list->recs = grown, ARRAY_COUNT(list->recs)++;
 }
 
-/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. */
+/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain edit
+ * leaves the selection as it is. */
 static void Ed_Apply(edCmd_t *cmd, bool forward) {
+    if (cmd->kind == CMD_TERRAIN) {
+        Ed_TerrainApply(cmd, forward);
+        return;
+    }
     if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
     else if (forward) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
@@ -210,8 +218,8 @@ static void Ed_Apply(edCmd_t *cmd, bool forward) {
 }
 
 /* A new edit, already applied: it ends the redo branch and joins the history, which forgets its oldest edit when
- * full. */
-static void Ed_Push(edCmd_t const *cmd) {
+ * full. The history owns what the command holds. */
+void Ed_Push(edCmd_t const *cmd) {
     edDoc_t *doc = &ed.doc;
     for (uint32_t i = doc->done; i < doc->count; i++) Ed_Drop(&doc->history[i], false);
     if (doc->saved > (int32_t)doc->done) doc->saved = -1;

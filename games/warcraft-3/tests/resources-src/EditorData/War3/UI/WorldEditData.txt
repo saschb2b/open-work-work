@@ -1,0 +1,33 @@
+// Test fixture for the map editor (docs/editor.md): the terrain palette's sections of World Editor's data as Reign of
+// Chaos's War3.mpq holds them, with icons, sizes, button sizes and colours no retail file has. [BrushSizes00] row 3
+// names a size past the editor's widest brush (cut, logged) through a key the strings lack (shown as the key).
+[Palette]
+ButtonSize_Small=15
+ButtonSize_Medium=26
+ButtonSize_Large=31
+
+[HeightBrushes]
+0=WESTRING_BRUSH_RAISE,ReplaceableTextures\WorldEditUI\TestRaise-R
+1=WESTRING_BRUSH_LOWER,ReplaceableTextures\WorldEditUI\TestLower-R
+2=WESTRING_BRUSH_PLATEAU,ReplaceableTextures\WorldEditUI\TestPlateau-R
+3=WESTRING_BRUSH_NOISE,ReplaceableTextures\WorldEditUI\TestNoise-R
+4=WESTRING_BRUSH_SMOOTH,ReplaceableTextures\WorldEditUI\TestSmooth-R
+
+[BrushShapes]
+0=WESTRING_BRUSH_CIRCLE,ReplaceableTextures\WorldEditUI\TestCircle-R
+1=WESTRING_BRUSH_SQUARE,ReplaceableTextures\WorldEditUI\TestSquare-R
+
+[BrushSizes00]
+0=WESTRING_1,ReplaceableTextures\WorldEditUI\TestCircle1-R
+1=WESTRING_2,ReplaceableTextures\WorldEditUI\TestCircle2-R
+2=WESTRING_4,ReplaceableTextures\WorldEditUI\TestCircle4-R
+3=WESTRING_20,ReplaceableTextures\WorldEditUI\TestCircle20-R
+
+[BrushSizes01]
+0=WESTRING_1,ReplaceableTextures\WorldEditUI\TestSquare1-R
+1=WESTRING_3,ReplaceableTextures\WorldEditUI\TestSquare3-R
+2=WESTRING_6,ReplaceableTextures\WorldEditUI\TestSquare6-R
+
+[WorldEditColors]
+// alpha, red, green, blue
+SelectedButtonOverlay=112,200,40,10

@@ -35,6 +35,9 @@ void R_SetupTextureMatrix(void);
 void R_DrawMinimap(rect_t const *screen, cstring_t map);
 
 void R_RegisterMap(cstring_t mapFileName);
+/* A file of the registered map changed (the map editor's edit): the game's renderer redraws what it built from it.
+ * False, logged, when the change needs the map registered again. */
+bool R_UpdateMapFile(cstring_t name, void const *data, uint32_t size);
 /* Optional archive layer between map imports and base data for the loaded map. Returns the path that
  * resolves `asset` inside that layer, or false when the layer does not contain it. */
 bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size);

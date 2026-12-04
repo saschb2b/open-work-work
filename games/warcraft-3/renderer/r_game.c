@@ -15,6 +15,7 @@
 #include <math.h>
 
 void _W3M_RegisterMap(cstring_t mapFileName);
+bool _W3M_UpdateMapFile(cstring_t name, void const *data, uint32_t size);
 void _W3M_DrawWorld(void);
 void _W3M_DrawShadowCasters(void);
 void _W3M_DrawAlphaSurfaces(void);
@@ -1651,6 +1652,7 @@ float R_GetCameraHeightAtPoint(float x, float y) {
     return R_W3CameraHeightAtPoint(x, y);
 }
 void R_StartTerrainDeformation(terrainDeform_t const *deformation) { R_W3StartTerrainDeformation(deformation); }
+bool R_UpdateMapFile(cstring_t name, void const *data, uint32_t size) { return _W3M_UpdateMapFile(name, data, size); }
 void R_StopTerrainDeformation(uint32_t id, uint32_t fade_ms) { R_W3StopTerrainDeformation(id, fade_ms); }
 void R_StopAllTerrainDeformations(void) { R_W3StopAllTerrainDeformations(); }
 bool R_CameraUsesTerrainHeight(void) { return true; }

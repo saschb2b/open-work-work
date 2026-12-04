@@ -5,10 +5,11 @@
  * or the game module.
  *
  *   ed_main.c    GetEditorAPI, the frame, window events into Nuklear, the font
- *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt and UI\WorldEditLayout.txt
- *   ed_doc.c     open, save, save as, the history of edits (move, delete) with undo and redo
+ *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
+ *   ed_doc.c     open, save, save as, the history of edits (move, delete, terrain) with undo and redo
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
- *   ed_ui.c      the menu bar, toolbar, dialogs, the status bar, test-play
+ *   ed_terrain.c the height brushes on war3map.w3e, a stroke as one edit, the brush under the pointer
+ *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
  */
@@ -32,6 +33,18 @@
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
 #define ED_TOOLBAR_SLOTS 7   // toolbar buttons and gaps: Open, Save | Undo, Redo | Test Map
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
+#define ED_PALETTE_ROWS 8    // buttons one WorldEditData.txt brush section holds at most: retail's have 5, World
+                             // Editor's sizes go to 8
+#define ED_MAX_BRUSH 16      // vertices; the widest brush: a [BrushSizes] row naming more is cut to this, logged
+#define ED_SHAPES 2          // [BrushShapes] rows with sizes: row 0 has [BrushSizes00], row 1 [BrushSizes01]
+/* TODO: the tick, steps, fall-off (ed_terrain.c's Ed_Weight) and height range are the editor's own: World Editor
+ * 1.29.2 has not been measured for them. Compare a stroke there with one here, vertex for vertex, and replace them. */
+#define ED_BRUSH_TICK 100    // milliseconds; a held height brush applies again this often
+#define ED_RAISE_STEP 64     // raw height units (4 per world unit); Raise and Lower at the brush's centre per tick: 16
+                             // world units, an eighth of a tile
+#define ED_NOISE_STEP 48     // raw height units; the most Noise moves a vertex at the centre per tick, either way
+#define ED_HEIGHT_MIN 0      // raw height; the lowest a brush takes a vertex: 0x2000 below ground zero
+#define ED_HEIGHT_MAX 0x3FFF // raw height; the highest a brush takes a vertex: the 14 bits the water level has too
 
 /* The World Editor strings the shell shows: one key of UI\WorldEditStrings.txt each (ed_we.c's ed_string_keys). */
 typedef enum {
@@ -75,6 +88,11 @@ typedef enum {
     S_ERROR_CANTSAVE,
     S_ERROR_CANTEXECUTE,
     S_ERROR_SYSTEM,
+    S_PALETTE_TERRAIN,
+    S_BRUSH_HEIGHT,
+    S_BRUSHSIZE,
+    S_BRUSHSHAPE,
+    S_UNDO_TERRAIN_BRUSH,
     S_COUNT
 } edString_t;
 
@@ -89,6 +107,25 @@ typedef struct {
     int32_t okc[2], left[2], right[2];                                          /* OKCancelButtons */
     int32_t height;                                                             /* StandardLabel */
 } edLayout_t;
+
+/* The terrain palette's sections of UI\WorldEditData.txt (ed_we.c's ed_palette_sections), a row of buttons each. */
+typedef enum { PAL_HEIGHT, PAL_SHAPE, PAL_SIZE_CIRCLE, PAL_SIZE_SQUARE, PAL_COUNT } edPalSection_t;
+
+/* World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives their actions. */
+typedef enum { BRUSH_RAISE, BRUSH_LOWER, BRUSH_PLATEAU, BRUSH_NOISE, BRUSH_SMOOTH, BRUSH_COUNT } edBrush_t;
+
+/* One palette button as a row of WorldEditData.txt gives it: "WESTRING_KEY,icon path". */
+typedef struct {
+    char text[ED_MAX_STRING]; /* the key's string, the button's tooltip */
+    PATHSTR icon;             /* a WorldEditUI image, its extension left to the renderer */
+    uint32_t gl;              /* the icon's GL texture */
+    uint32_t value;           /* [BrushSizes]: the size in vertices, the number in the key (WESTRING_5) */
+} edButton_t;
+
+typedef struct {
+    edButton_t rows[ED_PALETTE_ROWS];
+    uint32_t count;
+} edPalette_t;
 
 /* What the viewport can show over the terrain; each is a toggle in the View menu. */
 typedef enum { LAYER_DOODADS, LAYER_UNITS, LAYER_PATHING, LAYER_REGIONS, LAYER_COUNT } edLayer_t;
@@ -106,7 +143,22 @@ typedef struct {
 /* An ARRAY of records seen as bytes: the layout of ARRAY(type, name) for any type. */
 typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
-typedef enum { CMD_MOVE, CMD_DELETE } edCmdKind_t;
+typedef enum { CMD_MOVE, CMD_DELETE, CMD_TERRAIN } edCmdKind_t;
+
+/* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
+typedef struct {
+    edLayer_t layer;
+    uint32_t index;
+    float from, to;
+} edLift_t;
+
+/* CMD_TERRAIN: the rectangle of war3map.w3e vertices a stroke changed, as file bytes before then after, and what
+ * stood on them. The command owns both blocks. */
+typedef struct {
+    uint32_t x, y, w, h;
+    uint8_t *verts;
+    ARRAY(edLift_t, lifts);
+} edTerrainCmd_t;
 
 /* One edit on the document. A delete holds its record while the record is out of the file (done); undone, the
  * record is back in the file and the copy here is stale. */
@@ -115,7 +167,7 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    union { dooDoodad_t doodad; dooUnit_t unit; } rec; /* CMD_DELETE */
+    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; } rec; /* CMD_DELETE, CMD_TERRAIN */
 } edCmd_t;
 
 /* The open map. orig is the archive as last read or written: a save with no file changed writes it back as it was. */
@@ -125,7 +177,7 @@ typedef struct {
     PATHSTR path;            /* the game path (Maps\...), what +map takes */
     PATHSTR disk;            /* where Save writes; empty for a map inside an archive (Save asks for a name) */
     void *place[LAYER_COUNT]; /* dooFile_t, unitsFile_t for the placement layers */
-    w3eFile_t const *w3e;
+    w3eFile_t *w3e;
     wpmFile_t const *wpm;
     w3rFile_t const *w3r;
     bool open;
@@ -136,7 +188,19 @@ typedef struct {
 } edDoc_t;
 
 typedef struct { edLayer_t layer; int32_t index; } edPick_t;
-typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE } edDrag_t;
+typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH } edDrag_t;
+
+/* The terrain palette's choice and the stroke under way (ed_terrain.c). */
+typedef struct {
+    int32_t tool;         /* an edBrush_t; -1: none, the pointer selects and drags */
+    uint32_t shape, size; /* rows of [BrushShapes] and of the shape's [BrushSizes] */
+    float at[2];          /* where on the map the pointer is, while a stroke is under way */
+    uint32_t next;        /* ed.time of the stroke's next tick */
+    uint16_t level;       /* Plateau: the height of the vertex the stroke began on */
+    uint32_t rng;         /* Noise: the generator's state */
+    uint8_t *before;      /* the vertices as the stroke found them */
+} edBrushState_t;
+
 typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
@@ -163,6 +227,12 @@ typedef struct {
     char status[ED_MAX_STRING + MAX_PATHLEN]; /* the last thing that went wrong: World Editor's error and the path */
     char text[S_COUNT][ED_MAX_STRING]; /* World Editor's strings, as shown */
     edLayout_t lay[LAY_COUNT];
+    edPalette_t pal[PAL_COUNT];
+    int32_t button;           /* [Palette] ButtonSize_Medium: a palette button's side in pixels */
+    struct nk_color picked;   /* [WorldEditColors] SelectedButtonOverlay, over the chosen palette buttons */
+    edBrushState_t brush;
+    struct nk_vec2 pointer;   /* the pointer, while it is over the map and not over a window part */
+    bool over_map;
     uint32_t icons[ED_TOOLBAR_SLOTS]; /* the toolbar's GL textures; 0 for a gap */
     bool crowded;             /* the last frame had more markers or pathing runs than it draws: zoom in (logged) */
     bool quit;
@@ -197,6 +267,20 @@ void Ed_Delete(edLayer_t layer, uint32_t index);
 edList_t *Ed_List(edLayer_t layer);
 float *Ed_Pos(edLayer_t layer, uint32_t index);
 bool Ed_TestPlayArgs(cstring_t map, cstring_t const **args, uint32_t *count);
+void Ed_Push(edCmd_t const *cmd);
+
+/* ed_terrain.c */
+uint32_t Ed_VertSize(void);
+uint8_t *Ed_Verts(void);
+uint16_t Ed_Height(uint32_t x, uint32_t y);
+bool Ed_BrushTick(edBrush_t tool, float x, float y);
+bool Ed_BrushBegin(float x, float y);
+void Ed_BrushMove(float x, float y);
+void Ed_BrushFrame(void);
+void Ed_BrushEnd(void);
+void Ed_TerrainApply(edCmd_t const *cmd, bool forward);
+void Ed_TerrainFree(edCmd_t *cmd);
+void Ed_DrawBrush(struct nk_command_buffer *out);
 
 /* ed_view.c */
 void Ed_ResetCamera(void);
