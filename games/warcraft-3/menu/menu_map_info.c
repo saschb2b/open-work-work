@@ -57,7 +57,7 @@ void UI_ShowMapInfoAuth(MapInfoPane_t const *pane, bool shown) {
 
 /* Retail MapInfoPane.fdf leaves these anchors to the native pane. The full pane follows retail 1.29.2's Custom Game
  * (Skirmish.fdf container, 0.234375 x 0.2875), measured from its 2560x1440 capture: the player icon and the name are
- * one row centred 0.0117 below the top, the authored 0.13125 preview starts 0.03125 below the top, the metadata rows
+ * one row centred 0.0117 below the top, the authored 0.13125 preview starts 0.0327 below the top, the metadata rows
  * start at 0.174 with a 0.0148 pitch and reach both pane edges (labels left, values right), and the description
  * label, as tall as its 0.013 font as retail sizes a lone text line, sits 0.0075 below them with its text filling the
  * rest of the pane. Insetting the rows by 0.012 and giving
@@ -65,7 +65,7 @@ void UI_ShowMapInfoAuth(MapInfoPane_t const *pane, bool shown) {
  * LAN join) have no description; their preview is fitted into the slot above the rows. */
 void UI_LayoutMapInfoPane(frameDef_t *frame) {
     MapInfoPane_t pane, authored;
-    float width, height, row_top, map_top = 0.03125f, scale = 1.0f;
+    float width, height, row_top, map_top, scale = 1.0f;
     bool compact;
 
     if (!frame || !MapInfoPane_Bind(&pane, frame) || !MapInfoPane_Load(&authored)) {
@@ -76,6 +76,9 @@ void UI_LayoutMapInfoPane(frameDef_t *frame) {
     height = frame->Height > 0.0f || !frame->Parent ? frame->Height : frame->Parent->Height;
     compact = height > 0.0f && height < 0.25f;
     row_top = compact ? 0.163f : 0.174f;
+    /* The gold mines of (2)BootyBay's war3map.mmp sit 3.5 px (0.00145) lower at 2560x1440 in retail than at 0.03125;
+     * compact panes keep their slot and centre the preview in it below. */
+    map_top = compact ? 0.03125f : 0.0327f;
 
     /* The player icon replaces the FDF chain to hang off the name; the seal keeps its FDF anchor right of it. */
     if (pane.MapNameValue && pane.MaxPlayersIcon) {

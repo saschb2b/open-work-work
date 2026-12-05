@@ -9,6 +9,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
   for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
   (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
+- **Map previews fill their frame.** The bars above and below a wide map's preview are black, as in Warcraft III
+  1.29.2, instead of showing the panel through them, and on Custom Game the preview sits where 1.29.2 puts it. The
+  LAN screens, the loading screen and the minimap in game show the black bars too.
 - **Custom Game has its Advanced Options button.** Under the map description, between the panel's arrow ornaments,
   as in 1.29.2; it shows the advanced options (lock teams, teams together, shared unit control, random races and
   hero, observers, visibility) in place of the map information, and Map Info brings that back. The options cannot be
@@ -75,6 +78,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   click the map to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats
   on water, blocks the pathing under it, and Undo takes it back. Placed objects show as markers and move and delete
   like any other.
+- **The map editor keeps a map's ground shadows up to date.** Where you raise or lower the ground, build a cliff, or
+  place, move or delete a rock or another doodad that casts a shadow, the editor bakes the shadows on the ground
+  again, the way World Editor 1.29.2 does, from the cliffs' and doodads' own models and the sun in your Warcraft III
+  files. A map you only open and save keeps its shadows exactly, and Undo puts the old ones back.
 
 ## 0.2.0 (2026-12-02)
 
