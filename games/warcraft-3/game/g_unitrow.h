@@ -512,7 +512,7 @@ uint32_t G_ItemBaseID(uint32_t id);
 ItemData_t    const *G_ItemDataRows(uint32_t *count);
 DestructableData_t const *G_DestructableData(uint32_t id);
 float G_UnitCollision(uint32_t id); /* TFT UnitBalance.collision → ROC UnitData.collision */
-int32_t G_UnitClassification(uint32_t id); /* TFT UnitBalance.type (string enum) → ROC UnitData.type */
+bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, cstring_t wanted); /* TFT UnitBalance.type list → ROC UnitData.type */
 float G_UnitCastBackSwing(uint32_t id); /* TFT UnitWeapons.castbsw → ROC UnitData.castbsw */
 float G_UnitCastPoint(uint32_t id); /* TFT UnitWeapons.castpt → ROC UnitData.castpt */
 float G_UnitAttack1LaunchX(uint32_t id); /* TFT UnitWeapons.launchX → ROC UnitData.launchX */

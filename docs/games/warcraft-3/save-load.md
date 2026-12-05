@@ -1362,6 +1362,13 @@ when a crippled melee player's reveal countdown runs out
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
 
+Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
+inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and
+`RegionClearCell` are areas too). The `F_REGION_REGISTRY` record writes each region's mapped fields, then its area
+count and that many areas; the reader bounds the count by `MAX_REGION_AREAS` and rebuilds the list with
+`G_RegionAddArea`. Regression: `wc3_save.region_areas_round_trip` (41 areas, a clear among them). See
+[custom-map compatibility](custom-map-compatibility.md).
+
 Native version 160 and browser version 20 add `level.alliances` to `level_fields`. Before, the directional alliance
 matrix was not saved: `SV_Map` reran the map's start (`G_InitPlayerAlliances` and the script's `config`/`main`) and
 `ReadGame` kept that, so every alliance a script set later with `SetPlayerAlliance` (shared vision, passive, shared

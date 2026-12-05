@@ -8,7 +8,8 @@ regression test that pins each one.
 
 The evidence map was Hero Line Wars RoC 5.3b (`Maps\Download\HLWRoCv5.3b.w3m`,
 protected, 1.27 `common.j`, ~6,000 registered events). Every behaviour below is
-generic; no engine code tests a map rawcode.
+generic; no engine code tests a map rawcode. The bulk sweep over 37 popular maps and its findings are in
+[custom-map-compatibility.md](custom-map-compatibility.md).
 
 ## Object data
 

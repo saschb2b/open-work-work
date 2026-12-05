@@ -9,6 +9,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Single Player has its profiles.** As in 1.29.2, Single Player first asks for a profile name when none is chosen;
   profiles can be created, selected and deleted, the chosen name shows at the top right, and clicking it opens the
   profile list again. Campaign progress and saved games are not kept per profile yet.
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
+- **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
+  mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
+  `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
+  Saves from earlier versions don't load.
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
