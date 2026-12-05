@@ -9,48 +9,49 @@ static uint32_t sound_test_reads, sound_test_ticks;
 static char sound_test_last_read[256];
 Uint32 SDL_GetTicks(void) { return sound_test_ticks; }
 
-handle_t FS_ReadFile(cstring_t filename, uint32_t * size) {
-    FILE *file;
-    long length;
-    uint8_t *data;
+/* One generated file a test serves under any name, so a test can give content the "wrong" extension. */
+static struct { cstring_t name; uint32_t size; uint8_t data[16384]; } sound_test_file;
 
-    sound_test_reads++;
-    snprintf(sound_test_last_read, sizeof(sound_test_last_read), "%s", filename);
-    if (!strcmp(filename, "stereo.wav") || !strncmp(filename, "Sound\\Interface\\", 16)) {
-        static uint8_t const wav[] = {
-            'R','I','F','F',40,0,0,0,'W','A','V','E',
-            'f','m','t',' ',16,0,0,0,1,0,2,0,0x44,0xac,0,0,0x10,0xb1,2,0,2,0,8,0,
-            'd','a','t','a',4,0,0,0,255,128,0,128
-        };
-        data = malloc(sizeof(wav));
-        if (!data) return NULL;
-        memcpy(data, wav, sizeof(wav));
-        *size = sizeof(wav);
-        return data;
-    }
-    if (!strcmp(filename, "broken.mp3")) {
-        static uint8_t const invalid[] = { 'n', 'o', 't', ' ', 'm', 'p', '3' };
-        data = malloc(sizeof(invalid));
-        if (!data) return NULL;
-        memcpy(data, invalid, sizeof(invalid));
-        *size = sizeof(invalid);
-        return data;
-    }
-    if (strcmp(filename, "dialogue.mp3") && strncmp(filename, "voice", 5)) return NULL;
-    file = fopen("tests/resources/sound-test.mp3", "rb");
+static uint8_t *sound_test_copy(void const *src, uint32_t length, uint32_t *size) {
+    uint8_t *data = length ? malloc(length) : NULL;
+    if (data) memcpy(data, src, length), *size = length;
+    return data;
+}
+
+/* tests/resources/sound-test.mp3: the generated MPEG-1 Layer III sine every MP3 test decodes. */
+static uint8_t *sound_test_mp3(uint32_t *size) {
+    FILE *file = fopen("tests/resources/sound-test.mp3", "rb");
+    uint8_t *data = NULL;
+    long length;
+
     if (!file) return NULL;
     fseek(file, 0, SEEK_END);
     length = ftell(file);
     fseek(file, 0, SEEK_SET);
-    if (length <= 0 || !(data = malloc((size_t)length))) { fclose(file); return NULL; }
-    if (fread(data, 1, (size_t)length, file) != (size_t)length) {
-        free(data);
-        fclose(file);
-        return NULL;
-    }
+    if (length > 0 && (data = malloc((size_t)length)) && fread(data, 1, (size_t)length, file) != (size_t)length)
+        free(data), data = NULL;
     fclose(file);
-    *size = (uint32_t)length;
+    if (data) *size = (uint32_t)length;
     return data;
+}
+
+handle_t FS_ReadFile(cstring_t filename, uint32_t * size) {
+    static uint8_t const wav[] = {
+        'R','I','F','F',40,0,0,0,'W','A','V','E',
+        'f','m','t',' ',16,0,0,0,1,0,2,0,0x44,0xac,0,0,0x10,0xb1,2,0,2,0,8,0,
+        'd','a','t','a',4,0,0,0,255,128,0,128
+    };
+    static uint8_t const invalid[] = { 'n', 'o', 't', ' ', 'm', 'p', '3' };
+
+    sound_test_reads++;
+    snprintf(sound_test_last_read, sizeof(sound_test_last_read), "%s", filename);
+    if (sound_test_file.name && !strcmp(filename, sound_test_file.name))
+        return sound_test_copy(sound_test_file.data, sound_test_file.size, size);
+    if (!strcmp(filename, "stereo.wav") || !strncmp(filename, "Sound\\Interface\\", 16))
+        return sound_test_copy(wav, sizeof(wav), size);
+    if (!strcmp(filename, "broken.mp3")) return sound_test_copy(invalid, sizeof(invalid), size);
+    if (strcmp(filename, "dialogue.mp3") && strncmp(filename, "voice", 5)) return NULL;
+    return sound_test_mp3(size);
 }
 
 void FS_FreeFile(void *data) { free(data); }
@@ -78,9 +79,18 @@ uint32_t Stb_SlkLoad(cstring_t filename, slkField_t const *schema, void **dest, 
     return 2;
 }
 
+#define SOUND_TEST_SFX_COUNT ARRAY_COUNT(s.known_sfx)
+
+static bool sound_test_has_sfx(cstring_t path) {
+    FOR_LOOP(i, SOUND_TEST_SFX_COUNT)
+        if (!strcmp(s.known_sfx[i].path, path) && s.known_sfx[i].cache) return true;
+    return false;
+}
+
 static void sound_test_reset(void) {
     S_ClearSoundEvents();
-    for (int i = 0; i < s.num_sfx; i++) free(s.known_sfx[i].cache);
+    FOR_LOOP(i, SOUND_TEST_SFX_COUNT) free(s.known_sfx[i].cache);
+    free(s.known_sfx);
     memset(&s, 0, sizeof(s));
     sound_test_reads = 0;
     s.initialized = true;
@@ -94,7 +104,7 @@ TEST(sound, mp3_dialogue_loads_into_mono_cache) {
     sound_test_reset();
     S_RegisterSound("dialogue.mp3");
     T_EQ(sound_test_reads, 1);
-    T_EQ(s.num_sfx, 1);
+    T_EQ(SOUND_TEST_SFX_COUNT, 1);
     cache = s.known_sfx[0].cache;
     T_NOT_NULL(cache);
     if (!cache) return;
@@ -131,6 +141,199 @@ TEST(sound, stereo_wav_downmixes_to_mono_cache) {
     T_EQ(cache->length, 2);
     T_EQ(cache->data[0], 16256);
     T_EQ(cache->data[1], -16384);
+    sound_test_reset();
+}
+
+/* A generated RIFF/WAVE file: the fmt fields a test varies and the data chunk it carries. */
+typedef struct {
+    uint16_t format, channels, bits, align;
+    uint32_t rate;
+    uint8_t const *extra;   /* fmt bytes after cbSize: WAVEFORMATEXTENSIBLE or MPEGLAYER3WAVEFORMAT */
+    uint16_t extra_size;
+    void const *data;
+    uint32_t size;          /* data bytes present in the file */
+    uint32_t declared;      /* the data chunk's size field; 0 means size */
+} soundTestWav_t;
+
+static void sound_test_put(uint8_t **p, uint32_t value, int bytes) { FOR_LOOP(i, bytes) *(*p)++ = value >> (8 * i); }
+
+/* Serve w under name through the FS_ReadFile stub. */
+static void sound_test_wav(cstring_t name, soundTestWav_t const *w) {
+    uint8_t *p = sound_test_file.data;
+    uint32_t fmt = w->extra_size ? 18u + w->extra_size : 16u;
+
+    memcpy(p, "RIFF", 4), p += 4, sound_test_put(&p, 4 + 8 + fmt + 8 + w->size, 4);
+    memcpy(p, "WAVEfmt ", 8), p += 8, sound_test_put(&p, fmt, 4);
+    sound_test_put(&p, w->format, 2), sound_test_put(&p, w->channels, 2), sound_test_put(&p, w->rate, 4);
+    sound_test_put(&p, w->rate * w->align, 4), sound_test_put(&p, w->align, 2), sound_test_put(&p, w->bits, 2);
+    if (w->extra_size)
+        sound_test_put(&p, w->extra_size, 2), memcpy(p, w->extra, w->extra_size), p += w->extra_size;
+    memcpy(p, "data", 4), p += 4, sound_test_put(&p, w->declared ? w->declared : w->size, 4);
+    memcpy(p, w->data, w->size), p += w->size;
+    sound_test_file.name = name;
+    sound_test_file.size = (uint32_t)(p - sound_test_file.data);
+}
+
+/* Register name in a fresh mixer and return its decoded cache, or NULL when the load failed. */
+static sfxcache_t *sound_test_load(cstring_t name) {
+    sound_test_reset();
+    S_RegisterSound(name);
+    return SOUND_TEST_SFX_COUNT ? s.known_sfx[0].cache : NULL;
+}
+
+/* Map importers keep whatever the encoder wrote: MP3 frames named .wav (Bleach vs One Piece's war3mapImported
+ * files), and ACM's MPEG Layer-3 RIFF/WAVE files (format tag 0x55) named .wav (Castle Fight's alarm4.wav) or .mp3
+ * (Run Kitty Run's intheend.mp3). The codec comes from the content, as retail's Miles backend reads it. */
+TEST(sound, codec_follows_content_not_extension) {
+    /* MPEGLAYER3WAVEFORMAT after cbSize: wID 1, fdwFlags 2, nBlockSize 417, nFramesPerBlock 1, nCodecDelay 1393. */
+    static uint8_t const mpeg3[12] = { 1, 0, 2, 0, 0, 0, 0xa1, 1, 1, 0, 0x71, 5 };
+    uint32_t size = 0;
+    uint8_t *mp3 = sound_test_mp3(&size);
+    sfxcache_t *cache = sound_test_load("dialogue.mp3");
+    int length = cache ? cache->length : 0;
+
+    T_NOT_NULL(mp3);
+    T_ASSERT(length > 16000);
+    if (!mp3 || size > sizeof(sound_test_file.data) - 128) { free(mp3); return; }
+    memcpy(sound_test_file.data, mp3, size), sound_test_file.size = size;
+    sound_test_file.name = "war3mapImported\\triple_kill.wav";
+    cache = sound_test_load(sound_test_file.name);
+    T_NOT_NULL(cache);
+    T_EQ(cache ? cache->length : 0, length);
+    FOR_LOOP(i, 2) {
+        cstring_t name = i ? "war3mapImported\\intheend.mp3" : "war3mapImported\\alarm4.wav";
+        sound_test_wav(name, &(soundTestWav_t){ .format = 0x55, .channels = 1, .rate = 44100, .align = 1,
+                                                .extra = mpeg3, .extra_size = sizeof(mpeg3), .data = mp3, .size = size });
+        cache = sound_test_load(name);
+        T_NOT_NULL(cache);
+        T_EQ(cache ? cache->length : 0, length);
+        T_EQ(cache ? cache->loopstart : 0, -1);
+    }
+    free(mp3);
+    sound_test_reset();
+}
+
+/* Any channel count downmixes to the mono cache by averaging each frame. */
+TEST(sound, wav_downmixes_any_channel_count) {
+    static int16_t const six[2][6] = { { 600, 1200, 0, -600, 3000, 2400 }, { -6, -6, -6, -6, -6, -6 } };
+    static uint8_t const three[2][3] = { { 128 + 3, 128 + 3, 128 + 3 }, { 0, 128, 255 } };
+    sfxcache_t *cache;
+
+    sound_test_wav("six.wav", &(soundTestWav_t){ .format = 1, .channels = 6, .rate = 44100, .bits = 16,
+                                                 .align = 12, .data = six, .size = sizeof(six) });
+    cache = sound_test_load("six.wav");
+    T_NOT_NULL(cache);
+    T_EQ(cache ? cache->length : 0, 2);
+    T_EQ(cache ? cache->data[0] : 0, 1100);
+    T_EQ(cache ? cache->data[1] : 0, -6);
+    sound_test_wav("three.wav", &(soundTestWav_t){ .format = 1, .channels = 3, .rate = 44100, .bits = 8,
+                                                   .align = 3, .data = three, .size = sizeof(three) });
+    cache = sound_test_load("three.wav");
+    T_NOT_NULL(cache);
+    T_EQ(cache ? cache->data[0] : 0, 3 << 8);
+    T_EQ(cache ? cache->data[1] : 0, (-128 + 0 + 127) * 256 / 3);
+    sound_test_reset();
+}
+
+/* 24- and 32-bit integer PCM keep their top 16 bits, float PCM scales [-1, 1], and WAVE_FORMAT_EXTENSIBLE
+ * decodes as the format its SubFormat GUID names. */
+TEST(sound, wav_reads_wide_float_and_extensible_pcm) {
+    static uint8_t const pcm24[] = { 0x56, 0x34, 0x12, 0x00, 0x00, 0x80 };
+    static uint8_t const pcm32[] = { 0x00, 0x00, 0xff, 0x7f };
+    static float const ieee[] = { 0.5f, -1.0f, 2.0f };
+    static int16_t const quad[] = { 400, 800, -400, 0 };
+    /* cbSize payload: wValidBitsPerSample 16, dwChannelMask 0x33, KSDATAFORMAT_SUBTYPE_PCM. */
+    static uint8_t const ext[22] = { 16, 0, 0x33, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71 };
+    sfxcache_t *cache;
+
+    sound_test_wav("24.wav", &(soundTestWav_t){ .format = 1, .channels = 1, .rate = 44100, .bits = 24, .align = 3,
+                                                .data = pcm24, .size = sizeof(pcm24) });
+    cache = sound_test_load("24.wav");
+    T_EQ(cache ? cache->length : 0, 2);
+    T_EQ(cache ? cache->data[0] : 0, 0x1234);
+    T_EQ(cache ? cache->data[1] : 0, -32768);
+    sound_test_wav("32.wav", &(soundTestWav_t){ .format = 1, .channels = 1, .rate = 44100, .bits = 32, .align = 4,
+                                                .data = pcm32, .size = sizeof(pcm32) });
+    cache = sound_test_load("32.wav");
+    T_EQ(cache ? cache->data[0] : 0, 32767);
+    sound_test_wav("float.wav", &(soundTestWav_t){ .format = 3, .channels = 1, .rate = 44100, .bits = 32,
+                                                   .align = 4, .data = ieee, .size = sizeof(ieee) });
+    cache = sound_test_load("float.wav");
+    T_EQ(cache ? cache->length : 0, 3);
+    T_EQ(cache ? cache->data[0] : 0, 16383);
+    T_EQ(cache ? cache->data[1] : 0, -32767);
+    T_EQ(cache ? cache->data[2] : 0, 32767);
+    sound_test_wav("quad.wav", &(soundTestWav_t){ .format = 0xfffe, .channels = 4, .rate = 44100, .bits = 16,
+                                                  .align = 8, .extra = ext, .extra_size = sizeof(ext),
+                                                  .data = quad, .size = sizeof(quad) });
+    cache = sound_test_load("quad.wav");
+    T_EQ(cache ? cache->length : 0, 1);
+    T_EQ(cache ? cache->data[0] : 0, 200);
+    sound_test_reset();
+}
+
+/* IMA ADPCM: each block starts with a header per channel (first sample, step index), then 4-byte groups of
+ * eight nibbles per channel, low nibble first. Expected values follow the IMA step and index tables. */
+TEST(sound, ima_adpcm_wav_decodes_blocks) {
+    static uint8_t const mono[] = { 0xe8, 0x03, 0, 0, 0x07, 0, 0, 0 };
+    static uint8_t const stereo[] = { 0xe8, 0x03, 0, 0, 0, 0, 0, 0, 0x07, 0, 0, 0, 0, 0, 0, 0 };
+    static int16_t const expected[] = { 1000, 1011, 1013, 1014, 1015, 1016, 1017, 1018, 1019 };
+    sfxcache_t *cache;
+
+    sound_test_wav("ima.wav", &(soundTestWav_t){ .format = 0x11, .channels = 1, .rate = 44100, .bits = 4,
+                                                 .align = sizeof(mono), .extra = (uint8_t const[]){ 9, 0 },
+                                                 .extra_size = 2, .data = mono, .size = sizeof(mono) });
+    cache = sound_test_load("ima.wav");
+    T_NOT_NULL(cache);
+    T_EQ(cache ? cache->length : 0, 9);
+    FOR_LOOP(i, 9) T_EQ(cache ? cache->data[i] : 0, expected[i]);
+    sound_test_wav("ima2.wav", &(soundTestWav_t){ .format = 0x11, .channels = 2, .rate = 44100, .bits = 4,
+                                                  .align = sizeof(stereo), .extra = (uint8_t const[]){ 9, 0 },
+                                                  .extra_size = 2, .data = stereo, .size = sizeof(stereo) });
+    cache = sound_test_load("ima2.wav");
+    T_EQ(cache ? cache->length : 0, 9);
+    FOR_LOOP(i, 9) T_EQ(cache ? cache->data[i] : 0, expected[i] / 2);
+    sound_test_reset();
+}
+
+/* A data chunk that claims more bytes than the file holds plays the frames that are there, and a format no
+ * decoder reads fails once per registration with the file named, not on every play. */
+TEST(sound, truncated_and_unsupported_wavs_are_bounded) {
+    static int16_t const two[] = { 100, -100 };
+    sfxcache_t *cache;
+
+    sound_test_wav("short.wav", &(soundTestWav_t){ .format = 1, .channels = 1, .rate = 44100, .bits = 16,
+                                                   .align = 2, .data = two, .size = sizeof(two), .declared = 4000 });
+    cache = sound_test_load("short.wav");
+    T_EQ(cache ? cache->length : 0, 2);
+    T_EQ(cache ? cache->data[1] : 0, -100);
+    sound_test_wav("msadpcm.wav", &(soundTestWav_t){ .format = 2, .channels = 1, .rate = 44100, .bits = 4,
+                                                     .align = 2, .data = two, .size = sizeof(two) });
+    T_NULL(sound_test_load("msadpcm.wav"));
+    T_EQ(sound_test_reads, 1);
+    S_PlaySoundFile("msadpcm.wav");
+    T_EQ(sound_test_reads, 1);
+    sound_test_reset();
+}
+
+/* The sfx table follows the server's sound configstrings: Bleach vs One Piece registers more than Quake 2's
+ * fixed 512 paths, and every one of them must still load. */
+TEST(sound, sfx_table_grows_with_registered_paths) {
+    char path[64];
+
+    sound_test_reset();
+    FOR_LOOP(i, 700) {
+        snprintf(path, sizeof(path), "Sound\\Interface\\%u.wav", (unsigned)i);
+        S_RegisterSound(path);
+    }
+    T_EQ(SOUND_TEST_SFX_COUNT, 700);
+    T_EQ(sound_test_reads, 700);
+    T_ASSERT(sound_test_has_sfx("Sound\\Interface\\699.wav"));
+    S_BeginRegistration();
+    S_RegisterSound("Sound\\Interface\\5.wav");
+    S_EndRegistration();
+    T_EQ(SOUND_TEST_SFX_COUNT, 1);
+    T_ASSERT(sound_test_has_sfx("Sound\\Interface\\5.wav"));
     sound_test_reset();
 }
 
@@ -394,11 +597,6 @@ TEST(sound, feedback_rejects_missing_audio_and_survives_backpressure_and_stop) {
     sound_test_reset();
 }
 
-static bool sound_test_has_sfx(cstring_t path) {
-    for (int i = 0; i < s.num_sfx; i++)
-        if (!strcmp(s.known_sfx[i].path, path) && s.known_sfx[i].cache) return true;
-    return false;
-}
 
 TEST(sound, uisounds_slk_rows_become_named_kits_without_soundentries_dbc) {
     sSoundKit_t const *kit;

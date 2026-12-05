@@ -10,6 +10,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
   the log, and a script's invisible effect stays until the map destroys it.
+- **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
+  files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
+  hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
 - **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
   fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
