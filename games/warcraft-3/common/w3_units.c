@@ -121,18 +121,6 @@ static cstring_t W3_IniValue(w3PathTables_t const *t, uint32_t which, stbIniCach
     return value;
 }
 
-/* StartLocPathingTexture names PathTextures\16x16Simple.blp, which no 1.29.2 archive holds; its .tga is there, as the
- * game's pathTex are. TODO: whether World Editor reads the .blp's size from somewhere else is not known; the .tga's
- * 16 by 16 cells put the start locations of the 1.29.2 maps on their grid (1,030 of 1,031). */
-static w3Footprint_t const *W3_StartTexture(w3PathTables_t *t, cstring_t name) {
-    PATHSTR tga;
-    size_t const len = strlen(name);
-    if (len < 4 || strcasecmp(name + len - 4, ".blp")) return W3_FootNamed(t, name);
-    snprintf(tga, sizeof(tga), "%.*s.tga", (int)(len - 4), name);
-    fprintf(stderr, "tables: StartLocPathingTexture %s is read as %s\n", name, tga);
-    return W3_FootNamed(t, tga);
-}
-
 bool W3_LoadUnitTables(w3UnitTables_t *t) {
     w3UnitRow_t *rows;
     stbIniCache_t ini = { 0 };
@@ -152,7 +140,10 @@ bool W3_LoadUnitTables(w3UnitTables_t *t) {
     t->facing = (float)DEG2RAD(angle ? atof(angle) : 0);
     Stb_IniCacheFree(&ini), free(text);
     cstring_t const start = W3_IniValue(t->path, 1, &ini, &text);
-    t->start = start ? W3_StartTexture(t->path, start) : NULL;
+    /* StartLocPathingTexture names PathTextures\16x16Simple.blp, which no 1.29.2 archive holds; W3_PathFoot reads
+     * its .tga, as retail reads every .blp pathing texture (asset_names.h). It puts 1,030 of the 1,031 start locations
+     * of the 1.29.2 maps on their grid. */
+    t->start = start ? W3_FootNamed(t->path, start) : NULL;
     Stb_IniCacheFree(&ini), free(text);
     return all && ARRAY_COUNT(t->items) && angle && t->start;
 }

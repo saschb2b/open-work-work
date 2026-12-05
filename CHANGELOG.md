@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
+  map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
+  Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
+  the log, and a script's invisible effect stays until the map destroys it.
 - **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
   lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
   1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
