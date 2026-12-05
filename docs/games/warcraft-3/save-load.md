@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 166 (browser 26) adds `edict_t.script_unit_types_removed`, the classification words `UnitRemoveType` took from
+a unit, which `IsUnitType` and the AI's towns now read (`UnitAddType` keeps its own mask, `script_unit_types`). Both
+are plain values in the raw edict record. `wc3_save.removed_unit_classification_round_trips` covers them.
+
 Version 165 (browser 25) adds `item_t.phoenix_fire_next_ms[MAX_ITEM_ABILITIES]`: each Phoenix Fire (`Apxf`) alias
 an item lists fires on its own clock, kept on the item by the entry's place in its `abilList`, so a cannon keeps its
 cooldown across a save and when it changes hands. The item record is a raw component record, so its size changed.

@@ -191,7 +191,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
 /* Browser version 24: playerScript_t.ai_difficulty, the lobby slot's AI level (native 164). */
 /* Browser version 25: item_t.phoenix_fire_next_ms, a Phoenix Fire clock per item ability (native 165). */
-static uint32_t const save_version = 25;
+/* Browser version 26: edict_t.script_unit_types_removed, UnitRemoveType's classification words (native 166). */
+static uint32_t const save_version = 26;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -223,7 +224,8 @@ static uint32_t const save_version = 25;
  * limit. */
 /* Version 164 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
 /* Version 165 adds item_t.phoenix_fire_next_ms: each Phoenix Fire an item lists fires on its own clock. */
-static uint32_t const save_version = 165;
+/* Version 166 adds edict_t.script_unit_types_removed: the classification words UnitRemoveType took from a unit. */
+static uint32_t const save_version = 166;
 
 #endif
 
