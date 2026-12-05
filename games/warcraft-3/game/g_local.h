@@ -1623,7 +1623,8 @@ typedef enum {
     WC3_STATUS_MOD_ARMOR_FLAT,
     WC3_STATUS_MOD_HP_REGEN_FLAT,
     WC3_STATUS_MOD_MANA_REGEN_FLAT,
-    WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT
+    WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT,
+    WC3_STATUS_MOD_LIFE_STEAL_PERCENT /* fraction of attack damage dealt that heals the attacker */
 } wc3_status_modifier_type_t;
 
 /* Combination policy for modifiers sharing a stat channel. */
@@ -1644,6 +1645,16 @@ typedef struct {
 } wc3_status_modifier_t;
 
 #define WC3_STATUS_MOD_OWNER_AUTHORED 1u
+
+/* A modifier owned by an ability the unit holds (an item's, or one UnitAddAbility gave) rather than by a status:
+ * it has no duration, survives the unit's death and only goes when the ability does. m_unit.c owns the list;
+ * unit_status_modifier_total folds it in with the status modifiers, so the same stacking policies apply. */
+typedef struct {
+    uint32_t code; /* ability rawcode (the map's alias) that added it: removal and per-alias targs match it */
+    wc3_status_modifier_t mod;
+} unitPassiveModifier_t;
+
+#define MAX_UNIT_PASSIVE_MODIFIERS 24 // entries; six inventory slots carrying four bonus abilities each
 
 /* Classification is deliberately explicit; zero means unclassified legacy status. */
 typedef enum {
@@ -2439,6 +2450,8 @@ typedef struct {
     abilityCooldown_t cooldowns[MAX_UNIT_COOLDOWNS];
     edictAbilities_s overrides;
     uint32_t autocast;
+    uint32_t passive_count; /* live entries in passive[] */
+    unitPassiveModifier_t passive[MAX_UNIT_PASSIVE_MODIFIERS]; /* held item/ability stat bonuses, see the type */
 } unitState_t;
 
 /* Unit-specific sight overrides and Apiv reveal state; attached on mutation, retained until teardown. */
@@ -3577,10 +3590,12 @@ void incinerate_explode_think(edict_t *);
 void monsoon_think(edict_t *);
 void unit_refreshstatusflags(edict_t *);
 bool unit_hasstatusstate(edict_t const *, wc3_status_state_t);
-/* Modifier descriptors belong to live status slots. These APIs do not yet
- * feed combat/movement arithmetic; ability migrations do that in phase 7. */
+/* Modifier descriptors belong to live status slots or, through the passive list, to held items and abilities;
+ * attack speed, movement, damage and armor read their channel totals. */
 bool unit_status_setmodifier(heroabilitystatus_t *, uint32_t index, wc3_status_modifier_t const *);
 float unit_status_modifier_total(edict_t const *, wc3_status_modifier_type_t);
+bool unit_addpassivemodifier(edict_t *, unitPassiveModifier_t const *);
+bool unit_removepassivemodifier(edict_t *, unitPassiveModifier_t const *);
 
 
 // skills/s_move.c — locomotion shared by Move, Follow, Attack, Build and Harvest

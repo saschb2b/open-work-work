@@ -221,7 +221,9 @@ static uint32_t const save_version = 24;
 /* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
  * limit. */
 /* Version 164 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
-static uint32_t const save_version = 164;
+/* Version 166 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal) as modifiers. 165 is
+ * taken by branches in flight. */
+static uint32_t const save_version = 166;
 
 #endif
 
@@ -1151,6 +1153,17 @@ static field_t const status_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+/* Held bonuses are plain values: the alias that added each and its resolver descriptor. */
+static field_t const passive_modifier_fields[] = {
+    TF(unitPassiveModifier_t, code, F_INT),
+    TF(unitPassiveModifier_t, mod.type, F_INT),
+    TF(unitPassiveModifier_t, mod.family, F_INT),
+    TF(unitPassiveModifier_t, mod.policy, F_INT),
+    TF(unitPassiveModifier_t, mod.value, F_FLOAT),
+    TF(unitPassiveModifier_t, mod.owner, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
 static field_t const shop_stock_item_fields[] = {
     F(shopStockItem_s, id, F_INT),
     F(shopStockItem_s, current, F_INT),
@@ -1202,6 +1215,8 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, overrides, F_STRUCT, 1, abilities_fields),
     TF(unitState_t, next_status_id, F_INT),
     TF(unitState_t, autocast, F_INT),
+    TF(unitState_t, passive_count, F_INT),
+    TF(unitState_t, passive, F_STRUCT, MAX_UNIT_PASSIVE_MODIFIERS, passive_modifier_fields),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -3972,6 +3987,34 @@ TEST(wc3_save, elevator_occluder_and_pending_animation_round_trip) {
     remove(filename);
     G_SetSLKRows("DestructableData", saved);
     free_slk_rows(rows);
+}
+
+/* Held item bonuses are unit state, not statuses: a load must keep each entry and what the resolver makes of it. */
+TEST(wc3_save, held_item_passive_modifiers_round_trip) {
+    cstring_t filename = Test_TempPath("save-passive-modifiers.bin");
+    unitPassiveModifier_t const gloves = { .code = MAKEFOURCC('A','I','s','x'), .mod = { .type =
+        WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, .family = MAKEFOURCC('A','I','a','s'), .policy = WC3_STATUS_MOD_ADD,
+        .value = 0.15f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    unitPassiveModifier_t const boots = { .code = MAKEFOURCC('A','0','b','t'), .mod = { .type =
+        WC3_STATUS_MOD_MOVE_SPEED_FLAT, .family = MAKEFOURCC('A','I','m','s'), .policy =
+        WC3_STATUS_MOD_STRONGEST_POSITIVE, .value = 110.0f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(unit_addpassivemodifier(unit, &gloves));
+    T_ASSERT(unit_addpassivemodifier(unit, &boots));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(unit_removepassivemodifier(unit, &gloves));
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_EQ(unit->unit_state->passive_count, 2u);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.15f, 0.001f);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 110.0f, 0.001f);
+    /* The loaded entries are the ones a later drop takes back. */
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
 }
 
 TEST(wc3_save, current_combat_cargo_state_round_trips_without_migration) {
