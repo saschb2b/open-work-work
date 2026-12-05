@@ -10,6 +10,7 @@
 #endif
 
 #define WC3_CAMERA_HEIGHT_RADIUS 4 // terrain cells; half-width of the client camera blur footprint
+#define R_W3_SHADOW_CELLS 4 // war3map.shd cells along a tile's side: one per 32-unit pathing cell
 mapsegment_t *g_mapSegments = NULL;
 maplayer_t *g_groundLayers = NULL;
 static cameraHeightMap_t w3_camera_height;
@@ -629,34 +630,41 @@ void _W3M_ClearMap(void) {
     }
 }
 
+/* war3map.shd's cells as the baked-shadow texture, black with half the cell as alpha: into the map's texture, made at
+ * the first cells. Load reads them from the map, the map editor hands new ones after each edit (_W3M_UpdateMapFile). */
+static void R_W3ShadowCells(uint8_t const *cells, uint32_t w, uint32_t h) {
+    texture_t *shadows = tr.texture[TEX_TERRAIN_SHADOW] ? tr.texture[TEX_TERRAIN_SHADOW] : R_AllocateTexture(w, h);
+    color32_t *pixels = ri.MemAlloc((long)(w * h * sizeof(color32_t)));
+    FOR_LOOP(i, w * h) pixels[i] = (color32_t){ 0, 0, 0, cells[i] / 2 };
+    R_LoadTextureMipLevel(shadows, &(texMip_t){ pixels, w, h, 0, PIXEL_RGBA });
+    ri.MemFree(pixels);
+    tr.texture[TEX_TERRAIN_SHADOW] = shadows;
+}
+
 static void R_FileReadShadowMap(handle_t hMpq, war3map_t *pWorld) {
     handle_t file;
     if (!SFileOpenFileEx(hMpq, "war3map.shd", SFILE_OPEN_FROM_MPQ, &file)) {
         return;
     }
-    int const w = (pWorld->width - 1) * 4;
-    int const h = (pWorld->height - 1) * 4;
-    string_t shadows = ri.MemAlloc(w * h);
-    if (!SFileReadFile(file, shadows, w * h, NULL, NULL)) {
-        ri.MemFree(shadows);
-        SFileCloseFile(file);
-        return;
-    }
-    texture_t *pShadowmap = R_AllocateTexture(w, h);
-    color32_t *pixels = ri.MemAlloc(w * h * sizeof(struct color32));
-    FOR_LOOP(i, w * h) {
-        uint8_t shadow = (uint8_t)shadows[i];
-        pixels[i].r = 0;
-        pixels[i].g = 0;
-        pixels[i].b = 0;
-        pixels[i].a = shadow / 2;
-    }
-    R_LoadTextureMipLevel(pShadowmap, &(texMip_t){ pixels, w, h, 0, PIXEL_RGBA });
+    uint32_t const w = (pWorld->width - 1) * R_W3_SHADOW_CELLS, h = (pWorld->height - 1) * R_W3_SHADOW_CELLS;
+    uint8_t *shadows = ri.MemAlloc((long)(w * h));
+    if (SFileReadFile(file, shadows, w * h, NULL, NULL)) R_W3ShadowCells(shadows, w, h);
     SFileCloseFile(file);
     ri.MemFree(shadows);
-    ri.MemFree(pixels);
+}
 
-    tr.texture[TEX_TERRAIN_SHADOW] = pShadowmap;
+/* The map editor baked new shadow cells (docs/editor.md#shadows): the texture takes them. Cells that are not one per
+ * pathing cell of the drawn map are refused, logged, and the shadows stay as drawn. */
+static bool R_W3UpdateShadows(uint8_t const *cells, uint32_t size) {
+    war3map_t const *map = tr.world;
+    uint32_t const w = map ? (map->width - 1) * R_W3_SHADOW_CELLS : 0;
+    uint32_t const h = map ? (map->height - 1) * R_W3_SHADOW_CELLS : 0;
+    if (!map || size != w * h) {
+        fprintf(stderr, "WC3 renderer: war3map.shd has %u cells, the map drawn %u by %u; shadows stay\n", size, w, h);
+        return false;
+    }
+    R_W3ShadowCells(cells, w, h);
+    return true;
 }
 
 static mapsegment_t *R_BuildMapSegment(war3map_t const *map, uint32_t sx, uint32_t sy) {
@@ -879,6 +887,7 @@ static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size) {
 
 bool _W3M_UpdateMapFile(cstring_t name, void const *data, uint32_t size) {
     if (!strcasecmp(name, "war3map.w3e")) return R_W3UpdateTerrain(data, size);
+    if (!strcasecmp(name, "war3map.shd")) return R_W3UpdateShadows(data, size);
     fprintf(stderr, "WC3 renderer: %s cannot change while its map is drawn; register the map again\n", name);
     return false;
 }

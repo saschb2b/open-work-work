@@ -1916,7 +1916,7 @@ uint32_t SetCinematicScene(jass_t *j) {
             cstring_t model = G_UnitUI((uint32_t)portraitUnitId)->modelFile;
             if (model && *model) {
                 PATHSTR mf;
-                G_NormalizeModelFilename(model, mf, sizeof(mf));
+                W3_ModelFile(model, mf, sizeof(mf));
                 int const model_index = G_RegisterModel(mf);
                 if (model_index > 0 && model_index < MAX_MODELS) {
                     currentplayer->cinematic_portrait = 1;

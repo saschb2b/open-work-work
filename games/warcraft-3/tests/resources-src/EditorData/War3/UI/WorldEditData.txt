@@ -79,6 +79,8 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 17=5
 
 [WorldEditMisc]
+RandomUnitScale=2.25
+RandomBuildingScale=4.5
 SmoothBrushWeightsNormal=0.70,0.30
 SmoothBrushWeightsReverse=1.00,0.10
 
@@ -90,3 +92,10 @@ K=WESTRING_DTYPE_KELP,ReplaceableTextures\WorldEditUI\TestDoodK-R
 
 [DestructibleCategories]
 T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-R
+
+// World Editor's own models: Reign of Chaos's all load (the fixture's models, .mdl as retail names them)
+[WorldEditArt]
+StartLocation=Objects\Test\StartLocation.mdl
+InvalidObject=Objects\Test\InvalidObject.mdl
+InvalidModel=Objects\Test\InvalidModel.mdl
+RandomUnitModel=Objects\Test\RandomObject.mdl

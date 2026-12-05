@@ -94,16 +94,23 @@ bool Ed_PlaceAt(float x, float y) {
     return Ed_Place(LAYER_DOODADS, &d);
 }
 
-/* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
-void Ed_DrawPlacing(struct nk_command_buffer *out) {
+/* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
+ * off the map. The viewport draws its model there (ed_models.c) and an outline. */
+bool Ed_Placing(dooDoodad_t *d) {
     vec3_t hit;
-    struct nk_vec2 p;
-    if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
+    if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
+    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
-    dooDoodad_t const d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
-    if (!Ed_Project(d.pos[0], d.pos[1], d.pos[2], &p)) return;
+    *d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
+    return true;
+}
+
+/* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
+void Ed_DrawPlacing(struct nk_command_buffer *out) {
+    struct nk_vec2 p;
+    dooDoodad_t d;
+    if (!Ed_Placing(&d) || !Ed_Project(d.pos[0], d.pos[1], d.pos[2], &p)) return;
     nk_stroke_rect(out, nk_rect(p.x - ED_PREVIEW, p.y - ED_PREVIEW, 2 * ED_PREVIEW, 2 * ED_PREVIEW), 0, ED_PREVIEW_LINE,
                    ed_preview);
 }

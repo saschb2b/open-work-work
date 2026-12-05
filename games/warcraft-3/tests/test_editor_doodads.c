@@ -337,7 +337,7 @@ static void TD_StepPlace(void) {
         if (TE_Click(TD_S("Bearbeiten-?"))) te.stage++;
         break;
     case 8:
-        T_ASSERT(TE_Marker(LAYER_DOODADS, 5) > 0);
+        T_ASSERT(TE_Shown(LAYER_DOODADS, 5));
         if (TE_Click(TD_S("Rückgängig-?: Doodads hinzufügen-?"))) te.stage++;
         break;
     case 9:

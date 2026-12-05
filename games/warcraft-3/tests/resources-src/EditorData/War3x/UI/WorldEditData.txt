@@ -70,6 +70,8 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 16=0
 
 [WorldEditMisc]
+RandomUnitScale=3.0
+RandomBuildingScale=6.0
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
 
@@ -81,3 +83,11 @@ Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-X
 [DestructibleCategories]
 T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-X
 B=WESTRING_DTYPE_BRIDGE,ReplaceableTextures\WorldEditUI\TestDestB-X
+
+// World Editor's own models: The Frozen Throne's InvalidObject names a model the data lacks, so an id no
+// table lists is a marker
+[WorldEditArt]
+StartLocation=Objects\Test\StartLocation.mdl
+InvalidObject=Objects\Test\Gone.mdl
+InvalidModel=Objects\Test\InvalidModel.mdl
+RandomUnitModel=Objects\Test\RandomObject.mdl
