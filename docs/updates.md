@@ -172,7 +172,8 @@ takes three. Certificates are the system's. The request sends the User-Agent
 The Makefile's `OWW_VERSION` is `X.Y.Z` when `HEAD` is exactly at a tag `vX.Y.Z`, else `dev`; the release workflow
 passes it explicitly. It becomes `BZ_VERSION` in the game executable (a change rebuilds it through
 `build/bin/.version`). `openwarcraft3 -version` prints it and exits; the log's first line and the console's
-greeting show it.
+greeting show it, and the menu library gets it as `mi.version` for the main menu's bottom-right corner, where retail
+prints its build ([main-menu version text](ui-authoring.md#main-menu-version-text)).
 
 ## Testing
 

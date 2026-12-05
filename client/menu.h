@@ -142,6 +142,7 @@ typedef struct {
     
     /* Output */
     void (*Printf)(cstring_t fmt, ...);
+    cstring_t version; /* the executable's OWW_VERSION (BZ_VERSION, docs/releasing.md); the main menu prints it */
 
     /* Sound */
     void (*PlaySound)(uint32_t kit_id);

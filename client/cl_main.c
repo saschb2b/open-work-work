@@ -1482,6 +1482,7 @@ void CL_Init(void) {
         .Online_Leave = CL_OnlineLeave,
         .GetRenderer = CL_UIGetRenderer,
         .Printf = CON_printf,
+        .version = BZ_VERSION,
         .PlaySound = S_PlaySound,
         .PlaySoundByName = S_PlaySoundByName,
         .PlayMusic = CL_MusicPlayMenu,

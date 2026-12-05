@@ -157,6 +157,25 @@ Capture the settled browser with `+menu_multiplayer +screenshot 120 +com_frame_l
 `-vid_hidden 1` for a hidden window, in both ROC and TFT. Very early screenshots capture the glue
 opening animation with the panels still offscreen and cannot verify the final layout.
 
+## Main-Menu Version Text
+
+Retail 1.29.2 prints its build (`1.29.2.9231`) in the bottom-right corner of the main menu, in both RoC and TFT.
+No FDF holds that text: `MainMenu.fdf` (War3x.mpq, War3xLocal.mpq) and `StandardTemplates.fdf` have no version frame;
+the only "Version" frames are the replay dialog's `ReplayNetVersion`/`GameNetVersion`. The game draws it itself, so
+`MainMenu_InitVersionText` (`menu/screens/main_menu.c`) builds it as a native text frame:
+
+| Property | Value | From |
+|---|---|---|
+| Font, size, colour | `StandardTitleTextTemplate`: MasterFont `0.015`, white | `UI_InheritFrom`; the digits are 25 px tall at 1440p in both |
+| Anchor | `BOTTOMRIGHT` of `MainMenuFrame`, offset `-0.01, -0.0007`, right/bottom justified | ink 0.014 from the 4:3 box's right edge, baseline 0.003 above its bottom |
+| Text | `mi.version`, the executable's `BZ_VERSION` ([updates](updates.md#the-version)) | `dev` in a local build |
+
+It hangs on `MainMenuFrame`, so it stays inside the pillarboxed 4:3 box and leaves with the right-hand glue panel.
+Our MasterFont sets digits wider than retail's (`1.29.2.9231` is 190 px against 152 px at 2560x1440), so the text
+starts further left; the right edge and baseline match. To compare against the retail capture, build with
+`OWW_VERSION=1.29.2.9231`. `menu_fdf.main_menu_prints_version_in_bottom_right_corner` covers the frame, and
+retail's captures show it on the main menu only.
+
 ## Console Diagnostics: `uidump` and `click`
 
 Glue screens (libmenu, `games/warcraft-3/menu/menu_uidump.c`) expose two console commands so tests and bug reports name
