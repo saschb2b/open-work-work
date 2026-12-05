@@ -10,6 +10,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
   the log, and a script's invisible effect stays until the map destroys it.
+- **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
+  fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.

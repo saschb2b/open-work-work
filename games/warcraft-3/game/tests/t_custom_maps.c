@@ -142,6 +142,56 @@ TEST(wc3_custom_maps, multiboard_title_reads_back_and_clear_empties_the_board) {
         "endfunction\n"));
 }
 
+/* Warlock 0.99c builds a 31-column board and DotA 6.78c a stats board of 1+(K2O+K3O)*2 = 21 columns and up to 29 rows;
+ * boards stopped at 24 rows and 12 columns, so MultiboardGetItem failed on every cell beyond. Retail documents no
+ * limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns, and JASS goes past it. A resize keeps the cells
+ * both sizes share and starts the new ones shown and empty. */
+TEST(wc3_custom_maps, multiboard_takes_the_sizes_maps_ask_for) {
+    multiboard_t *board;
+    struct gmultiboardcell_s *cell;
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    multiboard mb = null\n"
+        "endglobals\n"
+        "function Set takes integer row, integer col, string value returns nothing\n"
+        "    local multiboarditem mi = MultiboardGetItem(mb, row, col)\n"
+        "    call BJassAssert(mi != null, \"the cell exists\")\n"
+        "    call MultiboardSetItemValue(mi, value)\n"
+        "    call MultiboardReleaseItem(mi)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    set mb = CreateMultiboard()\n"
+        "    call MultiboardSetColumnCount(mb, 31)\n"
+        "    call MultiboardSetRowCount(mb, 29)\n"
+        "    call BJassAssert(MultiboardGetColumnCount(mb) == 31, \"31 columns\")\n"
+        "    call BJassAssert(MultiboardGetRowCount(mb) == 29, \"29 rows\")\n"
+        "    call Set(28, 30, \"last\")\n"
+        "    call Set(2, 3, \"kept\")\n"
+        "    call MultiboardSetColumnCount(mb, 5)\n"
+        "    call MultiboardSetColumnCount(mb, 40)\n"
+        "    call MultiboardSetRowCount(mb, 33)\n"
+        "    call Set(32, 39, \"grown\")\n"
+        "endfunction\n"));
+    board = &level.multiboards[0];
+    T_ASSERT(board->inuse);
+    T_EQ(board->rows, 33u);
+    T_EQ(board->cols, 40u);
+    cell = G_MultiboardCell(board, 2, 3);
+    T_NOT_NULL(cell);
+    if (cell) T_STREQ(cell->value, "kept");
+    cell = G_MultiboardCell(board, 28, 30);
+    T_NOT_NULL(cell);
+    if (cell) {
+        T_STREQ(cell->value, "");
+        T_ASSERT(cell->show_value && cell->show_icon);
+    }
+    cell = G_MultiboardCell(board, 32, 39);
+    T_NOT_NULL(cell);
+    if (cell) T_STREQ(cell->value, "grown");
+    T_NULL(G_MultiboardCell(board, 33, 0));
+    T_NULL(G_MultiboardCell(board, 0, 40));
+}
+
 /* DotA Allstars 6.61c and 6.78c build regions from more than 16 rectangles; the engine refused every rectangle past
  * the 16th, so units entering those parts of the map fired no trigger. Clearing a rectangle and the cell natives
  * (stubs before) take an area out or add one 32x32 cell; a later addition wins over an earlier clear. */

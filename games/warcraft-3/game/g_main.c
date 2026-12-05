@@ -1130,6 +1130,7 @@ static void G_ShutdownGame(void) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_FowShutdown();
     G_BlightShutdown();
     G_FreeModels();
