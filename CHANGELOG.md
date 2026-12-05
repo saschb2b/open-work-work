@@ -109,6 +109,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
   neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
   A map you only open and save keeps its old preview exactly.
+- **The map editor edits a map's properties.** The new Scenario menu opens World Editor's Map Properties dialog on
+  its description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author,
+  texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK
+  makes it one change that Undo takes back. The texts go into the map's string file as World Editor keeps them, so
+  a saved map shows them in the game.
 
 ## 0.2.0 (2026-12-02)
 

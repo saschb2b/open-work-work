@@ -31,6 +31,8 @@ ButtonSize_Large=31
 [WorldEditColors]
 // alpha, red, green, blue
 SelectedButtonOverlay=112,200,40,10
+MapSizeDlg_BorderOverlay=100,10,20,40
+MapSizeDlg_CameraBounds=255,200,0,10
 
 // The base tilesets in an order of their own, Northrend first; a //#LINENOBETA mark and a row commented out lie
 // between the rows, as in the retail file. No table has a tile of Z: Modify Tileset does not take it (logged).
@@ -92,6 +94,29 @@ K=WESTRING_DTYPE_KELP,ReplaceableTextures\WorldEditUI\TestDoodK-R
 
 [DestructibleCategories]
 T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-R
+
+// Map Properties (ed_props.c): loading and prologue screens, map sizes, each tileset's sound environment and the Size
+// page's colours, none as retail has them. The Frozen Throne's rows follow a //#LINENOBETA mark, as in the retail file.
+[LoadingScreens]
+NumScreens=3
+00=0,WESTRING_LOADINGSCREEN_TUTORIAL01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestTutorial-R.mdl
+01=0,WESTRING_LOADINGSCREEN_HUMAN01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestHuman-R.mdl
+//#LINENOBETA
+02=1,WESTRING_LOADINGSCREEN_NIGHTELFX01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestNightElf-R.mdl
+
+[PrologueScreens]
+NumScreens=1
+00=0,WESTRING_UNKNOWN,0,UI\Glues\Loading\TestPrologue-R.mdl
+
+[MapSizes]
+NumSizes=3
+Size00=20,WESTRING_MAPSIZE_TINY
+Size01=600,WESTRING_MAPSIZE_MEDIUM
+Size02=999999,WESTRING_MAPSIZE_LEGENDARY
+
+[SoundEnvironment]
+L=Dungeon
+N=Default
 
 // The start location's icon, not retail's.
 [WorldEditArt]
