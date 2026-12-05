@@ -3,6 +3,8 @@
 
 #include "jlex.h"
 
+#define JASS_DELIMITERS ",;()[]+-/*=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
+
 KNOWN_AS(token, token_t);
 
 typedef enum {
@@ -38,6 +40,7 @@ enum {
 };
 
 struct token {
+    uint32_t line; /* the script line the token stands on, from 1 (jass_check reports errors there) */
     string_t primary;
     string_t secondary;
     TOKENTYPE type;
@@ -50,6 +53,10 @@ struct token {
     token_t *elseblock;
     token_t *index;
 };
+
+/* The last parse that failed: a jassCheckCode_t naming World Editor's error, and the line it stands on. */
+typedef struct { uint32_t code, line; } jassParseError_t;
+extern jassParseError_t jass_parse_error;
 
 token_t *JASS_ParseTokens(wordExtractor_t *p);
 void JASS_FreeTokens(token_t *tokens);

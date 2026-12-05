@@ -71,6 +71,50 @@ typedef struct {
     jassFunctionTrace_t FunctionTrace;
 } jassHost_t;
 
+/* jass_check (jcheck.c): a script checked as World Editor checks it before it saves, against the declarations of the
+ * scripts before it (common.j, Blizzard.j), without running it. Each code is one of World Editor's compile errors, its
+ * text WESTRING_SCRIPTERR_<name> in UI\WorldEditGameStrings.txt; the map editor's ScriptErrorDialog shows them and
+ * maptool -script checks the retail maps with it (docs/editor.md#script). */
+typedef enum {
+    JASS_ERR_SYNTAX,        /* SYNTAX: no other code fits, such as a top-level line that is no declaration */
+    JASS_ERR_EXP_THEN,      /* EXP_THEN */
+    JASS_ERR_EXP_ENDIF,     /* EXP_ENDIF: the function or the script ends inside an if */
+    JASS_ERR_EXP_ENDLOOP,   /* EXP_ENDLOOP */
+    JASS_ERR_EXP_EXTENDS,   /* EXP_EXTENDS: a type without its parent */
+    JASS_ERR_EXP_FUNCTION,  /* EXP_FUNCTION: constant before something other than native or function */
+    JASS_ERR_EXP_STATEMENT, /* EXP_STATEMENT: a line in a function that is no statement */
+    JASS_ERR_EXP_VAR_NAME,  /* EXP_VAR_NAME: a declaration or set without its variable's name */
+    JASS_ERR_EXP_FUNC_NAME, /* EXP_FUNC_NAME: a function or native without its name */
+    JASS_ERR_EXP_TYPE,      /* EXP_TYPE: a type no declaration names */
+    JASS_ERR_UNDECLARED,    /* UNDECLARED_IDENTIFIER: a name used before (or without) its declaration */
+    JASS_ERR_REDEFINITION,  /* REDEFINITION: a type, global or function declared twice */
+    JASS_ERR_ARG_COUNT,     /* ARG_COUNT: a call with more or fewer arguments than the function takes */
+    JASS_ERR_UNKNOWN,       /* UNKNOWN: the check could not run (out of memory); never a pass */
+    JASS_ERR_COUNT
+} jassCheckCode_t;
+
+#define JASS_CHECK_NAME 64 // bytes; the name an error is about, cut to this for the log and maptool's report
+
+/* One error: its code, which of the checked scripts and which line of it (from 1), and the name it is about. */
+typedef struct {
+    jassCheckCode_t code;
+    uint32_t source, line;
+    char name[JASS_CHECK_NAME];
+} jassCheckError_t;
+
+/* A script as bytes, not necessarily terminated. */
+typedef struct {
+    cstring_t text;
+    uint32_t size;
+} jassSource_t;
+
+/* Checks every source in order, each against the declarations of those before it and its own up to that point, and
+ * keeps the first max errors; returns how many it found. A source that does not parse stops at its first error and
+ * declares nothing. Needs jass_sethost's MemAlloc and MemFree; not thread-safe (the parser keeps static state). */
+uint32_t jass_check(jassSource_t const *sources, uint32_t count, jassCheckError_t *errors, uint32_t max);
+/* A code's World Editor name, the part after WESTRING_SCRIPTERR_ ("EXP_THEN"); NULL past JASS_ERR_COUNT. */
+cstring_t jass_checkname(jassCheckCode_t code);
+
 /* VM lifecycle */
 void   jass_sethost(jassHost_t const *host);
 jass_t *jass_newstate(void);
