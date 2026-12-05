@@ -139,7 +139,8 @@ before `RenderFrame` installs the scene clock; reading the renderer's previous v
 the last map frame on return to the menu. Backgrounds without a `Birth` sequence use the same clocked `Stand` path.
 `UI_GotoGluePanel(GLUEDEST, exited, changed)` accepts `{panel, tab, page}`. `tab` selects an authored left-panel pose;
 `page` distinguishes content pages that share that pose (Options Gameplay, Video, and Sound). Each `GLUELAYER` retains
-its own current/target destination, phase, and start time. The right layer uses only the panel family. RoC and TFT share
+its own current/target destination, phase, and start time. The right layer uses the panel family unless the tab is
+flagged `right` (see below). RoC and TFT share
 1000 ms named entry intervals and 666–667 ms exit intervals; the controller rounds exit duration to 667 ms.
 
 `menu_main.c: UI_RequestScreen` owns every screen/subpanel command. Loading and initializing an inactive screen prepares
@@ -182,7 +183,12 @@ anchors would mask the problem. Mirroring now applies to tiled and untiled backg
 UV width. This fixes both LAN button surrounds and the Options popup surrounds. Temporary diagnostics also confirmed the
 outgoing screen was explicitly filtered during MainMenu Death by `583f1674`; removing that gate restores moving contents.
 
-The right layer uses the panel's Birth/Stand/Death family. The left uses its selected tab's explicit enter/stand/leave
+The right layer uses the panel's Birth/Stand/Death family, except on a `glueTab_t` flagged `right`: SinglePlayer tab 1
+(Custom Game) plays `SinglePlayerSkirmish Morph`/`Stand`/`Morph Alternate` on both layers. Retail 1.29.2 captures show
+the right panel's short-chain skirmish frame behind `MapInfoPane`; drawing the base SinglePlayer pose there left the
+map information off its panel (issue #42). TopRightPanel node 8 follows the same curve during that morph as during
+MultiplayerPreGameChat Birth/Death, so the right layer reuses `motion_chatnav`; `mdxtool --dump-all` prints each
+node's translation and scale tracks per sequence for this kind of comparison. The left uses its selected tab's explicit enter/stand/leave
 sequences during full-screen transitions as well as tab changes. Options therefore enters with `Options Morph`, rests at
 `Options Stand Alternate`, and leaves with `Options Morph Alternate`; its base Birth does not animate the alternate left
 panel. SinglePlayerSkirmish has a Morph family, whereas BattlenetCustomCreate uses Birth/Stand/Death. MultiplayerSubmenu

@@ -671,3 +671,26 @@ TEST(mdx_ui, held_item_skin_reaches_model_draw_and_clears) {
     MDLX_DrawSpriteInstance(&sprite, COLOR32_WHITE);
     T_NULL(drawn_skin);
 }
+
+/* Project the frame edge of an MDX camera: the point at half the vertical field of view must land on NDC y = +-1. */
+static vec3_t mdx_camera_edge(float fov, float aspect, float vertical, float horizontal) {
+    mdxCamera_t camera = { .fieldOfView = fov, .nearClip = 1, .farClip = 1000, .targetPivot = { 100, 0, 0 } };
+    mdxModel_t mdx = { .cameras = &camera };
+    mat4_t proj, light;
+    T_ASSERT(MDLX_ExtractCamera(&MAKE(mdxCameraView_t, .model = &mdx, .aspect = aspect, .output = &proj, .light = &light)));
+    return Matrix4_multiply_vector3(&proj, &(vec3_t){ 100, 100 * tanf(horizontal), 100 * tanf(vertical) });
+}
+
+/* Issue #41: retail 1.29.2 frames TFT's MainMenu3D_exp (FieldOfView 1.0466) about 7% tighter than a tangent-space
+ * 4:3 diagonal did, which left the waves uncovering the bottom edge; RoC's MainMenu3d (0.5403) matched both. Only
+ * vertical = FieldOfView * 3/5, the 4:3 height/diagonal share of the angle, fits both captures. */
+TEST(mdx_ui, model_camera_vertical_fov_is_three_fifths_of_authored_fov) {
+    float const fovs[] = { 1.0465600f, 0.5403020f };
+    FOR_LOOP(i, 2) {
+        float half = fovs[i] * 0.3f;
+        T_FEQ(fabsf(mdx_camera_edge(fovs[i], 4.0f / 3.0f, half, 0).y), 1.0f, 0.001f);
+        /* Wider windows keep the vertical framing and show more to the sides. */
+        T_FEQ(fabsf(mdx_camera_edge(fovs[i], 16.0f / 9.0f, half, 0).y), 1.0f, 0.001f);
+        T_FEQ(fabsf(mdx_camera_edge(fovs[i], 16.0f / 9.0f, 0, atanf(tanf(half) * 16.0f / 9.0f)).x), 1.0f, 0.001f);
+    }
+}
