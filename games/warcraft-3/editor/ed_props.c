@@ -69,7 +69,7 @@ static struct {
 } const ed_mp_files[ED_PROPS_FILES] = {
     { "war3map.w3i", W3F_W3I, sizeof(w3iFile_t) },
     { "war3map.wts", W3F_WTS, sizeof(wtsFile_t) },
-    { "war3map.j", W3F_J, sizeof(blobFile_t) },
+    [ED_PROPS_J] = { "war3map.j", W3F_J, sizeof(blobFile_t) },
     { "war3mapUnits.doo", W3F_UNITS, sizeof(unitsFile_t) },
 };
 
@@ -128,6 +128,7 @@ void Ed_PropsApply(struct edProps const *p, bool forward) {
         else fprintf(stderr, "editor: %s as %s wrote it does not read: %s\n", ed_mp_files[f].name, Ed_Text(p->name), err);
     }
     if (p->name == S_SCENARIOPROPS) Ed_UnitOpen(), ed.sel.index = -1;
+    if (!IS_ARRAY_EMPTY(p->file[ED_PROPS_J][forward].bytes)) Ed_ScriptReload();
 }
 
 void Ed_PropsFree(struct edProps *p) {
@@ -216,6 +217,9 @@ bool Ed_WorkOK(edCopies_t *w, edString_t name) {
     Ed_WorkClose(w);
     Ed_Push(&(edCmd_t){ .kind = CMD_PROPS, .rec.props = p });
     if (name == S_SCENARIOPROPS) Ed_UnitOpen(), ed.sel.index = -1;
+    /* The script window shows the rewritten war3map.j: without it, its old text read as typing put the old script back
+     * as an edit of its own (ed_script.c's Ed_ScriptSync). */
+    if (!IS_ARRAY_EMPTY(p->file[ED_PROPS_J][1].bytes)) Ed_ScriptReload();
     return true;
 }
 

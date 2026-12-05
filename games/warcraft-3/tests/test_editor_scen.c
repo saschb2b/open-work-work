@@ -369,27 +369,36 @@ TEST(editor, scenario_cancel_and_unchanged_ok_make_no_edit) {
     Cvar_Set("fs_expansion", "0");
 }
 
+/* A copy of the document's war3map.j, NUL-terminated for strstr; NULL without one. The caller frees it. */
+static char *TS_ScriptText(void) {
+    blobFile_t const *j = TS_Script();
+    char *s = j ? calloc(1, ARRAY_COUNT(j->bytes) + 1) : NULL;
+    if (s) memcpy(s, j->bytes, ARRAY_COUNT(j->bytes));
+    return s;
+}
+
 /* On a map whose war3map.j World Editor wrote, OK rewrites its World Editor parts in the same edit: player 3 set to
  * None goes from the map, its start location with it, and from config's, the player functions' and the teams' lines;
- * main's environment lines are the edition's data's. Undo puts the script back byte for byte. */
+ * main's environment lines are the edition's data's. The script window, open the while, shows the rewritten script:
+ * typing in it after OK keeps the rewrite (a window still holding the old text would put it back). Undo of the typing
+ * and of the edit puts the script back byte for byte. */
 static void TS_StepScript(void) {
-    blobFile_t const *j = TS_Script();
+    char *s = NULL;
     switch (te.stage) {
     case 0:
-        if (!ed.doc.open || !j || !TS_Keep()) break;
+        if (!ed.doc.open || !TS_Script() || !TS_Keep()) break;
         T_ASSERT(strstr((char const *)ts_script, "call SetPlayers( 3 )") != NULL);
-        if (TE_Click(TS_T("Szenario-#"))) te.stage++;
+        TE_Key(SDLK_F4, 0), te.stage++; /* the script window */
         break;
-    case 1: if (TE_Click(TS_T("Spieler-Eigenschaften-# ..."))) te.stage++; break;
-    case 2: if (TE_Find(TS_T("Spieler-Name-#")) && TE_Click(TS_T("Computer-#"))) te.stage++; break;
-    case 3: if (TE_Click(TS_T("Nichts-#"))) te.stage++; break; /* the popup's last entry */
-    case 4: if (!TS_Player(ed_sc.work.w3i, 2) && TE_Click(TS_T("OK-#"))) te.stage++; break;
-    case 5: {
+    case 1: if (TE_Drawn("endfunction") && TE_Click(TS_T("Szenario-#"))) te.stage++; break;
+    case 2: if (TE_Click(TS_T("Spieler-Eigenschaften-# ..."))) te.stage++; break;
+    case 3: if (TE_Find(TS_T("Spieler-Name-#")) && TE_Click(TS_T("Computer-#"))) te.stage++; break;
+    case 4: if (TE_Click(TS_T("Nichts-#"))) te.stage++; break; /* the popup's last entry */
+    case 5: if (!TS_Player(ed_sc.work.w3i, 2) && TE_Click(TS_T("OK-#"))) te.stage++; break;
+    case 6:
         if (ed.dialog != DLG_NONE) break;
-        T_ASSERT(ed.doc.count == 1 && ARRAY_COUNT(ed.doc.w3i->playerList) == 2 && j);
-        char *s = j ? calloc(1, ARRAY_COUNT(j->bytes) + 1) : NULL;
+        T_ASSERT(ed.doc.count == 1 && ARRAY_COUNT(ed.doc.w3i->playerList) == 2 && (s = TS_ScriptText()));
         if (s) {
-            memcpy(s, j->bytes, ARRAY_COUNT(j->bytes));
             T_ASSERT(strstr(s, "call SetPlayers( 2 )") && !strstr(s, "call DefineStartLocation( 2,"));
             T_ASSERT(!strstr(s, "SetPlayerController( Player(2)") && !strstr(s, "SetPlayerTeam( Player(2)"));
             T_ASSERT(strstr(s, "call SetPlayerTechMaxAllowed( Player(1), 'hfoo', 0 )"));
@@ -397,14 +406,21 @@ static void TS_StepScript(void) {
             T_ASSERT(strstr(s, TS_T("DNCLordaeronTerrain-#.mdl")) && strstr(s, TS_T("\"LordaeronSummerDay-#\"")));
             T_ASSERT(strstr(s, "call BJassAssert(GetPlayerTechMaxAllowed(Player(2), 'hfoo') == 0")); /* not WE's */
         }
-        free(s);
         T_ASSERT(!strstr(ed.status, TS_T("Eigener Skript-Code-#")));
-        Ed_Undo();
+        if (TE_Click("endfunction")) te.stage++; /* the caret into the window's text */
+        break;
+    case 7: TE_Key(SDLK_END, 0), te.stage++; break;
+    case 8: TE_Type(" //x"), te.stage++; break;
+    case 9:
+        if (ed.doc.count != 2) break;
+        T_ASSERT(Ed_UndoCmd()->kind == CMD_SCRIPT && (s = TS_ScriptText()));
+        T_ASSERT(s && strstr(s, " //x") && strstr(s, "call SetPlayers( 2 )")); /* the typing, and the rewrite stays */
+        Ed_Undo(), Ed_Undo();
         T_ASSERT(TS_Kept());
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
-    }
+    free(s);
 }
 
 TEST(editor, scenario_ok_rewrites_world_editor_script_parts) {
@@ -413,7 +429,7 @@ TEST(editor, scenario_ok_rewrites_world_editor_script_parts) {
         Cvar_Set("fs_expansion", ts_editions[e].expansion);
         ts_ed = e;
         TE_Run(TS_SCENARIO);
-        T_EQ(te.stage, 6u);
+        T_EQ(te.stage, 10u);
     }
     free(ts_script), ts_script = NULL;
     Cvar_Set("fs_expansion", "0");

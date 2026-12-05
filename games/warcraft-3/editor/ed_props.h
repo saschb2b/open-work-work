@@ -14,6 +14,7 @@
 #include "common/stb_slk.h"
 
 #define ED_PROPS_FILES 4 // the files CMD_PROPS holds: war3map.w3i, war3map.wts, war3map.j and war3mapUnits.doo
+#define ED_PROPS_J 2     // war3map.j's index of them: a change of it reloads the script window (ed_script.c)
 #define ED_MAX_SCREENS 128  // [LoadingScreens] rows read: 1.29.2 has 98; one past this many is logged, left out
 #define ED_MAX_CHOICES 48   // rows read of [MapSizes], [PrologueScreens], [SoundEnvironment], Weather.slk and
                             // EnvironmentSounds.slk, and imported models listed: 1.29.2's longest is Weather.slk's 21

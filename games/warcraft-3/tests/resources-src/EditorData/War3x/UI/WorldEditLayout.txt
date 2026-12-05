@@ -83,6 +83,22 @@ NewTypeMenu_Pos=83,29
 NewTypeMenu_Size=177,21
 SwapCheck_Pos=83,57
 
+[ScriptErrorDialog]
+Dlg_Size=420,389
+Border=7
+BottomH=31
+NameLabel_Pos=7,7
+NameLabel_Size=406,15
+InfoLabel_Pos=7,27
+InfoLabel_Size=406,15
+List_Pos=7,44
+ListH=126
+// Relative to bottom left
+LineLabel_Pos=7,23
+LineLabel_Size=33,15
+LineText_Pos=40,24
+LineText_Size=54,15
+
 // Map Properties (ed_props.c): its sections as retail's with every number moved by 4, so a test passes only
 // when the dialog reads this file; MP_Options' heights and MP_Size's image and arrows have numbers of their own.
 [MapPropsDialog]
