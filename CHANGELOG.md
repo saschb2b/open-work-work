@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor edits the map's script and checks it before saving.** Module > Trigger Editor (F4) shows the
+  map's JASS with line numbers; Validate Map Triggers, Save and Test Map check it against your Warcraft III's
+  `common.j` and `Blizzard.j`, list each error at its line in World Editor's Script Errors dialog, and save nothing
+  until it compiles.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
