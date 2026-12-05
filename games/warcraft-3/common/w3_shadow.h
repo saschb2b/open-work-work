@@ -69,6 +69,10 @@ bool W3_ShadowsFit(w3eFile_t const *w3e, uint32_t bytes);
 /* The cells whose shadows a change inside changed (to the heights or a caster) can alter: changed and the cells along
  * the sun from it as far as the highest ground, cliff or doodad model over the lowest ground casts. */
 w3CellRect_t W3_ShadowsOver(w3Shadows_t const *in, w3CellRect_t changed);
+/* The cells whose shadows a change to the vertices x, y, w by h can alter: the tiles whose ground or cliff model those
+ * vertices decide (a tile's cliff type is looked for around it, a ramp's model reaches a tile past its own) and the
+ * cells along the sun from them (W3_ShadowsOver). */
+w3CellRect_t W3_VertexShadows(w3Shadows_t const *in, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
 /* The cells under a placed doodad's model, or false when it casts no shadow. */
 bool W3_CasterCells(w3Shadows_t const *in, dooDoodad_t const *doodad, w3CellRect_t *out);
 /* Rebake cells inside rect (one byte per pathing cell, row 0 at the south) from the terrain and the casters. False,

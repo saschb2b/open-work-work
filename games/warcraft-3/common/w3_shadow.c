@@ -385,6 +385,15 @@ w3CellRect_t W3_ShadowsOver(w3Shadows_t const *in, w3CellRect_t changed) {
                            changed.w + reach[0], changed.h + reach[1] };
 }
 
+w3CellRect_t W3_VertexShadows(w3Shadows_t const *in, uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    /* Tiles x - 1 to x + w - 1 have a changed corner; W3S_CliffType looks W3S_CLIFF_SEARCH vertices around a tile and
+     * a ramp's model reaches a tile toward its low side, W3S_CLIFF_REACH covers both. */
+    int32_t const m = W3S_CLIFF_SEARCH + W3S_CLIFF_REACH;
+    w3CellRect_t const tiles = { (int32_t)x - m, (int32_t)y - m, (int32_t)w + 2 * m, (int32_t)h + 2 * m };
+    return W3_ShadowsOver(in, (w3CellRect_t){ tiles.x * W3_PATH_SCALE, tiles.y * W3_PATH_SCALE,
+                                              tiles.w * W3_PATH_SCALE, tiles.h * W3_PATH_SCALE });
+}
+
 bool W3_BuildShadows(w3Shadows_t const *in, uint8_t *cells, w3CellRect_t r) {
     w3sHeights_t hs;
     int32_t reach[2];

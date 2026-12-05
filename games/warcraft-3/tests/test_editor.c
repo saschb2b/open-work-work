@@ -808,6 +808,18 @@ bool TE_RendererHasDoc(void) {
 /* A war3map.wpm cell of the open map. */
 uint8_t TE_Cell(uint32_t x, uint32_t y) { return ed.doc.wpm->cells[y * ed.doc.wpm->width + x]; }
 
+/* One Raise tick with the smallest round brush at x, y, as one stroke. */
+edCmd_t const *TE_Stroke(float x, float y) {
+    ed.brush.tool = BRUSH_RAISE, ed.brush.shape = 0, ed.brush.size = 0;
+    T_EQ(ed.pal[PAL_SIZE_CIRCLE].rows[0].value, 1u);
+    T_ASSERT(Ed_BrushBegin(x, y));
+    ed.drag = DRAG_BRUSH; /* as the viewport sets it on the press */
+    Ed_EndDrag();
+    edCmd_t const *cmd = Ed_UndoCmd();
+    T_ASSERT(cmd && cmd->kind == CMD_TERRAIN);
+    return cmd;
+}
+
 /* The toolbar has World Editor's icons from its archives, loaded before the terrain palette's; the Edit menu names the edit Undo would take back and
  * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
  * menu item's action. */

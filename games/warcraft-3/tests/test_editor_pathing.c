@@ -33,18 +33,6 @@ static uint8_t *TP_Copy(void) {
 
 static bool TP_Same(uint8_t const *copy) { return copy && !memcmp(copy, ed.doc.wpm->cells, TP_SIDE * TP_SIDE); }
 
-/* One Raise tick with the smallest round brush at x, y, as one stroke. */
-static edCmd_t const *TP_Stroke(float x, float y) {
-    ed.brush.tool = BRUSH_RAISE, ed.brush.shape = 0, ed.brush.size = 0;
-    T_EQ(ed.pal[PAL_SIZE_CIRCLE].rows[0].value, 1u);
-    T_ASSERT(Ed_BrushBegin(x, y));
-    ed.drag = DRAG_BRUSH; /* as the viewport sets it on the press */
-    Ed_EndDrag();
-    edCmd_t const *cmd = Ed_UndoCmd();
-    T_ASSERT(cmd && cmd->kind == CMD_TERRAIN);
-    return cmd;
-}
-
 /* The pathing map opens as it is; true when its pathing follows the edits. */
 static bool TP_Open(editorExport_t const *ex) {
     T_ASSERT(ex->Init(TE_PATHING));
@@ -65,7 +53,7 @@ TEST(editor, a_stroke_rebuilds_the_pathing_around_it) {
         ex.Shutdown();
         return;
     }
-    edCmd_t const *cmd = TP_Stroke(128, 128); /* vertex (5, 5), lifted 16 out of water 60 deep */
+    edCmd_t const *cmd = TE_Stroke(128, 128); /* vertex (5, 5), lifted 16 out of water 60 deep */
     T_ASSERT(cmd && cmd->path.count == 1);
     if (cmd) T_ASSERT(cmd->path.at[0].x == 16 && cmd->path.at[0].y == 16 && cmd->path.at[0].w == 8);
     T_EQ(TP_Rebuilt(16, 16, 23, 23), 64u);
@@ -175,9 +163,9 @@ TEST(editor, pathing_follows_the_edition) {
         T_EQ(ed.doc.pathing.water, editions[i].water);
         T_ASSERT(!ed.doc.pathing.impassable);
         T_ASSERT(ed.doc.pathing.tiles[0] == 0 && ed.doc.pathing.tiles[1] == editions[i].grass);
-        TP_Stroke(-128, -256); /* vertex (3, 2), on Lgrs */
+        TE_Stroke(-128, -256); /* vertex (3, 2), on Lgrs */
         T_EQ(TE_Cell(12, 8), WC3_PATH_UNSWIMMABLE | editions[i].grass);
-        TP_Stroke(128, 128);
+        TE_Stroke(128, 128);
         T_EQ(TE_Cell(22, 20), editions[i].water_cell);
         T_EQ(TE_Cell(22, 22), 0); /* the bridge clears in both */
         ex.Shutdown();
@@ -199,7 +187,7 @@ TEST(editor, pathing_that_does_not_fit_stays_as_read) {
     T_ASSERT(ed.doc.wpm->width == 8 && ed.doc.wpm->height == 8);
     uint8_t cells[64];
     memcpy(cells, ed.doc.wpm->cells, sizeof(cells));
-    edCmd_t const *cmd = TP_Stroke(0, 0);
+    edCmd_t const *cmd = TE_Stroke(0, 0);
     T_ASSERT(cmd && !cmd->path.count && !cmd->path.cells);
     float const from[2] = { Ed_Pos(LAYER_DOODADS, 1)[0], Ed_Pos(LAYER_DOODADS, 1)[1] }, to[2] = { 0, 0 };
     Ed_Move(LAYER_DOODADS, 1, from, to);

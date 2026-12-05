@@ -10,7 +10,7 @@
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
  *   ed_terrain.c the height, texture and cliff brushes on war3map.w3e, a stroke as one edit, the brush's marks
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
- *   ed_path.c    war3map.wpm follows the edits: the cells an edit touches rebuilt from the game's tables
+ *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
@@ -20,7 +20,7 @@
 
 #include "client/editor.h"
 #include "games/warcraft-3/common/w3_mapdoc.h"
-#include "games/warcraft-3/common/w3_pathing.h"
+#include "games/warcraft-3/common/w3_shadow.h"
 #include "ed_nuklear.h"
 #include "ed_tileset.h"
 
@@ -180,9 +180,9 @@ typedef struct {
     edTileset_t *sets;
 } edTerrainCmd_t;
 
-/* The war3map.wpm cells an edit rebuilt (ed_path.c): every rectangle's cells before, then every one's after. A doodad's
- * move rebuilds where it stood and where it stands, a delete where it stood, a terrain stroke around its vertices. The
- * command owns the cells. */
+/* The war3map.wpm or war3map.shd cells an edit rebuilt (ed_path.c): every rectangle's cells before, then every one's
+ * after. A doodad's move rebuilds where it stood and where it stands, a delete where it stood, a terrain stroke around
+ * its vertices; the shadows also the cells along the sun from there. The command owns the cells. */
 typedef struct {
     w3CellRect_t at[2];
     uint32_t count;
@@ -197,7 +197,7 @@ typedef struct {
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
     union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; } rec; /* CMD_DELETE, CMD_TERRAIN */
-    edPathCmd_t path;
+    edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
 
 /* The open map. orig is the archive as last read or written: a save with no file changed writes it back as it was. */
@@ -214,6 +214,8 @@ typedef struct {
     w3rFile_t const *w3r;
     w3Pathing_t pathing;     /* what war3map.wpm is rebuilt from (ed_path.c); repath: it follows the edits */
     bool repath;
+    w3Shadows_t shadows;     /* what war3map.shd is baked from (ed_path.c); shd: its cells, NULL when kept as read */
+    blobFile_t *shd;
     bool open;
     uint32_t unnamed;        /* archive files no name reaches: a repacked save would lose them */
     edCmd_t history[ED_MAX_HISTORY];
