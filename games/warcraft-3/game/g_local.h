@@ -59,6 +59,7 @@
 #define REGION_HANDLE_ID_BASE 0x10000000u
 #define REGION_EVENT_HANDLE_ID_BASE 0x20000000u
 #define MAX_INVENTORY 6
+#define MAX_ITEM_ABILITIES 4 // abilities; UnitMetaData.slk iabi maxVal: World Editor 1.29.2 lists at most 4 per item
 #define ITEM_PICKUP_RANGE 150.0f /* world units; classic contextual-pickup reach */
 #ifdef WC3_DEBUG_TIMERDIALOG
 #define WC3_TIMERDIALOG_LOG(...) fprintf(stderr, "WC3_TIMERDIALOG " __VA_ARGS__)
@@ -2134,6 +2135,7 @@ typedef struct {
     int32_t pending_use_slot;
     edict_t *soul_target; /* pending AIso target or target bound to filled Asou item */
     uint32_t soul_target_spawn_time;
+    uint32_t phoenix_fire_next_ms[MAX_ITEM_ABILITIES]; /* Apxf next shot of each abilList entry, by position; ms */
 } item_t;
 
 /* Destructable-owned pathing, health, animation and authored object metadata. */

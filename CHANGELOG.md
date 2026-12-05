@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
+  could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
+  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
 - **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
   lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
   1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
