@@ -1892,6 +1892,66 @@ TEST(renderer_game, minimap_solid_team_colours_share_the_white_batch) {
     tr = saved;
 }
 
+/* The minimap's own war3mapMap draws: blended R_DrawImage calls are counted apart from opaque batches. */
+static uint32_t test_minimap_blended, test_minimap_opaque;
+static texture_t const *test_minimap_texture;
+static vertex_t test_minimap_quad[6];
+void R_DrawImage(texture_t const *texture, rect_t const *screen, rect_t const *uv, color32_t color) {
+    (void)texture; (void)screen; (void)uv; (void)color;
+    test_minimap_blended++;
+}
+void R_DrawImageBatchEx(drawImageBatchParams_t const *params) {
+    if (!params->opaque) { test_minimap_blended++; return; }
+    test_minimap_opaque++;
+    test_minimap_texture = params->texture;
+    T_EQ(params->vertexCount, 6u);
+    memcpy(test_minimap_quad, params->vertices, sizeof(test_minimap_quad));
+}
+/* The live minimap's overlays draw after the texture; this headless unit has no GL draw path for them. */
+void R_DrawImageEx(drawImage_t const *draw) { (void)draw; test_minimap_blended++; }
+void R_DrawMinimapCameraRect(rect_t const *screen) { (void)screen; }
+void R_DrawMinimapBorder(rect_t const *screen, color32_t color) { (void)screen; (void)color; }
+uint32_t R_GetMinimapFogOfWarTexture(void) { return 0; }
+bool R_WorldToMinimap(vec2_t const *world, vec2_t *out) { (void)world; (void)out; return false; }
+static int test_preview_read(cstring_t path, void **buffer) {
+    static char const blp[] = "BLP1";
+    if (!strstr(path, "war3mapMap.blp")) { *buffer = NULL; return -1; }
+    *buffer = malloc(sizeof(blp));
+    memcpy(*buffer, blp, sizeof(blp));
+    return (int)sizeof(blp);
+}
+static void test_preview_free(void *buffer) { free(buffer); }
+
+/* (2)BootyBay's war3mapMap.blp declares alphaBits 0 but stores ~1 in its letterbox's fourth band. Retail 1.29.2's
+ * map previews (Custom Game, LAN, map browser, loading screen) and in-game minimap draw it opaque: black bars fill the
+ * frame. Blended, the panel showed through above and below the map strip. */
+TEST(renderer_game, minimap_draws_war3mapmap_opaque_in_preview_and_game) {
+    struct render_globals saved = tr;
+    __typeof__(ri.FS_ReadFile) read = ri.FS_ReadFile;
+    __typeof__(ri.FS_FreeFile) release = ri.FS_FreeFile;
+    static texture_t image = { .texid = 91, .width = 256, .height = 256 };
+    rect_t const frame = { 0.3f, 0.1f, 0.13125f, 0.13125f };
+    ri.FS_ReadFile = test_preview_read; ri.FS_FreeFile = test_preview_free;
+    R_TestSetTextureLoadResult(&image);
+    test_minimap_blended = test_minimap_opaque = 0;
+    R_DrawMinimap(&frame, "Maps\\PreviewOpaque.w3m");
+    T_EQ(test_minimap_opaque, 1u); T_EQ(test_minimap_blended, 0u);
+    T_ASSERT(test_minimap_texture == &image);
+    T_FEQ(test_minimap_quad[0].position.x, frame.x, 0.0001f);
+    T_FEQ(test_minimap_quad[0].position.y, frame.y, 0.0001f);
+    T_EQ(test_minimap_quad[0].color.a, 255);
+
+    /* The live minimap draws the same authored texture under its fog and markers. */
+    tr.world = NULL; tr.minimap = &image; tr.viewDef.entities = NULL; tr.viewDef.num_entities = 0;
+    test_minimap_opaque = 0; test_minimap_texture = NULL;
+    R_DrawMinimap(&frame, NULL);
+    T_EQ(test_minimap_opaque, 1u);
+    T_ASSERT(test_minimap_texture == &image);
+    R_TestSetTextureLoadResult(NULL);
+    ri.FS_ReadFile = read; ri.FS_FreeFile = release;
+    tr = saved;
+}
+
 /* An attached effect finds its parent by entity number through a per-scene index: first match wins as
  * the scan did, a moved or added entity is found after a rebuild, and a miss stays a miss. */
 TEST(renderer_game, attachment_parents_resolve_through_the_scene_number_index) {

@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Map previews fill their frame.** The bars above and below a wide map's preview are black, as in Warcraft III
+  1.29.2, instead of showing the panel through them, and on Custom Game the preview sits where 1.29.2 puts it. The
+  LAN screens, the loading screen and the minimap in game show the black bars too.
 - **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
   Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
   stretching to the edges of the screen. The game itself still uses the whole width.

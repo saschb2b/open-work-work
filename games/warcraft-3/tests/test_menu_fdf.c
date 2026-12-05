@@ -5198,7 +5198,8 @@ TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     UI_SetSize(root, 0.234375f, 0.2875f);
     UI_LayoutMapInfoPane(root);
     T_FEQ(preview->Width, authored, 0.0001f);
-    T_FEQ(-preview->Points.y[FPP_MIN].offset, 0.03125f, 0.0001f);
+    /* Measured on retail's Custom Game capture from (2)BootyBay's war3map.mmp gold mines: 0.03125 drew it 3.5 px high. */
+    T_FEQ(-preview->Points.y[FPP_MIN].offset, 0.0327f, 0.0001f);
     T_FEQ(-label->Points.y[FPP_MIN].offset, 0.176f, 0.0001f);
     /* Labels and values reach both pane edges; the description fills the pane below its label. */
     T_ASSERT(label->Points.x[FPP_MIN].used && label->Points.x[FPP_MAX].used);
