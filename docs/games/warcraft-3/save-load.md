@@ -69,10 +69,18 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 166 (browser 26) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
+Version 168 (browser 28) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
 `F_ANIMSTRING` beside `unitState_t.proper_name` (which `BlzSetHeroProperName` writes), so both are written as text after
 the pool record and interned again on load; an unset name and `""` both load as `""`, which shows the type's name.
 `wc3_unit_rename.renamed_unit_and_hero_keep_their_names_across_save_load` covers both through `WriteGame`/`ReadGame`.
+
+Version 167 (browser 27) adds `event_t.limit_seen`, the state a `TriggerRegisterPlayerStateEvent` subscription last
+saw: the event fires when the state enters its limit, so a change made just before a save must still fire after the
+load. `wc3_save.player_state_event_baseline_round_trips` covers it.
+
+Version 166 (browser 26) adds `edict_t.script_unit_types_removed`, the classification words `UnitRemoveType` took from
+a unit, which `IsUnitType` and the AI's towns now read (`UnitAddType` keeps its own mask, `script_unit_types`). Both
+are plain values in the raw edict record. `wc3_save.removed_unit_classification_round_trips` covers them.
 
 Version 165 (browser 25) adds `item_t.phoenix_fire_next_ms[MAX_ITEM_ABILITIES]`: each Phoenix Fire (`Apxf`) alias
 an item lists fires on its own clock, kept on the item by the entry's place in its `abilList`, so a cannon keeps its

@@ -1,18 +1,5 @@
 extern player_t *currentplayer;
 
-/* UNIT_TYPE_* values (common.j) that a unit type's classification list (UnitBalance `type`) names; IsUnitIdType. */
-static struct { uint32_t type; cstring_t word; } const unit_type_words[] = {
-    { 9, "giant" },
-    { 10, "summoned" },
-    { 14, "undead" },
-    { 15, "mechanical" },
-    { 16, "peon" },
-    { 17, "sapper" },
-    { 18, "townhall" },
-    { 19, "ancient" },
-    { 20, "tauren" },
-};
-
 #define UNIT_TYPED_ACCESS(NAME, FIELD, TYPE) \
 uint32_t SetUnit##NAME(jass_t *j) {  \
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");  \
@@ -686,6 +673,7 @@ uint32_t UnitAddType(jass_t *j) {
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
     whichUnit->script_unit_types |= (1u << *whichUnitType);
+    whichUnit->script_unit_types_removed &= ~(1u << *whichUnitType);
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitRemoveType(jass_t *j) {
@@ -693,6 +681,7 @@ uint32_t UnitRemoveType(jass_t *j) {
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
     whichUnit->script_unit_types &= ~(1u << *whichUnitType);
+    whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitCountBuffsEx(jass_t *j) {
@@ -1111,7 +1100,9 @@ uint32_t IsUnitType(jass_t *j) {
     if (*whichUnitType == 14) /* UNIT_TYPE_UNDEAD */
         return jass_pushboolean(j, whichUnit->data.UnitData &&
             WC3_RaceFromString(whichUnit->data.UnitData->race) == RACE_UNDEAD);
-    return jass_pushboolean(j, 0);
+    /* Town hall, worker, sapper, ancient, giant, tauren, mechanical: the unit's classification words. This returned
+     * false for all of them, so filters such as Footmen Frenzy's "town halls of the owner" matched nothing. */
+    return jass_pushboolean(j, G_UnitHasClassification(whichUnit, *whichUnitType));
 }
 uint32_t IsUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1176,9 +1167,8 @@ uint32_t IsUnitIdType(jass_t *j) {
     case 3: return jass_pushboolean(j, flying); /* UNIT_TYPE_FLYING */
     case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, !flying);
     }
-    FOR_LOOP(i, sizeof(unit_type_words) / sizeof(*unit_type_words))
-        if (unit_type_words[i].type == *type) return jass_pushboolean(j, G_UnitRowsHaveClassification(G_UnitBalance(id), data, unit_type_words[i].word));
-    return jass_pushboolean(j, 0);
+    cstring_t const word = G_UnitTypeWord(*type);
+    return jass_pushboolean(j, word && G_UnitRowsHaveClassification(G_UnitBalance(id), data, word));
 }
 uint32_t UnitShareVision(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
