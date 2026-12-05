@@ -73,7 +73,7 @@ class Instance:
             (home / "warcraft-3/Maps/Download").mkdir(parents=True, exist_ok=True)
             if data_maps:
                 shutil.copy(data_maps, home / "warcraft-3/Maps/Download" / data_maps.name)
-            env = {**os.environ, "XDG_DATA_HOME": str(home), "OWW_UI_TEST": "1"}
+            env = {**os.environ, "XDG_DATA_HOME": str(home), "APPDATA": str(home), "OWW_UI_TEST": "1"}
             cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), *engine, "+set", "com_cmdfile", str(self.dir / "cmd")]
             self.proc = subprocess.Popen(cmd, cwd=self.dir, env=env, stdout=open(self.dir / "log.txt", "w"),
                                          stderr=subprocess.STDOUT, start_new_session=True)

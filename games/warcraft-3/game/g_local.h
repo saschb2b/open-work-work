@@ -12,6 +12,7 @@
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/difficulty.h"
 #include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
@@ -678,8 +679,10 @@ typedef struct {
 typedef struct {
     uint32_t race_pref, controller;
     uint8_t tax[MAX_PLAYERS][PLAYERSTATE_LUMBER_GATHERED + 1];
-    float handicap, handicap_xp;
+    float handicap; /* SetPlayerHandicap / lobby slot: multiplier on unit types' hit points, 1 = authored */
+    float handicap_xp;
     float handicap_revive; /* SetPlayerHandicapReviveTime: Hero revive time multiplier, 1 = authored */
+    uint32_t ai_difficulty; /* wc3AiDifficulty_t the lobby slot chose; GetAIDifficulty and MeleeDifficulty read it */
     bool race_selectable, on_score_screen;
     /* An explicit false differs from the default (unspecified) setting. */
     bool on_score_screen_set;
@@ -3696,6 +3699,8 @@ void G_RunEntity(edict_t *);
 void G_SetHealth(edict_t *, float);
 void G_AddHealth(edict_t *, float);
 
+float G_UnitHandicap(edict_t const *);
+void G_SetPlayerHandicap(gameClient_t *, float);
 void G_ApplyPermanentMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxManaBonus(edict_t *, float);

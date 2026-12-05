@@ -401,7 +401,7 @@ def run_map(item: dict[str, str], index: int, args: argparse.Namespace, log_path
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="wc3-map-audit-home-") as home:
         env = os.environ.copy()
-        env["XDG_DATA_HOME"] = home
+        env["XDG_DATA_HOME"] = env["APPDATA"] = home  # the scratch home on Linux and on Windows
         command = [
             str(args.binary), "-data", str(args.data),
             *(["-tft"] if item["edition"] == "TFT" else []),
