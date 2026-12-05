@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
+  (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
+  with the life and mana the item gives, used up at that death.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.
