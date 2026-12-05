@@ -8,6 +8,7 @@
 
 #include "common/ui_canvas.h"
 #include "common/common.h"
+#include "mpq_test_key.h"
 /* The focused menu harness links common.c without the engine frame loop. */
 void Com_ServerWorkerShutdown(void) {}
 void Com_ServerWorkerJoin(void) {}
@@ -101,6 +102,9 @@ bool SV_LoadGame(cstring_t name, cstring_t map) { (void)name; (void)map; return 
 void SV_Shutdown(void) {}
 void Sys_Quit(void) {}
 
+/* Test files are not on disk, so nothing keys a per-map cache: the map pane verifies each read anew. */
+static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_name, (void)mtime; return false; }
+
 static void test_command_imports(void) {
     static bool ready;
     if (!ready) { Cbuf_Init(); Cvar_Init(); ready = true; }
@@ -111,6 +115,8 @@ static void test_command_imports(void) {
     mi.PlayMusic = test_play_music;
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
+    mi.FS_FileTime = test_fs_file_time;
+    mi.version = "test";
 }
 
 static int fake_image_index(cstring_t name) {
@@ -2684,6 +2690,53 @@ TEST(menu_fdf, main_menu_quit_dialog_commands_quit) {
     Cmd_ExecuteString(yes_button->OnClick);
     T_STREQ(forwarded_command, "quit");
 
+    mi = saved;
+}
+
+/* Retail prints its build in the menu's bottom-right corner from no FDF frame; ours prints the executable's version
+ * there in StandardTitleTextTemplate's font (the fixture's is a non-stock 0.02, so a hardcoded size cannot pass). */
+TEST(menu_fdf, main_menu_prints_version_in_bottom_right_corner) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\MainMenu.fdf",
+        "UI\\FrameDef\\Glue\\DialogWar3.fdf",
+    };
+    frameDef_t *root, *version;
+    menuImport_t saved = mi;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+    mi.FS_ReadFile = test_fs_read_file;
+    mi.FS_FreeFile = test_fs_free_file;
+    mi.Cvar_String = test_cvar_string;
+    mi.version = "9.8.7-test";
+
+    T_ASSERT(mainMenuScreen.load());
+    mainMenuScreen.init();
+    root = UI_FindFrame("MainMenuFrame");
+    version = root ? UI_FindChildFrame(root, "OpenWorkWorkVersionText") : NULL;
+    if (!require_not_null(version)) { mainMenuScreen.shutdown(); UI_ResetGlueSceneModels(); mi = saved; return; }
+    T_EQ(version->Type, FT_TEXT);
+    T_ASSERT(!version->hidden);
+    T_STREQ(version->Text, "9.8.7-test");
+    T_STREQ(version->Font.Name, "MasterFont");
+    T_FEQ(version->Font.Size, 0.02f, 0.0001f);
+    T_EQ(version->Font.Justification.Horizontal, FONT_JUSTIFYRIGHT);
+    T_EQ(version->Font.Justification.Vertical, FONT_JUSTIFYBOTTOM);
+    T_ASSERT(version->Points.x[FPP_MAX].relativeTo == root);
+    T_ASSERT(version->Points.y[FPP_MAX].relativeTo == root);
+    T_FEQ(version->Points.x[FPP_MAX].offset, -0.01f, 0.0001f);
+    T_FEQ(version->Points.y[FPP_MAX].offset, -0.0007f, 0.0001f);
+    mainMenuScreen.shutdown();
+    T_ASSERT(UI_FindChildFrame(root, "OpenWorkWorkVersionText") == NULL);
+    UI_ResetGlueSceneModels();
     mi = saved;
 }
 
@@ -5503,12 +5556,13 @@ TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     mi = saved;
 }
 
-static uint8_t *test_w3i_maps[2]; /* [1] carries the strong-signature footer */
+static uint8_t *test_w3i_maps[2]; /* [1] carries a strong-signature footer of noise, until the test signs it */
 static int test_w3i_map_sizes[2];
+static int64_t test_w3i_map_time; /* Maps\Alpha.w3m's modification time, as the engine reports it */
 
 /* Two map archives, each with a minimal format-18 war3map.w3i (name, description, suggested players, a 96x96 playable
- * area): [0] "Unsigned", and [1] "Sealed", which ends in Blizzard's 260-byte strong-signature footer as every map
- * Blizzard shipped does. */
+ * area): [0] "Unsigned", and [1] "Sealed", which ends in a 260-byte strong-signature footer as every map Blizzard
+ * shipped does, here 'NGIS' and noise: a forged signature. */
 static void test_build_w3i_maps(void) {
     static char const *const names[] = { "Unsigned", "Sealed" };
     cstring_t const path = Test_TempPath("w3i-map.w3m");
@@ -5537,8 +5591,13 @@ static void test_build_w3i_maps(void) {
         fclose(file);
         test_w3i_map_sizes[i] = (int)size + (i ? 260 : 0);
         if (i)
-            memcpy(test_w3i_maps[i] + size, "NGIS", 4);
+            memcpy(test_w3i_maps[i] + size, "NGIS", 4), memset(test_w3i_maps[i] + size + 4, 0x5a, 256);
     }
+}
+
+static bool test_w3i_map_file_time(cstring_t name, int64_t *mtime) {
+    *mtime = test_w3i_map_time;
+    return !strcmp(name, "Maps\\Alpha.w3m");
 }
 
 /* Maps\Alpha.w3m is the signed copy and Maps\Zeta.w3m the unsigned one; everything else comes from tests.mpq. */
@@ -5551,9 +5610,11 @@ static int test_w3i_map_read(cstring_t name, void **buf) {
     return test_w3i_map_sizes[i];
 }
 
-/* Retail 1.29.2 shows the Blizzard seal (Icon-Map-Blizzard.blp, the logo on a scroll) right of the name of a map that
- * ends in Blizzard's strong-signature footer, and centres the player icon, name and seal as one group; a map without
- * the footer shows no seal and the icon and name are centred alone. Driven through the Custom Game screen. */
+/* Retail 1.29.2 shows the Blizzard seal (Icon-Map-Blizzard.blp, the logo on a scroll) right of the name of a map whose
+ * strong signature verifies against Blizzard's War3 map key, and centres the player icon, name and seal as one group;
+ * a map without one, or with a forged one ('NGIS' and noise), shows no seal and the icon and name are centred alone.
+ * A test key stands in for Blizzard's. The answer is kept while the file's size and modification time stand: the
+ * pane does not hash a map on every selection. Driven through the Custom Game screen. */
 TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
     menuImport_t saved = mi;
     frameDef_t *pane, *auth, *name, *icon;
@@ -5561,9 +5622,12 @@ TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
     test_glue_setup();
     UI_ClearWorldEditStrings();
     test_build_w3i_maps();
+    Mpq_TestSetStrongKey(mpq_test_key_n, mpq_test_key_d);
     mi.FS_GetFileList = test_menu_map_list_folders;
     mi.FS_ReadFile = test_w3i_map_read;
+    mi.FS_FileTime = test_w3i_map_file_time;
     mi.Cvar_Set = test_cvar_set;
+    test_w3i_map_time = 1;
     Cmd_ExecuteString("menu_game");
     test_glue_tick(667);
     test_glue_tick(1000);
@@ -5576,6 +5640,12 @@ TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
     icon = UI_FindChildFrame(pane, "MaxPlayersIcon");
     T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
     T_STREQ(name->Text, "Sealed");
+    T_ASSERT(auth->hidden); /* the forged footer */
+    T_ASSERT(Mpq_TestSignStrong(test_w3i_maps[1], (uint32_t)test_w3i_map_sizes[1], "Maps\\Alpha.w3m"));
+    test_w3i_map_time = 2;
+    Cmd_ExecuteString("menu_lan_select 2");
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
     /* 96 x 96 = 9216 cells: the second [MapSizes] band of tests.mpq's WorldEditData.txt (up to 12800). */
     T_STREQ(UI_FindChildFrame(pane, "MapSizeValue")->Text, "Extra Small");
     T_ASSERT(!auth->hidden);
@@ -5585,12 +5655,20 @@ TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
     T_STREQ(LAN_SelectedMapPath(), "Maps\\Zeta.w3m");
     T_ASSERT(auth->hidden);
     T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width + 0.0025f) * 0.5f, 0.0001f);
-    /* A folder row shows no map, so no seal either. */
+    /* Forged again behind the same size and time, the kept answer stands; a new time verifies the map anew. */
+    memset(test_w3i_maps[1] + test_w3i_map_sizes[1] - 256, 0x5a, 256);
     Cmd_ExecuteString("menu_lan_select 1");
+    T_ASSERT(!auth->hidden);
+    test_w3i_map_time = 3;
+    Cmd_ExecuteString("menu_lan_select 2");
+    Cmd_ExecuteString("menu_lan_select 1");
+    T_ASSERT(auth->hidden);
+    /* A folder row shows no map, so no seal either. */
     Cmd_ExecuteString("menu_lan_select 0");
     T_ASSERT(auth->hidden);
     Cmd_ExecuteString("menu_ingame");
     FOR_LOOP(i, 2) free(test_w3i_maps[i]), test_w3i_maps[i] = NULL;
+    Mpq_TestSetStrongKey(NULL, NULL);
     mi = saved;
 }
 

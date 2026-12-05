@@ -79,6 +79,8 @@ Commands:
 - `grep <text> [path]` search file contents for a string (case-insensitive, skips binary files, prints `file:line:content`)
 - `create [max-files]` create a new archive
 - `pack <src> <archive-file> [<src> <archive-file> ...]` add files to an archive
+- `verify` check a map's strong signature against Blizzard's map key, as the map pane's seal does; prints the time
+  and exits 2 when it does not verify ([strong signatures](../docs/fs-loading-architecture.md#strong-signatures))
 
 Examples:
 
