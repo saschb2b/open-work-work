@@ -279,7 +279,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
-`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned `Ahar` worker at most once across that pass. Town IDs enumerate owned completed gold-capable drop-offs in stable edict order. Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
+`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned `Ahar` worker at most once across that pass. Town IDs enumerate the player's completed town halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) in stable edict order. Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 
@@ -408,10 +408,10 @@ Open Work Work implements this coordination contract without minimap signaling o
 alliance arbitration and expiration policies remain separate compatibility work.
 
 `RemoveInjuries()` removes dead entries and live attack-captain members below 50% health from that roster, then orders
-injured units toward the invoking player's primary gold-dropoff when one exists. The AI Editor documents below 50% as
+injured units toward the invoking player's primary town hall when one exists. The AI Editor documents below 50% as
 the injured threshold and describes returning injured assault units home or to a healing location. `BZ_COMPAT_GUESS`:
 the exact preference between a captain home, town, and nearby Fountain of Health is unresolved; Open Work Work uses the main
-gold-dropoff and keeps that destination choice inside this behavior.
+town hall and keeps that destination choice inside this behavior.
 
 ### Unit Conversion
 
@@ -497,6 +497,20 @@ representative choice, power, flyer filtering and tie/order behavior remain unch
 The `wc3_bot.creep_camp_compaction_preserves_transitive_groups_and_live_eligibility`
 regression covers live filtering, transitive membership and changing camp state.
 
+### Towns Are Town Halls
+
+An AI town is a completed unit of the player whose classification list (`UnitBalance` `type`, ROC `UnitData`) names
+TownHall, which `IsUnitType(u, UNIT_TYPE_TOWNHALL)` also answers (`G_BotTown`, `G_UnitHasClassification`). The
+evidence: 1.29.2 `UnitBalance.slk` marks every race's halls TownHall (`htow`/`hkee`/`hcas`, `ogre`/`ostr`/`ofrt`,
+`unpl`/`unp1`/`unp2`, `etol`/`etoa`/`etoe`) plus the creep halls `ndh2`, `nntt` and the Corrupted Trees of Life, which
+have no Return Resources ability; `common.ai` asks `TownHasHall` and `TownHasMine` separately and calls what
+`GetEnemyBase` returns a hall. Towns used to be gold drop-offs: that missed the Necropolis and Tree of Life (their
+`Arlm` returns lumber only) and every custom map whose base is a building the map marks TownHall. Footmen Frenzy 9.0
+and 5.0 give each player a barracks with `utyp` `mechanical,townhall` and no return ability, and run World Editor AI
+scripts whose attack loop needs `GetEnemyBase`: the search found nothing and the computer players never attacked.
+`wc3_bot.enemy_base_is_a_town_hall_without_resource_return` covers both; `UnitRemoveType(u, UNIT_TYPE_TOWNHALL)`
+takes a unit out of the towns. Mine ownership (`G_BotMineOwner`) still goes by the nearest gold drop-off.
+
 ### Enemy Base Discovery
 
 `StartGetEnemyBase()` / `WaitGetEnemyBase()` / `GetEnemyBase()` implement the stock asynchronous enemy-base query
@@ -526,8 +540,8 @@ enemy-base discovery state.
 
 `BZ_COMPAT_GUESS`: Blizzard does not publish how this native chooses among several valid enemy expansions. Open Work Work
 selects the hostile expansion nearest the invoking AI's primary town, with entity order as a stable tie-break. If the
-caller has no primary town, stable player/town enumeration wins. Because town IDs currently enumerate live owned gold
-drop-offs in spawn order, destroying an enemy primary hall can cause a former expansion to become town `0` and no longer
+caller has no primary town, stable player/town enumeration wins. Because town IDs currently enumerate live owned town
+halls in spawn order, destroying an enemy primary hall can cause a former expansion to become town `0` and no longer
 be classified as an expansion. Stable historical town identity remains separate AI-town parity work.
 
 ### Mega Target Query
@@ -594,7 +608,8 @@ Rivercross proved the following runtime contracts:
 - Canonical neutral slots are hostile `12`, victim `13`, extra `14`, and passive `15`. Its two `ngol` mines are owned by
   neutral passive. `IsUnitType(unit, UNIT_TYPE_STRUCTURE)` must classify buildings through `G_UnitIsBuilding`; otherwise
   Blizzard's `MeleeClearExcessUnit` removes both mines during map initialization.
-- Town IDs enumerate completed owned gold drop-offs in stable edict order. A mine belongs to its nearest owned town.
+- Town IDs enumerate completed owned town halls (TownHall classification) in stable edict order. A mine belongs to the
+  nearest owned gold drop-off, and a town has that mine when the drop-off is the town's hall.
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
 - `SetProduce` uses `SP_TrainUnit` and `G_IssueBuildOrder`. Non-done counts include accepted `build_project` orders and
   queued/constructing entities so `common.ai` does not duplicate requests; done counts exclude training and construction.

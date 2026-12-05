@@ -380,13 +380,28 @@ uint32_t TriggerRegisterPlayerAllianceChange(jass_t *j) {
     //handle_t whichAlliance = jass_checkhandle(j, 3, "alliancetype");
     return jass_pushnullhandle(j, "event");
 }
+/* "Player's Property becomes Operator Value" (TriggerStrings.txt): the trigger runs when the state enters the limit.
+ * Tower defenses start each level on the creep player's food used becoming 0. The state at registration is the
+ * baseline, so a limit already met does not fire until the state leaves it and comes back. */
 uint32_t TriggerRegisterPlayerStateEvent(jass_t *j) {
-    //trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    //player_t *whichPlayer = jass_checkhandle(j, 2, "player");
-    //handle_t whichState = jass_checkhandle(j, 3, "playerstate");
-    //handle_t opcode = jass_checkhandle(j, 4, "limitop");
-    //float limitval = jass_checknumber(j, 5);
-    return jass_pushnullhandle(j, "event");
+    trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    player_t *whichPlayer = jass_checkhandle(j, 2, "player");
+    PLAYERSTATE *whichState = jass_checkhandle(j, 3, "playerstate");
+    uint32_t *opcode = jass_checkhandle(j, 4, "limitop");
+    float limitval = jass_checknumber(j, 5);
+    event_t *evt;
+    if (!whichTrigger || !whichPlayer || !whichState || !opcode) return jass_pushnullhandle(j, "event");
+    if (*whichState >= MAX_STATS || *opcode > WC3_LIMITOP_NOT_EQUAL) {
+        fprintf(stderr, "WC3 TriggerRegisterPlayerStateEvent: unsupported state %u or limit operator %u\n",
+                (unsigned)*whichState, (unsigned)*opcode);
+        return jass_pushnullhandle(j, "event");
+    }
+    if (!(evt = G_MakeEvent(EVENT_PLAYER_STATE_LIMIT))) return jass_pushnullhandle(j, "event");
+    G_SetPlayerEventSubject(evt, PLAYER_ENT(whichPlayer));
+    evt->trigger = whichTrigger; evt->state = *whichState; evt->limitop = *opcode; evt->limitval = limitval;
+    evt->limit_seen = G_PlayerStateValue(PLAYER_NUM(whichPlayer), *whichState);
+    QuestPeonStageLogRegistration(whichTrigger, EVENT_PLAYER_STATE_LIMIT, evt->subject, "player-state");
+    return jass_pushlighthandle(j, evt, "event");
 }
 uint32_t TriggerRegisterPlayerChatEvent(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
