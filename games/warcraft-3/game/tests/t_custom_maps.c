@@ -9,6 +9,7 @@
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 void setup_test_world(void);
+void reset_entities(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
@@ -728,7 +729,7 @@ TEST(wc3_custom_maps, map_weapon_edits_give_and_take_attacks) {
     edict_t *tower, *creep, *enemy;
     bool ok;
 
-    setup_test_world();
+    reset_entities(); setup_test_world();
     old_rows = G_SetSLKRows("UnitWeapons", rows);
     old_data = G_SetSLKRows("UnitData", data_rows);
     level.mapinfo = &mapinfo;
@@ -773,7 +774,7 @@ TEST(wc3_custom_maps, map_weapon_edits_give_and_take_attacks) {
     G_SetSLKRows("UnitData", old_data);
     free_slk_rows(data_rows);
     free_slk_rows(rows);
-    setup_test_world();
+    reset_entities(); setup_test_world();
 }
 
 #endif
