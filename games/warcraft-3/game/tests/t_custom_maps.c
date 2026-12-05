@@ -458,4 +458,90 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     setup_test_world();
 }
 
+/* Runs a script function that checks its globals with BJassAssert, and names the failed assertion. */
+static bool check_jass(cstring_t func) {
+    jass_callbyname(level.vm, func, false);
+    if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s: %s\n", func, jass_rterror_message(level.vm));
+    return !jass_rterror_pending(level.vm);
+}
+
+/* Wintermaul DV 4 starts every level when the creep player's food used "becomes Less than or equal to 0"
+ * (TriggerRegisterPlayerStateEvent; retail TriggerStrings.txt words the event "becomes"): two seconds in it kills a
+ * placeholder unit that uses 10 food, and later the last creep of a wave dying or leaking does the same. The native
+ * registered nothing, so no level ever started. The event fires when the state enters the limit, through the frame
+ * scheduler, and not again while it stays there; GetTriggerPlayer and GetEventPlayerState name the change. */
+TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit) {
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    integer cleared = 0\n"
+        "    integer rich = 0\n"
+        "    unit holder = null\n"
+        "endglobals\n"
+        "function OnCleared takes nothing returns nothing\n"
+        "    set cleared = cleared + 1\n"
+        "    call BJassAssert(GetTriggerPlayer() == Player(11), \"the creep player changed\")\n"
+        "    call BJassAssert(GetEventPlayerState() == PLAYER_STATE_RESOURCE_FOOD_USED, \"food used changed\")\n"
+        "endfunction\n"
+        "function OnRich takes nothing returns nothing\n"
+        "    set rich = rich + 1\n"
+        "    call BJassAssert(GetEventPlayerState() == PLAYER_STATE_RESOURCE_GOLD, \"gold changed\")\n"
+        "endfunction\n"
+        "function KillHolder takes nothing returns nothing\n"
+        "    call KillUnit(holder)\n"
+        "endfunction\n"
+        "function NextWave takes nothing returns nothing\n"
+        "    set holder = CreateUnit(Player(11), 'hfoo', 128, 0, 0)\n"
+        "endfunction\n"
+        "function LeakWave takes nothing returns nothing\n"
+        "    call RemoveUnit(holder)\n"
+        "endfunction\n"
+        "function Pay takes nothing returns nothing\n"
+        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) + 600)\n"
+        "endfunction\n"
+        "function Cleared0 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 0, \"no change yet\")\n"
+        "endfunction\n"
+        "function Cleared1 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 1, \"the kill cleared the food once\")\n"
+        "endfunction\n"
+        "function Cleared2 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 2, \"the removal cleared it again\")\n"
+        "endfunction\n"
+        "function Rich1 takes nothing returns nothing\n"
+        "    call BJassAssert(rich == 1, \"gold became 1000 or more once\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local trigger t = CreateTrigger()\n"
+        "    local trigger g = CreateTrigger()\n"
+        "    set holder = CreateUnit(Player(11), 'hfoo', 0, 0, 0)\n"
+        "    call TriggerRegisterPlayerStateEvent(t, Player(11), PLAYER_STATE_RESOURCE_FOOD_USED, LESS_THAN_OR_EQUAL, 0.00)\n"
+        "    call TriggerAddAction(t, function OnCleared)\n"
+        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 500)\n"
+        "    call TriggerRegisterPlayerStateEvent(g, Player(0), PLAYER_STATE_RESOURCE_GOLD, GREATER_THAN_OR_EQUAL, 1000.00)\n"
+        "    call TriggerAddAction(g, function OnRich)\n"
+        "endfunction\n"));
+    level.started = level.scriptsStarted = true;
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared0"));
+    jass_callbyname(level.vm, "KillHolder", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared1"));
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared1"));
+    jass_callbyname(level.vm, "NextWave", false);
+    globals.RunFrame();
+    jass_callbyname(level.vm, "LeakWave", false);
+    globals.RunFrame(); /* RemoveUnit frees the unit, and its food, at the end of this frame */
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared2"));
+    jass_callbyname(level.vm, "Pay", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Rich1"));
+    jass_callbyname(level.vm, "Pay", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Rich1"));
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
 #endif
