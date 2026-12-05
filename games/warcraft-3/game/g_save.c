@@ -34,6 +34,7 @@ typedef enum {
     F_REGION,
     F_REGION_REGISTRY,
     F_LEADERBOARD_REGISTRY, // count, then each heap board's fields; the registry is rebuilt on load
+    F_MULTIBOARD_CELLS, // count (rows*cols), then each cell of the board's heap block; resized on load
     F_ANGLEHACK,
     F_EDICT,            // index on disk, pointer in memory
     F_ITEM,                // index on disk, pointer in memory
@@ -76,6 +77,7 @@ typedef struct {
 #define F_METADATA_F_VECTOR(...) 0, 0
 #define F_METADATA_F_REGION(...) 0, 0
 #define F_METADATA_F_REGION_REGISTRY(count, schema) count, (uintptr_t)(schema)
+#define F_METADATA_F_MULTIBOARD_CELLS(count, schema) count, (uintptr_t)(schema)
 #define F_METADATA_F_ANGLEHACK(...) 0, 0
 #define F_METADATA_F_EDICT(count, flags) count, flags
 #define F_METADATA_F_ITEM(count, flags) count, flags
@@ -186,7 +188,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
 /* Browser version 21: region area lists (native 161). */
 /* Browser version 22: a growing leaderboard registry (native 162). */
-static uint32_t const save_version = 22;
+/* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
+static uint32_t const save_version = 23;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -214,7 +217,9 @@ static uint32_t const save_version = 22;
 /* Version 161 stores each region's areas as a count and list: regions lost their 16-rectangle limit and gained
  * cleared areas and cells. */
 /* Version 162 stores the leaderboards as a count and that many boards: the registry lost its 32-board limit. */
-static uint32_t const save_version = 162;
+/* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
+ * limit. */
+static uint32_t const save_version = 163;
 
 #endif
 
@@ -571,7 +576,7 @@ static field_t const multiboard_fields[] = {
     F(gmultiboard_s, rows, F_INT),
     F(gmultiboard_s, cols, F_INT),
     F(gmultiboard_s, title, F_INT),
-    F(gmultiboard_s, cells, F_STRUCT, MAX_MULTIBOARD_CELLS, multiboard_cell_fields),
+    FC(gmultiboard_s, cells, F_MULTIBOARD_CELLS, MAX_MULTIBOARD_CELLS, multiboard_cell_fields, cells_count),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -2006,6 +2011,10 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             }
             break;
         }
+        case F_MULTIBOARD_CELLS:
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(*(struct gmultiboardcell_s **)(base + fields->ofs) + i))) return false;
+            break;
         case F_LEADERBOARD_REGISTRY:
             FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
                 (uint8_t *)(*(leaderboard_t ***)(base + fields->ofs))[i])) return false;
@@ -2091,6 +2100,21 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
                     G_RegionAddArea(regions + i, &area.box, area.clear);
                 }
             }
+            break;
+        }
+        case F_MULTIBOARD_CELLS: {
+            /* rows and cols precede the cells. The cells the map's own main() made are released and the board is
+             * sized from the saved dimensions; an unused slot owns none. */
+            multiboard_t *board = (multiboard_t *)base;
+            uint32_t const rows = board->rows, cols = board->cols;
+            if (*(uint8_t const *)&board->inuse > 1 || count != rows * cols ||
+                (!board->inuse && (rows || cols))) return false;
+            if (board->cells) gi.MemFree(board->cells);
+            board->cells = NULL;
+            board->rows = board->cols = ARRAY_COUNT(board->cells) = 0;
+            if (!G_ResizeMultiboard(board, rows, cols)) return false;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(board->cells + i))) return false;
             break;
         }
         case F_LEADERBOARD_REGISTRY:
