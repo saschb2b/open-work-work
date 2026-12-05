@@ -74,6 +74,8 @@ BZ_ITEM_BONUS_PROC(AbilityLifeRegenBonus, apply_life_regen)
 BZ_ITEM_PASSIVE_PROC(AbilityAttackSpeedBonus, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, WC3_STATUS_MOD_ADD)
 BZ_ITEM_PASSIVE_PROC(AbilityMoveSpeedBonus, WC3_STATUS_MOD_MOVE_SPEED_FLAT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
 BZ_ITEM_PASSIVE_PROC(AbilityVampireBonus, WC3_STATUS_MOD_LIFE_STEAL_PERCENT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
+/* AIsi DataA is a sight distance; held copies add up like the other APbo bonus, Gloves of Haste. */
+BZ_ITEM_PASSIVE_PROC(AbilitySightBonus, WC3_STATUS_MOD_SIGHT_RANGE_FLAT, WC3_STATUS_MOD_ADD)
 
 /* AIva's targs (air,ground,enemy) leave buildings out: only a held alias whose targs allow this target steals. */
 float S_ItemLifeSteal(edict_t const *attacker, edict_t *target) {

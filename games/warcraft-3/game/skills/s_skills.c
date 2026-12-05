@@ -360,10 +360,10 @@ static ability_t abilitylist[] = {
     { "AIlp", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Purge */
     { "AIpb", CAbilityAttackBonus, 0 },  /* Item Attack Poison Bonus (orb) */
     { "AIcb", CAbilityAttackBonus, 0 },  /* Item Attack Corruption Bonus (orb) */
-    // TODO: AIsi a_sight_bonus  /* Item Sight Range Bonus */
+    { "AIsi", CAbilitySightBonus, 0 },  /* Item Sight Range Bonus */
     { "AIso", CAbilitySoulTrap, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Soul Theft */
     { "Asou", CAbilitySoulTrapped, AB_PASSIVE },  /* Item Soul Possession */
-    // TODO: AIrc a_item_reincarnation  /* Item Reincarnation */
+    { "AIrc", CAbilityItemReincarnation, AB_PASSIVE },  /* Item Reincarnation: Ankh */
     // TODO: AIrt a_item_recall  /* Item Recall */
     { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Scroll of Town Portal */
     { "AIpm", CAbilityPlaceMine, AB_SPELL, SPELL_TARGET_POINT },  /* Item Place Goblin Land Mine */

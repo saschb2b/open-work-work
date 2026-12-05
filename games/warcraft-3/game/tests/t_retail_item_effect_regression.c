@@ -1884,4 +1884,170 @@ TEST(retail_item_effect, held_speed_bonuses_survive_death_and_follow_unit_add_ab
     re_done(&f);
 }
 
+/* Stock-shaped rows from ability_audit -raw (ROC and TFT agree): AIsi DataA 500 targs _; AIrc DataA 7 (delay after
+ * death), DataB 500 (restored life), DataC -1 (restored mana, -1 keeps the current mana); ankh uses 1, perishable,
+ * cooldownID AIrc. A01W and A06W are BattleShips Allstars 2.90F's aliases: its spyglass sees 1000 farther and its
+ * ankh comes back with no mana (irc3 0); the delay and life here are non-stock so a hardcoded value cannot pass. */
+static char const *const re_sight_ankh_abilities =
+    "ID;PWXL;N;EBB;Y6;X9\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"levels\"\n"
+    "C;Y1;X6;K\"DataC1\"\nC;Y1;X7;K\"DataD1\"\nC;Y1;X8;K\"DataE1\"\nC;Y1;X9;K\"DataB1\"\n"
+    "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K\"6\"\nC;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K1\nC;Y2;X8;K1\n"
+    "C;Y3;X1;K\"AIsi\"\nC;Y3;X2;K\"AIsi\"\nC;Y3;X3;K\"500\"\nC;Y3;X4;K\"_\"\nC;Y3;X5;K1\n"
+    "C;Y4;X1;K\"A01W\"\nC;Y4;X2;K\"AIsi\"\nC;Y4;X3;K\"1000\"\nC;Y4;X5;K1\n"
+    "C;Y5;X1;K\"AIrc\"\nC;Y5;X2;K\"AIrc\"\nC;Y5;X3;K\"7\"\nC;Y5;X4;K\"_\"\nC;Y5;X5;K1\nC;Y5;X6;K\"-1\"\nC;Y5;X9;K\"500\"\n"
+    "C;Y6;X1;K\"A06W\"\nC;Y6;X2;K\"AIrc\"\nC;Y6;X3;K\"3\"\nC;Y6;X5;K1\nC;Y6;X6;K\"0\"\nC;Y6;X9;K\"250\"\nE\n";
+static char const *const re_sight_ankh_items =
+    "ID;PWXL;N;EBB;Y5;X9\n"
+    "C;Y1;X1;K\"itemID\"\nC;Y1;X2;K\"abilList\"\nC;Y1;X3;K\"uses\"\nC;Y1;X4;K\"perishable\"\nC;Y1;X5;K\"droppable\"\n"
+    "C;Y1;X6;K\"pawnable\"\nC;Y1;X7;K\"goldcost\"\nC;Y1;X8;K\"cooldownID\"\nC;Y1;X9;K\"class\"\n"
+    "C;Y2;X1;K\"I0si\"\nC;Y2;X2;K\"AIsi\"\nC;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K100\n"
+    "C;Y3;X1;K\"I01W\"\nC;Y3;X2;K\"A01W\"\nC;Y3;X5;K1\nC;Y3;X6;K1\nC;Y3;X7;K100\n"
+    "C;Y4;X1;K\"ankh\"\nC;Y4;X2;K\"AIrc\"\nC;Y4;X3;K1\nC;Y4;X4;K1\nC;Y4;X5;K1\nC;Y4;X6;K1\nC;Y4;X7;K800\n"
+    "C;Y4;X8;K\"AIrc\"\nC;Y4;X9;K\"Charged\"\n"
+    "C;Y5;X1;K\"I03U\"\nC;Y5;X2;K\"A06W\"\nC;Y5;X3;K1\nC;Y5;X4;K1\nC;Y5;X5;K1\nC;Y5;X6;K1\nC;Y5;X7;K800\n"
+    "C;Y5;X8;K\"AIrc\"\nC;Y5;X9;K\"Charged\"\nE\n";
+
+void CM_SetupTestWorldBounds(box2_t const *bounds);
+
+/* A charged item as a shop hands it over: its ItemData row bound and the authored charges loaded. */
+static edict_t *re_equip_charged(retailEffectFixture_t *f, cstring_t item_id, uint32_t slot) {
+    edict_t *item = re_equip(f, item_id, slot);
+    item->data.ItemData = G_ItemData(item->class_id);
+    G_SetItemCharges(item, (uint32_t)item->data.ItemData->uses);
+    return item;
+}
+
+/* Sells the item in slot to a neutral shop with Apit standing next to the hero, through the shop's own path. */
+static bool re_pawn(retailEffectFixture_t *f, uint32_t slot) {
+    static UnitAbilities_t const pawnshop = { .abilList = "Apit", .heroAbilList = "" };
+    static UnitProfile_t const wares = { .sellItems = "ankh" };
+    edict_t *shop = alloc_test_unit(FS_SLKKey("hfoo"), f->hero->s.origin2.x + 32, f->hero->s.origin2.y);
+    shop->data.UnitAbilities = &pawnshop;
+    shop->data.UnitProfile = &wares;
+    shop->s.player = PLAYER_NEUTRAL_PASSIVE; shop->collision = 32.0f; shop->spawn_time = G_Time();
+    gi.LinkEntity(shop);
+    g_edicts[0].client->ps.number = 0;
+    return G_ShopPawnItem(&(shopPawnItemParams_t){ .clent = &g_edicts[0], .shop = shop, .carrier = f->hero,
+        .item = G_InventoryItem(f->hero, slot) });
+}
+
+/* Whether player 0's fog shows the cell d east of the hero. */
+static bool re_sees(retailEffectFixture_t *f, float d) {
+    G_FowUpdate();
+    return level.fow.players[0].visible[G_FowWorldToCellY(f->hero->s.origin2.y) * level.fow.width +
+        G_FowWorldToCellX(f->hero->s.origin2.x + d)] != 0;
+}
+
+TEST(retail_item_effect, sight_bonus_item_extends_fog_sight_while_held) {
+    retailEffectFixture_t f;
+    cstring_t filename = Test_TempPath("save-sight-bonus.bin");
+    int index;
+    re_init(&f, re_sight_ankh_abilities, re_sight_ankh_items);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {0.0f, 0.0f}, .max = {4096.0f, 4096.0f}));
+    game.constants.gameDayHours = 24.0f; game.constants.gameDayLength = 480.0f;
+    game.constants.dawnTimeGameHours = 6.0f; game.constants.duskTimeGameHours = 18.0f;
+    level.timeofday = (timeOfDay_t){ .elapsed = 240.0f };
+    G_FowInit(); G_FowConnectPlayer(0);
+    f.hero->s.origin2 = (vec2_t){ 1024.0f, 1024.0f };
+    f.hero->s.origin.x = f.hero->s.origin.y = 1024.0f;
+    f.hero->runtime.sight_radius.day = f.hero->runtime.sight_radius.night = 300.0f;
+    gi.LinkEntity(f.hero);
+    T_ASSERT(re_sees(&f, 200.0f));
+    T_ASSERT(!re_sees(&f, 700.0f));
+    re_equip(&f, "I0si", 0);
+    T_ASSERT(re_sees(&f, 700.0f));
+    T_ASSERT(!re_sees(&f, 1200.0f));
+    re_equip(&f, "I01W", 1);
+    T_ASSERT(re_sees(&f, 1200.0f));
+    T_ASSERT(G_DropItem(f.hero, 1));
+    T_ASSERT(!re_sees(&f, 1200.0f));
+    T_ASSERT(re_sees(&f, 700.0f));
+    /* The bonus is the item's, not the life's: it is there again when the hero comes back. */
+    f.hero->die = unit_die;
+    T_Damage(f.hero, f.enemy, 100000);
+    T_ASSERT(M_IsDead(f.hero));
+    T_ASSERT(G_ReviveHero(f.hero, 1024.0f, 1024.0f));
+    T_ASSERT(re_sees(&f, 700.0f));
+    index = f.hero - g_edicts;
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(G_DropItem(f.hero, 0));
+    T_ASSERT(ReadGame(filename));
+    f.hero = g_edicts + index;
+    T_ASSERT(re_sees(&f, 700.0f));
+    T_ASSERT(re_pawn(&f, 0));
+    T_NULL(G_InventoryItem(f.hero, 0));
+    T_ASSERT(!re_sees(&f, 700.0f));
+    T_ASSERT(re_sees(&f, 200.0f));
+    remove(filename);
+    G_FowShutdown();
+    re_done(&f);
+}
+
+/* The thinker that brings the hero back, run by the per-entity scheduler at the given time. */
+static void re_run_reincarnation(uint32_t time) {
+    level.time = time;
+    FILTER_EDICTS(e, e->inuse && e->think == reincarnation_think) G_RunEntity(e);
+}
+
+TEST(retail_item_effect, ankh_brings_the_hero_back_once_with_authored_life_and_mana) {
+    retailEffectFixture_t f;
+    cstring_t filename = Test_TempPath("save-item-reincarnation.bin");
+    edict_t *ankh;
+    uint32_t died;
+    int index;
+    re_init(&f, re_sight_ankh_abilities, re_sight_ankh_items);
+    f.hero->die = unit_die;
+    f.hero->health.max_value = 800.0f; f.hero->health.value = 800.0f;
+    f.hero->mana.value = 120.0f;
+    ankh = re_equip_charged(&f, "ankh", 0);
+    T_EQ(S_AbilityItem(FS_SLKKey("AIrc")).ability->proc, CAbilityItemReincarnation);
+    T_EQ(G_ItemCharges(ankh), 1u);
+    died = G_Time();
+    T_Damage(f.hero, f.enemy, 100000);
+    T_ASSERT(M_IsDead(f.hero));
+    /* The ankh is used up at death and goes away. */
+    T_NULL(G_InventoryItem(f.hero, 0));
+    T_ASSERT(!G_IsItem(ankh));
+    re_run_reincarnation(died + 6900);
+    T_ASSERT(M_IsDead(f.hero));
+    re_run_reincarnation(died + 7000);
+    T_ASSERT(!M_IsDead(f.hero));
+    T_FEQ(f.hero->health.value, 500.0f, 0.01f);
+    T_FEQ(f.hero->mana.value, 120.0f, 0.01f);
+    /* Without an ankh the next death is final. */
+    T_Damage(f.hero, f.enemy, 100000);
+    re_run_reincarnation(G_Time() + 60000);
+    T_ASSERT(M_IsDead(f.hero));
+
+    /* BattleShips' ankh: 3 seconds, 250 life, no mana; the reincarnation survives a save. */
+    T_ASSERT(G_ReviveHero(f.hero, 0.0f, 0.0f));
+    f.hero->mana.value = 120.0f;
+    re_equip_charged(&f, "I03U", 2);
+    died = G_Time();
+    T_Damage(f.hero, f.enemy, 100000);
+    T_NULL(G_InventoryItem(f.hero, 2));
+    index = f.hero - g_edicts;
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(ReadGame(filename));
+    f.hero = g_edicts + index;
+    re_run_reincarnation(died + 2900);
+    T_ASSERT(M_IsDead(f.hero));
+    re_run_reincarnation(died + 3000);
+    T_ASSERT(!M_IsDead(f.hero));
+    T_FEQ(f.hero->health.value, 250.0f, 0.01f);
+    T_FEQ(f.hero->mana.value, 0.0f, 0.01f);
+    remove(filename);
+
+    /* An ankh dropped or sold before death does nothing. */
+    re_equip_charged(&f, "ankh", 0);
+    T_ASSERT(G_DropItem(f.hero, 0));
+    re_equip_charged(&f, "ankh", 1);
+    T_ASSERT(re_pawn(&f, 1));
+    T_Damage(f.hero, f.enemy, 100000);
+    re_run_reincarnation(G_Time() + 60000);
+    T_ASSERT(M_IsDead(f.hero));
+    re_done(&f);
+}
+
 #endif /* BZ_TESTS */
