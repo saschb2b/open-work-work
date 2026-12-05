@@ -9,6 +9,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
   could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
   same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
+- **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
+  map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
+  Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
+  the log, and a script's invisible effect stays until the map destroys it.
 - **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
   lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
   1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
@@ -39,6 +43,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Scripts that remember the local player show each player their own messages.** Vampirism Fire's tips, vote
+  messages and timed notices, and DotA's per-player colours, now reach the right player, and a local-player check
+  with an `else` sends everyone else down the other branch. Saves from earlier versions don't load.
 - **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
   next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
   map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.

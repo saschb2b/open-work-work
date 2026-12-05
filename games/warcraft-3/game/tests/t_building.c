@@ -5782,6 +5782,17 @@ TEST(wc3_building, construction_sound_label_drives_snapshot_loop_until_stop) {
     G_StopConstruction(building);
     T_NULL(G_GetConstruction(building));
 
+    /* UnitUI's buildingSoundLabel writes "no sound" as retail's no-asset spellings (W3_AssetPath): no loop, nothing
+     * registered. */
+    FOR_LOOP(i, 4) {
+        profile.buildingSoundLabel = (cstring_t[]){ "_", "-", "None", "" }[i];
+        building_sound_path[0] = '\0';
+        T_ASSERT(G_StartHumanConstruction(builder, building));
+        T_EQ(building->s.sound, 0);
+        T_STREQ(building_sound_path, "");
+        G_StopConstruction(building);
+    }
+
     game_test_media.SoundIndex = old_soundindex; game_test_media.SoundIndexAlias = old_sound_alias;
     G_SetSLKRows("AmbienceSounds", old_rows); free_slk_rows(rows);
 }
