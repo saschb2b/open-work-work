@@ -10,6 +10,16 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
   way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+- **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
+  Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
+  before no wave ever came. Saves from earlier versions don't load.
+- **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
+  the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
+  Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see
+  Undead and Night Elf bases. Saves from earlier versions don't load.
+- **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
+  could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
+  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
 - **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
   type, owner, place and life, so a scripted run can select and order units by number
   ([scripted play](docs/diagnostic-tools.md#scripted-play)).

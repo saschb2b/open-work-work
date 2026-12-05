@@ -66,7 +66,7 @@ CSV are not object-data verification.
   order, and compare distance per simulation tick; don't compare only a tooltip.
   `retail_item_effect.boots_of_speed_take_the_strongest_copy_and_add_to_base_speed`
   covers it through `unit_movedistance`; see
-  [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v166).
+  [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v168).
 - **Artifact Orb of Frost, Mask of Death and other Orbs:** extra damage from
   multiple orbs stacks but only one on-hit orb effect applies; inventory order
   and manually activated vs autocast attack modifiers choose the effect.

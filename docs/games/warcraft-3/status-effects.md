@@ -75,7 +75,7 @@ movement arithmetic, avoiding double application during the migration.
 
 The serialized modifier descriptors advance save format 80 to 81.
 
-## Held item and ability modifiers (save v166)
+## Held item and ability modifiers (save v168)
 
 A bonus that belongs to something the unit holds, not to a buff, is a passive modifier: an entry in
 `unitState_t.passive` (`unitPassiveModifier_t`: the alias rawcode that added it plus a `wc3_status_modifier_t`).
@@ -102,7 +102,7 @@ policies, so a strongest-only family competes across items and buffs alike.
   scale damage dealt and taken (DataA/DataB), which the wand's copy needs first.
 
 Tests: `retail_item_effect.gloves_of_haste_*`, `boots_of_speed_*`, `mask_of_death_*` and `held_speed_bonuses_*` in
-`tests/t_retail_item_effect_regression.c` (stock rows from `ability_audit -raw` plus non-stock `A0xx` aliases), and
+`games/warcraft-3/game/tests/t_retail_item_effect_regression.c` (stock rows from `ability_audit -raw` plus non-stock `A0xx` aliases), and
 `wc3_save.held_item_passive_modifiers_round_trip`.
 
 ## Owned authored modifier migration
