@@ -14,7 +14,7 @@ static struct gmultiboardcell_s *multiboard_item_cell(multiboardItem_t *item) {
 
 static void multiboard_each_cell(multiboard_t *board, void (*fn)(struct gmultiboardcell_s *, void *), void *ud) {
     if (!board || !board->inuse) return;
-    FOR_LOOP(i, board->rows * board->cols) fn(&board->cells[i], ud);
+    FOR_LOOP(i, ARRAY_COUNT(board->cells)) fn(&board->cells[i], ud);
 }
 
 static void multiboard_set_style_cell(struct gmultiboardcell_s *cell, void *ud) {

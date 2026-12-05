@@ -11,12 +11,20 @@ panel's SinglePlayerSkirmish pose is the frame behind the map-info pane. The
 left uses the selected tab's enter/rest/leave sequences even during
 full-screen entry and exit; using base Birth for Options tab 1 skips its motion.
 Page identifies content sharing a pose: Options Gameplay=0, Video=1, Sound=2.
+GLUEDEST.right picks the right layer's tab on its own: Single Player with no
+profile chosen is {SinglePlayer, 2, page 0, right 3}, so the left shows the
+profile frame (RealmSelection, the only TopLeftPanel pose that shows it) while
+the right holds only the Cancel panel. Tabs with open/close sequences enter
+from and leave to the closed state with them; between tabs of one panel they
+morph with enter/leave instead.
 
 Panel                           Tab  Enter                      Rest                         Leave
 MainMenu                          0  MainMenu Birth             MainMenu Stand               MainMenu Death
 RealmSelection                    0  RealmSelection Birth       RealmSelection Stand         RealmSelection Death
 SinglePlayer                      0  SinglePlayer Birth         SinglePlayer Stand           SinglePlayer Death
 SinglePlayer                      1  SinglePlayerSkirmish Morph SinglePlayerSkirmish Stand   SinglePlayerSkirmish Morph Alternate
+SinglePlayer                      2  RealmSelection Birth       RealmSelection Stand         RealmSelection Death  (left: profile frame)
+SinglePlayer                      3  SinglePlayer Death Alternate MainCancelPanel Stand      SinglePlayer Birth Alternate  (right: Cancel only; open MainCancelPanel Birth, close MainCancelPanel Death)
 Options                           0  Options Birth              Options Stand                Options Death
 Options                           1  Options Morph              Options Stand Alternate      Options Morph Alternate
 MultiplayerPreGameChat             0  MultiplayerPreGameChat Birth / Stand / Death

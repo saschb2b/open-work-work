@@ -32,10 +32,11 @@ stats board is `21+max(K2O,K3O)+1` rows (+2 when both teams have players) by `1+
 Read a map's sizes with `mpqtool -mpq <map> cat war3map.j` (or `scripts\war3map.j`), then grep
 `MultiboardSetRowCount`/`MultiboardSetColumnCount`; DotA's script uses CR line ends (`tr '\r' '\n'`).
 
-- `gmultiboard_s.cells` is one `gi.MemAlloc` block of exactly `rows * cols` cells, row-major with stride `cols`,
+- `gmultiboard_s.cells` (`ARRAY`, count `rows * cols`) is one `gi.MemAlloc` block, row-major with stride `cols`,
   `NULL` when empty. `G_ResizeMultiboard` is its only owner: it keeps the cells both sizes share, starts new cells
-  shown and empty, and refuses (logged) only a count a `uint32_t` index or `MemAlloc`'s `long` size cannot hold.
-  `G_FreeMultiboard` and `G_ClearMultiboardRegistry` (map replacement, shutdown) release it.
+  shown and empty, and refuses (logged) only more than `MAX_MULTIBOARD_CELLS`, the most cells one `MemAlloc(long)`
+  block holds where `long` is 32 bits (Windows), about 5.6 million. `G_FreeMultiboard` and
+  `G_ClearMultiboardRegistry` (map replacement, shutdown) release it.
 - An item view stores its row and column; after a shrink it resolves to no cell (`G_MultiboardCell` bounds-checks).
 
 ### HUD budget
@@ -66,7 +67,7 @@ Do not widen `entityState_t` / `playerState_t` for either widget.
 
 ## Save/Load
 
-Save version 162 writes each multiboard's mapped fields followed by its `rows * cols` cells (`F_MULTIBOARD_REGISTRY` in `g_save.c`); the reader frees the baseline map's cells and sizes each board with `G_ResizeMultiboard` before reading its cells. Save format version 76 persists multiboards, item views, and texttags (including `texttag.unit` via `F_EDICT` and texttag presentation generations) and JASS handle identity through registry indexes, plus per-client suppression and Team Resources collapse flags.
+Save version 163 writes each multiboard's cells as a count and that many cells (`F_MULTIBOARD_CELLS` in `g_save.c`, after `rows` and `cols`); the reader checks the count against `rows * cols`, frees the baseline map's cells and sizes the board with `G_ResizeMultiboard` before reading its cells ([save/load](save-load.md)). Save format version 76 persists multiboards, item views, and texttags (including `texttag.unit` via `F_EDICT` and texttag presentation generations) and JASS handle identity through registry indexes, plus per-client suppression and Team Resources collapse flags.
 
 ## Verification
 

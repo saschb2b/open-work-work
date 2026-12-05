@@ -1233,7 +1233,8 @@ typedef struct {
 #define MAX_TRIGGERS 4096 // handles; bounds deterministic per-map trigger registry slots
 #define MAX_TIMERS 4096 // handles; stable slots are retained for stale JASS handle safety across repeated waits
 #define MAX_TIMERDIALOGS 64 // handles; bounds map-lifetime timer-dialog registry slots
-#define MAX_LEADERBOARDS 32 // handles; fixed save-stable leaderboard registry
+#define LEADERBOARD_CHUNK 32 // boards; first size of the registry's pointer list, which then doubles; was the fixed
+                             // limit until Sheep Tag made a board per rescue
 #define MAX_LEADERBOARD_ITEMS 24 // rows; covers classic player/campaign boards
 #define MAX_MULTIBOARDS 16 // handles; DotA/scoreboard boards stay well under this
 #define MAX_MULTIBOARD_VALUE 96 // chars; scoreboard cell text, not TRIGSTR blobs
@@ -1373,8 +1374,11 @@ struct gleaderboarditem_s {
     color32_t label_color, value_color;
 };
 
-/* Script leaderboard handle, item ownership and player assignment used by HUD authoring. */
+/* Script leaderboard handle, item ownership and player assignment used by HUD authoring. Each board is its own heap
+ * block so a JASS light handle never moves; id is its registry index (save id and PlayerSetLeaderboard target) and
+ * stays with the block when DestroyLeaderboard frees it for reuse. */
 struct gleaderboard_s {
+    uint32_t id;
     bool inuse;
     uint32_t displayed_clients;
     bool show_label, show_names, show_values, show_icons;
@@ -1396,16 +1400,21 @@ struct gmultiboardcell_s {
     color32_t value_color;
 };
 
-/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. Retail documents no size
- * limit, so cells live in one gi.MemAlloc block of exactly rows*cols, row-major (stride cols), NULL when empty;
- * G_ResizeMultiboard owns it, G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
+/* Retail documents no multiboard size limit (docs/games/warcraft-3/multiboard-and-texttag.md#size-and-storage). One
+ * board's cells are one gi.MemAlloc(long) block, and long is 32 bits on Windows, so this is the most cells a board can
+ * hold on every platform; G_ResizeMultiboard refuses more and saves bound a corrupt count with it. */
+#define MAX_MULTIBOARD_CELLS ((uint32_t)(INT32_MAX / sizeof(struct gmultiboardcell_s))) // cells; ~5.6 million
+
+/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. Cells live in one block
+ * of exactly rows*cols (ARRAY_COUNT(cells)), row-major with stride cols, NULL when empty; G_ResizeMultiboard owns it,
+ * G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
 struct gmultiboard_s {
     bool inuse;
     uint32_t displayed_clients;
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
-    struct gmultiboardcell_s *cells;
+    ARRAY(struct gmultiboardcell_s, cells);
 };
 
 /* Refcounted view into one multiboard cell; ReleaseItem frees the view, not the cell. */
@@ -2971,7 +2980,7 @@ struct level_locals {
     gtimer_t timers[MAX_TIMERS];
     uint32_t num_timers;
     timerdialog_t timer_dialogs[MAX_TIMERDIALOGS];
-    leaderboard_t leaderboards[MAX_LEADERBOARDS];
+    ARRAY(leaderboard_t *, leaderboards); /* every board the map made, unlimited as on retail; G_EnsureLeaderboards */
     int32_t player_leaderboards[MAX_PLAYERS]; /* registry index, -1 = none */
     uint32_t leaderboard_dirty_clients;
     multiboard_t multiboards[MAX_MULTIBOARDS];
@@ -3429,6 +3438,10 @@ bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player)
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);
 void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size);
+bool G_EnsureLeaderboards(uint32_t count);
+void G_ClearLeaderboardRegistry(void);
+int32_t G_LeaderboardIndex(leaderboard_t const *board);
+leaderboard_t *G_LeaderboardByIndex(uint32_t index);
 leaderboard_t *G_AllocLeaderboard(void);
 void G_FreeLeaderboard(leaderboard_t *board);
 void G_MarkLeaderboardDirty(leaderboard_t const *board);

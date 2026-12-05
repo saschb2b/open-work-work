@@ -24,7 +24,6 @@ games/warcraft-3/game/g_events.c: G_ExecuteEvent() over 120 lines
 games/warcraft-3/game/g_fow.c: G_FowUpdate() over 120 lines
 games/warcraft-3/game/g_main.c: G_CustomizeEntity() over 120 lines
 games/warcraft-3/game/g_monster.c: SP_SpawnUnit() over 120 lines
-games/warcraft-3/game/g_save.c: G_SaveJassHandle() over 120 lines
 games/warcraft-3/game/g_save.c: ReadGame() over 120 lines
 games/warcraft-3/game/g_save.c: TEST(wc3_save, all_sparse_pools_restore_records_and_entity_references) over 120 lines
 games/warcraft-3/game/g_spawn.c: G_SpawnEntities() over 120 lines

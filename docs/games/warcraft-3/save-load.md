@@ -1362,12 +1362,25 @@ when a crippled melee player's reveal countdown runs out
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
 
-Native version 162 and browser version 22 save each multiboard's cells after its fields. Cells used to be inline
-(`MAX_MULTIBOARD_CELLS`, 24 x 12); each board now owns one block of exactly `rows * cols`. The `F_MULTIBOARD_REGISTRY`
-record writes a board's mapped fields, then that many cells; the reader frees the cells the map's own `main()` built,
-rejects an unused slot with a size, and sizes each board with `G_ResizeMultiboard` before reading its cells.
-Regression: `wc3_save.large_multiboard_round_trips` (29 x 31 cells, an item view into the last cell). See
+Native version 163 and browser version 23 save each multiboard's cells as a count and that many cells, the shape of
+the leaderboard registry below. Cells used to be inline (24 x 12); each board now owns one block of exactly
+`rows * cols` (`ARRAY(struct gmultiboardcell_s, cells)`). In `multiboard_fields`, the `F_MULTIBOARD_CELLS` record
+follows `rows` and `cols`: the writer puts the count and the cells; the reader checks the count against the saved
+`rows * cols` (and that an unused slot has no size), frees the cells the reloaded map's `main()` made and sizes the
+board with `G_ResizeMultiboard` before reading its cells. `MAX_MULTIBOARD_CELLS` bounds both a board and a corrupt
+count. Regressions: `wc3_save.large_multiboard_round_trips` (29 x 31 cells, an item view into the last cell),
+`wc3_save.multiboard_unused_slot_with_a_size_is_rejected`. See
 [Multiboard And TextTag](multiboard-and-texttag.md#size-and-storage).
+
+Native version 162 and browser version 22 save the leaderboards as a count and that many boards. The registry was a
+fixed array of 32 in `level_locals_t`; it is now a growing list of heap boards (`level.leaderboards`, see
+[leaderboards](leaderboards.md)). The `F_LEADERBOARD_REGISTRY` record writes the count and each board's mapped
+fields; the reader frees the boards the reloaded map's `main()` made (by their live count, which is why the generic
+count read does not store over it), allocates the saved number and reads them in order, so a board's `id` and every
+JASS `leaderboard` handle id stay what they were. `MAX_SAVE_LEADERBOARDS` bounds a corrupt count. After the level
+read, a player assigned to an index with no live board rejects the load. Regressions:
+`wc3_save.leaderboard_registry_round_trips_any_number_of_boards`,
+`wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected`.
 
 Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
 inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and

@@ -1,5 +1,4 @@
 #include "g_local.h"
-#include <limits.h>
 
 static int32_t multiboard_index(multiboard_t const *board) {
     uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.multiboards;
@@ -31,12 +30,13 @@ static uint32_t multiboard_all_client_mask(void) {
 
 /* Cells live in one block of exactly rows*cols. Retail documents no size limit: the 1.29.2 World Editor GUI stops at
  * 32 rows and 28 columns (TriggerData.txt _MultiboardSetRowCount_Limits/_MultiboardSetColumnCount_Limits), and maps
- * pass more through JASS (Warlock 0.99c asks for 31 columns). The only refusal is a cell count a uint32_t index or
- * gi.MemAlloc's long size cannot express. Cells both sizes share keep their content; new cells start shown and empty. */
+ * pass more through JASS (Warlock 0.99c asks for 31 columns). The only refusal is a block one gi.MemAlloc(long) call
+ * cannot hold on every platform (MAX_MULTIBOARD_CELLS). Cells both sizes share keep their content; new cells start
+ * shown and empty. */
 bool G_ResizeMultiboard(multiboard_t *board, uint32_t rows, uint32_t cols) {
     uint64_t count = (uint64_t)rows * cols;
     struct gmultiboardcell_s *cells = NULL;
-    if (count > UINT32_MAX || count > (uint64_t)LONG_MAX / sizeof(*cells)) {
+    if (count > MAX_MULTIBOARD_CELLS) {
         fprintf(stderr, "WC3 multiboard: %u x %u cells exceed the allocator's size; keeping %u x %u\n",
                 (unsigned)rows, (unsigned)cols, (unsigned)board->rows, (unsigned)board->cols);
         return false;
@@ -49,6 +49,7 @@ bool G_ResizeMultiboard(multiboard_t *board, uint32_t rows, uint32_t cols) {
     }
     if (board->cells) gi.MemFree(board->cells);
     board->cells = cells;
+    ARRAY_COUNT(board->cells) = (uint32_t)count;
     board->rows = rows;
     board->cols = cols;
     return true;
@@ -78,8 +79,12 @@ void G_FreeMultiboard(multiboard_t *board) {
 
 /* Map replacement and shutdown clear `level` wholesale; release every board's cell block first. */
 void G_ClearMultiboardRegistry(void) {
-    FOR_LOOP(i, MAX_MULTIBOARDS) if (level.multiboards[i].cells) gi.MemFree(level.multiboards[i].cells);
-    FOR_LOOP(i, MAX_MULTIBOARDS) level.multiboards[i].cells = NULL;
+    FOR_LOOP(i, MAX_MULTIBOARDS) {
+        multiboard_t *board = &level.multiboards[i];
+        if (board->cells) gi.MemFree(board->cells);
+        board->cells = NULL;
+        ARRAY_COUNT(board->cells) = 0;
+    }
 }
 
 void G_SetMultiboardDisplayed(multiboard_t *board, player_t *player, bool displayed) {

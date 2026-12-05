@@ -135,7 +135,7 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
         icon_rect.y += 0.001f;
         icon_rect.w = row_height - 0.002f;
         icon_rect.h = row_height - 0.002f;
-        if (renderer->DrawImageEx) {
+        if (renderer->DrawImageEx && item->kind != UI_MAP_ITEM_TEXT) {
             cstring_t const icon_path = item->kind == UI_MAP_ITEM_FOLDER ? "ui\\widgets\\glues\\icon-folder.blp"
                                       : item->kind == UI_MAP_ITEM_PARENT ? "ui\\widgets\\glues\\icon-folder-up.blp"
                                                                          : "ui\\widgets\\glues\\icon-file-melee.blp";
@@ -174,7 +174,8 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
             }
         }
         text_rect = row_rect;
-        text_rect.x += 0.026f;
+        /* A bare name starts where a file row's icon does; retail's profile rows carry no icon. */
+        text_rect.x += item->kind == UI_MAP_ITEM_TEXT ? icon_rect.x - row_rect.x : 0.026f;
         text_rect.w -= 0.028f;
         renderer->DrawText(&MAKE(drawText_t,
                                  .font = font,
