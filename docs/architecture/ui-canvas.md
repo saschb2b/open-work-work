@@ -20,10 +20,10 @@ to `UI_BASE_HEIGHT * aspect` (`EXPAND`, `EXPAND_CENTER`). Types live in `common/
 
 ### Why the policy is data-driven
 
-Retail 1.30+ `UI\FrameDef\UI\ConsoleUI.fdf` authors `ConsoleTexture05`/`ConsoleTexture06` tiles anchored
+Retail 1.29.2 (Legacy) and later `UI\FrameDef\UI\ConsoleUI.fdf` author `ConsoleTexture05`/`ConsoleTexture06` tiles anchored
 `TOPLEFT,-0.256,0` / `TOPRIGHT,0.256,0` (and the same at the bottom): they hang 0.256 outside the 4:3 root on each
 side and cover the sides up to about 2.19:1. Classic archives (1.2x) author none of them. Widening the canvas with
-classic data leaves black margins beside the console (the complaint behind PR #497); stretching with 1.30+ data hides
+classic data leaves black margins beside the console (the complaint behind PR #497); stretching with 1.29.2+ data hides
 the extension tiles and stretches the 4:3 skin (the regression PR #497 introduced). `CL_GameCanvasPolicy()` in
 `games/warcraft-3/common/world_w3.c` therefore reads `ConsoleUI.fdf` through `FS_ReadFile` and selects
 `EXPAND_CENTER` when `W3_FdfReferencesFile(text, "ConsoleTexture05")` finds the tile outside comments, otherwise the

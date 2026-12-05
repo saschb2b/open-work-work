@@ -56,7 +56,7 @@ Battle.net 1.29.2 Legacy install (2026-12-03, `mpqtool ls`/`cat`); Reign of Chao
 | File | Archives | Holds | Drives |
 |---|---|---|---|
 | `UI\WorldEditStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | 7,683 `WESTRING_*` texts in the install's language, 366 of them menu texts (`WESTRING_MENU_FILE` ...) | every menu, button, label, tooltip and message (M1 on) |
-| `UI\WorldEditGameStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | more `WESTRING_*` texts in the same `[WorldEditStrings]` section, such as tileset names (`WESTRING_LOCALE_*`), the destructables' names (all 194 `WESTRING_DEST_*` of 1.29.2's `War3xLocal`) and 27 doodads' (`WESTRING_DOOD_*`; the other 422 and the `WESTRING_EDITORSUFFIX_*` are in `WorldEditStrings.txt`) | read together with `WorldEditStrings.txt`, after it (M3) |
+| `UI\WorldEditGameStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | more `WESTRING_*` texts in the same `[WorldEditStrings]` section, such as tileset names (`WESTRING_LOCALE_*`), the destructables' names (all 194 `WESTRING_DEST_*` of 1.29.2's `War3xLocal`) and 27 doodads' (`WESTRING_DOOD_*`; the other 422 and the `WESTRING_EDITORSUFFIX_*` are in `WorldEditStrings.txt`) | read together with `WorldEditStrings.txt`, after it |
 | `UI\WorldEditLayout.txt` | all four | 158 sections: position and size in pixels, from the top left of the window, of every dialog and its controls (`ScenarioDialog`, `MapPropsDialog`, `PrefsDialog`, `ObjectEditor`, `UnitPropertiesDialog`, `RegionPropsDialog`, `NewMapDialog`, `TilesetDialog`, `ImportManager`, `AIEditor`, `CampaignEditor` ...), and the shared `OKCancelButtons`, `StandardLabel`, `StandardEditBox` | every dialog's geometry (M1 on); each section has a `...Mac` variant from the Mac World Editor, which the editor does not use |
 | `UI\WorldEditData.txt` | `War3`, `War3x` | `TileSets`, `TerrainLights`, `UnitLights`, `DoodadCategories`, `DestructibleCategories`, `SkyModels`, ambience and music lists, `LoadingScreens`, `PrologueScreens`, `ObjectEditorCategories`, `MapSizes`, `Palette`, `CliffBrushes`, `PathingBrushes`, `RegionBrushes`, `HeightBrushes`, `BrushShapes`, `BrushSizes00`/`01`, `TerrainCellRarity`, `MinimapGeneration`, `WorldEditColors`, `WorldEditArt`, `WorldEditSounds` | palettes, brushes, tilesets and map properties' choices (M2 to M4) |
 | `Units\UnitMetaData.slk`, `AbilityMetaData.slk`, `AbilityBuffMetaData.slk`, `UpgradeMetaData.slk`, `DestructableMetaData.slk`, `MiscMetaData.slk`, `Doodads\DoodadMetaData.slk` | `War3`, `War3x` | one row per Object Editor field: `ID`, `field`, `slk`, `index`, `category`, `displayName` (a `WESTRING` key), `sort`, `type`, `minVal`, `maxVal`, `canBeEmpty`, `useHero`/`useUnit`/`useBuilding`/`useItem`, `version` (ROC or TFT) and more | the Object Editor's fields, their order, editors and limits (M4) |
@@ -147,7 +147,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
-| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)). To come: changing the map's tiles and cliff types (Modify Tileset, at most 16 ground tiles); the boundary brushes; `shd` ([shadows](#shadows)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
+| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary. To come: `shd` ([shadows](#shadows)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
 | M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing, checked against every retail map by `maptool -doodads`. To come: the unit and item palettes; owner, and editing facing, scale and variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
 | M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
@@ -344,10 +344,11 @@ player's archives, so a German install shows a German editor; the shell is drawn
 
 ## M2: terrain (begun)
 
-The first parts of World Editor's terrain palette: Apply Texture, Apply Cliff with Cliff Type, and the height brushes.
-The palette window stands at the window's right below the toolbar while a map is open, titled
-`WESTRING_PALETTE_TERRAIN`, with icon buttons under `WESTRING_BRUSH_TEXTURE`, `WESTRING_BRUSH_CLIFF`,
-`WESTRING_BRUSH_CLIFFTYPE`, `WESTRING_BRUSH_HEIGHT`, `WESTRING_BRUSHSHAPE` and `WESTRING_BRUSHSIZE`, as many to a line
+The first parts of World Editor's terrain palette: Apply Texture, Apply Cliff with Cliff Type, and the height brushes;
+and the Advanced menu's tile lists ([Modify Tileset](#modify-tileset)). The palette window stands at the window's
+right below the toolbar while a map is open, titled `WESTRING_PALETTE_TERRAIN`, with icon buttons under
+`WESTRING_BRUSH_TEXTURE`, `WESTRING_BRUSH_CLIFF`, `WESTRING_BRUSH_CLIFFTYPE`, `WESTRING_BRUSH_HEIGHT`,
+`WESTRING_BRUSHSHAPE` and `WESTRING_BRUSHSIZE`, as many to a line
 as the widest of `[HeightBrushes]`, `[BrushShapes]` and the size sections has (5 in retail), so the map's tiles and
 Apply Cliff's eight brushes take two or more lines. **TODO:** World Editor 1.29.2's order of the sections is in its
 own dialog resource, not in its data; this order is not compared. A brush (a height brush, a ground tile, Blight or a
@@ -366,19 +367,21 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
 
 | Code | What it holds |
 |---|---|
-| `ed_we.c` | `Ed_LoadData`: the palette, the cell rarities, Smooth's weights, Blight and Apply Cliff's buttons from `UI\WorldEditData.txt`; `Ed_LoadTiles` and `Ed_LoadCliffs`: every ground tile's and cliff type's name and picture from `TerrainArt\Terrain.slk` and `TerrainArt\CliffTypes.slk`; all read while the strings file is still open |
-| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, cliff layers and types, water, ramps), a stroke from press to release, the terrain edit's undo and redo, the marks under the pointer, the blight mask the view hands the renderer |
-| `ed_ui.c` | `Ed_Palette`, the palette window; `Ed_PaletteOpen`, Apply Texture's and Cliff Type's buttons for the map just opened; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
+| `ed_we.c` | `Ed_LoadData`: the palette, the cell rarities, Smooth's weights, `[MiscBrushes]` (`ed_misc`: Blight, Boundary, Remove Boundary and Apply Cliff's water and ramp), `[TileSets]` and Apply Cliff's buttons from `UI\WorldEditData.txt`; `Ed_LoadTiles` and `Ed_LoadCliffs`: every ground tile's and cliff type's name, picture and `convertTo` (the cliff type's `groundTile`) from `TerrainArt\Terrain.slk` and `TerrainArt\CliffTypes.slk`; all read while the strings file is still open, which `UI\WorldEditGameStrings.txt` follows; `Ed_LoadLayout`'s `ed_parts`: the tileset dialogs' parts |
+| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, the boundary, cliff layers and types, water, ramps), a stroke from press to release, `Ed_TerrainPush` (any vertex edit as one undoable command), the terrain edit's undo and redo, the marks under the pointer, the blight mask the view hands the renderer |
+| `ed_tileset.c`, `ed_tileset.h` | The Advanced menu's dialogs: Modify Tileset with its revert question, Replace Tiles and Replace Cliff Type, their edits (`CMD_TILESET`, `CMD_REPLACE_TILES`, `CMD_REPLACE_CLIFFS`), `Ed_SetTileset`; the header holds the dialogs' parts (`edPart_t`) and `edTileset_t` |
+| `ed_ui.c` | `Ed_Palette`, the palette window; `Ed_PaletteOpen`, Apply Texture's and Cliff Type's buttons for the map just opened; the Advanced menu; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
 | `client/tr_public.h`, `renderer/r_main.c`, `games/warcraft-3/renderer/r_game.c` | `re.UpdateMapFile(name, data, size)`: a changed file of the drawn map, last in `refExport_t` so the members before it keep their offsets |
-| `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile`: takes `war3map.w3e` only (anything else is refused, logged) |
-| `games/warcraft-3/common/w3_pathing.c`, `w3_pathing.h` | [Pathing](#pathing): `war3map.wpm`'s cells from the terrain, the doodads and the game's tables; the editor and `maptool -pathing` build them |
+| `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile`: takes `war3map.w3e` only (anything else is refused, logged); `R_W3Retile`, the terrain built again for new tile lists |
+| `games/warcraft-3/common/w3_pathing.c`, `w3_pathing.h` | [Pathing](#pathing): `war3map.wpm`'s cells from the terrain, the doodads and the game's tables; the editor and `maptool -pathing` build them; `W3_PathingTiles` takes new tile lists |
+| `games/warcraft-3/common/w3_mapfiles.h` | `W3_InTileset`: a tile or cliff type id of a tileset, as Modify Tileset and `maptool -tileset` make a tileset's own lists |
 | `games/warcraft-3/editor/ed_path.c` | Which cells an edit rebuilds, and the cells before and after it for undo and redo |
 
 - **The data.** `[HeightBrushes]`, `[BrushShapes]`, `[BrushSizes00]` (the circle's) and `[BrushSizes01]` (the
   square's) in `UI\WorldEditData.txt` (`War3.mpq`; `War3x.mpq`'s replaces it whole), rows `0=` up to the first
-  missing one, at most `ED_PALETTE_ROWS` (17, Apply Texture's 16 tiles and Blight). A row is `WESTRING_KEY,icon`: the key's string is the button's tooltip,
-  the icon a `ReplaceableTextures\WorldEditUI` image named without its extension (`HeightBrush00`), which
-  `re.LoadTexture` finds as `.blp`. Retail 1.29.2's rows: Raise `HeightBrush00`, Lower `04`, Plateau `01`, Noise `03`,
+  missing one, at most `ED_PALETTE_ROWS` (19, Apply Texture's 16 tiles and its three `[MiscBrushes]` rows). A row is
+  `WESTRING_KEY,icon`: the key's string is the button's tooltip, the icon a `ReplaceableTextures\WorldEditUI` image
+  named without its extension (`HeightBrush00`), which `re.LoadTexture` finds as `.blp`. Retail 1.29.2's rows: Raise `HeightBrush00`, Lower `04`, Plateau `01`, Noise `03`,
   Smooth `02`; shapes circle `TextureBrush03` and square `SquareSizeBrush03`; sizes `WESTRING_1`, `2`, `3`, `5`, `8`
   with `TextureBrush00`, `01`, `02`, `04`, `07` (circle) and `SquareSizeBrush00` to `07` (square). The row's place in
   `[HeightBrushes]` is the brush's action (`edBrush_t`), as World Editor's code gives it. A size row's size is the
@@ -404,9 +407,9 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   stroke there and here vertex by vertex and replace them.
 - **Apply Texture.** Its buttons are the open map's ground tiles in `war3map.w3e`'s order, at most `ED_MAX_TILES`
   (16, the four ground bits of version 11; a version 12 map's further tiles are logged and left out), then
-  `[MiscBrushes]` `Blight=WESTRING_BLIGHT,TerrainArt\Blight\Lords_Blight` when the data has it. A tile's tooltip is
-  its `TerrainArt\Terrain.slk` `name` string (`WESTRING_TILE_DIRT`), its picture the upper-left cell of its texture
-  `dir\file` (`TerrainArt\LordaeronSummer\Lords_Dirt`), a quarter of the texture's height square; a tile the table
+  `[MiscBrushes]` `Blight=WESTRING_BLIGHT,TerrainArt\Blight\Lords_Blight`, Boundary and Remove Boundary (below), each
+  when the data has it. A tile's tooltip is its `TerrainArt\Terrain.slk` `name` string (`WESTRING_TILE_DIRT`), its
+  picture the upper-left cell of its texture `dir\file` (`TerrainArt\LordaeronSummer\Lords_Dirt`), a quarter of the texture's height square; a tile the table
   lacks shows its id and no picture (logged). Painting a tile sets each vertex under the brush to that ground tile and
   takes its blight flag away; a vertex that was another tile draws its ground variation from `[TerrainCellRarity]`:
   ids `00` to `15` are an extended texture's extra cells, `16` the original lower right and `17` the original upper
@@ -420,6 +423,20 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   draws a new cell when a tile is painted over itself, and whether a tile takes blight away, is not compared; the maps
   show only the cells' frequencies. `[TileSets]` also names a blight texture per tileset, which World Editor may show
   on the Blight button instead of `[MiscBrushes]`' one.
+- **Boundary.** `[MiscBrushes]` `Nothing=WESTRING_NOTHINGTILE,ReplaceableTextures\WorldEditUI\BoundaryPlace` and
+  `Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\BoundaryRemove` (1.29.2, both editions alike;
+  "Boundary" and "Remove Boundary") are Apply Texture's last buttons, after Blight: the data puts them among the
+  texture brushes, and their keys name a tile ("nothing tile"). Boundary sets each vertex's boundary flag (`0x80` of
+  the ground byte in version 11, `0x200` of the ground word in 12), Remove Boundary clears it; the tile, blight and
+  variation stay. A stroke rebuilds the pathing around it: a tile whose south-west corner is boundary is `0xCE`,
+  closed to walking, flying and building, as in the 1.29.2 maps ([pathing](#pathing)). Of the 187 maps, 30 have
+  boundary vertices (`maptool -tileset` counts them): most lie outside the playable area (`war3map.w3i`'s margins;
+  `(4)LostTemple` 10,282, 15 of them inside), but 25 maps have some inside and a few fence off ground with them
+  (`(4)Predators` 9,405 of 10,372, `(6)Demon'sCrossing` 1,948, `(8)RockQuarry` 1,026, `(6)GnollWood` 319,
+  `(4)WarChasers` 228). The camera bounds in `war3map.w3i` do not follow them. The renderer draws boundary ground as
+  any other. **TODO:** whether World Editor 1.29.2 marks the boundary in its viewport, where in its palette it shows
+  the two buttons (the data says only that they are `[MiscBrushes]`), and whether a tile or Blight takes the boundary
+  away (here neither), are not compared.
 - **Apply Cliff.** Its buttons are `[CliffBrushes]`' rows, then `[MiscBrushes]` `DeepWater`, `ShallowWater` and
   `Ramp`. Retail 1.29.2 (the same in both archives): Decrease Two `CliffBrush07`, Decrease One `06`, Same Level `02`,
   Increase One `03`, Increase Two `04`, Deep Water `CliffBrush00`, Shallow Water `01`, Ramp `RampBrush00`.
@@ -469,10 +486,10 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   bury it otherwise. **TODO:** whether World Editor 1.29.2 moves placed doodads and units with the ground has not been
   checked. A save holds the new heights and z; a stroke undone saves the map as read.
 - **The renderer.** After each application and each undo or redo, the editor encodes `war3map.w3e` and hands it to
-  `re.UpdateMapFile`. The renderer refuses a file whose header (version, tileset, tile lists, size, corner) differs, or
-  a map whose sides are not whole 32-cell segments (every World Editor map size is); otherwise it decodes the vertices,
-  marks ramp midpoints as a map load does, compares each vertex with the one it has and marks the changed ones'
-  segments dirty, so only those rebuild (ground, cliffs, water); the camera height map and the shore waves (from
+  `re.UpdateMapFile`. The renderer refuses a file whose version, size or corner differs (logged), or a map whose sides
+  are not whole 32-cell segments (every World Editor map size is); new tile lists build the whole terrain again
+  ([Modify Tileset](#modify-tileset)); otherwise it decodes the vertices, marks ramp midpoints as a map load does,
+  compares each vertex with the one it has and marks the changed ones' segments dirty, so only those rebuild (ground, cliffs, water); the camera height map and the shore waves (from
   `war3map.w3i`'s flags, read when the map registered) are rebuilt.
 - **Blight in the viewport.** The renderer draws blight from the view's `terrain_mask`, which a game fills from its
   server's blight; the editor fills it from the vertices' blight flags, one cell of `TILE_SIZE` per vertex from the
@@ -480,9 +497,8 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   Before, the editor drew no blight at all. The blight texture is the tileset's, as the renderer loads it for any map.
 - **The pathing.** A stroke rebuilds the `war3map.wpm` cells its vertices decide, as [below](#pathing).
 - **Not yet.** `war3map.shd` ([shadows](#shadows)) and the minimap (`war3mapMap.blp`, `war3map.mmp`) are saved as they
-  were read, so a map whose terrain changed keeps its old shadows and minimap. Changing the map's tiles and cliff types
-  (Modify Tileset), `[MiscBrushes]` `Nothing` and `Unnothing` (the boundary) and the cliff brushes' measurements
-  against World Editor 1.29.2 (the TODOs above) are the next parts.
+  were read, so a map whose terrain changed keeps its old shadows and minimap. The brushes' measurements against World
+  Editor 1.29.2 (the TODOs above and in [Modify Tileset](#modify-tileset)) are the next parts.
 - **Checks.** `editor.terrain_palette_follows_the_edition`, `editor.height_brushes_shape_the_vertices`,
   `editor.a_terrain_stroke_is_one_edit_with_what_stands_on_it`, `editor.paints_terrain_by_mouse_from_the_palette`,
   `editor.apply_texture_shows_the_maps_tiles`, `editor.texture_brushes_paint_tiles_and_blight`,
@@ -491,8 +507,9 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   `test_editor.h`). The fixture `WorldEditData.txt` of each edition has its own icons, sizes, button size, colour,
   cell rarities (Reign of Chaos draws only `03`, `16` and `17`, 1 : 2 : 5; The Frozen Throne only `09`, its `17`
   missing) and Smooth weights (0.70/0.30 and 1.00/0.10; 0.50/0.50 and 0.90/0.20); the Reign of Chaos one names a size
-  past the limit through a key the strings lack and has a Blight row, The Frozen Throne one none. The fixture
-  `Terrain.slk` of each edition names `Ldrt` and `Lgrs`, The Frozen Throne's with its own grass texture. The height
+  past the limit through a key the strings lack and has a Blight row, The Frozen Throne one none; both have Boundary
+  and Remove Boundary with their own icons. The fixture `Terrain.slk` of each edition names `Ldrt` and `Lgrs`, The
+  Frozen Throne's with its own grass texture, and the tiles [Modify Tileset](#modify-tileset)'s tests take. The height
   brushes paint the codec maps' 5 by 5 vertices (version 11, and 12 for `F33.w3x`), the textures the pathing map's 9
   by 9 (and `F33.w3x`); the stand-in renderer keeps the last `UpdateMapFile`, the last view's blight mask, and gives
   terrain textures a size so a button's cell can be checked.
@@ -506,7 +523,97 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   the shore or the ramp's neighbours makes the tests fail.
   `renderer_terrain.map_editor_terrain_update_marks_only_changed_segments` in `make test-renderer-model` (Linux) covers
   the renderer's side: an unchanged file marks nothing, a changed vertex marks its segment, a seam vertex both, a new
-  ramp its midpoint, and a different tileset, a short file or another file name is refused.
+  ramp its midpoint, and another size, a short file or another file name is refused.
+  Boundary: `editor.boundary_brushes_close_the_tiles_they_mark` (`test_editor_tileset.c`, both editions and version
+  12): the flag alone changes, a stroke closes the tile it marks (`0xCE`) and opens the one it clears, undo puts every
+  byte and cell back.
+
+### Modify Tileset
+
+World Editor's Advanced menu (`WESTRING_MENU_ADVANCED`) holds, as far as the editor has them and in their
+`WorldEditStrings.txt` order, `WESTRING_MENU_MODTILESET`, `WESTRING_MENU_REPLACETILES` and
+`WESTRING_MENU_REPLACECLIFFTYPE`. They change `war3map.w3e`'s tile lists (its base tileset letter, custom flag, ground
+tiles and cliff types) and the vertices that name them; `ed_tileset.c` holds them.
+
+![Modify Tileset over Twisted Meadows in a German install: the base tileset's menu on Lordaeron Summer, the map's tiles with the cliff tiles outlined red, Use custom tileset on and Northrend's tiles under the additional textures, every part where UI\WorldEditLayout.txt's TilesetDialog puts it](images/editor-m2-tileset.jpg)
+
+![Twisted Meadows after Modify Tileset took Northrend: each tile on the ground became its Terrain.slk convertTo counterpart, and the viewport draws the map with Northrend's textures, cliffs and water](images/editor-m2-tileset-northrend.jpg)
+
+- **The data.** `UI\WorldEditLayout.txt`'s `[TilesetDialog]`, `[ReplaceTilesDialog]` and `[ReplaceCliffTypeDialog]`
+  place every part (`<Part>_Pos` and `<Part>_Size`, `ed_we.c`'s `ed_parts`); `UseCustom` and `SwapCheck` have a
+  position only, so a checkbox is as wide as its text and box (`ED_CHECK_W`, 24 pixels) and a label high.
+  `UI\WorldEditData.txt`'s `[TileSets]` lists the base tilesets, `L=WESTRING_LOCALE_LORDAERON_SUMMER,<blight texture>`,
+  in the menus' order (1.29.2 has 18 rows; `//#LINENOBETA` and commented rows are passed over; the INI cache keeps no
+  order, so the section is read from the text). Their names are in `UI\WorldEditGameStrings.txt`, the strings World
+  Editor shares with the game, which the editor reads after `WorldEditStrings.txt` as one text. A tileset's own lists
+  are the `TerrainArt\Terrain.slk` tiles whose id begins with its letter and the `TerrainArt\CliffTypes.slk` cliff
+  types whose id's second letter it is, in the tables' order (`W3_InTileset`). `Terrain.slk`'s `convertTo` gives a
+  tile's counterparts in the other tilesets (`Ldrt` lists `Fdrt`, `Wdrt` and more; at most `ED_CONVERTS`, 20; 1.29.2's
+  longest has 16), `CliffTypes.slk`'s `groundTile` the tile a cliff type lays: a cliff tile.
+- **Modify Tileset** (`WESTRING_MODIFYTEXTURES`) is `Dlg_Size` large with Use custom tileset
+  (`WESTRING_MODTEX_USECUSTOM`) on and `DlgNoExtra_Size` without the additional textures. Its parts:
+  - The base tileset's menu (`WESTRING_MODTEX_BASETILESET`). Picking another tileset makes the lists that tileset's
+    own; each tile the vertices stand on becomes the first of its `convertTo` ids in the new tileset, each cliff type
+    the new tileset's one whose ground tile is its own ground tile's counterpart; one with no counterpart takes the
+    list's first, logged. A tileset whose tables give it no tile or no cliff type is not taken, logged.
+  - The base palette: the lists' ground tiles, each its texture's upper-left cell as Apply Texture draws it, the chosen
+    one overlaid and named above them, the cliff tiles outlined red (`WESTRING_MODTEX_CLIFFNOTE`: "Cliff tiles (red)
+    may not be added, removed, or replaced"; the colour is World Editor's code's, not its data's). With Use custom
+    tileset on, Shift Left and Shift Right move the chosen tile in the list (the vertices keep their tiles), Remove Tile
+    takes it out (not a cliff tile, not the last) and its vertices take the list's first. Space used and space left
+    count tiles of `ED_MAX_TILES` (16).
+  - Additional textures (`WESTRING_MODTEX_ADDITIONALTEX`, custom only): a menu of `[TileSets]` and that tileset's own
+    tiles. Add Tile puts the chosen one at the list's end, Replace Tile in the chosen base tile's place, whose vertices
+    then stand on it; neither takes a cliff tile or a tile the list has, and Add Tile no seventeenth.
+  - Turning Use custom tileset off with lists that are not the base tileset's own asks
+    `WESTRING_WARNING_REVERTINGTILESET` in `[StringDialog]`'s size: Yes makes them its own (as picking the tileset
+    does), No keeps the custom tileset.
+  - OK makes the changes one edit (`CMD_TILESET`, `WESTRING_UNDO_MODIFY_TILESET` in the Edit menu): every vertex takes
+    its tile's and cliff type's new place, `war3map.w3e` the lists, letter and custom flag, `war3map.w3i` the letter
+    (`ground`; a map keeping `w3i` raw keeps its letter, logged), the whole map's pathing is rebuilt from the new
+    tiles' `Terrain.slk` flags and water, Apply Texture and Cliff Type show the new lists, and the Doodad palette
+    ([M3](#m3-placement-begun)) the new tileset's objects. OK on the lists as the map has them is no edit; Cancel drops the changes. Undo and redo put the vertices, lists, letter and pathing back.
+    A map listing more than `W3_MAX_GROUNDS` (64) tiles or cliff types is not opened in the dialog (a message).
+- **Replace Tiles** (`WESTRING_REPLACE_TILES`) and **Replace Cliff Type** (`WESTRING_REPLACE_CLIFFTYPE`): an old and a
+  new of the map's tiles (cliff types) in two menus, named as the palette names them, and Swap (`..._SWAP`). OK moves
+  every vertex on the old one to the new one, with Swap every one on the new one to the old; the vertices keep their
+  variations. One edit (`CMD_REPLACE_TILES`, `CMD_REPLACE_CLIFFS`; `WESTRING_UNDO_REPLACE_TILES`, `..._CLIFFTYPE`) that
+  rebuilds the pathing where vertices changed, unless none did.
+- **The renderer.** `re.UpdateMapFile` takes a `war3map.w3e` with another tileset or other tile lists and builds the
+  terrain again whole as at registration (`R_W3Retile`): a new tileset's archive, Blight texture and water style, the
+  segments, cliffs, ground layers, shore waves and camera heights. The renderer has no light per tileset, so nothing
+  else follows. Another version, size or corner is still refused (logged).
+- **The 1.29.2 maps** (`maptool -tileset` over the 187 below the install's `Maps` folder, with `War3x.mpq`'s tables
+  over `War3.mpq`'s): every map's `war3map.w3e` letter is its `war3map.w3i` letter. 149 of the 166 without the custom
+  flag hold exactly their tileset's own lists; the other 17 add cliff types (`(2)HillsOfGlory`'s `CLno`) or a tile
+  (`(3)Nighthaven`'s `CAc2`), and `FrozenThrone\(4)TurtleRock` lists 17 cliff types, more than a vertex's four bits
+  name. Of the 21 with the flag, 20 hold other lists. The maps hold 6 to 11 ground tiles, none near 16, and 1 to 3
+  cliff types but TurtleRock. In 10 maps a cliff type lays a tile the map does not list (TurtleRock 15 of them, the
+  others one). Lordaeron Summer (39 maps), Ashenvale and Barrens (23 each) and Sunken Ruins (17) are the most used.
+- **TODO**, not compared with World Editor 1.29.2: what a new base tileset does to a custom tileset's own tiles (here
+  the lists become the new tileset's) and to a tile without a counterpart (here the list's first); which tile a removed
+  tile's vertices take (here the first); which buttons it greys when (here what the cliff note and the 16 tiles
+  forbid); whether the additional palette lists a tileset's tiles or all, and how it counts the texture space (here one
+  of 16 per tile); whether a palette's title stands above its buttons (`BasePalTitle`, `ExtraPalTitle`); whether
+  Replace Tiles keeps variations and Replace Cliff Type repaints the ground under the cliffs (here no); whether it
+  rebuilds the whole map's pathing (here yes); when it sets the custom flag, as 17 maps hold lists other than their
+  tileset's own without it.
+
+```bash
+build/bin/maptool -tileset "Maps/(2)HillsOfGlory.w3m" -data War3.mpq -data War3x.mpq -v   # map's lists, tileset's own
+```
+
+Checks: `editor.tileset_data_follows_the_edition`, `editor.modify_tileset_changes_the_base_tileset`,
+`editor.modify_tileset_edits_a_custom_tileset` and `editor.replaces_tiles_and_cliff_types_by_mouse`
+(`games/warcraft-3/tests/test_editor_tileset.c`, by mouse in both editions) on the pathing map, whose undo puts every
+vertex, list and cell back and whose save holds the new lists. The fixture `[TileSets]` lists Northrend, Lordaeron
+Summer and Sunken Ruins (with a `//#LINENOBETA` line and a commented row) in Reign of Chaos and Lordaeron Summer and
+Northrend in The Frozen Throne, each named from its own `WorldEditGameStrings.txt`; `Terrain.slk` adds `Lrok`, `Ndrt`
+and `Nsnw` (snow, unwalkable in Reign of Chaos only, so the rebuilt pathing tells the editions apart) with `convertTo`
+chains, `CliffTypes.slk` `CNdi` on `Ndrt`; each edition's `WorldEditLayout.txt` and strings give the three dialogs
+their own sizes and texts. The texts are short: Nuklear cuts a text to its widget, and a test finds a button by its
+text. `renderer_terrain.map_editor_tile_list_change_rebuilds_the_terrain` in `make test-renderer-model` (Linux): new
+tile lists and a new tileset are taken and the terrain built again; another size is refused.
 
 ### Pathing
 
@@ -609,6 +716,7 @@ click would place the next one.
 | `games/warcraft-3/editor/ed_doodad.c`, `ed_doodad.h` | The palette's state (`edd`): its categories, every object with its name, the map's list, the chosen object; the palette window; a click's placement; the outline under the pointer |
 | `ed_we.c` | `Ed_LoadCategories`: `[DoodadCategories]` and `[DestructibleCategories]` in file order; the strings file is `UI\WorldEditStrings.txt` with `UI\WorldEditGameStrings.txt` after it |
 | `ed_doc.c` | `Ed_Place`: a record put at the end of its file as one edit (`CMD_PLACE`), undo takes it out again |
+| `ed_tileset.c` | `Ed_SetTileset` makes the palette's list again (`Ed_DoodadOpen`) when the tileset changes |
 | `ed_ui.c`, `ed_view.c` | The Layer menu; a left press on the map places while an object is chosen |
 | `common/stb_slk.h`, `games/warcraft-3/sheet/sheet.c` | `Stb_IniCacheKeys`: a section's keys and values in file order, for sections whose keys are data |
 | `tools/maptool.c` | `-doodads`: a map's placements against `W3_PlaceCheck` |
@@ -625,8 +733,8 @@ click would place the next one.
   `UI\WorldEditGameStrings.txt`, their suffixes and most doodads' names in `WorldEditStrings.txt`; the editor reads
   both as one file, the game strings after. A row without a `Name` shows its id, logged. The list holds the rows the
   open map's palette offers: `tilesets` `*` or naming the map's tileset letter, and `version` 1 (The Frozen Throne's)
-  only in a map whose `war3map.doo` is version 8; the 45 `.w3m` maps of the install hold only version 0 rows. It is
-  sorted by name ignoring ASCII case. **TODO:** World Editor sorts as its list control does; not compared. The list is
+  only in a map whose `war3map.doo` is version 8; the 45 `.w3m` maps of the install hold only version 0 rows. Modify
+  Tileset makes the list again for the new letter (and nothing chosen). It is sorted by name ignoring ASCII case. **TODO:** World Editor sorts as its list control does; not compared. The list is
   `ED_OBJECT_ROWS` (18) `[StandardLabel]` rows high. **TODO:** the palette is World Editor's own dialog resource, not
   in its data; its arrangement is not compared.
 - **Placing.** A click on an object's name chooses it (again, or Escape, puts it down); while one is chosen a left
@@ -696,7 +804,9 @@ build/bin/maptool -doodads "Maps/FrozenThrone/(2)EchoIsles.w3x" -data War3.mpq -
   the saved `war3map.doo` (version 7 and 8 with the item table); every listed object placed 64 times keeping every
   rule with each variation, and each rule broken by the change the maps' makers made; by mouse in both editions the
   Layer menu, the drop-down, a bridge chosen by its name, the outline, a click placing it with its pathing, the Edit
-  menu's undo, Escape, then the redone bridge selected, dragged and deleted, and Terrain again.
+  menu's undo, Escape, then the redone bridge selected, dragged and deleted, and Terrain again. `editor.modify_tileset_changes_the_base_tileset`
+  (`test_editor_tileset.c`) checks the list follows the tileset: Northrend lists only `XNon` and `XBrg`, undo all five
+  of Lordaeron Summer's again.
 
 ## Testing
 

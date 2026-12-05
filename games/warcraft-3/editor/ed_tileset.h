@@ -1,0 +1,51 @@
+/*
+ * ed_tileset.h - the map's tile lists (ed_tileset.c, docs/editor.md#modify-tileset): the parts of World Editor's
+ * tileset dialogs as UI\WorldEditLayout.txt places them, a tileset as war3map.w3e's header names it, and the Advanced
+ * menu's commands. ed_local.h includes it; ed_we.c reads the parts and the tables, ed_doc.c keeps a tileset edit.
+ */
+#ifndef ed_tileset_h
+#define ed_tileset_h
+
+#include "common/shared.h"
+
+#define ED_MAX_TILESETS 26   // [TileSets] rows read: one per letter at most; 1.29.2 has 18
+#define ED_CONVERTS 20       // ids a TerrainArt\Terrain.slk convertTo cell gives: 1.29.2's longest lists 16
+
+/* The parts of World Editor's tileset dialogs, each a key of UI\WorldEditLayout.txt's section with _Pos and _Size
+ * after it (ed_we.c's ed_parts): Modify Tileset ([TilesetDialog]), Replace Tiles ([ReplaceTilesDialog]) and Replace
+ * Cliff Type ([ReplaceCliffTypeDialog]), whose rows are alike: the dialog, old label, old menu, new label, new menu,
+ * swap. */
+typedef enum {
+    PART_TS_DLG, PART_TS_DLG_NOEXTRA,
+    PART_TS_BASE_BORDER, PART_TS_BASE_LABEL, PART_TS_BASE_MENU, PART_TS_BASE_BUTTONS, PART_TS_BASE_TITLE,
+    PART_TS_BASE_PAL, PART_TS_SHIFT_LEFT, PART_TS_SHIFT_RIGHT, PART_TS_REMOVE,
+    PART_TS_USED_LABEL, PART_TS_LEFT_LABEL, PART_TS_USED_TEXT, PART_TS_LEFT_TEXT, PART_TS_CLIFF_NOTE,
+    PART_TS_USE_CUSTOM, PART_TS_EXTRA_BORDER, PART_TS_EXTRA_LABEL, PART_TS_EXTRA_BUTTONS, PART_TS_EXTRA_TITLE,
+    PART_TS_EXTRA_PAL, PART_TS_ADD, PART_TS_REPLACE,
+    PART_RT_DLG, PART_RT_OLD_LABEL, PART_RT_OLD_MENU, PART_RT_NEW_LABEL, PART_RT_NEW_MENU, PART_RT_SWAP,
+    PART_RC_DLG, PART_RC_OLD_LABEL, PART_RC_OLD_MENU, PART_RC_NEW_LABEL, PART_RC_NEW_MENU, PART_RC_SWAP,
+    PART_COUNT
+} edPart_t;
+
+/* A dialog part in pixels from the client area's top left; 0 where the section lacks the key (a part with no _Size
+ * takes its text's size, a dialog with none is logged). */
+typedef struct { int32_t x, y, w, h; } edRect_t;
+
+/* A tileset as war3map.w3e's header names it: the base tileset's letter (war3map.w3i's too), whether it is a custom
+ * one, its ground tiles and its cliff types. Whoever holds one owns its lists. */
+typedef struct {
+    uint8_t tileset;
+    uint32_t custom;
+    ARRAY(uint32_t, grounds);
+    ARRAY(uint32_t, cliffs);
+} edTileset_t;
+
+void Ed_CmdModifyTileset(void);
+void Ed_CmdReplaceTiles(void);
+void Ed_CmdReplaceCliffs(void);
+void Ed_TilesetFrame(void);
+bool Ed_SetTileset(edTileset_t const *set);
+bool Ed_CopyTileset(edTileset_t *out, edTileset_t const *in);
+void Ed_FreeTileset(edTileset_t *set);
+
+#endif

@@ -9,6 +9,7 @@
  *   ed_doc.c     open, save, save as, the history of edits (move, delete, place, terrain) with undo and redo
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
  *   ed_terrain.c the height, texture and cliff brushes on war3map.w3e, a stroke as one edit, the brush's marks
+ *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm follows the edits: the cells an edit touches rebuilt from the game's tables
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
@@ -22,6 +23,7 @@
 #include "games/warcraft-3/common/w3_mapdoc.h"
 #include "games/warcraft-3/common/w3_pathing.h"
 #include "ed_nuklear.h"
+#include "ed_tileset.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
 #define ED_MAX_MAPS 4096     // maps the Open dialog lists; common.c's FS_ListMaps stops at the same MAX_FS_MAPS
@@ -38,8 +40,12 @@
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
 #define ED_MAX_TILES 16      // ground tiles Apply Texture shows: World Editor 1.29.2 keeps a map to 16, the four ground
                              // bits of war3map.w3e version 11; a version 12 map's further tiles are logged, left out
-#define ED_PALETTE_ROWS (ED_MAX_TILES + 1) // buttons one palette section holds at most: Apply Texture's tiles and
-                             // Blight; WorldEditData.txt's brush sections have 5 in retail
+#define ED_TEXTURE_MISC 3    // [MiscBrushes] rows Apply Texture shows after the map's tiles: Blight, Boundary and
+                             // Remove Boundary (ed_we.c's ed_texture_misc)
+#define ED_PALETTE_ROWS (ED_MAX_TILES + ED_TEXTURE_MISC) // buttons one palette section holds at most: Apply Texture's
+                             // tiles and its [MiscBrushes]; WorldEditData.txt's brush sections have 5 in retail
+#define ED_MAX_CLIFFS BZ_WC3_NO_CLIFF_TEXTURE // cliff types a map's vertices can name: their cliff nibble's 0 to 14,
+                             // 15 meaning none; Cliff Type and Modify Tileset take this many
 #define ED_CELL_IDS 18       // [TerrainCellRarity] ids: 0-15 an extended tile texture's variations, 16 and 17 the
                              // original lower right and upper left cells (r_war3map_utils.c's SetTileUV reads them)
 #define ED_CELLS_PER_SIDE 4  // cells along a terrain texture's height: a button shows the upper-left one
@@ -57,60 +63,27 @@
 #define ED_LAYER_SPAN 2      // cliff layers; the most the corners of one cell differ: cliff models exist for 0, 1 and 2
                              // layers up (A, B, C), and no cell of the 187 1.29.2 maps spans more
 
-/* The World Editor strings the shell shows: one key of UI\WorldEditStrings.txt each (ed_we.c's ed_string_keys). */
+/* The World Editor strings the shell shows: one key of UI\WorldEditStrings.txt each (ed_we.c's ed_string_keys), a
+ * line for each menu, dialog or palette. */
 typedef enum {
     S_APPNAME,
-    S_MENU_FILE,
-    S_MENU_EDIT,
-    S_MENU_VIEW,
-    S_MENU_OPEN,
-    S_MENU_SAVE,
-    S_MENU_SAVEAS,
-    S_MENU_TESTMAP,
-    S_MENU_EXIT,
-    S_MENU_UNDO,
-    S_MENU_REDO,
-    S_MENU_CLEAR,
-    S_UNDO_TRANSLATE_DOODAD,
-    S_UNDO_TRANSLATE_UNIT,
-    S_UNDO_DELETE_DOODAD,
-    S_UNDO_DELETE_UNIT,
-    S_MENU_DOODADS,
-    S_MENU_UNITS,
-    S_MENU_PATHING,
-    S_MENU_REGIONS,
-    S_TOOLBAR_OPEN,
-    S_TOOLBAR_SAVE,
-    S_TOOLBAR_UNDO,
-    S_TOOLBAR_REDO,
-    S_TOOLBAR_TESTMAP,
-    S_OK,
-    S_CANCEL,
-    S_YES,
-    S_NO,
-    S_FILTER,
-    S_SAVECHANGES,
-    S_DOODADS,
-    S_UNITS,
-    S_HOTKEY_CTRL,
-    S_HOTKEY_DELETE,
-    S_ERROR_CANTOPEN,
-    S_ERROR_CANTLOAD,
-    S_ERROR_CANTSAVE,
-    S_ERROR_CANTEXECUTE,
-    S_ERROR_SYSTEM,
-    S_PALETTE_TERRAIN,
-    S_BRUSH_HEIGHT,
-    S_BRUSHSIZE,
-    S_BRUSHSHAPE,
-    S_UNDO_TERRAIN_BRUSH,
-    S_BRUSH_TEXTURE,
-    S_BRUSH_CLIFF,
+    S_MENU_FILE, S_MENU_EDIT, S_MENU_VIEW, S_MENU_OPEN, S_MENU_SAVE, S_MENU_SAVEAS, S_MENU_TESTMAP, S_MENU_EXIT,
+    S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
+    S_UNDO_TRANSLATE_DOODAD, S_UNDO_TRANSLATE_UNIT, S_UNDO_DELETE_DOODAD, S_UNDO_DELETE_UNIT,
+    S_MENU_DOODADS, S_MENU_UNITS, S_MENU_PATHING, S_MENU_REGIONS,
+    S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
+    S_OK, S_CANCEL, S_YES, S_NO, S_FILTER, S_SAVECHANGES, S_DOODADS, S_UNITS, S_HOTKEY_CTRL, S_HOTKEY_DELETE,
+    S_ERROR_CANTOPEN, S_ERROR_CANTLOAD, S_ERROR_CANTSAVE, S_ERROR_CANTEXECUTE, S_ERROR_SYSTEM,
+    S_PALETTE_TERRAIN, S_BRUSH_HEIGHT, S_BRUSHSIZE, S_BRUSHSHAPE, S_UNDO_TERRAIN_BRUSH, S_BRUSH_TEXTURE, S_BRUSH_CLIFF,
     S_BRUSH_CLIFFTYPE,
-    S_MENU_LAYER,
-    S_MENU_TERRAIN,
-    S_PALETTE_DOODADS,
-    S_UNDO_ADD_DOODAD,
+    S_MENU_ADVANCED, S_MENU_MODTILESET, S_MENU_REPLACETILES, S_MENU_REPLACECLIFFTYPE,
+    S_MODIFYTEXTURES, S_MODTEX_BASETILESET, S_MODTEX_SHIFTLEFT, S_MODTEX_SHIFTRIGHT, S_MODTEX_REMOVETILE,
+    S_MODTEX_SPACEUSED, S_MODTEX_SPACELEFT, S_MODTEX_CLIFFNOTE, S_MODTEX_USECUSTOM, S_MODTEX_ADDITIONALTEX,
+    S_MODTEX_ADDTILE, S_MODTEX_REPLACETILE, S_WARNING_REVERTINGTILESET,
+    S_REPLACE_TILES, S_REPLACE_TILES_OLD, S_REPLACE_TILES_NEW, S_REPLACE_TILES_SWAP,
+    S_REPLACE_CLIFFTYPE, S_REPLACE_CLIFFTYPE_OLD, S_REPLACE_CLIFFTYPE_NEW, S_REPLACE_CLIFFTYPE_SWAP,
+    S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
+    S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD,
     S_COUNT
 } edString_t;
 
@@ -141,24 +114,14 @@ typedef enum {
 } edPalSection_t;
 
 /* What a stroke does: World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives
- * their actions; Apply Texture's ground tile and Blight; Apply Cliff's [CliffBrushes] in row order (their keys name
- * them: WESTRING_DECTWO to WESTRING_INCTWO), then [MiscBrushes] DeepWater, ShallowWater and Ramp. */
+ * their actions; Apply Texture's ground tile and its [MiscBrushes] Blight, Nothing (Boundary) and Unnothing (Remove
+ * Boundary); Apply Cliff's [CliffBrushes] in row order (their keys name them: WESTRING_DECTWO to WESTRING_INCTWO),
+ * then [MiscBrushes] DeepWater, ShallowWater and Ramp. */
 typedef enum {
-    BRUSH_RAISE,
-    BRUSH_LOWER,
-    BRUSH_PLATEAU,
-    BRUSH_NOISE,
-    BRUSH_SMOOTH,
-    BRUSH_TILE,
-    BRUSH_BLIGHT,
-    BRUSH_DEC_TWO,
-    BRUSH_DEC_ONE,
-    BRUSH_SAME_LEVEL,
-    BRUSH_INC_ONE,
-    BRUSH_INC_TWO,
-    BRUSH_DEEP_WATER,
-    BRUSH_SHALLOW_WATER,
-    BRUSH_RAMP,
+    BRUSH_RAISE, BRUSH_LOWER, BRUSH_PLATEAU, BRUSH_NOISE, BRUSH_SMOOTH,
+    BRUSH_TILE, BRUSH_BLIGHT, BRUSH_BOUNDARY, BRUSH_UNBOUNDARY,
+    BRUSH_DEC_TWO, BRUSH_DEC_ONE, BRUSH_SAME_LEVEL, BRUSH_INC_ONE, BRUSH_INC_TWO,
+    BRUSH_DEEP_WATER, BRUSH_SHALLOW_WATER, BRUSH_RAMP,
     BRUSH_COUNT
 } edBrush_t;
 
@@ -169,8 +132,10 @@ typedef struct {
     PATHSTR icon;             /* a WorldEditUI image or a terrain texture, its extension left to the renderer */
     uint32_t gl;              /* the icon's GL texture */
     uint32_t value;           /* [BrushSizes]: the size in vertices, the number in the key (WESTRING_5); a tile or a
-                               * cliff type: its id; Apply Cliff: its edBrush_t */
+                               * cliff type: its id; Apply Cliff and Apply Texture's [MiscBrushes]: its edBrush_t */
     size2_t atlas;            /* a terrain texture's size, whose upper-left cell the button shows; 0 for an icon */
+    uint32_t ground;          /* a cliff type: the ground tile it lays (CliffTypes.slk's groundTile) */
+    uint32_t convert[ED_CONVERTS]; /* a ground tile: its counterparts in the other tilesets (Terrain.slk's convertTo) */
 } edButton_t;
 
 typedef struct {
@@ -194,7 +159,11 @@ typedef struct {
 /* An ARRAY of records seen as bytes: the layout of ARRAY(type, name) for any type. */
 typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
-typedef enum { CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_TERRAIN } edCmdKind_t;
+/* The edits, as the Edit menu names them. From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
+ * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
+typedef enum {
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
+} edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
 typedef struct {
@@ -203,12 +172,14 @@ typedef struct {
     float from, to;
 } edLift_t;
 
-/* CMD_TERRAIN: the rectangle of war3map.w3e vertices a stroke changed, as file bytes before then after, and what
- * stood on them. The command owns both blocks. */
+/* CMD_TERRAIN and the tileset edits: the rectangle of war3map.w3e vertices an edit changed (none: w and h 0), as file
+ * bytes before then after, and what stood on them; Modify Tileset's tile lists before and after (NULL for the others).
+ * The command owns all of them. */
 typedef struct {
     uint32_t x, y, w, h;
     uint8_t *verts;
     ARRAY(edLift_t, lifts);
+    edTileset_t *sets;
 } edTerrainCmd_t;
 
 /* The war3map.wpm cells an edit rebuilt (ed_path.c): every rectangle's cells before, then every one's after. A doodad's
@@ -240,6 +211,7 @@ typedef struct {
     terrainMask_t blight;    /* each vertex's blight flag, one cell per vertex: the renderer draws blight from it */
     void *place[LAYER_COUNT]; /* dooFile_t, unitsFile_t for the placement layers */
     w3eFile_t *w3e;
+    w3iFile_t *w3i;          /* NULL when the map keeps it as read: Modify Tileset then leaves its letter (logged) */
     wpmFile_t *wpm;
     w3rFile_t const *w3r;
     w3Pathing_t pathing;     /* what war3map.wpm is rebuilt from (ed_path.c); repath: it follows the edits */
@@ -269,8 +241,13 @@ typedef struct {
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
-typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD } edDialog_t;
+typedef enum {
+    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS
+} edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
+
+/* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */
+typedef struct { uint8_t id; char name[ED_MAX_STRING]; } edTilesetRow_t;
 
 typedef struct {
     editorImport_t ei;
@@ -299,7 +276,10 @@ typedef struct {
     int32_t button;           /* [Palette] ButtonSize_Medium: a palette button's side in pixels */
     struct nk_color picked;   /* [WorldEditColors] SelectedButtonOverlay, over the chosen palette buttons */
     ARRAY(edButton_t, tiles); /* TerrainArt\Terrain.slk's ground tiles, Apply Texture's buttons for any map */
-    edButton_t blight;        /* [MiscBrushes] Blight; no text when the data lacks it */
+    edPalette_t misc;         /* Apply Texture's [MiscBrushes] after the map's tiles, each value its edBrush_t */
+    edTilesetRow_t tilesets[ED_MAX_TILESETS]; /* [TileSets]: the base tilesets Modify Tileset offers */
+    uint32_t num_tilesets;
+    edRect_t parts[PART_COUNT]; /* the tileset dialogs' parts (ed_we.c's ed_parts) */
     ARRAY(edButton_t, cliffs); /* TerrainArt\CliffTypes.slk's cliff types, Cliff Type's buttons for any map */
     uint32_t rarity[ED_CELL_IDS], rarity_sum; /* [TerrainCellRarity]: how often a painted vertex takes each cell */
     float smooth[2][2];       /* [WorldEditMisc] SmoothBrushWeightsNormal, then Reverse: w1, w2 */
@@ -359,6 +339,12 @@ void Ed_TerrainOpen(void);
 void Ed_TerrainClose(void);
 void Ed_TerrainApply(edCmd_t const *cmd, bool forward);
 void Ed_TerrainFree(edCmd_t *cmd);
+void Ed_TerrainPush(edCmd_t *cmd, uint8_t *before);
+void Ed_Redraw(void);
+size_t Ed_VertBytes(void);
+uint8_t *Ed_Vert(uint8_t *verts, uint32_t x, uint32_t y);
+void Ed_SetCliffType(uint32_t x, uint32_t y, uint32_t cliff);
+void Ed_SetTile(uint32_t x, uint32_t y, uint32_t tile);
 void Ed_DrawBrush(struct nk_command_buffer *out);
 
 /* ed_path.c */
@@ -371,6 +357,7 @@ void Ed_PathBegin(edCmd_t *cmd);
 void Ed_PathEnd(edCmd_t *cmd);
 void Ed_PathApply(edCmd_t const *cmd, bool forward);
 void Ed_PathFree(edCmd_t *cmd);
+void Ed_PathTiles(void);
 
 /* ed_view.c */
 void Ed_ResetCamera(void);
@@ -388,6 +375,15 @@ void Ed_UIFrame(void);
 void Ed_Shortcut(SDL_Event const *event);
 void Ed_Ask(edAfter_t after);
 void Ed_TestPlay(void);
+bool Ed_HasMap(void);
+void Ed_Grey(bool on);
+bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h);
+void Ed_DialogEnd(bool shown);
+void Ed_Put(float x, float y, float w, float h);
+int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count);
+bool Ed_PalButton(edButton_t const *b, bool chosen);
+float Ed_TextWidth(cstring_t text);
+cstring_t Ed_Title(edString_t s, char *out, size_t size);
 
 /* ed_gl.c, or the test build's stand-in: Nuklear's device. */
 struct nk_context *EdGL_Init(struct nk_font_atlas **atlas);

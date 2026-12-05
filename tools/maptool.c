@@ -1,8 +1,9 @@
 #include "renderer/r_local.h"
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include "tools/viewer_common.h"
-/* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them and
- * -doodads checks war3map.doo's placements against World Editor's defaults. */
+/* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
+ * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements against World
+ * Editor's defaults. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -36,6 +37,32 @@ static struct {
     .fov = 50.0f,
 };
 
+/* -tileset reads the rows World Editor's Modify Tileset makes a tileset's own lists of: TerrainArt\Terrain.slk's tile
+ * ids and TerrainArt\CliffTypes.slk's cliff type ids with the ground tile each lays. */
+typedef struct { uint32_t id, ground; } mapToolTileRow_t;
+
+static slkField_t const maptool_tile_schema[] = {
+    { "", offsetof(mapToolTileRow_t, id), STB_SLK_FOURCC },
+    { NULL, 0, 0 },
+};
+
+static slkField_t const maptool_cliff_schema[] = {
+    { "", offsetof(mapToolTileRow_t, id), STB_SLK_FOURCC },
+    { "groundTile", offsetof(mapToolTileRow_t, ground), STB_SLK_FOURCC },
+    { NULL, 0, 0 },
+};
+
+/* One of the map's lists (ground tiles or cliff types) against its tileset's own, as -tileset compares them. */
+typedef struct {
+    cstring_t what;
+    mapToolTileRow_t const *rows; /* the table */
+    uint32_t count;
+    w3TilesetAt_t at;             /* the letter of a row's id that names its tileset */
+    uint8_t tileset;
+    uint32_t const *list;         /* the map's */
+    uint32_t num;
+} mapToolList_t;
+
 static void Tool_DrawString(refExport_t const *re, cstring_t string, int x, int y) {
     if (!string) {
         return;
@@ -51,6 +78,7 @@ static void usage(void) {
         "  maptool -mpq <archive.mpq> -map <file.w3m>\n"
         "  maptool -roundtrip <file.w3m> [-mpq <archive.mpq>] [-save <out.w3m>] [-v]\n"
         "  maptool -pathing <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -tileset <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
@@ -61,6 +89,11 @@ static void usage(void) {
         "tables of the -data archives (a later one over an earlier, as War3x.mpq over War3.mpq), and compares it with\n"
         "the map's cell by cell. It exits 0 only when every cell matches; -v lists the differing flag pairs.\n"
         "\n"
+        "-tileset compares the map's ground tiles and cliff types with its tileset's own lists in the -data archives'\n"
+        "TerrainArt\\Terrain.slk and CliffTypes.slk, war3map.w3e's tileset letter with war3map.w3i's, and counts the\n"
+        "cliff types laying a tile the map does not list and the boundary vertices. It exits 0 when the letters agree\n"
+        "and a map without a custom tileset has its own lists; -v prints the lists.\n"
+        "\n"
         "-doodads compares every placement of war3map.doo with the defaults World Editor 1.29.2 gives a new one\n"
         "(variation, facing, scale, grid, z, flags, life, drops) from the -data archives' tables and counts the\n"
         "placements that break each rule; -v names the first of each. It exits 0 unless the map or a table is unread.\n"
@@ -69,7 +102,9 @@ static void usage(void) {
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
         "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
         "  maptool -roundtrip Maps\\\\Campaign\\\\Human02.w3m -mpq War3.mpq\n"
-        "  maptool -pathing \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n");
+        "  maptool -pathing \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -tileset \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
+        "  maptool -doodads \"Maps/FrozenThrone/(2)EchoIsles.w3x\" -data War3.mpq -data War3x.mpq -v\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -249,7 +284,99 @@ static int MapTool_Pathing(cstring_t mpq, cstring_t map, bool verbose) {
     return differ != 0;
 }
 
+/* A table of the -data archives as rows; none (logged) when it is missing or empty. */
+static uint32_t MapTool_Table(cstring_t name, slkField_t const *schema, mapToolTileRow_t **rows) {
+    void *buf;
+    int const size = MapTool_DataRead(name, &buf);
+    char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
+    if (text) memcpy(text, buf, (size_t)size), text[size] = '\0';
+    if (size >= 0) MapTool_DataRelease(buf);
+    uint32_t const count = text ? Stb_SlkLoadBuffer(text, schema, (void **)rows, sizeof(**rows)) : 0;
+    free(text);
+    if (!count) printf("tileset: %s %s\n", name, size < 0 ? "is not in the -data archives" : "has no rows");
+    return count;
+}
 
+/* The map's list is its tileset's own: the table's rows of that tileset, in the table's order. -v prints both. */
+static bool MapTool_OwnList(mapToolList_t const *l, bool verbose) {
+    uint32_t k = 0;
+    bool same = true;
+    if (verbose) printf("  %s, the map's:", l->what);
+    FOR_LOOP(i, verbose ? l->num : 0) printf(" %.4s", (char const *)&l->list[i]);
+    if (verbose) printf("\n  %s, tileset %c's own:", l->what, l->tileset);
+    FOR_LOOP(i, l->count) {
+        if (!W3_InTileset(l->rows[i].id, l->tileset, l->at)) continue;
+        same &= k < l->num && l->list[k] == l->rows[i].id, k++;
+        if (verbose) printf(" %.4s", (char const *)&l->rows[i].id);
+    }
+    if (verbose) printf("\n");
+    return same && k == l->num;
+}
+
+/* -tileset: the map's tileset as Modify Tileset sees it (docs/editor.md#modify-tileset). war3map.w3e's tileset letter
+ * against war3map.w3i's, its custom flag, its ground tiles and cliff types against the tileset's own lists, the cliff
+ * types whose ground tile the map does not list, and the boundary vertices, all and those in the playable area
+ * (war3map.w3i's margins). Exit status 0 when the letters agree and a map without a custom tileset has its own
+ * lists. */
+static int MapTool_Tileset(cstring_t mpq, cstring_t map, bool verbose) {
+    uint32_t size, unlaid = 0, boundary = 0, inside = 0;
+    char err[160] = "";
+    w3MapDoc_t doc;
+    mapToolTileRow_t *tiles = NULL, *cliffs = NULL;
+    uint8_t *data = MapTool_ReadMap(mpq, map, &size);
+    if (!data || !W3Map_Open(&doc, data, size, err, sizeof(err))) {
+        printf("tileset %s: %s\n", map, data ? err : "cannot read the map");
+        if (data) W3Map_Free(&doc);
+        free(data);
+        return 1;
+    }
+    W3Map_Decode(&doc);
+    w3MapFile_t const *fe = W3Map_Find(&doc, "war3map.w3e"), *fi = W3Map_Find(&doc, "war3map.w3i");
+    uint32_t const nt = MapTool_Table("TerrainArt\\Terrain.slk", maptool_tile_schema, &tiles);
+    uint32_t const nc = MapTool_Table("TerrainArt\\CliffTypes.slk", maptool_cliff_schema, &cliffs);
+    cstring_t const why = !fe || !fe->data   ? "no war3map.w3e the codecs read"
+                          : !fi || !fi->data ? "no war3map.w3i the codecs read"
+                          : !nt || !nc       ? "a table missing from the -data archives"
+                                             : NULL;
+    if (why) {
+        printf("tileset %s: %s\n", map, why);
+        FS_SLKFreeRows(maptool_tile_schema, tiles, nt, sizeof(*tiles));
+        FS_SLKFreeRows(maptool_cliff_schema, cliffs, nc, sizeof(*cliffs));
+        W3Map_Free(&doc), free(data);
+        return 1;
+    }
+    w3eFile_t const *w3e = fe->data;
+    w3iFile_t const *w3i = fi->data;
+    mapToolList_t const lists[2] = {
+        { "ground tiles", tiles, nt, W3_TILESET_TILE, w3e->tileset, w3e->grounds, ARRAY_COUNT(w3e->grounds) },
+        { "cliff types", cliffs, nc, W3_TILESET_CLIFF, w3e->tileset, w3e->cliffs, ARRAY_COUNT(w3e->cliffs) },
+    };
+    bool const own = MapTool_OwnList(&lists[0], verbose) & MapTool_OwnList(&lists[1], verbose);
+    FOR_EACH_ARRAY(uint32_t, id, w3e->cliffs) {
+        uint32_t ground = 0;
+        bool listed = false;
+        FOR_LOOP(i, nc) ground = cliffs[i].id == *id ? cliffs[i].ground : ground;
+        FOR_EACH_ARRAY(uint32_t, t, w3e->grounds) listed |= *t == ground;
+        unlaid += !listed;
+    }
+    bool const v12 = w3e->version >= 12;
+    FOR_LOOP(y, w3e->height) FOR_LOOP(x, w3e->width) {
+        size_t const i = (size_t)y * w3e->width + x;
+        war3mapVertex_t v;
+        W3E_DecodeVertex(v12 ? (uint8_t const *)&w3e->verts12[i] : (uint8_t const *)&w3e->verts[i], w3e->version, &v);
+        bool const in = (int32_t)x >= w3i->margins[0] && (int32_t)x <= (int32_t)w3e->width - 1 - w3i->margins[1] &&
+                        (int32_t)y >= w3i->margins[2] && (int32_t)y <= (int32_t)w3e->height - 1 - w3i->margins[3];
+        boundary += v.boundary, inside += v.boundary && in;
+    }
+    printf("tileset %s: %c, w3i %c, custom %u; ground tiles and cliff types %s; %u cliff types lay a tile not listed; "
+           "boundary %u vertices, %u in the playable area\n", map, w3e->tileset, w3i->ground, w3e->custom,
+           own ? "its own" : "NOT its own", unlaid, boundary, inside);
+    int const status = w3e->tileset != w3i->ground || (!w3e->custom && !own);
+    FS_SLKFreeRows(maptool_tile_schema, tiles, nt, sizeof(*tiles));
+    FS_SLKFreeRows(maptool_cliff_schema, cliffs, nc, sizeof(*cliffs));
+    W3Map_Free(&doc), free(data);
+    return status;
+}
 
 /* -doodads: every placement of war3map.doo against World Editor's defaults for a new one (w3_placing.c), with the
  * -data archives' tables; it counts the placements that break each rule, and those of an object the map's palette would
@@ -461,13 +588,15 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
-    bool roundtrip = false, pathing = false, doodads = false, verbose = false;
+    bool roundtrip = false, pathing = false, tileset = false, doodads = false, verbose = false;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
             roundtrip = true;
         } else if (!strcmp(argv[i], "-pathing")) {
             pathing = true;
+        } else if (!strcmp(argv[i], "-tileset")) {
+            tileset = true;
         } else if (!strcmp(argv[i], "-doodads")) {
             doodads = true;
         } else if (!strcmp(argv[i], "-data")) {
@@ -509,16 +638,17 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
-    if ((pathing || doodads) && mapPath && num_data) {
+    if ((pathing || tileset || doodads) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the last -data goes first. */
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
-        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) : MapTool_Doodads(mpq, mapPath, verbose);
+        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
+                           tileset ? MapTool_Tileset(mpq, mapPath, verbose) : MapTool_Doodads(mpq, mapPath, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || doodads) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads) {
         usage();
         return 1;
     }

@@ -32,6 +32,15 @@ ButtonSize_Large=31
 // alpha, red, green, blue
 SelectedButtonOverlay=112,200,40,10
 
+// The base tilesets in an order of their own, Northrend first; a //#LINENOBETA mark and a row commented out lie
+// between the rows, as in the retail file. No table has a tile of Z: Modify Tileset does not take it (logged).
+[TileSets]
+N=WESTRING_LOCALE_NORTHREND,TerrainArt\Blight\Test_North_Blight-R
+//#LINENOBETA
+//Q=WESTRING_LOCALE_VILLAGEFALL,TerrainArt\Blight\VillageFall_Blight
+L=WESTRING_LOCALE_LORDAERON_SUMMER,TerrainArt\Blight\Test_Lords_Blight-R
+Z=WESTRING_LOCALE_RUINS,TerrainArt\Blight\Test_Ruins_Blight-R
+
 [CliffBrushes]
 0=WESTRING_DECTWO,ReplaceableTextures\WorldEditUI\TestDecTwo-R
 1=WESTRING_DECONE,ReplaceableTextures\WorldEditUI\TestDecOne-R
@@ -44,6 +53,8 @@ Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-R
 DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-R
 ShallowWater=WESTRING_SHALLOWWATER,ReplaceableTextures\WorldEditUI\TestShallow-R
 Blight=WESTRING_BLIGHT,TerrainArt\Blight\Test_Blight-R
+Nothing=WESTRING_NOTHINGTILE,ReplaceableTextures\WorldEditUI\TestBoundary-R
+Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnboundary-R
 
 // Ids 00-15 the extended texture's variations, 16 and 17 the original cells. Only 03, 16 and 17 are drawn, 1 : 2 : 5,
 // where retail draws all 18; 01 is 0 and so never drawn.

@@ -31,10 +31,11 @@ static void *Ed_Decoded(cstring_t name) {
 }
 
 /* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
- * with it; a terrain edit always holds its vertices, and any edit the pathing cells it rebuilt. */
+ * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), and any edit the
+ * pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
-    if (cmd->kind == CMD_TERRAIN) Ed_TerrainFree(cmd);
+    if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
@@ -88,6 +89,7 @@ bool Ed_Open(cstring_t path) {
     doc->unnamed = map.held > ARRAY_COUNT(map.files) + map.dropped ? map.held - ARRAY_COUNT(map.files) - map.dropped : 0;
     FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
     doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm"), doc->w3r = Ed_Decoded("war3map.w3r");
+    doc->w3i = Ed_Decoded("war3map.w3i");
     Ed_PathOpen();
     Ed_TerrainOpen();
     Ed_PaletteOpen();
@@ -209,12 +211,12 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
     return true;
 }
 
-/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain edit
- * leaves the selection as it is. A delete takes its record out forward, a placement back; false when a record could
- * not be put in. */
+/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain or
+ * tileset edit leaves the selection as it is. A delete takes its record out forward, a placement back; false when a
+ * record could not be put in. */
 static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
-    if (cmd->kind == CMD_TERRAIN) {
+    if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;
     }

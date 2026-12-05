@@ -58,8 +58,8 @@ static int Ed_ByName(void const *a, void const *b) {
 }
 
 /* The open map's objects by name: those of its tileset and edition, The Frozen Throne's where its war3map.doo is
- * version 8. Nothing is chosen. TODO: World Editor 1.29.2 sorts by the names as its list control does; byte order
- * ignoring ASCII case is not compared. */
+ * version 8; again when Modify Tileset changes the tileset. Nothing is chosen. TODO: World Editor 1.29.2 sorts by the
+ * names as its list control does; byte order ignoring ASCII case is not compared. */
 void Ed_DoodadOpen(void) {
     dooFile_t const *doo = ed.doc.place[LAYER_DOODADS];
     bool const tft = doo && doo->version >= 8;

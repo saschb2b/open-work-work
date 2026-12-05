@@ -15,7 +15,9 @@
 
 #define BZ_GLUE_MAX_TABS 3 // tabs; largest authored group is custom-game browser/create/options.
 
-typedef struct { cstring_t stand, enter, leave; } glueTab_t;
+/* One tab pose family. `right` marks tabs whose TopRightPanel also morphs: retail 1.29.2 Custom Game swaps the right
+ * panel to SinglePlayerSkirmish (short chains, map-info frame) while the other tabs keep the right at its base Stand. */
+typedef struct { cstring_t stand, enter, leave; bool right; } glueTab_t;
 
 
 typedef struct { cstring_t name; glueTab_t tabs[BZ_GLUE_MAX_TABS]; } gluePanel_t;
@@ -99,7 +101,7 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
     [UI_GLUE_MAIN_MENU] = { .name = "MainMenu" },
     [UI_GLUE_REALM_SELECTION] = { .name = "RealmSelection" },
     [UI_GLUE_SINGLE_PLAYER] = { .name = "SinglePlayer", .tabs = {
-        [1] = { "SinglePlayerSkirmish Stand", "SinglePlayerSkirmish Morph", "SinglePlayerSkirmish Morph Alternate" },
+        [1] = { "SinglePlayerSkirmish Stand", "SinglePlayerSkirmish Morph", "SinglePlayerSkirmish Morph Alternate", true },
     } },
     [UI_GLUE_OPTIONS] = { .name = "Options", .tabs = {
         [1] = { "Options Stand Alternate", "Options Morph", "Options Morph Alternate" },
@@ -114,11 +116,13 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
 };
 
 /* Content without a moving left mesh (logo/profile) follows the navigation's
- * sampled travel. Each side intentionally moves as one rigid FDF partition. */
+ * sampled travel. Each side intentionally moves as one rigid FDF partition.
+ * SinglePlayerSkirmish Morph/Morph Alternate move TopRightPanel node 8 along
+ * MultiplayerPreGameChat Birth/Death's curve (within 0.0005), so they share it. */
 static glueMotion_t const *const motion[UI_GLUE_PANEL_COUNT][UI_GLUE_SIDE_COUNT][BZ_GLUE_MAX_TABS] = {
     [UI_GLUE_MAIN_MENU] = {{&motion_main}, {&motion_main}},
     [UI_GLUE_REALM_SELECTION] = {{&motion_realm}, {&motion_main}},
-    [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main}, {&motion_main}},
+    [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main}, {&motion_main, &motion_chatnav}},
     [UI_GLUE_OPTIONS] = {{&motion_opts, &motion_tab}, {&motion_opts}},
     [UI_GLUE_MULTIPLAYER_PRE_GAME_CHAT] = {{&motion_chat, &motion_chat}, {&motion_chatnav}},
     [UI_GLUE_BATTLENET_CUSTOM] = {{&motion_lan, &motion_create, &motion_lan}, {&motion_lannav}},
@@ -381,7 +385,8 @@ void UI_GotoGluePanel(glueDest_t dest, uiGluePanelChanged_f exited, uiGluePanelC
     scene.changed = changed;
     FOR_LOOP(i, UI_GLUE_SIDE_COUNT) {
         glueLayer_t *layer = &scene.layers[i];
-        layer->target = i == UI_GLUE_LEFT ? dest : (glueDest_t){ .panel = dest.panel };
+        layer->target = i == UI_GLUE_LEFT ? dest
+            : (glueDest_t){ .panel = dest.panel, .tab = glue_panels[dest.panel].tabs[dest.tab].right ? dest.tab : 0 };
         if (startup) {
             layer->current = layer->target;
             layer->phase = UI_GLUE_PANEL_ENTER;

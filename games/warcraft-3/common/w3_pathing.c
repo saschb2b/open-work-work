@@ -341,19 +341,24 @@ float W3_TilesetWater(w3PathTables_t const *t, char tileset, bool *impassable) {
     return water ? water->height : 0;
 }
 
-void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {
+void W3_PathingTiles(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {
     w3eFile_t const *w3e = in->w3e;
     if (!FS_SLKLookup(&t->index[W3_PT_WATER], MAKEFOURCC(w3e->tileset, 'S', 'h', 'a')))
         fprintf(stderr, "pathing: TerrainArt\\Water.slk has no %cSha; %s's water lies at its w3e level\n", w3e->tileset,
                 map);
     in->water = W3_TilesetWater(t, w3e->tileset, &in->impassable);
-    in->stamp = W3_TableStamp, in->user = t;
+    memset(in->tiles, 0, sizeof(in->tiles));
     FOR_LOOP(i, MIN(ARRAY_COUNT(w3e->grounds), W3_MAX_GROUNDS)) {
         w3TileRow_t const *tile = FS_SLKLookup(&t->index[W3_PT_TILES], w3e->grounds[i]);
         if (!tile) fprintf(stderr, "pathing: TerrainArt\\Terrain.slk has no %.4s; %s's cells on it take no tile "
                            "flags\n", (char const *)&w3e->grounds[i], map);
         in->tiles[i] = tile ? W3_TilePathing(tile->walkable, tile->flyable, tile->buildable) : 0;
     }
+}
+
+void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {
+    W3_PathingTiles(t, in, map);
+    in->stamp = W3_TableStamp, in->user = t;
     /* TODO: a map's own doodads and destructables (war3map.w3d, war3map.w3b) can change a pathTex or add an object;
      * object data is not read here yet, so those stamp what the tables say, or nothing. */
     uint32_t unknown = 0, first = 0;
