@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
+  type, owner, place and life, so a scripted run can select and order units by number
+  ([scripted play](docs/diagnostic-tools.md#scripted-play)).
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
