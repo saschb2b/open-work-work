@@ -24,7 +24,9 @@ run for that many server frames, not that the map plays as on retail.
 Read the counted lines from the top:
 
 - `JASS runtime error: unimplemented native: X`: register `X` in `api/api_module.c`.
-- `... registry is full` / `cell out of range`: a fixed-size game registry is too small for the map (see the open gaps below).
+- `... registry is full`: a fixed-size game registry is too small for the map (see the open gaps below).
+- `MultiboardGetItem: cell out of range`: the script asked for a cell outside the size it gave the board; boards
+  have no size limit of their own ([multiboards](multiboard-and-texttag.md#size-and-storage)).
 - A crash (`rc=3221225477` on Windows, signal 11 on Linux): run the map alone under `gdb`, then reproduce the
   construct in `games/warcraft-3/game/tests/t_custom_maps.c` before fixing anything.
 - `unknown keyword 'X' at line N`: the script parser stopped; the map runs no triggers at all.
@@ -66,6 +68,7 @@ Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`
 the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
 nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
 [map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
+| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 
 ## Open gaps
 
@@ -76,10 +79,6 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
   got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
   storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
-- **Multiboard size (24 rows x 12 columns).** DotA 6.78c asks for `1+(K2O+K3O)*2` columns and Warlock for 31, so
-  `MultiboardGetItem` reports `cell out of range` for the cells beyond. Cells are inline in `gmultiboard_s`; lifting
-  the cap needs per-board cell storage in the game, the save format and `UI_WriteMultiboard`, and a check of the HUD
-  layer payload budget.
 - **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
   6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
   Retaliation overflow the 4096-entry event queue.

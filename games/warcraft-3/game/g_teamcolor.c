@@ -15,9 +15,8 @@ uint32_t G_PlayerTeamColor(uint32_t player) {
 
 /* Return whether authored unit data owns the resolved color instead of the player slot. */
 static bool G_UnitTeamColorIsAuthored(edict_t const *unit) {
-    return unit && unit->data.UnitUI &&
-        (unit->data.UnitUI->teamColor > 0 ||
-         (unit->data.UnitUI->teamColor == 0 && unit->data.UnitUI->customTeamColor));
+    UnitUI_t const *ui = unit ? unit->data.UnitUI : NULL;
+    return ui && W3_UnitColorAuthored(ui->teamColor, ui->customTeamColor);
 }
 
 /* Resolve the presentation color from an entity payload, authored data, or its owner. */
@@ -85,14 +84,14 @@ void G_InitializeUnitVertexColor(edict_t *unit) {
 
 /* Apply the map placement custom color when the unit type permits authored colors. */
 void G_ApplyMapUnitTeamColor(edict_t *unit, doodad_t const *placement) {
-    int32_t custom_color;
-
+    UnitUI_t const *ui = unit ? unit->data.UnitUI : NULL;
     if (!unit || !placement) return;
-    custom_color = (int32_t)placement->color;
-    if (unit->data.UnitUI && unit->data.UnitUI->customTeamColor && custom_color >= 0)
-        G_SetUnitTeamColor(unit, (uint32_t)custom_color);
-    else
+    if (!ui) {
         G_InitializeUnitTeamColor(unit);
+        return;
+    }
+    uint32_t const owner = G_PlayerTeamColor(unit->s.player);
+    G_SetUnitTeamColor(unit, W3_UnitColor(ui->teamColor, ui->customTeamColor, (int32_t)placement->color, owner));
 }
 
 /* Recolor only units whose presentation still belongs to the changing player. */

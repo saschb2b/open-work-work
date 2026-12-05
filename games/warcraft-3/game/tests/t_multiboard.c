@@ -77,12 +77,17 @@ static int32_t mb_text_layers[MB_MAX_TEXTS];
 static uint32_t mb_text_count;
 static uint32_t mb_unicast_count;
 static edict_t *mb_unicast_target;
+/* Whole-layer counters for boards larger than the text list: every FT_STRING, the highest frame number, and how many
+ * written texts equal mb_wanted. */
+static uint32_t mb_string_frames, mb_highest_frame, mb_wanted_seen;
+static cstring_t mb_wanted;
 
 static void mb_reset_capture(void) {
     memset(mb_layout_layers, 0, sizeof(mb_layout_layers));
     memset(mb_layout_frames, 0, sizeof(mb_layout_frames));
     memset(mb_texts, 0, sizeof(mb_texts));
     memset(mb_text_layers, 0, sizeof(mb_text_layers));
+    mb_string_frames = mb_highest_frame = mb_wanted_seen = 0;
     mb_layout_count = mb_text_count = mb_unicast_count = 0;
     mb_layer_pending = false;
     mb_unicast_target = NULL;
@@ -103,6 +108,10 @@ static void mb_capture_write(pfWriteType_t type, void const *data) {
     if (type == PF_UIFRAME && data && mb_layout_count && mb_layout_count <= MB_MAX_LAYOUTS) {
         uiFrame_t const *frame = data;
         mb_layout_frames[mb_layout_count - 1]++;
+        mb_highest_frame = MAX(mb_highest_frame, frame->number);
+        if (frame->flags.type == FT_STRING) mb_string_frames++;
+        if (frame->flags.type == FT_STRING && frame->text && mb_wanted && !strcmp(frame->text, mb_wanted))
+            mb_wanted_seen++;
         if (frame->flags.type == FT_STRING && frame->text && mb_text_count < MB_MAX_TEXTS) {
             mb_text_layers[mb_text_count] = mb_layout_layers[mb_layout_count - 1];
             snprintf(mb_texts[mb_text_count++], sizeof(mb_texts[0]), "%s", frame->text);
@@ -465,6 +474,148 @@ TEST(wc3_api, multiboard_natives_manage_cells_display_and_minimize) {
         "  call MultiboardSetItemValue(a, \"gone\")\n"
         "endfunction\n"));
     currentplayer = saved;
+}
+
+/* Fills a rows x cols board with "r<row>c<col>" values; icon_row gets an icon in every cell. False when a cell the
+ * board should have is missing. */
+static bool mb_fill_board(multiboard_t *board, uint32_t rows, uint32_t cols, int32_t icon_row) {
+    G_MultiboardSetRowCount(board, (int32_t)rows);
+    G_MultiboardSetColumnCount(board, (int32_t)cols);
+    FOR_LOOP(r, rows) FOR_LOOP(c, cols) {
+        struct gmultiboardcell_s *cell = G_MultiboardCell(board, (int32_t)r, (int32_t)c);
+        if (!cell) return false;
+        snprintf(cell->value, sizeof(cell->value), "r%uc%u", (unsigned)r, (unsigned)c);
+        cell->show_icon = (int32_t)r == icon_row;
+        if (cell->show_icon) strlcpy(cell->icon, "ReplaceableTextures\\CommandButtons\\BTNHero.blp", sizeof(cell->icon));
+    }
+    return true;
+}
+
+/* DotA 6.78c's stats board is 29 rows x 21 columns with hero icons on one row. The whole board must reach the client
+ * in one layer message whose frame numbers stay inside the client's per-layer frame table; empty cells draw nothing. */
+TEST(wc3_multiboard, large_board_reaches_the_client_within_the_layer) {
+    edict_t *viewer = &g_edicts[0];
+    multiboard_t *board;
+    mbCaptureSaved_t saved;
+    setup_test_world();
+    G_SetClientConnected(viewer, true);
+    board = G_AllocMultiboard();
+    T_NOT_NULL(board);
+    if (!board || !mb_fill_board(board, 29, 21, 1)) { T_ASSERT(false); return; }
+    G_MultiboardCell(board, 0, 0)->value[0] = '\0';
+    G_SetMultiboardDisplayed(board, NULL, true);
+    saved = mb_install_capture();
+    mb_wanted = "r28c20";
+    UI_WriteMultiboard(viewer);
+    mb_wanted = NULL;
+    mb_restore_capture(saved);
+    T_EQ(mb_layouts_on(WC3_LAYER_MULTIBOARD), 1u);
+    T_EQ(mb_wanted_seen, 1u);
+    T_EQ(mb_string_frames, 29u * 21u); /* the title plus every cell but the empty one */
+    T_ASSERT(mb_highest_frame < MAX_LAYOUT_OBJECTS);
+    T_EQ(mb_unicast_count, 1u);
+}
+
+/* A board needing more frames than one layer holds (40 x 40 with an icon in every cell) still sends one layer whose
+ * frame numbers fit the client's table, starting from the first row. */
+TEST(wc3_multiboard, board_beyond_the_layer_budget_keeps_frames_inside_the_table) {
+    edict_t *viewer = &g_edicts[0];
+    multiboard_t *board;
+    mbCaptureSaved_t saved;
+    setup_test_world();
+    G_SetClientConnected(viewer, true);
+    board = G_AllocMultiboard();
+    T_NOT_NULL(board);
+    if (!board || !mb_fill_board(board, 40, 40, -1)) { T_ASSERT(false); return; }
+    FOR_LOOP(r, 40u) FOR_LOOP(c, 40u) {
+        struct gmultiboardcell_s *cell = G_MultiboardCell(board, (int32_t)r, (int32_t)c);
+        cell->show_icon = true;
+        strlcpy(cell->icon, "ReplaceableTextures\\CommandButtons\\BTNHero.blp", sizeof(cell->icon));
+    }
+    G_SetMultiboardDisplayed(board, NULL, true);
+    saved = mb_install_capture();
+    mb_wanted = "r0c0";
+    UI_WriteMultiboard(viewer);
+    mb_wanted = NULL;
+    mb_restore_capture(saved);
+    T_EQ(mb_layouts_on(WC3_LAYER_MULTIBOARD), 1u);
+    T_EQ(mb_wanted_seen, 1u);
+    T_ASSERT(mb_highest_frame < MAX_LAYOUT_OBJECTS);
+    T_ASSERT(mb_highest_frame > MAX_LAYOUT_OBJECTS - 3);
+}
+
+/* Cells live in per-board storage sized rows x cols; a save carries every cell of a large board, and an item view
+ * into its last cell still resolves after load. */
+TEST(wc3_save, large_multiboard_round_trips) {
+    PATHSTR filename;
+    multiboard_t *board, *empty;
+    multiboardItem_t *item;
+    struct gmultiboardcell_s *cell;
+    strlcpy(filename, Test_TempPath("wc3-multiboard-large-save.bin"), sizeof(filename));
+    setup_test_world();
+    board = G_AllocMultiboard();
+    empty = G_AllocMultiboard();
+    T_NOT_NULL(board);
+    T_NOT_NULL(empty);
+    if (!board || !empty || !mb_fill_board(board, 29, 31, 28)) { T_ASSERT(false); return; }
+    strlcpy(board->title, "Warlock", sizeof(board->title));
+    cell = G_MultiboardCell(board, 28, 30);
+    cell->width = 0.04f;
+    cell->value_color = MAKE(color32_t, 255, 200, 0, 255);
+    cell->value_color_set = true;
+    item = G_MultiboardGetItem(board, 28, 30);
+    T_NOT_NULL(item);
+    T_ASSERT(WriteGame(filename));
+
+    G_MultiboardSetRowCount(board, 1);
+    G_MultiboardSetColumnCount(board, 1);
+    G_FreeMultiboard(empty);
+    T_ASSERT(ReadGame(filename));
+
+    board = &level.multiboards[0];
+    T_ASSERT(board->inuse);
+    T_STREQ(board->title, "Warlock");
+    T_EQ(board->rows, 29u);
+    T_EQ(board->cols, 31u);
+    T_ASSERT(level.multiboards[1].inuse);
+    T_EQ(level.multiboards[1].rows, 0u);
+    T_NULL(G_MultiboardCell(&level.multiboards[1], 0, 0));
+    {
+        uint32_t wrong = 0;
+        FOR_LOOP(r, 29u) FOR_LOOP(c, 31u) {
+            char want[16];
+            cell = G_MultiboardCell(board, (int32_t)r, (int32_t)c);
+            snprintf(want, sizeof(want), "r%uc%u", (unsigned)r, (unsigned)c);
+            if (!cell || strcmp(cell->value, want) || cell->show_icon != (r == 28)) wrong++;
+        }
+        T_EQ(wrong, 0u);
+    }
+    cell = G_MultiboardCell(board, 28, 30);
+    T_NOT_NULL(cell);
+    if (cell) {
+        T_ASSERT(strstr(cell->icon, "BTNHero.blp"));
+        T_FEQ(cell->width, 0.04f, 0.0001f);
+        T_ASSERT(cell->value_color_set);
+        T_EQ(cell->value_color.g, 200);
+    }
+    item = &level.multiboard_items[0];
+    T_ASSERT(item->inuse);
+    T_EQ(G_MultiboardItemBoard(item), board);
+    T_EQ(item->row, 28);
+    T_EQ(item->col, 30);
+    remove(filename);
+}
+
+/* An unused registry slot owns no cells; a save claiming a size for one is rejected instead of sizing a dead board. */
+TEST(wc3_save, multiboard_unused_slot_with_a_size_is_rejected) {
+    PATHSTR filename;
+    strlcpy(filename, Test_TempPath("wc3-multiboard-unused-size.bin"), sizeof(filename));
+    setup_test_world();
+    level.multiboards[3].rows = 2; /* cols stay 0: no cells follow, only the size is wrong */
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(!ReadGame(filename));
+    level.multiboards[3].rows = 0;
+    remove(filename);
 }
 
 TEST(wc3_api, multiboard_display_uses_client_slot_for_mapped_player) {
