@@ -69,6 +69,30 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 169 (browser 29) adds the sight-range passive modifier (`WC3_STATUS_MOD_SIGHT_RANGE_FLAT`, Item Sight
+Range Bonus `AIsi`) and gives `reincarnation_think` a second kind of thinker: one whose `class_id` is an Item
+Reincarnation (`AIrc`) alias restores that alias's DataB life and DataC mana instead of the Hero revive factors. The
+Ankh's charge is spent at death, so a load between death and return finds the item gone and the thinker running.
+`retail_item_effect.ankh_brings_the_hero_back_once_with_authored_life_and_mana` and
+`retail_item_effect.sight_bonus_item_extends_fog_sight_while_held` save and load in the middle.
+
+Version 168 (browser 28) adds `unitState_t.passive`, held item bonuses (attack speed, movement, life steal) as
+modifiers the status resolver folds in. `wc3_save.held_item_passive_modifiers_round_trip` covers it.
+
+Version 167 (browser 27) adds `event_t.limit_seen`, the state a `TriggerRegisterPlayerStateEvent` subscription last
+saw: the event fires when the state enters its limit, so a change made just before a save must still fire after the
+load. `wc3_save.player_state_event_baseline_round_trips` covers it.
+
+Version 166 (browser 26) adds `edict_t.script_unit_types_removed`, the classification words `UnitRemoveType` took from
+a unit, which `IsUnitType` and the AI's towns now read (`UnitAddType` keeps its own mask, `script_unit_types`). Both
+are plain values in the raw edict record. `wc3_save.removed_unit_classification_round_trips` covers them.
+
+Version 165 (browser 25) adds `item_t.phoenix_fire_next_ms[MAX_ITEM_ABILITIES]`: each Phoenix Fire (`Apxf`) alias
+an item lists fires on its own clock, kept on the item by the entry's place in its `abilList`, so a cannon keeps its
+cooldown across a save and when it changes hands. The item record is a raw component record, so its size changed.
+Regression: `wc3_custom_maps.every_carried_phoenix_fire_item_fires_on_its_own_cooldown` (save and load between
+volleys; no cannon may fire early).
+
 Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live

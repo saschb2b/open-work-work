@@ -20,6 +20,7 @@ static cstring_t const mapcodec_fixtures[] = {
     "Maps\\Launch-lobby.w3m",
     "Maps\\Launch-direct.w3m",
     "Maps\\Launch-saved.w3m",
+    "Maps\\Launch-script.w3m",
     "Maps\\MapOverlay.w3x",
     "Maps\\Campaign\\Human03.w3m",
     "Maps\\FrozenThrone\\Campaign\\NightElfX04.w3x",
