@@ -203,11 +203,11 @@ static slkField_t const balance_schema[] = {
     { "stockMax",         offsetof(UnitBalance_t, stockMax),        STB_SLK_INT   },
     { "stockRegen",       offsetof(UnitBalance_t, stockRegen),      STB_SLK_INT   },
     { "stockStart",       offsetof(UnitBalance_t, stockStart),      STB_SLK_INT   },
-    { "HP",               offsetof(UnitBalance_t, baseHealth),      STB_SLK_INT   },
+    { "HP",               offsetof(UnitBalance_t, baseHealth),      STB_SLK_FLOAT },
     { "realHP",           offsetof(UnitBalance_t, maxHealth),       STB_SLK_FLOAT },
     { "regenHP",          offsetof(UnitBalance_t, healthRegen),     STB_SLK_FLOAT },
     { "regenType",        offsetof(UnitBalance_t, healthRegenType), STB_SLK_STR   },
-    { "manaN",            offsetof(UnitBalance_t, baseMana),        STB_SLK_INT   },
+    { "manaN",            offsetof(UnitBalance_t, baseMana),        STB_SLK_FLOAT },
     { "realM",            offsetof(UnitBalance_t, maxMana),         STB_SLK_FLOAT },
     { "mana0",            offsetof(UnitBalance_t, initialMana),     STB_SLK_FLOAT },
     { "regenMana",        offsetof(UnitBalance_t, manaRegen),       STB_SLK_FLOAT },
@@ -1204,7 +1204,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ufoo",UnitBalance,foodUsed,BZ_FIELD_U32),
     M("ugol",UnitBalance,goldCost,BZ_FIELD_U32),
     M("ugor",UnitBalance,goldRep,BZ_FIELD_U32),
-    M("uhpm",UnitBalance,maxHealth,BZ_FIELD_FLOAT),
+    M("uhpm",UnitBalance,baseHealth,BZ_FIELD_FLOAT),
     M("uint",UnitBalance,intelligence,BZ_FIELD_U32),
     M("uinp",UnitBalance,intelligencePerLevel,BZ_FIELD_FLOAT),
     M("ubdg",UnitUI,isBuilding,BZ_FIELD_BOOL),
@@ -1212,7 +1212,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ulum",UnitBalance,lumberCost,BZ_FIELD_U32),
     M("ulur",UnitBalance,lumberRep,BZ_FIELD_U32),
     M("umpi",UnitBalance,initialMana,BZ_FIELD_FLOAT),
-    M("umpm",UnitBalance,maxMana,BZ_FIELD_FLOAT),
+    M("umpm",UnitBalance,baseMana,BZ_FIELD_FLOAT),
     M("umas",UnitBalance,maxSpeed,BZ_FIELD_FLOAT),
     M("umis",UnitBalance,minSpeed,BZ_FIELD_FLOAT),
     M("unbr",UnitBalance,nbrandom,BZ_FIELD_U32),
@@ -1520,6 +1520,19 @@ static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id
 
     FOR_LOOP(i, unit->numbeOfModifications)
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitBalance), unit->modifications + i);
+    /* uhpm, umpm and udef edit HP, manaN and def (UnitMetaData.slk). realHP, realM and realdef are World Editor's
+     * previews of them, equal to them on every stock unit that is not a hero, and a unit reads the previews at spawn;
+     * a hero derives its own from the base columns (G_RecomputeHeroStats). The edits used to land in the previews,
+     * so heroes kept their stock life and mana and units their stock armor. */
+    if (override->row.strength > 0 || override->row.agility > 0 || override->row.intelligence > 0)
+        return;
+    FOR_LOOP(i, unit->numbeOfModifications) {
+        switch (unit->modifications[i].modID) {
+        case MAKEFOURCC('u','h','p','m'): override->row.maxHealth = override->row.baseHealth; break;
+        case MAKEFOURCC('u','m','p','m'): override->row.maxMana = override->row.baseMana; break;
+        case MAKEFOURCC('u','d','e','f'): override->row.armor = (float)override->row.baseArmor; break;
+        }
+    }
 }
 
 static void AddMapUnitProfileOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
