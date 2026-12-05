@@ -4,7 +4,7 @@
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
  * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
- * test_editor_doodads.c the Doodad palette and placing.
+ * test_editor_doodads.c the Doodad palette and placing, test_editor_shadows.c the baked shadows.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -104,6 +104,7 @@ uint32_t TE_Changed(uint8_t const *copy);
 bool TE_RendererHasDoc(void);
 uint8_t TE_Cell(uint32_t x, uint32_t y);
 uint32_t TE_Rebuilt(uint32_t const r[4]);
+edCmd_t const *TE_Stroke(float x, float y);
 void TE_Begin(teStep_t step);
 void TE_Run(cstring_t map);
 
