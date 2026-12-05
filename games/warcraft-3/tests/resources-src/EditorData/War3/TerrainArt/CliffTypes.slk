@@ -3,7 +3,7 @@ C;Y4;X2;K"WESTRING_CLIFF_CNdi"
 C;Y4;X3;K"Ndrt"
 C;Y4;X4;K"_"
 E
-B;X4;Y4;D0
+B;X6;Y4;D0
 C;Y1;X1;K"cliffID"
 C;Y1;X2;K"name"
 C;Y1;X3;K"groundTile"
@@ -20,4 +20,12 @@ C;Y4;X1;K"CNdi"
 C;Y4;X2;K"WESTRING_CLIFF_CNdi"
 C;Y4;X3;K"Ndrt"
 C;Y4;X4;K"_"
+C;Y1;X5;K"texDir"
+C;Y1;X6;K"texFile"
+C;Y2;X5;K"ReplaceableTextures\Cliff"
+C;Y2;X6;K"TestCliff0"
+C;Y3;X5;K"ReplaceableTextures\Cliff"
+C;Y3;X6;K"TestCliff1"
+C;Y4;X5;K"ReplaceableTextures\Cliff"
+C;Y4;X6;K"TestCliff0"
 E

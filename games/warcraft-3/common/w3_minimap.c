@@ -282,8 +282,11 @@ bool W3_BuildMinimapIcons(w3Minimap_t const *in, mmpFile_t *out) {
         if (type == W3_ICON_START && u->player >= W3_MAX_TEAMS)
             fprintf(stderr, "minimap: a start location of player %u, past the %u team colours, is white\n", u->player,
                     W3_MAX_TEAMS);
-        out->icons[ARRAY_COUNT(out->icons)++] = (mmpIcon_t){ type, (uint32_t)MAX(floorf(p[0]), 0),
-                                                            (uint32_t)MAX(ceilf(p[1]), 0), { c.b, c.g, c.r, c.a } };
+        /* x rounds down and y up: so every icon of the 1.29.2 maps sits. TODO: no retail map places an icon outside
+         * its playable area, so where World Editor puts one is not seen; it is kept on the picture's edge. */
+        float const x = MIN(MAX(floorf(p[0]), 0), W3_MINIMAP_SIZE - 1);
+        float const y = MIN(MAX(ceilf(p[1]), 0), W3_MINIMAP_SIZE - 1);
+        out->icons[ARRAY_COUNT(out->icons)++] = (mmpIcon_t){ type, (uint32_t)x, (uint32_t)y, { c.b, c.g, c.r, c.a } };
     }
     return true;
 }

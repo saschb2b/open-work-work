@@ -93,7 +93,8 @@ static uint8_t const jpg_base[2][64] = {
 };
 /* The natural index of each coefficient in zigzag order. */
 static uint8_t const jpg_zigzag[64] = {
-    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21,
+    28,
     35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47,
     55, 62, 63,
 };
@@ -240,7 +241,8 @@ bool W3_WriteBLPJpeg(w3Image_t const *img, uint32_t quality, uint8_t **out, uint
     uint32_t const qa = MIN(MAX(quality, 1u), 100u), scale = qa < 50 ? 5000 / qa : 200 - qa * 2;
     bool alpha = false;
     *out = NULL, *size = 0;
-    FOR_LOOP(t, 2) FOR_LOOP(k, 64) q[t][k] = (uint16_t)MIN(MAX((jpg_base[t][jpg_zigzag[k]] * scale + 50) / 100, 1u), 255u);
+    FOR_LOOP(t, 2) FOR_LOOP(k, 64)
+        q[t][k] = (uint16_t)MIN(MAX((jpg_base[t][jpg_zigzag[k]] * scale + 50) / 100, 1u), 255u);
     FOR_LOOP(i, img->width * img->height) alpha |= img->rgba[i * 4 + 3] != 0xff;
     blpHeader_t const h = { .magic = BLP1_MAGIC, .compression = BLP_JPEG, .width = img->width, .height = img->height,
                             .type = alpha ? BLP_ALPHA : BLP_OPAQUE, .offsets = { W3_BLP_HEADER + W3_BLP_JPEG_BLOCK } };
@@ -252,7 +254,10 @@ bool W3_WriteBLPJpeg(w3Image_t const *img, uint32_t quality, uint8_t **out, uint
         J_Word(&o, 0xffdb), J_Word(&o, 2 + 65), J_Byte(&o, (uint8_t)t);
         FOR_LOOP(k, 64) J_Byte(&o, (uint8_t)q[t][k]);
     }
-    FOR_LOOP(t, 2) J_Huffman(&o, t, jpg_dc_bits[t], jpg_dc_vals), J_Huffman(&o, 0x10 | t, jpg_ac_bits[t], jpg_ac_vals[t]);
+    FOR_LOOP(t, 2) {
+        J_Huffman(&o, t, jpg_dc_bits[t], jpg_dc_vals);
+        J_Huffman(&o, 0x10 | t, jpg_ac_bits[t], jpg_ac_vals[t]);
+    }
     uint32_t const head = o.size - (uint32_t)sizeof(h) - 4;
     J_Word(&o, 0xffd9);
     if (!o.ok || o.size > sizeof(h) + W3_BLP_JPEG_BLOCK) return free(o.buf), false;

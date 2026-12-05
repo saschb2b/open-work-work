@@ -82,7 +82,8 @@ static void usage(void) {
         "  maptool -pathing <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -tileset <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
-        "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>] [-v]\n"
+        "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
+        "                  [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
@@ -102,8 +103,9 @@ static void usage(void) {
         "placements that break each rule; -v names the first of each. It exits 0 unless the map or a table is unread.\n"
         "\n"
         "-minimap rebuilds war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them from the map and the\n"
-        "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons record\n"
-        "by record; -save writes the rebuilt picture. It exits 0 only when every icon matches; -v lists the others.\n"
+        "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons\n"
+        "record by record; -save writes the rebuilt picture. It exits 0 only when every icon matches; -v lists the\n"
+        "others.\n"
         "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
@@ -655,9 +657,10 @@ int main(int argc, char **argv) {
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
-        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
-                           tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
-                           doodads ? MapTool_Doodads(mpq, mapPath, verbose) : MapTool_Minimap(mpq, mapPath, save, verbose);
+        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose)
+                           : tileset ? MapTool_Tileset(mpq, mapPath, verbose)
+                           : doodads ? MapTool_Doodads(mpq, mapPath, verbose)
+                           : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
