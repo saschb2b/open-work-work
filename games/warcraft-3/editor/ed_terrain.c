@@ -1,8 +1,9 @@
 /*
  * ed_terrain.c - World Editor's terrain brushes on war3map.w3e (docs/editor.md): the height brushes Raise, Lower,
- * Plateau, Noise and Smooth in [HeightBrushes]' row order, and Apply Texture's ground tiles and Blight, as a circle or a
- * square of the size the terrain palette chose. A press starts a stroke that applies the brush again every tick while
- * the button is down, and a texture also wherever the pointer moves; let go, the vertices it changed become one edit in
+ * Plateau, Noise and Smooth in [HeightBrushes]' row order, Apply Texture's ground tiles and Blight, and Apply Cliff's
+ * layers, water and ramps, as a circle or a square of the size the terrain palette chose. A press starts a stroke that
+ * applies the brush again every tick while the button is down, and a texture or a cliff brush also wherever the
+ * pointer moves; let go, the vertices it changed (with the layers a cliff brush moved around it) become one edit in
  * the history, which also carries the doodads and units standing on them up or down with the ground and rebuilds the
  * pathing around them (ed_path.c). The renderer redraws the terrain from the encoded file (re->UpdateMapFile), changed
  * segments only, and the blight from the document's blight mask.
@@ -10,27 +11,51 @@
 #include "ed_local.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/war3map_vertices.h"
 
 #define ED_BRUSH_DOT 3.0f    // pixels; half the side of the mark on each vertex under the brush
 #define ED_GROUND_ZERO 0x2000 // raw height of ground zero, DECODE_HEIGHT's bias: Smooth weighs heights from it
+#define ED_RAW_UNIT 4        // raw height units per world unit: DECODE_HEIGHT's divisor, for a water level from a layer
 #define ED_VARIATION 0x1F    // a vertex's ground variation: five bits of its detail byte, a [TerrainCellRarity] id
 #define ED_OFF_MAP 0xFFFF    // raw height; a brush's ring past the map's edge: above any vertex's 14 bits, never averaged
+#define ED_WATER_LEVEL 0x3FFF // a vertex's water level: the low 14 bits of its second word, the map-edge flag above
+#define ED_LAYER 0x0F        // a vertex's cliff layer: its cliff byte's low four bits, the cliff type the high four
 
 _Static_assert(offsetof(w3eVertex_t, height) == 0 && offsetof(w3eVertex12_t, height) == 0,
                "the brushes read a vertex's height as its first two bytes in both versions");
+_Static_assert(offsetof(w3eVertex_t, water) == 2 && offsetof(w3eVertex12_t, water) == 2,
+               "the water brushes write a vertex's water level as its second two bytes in both versions");
 
 static struct nk_color const ed_brush_dot = { 255, 255, 255, 220 };
 
-/* Where a vertex keeps its ground tile, its blight flag and its ground variation (shifted up in its detail byte), in
- * war3map.w3e version 11 and in version 12, as war3map_vertices.h's W3E_DecodeVertex reads them. */
+/* Where a vertex keeps its ground tile, its flags, its ground variation (shifted up in its detail byte) and its cliff
+ * byte, in war3map.w3e version 11 and in version 12, as war3map_vertices.h's W3E_DecodeVertex reads them. */
 static struct {
-    size_t ground, detail;
-    uint16_t tile, blight;
+    size_t ground, detail, cliff;
+    uint16_t tile, ramp, blight, water;
     uint8_t shift;
 } const ed_bits[2] = {
-    { offsetof(w3eVertex_t, ground), offsetof(w3eVertex_t, detail), 0x0F, 0x20, 0 },
-    { offsetof(w3eVertex12_t, ground), offsetof(w3eVertex12_t, detail), 0x3F, 0x80, 3 },
+    { offsetof(w3eVertex_t, ground), offsetof(w3eVertex_t, detail), offsetof(w3eVertex_t, cliff), 0x0F, 0x10, 0x20,
+      0x40, 0 },
+    { offsetof(w3eVertex12_t, ground), offsetof(w3eVertex12_t, detail), offsetof(w3eVertex12_t, cliff), 0x3F, 0x40,
+      0x80, 0x100, 3 },
 };
+
+/* Apply Cliff's layer brushes from BRUSH_DEC_TWO: the layer each gives the brush's vertices against the one the stroke
+ * began on, and whether it floods them. The 1.29.2 maps' water vertices lie one layer (shallow, 38.4 units under the
+ * surface with the usual Water.slk -0.7) or two layers (deep, 166.4 under it) below a water level that is the ground of
+ * a layer, so Shallow and Deep Water lower the ground one and two layers under a surface at the layer pressed on. */
+static struct { int8_t delta; bool water; } const ed_cliff_tools[] = {
+    { -2, false },
+    { -1, false },
+    { 0, false },
+    { 1, false },
+    { 2, false },
+    { -2, true },
+    { -1, true },
+};
+_Static_assert(sizeof(ed_cliff_tools) / sizeof(*ed_cliff_tools) == BRUSH_RAMP - BRUSH_DEC_TWO,
+               "one row for each of Apply Cliff's layer brushes");
 
 /* The vertices one application covers: n by n from x0, y0; the centre the fall-off counts from. */
 typedef struct {
@@ -109,18 +134,50 @@ static uint8_t Ed_Cell(void) {
 }
 
 static bool Ed_IsV12(void) { return ed.doc.w3e->version >= 12; }
+static bool Ed_OnMap(int32_t x, int32_t y) {
+    return x >= 0 && y >= 0 && x < (int32_t)ed.doc.w3e->width && y < (int32_t)ed.doc.w3e->height;
+}
 static uint16_t Ed_GroundWord(uint8_t const *v) {
     size_t const at = ed_bits[Ed_IsV12()].ground;
     return (uint16_t)(v[at] | (Ed_IsV12() ? v[at + 1] << 8 : 0));
 }
-bool Ed_Blighted(uint32_t x, uint32_t y) {
-    return Ed_GroundWord(Ed_Vert(Ed_Verts(), x, y)) & ed_bits[Ed_IsV12()].blight;
+static void Ed_SetGroundWord(uint8_t *v, uint16_t g) {
+    size_t const at = ed_bits[Ed_IsV12()].ground;
+    v[at] = (uint8_t)g;
+    if (Ed_IsV12()) v[at + 1] = (uint8_t)(g >> 8);
 }
-uint32_t Ed_Tile(uint32_t x, uint32_t y) {
-    return Ed_GroundWord(Ed_Vert(Ed_Verts(), x, y)) & ed_bits[Ed_IsV12()].tile;
+
+/* Vertex (x, y) as the game and the renderer read it. */
+war3mapVertex_t Ed_Vertex(uint32_t x, uint32_t y) {
+    war3mapVertex_t v;
+    W3E_DecodeVertex(Ed_Vert(Ed_Verts(), x, y), ed.doc.w3e->version, &v);
+    return v;
 }
-uint32_t Ed_Variation(uint32_t x, uint32_t y) {
-    return Ed_Vert(Ed_Verts(), x, y)[ed_bits[Ed_IsV12()].detail] >> ed_bits[Ed_IsV12()].shift & ED_VARIATION;
+
+/* A vertex's cliff layer; a new one takes its ramp flag away, as the ramp it was part of is gone. True when it
+ * changed. */
+static bool Ed_SetLayer(uint32_t x, uint32_t y, uint32_t layer) {
+    uint8_t *v = Ed_Vert(Ed_Verts(), x, y), *cliff = v + ed_bits[Ed_IsV12()].cliff;
+    if ((*cliff & ED_LAYER) == layer) return false;
+    *cliff = (uint8_t)((*cliff & ~ED_LAYER) | layer);
+    Ed_SetGroundWord(v, Ed_GroundWord(v) & ~ed_bits[Ed_IsV12()].ramp);
+    return true;
+}
+
+/* Sets or clears one of a vertex's flags (ed_bits' ramp, blight, water). True when it changed. */
+static bool Ed_SetFlag(uint32_t x, uint32_t y, uint16_t flag, bool on) {
+    uint8_t *v = Ed_Vert(Ed_Verts(), x, y);
+    uint16_t const was = Ed_GroundWord(v), g = on ? was | flag : was & ~flag;
+    Ed_SetGroundWord(v, g);
+    return g != was;
+}
+
+/* A vertex's water level, its map-edge flag kept. True when it changed. */
+static bool Ed_SetWater(uint32_t x, uint32_t y, uint16_t level) {
+    uint8_t *v = Ed_Vert(Ed_Verts(), x, y);
+    uint16_t const was = (uint16_t)(v[2] | v[3] << 8), to = (uint16_t)((was & ~ED_WATER_LEVEL) | level);
+    v[2] = (uint8_t)to, v[3] = (uint8_t)(to >> 8);
+    return to != was;
 }
 
 /* One vertex under Apply Texture. A tile becomes its ground and takes its blight away; where the ground was another
@@ -137,9 +194,92 @@ static bool Ed_Paint(edBrush_t tool, uint32_t x, uint32_t y) {
     uint16_t const g = tool == BRUSH_BLIGHT ? was | blight : (uint16_t)((was & ~(tile | blight)) | ed.brush.ground);
     if (tool == BRUSH_TILE && (was & tile) != ed.brush.ground && ed.rarity_sum)
         *detail = (uint8_t)((dwas & ~(ED_VARIATION << shift)) | Ed_Cell() << shift);
-    v[ed_bits[v12].ground] = (uint8_t)g;
-    if (v12) v[ed_bits[v12].ground + 1] = (uint8_t)(g >> 8);
+    Ed_SetGroundWord(v, g);
     return g != was || *detail != dwas;
+}
+
+/* The water level whose surface is the ground of a cliff layer, as the 1.29.2 maps' water levels all are: 0x2000 for
+ * layer 2 (ground zero), 0x200 more for each layer up. */
+static uint16_t Ed_LayerWater(int32_t layer) {
+    return (uint16_t)MAX(0, MIN(ED_GROUND_ZERO + ED_RAW_UNIT * (layer * TILE_SIZE - HEIGHT_COR), ED_WATER_LEVEL));
+}
+
+/* The layer a cliff or water brush gives its vertices: from the one the stroke began on, within the 4 layer bits. */
+static uint32_t Ed_Target(edBrush_t tool) {
+    return (uint32_t)MAX(0, MIN(ed.brush.layer + ed_cliff_tools[tool - BRUSH_DEC_TWO].delta, ED_MAX_LAYER));
+}
+
+/* One vertex under a cliff or water brush: the layer the brush gives it from the one the stroke began on, the Cliff
+ * Type chosen (kept on a map with no cliff types), no ramp; water also floods it under a surface at the layer pressed
+ * on. True when it changed.
+ * TODO: World Editor 1.29.2 is not compared for whether a cliff brush takes water away from the ground it raises, and
+ * what the water brushes take as the layer pressed on where the stroke begins on water; here the vertex's layer. */
+static bool Ed_Level(edBrush_t tool, uint32_t x, uint32_t y) {
+    uint8_t *cliff = Ed_Vert(Ed_Verts(), x, y) + ed_bits[Ed_IsV12()].cliff;
+    uint8_t const was = *cliff;
+    bool changed = Ed_SetLayer(x, y, Ed_Target(tool)) | Ed_SetFlag(x, y, ed_bits[Ed_IsV12()].ramp, false);
+    if (ed.brush.cliff < ARRAY_COUNT(ed.doc.w3e->cliffs)) *cliff = (uint8_t)(ed.brush.cliff << 4 | (*cliff & ED_LAYER));
+    if (ed_cliff_tools[tool - BRUSH_DEC_TWO].water)
+        changed |= Ed_SetFlag(x, y, ed_bits[Ed_IsV12()].water, true) | Ed_SetWater(x, y, Ed_LayerWater(ed.brush.layer));
+    return changed || *cliff != was;
+}
+
+/* Ramp: where vertex (x, y) is the foot of a one-layer cliff, a layer below its neighbour on one side and level with
+ * the one on the other, the three become a ramp. So is every ramp of the 1.29.2 maps: three vertices deep, the middle
+ * one on the foot's layer (the renderer lifts it half a layer, W3E_RampMidpoint), and as wide as the brush was (3 to 15
+ * vertices, most 5 to 8). True when a flag changed.
+ * TODO: World Editor 1.29.2 is not compared for how it takes a ramp away (here a cliff brush or undo does), and for
+ * a foot on two sides at a cliff's corner, which makes two ramps here. */
+static bool Ed_Ramp(uint32_t x, uint32_t y) {
+    static int8_t const sides[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+    uint16_t const ramp = ed_bits[Ed_IsV12()].ramp;
+    uint32_t const layer = Ed_Vertex(x, y).level;
+    bool changed = false;
+    FOR_LOOP(k, 4) {
+        int32_t const ux = (int32_t)x + sides[k][0], uy = (int32_t)y + sides[k][1];
+        int32_t const dx = (int32_t)x - sides[k][0], dy = (int32_t)y - sides[k][1];
+        if (!Ed_OnMap(ux, uy) || !Ed_OnMap(dx, dy) || Ed_Vertex((uint32_t)ux, (uint32_t)uy).level != layer + 1 ||
+            Ed_Vertex((uint32_t)dx, (uint32_t)dy).level != layer)
+            continue;
+        changed |= Ed_SetFlag(x, y, ramp, true) | Ed_SetFlag((uint32_t)ux, (uint32_t)uy, ramp, true) |
+                   Ed_SetFlag((uint32_t)dx, (uint32_t)dy, ramp, true);
+    }
+    return changed;
+}
+
+/* After a cliff or water brush gave its vertices layer to: no cell's corners more than ED_LAYER_SPAN layers apart, as
+ * in every 1.29.2 map. A vertex d vertices (in rows or columns, whichever is more) from the nearest one the brush gave
+ * the layer keeps its layer within d spans of it. On a map that kept the rule before, that keeps it with the least
+ * change: neighbours d and d + 1 out stay within a span of each other (test_editor_cliff.c). True when one moved.
+ * TODO: World Editor 1.29.2 is not compared for whether it moves the vertices around as this does, or stops the
+ * brush. */
+static bool Ed_Settle(edFoot_t const *f, int32_t to) {
+    int32_t const reach = (ED_MAX_LAYER + ED_LAYER_SPAN - 1) / ED_LAYER_SPAN;
+    bool changed = false;
+    for (int32_t y = f->y0 - reach; y < f->y0 + f->n + reach; y++)
+        for (int32_t x = f->x0 - reach; x < f->x0 + f->n + reach; x++) {
+            int32_t d = INT32_MAX;
+            if (!Ed_OnMap(x, y)) continue;
+            FOR_LOOP(j, f->n) FOR_LOOP(i, f->n) if (Ed_Weight(f, f->x0 + (int32_t)i, f->y0 + (int32_t)j) > 0)
+                d = MIN(d, MAX(abs(x - f->x0 - (int32_t)i), abs(y - f->y0 - (int32_t)j)));
+            if (d == 0 || d == INT32_MAX) continue;
+            int32_t const layer = (int32_t)Ed_Vertex((uint32_t)x, (uint32_t)y).level;
+            int32_t const lo = to - d * ED_LAYER_SPAN, hi = to + d * ED_LAYER_SPAN;
+            changed |= Ed_SetLayer((uint32_t)x, (uint32_t)y, (uint32_t)MAX(lo, MIN(layer, hi)));
+        }
+    return changed;
+}
+
+/* After a water brush: the dry vertices around the ones it flooded take the same water level, so the surface over a
+ * shore's cells lies flat, as 96% of the 1.29.2 maps' dry vertices next to water have their water's level.
+ * TODO: World Editor 1.29.2 is not compared for which vertices around a stroke take the level. */
+static bool Ed_Shore(edFoot_t const *f) {
+    bool changed = false;
+    for (int32_t y = f->y0 - 1; y <= f->y0 + f->n; y++)
+        for (int32_t x = f->x0 - 1; x <= f->x0 + f->n; x++)
+            if (Ed_OnMap(x, y) && !Ed_Vertex((uint32_t)x, (uint32_t)y).water)
+                changed |= Ed_SetWater((uint32_t)x, (uint32_t)y, Ed_LayerWater(ed.brush.layer));
+    return changed;
 }
 
 /* Smooth's new height for the vertex at ring[1][1]: [WorldEditMisc]'s w1 times its height plus w2 times the average of
@@ -156,25 +296,27 @@ static float Ed_Smooth(uint16_t (*ring)[ED_MAX_BRUSH + 2], uint32_t i, uint32_t 
     return ED_GROUND_ZERO + w[0] * (old - ED_GROUND_ZERO) + (n ? w[1] * (sum / n - ED_GROUND_ZERO) : 0);
 }
 
-/* The height of the vertex nearest a world point. */
-static uint16_t Ed_NearestHeight(float x, float y) {
+/* The vertex nearest a world point. */
+static war3mapVertex_t Ed_Nearest(float x, float y) {
     w3eFile_t const *w3e = ed.doc.w3e;
     int32_t const gx = (int32_t)lroundf((x - w3e->center[0]) / TILE_SIZE);
     int32_t const gy = (int32_t)lroundf((y - w3e->center[1]) / TILE_SIZE);
     int32_t const vx = MAX(0, MIN(gx, (int32_t)w3e->width - 1)), vy = MAX(0, MIN(gy, (int32_t)w3e->height - 1));
-    return Ed_Height((uint32_t)vx, (uint32_t)vy);
+    return Ed_Vertex((uint32_t)vx, (uint32_t)vy);
 }
 
 /* One application of a brush at a world point on the document's vertices; true when a vertex changed. Smooth averages
- * the heights as they were before this application, so the order the vertices are visited in does not count. */
+ * the heights as they were before this application, so the order the vertices are visited in does not count; a cliff
+ * or water brush then moves the layers around it so no cell spans more than ED_LAYER_SPAN, and a water brush gives
+ * the dry vertices around it its water level. */
 bool Ed_BrushTick(edBrush_t tool, float x, float y) {
     edFoot_t const f = Ed_Footprint(x, y);
-    int32_t const w = (int32_t)ed.doc.w3e->width, h = (int32_t)ed.doc.w3e->height;
     uint16_t was[ED_MAX_BRUSH + 2][ED_MAX_BRUSH + 2]; /* the footprint and a ring around it, ED_OFF_MAP past the map */
+    bool const level = tool >= BRUSH_DEC_TWO && tool < BRUSH_RAMP;
     bool changed = false;
     FOR_LOOP(j, f.n + 2) FOR_LOOP(i, f.n + 2) {
         int32_t const vx = f.x0 + (int32_t)i - 1, vy = f.y0 + (int32_t)j - 1;
-        was[j][i] = vx < 0 || vy < 0 || vx >= w || vy >= h ? ED_OFF_MAP : Ed_Height((uint32_t)vx, (uint32_t)vy);
+        was[j][i] = Ed_OnMap(vx, vy) ? Ed_Height((uint32_t)vx, (uint32_t)vy) : ED_OFF_MAP;
     }
     FOR_LOOP(j, f.n) FOR_LOOP(i, f.n) {
         int32_t const vx = f.x0 + (int32_t)i, vy = f.y0 + (int32_t)j;
@@ -189,19 +331,22 @@ bool Ed_BrushTick(edBrush_t tool, float x, float y) {
         case BRUSH_SMOOTH: to = Ed_Smooth(was, i, j); break;
         case BRUSH_TILE:
         case BRUSH_BLIGHT: changed |= Ed_Paint(tool, (uint32_t)vx, (uint32_t)vy); continue;
-        default: break;
+        case BRUSH_RAMP: changed |= Ed_Ramp((uint32_t)vx, (uint32_t)vy); continue;
+        default: changed |= level && Ed_Level(tool, (uint32_t)vx, (uint32_t)vy); continue;
         }
         uint16_t const nh = (uint16_t)MAX(ED_HEIGHT_MIN, MIN(lroundf(to), ED_HEIGHT_MAX));
         if (nh != was[j + 1][i + 1]) Ed_SetHeight((uint32_t)vx, (uint32_t)vy, nh), changed = true;
     }
-    return changed;
+    if (!level) return changed;
+    changed |= Ed_Settle(&f, (int32_t)Ed_Target(tool));
+    return ed_cliff_tools[tool - BRUSH_DEC_TWO].water ? Ed_Shore(&f) || changed : changed;
 }
 
 /* The blight mask from the vertices' flags, one cell per vertex at the map's corner, as the renderer's blight layer
  * reads a terrain mask (r_war3map_ground.c): a cell of TILE_SIZE is one vertex, and a new generation redraws it. */
 static void Ed_BlightMask(void) {
     terrainMask_t *m = &ed.doc.blight;
-    FOR_LOOP(y, m->cells ? m->height : 0) FOR_LOOP(x, m->width) m->cells[y * m->width + x] = Ed_Blighted(x, y);
+    FOR_LOOP(y, m->cells ? m->height : 0) FOR_LOOP(x, m->width) m->cells[y * m->width + x] = Ed_Vertex(x, y).blight;
     m->generation++;
 }
 
@@ -236,26 +381,27 @@ static void Ed_Redraw(void) {
 }
 
 /* A press with a brush: the vertices as they are, then the first application. Plateau keeps the height of the vertex
- * nearest the press for the whole stroke. */
+ * nearest the press for the whole stroke, the cliff and water brushes its layer. */
 bool Ed_BrushBegin(float x, float y) {
     size_t const bytes = Ed_VertBytes();
+    war3mapVertex_t const near = Ed_Nearest(x, y);
     free(ed.brush.before);
     if (!(ed.brush.before = malloc(bytes)))
         return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for a terrain stroke"), false;
     memcpy(ed.brush.before, Ed_Verts(), bytes);
-    ed.brush.level = Ed_NearestHeight(x, y), ed.brush.rng = (ed.time * 2654435761u) | 1;
+    ed.brush.level = near.accurate_height, ed.brush.layer = (uint8_t)near.level;
+    ed.brush.rng = (ed.time * 2654435761u) | 1;
     ed.brush.at[0] = x, ed.brush.at[1] = y, ed.brush.next = ed.time + ED_BRUSH_TICK;
     ed.brush.reverse = SDL_GetModState() & KMOD_SHIFT;
     if (Ed_BrushTick((edBrush_t)ed.brush.tool, x, y)) Ed_Redraw();
     return true;
 }
 
-/* The pointer moved during a stroke: a texture paints at once wherever it passes, the height brushes at their tick. */
+/* The pointer moved during a stroke: a texture or a cliff brush paints at once wherever it passes (painting again
+ * where it was changes nothing), the height brushes at their tick. */
 void Ed_BrushMove(float x, float y) {
     ed.brush.at[0] = x, ed.brush.at[1] = y;
-    if (ed.brush.before && (ed.brush.tool == BRUSH_TILE || ed.brush.tool == BRUSH_BLIGHT) &&
-        Ed_BrushTick((edBrush_t)ed.brush.tool, x, y))
-        Ed_Redraw();
+    if (ed.brush.before && ed.brush.tool >= BRUSH_TILE && Ed_BrushTick((edBrush_t)ed.brush.tool, x, y)) Ed_Redraw();
 }
 
 /* While the button is down the brush applies once a tick where the pointer is; Shift held makes Smooth's reverse. */

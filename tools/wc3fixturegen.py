@@ -287,7 +287,8 @@ def generate_codec(directory, name):
 
 
 # The map editor's pathing map (games/warcraft-3/tests/test_editor_pathing.c): 9 by 9 vertices of tileset L, corner at
-# -512, -512, all at ground zero on layer 2. Column 0 is boundary and row 0 map edge; Lgrs covers x 1-4 of rows 1 and
+# -512, -512, all at ground zero on layer 2 with cliff type 0 (of CLdi and CLgr), the dry ones under water level
+# 0x1E00 (layer 1's ground). Column 0 is boundary and row 0 map edge; Lgrs covers x 1-4 of rows 1 and
 # 2; (3, 3) is blighted; (2, 6) is a layer up, a cliff; x and y 5-8 are under water PATHING_WATER high. Its war3map.wpm
 # holds 0x01, a value no rule builds, in every cell, so a test sees which cells an edit rebuilt.
 PATHING_SIDE = 9
@@ -299,7 +300,7 @@ PATHING_DOODADS = (("XTst", 0, -64), ("XBrg", 256, 256), ("XBar", -320, -320), (
 
 
 def pathing_w3e():
-    data = b"W3E!" + pack("IcI", 11, b"L", 0) + pack("I", 2) + b"LdrtLgrs" + pack("I", 1) + b"CLdi"
+    data = b"W3E!" + pack("IcI", 11, b"L", 0) + pack("I", 2) + b"LdrtLgrs" + pack("I", 2) + b"CLdiCLgr"
     data += pack("2I2f", PATHING_SIDE, PATHING_SIDE, -512, -512)
     for y in range(PATHING_SIDE):
         for x in range(PATHING_SIDE):

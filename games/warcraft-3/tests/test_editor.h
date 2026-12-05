@@ -2,7 +2,7 @@
  * test_editor.h - the map editor's test hand (test_editor.c, docs/editor.md): the editor runs through the host's real
  * loop CL_EditorRun, Nuklear's device and the renderer are stand-ins that keep what a frame drew, and a test's step
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
- * palette and its height brushes.
+ * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -18,12 +18,14 @@
 #define TE_MAX_TEXTS 256   // texts kept from one frame; the Open dialog's frame draws about 60
 #define TE_MAX_SQUARES 64  // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
-#define TE_MAX_IMAGES 32   // images kept from one frame: the toolbar's 5 icons and the terrain palette's up to 18
-#define TE_MAX_TEXTURES 32 // textures the stand-in renderer loads: the toolbar's 5 icons and the palette's
+#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 5 icons and the terrain palette's, about 30
+#define TE_MAX_TEXTURES 48 // textures the stand-in renderer loads: the toolbar's 5 icons and the palette's, about 30
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too
 #define TE_ICON 32         // pixels; a WorldEditUI icon's side in the stand-in renderer
+#define TE_PATHING "Maps\\Editor\\Pathing.w3m" /* the pathing fixture map (tools/wc3fixturegen.py pathing) */
+#define TE_V(x) (-512.0f + 128.0f * (x))      /* the pathing map's vertex x (or y) in world units */
 
 typedef struct {
     char text[160];
@@ -88,6 +90,12 @@ uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size);
 void TE_RemoveSaved(cstring_t path);
 bool TE_SameAs(cstring_t saved, cstring_t original);
 uint8_t TE_Icon(cstring_t suffix, float *x, float *y);
+uint8_t TE_IconN(cstring_t suffix, uint32_t nth, float *x, float *y);
+uint8_t *TE_Copy(void);
+void TE_Restore(uint8_t const *copy);
+uint32_t TE_Changed(uint8_t const *copy);
+bool TE_RendererHasDoc(void);
+uint8_t TE_Cell(uint32_t x, uint32_t y);
 void TE_Begin(teStep_t step);
 void TE_Run(cstring_t map);
 

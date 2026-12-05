@@ -147,7 +147,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
-| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)). To come: changing the map's tiles (Modify Tileset, at most 16 ground tiles); cliffs and ramps; water; `shd` ([shadows](#shadows)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
+| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)). To come: changing the map's tiles and cliff types (Modify Tileset, at most 16 ground tiles); the boundary brushes; `shd` ([shadows](#shadows)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
 | M3 | Placement: the doodad, destructable, unit and item palettes with World Editor's categories (`DoodadCategories`, `DestructibleCategories`) over the SLK tables; owner, facing, scale, variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
 | M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
@@ -344,23 +344,31 @@ player's archives, so a German install shows a German editor; the shell is drawn
 
 ## M2: terrain (begun)
 
-The first parts of World Editor's terrain palette: Apply Texture and the height brushes. The palette window stands at
-the window's right below the toolbar while a map is open, titled `WESTRING_PALETTE_TERRAIN`, with icon buttons under
-`WESTRING_BRUSH_TEXTURE`, `WESTRING_BRUSH_HEIGHT`, `WESTRING_BRUSHSHAPE` and `WESTRING_BRUSHSIZE`, as many to a line
-as the widest `WorldEditData.txt` brush section has (5 in retail), so the map's tiles take two or more lines. A brush (a
-height brush, a ground tile or Blight) stays chosen until it is clicked again or Escape puts it down; while one is
-chosen, a left press on the map paints instead of selecting, and the vertices it would change are marked under the
-pointer.
+The first parts of World Editor's terrain palette: Apply Texture, Apply Cliff with Cliff Type, and the height brushes.
+The palette window stands at the window's right below the toolbar while a map is open, titled
+`WESTRING_PALETTE_TERRAIN`, with icon buttons under `WESTRING_BRUSH_TEXTURE`, `WESTRING_BRUSH_CLIFF`,
+`WESTRING_BRUSH_CLIFFTYPE`, `WESTRING_BRUSH_HEIGHT`, `WESTRING_BRUSHSHAPE` and `WESTRING_BRUSHSIZE`, as many to a line
+as the widest of `[HeightBrushes]`, `[BrushShapes]` and the size sections has (5 in retail), so the map's tiles and
+Apply Cliff's eight brushes take two or more lines. **TODO:** World Editor 1.29.2's order of the sections is in its
+own dialog resource, not in its data; this order is not compared. A brush (a height brush, a ground tile, Blight or a
+cliff brush) stays chosen until it is clicked again or Escape puts it down; while one is chosen, a left press on the
+map paints instead of selecting, and the vertices it would change are marked under the pointer.
 
 ![The terrain palette over Echo Isles in a German install: World Editor's five height brushes, the circle and square shapes and five sizes from its WorldEditData.txt, the chosen shape and size under its green SelectedButtonOverlay](images/editor-m2.jpg)
 
 ![The Death Sheep in a German install: Apply Texture shows the map's nine Cityscape tiles and Blight, each as its texture's upper-left cell, above the height brushes; the map's blight lies on the ground of Death Regeon](images/editor-m2-textures.jpg)
 
+![A Lordaeron Summer test map made with Apply Cliff, drawn with a German install's data: a plateau one layer up with a ramp down its south side, a pillar two layers up, a grass cliff one layer up, and a pond of shallow water with deep water at its west end; Apply Cliff's eight brushes and Cliff Type's two cliffs in the palette](images/editor-m2-cliffs.jpg)
+
+The renderer draws a map's terrain, and takes the editor's changes to it, only when the map's sides are whole
+32-cell segments, so the 9 by 9 vertex test maps cannot be drawn. The picture above is a 33 by 33 vertex map built
+for it, brushed by the editor's own code, saved and opened with `-editor`; it stays out of the repository.
+
 | Code | What it holds |
 |---|---|
-| `ed_we.c` | `Ed_LoadData`: the palette, the cell rarities, Smooth's weights and Blight from `UI\WorldEditData.txt`; `Ed_LoadTiles`: every ground tile's name and texture from `TerrainArt\Terrain.slk`; both read while the strings file is still open |
-| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight), a stroke from press to release, the terrain edit's undo and redo, the marks under the pointer, the blight mask the view hands the renderer |
-| `ed_ui.c` | `Ed_Palette`, the palette window; `Ed_PaletteOpen`, Apply Texture's buttons for the map just opened; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
+| `ed_we.c` | `Ed_LoadData`: the palette, the cell rarities, Smooth's weights, Blight and Apply Cliff's buttons from `UI\WorldEditData.txt`; `Ed_LoadTiles` and `Ed_LoadCliffs`: every ground tile's and cliff type's name and picture from `TerrainArt\Terrain.slk` and `TerrainArt\CliffTypes.slk`; all read while the strings file is still open |
+| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, cliff layers and types, water, ramps), a stroke from press to release, the terrain edit's undo and redo, the marks under the pointer, the blight mask the view hands the renderer |
+| `ed_ui.c` | `Ed_Palette`, the palette window; `Ed_PaletteOpen`, Apply Texture's and Cliff Type's buttons for the map just opened; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
 | `client/tr_public.h`, `renderer/r_main.c`, `games/warcraft-3/renderer/r_game.c` | `re.UpdateMapFile(name, data, size)`: a changed file of the drawn map, last in `refExport_t` so the members before it keep their offsets |
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile`: takes `war3map.w3e` only (anything else is refused, logged) |
 | `games/warcraft-3/common/w3_pathing.c`, `w3_pathing.h` | [Pathing](#pathing): `war3map.wpm`'s cells from the terrain, the doodads and the game's tables; the editor and `maptool -pathing` build them |
@@ -412,9 +420,49 @@ pointer.
   draws a new cell when a tile is painted over itself, and whether a tile takes blight away, is not compared; the maps
   show only the cells' frequencies. `[TileSets]` also names a blight texture per tileset, which World Editor may show
   on the Blight button instead of `[MiscBrushes]`' one.
+- **Apply Cliff.** Its buttons are `[CliffBrushes]`' rows, then `[MiscBrushes]` `DeepWater`, `ShallowWater` and
+  `Ramp`. Retail 1.29.2 (the same in both archives): Decrease Two `CliffBrush07`, Decrease One `06`, Same Level `02`,
+  Increase One `03`, Increase Two `04`, Deep Water `CliffBrush00`, Shallow Water `01`, Ramp `RampBrush00`.
+  `[CliffBrushes]`' rows are the layer brushes in row order, as their texts name them (`WESTRING_DECTWO` to
+  `WESTRING_INCTWO`); rows past the five are cut and a missing `[MiscBrushes]` row is left out, both logged. A vertex keeps its cliff layer in the low
+  four bits of its cliff byte (`ED_MAX_LAYER` 15; layer 2 is ground zero) and its cliff type, an index into
+  `war3map.w3e`'s cliff list, in the high four. The rules, read off the 187 maps of the 1.29.2 install:
+  - A layer brush gives each vertex under it the layer of the vertex nearest the press moved by its step, within 0
+    and 15, the Cliff Type chosen and no ramp flag. The heights stay: no map's cliff edit shows a height change, and
+    the layer alone moves the ground (a layer is `TILE_SIZE`, 128 units).
+  - No cell of any map has corners more than `ED_LAYER_SPAN` (2) layers apart; cliff models exist for 0, 1 and 2
+    (configurations `A`, `B`, `C`). After a cliff or water brush, a vertex `d` vertices away (rows or columns,
+    whichever is more) from the nearest one the brush changed keeps its layer within `2d` of the brush's layer, which
+    keeps the rule with the least change. **TODO:** whether World Editor moves the vertices around so, or stops the
+    brush, is not compared.
+  - A water surface lies at a layer's ground: water level `0x2000` for layer 2, `0x200` more for each layer up. Shallow
+    water's ground lies one layer under it, deep water's two (with Lordaeron's `LSha` height -0.7, 38.4 and 166.4 units
+    deep: the pathing's shallow and deep, [below](#pathing)). So Shallow Water and Deep Water lower the ground one and
+    two layers under the layer pressed on, set the water flag (`0x40` of the ground byte in version 11, `0x100` in 12)
+    and give the surface of the layer pressed on; the dry vertices in the ring around the brush take the same level,
+    as 96% of the maps' dry vertices next to water have their water's. **TODO:** whether a cliff brush takes water away
+    from the ground it raises, which layer counts as pressed when a stroke begins on water (here the vertex's), and
+    which vertices around a stroke take the level, are not compared.
+  - Every ramp of the maps is three vertices deep across a one-layer cliff: the foot (on the lower layer, which the
+    renderer lifts half a layer, `W3E_RampMidpoint`), the vertex below it and the one above it on the upper layer, all
+    three flagged (`0x10` of the ground byte, `0x40` in version 12), and as wide as the brush was (3 to 15 vertices,
+    most 5 to 8). Ramp flags each vertex under the brush that is such a foot, with its two neighbours; where there is
+    no one-layer cliff it changes nothing. A layer brush over a ramp takes the ramp away. **TODO:** how World Editor
+    takes a ramp away, and a foot on two sides at a cliff's corner (two ramps here), are not compared.
+  - Nibble 15 (`BZ_WC3_NO_CLIFF_TEXTURE`) is no cliff type; the renderer then searches the vertices around.
+- **Cliff Type.** Its buttons are the open map's cliff types in `war3map.w3e`'s order, at most 15, each named by
+  `TerrainArt\CliffTypes.slk`'s `name` string (`WESTRING_CLIFF_CLdi`) and drawn as its `groundTile`'s texture cell, as
+  Apply Texture draws that tile; a type the table lacks shows its id, a row without a name or a known `groundTile` is
+  logged. The first is chosen when a map opens; the cliff and water brushes give the chosen one. On a map without cliff
+  types the vertices keep theirs. **TODO:** World Editor's Cliff Type pictures, and whether Apply Cliff paints the
+  type's `groundTile` onto the ground, are not compared; the renderer lays it on cliff cells as it draws them, so a
+  grass cliff raised on dirt shows grass with hard edges beside it.
 - **A stroke.** The press keeps a copy of every vertex and applies the brush once; while the button is down it applies
-  again every `ED_BRUSH_TICK` (100 ms) where the pointer is (`Ed_BrushFrame`, from the frame's `Ed_ViewFrame`). Let
-  go, the rectangle of vertices that differ from the copy becomes one `CMD_TERRAIN` edit holding them before and after,
+  again every `ED_BRUSH_TICK` (100 ms) where the pointer is (`Ed_BrushFrame`, from the frame's `Ed_ViewFrame`); a
+  texture or cliff brush also applies wherever the pointer moves, and a cliff brush keeps the layer of its press for the
+  whole stroke, so holding it changes nothing more. Let
+  go, the rectangle of vertices that differ from the copy (the layers a cliff brush moved around it included) becomes
+  one `CMD_TERRAIN` edit holding them before and after,
   so undo and redo restore every byte. The doodads and units whose ground moved (the ground between a cell's four
   vertices, as the game decodes a vertex: height, cliff layer, `HEIGHT_COR`) move up or down with it, and the edit
   keeps each one's z before and after; the game spawns a doodad at the z `war3map.doo` stores, so a raised hill would
@@ -432,8 +480,9 @@ pointer.
   Before, the editor drew no blight at all. The blight texture is the tileset's, as the renderer loads it for any map.
 - **The pathing.** A stroke rebuilds the `war3map.wpm` cells its vertices decide, as [below](#pathing).
 - **Not yet.** `war3map.shd` ([shadows](#shadows)) and the minimap (`war3mapMap.blp`, `war3map.mmp`) are saved as they
-  were read, so a map whose terrain changed keeps its old shadows and minimap. Changing the map's tiles (Modify
-  Tileset), cliffs, ramps and water are the next parts.
+  were read, so a map whose terrain changed keeps its old shadows and minimap. Changing the map's tiles and cliff types
+  (Modify Tileset), `[MiscBrushes]` `Nothing` and `Unnothing` (the boundary) and the cliff brushes' measurements
+  against World Editor 1.29.2 (the TODOs above) are the next parts.
 - **Checks.** `editor.terrain_palette_follows_the_edition`, `editor.height_brushes_shape_the_vertices`,
   `editor.a_terrain_stroke_is_one_edit_with_what_stands_on_it`, `editor.paints_terrain_by_mouse_from_the_palette`,
   `editor.apply_texture_shows_the_maps_tiles`, `editor.texture_brushes_paint_tiles_and_blight`,
@@ -447,6 +496,14 @@ pointer.
   brushes paint the codec maps' 5 by 5 vertices (version 11, and 12 for `F33.w3x`), the textures the pathing map's 9
   by 9 (and `F33.w3x`); the stand-in renderer keeps the last `UpdateMapFile`, the last view's blight mask, and gives
   terrain textures a size so a button's cell can be checked.
+  Apply Cliff: `editor.apply_cliff_follows_the_edition`, `editor.cliff_brushes_set_layers_and_settle`,
+  `editor.water_brushes_flood_below_the_layer_pressed`, `editor.ramp_brush_joins_the_layers_of_a_cliff`,
+  `editor.a_cliff_stroke_is_one_edit_with_what_stands_on_it` and `editor.raises_cliffs_by_mouse_from_the_palette`
+  (`test_editor_cliff.c`) on the pathing map, whose fixture lists the cliff types `CLdi` and `CLgr`. Reign of Chaos'
+  `WorldEditData.txt` has the five layer rows and Ramp, Deep Water and Shallow Water; The Frozen Throne's a sixth layer
+  row (cut) and no Shallow Water, so Ramp is its seventh button. The fixture `CliffTypes.slk` gives `CLdi` the ground
+  tile `Ldrt` and `CLgr` `Lgrs` in Reign of Chaos, the other way round in The Frozen Throne. Turning off the settling,
+  the shore or the ramp's neighbours makes the tests fail.
   `renderer_terrain.map_editor_terrain_update_marks_only_changed_segments` in `make test-renderer-model` (Linux) covers
   the renderer's side: an unchanged file marks nothing, a changed vertex marks its segment, a seam vertex both, a new
   ramp its midpoint, and a different tileset, a short file or another file name is refused.

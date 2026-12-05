@@ -29,8 +29,18 @@ ButtonSize_Medium=28
 SelectedButtonOverlay=80,0,0,255
 
 // No Blight row: Apply Texture shows the map's tiles alone.
+// A sixth row no layer brush has (cut, logged); [MiscBrushes] has no ShallowWater (logged), so Ramp is the seventh.
+[CliffBrushes]
+0=WESTRING_DECTWO,ReplaceableTextures\WorldEditUI\TestDecTwo-X
+1=WESTRING_DECONE,ReplaceableTextures\WorldEditUI\TestDecOne-X
+2=WESTRING_SAMELEVEL,ReplaceableTextures\WorldEditUI\TestSame-X
+3=WESTRING_INCONE,ReplaceableTextures\WorldEditUI\TestIncOne-X
+4=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncTwo-X
+5=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncThree-X
+
 [MiscBrushes]
 Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-X
+DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-X
 
 // Every vertex painted in The Frozen Throne draws cell 09; 17 is left out (logged).
 [TerrainCellRarity]

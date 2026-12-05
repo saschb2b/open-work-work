@@ -32,8 +32,17 @@ ButtonSize_Large=31
 // alpha, red, green, blue
 SelectedButtonOverlay=112,200,40,10
 
+[CliffBrushes]
+0=WESTRING_DECTWO,ReplaceableTextures\WorldEditUI\TestDecTwo-R
+1=WESTRING_DECONE,ReplaceableTextures\WorldEditUI\TestDecOne-R
+2=WESTRING_SAMELEVEL,ReplaceableTextures\WorldEditUI\TestSame-R
+3=WESTRING_INCONE,ReplaceableTextures\WorldEditUI\TestIncOne-R
+4=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncTwo-R
+
 [MiscBrushes]
 Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-R
+DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-R
+ShallowWater=WESTRING_SHALLOWWATER,ReplaceableTextures\WorldEditUI\TestShallow-R
 Blight=WESTRING_BLIGHT,TerrainArt\Blight\Test_Blight-R
 
 // Ids 00-15 the extended texture's variations, 16 and 17 the original cells. Only 03, 16 and 17 are drawn, 1 : 2 : 5,
