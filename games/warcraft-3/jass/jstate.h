@@ -42,6 +42,7 @@ struct jass_var {
 struct jass_ref {
     uint32_t refs, size, id;
     bool invalid; /* explicit removed-VM-handle state; size/id still track lifetime */
+    jassType_t const *type; /* the type the handle was pushed with; a copy into a `handle` variable keeps it here */
 };
 
 struct jass_type {
@@ -121,6 +122,7 @@ struct jass_program {
 };
 
 #define MAX_JASS_STACK 256
+#define BZ_JASS_HANDLE_ID_BUCKETS 256 // buckets; keeps each return-bug id lookup to a short list; used by handle_ids
 
 struct jass_s {
     jassdict_t *globals;
@@ -135,6 +137,8 @@ struct jass_s {
     jassContext_t context;
     jass_t *root;
     jasscoroutine_t *coroutines;
+    /* Root only: last of `coroutines`, so a trigger action is queued without walking every sleeping thread. */
+    jasscoroutine_t *coroutine_tail;
     jasscoroutine_t *current_coroutine;
     bool halt_events;
     /* Runtime error state — owned by root, written by jass_rterror(). */
@@ -146,6 +150,9 @@ struct jass_s {
     jmp_buf sync_rterror_jmp;
     bool sync_rterror_jmp_set;
     uint32_t next_handle_id;
+    /* Return-bug table (jass_doreturn): BZ_JASS_HANDLE_ID_BUCKETS sparse arrays of handles indexed by handle id.
+     * Root-owned, allocated on the first H2I, saved in the snapshot after the globals. */
+    jassVar_t *handle_ids;
 };
 
 /* Primitive type table — indexed by JASSTYPEID. Defined in jdo.c. */

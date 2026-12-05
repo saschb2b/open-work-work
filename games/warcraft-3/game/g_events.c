@@ -551,7 +551,7 @@ void G_RunEntities(void) {
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */
 bool G_HasPendingDeathEvent(edict_t const *ent) {
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *evt = G_QueuedEvent(i);
         if (G_IsDeathEvent(evt->type) && evt->edict == ent &&
             (!evt->edict_spawn_tracked || evt->edict_spawn_time == ent->spawn_time)) return true;
     }
@@ -564,8 +564,11 @@ void G_RunEvents(void) {
     if (events_running) return; /* a handler's damage stays queued for this same pass */
     events_running = true;
     for (levelEvents_t *e = &level.events; e->read < e->write; e->read++) {
-        gameEvent_t *evt = &e->queue[e->read % MAX_EVENT_QUEUE];
-        G_ExecuteEvent(evt);
+        /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
+         * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
+        gameEvent_t evt = *G_QueuedEvent(e->read);
+        G_ExecuteEvent(&evt);
+        *G_QueuedEvent(e->read) = evt;
     }
     events_running = false;
 }
