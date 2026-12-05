@@ -821,10 +821,10 @@ static void TE_StepToolbar(void) {
         if (!TE_Drawn("Doodads-R: 3") || !Ed_Project(Ed_Pos(LAYER_DOODADS, 0)[0], Ed_Pos(LAYER_DOODADS, 0)[1], 0, &p))
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
-        /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles and
-         * Blight; its one cliff type lays Ldrt, whose texture the tiles loaded */
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 3);
-        T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 4); /* the palette shows the circle's sizes */
+        /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
+         * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded */
+        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 5);
+        T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

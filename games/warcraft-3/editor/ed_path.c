@@ -107,6 +107,11 @@ void Ed_PathApply(edCmd_t const *cmd, bool forward) {
     if (cmd->path.count) Ed_PathCopy(&cmd->path, forward, false);
 }
 
+/* Modify Tileset changed the map's tiles or its tileset: the pathing takes their flags and its water. */
+void Ed_PathTiles(void) {
+    if (ed.doc.repath) W3_PathingTiles(&ed_tables, &ed.doc.pathing, ed.doc.path);
+}
+
 void Ed_PathFree(edCmd_t *cmd) {
     free(cmd->path.cells);
     cmd->path.cells = NULL, cmd->path.count = 0;

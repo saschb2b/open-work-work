@@ -52,7 +52,7 @@ TEST(editor, apply_cliff_follows_the_edition) {
     T_STREQ(pal->rows[7].text, "Rampe-R");
     T_STREQ(Ed_Text(S_BRUSH_CLIFF), "Klippe-R");
     T_STREQ(Ed_Text(S_BRUSH_CLIFFTYPE), "Klippentyp-R");
-    T_EQ(ARRAY_COUNT(ed.cliffs), 2u);
+    T_EQ(ARRAY_COUNT(ed.cliffs), 3u); /* the map lists two of them */
     T_EQ(types->count, 2u);
     T_ASSERT(!strcmp(types->rows[0].text, "Erdklippe-R") && !strcmp(types->rows[1].text, "Grasklippe-R"));
     T_STREQ(types->rows[0].icon, "TerrainArt\\LordaeronSummer\\Lords_Dirt");
