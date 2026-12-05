@@ -466,8 +466,8 @@ void SP_SpawnUnit(edict_t *self) {
     }
     self->mana.max_value = b->maxMana;
     self->mana.value = MIN(self->mana.max_value, b->initialMana);
-    self->health.value = b->maxHealth;
-    self->health.max_value = b->maxHealth;
+    /* The owner's handicap (lobby slot or SetPlayerHandicap) scales the type's hit points; it used to be ignored. */
+    self->health.value = self->health.max_value = b->maxHealth * G_UnitHandicap(self);
     G_InitStockSlots(self);
     G_SetUnitFlag(self, UNIT_FLAG_INVULNERABLE, G_ActorHasSkill(self, "Avul"));
     G_ApplyUnitAbilityTraits(self);

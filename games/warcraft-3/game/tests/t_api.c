@@ -7776,6 +7776,48 @@ TEST(wc3_api, ai_difficulty_defaults_to_normal) {
     currentplayer = NULL;
 }
 
+/* GetAIDifficulty answers each player's own lobby level (Normal used to be the only answer). */
+TEST(wc3_api, ai_difficulty_answers_each_players_lobby_level) {
+    reset_entities();
+    setup_test_world();
+    game.clients[1].jass.ai_difficulty = WC3_AI_DIFFICULTY_INSANE;
+    game.clients[2].jass.ai_difficulty = WC3_AI_DIFFICULTY_NEWBIE;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call BJassAssert(GetAIDifficulty(Player(0)) == AI_DIFFICULTY_NORMAL, \"normal\")\n"
+        "  call BJassAssert(GetAIDifficulty(Player(1)) == AI_DIFFICULTY_INSANE, \"insane\")\n"
+        "  call BJassAssert(GetAIDifficulty(Player(2)) == AI_DIFFICULTY_NEWBIE, \"newbie\")\n"
+        "endfunction\n"));
+}
+
+/* Handicap scales the hit points of the player's units (HANDICAP_TIP): a living unit at once, keeping its life
+ * fraction, and a unit created later. The native is a multiplier; the BJ reads it as a percentage. */
+TEST(wc3_api, player_handicap_scales_unit_hit_points) {
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local unit u = CreateUnit(Player(0), 'hfoo', 64.0, 64.0, 0.0)\n"
+        "  local unit other = CreateUnit(Player(1), 'hfoo', 128.0, 64.0, 0.0)\n"
+        "  local real base = GetUnitState(u, UNIT_STATE_MAX_LIFE)\n"
+        "  local unit later\n"
+        "  call BJassAssert(GetPlayerHandicap(Player(0)) == 1.0, \"default multiplier\")\n"
+        "  call BJassAssert(GetPlayerHandicapBJ(Player(0)) == 100.0, \"default percent\")\n"
+        "  call SetUnitState(u, UNIT_STATE_LIFE, base * 0.5)\n"
+        "  call SetPlayerHandicapBJ(Player(0), 70.0)\n"
+        "  call BJassAssert(RAbsBJ(GetPlayerHandicap(Player(0)) - 0.7) < 0.001, \"multiplier\")\n"
+        "  call BJassAssert(RAbsBJ(GetPlayerHandicapBJ(Player(0)) - 70.0) < 0.01, \"percent\")\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(u, UNIT_STATE_MAX_LIFE) - base * 0.7) < 0.01, \"living unit max\")\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(u, UNIT_STATE_LIFE) - base * 0.35) < 0.01, \"life fraction kept\")\n"
+        "  call BJassAssert(GetUnitState(other, UNIT_STATE_MAX_LIFE) == base, \"other player whole\")\n"
+        "  set later = CreateUnit(Player(0), 'hfoo', 192.0, 64.0, 0.0)\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(later, UNIT_STATE_MAX_LIFE) - base * 0.7) < 0.01, \"new unit max\")\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(later, UNIT_STATE_LIFE) - base * 0.7) < 0.01, \"new unit full\")\n"
+        "  call SetPlayerHandicap(Player(0), 1.0)\n"
+        "  call BJassAssert(RAbsBJ(GetUnitState(u, UNIT_STATE_MAX_LIFE) - base) < 0.01, \"restored\")\n"
+        "endfunction\n"));
+}
+
 TEST(wc3_api, group_is_unit_in_group_true) {
     reset_entities();
     edict_t *a = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0, 0);

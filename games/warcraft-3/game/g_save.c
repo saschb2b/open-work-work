@@ -183,7 +183,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 18: permanent Hero attribute gains (tomes) in doodadHero_t (native 158). */
 /* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
-static uint32_t const save_version = 20;
+/* Browser version 21: playerScript_t.ai_difficulty, the lobby slot's AI level (native 161). */
+static uint32_t const save_version = 21;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -208,7 +209,8 @@ static uint32_t const save_version = 20;
 /* Version 158 adds doodadHero_t.perm_str/agi/intel: tome gains a level-up must keep. */
 /* Version 159 adds level.exposed: which players a crippled melee player is revealed to (CripplePlayer). */
 /* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
-static uint32_t const save_version = 160;
+/* Version 161 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
+static uint32_t const save_version = 161;
 
 #endif
 
@@ -3234,6 +3236,23 @@ TEST(wc3_save, player_score_state_round_trips) {
     T_EQ(client->score.unit_value_produced, 2325);
     T_ASSERT(client->jass.on_score_screen_set);
     T_ASSERT(!client->jass.on_score_screen);
+    remove(filename);
+}
+
+/* The lobby slot's handicap and AI level are chosen once, at the start; a loaded game must keep both. */
+TEST(wc3_save, lobby_handicap_and_ai_difficulty_round_trip) {
+    cstring_t const filename = Test_TempPath("wc3-lobby-slot-save.bin");
+
+    reset_entities();
+    setup_test_world();
+    game.clients[1].jass.handicap = 0.7f;
+    game.clients[1].jass.ai_difficulty = WC3_AI_DIFFICULTY_INSANE;
+    T_ASSERT(WriteGame(filename));
+    game.clients[1].jass.handicap = 1.0f;
+    game.clients[1].jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(game.clients[1].jass.handicap, 0.7f);
+    T_EQ(game.clients[1].jass.ai_difficulty, WC3_AI_DIFFICULTY_INSANE);
     remove(filename);
 }
 

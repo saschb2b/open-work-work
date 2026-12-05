@@ -981,6 +981,8 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         slot->race = (playerRace_t)MSG_ReadByte(msg);
         slot->team = (uint32_t)MSG_ReadByte(msg);
         slot->color = (uint32_t)MSG_ReadByte(msg);
+        slot->difficulty = (uint32_t)MSG_ReadByte(msg);
+        slot->handicap = (uint32_t)MSG_ReadByte(msg);
         MSG_ReadStringN(msg, slot->name, sizeof(slot->name));
     }
     fprintf(stderr,
@@ -998,7 +1000,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
             continue;
         }
         fprintf(stderr,
-                "  client lobby slot %u%s: occupied=%d client=%u map_player=%u type=%s race=%s team=%u color=%u name=\"%s\"\n",
+                "  client lobby slot %u%s: occupied=%d client=%u map_player=%u type=%s race=%s team=%u color=%u difficulty=%u handicap=%u name=\"%s\"\n",
                 (unsigned)i,
                 i == state.local_slot ? " local" : "",
                 slot->occupied ? 1 : 0,
@@ -1008,6 +1010,8 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
                 CL_PlayerRaceName(slot->race),
                 (unsigned)slot->team,
                 (unsigned)slot->color,
+                (unsigned)slot->difficulty,
+                (unsigned)slot->handicap,
                 slot->name);
     }
     if (!state.map_path[0]) {

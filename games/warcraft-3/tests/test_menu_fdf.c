@@ -4850,7 +4850,7 @@ TEST(menu_fdf, skirmish_keeps_slot_edits_over_reselect_and_lobby_echo) {
     Cmd_ExecuteString("menu_single_player_skirmish");
     test_glue_tick(1000);
     T_STREQ(LAN_SelectedMapPath(), "Maps\\Transport.w3m");
-    GameSetup_SetSlotType(1, LOBBY_SLOT_COMPUTER);
+    GameSetup_SetSlotType(1, 3); /* the name popup row Computer (Normal) */
     Cmd_ExecuteString("menu_lan_select 0"); /* the row of the map that is already loaded */
     GameSetup_UpdateLobbySetup(&echo);     /* a stale echo of the same map */
     captured_command[0] = '\0';
@@ -4944,7 +4944,7 @@ TEST(menu_fdf, skirmish_slots_follow_player_slot_fdf_strings_and_w3i) {
     test_start_slot(1, &type, &race);
     T_EQ(type, LOBBY_SLOT_COMPUTER);
     T_EQ(race, kPlayerRaceNone);
-    T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 \"ref\"") != NULL);
+    T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 1 100 \"ref\"") != NULL); /* Normal, 100% */
     T_ASSERT(strstr(captured_command, "\"Fixture Computer (Normal)\"") != NULL);
 
     /* Fixed Player Settings: the W3I's Orc and Night Elf hold and cannot be changed. */
@@ -4960,6 +4960,135 @@ TEST(menu_fdf, skirmish_slots_follow_player_slot_fdf_strings_and_w3i) {
     T_EQ(type, LOBBY_SLOT_COMPUTER);
     T_EQ(race, kPlayerRaceNightElf);
     test_profile_name[0] = '\0';
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* Opens a slot row's popup, draws it and clicks the row as a player would, then runs the command the click queued. */
+static void test_pick_slot_popup_row(cstring_t row_name, cstring_t popup_name, cstring_t menu_name, uint32_t item) {
+    frameDef_t *popup = UI_FindChildFrame(UI_FindFrame(row_name), popup_name);
+    frameDef_t *menu = popup ? UI_FindChildFrame(popup, menu_name) : NULL;
+
+    T_NOT_NULL(menu);
+    if (!menu) return;
+    T_ASSERT(item < menu->Menu.ItemCount);
+    UI_TogglePopup(popup);
+    popup_row_text = menu->Menu.Items[item].text;
+    popup_row_rect = (rect_t){0};
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(popup_row_rect.h > 0);
+    captured_command[0] = 0;
+    UI_PopupSelectItem(popup_row_rect.x + popup_row_rect.w / 2, popup_row_rect.y + popup_row_rect.h / 2);
+    popup_row_text = NULL;
+    Cbuf_AddText(captured_command);
+    Cbuf_AddText("\n");
+    captured_command[0] = 0;
+    Cbuf_Execute();
+}
+
+/* Custom Game's name popup offers retail's Open, Closed and a computer per AI level (GlobalStrings COMPUTER_NEWBIE,
+ * _NORMAL, _INSANE), and the handicap popup PlayerSlot.fdf's PERCENT_100 ... PERCENT_50 rows; it used to offer only
+ * Computer (Normal) and no handicap at all. Picking Computer (Insane) and 70% reaches Start's lobby_slot line, which
+ * process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai carries into the started game. */
+TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
+    menuImport_t saved = mi;
+    cstring_t const names[] = {
+        "Fixture Open", "Fixture Closed", "Fixture Computer (Easy)", "Fixture Computer (Normal)",
+        "Fixture Computer (Insane)",
+    };
+    unsigned f[9];
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_profile_name, sizeof(test_profile_name), "ref");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    FOR_LOOP(edition, 2) {
+        frameDef_t *row, *name_menu, *handicap_menu;
+
+        test_fs_expansion = edition;
+        Cmd_ExecuteString("menu_single_player_skirmish");
+        test_glue_tick(1000);
+        Cmd_ExecuteString("menu_game_setup_map \"Maps\\Transport.w3m\""); /* fresh slots from the map */
+        row = UI_FindFrame("CreateGamePlayerSlot1");
+        name_menu = UI_FindChildFrame(UI_FindChildFrame(row, "NameMenu"), "NamePopupMenuMenu");
+        handicap_menu = UI_FindChildFrame(UI_FindChildFrame(row, "HandicapMenu"), "HandicapPopupMenuMenu");
+        T_NOT_NULL(name_menu);
+        T_NOT_NULL(handicap_menu);
+        if (!name_menu || !handicap_menu) break;
+        T_EQ(name_menu->Menu.ItemCount, sizeof(names) / sizeof(names[0]));
+        FOR_LOOP(i, MIN(name_menu->Menu.ItemCount, sizeof(names) / sizeof(names[0])))
+            T_STREQ(name_menu->Menu.Items[i].text, names[i]);
+        T_EQ(handicap_menu->Menu.ItemCount, 6);
+        T_STREQ(handicap_menu->Menu.Items[3].text, "Fixture 70%");
+        T_ASSERT(!UI_FindChildFrame(row, "HandicapMenu")->disabled);
+
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 4);
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "HandicapMenu", "HandicapPopupMenuMenu", 3);
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Insane)");
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "HandicapMenu"), "Fixture 70%");
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "HandicapMenu"), "Fixture 100%");
+        captured_command[0] = '\0';
+        T_ASSERT(GameSetup_StartGame());
+        T_NOT_NULL(strstr(captured_command, "lobby_slot 1 "));
+        if (!strstr(captured_command, "lobby_slot 1 ")) break;
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 1 "), "lobby_slot %u %u %u %u %u %u %u %u %u",
+                    &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]), 9);
+        T_EQ(f[3], LOBBY_SLOT_COMPUTER);
+        T_EQ(f[7], WC3_AI_DIFFICULTY_INSANE);
+        T_EQ(f[8], 70);
+        T_ASSERT(strstr(captured_command, "\"Fixture Computer (Insane)\"") != NULL); /* the game's player name */
+        T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 1 100 \"ref\"") != NULL);
+
+        /* Easy, then back to Open: an Open slot keeps the W3I name and Normal. */
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 2);
+        T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Easy)");
+        test_pick_slot_popup_row("CreateGamePlayerSlot1", "NameMenu", "NamePopupMenuMenu", 0);
+        captured_command[0] = '\0';
+        T_ASSERT(GameSetup_StartGame());
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 1 "), "lobby_slot %u %u %u %u %u %u %u %u %u",
+                    &f[0], &f[1], &f[2], &f[3], &f[4], &f[5], &f[6], &f[7], &f[8]), 9);
+        T_EQ(f[3], LOBBY_SLOT_OPEN);
+        T_EQ(f[7], WC3_AI_DIFFICULTY_NORMAL);
+        T_EQ(f[8], 70);
+    }
+    test_fs_expansion = false;
+    test_profile_name[0] = '\0';
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A LAN guest's screen shows what the host chose: the lobby echo's AI level names the computer and its handicap
+ * titles the handicap popup. */
+TEST(menu_fdf, lan_lobby_echo_shows_ai_difficulty_and_handicap) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = {
+        .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 0,
+        .slots = {
+            { .visible = true, .occupied = true, .type = LOBBY_SLOT_HUMAN, .map_player = 0, .name = "guest",
+              .difficulty = WC3_AI_DIFFICULTY_NORMAL, .handicap = 50 },
+            { .visible = true, .type = LOBBY_SLOT_COMPUTER, .map_player = 1, .team = 1, .color = 1,
+              .difficulty = WC3_AI_DIFFICULTY_NEWBIE, .handicap = 80 },
+        },
+    };
+    menuExport_t api;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    api = M_GetAPI(mi);
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    api.UpdateLobbySetup(&echo);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Easy)");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "HandicapMenu"), "Fixture 80%");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "HandicapMenu"), "Fixture 50%");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -5706,7 +5835,7 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         unsigned slot, visible, player, type, race, team, color;
         T_EQ(sscanf(captured_command, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, &type, &race, &team, &color), 7);
         T_EQ(slot, 0);
-        if (i == 0) T_EQ(type, 1);
+        if (i == 0) T_EQ(type, LOBBY_SLOT_CLOSED); /* name popup row 1: Open, Closed, Computer (Easy) ... */
         if (i == 1) T_EQ(race, 1);
         if (i == 2) T_EQ(team, 1);
         if (i == 3) T_EQ(color, 1);
@@ -5746,14 +5875,14 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     chat_api.LobbyChat("Delayed multiplayer chat in solo setup", false);
     T_ASSERT(strstr(chat->Text, "Delayed multiplayer chat in solo setup") == NULL);
     /* Select real popup rows: a visible title change alone must not conceal a rejected command. */
-    struct { cstring_t popup, menu; uint32_t value; } const picks[] = {
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_COMPUTER },
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_CLOSED },
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_OPEN },
-        { "NameMenu", "NamePopupMenuMenu", LOBBY_SLOT_COMPUTER },
-        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceOrc },
-        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceNone },
-        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceHuman },
+    struct { cstring_t popup, menu; uint32_t value, expect; } const picks[] = {
+        { "NameMenu", "NamePopupMenuMenu", 3, LOBBY_SLOT_COMPUTER },
+        { "NameMenu", "NamePopupMenuMenu", 1, LOBBY_SLOT_CLOSED },
+        { "NameMenu", "NamePopupMenuMenu", 0, LOBBY_SLOT_OPEN },
+        { "NameMenu", "NamePopupMenuMenu", 3, LOBBY_SLOT_COMPUTER },
+        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceOrc, kPlayerRaceOrc },
+        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceNone, kPlayerRaceNone },
+        { "RaceMenu", "RacePopupMenuMenu", kPlayerRaceHuman, kPlayerRaceHuman },
     };
     FOR_LOOP(edition, 2) {
         test_fs_expansion = edition;
@@ -5786,8 +5915,8 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
             T_EQ(sscanf(slot_line, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, &type, &race, &team, &color), 7);
             T_EQ(slot, 1);
             T_EQ(player, 1);
-            if (i < 4) T_EQ(type, picks[i].value);
-            else { T_EQ(type, LOBBY_SLOT_COMPUTER); T_EQ(race, picks[i].value); }
+            if (i < 4) T_EQ(type, picks[i].expect);
+            else { T_EQ(type, LOBBY_SLOT_COMPUTER); T_EQ(race, picks[i].expect); }
         }
         captured_command[0] = 0;
         T_ASSERT(GameSetup_StartGame());

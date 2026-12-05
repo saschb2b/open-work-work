@@ -125,6 +125,7 @@ static void UI_MenuSlotTeam_f(void);
 static void UI_MenuSlotColor_f(void);
 static void UI_MenuSlotType_f(void);
 static void UI_MenuSlotRace_f(void);
+static void UI_MenuSlotHandicap_f(void);
 static void UI_MenuSetupMap_f(void);
 static void UI_MenuSetupChat_f(void);
 static void UI_MenuSetupAdvanced_f(void);
@@ -183,6 +184,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_game_setup_slot_color_next", UI_MenuSlotColor_f },
     { "menu_game_setup_slot_type", UI_MenuSlotType_f },
     { "menu_game_setup_slot_race", UI_MenuSlotRace_f },
+    { "menu_game_setup_slot_handicap", UI_MenuSlotHandicap_f },
     { "menu_game_setup_map", UI_MenuSetupMap_f },
     { "menu_game_setup_chat", UI_MenuSetupChat_f },
     { "menu_game_setup_advanced", UI_MenuSetupAdvanced_f },
@@ -755,6 +757,7 @@ static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
+static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }
 static void UI_MenuSetupAdvanced_f(void) { UI_MenuIndex(GameSetup_ShowAdvancedOptions); }
 static void UI_MenuCampaignHuman_f(void) { SinglePlayerMenu_LaunchCampaign("human"); }
 static void UI_MenuCampaignOrc_f(void) { SinglePlayerMenu_LaunchCampaign("orc"); }
