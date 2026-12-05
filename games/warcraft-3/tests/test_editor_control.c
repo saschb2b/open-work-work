@@ -21,6 +21,7 @@
 #define TC_MAX_EVENTS 64  // events one frame of the input test keeps
 #define TC_BIG_LINES 1000 // lines of the large command file: 9 KB, past Quake 2's 4096-byte read and 8 KB buffer
 #define TC_TYPED 992      // bytes one ed_type of the queue test types: 32 events of 31, 7 of them fill 224 of 256
+#define TC_BIG_SCRIPT (150 * 1024) // bytes; the war3map.j one ed_paste puts in the Trigger Editor, a large map's size
 
 void test_commands_setup(void);
 
@@ -42,12 +43,19 @@ static char const tc_paint_script[] = "ed_point 5000 0\ned_camera 0 0 1\ned_move
                                       "ed_camera 0 0\ned_click %d %d\ned_stroke %g %g %g %g\ned_state";
 static char const tc_paste_script[] = "ed_click %d %d\ned_key ctrl+a\ned_paste \"%s\"\n"
                                       "ed_key Left\ned_type !\ned_click %d %d";
+/* The war3map.j pasted into the Trigger Editor: a comment with two-byte characters and an empty function, again and
+ * again, main last. */
+static char const tc_big_function[] = "// %u: Grüße aus Lordaeron\nfunction f%u takes nothing returns nothing\n"
+                                      "endfunction\n";
+static char const tc_big_main[] = "function main takes nothing returns nothing\nendfunction\n";
 
 static struct {
     uint32_t edition;
     uint32_t doodads, object; /* the map's doodads before placing; the palette's object placed */
     uint32_t saved;           /* the size of the map Save As wrote */
-    PATHSTR cmdfile, paste;
+    PATHSTR cmdfile, paste, script;
+    char script_text[TC_BIG_SCRIPT + 256]; /* the war3map.j pasted into the Trigger Editor, script_len bytes */
+    uint32_t script_len;
     char record[TC_RECORD];
     SDL_Event events[TC_MAX_EVENTS];
     uint32_t num_events;
@@ -133,8 +141,10 @@ static cstring_t TC_Desc(void) {
  * world units (after three commands that miss: off the map, a distance past the zoom, off the window); the Layer menu
  * clicked to the Doodad palette, its first object chosen and placed over a world point; Ctrl+Z takes it back; Ctrl+S
  * asks for a name, Ctrl+A and typing replace it, Return saves; Scenario > Map Description, a file's text pasted over
- * the description with characters of two bytes, the caret one left and a character typed there, OK; Ctrl+S saves it
- * and Ctrl+Q quits. ed_state's line follows the document all along. */
+ * the description with characters of two bytes, the caret one left and a character typed there, OK; F4 shows the
+ * Trigger Editor, a click puts the caret in its text, Ctrl+A and one ed_paste put a 150 KB war3map.j in its place;
+ * the map has GUI triggers, so World Editor's warning comes, OK; Ctrl+S checks and saves it and Ctrl+Q quits.
+ * ed_state's line follows the document all along. */
 static void TC_StepEdit(void) {
     char state[1024];
     float fx, fy;
@@ -207,16 +217,47 @@ static void TC_StepEdit(void) {
         T_EQ(ed.dialog, DLG_NONE);
         T_STREQ(TC_Desc(), "Zeile eins\nGrüß!e"); /* the caret after the paste was on its last glyph, not past it */
         T_ASSERT(strstr(state, " changed=1 ") != NULL);
+        TC_Script("ed_key F4");
+        break;
+    case 10:
+        T_ASSERT(Ed_ScriptShown());
+        if (TC_At("function main takes nothing returns nothing", &x, &y))
+            TC_Script("ed_click %d %d\ned_key ctrl+a\ned_paste \"%s\"\ned_state", x, y, tc.script);
+        break;
+    case 11: {
+        w3MapFile_t const *j = W3Map_Find(&ed.doc.map, "war3map.j");
+        blobFile_t const *b = j ? j->data : NULL;
+        T_ASSERT(b && ARRAY_COUNT(b->bytes) == tc.script_len && !memcmp(b->bytes, tc.script_text, tc.script_len));
+        T_EQ(ed.doc.history[ed.doc.count - 1].kind, CMD_SCRIPT);
+        T_ASSERT(strstr(state, " dialog=scriptgui ") != NULL); /* the map has GUI triggers: the first change warns */
+        if (TC_At(TC_S("OK-?"), &x, &y)) TC_Script("ed_click %d %d", x, y);
+        break;
+    }
+    case 12:
+        T_EQ(ed.dialog, DLG_NONE);
         TC_CommandFile("ed_key ctrl+s\ned_keydown ctrl+q\n"), te.stage++; /* quits: no te_done comes after */
         break;
     }
+}
+
+/* A war3map.j past TC_BIG_SCRIPT bytes that the check before a save passes, written where ed_paste reads it. */
+static void TC_BigScript(void) {
+    size_t n = 0;
+    for (uint32_t i = 0; n < TC_BIG_SCRIPT; i++)
+        n += (size_t)snprintf(tc.script_text + n, sizeof(tc.script_text) - n, tc_big_function, i, i);
+    n += (size_t)snprintf(tc.script_text + n, sizeof(tc.script_text) - n, "%s", tc_big_main);
+    T_ASSERT(n < sizeof(tc.script_text));
+    tc.script_len = (uint32_t)n;
+    TC_WriteFile(tc.script, tc.script_text, n);
 }
 
 TEST(editor, scripts_drive_the_editor_through_com_cmdfile) {
     static char const paste[] = "Zeile eins\nGrüße";
     snprintf(tc.cmdfile, sizeof(tc.cmdfile), "%s", Test_TempPath("editor-control.cmd"));
     snprintf(tc.paste, sizeof(tc.paste), "%s", Test_TempPath("editor-paste.txt"));
+    snprintf(tc.script, sizeof(tc.script), "%s", Test_TempPath("editor-paste.j"));
     TC_WriteFile(tc.paste, paste, sizeof(paste) - 1);
+    TC_BigScript();
     SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy"); /* the clipboard is the video subsystem's */
     T_ASSERT(!SDL_InitSubSystem(SDL_INIT_VIDEO));
     FOR_LOOP(e, sizeof(tc_editions) / sizeof(*tc_editions)) {
@@ -226,7 +267,7 @@ TEST(editor, scripts_drive_the_editor_through_com_cmdfile) {
         Cvar_Set("te_done", "0");
         Cvar_Set("com_cmdfile", tc.cmdfile);
         TE_Run(tc_editions[e].map);
-        T_EQ(te.stage, 10u);
+        T_EQ(te.stage, 13u);
         uint32_t size = 0;
         uint8_t *saved = TE_ReadSaved(tc_editions[e].saved, &size);
         T_ASSERT(saved != NULL && size != tc.saved); /* Ctrl+S kept the new description */
