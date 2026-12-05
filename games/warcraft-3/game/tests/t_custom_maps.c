@@ -458,4 +458,98 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     setup_test_world();
 }
 
+/* Footmen Frenzy marks its barracks `townhall` in the map's unit data and sends every new footman to the rally point
+ * of a town hall of its owner; Castle Fight, DotA and Legion TD filter units by sapper, ancient and giant. IsUnitType
+ * answered a live unit's state (hero, dead, flying...) but false for every classification word, so the footmen never
+ * moved. UnitRemoveType takes a word away from one unit and UnitAddType gives it back. */
+TEST(wc3_custom_maps, is_unit_type_reads_the_unit_classification) {
+    uint32_t const base_id = MAKEFOURCC('h','f','o','o');
+    int32_t building = 1;
+    unitModification_t hall_mods[] = {
+        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
+        { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
+    };
+    unitModification_t giant_mods[] = {
+        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Giant,Sapper" },
+    };
+    unitData_t custom[] = {
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = hall_mods },
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 1, .modifications = giant_mods },
+    };
+    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
+    mapInfo_t const *saved = level.mapinfo;
+    bool ok;
+
+    setup_test_world();
+    level.mapinfo = &mapinfo;
+    G_SetMapUnitOverrides(&mapinfo);
+    ok = run_test_jass(
+        "globals\n"
+        "    unit spawned = null\n"
+        "endglobals\n"
+        "function IsHall takes nothing returns boolean\n"
+        "    return IsUnitType(GetFilterUnit(), UNIT_TYPE_TOWNHALL)\n"
+        "endfunction\n"
+        "function SendToRally takes nothing returns nothing\n"
+        "    if GetUnitRallyUnit(GetEnumUnit()) != GetEnumUnit() then\n"
+        "        call IssuePointOrderLoc(spawned, \"attack\", GetUnitRallyPoint(GetEnumUnit()))\n"
+        "    endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local unit hall = CreateUnit(Player(0), 'h001', 0.0, 0.0, 0.0)\n"
+        "    local unit giant = CreateUnit(Player(0), 'h002', 600.0, 0.0, 0.0)\n"
+        "    local group halls = CreateGroup()\n"
+        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_TOWNHALL), \"the hall is a town hall\")\n"
+        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_MECHANICAL), \"the hall is mechanical\")\n"
+        "    call BJassAssert(not IsUnitType(hall, UNIT_TYPE_GIANT), \"the hall is no giant\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"h002 is a giant\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"h002 is a sapper\")\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_TOWNHALL), \"h002 is no town hall\")\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_ANCIENT), \"h002 is no ancient\")\n"
+        "    call UnitRemoveType(giant, UNIT_TYPE_SAPPER)\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_SAPPER), \"a removed word is gone\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"the other words stay\")\n"
+        "    call UnitAddType(giant, UNIT_TYPE_SAPPER)\n"
+        "    call UnitAddType(giant, UNIT_TYPE_ANCIENT)\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"an added word is back\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_ANCIENT), \"a new word is added\")\n"
+        "    call GroupEnumUnitsOfPlayer(halls, Player(0), Condition(function IsHall))\n"
+        "    call BJassAssert(FirstOfGroup(halls) == hall, \"the hall is found\")\n"
+        "    call GroupRemoveUnit(halls, hall)\n"
+        "    call BJassAssert(FirstOfGroup(halls) == null, \"nothing else is a town hall\")\n"
+        "    call GroupAddUnit(halls, hall)\n"
+        "    call IssuePointOrder(hall, \"setrally\", 1500.0, 0.0)\n"
+        "    set spawned = CreateUnit(Player(0), 'hfoo', 0.0, 300.0, 0.0)\n"
+        "    call ForGroup(halls, function SendToRally)\n"
+        "    call BJassAssert(GetUnitCurrentOrder(spawned) == OrderId(\"attack\"), \"the footman attacks the rally\")\n"
+        "endfunction\n");
+    G_SetMapUnitOverrides(NULL);
+    level.mapinfo = saved;
+    T_ASSERT(ok);
+}
+
+/* A word UnitRemoveType took away stays away after a load (save version 165). */
+TEST(wc3_save, removed_unit_classification_round_trips) {
+    PATHSTR filename;
+    edict_t *unit;
+    UnitBalance_t balance;
+    uint32_t number;
+
+    strlcpy(filename, Test_TempPath("wc3-unit-classification-save.bin"), sizeof(filename));
+    setup_test_world();
+    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    balance = *unit->data.UnitBalance;
+    balance.type = "Peon,Sapper";
+    unit->data.UnitBalance = &balance;
+    unit->script_unit_types = 1u << 19; /* UNIT_TYPE_ANCIENT added */
+    unit->script_unit_types_removed = 1u << 17; /* UNIT_TYPE_SAPPER removed */
+    number = unit->s.number;
+    T_ASSERT(WriteGame(filename));
+    unit->script_unit_types = unit->script_unit_types_removed = 0;
+    T_ASSERT(ReadGame(filename));
+    unit = globals.edicts + number;
+    T_EQ(unit->script_unit_types, 1u << 19);
+    T_EQ(unit->script_unit_types_removed, 1u << 17);
+}
+
 #endif
