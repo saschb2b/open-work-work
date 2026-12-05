@@ -10,6 +10,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
   so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
   appeared. Camera and display queries in such code answer each player for their own screen.
+- **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
+  Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
+  before no wave ever came. Saves from earlier versions don't load.
 - **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
   the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
   Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see

@@ -784,7 +784,9 @@ uint32_t GetSpellTargetLoc(jass_t *j) {
     return 1;
 }
 uint32_t GetEventPlayerState(jass_t *j) {
-    return jass_pushnullhandle(j, "playerstate");
+    jassContext_t const *ctx = jass_getcontext(j);
+    return ctx->eventType == EVENT_PLAYER_STATE_LIMIT ? JassPushPlayerStateHandle(j, ctx->eventValue)
+                                                      : jass_pushnullhandle(j, "playerstate");
 }
 uint32_t GetEventPlayerChatString(jass_t *j) {
     return jass_pushstring(j, g_chat_text);
