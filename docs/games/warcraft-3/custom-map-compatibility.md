@@ -21,6 +21,19 @@ Each map gets its own writable home and port, runs with `-com_fast_forward` unti
 reduced to counted error lines in `build/custom-map-sweep/`. A clean run proves the map's script and data load and
 run for that many server frames, not that the map plays as on retail.
 
+The audit runs `+dedicated 1`, so it never loads a model or texture: `R_LoadModel`/`R_LoadTexture` lines only show in
+a client run. For those, run each map with a hidden window and read its log:
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set skip_cutscene 1 \
+  +set cl_camera_edge_scroll 0 +map 'Maps/Download/compat/<map>.w3x' +com_frame_limit 900 2>&1 | grep 'not found'
+```
+
+Each missing model or texture is reported once per run. After the asset-sentinel fix the ones left are real files
+that are not there: `Doodads\Terrain\LOSBlocker\IntentionallyLeftBlank.mdx` (retail's own `unitUI.slk` names it and
+no archive holds it), `UI\Widgets\*` template art (see [loading-and-assets.md](loading-and-assets.md#asset-names-are-data)),
+and map-specific names such as `DruidHut.mdx`, `white.blp` or `origin.mdx`.
+
 Read the counted lines from the top:
 
 - `JASS runtime error: unimplemented native: X`: register `X` in `api/api_module.c`.
@@ -56,6 +69,9 @@ the construct without the map.
 | `UnitSetConstructionProgress` not registered (Legion TD Mega 3.44, after its BOM was fixed) | Not registered. | `G_SetConstructionProgress` sets the site's progress as a share of its build time and completes it at 100%. | `construction_progress_follows_the_script` |
 | `unimplemented native: TriggerSyncStart` (Troll and Elves) | Not registered. | No-ops: one authoritative script has nothing to wait for. | `trigger_sync_calls_return_at_once` |
 | `RegionAddRect rejected rectangle: MAX_REGION_SIZE (16) reached` 79x (DotA 6.61c and 6.78c) | Regions held at most 16 rectangles; DotA builds its regions from dozens. | Regions keep a growing list of areas; `RegionClearRect`/`RegionClearCell` append a clearing area, and the last area that covers a point decides. Cells snap to the 32-unit grid. Save version 161. | `regions_take_any_number_of_rectangles_clears_and_cells`, `wc3_save.region_areas_round_trip` |
+| `M_LoadPathTex: not found: PathTextures\4x4SimpleSolid.blp` 32x (Footman War), 4x (TreeTag); those buildings had no footprint | The maps author the pathing texture (`upat`) as `.blp`; War3.mpq and War3x.mpq hold only the `.tga`, which retail reads: its own `UI/WorldEditData.txt` names `PathTextures\16x16Simple.blp` and `12x12Simple.blp` the same way. | `W3_PathTextureTga` (`games/warcraft-3/common/asset_names.h`): a missing `.blp` pathing texture is read from its `.tga`, by the game (`M_LoadPathTex`) and by the map previews' pathing (`W3_PathFoot`). | `pathing_texture_named_blp_reads_the_tga_and_none_reads_nothing` |
+| `M_LoadPathTex: not found: none` 21x (Island Defense), 2x (BattleShips); `R_LoadModel: not found: none.mdx`, `.mdx`, `" .mdx"`, `_.mdx` once per map (Island Defense, Green Circle TD, DotA 6.61c, Hero Line Wars, Custom Hero Survival, Legion TD, Burbenog TD) | Retail's own "no asset" spellings: an empty cell, `_`, `-` and `none` (`Doodads.slk` pathTex, `DestructableData.slk` shadow). Maps reuse them with an extension or a space for dummy units' models (`.mdl`, `" .mdl"`, `none.mdl`) and missile art (`_.mdl`). Five places in the code kept their own partial list. | One rule, `W3_AssetPath`: the name before its extension, spaces trimmed, names nothing; a directory makes it a path. The game skips such pathing textures, shadows, art and replaceable textures where it reads them. Units keep their model slot, so a dummy unit stays a unit; the WC3 renderer (`R_GameNamesNoAsset`) loads that model as a silent, cached empty model. A real missing file still logs once. | `no_asset_spellings_name_nothing`, `renderer_model.no_asset_model_names_load_as_cached_empty_models` |
+| `AddSpecialEffect("", x, y)` gave a null effect (DotA 6.78c's bird effect for non-allies); `AddSpecialEffect(".mdl", ...)` was freed a frame later (Castle Fight), so the map's `DestroyEffect` six seconds later missed | Retail returns a live effect that shows nothing; maps rely on it to keep one handle per player. | A persistent effect that names no asset lives, without a model, until `DestroyEffect`; a one-shot one is not created. | `special_effect_without_a_model_lives_until_destroyed` |
 
 ## Open gaps
 
@@ -74,8 +90,6 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 - **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
   6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
   Retaliation overflow the 4096-entry event queue.
-- **Asset sentinels.** Maps use `none`, `_` or an empty string for "no model" and `PathTextures\*.blp` where the
-  stock files are `.tga`; both log `not found`.
 - **Audio.** MP3 files imported with a `.wav` name and WAV files with unusual channel counts fail to read (Bleach vs
   One Piece).
 - **Gaias Retaliation** reports a terrain-mask RLE parse error.

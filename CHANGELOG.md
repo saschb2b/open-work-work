@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
+  map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
+  Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
+  the log, and a script's invisible effect stays until the map destroys it.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
