@@ -81,6 +81,8 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 17=5
 
 [WorldEditMisc]
+RandomUnitScale=2.25
+RandomBuildingScale=4.5
 // A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
 StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.70,0.30
@@ -118,9 +120,14 @@ Size02=999999,WESTRING_MAPSIZE_LEGENDARY
 L=Dungeon
 N=Default
 
-// The start location's icon, not retail's.
+// World Editor's own models: Reign of Chaos's all load (the fixture's models, .mdl as retail names them)
+// and the start location's icon, not retail's.
 [WorldEditArt]
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-R.blp
+StartLocation=Objects\Test\StartLocation.mdl
+InvalidObject=Objects\Test\InvalidObject.mdl
+InvalidModel=Objects\Test\InvalidModel.mdl
+RandomUnitModel=Objects\Test\RandomObject.mdl
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]

@@ -31,6 +31,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
+  next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
+  map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
@@ -116,6 +119,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
   neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
   A map you only open and save keeps its old preview exactly.
+- **The map editor shows trees, doodads and units as their models.** The markers are gone: every placed tree,
+  rock, building and unit stands on the map as it does in the game, with its variation, facing, size and team
+  colour, and start locations look as they do in World Editor. You still click a model to select it and drag it to
+  move it. The doodad you're about to place shows under the pointer, and shadows change on screen as you edit.
 - **The map editor edits a map's properties.** The new Scenario menu opens World Editor's Map Properties dialog on
   its description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author,
   texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK
