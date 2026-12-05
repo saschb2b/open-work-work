@@ -2797,11 +2797,11 @@ static void RebindEntityModels(edict_t *ent) {
         return;
     }
     if (ent->data.UnitUI->modelFile) {
-        G_NormalizeModelFilename(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
+        W3_ModelFile(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
         polymorph_t *morph = G_GetPolymorph(ent);
         if (morph) {
             morph->original_model = G_RegisterModel(model_filename);
-            G_NormalizeModelFilename(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
+            W3_ModelFile(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
         }
         ent->s.model = G_RegisterModel(model_filename);
     }
@@ -3451,7 +3451,7 @@ TEST(wc3_save, ordinary_unit_model_is_reregistered_after_load) {
     unit->s.model = 4;
     T_ASSERT(WriteGame(filename));
     T_ASSERT(save_test_read_with_model_stub(filename));
-    G_NormalizeModelFilename(unit->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
+    W3_ModelFile(unit->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
     T_ASSERT(save_test_model_index(model_filename, false) > 0);
     T_EQ(unit->s.model, save_test_model_index(model_filename, false));
     remove(filename);
@@ -3495,8 +3495,8 @@ TEST(wc3_save, polymorphed_unit_rebinds_form_and_original_models_after_load) {
     unit->s.model = 5;
     T_ASSERT(WriteGame(filename));
     T_ASSERT(save_test_read_with_model_stub(filename));
-    G_NormalizeModelFilename(G_UnitUI(unit->class_id)->modelFile, original, sizeof(original));
-    G_NormalizeModelFilename(G_UnitUI(MAKEFOURCC('o', 'p', 'e', 'o'))->modelFile, form, sizeof(form));
+    W3_ModelFile(G_UnitUI(unit->class_id)->modelFile, original, sizeof(original));
+    W3_ModelFile(G_UnitUI(MAKEFOURCC('o', 'p', 'e', 'o'))->modelFile, form, sizeof(form));
     T_ASSERT(original[0] && form[0] && strcmp(original, form));
     T_ASSERT(save_test_model_index(original, false) > 0 && save_test_model_index(form, false) > 0);
     morph = G_GetPolymorph(unit);
