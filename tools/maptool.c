@@ -3,7 +3,8 @@
 #include "tools/viewer_common.h"
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements against World
- * Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc) rebuilds the minimap. */
+ * Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc) rebuilds the minimap; -script
+ * checks war3map.j as World Editor does before it saves, and can put another script in the map. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -12,6 +13,7 @@
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
+#include "games/warcraft-3/jass/jass_api.h"
 
 #include <SDL2/SDL.h>
 #include <math.h>
@@ -87,6 +89,8 @@ static void usage(void) {
         "                  [-save <out.shd>]\n"
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
+        "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
+        "                  [-save <out.w3m>] [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
@@ -114,6 +118,11 @@ static void usage(void) {
         "record by record; -save writes the rebuilt picture, or the map with both rebuilt when it names a .w3m or\n"
         ".w3x. It exits 0 only when every icon matches; -v lists the others.\n"
         "\n"
+        "-script checks the map's war3map.j, or the file -j names in its place, as World Editor 1.29.2 checks a\n"
+        "script before it saves, against Scripts\\common.j and Blizzard.j (the map's own, else the -data archives'),\n"
+        "and lists each error with its line and World Editor's name for it (WESTRING_SCRIPTERR_<name>). -save writes\n"
+        "the map with that script only when it has no error. It exits 0 only when the script has no error.\n"
+        "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
         "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
@@ -122,7 +131,8 @@ static void usage(void) {
         "  maptool -tileset \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -doodads \"Maps/FrozenThrone/(2)EchoIsles.w3x\" -data War3.mpq -data War3x.mpq -v\n"
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
-        "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n");
+        "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
+        "  maptool -script \"Maps/(4)LostTemple.w3m\" -data War3.mpq -j edited.j -save LostTemple-edited.w3m\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -248,6 +258,63 @@ static int MapTool_DataRead(cstring_t name, void **buf) {
 static void MapTool_DataRelease(void *buf) { free(buf); }
 
 #include "tools/maptool_minimap.inc"
+
+/* -script reads the scripts a map's war3map.j stands on, as the game loads them: the map's own copy, else the -data
+ * archives'. */
+static cstring_t const maptool_script_bases[] = { "Scripts\\common.j", "Scripts\\Blizzard.j" };
+
+#define MAPTOOL_SCRIPT_ERRORS 64 // errors; the most -script lists, enough for any script World Editor would refuse
+
+/* -script: the map's war3map.j, or the file -j names in its place, checked as World Editor checks a script before it
+ * saves (jass_check, jcheck.c) against Scripts\common.j and Scripts\Blizzard.j; each error is listed with its line
+ * and World Editor's name for it. -save writes the map with that script, and only when it passes, as World Editor
+ * never writes a script that does not compile. Exit status 0 only when the script has no error. */
+static int MapTool_Script(cstring_t mpq, cstring_t map, cstring_t script, cstring_t save, bool verbose) {
+    uint32_t const bases = sizeof(maptool_script_bases) / sizeof(*maptool_script_bases);
+    jassSource_t src[sizeof(maptool_script_bases) / sizeof(*maptool_script_bases) + 1] = { 0 };
+    void *bufs[sizeof(maptool_script_bases) / sizeof(*maptool_script_bases)] = { 0 };
+    jassCheckError_t errors[MAPTOOL_SCRIPT_ERRORS];
+    uint32_t size, count = 0, num = 0;
+    char err[160] = "";
+    w3MapDoc_t doc = { 0 };
+    uint8_t *data = MapTool_ReadMap(mpq, map, &size), *text = NULL;
+    bool ok = data && W3Map_Open(&doc, data, size, err, sizeof(err));
+    if (ok) W3Map_Decode(&doc);
+    w3MapFile_t *file = ok ? W3Map_Find(&doc, "war3map.j") : NULL;
+    if (ok && !file) file = W3Map_Find(&doc, "scripts\\war3map.j");
+    blobFile_t *blob = file ? file->data : NULL;
+    if (!data || !ok || !blob) {
+        printf("script %s: %s\n", map, !data ? "cannot read the map" : !ok ? err : "no war3map.j decoded");
+        W3Map_Free(&doc), free(data);
+        return 1;
+    }
+    if (script && !(text = MapTool_ReadMap(NULL, script, &num))) {
+        printf("script %s: cannot read %s\n", map, script);
+        W3Map_Free(&doc), free(data);
+        return 1;
+    }
+    if (text) free(blob->bytes), blob->bytes = text, ARRAY_COUNT(blob->bytes) = num;
+    FOR_LOOP(i, bases) {
+        w3MapFile_t const *own = W3Map_Find(&doc, maptool_script_bases[i]);
+        int const got = own ? (int)ARRAY_COUNT(own->bytes) : MapTool_DataRead(maptool_script_bases[i], &bufs[i]);
+        if (got < 0) printf("script %s: no %s in the -data archives\n", map, maptool_script_bases[i]), ok = false;
+        src[i] = (jassSource_t){ own ? (cstring_t)own->bytes : bufs[i], got < 0 ? 0 : (uint32_t)got };
+    }
+    src[bases] = (jassSource_t){ (cstring_t)blob->bytes, ARRAY_COUNT(blob->bytes) };
+    count = ok ? jass_check(src, bases + 1, errors, MAPTOOL_SCRIPT_ERRORS) : 0;
+    FOR_LOOP(i, MIN(count, MAPTOOL_SCRIPT_ERRORS)) {
+        cstring_t const where = errors[i].source < bases ? maptool_script_bases[errors[i].source] : file->name;
+        printf("  %s:%u  %s  %s\n", where, errors[i].line, jass_checkname(errors[i].code), errors[i].name);
+    }
+    if (verbose) FOR_LOOP(i, bases) printf("  %s from %s\n", maptool_script_bases[i], bufs[i] ? "-data" : "the map");
+    if (ok && !count && save && !W3Map_Save(&doc, save, err, sizeof(err)))
+        printf("  save failed: %s\n", err), ok = false;
+    cstring_t const note = count && save ? ", not saved" : "";
+    printf("script %s: %u bytes, %u errors%s\n", map, ARRAY_COUNT(blob->bytes), count, note);
+    FOR_LOOP(i, bases) free(bufs[i]);
+    W3Map_Free(&doc), free(data);
+    return !ok || count;
+}
 
 /* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
  * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
@@ -655,7 +722,9 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
+    char const *script = NULL;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, shadows = false, minimap = false;
+    bool check = false;
     bool verbose = false;
 
     for (int i = 1; i < argc; i++) {
@@ -671,6 +740,14 @@ int main(int argc, char **argv) {
             shadows = true;
         } else if (!strcmp(argv[i], "-minimap")) {
             minimap = true;
+        } else if (!strcmp(argv[i], "-script")) {
+            check = true;
+        } else if (!strcmp(argv[i], "-j")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            script = argv[i];
         } else if (!strcmp(argv[i], "-data")) {
             if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) {
                 usage();
@@ -710,19 +787,21 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
-    if ((pathing || tileset || doodads || shadows || minimap) && mapPath && num_data) {
+    if ((pathing || tileset || doodads || shadows || minimap || check) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the last -data goes first. */
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
-        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
+        jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
+        int const status = check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
+                           pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || shadows || minimap) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || shadows || minimap || check) {
         usage();
         return 1;
     }
