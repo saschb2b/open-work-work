@@ -1,0 +1,7 @@
+// Test fixture for the map editor (docs/editor.md#m3-placement-begun): strings as The Frozen Throne's War3xLocal.mpq
+// holds them, read after WorldEditStrings.txt: the destructables' names, as in retail, and a doodad's
+// (retail keeps 27 there). Every value differs from retail's.
+[WorldEditStrings]
+WESTRING_DEST_XBRG=Brücke-X
+WESTRING_DEST_XBAR=Fass-X
+WESTRING_DOOD_XNON=Blume-X

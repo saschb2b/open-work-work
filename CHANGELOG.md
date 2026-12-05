@@ -46,6 +46,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
   the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
   surface and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
+- **The map editor places doodads and destructables.** The new Layer menu switches the palette to World Editor's
+  Doodad palette: pick a category such as Trees/Destructibles, then an object from the map's tileset by name, and
+  click the map to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats
+  on water, blocks the pathing under it, and Undo takes it back. Placed objects show as markers and move and delete
+  like any other.
 
 ## 0.2.0 (2026-12-02)
 

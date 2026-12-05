@@ -9,6 +9,7 @@
  * segments only, and the blight from the document's blight mask.
  */
 #include "ed_local.h"
+#include "games/warcraft-3/common/w3_placing.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
@@ -81,25 +82,6 @@ static void Ed_SetHeight(uint32_t x, uint32_t y, uint16_t h) {
     v[0] = (uint8_t)h, v[1] = (uint8_t)(h >> 8);
 }
 
-/* A vertex's ground in world units, as the game and renderer decode it (common/terrain.h): height, cliff layer. */
-static float Ed_VertZ(uint8_t *verts, uint32_t x, uint32_t y) {
-    uint8_t const *v = Ed_Vert(verts, x, y);
-    size_t const cliff = ed.doc.w3e->version >= 12 ? offsetof(w3eVertex12_t, cliff) : offsetof(w3eVertex_t, cliff);
-    return (float)(DECODE_HEIGHT((int32_t)(v[0] | v[1] << 8)) + (v[cliff] & 0x0F) * TILE_SIZE - HEIGHT_COR);
-}
-
-/* The ground at a world point, between its cell's four vertices; at the map's edge, the edge's. */
-static float Ed_GroundZ(uint8_t *verts, float x, float y) {
-    w3eFile_t const *w3e = ed.doc.w3e;
-    float const gx = MAX(0, MIN((x - w3e->center[0]) / TILE_SIZE, w3e->width - 1.0f));
-    float const gy = MAX(0, MIN((y - w3e->center[1]) / TILE_SIZE, w3e->height - 1.0f));
-    uint32_t const ix = MIN((uint32_t)gx, w3e->width - 2), iy = MIN((uint32_t)gy, w3e->height - 2);
-    float const fx = gx - ix, fy = gy - iy;
-    float const s = Ed_VertZ(verts, ix, iy) * (1 - fx) + Ed_VertZ(verts, ix + 1, iy) * fx;
-    float const n = Ed_VertZ(verts, ix, iy + 1) * (1 - fx) + Ed_VertZ(verts, ix + 1, iy + 1) * fx;
-    return s * (1 - fy) + n * fy;
-}
-
 /* The brush at a world point: an odd size centres on the nearest vertex, an even one on the nearest cell's middle.
  * [BrushShapes] row 0 is the circle with [BrushSizes00], row 1 the square with [BrushSizes01]. */
 static edFoot_t Ed_Footprint(float x, float y) {
@@ -120,14 +102,12 @@ static float Ed_Weight(edFoot_t const *f, int32_t x, int32_t y) {
     return !f->square && d > r ? 0 : 1 - t * t;
 }
 
-/* The brushes' random numbers: a linear congruential generator, its low 8 bits dropped. */
-static uint32_t Ed_Next(void) { return (ed.brush.rng = ed.brush.rng * 1664525u + 1013904223u) >> 8; }
-/* Noise's numbers, -1 to 1. */
-static float Ed_Random(void) { return (float)Ed_Next() / (float)(1u << 23) - 1.0f; }
+/* Noise's numbers, -1 to 1, from the brushes' generator (W3_Rand, as the placements'). */
+static float Ed_Random(void) { return (float)W3_Rand(&ed.brush.rng) / (float)(1u << 23) - 1.0f; }
 
 /* A cell id for a painted vertex, drawn by [TerrainCellRarity]'s weights (rarity_sum is not 0). */
 static uint8_t Ed_Cell(void) {
-    uint32_t pick = Ed_Next() % ed.rarity_sum;
+    uint32_t pick = W3_Rand(&ed.brush.rng) % ed.rarity_sum;
     uint8_t id = 0;
     while (pick >= ed.rarity[id]) pick -= ed.rarity[id++];
     return id;
@@ -418,7 +398,7 @@ static uint32_t Ed_Lifts(uint8_t *before, edLift_t *lifts) {
         edList_t const *list = Ed_List(layer);
         FOR_LOOP(i, list ? ARRAY_COUNT(list->recs) : 0) {
             float const *pos = Ed_Pos(layer, i);
-            float const dz = Ed_GroundZ(Ed_Verts(), pos[0], pos[1]) - Ed_GroundZ(before, pos[0], pos[1]);
+            float const dz = W3_GroundZ(ed.doc.w3e, Ed_Verts(), pos) - W3_GroundZ(ed.doc.w3e, before, pos);
             if (dz == 0) continue;
             if (lifts) lifts[count] = (edLift_t){ layer, i, pos[2], pos[2] + dz };
             count++;
@@ -490,7 +470,8 @@ void Ed_DrawBrush(struct nk_command_buffer *out) {
         float const wx = ed.doc.w3e->center[0] + vx * (float)TILE_SIZE;
         float const wy = ed.doc.w3e->center[1] + vy * (float)TILE_SIZE;
         float const d = ED_BRUSH_DOT;
-        if (!Ed_Project(wx, wy, Ed_VertZ(Ed_Verts(), (uint32_t)vx, (uint32_t)vy), &p)) continue;
+        size_t const at = (size_t)vy * ed.doc.w3e->width + (size_t)vx;
+        if (!Ed_Project(wx, wy, W3_VertexZ(ed.doc.w3e, NULL, at), &p)) continue;
         nk_fill_circle(out, nk_rect(p.x - d, p.y - d, 2 * d, 2 * d), ed_brush_dot);
     }
 }

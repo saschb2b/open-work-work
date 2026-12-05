@@ -41,7 +41,7 @@ void EdGL_FontDone(void) {
 
 void EdGL_Render(void) {
     struct nk_command const *cmd;
-    te.num_texts = te.num_squares = te.num_images = te.fills = te.strokes = te.circles = 0;
+    te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.fills = te.strokes = te.circles = 0;
     nk_foreach(cmd, &te_nk) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
@@ -59,6 +59,9 @@ void EdGL_Render(void) {
             if (r->w != r->h) continue;
             te.square_colors[te.num_squares] = r->color;
             te.squares[te.num_squares++] = nk_rect(r->x, r->y, r->w, r->h);
+        } else if (cmd->type == NK_COMMAND_RECT && te.num_outlines < TE_MAX_OUTLINES) {
+            struct nk_command_rect const *r = (struct nk_command_rect const *)cmd;
+            if (r->w == r->h) te.outlines[te.num_outlines++] = nk_rect(r->x, r->y, r->w, r->h);
         } else if (cmd->type == NK_COMMAND_POLYGON_FILLED) te.fills++;
         else if (cmd->type == NK_COMMAND_CIRCLE_FILLED) te.circles++;
         else if (cmd->type == NK_COMMAND_POLYGON) te.strokes++;
@@ -808,6 +811,13 @@ bool TE_RendererHasDoc(void) {
 /* A war3map.wpm cell of the open map. */
 uint8_t TE_Cell(uint32_t x, uint32_t y) { return ed.doc.wpm->cells[y * ed.doc.wpm->width + x]; }
 
+/* Rebuilt cells of the pathing map, those not TE_UNSET, in r: x0..x1 by y0..y1 as x0, y0, x1, y1. */
+uint32_t TE_Rebuilt(uint32_t const r[4]) {
+    uint32_t n = 0;
+    for (uint32_t y = r[1]; y <= r[3]; y++) for (uint32_t x = r[0]; x <= r[2]; x++) n += TE_Cell(x, y) != TE_UNSET;
+    return n;
+}
+
 /* The toolbar has World Editor's icons from its archives, loaded before the terrain palette's; the Edit menu names the edit Undo would take back and
  * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
  * menu item's action. */
@@ -822,8 +832,9 @@ static void TE_StepToolbar(void) {
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles and
-         * Blight; its one cliff type lays Ldrt, whose texture the tiles loaded */
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 3);
+         * Blight; its one cliff type lays Ldrt, whose texture the tiles loaded; then the Doodad palette's three
+         * categories */
+        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 3 + 3);
         T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 4); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];

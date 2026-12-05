@@ -1,0 +1,7 @@
+// Test fixture for the map editor (docs/editor.md#m3-placement-begun): strings as Reign of Chaos's War3Local.mpq
+// holds them, read after WorldEditStrings.txt: the destructables' names, as in retail, and a doodad's
+// (retail keeps 27 there). Every value differs from retail's.
+[WorldEditStrings]
+WESTRING_DEST_XBRG=Brücke-R
+WESTRING_DEST_XBAR=Fass-R
+WESTRING_DOOD_XNON=Blume-R

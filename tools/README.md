@@ -258,12 +258,20 @@ later one over an earlier, as `War3x.mpq` over `War3.mpq`), and prints how many 
 holds; `-v` lists each pair of values (rebuilt, map) with its count and first cell. See
 [the editor's pathing](../docs/editor.md#pathing).
 
+`-doodads` compares every placement of a map's `war3map.doo` with the defaults World Editor 1.29.2 gives a new one
+(`games/warcraft-3/common/w3_placing.c`: variation, facing, scale, the grid, z, flags, life, item drops), with the
+`-data` archives' tables, and prints how many keep every rule, how many break each, how many are of objects no table
+lists or the map's palette would not offer, and the next creation number; `-v` describes the first placement breaking
+each rule. Placements a map's maker edited break rules by design, so it exits 1 only when the map or a table cannot be
+read. See [the editor's placement](../docs/editor.md#m3-placement-begun).
+
 Syntax:
 
 ```bash
 build/bin/maptool -mpq "<archive.mpq>" -map "<file.w3m>"
 build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3m>"] [-v]
 build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -274,6 +282,8 @@ build/bin/maptool -mpq "data/Warcraft III/War3.mpq" -map "Maps\\Campaign\\Human0
 build/bin/maptool -roundtrip "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -v
 build/bin/maptool -roundtrip "Maps\\FrozenThrone\\Campaign\\HumanX01.w3x" -mpq "data/Warcraft III/War3x.mpq"
 build/bin/maptool -pathing "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3x.mpq" -v
+build/bin/maptool -doodads "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -v
 ```
 

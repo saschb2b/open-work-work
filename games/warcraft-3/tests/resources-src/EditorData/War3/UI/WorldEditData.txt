@@ -70,3 +70,12 @@ Blight=WESTRING_BLIGHT,TerrainArt\Blight\Test_Blight-R
 [WorldEditMisc]
 SmoothBrushWeightsNormal=0.70,0.30
 SmoothBrushWeightsReverse=1.00,0.10
+
+// The Doodad palette's categories in file order, letters no retail table uses; QQ is no letter (skipped, logged).
+[DoodadCategories]
+Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-R
+QQ=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQQ-R
+K=WESTRING_DTYPE_KELP,ReplaceableTextures\WorldEditUI\TestDoodK-R
+
+[DestructibleCategories]
+T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-R
