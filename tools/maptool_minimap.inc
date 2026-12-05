@@ -48,8 +48,9 @@ static bool MapTool_CompareIcons(mmpFile_t const *a, mmpFile_t const *b, cstring
 }
 
 /* -minimap: rebuild the minimap and its icons from the map and the -data archives' tables, compare both with the
- * map's own, and with -save write the rebuilt war3mapMap.blp. Exit status 0 only when the icons match record for
- * record; the picture, whose noise is random, is measured, not judged. */
+ * map's own, and with -save write the rebuilt war3mapMap.blp, or the map with both rebuilt when the name ends in .w3m
+ * or .w3x. Exit status 0 only when the icons match record for record; the picture, whose noise is random, is
+ * measured, not judged. */
 static int MapTool_Minimap(cstring_t mpq, cstring_t map, cstring_t save, bool verbose) {
     uint32_t size, blp_size = 0;
     char err[160] = "";
@@ -65,7 +66,7 @@ static int MapTool_Minimap(cstring_t mpq, cstring_t map, cstring_t save, bool ve
     W3Map_Decode(&doc);
     w3MapFile_t const *w3e = W3Map_Find(&doc, "war3map.w3e"), *w3i = W3Map_Find(&doc, "war3map.w3i");
     w3MapFile_t const *doo = W3Map_Find(&doc, "war3map.doo"), *units = W3Map_Find(&doc, "war3mapUnits.doo");
-    w3MapFile_t const *pic = W3Map_Find(&doc, "war3mapMap.blp"), *mmp = W3Map_Find(&doc, "war3map.mmp");
+    w3MapFile_t *pic = W3Map_Find(&doc, "war3mapMap.blp"), *mmp = W3Map_Find(&doc, "war3map.mmp");
     w3Image_t *own = pic ? W3_ReadBLP(pic->bytes, ARRAY_COUNT(pic->bytes), err, sizeof(err)) : NULL;
     cstring_t why = !w3e || !w3e->data ? "no war3map.w3e the codecs read" : !w3i || !w3i->data ?
                     "no war3map.w3i the codecs read" : !own ? "no war3mapMap.blp that reads" : !mmp || !mmp->data ?
@@ -86,9 +87,19 @@ static int MapTool_Minimap(cstring_t mpq, cstring_t map, cstring_t save, bool ve
     else {
         MapTool_ComparePicture(saved, own, map);
         same = W3_BuildMinimapIcons(&in, &icons) && MapTool_CompareIcons(&icons, mmp->data, map, verbose);
-        FILE *f = save ? fopen(save, "wb") : NULL;
-        if (save && (!f || fwrite(blp, 1, blp_size, f) != blp_size)) printf("  cannot write %s\n", save), same = false;
-        if (f) fclose(f);
+        size_t const len = save ? strlen(save) : 0;
+        if (len > 4 && (!strcasecmp(save + len - 4, ".w3m") || !strcasecmp(save + len - 4, ".w3x"))) {
+            /* The whole map with the rebuilt picture and icons in place of its own, as the editor saves it. */
+            mmpFile_t *held = mmp->data;
+            free(pic->bytes), free(held->icons);
+            pic->bytes = blp, ARRAY_COUNT(pic->bytes) = blp_size, blp = NULL;
+            held->icons = icons.icons, ARRAY_COUNT(held->icons) = ARRAY_COUNT(icons.icons), icons.icons = NULL;
+            if (!W3Map_Save(&doc, save, err, sizeof(err))) printf("  cannot write %s: %s\n", save, err), same = false;
+        } else if (save) {
+            FILE *f = fopen(save, "wb");
+            if (!f || fwrite(blp, 1, blp_size, f) != blp_size) printf("  cannot write %s\n", save), same = false;
+            if (f) fclose(f);
+        }
     }
     free(icons.icons), free(blp), free(built), free(saved), free(own);
     W3_FreeMinimapTables(&tables), W3Map_Free(&doc), free(data);

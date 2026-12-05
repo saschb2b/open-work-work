@@ -282,7 +282,8 @@ the bake; `-save` writes the baked cells to a file. It exits 0 only when every c
 own code (`games/warcraft-3/common/w3_minimap.c` and `w3_blp.c`), from the map's terrain, doodads and units and the
 `-data` archives' tables and textures. It prints how far the rebuilt picture is from the map's: the average
 difference per colour band, the share of bands within 16, and the pixels only one of them shows. It then compares the
-icons record by record. `-save` writes the rebuilt picture as a `.blp`; `-v` lists the icons that differ. It exits 0
+icons record by record. `-save` writes the rebuilt picture as a `.blp`, or, when it names a `.w3m` or `.w3x`, the map
+with both files rebuilt, as the editor saves a changed one; `-v` lists the icons that differ. It exits 0
 only when every icon matches. See [the editor's minimap](../docs/editor.md#minimap).
 
 Syntax:

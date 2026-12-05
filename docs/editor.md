@@ -381,7 +381,7 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
 | `games/warcraft-3/common/w3_blp.c`, `w3_blp.h` | `W3_ReadBLP` (BLP1 JPEG through `stb_image`, or paletted) and `W3_WriteBLPJpeg`, a baseline JPEG encoder writing the BLP1 World Editor writes |
 | `games/warcraft-3/editor/ed_minimap.c`, `ed_minimap.h` | `Ed_Minimap`: on save, the changed map's picture and icons built again in the document; `Ed_FreeMinimap` |
 | `games/warcraft-3/common/w3_mapdoc.c` | `W3Map_Changed`: a decoded file no longer encodes to the bytes it was read as (save's unchanged check and the minimap's) |
-| `tools/maptool_minimap.inc` | `maptool -minimap`: the rebuilt picture against the map's per band, the icons record by record |
+| `tools/maptool_minimap.inc` | `maptool -minimap`: the rebuilt picture against the map's per band, the icons record by record; `-save` writes the picture or the map with both rebuilt |
 
 - **The data.** `[HeightBrushes]`, `[BrushShapes]`, `[BrushSizes00]` (the circle's) and `[BrushSizes01]` (the
   square's) in `UI\WorldEditData.txt` (`War3.mpq`; `War3x.mpq`'s replaces it whole), rows `0=` up to the first
@@ -864,6 +864,7 @@ World Editor.exe was never run: everything below comes from the maps and the gam
 ```bash
 build/bin/maptool -minimap "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq                 # how close
 build/bin/maptool -minimap "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -save lt.blp -v  # keep it, icons
+build/bin/maptool -minimap "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -save lt.w3m     # the map with both
 ```
 
 Checks: `editor.minimap_draws_ground_cliffs_water_and_marks`, `editor.minimap_frames_a_long_map_and_orders_its_icons`,
