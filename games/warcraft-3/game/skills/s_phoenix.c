@@ -141,12 +141,37 @@ static void phoenix_fire_impact(edict_t *missile) {
     G_FreeEdict(missile);
 }
 
+/* One Phoenix Fire instance shoots at the nearest allowed enemy in its area once its own clock is due. Every instance
+ * keeps a clock of its own: custom maps arm units with several Apxf items, and with items that list one alias two to
+ * four times, and each of them fires. Returns false when the alias has no usable level row. */
+static bool phoenix_fire_shoot(edict_t *ent, uint32_t alias, uint32_t level, uint32_t *next_ms) {
+    abilityLevel_t const *row = G_AbilityLevel(alias, level);
+    uint32_t const now = G_Time();
+    edict_t *best = NULL, *missile;
+    float best_dist = 0.0f;
+    if (!row || row->area <= 0.0f) return false;
+    if (*next_ms && (int32_t)(now - *next_ms) < 0) return true;
+    FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(ent, target)) {
+        float const dx = target->s.origin2.x - ent->s.origin2.x, dy = target->s.origin2.y - ent->s.origin2.y;
+        float dist;
+        if (fabsf(dx) > row->area || fabsf(dy) > row->area) continue;
+        dist = dx * dx + dy * dy;
+        if (dist > row->area * row->area || !S_SpellAllowsTarget(alias, ent, target)) continue;
+        if (!best || dist < best_dist) { best = target; best_dist = dist; }
+    }
+    if (!best) return true;
+    *next_ms = now + (uint32_t)(MAX(0.05f, row->cool) * 1000.0f);
+    /* Apxf has a separate feather missile rather than consuming the Phoenix's
+     * ordinary attack. The effect/caster and its travelling art are game-owned. */
+    missile = S_SpawnUnitTargetSpellMissile(ent, alias, best, phoenix_fire_missile_speed(alias),
+                                            &phoenix_fire_missile_move);
+    if (missile) missile->damage = (uint32_t)MAX(0.0f, S_SpellData(alias, level, 1));
+    return true;
+}
+
 BZ_ABILITY_PROC(CAbilityPhoenixFire) {
     abilityAliasRef_t ability;
-    abilityLevel_t const *row;
-    edict_t *best = NULL;
-    float best_dist = 0.0f;
-    uint32_t now, interval;
+    bool shot = false;
     if (msg == A_STATUS_TICK && call && call->status.slot) {
         phoenix_fire_burn(ent, call->status.slot);
         return true;
@@ -159,33 +184,27 @@ BZ_ABILITY_PROC(CAbilityPhoenixFire) {
         G_UnitHasFlag(ent, UNIT_FLAG_PAUSED) ||
         unit_hasstatusstate(ent, WC3_STATUS_STATE_STUNNED))
         return CAbilityPassive(ent, msg, call);
+    /* TODO: the unit's own Apxf abilities share edict_t.phoenix_fire_next_ms, so only the first one fires. A unit
+     * listing two (one custom map's tower lists A002 twice in uabi) needs a clock per ability on the unit. */
     ability = S_ResolveAbilityAlias(ent, PHOENIX_FIRE);
-    if (!ability.alias) return false;
-    row = G_AbilityLevel(ability.alias, ability.level);
-    if (!row || row->area <= 0.0f) return false;
-    now = G_Time();
-    if (ent->phoenix_fire_next_ms && (int32_t)(now - ent->phoenix_fire_next_ms) < 0) return true;
-    FILTER_EDICTS(target, target != ent && S_SpellIsAliveTarget(target) &&
-                  S_SpellIsEnemy(ent, target)) {
-        float dx = target->s.origin2.x - ent->s.origin2.x;
-        float dy = target->s.origin2.y - ent->s.origin2.y;
-        float dist;
-        if (fabsf(dx) > row->area || fabsf(dy) > row->area) continue;
-        dist = dx * dx + dy * dy;
-        if (dist > row->area * row->area ||
-            !S_SpellAllowsTarget(ability.alias, ent, target)) continue;
-        if (!best || dist < best_dist) { best = target; best_dist = dist; }
+    if (ability.alias) shot = phoenix_fire_shoot(ent, ability.alias, ability.level, &ent->phoenix_fire_next_ms);
+    /* Each carried item's Apxf entries fire on the item's own clocks, by their place in its abilList: an item that
+     * lists an alias twice fires twice, and a cannon moved to another unit keeps its cooldown. Previously only the
+     * unit's own list was read and Apxf items never fired. */
+    if (G_InventoryCanUseItems(ent)) FOR_LOOP(slot, G_InventoryCapacity(ent)) {
+        edict_t *const item = G_InventoryItem(ent, slot);
+        item_t *const held = item ? G_GetItem(item) : NULL;
+        cstring_t const list = held ? G_ItemAbilityList(item) : NULL;
+        uint32_t index = 0;
+        if (!list) continue;
+        PARSE_LIST(list, token, parse_segment) {
+            if (index >= MAX_ITEM_ABILITIES) break; /* the World Editor's limit; no retail item lists more */
+            uint32_t const alias = strlen(token) == 4 ? FS_SLKKey(token) : 0;
+            abilityitem_t const entry = alias ? S_AbilityItem(alias) : (abilityitem_t){ 0 };
+            if (entry.ability && entry.ability->proc == CAbilityPhoenixFire)
+                shot |= phoenix_fire_shoot(ent, alias, 1, &held->phoenix_fire_next_ms[index]);
+            index++;
+        }
     }
-    if (!best) return true;
-    interval = (uint32_t)(MAX(0.05f, row->cool) * 1000.0f);
-    ent->phoenix_fire_next_ms = now + interval;
-    /* Apxf has a separate feather missile rather than consuming the Phoenix's
-     * ordinary attack. The effect/caster and its travelling art are game-owned. */
-    {
-        edict_t *missile = S_SpawnUnitTargetSpellMissile(ent, ability.alias, best,
-                                                          phoenix_fire_missile_speed(ability.alias),
-                                                          &phoenix_fire_missile_move);
-        if (missile) missile->damage = (uint32_t)MAX(0.0f, S_SpellData(ability.alias, ability.level, 1));
-    }
-    return true;
+    return shot;
 }

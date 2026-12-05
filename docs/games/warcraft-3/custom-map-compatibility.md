@@ -193,9 +193,10 @@ and Legion TD Mega 3.44 (202849).
 | Waves spawn and walk the path | `CreateUnit` in rects, `TriggerRegisterEnterRectSimple`, `IssuePointOrder` move and attack-move chains | Works: creeps reach the exit in Wintermaul DV 4, GREEN TD, Burbenog and Element TD; Legion TD orders every lane |
 | A leak costs a life; the board shows lives and rounds | `SetPlayerState`, multiboards and leaderboards, timed text | Works: Wintermaul's multiboard counts rounds, Burbenog counts 25 lives down, GREEN TD its 60 chances |
 | Losing ends the game for that player | `CustomDefeatBJ`, `DisplayTimedTextFromPlayer` | Works; the announcement ("%s wurde besiegt.", to the loser alone) is fixed in #89 (`text_from_player_shows_everyone_the_players_name`) |
-| Towers attack, splash and slow | map weapon fields (`ua1b`, `ua1c`, `ua1r`, `ua1w msplash`, `ua1z`, `uaen`) on custom buildings | Depends on the compat-linetowerwars fix: every Wintermaul tower sets its weapon in `war3map.w3u`, and map weapon fields are ignored today. Combat, bounty and orbs on these maps are unverified until it lands |
-| The next Legion TD level comes once the lanes are clear | fighters and the King kill the wave | Not reached: no level 2 in 950 s of a run without players' fighters; most likely the same weapons dependency (the King's kills), not confirmed |
+| Towers attack, splash and slow | map weapon fields (`ua1b`, `ua1c`, `ua1r`, `ua1w msplash`, `ua1z`, `uaen`) on custom buildings | Map weapon edits apply since #80 (every Wintermaul tower sets its weapon in `war3map.w3u`). Tower combat, bounty and orbs on these maps are not yet run with towers built |
+| The next Legion TD level comes once the lanes are clear | fighters and the King kill the wave | Not reached: no level 2 in 1010 s of a headless run, with or without #80. The level ends only from its "End Level Handler" (`TriggerExecute` of the trigger that starts the 30 s timer), which never ran; it may wait for players the headless run does not have. Cause not found |
 | Unit classes in spawn and attack filters | `IsUnitType` with `ANCIENT`, `GIANT`, `MECHANICAL`, `PEON` (Element TD's spawn setup, Burbenog's attack triggers, Legion TD) | Depends on the compat-footmenfrenzy `IsUnitType` fix |
+| Towers and spells that deal damage by script | `UnitDamageTarget` with attack and damage types (Legion TD 11 calls, Element TD 4, Green Circle TD 3, Tower Survival 1) | Depends on the compat-footmenfrenzy fix of triggered attack and damage types |
 | Towers are built on the grid; a blocked maze is handled | builders, `ubld`, pathing textures, build placement | Not run with input. Placement is covered by `wc3_building.*`; what creeps do in a fully blocked Wintermaul maze is unverified |
 | Upgrade a tower; sell it | `uupt` upgrades; sell by training a dummy (`utra nC57`/`ncop`) whose `EVENT_PLAYER_UNIT_TRAIN_FINISH` pays `GetUnitPointValue` (`upoi`) and removes both | The data paths exist (`upoi` is in the metadata table, train-finish events are tested); not run with input |
 | Script walls | `SetTerrainPathable`, `IsTerrainPathable` | Fixed in #84 (Castle Fight; none of these TD maps call them) |
@@ -214,3 +215,27 @@ sleep 15; echo 'cmd jassdialog 65537 65537' > build/td-cmd
 
 The texts a map shows (level names, lives, defeat) are logged with a `WC3_DEBUG_TUTORIAL_FLOW=1` build and
 `+set wc3_quest_debug 1` (`WC3_TUTORIAL_TEXT ... resolved="..."`).
+
+### BattleShips
+
+Team naval arena: two empires (players 1 and 2, usually empty or computer slots) and up to ten captains. Each captain
+starts with a small ship, buys bigger ships at the shipyard and cannons at the shops, sails out and sinks enemy ships
+for bounty, and wins when the team destroys the enemy's main harbour.
+
+Maps checked, by epicwar map ID: BattleShips Allstars 2.90F (944), BattleShips PRO 1.187 (821), Battleships
+Crossfire 4.31 (75653), BattleShips X v27 (4887) and Battle Ships 5.0 (919). Every one arms its ships through
+Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lists most cannons' alias twice
+(`A002,A002`) and Allstars up to four times, which makes the cannon fire that many times.
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
+| Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
+| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Depends on the compat-linetowerwars fix: map weapon fields are ignored today |
+
+Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
+```
