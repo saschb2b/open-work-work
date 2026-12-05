@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
+  rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
+  Saves from earlier versions don't load.
 - **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
   bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
