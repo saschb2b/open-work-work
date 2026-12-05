@@ -6,7 +6,7 @@
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
  * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
  * test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their models,
- * test_editor_props.c the Map Properties dialog.
+ * test_editor_props.c the Map Properties dialog, test_editor_regions.c the Region and Camera palettes.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -76,6 +76,7 @@ typedef struct {
     terrainMask_t mask;       /* the last render's terrain mask, its cells the editor's */
     uint32_t wait;            /* frames the step skips: input changes what the frame after next draws */
     bool release;             /* a click's button goes up after the next frame */
+    uint8_t button, clicks;   /* the button the last press pushed down and its clicks, which the release repeats */
     float mx, my;             /* the pointer */
     teStep_t step;
     char map[MAX_PATHLEN];    /* the renderer's map (RegisterMap); empty once let go */
@@ -103,6 +104,7 @@ teText_t const *TE_Find(cstring_t text);
 bool TE_Drawn(cstring_t part);
 bool TE_Grey(cstring_t text);
 void TE_Move(float x, float y);
+void TE_Press(float x, float y, uint8_t button, uint8_t clicks);
 void TE_Down(float x, float y);
 void TE_Up(void);
 bool TE_Click(cstring_t label);

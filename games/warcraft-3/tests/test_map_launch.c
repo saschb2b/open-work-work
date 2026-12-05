@@ -93,3 +93,17 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
+
+/* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add
+ * them (maptool -add -save at fixture time, docs/editor.md#regions-and-cameras): the game reads its war3map.w3r and
+ * plays the map as the original. */
+TEST(process_map_launch, regions_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-regions.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}

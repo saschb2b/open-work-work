@@ -544,11 +544,25 @@ void W3_FreeFile(w3FileKind_t kind, void *file) {
     free(file);
 }
 
-/* One placement record freed as its file's release would free it: the editor's undo history holds deleted ones. */
+/* The files whose records the editor's history holds, and each record's grammar. */
+static struct {
+    w3FileKind_t kind;
+    mcField_t const *rows;
+} const w3_records[] = {
+    { W3F_DOO, doo_doodad },
+    { W3F_UNITS, doo_unit },
+    { W3F_W3R, w3r_region },
+    { W3F_W3C, w3c_camera },
+};
+
+/* One record freed as its file's release would free it: the editor's undo history holds deleted and replaced ones
+ * (placements, regions, cameras). */
 void W3_ReleaseRecord(w3FileKind_t kind, void *rec) {
-    mcField_t const *rows = kind == W3F_DOO ? doo_doodad : kind == W3F_UNITS ? doo_unit : NULL;
-    if (rows) MC_Release(rows, rec);
-    else fprintf(stderr, "W3_ReleaseRecord: %s has no placement records\n", W3_FileKindName(kind));
+    FOR_LOOP(i, sizeof(w3_records) / sizeof(*w3_records)) if (w3_records[i].kind == kind) {
+        MC_Release(w3_records[i].rows, rec);
+        return;
+    }
+    fprintf(stderr, "W3_ReleaseRecord: %s has no records the editor holds\n", W3_FileKindName(kind));
 }
 
 /* An object modification's value: a 4-byte integer or real, or a string, as its type word says. */

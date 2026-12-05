@@ -5,7 +5,8 @@
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
  * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them; -models counts what the
- * placements' models resolve to. */
+ * placements' models resolve to; -regions and -cameras (maptool_regions.inc) check war3map.w3r's regions and
+ * war3map.w3c's cameras, and -add adds one of each. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -13,6 +14,7 @@
 #include "games/warcraft-3/common/w3_placing.c"
 #include "games/warcraft-3/common/w3_props.c"
 #include "games/warcraft-3/common/w3_units.c"
+#include "games/warcraft-3/common/w3_regions.c"
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
@@ -98,6 +100,9 @@ static void usage(void) {
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -regions <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -cameras <file.w3m> [-mpq <archive.mpq>] [-v]\n"
+        "  maptool -add <file.w3m> [-mpq <archive.mpq>] -region L,B,R,T -camera X,Y -save <out.w3m>\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
@@ -141,6 +146,14 @@ static void usage(void) {
         "each missing model and unlisted id; it counts the types (id and variation) the editor loads a model for.\n"
         "It exits 0 unless the map or a table is unread.\n"
         "\n"
+        "-regions checks every region of war3map.w3r against what World Editor 1.29.2 gives a new one (grid, size,\n"
+        "end byte, index, a weather effect of the -data archives' Weather.slk, a sound of the map's war3map.w3s)\n"
+        "and counts the regions still named \"<word> NNN\", their numbers and colours; -cameras checks war3map.w3c's\n"
+        "cameras (near clipping, roll, z offset) and counts their names and the game's default view. -v names the\n"
+        "first record breaking each rule. Both exit 0 unless the map or its file is unread. -add adds a region of\n"
+        "-region's edges and a camera of the game's default view on -camera's point as the editor's palettes add them\n"
+        "and writes the map to -save; it exits 0 only when both keep those rules and the map is saved.\n"
+        "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
         "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
@@ -151,7 +164,10 @@ static void usage(void) {
         "  maptool -units \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n"
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
-        "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n");
+        "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -regions Maps\\\\Campaign\\\\Human03.w3m -mpq War3.mpq -data War3.mpq -v\n"
+        "  maptool -cameras Maps\\\\Campaign\\\\Human03.w3m -mpq War3.mpq\n"
+        "  maptool -add Maps/Launch-direct.w3m -region -64,-64,64,64 -camera 0,0 -save Maps/Launch-regions.w3m\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -345,6 +361,8 @@ static uint32_t MapTool_Table(cstring_t name, slkField_t const *schema, mapToolT
     if (!count) printf("tileset: %s %s\n", name, size < 0 ? "is not in the -data archives" : "has no rows");
     return count;
 }
+
+#include "tools/maptool_regions.inc"
 
 /* The map's list is its tileset's own: the table's rows of that tileset, in the table's order. -v prints both. */
 static bool MapTool_OwnList(mapToolList_t const *l, bool verbose) {
@@ -833,7 +851,9 @@ int main(int argc, char **argv) {
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
-    bool minimap = false, props = false, models = false, verbose = false;
+    bool minimap = false, props = false, models = false, regions = false, cameras = false, verbose = false;
+    bool add = false, rected = false, aimed = false;
+    float rect[4], at[2];
     mapToolProps_t p = { 0 };
 
     for (int i = 1; i < argc; i++) {
@@ -855,6 +875,16 @@ int main(int argc, char **argv) {
             models = true;
         } else if (!strcmp(argv[i], "-props")) {
             props = true;
+        } else if (!strcmp(argv[i], "-regions")) {
+            regions = true;
+        } else if (!strcmp(argv[i], "-cameras")) {
+            cameras = true;
+        } else if (!strcmp(argv[i], "-add")) {
+            add = true;
+        } else if (!strcmp(argv[i], "-region") && i + 1 < argc) {
+            rected = sscanf(argv[++i], "%f,%f,%f,%f", &rect[0], &rect[1], &rect[2], &rect[3]) == 4;
+        } else if (!strcmp(argv[i], "-camera") && i + 1 < argc) {
+            aimed = sscanf(argv[++i], "%f,%f", &at[0], &at[1]) == 2;
         } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
             p.sets[p.num_sets++] = argv[++i];
         } else if (!strcmp(argv[i], "-margins") && i + 1 < argc) {
@@ -904,7 +934,9 @@ int main(int argc, char **argv) {
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
-    if ((pathing || tileset || doodads || units || shadows || minimap || models) && mapPath && num_data) {
+    if (cameras && mapPath) return MapTool_Cameras(mpq, mapPath, verbose);
+    if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
+    if ((pathing || tileset || doodads || units || shadows || minimap || models || regions) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -915,6 +947,7 @@ int main(int argc, char **argv) {
         int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
                            units ? MapTool_Units(mpq, mapPath, verbose) :
+                           regions ? MapTool_Regions(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
@@ -922,7 +955,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models) {
+        models || regions || cameras || add) {
         usage();
         return 1;
     }
