@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
+  rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
+  Saves from earlier versions don't load.
+- **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
+  the game now shows the Blight and no longer drops the unit updates that arrived along with it.
 - **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
   Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
   level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
@@ -107,6 +112,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
   neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
   A map you only open and save keeps its old preview exactly.
+- **The map editor edits a map's properties.** The new Scenario menu opens World Editor's Map Properties dialog on
+  its description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author,
+  texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK
+  makes it one change that Undo takes back. The texts go into the map's string file as World Editor keeps them, so
+  a saved map shows them in the game.
 
 ## 0.2.0 (2026-12-02)
 

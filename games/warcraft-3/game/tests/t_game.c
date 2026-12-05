@@ -3030,24 +3030,17 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     FRAMEDEF title = { .Type = FT_STRING, .Parent = &root };
     FRAMEDEF container = { .Type = FT_SIMPLEFRAME, .Parent = &root };
     LeaderBoard_t old_binding = hud.leaderboard;
-    leaderboard_t old_board;
-    int32_t old_player_board;
-    uint32_t old_dirty;
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
+    leaderboard_t *board;
 
     setup_test_world();
-    old_board = level.leaderboards[0];
-    old_player_board = level.player_leaderboards[0];
-    old_dirty = level.leaderboard_dirty_clients;
-    memset(&level.leaderboards[0], 0, sizeof(level.leaderboards[0]));
-    level.leaderboards[0].inuse = true;
-    level.leaderboards[0].displayed_clients = 1u;
-    level.leaderboards[0].show_label = true;
-    strlcpy(level.leaderboards[0].label, "A Runner is on its way!",
-            sizeof(level.leaderboards[0].label));
-    level.player_leaderboards[0] = 0;
+    T_NOT_NULL(board = G_AllocLeaderboard());
+    board->show_names = board->show_values = board->show_icons = false;
+    board->displayed_clients = 1u;
+    strlcpy(board->label, "A Runner is on its way!", sizeof(board->label));
+    G_SetPlayerLeaderboard(0, board);
     title.Font.Size = 0.02f;
     hud.leaderboard = (LeaderBoard_t){
         .Leaderboard = &root, .LeaderboardBackdrop = &backdrop,
@@ -3065,9 +3058,7 @@ TEST(wc3_game, title_only_leaderboard_does_not_reserve_an_empty_row) {
     gi.unicast = old_unicast;
     game_test_media.FontIndex = old_font;
     hud.leaderboard = old_binding;
-    level.leaderboards[0] = old_board;
-    level.player_leaderboards[0] = old_player_board;
-    level.leaderboard_dirty_clients = old_dirty;
+    G_FreeLeaderboard(board);
     T_ASSERT(leaderboard_size_capture);
     T_STREQ(leaderboard_measure_capture_text, "A Runner is on its way!");
     T_ASSERT(container.hidden);
@@ -3080,21 +3071,14 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     FRAMEDEF title = { .Type = FT_STRING, .Parent = &root };
     FRAMEDEF container = { .Type = FT_SIMPLEFRAME, .Parent = &root };
     LeaderBoard_t old_binding = hud.leaderboard;
-    leaderboard_t old_board;
-    int32_t old_player_board;
-    uint32_t old_dirty;
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
     leaderboard_t *board;
 
     setup_test_world();
-    old_board = level.leaderboards[0];
-    old_player_board = level.player_leaderboards[0];
-    old_dirty = level.leaderboard_dirty_clients;
-    memset(&level.leaderboards[0], 0, sizeof(level.leaderboards[0]));
-    board = &level.leaderboards[0];
-    board->inuse = true;
+    T_NOT_NULL(board = G_AllocLeaderboard());
+    board->show_icons = false;
     board->displayed_clients = 1u;
     board->show_label = false;
     board->show_names = true;
@@ -3119,7 +3103,7 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     };
     strlcpy(board->items[3].label, "High Scores", sizeof(board->items[3].label));
     game.clients[0].ps.name = "Player";
-    level.player_leaderboards[0] = 0;
+    G_SetPlayerLeaderboard(0, board);
     title.Font.Size = 0.0f;
     hud.leaderboard = (LeaderBoard_t){
         .Leaderboard = &root, .LeaderboardBackdrop = &backdrop,
@@ -3137,9 +3121,7 @@ TEST(wc3_game, leaderboard_preserves_blank_title_trailing_rows_and_authored_labe
     gi.unicast = old_unicast;
     game_test_media.FontIndex = old_font;
     hud.leaderboard = old_binding;
-    level.leaderboards[0] = old_board;
-    level.player_leaderboards[0] = old_player_board;
-    level.leaderboard_dirty_clients = old_dirty;
+    G_FreeLeaderboard(board);
     T_ASSERT(leaderboard_size_capture);
     T_ASSERT(strstr(leaderboard_measure_capture_text, "Portal Life %") != NULL);
     T_ASSERT(strstr(leaderboard_measure_capture_text, "Player - Portal Life %") == NULL);
@@ -7539,10 +7521,10 @@ TEST(wc3_save, round_trip_leaderboard_state_and_handle) {
     T_ASSERT(ReadGame(filename));
     jass_callbyname(level.vm, "verify", false);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    T_STREQ(level.leaderboards[0].label, "Grunts Trained");
-    T_EQ(level.leaderboards[0].items[0].value, 4);
-    T_EQ(level.leaderboards[0].items[0].value_color.r, 10);
-    T_EQ(level.leaderboards[0].items[0].value_color.a, 40);
+    T_STREQ(level.leaderboards[0]->label, "Grunts Trained");
+    T_EQ(level.leaderboards[0]->items[0].value, 4);
+    T_EQ(level.leaderboards[0]->items[0].value_color.r, 10);
+    T_EQ(level.leaderboards[0]->items[0].value_color.a, 40);
     remove(filename);
     currentplayer = saved_currentplayer;
 }

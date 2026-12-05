@@ -2894,6 +2894,42 @@ TEST(net, terrain_mask_same_bits_do_not_bump_generation) {
     memset(&cl.terrain_mask, 0, sizeof(cl.terrain_mask));
 }
 
+/* Send one row of a terrain-mask grid whose last cell is set; returns whether the client took it. */
+static bool parse_terrain_mask_last_cell_row(uint16_t width, uint16_t height) {
+    uint8_t buf[128], payload[16];
+    uint32_t n = 0, left = width - 1u;
+    sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+    terrainMaskChunk_t chunk = {
+        .width = width, .height = height, .first_row = 0, .row_count = 1,
+        .min_x = -30720.0f, .min_y = -1536.0f, .cell_size = 32.0f,
+    };
+    payload[n++] = 0; /* RLE: clear cells as 255 continuations, then one Blighted cell */
+    for (; left > 255; left -= 255) payload[n++] = 255;
+    payload[n++] = (uint8_t)left; payload[n++] = 1;
+    chunk.payload_bytes = (uint16_t)n;
+    SAFE_DELETE(cl.terrain_mask.cells, MemFree);
+    memset(&cl.terrain_mask, 0, sizeof(cl.terrain_mask));
+    MSG_WriteByte(&sb, svc_frame);
+    MSG_WriteLong(&sb, 1); MSG_WriteLong(&sb, 100); MSG_WriteLong(&sb, 0);
+    MSG_WriteShort(&sb, BZ_GAME_DATAGRAM_TERRAIN_MASK);
+    MSG_Write(&sb, &chunk, sizeof(chunk)); MSG_Write(&sb, payload, n);
+    CL_ParseServerMessage(&sb);
+    return cl.terrain_mask.cells && cl.terrain_mask.width == width && cl.terrain_mask.height == height &&
+        cl.terrain_mask.cells[width - 1u] && !cl.terrain_mask.cells[0];
+}
+
+/* Gaias Retaliation is 480x256 tiles, so its 32-unit Blight grid is 1920x1024 cells. The client capped grids at
+ * 1024x1024, rejected every chunk of it as invalid RLE and dropped the rest of each frame's message with it. A 480x480
+ * map (1920x1920) is the largest grid the client must take; a header past TERRAIN_MASK_MAX_CELLS is still refused. */
+TEST(net, terrain_mask_takes_grids_of_480_tile_maps) {
+    T_ASSERT(parse_terrain_mask_last_cell_row(1920, 1024));
+    T_ASSERT(parse_terrain_mask_last_cell_row(1920, 1920));
+    T_ASSERT(!parse_terrain_mask_last_cell_row(2049, 2048));
+    T_ASSERT(!cl.terrain_mask.cells);
+    SAFE_DELETE(cl.terrain_mask.cells, MemFree);
+    memset(&cl.terrain_mask, 0, sizeof(cl.terrain_mask));
+}
+
 TEST(net, terrain_mask_corner_and_tile_mask) {
     uint8_t cells[16] = { 0 };
     uint8_t corners[9] = { 0 };
