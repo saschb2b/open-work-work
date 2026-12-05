@@ -56,6 +56,7 @@ the construct without the map.
 | `UnitSetConstructionProgress` not registered (Legion TD Mega 3.44, after its BOM was fixed) | Not registered. | `G_SetConstructionProgress` sets the site's progress as a share of its build time and completes it at 100%. | `construction_progress_follows_the_script` |
 | `unimplemented native: TriggerSyncStart` (Troll and Elves) | Not registered. | No-ops: one authoritative script has nothing to wait for. | `trigger_sync_calls_return_at_once` |
 | `RegionAddRect rejected rectangle: MAX_REGION_SIZE (16) reached` 79x (DotA 6.61c and 6.78c) | Regions held at most 16 rectangles; DotA builds its regions from dozens. | Regions keep a growing list of areas; `RegionClearRect`/`RegionClearCell` append a clearing area, and the last area that covers a point decides. Cells snap to the 32-unit grid. Save version 161. | `regions_take_any_number_of_rectangles_clears_and_cells`, `wc3_save.region_areas_round_trip` |
+| `CreateLeaderboard: leaderboard registry is full` 122x in 3000 frames (Sheep Tag AI Kilroy 2.0) | The map rebuilds its board with `CreateLeaderboardBJ` on every rescue and destroys none; the registry was a fixed array of 32 in `level_locals_t`. | Boards are heap blocks in a growing list (`level.leaderboards`, `G_EnsureLeaderboards`), so a handle never moves; `DestroyLeaderboard` frees the slot for the next board. Each player is shown the board last set for it, as `CreateLeaderboardBJ` (`PlayerSetLeaderboard`, then `LeaderboardDisplay`) does on retail. Save version 162. | `leaderboards_have_no_count_limit`, `wc3_save.leaderboard_registry_round_trips_any_number_of_boards`, `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` |
 | `CL_ParseFrame: invalid terrain-mask RLE 1920x1024` 10x in 900 client frames, no Blight shown (Gaias Retaliation 1.1e) | The map is 480x256 tiles (`war3map.w3e` has 481x257 corners), so its 32-unit Blight grid is 1920x1024 cells. The payloads were valid; the client capped grids at 1024x1024 cells and refused the header. Only a client run shows it: the audit runs `+dedicated 1`. | `TERRAIN_MASK_MAX_CELLS` is 2048x2048, which holds a 480x480-tile map, and `G_BlightInit` refuses a larger grid with the same limit. No other sweep map is over 1024x1024 (Troll and Elves is exactly 256x256 tiles). | `blight_grid_of_a_480_tile_map_reaches_the_client`, `net.terrain_mask_takes_grids_of_480_tile_maps` |
 
 ## Open gaps
@@ -65,9 +66,6 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 - **`GetLocalPlayer()` outside an `if` condition or a call.** The lexer expands `GetLocalPlayer` per player only
   inside those two places; `local player p = GetLocalPlayer()` and `set g = GetLocalPlayer()` give `null`
   (Vampirism Fire). Natives now ignore the null, so the map runs, but the local-player branch does nothing.
-- **Leaderboard registry (32).** Sheep Tag recreates its leaderboard with `CreateLeaderboardBJ` on every rescue and
-  never destroys the old one. Retail keeps them all (one is shown per player); here creation fails after 32. The
-  registry is a fixed, index-saved array in `level_locals_t`, so growing it changes the save layout.
 - **Multiboard size (24 rows x 12 columns).** DotA 6.78c asks for `1+(K2O+K3O)*2` columns and Warlock for 31, so
   `MultiboardGetItem` reports `cell out of range` for the cells beyond. Cells are inline in `gmultiboard_s`; lifting
   the cap needs per-board cell storage in the game, the save format and `UI_WriteMultiboard`, and a check of the HUD
@@ -79,5 +77,11 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   stock files are `.tga`; both log `not found`.
 - **Audio.** MP3 files imported with a `.wav` name and WAV files with unusual channel counts fail to read (Bleach vs
   One Piece).
+- **Other fixed script registries (not hit in the sweep).** `level_locals_t` still holds these as fixed arrays
+  saved by index, the shape the leaderboards had: timer dialogs (`MAX_TIMERDIALOGS` 64), multiboards
+  (`MAX_MULTIBOARDS` 16, the board count, apart from the cell size above) and their item views (`MAX_MULTIBOARD_ITEMS`
+  256), hashtables (`MAX_HASHTABLES` 256), dialogs and buttons (512 and 2048), quests (256, 16 items each) and text
+  tags (100). A map that creates one of these per event without destroying it will hit the cap; check retail's own
+  limit (1.29.2 also caps hashtables and text tags) before growing one, and follow `G_EnsureLeaderboards`.
 - **Loading screens.** `LoadingScreen*.tga` (Pyramid Escape) and the map's `war3mapMap.blp` preview (Uther Party) log
   `not found`; the lookup path for map-imported loading screens has not been checked against retail.

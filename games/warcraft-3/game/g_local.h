@@ -1234,7 +1234,8 @@ typedef struct {
 #define MAX_TRIGGERS 4096 // handles; bounds deterministic per-map trigger registry slots
 #define MAX_TIMERS 4096 // handles; stable slots are retained for stale JASS handle safety across repeated waits
 #define MAX_TIMERDIALOGS 64 // handles; bounds map-lifetime timer-dialog registry slots
-#define MAX_LEADERBOARDS 32 // handles; fixed save-stable leaderboard registry
+#define LEADERBOARD_CHUNK 32 // boards; first size of the registry's pointer list, which then doubles; was the fixed
+                             // limit until Sheep Tag made a board per rescue
 #define MAX_LEADERBOARD_ITEMS 24 // rows; covers classic player/campaign boards
 #define MAX_MULTIBOARDS 16 // handles; DotA/scoreboard boards stay well under this
 #define MAX_MULTIBOARD_ROWS 24 // rows; covers DotA player list plus header rows
@@ -1377,8 +1378,11 @@ struct gleaderboarditem_s {
     color32_t label_color, value_color;
 };
 
-/* Script leaderboard handle, item ownership and player assignment used by HUD authoring. */
+/* Script leaderboard handle, item ownership and player assignment used by HUD authoring. Each board is its own heap
+ * block so a JASS light handle never moves; id is its registry index (save id and PlayerSetLeaderboard target) and
+ * stays with the block when DestroyLeaderboard frees it for reuse. */
 struct gleaderboard_s {
+    uint32_t id;
     bool inuse;
     uint32_t displayed_clients;
     bool show_label, show_names, show_values, show_icons;
@@ -2973,7 +2977,7 @@ struct level_locals {
     gtimer_t timers[MAX_TIMERS];
     uint32_t num_timers;
     timerdialog_t timer_dialogs[MAX_TIMERDIALOGS];
-    leaderboard_t leaderboards[MAX_LEADERBOARDS];
+    ARRAY(leaderboard_t *, leaderboards); /* every board the map made, unlimited as on retail; G_EnsureLeaderboards */
     int32_t player_leaderboards[MAX_PLAYERS]; /* registry index, -1 = none */
     uint32_t leaderboard_dirty_clients;
     multiboard_t multiboards[MAX_MULTIBOARDS];
@@ -3431,6 +3435,10 @@ bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player)
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);
 void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size);
+bool G_EnsureLeaderboards(uint32_t count);
+void G_ClearLeaderboardRegistry(void);
+int32_t G_LeaderboardIndex(leaderboard_t const *board);
+leaderboard_t *G_LeaderboardByIndex(uint32_t index);
 leaderboard_t *G_AllocLeaderboard(void);
 void G_FreeLeaderboard(leaderboard_t *board);
 void G_MarkLeaderboardDirty(leaderboard_t const *board);

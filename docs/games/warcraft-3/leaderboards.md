@@ -6,7 +6,17 @@ Open Work Work implements Warcraft III leaderboards as server-owned JASS state r
 
 A leaderboard handle owns its label, display flag, style defaults, ordered items, colors, and requested row count. Each item owns a copied label, integer value, optional player number, item style flags, and optional label/value color overrides. The map/JASS script owns the actual counter; the leaderboard only stores and presents values supplied through natives such as `LeaderboardSetItemValue`.
 
-`PlayerSetLeaderboard` stores one leaderboard registry index per Warcraft player. A board is visible to a client only when that player is assigned the board and its per-client `LeaderboardDisplay(lb, true)` visibility bit is set. Global calls affect all client slots; calls in `GetLocalPlayer()` context affect only that player. Switching assignments does not destroy either board.
+The registry (`level.leaderboards`, `g_leaderboard.c`) has no count limit, as on retail: Sheep Tag AI Kilroy 2.0
+makes a board with `CreateLeaderboardBJ` on every rescue and destroys none. Each board is its own heap block, so the
+pointer a JASS light handle holds never moves; the list of pointers starts at `LEADERBOARD_CHUNK` and doubles
+(`G_EnsureLeaderboards`). A board's `id` is its index in that list: the save id, the `PlayerSetLeaderboard` target
+and what `G_LeaderboardIndex` checks a pointer against. `DestroyLeaderboard` keeps the block and marks it
+free, and `CreateLeaderboard` reuses the first free block before growing. `G_ClearLeaderboardRegistry` frees every
+block on map replacement, shutdown and load.
+
+`PlayerSetLeaderboard` stores one leaderboard registry index per Warcraft player. A board is visible to a client only when that player is assigned the board and its per-client `LeaderboardDisplay(lb, true)` visibility bit is set. Global calls affect all client slots; calls in `GetLocalPlayer()` context affect only that player. Switching assignments does not destroy either board. Blizzard.j's `CreateLeaderboardBJ` is `CreateLeaderboard`,
+`LeaderboardSetLabel`, `PlayerSetLeaderboard` for every player in the force, then `LeaderboardDisplay(lb, true)`, so
+a map that calls it again shows each of those players the newest board and leaves the older ones hidden and alive.
 
 ## Implemented Native Surface
 
@@ -36,7 +46,7 @@ When a board has a title but no items, the title remains visible and the empty l
 
 ## Save/Load And Reconnect
 
-Save format version 24 persists the fixed leaderboard registry, all item/style/color state, player assignments, and JASS `leaderboard` handle identity through stable registry indexes. Layout payloads are transient; load marks connected clients dirty so the board is republished on the next server frame. `ClientBegin` also publishes the assigned board for a joining/reconnecting client.
+Save format version 162 persists the leaderboard registry as a count and that many boards (`F_LEADERBOARD_REGISTRY`), all item/style/color state, player assignments, and JASS `leaderboard` handle identity through stable registry indexes. Layout payloads are transient; load marks connected clients dirty so the board is republished on the next server frame. `ClientBegin` also publishes the assigned board for a joining/reconnecting client.
 
 ## Known Limits
 
@@ -48,7 +58,7 @@ These limits do not block the counted-objective path where a campaign script cre
 
 ## Regression Coverage
 
-Tests cover creation, labels, item insertion/update, stable sorting/player lookup, assignment/display state, and save/load restoration of handle alias identity and item/color state.
+Tests cover creation, labels, item insertion/update, stable sorting/player lookup, assignment/display state, and save/load restoration of handle alias identity and item/color state. `wc3_custom_maps.leaderboards_have_no_count_limit` makes 40 boards the Sheep Tag way and reuses a destroyed slot; `wc3_save.leaderboard_registry_round_trips_any_number_of_boards` saves 40 with a destroyed one among them, and `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` rejects a player set to a board the save does not hold.
 
 ## Compact HUD Placement
 
