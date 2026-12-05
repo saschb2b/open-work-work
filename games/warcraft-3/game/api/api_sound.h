@@ -255,12 +255,12 @@ uint32_t ResumeMusic(jass_t *j) {
 }
 uint32_t SetSoundDuration(jass_t *j) {
     gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
-    soundHandle->duration = jass_checkinteger(j, 2);
+    if (soundHandle) soundHandle->duration = jass_checkinteger(j, 2);
     return 0;
 }
 uint32_t GetSoundDuration(jass_t *j) {
     gsound_t *soundHandle = jass_checkhandle(j, 1, "sound");
-    return jass_pushinteger(j, soundHandle->duration);
+    return jass_pushinteger(j, soundHandle ? soundHandle->duration : 0);
 }
 uint32_t GetSoundFileDuration(jass_t *j) {
     return jass_pushinteger(j, G_SoundFileDuration(jass_checkstring(j, 1)));

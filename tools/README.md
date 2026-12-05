@@ -272,6 +272,20 @@ lists or the map's palette would not offer, and the next creation number; `-v` d
 each rule. Placements a map's maker edited break rules by design, so it exits 1 only when the map or a table cannot be
 read. See [the editor's placement](../docs/editor.md#m3-placement-begun).
 
+`-shadows` bakes a map's `war3map.shd` as World Editor 1.29.2 bakes it, with the editor's own code
+(`games/warcraft-3/common/w3_shadow.c`), from the map's terrain and doodads and the `-data` archives' tables, cliff and
+doodad models and sun (`UI\MiscData.txt`), and prints how many cells are shadowed in both, only in the map and only in
+the bake; `-save` writes the baked cells to a file. It exits 0 only when every cell matches. See
+[the editor's shadows](../docs/editor.md#shadows).
+
+`-minimap` rebuilds a map's `war3mapMap.blp` and `war3map.mmp` as World Editor 1.29.2 builds them, with the editor's
+own code (`games/warcraft-3/common/w3_minimap.c` and `w3_blp.c`), from the map's terrain, doodads and units and the
+`-data` archives' tables and textures. It prints how far the rebuilt picture is from the map's: the average
+difference per colour band, the share of bands within 16, and the pixels only one of them shows. It then compares the
+icons record by record. `-save` writes the rebuilt picture as a `.blp`, or, when it names a `.w3m` or `.w3x`, the map
+with both files rebuilt, as the editor saves a changed one; `-v` lists the icons that differ. It exits 0
+only when every icon matches. See [the editor's minimap](../docs/editor.md#minimap).
+
 Syntax:
 
 ```bash
@@ -280,6 +294,8 @@ build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3
 build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -tileset "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.shd>"]
+build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -295,6 +311,10 @@ build/bin/maptool -tileset "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "dat
     -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -doodads "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -v
+build/bin/maptool -shadows "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3x.mpq"
+build/bin/maptool -minimap "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3x.mpq" -save EchoIsles.blp -v
 ```
 
 ## `toolbox`

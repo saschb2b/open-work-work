@@ -8,6 +8,20 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 - **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
   bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
+- **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
+  mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
+  `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
+  Saves from earlier versions don't load.
+- **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
+  the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
+  slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
+  come from the game's own strings, so they follow its language.
+- **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
+  for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
+  (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
+- **Map previews fill their frame.** The bars above and below a wide map's preview are black, as in Warcraft III
+  1.29.2, instead of showing the panel through them, and on Custom Game the preview sits where 1.29.2 puts it. The
+  LAN screens, the loading screen and the minimap in game show the black bars too.
 - **Custom Game has its Advanced Options button.** Under the map description, between the panel's arrow ornaments,
   as in 1.29.2; it shows the advanced options (lock teams, teams together, shared unit control, random races and
   hero, observers, visibility) in place of the map information, and Map Info brings that back. The options cannot be
@@ -74,6 +88,15 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   click the map to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats
   on water, blocks the pathing under it, and Undo takes it back. Placed objects show as markers and move and delete
   like any other.
+- **The map editor keeps a map's ground shadows up to date.** Where you raise or lower the ground, build a cliff, or
+  place, move or delete a rock or another doodad that casts a shadow, the editor bakes the shadows on the ground
+  again, the way World Editor 1.29.2 does, from the cliffs' and doodads' own models and the sun in your Warcraft III
+  files. A map you only open and save keeps its shadows exactly, and Undo puts the old ones back.
+- **The map editor saves a changed map with a new minimap.** When you change the terrain or move, place or delete
+  doodads and units, saving draws the map's preview again the way World Editor 1.29.2 does: the ground, cliffs,
+  water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
+  neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
+  A map you only open and save keeps its old preview exactly.
 
 ## 0.2.0 (2026-12-02)
 

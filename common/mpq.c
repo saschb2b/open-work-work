@@ -46,6 +46,8 @@
 #define MPQ_FILE_SINGLE_UNIT 0x01000000
 #define MPQ_COMPRESSION_ZLIB 0x02
 #define MPQ_FILE_EXISTS 0x80000000u
+#define MPQ_STRONG_SIGNATURE_SIZE 260 // bytes; 'NGIS' plus a 256-byte RSA block, the last bytes of a signed archive
+#define MPQ_STRONG_SIGNATURE_ID MAKEFOURCC('N', 'G', 'I', 'S') // strong signature tag, as it reads little-endian
 
 #define MPQ_COMP_HUFF         0x01 // mask bit; adaptive Huffman compression
 #define MPQ_COMP_PKWARE       0x08 // mask bit; PKWARE DCL compression
@@ -1469,6 +1471,29 @@ uint32_t SFileCountFiles(handle_t archive)
         count += (mpq->blocktable[i].dwFlags & MPQ_FILE_EXISTS) != 0;
     }
     return count;
+}
+
+/* Blizzard signs its archives with a strong signature: the 4 bytes 'NGIS' and a 2048-bit RSA block appended after the
+ * archive. Every Warcraft III map Blizzard shipped ends with one, 260 bytes from the end of the file (StormLib looks
+ * at the header's archive end, which is the same place in those maps; the end of the file also holds for protected
+ * maps, whose dwArchiveSize is junk). */
+bool SFileHasStrongSignature(handle_t archive)
+{
+    mpqArchive_t *mpq = (mpqArchive_t *)archive;
+    uint32_t end, id = 0;
+    bool found;
+
+    if (!mpq || mpq->write_mode)
+        return false;
+    /* TODO: verify the RSA block against Blizzard's public War3 map key (SHA-1 over the archive and its upper-case file
+     * name, as StormLib's SFileVerifyArchive does). Until then a footer alone counts, and a forged one passes. */
+    Sys_MutexLock(&mpq->lock);
+    end = MpqSourceSize(mpq);
+    found = end >= mpq->base_offset + MPQ_STRONG_SIGNATURE_SIZE &&
+            MpqSeek(mpq, end - mpq->base_offset - MPQ_STRONG_SIGNATURE_SIZE) &&
+            MpqRead(mpq, &id, sizeof(id)) == sizeof(id) && id == (uint32_t)MPQ_STRONG_SIGNATURE_ID;
+    Sys_MutexUnlock(&mpq->lock);
+    return found;
 }
 
 bool SFileCloseArchive(handle_t archive)

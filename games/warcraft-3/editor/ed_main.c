@@ -3,6 +3,7 @@
  * Nuklear input, then the map, its overlays and the editor's own window parts are drawn, Nuklear last.
  */
 #include "ed_local.h"
+#include "ed_minimap.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -220,6 +221,7 @@ static bool Ed_Init(cstring_t map) {
 static void Ed_Shutdown(void) {
     Ed_Close();
     Ed_FreeWorldEdit();
+    Ed_FreeMinimap();
     Ed_FreePathing();
     free(ed.maps);
     EdGL_Shutdown();

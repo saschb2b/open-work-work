@@ -89,7 +89,7 @@ w3Footprint_t *W3_ReadFootprint(uint8_t const *mem, size_t size) {
     return foot;
 }
 
-static war3mapVertex_t W3_Decode(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
+war3mapVertex_t W3_TerrainVertex(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
     war3mapVertex_t v;
     size_t const i = (size_t)y * w3e->width + x;
     W3E_DecodeVertex(w3e->version >= 12 ? (uint8_t const *)&w3e->verts12[i] : (uint8_t const *)&w3e->verts[i],
@@ -99,15 +99,15 @@ static war3mapVertex_t W3_Decode(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
 
 /* A vertex as the terrain draws it: on a ramp, cliffVariation marks the low end the renderer lifts half a layer
  * (W3E_RampMidpoint). The 1.29.2 maps measure water over that lifted ground. */
-static war3mapVertex_t W3_Vert(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
+war3mapVertex_t W3_GroundVertex(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
     static int32_t const dx[4] = { -1, 1, 0, 0 }, dy[4] = { 0, 0, -1, 1 };
-    war3mapVertex_t v = W3_Decode(w3e, x, y), n[4];
+    war3mapVertex_t v = W3_TerrainVertex(w3e, x, y), n[4];
     war3mapVertex_t const *side[4];
     if (!v.ramp) return v;
     FOR_LOOP(i, 4) {
         int32_t const nx = (int32_t)x + dx[i], ny = (int32_t)y + dy[i];
         bool const on = nx >= 0 && ny >= 0 && nx < (int32_t)w3e->width && ny < (int32_t)w3e->height;
-        side[i] = on ? (n[i] = W3_Decode(w3e, (uint32_t)nx, (uint32_t)ny), &n[i]) : NULL;
+        side[i] = on ? (n[i] = W3_TerrainVertex(w3e, (uint32_t)nx, (uint32_t)ny), &n[i]) : NULL;
     }
     v.cliffVariation = W3E_RampMidpoint(&v, side);
     return v;
@@ -129,12 +129,12 @@ static bool W3_Deep(w3Pathing_t const *in, war3mapVertex_t const *v) {
 static uint8_t W3_Cell(w3Pathing_t const *in, uint32_t cell, uint32_t *odd) {
     uint32_t const pw = (in->w3e->width - 1) * W3_PATH_SCALE, cx = cell % pw, cy = cell / pw;
     uint32_t const tx = cx / W3_PATH_SCALE, ty = cy / W3_PATH_SCALE;
-    war3mapVertex_t const n = W3_Vert(in->w3e, (cx + W3_PATH_SCALE / 2) / W3_PATH_SCALE,
+    war3mapVertex_t const n = W3_GroundVertex(in->w3e, (cx + W3_PATH_SCALE / 2) / W3_PATH_SCALE,
                                       (cy + W3_PATH_SCALE / 2) / W3_PATH_SCALE);
     war3mapVertex_t c[4];
     bool wet = true, deep = false, level = true, ramp = true;
     FOR_LOOP(i, 4) {
-        c[i] = W3_Vert(in->w3e, tx + (i & 1), ty + (i >> 1));
+        c[i] = W3_GroundVertex(in->w3e, tx + (i & 1), ty + (i >> 1));
         wet &= W3_Wet(in, &c[i]), deep |= W3_Deep(in, &c[i]);
         level &= c[i].level == c[0].level, ramp &= c[i].ramp != 0;
     }
@@ -295,8 +295,7 @@ void W3_FreePathTables(w3PathTables_t *t) {
     t->feet = NULL, ARRAY_COUNT(t->feet) = 0;
 }
 
-/* A pathing texture by the name a table gives, read once. */
-static w3Footprint_t const *W3_Foot(w3PathTables_t *t, cstring_t name) {
+w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name) {
     void *buf;
     FOR_EACH_ARRAY(w3PathFoot_t, f, t->feet) if (!strcasecmp(f->name, name)) return f->foot;
     w3PathFoot_t *grown = realloc(t->feet, (ARRAY_COUNT(t->feet) + 1) * sizeof(*grown));
@@ -316,7 +315,7 @@ static w3Footprint_t const *W3_Foot(w3PathTables_t *t, cstring_t name) {
 static w3Footprint_t const *W3_RowTexture(w3PathTables_t *t, w3StampRow_t const *row) {
     bool const none = !row || !row->pathTex || !*row->pathTex || !strcmp(row->pathTex, "_") ||
                       !strcasecmp(row->pathTex, "none");
-    return none ? NULL : W3_Foot(t, row->pathTex);
+    return none ? NULL : W3_PathFoot(t, row->pathTex);
 }
 
 w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id) {

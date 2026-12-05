@@ -149,6 +149,17 @@ bool W3Map_RoundTrips(w3MapFile_t *file) {
     return false;
 }
 
+bool W3Map_Changed(w3MapFile_t const *file) {
+    uint8_t *out;
+    uint32_t size;
+    char err[160];
+    if (!file->data) return false;
+    if (!W3Map_EncodeFile(file, &out, &size, err, sizeof(err))) return true;
+    bool const same = size == ARRAY_COUNT(file->bytes) && !memcmp(out, file->bytes, size);
+    free(out);
+    return !same;
+}
+
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) {
     handle_t archive;
     bool ok = true;
