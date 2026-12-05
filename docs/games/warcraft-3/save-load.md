@@ -69,7 +69,7 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 163 (browser 23) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
+Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
 on in the client record only. `wc3_save.lobby_handicap_and_ai_difficulty_round_trip` covers both.
@@ -1366,6 +1366,16 @@ when a crippled melee player's reveal countdown runs out
 ([Melee Cripple Reveal](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#melee-cripple-reveal)).
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
+
+Native version 163 and browser version 23 save each multiboard's cells as a count and that many cells, the shape of
+the leaderboard registry below. Cells used to be inline (24 x 12); each board now owns one block of exactly
+`rows * cols` (`ARRAY(struct gmultiboardcell_s, cells)`). In `multiboard_fields`, the `F_MULTIBOARD_CELLS` record
+follows `rows` and `cols`: the writer puts the count and the cells; the reader checks the count against the saved
+`rows * cols` (and that an unused slot has no size), frees the cells the reloaded map's `main()` made and sizes the
+board with `G_ResizeMultiboard` before reading its cells. `MAX_MULTIBOARD_CELLS` bounds both a board and a corrupt
+count. Regressions: `wc3_save.large_multiboard_round_trips` (29 x 31 cells, an item view into the last cell),
+`wc3_save.multiboard_unused_slot_with_a_size_is_rejected`. See
+[Multiboard And TextTag](multiboard-and-texttag.md#size-and-storage).
 
 Native version 162 and browser version 22 save the leaderboards as a count and that many boards. The registry was a
 fixed array of 32 in `level_locals_t`; it is now a growing list of heap boards (`level.leaderboards`, see

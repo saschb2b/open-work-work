@@ -10,6 +10,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
   1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
   points. LAN games need this version on every machine.
+- **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
+  files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
+  hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
+- **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
+  fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.

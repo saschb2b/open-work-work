@@ -887,6 +887,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     G_FowShutdown();
     G_BlightShutdown();
