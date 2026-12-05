@@ -15,6 +15,7 @@
 #include "shared/test.h"
 
 bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai);
+uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
 
@@ -92,4 +93,25 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     T_EQ(sv.state, ss_game);
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
+/* Launch-objects is Launch-direct with object data the editor's Object Editor writes and two units the Unit palette
+ * places (maptool -objects -obj -new -place -save at fixture time with the editor data's metadata,
+ * docs/editor.md#object-editor): with the map's own placements loaded, the Footman has the hit points the map gives
+ * it and the custom Footman h000 its own. */
+TEST(process_map_launch, objects_map_plays_its_custom_units) {
+    cstring_t map = "Maps/Launch-objects.w3m";
+    float health = 0, max = 0;
+
+    T_ASSERT(!svs.lobby.active);
+    Cvar_Set("wc3_load_units_from_map_data", "1");
+    SV_Map(map);
+    Cvar_Set("wc3_load_units_from_map_data", "0");
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    T_EQ(G_TestUnits(MAKEFOURCC('h', 'f', 'o', 'o'), &health, &max), 1u);
+    T_ASSERT(max == 777 && health == 777);
+    T_EQ(G_TestUnits(MAKEFOURCC('h', '0', '0', '0'), &health, &max), 1u);
+    T_ASSERT(max == 555 && health == 555);
 }

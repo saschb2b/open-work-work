@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X3;Y11;D0
+B;X6;Y12;D0
 C;Y1;X1;K"unitID"
 C;Y1;X2;K"isbldg"
 C;Y1;X3;K"tilesets"
@@ -33,4 +33,19 @@ C;Y10;X3;K"*"
 C;Y11;X1;K"nXne"
 C;Y11;X2;K0
 C;Y11;X3;K"*"
+C;Y1;X4;K"HP"
+C;Y1;X5;K"defType"
+C;Y1;X6;K"preventPlace"
+C;Y2;X4;K425
+C;Y2;X5;K"small"
+C;Y3;X4;K1450
+C;Y3;X5;K"fort"
+C;Y3;X6;K"unbuildable"
+C;Y4;X4;K115
+C;Y4;X5;K"hero"
+C;Y12;X1;K"hfoo"
+C;Y12;X2;K0
+C;Y12;X3;K"*"
+C;Y12;X4;K420
+C;Y12;X5;K"large"
 E

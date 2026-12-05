@@ -1,6 +1,6 @@
 /*
  * ed_ui.c - World Editor's window parts as its own data describes them (ed_we.c): the menu bar (File, Edit, View,
- * Layer, Scenario, Advanced), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
+ * Layer, Scenario, Advanced, Module), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
  * the Open, Save As and save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and
  * test-play.
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
@@ -8,7 +8,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_props.h"
-#include "ed_unit.h"
+#include "ed_object.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -83,7 +83,14 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
 };
 
-#define ED_MENUS 6 // File, Edit, View, Layer, Scenario, Advanced: World Editor's order, as far as the editor has them
+/* World Editor's Module menu, as far as the editor has its modules. TODO: World Editor 1.29.2's key for the Object
+ * Editor is in its own accelerator table; F6 is the editor's, not compared. */
+static edItem_t const ed_module_items[] = {
+    { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
+};
+
+#define ED_MENUS 7 // File, Edit, View, Layer, Scenario, Advanced, Module: World Editor's order, as far as the editor has
+                   // them
 static struct {
     edString_t title;
     edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
@@ -95,6 +102,7 @@ static struct {
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
+    { S_MENU_MODULE, ed_module_items, sizeof(ed_module_items) / sizeof(*ed_module_items) },
 };
 
 /* World Editor's toolbar as far as the shell has its actions, in its order and groups. */
@@ -122,6 +130,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
     [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
     [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
+    [CMD_OBJECTS] = { [LAYER_DOODADS] = S_MENU_OBJECTEDITOR }, /* TODO: nor for this one */
     [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
@@ -260,6 +269,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
+    if (Ed_ObjShortcut(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
@@ -673,10 +683,12 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_ObjFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
+    else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }

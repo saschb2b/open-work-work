@@ -134,3 +134,13 @@ RandomUnitModel=Objects\Test\RandomObject.mdl
 MedianRadius=0
 BlurRadius=0
 NoisePercent=0
+
+// The Object Editor's categories (ed_object.c): the keys the fixture metadata names, and one no field uses.
+[ObjectEditorCategories]
+art=WESTRING_OE_CAT_ART
+combat=WESTRING_OE_CAT_COMBAT
+editor=WESTRING_OE_CAT_EDITOR
+path=WESTRING_OE_CAT_PATHING
+sound=WESTRING_OE_CAT_SOUND
+stats=WESTRING_OE_CAT_STATS
+text=WESTRING_OE_CAT_TEXT

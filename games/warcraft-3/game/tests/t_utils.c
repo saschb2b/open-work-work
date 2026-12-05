@@ -305,6 +305,18 @@ bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai)
     return true;
 }
 
+/* Engine-side map launch tests read the units a map placed: how many of a type are in play, and the hit points of the
+ * last of them. */
+uint32_t G_TestUnits(uint32_t class_id, float *health, float *max) {
+    uint32_t n = 0;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *e = &g_edicts[i];
+        if (!e->inuse || e->class_id != class_id) continue;
+        *health = e->health.value, *max = e->health.max_value, n++;
+    }
+    return n;
+}
+
 __attribute__((constructor)) static void register_test_reset(void) { Test_SetBeforeEach(reset_test_state); }
 
 

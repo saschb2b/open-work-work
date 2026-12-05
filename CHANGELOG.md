@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor has World Editor's Object Editor.** Module > Object Editor (F6) opens the Units, Items,
+  Destructables and Doodads tabs with every field World Editor's data lists, by its World Editor name: change or
+  reset a field, make, copy and delete custom objects, each undoable; a custom unit made there plays in the game.
 - **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
   files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
   hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.

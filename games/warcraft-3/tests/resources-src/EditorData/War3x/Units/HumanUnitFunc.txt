@@ -1,5 +1,6 @@
 // Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's icons (The Frozen Throne).
 [hXft]
+Buttonpos=1,2
 Art=ReplaceableTextures\CommandButtons\BTNTesthXft-X.blp
 [hXbl]
 Art=ReplaceableTextures\CommandButtons\BTNTesthXbl-X.blp

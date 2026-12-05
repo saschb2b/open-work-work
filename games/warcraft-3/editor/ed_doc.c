@@ -5,6 +5,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_props.h"
+#include "ed_object.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
 #include "ed_models.h"
@@ -36,10 +37,11 @@ static void *Ed_Decoded(cstring_t name) {
 
 /* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
  * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
- * its files, and any edit the pathing cells it rebuilt. */
+ * its files, the Object Editor its object file and war3map.wts, and any edit the pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
+    else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
@@ -56,7 +58,8 @@ void Ed_Close(void) {
     Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
-    ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL;
+    ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edo.copied = 0;
+    Ed_ObjList();
 }
 
 /* Open a map by its game path. The map in the editor stays until the new one has been read: a map that does not open
@@ -100,8 +103,9 @@ bool Ed_Open(cstring_t path) {
     Ed_TerrainOpen();
     Ed_PaletteOpen();
     Ed_DoodadOpen();
-    Ed_UnitOpen();
     doc->open = true;
+    Ed_UnitOpen();
+    Ed_ObjList();
     ed.sel.index = -1;
     ed.re->RegisterMap(path);
     Ed_ResetCamera();
@@ -211,11 +215,12 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
 }
 
 /* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain,
- * tileset or Map Properties edit leaves the selection as it is. A delete takes its record out forward, a placement
- * back; false when a record could not be put in. */
+ * tileset, Map Properties or Object Editor edit leaves the selection as it is. A delete takes its record out forward,
+ * a placement back; false when a record could not be put in. */
 static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
+    if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;

@@ -34,10 +34,7 @@ static uint32_t tp_ed; /* the edition of the running mouse test */
 static cstring_t TP_T(cstring_t text) {
     static char out[TP_TEXTS][ED_MAX_STRING];
     static uint32_t next;
-    char *s = out[next++ % TP_TEXTS], *at = s;
-    snprintf(s, ED_MAX_STRING, "%s", text);
-    while ((at = strchr(at, '#'))) *at = tp_editions[tp_ed].tag;
-    return s;
+    return TE_Tagged(text, tp_editions[tp_ed].tag, out[next++ % TP_TEXTS], ED_MAX_STRING);
 }
 
 static wtsFile_t const *TP_Wts(void) {
