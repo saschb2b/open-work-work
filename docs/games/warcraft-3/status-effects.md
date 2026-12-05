@@ -75,6 +75,34 @@ movement arithmetic, avoiding double application during the migration.
 
 The serialized modifier descriptors advance save format 80 to 81.
 
+## Held item and ability modifiers (save v166)
+
+A bonus that belongs to something the unit holds, not to a buff, is a passive modifier: an entry in
+`unitState_t.passive` (`unitPassiveModifier_t`: the alias rawcode that added it plus a `wc3_status_modifier_t`).
+`unit_status_modifier_total` folds those entries into the same channel totals as the status slots, with the same
+policies, so a strongest-only family competes across items and buffs alike.
+
+| Ability (code) | Stock rows | Channel | Policy | Consumer |
+| --- | --- | --- | --- | --- |
+| Item Attack Speed Bonus (`AIas`) | `AIsx` Gloves of Haste 0.15, `AIs2` 0.2 | `ATTACK_SPEED_PERCENT` | add: copies add up | `attack_speed_divisor` in `s_attack.c` |
+| Item Move Speed Bonus (`AIms`) | `AIms` Boots of Speed 60 | `MOVE_SPEED_FLAT` | strongest per code | `unit_effective_speed` in `s_move.c`, added to the base before percentages |
+| Item Life Steal (`AIva`) | `AIva` Mask of Death 0.5, `SCva` | `LIFE_STEAL_PERCENT` | strongest whose `targs` allow the target | `S_ItemLifeSteal` after a landed hit, melee or ranged, times the damage really dealt |
+
+- `BZ_ITEM_PASSIVE_PROC` in `skills/s_item_stats.c` makes each procedure: DataA of the actual alias is the value,
+  `G_AbilityCode(alias)` the family, so a map's custom Boots (`A0xx`, code `AIms`) compete with stock Boots.
+- `A_ITEM_ADD`/`A_ENABLE` add an entry (`unit_addpassivemodifier`); `A_ITEM_REMOVE`/`A_DISABLE` take back one equal
+  entry (`unit_removepassivemodifier`). Drop, sell, give and `UnitRemoveAbility` therefore remove the bonus. Death does
+  not: a revived Hero keeps its items and their bonuses.
+- `MAX_UNIT_PASSIVE_MODIFIERS` is 24. A unit past it logs `unit_addpassivemodifier: ... gives nothing`.
+- A new held bonus (Item Sight Range Bonus `AIsi` next) adds a channel after `WC3_STATUS_MOD_LIFE_STEAL_PERCENT`,
+  moves the last-member checks in `modifier_valid` and `unit_status_modifier_total` (`m_unit.c`) to it, and adds one
+  `BZ_ITEM_PASSIVE_PROC` line, a registry row and a consumer that reads the channel total.
+- Not modelled: retail's rule that only one orb effect applies does not cover Mask of Death against other orbs.
+
+Tests: `retail_item_effect.gloves_of_haste_*`, `boots_of_speed_*`, `mask_of_death_*` and `held_speed_bonuses_*` in
+`tests/t_retail_item_effect_regression.c` (stock rows from `ability_audit -raw` plus non-stock `A0xx` aliases), and
+`wc3_save.held_item_passive_modifiers_round_trip`.
+
 ## Owned authored modifier migration
 
 Cripple, Bloodlust, Slow Poison, Inner Fire, and Faerie Fire populate the

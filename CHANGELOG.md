@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
+  carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
+  damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
+  way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
