@@ -651,7 +651,8 @@ static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
     return true;
 }
 
-/* Snapshot version 12 stores per-player values; a version 11 snapshot has no such encoding and must be rejected. */
+/* Snapshot version 12 stores per-player values and 13 the return-bug handle table; a version 11 snapshot has neither
+ * and a version 12 snapshot no table, so both are rejected. */
 TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     static memorySnapshot_t m;
     uint32_t version;
@@ -665,12 +666,13 @@ TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     m.size = m.offset = 0;
     T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
     memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 12);
+    T_EQ(version, 13);
     T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    version = 11;
-    memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
-    m.offset = 0;
-    T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
+    for (version = 11; version <= 12; version++) {
+        memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
+        m.offset = 0;
+        T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
+    }
 }
 
 /* An accepted limit: a native that changes one shared object, given a per-player argument, runs once per player and
