@@ -548,6 +548,7 @@ void M_Refresh(uint32_t time) {
     screen = UI_GetCurrentScreen();
     if (screen && screen->draw)
         screen->draw();
+    UI_DrawPillarbox();
 }
 
 /* SDL text events bypass KeyEvent; apply the same ownership/transition gate before editing. */

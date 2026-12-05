@@ -29,10 +29,12 @@ static struct { PATHSTR map; texture_t const *image, *icons[3]; mmp_t *mmp; } pr
 static texture_t const *minimap_special[WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING + 1];
 static stbIniCache_t minimap_theme, minimap_map_skin;
 
+/* war3map.mmp icon kinds 0/1/2. The MiniMapIcon folder (War3.mpq, so RoC too) holds one texture per kind; the start
+ * location is the white X retail 1.29.2 tints with the MMP colour. Circle of Power stood in for it before. */
 static cstring_t const preview_art[] = {
-    "UI\\Minimap\\minimap-gold.blp",
-    "UI\\Minimap\\minimap-neutralbuilding.blp",
-    "UI\\Minimap\\MinimapIconCircleOfPower.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconGold.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconNeutralBuilding.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconStartLoc.blp",
 };
 #define BZ_MMP_CANVAS 256.0f // pixels; World Editor MMP coordinates use this square; projects preview markers
 #define BZ_MMP_ICON_SIZE 16.0f // pixels; native minimap marker footprint in the 256-pixel preview
