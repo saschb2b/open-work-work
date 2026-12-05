@@ -1,6 +1,7 @@
 #ifndef W3_PATHING_H
 #define W3_PATHING_H
 
+#include "common/common.h"
 #include "games/warcraft-3/common/w3_mapfiles.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "common/stb_slk.h"
@@ -63,6 +64,11 @@ typedef struct {
     ARRAY(w3PathFoot_t, feet);
 } w3PathTables_t;
 
+/* A vertex of war3map.w3e as its version stores it. */
+war3mapVertex_t W3_TerrainVertex(w3eFile_t const *w3e, uint32_t x, uint32_t y);
+/* A vertex as the terrain draws it: on a ramp's low end (W3E_RampMidpoint) cliffVariation is set, as the renderer
+ * lifts that end half a layer. Pathing measures water and the shadows their heights over it. */
+war3mapVertex_t W3_GroundVertex(w3eFile_t const *w3e, uint32_t x, uint32_t y);
 /* A ground tile's flags from its TerrainArt\Terrain.slk walkable, flyable and buildable. */
 uint8_t W3_TilePathing(bool walkable, bool flyable, bool buildable);
 /* Read TerrainArt\Terrain.slk, TerrainArt\Water.slk, Doodads\Doodads.slk and Units\DestructableData.slk; false, each
