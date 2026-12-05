@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
+  the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
+  Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see
+  Undead and Night Elf bases. Saves from earlier versions don't load.
 - **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
   could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
   same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
