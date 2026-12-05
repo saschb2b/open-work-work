@@ -14,6 +14,7 @@
 #include "ed_doodad.h"
 #include "ed_props.h"
 #include "ed_unit.h"
+#include "ed_models.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -429,6 +430,7 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
         fprintf(stderr, "editor: UI\\WorldEditData.txt has no SelectedButtonOverlay A,R,G,B in [WorldEditColors]\n");
     ed.picked = nk_rgba((int)argb[1], (int)argb[2], (int)argb[3], (int)argb[0]);
     if (ok) Ed_LoadTerrainData(&ini, strings), Ed_LoadCategories(&ini, strings);
+    Ed_LoadModels(ok ? &ini : NULL);
     Ed_LoadUnits(strings, ok ? &ini : NULL);
     Ed_LoadTilesets(ok ? text : NULL, strings);
     Stb_IniCacheFree(&ini);
@@ -559,7 +561,7 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    Ed_FreeObjects(), Ed_FreeUnits();
+    Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels();
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }

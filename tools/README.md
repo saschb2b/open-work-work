@@ -297,6 +297,13 @@ icons record by record. `-save` writes the rebuilt picture as a `.blp`, or, when
 with both files rebuilt, as the editor saves a changed one; `-v` lists the icons that differ. It exits 0
 only when every icon matches. See [the editor's minimap](../docs/editor.md#minimap).
 
+`-models` resolves every placement of a map's `war3map.doo` and `war3mapUnits.doo` to the model the editor's viewport
+draws for it (`games/warcraft-3/common/w3_models.c`), through the map's own object data, in the map's archive and the
+`-data` archives, and counts per layer those whose own model exists (apart, the custom objects'), whose model is
+missing, the start locations, the random units and buildings, the ids no table lists, and the types (id and
+variation) the editor keeps a model for; `-v` names each missing model and unlisted id. It exits 1 only when the map
+or a table cannot be read. See [the editor's models](../docs/editor.md#models-in-the-viewport).
+
 `-props` checks a map's `war3map.w3i` as World Editor 1.29.2 writes it (`games/warcraft-3/common/w3_props.c`): whether
 the playable area and camera bounds follow the camera margins, and how many of its ten texts are `war3map.wts`
 references, literal, empty or unresolved. `-set FIELD=TEXT` (`name`, `players`, `desc`, `author`, `loadTitle`,
@@ -316,6 +323,7 @@ build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>
 build/bin/maptool -units "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.shd>"]
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
+build/bin/maptool -models "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
@@ -337,6 +345,8 @@ build/bin/maptool -shadows "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "dat
     -data "data/Warcraft III/War3x.mpq"
 build/bin/maptool -minimap "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -save EchoIsles.blp -v
+build/bin/maptool -models "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows.w3x" \
+    -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m"
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m" -set "author=Me" -margins 4,4,4,4 -save LostTemple.w3m
 ```

@@ -72,6 +72,8 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 16=0
 
 [WorldEditMisc]
+RandomUnitScale=3.0
+RandomBuildingScale=6.0
 // A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
 StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.50,0.50
@@ -110,9 +112,15 @@ Size02=999999,WESTRING_MAPSIZE_LEGENDARY
 L=Dungeon
 N=Default
 
-// The start location's icon, not retail's.
+// World Editor's own models: The Frozen Throne's InvalidObject names a model the data lacks, so an id no
+// table lists is a marker
+// and the start location's icon, not retail's.
 [WorldEditArt]
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
+StartLocation=Objects\Test\StartLocation.mdl
+InvalidObject=Objects\Test\Gone.mdl
+InvalidModel=Objects\Test\InvalidModel.mdl
+RandomUnitModel=Objects\Test\RandomObject.mdl
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]
