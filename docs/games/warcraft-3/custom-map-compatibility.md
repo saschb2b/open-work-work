@@ -91,14 +91,53 @@ the test name gives, that recreates the construct without the map.
 | `CreateLeaderboard: leaderboard registry is full` 122x in 3000 frames (Sheep Tag AI Kilroy 2.0) | The map rebuilds its board with `CreateLeaderboardBJ` on every rescue and destroys none; the registry was a fixed array of 32 in `level_locals_t`. | Boards are heap blocks in a growing list (`level.leaderboards`, `G_EnsureLeaderboards`), so a handle never moves; `DestroyLeaderboard` frees the slot for the next board. Each player is shown the board last set for it, as `CreateLeaderboardBJ` (`PlayerSetLeaderboard`, then `LeaderboardDisplay`) does on retail. Save version 162. | `leaderboards_have_no_count_limit`, `wc3_save.leaderboard_registry_round_trips_any_number_of_boards`, `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` |
 | `CL_ParseFrame: invalid terrain-mask RLE 1920x1024` 10x in 900 client frames, no Blight shown (Gaias Retaliation 1.1e) | The map is 480x256 tiles (`war3map.w3e` has 481x257 corners), so its 32-unit Blight grid is 1920x1024 cells. The payloads were valid; the client capped grids at 1024x1024 cells and refused the header. Only a client run shows it: the audit runs `+dedicated 1`. | `TERRAIN_MASK_MAX_CELLS` is 2048x2048, which holds a 480x480-tile map, and `G_BlightInit` refuses a larger grid with the same limit. No other sweep map is over 1024x1024 (Troll and Elves is exactly 256x256 tiles). | `blight_grid_of_a_480_tile_map_reaches_the_client`, `net.terrain_mask_takes_grids_of_480_tile_maps` |
 | `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
+| New footmen stand at their barracks instead of walking to the rally point (Footmen Frenzy 9.0, 5.0, 5.4, Ultimate Footmen Frenzy) | The map's "Units Move to Rally Point" picks the player's buildings with `IsUnitType(u, UNIT_TYPE_TOWNHALL)` and orders new units to its rally. `IsUnitType` answered the classification types (`TOWNHALL`, `PEON`, `SAPPER`, `ANCIENT`, `GIANT`, `UNDEAD`, `MECHANICAL`, `SUMMONED`, `TAUREN`) only from `UnitAddType`, never from the unit's `type` list. | `G_UnitHasClassification` reads the `type` list (UnitBalance in TFT, UnitData in ROC) like `IsUnitIdType`, with `UnitAddType` and `UnitRemoveType` overriding it per unit. Save version 166 stores the removed set. | `is_unit_type_reads_the_unit_classification`, `wc3_save.removed_unit_classification_round_trips` |
+| Computer players never attack (Footmen Frenzy 9.0 AI, Footman Frenzy 5.0 AI, and the AI of any map without gold mines) | `common.ai` finds enemy bases and its own towns through `GetEnemyBase`/`GetTownUnitCount`, which the engine counted as units with a gold drop-off. FF's town is a barracks typed `TownHall` with no drop-off, so the AI found no enemy base and kept its army home. 1.29.2's data agrees with the classification: every race's hall is `TownHall` in `UnitBalance.slk`, the Necropolis and Tree of Life return no gold, and `common.ai` asks `TownHasHall` and `TownHasMine` separately. | `G_BotTown` counts living, finished units with the `TownHall` classification; gold-mine ownership still goes by the nearest drop-off. See [player AI](player-ai.md#towns-are-town-halls). | `wc3_bot.enemy_base_is_a_town_hall_without_resource_return` |
+| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
+| Line Tower Wars 7 1.1 (95): towers built from the Farm never fire, and creeps with their attack turned off attack and break the maze | Map edits to a unit's weapons (`uaen`, `ua1b`, `ua1g`, `ua1r`, `ua1c`, ...) were never applied: the weapons table was the one unit table without a map override, and `G_UnitWeapons` read the base unit's row. Target lists (`ua1g`, `ua2g`) arrive as text, like `targs1` in the SLK, but were mapped to the number. | `AddMapUnitWeaponsOverride` builds the weapons row like the other unit tables, and `G_UnitWeapons` reads it first; `ua1g`/`ua2g` go to the text and get the same mask as the SLK. The rows are rebuilt from the map, not saved. | `map_weapon_edits_give_and_take_attacks` |
+| No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
 the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
 nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
 [map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
-| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
-| No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 165. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
+
+## Object data the game skips
+
+A map's object-data files edit the game's tables. `G_SetMapUnitOverrides` and `G_SetMapAbilityOverrides`
+(`games/warcraft-3/game/g_metadata.c`) apply them through the `UnitsMetaData` field table and
+`ApplyMapObjectTypedField`, which drops an edit whose stored type (int, real, unreal or string in the file) does not
+fit the field. These edits are still lost, found by comparing 1.29.2's `*MetaData.slk` with the field table and
+checked against the W3U files of four Line Tower Wars maps:
+
+- **Units (`war3map.w3u`).** Every field has a table entry, but some edits are dropped:
+  - The splash target lists `ua1p`/`ua2p` are text in the file and go to a number. The stock column `splashTargs1`
+    has the same problem: it is read as a number (0), so splash falls back to the attack's own targets.
+  - `ubpx`/`ubpy` (button position) and `uspe` (special) are integers in the file and go to text fields; by their
+    metadata type `ulfi`, `ulfo`, `urqc` and `urev` would be dropped the same way.
+  - `udaa` (default active ability) is text and goes to a rawcode, and `uarm` (armor sound) is text and goes to a
+    number.
+  - The launch offsets `ulpx`/`ulpy`/`ulpz` go to UnitData's ROC columns, while TFT reads UnitWeapons' `launchX`
+    first, so on TFT the stock value wins.
+- **Items (`war3map.w3t`).** `iarm` (armor sound) is text and goes to a number. Texts go through `MapItemModString`.
+- **Destructables (`war3map.w3b`).** 27 of 52 fields have no entry: `bsuf`, `btsp`, `blit`, `bflo` (fatLOS),
+  `buch`, `bcpd`, `bclh` (cliff height), `bfxr` (fixed rotation), `bcpr`, `bfra`/`bfvi` (fog radius and
+  visibility), `bsmm`, `bmmr`/`bmmg`/`bmmb`, `bumm` (minimap colour), `bbut`/`bret`/`breg`/`brel` (build and repair
+  time, gold and lumber repair cost), `busr`, `bvcr`/`bvcg`/`bvcb` (tint), `bgse`/`bgsc` (selectable, selection
+  circle) and `bgpm` (portrait model).
+- **Doodads (`war3map.w3d`).** Only `dfil` (model) and `dvar` (variations) apply; the other 33 fields do not,
+  among them `dmas`/`dmis` (scale), `dvr1`/`dvg1`/`dvb1` (tint), `dptx` (pathing texture), `dwlk` (walkable) and
+  `dshd` (shadow).
+- **Abilities (`war3map.w3a`).** `alev`, `arlv`, `alsk`, `apri`, `atar`, `amcs`, `acas`, `adur`, `ahdu`, `acdn`,
+  `aare`, `aran`, the `UnitID` fields and numeric `DataA`-`DataI` apply. Not applied: `abuf` (buffs), `aeff`
+  (effects), `aher`, `aite`, `arac`, `achd`, text `Data` fields (order strings, unit lists), and all 50 profile
+  fields: names, tooltips, icons, art, missile and lightning art, hotkeys, button positions and requirements.
+- **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
+  `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
+  the editor-only `fnam`/`fnsf`.
+- **Upgrades (`war3map.w3q`).** Not read at all (`CM_ReadObjectData` in `common/world.c` has no `w3q` entry), so
+  every upgrade edit (effects, costs, levels, names, requirements) is lost.
 
 ## Open gaps
 
@@ -133,3 +172,32 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
   `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
   loader, and a check whether 1.29.2 reads text MDL at run time.
+
+## Genre checks
+
+A clean bounded run proves only that a map's script loads. Each genre below lists the maps checked, the steps a
+player goes through from the first minute to a finished game, and each step's status.
+
+### BattleShips
+
+Team naval arena: two empires (players 1 and 2, usually empty or computer slots) and up to ten captains. Each captain
+starts with a small ship, buys bigger ships at the shipyard and cannons at the shops, sails out and sinks enemy ships
+for bounty, and wins when the team destroys the enemy's main harbour.
+
+Maps checked, by epicwar map ID: BattleShips Allstars 2.90F (944), BattleShips PRO 1.187 (821), Battleships
+Crossfire 4.31 (75653), BattleShips X v27 (4887) and Battle Ships 5.0 (919). Every one arms its ships through
+Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lists most cannons' alias twice
+(`A002,A002`) and Allstars up to four times, which makes the cannon fire that many times.
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
+| Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
+| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Depends on the compat-linetowerwars fix: map weapon fields are ignored today |
+
+Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
+```
