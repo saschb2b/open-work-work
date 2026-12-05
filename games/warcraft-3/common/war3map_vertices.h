@@ -37,6 +37,20 @@ static inline void W3E_DecodeVertex(uint8_t const *data, uint32_t version, war3m
     vert->level = cliff_and_layer & 0x0fu;
 }
 
+/* A ramp's low end, which the terrain lifts half a layer to the midpoint between its layers: a ramp vertex between two
+ * ramp neighbours on different layers, itself on the lower one. side holds the neighbours left, right, below and above
+ * (x - 1, x + 1, y - 1, y + 1), NULL off the map. The renderer's cliff and ground bakes lift it, and World Editor's
+ * pathing reads its water depth from the lifted ground (w3_pathing.c). A high corner can also lie between differently
+ * layered ramp neighbours where two ramps meet (Human03); only the low one is lifted. */
+static inline bool W3E_RampMidpoint(war3mapVertex_t const *v, war3mapVertex_t const *const side[4]) {
+    FOR_LOOP(i, 2) {
+        war3mapVertex_t const *a = side[2 * i], *b = side[2 * i + 1];
+        if (v->ramp && a && b && a->ramp && b->ramp && a->level != b->level && v->level == MIN(a->level, b->level))
+            return true;
+    }
+    return false;
+}
+
 #define W3E_MAX_PALETTE_ENTRIES 256u // entries; bounds malformed W3E palette allocations to 1 KiB
 
 /* Reject short MPQ reads so callers never decode partially initialized fields. */

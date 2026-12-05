@@ -4,12 +4,15 @@
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
+    wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
+    wc3fixturegen.py <dir> pathtex         the PathTextures\\*.tga its doodads stamp, for the editor's War3.mpq
 
 A codec map is a folder of files named as in the archive (war3mapImported/Readme.txt is war3mapImported\\Readme.txt);
 games/warcraft-3/game.mk packs each into Maps/Codec/<name>.w3m or .w3x.
 """
 
 from pathlib import Path
+import math
 import struct
 import sys
 
@@ -272,11 +275,61 @@ def codec_files(m, name):
     return files
 
 
-def generate_codec(directory, name):
-    for path, data in codec_files(CODEC_MAPS[name], f"Codec fixture ({name})").items():
+def write_files(directory, files):
+    for path, data in files.items():
         target = directory.joinpath(*path.split("\\"))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
+
+
+def generate_codec(directory, name):
+    write_files(directory, codec_files(CODEC_MAPS[name], f"Codec fixture ({name})"))
+
+
+# The map editor's pathing map (games/warcraft-3/tests/test_editor_pathing.c): 9 by 9 vertices of tileset L, corner at
+# -512, -512, all at ground zero on layer 2. Column 0 is boundary and row 0 map edge; Lgrs covers x 1-4 of rows 1 and
+# 2; (3, 3) is blighted; (2, 6) is a layer up, a cliff; x and y 5-8 are under water PATHING_WATER high. Its war3map.wpm
+# holds 0x01, a value no rule builds, in every cell, so a test sees which cells an edit rebuilt.
+PATHING_SIDE = 9
+PATHING_WATER = 0x2000 + 4 * 124  # 60 over the ground with the fixture's ROC LSha -0.5 (deep), 28 with TFT's -0.75
+# Placed in this order, facing 270 degrees: a 4 by 4 wall, a bridge over the water, a destructable that is no bridge,
+# an id no table lists and a doodad whose pathTex is "_" (resources-src/EditorData/War3).
+PATHING_DOODADS = (("XTst", 0, -64), ("XBrg", 256, 256), ("XBar", -320, -320), ("Zzzz", 100, 100),
+                   ("XNon", -320, 128))
+
+
+def pathing_w3e():
+    data = b"W3E!" + pack("IcI", 11, b"L", 0) + pack("I", 2) + b"LdrtLgrs" + pack("I", 1) + b"CLdi"
+    data += pack("2I2f", PATHING_SIDE, PATHING_SIDE, -512, -512)
+    for y in range(PATHING_SIDE):
+        for x in range(PATHING_SIDE):
+            wet = x >= 5 and y >= 5
+            water = (PATHING_WATER if wet else 0x1E00) | (0x4000 if y == 0 and x else 0)
+            flags = (0x80 if x == 0 else 0) | (0x20 if (x, y) == (3, 3) else 0) | (0x40 if wet else 0)
+            ground = 1 if y in (1, 2) and 1 <= x <= 4 else 0
+            data += pack("2H3B", 0x2000, water, flags | ground, 0, 3 if (x, y) == (2, 6) else 2)
+    return data
+
+
+def pathing_doo():
+    data = b"W3do" + pack("3I", 7, 9, len(PATHING_DOODADS))
+    for n, (code, x, y) in enumerate(PATHING_DOODADS):
+        data += pack("2I3ff3f", fourcc(code), 0, x, y, 0, 1.5 * math.pi, 1, 1, 1) + pack("2B", 2, 100) + pack("I", n)
+    return data + pack("2I", 0, 0)
+
+
+def generate_pathing(directory):
+    cells = (PATHING_SIDE - 1) * 4
+    files = codec_files(CODEC_MAPS["RoC"], "Pathing fixture")
+    files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(), "war3map.shd": bytes(cells * cells),
+                  "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells)})
+    write_files(directory, files)
+
+
+# Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall.
+def generate_pathtex(directory):
+    tga = pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, 4, 4, 24, 0) + bytes((0, 0, 255)) * 16
+    write_files(directory, {"PathTextures\\XTst.tga": tga, "PathTextures\\XBrg.tga": tga})
 
 
 if __name__ == "__main__":
@@ -289,6 +342,10 @@ if __name__ == "__main__":
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
     elif kind.startswith("codec-") and kind[6:] in CODEC_MAPS:
         generate_codec(target, kind[6:])
+    elif kind == "pathing":
+        generate_pathing(target)
+    elif kind == "pathtex":
+        generate_pathtex(target)
     elif kind == "codec-list":
         print(" ".join(f"{name}.{m['ext']}" for name, m in CODEC_MAPS.items()))
     else:

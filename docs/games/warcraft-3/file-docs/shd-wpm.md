@@ -79,7 +79,7 @@ Replaces `war3mapPath.tga` in all modern WC3 versions.
 ```
 char[4]  file ID            "MP3W"
 int      version            0
-int      width              map_width  * 4
+int      width              map_width  * 4    (war3map.w3e width - 1, in tiles)
 int      height             map_height * 4
 ```
 
@@ -97,8 +97,8 @@ int      height             map_height * 4
 | 3 | `0x08` | No build |
 | 4 | `0x10` | Unused |
 | 5 | `0x20` | Blight |
-| 6 | `0x40` | No water |
-| 7 | `0x80` | Unknown |
+| 6 | `0x40` | Unswimmable: not water (dry ground and shore have it) |
+| 7 | `0x80` | Set by World Editor with every wall (cliffs, a footprint's red channel, the map edge); what the game reads it as is not known |
 
 ## Common flag values
 
@@ -108,6 +108,9 @@ int      height             map_height * 4
 | `0x08` | Shallow water |
 | `0x0A` | Deep water (no walk + no fly) |
 | `0x40` | Normal ground |
-| `0x48` | Water ramp / unbuildable ground / unbuildable doodad parts |
+| `0x48` | Shore (water at the cell's nearest corner, not under all four of its tile's) / unbuildable ground / unbuildable doodad parts |
 | `0xCA` | Cliff edge / solid doodad (no build + no walk) |
 | `0xCE` | Map boundary edges |
+
+How World Editor 1.29.2 builds every cell from the terrain, the doodads and the game's tables, and how close the map
+editor's rebuild comes on the retail maps: [the editor's pathing](../../../editor.md#pathing).

@@ -7,8 +7,13 @@
 #define HEIGHT_COR (TILE_SIZE * 2) // world units; W3E layerHeight - 2 correction; used as the cliff baseline offset
 #define DECODE_HEIGHT(x) (((x) - 0x2000) / 4) // raw W3E units; removes encoded bias and scales terrain height
 #define WC3_PATH_UNWALKABLE 0x02 // pathing flags; ground movement/building placement blocked
+#define WC3_PATH_UNFLYABLE 0x04 // pathing flags; air movement blocked: the map edge, a footprint's green
 #define WC3_PATH_UNBUILDABLE 0x08 // pathing flags; building placement blocked
 #define WC3_PATH_BLIGHTED 0x20 // pathing flags; authored/runtime Undead Blight; used by WC3 placement and terrain queries
+#define WC3_PATH_UNSWIMMABLE 0x40 // pathing flags; not water: World Editor clears it only on shallow and deep water
+/* TODO: what the game reads 0x80 as is not known. World Editor sets it with every wall it writes (cliff, map edge,
+ * a footprint's red, impassable water), never with deep water alone (w3_pathing.c). */
+#define WC3_PATH_SOLID 0x80 // pathing flags; set with every wall in war3map.wpm, never with water alone
 
 #ifdef WC3_DEBUG_BLIGHT
 #define BLIGHT_LOG(...) do { fprintf(stderr, "WC3_BLIGHT "); fprintf(stderr, __VA_ARGS__); } while (0)

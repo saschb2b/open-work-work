@@ -1,0 +1,12 @@
+ID;PWXL;N;E
+B;X3;Y3;D0
+C;Y1;X1;K"doodID"
+C;Y1;X2;K"file"
+C;Y1;X3;K"pathTex"
+C;Y2;X1;K"XTst"
+C;Y2;X2;K"Doodads\Test\Wall"
+C;Y2;X3;K"PathTextures\XTst.tga"
+C;Y3;X1;K"XNon"
+C;Y3;X2;K"Doodads\Test\Flower"
+C;Y3;X3;K"_"
+E

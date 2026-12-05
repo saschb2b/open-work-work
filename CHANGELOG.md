@@ -31,8 +31,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **The map editor raises and lowers the ground.** World Editor's terrain palette is in the editor, its brushes,
   shapes, sizes and icons read from your Warcraft III files: Raise, Lower, Plateau, Noise and Smooth paint the map's
   heights while the mouse button is held, and the terrain redraws as you paint. A stroke is one step of undo, doodads
-  and units move up and down with the ground under them, and a saved map keeps the new heights. Pathing and the
-  minimap are not recomputed yet.
+  and units move up and down with the ground under them, and a saved map keeps the new heights. The minimap is not
+  recomputed yet.
+- **The map editor keeps a map's pathing up to date.** Where you raise or lower the ground, move a doodad or delete
+  one, the editor rebuilds the map's pathing (where units walk, build and swim) the way World Editor 1.29.2 does,
+  from the terrain, the doodads and your Warcraft III files' tables. Undo puts the old pathing back, and the pathing
+  view shows the change. Doodads changed in a map's own object data still block what the standard ones block.
 
 ## 0.2.0 (2026-12-02)
 

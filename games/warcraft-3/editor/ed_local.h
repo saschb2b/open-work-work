@@ -9,6 +9,7 @@
  *   ed_doc.c     open, save, save as, the history of edits (move, delete, terrain) with undo and redo
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
  *   ed_terrain.c the height brushes on war3map.w3e, a stroke as one edit, the brush under the pointer
+ *   ed_path.c    war3map.wpm follows the edits: the cells an edit touches rebuilt from the game's tables
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
@@ -18,6 +19,7 @@
 
 #include "client/editor.h"
 #include "games/warcraft-3/common/w3_mapdoc.h"
+#include "games/warcraft-3/common/w3_pathing.h"
 #include "ed_nuklear.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
@@ -160,6 +162,15 @@ typedef struct {
     ARRAY(edLift_t, lifts);
 } edTerrainCmd_t;
 
+/* The war3map.wpm cells an edit rebuilt (ed_path.c): every rectangle's cells before, then every one's after. A doodad's
+ * move rebuilds where it stood and where it stands, a delete where it stood, a terrain stroke around its vertices. The
+ * command owns the cells. */
+typedef struct {
+    w3CellRect_t at[2];
+    uint32_t count;
+    uint8_t *cells;
+} edPathCmd_t;
+
 /* One edit on the document. A delete holds its record while the record is out of the file (done); undone, the
  * record is back in the file and the copy here is stale. */
 typedef struct {
@@ -168,6 +179,7 @@ typedef struct {
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
     union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; } rec; /* CMD_DELETE, CMD_TERRAIN */
+    edPathCmd_t path;
 } edCmd_t;
 
 /* The open map. orig is the archive as last read or written: a save with no file changed writes it back as it was. */
@@ -178,8 +190,10 @@ typedef struct {
     PATHSTR disk;            /* where Save writes; empty for a map inside an archive (Save asks for a name) */
     void *place[LAYER_COUNT]; /* dooFile_t, unitsFile_t for the placement layers */
     w3eFile_t *w3e;
-    wpmFile_t const *wpm;
+    wpmFile_t *wpm;
     w3rFile_t const *w3r;
+    w3Pathing_t pathing;     /* what war3map.wpm is rebuilt from (ed_path.c); repath: it follows the edits */
+    bool repath;
     bool open;
     uint32_t unnamed;        /* archive files no name reaches: a repacked save would lose them */
     edCmd_t history[ED_MAX_HISTORY];
@@ -281,6 +295,16 @@ void Ed_BrushEnd(void);
 void Ed_TerrainApply(edCmd_t const *cmd, bool forward);
 void Ed_TerrainFree(edCmd_t *cmd);
 void Ed_DrawBrush(struct nk_command_buffer *out);
+
+/* ed_path.c */
+void Ed_LoadPathing(void);
+void Ed_FreePathing(void);
+void Ed_PathOpen(void);
+void Ed_PathPlace(edCmd_t *cmd);
+void Ed_PathBegin(edCmd_t *cmd);
+void Ed_PathEnd(edCmd_t *cmd);
+void Ed_PathApply(edCmd_t const *cmd, bool forward);
+void Ed_PathFree(edCmd_t *cmd);
 
 /* ed_view.c */
 void Ed_ResetCamera(void);

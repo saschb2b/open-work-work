@@ -252,11 +252,18 @@ when every file came back byte for byte. `-v` lists every file with its codec an
 (test-assets makes `Maps/Launch-saved.w3m` this way). See
 [the editor's codecs](../docs/editor.md#m0-map-file-codecs-built).
 
+`-pathing` rebuilds a map's `war3map.wpm` as World Editor 1.29.2 builds it, with the editor's own code
+(`games/warcraft-3/common/w3_pathing.c`), from the map's terrain and doodads and the tables of the `-data` archives (a
+later one over an earlier, as `War3x.mpq` over `War3.mpq`), and prints how many cells differ from the ones the map
+holds; `-v` lists each pair of values (rebuilt, map) with its count and first cell. See
+[the editor's pathing](../docs/editor.md#pathing).
+
 Syntax:
 
 ```bash
 build/bin/maptool -mpq "<archive.mpq>" -map "<file.w3m>"
 build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3m>"] [-v]
+build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -266,6 +273,8 @@ Example:
 build/bin/maptool -mpq "data/Warcraft III/War3.mpq" -map "Maps\\Campaign\\Human02.w3m"
 build/bin/maptool -roundtrip "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -v
 build/bin/maptool -roundtrip "Maps\\FrozenThrone\\Campaign\\HumanX01.w3x" -mpq "data/Warcraft III/War3x.mpq"
+build/bin/maptool -pathing "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3x.mpq" -v
 ```
 
 ## `toolbox`
