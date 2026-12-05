@@ -62,15 +62,28 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_BRUSHSHAPE] = "WESTRING_BRUSHSHAPE",
     [S_UNDO_TERRAIN_BRUSH] = "WESTRING_UNDO_TERRAIN_BRUSH",
     [S_BRUSH_TEXTURE] = "WESTRING_BRUSH_TEXTURE",
+    [S_BRUSH_CLIFF] = "WESTRING_BRUSH_CLIFF",
+    [S_BRUSH_CLIFFTYPE] = "WESTRING_BRUSH_CLIFFTYPE",
 };
 
 /* The terrain palette's sections of UI\WorldEditData.txt; their rows are "WESTRING_KEY,icon" from 0 up. Apply Texture
- * has none: the open map's tiles make it (ed_ui.c's Ed_PaletteOpen). */
+ * and Cliff Type have none: the open map's tiles make them (ed_ui.c's Ed_PaletteOpen). */
 static cstring_t const ed_palette_sections[PAL_COUNT] = {
     [PAL_HEIGHT] = "HeightBrushes",
     [PAL_SHAPE] = "BrushShapes",
     [PAL_SIZE_CIRCLE] = "BrushSizes00",
     [PAL_SIZE_SQUARE] = "BrushSizes01",
+    [PAL_CLIFF] = "CliffBrushes",
+};
+
+/* Apply Cliff's buttons after [CliffBrushes]' rows: the [MiscBrushes] keys and the brush each is. */
+static struct {
+    cstring_t key;
+    edBrush_t brush;
+} const ed_cliff_misc[] = {
+    { "DeepWater", BRUSH_DEEP_WATER },
+    { "ShallowWater", BRUSH_SHALLOW_WATER },
+    { "Ramp", BRUSH_RAMP },
 };
 
 /* A TerrainArt\Terrain.slk row as Apply Texture shows it: the tile's name key and its texture, dir\file. */
@@ -84,6 +97,19 @@ static slkField_t const ed_tile_schema[] = {
     { "dir", offsetof(edTileRow_t, dir), STB_SLK_STR },
     { "file", offsetof(edTileRow_t, file), STB_SLK_STR },
     { "name", offsetof(edTileRow_t, name), STB_SLK_STR },
+    { NULL, 0, 0 },
+};
+
+/* A TerrainArt\CliffTypes.slk row as Cliff Type shows it: the cliff's name key and the ground tile it lays. */
+typedef struct {
+    uint32_t id, ground;
+    char *name;
+} edCliffRow_t;
+
+static slkField_t const ed_cliff_schema[] = {
+    { "", offsetof(edCliffRow_t, id), STB_SLK_FOURCC },
+    { "groundTile", offsetof(edCliffRow_t, ground), STB_SLK_FOURCC },
+    { "name", offsetof(edCliffRow_t, name), STB_SLK_STR },
     { NULL, 0, 0 },
 };
 
@@ -175,12 +201,31 @@ static bool Ed_Button(stbIniCache_t const *strings, cstring_t name, cstring_t ro
     return true;
 }
 
+/* Apply Cliff: [CliffBrushes]' rows are its layer brushes in row order, which World Editor's code gives their actions
+ * (their keys name them, WESTRING_DECTWO to WESTRING_INCTWO), then [MiscBrushes] DeepWater, ShallowWater and Ramp. A
+ * row past the five layer brushes, or a [MiscBrushes] row the file lacks, is logged and left out. */
+static void Ed_LoadCliffBrushes(stbIniCache_t const *ini, stbIniCache_t const *strings) {
+    edPalette_t *pal = &ed.pal[PAL_CLIFF];
+    uint32_t const layers = BRUSH_DEEP_WATER - BRUSH_DEC_TWO;
+    if (pal->count > layers)
+        fprintf(stderr, "editor: [CliffBrushes] has %u rows, %u layers\n", pal->count, layers), pal->count = layers;
+    FOR_LOOP(i, pal->count) pal->rows[i].value = BRUSH_DEC_TWO + i;
+    FOR_LOOP(i, sizeof(ed_cliff_misc) / sizeof(*ed_cliff_misc)) {
+        cstring_t const value = Stb_IniCacheFind(ini, "MiscBrushes", ed_cliff_misc[i].key);
+        edButton_t *b = &pal->rows[pal->count];
+        if (!value) fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [MiscBrushes]\n", ed_cliff_misc[i].key);
+        else if (Ed_Button(strings, "MiscBrushes", ed_cliff_misc[i].key, value, b, false))
+            b->value = ed_cliff_misc[i].brush, pal->count++;
+    }
+}
+
 /* What a painted vertex and the Smooth brush follow: [TerrainCellRarity]'s weight for each cell id (00 to 17, summed
- * to draw from), [WorldEditMisc]'s Smooth weights; and [MiscBrushes] Blight, Apply Texture's last button. What the file
- * lacks is logged and stays 0 (Ed_LoadData cleared it): without rarities a painted vertex keeps the cell it has, without
- * weights Smooth changes nothing. */
+ * to draw from), [WorldEditMisc]'s Smooth weights; [MiscBrushes] Blight, Apply Texture's last button; and Apply
+ * Cliff's buttons. What the file lacks is logged and stays 0 (Ed_LoadData cleared it): without rarities a painted
+ * vertex keeps the cell it has, without weights Smooth changes nothing. */
 static void Ed_LoadTerrainData(stbIniCache_t const *ini, stbIniCache_t const *strings) {
     cstring_t const blight = Stb_IniCacheFind(ini, "MiscBrushes", "Blight");
+    Ed_LoadCliffBrushes(ini, strings);
     FOR_LOOP(i, ED_CELL_IDS) {
         char key[ED_ROW_KEY];
         snprintf(key, sizeof(key), "%02u", i);
@@ -236,13 +281,19 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     free(text);
 }
 
+/* The rows of a table of the data through its schema; 0, logged, when it has none. */
+static uint32_t Ed_LoadSlk(cstring_t name, slkField_t const *schema, void **rows, size_t size) {
+    char *text = Ed_ReadText(name);
+    uint32_t const count = text ? Stb_SlkLoadBuffer(text, schema, rows, size) : 0;
+    if (text && !count) fprintf(stderr, "editor: %s has no rows\n", name);
+    free(text);
+    return count;
+}
+
 /* Every ground tile TerrainArt\Terrain.slk lists, as Apply Texture shows it: its name's string and its texture. */
 static void Ed_LoadTiles(stbIniCache_t const *strings) {
-    char *text = Ed_ReadText("TerrainArt\\Terrain.slk");
     edTileRow_t *rows = NULL;
-    uint32_t const count = text ? Stb_SlkLoadBuffer(text, ed_tile_schema, (void **)&rows, sizeof(*rows)) : 0;
-    if (text && !count) fprintf(stderr, "editor: TerrainArt\\Terrain.slk has no rows\n");
-    free(text);
+    uint32_t const count = Ed_LoadSlk("TerrainArt\\Terrain.slk", ed_tile_schema, (void **)&rows, sizeof(*rows));
     free(ed.tiles), ed.tiles = count ? calloc(count, sizeof(*ed.tiles)) : NULL, ARRAY_COUNT(ed.tiles) = 0;
     if (count && !ed.tiles) fprintf(stderr, "editor: out of memory for TerrainArt\\Terrain.slk's %u tiles\n", count);
     FOR_LOOP(i, ed.tiles ? count : 0) {
@@ -258,6 +309,29 @@ static void Ed_LoadTiles(stbIniCache_t const *strings) {
     FS_SLKFreeRows(ed_tile_schema, rows, count, sizeof(*rows));
 }
 
+/* Every cliff type TerrainArt\CliffTypes.slk lists, as Cliff Type shows it: its name's string and the texture of the
+ * ground tile it lays (groundTile, in Terrain.slk, read first); one whose name or tile is missing is logged.
+ * TODO: World Editor 1.29.2's Cliff Type buttons are not compared; the ground tile's upper-left cell stands for the
+ * cliff here as it does for a tile in Apply Texture. */
+static void Ed_LoadCliffs(stbIniCache_t const *strings) {
+    edCliffRow_t *rows = NULL;
+    uint32_t const count = Ed_LoadSlk("TerrainArt\\CliffTypes.slk", ed_cliff_schema, (void **)&rows, sizeof(*rows));
+    free(ed.cliffs), ed.cliffs = count ? calloc(count, sizeof(*ed.cliffs)) : NULL, ARRAY_COUNT(ed.cliffs) = 0;
+    if (count && !ed.cliffs) fprintf(stderr, "editor: out of memory for TerrainArt\\CliffTypes.slk's %u rows\n", count);
+    FOR_LOOP(i, ed.cliffs ? count : 0) {
+        edButton_t *b = &ed.cliffs[ARRAY_COUNT(ed.cliffs)++];
+        cstring_t const id = (char const *)&rows[i].id;
+        b->value = rows[i].id;
+        if (rows[i].name) Ed_Resolve(strings, rows[i].name, b->text);
+        else snprintf(b->text, sizeof(b->text), "%.4s", id);
+        FOR_EACH_ARRAY(edButton_t, t, ed.tiles)
+            if (t->value == rows[i].ground) memcpy(b->icon, t->icon, sizeof(b->icon));
+        if (!rows[i].name || !b->icon[0])
+            fprintf(stderr, "editor: TerrainArt\\CliffTypes.slk's %.4s lacks a name or a Terrain.slk groundTile\n", id);
+    }
+    FS_SLKFreeRows(ed_cliff_schema, rows, count, sizeof(*rows));
+}
+
 /* The strings, then the data whose buttons name strings. */
 static void Ed_LoadStrings(void) {
     char *text = Ed_ReadText("UI\\WorldEditStrings.txt");
@@ -267,6 +341,7 @@ static void Ed_LoadStrings(void) {
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ok ? &ini : NULL, ed_string_keys[s], ed.text[s]);
     Ed_LoadData(ok ? &ini : NULL);
     Ed_LoadTiles(ok ? &ini : NULL);
+    Ed_LoadCliffs(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
@@ -300,6 +375,6 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    free(ed.tiles);
-    ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0;
+    free(ed.tiles), free(ed.cliffs);
+    ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }

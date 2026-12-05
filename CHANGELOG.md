@@ -42,6 +42,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   painting blight shows it on the ground at once, and the pathing follows both. The editor now draws a map's blight,
   which it did not show before. Smooth evens the ground with the weights from World Editor's data, and with Shift
   held it uses that data's reverse weights.
+- **The map editor builds cliffs, ramps and water.** The terrain palette's Apply Cliff raises and lowers the ground
+  by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
+  the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
+  surface and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
 
 ## 0.2.0 (2026-12-02)
 

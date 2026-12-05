@@ -5,6 +5,7 @@
  * are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button runs it too.
  */
 #include "ed_local.h"
+#include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
 
@@ -87,17 +88,31 @@ static edString_t const ed_cmd_names[CMD_TERRAIN + 1][LAYER_UNITS + 1] = {
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
 };
 
-/* The terrain palette's rows, each under its label: the textures, the height brushes, the shapes, the chosen shape's
- * sizes. */
+/* The terrain palette's rows, each under its label: the textures, the cliff brushes and the cliff types, the height
+ * brushes, the shapes, the chosen shape's sizes. TODO: World Editor 1.29.2's order of the sections is in its own
+ * dialog resource, not in its data; this one is not compared. */
 static struct {
     edString_t label;
     edPalSection_t pal; /* the sizes: PAL_SIZE_CIRCLE, then the chosen shape's section */
 } const ed_palette_rows[] = {
     { S_BRUSH_TEXTURE, PAL_TEXTURE },
+    { S_BRUSH_CLIFF, PAL_CLIFF },
+    { S_BRUSH_CLIFFTYPE, PAL_CLIFFTYPE },
     { S_BRUSH_HEIGHT, PAL_HEIGHT },
     { S_BRUSHSHAPE, PAL_SHAPE },
     { S_BRUSHSIZE, PAL_SIZE_CIRCLE },
 };
+
+/* One of the open map's tile lists that make a palette section (Ed_PaletteOpen): Apply Texture's ground tiles, Cliff
+ * Type's cliff types. */
+typedef struct {
+    edPalSection_t pal;
+    uint32_t const *ids;     /* the map's list */
+    uint32_t count, max;     /* max: the buttons the section takes */
+    edButton_t const *table; /* ed.tiles or ed.cliffs */
+    uint32_t rows;
+    cstring_t file, what;    /* the table and the list, for the log */
+} edMapTiles_t;
 
 static bool Ed_HasMap(void) { return ed.doc.open; }
 static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
@@ -302,29 +317,45 @@ static void Ed_Toolbar(void) {
     nk_end(nk);
 }
 
-/* Apply Texture for the open map: its ground tiles in war3map.w3e's order as TerrainArt\Terrain.slk names and draws
- * them, then [MiscBrushes] Blight, each texture's GL name and size for its button. A tile the table lacks shows its id
- * and no picture (logged). A texture brush chosen for the map before goes down. */
-void Ed_PaletteOpen(void) {
-    edPalette_t *pal = &ed.pal[PAL_TEXTURE];
-    w3eFile_t const *w3e = ed.doc.w3e;
+/* One of the open map's tile lists as its palette section's buttons, in war3map.w3e's order, as a table of the data
+ * names and draws them; the section takes the first max (the rest logged), and a tile the table lacks shows its id and
+ * no picture (logged). */
+static void Ed_MapTiles(edMapTiles_t const *m) {
+    edPalette_t *pal = &ed.pal[m->pal];
     memset(pal, 0, sizeof(*pal));
-    if (ed.brush.tool == BRUSH_TILE || ed.brush.tool == BRUSH_BLIGHT) ed.brush.tool = -1;
-    if (ARRAY_COUNT(w3e->grounds) > ED_MAX_TILES)
-        fprintf(stderr, "editor: %s has %u ground tiles; Apply Texture shows the first %d\n", ed.doc.path,
-                ARRAY_COUNT(w3e->grounds), ED_MAX_TILES);
-    FOR_LOOP(i, MIN(ARRAY_COUNT(w3e->grounds), ED_MAX_TILES)) {
+    if (m->count > m->max)
+        fprintf(stderr, "editor: %s has %u %s; the palette shows %u\n", ed.doc.path, m->count, m->what, m->max);
+    FOR_LOOP(i, MIN(m->count, m->max)) {
         edButton_t *b = &pal->rows[pal->count++];
-        FOR_EACH_ARRAY(edButton_t, t, ed.tiles) if (t->value == w3e->grounds[i] && !b->text[0]) *b = *t;
+        FOR_LOOP(r, m->rows) if (m->table[r].value == m->ids[i] && !b->text[0]) *b = m->table[r];
         if (b->text[0]) continue;
-        snprintf(b->text, sizeof(b->text), "%.4s", (char const *)&w3e->grounds[i]), b->value = w3e->grounds[i];
-        fprintf(stderr, "editor: TerrainArt\\Terrain.slk has no %s, a ground tile of %s\n", b->text, ed.doc.path);
+        snprintf(b->text, sizeof(b->text), "%.4s", (char const *)&m->ids[i]), b->value = m->ids[i];
+        fprintf(stderr, "editor: %s has no %s, one of the %s of %s\n", m->file, b->text, m->what, ed.doc.path);
     }
-    if (ed.blight.text[0]) pal->rows[pal->count++] = ed.blight;
-    FOR_LOOP(i, pal->count) {
-        edButton_t *b = &pal->rows[i];
-        texture_t *tex = b->icon[0] ? ed.re->LoadTexture(b->icon) : NULL;
-        if (tex) b->gl = ed.re->GetTextureGLName(tex), b->atlas = ed.re->GetTextureSize(tex);
+}
+
+/* Apply Texture and Cliff Type for the open map: its ground tiles and Blight ([MiscBrushes]), its cliff types (at most
+ * the 15 a vertex's cliff nibble names, BZ_WC3_NO_CLIFF_TEXTURE meaning none), each texture's GL name and size for its
+ * button. A texture brush chosen for the map before goes down, and the cliff brushes give the first cliff type. */
+void Ed_PaletteOpen(void) {
+    w3eFile_t const *w3e = ed.doc.w3e;
+    edMapTiles_t const lists[2] = {
+        { PAL_TEXTURE, w3e->grounds, ARRAY_COUNT(w3e->grounds), ED_MAX_TILES, ed.tiles, ARRAY_COUNT(ed.tiles),
+          "TerrainArt\\Terrain.slk", "ground tiles" },
+        { PAL_CLIFFTYPE, w3e->cliffs, ARRAY_COUNT(w3e->cliffs), BZ_WC3_NO_CLIFF_TEXTURE, ed.cliffs,
+          ARRAY_COUNT(ed.cliffs), "TerrainArt\\CliffTypes.slk", "cliff types" },
+    };
+    if (ed.brush.tool == BRUSH_TILE || ed.brush.tool == BRUSH_BLIGHT) ed.brush.tool = -1;
+    ed.brush.cliff = 0;
+    FOR_LOOP(k, 2) Ed_MapTiles(&lists[k]);
+    if (ed.blight.text[0]) ed.pal[PAL_TEXTURE].rows[ed.pal[PAL_TEXTURE].count++] = ed.blight;
+    FOR_LOOP(k, 2) {
+        edPalette_t *pal = &ed.pal[lists[k].pal];
+        FOR_LOOP(i, pal->count) {
+            edButton_t *b = &pal->rows[i];
+            texture_t *tex = b->icon[0] ? ed.re->LoadTexture(b->icon) : NULL;
+            if (tex) b->gl = ed.re->GetTextureGLName(tex), b->atlas = ed.re->GetTextureSize(tex);
+        }
     }
 }
 
@@ -345,10 +376,13 @@ static bool Ed_PalButton(edButton_t const *b, bool chosen) {
     return hit;
 }
 
-/* Whether a palette button is the chosen one: a brush (a height brush, a ground tile, Blight), the shape, the size. */
+/* Whether a palette button is the chosen one: a brush (a height brush, a ground tile, Blight, a cliff brush), the cliff
+ * type, the shape, the size. */
 static bool Ed_PalChosen(edPalSection_t p, uint32_t i) {
     switch (p) {
     case PAL_HEIGHT: return ed.brush.tool == (int32_t)i;
+    case PAL_CLIFF: return ed.brush.tool == (int32_t)ed.pal[p].rows[i].value;
+    case PAL_CLIFFTYPE: return ed.brush.cliff == i;
     case PAL_TEXTURE:
         return Ed_BlightRow(i) ? ed.brush.tool == BRUSH_BLIGHT : ed.brush.tool == BRUSH_TILE && ed.brush.ground == i;
     case PAL_SHAPE: return ed.brush.shape == i;
@@ -364,7 +398,8 @@ static edPalSection_t Ed_PalRow(uint32_t row) {
 
 /* The terrain palette at the window's right below the toolbar, with a map open: under each label its buttons
  * ButtonSize_Medium square, as many to a line as WorldEditData.txt's widest brush section has, so Apply Texture's tiles
- * take several lines. A brush (a height brush, a ground tile, Blight) is chosen until it is clicked again (or Escape);
+ * and Apply Cliff's eight brushes take several lines. A brush (a height brush, a ground tile, Blight, a cliff brush) is
+ * chosen until it is clicked again (or Escape);
  * while none is, the pointer selects and drags. */
 static void Ed_Palette(void) {
     struct nk_context *nk = ed.nk;
@@ -391,10 +426,13 @@ static void Ed_Palette(void) {
             nk_layout_row_static(nk, b, (int)b, (int)cols);
             FOR_LOOP(i, ed.pal[p].count) {
                 bool const chosen = Ed_PalChosen(p, i);
-                edBrush_t const tool = p == PAL_HEIGHT ? (edBrush_t)i : Ed_BlightRow(i) ? BRUSH_BLIGHT : BRUSH_TILE;
+                edBrush_t const tool = p == PAL_HEIGHT ? (edBrush_t)i
+                                     : p == PAL_CLIFF  ? (edBrush_t)ed.pal[p].rows[i].value
+                                     : Ed_BlightRow(i) ? BRUSH_BLIGHT : BRUSH_TILE;
                 if (!Ed_PalButton(&ed.pal[p].rows[i], chosen)) continue;
-                if (p == PAL_HEIGHT || p == PAL_TEXTURE)
+                if (p == PAL_HEIGHT || p == PAL_TEXTURE || p == PAL_CLIFF)
                     ed.brush.tool = chosen ? -1 : (int32_t)tool, ed.brush.ground = i, ed.sel.index = -1;
+                else if (p == PAL_CLIFFTYPE) ed.brush.cliff = i;
                 else if (p == PAL_SHAPE) ed.brush.shape = i;
                 else ed.brush.size = i;
             }

@@ -8,7 +8,7 @@
  *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
  *   ed_doc.c     open, save, save as, the history of edits (move, delete, terrain) with undo and redo
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
- *   ed_terrain.c the height and texture brushes on war3map.w3e, a stroke as one edit, the brush under the pointer
+ *   ed_terrain.c the height, texture and cliff brushes on war3map.w3e, a stroke as one edit, the brush's marks
  *   ed_path.c    war3map.wpm follows the edits: the cells an edit touches rebuilt from the game's tables
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
@@ -52,6 +52,9 @@
 #define ED_NOISE_STEP 48     // raw height units; the most Noise moves a vertex at the centre per tick, either way
 #define ED_HEIGHT_MIN 0      // raw height; the lowest a brush takes a vertex: 0x2000 below ground zero
 #define ED_HEIGHT_MAX 0x3FFF // raw height; the highest a brush takes a vertex: the 14 bits the water level has too
+#define ED_MAX_LAYER 15      // cliff layers; the highest a vertex takes: its 4 layer bits
+#define ED_LAYER_SPAN 2      // cliff layers; the most the corners of one cell differ: cliff models exist for 0, 1 and 2
+                             // layers up (A, B, C), and no cell of the 187 1.29.2 maps spans more
 
 /* The World Editor strings the shell shows: one key of UI\WorldEditStrings.txt each (ed_we.c's ed_string_keys). */
 typedef enum {
@@ -101,6 +104,8 @@ typedef enum {
     S_BRUSHSHAPE,
     S_UNDO_TERRAIN_BRUSH,
     S_BRUSH_TEXTURE,
+    S_BRUSH_CLIFF,
+    S_BRUSH_CLIFFTYPE,
     S_COUNT
 } edString_t;
 
@@ -116,12 +121,23 @@ typedef struct {
     int32_t height;                                                             /* StandardLabel */
 } edLayout_t;
 
-/* The terrain palette's sections: UI\WorldEditData.txt's (ed_we.c's ed_palette_sections), a row of buttons each, and
- * Apply Texture, which the open map's ground tiles and [MiscBrushes] Blight make (ed_ui.c's Ed_PaletteOpen). */
-typedef enum { PAL_HEIGHT, PAL_SHAPE, PAL_SIZE_CIRCLE, PAL_SIZE_SQUARE, PAL_TEXTURE, PAL_COUNT } edPalSection_t;
+/* The terrain palette's sections: UI\WorldEditData.txt's (ed_we.c's ed_palette_sections), a row of buttons each;
+ * Apply Cliff, [CliffBrushes] and three [MiscBrushes] rows; and Apply Texture and Cliff Type, which the open map's
+ * ground tiles and [MiscBrushes] Blight, and its cliff types, make (ed_ui.c's Ed_PaletteOpen). */
+typedef enum {
+    PAL_HEIGHT,
+    PAL_SHAPE,
+    PAL_SIZE_CIRCLE,
+    PAL_SIZE_SQUARE,
+    PAL_TEXTURE,
+    PAL_CLIFF,
+    PAL_CLIFFTYPE,
+    PAL_COUNT
+} edPalSection_t;
 
 /* What a stroke does: World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives
- * their actions, then Apply Texture's ground tile and Blight. */
+ * their actions; Apply Texture's ground tile and Blight; Apply Cliff's [CliffBrushes] in row order (their keys name
+ * them: WESTRING_DECTWO to WESTRING_INCTWO), then [MiscBrushes] DeepWater, ShallowWater and Ramp. */
 typedef enum {
     BRUSH_RAISE,
     BRUSH_LOWER,
@@ -130,6 +146,14 @@ typedef enum {
     BRUSH_SMOOTH,
     BRUSH_TILE,
     BRUSH_BLIGHT,
+    BRUSH_DEC_TWO,
+    BRUSH_DEC_ONE,
+    BRUSH_SAME_LEVEL,
+    BRUSH_INC_ONE,
+    BRUSH_INC_TWO,
+    BRUSH_DEEP_WATER,
+    BRUSH_SHALLOW_WATER,
+    BRUSH_RAMP,
     BRUSH_COUNT
 } edBrush_t;
 
@@ -139,7 +163,8 @@ typedef struct {
     char text[ED_MAX_STRING]; /* the key's string, the button's tooltip */
     PATHSTR icon;             /* a WorldEditUI image or a terrain texture, its extension left to the renderer */
     uint32_t gl;              /* the icon's GL texture */
-    uint32_t value;           /* [BrushSizes]: the size in vertices, the number in the key (WESTRING_5); a tile: its id */
+    uint32_t value;           /* [BrushSizes]: the size in vertices, the number in the key (WESTRING_5); a tile or a
+                               * cliff type: its id; Apply Cliff: its edBrush_t */
     size2_t atlas;            /* a terrain texture's size, whose upper-left cell the button shows; 0 for an icon */
 } edButton_t;
 
@@ -231,7 +256,9 @@ typedef struct {
     float at[2];          /* where on the map the pointer is, while a stroke is under way */
     uint32_t next;        /* ed.time of the stroke's next tick */
     uint16_t level;       /* Plateau: the height of the vertex the stroke began on */
+    uint8_t layer;        /* the cliff and water brushes: the cliff layer of the vertex the stroke began on */
     uint32_t ground;      /* BRUSH_TILE: the war3map.w3e ground tile it paints */
+    uint32_t cliff;       /* Cliff Type's choice: the war3map.w3e cliff tile the cliff and water brushes give */
     bool reverse;         /* Smooth: Shift is held, [WorldEditMisc]'s reverse weights apply */
     uint32_t rng;         /* Noise and the tile variations: the generator's state */
     uint8_t *before;      /* the vertices as the stroke found them */
@@ -268,6 +295,7 @@ typedef struct {
     struct nk_color picked;   /* [WorldEditColors] SelectedButtonOverlay, over the chosen palette buttons */
     ARRAY(edButton_t, tiles); /* TerrainArt\Terrain.slk's ground tiles, Apply Texture's buttons for any map */
     edButton_t blight;        /* [MiscBrushes] Blight; no text when the data lacks it */
+    ARRAY(edButton_t, cliffs); /* TerrainArt\CliffTypes.slk's cliff types, Cliff Type's buttons for any map */
     uint32_t rarity[ED_CELL_IDS], rarity_sum; /* [TerrainCellRarity]: how often a painted vertex takes each cell */
     float smooth[2][2];       /* [WorldEditMisc] SmoothBrushWeightsNormal, then Reverse: w1, w2 */
     edBrushState_t brush;
@@ -314,9 +342,7 @@ void Ed_Push(edCmd_t const *cmd);
 uint32_t Ed_VertSize(void);
 uint8_t *Ed_Verts(void);
 uint16_t Ed_Height(uint32_t x, uint32_t y);
-uint32_t Ed_Tile(uint32_t x, uint32_t y);
-uint32_t Ed_Variation(uint32_t x, uint32_t y);
-bool Ed_Blighted(uint32_t x, uint32_t y);
+war3mapVertex_t Ed_Vertex(uint32_t x, uint32_t y);
 bool Ed_BrushTick(edBrush_t tool, float x, float y);
 bool Ed_BrushBegin(float x, float y);
 void Ed_BrushMove(float x, float y);

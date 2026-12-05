@@ -6,6 +6,8 @@
 /* Warcraft III W3E terrain decode constants belong to the game module, not shared engine code. */
 #define HEIGHT_COR (TILE_SIZE * 2) // world units; W3E layerHeight - 2 correction; used as the cliff baseline offset
 #define DECODE_HEIGHT(x) (((x) - 0x2000) / 4) // raw W3E units; removes encoded bias and scales terrain height
+#define BZ_WC3_NO_CLIFF_TEXTURE 15 // index; no explicit W3E corner texture; resolved from neighbouring vertices
+                                   // (the renderer's R_CliffTexture); the map editor's cliff brushes write the others
 #define WC3_PATH_UNWALKABLE 0x02 // pathing flags; ground movement/building placement blocked
 #define WC3_PATH_UNFLYABLE 0x04 // pathing flags; air movement blocked: the map edge, a footprint's green
 #define WC3_PATH_UNBUILDABLE 0x08 // pathing flags; building placement blocked

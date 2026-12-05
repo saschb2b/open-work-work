@@ -756,20 +756,57 @@ TEST(editor, world_edit_strings_and_layout_follow_the_edition) {
     Cvar_Set("fs_expansion", "0");
 }
 
-/* The middle of the image drawn with the texture whose name ends in suffix, and its alpha (255: drawn as it is, less:
- * faded); 0 when none is drawn. */
-uint8_t TE_Icon(cstring_t suffix, float *x, float *y) {
+/* The middle of the nth image (from 0, in drawing order) drawn with the texture whose name ends in suffix, and its
+ * alpha (255: drawn as it is, less: faded); 0 when none is drawn. A tile's texture shows on Apply Texture's button,
+ * then on the Cliff Type buttons that lay it. */
+uint8_t TE_IconN(cstring_t suffix, uint32_t nth, float *x, float *y) {
     FOR_LOOP(t, te.num_textures) {
         size_t const n = strlen(te.textures[t]), k = strlen(suffix);
         if (n < k || strcmp(te.textures[t] + n - k, suffix)) continue;
         FOR_LOOP(i, te.num_images) {
-            if (te.images[i].id != (int)t + 1) continue;
+            if (te.images[i].id != (int)t + 1 || nth--) continue;
             *x = te.images[i].rect.x + te.images[i].rect.w / 2, *y = te.images[i].rect.y + te.images[i].rect.h / 2;
             return te.images[i].alpha;
         }
     }
     return 0;
 }
+uint8_t TE_Icon(cstring_t suffix, float *x, float *y) { return TE_IconN(suffix, 0, x, y); }
+
+/* The document's vertices as file bytes, for comparing after an edit. */
+uint8_t *TE_Copy(void) {
+    size_t const size = (size_t)ed.doc.w3e->width * ed.doc.w3e->height * Ed_VertSize();
+    uint8_t *copy = malloc(size);
+    if (copy) memcpy(copy, Ed_Verts(), size);
+    return copy;
+}
+
+/* The document's vertices as TE_Copy kept them. */
+void TE_Restore(uint8_t const *copy) {
+    memcpy(Ed_Verts(), copy, (size_t)ed.doc.w3e->width * ed.doc.w3e->height * Ed_VertSize());
+}
+
+/* Vertices whose bytes differ from copy. */
+uint32_t TE_Changed(uint8_t const *copy) {
+    uint32_t n = 0, sz = Ed_VertSize();
+    FOR_LOOP(i, ed.doc.w3e->width * ed.doc.w3e->height) n += memcmp(Ed_Verts() + i * sz, copy + i * sz, sz) != 0;
+    return n;
+}
+
+/* The renderer's last war3map.w3e is the document's terrain as it is now. */
+bool TE_RendererHasDoc(void) {
+    uint8_t *out;
+    uint32_t size;
+    char err[160];
+    if (!W3_EncodeFile(W3F_W3E, ed.doc.w3e, &out, &size, err, sizeof(err))) return false;
+    bool const same = !strcmp(te.update_name, "war3map.w3e") && size == ARRAY_COUNT(te.update) &&
+                      !memcmp(out, te.update, size);
+    free(out);
+    return same;
+}
+
+/* A war3map.wpm cell of the open map. */
+uint8_t TE_Cell(uint32_t x, uint32_t y) { return ed.doc.wpm->cells[y * ed.doc.wpm->width + x]; }
 
 /* The toolbar has World Editor's icons from its archives, loaded before the terrain palette's; the Edit menu names the edit Undo would take back and
  * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
@@ -784,9 +821,10 @@ static void TE_StepToolbar(void) {
         if (!TE_Drawn("Doodads-R: 3") || !Ed_Project(Ed_Pos(LAYER_DOODADS, 0)[0], Ed_Pos(LAYER_DOODADS, 0)[1], 0, &p))
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
-        /* and the terrain palette's: brushes, shapes, both shapes' sizes, the map's two tiles and Blight */
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 3);
-        T_EQ(te.num_images, 5u + 3 + 5 + 2 + 4); /* the palette shows the textures and the circle's sizes */
+        /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles and
+         * Blight; its one cliff type lays Ldrt, whose texture the tiles loaded */
+        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 3);
+        T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 4); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);
