@@ -1070,6 +1070,8 @@ build/bin/maptool -props Launch-direct.w3m -set "name=Launch props" -margins 3,5
 
 - **TODO**, the editor's font: the layout's widths are for World Editor's MS Sans Serif. A label, checkbox or radio
   button at least fits its text; tabs wider together than `Tabs_Size` share it evenly, their texts cut.
+- **TODO**, word wrap: Nuklear's edit box breaks lines only at the text's own line ends, so a long description or
+  loading screen text runs on past the box's right edge, where World Editor's edit control wraps it.
 - **Checks.** `editor.map_properties_data_follows_the_edition`, `editor.map_properties_edit_the_map_as_one_edit`,
   `editor.map_properties_cancel_and_unchanged_ok_make_no_edit`, `editor.map_properties_arrows_move_the_camera_bounds`
   and `editor.map_properties_texts_and_bounds_follow_world_editor` in `make test-commands` (`test_editor_props.c`).

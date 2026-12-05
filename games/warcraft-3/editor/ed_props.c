@@ -478,8 +478,8 @@ static void Ed_SizeImage(w3iFile_t const *w, struct nk_rect img) {
     float const r = (w->camera[2] - e->center[0]) / TILE_SIZE, t = (w->camera[3] - e->center[1]) / TILE_SIZE;
     struct nk_rect const map = nk_rect(img.x + (img.w - fw * k) / 2, img.y + (img.h - fh * k) / 2, fw * k, fh * k);
     nk_fill_rect(c, map, 0, edp.border);
-    nk_fill_rect(c, nk_rect(map.x + (float)w->margins[0] * k, map.y + (float)w->margins[3] * k, (float)w->width * k,
-                            (float)w->height * k), 0, ed.nk->style.window.background);
+    float const px = map.x + (float)w->margins[0] * k, py = map.y + (float)w->margins[3] * k;
+    nk_fill_rect(c, nk_rect(px, py, (float)w->width * k, (float)w->height * k), 0, ed.nk->style.window.background);
     nk_stroke_rect(c, nk_rect(map.x + l * k, map.y + (fh - t) * k, (r - l) * k, (t - b) * k), 0, 1, edp.camera);
 }
 
