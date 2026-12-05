@@ -278,6 +278,49 @@ TEST(mpq_compression, protected_map_header_junk) {
     free(map);
 }
 
+/* Whether the map reads as strong-signed, opened from memory (a map sent over LAN) and from a file (the map list); the
+ * two must agree. */
+static bool StrongSigned(uint8_t const *map, uint32_t size)
+{
+    char path[MPQ_TEMP_PATH_SIZE];
+    handle_t archive;
+    bool from_memory, from_file;
+    int fd = MpqTempFile(path, "mpq-signed-XXXXXX");
+
+    T_ASSERT(fd >= 0 && write(fd, map, size) == (ssize_t)size);
+    close(fd);
+    T_ASSERT(SFileOpenArchiveFromMemory(map, size, 0, &archive));
+    from_memory = SFileHasStrongSignature(archive);
+    SFileCloseArchive(archive);
+    T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
+    from_file = SFileHasStrongSignature(archive);
+    SFileCloseArchive(archive);
+    unlink(path);
+    T_EQ(from_memory, from_file);
+    return from_memory;
+}
+
+/* Every map Blizzard shipped ends in a strong signature, 'NGIS' and a 256-byte RSA block after the archive; the map
+ * pane shows the Blizzard seal for those. Only the footer is read: the RSA block is not verified yet. */
+TEST(mpq_compression, strong_signature_footer) {
+    uint8_t data[2][PM_FILE_SIZE], footer[260] = { 'N', 'G', 'I', 'S', 0x5a };
+    uint32_t size;
+    uint8_t *map = ProtectedMap(data, &size), *signed_map = malloc(size + sizeof(footer));
+
+    T_NOT_NULL(signed_map);
+    T_ASSERT(!StrongSigned(map, size));
+    memcpy(signed_map, map, size);
+    memcpy(signed_map + size, footer, sizeof(footer));
+    T_ASSERT(StrongSigned(signed_map, size + sizeof(footer)));
+    T_ASSERT(ProtectedMapReads(signed_map, size + sizeof(footer), data)); /* the footer is no part of the archive */
+    /* The tag must sit 260 bytes from the end: a footer one byte short, or another tag, is none. */
+    T_ASSERT(!StrongSigned(signed_map, size + sizeof(footer) - 1));
+    signed_map[size] = 'X';
+    T_ASSERT(!StrongSigned(signed_map, size + sizeof(footer)));
+    free(signed_map);
+    free(map);
+}
+
 /* Lays out the map's hash table anew: the given 16-byte entries, each in the first free slot from its name's start in
  * a table of `count` slots (Storm's probe order), every other slot `fill`. */
 static void PlaceHashEntries(uint8_t *map, uint32_t count, uint32_t fill, uint32_t const (*entries)[5], int n)

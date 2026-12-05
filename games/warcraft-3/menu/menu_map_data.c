@@ -4,12 +4,26 @@
 
 #include "menu_local.h"
 #include "common/mpq.h"
+#include "common/stb_slk.h"
 
 #include <stdlib.h>
 
 #ifndef _WIN32
 #include <strings.h>
 #endif
+
+#define UI_MAP_SIZES_MAX 16 // rows; WorldEditData.txt [MapSizes] holds 9 (NumSizes); bounds the cached table
+
+/* One WorldEditData.txt [MapSizes] row: the largest playable area, in cells, its size label covers (UI_MapSizeName).
+ * Loaded once with the string table and cleared with it (UI_ClearWorldEditStrings). */
+typedef struct {
+    uint32_t area;
+    char key[48];
+} uiMapSize_t;
+
+static uiMapSize_t map_sizes[UI_MAP_SIZES_MAX];
+static uint32_t num_map_sizes;
+static bool map_sizes_read;
 
 static uint32_t UI_SFileReadStringLength(handle_t file) {
     uint32_t filePosition = SFileSetFilePointer(file, 0, 0, FILE_CURRENT);
@@ -291,6 +305,7 @@ bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
         return false;
     }
     UI_ReadStringsInto(mapArchive, info);
+    info->strongSigned = SFileHasStrongSignature(mapArchive);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
     return true;
@@ -432,6 +447,38 @@ void UI_ClearWorldEditStrings(void) {
     if (world_edit_strings)
         mi.MemFree(world_edit_strings);
     world_edit_strings = NULL;
+    num_map_sizes = 0, map_sizes_read = false;
+}
+
+/* Read the size bands the game names a map's size by, once: [MapSizes] NumSizes rows "Size00=<max area>,<key>". */
+static bool UI_LoadMapSizes(void) {
+    stbIniCache_t ini = { 0 };
+    void *data = NULL;
+    cstring_t count;
+    char name[16];
+
+    if (map_sizes_read)
+        return num_map_sizes > 0;
+    map_sizes_read = true;
+    if (!mi.FS_ReadFile || mi.FS_ReadFile("UI\\WorldEditData.txt", &data) <= 0 || !data) {
+        fprintf(stderr, "UI_LoadMapSizes: cannot read UI\\WorldEditData.txt\n");
+        return false;
+    }
+    Stb_IniCacheLoadBuffer(&ini, data);
+    mi.FS_FreeFile(data);
+    count = Stb_IniCacheFind(&ini, "MapSizes", "NumSizes");
+    FOR_LOOP(i, MIN(count ? (uint32_t)atoi(count) : 0, UI_MAP_SIZES_MAX)) {
+        uiMapSize_t *size = &map_sizes[num_map_sizes];
+        cstring_t row = (snprintf(name, sizeof(name), "Size%02u", (unsigned)i), Stb_IniCacheFind(&ini, "MapSizes", name));
+        if (row && sscanf(row, "%u,%47s", &size->area, size->key) == 2)
+            num_map_sizes++;
+        else
+            fprintf(stderr, "UI_LoadMapSizes: invalid [MapSizes] %s=%s\n", name, row ? row : "(missing)");
+    }
+    Stb_IniCacheFree(&ini);
+    if (!num_map_sizes)
+        fprintf(stderr, "UI_LoadMapSizes: UI\\WorldEditData.txt has no [MapSizes] rows\n");
+    return num_map_sizes > 0;
 }
 
 static bool UI_LoadWorldEditStrings(void) {
@@ -510,21 +557,19 @@ cstring_t UI_MapTilesetName(uint8_t tileset) {
     }
 }
 
-/* Thresholds are the map areas (cells) of [MapSizes] in UI\WorldEditData.txt. */
+/* The game names a map's size by the first WorldEditData.txt [MapSizes] band whose area (cells) holds the playable
+ * area, the nine bands the World Editor shows; hand-picked limits named (2)BootyBay "Small" where retail says "Extra
+ * Small". A missing label shows its key, so the gap stays visible. */
 cstring_t UI_MapSizeName(uint32_t width, uint32_t height) {
     uint64_t const area = (uint64_t)width * height;
 
-    if (area <= 7500)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_TINY", "Tiny");
-    if (area <= 13500)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_SMALL", "Small");
-    if (area <= 22000)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_MEDIUM", "Medium");
-    if (area <= 32500)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_LARGE", "Large");
-    if (area <= 45000)
-        return UI_LocalizedMapLabel("WESTRING_MAPSIZE_HUGE", "Huge");
-    return UI_LocalizedMapLabel("WESTRING_MAPSIZE_EPIC", "Epic");
+    if (!UI_LoadMapSizes())
+        return UI_GetString("UNKNOWNMAP_MAPSIZE");
+    FOR_LOOP(i, num_map_sizes - 1) {
+        if (area <= map_sizes[i].area)
+            return UI_LocalizedMapLabel(map_sizes[i].key, map_sizes[i].key);
+    }
+    return UI_LocalizedMapLabel(map_sizes[num_map_sizes - 1].key, map_sizes[num_map_sizes - 1].key);
 }
 
 void UI_SanitizeMapListField(string_t text) {
