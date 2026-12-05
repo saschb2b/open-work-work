@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
+`MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
+multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
+on in the client record only. `wc3_save.lobby_handicap_and_ai_difficulty_round_trip` covers both.
+
 Version 90 serializes current and default Warcraft III game difficulty as
 independent `level.setup` fields. This preserves a temporarily reduced current
 difficulty across save/load, without reapplying the archived campaign preference

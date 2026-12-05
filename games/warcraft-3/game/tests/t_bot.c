@@ -670,15 +670,22 @@ TEST(wc3_bot, campaign_difficulty_drives_ai_settings_defenders_and_wave_quantiti
     level.setup.difficulty = old;
 }
 
+/* MeleeDifficulty() answers the AI's own player's lobby level on common.ai's MELEE_NEWBIE/NORMAL/INSANE = 1/2/3 scale,
+ * not the aidifficulty handle payload 0/1/2; Normal used to be the only answer. */
 TEST(wc3_bot, melee_difficulty_uses_common_ai_integer_scale) {
-    bot_t *ai;
+    FOR_LOOP(difficulty, WC3_AI_DIFFICULTY_COUNT) {
+        bot_t *ai;
 
-    T_ASSERT(G_BotStart(&game.clients[4].ps, "test_melee_difficulty.ai", BOT_MELEE));
-    G_BotRunFrame();
-    ai = level.bots + 4;
-    T_NOT_NULL(ai->vm);
-    T_EQ(ai->mode, BOT_MELEE);
-    T_EQ(ai->replacement_count, 2); /* MELEE_NORMAL, not AI_DIFFICULTY_NORMAL's handle payload 1. */
+        G_BotStop(4);
+        game.clients[4].jass.ai_difficulty = difficulty;
+        T_ASSERT(G_BotStart(&game.clients[4].ps, "test_melee_difficulty.ai", BOT_MELEE));
+        G_BotRunFrame();
+        ai = level.bots + 4;
+        T_NOT_NULL(ai->vm);
+        T_EQ(ai->mode, BOT_MELEE);
+        T_EQ(ai->replacement_count, (int32_t)difficulty + 1);
+    }
+    G_BotStop(4);
 }
 
 TEST(wc3_bot, melee_settings_cover_inverse_flags_and_clamp_replacements) {

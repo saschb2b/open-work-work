@@ -84,13 +84,43 @@ Assertion failures always include `__FILE__` and `__LINE__`. Under GitHub Action
 
 `make test` also writes one JUnit XML report per `shared/test.h` suite invocation under `build/tests/junit/`. The test runner enables the same output for direct runs when `TEST_JUNIT=/path/to/report.xml` is set; `TEST_JUNIT_SUITE=name` optionally overrides the `<testsuite>` name. Reports are separate per executable/in-engine mode so parallel `TEST_JOBS` runs never share a writable XML file. Shell-only checks such as `test-jass-build` continue to report through their process exit status and console output. The `test` job in [ci.yml](.github/workflows/ci.yml) uploads the raw reports as the `junit` artifact.
 
-Tests that write files (saves, progress files, scratch homes) must use `Test_TempPath("name")` from
-`shared/test.h` instead of fixed `/tmp/...` or working-directory paths. It returns
-`$TMPDIR/openwarcraft3-tests-<pid>/name` and removes that directory tree at exit, so concurrent suites (several
-worktrees, or ROC/TFT engine runs) never share a file. Results come from a 32-entry ring; copy a path into a
-buffer if a test keeps more alive. Fixed paths caused intermittent `wc3_save.rejects_prior_save_versions` failures,
-and a native Windows build reads `/tmp` as `\tmp` on the current drive: `test-mpq-compression`'s `/tmp/oww-mpq-*`
-templates failed in the Windows CI job (checkout on `D:`) while passing on machines that happen to have `C:\tmp`.
+### Where tests write
+
+Tests write only below their own process's temp folder, never into the player's user folder
+(`%APPDATA%\warcraft-3`, `$XDG_DATA_HOME/warcraft-3` or `~/.local/share/warcraft-3`) and never into the source tree.
+
+- **Scratch files.** Use `Test_TempPath("name")` from `shared/test.h`, not fixed `/tmp/...` or working-directory
+  paths. It returns `$TMPDIR/openwarcraft3-tests-<pid>/name` (`%TEMP%` on Windows). The folder starts empty, even when
+  an earlier process with the same pid left one, and the whole tree is removed at exit. Results come from a 32-entry
+  ring; copy a path into a buffer if a test keeps more alive. `Test_FreshDir(path)` gives a test an empty folder of
+  its own (its parent must exist), `Test_RemoveTree(path)` removes one.
+- **The home folder.** `tests/test_home.c` is linked into every binary that carries the engine's filesystem
+  (`test_commands`, `test_openwarcraft3_ui`, `openwarcraft3-tests`). Before `main` it points `APPDATA` (Windows) or
+  `XDG_DATA_HOME` (elsewhere) at `Test_TempPath("user")` and sets the engine's home to its `warcraft-3` folder, so
+  `config.cfg`, saves, `<home>/Maps` and any program a test starts stay in the temp folder.
+  `test_home.tests_never_reach_the_players_folder` checks it. A test that swaps the home uses another
+  `Test_TempPath` folder and puts the old one back. A new test binary that links `common/common.c` adds
+  `tests/test_home.c` to its sources in `games/warcraft-3/game.mk`; binaries without it stub `FS_HomePath` with a
+  `Test_TempPath` folder (`test_client_stubs.c`).
+- **Data folders.** `FS_AddDataDirectory` mounts every `.mpq` below the folder it gets, and every later test in the
+  process then reads from those archives and lists their maps. Mount a folder of the test's own
+  (`Test_FreshDir(Test_TempPath("roc-fonts"))`), never `Test_TempPath(".")`.
+- **Python harnesses** that start the game give it a scratch home through both `XDG_DATA_HOME` and `APPDATA`
+  (`tools/wc3_map_audit.py`, `tools/lan_pair.py`); Windows ignores `XDG_DATA_HOME`.
+
+What went wrong before (2026-12):
+
+- `commands.fixture_maps_are_listed_from_mpq` and `user_maps.*` failed at random while several worktrees ran
+  `test-commands` on Windows. The cause was not the user folder. `Test_TempPath`'s clean-up removed only an empty
+  folder on Windows, so every run left its tree in `%TEMP%`, and a later run that Windows gave the same pid took it
+  over. That run then listed a stale `stream-members.mpq` map and found a stale `Maps/Download/Fixture.w3m`. Reproduce
+  it by filling a scratch `TEMP` with `openwarcraft3-tests-<pid>` folders for every pid (multiples of 4) that hold
+  those two files, then run `TEMP=<scratch> build/bin/test_commands.exe 'commands.*'`.
+- `openwarcraft3-tests` (`test-wc3-engine`, `test-wc3-map-launch`, `test-client-camera`, the SC2API transport test)
+  ran `common/main.c`'s home resolver and used the player's own folder: its `config.cfg`, saves and `Maps`.
+- Fixed paths caused intermittent `wc3_save.rejects_prior_save_versions` failures, and a native Windows build reads
+  `/tmp` as `\tmp` on the current drive: `test-mpq-compression`'s `/tmp/oww-mpq-*` templates failed in the Windows CI
+  job (checkout on `D:`) while passing on machines that happen to have `C:\tmp`.
 
 ### Warcraft III Save/Load
 

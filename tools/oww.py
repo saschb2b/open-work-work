@@ -36,9 +36,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BINARY = ROOT / "build" / "bin" / "openwarcraft3"
-MAPTOOL = ROOT / "build" / "bin" / "maptool"
-MPQTOOL = ROOT / "build" / "bin" / "mpqtool"
+EXE = ".exe" if os.name == "nt" else ""  # the MSYS2 build names its programs openwarcraft3.exe and so on
+BINARY = ROOT / "build" / "bin" / f"openwarcraft3{EXE}"
+MAPTOOL = ROOT / "build" / "bin" / f"maptool{EXE}"
+MPQTOOL = ROOT / "build" / "bin" / f"mpqtool{EXE}"
 MAP_ARCHIVES = ("War3.mpq", "War3x.mpq", "War3Local.mpq", "War3xLocal.mpq")
 SHOTS = ROOT / "build" / "shots"
 COMPLAINT = re.compile(r"(error|warning:|\bFAIL\b|\*\*\*|new finding|fixed; run|undefined reference|No rule)", re.I)
@@ -101,7 +102,8 @@ def start_args(start: str) -> list[str]:
 
 
 def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "1920x1080",
-         extra: list[str] | None = None, hidden: bool | None = None) -> tuple[Path | None, str]:
+         extra: list[str] | None = None, hidden: bool | None = None,
+         home: str | None = None) -> tuple[Path | None, str]:
     if not BINARY.exists():
         ok, text = run_make("build")
         if not ok:
@@ -122,7 +124,10 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
            *start_args(start), *(extra or []),
            "+screenshot", str(frame), "+com_frame_limit", str(frame + 20)]
     started = time.time()
-    proc = subprocess.run(cmd, cwd=out_dir, capture_output=True, text=True, timeout=600)
+    # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
+    root = str(Path(home).resolve()) if home else ""
+    env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
+    proc = subprocess.run(cmd, cwd=out_dir, capture_output=True, text=True, timeout=600, env=env)
     log = (proc.stdout + proc.stderr).splitlines()
     (out_dir / "log.txt").write_text("\n".join(log) + "\n")
     shots = sorted((out_dir / "screenshots").glob("shot*.jpg"))
@@ -177,6 +182,7 @@ def main() -> int:
     s.add_argument("--frame", type=int, default=0, help="frame to capture at 60 per second (menu 360, map 900)")
     s.add_argument("--size", default="1920x1080", help="window size, one of common/video_modes.h")
     s.add_argument("--visible", dest="hidden", action="store_false", default=None, help="show the window")
+    s.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
@@ -190,7 +196,7 @@ def main() -> int:
         ok, text = roundtrip(args.maps)
         print(text)
         return 0 if ok else 1
-    picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden)
+    picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
     print(text)
     return 0 if picture else 1
 
