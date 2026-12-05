@@ -9,7 +9,25 @@ bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 void setup_test_world(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+slkTestData_t *parse_slk_string(char const *slk_text);
+void free_slk_rows(slkTestData_t *rows);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
+
+/* The game files the asset tests serve: one 4x4 pathing texture, stored as .tga as in War3.mpq. Every name the game
+ * asks for is counted, so a test can tell which names were read at all. */
+static uint32_t asset_reads_tga, asset_reads_none;
+
+static bool custom_maps_access_asset(cstring_t path, gameAssetMode_t mode, gameAssetIO_t *io) {
+    static uint8_t const tga[18 + 16] = { 0, 0, 3, [12] = 4, [14] = 4, [16] = 8, [18] = 0xff, [33] = 0xff };
+    if (mode != GAME_ASSET_READ || !io || !path) return false;
+    asset_reads_none += !strcasecmp(path, "none");
+    if (strcasecmp(path, "PathTextures\\4x4Test.tga")) return false;
+    asset_reads_tga++;
+    io->bytes = malloc(sizeof(tga));
+    memcpy(io->bytes, tga, sizeof(tga));
+    io->size = sizeof(tga);
+    return true;
+}
 
 /* Legion TD Mega 3.44 pasted trigger text with a UTF-8 byte order mark into its script, in front of a `function`
  * keyword in the middle of the file. Retail reads it as space; the parser stopped at it and the map ran no script. */
@@ -252,6 +270,89 @@ TEST(wc3_custom_maps, trigger_sync_calls_return_at_once) {
         "    call TriggerSyncReady()\n"
         "    set after = 1\n"
         "    call BJassAssert(after == 1, \"actions after the sync run\")\n"
+        "endfunction\n"));
+}
+
+/* Retail data writes "no asset" as "", "_", "-" or "none" (Doodads.slk pathTex, DestructableData.slk shadow); maps
+ * write dummy-unit models ".mdl", " .mdl" and "none.mdl" and missile art "_.mdl". A directory makes a real path. */
+TEST(wc3_custom_maps, no_asset_spellings_name_nothing) {
+    static cstring_t const none[] = { "", "_", "-", "none", "NONE", ".mdl", " .mdl", " ", "none.mdl", "_.mdl", "-.blp" };
+    static cstring_t const real[] = { "Units\\none.mdl", "PathTextures\\4x4SimpleSolid.blp", "nonesuch.mdl", "x" };
+    FOR_LOOP(i, sizeof(none) / sizeof(*none)) T_ASSERT(W3_AssetPath(none[i]) == NULL);
+    FOR_LOOP(i, sizeof(real) / sizeof(*real)) T_ASSERT(W3_AssetPath(real[i]) == real[i]);
+    T_ASSERT(W3_AssetPath(NULL) == NULL);
+}
+
+/* Footman War and TreeTag author their buildings' pathing texture as "PathTextures\4x4SimpleSolid.blp"; the archives
+ * hold only the .tga, which retail reads (its own WorldEditData.txt names 16x16Simple.blp the same way). The building
+ * had no footprint. Island Defense and BattleShips place doodads whose stock pathTex is "none": nothing to read. */
+TEST(wc3_custom_maps, pathing_texture_named_blp_reads_the_tga_and_none_reads_nothing) {
+    static char const unit_data[] =
+        "ID;PWXL;N;EBB;Y4;X2\n"
+        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"pathTex\"\n"
+        "C;Y2;X1;K\"hbar\"\nC;Y2;X2;K\"PathTextures\\4x4Test.blp\"\n"
+        "C;Y3;X1;K\"hhou\"\nC;Y3;X2;K\"none\"\n"
+        "C;Y4;X1;K\"hfoo\"\nE\n";
+    __typeof__(gi.AccessAsset) old_access = gi.AccessAsset;
+    slkTestData_t *rows = parse_slk_string(unit_data), *old_rows;
+    edict_t *barracks = NULL, *farm = NULL;
+    bool ok;
+
+    setup_test_world();
+    old_rows = G_SetSLKRows("UnitData", rows);
+    gi.AccessAsset = custom_maps_access_asset;
+    asset_reads_tga = asset_reads_none = 0;
+    ok = run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    call CreateUnit(Player(0), 'hbar', 0.0, 0.0, 270.0)\n"
+        "    call CreateUnit(Player(0), 'hhou', 512.0, 0.0, 270.0)\n"
+        "endfunction\n");
+    gi.AccessAsset = old_access;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','b','a','r')) barracks = ent;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','h','o','u')) farm = ent;
+    G_SetSLKRows("UnitData", old_rows);
+    free_slk_rows(rows);
+    T_ASSERT(ok);
+    T_NOT_NULL(barracks);
+    T_NOT_NULL(farm);
+    if (!barracks || !farm) return;
+    T_NOT_NULL(barracks->pathtex);
+    T_EQ(barracks->pathtex ? barracks->pathtex->width : 0, 4);
+    T_EQ(asset_reads_tga, 1);
+    T_ASSERT(farm->pathtex == NULL);
+    T_EQ(asset_reads_none, 0);
+}
+
+/* DotA 6.78c shows its bird effect to allies and calls AddSpecialEffect("", x, y) for everyone else; Castle Fight
+ * does the same with ".mdl" and destroys the effects six seconds later. Retail returns a live effect that shows
+ * nothing. Here "" gave a null effect and ".mdl" was freed a frame later, so the later DestroyEffect missed. */
+TEST(wc3_custom_maps, special_effect_without_a_model_lives_until_destroyed) {
+    vec2_t const point = { 64.0f, 64.0f };
+    edict_t *blank, *dot, *oneshot;
+
+    setup_test_world();
+    blank = G_SpawnModelEffect("", &point, NULL, NULL, false);
+    dot = G_SpawnModelEffect(".mdl", &point, NULL, NULL, false);
+    oneshot = G_SpawnModelEffect("none.mdl", &point, NULL, NULL, true);
+    T_NOT_NULL(blank);
+    T_NOT_NULL(dot);
+    T_ASSERT(oneshot == NULL);
+    if (!blank || !dot) return;
+    T_EQ(blank->s.model, 0);
+    T_EQ(dot->s.model, 0);
+    FOR_LOOP(i, 5) G_RunEntities();
+    T_ASSERT(blank->inuse && dot->inuse);
+    G_DestroyEffect(blank);
+    G_DestroyEffect(dot);
+    T_ASSERT(!blank->inuse && !dot->inuse);
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    local effect e = AddSpecialEffect(\"\", 0.0, 0.0)\n"
+        "    local effect f = AddSpecialEffectTarget(\".mdl\", CreateUnit(Player(0), 'hfoo', 0, 0, 0), \"origin\")\n"
+        "    call BJassAssert(e != null, \"an effect without a model is an effect\")\n"
+        "    call BJassAssert(f != null, \"an attached effect without a model is an effect\")\n"
+        "    call DestroyEffect(e)\n"
+        "    call DestroyEffect(f)\n"
         "endfunction\n"));
 }
 

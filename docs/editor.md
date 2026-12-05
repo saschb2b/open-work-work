@@ -1062,8 +1062,9 @@ palette and places a Barracks, two Farms, a Paladin, three Footmen, a Knight and
     units and heroes a random angle from 0 to 2 pi;
   - position: a building puts its `UnitData.slk` `pathTex`'s lower-left corner on the 64-unit grid, as a doodad does; a
     start location the same with `UI\WorldEditData.txt`'s `StartLocPathingTexture`; units, heroes and items stay
-    where they are clicked. **TODO:** `StartLocPathingTexture` names `PathTextures\16x16Simple.blp`, which no 1.29.2
-    archive holds; its `.tga` is read instead and logged once (it puts 1,030 of the 1,031 start locations on the grid);
+    where they are clicked. `StartLocPathingTexture` names `PathTextures\16x16Simple.blp`, which no 1.29.2 archive
+    holds; its `.tga` is read, as retail reads every `.blp` pathing texture (`W3_PathTextureTga` in
+    `games/warcraft-3/common/asset_names.h`); it puts 1,030 of the 1,031 start locations on the grid;
   - z: the ground between the cell's four vertices;
   - flags 2; life and mana -1 (the unit's own); gold 12,500; acquire range -1 (Normal), -2 (Camp) for a Neutral
     Hostile unit; level 1 with no hero attributes; no item table (-1 in subversion 11) or item sets; nothing carried

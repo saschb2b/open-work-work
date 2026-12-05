@@ -314,18 +314,23 @@ narrower-looking buttons are the transparent margins of `GlueScreen-Button1-Bord
 
 | Part | Source |
 |---|---|
-| Name rows | `GlobalStrings.fdf` `OPEN`, `PLAYER`, `COMPUTER_NORMAL`, `CLOSED`; the row index is `gameSetupSlotType_t` |
+| Name rows | `GlobalStrings.fdf` `OPEN`, `CLOSED`, `COMPUTER_NEWBIE`, `COMPUTER_NORMAL`, `COMPUTER_INSANE` in retail's order; the row indexes `slot_rows` (type and AI level) |
 | Race rows and title | the FDF's own `RacePopupMenuMenu` rows (`RANDOM` ... `NIGHT_ELF`), in `playerRace_t` order |
 | Team title | `TEAM_FORMAT` (`Team %d`) |
-| Handicap title | the FDF's first `HandicapPopupMenuMenu` row (`PERCENT_100`); the rows are cleared because `lobbySlot_t` has no handicap |
+| Handicap rows and title | the FDF's own `HandicapPopupMenuMenu` rows (`PERCENT_100` ... `PERCENT_50`); the percentage is read from the row's text and sent as `lobbySlot_t.handicap` |
 | Local player's name | the `name` cvar (the profile name the Single Player profile screen sets) |
 
 Defaults from the map's W3I: the first User slot is the local player's (`setup.local_slot`), drawn as retail draws it,
 with `NameMenu` disabled (its `ControlDisabledBackdrop`) and its arrow hidden. The other User slots stay Open in a LAN
 lobby and become Computer (Normal) in the single-player Custom Game. A lobby echo replaces `local_slot` with
 `lobbyState_t.local_slot`. Races start at Random and the race popup is free unless the W3I sets Fixed Player Settings
-(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled. Computer (Easy) and (Insane)
-are not offered because the lobby has no AI difficulty (`MeleeDifficulty()` answers Normal).
+(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled; the handicap stays free.
+Picking a name row renames the slot after it, so the started game names the computer "Computer (Insane)" as the row
+reads. Every slot starts at 100% and Normal. The host's choices go out with `lobby_slot` (difficulty and handicap
+before the name; [network](../../../architecture/network.md)) and reach the game's `GetAIDifficulty`,
+`MeleeDifficulty` and unit hit points ([player AI](../player-ai.md), [player handicap](../game-difficulty.md#player-handicap)).
+Retail's popup also lacks a "Player" row, which this screen used to offer. No retail capture of the opened popups
+exists; the row order Open, Closed, Easy, Normal, Insane is retail's from memory of 1.29.2, not a capture.
 
 Two `stb_fdf.h` bugs had kept these FDF rows off screen, which is why the screen used to add English rows of its own:
 `MenuItem` read its key and value from `parse_segment2`'s one static buffer, so every row was named after its
@@ -336,7 +341,9 @@ their count. `menu_fdf.menu_item_rows_keep_their_labels_through_clone_and_inheri
 PlayerSlot.fdf (its race and team widths are deliberately non-retail, 0.09), the fixture GlobalStrings texts, the
 local and Computer slots, and the races of `Maps\Transport.w3m` and `Maps\FixedSettings.w3m` (`wc3fixturegen.py
 fixed`: Fixed Player Settings, Orc and Night Elf). `menu_fdf.lan_lobby_slots_keep_open_and_mark_the_local_slot`
-covers the LAN host and a guest's echo.
+covers the LAN host and a guest's echo. `menu_fdf.custom_game_slot_difficulty_and_handicap` clicks Computer (Insane)
+and 70% in both editions and checks Start's `lobby_slot` line; `menu_fdf.lan_lobby_echo_shows_ai_difficulty_and_handicap`
+checks a guest's titles.
 
 ## Single Player Flow
 
