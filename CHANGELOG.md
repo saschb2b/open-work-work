@@ -46,6 +46,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
   the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
   surface and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
+- **The map editor changes a map's tileset.** The new Advanced menu has World Editor's Modify Tileset: pick another
+  tileset and the map's ground turns into that tileset's matching tiles and cliffs, or turn on a custom tileset to add,
+  remove, reorder and swap in tiles from any tileset, up to 16. Replace Tiles and Replace Cliff Type move everything
+  on one tile or cliff type to another. The viewport redraws the map with the new textures, the pathing follows, and
+  undo takes it all back. Apply Texture also has Boundary and Remove Boundary, which close the ground to every unit.
 
 ## 0.2.0 (2026-12-02)
 
