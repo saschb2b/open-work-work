@@ -13,6 +13,17 @@
 #define W3_TRIGSTR_DIGITS 3   // digits World Editor pads a TRIGSTR_ number to (TRIGSTR_007); 2,156 of the 2,171
                               // references in the 1.29.2 maps' war3map.w3i have 3, the other 15 are past 999
 
+/* war3map.w3i's flags common/mapinfo.h does not name, as the 187 1.29.2 maps hold them: terrain fog (the 20 maps with
+ * it have fog fields off the defaults), The Frozen Throne required (all 142 of format 25), the water tint (the 7 with
+ * tinted water) and, by elimination of WorldEditStrings.txt's map flags, the item classification system (TODO: no map
+ * settles it). Consumers: ed_props.c. */
+enum {
+    W3I_TERRAIN_FOG = 0x2000,
+    W3I_EXPANSION = 0x4000,
+    W3I_ITEM_CLASSES = 0x8000,
+    W3I_WATER_TINT = 0x10000,
+};
+
 /* One text field of war3map.w3i as World Editor's Map Properties dialog shows it: its byte offset in w3iFile_t, its
  * name for maptool -set, the format it starts in. Consumers: ed_props.c's fields and maptool -props. */
 typedef enum {
