@@ -1,0 +1,3 @@
+// Test fixture for the map editor (docs/editor.md#scenario): the Scenario dialog's ability names (Reign of Chaos).
+[AXor]
+Name=Blutrausch-R

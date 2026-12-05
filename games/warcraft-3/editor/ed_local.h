@@ -12,7 +12,7 @@
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
- *   ed_props.c   the Map Properties dialog: war3map.w3i's fields, war3map.wts texts, one edit (ed_props_data.c)
+ *   ed_props.c   Map Properties and the files' edit; ed_scen.c, ed_scen_tech.c the Scenario dialog (ed_*_data.c)
  *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
@@ -86,7 +86,8 @@ typedef enum {
     S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
     S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_PALETTE_UNITS, S_UNDO_ADD_UNIT,
     S_MENU_SCENARIO, S_MAPPROPS, S_MENU_MAPDESCRIPTION, S_MENU_MAPOPTIONS, S_MENU_MAPSIZE, S_MENU_LOADSCREEN,
-    S_MENU_PROLOGUE, S_COUNT
+    S_MENU_PROLOGUE, S_SCENARIOPROPS, S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS, S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS,
+    S_MENU_ABILITIES, S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -201,7 +202,7 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE and CMD_PLACE; from CMD_TERRAIN on; CMD_PROPS: Map Properties' files (ed_props.h) */
+    /* CMD_DELETE and CMD_PLACE; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or Scenario's files (ed_props.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; struct edProps *props; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
@@ -247,9 +248,8 @@ typedef struct {
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
-typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS
-} edDialog_t;
+typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_TILESET, DLG_REPLACE_TILES,
+               DLG_REPLACE_CLIFFS, DLG_SCENARIO } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
 /* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */

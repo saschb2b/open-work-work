@@ -7,7 +7,7 @@
  * runs it too.
  */
 #include "ed_doodad.h"
-#include "ed_props.h"
+#include "ed_scen.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -65,15 +65,22 @@ static edItem_t const ed_layer_items[] = {
     { S_MENU_UNITS, SDLK_u, Ed_CmdUnits, Ed_HasMap, NULL, true },
 };
 
-/* World Editor's Scenario menu, as far as the editor has its items: the Map Properties dialog on each of its pages.
- * TODO: World Editor 1.29.2's order of the Scenario menu is in its own menu resource; this is WorldEditStrings.txt's
- * order of the items' strings, not compared. */
+/* World Editor's Scenario menu: the Map Properties dialog on each of its pages, then the Scenario dialog on each of its
+ * (TODO: its Map Preferences item is left out with the Preferences page, ed_props.c). TODO: World Editor 1.29.2's order
+ * of the Scenario menu is in its own menu resource; this is WorldEditStrings.txt's order of the items' strings, not
+ * compared. */
 static edItem_t const ed_scenario_items[] = {
     { S_MENU_MAPDESCRIPTION, 0, Ed_CmdMapDescription, Ed_HasProps },
     { S_MENU_MAPOPTIONS, 0, Ed_CmdMapOptions, Ed_HasProps },
     { S_MENU_MAPSIZE, 0, Ed_CmdMapSize, Ed_HasProps },
     { S_MENU_LOADSCREEN, 0, Ed_CmdLoadScreen, Ed_HasProps },
     { S_MENU_PROLOGUE, 0, Ed_CmdPrologue, Ed_HasProps },
+    { S_MENU_PLAYERPROPS, 0, Ed_CmdPlayers, Ed_HasProps },
+    { S_MENU_FORCEPROPS, 0, Ed_CmdForces, Ed_HasProps },
+    { S_MENU_ALLYPRIPROPS, 0, Ed_CmdAllyPriorities, Ed_HasProps },
+    { S_MENU_TECHPROPS, 0, Ed_CmdTechtree, Ed_HasProps },
+    { S_MENU_ABILITIES, 0, Ed_CmdAbilities, Ed_HasProps },
+    { S_MENU_UPGRADEPROPS, 0, Ed_CmdUpgrades, Ed_HasProps },
 };
 
 /* World Editor's Advanced menu, as far as the editor has its items, in its order (WorldEditStrings.txt's). */
@@ -121,7 +128,6 @@ static struct nk_style_button ed_pal_button;                   /* a terrain pale
 static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
     [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
-    [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
     [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
@@ -287,12 +293,18 @@ void Ed_TestPlay(void) {
     else Ed_Fail(S_ERROR_CANTEXECUTE, test, "the game did not start");
 }
 
+/* The name of an edit: a properties edit's dialog title (TODO: World Editor's strings have no undo name for one),
+ * else by command and layer. */
+static edString_t Ed_CmdName(edCmd_t const *cmd) {
+    return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
+}
+
 /* An item as the menu shows it: its string, then the edit Undo or Redo would apply; its keys as World Editor writes
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
     cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
-    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(ed_cmd_names[cmd->kind][cmd->layer]));
+    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(Ed_CmdName(cmd)));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
     else snprintf(keys, ksize, "%s%s", it->plain ? "" : Ed_Text(S_HOTKEY_CTRL), key);
@@ -678,5 +690,6 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
+    else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }

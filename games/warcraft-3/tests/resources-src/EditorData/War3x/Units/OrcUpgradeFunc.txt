@@ -1,0 +1,3 @@
+// Test fixture for the map editor (docs/editor.md#scenario): the Scenario dialog's upgrade icons (The Frozen Throne), one a level.
+[RXoa]
+Art=ReplaceableTextures\CommandButtons\BTNTestRXoa1-X.blp

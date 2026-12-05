@@ -312,6 +312,20 @@ Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Laun
 only when the bounds follow the margins and every reference resolves. See
 [the editor's Map Properties](../docs/editor.md#map-properties).
 
+`-script` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from `war3map.w3i` (config, the player,
+team and ally-priority functions, the upgrade and tech tree sections, main's environment lines;
+`games/warcraft-3/common/w3_jassgen.c`), compares each with the map's own (same, differs, absent, or in another form
+and left alone; `-v` prints the first differing line), then rewrites the whole script and checks it comes back byte
+for byte. It needs the `-data` archives for `UI\WorldEditData.txt` and `Units\AbilityData.slk`, and exits 0 only when
+the rewrite leaves the script as it is. See [the map script](../docs/editor.md#the-map-script).
+
+`-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
+`-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a
+force's flags (adding forces up to it), `-team N,I` puts a player in a force and `-unavailable ID` takes a unit from
+every player, as the editor's Scenario dialog does (`games/warcraft-3/common/w3_scenario.c`); `-save` writes the map
+with its script rewritten. New names come from the `-data` archives' `UI\WorldEditStrings.txt`. test-assets makes
+`Maps/Launch-scenario.w3m` this way. See [the editor's Scenario dialog](../docs/editor.md#scenario).
+
 Syntax:
 
 ```bash
@@ -325,6 +339,9 @@ build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
 build/bin/maptool -models "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
+build/bin/maptool -script "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -scenario "<file.w3m>" [-mpq "<archive.mpq>"] [-data "<War3.mpq>"]... [-player N,TYPE,RACE]... \
+    [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save "<out.w3m>"]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -349,6 +366,9 @@ build/bin/maptool -models "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows
     -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m"
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m" -set "author=Me" -margins 4,4,4,4 -save LostTemple.w3m
+build/bin/maptool -script "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" -v
+build/bin/maptool -scenario "data/Warcraft III/Maps/(2)BootyBay.w3m" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3Local.mpq" -player 2,2,1 -force 0,3 -unavailable hfoo -save BootyBay.w3m
 ```
 
 ## `toolbox`
@@ -379,6 +399,9 @@ Useful keys:
 - Paths inside MPQs usually use forward slashes, but most tools accept either
   `\` or `/` on the command line.
 - The `build/bin/...` paths are the default build outputs used by this repo.
+- Git Bash and MSYS turn a `/d/...` argument into `D:\...` only when it holds no `'` or `[`; a path such as
+  `/d/Warcraft III/Maps/(4)Lost Temple's.w3m` reaches the tool unconverted. Write `D:/...`, or set
+  `MSYS_NO_PATHCONV=1` and pass Windows paths.
 
 ## `wc3_peasant_crowd_sim.py`
 

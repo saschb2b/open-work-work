@@ -52,17 +52,21 @@ bool W3_AddPlayer(w3iFile_t *w3i, wtsFile_t *wts, unitsFile_t *units, w3NewPlaye
     ARRAY_COUNT(w3i->playerList)++;
     dooUnit_t const *start = W3_StartOf(units, p->number);
     float const centre[2] = { (w3i->camera[0] + w3i->camera[2]) / 2, (w3i->camera[1] + w3i->camera[3]) / 2 };
+    bool ok = true;
     list[at] = (w3iPlayer_t){ .number = p->number, .type = p->type, .race = p->race };
     memcpy(list[at].start, start ? start->pos : centre, sizeof(list[at].start));
-    snprintf(name, sizeof(name), "%s %u", p->word ? p->word : "", p->number + 1);
-    bool ok = W3_SetText(&list[at].name, wts, name);
     if (!start && p->start && units) {
         uint32_t seed = 1;
-        dooUnit_t *more = realloc(units->units, (ARRAY_COUNT(units->units) + 1) * sizeof(*more));
         w3UnitSite_t site = *p->start;
         site.player = p->number;
-        if ((ok &= more != NULL)) units->units = more, more[ARRAY_COUNT(units->units)++] = W3_NewUnit(&site, centre, &seed);
+        dooUnit_t u = W3_NewUnit(&site, centre, &seed);
+        FOR_EACH_ARRAY(dooUnit_t, o, units->units) u.editorId = MAX(u.editorId, o->editorId + 1);
+        dooUnit_t *more = realloc(units->units, (ARRAY_COUNT(units->units) + 1) * sizeof(*more));
+        if ((ok = more != NULL)) units->units = more, more[ARRAY_COUNT(units->units)++] = u;
+        memcpy(list[at].start, u.pos, sizeof(list[at].start)); /* the grid's spot, where the game starts the player */
     }
+    snprintf(name, sizeof(name), "%s %u", p->word ? p->word : "", p->number + 1);
+    ok &= W3_SetText(&list[at].name, wts, name);
     bool held = false;
     FOR_EACH_ARRAY(w3iForce_t, f, w3i->forces) held |= (f->players >> p->number) & 1;
     if (!held && ARRAY_COUNT(w3i->forces)) w3i->forces[0].players |= 1u << p->number;
