@@ -69,6 +69,9 @@ uint8_t W3_TilePathing(bool walkable, bool flyable, bool buildable);
  * gap logged, when one is missing or empty. read and release are set. */
 bool W3_LoadPathTables(w3PathTables_t *t);
 void W3_FreePathTables(w3PathTables_t *t);
+/* A pathing texture by the name a table gives, read once through t's reader; NULL (logged once) when it is missing
+ * or not a TGA the game reads. The minimap sizes its marks by it (w3_minimap.c). */
+w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name);
 /* in's water, tiles and stamps from the tables, for in->w3e and in->doo; the stamps read their pathing textures now.
  * A tile, a water row or a placed object the tables lack is logged, with its map named. */
 void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map);

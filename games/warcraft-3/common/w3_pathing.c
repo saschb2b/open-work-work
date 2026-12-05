@@ -296,8 +296,8 @@ void W3_FreePathTables(w3PathTables_t *t) {
     t->feet = NULL, ARRAY_COUNT(t->feet) = 0;
 }
 
-/* A pathing texture by the name a table gives, read once. */
-static w3Footprint_t const *W3_Foot(w3PathTables_t *t, cstring_t name) {
+/* A pathing texture by the name a table gives, read once; the first read of a name logs what it lacks. */
+w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name) {
     void *buf;
     FOR_EACH_ARRAY(w3PathFoot_t, f, t->feet) if (!strcasecmp(f->name, name)) return f->foot;
     w3PathFoot_t *grown = realloc(t->feet, (ARRAY_COUNT(t->feet) + 1) * sizeof(*grown));
@@ -323,7 +323,7 @@ static w3Stamp_t W3_TableStamp(uint32_t id, void *user) {
     if (!row || (!doodad && !row->walkable) || !row->pathTex || !*row->pathTex || !strcmp(row->pathTex, "_") ||
         !strcasecmp(row->pathTex, "none"))
         return (w3Stamp_t){ NULL, false };
-    return (w3Stamp_t){ W3_Foot(t, row->pathTex), !doodad };
+    return (w3Stamp_t){ W3_PathFoot(t, row->pathTex), !doodad };
 }
 
 void W3_PathingTiles(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {

@@ -2,11 +2,13 @@
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include "tools/viewer_common.h"
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
- * -tileset compares a map's tile lists with its tileset's own. */
+ * -tileset compares a map's tile lists with its tileset's own; -minimap (maptool_minimap.inc) rebuilds the minimap. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
 #include "games/warcraft-3/common/w3_pathing.c"
+#include "games/warcraft-3/common/w3_blp.c"
+#include "games/warcraft-3/common/w3_minimap.c"
 
 #include <SDL2/SDL.h>
 #include <math.h>
@@ -207,7 +209,7 @@ static int MapTool_RoundTrip(cstring_t mpq, cstring_t map, cstring_t save, bool 
     return unread || differ || saved_bad || lost;
 }
 
-/* -pathing reads the game's tables through the tools' archive search. */
+/* -pathing, -tileset and -minimap read the game's tables through the tools' archive search. */
 static int MapTool_DataRead(cstring_t name, void **buf) {
     handle_t file = Viewer_OpenFile(archives, sizeof(archives) / sizeof(archives[0]), name);
     uint32_t got = 0;
@@ -220,6 +222,8 @@ static int MapTool_DataRead(cstring_t name, void **buf) {
 }
 
 static void MapTool_DataRelease(void *buf) { free(buf); }
+
+#include "tools/maptool_minimap.inc"
 
 /* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
  * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
@@ -516,7 +520,7 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
-    bool roundtrip = false, pathing = false, tileset = false, verbose = false;
+    bool roundtrip = false, pathing = false, tileset = false, minimap = false, verbose = false;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
@@ -525,6 +529,8 @@ int main(int argc, char **argv) {
             pathing = true;
         } else if (!strcmp(argv[i], "-tileset")) {
             tileset = true;
+        } else if (!strcmp(argv[i], "-minimap")) {
+            minimap = true;
         } else if (!strcmp(argv[i], "-data")) {
             if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) {
                 usage();
@@ -564,16 +570,17 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
-    if ((pathing || tileset) && mapPath && num_data) {
+    if ((pathing || tileset || minimap) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the last -data goes first. */
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
-        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) : MapTool_Tileset(mpq, mapPath, verbose);
+        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) : tileset ?
+                           MapTool_Tileset(mpq, mapPath, verbose) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || tileset) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || minimap) {
         usage();
         return 1;
     }
