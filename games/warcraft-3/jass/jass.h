@@ -127,6 +127,8 @@ uint32_t jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len);
 uint32_t jass_pushfunction(jass_t *j, jassFunc_t const *func);
 uint32_t jass_pushnullhandle(jass_t *j, cstring_t type);
 uint32_t jass_pushlocalplayer(jass_t *j); /* GetLocalPlayer() outside a player's context: one player per lane */
+/* A native presenting to one machine, called in the shared context: run it in each player's context, answer per player */
+uint32_t jass_eachplayer(jass_t *j, jassCFunction_t native);
 handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type);
 handle_t jass_alloc(long size);
 void jass_free(handle_t ptr);

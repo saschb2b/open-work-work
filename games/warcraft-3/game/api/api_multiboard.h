@@ -49,6 +49,7 @@ uint32_t MultiboardDisplay(jass_t *j) {
 }
 
 uint32_t IsMultiboardDisplayed(jass_t *j) {
+    API_EACH_PLAYER(IsMultiboardDisplayed);
     multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
     return jass_pushboolean(j, G_IsMultiboardDisplayed(board, currentplayer));
 }
@@ -66,6 +67,7 @@ uint32_t MultiboardMinimize(jass_t *j) {
 }
 
 uint32_t IsMultiboardMinimized(jass_t *j) {
+    API_EACH_PLAYER(IsMultiboardMinimized);
     multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
     return jass_pushboolean(j, G_IsMultiboardMinimized(board, currentplayer));
 }

@@ -2097,6 +2097,23 @@ static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
     return 0;
 }
 
+/* A native that presents to one machine (camera, interface, user control, transmissions), called in the shared
+ * context, is run by every machine: run it once in each player's context, where it presents to that player's client,
+ * and gather a query's answers per player. The native reads its arguments from its own frame, which stays put. */
+uint32_t jass_eachplayer(jass_t *j, jassCFunction_t native) {
+    player_t *const previous = currentplayer;
+    jassVar_t built = { 0 };
+    FOR_LOOP(k, BZ_JASS_LANES) {
+        uint32_t count;
+        /* A host without players would leave the shared context in place, and the native would call back here. */
+        if (!(currentplayer = jass_getplayerbyindex(k)) || !(count = native(j))) continue;
+        jass_poplane(j, &built, k);
+        jass_discard(j, count - 1);
+    }
+    currentplayer = previous;
+    return built.lanes ? jass_pushlanes(j, &built) : 0;
+}
+
 /* An if whose condition differs per player runs its chain once per player, in that player's context: each takes
  * the branch its own machine would. mask holds the first condition's answers; elseif conditions are evaluated per
  * player. A wait or a return inside a branch ends the statement there, for the players after it too, as before
