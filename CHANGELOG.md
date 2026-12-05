@@ -9,6 +9,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
   for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
   (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
+- **Custom Game has its Advanced Options button.** Under the map description, between the panel's arrow ornaments,
+  as in 1.29.2; it shows the advanced options (lock teams, teams together, shared unit control, random races and
+  hero, observers, visibility) in place of the map information, and Map Info brings that back. The options cannot be
+  changed yet.
 - **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
   Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
   stretching to the edges of the screen. The game itself still uses the whole width.
@@ -66,6 +70,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   remove, reorder and swap in tiles from any tileset, up to 16. Replace Tiles and Replace Cliff Type move everything
   on one tile or cliff type to another. The viewport redraws the map with the new textures, the pathing follows, and
   undo takes it all back. Apply Texture also has Boundary and Remove Boundary, which close the ground to every unit.
+- **The map editor places doodads and destructables.** The new Layer menu switches the palette to World Editor's
+  Doodad palette: pick a category such as Trees/Destructibles, then an object from the map's tileset by name, and
+  click the map to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats
+  on water, blocks the pathing under it, and Undo takes it back. Placed objects show as markers and move and delete
+  like any other.
 
 ## 0.2.0 (2026-12-02)
 

@@ -8,4 +8,8 @@ StringList {
     CRIPPLE_REVEALING_POSTFIX " to every enemy.",
     CRIPPLE_UNCRIPPLED "Fixture: no longer crippled.",
     CRIPPLE_UNREVEALED "Fixture: hidden again.",
+    KEY_ADVANCED_OPTIONS "Fixture Advanced Options",
+    KEY_MAP_INFO "Fixture Map Info",
+    NO_OBSERVERS "Fixture No Observers",
+    DEFAULT "Fixture Default Visibility",
 }
