@@ -45,7 +45,9 @@
 #define BZ_STRINGIFY_INNER(value) #value
 #define BZ_STRINGIFY(value) BZ_STRINGIFY_INNER(value)
 #define MAX_ENTITIES MAX_GAME_ENTITIES
-#define MAX_REGION_SIZE 16
+#define REGION_AREA_CHUNK 8 // areas; first allocation of a region's area list, which then doubles; most regions hold 1-2
+#define REGION_CELL_SIZE 32.0f // world units; RegionAddCell/RegionClearCell work on the 32x32 cells retail regions are made of
+#define MAX_REGION_AREAS (1u << 20) // areas; a save holding more is corrupt, far above any map's RegionAdd calls
 #define MAX_REGIONS 2048 // fixed region data slots; generation tokens let retired slots be reused safely
 #define REGION_TOKEN_SLOT_BITS 13 // 2048 slots plus a two-bit tag; upper uintptr_t bits carry a generation
 #define EVENT_TOKEN_SLOT_BITS 16 // 16384 slots plus a two-bit tag; upper bits carry a generation
@@ -526,9 +528,17 @@ typedef enum {
 
 /* struct uiFrameDef_s is defined in common/stb_fdf.h (shared with UI module) */
 
+/* One rectangle or cell a script added to (clear = 0) or cleared from (clear = 1) a region. Owned by the region's
+ * area list (g_utils.c); later areas decide where they overlap, so a cleared rectangle can be added back. */
+typedef struct {
+    box2_t box;
+    uint32_t clear;
+} regionArea_t;
+
+/* A JASS region: its areas in the order the script made them. The list is heap-owned and grows without a limit, as
+ * retail regions do; G_FreeRegionAreas releases it on RemoveRegion, map replacement and load. */
 struct gregion_s {
-    box2_t rects[MAX_REGION_SIZE];
-    uint32_t num_rects;
+    ARRAY(regionArea_t, areas);
     uint8_t inuse;
     uint32_t generation;
     uint8_t exhausted;
@@ -3388,6 +3398,8 @@ bool G_QuestItemValid(questItem_t const *item);
 void G_FreeJassGroup(ggroup_t *group);
 void G_ClearJassGroupRegistry(void);
 void G_ClearRegionRegistry(void);
+void G_RegionAddArea(region_t *region, box2_t const *box, bool clear);
+void G_FreeRegionAreas(region_t *region);
 region_t *G_RegionFromHandle(handle_t);
 handle_t G_RegionHandle(uint32_t);
 bool G_RegionHandleParts(handle_t, uint32_t *, uint32_t *);
@@ -3828,6 +3840,7 @@ bool G_StartNagaConstruction(edict_t *builder, edict_t *building);
 bool G_StartNightElfOverlayConstruction(edict_t *builder, edict_t *building);
 bool G_StartTinyConstruction(edict_t *builder, edict_t *building, float duration_seconds);
 void G_RunConstructionFrame(edict_t *building);
+void G_SetConstructionProgress(edict_t *building, float fraction);
 void G_UpdateConstructionAnimation(edict_t *building);
 void G_StopConstruction(edict_t *building);
 bool G_CancelStructureConstruction(edict_t *building);

@@ -183,7 +183,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 18: permanent Hero attribute gains (tomes) in doodadHero_t (native 158). */
 /* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
-static uint32_t const save_version = 20;
+/* Browser version 21: region area lists (native 161). */
+static uint32_t const save_version = 21;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -208,7 +209,9 @@ static uint32_t const save_version = 20;
 /* Version 158 adds doodadHero_t.perm_str/agi/intel: tome gains a level-up must keep. */
 /* Version 159 adds level.exposed: which players a crippled melee player is revealed to (CripplePlayer). */
 /* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
-static uint32_t const save_version = 160;
+/* Version 161 stores each region's areas as a count and list: regions lost their 16-rectangle limit and gained
+ * cleared areas and cells. */
+static uint32_t const save_version = 161;
 
 #endif
 
@@ -464,9 +467,14 @@ static field_t const box2_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+/* A region's areas follow its fields as a count and the list (F_REGION_REGISTRY). */
+static field_t const region_area_fields[] = {
+    TF(regionArea_t, box, F_STRUCT, 1, box2_fields), TF(regionArea_t, clear, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
 static field_t const region_fields[] = {
-    F(gregion_s, rects, F_STRUCT, MAX_REGION_SIZE, box2_fields),
-    F(gregion_s, num_rects, F_INT), F(gregion_s, inuse, F_INT),
+    F(gregion_s, inuse, F_INT),
     F(gregion_s, generation, F_INT), F(gregion_s, exhausted, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
@@ -1990,8 +1998,12 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         switch (fields->type) {
         case F_REGION_REGISTRY: {
             region_t const *regions = (region_t const *)(base + fields->ofs);
-            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
-                (uint8_t *)(regions + i))) return false;
+            FOR_LOOP(i, count) {
+                uint32_t areas = ARRAY_COUNT(regions[i].areas);
+                if (!WriteMappedFields(f, (field_t const *)fields->flags, (uint8_t *)(regions + i)) ||
+                    !SaveBytes(f, &areas, sizeof(areas))) return false;
+                FOR_LOOP(k, areas) if (!WriteMappedFields(f, region_area_fields, (uint8_t *)(regions[i].areas + k))) return false;
+            }
             break;
         }
         case F_STRUCT:
@@ -2060,11 +2072,19 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         case F_REGION_REGISTRY: {
             region_t *regions = (region_t *)(base + fields->ofs);
             field_t const *schema = (field_t const *)fields->flags;
+            FOR_LOOP(i, fields->array_size) G_FreeRegionAreas(regions + i);
             memset(regions, 0, fields->size);
             FOR_LOOP(i, count) {
-                if (!ReadMappedFields(f, schema, (uint8_t *)(regions + i)) || regions[i].num_rects > MAX_REGION_SIZE ||
-                    regions[i].generation > REGION_HANDLE_GENERATION_MAX || regions[i].inuse > 1 || regions[i].exhausted > 1)
+                uint32_t areas;
+                if (!ReadMappedFields(f, schema, (uint8_t *)(regions + i)) || !LoadBytes(f, &areas, sizeof(areas)) ||
+                    areas > MAX_REGION_AREAS || regions[i].generation > REGION_HANDLE_GENERATION_MAX ||
+                    regions[i].inuse > 1 || regions[i].exhausted > 1)
                     return false;
+                FOR_LOOP(k, areas) {
+                    regionArea_t area = { 0 };
+                    if (!ReadMappedFields(f, region_area_fields, (uint8_t *)&area) || area.clear > 1) return false;
+                    G_RegionAddArea(regions + i, &area.box, area.clear);
+                }
             }
             break;
         }
@@ -3180,6 +3200,37 @@ TEST(wc3_save, scripted_alliances_round_trip) {
     T_ASSERT(G_PlayerTreatsPlayerAsAlly(PLAYER_NEUTRAL_PASSIVE, 0));
     T_ASSERT(game.clients[0].shortcuts.dirty);
     T_ASSERT(level.leaderboard_dirty_clients & 1u);
+    remove(filename);
+}
+
+/* A region's areas, more than the 16 rectangles regions once held, and a cleared area survive a load. */
+TEST(wc3_save, region_areas_round_trip) {
+    cstring_t filename = Test_TempPath("region-areas.bin");
+    region_t *region;
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  local region r = CreateRegion()\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == 40\n"
+        "    call RegionAddRect(r, Rect(i * 100.0, 0.0, i * 100.0 + 50.0, 50.0))\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call RegionClearRect(r, Rect(0.0, 0.0, 20.0, 20.0))\n"
+        "endfunction\n"));
+    T_ASSERT((region = &level.regions[0])->inuse);
+    T_EQ(ARRAY_COUNT(region->areas), 41);
+    T_ASSERT(WriteGame(filename));
+    G_ClearRegionRegistry();
+    T_ASSERT(ReadGame(filename));
+    region = &level.regions[0];
+    T_ASSERT(region->inuse);
+    T_EQ(ARRAY_COUNT(region->areas), 41);
+    T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 3925.0f, 25.0f)));
+    T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 30.0f, 30.0f)));
+    T_ASSERT(!G_RegionContains(region, &MAKE(vec2_t, 10.0f, 10.0f)));
     remove(filename);
 }
 

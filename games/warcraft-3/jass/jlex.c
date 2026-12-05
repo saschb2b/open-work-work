@@ -3,6 +3,15 @@
 
 #define MAX_SEGMENT_SIZE 16384  /* map scripts can contain long string literals */
 
+/* Skip spaces and UTF-8 byte order marks, which retail Warcraft III runs past anywhere in a script: Legion TD
+ * Mega 3.44 has one in front of a `function` in the middle of its war3map.j, where trigger text was pasted in. */
+static void skip_space(wordExtractor_t *p) {
+    unsigned char const *u;
+    for (u = (unsigned char const *)p->buffer; isspace(*u) || (u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF);)
+        u += isspace(*u) ? 1 : 3;
+    p->buffer = (cstring_t)u;
+}
+
 bool eat_token(wordExtractor_t *p, cstring_t value) {
     cstring_t tok = peek_token(p);
     if (!strcmp(tok, value)) {
@@ -15,7 +24,7 @@ bool eat_token(wordExtractor_t *p, cstring_t value) {
 
 cstring_t parse_token(wordExtractor_t *p) {
     static char word[MAX_SEGMENT_SIZE];
-    while (isspace(*p->buffer)) ++p->buffer;
+    skip_space(p);
     if (*p->buffer == '\"' || *p->buffer == '\'') {
         char quote = *p->buffer;
         cstring_t closingQuote = strchr(p->buffer + 1, quote);

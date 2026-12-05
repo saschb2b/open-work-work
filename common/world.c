@@ -1094,6 +1094,7 @@ bool CM_ReadMapInfo(cstring_t filename, mapInfo_t *info) {
         return false;
     }
     valid = CM_ReadInfoInto(archive, info, true);
+    info->strongSigned = SFileHasStrongSignature(archive);
     if (valid) CM_ReadStringsInto(archive, info);
     else fprintf(stderr, "CM_ReadMapInfo: missing map info in %s\n", filename);
     SFileCloseArchive(archive);

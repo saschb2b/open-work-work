@@ -1053,6 +1053,10 @@ uint32_t ForceCampaignSelectScreen(jass_t *j) {
 uint32_t SyncSelections(jass_t *j) {
     return 0;
 }
+/* TriggerSyncStart / TriggerSyncReady wait until every player's game reached the same point, before game-cache data
+ * is synced. One authoritative script has nothing to wait for. */
+uint32_t TriggerSyncStart(jass_t *j) { (void)j; return 0; }
+uint32_t TriggerSyncReady(jass_t *j) { (void)j; return 0; }
 uint32_t SetFloatGameState(jass_t *j) {
     uint32_t *whichFloatGameState = jass_checkhandle(j, 1, "fgamestate");
     float value = jass_checknumber(j, 2);

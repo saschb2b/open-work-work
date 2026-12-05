@@ -2,12 +2,13 @@
 """Generate redistributable Warcraft III integration maps.
 
     wc3fixturegen.py <dir>                 two-player transport map
+    wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
     wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
     wc3fixturegen.py <dir> pathing-tft     the same map in The Frozen Throne's format (.w3x, war3map.doo version 8)
-    wc3fixturegen.py <dir> pathtex         the PathTextures\\*.tga its doodads stamp and the models its shadows are
-                                           baked from, for the editor's War3.mpq
+    wc3fixturegen.py <dir> pathtex         the PathTextures\\*.tga its doodads stamp, the models its shadows are
+                                           baked from and the minimap's textures, for the editor's War3.mpq
 
 A codec map is a folder of files named as in the archive (war3mapImported/Readme.txt is war3mapImported\\Readme.txt);
 games/warcraft-3/game.mk packs each into Maps/Codec/<name>.w3m or .w3x.
@@ -62,17 +63,17 @@ def launch_script(kind):
     return script + "call MeleeStartingAI()\nendfunction\n"
 
 
-def generate(directory, name, players, script):
+def generate(directory, name, players, script, flags=0x40, races=None):
     directory.mkdir(parents=True, exist_ok=True)
-    # ROC W3I v18, 32x32 tiles, one team holding every player.
+    # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human.
     info = pack("3I", 18, 1, 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
         info += string(value)
     info += pack("8f4i2IIcI", -1536, -1536, -1536, 1536, 1536, 1536, 1536, -1536,
-                 4, 4, 4, 4, 24, 24, 0x40, b"L", 0xFFFFFFFF)
+                 4, 4, 4, 4, 24, 24, flags, b"L", 0xFFFFFFFF)
     info += b"\0" * 3 + pack("I", 0) + b"\0" * 3 + pack("I", len(players))
     for number, player_type in enumerate(players):
-        info += pack("4I", number, player_type, 1, 1) + string(f"Player {number + 1}")
+        info += pack("4I", number, player_type, races[number] if races else 1, 1) + string(f"Player {number + 1}")
         info += pack("2f2I", -256 + number * 512, 0, 0, 0)
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
@@ -331,8 +332,43 @@ def generate_pathing(directory, name):
     files = codec_files(CODEC_MAPS[name], "Pathing fixture")
     files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(CODEC_MAPS[name]),
                   "war3map.shd": bytes([0x01]) * (cells * cells),
-                  "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells)})
+                  "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells),
+                  # A minimap no editor drew: 4 by 4 of one colour, which a rebuilt one replaces.
+                  "war3mapMap.blp": blp1(4, 4, [(1, 2, 3)] * 16)})
     write_files(directory, files)
+
+
+# A paletted BLP1 without alpha, as the game's small textures are: pixels are (r, g, b) rows from the top.
+def blp1(w, h, pixels):
+    palette = sorted(set(pixels))
+    head = pack("4s6I", b"BLP1", 1, 0, w, h, 5, 0) + pack("16I", 156 + 1024, *[0] * 15) + pack("16I", w * h, *[0] * 15)
+    colors = b"".join(pack("4B", b, g, r, 0) for r, g, b in palette) + bytes(4 * (256 - len(palette)))
+    return head + colors + bytes(palette.index(c) for c in pixels)
+
+
+# The minimap's textures (games/warcraft-3/tests/test_editor_minimap.c), in colours no retail texture has. A ground
+# tile's is twice as wide as it is high, its left square of one colour and its right of another, so only an average of
+# the base cells gives the first; a cliff's upper-left quarter differs from the rest; a team colour is solid.
+MINIMAP_TILES = {
+    "Lords_Dirt": ((150, 110, 60), (250, 250, 250)),
+    "Lords_Grass": ((40, 170, 50), (250, 0, 250)),
+    "Lords_Grass-X": ((60, 140, 210), (250, 0, 250)),  # War3x.mpq's Terrain.slk names this one for Lgrs
+}
+MINIMAP_CLIFFS = {"TestCliff0": ((120, 90, 200), (0, 255, 0)), "TestCliff1": ((90, 60, 30), (0, 255, 0))}
+MINIMAP_TEAMS = [(10 + 20 * i, 200 - 10 * i, 30 + 15 * i) for i in range(12)]
+
+
+def minimap_textures():
+    files = {}
+    for name, (base, rest) in MINIMAP_TILES.items():
+        pixels = [base if x < 4 else rest for y in range(4) for x in range(8)]
+        files["TerrainArt\\LordaeronSummer\\" + name + ".blp"] = blp1(8, 4, pixels)
+    for name, (quarter, rest) in MINIMAP_CLIFFS.items():
+        pixels = [quarter if x < 2 and y < 2 else rest for y in range(4) for x in range(4)]
+        files["ReplaceableTextures\\Cliff\\" + name + ".blp"] = blp1(4, 4, pixels)
+    for i, color in enumerate(MINIMAP_TEAMS):
+        files[f"ReplaceableTextures\\TeamColor\\TeamColor{i:02d}.blp"] = blp1(2, 2, [color] * 4)
+    return files
 
 
 # An MDX model of one geoset as the game's are: VRTX, NRMS, a triangle list (PTYP 4), GNDX, MTGC, MATS with its
@@ -371,12 +407,13 @@ def cliff_model(cfg):
 # Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall. XOdd is 2
 # cells wide and 6 high, so a quarter turn moves its corner off the grid unless the placement turns it too. And the
 # models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar 2, a box 64 wide
-# and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the cliff's. And the
-# viewport's (docs/editor.md#models-in-the-viewport): XBrg's bridge, the units' of UnitUI.slk but nfod's, and World
-# Editor's own of [WorldEditArt] but The Frozen Throne's InvalidObject.
+# and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the cliff's. The
+# minimap's textures (minimap_textures) come with them. And the viewport's (docs/editor.md#models-in-the-viewport):
+# XBrg's bridge, the units' of UnitUI.slk but nfod's, and World Editor's own of [WorldEditArt] but The Frozen Throne's
+# InvalidObject.
 def generate_pathtex(directory):
     tga = lambda w, h: pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 24, 0) + bytes((0, 0, 255)) * (w * h)
-    files = {"PathTextures\\XTst.tga": tga(4, 4), "PathTextures\\XBrg.tga": tga(4, 4),
+    files = {**minimap_textures(), "PathTextures\\XTst.tga": tga(4, 4), "PathTextures\\XBrg.tga": tga(4, 4),
              "PathTextures\\XOdd.tga": tga(2, 6), "Doodads\\Test\\Wall0.mdx": mdx_box((-32, -32, 0), (32, 32, 128)),
              "Doodads\\Test\\Post.mdx": mdx_box((-28, -28, 0), (28, 28, 96))}
     for cfg in ("ABAA", "BAAA", "AABA", "AAAB"):
@@ -393,6 +430,9 @@ if __name__ == "__main__":
     kind = sys.argv[2] if len(sys.argv) > 2 else "transport"
     if kind == "transport":
         generate(target, "Two-player transport fixture", (1, 1), TRANSPORT_SCRIPT)
+    elif kind == "fixed":
+        # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf.
+        generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4))
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))

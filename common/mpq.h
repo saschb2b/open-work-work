@@ -43,6 +43,8 @@ bool SFileOpenArchive(cstring_t filename, uint32_t priority, uint32_t flags, han
 bool SFileOpenArchiveFromMemory(void const *data, uint32_t size, uint32_t flags, handle_t *archive);
 bool SFileCloseArchive(handle_t archive);
 uint32_t SFileCountFiles(handle_t archive);
+/* True when the archive ends in a strong-signature footer ('NGIS' + 256 bytes). The RSA block is not verified. */
+bool SFileHasStrongSignature(handle_t archive);
 
 bool SFileCreateArchive(cstring_t filename, uint32_t flags, uint32_t maxFiles, handle_t *archive);
 bool SFileCreateArchiveWithPrefix(cstring_t filename, void const *prefix, uint32_t prefixSize, uint32_t maxFiles,

@@ -2014,24 +2014,6 @@ void G_UpdateConstructionAnimation(edict_t *building) {
     building->s.frame = frame;
 }
 
-static bool G_ConstructionHasClassification(edict_t const *unit, cstring_t wanted) {
-    cstring_t list;
-    UnitBalance_t const *balance;
-    UnitData_t const *data;
-
-    if (!unit || !wanted || !*wanted) return false;
-    balance = unit->data.UnitBalance;
-    data = unit->data.UnitData;
-    list = balance ? balance->type : NULL;
-    if (!list || !*list) list = data ? data->unitClassification : NULL;
-    if (!list || !*list) return false;
-
-    PARSE_LIST(list, item, parse_segment) {
-        if (!strcasecmp(item, wanted)) return true;
-    }
-    return false;
-}
-
 static bool G_StartConstruction(edict_t *builder, edict_t *building, constructionType_t type, bool paused,
                                 bool worker_inside) {
     edictStat_s *hp;
@@ -2129,7 +2111,7 @@ bool G_StartNagaConstruction(edict_t *builder, edict_t *building) {
 bool G_StartNightElfConstruction(edict_t *builder, edict_t *building) {
     if (!builder || !G_StartConstruction(builder, building, CONSTRUCTION_NIGHTELF, false, true)) return false;
     G_AssignConstructionWorker(building, builder, true);
-    if (G_ConstructionHasClassification(building, "ancient")) {
+    if (G_UnitRowsHaveClassification(building->data.UnitBalance, building->data.UnitData, "ancient")) {
         G_GetConstruction(building)->consumes_worker = true;
         /* Warsmash removes the Wisp's food contribution as soon as it becomes
          * part of an Ancient. Cancellation restores the worker and its food. */
@@ -2275,6 +2257,20 @@ static void G_UpdateHumanConstructionEmitterState(edict_t *building) {
     if (was_paused != !working) G_InvalidateUnitInfoPanel(building);
 }
 
+/* A construction's length in ms: a Tiny Structure's own duration, else the type's buildTime. */
+static float construction_duration(edict_t const *building, construction_t const *site) {
+    return MAX(1.0f, site->duration_ms > 0 ? site->duration_ms : (float)building->data.UnitBalance->buildTime * 1000.0f);
+}
+
+/* UnitSetConstructionProgress: scripts move a construction to a share of its build time; a full one completes. */
+void G_SetConstructionProgress(edict_t *building, float fraction) {
+    construction_t *site = G_GetConstruction(building);
+    if (!site || !building->data.UnitBalance) return;
+    site->progress = MAX(0.0f, MIN(1.0f, fraction)) * construction_duration(building, site);
+    G_UpdateConstructionAnimation(building);
+    if (fraction >= 1.0f) G_CompleteConstruction(building);
+}
+
 void G_RunConstructionFrame(edict_t *building) {
     construction_t *site = G_GetConstruction(building);
     float duration, hp_gain;
@@ -2285,8 +2281,7 @@ void G_RunConstructionFrame(edict_t *building) {
     if (G_UnitHasFlag(building, UNIT_FLAG_PAUSED) || S_UnitIsFreezingBreathFrozen(building) ||
         !building->data.UnitBalance) return;
 
-    duration = MAX(1.0f, site->duration_ms > 0 ?
-                   site->duration_ms : (float)building->data.UnitBalance->buildTime * 1000.0f);
+    duration = construction_duration(building, site);
     hp = &building->health;
     /* Check the cheat before the Human paused-strategy gate: construction
      * state, not a worker behavior, owns instant completion. */

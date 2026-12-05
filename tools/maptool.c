@@ -3,13 +3,16 @@
 #include "tools/viewer_common.h"
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements against World
- * Editor's defaults; -shadows rebuilds war3map.shd; -models counts what the placements' models resolve to. */
+ * Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc) rebuilds the minimap; -models
+ * counts what the placements' models resolve to. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
 #include "games/warcraft-3/common/w3_pathing.c"
 #include "games/warcraft-3/common/w3_placing.c"
 #include "games/warcraft-3/common/w3_shadow.c"
+#include "games/warcraft-3/common/w3_blp.c"
+#include "games/warcraft-3/common/w3_minimap.c"
 #include "games/warcraft-3/common/w3_models.c"
 #include <ctype.h>
 
@@ -85,6 +88,8 @@ static void usage(void) {
         "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -shadows <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>]\n"
         "                  [-save <out.shd>]\n"
+        "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
+        "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
@@ -108,6 +113,11 @@ static void usage(void) {
         "and the -data archives' tables and models, and counts the cells shadowed in both, only in the map and only\n"
         "in the rebuild; -save writes the rebuilt cells to a file. It exits 0 only when every cell matches.\n"
         "\n"
+        "-minimap rebuilds war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them from the map and the\n"
+        "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons\n"
+        "record by record; -save writes the rebuilt picture, or the map with both rebuilt when it names a .w3m or\n"
+        ".w3x. It exits 0 only when every icon matches; -v lists the others.\n"
+        "\n"
         "-models resolves every placement of war3map.doo and war3mapUnits.doo to its model as the editor draws it\n"
         "(w3_models.c) in the map and the -data archives, and counts those whose model exists (apart, a custom\n"
         "object's through the map's object data), whose model is missing (World Editor's InvalidModel), the start\n"
@@ -123,6 +133,7 @@ static void usage(void) {
         "  maptool -tileset \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -doodads \"Maps/FrozenThrone/(2)EchoIsles.w3x\" -data War3.mpq -data War3x.mpq -v\n"
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
+        "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
         "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n");
 }
 
@@ -234,7 +245,7 @@ static int MapTool_RoundTrip(cstring_t mpq, cstring_t map, cstring_t save, bool 
     return unread || differ || saved_bad || lost;
 }
 
-/* -pathing reads the game's tables through the tools' archive search. */
+/* -pathing, -tileset and -minimap read the game's tables through the tools' archive search. */
 static int MapTool_DataRead(cstring_t name, void **buf) {
     handle_t file = Viewer_OpenFile(archives, sizeof(archives) / sizeof(archives[0]), name);
     uint32_t got = 0;
@@ -247,6 +258,8 @@ static int MapTool_DataRead(cstring_t name, void **buf) {
 }
 
 static void MapTool_DataRelease(void *buf) { free(buf); }
+
+#include "tools/maptool_minimap.inc"
 
 /* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
  * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
@@ -760,8 +773,8 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
-    bool roundtrip = false, pathing = false, tileset = false, doodads = false, shadows = false, verbose = false;
-    bool models = false;
+    bool roundtrip = false, pathing = false, tileset = false, doodads = false, shadows = false, minimap = false;
+    bool models = false, verbose = false;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
@@ -774,6 +787,8 @@ int main(int argc, char **argv) {
             doodads = true;
         } else if (!strcmp(argv[i], "-shadows")) {
             shadows = true;
+        } else if (!strcmp(argv[i], "-minimap")) {
+            minimap = true;
         } else if (!strcmp(argv[i], "-models")) {
             models = true;
         } else if (!strcmp(argv[i], "-data")) {
@@ -815,7 +830,7 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
-    if ((pathing || tileset || doodads || shadows || models) && mapPath && num_data) {
+    if ((pathing || tileset || doodads || shadows || minimap || models) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -826,11 +841,12 @@ int main(int argc, char **argv) {
         int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
-                           models ? MapTool_Models(mpq, mapPath, verbose) : MapTool_Shadows(mpq, mapPath, save);
+                           models ? MapTool_Models(mpq, mapPath, verbose) :
+                           shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || shadows || models) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || shadows || minimap || models) {
         usage();
         return 1;
     }
