@@ -8,6 +8,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 - **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon)
   no longer stop their script there.
+- **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
+  Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
+  before no wave ever came. Saves from earlier versions don't load.
 - **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
   the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
   Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see
