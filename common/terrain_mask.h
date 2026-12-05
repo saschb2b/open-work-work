@@ -3,7 +3,9 @@
 
 #include "common/game_datagram.h"
 
-#define TERRAIN_MASK_MAX_CELLS (1024u * 1024u) // cells; rejects absurd grid headers before any allocation
+/* Largest grid a client allocates and a server may publish; both ends check it, so a grid the server sends is a
+ * grid the client takes. 1024x1024 rejected every chunk of a 480x256-tile Warcraft III map (1920x1024 cells). */
+#define TERRAIN_MASK_MAX_CELLS (2048u * 2048u) // cells; 4 MiB client mask; holds 1920x1920, a 480x480-tile map
 
 typedef struct {
     uint32_t width;
