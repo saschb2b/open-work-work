@@ -6,11 +6,12 @@
  *
  *   ed_main.c    GetEditorAPI, the frame, window events into Nuklear, the font
  *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
- *   ed_doc.c     open, save, save as, the history of edits (move, delete, terrain) with undo and redo
+ *   ed_doc.c     open, save, save as, the history of edits (move, delete, place, terrain) with undo and redo
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
  *   ed_terrain.c the height, texture and cliff brushes on war3map.w3e, a stroke as one edit, the brush's marks
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm follows the edits: the cells an edit touches rebuilt from the game's tables
+ *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
@@ -82,6 +83,7 @@ typedef enum {
     S_REPLACE_TILES, S_REPLACE_TILES_OLD, S_REPLACE_TILES_NEW, S_REPLACE_TILES_SWAP,
     S_REPLACE_CLIFFTYPE, S_REPLACE_CLIFFTYPE_OLD, S_REPLACE_CLIFFTYPE_NEW, S_REPLACE_CLIFFTYPE_SWAP,
     S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
+    S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD,
     S_COUNT
 } edString_t;
 
@@ -160,7 +162,7 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
 /* The edits, as the Edit menu names them. From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
  * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
@@ -189,14 +191,14 @@ typedef struct {
     uint8_t *cells;
 } edPathCmd_t;
 
-/* One edit on the document. A delete holds its record while the record is out of the file (done); undone, the
- * record is back in the file and the copy here is stale. */
+/* One edit on the document. A delete holds its record while the record is out of the file (done), a placement while
+ * it is undone; while the record is in the file the copy here is stale. */
 typedef struct {
     edCmdKind_t kind;
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; } rec; /* CMD_DELETE, CMD_TERRAIN */
+    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; } rec; /* CMD_DELETE, CMD_PLACE, TERRAIN */
     edPathCmd_t path;
 } edCmd_t;
 
@@ -299,6 +301,7 @@ void Ed_Fail(edString_t error, cstring_t path, cstring_t fmt, ...);
 /* ed_we.c */
 void Ed_LoadWorldEdit(void);
 void Ed_FreeWorldEdit(void);
+void Ed_Resolve(stbIniCache_t const *ini, cstring_t key, char *out);
 static inline cstring_t Ed_Text(edString_t s) { return ed.text[s]; }
 
 /* ed_doc.c */
@@ -316,6 +319,7 @@ void Ed_Undo(void);
 void Ed_Redo(void);
 void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]);
 void Ed_Delete(edLayer_t layer, uint32_t index);
+bool Ed_Place(edLayer_t layer, void const *rec);
 edList_t *Ed_List(edLayer_t layer);
 float *Ed_Pos(edLayer_t layer, uint32_t index);
 bool Ed_TestPlayArgs(cstring_t map, cstring_t const **args, uint32_t *count);
@@ -344,6 +348,7 @@ void Ed_SetTile(uint32_t x, uint32_t y, uint32_t tile);
 void Ed_DrawBrush(struct nk_command_buffer *out);
 
 /* ed_path.c */
+w3PathTables_t *Ed_PathTables(void);
 void Ed_LoadPathing(void);
 void Ed_FreePathing(void);
 void Ed_PathOpen(void);
@@ -363,6 +368,8 @@ bool Ed_Project(float x, float y, float z, struct nk_vec2 *out);
 
 /* ed_ui.c */
 void Ed_UIInit(void);
+nk_flags Ed_BarFlags(void);
+float Ed_TitleH(void);
 void Ed_PaletteOpen(void);
 void Ed_UIFrame(void);
 void Ed_Shortcut(SDL_Event const *event);

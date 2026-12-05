@@ -1,9 +1,10 @@
 /*
  * ed_path.c - war3map.wpm follows the edits (docs/editor.md#pathing). An edit rebuilds the pathing cells it touches from
  * the terrain, the placed doodads and the game's tables (w3_pathing.c) and leaves every other cell as the map holds it:
- * a height stroke the cells around the vertices it changed, a doodad's move or delete the cells under its footprint
- * where it stood and where it stands. The edit keeps those cells before and after, which undo and redo put back. The
- * tables are the edition's in use, read at Ed_Init.
+ * a height stroke the cells around the vertices it changed, a doodad's move, delete or placement the cells under its
+ * footprint where it stood and where it stands. The edit keeps those cells before and after, which undo and redo put
+ * back. The tables are the edition's in use, read at Ed_Init; their reader also reads the Doodad palette's tables
+ * (ed_doodad.c).
  */
 #include "ed_local.h"
 #include <stdlib.h>
@@ -13,6 +14,8 @@ static bool ed_tables_read; /* every table is there */
 
 static int Ed_PathRead(cstring_t name, void **buf) { return ed.ei.FS_ReadFile(name, buf); }
 static void Ed_PathRelease(void *buf) { ed.ei.FS_FreeFile(buf); }
+
+w3PathTables_t *Ed_PathTables(void) { return &ed_tables; }
 
 void Ed_LoadPathing(void) {
     ed_tables = (w3PathTables_t){ .read = Ed_PathRead, .release = Ed_PathRelease };
@@ -43,12 +46,14 @@ void Ed_PathOpen(void) {
     doc->repath = true;
 }
 
-/* A doodad move or delete: the cells under its footprint where it stood and, moved, where it stands. The record is in
- * its list, at to for a move. Units, and doodads that stamp nothing, leave the pathing as it is. */
+/* A doodad move, delete or placement: the cells under its footprint where it stood and, moved, where it stands. The
+ * record is in its list, at to for a move, or for a placement in the command. Units, and doodads that stamp nothing,
+ * leave the pathing as it is. */
 void Ed_PathPlace(edCmd_t *cmd) {
     edPathCmd_t *p = &cmd->path;
     if (!ed.doc.repath || cmd->layer != LAYER_DOODADS) return;
-    dooDoodad_t at = ((dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs)[cmd->index];
+    dooDoodad_t const *list = (dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs;
+    dooDoodad_t at = cmd->kind == CMD_PLACE ? cmd->rec.doodad : list[cmd->index];
     float const *pos[2] = { cmd->kind == CMD_MOVE ? cmd->from : at.pos, cmd->kind == CMD_MOVE ? cmd->to : NULL };
     FOR_LOOP(i, 2) {
         if (!pos[i]) continue;

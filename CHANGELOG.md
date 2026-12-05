@@ -66,6 +66,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   remove, reorder and swap in tiles from any tileset, up to 16. Replace Tiles and Replace Cliff Type move everything
   on one tile or cliff type to another. The viewport redraws the map with the new textures, the pathing follows, and
   undo takes it all back. Apply Texture also has Boundary and Remove Boundary, which close the ground to every unit.
+- **The map editor places doodads and destructables.** The new Layer menu switches the palette to World Editor's
+  Doodad palette: pick a category such as Trees/Destructibles, then an object from the map's tileset by name, and
+  click the map to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats
+  on water, blocks the pathing under it, and Undo takes it back. Placed objects show as markers and move and delete
+  like any other.
 
 ## 0.2.0 (2026-12-02)
 

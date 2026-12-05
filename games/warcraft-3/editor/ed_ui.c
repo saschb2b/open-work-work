@@ -1,11 +1,11 @@
 /*
  * ed_ui.c - World Editor's window parts as its own data describes them (ed_we.c): the menu bar (File, Edit, View,
- * Advanced),
- * the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt, the Open, Save As and
- * save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and test-play. Menu items
- * are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button runs it too.
+ * Layer, Advanced), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt, the Open,
+ * Save As and save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and test-play.
+ * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
+ * runs it too.
  */
-#include "ed_local.h"
+#include "ed_doodad.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -23,10 +23,11 @@
 
 typedef struct {
     edString_t label;
-    SDL_Keycode key;             /* with Ctrl, unless it is Delete; 0: none */
+    SDL_Keycode key;             /* with Ctrl, unless plain; 0: none */
     void (*run)(void);
     bool (*can)(void);           /* NULL: always */
     edCmd_t const *(*cmd)(void); /* Undo and Redo: the edit they would apply, named after the label */
+    bool plain;                  /* the key alone, as Delete and the layers' letters */
 } edItem_t;
 
 static void Ed_CmdOpen(void);
@@ -34,6 +35,8 @@ static void Ed_CmdSave(void);
 static void Ed_CmdSaveAs(void);
 static void Ed_CmdQuit(void);
 static void Ed_CmdDelete(void);
+static void Ed_CmdTerrain(void);
+static void Ed_CmdDoodads(void);
 static bool Ed_HasSelection(void);
 
 static edItem_t const ed_file_items[] = {
@@ -47,7 +50,14 @@ static edItem_t const ed_file_items[] = {
 static edItem_t const ed_edit_items[] = {
     { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
-    { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection },
+    { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
+};
+
+/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T and D are the
+ * letters its menu items' strings underline (WESTRING_MENU_TERRAIN, WESTRING_MENU_DOODADS), not compared. */
+static edItem_t const ed_layer_items[] = {
+    { S_MENU_TERRAIN, SDLK_t, Ed_CmdTerrain, Ed_HasMap, NULL, true },
+    { S_MENU_DOODADS, SDLK_d, Ed_CmdDoodads, Ed_HasMap, NULL, true },
 };
 
 /* World Editor's Advanced menu, as far as the editor has its items, in its order (WorldEditStrings.txt's). */
@@ -57,7 +67,7 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
 };
 
-#define ED_MENUS 4 // File, Edit, View, Advanced
+#define ED_MENUS 5 // File, Edit, View, Layer, Advanced: World Editor's order, as far as the editor has them
 static struct {
     edString_t title;
     edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
@@ -66,6 +76,7 @@ static struct {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
     { S_MENU_VIEW, NULL, LAYER_COUNT },
+    { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
 };
 
@@ -93,6 +104,7 @@ static struct nk_style_button ed_pal_button;                   /* a terrain pale
 static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
     [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
+    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD },
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -129,6 +141,15 @@ bool Ed_HasMap(void) { return ed.doc.open; }
 static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
 static void Ed_CmdDelete(void) { Ed_Delete(ed.sel.layer, (uint32_t)ed.sel.index); }
 static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
+/* A layer's palette in the palette window; the other palette's tool goes down. */
+static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = -1; }
+static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = -1; }
+
+/* A titled window's title bar, in pixels: the font and the header's paddings. */
+float Ed_TitleH(void) {
+    struct nk_style_window const *s = &ed.nk->style.window;
+    return ed.nk->style.font->height + 2 * (s->header.padding.y + s->header.label_padding.y);
+}
 
 float Ed_TextWidth(cstring_t text) {
     struct nk_user_font const *font = ed.nk->style.font;
@@ -145,6 +166,7 @@ void Ed_UIInit(void) {
         ed.icons[i] = ed_tools[i].item ? ed.re->GetTextureGLName(ed.re->LoadTexture(ed_tools[i].icon)) : 0;
     FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count)
         ed.pal[p].rows[i].gl = ed.re->GetTextureGLName(ed.re->LoadTexture(ed.pal[p].rows[i].icon));
+    FOR_LOOP(i, edd.num_cats) edd.cats[i].b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(edd.cats[i].b.icon));
     s->text.disabled_factor = s->button.disabled_factor = 1.0f;
     s->contextual_button.disabled_factor = s->menu_button.disabled_factor = 1.0f;
     ed_tool = s->button, ed_tool.normal = s->window.fixed_background, ed_tool.border = 0;
@@ -215,10 +237,10 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1;
+    if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = -1;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
-        if (it->key && it->key == e->key.keysym.sym && ctrl == (it->key != SDLK_DELETE) && (!it->can || it->can())) {
+        if (it->key && it->key == e->key.keysym.sym && ctrl == !it->plain && (!it->can || it->can())) {
             it->run();
             return;
         }
@@ -246,11 +268,11 @@ void Ed_TestPlay(void) {
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
-    bool const del = it->key == SDLK_DELETE;
+    cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
     if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(ed_cmd_names[cmd->kind][cmd->layer]));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
-    else snprintf(keys, ksize, "%s%s", del ? "" : Ed_Text(S_HOTKEY_CTRL), del ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key));
+    else snprintf(keys, ksize, "%s%s", it->plain ? "" : Ed_Text(S_HOTKEY_CTRL), key);
 }
 
 static void Ed_Menu(edItem_t const *items, uint32_t count) {
@@ -274,7 +296,7 @@ static void Ed_ViewMenu(void) {
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
  * its active one, and every other window read-only, so with the pointer on a bar the dialog's field took no typing. */
-static nk_flags Ed_BarFlags(void) { return NK_WINDOW_NO_SCROLLBAR | (ed.dialog != DLG_NONE ? NK_WINDOW_NO_INPUT : 0); }
+nk_flags Ed_BarFlags(void) { return NK_WINDOW_NO_SCROLLBAR | (ed.dialog != DLG_NONE ? NK_WINDOW_NO_INPUT : 0); }
 
 /* The menus, each title as wide as its text; while a dialog is up they are shown greyed and do not open. */
 static void Ed_MenuBar(void) {
@@ -417,12 +439,13 @@ static edPalSection_t Ed_PalRow(uint32_t row) {
  * ButtonSize_Medium square, as many to a line as WorldEditData.txt's widest brush section has, so Apply Texture's tiles
  * and Apply Cliff's eight brushes take several lines. A brush (a height brush, a ground tile, Blight, Boundary, Remove
  * Boundary, a cliff brush) is chosen until it is clicked again (or Escape);
- * while none is, the pointer selects and drags. */
+ * while none is, the pointer selects and drags. The Layer menu's Doodads shows the Doodad palette there instead, at
+ * least as wide. */
 static void Ed_Palette(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
     float const b = (float)ed.button, lab = (float)ed.lay[LAY_LABEL].height;
-    float const head = nk->style.font->height + 2 * (s->header.padding.y + s->header.label_padding.y);
+    float const head = Ed_TitleH();
     uint32_t const rows = sizeof(ed_palette_rows) / sizeof(*ed_palette_rows);
     uint32_t cols = 1;
     float h = head + 2 * s->padding.y + 2 * s->border;
@@ -433,6 +456,10 @@ static void Ed_Palette(void) {
         h += lab + lines * b + (lines + 1) * s->spacing.y;
     }
     float const w = cols * (b + s->spacing.x) + 2 * s->padding.x + 2 * s->border;
+    if (edd.palette == PALETTE_DOODADS) {
+        Ed_DoodadPalette(w);
+        return;
+    }
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "palette", Ed_Text(S_PALETTE_TERRAIN), r, flags)) {
@@ -488,8 +515,7 @@ cstring_t Ed_Title(edString_t s, char *out, size_t size) {
 bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window *s = &nk->style.window;
-    float const head = nk->style.font->height + 2 * (s->header.padding.y + s->header.label_padding.y);
-    float const ww = w + 2 * s->border, wh = h + head + 2 * s->border;
+    float const ww = w + 2 * s->border, wh = h + Ed_TitleH() + 2 * s->border;
     struct nk_rect const r = nk_rect((ed.window.width - ww) * 0.5f, (ed.window.height - wh) * 0.5f, ww, wh);
     nk_style_push_vec2(nk, &s->padding, nk_vec2(0, 0));
     nk_style_push_vec2(nk, &s->spacing, nk_vec2(0, 0));

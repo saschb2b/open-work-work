@@ -5,14 +5,14 @@
  * and N in The Frozen Throne; Terrain.slk has Ldrt, Lgrs, Lrok, Ndrt and Nsnw (snow: unbuildable, unwalkable in Reign
  * of Chaos only), convertTo Ldrt > Ndrt, Lgrs > Nsnw, Nsnw > Lrok, Lrok none; CliffTypes.slk CLdi, CLgr and CNdi (on
  * Ndrt), so every tile but Lrok and Nsnw is a cliff tile. The pathing map (Maps\Editor\Pathing.w3m) is tileset L with
- * Ldrt and Lgrs, CLdi and CLgr, Lgrs on x 1-4 of rows 1 and 2, column 0 boundary, every pathing cell 0x01 (TP_UNSET).
+ * Ldrt and Lgrs, CLdi and CLgr, Lgrs on x 1-4 of rows 1 and 2, column 0 boundary, every pathing cell 0x01 (TE_UNSET).
  */
 #include <stdlib.h>
 #include <string.h>
 
 #include "test_editor.h"
+#include "games/warcraft-3/editor/ed_doodad.h"
 
-#define TS_UNSET 0x01 // the pathing map's every cell: no rule builds it, so another value was rebuilt
 #define TS_TEXTS 4    // edition texts TS_T keeps at once: a step names at most this many
 
 static uint32_t const ts_ldrt = MAKEFOURCC('L', 'd', 'r', 't'), ts_lgrs = MAKEFOURCC('L', 'g', 'r', 's');
@@ -140,7 +140,7 @@ TEST(editor, boundary_brushes_close_the_tiles_they_mark) {
 
         TS_Stroke(BRUSH_BOUNDARY, 3, 2);
         T_ASSERT(TE_Cell(12, 8) == W3_PATH_EDGE && TE_Cell(15, 11) == W3_PATH_EDGE); /* tile (3, 2) */
-        T_ASSERT(TE_Cell(11, 7) != W3_PATH_EDGE && TE_Cell(11, 7) != TS_UNSET); /* tile (2, 1), rebuilt */
+        T_ASSERT(TE_Cell(11, 7) != W3_PATH_EDGE && TE_Cell(11, 7) != TE_UNSET); /* tile (2, 1), rebuilt */
         TS_Stroke(BRUSH_UNBOUNDARY, 0, 4);
         T_ASSERT(!Ed_Vertex(0, 4).boundary && Ed_Vertex(0, 3).boundary && Ed_Vertex(0, 5).boundary);
         T_EQ(TE_Cell(0, 16), WC3_PATH_UNSWIMMABLE); /* tile (0, 4): Ldrt, dry, open */
@@ -148,7 +148,7 @@ TEST(editor, boundary_brushes_close_the_tiles_they_mark) {
         T_EQ(ed.doc.count, 2u);
         Ed_Undo(), Ed_Undo();
         T_EQ(TE_Changed(orig), 0u);
-        T_ASSERT(TE_Cell(12, 8) == TS_UNSET && TE_Cell(0, 16) == TS_UNSET);
+        T_ASSERT(TE_Cell(12, 8) == TE_UNSET && TE_Cell(0, 16) == TE_UNSET);
         free(orig);
         ex.Shutdown();
     }
@@ -169,8 +169,9 @@ TEST(editor, boundary_brushes_close_the_tiles_they_mark) {
  * tileset's menu takes Northrend, whose own tiles (Ndrt, Nsnw) and cliff type (CNdi) become the map's; each vertex
  * takes its tile's convertTo counterpart, each cliff type the one on its ground tile's counterpart (CLgr has none:
  * CNdi, logged). OK is one edit: war3map.w3i takes the letter, the pathing is rebuilt everywhere from the new tiles,
- * Apply Texture and Cliff Type show them, the renderer gets the new war3map.w3e, and a save holds them. Undo puts the
- * vertices, the lists and the pathing back. */
+ * Apply Texture and Cliff Type show them, the Doodad palette lists Northrend's objects (of the fixture's, those of
+ * every tileset), the renderer gets the new war3map.w3e, and a save holds them. Undo puts the vertices, the lists and
+ * the pathing back. */
 static void TS_StepBase(void) {
     switch (te.stage) {
     case 0: if (TS_Opened() && TE_Click(TS_T("Erweitert-#"))) te.stage++; break;
@@ -207,11 +208,13 @@ static void TS_StepBase(void) {
         T_ASSERT(ed.doc.count == 1 && cmd && cmd->kind == CMD_TILESET);
         T_EQ(TE_Cell(8, 4), ts_editions[ts_ed].snow);  /* nearest (2, 1), Lgrs before, Nsnw now */
         T_EQ(TE_Cell(24, 8), WC3_PATH_UNSWIMMABLE);   /* nearest (6, 2), Ndrt now */
-        T_ASSERT(TE_Cell(31, 31) != TS_UNSET);        /* the whole map is rebuilt */
+        T_ASSERT(TE_Cell(31, 31) != TE_UNSET);        /* the whole map is rebuilt */
         T_ASSERT(te.updates > 0 && !strcmp(te.update_name, "war3map.w3e") && TE_RendererHasDoc());
         T_STREQ(ed.pal[PAL_TEXTURE].rows[1].text, TS_T("Schnee-#"));
         T_EQ(ed.pal[PAL_CLIFFTYPE].count, 1u);
         T_STREQ(ed.pal[PAL_CLIFFTYPE].rows[0].text, TS_T("Frostklippe-#"));
+        T_EQ(ARRAY_COUNT(edd.listed), 2u); /* XNon and XBrg, of every tileset; not XTst, XFix, XBar of L */
+        if (ARRAY_COUNT(edd.listed) == 2) T_STREQ(edd.objects[edd.listed[0]].name, TS_T("Blume-#"));
         TE_RemoveSaved("Maps\\Doc\\Tileset.w3m");
         T_ASSERT(Ed_SaveAs("Maps\\Doc\\Tileset.w3m"));
         uint32_t size = 0;
@@ -236,8 +239,9 @@ static void TS_StepBase(void) {
         if (ed.doc.w3e->tileset != 'L') break;
         T_ASSERT(TS_Grounds((uint32_t[]){ ts_ldrt, ts_lgrs }, 2) && ed.doc.w3i->ground == 'L');
         T_ASSERT(ARRAY_COUNT(ed.doc.w3e->cliffs) == 2 && ed.pal[PAL_CLIFFTYPE].count == 2);
+        T_EQ(ARRAY_COUNT(edd.listed), 5u); /* Lordaeron Summer's again */
         T_EQ(TE_Changed(ts_orig), 0u);
-        T_ASSERT(TE_Cell(8, 4) == TS_UNSET && TE_Cell(31, 31) == TS_UNSET);
+        T_ASSERT(TE_Cell(8, 4) == TE_UNSET && TE_Cell(31, 31) == TE_UNSET);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     case 11: if (TE_Click(TS_T("Nein-#"))) te.stage++; break; /* the map differs from the one saved */
@@ -318,7 +322,7 @@ static void TS_StepCustom(void) {
         T_EQ(ed.doc.count, 2u);
         Ed_Undo(), Ed_Undo();
         T_ASSERT(TS_Grounds((uint32_t[]){ ts_ldrt, ts_lgrs }, 2) && !ed.doc.w3e->custom);
-        T_ASSERT(TE_Changed(ts_orig) == 0 && TE_Cell(8, 4) == TS_UNSET);
+        T_ASSERT(TE_Changed(ts_orig) == 0 && TE_Cell(8, 4) == TE_UNSET);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
@@ -370,7 +374,7 @@ static void TS_StepReplace(void) {
         if (Ed_Vertex(4, 4).cliff != 0) break;
         T_ASSERT(Ed_Vertex(2, 6).ground == 1 && ed.doc.count == 2); /* the swapped tiles stay; redo could bring it */
         Ed_Undo();
-        T_ASSERT(TE_Changed(ts_orig) == 0 && TE_Cell(8, 4) == TS_UNSET);
+        T_ASSERT(TE_Changed(ts_orig) == 0 && TE_Cell(8, 4) == TE_UNSET);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
