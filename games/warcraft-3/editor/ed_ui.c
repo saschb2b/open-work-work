@@ -8,6 +8,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_props.h"
+#include "ed_region.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -41,6 +42,8 @@ static void Ed_CmdDelete(void);
 static void Ed_CmdTerrain(void);
 static void Ed_CmdDoodads(void);
 static void Ed_CmdUnits(void);
+static void Ed_CmdRegions(void);
+static void Ed_CmdCameras(void);
 static bool Ed_HasSelection(void);
 
 static edItem_t const ed_file_items[] = {
@@ -57,12 +60,15 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
 };
 
-/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D and U are
- * the letters its menu items' strings underline (WESTRING_MENU_TERRAIN, _DOODADS, _UNITS), not compared. */
+/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D, U, R and C
+ * are the letters its menu items' strings underline (WESTRING_MENU_TERRAIN, _DOODADS, _UNITS, _REGIONS, _CAMERAS),
+ * not compared. */
 static edItem_t const ed_layer_items[] = {
     { S_MENU_TERRAIN, SDLK_t, Ed_CmdTerrain, Ed_HasMap, NULL, true },
     { S_MENU_DOODADS, SDLK_d, Ed_CmdDoodads, Ed_HasMap, NULL, true },
     { S_MENU_UNITS, SDLK_u, Ed_CmdUnits, Ed_HasMap, NULL, true },
+    { S_MENU_REGIONS, SDLK_r, Ed_CmdRegions, Ed_HasMap, NULL, true },
+    { S_MENU_CAMERAS, SDLK_c, Ed_CmdCameras, Ed_HasMap, NULL, true },
 };
 
 /* World Editor's Scenario menu, as far as the editor has its items: the Map Properties dialog on each of its pages.
@@ -112,17 +118,28 @@ static struct {
     { &ed_file_items[3], S_TOOLBAR_TESTMAP, "ReplaceableTextures\\WorldEditUI\\Editor-TestMap.blp" },
 };
 
+/* The palettes the Layer menu shows in the terrain palette's place, at least its width. */
+static void (*const ed_palettes[PALETTE_COUNT])(float min_w) = {
+    [PALETTE_DOODADS] = Ed_DoodadPalette,
+    [PALETTE_UNITS] = Ed_UnitPalette,
+    [PALETTE_REGIONS] = Ed_RegionPalette,
+    [PALETTE_CAMERAS] = Ed_CameraPalette,
+};
+
 static struct nk_color const ed_grey = { 109, 109, 109, 255 }; /* Windows 10's GrayText: what cannot be used */
 static struct nk_style_button ed_tool;                         /* a flat toolbar button, Ed_UIInit */
 static struct nk_style_button ed_pal_button;                   /* a terrain palette button, Ed_UIInit */
 
-/* The edit Undo or Redo names, by command and placement layer, as World Editor's Edit menu names it; a terrain or
- * tileset edit has no layer (0). */
-static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
+/* The edit Undo or Redo names, by command and layer, as World Editor's Edit menu names it; a terrain or tileset edit
+ * has no layer (0). A region's or camera's move is a modify: World Editor's strings have no translate for them. */
+static edString_t const ed_cmd_names[CMD_COUNT][LAYER_COUNT] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
-    [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
+    [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT,
+                     [LAYER_REGIONS] = S_UNDO_DELETE_REGION, [LAYER_CAMERAS] = S_UNDO_DELETE_CAMERA },
+    [CMD_MODIFY] = { [LAYER_REGIONS] = S_UNDO_MODIFY_REGION, [LAYER_CAMERAS] = S_UNDO_MODIFY_CAMERA },
     [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
-    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
+    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT,
+                    [LAYER_REGIONS] = S_UNDO_ADD_REGION, [LAYER_CAMERAS] = S_UNDO_ADD_CAMERA },
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -163,6 +180,8 @@ static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
 static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1; }
 static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = edu.object = -1; }
 static void Ed_CmdUnits(void) { edd.palette = PALETTE_UNITS, ed.brush.tool = edd.object = -1; }
+static void Ed_CmdRegions(void) { edd.palette = PALETTE_REGIONS, ed.brush.tool = edd.object = edu.object = -1; }
+static void Ed_CmdCameras(void) { edd.palette = PALETTE_CAMERAS, ed.brush.tool = edd.object = edu.object = -1; }
 
 /* A titled window's title bar, in pixels: the font and the header's paddings. */
 float Ed_TitleH(void) {
@@ -186,6 +205,7 @@ void Ed_UIInit(void) {
     FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count)
         ed.pal[p].rows[i].gl = ed.re->GetTextureGLName(ed.re->LoadTexture(ed.pal[p].rows[i].icon));
     FOR_LOOP(i, edd.num_cats) edd.cats[i].b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(edd.cats[i].b.icon));
+    edr.icon_gl = edr.icon[0] ? ed.re->GetTextureGLName(ed.re->LoadTexture(edr.icon)) : 0;
     s->text.disabled_factor = s->button.disabled_factor = 1.0f;
     s->contextual_button.disabled_factor = s->menu_button.disabled_factor = 1.0f;
     s->checkbox.disabled_factor = s->option.disabled_factor = s->combo.disabled_factor = 1.0f;
@@ -260,7 +280,8 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1;
+    if (e->key.keysym.sym == SDLK_ESCAPE)
+        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         if (it->key && it->key == e->key.keysym.sym && ctrl == !it->plain && (!it->can || it->can())) {
@@ -480,7 +501,7 @@ static void Ed_Palette(void) {
     }
     float const w = cols * (b + s->spacing.x) + 2 * s->padding.x + 2 * s->border;
     if (edd.palette != PALETTE_TERRAIN) {
-        (edd.palette == PALETTE_DOODADS ? Ed_DoodadPalette : Ed_UnitPalette)(w);
+        ed_palettes[edd.palette](w);
         return;
     }
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
@@ -574,7 +595,7 @@ int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
 /* The name field of Open and Save As at [StringDialog]'s Edit_Pos (lower by y), focused when the dialog opens; true
  * when Enter was pressed in it. Not in a frame with a mouse press, such as the menu click that opened the dialog:
  * Nuklear would hand the focus to where that press was, away from the field. */
-static bool Ed_NameField(float y) {
+bool Ed_NameField(float y) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
     if (ed.focus && !(left->clicked && left->down)) nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
@@ -678,5 +699,6 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
+    else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }
