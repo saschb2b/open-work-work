@@ -46,6 +46,7 @@ void EdGL_Render(void) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
             te.images[te.num_images].id = im->img.handle.id, te.images[te.num_images].alpha = im->col.a;
+            memcpy(te.images[te.num_images].region, im->img.region, sizeof(im->img.region));
             te.images[te.num_images++].rect = nk_rect(im->x, im->y, im->w, im->h);
         }
         if (cmd->type == NK_COMMAND_TEXT && te.num_texts < TE_MAX_TEXTS) {
@@ -72,7 +73,13 @@ void EdGL_Shutdown(void) {
 
 static size2_t TE_GetWindowSize(void) { return (size2_t){ TE_WINDOW_W, TE_WINDOW_H }; }
 static void TE_BeginFrame(void) {}
-static void TE_RenderFrame(viewDef_t const *view) { te.renders++, te.fogless += !!(view->rdflags & RDF_NOFOG); }
+/* A frame of the map: counted, with the blight its view hands the renderer. */
+static void TE_RenderFrame(viewDef_t const *view) {
+    terrainMask_t const *m = &view->terrain_mask;
+    te.renders++, te.fogless += !!(view->rdflags & RDF_NOFOG), te.blighted = 0;
+    FOR_LOOP(i, m->cells ? m->width * m->height : 0) te.blighted += m->cells[i] != 0;
+    te.mask = *m;
+}
 static void TE_RegisterMap(cstring_t map) { snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
 static float TE_GetHeightAtPoint(float x, float y) { return (void)x, (void)y, 0.0f; }
 
@@ -100,6 +107,14 @@ static texture_t *TE_LoadTexture(cstring_t name) {
 
 static uint32_t TE_GetTextureGLName(texture_t const *texture) {
     return (uint32_t)((char const *)texture - te_texture_block);
+}
+
+/* A terrain texture is TE_ATLAS_W by TE_ATLAS_H, Blight's TE_ATLAS_H square, a toolbar or palette icon TE_ICON. */
+static size2_t TE_GetTextureSize(texture_t const *texture) {
+    cstring_t const name = te.textures[TE_GetTextureGLName(texture) - 1];
+    return !strncmp(name, "TerrainArt\\Blight", 17) ? (size2_t){ TE_ATLAS_H, TE_ATLAS_H }
+         : !strncmp(name, "TerrainArt", 10)           ? (size2_t){ TE_ATLAS_W, TE_ATLAS_H }
+                                                     : (size2_t){ TE_ICON, TE_ICON };
 }
 
 /* The flat ground under a window pixel: the view ray through it meets z = 0. */
@@ -299,6 +314,7 @@ void TE_Begin(teStep_t step) {
                         .GetHeightAtPoint = TE_GetHeightAtPoint, .TraceLocation = TE_TraceLocation,
                         .Screenshot = TE_Screenshot, .WindowChanged = TE_WindowChanged,
                         .LoadTexture = TE_LoadTexture, .GetTextureGLName = TE_GetTextureGLName,
+                        .GetTextureSize = TE_GetTextureSize,
                         .UpdateMapFile = TE_UpdateMapFile };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
@@ -768,8 +784,9 @@ static void TE_StepToolbar(void) {
         if (!TE_Drawn("Doodads-R: 3") || !Ed_Project(Ed_Pos(LAYER_DOODADS, 0)[0], Ed_Pos(LAYER_DOODADS, 0)[1], 0, &p))
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3); /* and the terrain palette's: brushes, shapes, both shapes' sizes */
-        T_EQ(te.num_images, 5u + 5 + 2 + 4);       /* the palette shows the circle's sizes */
+        /* and the terrain palette's: brushes, shapes, both shapes' sizes, the map's two tiles and Blight */
+        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 3);
+        T_EQ(te.num_images, 5u + 3 + 5 + 2 + 4); /* the palette shows the textures and the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

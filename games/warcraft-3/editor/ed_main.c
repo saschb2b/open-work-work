@@ -220,6 +220,7 @@ static bool Ed_Init(cstring_t map) {
 static void Ed_Shutdown(void) {
     Ed_Close();
     Ed_FreePathing();
+    Ed_FreeWorldEdit();
     free(ed.maps);
     EdGL_Shutdown();
     editorImport_t const ei = ed.ei;

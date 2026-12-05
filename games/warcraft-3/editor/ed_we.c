@@ -2,16 +2,18 @@
  * ed_we.c - World Editor's own data files in the player's archives, which make the shell look and work like World
  * Editor the way the game's UI comes from FDF (docs/editor.md): UI\WorldEditStrings.txt for every menu item, button,
  * label and message, UI\WorldEditLayout.txt for where a dialog puts its parts, UI\WorldEditData.txt for the terrain
- * palette's brushes, their icons and the palette's button size and colours. The edition's archives decide which copy
- * is read: War3Local.mpq's in Reign of Chaos; in The Frozen Throne War3xLocal.mpq's, which replaces War3x.mpq's whole.
- * A missing file, section or key is logged; a missing string shows its key.
+ * palette's brushes, their icons, the palette's button size and colours, how often a painted vertex takes each cell
+ * of its tile and the Smooth brush's weights, and TerrainArt\Terrain.slk for each ground tile's name and texture. The
+ * edition's archives decide which copy is read: War3Local.mpq's in Reign of Chaos; in The Frozen Throne
+ * War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section or key is logged; a missing string shows
+ * its key.
  */
 #include "ed_local.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another (WESTRING_DTYPE_TERRAIN=WESTRING_TERRAIN)
 #define ED_SECTION_KEYS 7 // keys checked in one section, with the list's NULL end
-#define ED_ROW_KEY 12     // bytes; a palette row's key, its number in decimal ("0" ... "7")
+#define ED_ROW_KEY 12     // bytes; a palette row's key, its number in decimal ("0" ... "7"), or a cell id ("00")
 
 static cstring_t const ed_string_keys[S_COUNT] = {
     [S_APPNAME] = "WESTRING_APPNAME",
@@ -59,15 +61,34 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_BRUSHSIZE] = "WESTRING_BRUSHSIZE",
     [S_BRUSHSHAPE] = "WESTRING_BRUSHSHAPE",
     [S_UNDO_TERRAIN_BRUSH] = "WESTRING_UNDO_TERRAIN_BRUSH",
+    [S_BRUSH_TEXTURE] = "WESTRING_BRUSH_TEXTURE",
 };
 
-/* The terrain palette's sections of UI\WorldEditData.txt; their rows are "WESTRING_KEY,icon" from 0 up. */
+/* The terrain palette's sections of UI\WorldEditData.txt; their rows are "WESTRING_KEY,icon" from 0 up. Apply Texture
+ * has none: the open map's tiles make it (ed_ui.c's Ed_PaletteOpen). */
 static cstring_t const ed_palette_sections[PAL_COUNT] = {
     [PAL_HEIGHT] = "HeightBrushes",
     [PAL_SHAPE] = "BrushShapes",
     [PAL_SIZE_CIRCLE] = "BrushSizes00",
     [PAL_SIZE_SQUARE] = "BrushSizes01",
 };
+
+/* A TerrainArt\Terrain.slk row as Apply Texture shows it: the tile's name key and its texture, dir\file. */
+typedef struct {
+    uint32_t id;
+    char *dir, *file, *name;
+} edTileRow_t;
+
+static slkField_t const ed_tile_schema[] = {
+    { "", offsetof(edTileRow_t, id), STB_SLK_FOURCC },
+    { "dir", offsetof(edTileRow_t, dir), STB_SLK_STR },
+    { "file", offsetof(edTileRow_t, file), STB_SLK_STR },
+    { "name", offsetof(edTileRow_t, name), STB_SLK_STR },
+    { NULL, 0, 0 },
+};
+
+/* [WorldEditMisc]'s Smooth brush weights, normal then reverse (Shift): "w1,w2". */
+static cstring_t const ed_smooth_keys[2] = { "SmoothBrushWeightsNormal", "SmoothBrushWeightsReverse" };
 
 /* The WorldEditLayout.txt keys the shell reads, one row per section; "x,y" pairs are two list elements. */
 static slkField_t const ed_layout_schema[] = {
@@ -133,25 +154,48 @@ static void Ed_Resolve(stbIniCache_t const *ini, cstring_t key, char *out) {
     out[n] = '\0';
 }
 
-/* One palette row, "WESTRING_KEY,icon": the key's string is the button's tooltip. A [BrushSizes] row's size is the
- * number its key names (WESTRING_5 is 5). */
-static void Ed_Button(stbIniCache_t const *strings, edPalSection_t pal, uint32_t row, cstring_t value) {
-    edButton_t *b = &ed.pal[pal].rows[row];
+/* One palette row, "WESTRING_KEY,icon", of section name: the key's string is the button's tooltip. A [BrushSizes] row's
+ * size is the number its key names (WESTRING_5 is 5). False, logged, when the row is not KEY,icon. */
+static bool Ed_Button(stbIniCache_t const *strings, cstring_t name, cstring_t row, cstring_t value, edButton_t *b,
+                      bool sized) {
     char key[ED_MAX_STRING];
-    cstring_t const name = ed_palette_sections[pal];
     if (sscanf(value, " %159[^,] , %255[^\r\n]", key, b->icon) != 2) {
-        fprintf(stderr, "editor: UI\\WorldEditData.txt's row %u of [%s] is not KEY,icon: %s\n", row, name, value);
-        return;
+        fprintf(stderr, "editor: UI\\WorldEditData.txt's row %s of [%s] is not KEY,icon: %s\n", row, name, value);
+        return false;
     }
     Ed_Resolve(strings, key, b->text);
-    if (pal != PAL_SIZE_CIRCLE && pal != PAL_SIZE_SQUARE) return;
+    if (!sized) return true;
     /* TODO: World Editor's code gives each size row its size; the row's key is the only place the data names it.
      * Compare the brush sizes with World Editor 1.29.2. */
     if (sscanf(key, "WESTRING_%u", &b->value) != 1 || !b->value)
-        fprintf(stderr, "editor: UI\\WorldEditData.txt's row %u of [%s] names no size: %s\n", row, name, key);
+        fprintf(stderr, "editor: UI\\WorldEditData.txt's row %s of [%s] names no size: %s\n", row, name, key);
     else if (b->value > ED_MAX_BRUSH)
-        fprintf(stderr, "editor: [%s] row %u: size %u is cut to %d\n", name, row, b->value, ED_MAX_BRUSH),
+        fprintf(stderr, "editor: [%s] row %s: size %u is cut to %d\n", name, row, b->value, ED_MAX_BRUSH),
             b->value = ED_MAX_BRUSH;
+    return true;
+}
+
+/* What a painted vertex and the Smooth brush follow: [TerrainCellRarity]'s weight for each cell id (00 to 17, summed
+ * to draw from), [WorldEditMisc]'s Smooth weights; and [MiscBrushes] Blight, Apply Texture's last button. What the file
+ * lacks is logged and stays 0 (Ed_LoadData cleared it): without rarities a painted vertex keeps the cell it has, without
+ * weights Smooth changes nothing. */
+static void Ed_LoadTerrainData(stbIniCache_t const *ini, stbIniCache_t const *strings) {
+    cstring_t const blight = Stb_IniCacheFind(ini, "MiscBrushes", "Blight");
+    FOR_LOOP(i, ED_CELL_IDS) {
+        char key[ED_ROW_KEY];
+        snprintf(key, sizeof(key), "%02u", i);
+        cstring_t const value = Stb_IniCacheFind(ini, "TerrainCellRarity", key);
+        ed.rarity[i] = value ? (uint32_t)atoi(value) : 0, ed.rarity_sum += ed.rarity[i];
+        if (!value) fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [TerrainCellRarity]\n", key);
+    }
+    FOR_LOOP(i, 2) {
+        cstring_t const value = Stb_IniCacheFind(ini, "WorldEditMisc", ed_smooth_keys[i]);
+        if (!value || sscanf(value, "%f , %f", &ed.smooth[i][0], &ed.smooth[i][1]) != 2)
+            ed.smooth[i][0] = ed.smooth[i][1] = 0,
+            fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s w1,w2 in [WorldEditMisc]\n", ed_smooth_keys[i]);
+    }
+    if (!blight || !Ed_Button(strings, "MiscBrushes", "Blight", blight, &ed.blight, false))
+        ed.blight.text[0] = '\0', fprintf(stderr, "editor: UI\\WorldEditData.txt has no Blight in [MiscBrushes]\n");
 }
 
 /* The terrain palette from UI\WorldEditData.txt: each section's rows from 0 until the first missing one, the palette's
@@ -163,16 +207,18 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
     uint32_t argb[4] = { 0 };
     if (text && !ok) fprintf(stderr, "editor: UI\\WorldEditData.txt does not parse\n");
-    memset(ed.pal, 0, sizeof(ed.pal));
+    memset(ed.pal, 0, sizeof(ed.pal)), memset(&ed.blight, 0, sizeof(ed.blight));
+    memset(ed.rarity, 0, sizeof(ed.rarity)), memset(ed.smooth, 0, sizeof(ed.smooth)), ed.rarity_sum = 0;
     FOR_LOOP(p, PAL_COUNT) {
         char row[ED_ROW_KEY];
         cstring_t value;
-        while (ok && ed.pal[p].count < ED_PALETTE_ROWS) {
+        while (ok && ed_palette_sections[p] && ed.pal[p].count < ED_PALETTE_ROWS) {
             snprintf(row, sizeof(row), "%u", ed.pal[p].count);
             if (!(value = Stb_IniCacheFind(&ini, ed_palette_sections[p], row))) break;
-            Ed_Button(strings, (edPalSection_t)p, ed.pal[p].count++, value);
+            Ed_Button(strings, ed_palette_sections[p], row, value, &ed.pal[p].rows[ed.pal[p].count++],
+                      p == PAL_SIZE_CIRCLE || p == PAL_SIZE_SQUARE);
         }
-        if (ok && !ed.pal[p].count)
+        if (ok && ed_palette_sections[p] && !ed.pal[p].count)
             fprintf(stderr, "editor: UI\\WorldEditData.txt has no rows in [%s]\n", ed_palette_sections[p]);
     }
     if (ed.pal[PAL_SHAPE].count > ED_SHAPES)
@@ -185,8 +231,31 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     if (ok && (!color || sscanf(color, "%u , %u , %u , %u", &argb[0], &argb[1], &argb[2], &argb[3]) != 4))
         fprintf(stderr, "editor: UI\\WorldEditData.txt has no SelectedButtonOverlay A,R,G,B in [WorldEditColors]\n");
     ed.picked = nk_rgba((int)argb[1], (int)argb[2], (int)argb[3], (int)argb[0]);
+    if (ok) Ed_LoadTerrainData(&ini, strings);
     Stb_IniCacheFree(&ini);
     free(text);
+}
+
+/* Every ground tile TerrainArt\Terrain.slk lists, as Apply Texture shows it: its name's string and its texture. */
+static void Ed_LoadTiles(stbIniCache_t const *strings) {
+    char *text = Ed_ReadText("TerrainArt\\Terrain.slk");
+    edTileRow_t *rows = NULL;
+    uint32_t const count = text ? Stb_SlkLoadBuffer(text, ed_tile_schema, (void **)&rows, sizeof(*rows)) : 0;
+    if (text && !count) fprintf(stderr, "editor: TerrainArt\\Terrain.slk has no rows\n");
+    free(text);
+    free(ed.tiles), ed.tiles = count ? calloc(count, sizeof(*ed.tiles)) : NULL, ARRAY_COUNT(ed.tiles) = 0;
+    if (count && !ed.tiles) fprintf(stderr, "editor: out of memory for TerrainArt\\Terrain.slk's %u tiles\n", count);
+    FOR_LOOP(i, ed.tiles ? count : 0) {
+        edButton_t *b = &ed.tiles[ARRAY_COUNT(ed.tiles)++];
+        cstring_t const id = (char const *)&rows[i].id;
+        b->value = rows[i].id;
+        if (rows[i].name) Ed_Resolve(strings, rows[i].name, b->text);
+        else snprintf(b->text, sizeof(b->text), "%.4s", id);
+        snprintf(b->icon, sizeof(b->icon), "%s\\%s", rows[i].dir ? rows[i].dir : "", rows[i].file ? rows[i].file : "");
+        if (!rows[i].dir || !rows[i].file || !rows[i].name)
+            fprintf(stderr, "editor: TerrainArt\\Terrain.slk's %.4s lacks its dir, file or name\n", id);
+    }
+    FS_SLKFreeRows(ed_tile_schema, rows, count, sizeof(*rows));
 }
 
 /* The strings, then the data whose buttons name strings. */
@@ -197,6 +266,7 @@ static void Ed_LoadStrings(void) {
     if (text && !ok) fprintf(stderr, "editor: UI\\WorldEditStrings.txt does not parse\n");
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ok ? &ini : NULL, ed_string_keys[s], ed.text[s]);
     Ed_LoadData(ok ? &ini : NULL);
+    Ed_LoadTiles(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
@@ -227,4 +297,9 @@ static void Ed_LoadLayout(void) {
 void Ed_LoadWorldEdit(void) {
     Ed_LoadStrings();
     Ed_LoadLayout();
+}
+
+void Ed_FreeWorldEdit(void) {
+    free(ed.tiles);
+    ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0;
 }

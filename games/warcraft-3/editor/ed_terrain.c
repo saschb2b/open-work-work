@@ -1,21 +1,36 @@
 /*
- * ed_terrain.c - World Editor's height brushes on war3map.w3e (docs/editor.md): Raise, Lower, Plateau, Noise and Smooth
- * in [HeightBrushes]' row order, as a circle or a square of the size the terrain palette chose. A press starts a stroke
- * that applies the brush again every tick while the button is down; let go, the vertices it changed become one edit in
+ * ed_terrain.c - World Editor's terrain brushes on war3map.w3e (docs/editor.md): the height brushes Raise, Lower,
+ * Plateau, Noise and Smooth in [HeightBrushes]' row order, and Apply Texture's ground tiles and Blight, as a circle or a
+ * square of the size the terrain palette chose. A press starts a stroke that applies the brush again every tick while
+ * the button is down, and a texture also wherever the pointer moves; let go, the vertices it changed become one edit in
  * the history, which also carries the doodads and units standing on them up or down with the ground and rebuilds the
  * pathing around them (ed_path.c). The renderer redraws the terrain from the encoded file (re->UpdateMapFile), changed
- * segments only.
+ * segments only, and the blight from the document's blight mask.
  */
 #include "ed_local.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
-#define ED_BRUSH_DOT 3.0f // pixels; half the side of the mark on each vertex under the brush
+#define ED_BRUSH_DOT 3.0f    // pixels; half the side of the mark on each vertex under the brush
+#define ED_GROUND_ZERO 0x2000 // raw height of ground zero, DECODE_HEIGHT's bias: Smooth weighs heights from it
+#define ED_VARIATION 0x1F    // a vertex's ground variation: five bits of its detail byte, a [TerrainCellRarity] id
+#define ED_OFF_MAP 0xFFFF    // raw height; a brush's ring past the map's edge: above any vertex's 14 bits, never averaged
 
 _Static_assert(offsetof(w3eVertex_t, height) == 0 && offsetof(w3eVertex12_t, height) == 0,
                "the brushes read a vertex's height as its first two bytes in both versions");
 
 static struct nk_color const ed_brush_dot = { 255, 255, 255, 220 };
+
+/* Where a vertex keeps its ground tile, its blight flag and its ground variation (shifted up in its detail byte), in
+ * war3map.w3e version 11 and in version 12, as war3map_vertices.h's W3E_DecodeVertex reads them. */
+static struct {
+    size_t ground, detail;
+    uint16_t tile, blight;
+    uint8_t shift;
+} const ed_bits[2] = {
+    { offsetof(w3eVertex_t, ground), offsetof(w3eVertex_t, detail), 0x0F, 0x20, 0 },
+    { offsetof(w3eVertex12_t, ground), offsetof(w3eVertex12_t, detail), 0x3F, 0x80, 3 },
+};
 
 /* The vertices one application covers: n by n from x0, y0; the centre the fall-off counts from. */
 typedef struct {
@@ -80,10 +95,65 @@ static float Ed_Weight(edFoot_t const *f, int32_t x, int32_t y) {
     return !f->square && d > r ? 0 : 1 - t * t;
 }
 
-/* Noise's numbers: a linear congruential generator, -1 to 1. */
-static float Ed_Random(void) {
-    ed.brush.rng = ed.brush.rng * 1664525u + 1013904223u;
-    return (float)(ed.brush.rng >> 8) / (float)(1u << 23) - 1.0f;
+/* The brushes' random numbers: a linear congruential generator, its low 8 bits dropped. */
+static uint32_t Ed_Next(void) { return (ed.brush.rng = ed.brush.rng * 1664525u + 1013904223u) >> 8; }
+/* Noise's numbers, -1 to 1. */
+static float Ed_Random(void) { return (float)Ed_Next() / (float)(1u << 23) - 1.0f; }
+
+/* A cell id for a painted vertex, drawn by [TerrainCellRarity]'s weights (rarity_sum is not 0). */
+static uint8_t Ed_Cell(void) {
+    uint32_t pick = Ed_Next() % ed.rarity_sum;
+    uint8_t id = 0;
+    while (pick >= ed.rarity[id]) pick -= ed.rarity[id++];
+    return id;
+}
+
+static bool Ed_IsV12(void) { return ed.doc.w3e->version >= 12; }
+static uint16_t Ed_GroundWord(uint8_t const *v) {
+    size_t const at = ed_bits[Ed_IsV12()].ground;
+    return (uint16_t)(v[at] | (Ed_IsV12() ? v[at + 1] << 8 : 0));
+}
+bool Ed_Blighted(uint32_t x, uint32_t y) {
+    return Ed_GroundWord(Ed_Vert(Ed_Verts(), x, y)) & ed_bits[Ed_IsV12()].blight;
+}
+uint32_t Ed_Tile(uint32_t x, uint32_t y) {
+    return Ed_GroundWord(Ed_Vert(Ed_Verts(), x, y)) & ed_bits[Ed_IsV12()].tile;
+}
+uint32_t Ed_Variation(uint32_t x, uint32_t y) {
+    return Ed_Vert(Ed_Verts(), x, y)[ed_bits[Ed_IsV12()].detail] >> ed_bits[Ed_IsV12()].shift & ED_VARIATION;
+}
+
+/* One vertex under Apply Texture. A tile becomes its ground and takes its blight away; where the ground was another
+ * tile, the vertex draws its cell from [TerrainCellRarity], so a held brush does not reshuffle what it painted. Blight
+ * sets the vertex's flag. True when the vertex changed.
+ * TODO: World Editor 1.29.2 is not compared for whether painting a tile over itself draws a new cell and whether a
+ * tile takes blight away; the 1.29.2 maps show only the cells' frequencies, which [TerrainCellRarity] gives. */
+static bool Ed_Paint(edBrush_t tool, uint32_t x, uint32_t y) {
+    uint8_t *v = Ed_Vert(Ed_Verts(), x, y);
+    bool const v12 = Ed_IsV12();
+    uint16_t const was = Ed_GroundWord(v), tile = ed_bits[v12].tile, blight = ed_bits[v12].blight;
+    uint8_t *detail = v + ed_bits[v12].detail;
+    uint8_t const dwas = *detail, shift = ed_bits[v12].shift;
+    uint16_t const g = tool == BRUSH_BLIGHT ? was | blight : (uint16_t)((was & ~(tile | blight)) | ed.brush.ground);
+    if (tool == BRUSH_TILE && (was & tile) != ed.brush.ground && ed.rarity_sum)
+        *detail = (uint8_t)((dwas & ~(ED_VARIATION << shift)) | Ed_Cell() << shift);
+    v[ed_bits[v12].ground] = (uint8_t)g;
+    if (v12) v[ed_bits[v12].ground + 1] = (uint8_t)(g >> 8);
+    return g != was || *detail != dwas;
+}
+
+/* Smooth's new height for the vertex at ring[1][1]: [WorldEditMisc]'s w1 times its height plus w2 times the average of
+ * its neighbours on the map, heights counted from ground zero; Shift (reverse) takes the second pair. Without weights
+ * in the data it stays (logged at load).
+ * TODO: "all neighboring vertices" is read as the eight around it, and the heights as the vertex height alone, without
+ * its cliff layer; World Editor 1.29.2 is not compared. */
+static float Ed_Smooth(uint16_t (*ring)[ED_MAX_BRUSH + 2], uint32_t i, uint32_t j) {
+    float const *w = ed.smooth[ed.brush.reverse], old = ring[j + 1][i + 1];
+    float sum = 0;
+    uint32_t n = 0;
+    if (!w[0] && !w[1]) return old;
+    FOR_LOOP(k, 9) if (k != 4 && ring[j + k / 3][i + k % 3] != ED_OFF_MAP) sum += ring[j + k / 3][i + k % 3], n++;
+    return ED_GROUND_ZERO + w[0] * (old - ED_GROUND_ZERO) + (n ? w[1] * (sum / n - ED_GROUND_ZERO) : 0);
 }
 
 /* The height of the vertex nearest a world point. */
@@ -95,29 +165,30 @@ static uint16_t Ed_NearestHeight(float x, float y) {
     return Ed_Height((uint32_t)vx, (uint32_t)vy);
 }
 
-/* One application of a brush at a world point on the document's vertices; true when a height changed. Smooth averages
+/* One application of a brush at a world point on the document's vertices; true when a vertex changed. Smooth averages
  * the heights as they were before this application, so the order the vertices are visited in does not count. */
 bool Ed_BrushTick(edBrush_t tool, float x, float y) {
     edFoot_t const f = Ed_Footprint(x, y);
     int32_t const w = (int32_t)ed.doc.w3e->width, h = (int32_t)ed.doc.w3e->height;
-    uint16_t was[ED_MAX_BRUSH + 2][ED_MAX_BRUSH + 2]; /* the footprint and a ring around it, edges repeated */
+    uint16_t was[ED_MAX_BRUSH + 2][ED_MAX_BRUSH + 2]; /* the footprint and a ring around it, ED_OFF_MAP past the map */
     bool changed = false;
     FOR_LOOP(j, f.n + 2) FOR_LOOP(i, f.n + 2) {
-        int32_t const vx = MAX(0, MIN(f.x0 + (int32_t)i - 1, w - 1)), vy = MAX(0, MIN(f.y0 + (int32_t)j - 1, h - 1));
-        was[j][i] = Ed_Height((uint32_t)vx, (uint32_t)vy);
+        int32_t const vx = f.x0 + (int32_t)i - 1, vy = f.y0 + (int32_t)j - 1;
+        was[j][i] = vx < 0 || vy < 0 || vx >= w || vy >= h ? ED_OFF_MAP : Ed_Height((uint32_t)vx, (uint32_t)vy);
     }
     FOR_LOOP(j, f.n) FOR_LOOP(i, f.n) {
         int32_t const vx = f.x0 + (int32_t)i, vy = f.y0 + (int32_t)j;
         float const wt = Ed_Weight(&f, vx, vy), old = was[j + 1][i + 1];
-        float avg = 0, to = old;
+        float to = old;
         if (wt <= 0) continue;
-        FOR_LOOP(k, 9) avg += was[j + k / 3][i + k % 3] / 9.0f;
         switch (tool) {
         case BRUSH_RAISE: to = old + ED_RAISE_STEP * wt; break;
         case BRUSH_LOWER: to = old - ED_RAISE_STEP * wt; break;
         case BRUSH_PLATEAU: to = ed.brush.level; break;
         case BRUSH_NOISE: to = old + Ed_Random() * ED_NOISE_STEP * wt; break;
-        case BRUSH_SMOOTH: to = old + (avg - old) * wt; break;
+        case BRUSH_SMOOTH: to = Ed_Smooth(was, i, j); break;
+        case BRUSH_TILE:
+        case BRUSH_BLIGHT: changed |= Ed_Paint(tool, (uint32_t)vx, (uint32_t)vy); continue;
         default: break;
         }
         uint16_t const nh = (uint16_t)MAX(ED_HEIGHT_MIN, MIN(lroundf(to), ED_HEIGHT_MAX));
@@ -126,11 +197,35 @@ bool Ed_BrushTick(edBrush_t tool, float x, float y) {
     return changed;
 }
 
-/* The renderer redraws the terrain from the file as the document has it now. */
+/* The blight mask from the vertices' flags, one cell per vertex at the map's corner, as the renderer's blight layer
+ * reads a terrain mask (r_war3map_ground.c): a cell of TILE_SIZE is one vertex, and a new generation redraws it. */
+static void Ed_BlightMask(void) {
+    terrainMask_t *m = &ed.doc.blight;
+    FOR_LOOP(y, m->cells ? m->height : 0) FOR_LOOP(x, m->width) m->cells[y * m->width + x] = Ed_Blighted(x, y);
+    m->generation++;
+}
+
+/* The open map's blight mask; without memory for it the map's blight is not drawn (logged). */
+void Ed_TerrainOpen(void) {
+    w3eFile_t const *w3e = ed.doc.w3e;
+    ed.doc.blight = (terrainMask_t){ .width = w3e->width, .height = w3e->height, .cell_size = TILE_SIZE,
+                                     .origin = { w3e->center[0], w3e->center[1] },
+                                     .cells = malloc((size_t)w3e->width * w3e->height) };
+    if (!ed.doc.blight.cells) fprintf(stderr, "editor: out of memory for %s's blight; it is not drawn\n", ed.doc.path);
+    Ed_BlightMask();
+}
+
+void Ed_TerrainClose(void) {
+    free(ed.doc.blight.cells);
+    ed.doc.blight.cells = NULL;
+}
+
+/* The renderer redraws the terrain from the file as the document has it now, and the blight from the mask. */
 static void Ed_Redraw(void) {
     uint8_t *out;
     uint32_t size;
     char err[160] = "";
+    Ed_BlightMask();
     if (!W3_EncodeFile(W3F_W3E, ed.doc.w3e, &out, &size, err, sizeof(err))) {
         Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "war3map.w3e does not encode: %s", err);
         return;
@@ -140,8 +235,8 @@ static void Ed_Redraw(void) {
     free(out);
 }
 
-/* A press with a height brush: the vertices as they are, then the first application. Plateau keeps the height of the
- * vertex nearest the press for the whole stroke. */
+/* A press with a brush: the vertices as they are, then the first application. Plateau keeps the height of the vertex
+ * nearest the press for the whole stroke. */
 bool Ed_BrushBegin(float x, float y) {
     size_t const bytes = Ed_VertBytes();
     free(ed.brush.before);
@@ -150,16 +245,23 @@ bool Ed_BrushBegin(float x, float y) {
     memcpy(ed.brush.before, Ed_Verts(), bytes);
     ed.brush.level = Ed_NearestHeight(x, y), ed.brush.rng = (ed.time * 2654435761u) | 1;
     ed.brush.at[0] = x, ed.brush.at[1] = y, ed.brush.next = ed.time + ED_BRUSH_TICK;
+    ed.brush.reverse = SDL_GetModState() & KMOD_SHIFT;
     if (Ed_BrushTick((edBrush_t)ed.brush.tool, x, y)) Ed_Redraw();
     return true;
 }
 
-void Ed_BrushMove(float x, float y) { ed.brush.at[0] = x, ed.brush.at[1] = y; }
+/* The pointer moved during a stroke: a texture paints at once wherever it passes, the height brushes at their tick. */
+void Ed_BrushMove(float x, float y) {
+    ed.brush.at[0] = x, ed.brush.at[1] = y;
+    if (ed.brush.before && (ed.brush.tool == BRUSH_TILE || ed.brush.tool == BRUSH_BLIGHT) &&
+        Ed_BrushTick((edBrush_t)ed.brush.tool, x, y))
+        Ed_Redraw();
+}
 
-/* While the button is down the brush applies once a tick where the pointer is. */
+/* While the button is down the brush applies once a tick where the pointer is; Shift held makes Smooth's reverse. */
 void Ed_BrushFrame(void) {
     if (ed.drag != DRAG_BRUSH || !ed.brush.before || ed.time < ed.brush.next) return;
-    ed.brush.next = ed.time + ED_BRUSH_TICK;
+    ed.brush.next = ed.time + ED_BRUSH_TICK, ed.brush.reverse = SDL_GetModState() & KMOD_SHIFT;
     if (Ed_BrushTick((edBrush_t)ed.brush.tool, ed.brush.at[0], ed.brush.at[1])) Ed_Redraw();
 }
 

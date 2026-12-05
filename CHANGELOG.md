@@ -37,6 +37,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   one, the editor rebuilds the map's pathing (where units walk, build and swim) the way World Editor 1.29.2 does,
   from the terrain, the doodads and your Warcraft III files' tables. Undo puts the old pathing back, and the pathing
   view shows the change. Doodads changed in a map's own object data still block what the standard ones block.
+- **The map editor paints ground tiles and blight.** The terrain palette's Apply Texture shows the map's own tiles,
+  each with its texture's picture and name, and Blight. Painting a tile varies its look the way World Editor does,
+  painting blight shows it on the ground at once, and the pathing follows both. The editor now draws a map's blight,
+  which it did not show before. Smooth evens the ground with the weights from World Editor's data, and with Shift
+  held it uses that data's reverse weights.
 
 ## 0.2.0 (2026-12-02)
 

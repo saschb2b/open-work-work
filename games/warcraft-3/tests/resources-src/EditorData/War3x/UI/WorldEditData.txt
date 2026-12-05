@@ -27,3 +27,31 @@ ButtonSize_Medium=28
 
 [WorldEditColors]
 SelectedButtonOverlay=80,0,0,255
+
+// No Blight row: Apply Texture shows the map's tiles alone.
+[MiscBrushes]
+Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-X
+
+// Every vertex painted in The Frozen Throne draws cell 09; 17 is left out (logged).
+[TerrainCellRarity]
+00=0
+01=0
+02=0
+03=0
+04=0
+05=0
+06=0
+07=0
+08=0
+09=4
+10=0
+11=0
+12=0
+13=0
+14=0
+15=0
+16=0
+
+[WorldEditMisc]
+SmoothBrushWeightsNormal=0.50,0.50
+SmoothBrushWeightsReverse=0.90,0.20

@@ -45,6 +45,7 @@ void Ed_Close(void) {
     W3Map_Free(&doc->map);
     free(doc->orig);
     free(ed.brush.before);
+    Ed_TerrainClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL;
@@ -87,6 +88,8 @@ bool Ed_Open(cstring_t path) {
     FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
     doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm"), doc->w3r = Ed_Decoded("war3map.w3r");
     Ed_PathOpen();
+    Ed_TerrainOpen();
+    Ed_PaletteOpen();
     doc->open = true;
     ed.sel.index = -1;
     ed.re->RegisterMap(path);

@@ -15,7 +15,8 @@ Each byte controls one **1/16-tile** cell (tiles are subdivided 4×4):
 
 Rows run south to north like the other map grids (row 0 is the bottom edge). The World Editor bakes doodad and cliff
 shadows into it for one fixed sun (they fall north-east). The game draws it at half opacity in Classic shadows only; see
-[map renderer](../architecture/map-renderer.md#shadows).
+[map renderer](../architecture/map-renderer.md#shadows). What the 1.29.2 maps show of the bake (cliffs, doodads whose
+`Doodads.slk` `shadow` is 1, no destructables) is in the [editor's notes](../../../editor.md#shadows).
 
 ---
 

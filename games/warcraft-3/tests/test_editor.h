@@ -21,6 +21,9 @@
 #define TE_MAX_IMAGES 32   // images kept from one frame: the toolbar's 5 icons and the terrain palette's up to 18
 #define TE_MAX_TEXTURES 32 // textures the stand-in renderer loads: the toolbar's 5 icons and the palette's
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
+#define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
+#define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too
+#define TE_ICON 32         // pixels; a WorldEditUI icon's side in the stand-in renderer
 
 typedef struct {
     char text[160];
@@ -38,7 +41,12 @@ typedef struct {
     struct nk_rect squares[TE_MAX_SQUARES];
     struct nk_color square_colors[TE_MAX_SQUARES];
     uint32_t num_squares;
-    struct { int id; struct nk_rect rect; uint8_t alpha; } images[TE_MAX_IMAGES]; /* id: the texture's GL name */
+    struct {
+        int id;                  /* the texture's GL name */
+        struct nk_rect rect;
+        uint8_t alpha;
+        unsigned short region[4]; /* the part of the texture drawn, in its pixels; 0 0 0 0 for the whole */
+    } images[TE_MAX_IMAGES];
     uint32_t num_images;
     PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
     uint32_t num_textures;
@@ -46,6 +54,8 @@ typedef struct {
     uint32_t circles;         /* filled circles of the last frame: the vertices under a height brush */
     uint32_t frames, stage, renders;
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
+    uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
+    terrainMask_t mask;       /* the last render's terrain mask, its cells the editor's */
     uint32_t wait;            /* frames the step skips: input changes what the frame after next draws */
     bool release;             /* a click's button goes up after the next frame */
     float mx, my;             /* the pointer */
