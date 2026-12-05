@@ -97,13 +97,18 @@ bool Ed_PlaceAt(float x, float y) {
 /* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
 void Ed_DrawPlacing(struct nk_command_buffer *out) {
     vec3_t hit;
-    struct nk_vec2 p;
     if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return;
     if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
     dooDoodad_t const d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
-    if (!Ed_Project(d.pos[0], d.pos[1], d.pos[2], &p)) return;
+    Ed_DrawOutline(out, d.pos);
+}
+
+/* The placing preview of either palette: an outline where a placement at pos would stand. */
+void Ed_DrawOutline(struct nk_command_buffer *out, float const pos[3]) {
+    struct nk_vec2 p;
+    if (!Ed_Project(pos[0], pos[1], pos[2], &p)) return;
     nk_stroke_rect(out, nk_rect(p.x - ED_PREVIEW, p.y - ED_PREVIEW, 2 * ED_PREVIEW, 2 * ED_PREVIEW), 0, ED_PREVIEW_LINE,
                    ed_preview);
 }

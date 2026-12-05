@@ -82,3 +82,13 @@ NewTypeLabel_Size=77,17
 NewTypeMenu_Pos=83,29
 NewTypeMenu_Size=177,21
 SwapCheck_Pos=83,57
+
+// The Unit palette's menus, no size retail's, wide enough for the fixture's strings.
+[UnitItemPalette]
+MenuRowH=26
+MenuDivW=4
+RaceMenu_Size=126,21
+CampaignMenu_Size=90,21
+LocaleMenu_Size=132,21
+LevelMenu_Size=116,21
+ClassMenu_Size=130,21
