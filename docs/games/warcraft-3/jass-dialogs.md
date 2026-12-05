@@ -52,7 +52,10 @@ The title is measured by the client, the only side with font metrics:
 Both frames carry `UIFLAG_SIZE_TO_CONTENT` (see
 [client-measured sizes](../../architecture/ui-payloads.md#client-measured-structural-widths)).
 A one-line title keeps exactly the geometry it had; an older client draws
-that geometry for every title.
+that geometry for every title. The lines of a longer title start at one left
+edge and the block is centred, as the FDF's `JUSTIFYLEFT` title in a box as wide
+as its text draws them: the renderer's `JUSTIFYCENTER` centres a block by its
+widest line (`renderer/r_font.c` `get_position`), not each line.
 
 Previously the game guessed the line count from `'\n'` and a character
 count, and the frame writer gave any text without a `'\n'` a one-line box, so a
@@ -74,7 +77,10 @@ build/bin/openwarcraft3.exe -data "D:/Warcraft III (Legacy)" -tft +set cl_camera
   +map "Maps/<map with a |n dialog>.w3x" +vid_hidden 1 +set ui_window_debug 1 +screenshot 700 +com_frame_limit 720
 ```
 
-`ui_window_debug 1` logs each window frame's rect (`control=text ... rect=`).
+For ROC, pass `-roc` and a `.w3m` (a melee map from the install's `Maps`
+folder, its `war3map.j` given a timer that shows the dialog, packed with
+`mpqtool -mpq <map> create` and `pack`). `ui_window_debug 1` logs each window
+frame's rect (`control=text ... rect=`).
 
 ## Events and save/load
 

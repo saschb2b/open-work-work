@@ -240,7 +240,9 @@ static void DialogTitleBox(frameDef_t *root, frameDef_t *message) {
     float const inset = -message->Points.y[FPP_MIN].offset;
     float const size = message->Font.Size > 0.0f ? message->Font.Size : HUD_FONT_SIZE / UI_FONT_COORD_SCALE;
     /* TODO: retail 1.29.2's wrap rule for a long title is unverified (no retail capture yet). It wraps at the
-     * dialog width less the title's top inset on each side, centred as the auto-width title was. */
+     * dialog width less the title's top inset on each side, centred as the auto-width title was. The FDF's
+     * JUSTIFYLEFT on a box as wide as its text drew the lines from one left edge with the block centred; the
+     * renderer's JUSTIFYCENTER centres the block by its widest line and keeps that edge, so it draws the same. */
     UI_SetSize(message, root->Width - 2.0f * inset, size);
     message->Font.Justification.Horizontal = FONT_JUSTIFYCENTER;
     message->ui_flags |= UIFLAG_SIZE_TO_CONTENT;
