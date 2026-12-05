@@ -1260,11 +1260,11 @@ TEST(wc3_api, leaderboard_natives_manage_items_sort_and_player_assignment) {
         "  call BJassAssert(LeaderboardGetLabelText(lb) == \"Grunts Trained\", \"label\")\n"
         "endfunction\n"));
 
-    T_ASSERT(level.leaderboards[0].inuse);
-    T_STREQ(level.leaderboards[0].items[0].label, "Grunts");
-    T_EQ(level.leaderboards[0].items[0].value, 3);
+    T_ASSERT(level.leaderboards[0]->inuse);
+    T_STREQ(level.leaderboards[0]->items[0].label, "Grunts");
+    T_EQ(level.leaderboards[0]->items[0].value, 3);
     T_EQ(level.player_leaderboards[0], 0);
-    T_ASSERT(level.leaderboards[0].displayed_clients & 1u);
+    T_ASSERT(level.leaderboards[0]->displayed_clients & 1u);
     currentplayer = saved_currentplayer;
 }
 

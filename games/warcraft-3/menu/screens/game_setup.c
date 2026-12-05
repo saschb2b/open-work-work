@@ -853,8 +853,7 @@ static void GameSetup_UpdateMapInfo(void) {
     if (setup.map_info_pane.MinimapImage) {
         PATHSTR preview = "";
 
-        if (!(setup.map_info.flags & hide_minimap_in_preview_screens))
-            UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview));
+        UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview)); /* "" when the W3I hides it */
         UI_ShowMapPreview(setup.map_info_pane.MinimapImage, preview);
     }
 }

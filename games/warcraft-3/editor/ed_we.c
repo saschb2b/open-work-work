@@ -11,6 +11,8 @@
  * War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section or key is logged; a missing string
  * shows its key.
  */
+#include "ed_doodad.h"
+#include "ed_props.h"
 #include "ed_unit.h"
 #include "common/stb_slk.h"
 
@@ -100,6 +102,13 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_TERRAIN] = "WESTRING_MENU_TERRAIN",
     [S_PALETTE_DOODADS] = "WESTRING_PALETTE_DOODADS",
     [S_UNDO_ADD_DOODAD] = "WESTRING_UNDO_ADD_DOODAD",
+    [S_MENU_SCENARIO] = "WESTRING_MENU_SCENARIO",
+    [S_MAPPROPS] = "WESTRING_MAPPROPS",
+    [S_MENU_MAPDESCRIPTION] = "WESTRING_MENU_MAPDESCRIPTION",
+    [S_MENU_MAPOPTIONS] = "WESTRING_MENU_MAPOPTIONS",
+    [S_MENU_MAPSIZE] = "WESTRING_MENU_MAPSIZE",
+    [S_MENU_LOADSCREEN] = "WESTRING_MENU_LOADSCREEN",
+    [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
 };
@@ -249,7 +258,8 @@ static struct {
     [LAY_UNITS] = { "UnitItemPalette", { "MenuRowH", "MenuDivW" } },
 };
 
-/* A text file of the data as one string, the INI parser's input; NULL, logged, when the data has no such file. */
+/* A text file of the data as one string, the INI parser's input; NULL, logged, when the data has no such file. Map
+ * Properties reads its own sections with it (ed_props.c). */
 char *Ed_ReadText(cstring_t name) {
     void *buf;
     int const size = ed.ei.FS_ReadFile(name, &buf);
@@ -425,8 +435,9 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     free(text);
 }
 
-/* The rows of a table of the data through its schema; 0, logged, when it has none. */
-static uint32_t Ed_LoadSlk(cstring_t name, slkField_t const *schema, void **rows, size_t size) {
+/* The rows of a table of the data through its schema; 0, logged, when it has none. Map Properties reads its weather
+ * and sound environments with it (ed_props.c). */
+uint32_t Ed_LoadSlk(cstring_t name, slkField_t const *schema, void **rows, size_t size) {
     char *text = Ed_ReadText(name);
     uint32_t const count = text ? Stb_SlkLoadBuffer(text, schema, rows, size) : 0;
     if (text && !count) fprintf(stderr, "editor: %s has no rows\n", name);
@@ -500,6 +511,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadData(ok ? &ini : NULL);
     Ed_LoadTiles(ok ? &ini : NULL);
     Ed_LoadCliffs(ok ? &ini : NULL);
+    Ed_LoadProps(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
