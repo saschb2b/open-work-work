@@ -563,17 +563,19 @@ static void dump_node_motion(uint8_t *data, uint32_t size, mdxModel_t const *mod
         mdxNode_t node = {0};
         ReadNode(&buf, &node, len - 4);
         fprintf(stderr, "  node %u parent=%u name=%s tracks=%d/%d/%d\n", node.node_id, node.parent_id, node.name, !!node.translation, !!node.rotation, !!node.scale);
-        FOR_LOOP(i, model->num_sequences) {
+        /* Translation and scale both move geometry; an animated scale (menu water) needs its pivot to be read. */
+        mdxKeyTrack_t const *tracks[] = { node.translation, node.scale };
+        FOR_LOOP(t, 2) FOR_LOOP(i, model->num_sequences) {
             mdxSequence_t const *seq = model->sequences + i;
             if (g_requested_animation && strcmp(seq->name, g_requested_animation)) continue;
-            if (!node.translation) continue;
-            fprintf(stderr, "    %s:", seq->name);
+            if (!tracks[t]) continue;
+            fprintf(stderr, "    %s %s:", t ? "scale" : "translation", seq->name);
             for (uint32_t step = 0; step <= BZ_MDX_MOTION_STEPS; step++) {
                 uint32_t ms = (seq->interval[1] - seq->interval[0]) * step / BZ_MDX_MOTION_STEPS;
                 vec3_t val = {0};
                 uint32_t time = MIN(seq->interval[0] + ms, seq->interval[1] - 1);
                 tr.viewDef.time = time;
-                MDLX_GetModelKeytrackValue(model, node.translation, time, &val);
+                MDLX_GetModelKeytrackValue(model, tracks[t], time, &val);
                 fprintf(stderr, " %u:%.6f,%.6f,%.6f", ms, val.x, val.y, val.z);
             }
             fprintf(stderr, "\n");
@@ -1041,6 +1043,22 @@ static void DumpLoadedModel(mdxModel_t const *mdx, uint32_t sample_frame) {
                 camera->fieldOfView,
                 camera->nearClip,
                 camera->farClip);
+        /* Animated cameras move their eye and target per sequence; sample both so framing questions
+         * (menu backgrounds, portraits) can be answered without a game launch. */
+        if (!camera->translation && !camera->targetTranslation) continue;
+        FOR_LOOP(i, mdx->num_sequences) {
+            mdxSequence_t const *seq = mdx->sequences + i;
+            if (g_requested_animation && strcmp(seq->name, g_requested_animation)) continue;
+            fprintf(stderr, "    %s:", seq->name);
+            for (uint32_t step = 0; step <= BZ_MDX_MOTION_STEPS; step += 10) {
+                uint32_t time = MIN(seq->interval[0] + (seq->interval[1] - seq->interval[0]) * step / BZ_MDX_MOTION_STEPS, seq->interval[1] - 1);
+                vec3_t eye = {0}, target = {0};
+                if (camera->translation) MDLX_GetModelKeytrackValue(mdx, camera->translation, time, &eye);
+                if (camera->targetTranslation) MDLX_GetModelKeytrackValue(mdx, camera->targetTranslation, time, &target);
+                fprintf(stderr, " %u:eye+(%.1f,%.1f,%.1f) target+(%.1f,%.1f,%.1f)", time - seq->interval[0], eye.x, eye.y, eye.z, target.x, target.y, target.z);
+            }
+            fprintf(stderr, "\n");
+        }
     }
 }
 

@@ -2,6 +2,9 @@
 #include "renderer/r_local.h"
 #include <ctype.h>
 
+#define MDX_CAMERA_VERTICAL_SHARE 0.6f // ratio; 4:3 height/diagonal of the authored FOV; retail 1.29.2 menus
+                                       // fit it; vertical FOV of every MDX camera view
+
 //typedef enum {
 //    vertexattr_position,
 //    vertexattr_color,
@@ -69,8 +72,10 @@ static bool R_GetModelCameraMatrix(mdxCameraView_t const *camera_view, vec3_t *r
             up = Vector3_rotateAroundAxis(&up, &dir, roll);
         }
     }
-    float const camera_aspect = 1.66f;
-    fov_deg = 2.0f * atanf(tanf(fov_deg * (float)M_PI / 360.0f) / camera_aspect) * 180.0f / (float)M_PI;
+    /* The authored FieldOfView is the diagonal of a 4:3 frame and the vertical takes its 3/5 share of the angle.
+     * Dividing the half-angle tangent by 1.66 instead matched retail for narrow cameras (RoC MainMenu3d, 31 deg)
+     * but framed TFT's 60 deg MainMenu3D_exp about 7% too wide, so its waves uncovered the bottom (issue #41). */
+    fov_deg *= MDX_CAMERA_VERTICAL_SHARE;
     Matrix4_perspective(&projection, fov_deg, aspect, near_clip, far_clip);
     Matrix4_lookAt(&view, &eye, &dir, &up);
     Matrix4_multiply(&projection, &view, output);
