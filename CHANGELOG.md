@@ -8,6 +8,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 - **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon)
   no longer stop their script there.
+- **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
+  could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
+  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
 - **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
   type, owner, place and life, so a scripted run can select and order units by number
   ([scripted play](docs/diagnostic-tools.md#scripted-play)).

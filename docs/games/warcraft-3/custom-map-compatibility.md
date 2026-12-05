@@ -173,6 +173,33 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 
 ## Genre checks
 
+A clean bounded run proves only that a map's script loads. Each genre below lists the maps checked, the steps a
+player goes through from the first minute to a finished game, and each step's status.
+
+### BattleShips
+
+Team naval arena: two empires (players 1 and 2, usually empty or computer slots) and up to ten captains. Each captain
+starts with a small ship, buys bigger ships at the shipyard and cannons at the shops, sails out and sinks enemy ships
+for bounty, and wins when the team destroys the enemy's main harbour.
+
+Maps checked, by epicwar map ID: BattleShips Allstars 2.90F (944), BattleShips PRO 1.187 (821), Battleships
+Crossfire 4.31 (75653), BattleShips X v27 (4887) and Battle Ships 5.0 (919). Every one arms its ships through
+Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lists most cannons' alias twice
+(`A002,A002`) and Allstars up to four times, which makes the cannon fire that many times.
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
+| Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
+| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Depends on the compat-linetowerwars fix: map weapon fields are ignored today |
+
+Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
+```
+
 ### Footmen Frenzy
 
 Checked 2026-12-05 in TFT with lobby runs of 12 slots (player 0 human, the rest Normal computers), 6000 frames with
