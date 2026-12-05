@@ -6,6 +6,8 @@
  * go on once that frame is drawn (it inserts a wait). Window pixels and key names only: the editor module adds the
  * commands that know its map (ed_camera, ed_point, ed_stroke, ed_state). Engine code: it names no game rule.
  */
+#include <limits.h>
+
 #include "client.h"
 #include "client/cl_editor.h"
 
