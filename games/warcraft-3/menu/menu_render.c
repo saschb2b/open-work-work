@@ -85,6 +85,14 @@ static uint32_t UI_FontPixelSize(float size) {
     return size > 0 ? (uint32_t)(size * 1000.0f + 0.5f) : 13;
 }
 
+/* Retail steps a wrapped FDF text one font height (its FrameFont size) per line: the German map description's 0.010
+ * font steps 0.010, 24 px at 1440. The renderer's line box is the TrueType ascent + descent, 1.215 font heights for
+ * FRIZQT__, so this scales the line advance down to the authored size. */
+static float UI_FontLineScale(refExport_t *renderer, font_t const *font, float size) {
+    float const box = renderer->GetTextSize(&MAKE(drawText_t, .font = font, .text = "")).y;
+    return size > 0.0f && box > 0.0f ? size / box : 1.0f;
+}
+
 /* Forward declarations */
 static rect_t const *UI_LayoutRect(frameDef_t const *frame);
 static rect_t const *UI_LayoutBase(frameDef_t const *frame);
@@ -340,6 +348,8 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
                         .lineHeight = 1.0f,
                         .flags = (intrinsic_w > 0) ? DRAW_WORD_WRAP : 0,
                     };
+                    if (dt.font)
+                        dt.lineHeight = UI_FontLineScale(renderer, dt.font, frame->Font.Size);
                     vec2_t text_size = renderer ? renderer->GetTextSize((drawText_t const *)&dt) : MAKE(vec2_t, 0, 0);
                     if (auto_width) {
                         intrinsic_w = text_size.x;
@@ -506,7 +516,7 @@ static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFo
         .rect = text_rect,
         .color = color,
         .textWidth = text_rect.w,
-        .lineHeight = 1.0f,
+        .lineHeight = UI_FontLineScale(renderer, font, frame->Font.Size),
         .flags = (frame->Width > 0) ? DRAW_WORD_WRAP : 0,
         .halign = halign,
         .valign = frame->Font.Justification.Vertical,
