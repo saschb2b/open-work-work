@@ -229,6 +229,7 @@ static void MapBrowser_ShowRow(void) {
     snprintf(text, sizeof(text), "%u", r->players);
     MapBrowser_Text(mb.pane.MaxPlayersValue, have ? text : NULL);
     MapBrowser_Text(mb.pane.MapNameValue, r->name);
+    UI_ShowMapInfoAuth(&mb.pane, false); /* a site row carries no signature */
     MapBrowser_Text(mb.pane.SuggestedPlayersValue, r->suggested[0] ? r->suggested : have ? "?" : NULL);
     MapBrowser_Text(mb.pane.MapSizeValue, r->width ? UI_MapSizeName(r->width, r->height) : have ? "?" : NULL);
     MapBrowser_Text(mb.pane.MapTilesetValue, tileset ? tileset : have ? "?" : NULL);
