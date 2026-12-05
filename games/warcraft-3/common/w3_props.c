@@ -26,15 +26,22 @@ w3PropField_t const w3_prop_texts[W3P_COUNT] = {
     [W3P_PROL_TEXT] = { "prolText", offsetof(w3iFile_t, prolText) },
 };
 
-/* The camera bounds' eight numbers for the playable area's edges: lower left, upper right, upper left, lower right. */
-static void W3_Bounds(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]) {
-    float const l = w3e->center[0] + TILE_SIZE * (float)w3i->margins[0] + W3_CAMERA_SIDE;
-    float const r = w3e->center[0] + TILE_SIZE * (float)((int32_t)w3e->width - 1 - w3i->margins[1]) - W3_CAMERA_SIDE;
-    float const b = w3e->center[1] + TILE_SIZE * (float)w3i->margins[2] + W3_CAMERA_END;
-    float const t = w3e->center[1] + TILE_SIZE * (float)((int32_t)w3e->height - 1 - w3i->margins[3]) - W3_CAMERA_END;
+/* Eight numbers for the playable area's edges moved in by side and end: lower left, upper right, upper left, lower
+ * right. The camera bounds lie W3_CAMERA_SIDE and W3_CAMERA_END in; main's SetCameraBounds takes the edges. */
+static void W3_Inset(w3iFile_t const *w3i, w3eFile_t const *w3e, float side, float end, float out[8]) {
+    float const l = w3e->center[0] + TILE_SIZE * (float)w3i->margins[0] + side;
+    float const r = w3e->center[0] + TILE_SIZE * (float)((int32_t)w3e->width - 1 - w3i->margins[1]) - side;
+    float const b = w3e->center[1] + TILE_SIZE * (float)w3i->margins[2] + end;
+    float const t = w3e->center[1] + TILE_SIZE * (float)((int32_t)w3e->height - 1 - w3i->margins[3]) - end;
     float const bounds[8] = { l, b, r, t, l, t, r, b };
     memcpy(out, bounds, sizeof(bounds));
 }
+
+static void W3_Bounds(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]) {
+    W3_Inset(w3i, w3e, W3_CAMERA_SIDE, W3_CAMERA_END, out);
+}
+
+void W3_PlayableEdges(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]) { W3_Inset(w3i, w3e, 0, 0, out); }
 
 /* Tiles between two margins of a side of vertices. */
 static uint32_t W3_Playable(uint32_t verts, int32_t lo, int32_t hi) { return (uint32_t)((int32_t)verts - 1 - lo - hi); }
