@@ -90,6 +90,22 @@ function PauseAllUnitsBJ takes boolean pause returns nothing
     call DestroyGroup(units)
 endfunction
 
+function RAbsBJ takes real a returns real
+    if (a >= 0) then
+        return a
+    else
+        return -a
+    endif
+endfunction
+
+function SetPlayerHandicapBJ takes player whichPlayer, real handicapPercent returns nothing
+    call SetPlayerHandicap(whichPlayer, handicapPercent * 0.01)
+endfunction
+
+function GetPlayerHandicapBJ takes player whichPlayer returns real
+    return GetPlayerHandicap(whichPlayer) * 100
+endfunction
+
 function SetPlayerHandicapXPBJ takes player whichPlayer, real handicapPercent returns nothing
     call SetPlayerHandicapXP(whichPlayer, handicapPercent * 0.01)
 endfunction

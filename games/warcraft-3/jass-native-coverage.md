@@ -355,9 +355,9 @@ Automatic melee start assignment using these priorities remains unimplemented.
   A LAN player whose connection is lost stays `PLAYER_SLOT_STATE_PLAYING` while the host holds the slot for a
   rejoin; it becomes `PLAYER_SLOT_STATE_LEFT` (`playerScript_t.left`) and `EVENT_PLAYER_LEAVE` fires only when the
   slot is given up ([LAN rejoin](../../docs/architecture/network.md#lan-rejoin-protocol-29)).
-- `SetPlayerHandicap` and `SetPlayerHandicapXP` are percentages represented by
-  real values; their getters must return the stored values, not normalized
-  fractions unless runtime evidence demonstrates that contract.
+- `SetPlayerHandicap` and `SetPlayerHandicapXP` take multipliers (1.0 = 100%), as Blizzard.j's `*BJ` wrappers show
+  (`percent * 0.01` in, `* 100` out); the getters return the stored value. `SetPlayerHandicap` also rescales the
+  player's units' hit points ([player handicap](../../docs/games/warcraft-3/game-difficulty.md#player-handicap)).
 - Tech maximums and researched levels use the keyed `game.clients[].tech` table rather than `ps.stats[]`. `SetPlayerTechMaxAllowed`, `GetPlayerTechMaxAllowed`, `AddPlayerTechResearched`, `SetPlayerTechResearched`, `GetPlayerTechResearched`, and `GetPlayerTechCount` round-trip through that state. `-1` is preserved as the unlimited maximum sentinel; non-negative values are exact maxima. W3I technology-unavailability entries seed a maximum of zero before map scripts may override it. Build and train command availability consume the same state, and mutations invalidate the owning player's command card for deferred refresh after simulation. The table is bounded by `MAX_PLAYER_TECH_STATE` and reports exhaustion rather than silently overwriting state. The bundled `game/common.txt` declares `GetPlayerTechResearched` as `boolean`, so it reports whether the exact rawcode has a researched level above zero; `GetPlayerTechCount` returns the exact-rawcode count/level. Both currently ignore technology-equivalence expansion when `specificonly` is false because equivalence groups are not represented yet. Ability availability remains separate work.
 - Research queue lifecycle now publishes `EVENT_PLAYER_UNIT_RESEARCH_START/CANCEL/FINISH` and the corresponding unit-scoped events. `GetResearchingUnit()` resolves to the producer building and `GetResearched()` resolves to the exact upgrade rawcode. The rawcode is carried as scalar event context rather than inferred from the producer's mutable queue, because cancel/finish may free the queue item before deferred JASS callbacks execute. Prologue02's War Mill upgrade tutorial (`Trig_U2_ClickUpgrade_Done`) relies on the player-unit research-start event.
 - Unit-type structure upgrading (`UnitProfile.Upgrade` / `uupt`, for example Town Hall -> Keep) now publishes `EVENT_PLAYER_UNIT_UPGRADE_START/CANCEL/FINISH` and the corresponding unit-scoped events on the same building edict. Completion performs the in-place type rebind before the finish event is queued, so the lifecycle preserves the original unit handle/edict identity instead of substituting a newly spawned structure. This lifecycle is separate from `UpgradeData.slk` research events. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md#in-place-structure-upgrades-uupt).
@@ -702,8 +702,8 @@ This correction preserves the existing RoC-only version-reporting policy (`Versi
 version reporting remains a separate conformance gap.
 
 After the handle correction, the bounded Twisted Meadows lobby reached gameplay. `MeleeDifficulty` is now registered
-for the AI VM and returns `MELEE_NORMAL` (`2`). The lobby does not model per-slot AI difficulty, so `GetAIDifficulty`
-returns `AI_DIFFICULTY_NORMAL` for valid players rather than deriving AI difficulty from map difficulty. Its
+for the AI VM and returns the AI's own player's lobby slot level on `common.ai`'s scale (`MELEE_NORMAL` = `2` without a
+lobby). `GetAIDifficulty` returns the same level as an `aidifficulty` handle, never derived from map difficulty. Its
 `aidifficulty` enum-handle scale remains distinct from `MeleeDifficulty`'s integer scale. See
 [Player AI documentation](../../docs/games/warcraft-3/player-ai.md).
 

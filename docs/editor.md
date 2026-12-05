@@ -4,7 +4,8 @@
 ([Starting it](#starting-it-one-launcher)) and the editor shell ([M1](#m1-the-editor-shell-built)), built from
 [World Editor's own data](#world-editors-own-data) since 2026-12-03; M2 has begun with the terrain palette
 ([M2](#m2-terrain-begun)), M3 with the Doodad and Unit palettes ([M3](#m3-placement-begun)) and M4 with Map
-Properties and the Object Editor ([M4](#m4-map-properties-and-object-data-begun)); M5 and M6 are planned.** This page is the
+Properties and the Object Editor ([M4](#m4-map-properties-and-object-data-begun)); M5, the map script, is built
+([M5](#m5-the-map-script-built)); M6 is planned.** This page is the
 target model and the order of work for Open Work Work's own map editor. It becomes the editor's subsystem doc as the
 code lands: each milestone replaces its plan text with what was built, and the page loses "(plan)" when version 1
 ships.
@@ -64,6 +65,7 @@ Battle.net 1.29.2 Legacy install (2026-12-03, `mpqtool ls`/`cat`); Reign of Chao
 | `UI\UnitEditorData.txt` | `War3`, `War3x` | the choices of each field type (`attackType`, `armorType`, `moveType`, `targetList`, `unitRace` ...) | the Object Editor's drop-down lists (M4) |
 | `UI\TriggerData.txt` | `War3`, `War3x` | `TriggerCategories`, `TriggerTypes`, `TriggerTypeDefaults`, `TriggerParams`, `TriggerEvents`, `TriggerConditions`, `TriggerActions`, `TriggerCalls`, `DefaultTriggerCategories`, `DefaultTriggers` | the Trigger Editor (M6) |
 | `UI\TriggerStrings.txt` | `War3Local`, `War3x`, `War3xLocal` | the texts of every trigger function | the Trigger Editor (M6) |
+| `Scripts\common.j`, `Scripts\Blizzard.j` | `War3`, `War3x` (the same files) | the natives, types, globals and Blizzard's functions a map script calls | the script check (M5) |
 | `UI\AIEditorData.txt` | `War3`, `War3x` | `AIFunctions` | the AI Editor (later) |
 | `ReplaceableTextures\WorldEditUI\*.blp` | `War3` (149), `War3x` (30) | toolbar icons (`Editor-Toolbar-NewMap` ... `Editor-Toolbar-Undo`, `ToolBar00` to `07`), palette and brush icons (`CliffBrush00` ...), trigger and Object Editor icons (`Actions-*`, `Editor-Trigger*`, `ObjectEditor-Custom*`), logos | every icon |
 
@@ -151,7 +153,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 | M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments, the map's blight and the baked shadows; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary; the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) rebuilt when a changed map is saved ([minimap](#minimap)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI` | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
 | M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`; placed doodads, destructables, units and items drawn as their models ([models in the viewport](#models-in-the-viewport)), checked by `maptool -models`; the Unit palette ([units and items](#units-and-items): the map's players and the neutrals, races and Melee or Campaign from `UnitData.slk`, `UnitUI.slk`, `UnitBalance.slk` and the profile files, items by level and class from `ItemData.slk`, the start location) and placing them with World Editor's defaults, one undoable edit each, a start location one per player with its `war3map.w3i` start, checked against every retail map by `maptool -units`. To come: owner, and editing facing, scale and variation; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game (units' and buildings' footprints are the game's: World Editor stamps none into `war3map.wpm`) |
 | M4 | **Begun** ([below](#map-properties)): the Map Properties dialog from the Scenario menu, its pages from `MapPropsDialog`, `MP_*` and `FogControls` with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`, `SoundEnvironment`, `Weather.slk` and `EnvironmentSounds.slk`, its texts edited in `war3map.wts`, one undoable edit; the [Object Editor](#object-editor) from the Module menu with its Units, Items, Destructables and Doodads tabs: every field of the `*MetaData.slk` tables by its World Editor label (`ObjectEditorCategories`, `displayName`) with the choices of `UnitEditorData.txt`, standard and custom objects in a tree, a field changed or reset, custom objects made, copied and deleted with World Editor's ids, each one undoable edit of `w3u`, `w3t`, `w3b` or `w3d` and `war3map.wts`, checked against every retail map by `maptool -objects`. To come: resizing the map; players, forces, tech tree and the rest of the scenario (`w3i`) in the `ScenarioDialog` layouts; the Abilities, Buffs/Effects and Upgrades tabs | A map saved with changed properties plays in the game (`process_map_launch.props*`); a custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
-| M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
+| M5 | **Built** ([below](#m5-the-map-script-built)): the map's `war3map.j` in the Trigger Editor's window (Module menu, F4) with line numbers, a run of typing as one undoable edit; the check (`jass_check`, the VM's parser against the edition's `common.j` and `Blizzard.j`) on Validate Map Triggers, before a save and before test-play; errors at their line in `ScriptErrorDialog`, nothing saved or tested while they stand; `war3map.wtg` and `war3map.wct` kept, with a warning once. **TODO:** it stands in for M6's GUI Trigger Editor; World Editor's type checks | A map whose script was edited plays its triggers in the game (`process_map_launch.script*`); `maptool -script` passes all 374 maps of the 1.29.2 install |
 | M6 | The GUI Trigger Editor: read and write `wtg` and `wct`, the categories, types, events, conditions and actions from `TriggerData.txt` with their texts from `TriggerStrings.txt` and icons from `WorldEditUI`, and generate `war3map.j` the way World Editor does | Every retail map's triggers round-trip and generate a script that plays like the original |
 
 Until M6, a map whose triggers were made in World Editor's GUI keeps `wtg` and `wct` unchanged. Editing its JASS
@@ -1061,8 +1063,9 @@ palette and places a Barracks, two Farms, a Paladin, three Footmen, a Knight and
     units and heroes a random angle from 0 to 2 pi;
   - position: a building puts its `UnitData.slk` `pathTex`'s lower-left corner on the 64-unit grid, as a doodad does; a
     start location the same with `UI\WorldEditData.txt`'s `StartLocPathingTexture`; units, heroes and items stay
-    where they are clicked. **TODO:** `StartLocPathingTexture` names `PathTextures\16x16Simple.blp`, which no 1.29.2
-    archive holds; its `.tga` is read instead and logged once (it puts 1,030 of the 1,031 start locations on the grid);
+    where they are clicked. `StartLocPathingTexture` names `PathTextures\16x16Simple.blp`, which no 1.29.2 archive
+    holds; its `.tga` is read, as retail reads every `.blp` pathing texture (`W3_PathTextureTga` in
+    `games/warcraft-3/common/asset_names.h`); it puts 1,030 of the 1,031 start locations on the grid;
   - z: the ground between the cell's four vertices;
   - flags 2; life and mana -1 (the unit's own); gold 12,500; acquire range -1 (Normal), -2 (Camp) for a Neutral
     Hostile unit; level 1 with no hero attributes; no item table (-1 in subversion 11) or item sets; nothing carried
@@ -1428,6 +1431,118 @@ build/bin/maptool -objects Launch-direct.w3m -data War3.mpq -data War3Local.mpq 
   (`Reset_Pos`), Rename, Reset All, the raw data toggle (`WESTRING_MENU_OE_TOGGLERAWDATA`), the toolbar's New buttons
   (`ToolBarIcon_OE_New*`), icons in the tree; the bases in the new object dialog as palettes rather than a list; a
   custom object's changed race, model or icon in the Unit palette (its base's are used).
+
+## M5: the map script (built)
+
+### Script
+
+The Module menu (`WESTRING_MENU_MODULE`, after Advanced) shows the map's `war3map.j` (or `scripts\war3map.j`) in the
+Trigger Editor's window: Trigger Editor (`WESTRING_MENU_MODULE_SCRIPTS`, F4) opens it between the toolbar and the
+status bar, titled `WESTRING_MODULE_SCRIPTS`, with the label `WESTRING_CUSTOMSCRIPT_TEXT` over the text and the line
+numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box shut it, and closing the map does too.
+While the caret is in the text, plain keys (Delete, the layers' letters, F4) are the text's; Ctrl shortcuts stay the
+editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
+
+**TODO, what this window stands in for:** World Editor 1.29.2 never shows `war3map.j`. Its Trigger Editor lists the GUI
+triggers of `war3map.wtg` and the custom script code of `war3map.wct`, and writes `war3map.j` from them at every save.
+Until M6 reads and writes those files, this window edits the script itself; the label is the one World Editor puts
+over the map's custom script code.
+
+- **The bytes as they are.** The text is `war3map.j`'s bytes, unchanged. World Editor ends many lines with CR LF
+  (the section banners, `function ... returns nothing`), so the editor's font bakes U+000D, NotoSans' empty glyph
+  (`ed_glyphs`, `ed_main.c`): left out, the font's fallback drew a `?` at each of those line ends. The gutter counts
+  `\n` as `jass_check` counts lines, so an error's line is the gutter's.
+- **One edit per run of typing.** The window's text is the document's script: a change goes into `war3map.j` on the
+  frame it is typed. The first change of a run makes an edit (`CMD_SCRIPT`, `edScriptCmd_t`: the bytes it replaced
+  and their replacement, after the common start and end), which grows while the caret moves only with the typing. A
+  caret moved by mouse or arrow key, Undo or Redo, a save, test-play, Validate, closing the window or the map ends it.
+  The Edit menu names it `WESTRING_UNDO_MODIFY_TRIGGER` (**TODO:** not compared with World Editor's Undo). Whatever
+  else changes `war3map.j` (as the Scenario dialogs will, for World Editor's generated functions) calls `Ed_ScriptReload` after its edit and its
+  Undo and Redo, so the window and the document never hold two copies.
+- **The check** is `jass_check` (`games/warcraft-3/jass/jcheck.c`): the VM's own parser over `Scripts\common.j`, then
+  `Scripts\Blizzard.j`, then the map's script, each against the declarations of those before it, without running it.
+  The bases are the map's own when it imports them, else the edition's archives' (The Frozen Throne finds
+  `War3x.mpq`'s first). A base the data lacks is one `UNKNOWN` error, so a script never passes unchecked. The errors
+  are World Editor's compile errors, named as `WESTRING_SCRIPTERR_<name>` in `UI\WorldEditGameStrings.txt`:
+
+  | Code | When |
+  |---|---|
+  | `SYNTAX` | a line no other code fits, such as a statement outside a function |
+  | `EXP_THEN`, `EXP_ENDIF`, `EXP_ENDLOOP`, `EXP_EXTENDS`, `EXP_FUNCTION`, `EXP_STATEMENT`, `EXP_VAR_NAME`, `EXP_FUNC_NAME` | the parser's first error in a script: it stops there |
+  | `EXP_TYPE` | a type no declaration names |
+  | `UNDECLARED_IDENTIFIER` | a name used before or without its declaration |
+  | `REDEFINITION` | a type, global, native or function declared twice |
+  | `ARG_COUNT` | a call with more or fewer arguments than the function takes |
+  | `UNKNOWN` | the check could not run |
+
+  It runs on File > Validate Map Triggers (`WESTRING_MENU_VALIDATE_MAP_TRIGGERS`; **TODO:** where World Editor puts it
+  is its code's), before Save and Save As when `war3map.j` changed, and before Test Map (Ctrl+F9); once per change of
+  the script. **TODO:** World Editor's answer to a script that passes is its code's (its data has no such string); the
+  editor shows nothing.
+- **Nothing is saved while it fails.** A save shows the errors and leaves the file as it was, with
+  `WESTRING_ERROR_CANTSAVE` in the status bar; Test Map shows them and starts nothing, with
+  `WESTRING_ERROR_TESTABORTED_SCRIPTERRS`. An unchanged script is not checked: a map opened and saved stays
+  byte-identical, whatever its script.
+- **ScriptErrorDialog** as `UI\WorldEditLayout.txt`'s `[ScriptErrorDialog]` places it, titled `WESTRING_SCRIPTERRORS`:
+  the map's name (`NameLabel`), the count (`InfoLabel`: `WESTRING_COMPILE_ERROR_SING` or `_MULT`, `%d` the number), the
+  list of messages (`List_Pos`, `ListH`; an error in `common.j` or `Blizzard.j` names its file first), the chosen
+  error's script with its line marked, and from the bottom left `WESTRING_SCRIPTERRORS_LINE` (`LineLabel`) and the line
+  (`LineText`); OK at `[OKCancelButtons]`' right place. OK shows the window at the error's line, the caret at its start,
+  the text taking the keyboard. **TODO:** the script view between the list and `BottomH` is the editor's reading of the
+  gap the layout leaves there; World Editor 1.29.2's dialog is not compared.
+- **GUI triggers.** A map with `war3map.wtg` and `war3map.wct` keeps both byte for byte. Its first change in the
+  window shows, once per map, that World Editor would write `war3map.j` again from them:
+  `OWWSTRING_WARNING_GUITRIGGERS` from the editor's own `UI\OpenWorkWorkEditStrings.txt`
+  (`games/warcraft-3/share/UI/`, World Editor's data has no such message), in a box as wide as `[StringDialog]`.
+
+Found in 1.29.2's data and maps:
+
+- `[ScriptErrorDialog]` is the same in all four archives: `Dlg_Size=400,375`, `Border=5`, `BottomH=28`,
+  `NameLabel_Pos=5,5` and `_Size=390,16`, `InfoLabel_Pos=5,22` and `_Size=390,16`, `List_Pos=5,40`, `ListH=120`, and
+  "relative to bottom left" `LineLabel_Pos=5,20`, `_Size=30,16`, `LineText_Pos=35,21`, `_Size=50,16`.
+- `War3.mpq` and `War3x.mpq` hold the same `Scripts\common.j` (178,677 bytes) and `Scripts\Blizzard.j` (452,936);
+  `War3Local.mpq` and `War3xLocal.mpq` hold neither.
+- The menu, window, count and line strings are in `UI\WorldEditStrings.txt`; `WESTRING_SCRIPTERRORS` and the 52
+  `WESTRING_SCRIPTERR_*` messages in `UI\WorldEditGameStrings.txt`. The German `War3xLocal.mpq` lacks
+  `WESTRING_SCRIPTERR_UNDECLARED_IDENTIFIER`, `_REDEFINITION` and `_RETURN_TYPE` (the editor shows the key, logged).
+- `maptool -script` checks all 374 maps of the install with no error: the 187 under `Maps` outside `Maps\Download`
+  (`.w3m` against `War3.mpq`, `.w3x` against both), the 150 campaign maps in `War3Local.mpq` (44), `War3x.mpq` (53)
+  and `War3xLocal.mpq` (53), and the 37 downloaded maps, about half a second each.
+
+| File | What it does |
+|---|---|
+| `games/warcraft-3/editor/ed_script.c`, `ed_script.h` | The window, a run of typing as one edit (`CMD_SCRIPT`, `Ed_ScriptApply`, `Ed_ScriptReload`), the check (`Ed_ScriptCheck`, `Ed_ScriptReady` before a save or test), ScriptErrorDialog and the GUI-trigger warning; `[ScriptErrorDialog]` through a DDX schema |
+| `games/warcraft-3/jass/jcheck.c`, `jass_api.h` | `jass_check`: sources in order, the first `max` errors with their source and line; `jass_checkname`: a code's `WESTRING_SCRIPTERR_` name |
+| `ed_ui.c`, `ed_doc.c`, `ed_we.c` | The Module menu, Validate in the File menu, F4; the edit's undo and redo, the check before `Ed_Write`, the window closed with the map; the strings and the layout |
+| `games/warcraft-3/share/UI/OpenWorkWorkEditStrings.txt` | The editor's own strings, for what World Editor's data has no text for |
+| `tools/maptool_script.inc` | `maptool -script`: the check over a map; `-j FILE` puts another script in its place, `-save` writes the map only when it passes |
+
+```bash
+build/bin/maptool -script "Maps/(4)LostTemple.w3m" -data War3.mpq                    # script ...: 0 errors
+build/bin/maptool -script "Maps\Campaign\Human01.w3m" -mpq War3Local.mpq -data War3.mpq
+build/bin/maptool -script Launch-direct.w3m -data War3.mpq -j edited.j -save Launch-script.w3m
+```
+
+- **Checks.** In `make test-commands` (`test_editor_script.c`), by keyboard and mouse in both editions:
+  `editor.script_is_typed_undone_and_saved_as_maptool_saves_it` (Module > Trigger Editor or F4, a click and Home, a
+  timer trigger typed as one edit, a click ending the run and a second edit, Undo by the menu item named Modify
+  Trigger and Redo, Validate passing, Save As writing exactly the bytes of `Maps\Launch-script.w3m`);
+  `editor.script_errors_show_at_their_line_and_block_saving` (a broken function: ScriptErrorDialog's count, message,
+  line and gaps per edition, a second row chosen in Reign of Chaos, OK going to the line, Test Map and Save As
+  refused with World Editor's messages, Undo back to a save identical to the map);
+  `editor.script_of_a_map_with_gui_triggers_warns_once` (the Codec maps: the warning once, `war3map.wtg` and
+  `war3map.wct` kept); `editor.script_strings_and_layout_follow_the_edition`;
+  `editor.jass_check_finds_world_editors_errors_at_their_lines`. The editor's fixture archives hold their own
+  `Scripts\common.j` and `Blizzard.j` (`resources-src/EditorData/War3/Scripts`), cut to what the fixture maps call;
+  The Frozen Throne's `common.j` adds `FrozenThroneFixtureNative`, so a script calling it passes there only.
+  `process_map_launch.script_edited_map_runs_its_trigger` (`make test-wc3-map-launch`) plays
+  `Launch-script.w3m`, which `maptool -script -j -save` makes at fixture time from the same edit
+  (`tools/wc3fixturegen.py script`): half a second in, its timer trigger gives player 1 3,217 gold.
+- **Not yet.** The GUI Trigger Editor (M6), which this window stands in for. The check covers the declarations and the
+  parser's errors; World Editor also checks types (`ARG_TYPE`, `TYPE_MISMATCH`, `RETURN_TYPE`, `NEED_RETURN`,
+  `SET_CONST`, `NOT_ARRAY` and more of its 52 codes), so a script it refuses for a type error passes here (**TODO**).
+  The script view in the dialog shows one error's lines; find and replace, word wrap and syntax colouring are not
+  there.
 
 ## Testing
 

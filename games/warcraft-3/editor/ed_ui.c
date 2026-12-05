@@ -48,6 +48,7 @@ static edItem_t const ed_file_items[] = {
     { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
     { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
     { S_MENU_TESTMAP, SDLK_F9, Ed_TestPlay, Ed_HasMap },
+    { S_MENU_VALIDATE, 0, Ed_CmdValidate, Ed_HasScript }, /* TODO: World Editor's menu for it is its code's */
     { S_MENU_EXIT, SDLK_q, Ed_CmdQuit },
 };
 
@@ -83,14 +84,15 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
 };
 
-/* World Editor's Module menu, as far as the editor has its modules. TODO: World Editor 1.29.2's key for the Object
- * Editor is in its own accelerator table; F6 is the editor's, not compared. */
+/* TODO: World Editor 1.29.2's F4 for the Trigger Editor and F6 for the Object Editor are its accelerator table's, not
+ * in its data. */
 static edItem_t const ed_module_items[] = {
+    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasScript, NULL, true },
     { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
+    { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
-#define ED_MENUS 7 // File, Edit, View, Layer, Scenario, Advanced, Module: World Editor's order, as far as the editor has
-                   // them
+#define ED_MENUS 7 // File, Edit, View, Layer, Scenario, Advanced, Module: World Editor's order, as far as it goes
 static struct {
     edString_t title;
     edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
@@ -132,6 +134,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
     [CMD_OBJECTS] = { [LAYER_DOODADS] = S_MENU_OBJECTEDITOR }, /* TODO: nor for this one */
     [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
+    [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -273,7 +276,8 @@ void Ed_Shortcut(SDL_Event const *e) {
     if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
-        if (it->key && it->key == e->key.keysym.sym && ctrl == !it->plain && (!it->can || it->can())) {
+        bool const plain = it->plain && !Ed_ScriptTyping(); /* the text takes plain keys */
+        if (it->key && it->key == e->key.keysym.sym && ctrl == !plain && (!it->can || it->can())) {
             it->run();
             return;
         }
@@ -288,6 +292,7 @@ void Ed_TestPlay(void) {
     uint32_t count;
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
+    if (!Ed_ScriptReady(true)) return;
     if (snprintf(test, sizeof(test), "Maps\\Test\\%s", base) >= (int)sizeof(test)) {
         Ed_Fail(S_ERROR_CANTEXECUTE, base, "the name is too long for a test copy");
         return;
@@ -684,11 +689,13 @@ void Ed_UIFrame(void) {
     Ed_Toolbar();
     Ed_Palette();
     Ed_ObjFrame();
+    Ed_ScriptFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
+    else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }

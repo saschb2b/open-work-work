@@ -345,6 +345,8 @@ void SV_LobbyWriteSetup(client_t *cl) {
         MSG_WriteByte(&payload, (int)slot->race);
         MSG_WriteByte(&payload, (int)slot->team);
         MSG_WriteByte(&payload, (int)slot->color);
+        MSG_WriteByte(&payload, (int)slot->difficulty);
+        MSG_WriteByte(&payload, (int)slot->handicap);
         MSG_WriteString(&payload, slot->name);
     }
     SV_WritePayload(&cl->netchan.message, svc_lobby_setup, &payload);
@@ -386,6 +388,12 @@ void SV_LobbySetSlot(uint32_t slotnum, lobbySlot_t const *config) {
     lobbySlot_t *slot;
 
     if (!svs.lobby.active || !config || slotnum >= MAX_PLAYERS) {
+        return;
+    }
+    /* Both go out as one byte each, and a handicap of 0 would leave the player's units without hit points. */
+    if (config->handicap < 1 || config->handicap > 100 || config->difficulty > 255) {
+        fprintf(stderr, "SV_LobbySetSlot: slot %u refused: handicap %u%% (1..100) or difficulty %u (0..255)\n",
+                (unsigned)slotnum, (unsigned)config->handicap, (unsigned)config->difficulty);
         return;
     }
     if (slotnum >= svs.lobby.slot_count) {
@@ -433,6 +441,7 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
     FOR_LOOP(i, MAX_PLAYERS) {
         info->players[i].color = i;
         info->players[i].lobbyResolved = false;
+        info->players[i].handicap = info->players[i].difficulty = 0; /* no slot chose: the game's defaults */
     }
     if (!svs.lobby.active || svs.lobby.slot_count == 0) {
         return;
@@ -460,7 +469,7 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
         }
         type = SV_LobbySlotPlayerType(slot);
         fprintf(stderr,
-                "  lobby slot %u: visible=%d occupied=%d client=%u map_player=%u slot_type=%s applied_type=%s race=%u team=%u color=%u name=\"%s\"\n",
+                "  lobby slot %u: visible=%d occupied=%d client=%u map_player=%u slot_type=%s applied_type=%s race=%u team=%u color=%u difficulty=%u handicap=%u name=\"%s\"\n",
                 (unsigned)slotnum,
                 slot->visible ? 1 : 0,
                 slot->occupied ? 1 : 0,
@@ -471,11 +480,15 @@ void SV_ApplyLobbySettings(mapInfo_t *info) {
                 (unsigned)slot->race,
                 (unsigned)slot->team,
                 (unsigned)slot->color,
+                (unsigned)slot->difficulty,
+                (unsigned)slot->handicap,
                 slot->name);
         player->playerType = type;
         player->lobbyResolved = true;
         player->playerRace = slot->race;
         player->color = slot->color % MAX_CLIENTS;
+        player->handicap = slot->handicap;
+        player->difficulty = slot->difficulty;
         if (slot->name[0]) {
             SAFE_DELETE(player->playerName, MemFree);
             player->playerName = MemAlloc(strlen(slot->name) + 1);
@@ -553,8 +566,9 @@ static void SV_LobbySlot_f(void) {
     lobbySlot_t slot;
     uint32_t slotnum;
 
-    if (Cmd_Argc() < 9) {
-        fprintf(stderr, "usage: lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <name>\n");
+    if (Cmd_Argc() < 11) {
+        fprintf(stderr, "usage: lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <difficulty> "
+                        "<handicap> <name>\n");
         return;
     }
     memset(&slot, 0, sizeof(slot));
@@ -565,8 +579,10 @@ static void SV_LobbySlot_f(void) {
     slot.race = (playerRace_t)atoi(Cmd_Argv(5));
     slot.team = (uint32_t)atoi(Cmd_Argv(6));
     slot.color = (uint32_t)atoi(Cmd_Argv(7));
+    slot.difficulty = (uint32_t)atoi(Cmd_Argv(8));
+    slot.handicap = (uint32_t)atoi(Cmd_Argv(9));
     slot.client = MAX_CLIENTS;
-    SV_LobbySanitizeText(Cmd_ArgsFrom(8), slot.name, sizeof(slot.name));
+    SV_LobbySanitizeText(Cmd_ArgsFrom(10), slot.name, sizeof(slot.name));
     SV_LobbySetSlot(slotnum, &slot);
     SV_LobbyBroadcastSetup();
 }

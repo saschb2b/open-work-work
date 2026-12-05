@@ -89,6 +89,8 @@ native TriggerRegisterGameEvent    takes trigger whichTrigger, gameevent whichGa
 native TriggerRegisterPlayerUnitEvent takes trigger whichTrigger, player whichPlayer, playerunitevent whichPlayerUnitEvent, boolexpr filter returns event
 native TriggerRegisterUnitEvent   takes trigger whichTrigger, unit whichUnit, unitevent whichEvent returns event
 native TriggerAddAction           takes trigger whichTrigger, code actionFunc returns triggeraction
+// The map script the editor tests type in (Maps/Launch-script.w3m) gives a player gold from a timer trigger.
+native TriggerRegisterTimerEvent  takes trigger whichTrigger, real timeout, boolean periodic returns event
 native GetLocalPlayer             takes nothing returns player
 native GetSaveBasicFilename        takes nothing returns string
 native ShowInterface              takes boolean flag, real fadeDuration returns nothing
@@ -192,6 +194,7 @@ native GetPlayerTechCount      takes player whichPlayer, integer techid, boolean
 native SetPlayerOnScoreScreen takes player whichPlayer, boolean flag returns nothing
 native GetPlayerScore        takes player whichPlayer, playerscore whichPlayerScore returns integer
 native GetPlayerState         takes player whichPlayer, playerstate whichPlayerState returns integer
+native SetPlayerState         takes player whichPlayer, playerstate whichPlayerState, integer value returns nothing
 native GetPlayerSlotState     takes player whichPlayer returns playerslotstate
 native StartMeleeAI            takes player num, string script returns nothing
 native Rect                   takes real minx, real miny, real maxx, real maxy returns rect
@@ -484,7 +487,9 @@ globals
     constant gamedifficulty MAP_DIFFICULTY_EASY = ConvertGameDifficulty(0)
     constant gamedifficulty MAP_DIFFICULTY_NORMAL = ConvertGameDifficulty(1)
     constant gamedifficulty MAP_DIFFICULTY_HARD = ConvertGameDifficulty(2)
+    constant aidifficulty AI_DIFFICULTY_NEWBIE = ConvertAIDifficulty(0)
     constant aidifficulty AI_DIFFICULTY_NORMAL = ConvertAIDifficulty(1)
+    constant aidifficulty AI_DIFFICULTY_INSANE = ConvertAIDifficulty(2)
     constant gamespeed MAP_SPEED_FAST = ConvertGameSpeed(3)
     constant playerstate PLAYER_STATE_GAME_RESULT = ConvertPlayerState(0)
     constant playerstate PLAYER_STATE_RESOURCE_GOLD = ConvertPlayerState(1)

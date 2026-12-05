@@ -111,9 +111,15 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_MAPSIZE] = "WESTRING_MENU_MAPSIZE",
     [S_MENU_LOADSCREEN] = "WESTRING_MENU_LOADSCREEN",
     [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
-    [S_MENU_MODULE] = "WESTRING_MENU_MODULE", [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
+    [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
+    [S_MENU_MODULE] = "WESTRING_MENU_MODULE",
+    [S_MENU_MODULE_SCRIPTS] = "WESTRING_MENU_MODULE_SCRIPTS",
+    [S_MENU_CLOSEMODULE] = "WESTRING_MENU_CLOSEMODULE",
+    [S_MENU_VALIDATE] = "WESTRING_MENU_VALIDATE_MAP_TRIGGERS",
+    [S_UNDO_MODIFY_TRIGGER] = "WESTRING_UNDO_MODIFY_TRIGGER",
+    [S_ERROR_TESTABORTED] = "WESTRING_ERROR_TESTABORTED_SCRIPTERRS",
 };
 
 /* The Doodad palette's categories in UI\WorldEditData.txt, by the table whose category column names their letters. */
@@ -271,7 +277,7 @@ static struct {
 };
 
 /* A text file of the data as one string, the INI parser's input; NULL, logged, when the data has no such file. Map
- * Properties reads its own sections with it (ed_props.c). */
+ * Properties (ed_props.c) and the script window (ed_script.c) read their own files with it. */
 char *Ed_ReadText(cstring_t name) {
     void *buf;
     int const size = ed.ei.FS_ReadFile(name, &buf);
@@ -531,6 +537,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadData(ini);
     Ed_LoadTiles(ini);
     Ed_LoadCliffs(ini);
+    Ed_ScriptStrings(ini);
     Ed_LoadProps(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
@@ -568,6 +575,7 @@ static void Ed_LoadLayout(void) {
                     ed_parts[p].section);
     }
     FS_SLKFreeRows(ed_layout_schema, rows, count, sizeof(*rows));
+    Ed_ScriptLayout(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }

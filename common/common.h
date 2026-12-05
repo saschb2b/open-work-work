@@ -72,7 +72,7 @@ enum svc_ops {
 //    svc_deltapacketentities,    // [...]
     svc_frame,
     svc_mirror,
-    svc_lobby_setup,            // [string map] [string name] [byte speed] [byte slots] [byte local_slot] [long revision] [slots]
+    svc_lobby_setup,            // [string map] [string name] [byte speed] [byte slots] [byte local_slot] [long revision] [slots: byte visible, occupied, client, map_player, type, race, team, color, difficulty, handicap; string name]
     svc_fogofwar,
     
 // Unit UI data (Phase 8: HUD migration)
