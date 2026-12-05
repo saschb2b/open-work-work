@@ -217,6 +217,7 @@ static bool LAN_ParseMapInfo(uiMapListItem_t *item) {
     tileset = UI_MapTilesetName((uint8_t)info.mainGroundType);
     snprintf(item->tileset, sizeof(item->tileset), "%s", tileset ? tileset : UI_GetString("UNKNOWNMAP_TILESET"));
     item->flags = info.flags;
+    item->strongSigned = info.strongSigned;
     item->players = MIN(LAN_CountMapPlayers(&info), 16);
     UI_FreeMapInfo(&info);
     return true;
@@ -617,6 +618,7 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
         UI_SetHidden(pane->MinimapImage, true);
         LAN_SetTextIfPresent(pane->MaxPlayersValue, " ");
         LAN_SetTextIfPresent(pane->MapNameValue, " ");
+        UI_ShowMapInfoAuth(pane, false);
         LAN_SetTextIfPresent(pane->SuggestedPlayersValue, "%s", UI_GetString("UNKNOWNMAP_SUGGESTEDPLAYERS"));
         LAN_SetTextIfPresent(pane->MapSizeValue, "%s", UI_GetString("UNKNOWNMAP_MAPSIZE"));
         LAN_SetTextIfPresent(pane->MapTilesetValue, "%s", UI_GetString("UNKNOWNMAP_TILESET"));
@@ -630,6 +632,7 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
         UI_SetHidden(pane->MinimapImage, true);
         LAN_SetTextIfPresent(pane->MaxPlayersValue, " ");
         LAN_SetTextIfPresent(pane->MapNameValue, " ");
+        UI_ShowMapInfoAuth(pane, false);
         LAN_SetTextIfPresent(pane->SuggestedPlayersValue, " ");
         LAN_SetTextIfPresent(pane->MapSizeValue, " ");
         LAN_SetTextIfPresent(pane->MapTilesetValue, " ");
@@ -643,12 +646,11 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
             snprintf(lan.preview_map, sizeof(lan.preview_map), "%s", item->path);
             UI_FindMapPreviewTexture(item->path, lan.preview, sizeof(lan.preview));
         }
-        if (lan.preview[0])
-            UI_SetTexture(pane->MinimapImage, lan.preview, false);
-        UI_SetHidden(pane->MinimapImage, !lan.preview[0]);
+        UI_ShowMapPreview(pane->MinimapImage, item->flags & hide_minimap_in_preview_screens ? "" : lan.preview);
     }
     LAN_SetTextIfPresent(pane->MaxPlayersValue, "%u", (unsigned)item->players);
     LAN_SetTextIfPresent(pane->MapNameValue, "%s", item->name[0] ? item->name : item->path);
+    UI_ShowMapInfoAuth(pane, item->strongSigned);
     LAN_SetTextIfPresent(pane->SuggestedPlayersValue, "%s", item->suggestedPlayers);
     LAN_SetTextIfPresent(pane->MapSizeValue, "%s", item->mapSize);
     LAN_SetTextIfPresent(pane->MapTilesetValue, "%s", item->tileset);
@@ -677,6 +679,7 @@ static void LAN_CopyGameMapInfo(uiMapListItem_t *item, menuLanGame_t const *game
         snprintf(item->mapSize, sizeof(item->mapSize), "%s", map_item.mapSize);
         snprintf(item->tileset, sizeof(item->tileset), "%s", map_item.tileset);
         item->players = map_item.players ? map_item.players : item->players;
+        item->strongSigned = map_item.strongSigned;
         return;
     }
 

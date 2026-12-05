@@ -44,7 +44,8 @@ typedef struct {
 } frameRuntime_t;
 
 static frameRuntime_t runtimes[MAX_UI_CLASSES];
-static rect_t scene_rect;
+static rect_t scene_rect; /* the canvas scene: pointer and uidump mapping */
+static rect_t root_rect; /* the layout root: the pillarboxed scene, or a test's explicit scene */
 static bool scene_rect_valid = false;
 static bool animate_frames;
 static frameDef_t const *active_slider = NULL;
@@ -82,6 +83,14 @@ static cstring_t UI_FontFile(cstring_t name) {
 
 static uint32_t UI_FontPixelSize(float size) {
     return size > 0 ? (uint32_t)(size * 1000.0f + 0.5f) : 13;
+}
+
+/* Retail steps a wrapped FDF text one font height (its FrameFont size) per line: the German map description's 0.010
+ * font steps 0.010, 24 px at 1440. The renderer's line box is the TrueType ascent + descent, 1.215 font heights for
+ * FRIZQT__, so this scales the line advance down to the authored size. */
+static float UI_FontLineScale(refExport_t *renderer, font_t const *font, float size) {
+    float const box = renderer->GetTextSize(&MAKE(drawText_t, .font = font, .text = "")).y;
+    return size > 0.0f && box > 0.0f ? size / box : 1.0f;
 }
 
 /* Forward declarations */
@@ -198,9 +207,9 @@ bool UI_GamepadNavigate(int direction, vec2_t from, vec2_t *to) {
  * LAYOUT SOLVING
  * ======================================================================== */
 
-/* Glue frames anchor to the scene the engine canvas resolved and the renderer projects, so widescreen policy
- * (stretched classic canvas or widened 1.30+ canvas) lives in one place; a test without a renderer keeps the
- * authored scene. */
+/* The scene the engine canvas resolved and the renderer projects, so widescreen policy lives in one place; pointer
+ * mapping uses it whole and glue layout its pillarboxed 4:3 box (UI_PillarboxRect). A test without a renderer keeps
+ * the authored scene. */
 rect_t UI_GetSceneRect(void) {
     if (scene_rect_valid) {
         return scene_rect;
@@ -211,12 +220,7 @@ rect_t UI_GetSceneRect(void) {
     return scene_rect;
 }
 
-rect_t UI_GetCenteredSceneRect(void) {
-    rect_t scene = UI_GetSceneRect();
-    if (scene.w > UI_BASE_WIDTH)
-        scene.x = (scene.w - UI_BASE_WIDTH) * 0.5f, scene.w = UI_BASE_WIDTH;
-    return scene;
-}
+rect_t UI_GetCenteredSceneRect(void) { return UI_PillarboxRect(UI_GetSceneRect()); }
 
 static vec2_t UI_GetXBounds(rect_t const *rect) {
     return (vec2_t) { rect->x, rect->x + rect->w };
@@ -237,7 +241,7 @@ static float UI_NormalizeAnchorOffset(framePoint_t const *p, bool is_x_axis) {
 static rect_t const *UI_GetRelativeRect(frameDef_t const *frame, frameDef_t const *relativeTo) {
     if (!relativeTo) {
         /* Anchor to root scene */
-        return &scene_rect;
+        return &root_rect;
     }
     if (relativeTo == frame->Parent) {
         return UI_LayoutBase(frame->Parent);
@@ -298,8 +302,9 @@ static vec2_t UI_SolveAxisPosition(frameDef_t const *frame,
         };
     }
     
-    /* No anchors set: default to (0,0) with given size */
-    return (vec2_t) { 0, size };
+    /* No anchors set: the root's top-left with the given size. The root is the pillarboxed 4:3 box, so an absolute 0
+     * would put such a frame in the black bar on a wide canvas. */
+    return (vec2_t) { is_x_axis ? root_rect.x : root_rect.y, size };
 }
 
 static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
@@ -308,7 +313,7 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
     rect_t *out;
 
     if (!frame) {
-        return &scene_rect;
+        return &root_rect;
     }
     
     /* Check cache */
@@ -343,6 +348,8 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
                         .lineHeight = 1.0f,
                         .flags = (intrinsic_w > 0) ? DRAW_WORD_WRAP : 0,
                     };
+                    if (dt.font)
+                        dt.lineHeight = UI_FontLineScale(renderer, dt.font, frame->Font.Size);
                     vec2_t text_size = renderer ? renderer->GetTextSize((drawText_t const *)&dt) : MAKE(vec2_t, 0, 0);
                     if (auto_width) {
                         intrinsic_w = text_size.x;
@@ -503,7 +510,7 @@ static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
         .rect = text_rect,
         .color = color,
         .textWidth = text_rect.w,
-        .lineHeight = 1.0f,
+        .lineHeight = UI_FontLineScale(renderer, font, frame->Font.Size),
         .flags = (frame->Width > 0) ? DRAW_WORD_WRAP : 0,
         .halign = frame->Font.Justification.Horizontal,
         .valign = frame->Font.Justification.Vertical,
@@ -817,7 +824,7 @@ static void UI_DrawModalDim(void) {
 
     rect = UI_LayoutRect(active_modal);
     if (!rect) {
-        rect = &scene_rect;
+        rect = &root_rect;
     }
 
     renderer->DrawImageEx(&MAKE(drawImage_t,
@@ -926,8 +933,13 @@ static void UI_DrawPortrait(frameDef_t const *frame, rect_t const *rect) {
  * game configstring index, not a UI-cache model. Mirrors UI_LayoutDrawPortrait. */
 static void UI_DrawSprite(frameDef_t const *frame, rect_t const *rect) {
     refExport_t *renderer = mi.GetRenderer();
-    float x = rect->x;
 
+    /* A map preview without a custom image (UI_ShowMapPreview) is the renderer's static minimap: war3mapMap with
+     * the map's war3map.mmp icons, as on the loading screen. */
+    if (renderer && (frame->ui_flags & UIFLAG_MINIMAP_PREVIEW)) {
+        renderer->DrawMinimap(rect, frame->Text);
+        return;
+    }
     if (frame->Texture.Image) {
         UI_DrawTexture(frame, rect);
         return;
@@ -947,12 +959,9 @@ static void UI_DrawSprite(frameDef_t const *frame, rect_t const *rect) {
     }
     
     cstring_t anim = (frame->Text && *frame->Text) ? frame->Text : "Stand";
-    /* #! sprite sequences contain authored screen coordinates.  A fullscreen
-     * 4:3 sprite keeps that geometry; center it inside the expanded canvas
-     * instead of pretending that enlarging its FDF frame scales the MDX. */
-    if (anim && anim[0] == '#' && anim[1] == '!' && rect->w > UI_BASE_WIDTH)
-        x += (rect->w - UI_BASE_WIDTH) * 0.5f;
-    renderer->DrawSprite(&MAKE(drawSprite_t, .model = model, .anim = anim, .x = x, .y = rect->y, .id = frame));
+    /* #! sprite sequences carry authored 4:3 screen coordinates; the pillarboxed root is that 4:3 box, so the
+     * frame's origin places them (UI_PillarboxRect). */
+    renderer->DrawSprite(&MAKE(drawSprite_t, .model = model, .anim = anim, .x = rect->x, .y = rect->y, .id = frame));
 }
 
 static void UI_DrawFrameOne(frameDef_t const *frame) {
@@ -1421,6 +1430,7 @@ void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, re
     animate_frames = scene == NULL;
     scene_rect = scene ? *scene : UI_GetSceneRect();
     scene_rect_valid = true;
+    root_rect = scene ? *scene : UI_PillarboxRect(scene_rect);
     total = 0;
     FOR_LOOP(i, num_roots) {
         uint32_t emitted;
@@ -1456,6 +1466,18 @@ void UI_DrawFramesInScene(frameDef_t const *const *roots, uint32_t num_roots, re
     if (popup_menu && !popup_menu->hidden) {
         UI_DrawFrameOne(popup_menu);
     }
+}
+
+/* Last in the glue frame: black out the canvas beside the pillarboxed 4:3 box, cropping what the sprite layers and
+ * screens draw past its edges (the panels' outer chains) as retail 1.29.2's 4:3 viewport does. */
+void UI_DrawPillarbox(void) {
+    refExport_t *renderer = mi.GetRenderer();
+    rect_t full, box;
+    if (!renderer) return;
+    full = renderer->GetUISceneRect(), box = UI_PillarboxRect(full);
+    if (box.w >= full.w) return;
+    renderer->DrawFill(&(rect_t){ full.x, full.y, box.x - full.x, full.h }, COLOR32_BLACK);
+    renderer->DrawFill(&(rect_t){ box.x + box.w, full.y, full.x + full.w - box.x - box.w, full.h }, COLOR32_BLACK);
 }
 
 void UI_DrawFrames(frameDef_t const *const *roots, uint32_t num_roots) {

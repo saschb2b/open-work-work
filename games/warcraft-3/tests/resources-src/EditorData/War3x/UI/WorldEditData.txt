@@ -28,7 +28,12 @@ ButtonSize_Medium=28
 [WorldEditColors]
 SelectedButtonOverlay=80,0,0,255
 
-// No Blight row: Apply Texture shows the map's tiles alone.
+// Lordaeron Summer first, then Northrend, and no Z.
+[TileSets]
+L=WESTRING_LOCALE_LORDAERON_SUMMER,TerrainArt\Blight\Test_Lords_Blight-X
+N=WESTRING_LOCALE_NORTHREND,TerrainArt\Blight\Test_North_Blight-X
+
+// No Blight row: Apply Texture shows the map's tiles, then Boundary and Remove Boundary.
 // A sixth row no layer brush has (cut, logged); [MiscBrushes] has no ShallowWater (logged), so Ramp is the seventh.
 [CliffBrushes]
 0=WESTRING_DECTWO,ReplaceableTextures\WorldEditUI\TestDecTwo-X
@@ -41,6 +46,8 @@ SelectedButtonOverlay=80,0,0,255
 [MiscBrushes]
 Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-X
 DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-X
+Nothing=WESTRING_NOTHINGTILE,ReplaceableTextures\WorldEditUI\TestBoundary-X
+Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnboundary-X
 
 // Every vertex painted in The Frozen Throne draws cell 09; 17 is left out (logged).
 [TerrainCellRarity]
@@ -65,3 +72,12 @@ DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-X
 [WorldEditMisc]
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
+
+// The Doodad palette's categories in another order than Reign of Chaos's; B holds no object of the tables.
+[DoodadCategories]
+K=WESTRING_DTYPE_KELP,ReplaceableTextures\WorldEditUI\TestDoodK-X
+Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-X
+
+[DestructibleCategories]
+T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-X
+B=WESTRING_DTYPE_BRIDGE,ReplaceableTextures\WorldEditUI\TestDestB-X

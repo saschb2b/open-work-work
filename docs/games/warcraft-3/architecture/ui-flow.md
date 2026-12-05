@@ -139,7 +139,8 @@ before `RenderFrame` installs the scene clock; reading the renderer's previous v
 the last map frame on return to the menu. Backgrounds without a `Birth` sequence use the same clocked `Stand` path.
 `UI_GotoGluePanel(GLUEDEST, exited, changed)` accepts `{panel, tab, page}`. `tab` selects an authored left-panel pose;
 `page` distinguishes content pages that share that pose (Options Gameplay, Video, and Sound). Each `GLUELAYER` retains
-its own current/target destination, phase, and start time. The right layer uses only the panel family. RoC and TFT share
+its own current/target destination, phase, and start time. The right layer uses the panel family unless the tab is
+flagged `right` (see below). RoC and TFT share
 1000 ms named entry intervals and 666–667 ms exit intervals; the controller rounds exit duration to 667 ms.
 
 `menu_main.c: UI_RequestScreen` owns every screen/subpanel command. Loading and initializing an inactive screen prepares
@@ -182,7 +183,12 @@ anchors would mask the problem. Mirroring now applies to tiled and untiled backg
 UV width. This fixes both LAN button surrounds and the Options popup surrounds. Temporary diagnostics also confirmed the
 outgoing screen was explicitly filtered during MainMenu Death by `583f1674`; removing that gate restores moving contents.
 
-The right layer uses the panel's Birth/Stand/Death family. The left uses its selected tab's explicit enter/stand/leave
+The right layer uses the panel's Birth/Stand/Death family, except on a `glueTab_t` flagged `right`: SinglePlayer tab 1
+(Custom Game) plays `SinglePlayerSkirmish Morph`/`Stand`/`Morph Alternate` on both layers. Retail 1.29.2 captures show
+the right panel's short-chain skirmish frame behind `MapInfoPane`; drawing the base SinglePlayer pose there left the
+map information off its panel (issue #42). TopRightPanel node 8 follows the same curve during that morph as during
+MultiplayerPreGameChat Birth/Death, so the right layer reuses `motion_chatnav`; `mdxtool --dump-all` prints each
+node's translation and scale tracks per sequence for this kind of comparison. The left uses its selected tab's explicit enter/stand/leave
 sequences during full-screen transitions as well as tab changes. Options therefore enters with `Options Morph`, rests at
 `Options Stand Alternate`, and leaves with `Options Morph Alternate`; its base Birth does not animate the alternate left
 panel. SinglePlayerSkirmish has a Morph family, whereas BattlenetCustomCreate uses Birth/Stand/Death. MultiplayerSubmenu
@@ -298,6 +304,40 @@ through the production command buffer, and checks the published slot settings an
 Computer/Closed/Open transitions and race changes in ROC and TFT mode using the shared PlayerSlot/GameChatroom fixtures.
 Run `make test-menu`; no interactive game launch is needed to verify this command contract.
 
+### Custom-game slot rows
+
+`game_setup.c` clones `PlayerSlot` (`UI\FrameDef\Glue\PlayerSlot.fdf`, binding `generated/player_slot.h`) once per
+row and keeps its layout: `DownloadValue` (0.0225, empty outside a LAN download) then `NameMenu` 0.0035 to its right
+at 0.178125, `RaceMenu` 0.08, `TeamButton` 0.07, `ColorButton` 0.04 and `HandicapMenu` 0.05, each anchored to the
+last. Retail's 1.29.2 Custom Game capture measures the same total width (0.418) from the same left edge; the
+narrower-looking buttons are the transparent margins of `GlueScreen-Button1-BorderedBackdropBorder`.
+
+| Part | Source |
+|---|---|
+| Name rows | `GlobalStrings.fdf` `OPEN`, `PLAYER`, `COMPUTER_NORMAL`, `CLOSED`; the row index is `gameSetupSlotType_t` |
+| Race rows and title | the FDF's own `RacePopupMenuMenu` rows (`RANDOM` ... `NIGHT_ELF`), in `playerRace_t` order |
+| Team title | `TEAM_FORMAT` (`Team %d`) |
+| Handicap title | the FDF's first `HandicapPopupMenuMenu` row (`PERCENT_100`); the rows are cleared because `lobbySlot_t` has no handicap |
+| Local player's name | the `name` cvar (the profile name the Single Player profile screen sets) |
+
+Defaults from the map's W3I: the first User slot is the local player's (`setup.local_slot`), drawn as retail draws it,
+with `NameMenu` disabled (its `ControlDisabledBackdrop`) and its arrow hidden. The other User slots stay Open in a LAN
+lobby and become Computer (Normal) in the single-player Custom Game. A lobby echo replaces `local_slot` with
+`lobbyState_t.local_slot`. Races start at Random and the race popup is free unless the W3I sets Fixed Player Settings
+(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled. Computer (Easy) and (Insane)
+are not offered because the lobby has no AI difficulty (`MeleeDifficulty()` answers Normal).
+
+Two `stb_fdf.h` bugs had kept these FDF rows off screen, which is why the screen used to add English rows of its own:
+`MenuItem` read its key and value from `parse_segment2`'s one static buffer, so every row was named after its
+value (`-2`), and `UI_FixCopiedFrameMenuItems` copied a template's rows into a clone or an `INHERITS` copy without
+their count. `menu_fdf.menu_item_rows_keep_their_labels_through_clone_and_inherit` covers both.
+
+`menu_fdf.skirmish_slots_follow_player_slot_fdf_strings_and_w3i` checks the laid-out columns against the fixture
+PlayerSlot.fdf (its race and team widths are deliberately non-retail, 0.09), the fixture GlobalStrings texts, the
+local and Computer slots, and the races of `Maps\Transport.w3m` and `Maps\FixedSettings.w3m` (`wc3fixturegen.py
+fixed`: Fixed Player Settings, Orc and Night Elf). `menu_fdf.lan_lobby_slots_keep_open_and_mark_the_local_slot`
+covers the LAN host and a guest's echo.
+
 ## Single Player Flow
 
 The WC3 single-player frontend uses the native Blizzard glue FDFs and keeps campaign/map metadata separate from the
@@ -375,6 +415,20 @@ name used by Game Setup. A full Warcraft profile database is not implemented.
 Single Player Custom Game deliberately reuses the existing local map-selection and Game Setup controllers instead
 of duplicating their W3I parsing, map info, slot, race, team, color, and game-speed logic. The source mode only
 changes glue presentation and Cancel destinations; the final local-server launch path remains shared.
+
+The button under the map description comes from retail `Skirmish.fdf` (identical in War3.mpq and War3x.mpq), which
+`game_setup.c` loads beside `GameChatroom.fdf` (`generated/skirmish.h`) and draws as two extra roots on the custom
+game only. The FDF authors two panels on one rectangle: `MapInfoPanel`, whose `MapInfoButton` reads
+`KEY_ADVANCED_OPTIONS`, and `AdvancedOptionsPanel`, whose `AdvancedOptionsButton` reads `KEY_MAP_INFO` and whose
+`AdvancedOptionsPaneContainer` holds `AdvancedOptionsPane.fdf` (`generated/advanced_options_pane.h`). The buttons run
+`menu_game_setup_advanced 1|0`, which swaps the panels and hides GameChatroom's `MapInfoPaneContainer` (the map info
+pane's parent); each visit opens on the map info, and the LAN lobby ignores the command. Both containers share one
+rectangle, so the glue pose stays `SinglePlayerSkirmish Stand`: `BattlenetAdvancedOptions Morph` belongs to the
+BattlenetCustom create family (the LAN create screen's tab 2), not to Skirmish. No retail capture of the opened pane
+has been compared yet. The pane's checkboxes and popups are disabled and show what the game plays (teams unlocked,
+`NO_OBSERVERS`, `DEFAULT` visibility): `lobby_config` carries only speed, slot count and map name, so applying lock
+teams, teams together, full shared unit control, random races/hero, observers and visibility needs lobby fields, a
+`BZ_PROTOCOL_VERSION` bump and game-side `level.setup.map_flags`.
 
 ### Victory / defeat handoff
 

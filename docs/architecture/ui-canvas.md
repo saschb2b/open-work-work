@@ -20,15 +20,32 @@ to `UI_BASE_HEIGHT * aspect` (`EXPAND`, `EXPAND_CENTER`). Types live in `common/
 
 ### Why the policy is data-driven
 
-Retail 1.30+ `UI\FrameDef\UI\ConsoleUI.fdf` authors `ConsoleTexture05`/`ConsoleTexture06` tiles anchored
+Retail 1.29.2 (Legacy) and later `UI\FrameDef\UI\ConsoleUI.fdf` author `ConsoleTexture05`/`ConsoleTexture06` tiles anchored
 `TOPLEFT,-0.256,0` / `TOPRIGHT,0.256,0` (and the same at the bottom): they hang 0.256 outside the 4:3 root on each
 side and cover the sides up to about 2.19:1. Classic archives (1.2x) author none of them. Widening the canvas with
-classic data leaves black margins beside the console (the complaint behind PR #497); stretching with 1.30+ data hides
+classic data leaves black margins beside the console (the complaint behind PR #497); stretching with 1.29.2+ data hides
 the extension tiles and stretches the 4:3 skin (the regression PR #497 introduced). `CL_GameCanvasPolicy()` in
 `games/warcraft-3/common/world_w3.c` therefore reads `ConsoleUI.fdf` through `FS_ReadFile` and selects
 `EXPAND_CENTER` when `W3_FdfReferencesFile(text, "ConsoleTexture05")` finds the tile outside comments, otherwise the
 classic `STRETCH`. It is resolved at `CL_CanvasInit` and again in `CL_RebuildMenu` (`menu_restart`), because a RoC/TFT
 edition switch changes which archives are visible without remounting.
+
+### Glue screens are pillarboxed
+
+The widened canvas is for the in-game console. Retail 1.29.2 shows every glue (main-menu) screen as a 4:3 picture
+centred in a wider window, black beside it, and the WC3 menu module does the same without a separate canvas policy:
+`UI_PillarboxRect(scene)` (`games/warcraft-3/menu/menu_local.h`) is the centred `UI_BASE_WIDTH` box of the pushed
+scene, and
+
+- the menu's layout root (`root_rect` in `menu_render.c`) is that box; unanchored frames start at its top-left;
+- `UI_DrawGlueScene` gives the background camera that box as normalized viewport and scissor (its aspect is then
+  4:3) and draws both authored sprite layers at its left edge;
+- `UI_DrawPillarbox`, last in `M_Refresh`, fills the two side bands black, cropping the sprite layers' outer chains;
+- pointer mapping (`UI_GetSceneRect`, `SCR_ScreenToUI`) keeps the whole scene, so clicks need no translation.
+
+Under `STRETCH` the scene is already the 4:3 box and nothing changes. Before this, the glue was widened with the
+canvas: the right sprite layer moved by the extra width and the panel chains reached the window edges (commit
+`2539339e`); captures of retail at 2560x1440 show the pillarbox instead.
 
 ## Data Flow
 
@@ -38,7 +55,7 @@ SDL window event ──► CL_WindowEvent ──► re.WindowChanged (drawable r
 CL_Frame ──► CL_CanvasFrame(cl_realtime): resample (vid_apply, silent resizes), settle timer, ui_canvas commit
 SCR_ClearLayer / CL_WindowRoot / SCR_DrawLoadingLayout ──► SCR_LayoutSceneRect() == canvas.root
 SCR_ScreenToUI, SCR_ProjectWorldPoint, cinematic fade, SCR_UICanvasWidth ──► canvas.scene
-menu UI_GetSceneRect, glue sprite layers ──► renderer->GetUISceneRect() (the pushed scene)
+menu UI_GetSceneRect, glue sprite layers ──► renderer->GetUISceneRect() (the pushed scene) ──► UI_PillarboxRect (4:3 glue box)
 CL_SendBegin ──► CL_CanvasWriteChrome ──► clc_stringcmd "ui_canvas N" ──► "begin"
 G_ClientCommand "ui_canvas" ──► client_s.canvas ──► G_RefreshResourceBar re-sends LAYER_CONSOLE
 UI_WriteConsoleBackdrop ──► UI_SetHidden(hud.console_wide[i], canvas != WIDE) ──► UI_WriteFrameWithChildren
@@ -130,7 +147,7 @@ separately rather than changing UI art filtering.
 - `tests/test_ui_canvas.c`: resolver matrix for all policies and aspects; renderer keeps the pushed scene and rejects empty rects.
 - `games/warcraft-3/tests/test_client_canvas.c`: pointer/layout/renderer agreement under every policy, retail console edge
   capture, world projection, settle-gated commits, activation, begin ordering, policy re-resolution, zero-sized windows.
-- `games/warcraft-3/tests/test_menu_fdf.c::glue_sprite_layers_follow_widescreen_edges`: glue scene and sprite layers under both WC3 policies.
+- `games/warcraft-3/tests/test_menu_fdf.c::glue_is_pillarboxed_to_four_by_three`: glue background viewport, sprite layers, layout root and black side bands under both WC3 policies.
 - `tests/test_net.c` cinematic fade and `UIFLAG_EXTEND_WIDESCREEN_X` under the centered policy.
 - `games/warcraft-3/game/tests/t_canvas.c`: deferred tile registration, per-class console authoring against the fixture
   `TestUI/FrameDef/UI/ConsoleUI.fdf` (retail 1.30 layout) with per-race skin tiles, `ui_canvas` validation, and the

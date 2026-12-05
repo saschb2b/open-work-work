@@ -11,6 +11,32 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
 
+- **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
+  the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
+  slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
+  come from the game's own strings, so they follow its language.
+- **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
+  for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
+  (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
+- **Map previews fill their frame.** The bars above and below a wide map's preview are black, as in Warcraft III
+  1.29.2, instead of showing the panel through them, and on Custom Game the preview sits where 1.29.2 puts it. The
+  LAN screens, the loading screen and the minimap in game show the black bars too.
+- **Custom Game has its Advanced Options button.** Under the map description, between the panel's arrow ornaments,
+  as in 1.29.2; it shows the advanced options (lock teams, teams together, shared unit control, random races and
+  hero, observers, visibility) in place of the map information, and Map Info brings that back. The options cannot be
+  changed yet.
+- **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
+  Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
+  stretching to the edges of the screen. The game itself still uses the whole width.
+- **Map previews show gold mines, neutral buildings and start locations.** Custom Game, the LAN screens and the map
+  browser draw them on the map's preview as 1.29.2 does, with each start location as an X in its player's colour;
+  the loading screen draws the same X instead of a Circle of Power.
+- **The title screen's sea reaches the bottom of the screen.** On The Frozen Throne's main menu a strip of the waves
+  left the bottom edge uncovered at some resolutions, such as 2560x1440. Menu backgrounds, campaign backdrops and
+  unit portraits now frame their cameras as Warcraft III 1.29.2 does.
+- **Custom Game's map information sits on its panel.** The right panel now turns to the map frame as in 1.29.2, and
+  the map's name, preview, players, size, tileset and description line up inside it; the description wraps instead
+  of running off the panel.
 - **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on
   (the Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's
   shadow began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs.
@@ -51,6 +77,20 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
   the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
   surface and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
+- **The map editor changes a map's tileset.** The new Advanced menu has World Editor's Modify Tileset: pick another
+  tileset and the map's ground turns into that tileset's matching tiles and cliffs, or turn on a custom tileset to add,
+  remove, reorder and swap in tiles from any tileset, up to 16. Replace Tiles and Replace Cliff Type move everything
+  on one tile or cliff type to another. The viewport redraws the map with the new textures, the pathing follows, and
+  undo takes it all back. Apply Texture also has Boundary and Remove Boundary, which close the ground to every unit.
+- **The map editor places doodads and destructables.** The new Layer menu switches the palette to World Editor's
+  Doodad palette: pick a category such as Trees/Destructibles, then an object from the map's tileset by name, and
+  click the map to place it. Each one gets World Editor's variation, facing and scale, sits on the ground or floats
+  on water, blocks the pathing under it, and Undo takes it back. Placed objects show as markers and move and delete
+  like any other.
+- **The map editor keeps a map's ground shadows up to date.** Where you raise or lower the ground, build a cliff, or
+  place, move or delete a rock or another doodad that casts a shadow, the editor bakes the shadows on the ground
+  again, the way World Editor 1.29.2 does, from the cliffs' and doodads' own models and the sun in your Warcraft III
+  files. A map you only open and save keeps its shadows exactly, and Undo puts the old ones back.
 
 ## 0.2.0 (2026-12-02)
 

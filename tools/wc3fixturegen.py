@@ -2,10 +2,13 @@
 """Generate redistributable Warcraft III integration maps.
 
     wc3fixturegen.py <dir>                 two-player transport map
+    wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
     wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
-    wc3fixturegen.py <dir> pathtex         the PathTextures\\*.tga its doodads stamp, for the editor's War3.mpq
+    wc3fixturegen.py <dir> pathing-tft     the same map in The Frozen Throne's format (.w3x, war3map.doo version 8)
+    wc3fixturegen.py <dir> pathtex         the PathTextures\\*.tga its doodads stamp and the models its shadows are
+                                           baked from, for the editor's War3.mpq
 
 A codec map is a folder of files named as in the archive (war3mapImported/Readme.txt is war3mapImported\\Readme.txt);
 games/warcraft-3/game.mk packs each into Maps/Codec/<name>.w3m or .w3x.
@@ -60,17 +63,17 @@ def launch_script(kind):
     return script + "call MeleeStartingAI()\nendfunction\n"
 
 
-def generate(directory, name, players, script):
+def generate(directory, name, players, script, flags=0x40, races=None):
     directory.mkdir(parents=True, exist_ok=True)
-    # ROC W3I v18, 32x32 tiles, one team holding every player.
+    # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human.
     info = pack("3I", 18, 1, 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
         info += string(value)
     info += pack("8f4i2IIcI", -1536, -1536, -1536, 1536, 1536, 1536, 1536, -1536,
-                 4, 4, 4, 4, 24, 24, 0x40, b"L", 0xFFFFFFFF)
+                 4, 4, 4, 4, 24, 24, flags, b"L", 0xFFFFFFFF)
     info += b"\0" * 3 + pack("I", 0) + b"\0" * 3 + pack("I", len(players))
     for number, player_type in enumerate(players):
-        info += pack("4I", number, player_type, 1, 1) + string(f"Player {number + 1}")
+        info += pack("4I", number, player_type, races[number] if races else 1, 1) + string(f"Player {number + 1}")
         info += pack("2f2I", -256 + number * 512, 0, 0, 0)
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
@@ -290,7 +293,8 @@ def generate_codec(directory, name):
 # -512, -512, all at ground zero on layer 2 with cliff type 0 (of CLdi and CLgr), the dry ones under water level
 # 0x1E00 (layer 1's ground). Column 0 is boundary and row 0 map edge; Lgrs covers x 1-4 of rows 1 and
 # 2; (3, 3) is blighted; (2, 6) is a layer up, a cliff; x and y 5-8 are under water PATHING_WATER high. Its war3map.wpm
-# holds 0x01, a value no rule builds, in every cell, so a test sees which cells an edit rebuilt.
+# and war3map.shd hold 0x01, a value no rule builds or bakes, in every cell, so a test sees which cells an edit
+# rebuilt.
 PATHING_SIDE = 9
 PATHING_WATER = 0x2000 + 4 * 124  # 60 over the ground with the fixture's ROC LSha -0.5 (deep), 28 with TFT's -0.75
 # Placed in this order, facing 270 degrees: a 4 by 4 wall, a bridge over the water, a destructable that is no bridge,
@@ -312,25 +316,71 @@ def pathing_w3e():
     return data
 
 
-def pathing_doo():
-    data = b"W3do" + pack("3I", 7, 9, len(PATHING_DOODADS))
+def pathing_doo(m):
+    version, sub = m["doo"]
+    data = b"W3do" + pack("3I", version, sub, len(PATHING_DOODADS))
     for n, (code, x, y) in enumerate(PATHING_DOODADS):
-        data += pack("2I3ff3f", fourcc(code), 0, x, y, 0, 1.5 * math.pi, 1, 1, 1) + pack("2B", 2, 100) + pack("I", n)
+        data += pack("2I3ff3f", fourcc(code), 0, x, y, 0, 1.5 * math.pi, 1, 1, 1) + pack("2B", 2, 100)
+        data += (pack("i", -1) + drop_sets([]) if version >= 8 else b"") + pack("I", n)
     return data + pack("2I", 0, 0)
 
 
-def generate_pathing(directory):
+# The pathing map in an edition's format: "RoC" a .w3m with war3map.doo version 7, "TFT" a .w3x with version 8, whose
+# Doodad palette also lists The Frozen Throne's rows (docs/editor.md#m3-placement-begun).
+def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
-    files = codec_files(CODEC_MAPS["RoC"], "Pathing fixture")
-    files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(), "war3map.shd": bytes(cells * cells),
+    files = codec_files(CODEC_MAPS[name], "Pathing fixture")
+    files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(CODEC_MAPS[name]),
+                  "war3map.shd": bytes([0x01]) * (cells * cells),
                   "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells)})
     write_files(directory, files)
 
 
-# Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall.
+# An MDX model of one geoset as the game's are: VRTX, NRMS, a triangle list (PTYP 4), GNDX, MTGC, MATS with its
+# extent and one more, and a texture coordinate set, so the shadows' reader walks every chunk a retail geoset has.
+def mdx(verts, tris):
+    n = len(verts)
+    lo, hi = [min(v[i] for v in verts) for i in range(3)], [max(v[i] for v in verts) for i in range(3)]
+    extent = pack("7f", max(hi[i] - lo[i] for i in range(3)), *lo, *hi)
+    geoset = (b"VRTX" + pack("I", n) + b"".join(pack("3f", *v) for v in verts) + b"NRMS" + pack("I", n) +
+              pack("3f", 0, 0, 1) * n + b"PTYP" + pack("2I", 1, 4) + b"PCNT" + pack("2I", 1, 3 * len(tris)) +
+              b"PVTX" + pack("I", 3 * len(tris)) + b"".join(pack("3H", *t) for t in tris) + b"GNDX" + pack("I", n) +
+              bytes(n) + b"MTGC" + pack("2I", 1, 1) + b"MATS" + pack("2I", 1, 0) + pack("3I", 0, 0, 0) + extent +
+              pack("I", 1) + extent + b"UVAS" + pack("I", 1) + b"UVBS" + pack("I", n) + pack("2f", 0, 0) * n)
+    geos = pack("I", 4 + len(geoset)) + geoset
+    return b"MDLX" + b"VERS" + pack("2I", 4, 800) + b"GEOS" + pack("I", len(geos)) + geos
+
+
+# A box from lo to hi, twelve triangles.
+def mdx_box(lo, hi):
+    verts = [(hi[0] if i & 1 else lo[0], hi[1] if i & 2 else lo[1], hi[2] if i & 4 else lo[2]) for i in range(8)]
+    quads = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
+    return mdx(verts, [t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))])
+
+
+# The models of the pathing map's one cliff, CLdi's (CliffTypes.slk cliffModelDir TCliff in resources-src/EditorData):
+# the four tiles around the raised vertex (2, 6), named by their corners north-west, north-east, south-east,
+# south-west. Each is its tile's quad with the B corner a layer up, in model space as the game's: x from -128 (north)
+# to 0 (south), y from 0 (west) to 128 (east).
+CLIFF_CORNERS = ((-128, 0), (-128, 128), (0, 128), (0, 0))
+
+
+def cliff_model(cfg):
+    return mdx([(x, y, 128 if c == "B" else 0) for (x, y), c in zip(CLIFF_CORNERS, cfg)], [(0, 1, 2), (0, 2, 3)])
+
+
+# Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall. XOdd is 2
+# cells wide and 6 high, so a quarter turn moves its corner off the grid unless the placement turns it too. And the
+# models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar 2, a box 64 wide
+# and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the cliff's.
 def generate_pathtex(directory):
-    tga = pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, 4, 4, 24, 0) + bytes((0, 0, 255)) * 16
-    write_files(directory, {"PathTextures\\XTst.tga": tga, "PathTextures\\XBrg.tga": tga})
+    tga = lambda w, h: pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 24, 0) + bytes((0, 0, 255)) * (w * h)
+    files = {"PathTextures\\XTst.tga": tga(4, 4), "PathTextures\\XBrg.tga": tga(4, 4),
+             "PathTextures\\XOdd.tga": tga(2, 6), "Doodads\\Test\\Wall0.mdx": mdx_box((-32, -32, 0), (32, 32, 128)),
+             "Doodads\\Test\\Post.mdx": mdx_box((-28, -28, 0), (28, 28, 96))}
+    for cfg in ("ABAA", "BAAA", "AABA", "AAAB"):
+        files[f"Doodads\\Terrain\\TCliff\\TCliff{cfg}0.mdx"] = cliff_model(cfg)
+    write_files(directory, files)
 
 
 if __name__ == "__main__":
@@ -338,13 +388,18 @@ if __name__ == "__main__":
     kind = sys.argv[2] if len(sys.argv) > 2 else "transport"
     if kind == "transport":
         generate(target, "Two-player transport fixture", (1, 1), TRANSPORT_SCRIPT)
+    elif kind == "fixed":
+        # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf.
+        generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4))
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
     elif kind.startswith("codec-") and kind[6:] in CODEC_MAPS:
         generate_codec(target, kind[6:])
     elif kind == "pathing":
-        generate_pathing(target)
+        generate_pathing(target, "RoC")
+    elif kind == "pathing-tft":
+        generate_pathing(target, "TFT")
     elif kind == "pathtex":
         generate_pathtex(target)
     elif kind == "codec-list":

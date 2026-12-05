@@ -29,10 +29,12 @@ static struct { PATHSTR map; texture_t const *image, *icons[3]; mmp_t *mmp; } pr
 static texture_t const *minimap_special[WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING + 1];
 static stbIniCache_t minimap_theme, minimap_map_skin;
 
+/* war3map.mmp icon kinds 0/1/2. The MiniMapIcon folder (War3.mpq, so RoC too) holds one texture per kind; the start
+ * location is the white X retail 1.29.2 tints with the MMP colour. Circle of Power stood in for it before. */
 static cstring_t const preview_art[] = {
-    "UI\\Minimap\\minimap-gold.blp",
-    "UI\\Minimap\\minimap-neutralbuilding.blp",
-    "UI\\Minimap\\MinimapIconCircleOfPower.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconGold.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconNeutralBuilding.blp",
+    "UI\\Minimap\\MiniMapIcon\\MinimapIconStartLoc.blp",
 };
 #define BZ_MMP_CANVAS 256.0f // pixels; World Editor MMP coordinates use this square; projects preview markers
 #define BZ_MMP_ICON_SIZE 16.0f // pixels; native minimap marker footprint in the 256-pixel preview
@@ -1031,10 +1033,19 @@ static void load_preview(cstring_t map) {
     }
 }
 
+/* war3mapMap is a JPEG BLP declaring alphaBits 0 whose fourth band is still ~1 in the letterbox ((2)BootyBay: rows
+ * 0-69 and 185-255). Blended, the bars showed the panel through the preview; retail 1.29.2's minimap ignores the band,
+ * so they are black and the picture fills its frame. r_blp1.c keeps the band for JPEG BLPs that use it: draw opaque. */
+static void draw_minimap_image(texture_t const *image, rect_t const *screen) {
+    vertex_t quad[6];
+    R_AddQuad(quad, screen, &MAKE(rect_t, 0, 0, 1, 1), COLOR32_WHITE, 0);
+    R_DrawImageBatchEx(&MAKE(drawImageBatchParams_t, .texture = image, .shader = SHADER_UI, .vertices = quad, .vertexCount = 6, .opaque = true));
+}
+
 /* MMP positions include the thumbnail's letterboxing, so project in image space, without world/fog state. */
 static void draw_preview(rect_t const *screen, cstring_t map) {
     load_preview(map);
-    if (preview.image) R_DrawImage(preview.image, screen, &MAKE(rect_t, 0, 0, 1, 1), COLOR32_WHITE);
+    if (preview.image) draw_minimap_image(preview.image, screen);
     if (!preview.mmp) return;
     FOR_LOOP(i, preview.mmp->count) {
         mmpIcon_t const *icon = &preview.mmp->icons[i];
@@ -1279,7 +1290,7 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map) {
 
     /* The authored war3mapMap texture fills the frame. World-space overlays
      * (fog, camera, pings, click projection) use the centred map-aspect area. */
-    R_DrawImage(tex, screen, &MAKE(rect_t, 0, 0, 1, 1), COLOR32_WHITE);
+    draw_minimap_image(tex, screen);
     tr.minimapRect = content;
 
     if (tr.world && tr.shader_minimapFog.prog.progid) {

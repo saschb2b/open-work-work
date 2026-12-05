@@ -688,6 +688,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\FrozenThrone\\TwinRivers.w3x",
     "Maps\\MapOverlay.w3x",
     "Maps\\Transport.w3m",
+    "Maps\\FixedSettings.w3m",
     "Maps\\Launch-lobby.w3m",
     "Maps\\Launch-direct.w3m",
     "Maps\\Launch-saved.w3m",
@@ -698,6 +699,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Codec\\F32.w3x",
     "Maps\\Codec\\F33.w3x",
     "Maps\\Editor\\Pathing.w3m",
+    "Maps\\Editor\\Pathing.w3x",
 };
 
 static void count_fixture_map(cstring_t path, void *userData) {

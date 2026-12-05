@@ -89,7 +89,7 @@ w3Footprint_t *W3_ReadFootprint(uint8_t const *mem, size_t size) {
     return foot;
 }
 
-static war3mapVertex_t W3_Decode(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
+war3mapVertex_t W3_TerrainVertex(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
     war3mapVertex_t v;
     size_t const i = (size_t)y * w3e->width + x;
     W3E_DecodeVertex(w3e->version >= 12 ? (uint8_t const *)&w3e->verts12[i] : (uint8_t const *)&w3e->verts[i],
@@ -99,15 +99,15 @@ static war3mapVertex_t W3_Decode(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
 
 /* A vertex as the terrain draws it: on a ramp, cliffVariation marks the low end the renderer lifts half a layer
  * (W3E_RampMidpoint). The 1.29.2 maps measure water over that lifted ground. */
-static war3mapVertex_t W3_Vert(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
+war3mapVertex_t W3_GroundVertex(w3eFile_t const *w3e, uint32_t x, uint32_t y) {
     static int32_t const dx[4] = { -1, 1, 0, 0 }, dy[4] = { 0, 0, -1, 1 };
-    war3mapVertex_t v = W3_Decode(w3e, x, y), n[4];
+    war3mapVertex_t v = W3_TerrainVertex(w3e, x, y), n[4];
     war3mapVertex_t const *side[4];
     if (!v.ramp) return v;
     FOR_LOOP(i, 4) {
         int32_t const nx = (int32_t)x + dx[i], ny = (int32_t)y + dy[i];
         bool const on = nx >= 0 && ny >= 0 && nx < (int32_t)w3e->width && ny < (int32_t)w3e->height;
-        side[i] = on ? (n[i] = W3_Decode(w3e, (uint32_t)nx, (uint32_t)ny), &n[i]) : NULL;
+        side[i] = on ? (n[i] = W3_TerrainVertex(w3e, (uint32_t)nx, (uint32_t)ny), &n[i]) : NULL;
     }
     v.cliffVariation = W3E_RampMidpoint(&v, side);
     return v;
@@ -129,12 +129,12 @@ static bool W3_Deep(w3Pathing_t const *in, war3mapVertex_t const *v) {
 static uint8_t W3_Cell(w3Pathing_t const *in, uint32_t cell, uint32_t *odd) {
     uint32_t const pw = (in->w3e->width - 1) * W3_PATH_SCALE, cx = cell % pw, cy = cell / pw;
     uint32_t const tx = cx / W3_PATH_SCALE, ty = cy / W3_PATH_SCALE;
-    war3mapVertex_t const n = W3_Vert(in->w3e, (cx + W3_PATH_SCALE / 2) / W3_PATH_SCALE,
+    war3mapVertex_t const n = W3_GroundVertex(in->w3e, (cx + W3_PATH_SCALE / 2) / W3_PATH_SCALE,
                                       (cy + W3_PATH_SCALE / 2) / W3_PATH_SCALE);
     war3mapVertex_t c[4];
     bool wet = true, deep = false, level = true, ramp = true;
     FOR_LOOP(i, 4) {
-        c[i] = W3_Vert(in->w3e, tx + (i & 1), ty + (i >> 1));
+        c[i] = W3_GroundVertex(in->w3e, tx + (i & 1), ty + (i >> 1));
         wet &= W3_Wet(in, &c[i]), deep |= W3_Deep(in, &c[i]);
         level &= c[i].level == c[0].level, ramp &= c[i].ramp != 0;
     }
@@ -163,7 +163,7 @@ static uint8_t W3_Cell(w3Pathing_t const *in, uint32_t cell, uint32_t *odd) {
 static bool W3_Place(w3Pathing_t const *in, dooDoodad_t const *d, w3Place_t *out) {
     out->st = in->stamp(d->id, in->user);
     if (!out->st.foot) return false;
-    out->turns = (uint32_t)(int32_t)floorf((d->angle - 1.5f * (float)M_PI) / (0.5f * (float)M_PI) + 0.5f) & 3;
+    out->turns = W3_FootTurns(d->angle);
     out->at.w = (int32_t)(out->turns & 1 ? out->st.foot->height : out->st.foot->width);
     out->at.h = (int32_t)(out->turns & 1 ? out->st.foot->width : out->st.foot->height);
     out->at.x = (int32_t)floorf((d->pos[0] - in->w3e->center[0]) / W3_PATH_CELL - out->at.w * 0.5f);
@@ -255,30 +255,29 @@ static slkField_t const w3_stamp_schema[] = {
     { NULL, 0, 0 },
 };
 
-/* The tables: the file, its schema and row size. */
-static struct {
-    cstring_t file;
-    slkField_t const *schema;
-    uint32_t stride;
-} const w3_path_tables[W3_PT_COUNT] = {
+static w3TableDef_t const w3_path_tables[W3_PT_COUNT] = {
     [W3_PT_TILES] = { "TerrainArt\\Terrain.slk", w3_tile_schema, sizeof(w3TileRow_t) },
     [W3_PT_WATER] = { "TerrainArt\\Water.slk", w3_water_schema, sizeof(w3WaterRow_t) },
-    [W3_PT_DOODADS] = { "Doodads\\Doodads.slk", w3_stamp_schema, sizeof(w3StampRow_t) },
-    [W3_PT_DESTRUCTS] = { "Units\\DestructableData.slk", w3_stamp_schema, sizeof(w3StampRow_t) },
+    [W3_PT_DOODADS] = { W3_DOODADS_SLK, w3_stamp_schema, sizeof(w3StampRow_t) },
+    [W3_PT_DESTRUCTS] = { W3_DESTRUCTS_SLK, w3_stamp_schema, sizeof(w3StampRow_t) },
 };
+
+uint32_t W3_ReadTable(w3PathTables_t const *t, w3TableDef_t const *def, void **rows) {
+    void *buf;
+    int const size = t->read(def->file, &buf);
+    char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
+    if (text) memcpy(text, buf, (size_t)size), text[size] = '\0';
+    if (size >= 0) t->release(buf);
+    uint32_t const count = text ? Stb_SlkLoadBuffer(text, def->schema, rows, def->stride) : 0;
+    free(text);
+    if (!count) fprintf(stderr, "tables: %s %s\n", def->file, size < 0 ? "is not in the game data" : "has no rows");
+    return count;
+}
 
 bool W3_LoadPathTables(w3PathTables_t *t) {
     bool all = true;
     FOR_LOOP(i, W3_PT_COUNT) {
-        void *buf;
-        int const size = t->read(w3_path_tables[i].file, &buf);
-        char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
-        if (text) memcpy(text, buf, (size_t)size), text[size] = '\0';
-        if (size >= 0) t->release(buf);
-        t->count[i] = text ? Stb_SlkLoadBuffer(text, w3_path_tables[i].schema, &t->rows[i], w3_path_tables[i].stride) : 0;
-        free(text);
-        if (!t->count[i]) fprintf(stderr, "pathing: %s %s\n", w3_path_tables[i].file,
-                                  size < 0 ? "is not in the game data" : "has no rows");
+        t->count[i] = W3_ReadTable(t, &w3_path_tables[i], &t->rows[i]);
         FS_SLKBuildIndex(&t->index[i], t->rows[i], t->count[i], w3_path_tables[i].stride);
         all &= t->count[i] > 0;
     }
@@ -313,32 +312,53 @@ static w3Footprint_t const *W3_Foot(w3PathTables_t *t, cstring_t name) {
     return f->foot;
 }
 
+/* A row's pathing texture: "_" and "none" are the tables' empty pathTex. */
+static w3Footprint_t const *W3_RowTexture(w3PathTables_t *t, w3StampRow_t const *row) {
+    bool const none = !row || !row->pathTex || !*row->pathTex || !strcmp(row->pathTex, "_") ||
+                      !strcasecmp(row->pathTex, "none");
+    return none ? NULL : W3_Foot(t, row->pathTex);
+}
+
+w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id) {
+    w3StampRow_t const *row = FS_SLKLookup(&t->index[W3_PT_DOODADS], id);
+    return W3_RowTexture(t, row ? row : FS_SLKLookup(&t->index[W3_PT_DESTRUCTS], id));
+}
+
 /* What a placed doodad or destructable stamps: a doodad its pathing texture, a walkable destructable (a bridge) a
- * clearing; other destructables nothing, as the game places them. "_" and "none" are the tables' empty pathTex. */
+ * clearing; other destructables nothing, as the game places them. */
 static w3Stamp_t W3_TableStamp(uint32_t id, void *user) {
     w3PathTables_t *t = user;
     w3StampRow_t const *row = FS_SLKLookup(&t->index[W3_PT_DOODADS], id);
     bool const doodad = row;
     if (!row) row = FS_SLKLookup(&t->index[W3_PT_DESTRUCTS], id);
-    if (!row || (!doodad && !row->walkable) || !row->pathTex || !*row->pathTex || !strcmp(row->pathTex, "_") ||
-        !strcasecmp(row->pathTex, "none"))
-        return (w3Stamp_t){ NULL, false };
-    return (w3Stamp_t){ W3_Foot(t, row->pathTex), !doodad };
+    if (!row || (!doodad && !row->walkable)) return (w3Stamp_t){ NULL, false };
+    return (w3Stamp_t){ W3_RowTexture(t, row), !doodad };
 }
 
-void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {
+float W3_TilesetWater(w3PathTables_t const *t, char tileset, bool *impassable) {
+    w3WaterRow_t const *water = FS_SLKLookup(&t->index[W3_PT_WATER], MAKEFOURCC(tileset, 'S', 'h', 'a'));
+    if (impassable) *impassable = water && water->impassable;
+    return water ? water->height : 0;
+}
+
+void W3_PathingTiles(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {
     w3eFile_t const *w3e = in->w3e;
-    w3WaterRow_t const *water = FS_SLKLookup(&t->index[W3_PT_WATER], MAKEFOURCC(w3e->tileset, 'S', 'h', 'a'));
-    if (!water) fprintf(stderr, "pathing: TerrainArt\\Water.slk has no %cSha; %s's water lies at its w3e level\n",
-                        w3e->tileset, map);
-    in->water = water ? water->height : 0, in->impassable = water && water->impassable;
-    in->stamp = W3_TableStamp, in->user = t;
+    if (!FS_SLKLookup(&t->index[W3_PT_WATER], MAKEFOURCC(w3e->tileset, 'S', 'h', 'a')))
+        fprintf(stderr, "pathing: TerrainArt\\Water.slk has no %cSha; %s's water lies at its w3e level\n", w3e->tileset,
+                map);
+    in->water = W3_TilesetWater(t, w3e->tileset, &in->impassable);
+    memset(in->tiles, 0, sizeof(in->tiles));
     FOR_LOOP(i, MIN(ARRAY_COUNT(w3e->grounds), W3_MAX_GROUNDS)) {
         w3TileRow_t const *tile = FS_SLKLookup(&t->index[W3_PT_TILES], w3e->grounds[i]);
         if (!tile) fprintf(stderr, "pathing: TerrainArt\\Terrain.slk has no %.4s; %s's cells on it take no tile "
                            "flags\n", (char const *)&w3e->grounds[i], map);
         in->tiles[i] = tile ? W3_TilePathing(tile->walkable, tile->flyable, tile->buildable) : 0;
     }
+}
+
+void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map) {
+    W3_PathingTiles(t, in, map);
+    in->stamp = W3_TableStamp, in->user = t;
     /* TODO: a map's own doodads and destructables (war3map.w3d, war3map.w3b) can change a pathTex or add an object;
      * object data is not read here yet, so those stamp what the tables say, or nothing. */
     uint32_t unknown = 0, first = 0;

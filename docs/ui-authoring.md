@@ -96,12 +96,61 @@ native runtime placement. Its sprite has an intrinsic size of `0.13125`, while t
 `MinimapImageBackdrop` is `0.183125` and supplies its own center anchor. Preserve these authored
 proportions and anchor metadata when laying out the native pane.
 
-`LocalMultiplayerJoin.fdf` allocates a compact pane height of `0.223125`. The former compact path
-moved Suggested Players to `0.163` below the pane top but kept the full-size preview; its border
-extended to about `0.190`, overlapping that row. `UI_LayoutMapInfoPane` now fits the image and border
-proportionally into the compact preview slot above the rows. The full pane retains the FDF sizes,
-and repeated layout of a compact pane does not keep shrinking it. No replacement FDF is loaded.
-`menu_fdf.map_preview_fits_compact_and_full_panes` covers both sizes and repeated layout.
+The full pane (Custom Game's `Skirmish.fdf` container, `0.234375 x 0.2875`) follows a retail 1.29.2
+capture at 2560x1440 (issue #42), in pane units from the pane's top-left:
+
+| Item | Placement |
+|---|---|
+| Player icon + map name (+ seal) | one row, centred as a group, `0.0117` below the top; the name frame has width 0 so it takes its text's width, the icon and the seal hang off it at the FDF's `0.0025` gaps |
+| Preview | authored `0.13125` image, top `0.0327` below the pane top, centred (measured from (2)BootyBay's `war3map.mmp` gold mines; `0.03125` drew it 3.5 px high) |
+| Metadata rows | first at `0.174`, pitch `0.0148`; each label row spans the pane, label left-justified, value right-justified on the same row |
+| Description | label `0.0075` below the last row and as tall as its `0.013` font (retail sizes a lone text line to its font); text `0.002` below it, pane width, down to the pane bottom |
+
+**Blizzard seal.** `AuthIcon` shows for a map whose file ends in an MPQ strong signature: the last 260 bytes are
+`NGIS` and a 2048-bit RSA block, which every map Blizzard shipped carries (`SFileHasStrongSignature` in
+`common/mpq.c`, read into `mapInfo_t.strongSigned` by `UI_ReadMapInfo` and `CM_ReadMapInfo`). The RSA block is not
+verified yet, so a forged footer also shows the seal. Every screen sets it through `UI_ShowMapInfoAuth` (Custom
+Game, the LAN screens; the map browser always hides it), because the FDF leaves the frame shown. The FDF's
+`bnet-blizzard.blp` is only the blue logo: retail draws `UI\Widgets\Glues\Icon-Map-Blizzard.blp`, the logo on a scroll,
+one of four map-authentication icons in `War3.mpq` (`Icon-Map-Blizzard-Community`, `Icon-Map-Authenticated`,
+`Icon-Map-AuthentificationFail`) that no data file names. `menu_fdf.map_pane_shows_the_blizzard_seal_for_signed_maps`
+and `mpq_compression.strong_signature_footer` cover it.
+
+**Map size.** The size row names the first `UI\WorldEditData.txt` `[MapSizes]` band (largest area in cells,
+`NumSizes` rows `SizeNN=<area>,<WESTRING key>`) that holds the W3I playable width x height, labelled from
+`WorldEditGameStrings.txt`: nine bands from Tiny (6600) to Legendary, so (2)BootyBay is "Extra Small" (German "Sehr
+klein"). A key missing from the string table shows as the key.
+
+**Description text.** `StandardSmallTextTemplate` is `0.011` in `War3.mpq`/`War3x.mpq` but `0.010` in the German
+`War3Local.mpq`/`War3xLocal.mpq`, which override `StandardTemplates.fdf`; read the locale archive before comparing a
+capture's glyph size. Retail steps wrapped glue text one font height per line (24 px at 1440 for `0.010`);
+`menu_render.c` scales the renderer's line box (FRIZQT's ascent + descent, 1.215 font heights) down to the FDF size
+(`UI_FontLineScale`). Retail's glyph advances are wider than stb_truetype's, so its lines wrap a word earlier.
+
+`UI_ShowMapPreview(image, preview)` fills `MinimapImage` on every map-info screen (Custom Game, LAN, map
+browser). A generated `<map>\war3mapMap.*` sets `UIFLAG_MINIMAP_PREVIEW` with the map path as text, and
+`UI_DrawSprite` hands it to `renderer->DrawMinimap`, the loading screen's static preview, which draws the
+`war3map.mmp` gold mines, neutral buildings and start locations as retail does. `war3mapPreview.tga` and a map site's
+picture stay plain textures. A W3I `hide_minimap_in_preview_screens` map passes `""` and the frame is hidden.
+`menu_fdf.map_preview_draws_generated_minimap_with_its_icons` covers the three cases.
+
+The generated `war3mapMap.blp` is opaque in retail: its black letterbox fills the cover's opening (`MinimapCover3.blp`
+is transparent from texel 82 to 429 with a soft black edge, so the bars run to the metal). The file is a JPEG BLP
+with `alphaBits` 0 whose fourth band is still ~1 in the letterbox ((2)BootyBay: rows 0-69 and 185-255); blended, the
+panel showed through above and below the map strip. `r_blp1.c` keeps that band for other JPEG BLPs, so the renderer's
+minimap (`draw_minimap_image` in `games/warcraft-3/renderer/r_game.c`) draws the texture opaque on every preview
+screen and in game. `renderer_game.minimap_draws_war3mapmap_opaque_in_preview_and_game` covers both paths.
+
+Menu TEXT frames wrap only at an explicit `Width` (`menu_render.c`); width 0 sizes the frame to its
+text, so a description anchored on both sides draws one clipped line. Give it the pane's width instead.
+
+`LocalMultiplayerJoin.fdf` and the lobby allocate a compact pane height of `0.223125`: rows start at
+`0.163`, there is no description, and the preview and border are fitted proportionally into the slot
+above the rows. Both sizes are computed from the authored template (`MapInfoPane_Load`), not from the
+clone: Game Setup lays the pane out at the compact height when it binds it and at the custom-game
+height afterwards, and scaling the clone's own size kept the compact preview for good. No replacement
+FDF is loaded. `menu_fdf.map_preview_fits_compact_and_full_panes` covers both sizes, the compact-then-full
+regrow and repeated layout.
 
 Capture the settled browser with `+menu_multiplayer +screenshot 120 +com_frame_limit 135`, using
 `-vid_hidden 1` for a hidden window, in both ROC and TFT. Very early screenshots capture the glue

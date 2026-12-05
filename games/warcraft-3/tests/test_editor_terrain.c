@@ -56,11 +56,12 @@ TEST(editor, terrain_palette_follows_the_edition) {
     T_STREQ(Ed_Text(S_UNDO_TERRAIN_BRUSH), "Gelände-Pinsel-R");
     T_STREQ(Ed_Text(S_BRUSH_TEXTURE), "Textur-R"); /* through WESTRING_TEXTURE */
     T_EQ(ed.pal[PAL_TEXTURE].count, 0u);          /* no map: no tiles */
-    T_EQ(ARRAY_COUNT(ed.tiles), 2u);
+    T_EQ(ARRAY_COUNT(ed.tiles), 5u);
     T_ASSERT(ed.tiles[1].value == MAKEFOURCC('L', 'g', 'r', 's') && !strcmp(ed.tiles[1].text, "Gras-R"));
     T_STREQ(ed.tiles[1].icon, "TerrainArt\\LordaeronSummer\\Lords_Grass");
-    T_STREQ(ed.blight.text, "Verseuchung-R");
-    T_STREQ(ed.blight.icon, "TerrainArt\\Blight\\Test_Blight-R");
+    T_EQ(ed.misc.count, 3u); /* [MiscBrushes] Blight, Nothing and Unnothing */
+    T_ASSERT(ed.misc.rows[0].value == BRUSH_BLIGHT && !strcmp(ed.misc.rows[0].text, "Verseuchung-R"));
+    T_STREQ(ed.misc.rows[0].icon, "TerrainArt\\Blight\\Test_Blight-R");
     T_ASSERT(ed.rarity[3] == 1 && ed.rarity[16] == 2 && ed.rarity[17] == 5 && ed.rarity[1] == 0 && ed.rarity_sum == 8);
     T_ASSERT(ed.smooth[0][0] == 0.70f && ed.smooth[0][1] == 0.30f && ed.smooth[1][0] == 1.00f && ed.smooth[1][1] == 0.10f);
     ex.Shutdown();
@@ -77,9 +78,9 @@ TEST(editor, terrain_palette_follows_the_edition) {
     T_ASSERT(ed.picked.a == 80 && ed.picked.r == 0 && ed.picked.g == 0 && ed.picked.b == 255);
     T_STREQ(Ed_Text(S_BRUSHSHAPE), "Pinselform-X");
     T_STREQ(Ed_Text(S_BRUSH_TEXTURE), "Textur-X");
-    T_ASSERT(ARRAY_COUNT(ed.tiles) == 2 && !strcmp(ed.tiles[0].text, "Erde-X"));
+    T_ASSERT(ARRAY_COUNT(ed.tiles) == 5 && !strcmp(ed.tiles[0].text, "Erde-X"));
     T_STREQ(ed.tiles[1].icon, "TerrainArt\\LordaeronSummer\\Lords_Grass-X");
-    T_STREQ(ed.blight.text, ""); /* War3x.mpq's [MiscBrushes] has no Blight */
+    T_ASSERT(ed.misc.count == 2 && ed.misc.rows[0].value == BRUSH_BOUNDARY); /* War3x.mpq's has no Blight */
     T_ASSERT(ed.rarity[9] == 4 && ed.rarity[17] == 0 && ed.rarity_sum == 4); /* 17 is not in the file */
     T_ASSERT(ed.smooth[0][0] == 0.50f && ed.smooth[0][1] == 0.50f && ed.smooth[1][0] == 0.90f && ed.smooth[1][1] == 0.20f);
     ex.Shutdown();
@@ -345,16 +346,20 @@ static bool TT_OnlyPaint(uint8_t const *orig) {
 }
 
 /* Apply Texture's buttons are the open map's tiles in war3map.w3e's order, named and drawn as TerrainArt\Terrain.slk
- * gives them, then [MiscBrushes] Blight; a texture brush chosen for one map goes down when another opens. */
+ * gives them, then [MiscBrushes] Blight, Nothing (Boundary) and Unnothing (Remove Boundary); a texture brush chosen
+ * for one map goes down when another opens. */
 TEST(editor, apply_texture_shows_the_maps_tiles) {
     TE_Begin(NULL);
     editorExport_t const ex = GetEditorAPI(&te_import);
     T_ASSERT(ex.Init(TE_PATHING));
     edPalette_t const *pal = &ed.pal[PAL_TEXTURE];
-    T_EQ(pal->count, 3u);
+    T_EQ(pal->count, 5u);
     T_ASSERT(!strcmp(pal->rows[0].text, "Erde-R") && !strcmp(pal->rows[1].text, "Gras-R"));
     T_STREQ(pal->rows[0].icon, "TerrainArt\\LordaeronSummer\\Lords_Dirt");
     T_STREQ(pal->rows[2].text, "Verseuchung-R");
+    T_ASSERT(pal->rows[3].value == BRUSH_BOUNDARY && !strcmp(pal->rows[3].text, "Grenze-R"));
+    T_ASSERT(pal->rows[4].value == BRUSH_UNBOUNDARY && !strcmp(pal->rows[4].text, "Grenze entfernen-R"));
+    T_STREQ(pal->rows[3].icon, "ReplaceableTextures\\WorldEditUI\\TestBoundary-R");
     T_ASSERT(pal->rows[1].atlas.width == TE_ATLAS_W && pal->rows[1].atlas.height == TE_ATLAS_H && pal->rows[1].gl);
     T_ASSERT(pal->rows[2].atlas.width == TE_ATLAS_H && pal->rows[2].gl);
     ed.brush.tool = BRUSH_TILE;
@@ -364,7 +369,8 @@ TEST(editor, apply_texture_shows_the_maps_tiles) {
 
     Cvar_Set("fs_expansion", "1");
     T_ASSERT(ex.Init(TE_PATHING));
-    T_EQ(pal->count, 2u); /* no Blight row in War3x.mpq */
+    T_EQ(pal->count, 4u); /* no Blight row in War3x.mpq */
+    T_STREQ(pal->rows[2].icon, "ReplaceableTextures\\WorldEditUI\\TestBoundary-X");
     T_STREQ(pal->rows[1].icon, "TerrainArt\\LordaeronSummer\\Lords_Grass-X");
     ex.Shutdown();
     Cvar_Set("fs_expansion", "0");

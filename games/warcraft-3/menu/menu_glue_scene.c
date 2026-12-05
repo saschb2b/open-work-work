@@ -15,7 +15,9 @@
 
 #define BZ_GLUE_MAX_TABS 3 // tabs; largest authored group is custom-game browser/create/options.
 
-typedef struct { cstring_t stand, enter, leave; } glueTab_t;
+/* One tab pose family. `right` marks tabs whose TopRightPanel also morphs: retail 1.29.2 Custom Game swaps the right
+ * panel to SinglePlayerSkirmish (short chains, map-info frame) while the other tabs keep the right at its base Stand. */
+typedef struct { cstring_t stand, enter, leave; bool right; } glueTab_t;
 
 
 typedef struct { cstring_t name; glueTab_t tabs[BZ_GLUE_MAX_TABS]; } gluePanel_t;
@@ -99,7 +101,7 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
     [UI_GLUE_MAIN_MENU] = { .name = "MainMenu" },
     [UI_GLUE_REALM_SELECTION] = { .name = "RealmSelection" },
     [UI_GLUE_SINGLE_PLAYER] = { .name = "SinglePlayer", .tabs = {
-        [1] = { "SinglePlayerSkirmish Stand", "SinglePlayerSkirmish Morph", "SinglePlayerSkirmish Morph Alternate" },
+        [1] = { "SinglePlayerSkirmish Stand", "SinglePlayerSkirmish Morph", "SinglePlayerSkirmish Morph Alternate", true },
     } },
     [UI_GLUE_OPTIONS] = { .name = "Options", .tabs = {
         [1] = { "Options Stand Alternate", "Options Morph", "Options Morph Alternate" },
@@ -114,11 +116,13 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
 };
 
 /* Content without a moving left mesh (logo/profile) follows the navigation's
- * sampled travel. Each side intentionally moves as one rigid FDF partition. */
+ * sampled travel. Each side intentionally moves as one rigid FDF partition.
+ * SinglePlayerSkirmish Morph/Morph Alternate move TopRightPanel node 8 along
+ * MultiplayerPreGameChat Birth/Death's curve (within 0.0005), so they share it. */
 static glueMotion_t const *const motion[UI_GLUE_PANEL_COUNT][UI_GLUE_SIDE_COUNT][BZ_GLUE_MAX_TABS] = {
     [UI_GLUE_MAIN_MENU] = {{&motion_main}, {&motion_main}},
     [UI_GLUE_REALM_SELECTION] = {{&motion_realm}, {&motion_main}},
-    [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main}, {&motion_main}},
+    [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main}, {&motion_main, &motion_chatnav}},
     [UI_GLUE_OPTIONS] = {{&motion_opts, &motion_tab}, {&motion_opts}},
     [UI_GLUE_MULTIPLAYER_PRE_GAME_CHAT] = {{&motion_chat, &motion_chat}, {&motion_chatnav}},
     [UI_GLUE_BATTLENET_CUSTOM] = {{&motion_lan, &motion_create, &motion_lan}, {&motion_lannav}},
@@ -148,12 +152,6 @@ static cstring_t UI_GlueTopLeftPanelPath(void) {
 
 static cstring_t UI_GlueTopRightPanelPath(void) {
     return Theme_String("GlueSpriteLayerTopRight", "UI\\Glues\\SpriteLayers\\TopRightPanel.mdx");
-}
-
-/* The stock sprite layers are an authored 4:3 pair: the left layer stays at the scene origin and the right
- * layer follows whatever extra width the engine canvas resolved (zero under the classic stretched policy). */
-static float UI_GlueRightPanelOffset(refExport_t *renderer) {
-    return renderer->GetUISceneRect().w - UI_BASE_WIDTH;
 }
 
 /* Both clocks use the renderer's normalized sequence-time contract. */
@@ -381,7 +379,8 @@ void UI_GotoGluePanel(glueDest_t dest, uiGluePanelChanged_f exited, uiGluePanelC
     scene.changed = changed;
     FOR_LOOP(i, UI_GLUE_SIDE_COUNT) {
         glueLayer_t *layer = &scene.layers[i];
-        layer->target = i == UI_GLUE_LEFT ? dest : (glueDest_t){ .panel = dest.panel };
+        layer->target = i == UI_GLUE_LEFT ? dest
+            : (glueDest_t){ .panel = dest.panel, .tab = glue_panels[dest.panel].tabs[dest.tab].right ? dest.tab : 0 };
         if (startup) {
             layer->current = layer->target;
             layer->phase = UI_GLUE_PANEL_ENTER;
@@ -396,7 +395,6 @@ void UI_CloseGluePanel(uiGluePanelChanged_f changed) { UI_GotoGluePanel((glueDes
 
 void UI_DrawGlueScene(void) {
     refExport_t *renderer = mi.GetRenderer();
-    float right_offset;
     uint32_t scene_time, delta_time;
     char left_anim[UI_GLUE_ANIM_NAME];
     char right_anim[UI_GLUE_ANIM_NAME];
@@ -404,7 +402,10 @@ void UI_DrawGlueScene(void) {
     UI_GlueAdvanceTransition();
     if (!scene.layers[UI_GLUE_LEFT].current.panel && !scene.layers[UI_GLUE_RIGHT].current.panel) return;
     UI_PreloadGlueSceneModels();
-    right_offset = UI_GlueRightPanelOffset(renderer);
+    /* Retail 1.29.2 pillarboxes the glue: the background camera and the authored 4:3 sprite-layer pair fill the
+     * centred 4:3 box (the normalized viewport below), and the canvas beside it stays black. */
+    rect_t const full = renderer->GetUISceneRect(), box = UI_PillarboxRect(full);
+    rect_t const port = { (box.x - full.x) / full.w, 0, box.w / full.w, 1 };
     scene_time = M_Time();
     delta_time = scene.has_render_time && scene_time >= scene.last_render_time
         ? scene_time - scene.last_render_time : 0;
@@ -425,7 +426,7 @@ void UI_DrawGlueScene(void) {
                                      &entity);
 
         viewDef_t viewdef = {
-            .viewport = {0, 0, 1, 1}, .num_entities = 1, .entities = &entity,
+            .viewport = port, .scissor = port, .num_entities = 1, .entities = &entity,
             .time = scene_time, .deltaTime = delta_time,
             .fogEnable = scene.fog_enabled, .fogStart = scene.fog_start,
             .fogEnd = scene.fog_end, .fogColor = scene.fog_color,
@@ -436,7 +437,7 @@ void UI_DrawGlueScene(void) {
     }
 
     if (scene.top_left_panel && scene.layers[UI_GLUE_LEFT].current.panel)
-        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_left_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_LEFT], left_anim), .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_LEFT]));
+        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_left_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_LEFT], left_anim), .x = box.x, .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_LEFT]));
     if (scene.top_right_panel && scene.layers[UI_GLUE_RIGHT].current.panel)
-        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_right_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_RIGHT], right_anim), .x = right_offset, .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_RIGHT]));
+        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_right_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_RIGHT], right_anim), .x = box.x, .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_RIGHT]));
 }

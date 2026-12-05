@@ -53,6 +53,8 @@ static rect_t captured_text_rects[8], popup_row_rect;
 static drawBackdrop_t captured_backdrop;
 static cstring_t popup_row_text;
 static vec2_t fake_text_size;
+static cstring_t captured_line_height_text; /* the text whose drawText_t.lineHeight test_draw_text records */
+static float captured_line_height;
 static handle_t test_mpq_archive;
 static bool hide_expansion_campaign_file;
 static bool test_fs_expansion;
@@ -314,6 +316,8 @@ static vec2_t test_get_text_size(drawText_t const *draw_text) {
 
 static void test_draw_text(drawText_t const *draw_text) {
     if (draw_text && popup_row_text == draw_text->text) popup_row_rect = draw_text->rect;
+    if (draw_text && captured_line_height_text && draw_text->text == captured_line_height_text)
+        captured_line_height = draw_text->lineHeight;
     if (captured_text_draws < sizeof(captured_text_rects) / sizeof(captured_text_rects[0]) &&
         draw_text) {
         captured_text_rects[captured_text_draws] = draw_text->rect;
@@ -382,6 +386,19 @@ static bool test_animation_duration(model_t const *model, cstring_t anim, uint32
     *duration = 1000;
     return true;
 }
+static rect_t captured_fills[4];
+static uint32_t captured_fill_count;
+static void test_draw_fill(rect_t const *rect, color32_t color) {
+    (void)color;
+    if (captured_fill_count < 4) captured_fills[captured_fill_count] = *rect;
+    captured_fill_count++;
+}
+static char captured_minimap[256];
+static rect_t captured_minimap_rect;
+static void test_draw_minimap(rect_t const *screen, cstring_t map) {
+    captured_minimap_rect = *screen;
+    snprintf(captured_minimap, sizeof(captured_minimap), "%s", map ? map : "(live)");
+}
 static void test_render_frame(viewDef_t const *view) {
     captured_glue_view = *view;
     captured_glue_views++;
@@ -403,6 +420,8 @@ static refExport_t *test_get_renderer(void) {
         .GetModelAnimationDuration = test_animation_duration,
         .RenderFrame = test_render_frame,
         .GetTextSize = test_get_text_size,
+        .DrawFill = test_draw_fill,
+        .DrawMinimap = test_draw_minimap,
     };
     return &renderer;
 }
@@ -441,10 +460,12 @@ static bool test_play_movie(cstring_t path) {
 }
 
 static char test_connect_target[64];
+static char test_profile_name[32]; /* the `name` cvar a profile sets; empty answers the caller's fallback */
 
 static cstring_t test_cvar_string(cstring_t name, cstring_t fallback) {
     if (!strcmp(name, "map")) return test_map;
     if (!strcmp(name, "connect") && test_connect_target[0]) return test_connect_target;
+    if (!strcmp(name, "name") && test_profile_name[0]) return test_profile_name;
     if (name && !strcmp(name, "ui_skip_transitions")) return test_skip_menu_transitions ? "1" : "0";
     if (name && !strcmp(name, "fs_expansion")) {
         return test_fs_expansion ? "1" : "0";
@@ -1007,6 +1028,40 @@ TEST(menu_fdf, comment_markers_inside_quoted_strings_are_preserved) {
     if (!require_not_null(more_text)) return;
     T_STREQ(text->Text, "literal // text and /* block marker */ text");
     T_STREQ(more_text->Text, "more /* marker */ and // marker text");
+}
+
+/* A MenuItem row is named by its string key, not by the value after it, and a clone or an INHERITS copy of the menu
+ * keeps its rows (PlayerSlot's race and handicap popups read "-2", then showed no rows at all). */
+TEST(menu_fdf, menu_item_rows_keep_their_labels_through_clone_and_inherit) {
+    frameDef_t *menu, *copy, *heir;
+
+    reset_ui_state();
+    parse_fdf("menu_items.fdf",
+              "StringList {\n"
+              "    ROW_A \"Fixture row A\",\n"
+              "    ROW_B \"Fixture row B\",\n"
+              "}\n"
+              "Frame \"MENU\" \"RowsMenu\" {\n"
+              "    MenuItem \"ROW_A\", -2,\n"
+              "    MenuItem \"ROW_B\", 7,\n"
+              "}\n"
+              "Frame \"MENU\" \"RowsHeir\" INHERITS \"RowsMenu\" {\n"
+              "}\n");
+    menu = UI_FindFrame("RowsMenu");
+    heir = UI_FindFrame("RowsHeir");
+    if (!require_not_null(menu) || !require_not_null(heir)) return;
+    T_EQ(menu->Menu.ItemCount, 2);
+    T_STREQ(menu->Menu.Items[0].text, "Fixture row A");
+    T_EQ(menu->Menu.Items[0].value, -2);
+    T_STREQ(menu->Menu.Items[1].text, "Fixture row B");
+    T_EQ(menu->Menu.Items[1].value, 7);
+    T_EQ(heir->Menu.ItemCount, 2);
+    T_STREQ(heir->Menu.Items[1].text, "Fixture row B");
+    copy = UI_CloneFrameTree(menu, NULL);
+    if (!require_not_null(copy)) return;
+    T_EQ(copy->Menu.ItemCount, 2);
+    T_ASSERT(copy->Menu.Items != menu->Menu.Items);
+    T_STREQ(copy->Menu.Items[0].text, "Fixture row A");
 }
 
 TEST(menu_fdf, global_stringlist_keys_resolve_and_clear_with_templates) {
@@ -2674,9 +2729,9 @@ TEST(menu_fdf, main_menu_realm_select_uses_realm_panel_anim) {
     mi = saved;
 }
 
-TEST(menu_fdf, glue_sprite_layers_follow_widescreen_edges) {
+TEST(menu_fdf, glue_is_pillarboxed_to_four_by_three) {
     menuImport_t saved = mi;
-    rect_t centered;
+    rect_t centered, frame_rect;
 
     reset_ui_state();
     load_ui_files((cstring_t[]){
@@ -2697,30 +2752,52 @@ TEST(menu_fdf, glue_sprite_layers_follow_widescreen_edges) {
     memset(captured_sprite_x, 0, sizeof(captured_sprite_x));
 
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_MAIN_MENU }, NULL, NULL);
-    /* Classic archives stretch the authored scene: both sprite layers stay at their 4:3 origins. */
+    /* Classic archives stretch the authored scene: the 4:3 box is the whole scene, so nothing is blacked out. */
     UI_DrawGlueScene();
     T_EQ(captured_sprite_calls, 2);
     T_FEQ(captured_sprite_x[0], 0.0f, 0.0001f);
     T_FEQ(captured_sprite_x[1], 0.0f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.x, 0.0f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.w, 1.0f, 0.0001f);
     UI_DrawFrames((frameDef_t const *[]){ UI_FindFrame("MainMenuFrame") }, 1);
     T_FEQ(UI_GetSceneRect().x, 0.0f, 0.0001f);
     T_FEQ(UI_GetSceneRect().w, 0.8f, 0.0001f);
     centered = UI_GetCenteredSceneRect();
     T_FEQ(centered.x, 0.0f, 0.0001f);
     T_FEQ(centered.w, 0.8f, 0.0001f);
-    /* Widescreen archives widen the engine canvas: the right layer follows the extra width, glue frames the scene. */
+    captured_fill_count = 0;
+    UI_DrawPillarbox();
+    T_EQ(captured_fill_count, 0);
+    /* Widescreen archives widen the engine canvas, but retail 1.29.2 pillarboxes its glue: the background camera,
+     * both sprite layers and the frames fill the centred 4:3 box, and the canvas beside it is black. Pointer
+     * mapping keeps the whole scene. */
     test_canvas_policy = UI_CANVAS_EXPAND_CENTER;
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
     T_EQ(captured_sprite_calls, 2);
-    T_FEQ(captured_sprite_x[0], 0.0f, 0.0001f);
-    T_FEQ(captured_sprite_x[1], 0.266666f, 0.0001f);
+    T_FEQ(captured_sprite_x[0], 0.133333f, 0.0001f);
+    T_FEQ(captured_sprite_x[1], 0.133333f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.x, 0.125f, 0.0001f);
+    T_FEQ(captured_glue_view.viewport.w, 0.75f, 0.0001f);
+    T_FEQ(captured_glue_view.scissor.x, 0.125f, 0.0001f);
+    T_FEQ(captured_glue_view.scissor.w, 0.75f, 0.0001f);
     UI_DrawFrames((frameDef_t const *[]){ UI_FindFrame("MainMenuFrame") }, 1);
     T_FEQ(UI_GetSceneRect().x, 0.0f, 0.0001f);
     T_FEQ(UI_GetSceneRect().w, 1.066666f, 0.0001f);
     centered = UI_GetCenteredSceneRect();
     T_FEQ(centered.x, 0.133333f, 0.0001f);
     T_FEQ(centered.w, 0.8f, 0.0001f);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("MainMenuFrame"), &frame_rect));
+    T_FEQ(frame_rect.x, 0.133333f, 0.0001f);
+    T_FEQ(frame_rect.w, 0.8f, 0.0001f);
+    captured_fill_count = 0;
+    UI_DrawPillarbox();
+    T_EQ(captured_fill_count, 2);
+    T_FEQ(captured_fills[0].x, 0.0f, 0.0001f);
+    T_FEQ(captured_fills[0].w, 0.133333f, 0.0001f);
+    T_FEQ(captured_fills[1].x, 0.933333f, 0.0001f);
+    T_FEQ(captured_fills[1].w, 0.133333f, 0.0001f);
+    T_FEQ(captured_fills[1].h, 0.6f, 0.0001f);
     test_canvas_policy = UI_CANVAS_STRETCH;
     test_window_size = MAKE(size2_t, 1000, 750);
 
@@ -2801,27 +2878,31 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
     M_SetActive(true);
     M_Refresh(M_Time() + 1000);  /* let Birth finish */
 
-    /* Switch to tab 1 (SinglePlayerSkirmish) while IDLE. */
+    /* Switch to tab 1 (SinglePlayerSkirmish) while IDLE. Retail 1.29.2 morphs both panels: the right one draws the
+     * Custom Game map-info frame behind MapInfoPane (issue #42). */
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 }, NULL, NULL);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
-    /* Left plays SinglePlayerSkirmish Morph, right stays at SinglePlayer Stand. */
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Morph@0.0000");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Morph@0.0000");
 
     /* Advance past Morph duration (1000 ms). */
     M_Refresh(M_Time() + 1000);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
 
-    /* Switch back to tab 0. */
+    /* Switch back to tab 0: both play SinglePlayerSkirmish Morph Alternate (667 ms), then the base Stand. */
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER }, NULL, NULL);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
-    /* Left plays SinglePlayerSkirmish Morph Alternate (667 ms), right stays at Stand. */
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Morph Alternate@0.0000");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Morph Alternate@0.0000");
+    M_Refresh(M_Time() + 1000);
+    captured_sprite_calls = 0;
+    UI_DrawGlueScene();
+    T_STREQ(captured_sprite_anim[0], "SinglePlayer Stand");
     T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
 
     UI_ResetGlueSceneModels();
@@ -3526,7 +3607,7 @@ static void test_glue_sequence_exists(cstring_t anim) {
     int size = test_fs_read_file("UI\\Glues\\SpriteLayers\\TopLeftPanel.mdx", &data);
     char name[80];
     bool found = false;
-    snprintf(name, sizeof(name), "%s", anim);
+    snprintf(name, sizeof(name), "%.79s", anim); /* name[80]: SEQS names are 80 bytes */
     char *ratio = strchr(name, '@');
     if (ratio) *ratio = 0;
     T_ASSERT(size >= 12);
@@ -4456,18 +4537,28 @@ static char const test_world_edit_strings[] =
     "\xEF\xBB\xBF[WorldEditStrings]\r\nWESTRING_MAPSIZE_TINY=Bardzo ma\xC5\x82""a\r\n"
     "WESTRING_MAPSIZE_LARGE=Du\xC5\xBC""a\r\nWESTRING_LOCALE_LORDAERON_WINTER=Zima Lordaeronu\r\n";
 
+static char const test_world_edit_data[] =
+    "[MapSizes]\r\nNumSizes=3\r\nSize00=5000,WESTRING_MAPSIZE_TINY\r\nSize01=9000,WESTRING_MAPSIZE_SMALL\r\n"
+    "Size02=999999,WESTRING_MAPSIZE_LARGE\r\n";
+static char const test_world_edit_data_stock[] =
+    "[MapSizes]\r\nNumSizes=9\r\nSize00=6600,WESTRING_MAPSIZE_TINY\r\nSize01=12800,WESTRING_MAPSIZE_EXTRASMALL\r\n"
+    "Size02=21000,WESTRING_MAPSIZE_SMALL\r\nSize03=31000,WESTRING_MAPSIZE_MEDIUM\r\n"
+    "Size04=43500,WESTRING_MAPSIZE_LARGE\r\nSize05=74000,WESTRING_MAPSIZE_EXTRALARGE\r\n"
+    "Size06=135000,WESTRING_MAPSIZE_HUGE\r\nSize07=215000,WESTRING_MAPSIZE_EPIC\r\n"
+    "Size08=999999,WESTRING_MAPSIZE_LEGENDARY\r\n";
+static char const *test_world_edit_sizes = test_world_edit_data;
+
 static int test_world_edit_read(cstring_t path, void **out) {
-    if (strcmp(path, "UI\\WorldEditGameStrings.txt")) {
-        *out = NULL;
-        return -1;
-    }
-    *out = (void *)test_world_edit_strings;
-    return (int)sizeof(test_world_edit_strings) - 1;
+    cstring_t const text = !strcmp(path, "UI\\WorldEditGameStrings.txt") ? test_world_edit_strings
+                         : !strcmp(path, "UI\\WorldEditData.txt") ? test_world_edit_sizes : NULL;
+    *out = (void *)text;
+    return text ? (int)strlen(text) : -1;
 }
 
 static void test_world_edit_free(handle_t data) { (void)data; }
 
-/* Size and tileset labels come from the localized string table; missing keys fall back to English. */
+/* Size labels follow UI\WorldEditData.txt's [MapSizes] bands (the largest area, in cells, of each) and name them from
+ * the localized string table; a key the table lacks shows as the key. Tileset labels fall back to English. */
 TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     menuImport_t saved = mi;
 
@@ -4475,16 +4566,22 @@ TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     mi.MemAlloc = test_ui_mem_alloc;
     mi.MemFree = test_ui_mem_free;
     UI_ClearWorldEditStrings();
-    T_STREQ(UI_MapSizeName(96, 96), "Small"); /* no table loaded yet: English fallback */
-    UI_ClearWorldEditStrings();
-
+    test_world_edit_sizes = test_world_edit_data;
     mi.FS_ReadFile = test_world_edit_read;
     mi.FS_FreeFile = test_world_edit_free;
+    /* A non-stock table: three bands at 5000, 9000 and the rest. */
+    T_STREQ(UI_MapSizeName(64, 64), "Bardzo ma\xC5\x82""a"); /* 4096 */
+    T_STREQ(UI_MapSizeName(80, 100), "WESTRING_MAPSIZE_SMALL"); /* 8000: key absent from the string table */
+    T_STREQ(UI_MapSizeName(96, 96), "Du\xC5\xBC""a"); /* 9216, past the second band */
+    T_STREQ(UI_MapSizeName(480, 480), "Du\xC5\xBC""a");
+    /* Retail's nine bands: a 96 x 96 map is Extra Small, 200 x 200 Large, 256 x 256 Extra Large. */
+    UI_ClearWorldEditStrings();
+    test_world_edit_sizes = test_world_edit_data_stock;
     T_STREQ(UI_MapSizeName(64, 64), "Bardzo ma\xC5\x82""a");
-    T_STREQ(UI_MapSizeName(96, 96), "Small"); /* key absent from the table */
-    T_STREQ(UI_MapSizeName(160, 160), "Du\xC5\xBC""a");
-    T_STREQ(UI_MapSizeName(192, 192), "Huge");
-    T_STREQ(UI_MapSizeName(256, 256), "Epic");
+    T_STREQ(UI_MapSizeName(96, 96), "WESTRING_MAPSIZE_EXTRASMALL");
+    T_STREQ(UI_MapSizeName(160, 160), "WESTRING_MAPSIZE_MEDIUM");
+    T_STREQ(UI_MapSizeName(200, 200), "Du\xC5\xBC""a");
+    T_STREQ(UI_MapSizeName(256, 256), "WESTRING_MAPSIZE_EXTRALARGE");
     T_STREQ(UI_MapTilesetName('W'), "Zima Lordaeronu");
     T_STREQ(UI_MapTilesetName('J'), "Dalaran Ruins");
     T_NULL(UI_MapTilesetName('?'));
@@ -4620,6 +4717,85 @@ TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
     mi = saved;
 }
 
+/* Skirmish.fdf's button under the map description swaps the map info for AdvancedOptionsPane.fdf in place and back,
+ * at the place the FDF authors, without moving the glue panels; the options are shown but cannot be applied yet. */
+TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
+    menuImport_t saved = mi;
+    frameDef_t *skirmish, *map_panel, *adv_panel, *map_button, *adv_button, *pane, *container;
+    rect_t rect, root;
+    char result[256];
+
+    test_glue_setup();
+    mi.GetRenderer = test_get_renderer;
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    test_glue_tick(0);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    skirmish = UI_FindFrame("Skirmish");
+    if (!require_not_null(skirmish)) { mi = saved; return; }
+    map_panel = UI_FindChildFrame(skirmish, "MapInfoPanel");
+    adv_panel = UI_FindChildFrame(skirmish, "AdvancedOptionsPanel");
+    map_button = UI_FindChildFrame(skirmish, "MapInfoButton");
+    adv_button = UI_FindChildFrame(skirmish, "AdvancedOptionsButton");
+    container = UI_FindChildFrame(skirmish, "AdvancedOptionsPaneContainer");
+    pane = UI_FindFrame("AdvancedOptionsPane");
+    T_NOT_NULL(map_panel); T_NOT_NULL(adv_panel); T_NOT_NULL(map_button); T_NOT_NULL(adv_button); T_NOT_NULL(pane);
+    if (!map_panel || !adv_panel || !map_button || !adv_button || !pane) { mi = saved; return; }
+    /* The map info shows first; its button reads KEY_ADVANCED_OPTIONS and sits where Skirmish.fdf puts it. */
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    T_STREQ(UI_FindChildFrame(map_button, "MapInfoButtonText")->Text, "Fixture Advanced Options");
+    T_ASSERT(UI_FrameLaidOutRect(map_button, &rect));
+    /* The undrawn Skirmish root fills the screen like the drawn GameChatroom root. */
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("GameChatroom"), &root));
+    T_ASSERT(fabsf((root.x + root.w - 0.015f - 0.032f) - (rect.x + rect.w)) < 0.0005f);
+    T_ASSERT(fabsf((root.y + 0.36f + 0.015625f) - rect.y) < 0.0005f);
+    /* A real click opens the advanced options in place of the map info, with the glue panels at rest. */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("MapInfoButton", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_game_setup_advanced 1");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(0);
+    T_ASSERT(map_panel->hidden);
+    T_ASSERT(!adv_panel->hidden);
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
+    T_ASSERT(pane->Parent == container);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindChildFrame(pane, "LockTeamsCheckBox"), &rect));
+    T_STREQ(UI_FindChildFrame(adv_button, "AdvancedOptionsButtonText")->Text, "Fixture Map Info");
+    T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
+    /* Nothing can apply the options yet: the controls are disabled and show what the game plays. */
+    T_ASSERT(UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "ObserversMenu"))->Text, "Fixture No Observers");
+    T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "MapVisibilityMenu"))->Text, "Fixture Default Visibility");
+    /* The other button brings the map info back. */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("AdvancedOptionsButton", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_game_setup_advanced 0");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(0);
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
+    /* Leaving with the options open and coming back opens on the map info again. */
+    Cmd_ExecuteString("menu_game_setup_advanced 1");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 static int test_menu_map_list_transport(cstring_t path, cstring_t ext, string_t out, int size) {
     (void)path;
     if (strcmp(ext, ".w3m")) {
@@ -4684,6 +4860,153 @@ TEST(menu_fdf, skirmish_keeps_slot_edits_over_reselect_and_lobby_echo) {
                 &slot, &visible, &player, &type, &race, &team, &color), 7);
     T_EQ(type, LOBBY_SLOT_COMPUTER);
     T_ASSERT(race != 3 && team != 4 && color != 7);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static cstring_t test_slot_popup_text(cstring_t row_name, cstring_t popup_name) {
+    frameDef_t *popup = UI_FindChildFrame(UI_FindFrame(row_name), popup_name);
+    frameDef_t *text = popup ? UI_PopupTitleTextFrame(popup) : NULL;
+    return text && text->Text ? text->Text : "";
+}
+
+static void test_start_slot(uint32_t index, unsigned *type, unsigned *race) {
+    char prefix[32];
+    cstring_t line;
+    unsigned slot, visible, player, team, color;
+
+    snprintf(prefix, sizeof(prefix), "lobby_slot %u ", (unsigned)index);
+    line = strstr(captured_command, prefix);
+    T_NOT_NULL(line);
+    if (line) T_EQ(sscanf(line, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, type, race, &team, &color), 7);
+}
+
+/* PlayerSlot.fdf lays out a Custom Game row (DownloadValue, then name, race, team, colour and handicap at their FDF
+ * widths), its texts are GlobalStrings.fdf's, the profile's own slot is a plain name field, the map's other User slot
+ * is a Computer (Normal), and races start at Random unless the W3I fixes the player settings. */
+TEST(menu_fdf, skirmish_slots_follow_player_slot_fdf_strings_and_w3i) {
+    menuImport_t saved = mi;
+    struct { cstring_t name; float width; } const columns[] = {
+        { "NameMenu", 0.178125f }, { "RaceMenu", 0.09f }, { "TeamButton", 0.09f },
+        { "ColorButton", 0.04f }, { "HandicapMenu", 0.055f },
+    };
+    rect_t container, rect;
+    frameDef_t *own, *other, *arrow;
+    unsigned type, race;
+    float x;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_profile_name, sizeof(test_profile_name), "ref");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Transport.w3m");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    /* The name popup starts DownloadValue's 0.0225 plus 0.0035 in; each column follows the last at its FDF width. */
+    x = container.x + 0.026f;
+    FOR_LOOP(i, sizeof(columns) / sizeof(columns[0])) {
+        T_ASSERT(UI_FrameLaidOutRect(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), columns[i].name), &rect));
+        T_FEQ(rect.x, x, 0.0001f);
+        T_FEQ(rect.w, columns[i].width, 0.0001f);
+        x += columns[i].width;
+    }
+    own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
+    other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
+    T_NOT_NULL(own);
+    T_NOT_NULL(other);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "ref");
+    T_ASSERT(own->disabled);
+    arrow = UI_FindChildFrame(own, own->Popup.ArrowFrame);
+    T_ASSERT(arrow && arrow->hidden);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Normal)");
+    T_ASSERT(!other->disabled);
+    arrow = UI_FindChildFrame(other, other->Popup.ArrowFrame);
+    T_ASSERT(arrow && !arrow->hidden);
+    FOR_LOOP(i, 2) {
+        cstring_t row = i ? "CreateGamePlayerSlot1" : "CreateGamePlayerSlot0";
+        frameDef_t *team = UI_FindChildFrame(UI_FindChildFrame(UI_FindFrame(row), "TeamButton"), "TeamButtonTitle");
+        /* The W3I says Human for both, but without Fixed Player Settings the race is the player's choice. */
+        T_STREQ(test_slot_popup_text(row, "RaceMenu"), "Fixture Random");
+        T_STREQ(test_slot_popup_text(row, "HandicapMenu"), "Fixture 100%");
+        T_NOT_NULL(team);
+        T_STREQ(team ? team->Text : "", "Fixture Team 1"); /* the fixture's one custom force holds both players */
+    }
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(type, LOBBY_SLOT_HUMAN);
+    T_EQ(race, kPlayerRaceNone);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    T_EQ(race, kPlayerRaceNone);
+    T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 \"ref\"") != NULL);
+    T_ASSERT(strstr(captured_command, "\"Fixture Computer (Normal)\"") != NULL);
+
+    /* Fixed Player Settings: the W3I's Orc and Night Elf hold and cannot be changed. */
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\FixedSettings.w3m\"");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "RaceMenu"), "Fixture Orc");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Night Elf");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "RaceMenu")->disabled);
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(race, kPlayerRaceOrc);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    T_EQ(race, kPlayerRaceNightElf);
+    test_profile_name[0] = '\0';
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The LAN host lobby shares the rows: its own slot is the plain name field, the map's other User slot stays Open for
+ * a player to join, and a guest's echo marks the guest's own slot instead. */
+TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = {
+        .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 1,
+        .slots = {
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 0, .name = "host" },
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 1, .name = "guest", .team = 1, .color = 1 },
+        },
+    };
+    frameDef_t *own, *other;
+    unsigned type, race;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_profile_name, sizeof(test_profile_name), "host");
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
+    other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
+    T_NOT_NULL(own);
+    T_NOT_NULL(other);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "host");
+    T_ASSERT(own->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Open");
+    T_ASSERT(!other->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Random");
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_OPEN);
+    /* A lobby echo names the recipient's own slot. */
+    GameSetup_UpdateLobbySetup(&echo);
+    T_ASSERT(!own->disabled);
+    T_ASSERT(other->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "guest");
+    test_profile_name[0] = '\0';
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -5127,29 +5450,207 @@ TEST(menu_fdf, lan_create_list_remembers_folder_and_map) {
     mi = saved;
 }
 
-/* Native preview placement must fit the entire authored border above the compact metadata rows. */
+/* Native preview placement must fit the entire authored border above the compact metadata rows. The full pane
+ * follows retail 1.29.2's Custom Game capture (issue #42): authored preview, rows spanning both pane edges. */
 TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     menuImport_t saved = mi;
     test_glue_setup();
     T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
     frameDef_t *source = UI_FindFrame("MapInfoPane");
     T_NOT_NULL(source);
-    float heights[] = { 0.223125f, 0.36f };
+    float const authored = UI_FindChildFrame(source, "MinimapImage")->Width;
+    frameDef_t *root = UI_CloneFrameTree(source, NULL);
+    frameDef_t *preview = UI_FindChildFrame(root, "MinimapImage");
+    frameDef_t *border = UI_FindChildFrame(root, "MinimapImageBackdrop");
+    frameDef_t *label = UI_FindChildFrame(root, "SuggestedPlayersLabel");
+    frameDef_t *value = UI_FindChildFrame(root, "SuggestedPlayersValue");
+    frameDef_t *desc = UI_FindChildFrame(root, "MapDescValue");
+    frameDef_t *name = UI_FindChildFrame(root, "MapNameValue");
+    /* Game Setup lays the pane out at the lobby's compact height first, then at the custom-game height. */
+    UI_SetSize(root, 0.234375f, 0.223125f);
+    UI_LayoutMapInfoPane(root);
+    float bottom = -preview->Points.y[FPP_MIN].offset + (preview->Height + border->Height) * 0.5f;
+    T_ASSERT(bottom <= -label->Points.y[FPP_MIN].offset);
+    T_FEQ(preview->Width / preview->Height, 1.0f, 0.0001f);
+    float const compact = preview->Width;
+    UI_LayoutMapInfoPane(root);
+    T_FEQ(preview->Width, compact, 0.0001f);
+    T_ASSERT(compact < authored);
+    T_ASSERT(desc->hidden);
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_LayoutMapInfoPane(root);
+    T_FEQ(preview->Width, authored, 0.0001f);
+    /* Measured on retail's Custom Game capture from (2)BootyBay's war3map.mmp gold mines: 0.03125 drew it 3.5 px high. */
+    T_FEQ(-preview->Points.y[FPP_MIN].offset, 0.0327f, 0.0001f);
+    T_FEQ(-label->Points.y[FPP_MIN].offset, 0.174f, 0.0001f);
+    /* The description label is as tall as its font, as retail sizes a lone line, so the text starts 0.002 below it. */
+    T_FEQ(UI_FindChildFrame(root, "MapDescLabel")->Height, UI_FindChildFrame(root, "MapDescLabel")->Font.Size, 0.0001f);
+    /* Labels and values reach both pane edges; the description fills the pane below its label. */
+    T_ASSERT(label->Points.x[FPP_MIN].used && label->Points.x[FPP_MAX].used);
+    T_ASSERT(label->Points.x[FPP_MIN].relativeTo == root && label->Points.x[FPP_MAX].relativeTo == root);
+    T_FEQ(label->Points.x[FPP_MIN].offset + label->Points.x[FPP_MAX].offset, 0.0f, 0.0001f);
+    T_ASSERT(value->Points.x[FPP_MAX].used && value->Points.x[FPP_MAX].relativeTo == label);
+    T_ASSERT(!desc->hidden);
+    /* Menu text wraps at an explicit width only: an anchored right edge left the description one clipped line. */
+    T_FEQ(desc->Width, 0.234375f, 0.0001f);
+    T_ASSERT(desc->Points.x[FPP_MIN].relativeTo == root && desc->Points.y[FPP_MAX].relativeTo == root);
+    T_FEQ(desc->Points.x[FPP_MIN].offset, 0.0f, 0.0001f);
+    /* The name is centred on the pane, sized to its text, with the player icon hanging off its left. */
+    T_ASSERT(name->Points.x[FPP_MID].used && name->Points.x[FPP_MID].relativeTo == root);
+    T_FEQ(name->Width, 0.0f, 0.0001f);
+    T_ASSERT(UI_FindChildFrame(root, "MaxPlayersIcon")->Points.x[FPP_MAX].relativeTo == name);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static uint8_t *test_w3i_maps[2]; /* [1] carries the strong-signature footer */
+static int test_w3i_map_sizes[2];
+
+/* Two map archives, each with a minimal format-18 war3map.w3i (name, description, suggested players, a 96x96 playable
+ * area): [0] "Unsigned", and [1] "Sealed", which ends in Blizzard's 260-byte strong-signature footer as every map
+ * Blizzard shipped does. */
+static void test_build_w3i_maps(void) {
+    static char const *const names[] = { "Unsigned", "Sealed" };
+    cstring_t const path = Test_TempPath("w3i-map.w3m");
+
     FOR_LOOP(i, 2) {
-        frameDef_t *root = UI_CloneFrameTree(source, NULL);
-        UI_SetSize(root, 0.271875f, heights[i]);
-        UI_LayoutMapInfoPane(root);
-        frameDef_t *preview = UI_FindChildFrame(root, "MinimapImage");
-        frameDef_t *border = UI_FindChildFrame(root, "MinimapImageBackdrop");
-        frameDef_t *label = UI_FindChildFrame(root, "SuggestedPlayersLabel");
-        float bottom = -preview->Points.y[FPP_MIN].offset + (preview->Height + border->Height) * 0.5f;
-        T_ASSERT(bottom <= -label->Points.y[FPP_MIN].offset);
-        T_FEQ(preview->Width / preview->Height, 1.0f, 0.0001f);
-        float width = preview->Width;
-        UI_LayoutMapInfoPane(root);
-        T_FEQ(preview->Width, width, 0.0001f);
-        if (i == 1) T_FEQ(preview->Width, UI_FindChildFrame(source, "MinimapImage")->Width, 0.0001f);
+        uint8_t w3i[256] = { 18 }, *p = w3i + 12;
+        handle_t archive = NULL;
+        FILE *file;
+        long size;
+        p += sprintf((char *)p, "%s", names[i]) + 2; /* the name, then an empty author */
+        p += sprintf((char *)p, "%s", "Pirates once anchored here.") + 1;
+        p += sprintf((char *)p, "%s", "1v1") + 1 + sizeof(mapCameraBounds_t);
+        memcpy(p, &(size2_t){ 96, 96 }, sizeof(size2_t));
+        p[sizeof(size2_t) + 4] = 'L';
+        T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", w3i, sizeof(w3i)));
+        T_ASSERT(SFileCloseArchive(archive));
+        file = fopen(path, "rb");
+        T_NOT_NULL(file);
+        T_EQ(fseek(file, 0, SEEK_END), 0);
+        size = ftell(file);
+        rewind(file);
+        free(test_w3i_maps[i]);
+        test_w3i_maps[i] = calloc(1, (size_t)size + 260);
+        T_EQ(fread(test_w3i_maps[i], 1, (size_t)size, file), (size_t)size);
+        fclose(file);
+        test_w3i_map_sizes[i] = (int)size + (i ? 260 : 0);
+        if (i)
+            memcpy(test_w3i_maps[i] + size, "NGIS", 4);
     }
+}
+
+/* Maps\Alpha.w3m is the signed copy and Maps\Zeta.w3m the unsigned one; everything else comes from tests.mpq. */
+static int test_w3i_map_read(cstring_t name, void **buf) {
+    int const i = !strcmp(name, "Maps\\Alpha.w3m") ? 1 : !strcmp(name, "Maps\\Zeta.w3m") ? 0 : -1;
+    if (i < 0)
+        return test_fs_read_file(name, buf);
+    *buf = malloc((size_t)test_w3i_map_sizes[i]);
+    memcpy(*buf, test_w3i_maps[i], (size_t)test_w3i_map_sizes[i]);
+    return test_w3i_map_sizes[i];
+}
+
+/* Retail 1.29.2 shows the Blizzard seal (Icon-Map-Blizzard.blp, the logo on a scroll) right of the name of a map that
+ * ends in Blizzard's strong-signature footer, and centres the player icon, name and seal as one group; a map without
+ * the footer shows no seal and the icon and name are centred alone. Driven through the Custom Game screen. */
+TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
+    menuImport_t saved = mi;
+    frameDef_t *pane, *auth, *name, *icon;
+
+    test_glue_setup();
+    UI_ClearWorldEditStrings();
+    test_build_w3i_maps();
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.FS_ReadFile = test_w3i_map_read;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    pane = UI_FindChildFrame(UI_FindFrame("MapInfoPaneContainer"), "MapInfoPane");
+    T_NOT_NULL(pane);
+    auth = UI_FindChildFrame(pane, "AuthIcon"), name = UI_FindChildFrame(pane, "MapNameValue");
+    icon = UI_FindChildFrame(pane, "MaxPlayersIcon");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
+    T_STREQ(name->Text, "Sealed");
+    /* 96 x 96 = 9216 cells: the second [MapSizes] band of tests.mpq's WorldEditData.txt (up to 12800). */
+    T_STREQ(UI_FindChildFrame(pane, "MapSizeValue")->Text, "Extra Small");
+    T_ASSERT(!auth->hidden);
+    T_STREQ(UI_TextureName(auth->Backdrop.Background), "UI\\Widgets\\Glues\\Icon-Map-Blizzard.blp");
+    T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width - auth->Width) * 0.5f, 0.0001f);
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Zeta.w3m");
+    T_ASSERT(auth->hidden);
+    T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width + 0.0025f) * 0.5f, 0.0001f);
+    /* A folder row shows no map, so no seal either. */
+    Cmd_ExecuteString("menu_lan_select 1");
+    Cmd_ExecuteString("menu_lan_select 0");
+    T_ASSERT(auth->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    FOR_LOOP(i, 2) free(test_w3i_maps[i]), test_w3i_maps[i] = NULL;
+    mi = saved;
+}
+
+/* Retail steps wrapped FDF text one font height per line (the German description's 0.010 font, 24 px apart at 1440);
+ * the renderer's own line box is the TrueType ascent + descent, 1.215 font heights for FRIZQT__. */
+TEST(menu_fdf, wrapped_text_steps_one_font_height_per_line) {
+    menuImport_t saved = mi;
+    test_glue_setup();
+    T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
+    frameDef_t *root = UI_CloneFrameTree(UI_FindFrame("MapInfoPane"), NULL);
+    frameDef_t *desc = UI_FindChildFrame(root, "MapDescValue");
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_SetPoint(root, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.1f, -0.05f);
+    UI_LayoutMapInfoPane(root);
+    UI_SetText(desc, "%s", "Pirates once anchored their ships in these quiet bays.");
+    T_ASSERT(desc->Font.Size > 0.0f);
+    fake_text_size = MAKE(vec2_t, 0.050f, desc->Font.Size * 1.215f);
+    captured_line_height_text = desc->Text, captured_line_height = 0.0f;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_FEQ(captured_line_height * fake_text_size.y, desc->Font.Size, 0.00001f);
+    captured_line_height_text = NULL;
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* Retail 1.29.2 previews draw war3map.mmp's gold mines, neutral buildings and start locations on the generated
+ * war3mapMap, so that image goes through the renderer's static minimap; a custom or site picture stays a texture. */
+TEST(menu_fdf, map_preview_draws_generated_minimap_with_its_icons) {
+    menuImport_t saved = mi;
+    test_glue_setup();
+    mi.GetRenderer = test_get_renderer;
+    T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
+    frameDef_t *root = UI_CloneFrameTree(UI_FindFrame("MapInfoPane"), NULL);
+    frameDef_t *image = UI_FindChildFrame(root, "MinimapImage");
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_SetPoint(root, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.1f, -0.05f);
+    UI_LayoutMapInfoPane(root);
+
+    UI_ShowMapPreview(image, "Maps\\FrozenThrone\\(2)Bootybay.w3m\\war3mapMap.blp");
+    T_ASSERT(!image->hidden);
+    T_ASSERT(image->ui_flags & UIFLAG_MINIMAP_PREVIEW);
+    T_EQ(image->Texture.Image, 0);
+    captured_minimap[0] = 0;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_STREQ(captured_minimap, "Maps\\FrozenThrone\\(2)Bootybay.w3m");
+    T_FEQ(captured_minimap_rect.w, 0.13125f, 0.0001f);
+
+    /* A custom preview replaces the minimap and draws as authored, without the flag of the previous map. */
+    UI_ShowMapPreview(image, "Maps\\Custom.w3x\\war3mapPreview.tga");
+    T_ASSERT(!(image->ui_flags & UIFLAG_MINIMAP_PREVIEW));
+    T_ASSERT(image->Texture.Image != 0);
+    captured_minimap[0] = 0;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_STREQ(captured_minimap, "");
+
+    /* No preview, or a map whose W3I hides it: the frame is hidden and neither path draws. */
+    UI_ShowMapPreview(image, "");
+    T_ASSERT(image->hidden);
+    T_ASSERT(!(image->ui_flags & UIFLAG_MINIMAP_PREVIEW));
+    T_EQ(image->Texture.Image, 0);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -5190,6 +5691,11 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         .slots = { { .visible = true, .type = LOBBY_SLOT_HUMAN }, { .visible = true, .type = LOBBY_SLOT_COMPUTER } },
     };
     GameSetup_UpdateLobbySetup(&state);
+    /* The LAN lobby has none of Skirmish.fdf's panels: the advanced-options command leaves its map info alone. */
+    Cmd_ExecuteString("menu_game_setup_advanced 1");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "MapInfoPanel")->hidden);
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "AdvancedOptionsPanel")->hidden);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
     char const *commands[] = {
         "menu_game_setup_slot_type 0 1", "menu_game_setup_slot_race 0 1",
         "menu_game_setup_slot_team_next 0", "menu_game_setup_slot_color_next 0",
@@ -5232,11 +5738,11 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     test_glue_tick(0);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     Cmd_ExecuteString("menu_game_setup_map \"Maps\\Transport.w3m\"");
     test_glue_tick(0);
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     chat_api.LobbyChat("Delayed multiplayer chat in solo setup", false);
     T_ASSERT(strstr(chat->Text, "Delayed multiplayer chat in solo setup") == NULL);
     /* Select real popup rows: a visible title change alone must not conceal a rejected command. */

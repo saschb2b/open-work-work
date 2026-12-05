@@ -1,0 +1,10 @@
+// Test fixture for the map editor (docs/editor.md): the strings World Editor shares with the game as
+// The Frozen Throne's War3xLocal.mpq holds them, of which the editor reads the tilesets' names, the destructables'
+// and a doodad's (retail keeps 27 doodads' there). WESTRING_LOCALE_RUINS is left out: Modify Tileset shows the key
+// (logged). Every value differs from retail's.
+[WorldEditStrings]
+WESTRING_LOCALE_LORDAERON_SUMMER=Lordaeron-Sommer-X
+WESTRING_LOCALE_NORTHREND=Nordend-X
+WESTRING_DEST_XBRG=Brücke-X
+WESTRING_DEST_XBAR=Fass-X
+WESTRING_DOOD_XNON=Blume-X

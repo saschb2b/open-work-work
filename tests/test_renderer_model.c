@@ -4434,26 +4434,41 @@ TEST(renderer_terrain, deformation_rebuild_rebakes_blight_layer) {
 }
 
 /* war3map.w3e as the map editor hands it over: a version 11 file of w by h vertices, every vertex at raw height 0x2000
- * on layer 2, with the header the drawn map has unless tileset differs. */
-static uint8_t *test_w3e_bytes(uint32_t w, uint32_t h, uint8_t tileset, uint32_t ground, uint32_t *size) {
-    uint32_t const head = 4 + 4 + 1 + 4 + 8 + 4 + 8 + 8;
-    uint8_t *data = test_alloc((long)(head + w * h * W3E_VERTEX_FILE_SIZE_V11)), *p = data;
-    uint32_t const words[] = { 11, 0, 1, ground, 0, w, h };
+ * on layer 2, with the tileset and ground tiles given. */
+typedef struct {
+    uint32_t w, h;
+    uint8_t tileset;
+    uint32_t grounds[2], num;
+} testW3e_t;
+
+static uint8_t *test_w3e_bytes(testW3e_t const *f, uint32_t *size) {
+    uint32_t const head = 4 + 4 + 1 + 4 + 4 + 4 * f->num + 4 + 8 + 8;
+    uint8_t *data = test_alloc((long)(head + f->w * f->h * W3E_VERTEX_FILE_SIZE_V11)), *p = data;
+    uint32_t const words[] = { 11, 0, f->num, 0, f->w, f->h };
     float const center[2] = { 0, 0 };
     memcpy(p, "W3E!", 4), p += 4;
     memcpy(p, &words[0], 4), p += 4;
-    *p++ = tileset;
-    FOR_LOOP(i, 6) memcpy(p, &words[i + 1], 4), p += 4;
+    *p++ = f->tileset;
+    memcpy(p, &words[1], 8), p += 8;
+    memcpy(p, f->grounds, 4 * f->num), p += 4 * f->num;
+    memcpy(p, &words[3], 12), p += 12;
     memcpy(p, center, 8), p += 8;
-    FOR_LOOP(i, w * h) memcpy(p + i * W3E_VERTEX_FILE_SIZE_V11, (uint8_t[]){ 0x00, 0x20, 0, 0, 0, 0, 0x02 }, 7);
-    *size = head + w * h * W3E_VERTEX_FILE_SIZE_V11;
+    FOR_LOOP(i, f->w * f->h) memcpy(p + i * W3E_VERTEX_FILE_SIZE_V11, (uint8_t[]){ 0x00, 0x20, 0, 0, 0, 0, 0x02 }, 7);
+    *size = head + f->w * f->h * W3E_VERTEX_FILE_SIZE_V11;
     return data;
+}
+
+/* A file the data lacks: the tileset's archive, WorldEditData.txt's Blight art. */
+static int test_no_file(cstring_t name, void **buffer) {
+    (void)name;
+    *buffer = NULL;
+    return -1;
 }
 
 /* The map editor's terrain edit (_W3M_UpdateMapFile): a vertex whose height changed is replaced and marks the
  * segments that share it for the next frame's rebuild, and the height reads back at once; ramp ends are marked as
- * at load; bytes that change nothing rebuild nothing; another tileset or a short file is refused and the terrain
- * stays as drawn. */
+ * at load; bytes that change nothing rebuild nothing; a short file, another size or another file is refused and the
+ * terrain stays as drawn. */
 TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1 };
     uint32_t ground = MAKEFOURCC('L', 'd', 'r', 't'), size, other_size;
@@ -4465,7 +4480,8 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     tr.world = &map;
     R_W3SetMapTerrainOffsets(&map);
 
-    uint8_t *w3e = test_w3e_bytes(W, H, 'L', ground, &size), *verts = w3e + size - W * H * W3E_VERTEX_FILE_SIZE_V11;
+    uint8_t *w3e = test_w3e_bytes(&(testW3e_t){ W, H, 'L', { ground }, 1 }, &size);
+    uint8_t *verts = w3e + size - W * H * W3E_VERTEX_FILE_SIZE_V11;
     T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size)); /* the same terrain: nothing to rebuild */
     T_ASSERT(!w3_terrain_rebuild_pending);
     T_EQ(w3_terrain_dirty_segments[0] + w3_terrain_dirty_segments[1], 0);
@@ -4491,13 +4507,13 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     T_EQ(w3_terrain_dirty_segments[0], 1);
     T_EQ(w3_terrain_dirty_segments[1], 1);
 
-    /* another tileset, a cut file, or a file the update does not know leaves the drawn terrain alone */
+    /* a cut file, another size, or a file the update does not know leaves the drawn terrain alone */
     void const *drawn = map.vertices;
-    uint8_t *other = test_w3e_bytes(W, H, 'B', ground, &other_size);
+    uint8_t *other = test_w3e_bytes(&(testW3e_t){ W, H - 1, 'L', { ground }, 1 }, &other_size);
     T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", other, other_size));
     T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", w3e, size - 1));
     T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", w3e, size));
-    T_ASSERT(map.vertices == drawn);
+    T_ASSERT(map.vertices == drawn && map.grounds == &ground && map.num_grounds == 1);
     T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 100.0f, 0.001f);
 
     test_free(other);
@@ -4506,6 +4522,65 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     R_FreeCameraHeightMap(&w3_camera_height);
     test_free(map.vertices);
     tr.world = saved_world;
+}
+
+/* Modify Tileset hands over war3map.w3e with other tile lists or another tileset: the drawn map takes them, the
+ * terrain is built again whole (its segments, nothing left marked for the next frame), the heights read back, and a
+ * new tileset's Blight art and water are looked up (the data here has none, logged). */
+TEST(renderer_terrain, map_editor_tile_list_change_rebuilds_the_terrain) {
+    enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1 };
+    static texture_t placeholder = { .texid = 1 };
+    uint32_t const dirt = MAKEFOURCC('L', 'd', 'r', 't'), grass = MAKEFOURCC('L', 'g', 'r', 's');
+    uint32_t const barrens = MAKEFOURCC('B', 'd', 'r', 't');
+    war3mapVertex_t const flat = { .accurate_height = 0x2000, .level = 2 }; /* ground zero, cliff layer 2 */
+    uint32_t size;
+    war3map_t map = { .version = 11, .tileset = 'L', .num_grounds = 1, .width = W, .height = H };
+    war3map_t const *saved_world = tr.world;
+    texture_t *saved_placeholder = tr.texture[TEX_PLACEHOLDER];
+    refImport_t const saved = ri;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free; ri.FS_ReadFile = test_no_file; ri.LoadSlk = test_no_slk;
+    tr.texture[TEX_PLACEHOLDER] = &placeholder;
+    map.grounds = test_alloc(sizeof(uint32_t)), map.grounds[0] = dirt;
+    map.vertices = test_alloc(W * H * sizeof(war3mapVertex_t));
+    FOR_LOOP(i, W * H) ((war3mapVertex_t *)map.vertices)[i] = flat;
+    tr.world = &map;
+    R_W3SetMapTerrainOffsets(&map);
+
+    uint8_t *w3e = test_w3e_bytes(&(testW3e_t){ W, H, 'L', { dirt, grass }, 2 }, &size);
+    uint16_t const raised = 0x2000 + 400;
+    memcpy(w3e + size - W * H * W3E_VERTEX_FILE_SIZE_V11 + (40 + 5 * W) * W3E_VERTEX_FILE_SIZE_V11, &raised, 2);
+    w3_terrain_dirty_segments[0] = 1, w3_terrain_rebuild_pending = true;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(map.num_grounds, 2);
+    T_EQ(map.grounds[0], dirt);
+    T_EQ(map.grounds[1], grass);
+    T_EQ(map.tileset, 'L');
+    T_NOT_NULL(g_mapSegments);
+    T_ASSERT(!w3_terrain_rebuild_pending);
+    T_EQ(w3_terrain_dirty_segments[0] + w3_terrain_dirty_segments[1], 0);
+    T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 100.0f, 0.001f);
+    test_free(w3e);
+
+    w3e = test_w3e_bytes(&(testW3e_t){ W, H, 'B', { barrens }, 1 }, &size);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(map.tileset, 'B');
+    T_EQ(map.num_grounds, 1);
+    T_EQ(map.grounds[0], barrens);
+    T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 0.0f, 0.001f);
+    T_NOT_NULL(g_mapSegments);
+
+    test_free(w3e);
+    R_FreeMapSegments();
+    R_FreeMapLayers(&g_groundLayers);
+    R_ResetGroundTextures();
+    R_ResetCliffCache();
+    R_ResetBlightCache();
+    R_W3ClearTerrainDeformations();
+    R_FreeCameraHeightMap(&w3_camera_height);
+    test_free(map.grounds);
+    test_free(map.vertices);
+    tr.world = saved_world, tr.texture[TEX_PLACEHOLDER] = saved_placeholder;
+    ri = saved;
 }
 
 TEST(renderer_shader, wc3_shadow_dimensions_fog_and_shutdown_follow_renderer_lifetime) {

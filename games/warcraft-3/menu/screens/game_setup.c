@@ -24,6 +24,8 @@
 #include "../generated/map_info_pane.h"
 #include "../generated/map_list_box.h"
 #include "../generated/player_slot.h"
+#include "../generated/skirmish.h"
+#include "../generated/advanced_options_pane.h"
 
 #define GAME_SETUP_CHAT_LINES 16
 #define GAME_SETUP_CHAT_LINE 160
@@ -40,6 +42,11 @@ typedef enum {
     GAME_SETUP_SLOT_COMPUTER,
     GAME_SETUP_SLOT_CLOSED,
 } gameSetupSlotType_t;
+
+/* GlobalStrings.fdf labels of the name popup's rows, indexed by gameSetupSlotType_t (the row index is the type the
+ * popup's command carries). TODO: retail also offers Computer (Easy) and (Insane); lobbySlot_t has no AI difficulty
+ * and MeleeDifficulty() answers Normal, so Normal is the one computer the lobby can start. */
+static cstring_t const slot_type_keys[] = { "OPEN", "PLAYER", "COMPUTER_NORMAL", "CLOSED" };
 
 typedef struct {
     bool visible;
@@ -60,6 +67,10 @@ typedef struct {
     MapListBox_t list_box;
     frameDef_t *settings_label;
     frameDef_t *browse_button; /* Online Maps (screens/map_browser.c), below Game Settings */
+    /* Skirmish.fdf's MapInfoPanel/AdvancedOptionsPanel: the button under the map description swaps the map info for
+     * AdvancedOptionsPane.fdf in the same place; drawn beside the GameChatroom tree on the custom game only. */
+    Skirmish_t skirmish_frames;
+    AdvancedOptionsPane_t advanced;
     bool skirmish; /* single-player custom game: map list on top, slots below */
     bool ready;
     PATHSTR map_path;
@@ -76,6 +87,7 @@ typedef struct {
     bool chat_line_own[GAME_SETUP_CHAT_LINES];
     uint32_t num_chat_lines;
     bool applying_lobby;
+    uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
     gameSetupSlotRow_t slots[MAX_PLAYERS];
     gameSetupSlotConfig_t configs[MAX_PLAYERS];
 } gameSetupState_t;
@@ -109,6 +121,8 @@ static bool GameSetup_LoadScreen(void) {
     ok = PlayerSlot_Load(&setup.slot_template) && ok;
     ok = MapInfoPane_Load(&setup.map_info_template) && ok;
     ok = MapListBox_Load(&setup.list_template) && ok;
+    ok = Skirmish_Load(&setup.skirmish_frames) && ok;
+    ok = AdvancedOptionsPane_Load(&setup.advanced) && ok;
     return ok;
 }
 
@@ -226,12 +240,16 @@ static void GameSetup_UpdateStartButton(void) {
 static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     bool const host = GameSetup_IsHost();
     bool const fixed = GameSetup_FixedPlayerSettings();
+    bool local;
 
-    if (!row || !row->frames.PlayerSlot) {
+    if (!row || !row->frames.PlayerSlot || !row->frames.NameMenu) {
         return;
     }
-    UI_SetEnabled(row->frames.NameMenu, host);
-    UI_SetEnabled(row->frames.RaceMenu, host);
+    /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
+    local = (uint32_t)(row - setup.slots) == setup.local_slot;
+    UI_SetEnabled(row->frames.NameMenu, host && !local);
+    UI_SetHidden(UI_FindChildFrame(row->frames.NameMenu, row->frames.NameMenu->Popup.ArrowFrame), local);
+    UI_SetEnabled(row->frames.RaceMenu, host && !fixed);
     UI_SetEnabled(row->frames.TeamButton, host && !fixed);
     UI_SetEnabled(row->frames.ColorButton, host && !fixed);
 }
@@ -325,32 +343,9 @@ void GameSetup_AddChatMessage(cstring_t text, bool own) {
     GameSetup_SetTextIfPresent(GameSetup_EnsureChatText(), "%s", buffer);
 }
 
-static void GameSetup_FitSlotRow(PlayerSlot_t *row) {
-    if (!row || !row->PlayerSlot) {
-        return;
-    }
-
-    if (row->DownloadValue) {
-        UI_SetHidden(row->DownloadValue, true);
-    }
-    if (row->NameMenu) {
-        UI_SetSize(row->NameMenu, 0.168f, row->NameMenu->Height);
-        UI_SetPoint(row->NameMenu, FRAMEPOINT_LEFT, row->PlayerSlot, FRAMEPOINT_LEFT, 0.0f, 0.0f);
-    }
-    if (row->RaceMenu && row->NameMenu) {
-        UI_SetSize(row->RaceMenu, 0.085f, row->RaceMenu->Height);
-        UI_SetPoint(row->RaceMenu, FRAMEPOINT_LEFT, row->NameMenu, FRAMEPOINT_RIGHT, 0.0f, 0.0f);
-    }
-    if (row->TeamButton && row->RaceMenu) {
-        UI_SetSize(row->TeamButton, 0.085f, row->TeamButton->Height);
-        UI_SetPoint(row->TeamButton, FRAMEPOINT_LEFT, row->RaceMenu, FRAMEPOINT_RIGHT, 0.0f, 0.0f);
-    }
-    if (row->ColorButton && row->TeamButton) {
-        UI_SetSize(row->ColorButton, 0.038f, row->ColorButton->Height);
-        UI_SetPoint(row->ColorButton, FRAMEPOINT_LEFT, row->TeamButton, FRAMEPOINT_RIGHT, 0.0f, 0.0f);
-    }
-}
-
+/* PlayerSlot.fdf lays the row out (DownloadValue, then name, race, team, colour and handicap at their authored
+ * widths); the screen only fills the popups. Their rows are the FDF's own where it has them: the race rows are
+ * RANDOM, HUMAN, ORC, UNDEAD, NIGHT_ELF, the playerRace_t order the row index carries. */
 static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     uint32_t const index = (uint32_t)(slot - setup.slots);
 
@@ -358,7 +353,6 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
         return;
     }
 
-    GameSetup_FitSlotRow(&slot->frames);
     slot->name_text = GameSetup_FindPopupTitleText(slot->frames.NameMenu);
     slot->race_text = GameSetup_FindPopupTitleText(slot->frames.RaceMenu);
 
@@ -366,22 +360,22 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     GameSetup_PositionPopupMenuParts(slot->frames.RaceMenu);
     if (slot->frames.NamePopupMenuMenu) {
         UI_MenuClearItems(slot->frames.NamePopupMenuMenu);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Open", GAME_SETUP_SLOT_OPEN);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Player", GAME_SETUP_SLOT_HUMAN);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Computer", GAME_SETUP_SLOT_COMPUTER);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Closed", GAME_SETUP_SLOT_CLOSED);
+        FOR_LOOP(type, sizeof(slot_type_keys) / sizeof(*slot_type_keys))
+            UI_MenuAddItem(slot->frames.NamePopupMenuMenu, UI_GetString(slot_type_keys[type]), (int32_t)type);
         UI_SetOnClick(slot->frames.NamePopupMenuMenu, "menu_game_setup_slot_type %u", (unsigned)index);
         UI_SetHidden(slot->frames.NamePopupMenuMenu, true);
     }
     if (slot->frames.RacePopupMenuMenu) {
-        UI_MenuClearItems(slot->frames.RacePopupMenuMenu);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Random", kPlayerRaceNone);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Human", kPlayerRaceHuman);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Orc", kPlayerRaceOrc);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Undead", kPlayerRaceUndead);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Night Elf", kPlayerRaceNightElf);
         UI_SetOnClick(slot->frames.RacePopupMenuMenu, "menu_game_setup_slot_race %u", (unsigned)index);
         UI_SetHidden(slot->frames.RacePopupMenuMenu, true);
+    }
+    if (slot->frames.HandicapPopupMenuMenu && slot->frames.HandicapPopupMenuMenu->Menu.ItemCount) {
+        /* TODO: lobbySlot_t carries no handicap, so every player starts at 100% (GetPlayerHandicap's default).
+         * Show the FDF's first row (PERCENT_100) and offer no others until the lobby can pass a choice on. */
+        GameSetup_SetTextIfPresent(GameSetup_FindPopupTitleText(slot->frames.HandicapMenu), "%s",
+                                   slot->frames.HandicapPopupMenuMenu->Menu.Items[0].text);
+        UI_MenuClearItems(slot->frames.HandicapPopupMenuMenu);
+        UI_SetHidden(slot->frames.HandicapPopupMenuMenu, true);
     }
     UI_SetOnClick(slot->frames.TeamButton, "menu_game_setup_slot_team_next %u", (unsigned)index);
     UI_SetOnClick(slot->frames.ColorButton, "menu_game_setup_slot_color_next %u", (unsigned)index);
@@ -428,30 +422,22 @@ static void GameSetup_ClearSlots(void) {
     }
 }
 
-static cstring_t GameSetup_RaceName(playerRace_t race) {
-    switch (race) {
-        case kPlayerRaceHuman: return "Human";
-        case kPlayerRaceOrc: return "Orc";
-        case kPlayerRaceUndead: return "Undead";
-        case kPlayerRaceNightElf: return "Night Elf";
-        case kPlayerRaceNone:
-        default:
-            return "Random";
+/* The race popup's own FDF row for a race (its rows follow playerRace_t). */
+static cstring_t GameSetup_RaceName(gameSetupSlotRow_t const *row, playerRace_t race) {
+    frameDef_t const *menu = row->frames.RacePopupMenuMenu;
+
+    if (!menu || (uint32_t)race >= menu->Menu.ItemCount) {
+        fprintf(stderr, "GameSetup_RaceName: RacePopupMenuMenu has no row %u\n", (unsigned)race);
+        return "";
     }
+    return menu->Menu.Items[race].text;
 }
 
 static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, cstring_t human_name) {
-    switch (type) {
-        case GAME_SETUP_SLOT_HUMAN:
-            return human_name && human_name[0] ? human_name : "Player";
-        case GAME_SETUP_SLOT_COMPUTER:
-            return "Computer";
-        case GAME_SETUP_SLOT_CLOSED:
-            return "Closed";
-        case GAME_SETUP_SLOT_OPEN:
-        default:
-            return "Open";
+    if (type == GAME_SETUP_SLOT_HUMAN && human_name && human_name[0]) {
+        return human_name;
     }
+    return UI_GetString(slot_type_keys[type <= GAME_SETUP_SLOT_CLOSED ? type : GAME_SETUP_SLOT_OPEN]);
 }
 
 static void GameSetup_AppendText(string_t out, size_t out_size, size_t *used, cstring_t text) {
@@ -622,25 +608,22 @@ static void GameSetup_UseResolvedMapTitle(void) {
     }
 }
 
-static void GameSetup_SlotName(mapPlayer_t const *player, bool first_human, string_t out, uint32_t out_size) {
+/* The local player is named by the profile (the `name` cvar the Single Player profile screen sets); an open slot
+ * keeps the W3I player name; other slots are named after their type, as retail names a computer "Computer (Normal)". */
+static void GameSetup_SlotName(mapPlayer_t const *player, gameSetupSlotType_t type, string_t out, uint32_t out_size) {
     cstring_t name;
 
-    if (!player) {
-        snprintf(out, out_size, "Open");
+    if (type == GAME_SETUP_SLOT_HUMAN) {
+        name = mi.Cvar_String("name", "");
+        snprintf(out, out_size, "%s", name && name[0] ? name : UI_GetString("PLAYER"));
         return;
     }
-    if (player->playerType == kPlayerTypeComputer) {
-        snprintf(out, out_size, "Computer");
-        return;
+    out[0] = '\0';
+    if (type == GAME_SETUP_SLOT_OPEN) {
+        GameSetup_ResolveMapString(player->playerName, out, out_size);
     }
-    if (player->playerType == kPlayerTypeHuman && first_human) {
-        name = mi.Cvar_String("name", "Player");
-        snprintf(out, out_size, "%s", name && name[0] ? name : "Player");
-        return;
-    }
-    GameSetup_ResolveMapString(player->playerName, out, out_size);
     if (!out[0]) {
-        snprintf(out, out_size, "Open");
+        snprintf(out, out_size, "%s", GameSetup_SlotTypeName(type, NULL));
     }
 }
 
@@ -709,11 +692,11 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
         return;
     }
 
-    snprintf(team, sizeof(team), "Team %u", (unsigned)config->team + 1);
+    snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
                                "%s",
                                GameSetup_SlotTypeName(config->type, config->name));
-    GameSetup_SetTextIfPresent(row->race_text, "%s", GameSetup_RaceName(config->race));
+    GameSetup_SetTextIfPresent(row->race_text, "%s", GameSetup_RaceName(row, config->race));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
     if (row->frames.ColorButtonValue) {
         snprintf(color_path, sizeof(color_path),
@@ -737,6 +720,7 @@ static void GameSetup_PopulateSlots(void) {
 
     GameSetup_ClearSlots();
     memset(setup.configs, 0, sizeof(setup.configs));
+    setup.local_slot = MAX_PLAYERS;
     if (!setup.have_map_info) {
         return;
     }
@@ -744,7 +728,7 @@ static void GameSetup_PopulateSlots(void) {
     FOR_LOOP(i, MAX_PLAYERS) {
         mapPlayer_t const *player = &setup.map_info.players[i];
         char name[96];
-        bool is_first_human;
+        gameSetupSlotType_t type;
 
         if (!player->used ||
             player->playerType == kPlayerTypeNone ||
@@ -755,19 +739,23 @@ static void GameSetup_PopulateSlots(void) {
             break;
         }
 
-        is_first_human = player->playerType == kPlayerTypeHuman && first_human;
-        if (is_first_human) {
+        /* The first User slot is this player's own. The others stay Open for LAN players to join; a single-player
+         * game has nobody to join them, so retail fills them with Computer (Normal). */
+        if (player->playerType == kPlayerTypeHuman && first_human) {
+            type = GAME_SETUP_SLOT_HUMAN;
+            setup.local_slot = visible;
             first_human = false;
+        } else {
+            bool const computer = player->playerType == kPlayerTypeComputer || setup.skirmish;
+            type = computer ? GAME_SETUP_SLOT_COMPUTER : GAME_SETUP_SLOT_OPEN;
         }
-
-        GameSetup_SlotName(player, is_first_human, name, sizeof(name));
+        GameSetup_SlotName(player, type, name, sizeof(name));
 
         setup.configs[visible].visible = true;
         setup.configs[visible].map_player = i;
-        setup.configs[visible].type = player->playerType == kPlayerTypeComputer
-            ? GAME_SETUP_SLOT_COMPUTER
-            : is_first_human ? GAME_SETUP_SLOT_HUMAN : GAME_SETUP_SLOT_OPEN;
-        setup.configs[visible].race = player->playerRace;
+        setup.configs[visible].type = type;
+        /* The W3I race binds only under Fixed Player Settings; otherwise each player picks, starting at Random. */
+        setup.configs[visible].race = GameSetup_FixedPlayerSettings() ? player->playerRace : kPlayerRaceNone;
         setup.configs[visible].team = GameSetup_DefaultTeamForSlot(&setup.map_info, i, visible);
         setup.configs[visible].color = i;
         GameSetup_CopyString(setup.configs[visible].name, sizeof(setup.configs[visible].name), name);
@@ -820,6 +808,7 @@ static void GameSetup_UpdateMapInfo(void) {
         }
         GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, " ");
         GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : " ");
+        UI_ShowMapInfoAuth(&setup.map_info_pane, false);
         if (setup.skirmish) {
             /* A folder row in the map list: the original leaves the values empty. */
             GameSetup_SetTextIfPresent(setup.map_info_pane.SuggestedPlayersValue, " ");
@@ -837,6 +826,7 @@ static void GameSetup_UpdateMapInfo(void) {
 
     GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)GameSetup_CountPlayers(&setup.map_info));
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : setup.map_path);
+    UI_ShowMapInfoAuth(&setup.map_info_pane, setup.map_info.strongSigned);
 
     UI_ResolveMapInfoString(&setup.map_info,
                                   setup.map_info.playersRecommended,
@@ -861,14 +851,11 @@ static void GameSetup_UpdateMapInfo(void) {
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapDescValue, "%s", value[0] ? value : UI_GetString("UNKNOWNMAP_DESCRIPTION"));
 
     if (setup.map_info_pane.MinimapImage) {
-        PATHSTR preview;
+        PATHSTR preview = "";
 
-        if (UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview))) {
-            UI_SetTexture(setup.map_info_pane.MinimapImage, preview, false);
-            UI_SetHidden(setup.map_info_pane.MinimapImage, false);
-        } else {
-            UI_SetHidden(setup.map_info_pane.MinimapImage, true);
-        }
+        if (!(setup.map_info.flags & hide_minimap_in_preview_screens))
+            UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview));
+        UI_ShowMapPreview(setup.map_info_pane.MinimapImage, preview);
     }
 }
 
@@ -966,6 +953,48 @@ static void GameSetup_EnsureSkirmishFrames(void) {
     }
 }
 
+/* AdvancedOptionsPane.fdf fills Skirmish.fdf's AdvancedOptionsPaneContainer, as MapInfoPane fills the map info one. */
+static void GameSetup_BindAdvancedOptions(void) {
+    Skirmish_t const *sk = &setup.skirmish_frames;
+    AdvancedOptionsPane_t const *pane = &setup.advanced;
+    frameDef_t *const controls[] = {
+        pane->LockTeamsCheckBox,
+        pane->TeamsTogetherCheckBox,
+        pane->AdvSharedControlCheckBox,
+        pane->RandomRacesCheckBox,
+        pane->RandomHeroCheckBox,
+        pane->ObserversMenu,
+        pane->MapVisibilityMenu,
+    };
+
+    UI_SetParent(pane->AdvancedOptionsPane, sk->AdvancedOptionsPaneContainer);
+    UI_SetPoint(pane->AdvancedOptionsPane, FRAMEPOINT_TOPLEFT, sk->AdvancedOptionsPaneContainer, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+    UI_SetPoint(pane->AdvancedOptionsPane, FRAMEPOINT_BOTTOMRIGHT, sk->AdvancedOptionsPaneContainer, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    UI_SetOnClick(sk->MapInfoButton, "menu_game_setup_advanced 1");
+    UI_SetOnClick(sk->AdvancedOptionsButton, "menu_game_setup_advanced 0");
+    /* TODO: the lobby carries no game options yet (lobby_config holds speed, slots and map name only), so none of
+     * these can be applied. Show what the game plays (teams unlocked, no observers, default visibility) and keep the
+     * controls disabled until the lobby, the protocol and the game's map flags carry them. */
+    FOR_LOOP(i, sizeof(controls) / sizeof(controls[0])) UI_SetEnabled(controls[i], false);
+    GameSetup_SetTextIfPresent(UI_PopupTitleTextFrame(pane->ObserversMenu), "%s", UI_GetString("NO_OBSERVERS"));
+    GameSetup_SetTextIfPresent(UI_PopupTitleTextFrame(pane->MapVisibilityMenu), "%s", UI_GetString("DEFAULT"));
+}
+
+/* Skirmish.fdf authors MapInfoPanel (its button reads KEY_ADVANCED_OPTIONS) and AdvancedOptionsPanel (KEY_MAP_INFO) on
+ * one rectangle under the map description; the button swaps them in place. The glue pose stays SinglePlayerSkirmish:
+ * both containers share that rectangle, and BattlenetAdvancedOptions Morph belongs to the BattlenetCustom create
+ * family the LAN create screen uses. The LAN lobby has neither panel. */
+static void GameSetup_SwapMapPanels(bool advanced) {
+    bool const show = setup.skirmish && advanced;
+    UI_SetHidden(setup.frames.MapInfoPaneContainer, show);
+    UI_SetHidden(setup.skirmish_frames.MapInfoPanel, !setup.skirmish || show);
+    UI_SetHidden(setup.skirmish_frames.AdvancedOptionsPanel, !show);
+}
+
+void GameSetup_ShowAdvancedOptions(uint32_t show) {
+    if (setup.ready && UI_GetCurrentScreen() == &gameSetupScreen) GameSetup_SwapMapPanels(show != 0);
+}
+
 /* The same screen serves the LAN lobby (slots and chat) and the single-player custom game (map list and slots). */
 static void GameSetup_ApplyLayout(void) {
     bool const skirmish = setup.skirmish;
@@ -999,6 +1028,7 @@ static void GameSetup_ApplyLayout(void) {
     UI_SetHidden(setup.frames.ChatScrollBar, skirmish);
     UI_SetHidden(setup.frames.GameNameLabel, skirmish);
     UI_SetHidden(setup.frames.GameNameValue, skirmish);
+    GameSetup_SwapMapPanels(false); /* each visit opens on the map info, as in retail */
 }
 
 /* The map list selection moved: reload the map, its slots and its info. */
@@ -1036,6 +1066,7 @@ static void GameSetup_BuildFrames(void) {
 
     GameSetup_BuildSlotRows();
     GameSetup_BindMapInfoPane(setup.frames.MapInfoPaneContainer);
+    GameSetup_BindAdvancedOptions();
 
     GameSetup_EnsureChatText();
     GameSetup_UpdateStartButton();
@@ -1077,11 +1108,13 @@ static void GameSetup_Refresh(int msec) {
 }
 
 static void GameSetup_Draw(void) {
+    frameDef_t const *roots[] = { setup.root, setup.skirmish_frames.MapInfoPanel, setup.skirmish_frames.AdvancedOptionsPanel };
+
     if (!setup.ready) {
         return;
     }
-
-    UI_DrawFrame(setup.root);
+    /* Hidden roots are skipped, so the lobby draws GameChatroom alone. */
+    UI_DrawFrames(roots, sizeof(roots) / sizeof(roots[0]));
 }
 
 static void GameSetup_KeyEvent(int key, bool down) {
@@ -1144,7 +1177,7 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t value) {
     }
     setup.configs[slot].type = (gameSetupSlotType_t)value;
     if (setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && !setup.configs[slot].name[0]) {
-        snprintf(setup.configs[slot].name, sizeof(setup.configs[slot].name), "Player");
+        snprintf(setup.configs[slot].name, sizeof(setup.configs[slot].name), "%s", UI_GetString("PLAYER"));
     }
     GameSetup_DrawSlotConfig(slot);
     GameSetup_PublishSlot(slot);
@@ -1209,6 +1242,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
             sizeof(setup.map_name));
     GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     memset(setup.configs, 0, sizeof(setup.configs));
+    setup.local_slot = state->local_slot;
     FOR_LOOP(i, state->slot_count) {
         lobbySlot_t const *slot = &state->slots[i];
 

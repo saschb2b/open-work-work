@@ -225,11 +225,11 @@ static void MapBrowser_ShowRow(void) {
     /* the map's own preview when it is on disk, else the site's picture once the client has it */
     bool const shown = (r->on_disk && UI_FindMapPreviewTexture(r->path, preview, sizeof(preview))) ||
                        (r->preview[0] && snprintf(preview, sizeof(preview), "%s", r->preview) > 0);
-    UI_SetHidden(mb.pane.MinimapImage, !shown);
-    if (shown) UI_SetTexture(mb.pane.MinimapImage, preview, false);
+    UI_ShowMapPreview(mb.pane.MinimapImage, shown ? preview : "");
     snprintf(text, sizeof(text), "%u", r->players);
     MapBrowser_Text(mb.pane.MaxPlayersValue, have ? text : NULL);
     MapBrowser_Text(mb.pane.MapNameValue, r->name);
+    UI_ShowMapInfoAuth(&mb.pane, false); /* a site row carries no signature */
     MapBrowser_Text(mb.pane.SuggestedPlayersValue, r->suggested[0] ? r->suggested : have ? "?" : NULL);
     MapBrowser_Text(mb.pane.MapSizeValue, r->width ? UI_MapSizeName(r->width, r->height) : have ? "?" : NULL);
     MapBrowser_Text(mb.pane.MapTilesetValue, tileset ? tileset : have ? "?" : NULL);

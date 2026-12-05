@@ -184,11 +184,14 @@ for configured games. Columns repeat the FDF container width and row height. Tea
 and synchronized per-player ready highlights are still separate presentation work; no ready state is fabricated.
 
 `FT_MINIMAP` plus `UIFLAG_MINIMAP_PREVIEW` uses frame text as the destination archive reference. The game renderer
-loads `war3mapMap.blp` (or an authored TGA) and `war3map.mmp` directly, before terrain registration. This static path
+loads `war3mapMap.blp` (or an authored TGA) and `war3map.mmp` directly, before terrain registration, and draws the
+image opaque as retail does: its letterbox band is ~1 despite the BLP's `alphaBits` 0 ([map-info preview](../../ui-authoring.md#native-map-info-preview-placement)). This static path
 never samples fog, draws the camera outline or live pings, or registers a clickable gameplay minimap. W3I's
 `hide_minimap_in_preview_screens` flag is respected. MMP v0 consists of two 32-bit header words and 16-byte records
 (type, X, Y, BGRA). Coordinates refer to the full 256-pixel thumbnail, including letterboxing. Types 0/1/2 use the
-stock gold, neutral-building, and Circle of Power textures. Start-marker colors are the authored MMP colors,
+`UI\Minimap\MiniMapIcon\MinimapIconGold.blp`, `MinimapIconNeutralBuilding.blp` and `MinimapIconStartLoc.blp`
+(the white X retail tints with the MMP color; Circle of Power stood in for it before, against retail captures).
+Start-marker colors are the authored MMP colors,
 not lobby-remapped colors or final randomized spawn positions. Missing/corrupt assets are logged. This preview-only
 MMP path is separate from the live automatic contacts documented in [minimap markers](minimap-markers.md). Live Hero,
 Gold Mine, racial-mine, and neutral-building marker paths come from `war3skins.txt` Game Interface fields with

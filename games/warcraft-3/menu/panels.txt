@@ -4,8 +4,11 @@ Warcraft III glue panel animations
 Panel and tab groupings (from glue_panels[] in menu_glue_scene.c)
 ------------------------------------------------------------------
 UI_GotoGluePanel receives one GLUEDEST {panel, tab, page}. Each layer owns its
-current/target state and clock. The right always uses the base Birth/Stand/Death
-family. The left uses the selected tab's enter/rest/leave sequences even during
+current/target state and clock. The right uses the base Birth/Stand/Death
+family except on tabs flagged `right` in glue_panels[]: SinglePlayer tab 1
+(Custom Game) morphs both panels, as retail 1.29.2 does, because the right
+panel's SinglePlayerSkirmish pose is the frame behind the map-info pane. The
+left uses the selected tab's enter/rest/leave sequences even during
 full-screen entry and exit; using base Birth for Options tab 1 skips its motion.
 Page identifies content sharing a pose: Options Gameplay=0, Video=1, Sound=2.
 
