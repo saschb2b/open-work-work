@@ -997,9 +997,10 @@ static void load_preview(cstring_t map) {
     if (preview.mmp) ri.FS_FreeFile(preview.mmp);
     memset(&preview, 0, sizeof(preview));
     strlcpy(preview.map, map, sizeof(preview.map));
-    static cstring_t const images[] = { "war3mapMap.blp", "war3mapMap.tga" };
-    FOR_LOOP(i, sizeof(images) / sizeof(images[0])) {
-        snprintf(path, sizeof(path), "%s\\%s", map, images[i]);
+    /* No archive handle here: an empty member reads as no file (FS_ReadFile gives NULL) and the next name is tried,
+     * as wc3_map_picture does for the game's minimap. */
+    for (cstring_t const *image = WC3_MAP_MINIMAP_IMAGES; *image; image++) {
+        snprintf(path, sizeof(path), "%s\\%s", map, *image);
         if (ri.FS_ReadFile(path, &blob) < 0 || !blob) continue;
         ri.FS_FreeFile(blob); blob = NULL;
         preview.image = R_LoadTexture(path);

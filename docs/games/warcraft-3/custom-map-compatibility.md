@@ -44,8 +44,8 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`) that recreates
-the construct without the map.
+Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), or in the suite
+the test name gives, that recreates the construct without the map.
 
 | Symptom (map) | Cause | Fix | Test |
 | --- | --- | --- | --- |
@@ -56,6 +56,13 @@ the construct without the map.
 | `UnitSetConstructionProgress` not registered (Legion TD Mega 3.44, after its BOM was fixed) | Not registered. | `G_SetConstructionProgress` sets the site's progress as a share of its build time and completes it at 100%. | `construction_progress_follows_the_script` |
 | `unimplemented native: TriggerSyncStart` (Troll and Elves) | Not registered. | No-ops: one authoritative script has nothing to wait for. | `trigger_sync_calls_return_at_once` |
 | `RegionAddRect rejected rectangle: MAX_REGION_SIZE (16) reached` 79x (DotA 6.61c and 6.78c) | Regions held at most 16 rectangles; DotA builds its regions from dozens. | Regions keep a growing list of areas; `RegionClearRect`/`RegionClearCell` append a clearing area, and the last area that covers a point decides. Cells snap to the 32-unit grid. Save version 161. | `regions_take_any_number_of_rectangles_clears_and_cells`, `wc3_save.region_areas_round_trip` |
+| `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
+
+Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
+`not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
+the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
+nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
+[map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
 
 ## Open gaps
 
@@ -79,5 +86,7 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 - **Audio.** MP3 files imported with a `.wav` name and WAV files with unusual channel counts fail to read (Bleach vs
   One Piece).
 - **Gaias Retaliation** reports a terrain-mask RLE parse error.
-- **Loading screens.** `LoadingScreen*.tga` (Pyramid Escape) and the map's `war3mapMap.blp` preview (Uther Party) log
-  `not found`; the lookup path for map-imported loading screens has not been checked against retail.
+- **Text MDL models.** Troll and Elves' `w3i` loading model `war3mapImported\wallpaper-052512x512512x512.blp.mdl` is
+  in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
+  `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
+  loader, and a check whether 1.29.2 reads text MDL at run time.

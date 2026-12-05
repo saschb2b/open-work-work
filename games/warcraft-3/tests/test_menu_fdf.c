@@ -5594,6 +5594,65 @@ TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
     mi = saved;
 }
 
+/* One map archive served as "Maps\Pictures.w3x": a format-18 war3map.w3i with `flags`, a 4-byte war3mapPreview.tga
+ * unless `preview` is -1 (0 makes it empty), and the same for war3mapMap.blp with `minimap`. */
+static void *test_picture_map;
+static int test_picture_map_size;
+static void test_build_picture_map(uint32_t flags, int preview, int minimap) {
+    uint8_t w3i[128] = { 18 }, *p = w3i + 12;
+    cstring_t const path = Test_TempPath("pictures.w3x");
+    handle_t archive = NULL;
+    FILE *file;
+    p += sprintf((char *)p, "%s", "Pictures") + 2;
+    p += 2 + sizeof(mapCameraBounds_t);
+    memcpy(p + sizeof(size2_t), &flags, sizeof(flags));
+    T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+    T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", w3i, sizeof(w3i)));
+    if (preview >= 0) T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapPreview.tga", "TGA!", (uint32_t)preview));
+    if (minimap >= 0) T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapMap.blp", "BLP1", (uint32_t)minimap));
+    T_ASSERT(SFileCloseArchive(archive));
+    file = fopen(path, "rb");
+    T_NOT_NULL(file);
+    fseek(file, 0, SEEK_END);
+    test_picture_map_size = (int)ftell(file);
+    rewind(file);
+    free(test_picture_map);
+    test_picture_map = malloc((size_t)test_picture_map_size);
+    T_EQ(fread(test_picture_map, 1, (size_t)test_picture_map_size, file), (size_t)test_picture_map_size);
+    fclose(file);
+}
+static int test_picture_map_read(cstring_t name, void **buf) {
+    if (strcmp(name, "Maps\\Pictures.w3x")) return test_fs_read_file(name, buf);
+    *buf = malloc((size_t)test_picture_map_size);
+    memcpy(*buf, test_picture_map, (size_t)test_picture_map_size);
+    return test_picture_map_size;
+}
+
+/* Every map-info screen (Custom Game, LAN, map browser) shows the picture UI_FindMapPreviewTexture names. Uther Party
+ * ships a zero-byte war3mapMap.blp: an empty member is no picture, so the next one is taken, and a map whose only
+ * picture is empty has none. A W3I that hides the minimap in preview screens has none either; the map browser used to
+ * show it, as only the Custom Game and LAN screens checked the flag. */
+TEST(menu_fdf, map_preview_skips_empty_pictures_and_honours_the_hide_flag) {
+    static const struct { uint32_t flags; int preview, minimap; cstring_t expect; } cases[] = {
+        { 0, 4, 0, "Maps\\Pictures.w3x\\war3mapPreview.tga" },     /* Uther Party: custom preview, empty minimap */
+        { 0, 0, 4, "Maps\\Pictures.w3x\\war3mapMap.blp" },         /* an empty custom preview gives way */
+        { 0, -1, 4, "Maps\\Pictures.w3x\\war3mapMap.blp" },
+        { 0, -1, 0, "" },                                          /* nothing but an empty minimap */
+        { hide_minimap_in_preview_screens, 4, 4, "" },
+    };
+    menuImport_t saved = mi;
+    PATHSTR preview;
+    test_glue_setup();
+    mi.FS_ReadFile = test_picture_map_read;
+    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
+        test_build_picture_map(cases[i].flags, cases[i].preview, cases[i].minimap);
+        T_EQ(UI_FindMapPreviewTexture("Maps\\Pictures.w3x", preview, sizeof(preview)), cases[i].expect[0] != '\0');
+        T_STREQ(preview, cases[i].expect);
+    }
+    free(test_picture_map); test_picture_map = NULL;
+    mi = saved;
+}
+
 /* Retail steps wrapped FDF text one font height per line (the German description's 0.010 font, 24 px apart at 1440);
  * the renderer's own line box is the TrueType ascent + descent, 1.215 font heights for FRIZQT__. */
 TEST(menu_fdf, wrapped_text_steps_one_font_height_per_line) {
