@@ -169,3 +169,48 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
   `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
   loader, and a check whether 1.29.2 reads text MDL at run time.
+
+## Genre checks
+
+A clean bounded run proves only that a map's script loads. Each genre below lists the maps checked, the steps a
+player goes through from the first minute to a finished game, and each step's status.
+
+### Tower defense
+
+Players build towers along a path or a maze; creeps spawn in waves, walk to an exit and cost a life each when they
+get there. Three styles: maze TD (players wall the creeps' way with towers: Wintermaul), fixed-lane TD (the path is
+fixed and towers line it: GREEN TD, Element TD, Burbenog TD, Green Circle TD) and fighter TD (players buy fighters
+that meet each wave in their lane: Legion TD).
+
+Maps checked, by epicwar map ID: Wintermaul DV 4 (1), Wintermaul Wars XII (72), GREEN TD MegaPro 11.6 (12211),
+Element TD 3.0 (7519), Burbenog TD hybrid 2.27 (164), Green Circle TD Mega 10.5 (179039), Tower Survival 2.0d (58750)
+and Legion TD Mega 3.44 (202849).
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| The host picks a mode or difficulty | dialogs (`DialogDisplay`, `TriggerRegisterDialogButtonEvent`), chat votes, timers | Works: Element TD runs on after a click on "Allow Players To Vote"; Green Circle TD and Tower Survival wait for the host's dialog, as on retail |
+| Each level starts when the last wave is gone, or on a timer | `TriggerRegisterPlayerStateEvent` (food used of the creep player becomes 0), timers | Fixed in #83: no Wintermaul DV 4 level ever started (`player_state_event_fires_when_the_state_becomes_the_limit`). Legion TD, GREEN TD, Burbenog and Element TD start level 1 on a timer |
+| Waves spawn and walk the path | `CreateUnit` in rects, `TriggerRegisterEnterRectSimple`, `IssuePointOrder` move and attack-move chains | Works: creeps reach the exit in Wintermaul DV 4, GREEN TD, Burbenog and Element TD; Legion TD orders every lane |
+| A leak costs a life; the board shows lives and rounds | `SetPlayerState`, multiboards and leaderboards, timed text | Works: Wintermaul's multiboard counts rounds, Burbenog counts 25 lives down, GREEN TD its 60 chances |
+| Losing ends the game for that player | `CustomDefeatBJ`, `DisplayTimedTextFromPlayer` | Works; the announcement ("%s wurde besiegt.", to the loser alone) is fixed in #89 (`text_from_player_shows_everyone_the_players_name`) |
+| Towers attack, splash and slow | map weapon fields (`ua1b`, `ua1c`, `ua1r`, `ua1w msplash`, `ua1z`, `uaen`) on custom buildings | Depends on the compat-linetowerwars fix: every Wintermaul tower sets its weapon in `war3map.w3u`, and map weapon fields are ignored today. Combat, bounty and orbs on these maps are unverified until it lands |
+| The next Legion TD level comes once the lanes are clear | fighters and the King kill the wave | Not reached: no level 2 in 950 s of a run without players' fighters; most likely the same weapons dependency (the King's kills), not confirmed |
+| Unit classes in spawn and attack filters | `IsUnitType` with `ANCIENT`, `GIANT`, `MECHANICAL`, `PEON` (Element TD's spawn setup, Burbenog's attack triggers, Legion TD) | Depends on the compat-footmenfrenzy `IsUnitType` fix |
+| Towers are built on the grid; a blocked maze is handled | builders, `ubld`, pathing textures, build placement | Not run with input. Placement is covered by `wc3_building.*`; what creeps do in a fully blocked Wintermaul maze is unverified |
+| Upgrade a tower; sell it | `uupt` upgrades; sell by training a dummy (`utra nC57`/`ncop`) whose `EVENT_PLAYER_UNIT_TRAIN_FINISH` pays `GetUnitPointValue` (`upoi`) and removes both | The data paths exist (`upoi` is in the metadata table, train-finish events are tested); not run with input |
+| Script walls | `SetTerrainPathable`, `IsTerrainPathable` | Fixed in #84 (Castle Fight; none of these TD maps call them) |
+
+Rerun a bounded check with a hidden-window client. A dialog the host must click is clicked through `com_cmdfile`,
+which runs a file's lines once and deletes it ([diagnostic tools](../../diagnostic-tools.md)): write the line once
+the dialog shows, with the ids `+set wc3_dialog_debug 1` logs. The game command goes as `cmd jassdialog <dialog>
+<button>`; the bare `jassdialog` is unknown on the client.
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set skip_cutscene 1 +set wc3_dialog_debug 1 +set com_cmdfile "$PWD/build/td-cmd" \
+  +map 'Maps/Download/compat/Element TD 3.0.w3x' +com_frame_limit 25000 > build/td.log 2>&1 &
+sleep 15; echo 'cmd jassdialog 65537 65537' > build/td-cmd
+```
+
+The texts a map shows (level names, lives, defeat) are logged with a `WC3_DEBUG_TUTORIAL_FLOW=1` build and
+`+set wc3_quest_debug 1` (`WC3_TUTORIAL_TEXT ... resolved="..."`).
