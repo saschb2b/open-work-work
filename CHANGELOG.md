@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **"All players" holds the players in the game.** Footmen Frenzy no longer gives barracks to empty slots and the
+  neutral players, and Footmen Frenzy 9.0 keeps its hero taverns. Maps that loop over all players now reach the
+  players who joined, and also those who have since left, as in Warcraft III.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in

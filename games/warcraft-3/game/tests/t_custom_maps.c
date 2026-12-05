@@ -681,4 +681,63 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     setup_test_world();
 }
 
+/* Footmen Frenzy 5.4 gives every player of GetPlayersAll() a barracks that spawns footmen, and Footmen Frenzy 9.0
+ * kills, every five seconds, the units of each player of GetPlayersAll() whose slot is not playing. Both rely on
+ * ForceEnumPlayers taking the playable slots that are not empty, as 1.29.2's does (a player who left stays in): here it
+ * took all sixteen, so empty slots and the neutral players got barracks, and FF 9.0 killed the Neutral Passive taverns
+ * where heroes are bought. */
+TEST(wc3_custom_maps, force_enum_players_takes_the_players_in_the_game) {
+    mapPlayer_t slots[5] = {
+        { .used = true, .playerType = kPlayerTypeHuman },
+        { .used = true, .playerType = kPlayerTypeComputer },
+        { .used = true, .playerType = kPlayerTypeNone }, /* an empty lobby slot */
+        { .used = true, .playerType = kPlayerTypeHuman }, /* left below */
+        { .used = true, .playerType = kPlayerTypeNeutral },
+    };
+    gameClient_t *passive = G_GetPlayerClientByNumber(PLAYER_NEUTRAL_PASSIVE);
+    bool ok;
+
+    setup_test_world();
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = slots + i;
+    game.clients[3].jass.left = true;
+    passive->mapplayer = slots + 4;
+    ok = run_test_jass(
+        "globals\n"
+        "    force all = CreateForce()\n"
+        "    integer barracks = 0\n"
+        "endglobals\n"
+        "function CreateBarracks takes nothing returns nothing\n"
+        "    call CreateUnit(GetEnumPlayer(), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "    set barracks = barracks + 1\n"
+        "endfunction\n"
+        "function KillAll takes nothing returns nothing\n"
+        "    call KillUnit(GetEnumUnit())\n"
+        "endfunction\n"
+        "function CheckIfPlayersLeave takes nothing returns nothing\n"
+        "    local group g = CreateGroup()\n"
+        "    if GetPlayerSlotState(GetEnumPlayer()) != PLAYER_SLOT_STATE_PLAYING then\n"
+        "        call GroupEnumUnitsOfPlayer(g, GetEnumPlayer(), null)\n"
+        "        call ForGroup(g, function KillAll)\n"
+        "    endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local unit tavern = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'hfoo', 900.0, 0.0, 0.0)\n"
+        "    call ForceEnumPlayers(all, null)\n"
+        "    call BJassAssert(IsPlayerInForce(Player(0), all), \"the human is in the game\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(1), all), \"the computer is in the game\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(2), all), \"an empty slot is not\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(3), all), \"a player who left is\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(PLAYER_NEUTRAL_PASSIVE), all), \"Neutral Passive is not\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(GetPlayerNeutralAggressive()), all), \"Neutral Hostile is not\")\n"
+        "    call ForForce(all, function CreateBarracks)\n"
+        "    call BJassAssert(barracks == 3, \"a barracks for each player in the game\")\n"
+        "    call ForForce(all, function CheckIfPlayersLeave)\n"
+        "    call BJassAssert(GetWidgetLife(tavern) > 0.0, \"the tavern lives\")\n"
+        "endfunction\n");
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    game.clients[3].jass.left = false;
+    passive->mapplayer = NULL;
+    T_ASSERT(ok);
+}
+
 #endif
