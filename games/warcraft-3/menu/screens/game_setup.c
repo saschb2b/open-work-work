@@ -43,6 +43,11 @@ typedef enum {
     GAME_SETUP_SLOT_CLOSED,
 } gameSetupSlotType_t;
 
+/* GlobalStrings.fdf labels of the name popup's rows, indexed by gameSetupSlotType_t (the row index is the type the
+ * popup's command carries). TODO: retail also offers Computer (Easy) and (Insane); lobbySlot_t has no AI difficulty
+ * and MeleeDifficulty() answers Normal, so Normal is the one computer the lobby can start. */
+static cstring_t const slot_type_keys[] = { "OPEN", "PLAYER", "COMPUTER_NORMAL", "CLOSED" };
+
 typedef struct {
     bool visible;
     uint32_t map_player;
@@ -82,6 +87,7 @@ typedef struct {
     bool chat_line_own[GAME_SETUP_CHAT_LINES];
     uint32_t num_chat_lines;
     bool applying_lobby;
+    uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
     gameSetupSlotRow_t slots[MAX_PLAYERS];
     gameSetupSlotConfig_t configs[MAX_PLAYERS];
 } gameSetupState_t;
@@ -234,12 +240,16 @@ static void GameSetup_UpdateStartButton(void) {
 static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     bool const host = GameSetup_IsHost();
     bool const fixed = GameSetup_FixedPlayerSettings();
+    bool local;
 
-    if (!row || !row->frames.PlayerSlot) {
+    if (!row || !row->frames.PlayerSlot || !row->frames.NameMenu) {
         return;
     }
-    UI_SetEnabled(row->frames.NameMenu, host);
-    UI_SetEnabled(row->frames.RaceMenu, host);
+    /* Retail shows the player's own slot as a plain name field: the disabled backdrop without the arrow. */
+    local = (uint32_t)(row - setup.slots) == setup.local_slot;
+    UI_SetEnabled(row->frames.NameMenu, host && !local);
+    UI_SetHidden(UI_FindChildFrame(row->frames.NameMenu, row->frames.NameMenu->Popup.ArrowFrame), local);
+    UI_SetEnabled(row->frames.RaceMenu, host && !fixed);
     UI_SetEnabled(row->frames.TeamButton, host && !fixed);
     UI_SetEnabled(row->frames.ColorButton, host && !fixed);
 }
@@ -333,32 +343,9 @@ void GameSetup_AddChatMessage(cstring_t text, bool own) {
     GameSetup_SetTextIfPresent(GameSetup_EnsureChatText(), "%s", buffer);
 }
 
-static void GameSetup_FitSlotRow(PlayerSlot_t *row) {
-    if (!row || !row->PlayerSlot) {
-        return;
-    }
-
-    if (row->DownloadValue) {
-        UI_SetHidden(row->DownloadValue, true);
-    }
-    if (row->NameMenu) {
-        UI_SetSize(row->NameMenu, 0.168f, row->NameMenu->Height);
-        UI_SetPoint(row->NameMenu, FRAMEPOINT_LEFT, row->PlayerSlot, FRAMEPOINT_LEFT, 0.0f, 0.0f);
-    }
-    if (row->RaceMenu && row->NameMenu) {
-        UI_SetSize(row->RaceMenu, 0.085f, row->RaceMenu->Height);
-        UI_SetPoint(row->RaceMenu, FRAMEPOINT_LEFT, row->NameMenu, FRAMEPOINT_RIGHT, 0.0f, 0.0f);
-    }
-    if (row->TeamButton && row->RaceMenu) {
-        UI_SetSize(row->TeamButton, 0.085f, row->TeamButton->Height);
-        UI_SetPoint(row->TeamButton, FRAMEPOINT_LEFT, row->RaceMenu, FRAMEPOINT_RIGHT, 0.0f, 0.0f);
-    }
-    if (row->ColorButton && row->TeamButton) {
-        UI_SetSize(row->ColorButton, 0.038f, row->ColorButton->Height);
-        UI_SetPoint(row->ColorButton, FRAMEPOINT_LEFT, row->TeamButton, FRAMEPOINT_RIGHT, 0.0f, 0.0f);
-    }
-}
-
+/* PlayerSlot.fdf lays the row out (DownloadValue, then name, race, team, colour and handicap at their authored
+ * widths); the screen only fills the popups. Their rows are the FDF's own where it has them: the race rows are
+ * RANDOM, HUMAN, ORC, UNDEAD, NIGHT_ELF, the playerRace_t order the row index carries. */
 static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     uint32_t const index = (uint32_t)(slot - setup.slots);
 
@@ -366,7 +353,6 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
         return;
     }
 
-    GameSetup_FitSlotRow(&slot->frames);
     slot->name_text = GameSetup_FindPopupTitleText(slot->frames.NameMenu);
     slot->race_text = GameSetup_FindPopupTitleText(slot->frames.RaceMenu);
 
@@ -374,22 +360,22 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     GameSetup_PositionPopupMenuParts(slot->frames.RaceMenu);
     if (slot->frames.NamePopupMenuMenu) {
         UI_MenuClearItems(slot->frames.NamePopupMenuMenu);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Open", GAME_SETUP_SLOT_OPEN);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Player", GAME_SETUP_SLOT_HUMAN);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Computer", GAME_SETUP_SLOT_COMPUTER);
-        UI_MenuAddItem(slot->frames.NamePopupMenuMenu, "Closed", GAME_SETUP_SLOT_CLOSED);
+        FOR_LOOP(type, sizeof(slot_type_keys) / sizeof(*slot_type_keys))
+            UI_MenuAddItem(slot->frames.NamePopupMenuMenu, UI_GetString(slot_type_keys[type]), (int32_t)type);
         UI_SetOnClick(slot->frames.NamePopupMenuMenu, "menu_game_setup_slot_type %u", (unsigned)index);
         UI_SetHidden(slot->frames.NamePopupMenuMenu, true);
     }
     if (slot->frames.RacePopupMenuMenu) {
-        UI_MenuClearItems(slot->frames.RacePopupMenuMenu);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Random", kPlayerRaceNone);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Human", kPlayerRaceHuman);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Orc", kPlayerRaceOrc);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Undead", kPlayerRaceUndead);
-        UI_MenuAddItem(slot->frames.RacePopupMenuMenu, "Night Elf", kPlayerRaceNightElf);
         UI_SetOnClick(slot->frames.RacePopupMenuMenu, "menu_game_setup_slot_race %u", (unsigned)index);
         UI_SetHidden(slot->frames.RacePopupMenuMenu, true);
+    }
+    if (slot->frames.HandicapPopupMenuMenu && slot->frames.HandicapPopupMenuMenu->Menu.ItemCount) {
+        /* TODO: lobbySlot_t carries no handicap, so every player starts at 100% (GetPlayerHandicap's default).
+         * Show the FDF's first row (PERCENT_100) and offer no others until the lobby can pass a choice on. */
+        GameSetup_SetTextIfPresent(GameSetup_FindPopupTitleText(slot->frames.HandicapMenu), "%s",
+                                   slot->frames.HandicapPopupMenuMenu->Menu.Items[0].text);
+        UI_MenuClearItems(slot->frames.HandicapPopupMenuMenu);
+        UI_SetHidden(slot->frames.HandicapPopupMenuMenu, true);
     }
     UI_SetOnClick(slot->frames.TeamButton, "menu_game_setup_slot_team_next %u", (unsigned)index);
     UI_SetOnClick(slot->frames.ColorButton, "menu_game_setup_slot_color_next %u", (unsigned)index);
@@ -436,30 +422,22 @@ static void GameSetup_ClearSlots(void) {
     }
 }
 
-static cstring_t GameSetup_RaceName(playerRace_t race) {
-    switch (race) {
-        case kPlayerRaceHuman: return "Human";
-        case kPlayerRaceOrc: return "Orc";
-        case kPlayerRaceUndead: return "Undead";
-        case kPlayerRaceNightElf: return "Night Elf";
-        case kPlayerRaceNone:
-        default:
-            return "Random";
+/* The race popup's own FDF row for a race (its rows follow playerRace_t). */
+static cstring_t GameSetup_RaceName(gameSetupSlotRow_t const *row, playerRace_t race) {
+    frameDef_t const *menu = row->frames.RacePopupMenuMenu;
+
+    if (!menu || (uint32_t)race >= menu->Menu.ItemCount) {
+        fprintf(stderr, "GameSetup_RaceName: RacePopupMenuMenu has no row %u\n", (unsigned)race);
+        return "";
     }
+    return menu->Menu.Items[race].text;
 }
 
 static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, cstring_t human_name) {
-    switch (type) {
-        case GAME_SETUP_SLOT_HUMAN:
-            return human_name && human_name[0] ? human_name : "Player";
-        case GAME_SETUP_SLOT_COMPUTER:
-            return "Computer";
-        case GAME_SETUP_SLOT_CLOSED:
-            return "Closed";
-        case GAME_SETUP_SLOT_OPEN:
-        default:
-            return "Open";
+    if (type == GAME_SETUP_SLOT_HUMAN && human_name && human_name[0]) {
+        return human_name;
     }
+    return UI_GetString(slot_type_keys[type <= GAME_SETUP_SLOT_CLOSED ? type : GAME_SETUP_SLOT_OPEN]);
 }
 
 static void GameSetup_AppendText(string_t out, size_t out_size, size_t *used, cstring_t text) {
@@ -630,25 +608,22 @@ static void GameSetup_UseResolvedMapTitle(void) {
     }
 }
 
-static void GameSetup_SlotName(mapPlayer_t const *player, bool first_human, string_t out, uint32_t out_size) {
+/* The local player is named by the profile (the `name` cvar the Single Player profile screen sets); an open slot
+ * keeps the W3I player name; other slots are named after their type, as retail names a computer "Computer (Normal)". */
+static void GameSetup_SlotName(mapPlayer_t const *player, gameSetupSlotType_t type, string_t out, uint32_t out_size) {
     cstring_t name;
 
-    if (!player) {
-        snprintf(out, out_size, "Open");
+    if (type == GAME_SETUP_SLOT_HUMAN) {
+        name = mi.Cvar_String("name", "");
+        snprintf(out, out_size, "%s", name && name[0] ? name : UI_GetString("PLAYER"));
         return;
     }
-    if (player->playerType == kPlayerTypeComputer) {
-        snprintf(out, out_size, "Computer");
-        return;
+    out[0] = '\0';
+    if (type == GAME_SETUP_SLOT_OPEN) {
+        GameSetup_ResolveMapString(player->playerName, out, out_size);
     }
-    if (player->playerType == kPlayerTypeHuman && first_human) {
-        name = mi.Cvar_String("name", "Player");
-        snprintf(out, out_size, "%s", name && name[0] ? name : "Player");
-        return;
-    }
-    GameSetup_ResolveMapString(player->playerName, out, out_size);
     if (!out[0]) {
-        snprintf(out, out_size, "Open");
+        snprintf(out, out_size, "%s", GameSetup_SlotTypeName(type, NULL));
     }
 }
 
@@ -717,11 +692,11 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
         return;
     }
 
-    snprintf(team, sizeof(team), "Team %u", (unsigned)config->team + 1);
+    snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
                                "%s",
                                GameSetup_SlotTypeName(config->type, config->name));
-    GameSetup_SetTextIfPresent(row->race_text, "%s", GameSetup_RaceName(config->race));
+    GameSetup_SetTextIfPresent(row->race_text, "%s", GameSetup_RaceName(row, config->race));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
     if (row->frames.ColorButtonValue) {
         snprintf(color_path, sizeof(color_path),
@@ -745,6 +720,7 @@ static void GameSetup_PopulateSlots(void) {
 
     GameSetup_ClearSlots();
     memset(setup.configs, 0, sizeof(setup.configs));
+    setup.local_slot = MAX_PLAYERS;
     if (!setup.have_map_info) {
         return;
     }
@@ -752,7 +728,7 @@ static void GameSetup_PopulateSlots(void) {
     FOR_LOOP(i, MAX_PLAYERS) {
         mapPlayer_t const *player = &setup.map_info.players[i];
         char name[96];
-        bool is_first_human;
+        gameSetupSlotType_t type;
 
         if (!player->used ||
             player->playerType == kPlayerTypeNone ||
@@ -763,19 +739,23 @@ static void GameSetup_PopulateSlots(void) {
             break;
         }
 
-        is_first_human = player->playerType == kPlayerTypeHuman && first_human;
-        if (is_first_human) {
+        /* The first User slot is this player's own. The others stay Open for LAN players to join; a single-player
+         * game has nobody to join them, so retail fills them with Computer (Normal). */
+        if (player->playerType == kPlayerTypeHuman && first_human) {
+            type = GAME_SETUP_SLOT_HUMAN;
+            setup.local_slot = visible;
             first_human = false;
+        } else {
+            bool const computer = player->playerType == kPlayerTypeComputer || setup.skirmish;
+            type = computer ? GAME_SETUP_SLOT_COMPUTER : GAME_SETUP_SLOT_OPEN;
         }
-
-        GameSetup_SlotName(player, is_first_human, name, sizeof(name));
+        GameSetup_SlotName(player, type, name, sizeof(name));
 
         setup.configs[visible].visible = true;
         setup.configs[visible].map_player = i;
-        setup.configs[visible].type = player->playerType == kPlayerTypeComputer
-            ? GAME_SETUP_SLOT_COMPUTER
-            : is_first_human ? GAME_SETUP_SLOT_HUMAN : GAME_SETUP_SLOT_OPEN;
-        setup.configs[visible].race = player->playerRace;
+        setup.configs[visible].type = type;
+        /* The W3I race binds only under Fixed Player Settings; otherwise each player picks, starting at Random. */
+        setup.configs[visible].race = GameSetup_FixedPlayerSettings() ? player->playerRace : kPlayerRaceNone;
         setup.configs[visible].team = GameSetup_DefaultTeamForSlot(&setup.map_info, i, visible);
         setup.configs[visible].color = i;
         GameSetup_CopyString(setup.configs[visible].name, sizeof(setup.configs[visible].name), name);
@@ -1197,7 +1177,7 @@ void GameSetup_SetSlotType(uint32_t slot, uint32_t value) {
     }
     setup.configs[slot].type = (gameSetupSlotType_t)value;
     if (setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && !setup.configs[slot].name[0]) {
-        snprintf(setup.configs[slot].name, sizeof(setup.configs[slot].name), "Player");
+        snprintf(setup.configs[slot].name, sizeof(setup.configs[slot].name), "%s", UI_GetString("PLAYER"));
     }
     GameSetup_DrawSlotConfig(slot);
     GameSetup_PublishSlot(slot);
@@ -1262,6 +1242,7 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
             sizeof(setup.map_name));
     GameSetup_SetTextIfPresent(setup.game_name, "%s", setup.map_name[0] ? setup.map_name : "Local Game");
     memset(setup.configs, 0, sizeof(setup.configs));
+    setup.local_slot = state->local_slot;
     FOR_LOOP(i, state->slot_count) {
         lobbySlot_t const *slot = &state->slots[i];
 

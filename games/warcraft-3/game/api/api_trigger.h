@@ -85,6 +85,7 @@ uint32_t ResetTrigger(jass_t *j) {
 }
 uint32_t EnableTrigger(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return 0;
     if (QuestPeonStageDebugEnabled() && QuestPeonStageTrigger(whichTrigger)) {
         jassContext_t const *ctx = jass_getcontext(j);
         cstring_t caller = ctx ? jass_functionname(ctx->func) : NULL;
@@ -113,6 +114,7 @@ uint32_t EnableTrigger(jass_t *j) {
 }
 uint32_t DisableTrigger(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return 0;
     if (QuestPeonStageDebugEnabled() && QuestPeonStageTrigger(whichTrigger)) {
         jassContext_t const *ctx = jass_getcontext(j);
         cstring_t caller = ctx ? jass_functionname(ctx->func) : NULL;
@@ -141,6 +143,7 @@ uint32_t DisableTrigger(jass_t *j) {
 }
 uint32_t IsTriggerEnabled(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return jass_pushboolean(j, 0);
     bool enabled = !whichTrigger->disabled;
     if (QuestPeonStageDebugEnabled() && TutorialFlowDebugTrigger(whichTrigger)) {
         char chain[256];
@@ -497,6 +500,7 @@ uint32_t TriggerRegisterUnitInRange(jass_t *j) {
 }
 uint32_t TriggerAddCondition(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return jass_pushnullhandle(j, "triggercondition");
     gTriggerCondition_t *condition = gi.MemAlloc(sizeof(gTriggerCondition_t));
     condition->expr = jass_checkhandle(j, 2, "boolexpr");
     ADD_TO_LIST(condition, whichTrigger->conditions);
@@ -526,11 +530,13 @@ uint32_t TriggerAddCondition(jass_t *j) {
 uint32_t TriggerRemoveCondition(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     gTriggerCondition_t *whichCondition = jass_checkhandle(j, 2, "triggercondition");
+    if (!whichTrigger || !whichCondition) return 0;
     REMOVE_FROM_LIST(gTriggerCondition_t, whichCondition, whichTrigger->conditions, gi.MemFree);
     return 0;
 }
 uint32_t TriggerClearConditions(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
+    if (!whichTrigger) return 0;
     DELETE_LIST(gTriggerCondition_t, whichTrigger->conditions, gi.MemFree);
     return 0;
 }
@@ -565,12 +571,15 @@ uint32_t TriggerAddAction(jass_t *j) {
 uint32_t TriggerRemoveAction(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
     gTriggerAction_t *whichAction = jass_checkhandle(j, 2, "triggeraction");
+    if (!whichTrigger || !whichAction) return 0;
     REMOVE_FROM_LIST(gTriggerAction_t, whichAction, whichTrigger->actions, gi.MemFree);
     return 0;
 }
 uint32_t TriggerClearActions(jass_t *j) {
     trigger_t *whichTrigger = jass_checkhandle(j, 1, "trigger");
-    gTriggerAction_t *actions = whichTrigger->actions;
+    gTriggerAction_t *actions;
+    if (!whichTrigger) return 0;
+    actions = whichTrigger->actions;
     whichTrigger->actions = NULL;
     DELETE_LIST(gTriggerAction_t, actions, gi.MemFree);
     return 0;

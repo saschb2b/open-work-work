@@ -33,6 +33,9 @@ void W3Map_Decode(w3MapDoc_t *doc);
 bool W3Map_EncodeFile(w3MapFile_t const *file, uint8_t **out, uint32_t *size, char *err, size_t errsz);
 /* Whether a decoded file encodes back to exactly the bytes it was read from; a mismatch goes into its note. */
 bool W3Map_RoundTrips(w3MapFile_t *file);
+/* Whether a decoded file now encodes to other bytes than it holds: an edit changed it. A raw file never has; one that
+ * does not encode has (the save then reports it). */
+bool W3Map_Changed(w3MapFile_t const *file);
 /* Write the map as a new archive at path: its prefix, every file encoded, and a fresh (listfile). */
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz);
 w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name);

@@ -1363,6 +1363,9 @@ static void UI_FixCopiedFrameMenuItems(frameDef_t *frame, frameDef_t const *sour
     frame->Menu.Items = UI_FdfAlloc((long)(sizeof(uiMenuItem_t) * UI_MAX_MENU_ITEMS));
     if (frame->Menu.Items) {
         memcpy(frame->Menu.Items, source->Menu.Items, sizeof(uiMenuItem_t) * source->Menu.ItemCount);
+        /* The callers zero the count with the aliased pointer; without restoring it a clone or an INHERITS copy
+         * kept the rows but showed none (PlayerSlot's RacePopupMenuMenu lost RANDOM ... NIGHT_ELF). */
+        frame->Menu.ItemCount = source->Menu.ItemCount;
     } else {
         frame->Menu.ItemCount = 0;
     }
@@ -1717,17 +1720,22 @@ FDF_MAKE_PARSERCALL(EditSetFocus) {
 
 FDF_MAKE_PARSERCALL(MenuItem) {
     cstring_t text = parse_segment2(parser);
-    cstring_t value = parse_segment2(parser);
+    cstring_t value;
     UINAME key = { 0 };
     int32_t item_value = 0;
 
-    if (!frame || !text || !value) {
+    if (!frame || !text) {
         return;
     }
+    /* parse_segment2 returns one static buffer: read the key out of it before the value replaces it. Reading both
+     * first named every FDF MenuItem row after its value (PlayerSlot's race and handicap rows all read "-2"). */
     if (*text == '"') {
         sscanf(text, UINAME_FMT, key);
     } else {
         snprintf(key, sizeof(key), "%s", text);
+    }
+    if (!(value = parse_segment2(parser))) {
+        return;
     }
     item_value = atoi(value);
     UI_MenuAddItem(frame, UI_GetString(key), item_value);

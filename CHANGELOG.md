@@ -9,6 +9,14 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Only Blizzard's own maps carry the Blizzard seal.** The seal next to a map's name now checks the map's signature
   against Blizzard's key, as Warcraft III 1.29.2 does, so a changed, renamed or forged copy of a Blizzard map shows
   no seal.
+- **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
+  mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
+  `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
+  Saves from earlier versions don't load.
+- **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
+  the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
+  slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
+  come from the game's own strings, so they follow its language.
 - **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
   for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
   (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
@@ -85,6 +93,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   place, move or delete a rock or another doodad that casts a shadow, the editor bakes the shadows on the ground
   again, the way World Editor 1.29.2 does, from the cliffs' and doodads' own models and the sun in your Warcraft III
   files. A map you only open and save keeps its shadows exactly, and Undo puts the old ones back.
+- **The map editor saves a changed map with a new minimap.** When you change the terrain or move, place or delete
+  doodads and units, saving draws the map's preview again the way World Editor 1.29.2 does: the ground, cliffs,
+  water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
+  neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
+  A map you only open and save keeps its old preview exactly.
 
 ## 0.2.0 (2026-12-02)
 
