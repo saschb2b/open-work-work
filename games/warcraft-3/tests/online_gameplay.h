@@ -52,7 +52,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
         SV_StartLobby("Maps/Transport.w3m");
         SV_LobbySetConfig(2, 2, room);
         for (uint32_t i = 0; i < 2; i++) {
-            lobbySlot_t slot = { .visible = true, .type = i ? LOBBY_SLOT_OPEN : LOBBY_SLOT_HUMAN,
+            lobbySlot_t slot = { .visible = true, .handicap = 100, .type = i ? LOBBY_SLOT_OPEN : LOBBY_SLOT_HUMAN,
                 .map_player = i, .race = 1, .team = 0, .color = i };
             SV_LobbySetSlot(i, &slot);
         }

@@ -458,6 +458,13 @@ The Warcraft III host UI opens explicitly when the operator runs `lobby_start`. 
 `lobby_prepare` to publish its map without requesting another screen transition. Lobby packets can open the
 setup screen for a joining guest. While leaving that screen, packets cannot replace the pending destination.
 
+A slot is published as `lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <difficulty>
+<handicap> <name>`. `difficulty` is the game's AI level (Warcraft III's `aidifficulty`: 0 Easy, 1 Normal, 2
+Insane) and `handicap` the percent of hit points the player's units get; `SV_LobbySetSlot` refuses a handicap outside
+1..100. `svc_lobby_setup` carries both as one byte each after `color` (protocol 31), and `SV_ApplyLobbySettings`
+copies them into the map player, where the game reads them at spawn (`G_InitMapPlayerSlot`); a player no slot names
+keeps 0, which the game reads as its defaults (100%, Normal).
+
 Single-player Start uses `lobby_start_local` before publishing slot settings and issuing `map`. This starts
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
 the server UDP socket. Ordinary LAN starts still reuse same-map lobbies and carry connected clients into the map.
@@ -471,8 +478,8 @@ Path('/tmp/lan-check.cfg').write_text(
     'wait\n' * 10 +
     'lobby_start "Maps/(2)PlunderIsle.w3m"\n'
     'lobby_config 2 2 PlunderIsle\n'
-    'lobby_slot 0 1 0 1 1 0 0 Host\n'
-    'lobby_slot 1 1 1 0 1 1 1 Open\n' +
+    'lobby_slot 0 1 0 1 1 0 0 1 100 Host\n'
+    'lobby_slot 1 1 1 0 1 1 1 1 100 Open\n' +
     'wait\n' * 600 + 'map "Maps/(2)PlunderIsle.w3m"\n')
 PYLAN
 build/bin/openwarcraft3 -data 'data/Warcraft III' -roc +set vid_hidden 1 +com_maxfps 30 +com_frame_limit 1500 +exec /tmp/lan-check.cfg

@@ -11,10 +11,12 @@
  * game state the in-engine wc3_* tests share. `make test-wc3-map-launch` runs
  * each launch in its own process.
  */
+#include "client/client.h"
 #include "server/server.h"
 #include "shared/test.h"
 
 bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai);
+bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
 
@@ -27,24 +29,54 @@ static void expect_launched_player(uint32_t number, uint32_t controller, bool me
     T_EQ(actual_ai, melee_ai);
 }
 
-TEST(process_map_launch, lobby_slots_reach_main_and_only_computer_starts_ai) {
-    static lobbySlotType_t const types[] = {
-        LOBBY_SLOT_HUMAN, LOBBY_SLOT_COMPUTER, LOBBY_SLOT_CLOSED, LOBBY_SLOT_OPEN,
-    };
-    cstring_t map = "Maps/Launch-lobby.w3m";
+static void expect_launched_slot(uint32_t number, float handicap, uint32_t difficulty) {
+    float actual_handicap = 0.0f;
+    uint32_t actual_difficulty = ~0u;
 
-    /* A single-player custom game goes through the local lobby. */
+    T_ASSERT(G_TestLaunchedPlayerSlot(number, &actual_handicap, &actual_difficulty));
+    T_FEQ(actual_handicap, handicap, 0.0001f);
+    T_EQ(actual_difficulty, difficulty);
+}
+
+static lobbyState_t launch_lobby_echo;
+static void capture_lobby_echo(lobbyState_t const *state) { launch_lobby_echo = *state; }
+
+TEST(process_map_launch, lobby_slots_reach_main_and_only_computer_starts_ai) {
+    cstring_t map = "Maps/Launch-lobby.w3m";
+    static client_t host; /* a netchan holds whole message buffers: off the stack */
+    struct client_static old_cls = cls;
+    void (*old_update)(lobbyState_t const *) = menu.UpdateLobbySetup;
+
+    /* A single-player custom game goes through the local lobby; these are the lines Custom Game's Start publishes
+     * after picking Computer (Insane) and 70% for the second slot (menu_fdf.custom_game_slot_difficulty_and_handicap). */
     T_ASSERT(SV_StartLocalLobby(map));
     T_EQ(sv.state, ss_lobby);
-    SV_LobbySetConfig(2, 4, "Launch");
-    for (uint32_t i = 0; i < 4; i++) {
-        lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .map_player = i,
-                             .type = types[i], .race = kPlayerRaceHuman, .team = 0, .color = i };
-        SV_LobbySetSlot(i, &slot);
-    }
+    Cmd_ExecuteString("lobby_config 2 4 Launch");
+    Cmd_ExecuteString("lobby_slot 0 1 0 1 1 0 0 1 100 \"Host\"");
+    Cmd_ExecuteString("lobby_slot 1 1 1 2 1 0 1 2 70 \"Computer (Insane)\"");
+    Cmd_ExecuteString("lobby_slot 2 1 2 3 1 0 2 1 100 \"Closed\"");
+    Cmd_ExecuteString("lobby_slot 3 1 3 0 1 0 3 1 100 \"Open\"");
     /* The dedicated host is the occupied Human slot; Open stays unoccupied. */
     T_ASSERT(svs.lobby.slots[0].occupied);
     T_ASSERT(!svs.lobby.slots[3].occupied);
+
+    /* What a LAN guest's setup screen receives: svc_lobby_setup through the client's own parser. */
+    host.state = cs_connected;
+    host.lobby_slot = 0;
+    SZ_Init(&host.netchan.message, host.netchan.message_buf, MAX_MSGLEN);
+    SV_LobbyWriteSetup(&host);
+    cls.state = ca_connected;
+    cls.netchan.remote_address.type = NA_LOOPBACK; /* the map is local: no transfer */
+    menu.UpdateLobbySetup = capture_lobby_echo;
+    CL_ParseServerMessage(&host.netchan.message);
+    menu.UpdateLobbySetup = old_update;
+    cls = old_cls;
+    T_EQ(launch_lobby_echo.slot_count, 4);
+    T_EQ(launch_lobby_echo.slots[1].type, LOBBY_SLOT_COMPUTER);
+    T_EQ(launch_lobby_echo.slots[1].difficulty, 2);
+    T_EQ(launch_lobby_echo.slots[1].handicap, 70);
+    T_EQ(launch_lobby_echo.slots[0].difficulty, 1);
+    T_EQ(launch_lobby_echo.slots[0].handicap, 100);
 
     SV_Map(map);
 
@@ -54,6 +86,9 @@ TEST(process_map_launch, lobby_slots_reach_main_and_only_computer_starts_ai) {
     expect_launched_player(2, LAUNCH_NONE, false);
     expect_launched_player(3, LAUNCH_NONE, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
+    expect_launched_slot(0, 1.0f, 1);
+    expect_launched_slot(1, 0.7f, 2); /* AI_DIFFICULTY_INSANE */
+    expect_launched_slot(4, 1.0f, 1); /* no slot: the defaults */
 }
 
 TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
@@ -64,6 +99,7 @@ TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
 
     T_EQ(sv.state, ss_game);
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_slot(i, 1.0f, 1); /* no lobby: 100% and Normal */
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
