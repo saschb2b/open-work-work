@@ -184,7 +184,8 @@ for configured games. Columns repeat the FDF container width and row height. Tea
 and synchronized per-player ready highlights are still separate presentation work; no ready state is fabricated.
 
 `FT_MINIMAP` plus `UIFLAG_MINIMAP_PREVIEW` uses frame text as the destination archive reference. The game renderer
-loads `war3mapMap.blp` (or an authored TGA) and `war3map.mmp` directly, before terrain registration. This static path
+loads `war3mapMap.blp` (or an authored TGA) and `war3map.mmp` directly, before terrain registration, and draws the
+image opaque as retail does: its letterbox band is ~1 despite the BLP's `alphaBits` 0 ([map-info preview](../../ui-authoring.md#native-map-info-preview-placement)). This static path
 never samples fog, draws the camera outline or live pings, or registers a clickable gameplay minimap. W3I's
 `hide_minimap_in_preview_screens` flag is respected. MMP v0 consists of two 32-bit header words and 16-byte records
 (type, X, Y, BGRA). Coordinates refer to the full 256-pixel thumbnail, including letterboxing. Types 0/1/2 use the
