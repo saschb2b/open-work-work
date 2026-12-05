@@ -27,6 +27,19 @@ static void multiboard_set_width_cell(struct gmultiboardcell_s *cell, void *ud) 
     cell->width = *(float *)ud;
 }
 
+static void multiboard_set_value_cell(struct gmultiboardcell_s *cell, void *ud) {
+    strlcpy(cell->value, ud, sizeof(cell->value));
+}
+
+static void multiboard_set_value_color_cell(struct gmultiboardcell_s *cell, void *ud) {
+    cell->value_color = *(color32_t *)ud;
+    cell->value_color_set = true;
+}
+
+static void multiboard_set_icon_cell(struct gmultiboardcell_s *cell, void *ud) {
+    strlcpy(cell->icon, ud, sizeof(cell->icon));
+}
+
 uint32_t CreateMultiboard(jass_t *j) {
     multiboard_t *board = G_AllocMultiboard();
     if (!board) {
@@ -214,6 +227,33 @@ uint32_t MultiboardSetItemsWidth(jass_t *j) {
     multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
     float width = jass_checknumber(j, 2);
     multiboard_each_cell(board, multiboard_set_width_cell, &width);
+    G_MarkMultiboardDirty(board);
+    return 0;
+}
+
+/* The whole-board forms of MultiboardSetItemValue, ...ValueColor and ...Icon: every cell takes the same value
+ * (UltiFootsSE .66b starts its kill board with MultiboardSetItemsValue(m, "0")). */
+uint32_t MultiboardSetItemsValue(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    cstring_t value = jass_checkstring(j, 2);
+    multiboard_each_cell(board, multiboard_set_value_cell, (void *)G_LevelString(value ? value : ""));
+    G_MarkMultiboardDirty(board);
+    return 0;
+}
+
+uint32_t MultiboardSetItemsValueColor(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    color32_t color = multiboard_color(jass_checkinteger(j, 2), jass_checkinteger(j, 3), jass_checkinteger(j, 4),
+                                       jass_checkinteger(j, 5));
+    multiboard_each_cell(board, multiboard_set_value_color_cell, &color);
+    G_MarkMultiboardDirty(board);
+    return 0;
+}
+
+uint32_t MultiboardSetItemsIcon(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    cstring_t icon = jass_checkstring(j, 2);
+    multiboard_each_cell(board, multiboard_set_icon_cell, (void *)G_LevelString(icon ? icon : ""));
     G_MarkMultiboardDirty(board);
     return 0;
 }
