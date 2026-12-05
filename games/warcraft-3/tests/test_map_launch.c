@@ -14,8 +14,11 @@
 #include "client/client.h"
 #include "server/server.h"
 #include "shared/test.h"
+#include "common/mapinfo.h"
 
 bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai);
+bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
+bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
@@ -142,4 +145,52 @@ TEST(process_map_launch, regions_map_plays_like_the_direct_launch) {
     T_EQ(sv.state, ss_game);
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
+/* A footman and a gold mine as World Editor places them (wc3fixturegen.py placed): player 0's and Neutral Passive's
+ * (27 in the map's 1.29 numbering), the mine with 12500 gold. The map's script creates no units, so the launch spawns
+ * them from war3mapUnits.doo (wc3_load_units_from_map_data 1, which a World Editor map, whose script creates its
+ * units, does without). */
+static void expect_placed(cstring_t map, uint32_t footman, uint32_t gold) {
+    uint32_t owner = ~0u, resources = ~0u;
+
+    Cvar_Set("wc3_load_units_from_map_data", "1");
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    T_ASSERT(G_TestPlacedUnit(MAKEFOURCC('h', 'f', 'o', 'o'), &owner, &resources));
+    T_EQ(owner, footman);
+    T_ASSERT(G_TestPlacedUnit(MAKEFOURCC('n', 'g', 'o', 'l'), &owner, &resources));
+    T_EQ(owner, PLAYER_NEUTRAL_PASSIVE);
+    T_EQ(resources, gold);
+}
+
+TEST(process_map_launch, placed_units_spawn_with_their_owner_and_gold) {
+    expect_placed("Maps/Launch-placed.w3m", 0, 12500);
+}
+
+/* Launch-units is Launch-placed with the footman given to player 1 and the mine 7777 gold as the editor's Unit
+ * Properties dialog writes them (maptool -units -set -save at fixture time, docs/editor.md#object-properties). */
+TEST(process_map_launch, units_changed_in_their_properties_play_with_the_change) {
+    expect_placed("Maps/Launch-units.w3m", 1, 7777);
+}
+
+/* Launch-script is Launch-direct with a timer trigger typed into its war3map.j, checked and saved as the map editor
+ * saves it (maptool -script -save at fixture time; test_editor_script.c types the same and saves the same bytes,
+ * docs/editor.md#script). The edited script still runs main() as before, and its trigger fires in the game: half a
+ * second in, player 1 has the trigger's 3217 gold, which nothing else gives. */
+TEST(process_map_launch, script_edited_map_runs_its_trigger) {
+    uint32_t gold = 0;
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map("Maps/Launch-script.w3m");
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+    T_ASSERT(G_TestLaunchedGold(0, &gold));
+    T_NE(gold, 3217);
+    for (uint32_t i = 0; i < 10; i++) SV_Frame(FRAMETIME);
+    T_ASSERT(G_TestLaunchedGold(0, &gold));
+    T_EQ(gold, 3217);
 }

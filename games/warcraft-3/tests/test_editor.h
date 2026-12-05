@@ -6,7 +6,9 @@
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
  * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
  * test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their models,
- * test_editor_props.c the Map Properties dialog, test_editor_regions.c the Region and Camera palettes.
+ * test_editor_props.c the Map Properties dialog, test_editor_regions.c the Region and Camera palettes,
+ * test_editor_objprops.c the properties dialogs of placed objects, test_editor_script.c the script window, its check
+ * and ScriptErrorDialog.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -106,6 +108,7 @@ bool TE_Grey(cstring_t text);
 void TE_Move(float x, float y);
 void TE_Press(float x, float y, uint8_t button, uint8_t clicks);
 void TE_Down(float x, float y);
+void TE_DoubleClick(float x, float y);
 void TE_Up(void);
 bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);

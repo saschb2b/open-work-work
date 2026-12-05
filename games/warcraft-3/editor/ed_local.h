@@ -13,6 +13,7 @@
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
  *   ed_props.c   the Map Properties dialog: war3map.w3i's fields, war3map.wts texts, one edit (ed_props_data.c)
+ *   ed_script.c  the Trigger Editor's window on war3map.j, the check before a save and ScriptErrorDialog
  *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
  *   ed_region.c  the Region and Camera (ed_camera.c) palettes: drawing, moving, editing, their dialogs (ed_region.h)
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
@@ -27,6 +28,7 @@
 #include "games/warcraft-3/common/w3_shadow.h"
 #include "ed_nuklear.h"
 #include "ed_tileset.h"
+#include "ed_script.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
 #define ED_MAX_MAPS 4096     // maps the Open dialog lists; common.c's FS_ListMaps stops at the same MAX_FS_MAPS
@@ -88,7 +90,9 @@ typedef enum {
     S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_PALETTE_UNITS, S_UNDO_ADD_UNIT,
     S_MENU_SCENARIO, S_MAPPROPS, S_MENU_MAPDESCRIPTION, S_MENU_MAPOPTIONS, S_MENU_MAPSIZE, S_MENU_LOADSCREEN,
     S_MENU_PROLOGUE, S_MENU_CAMERAS, S_PALETTE_REGIONS, S_PALETTE_CAMERAS, S_UNDO_ADD_REGION, S_UNDO_DELETE_REGION,
-    S_UNDO_MODIFY_REGION, S_UNDO_ADD_CAMERA, S_UNDO_DELETE_CAMERA, S_UNDO_MODIFY_CAMERA, S_COUNT
+    S_UNDO_MODIFY_REGION, S_UNDO_ADD_CAMERA, S_UNDO_DELETE_CAMERA, S_UNDO_MODIFY_CAMERA, S_MENU_EDITPROPS,
+    S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_MENU_MODULE, S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE,
+    S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -157,11 +161,12 @@ typedef struct {
 /* An ARRAY of records seen as bytes: the layout of ARRAY(type, name) for any type. */
 typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
-/* The edits, as the Edit menu names them. CMD_MODIFY swaps a record of the list with the one it holds (a region's or
- * camera's properties, or a drag of one). From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
- * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
+/* The edits, as the Edit menu names them. CMD_MODIFY swaps a record of the list with the one it holds (a properties
+ * dialog's OK, or a region's or camera's drag), CMD_SCRIPT is a run of typing in war3map.j (rec.script). From
+ * CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush stroke, Modify Tileset (which also holds the
+ * tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
     CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
@@ -198,9 +203,9 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; from CMD_TERRAIN on; CMD_PROPS: Map Properties' files (ed_props.h) */
+    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties (ed_props.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
-            struct edProps *props; } rec;
+            struct edProps *props; edScriptCmd_t script; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
 
@@ -246,7 +251,7 @@ typedef struct {
 
 typedef enum {
     DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_REGION, DLG_CAMERA, DLG_COLOR, DLG_RENAME,
-    DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS
+    DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_OBJPROPS, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
