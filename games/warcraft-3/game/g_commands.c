@@ -2294,6 +2294,28 @@ CLIENTCOMMAND(Quests) {
     UI_ShowQuests(clent);
 }
 
+/* Lists the living units, or those of one rawcode, one line each, so a scripted run (com_cmdfile) can find a unit's
+ * number for `select` and `smart`. Read-only, but it reveals units in the fog, so it is a cheat. */
+CLIENTCOMMAND(Units) {
+    uint32_t code = 0, count = 0;
+    if (!G_CheatsEnabled()) {
+        G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
+        return;
+    }
+    if (argc > 2 || (argc == 2 && !G_ReadRawcode(argv[1], &code))) {
+        G_CheatPrintf(clent, "WC3: usage: units [rawcode]");
+        return;
+    }
+    FILTER_EDICTS(ent, ent->inuse && ent->unit_state && !M_IsDead(ent) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
+                  (!code || ent->class_id == code)) {
+        G_CheatPrintf(clent, "UNIT %u %.4s player=%u x=%.0f y=%.0f hp=%.0f/%.0f", (unsigned)ent->s.number,
+                      (char const *)&ent->class_id, (unsigned)ent->s.player, ent->s.origin2.x, ent->s.origin2.y,
+                      ent->health.value, ent->health.max_value);
+        count++;
+    }
+    G_CheatPrintf(clent, "UNITS %u", (unsigned)count);
+}
+
 CLIENTCOMMAND(Log) {
     UI_ShowLog(clent);
 }
@@ -3511,6 +3533,7 @@ clientCommand_t clientCommands[] = {
     { "objc", CMD_Objc },
     { "cinematic", CMD_Cinematic },
     { "jass", CMD_Jass },
+    { "units", CMD_Units },
     { "log", CMD_Log },
     { "hidegameresult", CMD_HideGameResult },
     { "music_finished", CMD_MusicFinished },
