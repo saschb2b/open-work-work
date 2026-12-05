@@ -9,6 +9,7 @@
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 void setup_test_world(void);
+void reset_entities(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
@@ -679,6 +680,195 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     ent->client = NULL;
     game.clients[0].connected = false;
     setup_test_world();
+}
+
+/* Footmen Frenzy marks its barracks `townhall` in the map's unit data and sends every new footman to the rally point
+ * of a town hall of its owner; Castle Fight, DotA and Legion TD filter units by sapper, ancient and giant. IsUnitType
+ * answered a live unit's state (hero, dead, flying...) but false for every classification word, so the footmen never
+ * moved. UnitRemoveType takes a word away from one unit and UnitAddType gives it back. */
+TEST(wc3_custom_maps, is_unit_type_reads_the_unit_classification) {
+    uint32_t const base_id = MAKEFOURCC('h','f','o','o');
+    int32_t building = 1;
+    unitModification_t hall_mods[] = {
+        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
+        { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
+    };
+    unitModification_t giant_mods[] = {
+        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Giant,Sapper" },
+    };
+    unitData_t custom[] = {
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = hall_mods },
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 1, .modifications = giant_mods },
+    };
+    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
+    mapInfo_t const *saved = level.mapinfo;
+    bool ok;
+
+    setup_test_world();
+    level.mapinfo = &mapinfo;
+    G_SetMapUnitOverrides(&mapinfo);
+    ok = run_test_jass(
+        "globals\n"
+        "    unit spawned = null\n"
+        "endglobals\n"
+        "function IsHall takes nothing returns boolean\n"
+        "    return IsUnitType(GetFilterUnit(), UNIT_TYPE_TOWNHALL)\n"
+        "endfunction\n"
+        "function SendToRally takes nothing returns nothing\n"
+        "    if GetUnitRallyUnit(GetEnumUnit()) != GetEnumUnit() then\n"
+        "        call IssuePointOrderLoc(spawned, \"attack\", GetUnitRallyPoint(GetEnumUnit()))\n"
+        "    endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local unit hall = CreateUnit(Player(0), 'h001', 0.0, 0.0, 0.0)\n"
+        "    local unit giant = CreateUnit(Player(0), 'h002', 600.0, 0.0, 0.0)\n"
+        "    local group halls = CreateGroup()\n"
+        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_TOWNHALL), \"the hall is a town hall\")\n"
+        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_MECHANICAL), \"the hall is mechanical\")\n"
+        "    call BJassAssert(not IsUnitType(hall, UNIT_TYPE_GIANT), \"the hall is no giant\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"h002 is a giant\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"h002 is a sapper\")\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_TOWNHALL), \"h002 is no town hall\")\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_ANCIENT), \"h002 is no ancient\")\n"
+        "    call UnitRemoveType(giant, UNIT_TYPE_SAPPER)\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_SAPPER), \"a removed word is gone\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"the other words stay\")\n"
+        "    call UnitAddType(giant, UNIT_TYPE_SAPPER)\n"
+        "    call UnitAddType(giant, UNIT_TYPE_ANCIENT)\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"an added word is back\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_ANCIENT), \"a new word is added\")\n"
+        "    call GroupEnumUnitsOfPlayer(halls, Player(0), Condition(function IsHall))\n"
+        "    call BJassAssert(FirstOfGroup(halls) == hall, \"the hall is found\")\n"
+        "    call GroupRemoveUnit(halls, hall)\n"
+        "    call BJassAssert(FirstOfGroup(halls) == null, \"nothing else is a town hall\")\n"
+        "    call GroupAddUnit(halls, hall)\n"
+        "    call IssuePointOrder(hall, \"setrally\", 1500.0, 0.0)\n"
+        "    set spawned = CreateUnit(Player(0), 'hfoo', 0.0, 300.0, 0.0)\n"
+        "    call ForGroup(halls, function SendToRally)\n"
+        "    call BJassAssert(GetUnitCurrentOrder(spawned) == OrderId(\"attack\"), \"the footman attacks the rally\")\n"
+        "endfunction\n");
+    G_SetMapUnitOverrides(NULL);
+    level.mapinfo = saved;
+    T_ASSERT(ok);
+}
+
+/* A word UnitRemoveType took away stays away after a load (save version 166). */
+TEST(wc3_save, removed_unit_classification_round_trips) {
+    PATHSTR filename;
+    edict_t *unit;
+    UnitBalance_t balance;
+    uint32_t number;
+
+    strlcpy(filename, Test_TempPath("wc3-unit-classification-save.bin"), sizeof(filename));
+    setup_test_world();
+    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    balance = *unit->data.UnitBalance;
+    balance.type = "Peon,Sapper";
+    unit->data.UnitBalance = &balance;
+    unit->script_unit_types = 1u << 19; /* UNIT_TYPE_ANCIENT added */
+    unit->script_unit_types_removed = 1u << 17; /* UNIT_TYPE_SAPPER removed */
+    number = unit->s.number;
+    T_ASSERT(WriteGame(filename));
+    unit->script_unit_types = unit->script_unit_types_removed = 0;
+    T_ASSERT(ReadGame(filename));
+    unit = globals.edicts + number;
+    T_EQ(unit->script_unit_types, 1u << 19);
+    T_EQ(unit->script_unit_types_removed, 1u << 17);
+}
+
+/* Line Tower Wars 7 builds its towers from the Farm (weapsOn 0) and gives them an attack in object data; its creeps
+ * are Footmen with uaen 0. The weapons table took no map edits: the towers never fired and the creeps hit the maze.
+ * The Farm here has no attack and the Footman one, so the test passes only when the map's edits apply. */
+static void weapon_override_units(edict_t **tower, edict_t **creep, edict_t **enemy) {
+    *tower = *creep = *enemy = NULL;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','0','0','3')) *tower = ent;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','0','0','4')) *creep = ent;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','f','o','o')) *enemy = ent;
+}
+
+TEST(wc3_custom_maps, map_weapon_edits_give_and_take_attacks) {
+    static char const weapons[] =
+        "ID;PWXL;N;EBB;Y3;X9\n"
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
+        "C;Y1;X5;K\"weapTp1\"\nC;Y1;X6;K\"dmgplus1\"\nC;Y1;X7;K\"rangeN1\"\nC;Y1;X8;K\"cool1\"\nC;Y1;X9;K\"acquire\"\n"
+        "C;Y2;X1;K\"hhou\"\nC;Y2;X2;K0\nC;Y2;X3;K\"_\"\nC;Y2;X4;K\"normal\"\nC;Y2;X5;K\"_\"\n"
+        "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K1\nC;Y3;X3;K\"ground,structure,debris,item,ward\"\nC;Y3;X4;K\"normal\"\n"
+        "C;Y3;X5;K\"normal\"\nC;Y3;X6;K11\nC;Y3;X7;K90\nC;Y3;X8;K1.35\nC;Y3;X9;K500\nE\n";
+    static char const data[] =
+        "ID;PWXL;N;EBB;Y3;X3\n"
+        "C;Y1;X1;K\"unitID\"\nC;Y1;X2;K\"targType\"\nC;Y1;X3;K\"movetp\"\n"
+        "C;Y2;X1;K\"hhou\"\nC;Y2;X2;K\"structure\"\nC;Y2;X3;K\"_\"\n"
+        "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K\"ground\"\nC;Y3;X3;K\"foot\"\nE\n";
+    int32_t const on = 1, off = 0, damage = 23, range = 600;
+    float const cooldown = 0.9f, acquire = 700.0f;
+    unitModification_t tower_mods[] = {
+        { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = (void *)&on },
+        { .modID = MAKEFOURCC('u','a','1','g'), .type = mod_string, .data = "ground,air" },
+        { .modID = MAKEFOURCC('u','a','1','t'), .type = mod_string, .data = "pierce" },
+        { .modID = MAKEFOURCC('u','a','1','w'), .type = mod_string, .data = "instant" },
+        { .modID = MAKEFOURCC('u','a','1','b'), .type = mod_int, .data = (void *)&damage },
+        { .modID = MAKEFOURCC('u','a','1','r'), .type = mod_int, .data = (void *)&range },
+        { .modID = MAKEFOURCC('u','a','1','c'), .type = mod_real, .data = (void *)&cooldown },
+        { .modID = MAKEFOURCC('u','a','c','q'), .type = mod_real, .data = (void *)&acquire },
+    };
+    unitModification_t creep_mods[] = { { .modID = MAKEFOURCC('u','a','e','n'), .type = mod_int, .data = (void *)&off } };
+    unitData_t custom[] = {
+        { .originalUnitID = MAKEFOURCC('h','h','o','u'), .newUnitID = MAKEFOURCC('h','0','0','3'), .numbeOfModifications = 8, .modifications = tower_mods },
+        { .originalUnitID = MAKEFOURCC('h','f','o','o'), .newUnitID = MAKEFOURCC('h','0','0','4'), .numbeOfModifications = 1, .modifications = creep_mods },
+    };
+    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
+    mapInfo_t const *saved = level.mapinfo;
+    slkTestData_t *rows = parse_slk_string(weapons), *data_rows = parse_slk_string(data), *old_rows, *old_data;
+    cstring_t filename = Test_TempPath("wc3-map-weapons-save-test.bin");
+    edict_t *tower, *creep, *enemy;
+    bool ok;
+
+    reset_entities(); setup_test_world();
+    old_rows = G_SetSLKRows("UnitWeapons", rows);
+    old_data = G_SetSLKRows("UnitData", data_rows);
+    level.mapinfo = &mapinfo;
+    G_SetMapUnitOverrides(&mapinfo);
+    ok = run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    call CreateUnit(Player(0), 'h003', 0.0, 0.0, 270.0)\n"
+        "    call CreateUnit(Player(0), 'h004', 0.0, 400.0, 270.0)\n"
+        "    call CreateUnit(Player(1), 'hfoo', 300.0, 0.0, 270.0)\n"
+        "endfunction\n");
+    weapon_override_units(&tower, &creep, &enemy);
+    T_ASSERT(ok);
+    T_ASSERT(tower && creep && enemy);
+    if (tower && creep && enemy) {
+        T_EQ(tower->data.UnitWeapons->attacksEnabled, 1);
+        T_EQ(tower->unit_state->attack1.targetsAllowed, WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR);
+        T_EQ(tower->unit_state->attack1.type, ATK_PIERCE);
+        T_EQ(tower->unit_state->attack1.damageBase, 23);
+        T_FEQ(tower->unit_state->attack1.range, 600.0f, 0.001f);
+        T_FEQ(tower->unit_state->attack1.cooldown, 0.9f, 0.001f);
+        T_ASSERT(S_AttackCanTarget(tower, enemy));
+        T_ASSERT(G_FindNearestEnemy(tower, 700.0f) == enemy);
+        T_EQ(creep->data.UnitWeapons->attacksEnabled, 0);
+        T_ASSERT(!S_AttackCanTarget(creep, enemy));
+        T_ASSERT(!S_UnitAttackSlotEnabled(creep, 0));
+        T_ASSERT(S_AttackCanTarget(enemy, creep));
+        /* The edits live in the map, not the save: loading binds the units to the same rows again. */
+        T_ASSERT(WriteGame(filename));
+        T_ASSERT(ReadGame(filename));
+        weapon_override_units(&tower, &creep, &enemy);
+        T_ASSERT(tower && creep && enemy);
+        if (tower && creep && enemy) {
+            T_EQ(tower->unit_state->attack1.damageBase, 23);
+            T_ASSERT(S_AttackCanTarget(tower, enemy));
+            T_ASSERT(!S_AttackCanTarget(creep, enemy));
+        }
+        remove(filename);
+    }
+    G_SetMapUnitOverrides(NULL);
+    level.mapinfo = saved;
+    G_SetSLKRows("UnitWeapons", old_rows);
+    G_SetSLKRows("UnitData", old_data);
+    free_slk_rows(data_rows);
+    free_slk_rows(rows);
+    reset_entities(); setup_test_world();
 }
 
 #endif

@@ -5,8 +5,9 @@
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
  * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them; -models counts what the
- * placements' models resolve to; -newmap (maptool_newmap.inc) compares a map with the one New Map makes, or writes
- * one. */
+ * placements' models resolve to; -script (maptool_script.inc) checks war3map.j as World Editor does before it saves,
+ * and can put another script in the map; -newmap (maptool_newmap.inc) compares a map with the one New Map makes, or
+ * writes one. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -17,6 +18,7 @@
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
+#include "games/warcraft-3/jass/jass_api.h"
 #include "games/warcraft-3/common/w3_models.c"
 #include "games/warcraft-3/common/w3_newmap.c"
 #include <ctype.h>
@@ -100,6 +102,8 @@ static void usage(void) {
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
+        "                  [-save <out.w3m>] [-v]\n"
         "  maptool -newmap <file.w3m> [-mpq <archive.mpq>] [-v]\n"
         "  maptool -newmap -data <War3.mpq> [-data <War3Local.mpq>]... -save <out.w3m|out.w3x>\n"
         "\n"
@@ -144,6 +148,10 @@ static void usage(void) {
         "locations, the random units and buildings, and the ids no table lists (InvalidObject); -v names\n"
         "each missing model and unlisted id; it counts the types (id and variation) the editor loads a model for.\n"
         "It exits 0 unless the map or a table is unread.\n"
+        "-script checks the map's war3map.j, or the file -j names in its place, as World Editor 1.29.2 checks a\n"
+        "script before it saves, against Scripts\\common.j and Blizzard.j (the map's own, else the -data archives'),\n"
+        "and lists each error with its line and World Editor's name for it (WESTRING_SCRIPTERR_<name>). -save writes\n"
+        "the map with that script only when it has no error. It exits 0 only when the script has no error.\n"
         "\n"
         "-newmap builds the map World Editor 1.29.2's New Map makes at the map's size, tileset, tile lists and camera\n"
         "margins and compares the terrain's centre, its map edge vertex by vertex, the playable area and the camera\n"
@@ -162,6 +170,7 @@ static void usage(void) {
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
         "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -script \"Maps/(4)LostTemple.w3m\" -data War3.mpq -j edited.j -save LostTemple-edited.w3m\n"
         "  maptool -newmap \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -v\n"
         "  maptool -newmap -data War3.mpq -data War3x.mpq -data War3xLocal.mpq -save New.w3x\n");
 }
@@ -289,6 +298,8 @@ static int MapTool_DataRead(cstring_t name, void **buf) {
 static void MapTool_DataRelease(void *buf) { free(buf); }
 
 #include "tools/maptool_minimap.inc"
+
+#include "tools/maptool_script.inc"
 
 /* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
  * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
@@ -846,8 +857,9 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
+    char const *script = NULL;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
-    bool minimap = false, props = false, models = false, verbose = false, newmap = false;
+    bool minimap = false, props = false, models = false, check = false, verbose = false, newmap = false;
     mapToolProps_t p = { 0 };
 
     for (int i = 1; i < argc; i++) {
@@ -865,6 +877,14 @@ int main(int argc, char **argv) {
             shadows = true;
         } else if (!strcmp(argv[i], "-minimap")) {
             minimap = true;
+        } else if (!strcmp(argv[i], "-script")) {
+            check = true;
+        } else if (!strcmp(argv[i], "-j")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            script = argv[i];
         } else if (!strcmp(argv[i], "-models")) {
             models = true;
         } else if (!strcmp(argv[i], "-newmap")) {
@@ -922,7 +942,8 @@ int main(int argc, char **argv) {
     if (newmap && mapPath) return MapTool_NewMapCompare(mpq, mapPath, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
     bool const making = newmap && !mapPath && save;
-    if ((((pathing || tileset || doodads || units || shadows || minimap || models) && mapPath) || making) && num_data) {
+    if ((((pathing || tileset || doodads || units || shadows || minimap || models || check) && mapPath) || making) &&
+        num_data) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -930,7 +951,9 @@ int main(int argc, char **argv) {
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
+        jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
         int const status = making ? MapTool_NewMapSave(save) :
+                           check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
                            units ? MapTool_Units(mpq, mapPath, verbose) :
@@ -941,7 +964,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || newmap) {
+        models || check || newmap) {
         usage();
         return 1;
     }

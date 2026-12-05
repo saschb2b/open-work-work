@@ -16,6 +16,7 @@
 #include "shared/test.h"
 
 bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai);
+bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
@@ -128,6 +129,26 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     T_EQ(sv.state, ss_game);
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
+/* Launch-script is Launch-direct with a timer trigger typed into its war3map.j, checked and saved as the map editor
+ * saves it (maptool -script -save at fixture time; test_editor_script.c types the same and saves the same bytes,
+ * docs/editor.md#script). The edited script still runs main() as before, and its trigger fires in the game: half a
+ * second in, player 1 has the trigger's 3217 gold, which nothing else gives. */
+TEST(process_map_launch, script_edited_map_runs_its_trigger) {
+    uint32_t gold = 0;
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map("Maps/Launch-script.w3m");
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+    T_ASSERT(G_TestLaunchedGold(0, &gold));
+    T_NE(gold, 3217);
+    for (uint32_t i = 0; i < 10; i++) SV_Frame(FRAMETIME);
+    T_ASSERT(G_TestLaunchedGold(0, &gold));
+    T_EQ(gold, 3217);
 }
 
 /* Launch-newmap is the map the editor's File > New Map makes from the editor's fixture data (maptool -newmap -save

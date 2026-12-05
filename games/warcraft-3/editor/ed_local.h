@@ -13,6 +13,7 @@
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
  *   ed_props.c   the Map Properties dialog: war3map.w3i's fields, war3map.wts texts, one edit (ed_props_data.c)
+ *   ed_script.c  the Trigger Editor's window on war3map.j, the check before a save and ScriptErrorDialog
  *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
@@ -26,6 +27,7 @@
 #include "games/warcraft-3/common/w3_shadow.h"
 #include "ed_nuklear.h"
 #include "ed_tileset.h"
+#include "ed_script.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
 #define ED_MAX_MAPS 4096     // maps the Open dialog lists; common.c's FS_ListMaps stops at the same MAX_FS_MAPS
@@ -86,7 +88,8 @@ typedef enum {
     S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
     S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_PALETTE_UNITS, S_UNDO_ADD_UNIT,
     S_MENU_SCENARIO, S_MAPPROPS, S_MENU_MAPDESCRIPTION, S_MENU_MAPOPTIONS, S_MENU_MAPSIZE, S_MENU_LOADSCREEN,
-    S_MENU_PROLOGUE, S_COUNT
+    S_MENU_PROLOGUE, S_MENU_MODULE, S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER,
+    S_ERROR_TESTABORTED, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -161,12 +164,10 @@ typedef struct {
 /* An ARRAY of records seen as bytes: the layout of ARRAY(type, name) for any type. */
 typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
-/* The edits, as the Edit menu names them. From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
- * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
-typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_PROPS, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS,
-    CMD_COUNT
-} edCmdKind_t;
+/* The edits, as the Edit menu names them: CMD_SCRIPT a run of typing in war3map.j (rec.script); from CMD_TERRAIN on
+ * each holds war3map.w3e vertices (rec.terrain): a stroke, Modify Tileset (and lists), Replace Tiles, Cliff Type. */
+typedef enum { CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_PROPS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
+               CMD_REPLACE_CLIFFS, CMD_COUNT } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
 typedef struct {
@@ -201,8 +202,8 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE and CMD_PLACE; from CMD_TERRAIN on; CMD_PROPS: Map Properties' files (ed_props.h) */
-    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; struct edProps *props; } rec;
+    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; struct edProps *props;
+            edScriptCmd_t script; } rec; /* by kind; CMD_PROPS: Map Properties' files (ed_props.h) */
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
 
@@ -247,9 +248,8 @@ typedef struct {
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
-typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP,
-    DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS /* Ed_TilesetFrame's, last */
-} edDialog_t;
+typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_TILESET, DLG_REPLACE_TILES,
+               DLG_REPLACE_CLIFFS, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI } edDialog_t; /* Ed_UIFrame picks by range */
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
 /* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */

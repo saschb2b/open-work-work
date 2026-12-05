@@ -393,6 +393,8 @@ void TE_Begin(teStep_t step) {
             snprintf(mpq, sizeof(mpq), "build/editor-data/%s.mpq", editor_data[i]);
             T_NOT_NULL(FS_AddArchive(mpq));
         }
+        /* the editor's own strings (UI\OpenWorkWorkEditStrings.txt), where FS_Init finds them beside the binary */
+        T_ASSERT(FS_AddDataDirectory("build/share/warcraft-3"));
         started = true;
     }
     re = (refExport_t){ .GetWindowSize = TE_GetWindowSize, .BeginFrame = TE_BeginFrame, .EndFrame = TE_EndFrame,
