@@ -189,6 +189,14 @@ Camera state is client-visible runtime state rather than mutable map metadata: `
 publishes `EVENT_PLAYER_VICTORY` / `EVENT_PLAYER_DEFEAT` for the two corresponding results. Repeated removal is
 idempotent. `TIE` and `NEUTRAL` record the result and slot transition without inventing victory/defeat events.
 
+`DisplayTimedTextFromPlayer(toPlayer, x, y, duration, message)` announces a result to the others: `CustomDefeatBJ`
+and `CustomVictoryBJ` pass `PLAYER_DEFEATED` / `PLAYER_VICTORIOUS` in multiplayer, `MeleeDefeatDialogBJ` and
+`GameOverDialogBJ` pass `PLAYER_LEFT_GAME`. `toPlayer` names the sender ([jassdoc](https://lep.duckdns.org/jassbot/doc/DisplayTimedTextFromPlayer)
+calls it `fromPlayer`): every player is shown the text, or only the machine of a `GetLocalPlayer` branch, with
+`GetPlayerName(toPlayer)`, uncoloured, for the first `%s`. A later `%s` or another formatter prints garbage on retail
+and stays as written here; a text without `%s` is shown unchanged. The message may be a map `TRIGSTR_` in any language.
+Test: `wc3_custom_maps.text_from_player_shows_everyone_the_players_name`.
+
 The native FDF `GameResultDialog` remains a temporary compatibility fallback while the generic ScriptDialog native
 family is incomplete. Result presentation is queued by `RemovePlayer` and normally flushed after JASS result events;
 if the player is in `CLIENT_UI_CINEMATIC`, the fallback normally waits until cinematic UI returns to gameplay. Stock
