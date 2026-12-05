@@ -162,7 +162,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
     g_edicts[0].client = &game.clients[0];
     g_edicts[1].client = &game.clients[1];
     game.clients[0].connected = true;
-    currentplayer = test_player(1);
+    test_player(1);
+    /* The units are created in the shared context: a global written in one player's context is that player's alone. */
+    currentplayer = NULL;
     T_ASSERT(run_test_jass(
         "type unit extends handle\n"
         "globals\n"
@@ -172,7 +174,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
         "function main takes nothing returns nothing\n"
         "  set first = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
         "  set second = CreateUnit(Player(0), 'hpea', 32.0, 0.0, 0.0)\n"
-        "  call SelectUnit(first, true)\n"
+        "  if GetLocalPlayer() == Player(1) then\n"
+        "    call SelectUnit(first, true)\n"
+        "  endif\n"
         "endfunction\n"
         "function select_for_player0 takes nothing returns nothing\n"
         "  call SelectUnit(first, true)\n"

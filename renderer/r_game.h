@@ -41,6 +41,9 @@ bool R_UpdateMapFile(cstring_t name, void const *data, uint32_t size);
 /* Optional archive layer between map imports and base data for the loaded map. Returns the path that
  * resolves `asset` inside that layer, or false when the layer does not contain it. */
 bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size);
+/* True when the game's data spells "no asset" with this name (Warcraft III: "none.mdx", ".mdx"). A model the server
+ * registered under such a name that no archive holds is an empty model, not a missing file to report. */
+bool R_GameNamesNoAsset(cstring_t asset);
 void R_SetupEnvironmentLighting(void);
 void R_ConformGroundSurfaces(viewDef_t *viewdef);
 void R_DrawWorld(void);
