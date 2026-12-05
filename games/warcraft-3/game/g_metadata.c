@@ -2500,6 +2500,35 @@ bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, c
     return false;
 }
 
+/* The classification word a UNIT_TYPE_* (common.j) names in a unit type's `type` list; NULL for the types a unit's
+ * state or data columns decide instead (hero, dead, flying, stunned...). IsUnitType and IsUnitIdType read it. */
+cstring_t G_UnitTypeWord(uint32_t type) {
+    static struct { uint32_t type; cstring_t word; } const words[] = {
+        { 9, "giant" },
+        { 10, "summoned" },
+        { 14, "undead" },
+        { 15, "mechanical" },
+        { 16, "peon" },
+        { 17, "sapper" },
+        { 18, "townhall" },
+        { 19, "ancient" },
+        { 20, "tauren" },
+    };
+    FOR_LOOP(i, sizeof(words) / sizeof(*words)) if (words[i].type == type) return words[i].word;
+    return NULL;
+}
+
+/* Whether a live unit carries a classification word: UnitAddType and UnitRemoveType change it for that unit, and
+ * otherwise its own rows answer. The player AI's towns and every IsUnitType filter on town halls, workers, sappers,
+ * ancients and giants depend on it (a map may make any unit a town hall, as Footmen Frenzy does its barracks). */
+bool G_UnitHasClassification(edict_t const *unit, uint32_t type) {
+    cstring_t const word = G_UnitTypeWord(type);
+    if (!unit || type >= 32) return false;
+    if (unit->script_unit_types & (1u << type)) return true;
+    if (unit->script_unit_types_removed & (1u << type)) return false;
+    return word && G_UnitRowsHaveClassification(unit->data.UnitBalance, unit->data.UnitData, word);
+}
+
 /* Cast timings moved from UnitData (ROC) to UnitWeapons (TFT). */
 float G_UnitCastBackSwing(uint32_t id) {
     UnitWeapons_t const *w = G_UnitWeapons(id);
