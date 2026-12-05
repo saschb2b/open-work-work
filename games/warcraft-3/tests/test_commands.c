@@ -553,14 +553,15 @@ static void expect_probe_file(cstring_t name, cstring_t expected) {
     FS_FreeFile(data);
 }
 
+/* A data folder of its own: FS_AddDataDirectory mounts every .mpq below it (CONTRIBUTING.md, Where tests write). */
 TEST(commands, roc_reads_localized_fonts_with_patch_precedence) {
     setup_command_tests();
-    write_probe_archive(Test_TempPath("War3.mpq"), "Fonts\\ProbeFont.ttf", "BASEFONT", NULL, "BASETEXT");
-    write_probe_archive(Test_TempPath("War3x.mpq"), "Fonts\\TftOnly.ttf", "TFTFONT", NULL, "TFTTEXT");
-    write_probe_archive(Test_TempPath("wAr3XLoCaL.MPQ"), "Fonts\\ProbeFont.ttf", "LOCALFONT",
-                        "Fonts\\Localized.ttf", "LOCALTEXT");
-    write_probe_archive(Test_TempPath("War3Patch.mpq"), "Fonts\\ProbeFont.ttf", "PATCHFONT", NULL, "PATCHTEXT");
-    T_ASSERT(FS_AddDataDirectory(Test_TempPath(".")));
+    T_EQ(Test_FreshDir(Test_TempPath("roc-fonts")), 0);
+    write_probe_archive(Test_TempPath("roc-fonts/War3.mpq"), "Fonts\\ProbeFont.ttf", "BASEFONT", NULL, "BASETEXT");
+    write_probe_archive(Test_TempPath("roc-fonts/War3x.mpq"), "Fonts\\TftOnly.ttf", "TFTFONT", NULL, "TFTTEXT");
+    write_probe_archive(Test_TempPath("roc-fonts/wAr3XLoCaL.MPQ"), "Fonts\\ProbeFont.ttf", "LOCALFONT", "Fonts\\Localized.ttf", "LOCALTEXT");
+    write_probe_archive(Test_TempPath("roc-fonts/War3Patch.mpq"), "Fonts\\ProbeFont.ttf", "PATCHFONT", NULL, "PATCHTEXT");
+    T_ASSERT(FS_AddDataDirectory(Test_TempPath("roc-fonts")));
 
     Cvar_Set("fs_expansion_archive_prefix", "War3x");
     Cvar_Set("fs_expansion", "0");

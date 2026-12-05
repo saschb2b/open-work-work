@@ -152,16 +152,19 @@ uint32_t GetAiPlayer(jass_t *j) {
     return jass_pushinteger(j, player ? (int32_t)PLAYER_NUM(player) : -1);
 }
 
+/* The AI's own player's lobby level. common.ai counts MELEE_NEWBIE/NORMAL/INSANE = 1/2/3, one above the aidifficulty
+ * handle values 0/1/2 that GetAIDifficulty answers. */
 uint32_t MeleeDifficulty(jass_t *j) {
-    /* common.ai uses MELEE_NEWBIE/NORMAL/INSANE = 1/2/3, distinct from aidifficulty handles = 0/1/2. */
-    return jass_pushinteger(j, 2); /* Lobby slots currently expose WC3's normal AI difficulty only. */
+    player_t *player = jass_getcontext(j)->playerState;
+    return jass_pushinteger(j, player ? (int32_t)PLAYER_CLIENT(player)->jass.ai_difficulty + 1
+                                      : WC3_AI_DIFFICULTY_NORMAL + 1);
 }
 
+/* The lobby slot's AI level; independent of the map's game difficulty. */
 uint32_t GetAIDifficulty(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
     uint32_t *difficulty = jass_newhandle(j, sizeof(*difficulty), "aidifficulty");
-    /* The lobby does not expose per-player AI difficulty; do not conflate it with map difficulty. */
-    *difficulty = player ? 1 : 0;
+    *difficulty = player ? PLAYER_CLIENT(player)->jass.ai_difficulty : WC3_AI_DIFFICULTY_NEWBIE;
     return 1;
 }
 

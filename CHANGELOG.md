@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
+  lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
+  1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
+  points. LAN games need this version on every machine.
 - **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
   files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
   hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
