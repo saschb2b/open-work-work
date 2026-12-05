@@ -6,6 +6,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The title screen's sea reaches the bottom of the screen.** On The Frozen Throne's main menu a strip of the waves
+  left the bottom edge uncovered at some resolutions, such as 2560x1440. Menu backgrounds, campaign backdrops and
+  unit portraits now frame their cameras as Warcraft III 1.29.2 does.
+- **Custom Game's map information sits on its panel.** The right panel now turns to the map frame as in 1.29.2, and
+  the map's name, preview, players, size, tileset and description line up inside it; the description wraps instead
+  of running off the panel.
 - **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on
   (the Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's
   shadow began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs.

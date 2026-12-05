@@ -2801,27 +2801,31 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
     M_SetActive(true);
     M_Refresh(M_Time() + 1000);  /* let Birth finish */
 
-    /* Switch to tab 1 (SinglePlayerSkirmish) while IDLE. */
+    /* Switch to tab 1 (SinglePlayerSkirmish) while IDLE. Retail 1.29.2 morphs both panels: the right one draws the
+     * Custom Game map-info frame behind MapInfoPane (issue #42). */
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = 1 }, NULL, NULL);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
-    /* Left plays SinglePlayerSkirmish Morph, right stays at SinglePlayer Stand. */
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Morph@0.0000");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Morph@0.0000");
 
     /* Advance past Morph duration (1000 ms). */
     M_Refresh(M_Time() + 1000);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
 
-    /* Switch back to tab 0. */
+    /* Switch back to tab 0: both play SinglePlayerSkirmish Morph Alternate (667 ms), then the base Stand. */
     UI_GotoGluePanel((glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER }, NULL, NULL);
     captured_sprite_calls = 0;
     UI_DrawGlueScene();
-    /* Left plays SinglePlayerSkirmish Morph Alternate (667 ms), right stays at Stand. */
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Morph Alternate@0.0000");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Morph Alternate@0.0000");
+    M_Refresh(M_Time() + 1000);
+    captured_sprite_calls = 0;
+    UI_DrawGlueScene();
+    T_STREQ(captured_sprite_anim[0], "SinglePlayer Stand");
     T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
 
     UI_ResetGlueSceneModels();
@@ -3526,7 +3530,7 @@ static void test_glue_sequence_exists(cstring_t anim) {
     int size = test_fs_read_file("UI\\Glues\\SpriteLayers\\TopLeftPanel.mdx", &data);
     char name[80];
     bool found = false;
-    snprintf(name, sizeof(name), "%s", anim);
+    snprintf(name, sizeof(name), "%.79s", anim); /* name[80]: SEQS names are 80 bytes */
     char *ratio = strchr(name, '@');
     if (ratio) *ratio = 0;
     T_ASSERT(size >= 12);
@@ -5127,29 +5131,52 @@ TEST(menu_fdf, lan_create_list_remembers_folder_and_map) {
     mi = saved;
 }
 
-/* Native preview placement must fit the entire authored border above the compact metadata rows. */
+/* Native preview placement must fit the entire authored border above the compact metadata rows. The full pane
+ * follows retail 1.29.2's Custom Game capture (issue #42): authored preview, rows spanning both pane edges. */
 TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     menuImport_t saved = mi;
     test_glue_setup();
     T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
     frameDef_t *source = UI_FindFrame("MapInfoPane");
     T_NOT_NULL(source);
-    float heights[] = { 0.223125f, 0.36f };
-    FOR_LOOP(i, 2) {
-        frameDef_t *root = UI_CloneFrameTree(source, NULL);
-        UI_SetSize(root, 0.271875f, heights[i]);
-        UI_LayoutMapInfoPane(root);
-        frameDef_t *preview = UI_FindChildFrame(root, "MinimapImage");
-        frameDef_t *border = UI_FindChildFrame(root, "MinimapImageBackdrop");
-        frameDef_t *label = UI_FindChildFrame(root, "SuggestedPlayersLabel");
-        float bottom = -preview->Points.y[FPP_MIN].offset + (preview->Height + border->Height) * 0.5f;
-        T_ASSERT(bottom <= -label->Points.y[FPP_MIN].offset);
-        T_FEQ(preview->Width / preview->Height, 1.0f, 0.0001f);
-        float width = preview->Width;
-        UI_LayoutMapInfoPane(root);
-        T_FEQ(preview->Width, width, 0.0001f);
-        if (i == 1) T_FEQ(preview->Width, UI_FindChildFrame(source, "MinimapImage")->Width, 0.0001f);
-    }
+    float const authored = UI_FindChildFrame(source, "MinimapImage")->Width;
+    frameDef_t *root = UI_CloneFrameTree(source, NULL);
+    frameDef_t *preview = UI_FindChildFrame(root, "MinimapImage");
+    frameDef_t *border = UI_FindChildFrame(root, "MinimapImageBackdrop");
+    frameDef_t *label = UI_FindChildFrame(root, "SuggestedPlayersLabel");
+    frameDef_t *value = UI_FindChildFrame(root, "SuggestedPlayersValue");
+    frameDef_t *desc = UI_FindChildFrame(root, "MapDescValue");
+    frameDef_t *name = UI_FindChildFrame(root, "MapNameValue");
+    /* Game Setup lays the pane out at the lobby's compact height first, then at the custom-game height. */
+    UI_SetSize(root, 0.234375f, 0.223125f);
+    UI_LayoutMapInfoPane(root);
+    float bottom = -preview->Points.y[FPP_MIN].offset + (preview->Height + border->Height) * 0.5f;
+    T_ASSERT(bottom <= -label->Points.y[FPP_MIN].offset);
+    T_FEQ(preview->Width / preview->Height, 1.0f, 0.0001f);
+    float const compact = preview->Width;
+    UI_LayoutMapInfoPane(root);
+    T_FEQ(preview->Width, compact, 0.0001f);
+    T_ASSERT(compact < authored);
+    T_ASSERT(desc->hidden);
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_LayoutMapInfoPane(root);
+    T_FEQ(preview->Width, authored, 0.0001f);
+    T_FEQ(-preview->Points.y[FPP_MIN].offset, 0.03125f, 0.0001f);
+    T_FEQ(-label->Points.y[FPP_MIN].offset, 0.176f, 0.0001f);
+    /* Labels and values reach both pane edges; the description fills the pane below its label. */
+    T_ASSERT(label->Points.x[FPP_MIN].used && label->Points.x[FPP_MAX].used);
+    T_ASSERT(label->Points.x[FPP_MIN].relativeTo == root && label->Points.x[FPP_MAX].relativeTo == root);
+    T_FEQ(label->Points.x[FPP_MIN].offset + label->Points.x[FPP_MAX].offset, 0.0f, 0.0001f);
+    T_ASSERT(value->Points.x[FPP_MAX].used && value->Points.x[FPP_MAX].relativeTo == label);
+    T_ASSERT(!desc->hidden);
+    /* Menu text wraps at an explicit width only: an anchored right edge left the description one clipped line. */
+    T_FEQ(desc->Width, 0.234375f, 0.0001f);
+    T_ASSERT(desc->Points.x[FPP_MIN].relativeTo == root && desc->Points.y[FPP_MAX].relativeTo == root);
+    T_FEQ(desc->Points.x[FPP_MIN].offset, 0.0f, 0.0001f);
+    /* The name is centred on the pane, sized to its text, with the player icon hanging off its left. */
+    T_ASSERT(name->Points.x[FPP_MID].used && name->Points.x[FPP_MID].relativeTo == root);
+    T_FEQ(name->Width, 0.0f, 0.0001f);
+    T_ASSERT(UI_FindChildFrame(root, "MaxPlayersIcon")->Points.x[FPP_MAX].relativeTo == name);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
@@ -5232,11 +5259,11 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
     test_glue_tick(0);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     Cmd_ExecuteString("menu_game_setup_map \"Maps\\Transport.w3m\"");
     test_glue_tick(0);
     T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
-    T_STREQ(captured_sprite_anim[1], "SinglePlayer Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
     chat_api.LobbyChat("Delayed multiplayer chat in solo setup", false);
     T_ASSERT(strstr(chat->Text, "Delayed multiplayer chat in solo setup") == NULL);
     /* Select real popup rows: a visible title change alone must not conceal a rejected command. */
