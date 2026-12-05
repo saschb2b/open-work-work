@@ -1452,8 +1452,10 @@ the module's commands turn world units into those pixels and print the state. Ea
 (`editor: ...`); one that cannot run logs `editor: error: ...`, queues nothing and does not wait.
 
 ```bash
-mkdir -p /tmp/oww-editor
-build/bin/openwarcraft3 -data "D:/Warcraft III (Legacy)" -tft -editor 'Maps\FrozenThrone\(4)TwistedMeadows.w3x' \
+# a copy of the install's map in the user's maps (~/.local/share/warcraft-3/Maps on Linux): never edit the install's
+mkdir -p /tmp/oww-editor "$APPDATA/warcraft-3/Maps/Scripted"
+cp "D:/Warcraft III (Legacy)/Maps/FrozenThrone/(4)TwistedMeadows.w3x" "$APPDATA/warcraft-3/Maps/Scripted/Meadows.w3x"
+build/bin/openwarcraft3 -data "D:/Warcraft III (Legacy)" -tft -editor 'Maps\Scripted\Meadows.w3x' \
   +set vid_hidden 1 +set com_cmdfile /tmp/oww-editor/cmd +com_frame_limit 6000 2> /tmp/oww-editor/log
 printf 'ed_state\n' > /tmp/oww-editor/cmd.tmp && mv /tmp/oww-editor/cmd.tmp /tmp/oww-editor/cmd
 ```
@@ -1497,8 +1499,9 @@ file` adds a file after everything already in the buffer (Quake 2 put it first),
 brushes act every 100 ms of the editor's clock while the button is down: raise more by holding it, `ed_point x y`,
 `ed_press`, `wait 60`, `ed_release`.
 
-An example that places two flags beside Twisted Meadows' town hall and saves a copy. It ran on a German 1.29.2
-install in a 2560x1440 window; the pixels were read off a screenshot of that window, so read your own the same way:
+An example that places two flags beside the town hall of that copy of Twisted Meadows and saves it under another
+name with Save As. It ran on a German 1.29.2 install in a 2560x1440 window; the pixels were read off a screenshot of
+that window, so read your own the same way:
 
 ```text
 wait 30
@@ -1516,9 +1519,9 @@ ed_key ctrl+y
 ed_click 22 12               // File
 ed_click 64 88               // Save Map As
 ed_key ctrl+a
-ed_type Maps\Scripted\Meadows.w3x
+ed_type Maps\Scripted\Meadows-flags.w3x
 ed_key Return
-ed_state                     // map=Maps\Scripted\Meadows.w3x changed=0 ...
+ed_state                     // map=Maps\Scripted\Meadows-flags.w3x changed=0 ...
 screenshot
 ```
 
