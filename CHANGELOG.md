@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
+  the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
+  Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see
+  Undead and Night Elf bases. Saves from earlier versions don't load.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
