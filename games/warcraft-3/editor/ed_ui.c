@@ -8,6 +8,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_props.h"
+#include "ed_newmap.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -43,7 +44,10 @@ static void Ed_CmdDoodads(void);
 static void Ed_CmdUnits(void);
 static bool Ed_HasSelection(void);
 
+/* TODO: World Editor 1.29.2's Ctrl+N, like its Ctrl+O and Ctrl+S, is in its own accelerator table, not in its data;
+ * N is the letter WESTRING_MENU_NEW's English string underlines, not compared. */
 static edItem_t const ed_file_items[] = {
+    { S_MENU_NEW, SDLK_n, Ed_CmdNewMap },
     { S_MENU_OPEN, SDLK_o, Ed_CmdOpen },
     { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
     { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
@@ -97,19 +101,21 @@ static struct {
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
 };
 
-/* World Editor's toolbar as far as the shell has its actions, in its order and groups. */
+/* World Editor's toolbar as far as the shell has its actions, in its order and groups; each icon is a key of
+ * UI\WorldEditData.txt's [WorldEditArt]. */
 static struct {
     edItem_t const *item; /* NULL: the gap between two groups */
     edString_t tip;
-    cstring_t icon;
+    cstring_t art;
 } const ed_tools[ED_TOOLBAR_SLOTS] = {
-    { &ed_file_items[0], S_TOOLBAR_OPEN, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-OpenMap.blp" },
-    { &ed_file_items[1], S_TOOLBAR_SAVE, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-SaveMap.blp" },
+    { &ed_file_items[0], S_TOOLBAR_NEW, "ToolBarIcon_New" },
+    { &ed_file_items[1], S_TOOLBAR_OPEN, "ToolBarIcon_Open" },
+    { &ed_file_items[2], S_TOOLBAR_SAVE, "ToolBarIcon_Save" },
     { NULL },
-    { &ed_edit_items[0], S_TOOLBAR_UNDO, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-Undo.blp" },
-    { &ed_edit_items[1], S_TOOLBAR_REDO, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-Redo.blp" },
+    { &ed_edit_items[0], S_TOOLBAR_UNDO, "ToolBarIcon_Undo" },
+    { &ed_edit_items[1], S_TOOLBAR_REDO, "ToolBarIcon_Redo" },
     { NULL },
-    { &ed_file_items[3], S_TOOLBAR_TESTMAP, "ReplaceableTextures\\WorldEditUI\\Editor-TestMap.blp" },
+    { &ed_file_items[4], S_TOOLBAR_TESTMAP, "ToolBarIcon_TestMap" },
 };
 
 static struct nk_color const ed_grey = { 109, 109, 109, 255 }; /* Windows 10's GrayText: what cannot be used */
@@ -175,14 +181,22 @@ float Ed_TextWidth(cstring_t text) {
     return font->width(font->userdata, font->height, text, (int)strlen(text));
 }
 
-/* The toolbar's icons from the data as the renderer's textures; a missing one is the renderer's placeholder, which
- * R_LoadTexture logs. Windows keeps the face of what cannot be used and greys its text (Ed_Grey), where Nuklear's
- * disabled widgets scale their colours, darkening the face and leaving black text black; so the factors are 1. A
- * toolbar button is flat until the pointer is on it. */
+/* The toolbar's icons from the data ([WorldEditArt]) as the renderer's textures; a missing file is the renderer's
+ * placeholder, which R_LoadTexture logs, a missing key no icon, logged here. Windows keeps the face of what cannot be
+ * used and greys its text (Ed_Grey), where Nuklear's disabled widgets scale their colours, darkening the face and
+ * leaving black text black; so the factors are 1. A toolbar button is flat until the pointer is on it. */
 void Ed_UIInit(void) {
     struct nk_style *s = &ed.nk->style;
-    FOR_LOOP(i, ED_TOOLBAR_SLOTS)
-        ed.icons[i] = ed_tools[i].item ? ed.re->GetTextureGLName(ed.re->LoadTexture(ed_tools[i].icon)) : 0;
+    char *text = Ed_ReadText("UI\\WorldEditData.txt");
+    stbIniCache_t ini = { 0 };
+    bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
+    FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
+        cstring_t const icon = ok && ed_tools[i].item ? Stb_IniCacheFind(&ini, "WorldEditArt", ed_tools[i].art) : NULL;
+        if (ok && ed_tools[i].item && !icon)
+            fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [WorldEditArt]\n", ed_tools[i].art);
+        ed.icons[i] = icon ? ed.re->GetTextureGLName(ed.re->LoadTexture(icon)) : 0;
+    }
+    Stb_IniCacheFree(&ini), free(text);
     FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count)
         ed.pal[p].rows[i].gl = ed.re->GetTextureGLName(ed.re->LoadTexture(ed.pal[p].rows[i].icon));
     FOR_LOOP(i, edd.num_cats) edd.cats[i].b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(edd.cats[i].b.icon));
@@ -249,6 +263,7 @@ static void Ed_Finish(void) {
     edAfter_t const after = ed.after;
     ed.after = AFTER_NONE, ed.dialog = DLG_NONE;
     if (after == AFTER_OPEN) Ed_Open(ed.pending);
+    else if (after == AFTER_NEW) Ed_NewMapDialog();
     else if (after == AFTER_QUIT) ed.quit = true;
 }
 
@@ -678,5 +693,6 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
+    else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }

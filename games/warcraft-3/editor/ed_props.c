@@ -517,7 +517,7 @@ static void Ed_SizeSides(w3iFile_t *w, struct nk_rect I) {
 
 /* The [MapSizes] name of a playable area: the first row whose area is at least as large. TODO: whether World Editor
  * counts tiles or vertices, and its name past the last row, are not compared. */
-static cstring_t Ed_SizeName(uint32_t area) {
+cstring_t Ed_SizeName(uint32_t area) {
     FOR_LOOP(i, edp.num_sizes) if (area <= edp.sizes[i].value) return edp.sizes[i].name;
     return edp.num_sizes ? edp.sizes[edp.num_sizes - 1].name : "";
 }

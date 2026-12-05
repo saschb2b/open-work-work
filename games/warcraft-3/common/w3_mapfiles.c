@@ -2,9 +2,6 @@
 #include <ctype.h>
 #include <stdlib.h>
 
-#define W3E_MAGIC MAKEFOURCC('W', '3', 'E', '!')
-#define DOO_MAGIC MAKEFOURCC('W', '3', 'd', 'o')
-#define WPM_MAGIC MAKEFOURCC('M', 'P', '3', 'W')
 #define W3_SKIN_GAME 132  // major*100+minor; 1.32 added a skin rawcode to every placement (see common/world.c)
 #define W3_LOCAL_GAME 131 // major*100+minor; 1.31 added local pitch, yaw and roll to cameras
 

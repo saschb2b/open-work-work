@@ -4,9 +4,9 @@
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
  * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
- * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
- * test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their models,
- * test_editor_props.c the Map Properties dialog.
+ * test_editor_newmap.c File > New Map, test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the
+ * Unit palette and placing, test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their
+ * models, test_editor_props.c the Map Properties dialog.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -24,8 +24,8 @@
 #define TE_MAX_OUTLINES 32 // square outlines kept from one frame: the Doodad palette's placing preview and a few
 #define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
-#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 5 icons and the terrain palette's, about 30
-#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 5 icons and the palettes', about 40
+#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 6 icons and the terrain palette's, about 30
+#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 6 icons and the palettes', about 40
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too

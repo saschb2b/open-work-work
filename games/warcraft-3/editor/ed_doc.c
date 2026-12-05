@@ -59,18 +59,13 @@ void Ed_Close(void) {
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL;
 }
 
-/* Open a map by its game path. The map in the editor stays until the new one has been read: a map that does not open
- * costs nothing. A decoded file that does not write back as read stays raw, so a save can never change it. */
-bool Ed_Open(cstring_t path) {
+/* The archive orig (size bytes, NULL when it did not read; the document takes it) as the map at a game path. The map
+ * in the editor stays until the new one has been read: a map that does not open costs nothing. A decoded file that
+ * does not write back as read stays raw, so a save can never change it. */
+static bool Ed_OpenArchive(cstring_t path, uint8_t *orig, uint32_t size) {
     w3MapDoc_t map;
     char err[160] = "";
-    void *buf;
-    int const size = ed.ei.FS_ReadFile(path, &buf);
-    if (size <= 0) return Ed_Fail(S_ERROR_CANTOPEN, path, "not in the game data or the user's folder"), false;
-    uint8_t *orig = malloc((size_t)size);
-    if (orig) memcpy(orig, buf, (size_t)size);
-    ed.ei.FS_FreeFile(buf);
-    if (!orig || !W3Map_Open(&map, orig, (uint32_t)size, err, sizeof(err))) {
+    if (!orig || !W3Map_Open(&map, orig, size, err, sizeof(err))) {
         if (orig) W3Map_Free(&map);
         free(orig);
         return Ed_Fail(S_ERROR_CANTLOAD, path, "%s", orig ? err : "out of memory"), false;
@@ -111,6 +106,35 @@ bool Ed_Open(cstring_t path) {
     return true;
 }
 
+/* A disk file's bytes and size; NULL when it does not read. */
+static uint8_t *Ed_ReadDisk(cstring_t disk, uint32_t *size) {
+    FILE *f = fopen(disk, "rb");
+    long const n = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
+    uint8_t *data = n > 0 ? malloc((size_t)n) : NULL;
+    bool const ok = data && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)n, f) == (size_t)n;
+    if (f) fclose(f);
+    if (!ok) return free(data), NULL;
+    return *size = (uint32_t)n, data;
+}
+
+/* Open a map by its game path, as the game data or the user's folder holds it. */
+bool Ed_Open(cstring_t path) {
+    void *buf;
+    int const size = ed.ei.FS_ReadFile(path, &buf);
+    if (size <= 0) return Ed_Fail(S_ERROR_CANTOPEN, path, "not in the game data or the user's folder"), false;
+    uint8_t *orig = malloc((size_t)size);
+    if (orig) memcpy(orig, buf, (size_t)size);
+    ed.ei.FS_FreeFile(buf);
+    return Ed_OpenArchive(path, orig, (uint32_t)size);
+}
+
+bool Ed_OpenFile(cstring_t path, cstring_t disk) {
+    uint32_t size = 0;
+    uint8_t *orig = Ed_ReadDisk(disk, &size);
+    if (!orig) return Ed_Fail(S_ERROR_CANTOPEN, disk, "the map just written does not read back"), false;
+    return Ed_OpenArchive(path, orig, size);
+}
+
 /* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
 static bool Ed_Unchanged(void) {
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) if (W3Map_Changed(file)) return false;
@@ -120,14 +144,11 @@ static bool Ed_Unchanged(void) {
 /* After a new archive was written: it becomes orig, and each decoded file's bytes what it wrote, so the next save
  * compares with this one. */
 static bool Ed_Rebase(cstring_t disk) {
-    FILE *f = fopen(disk, "rb");
-    long const size = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
-    uint8_t *data = size > 0 ? malloc((size_t)size) : NULL;
-    bool ok = data && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)size, f) == (size_t)size;
-    if (f) fclose(f);
-    if (!ok) return free(data), Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
+    uint32_t size = 0;
+    uint8_t *data = Ed_ReadDisk(disk, &size);
+    if (!data) return Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
     free(ed.doc.orig);
-    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = (uint32_t)size;
+    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = size;
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
         uint8_t *out;
         uint32_t len;

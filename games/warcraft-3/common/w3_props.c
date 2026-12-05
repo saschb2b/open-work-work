@@ -75,10 +75,12 @@ static bool W3_Replace(char **at, cstring_t text) {
 }
 
 /* A new last entry of war3map.wts holding text, numbered one past the highest, in the file's newlines (CRLF unless
- * its last entry closes with LF alone); the field becomes its reference. */
+ * its last entry closes with LF alone); the field becomes its reference. An empty file's first entry is 1, as 117 of
+ * the 142 Frozen Throne maps number their first entry (21 begin at 0, as most Reign of Chaos maps do; maptool -newmap
+ * -v). */
 static bool W3_NewString(char **field, wtsFile_t *wts, cstring_t text) {
     uint32_t const n = ARRAY_COUNT(wts->strings);
-    uint32_t id = 0;
+    uint32_t id = 1;
     FOR_EACH_ARRAY(wtsString_t, s, wts->strings) id = MAX(id, s->id + 1);
     cstring_t const nl = n && wts->strings[n - 1].close && wts->strings[n - 1].close[0] == '\n' ? "\n" : "\r\n";
     char lead[W3_WTS_LEAD], ref[W3_WTS_LEAD];

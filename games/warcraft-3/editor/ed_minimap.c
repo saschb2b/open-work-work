@@ -20,6 +20,14 @@ void Ed_FreeMinimap(void) {
     ed_mm_loaded = ed_mm_read = false;
 }
 
+w3MinimapTables_t *Ed_MinimapTables(void) {
+    if (!ed_mm_loaded) {
+        ed_mm = (w3MinimapTables_t){ .read = Ed_PathTables()->read, .release = Ed_PathTables()->release };
+        ed_mm_read = W3_LoadMinimapTables(&ed_mm), ed_mm_loaded = true;
+    }
+    return ed_mm_read ? &ed_mm : NULL;
+}
+
 void Ed_Minimap(void) {
     edDoc_t *doc = &ed.doc;
     bool changed = false;
@@ -28,10 +36,7 @@ void Ed_Minimap(void) {
         changed |= file && W3Map_Changed(file);
     }
     if (!changed) return;
-    if (!ed_mm_loaded) {
-        ed_mm = (w3MinimapTables_t){ .read = Ed_PathTables()->read, .release = Ed_PathTables()->release };
-        ed_mm_read = W3_LoadMinimapTables(&ed_mm), ed_mm_loaded = true;
-    }
+    w3MinimapTables_t *tables = Ed_MinimapTables();
     w3MapFile_t *pic = W3Map_Find(&doc->map, "war3mapMap.blp"), *mmp = W3Map_Find(&doc->map, "war3map.mmp");
     w3MapFile_t const *doo = W3Map_Find(&doc->map, "war3map.doo"), *units = W3Map_Find(&doc->map, "war3mapUnits.doo");
     /* TODO: World Editor writes both files into every map; one the map lacks is not added yet. */
@@ -39,7 +44,7 @@ void Ed_Minimap(void) {
                     : !pic ? "it has no war3mapMap.blp" : !mmp ? "it has no war3map.mmp"
                     : !mmp->data ? "its war3map.mmp is kept as read"
                     : (doo && !doc->place[LAYER_DOODADS]) || (units && !doc->place[LAYER_UNITS])
-                    ? "a placement file is kept as read" : !ed_mm_read ? "the game data lacks a table it is built from"
+                    ? "a placement file is kept as read" : !tables ? "the game data lacks a table it is built from"
                     : NULL;
     w3Minimap_t in = { .w3e = doc->w3e, .w3i = doc->w3i, .doo = doc->place[LAYER_DOODADS],
                        .units = doc->place[LAYER_UNITS] };
@@ -47,7 +52,7 @@ void Ed_Minimap(void) {
     uint8_t *blp = NULL;
     uint32_t size = 0;
     mmpFile_t icons = { 0 };
-    if (!why) W3_MinimapFor(&ed_mm, &in, doc->path);
+    if (!why) W3_MinimapFor(tables, &in, doc->path);
     if (!why && (!(img = W3_BuildMinimap(&in)) || !W3_WriteBLPJpeg(img, W3_MINIMAP_QUALITY, &blp, &size)))
         why = "its picture does not build";
     if (!why && !W3_BuildMinimapIcons(&in, &icons)) why = "its icons do not build";

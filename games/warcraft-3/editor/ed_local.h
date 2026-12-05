@@ -38,7 +38,7 @@
                              // Nuklear's 4-pixel window padding above and below
 #define ED_STATUS_H 22.0f    // pixels; the status bar's height
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
-#define ED_TOOLBAR_SLOTS 7   // toolbar buttons and gaps: Open, Save | Undo, Redo | Test Map
+#define ED_TOOLBAR_SLOTS 8   // toolbar buttons and gaps: New, Open, Save | Undo, Redo | Test Map
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
 #define ED_MAX_TILES 16      // ground tiles Apply Texture shows: World Editor 1.29.2 keeps a map to 16, the four ground
                              // bits of war3map.w3e version 11; a version 12 map's further tiles are logged, left out
@@ -70,10 +70,10 @@
 typedef enum {
     S_APPNAME,
     S_MENU_FILE, S_MENU_EDIT, S_MENU_VIEW, S_MENU_OPEN, S_MENU_SAVE, S_MENU_SAVEAS, S_MENU_TESTMAP, S_MENU_EXIT,
-    S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
+    S_MENU_NEW, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
     S_UNDO_TRANSLATE_DOODAD, S_UNDO_TRANSLATE_UNIT, S_UNDO_DELETE_DOODAD, S_UNDO_DELETE_UNIT,
     S_MENU_DOODADS, S_MENU_UNITS, S_MENU_PATHING, S_MENU_REGIONS,
-    S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
+    S_TOOLBAR_NEW, S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
     S_OK, S_CANCEL, S_YES, S_NO, S_FILTER, S_SAVECHANGES, S_DOODADS, S_UNITS, S_HOTKEY_CTRL, S_HOTKEY_DELETE,
     S_ERROR_CANTOPEN, S_ERROR_CANTLOAD, S_ERROR_CANTSAVE, S_ERROR_CANTEXECUTE, S_ERROR_SYSTEM,
     S_PALETTE_TERRAIN, S_BRUSH_HEIGHT, S_BRUSHSIZE, S_BRUSHSHAPE, S_UNDO_TERRAIN_BRUSH, S_BRUSH_TEXTURE, S_BRUSH_CLIFF,
@@ -247,10 +247,10 @@ typedef struct {
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
-typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS
+typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP,
+    DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS /* Ed_TilesetFrame's, last */
 } edDialog_t;
-typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
+typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
 /* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */
 typedef struct { uint8_t id; char name[ED_MAX_STRING]; } edTilesetRow_t;

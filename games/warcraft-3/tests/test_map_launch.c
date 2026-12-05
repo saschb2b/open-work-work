@@ -129,3 +129,15 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
+
+/* Launch-newmap is the map the editor's File > New Map makes from the editor's fixture data (maptool -newmap -save
+ * at fixture time, docs/editor.md#new-map), in each edition's format: one user player, nothing placed. */
+static void expect_new_map_plays(cstring_t map) {
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+    T_EQ(sv.state, ss_game);
+    expect_launched_player(0, LAUNCH_USER, false);
+}
+
+TEST(process_map_launch, newmap_roc_plays) { expect_new_map_plays("Maps/Launch-newmap.w3m"); }
+TEST(process_map_launch, newmap_tft_plays) { expect_new_map_plays("Maps/Launch-newmap.w3x"); }
