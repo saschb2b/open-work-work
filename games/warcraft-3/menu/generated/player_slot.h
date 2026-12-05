@@ -5,22 +5,24 @@
 #include "../menu_local.h"
 
 typedef struct PlayerSlot_s {
-    frameDef_t *PlayerSlot;
-    frameDef_t *DownloadValue;
-    frameDef_t *NameMenu;
-    frameDef_t *NamePopupMenuMenu;
-    frameDef_t *RaceMenu;
-    frameDef_t *RacePopupMenuMenu;
-    frameDef_t *TeamButton;
-    frameDef_t *TeamButtonBackdrop;
-    frameDef_t *TeamButtonDisabledBackdrop;
-    frameDef_t *TeamButtonTitle;
-    frameDef_t *TeamButtonArrow;
-    frameDef_t *ColorButton;
-    frameDef_t *ColorButtonBackdrop;
-    frameDef_t *ColorButtonDisabledBackdrop;
-    frameDef_t *ColorButtonValue;
-    frameDef_t *ColorButtonArrow;
+    frameDef_t * PlayerSlot;
+    frameDef_t * DownloadValue;
+    frameDef_t * NameMenu;
+    frameDef_t * NamePopupMenuMenu;
+    frameDef_t * RaceMenu;
+    frameDef_t * RacePopupMenuMenu;
+    frameDef_t * TeamButton;
+    frameDef_t * TeamButtonBackdrop;
+    frameDef_t * TeamButtonDisabledBackdrop;
+    frameDef_t * TeamButtonTitle;
+    frameDef_t * TeamButtonArrow;
+    frameDef_t * ColorButton;
+    frameDef_t * ColorButtonBackdrop;
+    frameDef_t * ColorButtonDisabledBackdrop;
+    frameDef_t * ColorButtonValue;
+    frameDef_t * ColorButtonArrow;
+    frameDef_t * HandicapMenu;
+    frameDef_t * HandicapPopupMenuMenu;
 } PlayerSlot_t;
 
 
@@ -50,6 +52,8 @@ static inline bool PlayerSlot_Bind(PlayerSlot_t *out, frameDef_t *bind_root) {
     BZ_FDF_BIND_CHILD(out, ColorButtonDisabledBackdrop, out->ColorButton, "ColorButtonDisabledBackdrop");
     BZ_FDF_BIND_CHILD(out, ColorButtonValue, out->ColorButton, "ColorButtonValue");
     BZ_FDF_BIND_CHILD(out, ColorButtonArrow, out->ColorButton, "ColorButtonArrow");
+    BZ_FDF_BIND_CHILD(out, HandicapMenu, bind_root, "HandicapMenu");
+    BZ_FDF_BIND_CHILD(out, HandicapPopupMenuMenu, out->HandicapMenu, "HandicapPopupMenuMenu");
     return ok;
 }
 

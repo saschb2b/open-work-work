@@ -460,10 +460,12 @@ static bool test_play_movie(cstring_t path) {
 }
 
 static char test_connect_target[64];
+static char test_profile_name[32]; /* the `name` cvar a profile sets; empty answers the caller's fallback */
 
 static cstring_t test_cvar_string(cstring_t name, cstring_t fallback) {
     if (!strcmp(name, "map")) return test_map;
     if (!strcmp(name, "connect") && test_connect_target[0]) return test_connect_target;
+    if (!strcmp(name, "name") && test_profile_name[0]) return test_profile_name;
     if (name && !strcmp(name, "ui_skip_transitions")) return test_skip_menu_transitions ? "1" : "0";
     if (name && !strcmp(name, "fs_expansion")) {
         return test_fs_expansion ? "1" : "0";
@@ -1026,6 +1028,40 @@ TEST(menu_fdf, comment_markers_inside_quoted_strings_are_preserved) {
     if (!require_not_null(more_text)) return;
     T_STREQ(text->Text, "literal // text and /* block marker */ text");
     T_STREQ(more_text->Text, "more /* marker */ and // marker text");
+}
+
+/* A MenuItem row is named by its string key, not by the value after it, and a clone or an INHERITS copy of the menu
+ * keeps its rows (PlayerSlot's race and handicap popups read "-2", then showed no rows at all). */
+TEST(menu_fdf, menu_item_rows_keep_their_labels_through_clone_and_inherit) {
+    frameDef_t *menu, *copy, *heir;
+
+    reset_ui_state();
+    parse_fdf("menu_items.fdf",
+              "StringList {\n"
+              "    ROW_A \"Fixture row A\",\n"
+              "    ROW_B \"Fixture row B\",\n"
+              "}\n"
+              "Frame \"MENU\" \"RowsMenu\" {\n"
+              "    MenuItem \"ROW_A\", -2,\n"
+              "    MenuItem \"ROW_B\", 7,\n"
+              "}\n"
+              "Frame \"MENU\" \"RowsHeir\" INHERITS \"RowsMenu\" {\n"
+              "}\n");
+    menu = UI_FindFrame("RowsMenu");
+    heir = UI_FindFrame("RowsHeir");
+    if (!require_not_null(menu) || !require_not_null(heir)) return;
+    T_EQ(menu->Menu.ItemCount, 2);
+    T_STREQ(menu->Menu.Items[0].text, "Fixture row A");
+    T_EQ(menu->Menu.Items[0].value, -2);
+    T_STREQ(menu->Menu.Items[1].text, "Fixture row B");
+    T_EQ(menu->Menu.Items[1].value, 7);
+    T_EQ(heir->Menu.ItemCount, 2);
+    T_STREQ(heir->Menu.Items[1].text, "Fixture row B");
+    copy = UI_CloneFrameTree(menu, NULL);
+    if (!require_not_null(copy)) return;
+    T_EQ(copy->Menu.ItemCount, 2);
+    T_ASSERT(copy->Menu.Items != menu->Menu.Items);
+    T_STREQ(copy->Menu.Items[0].text, "Fixture row A");
 }
 
 TEST(menu_fdf, global_stringlist_keys_resolve_and_clear_with_templates) {
@@ -4824,6 +4860,153 @@ TEST(menu_fdf, skirmish_keeps_slot_edits_over_reselect_and_lobby_echo) {
                 &slot, &visible, &player, &type, &race, &team, &color), 7);
     T_EQ(type, LOBBY_SLOT_COMPUTER);
     T_ASSERT(race != 3 && team != 4 && color != 7);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static cstring_t test_slot_popup_text(cstring_t row_name, cstring_t popup_name) {
+    frameDef_t *popup = UI_FindChildFrame(UI_FindFrame(row_name), popup_name);
+    frameDef_t *text = popup ? UI_PopupTitleTextFrame(popup) : NULL;
+    return text && text->Text ? text->Text : "";
+}
+
+static void test_start_slot(uint32_t index, unsigned *type, unsigned *race) {
+    char prefix[32];
+    cstring_t line;
+    unsigned slot, visible, player, team, color;
+
+    snprintf(prefix, sizeof(prefix), "lobby_slot %u ", (unsigned)index);
+    line = strstr(captured_command, prefix);
+    T_NOT_NULL(line);
+    if (line) T_EQ(sscanf(line, "lobby_slot %u %u %u %u %u %u %u", &slot, &visible, &player, type, race, &team, &color), 7);
+}
+
+/* PlayerSlot.fdf lays out a Custom Game row (DownloadValue, then name, race, team, colour and handicap at their FDF
+ * widths), its texts are GlobalStrings.fdf's, the profile's own slot is a plain name field, the map's other User slot
+ * is a Computer (Normal), and races start at Random unless the W3I fixes the player settings. */
+TEST(menu_fdf, skirmish_slots_follow_player_slot_fdf_strings_and_w3i) {
+    menuImport_t saved = mi;
+    struct { cstring_t name; float width; } const columns[] = {
+        { "NameMenu", 0.178125f }, { "RaceMenu", 0.09f }, { "TeamButton", 0.09f },
+        { "ColorButton", 0.04f }, { "HandicapMenu", 0.055f },
+    };
+    rect_t container, rect;
+    frameDef_t *own, *other, *arrow;
+    unsigned type, race;
+    float x;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_profile_name, sizeof(test_profile_name), "ref");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Transport.w3m");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    /* The name popup starts DownloadValue's 0.0225 plus 0.0035 in; each column follows the last at its FDF width. */
+    x = container.x + 0.026f;
+    FOR_LOOP(i, sizeof(columns) / sizeof(columns[0])) {
+        T_ASSERT(UI_FrameLaidOutRect(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), columns[i].name), &rect));
+        T_FEQ(rect.x, x, 0.0001f);
+        T_FEQ(rect.w, columns[i].width, 0.0001f);
+        x += columns[i].width;
+    }
+    own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
+    other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
+    T_NOT_NULL(own);
+    T_NOT_NULL(other);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "ref");
+    T_ASSERT(own->disabled);
+    arrow = UI_FindChildFrame(own, own->Popup.ArrowFrame);
+    T_ASSERT(arrow && arrow->hidden);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Computer (Normal)");
+    T_ASSERT(!other->disabled);
+    arrow = UI_FindChildFrame(other, other->Popup.ArrowFrame);
+    T_ASSERT(arrow && !arrow->hidden);
+    FOR_LOOP(i, 2) {
+        cstring_t row = i ? "CreateGamePlayerSlot1" : "CreateGamePlayerSlot0";
+        frameDef_t *team = UI_FindChildFrame(UI_FindChildFrame(UI_FindFrame(row), "TeamButton"), "TeamButtonTitle");
+        /* The W3I says Human for both, but without Fixed Player Settings the race is the player's choice. */
+        T_STREQ(test_slot_popup_text(row, "RaceMenu"), "Fixture Random");
+        T_STREQ(test_slot_popup_text(row, "HandicapMenu"), "Fixture 100%");
+        T_NOT_NULL(team);
+        T_STREQ(team ? team->Text : "", "Fixture Team 1"); /* the fixture's one custom force holds both players */
+    }
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(type, LOBBY_SLOT_HUMAN);
+    T_EQ(race, kPlayerRaceNone);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    T_EQ(race, kPlayerRaceNone);
+    T_ASSERT(strstr(captured_command, "lobby_slot 0 1 0 1 0 0 0 \"ref\"") != NULL);
+    T_ASSERT(strstr(captured_command, "\"Fixture Computer (Normal)\"") != NULL);
+
+    /* Fixed Player Settings: the W3I's Orc and Night Elf hold and cannot be changed. */
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\FixedSettings.w3m\"");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "RaceMenu"), "Fixture Orc");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Night Elf");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "RaceMenu")->disabled);
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(race, kPlayerRaceOrc);
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    T_EQ(race, kPlayerRaceNightElf);
+    test_profile_name[0] = '\0';
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The LAN host lobby shares the rows: its own slot is the plain name field, the map's other User slot stays Open for
+ * a player to join, and a guest's echo marks the guest's own slot instead. */
+TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = {
+        .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 2, .local_slot = 1,
+        .slots = {
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 0, .name = "host" },
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 1, .name = "guest", .team = 1, .color = 1 },
+        },
+    };
+    frameDef_t *own, *other;
+    unsigned type, race;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_profile_name, sizeof(test_profile_name), "host");
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    own = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu");
+    other = UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "NameMenu");
+    T_NOT_NULL(own);
+    T_NOT_NULL(other);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "host");
+    T_ASSERT(own->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "Fixture Open");
+    T_ASSERT(!other->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "RaceMenu"), "Fixture Random");
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(1, &type, &race);
+    T_EQ(type, LOBBY_SLOT_OPEN);
+    /* A lobby echo names the recipient's own slot. */
+    GameSetup_UpdateLobbySetup(&echo);
+    T_ASSERT(!own->disabled);
+    T_ASSERT(other->disabled);
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "guest");
+    test_profile_name[0] = '\0';
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

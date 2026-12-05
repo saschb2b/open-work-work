@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
+  the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
+  slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
+  come from the game's own strings, so they follow its language.
 - **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
   for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
   (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
