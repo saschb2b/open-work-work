@@ -382,6 +382,20 @@ Single Player Custom Game deliberately reuses the existing local map-selection a
 of duplicating their W3I parsing, map info, slot, race, team, color, and game-speed logic. The source mode only
 changes glue presentation and Cancel destinations; the final local-server launch path remains shared.
 
+The button under the map description comes from retail `Skirmish.fdf` (identical in War3.mpq and War3x.mpq), which
+`game_setup.c` loads beside `GameChatroom.fdf` (`generated/skirmish.h`) and draws as two extra roots on the custom
+game only. The FDF authors two panels on one rectangle: `MapInfoPanel`, whose `MapInfoButton` reads
+`KEY_ADVANCED_OPTIONS`, and `AdvancedOptionsPanel`, whose `AdvancedOptionsButton` reads `KEY_MAP_INFO` and whose
+`AdvancedOptionsPaneContainer` holds `AdvancedOptionsPane.fdf` (`generated/advanced_options_pane.h`). The buttons run
+`menu_game_setup_advanced 1|0`, which swaps the panels and hides GameChatroom's `MapInfoPaneContainer` (the map info
+pane's parent); each visit opens on the map info, and the LAN lobby ignores the command. Both containers share one
+rectangle, so the glue pose stays `SinglePlayerSkirmish Stand`: `BattlenetAdvancedOptions Morph` belongs to the
+BattlenetCustom create family (the LAN create screen's tab 2), not to Skirmish. No retail capture of the opened pane
+has been compared yet. The pane's checkboxes and popups are disabled and show what the game plays (teams unlocked,
+`NO_OBSERVERS`, `DEFAULT` visibility): `lobby_config` carries only speed, slot count and map name, so applying lock
+teams, teams together, full shared unit control, random races/hero, observers and visibility needs lobby fields, a
+`BZ_PROTOCOL_VERSION` bump and game-side `level.setup.map_flags`.
+
 ### Victory / defeat handoff
 
 `RemovePlayer` owns authoritative per-player result state, not campaign navigation. Its C implementation delegates the
