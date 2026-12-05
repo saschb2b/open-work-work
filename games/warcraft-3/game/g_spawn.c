@@ -150,7 +150,6 @@ void G_InitJassHost(void) {
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
-        .HandleId = G_JassHandleId,
         .CoroutineTrace = G_JassCoroutineTrace,
         .FunctionTrace = G_JassFunctionTrace,
         .VariableChanged = G_JassVariableChanged,

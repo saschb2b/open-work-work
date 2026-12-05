@@ -3404,7 +3404,6 @@ bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
-int32_t G_JassHandleId(handle_t value);
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);

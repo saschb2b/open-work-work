@@ -275,80 +275,6 @@ TEST(wc3_custom_maps, trigger_sync_calls_return_at_once) {
         "endfunction\n"));
 }
 
-/* DotA Allstars 6.61c keeps a pool of 120 groups made in a row at init and releases one by its index, `H2I(g) - H2I
- * (first)`, where H2I is the return bug: `function H2I takes handle h returns integer` / `return h` / `return 0`.
- * The VM returned the handle itself, arithmetic read it as 0, no group was ever released, and once the pool ran dry
- * its taker looped past the op limit on every call (146 threads ended in 1200 frames). The returned integer is the
- * handle's id, the one GetHandleId gives; the sync call path (a trigger condition) must agree with a thread. */
-TEST(wc3_custom_maps, return_bug_turns_a_handle_into_its_id) {
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    group array pool\n"
-        "    boolean array taken\n"
-        "    integer first = 0\n"
-        "    integer next = 0\n"
-        "    integer released = 0\n"
-        "    boolean ok = false\n"
-        "endglobals\n"
-        "function H2I takes handle h returns integer\n"
-        "    return h\n"
-        "    return 0\n"
-        "endfunction\n"
-        "function Take takes nothing returns group\n"
-        "    local integer i = next\n"
-        "    loop\n"
-        "        exitwhen i == next - 1\n"
-        "        if not taken[i] then\n"
-        "            set next = i + 1\n"
-        "            if next == 8 then\n"
-        "                set next = 0\n"
-        "            endif\n"
-        "            set taken[i] = true\n"
-        "            return pool[i]\n"
-        "        endif\n"
-        "        set i = i + 1\n"
-        "        if i == 8 then\n"
-        "            set i = 0\n"
-        "        endif\n"
-        "    endloop\n"
-        "    return null\n"
-        "endfunction\n"
-        "function Release takes group g returns nothing\n"
-        "    local integer i = H2I(g) - first\n"
-        "    if i >= 0 and i < 8 then\n"
-        "        set taken[i] = false\n"
-        "        set next = i\n"
-        "        set released = released + 1\n"
-        "    endif\n"
-        "endfunction\n"
-        "function SameIdInCondition takes nothing returns boolean\n"
-        "    set ok = H2I(pool[3]) == GetHandleId(pool[3])\n"
-        "    return ok\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "    local integer i = 0\n"
-        "    local trigger t = CreateTrigger()\n"
-        "    loop\n"
-        "        exitwhen i == 8\n"
-        "        set pool[i] = CreateGroup()\n"
-        "        set i = i + 1\n"
-        "    endloop\n"
-        "    set first = H2I(pool[0])\n"
-        "    call BJassAssert(first == GetHandleId(pool[0]), \"the return bug gives the handle id\")\n"
-        "    call BJassAssert(H2I(pool[7]) - first == 7, \"groups made in a row have ids in a row\")\n"
-        "    call BJassAssert(H2I(null) == 0, \"a null handle is 0\")\n"
-        "    set i = 0\n"
-        "    loop\n"
-        "        exitwhen i == 50\n"
-        "        call Release(Take())\n"
-        "        set i = i + 1\n"
-        "    endloop\n"
-        "    call BJassAssert(released == 50, \"every group taken from the pool is released\")\n"
-        "    call TriggerAddCondition(t, Condition(function SameIdInCondition))\n"
-        "    call BJassAssert(TriggerEvaluate(t) and ok, \"a condition gets the same id\")\n"
-        "endfunction\n"));
-}
-
 /* Legend of the Dragon sets heroes to level 2900 at init, Dark Deeds makes 4400 units in one frame and JDay stacks
  * circles of power: each publishes thousands of events in one burst. Retail runs their triggers inside the call;
  * they wait in the event queue here, and a queue of 4096 dropped the rest. The queue grows, so every level-up of
@@ -651,8 +577,7 @@ static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
     return true;
 }
 
-/* Snapshot version 12 stores per-player values and 13 the return-bug handle table; a version 11 snapshot has neither
- * and a version 12 snapshot no table, so both are rejected. */
+/* Snapshot version 12 stores per-player values; a version 11 snapshot has no such encoding and must be rejected. */
 TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     static memorySnapshot_t m;
     uint32_t version;
@@ -666,13 +591,12 @@ TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     m.size = m.offset = 0;
     T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
     memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 13);
+    T_EQ(version, 12);
     T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    for (version = 11; version <= 12; version++) {
-        memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
-        m.offset = 0;
-        T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    }
+    version = 11;
+    memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
+    m.offset = 0;
+    T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
 }
 
 /* An accepted limit: a native that changes one shared object, given a per-player argument, runs once per player and

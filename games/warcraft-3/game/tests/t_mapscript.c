@@ -71,7 +71,6 @@ TEST(wc3_mapscript, jass_dobuffer_null_returns_false) {
         .RuntimeError = mapscript_ignore_error,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
-        .HandleId = G_JassHandleId,
         .VariableChanged = G_JassVariableChanged,
     ));
     j = jass_newstate();

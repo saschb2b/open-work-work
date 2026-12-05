@@ -6,10 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
-- **Long custom-map scripts keep up.** DotA Allstars 6.61c and other maps made before patch 1.24 read handles back
-  from the numbers they stored, so DotA's triggers no longer stop and its frames run several times faster. Legend of
-  the Dragon gets past its start, and the thousands of events Dark Deeds, JDay and Legend raise at once all reach
-  their triggers instead of being dropped. Saves from earlier versions don't load.
+- **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its
+  Heroes keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once
+  all reach their triggers instead of being dropped.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
