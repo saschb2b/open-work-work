@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <time.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -37,6 +38,7 @@ static void usage(void) {
         "  mpqtool -mpq <archive.mpq> info <file>\n"
         "  mpqtool -mpq <archive.mpq> imginfo <file>\n"
         "  mpqtool -mpq <archive.mpq> grep <text> [path]\n"
+        "  mpqtool -mpq <map.w3x> verify\n"
         "  mpqtool -data <dir> grep <text> [path]\n"
         "  mpqtool -data <dir> cat <file>\n"
         "  mpqtool -mpq <archive.mpq> create [max-files]\n"
@@ -50,6 +52,8 @@ static void usage(void) {
         "  results appear at the bottom.\n"
         "  create and pack create new archives, overwriting existing targets.\n"
         "  grep searches text content of archive files (case-insensitive); skips binary files.\n"
+        "  verify checks a map's strong signature against Blizzard's map key (the seal on the\n"
+        "  map pane); exit status 2 when it does not verify.\n"
         "\n"
         "Examples:\n"
         "  mpqtool -mpq War3.mpq ls\n"
@@ -848,6 +852,10 @@ int main(int argc, char **argv) {
         Tool_NormalizeSlashes(path, '\\');
         Tool_TrimEdgeSlashes(path);
         rc = cmd_info(archive, path);
+    } else if (strcmp(cmd, "verify") == 0) {
+        clock_t const start = clock();
+        rc = SFileVerifyStrongSignature(archive, mpq) ? 0 : 2;
+        printf("%s: strong signature %s (%.1f ms)\n", mpq, rc ? "does not verify" : "verifies", (clock() - start) * 1000.0 / CLOCKS_PER_SEC);
     } else if (strcmp(cmd, "imginfo") == 0) {
         char path[512];
         if (!arg) {

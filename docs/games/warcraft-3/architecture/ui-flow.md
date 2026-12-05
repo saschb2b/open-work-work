@@ -416,8 +416,51 @@ the template-state tests still cover camera icons in that configuration.
 The menu's Easy/Normal/Hard selection writes `wc3_campaign_difficulty` (`0`, `1`, or `2`). For stock ROC/TFT campaign
 map paths, `G_SpawnEntities` uses that value as the initial `GetGameDifficulty()` state before `war3map.j`
 initialization; non-campaign maps retain the existing Normal default. Map script calls to `SetGameDifficulty` may
-still change it later. The Single Player profile caption uses the engine `name` cvar, which is also the local human
-name used by Game Setup. A full Warcraft profile database is not implemented.
+still change it later.
+
+### Single Player profiles
+
+`SinglePlayerMenu.fdf` holds the profile frame (`ProfilePanel`: `NewProfileEditBox`, `AddProfileButton`,
+`ProfileListContainer`, `DeleteProfileButton`, `SelectProfileButton`) beside `MainPanel`. As in 1.29.2:
+
+- With no profile chosen, Single Player opens on the profile frame alone; the right side shows only the Cancel panel.
+- After Create or Select, the main buttons come back and `ProfileButton` (top right) shows the chosen name; clicking
+  it opens the profile frame again beside the main panel.
+- Create is enabled while the edit box holds a name not in the list (case-insensitive); an empty name shows the
+  `PROFILE_NEEDS_A_NAME` dialog. Delete asks with `DELETE_PROFILE_MESSAGE` (the name spliced in at `%s`) through the
+  same `DialogWar3` frame as the saved-game delete dialog; `DialogWar3.fdf` has one dialog frame, so each screen
+  shares one.
+
+The names live in the user folder's `profiles.txt` (one per line, `#` comments; invalid lines are logged and skipped),
+and the chosen profile is the `name` cvar, which is also the local human name in Game Setup. On entry from another
+screen the file is reread and a `name` that is not in it counts as no profile. The list is a `MapListBox` clone
+anchored to `ProfileListContainer` with `UI_MAP_ITEM_TEXT` rows (no icon). Campaign progress and saves are not yet
+kept per profile (TODO in `single_player.c`).
+
+The left side has no SinglePlayer pose for the profile frame: retail shows it on TopLeftPanel's `RealmSelection`
+pose (node 21, `Plane170`). The right side uses the `MainCancelPanel` family, which moves only the Cancel panel, and
+`SinglePlayer Birth/Death Alternate`, which move only the main panel. `glueDest_t.right` lets the two sides take
+different tabs; `games/warcraft-3/menu/panels.txt` lists them.
+
+Two generic fixes came with the frame, measured against the retail 2560x1440 capture:
+
+- A single-line text frame without a `Height` is `Font.Size` tall only when its text fits the authored width; wrapped
+  text keeps its measured height. `PROFILE_NEW` / `PROFILE_LIST` labels otherwise sat 0.007 low.
+- Edit box text is drawn left-aligned; the FDF text frames carry no `FontJustificationH`, which parses as centre.
+
+`menu_fdf.single_player_profile_panel_creates_chooses_and_deletes_profiles` drives create, choose, reopen and delete
+through the real commands and checks the glue sequences, button states and file;
+`menu_fdf.single_player_profile_list_reads_the_user_file` checks the file reader. To capture the frames with a
+throwaway profile folder (never your own), point the user folder somewhere empty and type through `com_cmdfile`:
+
+```sh
+mkdir -p /tmp/oww-profile && XDG_DATA_HOME=/tmp/oww-profile OWW_UI_TEST=1 build/bin/openwarcraft3 -data 'data/Warcraft III' \
+  -tft +set vid_hidden 1 +set com_cmdfile /tmp/oww-profile/cmd +menu_game +screenshot 1100 +com_frame_limit 1120
+# after the profile frame is up (~9 s), to fill it:
+printf 'click NewProfileEditBox\ntype ref\nclick AddProfileButton\n' > /tmp/oww-profile/cmd
+```
+
+On Windows set `APPDATA` instead of `XDG_DATA_HOME`.
 
 Single Player Custom Game deliberately reuses the existing local map-selection and Game Setup controllers instead
 of duplicating their W3I parsing, map info, slot, race, team, color, and game-speed logic. The source mode only
@@ -547,7 +590,7 @@ The following Warsmash/retail-style lifecycle work is intentionally not approxim
 
 - the campaign `SlidingDoors Birth -> backdrop swap -> SlidingDoors Death` wipe is not wired;
 - campaign ambient sound and campaign-specific cursor switching are not wired;
-- profile creation/deletion/persistence is not implemented;
+- campaign progress and saved games are not yet kept per Single Player profile;
 - map `config()` is not yet run as a distinct pre-lobby configuration phase; doing so correctly requires separating
   authored map configuration from later lobby overrides;
 - map/server loading remains synchronous. The WC3 loading bar now represents coarse client registration phases, but

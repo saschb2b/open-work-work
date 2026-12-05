@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X16;Y6;D0
+B;X21;Y6;D0
 C;Y1;X1;K"doodID"
 C;Y1;X2;K"category"
 C;Y1;X3;K"tilesets"
@@ -96,4 +96,14 @@ C;Y3;X16;K1
 C;Y4;X16;K0
 C;Y5;X16;K0
 C;Y6;X16;K0
+C;Y1;X17;K"showInMM"
+C;Y1;X18;K"useMMColor"
+C;Y1;X19;K"MMRed"
+C;Y1;X20;K"MMGreen"
+C;Y1;X21;K"MMBlue"
+C;Y2;X17;K1
+C;Y2;X18;K1
+C;Y2;X19;K30
+C;Y2;X20;K220
+C;Y2;X21;K90
 E

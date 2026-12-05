@@ -83,6 +83,19 @@ uint32_t MultiboardSetTitleText(jass_t *j) {
     return 0;
 }
 
+uint32_t MultiboardGetTitleText(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    return jass_pushstring(j, board && board->inuse ? board->title : "");
+}
+
+/* MultiboardClear empties a board to no rows and no columns; scripts then size it again. */
+uint32_t MultiboardClear(jass_t *j) {
+    multiboard_t *board = jass_checkhandle(j, 1, "multiboard");
+    G_MultiboardSetRowCount(board, 0);
+    G_MultiboardSetColumnCount(board, 0);
+    return 0;
+}
+
 /* TODO: transport and render the title color. Keep scripts running until the HUD supports it. */
 uint32_t MultiboardSetTitleTextColor(jass_t *j) {
     static bool warned;

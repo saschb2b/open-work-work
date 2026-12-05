@@ -61,6 +61,13 @@ void OptionsMenu_ShowKeys(void);
 void OptionsMenu_Apply(void);
 
 void SinglePlayerMenu_ShowMain(void);
+glueDest_t SinglePlayerMenu_Glue(void);
+void SinglePlayerMenu_ToggleProfiles(void);
+void SinglePlayerMenu_SelectProfile(uint32_t index);
+void SinglePlayerMenu_CreateProfile(void);
+void SinglePlayerMenu_ChooseProfile(void);
+void SinglePlayerMenu_ConfirmDeleteProfile(void);
+void SinglePlayerMenu_DeleteProfile(void);
 void SinglePlayerMenu_ShowCampaign(void);
 void SinglePlayerMenu_ShowSavedGames(void);
 void SinglePlayerMenu_SelectSavedGame(uint32_t index);

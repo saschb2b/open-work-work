@@ -106,15 +106,16 @@ capture at 2560x1440 (issue #42), in pane units from the pane's top-left:
 | Metadata rows | first at `0.174`, pitch `0.0148`; each label row spans the pane, label left-justified, value right-justified on the same row |
 | Description | label `0.0075` below the last row and as tall as its `0.013` font (retail sizes a lone text line to its font); text `0.002` below it, pane width, down to the pane bottom |
 
-**Blizzard seal.** `AuthIcon` shows for a map whose file ends in an MPQ strong signature: the last 260 bytes are
-`NGIS` and a 2048-bit RSA block, which every map Blizzard shipped carries (`SFileHasStrongSignature` in
-`common/mpq.c`, read into `mapInfo_t.strongSigned` by `UI_ReadMapInfo` and `CM_ReadMapInfo`). The RSA block is not
-verified yet, so a forged footer also shows the seal. Every screen sets it through `UI_ShowMapInfoAuth` (Custom
-Game, the LAN screens; the map browser always hides it), because the FDF leaves the frame shown. The FDF's
+**Blizzard seal.** `AuthIcon` shows for a map whose MPQ strong signature verifies: the last 260 bytes are `NGIS` and a
+2048-bit RSA block that Blizzard's Warcraft III map key must decrypt to the SHA-1 of the map and its upper-case file
+name ([strong signatures](fs-loading-architecture.md#strong-signatures); `SFileVerifyStrongSignature` in `common/mpq.c`,
+read into `mapInfo_t.strongSigned` by `UI_ReadMapInfo`, which keeps the answer per path, size and modification time, and
+`CM_ReadMapInfo`). A forged, renamed or changed map shows none. Every screen sets it through `UI_ShowMapInfoAuth`
+(Custom Game, the LAN screens; the map browser always hides it), because the FDF leaves the frame shown. The FDF's
 `bnet-blizzard.blp` is only the blue logo: retail draws `UI\Widgets\Glues\Icon-Map-Blizzard.blp`, the logo on a scroll,
 one of four map-authentication icons in `War3.mpq` (`Icon-Map-Blizzard-Community`, `Icon-Map-Authenticated`,
 `Icon-Map-AuthentificationFail`) that no data file names. `menu_fdf.map_pane_shows_the_blizzard_seal_for_signed_maps`
-and `mpq_compression.strong_signature_footer` cover it.
+and `mpq_compression.strong_signature_verifies` cover it.
 
 **Map size.** The size row names the first `UI\WorldEditData.txt` `[MapSizes]` band (largest area in cells,
 `NumSizes` rows `SizeNN=<area>,<WESTRING key>`) that holds the W3I playable width x height, labelled from
@@ -155,6 +156,25 @@ regrow and repeated layout.
 Capture the settled browser with `+menu_multiplayer +screenshot 120 +com_frame_limit 135`, using
 `-vid_hidden 1` for a hidden window, in both ROC and TFT. Very early screenshots capture the glue
 opening animation with the panels still offscreen and cannot verify the final layout.
+
+## Main-Menu Version Text
+
+Retail 1.29.2 prints its build (`1.29.2.9231`) in the bottom-right corner of the main menu, in both RoC and TFT.
+No FDF holds that text: `MainMenu.fdf` (War3x.mpq, War3xLocal.mpq) and `StandardTemplates.fdf` have no version frame;
+the only "Version" frames are the replay dialog's `ReplayNetVersion`/`GameNetVersion`. The game draws it itself, so
+`MainMenu_InitVersionText` (`menu/screens/main_menu.c`) builds it as a native text frame:
+
+| Property | Value | From |
+|---|---|---|
+| Font, size, colour | `StandardTitleTextTemplate`: MasterFont `0.015`, white | `UI_InheritFrom`; the digits are 25 px tall at 1440p in both |
+| Anchor | `BOTTOMRIGHT` of `MainMenuFrame`, offset `-0.01, -0.0007`, right/bottom justified | ink 0.014 from the 4:3 box's right edge, baseline 0.003 above its bottom |
+| Text | `mi.version`, the executable's `BZ_VERSION` ([updates](updates.md#the-version)) | `dev` in a local build |
+
+It hangs on `MainMenuFrame`, so it stays inside the pillarboxed 4:3 box and leaves with the right-hand glue panel.
+Our MasterFont sets digits wider than retail's (`1.29.2.9231` is 190 px against 152 px at 2560x1440), so the text
+starts further left; the right edge and baseline match. To compare against the retail capture, build with
+`OWW_VERSION=1.29.2.9231`. `menu_fdf.main_menu_prints_version_in_bottom_right_corner` covers the frame, and
+retail's captures show it on the main menu only.
 
 ## Console Diagnostics: `uidump` and `click`
 

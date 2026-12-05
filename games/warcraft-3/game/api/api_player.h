@@ -719,7 +719,7 @@ uint32_t DisplayTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, -1.0f);
+    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, -1.0f);
     return 0;
 }
 uint32_t DisplayTimedTextToPlayer(jass_t *j) {
@@ -738,7 +738,7 @@ uint32_t DisplayTimedTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
     return 0;
 }
 uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
@@ -757,7 +757,7 @@ uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
     return 0;
 }
 uint32_t ClearTextMessages(jass_t *j) {

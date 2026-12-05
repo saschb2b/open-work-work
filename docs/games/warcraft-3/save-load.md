@@ -69,7 +69,7 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 161 (browser 21) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
+Version 162 (browser 22) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
 on in the client record only. `wc3_save.lobby_handicap_and_ai_difficulty_round_trip` covers both.
@@ -1366,6 +1366,13 @@ when a crippled melee player's reveal countdown runs out
 ([Melee Cripple Reveal](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#melee-cripple-reveal)).
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
+
+Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
+inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and
+`RegionClearCell` are areas too). The `F_REGION_REGISTRY` record writes each region's mapped fields, then its area
+count and that many areas; the reader bounds the count by `MAX_REGION_AREAS` and rebuilds the list with
+`G_RegionAddArea`. Regression: `wc3_save.region_areas_round_trip` (41 areas, a clear among them). See
+[custom-map compatibility](custom-map-compatibility.md).
 
 Native version 160 and browser version 20 add `level.alliances` to `level_fields`. Before, the directional alliance
 matrix was not saved: `SV_Map` reran the map's start (`G_InitPlayerAlliances` and the script's `config`/`main`) and
