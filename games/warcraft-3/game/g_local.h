@@ -1236,9 +1236,6 @@ typedef struct {
 #define MAX_LEADERBOARDS 32 // handles; fixed save-stable leaderboard registry
 #define MAX_LEADERBOARD_ITEMS 24 // rows; covers classic player/campaign boards
 #define MAX_MULTIBOARDS 16 // handles; DotA/scoreboard boards stay well under this
-#define MAX_MULTIBOARD_ROWS 24 // rows; covers DotA player list plus header rows
-#define MAX_MULTIBOARD_COLS 12 // columns; covers KDA/gold/item scoreboard layouts
-#define MAX_MULTIBOARD_CELLS (MAX_MULTIBOARD_ROWS * MAX_MULTIBOARD_COLS) // cells; flat row-major storage
 #define MAX_MULTIBOARD_VALUE 96 // chars; scoreboard cell text, not TRIGSTR blobs
 #define MAX_MULTIBOARD_ITEMS 256 // views; MultiboardGetItem refcounted cell handles
 #define MAX_TEXTTAGS 100 // handles; retail-ish floating-text pool
@@ -1399,14 +1396,16 @@ struct gmultiboardcell_s {
     color32_t value_color;
 };
 
-/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. */
+/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. Retail documents no size
+ * limit, so cells live in one gi.MemAlloc block of exactly rows*cols, row-major (stride cols), NULL when empty;
+ * G_ResizeMultiboard owns it, G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
 struct gmultiboard_s {
     bool inuse;
     uint32_t displayed_clients;
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
-    struct gmultiboardcell_s cells[MAX_MULTIBOARD_CELLS];
+    struct gmultiboardcell_s *cells;
 };
 
 /* Refcounted view into one multiboard cell; ReleaseItem frees the view, not the cell. */
@@ -3440,6 +3439,8 @@ leaderboard_t *G_PlayerLeaderboard(uint32_t player);
 void G_SetPlayerLeaderboard(uint32_t player, leaderboard_t *board);
 multiboard_t *G_AllocMultiboard(void);
 void G_FreeMultiboard(multiboard_t *board);
+void G_ClearMultiboardRegistry(void);
+bool G_ResizeMultiboard(multiboard_t *board, uint32_t rows, uint32_t cols);
 void G_SetMultiboardDisplayed(multiboard_t *board, player_t *player, bool displayed);
 bool G_IsMultiboardDisplayed(multiboard_t const *board, player_t const *player);
 void G_SuppressMultiboardDisplay(player_t *player, bool suppress);

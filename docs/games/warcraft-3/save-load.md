@@ -1362,6 +1362,13 @@ when a crippled melee player's reveal countdown runs out
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
 
+Native version 162 and browser version 22 save each multiboard's cells after its fields. Cells used to be inline
+(`MAX_MULTIBOARD_CELLS`, 24 x 12); each board now owns one block of exactly `rows * cols`. The `F_MULTIBOARD_REGISTRY`
+record writes a board's mapped fields, then that many cells; the reader frees the cells the map's own `main()` built,
+rejects an unused slot with a size, and sizes each board with `G_ResizeMultiboard` before reading its cells.
+Regression: `wc3_save.large_multiboard_round_trips` (29 x 31 cells, an item view into the last cell). See
+[Multiboard And TextTag](multiboard-and-texttag.md#size-and-storage).
+
 Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
 inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and
 `RegionClearCell` are areas too). The `F_REGION_REGISTRY` record writes each region's mapped fields, then its area

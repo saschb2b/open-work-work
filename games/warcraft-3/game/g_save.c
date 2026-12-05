@@ -33,6 +33,7 @@ typedef enum {
     F_VECTOR,
     F_REGION,
     F_REGION_REGISTRY,
+    F_MULTIBOARD_REGISTRY, // board fields, then its rows*cols cells
     F_ANGLEHACK,
     F_EDICT,            // index on disk, pointer in memory
     F_ITEM,                // index on disk, pointer in memory
@@ -75,6 +76,7 @@ typedef struct {
 #define F_METADATA_F_VECTOR(...) 0, 0
 #define F_METADATA_F_REGION(...) 0, 0
 #define F_METADATA_F_REGION_REGISTRY(count, schema) count, (uintptr_t)(schema)
+#define F_METADATA_F_MULTIBOARD_REGISTRY(count, schema) count, (uintptr_t)(schema)
 #define F_METADATA_F_ANGLEHACK(...) 0, 0
 #define F_METADATA_F_EDICT(count, flags) count, flags
 #define F_METADATA_F_ITEM(count, flags) count, flags
@@ -184,7 +186,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
 /* Browser version 21: region area lists (native 161). */
-static uint32_t const save_version = 21;
+/* Browser version 22: multiboard cells follow each board, rows*cols of them (native 162). */
+static uint32_t const save_version = 22;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -211,7 +214,8 @@ static uint32_t const save_version = 21;
 /* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
 /* Version 161 stores each region's areas as a count and list: regions lost their 16-rectangle limit and gained
  * cleared areas and cells. */
-static uint32_t const save_version = 161;
+/* Version 162 writes each multiboard's cells after its fields, rows*cols of them: boards lost their 24 x 12 limit. */
+static uint32_t const save_version = 162;
 
 #endif
 
@@ -567,7 +571,6 @@ static field_t const multiboard_fields[] = {
     F(gmultiboard_s, rows, F_INT),
     F(gmultiboard_s, cols, F_INT),
     F(gmultiboard_s, title, F_INT),
-    F(gmultiboard_s, cells, F_STRUCT, MAX_MULTIBOARD_CELLS, multiboard_cell_fields),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -701,7 +704,7 @@ static field_t const level_fields[] = {
     F(level_locals, leaderboards, F_STRUCT, MAX_LEADERBOARDS, leaderboard_fields),
     F(level_locals, player_leaderboards, F_INT),
     F(level_locals, exposed, F_INT),
-    F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
+    F(level_locals, multiboards, F_MULTIBOARD_REGISTRY, MAX_MULTIBOARDS, multiboard_fields),
     F(level_locals, multiboard_suppressed_clients, F_INT),
     F(level_locals, team_resources_collapsed_clients, F_INT),
     F(level_locals, multiboard_items, F_STRUCT, MAX_MULTIBOARD_ITEMS, multiboard_item_fields),
@@ -2006,6 +2009,15 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             }
             break;
         }
+        case F_MULTIBOARD_REGISTRY: {
+            multiboard_t const *boards = (multiboard_t const *)(base + fields->ofs);
+            FOR_LOOP(i, count) {
+                if (!WriteMappedFields(f, (field_t const *)fields->flags, (uint8_t *)(boards + i))) return false;
+                FOR_LOOP(k, boards[i].rows * boards[i].cols)
+                    if (!WriteMappedFields(f, multiboard_cell_fields, (uint8_t *)(boards[i].cells + k))) return false;
+            }
+            break;
+        }
         case F_STRUCT:
             FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
@@ -2085,6 +2097,26 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
                     if (!ReadMappedFields(f, region_area_fields, (uint8_t *)&area) || area.clear > 1) return false;
                     G_RegionAddArea(regions + i, &area.box, area.clear);
                 }
+            }
+            break;
+        }
+        case F_MULTIBOARD_REGISTRY: {
+            /* The map's own main() already built boards; release their cells, then size each saved board before
+             * reading its cells. An unused slot owns no cells. */
+            multiboard_t *boards = (multiboard_t *)(base + fields->ofs);
+            FOR_LOOP(i, fields->array_size) if (boards[i].cells) gi.MemFree(boards[i].cells);
+            memset(boards, 0, fields->size);
+            FOR_LOOP(i, count) {
+                multiboard_t *board = boards + i;
+                uint32_t rows, cols;
+                if (!ReadMappedFields(f, (field_t const *)fields->flags, (uint8_t *)board) ||
+                    *(uint8_t const *)&board->inuse > 1 || (!board->inuse && (board->rows || board->cols))) return false;
+                rows = board->rows;
+                cols = board->cols;
+                board->rows = board->cols = 0;
+                if (!G_ResizeMultiboard(board, rows, cols)) return false;
+                FOR_LOOP(k, rows * cols)
+                    if (!ReadMappedFields(f, multiboard_cell_fields, (uint8_t *)(board->cells + k))) return false;
             }
             break;
         }

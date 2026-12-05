@@ -24,7 +24,9 @@ run for that many server frames, not that the map plays as on retail.
 Read the counted lines from the top:
 
 - `JASS runtime error: unimplemented native: X`: register `X` in `api/api_module.c`.
-- `... registry is full` / `cell out of range`: a fixed-size game registry is too small for the map (see the open gaps below).
+- `... registry is full`: a fixed-size game registry is too small for the map (see the open gaps below).
+- `MultiboardGetItem: cell out of range`: the script asked for a cell outside the size it gave the board; boards
+  have no size limit of their own ([multiboards](multiboard-and-texttag.md#size-and-storage)).
 - A crash (`rc=3221225477` on Windows, signal 11 on Linux): run the map alone under `gdb`, then reproduce the
   construct in `games/warcraft-3/game/tests/t_custom_maps.c` before fixing anything.
 - `unknown keyword 'X' at line N`: the script parser stopped; the map runs no triggers at all.
@@ -56,6 +58,7 @@ the construct without the map.
 | `UnitSetConstructionProgress` not registered (Legion TD Mega 3.44, after its BOM was fixed) | Not registered. | `G_SetConstructionProgress` sets the site's progress as a share of its build time and completes it at 100%. | `construction_progress_follows_the_script` |
 | `unimplemented native: TriggerSyncStart` (Troll and Elves) | Not registered. | No-ops: one authoritative script has nothing to wait for. | `trigger_sync_calls_return_at_once` |
 | `RegionAddRect rejected rectangle: MAX_REGION_SIZE (16) reached` 79x (DotA 6.61c and 6.78c) | Regions held at most 16 rectangles; DotA builds its regions from dozens. | Regions keep a growing list of areas; `RegionClearRect`/`RegionClearCell` append a clearing area, and the last area that covers a point decides. Cells snap to the 32-unit grid. Save version 161. | `regions_take_any_number_of_rectangles_clears_and_cells`, `wc3_save.region_areas_round_trip` |
+| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 162. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 
 ## Open gaps
 
@@ -67,10 +70,6 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 - **Leaderboard registry (32).** Sheep Tag recreates its leaderboard with `CreateLeaderboardBJ` on every rescue and
   never destroys the old one. Retail keeps them all (one is shown per player); here creation fails after 32. The
   registry is a fixed, index-saved array in `level_locals_t`, so growing it changes the save layout.
-- **Multiboard size (24 rows x 12 columns).** DotA 6.78c asks for `1+(K2O+K3O)*2` columns and Warlock for 31, so
-  `MultiboardGetItem` reports `cell out of range` for the cells beyond. Cells are inline in `gmultiboard_s`; lifting
-  the cap needs per-board cell storage in the game, the save format and `UI_WriteMultiboard`, and a check of the HUD
-  layer payload budget.
 - **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
   6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
   Retaliation overflow the 4096-entry event queue.

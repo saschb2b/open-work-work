@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include <limits.h>
 
 static int32_t multiboard_index(multiboard_t const *board) {
     uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.multiboards;
@@ -28,18 +29,29 @@ static uint32_t multiboard_all_client_mask(void) {
     return count ? (uint32_t)((1ull << count) - 1ull) : 0;
 }
 
-static void multiboard_init_cell(struct gmultiboardcell_s *cell) {
-    memset(cell, 0, sizeof(*cell));
-    cell->show_value = cell->show_icon = true;
-}
-
-static void multiboard_grow_cells(multiboard_t *board, uint32_t old_rows, uint32_t old_cols) {
-    uint32_t row, col;
-    if (!board) return;
-    for (row = 0; row < board->rows; row++)
-        for (col = 0; col < board->cols; col++)
-            if (row >= old_rows || col >= old_cols)
-                multiboard_init_cell(&board->cells[row * MAX_MULTIBOARD_COLS + col]);
+/* Cells live in one block of exactly rows*cols. Retail documents no size limit: the 1.29.2 World Editor GUI stops at
+ * 32 rows and 28 columns (TriggerData.txt _MultiboardSetRowCount_Limits/_MultiboardSetColumnCount_Limits), and maps
+ * pass more through JASS (Warlock 0.99c asks for 31 columns). The only refusal is a cell count a uint32_t index or
+ * gi.MemAlloc's long size cannot express. Cells both sizes share keep their content; new cells start shown and empty. */
+bool G_ResizeMultiboard(multiboard_t *board, uint32_t rows, uint32_t cols) {
+    uint64_t count = (uint64_t)rows * cols;
+    struct gmultiboardcell_s *cells = NULL;
+    if (count > UINT32_MAX || count > (uint64_t)LONG_MAX / sizeof(*cells)) {
+        fprintf(stderr, "WC3 multiboard: %u x %u cells exceed the allocator's size; keeping %u x %u\n",
+                (unsigned)rows, (unsigned)cols, (unsigned)board->rows, (unsigned)board->cols);
+        return false;
+    }
+    if (count) cells = gi.MemAlloc((long)(count * sizeof(*cells)));
+    FOR_LOOP(row, rows) FOR_LOOP(col, cols) {
+        struct gmultiboardcell_s *cell = &cells[row * cols + col];
+        if (row < board->rows && col < board->cols) *cell = board->cells[row * board->cols + col];
+        else cell->show_value = cell->show_icon = true;
+    }
+    if (board->cells) gi.MemFree(board->cells);
+    board->cells = cells;
+    board->rows = rows;
+    board->cols = cols;
+    return true;
 }
 
 multiboard_t *G_AllocMultiboard(void) {
@@ -60,7 +72,14 @@ void G_FreeMultiboard(multiboard_t *board) {
         if (item->inuse && item->board == index) item->board = -1;
     }
     level.multiboard_dirty_clients |= board->displayed_clients;
+    if (board->cells) gi.MemFree(board->cells);
     memset(board, 0, sizeof(*board));
+}
+
+/* Map replacement and shutdown clear `level` wholesale; release every board's cell block first. */
+void G_ClearMultiboardRegistry(void) {
+    FOR_LOOP(i, MAX_MULTIBOARDS) if (level.multiboards[i].cells) gi.MemFree(level.multiboards[i].cells);
+    FOR_LOOP(i, MAX_MULTIBOARDS) level.multiboards[i].cells = NULL;
 }
 
 void G_SetMultiboardDisplayed(multiboard_t *board, player_t *player, bool displayed) {
@@ -131,34 +150,21 @@ void G_MarkMultiboardDirty(multiboard_t const *board) {
     level.multiboard_dirty_clients |= board->displayed_clients ? board->displayed_clients : multiboard_all_client_mask();
 }
 
+/* Negative counts empty the board, as before; there is no upper clamp (see G_ResizeMultiboard). */
 void G_MultiboardSetRowCount(multiboard_t *board, int32_t count) {
-    uint32_t old_rows, old_cols;
-    if (multiboard_index(board) < 0) return;
-    if (count < 0) count = 0;
-    if ((uint32_t)count > MAX_MULTIBOARD_ROWS) count = MAX_MULTIBOARD_ROWS;
-    old_rows = board->rows;
-    old_cols = board->cols;
-    board->rows = (uint32_t)count;
-    multiboard_grow_cells(board, old_rows, old_cols);
-    G_MarkMultiboardDirty(board);
+    if (multiboard_index(board) >= 0 && G_ResizeMultiboard(board, (uint32_t)MAX(count, 0), board->cols))
+        G_MarkMultiboardDirty(board);
 }
 
 void G_MultiboardSetColumnCount(multiboard_t *board, int32_t count) {
-    uint32_t old_rows, old_cols;
-    if (multiboard_index(board) < 0) return;
-    if (count < 0) count = 0;
-    if ((uint32_t)count > MAX_MULTIBOARD_COLS) count = MAX_MULTIBOARD_COLS;
-    old_rows = board->rows;
-    old_cols = board->cols;
-    board->cols = (uint32_t)count;
-    multiboard_grow_cells(board, old_rows, old_cols);
-    G_MarkMultiboardDirty(board);
+    if (multiboard_index(board) >= 0 && G_ResizeMultiboard(board, board->rows, (uint32_t)MAX(count, 0)))
+        G_MarkMultiboardDirty(board);
 }
 
 struct gmultiboardcell_s *G_MultiboardCell(multiboard_t *board, int32_t row, int32_t col) {
     if (multiboard_index(board) < 0 || row < 0 || col < 0) return NULL;
     if ((uint32_t)row >= board->rows || (uint32_t)col >= board->cols) return NULL;
-    return &board->cells[(uint32_t)row * MAX_MULTIBOARD_COLS + (uint32_t)col];
+    return &board->cells[(uint32_t)row * board->cols + (uint32_t)col];
 }
 
 multiboardItem_t *G_MultiboardGetItem(multiboard_t *board, int32_t row, int32_t col) {

@@ -13,11 +13,8 @@ static struct gmultiboardcell_s *multiboard_item_cell(multiboardItem_t *item) {
 }
 
 static void multiboard_each_cell(multiboard_t *board, void (*fn)(struct gmultiboardcell_s *, void *), void *ud) {
-    uint32_t row, col;
     if (!board || !board->inuse) return;
-    for (row = 0; row < board->rows; row++)
-        for (col = 0; col < board->cols; col++)
-            fn(&board->cells[row * MAX_MULTIBOARD_COLS + col], ud);
+    FOR_LOOP(i, board->rows * board->cols) fn(&board->cells[i], ud);
 }
 
 static void multiboard_set_style_cell(struct gmultiboardcell_s *cell, void *ud) {

@@ -208,6 +208,7 @@ static void reset_test_state(void) {
     }
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
+    G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;
