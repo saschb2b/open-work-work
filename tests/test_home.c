@@ -9,8 +9,8 @@
  * home, wrote beside the source tree in share/warcraft-3.
  */
 #include <stdlib.h>
-#include "common.h"
-#include "test.h"
+#include "common/common.h"
+#include "shared/test.h"
 
 #ifdef _WIN32
 #define TEST_USER_ROOT "APPDATA" /* the variable common/main.c builds the home from */
@@ -20,7 +20,8 @@
 #define test_pathncmp strncmp
 #endif
 
-static PATHSTR test_player_home; /* the player's own <root>/warcraft-3, which no test may touch; empty if none */
+/* The player's own <root>/warcraft-3, which no test may touch; empty if none. Room for a whole root and the game. */
+static char test_player_home[MAX_PATHLEN + sizeof("/" BZ_GAME)];
 
 /* Runs before main and before every test: the home is private from the first file the engine opens. */
 __attribute__((constructor)) static void Test_PrivateHome(void) {
