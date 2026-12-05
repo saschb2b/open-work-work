@@ -1347,6 +1347,10 @@ triggers of `war3map.wtg` and the custom script code of `war3map.wct`, and write
 Until M6 reads and writes those files, this window edits the script itself; the label is the one World Editor puts
 over the map's custom script code.
 
+- **The bytes as they are.** The text is `war3map.j`'s bytes, unchanged. World Editor ends many lines with CR LF
+  (the section banners, `function ... returns nothing`), so the editor's font bakes U+000D, NotoSans' empty glyph
+  (`ed_glyphs`, `ed_main.c`): left out, the font's fallback drew a `?` at each of those line ends. The gutter counts
+  `\n` as `jass_check` counts lines, so an error's line is the gutter's.
 - **One edit per run of typing.** The window's text is the document's script: a change goes into `war3map.j` on the
   frame it is typed. The first change of a run makes an edit (`CMD_SCRIPT`, `edScriptCmd_t`: the bytes it replaced
   and their replacement, after the common start and end), which grows while the caret moves only with the typing. A
