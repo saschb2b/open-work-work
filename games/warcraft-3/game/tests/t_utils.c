@@ -304,6 +304,16 @@ bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai)
     return true;
 }
 
+/* The owner and resources of the first spawned entity of a class, for the launch tests of placed units
+ * (test_map_launch.c); false when the launched map spawned none. */
+bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources) {
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == class_id) {
+        *owner = ent->s.player, *resources = ent->resources;
+        return true;
+    }
+    return false;
+}
+
 __attribute__((constructor)) static void register_test_reset(void) { Test_SetBeforeEach(reset_test_state); }
 
 
