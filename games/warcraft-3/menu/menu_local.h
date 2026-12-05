@@ -46,7 +46,14 @@ typedef enum {
     UI_GLUE_PANEL_COUNT,
 } uiGluePanel_t;
 
-typedef struct { uiGluePanel_t panel; int tab, page; } glueDest_t;
+/* One glue pose request. `right` names the TopRightPanel tab when it is nonzero; otherwise the right layer takes the
+ * left tab's own right family (or the base pose). Single Player needs it because the profile panel's left pose is the
+ * same with and without a chosen profile while the right swaps between the main panel and the cancel panel alone. */
+typedef struct { uiGluePanel_t panel; int tab, page, right; } glueDest_t;
+
+/* Single Player glue tabs past Custom Game (tab 1). ProfilePanel sits on RealmSelection's left frame (retail 1.29.2
+ * shows the same chained panel there); with no profile chosen the right shows MainCancelPanel, the cancel panel only. */
+enum { UI_GLUE_SP_PROFILE = 2, UI_GLUE_SP_CANCEL_ONLY = 3 };
 
 
 

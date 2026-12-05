@@ -1,5 +1,6 @@
 #include "common/mpq.h"
 #include "shared/test.h"
+#include "mpq_test_key.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -278,9 +279,9 @@ TEST(mpq_compression, protected_map_header_junk) {
     free(map);
 }
 
-/* Whether the map reads as strong-signed, opened from memory (a map sent over LAN) and from a file (the map list); the
- * two must agree. */
-static bool StrongSigned(uint8_t const *map, uint32_t size)
+/* Whether the map's strong signature verifies for `name`, opened from memory (a map sent over LAN) and from a file
+ * (the map list); the two must agree. */
+static bool StrongSigned(uint8_t const *map, uint32_t size, char const *name)
 {
     char path[MPQ_TEMP_PATH_SIZE];
     handle_t archive;
@@ -290,33 +291,66 @@ static bool StrongSigned(uint8_t const *map, uint32_t size)
     T_ASSERT(fd >= 0 && write(fd, map, size) == (ssize_t)size);
     close(fd);
     T_ASSERT(SFileOpenArchiveFromMemory(map, size, 0, &archive));
-    from_memory = SFileHasStrongSignature(archive);
+    from_memory = SFileVerifyStrongSignature(archive, name);
     SFileCloseArchive(archive);
     T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
-    from_file = SFileHasStrongSignature(archive);
+    from_file = SFileVerifyStrongSignature(archive, name);
     SFileCloseArchive(archive);
     unlink(path);
     T_EQ(from_memory, from_file);
     return from_memory;
 }
 
-/* Every map Blizzard shipped ends in a strong signature, 'NGIS' and a 256-byte RSA block after the archive; the map
- * pane shows the Blizzard seal for those. Only the footer is read: the RSA block is not verified yet. */
-TEST(mpq_compression, strong_signature_footer) {
-    uint8_t data[2][PM_FILE_SIZE], footer[260] = { 'N', 'G', 'I', 'S', 0x5a };
+/* FIPS 180-4's SHA-1 answers: the empty message, "abc", the two-block message and a million 'a's. */
+TEST(mpq_compression, sha1_known_answers) {
+    static struct { char const *text; uint32_t repeat; char const *digest; } const cases[] = {
+        { "", 1, "da39a3ee5e6b4b0d3255bfef95601890afd80709" },
+        { "abc", 1, "a9993e364706816aba3e25717850c26c9cd0d89d" },
+        { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 1, "84983e441c3bd26ebaae4aa1f95129e5e54670f1" },
+        { "a", 1000000, "34aa973cd4c4daa4f61eeb2bdbad27316534016f" },
+    };
+    FOR_LOOP(i, sizeof(cases) / sizeof(*cases)) {
+        size_t const len = strlen(cases[i].text) * cases[i].repeat;
+        uint8_t *msg = malloc(len + 1), digest[20];
+        char hex[41];
+        FOR_LOOP(j, cases[i].repeat) memcpy(msg + j * strlen(cases[i].text), cases[i].text, strlen(cases[i].text));
+        Mpq_TestSha1(msg, len, digest);
+        FOR_LOOP(j, 20) snprintf(hex + 2 * j, 3, "%02x", digest[j]);
+        T_STREQ(hex, cases[i].digest);
+        free(msg);
+    }
+}
+
+/* Retail shows the Blizzard seal only for a map whose strong signature ('NGIS' and a 2048-bit RSA block after the
+ * archive) verifies: SHA-1 over the map from its HM3W header and its upper-case file name, signed with Blizzard's
+ * War3 map key. Here a test key stands in for Blizzard's. A changed byte anywhere, the header included, another
+ * file name, a footer of noise (only 'NGIS' right) or no footer at all show no seal. */
+TEST(mpq_compression, strong_signature_verifies) {
+    uint8_t data[2][PM_FILE_SIZE];
     uint32_t size;
-    uint8_t *map = ProtectedMap(data, &size), *signed_map = malloc(size + sizeof(footer));
+    uint8_t *map = ProtectedMap(data, &size), *signed_map = calloc(1, size + 260);
+    char const *name = "Maps\\Download\\(2)Signed.w3m";
 
     T_NOT_NULL(signed_map);
-    T_ASSERT(!StrongSigned(map, size));
     memcpy(signed_map, map, size);
-    memcpy(signed_map + size, footer, sizeof(footer));
-    T_ASSERT(StrongSigned(signed_map, size + sizeof(footer)));
-    T_ASSERT(ProtectedMapReads(signed_map, size + sizeof(footer), data)); /* the footer is no part of the archive */
-    /* The tag must sit 260 bytes from the end: a footer one byte short, or another tag, is none. */
-    T_ASSERT(!StrongSigned(signed_map, size + sizeof(footer) - 1));
-    signed_map[size] = 'X';
-    T_ASSERT(!StrongSigned(signed_map, size + sizeof(footer)));
+    Mpq_TestSetStrongKey(mpq_test_key_n, mpq_test_key_d);
+    T_ASSERT(!StrongSigned(map, size, name));
+    T_ASSERT(Mpq_TestSignStrong(signed_map, size + 260, name));
+    T_ASSERT(StrongSigned(signed_map, size + 260, name));
+    T_ASSERT(StrongSigned(signed_map, size + 260, "(2)signed.W3M")); /* the plain name, in upper case */
+    T_ASSERT(ProtectedMapReads(signed_map, size + 260, data)); /* the footer is no part of the archive */
+    T_ASSERT(!StrongSigned(signed_map, size + 260, "Maps\\(2)Signed (1).w3m"));
+    FOR_LOOP(i, 3) {
+        uint32_t const at = (uint32_t[]){ 8, W3X_MPQ_OFFSET + 100, size + 100 }[i]; /* map header, archive, signature */
+        signed_map[at] ^= 1;
+        T_ASSERT(!StrongSigned(signed_map, size + 260, name));
+        signed_map[at] ^= 1;
+    }
+    T_ASSERT(!StrongSigned(signed_map, size + 260 - 1, name)); /* the footer must be the file's last 260 bytes */
+    Mpq_TestSetStrongKey(NULL, NULL);
+    T_ASSERT(!StrongSigned(signed_map, size + 260, name)); /* Blizzard's key does not take the test key's signature */
+    memset(signed_map + size + 4, 0x5a, 256);
+    T_ASSERT(!StrongSigned(signed_map, size + 260, name)); /* a forged footer: 'NGIS' and noise */
     free(signed_map);
     free(map);
 }

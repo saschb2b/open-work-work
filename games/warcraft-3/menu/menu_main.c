@@ -118,6 +118,7 @@ static void UI_MenuCampaignTutorial_f(void);
 static void UI_MenuVideoMode_f(void);
 static void UI_MenuCampaignSelect_f(void);
 static void UI_MenuSaveSelect_f(void);
+static void UI_MenuProfileSelect_f(void);
 static void UI_MenuMissionSelect_f(void);
 static void UI_MenuDifficulty_f(void);
 static void UI_MenuLANSelect_f(void);
@@ -158,6 +159,12 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_save_load", SinglePlayerMenu_LoadSelectedSave },
     { "menu_single_player_save_delete_confirm", SinglePlayerMenu_ConfirmDeleteSave },
     { "menu_single_player_save_delete", SinglePlayerMenu_DeleteSelectedSave },
+    { "menu_single_player_profile", SinglePlayerMenu_ToggleProfiles },
+    { "menu_single_player_profile_select", UI_MenuProfileSelect_f },
+    { "menu_single_player_profile_create", SinglePlayerMenu_CreateProfile },
+    { "menu_single_player_profile_choose", SinglePlayerMenu_ChooseProfile },
+    { "menu_single_player_profile_delete_confirm", SinglePlayerMenu_ConfirmDeleteProfile },
+    { "menu_single_player_profile_delete", SinglePlayerMenu_DeleteProfile },
     { "menu_single_player_skirmish", M_ShowSinglePlayerSkirmishMenu },
     { "menu_lan_refresh", LAN_RefreshMaps },
     { "menu_lan_open", LAN_OpenSelectedFolder },
@@ -295,7 +302,7 @@ BZ_HOST_HIDDEN void M_ShowMainMenu(void) {
 }
 
 void M_ShowSinglePlayerMenu(void) {
-    UI_RequestScreen(&singlePlayerMenuScreen, singlePlayerMenuScreen.glue, SinglePlayerMenu_ShowMain);
+    UI_RequestScreen(&singlePlayerMenuScreen, SinglePlayerMenu_Glue(), SinglePlayerMenu_ShowMain);
 }
 
 void M_ShowOptionsMenu(void) { UI_MenuOptionsGameplay_f(); }
@@ -745,6 +752,7 @@ static void UI_MenuRenderScale(uint32_t value) {
 static void UI_MenuRenderScale_f(void) { UI_MenuIndex(UI_MenuRenderScale); }
 static void UI_MenuCampaignSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchCampaignIndex); }
 static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSavedGame); }
+static void UI_MenuProfileSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectProfile); }
 static void UI_MenuMissionSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchMissionIndex); }
 static void UI_MenuDifficulty_f(void) { UI_MenuIndex(SinglePlayerMenu_SetDifficulty); }
 static void UI_MenuLANSelect_f(void) { UI_MenuIndex(LAN_SelectMapIndex); }

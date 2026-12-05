@@ -107,8 +107,7 @@ bool W3_PlaceListed(w3PlaceRow_t const *row, char tileset, bool tft) {
 }
 
 uint32_t W3_Rand(uint32_t *seed) { return (*seed = *seed * 1664525u + 1013904223u) >> (32 - W3_RAND_BITS); }
-/* A random fraction from 0 up to 1, 1 itself when closed. */
-static float W3_Fraction(uint32_t *seed, bool closed) {
+float W3_Fraction(uint32_t *seed, bool closed) {
     return (float)W3_Rand(seed) / (float)((1u << W3_RAND_BITS) - (closed ? 1 : 0));
 }
 
@@ -148,11 +147,24 @@ static float W3_PlaceZ(w3Site_t const *site, float const pos[2]) {
     return site->row->floats && v.water ? MAX(ground, W3_WaterSurfaceHeight(v.waterlevel, site->water)) : ground;
 }
 
-/* Half the side of an object's pathing texture as it is turned at angle, in world units. */
-static void W3_HalfFoot(w3Site_t const *site, float angle, float half[2]) {
+/* Half the side of a pathing texture as it is turned at angle, in world units. */
+static void W3_HalfFoot(w3Footprint_t const *foot, float angle, float half[2]) {
     bool const turned = W3_FootTurns(angle) & 1;
-    half[0] = (turned ? site->foot->height : site->foot->width) * W3_PATH_CELL * 0.5f;
-    half[1] = (turned ? site->foot->width : site->foot->height) * W3_PATH_CELL * 0.5f;
+    half[0] = (turned ? foot->height : foot->width) * W3_PATH_CELL * 0.5f;
+    half[1] = (turned ? foot->width : foot->height) * W3_PATH_CELL * 0.5f;
+}
+
+void W3_PutOnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, float pos[2]) {
+    float half[2];
+    W3_HalfFoot(foot, angle, half);
+    FOR_LOOP(i, 2) pos[i] = w3e->center[i] + roundf((pos[i] - half[i] - w3e->center[i]) / W3_PLACE_GRID) *
+                            W3_PLACE_GRID + half[i];
+}
+
+bool W3_OnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, float const pos[2]) {
+    float on[2] = { pos[0], pos[1] };
+    W3_PutOnGrid(w3e, foot, angle, on);
+    return fabsf(on[0] - pos[0]) <= W3_PLACE_EPSILON && fabsf(on[1] - pos[1]) <= W3_PLACE_EPSILON;
 }
 
 dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *seed) {
@@ -175,14 +187,7 @@ dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *
         .life = site->table == W3_PLACE_DESTRUCTS ? W3_PLACE_LIFE : W3_PLACE_NO_LIFE,
         .dropTable = site->version >= 8 ? W3_NO_DROPS : 0,
     };
-    if (site->foot) {
-        float half[2];
-        W3_HalfFoot(site, angle, half);
-        FOR_LOOP(i, 2) {
-            float const corner = roundf((pos[i] - half[i] - site->w3e->center[i]) / W3_PLACE_GRID) * W3_PLACE_GRID;
-            d.pos[i] = site->w3e->center[i] + corner + half[i];
-        }
-    }
+    if (site->foot) W3_PutOnGrid(site->w3e, site->foot, angle, d.pos);
     d.pos[2] = W3_PlaceZ(site, d.pos);
     return d;
 }
@@ -193,15 +198,7 @@ uint32_t W3_PlaceCheck(w3Site_t const *site, dooDoodad_t const *d) {
     bool const same = fabsf(d->scale[1] - s) <= W3_PLACE_EPSILON && fabsf(d->scale[2] - s) <= W3_PLACE_EPSILON;
     bool const facing = row->fixedRot < 0 ? d->angle >= 0 && d->angle < 2 * (float)M_PI
                                           : fabsf(d->angle - want) <= W3_PLACE_EPSILON;
-    bool grid = true;
-    if (site->foot) {
-        float half[2];
-        W3_HalfFoot(site, d->angle, half);
-        FOR_LOOP(i, 2) {
-            float const at = (d->pos[i] - half[i] - site->w3e->center[i]) / W3_PLACE_GRID;
-            grid &= fabsf(at - roundf(at)) * W3_PLACE_GRID <= W3_PLACE_EPSILON;
-        }
-    }
+    bool const grid = !site->foot || W3_OnGrid(site->w3e, site->foot, d->angle, d->pos);
     bool const keeps[W3_RULE_COUNT] = {
         [W3_RULE_VARIATION] = d->variation < MAX(row->numVar, 1u),
         [W3_RULE_FACING] = facing,

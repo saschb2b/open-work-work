@@ -33,6 +33,7 @@ typedef enum {
     F_VECTOR,
     F_REGION,
     F_REGION_REGISTRY,
+    F_LEADERBOARD_REGISTRY, // count, then each heap board's fields; the registry is rebuilt on load
     F_ANGLEHACK,
     F_EDICT,            // index on disk, pointer in memory
     F_ITEM,                // index on disk, pointer in memory
@@ -184,7 +185,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
 /* Browser version 21: region area lists (native 161). */
-static uint32_t const save_version = 21;
+/* Browser version 22: a growing leaderboard registry (native 162). */
+static uint32_t const save_version = 22;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -211,13 +213,15 @@ static uint32_t const save_version = 21;
 /* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
 /* Version 161 stores each region's areas as a count and list: regions lost their 16-rectangle limit and gained
  * cleared areas and cells. */
-static uint32_t const save_version = 161;
+/* Version 162 stores the leaderboards as a count and that many boards: the registry lost its 32-board limit. */
+static uint32_t const save_version = 162;
 
 #endif
 
 #define SAVE_STREAM_BUFFER (1u << 20) // bytes; save files are several MB of field writes, so a large stdio buffer avoids per-4 KB syscalls
 #define MAX_SAVE_STRING (1u << 20) // bytes; bounds quest-string allocations from corrupt saves
 #define MAX_SAVE_GROUP_HANDLES 65536u // corrupt-save bound only; runtime group registry itself grows dynamically
+#define MAX_SAVE_LEADERBOARDS 65536u // boards; corrupt-save bound only (26 KB each); the runtime registry grows
 #define UMOVE_RELOC_RANGE (64 << 20) // bytes; every umove_t is static data in libgame, so a valid offset from the anchor stays well inside one module image
 
 /* F_MMOVE anchor: umove_t instances are file-scope statics, so a move pointer
@@ -698,7 +702,8 @@ static field_t const level_fields[] = {
     F(level_locals, dialog_button_count, F_INT),
     F(level_locals, dialogs, F_STRUCT, MAX_JASS_DIALOGS, jass_dialog_fields),
     F(level_locals, dialog_buttons, F_STRUCT, MAX_JASS_DIALOG_BUTTONS, jass_dialog_button_fields),
-    F(level_locals, leaderboards, F_STRUCT, MAX_LEADERBOARDS, leaderboard_fields),
+    FC(level_locals, leaderboards, F_LEADERBOARD_REGISTRY, MAX_SAVE_LEADERBOARDS, leaderboard_fields,
+       leaderboards_count),
     F(level_locals, player_leaderboards, F_INT),
     F(level_locals, exposed, F_INT),
     F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
@@ -1548,8 +1553,7 @@ static handle_t JassListHandle(jassHandleDomain_t domain, uint32_t id) {
     else if (domain == JASS_HANDLE_TIMER && id < level.num_timers) return &level.timers[id];
     else if (domain == JASS_HANDLE_TIMERDIALOG && id < MAX_TIMERDIALOGS && level.timer_dialogs[id].inuse)
         return &level.timer_dialogs[id];
-    else if (domain == JASS_HANDLE_LEADERBOARD && id < MAX_LEADERBOARDS && level.leaderboards[id].inuse)
-        return &level.leaderboards[id];
+    else if (domain == JASS_HANDLE_LEADERBOARD && G_LeaderboardByIndex(id)) return G_LeaderboardByIndex(id);
     else if (domain == JASS_HANDLE_MULTIBOARD && id < MAX_MULTIBOARDS && level.multiboards[id].inuse)
         return &level.multiboards[id];
     else if (domain == JASS_HANDLE_MULTIBOARDITEM && id < MAX_MULTIBOARD_ITEMS && level.multiboard_items[id].inuse)
@@ -1609,12 +1613,9 @@ bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id) {
         return true;
     }
     if (domain == JASS_HANDLE_LEADERBOARD) {
-        leaderboard_t *board = value;
-        uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.leaderboards;
-        size_t span = sizeof(level.leaderboards);
-        if (!board || ptr < base || ptr >= base + span ||
-            (ptr - base) % sizeof(*board) != 0 || !board->inuse) return false;
-        *id = (uint32_t)((ptr - base) / sizeof(*board));
+        int32_t index = G_LeaderboardIndex(value);
+        if (index < 0) return false;
+        *id = (uint32_t)index;
         return true;
     }
     if (domain == JASS_HANDLE_MULTIBOARD) {
@@ -1701,8 +1702,7 @@ handle_t G_LoadJassHandle(cstring_t type, uint32_t id) {
     if (domain == JASS_HANDLE_BUTTON) return G_JassDialogButtonById(id);
     if (domain == JASS_HANDLE_TIMERDIALOG)
         return id < MAX_TIMERDIALOGS && level.timer_dialogs[id].inuse ? &level.timer_dialogs[id] : NULL;
-    if (domain == JASS_HANDLE_LEADERBOARD)
-        return id < MAX_LEADERBOARDS && level.leaderboards[id].inuse ? &level.leaderboards[id] : NULL;
+    if (domain == JASS_HANDLE_LEADERBOARD) return G_LeaderboardByIndex(id);
     if (domain == JASS_HANDLE_MULTIBOARD)
         return id < MAX_MULTIBOARDS && level.multiboards[id].inuse ? &level.multiboards[id] : NULL;
     if (domain == JASS_HANDLE_MULTIBOARDITEM)
@@ -2006,6 +2006,10 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             }
             break;
         }
+        case F_LEADERBOARD_REGISTRY:
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(*(leaderboard_t ***)(base + fields->ofs))[i])) return false;
+            break;
         case F_STRUCT:
             FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
@@ -2066,7 +2070,8 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         size_t size = fields->array_size ? fields->size / fields->array_size : fields->size;
         if (fields->count_ofs != UINT32_MAX) {
             if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + fields->count_ofs) = count;
+            /* The leaderboard registry frees its live boards by their live count, then counts the saved ones itself. */
+            if (fields->type != F_LEADERBOARD_REGISTRY) *(uint32_t *)(base + fields->count_ofs) = count;
         }
         switch (fields->type) {
         case F_REGION_REGISTRY: {
@@ -2088,6 +2093,13 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             }
             break;
         }
+        case F_LEADERBOARD_REGISTRY:
+            /* The boards SV_Map's run of main() made are replaced by the saved ones; ids follow the saved order. */
+            G_ClearLeaderboardRegistry();
+            if (!G_EnsureLeaderboards(count)) return false;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)level.leaderboards[i])) return false;
+            break;
         case F_STRUCT:
             FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
@@ -2870,6 +2882,12 @@ bool ReadGame(cstring_t filename) {
                 (unsigned)header.events, (unsigned)ActiveEventCount());
         fclose(f); return false;
     }
+    /* DestroyLeaderboard clears the players it was set for, so an assignment always names a live board. */
+    FOR_LOOP(i, MAX_PLAYERS) if (level.player_leaderboards[i] != -1 &&
+        (level.player_leaderboards[i] < 0 || !G_LeaderboardByIndex((uint32_t)level.player_leaderboards[i]))) {
+        fprintf(stderr, "WC3 LoadGame: player %u has no leaderboard %d\n", (unsigned)i, level.player_leaderboards[i]);
+        fclose(f); return false;
+    }
     if (level.dialog_count > MAX_JASS_DIALOGS || level.dialog_button_count > MAX_JASS_DIALOG_BUTTONS) {
         fprintf(stderr, "WC3 LoadGame: dialog slot counts %u/%u exceed capacity\n", level.dialog_count, level.dialog_button_count);
         fclose(f); return false;
@@ -3231,6 +3249,63 @@ TEST(wc3_save, region_areas_round_trip) {
     T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 3925.0f, 25.0f)));
     T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 30.0f, 30.0f)));
     T_ASSERT(!G_RegionContains(region, &MAKE(vec2_t, 10.0f, 10.0f)));
+    remove(filename);
+}
+
+/* More leaderboards than the 32 the registry once held survive a load with their handles. A destroyed board's slot
+ * stays free for the next CreateLeaderboard, and the board the reloaded map made before the restore is replaced. */
+TEST(wc3_save, leaderboard_registry_round_trips_any_number_of_boards) {
+    cstring_t filename = Test_TempPath("leaderboards.bin");
+    player_t *saved = currentplayer;
+    reset_entities();
+    setup_test_world();
+    currentplayer = NULL;
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  leaderboard array boards\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == 40\n"
+        "    set boards[i] = CreateLeaderboard()\n"
+        "    call LeaderboardSetLabel(boards[i], \"Board \" + I2S(i))\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call DestroyLeaderboard(boards[3])\n"
+        "  call PlayerSetLeaderboard(Player(0), boards[37])\n"
+        "  call LeaderboardDisplay(boards[37], true)\n"
+        "endfunction\n"
+        "function verify takes nothing returns nothing\n"
+        "  call BJassAssert(PlayerGetLeaderboard(Player(0)) == boards[37], \"assignment\")\n"
+        "  call BJassAssert(IsLeaderboardDisplayed(boards[37]), \"display\")\n"
+        "  call BJassAssert(LeaderboardGetLabelText(boards[39]) == \"Board 39\", \"the 40th board\")\n"
+        "  set boards[40] = CreateLeaderboard()\n"
+        "endfunction\n"));
+    T_ASSERT(WriteGame(filename));
+    G_ClearLeaderboardRegistry();
+    T_NOT_NULL(G_AllocLeaderboard());
+    T_ASSERT(ReadGame(filename));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_ASSERT(!level.leaderboards[3]->inuse);
+    T_STREQ(G_PlayerLeaderboard(0)->label, "Board 37");
+    jass_callbyname(level.vm, "verify", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_ASSERT(level.leaderboards[3]->inuse);
+    currentplayer = saved;
+    remove(filename);
+}
+
+/* A player set to a board that is not in the saved registry is a corrupt save, not a player without a board. */
+TEST(wc3_save, leaderboard_assignment_to_a_missing_board_is_rejected) {
+    cstring_t filename = Test_TempPath("leaderboard-missing.bin");
+    reset_entities();
+    setup_test_world();
+    T_NOT_NULL(G_AllocLeaderboard());
+    level.player_leaderboards[1] = 1;
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(!ReadGame(filename));
     remove(filename);
 }
 

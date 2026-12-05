@@ -33,6 +33,8 @@
 #define SINGLE_PLAYER_LIST_INDEX_MASK 0x7fffffffu // bitmask; retains the 31-bit item index; strips the cinematic marker
 #define SINGLE_PLAYER_SAVE_ENUM_BYTES 16384 // bytes; bounded engine save-basename enumeration
 #define SINGLE_PLAYER_SAVE_ROWS 12 // rows; list height 0.24 / 0.019 with FDF insets
+#define SINGLE_PLAYER_PROFILE_FILE "profiles.txt" // user-path file; one single-player profile name per line
+#define SINGLE_PLAYER_PROFILE_ROWS 5 // rows; ProfileListContainer's 0.110 height less 0.007 insets / 0.019 per row
 
 typedef enum {
     SINGLE_PLAYER_VIEW_MAIN,
@@ -165,7 +167,26 @@ static uiMapListState_t saved_games;
 static MapListBox_t saved_game_list_art;
 static frameDef_t *saved_game_panel, *saved_game_list, *saved_game_title;
 static frameDef_t *saved_game_empty, *saved_game_load, *saved_game_delete, *saved_game_back;
+/* The screen's one DialogWar3: DialogWar3.fdf has a single dialog frame and every UI_DialogWar3Init reparents it,
+ * so the save and profile prompts share this instance instead of stealing the frame from each other. */
 static uiDialogWar3_t saved_game_delete_dialog;
+
+/* Single-player profiles, as retail's ProfilePanel lists them. The names live in SINGLE_PLAYER_PROFILE_FILE under the
+ * user path, one per line; the chosen profile is the `name` cvar, which campaign maps and Game Setup already show as
+ * the local player. The list rows are the names; `selected` is the highlighted row, not the chosen profile.
+ * TODO: retail keeps campaign progress and saved games per profile (PROFILE_MESSAGE says so); here they are still
+ * shared by every profile until the user path grows a folder per profile. */
+static uiMapListState_t profiles;
+static MapListBox_t profile_list_art;
+static frameDef_t *profile_list;
+static bool profile_open; // the profile button opened ProfilePanel beside a chosen profile
+
+/* Index of the chosen profile (the `name` cvar) in the list, or -1 when none is chosen. */
+static int32_t SinglePlayer_ProfileChosen(void) {
+    cstring_t name = mi.Cvar_String ? mi.Cvar_String("name", "Player") : "";
+    FOR_LOOP(i, profiles.count) if (name && !strcmp(profiles.items[i].name, name)) return (int32_t)i;
+    return -1;
+}
 
 
 static void SinglePlayer_ReleaseCampaignBackdropState(void) {
@@ -663,13 +684,14 @@ static void SinglePlayer_SetView(singlePlayerView_t view) {
      * visible while its normal main panel is hidden for the save chooser. */
     SinglePlayer_SetHidden(single_player.SinglePlayerMenu,
                            view != SINGLE_PLAYER_VIEW_MAIN && view != SINGLE_PLAYER_VIEW_SAVED_GAMES);
-    SinglePlayer_SetHidden(single_player.MainPanel, view != SINGLE_PLAYER_VIEW_MAIN);
+    /* Retail asks for a profile before it offers anything to play: with none chosen only ProfilePanel and Cancel show. */
+    bool const chosen = SinglePlayer_ProfileChosen() >= 0;
+    SinglePlayer_SetHidden(single_player.MainPanel, view != SINGLE_PLAYER_VIEW_MAIN || !chosen);
     SinglePlayer_SetHidden(saved_game_panel, view != SINGLE_PLAYER_VIEW_SAVED_GAMES);
-    if (view != SINGLE_PLAYER_VIEW_SAVED_GAMES)
-        UI_DialogWar3Hide(&saved_game_delete_dialog);
+    UI_DialogWar3Hide(&saved_game_delete_dialog);
     UI_SetOnClick(single_player.CancelButton, view == SINGLE_PLAYER_VIEW_SAVED_GAMES
         ? "menu_game" : "menu_main");
-    SinglePlayer_SetHidden(single_player.ProfilePanel, true);
+    SinglePlayer_SetHidden(single_player.ProfilePanel, view != SINGLE_PLAYER_VIEW_MAIN || (chosen && !profile_open));
 
     SinglePlayer_SetHidden(single_player.CampaignMenu, !show_campaign);
     SinglePlayer_SetHidden(single_player.CampaignBackdrop_2, true);
@@ -1356,6 +1378,177 @@ void SinglePlayerMenu_DeleteSelectedSave(void) {
     if (SinglePlayer_SaveNameSafe(name) && mi.DeleteSave(name)) SinglePlayer_RefreshSaves();
 }
 
+/* Unreadable lines are reported, not dropped quietly: the file is the user's own list. */
+static void SinglePlayer_LoadProfiles(void) {
+    char line[256];
+    PATHSTR path = { 0 };
+    FILE *file;
+
+    memset(&profiles, 0, sizeof(profiles));
+    if (mi.UserPath) mi.UserPath(SINGLE_PLAYER_PROFILE_FILE, path, sizeof(path));
+    if (path[0] && (file = fopen(path, "r"))) {
+        while (fgets(line, sizeof(line), file)) {
+            char *name = SinglePlayer_Trim(line);
+            if (!*name || *name == '#') continue;
+            if (profiles.count >= UI_MAX_MAP_LIST_ITEMS || !SinglePlayer_SaveNameSafe(name) ||
+                strlen(name) >= sizeof(profiles.items[0].name)) {
+                fprintf(stderr, "UI: %s: skipping profile '%s'\n", path, name);
+                continue;
+            }
+            snprintf(profiles.items[profiles.count].name, sizeof(profiles.items[0].name), "%s", name);
+            snprintf(profiles.items[profiles.count].path, sizeof(profiles.items[0].path), "%s", name);
+            profiles.items[profiles.count++].kind = UI_MAP_ITEM_TEXT;
+        }
+        fclose(file);
+    }
+    profiles.selected = (uint32_t)MAX(SinglePlayer_ProfileChosen(), 0);
+}
+
+static void SinglePlayer_SaveProfiles(void) {
+    PATHSTR path = { 0 };
+    FILE *file;
+
+    if (mi.UserPath) mi.UserPath(SINGLE_PLAYER_PROFILE_FILE, path, sizeof(path));
+    if (!path[0] || !(file = fopen(path, "w"))) {
+        fprintf(stderr, "UI: cannot write the profile list '%s'\n", path);
+        return;
+    }
+    fprintf(file, "# Open Work Work single-player profiles, one name per line\n");
+    FOR_LOOP(i, profiles.count) fprintf(file, "%s\n", profiles.items[i].name);
+    if (fclose(file)) fprintf(stderr, "UI: cannot write the profile list '%s'\n", path);
+}
+
+/* The edit box's name, trimmed, and whether a profile of that name (ignoring case) exists already. */
+static bool SinglePlayer_NewProfileName(string_t out, size_t size) {
+    char text[sizeof(profiles.items[0].name)];
+
+    snprintf(text, sizeof(text), "%s", single_player.NewProfileEditBox ? UI_EditValue(single_player.NewProfileEditBox) : "");
+    snprintf(out, size, "%s", SinglePlayer_Trim(text));
+    FOR_LOOP(i, profiles.count) if (!strcasecmp(profiles.items[i].name, out)) return true;
+    return false;
+}
+
+/* Retail greys Create while the box names an existing profile, and Delete/Select without a highlighted row. */
+static void SinglePlayer_UpdateProfileButtons(void) {
+    char name[sizeof(profiles.items[0].name)];
+    bool const row = profiles.selected < profiles.count;
+    cstring_t chosen = mi.Cvar_String ? mi.Cvar_String("name", "Player") : "";
+
+    UI_SetEnabled(single_player.AddProfileButton, !SinglePlayer_NewProfileName(name, sizeof(name)));
+    UI_SetEnabled(single_player.DeleteProfileButton, row);
+    UI_SetEnabled(single_player.SelectProfileButton, row);
+    if (single_player.ProfileNameText) UI_SetText(single_player.ProfileNameText, "%s", chosen ? chosen : "");
+}
+
+/* ProfilePanel's list is the glue MapListBox (the Custom Game map list's art) filling the FDF's empty
+ * ProfileListContainer, which retail fills the same way at runtime. Clones survive navigation, so rebind. */
+static void SinglePlayer_CreateProfilePanel(void) {
+    MapListBox_t template_box = { 0 };
+    frameDef_t *box = single_player.ProfileListContainer;
+
+    if (!box) return;
+    profile_list = UI_FindChildFrame(box, "ProfileList");
+    if (!profile_list && MapListBox_Load(&template_box) &&
+        (profile_list = UI_CloneFrameTree(template_box.MapListBox, box))) {
+        MapListBox_Bind(&profile_list_art, profile_list);
+        snprintf(profile_list->Name, sizeof(profile_list->Name), "ProfileList");
+        UI_SetPoint(profile_list, FRAMEPOINT_TOPLEFT, box, FRAMEPOINT_TOPLEFT, 0, 0);
+        UI_SetPoint(profile_list, FRAMEPOINT_BOTTOMRIGHT, box, FRAMEPOINT_BOTTOMRIGHT, 0, 0);
+        if (profile_list_art.MapListScrollBar)
+            UI_SetPoint(profile_list_art.MapListScrollBar, FRAMEPOINT_TOPRIGHT, profile_list, FRAMEPOINT_TOPRIGHT, 0, 0);
+    }
+    if (!profile_list) SinglePlayer_Warn("MapListBox did not load; the profile list is empty");
+    UI_BindMapList(profile_list, &profiles, single_player.NewProfileEditBoxText, SINGLE_PLAYER_PROFILE_ROWS,
+                   "menu_single_player_profile_select %u");
+    UI_SetOnClick(single_player.AddProfileButton, "menu_single_player_profile_create");
+    UI_SetOnClick(single_player.DeleteProfileButton, "menu_single_player_profile_delete_confirm");
+    UI_SetOnClick(single_player.SelectProfileButton, "menu_single_player_profile_choose");
+}
+
+static bool SinglePlayer_ProfileInput(void) {
+    return UI_GetCurrentScreen() == &singlePlayerMenuScreen && current_view == SINGLE_PLAYER_VIEW_MAIN &&
+           !UI_DialogWar3Visible(&saved_game_delete_dialog);
+}
+
+/* Entering from another screen rereads the list and starts with the panel closed; with no profile chosen the
+ * profile panel is all there is, beside the cancel panel alone. */
+glueDest_t SinglePlayerMenu_Glue(void) {
+    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen) {
+        SinglePlayer_LoadProfiles();
+        profile_open = false;
+    }
+    if (SinglePlayer_ProfileChosen() < 0)
+        return (glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = UI_GLUE_SP_PROFILE, .right = UI_GLUE_SP_CANCEL_ONLY };
+    return (glueDest_t){ .panel = UI_GLUE_SINGLE_PLAYER, .tab = profile_open ? UI_GLUE_SP_PROFILE : 0 };
+}
+
+void SinglePlayerMenu_ToggleProfiles(void) {
+    if (!SinglePlayer_ProfileInput() || SinglePlayer_ProfileChosen() < 0) return;
+    profile_open = !profile_open;
+    M_ShowSinglePlayerMenu();
+}
+
+void SinglePlayerMenu_SelectProfile(uint32_t index) {
+    if (!SinglePlayer_ProfileInput() || index >= profiles.count) return;
+    profiles.selected = index;
+    SinglePlayer_UpdateProfileButtons();
+}
+
+/* A new profile is chosen at once and the panel stays open, as in retail. */
+void SinglePlayerMenu_CreateProfile(void) {
+    char name[sizeof(profiles.items[0].name)];
+
+    if (!SinglePlayer_ProfileInput() || SinglePlayer_NewProfileName(name, sizeof(name))) return;
+    if (!name[0]) {
+        UI_DialogWar3Show(&saved_game_delete_dialog, &(uiDialogWar3Config_t){ .message = UI_GetString("PROFILE_NEEDS_A_NAME"),
+            .icon = UI_DIALOG_WAR3_ICON_MESSAGE, .buttons = UI_DIALOG_WAR3_BUTTONS_OK, .ok_command = "menu_game" });
+        return;
+    }
+    if (!SinglePlayer_SaveNameSafe(name) || profiles.count >= UI_MAX_MAP_LIST_ITEMS) {
+        SinglePlayer_Warn("'%s' cannot name a profile: no \\ / : * ? \" < > | or trailing dot", name);
+        return;
+    }
+    snprintf(profiles.items[profiles.count].name, sizeof(profiles.items[0].name), "%s", name);
+    snprintf(profiles.items[profiles.count].path, sizeof(profiles.items[0].path), "%s", name);
+    profiles.items[profiles.count].kind = UI_MAP_ITEM_TEXT;
+    profiles.selected = profiles.count++;
+    SinglePlayer_SaveProfiles();
+    mi.Cvar_Set("name", name);
+    profile_open = true;
+    M_ShowSinglePlayerMenu();
+}
+
+void SinglePlayerMenu_ChooseProfile(void) {
+    if (!SinglePlayer_ProfileInput() || profiles.selected >= profiles.count) return;
+    mi.Cvar_Set("name", profiles.items[profiles.selected].name);
+    profile_open = false;
+    M_ShowSinglePlayerMenu();
+}
+
+void SinglePlayerMenu_ConfirmDeleteProfile(void) {
+    char message[512];
+    cstring_t format = UI_GetString("DELETE_PROFILE_MESSAGE"), at = strstr(format, "%s");
+
+    if (!SinglePlayer_ProfileInput() || profiles.selected >= profiles.count) return;
+    /* The string is data with one %s; splice the name rather than trusting it as a format. */
+    snprintf(message, sizeof(message), "%.*s%s%s", at ? (int)(at - format) : (int)strlen(format), format,
+             at ? profiles.items[profiles.selected].name : "", at ? at + 2 : "");
+    UI_DialogWar3Show(&saved_game_delete_dialog, &(uiDialogWar3Config_t){ .message = message,
+        .icon = UI_DIALOG_WAR3_ICON_QUESTION, .buttons = UI_DIALOG_WAR3_BUTTONS_YES_NO,
+        .yes_command = "menu_single_player_profile_delete", .no_command = "menu_game" });
+}
+
+void SinglePlayerMenu_DeleteProfile(void) {
+    if (UI_GetCurrentScreen() != &singlePlayerMenuScreen || current_view != SINGLE_PLAYER_VIEW_MAIN ||
+        !UI_DialogWar3Visible(&saved_game_delete_dialog) || profiles.selected >= profiles.count) return;
+    memmove(&profiles.items[profiles.selected], &profiles.items[profiles.selected + 1],
+            (profiles.count - profiles.selected - 1) * sizeof(profiles.items[0]));
+    profiles.count--;
+    profiles.selected = profiles.count && profiles.selected >= profiles.count ? profiles.count - 1 : profiles.selected;
+    SinglePlayer_SaveProfiles();
+    M_ShowSinglePlayerMenu();
+}
+
 static void SinglePlayer_BindMainMenu(void) {
     if (!single_player.SinglePlayerMenu) {
         return;
@@ -1366,7 +1559,7 @@ static void SinglePlayer_BindMainMenu(void) {
     UI_SetEnabled(single_player.LoadSavedButton, true);
     UI_SetOnClick(single_player.ViewReplayButton, "");
     UI_SetOnClick(single_player.SkirmishButton, "menu_single_player_skirmish");
-    UI_SetOnClick(single_player.ProfileButton, "");
+    UI_SetOnClick(single_player.ProfileButton, "menu_single_player_profile");
     UI_SetOnClick(single_player.CancelButton, "menu_main");
     if (single_player.ProfileNameText) {
         cstring_t name = mi.Cvar_String ? mi.Cvar_String("name", "Player") : "Player";
@@ -1448,6 +1641,7 @@ static void SinglePlayerMenu_Init(void) {
     SinglePlayer_CreateList(&campaign_rows, single_player.CampaignSelectFrame, "CampaignListBox");
     SinglePlayer_CreateList(&mission_rows, single_player.MissionSelectFrame, "MissionListBox");
     SinglePlayer_CreateSavedGamePanel();
+    SinglePlayer_CreateProfilePanel();
     SinglePlayer_SetCampaignBackdrop(SinglePlayer_DefaultCampaign());
     selected_campaign_index = SINGLE_PLAYER_MAX_CAMPAIGNS;
     SinglePlayer_SetView(SINGLE_PLAYER_VIEW_MAIN);
@@ -1456,6 +1650,12 @@ static void SinglePlayerMenu_Init(void) {
 static void SinglePlayerMenu_Shutdown(void) {
     SinglePlayer_ReleaseCampaignBackdropState();
     UI_DialogWar3Hide(&saved_game_delete_dialog);
+}
+
+/* The edit box has no change hook, so Create's state follows its text here, as the frame is about to be drawn. */
+static void SinglePlayerMenu_Refresh(int msec) {
+    (void)msec;
+    if (current_view == SINGLE_PLAYER_VIEW_MAIN) SinglePlayer_UpdateProfileButtons();
 }
 
 /* The wheel scrolls whichever selector column is under the pointer, including over its buttons. */
@@ -1467,6 +1667,12 @@ static bool SinglePlayerMenu_Scroll(float fdf_x, float fdf_y, int delta) {
         UI_FrameContainsPoint(saved_game_list, fdf_x, fdf_y)) {
         UI_MapListScroll(saved_game_list, delta > 0);
         saved_games.visualScroll = (float)saved_games.scroll;
+        return true;
+    }
+    if (current_view == SINGLE_PLAYER_VIEW_MAIN && profile_list && delta && !profile_list->hidden &&
+        UI_FrameContainsPoint(profile_list, fdf_x, fdf_y)) {
+        UI_MapListScroll(profile_list, delta > 0);
+        profiles.visualScroll = (float)profiles.scroll;
         return true;
     }
     if (!list || !list->box || !delta || !UI_FrameContainsPoint(list->box, fdf_x, fdf_y)) return false;
@@ -1489,8 +1695,7 @@ static void SinglePlayerMenu_Draw(void) {
     if (single_player.SinglePlayerMenu) {
         UI_DrawFrame(single_player.SinglePlayerMenu);
     }
-    if (current_view == SINGLE_PLAYER_VIEW_SAVED_GAMES &&
-        UI_DialogWar3Visible(&saved_game_delete_dialog))
+    if (UI_DialogWar3Visible(&saved_game_delete_dialog))
         UI_DrawFrame(saved_game_delete_dialog.modal);
 }
 
@@ -1500,10 +1705,7 @@ static void SinglePlayerMenu_KeyEvent(int key, bool down) {
 }
 
 void SinglePlayerMenu_ShowMain(void) {
-    if (single_player.ProfileNameText) {
-        cstring_t name = mi.Cvar_String ? mi.Cvar_String("name", "Player") : "Player";
-        UI_SetText(single_player.ProfileNameText, "%s", name && name[0] ? name : "Player");
-    }
+    SinglePlayer_UpdateProfileButtons();
     SinglePlayer_SetView(SINGLE_PLAYER_VIEW_MAIN);
 }
 
@@ -1593,6 +1795,7 @@ uiScreen_t singlePlayerMenuScreen = {
     .load = SinglePlayerMenu_LoadScreen,
     .init = SinglePlayerMenu_Init,
     .shutdown = SinglePlayerMenu_Shutdown,
+    .refresh = SinglePlayerMenu_Refresh,
     .scroll = SinglePlayerMenu_Scroll,
     .draw = SinglePlayerMenu_Draw,
     .key_event = SinglePlayerMenu_KeyEvent,
