@@ -252,3 +252,13 @@ TextLabel_Pos=12,144
 TextLabel_Size=202,18
 TextEdit_Pos=12,161
 TextEdit_Size=362,182
+
+// The Unit palette's menus, no size retail's, wide enough for the fixture's strings.
+[UnitItemPalette]
+MenuRowH=27
+MenuDivW=6
+RaceMenu_Size=130,20
+CampaignMenu_Size=92,20
+LocaleMenu_Size=134,20
+LevelMenu_Size=118,20
+ClassMenu_Size=128,20

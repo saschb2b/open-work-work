@@ -4,8 +4,8 @@
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
  * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
- * test_editor_doodads.c the Doodad palette and placing, test_editor_shadows.c the baked shadows, test_editor_props.c
- * the Map Properties dialog.
+ * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
+ * test_editor_shadows.c the baked shadows, test_editor_props.c the Map Properties dialog.
  */
 #ifndef test_editor_h
 #define test_editor_h

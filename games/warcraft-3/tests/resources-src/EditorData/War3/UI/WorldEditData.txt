@@ -81,6 +81,8 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 17=5
 
 [WorldEditMisc]
+// A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
+StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.70,0.30
 SmoothBrushWeightsReverse=1.00,0.10
 
@@ -115,6 +117,10 @@ Size02=999999,WESTRING_MAPSIZE_LEGENDARY
 [SoundEnvironment]
 L=Dungeon
 N=Default
+
+// The start location's icon, not retail's.
+[WorldEditArt]
+StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-R.blp
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]

@@ -1,0 +1,8 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's icons (Reign of Chaos).
+// nXcp has no Art: the editor logs it and shows no icon.
+[nXcr]
+Art=ReplaceableTextures\CommandButtons\BTNTestnXcr-R.blp
+[nXhd]
+Art=ReplaceableTextures\CommandButtons\BTNTestnXhd-R.blp
+[nXne]
+Art=ReplaceableTextures\CommandButtons\BTNTestnXne-R.blp

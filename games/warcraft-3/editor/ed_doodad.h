@@ -16,7 +16,7 @@
 #define ED_OBJECT_ROWS 18    // lines of the Doodad palette's object list, each [StandardLabel] Height high
 
 /* The palette the palette window shows: the Layer menu's choice. */
-typedef enum { PALETTE_TERRAIN, PALETTE_DOODADS } edPaletteKind_t;
+typedef enum { PALETTE_TERRAIN, PALETTE_DOODADS, PALETTE_UNITS } edPaletteKind_t;
 
 /* A category: a row of [DoodadCategories] or [DestructibleCategories], "WESTRING_KEY,icon" under the letter the
  * tables' category column names. */
@@ -54,5 +54,6 @@ void Ed_DoodadOpen(void);
 bool Ed_PlaceAt(float x, float y);
 void Ed_DoodadPalette(float min_w);
 void Ed_DrawPlacing(struct nk_command_buffer *out);
+void Ed_DrawOutline(struct nk_command_buffer *out, float const pos[3]);
 
 #endif
