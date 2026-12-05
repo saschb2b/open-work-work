@@ -43,8 +43,9 @@ bool SFileOpenArchive(cstring_t filename, uint32_t priority, uint32_t flags, han
 bool SFileOpenArchiveFromMemory(void const *data, uint32_t size, uint32_t flags, handle_t *archive);
 bool SFileCloseArchive(handle_t archive);
 uint32_t SFileCountFiles(handle_t archive);
-/* True when the archive ends in a strong-signature footer ('NGIS' + 256 bytes). The RSA block is not verified. */
-bool SFileHasStrongSignature(handle_t archive);
+/* True when the archive ends in Blizzard's strong signature and it verifies against the Warcraft III map key over the
+ * file and `name`'s plain file name: retail's test for the Blizzard seal. `name` is the map's path on disk. */
+bool SFileVerifyStrongSignature(handle_t archive, cstring_t name);
 
 bool SFileCreateArchive(cstring_t filename, uint32_t flags, uint32_t maxFiles, handle_t *archive);
 bool SFileCreateArchiveWithPrefix(cstring_t filename, void const *prefix, uint32_t prefixSize, uint32_t maxFiles,
@@ -71,6 +72,11 @@ bool Mpq_TestDecompressSector(uint8_t const *src, uint32_t src_size, uint8_t *ds
 uint32_t Mpq_TestHashString(char const *str, uint32_t hash_type);
 bool Mpq_TestEncryptBlock(uint8_t *data, uint32_t size, uint32_t seed);
 bool Mpq_TestDecryptBlock(uint8_t *data, uint32_t size, uint32_t seed);
+/* Replaces Blizzard's map key in SFileVerifyStrongSignature with a test key: its modulus and private exponent, 64
+ * words each, least significant first, the exponent for Mpq_TestSignStrong. NULL restores Blizzard's. */
+void Mpq_TestSetStrongKey(uint32_t const *n, uint32_t const *d);
+void Mpq_TestSha1(void const *data, size_t size, uint8_t out[20]);
+bool Mpq_TestSignStrong(uint8_t *map, uint32_t size, cstring_t name);
 #endif
 
 #ifdef __cplusplus
