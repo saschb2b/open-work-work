@@ -1,0 +1,105 @@
+// Fixture of retail 1.29.2 AdvancedOptionsPane.fdf (identical in War3.mpq and War3x.mpq): the pane Skirmish.fdf's
+// AdvancedOptionsPaneContainer holds. Checkboxes and popups are local here because the fixture StandardTemplates.fdf
+// has no StandardCheckBoxTemplate or StandardPopupMenuTemplate.
+
+IncludeFile "UI\FrameDef\Glue\StandardTemplates.fdf",
+
+Frame "GLUECHECKBOX" "AdvancedCheckBoxTemplate" {
+    Width 0.024,
+    Height 0.024,
+}
+
+Frame "POPUPMENU" "AdvancedPopupMenuTemplate" {
+    Height 0.032,
+    Width 0.14,
+    PopupButtonInset 0.01,
+
+    PopupTitleFrame "AdvancedPopupMenuTitle",
+    Frame "GLUETEXTBUTTON" "AdvancedPopupMenuTitle" INHERITS WITHCHILDREN "StandardPopupMenuTitleTemplate" {
+    }
+
+    PopupArrowFrame "AdvancedPopupMenuArrow",
+    Frame "BUTTON" "AdvancedPopupMenuArrow" INHERITS WITHCHILDREN "StandardPopupMenuArrowTemplate" {
+    }
+}
+
+Frame "FRAME" "AdvancedOptionsPane" {
+    Frame "TEXT" "AdvancedOptionsTitle" INHERITS "StandardTitleTextTemplate" {
+        SetPoint TOPLEFT, "AdvancedOptionsPane", TOPLEFT, 0.004, -0.004,
+        Text "ADVANCED_OPTIONS",
+    }
+
+    Frame "TEXT" "LockTeamsLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.024,
+        SetPoint TOPLEFT, "AdvancedOptionsPane", TOPLEFT, 0.004, -0.03,
+        Text "COLON_LOCK_TEAMS",
+    }
+    Frame "TEXT" "TeamsTogetherLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.024,
+        SetPoint TOPLEFT, "LockTeamsLabel", BOTTOMLEFT, 0.0, -0.008,
+        Text "COLON_TEAMS_TOGETHER",
+    }
+    Frame "TEXT" "AdvSharedControlLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.024,
+        SetPoint TOPLEFT, "TeamsTogetherLabel", BOTTOMLEFT, 0.0, -0.008,
+        Text "COLON_ADV_SHARED_CONTROL",
+    }
+    Frame "TEXT" "RandomRacesLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.024,
+        SetPoint TOPLEFT, "AdvSharedControlLabel", BOTTOMLEFT, 0.0, -0.008,
+        Text "COLON_RANDOM_RACES",
+    }
+    Frame "TEXT" "RandomHeroLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.024,
+        SetPoint TOPLEFT, "RandomRacesLabel", BOTTOMLEFT, 0.0, -0.008,
+        Text "COLON_RANDOM_HERO",
+    }
+    Frame "TEXT" "ObserversLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.032,
+        SetPoint TOPLEFT, "RandomHeroLabel", BOTTOMLEFT, 0.0, -0.008,
+        Text "COLON_OBSERVERS",
+    }
+    Frame "TEXT" "MapVisibilityLabel" INHERITS "StandardLabelTextTemplate" {
+        Height 0.032,
+        SetPoint TOPLEFT, "ObserversLabel", BOTTOMLEFT, 0.0, -0.008,
+        Text "COLON_VISIBILITY",
+    }
+
+    Frame "GLUECHECKBOX" "LockTeamsCheckBox" INHERITS WITHCHILDREN "AdvancedCheckBoxTemplate" {
+        SetPoint TOPRIGHT, "AdvancedOptionsPane", TOPRIGHT, -0.004, -0.03,
+    }
+    Frame "GLUECHECKBOX" "TeamsTogetherCheckBox" INHERITS WITHCHILDREN "AdvancedCheckBoxTemplate" {
+        SetPoint TOPRIGHT, "LockTeamsCheckBox", BOTTOMRIGHT, 0.0, -0.008,
+    }
+    Frame "GLUECHECKBOX" "AdvSharedControlCheckBox" INHERITS WITHCHILDREN "AdvancedCheckBoxTemplate" {
+        SetPoint TOPRIGHT, "TeamsTogetherCheckBox", BOTTOMRIGHT, 0.0, -0.008,
+    }
+    Frame "GLUECHECKBOX" "RandomRacesCheckBox" INHERITS WITHCHILDREN "AdvancedCheckBoxTemplate" {
+        SetPoint TOPRIGHT, "AdvSharedControlCheckBox", BOTTOMRIGHT, 0.0, -0.008,
+    }
+    Frame "GLUECHECKBOX" "RandomHeroCheckBox" INHERITS WITHCHILDREN "AdvancedCheckBoxTemplate" {
+        SetPoint TOPRIGHT, "RandomRacesCheckBox", BOTTOMRIGHT, 0.0, -0.008,
+    }
+    Frame "POPUPMENU" "ObserversMenu" INHERITS WITHCHILDREN "AdvancedPopupMenuTemplate" {
+        SetPoint TOPRIGHT, "RandomHeroCheckBox", BOTTOMRIGHT, 0.0, -0.008,
+
+        PopupMenuFrame "ObserversPopupMenuMenu",
+        Frame "MENU" "ObserversPopupMenuMenu" INHERITS WITHCHILDREN "StandardPopupMenuMenuTemplate" {
+            MenuItem "FULL_OBSERVERS",          -2,
+            MenuItem "OBSERVERS_ON_DEFEAT",     -2,
+            MenuItem "REFEREES",                -2,
+            MenuItem "NO_OBSERVERS",            -2,
+        }
+    }
+    Frame "POPUPMENU" "MapVisibilityMenu" INHERITS WITHCHILDREN "AdvancedPopupMenuTemplate" {
+        SetPoint TOPRIGHT, "ObserversMenu", BOTTOMRIGHT, 0.0, -0.008,
+
+        PopupMenuFrame "MapVisibilityPopupMenuMenu",
+        Frame "MENU" "MapVisibilityPopupMenuMenu" INHERITS WITHCHILDREN "StandardPopupMenuMenuTemplate" {
+            MenuItem "DEFAULT",                 -2,
+            MenuItem "HIDE_TERRAIN",            -2,
+            MenuItem "MAP_EXPLORED",            -2,
+            MenuItem "ALWAYS_VISIBLE",          -2,
+        }
+    }
+}

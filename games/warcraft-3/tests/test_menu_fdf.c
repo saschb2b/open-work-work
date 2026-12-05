@@ -4661,6 +4661,85 @@ TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
     mi = saved;
 }
 
+/* Skirmish.fdf's button under the map description swaps the map info for AdvancedOptionsPane.fdf in place and back,
+ * at the place the FDF authors, without moving the glue panels; the options are shown but cannot be applied yet. */
+TEST(menu_fdf, skirmish_advanced_options_button_swaps_map_info_in_place) {
+    menuImport_t saved = mi;
+    frameDef_t *skirmish, *map_panel, *adv_panel, *map_button, *adv_button, *pane, *container;
+    rect_t rect, root;
+    char result[256];
+
+    test_glue_setup();
+    mi.GetRenderer = test_get_renderer;
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    test_glue_tick(0);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    skirmish = UI_FindFrame("Skirmish");
+    if (!require_not_null(skirmish)) { mi = saved; return; }
+    map_panel = UI_FindChildFrame(skirmish, "MapInfoPanel");
+    adv_panel = UI_FindChildFrame(skirmish, "AdvancedOptionsPanel");
+    map_button = UI_FindChildFrame(skirmish, "MapInfoButton");
+    adv_button = UI_FindChildFrame(skirmish, "AdvancedOptionsButton");
+    container = UI_FindChildFrame(skirmish, "AdvancedOptionsPaneContainer");
+    pane = UI_FindFrame("AdvancedOptionsPane");
+    T_NOT_NULL(map_panel); T_NOT_NULL(adv_panel); T_NOT_NULL(map_button); T_NOT_NULL(adv_button); T_NOT_NULL(pane);
+    if (!map_panel || !adv_panel || !map_button || !adv_button || !pane) { mi = saved; return; }
+    /* The map info shows first; its button reads KEY_ADVANCED_OPTIONS and sits where Skirmish.fdf puts it. */
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    T_STREQ(UI_FindChildFrame(map_button, "MapInfoButtonText")->Text, "Fixture Advanced Options");
+    T_ASSERT(UI_FrameLaidOutRect(map_button, &rect));
+    /* The undrawn Skirmish root fills the screen like the drawn GameChatroom root. */
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("GameChatroom"), &root));
+    T_ASSERT(fabsf((root.x + root.w - 0.015f - 0.032f) - (rect.x + rect.w)) < 0.0005f);
+    T_ASSERT(fabsf((root.y + 0.36f + 0.015625f) - rect.y) < 0.0005f);
+    /* A real click opens the advanced options in place of the map info, with the glue panels at rest. */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("MapInfoButton", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_game_setup_advanced 1");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(0);
+    T_ASSERT(map_panel->hidden);
+    T_ASSERT(!adv_panel->hidden);
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
+    T_ASSERT(pane->Parent == container);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindChildFrame(pane, "LockTeamsCheckBox"), &rect));
+    T_STREQ(UI_FindChildFrame(adv_button, "AdvancedOptionsButtonText")->Text, "Fixture Map Info");
+    T_STREQ(captured_sprite_anim[0], "SinglePlayerSkirmish Stand");
+    T_STREQ(captured_sprite_anim[1], "SinglePlayerSkirmish Stand");
+    /* Nothing can apply the options yet: the controls are disabled and show what the game plays. */
+    T_ASSERT(UI_FindChildFrame(pane, "LockTeamsCheckBox")->disabled);
+    T_ASSERT(UI_FindChildFrame(pane, "MapVisibilityMenu")->disabled);
+    T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "ObserversMenu"))->Text, "Fixture No Observers");
+    T_STREQ(UI_PopupTitleTextFrame(UI_FindChildFrame(pane, "MapVisibilityMenu"))->Text, "Fixture Default Visibility");
+    /* The other button brings the map info back. */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("AdvancedOptionsButton", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_game_setup_advanced 0");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(0);
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
+    /* Leaving with the options open and coming back opens on the map info again. */
+    Cmd_ExecuteString("menu_game_setup_advanced 1");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(!map_panel->hidden);
+    T_ASSERT(adv_panel->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 static int test_menu_map_list_transport(cstring_t path, cstring_t ext, string_t out, int size) {
     (void)path;
     if (strcmp(ext, ".w3m")) {
@@ -5293,6 +5372,11 @@ TEST(menu_fdf, console_lan_and_lobby_commands_deliver_arguments) {
         .slots = { { .visible = true, .type = LOBBY_SLOT_HUMAN }, { .visible = true, .type = LOBBY_SLOT_COMPUTER } },
     };
     GameSetup_UpdateLobbySetup(&state);
+    /* The LAN lobby has none of Skirmish.fdf's panels: the advanced-options command leaves its map info alone. */
+    Cmd_ExecuteString("menu_game_setup_advanced 1");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "MapInfoPanel")->hidden);
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("Skirmish"), "AdvancedOptionsPanel")->hidden);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("GameChatroom"), "MapInfoPaneContainer")->hidden);
     char const *commands[] = {
         "menu_game_setup_slot_type 0 1", "menu_game_setup_slot_race 0 1",
         "menu_game_setup_slot_team_next 0", "menu_game_setup_slot_color_next 0",

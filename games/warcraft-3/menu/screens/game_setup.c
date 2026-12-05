@@ -24,6 +24,8 @@
 #include "../generated/map_info_pane.h"
 #include "../generated/map_list_box.h"
 #include "../generated/player_slot.h"
+#include "../generated/skirmish.h"
+#include "../generated/advanced_options_pane.h"
 
 #define GAME_SETUP_CHAT_LINES 16
 #define GAME_SETUP_CHAT_LINE 160
@@ -60,6 +62,10 @@ typedef struct {
     MapListBox_t list_box;
     frameDef_t *settings_label;
     frameDef_t *browse_button; /* Online Maps (screens/map_browser.c), below Game Settings */
+    /* Skirmish.fdf's MapInfoPanel/AdvancedOptionsPanel: the button under the map description swaps the map info for
+     * AdvancedOptionsPane.fdf in the same place; drawn beside the GameChatroom tree on the custom game only. */
+    Skirmish_t skirmish_frames;
+    AdvancedOptionsPane_t advanced;
     bool skirmish; /* single-player custom game: map list on top, slots below */
     bool ready;
     PATHSTR map_path;
@@ -109,6 +115,8 @@ static bool GameSetup_LoadScreen(void) {
     ok = PlayerSlot_Load(&setup.slot_template) && ok;
     ok = MapInfoPane_Load(&setup.map_info_template) && ok;
     ok = MapListBox_Load(&setup.list_template) && ok;
+    ok = Skirmish_Load(&setup.skirmish_frames) && ok;
+    ok = AdvancedOptionsPane_Load(&setup.advanced) && ok;
     return ok;
 }
 
@@ -963,6 +971,48 @@ static void GameSetup_EnsureSkirmishFrames(void) {
     }
 }
 
+/* AdvancedOptionsPane.fdf fills Skirmish.fdf's AdvancedOptionsPaneContainer, as MapInfoPane fills the map info one. */
+static void GameSetup_BindAdvancedOptions(void) {
+    Skirmish_t const *sk = &setup.skirmish_frames;
+    AdvancedOptionsPane_t const *pane = &setup.advanced;
+    frameDef_t *const controls[] = {
+        pane->LockTeamsCheckBox,
+        pane->TeamsTogetherCheckBox,
+        pane->AdvSharedControlCheckBox,
+        pane->RandomRacesCheckBox,
+        pane->RandomHeroCheckBox,
+        pane->ObserversMenu,
+        pane->MapVisibilityMenu,
+    };
+
+    UI_SetParent(pane->AdvancedOptionsPane, sk->AdvancedOptionsPaneContainer);
+    UI_SetPoint(pane->AdvancedOptionsPane, FRAMEPOINT_TOPLEFT, sk->AdvancedOptionsPaneContainer, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+    UI_SetPoint(pane->AdvancedOptionsPane, FRAMEPOINT_BOTTOMRIGHT, sk->AdvancedOptionsPaneContainer, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    UI_SetOnClick(sk->MapInfoButton, "menu_game_setup_advanced 1");
+    UI_SetOnClick(sk->AdvancedOptionsButton, "menu_game_setup_advanced 0");
+    /* TODO: the lobby carries no game options yet (lobby_config holds speed, slots and map name only), so none of
+     * these can be applied. Show what the game plays (teams unlocked, no observers, default visibility) and keep the
+     * controls disabled until the lobby, the protocol and the game's map flags carry them. */
+    FOR_LOOP(i, sizeof(controls) / sizeof(controls[0])) UI_SetEnabled(controls[i], false);
+    GameSetup_SetTextIfPresent(UI_PopupTitleTextFrame(pane->ObserversMenu), "%s", UI_GetString("NO_OBSERVERS"));
+    GameSetup_SetTextIfPresent(UI_PopupTitleTextFrame(pane->MapVisibilityMenu), "%s", UI_GetString("DEFAULT"));
+}
+
+/* Skirmish.fdf authors MapInfoPanel (its button reads KEY_ADVANCED_OPTIONS) and AdvancedOptionsPanel (KEY_MAP_INFO) on
+ * one rectangle under the map description; the button swaps them in place. The glue pose stays SinglePlayerSkirmish:
+ * both containers share that rectangle, and BattlenetAdvancedOptions Morph belongs to the BattlenetCustom create
+ * family the LAN create screen uses. The LAN lobby has neither panel. */
+static void GameSetup_SwapMapPanels(bool advanced) {
+    bool const show = setup.skirmish && advanced;
+    UI_SetHidden(setup.frames.MapInfoPaneContainer, show);
+    UI_SetHidden(setup.skirmish_frames.MapInfoPanel, !setup.skirmish || show);
+    UI_SetHidden(setup.skirmish_frames.AdvancedOptionsPanel, !show);
+}
+
+void GameSetup_ShowAdvancedOptions(uint32_t show) {
+    if (setup.ready && UI_GetCurrentScreen() == &gameSetupScreen) GameSetup_SwapMapPanels(show != 0);
+}
+
 /* The same screen serves the LAN lobby (slots and chat) and the single-player custom game (map list and slots). */
 static void GameSetup_ApplyLayout(void) {
     bool const skirmish = setup.skirmish;
@@ -996,6 +1046,7 @@ static void GameSetup_ApplyLayout(void) {
     UI_SetHidden(setup.frames.ChatScrollBar, skirmish);
     UI_SetHidden(setup.frames.GameNameLabel, skirmish);
     UI_SetHidden(setup.frames.GameNameValue, skirmish);
+    GameSetup_SwapMapPanels(false); /* each visit opens on the map info, as in retail */
 }
 
 /* The map list selection moved: reload the map, its slots and its info. */
@@ -1033,6 +1084,7 @@ static void GameSetup_BuildFrames(void) {
 
     GameSetup_BuildSlotRows();
     GameSetup_BindMapInfoPane(setup.frames.MapInfoPaneContainer);
+    GameSetup_BindAdvancedOptions();
 
     GameSetup_EnsureChatText();
     GameSetup_UpdateStartButton();
@@ -1074,11 +1126,13 @@ static void GameSetup_Refresh(int msec) {
 }
 
 static void GameSetup_Draw(void) {
+    frameDef_t const *roots[] = { setup.root, setup.skirmish_frames.MapInfoPanel, setup.skirmish_frames.AdvancedOptionsPanel };
+
     if (!setup.ready) {
         return;
     }
-
-    UI_DrawFrame(setup.root);
+    /* Hidden roots are skipped, so the lobby draws GameChatroom alone. */
+    UI_DrawFrames(roots, sizeof(roots) / sizeof(roots[0]));
 }
 
 static void GameSetup_KeyEvent(int key, bool down) {
