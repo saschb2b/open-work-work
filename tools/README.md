@@ -286,6 +286,14 @@ icons record by record. `-save` writes the rebuilt picture as a `.blp`, or, when
 with both files rebuilt, as the editor saves a changed one; `-v` lists the icons that differ. It exits 0
 only when every icon matches. See [the editor's minimap](../docs/editor.md#minimap).
 
+`-props` checks a map's `war3map.w3i` as World Editor 1.29.2 writes it (`games/warcraft-3/common/w3_props.c`): whether
+the playable area and camera bounds follow the camera margins, and how many of its ten texts are `war3map.wts`
+references, literal, empty or unresolved. `-set FIELD=TEXT` (`name`, `players`, `desc`, `author`, `loadTitle`,
+`loadSub`, `loadText`, `prolTitle`, `prolSub`, `prolText`) and `-margins L,R,B,T` change them as the editor's Map
+Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` this way). It exits 0
+only when the bounds follow the margins and every reference resolves. See
+[the editor's Map Properties](../docs/editor.md#map-properties).
+
 Syntax:
 
 ```bash
@@ -296,6 +304,7 @@ build/bin/maptool -tileset "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>
 build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.shd>"]
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
+build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -315,6 +324,8 @@ build/bin/maptool -shadows "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "dat
     -data "data/Warcraft III/War3x.mpq"
 build/bin/maptool -minimap "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -save EchoIsles.blp -v
+build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m"
+build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m" -set "author=Me" -margins 4,4,4,4 -save LostTemple.w3m
 ```
 
 ## `toolbox`
