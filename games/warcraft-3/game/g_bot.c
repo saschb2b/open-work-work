@@ -638,12 +638,16 @@ void G_BotClearHarvest(player_t *player) {
     bot->harvesters = NULL; ARRAY_COUNT(bot->harvesters) = 0;
 }
 
-/* Town IDs enumerate owned gold drop-offs in spawn order, matching the expansion index used by common.ai. */
+/* Town IDs enumerate the player's finished town halls in spawn order, matching the expansion index used by
+ * common.ai. A town hall is a unit whose classification list names TownHall (UNIT_TYPE_TOWNHALL): 1.29.2's data
+ * marks every race's halls so, and common.ai's TownHasHall/TownHasMine and the "hall" GetEnemyBase returns are about
+ * them. Towns were gold drop-offs before, which missed the Necropolis and Tree of Life (they return lumber only) and
+ * maps whose base is a building the map marks TownHall, such as Footmen Frenzy's barracks: GetEnemyBase found no
+ * enemy base and the AI never attacked. */
 edict_t *G_BotTown(player_t *player, int32_t town) {
-    edict_t probe = {0};
     if (!player || town < 0) return NULL;
-    probe.s.player = PLAYER_NUM(player);
-    FILTER_EDICTS(ent, S_CanReturnResourceAt(&probe, ent, RETURN_RESOURCE_GOLD))
+    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && !G_GetConstruction(ent) &&
+                       G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL))
         if (!town--) return ent;
     return NULL;
 }
@@ -1336,7 +1340,7 @@ static bool G_BotUnitInjured(edict_t const *unit) {
 /* RemoveInjuries operates on the assault captain before a new melee wave is formed.
  * Retail AI Editor documentation defines injured as below 50% life and describes
  * these units as being sent home (or to a healing fountain). Open Work Work does not yet
- * have a recovered healing-site chooser, so use the player's primary gold-dropoff
+ * have a recovered healing-site chooser, so use the player's primary town hall
  * as the deterministic retreat point and keep that destination policy isolated here. */
 void G_BotRemoveInjuries(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
