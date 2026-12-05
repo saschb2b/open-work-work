@@ -651,6 +651,14 @@ death, an overridden item follows this flag; otherwise the inventory ability's
 attached for normal hero-death/revival behaviour. This is separate from
 `SetItemDroppable`, which controls ordinary player-initiated drops.
 
+### Held stat bonuses: attack speed, movement, life steal
+
+Gloves of Haste (`AIas` rows), Boots of Speed (`AIms`) and Mask of Death (`AIva`, `SCva`) are held bonuses, not
+ledgers: picking one up adds a passive modifier, dropping or selling it takes that modifier back, and the shared
+resolver decides how copies combine (Gloves add up; Boots and Mask take the strongest). See
+[held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v168). Item Permanent Damage Gain
+(`AIaa`) is a tome-like powerup: `CAbilityAttackMod` adds DataA to the base damage of both weapons for good.
+
 ### Permanent-stat tome powerups
 
 The ability registry permits automatic consumption of `AIsm`, `AIam`, `AIim`,

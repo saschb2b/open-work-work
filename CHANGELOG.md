@@ -9,6 +9,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
   (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
   with the life and mana the item gives, used up at that death.
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
+  carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
+  damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
+  way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.
