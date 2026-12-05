@@ -6,6 +6,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
+  the game now shows the Blight and no longer drops the unit updates that arrived along with it.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
