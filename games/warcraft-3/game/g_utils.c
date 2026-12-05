@@ -187,6 +187,7 @@ static uint64_t *G_EventTypeMask(EVENTTYPE type) {
             return level.events.touch_trigger_mask;
         case EVENT_GAME_STATE_LIMIT: return level.events.game_state_event_mask;
         case EVENT_GAME_VARIABLE_LIMIT: return level.events.variable_event_mask;
+        case EVENT_PLAYER_STATE_LIMIT: return level.events.player_state_event_mask;
         default: return NULL;
     }
 }
@@ -245,6 +246,7 @@ void G_RebuildEventRegistryCache(void) {
     memset(level.events.touch_trigger_mask, 0, sizeof(level.events.touch_trigger_mask));
     memset(level.events.game_state_event_mask, 0, sizeof(level.events.game_state_event_mask));
     memset(level.events.variable_event_mask, 0, sizeof(level.events.variable_event_mask));
+    memset(level.events.player_state_event_mask, 0, sizeof(level.events.player_state_event_mask));
     while (high_water && !level.events.handlers[high_water - 1].inuse) high_water--;
     level.events.registry_high_water = high_water;
     FOR_LOOP(i, high_water) {

@@ -124,6 +124,17 @@ WESTRING_DOOD_XFIX=Pfosten-X
 WESTRING_DOOD_XROC=Asche-X
 WESTRING_EDITORSUFFIX_XBRG=(lang-X)
 WESTRING_DOOD_XTFT=Frost-X
+WESTRING_MENU_MODULE=&Modul-X
+WESTRING_MENU_MODULE_SCRIPTS=Aus&löser-Editor-X
+WESTRING_MENU_CLOSEMODULE=Modul &schließen-X
+WESTRING_MENU_VALIDATE_MAP_TRIGGERS=Kartenauslöser validieren-X
+WESTRING_MODULE_SCRIPTS=Auslöser-Editor-X
+WESTRING_CUSTOMSCRIPT_TEXT=Eigener &Skript-Code-X:
+WESTRING_COMPILE_ERROR_SING=%d Fehler beim Kompilieren-X
+WESTRING_COMPILE_ERROR_MULT=%d Fehler beim Kompilieren (mehrere)-X
+WESTRING_SCRIPTERRORS_LINE=Zeile-X:
+WESTRING_UNDO_MODIFY_TRIGGER=Auslöser modifizieren-X
+WESTRING_ERROR_TESTABORTED_SCRIPTERRS=Kartentest wegen Skript-Fehlern abgebrochen-X
 
 // Map Properties (ed_props.c): the dialog's strings, each tagged with its edition
 WESTRING_MENU_SCENARIO=Szenario-X
