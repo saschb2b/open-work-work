@@ -1156,6 +1156,7 @@ TEST(server_net, lobby_team_selection_expands_map_forces) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1226,6 +1227,7 @@ TEST(server_net, lobby_launch_marks_only_resolved_slots) {
     FOR_LOOP(i, 4) {
         memset(&slot, 0, sizeof(slot));
         slot.visible = true;
+        slot.handicap = 100; /* full hit points; the lobby refuses 0 */
         slot.client = MAX_CLIENTS;
         slot.map_player = i;
         slot.type = types[i];
@@ -1500,6 +1502,7 @@ TEST(server_net, lobby_start_preserves_connected_clients) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1561,6 +1564,7 @@ TEST(server_net, lobby_start_same_map_is_noop) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1603,6 +1607,7 @@ TEST(server_net, local_lobby_start_discards_same_map_lan_guests) {
     SV_LobbySetConfig(2, 2, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1650,6 +1655,7 @@ TEST(server_net, lobby_map_transition_preserves_client_indices_with_holes) {
     SV_StartLobby("Maps\\Melee\\Before.w3m");
     SV_LobbySetConfig(4, 4, "Before");
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.type = LOBBY_SLOT_OPEN;
     slot.map_player = 0;
@@ -1701,6 +1707,7 @@ TEST(server_net, lobby_rejects_remote_when_slots_full) {
     SV_LobbySetConfig(2, 1, "Test");
     memset(&slot, 0, sizeof(slot));
     slot.visible = true;
+    slot.handicap = 100; /* full hit points; the lobby refuses 0 */
     slot.client = MAX_CLIENTS;
     slot.map_player = 0;
     slot.type = LOBBY_SLOT_HUMAN;
@@ -1745,6 +1752,8 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     svs.lobby.slots[1].race = kPlayerRaceNightElf;
     svs.lobby.slots[1].team = 2;
     svs.lobby.slots[1].color = 6;
+    svs.lobby.slots[1].difficulty = 2;
+    svs.lobby.slots[1].handicap = 70;
     snprintf(svs.lobby.slots[1].name, sizeof(svs.lobby.slots[1].name), "Remote");
 
     SV_LobbyWriteSetup(cl);
@@ -1770,6 +1779,8 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0);
         T_EQ(MSG_ReadByte(&msg), 0);
+        T_EQ(MSG_ReadByte(&msg), 0); /* difficulty */
+        T_EQ(MSG_ReadByte(&msg), 0); /* handicap */
         MSG_ReadString(&msg, text);
         T_STREQ(text, "");
     }
@@ -1781,8 +1792,49 @@ TEST(server_net, lobby_setup_message_round_trips_slot_table) {
     T_EQ(MSG_ReadByte(&msg), kPlayerRaceNightElf);
     T_EQ(MSG_ReadByte(&msg), 2);
     T_EQ(MSG_ReadByte(&msg), 6);
+    T_EQ(MSG_ReadByte(&msg), 2);
+    T_EQ(MSG_ReadByte(&msg), 70);
     MSG_ReadString(&msg, text);
     T_STREQ(text, "Remote");
+}
+
+/* A slot's AI level and handicap reach its map player when the game starts; a player no slot names keeps 0, the
+ * game's own defaults. A handicap outside 1..100 would give the units no hit points (or more than their type's), so
+ * such a slot is refused and keeps its settings. */
+TEST(server_net, lobby_slot_difficulty_and_handicap_reach_the_map_player) {
+    mapInfo_t info = { 0 };
+    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_COMPUTER,
+                         .race = kPlayerRaceOrc, .team = 1, .color = 1, .difficulty = 2, .handicap = 70 };
+
+    reset_server_state(1);
+    FOR_LOOP(i, 3) info.players[i].used = true, info.players[i].playerType = kPlayerTypeHuman;
+    test_mapinfo = &info;
+    sv.state = ss_lobby;
+    memset(&svs.lobby, 0, sizeof(svs.lobby));
+    svs.lobby.active = true;
+    SV_LobbySetConfig(2, 2, "Test");
+    SV_LobbySetSlot(1, &slot);
+    T_EQ(svs.lobby.slots[1].difficulty, 2);
+    T_EQ(svs.lobby.slots[1].handicap, 70);
+    FOR_LOOP(i, 2) {
+        lobbySlot_t bad = slot;
+        bad.difficulty = 0;
+        bad.handicap = i ? 101 : 0;
+        SV_LobbySetSlot(1, &bad);
+        T_EQ(svs.lobby.slots[1].difficulty, 2);
+        T_EQ(svs.lobby.slots[1].handicap, 70);
+    }
+    info.players[2].handicap = 55; /* left from an earlier load */
+    SV_ApplyLobbySettings(&info);
+    T_EQ(info.players[1].playerType, kPlayerTypeComputer);
+    T_EQ(info.players[1].difficulty, 2);
+    T_EQ(info.players[1].handicap, 70);
+    T_EQ(info.players[2].handicap, 0);
+    T_EQ(info.players[2].difficulty, 0);
+    SAFE_DELETE(info.players[1].playerName, MemFree);
+    SAFE_DELETE(info.teams, MemFree);
+    svs.lobby.active = false;
+    test_mapinfo = NULL;
 }
 
 TEST(server_net, multicast_syncs_updates_to_all_connected_clients) {
@@ -2115,7 +2167,7 @@ TEST(server_net, idle_lobby_sends_keepalives_without_simulating) {
 
 /* A host lobby with an Open slot 1 for one real UDP guest; returns the guest socket, joined and drained. */
 static int start_lobby_with_udp_guest(unsigned short port) {
-    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
+    lobbySlot_t slot = { .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
     static mapInfo_t info;
     char text[16];
     int sock;
@@ -2616,8 +2668,8 @@ TEST(server_net, udp_lobby_to_game_restarts_both_netchans) {
     test_mapinfo = &info;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
     SV_LobbySetConfig(2, 2, "Test");
-    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
-    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .team = 1, .color = 1, .name = "Open" });
     int const sock = open_peer_socket();
     T_ASSERT(sock >= 0); T_NOT_NULL(peer);
@@ -2752,8 +2804,8 @@ static int start_game_with_udp_guest(unsigned short port, testPeer_t *peer) {
     FOR_LOOP(i, 2) test_edicts[i].client = &rejoin_game_clients[i], rejoin_game_clients[i].ps.number = i;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
     SV_LobbySetConfig(2, 2, "Test");
-    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
-    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .team = 1, .color = 1, .name = "Open" });
     if ((sock = open_peer_socket()) < 0) return -1;
     send_connect_userinfo(sock, port, 1, "\\name\\Guest");
@@ -3028,8 +3080,8 @@ TEST(server_net, guest_lost_before_it_began_leaves_at_once) {
     test_mapinfo = &info;
     SV_StartLobby("Maps\\Melee\\Test.w3m");
     SV_LobbySetConfig(2, 2, "Test");
-    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
-    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
+    SV_LobbySetSlot(0, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .name = "Host" });
+    SV_LobbySetSlot(1, &(lobbySlot_t){ .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = 1, .type = LOBBY_SLOT_OPEN,
                                        .name = "Open" });
     sock = open_peer_socket();
     T_ASSERT(sock >= 0);
@@ -3889,7 +3941,7 @@ static uint32_t xfer_write_map(uint32_t size) {
 /* A host lobby on XFER_MAP with the joiner connected through the real connect path; the hook is in place and each
  * machine has an empty Maps/Download. Returns the client_t the host keeps for the joiner. */
 static client_t *xfer_begin(void) {
-    lobbySlot_t slot = { .visible = true, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
+    lobbySlot_t slot = { .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
     static mapInfo_t info;
     static char const connect[] = "\xff\xff\xff\xff" "connect " BZ_XSTR(BZ_PROTOCOL_VERSION);
     uint8_t buf[sizeof(connect)];

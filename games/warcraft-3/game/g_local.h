@@ -11,6 +11,8 @@
 #include "common/weather.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/minimap.h"
+#include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/difficulty.h"
 #include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
@@ -677,8 +679,10 @@ typedef struct {
 typedef struct {
     uint32_t race_pref, controller;
     uint8_t tax[MAX_PLAYERS][PLAYERSTATE_LUMBER_GATHERED + 1];
-    float handicap, handicap_xp;
+    float handicap; /* SetPlayerHandicap / lobby slot: multiplier on unit types' hit points, 1 = authored */
+    float handicap_xp;
     float handicap_revive; /* SetPlayerHandicapReviveTime: Hero revive time multiplier, 1 = authored */
+    uint32_t ai_difficulty; /* wc3AiDifficulty_t the lobby slot chose; GetAIDifficulty and MeleeDifficulty read it */
     bool race_selectable, on_score_screen;
     /* An explicit false differs from the default (unspecified) setting. */
     bool on_score_screen_set;
@@ -1238,9 +1242,6 @@ typedef struct {
                              // limit until Sheep Tag made a board per rescue
 #define MAX_LEADERBOARD_ITEMS 24 // rows; covers classic player/campaign boards
 #define MAX_MULTIBOARDS 16 // handles; DotA/scoreboard boards stay well under this
-#define MAX_MULTIBOARD_ROWS 24 // rows; covers DotA player list plus header rows
-#define MAX_MULTIBOARD_COLS 12 // columns; covers KDA/gold/item scoreboard layouts
-#define MAX_MULTIBOARD_CELLS (MAX_MULTIBOARD_ROWS * MAX_MULTIBOARD_COLS) // cells; flat row-major storage
 #define MAX_MULTIBOARD_VALUE 96 // chars; scoreboard cell text, not TRIGSTR blobs
 #define MAX_MULTIBOARD_ITEMS 256 // views; MultiboardGetItem refcounted cell handles
 #define MAX_TEXTTAGS 100 // handles; retail-ish floating-text pool
@@ -1404,14 +1405,21 @@ struct gmultiboardcell_s {
     color32_t value_color;
 };
 
-/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. */
+/* Retail documents no multiboard size limit (docs/games/warcraft-3/multiboard-and-texttag.md#size-and-storage). One
+ * board's cells are one gi.MemAlloc(long) block, and long is 32 bits on Windows, so this is the most cells a board can
+ * hold on every platform; G_ResizeMultiboard refuses more and saves bound a corrupt count with it. */
+#define MAX_MULTIBOARD_CELLS ((uint32_t)(INT32_MAX / sizeof(struct gmultiboardcell_s))) // cells; ~5.6 million
+
+/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. Cells live in one block
+ * of exactly rows*cols (ARRAY_COUNT(cells)), row-major with stride cols, NULL when empty; G_ResizeMultiboard owns it,
+ * G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
 struct gmultiboard_s {
     bool inuse;
     uint32_t displayed_clients;
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
-    struct gmultiboardcell_s cells[MAX_MULTIBOARD_CELLS];
+    ARRAY(struct gmultiboardcell_s, cells);
 };
 
 /* Refcounted view into one multiboard cell; ReleaseItem frees the view, not the cell. */
@@ -3449,6 +3457,8 @@ leaderboard_t *G_PlayerLeaderboard(uint32_t player);
 void G_SetPlayerLeaderboard(uint32_t player, leaderboard_t *board);
 multiboard_t *G_AllocMultiboard(void);
 void G_FreeMultiboard(multiboard_t *board);
+void G_ClearMultiboardRegistry(void);
+bool G_ResizeMultiboard(multiboard_t *board, uint32_t rows, uint32_t cols);
 void G_SetMultiboardDisplayed(multiboard_t *board, player_t *player, bool displayed);
 bool G_IsMultiboardDisplayed(multiboard_t const *board, player_t const *player);
 void G_SuppressMultiboardDisplay(player_t *player, bool suppress);
@@ -3689,6 +3699,8 @@ void G_RunEntity(edict_t *);
 void G_SetHealth(edict_t *, float);
 void G_AddHealth(edict_t *, float);
 
+float G_UnitHandicap(edict_t const *);
+void G_SetPlayerHandicap(gameClient_t *, float);
 void G_ApplyPermanentMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxManaBonus(edict_t *, float);

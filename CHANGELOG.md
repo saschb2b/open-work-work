@@ -10,6 +10,19 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   Edit > Edit Properties, and World Editor's Unit or Doodad Properties opens with its owner, facing, hit points,
   mana, hero level and attributes, gold, waygate, colour, variation and scale, laid out and worded from your
   Warcraft III files. OK is one edit Ctrl+Z takes back; Cancel changes nothing.
+- **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
+  map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
+  Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
+  the log, and a script's invisible effect stays until the map destroys it.
+- **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
+  lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
+  1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
+  points. LAN games need this version on every machine.
+- **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
+  files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
+  hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
+- **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
+  fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.
@@ -31,6 +44,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Scripts that remember the local player show each player their own messages.** Vampirism Fire's tips, vote
+  messages and timed notices, and DotA's per-player colours, now reach the right player, and a local-player check
+  with an `else` sends everyone else down the other branch. Saves from earlier versions don't load.
 - **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
   next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
   map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.

@@ -79,6 +79,9 @@ typedef struct mapPlayer_s {
     uint32_t enemyHighPrioritiesFlags; // 1.32+
     uint32_t color; // runtime only; war3map.w3i records are parsed field-by-field above
     bool lobbyResolved; // runtime only: this load's lobby resolver chose playerType
+    // runtime only: the lobby slot's lobbySlot_t.handicap and .difficulty. SV_ApplyLobbySettings zeroes both for a
+    // player no slot names (no lobby, or no slot for it); handicap 0 then tells the game to keep its own defaults.
+    uint32_t handicap, difficulty;
 } mapPlayer_t;
 
 typedef struct {

@@ -344,13 +344,20 @@ TFT melee initialization adds `Amic` to each starting town hall and marks it per
 Duplicate adds, absent removes, and permanence requests for absent abilities return false. Runtime skill queries consume
 the same overlay, and entity removal, level shutdown, and test resets release its storage.
 
-The lobby currently exposes no per-slot difficulty selector, so `GetAIDifficulty` returns
-`AI_DIFFICULTY_NORMAL` for valid players. AI difficulty is independent from map difficulty; do not derive the former
-from the latter. AI-script `MeleeDifficulty()` independently returns the `common.ai` integer
-`MELEE_NORMAL` (`2`); do not return the `aidifficulty` handle payload directly because those enum values are
-`AI_DIFFICULTY_NEWBIE/NORMAL/INSANE = 0/1/2`, while `common.ai` uses `MELEE_NEWBIE/NORMAL/INSANE = 1/2/3`.
+Each computer slot's AI level comes from the lobby: Custom Game's and the LAN lobby's name popup offers Computer
+(Easy), (Normal) and (Insane) (GlobalStrings `COMPUTER_NEWBIE/NORMAL/INSANE`), `lobbySlot_t.difficulty` carries it
+(`wc3AiDifficulty_t`, `games/warcraft-3/common/difficulty.h`), and `G_InitMapPlayerSlot` stores it in
+`playerScript_t.ai_difficulty`. A game without a lobby (campaign, direct `+map`) plays Normal. `GetAIDifficulty`
+returns it as an `aidifficulty` handle; AI-script `MeleeDifficulty()` returns it for the AI's own player on the
+`common.ai` integer scale. Do not return the handle payload from `MeleeDifficulty`: the enum values are
+`AI_DIFFICULTY_NEWBIE/NORMAL/INSANE = 0/1/2`, while `common.ai` uses `MELEE_NEWBIE/NORMAL/INSANE = 1/2/3`. The
+difficulty-dependent behaviour is Blizzard's own: `common.ai` and the race scripts branch on `MeleeDifficulty()`
+(`mpqtool -mpq War3x.mpq cat Scripts\common.ai | grep -n MeleeDifficulty` lists the branches); the engine adds
+nothing of its own per level. AI difficulty is
+independent from map difficulty; do not derive the former from the latter, nor from race or team.
 `aidifficulty` is a value-like JASS enum handle and must remain in the VM's payload-comparison type table.
-`MeleeDifficulty()` remains normal until AI-slot difficulty is modeled. Do not infer AI difficulty from race or team.
+`wc3_bot.melee_difficulty_uses_common_ai_integer_scale`, `wc3_api.ai_difficulty_answers_each_players_lobby_level` and
+`process_map_launch.lobby_slots_reach_main_and_only_computer_starts_ai` cover the chain.
 
 AI policy setters are state-only unless a concrete runtime consumer is documented. `SetTargetHeroes` now affects
 ordinary automatic acquisition for units owned by a running AI: legal enemy Heroes are a higher-priority category, with
@@ -661,7 +668,7 @@ project-authored fixtures under `games/warcraft-3/tests/resources-src/`.
 ```sh
 build/bin/openwarcraft3 -data 'data/Warcraft III' -roc +set vid_hidden 1 \
   +lobby_start 'Maps/(2)Rivercross.w3m' +lobby_config 2 2 Rivercross \
-  +lobby_slot 0 1 0 1 1 0 0 Player +lobby_slot 1 1 1 2 1 1 1 Computer \
+  +lobby_slot 0 1 0 1 1 0 0 1 100 Player +lobby_slot 1 1 1 2 1 1 1 1 100 Computer \
   +map 'Maps/(2)Rivercross.w3m' +com_frame_limit 1000
 ```
 

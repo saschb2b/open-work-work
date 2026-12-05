@@ -981,6 +981,8 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
         slot->race = (playerRace_t)MSG_ReadByte(msg);
         slot->team = (uint32_t)MSG_ReadByte(msg);
         slot->color = (uint32_t)MSG_ReadByte(msg);
+        slot->difficulty = (uint32_t)MSG_ReadByte(msg);
+        slot->handicap = (uint32_t)MSG_ReadByte(msg);
         MSG_ReadStringN(msg, slot->name, sizeof(slot->name));
     }
     fprintf(stderr,
@@ -998,7 +1000,7 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
             continue;
         }
         fprintf(stderr,
-                "  client lobby slot %u%s: occupied=%d client=%u map_player=%u type=%s race=%s team=%u color=%u name=\"%s\"\n",
+                "  client lobby slot %u%s: occupied=%d client=%u map_player=%u type=%s race=%s team=%u color=%u difficulty=%u handicap=%u name=\"%s\"\n",
                 (unsigned)i,
                 i == state.local_slot ? " local" : "",
                 slot->occupied ? 1 : 0,
@@ -1008,6 +1010,8 @@ static void CL_ParseLobbySetup(sizeBuf_t *msg) {
                 CL_PlayerRaceName(slot->race),
                 (unsigned)slot->team,
                 (unsigned)slot->color,
+                (unsigned)slot->difficulty,
+                (unsigned)slot->handicap,
                 slot->name);
     }
     if (!state.map_path[0]) {
@@ -1175,7 +1179,10 @@ TEST(client_sound, entity_sound_reaches_mixer_for_every_entity_number) {
     *saved = s;
     memcpy(path, cl.configstrings[CS_SOUNDS + 1], sizeof(path));
     memset(&s, 0, sizeof(s));
-    s.initialized = true; s.num_sfx = 1;
+    s.initialized = true; s.known_sfx = calloc(1, sizeof(*s.known_sfx)); /* S_FindSfx may grow it: heap only */
+    T_NOT_NULL(s.known_sfx);
+    if (!s.known_sfx) { s = *saved; free(saved); return; }
+    ARRAY_COUNT(s.known_sfx) = s.known_sfx_capacity = 1;
     strlcpy(s.known_sfx[0].path, "packet-test.wav", sizeof(s.known_sfx[0].path));
     s.known_sfx[0].cache = &sample;
     strlcpy(cl.configstrings[CS_SOUNDS + 1], "packet-test.wav", sizeof(path));
@@ -1226,7 +1233,7 @@ TEST(client_sound, entity_sound_reaches_mixer_for_every_entity_number) {
     T_EQ(s.channels[0].policy.max_total, 24);
     T_EQ(s.channels[0].policy.max_duplicates, 4);
     memcpy(cl.configstrings[CS_SOUNDS + 1], path, sizeof(path));
-    s = *saved; free(saved);
+    free(s.known_sfx); s = *saved; free(saved);
 }
 #endif
 

@@ -203,12 +203,14 @@ static void reset_test_state(void) {
         game.clients[i].ps.stats[PLAYERSTATE_FOOD_CAP_CEILING] = 100;
         game.clients[i].ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
         game.clients[i].ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
-        game.clients[i].jass.handicap_xp = 1.0f;
+        game.clients[i].jass.handicap = game.clients[i].jass.handicap_xp = 1.0f; /* G_InitMapPlayer's defaults */
+        game.clients[i].jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
         g_edicts[i].client = &game.clients[i];
     }
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));
     FOR_LOOP(i, MAX_PLAYERS) level.player_leaderboards[i] = -1;
@@ -312,6 +314,15 @@ bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources) {
         return true;
     }
     return false;
+}
+
+/* The launched player's lobby choices as its natives answer them: GetPlayerHandicap's multiplier and the
+ * GetAIDifficulty / MeleeDifficulty level (wc3_api and wc3_bot cover the natives over these fields). */
+bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty) {
+    if (number >= MAX_PLAYERS || !level.vm || jass_rterror_pending(level.vm)) return false;
+    *handicap = G_GetPlayerClientByNumber(number)->jass.handicap;
+    *difficulty = G_GetPlayerClientByNumber(number)->jass.ai_difficulty;
+    return true;
 }
 
 __attribute__((constructor)) static void register_test_reset(void) { Test_SetBeforeEach(reset_test_state); }

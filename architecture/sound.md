@@ -6,10 +6,32 @@ See also: [Warcraft III — Unit Sound System](../games/warcraft-3/sounds.md) an
 Based on Quake 2's sound system. Sound is a client-side subsystem with server-mediated triggering via configstrings and
 dedicated `svc_sound` packets.
 
-One-shot sounds load mono or stereo PCM WAV and MP3 files from the virtual filesystem into the same S16 / 44.1-kHz mono cache. Stereo WAV frames are averaged before resampling, using frame counts rather than channel sample counts; this covers stock `Sound\Interface` cues such as `Rescue.wav` and `QuestNew.wav`.
-`sound/s_sound.c` keeps WAV loop markers; `sound/s_mp3.c` uses vendored minimp3, downmixes stereo frames, and resamples
-MP3 dialogue without an FFmpeg build dependency. A failed decode is remembered for the current sound registration
-sequence, so a bad loop/sample is not read and diagnosed again every frame.
+One-shot sounds load WAV and MP3 files from the virtual filesystem into the same S16 / 44.1-kHz mono cache.
+
+**The codec comes from the file's content, never its extension** (`S_ResampleLoad` in `sound/s_sound.c`). Map
+importers keep whatever their encoder wrote, so MP3 frames arrive named `.wav` and RIFF/WAVE files named `.mp3`:
+
+| Content | Decoder |
+| --- | --- |
+| `RIFF....WAVE`, fmt tag 1 (PCM 8/16/24/32-bit), 3 (32-bit float) or 0xFFFE (extensible, the tag in its SubFormat GUID) | `S_ResampleWav`: every frame's channels are averaged, any channel count |
+| `RIFF....WAVE`, fmt tag 0x11 (IMA ADPCM) | `S_DecodeImaAdpcm` to mono PCM16, then `S_ResampleWav`; the `fact` chunk trims the last block |
+| `RIFF....WAVE`, fmt tag 0x55 (MPEG Layer III, what Windows' ACM MP3 encoder writes) | the `data` chunk goes to minimp3 |
+| anything else | minimp3 (`sound/s_mp3.c`), which finds the MPEG frame sync past ID3 tags and zero padding |
+
+Any other fmt tag (MS ADPCM 0x02, for one) logs `[sound] <file>: unsupported WAV format (format 0x0002, 1 channels, 4
+bits)`; content with neither a RIFF header nor MPEG frames logs `neither a RIFF/WAVE file nor MPEG audio frames`. A
+failed decode is remembered for the current sound registration sequence, so each failing file is read and reported
+once per map, not every frame. The RIFF walk is bounded by the file: a `data` chunk that claims more than the file
+holds plays the bytes that are there. The first `cue ` point's sample offset is the loop start, as in Quake 2.
+
+What the 2026-12 sweep found in practice: retail War3.mpq/War3x.mpq WAVs are all 16-bit PCM, mono or stereo; custom
+maps add 8-bit PCM and MP3-in-RIFF files (Castle Fight's `alarm4.wav`, Run Kitty Run's `intheend.mp3`). See
+[custom-map compatibility](../docs/games/warcraft-3/custom-map-compatibility.md#fixed).
+
+`s.known_sfx`, the path-keyed table, grows (doubling) instead of Quake 2's fixed 512 slots: Legion TD Mega registers
+about 970 sound configstrings and Bleach vs One Piece about 670. Growth moves the table, so code keeps an `sfx_t *`
+only within one call. `sound/s_mp3.c` uses vendored minimp3, downmixes stereo frames, and resamples MP3 dialogue
+without an FFmpeg build dependency.
 The vendored Huffman bit reader bounds reads at the main-data buffer end; preserve this guard when updating minimp3
 because the upstream report [#145](https://github.com/lieff/minimp3/issues/145) identifies the same unchecked reads.
 

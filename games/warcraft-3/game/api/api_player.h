@@ -224,7 +224,10 @@ uint32_t Player(jass_t *j) {
     /* TODO: a 12-slot map's Player(16-23) still gets G_GetPlayerByNumber's Neutral Passive (see GetBJMaxPlayers). */
     return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
 }
+/* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
+ * in the shared context the answer differs per player and the VM keeps one lane per player. */
 uint32_t GetLocalPlayer(jass_t *j) {
+    if (!currentplayer) return jass_pushlocalplayer(j);
     return jass_pushlighthandle(j, (mapPlayer_t *)currentplayer, "player");
 }
 uint32_t IsPlayerAlly(jass_t *j) {
@@ -430,7 +433,8 @@ uint32_t GetPlayerAlliance(jass_t *j) {
 }
 uint32_t GetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
-    return jass_pushnumber(j, player ? PLAYER_CLIENT(player)->jass.handicap : 100.0f);
+    /* A multiplier (GetPlayerHandicapBJ multiplies it by 100); it used to default to 100.0, so the BJ read 10000%. */
+    return jass_pushnumber(j, player ? PLAYER_CLIENT(player)->jass.handicap : 1.0f);
 }
 uint32_t GetPlayerHandicapXP(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
@@ -438,7 +442,7 @@ uint32_t GetPlayerHandicapXP(jass_t *j) {
 }
 uint32_t SetPlayerHandicap(jass_t *j) {
     player_t *player = jass_checkhandle(j, 1, "player");
-    if (player) PLAYER_CLIENT(player)->jass.handicap = MAX(0, jass_checknumber(j, 2));
+    if (player) G_SetPlayerHandicap(PLAYER_CLIENT(player), MAX(0, jass_checknumber(j, 2)));
     return 0;
 }
 uint32_t SetPlayerHandicapXP(jass_t *j) {

@@ -8,7 +8,6 @@
 #define SENTRY_MAX_FILES    10
 
 #define S_MAX_KITS          8192
-#define S_MAX_SFX           512
 #define S_MAX_CHANNELS      24
 #define S_HASH_BUCKETS      256
 
@@ -73,9 +72,11 @@ typedef struct {
     sHashNode_t  hash_pool[S_MAX_KITS];
     uint32_t        hash_pool_used;
 
-    /* Path-keyed sfx table (mirrors Q2 known_sfx[]) */
-    sfx_t        known_sfx[S_MAX_SFX];
-    int          num_sfx;
+    /* Path-keyed sfx table (mirrors Q2 known_sfx[]). It grows instead of stopping at Q2's 512, because one map's
+     * sound configstrings can number about a thousand. Holders keep an sfx_t * only within one call, since growth
+     * moves the table; S_EndRegistration compacts it. */
+    ARRAY(sfx_t, known_sfx);
+    uint32_t     known_sfx_capacity;
 
     /* Registration sequence — bump on map load to free stale caches */
     int          registration_sequence;

@@ -430,7 +430,7 @@ static void SP_SpawnDestructable(edict_t *edict) {
     PATHSTR buffer;
     cstring_t tex = row->textureFile;
     /* texFile may include an extension; "_" means the model has no replacement texture. */
-    edict->s.image = tex && *tex && strcmp(tex, "_") ? GI_ImageIndex(&gi, tex) : 0;
+    edict->s.image = W3_AssetPath(tex) ? GI_ImageIndex(&gi, tex) : 0;
     /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
     buffer[0] = '\0';
     W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation }, NULL, buffer,
@@ -634,6 +634,21 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
     }
 }
 
+/* The lobby slot's handicap and AI level, as the server resolved them into the map player. A player no slot names
+ * (handicap 0: no lobby, a campaign, a direct +map) starts at 100% and Normal, GetPlayerHandicap's and
+ * GetAIDifficulty's values in a game without a lobby. The native handicap is a multiplier: Blizzard.j's
+ * SetPlayerHandicapBJ passes percent * 0.01. Runs before any unit spawns, so the units get it from SP_SpawnUnit. */
+static void G_InitMapPlayerSlot(gameClient_t *client, mapPlayer_t const *player) {
+    bool const slot = player && player->handicap;
+    client->jass.handicap = slot ? (float)player->handicap * 0.01f : 1.0f;
+    client->jass.ai_difficulty = slot ? player->difficulty : WC3_AI_DIFFICULTY_NORMAL;
+    if (client->jass.ai_difficulty >= WC3_AI_DIFFICULTY_COUNT) {
+        fprintf(stderr, "G_InitMapPlayerSlot: lobby AI difficulty %u is not an aidifficulty, playing Normal\n",
+                (unsigned)client->jass.ai_difficulty);
+        client->jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
+    }
+}
+
 static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum) {
     mapPlayer_t const *player = mapinfo ? mapinfo->players + playernum : NULL;
     cstring_t name = player && player->playerName ? G_LevelString(player->playerName) : NULL;
@@ -690,7 +705,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     clent->client->jass.controller = G_MapControl(player);
     clent->client->jass.race_pref = G_RacePreference(player);
     clent->client->jass.race_selectable = true;
-    clent->client->jass.handicap = 100.0f;
+    G_InitMapPlayerSlot(clent->client, player);
     clent->client->jass.handicap_xp = 1.0f;
     clent->client->jass.handicap_revive = 1.0f;
     /* Single-player retail displays the profile name for the local human
@@ -872,6 +887,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     G_FowShutdown();
     G_BlightShutdown();
