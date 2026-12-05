@@ -2738,6 +2738,13 @@ TEST(wc3_game, hud_multiline_fdf_text_keeps_renderer_auto_height) {
     T_ASSERT(UI_BuildFrameForWrite(&frame, &wire, typedata, sizeof(typedata),
                                    textbuf, sizeof(textbuf)));
     T_FEQ(wire.size.height, 0.0f, 0.0001f);
+    /* WC3 text breaks lines with |n (either case); a one-line box drew the second line over the frame below. */
+    FOR_LOOP(i, 2) {
+        frame.Text = i ? "Line one|NLine two" : "Line one|nLine two";
+        UI_ResetFrameWriteList();
+        T_ASSERT(UI_BuildFrameForWrite(&frame, &wire, typedata, sizeof(typedata), textbuf, sizeof(textbuf)));
+        T_FEQ(wire.size.height, 0.0f, 0.0001f);
+    }
 }
 
 TEST(wc3_game, hud_editbox_serializes_control_identity_and_limit) {

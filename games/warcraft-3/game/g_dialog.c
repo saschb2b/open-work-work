@@ -232,13 +232,18 @@ static void DialogStyleText(frameDef_t *frame) {
     if (!frame->Font.Color.a) frame->Font.Color = COLOR32_WHITE;
 }
 
-/* The client wraps and measures the message; bound its extent below the root
- * top here so the generated rows anchored under it never leave the backdrop. */
-static float DialogMessageBottom(frameDef_t const *message, cstring_t text, float width) {
-    float size = message->Font.Size > 0.0f ? message->Font.Size : 0.015f;
-    uint32_t per_line = (uint32_t)MAX(1.0f, width / (0.5f * size)), lines = 1, column = 0;
-    for (; *text; text++) if (*text == '\n' || ++column > per_line) ++lines, column = 0;
-    return -message->Points.y[FPP_MIN].offset + MAX(message->Height, lines * size);
+/* Only the client has font metrics, so the title's lines are measured there (UIFLAG_SIZE_TO_CONTENT): the game
+ * authors the title's one-line box and wrap width, and the dialog's height for a one-line title as the minimum the
+ * client grows from. Previously the game guessed the line count from '\n' and a character count, which missed |n
+ * breaks and drew the second line over the first button. */
+static void DialogTitleBox(frameDef_t *root, frameDef_t *message) {
+    float const inset = -message->Points.y[FPP_MIN].offset;
+    float const size = message->Font.Size > 0.0f ? message->Font.Size : HUD_FONT_SIZE / UI_FONT_COORD_SCALE;
+    /* TODO: retail 1.29.2's wrap rule for a long title is unverified (no retail capture yet). It wraps at the
+     * dialog width less the title's top inset on each side, centred as the auto-width title was. */
+    UI_SetSize(message, root->Width - 2.0f * inset, size);
+    message->Font.Justification.Horizontal = FONT_JUSTIFYCENTER;
+    message->ui_flags |= UIFLAG_SIZE_TO_CONTENT;
 }
 
 /* Supply race-skinned chrome and bounds for the dialog's backdrop. */
@@ -320,7 +325,8 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
     /* The native fallback text has no authored anchor; give it the stock title position so rows can hang from it. */
     if (!message->AnyPointsSet || !message->Points.y[FPP_MIN].used)
         UI_SetPoint(message, FRAMEPOINT_TOP, root, FRAMEPOINT_TOP, 0, -0.03f);
-    content_height = DialogMessageBottom(message, dialog->message, root->Width) + 0.016f;
+    DialogTitleBox(root, message);
+    content_height = -message->Points.y[FPP_MIN].offset + message->Height;
     FOR_LOOP(i, level.dialog_button_count) {
         jassDialogButton_t const *entry = &level.dialog_buttons[i];
         frameDef_t *button, *text;
@@ -347,7 +353,7 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         /* HACK: ScriptDialog FDF supplies a button template but no row container or dynamic anchors. */
         if (previous) UI_SetPoint(button, FRAMEPOINT_TOP, previous, FRAMEPOINT_BOTTOM, 0, -0.004f);
         else UI_SetPoint(button, FRAMEPOINT_TOP, message, FRAMEPOINT_BOTTOM, 0, -0.016f);
-        content_height += button->Height + 0.004f;
+        content_height += (previous ? 0.004f : 0.016f) + button->Height;
         previous = button;
         text = stock_button ? button_frames.ScriptDialogButtonText : NULL;
         if (!text) text = UI_Spawn(FT_TEXT, button);
@@ -367,11 +373,14 @@ void UI_JassDialogShow(edict_t *ent, jassDialog_t const *dialog) {
         ++n;
     }
     if (omitted) fprintf(stderr, "WC3 JASS dialog %u: omitted %u button(s); UI capacity is %d\n", dialog->id, omitted, MAX_JASS_DIALOG_UI_BUTTONS);
+    /* HACK: expand the template around its generated rows; stock FDF has no variable-height choice layout. The
+     * client grows it further by the title's measured extra lines, keeping the same bottom padding below the last
+     * row (0.004 row gap and 0.012 margin). */
+    root->Value = 0.016f;
+    root->ui_flags |= UIFLAG_SIZE_TO_CONTENT;
+    UI_SetSize(root, root->Width, MAX(root->Height, content_height + root->Value));
     DialogDebug("ui_build dialog=%u player=%u stock_dialog=%u stock_button=%u buttons=%u omitted=%u size=%.3fx%.3f",
-        dialog->id, ent->client->ps.number, stock_dialog, stock_button, n, omitted, root->Width,
-        MAX(root->Height, content_height + 0.012f));
-    /* HACK: expand the template around its generated rows; stock FDF has no variable-height choice layout. */
-    UI_SetSize(root, root->Width, MAX(root->Height, content_height + 0.012f));
+        dialog->id, ent->client->ps.number, stock_dialog, stock_button, n, omitted, root->Width, root->Height);
     UI_SetCurrentClient(ent->client);
     UI_WriteWindow(ent, root, &MAKE(uiWindowDef_t, .id = WC3_JASS_DIALOG_WINDOW,
         .class_id = WC3_JASS_DIALOG_WINDOW,

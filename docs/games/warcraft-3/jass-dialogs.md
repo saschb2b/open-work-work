@@ -33,6 +33,49 @@ UI_WINDOW_NO_PAUSE | UI_WINDOW_NO_ESCAPE`; it captures gameplay input without
 inventing a simulation pause. Text is resolved through `G_LevelString` and the
 existing FDF UI layer.
 
+## Layout
+
+`UI_JassDialogShow` (`games/warcraft-3/game/g_dialog.c`) clones the stock
+`UI\FrameDef\UI\ScriptDialog.fdf` (identical in War3.mpq and War3x.mpq): a
+0.288 x 0.112 `DIALOG`, its backdrop, and `ScriptDialogText` (inherits
+`EscMenuTitleTextTemplate`, 0.015 font, `SetPoint TOP, "ScriptDialog", TOP, 0.0,
+-0.03`, no width or height). Rows are cloned `ScriptDialogButton`s, the first
+hung 0.016 below the title's bottom, the next 0.004 apart.
+
+The title is measured by the client, the only side with font metrics:
+
+| Frame | Authored by the game | The client adds |
+|---|---|---|
+| Title (`FT_TEXT`) | one-line box: font size tall, the dialog width less the title's 0.03 top inset on each side (0.228), centred | one line advance per further line: each `\|n` or `\n`, and each wrap at the box width; colour codes (`\|cAARRGGBB`, `\|r`) take no width |
+| Dialog (`FT_DIALOG`) | its height for a one-line title (at least the FDF's 0.112), `frame.value` = 0.016 bottom padding | grows to its top-anchored content (title and rows) plus the padding, centred where it was; the backdrop follows its corners |
+
+Both frames carry `UIFLAG_SIZE_TO_CONTENT` (see
+[client-measured sizes](../../architecture/ui-payloads.md#client-measured-structural-widths)).
+A one-line title keeps exactly the geometry it had; an older client draws
+that geometry for every title.
+
+Previously the game guessed the line count from `'\n'` and a character
+count, and the frame writer gave any text without a `'\n'` a one-line box, so a
+`|n` title (the `|n` escape is how WC3 text breaks lines; the renderer draws it)
+had its second line drawn over the first button. `hud.c`'s
+`UI_IsSingleLineText` now counts `|n`/`|N` too.
+
+TODO: retail's rule for a long title without `|n` is unverified: no retail
+capture of one exists yet. The title wraps at the 0.228 box; if retail lets
+the line run past the dialog's edges instead, drop the width in
+`DialogTitleBox`.
+
+Check: `tests/test_net.c` `net.window_dialog_grows_with_its_measured_title_lines`
+(client layout), `wc3_dialog.title_lines_are_measured_by_the_client_from_a_one_line_box`
+(authored contract, ROC and TFT), and a map shot of a `|n` dialog:
+
+```sh
+build/bin/openwarcraft3.exe -data "D:/Warcraft III (Legacy)" -tft +set cl_camera_edge_scroll 0 \
+  +map "Maps/<map with a |n dialog>.w3x" +vid_hidden 1 +set ui_window_debug 1 +screenshot 700 +com_frame_limit 720
+```
+
+`ui_window_debug 1` logs each window frame's rect (`control=text ... rect=`).
+
 ## Events and save/load
 
 The event registration records a dialog ID and optional button ID. A click
@@ -59,9 +102,9 @@ previous active choice and clears its authoritative visible bit.
   retail scaling research.
 * ScriptDialog and ScriptDialogButton use generated bindings to stock FDF.
   The retail FDF has no variable-height choice rows, so row anchors and dialog
-  height are generated from the runtime button count. Final visual alignment,
-  actual clickable rendering, and exact retail dialog layout require in-game
-  verification at 640×480 and widescreen resolutions.
+  height are generated from the runtime button count (see [Layout](#layout)).
+  Exact retail dialog layout still needs a retail capture at 640×480 and
+  widescreen resolutions; the wrap width of a long title is unverified.
 * Save restores dialog identities and visibility. `ClientBegin` on the
   post-load reconnect republishes the active choice once; manual
   save/reconnect testing is still required.
