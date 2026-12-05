@@ -861,14 +861,11 @@ static void GameSetup_UpdateMapInfo(void) {
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapDescValue, "%s", value[0] ? value : UI_GetString("UNKNOWNMAP_DESCRIPTION"));
 
     if (setup.map_info_pane.MinimapImage) {
-        PATHSTR preview;
+        PATHSTR preview = "";
 
-        if (UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview))) {
-            UI_SetTexture(setup.map_info_pane.MinimapImage, preview, false);
-            UI_SetHidden(setup.map_info_pane.MinimapImage, false);
-        } else {
-            UI_SetHidden(setup.map_info_pane.MinimapImage, true);
-        }
+        if (!(setup.map_info.flags & hide_minimap_in_preview_screens))
+            UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview));
+        UI_ShowMapPreview(setup.map_info_pane.MinimapImage, preview);
     }
 }
 

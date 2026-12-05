@@ -106,6 +106,13 @@ capture at 2560x1440 (issue #42), in pane units from the pane's top-left:
 | Metadata rows | first at `0.176`, pitch `0.0148`; each label row spans the pane, label left-justified, value right-justified on the same row |
 | Description | label `0.007` below the last row; text `0.002` below it, pane width, down to the pane bottom |
 
+`UI_ShowMapPreview(image, preview)` fills `MinimapImage` on every map-info screen (Custom Game, LAN, map
+browser). A generated `<map>\war3mapMap.*` sets `UIFLAG_MINIMAP_PREVIEW` with the map path as text, and
+`UI_DrawSprite` hands it to `renderer->DrawMinimap`, the loading screen's static preview, which draws the
+`war3map.mmp` gold mines, neutral buildings and start locations as retail does. `war3mapPreview.tga` and a map site's
+picture stay plain textures. A W3I `hide_minimap_in_preview_screens` map passes `""` and the frame is hidden.
+`menu_fdf.map_preview_draws_generated_minimap_with_its_icons` covers the three cases.
+
 Menu TEXT frames wrap only at an explicit `Width` (`menu_render.c`); width 0 sizes the frame to its
 text, so a description anchored on both sides draws one clipped line. Give it the pane's width instead.
 

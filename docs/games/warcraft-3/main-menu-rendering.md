@@ -250,8 +250,8 @@ on the same grid, within a few pixels. `mdxtool --dump-all <model>` prints a cam
 sequence when they are animated. The regression is `mdx_ui.model_camera_vertical_fov_is_three_fifths_of_authored_fov`
 (`make test-mdx-ui`). The change applies to every MDX camera view: portraits, glue backgrounds, campaign backdrops.
 
-Retail 1.29.2 pillarboxes the glue menus to 4:3 at 16:9; this engine widens them because the 1.29.2 `ConsoleUI.fdf`
-authors the side tiles ([UI canvas](../../architecture/ui-canvas.md)).
+The glue is pillarboxed to 4:3 at wider aspects as in retail 1.29.2, so the camera's viewport is the centred 4:3
+box ([UI canvas](../../architecture/ui-canvas.md#glue-screens-are-pillarboxed)).
 
 To capture retail references on Windows: back up `HKCU\Software\Blizzard Entertainment\Warcraft III` with
 `reg export`, start `Frozen Throne.exe -window` (or `Warcraft III.exe`), size the client area with `MoveWindow`, take

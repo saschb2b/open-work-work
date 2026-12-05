@@ -6,6 +6,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
+  Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
+  stretching to the edges of the screen. The game itself still uses the whole width.
+- **Map previews show gold mines, neutral buildings and start locations.** Custom Game, the LAN screens and the map
+  browser draw them on the map's preview as 1.29.2 does, with each start location as an X in its player's colour;
+  the loading screen draws the same X instead of a Circle of Power.
 - **The title screen's sea reaches the bottom of the screen.** On The Frozen Throne's main menu a strip of the waves
   left the bottom edge uncovered at some resolutions, such as 2560x1440. Menu backgrounds, campaign backdrops and
   unit portraits now frame their cameras as Warcraft III 1.29.2 does.
