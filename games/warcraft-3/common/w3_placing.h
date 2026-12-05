@@ -76,11 +76,18 @@ bool W3_SiteOf(w3PlaceTables_t *t, uint32_t id, w3Site_t *site);
 bool W3_PlaceListed(w3PlaceRow_t const *row, char tileset, bool tft);
 /* The next of a placement's random numbers: a linear congruential generator, its low 8 bits dropped (24 bits). */
 uint32_t W3_Rand(uint32_t *seed);
+/* A random fraction of W3_Rand from 0 up to 1, 1 itself when closed. */
+float W3_Fraction(uint32_t *seed, bool closed);
 /* Vertex i's (y * width + x) ground in world units, as the game and renderer decode it (common/terrain.h): its height
  * and cliff layer. verts are a copy of w3e's vertices as they were (the editor's undo), NULL for w3e's own. */
 float W3_VertexZ(w3eFile_t const *w3e, uint8_t const *verts, size_t i);
 /* The ground at a world point, between its cell's four vertices; at the map's edge, the edge's. verts as above. */
 float W3_GroundZ(w3eFile_t const *w3e, uint8_t const *verts, float const pos[2]);
+/* pos put where an object with pathing texture foot, turned at angle, stands on the grid: the texture's lower-left
+ * corner on the W3_PLACE_GRID from the map's corner. */
+void W3_PutOnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, float pos[2]);
+/* Whether pos is on that grid, within W3_PLACE_EPSILON. */
+bool W3_OnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, float const pos[2]);
 /* A new placement at pos as a click gives it: variation, facing and scale drawn from seed, put on the grid, on the
  * ground or the water, with the doo version's defaults. editorId is the caller's. */
 dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *seed);

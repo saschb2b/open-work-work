@@ -90,6 +90,8 @@ void W3_FreePathTables(w3PathTables_t *t);
 uint32_t W3_ReadTable(w3PathTables_t const *t, w3TableDef_t const *def, void **rows);
 /* The pathing texture Doodads.slk or DestructableData.slk names for an object, read once; NULL when it has none. */
 w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id);
+/* A pathing texture by the name a table gives (UnitData.slk's pathTex), read once; NULL for "_", "none" or none. */
+w3Footprint_t const *W3_FootNamed(w3PathTables_t *t, cstring_t name);
 /* The Water.slk height of a tileset's water ("<tileset>Sha"), in tiles, and whether it is impassable; 0 when the
  * table lacks the row (W3_PathingFor logs it). */
 float W3_TilesetWater(w3PathTables_t const *t, char tileset, bool *impassable);
