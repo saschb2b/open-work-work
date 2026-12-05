@@ -374,6 +374,11 @@ uint32_t BlzUnitDisableAbility(jass_t *j) {
     if (!warned) { warned = true; fprintf(stderr, "WC3: BlzUnitDisableAbility is not implemented; ignoring\n"); }
     return 0;
 }
+uint32_t UnitSetConstructionProgress(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    if (whichUnit) G_SetConstructionProgress(whichUnit, (float)jass_checkinteger(j, 2) / 100.0f);
+    return 0;
+}
 /* TODO: building upgrade progress is driven by the production queue; scripts cannot set it yet. */
 uint32_t UnitSetUpgradeProgress(jass_t *j) {
     static bool warned;

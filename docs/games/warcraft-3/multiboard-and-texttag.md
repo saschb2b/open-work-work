@@ -21,7 +21,7 @@ Multiboard (17): create/destroy, display, minimize/`IsMultiboardMinimized`, titl
 
 TextTag (11): create/destroy, text+height, color, `SetTextTagPos` (terrain-relative world coordinates), `PosUnit`, velocity, visibility, permanent, lifespan, fadepoint.
 
-`IsMultiboardDisplayed` and `MultiboardSuppressDisplay` are registered. Other `common.txt` natives (`MultiboardClear`, …) remain outstanding.
+`IsMultiboardDisplayed`, `MultiboardSuppressDisplay`, `MultiboardGetTitleText` and `MultiboardClear` (row and column counts to 0) are registered. `MultiboardSetTitleTextColor` is still ignored. Boards hold at most `MAX_MULTIBOARD_ROWS` x `MAX_MULTIBOARD_COLS` (24 x 12) cells, which DotA 6.78c and Warlock exceed; see [custom-map compatibility](custom-map-compatibility.md#open-gaps).
 
 ## Presentation Gaps
 

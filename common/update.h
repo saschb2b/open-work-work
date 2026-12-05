@@ -10,6 +10,7 @@
 #define update_h
 
 #include "shared.h"
+#include "sha.h"
 
 #ifndef BZ_VERSION
 #define BZ_VERSION "dev" /* the Makefile's OWW_VERSION: X.Y.Z at a release tag, else dev */
@@ -71,13 +72,8 @@ typedef struct {
     uint32_t num_entries;
 } updNews_t;
 
-/* Incremental SHA-256 (FIPS 180-4), fed as a download comes in. */
-typedef struct {
-    uint32_t h[8];
-    uint64_t len;
-    uint8_t buf[64];
-    uint32_t fill;
-} updSha256_t;
+/* Incremental SHA-256 (FIPS 180-4), fed as a download comes in: the SHA family's shared stream (common/sha.h). */
+typedef shaState_t updSha256_t;
 
 /* What UPD_ApplyStaged found at the start. */
 typedef enum {

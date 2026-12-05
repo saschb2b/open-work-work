@@ -90,6 +90,9 @@ typedef struct {
     void (*FS_RegisterArchiveMapSource)(cstring_t archive, cstring_t manifest,
                                         cstring_t virtual_prefix, cstring_t archive_prefix);
     void (*FS_WriteFile)(cstring_t path, void const *data, int size); /* Write to local disk */
+    /* The modification time of the file FS_ReadFile reads, false when none is on disk (in an archive): keys the
+     * menu's per-map caches, such as the map pane's verified strong signature. */
+    bool (*FS_FileTime)(cstring_t fileName, int64_t *mtime);
     void (*UserPath)(cstring_t rel, string_t out, uint32_t out_size); /* Resolve writable per-user game data */
     /* Manual save slots belong to the engine; the menu never traverses the host filesystem or parses save headers. */
     uint32_t (*ListSaves)(string_t out, uint32_t out_size); /* NUL-delimited basenames, newest first */
@@ -139,6 +142,7 @@ typedef struct {
     
     /* Output */
     void (*Printf)(cstring_t fmt, ...);
+    cstring_t version; /* the executable's OWW_VERSION (BZ_VERSION, docs/releasing.md); the main menu prints it */
 
     /* Sound */
     void (*PlaySound)(uint32_t kit_id);

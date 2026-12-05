@@ -6,6 +6,15 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Only Blizzard's own maps carry the Blizzard seal.** The seal next to a map's name now checks the map's signature
+  against Blizzard's key, as Warcraft III 1.29.2 does, so a changed, renamed or forged copy of a Blizzard map shows
+  no seal.
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
+- **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
+  mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
+  `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
+  Saves from earlier versions don't load.
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
