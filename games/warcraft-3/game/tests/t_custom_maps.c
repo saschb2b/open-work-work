@@ -682,6 +682,186 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     setup_test_world();
 }
 
+/* Runs a script function that checks its globals with BJassAssert, and names the failed assertion. */
+static bool check_jass(cstring_t func) {
+    jass_callbyname(level.vm, func, false);
+    if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s: %s\n", func, jass_rterror_message(level.vm));
+    return !jass_rterror_pending(level.vm);
+}
+
+/* Wintermaul DV 4 starts every level when the creep player's food used "becomes Less than or equal to 0"
+ * (TriggerRegisterPlayerStateEvent; retail TriggerStrings.txt words the event "becomes"): two seconds in it kills a
+ * placeholder unit that uses 10 food, and later the last creep of a wave dying or leaking does the same. The native
+ * registered nothing, so no level ever started. The event fires when the state enters the limit, through the frame
+ * scheduler, and not again while it stays there; GetTriggerPlayer and GetEventPlayerState name the change. */
+TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit) {
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    integer cleared = 0\n"
+        "    integer rich = 0\n"
+        "    unit holder = null\n"
+        "endglobals\n"
+        "function OnCleared takes nothing returns nothing\n"
+        "    set cleared = cleared + 1\n"
+        "    call BJassAssert(GetTriggerPlayer() == Player(11), \"the creep player changed\")\n"
+        "    call BJassAssert(GetEventPlayerState() == PLAYER_STATE_RESOURCE_FOOD_USED, \"food used changed\")\n"
+        "endfunction\n"
+        "function OnRich takes nothing returns nothing\n"
+        "    set rich = rich + 1\n"
+        "    call BJassAssert(GetEventPlayerState() == PLAYER_STATE_RESOURCE_GOLD, \"gold changed\")\n"
+        "endfunction\n"
+        "function KillHolder takes nothing returns nothing\n"
+        "    call KillUnit(holder)\n"
+        "endfunction\n"
+        "function NextWave takes nothing returns nothing\n"
+        "    set holder = CreateUnit(Player(11), 'hfoo', 128, 0, 0)\n"
+        "endfunction\n"
+        "function LeakWave takes nothing returns nothing\n"
+        "    call RemoveUnit(holder)\n"
+        "endfunction\n"
+        "function Pay takes nothing returns nothing\n"
+        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) + 600)\n"
+        "endfunction\n"
+        "function Cleared0 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 0, \"no change yet\")\n"
+        "endfunction\n"
+        "function Cleared1 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 1, \"the kill cleared the food once\")\n"
+        "endfunction\n"
+        "function Cleared2 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 2, \"the removal cleared it again\")\n"
+        "endfunction\n"
+        "function Rich1 takes nothing returns nothing\n"
+        "    call BJassAssert(rich == 1, \"gold became 1000 or more once\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local trigger t = CreateTrigger()\n"
+        "    local trigger g = CreateTrigger()\n"
+        "    set holder = CreateUnit(Player(11), 'hfoo', 0, 0, 0)\n"
+        "    call TriggerRegisterPlayerStateEvent(t, Player(11), PLAYER_STATE_RESOURCE_FOOD_USED, LESS_THAN_OR_EQUAL, 0.00)\n"
+        "    call TriggerAddAction(t, function OnCleared)\n"
+        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 500)\n"
+        "    call TriggerRegisterPlayerStateEvent(g, Player(0), PLAYER_STATE_RESOURCE_GOLD, GREATER_THAN_OR_EQUAL, 1000.00)\n"
+        "    call TriggerAddAction(g, function OnRich)\n"
+        "endfunction\n"));
+    level.started = level.scriptsStarted = true;
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared0"));
+    jass_callbyname(level.vm, "KillHolder", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared1"));
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared1"));
+    jass_callbyname(level.vm, "NextWave", false);
+    globals.RunFrame();
+    jass_callbyname(level.vm, "LeakWave", false);
+    globals.RunFrame(); /* RemoveUnit frees the unit, and its food, at the end of this frame */
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared2"));
+    jass_callbyname(level.vm, "Pay", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Rich1"));
+    jass_callbyname(level.vm, "Pay", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Rich1"));
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
+/* Footmen Frenzy marks its barracks `townhall` in the map's unit data and sends every new footman to the rally point
+ * of a town hall of its owner; Castle Fight, DotA and Legion TD filter units by sapper, ancient and giant. IsUnitType
+ * answered a live unit's state (hero, dead, flying...) but false for every classification word, so the footmen never
+ * moved. UnitRemoveType takes a word away from one unit and UnitAddType gives it back. */
+TEST(wc3_custom_maps, is_unit_type_reads_the_unit_classification) {
+    uint32_t const base_id = MAKEFOURCC('h','f','o','o');
+    int32_t building = 1;
+    unitModification_t hall_mods[] = {
+        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
+        { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
+    };
+    unitModification_t giant_mods[] = {
+        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Giant,Sapper" },
+    };
+    unitData_t custom[] = {
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = hall_mods },
+        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 1, .modifications = giant_mods },
+    };
+    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
+    mapInfo_t const *saved = level.mapinfo;
+    bool ok;
+
+    setup_test_world();
+    level.mapinfo = &mapinfo;
+    G_SetMapUnitOverrides(&mapinfo);
+    ok = run_test_jass(
+        "globals\n"
+        "    unit spawned = null\n"
+        "endglobals\n"
+        "function IsHall takes nothing returns boolean\n"
+        "    return IsUnitType(GetFilterUnit(), UNIT_TYPE_TOWNHALL)\n"
+        "endfunction\n"
+        "function SendToRally takes nothing returns nothing\n"
+        "    if GetUnitRallyUnit(GetEnumUnit()) != GetEnumUnit() then\n"
+        "        call IssuePointOrderLoc(spawned, \"attack\", GetUnitRallyPoint(GetEnumUnit()))\n"
+        "    endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local unit hall = CreateUnit(Player(0), 'h001', 0.0, 0.0, 0.0)\n"
+        "    local unit giant = CreateUnit(Player(0), 'h002', 600.0, 0.0, 0.0)\n"
+        "    local group halls = CreateGroup()\n"
+        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_TOWNHALL), \"the hall is a town hall\")\n"
+        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_MECHANICAL), \"the hall is mechanical\")\n"
+        "    call BJassAssert(not IsUnitType(hall, UNIT_TYPE_GIANT), \"the hall is no giant\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"h002 is a giant\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"h002 is a sapper\")\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_TOWNHALL), \"h002 is no town hall\")\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_ANCIENT), \"h002 is no ancient\")\n"
+        "    call UnitRemoveType(giant, UNIT_TYPE_SAPPER)\n"
+        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_SAPPER), \"a removed word is gone\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"the other words stay\")\n"
+        "    call UnitAddType(giant, UNIT_TYPE_SAPPER)\n"
+        "    call UnitAddType(giant, UNIT_TYPE_ANCIENT)\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"an added word is back\")\n"
+        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_ANCIENT), \"a new word is added\")\n"
+        "    call GroupEnumUnitsOfPlayer(halls, Player(0), Condition(function IsHall))\n"
+        "    call BJassAssert(FirstOfGroup(halls) == hall, \"the hall is found\")\n"
+        "    call GroupRemoveUnit(halls, hall)\n"
+        "    call BJassAssert(FirstOfGroup(halls) == null, \"nothing else is a town hall\")\n"
+        "    call GroupAddUnit(halls, hall)\n"
+        "    call IssuePointOrder(hall, \"setrally\", 1500.0, 0.0)\n"
+        "    set spawned = CreateUnit(Player(0), 'hfoo', 0.0, 300.0, 0.0)\n"
+        "    call ForGroup(halls, function SendToRally)\n"
+        "    call BJassAssert(GetUnitCurrentOrder(spawned) == OrderId(\"attack\"), \"the footman attacks the rally\")\n"
+        "endfunction\n");
+    G_SetMapUnitOverrides(NULL);
+    level.mapinfo = saved;
+    T_ASSERT(ok);
+}
+
+/* A word UnitRemoveType took away stays away after a load (save version 166). */
+TEST(wc3_save, removed_unit_classification_round_trips) {
+    PATHSTR filename;
+    edict_t *unit;
+    UnitBalance_t balance;
+    uint32_t number;
+
+    strlcpy(filename, Test_TempPath("wc3-unit-classification-save.bin"), sizeof(filename));
+    setup_test_world();
+    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    balance = *unit->data.UnitBalance;
+    balance.type = "Peon,Sapper";
+    unit->data.UnitBalance = &balance;
+    unit->script_unit_types = 1u << 19; /* UNIT_TYPE_ANCIENT added */
+    unit->script_unit_types_removed = 1u << 17; /* UNIT_TYPE_SAPPER removed */
+    number = unit->s.number;
+    T_ASSERT(WriteGame(filename));
+    unit->script_unit_types = unit->script_unit_types_removed = 0;
+    T_ASSERT(ReadGame(filename));
+    unit = globals.edicts + number;
+    T_EQ(unit->script_unit_types, 1u << 19);
+    T_EQ(unit->script_unit_types_removed, 1u << 17);
+}
+
 /* Line Tower Wars 7 builds its towers from the Farm (weapsOn 0) and gives them an attack in object data; its creeps
  * are Footmen with uaen 0. The weapons table took no map edits: the towers never fired and the creeps hit the maze.
  * The Farm here has no attack and the Footman one, so the test passes only when the map's edits apply. */
