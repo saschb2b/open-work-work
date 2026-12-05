@@ -36,9 +36,27 @@
 
 static char test_temp_dir[TEST_TEMP_PATH_SIZE];
 
-/* Tests may create nested directories (e.g. a scratch home with saves/), so removal recurses. */
-static void Test_RemoveTree(const char *root) {
-#ifndef _WIN32
+/* Tests create nested directories (a scratch home with saves/ and Maps/), so removal recurses on every platform. On
+ * Windows it used to remove only an empty folder: every run left its tree in %TEMP%, and a later run that Windows gave
+ * the same pid took it over, stale maps and archives included (user_maps.* and
+ * commands.fixture_maps_are_listed_from_mpq failed at random while several worktrees ran test-commands). */
+void Test_RemoveTree(const char *root) {
+#ifdef _WIN32
+    char pattern[TEST_TEMP_PATH_SIZE * 2];
+    WIN32_FIND_DATAA entry;
+    HANDLE find = snprintf(pattern, sizeof(pattern), "%s/*", root) < (int)sizeof(pattern) ?
+                  FindFirstFileA(pattern, &entry) : INVALID_HANDLE_VALUE;
+    for (BOOL more = find != INVALID_HANDLE_VALUE; more; more = FindNextFileA(find, &entry)) {
+        char path[TEST_TEMP_PATH_SIZE * 2];
+        DWORD const attr = entry.dwFileAttributes;
+        if (!strcmp(entry.cFileName, ".") || !strcmp(entry.cFileName, "..")) continue;
+        if (snprintf(path, sizeof(path), "%s/%s", root, entry.cFileName) >= (int)sizeof(path)) continue;
+        if ((attr & FILE_ATTRIBUTE_DIRECTORY) && !(attr & FILE_ATTRIBUTE_REPARSE_POINT)) Test_RemoveTree(path);
+        else if (attr & FILE_ATTRIBUTE_DIRECTORY) RemoveDirectoryA(path); /* a junction: its target is not ours */
+        else remove(path);
+    }
+    if (find != INVALID_HANDLE_VALUE) FindClose(find);
+#else
     DIR *dir = opendir(root);
     struct dirent *entry;
     while (dir && (entry = readdir(dir))) {
@@ -52,6 +70,14 @@ static void Test_RemoveTree(const char *root) {
     if (dir) closedir(dir);
 #endif
     test_rmdir(root);
+}
+
+/* An empty folder at dir, whatever was there before; its parent must exist. */
+int Test_FreshDir(const char *dir) {
+    Test_RemoveTree(dir);
+    if (test_mkdir(dir) == 0) return 0;
+    fprintf(stderr, "Test_FreshDir: cannot create %s: %s\n", dir, strerror(errno));
+    return -1;
 }
 
 static void Test_RemoveTempDir(void) {
@@ -72,8 +98,9 @@ static const char *Test_TempDir(void) {
     len = strlen(base);
     while (len > 1 && (base[len - 1] == '/' || base[len - 1] == '\\')) len--;
     snprintf(test_temp_dir, sizeof(test_temp_dir), "%.*s/openwarcraft3-tests-%ld", (int)len, base, (long)test_getpid());
-    if (test_mkdir(test_temp_dir) != 0 && errno != EEXIST)
-        fprintf(stderr, "Test_TempPath: cannot create %s: %s\n", test_temp_dir, strerror(errno));
+    /* A folder of this name is an earlier process's (killed, crashed, or a pid handed out again): no live process but
+     * this one has the pid, so it starts empty instead of being taken over with what that run left. */
+    Test_FreshDir(test_temp_dir);
     atexit(Test_RemoveTempDir);
     return test_temp_dir;
 }
