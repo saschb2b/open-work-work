@@ -271,6 +271,13 @@ void TE_Down(float x, float y) {
                                             .state = SDL_PRESSED, .clicks = 1, .x = (int)x, .y = (int)y } });
 }
 
+/* A second press at x, y as SDL reports a double-click: clicks 2. */
+void TE_DoubleClick(float x, float y) {
+    TE_Move(x, y);
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
+                                            .state = SDL_PRESSED, .clicks = 2, .x = (int)x, .y = (int)y } });
+}
+
 void TE_Up(void) { TE_Release(), te.wait = 1; }
 
 /* A left click (the button goes up after the next frame) on the middle of the text drawn as label. */
