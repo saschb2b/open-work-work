@@ -4,65 +4,21 @@
  * between frames, as a hand would; Nuklear's device is a stand-in that keeps each frame's texts, marker squares and
  * polygons and images instead of drawing them, and the renderer is a stand-in whose ground is flat at height 0. The
  * maps are the codec fixtures in build/tests/tests.mpq (tools/wc3fixturegen.py); saved maps go to a scratch home folder.
- * World Editor's strings and layout come from build/editor-data, one archive per retail archive that
- * holds them (resources-src/EditorData), mounted as the game mounts them: War3x* only in The Frozen Throne.
+ * World Editor's strings, layout and data come from build/editor-data, one archive per retail archive that
+ * holds them (resources-src/EditorData), mounted as the game mounts them: War3x* only in The Frozen Throne. The hand is
+ * shared with test_editor_terrain.c through test_editor.h.
  */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "client.h"
-#include "client/cl_editor.h"
-#include "games/warcraft-3/editor/ed_local.h"
-#include "test.h"
-
-#define TE_WINDOW_W 1280  // pixels; the stand-in's window, as the launcher tests'
-#define TE_WINDOW_H 720   // pixels
-#define TE_MAX_FRAMES 400 // editor frames before com_frame_limit closes the editor: a stuck step fails
-#define TE_MAX_TEXTS 256  // texts kept from one frame; the Open dialog's frame draws about 60
-#define TE_MAX_SQUARES 64 // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
-#define TE_MAX_ARGS 8     // StartGame arguments kept; test-play passes 5
-#define TE_MAX_IMAGES 16  // images kept from one frame: the toolbar's 5 icons
-#define TE_MAX_TEXTURES 8 // textures the stand-in renderer loads: the toolbar's 5 icons
-#define TE_SLOP 1.5f      // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
+#include "test_editor.h"
 
 void test_commands_setup(void);
 
-typedef struct {
-    char text[160];
-    struct nk_rect rect;
-    struct nk_color color;
-} teText_t;
-
-/* A test's script: called after each editor frame, so it sees that frame and its input lands in the next one. */
-typedef void (*teStep_t)(void);
-
-/* What the stand-ins saw during one test. */
-static struct {
-    teText_t texts[TE_MAX_TEXTS];
-    uint32_t num_texts;
-    struct nk_rect squares[TE_MAX_SQUARES];
-    uint32_t num_squares;
-    struct { int id; struct nk_rect rect; uint8_t alpha; } images[TE_MAX_IMAGES]; /* id: the texture's GL name */
-    uint32_t num_images;
-    PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
-    uint32_t num_textures;
-    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
-    uint32_t frames, stage, renders;
-    uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
-    uint32_t wait;            /* frames the step skips: input changes what the frame after next draws */
-    bool release;             /* a click's button goes up after the next frame */
-    float mx, my;             /* the pointer */
-    teStep_t step;
-    char map[MAX_PATHLEN];    /* the renderer's map (RegisterMap); empty once let go */
-    char args[TE_MAX_ARGS][MAX_PATHLEN];
-    uint32_t num_args, starts; /* StartGame */
-    PATHSTR home;
-    editorExport_t ex;        /* the module CL_EditorRun drives */
-} te;
-
-static struct nk_context te_nk;
+teState_t te;
+struct nk_context te_nk;
 static struct nk_font_atlas te_atlas;
 
 /* ------------------------------------------------------------------------------------------------ stand-ins */
@@ -85,7 +41,7 @@ void EdGL_FontDone(void) {
 
 void EdGL_Render(void) {
     struct nk_command const *cmd;
-    te.num_texts = te.num_squares = te.num_images = te.fills = te.strokes = 0;
+    te.num_texts = te.num_squares = te.num_images = te.fills = te.strokes = te.circles = 0;
     nk_foreach(cmd, &te_nk) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
@@ -99,8 +55,11 @@ void EdGL_Render(void) {
             out->rect = nk_rect(t->x, t->y, t->w, t->h), out->color = t->foreground;
         } else if (cmd->type == NK_COMMAND_RECT_FILLED && te.num_squares < TE_MAX_SQUARES) {
             struct nk_command_rect_filled const *r = (struct nk_command_rect_filled const *)cmd;
-            if (r->w == r->h) te.squares[te.num_squares++] = nk_rect(r->x, r->y, r->w, r->h);
+            if (r->w != r->h) continue;
+            te.square_colors[te.num_squares] = r->color;
+            te.squares[te.num_squares++] = nk_rect(r->x, r->y, r->w, r->h);
         } else if (cmd->type == NK_COMMAND_POLYGON_FILLED) te.fills++;
+        else if (cmd->type == NK_COMMAND_CIRCLE_FILLED) te.circles++;
         else if (cmd->type == NK_COMMAND_POLYGON) te.strokes++;
     }
     nk_clear(&te_nk);
@@ -116,6 +75,16 @@ static void TE_BeginFrame(void) {}
 static void TE_RenderFrame(viewDef_t const *view) { te.renders++, te.fogless += !!(view->rdflags & RDF_NOFOG); }
 static void TE_RegisterMap(cstring_t map) { snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
 static float TE_GetHeightAtPoint(float x, float y) { return (void)x, (void)y, 0.0f; }
+
+/* A map file the editor changed: counted, and the last one kept for the test to read. */
+static bool TE_UpdateMapFile(cstring_t name, void const *data, uint32_t size) {
+    uint8_t *copy = malloc(size);
+    if (!copy) return false;
+    memcpy(copy, data, size), free(te.update);
+    te.update = copy, ARRAY_COUNT(te.update) = size, te.updates++;
+    snprintf(te.update_name, sizeof(te.update_name), "%s", name);
+    return true;
+}
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
 
@@ -169,7 +138,7 @@ static bool TE_StartGame(cstring_t const *args, uint32_t count) {
 static void TE_ListMaps(void (*callback)(cstring_t path, void *user), void *user) { FS_ListMaps(callback, user); }
 
 /* The engine's import as CL_EditorRun fills it, for tests that drive the document directly; StartGame records. */
-static editorImport_t const te_import = {
+editorImport_t const te_import = {
     .version = EDITOR_API_VERSION,
     .re = &re,
     .FS_ReadFile = FS_ReadFileQ3,
@@ -190,39 +159,39 @@ static editorExport_t TE_GetEditorAPI(editorImport_t const *import) {
 
 /* ------------------------------------------------------------------------------------------------ the hand */
 
-static teText_t const *TE_Find(cstring_t text) {
+teText_t const *TE_Find(cstring_t text) {
     for (uint32_t i = te.num_texts; i-- > 0;)
         if (!strcmp(te.texts[i].text, text)) return &te.texts[i];
     return NULL;
 }
 
-static bool TE_Drawn(cstring_t part) {
+bool TE_Drawn(cstring_t part) {
     FOR_LOOP(i, te.num_texts) if (strstr(te.texts[i].text, part)) return true;
     return false;
 }
 
 /* Whether a text is drawn in Windows' grey for what cannot be used, rather than black. */
-static bool TE_Grey(cstring_t text) {
+bool TE_Grey(cstring_t text) {
     teText_t const *t = TE_Find(text);
     return t && t->color.r == 109 && t->color.g == 109 && t->color.b == 109;
 }
 
-static void TE_Move(float x, float y) {
+void TE_Move(float x, float y) {
     SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = (int)x, .y = (int)y,
                                             .xrel = (int)x - (int)te.mx, .yrel = (int)y - (int)te.my } });
     te.mx = x, te.my = y, te.wait = 1;
 }
 
-static void TE_Down(float x, float y) {
+void TE_Down(float x, float y) {
     TE_Move(x, y);
     SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
                                             .state = SDL_PRESSED, .clicks = 1, .x = (int)x, .y = (int)y } });
 }
 
-static void TE_Up(void) { TE_Release(), te.wait = 1; }
+void TE_Up(void) { TE_Release(), te.wait = 1; }
 
 /* A left click (the button goes up after the next frame) on the middle of the text drawn as label. */
-static bool TE_Click(cstring_t label) {
+bool TE_Click(cstring_t label) {
     teText_t const *t = TE_Find(label);
     if (!t) return false;
     TE_Down(t->rect.x + t->rect.w / 2, t->rect.y + t->rect.h / 2);
@@ -230,7 +199,7 @@ static bool TE_Click(cstring_t label) {
     return true;
 }
 
-static void TE_Key(SDL_Keycode sym, uint16_t mod) {
+void TE_Key(SDL_Keycode sym, uint16_t mod) {
     SDL_PushEvent(&(SDL_Event){ .key = { .type = SDL_KEYDOWN, .state = SDL_PRESSED, .keysym = { .sym = sym, .mod = mod } } });
     te.wait = 1;
 }
@@ -253,11 +222,11 @@ static uint32_t TE_Listed(void) {
     return n;
 }
 
-static void TE_Close(void) { SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT }), te.wait = 1; }
+void TE_Close(void) { SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT }), te.wait = 1; }
 
 /* The drawn square of record index of a placement layer (its side in pixels), centred on the record's projection;
  * 0 when none is drawn there. */
-static float TE_Marker(edLayer_t layer, uint32_t index) {
+float TE_Marker(edLayer_t layer, uint32_t index) {
     float const *pos = Ed_Pos(layer, index);
     struct nk_vec2 p;
     if (!Ed_Project(pos[0], pos[1], 0, &p)) return 0;
@@ -287,18 +256,18 @@ static uint8_t *TE_ReadDisk(cstring_t path, uint32_t *size) {
 }
 
 /* A map saved at a user map path, read from its disk file; NULL when there is none. */
-static uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size) {
+uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size) {
     PATHSTR disk;
     return FS_UserMapDiskPath(path, disk, sizeof(disk)) ? TE_ReadDisk(disk, size) : NULL;
 }
 
-static void TE_RemoveSaved(cstring_t path) {
+void TE_RemoveSaved(cstring_t path) {
     PATHSTR disk;
     if (FS_UserMapDiskPath(path, disk, sizeof(disk))) remove(disk);
 }
 
 /* The map saved at a user map path has exactly the bytes of a map the data holds. */
-static bool TE_SameAs(cstring_t saved, cstring_t original) {
+bool TE_SameAs(cstring_t saved, cstring_t original) {
     void *orig;
     uint32_t size = 0;
     uint8_t *got = TE_ReadSaved(saved, &size);
@@ -311,7 +280,7 @@ static bool TE_SameAs(cstring_t saved, cstring_t original) {
 
 /* A fresh editor test: the stand-ins, World Editor's data in Reign of Chaos, a scratch home folder for saves, the frame
  * limit as a safety net. */
-static void TE_Begin(teStep_t step) {
+void TE_Begin(teStep_t step) {
     static bool started;
     static cstring_t const editor_data[] = { "War3", "War3Local", "War3x", "War3xLocal" }; /* FS_AddDataDirectory's order */
     char limit[16];
@@ -329,9 +298,11 @@ static void TE_Begin(teStep_t step) {
                         .RenderFrame = TE_RenderFrame, .RegisterMap = TE_RegisterMap,
                         .GetHeightAtPoint = TE_GetHeightAtPoint, .TraceLocation = TE_TraceLocation,
                         .Screenshot = TE_Screenshot, .WindowChanged = TE_WindowChanged,
-                        .LoadTexture = TE_LoadTexture, .GetTextureGLName = TE_GetTextureGLName };
+                        .LoadTexture = TE_LoadTexture, .GetTextureGLName = TE_GetTextureGLName,
+                        .UpdateMapFile = TE_UpdateMapFile };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
-    te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = 0;
+    te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
+    free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0';
     te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0;
     snprintf(te.home, sizeof(te.home), "%s", Test_TempPath("editor-home"));
     FS_SetHomeDirectory(te.home);
@@ -344,7 +315,7 @@ static void TE_Begin(teStep_t step) {
 }
 
 /* The editor through the host's loop until it closes itself; the frame limit closing it fails the test. */
-static void TE_Run(cstring_t map) {
+void TE_Run(cstring_t map) {
     T_EQ(CL_EditorRun(TE_GetEditorAPI, map), 0);
     T_ASSERT(te.frames < TE_MAX_FRAMES);
     Cvar_Set("com_frame_limit", "0");
@@ -771,7 +742,7 @@ TEST(editor, world_edit_strings_and_layout_follow_the_edition) {
 
 /* The middle of the image drawn with the texture whose name ends in suffix, and its alpha (255: drawn as it is, less:
  * faded); 0 when none is drawn. */
-static uint8_t TE_Icon(cstring_t suffix, float *x, float *y) {
+uint8_t TE_Icon(cstring_t suffix, float *x, float *y) {
     FOR_LOOP(t, te.num_textures) {
         size_t const n = strlen(te.textures[t]), k = strlen(suffix);
         if (n < k || strcmp(te.textures[t] + n - k, suffix)) continue;
@@ -784,7 +755,7 @@ static uint8_t TE_Icon(cstring_t suffix, float *x, float *y) {
     return 0;
 }
 
-/* The toolbar has World Editor's icons from its archives; the Edit menu names the edit Undo would take back and
+/* The toolbar has World Editor's icons from its archives, loaded before the terrain palette's; the Edit menu names the edit Undo would take back and
  * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
  * menu item's action. */
 static void TE_StepToolbar(void) {
@@ -797,8 +768,8 @@ static void TE_StepToolbar(void) {
         if (!TE_Drawn("Doodads-R: 3") || !Ed_Project(Ed_Pos(LAYER_DOODADS, 0)[0], Ed_Pos(LAYER_DOODADS, 0)[1], 0, &p))
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
-        T_EQ(te.num_textures, 5u);
-        T_EQ(te.num_images, 5u);
+        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3); /* and the terrain palette's: brushes, shapes, both shapes' sizes */
+        T_EQ(te.num_images, 5u + 5 + 2 + 4);       /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

@@ -28,6 +28,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   language. Open a map and see its terrain with markers for its doodads and units, its pathing and its regions; drag
   or delete placements with undo and redo; save it (a map saved without changes stays the same byte for byte) and
   start it in the game with Ctrl+F9. Releases leave the editor out until its version 1.
+- **The map editor raises and lowers the ground.** World Editor's terrain palette is in the editor, its brushes,
+  shapes, sizes and icons read from your Warcraft III files: Raise, Lower, Plateau, Noise and Smooth paint the map's
+  heights while the mouse button is held, and the terrain redraws as you paint. A stroke is one step of undo, doodads
+  and units move up and down with the ground under them, and a saved map keeps the new heights. Pathing and the
+  minimap are not recomputed yet.
 
 ## 0.2.0 (2026-12-02)
 

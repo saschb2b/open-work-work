@@ -2,7 +2,8 @@
 
 **Status: M0 is built ([the map-file codecs](#m0-map-file-codecs-built)), and so is M1: the launcher
 ([Starting it](#starting-it-one-launcher)) and the editor shell ([M1](#m1-the-editor-shell-built)), built from
-[World Editor's own data](#world-editors-own-data) since 2026-12-03; M2 to M6 are planned.** This page is the
+[World Editor's own data](#world-editors-own-data) since 2026-12-03; M2 has begun with the terrain palette's height
+brushes ([M2](#m2-terrain-begun)); M3 to M6 are planned.** This page is the
 target model and the order of work for Open Work Work's own map editor. It becomes the editor's subsystem doc as the
 code lands: each milestone replaces its plan text with what was built, and the page loses "(plan)" when version 1
 ships.
@@ -146,7 +147,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
-| M2 | Terrain, as World Editor's terrain palette: raise, lower, smooth, plateau, noise; tile painting with the tileset's limit of 16 ground tiles; cliffs and ramps; water. Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `wpm`, `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
+| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments. To come: tile painting with the tileset's limit of 16 ground tiles; cliffs and ramps; water. Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `wpm`, `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
 | M3 | Placement: the doodad, destructable, unit and item palettes with World Editor's categories (`DoodadCategories`, `DestructibleCategories`) over the SLK tables; owner, facing, scale, variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
 | M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
@@ -233,7 +234,7 @@ player's archives, so a German install shows a German editor; the shell is drawn
 
 | Code | What it holds |
 |---|---|
-| `client/editor.h` | The module interface, `EDITOR_API_VERSION` 1: `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
+| `client/editor.h` | The module interface, `EDITOR_API_VERSION` 2 (2: `refExport_t` gained `UpdateMapFile`, [M2](#m2-terrain-begun)): `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
 | `client/cl_editor_lib.c` | Finds the module beside the program (`SDL_GetBasePath()`, then its `../lib/`): `CL_EditorPresent` for the launcher, `CL_Editor` for `-editor` and the button. Kept apart so the launcher's tests decide whether a module is there |
 | `client/cl_editor.c` | The host. `CL_EditorRun` fills the import, runs the `+` commands (`+screenshot`, `+com_frame_limit`) and the editor's frames at about 60 a second: window events, `com_cmdfile`, `re.BeginFrame`, `Frame`, `re.EndFrame`. `StartGame` is `CreateProcessW` with `CL_EditorCommandLine`'s quoting on Windows and `posix_spawn` elsewhere; `CL_EditorArgs` reads `-editor [map]` |
 | `games/warcraft-3/editor/ed_main.c` | `GetEditorAPI`, SDL events into Nuklear input, the frame, the font (`fonts/NotoSans-Regular.ttf` with Latin, Greek and Cyrillic glyphs), the Windows colours, `Ed_Fail` |
@@ -340,6 +341,73 @@ player's archives, so a German install shows a German editor; the shell is drawn
   button's: Nuklear puts its top half the font's height above the button's middle and makes it half the button high.
   Last, Nuklear shows a disabled widget by scaling its colours by `disabled_factor`, which darkens its face and leaves
   black text black; the shell sets the factors to 1 and greys the text itself.
+
+## M2: terrain (begun)
+
+The first part of World Editor's terrain palette: its height brushes. The palette window stands at the window's right
+below the toolbar while a map is open, titled `WESTRING_PALETTE_TERRAIN`, with three rows of icon buttons under
+`WESTRING_BRUSH_HEIGHT`, `WESTRING_BRUSHSHAPE` and `WESTRING_BRUSHSIZE`. A height brush stays chosen until it is
+clicked again or Escape puts it down; while one is chosen, a left press on the map paints instead of selecting, and the
+vertices it would change are marked under the pointer.
+
+![The terrain palette over Echo Isles in a German install: World Editor's five height brushes, the circle and square shapes and five sizes from its WorldEditData.txt, the chosen shape and size under its green SelectedButtonOverlay](images/editor-m2.jpg)
+
+| Code | What it holds |
+|---|---|
+| `ed_we.c` | `Ed_LoadData`: the palette from `UI\WorldEditData.txt`, read while the strings file is still open |
+| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices, a stroke from press to release, the terrain edit's undo and redo, the marks under the pointer |
+| `ed_ui.c` | `Ed_Palette`, the palette window; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
+| `client/tr_public.h`, `renderer/r_main.c`, `games/warcraft-3/renderer/r_game.c` | `re.UpdateMapFile(name, data, size)`: a changed file of the drawn map, last in `refExport_t` so the members before it keep their offsets |
+| `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile`: takes `war3map.w3e` only (anything else is refused, logged) |
+
+- **The data.** `[HeightBrushes]`, `[BrushShapes]`, `[BrushSizes00]` (the circle's) and `[BrushSizes01]` (the
+  square's) in `UI\WorldEditData.txt` (`War3.mpq`; `War3x.mpq`'s replaces it whole), rows `0=` up to the first
+  missing one, at most `ED_PALETTE_ROWS` (8). A row is `WESTRING_KEY,icon`: the key's string is the button's tooltip,
+  the icon a `ReplaceableTextures\WorldEditUI` image named without its extension (`HeightBrush00`), which
+  `re.LoadTexture` finds as `.blp`. Retail 1.29.2's rows: Raise `HeightBrush00`, Lower `04`, Plateau `01`, Noise `03`,
+  Smooth `02`; shapes circle `TextureBrush03` and square `SquareSizeBrush03`; sizes `WESTRING_1`, `2`, `3`, `5`, `8`
+  with `TextureBrush00`, `01`, `02`, `04`, `07` (circle) and `SquareSizeBrush00` to `07` (square). The row's place in
+  `[HeightBrushes]` is the brush's action (`edBrush_t`), as World Editor's code gives it. A size row's size is the
+  number in its key (`WESTRING_5` is 5): the data names it nowhere else (TODO in `ed_we.c`). A size past
+  `ED_MAX_BRUSH` (16) is cut to it, logged; `[BrushShapes]` rows past the two that have sizes are dropped, logged.
+  `[Palette]` `ButtonSize_Medium` (24) is the button's side, `[WorldEditColors]` `SelectedButtonOverlay`
+  (`96,0,255,0`: alpha, red, green, blue) is drawn over the chosen buttons. What the file lacks is logged and stays 0.
+- **The brushes.** A size counts vertices across: an odd size centres on the vertex nearest the pointer, an even one
+  on the nearest cell's middle; the circle leaves out the vertices farther from its centre than half its size. Each
+  application weighs a vertex `1 - (d / (size / 2 + 0.5))^2` by its distance `d` from the centre (the square measures
+  `d` along the larger axis). Raise and Lower move a vertex `ED_RAISE_STEP` (64 raw, 16 world units) times its weight;
+  Plateau sets it to the height of the vertex nearest the press; Noise moves it up to `ED_NOISE_STEP` (48 raw) either
+  way; Smooth moves it towards the average of its 3 by 3 neighbourhood as it was before this application. Heights stay
+  within `ED_HEIGHT_MIN` and `ED_HEIGHT_MAX` (0 to 0x3FFF raw). Only the height (a vertex's first two bytes in version
+  11 and 12) changes; cliff layers and flags do not. **TODO:** the step sizes, the fall-off, the tick and the height
+  range are the editor's own; World Editor 1.29.2 has not been measured for them. Compare one stroke there and here
+  vertex by vertex and replace them.
+- **A stroke.** The press keeps a copy of every vertex and applies the brush once; while the button is down it applies
+  again every `ED_BRUSH_TICK` (100 ms) where the pointer is (`Ed_BrushFrame`, from the frame's `Ed_ViewFrame`). Let
+  go, the rectangle of vertices that differ from the copy becomes one `CMD_TERRAIN` edit holding them before and after,
+  so undo and redo restore every byte. The doodads and units whose ground moved (the ground between a cell's four
+  vertices, as the game decodes a vertex: height, cliff layer, `HEIGHT_COR`) move up or down with it, and the edit
+  keeps each one's z before and after; the game spawns a doodad at the z `war3map.doo` stores, so a raised hill would
+  bury it otherwise. **TODO:** whether World Editor 1.29.2 moves placed doodads and units with the ground has not been
+  checked. A save holds the new heights and z; a stroke undone saves the map as read.
+- **The renderer.** After each application and each undo or redo, the editor encodes `war3map.w3e` and hands it to
+  `re.UpdateMapFile`. The renderer refuses a file whose header (version, tileset, tile lists, size, corner) differs, or
+  a map whose sides are not whole 32-cell segments (every World Editor map size is); otherwise it decodes the vertices,
+  marks ramp midpoints as a map load does, compares each vertex with the one it has and marks the changed ones'
+  segments dirty, so only those rebuild (ground, cliffs, water, blight); the camera height map and the shore waves
+  (from `war3map.w3i`'s flags, read when the map registered) are rebuilt.
+- **Not yet.** `war3map.wpm`, `war3map.shd` and the minimap (`war3mapMap.blp`, `war3map.mmp`) are saved as they were
+  read, so a map whose terrain changed keeps its old pathing until the next part of M2 regenerates them. Tile painting,
+  cliffs, ramps and water are the next parts.
+- **Checks.** `editor.terrain_palette_follows_the_edition`, `editor.height_brushes_shape_the_vertices`,
+  `editor.a_terrain_stroke_is_one_edit_with_what_stands_on_it` and `editor.paints_terrain_by_mouse_from_the_palette`
+  in `make test-commands` (`games/warcraft-3/tests/test_editor_terrain.c`, sharing `test_editor.c`'s hand through
+  `test_editor.h`). The fixture `WorldEditData.txt` of each edition has its own icons, sizes, button size and colour;
+  the Reign of Chaos one names a size past the limit through a key the strings lack. The brushes paint the codec
+  maps' 5 by 5 vertices (version 11, and 12 for `F33.w3x`); the stand-in renderer keeps the last `UpdateMapFile`.
+  `renderer_terrain.map_editor_terrain_update_marks_only_changed_segments` in `make test-renderer-model` (Linux) covers
+  the renderer's side: an unchanged file marks nothing, a changed vertex marks its segment, a seam vertex both, a new
+  ramp its midpoint, and a different tileset, a short file or another file name is refused.
 
 ## Testing
 

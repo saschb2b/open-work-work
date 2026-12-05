@@ -341,6 +341,10 @@ typedef struct {
     /* The texture's GL object, for a UI toolkit drawing in the renderer's own context: the map editor's Nuklear shows
      * World Editor's toolbar icons with it (docs/editor.md). Last, so the members before it keep their offsets. */
     uint32_t (*GetTextureGLName)(texture_t const *texture);
+    /* A file of the registered map has new bytes: the map editor's edit (docs/editor.md). The game's renderer redraws
+     * what it built from that file, such as the terrain from war3map.w3e; false, logged, when the change needs the
+     * map registered again. Last, so the members before it keep their offsets. */
+    bool (*UpdateMapFile)(cstring_t name, void const *data, uint32_t size);
 } refExport_t;
 
 

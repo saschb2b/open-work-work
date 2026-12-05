@@ -72,7 +72,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | `games/warcraft-3/jass/` | JASS VM | [games/warcraft-3/jass-native-coverage.md](games/warcraft-3/jass-native-coverage.md) |
 | `games/warcraft-3/menu/`, `ui/` | Glue screens and FDF UI | [docs/ui-authoring.md](docs/ui-authoring.md) |
 | `games/warcraft-3/renderer/` | MDX models, terrain, water, weather | [docs/games/warcraft-3/readme.md](docs/games/warcraft-3/readme.md) |
-| `games/warcraft-3/editor/` | The map editor module (`libeditor`): the map document and its history, the viewport and overlays, Nuklear menus and dialogs, test-play | [docs/editor.md](docs/editor.md) |
+| `games/warcraft-3/editor/` | The map editor module (`libeditor`): the map document and its history, the viewport and overlays, Nuklear menus, dialogs and the terrain palette, the height brushes, test-play | [docs/editor.md](docs/editor.md) |
 | `games/warcraft-3/sheet/` | SLK/profile data tables | [docs/wc3-data-model.md](docs/wc3-data-model.md) |
 | `games/warcraft-3/share/` | Shipped defaults (`config.cfg`), installed to `build/share/warcraft-3/` | [docs/architecture/runtime.md](docs/architecture/runtime.md) |
 | `games/warcraft-3/tests/`, `tests/` | Test suites and fixture sources | [CONTRIBUTING.md](CONTRIBUTING.md) |

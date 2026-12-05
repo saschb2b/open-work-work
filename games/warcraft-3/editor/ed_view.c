@@ -204,6 +204,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawRegions(out);
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
+        Ed_DrawBrush(out);
     }
     nk_end(nk);
     nk_style_pop_vec2(nk);
@@ -213,6 +214,7 @@ static void Ed_DrawOverlays(void) {
 
 void Ed_ViewFrame(uint32_t msec) {
     if (!ed.doc.open) return;
+    Ed_BrushFrame();
     Ed_BuildView(msec);
     ed.re->RenderFrame(&ed.view);
     Ed_DrawOverlays();
@@ -236,31 +238,41 @@ static edPick_t Ed_Pick(float x, float y) {
     return best;
 }
 
-/* A drag ends: a marker that moved becomes one move in the history. */
+/* A drag ends: a marker that moved becomes one move in the history, a brush stroke one terrain edit. */
 void Ed_EndDrag(void) {
     edDrag_t const drag = ed.drag;
     ed.drag = DRAG_NONE;
+    if (drag == DRAG_BRUSH) Ed_BrushEnd();
     if (drag != DRAG_MOVE) return;
     float const *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
     if (pos[0] != ed.drag_from[0] || pos[1] != ed.drag_from[1]) Ed_Move(ed.sel.layer, ed.sel.index, ed.drag_from, pos);
 }
 
-/* The mouse on the map: a left press on a marker selects it and drags it (one move in the history when it is let go),
- * a press anywhere else pans, the wheel zooms. */
+/* The mouse on the map: with a height brush chosen a left press starts a stroke (one terrain edit when it is let go);
+ * without one a left press on a marker selects it and drags it (one move in the history when it is let go); any other
+ * press pans, the wheel zooms. */
 void Ed_ViewEvent(SDL_Event const *e) {
+    vec3_t hit;
     if (!ed.doc.open) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
+        if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
+            bool const on = ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit);
+            ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
+            break;
+        }
         ed.sel = e->button.button == SDL_BUTTON_LEFT ? Ed_Pick(e->button.x, e->button.y) : ed.sel;
         ed.drag = e->button.button == SDL_BUTTON_LEFT && ed.sel.index >= 0 ? DRAG_MOVE : DRAG_PAN;
         if (ed.drag == DRAG_MOVE) memcpy(ed.drag_from, Ed_Pos(ed.sel.layer, ed.sel.index), sizeof(ed.drag_from));
         break;
     case SDL_MOUSEMOTION:
-        if (ed.drag == DRAG_PAN) {
+        ed.pointer = nk_vec2((float)e->motion.x, (float)e->motion.y), ed.over_map = true;
+        if (ed.drag == DRAG_BRUSH && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
+            Ed_BrushMove(hit.x, hit.y);
+        else if (ed.drag == DRAG_PAN) {
             float const scale = ed.cam.dist * ED_CAM_PAN;
             ed.cam.pos.x -= e->motion.xrel * scale, ed.cam.pos.y += e->motion.yrel * scale;
         } else if (ed.drag == DRAG_MOVE) {
-            vec3_t hit;
             float *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
             if (ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit)) pos[0] = hit.x, pos[1] = hit.y;
         }

@@ -1,7 +1,8 @@
 /*
  * ed_we.c - World Editor's own data files in the player's archives, which make the shell look and work like World
  * Editor the way the game's UI comes from FDF (docs/editor.md): UI\WorldEditStrings.txt for every menu item, button,
- * label and message, UI\WorldEditLayout.txt for where a dialog puts its parts. The edition's archives decide which copy
+ * label and message, UI\WorldEditLayout.txt for where a dialog puts its parts, UI\WorldEditData.txt for the terrain
+ * palette's brushes, their icons and the palette's button size and colours. The edition's archives decide which copy
  * is read: War3Local.mpq's in Reign of Chaos; in The Frozen Throne War3xLocal.mpq's, which replaces War3x.mpq's whole.
  * A missing file, section or key is logged; a missing string shows its key.
  */
@@ -10,6 +11,7 @@
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another (WESTRING_DTYPE_TERRAIN=WESTRING_TERRAIN)
 #define ED_SECTION_KEYS 7 // keys checked in one section, with the list's NULL end
+#define ED_ROW_KEY 12     // bytes; a palette row's key, its number in decimal ("0" ... "7")
 
 static cstring_t const ed_string_keys[S_COUNT] = {
     [S_APPNAME] = "WESTRING_APPNAME",
@@ -52,6 +54,19 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_ERROR_CANTSAVE] = "WESTRING_ERROR_CANTSAVE",
     [S_ERROR_CANTEXECUTE] = "WESTRING_ERROR_CANTEXECUTE",
     [S_ERROR_SYSTEM] = "WESTRING_ERROR_SYSTEMERROR",
+    [S_PALETTE_TERRAIN] = "WESTRING_PALETTE_TERRAIN",
+    [S_BRUSH_HEIGHT] = "WESTRING_BRUSH_HEIGHT",
+    [S_BRUSHSIZE] = "WESTRING_BRUSHSIZE",
+    [S_BRUSHSHAPE] = "WESTRING_BRUSHSHAPE",
+    [S_UNDO_TERRAIN_BRUSH] = "WESTRING_UNDO_TERRAIN_BRUSH",
+};
+
+/* The terrain palette's sections of UI\WorldEditData.txt; their rows are "WESTRING_KEY,icon" from 0 up. */
+static cstring_t const ed_palette_sections[PAL_COUNT] = {
+    [PAL_HEIGHT] = "HeightBrushes",
+    [PAL_SHAPE] = "BrushShapes",
+    [PAL_SIZE_CIRCLE] = "BrushSizes00",
+    [PAL_SIZE_SQUARE] = "BrushSizes01",
 };
 
 /* The WorldEditLayout.txt keys the shell reads, one row per section; "x,y" pairs are two list elements. */
@@ -99,10 +114,9 @@ static char *Ed_ReadText(cstring_t name) {
     return text;
 }
 
-/* One string as World Editor shows it: a value naming another key is that key's value, quotes around it go, and so do
- * the & marks of menu mnemonics (&& is an &). A key the file lacks shows as itself. */
-static void Ed_SetText(stbIniCache_t const *ini, edString_t s) {
-    cstring_t const key = ed_string_keys[s];
+/* One string as World Editor shows it, into out (ED_MAX_STRING bytes): a value naming another key is that key's value,
+ * quotes around it go, and so do the & marks of menu mnemonics (&& is an &). A key the file lacks shows as itself. */
+static void Ed_Resolve(stbIniCache_t const *ini, cstring_t key, char *out) {
     cstring_t value = ini ? Stb_IniCacheFind(ini, "WorldEditStrings", key) : NULL, next;
     for (int i = 0; value && i < ED_STRING_DEPTH && !strncmp(value, "WESTRING_", 9); i++) {
         if (!(next = Stb_IniCacheFind(ini, "WorldEditStrings", value))) break;
@@ -114,17 +128,75 @@ static void Ed_SetText(stbIniCache_t const *ini, edString_t s) {
     if (len >= 2 && value[0] == '"' && value[len - 1] == '"') value++, len -= 2;
     for (size_t i = 0; i < len && n + 1 < ED_MAX_STRING; i++) {
         if (value[i] == '&' && ++i >= len) break;
-        ed.text[s][n++] = value[i];
+        out[n++] = value[i];
     }
-    ed.text[s][n] = '\0';
+    out[n] = '\0';
 }
 
+/* One palette row, "WESTRING_KEY,icon": the key's string is the button's tooltip. A [BrushSizes] row's size is the
+ * number its key names (WESTRING_5 is 5). */
+static void Ed_Button(stbIniCache_t const *strings, edPalSection_t pal, uint32_t row, cstring_t value) {
+    edButton_t *b = &ed.pal[pal].rows[row];
+    char key[ED_MAX_STRING];
+    cstring_t const name = ed_palette_sections[pal];
+    if (sscanf(value, " %159[^,] , %255[^\r\n]", key, b->icon) != 2) {
+        fprintf(stderr, "editor: UI\\WorldEditData.txt's row %u of [%s] is not KEY,icon: %s\n", row, name, value);
+        return;
+    }
+    Ed_Resolve(strings, key, b->text);
+    if (pal != PAL_SIZE_CIRCLE && pal != PAL_SIZE_SQUARE) return;
+    /* TODO: World Editor's code gives each size row its size; the row's key is the only place the data names it.
+     * Compare the brush sizes with World Editor 1.29.2. */
+    if (sscanf(key, "WESTRING_%u", &b->value) != 1 || !b->value)
+        fprintf(stderr, "editor: UI\\WorldEditData.txt's row %u of [%s] names no size: %s\n", row, name, key);
+    else if (b->value > ED_MAX_BRUSH)
+        fprintf(stderr, "editor: [%s] row %u: size %u is cut to %d\n", name, row, b->value, ED_MAX_BRUSH),
+            b->value = ED_MAX_BRUSH;
+}
+
+/* The terrain palette from UI\WorldEditData.txt: each section's rows from 0 until the first missing one, the palette's
+ * button size and the colour over the chosen buttons (WorldEditColors are alpha, red, green, blue). Strings for the
+ * buttons come from the strings file, which is still open. What the file lacks is logged and stays 0. */
+static void Ed_LoadData(stbIniCache_t const *strings) {
+    char *text = Ed_ReadText("UI\\WorldEditData.txt");
+    stbIniCache_t ini = { 0 };
+    bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
+    uint32_t argb[4] = { 0 };
+    if (text && !ok) fprintf(stderr, "editor: UI\\WorldEditData.txt does not parse\n");
+    memset(ed.pal, 0, sizeof(ed.pal));
+    FOR_LOOP(p, PAL_COUNT) {
+        char row[ED_ROW_KEY];
+        cstring_t value;
+        while (ok && ed.pal[p].count < ED_PALETTE_ROWS) {
+            snprintf(row, sizeof(row), "%u", ed.pal[p].count);
+            if (!(value = Stb_IniCacheFind(&ini, ed_palette_sections[p], row))) break;
+            Ed_Button(strings, (edPalSection_t)p, ed.pal[p].count++, value);
+        }
+        if (ok && !ed.pal[p].count)
+            fprintf(stderr, "editor: UI\\WorldEditData.txt has no rows in [%s]\n", ed_palette_sections[p]);
+    }
+    if (ed.pal[PAL_SHAPE].count > ED_SHAPES)
+        fprintf(stderr, "editor: [BrushShapes] has %u rows; sizes exist for %d\n", ed.pal[PAL_SHAPE].count, ED_SHAPES),
+            ed.pal[PAL_SHAPE].count = ED_SHAPES;
+    cstring_t const size = ok ? Stb_IniCacheFind(&ini, "Palette", "ButtonSize_Medium") : NULL;
+    cstring_t const color = ok ? Stb_IniCacheFind(&ini, "WorldEditColors", "SelectedButtonOverlay") : NULL;
+    ed.button = size ? atoi(size) : 0;
+    if (ok && !size) fprintf(stderr, "editor: UI\\WorldEditData.txt has no ButtonSize_Medium in [Palette]\n");
+    if (ok && (!color || sscanf(color, "%u , %u , %u , %u", &argb[0], &argb[1], &argb[2], &argb[3]) != 4))
+        fprintf(stderr, "editor: UI\\WorldEditData.txt has no SelectedButtonOverlay A,R,G,B in [WorldEditColors]\n");
+    ed.picked = nk_rgba((int)argb[1], (int)argb[2], (int)argb[3], (int)argb[0]);
+    Stb_IniCacheFree(&ini);
+    free(text);
+}
+
+/* The strings, then the data whose buttons name strings. */
 static void Ed_LoadStrings(void) {
     char *text = Ed_ReadText("UI\\WorldEditStrings.txt");
     stbIniCache_t ini = { 0 };
     bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
     if (text && !ok) fprintf(stderr, "editor: UI\\WorldEditStrings.txt does not parse\n");
-    FOR_LOOP(s, S_COUNT) Ed_SetText(ok ? &ini : NULL, (edString_t)s);
+    FOR_LOOP(s, S_COUNT) Ed_Resolve(ok ? &ini : NULL, ed_string_keys[s], ed.text[s]);
+    Ed_LoadData(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }

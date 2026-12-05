@@ -4433,6 +4433,81 @@ TEST(renderer_terrain, deformation_rebuild_rebakes_blight_layer) {
     tr.world = saved_world;
 }
 
+/* war3map.w3e as the map editor hands it over: a version 11 file of w by h vertices, every vertex at raw height 0x2000
+ * on layer 2, with the header the drawn map has unless tileset differs. */
+static uint8_t *test_w3e_bytes(uint32_t w, uint32_t h, uint8_t tileset, uint32_t ground, uint32_t *size) {
+    uint32_t const head = 4 + 4 + 1 + 4 + 8 + 4 + 8 + 8;
+    uint8_t *data = test_alloc((long)(head + w * h * W3E_VERTEX_FILE_SIZE_V11)), *p = data;
+    uint32_t const words[] = { 11, 0, 1, ground, 0, w, h };
+    float const center[2] = { 0, 0 };
+    memcpy(p, "W3E!", 4), p += 4;
+    memcpy(p, &words[0], 4), p += 4;
+    *p++ = tileset;
+    FOR_LOOP(i, 6) memcpy(p, &words[i + 1], 4), p += 4;
+    memcpy(p, center, 8), p += 8;
+    FOR_LOOP(i, w * h) memcpy(p + i * W3E_VERTEX_FILE_SIZE_V11, (uint8_t[]){ 0x00, 0x20, 0, 0, 0, 0, 0x02 }, 7);
+    *size = head + w * h * W3E_VERTEX_FILE_SIZE_V11;
+    return data;
+}
+
+/* The map editor's terrain edit (_W3M_UpdateMapFile): a vertex whose height changed is replaced and marks the
+ * segments that share it for the next frame's rebuild, and the height reads back at once; ramp ends are marked as
+ * at load; bytes that change nothing rebuild nothing; another tileset or a short file is refused and the terrain
+ * stays as drawn. */
+TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
+    enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1 };
+    uint32_t ground = MAKEFOURCC('L', 'd', 'r', 't'), size, other_size;
+    war3map_t map = { .version = 11, .tileset = 'L', .grounds = &ground, .num_grounds = 1, .width = W, .height = H };
+    war3map_t const *saved_world = tr.world;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    map.vertices = test_alloc(W * H * sizeof(war3mapVertex_t));
+    FOR_LOOP(i, W * H) ((war3mapVertex_t *)map.vertices)[i] = (war3mapVertex_t){ .accurate_height = 0x2000, .level = 2 };
+    tr.world = &map;
+    R_W3SetMapTerrainOffsets(&map);
+
+    uint8_t *w3e = test_w3e_bytes(W, H, 'L', ground, &size), *verts = w3e + size - W * H * W3E_VERTEX_FILE_SIZE_V11;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size)); /* the same terrain: nothing to rebuild */
+    T_ASSERT(!w3_terrain_rebuild_pending);
+    T_EQ(w3_terrain_dirty_segments[0] + w3_terrain_dirty_segments[1], 0);
+
+    /* (40, 5) lies in the second segment only; 0x2000 + 400 raw units is 100 world units up */
+    uint16_t const raised = 0x2000 + 400;
+    memcpy(verts + (40 + 5 * W) * W3E_VERTEX_FILE_SIZE_V11, &raised, 2);
+    /* a ramp from layer 2 to 3 along x at row 20: its low end at (10, 20) is marked */
+    FOR_LOOP(x, 3) verts[(9 + x + 20 * W) * W3E_VERTEX_FILE_SIZE_V11 + 4] = 0x10;
+    verts[(11 + 20 * W) * W3E_VERTEX_FILE_SIZE_V11 + 6] = 0x03;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_ASSERT(w3_terrain_rebuild_pending);
+    T_EQ(w3_terrain_dirty_segments[1], 1);
+    T_EQ(w3_terrain_dirty_segments[0], 1); /* the ramp is in the first */
+    T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 100.0f, 0.001f);
+    T_FEQ(R_W3TerrainHeightAtPoint(39 * TILE_SIZE, 5 * TILE_SIZE), 0.0f, 0.001f);
+    T_EQ(GetWar3MapVertex(&map, 10, 20)->cliffVariation, 1);
+
+    /* a vertex on the seam at x = 32 is shared by both segments */
+    memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count), w3_terrain_rebuild_pending = false;
+    memcpy(verts + (SEGMENT_SIZE + 3 * W) * W3E_VERTEX_FILE_SIZE_V11, &raised, 2);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(w3_terrain_dirty_segments[0], 1);
+    T_EQ(w3_terrain_dirty_segments[1], 1);
+
+    /* another tileset, a cut file, or a file the update does not know leaves the drawn terrain alone */
+    void const *drawn = map.vertices;
+    uint8_t *other = test_w3e_bytes(W, H, 'B', ground, &other_size);
+    T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", other, other_size));
+    T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", w3e, size - 1));
+    T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", w3e, size));
+    T_ASSERT(map.vertices == drawn);
+    T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 100.0f, 0.001f);
+
+    test_free(other);
+    test_free(w3e);
+    R_W3ClearTerrainDeformations();
+    R_FreeCameraHeightMap(&w3_camera_height);
+    test_free(map.vertices);
+    tr.world = saved_world;
+}
+
 TEST(renderer_shader, wc3_shadow_dimensions_fog_and_shutdown_follow_renderer_lifetime) {
     viewDef_t saved_view = tr.viewDef;
     texture_t texture = { .width = 9, .height = 5 };

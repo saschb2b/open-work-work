@@ -171,6 +171,7 @@ static void Ed_Event(SDL_Event const *e) {
     if (ed.dialog != DLG_NONE) return;
     if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
     else if (ed.drag != DRAG_NONE || !Ed_OverUI()) Ed_ViewEvent(e);
+    else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
 
 static bool Ed_Frame(uint32_t msec) {
@@ -208,7 +209,7 @@ static bool Ed_Init(cstring_t map) {
     ed.nk->style.edit.padding.y = ED_EDIT_PAD;
     ed.nk->style.button.rounding = 0; /* Windows' push buttons are square */
     ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
-    ed.sel.index = -1;
+    ed.sel.index = -1, ed.brush.tool = -1;
     Ed_LoadWorldEdit();
     Ed_UIInit();
     if (map) Ed_Open(map);
