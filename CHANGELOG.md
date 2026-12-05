@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
+  type, owner, place and life, so a scripted run can select and order units by number
+  ([scripted play](docs/diagnostic-tools.md#scripted-play)).
 - **Custom maps' weapon edits apply.** A map that gives a unit an attack, takes it away or changes its damage, range,
   cooldown or targets now gets that unit. Line Tower Wars 7's towers, built from the Farm, fire at the creeps, and its
   creeps, whose attacks the map turns off, walk the maze instead of breaking it.
