@@ -29,6 +29,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
+  next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
+  map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
