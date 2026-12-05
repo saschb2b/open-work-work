@@ -395,7 +395,7 @@ test-jass-build: $(JASS_LIB)
 
 # Common flags for standalone test binaries.
 TEST_CFLAGS := $(WC3_CFLAGS) -DTOOL_COMMON_NO_MPQ -Itests -I$(WC3_TEST_DIR) -Ishared -Ishared/types -Iserver -Icommon -Iclient
-TEST_MENU_CFLAGS := $(TEST_CFLAGS) -I$(WC3_DIR)/menu
+TEST_MENU_CFLAGS := $(TEST_CFLAGS) -I$(WC3_DIR)/menu -DMPQ_TEST_API # the map pane test signs maps with a test key
 ifeq ($(UNAME_S),Darwin)
 TEST_GC_SECTIONS := -Wl,-dead_strip
 else

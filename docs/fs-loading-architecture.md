@@ -138,3 +138,41 @@ downloaded maps, 24,502 files, read byte-identical before and after the change.
   archives hold none.
 - A protected map's `(listfile)` is often junk or missing; nothing needs it, so `mpqtool ls` cannot list such a map.
 
+## Strong signatures
+
+Blizzard signs the maps it ships: the last 260 bytes of the file are `NGIS` and a 2048-bit RSA block stored
+byte-reversed (little-endian). `SFileVerifyStrongSignature(archive, name)` in `common/mpq.c` checks it as StormLib's
+`SFileVerifyArchive` does (`src/SFileVerify.cpp`, `CalculateMpqHashSha1` and `VerifyStrongSignature`, tail 1):
+
+1. SHA-1 over the file from offset 0 when it starts with the `HM3W` map header (else from the MPQ header) up to the
+   footer, then the plain file name (after the last `\` or `/`), ASCII upper case, unterminated: `(2)BOOTYBAY.W3M`.
+2. The block, read as a little-endian number below the modulus, raised to 65537 mod Blizzard's Warcraft III map key
+   (`szWarcraft3MapPublicKey` in StormLib, MIT; the modulus is `mpq_war3_map_key`).
+3. The result must be StormLib's padded digest: big-endian `0x0B`, 235 bytes `0xBB`, the SHA-1 byte-reversed. Read
+   little-endian, as the code does, that is the SHA-1 in order in the low 20 bytes (`MpqStrongBlock`).
+
+A renamed map fails (the name is hashed), and so does one with any byte changed, the map header included. The footer
+is taken from the end of the file, not from the header's `dwArchiveSize` as StormLib does: the two agree on every
+shipped map, protected maps write junk into `dwArchiveSize`, and nothing can follow the signature unsigned. SHA-1 lives
+in `common/sha.h` beside the SHA-256 message stream `common/update.c` uses; the 2048-bit arithmetic is a Montgomery
+product (`MpqMontMul`, `MpqModExp`), about 30 lines, so no library is vendored.
+
+`mapInfo_t.strongSigned` carries the answer to the map pane's Blizzard seal (`UI_ReadMapInfo`, `CM_ReadMapInfo`; see
+[the seal](ui-authoring.md)). Hashing costs about 20 ms for the largest shipped map (2.7 MB,
+`FrozenThrone\Scenario\(10)ExtremeCandyWar2004.w3x`) and about 250 ms for the 48 MB the LAN list reads at once, so
+the menu keeps each answer per path, size and modification time (`UI_MapSealed` in
+`games/warcraft-3/menu/menu_map_data.c`; the time comes from the `FS_FileTime` menu import, `FS_LooseFileTime`). A
+map inside a mounted archive has no time and is verified on every read.
+
+Check maps by hand with `build/bin/mpqtool -mpq "<map>" verify` (exit 2 when it fails). Of the 187 maps in a 1.29.2
+`Maps` folder, 175 verify. The other 12 do not under any key or tail StormLib knows; their block decrypts to noise:
+`FrozenThrone\Community\(2)Amazonia.w3x`, `(2)LastRefuge-1.3.w3x` and in `FrozenThrone\Scenario` `(4)Monolith`,
+`(6)BlizzardTD`, `(6)BomberCommand`, `(8)AzerothGrandPrix`, `(8)AzureTowerDefense`, `(8)FunnyBunnysEggHunt`,
+`(10)ExtremeCandyWar2004`, `(10)ExtremeCandyWar2005`, `(10)Skibi'sCastleTD`, `(12)WormWar`. They show no seal. They
+may be signed with a second key not known here, for which retail may show `Icon-Map-Blizzard-Community`; that stays
+open until a retail capture of one exists.
+
+Tests sign their own maps with a 2048-bit test key (`tests/mpq_test_key.h`, set with `Mpq_TestSetStrongKey`,
+`-DMPQ_TEST_API`): `mpq_compression.strong_signature_verifies` (header, archive and signature bytes changed, another
+name, a forged footer, Blizzard's key on the test signature), `mpq_compression.sha1_known_answers` (FIPS 180-4), and
+`menu_fdf.map_pane_shows_the_blizzard_seal_for_signed_maps` (the seal on Custom Game, the cache kept and renewed).
