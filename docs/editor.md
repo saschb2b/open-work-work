@@ -734,9 +734,10 @@ click would place the next one.
   both as one file, the game strings after. A row without a `Name` shows its id, logged. The list holds the rows the
   open map's palette offers: `tilesets` `*` or naming the map's tileset letter, and `version` 1 (The Frozen Throne's)
   only in a map whose `war3map.doo` is version 8; the 45 `.w3m` maps of the install hold only version 0 rows. Modify
-  Tileset makes the list again for the new letter (and nothing chosen). It is sorted by name ignoring ASCII case. **TODO:** World Editor sorts as its list control does; not compared. The list is
-  `ED_OBJECT_ROWS` (18) `[StandardLabel]` rows high. **TODO:** the palette is World Editor's own dialog resource, not
-  in its data; its arrangement is not compared.
+  Tileset makes the list again for the new letter (and nothing chosen). It is sorted by name ignoring ASCII case.
+  **TODO:** World Editor sorts as its list control does; not compared. The list is `ED_OBJECT_ROWS` (18)
+  `[StandardLabel]` rows high. **TODO:** the palette is World Editor's own dialog resource, not in its data; its
+  arrangement is not compared.
 - **Placing.** A click on an object's name chooses it (again, or Escape, puts it down); while one is chosen a left
   press on the map places it, the object stays chosen, and an outline shows under the pointer where the next one
   would go. **TODO:** whether World Editor places again while a held button moves is not compared; a click places
