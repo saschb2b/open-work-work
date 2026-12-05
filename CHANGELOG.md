@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
+  mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
+  `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
+  Saves from earlier versions don't load.
+
 - **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on
   (the Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's
   shadow began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs.
