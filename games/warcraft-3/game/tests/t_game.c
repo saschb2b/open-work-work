@@ -127,6 +127,8 @@ static cstring_t give_resources_cheat_cvar(cstring_t name, cstring_t fallback) {
     return !strcmp(name, "sv_cheats") ? "1" : fallback;
 }
 
+/* The event registry is about 2 MB: a copy on the stack overflows the 1 MB Windows main-thread stack. */
+static levelEvents_t old_events;
 static uint32_t multiselect_capture_count;
 static uint16_t multiselect_capture_flags[MAX_SELECTED_ENTITIES];
 static uint32_t multiselect_capture_images[MAX_SELECTED_ENTITIES];
@@ -3745,46 +3747,40 @@ TEST(wc3_game, hero_xp_bar_serializes_current_level_progress_tooltip) {
  * ========================================================================= */
 
 TEST(wc3_game, region_contains_empty_region_false) {
-    region_t r = { .num_rects = 0 };
+    region_t r = { 0 };
     vec2_t p = { 5.0f, 5.0f };
     T_ASSERT(!G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_point_inside) {
-    region_t r = {
-        .rects[0] = { { 0.0f, 0.0f }, { 100.0f, 100.0f } },
-        .num_rects = 1
-    };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 50.0f, 50.0f };
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_point_outside) {
-    region_t r = {
-        .rects[0] = { { 0.0f, 0.0f }, { 100.0f, 100.0f } },
-        .num_rects = 1
-    };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 200.0f, 200.0f };
     T_ASSERT(!G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_multirect_hits_second) {
     /* Two non-overlapping rects; the point is in the second one. */
-    region_t r = {
-        .rects[0] = { {   0.0f,   0.0f }, {  50.0f,  50.0f } },
-        .rects[1] = { { 200.0f, 200.0f }, { 300.0f, 300.0f } },
-        .num_rects = 2
+    regionArea_t areas[] = {
+        { .box = { {   0.0f,   0.0f }, {  50.0f,  50.0f } } },
+        { .box = { { 200.0f, 200.0f }, { 300.0f, 300.0f } } },
     };
+    region_t r = { .areas = areas, .areas_count = 2 };
     vec2_t p = { 250.0f, 250.0f };
     T_ASSERT(G_RegionContains(&r, &p));
 }
 
 TEST(wc3_game, region_contains_max_boundary_exclusive) {
     /* Box2_containsPoint uses x < max.x (exclusive upper bound). */
-    region_t r = {
-        .rects[0] = { { 0.0f, 0.0f }, { 100.0f, 100.0f } },
-        .num_rects = 1
-    };
+    regionArea_t areas[] = { { .box = { { 0.0f, 0.0f }, { 100.0f, 100.0f } } } };
+    region_t r = { .areas = areas, .areas_count = 1 };
     vec2_t p = { 100.0f, 50.0f };   /* exactly at max.x */
     T_ASSERT(!G_RegionContains(&r, &p));
 }
@@ -7010,7 +7006,7 @@ TEST(wc3_save, rejects_unknown_c_callback) {
 
 TEST(wc3_save, round_trip_region_event_filter_function) {
     cstring_t filename = Test_TempPath("wc3-region-filter-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t *registration = NULL;
     handle_t expected_region, restored_region;
     region_t *restored_data;
@@ -7067,9 +7063,9 @@ TEST(wc3_save, round_trip_region_event_filter_function) {
     T_ASSERT(registration && registration->region == restored_region);
     restored_data = G_RegionFromHandle(restored_region);
     T_NOT_NULL(restored_data);
-    T_EQ(restored_data->num_rects, 1);
-    T_FEQ(restored_data->rects[0].min.x, 10.0f, 0.001f);
-    T_FEQ(restored_data->rects[0].max.y, 40.0f, 0.001f);
+    T_EQ(ARRAY_COUNT(restored_data->areas), 1);
+    T_FEQ(restored_data->areas[0].box.min.x, 10.0f, 0.001f);
+    T_FEQ(restored_data->areas[0].box.max.y, 40.0f, 0.001f);
     T_ASSERT(ReadGame(filename));
     T_ASSERT(G_RegionFromHandle(restored_region) == restored_data);
     level.events = old_events;
@@ -7078,7 +7074,7 @@ TEST(wc3_save, round_trip_region_event_filter_function) {
 
 TEST(wc3_save, removed_region_event_survives_map_registry_recreation) {
     cstring_t filename = Test_TempPath("wc3-removed-region-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     uint32_t active_events = 0;
 
     reset_entities(); setup_test_world();
@@ -7122,7 +7118,7 @@ TEST(wc3_save, removed_region_event_survives_map_registry_recreation) {
 
 TEST(wc3_save, queued_event_reference_round_trips_after_region_slot_retirement) {
     cstring_t filename = Test_TempPath("wc3-region-event-slot-hole-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
 
     reset_entities(); setup_test_world();
     T_ASSERT(run_test_jass(
@@ -7161,7 +7157,7 @@ TEST(wc3_save, queued_event_reference_round_trips_after_region_slot_retirement) 
 
 TEST(wc3_save, round_trip_game_state_event_condition) {
     cstring_t filename = Test_TempPath("wc3-game-state-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t handler = {
         .type = EVENT_GAME_STATE_LIMIT,
         .state = WC3_GAME_STATE_TIME_OF_DAY,
@@ -7185,7 +7181,7 @@ TEST(wc3_save, round_trip_game_state_event_condition) {
 
 TEST(wc3_save, round_trip_variable_event_condition) {
     cstring_t filename = Test_TempPath("wc3-variable-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t handler = {
         .type = EVENT_GAME_VARIABLE_LIMIT,
         .limitop = WC3_LIMITOP_EQUAL,
@@ -7207,7 +7203,7 @@ TEST(wc3_save, round_trip_variable_event_condition) {
 
 TEST(wc3_save, round_trip_unread_event_queue) {
     cstring_t filename = Test_TempPath("wc3-event-save-test.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     event_t handler = { .type = EVENT_UNIT_IN_RANGE };
     edict_t *subject, *source;
     vec2_t point = { 11.0f, 22.0f };
@@ -7247,7 +7243,7 @@ TEST(wc3_save, round_trip_unread_event_queue) {
 /* A queued unit sale retains the sold unit and its incarnation through a save. */
 TEST(wc3_save, pending_unit_sale_carries_sold_unit_across_save_load) {
     cstring_t filename = Test_TempPath("wc3-sale-event-save.bin");
-    levelEvents_t old_events = level.events;
+    old_events = level.events;
     edict_t *shop, *patron, *sold;
     gameEvent_t *queued;
 
