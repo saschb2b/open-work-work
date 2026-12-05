@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X7;Y3;D0
+B;X8;Y3;D0
 C;Y1;X1;K"tileID"
 C;Y1;X2;K"dir"
 C;Y1;X3;K"file"
@@ -7,6 +7,7 @@ C;Y1;X4;K"buildable"
 C;Y1;X5;K"footprints"
 C;Y1;X6;K"walkable"
 C;Y1;X7;K"flyable"
+C;Y1;X8;K"name"
 C;Y2;X1;K"Ldrt"
 C;Y2;X2;K"TerrainArt\LordaeronSummer"
 C;Y2;X3;K"Lords_Dirt"
@@ -14,11 +15,13 @@ C;Y2;X4;K1
 C;Y2;X5;K1
 C;Y2;X6;K1
 C;Y2;X7;K1
+C;Y2;X8;K"WESTRING_TILE_DIRT"
 C;Y3;X1;K"Lgrs"
 C;Y3;X2;K"TerrainArt\LordaeronSummer"
-C;Y3;X3;K"Lords_Grass"
+C;Y3;X3;K"Lords_Grass-X"
 C;Y3;X4;K1
 C;Y3;X5;K1
 C;Y3;X6;K1
 C;Y3;X7;K1
+C;Y3;X8;K"WESTRING_TILE_GRASS"
 E

@@ -8,7 +8,7 @@
  *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
  *   ed_doc.c     open, save, save as, the history of edits (move, delete, terrain) with undo and redo
  *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
- *   ed_terrain.c the height brushes on war3map.w3e, a stroke as one edit, the brush under the pointer
+ *   ed_terrain.c the height and texture brushes on war3map.w3e, a stroke as one edit, the brush under the pointer
  *   ed_path.c    war3map.wpm follows the edits: the cells an edit touches rebuilt from the game's tables
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
@@ -35,8 +35,13 @@
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
 #define ED_TOOLBAR_SLOTS 7   // toolbar buttons and gaps: Open, Save | Undo, Redo | Test Map
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
-#define ED_PALETTE_ROWS 8    // buttons one WorldEditData.txt brush section holds at most: retail's have 5, World
-                             // Editor's sizes go to 8
+#define ED_MAX_TILES 16      // ground tiles Apply Texture shows: World Editor 1.29.2 keeps a map to 16, the four ground
+                             // bits of war3map.w3e version 11; a version 12 map's further tiles are logged, left out
+#define ED_PALETTE_ROWS (ED_MAX_TILES + 1) // buttons one palette section holds at most: Apply Texture's tiles and
+                             // Blight; WorldEditData.txt's brush sections have 5 in retail
+#define ED_CELL_IDS 18       // [TerrainCellRarity] ids: 0-15 an extended tile texture's variations, 16 and 17 the
+                             // original lower right and upper left cells (r_war3map_utils.c's SetTileUV reads them)
+#define ED_CELLS_PER_SIDE 4  // cells along a terrain texture's height: a button shows the upper-left one
 #define ED_MAX_BRUSH 16      // vertices; the widest brush: a [BrushSizes] row naming more is cut to this, logged
 #define ED_SHAPES 2          // [BrushShapes] rows with sizes: row 0 has [BrushSizes00], row 1 [BrushSizes01]
 /* TODO: the tick, steps, fall-off (ed_terrain.c's Ed_Weight) and height range are the editor's own: World Editor
@@ -95,6 +100,7 @@ typedef enum {
     S_BRUSHSIZE,
     S_BRUSHSHAPE,
     S_UNDO_TERRAIN_BRUSH,
+    S_BRUSH_TEXTURE,
     S_COUNT
 } edString_t;
 
@@ -110,18 +116,31 @@ typedef struct {
     int32_t height;                                                             /* StandardLabel */
 } edLayout_t;
 
-/* The terrain palette's sections of UI\WorldEditData.txt (ed_we.c's ed_palette_sections), a row of buttons each. */
-typedef enum { PAL_HEIGHT, PAL_SHAPE, PAL_SIZE_CIRCLE, PAL_SIZE_SQUARE, PAL_COUNT } edPalSection_t;
+/* The terrain palette's sections: UI\WorldEditData.txt's (ed_we.c's ed_palette_sections), a row of buttons each, and
+ * Apply Texture, which the open map's ground tiles and [MiscBrushes] Blight make (ed_ui.c's Ed_PaletteOpen). */
+typedef enum { PAL_HEIGHT, PAL_SHAPE, PAL_SIZE_CIRCLE, PAL_SIZE_SQUARE, PAL_TEXTURE, PAL_COUNT } edPalSection_t;
 
-/* World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives their actions. */
-typedef enum { BRUSH_RAISE, BRUSH_LOWER, BRUSH_PLATEAU, BRUSH_NOISE, BRUSH_SMOOTH, BRUSH_COUNT } edBrush_t;
+/* What a stroke does: World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives
+ * their actions, then Apply Texture's ground tile and Blight. */
+typedef enum {
+    BRUSH_RAISE,
+    BRUSH_LOWER,
+    BRUSH_PLATEAU,
+    BRUSH_NOISE,
+    BRUSH_SMOOTH,
+    BRUSH_TILE,
+    BRUSH_BLIGHT,
+    BRUSH_COUNT
+} edBrush_t;
 
-/* One palette button as a row of WorldEditData.txt gives it: "WESTRING_KEY,icon path". */
+/* One palette button as a row of WorldEditData.txt gives it, "WESTRING_KEY,icon path", or a ground tile as
+ * TerrainArt\Terrain.slk gives it, its name's key and its texture. */
 typedef struct {
     char text[ED_MAX_STRING]; /* the key's string, the button's tooltip */
-    PATHSTR icon;             /* a WorldEditUI image, its extension left to the renderer */
+    PATHSTR icon;             /* a WorldEditUI image or a terrain texture, its extension left to the renderer */
     uint32_t gl;              /* the icon's GL texture */
-    uint32_t value;           /* [BrushSizes]: the size in vertices, the number in the key (WESTRING_5) */
+    uint32_t value;           /* [BrushSizes]: the size in vertices, the number in the key (WESTRING_5); a tile: its id */
+    size2_t atlas;            /* a terrain texture's size, whose upper-left cell the button shows; 0 for an icon */
 } edButton_t;
 
 typedef struct {
@@ -188,6 +207,7 @@ typedef struct {
     ARRAY(uint8_t, orig);
     PATHSTR path;            /* the game path (Maps\...), what +map takes */
     PATHSTR disk;            /* where Save writes; empty for a map inside an archive (Save asks for a name) */
+    terrainMask_t blight;    /* each vertex's blight flag, one cell per vertex: the renderer draws blight from it */
     void *place[LAYER_COUNT]; /* dooFile_t, unitsFile_t for the placement layers */
     w3eFile_t *w3e;
     wpmFile_t *wpm;
@@ -211,7 +231,9 @@ typedef struct {
     float at[2];          /* where on the map the pointer is, while a stroke is under way */
     uint32_t next;        /* ed.time of the stroke's next tick */
     uint16_t level;       /* Plateau: the height of the vertex the stroke began on */
-    uint32_t rng;         /* Noise: the generator's state */
+    uint32_t ground;      /* BRUSH_TILE: the war3map.w3e ground tile it paints */
+    bool reverse;         /* Smooth: Shift is held, [WorldEditMisc]'s reverse weights apply */
+    uint32_t rng;         /* Noise and the tile variations: the generator's state */
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
@@ -244,6 +266,10 @@ typedef struct {
     edPalette_t pal[PAL_COUNT];
     int32_t button;           /* [Palette] ButtonSize_Medium: a palette button's side in pixels */
     struct nk_color picked;   /* [WorldEditColors] SelectedButtonOverlay, over the chosen palette buttons */
+    ARRAY(edButton_t, tiles); /* TerrainArt\Terrain.slk's ground tiles, Apply Texture's buttons for any map */
+    edButton_t blight;        /* [MiscBrushes] Blight; no text when the data lacks it */
+    uint32_t rarity[ED_CELL_IDS], rarity_sum; /* [TerrainCellRarity]: how often a painted vertex takes each cell */
+    float smooth[2][2];       /* [WorldEditMisc] SmoothBrushWeightsNormal, then Reverse: w1, w2 */
     edBrushState_t brush;
     struct nk_vec2 pointer;   /* the pointer, while it is over the map and not over a window part */
     bool over_map;
@@ -261,6 +287,7 @@ void Ed_Fail(edString_t error, cstring_t path, cstring_t fmt, ...);
 
 /* ed_we.c */
 void Ed_LoadWorldEdit(void);
+void Ed_FreeWorldEdit(void);
 static inline cstring_t Ed_Text(edString_t s) { return ed.text[s]; }
 
 /* ed_doc.c */
@@ -287,11 +314,16 @@ void Ed_Push(edCmd_t const *cmd);
 uint32_t Ed_VertSize(void);
 uint8_t *Ed_Verts(void);
 uint16_t Ed_Height(uint32_t x, uint32_t y);
+uint32_t Ed_Tile(uint32_t x, uint32_t y);
+uint32_t Ed_Variation(uint32_t x, uint32_t y);
+bool Ed_Blighted(uint32_t x, uint32_t y);
 bool Ed_BrushTick(edBrush_t tool, float x, float y);
 bool Ed_BrushBegin(float x, float y);
 void Ed_BrushMove(float x, float y);
 void Ed_BrushFrame(void);
 void Ed_BrushEnd(void);
+void Ed_TerrainOpen(void);
+void Ed_TerrainClose(void);
 void Ed_TerrainApply(edCmd_t const *cmd, bool forward);
 void Ed_TerrainFree(edCmd_t *cmd);
 void Ed_DrawBrush(struct nk_command_buffer *out);
@@ -315,6 +347,7 @@ bool Ed_Project(float x, float y, float z, struct nk_vec2 *out);
 
 /* ed_ui.c */
 void Ed_UIInit(void);
+void Ed_PaletteOpen(void);
 void Ed_UIFrame(void);
 void Ed_Shortcut(SDL_Event const *event);
 void Ed_Ask(edAfter_t after);

@@ -67,7 +67,7 @@ static void Ed_BuildView(uint32_t msec) {
     /* RDF_NOFOG: the editor shows the whole map, as the World Editor does. Without it the renderer reads its own fog
      * of war, which no server ever filled, and the map draws black. */
     ed.view = (viewDef_t){ .target = target, .viewport = { 0, 0, 1, 1 }, .scissor = { 0, 0, 1, 1 }, .time = ed.time,
-                           .deltaTime = msec, .rdflags = RDF_NOFOG };
+                           .deltaTime = msec, .rdflags = RDF_NOFOG, .terrain_mask = ed.doc.blight };
     Matrix4_perspective(&proj, ed.cam.fov, aspect, ED_CAM_NEAR, ED_CAM_FAR);
     Matrix4_fromViewQuat(&target, &quat, ed.cam.dist, &look);
     Matrix4_multiply(&proj, &look, &ed.view.viewProjectionMatrix);

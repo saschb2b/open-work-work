@@ -87,11 +87,13 @@ static edString_t const ed_cmd_names[CMD_TERRAIN + 1][LAYER_UNITS + 1] = {
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
 };
 
-/* The terrain palette's rows, each under its label: the height brushes, the shapes, the chosen shape's sizes. */
+/* The terrain palette's rows, each under its label: the textures, the height brushes, the shapes, the chosen shape's
+ * sizes. */
 static struct {
     edString_t label;
     edPalSection_t pal; /* the sizes: PAL_SIZE_CIRCLE, then the chosen shape's section */
 } const ed_palette_rows[] = {
+    { S_BRUSH_TEXTURE, PAL_TEXTURE },
     { S_BRUSH_HEIGHT, PAL_HEIGHT },
     { S_BRUSHSHAPE, PAL_SHAPE },
     { S_BRUSHSIZE, PAL_SIZE_CIRCLE },
@@ -300,19 +302,70 @@ static void Ed_Toolbar(void) {
     nk_end(nk);
 }
 
-/* One palette button: its icon, its tooltip while the pointer rests on it, SelectedButtonOverlay over it when it is
- * the chosen one. True when it was clicked. */
+/* Apply Texture for the open map: its ground tiles in war3map.w3e's order as TerrainArt\Terrain.slk names and draws
+ * them, then [MiscBrushes] Blight, each texture's GL name and size for its button. A tile the table lacks shows its id
+ * and no picture (logged). A texture brush chosen for the map before goes down. */
+void Ed_PaletteOpen(void) {
+    edPalette_t *pal = &ed.pal[PAL_TEXTURE];
+    w3eFile_t const *w3e = ed.doc.w3e;
+    memset(pal, 0, sizeof(*pal));
+    if (ed.brush.tool == BRUSH_TILE || ed.brush.tool == BRUSH_BLIGHT) ed.brush.tool = -1;
+    if (ARRAY_COUNT(w3e->grounds) > ED_MAX_TILES)
+        fprintf(stderr, "editor: %s has %u ground tiles; Apply Texture shows the first %d\n", ed.doc.path,
+                ARRAY_COUNT(w3e->grounds), ED_MAX_TILES);
+    FOR_LOOP(i, MIN(ARRAY_COUNT(w3e->grounds), ED_MAX_TILES)) {
+        edButton_t *b = &pal->rows[pal->count++];
+        FOR_EACH_ARRAY(edButton_t, t, ed.tiles) if (t->value == w3e->grounds[i] && !b->text[0]) *b = *t;
+        if (b->text[0]) continue;
+        snprintf(b->text, sizeof(b->text), "%.4s", (char const *)&w3e->grounds[i]), b->value = w3e->grounds[i];
+        fprintf(stderr, "editor: TerrainArt\\Terrain.slk has no %s, a ground tile of %s\n", b->text, ed.doc.path);
+    }
+    if (ed.blight.text[0]) pal->rows[pal->count++] = ed.blight;
+    FOR_LOOP(i, pal->count) {
+        edButton_t *b = &pal->rows[i];
+        texture_t *tex = b->icon[0] ? ed.re->LoadTexture(b->icon) : NULL;
+        if (tex) b->gl = ed.re->GetTextureGLName(tex), b->atlas = ed.re->GetTextureSize(tex);
+    }
+}
+
+/* Whether Apply Texture's row i is Blight, which follows the map's tiles. */
+static bool Ed_BlightRow(uint32_t i) { return i >= MIN(ARRAY_COUNT(ed.doc.w3e->grounds), ED_MAX_TILES); }
+
+/* One palette button: its icon, a terrain texture's upper-left cell, its tooltip while the pointer rests on it,
+ * SelectedButtonOverlay over it when it is the chosen one. True when it was clicked. */
 static bool Ed_PalButton(edButton_t const *b, bool chosen) {
     struct nk_rect const r = nk_widget_bounds(ed.nk);
+    float const cell = (float)b->atlas.height / ED_CELLS_PER_SIDE;
+    struct nk_image const img = b->atlas.width ? nk_subimage_id((int)b->gl, (nk_ushort)b->atlas.width,
+                                                                 (nk_ushort)b->atlas.height, nk_rect(0, 0, cell, cell))
+                                               : nk_image_id((int)b->gl);
     if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, b->text);
-    bool const hit = nk_button_image_styled(ed.nk, &ed_pal_button, nk_image_id((int)b->gl));
+    bool const hit = nk_button_image_styled(ed.nk, &ed_pal_button, img);
     if (chosen) nk_fill_rect(nk_window_get_canvas(ed.nk), r, 0, ed.picked);
     return hit;
 }
 
-/* The terrain palette at the window's right below the toolbar, with a map open: under each label a row of buttons
- * ButtonSize_Medium square. A height brush is chosen until it is clicked again (or Escape); while none is, the pointer
- * selects and drags. */
+/* Whether a palette button is the chosen one: a brush (a height brush, a ground tile, Blight), the shape, the size. */
+static bool Ed_PalChosen(edPalSection_t p, uint32_t i) {
+    switch (p) {
+    case PAL_HEIGHT: return ed.brush.tool == (int32_t)i;
+    case PAL_TEXTURE:
+        return Ed_BlightRow(i) ? ed.brush.tool == BRUSH_BLIGHT : ed.brush.tool == BRUSH_TILE && ed.brush.ground == i;
+    case PAL_SHAPE: return ed.brush.shape == i;
+    default: return ed.brush.size == i;
+    }
+}
+
+/* The section a palette row shows: the sizes are the chosen shape's. */
+static edPalSection_t Ed_PalRow(uint32_t row) {
+    edPalSection_t const p = ed_palette_rows[row].pal;
+    return p == PAL_SIZE_CIRCLE ? PAL_SIZE_CIRCLE + ed.brush.shape : p;
+}
+
+/* The terrain palette at the window's right below the toolbar, with a map open: under each label its buttons
+ * ButtonSize_Medium square, as many to a line as WorldEditData.txt's widest brush section has, so Apply Texture's tiles
+ * take several lines. A brush (a height brush, a ground tile, Blight) is chosen until it is clicked again (or Escape);
+ * while none is, the pointer selects and drags. */
 static void Ed_Palette(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
@@ -320,25 +373,28 @@ static void Ed_Palette(void) {
     float const head = nk->style.font->height + 2 * (s->header.padding.y + s->header.label_padding.y);
     uint32_t const rows = sizeof(ed_palette_rows) / sizeof(*ed_palette_rows);
     uint32_t cols = 1;
+    float h = head + 2 * s->padding.y + 2 * s->border;
     if (!ed.doc.open) return;
-    FOR_LOOP(p, PAL_COUNT) cols = MAX(cols, ed.pal[p].count);
+    FOR_LOOP(p, PAL_TEXTURE) cols = MAX(cols, ed.pal[p].count);
+    FOR_LOOP(row, rows) {
+        uint32_t const lines = MAX(1, (ed.pal[Ed_PalRow(row)].count + cols - 1) / cols);
+        h += lab + lines * b + (lines + 1) * s->spacing.y;
+    }
     float const w = cols * (b + s->spacing.x) + 2 * s->padding.x + 2 * s->border;
-    float const h = head + rows * (lab + b + 2 * s->spacing.y) + 2 * s->padding.y + 2 * s->border;
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "palette", Ed_Text(S_PALETTE_TERRAIN), r, flags)) {
         FOR_LOOP(row, rows) {
-            edPalSection_t const p = ed_palette_rows[row].pal == PAL_SIZE_CIRCLE ? PAL_SIZE_CIRCLE + ed.brush.shape
-                                                                                 : ed_palette_rows[row].pal;
+            edPalSection_t const p = Ed_PalRow(row);
             nk_layout_row_dynamic(nk, lab, 1);
             nk_label(nk, Ed_Text(ed_palette_rows[row].label), NK_TEXT_LEFT);
-            nk_layout_row_static(nk, b, (int)b, (int)MAX(1, ed.pal[p].count));
+            nk_layout_row_static(nk, b, (int)b, (int)cols);
             FOR_LOOP(i, ed.pal[p].count) {
-                bool const chosen = p == PAL_HEIGHT ? ed.brush.tool == (int32_t)i
-                                  : p == PAL_SHAPE  ? ed.brush.shape == i
-                                                    : ed.brush.size == i;
+                bool const chosen = Ed_PalChosen(p, i);
+                edBrush_t const tool = p == PAL_HEIGHT ? (edBrush_t)i : Ed_BlightRow(i) ? BRUSH_BLIGHT : BRUSH_TILE;
                 if (!Ed_PalButton(&ed.pal[p].rows[i], chosen)) continue;
-                if (p == PAL_HEIGHT) ed.brush.tool = chosen ? -1 : (int32_t)i, ed.sel.index = -1;
+                if (p == PAL_HEIGHT || p == PAL_TEXTURE)
+                    ed.brush.tool = chosen ? -1 : (int32_t)tool, ed.brush.ground = i, ed.sel.index = -1;
                 else if (p == PAL_SHAPE) ed.brush.shape = i;
                 else ed.brush.size = i;
             }
