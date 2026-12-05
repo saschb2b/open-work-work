@@ -10,6 +10,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
   level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
   as World Editor 1.29.2 would, buildings on their grid, one start location per player; Ctrl+Z takes it back.
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
