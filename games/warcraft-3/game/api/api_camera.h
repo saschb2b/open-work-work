@@ -553,6 +553,7 @@ uint32_t CameraSetupSetField(jass_t *j) {
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
     CAMERAFIELD *whichField = jass_checkhandle(j, 2, "camerafield");
     float value = jass_checknumber(j, 3);
+    if (!whichSetup || !whichField) return 0;
     switch (*whichField) {
         case CAMERA_FIELD_TARGET_DISTANCE: whichSetup->target_distance = value; break;
         case CAMERA_FIELD_FARZ: whichSetup->far_z = value; break;
@@ -579,6 +580,7 @@ uint32_t CameraSetupGetField(jass_t *j) {
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
     uint32_t *whichField = jass_checkhandle(j, 2, "camerafield");
     float value = 0;
+    if (!whichSetup || !whichField) return jass_pushnumber(j, 0);
     switch (*whichField) {
         case CAMERA_FIELD_TARGET_DISTANCE: value = whichSetup->target_distance; break;
         case CAMERA_FIELD_FARZ: value = whichSetup->far_z; break;
@@ -600,6 +602,7 @@ uint32_t CameraSetupSetDestPosition(jass_t *j) {
     float x = jass_checknumber(j, 2);
     float y = jass_checknumber(j, 3);
 //    float duration = jass_checknumber(j, 4);
+    if (!whichSetup) return 0;
     whichSetup->position.x = x;
     whichSetup->position.y = y;
     return 0;
@@ -610,11 +613,11 @@ uint32_t CameraSetupGetDestPositionLoc(jass_t *j) {
 }
 uint32_t CameraSetupGetDestPositionX(jass_t *j) {
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
-    return jass_pushnumber(j, whichSetup->position.x);
+    return jass_pushnumber(j, whichSetup ? whichSetup->position.x : 0);
 }
 uint32_t CameraSetupGetDestPositionY(jass_t *j) {
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
-    return jass_pushnumber(j, whichSetup->position.y);
+    return jass_pushnumber(j, whichSetup ? whichSetup->position.y : 0);
 }
 /* CameraSetup Apply variants share one state transition. The plain Apply
  * still has no retained per-field duration, but WithZ must override the setup's

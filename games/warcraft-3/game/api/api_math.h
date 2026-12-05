@@ -88,7 +88,7 @@ uint32_t CreateRegion(jass_t *j) {
         return jass_pushnullhandle(j, "region");
     }
     region = &level.regions[i];
-    memset(region->rects, 0, sizeof(region->rects)); region->num_rects = 0;
+    G_FreeRegionAreas(region);
     region->inuse = true;
     if (i >= level.num_regions) level.num_regions = i + 1;
     return jass_pushlighthandle(j, G_RegionHandle(i), "region");
@@ -98,8 +98,7 @@ uint32_t RemoveRegion(jass_t *j) {
     region_t *region = G_RegionFromHandle(handle);
     if (!region) return 0;
     region->inuse = false;
-    region->num_rects = 0;
-    memset(region->rects, 0, sizeof(region->rects));
+    G_FreeRegionAreas(region);
     if (region->generation == REGION_HANDLE_GENERATION_MAX) region->exhausted = true;
     else region->generation++;
     FOR_LOOP(i, MAX_EVENTS) {
@@ -110,52 +109,25 @@ uint32_t RemoveRegion(jass_t *j) {
     }
     return 0;
 }
-uint32_t RegionAddRect(jass_t *j) {
+/* The rectangle and cell natives add or clear an area; see G_RegionAddArea. A cell is the 32x32 one holding the point. */
+static void region_area(jass_t *j, box2_t const *box, bool clear) {
     region_t *whichRegion = G_RegionFromHandle(jass_checkhandle(j, 1, "region"));
-    box2_t const *r = jass_checkhandle(j, 2, "rect");
-    if (!whichRegion || !whichRegion->inuse || !r) return 0;
-    if (whichRegion->num_rects >= MAX_REGION_SIZE) {
-        fprintf(stderr, "WC3: RegionAddRect rejected rectangle: MAX_REGION_SIZE (%u) reached\n",
-                (unsigned)MAX_REGION_SIZE);
-        return 0;
-    }
-    whichRegion->rects[whichRegion->num_rects++] = *r;
-    return 0;
+    if (whichRegion && box) G_RegionAddArea(whichRegion, box, clear);
 }
-uint32_t RegionClearRect(jass_t *j) {
-    region_t *whichRegion = G_RegionFromHandle(jass_checkhandle(j, 1, "region"));
-    box2_t const *r = jass_checkhandle(j, 2, "rect");
-    if (!whichRegion || !whichRegion->inuse || !r) return 0;
-    FOR_LOOP(i, whichRegion->num_rects) {
-        if (memcmp(whichRegion->rects + i, r, sizeof(*r))) continue;
-        memmove(whichRegion->rects + i, whichRegion->rects + i + 1,
-                (--whichRegion->num_rects - i) * sizeof(*r));
-        break;
-    }
-    return 0;
+static void region_cell(jass_t *j, vec2_t const *point, bool clear) {
+    vec2_t const min = { floorf(point->x / REGION_CELL_SIZE) * REGION_CELL_SIZE, floorf(point->y / REGION_CELL_SIZE) * REGION_CELL_SIZE };
+    region_area(j, &MAKE(box2_t, .min = min, .max = { min.x + REGION_CELL_SIZE, min.y + REGION_CELL_SIZE }), clear);
 }
-uint32_t RegionAddCell(jass_t *j) {
-    //handle_t whichRegion = jass_checkhandle(j, 1, "region");
-    //float x = jass_checknumber(j, 2);
-    //float y = jass_checknumber(j, 3);
-    return 0;
+static void region_cell_at_loc(jass_t *j, bool clear) {
+    vec2_t const *where = jass_checkhandle(j, 2, "location");
+    if (where) region_cell(j, where, clear);
 }
-uint32_t RegionAddCellAtLoc(jass_t *j) {
-    //handle_t whichRegion = jass_checkhandle(j, 1, "region");
-    //handle_t whichLocation = jass_checkhandle(j, 2, "location");
-    return 0;
-}
-uint32_t RegionClearCell(jass_t *j) {
-    //handle_t whichRegion = jass_checkhandle(j, 1, "region");
-    //float x = jass_checknumber(j, 2);
-    //float y = jass_checknumber(j, 3);
-    return 0;
-}
-uint32_t RegionClearCellAtLoc(jass_t *j) {
-    //handle_t whichRegion = jass_checkhandle(j, 1, "region");
-    //handle_t whichLocation = jass_checkhandle(j, 2, "location");
-    return 0;
-}
+uint32_t RegionAddRect(jass_t *j) { region_area(j, jass_checkhandle(j, 2, "rect"), false); return 0; }
+uint32_t RegionClearRect(jass_t *j) { region_area(j, jass_checkhandle(j, 2, "rect"), true); return 0; }
+uint32_t RegionAddCell(jass_t *j) { region_cell(j, &MAKE(vec2_t, jass_checknumber(j, 2), jass_checknumber(j, 3)), false); return 0; }
+uint32_t RegionClearCell(jass_t *j) { region_cell(j, &MAKE(vec2_t, jass_checknumber(j, 2), jass_checknumber(j, 3)), true); return 0; }
+uint32_t RegionAddCellAtLoc(jass_t *j) { region_cell_at_loc(j, false); return 0; }
+uint32_t RegionClearCellAtLoc(jass_t *j) { region_cell_at_loc(j, true); return 0; }
 uint32_t Location(jass_t *j) {
     API_ALLOC(vec2_t, location);
     location->x = jass_checknumber(j, 1);
