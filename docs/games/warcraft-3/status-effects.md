@@ -98,6 +98,8 @@ policies, so a strongest-only family competes across items and buffs alike.
   moves the last-member checks in `modifier_valid` and `unit_status_modifier_total` (`m_unit.c`) to it, and adds one
   `BZ_ITEM_PASSIVE_PROC` line, a registry row and a consumer that reads the channel total.
 - Not modelled: retail's rule that only one orb effect applies does not cover Mask of Death against other orbs.
+- Item Illusions (`AIil`, Wand of Illusion) is still a TODO: Mirror Image's illusions (`s_mirror_image.c`) do not
+  scale damage dealt and taken (DataA/DataB), which the wand's copy needs first.
 
 Tests: `retail_item_effect.gloves_of_haste_*`, `boots_of_speed_*`, `mask_of_death_*` and `held_speed_bonuses_*` in
 `tests/t_retail_item_effect_regression.c` (stock rows from `ability_audit -raw` plus non-stock `A0xx` aliases), and
