@@ -8,6 +8,18 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 - **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
   the game now shows the Blight and no longer drops the unit updates that arrived along with it.
+- **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
+  Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
+  level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
+  as World Editor 1.29.2 would, buildings on their grid, one start location per player; Ctrl+Z takes it back.
+- **Single Player has its profiles.** As in 1.29.2, Single Player first asks for a profile name when none is chosen;
+  profiles can be created, selected and deleted, the chosen name shows at the top right, and clicking it opens the
+  profile list again. Campaign progress and saved games are not kept per profile yet.
+- **Only Blizzard's own maps carry the Blizzard seal.** The seal next to a map's name now checks the map's signature
+  against Blizzard's key, as Warcraft III 1.29.2 does, so a changed, renamed or forged copy of a Blizzard map shows
+  no seal.
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.

@@ -3,7 +3,7 @@
  * command in a history that undo and redo walk. A save with no file changed writes the archive back byte for byte;
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
-#include "ed_doodad.h"
+#include "ed_unit.h"
 #include "ed_minimap.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -95,6 +95,7 @@ bool Ed_Open(cstring_t path) {
     Ed_TerrainOpen();
     Ed_PaletteOpen();
     Ed_DoodadOpen();
+    Ed_UnitOpen();
     doc->open = true;
     ed.sel.index = -1;
     ed.re->RegisterMap(path);
@@ -218,6 +219,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
     ed.sel = (edPick_t){ cmd->layer, cmd->kind != CMD_MOVE && (out || !ok) ? -1 : (int32_t)cmd->index };
+    if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }
 
