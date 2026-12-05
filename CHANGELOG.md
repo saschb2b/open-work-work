@@ -9,6 +9,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.
+- **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
+  the game now shows the Blight and no longer drops the unit updates that arrived along with it.
 - **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
   Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
   level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
