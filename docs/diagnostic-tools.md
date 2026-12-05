@@ -113,6 +113,12 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - `data/WarsmashModEngine/.../mdx/Sd.java`
 - `data/WarsmashModEngine/.../mdx/MdxComplexInstance.java` (updateAnimations method)
 
+## Map editor scripted control
+
+| Tool | What it answers |
+|---|---|
+| `-editor <map> +set vid_hidden 1 +set com_cmdfile <file>` with `ed_click`, `ed_key`, `ed_type`, `ed_paste`, `ed_stroke`, `ed_point`, `ed_camera` and `ed_state` | Drives the editor's real GUI headless: clicks, keys, typing, pasting a file, strokes and points in world units; `ed_state` prints the map, its changed flag, the palette and brush, the dialog, the pointer's ground point, the counts and the history on one log line. Commands and an example: [editor](editor.md#scripted-control) |
+
 ## UI Diagnostics
 
 - [Retail WC3 button particles](games/warcraft-3/ui-button-particles.md): autocast/quest skin keys, MDX emitter definitions, demo DLL sprite call sites, and PRE2 count limitations.

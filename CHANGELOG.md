@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
+  field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
+  work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
+  into the editor's fields no longer garbles it.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in

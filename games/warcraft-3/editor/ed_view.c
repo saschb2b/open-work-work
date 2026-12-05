@@ -6,6 +6,7 @@
  */
 #include "ed_unit.h"
 #include "ed_models.h"
+#include "ed_control.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -49,6 +50,19 @@ static struct nk_color const ed_selected = { 255, 255, 255, 255 };
 static vec2_t Ed_MapOrigin(void) { return (vec2_t){ ed.doc.w3e->center[0], ed.doc.w3e->center[1] }; }
 static vec2_t Ed_MapSize(void) {
     return (vec2_t){ (ed.doc.w3e->width - 1) * (float)TILE_SIZE, (ed.doc.w3e->height - 1) * (float)TILE_SIZE };
+}
+
+void Ed_MapRect(float out[4]) {
+    vec2_t const origin = Ed_MapOrigin(), size = Ed_MapSize();
+    out[0] = origin.x, out[1] = origin.y, out[2] = origin.x + size.x, out[3] = origin.y + size.y;
+}
+
+/* ed_camera (ed_control.c): the target on a world point, its distance within the wheel's zoom; false (logged), the
+ * camera as it was, for a distance outside it. */
+bool Ed_SetCamera(float x, float y, float dist) {
+    if (dist >= ED_CAM_MIN && dist <= ED_CAM_MAX) return ed.cam.pos = (vec2_t){ x, y }, ed.cam.dist = dist, true;
+    fprintf(stderr, "editor: error: ed_camera: the distance is %g to %g, not %g\n", ED_CAM_MIN, ED_CAM_MAX, dist);
+    return false;
 }
 
 void Ed_ResetCamera(void) {
