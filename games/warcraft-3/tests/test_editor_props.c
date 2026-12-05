@@ -303,9 +303,9 @@ TEST(editor, map_properties_arrows_move_the_camera_bounds) {
     Cvar_Set("fs_expansion", "0");
 }
 
-/* w3_props.c on its own: the camera bounds follow the margins on a terrain's size and corner; a text field takes text
- * in its war3map.wts entry, a new entry past the highest for an empty field (in the file's line ends), and in war3map.w3i
- * itself on a map without war3map.wts. */
+/* w3_props.c on its own: the camera bounds follow the margins on a terrain's size and corner; a text field takes
+ * text in its war3map.wts entry, a new entry past the highest for an empty field (in the file's line ends), and in
+ * war3map.w3i itself on a map without war3map.wts. */
 TEST(editor, map_properties_texts_and_bounds_follow_world_editor) {
     w3eFile_t e = { .width = 65, .height = 33, .center = { -4096, -2048 } };
     w3iFile_t w = { .margins = { 6, 6, 4, 8 } };
@@ -323,14 +323,17 @@ TEST(editor, map_properties_texts_and_bounds_follow_world_editor) {
     T_NOT_NULL(wts);
     if (!wts) return;
     char *author = strdup("TRIGSTR_002"), *title = strdup(""), *name = strdup("Literal");
-    T_ASSERT(W3_SetText(&author, wts, "Neu") && !strcmp(author, "TRIGSTR_002") && !strcmp(W3_TextOf(wts, author), "Neu"));
+    T_ASSERT(W3_SetText(&author, wts, "Neu") && !strcmp(author, "TRIGSTR_002"));
+    T_STREQ(W3_TextOf(wts, author), "Neu");
     T_ASSERT(W3_SetText(&title, wts, "Titel") && !strcmp(title, "TRIGSTR_008") && W3_TrigStr(wts, title) == 2);
     T_EQ(W3_TrigStr(wts, "TRIGSTR_009"), -1);
     T_ASSERT(W3_SetText(&name, NULL, "Andere") && !strcmp(name, "Andere"));
     uint8_t *out = NULL;
     uint32_t size = 0;
     T_ASSERT(W3_EncodeFile(W3F_WTS, wts, &out, &size, err, sizeof(err)));
-    static char const want[] = "STRING 2\r\n{\r\nNeu\r\n}\r\n\r\nSTRING 7\r\n{\r\nName\r\n}\r\n\r\nSTRING 8\r\n{\r\nTitel\r\n}\r\n";
+    static char const want[] = "STRING 2\r\n{\r\nNeu\r\n}\r\n\r\n"
+                               "STRING 7\r\n{\r\nName\r\n}\r\n\r\n"
+                               "STRING 8\r\n{\r\nTitel\r\n}\r\n";
     T_ASSERT(out && size == sizeof(want) - 1 && !memcmp(out, want, size));
     free(out), free(author), free(title), free(name);
     W3_FreeFile(W3F_WTS, wts);

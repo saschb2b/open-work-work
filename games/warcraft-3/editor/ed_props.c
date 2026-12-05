@@ -1,14 +1,14 @@
 /*
- * ed_props.c - Scenario > Map Description, Map Options, Map Size and Camera Bounds, Map Loading Screen and Map Prologue
- * Screen (docs/editor.md#map-properties): World Editor 1.29.2's Map Properties dialog on war3map.w3i. UI\WorldEditLayout.txt's
- * [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size], [MP_LoadScreen] and [MP_Prologue] place
- * its pages, UI\WorldEditStrings.txt gives their texts, UI\WorldEditData.txt their choices ([LoadingScreens],
- * [PrologueScreens], [MapSizes], [SoundEnvironment], [TileSets], [WorldEditColors]) with TerrainArt\Weather.slk and
- * UI\SoundInfo\EnvironmentSounds.slk. The dialog works on copies of war3map.w3i and war3map.wts that Cancel drops; OK
- * makes one edit of the files' bytes before and after (CMD_PROPS), and none when nothing changed. A text the map keeps
- * in war3map.wts behind a TRIGSTR_ reference is edited there (w3_props.c). The Frozen Throne's fields (fog, weather,
- * sound and light environments, water tint, game data set, an imported loading screen, the prologue screen) show for
- * war3map.w3i format 25 and later, which holds them.
+ * ed_props.c - Scenario > Map Description, Map Options, Map Size and Camera Bounds, Map Loading Screen and Map
+ * Prologue Screen (docs/editor.md#map-properties): World Editor 1.29.2's Map Properties dialog on war3map.w3i.
+ * UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size],
+ * [MP_LoadScreen] and [MP_Prologue] place its pages, UI\WorldEditStrings.txt gives their texts, UI\WorldEditData.txt
+ * their choices ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment], [TileSets], [WorldEditColors])
+ * with TerrainArt\Weather.slk and UI\SoundInfo\EnvironmentSounds.slk. The dialog works on copies of war3map.w3i and
+ * war3map.wts that Cancel drops; OK makes one edit of the files' bytes before and after (CMD_PROPS), and none when
+ * nothing changed. A text the map keeps in war3map.wts behind a TRIGSTR_ reference is edited there (w3_props.c). The
+ * Frozen Throne's fields (fog, weather, sound and light environments, water tint, game data set, an imported loading
+ * screen, the prologue screen) show for war3map.w3i format 25 and later, which holds them.
  */
 #include "ed_props.h"
 #include "common/mapinfo.h"
@@ -27,7 +27,8 @@
  * data) keeps nothing in war3map.w3i and is left out. */
 typedef enum { PAGE_DESC, PAGE_OPTIONS, PAGE_SIZE, PAGE_LOAD, PAGE_PROLOGUE, PAGE_COUNT } edPropPage_t;
 
-/* The text fields, by war3map.w3i field: the page, label and field parts, the label's string, whether it takes lines. */
+/* The text fields, by war3map.w3i field: the page, label and field parts, the label's string, whether it takes
+ * lines. */
 static struct {
     edPropPage_t page;
     edPropPart_t label, edit;
@@ -173,7 +174,8 @@ static void Ed_ListImports(void) {
         size_t const len = e->path ? strlen(e->path) : 0;
         if (len < 4 || (strcasecmp(e->path + len - 4, ".mdx") && strcasecmp(e->path + len - 4, ".mdl"))) continue;
         snprintf(at, sizeof(PATHSTR), "%s%s", e->flags == 5 || e->flags == 8 ? "war3mapImported\\" : "", e->path);
-        if (ed_mp.num_imports == ED_MAX_CHOICES) fprintf(stderr, "editor: more than %d imported models\n", ED_MAX_CHOICES);
+        if (ed_mp.num_imports == ED_MAX_CHOICES)
+            fprintf(stderr, "editor: more than %d imported models\n", ED_MAX_CHOICES);
         else if (!model || strcasecmp(at, model)) ed_mp.num_imports++;
     }
 }
@@ -337,7 +339,8 @@ static void Ed_MPColor(edPropPart_t button, edPropPart_t image, edPropString_t t
 
 /* A text field of war3map.w3i: its label and its field, read-only when it is fixed. */
 static void Ed_MPField(w3PropText_t t) {
-    nk_flags const flags = (ed_mp_fields[t].box ? NK_EDIT_BOX : NK_EDIT_FIELD) | (ed_mp.fixed[t] ? NK_EDIT_READ_ONLY : 0);
+    nk_flags flags = ed_mp_fields[t].box ? NK_EDIT_BOX : NK_EDIT_FIELD;
+    flags |= ed_mp.fixed[t] ? NK_EDIT_READ_ONLY : 0;
     Ed_MPLabel(ed_mp_fields[t].label, edp.text[ed_mp_fields[t].text]);
     Ed_PutRect(Ed_MP(ed_mp_fields[t].edit));
     nk_edit_string_zero_terminated(ed.nk, flags, ed_mp.text[t], ED_PROPS_TEXT, NULL);
@@ -400,21 +403,24 @@ static void Ed_Fog(w3iFile_t *w) {
     Ed_MPColor(MP_FOG_COLOR_BUTTON, MP_FOG_COLOR_IMAGE, P_SETFOGCOLOR, w->fogColor);
 }
 
-/* Global weather, a custom sound environment and a custom light environment: a checkbox and its menu each. Checked, the
- * weather takes Weather.slk's first effect, the sound [SoundEnvironment]'s for the map's tileset, the light the map's
- * tileset. TODO: World Editor 1.29.2's first choices are not compared. */
+/* Global weather, a custom sound environment and a custom light environment: a checkbox and its menu each. Checked,
+ * the weather takes Weather.slk's first effect, the sound [SoundEnvironment]'s for the map's tileset, the light the
+ * map's tileset. TODO: World Editor 1.29.2's first choices are not compared. */
 static void Ed_Environments(w3iFile_t *w) {
     cstring_t names[ED_MAX_CHOICES + ED_MAX_TILESETS];
     uint32_t on;
     on = w->weather != 0;
-    if (Ed_MPCheck(Ed_MP(MP_WEATHER_CHECK), P_USEWEATHER, &on, 1)) w->weather = on && edp.num_weather ? edp.weather[0].value : 0;
+    if (Ed_MPCheck(Ed_MP(MP_WEATHER_CHECK), P_USEWEATHER, &on, 1))
+        w->weather = on && edp.num_weather ? edp.weather[0].value : 0;
     FOR_LOOP(i, edp.num_weather) names[i] = edp.weather[i].name;
-    int32_t hit = Ed_MPMenu(MP_WEATHER_MENU, names, edp.num_weather, Ed_Chosen(edp.weather, edp.num_weather, w->weather), on);
+    uint32_t const sky = Ed_Chosen(edp.weather, edp.num_weather, w->weather);
+    int32_t hit = Ed_MPMenu(MP_WEATHER_MENU, names, edp.num_weather, sky, on);
     if (hit >= 0) w->weather = edp.weather[hit].value;
     on = w->soundEnv && *w->soundEnv;
     if (Ed_MPCheck(Ed_MP(MP_SOUND_CHECK), P_SOUNDENV, &on, 1)) {
         uint32_t const d = Ed_Chosen(edp.defaults, edp.num_defaults, w->ground);
-        Ed_SetString(&w->soundEnv, !on ? "" : edp.num_defaults ? edp.defaults[d].id : edp.num_sounds ? edp.sounds[0].id : "");
+        cstring_t const id = edp.num_defaults ? edp.defaults[d].id : edp.num_sounds ? edp.sounds[0].id : "";
+        Ed_SetString(&w->soundEnv, on ? id : "");
     }
     FOR_LOOP(i, edp.num_sounds) names[i] = edp.sounds[i].name;
     hit = Ed_MPMenu(MP_SOUND_MENU, names, edp.num_sounds, Ed_ChosenId(edp.sounds, edp.num_sounds, w->soundEnv), on);
@@ -437,14 +443,18 @@ static void Ed_PageOptions(w3iFile_t *w) {
     float const h = (float)edp.values[MPV_CHECK_H];
     Ed_MPLabel(MP_OPT_LABEL, edp.text[P_OPTIONS]);
     FOR_LOOP(i, sizeof(ed_mp_flags) / sizeof(*ed_mp_flags))
-        Ed_MPCheck(nk_rect(checks.x, checks.y + (float)i * h, 0, h), ed_mp_flags[i].text, &w->flags, ed_mp_flags[i].flag);
+    {
+        struct nk_rect const r = nk_rect(checks.x, checks.y + (float)i * h, 0, h);
+        Ed_MPCheck(r, ed_mp_flags[i].text, &w->flags, ed_mp_flags[i].flag);
+    }
     if (w->format < 25) return;
     Ed_Fog(w);
     Ed_Environments(w);
     Ed_MPCheck(Ed_MP(MP_WATER_CHECK), P_WATERCOLOR, &w->flags, W3I_WATER_TINT);
     Ed_MPColor(MP_WATER_BUTTON, MP_WATER_IMAGE, P_WATERCOLOR_SET, w->water);
     Ed_MPLabel(MP_DATASET_LABEL, edp.text[P_GAMEDATASET]);
-    int32_t const set = Ed_MPMenu(MP_DATASET_MENU, sets, ED_DATA_SETS, w->dataset < ED_DATA_SETS ? w->dataset : 0, true);
+    uint32_t const cur = w->dataset < ED_DATA_SETS ? w->dataset : 0;
+    int32_t const set = Ed_MPMenu(MP_DATASET_MENU, sets, ED_DATA_SETS, cur, true);
     if (set >= 0 && (w->dataset < ED_DATA_SETS || set)) w->dataset = (uint32_t)set;
 }
 
@@ -488,7 +498,8 @@ static void Ed_SizeSides(w3iFile_t *w, struct nk_rect I) {
         char margin[ED_PROPS_KEY];
         FOR_LOOP(k, 2) {
             int32_t const d = k ? 1 : -1;
-            struct nk_rect const r = nk_rect(ax[i] + (i >= 2 ? (float)k * a : 0), ay[i] + (i < 2 ? (float)k * a : 0), a, a);
+            float const off = (float)k * a;
+            struct nk_rect const r = nk_rect(ax[i] + (i >= 2 ? off : 0), ay[i] + (i < 2 ? off : 0), a, a);
             bool const can = Ed_CanMove(w, i, d);
             Ed_PutRect(r);
             if (!can) Ed_Grey(true);
@@ -597,8 +608,8 @@ static void Ed_PagePrologue(w3iFile_t *w) {
 }
 
 /* The page tabs along Tabs_Pos, each its text's width and ED_TAB_PAD each side wide, as high as the page starts below
- * them, and the frame of Tabs_Size around the page. Tabs wider together than Tabs_Size share it evenly, their texts cut.
- * TODO: World Editor's MS Sans Serif fits them; the editor's font is wider, and a Windows tab strip that overflows
+ * them, and the frame of Tabs_Size around the page. Tabs wider together than Tabs_Size share it evenly, their texts
+ * cut. TODO: World Editor's MS Sans Serif fits them; the editor's font is wider, and a Windows tab strip that overflows
  * scrolls or takes rows, which the page's fixed Pane_Pos leaves no room for. */
 static void Ed_Tabs(void) {
     struct nk_rect const tabs = Ed_MP(MP_TABS), pane = Ed_MP(MP_PANE);

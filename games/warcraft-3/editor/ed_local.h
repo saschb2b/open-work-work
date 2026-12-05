@@ -12,7 +12,7 @@
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
- *   ed_props.c   the Map Properties dialog: war3map.w3i's fields and their war3map.wts texts as one edit
+ *   ed_props.c   the Map Properties dialog: war3map.w3i's fields, war3map.wts texts, one edit (ed_props_data.c)
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself

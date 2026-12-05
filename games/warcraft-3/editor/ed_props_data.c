@@ -1,9 +1,10 @@
 /*
- * ed_props_data.c - what World Editor's data gives the Map Properties dialog (ed_props.c, docs/editor.md#map-properties):
- * its parts from UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size],
- * [MP_LoadScreen] and [MP_Prologue], its texts from UI\WorldEditStrings.txt, its choices from UI\WorldEditData.txt
- * ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment], [WorldEditColors]), TerrainArt\Weather.slk
- * and UI\SoundInfo\EnvironmentSounds.slk. Read once with the strings (ed_we.c).
+ * ed_props_data.c - what World Editor's data gives the Map Properties dialog (ed_props.c,
+ * docs/editor.md#map-properties): its parts from UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description],
+ * [MP_Options], [FogControls], [MP_Size], [MP_LoadScreen] and [MP_Prologue], its texts from UI\WorldEditStrings.txt,
+ * its choices from UI\WorldEditData.txt ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment],
+ * [WorldEditColors]), TerrainArt\Weather.slk and UI\SoundInfo\EnvironmentSounds.slk. Read once with the strings
+ * (ed_we.c).
  */
 #include "ed_props.h"
 
@@ -195,7 +196,8 @@ static cstring_t const ed_mp_keys[P_COUNT] = {
 
 edPropsData_t edp;
 
-/* A [LoadingScreens] or [PrologueScreens] row, "expansion,WESTRING_KEY,sequence,model"; false, logged, when it is not. */
+/* A [LoadingScreens] or [PrologueScreens] row, "expansion,WESTRING_KEY,sequence,model"; false, logged, when it is
+ * not. */
 static bool Ed_ScreenRow(stbIniCache_t const *strings, cstring_t section, cstring_t key, cstring_t row, edScreen_t *s) {
     char name[ED_MAX_STRING];
     uint32_t seq;
