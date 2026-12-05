@@ -1,0 +1,5 @@
+// The map editor's own strings, for what it says that World Editor 1.29.2's data has no text for (docs/editor.md).
+// The editor reads them as it reads UI\WorldEditStrings.txt; a map's or a locale's archive can override this file.
+[OpenWorkWorkEditStrings]
+// The Trigger Editor's script window, the first time a map with GUI triggers (war3map.wtg, war3map.wct) is edited.
+OWWSTRING_WARNING_GUITRIGGERS=This map's triggers were made in World Editor's Trigger Editor. This editor saves your script and keeps them unchanged, but World Editor writes war3map.j again from them each time it saves the map, and would undo these edits.
