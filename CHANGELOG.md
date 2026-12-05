@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in
+  Warcraft III; before, the click did nothing because the heroes belong to another player. Map triggers that wait for
+  a player to select a unit now see who clicked, and a second click on a selected unit counts.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in

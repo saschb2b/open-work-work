@@ -1180,7 +1180,8 @@ typedef struct gameevent_s {
     bool has_point;
     event_t *responseTo;
     uint32_t dialog_id, button_id;
-    uint32_t dialog_player; /* one-based player index; zero means no override */
+    uint32_t player; /* one-based triggering player when it is not the subject's owner (dialog click, chat,
+                      * player-unit selection); zero means the owner */
 } gameEvent_t;
 
 /* Point-order event input retaining coordinates independently of temporary waypoint storage. */
