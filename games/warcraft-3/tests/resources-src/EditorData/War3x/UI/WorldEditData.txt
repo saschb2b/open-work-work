@@ -72,3 +72,12 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 [WorldEditMisc]
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
+
+// The Doodad palette's categories in another order than Reign of Chaos's; B holds no object of the tables.
+[DoodadCategories]
+K=WESTRING_DTYPE_KELP,ReplaceableTextures\WorldEditUI\TestDoodK-X
+Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-X
+
+[DestructibleCategories]
+T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-X
+B=WESTRING_DTYPE_BRIDGE,ReplaceableTextures\WorldEditUI\TestDestB-X
