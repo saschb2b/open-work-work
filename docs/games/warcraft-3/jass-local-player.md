@@ -57,7 +57,8 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
   is".
 - A `TriggerSleepAction` inside a per-player branch ends the branch; players after the one that waited skip it, and
   the thread resumes after the `if` in the shared context (unchanged from before per-player values).
-- A `return` inside a per-player branch ends the function for every player.
+- A `return` inside a per-player branch ends the function for every player. DotA 6.78c reaches one within its first
+  3000 frames (logged once, `JASS: return inside a per-player branch`).
 - A per-player index in a nested array dimension (`a[i][GetPlayerId(GetLocalPlayer())]`) reads as 0.
 
 ## Verification
