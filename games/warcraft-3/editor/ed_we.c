@@ -4,13 +4,14 @@
  * label, message and most objects' names (and UI\WorldEditGameStrings.txt for those the game shows too, the tilesets'
  * and the destructables' names), UI\WorldEditLayout.txt for where a dialog puts its parts, UI\WorldEditData.txt for
  * the terrain palette's brushes, their icons, the palette's button size and colours, how often a painted vertex takes
- * each cell of its tile, the Smooth brush's weights, the base tilesets and the Doodad palette's categories, and
+ * each cell of its tile, the Smooth brush's weights, the base tilesets, the Doodad palette's categories and the start
+ * location's icon, and
  * TerrainArt\Terrain.slk and CliffTypes.slk for each ground tile's and cliff type's name, texture and counterparts.
  * The edition's archives decide which copy is read: War3Local.mpq's in Reign of Chaos; in The Frozen Throne
  * War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section or key is logged; a missing string
  * shows its key.
  */
-#include "ed_doodad.h"
+#include "ed_unit.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -99,6 +100,8 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_TERRAIN] = "WESTRING_MENU_TERRAIN",
     [S_PALETTE_DOODADS] = "WESTRING_PALETTE_DOODADS",
     [S_UNDO_ADD_DOODAD] = "WESTRING_UNDO_ADD_DOODAD",
+    [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
+    [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
 };
 
 /* The Doodad palette's categories in UI\WorldEditData.txt, by the table whose category column names their letters. */
@@ -184,6 +187,8 @@ static slkField_t const ed_layout_schema[] = {
     { "Right_Pos", offsetof(edLayout_t, right[0]), STB_SLK_INT, .list = 1 },
     { "Right_Pos", offsetof(edLayout_t, right[1]), STB_SLK_INT, .list = 2 },
     { "Height", offsetof(edLayout_t, height), STB_SLK_INT },
+    { "MenuRowH", offsetof(edLayout_t, row), STB_SLK_INT },
+    { "MenuDivW", offsetof(edLayout_t, div), STB_SLK_INT },
     { NULL, 0, 0 },
 };
 
@@ -227,6 +232,10 @@ static struct {
     [PART_RC_NEW_LABEL] = { "ReplaceCliffTypeDialog", "NewTypeLabel" },
     [PART_RC_NEW_MENU] = { "ReplaceCliffTypeDialog", "NewTypeMenu" },
     [PART_RC_SWAP] = { "ReplaceCliffTypeDialog", "SwapCheck" },
+    [PART_UP_RACE] = { "UnitItemPalette", "RaceMenu" },
+    [PART_UP_CAMPAIGN] = { "UnitItemPalette", "CampaignMenu" },
+    [PART_UP_LEVEL] = { "UnitItemPalette", "LevelMenu" },
+    [PART_UP_CLASS] = { "UnitItemPalette", "ClassMenu" },
 };
 
 /* The sections the shell needs and the keys it reads from each. */
@@ -237,10 +246,11 @@ static struct {
     [LAY_BUTTONS] = { "OKCancelButtons", { "OKC_Size", "Left_Pos", "Right_Pos" } },
     [LAY_LABEL] = { "StandardLabel", { "Height" } },
     [LAY_STRING] = { "StringDialog", { "Dlg_Size", "Msg_Pos", "Msg_Size", "Edit_Pos", "Edit_Size", "MsgIncrement" } },
+    [LAY_UNITS] = { "UnitItemPalette", { "MenuRowH", "MenuDivW" } },
 };
 
 /* A text file of the data as one string, the INI parser's input; NULL, logged, when the data has no such file. */
-static char *Ed_ReadText(cstring_t name) {
+char *Ed_ReadText(cstring_t name) {
     void *buf;
     int const size = ed.ei.FS_ReadFile(name, &buf);
     char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
@@ -409,6 +419,7 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
         fprintf(stderr, "editor: UI\\WorldEditData.txt has no SelectedButtonOverlay A,R,G,B in [WorldEditColors]\n");
     ed.picked = nk_rgba((int)argb[1], (int)argb[2], (int)argb[3], (int)argb[0]);
     if (ok) Ed_LoadTerrainData(&ini, strings), Ed_LoadCategories(&ini, strings);
+    Ed_LoadUnits(strings, ok ? &ini : NULL);
     Ed_LoadTilesets(ok ? text : NULL, strings);
     Stb_IniCacheFree(&ini);
     free(text);
@@ -536,7 +547,7 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    Ed_FreeObjects();
+    Ed_FreeObjects(), Ed_FreeUnits();
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }

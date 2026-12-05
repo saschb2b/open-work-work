@@ -12,6 +12,7 @@
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
+ *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
@@ -83,12 +84,12 @@ typedef enum {
     S_REPLACE_TILES, S_REPLACE_TILES_OLD, S_REPLACE_TILES_NEW, S_REPLACE_TILES_SWAP,
     S_REPLACE_CLIFFTYPE, S_REPLACE_CLIFFTYPE_OLD, S_REPLACE_CLIFFTYPE_NEW, S_REPLACE_CLIFFTYPE_SWAP,
     S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
-    S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD,
+    S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_PALETTE_UNITS, S_UNDO_ADD_UNIT,
     S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
-typedef enum { LAY_BUTTONS, LAY_LABEL, LAY_STRING, LAY_COUNT } edSection_t;
+typedef enum { LAY_BUTTONS, LAY_LABEL, LAY_STRING, LAY_UNITS, LAY_COUNT } edSection_t;
 
 /* One section as ed_we.c's schema reads it, in pixels: positions from the dialog's top left, OKCancelButtons' from its
  * lower right towards the centre. A key the section lacks stays 0, logged when the shell needs it. */
@@ -96,7 +97,7 @@ typedef struct {
     cstring_t name;
     int32_t dlg[2], msg_pos[2], msg_size[2], edit_pos[2], edit_size[2], msg_inc; /* StringDialog */
     int32_t okc[2], left[2], right[2];                                          /* OKCancelButtons */
-    int32_t height;                                                             /* StandardLabel */
+    int32_t height, row, div; /* StandardLabel; UnitItemPalette's MenuRowH, MenuDivW */
 } edLayout_t;
 
 /* The terrain palette's sections: UI\WorldEditData.txt's (ed_we.c's ed_palette_sections), a row of buttons each;

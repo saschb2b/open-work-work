@@ -9,6 +9,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.
+- **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
+  Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
+  level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
+  as World Editor 1.29.2 would, buildings on their grid, one start location per player; Ctrl+Z takes it back.
 - **Single Player has its profiles.** As in 1.29.2, Single Player first asks for a profile name when none is chosen;
   profiles can be created, selected and deleted, the chosen name shows at the top right, and clicking it opens the
   profile list again. Campaign progress and saved games are not kept per profile yet.

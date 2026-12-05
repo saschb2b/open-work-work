@@ -1,0 +1,11 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's names (The Frozen Throne).
+[nXcr]
+Name=Kobold-X
+[nXcp]
+Name=Hase-X
+[nXhd]
+Name=Versteckt-X
+[nXne]
+Name=Unsichtbar-X
+[nXng]
+Name=Naga-X

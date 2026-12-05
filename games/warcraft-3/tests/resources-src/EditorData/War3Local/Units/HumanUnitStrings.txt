@@ -1,0 +1,13 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's names (Reign of Chaos).
+// HXhe's Name is quoted; hXbl's EditorSuffix names a World Editor string.
+[hXft]
+Name=Fußvolk-R
+[hXbl]
+Name=Kaserne-R
+EditorSuffix=WESTRING_EDITORSUFFIX_HXBL
+[HXhe]
+Name="Held-R"
+[hXsp]
+Name=Schaf-R
+[hXca]
+Name=Ritter-R
