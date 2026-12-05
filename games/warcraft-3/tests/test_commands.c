@@ -675,9 +675,7 @@ TEST(commands, screenshot_optional_delay_counts_rendered_frames) {
     Cmd_ExecuteString("screenshot invalid"); T_ASSERT(!cl_screenshot_pending);
 }
 
-typedef struct {
-    uint32_t count, found;
-} mapListState_t;
+typedef struct { uint32_t count, found; } mapListState_t; /* fixture_maps_are_listed_from_mpq's tally */
 
 static cstring_t const fixture_maps[] = {
     "Maps\\Campaign\\Human02.w3m",
