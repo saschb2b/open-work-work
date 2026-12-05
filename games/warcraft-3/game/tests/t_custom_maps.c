@@ -124,6 +124,56 @@ TEST(wc3_custom_maps, multiboard_title_reads_back_and_clear_empties_the_board) {
         "endfunction\n"));
 }
 
+/* Warlock 0.99c builds a 31-column board and DotA 6.78c a stats board of 1+(K2O+K3O)*2 = 21 columns and up to 29 rows;
+ * boards stopped at 24 rows and 12 columns, so MultiboardGetItem failed on every cell beyond. Retail documents no
+ * limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns, and JASS goes past it. A resize keeps the cells
+ * both sizes share and starts the new ones shown and empty. */
+TEST(wc3_custom_maps, multiboard_takes_the_sizes_maps_ask_for) {
+    multiboard_t *board;
+    struct gmultiboardcell_s *cell;
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    multiboard mb = null\n"
+        "endglobals\n"
+        "function Set takes integer row, integer col, string value returns nothing\n"
+        "    local multiboarditem mi = MultiboardGetItem(mb, row, col)\n"
+        "    call BJassAssert(mi != null, \"the cell exists\")\n"
+        "    call MultiboardSetItemValue(mi, value)\n"
+        "    call MultiboardReleaseItem(mi)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    set mb = CreateMultiboard()\n"
+        "    call MultiboardSetColumnCount(mb, 31)\n"
+        "    call MultiboardSetRowCount(mb, 29)\n"
+        "    call BJassAssert(MultiboardGetColumnCount(mb) == 31, \"31 columns\")\n"
+        "    call BJassAssert(MultiboardGetRowCount(mb) == 29, \"29 rows\")\n"
+        "    call Set(28, 30, \"last\")\n"
+        "    call Set(2, 3, \"kept\")\n"
+        "    call MultiboardSetColumnCount(mb, 5)\n"
+        "    call MultiboardSetColumnCount(mb, 40)\n"
+        "    call MultiboardSetRowCount(mb, 33)\n"
+        "    call Set(32, 39, \"grown\")\n"
+        "endfunction\n"));
+    board = &level.multiboards[0];
+    T_ASSERT(board->inuse);
+    T_EQ(board->rows, 33u);
+    T_EQ(board->cols, 40u);
+    cell = G_MultiboardCell(board, 2, 3);
+    T_NOT_NULL(cell);
+    if (cell) T_STREQ(cell->value, "kept");
+    cell = G_MultiboardCell(board, 28, 30);
+    T_NOT_NULL(cell);
+    if (cell) {
+        T_STREQ(cell->value, "");
+        T_ASSERT(cell->show_value && cell->show_icon);
+    }
+    cell = G_MultiboardCell(board, 32, 39);
+    T_NOT_NULL(cell);
+    if (cell) T_STREQ(cell->value, "grown");
+    T_NULL(G_MultiboardCell(board, 33, 0));
+    T_NULL(G_MultiboardCell(board, 0, 40));
+}
+
 /* DotA Allstars 6.61c and 6.78c build regions from more than 16 rectangles; the engine refused every rectangle past
  * the 16th, so units entering those parts of the map fired no trigger. Clearing a rectangle and the cell natives
  * (stubs before) take an area out or add one 32x32 cell; a later addition wins over an earlier clear. */
@@ -203,6 +253,49 @@ TEST(wc3_custom_maps, trigger_sync_calls_return_at_once) {
         "    set after = 1\n"
         "    call BJassAssert(after == 1, \"actions after the sync run\")\n"
         "endfunction\n"));
+}
+
+/* Sheep Tag AI Kilroy 2.0 rebuilds its board with CreateLeaderboardBJ on every rescue and never destroys the old
+ * one. Retail keeps every board and shows each player the one last set for it; creation failed after 32 here.
+ * Rescue is CreateLeaderboardBJ's body from Blizzard.j for one player. A destroyed board's slot is reused. */
+TEST(wc3_custom_maps, leaderboards_have_no_count_limit) {
+    leaderboard_t *shown;
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    leaderboard first = null\n"
+        "    leaderboard last = null\n"
+        "endglobals\n"
+        "function Rescue takes integer n returns leaderboard\n"
+        "    local leaderboard lb = CreateLeaderboard()\n"
+        "    call LeaderboardSetLabel(lb, \"Rescues \" + I2S(n))\n"
+        "    call PlayerSetLeaderboard(Player(0), lb)\n"
+        "    call LeaderboardDisplay(lb, true)\n"
+        "    return lb\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local integer i = 0\n"
+        "    loop\n"
+        "        exitwhen i == 40\n"
+        "        set last = Rescue(i)\n"
+        "        call BJassAssert(last != null, \"every board is created\")\n"
+        "        if i == 0 then\n"
+        "            set first = last\n"
+        "        endif\n"
+        "        set i = i + 1\n"
+        "    endloop\n"
+        "    call BJassAssert(PlayerGetLeaderboard(Player(0)) == last, \"the player is shown the newest board\")\n"
+        "    call BJassAssert(LeaderboardGetLabelText(first) == \"Rescues 0\", \"older boards are kept\")\n"
+        "    call DestroyLeaderboard(first)\n"
+        "    set first = CreateLeaderboard()\n"
+        "    call BJassAssert(first != null, \"a board after a destroy\")\n"
+        "    call BJassAssert(LeaderboardGetLabelText(first) == \"\", \"the reused slot starts empty\")\n"
+        "    call BJassAssert(PlayerGetLeaderboard(Player(0)) == last, \"the shown board stays\")\n"
+        "endfunction\n"));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_NOT_NULL(shown = G_PlayerLeaderboard(0));
+    T_STREQ(shown->label, "Rescues 39");
+    T_ASSERT(shown->displayed_clients & 1u);
 }
 
 typedef struct { uint8_t *cells; } blightMirror_t;

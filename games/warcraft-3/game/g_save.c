@@ -33,6 +33,8 @@ typedef enum {
     F_VECTOR,
     F_REGION,
     F_REGION_REGISTRY,
+    F_LEADERBOARD_REGISTRY, // count, then each heap board's fields; the registry is rebuilt on load
+    F_MULTIBOARD_CELLS, // count (rows*cols), then each cell of the board's heap block; resized on load
     F_ANGLEHACK,
     F_EDICT,            // index on disk, pointer in memory
     F_ITEM,                // index on disk, pointer in memory
@@ -75,6 +77,7 @@ typedef struct {
 #define F_METADATA_F_VECTOR(...) 0, 0
 #define F_METADATA_F_REGION(...) 0, 0
 #define F_METADATA_F_REGION_REGISTRY(count, schema) count, (uintptr_t)(schema)
+#define F_METADATA_F_MULTIBOARD_CELLS(count, schema) count, (uintptr_t)(schema)
 #define F_METADATA_F_ANGLEHACK(...) 0, 0
 #define F_METADATA_F_EDICT(count, flags) count, flags
 #define F_METADATA_F_ITEM(count, flags) count, flags
@@ -184,7 +187,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 19: level.exposed, the CripplePlayer melee reveal (native 159). */
 /* Browser version 20: level.alliances, the SetPlayerAlliance matrix (native 160). */
 /* Browser version 21: region area lists (native 161). */
-static uint32_t const save_version = 21;
+/* Browser version 22: a growing leaderboard registry (native 162). */
+/* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
+static uint32_t const save_version = 23;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -211,13 +216,17 @@ static uint32_t const save_version = 21;
 /* Version 160 adds level.alliances: SetPlayerAlliance changes made after the map's start were lost on load. */
 /* Version 161 stores each region's areas as a count and list: regions lost their 16-rectangle limit and gained
  * cleared areas and cells. */
-static uint32_t const save_version = 161;
+/* Version 162 stores the leaderboards as a count and that many boards: the registry lost its 32-board limit. */
+/* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
+ * limit. */
+static uint32_t const save_version = 163;
 
 #endif
 
 #define SAVE_STREAM_BUFFER (1u << 20) // bytes; save files are several MB of field writes, so a large stdio buffer avoids per-4 KB syscalls
 #define MAX_SAVE_STRING (1u << 20) // bytes; bounds quest-string allocations from corrupt saves
 #define MAX_SAVE_GROUP_HANDLES 65536u // corrupt-save bound only; runtime group registry itself grows dynamically
+#define MAX_SAVE_LEADERBOARDS 65536u // boards; corrupt-save bound only (26 KB each); the runtime registry grows
 #define UMOVE_RELOC_RANGE (64 << 20) // bytes; every umove_t is static data in libgame, so a valid offset from the anchor stays well inside one module image
 
 /* F_MMOVE anchor: umove_t instances are file-scope statics, so a move pointer
@@ -567,7 +576,7 @@ static field_t const multiboard_fields[] = {
     F(gmultiboard_s, rows, F_INT),
     F(gmultiboard_s, cols, F_INT),
     F(gmultiboard_s, title, F_INT),
-    F(gmultiboard_s, cells, F_STRUCT, MAX_MULTIBOARD_CELLS, multiboard_cell_fields),
+    FC(gmultiboard_s, cells, F_MULTIBOARD_CELLS, MAX_MULTIBOARD_CELLS, multiboard_cell_fields, cells_count),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -698,7 +707,8 @@ static field_t const level_fields[] = {
     F(level_locals, dialog_button_count, F_INT),
     F(level_locals, dialogs, F_STRUCT, MAX_JASS_DIALOGS, jass_dialog_fields),
     F(level_locals, dialog_buttons, F_STRUCT, MAX_JASS_DIALOG_BUTTONS, jass_dialog_button_fields),
-    F(level_locals, leaderboards, F_STRUCT, MAX_LEADERBOARDS, leaderboard_fields),
+    FC(level_locals, leaderboards, F_LEADERBOARD_REGISTRY, MAX_SAVE_LEADERBOARDS, leaderboard_fields,
+       leaderboards_count),
     F(level_locals, player_leaderboards, F_INT),
     F(level_locals, exposed, F_INT),
     F(level_locals, multiboards, F_STRUCT, MAX_MULTIBOARDS, multiboard_fields),
@@ -1548,8 +1558,7 @@ static handle_t JassListHandle(jassHandleDomain_t domain, uint32_t id) {
     else if (domain == JASS_HANDLE_TIMER && id < level.num_timers) return &level.timers[id];
     else if (domain == JASS_HANDLE_TIMERDIALOG && id < MAX_TIMERDIALOGS && level.timer_dialogs[id].inuse)
         return &level.timer_dialogs[id];
-    else if (domain == JASS_HANDLE_LEADERBOARD && id < MAX_LEADERBOARDS && level.leaderboards[id].inuse)
-        return &level.leaderboards[id];
+    else if (domain == JASS_HANDLE_LEADERBOARD && G_LeaderboardByIndex(id)) return G_LeaderboardByIndex(id);
     else if (domain == JASS_HANDLE_MULTIBOARD && id < MAX_MULTIBOARDS && level.multiboards[id].inuse)
         return &level.multiboards[id];
     else if (domain == JASS_HANDLE_MULTIBOARDITEM && id < MAX_MULTIBOARD_ITEMS && level.multiboard_items[id].inuse)
@@ -1609,12 +1618,9 @@ bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id) {
         return true;
     }
     if (domain == JASS_HANDLE_LEADERBOARD) {
-        leaderboard_t *board = value;
-        uintptr_t ptr = (uintptr_t)board, base = (uintptr_t)level.leaderboards;
-        size_t span = sizeof(level.leaderboards);
-        if (!board || ptr < base || ptr >= base + span ||
-            (ptr - base) % sizeof(*board) != 0 || !board->inuse) return false;
-        *id = (uint32_t)((ptr - base) / sizeof(*board));
+        int32_t index = G_LeaderboardIndex(value);
+        if (index < 0) return false;
+        *id = (uint32_t)index;
         return true;
     }
     if (domain == JASS_HANDLE_MULTIBOARD) {
@@ -1701,8 +1707,7 @@ handle_t G_LoadJassHandle(cstring_t type, uint32_t id) {
     if (domain == JASS_HANDLE_BUTTON) return G_JassDialogButtonById(id);
     if (domain == JASS_HANDLE_TIMERDIALOG)
         return id < MAX_TIMERDIALOGS && level.timer_dialogs[id].inuse ? &level.timer_dialogs[id] : NULL;
-    if (domain == JASS_HANDLE_LEADERBOARD)
-        return id < MAX_LEADERBOARDS && level.leaderboards[id].inuse ? &level.leaderboards[id] : NULL;
+    if (domain == JASS_HANDLE_LEADERBOARD) return G_LeaderboardByIndex(id);
     if (domain == JASS_HANDLE_MULTIBOARD)
         return id < MAX_MULTIBOARDS && level.multiboards[id].inuse ? &level.multiboards[id] : NULL;
     if (domain == JASS_HANDLE_MULTIBOARDITEM)
@@ -2006,6 +2011,14 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             }
             break;
         }
+        case F_MULTIBOARD_CELLS:
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(*(struct gmultiboardcell_s **)(base + fields->ofs) + i))) return false;
+            break;
+        case F_LEADERBOARD_REGISTRY:
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(*(leaderboard_t ***)(base + fields->ofs))[i])) return false;
+            break;
         case F_STRUCT:
             FOR_LOOP(i, count) if (!WriteMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
@@ -2066,7 +2079,8 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         size_t size = fields->array_size ? fields->size / fields->array_size : fields->size;
         if (fields->count_ofs != UINT32_MAX) {
             if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + fields->count_ofs) = count;
+            /* The leaderboard registry frees its live boards by their live count, then counts the saved ones itself. */
+            if (fields->type != F_LEADERBOARD_REGISTRY) *(uint32_t *)(base + fields->count_ofs) = count;
         }
         switch (fields->type) {
         case F_REGION_REGISTRY: {
@@ -2088,6 +2102,28 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             }
             break;
         }
+        case F_MULTIBOARD_CELLS: {
+            /* rows and cols precede the cells. The cells the map's own main() made are released and the board is
+             * sized from the saved dimensions; an unused slot owns none. */
+            multiboard_t *board = (multiboard_t *)base;
+            uint32_t const rows = board->rows, cols = board->cols;
+            if (*(uint8_t const *)&board->inuse > 1 || count != rows * cols ||
+                (!board->inuse && (rows || cols))) return false;
+            if (board->cells) gi.MemFree(board->cells);
+            board->cells = NULL;
+            board->rows = board->cols = ARRAY_COUNT(board->cells) = 0;
+            if (!G_ResizeMultiboard(board, rows, cols)) return false;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)(board->cells + i))) return false;
+            break;
+        }
+        case F_LEADERBOARD_REGISTRY:
+            /* The boards SV_Map's run of main() made are replaced by the saved ones; ids follow the saved order. */
+            G_ClearLeaderboardRegistry();
+            if (!G_EnsureLeaderboards(count)) return false;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags,
+                (uint8_t *)level.leaderboards[i])) return false;
+            break;
         case F_STRUCT:
             FOR_LOOP(i, count) if (!ReadMappedFields(f, (field_t const *)fields->flags, base + fields->ofs + i * size)) return false;
             break;
@@ -2785,11 +2821,11 @@ static void RebindEntityModels(edict_t *ent) {
         return;
     }
     if (ent->data.UnitUI->modelFile) {
-        G_NormalizeModelFilename(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
+        W3_ModelFile(ent->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
         polymorph_t *morph = G_GetPolymorph(ent);
         if (morph) {
             morph->original_model = G_RegisterModel(model_filename);
-            G_NormalizeModelFilename(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
+            W3_ModelFile(G_UnitUI(morph->form_type)->modelFile, model_filename, sizeof(model_filename));
         }
         ent->s.model = G_RegisterModel(model_filename);
     }
@@ -2868,6 +2904,12 @@ bool ReadGame(cstring_t filename) {
     if (ActiveEventCount() != header.events) {
         fprintf(stderr, "WC3 LoadGame: event count mismatch saved=%u restored=%u\n",
                 (unsigned)header.events, (unsigned)ActiveEventCount());
+        fclose(f); return false;
+    }
+    /* DestroyLeaderboard clears the players it was set for, so an assignment always names a live board. */
+    FOR_LOOP(i, MAX_PLAYERS) if (level.player_leaderboards[i] != -1 &&
+        (level.player_leaderboards[i] < 0 || !G_LeaderboardByIndex((uint32_t)level.player_leaderboards[i]))) {
+        fprintf(stderr, "WC3 LoadGame: player %u has no leaderboard %d\n", (unsigned)i, level.player_leaderboards[i]);
         fclose(f); return false;
     }
     if (level.dialog_count > MAX_JASS_DIALOGS || level.dialog_button_count > MAX_JASS_DIALOG_BUTTONS) {
@@ -3234,6 +3276,63 @@ TEST(wc3_save, region_areas_round_trip) {
     remove(filename);
 }
 
+/* More leaderboards than the 32 the registry once held survive a load with their handles. A destroyed board's slot
+ * stays free for the next CreateLeaderboard, and the board the reloaded map made before the restore is replaced. */
+TEST(wc3_save, leaderboard_registry_round_trips_any_number_of_boards) {
+    cstring_t filename = Test_TempPath("leaderboards.bin");
+    player_t *saved = currentplayer;
+    reset_entities();
+    setup_test_world();
+    currentplayer = NULL;
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "  leaderboard array boards\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "  local integer i = 0\n"
+        "  loop\n"
+        "    exitwhen i == 40\n"
+        "    set boards[i] = CreateLeaderboard()\n"
+        "    call LeaderboardSetLabel(boards[i], \"Board \" + I2S(i))\n"
+        "    set i = i + 1\n"
+        "  endloop\n"
+        "  call DestroyLeaderboard(boards[3])\n"
+        "  call PlayerSetLeaderboard(Player(0), boards[37])\n"
+        "  call LeaderboardDisplay(boards[37], true)\n"
+        "endfunction\n"
+        "function verify takes nothing returns nothing\n"
+        "  call BJassAssert(PlayerGetLeaderboard(Player(0)) == boards[37], \"assignment\")\n"
+        "  call BJassAssert(IsLeaderboardDisplayed(boards[37]), \"display\")\n"
+        "  call BJassAssert(LeaderboardGetLabelText(boards[39]) == \"Board 39\", \"the 40th board\")\n"
+        "  set boards[40] = CreateLeaderboard()\n"
+        "endfunction\n"));
+    T_ASSERT(WriteGame(filename));
+    G_ClearLeaderboardRegistry();
+    T_NOT_NULL(G_AllocLeaderboard());
+    T_ASSERT(ReadGame(filename));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_ASSERT(!level.leaderboards[3]->inuse);
+    T_STREQ(G_PlayerLeaderboard(0)->label, "Board 37");
+    jass_callbyname(level.vm, "verify", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_ASSERT(level.leaderboards[3]->inuse);
+    currentplayer = saved;
+    remove(filename);
+}
+
+/* A player set to a board that is not in the saved registry is a corrupt save, not a player without a board. */
+TEST(wc3_save, leaderboard_assignment_to_a_missing_board_is_rejected) {
+    cstring_t filename = Test_TempPath("leaderboard-missing.bin");
+    reset_entities();
+    setup_test_world();
+    T_NOT_NULL(G_AllocLeaderboard());
+    level.player_leaderboards[1] = 1;
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(!ReadGame(filename));
+    remove(filename);
+}
+
 /* A crippled melee player revealed by CripplePlayer stays revealed to the same enemies after a load. */
 TEST(wc3_save, cripple_exposure_round_trips) {
     cstring_t filename = Test_TempPath("cripple-exposed.bin");
@@ -3376,7 +3475,7 @@ TEST(wc3_save, ordinary_unit_model_is_reregistered_after_load) {
     unit->s.model = 4;
     T_ASSERT(WriteGame(filename));
     T_ASSERT(save_test_read_with_model_stub(filename));
-    G_NormalizeModelFilename(unit->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
+    W3_ModelFile(unit->data.UnitUI->modelFile, model_filename, sizeof(model_filename));
     T_ASSERT(save_test_model_index(model_filename, false) > 0);
     T_EQ(unit->s.model, save_test_model_index(model_filename, false));
     remove(filename);
@@ -3420,8 +3519,8 @@ TEST(wc3_save, polymorphed_unit_rebinds_form_and_original_models_after_load) {
     unit->s.model = 5;
     T_ASSERT(WriteGame(filename));
     T_ASSERT(save_test_read_with_model_stub(filename));
-    G_NormalizeModelFilename(G_UnitUI(unit->class_id)->modelFile, original, sizeof(original));
-    G_NormalizeModelFilename(G_UnitUI(MAKEFOURCC('o', 'p', 'e', 'o'))->modelFile, form, sizeof(form));
+    W3_ModelFile(G_UnitUI(unit->class_id)->modelFile, original, sizeof(original));
+    W3_ModelFile(G_UnitUI(MAKEFOURCC('o', 'p', 'e', 'o'))->modelFile, form, sizeof(form));
     T_ASSERT(original[0] && form[0] && strcmp(original, form));
     T_ASSERT(save_test_model_index(original, false) > 0 && save_test_model_index(form, false) > 0);
     morph = G_GetPolymorph(unit);

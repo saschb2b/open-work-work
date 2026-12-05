@@ -2,6 +2,7 @@
 #define W3_UNITS_H
 
 #include "games/warcraft-3/common/w3_placing.h"
+#include "games/warcraft-3/common/w3_models.h"
 #include "common/mapinfo.h"
 
 /* A unit, building, hero, item or start location World Editor 1.29.2 places, as war3mapUnits.doo keeps it: what the
@@ -22,7 +23,6 @@
                                // its neutrals 24 to 27, every one saved before 12 to 15
 #define W3_PASSIVE (PLAYER_NEUTRAL_PASSIVE - PLAYER_NEUTRAL_AGGRESSIVE) // player numbers from Neutral Hostile to
                                // Neutral Passive, Victim and Extra between, in either numbering
-#define W3_START_ID MAKEFOURCC('s', 'l', 'o', 'c') // war3mapUnits.doo id of a start location
 
 /* What a placement is, as the palette groups it and its defaults differ. */
 typedef enum { W3_UK_UNIT, W3_UK_BUILDING, W3_UK_HERO, W3_UK_ITEM, W3_UK_START, W3_UK_COUNT } w3UnitKind_t;

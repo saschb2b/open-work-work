@@ -5,6 +5,7 @@
 #include "menu_local.h"
 #include "common/mpq.h"
 #include "common/stb_slk.h"
+#include "games/warcraft-3/common/minimap_render.h"
 
 #include <stdlib.h>
 
@@ -346,30 +347,28 @@ bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
     return true;
 }
 
+/* The picture every map-info screen (Custom Game, LAN, map browser) shows for a map on disk: none when its W3I hides
+ * the minimap in preview screens, else the first of wc3_map_pictures with any bytes. The screens used to check the
+ * flag themselves, and the map browser did not; an empty member used to be taken (Uther Party's war3mapMap.blp). */
 bool UI_FindMapPreviewTexture(cstring_t mapFilename, string_t out, uint32_t out_size) {
-    static cstring_t candidates[] = { "war3mapPreview.tga", "war3mapMap.blp", "war3mapMap.tga", NULL };
+    mapInfo_t info = { 0 };
+    cstring_t image = NULL;
     handle_t mapArchive;
     void *mapData;
-    bool found = false;
 
     if (!out || out_size == 0)
         return false;
     out[0] = '\0';
     if (!UI_OpenMapArchive(mapFilename, &mapArchive, &mapData))
         return false;
-    for (uint32_t i = 0; candidates[i]; i++) {
-        handle_t file;
-
-        if (!SFileOpenFileEx(mapArchive, candidates[i], SFILE_OPEN_FROM_MPQ, &file))
-            continue;
-        SFileCloseFile(file);
-        snprintf(out, out_size, "%s\\%s", mapFilename, candidates[i]);
-        found = true;
-        break;
-    }
+    if (UI_ReadInfoInto(mapArchive, &info) && !(info.flags & hide_minimap_in_preview_screens))
+        image = wc3_map_picture(mapArchive, wc3_map_pictures, mapFilename);
+    if (image)
+        snprintf(out, out_size, "%s\\%s", mapFilename, image);
+    UI_FreeMapInfo(&info);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
-    return found;
+    return image != NULL;
 }
 
 /* Fill a MapInfoPane MinimapImage from `preview`: UI_FindMapPreviewTexture's "<map>\war3mapMap.*" or

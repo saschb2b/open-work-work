@@ -1175,7 +1175,10 @@ TEST(client_sound, entity_sound_reaches_mixer_for_every_entity_number) {
     *saved = s;
     memcpy(path, cl.configstrings[CS_SOUNDS + 1], sizeof(path));
     memset(&s, 0, sizeof(s));
-    s.initialized = true; s.num_sfx = 1;
+    s.initialized = true; s.known_sfx = calloc(1, sizeof(*s.known_sfx)); /* S_FindSfx may grow it: heap only */
+    T_NOT_NULL(s.known_sfx);
+    if (!s.known_sfx) { s = *saved; free(saved); return; }
+    ARRAY_COUNT(s.known_sfx) = s.known_sfx_capacity = 1;
     strlcpy(s.known_sfx[0].path, "packet-test.wav", sizeof(s.known_sfx[0].path));
     s.known_sfx[0].cache = &sample;
     strlcpy(cl.configstrings[CS_SOUNDS + 1], "packet-test.wav", sizeof(path));
@@ -1226,7 +1229,7 @@ TEST(client_sound, entity_sound_reaches_mixer_for_every_entity_number) {
     T_EQ(s.channels[0].policy.max_total, 24);
     T_EQ(s.channels[0].policy.max_duplicates, 4);
     memcpy(cl.configstrings[CS_SOUNDS + 1], path, sizeof(path));
-    s = *saved; free(saved);
+    free(s.known_sfx); s = *saved; free(saved);
 }
 #endif
 

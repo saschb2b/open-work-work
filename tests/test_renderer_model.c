@@ -4153,6 +4153,30 @@ static war3map_t *test_ramp_map(cstring_t path) {
     return map;
 }
 
+/* Uther Party ships a zero-byte war3mapMap.blp. The game's minimap took any member that opened, so it registered the
+ * empty file: "not found" in the log and the placeholder in the minimap. An empty member is no picture: the next one
+ * (war3mapMap.tga) is taken, and with none left the minimap has no authored image, as when the file is absent. */
+TEST(renderer_terrain, map_minimap_skips_an_empty_war3mapmap) {
+    static texture_t image = { .texid = 93 };
+    cstring_t const path = Test_TempPath("empty-minimap.w3x");
+    handle_t archive = NULL;
+    FOR_LOOP(withtga, 2) {
+        T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapMap.blp", NULL, 0));
+        if (withtga) T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapMap.tga", "TGA!", 4));
+        T_ASSERT(SFileCloseArchive(archive));
+        T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
+        R_TestSetTextureLoadResult(&image);
+        last_texture_load[0] = '\0'; tr.minimap = NULL;
+        R_LoadMapMinimap(archive, "Maps\\Empty.w3x");
+        T_STREQ(last_texture_load, withtga ? "Maps\\Empty.w3x\\war3mapMap.tga" : "");
+        T_ASSERT(tr.minimap == (withtga ? &image : NULL));
+        SFileCloseArchive(archive);
+    }
+    tr.minimap = NULL;
+    R_TestSetTextureLoadResult(NULL);
+}
+
 TEST(renderer_terrain, nightelfx04_restored_ground_has_no_raised_high_ramp_corner) {
     texture_t tex = { .width = 256, .height = 256 };
     static const struct { int cellx, highx, highy, lowx, lowy; float highz; } cases[] = {
@@ -4512,7 +4536,7 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     uint8_t *other = test_w3e_bytes(&(testW3e_t){ W, H - 1, 'L', { ground }, 1 }, &other_size);
     T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", other, other_size));
     T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", w3e, size - 1));
-    T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", w3e, size));
+    T_ASSERT(!_W3M_UpdateMapFile("war3map.doo", w3e, size));
     T_ASSERT(map.vertices == drawn && map.grounds == &ground && map.num_grounds == 1);
     T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 100.0f, 0.001f);
 
@@ -4521,6 +4545,44 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     R_W3ClearTerrainDeformations();
     R_FreeCameraHeightMap(&w3_camera_height);
     test_free(map.vertices);
+    tr.world = saved_world;
+}
+
+/* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor.md#shadows): one cell per pathing
+ * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture
+ * the first made again; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
+TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
+    enum { W = 3, H = 3, CELLS = (W - 1) * 4 * (H - 1) * 4 }; /* 8 by 8 cells, inside upload_mips' 128 pixels */
+    war3map_t map = { .version = 11, .tileset = 'L', .width = W, .height = H };
+    war3map_t const *saved_world = tr.world;
+    texture_t *saved_shadows = tr.texture[TEX_TERRAIN_SHADOW];
+    uint8_t cells[CELLS];
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tr.world = &map, tr.texture[TEX_TERRAIN_SHADOW] = NULL;
+    FOR_LOOP(i, CELLS) cells[i] = i % 3 ? 0x00 : 0xFF; /* W3_SHADOW_DARK on every third cell */
+    upload_count = 0;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
+    texture_t *shadows = tr.texture[TEX_TERRAIN_SHADOW];
+    T_NOT_NULL(shadows);
+    T_EQ(upload_count, 1u);
+    T_EQ(upload_mips[0].width, 8);
+    T_EQ(upload_mips[0].height, 8);
+    FOR_LOOP(i, CELLS) {
+        color32_t const p = upload_mips[0].pixels[i];
+        T_ASSERT(p.r == 0 && p.g == 0 && p.b == 0 && p.a == cells[i] / 2);
+    }
+    cells[5] = 0xFF;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
+    T_ASSERT(tr.texture[TEX_TERRAIN_SHADOW] == shadows);
+    T_EQ(upload_count, 2u);
+    T_EQ(upload_mips[1].pixels[5].a, 0x7F);
+    T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", cells, CELLS - 1));
+    tr.world = NULL;
+    T_ASSERT(!_W3M_UpdateMapFile("war3map.shd", cells, CELLS));
+    T_EQ(upload_count, 2u);
+    T_ASSERT(tr.texture[TEX_TERRAIN_SHADOW] == shadows);
+    test_free(shadows);
+    tr.texture[TEX_TERRAIN_SHADOW] = saved_shadows;
     tr.world = saved_world;
 }
 

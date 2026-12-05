@@ -111,6 +111,43 @@ static void MultiboardText(uint32_t parent, float x, float y, float w, float h,
     UI_WriteProxyFrame(&frame, &label, sizeof(label));
 }
 
+/* One custom-board cell: its icon, then its text; a hidden or empty part writes no frame. The client keeps at most
+ * MAX_LAYOUT_OBJECTS frames per layer (cl_layout.c drops higher numbers, and camera-event keys pack the number in 10
+ * bits), so a cell whose frames would number past it is not written and false tells the caller the layer is full. */
+static bool MultiboardCell(uint32_t root, float x, float y, float w, struct gmultiboardcell_s const *cell) {
+    bool const icon = cell->show_icon && cell->icon[0], text = cell->show_value && cell->value[0];
+    if (ui_next_frame_number + icon + text > MAX_LAYOUT_OBJECTS) return false;
+    if (icon) {
+        uiFrame_t frame = { 0 };
+        frame.flags.type = FT_TEXTURE;
+        frame.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
+        frame.parent = root;
+        frame.tex.index = GI_ImageIndex(&gi, cell->icon);
+        UI_SetFrameRect(&frame, x, y + 0.001f, 0.012f, 0.012f);
+        frame.points.x[FPP_MIN].relativeTo = UI_PARENT;
+        frame.points.y[FPP_MIN].relativeTo = UI_PARENT;
+        UI_WriteProxyFrame(&frame, NULL, 0);
+        x += 0.013f;
+        w -= 0.013f;
+    }
+    if (text)
+        MultiboardText(root, x, y, w, WC3_MB_ROW_HEIGHT, cell->value,
+                       cell->value_color_set ? cell->value_color : COLOR32_WHITE, FONT_JUSTIFYLEFT);
+    return true;
+}
+
+/* A board too large for one layer draws its first cells; say so once per board size, not every rewrite.
+ * TODO: drawing the rest needs a larger client layer table (and a wider camera-event key), a client contract change. */
+static void MultiboardReportFull(multiboard_t const *board, uint32_t row, uint32_t col) {
+    static uint32_t rows, cols;
+    if (board->rows == rows && board->cols == cols) return;
+    rows = board->rows;
+    cols = board->cols;
+    fprintf(stderr, "WC3 multiboard: %u x %u board needs more than the %u frames a layout layer holds; "
+            "cells from row %u column %u are not drawn\n", (unsigned)rows, (unsigned)cols,
+            (unsigned)MAX_LAYOUT_OBJECTS, (unsigned)row, (unsigned)col);
+}
+
 static uint32_t MultiboardRoot(void) {
     uiFrame_t root = { 0 };
     uint32_t number = ui_next_frame_number;
@@ -223,15 +260,15 @@ void UI_WriteMultiboard(edict_t *ent) {
         cols = 4;
         minimized = (level.team_resources_collapsed_clients & (1u << client_index)) != 0;
     } else if (board) {
-        rows = MIN(board->rows, (uint32_t)MAX_MULTIBOARD_ROWS);
-        cols = MIN(board->cols, (uint32_t)MAX_MULTIBOARD_COLS);
+        rows = board->rows;
+        cols = board->cols;
         minimized = (board->minimized_clients & (1u << client_index)) != 0;
         /* Maps size columns through MultiboardSetItemWidth; the panel follows the widest row. */
         {
             float widest = 0.0f;
             FOR_LOOP(r, rows) {
                 float row_width = 0.0f;
-                FOR_LOOP(c, cols) row_width += board->cells[r * MAX_MULTIBOARD_COLS + c].width;
+                FOR_LOOP(c, cols) row_width += board->cells[r * cols + c].width;
                 if (row_width > widest) widest = row_width;
             }
             if (widest > 0.0f) width = widest + 0.014f;
@@ -323,34 +360,17 @@ void UI_WriteMultiboard(edict_t *ent) {
                                FONT_JUSTIFYLEFT);
             }
         } else if (cols) {
-            FOR_LOOP(r, rows) FOR_LOOP(c, cols) {
-                struct gmultiboardcell_s const *cell =
-                    &board->cells[r * MAX_MULTIBOARD_COLS + c];
-                float cw = cell->width > 0.0f ? cell->width : (width - 0.014f) / cols;
-                float xx = x + 0.007f;
+            float const auto_width = (width - 0.014f) / cols;
+            bool fits = true;
+            for (uint32_t r = 0; r < rows && fits; r++) {
                 /* HUD Y grows downward: title on top, first row right below it. */
-                float yy = y + WC3_MB_HEADER_HEIGHT + r * WC3_MB_ROW_HEIGHT;
-                FOR_LOOP(prev, c) {
-                    float const pw = board->cells[r * MAX_MULTIBOARD_COLS + prev].width;
-                    xx += pw > 0.0f ? pw : (width - 0.014f) / cols;
+                float xx = x + 0.007f, yy = y + WC3_MB_HEADER_HEIGHT + r * WC3_MB_ROW_HEIGHT;
+                for (uint32_t c = 0; c < cols && fits; c++) {
+                    struct gmultiboardcell_s const *cell = &board->cells[r * cols + c];
+                    float const cw = cell->width > 0.0f ? cell->width : auto_width;
+                    if (!(fits = MultiboardCell(root, xx, yy, cw, cell))) MultiboardReportFull(board, r, c);
+                    xx += cw;
                 }
-                if (cell->show_icon && cell->icon[0]) {
-                    uiFrame_t icon = { 0 };
-                    icon.flags.type = FT_TEXTURE;
-                    icon.flagsvalue |= UIFLAG_TEXTURE_OVERLAY;
-                    icon.parent = root;
-                    icon.tex.index = GI_ImageIndex(&gi, cell->icon);
-                    UI_SetFrameRect(&icon, xx, yy + 0.001f, 0.012f, 0.012f);
-                    icon.points.x[FPP_MIN].relativeTo = UI_PARENT;
-                    icon.points.y[FPP_MIN].relativeTo = UI_PARENT;
-                    UI_WriteProxyFrame(&icon, NULL, 0);
-                    xx += 0.013f;
-                    cw -= 0.013f;
-                }
-                if (cell->show_value)
-                    MultiboardText(root, xx, yy, cw, WC3_MB_ROW_HEIGHT, cell->value,
-                                   cell->value_color_set ? cell->value_color : COLOR32_WHITE,
-                                   FONT_JUSTIFYLEFT);
             }
         }
     }
