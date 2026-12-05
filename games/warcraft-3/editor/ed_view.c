@@ -1,9 +1,11 @@
 /*
  * ed_view.c - the viewport: the map through the game's renderer with tools/maptool.c's camera, the overlays the View
- * menu toggles (doodads, units, pathing, regions) drawn over it, and picking and dragging markers. The overlays are
- * Nuklear shapes on a background canvas drawn after the map: the renderer draws only what it reads from the map.
+ * menu toggles (pathing, regions, and the markers of placements without a model) drawn over it, the placements as
+ * their models (ed_models.c), and picking and dragging them. The overlays are Nuklear shapes on a background canvas
+ * drawn after the map.
  */
 #include "ed_unit.h"
+#include "ed_models.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -97,8 +99,9 @@ static void Ed_DrawMarkers(struct nk_command_buffer *out, edLayer_t layer, uint3
         float const *pos = Ed_Pos(layer, i);
         bool const sel = ed.sel.layer == layer && ed.sel.index == (int32_t)i;
         float const half = sel ? ED_MARKER * 1.5f : ED_MARKER;
+        edModel_t const *m = Ed_RecordModel(layer, i);
         struct nk_vec2 p;
-        if (!Ed_Ground(pos[0], pos[1], &p)) continue;
+        if ((m && m->model) || !Ed_Ground(pos[0], pos[1], &p)) continue;
         if (!*budget) {
             ed.crowded = true;
             return;
@@ -217,14 +220,17 @@ void Ed_ViewFrame(uint32_t msec) {
     if (!ed.doc.open) return;
     Ed_BrushFrame();
     Ed_BuildView(msec);
+    Ed_DrawModels();
     ed.re->RenderFrame(&ed.view);
     Ed_DrawOverlays();
 }
 
-/* The marker nearest the pointer within ED_PICK_RADIUS; units win a tie with doodads. */
+/* The placement whose model is under the pointer, else the one whose position is nearest it within ED_PICK_RADIUS;
+ * units win a tie with doodads. */
 static edPick_t Ed_Pick(float x, float y) {
     edPick_t best = { LAYER_DOODADS, -1 };
     float near = ED_PICK_RADIUS * ED_PICK_RADIUS;
+    if (Ed_PickModel(x, y, &best)) return best;
     for (edLayer_t layer = LAYER_DOODADS; layer <= LAYER_UNITS; layer++) {
         edList_t const *list = Ed_List(layer);
         if (!list || !ed.layers[layer]) continue;

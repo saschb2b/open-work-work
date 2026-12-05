@@ -5,7 +5,8 @@
  * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
  * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
- * test_editor_shadows.c the baked shadows, test_editor_props.c the Map Properties dialog.
+ * test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their models,
+ * test_editor_props.c the Map Properties dialog.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -29,6 +30,10 @@
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too
 #define TE_ICON 32         // pixels; a WorldEditUI icon's side in the stand-in renderer
+#define TE_MAX_MODELS 32   // models the stand-in renderer loads: the fixtures' placed types and World Editor's 4 own
+#define TE_MAX_ENTITIES 32 // entities kept from one render: the fixture maps place 11 and a preview
+#define TE_MARKER 8.0f     // pixels; a marker's side unselected, ed_view.c's ED_MARKER twice: a selected one is larger
+#define TE_STAND 7         // the frame the stand-in renderer gives a model's "stand" sequence
 #define TE_PATHING "Maps\\Editor\\Pathing.w3m" /* the pathing fixture map (tools/wc3fixturegen.py pathing) */
 #define TE_PATHING_TFT "Maps\\Editor\\Pathing.w3x" /* the same in The Frozen Throne's format (pathing-tft) */
 #define TE_V(x) (-512.0f + 128.0f * (x))      /* the pathing map's vertex x (or y) in world units */
@@ -76,9 +81,16 @@ typedef struct {
     char map[MAX_PATHLEN];    /* the renderer's map (RegisterMap); empty once let go */
     char args[TE_MAX_ARGS][MAX_PATHLEN];
     uint32_t num_args, starts; /* StartGame */
-    uint32_t updates;         /* UpdateMapFile calls; the last one's file is kept */
+    uint32_t updates;         /* UpdateMapFile calls but war3map.shd's; the last one's file is kept */
     char update_name[MAX_PATHLEN];
     ARRAY(uint8_t, update);
+    uint32_t shades;          /* UpdateMapFile calls with war3map.shd; the last one's cells are kept */
+    ARRAY(uint8_t, shade);
+    PATHSTR models[TE_MAX_MODELS]; /* LoadModel's names; model i is i + 1 bytes into a stand-in block */
+    uint32_t num_models, loads[TE_MAX_MODELS], refs[TE_MAX_MODELS]; /* LoadModel calls; references held */
+    bool loadable[TE_MAX_MODELS]; /* the data holds the file as the renderer looks for it: GetModelInfo answers */
+    renderEntity_t ents[TE_MAX_ENTITIES]; /* the last render's entities, the first TE_MAX_ENTITIES */
+    uint32_t num_ents;
     PATHSTR home;
     editorExport_t ex;        /* the module CL_EditorRun drives */
 } teState_t;
@@ -98,6 +110,11 @@ void TE_Key(SDL_Keycode sym, uint16_t mod);
 void TE_Type(cstring_t text);
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
+renderEntity_t const *TE_Entity(edLayer_t layer, uint32_t index);
+bool TE_Shown(edLayer_t layer, uint32_t index);
+bool TE_Selected(edLayer_t layer, uint32_t index);
+uint32_t TE_ShownCount(edLayer_t layer);
+cstring_t TE_ModelName(model_t const *model);
 uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size);
 void TE_RemoveSaved(cstring_t path);
 bool TE_SameAs(cstring_t saved, cstring_t original);

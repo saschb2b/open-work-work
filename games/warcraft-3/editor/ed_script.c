@@ -152,9 +152,10 @@ static void Ed_ScriptEnd(void) {
     ed_scr.base = NULL, ARRAY_COUNT(ed_scr.base) = 0, ed_scr.run = false;
 }
 
-/* A map opened or closed: the window shows the new map's script, its first edit may warn again, no check stands. */
+/* A map opened or closed: its window closes with it (F4 shows the next map's script), its first edit may warn again,
+ * no check stands. */
 void Ed_ScriptReset(void) {
-    Ed_ScriptEnd();
+    Ed_CmdCloseModule();
     ed_scr.loaded = ed_scr.warned = false, ed_scr.caret = 0, ed_scr.go = -1, ed_scr.gen++, ed_scr.count = 0;
     if (ed.dialog >= DLG_SCRIPT_ERRORS) ed.dialog = DLG_NONE;
 }

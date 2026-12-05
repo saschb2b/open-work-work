@@ -70,6 +70,7 @@ void Ed_FreeUnits(void);
 void Ed_UnitOpen(void);
 bool Ed_UnitPlaceAt(float x, float y);
 void Ed_UnitPalette(float min_w);
+bool Ed_UnitPlacing(dooUnit_t *u);
 void Ed_DrawUnitPlacing(struct nk_command_buffer *out);
 void Ed_StartApply(edCmd_t *cmd, bool forward);
 
