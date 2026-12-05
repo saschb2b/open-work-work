@@ -16,6 +16,7 @@
  */
 #include "games/warcraft-3/common/w3_minimap.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
+#include "games/warcraft-3/common/asset_names.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -383,8 +384,7 @@ static w3MiniMark_t W3_TableMark(uint32_t id, void *user) {
     w3MarkRow_t const *row = W3_MmRow(t, W3_MT_DOODADS, id);
     if (!row) row = W3_MmRow(t, W3_MT_DESTRUCTS, id);
     if (!row || !row->show || !row->useColor) return (w3MiniMark_t){ 0 };
-    bool const tex = row->pathTex && *row->pathTex && strcmp(row->pathTex, "_") && strcasecmp(row->pathTex, "none");
-    w3Footprint_t const *foot = tex ? W3_PathFoot(&t->feet, row->pathTex) : NULL;
+    w3Footprint_t const *foot = W3_AssetPath(row->pathTex) ? W3_PathFoot(&t->feet, row->pathTex) : NULL;
     if (!foot) return (w3MiniMark_t){ 0 };
     return (w3MiniMark_t){ true, { (uint8_t)row->red, (uint8_t)row->green, (uint8_t)row->blue, 0xff },
                            foot->width / W3_MM_FOOT_CELLS, foot->height / W3_MM_FOOT_CELLS };
