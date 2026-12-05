@@ -1029,6 +1029,7 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .rawcodes           = jass_rawcodes,
         .GetPlayerByNumber  = G_GetPlayerByNumber,
         .TimerCoroutineValid = G_TimerCoroutineValid,
+        .HandleId           = G_JassHandleId,
     ));
 
     /* No map or entity yet, but the unit tables: UnitId and UnitId2String read UnitUI.slk names. */
@@ -1128,6 +1129,7 @@ static void G_ShutdownGame(void) {
     G_BotShutdown();
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();
+    G_FreeEventQueue();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
     G_ClearMultiboardRegistry();
@@ -1996,14 +1998,15 @@ player_t *G_GetPlayerByNumber(uint32_t number) {
 
 gameEvent_t *G_PublishEventWithValue(edict_t *edict, EVENTTYPE type, edict_t *source, int32_t value) {
     uint32_t index;
-    if (level.events.write - level.events.read >= MAX_EVENT_QUEUE) {
-        fprintf(stderr, "WC3 event queue overflow: dropping type=%u read=%u write=%u capacity=%u\n",
-                (unsigned)type, (unsigned)level.events.read, (unsigned)level.events.write,
-                (unsigned)MAX_EVENT_QUEUE);
+    /* The queue grows: 4096 entries were too few for Legend of the Dragon's init, Dark Deeds' 4400 units made in
+     * one frame and JDay's stacked circles, and the surplus events were dropped. */
+    if (!G_ReserveEventQueue(level.events.write - level.events.read + 1)) {
+        fprintf(stderr, "WC3 event queue: out of memory, dropping type=%u pending=%u\n",
+                (unsigned)type, (unsigned)(level.events.write - level.events.read));
         return NULL;
     }
     index = level.events.write++;
-    gameEvent_t *evt = &level.events.queue[index % MAX_EVENT_QUEUE];
+    gameEvent_t *evt = G_QueuedEvent(index);
 
     memset(evt, 0, sizeof(*evt));
     evt->type = type;

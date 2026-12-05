@@ -38,7 +38,7 @@ context in the middle of the outer branch.
 
 ## Saves
 
-The JASS snapshot (`jass_writesnapshot`, version `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
+The JASS snapshot (`jass_writesnapshot`, since `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
 `present` tag `BZ_JASS_SNAPSHOT_PERPLAYER` (2) followed by one value per lane. Globals and the locals of sleeping
 coroutines keep their lanes across a save. Version 11 snapshots are rejected. The main save version is unchanged.
 

@@ -56,6 +56,31 @@ build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 
 To see what a map's audio file really is, `mpqtool -mpq <map> cat <file> | head -c 64 | xxd` shows its header:
 `RIFF....WAVEfmt ` with the fmt tag at byte 20, `ID3`, or an MPEG frame sync `ff fb`/`ff f3`.
 
+## Profiling a slow map
+
+When a map times out, profile it before guessing. `perf` needs Linux; on Windows, run the CI image privileged with
+the data folder mounted read-only, and build with frame pointers so call chains resolve:
+
+```
+docker run -d --privileged --name oww-prof -v "$WC3DATA:/data:ro" open-work-work-ci sleep infinity
+git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | docker exec -i oww-prof bash -c \
+  "mkdir -p /w && cd /w && tar -xf - && sed -i 's/^\tCFLAGS += -O2$/\tCFLAGS += -O2 -g -fno-omit-frame-pointer/' \
+   Makefile && make -j12 BUILD=release build"
+docker exec oww-prof bash -c 'cd /w && P=$(ls /usr/lib/linux-tools/*/perf | head -1) && \
+  LD_LIBRARY_PATH=build/lib timeout 600 $P record -F 499 -g -o map.data -- build/bin/openwarcraft3 -data /data \
+  -tft +dedicated 1 +set com_fast_forward 1 +set skip_cutscene 1 +map "Maps/Download/compat/<map>.w3x" \
+  +com_frame_limit 1200 && $P report -i map.data --no-children --stdio --sort dso,symbol -g caller,0.5,callee'
+```
+
+The image is `tools/ci/Dockerfile` (`docker build -t open-work-work-ci tools/ci`); install `linux-tools-generic` in
+it for `perf`. What the 2026-12 profiles found is in the Fixed table: a cubic Hero XP sum, a thread list walked per
+queued action, an uncached ability-override scan and Legend of the Dragon's Hero levels running past its XP table,
+none of them in the interpreter itself. The same five-map audit (3000 frames, 300 s limit, five at once) before and
+after: DotA 6.61c over 300 s to 42 s, Legend of the Dragon over 300 s to 65 s, Dark Deeds 60 to 37 s, JDay 54 to 32
+s, Gaias Retaliation 164 to 138 s, with no dropped event and no ended thread. What is left in DotA 6.61c's profile is
+the interpreter: unresolved `libc.so.6` addresses under `VM_EvalCall`, `eval_IF` and `jass_set_value`, string
+compares from looking functions and variables up by name on every call.
+
 ## Maps in the 2026-12 sweep
 
 37 of epicwar.com's most-downloaded maps, by epicwar map ID: Wintermaul DV 4 (1), TreeTag TFI 5.13 (1007), Pyramid
@@ -91,13 +116,18 @@ the test name gives, that recreates the construct without the map.
 | `CreateLeaderboard: leaderboard registry is full` 122x in 3000 frames (Sheep Tag AI Kilroy 2.0) | The map rebuilds its board with `CreateLeaderboardBJ` on every rescue and destroys none; the registry was a fixed array of 32 in `level_locals_t`. | Boards are heap blocks in a growing list (`level.leaderboards`, `G_EnsureLeaderboards`), so a handle never moves; `DestroyLeaderboard` frees the slot for the next board. Each player is shown the board last set for it, as `CreateLeaderboardBJ` (`PlayerSetLeaderboard`, then `LeaderboardDisplay`) does on retail. Save version 162. | `leaderboards_have_no_count_limit`, `wc3_save.leaderboard_registry_round_trips_any_number_of_boards`, `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` |
 | `CL_ParseFrame: invalid terrain-mask RLE 1920x1024` 10x in 900 client frames, no Blight shown (Gaias Retaliation 1.1e) | The map is 480x256 tiles (`war3map.w3e` has 481x257 corners), so its 32-unit Blight grid is 1920x1024 cells. The payloads were valid; the client capped grids at 1024x1024 cells and refused the header. Only a client run shows it: the audit runs `+dedicated 1`. | `TERRAIN_MASK_MAX_CELLS` is 2048x2048, which holds a 480x480-tile map, and `G_BlightInit` refuses a larger grid with the same limit. No other sweep map is over 1024x1024 (Troll and Elves is exactly 256x256 tiles). | `blight_grid_of_a_480_tile_map_reaches_the_client`, `net.terrain_mask_takes_grids_of_480_tile_maps` |
 | `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
+| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
+| DotA Allstars 6.61c ended 103 threads at the loop iteration limit and stopped before frame 3000 in 300 s; `I2S` got a handle (`invalid native argument: expected jasstype_integer (I2S in D11)`) | The map predates patch 1.24 and uses the return bug: `H2I` (`returns integer`, `return h`) gives a handle's id, and `I2G`-style functions give the handle back. The VM returned the handle unchanged, so arithmetic read 0, `ReleaseGroup` never found its group, the 120-group pool ran dry and its taker spun past the limit on every call. Not a different op count: the limit counts loop iterations and is more lenient than retail's 300,000 operations per thread. | `jass_doreturn` turns a returned handle into its `GetHandleId` id and an id back into its handle, a deliberate superset of 1.29.2, which refuses such scripts; the loop-limit error names its function. JASS snapshot version 13, save version 165. See [the JASS contracts](custom-map-script-contracts.md#jass). | `return_bug_turns_a_handle_into_its_id`, `wc3_save.return_bug_handle_ids_round_trip`, `wc3_jass_map.endless_loop_ends_the_thread_with_a_runtime_error` |
+| `WC3 event queue overflow` 16782x per event type (Legend of the Dragon), 4953x (Dark Deeds 6), 2384x (JDay 1.99b) | Retail runs a trigger inside the call that caused its event. Here events wait in a ring drained once per frame, and bursts of thousands (Heroes raised to level 2900, 4400 units made in one frame, stacked unit-in-range pairs) passed its 4096 entries. | The ring grows (`G_ReserveEventQueue`); the save layout is unchanged. See [the event queue grows](trigger-events.md#the-event-queue-grows). | `event_burst_past_the_queue_size_reaches_every_trigger`, `wc3_game.event_queue_grows_without_overwriting_pending_events` |
+| Legend of the Dragon never left map init in 600 s | It raises `MaxHeroLevel` and sets Heroes to level 2900 at init. Hero XP was summed by replaying `NeedHeroXP`'s formula for every index and every level, cubic in the level (24 s for one Hero). Then each queued trigger action appended its thread by walking every live thread. | `G_HeroWalkXP` sums the table in one walk; the VM keeps the thread list's tail (`coroutine_tail`). | `hero_raised_to_level_2900_gets_the_formula_xp_at_once`, `threads_queued_behind_a_sleeping_thread_all_run` |
+| Legend of the Dragon logged `CreateTextTag: texttag registry is full` 22818x and stayed slow after the two fixes above | Its `war3mapMisc.txt` sets `MaxHeroLevel=9000` and `NeedHeroXP=120` on the stock formula, so the cumulative XP passes `UINT32_MAX` near level 630. Every later level then needs the same saturated XP, and the level read back from it was 9000: each `SetHeroLevel(u, 2000..2900)` at init made 18,000 level events, and the `E00Q` Hero's victory trigger (`GetHeroLevel >= 4000`, which floats a text tag for 5 s) fired for thousands of them. | `G_HeroSetLevel` gives the Hero the level the script asked for (up to `MaxHeroLevel`), also when its XP can no longer grow; XP alone still reads its level from the table. | `set_hero_level_past_the_xp_range_sets_that_level` |
+| A quarter of DotA 6.61c's frame time in `G_AbilityData` | The scan over the map's W3A overrides (hundreds in DotA) ran before the rawcode cache on every call. | The cache holds the override with the row (`AbilityDataEntry`) and has 1024 entries; adding an override bumps its generation. | `wc3_slk.map_w3a_applies_levels_and_data_a` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
 the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
 nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
 [map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
-| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 
 ## Open gaps
 
@@ -108,9 +138,14 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
   got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
   storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
-- **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
-  6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
-  Retaliation overflow the 4096-entry event queue.
+- **Events wait for the frame.** Retail runs a trigger inside the call that caused its event; here it runs from the
+  queue later in the frame, so a condition reads the state after the whole call (a Hero's final level after
+  `SetHeroLevel`, not the level of that event). See [the event queue grows](trigger-events.md#the-event-queue-grows).
+- **The interpreter looks names up by string.** After the fixes above, string compares under `VM_EvalCall`,
+  `eval_IF` and `jass_set_value` are the largest share of DotA 6.61c's profile; resolving functions and variables
+  once at parse time is the next speed-up.
+- **The return bug for strings.** A function `returns integer` that returns a string (some maps' debug helpers) is
+  not turned into a string id.
 - **Audio files no archive holds.** After the codec fix, a 600-frame client run of all 37 maps logs only `failed to
   read audio file`, 171 lines, for paths no archive holds. Most are files the map names but does not contain, so
   retail cannot play them either: 154 `OnePiece\...`, `Bleach\...` and `Special\...` MP3s in Bleach vs One Piece,

@@ -36,7 +36,7 @@ void setup_test_world(void);
 
 static bool event_in_queue(EVENTTYPE type) {
     for (uint32_t i = level.events.read; i < level.events.write; i++)
-        if (level.events.queue[i % MAX_EVENT_QUEUE].type == type) return true;
+        if (G_QueuedEvent(i)->type == type) return true;
     return false;
 }
 
@@ -255,7 +255,7 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "    set x = 49\n"
         "    set x = x + 1\n"
         "  endloop\n"
-        "endfunction\n", "loop iteration limit reached; thread ended like retail's op limit"));
+        "endfunction\n", "loop iteration limit reached in main; thread ended like retail's op limit"));
     T_ASSERT(run_test_jass_error(
         "function main takes nothing returns nothing\n"
         "endfunction\n"
@@ -267,7 +267,7 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "endfunction\n"
         "globals\n"
         "  integer spun = Spin()\n"
-        "endglobals\n", "loop iteration limit reached; thread ended like retail's op limit"));
+        "endglobals\n", "loop iteration limit reached in Spin; thread ended like retail's op limit"));
 }
 
 /* A wrong argument type names the native and the thread's function, so a map's error can be found in its script. */
