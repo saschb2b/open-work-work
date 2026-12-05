@@ -6,6 +6,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
+  the game now shows the Blight and no longer drops the unit updates that arrived along with it.
 - **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
   Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
   level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
@@ -111,6 +113,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   rock, building and unit stands on the map as it does in the game, with its variation, facing, size and team
   colour, and start locations look as they do in World Editor. You still click a model to select it and drag it to
   move it. The doodad you're about to place shows under the pointer, and shadows change on screen as you edit.
+- **The map editor edits a map's properties.** The new Scenario menu opens World Editor's Map Properties dialog on
+  its description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author,
+  texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK
+  makes it one change that Undo takes back. The texts go into the map's string file as World Editor keeps them, so
+  a saved map shows them in the game.
 
 ## 0.2.0 (2026-12-02)
 

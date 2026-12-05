@@ -9,6 +9,7 @@ bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 void setup_test_world(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
+void CM_SetupTestWorldBounds(box2_t const *bounds);
 
 /* Legion TD Mega 3.44 pasted trigger text with a UTF-8 byte order mark into its script, in front of a `function`
  * keyword in the middle of the file. Retail reads it as space; the parser stopped at it and the map ran no script. */
@@ -202,6 +203,65 @@ TEST(wc3_custom_maps, trigger_sync_calls_return_at_once) {
         "    set after = 1\n"
         "    call BJassAssert(after == 1, \"actions after the sync run\")\n"
         "endfunction\n"));
+}
+
+typedef struct { uint8_t *cells; } blightMirror_t;
+static void blight_mirror_run(uint32_t index, uint8_t value, uint32_t count, void *ctx) {
+    memset(((blightMirror_t *)ctx)->cells + index, value, count);
+}
+
+/* Set the world to tiles_x by tiles_y 128-unit tiles, as war3map.w3e's corner grid does, and rebuild Blight on it. */
+static void blight_on_tiles(uint32_t tiles_x, uint32_t tiles_y) {
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = { -30720.0f, -1536.0f },
+        .max = { -30720.0f + tiles_x * 128.0f, -1536.0f + tiles_y * 128.0f }));
+    G_BlightInit();
+}
+
+/* Gaias Retaliation is 480x256 tiles (war3map.w3e has 481x257 corners), so its 32-unit Blight grid is 1920x1024
+ * cells. The client capped terrain-mask grids at 1024x1024 and rejected every chunk the server sent for it as invalid
+ * RLE. Every chunk of the plane must stay inside the shared TERRAIN_MASK_MAX_CELLS contract and decode back to the
+ * server's grid; the largest map (480x480 tiles) fits too, and a grid past the contract is refused at init. */
+TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
+    static uint8_t mirror[1920 * 1024];
+    uint8_t data[sizeof(terrainMaskChunk_t) + 1024];
+    terrainMaskChunk_t chunk;
+    edict_t *ent = &g_edicts[0];
+    uint32_t sent = 0, packets = 0;
+
+    setup_test_world();
+    blight_on_tiles(480, 256);
+    T_EQ(level.blight.width, 1920u); T_EQ(level.blight.height, 1024u);
+    T_ASSERT(level.blight.cells);
+    level.blight.cells[0] = level.blight.cells[1919] = level.blight.cells[1920 * 1024 - 1] = 1;
+    ent->client = &game.clients[0];
+    game.clients[0].connected = true;
+    game.clients[0].ps.number = 0;
+    G_BlightMarkClientFull(ent);
+    memset(mirror, 0, sizeof(mirror));
+    while (packets < 1024 && (sent = G_BlightWriteDatagram(ent, data, sizeof(data)))) {
+        uint32_t bits;
+        memcpy(&chunk, data, sizeof(chunk));
+        bits = (uint32_t)chunk.width * chunk.row_count;
+        T_ASSERT((uint32_t)chunk.width * chunk.height <= TERRAIN_MASK_MAX_CELLS);
+        T_ASSERT(MSG_ValidateRLE(data + sizeof(chunk), chunk.payload_bytes, bits));
+        T_EQ(MSG_DecodeRLE(data + sizeof(chunk), chunk.payload_bytes, bits, blight_mirror_run,
+            &(blightMirror_t){ mirror + chunk.first_row * chunk.width }), bits);
+        if (chunk.first_row + chunk.row_count == chunk.height) break;
+        packets++;
+    }
+    T_ASSERT(sent);
+    T_ASSERT(!memcmp(mirror, level.blight.cells, sizeof(mirror)));
+
+    blight_on_tiles(480, 480);
+    T_EQ(level.blight.width * level.blight.height, 1920u * 1920u);
+    T_ASSERT(level.blight.cells);
+    T_ASSERT(level.blight.width * level.blight.height <= TERRAIN_MASK_MAX_CELLS);
+    blight_on_tiles(513, 512);
+    T_ASSERT(!level.blight.cells);
+
+    ent->client = NULL;
+    game.clients[0].connected = false;
+    setup_test_world();
 }
 
 #endif
