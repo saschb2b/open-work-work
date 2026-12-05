@@ -56,8 +56,8 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test that recreates the construct without the map: game and script fixes in
-`wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), sound-module fixes in `tests/test_sound.c`.
+Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), or in the suite
+the test name gives, that recreates the construct without the map.
 
 | Symptom (map) | Cause | Fix | Test |
 | --- | --- | --- | --- |
@@ -71,6 +71,13 @@ Each fix has a regression test that recreates the construct without the map: gam
 | Imported sounds silent: `alarm4.wav: not PCM format` (Castle Fight 1.12) and `Intheend.mp3: not PCM format` (Run Kitty Run 3), each followed by a misleading `unsupported WAV channels=0`; `S_FindSfx: out of sfx slots` 157x (Bleach vs One Piece) and 462x (Legion TD Mega) | Both files are RIFF/WAVE with fmt tag 0x55: MPEG Layer III frames, as Windows' ACM encoder writes them. The loader read only PCM, and picked MP3 by the `.mp3` extension, so MP3 frames named `.wav` failed too. The "channel count" was the PCM parser giving up with 0; no map in the sweep has a WAV with more than two channels. The client's sound table also stopped at Quake 2's 512 paths, and these maps register about 670 and 970. | `sound/s_sound.c` picks the codec from the content: RIFF/WAVE (PCM 8/16/24/32-bit, float, extensible, IMA ADPCM, MP3 frames; any channel count, averaged) or else minimp3, which finds the frame sync. The RIFF walk is bounded by the file; other formats log once with file, tag, channels and bits. The sound table grows. See [sound](https://github.com/saschb2b/open-work-work/blob/dev/architecture/sound.md). | `make test-sound`: `codec_follows_content_not_extension`, `wav_downmixes_any_channel_count`, `wav_reads_wide_float_and_extensible_pcm`, `ima_adpcm_wav_decodes_blocks`, `truncated_and_unsupported_wavs_are_bounded`, `sfx_table_grows_with_registered_paths` |
 | `CreateLeaderboard: leaderboard registry is full` 122x in 3000 frames (Sheep Tag AI Kilroy 2.0) | The map rebuilds its board with `CreateLeaderboardBJ` on every rescue and destroys none; the registry was a fixed array of 32 in `level_locals_t`. | Boards are heap blocks in a growing list (`level.leaderboards`, `G_EnsureLeaderboards`), so a handle never moves; `DestroyLeaderboard` frees the slot for the next board. Each player is shown the board last set for it, as `CreateLeaderboardBJ` (`PlayerSetLeaderboard`, then `LeaderboardDisplay`) does on retail. Save version 162. | `leaderboards_have_no_count_limit`, `wc3_save.leaderboard_registry_round_trips_any_number_of_boards`, `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` |
 | `CL_ParseFrame: invalid terrain-mask RLE 1920x1024` 10x in 900 client frames, no Blight shown (Gaias Retaliation 1.1e) | The map is 480x256 tiles (`war3map.w3e` has 481x257 corners), so its 32-unit Blight grid is 1920x1024 cells. The payloads were valid; the client capped grids at 1024x1024 cells and refused the header. Only a client run shows it: the audit runs `+dedicated 1`. | `TERRAIN_MASK_MAX_CELLS` is 2048x2048, which holds a 480x480-tile map, and `G_BlightInit` refuses a larger grid with the same limit. No other sweep map is over 1024x1024 (Troll and Elves is exactly 256x256 tiles). | `blight_grid_of_a_480_tile_map_reaches_the_client`, `net.terrain_mask_takes_grids_of_480_tile_maps` |
+| `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
+
+Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
+`not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
+the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
+nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
+[map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
 
 ## Open gaps
 
@@ -105,5 +112,7 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   256), hashtables (`MAX_HASHTABLES` 256), dialogs and buttons (512 and 2048), quests (256, 16 items each) and text
   tags (100). A map that creates one of these per event without destroying it will hit the cap; check retail's own
   limit (1.29.2 also caps hashtables and text tags) before growing one, and follow `G_EnsureLeaderboards`.
-- **Loading screens.** `LoadingScreen*.tga` (Pyramid Escape) and the map's `war3mapMap.blp` preview (Uther Party) log
-  `not found`; the lookup path for map-imported loading screens has not been checked against retail.
+- **Text MDL models.** Troll and Elves' `w3i` loading model `war3mapImported\wallpaper-052512x512512x512.blp.mdl` is
+  in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
+  `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
+  loader, and a check whether 1.29.2 reads text MDL at run time.
