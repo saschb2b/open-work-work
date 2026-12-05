@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
+  Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
+  level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
+  as World Editor 1.29.2 would, buildings on their grid, one start location per player; Ctrl+Z takes it back.
+
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
