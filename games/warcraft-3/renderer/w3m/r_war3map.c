@@ -1,6 +1,7 @@
 #include "r_war3map.h"
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
+#include "games/warcraft-3/common/asset_names.h"
 #include "games/warcraft-3/common/minimap_render.h"
 #include "../mdx/r_mdx.h"
 #include "renderer/r_shader.h"
@@ -584,6 +585,9 @@ bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidat
     written = snprintf(candidate, candidate_size, "%s\\%s", w3_tileset_archive.name, asset);
     return written > 0 && (uint32_t)written < candidate_size;
 }
+
+/* Object data names dummy units' models ".mdl", " .mdl" or "none.mdl"; the server registers them as they are. */
+bool R_GameNamesNoAsset(cstring_t asset) { return asset && !W3_AssetPath(asset); }
 
 /* war3map.w3i sets which shores show waves; without it a map shows none. */
 static uint32_t R_W3ReadMapInfoFlags(handle_t archive) {

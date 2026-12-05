@@ -3,11 +3,13 @@
  *
  * Named UISounds.slk kits and raw file paths are the two handle types.
  * Both carry a sfxcache_t* that is NULL until first use (lazy load).
- * WAV parsing and resampling follow Q2's GetWavinfo/ResampleSfx; minimp3
- * decodes MP3 dialogue into the same S16, 44100 Hz, mono cache format.
+ * The file's content picks the codec: RIFF/WAVE (PCM, float, IMA ADPCM or
+ * MPEG Layer III frames, any channel count) resamples like Q2's ResampleSfx,
+ * anything else goes to minimp3; both fill the S16, 44100 Hz, mono cache.
  */
 #include "s_local.h"
 #include <ctype.h>
+#include <limits.h>
 #include "common/stb_slk.h"
 #include "common/map_load_debug.h"
 #ifdef __EMSCRIPTEN__
@@ -22,7 +24,7 @@ static struct {
     uint32_t requests, unique_paths, new_handles, cache_hits, failed_reads, failed_loads;
     uint32_t wav_files, mp3_files;
     uint64_t bytes_read;
-    double lookup_ms, file_read_ms, wav_parse_ms, wav_resample_ms, mp3_decode_ms, max_mp3_decode_ms, load_ms;
+    double lookup_ms, file_read_ms, wav_decode_ms, mp3_decode_ms, max_mp3_decode_ms, load_ms;
     bool active;
 } s_map_load_sound_stats;
 #endif
@@ -93,120 +95,185 @@ void S_ClearSoundEvents(void) {
 }
 
 /* =========================================================================
- * WAV parsing — verbatim from Quake 2 snd_mem.c
+ * Audio files: the codec comes from the content, never the extension
  * ========================================================================= */
 
+/* WAVE fmt tags S_LoadWav decodes, with mmreg.h's values (its WAVE_FORMAT_* names collide on Windows builds);
+ * any other tag is reported with the file. */
+typedef enum {
+    WAV_PCM = 0x0001,           /* integer PCM, unsigned 8-bit or signed 16-, 24- or 32-bit */
+    WAV_IEEE_FLOAT = 0x0003,    /* 32-bit float PCM in [-1, 1] */
+    WAV_IMA_ADPCM = 0x0011,     /* 4-bit IMA (DVI) ADPCM blocks */
+    WAV_MPEG_LAYER3 = 0x0055,   /* MPEG Layer III frames, what ACM's MP3 codec writes into a RIFF file */
+    WAV_EXTENSIBLE = 0xFFFE,    /* the real tag is the first two bytes of the SubFormat GUID */
+} wavFormat_t;
+
+static uint32_t const wav_tag_riff = MAKEFOURCC('R', 'I', 'F', 'F');
+static uint32_t const wav_tag_wave = MAKEFOURCC('W', 'A', 'V', 'E');
+static uint32_t const wav_tag_fmt = MAKEFOURCC('f', 'm', 't', ' ');
+static uint32_t const wav_tag_fact = MAKEFOURCC('f', 'a', 'c', 't');
+static uint32_t const wav_tag_cue = MAKEFOURCC('c', 'u', 'e', ' ');
+static uint32_t const wav_tag_data = MAKEFOURCC('d', 'a', 't', 'a');
+
+/* IMA ADPCM step sizes, and the step-index change for each nibble magnitude (IMA/DVI ADPCM recommendation). */
+static int16_t const ima_steps[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
+    107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+    876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871,
+    5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+    27086, 29794, 32767
+};
+static int8_t const ima_index[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+
+/* One RIFF/WAVE file as S_ParseWav found it; lives for one S_LoadWav call. */
 typedef struct {
-    int rate;
-    int width;
-    int channels;
-    int loopstart;
-    int samples;
-    int dataofs;
+    uint8_t const *data;    /* data chunk payload */
+    uint32_t size;          /* payload bytes, clamped to what the file holds */
+    uint32_t rate;          /* frames per second */
+    uint32_t frames;        /* fact chunk frame count, 0 when absent */
+    int loopstart;          /* first cue point's sample offset, -1 for none */
+    uint16_t format, channels, bits, align;
 } wavinfo_t;
 
-static uint8_t *data_p;
-static uint8_t *iff_end;
-static uint8_t *last_chunk;
-static uint8_t *iff_data;
-static int   iff_chunk_len;
+static uint16_t S_LE16(uint8_t const *p) { return (uint16_t)(p[0] | p[1] << 8); }
+static uint32_t S_LE32(uint8_t const *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-static short GetLittleShort(void) {
-    short val = *data_p | (*(data_p + 1) << 8);
-    data_p += 2;
-    return val;
-}
+/* Walk the RIFF chunks once with every read bounded by the file. A data chunk that claims more bytes than the file
+ * holds keeps the bytes that are there instead of reading past the buffer. */
+static wavinfo_t S_ParseWav(uint8_t const *file, uint32_t size) {
+    wavinfo_t w = { .loopstart = -1 };
 
-static int GetLittleLong(void) {
-    int val = data_p[0] | (data_p[1] << 8) | (data_p[2] << 16) | (data_p[3] << 24);
-    data_p += 4;
-    return val;
-}
+    for (uint32_t ofs = 12; ofs + 8 <= size; ) {
+        uint8_t const *p = file + ofs + 8;
+        uint32_t tag = S_LE32(file + ofs), len = MIN(S_LE32(file + ofs + 4), size - ofs - 8);
 
-static void FindNextChunk(char const *name) {
-    while (1) {
-        data_p = last_chunk;
-        if (data_p >= iff_end) { data_p = NULL; return; }
-        data_p += 4;
-        iff_chunk_len = GetLittleLong();
-        if (iff_chunk_len < 0) { data_p = NULL; return; }
-        data_p -= 8;
-        last_chunk = data_p + 8 + ((iff_chunk_len + 1) & ~1);
-        if (!strncmp((char *)data_p, name, 4)) return;
-    }
-}
-
-static void FindChunk(char const *name) {
-    last_chunk = iff_data;
-    FindNextChunk(name);
-}
-
-static wavinfo_t GetWavinfo(char const *name, uint8_t *wav, int wavlength) {
-    wavinfo_t info;
-    memset(&info, 0, sizeof(info));
-    if (!wav) return info;
-
-    iff_data = wav;
-    iff_end  = wav + wavlength;
-
-    FindChunk("RIFF");
-    if (!(data_p && !strncmp((char *)data_p + 8, "WAVE", 4))) {
-        /* Format dispatch handles non-WAV audio before calling this parser. */
-        return info;
-    }
-    iff_data = data_p + 12;
-
-    FindChunk("fmt ");
-    if (!data_p) { fprintf(stderr, "[sound] %s: missing fmt chunk\n", name); return info; }
-    data_p += 8;
-    if (GetLittleShort() != 1) {
-        fprintf(stderr, "[sound] %s: not PCM format\n", name);
-        return info;
-    }
-    info.channels = GetLittleShort();
-    info.rate     = GetLittleLong();
-    data_p += 6;
-    info.width    = GetLittleShort() / 8;
-
-    FindChunk("cue ");
-    if (data_p) {
-        data_p += 32;
-        info.loopstart = GetLittleLong();
-        FindNextChunk("LIST");
-        if (data_p && !strncmp((char *)data_p + 28, "mark", 4)) {
-            data_p += 24;
-            int loop_len = GetLittleLong();
-            info.samples = info.loopstart + loop_len;
+        if (tag == wav_tag_fmt && len >= 16) {
+            w.format = len >= 40 && S_LE16(p) == WAV_EXTENSIBLE ? S_LE16(p + 24) : S_LE16(p);
+            w.channels = S_LE16(p + 2), w.rate = S_LE32(p + 4), w.align = S_LE16(p + 12), w.bits = S_LE16(p + 14);
+        } else if (tag == wav_tag_fact && len >= 4) {
+            w.frames = S_LE32(p);
+        } else if (tag == wav_tag_cue && len >= 28) {
+            w.loopstart = (int)S_LE32(p + 24); /* dwSampleOffset of the first cue point, as Q2's GetWavinfo */
+        } else if (tag == wav_tag_data && !w.data) {
+            w.data = p, w.size = len;
         }
-    } else {
-        info.loopstart = -1;
+        ofs += 8 + len + (len & 1);
     }
-
-    FindChunk("data");
-    if (!data_p) { fprintf(stderr, "[sound] %s: missing data chunk\n", name); return info; }
-    data_p += 4;
-    /* Always use the data chunk size for total length. The cue/LIST loop markers
-     * in WC3 files describe a loop region inside a longer sound, not the full
-     * duration — using loopstart+loop_len here would crop the audio. */
-    int data_bytes = GetLittleLong();
-    if (info.width > 0 && info.channels > 0)
-        info.samples = data_bytes / (info.width * info.channels);
-
-    info.dataofs = (int)(data_p - wav);
-    return info;
+    return w;
 }
 
-/* =========================================================================
- * Resample + allocate sfxcache_t (mirrors Q2 ResampleSfx, always → S16/44100/mono)
- * ========================================================================= */
+/* Why S_LoadWav cannot decode w, or NULL when it can. */
+static cstring_t S_WavUnsupported(wavinfo_t const *w) {
+    bool pcm = w->format == WAV_PCM && (w->bits == 8 || w->bits == 16 || w->bits == 24 || w->bits == 32);
+    bool ieee = w->format == WAV_IEEE_FLOAT && w->bits == 32;
 
-static bool s_is_mp3_path(cstring_t path) {
-    cstring_t extension = path ? strrchr(path, '.') : NULL;
-    return extension && !strcasecmp(extension, ".mp3");
+    if (!w->channels || !w->rate) return "missing or empty fmt chunk";
+    if (!w->data) return "missing data chunk";
+    if (pcm || ieee) return w->align >= w->channels * (w->bits / 8) ? NULL : "block align smaller than one frame";
+    if (w->format == WAV_IMA_ADPCM) return w->align > 4 * w->channels ? NULL : "IMA ADPCM block too small";
+    return w->format == WAV_MPEG_LAYER3 ? NULL : "unsupported WAV format";
 }
 
+/* One PCM or float sample as S16: unsigned 8-bit is centred, wider integers keep their top 16 bits. */
+static int S_WavSample(wavinfo_t const *w, uint8_t const *p) {
+    union { uint32_t u; float f; } v;
+
+    if (w->format != WAV_IEEE_FLOAT)
+        return w->bits == 8 ? (p[0] - 128) << 8 : (int16_t)S_LE16(p + w->bits / 8 - 2);
+    v.u = S_LE32(p);
+    return v.f >= 1.0f ? 32767 : v.f > -1.0f ? (int)(v.f * 32767.0f) : -32767;
+}
+
+/* Resample a PCM or float WAV to the 44.1-kHz mono cache, averaging each frame's channels (Q2's ResampleSfx).
+ * The source position is 64-bit: a 24.8 int overflowed after about three minutes of output. */
+static sfxcache_t *S_ResampleWav(wavinfo_t const *w) {
+    float stepscale = (float)w->rate / 44100.0f;
+    double frames = (double)(w->size / w->align) / stepscale;
+    int outcount = frames >= 1.0 && frames < INT_MAX / 2 ? (int)frames : 0;
+    uint64_t fracstep = (uint64_t)(stepscale * 256.0f), samplefrac = 0;
+    sfxcache_t *sc = outcount ? malloc(sizeof(*sc) + (outcount - 1) * sizeof(short)) : NULL;
+
+    if (!sc) return NULL;
+    sc->length = outcount;
+    sc->loopstart = w->loopstart != -1 ? (int)((float)w->loopstart / stepscale) : -1;
+    for (int i = 0; i < outcount; i++, samplefrac += fracstep) {
+        uint8_t const *frame = w->data + (samplefrac >> 8) * w->align;
+        int64_t sample = 0;
+        FOR_LOOP(c, w->channels) sample += S_WavSample(w, frame + c * (w->bits / 8));
+        sc->data[i] = (short)(sample / w->channels);
+    }
+    return sc;
+}
+
+/* Decode IMA ADPCM into a mono PCM16 buffer and point w at it. Each block opens with a header per channel (first
+ * sample, step index), then 4-byte groups of eight nibbles per channel, low nibble first; the fact chunk trims the
+ * padding of the last block. Returns the buffer for the caller to free, NULL when out of memory. */
+static uint8_t *S_DecodeImaAdpcm(wavinfo_t *w) {
+    uint32_t ch = w->channels, head = 4 * ch, spb = (w->align - head) * 2 / ch + 1;
+    uint32_t blocks = w->size / w->align + (w->size % w->align >= head), frames = blocks * spb;
+    int64_t *acc = calloc(spb, sizeof(*acc));
+    uint8_t *out;
+
+    frames = w->frames ? MIN(frames, w->frames) : frames;
+    if (!acc || !frames || !(out = malloc(frames * 2))) { free(acc); return NULL; }
+    for (uint32_t b = 0; b * spb < frames; b++) {
+        uint8_t const *blk = w->data + b * w->align;
+        uint32_t len = MIN(w->align, w->size - b * w->align), n = MIN(spb, frames - b * spb);
+
+        memset(acc, 0, spb * sizeof(*acc));
+        for (uint32_t c = 0; c < ch; c++) {
+            int pred = (int16_t)S_LE16(blk + 4 * c), index = MIN(blk[4 * c + 2], 88);
+            acc[0] += pred;
+            for (uint32_t k = 1; k < n; k++) {
+                uint32_t j = k - 1, at = head * (1 + j / 8) + 4 * c + j % 8 / 2;
+                if (at >= len) break;
+                int nibble = blk[at] >> (j % 2 * 4) & 15, step = ima_steps[index];
+                int diff = (step >> 3) + (nibble & 4 ? step : 0) + (nibble & 2 ? step >> 1 : 0)
+                         + (nibble & 1 ? step >> 2 : 0);
+                pred = MAX(-32768, MIN(32767, nibble & 8 ? pred - diff : pred + diff));
+                index = MAX(0, MIN(88, index + ima_index[nibble & 7]));
+                acc[k] += pred;
+            }
+        }
+        FOR_LOOP(k, n) {
+            int v = (int)(acc[k] / ch);
+            out[2 * (b * spb + k)] = v & 255, out[2 * (b * spb + k) + 1] = (v >> 8) & 255;
+        }
+    }
+    free(acc);
+    *w = (wavinfo_t){ .data = out, .size = frames * 2, .rate = w->rate, .loopstart = w->loopstart,
+                      .format = WAV_PCM, .channels = 1, .bits = 16, .align = 2 };
+    return out;
+}
+
+/* Decode a RIFF/WAVE file whatever its extension: PCM and float at any width and channel count (downmixed), IMA
+ * ADPCM, and MPEG Layer III frames in a RIFF wrapper, as Windows' ACM MP3 encoder writes them. */
+static sfxcache_t *S_LoadWav(cstring_t path, uint8_t const *file, uint32_t size) {
+    wavinfo_t w = S_ParseWav(file, size);
+    cstring_t why = S_WavUnsupported(&w);
+    sfxcache_t *sc = NULL;
+    uint8_t *pcm = NULL;
+
+    if (why)
+        fprintf(stderr, "[sound] %s: %s (format 0x%04x, %u channels, %u bits)\n", path, why, w.format, w.channels, w.bits);
+    else if (w.format == WAV_MPEG_LAYER3)
+        sc = s_mp3_decode(w.data, w.size);
+    else if (w.format != WAV_IMA_ADPCM || (pcm = S_DecodeImaAdpcm(&w)))
+        sc = S_ResampleWav(&w);
+    free(pcm);
+    if (!why && !sc) fprintf(stderr, "[sound] %s: WAV format 0x%04x holds no decodable audio\n", path, w.format);
+    return sc;
+}
+
+/* Decode one audio file into the one-shot cache. The codec comes from the content, never the name: map importers
+ * keep whatever their encoder wrote, so MP3 frames arrive named .wav and RIFF/WAVE files named .mp3, and the
+ * original audio backends read the header the same way. A RIFF/WAVE header selects S_LoadWav; anything else goes to
+ * minimp3, which finds the MPEG frame sync past ID3 tags and padding. S_LoadSfx remembers a failure for the
+ * registration, so each failing file is reported once with its reason. */
 static sfxcache_t *S_ResampleLoad(char const *path) {
     uint32_t file_size = 0;
+    sfxcache_t *sc;
+    bool wav;
 #ifdef DEBUG_MAP_LOAD
     double phase_start = MAP_LOAD_NOW();
 #endif
@@ -217,89 +284,28 @@ static sfxcache_t *S_ResampleLoad(char const *path) {
         if (file_data) s_map_load_sound_stats.bytes_read += file_size;
         else s_map_load_sound_stats.failed_reads++;
     }
+    phase_start = MAP_LOAD_NOW();
 #endif
     if (!file_data || !file_size) {
         fprintf(stderr, "[sound] %s: failed to read audio file\n", path);
         FS_FreeFile(file_data);
         return NULL;
     }
-
-    if (file_size < 12 || strncmp((char *)file_data, "RIFF", 4) || strncmp((char *)file_data + 8, "WAVE", 4)) {
-        bool is_mp3 = s_is_mp3_path(path);
-        sfxcache_t *sc;
+    wav = file_size >= 12 && S_LE32(file_data) == wav_tag_riff && S_LE32(file_data + 8) == wav_tag_wave;
+    sc = wav ? S_LoadWav(path, file_data, file_size) : s_mp3_decode(file_data, file_size);
+    if (!wav && !sc) fprintf(stderr, "[sound] %s: neither a RIFF/WAVE file nor MPEG audio frames\n", path);
 #ifdef DEBUG_MAP_LOAD
-        phase_start = MAP_LOAD_NOW();
-        if (s_map_load_sound_stats.active) {
-            if (is_mp3) s_map_load_sound_stats.mp3_files++;
+    if (s_map_load_sound_stats.active) {
+        double const decode_ms = MAP_LOAD_NOW() - phase_start;
+        if (wav) {
+            s_map_load_sound_stats.wav_files++, s_map_load_sound_stats.wav_decode_ms += decode_ms;
+        } else {
+            s_map_load_sound_stats.mp3_files++, s_map_load_sound_stats.mp3_decode_ms += decode_ms;
+            s_map_load_sound_stats.max_mp3_decode_ms = MAX(s_map_load_sound_stats.max_mp3_decode_ms, decode_ms);
         }
-#endif
-        sc = is_mp3 ? s_mp3_decode(file_data, file_size) : NULL;
-#ifdef DEBUG_MAP_LOAD
-        if (s_map_load_sound_stats.active && is_mp3) {
-            double const decode_ms = MAP_LOAD_NOW() - phase_start;
-            s_map_load_sound_stats.mp3_decode_ms += decode_ms;
-            if (decode_ms > s_map_load_sound_stats.max_mp3_decode_ms)
-                s_map_load_sound_stats.max_mp3_decode_ms = decode_ms;
-        }
-#endif
-        if (!sc) fprintf(stderr, "[sound] %s: %s\n", path,
-                         is_mp3 ? "MP3 decode failed" : "unsupported audio format (expected WAV or MP3)");
-        FS_FreeFile(file_data);
-        return sc;
     }
-
-#ifdef DEBUG_MAP_LOAD
-    if (s_map_load_sound_stats.active) s_map_load_sound_stats.wav_files++;
-    phase_start = MAP_LOAD_NOW();
 #endif
-    wavinfo_t info = GetWavinfo(path, file_data, (int)file_size);
-#ifdef DEBUG_MAP_LOAD
-    if (s_map_load_sound_stats.active)
-        s_map_load_sound_stats.wav_parse_ms += MAP_LOAD_NOW() - phase_start;
-#endif
-    if (info.channels != 1 && info.channels != 2) {
-        fprintf(stderr, "[sound] %s: unsupported WAV channels=%d\n", path, info.channels);
-        FS_FreeFile(file_data);
-        return NULL;
-    }
-    if (!info.samples || (info.width != 1 && info.width != 2)) {
-        fprintf(stderr, "[sound] %s: bad WAV (samples=%d width=%d)\n", path, info.samples, info.width);
-        FS_FreeFile(file_data);
-        return NULL;
-    }
-
-    float stepscale = (float)info.rate / 44100.0f;
-    int   outcount  = (int)((float)info.samples / stepscale);
-    if (outcount <= 0) { FS_FreeFile(file_data); return NULL; }
-
-#ifdef DEBUG_MAP_LOAD
-    phase_start = MAP_LOAD_NOW();
-#endif
-    sfxcache_t *sc = malloc(sizeof(sfxcache_t) + (outcount - 1) * sizeof(short));
-    if (!sc) { FS_FreeFile(file_data); return NULL; }
-    sc->length    = outcount;
-    sc->loopstart = (info.loopstart != -1) ? (int)((float)info.loopstart / stepscale) : -1;
-
-    uint8_t *src      = file_data + info.dataofs;
-    int   fracstep = (int)(stepscale * 256.0f);
-    int   samplefrac = 0;
-    for (int i = 0; i < outcount; i++) {
-        int srcsample = samplefrac >> 8;
-        samplefrac += fracstep;
-        int sample = 0;
-        for (int channel = 0; channel < info.channels; channel++) {
-            uint8_t *pcm = src + (srcsample * info.channels + channel) * info.width;
-            sample += info.width == 2 ? (short)(pcm[0] | (pcm[1] << 8))
-                                      : ((int)pcm[0] - 128) << 8;
-        }
-        sc->data[i] = (short)(sample / info.channels);
-    }
-
     FS_FreeFile(file_data);
-#ifdef DEBUG_MAP_LOAD
-    if (s_map_load_sound_stats.active)
-        s_map_load_sound_stats.wav_resample_ms += MAP_LOAD_NOW() - phase_start;
-#endif
     return sc;
 }
 
@@ -379,17 +385,23 @@ static sfxcache_t *S_LoadKit(sSoundKit_t *k) {
     return S_LoadSfx(sfx);
 }
 
-/* Find or create a path-keyed sfx handle (mirrors Q2 S_FindName). */
+/* Find or create a path-keyed sfx handle (mirrors Q2 S_FindName); the table doubles when full. */
 static sfx_t *S_FindSfx(cstring_t path, bool create) {
-    for (int i = 0; i < s.num_sfx; i++)
+    sfx_t *sfx;
+
+    FOR_LOOP(i, ARRAY_COUNT(s.known_sfx))
         if (!strcasecmp(s.known_sfx[i].path, path))
             return &s.known_sfx[i];
     if (!create) return NULL;
-    if (s.num_sfx >= S_MAX_SFX) {
-        fprintf(stderr, "[sound] S_FindSfx: out of sfx slots\n");
-        return NULL;
+    if (ARRAY_COUNT(s.known_sfx) == s.known_sfx_capacity) {
+        uint32_t capacity = MAX(64, s.known_sfx_capacity * 2);
+        if (!(sfx = realloc(s.known_sfx, capacity * sizeof(*sfx)))) {
+            fprintf(stderr, "[sound] %s: out of memory for %u sound handles\n", path, capacity);
+            return NULL;
+        }
+        s.known_sfx = sfx, s.known_sfx_capacity = capacity;
     }
-    sfx_t *sfx = &s.known_sfx[s.num_sfx++];
+    sfx = &s.known_sfx[ARRAY_COUNT(s.known_sfx)++];
     memset(sfx, 0, sizeof(*sfx));
     strncpy(sfx->path, path, sizeof(sfx->path) - 1);
     sfx->registration_sequence = s.registration_sequence;
@@ -471,35 +483,28 @@ void S_BeginRegistration(void) {
 void S_EndRegistration(void) {
 #ifdef DEBUG_MAP_LOAD
     if (s_map_load_sound_stats.active) {
-        MAP_LOAD_LOG("phase=client-sound-detail requests=%u unique-paths=%u new-handles=%u cache-hits=%u failed-reads=%u failed-loads=%u wav=%u mp3=%u bytes=%llu lookup-ms=%.3f read-ms=%.3f wav-parse-ms=%.3f wav-resample-ms=%.3f mp3-decode-ms=%.3f max-mp3-decode-ms=%.3f load-ms=%.3f\n",
+        MAP_LOAD_LOG("phase=client-sound-detail requests=%u unique-paths=%u new-handles=%u cache-hits=%u failed-reads=%u failed-loads=%u wav=%u mp3=%u bytes=%llu lookup-ms=%.3f read-ms=%.3f wav-decode-ms=%.3f mp3-decode-ms=%.3f max-mp3-decode-ms=%.3f load-ms=%.3f\n",
                          s_map_load_sound_stats.requests, s_map_load_sound_stats.unique_paths,
                          s_map_load_sound_stats.new_handles, s_map_load_sound_stats.cache_hits,
                          s_map_load_sound_stats.failed_reads, s_map_load_sound_stats.failed_loads,
                          s_map_load_sound_stats.wav_files, s_map_load_sound_stats.mp3_files,
                          (unsigned long long)s_map_load_sound_stats.bytes_read,
                          s_map_load_sound_stats.lookup_ms, s_map_load_sound_stats.file_read_ms,
-                         s_map_load_sound_stats.wav_parse_ms, s_map_load_sound_stats.wav_resample_ms,
+                         s_map_load_sound_stats.wav_decode_ms,
                          s_map_load_sound_stats.mp3_decode_ms, s_map_load_sound_stats.max_mp3_decode_ms,
                          s_map_load_sound_stats.load_ms);
         s_map_load_sound_stats.active = false;
     }
 #endif
-    /* Free path-keyed sfx not used in this registration sequence */
-    for (int i = 0; i < s.num_sfx; i++) {
-        sfx_t *sfx = &s.known_sfx[i];
-        if (!sfx->path[0]) continue;
-        if (sfx->registration_sequence != s.registration_sequence) {
-            free(sfx->cache);
-            memset(sfx, 0, sizeof(*sfx));
-        }
-    }
-    /* Compact the sfx table */
-    int dst = 0;
-    for (int i = 0; i < s.num_sfx; i++) {
-        if (s.known_sfx[i].path[0])
+    /* Free path-keyed sfx not used in this registration sequence and compact the table */
+    uint32_t dst = 0;
+    FOR_LOOP(i, ARRAY_COUNT(s.known_sfx)) {
+        if (s.known_sfx[i].registration_sequence == s.registration_sequence)
             s.known_sfx[dst++] = s.known_sfx[i];
+        else
+            free(s.known_sfx[i].cache);
     }
-    s.num_sfx = dst;
+    ARRAY_COUNT(s.known_sfx) = dst;
 
 }
 
@@ -729,8 +734,8 @@ void S_Shutdown(void) {
 #else
     SDL_CloseAudioDevice(s.device);
 #endif
-    for (int i = 0; i < s.num_sfx; i++)
-        free(s.known_sfx[i].cache);
+    FOR_LOOP(i, ARRAY_COUNT(s.known_sfx)) free(s.known_sfx[i].cache);
+    free(s.known_sfx);
     FS_SLKFreeRows(s_slk_sound_schema, s.slk_rows, s.slk_row_count, sizeof(sSlkSound_t));
     FOR_LOOP(stream_id, S_STREAM_COUNT) free(s.streams[stream_id].data);
     memset(&s, 0, sizeof(s));
@@ -880,14 +885,14 @@ void S_RegisterSound(cstring_t path) {
     if (!s.initialized || !path || !*path) return;
 #ifdef DEBUG_MAP_LOAD
     double const lookup_start = MAP_LOAD_NOW();
-    int const old_count = s.num_sfx;
+    uint32_t const old_count = ARRAY_COUNT(s.known_sfx);
 #endif
     sfx_t *sfx = S_FindSfx(path, true);
 #ifdef DEBUG_MAP_LOAD
     if (s_map_load_sound_stats.active) {
         s_map_load_sound_stats.requests++;
         s_map_load_sound_stats.lookup_ms += MAP_LOAD_NOW() - lookup_start;
-        if (s.num_sfx > old_count) {
+        if (ARRAY_COUNT(s.known_sfx) > old_count) {
             s_map_load_sound_stats.new_handles++;
             s_map_load_sound_stats.unique_paths++;
         }

@@ -274,6 +274,28 @@ static void unit_apply_health_cap_delta(edict_t *ent, float amount, float *ledge
     G_InvalidateUnitInfoPanel(ent);
 }
 
+/* The owner's handicap multiplier on a unit type's own hit points (GlobalStrings HANDICAP_TIP: "Units for this player
+ * will have their maximum hit points adjusted by this percentage"). Neutral and unowned units have none.
+ * TODO: item, upgrade and ability bonuses stay whole; whether retail scales them too has not been measured. */
+float G_UnitHandicap(edict_t const *ent) {
+    return ent->s.player < game.max_clients ? game.clients[ent->s.player].jass.handicap : 1.0f;
+}
+
+/* SetPlayerHandicap: the player's living units take the new share of their type's hit points at once and keep their
+ * life fraction; units spawned later get it from SP_SpawnUnit, Heroes from G_RecomputeHeroStats. */
+void G_SetPlayerHandicap(gameClient_t *client, float value) {
+    float const old = client->jass.handicap;
+    float scaled = 0.0f; /* unit_apply_health_cap_delta's ledger; the handicap share is not a bonus */
+    client->jass.handicap = value;
+    if (value == old)
+        return;
+    FILTER_EDICTS(ent, ent->inuse && ent->s.player == client->ps.number && (ent->svflags & SVF_MONSTER) &&
+                       ent->data.UnitBalance && ent->health.value > 0.0f) {
+        if (G_UnitIsHero(ent)) G_RecomputeHeroStats(ent);
+        else unit_apply_health_cap_delta(ent, ent->data.UnitBalance->maxHealth * (value - old), &scaled);
+    }
+}
+
 void G_ApplyPermanentMaxHealthBonus(edict_t *ent, float amount) {
     if (ent) unit_apply_health_cap_delta(ent, amount, &ent->unit_state->permanent_health_bonus);
 }
@@ -2839,7 +2861,7 @@ void G_RecomputeHeroStats(edict_t *ent) {
     float const manaBase = base_columns ? balance->baseMana + baseInt * manaPerInt : balance->maxMana;
     float const armorBase = base_columns ? balance->baseArmor + baseAgi * agiDefenseBonus + agiDefenseBase
                                          : balance->armor;
-    float const newMaxHP = hpBase + ((int32_t)ent->unit_state->hero.str - baseStr) * hpPerStr +
+    float const newMaxHP = (hpBase + ((int32_t)ent->unit_state->hero.str - baseStr) * hpPerStr) * G_UnitHandicap(ent) +
                            ent->unit_state->permanent_health_bonus + ent->unit_state->temporary_health_bonus;
     float const newMaxMana = manaBase + ((int32_t)ent->unit_state->hero.intel - baseInt) * manaPerInt +
                              G_UnitUpgradeEffectBonus(ent, ID_UPGRADE_EFFECT_MAX_MANA) +

@@ -1048,7 +1048,7 @@ static void spiked_barricades_sync_effect(edict_t *unit) {
         return;
     }
     art = G_AbilityEffectArt(ID_SPIKED_BARRICADES, WC3_EFFECT_TARGET, 0);
-    if (!art || !*art || !strcmp(art, "-") || !strcmp(art, "_"))
+    if (!W3_AssetPath(art))
         art = "Abilities\\Spells\\Orc\\SpikeBarrier\\SpikeBarrier.mdx";
     effect = G_SpawnModelEffect(art, NULL, unit, NULL, false);
     if (effect) {

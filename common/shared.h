@@ -1439,6 +1439,8 @@ typedef enum {
     LOBBY_SLOT_CLOSED,
 } lobbySlotType_t;
 
+/* One lobby row: authored by the host's setup screen (lobby_slot), kept by the server (svs.lobby), sent to every
+ * client in svc_lobby_setup and resolved into the map's players by SV_ApplyLobbySettings when the game starts. */
 typedef struct lobbySlot_s {
     bool visible;
     bool occupied;
@@ -1448,6 +1450,8 @@ typedef struct lobbySlot_s {
     playerRace_t race;
     uint32_t team;
     uint32_t color;
+    uint32_t difficulty; /* computer AI level in the game's own numbering (one byte on the wire); the game checks it */
+    uint32_t handicap;   /* percent of their type's hit points this player's units get, 1..100; 100 is none */
     UINAME name;
 } lobbySlot_t;
 
