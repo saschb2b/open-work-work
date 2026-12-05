@@ -513,6 +513,16 @@ subscription containing the trigger, subject/filter, event kind, and any limit
 condition. Dispatch must install context before evaluating conditions/actions
 and restore the previous context afterward so nested trigger execution works.
 
+`TriggerRegisterPlayerStateEvent` fires when the player's state *becomes* the
+limit (retail `TriggerStrings.txt`: "Player's Property becomes Operator
+Value"), not while it stays there. Each subscription keeps the state it last saw
+(`event_t.limit_seen`, saved), starting from the value at registration;
+`G_CheckPlayerStateEvents` compares it with `GetPlayerState`'s value at the start
+of every `G_RunFrame`, before the frame's events run. A change undone within
+one frame is not seen. `GetTriggerPlayer` and `GetEventPlayerState` name the
+change. Tower defenses start each level on the creep player's food used
+becoming 0 (`wc3_custom_maps.player_state_event_fires_when_the_state_becomes_the_limit`).
+
 The event-response player and the `GetLocalPlayer()` selector are separate VM
 state. `JASSCONTEXT.playerState` carries the event/filter/AI player consumed by
 `GetTriggerPlayer()` and `GetFilterPlayer()`. `JASSCONTEXT.localPlayerState`
@@ -578,7 +588,7 @@ so the next order already routes around a new wall; Castle Fight v1.12 walls its
 `ANY`, `PEONHARVESTPATHING`, `BLIGHTPATHING` and `AMPHIBIOUSPATHING` have no single bit and what retail reads for them
 has not been measured: each is reported once on stderr (`pathing type N is not supported`), answers false and changes
 nothing. `g_pathing.c` keeps the edits per cell in `level.terrain_paths`, last call winning per bit; a save stores them
-and a load lays them over the `war3map.wpm` it reads again (save version 165,
+and a load lays them over the `war3map.wpm` it reads again (save version 168,
 [save/load](../../docs/games/warcraft-3/save-load.md)).
 
 TODO: the client keeps its own copy of the map's pathing for the build cursor (`games/warcraft-3/common/world_w3.c`),

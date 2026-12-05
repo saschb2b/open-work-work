@@ -190,8 +190,11 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 22: a growing leaderboard registry (native 162). */
 /* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
 /* Browser version 24: playerScript_t.ai_difficulty, the lobby slot's AI level (native 164). */
-/* Browser version 25: SetTerrainPathable's edited cells (native 165). */
-static uint32_t const save_version = 25;
+/* Browser version 25: item_t.phoenix_fire_next_ms, a Phoenix Fire clock per item ability (native 165). */
+/* Browser version 26: edict_t.script_unit_types_removed, UnitRemoveType's classification words (native 166). */
+/* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
+/* Browser version 28: SetTerrainPathable's edited cells (native 168). */
+static uint32_t const save_version = 28;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -222,9 +225,13 @@ static uint32_t const save_version = 25;
 /* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
  * limit. */
 /* Version 164 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
-/* Version 165 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
+/* Version 165 adds item_t.phoenix_fire_next_ms: each Phoenix Fire an item lists fires on its own clock. */
+/* Version 166 adds edict_t.script_unit_types_removed: the classification words UnitRemoveType took from a unit. */
+/* Version 167 adds event_t.limit_seen: TriggerRegisterPlayerStateEvent fires when the state enters its limit, so the
+ * state the last frame saw must survive a load. */
+/* Version 168 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
-static uint32_t const save_version = 165;
+static uint32_t const save_version = 168;
 
 #endif
 
@@ -470,6 +477,7 @@ static field_t const save_event_fields[] = {
     F(gevent_s, state, F_INT),
     F(gevent_s, limitop, F_INT),
     F(gevent_s, limitval, F_FLOAT),
+    F(gevent_s, limit_seen, F_FLOAT),
     F(gevent_s, variable, F_LSTRING),
     F(gevent_s, inuse, F_INT),
     F(gevent_s, handle_generation, F_INT),
@@ -3465,6 +3473,35 @@ TEST(wc3_save, terrain_pathing_edits_round_trip) {
     remove(filename);
     G_ClearTerrainPathEdits();
     setup_test_world();
+}
+
+/* A player-state event fires when the state enters its limit, so the state the last frame saw is game state: gold
+ * spent to 0 just before a save must still fire "gold becomes <= 0" on the first frame after the load. */
+TEST(wc3_save, player_state_event_baseline_round_trips) {
+    cstring_t const filename = Test_TempPath("wc3-player-state-event-save.bin");
+    event_t *registration = NULL;
+    uint32_t write;
+
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call SetPlayerState(Player(1), PLAYER_STATE_RESOURCE_GOLD, 100)\n"
+        "  call TriggerRegisterPlayerStateEvent(CreateTrigger(), Player(1), PLAYER_STATE_RESOURCE_GOLD, LESS_THAN_OR_EQUAL, 0.0)\n"
+        "  call SetPlayerState(Player(1), PLAYER_STATE_RESOURCE_GOLD, 0)\n"
+        "endfunction\n"));
+    FOR_EACH_EVENT(evt) if (evt->type == EVENT_PLAYER_STATE_LIMIT) registration = evt;
+    T_NOT_NULL(registration);
+    T_EQ(registration->limit_seen, 100.0f);
+    T_ASSERT(WriteGame(filename));
+    registration->limit_seen = 0.0f;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(registration->limit_seen, 100.0f);
+    write = level.events.write;
+    G_CheckPlayerStateEvents();
+    T_EQ(level.events.write, write + 1);
+    T_EQ(registration->limit_seen, 0.0f);
+    remove(filename);
 }
 
 TEST(wc3_save, disabled_player_abilities_grow_and_round_trip) {

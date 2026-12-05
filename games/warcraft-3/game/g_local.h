@@ -60,6 +60,7 @@
 #define REGION_HANDLE_ID_BASE 0x10000000u
 #define REGION_EVENT_HANDLE_ID_BASE 0x20000000u
 #define MAX_INVENTORY 6
+#define MAX_ITEM_ABILITIES 4 // abilities; UnitMetaData.slk iabi maxVal: World Editor 1.29.2 lists at most 4 per item
 #define ITEM_PICKUP_RANGE 150.0f /* world units; classic contextual-pickup reach */
 #ifdef WC3_DEBUG_TIMERDIALOG
 #define WC3_TIMERDIALOG_LOG(...) fprintf(stderr, "WC3_TIMERDIALOG " __VA_ARGS__)
@@ -1522,6 +1523,7 @@ typedef struct {
 #define WC3_UNIT_TYPE_STRUCTURE 2 // handle value; Warcraft structure type; used by IsUnitType
 #define WC3_UNIT_TYPE_GROUND 4 // handle value; authored ground movement class; used by IsUnitType
 #define WC3_UNIT_TYPE_POLYMORPHED 22 // handle value; Warcraft Polymorphed type; used by IsUnitType
+#define WC3_UNIT_TYPE_TOWNHALL 18 // handle value; UNIT_TYPE_TOWNHALL; the player AI's towns are these units
 #define WC3_UNIT_STATE_LIFE 0 // handle value; UNIT_STATE_LIFE
 #define WC3_UNIT_STATE_MAX_LIFE 1 // handle value; UNIT_STATE_MAX_LIFE
 #define WC3_UNIT_STATE_MANA 2 // handle value; UNIT_STATE_MANA
@@ -2135,6 +2137,7 @@ typedef struct {
     int32_t pending_use_slot;
     edict_t *soul_target; /* pending AIso target or target bound to filled Asou item */
     uint32_t soul_target_spawn_time;
+    uint32_t phoenix_fire_next_ms[MAX_ITEM_ABILITIES]; /* Apxf next shot of each abilList entry, by position; ms */
 } item_t;
 
 /* Destructable-owned pathing, health, animation and authored object metadata. */
@@ -2519,7 +2522,8 @@ struct edict_s {
     float velocity;
     unitState_t *unit_state; /* unit-owned combat, progression, skills, statuses and cooldowns */
     uint32_t unit_flags; /* independent entity gameplay switches; unitFlags_t */
-    uint32_t script_unit_types; /* UnitAddType/UnitRemoveType bitmask; bit N = UNIT_TYPE N */
+    uint32_t script_unit_types; /* UnitAddType bitmask; bit N = UNIT_TYPE N */
+    uint32_t script_unit_types_removed; /* UnitRemoveType bitmask: classification words taken from this unit */
     uint32_t unit_color;   // WC3_UNIT_COLOR_OVERRIDE_FLAG | playercolor; zero uses owner color
     int32_t user_data;     /* SetUnitUserData script scratch; no gameplay consumer reads it yet */
     bool reposition_pending; /* a script moved it; re-check pathing after the script ends */
@@ -2690,6 +2694,7 @@ struct gevent_s {
     uint32_t state;
     uint32_t limitop;
     float limitval;
+    float limit_seen; /* player-state events: the state as the last frame's check saw it (G_CheckPlayerStateEvents) */
     cstring_t variable;
     bool inuse;
     uint32_t handle_generation;
@@ -2720,6 +2725,7 @@ typedef struct {
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
     uint64_t game_state_event_mask[MAX_EVENTS / 64]; /* derived slots for game-state-limit subscriptions */
     uint64_t variable_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterVariableEvent subscriptions */
+    uint64_t player_state_event_mask[MAX_EVENTS / 64]; /* derived slots for TriggerRegisterPlayerStateEvent */
 } levelEvents_t;
 enum {
     WC3_FOG_STATE_MASKED = 1,  /* JASS FOG_OF_WAR_MASKED: unexplored */
@@ -3748,6 +3754,7 @@ uint32_t S_AncientAttackMask(edict_t const *);
 uint32_t S_AncientRetaliationAttackMask(edict_t const *);
 bool S_AncientIsMorphing(edict_t const *);
 bool G_UnitIsStructure(edict_t const *);
+bool G_UnitHasClassification(edict_t const *, uint32_t type); /* UNIT_TYPE_* word, after UnitAdd/RemoveType */
 TARGTYPE G_UnitTargetType(edict_t const *);
 bool G_UnitHasBuildMenu(edict_t const *);
 void S_ReleaseEntangledMineForTree(edict_t *);
@@ -4249,6 +4256,8 @@ void G_PlayerChat(edict_t *ent, cstring_t text);
 bool G_EventSubjectIsCurrent(event_t *);
 void G_UnitPositionChanged(edict_t *, vec2_t const *);
 void G_JassVariableChanged(cstring_t, float, float);
+float G_PlayerStateValue(uint32_t player, uint32_t state);
+void G_CheckPlayerStateEvents(void);
 bool G_LimitMatches(uint32_t, float, float);
 quest_t *G_MakeQuest(void);
 bool G_RegionContains(region_t const *, vec2_t const *);
