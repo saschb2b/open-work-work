@@ -96,3 +96,9 @@ T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-R
 // The start location's icon, not retail's.
 [WorldEditArt]
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-R.blp
+
+// The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
+[MinimapGeneration]
+MedianRadius=0
+BlurRadius=0
+NoisePercent=0

@@ -4,6 +4,7 @@
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
 #include "ed_unit.h"
+#include "ed_minimap.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -107,16 +108,7 @@ bool Ed_Open(cstring_t path) {
 
 /* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
 static bool Ed_Unchanged(void) {
-    FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
-        uint8_t *out;
-        uint32_t size;
-        char err[160];
-        if (!file->data) continue;
-        if (!W3Map_EncodeFile(file, &out, &size, err, sizeof(err))) return false;
-        bool const same = size == ARRAY_COUNT(file->bytes) && !memcmp(out, file->bytes, size);
-        free(out);
-        if (!same) return false;
-    }
+    FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) if (W3Map_Changed(file)) return false;
     return true;
 }
 
@@ -154,6 +146,7 @@ static bool Ed_Write(cstring_t disk) {
     if (ed.doc.unnamed)
         return Ed_Fail(S_ERROR_CANTSAVE, ed.doc.path, "it holds %u files no name reaches; saving the changes would "
                        "lose them", ed.doc.unnamed), false;
+    Ed_Minimap(); /* the changed map's war3mapMap.blp and war3map.mmp, as World Editor saves them */
     if (!W3Map_Save(&ed.doc.map, disk, err, sizeof(err))) return Ed_Fail(S_ERROR_CANTSAVE, disk, "%s", err), false;
     return Ed_Rebase(disk);
 }

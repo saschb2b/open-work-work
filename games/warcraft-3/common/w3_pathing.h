@@ -94,6 +94,9 @@ bool W3_LoadPathTables(w3PathTables_t *t);
 void W3_FreePathTables(w3PathTables_t *t);
 /* A table's rows through t's reader, malloc'ed into *rows; 0, logged, when the data lacks the file or it has none. */
 uint32_t W3_ReadTable(w3PathTables_t const *t, w3TableDef_t const *def, void **rows);
+/* A pathing texture by the name a table gives, read once through t's reader; NULL (logged once) when it is missing
+ * or not a TGA the game reads. The minimap sizes its marks by it (w3_minimap.c). */
+w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name);
 /* The pathing texture Doodads.slk or DestructableData.slk names for an object, read once; NULL when it has none. */
 w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id);
 /* A pathing texture by the name a table gives (UnitData.slk's pathTex), read once; NULL for "_", "none" or none. */

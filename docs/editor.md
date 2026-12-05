@@ -148,7 +148,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
-| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary. To come: the minimap. Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
+| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary; the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) rebuilt when a changed map is saved ([minimap](#minimap)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI` | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
 | M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`; the Unit palette ([units and items](#units-and-items): the map's players and the neutrals, races and Melee or Campaign from `UnitData.slk`, `UnitUI.slk`, `UnitBalance.slk` and the profile files, items by level and class from `ItemData.slk`, the start location) and placing them with World Editor's defaults, one undoable edit each, a start location one per player with its `war3map.w3i` start, checked against every retail map by `maptool -units`. To come: owner, and editing facing, scale and variation; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game (units' and buildings' footprints are the game's: World Editor stamps none into `war3map.wpm`) |
 | M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
@@ -378,6 +378,11 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
 | `games/warcraft-3/common/w3_mapfiles.h` | `W3_InTileset`: a tile or cliff type id of a tileset, as Modify Tileset and `maptool -tileset` make a tileset's own lists |
 | `games/warcraft-3/common/w3_shadow.c`, `w3_shadow.h` | [Shadows](#shadows): `war3map.shd`'s cells from the terrain, the cliff models and the shadow doodads, the sun and the tables (`W3_LoadShadowTables`); `W3_ReadMesh`, an MDX's triangles without the renderer; the editor and `maptool -shadows` bake them |
 | `games/warcraft-3/editor/ed_path.c` | Which `wpm` cells an edit rebuilds and which `shd` cells it bakes, and the cells before and after it for undo and redo |
+| `games/warcraft-3/common/w3_minimap.c`, `w3_minimap.h` | [Minimap](#minimap): `war3mapMap.blp`'s picture (`W3_BuildMinimap`) and `war3map.mmp`'s icons (`W3_BuildMinimapIcons`) from the terrain, the placements and the tables (`W3_LoadMinimapTables`, `W3_MinimapFor`); the editor and `maptool -minimap` build them |
+| `games/warcraft-3/common/w3_blp.c`, `w3_blp.h` | `W3_ReadBLP` (BLP1 JPEG through `stb_image`, or paletted) and `W3_WriteBLPJpeg`, a baseline JPEG encoder writing the BLP1 World Editor writes |
+| `games/warcraft-3/editor/ed_minimap.c`, `ed_minimap.h` | `Ed_Minimap`: on save, the changed map's picture and icons built again in the document; `Ed_FreeMinimap` |
+| `games/warcraft-3/common/w3_mapdoc.c` | `W3Map_Changed`: a decoded file no longer encodes to the bytes it was read as (save's unchanged check and the minimap's) |
+| `tools/maptool_minimap.inc` | `maptool -minimap`: the rebuilt picture against the map's per band, the icons record by record; `-save` writes the picture or the map with both rebuilt |
 
 - **The data.** `[HeightBrushes]`, `[BrushShapes]`, `[BrushSizes00]` (the circle's) and `[BrushSizes01]` (the
   square's) in `UI\WorldEditData.txt` (`War3.mpq`; `War3x.mpq`'s replaces it whole), rows `0=` up to the first
@@ -499,9 +504,10 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   Before, the editor drew no blight at all. The blight texture is the tileset's, as the renderer loads it for any map.
 - **The pathing.** A stroke rebuilds the `war3map.wpm` cells its vertices decide, as [below](#pathing).
 - **The shadows.** A stroke bakes the `war3map.shd` cells its vertices can shade, as [below](#shadows).
-- **Not yet.** The minimap (`war3mapMap.blp`, `war3map.mmp`) is saved as it was read, so a map whose terrain changed
-  keeps its old minimap. The brushes' measurements against World
-  Editor 1.29.2 (the TODOs above and in [Modify Tileset](#modify-tileset)) are the next parts.
+- **The minimap.** Saving a map a stroke changed draws its `war3mapMap.blp` and `war3map.mmp` again, as
+  [below](#minimap).
+- **Not yet.** The brushes' measurements against World Editor 1.29.2 (the TODOs above and in
+  [Modify Tileset](#modify-tileset)) are the next parts.
 - **Checks.** `editor.terrain_palette_follows_the_edition`, `editor.height_brushes_shape_the_vertices`,
   `editor.a_terrain_stroke_is_one_edit_with_what_stands_on_it`, `editor.paints_terrain_by_mouse_from_the_palette`,
   `editor.apply_texture_shows_the_maps_tiles`, `editor.texture_brushes_paint_tiles_and_blight`,
@@ -785,6 +791,94 @@ give each edition its own sun in `UI\MiscData.txt` ((0.4, 0.2, -0.5) and (-0.2, 
 column (`XTst` and `XFix` cast, `XFix` at `defScale` 1.3 in Reign of Chaos and 1.4 in The Frozen Throne) and
 `CliffTypes.slk` the folders `TCliff` and `TRamp`; `tools/wc3fixturegen.py pathtex` generates the models (`XTst`'s
 variation 0 `Wall0.mdx`, `XFix`'s `Post.mdx`, the cliff's four `TCliff` tiles) into the editor's `War3.mpq`.
+
+### Minimap
+
+A map's preview is `war3mapMap.blp` (the picture) and `war3map.mmp` (the icons drawn over it: Custom Game, the LAN
+screens, the map browser and the loading screen show both). Saving a map whose terrain, margins or placements changed
+draws both again as World Editor 1.29.2 draws them. The rules were read off the maps of the 1.29.2 install;
+`maptool -minimap` rebuilds a whole map with them and measures the result against the map's own. The builder is
+`games/warcraft-3/common/w3_minimap.c`, GL-free, shared by the editor and `maptool`; `w3_blp.c` writes the file.
+World Editor.exe was never run: everything below comes from the maps and the game's tables.
+
+- **When.** `Ed_Write` calls `Ed_Minimap` before `W3Map_Save`. It rebuilds both files when `war3map.w3e`,
+  `war3map.w3i`, `war3map.doo` or `war3mapUnits.doo` no longer encodes to the bytes it was read as (`W3Map_Changed`).
+  A map opened and saved, or one whose edits were all undone, keeps both byte for byte. The log names the reason and
+  the files stay as read when: `war3map.w3i` is kept raw (its margins are unknown), the map lacks either file,
+  `war3map.mmp` or a placement file is kept raw, or the game data lacks a table. **TODO:** World Editor writes both
+  files into every map; a map without them does not get them yet.
+- **The file.** BLP1, JPEG compression, 256 by 256 (`W3_MINIMAP_SIZE`), one mipmap, alpha bits 0. The shared JPEG
+  header at byte 156 is the `uint32` 572 and then a tables-only JPEG stream: IJG quality 40 (`W3_MINIMAP_QUALITY`,
+  the tables of every 1.29.2 minimap), the standard Huffman tables, an EOI the 572 leaves out, zeros to 1180. The
+  frame starts at 1180 with SOF0: four components, blue, green, red, alpha, ids 0 to 3, every one on table 0 and not
+  subsampled. Picture type 5 when every pixel is opaque, 3 when the picture has transparent margins.
+  `STBI_WARCRAFT3_BLP_JPEG_RGBA_BANDS` makes `stb_image` read the four bands back without a colour transform.
+- **The frame.** The picture shows the playable area: `war3map.w3e`'s vertices less `war3map.w3i`'s margins (left,
+  right, bottom, top). The longer side spans the 256 pixels. Along the shorter side `count = floor(side * 256 /
+  longer)` pixels are drawn after `pad = (256 - count) / 2` (integer) transparent ones, and a tile is `k = (256 - 2 *
+  pad) / side` pixels. Pixel (x, y) shows the terrain at vertex `x0 + (x + 0.5 - pad) / k`, `y1 - (y + 0.5 - pad) /
+  k`. Every alpha mask of the 187 maps below the install's `Maps` folder matches this rule.
+- **A pixel's colour**, in this order:
+  - the ground tile of the vertex south-west of the point: the average colour of its texture's base cells, the left
+    square of an extended texture (`TerrainArt\Terrain.slk` `dir` and `file`);
+  - a cliff where the cell's four corners lie on different layers: the upper-left quarter of the cliff texture of the
+    highest corner's cliff type (`TerrainArt\CliffTypes.slk` `texDir` and `texFile`), the tileset archive's own
+    (`L.mpq\...`) before the base one;
+  - water over the vertex: `TerrainArt\Water.slk`'s row `<tileset>Sha`, `mmRed`, `mmGreen`, `mmBlue` laid over at
+    `mmAlpha`, once, and a second time where the water is deeper than `W3_PATH_DEEP` (52);
+  - a doodad or destructable whose `Doodads.slk` or `DestructableData.slk` row has `showInMM` and `useMMColor`: its
+    `MMRed`, `MMGreen`, `MMBlue` over its pathing texture's footprint (the texture's pixels / 4 tiles a side).
+  - Then `UI\WorldEditData.txt` `[MinimapGeneration]`: a median filter of `MedianRadius` (2 in 1.29.2), noise of
+    `NoisePercent` (10) and a Gaussian blur of `BlurRadius` (0.5), each inside the drawn rectangle.
+- **The icons** (`war3map.mmp`): type 0 for a gold mine (its `Units\UnitAbilities.slk` `abilList` holds `Agld`), 1
+  for a neutral building (`Units\UnitUI.slk` `nbmmIcon`), 2 for a start location (`sloc`). Gold mines and neutral
+  buildings come first in `war3mapUnits.doo`'s order, then the start locations in theirs. The position is the unit's
+  pixel in the frame above, x rounded down and y up. The colour is stored blue, green, red, alpha: a start location's
+  is its player's `ReplaceableTextures\TeamColor\TeamColorNN.blp`, the others are white.
+- **How close.** `maptool -minimap` over the 187 maps below the 1.29.2 install's `Maps` folder, with `War3x.mpq`'s
+  tables over `War3.mpq`'s. *Picture* is the average difference per colour band over the drawn pixels, *within 16*
+  the share of bands no more than 16 apart; *icons* counts records equal in type, position and colour. No pixel is
+  drawn by one picture and transparent in the other on any map.
+
+  | Maps | Number | Picture | Within 16 | Icons | Maps with every icon |
+  |---|---:|---:|---:|---:|---:|
+  | Reign of Chaos melee | 43 | 8.74 | 85.6% | 1,040 of 1,065 | 18 |
+  | Reign of Chaos scenario | 2 | 24.41 | 49.5% | 4 of 20 | 1 |
+  | The Frozen Throne melee | 130 | 9.72 | 83.4% | 3,200 of 3,285 | 57 |
+  | The Frozen Throne scenario | 10 | 12.43 | 77.1% | 62 of 174 | 0 |
+  | The Frozen Throne community | 2 | 7.30 | 89.8% | 28 of 28 | 2 |
+  | All | 187 | 9.72 | | 4,334 of 4,572 | 78 |
+
+  Best `(4)Borderlands` (4.07), `(4)LostTemple` 12.58 with 20 of 21 icons, `(2)EchoIsles` 6.72 with every icon;
+  worst `(1)TheDeathSheep` (40.96) and `(8)AzerothGrandPrix` (35.75).
+- **TODO**, the gaps the maps show, none settled:
+  - the icons that differ on the melee maps are start locations whose colour the map carries from an older editor:
+    purple 191, 0, 255, green 0, 255, 0 and pink 230, 53, 170 are in no `TeamColor` texture or data file, and the
+    older maps' yellow is 255, 252, 1 against the texture's 255, 252, 0;
+  - a map's own object data (`war3map.w3u`, `w3d`, `w3b`) is not read, so a custom neutral building, gold mine or
+    recoloured doodad shows as the tables say: the scenario maps' icons (`(6)BlizzardTD`, the tower defences) differ
+    for it;
+  - the noise's generator and seed are not World Editor's (`W3_MM_SEED`), so the noise differs pixel by pixel;
+  - blight is not drawn in its own colour; `showInMM` without `useMMColor` draws nothing;
+  - no retail map places an icon outside its playable area, so the clamp to 0..255 is not checked;
+  - `TeamColor12` to `23` are optional: an install without them gives those players black.
+
+```bash
+build/bin/maptool -minimap "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq                 # how close
+build/bin/maptool -minimap "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -save lt.blp -v  # keep it, icons
+build/bin/maptool -minimap "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -save lt.w3m     # the map with both
+```
+
+Checks: `editor.minimap_draws_ground_cliffs_water_and_marks`, `editor.minimap_frames_a_long_map_and_orders_its_icons`,
+`editor.minimap_writes_world_editors_blp`, `editor.a_changed_map_is_saved_with_a_rebuilt_minimap` and
+`editor.an_unchanged_map_keeps_its_minimap` in `make test-commands` (`games/warcraft-3/tests/test_editor_minimap.c`)
+on `Maps\Editor\Pathing.w3m` and `.w3x`. Their `war3mapMap.blp` is 4 by 4 of one colour, which no rebuild writes.
+The fixtures give each edition its own colours: `[MinimapGeneration]` turns the filters off so a test reads the
+colours themselves; `tools/wc3fixturegen.py pathtex` makes ground textures whose base cells differ from their right
+half (`Lords_Grass-X`, The Frozen Throne's `Terrain.slk` grass, its own colour), cliff textures whose upper-left
+quarter differs and the team colours; `Water.slk` has its own `mmAlpha` and colour per edition, `Doodads.slk` shows
+`XTst` in its own colour, `UnitUI.slk` gives `nmrl` a neutral building's icon (retail gives it none) and
+`UnitAbilities.slk` gives `ngol` `Avul,Agld`.
 
 ## M3: placement (begun)
 

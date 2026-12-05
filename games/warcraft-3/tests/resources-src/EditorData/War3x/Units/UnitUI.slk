@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X6;Y13;D0
+B;X7;Y17;D0
 C;Y1;X1;K"unitID"
 C;Y1;X2;K"campaign"
 C;Y1;X3;K"special"
@@ -78,4 +78,16 @@ C;Y13;X3;K0
 C;Y13;X4;K1
 C;Y13;X5;K0
 C;Y13;X6;K"-"
+C;Y1;X7;K"nbmmIcon"
+C;Y14;X1;K"ngol"
+C;Y14;X4;K0
+C;Y14;X7;K0
+C;Y15;X1;K"nmrl"
+C;Y15;X4;K0
+C;Y15;X7;K1
+C;Y16;X1;K"hfoo"
+C;Y16;X4;K0
+C;Y16;X7;K0
+C;Y17;X1;K"nfod"
+C;Y17;X4;K0
 E
