@@ -36,9 +36,10 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BINARY = ROOT / "build" / "bin" / "openwarcraft3"
-MAPTOOL = ROOT / "build" / "bin" / "maptool"
-MPQTOOL = ROOT / "build" / "bin" / "mpqtool"
+EXE = ".exe" if os.name == "nt" else ""  # the MSYS2 build names its programs openwarcraft3.exe and so on
+BINARY = ROOT / "build" / "bin" / f"openwarcraft3{EXE}"
+MAPTOOL = ROOT / "build" / "bin" / f"maptool{EXE}"
+MPQTOOL = ROOT / "build" / "bin" / f"mpqtool{EXE}"
 MAP_ARCHIVES = ("War3.mpq", "War3x.mpq", "War3Local.mpq", "War3xLocal.mpq")
 SHOTS = ROOT / "build" / "shots"
 COMPLAINT = re.compile(r"(error|warning:|\bFAIL\b|\*\*\*|new finding|fixed; run|undefined reference|No rule)", re.I)
@@ -125,7 +126,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     started = time.time()
     # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
     root = str(Path(home).resolve()) if home else ""
-    env = {**os.environ, "XDG_DATA_HOME": root, "APPDATA": root} if home else None
+    env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
     proc = subprocess.run(cmd, cwd=out_dir, capture_output=True, text=True, timeout=600, env=env)
     log = (proc.stdout + proc.stderr).splitlines()
     (out_dir / "log.txt").write_text("\n".join(log) + "\n")
