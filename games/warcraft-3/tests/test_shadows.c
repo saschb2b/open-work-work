@@ -1,9 +1,9 @@
 /*
  * test_shadows.c - war3map.shd as World Editor 1.29.2 bakes it (games/warcraft-3/common/w3_shadow.c,
- * docs/editor.md#shadows), on a terrain built here: 9 by 9 vertices, 8 by 8 tiles, 32 by 32 cells, its south-west corner
- * at the world's origin, flat ground at height zero on layer 2. The sun is TS_LIGHT, not the stock (0.3, 0.3, -0.25),
- * and the models are the test's own: a box doodad TS_BOX wide and TS_BOX_TOP high that its table scale TS_SCALE doubles,
- * and a cliff model that is its tile's quad a layer up, so no rule can pass on a retail constant.
+ * docs/editor.md#shadows), on a terrain built here: 9 by 9 vertices, 8 by 8 tiles, 32 by 32 cells, its south-west
+ * corner at the world's origin, flat ground at height zero on layer 2. The sun is ts_light, not the stock (0.3, 0.3,
+ * -0.25), and the models are the test's own: a box doodad TS_BOX wide and TS_BOX_TOP high that its table scale
+ * TS_SCALE doubles, and a cliff model that is its tile's quad a layer up, so no rule can pass on a retail constant.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -128,8 +128,9 @@ static size_t TS_Mdx(uint8_t *out) {
         TS_TAG('N', 'R', 'M', 'S'), TS_PUT(3), memset(p, 0, sizeof(verts)), p += sizeof(verts);
         TS_TAG('P', 'T', 'Y', 'P'), TS_PUT(1), TS_PUT(g ? 5 : 4), TS_TAG('P', 'C', 'N', 'T'), TS_PUT(1), TS_PUT(3);
         TS_TAG('P', 'V', 'T', 'X'), TS_PUT(3), memcpy(p, corners, sizeof(corners)), p += sizeof(corners);
-        TS_TAG('G', 'N', 'D', 'X'), TS_PUT(3), memset(p, 0, 3), p += 3, TS_TAG('M', 'T', 'G', 'C'), TS_PUT(1), TS_PUT(1);
-        TS_TAG('M', 'A', 'T', 'S'), TS_PUT(1), TS_PUT(0), memset(p, 0, 40), p += 40, TS_PUT(1), memset(p, 0, 28), p += 28;
+        TS_TAG('G', 'N', 'D', 'X'), TS_PUT(3), memset(p, 0, 3), p += 3;
+        TS_TAG('M', 'T', 'G', 'C'), TS_PUT(1), TS_PUT(1), TS_TAG('M', 'A', 'T', 'S'), TS_PUT(1), TS_PUT(0);
+        memset(p, 0, 40), p += 40, TS_PUT(1), memset(p, 0, 28), p += 28; /* material to extent, one more extent */
         TS_TAG('U', 'V', 'A', 'S'), TS_PUT(1), TS_TAG('U', 'V', 'B', 'S'), TS_PUT(3), memset(p, 0, 24), p += 24;
         memcpy(start, &(uint32_t){ (uint32_t)(p - start) }, 4);
     }
@@ -254,7 +255,7 @@ TEST(shadows, an_edit_changes_only_the_cells_it_names) {
     memcpy(full, ts.cells, sizeof(full));
     TS_BakeAll();
     T_ASSERT(!memcmp(full, ts.cells, sizeof(full)));
-    T_ASSERT(TS_Cell(8, 8) == 0 && TS_Cell(20, 4) == W3_SHADOW_DARK); /* lit where it stood, dark beside where it stands */
+    T_ASSERT(TS_Cell(8, 8) == 0 && TS_Cell(20, 4) == W3_SHADOW_DARK); /* lit where it stood, dark where it stands */
 }
 
 /* The sun must shine down onto a map of at least one tile; otherwise nothing is baked. The cells are one per pathing

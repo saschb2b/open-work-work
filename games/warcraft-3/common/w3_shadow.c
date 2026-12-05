@@ -154,12 +154,15 @@ w3Mesh_t *W3_ReadMesh(uint8_t const *mem, size_t size) {
 
 /* ---- the heights ---- */
 
-static vec2_t W3S_Slope(w3Shadows_t const *in) { return (vec2_t){ in->light.x / -in->light.z, in->light.y / -in->light.z }; }
+static vec2_t W3S_Slope(w3Shadows_t const *in) {
+    return (vec2_t){ in->light.x / -in->light.z, in->light.y / -in->light.z };
+}
 
 /* The ground's height without its layer at (x, y) world units from the map's corner, between the vertices, as the
  * renderer lays a cliff model's vertices on it (GetAccurateHeightAtPoint). */
 static float W3S_Raw(w3eFile_t const *w3e, float x, float y) {
-    float const fx = MAX(0, MIN(x / TILE_SIZE, w3e->width - 1.001f)), fy = MAX(0, MIN(y / TILE_SIZE, w3e->height - 1.001f));
+    float const fx = MAX(0, MIN(x / TILE_SIZE, w3e->width - 1.001f));
+    float const fy = MAX(0, MIN(y / TILE_SIZE, w3e->height - 1.001f));
     uint32_t const ix = (uint32_t)fx, iy = (uint32_t)fy;
     float const u = fx - ix, v = fy - iy;
     float z[4];
@@ -221,7 +224,8 @@ static void W3S_CliffTile(w3Shadows_t const *in, w3sHeights_t *hs, uint32_t x, u
     FOR_LOOP(i, 4) c[i] = W3_TerrainVertex(w3e, x + !(i & 1), y + !(i >> 1));
     FOR_LOOP(i, 4) ramps += c[i].ramp, base = MIN(base, c[i].level), cliff |= c[i].level != c[0].level;
     if (!cliff || ramps == 4) return;
-    FOR_LOOP(i, 4) ramp |= ramps == 2 && c[i].ramp && c[next[i]].ramp && abs((int)c[i].level - (int)c[next[i]].level) == 1;
+    FOR_LOOP(i, 4)
+        ramp |= ramps == 2 && c[i].ramp && c[next[i]].ramp && abs((int)c[i].level - (int)c[next[i]].level) == 1;
     char cfg[5] = { 0 };
     FOR_LOOP(i, 4) {
         uint32_t const d = MIN(c[order[i]].level - base, 2u);
@@ -257,15 +261,18 @@ static bool W3S_Heights(w3Shadows_t const *in, w3CellRect_t window, w3sHeights_t
     *hs = (w3sHeights_t){ x0, y0, MIN(window.x + window.w, mw) - x0, MIN(window.y + window.h, mh) - y0, mw, mh };
     if (hs->w <= 0 || hs->h <= 0 || !(hs->z = malloc((size_t)hs->w * hs->h * sizeof(float)))) return false;
     FOR_LOOP(i, (uint32_t)(hs->w * hs->h)) hs->z[i] = -FLT_MAX;
-    int32_t const tx0 = MAX(0, x0 / W3_PATH_SCALE - W3S_CLIFF_REACH), ty0 = MAX(0, y0 / W3_PATH_SCALE - W3S_CLIFF_REACH);
+    int32_t const tx0 = MAX(0, x0 / W3_PATH_SCALE - W3S_CLIFF_REACH);
+    int32_t const ty0 = MAX(0, y0 / W3_PATH_SCALE - W3S_CLIFF_REACH);
     int32_t const tx1 = MIN((int32_t)w3e->width - 1, (x0 + hs->w - 1) / W3_PATH_SCALE + W3S_CLIFF_REACH + 1);
     int32_t const ty1 = MIN((int32_t)w3e->height - 1, (y0 + hs->h - 1) / W3_PATH_SCALE + W3S_CLIFF_REACH + 1);
-    for (int32_t y = ty0; y < ty1; y++) for (int32_t x = tx0; x < tx1; x++) W3S_CliffTile(in, hs, (uint32_t)x, (uint32_t)y);
+    for (int32_t y = ty0; y < ty1; y++) for (int32_t x = tx0; x < tx1; x++)
+        W3S_CliffTile(in, hs, (uint32_t)x, (uint32_t)y);
     hs->lo = FLT_MAX, hs->hi = -FLT_MAX;
     FOR_LOOP(j, (uint32_t)hs->h) FOR_LOOP(i, (uint32_t)hs->w) {
         float *z = &hs->z[(size_t)j * hs->w + i];
         uint32_t const cx = x0 + i, cy = y0 + j, tx = cx / W3_PATH_SCALE, ty = cy / W3_PATH_SCALE;
-        float const u = ((cx % W3_PATH_SCALE) + 0.5f) / W3_PATH_SCALE, v = ((cy % W3_PATH_SCALE) + 0.5f) / W3_PATH_SCALE;
+        float const u = ((cx % W3_PATH_SCALE) + 0.5f) / W3_PATH_SCALE;
+        float const v = ((cy % W3_PATH_SCALE) + 0.5f) / W3_PATH_SCALE;
         float g[4];
         if (*z == -FLT_MAX) {
             FOR_LOOP(c, 4) {
@@ -292,7 +299,8 @@ static bool W3S_HeightAt(w3sHeights_t const *hs, float x, float y, float *z) {
 
 /* Whether the ray from a cell's height towards the sun passes under the heights it crosses. */
 static bool W3S_Shaded(w3sHeights_t const *hs, vec2_t k, int32_t cx, int32_t cy) {
-    float const h0 = hs->z[(size_t)(cy - hs->y) * hs->w + cx - hs->x], dt = W3_SHADOW_STEP / sqrtf(k.x * k.x + k.y * k.y);
+    float const h0 = hs->z[(size_t)(cy - hs->y) * hs->w + cx - hs->x];
+    float const dt = W3_SHADOW_STEP / sqrtf(k.x * k.x + k.y * k.y);
     for (float t = dt; h0 + t < hs->hi; t += dt) {
         float z;
         if (!W3S_HeightAt(hs, cx + 0.5f - t * k.x / W3_PATH_CELL, cy + 0.5f - t * k.y / W3_PATH_CELL, &z)) return false;
@@ -330,7 +338,8 @@ static void W3S_CastTriangle(w3sHeights_t const *hs, vec2_t k, vec3_t const t[3]
     int32_t const y0 = MAX(r.y, (int32_t)floorf(qy0 - MAX(top * k.y, hs->lo * k.y) / s - 0.5f));
     int32_t const y1 = MIN(r.y + r.h - 1, (int32_t)ceilf(qy1 - MIN(top * k.y, hs->lo * k.y) / s));
     for (int32_t y = y0; y <= y1; y++) for (int32_t x = x0; x <= x1; x++) {
-        float const h = hs->z[(size_t)(y - hs->y) * hs->w + x - hs->x], px = x + 0.5f + h * k.x / s, py = y + 0.5f + h * k.y / s;
+        float const h = hs->z[(size_t)(y - hs->y) * hs->w + x - hs->x];
+        float const px = x + 0.5f + h * k.x / s, py = y + 0.5f + h * k.y / s;
         float const a = ((q[1].y - q[2].y) * (px - q[2].x) + (q[2].x - q[1].x) * (py - q[2].y)) / den;
         float const b = ((q[2].y - q[0].y) * (px - q[2].x) + (q[0].x - q[2].x) * (py - q[2].y)) / den;
         if (a >= 0 && b >= 0 && a + b <= 1 && a * t[0].z + b * t[1].z + (1 - a - b) * t[2].z > h)
@@ -354,7 +363,8 @@ bool W3_CasterCells(w3Shadows_t const *in, dooDoodad_t const *doodad, w3CellRect
         x0 = MIN(x0, p.x), y0 = MIN(y0, p.y), x1 = MAX(x1, p.x), y1 = MAX(y1, p.y);
     }
     int32_t const cx = (int32_t)floorf(x0 / W3_PATH_CELL), cy = (int32_t)floorf(y0 / W3_PATH_CELL);
-    *out = (w3CellRect_t){ cx, cy, (int32_t)ceilf(x1 / W3_PATH_CELL) - cx + 1, (int32_t)ceilf(y1 / W3_PATH_CELL) - cy + 1 };
+    int32_t const ex = (int32_t)ceilf(x1 / W3_PATH_CELL), ey = (int32_t)ceilf(y1 / W3_PATH_CELL);
+    *out = (w3CellRect_t){ cx, cy, ex - cx + 1, ey - cy + 1 };
     return true;
 }
 
@@ -398,21 +408,23 @@ bool W3_BuildShadows(w3Shadows_t const *in, uint8_t *cells, w3CellRect_t r) {
     w3sHeights_t hs;
     int32_t reach[2];
     vec2_t const k = W3S_Slope(in);
-    if (!(in->light.z < 0) || in->w3e->width < 2 || in->w3e->height < 2) {
-        fprintf(stderr, "W3_BuildShadows: the sun (%g, %g, %g) is not above the map or war3map.w3e is %ux%u vertices: no "
-                "shadows rebuilt\n", in->light.x, in->light.y, in->light.z, in->w3e->width, in->w3e->height);
+    uint32_t const w = in->w3e->width, h = in->w3e->height;
+    if (!(in->light.z < 0) || w < 2 || h < 2) {
+        cstring_t const why = in->light.z < 0 ? "the map has no tile" : "the sun is not above the map";
+        fprintf(stderr, "W3_BuildShadows: %s (%ux%u vertices, sun z %g): no shadows rebuilt\n", why, w, h, in->light.z);
         return false;
     }
     /* The rays from r towards the sun cross the heights up to the reach against k. */
     W3S_Reach(in, k, reach);
-    w3CellRect_t const window = { r.x - (k.x > 0 ? reach[0] : 0), r.y - (k.y > 0 ? reach[1] : 0), r.w + reach[0],
-                                  r.h + reach[1] };
-    int32_t const mw = (int32_t)(in->w3e->width - 1) * W3_PATH_SCALE, mh = (int32_t)(in->w3e->height - 1) * W3_PATH_SCALE;
+    w3CellRect_t const window = { r.x - (k.x > 0 ? reach[0] : 0), r.y - (k.y > 0 ? reach[1] : 0),
+                                  r.w + reach[0], r.h + reach[1] };
+    int32_t const mw = (int32_t)(in->w3e->width - 1) * W3_PATH_SCALE;
+    int32_t const mh = (int32_t)(in->w3e->height - 1) * W3_PATH_SCALE;
     int32_t const x1 = MIN(r.x + r.w, mw), y1 = MIN(r.y + r.h, mh);
     r.x = MAX(r.x, 0), r.y = MAX(r.y, 0), r.w = x1 - r.x, r.h = y1 - r.y;
     if (r.w <= 0 || r.h <= 0) return true;
     if (!W3S_Heights(in, window, &hs)) {
-        fprintf(stderr, "W3_BuildShadows: out of memory for %dx%d cells' heights: no shadows rebuilt\n", window.w, window.h);
+        fprintf(stderr, "W3_BuildShadows: no memory for %dx%d cells' heights: none rebuilt\n", window.w, window.h);
         return false;
     }
     for (int32_t y = r.y; y < y1; y++) for (int32_t x = r.x; x < x1; x++)
@@ -475,14 +487,16 @@ bool W3_LoadShadowTables(w3ShadowTables_t *t) {
     FOR_LOOP(i, W3_ST_COUNT) {
         char *text = W3S_Text(t, w3s_tables[i].file);
         t->count[i] = text ? Stb_SlkLoadBuffer(text, w3s_tables[i].schema, &t->rows[i], w3s_tables[i].stride) : 0;
-        if (!t->count[i]) fprintf(stderr, "shadows: %s %s\n", w3s_tables[i].file, text ? "has no rows" : "is not in the game data");
+        cstring_t const why = text ? "has no rows" : "is not in the game data";
+        if (!t->count[i]) fprintf(stderr, "shadows: %s %s\n", w3s_tables[i].file, why);
         free(text);
         FS_SLKBuildIndex(&t->index[i], t->rows[i], t->count[i], w3s_tables[i].stride);
         all &= t->count[i] > 0;
     }
     char *misc = W3S_Text(t, W3S_MISC_DATA);
     stbIniCache_t ini = { 0 };
-    cstring_t const dir = misc && Stb_IniCacheLoadBuffer(&ini, misc) ? Stb_IniCacheFind(&ini, "Light", "Direction") : NULL;
+    bool const read = misc && Stb_IniCacheLoadBuffer(&ini, misc);
+    cstring_t const dir = read ? Stb_IniCacheFind(&ini, "Light", "Direction") : NULL;
     t->light = (vec3_t){ 0 };
     if (!dir || sscanf(dir, "%f,%f,%f", &t->light.x, &t->light.y, &t->light.z) != 3 || !(t->light.z < 0)) {
         fprintf(stderr, "shadows: %s %s\n", W3S_MISC_DATA, !misc ? "is not in the game data" : !dir ?
