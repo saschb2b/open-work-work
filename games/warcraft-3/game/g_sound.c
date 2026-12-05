@@ -293,7 +293,7 @@ void G_SetConstructionLoopSound(edict_t *building, bool active) {
     if (!active) return;
     profile = building->data.UnitProfile;
     alias = profile ? profile->buildingSoundLabel : NULL;
-    if (!alias || !alias[0] || !strcmp(alias, "_") || !strcasecmp(alias, "None")) return;
+    if (!W3_AssetPath(alias)) return;
     sound = G_SoundLabelIndex(alias);
     if (sound > 0 && sound < MAX_SOUNDS) building->s.sound = (uint16_t)sound;
 }
