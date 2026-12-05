@@ -5224,7 +5224,7 @@ TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
     test_glue_setup();
     mi.FS_GetFileList = test_menu_map_list_transport;
     mi.Cvar_Set = test_cvar_set;
-    snprintf(test_profile_name, sizeof(test_profile_name), "ref");
+    snprintf(test_player_name, sizeof(test_player_name), "ref");
     Cmd_ExecuteString("menu_game");
     test_glue_tick(667);
     test_glue_tick(1000);
@@ -5278,7 +5278,7 @@ TEST(menu_fdf, custom_game_slot_difficulty_and_handicap) {
         T_EQ(f[8], 70);
     }
     test_fs_expansion = false;
-    test_profile_name[0] = '\0';
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }
