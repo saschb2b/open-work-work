@@ -9,6 +9,26 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
   research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
   instead of hiding the second line behind the first button.
+- **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
+  Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
+  before no wave ever came. Saves from earlier versions don't load.
+- **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
+  the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
+  Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see
+  Undead and Night Elf bases. Saves from earlier versions don't load.
+- **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
+  could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
+  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
+- **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
+  type, owner, place and life, so a scripted run can select and order units by number
+  ([scripted play](docs/diagnostic-tools.md#scripted-play)).
+- **Custom maps' weapon edits apply.** A map that gives a unit an attack, takes it away or changes its damage, range,
+  cooldown or targets now gets that unit. Line Tower Wars 7's towers, built from the Farm, fire at the creeps, and its
+  creeps, whose attacks the map turns off, walk the maze instead of breaking it.
+- **The map editor edits the map's script and checks it before saving.** Module > Trigger Editor (F4) shows the
+  map's JASS with line numbers; Validate Map Triggers, Save and Test Map check it against your Warcraft III's
+  `common.j` and `Blizzard.j`, list each error at its line in World Editor's Script Errors dialog, and save nothing
+  until it compiles.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in

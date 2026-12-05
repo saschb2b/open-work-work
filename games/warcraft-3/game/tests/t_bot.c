@@ -32,9 +32,13 @@ TEST(wc3_bot, display_text_formats_only_authoritative_integer_templates) {
     T_STREQ(small, "1234567");
 }
 
+/* The fixture's UnitBalance has no classification column: a hall authors TownHall, which makes it an AI town. */
+static UnitBalance_t const bot_hall_balance = { .type = "TownHall" };
+
 static edict_t *make_bot_harvest_unit(uint32_t class_id, float x, float y, uint32_t player, UnitAbilities_t const *abilities) {
     edict_t *unit = alloc_test_unit(class_id, x, y);
     unit->s.player = player; unit->data.UnitAbilities = abilities;
+    if (abilities == &bot_hall_abilities || abilities == &bot_attack_hall_abilities) unit->data.UnitBalance = &bot_hall_balance;
     unit->health.value = unit->health.max_value = 1000; unit->stand = unit_stand;
     unit->unit_state->attack1.type = ATK_NORMAL;
     unit->unit_state->attack1.targetsAllowed = WC3_TARGET_FLAG_GROUND;
@@ -1690,6 +1694,47 @@ TEST(wc3_bot, enemy_base_discovery_requires_start_waits_then_returns_nearest_hos
     T_ASSERT(!G_BotWaitGetEnemyBase(caller));
     T_ASSERT(G_BotGetEnemyBase(caller) == far);
     (void)home;
+}
+
+/* Footmen Frenzy's bases are a barracks the map marks "mechanical,townhall" with no Return Resources ability, and
+ * its World Editor AI scripts attack GetEnemyBase. Towns were gold drop-offs, so the search found nothing and the
+ * computer players never attacked; a Necropolis (Return Lumber only) was missed the same way. */
+TEST(wc3_bot, enemy_base_is_a_town_hall_without_resource_return) {
+    static UnitAbilities_t const lumber_only = { .abilList = "Arlm" };
+    static UnitBalance_t const barracks_hall = { .type = "mechanical,townhall" };
+    static UnitBalance_t const plain = { .type = "mechanical" };
+    player_t *caller = &game.clients[2].ps;
+    edict_t *home, *barracks, *tower, *necropolis;
+
+    reset_entities();
+    InitUnitData();
+    home = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 0, 0, 2, NULL);
+    barracks = make_bot_harvest_unit(MAKEFOURCC('h','b','a','r'), 4000, 0, 1, NULL);
+    tower = make_bot_harvest_unit(MAKEFOURCC('h','w','t','w'), 1000, 0, 1, NULL);
+    necropolis = make_bot_harvest_unit(MAKEFOURCC('u','n','p','l'), 6000, 0, 3, &lumber_only);
+    home->data.UnitBalance = barracks->data.UnitBalance = &barracks_hall;
+    tower->data.UnitBalance = &plain;
+    necropolis->data.UnitBalance = &bot_hall_balance;
+    T_ASSERT(G_BotTown(caller, 0) == home);
+    T_NULL(G_BotTown(caller, 1));
+    level.time = 1000;
+    G_BotStartGetEnemyBase(caller);
+    level.time = 2000;
+    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
+    T_ASSERT(G_BotGetEnemyBase(caller) == barracks); /* the nearer tower is no town hall */
+
+    barracks->health.value = 0;
+    G_BotStartGetEnemyBase(caller);
+    level.time = 3000;
+    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
+    T_ASSERT(G_BotGetEnemyBase(caller) == necropolis);
+
+    /* UnitRemoveType takes a unit out of the towns. */
+    necropolis->script_unit_types_removed = 1u << WC3_UNIT_TYPE_TOWNHALL;
+    G_BotStartGetEnemyBase(caller);
+    level.time = 4000;
+    T_ASSERT(!G_BotWaitGetEnemyBase(caller));
+    T_NULL(G_BotGetEnemyBase(caller));
 }
 
 TEST(wc3_bot, get_enemy_expansion_returns_nearest_hostile_non_primary_town) {
