@@ -604,7 +604,27 @@ void G_ClearJassGroupRegistry(void) {
     G_ResetJassGroupDebug();
 }
 
+void G_FreeRegionAreas(region_t *region) {
+    if (region->areas) gi.MemFree(region->areas);
+    region->areas = NULL;
+    ARRAY_COUNT(region->areas) = 0;
+}
+
+/* RegionAddRect/RegionClearRect and the cell natives append an area. The list starts at REGION_AREA_CHUNK and doubles
+ * when a power-of-two count fills it; DotA adds more than the 16 rectangles regions were once limited to. */
+void G_RegionAddArea(region_t *region, box2_t const *box, bool clear) {
+    uint32_t n = ARRAY_COUNT(region->areas);
+    if (!n || (n >= REGION_AREA_CHUNK && !(n & (n - 1)))) {
+        regionArea_t *grown = gi.MemAlloc((long)(sizeof(*grown) * (n ? n * 2 : REGION_AREA_CHUNK)));
+        if (n) memcpy(grown, region->areas, sizeof(*grown) * n);
+        if (region->areas) gi.MemFree(region->areas);
+        region->areas = grown;
+    }
+    region->areas[ARRAY_COUNT(region->areas)++] = MAKE(regionArea_t, .box = *box, .clear = clear);
+}
+
 void G_ClearRegionRegistry(void) {
+    FOR_LOOP(i, level.num_regions) G_FreeRegionAreas(&level.regions[i]);
     memset(level.regions, 0, sizeof(level.regions));
     level.num_regions = 0;
 }
@@ -706,12 +726,10 @@ static void G_RetireSubjectEvents(edict_t const *ent) {
     }
 }
 
+/* The latest area covering the point decides: inside an added area, outside a cleared one. */
 bool G_RegionContains(region_t const *region, vec2_t const *point) {
-    FOR_LOOP(i, region->num_rects) {
-        if (Box2_containsPoint(region->rects+i, point)) {
-            return true;
-        }
-    }
+    for (uint32_t i = ARRAY_COUNT(region->areas); i-- > 0;)
+        if (Box2_containsPoint(&region->areas[i].box, point)) return !region->areas[i].clear;
     return false;
 }
 

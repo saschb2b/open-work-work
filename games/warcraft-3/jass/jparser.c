@@ -498,7 +498,7 @@ token_t *JASS_ParseTokens(wordExtractor_t *p) {
         while (*peek_token(p)) {
             grammarFunc_t func = eat_keyword(p, global_keywords);
             if (!func) {
-                PARSER_THROW("unknown keyword");
+                PARSER_THROW("unknown keyword '%s' at line %u", peek_token(p), parser_line(p));
             }
             /* An empty globals/endglobals block yields no declarations.
              * It is valid (retail AI scripts use it) and contributes no tokens. */

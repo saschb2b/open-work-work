@@ -107,3 +107,9 @@ Size02=999999,WESTRING_MAPSIZE_LEGENDARY
 [SoundEnvironment]
 L=Dungeon
 N=Default
+
+// The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
+[MinimapGeneration]
+MedianRadius=0
+BlurRadius=0
+NoisePercent=0
