@@ -3101,6 +3101,31 @@ TEST(renderer_model, filename_cache_hit_and_miss) {
     T_EQ(register_count, 1); T_EQ(release_count, 1);
 }
 
+/* Custom maps give dummy units the models ".mdl", " .mdl" and "none.mdl", which the server registers as ".mdx",
+ * " .mdx" and "none.mdx": the WC3 data's "no asset". Missing, each is one cached empty model, as a missing file is,
+ * but reported nowhere; a directory makes the name a real path again. A map that imports such a file still gets it. */
+TEST(renderer_model, no_asset_model_names_load_as_cached_empty_models) {
+    model_t *first, *second;
+
+    T_ASSERT(R_GameNamesNoAsset("none.mdx") && R_GameNamesNoAsset(".mdx") && R_GameNamesNoAsset(" .mdx"));
+    T_ASSERT(R_GameNamesNoAsset("_.mdx") && R_GameNamesNoAsset("NONE.MDX"));
+    T_ASSERT(!R_GameNamesNoAsset("Units\\none.mdx") && !R_GameNamesNoAsset("origin.mdx") && !R_GameNamesNoAsset(NULL));
+    reset_registry();
+    fail_load = true;
+    first = R_LoadRegisteredModel("none.mdx");
+    second = R_LoadRegisteredModel("none.mdx");
+    T_NOT_NULL(first);
+    T_ASSERT(first == second);
+    T_EQ(load_count, 1);
+    R_ReleaseRegisteredModel(first); R_ReleaseRegisteredModel(second);
+    reset_registry();
+    first = R_LoadRegisteredModel("none.mdx");
+    T_NOT_NULL(first);
+    T_EQ(load_count, 1);
+    T_STREQ(last_model_load, "none.mdx");
+    R_ReleaseRegisteredModel(first);
+}
+
 TEST(renderer_model, registration_keeps_touched_model_then_reclaims_it) {
     model_t *model;
     reset_registry();

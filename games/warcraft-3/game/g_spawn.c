@@ -430,7 +430,7 @@ static void SP_SpawnDestructable(edict_t *edict) {
     PATHSTR buffer;
     cstring_t tex = row->textureFile;
     /* texFile may include an extension; "_" means the model has no replacement texture. */
-    edict->s.image = tex && *tex && strcmp(tex, "_") ? GI_ImageIndex(&gi, tex) : 0;
+    edict->s.image = W3_AssetPath(tex) ? GI_ImageIndex(&gi, tex) : 0;
     /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
     buffer[0] = '\0';
     W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation }, NULL, buffer,
