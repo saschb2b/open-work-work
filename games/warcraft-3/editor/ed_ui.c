@@ -44,6 +44,7 @@ static edItem_t const ed_file_items[] = {
     { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
     { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
     { S_MENU_TESTMAP, SDLK_F9, Ed_TestPlay, Ed_HasMap },
+    { S_MENU_VALIDATE, 0, Ed_CmdValidate, Ed_HasScript }, /* TODO: World Editor's menu for it is its code's */
     { S_MENU_EXIT, SDLK_q, Ed_CmdQuit },
 };
 
@@ -67,7 +68,13 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
 };
 
-#define ED_MENUS 5 // File, Edit, View, Layer, Advanced: World Editor's order, as far as the editor has them
+/* TODO: World Editor 1.29.2's F4 for the Trigger Editor is its accelerator table's, not in its data. */
+static edItem_t const ed_module_items[] = {
+    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasScript, NULL, true },
+    { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
+};
+
+#define ED_MENUS 6 // File, Edit, View, Layer, Advanced, Module: World Editor's order, as far as the editor has them
 static struct {
     edString_t title;
     edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
@@ -78,6 +85,7 @@ static struct {
     { S_MENU_VIEW, NULL, LAYER_COUNT },
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
+    { S_MENU_MODULE, ed_module_items, sizeof(ed_module_items) / sizeof(*ed_module_items) },
 };
 
 /* World Editor's toolbar as far as the shell has its actions, in its order and groups. */
@@ -105,6 +113,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
     [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
     [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD },
+    [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -240,7 +249,8 @@ void Ed_Shortcut(SDL_Event const *e) {
     if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = -1;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
-        if (it->key && it->key == e->key.keysym.sym && ctrl == !it->plain && (!it->can || it->can())) {
+        bool const plain = it->plain && !Ed_ScriptTyping(); /* the text takes plain keys */
+        if (it->key && it->key == e->key.keysym.sym && ctrl == !plain && (!it->can || it->can())) {
             it->run();
             return;
         }
@@ -255,6 +265,7 @@ void Ed_TestPlay(void) {
     uint32_t count;
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
+    if (!Ed_ScriptReady(true)) return;
     if (snprintf(test, sizeof(test), "Maps\\Test\\%s", base) >= (int)sizeof(test)) {
         Ed_Fail(S_ERROR_CANTEXECUTE, base, "the name is too long for a test copy");
         return;
@@ -650,9 +661,11 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_ScriptFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
+    else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }

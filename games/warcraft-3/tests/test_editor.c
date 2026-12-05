@@ -226,7 +226,7 @@ void TE_Key(SDL_Keycode sym, uint16_t mod) {
  * NK_INPUT_MAX - 1 bytes a frame, so longer text is typed over several steps. Not through SDL's queue: sdl2-compat
  * (MSYS2's SDL2) crashed on an SDL_TEXTINPUT that SDL_PushEvent queued, as on test_launcher.c's dropped folders;
  * text the system types is not affected. */
-static void TE_Type(cstring_t text) {
+void TE_Type(cstring_t text) {
     SDL_Event e = { .text = { .type = SDL_TEXTINPUT } };
     snprintf(e.text.text, sizeof(e.text.text), "%s", text);
     te.ex.Event(&e);
@@ -310,6 +310,8 @@ void TE_Begin(teStep_t step) {
             snprintf(mpq, sizeof(mpq), "build/editor-data/%s.mpq", editor_data[i]);
             T_NOT_NULL(FS_AddArchive(mpq));
         }
+        /* the editor's own strings (UI\OpenWorkWorkEditStrings.txt), where FS_Init finds them beside the binary */
+        T_ASSERT(FS_AddDataDirectory("build/share/warcraft-3"));
         started = true;
     }
     re = (refExport_t){ .GetWindowSize = TE_GetWindowSize, .BeginFrame = TE_BeginFrame, .EndFrame = TE_EndFrame,

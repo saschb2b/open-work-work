@@ -91,6 +91,7 @@ void TE_Down(float x, float y);
 void TE_Up(void);
 bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
+void TE_Type(cstring_t text);
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
 uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size);

@@ -303,6 +303,16 @@ bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai)
     return true;
 }
 
+/* The gold of one player of the loaded match, for the launch of a map whose script the map editor changed
+ * (process_map_launch.script*): false unless main() has run without a JASS runtime error. */
+bool G_TestLaunchedGold(uint32_t number, uint32_t *gold) {
+    uint32_t controller;
+    bool melee_ai;
+    if (!G_TestLaunchedPlayer(number, &controller, &melee_ai)) return false;
+    *gold = G_GetPlayerClientByNumber(number)->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
+    return true;
+}
+
 __attribute__((constructor)) static void register_test_reset(void) { Test_SetBeforeEach(reset_test_state); }
 
 

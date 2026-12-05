@@ -99,6 +99,12 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_TERRAIN] = "WESTRING_MENU_TERRAIN",
     [S_PALETTE_DOODADS] = "WESTRING_PALETTE_DOODADS",
     [S_UNDO_ADD_DOODAD] = "WESTRING_UNDO_ADD_DOODAD",
+    [S_MENU_MODULE] = "WESTRING_MENU_MODULE",
+    [S_MENU_MODULE_SCRIPTS] = "WESTRING_MENU_MODULE_SCRIPTS",
+    [S_MENU_CLOSEMODULE] = "WESTRING_MENU_CLOSEMODULE",
+    [S_MENU_VALIDATE] = "WESTRING_MENU_VALIDATE_MAP_TRIGGERS",
+    [S_UNDO_MODIFY_TRIGGER] = "WESTRING_UNDO_MODIFY_TRIGGER",
+    [S_ERROR_TESTABORTED] = "WESTRING_ERROR_TESTABORTED_SCRIPTERRS",
 };
 
 /* The Doodad palette's categories in UI\WorldEditData.txt, by the table whose category column names their letters. */
@@ -240,7 +246,7 @@ static struct {
 };
 
 /* A text file of the data as one string, the INI parser's input; NULL, logged, when the data has no such file. */
-static char *Ed_ReadText(cstring_t name) {
+char *Ed_ReadText(cstring_t name) {
     void *buf;
     int const size = ed.ei.FS_ReadFile(name, &buf);
     char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
@@ -489,6 +495,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadData(ok ? &ini : NULL);
     Ed_LoadTiles(ok ? &ini : NULL);
     Ed_LoadCliffs(ok ? &ini : NULL);
+    Ed_ScriptStrings(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
@@ -526,6 +533,7 @@ static void Ed_LoadLayout(void) {
                     ed_parts[p].section);
     }
     FS_SLKFreeRows(ed_layout_schema, rows, count, sizeof(*rows));
+    Ed_ScriptLayout(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }

@@ -88,3 +88,19 @@ NewTypeLabel_Size=77,17
 NewTypeMenu_Pos=83,29
 NewTypeMenu_Size=177,21
 SwapCheck_Pos=83,55
+
+[ScriptErrorDialog]
+Dlg_Size=410,381
+Border=6
+BottomH=29
+NameLabel_Pos=6,6
+NameLabel_Size=398,17
+InfoLabel_Pos=6,24
+InfoLabel_Size=398,17
+List_Pos=6,42
+ListH=118
+// Relative to bottom left
+LineLabel_Pos=6,21
+LineLabel_Size=31,17
+LineText_Pos=37,22
+LineText_Size=52,17
