@@ -122,6 +122,7 @@ typedef struct {
     char tileset[64];
     uint32_t players;
     uint32_t flags;
+    bool strongSigned; /* mapInfo_t.strongSigned: the map pane shows the Blizzard seal */
     uint8_t kind; /* UI_MAP_ITEM_* */
 } uiMapListItem_t;
 

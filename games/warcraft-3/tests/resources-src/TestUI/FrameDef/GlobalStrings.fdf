@@ -24,4 +24,8 @@ StringList {
     PERCENT_70 "Fixture 70%",
     PERCENT_60 "Fixture 60%",
     PERCENT_50 "Fixture 50%",
+    KEY_ADVANCED_OPTIONS "Fixture Advanced Options",
+    KEY_MAP_INFO "Fixture Map Info",
+    NO_OBSERVERS "Fixture No Observers",
+    DEFAULT "Fixture Default Visibility",
 }

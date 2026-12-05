@@ -3,7 +3,8 @@
  * loop CL_EditorRun, Nuklear's device and the renderer are stand-ins that keep what a frame drew, and a test's step
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
  * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
- * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes.
+ * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
+ * test_editor_doodads.c the Doodad palette and placing, test_editor_shadows.c the baked shadows.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -18,15 +19,18 @@
 #define TE_MAX_FRAMES 400  // editor frames before com_frame_limit closes the editor: a stuck step fails
 #define TE_MAX_TEXTS 256   // texts kept from one frame; the Open dialog's frame draws about 60
 #define TE_MAX_SQUARES 64  // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
+#define TE_MAX_OUTLINES 32 // square outlines kept from one frame: the Doodad palette's placing preview and a few
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
 #define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 5 icons and the terrain palette's, about 30
-#define TE_MAX_TEXTURES 48 // textures the stand-in renderer loads: the toolbar's 5 icons and the palette's, about 30
+#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 5 icons and the palettes', about 40
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too
 #define TE_ICON 32         // pixels; a WorldEditUI icon's side in the stand-in renderer
 #define TE_PATHING "Maps\\Editor\\Pathing.w3m" /* the pathing fixture map (tools/wc3fixturegen.py pathing) */
+#define TE_PATHING_TFT "Maps\\Editor\\Pathing.w3x" /* the same in The Frozen Throne's format (pathing-tft) */
 #define TE_V(x) (-512.0f + 128.0f * (x))      /* the pathing map's vertex x (or y) in world units */
+#define TE_UNSET 0x01 // WC3_PATH_* value of every pathing map cell: bit 0 is no flag, so no rule builds it
 
 typedef struct {
     char text[160];
@@ -44,6 +48,8 @@ typedef struct {
     struct nk_rect squares[TE_MAX_SQUARES];
     struct nk_color square_colors[TE_MAX_SQUARES];
     uint32_t num_squares;
+    struct nk_rect outlines[TE_MAX_OUTLINES]; /* square outlines: the placing preview */
+    uint32_t num_outlines;
     struct {
         int id;                  /* the texture's GL name */
         struct nk_rect rect;
@@ -97,6 +103,8 @@ void TE_Restore(uint8_t const *copy);
 uint32_t TE_Changed(uint8_t const *copy);
 bool TE_RendererHasDoc(void);
 uint8_t TE_Cell(uint32_t x, uint32_t y);
+uint32_t TE_Rebuilt(uint32_t const r[4]);
+edCmd_t const *TE_Stroke(float x, float y);
 void TE_Begin(teStep_t step);
 void TE_Run(cstring_t map);
 

@@ -165,6 +165,8 @@ void UI_BindMapList(frameDef_t *frame,
                     uint32_t visible_rows,
                     cstring_t select_command);
 void UI_LayoutMapInfoPane(frameDef_t *frame);
+struct MapInfoPane_s;
+void UI_ShowMapInfoAuth(struct MapInfoPane_s const *pane, bool shown);
 bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info);
 void UI_ParseTrigStrings(string_t buffer, mapInfo_t *info);
 bool UI_FindMapPreviewTexture(cstring_t mapFilename, string_t out, uint32_t out_size);

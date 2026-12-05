@@ -3,7 +3,7 @@
  * docs/editor.md#pathing), with test_editor.h's hand. Maps\Editor\Pathing.w3m (tools/wc3fixturegen.py pathing) has 9 by
  * 9 vertices, its corner at -512, -512, all at ground zero: Lgrs on x 1-4 of rows 1 and 2, (3, 3) blighted, (2, 6) a
  * layer up and x and y 5-8 under water, 60 deep by Reign of Chaos's LSha and 28 by The Frozen Throne's
- * (resources-src/EditorData). Its 32 by 32 cells hold TP_UNSET, which no rule builds, so a cell holding anything else
+ * (resources-src/EditorData). Its 32 by 32 cells hold TE_UNSET, which no rule builds, so a cell holding anything else
  * was rebuilt. Its doodads, in order: XTst, a 4 by 4 wall at 0, -64 (cells 14-17 by 12-15); XBrg, a bridge at 256, 256
  * (cells 22-25 both ways); XBar, a destructable that is no bridge; Zzzz, in no table; XNon, whose pathTex is "_".
  */
@@ -12,18 +12,9 @@
 
 #include "test_editor.h"
 
-#define TP_UNSET 0x01 // WC3_PATH_* value of every fixture cell: bit 0 is no flag, so no rule builds it
-#define TP_SIDE 32u   // cells; the fixture's war3map.wpm is (9 - 1) * 4 on a side
+#define TP_SIDE 32u // cells; the fixture's war3map.wpm is (9 - 1) * 4 on a side
 
-
-/* Rebuilt cells, those not TP_UNSET, in x0..x1 by y0..y1. */
-static uint32_t TP_Rebuilt(uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1) {
-    uint32_t n = 0;
-    for (uint32_t y = y0; y <= y1; y++) for (uint32_t x = x0; x <= x1; x++) n += TE_Cell(x, y) != TP_UNSET;
-    return n;
-}
-
-static uint32_t TP_All(void) { return TP_Rebuilt(0, 0, TP_SIDE - 1, TP_SIDE - 1); }
+static uint32_t TP_All(void) { return TE_Rebuilt((uint32_t[]){ 0, 0, TP_SIDE - 1, TP_SIDE - 1 }); }
 
 static uint8_t *TP_Copy(void) {
     uint8_t *copy = malloc(TP_SIDE * TP_SIDE);
@@ -32,18 +23,6 @@ static uint8_t *TP_Copy(void) {
 }
 
 static bool TP_Same(uint8_t const *copy) { return copy && !memcmp(copy, ed.doc.wpm->cells, TP_SIDE * TP_SIDE); }
-
-/* One Raise tick with the smallest round brush at x, y, as one stroke. */
-static edCmd_t const *TP_Stroke(float x, float y) {
-    ed.brush.tool = BRUSH_RAISE, ed.brush.shape = 0, ed.brush.size = 0;
-    T_EQ(ed.pal[PAL_SIZE_CIRCLE].rows[0].value, 1u);
-    T_ASSERT(Ed_BrushBegin(x, y));
-    ed.drag = DRAG_BRUSH; /* as the viewport sets it on the press */
-    Ed_EndDrag();
-    edCmd_t const *cmd = Ed_UndoCmd();
-    T_ASSERT(cmd && cmd->kind == CMD_TERRAIN);
-    return cmd;
-}
 
 /* The pathing map opens as it is; true when its pathing follows the edits. */
 static bool TP_Open(editorExport_t const *ex) {
@@ -65,10 +44,10 @@ TEST(editor, a_stroke_rebuilds_the_pathing_around_it) {
         ex.Shutdown();
         return;
     }
-    edCmd_t const *cmd = TP_Stroke(128, 128); /* vertex (5, 5), lifted 16 out of water 60 deep */
+    edCmd_t const *cmd = TE_Stroke(128, 128); /* vertex (5, 5), lifted 16 out of water 60 deep */
     T_ASSERT(cmd && cmd->path.count == 1);
     if (cmd) T_ASSERT(cmd->path.at[0].x == 16 && cmd->path.at[0].y == 16 && cmd->path.at[0].w == 8);
-    T_EQ(TP_Rebuilt(16, 16, 23, 23), 64u);
+    T_EQ(TE_Rebuilt((uint32_t[]){ 16, 16, 23, 23 }), 64u);
     T_EQ(TP_All(), 64u);
     T_EQ(TE_Cell(16, 16), WC3_PATH_UNSWIMMABLE); /* dry ground nearest (4, 4) */
     T_EQ(TE_Cell(18, 18), WC3_PATH_UNSWIMMABLE | WC3_PATH_UNBUILDABLE); /* nearest (5, 5), a tile partly dry: shore */
@@ -116,7 +95,7 @@ TEST(editor, a_doodad_edit_rebuilds_its_footprint) {
     Ed_Move(LAYER_DOODADS, 0, from, to);
     edCmd_t const *cmd = Ed_UndoCmd();
     T_ASSERT(cmd && cmd->path.count == 2);
-    T_EQ(TP_Rebuilt(12, 12, 17, 15), 24u); /* cells 14-17 where it stood, 12-15 where it stands */
+    T_EQ(TE_Rebuilt((uint32_t[]){ 12, 12, 17, 15 }), 24u); /* cells 14-17 where it stood, 12-15 where it stands */
     T_EQ(TP_All(), 24u);
     T_EQ(TE_Cell(12, 12), (W3_PATH_WALL & ~WC3_PATH_UNBUILDABLE) | WC3_PATH_BLIGHTED); /* red over (3, 3)'s blight */
     T_EQ(TE_Cell(15, 15), W3_PATH_WALL & ~WC3_PATH_UNBUILDABLE); /* where they overlap, the wall it is now */
@@ -131,7 +110,7 @@ TEST(editor, a_doodad_edit_rebuilds_its_footprint) {
     Ed_Delete(LAYER_DOODADS, 1); /* the bridge: deep water where it cleared the cells */
     cmd = Ed_UndoCmd();
     T_ASSERT(cmd && cmd->path.count == 1);
-    T_EQ(TP_Rebuilt(22, 22, 25, 25), 16u);
+    T_EQ(TE_Rebuilt((uint32_t[]){ 22, 22, 25, 25 }), 16u);
     T_EQ(TP_All(), 40u);
     T_ASSERT(TE_Cell(22, 22) == (WC3_PATH_UNBUILDABLE | WC3_PATH_UNWALKABLE) && TE_Cell(25, 25) == TE_Cell(22, 22));
     Ed_Undo();
@@ -175,9 +154,9 @@ TEST(editor, pathing_follows_the_edition) {
         T_EQ(ed.doc.pathing.water, editions[i].water);
         T_ASSERT(!ed.doc.pathing.impassable);
         T_ASSERT(ed.doc.pathing.tiles[0] == 0 && ed.doc.pathing.tiles[1] == editions[i].grass);
-        TP_Stroke(-128, -256); /* vertex (3, 2), on Lgrs */
+        TE_Stroke(-128, -256); /* vertex (3, 2), on Lgrs */
         T_EQ(TE_Cell(12, 8), WC3_PATH_UNSWIMMABLE | editions[i].grass);
-        TP_Stroke(128, 128);
+        TE_Stroke(128, 128);
         T_EQ(TE_Cell(22, 20), editions[i].water_cell);
         T_EQ(TE_Cell(22, 22), 0); /* the bridge clears in both */
         ex.Shutdown();
@@ -199,7 +178,7 @@ TEST(editor, pathing_that_does_not_fit_stays_as_read) {
     T_ASSERT(ed.doc.wpm->width == 8 && ed.doc.wpm->height == 8);
     uint8_t cells[64];
     memcpy(cells, ed.doc.wpm->cells, sizeof(cells));
-    edCmd_t const *cmd = TP_Stroke(0, 0);
+    edCmd_t const *cmd = TE_Stroke(0, 0);
     T_ASSERT(cmd && !cmd->path.count && !cmd->path.cells);
     float const from[2] = { Ed_Pos(LAYER_DOODADS, 1)[0], Ed_Pos(LAYER_DOODADS, 1)[1] }, to[2] = { 0, 0 };
     Ed_Move(LAYER_DOODADS, 1, from, to);

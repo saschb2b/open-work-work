@@ -12,7 +12,8 @@
 #define MAPCODEC_HM3W_SIZE 512 // bytes; the HM3W header World Editor writes before a map's MPQ header
 
 /* Every map test-assets generates: the launch, transport and fixed-settings maps, the terrain and overlay maps, the
- * map saved through the codecs, the codec maps of each w3i format and the map editor's pathing map. */
+ * map saved through the codecs, the codec maps of each w3i format and the map editor's pathing maps of both
+ * editions. */
 static cstring_t const mapcodec_fixtures[] = {
     "Maps\\Transport.w3m",
     "Maps\\FixedSettings.w3m",
@@ -29,6 +30,7 @@ static cstring_t const mapcodec_fixtures[] = {
     "Maps\\Codec\\F32.w3x",
     "Maps\\Codec\\F33.w3x",
     "Maps\\Editor\\Pathing.w3m",
+    "Maps\\Editor\\Pathing.w3x",
 };
 
 static bool mapcodec_open_bytes(w3MapDoc_t *doc, uint8_t const *bytes, uint32_t size, cstring_t name) {
