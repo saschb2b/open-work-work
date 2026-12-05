@@ -70,6 +70,8 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 16=0
 
 [WorldEditMisc]
+// A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
+StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
 
@@ -81,6 +83,10 @@ Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-X
 [DestructibleCategories]
 T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-X
 B=WESTRING_DTYPE_BRIDGE,ReplaceableTextures\WorldEditUI\TestDestB-X
+
+// The start location's icon, not retail's.
+[WorldEditArt]
+StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]

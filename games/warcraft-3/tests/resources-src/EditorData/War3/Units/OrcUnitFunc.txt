@@ -1,0 +1,3 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's icons (Reign of Chaos).
+[oXgr]
+Art=ReplaceableTextures\CommandButtons\BTNTestoXgr-R.blp
