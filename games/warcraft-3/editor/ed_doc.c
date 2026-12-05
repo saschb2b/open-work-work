@@ -3,6 +3,8 @@
  * command in a history that undo and redo walk. A save with no file changed writes the archive back byte for byte;
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
+#include "ed_doodad.h"
+#include "ed_props.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
 #include <stdio.h>
@@ -32,11 +34,12 @@ static void *Ed_Decoded(cstring_t name) {
 }
 
 /* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
- * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), and any edit the
- * pathing cells it rebuilt. */
+ * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
+ * its files, and any edit the pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
-    if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
+    if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
+    else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
@@ -205,11 +208,12 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
     return true;
 }
 
-/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain or
- * tileset edit leaves the selection as it is. A delete takes its record out forward, a placement back; false when a
- * record could not be put in. */
+/* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain,
+ * tileset or Map Properties edit leaves the selection as it is. A delete takes its record out forward, a placement
+ * back; false when a record could not be put in. */
 static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
+    if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;

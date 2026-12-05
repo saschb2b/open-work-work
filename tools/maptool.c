@@ -4,12 +4,13 @@
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
- * rebuilds the minimap. */
+ * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
 #include "games/warcraft-3/common/w3_pathing.c"
 #include "games/warcraft-3/common/w3_placing.c"
+#include "games/warcraft-3/common/w3_props.c"
 #include "games/warcraft-3/common/w3_units.c"
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
@@ -22,6 +23,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define MAPTOOL_MAX_SETS 16 // -set options -props takes: one per text field (W3P_COUNT, 10) and room to spare
 
 #ifndef PATHSTR
 #define PATHSTR char[512]
@@ -88,6 +91,7 @@ static void usage(void) {
         "  maptool -units <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -shadows <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>]\n"
         "                  [-save <out.shd>]\n"
+        "  maptool -props <file.w3m> [-mpq <archive.mpq>] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save <out.w3m>]\n"
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
         "\n"
@@ -120,6 +124,11 @@ static void usage(void) {
         "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons\n"
         "record by record; -save writes the rebuilt picture, or the map with both rebuilt when it names a .w3m or\n"
         ".w3x. It exits 0 only when every icon matches; -v lists the others.\n"
+        "-props checks war3map.w3i's playable area and camera bounds against its camera margins as World Editor\n"
+        "1.29.2 writes them, and counts its texts that are war3map.wts references, literal, empty or unresolved.\n"
+        "-set KEY=TEXT (name, players, desc, author, loadTitle, loadSub, loadText, prolTitle, prolSub, prolText)\n"
+        "and -margins L,R,B,T change them as the editor's Map Properties dialog does, and -save writes the map. It\n"
+        "exits 0 when the bounds follow the margins and every reference resolves.\n"
         "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
@@ -662,6 +671,67 @@ static void BuildMapCamera(refExport_t const *re, viewDef_t *viewdef) {
     Matrix4_sunLight(&(vec3_t){ -40, 0, 60 }, &target, radius, &viewdef->lightMatrix);
 }
 
+/* -props: what to change before checking, and where to save. */
+typedef struct {
+    cstring_t mpq, map, save;
+    cstring_t sets[MAPTOOL_MAX_SETS];
+    uint32_t num_sets;
+    int32_t margins[4];
+    bool margined;
+} mapToolProps_t;
+
+/* -set FIELD=TEXT on war3map.w3i's text field of w3_prop_texts' name, as the Map Properties dialog sets it. */
+static bool MapTool_Set(w3iFile_t *w3i, wtsFile_t *wts, cstring_t set) {
+    cstring_t const eq = strchr(set, '=');
+    FOR_LOOP(t, W3P_COUNT) {
+        cstring_t const key = w3_prop_texts[t].key;
+        if (eq && (size_t)(eq - set) == strlen(key) && !strncmp(set, key, strlen(key)))
+            return W3_SetText(W3_PropText(w3i, t), wts, eq + 1);
+    }
+    printf("props: -set %s names no text field\n", set);
+    return false;
+}
+
+/* -props: the playable area and camera bounds against the margins (w3_props.c), and how the texts are kept; after any
+ * -set and -margins, which -save writes. Exit status 0 only when the bounds fit and every reference resolves. */
+static int MapTool_Props(mapToolProps_t const *p) {
+    uint32_t size, refs = 0, literal = 0, empty = 0, lost = 0;
+    char err[160] = "";
+    w3MapDoc_t doc;
+    uint8_t *data = MapTool_ReadMap(p->mpq, p->map, &size);
+    if (!data || !W3Map_Open(&doc, data, size, err, sizeof(err))) {
+        printf("props %s: %s\n", p->map, data ? err : "cannot read the map");
+        if (data) W3Map_Free(&doc);
+        free(data);
+        return 1;
+    }
+    W3Map_Decode(&doc);
+    w3MapFile_t const *fi = W3Map_Find(&doc, "war3map.w3i"), *fe = W3Map_Find(&doc, "war3map.w3e");
+    w3MapFile_t const *fs = W3Map_Find(&doc, "war3map.wts");
+    w3iFile_t *w3i = fi ? fi->data : NULL;
+    w3eFile_t const *w3e = fe ? fe->data : NULL;
+    wtsFile_t *wts = fs ? fs->data : NULL;
+    bool ok = w3i && w3e;
+    if (!ok) printf("props %s: no war3map.w3i or war3map.w3e the codecs read\n", p->map);
+    FOR_LOOP(i, ok ? p->num_sets : 0) ok &= MapTool_Set(w3i, wts, p->sets[i]);
+    if (ok && p->margined) memcpy(w3i->margins, p->margins, sizeof(w3i->margins)), W3_CameraBounds(w3i, w3e);
+    FOR_LOOP(t, ok ? W3P_COUNT : 0) {
+        cstring_t const v = *W3_PropText(w3i, t);
+        bool const ref = v && !strncmp(v, "TRIGSTR_", 8);
+        refs += ref && W3_TrigStr(wts, v) >= 0, lost += ref && W3_TrigStr(wts, v) < 0;
+        empty += !v || !*v, literal += v && *v && !ref;
+    }
+    bool const fits = ok && W3_CameraFits(w3i, w3e);
+    int32_t const *m = ok ? w3i->margins : NULL;
+    cstring_t const form = "props %s: w3i %u, playable %ux%u, margins %d %d %d %d, camera bounds %s; texts: %u "
+                           "references, %u literal, %u empty, %u unresolved; flags 0x%X\n";
+    if (ok)
+        printf(form, p->map, w3i->format, w3i->width, w3i->height, m[0], m[1], m[2], m[3], fits ? "fit" : "DIFFER", refs, literal, empty, lost, w3i->flags);
+    if (ok && p->save && !W3Map_Save(&doc, p->save, err, sizeof(err))) printf("props: save failed: %s\n", err), ok = 0;
+    W3Map_Free(&doc), free(data);
+    return !ok || !fits || lost;
+}
+
 /* The viewer: the map in a window with the orbit camera until Escape or the window closes. */
 static int MapTool_View(char const *mpq, char const *mapPath) {
     if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mpq)) {
@@ -749,8 +819,8 @@ int main(int argc, char **argv) {
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
-    bool minimap = false;
-    bool verbose = false;
+    bool minimap = false, props = false, verbose = false;
+    mapToolProps_t p = { 0 };
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
@@ -767,6 +837,17 @@ int main(int argc, char **argv) {
             shadows = true;
         } else if (!strcmp(argv[i], "-minimap")) {
             minimap = true;
+        } else if (!strcmp(argv[i], "-props")) {
+            props = true;
+        } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
+            p.sets[p.num_sets++] = argv[++i];
+        } else if (!strcmp(argv[i], "-margins") && i + 1 < argc) {
+            int32_t *m = p.margins;
+            p.margined = sscanf(argv[++i], "%d,%d,%d,%d", &m[0], &m[1], &m[2], &m[3]) == 4;
+            if (!p.margined) {
+                usage();
+                return 1;
+            }
         } else if (!strcmp(argv[i], "-data")) {
             if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) {
                 usage();
@@ -806,6 +887,7 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
+    if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
     if ((pathing || tileset || doodads || units || shadows || minimap) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the last -data goes first. */
         for (uint32_t i = num_data; i-- > 0;)
@@ -819,7 +901,7 @@ int main(int argc, char **argv) {
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props) {
         usage();
         return 1;
     }

@@ -7,9 +7,8 @@
  * UI\WorldEditStrings.txt gives their texts and UI\WorldEditData.txt's [TileSets] the base tilesets.
  */
 #include "ed_doodad.h"
+#include "ed_props.h"
 
-#define ED_CHECK_W 24.0f // pixels; a checkbox's box and the gap before its text, for a part WorldEditLayout.txt gives
-                         // no size (UseCustom, SwapCheck)
 #define ED_COMBO_ROWS 12 // rows an open drop-down shows before it scrolls
 #define ED_COMBO_PAD 8.0f // pixels; an open drop-down's room above and below its rows
 #define ED_RED_LINE 2.0f // pixels; the outline of a cliff tile's button
@@ -301,8 +300,9 @@ static bool Ed_PartButton(edPart_t p, edString_t text, bool can) {
     return hit && can;
 }
 
-/* A drop-down at r showing names[chosen], the names while it is open; the one picked, else -1. */
-static int32_t Ed_Combo(struct nk_rect r, cstring_t const *names, uint32_t count, uint32_t chosen) {
+/* A drop-down at r showing names[chosen], the names while it is open; the one picked, else -1. Map Properties' menus
+ * are drop-downs too (ed_props.c). */
+int32_t Ed_Combo(struct nk_rect r, cstring_t const *names, uint32_t count, uint32_t chosen) {
     struct nk_vec2 const size = nk_vec2(r.w, MIN(count, ED_COMBO_ROWS) * r.h + 2 * ED_COMBO_PAD);
     int32_t hit = -1;
     Ed_PutRect(r);

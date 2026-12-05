@@ -41,7 +41,8 @@ void EdGL_FontDone(void) {
 
 void EdGL_Render(void) {
     struct nk_command const *cmd;
-    te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.fills = te.strokes = te.circles = 0;
+    te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.num_tris = 0;
+    te.fills = te.strokes = te.circles = 0;
     nk_foreach(cmd, &te_nk) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
@@ -65,6 +66,10 @@ void EdGL_Render(void) {
         } else if (cmd->type == NK_COMMAND_POLYGON_FILLED) te.fills++;
         else if (cmd->type == NK_COMMAND_CIRCLE_FILLED) te.circles++;
         else if (cmd->type == NK_COMMAND_POLYGON) te.strokes++;
+        else if (cmd->type == NK_COMMAND_TRIANGLE_FILLED && te.num_tris < TE_MAX_TRIS) {
+            struct nk_command_triangle_filled const *t = (struct nk_command_triangle_filled const *)cmd;
+            te.tris[te.num_tris++] = nk_vec2((t->a.x + t->b.x + t->c.x) / 3.0f, (t->a.y + t->b.y + t->c.y) / 3.0f);
+        }
     }
     nk_clear(&te_nk);
 }
@@ -226,7 +231,7 @@ void TE_Key(SDL_Keycode sym, uint16_t mod) {
  * NK_INPUT_MAX - 1 bytes a frame, so longer text is typed over several steps. Not through SDL's queue: sdl2-compat
  * (MSYS2's SDL2) crashed on an SDL_TEXTINPUT that SDL_PushEvent queued, as on test_launcher.c's dropped folders;
  * text the system types is not affected. */
-static void TE_Type(cstring_t text) {
+void TE_Type(cstring_t text) {
     SDL_Event e = { .text = { .type = SDL_TEXTINPUT } };
     snprintf(e.text.text, sizeof(e.text.text), "%s", text);
     te.ex.Event(&e);
