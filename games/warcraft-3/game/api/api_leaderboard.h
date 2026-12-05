@@ -32,7 +32,7 @@ static void leaderboard_sort(leaderboard_t *board, int key, bool ascending) {
 uint32_t CreateLeaderboard(jass_t *j) {
     leaderboard_t *board = G_AllocLeaderboard();
     if (!board) {
-        jass_rterror(j, "CreateLeaderboard: leaderboard registry is full");
+        jass_rterror(j, "CreateLeaderboard: out of memory for another leaderboard");
         return jass_pushnullhandle(j, "leaderboard");
     }
     return jass_pushlighthandle(j, board, "leaderboard");

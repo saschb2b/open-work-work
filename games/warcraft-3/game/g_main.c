@@ -1129,6 +1129,7 @@ static void G_ShutdownGame(void) {
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
+    G_ClearLeaderboardRegistry();
     G_FowShutdown();
     G_BlightShutdown();
     G_FreeModels();
