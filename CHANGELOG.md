@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
+  group into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times
+  faster. Saves from earlier versions don't load.
 - **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its
   Heroes keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once
   all reach their triggers instead of being dropped.

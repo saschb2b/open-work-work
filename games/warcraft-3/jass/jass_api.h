@@ -61,6 +61,8 @@ typedef struct {
     void (*RuntimeError)(cstring_t message);
     bool (*SaveHandle)(cstring_t type, handle_t value, uint32_t *id);
     handle_t (*LoadHandle)(cstring_t type, uint32_t id);
+    /* The id GetHandleId gives; the return bug turns a handle returned from an integer function into it. */
+    int32_t (*HandleId)(handle_t value);
     /* Optional host-side diagnostics for coroutine wake/resume. The VM passes
      * borrowed VM/coroutine handles and the host-owned trigger context. */
     void (*CoroutineTrace)(jass_t *vm, handle_t coroutine, handle_t trigger,

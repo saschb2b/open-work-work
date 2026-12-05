@@ -194,7 +194,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 22: a growing leaderboard registry (native 162). */
 /* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
 /* Browser version 24: playerScript_t.ai_difficulty, the lobby slot's AI level (native 164). */
-static uint32_t const save_version = 24;
+/* Browser version 25: the JASS return-bug handle table (native 165). */
+static uint32_t const save_version = 25;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -225,7 +226,8 @@ static uint32_t const save_version = 24;
 /* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
  * limit. */
 /* Version 164 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
-static uint32_t const save_version = 164;
+/* Version 165 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
+static uint32_t const save_version = 165;
 
 #endif
 
@@ -3284,6 +3286,57 @@ TEST(wc3_save, region_areas_round_trip) {
     T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 3925.0f, 25.0f)));
     T_ASSERT(G_RegionContains(region, &MAKE(vec2_t, 30.0f, 30.0f)));
     T_ASSERT(!G_RegionContains(region, &MAKE(vec2_t, 10.0f, 10.0f)));
+    remove(filename);
+}
+
+/* Pre-1.24 maps store handles as return-bug ids (in game cache, in integer arrays) and read them back after a load.
+ * The VM's id table is saved: a fresh VM of the same script gets the group and the location back by their ids. */
+TEST(wc3_save, return_bug_handle_ids_round_trip) {
+    static char const script[] =
+        "globals\n"
+        "  group g = null\n"
+        "  location l = null\n"
+        "  integer gid = 0\n"
+        "  integer lid = 0\n"
+        "endglobals\n"
+        "function H2I takes handle h returns integer\n"
+        "  return h\n"
+        "  return 0\n"
+        "endfunction\n"
+        "function I2G takes integer i returns group\n"
+        "  return i\n"
+        "  return null\n"
+        "endfunction\n"
+        "function I2L takes integer i returns location\n"
+        "  return i\n"
+        "  return null\n"
+        "endfunction\n"
+        "function Store takes nothing returns nothing\n"
+        "  set g = CreateGroup()\n"
+        "  set l = Location(12.0, 34.0)\n"
+        "  set gid = H2I(g)\n"
+        "  set lid = H2I(l)\n"
+        "endfunction\n"
+        "function Check takes nothing returns nothing\n"
+        "  call BJassAssert(gid != 0 and I2G(gid) == g, \"the group comes back by its id\")\n"
+        "  call BJassAssert(GetLocationY(I2L(lid)) == 34.0, \"the location comes back by its id\")\n"
+        "  call BJassAssert(I2G(gid + 1000) == null, \"an unknown id is null\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "endfunction\n";
+    cstring_t filename = Test_TempPath("return-bug-ids.bin");
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(script));
+    jass_callbyname(level.vm, "Store", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(run_test_jass(script)); /* a fresh VM of the same script: its table is empty */
+    T_ASSERT(ReadGame(filename));
+    jass_callbyname(level.vm, "Check", true);
+    jass_runevents(level.vm);
+    T_STREQ(jass_rterror_pending(level.vm) ? jass_rterror_message(level.vm) : "", "");
     remove(filename);
 }
 
