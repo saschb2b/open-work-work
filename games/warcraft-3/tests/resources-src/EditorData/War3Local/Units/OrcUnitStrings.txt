@@ -1,0 +1,3 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's names (Reign of Chaos).
+[oXgr]
+Name=Grunzer-R

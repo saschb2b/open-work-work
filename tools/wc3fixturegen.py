@@ -369,13 +369,16 @@ def cliff_model(cfg):
 
 
 # Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall. XOdd is 2
-# cells wide and 6 high, so a quarter turn moves its corner off the grid unless the placement turns it too. And the
-# models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar 2, a box 64 wide
-# and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the cliff's.
+# cells wide and 6 high, so a quarter turn moves its corner off the grid unless the placement turns it too; the Unit
+# palette's building hXbl takes it as its pathTex. XLoc is the start locations' StartLocPathingTexture, 2 by 2
+# cells. And the models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar
+# 2, a box 64 wide and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the
+# cliff's.
 def generate_pathtex(directory):
     tga = lambda w, h: pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 24, 0) + bytes((0, 0, 255)) * (w * h)
     files = {"PathTextures\\XTst.tga": tga(4, 4), "PathTextures\\XBrg.tga": tga(4, 4),
-             "PathTextures\\XOdd.tga": tga(2, 6), "Doodads\\Test\\Wall0.mdx": mdx_box((-32, -32, 0), (32, 32, 128)),
+             "PathTextures\\XOdd.tga": tga(2, 6), "PathTextures\\XLoc.tga": tga(2, 2),
+             "Doodads\\Test\\Wall0.mdx": mdx_box((-32, -32, 0), (32, 32, 128)),
              "Doodads\\Test\\Post.mdx": mdx_box((-28, -28, 0), (28, 28, 96))}
     for cfg in ("ABAA", "BAAA", "AABA", "AAAB"):
         files[f"Doodads\\Terrain\\TCliff\\TCliff{cfg}0.mdx"] = cliff_model(cfg)
