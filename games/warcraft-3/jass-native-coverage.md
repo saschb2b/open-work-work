@@ -559,6 +559,33 @@ query it. Enter/leave events require per-unit previous membership so crossing an
 edge fires once; testing only current containment cannot distinguish entry from
 remaining inside.
 
+## Terrain Pathing
+
+`IsTerrainPathable(x, y, type)` answers **true where the type may not pass**, as retail does: DotA 6.78c's
+walkability helper returns its negation. It reads the map's terrain pathing (`war3map.wpm` with its doodads, plus the
+script's edits) through `CM_GetTerrainPathingFlagsAt`; units, buildings and destructables are not part of it, and a
+point off the map answers true. `SetTerrainPathable(x, y, type, flag)` sets (`false`) or clears (`true`) the type's
+bit in the one 32-unit pathing cell at the point (`CM_SetTerrainPathingFlags`) and rebakes static obstacles at once,
+so the next order already routes around a new wall; Castle Fight v1.12 walls its lanes this way.
+
+| Pathing type | `war3map.wpm` bit |
+| --- | --- |
+| `WALKABILITY` (1) | `WC3_PATH_UNWALKABLE` 0x02 |
+| `FLYABILITY` (2) | `WC3_PATH_UNFLYABLE` 0x04 |
+| `BUILDABILITY` (3) | `WC3_PATH_UNBUILDABLE` 0x08 |
+| `FLOATABILITY` (6) | `WC3_PATH_UNSWIMMABLE` 0x40 |
+
+`ANY`, `PEONHARVESTPATHING`, `BLIGHTPATHING` and `AMPHIBIOUSPATHING` have no single bit and what retail reads for them
+has not been measured: each is reported once on stderr (`pathing type N is not supported`), answers false and changes
+nothing. `g_pathing.c` keeps the edits per cell in `level.terrain_paths`, last call winning per bit; a save stores them
+and a load lays them over the `war3map.wpm` it reads again (save version 165,
+[save/load](../../docs/games/warcraft-3/save-load.md)).
+
+TODO: the client keeps its own copy of the map's pathing for the build cursor (`games/warcraft-3/common/world_w3.c`),
+which script edits do not reach, so the placement preview can show a script wall as free; the server still refuses
+the building. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
+`wc3_save.terrain_pathing_edits_round_trip`.
+
 ## Global Pause
 
 `PauseGame(flag)` is wired through the WC3 game module to the generic server scheduler pause. The server freezes `sv.time` / simulation frames while continuing network reads and client traffic. Pause sources are combined in game code so closing a Quest modal cannot accidentally clear a script-owned `PauseGame(true)`. Quest-driven pausing is restricted to single-client sessions. See [Pause And Modal UI](../../docs/games/warcraft-3/pause-and-modal-ui.md).

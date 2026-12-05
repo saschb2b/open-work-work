@@ -210,6 +210,7 @@ static void reset_test_state(void) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearTerrainPathEdits();
     G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));

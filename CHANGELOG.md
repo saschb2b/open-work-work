@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Maps can wall off and open ground by script.** Castle Fight builds the walls along its lanes again, and maps that
+  ask whether a point can be walked on (DotA) get the answer Warcraft III gives. The walls stay after loading a save.
+  Saves from earlier versions don't load.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in

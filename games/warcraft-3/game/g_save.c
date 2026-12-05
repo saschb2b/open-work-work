@@ -190,7 +190,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 22: a growing leaderboard registry (native 162). */
 /* Browser version 23: multiboard cells as a count and that many cells per board (native 163). */
 /* Browser version 24: playerScript_t.ai_difficulty, the lobby slot's AI level (native 164). */
-static uint32_t const save_version = 24;
+/* Browser version 25: SetTerrainPathable's edited cells (native 165). */
+static uint32_t const save_version = 25;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -221,7 +222,9 @@ static uint32_t const save_version = 24;
 /* Version 163 stores each multiboard's cells as a count (rows*cols) and that many cells: boards lost their 24 x 12
  * limit. */
 /* Version 164 adds playerScript_t.ai_difficulty (lobby AI level) and makes playerScript_t.handicap a multiplier. */
-static uint32_t const save_version = 164;
+/* Version 165 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
+ * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
+static uint32_t const save_version = 165;
 
 #endif
 
@@ -229,6 +232,7 @@ static uint32_t const save_version = 164;
 #define MAX_SAVE_STRING (1u << 20) // bytes; bounds quest-string allocations from corrupt saves
 #define MAX_SAVE_GROUP_HANDLES 65536u // corrupt-save bound only; runtime group registry itself grows dynamically
 #define MAX_SAVE_LEADERBOARDS 65536u // boards; corrupt-save bound only (26 KB each); the runtime registry grows
+#define MAX_SAVE_TERRAIN_PATHS (1u << 22) // cells; corrupt-save bound only; a 480x480-tile map has 1920x1920 cells
 #define UMOVE_RELOC_RANGE (64 << 20) // bytes; every umove_t is static data in libgame, so a valid offset from the anchor stays well inside one module image
 
 /* F_MMOVE anchor: umove_t instances are file-scope statics, so a move pointer
@@ -2520,6 +2524,25 @@ static bool ReadBlight(FILE *f) {
     return ok;
 }
 
+/* SetTerrainPathable's edited cells, as a count and that many records; G_SetTerrainPathEdits lays them over the
+ * war3map.wpm the load just read, and LoadGame's CM_BakeStaticObstacles takes them in. */
+static bool WriteTerrainPaths(FILE *f) {
+    uint32_t const count = ARRAY_COUNT(level.terrain_paths);
+    return SaveBytes(f, &count, sizeof(count)) &&
+        (!count || SaveBytes(f, level.terrain_paths, count * sizeof(*level.terrain_paths)));
+}
+
+static bool ReadTerrainPaths(FILE *f) {
+    terrainPathEdit_t *edits = NULL;
+    uint32_t count;
+    bool ok;
+    if (!LoadBytes(f, &count, sizeof(count)) || count > MAX_SAVE_TERRAIN_PATHS) return false;
+    if (count && !(edits = gi.MemAlloc(count * sizeof(*edits)))) return false;
+    ok = (!count || LoadBytes(f, edits, count * sizeof(*edits))) && G_SetTerrainPathEdits(edits, count);
+    if (edits) gi.MemFree(edits);
+    return ok;
+}
+
 /* FOW exploration is map state. Current visibility is deliberately recomputed from
  * living revealers after load, while the explored plane survives the snapshot. */
 static bool WriteFow(FILE *f) {
@@ -2773,6 +2796,7 @@ bool WriteGame(cstring_t filename) {
         fprintf(stderr, "WC3 SaveGame: failed at level fields\n"); goto done;
     }
     if (!WriteBlight(f)) { fprintf(stderr, "WC3 SaveGame: failed at blight state\n"); goto done; }
+    if (!WriteTerrainPaths(f)) { fprintf(stderr, "WC3 SaveGame: failed at terrain pathing edits\n"); goto done; }
     if (!WriteFow(f)) { fprintf(stderr, "WC3 SaveGame: failed at FOW exploration state\n"); goto done; }
     if (!WriteGroups(f)) goto done;
     FOR_LOOP(i, game.max_clients) {
@@ -2931,6 +2955,9 @@ bool ReadGame(cstring_t filename) {
         fclose(f); return false;
     }
     if (!ReadBlight(f)) { fprintf(stderr, "WC3 LoadGame: failed at blight state\n"); fclose(f); return false; }
+    if (!ReadTerrainPaths(f)) {
+        fprintf(stderr, "WC3 LoadGame: failed at terrain pathing edits\n"); fclose(f); return false;
+    }
     if (!ReadFow(f)) {
         fprintf(stderr, "WC3 LoadGame: failed at FOW exploration state\n"); fclose(f); return false;
     }
@@ -3404,6 +3431,40 @@ TEST(wc3_save, lobby_handicap_and_ai_difficulty_round_trip) {
     T_EQ(game.clients[1].jass.handicap, 0.7f);
     T_EQ(game.clients[1].jass.ai_difficulty, WC3_AI_DIFFICULTY_INSANE);
     remove(filename);
+}
+
+/* Castle Fight's SetTerrainPathable walls stay after a load. The load reads war3map.wpm again (here a fresh test
+ * pathmap whose authored wall the script had opened), lays the saved edits over it and bakes them into movement. */
+TEST(wc3_save, terrain_pathing_edits_round_trip) {
+    cstring_t const filename = Test_TempPath("wc3-terrain-paths-save.bin");
+    vec2_t const wall = { 48, 48 }, gap = { -48, 48 };
+    uint8_t flags = 0;
+
+    reset_entities();
+    setup_test_world();
+    CM_SetTerrainPathingFlags(&gap, WC3_PATH_UNWALKABLE, true);
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, false)\n"
+        "  call SetTerrainPathable(40, 60, PATHING_TYPE_FLYABILITY, false)\n"
+        "  call SetTerrainPathable(-48, 48, PATHING_TYPE_WALKABILITY, true)\n"
+        "endfunction\n"));
+    T_EQ(ARRAY_COUNT(level.terrain_paths), 2);
+    T_ASSERT(WriteGame(filename));
+    G_ClearTerrainPathEdits();
+    setup_test_world();
+    CM_SetTerrainPathingFlags(&gap, WC3_PATH_UNWALKABLE, true);
+    T_ASSERT(ReadGame(filename));
+    T_EQ(ARRAY_COUNT(level.terrain_paths), 2);
+    T_ASSERT(CM_GetTerrainPathingFlagsAt(&wall, &flags));
+    T_EQ(flags, WC3_PATH_UNWALKABLE | WC3_PATH_UNFLYABLE);
+    T_ASSERT(CM_GetTerrainPathingFlagsAt(&gap, &flags));
+    T_EQ(flags, 0);
+    T_ASSERT(!CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&gap, 0.0f, CM_PATHING_UNWALKABLE));
+    remove(filename);
+    G_ClearTerrainPathEdits();
+    setup_test_world();
 }
 
 TEST(wc3_save, disabled_player_abilities_grow_and_round_trip) {

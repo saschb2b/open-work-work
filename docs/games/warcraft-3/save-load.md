@@ -69,6 +69,12 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 165 (browser 25) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
+a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
+`G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle
+Fight's lane walls were gone after a load. `wc3_save.terrain_pathing_edits_round_trip` covers a blocked cell and a
+cell the script opened over an authored wall.
+
 Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
