@@ -258,12 +258,20 @@ later one over an earlier, as `War3x.mpq` over `War3.mpq`), and prints how many 
 holds; `-v` lists each pair of values (rebuilt, map) with its count and first cell. See
 [the editor's pathing](../docs/editor.md#pathing).
 
+`-tileset` compares a map's ground tiles and cliff types with its tileset's own lists (the `-data` archives'
+`TerrainArt\Terrain.slk` tiles whose id begins with the tileset's letter and `CliffTypes.slk` cliff types whose id's
+second letter it is, in the tables' order), `war3map.w3e`'s tileset letter with `war3map.w3i`'s, and counts the cliff
+types laying a tile the map does not list and the boundary vertices, all and inside the playable area; `-v` prints the
+lists. It exits 0 when the letters agree and a map without a custom tileset has its own lists. See
+[Modify Tileset](../docs/editor.md#modify-tileset).
+
 Syntax:
 
 ```bash
 build/bin/maptool -mpq "<archive.mpq>" -map "<file.w3m>"
 build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3m>"] [-v]
 build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -tileset "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -274,6 +282,8 @@ build/bin/maptool -mpq "data/Warcraft III/War3.mpq" -map "Maps\\Campaign\\Human0
 build/bin/maptool -roundtrip "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -v
 build/bin/maptool -roundtrip "Maps\\FrozenThrone\\Campaign\\HumanX01.w3x" -mpq "data/Warcraft III/War3x.mpq"
 build/bin/maptool -pathing "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3x.mpq" -v
+build/bin/maptool -tileset "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -v
 ```
 

@@ -96,12 +96,33 @@ native runtime placement. Its sprite has an intrinsic size of `0.13125`, while t
 `MinimapImageBackdrop` is `0.183125` and supplies its own center anchor. Preserve these authored
 proportions and anchor metadata when laying out the native pane.
 
-`LocalMultiplayerJoin.fdf` allocates a compact pane height of `0.223125`. The former compact path
-moved Suggested Players to `0.163` below the pane top but kept the full-size preview; its border
-extended to about `0.190`, overlapping that row. `UI_LayoutMapInfoPane` now fits the image and border
-proportionally into the compact preview slot above the rows. The full pane retains the FDF sizes,
-and repeated layout of a compact pane does not keep shrinking it. No replacement FDF is loaded.
-`menu_fdf.map_preview_fits_compact_and_full_panes` covers both sizes and repeated layout.
+The full pane (Custom Game's `Skirmish.fdf` container, `0.234375 x 0.2875`) follows a retail 1.29.2
+capture at 2560x1440 (issue #42), in pane units from the pane's top-left:
+
+| Item | Placement |
+|---|---|
+| Player icon + map name | one row, centred as a pair, `0.0117` below the top; the name frame has width 0 so it takes its text's width |
+| Preview | authored `0.13125` image, top `0.03125` below the pane top, centred |
+| Metadata rows | first at `0.176`, pitch `0.0148`; each label row spans the pane, label left-justified, value right-justified on the same row |
+| Description | label `0.007` below the last row; text `0.002` below it, pane width, down to the pane bottom |
+
+`UI_ShowMapPreview(image, preview)` fills `MinimapImage` on every map-info screen (Custom Game, LAN, map
+browser). A generated `<map>\war3mapMap.*` sets `UIFLAG_MINIMAP_PREVIEW` with the map path as text, and
+`UI_DrawSprite` hands it to `renderer->DrawMinimap`, the loading screen's static preview, which draws the
+`war3map.mmp` gold mines, neutral buildings and start locations as retail does. `war3mapPreview.tga` and a map site's
+picture stay plain textures. A W3I `hide_minimap_in_preview_screens` map passes `""` and the frame is hidden.
+`menu_fdf.map_preview_draws_generated_minimap_with_its_icons` covers the three cases.
+
+Menu TEXT frames wrap only at an explicit `Width` (`menu_render.c`); width 0 sizes the frame to its
+text, so a description anchored on both sides draws one clipped line. Give it the pane's width instead.
+
+`LocalMultiplayerJoin.fdf` and the lobby allocate a compact pane height of `0.223125`: rows start at
+`0.163`, there is no description, and the preview and border are fitted proportionally into the slot
+above the rows. Both sizes are computed from the authored template (`MapInfoPane_Load`), not from the
+clone: Game Setup lays the pane out at the compact height when it binds it and at the custom-game
+height afterwards, and scaling the clone's own size kept the compact preview for good. No replacement
+FDF is loaded. `menu_fdf.map_preview_fits_compact_and_full_panes` covers both sizes, the compact-then-full
+regrow and repeated layout.
 
 Capture the settled browser with `+menu_multiplayer +screenshot 120 +com_frame_limit 135`, using
 `-vid_hidden 1` for a hidden window, in both ROC and TFT. Very early screenshots capture the glue

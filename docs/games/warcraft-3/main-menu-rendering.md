@@ -236,3 +236,23 @@ verify release compilation, force the rebuild or use separate `BIN_DIR`,
 compilation and the renderer regressions were explicitly rebuilt before reporting
 release validation. A no-op Make invocation is not evidence for a second build
 configuration.
+
+## Camera field of view (issue #41)
+
+An MDX camera's `FieldOfView` is the diagonal of a 4:3 frame. `R_GetModelCameraMatrix` takes the vertical FOV as
+`FieldOfView * 0.6` (`MDX_CAMERA_VERTICAL_SHARE`, the 4:3 height/diagonal share applied to the angle), and the
+horizontal follows the viewport aspect. The former `tan(fov/2) / 1.66` matched RoC's narrow `MainMenu3d` camera
+(31°) but framed TFT's `MainMenu3D_exp` (60°) about 7% too wide, so the near edge of the sea sat on the bottom of
+the frame and the clear colour showed through the waves at 2560x1440.
+
+Evidence: retail 1.29.2 captures of both main menus (TFT at 2560x1440 and 1024x768, RoC at 4:3) against our shots
+on the same grid, within a few pixels. `mdxtool --dump-all <model>` prints a camera's eye and target keytracks per
+sequence when they are animated. The regression is `mdx_ui.model_camera_vertical_fov_is_three_fifths_of_authored_fov`
+(`make test-mdx-ui`). The change applies to every MDX camera view: portraits, glue backgrounds, campaign backdrops.
+
+The glue is pillarboxed to 4:3 at wider aspects as in retail 1.29.2, so the camera's viewport is the centred 4:3
+box ([UI canvas](../../architecture/ui-canvas.md#glue-screens-are-pillarboxed)).
+
+To capture retail references on Windows: back up `HKCU\Software\Blizzard Entertainment\Warcraft III` with
+`reg export`, start `Frozen Throne.exe -window` (or `Warcraft III.exe`), size the client area with `MoveWindow`, take
+the shot with Print Screen (`Documents\Warcraft III\ScreenShots`), and restore the registry with `reg import`.

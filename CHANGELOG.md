@@ -6,6 +6,18 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
+  Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
+  stretching to the edges of the screen. The game itself still uses the whole width.
+- **Map previews show gold mines, neutral buildings and start locations.** Custom Game, the LAN screens and the map
+  browser draw them on the map's preview as 1.29.2 does, with each start location as an X in its player's colour;
+  the loading screen draws the same X instead of a Circle of Power.
+- **The title screen's sea reaches the bottom of the screen.** On The Frozen Throne's main menu a strip of the waves
+  left the bottom edge uncovered at some resolutions, such as 2560x1440. Menu backgrounds, campaign backdrops and
+  unit portraits now frame their cameras as Warcraft III 1.29.2 does.
+- **Custom Game's map information sits on its panel.** The right panel now turns to the map frame as in 1.29.2, and
+  the map's name, preview, players, size, tileset and description line up inside it; the description wraps instead
+  of running off the panel.
 - **Building shadows start at the building again.** With Unit Shadows on Classic, the ground a building stands on
   (the Town Hall's stone ring, the gold mine's dirt) covered the part of its shadow that lay there. A Town Hall's
   shadow began some way off, a gold mine had none and sat in a bright ring, and workers on that ground lost theirs.
@@ -46,6 +58,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
   the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
   surface and shore follow the level you started on, and units walk, swim or stop where the new pathing says.
+- **The map editor changes a map's tileset.** The new Advanced menu has World Editor's Modify Tileset: pick another
+  tileset and the map's ground turns into that tileset's matching tiles and cliffs, or turn on a custom tileset to add,
+  remove, reorder and swap in tiles from any tileset, up to 16. Replace Tiles and Replace Cliff Type move everything
+  on one tile or cliff type to another. The viewport redraws the map with the new textures, the pathing follows, and
+  undo takes it all back. Apply Texture also has Boundary and Remove Boundary, which close the ground to every unit.
 
 ## 0.2.0 (2026-12-02)
 

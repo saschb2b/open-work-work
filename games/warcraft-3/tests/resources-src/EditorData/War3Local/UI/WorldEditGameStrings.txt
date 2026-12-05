@@ -1,0 +1,6 @@
+// Test fixture for the map editor (docs/editor.md): the strings World Editor shares with the game as
+// Reign of Chaos's War3Local.mpq holds them, of which the editor reads the tilesets' names. WESTRING_LOCALE_RUINS is left
+// out: Modify Tileset shows the key (logged).
+[WorldEditStrings]
+WESTRING_LOCALE_LORDAERON_SUMMER=Lordaeron-Sommer-R
+WESTRING_LOCALE_NORTHREND=Nordend-R

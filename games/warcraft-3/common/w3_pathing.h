@@ -78,6 +78,9 @@ void W3_FreePathTables(w3PathTables_t *t);
 /* in's water, tiles and stamps from the tables, for in->w3e and in->doo; the stamps read their pathing textures now.
  * A tile, a water row or a placed object the tables lack is logged, with its map named. */
 void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map);
+/* in's water and tile flags alone, for in->w3e's tileset and ground tiles as they are now: W3_PathingFor's first part,
+ * again after the map editor changed them (Modify Tileset). */
+void W3_PathingTiles(w3PathTables_t *t, w3Pathing_t *in, cstring_t map);
 /* A pathing texture's TGA bytes as the game reads them (color32_t r, g, b hold the file's blue, green, red; row 0 is
  * the image's top); NULL for a format the game does not read. alloc is the caller's allocator. */
 pathTex_t *W3_ReadPathTex(uint8_t const *mem, size_t size, handle_t (*alloc)(long));

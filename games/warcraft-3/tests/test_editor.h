@@ -2,7 +2,8 @@
  * test_editor.h - the map editor's test hand (test_editor.c, docs/editor.md): the editor runs through the host's real
  * loop CL_EditorRun, Nuklear's device and the renderer are stand-ins that keep what a frame drew, and a test's step
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
- * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type.
+ * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
+ * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes.
  */
 #ifndef test_editor_h
 #define test_editor_h

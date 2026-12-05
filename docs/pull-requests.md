@@ -1,0 +1,70 @@
+# Pull request descriptions
+
+A pull request's description lets a reader grasp the change and its value in a minute, mostly from the pictures. It
+is short. The mechanism (root cause, design, file by file) belongs in the commits and the docs; the description links
+the doc section instead of retelling it.
+
+## Template
+
+```markdown
+<One or two plain lines: what a player sees change, before and now.> Fixes #41, fixes #42.
+
+**See it**: <the run: map or screen, edition, resolution, frame>.
+
+| Before | After | Retail 1.29.2 |
+| --- | --- | --- |
+| ![before](https://raw.githubusercontent.com/saschb2b/open-work-work/<pr-media sha>/pr-N/x-before.jpg) | ![after](https://raw.githubusercontent.com/saschb2b/open-work-work/<pr-media sha>/pr-N/x-after.jpg) | ![retail](https://raw.githubusercontent.com/saschb2b/open-work-work/<pr-media sha>/pr-N/x-retail.jpg) |
+
+<One line on what to look at, if it is not obvious.>
+
+**Checked**
+- [x] `<reproducer test>` failed before the fix, passes now
+- [x] `make test-<suite>`: N/N
+- [x] The shots above, ROC and TFT
+- [x] CI
+
+**Network and saves:** <unchanged | what changed, the version bumped>.
+
+**Follow-ups:** <if any>.
+```
+
+- **Title:** the change in a player's words, under 80 characters.
+- **Closing issues:** GitHub closes only a number that follows its own keyword: `Fixes #41, fixes #42`. "Fixes #41
+  and #42" closes #41 alone.
+- **One idea per row:** each picture row shows one change. Several changes get several rows, each with its caption.
+- **Nothing visible changed** (a tool, a refactor, a test): skip **See it** and say in the first lines what it makes
+  possible.
+
+## Pictures
+
+- **Whole frames** of the game, from the same scripted run before and after: same map or screen, edition,
+  resolution and frame number (`tools/oww.py shot`, `+screenshot N`, [rendering-scene-workflow.md](rendering-scene-workflow.md)).
+  A detail (a zoomed preview, a bottom strip) only as an extra row under its whole frame.
+- **Before** is the base branch's build, not a guess: build `dev` (or the commit before the fix) into a separate
+  `BIN_DIR`, or shoot before changing the code.
+- **Retail 1.29.2** column when the change makes the game match retail: a capture of the owner's own install, same
+  screen and resolution ([main-menu-rendering.md](games/warcraft-3/main-menu-rendering.md#camera-field-of-view-issue-41)
+  says how to capture it and restore the registry).
+- **Motion** (an animation, a transition) as a GIF; GitHub plays it inline.
+- JPEG, 1280 px wide, quality about 85: a table cell shows about 400 px, and the release notes reuse these files.
+- Only pictures of the running game and of retail. Never extracted assets or archive contents (see Never in
+  [AGENTS.md](https://github.com/saschb2b/open-work-work/blob/dev/AGENTS.md)).
+
+## The `pr-media` branch
+
+Pictures live on the orphan branch `pr-media`, one folder per pull request (`pr-N/`), never on `dev`. The release
+skill takes its notes' pictures from there (`git show origin/pr-media:pr-N/NAME.jpg`).
+
+```sh
+git fetch origin pr-media
+git worktree add build/pr-media pr-media        # or: git worktree add -B pr-media build/pr-media origin/pr-media
+mkdir -p build/pr-media/pr-49 && cp shots/*.jpg build/pr-media/pr-49/
+git -C build/pr-media add pr-49 && git -C build/pr-media commit -m "pr-49: before, after and retail shots"
+git -C build/pr-media push origin pr-media
+git -C build/pr-media rev-parse HEAD              # the <pr-media sha> in the picture URLs
+```
+
+Embed by the raw URL at that commit,
+`https://raw.githubusercontent.com/saschb2b/open-work-work/<sha>/pr-N/<name>.jpg`, so a later push to `pr-media`
+never changes an old description. The pull request number is known once it is opened: open it, push the pictures,
+then `gh pr edit N --body-file …`.
