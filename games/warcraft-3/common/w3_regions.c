@@ -1,10 +1,10 @@
 /*
  * w3_regions.c - regions and cameras as World Editor 1.29.2 makes them (docs/editor.md#regions-and-cameras). The rules
- * were read off the 21,088 regions of war3map.w3r and the 3,582 cameras of war3map.w3c in the 337 maps the 1.29.2
+ * were read off the 13,712 regions of war3map.w3r and the 2,360 cameras of war3map.w3c in the 284 maps the 1.29.2
  * install ships (its Maps folder and the campaigns in its archives); maptool -regions and -cameras count how many keep
  * each:
  *   - a region's edges lie on the 32-unit grid from world zero, and it is at least 32 units wide and high;
- *   - a new region's index is one past the highest the file holds, its name "Region NNN" with NNN its index (all 132
+ *   - a new region's index is one past the highest the file holds, its name "Region NNN" with NNN its index (all 108
  *     regions still so named), its colour red 128, green 128, blue 255 with end byte 255, no weather, no sound;
  *   - a new camera is the view: target, rotation, angle of attack, distance, field of view and far clipping; its near
  *     clipping 100 (every camera), roll and z offset 0, its name "Camera NNN" counting from 001.
@@ -39,7 +39,7 @@ float W3_RegionSnap(float v) { return roundf(v / W3_REGION_GRID) * W3_REGION_GRI
 
 /* The region a drag from a to b draws: the grid cells it touched, at least one each way (left, bottom, right, top).
  * TODO: whether World Editor 1.29.2 takes the cells a drag touched or the nearest lines is not settled by the maps,
- * whose edges are all on the grid; a click without a drag makes one cell, as 22 of the "Region NNN" regions are. */
+ * whose edges are all on the grid; a click without a drag makes one cell, as 20 of the 108 "Region NNN" regions are. */
 void W3_RegionRect(float const a[2], float const b[2], float rect[4]) {
     FOR_LOOP(k, 2) {
         float const lo = floorf(MIN(a[k], b[k]) / W3_REGION_GRID) * W3_REGION_GRID;
@@ -74,7 +74,7 @@ static char *W3_Numbered(cstring_t word, uint32_t number) {
 
 /* A new region of rect: the index one past the highest the file holds, "<word> NNN" of it, World Editor's colour, no
  * weather and no sound. False when its name does not fit in memory. TODO: whether World Editor counts on from the
- * highest index or keeps a counter of its own the maps cannot tell; 78 of the 179 maps with regions leave indices
+ * highest index or keeps a counter of its own the maps cannot tell; 51 of the 126 maps with regions leave indices
  * unused. And the maps were all saved by an English World Editor: that a German one names "Gebiet 000" after
  * WESTRING_REGION is not compared. */
 bool W3_NewRegion(w3rFile_t const *w3r, cstring_t word, float const rect[4], w3rRegion_t *out) {
@@ -86,7 +86,7 @@ bool W3_NewRegion(w3rFile_t const *w3r, cstring_t word, float const rect[4], w3r
 }
 
 /* A new camera of the view: its name "<word> NNN" one past the highest such number the file holds, from 001; near
- * clipping 100, no roll, and no local rotations (they are written only in a 1.31+ layout). TODO: the 79 cameras of the
+ * clipping 100, no roll, and no local rotations (they are written only in a 1.31+ layout). TODO: the 62 cameras of the
  * maps still named "Camera NNN" do not tell whether World Editor counts on from the highest, from the count or fills
  * the lowest free number. */
 bool W3_NewCamera(w3cFile_t const *w3c, cstring_t word, w3cCamera_t const *view, w3cCamera_t *out) {

@@ -22,6 +22,17 @@ typedef struct {
     edRegionString_t enter, exists, spaces; /* the rename dialog's message; the warnings a name gets */
 } edObjectKind_t;
 
+/* RegionPropsDialog's weather or sound row for Ed_CheckMenu: its checkbox and drop-down, the choices and the one
+ * shown (-1: the region's own, which the list lacks, shown after it). */
+typedef struct {
+    edRegionPart_t check, menu;
+    edRegionString_t text;   /* the checkbox's label */
+    bool *on, can;           /* the checkbox; whether it can be checked at all (the list has choices) */
+    cstring_t const *names;  /* count choices, and one more for at -1 */
+    uint32_t count;
+    int32_t at;
+} edCheckMenu_t;
+
 static edObjectKind_t const ed_kinds[2] = {
     { LAYER_REGIONS, offsetof(w3rRegion_t, name), { R_REGION_EDIT, R_REGION_VIEW, R_REGION_RENAME, R_REGION_DELETE },
       R_ENTERREGION, R_REGIONEXISTS, R_REGIONSPACES },
@@ -175,8 +186,7 @@ static void Ed_LoadRegionLayout(stbIniCache_t const *ini) {
         cstring_t const value = Stb_IniCacheFind(ini, ed_region_values[v].section, ed_region_values[v].key);
         edr.values[v] = value ? atoi(value) : 0;
         if (!value)
-            fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no %s in [%s]\n", ed_region_values[v].key,
-                    ed_region_values[v].section);
+            fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no %s in [%s]\n", ed_region_values[v].key, ed_region_values[v].section);
     }
     FOR_LOOP(p, RP_COUNT) {
         edRect_t *r = &edr.parts[p];
@@ -267,7 +277,8 @@ static void Ed_ObjectAction(edLayer_t layer, uint32_t i, uint32_t action) {
 /* The height of Ed_ObjectList's list: as many [StandardLabel] lines as the Doodad palette's list shows. */
 float Ed_ObjectListH(void) {
     struct nk_style_window const *s = &ed.nk->style.window;
-    return ED_OBJECT_ROWS * ((float)ed.lay[LAY_LABEL].height + s->spacing.y) + 2 * (s->group_padding.y + s->group_border);
+    float const line = (float)ed.lay[LAY_LABEL].height + s->spacing.y;
+    return ED_OBJECT_ROWS * line + 2 * (s->group_padding.y + s->group_border);
 }
 
 /* A list's context menu over area after a right press on it, as wide as its longest item: World Editor's edit, view,
@@ -480,20 +491,19 @@ float Ed_Number(uint32_t i, float old) {
     return old;
 }
 
-/* A checkbox at part p reaching to the right of the drop-down beside it; the drop-down at menu, greyed unless checked
- * and can; the row picked, else -1. A row the list lacks (at -1) shows extra. */
-static int32_t Ed_CheckMenu(edRegionPart_t p, edRegionPart_t menu, edRegionString_t text, bool *on, bool can,
-                            cstring_t const *names, uint32_t count, int32_t at) {
-    struct nk_rect const r = Ed_Rect(p), m = Ed_Rect(menu);
-    float const w = MAX(m.x + m.w - r.x, Ed_TextWidth(edr.text[text]) + ED_CHECK_W);
-    nk_bool box = *on;
-    if (!can) Ed_Grey(true);
+/* A checkbox reaching to the right of the drop-down beside it, the drop-down greyed unless checked and it can be; the
+ * row picked, else -1. */
+static int32_t Ed_CheckMenu(edCheckMenu_t const *c) {
+    struct nk_rect const r = Ed_Rect(c->check), m = Ed_Rect(c->menu);
+    float const w = MAX(m.x + m.w - r.x, Ed_TextWidth(edr.text[c->text]) + ED_CHECK_W);
+    nk_bool box = *c->on;
+    if (!c->can) Ed_Grey(true);
     Ed_Put(r.x, r.y, w, (float)ed.lay[LAY_LABEL].height);
-    if (nk_checkbox_label(ed.nk, edr.text[text], &box) && can) *on = box;
-    if (can && !*on) Ed_Grey(true);
-    int32_t const hit = Ed_Combo(m, names, count + (at < 0), at < 0 ? count : (uint32_t)at);
-    if (!can || !*on) Ed_Grey(false);
-    return can && *on && hit >= 0 && hit < (int32_t)count ? hit : -1;
+    if (nk_checkbox_label(ed.nk, edr.text[c->text], &box) && c->can) *c->on = box;
+    if (c->can && !*c->on) Ed_Grey(true);
+    int32_t const hit = Ed_Combo(m, c->names, c->count + (c->at < 0), c->at < 0 ? c->count : (uint32_t)c->at);
+    if (!c->can || !*c->on) Ed_Grey(false);
+    return c->can && *c->on && hit >= 0 && hit < (int32_t)c->count ? hit : -1;
 }
 
 /* The region the dialog's fields make of region r, its strings its own; false when they do not fit in memory. A typed
@@ -566,13 +576,16 @@ static void Ed_RegionDialog(void) {
         nk_fill_rect(nk_window_get_canvas(nk), Ed_Screen(RP_COLOR_IMAGE), 0, color);
         FOR_LOOP(w, edp.num_weather) names[w] = edp.weather[w].name;
         snprintf(id, sizeof(id), "%.4s", (char const *)&r->weather), names[edp.num_weather] = id;
-        int32_t hit = Ed_CheckMenu(RP_WEATHER_CHECK, RP_WEATHER_MENU, R_HASWEATHER, &edr.weather, edp.num_weather > 0,
-                                   names, edp.num_weather, edr.weather_at);
+        edCheckMenu_t const weather = { .check = RP_WEATHER_CHECK, .menu = RP_WEATHER_MENU, .text = R_HASWEATHER,
+            .on = &edr.weather, .can = edp.num_weather > 0, .names = names, .count = edp.num_weather,
+            .at = edr.weather_at };
+        int32_t hit = Ed_CheckMenu(&weather);
         if (hit >= 0) edr.weather_at = hit;
         FOR_LOOP(s, ns) names[s] = Ed_Str(w3s->sounds[s].name);
         names[ns] = ns ? Ed_Str(r->sound) : edr.text[R_NOSOUNDS];
-        int32_t const at = ns ? edr.sound_at : -1;
-        hit = Ed_CheckMenu(RP_SOUND_CHECK, RP_SOUND_MENU, R_HASSOUND, &edr.sound, ns > 0, names, ns, at);
+        edCheckMenu_t const sound = { .check = RP_SOUND_CHECK, .menu = RP_SOUND_MENU, .text = R_HASSOUND,
+            .on = &edr.sound, .can = ns > 0, .names = names, .count = ns, .at = ns ? edr.sound_at : -1 };
+        hit = Ed_CheckMenu(&sound);
         if (hit >= 0) edr.sound_at = hit;
         hit = Ed_Buttons((float)d.w, (float)d.h, (edString_t[]){ S_OK, S_CANCEL }, 2);
         if (hit == 1) ed.dialog = DLG_NONE;

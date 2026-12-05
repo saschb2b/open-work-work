@@ -9,17 +9,17 @@
  * (w3_regions.c, docs/editor.md#regions-and-cameras). The editor makes them with these; maptool -regions and -cameras
  * compare a map's with them. */
 
-#define W3_REGION_GRID 32.0f    // world units; the grid every edge of the 21,088 regions of the 337 1.29.2 maps lies
+#define W3_REGION_GRID 32.0f    // world units; the grid every edge of the 13,712 regions of the 284 1.29.2 maps lies
                                 // on, from world zero, and the narrowest of them: a drawn region's edges snap to it
 #define W3_REGION_END 255       // war3map.w3r colour's fourth byte in every region of the 1.29.2 maps
-#define W3_CAMERA_NEAR 100.0f   // world units; war3map.w3c near clipping of all 3,582 cameras of the 1.29.2 maps
+#define W3_CAMERA_NEAR 100.0f   // world units; war3map.w3c near clipping of all 2,360 cameras of the 1.29.2 maps
 #define W3_NAME_DIGITS 3        // digits of the number in a new region's or camera's name ("Region 000")
 #define W3_FIRST_CAMERA 1u      // the number of a map's first new camera: its cameras' names count from "Camera 001",
                                 // its regions' from their index, 0
 #define W3_REGION_EPSILON 0.01f // world units; how far a stored edge may lie from the grid and still keep the rule
 #define W3_CAMERA_ASPECT 1.66f  // horizontal over vertical extent of Warcraft III's camera: war3map.w3c's and the
-                                // camera natives' field of view is horizontal, a view's vertical (the game's api_camera.h
-                                // and the editor convert with it)
+                                // camera natives' field of view is horizontal, a view's vertical (the game's
+                                // api_camera.h and the editor convert with it)
 
 /* A camera's horizontal field of view (war3map.w3c, the natives) as a view's vertical one, and back; degrees. */
 static inline float W3_CameraVerticalFov(float horizontal) {
@@ -30,7 +30,7 @@ static inline float W3_CameraHorizontalFov(float vertical) {
 }
 
 /* A new region's colour as war3map.w3r stores it (blue, green, red, end byte): red 128, green 128, blue 255, which
- * 116 of the 132 regions of the 1.29.2 maps still named "Region NNN" have (the others, all of one map, white). */
+ * 92 of the 108 regions of the 1.29.2 maps still named "Region NNN" have (the others, all of one map, white). */
 extern uint8_t const w3_region_color[4];
 
 /* What World Editor gives a new region that a map's regions keep, or not (W3_RegionCheck): edges on the grid, at

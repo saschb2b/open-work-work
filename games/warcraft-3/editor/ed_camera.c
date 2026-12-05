@@ -38,11 +38,12 @@ static bool Ed_SameCamera(w3cCamera_t *a, w3cCamera_t *b) {
     return !strcmp(a->name ? a->name : "", b->name ? b->name : "");
 }
 
-/* A new camera of the view, one edit; false (logged) when the map has no war3map.w3c the editor reads. */
+/* Create Camera: a new camera of the view, one edit; out of memory is reported and nothing placed. */
 static void Ed_CreateCamera(void) {
     w3cCamera_t view, c;
     Ed_ViewCamera(&view);
-    if (!W3_NewCamera(Ed_Cameras(), edr.text[R_CAMERA], &view, &c)) Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory");
+    bool const made = W3_NewCamera(Ed_Cameras(), edr.text[R_CAMERA], &view, &c);
+    if (!made) Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory");
     else if (!Ed_Place(LAYER_CAMERAS, &c)) W3_ReleaseRecord(W3F_W3C, &c);
 }
 
@@ -68,7 +69,8 @@ void Ed_CameraPalette(float min_w) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
     struct nk_style_button const *bs = &nk->style.button;
-    float const b = (float)ed.lay[LAY_BUTTONS].okc[1], pad = 2 * (s->padding.x + s->border + bs->padding.x + bs->border);
+    float const b = (float)ed.lay[LAY_BUTTONS].okc[1];
+    float const pad = 2 * (s->padding.x + s->border + bs->padding.x + bs->border);
     float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + 3 * b + Ed_ObjectListH() + 5 * s->spacing.y;
     float w = min_w;
     FOR_LOOP(i, 3) w = MAX(w, Ed_TextWidth(edr.text[buttons[i]]) + pad + 2 * bs->rounding);
@@ -129,12 +131,13 @@ void Ed_DrawCameras(struct nk_command_buffer *out) {
     FOR_LOOP(i, ARRAY_COUNT(w3c->cameras)) {
         w3cCamera_t const *c = &w3c->cameras[i];
         bool const sel = ed.sel.layer == LAYER_CAMERAS && ed.sel.index == (int32_t)i;
+        struct nk_color const col = sel ? nk_rgba(255, 255, 255, 255) : nk_rgba(80, 200, 255, 200);
         float const z = ed.re->GetHeightAtPoint(c->target[0], c->target[1]) + c->zoffset;
         float eye[3];
         struct nk_vec2 a, b;
         Ed_Eye(c, z, eye);
         if (!Ed_Project(c->target[0], c->target[1], z, &a) || !Ed_Project(eye[0], eye[1], eye[2], &b)) continue;
-        nk_stroke_line(out, a.x, a.y, b.x, b.y, ED_CAMERA_LINE, sel ? nk_rgba(255, 255, 255, 255) : nk_rgba(80, 200, 255, 200));
+        nk_stroke_line(out, a.x, a.y, b.x, b.y, ED_CAMERA_LINE, col);
     }
 }
 

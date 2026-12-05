@@ -722,7 +722,6 @@ TEST(commands, fixture_maps_are_listed_from_mpq) {
 
 TEST(commands, short_map_name_resolves_from_fixture_mpq) {
     PATHSTR path;
-
     setup_command_tests();
 
     T_EQ(FS_ResolveMapPath("Human02", path, sizeof(path)), FS_MAP_RESOLVE_OK);

@@ -49,19 +49,20 @@ static int MapTool_Regions(cstring_t mpq, cstring_t map, bool verbose) {
         named++, numbered += n == r->index;
         colored += !memcmp(r->color, w3_region_color, sizeof(w3_region_color));
     }
-    if (w3r)
-        printf("regions %s: %u regions, %u keep every rule; next index %u; %u named \"<word> NNN\", %u of them NNN "
-               "their index, %u in World Editor's colour\n", map, ARRAY_COUNT(w3r->regions), kept, next, named,
-               numbered, colored);
+    if (w3r) {
+        printf("regions %s: %u regions, %u keep every rule; ", map, ARRAY_COUNT(w3r->regions), kept);
+        printf("next index %u; %u named \"<word> NNN\", %u of them NNN their index, ", next, named, numbered);
+        printf("%u in World Editor's colour\n", colored);
+    }
     FOR_LOOP(k, w3r ? W3_RR_COUNT : 0) {
         w3rRegion_t const *r = &w3r->regions[first[k]];
+        cstring_t const name = r->name ? r->name : "", weather = r->weather ? (char const *)&r->weather : "-";
         if (!broken[k]) continue;
         printf("  %-9s %8u", W3_RegionRuleName((w3RegionRule_t)k), broken[k]);
-        if (verbose)
-            printf("  first #%u \"%s\" index %u (%.2f, %.2f, %.2f, %.2f) weather %.4s sound \"%s\" colour %02x%02x%02x%02x",
-                   first[k], r->name ? r->name : "", r->index, r->rect[0], r->rect[1], r->rect[2], r->rect[3],
-                   r->weather ? (char const *)&r->weather : "-", r->sound ? r->sound : "", r->color[0], r->color[1],
-                   r->color[2], r->color[3]);
+        if (verbose) printf("  first #%u \"%s\" index %u", first[k], name, r->index);
+        if (verbose) printf(" (%.2f, %.2f, %.2f, %.2f)", r->rect[0], r->rect[1], r->rect[2], r->rect[3]);
+        if (verbose) printf(" weather %.4s sound \"%s\"", weather, r->sound ? r->sound : "");
+        if (verbose) printf(" colour %02x%02x%02x%02x", r->color[0], r->color[1], r->color[2], r->color[3]);
         printf("\n");
     }
     free(ids), free(weather), W3Map_Free(&doc), free(data);
@@ -94,16 +95,17 @@ static int MapTool_Cameras(cstring_t mpq, cstring_t map, bool verbose) {
         stock += c->rotation == v->rotation && c->aoa == v->aoa && c->distance == v->distance && c->fov == v->fov &&
                  c->farz == v->farz;
     }
-    if (w3c)
-        printf("cameras %s: %u cameras, %u keep every rule; %u named \"<word> NNN\", next number %03u; %u hold the "
-               "game's default view\n", map, ARRAY_COUNT(w3c->cameras), kept, named, next, stock);
+    if (w3c) {
+        printf("cameras %s: %u cameras, %u keep every rule; ", map, ARRAY_COUNT(w3c->cameras), kept);
+        printf("%u named \"<word> NNN\", next number %03u; %u hold the game's default view\n", named, next, stock);
+    }
     FOR_LOOP(k, w3c ? W3_CR_COUNT : 0) {
         w3cCamera_t const *c = &w3c->cameras[first[k]];
         if (!broken[k]) continue;
         printf("  %-9s %8u", W3_CameraRuleName((w3CameraRule_t)k), broken[k]);
-        if (verbose)
-            printf("  first #%u \"%s\" target (%.2f, %.2f) z offset %.2f roll %.2f near %.2f", first[k],
-                   c->name ? c->name : "", c->target[0], c->target[1], c->zoffset, c->roll, c->nearz);
+        if (verbose) printf("  first #%u \"%s\"", first[k], c->name ? c->name : "");
+        if (verbose) printf(" target (%.2f, %.2f) z offset %.2f", c->target[0], c->target[1], c->zoffset);
+        if (verbose) printf(" roll %.2f near %.2f", c->roll, c->nearz);
         printf("\n");
     }
     W3Map_Free(&doc), free(data);

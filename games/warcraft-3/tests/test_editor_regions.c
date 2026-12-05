@@ -6,8 +6,8 @@
  * green; weather RAhr), war3map.w3c "Camera 001" and "Camera 002" (both on 128, -256: rotation 90, angle of attack
  * 304, distance 1650, field of view 70, far clipping 5000), war3map.w3s the sound gg_snd_Rain. The fixture data
  * (resources-src/EditorData) differs per edition and from retail: strings with -R and -X, [RegionBrushes] and
- * RegionIcon icons of their own, RegionPropsDialog, CameraPropsDialog, ColorDialog and StandardEditBox numbers moved off
- * retail's (by 3 more in The Frozen Throne).
+ * RegionIcon icons of their own, RegionPropsDialog, CameraPropsDialog, ColorDialog and StandardEditBox numbers moved
+ * off retail's (by 3 more in The Frozen Throne, whose CameraPropsDialog is 30 taller again to hold its wider rows).
  */
 #include <math.h>
 #include <stdlib.h>
@@ -114,8 +114,8 @@ TEST(editor, new_regions_and_cameras_follow_world_editor) {
     T_EQ(W3_RegionCheck(&w3r, 1, &site), 0u);
     regions[1].rect[0] = -60, regions[1].index = 4, regions[1].color[3] = 0, regions[1].weather = FS_SLKKey("RLlr");
     regions[1].sound = "gg_snd_None";
-    T_EQ(W3_RegionCheck(&w3r, 1, &site), (1u << W3_RR_GRID) | (1u << W3_RR_INDEX) | (1u << W3_RR_END) |
-                                         (1u << W3_RR_WEATHER) | (1u << W3_RR_SOUND));
+    uint32_t const all = 1u << W3_RR_GRID | 1u << W3_RR_INDEX | 1u << W3_RR_END | 1u << W3_RR_WEATHER | 1u << W3_RR_SOUND;
+    T_EQ(W3_RegionCheck(&w3r, 1, &site), all);
     regions[1].rect[2] = -40; /* 20 wide */
     T_ASSERT(W3_RegionCheck(&w3r, 1, &site) & 1u << W3_RR_SIZE);
     free(r.name);
@@ -179,7 +179,8 @@ TEST(editor, regions_and_cameras_read_their_data_and_save) {
         T_STREQ(TR_Region(2)->name, TR_S("Gebiet-? 002"));
         T_EQ(TR_Region(2)->index, 2u);
         Ed_ViewCamera(&view);
-        T_ASSERT(W3_NewCamera(ed.doc.place[LAYER_CAMERAS], edr.text[R_CAMERA], &view, &c) && Ed_Place(LAYER_CAMERAS, &c));
+        T_ASSERT(W3_NewCamera(ed.doc.place[LAYER_CAMERAS], edr.text[R_CAMERA], &view, &c));
+        T_ASSERT(Ed_Place(LAYER_CAMERAS, &c));
         T_STREQ(TR_Camera(2)->name, TR_S("Kamera-? 001"));
         T_EQ(W3_CameraCheck(TR_Camera(2)), 0u);
         T_ASSERT(W3_CopyRegion(TR_Region(0), &r));
