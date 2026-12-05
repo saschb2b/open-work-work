@@ -147,8 +147,8 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
-| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary. To come: `shd` ([shadows](#shadows)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates `shd`, the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing; brush operations have tests on the document |
-| M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing, checked against every retail map by `maptool -doodads`. To come: the unit and item palettes; owner, and editing facing, scale and variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
+| M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary. To come: the minimap. Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI`. Regenerates the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
+| M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`. To come: the unit and item palettes; owner, and editing facing, scale and variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
 | M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
 | M6 | The GUI Trigger Editor: read and write `wtg` and `wct`, the categories, types, events, conditions and actions from `TriggerData.txt` with their texts from `TriggerStrings.txt` and icons from `WorldEditUI`, and generate `war3map.j` the way World Editor does | Every retail map's triggers round-trip and generate a script that plays like the original |
@@ -375,7 +375,8 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
 | `games/warcraft-3/renderer/w3m/r_war3map.c` | `_W3M_UpdateMapFile`: takes `war3map.w3e` only (anything else is refused, logged); `R_W3Retile`, the terrain built again for new tile lists |
 | `games/warcraft-3/common/w3_pathing.c`, `w3_pathing.h` | [Pathing](#pathing): `war3map.wpm`'s cells from the terrain, the doodads and the game's tables; the editor and `maptool -pathing` build them; `W3_PathingTiles` takes new tile lists |
 | `games/warcraft-3/common/w3_mapfiles.h` | `W3_InTileset`: a tile or cliff type id of a tileset, as Modify Tileset and `maptool -tileset` make a tileset's own lists |
-| `games/warcraft-3/editor/ed_path.c` | Which cells an edit rebuilds, and the cells before and after it for undo and redo |
+| `games/warcraft-3/common/w3_shadow.c`, `w3_shadow.h` | [Shadows](#shadows): `war3map.shd`'s cells from the terrain, the cliff models and the shadow doodads, the sun and the tables (`W3_LoadShadowTables`); `W3_ReadMesh`, an MDX's triangles without the renderer; the editor and `maptool -shadows` bake them |
+| `games/warcraft-3/editor/ed_path.c` | Which `wpm` cells an edit rebuilds and which `shd` cells it bakes, and the cells before and after it for undo and redo |
 
 - **The data.** `[HeightBrushes]`, `[BrushShapes]`, `[BrushSizes00]` (the circle's) and `[BrushSizes01]` (the
   square's) in `UI\WorldEditData.txt` (`War3.mpq`; `War3x.mpq`'s replaces it whole), rows `0=` up to the first
@@ -496,8 +497,9 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   map's corner (`ed.doc.blight`), with a new generation after every change, so a map's blight shows as it is painted.
   Before, the editor drew no blight at all. The blight texture is the tileset's, as the renderer loads it for any map.
 - **The pathing.** A stroke rebuilds the `war3map.wpm` cells its vertices decide, as [below](#pathing).
-- **Not yet.** `war3map.shd` ([shadows](#shadows)) and the minimap (`war3mapMap.blp`, `war3map.mmp`) are saved as they
-  were read, so a map whose terrain changed keeps its old shadows and minimap. The brushes' measurements against World
+- **The shadows.** A stroke bakes the `war3map.shd` cells its vertices can shade, as [below](#shadows).
+- **Not yet.** The minimap (`war3mapMap.blp`, `war3map.mmp`) is saved as it was read, so a map whose terrain changed
+  keeps its old minimap. The brushes' measurements against World
   Editor 1.29.2 (the TODOs above and in [Modify Tileset](#modify-tileset)) are the next parts.
 - **Checks.** `editor.terrain_palette_follows_the_edition`, `editor.height_brushes_shape_the_vertices`,
   `editor.a_terrain_stroke_is_one_edit_with_what_stands_on_it`, `editor.paints_terrain_by_mouse_from_the_palette`,
@@ -684,18 +686,103 @@ pathing map too.
 
 ### Shadows
 
-`war3map.shd` ([format](games/warcraft-3/file-docs/shd-wpm.md)) is not rebuilt yet: it needs the models. What the
-1.29.2 maps show of how World Editor bakes it:
+`war3map.shd` ([format](games/warcraft-3/file-docs/shd-wpm.md)) follows the edits as World Editor 1.29.2 bakes it: an
+edit bakes the cells it can change and leaves every other cell as the map holds it. The rules were measured on the
+maps of the 1.29.2 install; `maptool -shadows` bakes a whole map with them and counts the cells that differ from the
+map's own. The baker is `games/warcraft-3/common/w3_shadow.c`, GL-free, shared by the editor and `maptool`. World
+Editor's strings name its two stages, "Computing Heights" and "Adding Object Shadows".
 
-- One byte per pathing cell, `0x00` or `0xFF`, for one sun in the south-west: shadows fall north-east, their edges at
-  45 degrees.
-- Cliffs shade the lower ground north-east of them. Doodads whose `Doodads\Doodads.slk` `shadow` is 1 (rocks such as
-  `LRrk`) are baked in. Destructables, trees among them, are not: their `Units\DestructableData.slk` `shadow` names a
-  shadow texture the game draws itself.
-- A model of the terrain alone (from each cell's ground, a ray towards the sun rising 0.5 per unit, sampled every 8
-  units over the ground between the vertices) finds 32,112 of `(4)LostTemple`'s 43,181 shadowed cells (74%) and shades
-  13,587 the map leaves unshadowed. The rest is the cliff meshes' and the doodads' shapes, so rebuilding `shd` means
-  projecting their geometry from the sun, as the renderer has it.
+- **A cell.** One byte per pathing cell, `(w3e width - 1) * 4` by `(height - 1) * 4`, row 0 at the south:
+  `0xFF` (`W3_SHADOW_DARK`) where the sun does not reach the ground at the cell's centre, else `0x00`.
+- **The sun** is `UI\MiscData.txt` `[Light] Direction`, the vector from the sun to the world: (0.3, 0.3, -0.25) in
+  1.29.2, so shadows fall north-east, 1.2 units in x and in y for each unit down.
+- **The heights.** Each cell's height at its centre: where a cliff model stands, the top of that model; elsewhere the
+  ground between the tile's four vertices (height, layer, `HEIGHT_COR`), a ramp's low end lifted half a layer as the
+  renderer draws it (`W3_GroundVertex`). The cliff model is the one the renderer's `R_MakeCliff` picks and places:
+  `Doodads\Terrain\<dir>\<dir><cfg><n>.mdx`, `<dir>` the `TerrainArt\CliffTypes.slk` `cliffModelDir` of the tile's
+  cliff type (`rampModelDir` on a ramp), `<cfg>` its corners' layers over the lowest (north-west, north-east,
+  south-east, south-west; `A B C`, or `L H X` on a ramp's corners), turned -90 degrees, a ramp moved a tile toward its
+  low side, its vertices on the lowest layer over the ground beneath them. `<n>` is the cliff variation of the tile's
+  south-west vertex, 0 where that file is missing: it took `(4)LostTemple` from 98.733% to 98.898% of its cells and
+  `(4)TwistedMeadows` from 98.592% to 98.971%.
+- **Terrain shadows.** From a cell's height a ray rises towards the sun, sampled every `W3_SHADOW_STEP` (8 world units
+  of height) over the heights between cell centres; the cell is dark where the ray passes under them. Sampling at the
+  cell's centre beat a quarter, three quarters and a whole cell either way; a whole-cell shift of the result was
+  worse, and an epsilon or an overhang changed nothing.
+- **Object shadows.** A placed doodad whose `Doodads\Doodads.slk` `shadow` is 1 casts its model's triangles in their
+  bind pose, turned by its angle, scaled by `war3map.doo`'s scale times the row's `defScale`, at its x, y and z; a cell
+  is dark where its ray passes through a triangle above it. `defScale` took Dustwallow Keys from 95.17% to 99.44% and
+  Typhoon from 90.65% to 96.41%. The model is `file` followed by the placement's variation, at most `numVar` minus
+  one, when `numVar` is over 1, and `file` alone otherwise or when that file is missing. Destructables (trees among
+  them), units and special doodads cast nothing: the game draws their shadows itself (`DestructableData.slk` `shadow`
+  names a texture).
+- **Which cells an edit bakes.** A stroke: `W3_VertexShadows` of its vertex rectangle, the tiles whose cliff models
+  its vertices choose or reach (`W3S_CLIFF_SEARCH` and `W3S_CLIFF_REACH`, 4 tiles round them), widened along the
+  shadows by their reach (the highest ground or doodad top over the lowest ground, times the slope). A tile-list edit
+  ([Modify Tileset](#modify-tileset), Replace Cliff Type) bakes the whole map, as every cliff's model may change. A
+  doodad's move, delete or placement: `W3_ShadowsOver` of its model's cells (`W3_CasterCells`) where it stood and
+  where it stands. Units, and doodads that cast nothing, bake nothing. The edit keeps the cells before and after
+  (`edCmd_t.shade`, as the pathing's), so undo and redo put back what the map held. Opening and saving bake nothing,
+  so a map saved unedited keeps its `shd` byte for byte. A bake reads only the heights its rays cross, the rectangle
+  and the reach towards the sun, so a stroke costs what its rectangle does.
+- **When the shadows stay as read.** A map without `war3map.shd`, one whose `shd` or `doo` is kept raw, a `shd` that
+  is not one byte per pathing cell, or game data missing `Doodads.slk`, `CliffTypes.slk` or the sun: the log says
+  which, and edits bake nothing. A model that is missing or has no triangle geosets is logged once and casts nothing.
+- **The models are read here, not by the renderer.** `W3_ReadMesh` reads an MDX's `GEOS` chunk: the vertices and
+  triangle lists (`VRTX`, `PTYP`, `PVTX`), past the chunks it does not need (`NRMS`, `GNDX`, `MTGC`, `MATS` with its
+  extents, `UVAS`/`UVBS`), into one block. The renderer's loader (`games/warcraft-3/renderer/mdx/r_mdx_load.c`)
+  allocates through the renderer's import table (`ri.MemAlloc`) and keeps the whole model for drawing, so neither the
+  editor's document code nor `maptool` can call it.
+- **How close.** `maptool -shadows` over the 284 maps of the 1.29.2 install (the `Maps` folder, and the campaigns in
+  `War3Local.mpq` and `War3x.mpq`), with `War3x.mpq`'s tables over `War3.mpq`'s. Three hold no shadow at all and are
+  left out: `(8)Deadlands`, `(12)WormWar` and `(6)BlizzardTD` were never baked. *Found* is the share of the map's
+  shadowed cells the bake shades too, *extra* the cells it shades that the map leaves lit, as a share of the map's
+  shadowed cells, *match* the share of all cells that agree:
+
+  | Maps | Number | Found | Extra | Match | Lowest match |
+  |---|---:|---:|---:|---:|---|
+  | Reign of Chaos campaign | 44 | 98.07% | 7.38% | 98.316% | 96.64% NightElf06 |
+  | Reign of Chaos melee | 43 | 96.84% | 7.74% | 99.004% | 97.71% (4)MysticIsles |
+  | Reign of Chaos scenario | 2 | 99.76% | 5.49% | 98.664% | 98.47% (4)WarChasers |
+  | The Frozen Throne campaign | 53 | 97.84% | 10.88% | 97.423% | 85.48% OrcX02_04 |
+  | The Frozen Throne community | 2 | 96.68% | 11.63% | 98.781% | 98.68% (2)Amazonia |
+  | The Frozen Throne melee | 129 | 96.37% | 11.50% | 98.377% | 90.99% (8)GoldRush |
+  | The Frozen Throne scenario | 8 | 93.40% | 8.64% | 98.008% | 95.49% (8)AzerothGrandPrix |
+  | All | 281 | 96.98% | 10.01% | 98.324% | |
+
+  `(4)LostTemple`: 42,221 cells shadowed in both, 960 only in the map, 3,553 only in the bake (98.898%).
+- **TODO**, the gaps the maps show, none settled:
+  - doodads whose z is fixed (`war3map.doo` flag `0x4`), such as the spires sunk 13 to 50 units into the ground on
+    Typhoon and Copper Canyon: the maps leave the cells under them lit and their shadows shorter. Skipping them,
+    casting from the ground's z, lowering them 50 or 100, scaling them 0.7 or 0.5, and dropping self-cover or back
+    faces were each no closer;
+  - straight cliff edges sit about a cell from the map's: on `(4)LostTemple` a `BAAB` cliff's shadow ends at cells
+    153-156 in the map and 154-157 in the bake; the cause is not found;
+  - a map's own doodad data (`war3map.w3d`), which can change a model, a scale or `shadow`, is not read;
+  - the models are in their bind pose; World Editor may pose them in their stand sequence first (the rocks, columns
+    and statues the maps bake have one unanimated bone, so their poses are the same);
+  - the lowest maps (OrcX02_04, (8)GoldRush) have not been looked at one by one.
+  - the viewport does not redraw the shadows after an edit: `re.UpdateMapFile` takes `war3map.w3e` only, so the
+    baked cells show once the saved map is played (with Classic shadows) or opened again.
+
+```bash
+build/bin/maptool -shadows "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq                 # counts the cells
+build/bin/maptool -shadows "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -save lt.shd   # keep the bake
+```
+
+Checks: `shadows.*` in `make test-commands` (`games/warcraft-3/tests/test_shadows.c`, on a terrain and models built
+there with a sun and a table scale no retail file has: the MDX reader with every chunk of a retail geoset and a
+strip it skips; a doodad's shadow along the sun and none against it; a cliff's model asked for by its corners, type
+and variation and shading its low side; a bake staying inside its rectangle and agreeing with a bake of the whole
+map; a raised vertex's and a moved doodad's cells holding every cell they change; no bake without a sun above);
+`editor.shadows_stay_as_read_until_an_edit`, `editor.a_stroke_bakes_the_shadows_around_it`,
+`editor.a_doodad_edit_bakes_its_shadow`, `editor.a_placed_doodad_bakes_its_shadow` and
+`editor.shadows_follow_the_edition` (`test_editor_shadows.c`) on `Maps\Editor\Pathing.w3m`, whose `shd` cells are all
+`0x01`, which no bake writes, so a test sees which cells an edit baked. The fixtures in `resources-src/EditorData`
+give each edition its own sun in `UI\MiscData.txt` ((0.4, 0.2, -0.5) and (-0.2, 0.6, -0.4)), `Doodads.slk` a `shadow`
+column (`XTst` and `XFix` cast, `XFix` at `defScale` 1.3 in Reign of Chaos and 1.4 in The Frozen Throne) and
+`CliffTypes.slk` the folders `TCliff` and `TRamp`; `tools/wc3fixturegen.py pathtex` generates the models (`XTst`'s
+variation 0 `Wall0.mdx`, `XFix`'s `Post.mdx`, the cliff's four `TCliff` tiles) into the editor's `War3.mpq`.
 
 ## M3: placement (begun)
 
@@ -853,8 +940,8 @@ Still open: the **scope of version 1**, as above or a smaller first cut (for exa
 - **The Trigger Editor** is the largest part: `TriggerData.txt` defines hundreds of functions, and World Editor's script
   generation has many special cases. It comes last and should start with a round-trip over every retail map.
 - **Pathing and shadow maps:** a saved map's pathing must match what World Editor would compute, or units behave
-  differently than in the original. `wpm` follows the edits ([pathing](#pathing)), with the gaps its TODOs list;
-  `shd` is not produced yet: it needs the cliff and doodad models projected from the sun ([shadows](#shadows)).
+  differently than in the original. `wpm` follows the edits ([pathing](#pathing)) and so does `shd`
+  ([shadows](#shadows)), each with the gaps its TODOs list.
 - **Formats past 1.29.2:** the codecs read and write Reforged maps (`w3i` 28 to 33, skins, local camera rotations) in
   their own formats, but no retail Reforged map has been round-tripped yet (the owner's install is 1.29.2), and
   Reforged-only versions (`doo` 13, `w3s` 2 and 3) stay raw. A new map is written in the 1.29.2 formats.
