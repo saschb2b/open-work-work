@@ -5,8 +5,8 @@
  * stays as the map holds it. A height stroke rebuilds the pathing around the vertices it changed and the shadows from
  * there along the sun; a doodad's move, delete or placement the pathing under its footprint and the shadows under and
  * along the sun from its model, where it stood and where it stands. The edit keeps those cells before and after, which
- * undo and redo put back, and the renderer redraws the shadows from the cells as they then are. The tables are the edition's in use, read at Ed_Init; the pathing's reader also reads the
- * Doodad palette's tables (ed_doodad.c).
+ * undo and redo put back, and the renderer redraws the shadows from the cells as they then are. The tables are the
+ * edition's in use, read at Ed_Init; the pathing's reader also reads the Doodad palette's tables (ed_doodad.c).
  */
 #include "ed_local.h"
 #include <stdlib.h>
@@ -143,7 +143,9 @@ void Ed_PathBegin(edCmd_t *cmd) {
 }
 
 /* The renderer's shadows from war3map.shd's cells as they are; it logs a size it cannot take. */
-static void Ed_ShadeRedraw(void) { ed.re->UpdateMapFile("war3map.shd", ed.doc.shd->bytes, ARRAY_COUNT(ed.doc.shd->bytes)); }
+static void Ed_ShadeRedraw(void) {
+    ed.re->UpdateMapFile("war3map.shd", ed.doc.shd->bytes, ARRAY_COUNT(ed.doc.shd->bytes));
+}
 
 /* After the edit: its rectangles rebuilt, and their cells kept as the edit leaves them. */
 void Ed_PathEnd(edCmd_t *cmd) {
@@ -151,12 +153,16 @@ void Ed_PathEnd(edCmd_t *cmd) {
     FOR_LOOP(i, p->count) W3_BuildPathing(&ed.doc.pathing, ed.doc.wpm, p->at[i]);
     if (p->count) Ed_PathCopy(p, ed.doc.wpm->cells, ed.doc.wpm->width, 1, true);
     FOR_LOOP(i, s->count) W3_BuildShadows(&ed.doc.shadows, ed.doc.shd->bytes, s->at[i]);
-    if (s->count) Ed_PathCopy(s, ed.doc.shd->bytes, Ed_ShadeWidth(), 1, true), Ed_ShadeRedraw();
+    if (!s->count) return;
+    Ed_PathCopy(s, ed.doc.shd->bytes, Ed_ShadeWidth(), 1, true);
+    Ed_ShadeRedraw();
 }
 
 void Ed_PathApply(edCmd_t const *cmd, bool forward) {
     if (cmd->path.count) Ed_PathCopy(&cmd->path, ed.doc.wpm->cells, ed.doc.wpm->width, forward, false);
-    if (cmd->shade.count) Ed_PathCopy(&cmd->shade, ed.doc.shd->bytes, Ed_ShadeWidth(), forward, false), Ed_ShadeRedraw();
+    if (!cmd->shade.count) return;
+    Ed_PathCopy(&cmd->shade, ed.doc.shd->bytes, Ed_ShadeWidth(), forward, false);
+    Ed_ShadeRedraw();
 }
 
 /* Modify Tileset changed the map's tiles or its tileset: the pathing takes their flags and its water. */

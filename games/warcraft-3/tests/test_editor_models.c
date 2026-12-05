@@ -4,8 +4,8 @@
  * with test_editor.h's hand, on the pathing maps Maps\Editor\Pathing.w3m and .w3x (test_editor_pathing.c describes
  * them): doodads XTst (Wall0.mdx), XBrg (Bridge.mdx), XBar and XNon (no model in the data), Zzzz (no table row), each
  * at z 0 facing 270 degrees at scale 1; and the codec units Hpal (player 0, colour 2), hfoo (0), nfod (12, no model),
- * nmrl (12, a row without a model), ngol (15) and sloc (1). The fixture tables (resources-src/EditorData) differ per edition and from
- * retail:
+ * nmrl (12, a row without a model), ngol (15) and sloc (1). The fixture tables (resources-src/EditorData) differ per
+ * edition and from retail:
  *   - UnitUI.slk: Hpal modelScale 1.25, scale 1.5, customTeamColor, tint 255/200/150 (TFT 1.4, 1.6, teamColor 7);
  *     hfoo 0.9, teamColor 4 (TFT 1.05, tint 120/255/255); ngol 0.75 (TFT 0.85), its teamColor left out; nmrl has
  *     only test_editor_minimap.c's nbmmIcon;
@@ -23,7 +23,8 @@
 
 #define TM_EPSILON 0.001f // world units, radians and scale; how far a float may lie from the expected one
 
-/* What one placement shows in an edition: its model (empty: a marker), scale, team colour, tint and selection radius. */
+/* What one placement shows in an edition: its model (empty: a marker), scale, team colour, tint and selection
+ * radius. */
 typedef struct {
     cstring_t model;
     float scale;
@@ -241,7 +242,8 @@ TEST(editor, model_rules_follow_the_game) {
 }
 
 /* A map's object data: a custom unit takes its base's row and the model its umdl names; a changed standard unit
- * without one keeps its row's; an id neither the data nor a table knows has none. */
+ * without one keeps its row's; an id neither the data nor a table knows has none. An item of war3mapUnits.doo is
+ * found in ItemData.slk after UnitUI.slk, with its scale, selection size and file (Reign of Chaos's fixture). */
 TEST(editor, custom_objects_take_their_base_model) {
     TE_Begin(NULL);
     editorExport_t const ex = GetEditorAPI(&te_import);
@@ -268,6 +270,15 @@ TEST(editor, custom_objects_take_their_base_model) {
     T_NULL(W3_MapModelRow(&t, &objs, true, MAKEFOURCC('H', '0', '0', '1'), &table, &file));
     T_ASSERT(W3_MapModelRow(&t, &objs, false, MAKEFOURCC('X', 'B', 'r', 'g'), &table, &file) &&
              table == W3_MODEL_DESTRUCTS);
+    char out[MAX_PATHLEN];
+    row = W3_MapModelRow(&t, &objs, true, MAKEFOURCC('X', 'C', 'r', 'n'), &table, &file);
+    T_ASSERT(row && table == W3_MODEL_ITEMS && !file);
+    if (row) {
+        T_FEQ(row->scale, 1.75f, TM_EPSILON);
+        T_FEQ(W3_SelectionRadius(table, row->sel, row->radius), 40, TM_EPSILON);
+        T_ASSERT(W3_RowModel(row, table, 0, NULL, out, sizeof(out)));
+        T_STREQ(out, "Objects\\Test\\Crown.mdx");
+    }
     W3_FreeModelTables(&t);
     ex.Shutdown();
 }

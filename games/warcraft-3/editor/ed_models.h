@@ -16,7 +16,14 @@
 
 /* What World Editor draws where a placement has no model of its own: [WorldEditArt]'s models, the random ones at
  * [WorldEditMisc]'s scales (ed_models.c's ed_art). */
-typedef enum { ART_START, ART_INVALID_OBJECT, ART_INVALID_MODEL, ART_RANDOM_UNIT, ART_RANDOM_BUILDING, ART_COUNT } edArt_t;
+typedef enum {
+    ART_START,
+    ART_INVALID_OBJECT,
+    ART_INVALID_MODEL,
+    ART_RANDOM_UNIT,
+    ART_RANDOM_BUILDING,
+    ART_COUNT
+} edArt_t;
 
 /* A placed type as the viewport draws it, resolved when the open map first shows it: its model (NULL: a marker
  * stands in, logged), a destructable's replaceable texture, and what its table says about every placement of it. */

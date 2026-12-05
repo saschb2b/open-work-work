@@ -613,10 +613,14 @@ static int MapTool_Models(cstring_t mpq, cstring_t map, bool verbose) {
     }
     dooFile_t const *d = doo ? doo->data : NULL;
     unitsFile_t const *u = units ? units->data : NULL;
-    if (d) FOR_EACH_ARRAY(dooDoodad_t, p, d->doodads) counts[0][MapTool_Model(&tables, &objs, false, p->id, p->variation, verbose)]++;
-    if (u) FOR_EACH_ARRAY(dooUnit_t, p, u->units) counts[1][MapTool_Model(&tables, &objs, true, p->id, p->variation, verbose)]++;
-    if (d) FOR_EACH_ARRAY(dooDoodad_t, p, d->doodads) types = MapTool_Types(keys, types, false, p->id, p->variation);
-    if (u) FOR_EACH_ARRAY(dooUnit_t, p, u->units) types = MapTool_Types(keys, types, true, p->id, 0);
+    if (d) FOR_EACH_ARRAY(dooDoodad_t, p, d->doodads) {
+        counts[0][MapTool_Model(&tables, &objs, false, p->id, p->variation, verbose)]++;
+        types = MapTool_Types(keys, types, false, p->id, p->variation);
+    }
+    if (u) FOR_EACH_ARRAY(dooUnit_t, p, u->units) {
+        counts[1][MapTool_Model(&tables, &objs, true, p->id, p->variation, verbose)]++;
+        types = MapTool_Types(keys, types, true, p->id, 0);
+    }
     printf("models %s: %u types;", map, types);
     FOR_LOOP(i, 2) {
         printf(" %s", i ? "; units" : "doodads");
