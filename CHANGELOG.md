@@ -9,7 +9,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
   field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
   work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
-  into the editor's fields no longer garbles it.
+  into the editor's fields no longer garbles it, and the Trigger Editor shows a newly opened map's script from its
+  first line.
 - **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
   could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
   same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.

@@ -1497,22 +1497,37 @@ file` adds a file after everything already in the buffer (Quake 2 put it first),
 brushes act every 100 ms of the editor's clock while the button is down: raise more by holding it, `ed_point x y`,
 `ed_press`, `wait 60`, `ed_release`.
 
-An example that paints a road of grass across Twisted Meadows, places a tree and saves a copy; the button pixels are
-read off a screenshot of the install's own palette:
+An example that places two flags beside Twisted Meadows' town hall and saves a copy. It ran on a German 1.29.2
+install in a 2560x1440 window; the pixels were read off a screenshot of that window, so read your own the same way:
 
 ```text
-ed_camera 0 -1024 2400
-ed_click 1167 123            // Apply Texture's grass button
-ed_stroke -1536 -1024 1536 -1024
-ed_state                     // ... brush=tile tile=Lgrs ... history=1/1
+wait 30
+ed_camera 0 -200 2000
+ed_click 187 12              // Layer
+ed_click 195 62              // Doodads
+ed_click 2390 230            // the Props list's human flag
+ed_point 450 -450
+ed_click
+ed_point -450 -450
+ed_click
+ed_state                     // ... changed=1 ... history=2/2
 ed_key ctrl+z
 ed_key ctrl+y
-ed_key ctrl+s                // a map inside the archives asks for a name
+ed_click 22 12               // File
+ed_click 64 88               // Save Map As
 ed_key ctrl+a
 ed_type Maps\Scripted\Meadows.w3x
 ed_key Return
+ed_state                     // map=Maps\Scripted\Meadows.w3x changed=0 ...
 screenshot
 ```
+
+**Ctrl+S overwrites a map on disk, the install's stock maps included.** A 1.29.2 install keeps its melee maps as loose
+files under `Maps\`, and Ctrl+S saves a map that came from a file back into that file, as World Editor does (owner
+decision, 2026-12-06: the editor keeps doing so). A script once overwrote the install's Twisted Meadows that way. A
+script that edits an install map works on a copy (copied out to a scratch folder or `%APPDATA%\warcraft-3\Maps`) and
+saves with Save As to a path outside the install, as above: Save As puts a relative name under the user's maps
+(`FS_UserMapPath`). Only a map inside the MPQs gets a Save As dialog from Ctrl+S.
 
 | Code | What it holds |
 |---|---|
@@ -1529,8 +1544,10 @@ screenshot
   commands that miss, the grass chosen by a click and painted by `ed_stroke`, the Layer menu clicked to the Doodad
   palette, an object placed by `ed_point` and `ed_click` and taken back by `ed_key ctrl+z`, Save As by `ed_key
   ctrl+s`, `ctrl+a`, `ed_type` and `Return`, and Map Properties' description replaced by `ed_paste` with two-byte
-  characters, the caret moved and a character typed after it, OK, Ctrl+S, Ctrl+Q; it checks the document and
-  `Ed_StateLine` after each stage. The clipboard needs the video subsystem: the test starts SDL's `dummy` driver.
+  characters, the caret moved and a character typed after it, OK; F4, a click in the Trigger Editor's text, Ctrl+A and
+  one `ed_paste` of a 150 KB war3map.j that the document then holds byte for byte, the GUI-trigger warning's OK,
+  Ctrl+S (the script checked) and Ctrl+Q; it checks the document and `Ed_StateLine` after each stage. The clipboard
+  needs the video subsystem: the test starts SDL's `dummy` driver.
   `editor.scripted_input_queues_events_as_sdl_sends_them` checks every host command's events, frame by frame, the
   ones that miss and a full queue; `commands.wait_insert_and_long_lines_keep_a_script_in_order` and
   `commands.command_files_run_whole_past_4096_bytes` the buffer, a 9 KB file, `exec` by absolute path, a file past
@@ -1541,7 +1558,16 @@ screenshot
   hands its byte count to a function that counts glyphs and moves the caret by bytes: a paste with an "ü" took bytes
   from past its end. The module's hook hands it the glyphs (a `HACK` comment says why; `vendor/nuklear` stays
   verbatim) and turns the CR LF of Windows' clipboard into the LF the fields keep. Nuklear kept 16 bytes of typed text
-  a frame and dropped the rest without a word.
+  a frame and dropped the rest without a word. The Trigger Editor kept its scroll from one map to the next
+  (`Ed_ScriptReset` reset the caret, not the text's scrollbar), so after the end of a long script a short one's window
+  drew nothing; it now starts at the first line.
+- **Found on the way, not changed here.** The renderer leaves a brush stroke's ground undrawn where the stroke
+  changes how many cells a ground tile has in a segment: `R_UpdateGroundSegment`
+  (`games/warcraft-3/renderer/w3m/r_war3map_ground.c`) re-bakes a segment's slice of each whole-map ground buffer in
+  place, refuses a slice whose vertex count changed and logs "re-baked N vertices, expected M" on every frame after
+  (16,905 lines in one run). An Apply Texture stroke on Twisted Meadows changes the document and leaves the old tile
+  half gone on screen; height strokes there hit it too. [Terrain deformation](games/warcraft-3/terrain-deformation.md)
+  relies on counts that height never changes; the editor's tile edits change them.
 - **Not yet.** A command that finds a text's pixel (an agent reads them off a screenshot, a test off the frame's
   texts); the right-hand modifier keys; typing a `"` outside quotes.
 
