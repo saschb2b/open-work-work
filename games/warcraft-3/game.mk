@@ -380,6 +380,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-lobby.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-lobby" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.lobby*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-direct.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-direct" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.direct*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-saved.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-saved" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.saved*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-props.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-props" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.props*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-quit-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-quit-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.quit*'
 
@@ -548,6 +549,10 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done
 	@# A map saved through the map-file codecs (docs/editor.md): test-wc3-map-launch plays it like Launch-direct.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -save $(TESTS_RES_DIR)/Maps/Launch-saved.w3m >/dev/null
+	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor.md#map-properties):
+	@# texts in war3map.w3i (it has no war3map.wts) and camera margins with the playable area and bounds after them.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -set "name=Launch props" \
+		-set "loadTitle=Changed title" -margins 3,5,2,4 -save $(TESTS_RES_DIR)/Maps/Launch-props.w3m >/dev/null
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Codec
 	@for map in $$(python3 tools/wc3fixturegen.py $(TESTS_RES_DIR) codec-list); do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/CodecMap-$${map%.*} codec-$${map%.*} || exit 1; \

@@ -692,6 +692,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Launch-lobby.w3m",
     "Maps\\Launch-direct.w3m",
     "Maps\\Launch-saved.w3m",
+    "Maps\\Launch-props.w3m",
     "Maps\\Codec\\RoC.w3m",
     "Maps\\Codec\\TFT.w3x",
     "Maps\\Codec\\F28.w3x",
