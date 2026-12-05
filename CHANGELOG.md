@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Custom maps' weapon edits apply.** A map that gives a unit an attack, takes it away or changes its damage, range,
+  cooldown or targets now gets that unit. Line Tower Wars 7's towers, built from the Farm, fire at the creeps, and its
+  creeps, whose attacks the map turns off, walk the maze instead of breaking it.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
