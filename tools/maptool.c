@@ -18,6 +18,7 @@
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
 #include "games/warcraft-3/common/w3_jassgen.c"
+#include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/common/w3_models.c"
 #include <ctype.h>
 
@@ -101,6 +102,8 @@ static void usage(void) {
         "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -scenario <file.w3m> [-mpq <archive.mpq>] [-data <War3.mpq>]... [-player N,TYPE,RACE]...\n"
+        "                  [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save <out.w3m>]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
@@ -148,6 +151,11 @@ static void usage(void) {
         "team and ally priority functions, the Upgrades and TechTree sections, main's environment lines) and compares\n"
         "each with the map's; -v prints the first line that differs. It exits 0 when rewriting the script with them\n"
         "leaves it byte for byte as it was.\n"
+        "-scenario prints war3map.w3i's players (with their names and start locations), forces and scenario flags.\n"
+        "-player adds a player (controller and race as war3map.w3i numbers them), -force sets a force's flags (adding\n"
+        "forces up to it), -team puts a player in a force, -unavailable takes a unit from every player, as the\n"
+        "Scenario dialog does; -save writes the map with war3map.j's World Editor parts rewritten from the -data\n"
+        "archives' UI\\WorldEditData.txt. It exits 0 unless the map is unread or an edit fails.\n"
         "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
@@ -842,8 +850,9 @@ int main(int argc, char **argv) {
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
-    bool minimap = false, props = false, models = false, script = false, verbose = false;
+    bool minimap = false, props = false, models = false, script = false, scenario = false, verbose = false;
     mapToolProps_t p = { 0 };
+    mapToolScen_t sc = { 0 };
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
@@ -862,6 +871,20 @@ int main(int argc, char **argv) {
             minimap = true;
         } else if (!strcmp(argv[i], "-models")) {
             models = true;
+        } else if (!strcmp(argv[i], "-scenario")) {
+            scenario = true;
+        } else if (!strcmp(argv[i], "-player") && i + 1 < argc && sc.num_players < MAPTOOL_MAX_SETS) {
+            uint32_t *v = sc.players[sc.num_players++];
+            if (sscanf(argv[++i], "%u,%u,%u", &v[0], &v[1], &v[2]) != 3) return usage(), 1;
+        } else if (!strcmp(argv[i], "-force") && i + 1 < argc && sc.num_forces < MAPTOOL_MAX_SETS) {
+            uint32_t *v = sc.forces[sc.num_forces++];
+            if (sscanf(argv[++i], "%u,%i", &v[0], (int *)&v[1]) != 2) return usage(), 1;
+        } else if (!strcmp(argv[i], "-team") && i + 1 < argc && sc.num_teams < MAPTOOL_MAX_SETS) {
+            uint32_t *v = sc.teams[sc.num_teams++];
+            if (sscanf(argv[++i], "%u,%u", &v[0], &v[1]) != 2) return usage(), 1;
+        } else if (!strcmp(argv[i], "-unavailable") && i + 1 < argc && sc.num_techs < MAPTOOL_MAX_SETS) {
+            if (strlen(argv[++i]) != 4) return usage(), 1;
+            memcpy(&sc.techs[sc.num_techs++], argv[i], 4);
         } else if (!strcmp(argv[i], "-script")) {
             script = true;
         } else if (!strcmp(argv[i], "-props")) {
@@ -915,7 +938,8 @@ int main(int argc, char **argv) {
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
-    if ((pathing || tileset || doodads || units || shadows || minimap || models || script) && mapPath && num_data) {
+    if ((pathing || tileset || doodads || units || shadows || minimap || models || script || scenario) && mapPath &&
+        (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -929,12 +953,13 @@ int main(int argc, char **argv) {
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
                            script ? MapTool_Script(mpq, mapPath, verbose) :
+                           scenario ? (sc.mpq = mpq, sc.map = mapPath, sc.save = save, MapTool_Scenario(&sc)) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || script) {
+        models || script || scenario) {
         usage();
         return 1;
     }
