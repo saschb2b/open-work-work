@@ -57,6 +57,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | Build flags, renderer backends, video modes | [docs/build-and-renderer-platforms.md](docs/build-and-renderer-platforms.md) |
 | Windows, Flatpak/Steam Deck, browser, Android, iPad | [docs/windows-build.md](docs/windows-build.md), [docs/flatpak-steam-deck.md](docs/flatpak-steam-deck.md), [docs/platform/browser.md](docs/platform/browser.md), [docs/android.md](docs/android.md), [packaging/ipad/README.md](packaging/ipad/README.md) |
 | Writing docs | [docs/documentation-guide.md](docs/documentation-guide.md) |
+| Writing a pull request: its pictures, the `pr-media` branch | [docs/pull-requests.md](docs/pull-requests.md) |
 
 ## Layout
 
@@ -526,9 +527,13 @@ matrix rather than holding a branch back for a local full run; read the failing 
   and why, e.g. "lan_join.c: check snprintf's result so long folder paths are dropped instead of truncated".
 - **Each pull request** adds its entry under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md): a bold lead sentence,
   then a player-facing line or two.
-- **Description:** what changed and why in a few sentences; **See it** with a shot when the change is visible;
-  **Checked** with the commands that ran and their result; **Network and saves** (impact, version bumps); follow-ups.
-  Describe the problem and the behavior now; don't justify a change by comparison with other engines.
+- **Description** is short and shows the change ([docs/pull-requests.md](docs/pull-requests.md) has the template):
+  a line or two on what a player sees change, with `Fixes #N` once per issue; **See it**, a Before | After table of
+  whole frames from the same scripted run (a Retail 1.29.2 column when matching retail is the point, a GIF for
+  motion), the pictures on the orphan branch `pr-media` under `pr-N/` and embedded by raw URL pinned to its commit;
+  a ticked **Checked** list; one line of **Network and saves**; follow-ups if any. The mechanism (root cause, design,
+  file by file) stays in the commits and docs. Describe the problem and the behavior now; don't justify a change by
+  comparison with other engines.
 - **Merging.** When CI is green, the agent that opened the pull request merges it:
   `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Several PRs: merge in dependency
   order, and update the next branch from `dev` before merging it.

@@ -72,6 +72,7 @@ nav:
     - Fog of War Algorithms: architecture/fog-of-war-algorithms.md
   - Build And Packaging:
     - Build And Renderer Platforms: build-and-renderer-platforms.md
+    - Pull Requests: pull-requests.md
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
