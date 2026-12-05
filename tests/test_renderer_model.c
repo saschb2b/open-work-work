@@ -4153,6 +4153,30 @@ static war3map_t *test_ramp_map(cstring_t path) {
     return map;
 }
 
+/* Uther Party ships a zero-byte war3mapMap.blp. The game's minimap took any member that opened, so it registered the
+ * empty file: "not found" in the log and the placeholder in the minimap. An empty member is no picture: the next one
+ * (war3mapMap.tga) is taken, and with none left the minimap has no authored image, as when the file is absent. */
+TEST(renderer_terrain, map_minimap_skips_an_empty_war3mapmap) {
+    static texture_t image = { .texid = 93 };
+    cstring_t const path = Test_TempPath("empty-minimap.w3x");
+    handle_t archive = NULL;
+    FOR_LOOP(withtga, 2) {
+        T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapMap.blp", NULL, 0));
+        if (withtga) T_ASSERT(SFileAddFileFromBuffer(archive, "war3mapMap.tga", "TGA!", 4));
+        T_ASSERT(SFileCloseArchive(archive));
+        T_ASSERT(SFileOpenArchive(path, 0, 0, &archive));
+        R_TestSetTextureLoadResult(&image);
+        last_texture_load[0] = '\0'; tr.minimap = NULL;
+        R_LoadMapMinimap(archive, "Maps\\Empty.w3x");
+        T_STREQ(last_texture_load, withtga ? "Maps\\Empty.w3x\\war3mapMap.tga" : "");
+        T_ASSERT(tr.minimap == (withtga ? &image : NULL));
+        SFileCloseArchive(archive);
+    }
+    tr.minimap = NULL;
+    R_TestSetTextureLoadResult(NULL);
+}
+
 TEST(renderer_terrain, nightelfx04_restored_ground_has_no_raised_high_ramp_corner) {
     texture_t tex = { .width = 256, .height = 256 };
     static const struct { int cellx, highx, highy, lowx, lowy; float highz; } cases[] = {
