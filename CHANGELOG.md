@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor edits what is placed.** Double-click a unit, building, item, doodad or destructable, or use
+  Edit > Edit Properties, and World Editor's Unit or Doodad Properties opens with its owner, facing, hit points,
+  mana, hero level and attributes, gold, waygate, colour, variation and scale, laid out and worded from your
+  Warcraft III files. OK is one edit Ctrl+Z takes back; Cancel changes nothing.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.
