@@ -1,10 +1,11 @@
 #include "renderer/r_local.h"
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include "tools/viewer_common.h"
-/* -roundtrip reads and writes maps through the game's own map-file codecs. */
+/* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
+#include "games/warcraft-3/common/w3_pathing.c"
 
 #include <SDL2/SDL.h>
 #include <math.h>
@@ -47,15 +48,21 @@ static void usage(void) {
         "Usage:\n"
         "  maptool -mpq <archive.mpq> -map <file.w3m>\n"
         "  maptool -roundtrip <file.w3m> [-mpq <archive.mpq>] [-save <out.w3m>] [-v]\n"
+        "  maptool -pathing <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
         "file of the saved copy. It exits 0 only when every file came back byte for byte; -v lists every file.\n"
         "\n"
+        "-pathing rebuilds war3map.wpm as World Editor 1.29.2 builds it from the map's terrain and doodads and the\n"
+        "tables of the -data archives (a later one over an earlier, as War3x.mpq over War3.mpq), and compares it with\n"
+        "the map's cell by cell. It exits 0 only when every cell matches; -v lists the differing flag pairs.\n"
+        "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
         "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
-        "  maptool -roundtrip Maps\\\\Campaign\\\\Human02.w3m -mpq War3.mpq\n");
+        "  maptool -roundtrip Maps\\\\Campaign\\\\Human02.w3m -mpq War3.mpq\n"
+        "  maptool -pathing \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -164,6 +171,75 @@ static int MapTool_RoundTrip(cstring_t mpq, cstring_t map, cstring_t save, bool 
     W3Map_Free(&doc);
     free(data);
     return unread || differ || saved_bad || lost;
+}
+
+/* -pathing reads the game's tables through the tools' archive search. */
+static int MapTool_DataRead(cstring_t name, void **buf) {
+    handle_t file = Viewer_OpenFile(archives, sizeof(archives) / sizeof(archives[0]), name);
+    uint32_t got = 0;
+    if (!file) return -1;
+    uint32_t const size = SFileGetFileSize(file, NULL);
+    bool const ok = (*buf = malloc(MAX(size, 1u))) && SFileReadFile(file, *buf, size, &got, NULL) && got == size;
+    Viewer_CloseFile(file);
+    if (!ok) return free(*buf), -1;
+    return (int)size;
+}
+
+static void MapTool_DataRelease(void *buf) { free(buf); }
+
+/* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
+ * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
+ * first cell it is at. Exit status 0 only when every cell matches. */
+static int MapTool_Pathing(cstring_t mpq, cstring_t map, bool verbose) {
+    static uint32_t pairs[256][256], first[256][256];
+    uint32_t size, differ = 0;
+    char err[160] = "";
+    w3MapDoc_t doc;
+    w3PathTables_t tables = { .read = MapTool_DataRead, .release = MapTool_DataRelease };
+    uint8_t *data = MapTool_ReadMap(mpq, map, &size);
+    if (!data || !W3Map_Open(&doc, data, size, err, sizeof(err))) {
+        printf("pathing %s: %s\n", map, data ? err : "cannot read the map");
+        if (data) W3Map_Free(&doc);
+        free(data);
+        return 1;
+    }
+    W3Map_Decode(&doc);
+    w3MapFile_t const *w3e = W3Map_Find(&doc, "war3map.w3e"), *wpm = W3Map_Find(&doc, "war3map.wpm");
+    w3MapFile_t const *doo = W3Map_Find(&doc, "war3map.doo");
+    cstring_t why = !w3e || !w3e->data ? "no war3map.w3e the codecs read" : !wpm || !wpm->data ?
+                    "no war3map.wpm the codecs read" : doo && !doo->data ? "a war3map.doo the codecs do not read" :
+                    !W3_PathingFits(w3e->data, wpm->data) ? "a war3map.wpm not as large as its terrain" :
+                    !W3_LoadPathTables(&tables) ? "a table missing from the -data archives" : NULL;
+    wpmFile_t built = why ? (wpmFile_t){ 0 } : *(wpmFile_t const *)wpm->data;
+    uint32_t const n = ARRAY_COUNT(built.cells);
+    if (!why && !(built.cells = malloc(n))) why = "no memory for the rebuilt cells";
+    if (why) {
+        printf("pathing %s: %s\n", map, why);
+        W3_FreePathTables(&tables), W3Map_Free(&doc), free(data);
+        return 1;
+    }
+    w3Pathing_t in = { .w3e = w3e->data, .doo = doo ? doo->data : NULL };
+    W3_PathingFor(&tables, &in, map);
+    W3_BuildPathing(&in, &built, (w3CellRect_t){ 0, 0, (int32_t)built.width, (int32_t)built.height });
+    memset(pairs, 0, sizeof(pairs));
+    uint8_t const *cells = ((wpmFile_t const *)wpm->data)->cells;
+    FOR_LOOP(i, n) {
+        uint8_t const a = built.cells[i], b = cells[i];
+        if (a == b) continue;
+        first[a][b] = pairs[a][b]++ ? first[a][b] : i, differ++;
+    }
+    printf("pathing %s: %u of %u cells differ (%.3f%%)\n", map, differ, n, n ? 100.0 * differ / n : 0.0);
+    while (verbose) {
+        uint32_t best = 0, ba = 0, bb = 0;
+        FOR_LOOP(a, 256) FOR_LOOP(b, 256) if (pairs[a][b] > best) best = pairs[a][b], ba = a, bb = b;
+        if (!best) break;
+        printf("  rebuilt %02X map %02X  %8u cells, first at (%u, %u)\n", ba, bb, best, first[ba][bb] % built.width,
+               first[ba][bb] / built.width);
+        pairs[ba][bb] = 0;
+    }
+    free(built.cells);
+    W3_FreePathTables(&tables), W3Map_Free(&doc), free(data);
+    return differ != 0;
 }
 
 static void errorf(cstring_t fmt, ...) {
@@ -310,12 +386,21 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 int main(int argc, char **argv) {
     char const *mpq = NULL;
     char const *mapPath = NULL;
-    char const *save = NULL;
-    bool roundtrip = false, verbose = false;
+    char const *save = NULL, *data[8];
+    uint32_t num_data = 0;
+    bool roundtrip = false, pathing = false, verbose = false;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
             roundtrip = true;
+        } else if (!strcmp(argv[i], "-pathing")) {
+            pathing = true;
+        } else if (!strcmp(argv[i], "-data")) {
+            if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) {
+                usage();
+                return 1;
+            }
+            data[num_data++] = argv[i];
         } else if (!strcmp(argv[i], "-v")) {
             verbose = true;
         } else if (!strcmp(argv[i], "-save")) {
@@ -349,7 +434,16 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
-    if (!mpq || !mapPath || roundtrip) {
+    if (pathing && mapPath && num_data) {
+        /* The tools' search takes the first archive that holds a file: the last -data goes first. */
+        for (uint32_t i = num_data; i-- > 0;)
+            if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
+                errorf("maptool: cannot open %s", data[i]);
+        int const status = MapTool_Pathing(mpq, mapPath, verbose);
+        Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
+        return status;
+    }
+    if (!mpq || !mapPath || roundtrip || pathing) {
         usage();
         return 1;
     }

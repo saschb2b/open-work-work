@@ -2,8 +2,9 @@
  * ed_terrain.c - World Editor's height brushes on war3map.w3e (docs/editor.md): Raise, Lower, Plateau, Noise and Smooth
  * in [HeightBrushes]' row order, as a circle or a square of the size the terrain palette chose. A press starts a stroke
  * that applies the brush again every tick while the button is down; let go, the vertices it changed become one edit in
- * the history, which also carries the doodads and units standing on them up or down with the ground. The renderer
- * redraws the terrain from the encoded file (re->UpdateMapFile), changed segments only.
+ * the history, which also carries the doodads and units standing on them up or down with the ground and rebuilds the
+ * pathing around them (ed_path.c). The renderer redraws the terrain from the encoded file (re->UpdateMapFile), changed
+ * segments only.
  */
 #include "ed_local.h"
 #include <math.h>
@@ -208,6 +209,9 @@ void Ed_BrushEnd(void) {
     ARRAY_COUNT(t->lifts) = Ed_Lifts(before, t->lifts);
     FOR_EACH_ARRAY(edLift_t, l, t->lifts) Ed_Pos(l->layer, l->index)[2] = l->to;
     free(before);
+    /* The pathing was left alone during the stroke: the cells around the changed vertices are rebuilt once. */
+    cmd.path = (edPathCmd_t){ .at = { W3_VertexCells(x0, y0, t->w, t->h) }, .count = 1 };
+    Ed_PathBegin(&cmd), Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
 }
 

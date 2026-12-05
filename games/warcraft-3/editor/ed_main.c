@@ -211,6 +211,7 @@ static bool Ed_Init(cstring_t map) {
     ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
     ed.sel.index = -1, ed.brush.tool = -1;
     Ed_LoadWorldEdit();
+    Ed_LoadPathing();
     Ed_UIInit();
     if (map) Ed_Open(map);
     return true;
@@ -218,6 +219,7 @@ static bool Ed_Init(cstring_t map) {
 
 static void Ed_Shutdown(void) {
     Ed_Close();
+    Ed_FreePathing();
     free(ed.maps);
     EdGL_Shutdown();
     editorImport_t const ei = ed.ei;

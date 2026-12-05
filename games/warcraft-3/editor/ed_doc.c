@@ -31,8 +31,9 @@ static void *Ed_Decoded(cstring_t name) {
 }
 
 /* A command leaves the history. A delete that is done holds its record, which goes with it; a terrain edit always
- * holds its vertices. */
+ * holds its vertices, and any edit the pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
+    Ed_PathFree(cmd);
     if (cmd->kind == CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_DELETE && done) W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
@@ -85,6 +86,7 @@ bool Ed_Open(cstring_t path) {
     doc->unnamed = map.held > ARRAY_COUNT(map.files) + map.dropped ? map.held - ARRAY_COUNT(map.files) - map.dropped : 0;
     FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
     doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm"), doc->w3r = Ed_Decoded("war3map.w3r");
+    Ed_PathOpen();
     doc->open = true;
     ed.sel.index = -1;
     ed.re->RegisterMap(path);
@@ -236,26 +238,35 @@ void Ed_Push(edCmd_t const *cmd) {
 /* An edit in the middle of a drag ends the drag first, so the move joins the history before it. */
 void Ed_Undo(void) {
     Ed_EndDrag();
-    if (Ed_CanUndo()) Ed_Apply(&ed.doc.history[--ed.doc.done], false);
+    if (!Ed_CanUndo()) return;
+    edCmd_t *cmd = &ed.doc.history[--ed.doc.done];
+    Ed_Apply(cmd, false), Ed_PathApply(cmd, false);
 }
 
 void Ed_Redo(void) {
     Ed_EndDrag();
-    if (Ed_CanRedo()) Ed_Apply(&ed.doc.history[ed.doc.done++], true);
+    if (!Ed_CanRedo()) return;
+    edCmd_t *cmd = &ed.doc.history[ed.doc.done++];
+    Ed_Apply(cmd, true), Ed_PathApply(cmd, true);
 }
 
-/* A drag ended: the record is at to already; the history learns where it came from. */
+/* A drag ended: the record is at to already; the history learns where it came from. The pathing under a doodad's
+ * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. */
 void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]) {
     edCmd_t cmd = { .kind = CMD_MOVE, .layer = layer, .index = index, .from = { from[0], from[1] },
                     .to = { to[0], to[1] } };
+    Ed_PathPlace(&cmd);
     Ed_Apply(&cmd, true);
+    Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
 }
 
 void Ed_Delete(edLayer_t layer, uint32_t index) {
     Ed_EndDrag();
     edCmd_t cmd = { .kind = CMD_DELETE, .layer = layer, .index = index };
+    Ed_PathPlace(&cmd);
     Ed_Apply(&cmd, true);
+    Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
 }
 

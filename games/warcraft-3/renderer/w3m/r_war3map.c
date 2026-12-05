@@ -752,15 +752,9 @@ static void R_W3MarkRampMidpoints(war3map_t const *map) {
     FOR_LOOP(y, map->height) FOR_LOOP(x, map->width) {
         war3mapVertex_t *vert = (war3mapVertex_t *)GetWar3MapVertex(map, x, y);
         if (!vert->ramp) continue;
-        vert->cliffVariation = 0;
-        war3mapVertex_t const *l = GetWar3MapVertex(map, x-1, y), *r = GetWar3MapVertex(map, x+1, y);
-        war3mapVertex_t const *t = GetWar3MapVertex(map, x, y-1), *b = GetWar3MapVertex(map, x, y+1);
-        /* Only the low endpoint is lifted to the midpoint. A high corner can also lie
-         * between differently layered ramp neighbours where two ramps meet (Human03). */
-        if (l && r && l->ramp && r->ramp && l->level != r->level && vert->level == MIN(l->level, r->level))
-            vert->cliffVariation = 1;
-        else if (t && b && t->ramp && b->ramp && t->level != b->level && vert->level == MIN(t->level, b->level))
-            vert->cliffVariation = 1;
+        war3mapVertex_t const *side[4] = { GetWar3MapVertex(map, x-1, y), GetWar3MapVertex(map, x+1, y),
+                                           GetWar3MapVertex(map, x, y-1), GetWar3MapVertex(map, x, y+1) };
+        vert->cliffVariation = W3E_RampMidpoint(vert, side);
     }
 }
 

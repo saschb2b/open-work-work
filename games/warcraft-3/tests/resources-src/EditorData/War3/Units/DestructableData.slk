@@ -1,0 +1,15 @@
+ID;PWXL;N;E
+B;X4;Y3;D0
+C;Y1;X1;K"DestructableID"
+C;Y1;X2;K"file"
+C;Y1;X3;K"pathTex"
+C;Y1;X4;K"walkable"
+C;Y2;X1;K"XBrg"
+C;Y2;X2;K"Doodads\Test\Bridge"
+C;Y2;X3;K"PathTextures\XBrg.tga"
+C;Y2;X4;K1
+C;Y3;X1;K"XBar"
+C;Y3;X2;K"Doodads\Test\Barrel"
+C;Y3;X3;K"PathTextures\XBrg.tga"
+C;Y3;X4;K0
+E
