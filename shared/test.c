@@ -38,8 +38,8 @@ static char test_temp_dir[TEST_TEMP_PATH_SIZE];
 
 /* Tests create nested directories (a scratch home with saves/ and Maps/), so removal recurses on every platform. On
  * Windows it used to remove only an empty folder: every run left its tree in %TEMP%, and a later run that Windows gave
- * the same pid took it over, stale maps and archives included (user_maps.* and commands.fixture_maps_are_listed_from_mpq
- * failed at random while several worktrees ran test-commands). */
+ * the same pid took it over, stale maps and archives included (user_maps.* and
+ * commands.fixture_maps_are_listed_from_mpq failed at random while several worktrees ran test-commands). */
 void Test_RemoveTree(const char *root) {
 #ifdef _WIN32
     char pattern[TEST_TEMP_PATH_SIZE * 2];
