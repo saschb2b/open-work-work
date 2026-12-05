@@ -93,6 +93,7 @@ the test name gives, that recreates the construct without the map.
 | `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
 | `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 | Line Tower Wars 7 1.1 (95): towers built from the Farm never fire, and creeps with their attack turned off attack and break the maze | Map edits to a unit's weapons (`uaen`, `ua1b`, `ua1g`, `ua1r`, `ua1c`, ...) were never applied: the weapons table was the one unit table without a map override, and `G_UnitWeapons` read the base unit's row. Target lists (`ua1g`, `ua2g`) arrive as text, like `targs1` in the SLK, but were mapped to the number. | `AddMapUnitWeaponsOverride` builds the weapons row like the other unit tables, and `G_UnitWeapons` reads it first; `ua1g`/`ua2g` go to the text and get the same mask as the SLK. The rows are rebuilt from the map, not saved. | `map_weapon_edits_give_and_take_attacks` |
+| `unknown function: MultiboardSetItemsValue` (UltiFootsSE .66b): the script stopped there, so the kill board stayed empty | `MultiboardSetItemsValue`, `MultiboardSetItemsValueColor` and `MultiboardSetItemsIcon` were not registered (their sisters `...Style` and `...Width` were). | Each sets every cell of the board, like its one-item form. | `multiboard_sets_every_item_at_once` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -169,3 +170,65 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
   `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
   loader, and a check whether 1.29.2 reads text MDL at run time.
+
+## Genre checks
+
+### Footmen Frenzy
+
+Checked 2026-12-05 in TFT with lobby runs of 12 slots (player 0 human, the rest Normal computers), 6000 frames with
+`-com_fast_forward` and 1800-4200 frames in real time for pictures.
+
+| Map | Version | epicwar | Players, AI |
+| --- | --- | --- | --- |
+| Footmen Frenzy | 9.0 AI | 15434 | 4 teams of 3; World Editor AI script (`StartMeleeAI`) per computer |
+| Footman Frenzy | v5.0 AI | 6171 | 4 teams of 3; World Editor AI script per computer |
+| Footmen Frenzy | 5.4 unprot | 189580 | 4 teams of 3; no AI: computers stay home, as on retail |
+| Ultimate Footmen Frenzy | | 35021 | 4 teams of 3; no AI |
+| UltiFootsSE | .66b | 115276 | up to 10; no AI; the host picks the team setup in a dialog |
+| Footmen vs Grunts | v4.35 | 295 | 2 teams; no AI, players buy and send units |
+| Footman War | 4.9 (ROC `.w3m`) | 136 | 8 players; melee AI scripts started by the map |
+
+The core loop: each player gets a barracks (placed, or created for every player of `GetPlayersAll()`) that is the
+player's town hall; periodic triggers spawn footmen at it and "Units Move to Rally Point" orders each new unit to
+attack-move to the rally of its owner's `TOWNHALL` units. Heroes are bought at Neutral Passive taverns, upgrades are
+researched at the barracks (the AI versions also grant them with `SetPlayerTechResearched`), items come from shops.
+A player whose barracks dies is removed from `GetPlayersAll()`; a periodic trigger declares the last team standing
+the winner with `CustomVictoryBJ`.
+
+| Step | Status |
+| --- | --- |
+| Periodic spawns | Work on every map. |
+| Rally and attack-move | Fixed: `IsUnitType` ignored the `townhall` classification, so nothing moved ([#77](https://github.com/saschb2b/open-work-work/pull/77)). |
+| Barracks per player, hero taverns | Fixed: `GetPlayersAll()` held the neutrals and empty slots, so 5.4 built them spawning barracks and 9.0's leave check killed the taverns every five seconds ([#85](https://github.com/saschb2b/open-work-work/pull/85)). |
+| Computer players | Fixed: towns were gold drop-offs, so the FF AIs found no enemy base and never attacked (#77). After it, 9.0 AI's armies meet in the centre, heroes revive, upgrades are researched. |
+| Leaderboard and multiboard | UltiFootsSE's kill multiboard fills in after the fix above. Ultimate Footmen Frenzy's leaderboard (`LeaderboardSetPlayerItemValueBJ` on kills) was not watched. |
+| Item shops | Items are sold and carried. The stock item abilities Gloves of Haste (`AIas`), Boots of Speed (`AIms`), Mask of Death (`AIva`) and permanent damage (`AIaa`) are still TODO; compat-herosiege owns them. |
+| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. |
+| End of game | Not reached: no team was eliminated within 6000 frames. The win trigger is plain JASS on `GetPlayersAll()` and `CustomVictoryBJ`. |
+
+Open gaps:
+
+- **`UnitDamagePoint` is not registered.** Ultimate Footmen Frenzy's ultimate (`A08B`) calls `UnitDamagePointLoc`
+  with delay 0 and 1,000,000 damage after making every base and the caster invulnerable, so the area damage hits
+  allies too. In 1.29.2 (`0x4aeea0`) a delay up to a constant at `0x112d88c` damages at once through `0x48f0a0`
+  and returns true; a longer delay takes a separate path (`0x4aef3d`). Which widgets `0x48f0a0` hits is not read
+  yet.
+- **`UnitDamageTarget` ignores the attack and damage types** (`api_unit.h`), so map-scripted damage skips armor.
+- **`CreateUnit: no legal spawn point`** floods the log when a base that nobody empties fills up (Footmen Frenzy 5.4
+  with idle computers: 3474 units in 6000 frames). Retail places such units further out; not compared.
+- **Footman War 4.9's computers do not move** in 6000 frames although the map starts the melee AI scripts; not
+  investigated.
+
+Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
+command line holds too few arguments):
+
+```
+lobby_start_local "Maps/Download/footmenfrenzy/15434/<map>.w3x"
+lobby_config 0 12 "ff"
+lobby_slot 0 1 0 1 1 0 0 1 100 "Me"
+lobby_slot 1 1 1 2 2 0 1 1 100 "Computer"    # ... one line per slot: visible map_player type race team color difficulty handicap
+map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
+```
+
+`build/bin/openwarcraft3 -data <WC3> -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 +exec
+<that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.
