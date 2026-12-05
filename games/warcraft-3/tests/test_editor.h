@@ -4,7 +4,8 @@
  * pushes clicks, keys and typing between frames. test_editor.c tests the shell, test_editor_terrain.c the terrain
  * palette, its height brushes and Apply Texture, test_editor_cliff.c Apply Cliff and Cliff Type, test_editor_pathing.c
  * the pathing, test_editor_tileset.c the Advanced menu's tileset dialogs and the boundary brushes,
- * test_editor_doodads.c the Doodad palette and placing, test_editor_shadows.c the baked shadows.
+ * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
+ * test_editor_shadows.c the baked shadows, test_editor_props.c the Map Properties dialog.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -20,6 +21,7 @@
 #define TE_MAX_TEXTS 256   // texts kept from one frame; the Open dialog's frame draws about 60
 #define TE_MAX_SQUARES 64  // filled squares kept from one frame: the fixtures' 9 markers and a few checkbox marks
 #define TE_MAX_OUTLINES 32 // square outlines kept from one frame: the Doodad palette's placing preview and a few
+#define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
 #define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 5 icons and the terrain palette's, about 30
 #define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 5 icons and the palettes', about 40
@@ -61,6 +63,8 @@ typedef struct {
     uint32_t num_textures;
     uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
     uint32_t circles;         /* filled circles of the last frame: the vertices under a height brush */
+    struct nk_vec2 tris[TE_MAX_TRIS]; /* filled triangles' centres: symbol buttons' arrows */
+    uint32_t num_tris;
     uint32_t frames, stage, renders;
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
     uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
@@ -91,6 +95,7 @@ void TE_Down(float x, float y);
 void TE_Up(void);
 bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
+void TE_Type(cstring_t text);
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
 uint8_t *TE_ReadSaved(cstring_t path, uint32_t *size);

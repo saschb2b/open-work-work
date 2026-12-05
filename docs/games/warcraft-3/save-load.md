@@ -69,7 +69,7 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 162 (browser 22) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
+Version 163 (browser 23) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
 on in the client record only. `wc3_save.lobby_handicap_and_ai_difficulty_round_trip` covers both.
@@ -1366,6 +1366,16 @@ when a crippled melee player's reveal countdown runs out
 ([Melee Cripple Reveal](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#melee-cripple-reveal)).
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
+
+Native version 162 and browser version 22 save the leaderboards as a count and that many boards. The registry was a
+fixed array of 32 in `level_locals_t`; it is now a growing list of heap boards (`level.leaderboards`, see
+[leaderboards](leaderboards.md)). The `F_LEADERBOARD_REGISTRY` record writes the count and each board's mapped
+fields; the reader frees the boards the reloaded map's `main()` made (by their live count, which is why the generic
+count read does not store over it), allocates the saved number and reads them in order, so a board's `id` and every
+JASS `leaderboard` handle id stay what they were. `MAX_SAVE_LEADERBOARDS` bounds a corrupt count. After the level
+read, a player assigned to an index with no live board rejects the load. Regressions:
+`wc3_save.leaderboard_registry_round_trips_any_number_of_boards`,
+`wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected`.
 
 Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
 inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and
