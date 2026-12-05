@@ -6,6 +6,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
 - **Custom Game has its Advanced Options button.** Under the map description, between the panel's arrow ornaments,
   as in 1.29.2; it shows the advanced options (lock teams, teams together, shared unit control, random races and
   hero, observers, visibility) in place of the map information, and Map Info brings that back. The options cannot be

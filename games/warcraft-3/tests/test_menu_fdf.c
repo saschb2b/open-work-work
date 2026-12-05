@@ -109,6 +109,7 @@ static void test_command_imports(void) {
     mi.PlayMusic = test_play_music;
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
+    mi.version = "test";
 }
 
 static int fake_image_index(cstring_t name) {
@@ -2644,6 +2645,53 @@ TEST(menu_fdf, main_menu_quit_dialog_commands_quit) {
     Cmd_ExecuteString(yes_button->OnClick);
     T_STREQ(forwarded_command, "quit");
 
+    mi = saved;
+}
+
+/* Retail prints its build in the menu's bottom-right corner from no FDF frame; ours prints the executable's version
+ * there in StandardTitleTextTemplate's font (the fixture's is a non-stock 0.02, so a hardcoded size cannot pass). */
+TEST(menu_fdf, main_menu_prints_version_in_bottom_right_corner) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\MainMenu.fdf",
+        "UI\\FrameDef\\Glue\\DialogWar3.fdf",
+    };
+    frameDef_t *root, *version;
+    menuImport_t saved = mi;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+    mi.FS_ReadFile = test_fs_read_file;
+    mi.FS_FreeFile = test_fs_free_file;
+    mi.Cvar_String = test_cvar_string;
+    mi.version = "9.8.7-test";
+
+    T_ASSERT(mainMenuScreen.load());
+    mainMenuScreen.init();
+    root = UI_FindFrame("MainMenuFrame");
+    version = root ? UI_FindChildFrame(root, "OpenWorkWorkVersionText") : NULL;
+    if (!require_not_null(version)) { mainMenuScreen.shutdown(); UI_ResetGlueSceneModels(); mi = saved; return; }
+    T_EQ(version->Type, FT_TEXT);
+    T_ASSERT(!version->hidden);
+    T_STREQ(version->Text, "9.8.7-test");
+    T_STREQ(version->Font.Name, "MasterFont");
+    T_FEQ(version->Font.Size, 0.02f, 0.0001f);
+    T_EQ(version->Font.Justification.Horizontal, FONT_JUSTIFYRIGHT);
+    T_EQ(version->Font.Justification.Vertical, FONT_JUSTIFYBOTTOM);
+    T_ASSERT(version->Points.x[FPP_MAX].relativeTo == root);
+    T_ASSERT(version->Points.y[FPP_MAX].relativeTo == root);
+    T_FEQ(version->Points.x[FPP_MAX].offset, -0.01f, 0.0001f);
+    T_FEQ(version->Points.y[FPP_MAX].offset, -0.0007f, 0.0001f);
+    mainMenuScreen.shutdown();
+    T_ASSERT(UI_FindChildFrame(root, "OpenWorkWorkVersionText") == NULL);
+    UI_ResetGlueSceneModels();
     mi = saved;
 }
 
