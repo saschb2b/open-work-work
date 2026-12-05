@@ -102,6 +102,7 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);
 bool jass_toboolean(jass_t *j, int index);
 uint32_t jass_call(jass_t *j, uint32_t args);
 void jass_sethost(jassHost_t const *host);
+void jass_cleansource(string_t buf); /* comments and byte order mark out, in place (jdo.c) */
 jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 bool jass_callcoroutinebyname(jass_t *j, cstring_t name);

@@ -41,6 +41,7 @@ static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
+    else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
     else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
@@ -53,6 +54,7 @@ void Ed_Close(void) {
     free(doc->orig);
     free(ed.brush.before);
     Ed_TerrainClose();
+    Ed_ScriptReset();
     Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
@@ -142,6 +144,7 @@ static bool Ed_Rebase(cstring_t disk) {
 /* Write the document to a disk file: the archive as it was when no file changed, else a new one. */
 static bool Ed_Write(cstring_t disk) {
     char err[256] = "";
+    if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
     if (Ed_Unchanged()) {
         FILE *f = fopen(disk, "wb");
         bool ok = f && fwrite(ed.doc.orig, 1, ARRAY_COUNT(ed.doc.orig), f) == ARRAY_COUNT(ed.doc.orig);
@@ -220,6 +223,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
         Ed_TerrainApply(cmd, forward);
         return true;
     }
+    if (cmd->kind == CMD_SCRIPT) return Ed_ScriptApply(&cmd->rec.script, forward), true;
     bool const out = cmd->kind == CMD_DELETE ? forward : !forward;
     if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
