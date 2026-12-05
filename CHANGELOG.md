@@ -6,6 +6,19 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
+  could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
+  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
+- **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
+  type, owner, place and life, so a scripted run can select and order units by number
+  ([scripted play](docs/diagnostic-tools.md#scripted-play)).
+- **Custom maps' weapon edits apply.** A map that gives a unit an attack, takes it away or changes its damage, range,
+  cooldown or targets now gets that unit. Line Tower Wars 7's towers, built from the Farm, fire at the creeps, and its
+  creeps, whose attacks the map turns off, walk the maze instead of breaking it.
+- **The map editor edits the map's script and checks it before saving.** Module > Trigger Editor (F4) shows the
+  map's JASS with line numbers; Validate Map Triggers, Save and Test Map check it against your Warcraft III's
+  `common.j` and `Blizzard.j`, list each error at its line in World Editor's Script Errors dialog, and save nothing
+  until it compiles.
 - **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in

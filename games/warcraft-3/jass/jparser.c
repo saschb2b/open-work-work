@@ -1,12 +1,16 @@
 #include "jparser.h"
 #include "jass.h"
+#include <ctype.h>
 #include <setjmp.h>
 
 #define ALLOC(type) jass_alloc(sizeof(type))
 #define FREE(val) SAFE_DELETE(val, jass_free)
 #define wordExtractor_t(NAME, ...) static token_t *NAME(wordExtractor_t *p, ##__VA_ARGS__)
 
-#define PARSER_THROW(...) do { \
+/* A parse error: World Editor's code for it (jassCheckCode_t) and its line go to jass_parse_error, the detail to the
+ * log. */
+#define PARSER_THROW(CODE, LINE, ...) do { \
+    jass_parse_error = (jassParseError_t){ CODE, LINE }; \
     fprintf(stderr, __VA_ARGS__); \
     fprintf(stderr, "\n"); \
     fflush(stderr); \
@@ -14,7 +18,12 @@
     longjmp(exception_env, 1); \
 } while (0)
 
+jassParseError_t jass_parse_error;
 static jmp_buf exception_env;
+/* The parse under way, for the line of each token it allocates, and the last position whose line was counted. */
+static wordExtractor_t const *parser_current;
+static cstring_t line_start, line_at;
+static uint32_t line_no;
 typedef token_t * (*grammarFunc_t)(wordExtractor_t *);
 
 typedef struct {
@@ -36,15 +45,25 @@ static bool token_in(cstring_t tok, cstring_t const *grammar, uint32_t count) {
     return false;
 }
 
-static uint32_t parser_line(wordExtractor_t *p) {
-    uint32_t line = 1;
-    for (cstring_t cur = p->start; cur && cur < p->buffer; cur++) {
-        if (*cur == '\n' || *cur == '\r') {
-            if (*cur == '\r' && cur[1] == '\n') cur++;
-            line++;
-        }
-    }
-    return line;
+/* Whether the character at c ends a line: \n, and \r unless \n follows (\r\n is one line end). */
+static bool line_end(cstring_t c) { return *c == '\n' || (*c == '\r' && c[1] != '\n'); }
+
+/* The line of position at in the script, from 1. It counts on from the last position asked about, forward or back,
+ * so a parse, which asks in order and steps back only over spaces, walks its script once. */
+static uint32_t parser_line_at(wordExtractor_t const *p, cstring_t at) {
+    if (p->start != line_start || !line_at) line_start = line_at = p->start, line_no = 1;
+    for (; line_at < at && *line_at; line_at++) line_no += line_end(line_at);
+    while (line_at > at) line_no -= line_end(--line_at);
+    return line_no;
+}
+
+static uint32_t parser_line(wordExtractor_t *p) { return parser_line_at(p, p->buffer); }
+
+/* The line of the next token: where a token the parser allocates before reading it stands. */
+static uint32_t parser_next_line(wordExtractor_t const *p) {
+    cstring_t at = p->buffer;
+    while (isspace((unsigned char)*at)) at++;
+    return parser_line_at(p, at);
 }
 
 bool is_multiplicative_operator(cstring_t str) {
@@ -108,7 +127,8 @@ static bool parse_body(wordExtractor_t *p, token_t *function) {
     if (func && (token = func(p))) {
         PUSH_BACK(token_t, token, function->body);
     } else {
-        PARSER_THROW("error parsing function at line %u near '%s'", parser_line(p), peek_token(p));
+        uint32_t const line = parser_next_line(p);
+        PARSER_THROW(JASS_ERR_EXP_STATEMENT, line, "error parsing function at line %u near '%s'", line, peek_token(p));
     }
     return true;
 }
@@ -116,6 +136,7 @@ static bool parse_body(wordExtractor_t *p, token_t *function) {
 static token_t *alloc_token(TOKENTYPE type) {
     token_t *token = ALLOC(token_t);
     token->type = type;
+    token->line = parser_current ? parser_next_line(parser_current) : 0;
     return token;
 }
 
@@ -148,7 +169,8 @@ wordExtractor_t(keyword_type) {
     if (eat_token(p, "extends")) {
         token->secondary = read_identifier(p);
     } else {
-        PARSER_THROW("EXTENDS expected");
+        uint32_t const line = parser_next_line(p);
+        PARSER_THROW(JASS_ERR_EXP_EXTENDS, line, "EXTENDS expected at line %u", line);
     }
     return token;
 }
@@ -198,7 +220,8 @@ wordExtractor_t(keyword_constant) {
         token->flags |= TF_CONSTANT;
         return token;
     }
-    PARSER_THROW("expected native or function after constant");
+    uint32_t const line = parser_next_line(p);
+    PARSER_THROW(JASS_ERR_EXP_FUNCTION, line, "expected native or function after constant at line %u", line);
 }
 
 static void jass_remove_quotes(string_t str, char quote) {
@@ -353,6 +376,9 @@ wordExtractor_t(keyword_globals) {
             token->flags |= TF_ARRAY;
         }
         token->secondary = read_identifier(p);
+        /* A line that is no declaration, or the script's end before endglobals, which this loop never left. */
+        if (!token->primary || !token->secondary)
+            PARSER_THROW(JASS_ERR_EXP_VAR_NAME, token->line, "variable expected at line %u", token->line);
         if (eat_token(p, "=")) {
             token->init = parse_logical_expression(p);
         }
@@ -390,22 +416,31 @@ wordExtractor_t(statement_local) {
     return token;
 }
 
+/* A block that reaches the end of its function or of the script without its end word: World Editor's Expected
+ * 'endif' or 'endloop' (code), at the line that ends it. */
+static void parse_block_end(wordExtractor_t *p, cstring_t end, uint32_t code) {
+    cstring_t const tok = peek_token(p);
+    uint32_t const line = parser_next_line(p);
+    if (!*tok || !strcmp(tok, "endfunction")) PARSER_THROW(code, line, "%s expected at line %u", end, line);
+}
+
+/* World Editor's Expected 'then' after an if or elseif condition, at the condition's line. */
+static void parse_then(wordExtractor_t *p) {
+    uint32_t const line = parser_line(p);
+    if (!eat_token(p, "then"))
+        PARSER_THROW(JASS_ERR_EXP_THEN, line, "THEN expected at line %u near '%s'", line, peek_token(p));
+}
+
 wordExtractor_t(statement_if) {
     token_t *token = alloc_token(TT_IF);
     token_t *target = token;
     token->condition = parse_logical_expression(p);
-    if (!eat_token(p, "then")) {
-        FREE(token);
-        PARSER_THROW("THEN expected at line %u near '%s'", parser_line(p), peek_token(p));
-    }
-    while (!eat_token(p, "endif")) {
+    parse_then(p);
+    while (parse_block_end(p, "endif", JASS_ERR_EXP_ENDIF), !eat_token(p, "endif")) {
         if (eat_token(p, "elseif")) {
             token_t *next = alloc_token(TT_ELSE);
             next->condition = parse_logical_expression(p);
-            if (!eat_token(p, "then")) {
-                FREE(token);
-                PARSER_THROW("THEN expected at line %u near '%s'", parser_line(p), peek_token(p));
-            }
+            parse_then(p);
             target->elseblock = next;
             target = next;
         } else if (eat_token(p, "else")) {
@@ -414,7 +449,7 @@ wordExtractor_t(statement_if) {
             target = next;
         } else if (!parse_body(p, target)) {
             FREE(token);
-            PARSER_THROW("broken if statement");
+            PARSER_THROW(JASS_ERR_EXP_STATEMENT, parser_next_line(p), "broken if statement");
         }
     }
     return token;
@@ -428,7 +463,8 @@ wordExtractor_t(statement_exitwhen) {
 
 wordExtractor_t(statement_loop) {
     token_t *loop = alloc_token(TT_LOOP);
-    while (!eat_token(p, "endloop")) {
+    loop->line = parser_line(p); /* the loop's own line, not its first statement's */
+    while (parse_block_end(p, "endloop", JASS_ERR_EXP_ENDLOOP), !eat_token(p, "endloop")) {
         if (eat_token(p, "exitwhen")) {
             token_t *exitwhen = statement_exitwhen(p);
             PUSH_BACK(token_t, exitwhen, loop->body);
@@ -445,6 +481,7 @@ wordExtractor_t(statement_loop) {
 wordExtractor_t(statement_return) {
     token_t *ret = alloc_token(TT_RETURN);
     cstring_t c = p->buffer;
+    ret->line = parser_line(p); /* a bare return's line, not the next statement's */
     while (*c == ' ' || *c == '\t') c++;
     ret->body = (*c && *c != '\n' && *c != '\r') ? parse_logical_expression(p) : NULL;
     return ret;
@@ -454,7 +491,9 @@ wordExtractor_t(statement_return) {
 wordExtractor_t(statement_debug) {
     grammarFunc_t func = eat_keyword(p, function_keywords);
     token_t *token = func ? func(p) : NULL;
-    if (!token) PARSER_THROW("invalid debug statement at line %u near '%s'", parser_line(p), peek_token(p));
+    uint32_t const line = parser_next_line(p);
+    if (!token)
+        PARSER_THROW(JASS_ERR_EXP_STATEMENT, line, "invalid debug statement at line %u near '%s'", line, peek_token(p));
     token->flags |= TF_DEBUG;
     return token;
 }
@@ -493,13 +532,13 @@ static parseClass_t global_keywords[] = {
 
 token_t *JASS_ParseTokens(wordExtractor_t *p) {
     token_t *tokens = NULL;
+    parser_current = p, line_at = NULL, jass_parse_error = (jassParseError_t){ 0 };
     if (setjmp(exception_env) == 0) {
         token_t *token = NULL;
         while (*peek_token(p)) {
             grammarFunc_t func = eat_keyword(p, global_keywords);
-            if (!func) {
-                PARSER_THROW("unknown keyword '%s' at line %u", peek_token(p), parser_line(p));
-            }
+            uint32_t const line = parser_next_line(p);
+            if (!func) PARSER_THROW(JASS_ERR_SYNTAX, line, "unknown keyword at line %u near '%s'", line, peek_token(p));
             /* An empty globals/endglobals block yields no declarations.
              * It is valid (retail AI scripts use it) and contributes no tokens. */
             token = func(p);
@@ -507,8 +546,10 @@ token_t *JASS_ParseTokens(wordExtractor_t *p) {
                 PUSH_BACK(token_t, token, tokens);
             }
         }
+        parser_current = NULL;
         return tokens;
     } else {
+        parser_current = NULL;
         JASS_FreeTokens(tokens);
         p->error = true;
         fprintf(stderr, "Parser Error\n");
