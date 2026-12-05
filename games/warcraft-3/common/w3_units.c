@@ -162,7 +162,7 @@ w3ItemRow_t const *W3_ItemRow(w3UnitTables_t const *t, uint32_t id) { return FS_
 
 bool W3_UnitKind(w3UnitTables_t const *t, uint32_t id, w3UnitKind_t *kind) {
     w3UnitRow_t const *u = W3_UnitRow(t, id);
-    *kind = id == (uint32_t)W3_START_ID ? W3_UK_START : W3_ItemRow(t, id) ? W3_UK_ITEM : !u ? W3_UK_COUNT :
+    *kind = id == (uint32_t)W3_START_LOCATION ? W3_UK_START : W3_ItemRow(t, id) ? W3_UK_ITEM : !u ? W3_UK_COUNT :
             u->building ? W3_UK_BUILDING : isupper((uint8_t)id) ? W3_UK_HERO : W3_UK_UNIT;
     return *kind != W3_UK_COUNT;
 }

@@ -12,6 +12,7 @@
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/minimap.h"
 #include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
 #include "server/game.h"
@@ -30,7 +31,7 @@
 
 #define SAFE_CALL(FUNC, ...) if (FUNC) FUNC(__VA_ARGS__)
 #define ABILITY(NAME) void M_##NAME(edict_t *ent, edict_t *target)
-#define SEL_SCALE 72
+#define SEL_SCALE W3_SEL_SCALE
 #define MAX_BUILD_QUEUE 7
 #define MAX_EVENT_QUEUE 4096 // pending events; a map's init script can publish thousands before the first drain (power of two)
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
@@ -3514,7 +3515,6 @@ void monster_start(edict_t *);
 void monster_think(edict_t *);
 
 // g_model.c
-void         G_NormalizeModelFilename(cstring_t authored, string_t out, size_t out_size);
 int          G_RegisterModel(cstring_t filename);
 uint16_t     G_NameConfigstring(cstring_t name);
 animation_t const *G_GetAnimation(uint32_t modelindex, cstring_t animname);
