@@ -6,6 +6,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The editor sets up a map's players, forces and tech tree.** The Scenario menu's Player Properties, Force
+  Properties, Techtree, Ability and Upgrade Properties and Ally Priorities open World Editor's Scenario dialog: give a
+  slot a computer player, build teams with allied victory and shared vision, take units, abilities or upgrade levels
+  away, and set ally priorities. The map's script follows on OK, so the saved map plays as set up, and each OK is one
+  step to undo.
 - **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
   lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
   1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
