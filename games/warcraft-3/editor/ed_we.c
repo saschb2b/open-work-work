@@ -12,6 +12,7 @@
  * shows its key.
  */
 #include "ed_doodad.h"
+#include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_unit.h"
 #include "ed_models.h"
@@ -112,6 +113,9 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
+    [S_MENU_EDITPROPS] = "WESTRING_MENU_EDITPROPS",
+    [S_UNDO_MODIFY_DOODAD] = "WESTRING_UNDO_MODIFY_DOODAD",
+    [S_UNDO_MODIFY_UNIT] = "WESTRING_UNDO_MODIFY_UNIT",
 };
 
 /* The Doodad palette's categories in UI\WorldEditData.txt, by the table whose category column names their letters. */
@@ -514,6 +518,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadTiles(ok ? &ini : NULL);
     Ed_LoadCliffs(ok ? &ini : NULL);
     Ed_LoadProps(ok ? &ini : NULL);
+    Ed_LoadObjProps(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }

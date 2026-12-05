@@ -306,6 +306,16 @@ bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai)
     return true;
 }
 
+/* The owner and resources of the first spawned entity of a class, for the launch tests of placed units
+ * (test_map_launch.c); false when the launched map spawned none. */
+bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources) {
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == class_id) {
+        *owner = ent->s.player, *resources = ent->resources;
+        return true;
+    }
+    return false;
+}
+
 /* The launched player's lobby choices as its natives answer them: GetPlayerHandicap's multiplier and the
  * GetAIDifficulty / MeleeDifficulty level (wc3_api and wc3_bot cover the natives over these fields). */
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty) {

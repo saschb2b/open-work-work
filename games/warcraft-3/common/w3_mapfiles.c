@@ -551,6 +551,62 @@ void W3_ReleaseRecord(w3FileKind_t kind, void *rec) {
     else fprintf(stderr, "W3_ReleaseRecord: %s has no placement records\n", W3_FileKindName(kind));
 }
 
+/* A placement file holding only rec, its header as file's: the record schemas read the root's version, subversion
+ * and layout, so one record is encoded and decoded through such a file. The list is the caller's record, not owned. */
+static int W3_OneRecord(w3FileKind_t kind, void const *file, void const *rec, uint8_t *root) {
+    int const c = kind == W3F_DOO || kind == W3F_UNITS ? W3_CodecIndex(kind) : -1;
+    if (c < 0) return fprintf(stderr, "W3 records: %s has no placement records\n", W3_FileKindName(kind)), -1;
+    memcpy(root, file, w3_codecs[c].size);
+    ((w3FileHead_t *)root)->tail = NULL, ARRAY_COUNT(((w3FileHead_t *)root)->tail) = 0;
+    if (kind == W3F_DOO) {
+        dooFile_t *d = (dooFile_t *)root;
+        d->doodads = (dooDoodad_t *)rec, ARRAY_COUNT(d->doodads) = 1, d->hasSpecial = false;
+        d->specials = NULL, ARRAY_COUNT(d->specials) = 0;
+    } else {
+        unitsFile_t *u = (unitsFile_t *)root;
+        u->units = (dooUnit_t *)rec, ARRAY_COUNT(u->units) = 1;
+    }
+    return c;
+}
+
+static bool W3_RecordBytes(w3FileKind_t kind, void const *file, void const *rec, uint8_t **out, uint32_t *size) {
+    union { dooFile_t doo; unitsFile_t units; } root;
+    char err[160];
+    int const c = W3_OneRecord(kind, file, rec, (uint8_t *)&root);
+    if (c < 0) return false;
+    if (W3_EncodeFile(kind, &root, out, size, err, sizeof(err))) return true;
+    return fprintf(stderr, "W3 records: a %s record does not encode: %s\n", w3_codecs[c].name, err), false;
+}
+
+/* A deep copy of a placement record of file (W3F_DOO: dooDoodad_t, W3F_UNITS: dooUnit_t) into copy, made by writing
+ * and reading it through its schema; W3_ReleaseRecord frees it. False, logged, when memory runs out. */
+bool W3_CopyRecord(w3FileKind_t kind, void const *file, void const *rec, void *copy) {
+    uint8_t *bytes;
+    uint32_t size;
+    char err[160];
+    if (!W3_RecordBytes(kind, file, rec, &bytes, &size)) return false;
+    int const c = W3_CodecIndex(kind);
+    w3FileHead_t *one = W3_DecodeLayout(c, bytes, size, ((w3FileHead_t const *)file)->layout, err, sizeof(err));
+    free(bytes);
+    if (!one) return fprintf(stderr, "W3 records: a %s record does not read back: %s\n", w3_codecs[c].name, err), false;
+    if (kind == W3F_DOO)
+        *(dooDoodad_t *)copy = ((dooFile_t *)one)->doodads[0], ARRAY_COUNT(((dooFile_t *)one)->doodads) = 0;
+    else *(dooUnit_t *)copy = ((unitsFile_t *)one)->units[0], ARRAY_COUNT(((unitsFile_t *)one)->units) = 0;
+    W3_FreeFile(kind, one);
+    return true;
+}
+
+/* Whether two placement records of file write the same bytes. */
+bool W3_SameRecord(w3FileKind_t kind, void const *file, void const *a, void const *b) {
+    uint8_t *x = NULL, *y = NULL;
+    uint32_t xs = 0, ys = 0;
+    bool const same = W3_RecordBytes(kind, file, a, &x, &xs) && W3_RecordBytes(kind, file, b, &y, &ys) && xs == ys &&
+                      !memcmp(x, y, xs);
+    free(x), free(y);
+    return same;
+}
+
+
 /* An object modification's value: a 4-byte integer or real, or a string, as its type word says. */
 static bool OBJ_Value(mcIO_t *io, void *rec) {
     objMod_t *mod = rec;

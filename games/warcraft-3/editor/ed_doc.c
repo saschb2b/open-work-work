@@ -35,13 +35,13 @@ static void *Ed_Decoded(cstring_t name) {
 }
 
 /* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
- * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
- * its files, and any edit the pathing cells it rebuilt. */
+ * with it, as a properties edit always holds one; a terrain or tileset edit always holds its vertices (and Modify
+ * Tileset its tile lists), Map Properties its files, and any edit the pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
-    else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
+    else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done) || cmd->kind == CMD_OBJECT)
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
 
@@ -199,6 +199,11 @@ static void Ed_Remove(edLayer_t layer, uint32_t index, void *rec) {
     ARRAY_COUNT(list->recs)--;
 }
 
+static void Ed_Swap(void *a, void *b, size_t size) {
+    union { dooDoodad_t doodad; dooUnit_t unit; } t;
+    memcpy(&t, a, size), memcpy(a, b, size), memcpy(b, &t, size);
+}
+
 static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
     edList_t *list = Ed_List(layer);
     size_t const size = ed_places[layer].size;
@@ -212,7 +217,8 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
 
 /* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain,
  * tileset or Map Properties edit leaves the selection as it is. A delete takes its record out forward, a placement
- * back; false when a record could not be put in. */
+ * back; a properties edit swaps the record in the file with the one it holds, either way. False when a record could
+ * not be put in. */
 static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
@@ -222,9 +228,12 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     }
     bool const out = cmd->kind == CMD_DELETE ? forward : !forward;
     if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    else if (cmd->kind == CMD_OBJECT) Ed_Swap(Ed_List(cmd->layer)->recs + cmd->index * ed_places[cmd->layer].size,
+                                              &cmd->rec, ed_places[cmd->layer].size);
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
-    ed.sel = (edPick_t){ cmd->layer, cmd->kind != CMD_MOVE && (out || !ok) ? -1 : (int32_t)cmd->index };
+    bool const stays = cmd->kind == CMD_MOVE || cmd->kind == CMD_OBJECT;
+    ed.sel = (edPick_t){ cmd->layer, !stays && (out || !ok) ? -1 : (int32_t)cmd->index };
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }
@@ -293,6 +302,18 @@ bool Ed_Place(edLayer_t layer, void const *rec) {
     Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
     return true;
+}
+
+/* A properties dialog's OK: rec, a record the edit takes, replaces record index of its layer as one edit; the pathing
+ * and shadows under a doodad as it was and as it is are rebuilt. */
+void Ed_Modify(edLayer_t layer, uint32_t index, void const *rec) {
+    Ed_EndDrag();
+    edCmd_t cmd = { .kind = CMD_OBJECT, .layer = layer, .index = index };
+    memcpy(&cmd.rec, rec, ed_places[layer].size);
+    Ed_PathPlace(&cmd);
+    Ed_Apply(&cmd, true);
+    Ed_PathEnd(&cmd);
+    Ed_Push(&cmd);
 }
 
 /* Test-play's arguments for the game: the data in use, the edition the map needs (a .w3x is The Frozen Throne's, a
