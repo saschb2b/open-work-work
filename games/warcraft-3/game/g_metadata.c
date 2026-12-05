@@ -912,6 +912,11 @@ typedef struct {
 
 typedef struct {
     uint32_t id;
+    UnitWeapons_t row;
+} mapUnitWeaponsOverride_t;
+
+typedef struct {
+    uint32_t id;
     UnitData_t row;
 } mapUnitDataOverride_t;
 
@@ -945,6 +950,8 @@ static mapUnitUIOverride_t *map_unit_ui_overrides;
 static uint32_t map_unit_ui_override_count;
 static mapUnitAbilitiesOverride_t *map_unit_abilities_overrides;
 static uint32_t map_unit_abilities_override_count;
+static mapUnitWeaponsOverride_t *map_unit_weapons_overrides;
+static uint32_t map_unit_weapons_override_count;
 static mapUnitDataOverride_t *map_unit_data_overrides;
 static uint32_t map_unit_data_override_count;
 static mapItemDataOverride_t *map_item_data_overrides;
@@ -1357,8 +1364,8 @@ unitMeta_t const UnitsMetaData[] = {
     M("ua2p",UnitWeapons,attack2.areaTargets,BZ_FIELD_U32),
     M("utc1",UnitWeapons,attack1.maxTargets,BZ_FIELD_U32),
     M("utc2",UnitWeapons,attack2.maxTargets,BZ_FIELD_U32),
-    M("ua1g",UnitWeapons,attack1.targetsAllowed,BZ_FIELD_U32),
-    M("ua2g",UnitWeapons,attack2.targetsAllowed,BZ_FIELD_U32),
+    M("ua1g",UnitWeapons,attack1.targetsAllowedText,BZ_FIELD_CSTR),
+    M("ua2g",UnitWeapons,attack2.targetsAllowedText,BZ_FIELD_CSTR),
     M("uaen",UnitWeapons,attacksEnabled,BZ_FIELD_U32),
     M("ua1w",UnitWeapons,attack1.weaponType,BZ_FIELD_CSTR),
     M("ua2w",UnitWeapons,attack2.weaponType,BZ_FIELD_CSTR),
@@ -1407,6 +1414,12 @@ static UnitAbilities_t const *FindMapUnitAbilitiesOverride(uint32_t id) {
         if (map_unit_abilities_overrides[i].id == id)
             return &map_unit_abilities_overrides[i].row;
     }
+    return NULL;
+}
+
+static UnitWeapons_t const *FindMapUnitWeaponsOverride(uint32_t id) {
+    FOR_LOOP(i, map_unit_weapons_override_count)
+        if (map_unit_weapons_overrides[i].id == id) return &map_unit_weapons_overrides[i].row;
     return NULL;
 }
 
@@ -1567,6 +1580,24 @@ static void AddMapUnitAbilitiesOverride(unitData_t const *unit, uint32_t target_
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitAbilities), unit->modifications + i);
 }
 
+/* W3U weapon edits (uaen, ua1b, ua1g, ...) on top of the base row. Line Tower Wars builds towers from the Farm,
+ * whose row has no attack, and turns its creeps' attacks off with uaen 0; without this table both were ignored.
+ * Target lists arrive as text, as targsN does in the SLK, and get the same mask. */
+static void AddMapUnitWeaponsOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
+    UnitWeapons_t const *base = FindMapUnitWeaponsOverride(base_id);
+    mapUnitWeaponsOverride_t *override;
+
+    if (!base) base = FS_SLKLookup(&weapons_idx, base_id);
+    override = map_unit_weapons_overrides + map_unit_weapons_override_count++;
+    memset(&override->row, 0, sizeof(override->row));
+    if (base) override->row = *base;
+    override->id = target_id;
+    override->row.id = target_id;
+    FOR_LOOP(i, unit->numbeOfModifications)
+        ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitWeapons), unit->modifications + i);
+    NormalizeWeaponTargetMasks(&override->row, 1);
+}
+
 static void AddMapUnitDataOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
     UnitData_t const *base = FindMapUnitDataOverride(base_id);
     mapUnitDataOverride_t *override;
@@ -1657,6 +1688,9 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
     free(map_unit_abilities_overrides);
     map_unit_abilities_overrides = NULL;
     map_unit_abilities_override_count = 0;
+    free(map_unit_weapons_overrides);
+    map_unit_weapons_overrides = NULL;
+    map_unit_weapons_override_count = 0;
     free(map_unit_data_overrides);
     map_unit_data_overrides = NULL;
     map_unit_data_override_count = 0;
@@ -1681,6 +1715,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         map_unit_profile_overrides = calloc(unit_capacity, sizeof(*map_unit_profile_overrides));
         map_unit_ui_overrides = calloc(unit_capacity, sizeof(*map_unit_ui_overrides));
         map_unit_abilities_overrides = calloc(unit_capacity, sizeof(*map_unit_abilities_overrides));
+        map_unit_weapons_overrides = calloc(unit_capacity, sizeof(*map_unit_weapons_overrides));
         map_unit_data_overrides = calloc(unit_capacity, sizeof(*map_unit_data_overrides));
     }
     if (item_capacity)
@@ -1690,7 +1725,8 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
     if (doodad_capacity)
         map_doodad_overrides = calloc(doodad_capacity, sizeof(*map_doodad_overrides));
     if ((unit_capacity && (!map_unit_balance_overrides || !map_unit_profile_overrides ||
-                           !map_unit_ui_overrides || !map_unit_abilities_overrides || !map_unit_data_overrides)) ||
+                           !map_unit_ui_overrides || !map_unit_abilities_overrides || !map_unit_weapons_overrides ||
+                           !map_unit_data_overrides)) ||
         (item_capacity && !map_item_data_overrides) ||
         (destructable_capacity && !map_destructable_data_overrides) ||
         (doodad_capacity && !map_doodad_overrides)) {
@@ -1698,6 +1734,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         free(map_unit_profile_overrides); map_unit_profile_overrides = NULL;
         free(map_unit_ui_overrides); map_unit_ui_overrides = NULL;
         free(map_unit_abilities_overrides); map_unit_abilities_overrides = NULL;
+        free(map_unit_weapons_overrides); map_unit_weapons_overrides = NULL;
         free(map_unit_data_overrides); map_unit_data_overrides = NULL;
         free(map_item_data_overrides); map_item_data_overrides = NULL;
         free(map_destructable_data_overrides); map_destructable_data_overrides = NULL;
@@ -1712,6 +1749,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         AddMapUnitProfileOverride(unit, unit->originalUnitID, unit->originalUnitID);
         AddMapUnitUIOverride(unit, unit->originalUnitID, unit->originalUnitID);
         AddMapUnitAbilitiesOverride(unit, unit->originalUnitID, unit->originalUnitID);
+        AddMapUnitWeaponsOverride(unit, unit->originalUnitID, unit->originalUnitID);
         AddMapUnitDataOverride(unit, unit->originalUnitID, unit->originalUnitID);
     }
     FOR_LOOP(i, mapinfo->num_userCreatedUnits) {
@@ -1720,6 +1758,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         AddMapUnitProfileOverride(unit, unit->newUnitID, unit->originalUnitID);
         AddMapUnitUIOverride(unit, unit->newUnitID, unit->originalUnitID);
         AddMapUnitAbilitiesOverride(unit, unit->newUnitID, unit->originalUnitID);
+        AddMapUnitWeaponsOverride(unit, unit->newUnitID, unit->originalUnitID);
         AddMapUnitDataOverride(unit, unit->newUnitID, unit->originalUnitID);
     }
     FOR_LOOP(i, mapinfo->num_originalItems) {
@@ -2038,8 +2077,8 @@ void G_SetMapAbilityOverrides(mapInfo_t const *mapinfo) {
 /* =========================================================================
  * Public lookup functions.
  * Map-created units remap their ID to the base unit ID for typed tables that
- * do not yet have a per-map merge. UnitBalance, UnitProfile, and UnitUI check
- * stable map rows first.
+ * do not yet have a per-map merge. UnitBalance, UnitProfile, UnitUI, UnitAbilities, UnitData and UnitWeapons
+ * check stable map rows first.
  * =========================================================================*/
 static uint32_t ResolveUnitID(uint32_t id) {
     if (!level.mapinfo) return id;
@@ -2177,7 +2216,14 @@ UnitUI_t const *G_UnitUI(uint32_t id) {
     row = FS_SLKLookup(&ui_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
-UnitWeapons_t const *G_UnitWeapons(uint32_t id) { static UnitWeapons_t zero; UnitWeapons_t *row = FS_SLKLookup(&weapons_idx, ResolveUnitID(id)); return row ? row : &zero; }
+UnitWeapons_t const *G_UnitWeapons(uint32_t id) {
+    static UnitWeapons_t zero;
+    UnitWeapons_t const *override = FindMapUnitWeaponsOverride(id);
+    UnitWeapons_t *row;
+    if (override) return override;
+    row = FS_SLKLookup(&weapons_idx, ResolveUnitID(id));
+    return row ? row : &zero;
+}
 UnitAbilities_t const *G_UnitAbil(uint32_t id) {
     static UnitAbilities_t zero;
     UnitAbilities_t const *override = FindMapUnitAbilitiesOverride(id);
