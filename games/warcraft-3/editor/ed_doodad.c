@@ -108,9 +108,14 @@ bool Ed_Placing(dooDoodad_t *d) {
 
 /* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
 void Ed_DrawPlacing(struct nk_command_buffer *out) {
-    struct nk_vec2 p;
     dooDoodad_t d;
-    if (!Ed_Placing(&d) || !Ed_Project(d.pos[0], d.pos[1], d.pos[2], &p)) return;
+    if (Ed_Placing(&d)) Ed_DrawOutline(out, d.pos);
+}
+
+/* The placing preview of either palette: an outline where a placement at pos would stand. */
+void Ed_DrawOutline(struct nk_command_buffer *out, float const pos[3]) {
+    struct nk_vec2 p;
+    if (!Ed_Project(pos[0], pos[1], pos[2], &p)) return;
     nk_stroke_rect(out, nk_rect(p.x - ED_PREVIEW, p.y - ED_PREVIEW, 2 * ED_PREVIEW, 2 * ED_PREVIEW), 0, ED_PREVIEW_LINE,
                    ed_preview);
 }

@@ -1,0 +1,15 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's names (The Frozen Throne).
+// HXhe's Name is quoted; hXbl's EditorSuffix names a World Editor string.
+[hXft]
+Name=Fußvolk-X
+[hXbl]
+Name=Kaserne-X
+EditorSuffix=WESTRING_EDITORSUFFIX_HXBL
+[HXhe]
+Name="Held-X"
+[hXsp]
+Name=Schaf-X
+[hXca]
+Name=Ritter-X
+[hXtf]
+Name=Frost-X

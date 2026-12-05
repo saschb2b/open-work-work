@@ -7,8 +7,8 @@
  * stands in (ed_view.c), logged once for the type. Each type's model loads once, the first time the open map shows
  * it, and is released when the map closes.
  */
-#include "ed_doodad.h"
 #include "ed_models.h"
+#include "ed_unit.h"
 #include <stdlib.h>
 
 #define ED_HASH_ID 0x9E3779B1u    // Fibonacci hashing's multiplier: spreads an id over the slots
@@ -165,15 +165,6 @@ edModel_t const *Ed_RecordModel(edLayer_t layer, uint32_t index) {
     return Ed_ModelOf(layer, ((uint32_t const *)rec)[0], ((uint32_t const *)rec)[1]);
 }
 
-/* The neutral players' first slot in the open map: 24 in a map saved with 28 slots (w3i format 28 or later, or a
- * player past slot 11), else 12; MapInfo_NeutralSlot's rule on war3map.w3i as the editor holds it. */
-static uint32_t Ed_NeutralSlot(void) {
-    w3iFile_t const *w3i = ed.doc.w3i;
-    bool wide = w3i && w3i->format >= MAP_WIDE_INFO_FORMAT;
-    if (w3i) FOR_EACH_ARRAY(w3iPlayer_t, p, w3i->playerList) wide |= p->number >= PLAYER_NEUTRAL_AGGRESSIVE;
-    return wide ? MAP_WIDE_PLAYER_SLOTS : PLAYER_NEUTRAL_AGGRESSIVE;
-}
-
 /* A placement as an entity: its model at its position, facing and scale, a unit in its owner's or its own colour. */
 static renderEntity_t Ed_Entity(edModel_t const *m, dooDoodad_t const *d, dooUnit_t const *u, uint32_t neutral) {
     float const *pos = d ? d->pos : u->pos, *scale = d ? d->scale : u->scale;
@@ -201,17 +192,18 @@ static bool Ed_Room(uint32_t n) {
 }
 
 /* The frame's entities into the view: the placements of the shown layers that have a model, the selected one with
- * its selection circle, and the chosen object of the Doodad palette where a click would place it. An entity's number
- * is its index + 1 (the renderer's picking ignores 0), up to MAX_GAME_ENTITIES; the preview has none. TODO: World
+ * its selection circle, and the chosen object of either palette where a click would place it. An entity's number
+ * is its index + 1 (the renderer's picking ignores 0), up to MAX_GAME_ENTITIES; the previews have none. TODO: World
  * Editor 1.29.2's preview is not compared; it is drawn as the placement would be, untinted. */
 void Ed_DrawModels(void) {
     edList_t const *doo = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
     uint32_t const nd = doo ? ARRAY_COUNT(doo->recs) : 0, nu = units ? ARRAY_COUNT(units->recs) : 0;
-    uint32_t const neutral = Ed_NeutralSlot();
+    uint32_t const neutral = W3_NeutralSlot(ed.doc.w3i); /* the neutral players' first slot */
     uint32_t n = 0;
     dooDoodad_t preview;
+    dooUnit_t unit;
     ed.view.entities = NULL, ed.view.num_entities = 0;
-    if (!Ed_Room(nd + nu + 1)) return;
+    if (!Ed_Room(nd + nu + 2)) return;
     FOR_LOOP(i, nd + nu) {
         edLayer_t const layer = i < nd ? LAYER_DOODADS : LAYER_UNITS;
         uint32_t const index = i < nd ? i : i - nd;
@@ -226,6 +218,8 @@ void Ed_DrawModels(void) {
     }
     edModel_t const *m = Ed_Placing(&preview) ? Ed_ModelOf(LAYER_DOODADS, preview.id, preview.variation) : NULL;
     if (m && m->model) edm.ents[n++] = Ed_Entity(m, &preview, NULL, neutral);
+    m = Ed_UnitPlacing(&unit) ? Ed_ModelOf(LAYER_UNITS, unit.id, 0) : NULL;
+    if (m && m->model) edm.ents[n++] = Ed_Entity(m, NULL, &unit, neutral);
     ed.view.entities = edm.ents, ed.view.num_entities = n;
 }
 

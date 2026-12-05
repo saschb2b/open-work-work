@@ -1,0 +1,77 @@
+/*
+ * ed_unit.h - the Unit palette's state (ed_unit.c, docs/editor.md#units-and-items): the units of Units\UnitData.slk,
+ * UnitUI.slk and UnitBalance.slk, the items of ItemData.slk and the start location, with their names and icons from
+ * the profile files; the owners the open map offers; the menus' choices and the object a click on the map places
+ * (ed_view.c), owned by the chosen player.
+ */
+#ifndef ed_unit_h
+#define ed_unit_h
+
+#include "ed_doodad.h"
+#include "games/warcraft-3/common/w3_units.h"
+
+#define ED_MAX_OWNERS (MAP_WIDE_PLAYER_SLOTS + 2) // the Unit palette's players: war3map.w3i lists at most 24, then
+                                                  // Neutral Hostile and Neutral Passive
+/* TODO: World Editor 1.29.2's Unit palette is its own dialog resource; WorldEditLayout.txt's [UnitItemPalette] sizes
+ * its menus but not its list of icons, whose height is the editor's own. */
+#define ED_UNIT_ROWS 9 // lines of ButtonSize_Medium icons the Unit palette's list shows before it scrolls
+#define ED_CLASSES 8   // the item class menu's entries: Any Class and ItemData.slk's seven classes (ed_unit.c's
+                       // ed_classes)
+
+/* The race menu's entries (ed_unit.c's ed_races): a player race's units, the neutrals by UnitUI.slk's hostilePal,
+ * the Naga, and the items. */
+typedef enum {
+    RACE_HUMAN, RACE_ORC, RACE_UNDEAD, RACE_NIGHTELF, RACE_HOSTILE, RACE_PASSIVE, RACE_NAGA, RACE_ITEMS, ED_RACES
+} edRace_t;
+
+/* The groups the list shows a race's objects under (ed_unit.c's ed_groups); items have none. */
+typedef enum { GROUP_UNITS, GROUP_BUILDINGS, GROUP_HEROES, GROUP_SPECIAL, ED_GROUPS } edGroup_t;
+
+/* The texts of the Unit palette's menus, keys of UI\WorldEditStrings.txt (ed_unit.c's ed_unit_keys). */
+typedef enum { U_MELEE, U_CAMPAIGN, U_ANYLEVEL, U_LEVEL, U_PLAYER_NA, U_PLAYER_NP, U_START, U_TEXTS } edUnitText_t;
+
+/* An object the Unit palette places: a unit, building or hero, an item or the start location; its name (Name and
+ * EditorSuffix of the profile files) as its tooltip and its Art as its icon, loaded when first drawn. */
+typedef struct {
+    edButton_t b;        /* value: the id */
+    w3UnitKind_t kind;
+    edRace_t race;
+    edGroup_t group;
+    bool campaign;       /* UnitUI.slk's campaign: the Campaign entry of the melee menu lists it */
+    bool tft;            /* version 1: The Frozen Throne's, listed only in its maps */
+    bool shown;          /* inEditor 1 and hiddenInEditor 0: the palette lists it */
+    uint32_t level, cls; /* an item's Level, and its class as an index of ed_classes (0: none matched) */
+} edUnitObj_t;
+
+/* The Unit palette, ed_unit.c's; empty and nothing chosen until World Editor's data loads. */
+typedef struct {
+    w3UnitTables_t tables;
+    ARRAY(edUnitObj_t, objects);  /* every unit, every item, then the start location */
+    ARRAY(uint32_t, listed);      /* the objects the open map's palette offers (its edition), by name */
+    edButton_t owners[ED_MAX_OWNERS]; /* the open map's war3map.w3i players, Neutral Hostile, Neutral Passive; value
+                                       * the player number */
+    uint32_t num_owners, owner;   /* owner: the chosen one, an index of owners */
+    uint32_t race, melee, level, cls; /* the menus: race (edRace_t), Melee (0) or Campaign (1), the items' level (0
+                                       * any, else the level + 1) and class (0 any, else an index of ed_classes) */
+    uint32_t levels;              /* the items' highest level + 1: the level menu's entries after Any Level */
+    int32_t object;               /* the object a click places, an index of objects; -1: none */
+    uint32_t rng;                 /* the placements' generator (W3_Rand) */
+    char text[U_TEXTS][ED_MAX_STRING];
+    char races[ED_RACES][ED_MAX_STRING], groups[ED_GROUPS][ED_MAX_STRING], classes[ED_CLASSES][ED_MAX_STRING];
+    char players[MAP_WIDE_PLAYER_SLOTS][ED_MAX_STRING]; /* WESTRING_PLAYER_00 on; empty where the strings lack it */
+} edUnits_t;
+
+extern edUnits_t edu;
+
+/* ed_we.c: a file of the game data as text, NUL-terminated, malloc'ed; NULL, logged, when the data lacks it. */
+char *Ed_ReadText(cstring_t name);
+void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data);
+void Ed_FreeUnits(void);
+void Ed_UnitOpen(void);
+bool Ed_UnitPlaceAt(float x, float y);
+void Ed_UnitPalette(float min_w);
+bool Ed_UnitPlacing(dooUnit_t *u);
+void Ed_DrawUnitPlacing(struct nk_command_buffer *out);
+void Ed_StartApply(edCmd_t *cmd, bool forward);
+
+#endif

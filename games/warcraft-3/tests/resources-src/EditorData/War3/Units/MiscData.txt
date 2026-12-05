@@ -1,0 +1,4 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the facing buildings, items and start
+// locations take, 270 degrees as in retail.
+[Misc]
+BuildingAngle=270
