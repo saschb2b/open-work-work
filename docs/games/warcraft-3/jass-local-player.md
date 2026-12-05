@@ -7,8 +7,9 @@ makes a single run behave like every machine's run where the script asks who the
 ## Contract
 
 - `currentplayer` (`jdo.c`, declared in `jstate.h`) names the player whose context runs. `NULL` is the shared
-  context: every machine runs this code. Natives that present to one machine (camera, UI, sound, text, multiboard and
-  leaderboard visibility) route on it: one client in a player's context, every client in the shared one.
+  context: every machine runs this code (a timer, a trigger without a triggering player, map init, or a
+  `GetLocalPlayer()` test every player passes). Natives that present to one machine route on it: one client in a
+  player's context, every client in the shared one (see [shared-context presentation](#shared-context-presentation)).
 - `GetLocalPlayer()` (`api_player.h`) answers `currentplayer` in a player's context. In the shared context it returns
   a **per-player value**: one lane per player number (`BZ_JASS_LANES` = `MAX_PLAYERS`), lane k holding player k
   (`jass_pushlocalplayer`).
@@ -36,6 +37,32 @@ rerunning that statement per player) is gone; both forms fall out of the rules a
 for local-player conditions and, for a local-player `if` nested inside another, reset `currentplayer` to the shared
 context in the middle of the outer branch.
 
+## Shared-context presentation
+
+A native that presents to its own machine reads `currentplayer` and acts on that player's client. Called in the shared
+context, it runs once in each player's context through one helper, `jass_eachplayer` (`jdo.c`), which the native
+invokes as its first statement with `API_EACH_PLAYER(<Native>)` (`api/api_camera.h`). The native keeps reading its
+arguments from its own frame; a query's answers are gathered into lanes and collapse when every player agrees.
+
+| Natives | File |
+| --- | --- |
+| `SetCameraPosition`, `SetCameraQuickPosition`, `StopCamera`, `ResetToGameCamera`, `PanCameraTo[Timed][WithZ]`, `SetCameraField`, `AdjustCameraField`, `CameraSetupApply*`, `Camera(Set)(Target\|Source)Noise[Ex]`, `SetCameraTargetController`, `SetCameraOrientController` | `api_camera.h` |
+| `GetCameraField`, `GetCameraTargetPosition{X,Y,Z,Loc}`, `GetCameraEyePosition{X,Y,Z,Loc}` (queries, per player) | `api_camera.h` |
+| `ShowInterface`, `EnableUserControl`, `EnableUserUI`, `SetCinematicScene`, `EndCinematicScene`, `GetAllyColorFilterState`, `IsTimerDialogDisplayed` | `api_misc.h` |
+| `IsFogEnabled`, `IsFogMaskEnabled` | `api_player.h` |
+| `IsLeaderboardDisplayed`, `IsMultiboardDisplayed`, `IsMultiboardMinimized` | `api_leaderboard.h`, `api_multiboard.h` |
+
+Natives whose shared-context branch already means everyone keep it and do not use the helper: `PingMinimap[Ex]`,
+`SetAllyColorFilterState`, `FogEnable`, `FogMaskEnable`, `ClearTextMessages`, and the multiboard, leaderboard and
+timer-dialog display setters.
+
+Why it matters: `IsPlayerInForce(GetLocalPlayer(), GetPlayersAll())` (`CinematicModeBJ`,
+`TransmissionFromUnitWithNameBJ` and every `GetPlayersAll()` force test) is true in all 16 lanes, collapses to a
+shared `true`, and its branch runs in the shared context. Before the helper (since per-player values, PR #70) those
+natives returned without acting there, so a timer-driven intro (KGS TD) or a campaign cinematic left the interface,
+the user control and the camera untouched. A 0.00 s timer trigger fires before `G_ClientBegin`; the client keeps the
+script's camera, `CLIENT_UI_CINEMATIC` state and `no_control` when it begins.
+
 ## Saves
 
 The JASS snapshot (`jass_writesnapshot`, version `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
@@ -60,6 +87,11 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 - A `return` inside a per-player branch ends the function for every player. DotA 6.78c reaches one within its first
   3000 frames (logged once, `JASS: return inside a per-player branch`).
 - A per-player index in a nested array dimension (`a[i][GetPlayerId(GetLocalPlayer())]`) reads as 0.
+- `GetCameraTargetPositionLoc()` and `GetCameraEyePositionLoc()` in the shared context return one location per player.
+  `RemoveLocation` on it removes each player's location, as each machine would, but logs the shared-object limit once
+  because a location is not a player argument.
+- The cine filter (`SetCinematicScene`'s filter, `DisplayCineFilter`) is level-global, so a filter shown inside a
+  per-player branch shows to everyone.
 
 ## Verification
 
@@ -72,7 +104,17 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 - `per_player_values_survive_a_save_across_a_wait`, `jass_snapshot_before_per_player_values_is_rejected`.
 - `shared_object_given_per_player_value_keeps_the_last_players` pins the multiboard limit.
 
-Run `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_custom_maps.*'`.
+`games/warcraft-3/game/tests/t_shared_presentation.c` (KGS TD's intro shape, non-stock coordinates):
+
+- `camera_and_interface_from_timers_reach_every_player`: a 0.00 s timer trigger and a periodic timer hide the
+  interface, lock control, pan and set camera fields and noise for all 16 players, then restore them.
+- `local_player_branch_presents_to_that_player_alone`: `GetLocalPlayer() == Player(1)` reaches player 1 only.
+- `queries_answer_each_player_its_own_value`: `GetCameraTargetPositionX`, `GetCameraField` and
+  `IsLeaderboardDisplayed` answer each player its own value.
+- `client_beginning_after_the_intro_started_keeps_it`: `G_ClientBegin` after the 0.00 s trigger keeps the intro.
+
+Run `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_custom_maps.*'` and
+`+test 'wc3_shared_presentation.*'`, each with and without `-tft`.
 
 See also [custom-map script contracts](custom-map-script-contracts.md), [trigger events](trigger-events.md) (how
 `localPlayerState` is inherited by `TriggerExecute`) and [cinematics](cinematics.md).

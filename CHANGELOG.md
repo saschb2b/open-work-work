@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
+  and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
+  so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
+  appeared. Camera and display queries in such code answer each player for their own screen.
 - **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
   could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
   same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
