@@ -314,9 +314,13 @@ w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name) {
     return f->foot;
 }
 
-/* A row's pathing texture: "_" and "none" are the tables' empty pathTex (W3_AssetPath). */
+/* A pathing texture by name: "_", "none" and the other no-asset spellings name none (W3_AssetPath). */
+w3Footprint_t const *W3_FootNamed(w3PathTables_t *t, cstring_t name) {
+    return W3_AssetPath(name) ? W3_PathFoot(t, name) : NULL;
+}
+
 static w3Footprint_t const *W3_RowTexture(w3PathTables_t *t, w3StampRow_t const *row) {
-    return row && W3_AssetPath(row->pathTex) ? W3_PathFoot(t, row->pathTex) : NULL;
+    return W3_FootNamed(t, row ? row->pathTex : NULL);
 }
 
 w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id) {

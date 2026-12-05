@@ -340,6 +340,16 @@ static mcField_t const blob_file[] = {
     MC_ENDROW,
 };
 
+/* The byte order marks a war3map.wts may start with: UTF-8's own, and its three bytes re-encoded as UTF-8 through a
+ * Windows code page, as localized Blizzard maps carry them (CP1252 in 76 of the 187 German 1.29.2 maps, CP1250 in the
+ * Polish ones; menu_map_data.c's UI_MapRemoveBom). The STRING line after the mark is an entry: the maps' war3map.w3i
+ * refer to it (RagingStream.w3x's name is TRIGSTR_001). */
+static struct { uint8_t len; char const *bytes; } const wts_boms[] = {
+    { 3, "\xEF\xBB\xBF" },
+    { 6, "\xC3\xAF\xC2\xBB\xC2\xBF" },
+    { 6, "\xC4\x8F\xC2\xBB\xC5\xBC" },
+};
+
 static mcField_t const wts_file[] = {
     { .name = "strings", .type = MC_CALL, .call = WTS_Strings, .release = WTS_Free },
     MC_ENDROW,
@@ -606,7 +616,12 @@ static bool WTS_Read(mcIO_t *io, wtsFile_t *wts) {
         while (end < size && s[end] != '\n' && s[end] != '\r') end++;
         next = end + (end < size && s[end] == '\r');
         next += next < size && s[next] == '\n';
-        if (line == 0 && size >= 3 && !memcmp(s, "\xEF\xBB\xBF", 3)) t = 3;
+        /* Skips any of wts_boms, not only UTF-8's: a re-encoded one hid the first STRING line, and that entry was read
+         * as the lead of the next, which lost the next entry's number (RagingStream.w3x's TRIGSTR_002 resolved to
+         * nothing). The mark stays in the first entry's lead, so the file still writes back byte for byte. */
+        for (uint32_t b = 0; line == io->pos && b < sizeof(wts_boms) / sizeof(wts_boms[0]); b++)
+            if (end - line >= wts_boms[b].len && !memcmp(s + line, wts_boms[b].bytes, wts_boms[b].len))
+                t = line + wts_boms[b].len;
         while (t < end && (s[t] == ' ' || s[t] == '\t')) t++;
         if (state == WTS_SEEK && end - t >= 6 && !memcmp(s + t, "STRING", 6)) state = WTS_HEAD;
         else if (state == WTS_HEAD && t < end && s[t] == '{') state = WTS_TEXT, text = next;

@@ -21,9 +21,23 @@ typedef struct {
     char key[48];
 } uiMapSize_t;
 
+#define UI_SEALS_MAX 256 // maps; the LAN list reads every map at once, and the Maps folder ships 187
+
+/* A map file's verified strong signature (SFileVerifyStrongSignature): SHA-1 over the whole map, 20 ms for the
+ * largest shipped one and about 250 ms for the 48 MB the LAN list reads, so each answer is kept until the file's
+ * size or modification time changes. Menu thread only. */
+typedef struct {
+    PATHSTR path;
+    int64_t mtime;
+    uint32_t size;
+    bool sealed;
+} uiMapSeal_t;
+
 static uiMapSize_t map_sizes[UI_MAP_SIZES_MAX];
 static uint32_t num_map_sizes;
 static bool map_sizes_read;
+static uiMapSeal_t map_seals[UI_SEALS_MAX];
+static uint32_t num_map_seals; /* seals ever kept; the next one replaces the oldest once the table is full */
 
 static uint32_t UI_SFileReadStringLength(handle_t file) {
     uint32_t filePosition = SFileSetFilePointer(file, 0, 0, FILE_CURRENT);
@@ -272,32 +286,53 @@ static void UI_ReadStringsInto(handle_t archive, mapInfo_t *info) {
     mi.MemFree(buffer);
 }
 
-static bool UI_OpenMapArchive(cstring_t mapFilename, handle_t *mapArchive, void **mapData) {
+/* Reads the map file and opens it as an archive; returns its size in bytes, 0 when it cannot. */
+static uint32_t UI_OpenMapArchive(cstring_t mapFilename, handle_t *mapArchive, void **mapData) {
     int mapSize;
 
     if (!mapFilename || !mapArchive || !mapData || !mi.FS_ReadFile || !mi.FS_FreeFile)
-        return false;
+        return 0;
     *mapArchive = NULL;
     *mapData = NULL;
     mapSize = mi.FS_ReadFile(mapFilename, mapData);
     if (!*mapData || mapSize <= 0)
-        return false;
+        return 0;
     if (!SFileOpenArchiveFromMemory(*mapData, (uint32_t)mapSize, 0, mapArchive)) {
         mi.FS_FreeFile(*mapData);
         *mapData = NULL;
-        return false;
+        return 0;
     }
-    return true;
+    return (uint32_t)mapSize;
+}
+
+/* Whether the map shows the Blizzard seal: its strong signature verifies, from map_seals while the file's size and
+ * modification time are unchanged. A file the engine finds no time for (a member of an archive) is verified anew. */
+static bool UI_MapSealed(cstring_t mapFilename, handle_t mapArchive, uint32_t size) {
+    uiMapSeal_t *seal;
+    int64_t mtime;
+
+    if (!mi.FS_FileTime(mapFilename, &mtime))
+        return SFileVerifyStrongSignature(mapArchive, mapFilename);
+    FOR_LOOP(i, MIN(num_map_seals, UI_SEALS_MAX)) {
+        seal = &map_seals[i];
+        if (seal->mtime == mtime && seal->size == size && !strcmp(seal->path, mapFilename))
+            return seal->sealed;
+    }
+    seal = &map_seals[num_map_seals++ % UI_SEALS_MAX];
+    *seal = (uiMapSeal_t){ .mtime = mtime, .size = size };
+    snprintf(seal->path, sizeof(seal->path), "%s", mapFilename);
+    return seal->sealed = SFileVerifyStrongSignature(mapArchive, mapFilename);
 }
 
 bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
     handle_t mapArchive;
     void *mapData;
+    uint32_t size;
 
     if (!info)
         return false;
     memset(info, 0, sizeof(*info));
-    if (!UI_OpenMapArchive(mapFilename, &mapArchive, &mapData))
+    if (!(size = UI_OpenMapArchive(mapFilename, &mapArchive, &mapData)))
         return false;
     if (!UI_ReadInfoInto(mapArchive, info)) {
         SFileCloseArchive(mapArchive);
@@ -305,7 +340,7 @@ bool UI_ReadMapInfo(cstring_t mapFilename, mapInfo_t *info) {
         return false;
     }
     UI_ReadStringsInto(mapArchive, info);
-    info->strongSigned = SFileHasStrongSignature(mapArchive);
+    info->strongSigned = UI_MapSealed(mapFilename, mapArchive, size);
     SFileCloseArchive(mapArchive);
     mi.FS_FreeFile(mapData);
     return true;

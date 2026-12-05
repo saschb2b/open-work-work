@@ -2,8 +2,9 @@
 
 **Status: M0 is built ([the map-file codecs](#m0-map-file-codecs-built)), and so is M1: the launcher
 ([Starting it](#starting-it-one-launcher)) and the editor shell ([M1](#m1-the-editor-shell-built)), built from
-[World Editor's own data](#world-editors-own-data) since 2026-12-03; M2 has begun with the terrain palette's height
-brushes ([M2](#m2-terrain-begun)); M3 to M6 are planned.** This page is the
+[World Editor's own data](#world-editors-own-data) since 2026-12-03; M2 has begun with the terrain palette
+([M2](#m2-terrain-begun)) and M3 with the Doodad and Unit palettes ([M3](#m3-placement-begun)); M4 to M6 are
+planned.** This page is the
 target model and the order of work for Open Work Work's own map editor. It becomes the editor's subsystem doc as the
 code lands: each milestone replaces its plan text with what was built, and the page loses "(plan)" when version 1
 ships.
@@ -148,8 +149,8 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
 | M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments and the map's blight; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary; the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) rebuilt when a changed map is saved ([minimap](#minimap)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI` | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
-| M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`. To come: the unit and item palettes; owner, and editing facing, scale and variation; start locations; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game |
-| M4 | Map properties and scenario (`w3i`: players, forces, size, tileset, loading screen, flags) in the `MapPropsDialog` and `ScenarioDialog` layouts, with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
+| M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`; the Unit palette ([units and items](#units-and-items): the map's players and the neutrals, races and Melee or Campaign from `UnitData.slk`, `UnitUI.slk`, `UnitBalance.slk` and the profile files, items by level and class from `ItemData.slk`, the start location) and placing them with World Editor's defaults, one undoable edit each, a start location one per player with its `war3map.w3i` start, checked against every retail map by `maptool -units`. To come: owner, and editing facing, scale and variation; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game (units' and buildings' footprints are the game's: World Editor stamps none into `war3map.wpm`) |
+| M4 | **Begun** ([below](#map-properties)): the Map Properties dialog from the Scenario menu, its pages from `MapPropsDialog`, `MP_*` and `FogControls` with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`, `SoundEnvironment`, `Weather.slk` and `EnvironmentSounds.slk`, its texts edited in `war3map.wts`, one undoable edit. To come: resizing the map; players, forces, tech tree and the rest of the scenario (`w3i`) in the `ScenarioDialog` layouts; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A map saved with changed properties plays in the game (`process_map_launch.props*`); a custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | Script: edit the JASS, check it with the JASS parser before saving, show errors at their line in the `ScriptErrorDialog` layout | A map whose script was edited plays its triggers in the game |
 | M6 | The GUI Trigger Editor: read and write `wtg` and `wct`, the categories, types, events, conditions and actions from `TriggerData.txt` with their texts from `TriggerStrings.txt` and icons from `WorldEditUI`, and generate `war3map.j` the way World Editor does | Every retail map's triggers round-trip and generate a script that plays like the original |
 
@@ -184,7 +185,7 @@ of M0.
 | `war3map.w3r` | 5 | |
 | `war3map.w3c` | 0 | |
 | `war3map.w3s` | 1 | versions 2 and 3 (1.31+) stay raw |
-| `war3map.wts` | text | entries kept as exact text: lead (`STRING n`, comments, `{`), text, close; byte order mark, newlines and blank lines survive |
+| `war3map.wts` | text | entries kept as exact text: lead (`STRING n`, comments, `{`), text, close; byte order mark (also UTF-8's re-encoded through CP1252 or CP1250, [Map Properties](#map-properties)), newlines and blank lines survive |
 | `war3map.j`, `war3map.shd` | bytes | |
 | `war3map.wpm` | 0 | |
 | object files | 1, 2, 3 | 3 holds several sets per object; level and data pointer words in `w3a` and `w3q` always, in `w3d` from version 2 |
@@ -654,8 +655,9 @@ differ from the ones it holds.
   destructables, units and ids no table lists stamp nothing (the game places them), and `_` or `none` is no texture.
 - **Which cells an edit rebuilds.** A stroke: `W3_VertexCells` of its vertex rectangle, the tiles they are corners of
   and the cells nearest them. A doodad's move: its texture's cells where it stood and where it stands; a delete: where
-  it stood; a placement ([M3](#m3-placement-begun)): where it stands. Units, and doodads that stamp nothing, rebuild
-  nothing. The edit keeps the cells before and after (`edPathCmd_t`, up to two rectangles), so undo and redo put back
+  it stood; a placement ([M3](#m3-placement-begun)): where it stands. Units, buildings and start locations
+  ([units and items](#units-and-items): World Editor 1.29.2 stamps no footprint of theirs) and doodads that stamp
+  nothing rebuild nothing. The edit keeps the cells before and after (`edPathCmd_t`, up to two rectangles), so undo and redo put back
   what the map held, even where it differs from the rules. Opening a map rebuilds nothing: World Editor does not
   either, and the 1.29.2 maps hold blocks of cells it left from before an edit.
 - **When the pathing stays as read.** A map without `war3map.wpm`, one whose `wpm` or `doo` is kept raw, a `wpm` not
@@ -880,10 +882,12 @@ quarter differs and the team colours; `Water.slk` has its own `mmAlpha` and colo
 
 ## M3: placement (begun)
 
-The first part of placement: World Editor's Doodad palette and placing doodads and destructables. The menu bar gained
+Placement so far: World Editor's Doodad palette and placing doodads and destructables, and its Unit palette and placing
+units, buildings, heroes, items and start locations ([below](#units-and-items)). The menu bar gained
 World Editor's Layer menu (`WESTRING_MENU_LAYER`): Terrain (`WESTRING_MENU_TERRAIN`, T) shows the terrain palette,
-Doodads (`WESTRING_MENU_DOODADS`, D) the Doodad palette in its place, titled `WESTRING_PALETTE_DOODADS`. **TODO:** T
-and D are the letters the strings underline; World Editor's own keys are in its accelerator table, not in its data.
+Doodads (`WESTRING_MENU_DOODADS`, D) the Doodad palette in its place, titled `WESTRING_PALETTE_DOODADS`, and Units
+(`WESTRING_MENU_UNITS`, U) the Unit palette. **TODO:** T, D and U are the letters the strings underline; World
+Editor's own keys are in its accelerator table, not in its data.
 
 ![The Doodad palette over Twisted Meadows in a German install: the Trees/Destructibles category with its icon in the drop-down, the objects of the map's tileset by name, a destructable's suffix after its name; twelve trees just placed show as markers in rows on the left](images/editor-m3-doodads.jpg)
 
@@ -900,7 +904,9 @@ click would place the next one.
 | `ed_tileset.c` | `Ed_SetTileset` makes the palette's list again (`Ed_DoodadOpen`) when the tileset changes |
 | `ed_ui.c`, `ed_view.c` | The Layer menu; a left press on the map places while an object is chosen |
 | `common/stb_slk.h`, `games/warcraft-3/sheet/sheet.c` | `Stb_IniCacheKeys`: a section's keys and values in file order, for sections whose keys are data |
-| `tools/maptool.c` | `-doodads`: a map's placements against `W3_PlaceCheck` |
+| `tools/maptool.c` | `-doodads`: a map's placements against `W3_PlaceCheck`; `-units`: `war3mapUnits.doo`'s against `W3_UnitCheck` |
+| `games/warcraft-3/common/w3_units.c`, `w3_units.h` | [Units and items](#units-and-items): the unit and item tables' palette columns (`W3_LoadUnitTables`: `UnitData.slk`, `UnitUI.slk`, `UnitBalance.slk`, `ItemData.slk`, `MiscData.txt`'s `BuildingAngle`, the start location's texture), an object's kind and footprint (`W3_UnitSiteOf`), a new placement with World Editor's defaults (`W3_NewUnit`), the rules it keeps (`W3_UnitCheck`), the neutrals' player numbers (`W3_NeutralSlot`) |
+| `games/warcraft-3/editor/ed_unit.c`, `ed_unit.h` | The Unit palette's state (`edu`): every unit, item and the start location with its name and icon from the profile files, the map's owners and list, the menus; the palette window; a click's placement; a start location keeping its `war3map.w3i` player start (`Ed_StartApply`, called by `Ed_Apply`) |
 
 - **The categories.** `UI\WorldEditData.txt`'s `[DoodadCategories]`, then `[DestructibleCategories]`, in file order:
   a row `<letter>=WESTRING_KEY,icon` (retail 1.29.2, both editions: `O` Props, `S` Structures, `W` Water, `C` Cliff,
@@ -961,9 +967,10 @@ click would place the next one.
   scales hold 38,826 exactly at `minScale` and 30,299 exactly at `maxScale`, beside about 29,000 in each 0.02 between,
   so whether World Editor clamps a wider draw or the makers typed the bounds is open; what flags `3` means; the 993
   placements off the ground without the z flag (ground changed after placing, or a rule not found).
-- **Not yet.** Units and items (their palettes and owners), start locations, regions and cameras; the properties
-  dialogs (`DoodadPropsDialog`, `UnitPropertiesDialog`); drawing placed objects' models (they are markers); a map's
-  own doodad and destructable data (`war3map.w3d`, `war3map.w3b`).
+- **Not yet.** Regions and cameras; the properties dialogs (`DoodadPropsDialog`, `UnitPropertiesDialog`): owner,
+  facing, scale, variation, life, gold and item drops of a placed object; drawing placed objects' models (they are
+  markers); a map's own doodad, destructable, unit and item data (`war3map.w3d`, `war3map.w3b`, `war3map.w3u`,
+  `war3map.w3t`). Units and items: [below](#units-and-items).
 
 ```bash
 build/bin/maptool -doodads "Maps/(4)LostTemple.w3m" -data War3.mpq -v                 # counts per rule, first break
@@ -989,6 +996,236 @@ build/bin/maptool -doodads "Maps/FrozenThrone/(2)EchoIsles.w3x" -data War3.mpq -
   menu's undo, Escape, then the redone bridge selected, dragged and deleted, and Terrain again. `editor.modify_tileset_changes_the_base_tileset`
   (`test_editor_tileset.c`) checks the list follows the tileset: Northrend lists only `XNon` and `XBrg`, undo all five
   of Lordaeron Summer's again.
+
+### Units and items
+
+The Layer menu's Units (`WESTRING_MENU_UNITS`, U) shows World Editor's Unit palette (`WESTRING_PALETTE_UNITS`) in the
+palette window's place. It carries the units, buildings, heroes, items and the start location of the edition's tables,
+and a click on the map places the chosen one for the chosen player with World Editor 1.29.2's defaults.
+
+![The Unit palette over Twisted Meadows in a German install: Player 1 (Red), Human and Melee, the human units and buildings under their headings as icons; ten units, buildings and a hero just placed show as orange markers in the middle](images/editor-m3-units.jpg)
+
+The picture is a hidden-window run on `(4)TwistedMeadows.w3x` with a local patch (not committed) that opens the Unit
+palette and places a Barracks, two Farms, a Paladin, three Footmen, a Knight and two Peasants for Player 1 through
+`Ed_UnitPlaceAt`, and Player 1's start location, which moves the map's own (10 units more in the status bar).
+
+- **The palette** is laid out from `UI\WorldEditLayout.txt`'s `[UnitItemPalette]`: the player menu over the whole
+  width, the race menu (`RaceMenu`'s size) and beside it Melee or Campaign (`CampaignMenu`, `WESTRING_MELEE`,
+  `WESTRING_CAMPAIGN`), and for the items the level and class menus (`LevelMenu`, `ClassMenu`) under them,
+  `MenuRowH` apart with `MenuDivW` between; then the list, the chosen race's objects as `ButtonSize_Medium` icons under
+  the headings `WESTRING_UNITS`, `WESTRING_UTYPE_BUILDINGS`, `WESTRING_UTYPE_HEROES` and `WESTRING_UTYPE_SPECIAL`,
+  `ED_UNIT_ROWS` (9) lines high, each icon's tooltip its name. **TODO:** the palette is a dialog resource of World
+  Editor's own: the player menu's width, the list's height, the empty row the item menus take for the units, the
+  races' and headings' order are not in its data and not compared; `LocaleMenu` (the neutrals by tileset) is not
+  built, so every neutral is listed. 1.29.2 gives `CampaignMenu` 75 by 20 pixels (both editions), and in Nuklear's
+  font the German "Nahkampf" is cut to "Nahkamp".
+- **The players** are the open map's `war3map.w3i` players in the file's order, named `WESTRING_PLAYER_00` on by player
+  number (a key the strings lack shows the key, logged), then Neutral Hostile (`WESTRING_PLAYER_NA`) and Neutral Passive
+  (`WESTRING_PLAYER_NP`), whose numbers `W3_NeutralSlot` gives: 24 and 27 when `war3map.w3i` is format 28 or later,
+  was saved by World Editor 1.29 (editor version 6060 on) or numbers a player 12 or higher, else 12 and 15, as the
+  1.29.2 maps hold them.
+- **The races** (`WESTRING_RACE_HUMAN`, `_ORC`, `_UNDEAD`, `_NIGHTELF`, `WESTRING_NEUTRAL_HOSTILE`, `_PASSIVE`,
+  `WESTRING_RACE_NEUTRAL_NAGA`, `WESTRING_ITEMS`): a unit is listed under its `UnitData.slk` `race`; any other race
+  under Neutral Hostile when `UnitUI.slk`'s `hostilePal` is 1, else Neutral Passive. **TODO:** creeps, critters,
+  commoners, demons and other are not told apart further; World Editor's rule is not compared.
+- **The objects.** Every row of `Units\UnitData.slk`, with `UnitUI.slk`'s and `UnitBalance.slk`'s columns joined by
+  id: listed when `inEditor` is 1 and `hiddenInEditor` 0; under Campaign when `campaign` is 1, else Melee; a building
+  (`isbldg`), a hero (an id beginning with a capital) or `special` go under their heading. Every row of
+  `ItemData.slk`, filtered by `Level` (`WESTRING_ANYLEVEL`, then `WESTRING_LEVEL` 0 to the highest) and `class`
+  (`WESTRING_ITEMCLASS_ANY`, `_PERMANENT`, `_CHARGED`, `_POWERUP`, `_ARTIFACT`, `_PURCHASABLE`, `_CAMPAIGN`,
+  `_MISCELLANEOUS`; a class none names is logged and found only under any class). Names, suffixes and icons are the
+  profile files' `Name`, `EditorSuffix` and `Art` (its first image), read as one text: `Units\*UnitFunc.txt`,
+  `*UnitStrings.txt`, `ItemFunc.txt`, `ItemStrings.txt`; a `WESTRING_` value is resolved, quotes are taken off, a
+  missing `Name` shows the id and both gaps are logged. `version` 1 rows (The Frozen Throne's) are listed only where
+  `war3mapUnits.doo` is subversion 11. The list is sorted by name ignoring ASCII case. **TODO:** World Editor's
+  order is its list control's, and the player and race it opens on are not compared. The start location
+  (`sloc`, `WESTRING_STARTLOCATION`, `[WorldEditArt] StartLocationIcon`) is under Special for every player race while
+  a player of the map is chosen.
+- **Placing.** A click on an icon chooses it (again, or Escape, puts it down); while one is chosen a left press on the
+  map places it and an outline shows where. A placement is one edit (`WESTRING_UNDO_ADD_UNIT`) at the end of
+  `war3mapUnits.doo`, with the creation number after the highest the file holds; a placed object is a marker that
+  selects, drags and deletes as M1's. An item always belongs to Neutral Passive. A start location belongs to a player
+  only: with a neutral chosen the palette hides it and a click places nothing; for a player who already has one, the
+  click moves it there (one move edit). Placing or moving a start location takes the player's `war3map.w3i` start
+  along, and undo puts it back: 1,059 of the 1,065 start locations of the 1.29.2 maps stand at their player's start.
+  **TODO:** whether World Editor moves the first start location or refuses a second is not compared; deleting a start
+  location leaves the player's start where it was.
+- **The defaults** (`W3_NewUnit`):
+  - variation 0, scale 1 on every axis, skin the id;
+  - facing: buildings, items and start locations `Units\MiscData.txt`'s `BuildingAngle` (270 degrees in 1.29.2),
+    units and heroes a random angle from 0 to 2 pi;
+  - position: a building puts its `UnitData.slk` `pathTex`'s lower-left corner on the 64-unit grid, as a doodad does; a
+    start location the same with `UI\WorldEditData.txt`'s `StartLocPathingTexture`; units, heroes and items stay
+    where they are clicked. `StartLocPathingTexture` names `PathTextures\16x16Simple.blp`, which no 1.29.2 archive
+    holds; its `.tga` is read, as retail reads every `.blp` pathing texture (`W3_PathTextureTga` in
+    `games/warcraft-3/common/asset_names.h`); it puts 1,030 of the 1,031 start locations on the grid;
+  - z: the ground between the cell's four vertices;
+  - flags 2; life and mana -1 (the unit's own); gold 12,500; acquire range -1 (Normal), -2 (Camp) for a Neutral
+    Hostile unit; level 1 with no hero attributes; no item table (-1 in subversion 11) or item sets; nothing carried
+    and no abilities changed; random 0 with level word 1; custom colour and waygate -1;
+  - an item and a start location: gold, acquire range and level 0; an item also life and mana 0.
+  **TODO**, not settled by the maps: of the 21,485 Neutral Hostile units 12,764 are Camp and 8,721 Normal, camp by
+  camp, so which a new one takes is open (Camp, the more); maps saved by World Editor 1.29 (version 6060) give a start
+  location life and mana -1 (86 in 16 maps), older ones 0 (869 in 154 maps, and -1 in 76 of 14); the creation number
+  counts on from the highest, as for doodads.
+- **Pathing.** A unit or building placed stamps nothing into `war3map.wpm`, and the editor rebuilds no cell for it:
+  World Editor 1.29.2 does not either. The 81 maps whose pathing [rebuilds](#pathing) identical from the terrain and
+  doodads alone hold 1,351 neutral buildings (gold mines, shops, taverns) and every player's start location; their
+  footprints block in the game, which places them. So "footprints block pathing as in the game" holds without
+  stamping them.
+- **How close.** `maptool -units` over the 187 maps below the install's `Maps` folder (`.w3m` with `War3.mpq`'s
+  tables, `.w3x` with `War3x.mpq`'s over them): 30,516 placements, 1,562 of ids no table lists, 6 owned by no player of the map and 6 start locations away from their player's
+  start. Of the 28,954 the tables list, 9,004 (31.10%) keep every rule:
+
+  | Kind | Kept | Placed |
+  |---|---|---|
+  | unit | 7,781 (32.91%) | 23,644 |
+  | building | 1,137 (27.20%) | 4,180 |
+  | start location | 55 (5.16%) | 1,065 |
+  | hero | 8 (19.05%) | 42 |
+  | item | 23 (100%) | 23 |
+
+  What breaks a rule is what a maker set afterwards in the properties dialog, or the older editors' start locations:
+
+  | Rule | Placements | Maps |
+  |---|---|---|
+  | acquire range | 9,001 | 177 |
+  | item drops | 7,408 | 173 |
+  | life and mana | 4,414 | 169 |
+  | random | 3,232 | 50 |
+  | gold | 3,028 | 141 |
+  | z | 2,162 | 176 |
+  | inventory | 386 | 40 |
+  | facing | 249 | 43 |
+  | variation | 243 | 54 |
+  | level | 90 | 16 |
+  | colour, waygate | 84 | 15 |
+  | grid | 17 | 9 |
+  | flags | 4 | 1 |
+  | scale | 0 | 0 |
+
+```bash
+build/bin/maptool -units "Maps/(4)LostTemple.w3m" -data War3.mpq -v                 # counts per kind and rule
+build/bin/maptool -units "Maps/FrozenThrone/(4)TwistedMeadows.w3x" -data War3.mpq -data War3x.mpq
+```
+
+- **Checks.** `editor.unit_palette_follows_the_edition_and_map`, `editor.a_unit_placement_takes_world_editors_defaults`,
+  `editor.new_unit_placements_keep_every_rule` and `editor.places_units_by_mouse_from_the_palette` in
+  `make test-commands` (`test_editor_units.c`), on `Pathing.w3m` and `Pathing.w3x`. Each edition's fixture tables
+  (`resources-src/EditorData/War3/Units`, `War3x/Units`, their strings in `War3Local` and `War3xLocal`) hold only rows
+  no retail table has: `hXft` (a unit), `hXbl` (a building with `XOdd.tga` and an `EditorSuffix`), `HXhe` (a hero with
+  a quoted name), `hXsp` (special), `hXca` (campaign), `oXgr` (orc), `nXcr` (a creep, `hostilePal` 1), `nXcp` (a
+  critter without `Art`, logged), `nXhd` (hidden) and `nXne` (not in the editor); the items `iXpm` (Permanent, level
+  2), `iXch` (Charged, level 0) and `iXod` (class Oddity, logged); The Frozen Throne's `nXng` (naga), `hXtf` and
+  `iXtf` (PowerUp, level 3). `BuildingAngle` is 270 in Reign of Chaos's `MiscData.txt` and 180 in The Frozen
+  Throne's, the start location's texture `XLoc.tga`, and the two editions' `[UnitItemPalette]` sizes differ. Covered:
+  the lists by race, melee, level and class in each edition (TFT rows only in a subversion 11 map), the owners (the
+  map's players, a name the strings lack, the neutrals at 12 and 15 or 24 and 27); each kind placed with its defaults
+  on the grid and the ground, the neutral's Camp range, the item's owner, the creation numbers, undo and redo, the
+  saved `war3mapUnits.doo` and the map unchanged after undoing all; a start location moving the player's own and its
+  `war3map.w3i` start, and refused for a neutral; every listed object placed 64 times keeping every rule, and each
+  rule broken by the change the maps' makers made; by mouse in both editions the Layer menu, the palette's texts and
+  icons, a building chosen by its icon, its outline on the grid, a click placing it, the Edit menu's undo, Escape,
+  the redone building selected, dragged and deleted; Neutral Hostile without the start location, its creep placed
+  Camp; the item menus filtering by class; player 2's start location placed by mouse with its `war3map.w3i` start.
+
+## M4: map properties (begun)
+
+### Map Properties
+
+The Scenario menu (`WESTRING_MENU_SCENARIO`, between Layer and Advanced) opens World Editor 1.29.2's Map Properties
+dialog (`WESTRING_MAPPROPS`) on one of its pages: Map Description, Map Options, Map Size and Camera Bounds, Map Loading
+Screen and Map Prologue Screen (`WESTRING_MENU_MAPDESCRIPTION` ... `WESTRING_MENU_PROLOGUE`). The dialog works on
+copies of `war3map.w3i` and `war3map.wts`; Cancel drops them. OK writes the changed fields into the copies, sets the
+flag `0x400` (map properties opened), and makes one undoable edit (`CMD_PROPS`) of both files' bytes before and after,
+which the Edit menu names `WESTRING_MAPPROPS`. **TODO:** World Editor's strings have no undo name for it. When nothing
+differs, OK makes no edit. Undo and redo decode those bytes into the document's structs in place.
+
+| Part | Where it comes from |
+|---|---|
+| Geometry | `UI\WorldEditLayout.txt`: `[MapPropsDialog]` (`Dlg`, `Tabs`, `Reset`, `Pane`), `[MP_Description]`, `[MP_Options]` (`Checks_Pos`, `CheckH`, `ChecksTotalH`; the keys after them count from the bottom of the flag checkboxes), `[FogControls]` (from `FogBase_Pos`), `[MP_Size]` (`ImageSize`, `ArrowSize`, `ArrowSpace`, `Center_Pos`), `[MP_LoadScreen]`, `[MP_Prologue]`. A page's positions count from `Pane_Pos`. Values may carry `//` comments |
+| Texts | `UI\WorldEditStrings.txt`: the tabs (`WESTRING_MAPTAB_*`) and their Reset buttons (`*_RESET`), every label and choice (`WESTRING_MAPFLAG_*`, `WESTRING_MAPOPTIONS_*`, `WESTRING_FOGSTYLE_*`, `WESTRING_GAMEDATASET_*`, `WESTRING_LOADSCREEN_*`, `WESTRING_PROLOGUE_*`, `WESTRING_MODIFYCAMERABOUNDS`, `WESTRING_CAMERABOUNDSADJUST_ADD`/`SUB`) |
+| Choices | `UI\WorldEditData.txt`: `[LoadingScreens]` (98 rows `NN=expansion,WESTRING_KEY,sequence,model`; the rows after `//#LINENOBETA` have expansion 1), `[PrologueScreens]` (1 row), `[MapSizes]` (`SizeNN=area,WESTRING_MAPSIZE_*`, 9 rows), `[SoundEnvironment]` (each tileset letter's environment, all `Default`), `[TileSets]` (the light environments), `[WorldEditColors]` `MapSizeDlg_BorderOverlay` and `MapSizeDlg_CameraBounds` (A,R,G,B); `TerrainArt\Weather.slk` (`effectID`, `name`: 21 effects) and `UI\SoundInfo\EnvironmentSounds.slk` (`EnvironmentType`, `DisplayText`), the same in both editions |
+
+The pages:
+
+- **Description**: name, suggested players, description, author (fields), whether The Frozen Throne is required
+  (`0x4000`), the map's save count and the editor version that saved it. **TODO:** World Editor's `ExpansionText`
+  (why a map needs the expansion) comes from its code.
+- **Options**: the five map flags in `WorldEditStrings.txt`'s order: hide the minimap in previews (`0x1`), masked
+  areas partially visible (`0x10`), waves on cliff shores (`0x800`) and on rolling shores (`0x1000`), the item
+  classification system (`0x8000`). From format 25: terrain fog (`0x2000`) with its style, Z start, Z end, density and
+  colour; global weather (a `Weather.slk` effect, `0` none); a custom sound environment (an `EnvironmentType`, empty
+  none); a custom light environment (a tileset letter, `0` none); the water tint (`0x10000`) and its colour; the game
+  data set (`0` default, `1` custom, `2` melee; `-1` shows the default). Turning weather on takes the first effect,
+  the sound environment `[SoundEnvironment]`'s for the map's tileset, the light environment the map's tileset.
+  **TODO:** World Editor's first choices, its data set menu (which also has `*_V0` strings), and the colour buttons
+  (Windows' colour dialog; greyed, the colours kept) are not compared.
+- **Size and camera bounds**: the terrain scaled into `ImageSize`, the border overlay over the camera margins, the
+  camera bounds' outline, and two arrows a side (out, in) that move a margin by one tile while Modify Camera Bounds is
+  checked and the camera bounds stay in order; the size name (the first `[MapSizes]` row whose area holds the playable
+  area), the playable and full sizes. **TODO:** the minimap under the image, where World Editor puts the margin labels
+  (`BorderLabel_Size` only), how it counts the size name; Modify Map Bounds resizes the terrain and is greyed.
+- **Loading screen**: the default screen (`background` -1, no model), a campaign screen (`background` is the
+  `[LoadingScreens]` row; the game reads it so in both formats, `hud_loading.c`) or, from format 25, an imported model
+  (`war3map.imp`'s `.mdx` and `.mdl` files, under `war3mapImported\` for flags 5 and 8); then title, subtitle and text.
+  A format-18 map lists only the rows without the expansion. **TODO:** whether World Editor lists models only.
+- **Prologue screen**: from format 25 the default or a `[PrologueScreens]` model; then title, subtitle and text.
+  **TODO:** no 1.29.2 map has a campaign prologue screen.
+- The Preferences page (`[MP_Prefs]`) keeps nothing in `war3map.w3i` and is left out (**TODO**). Reset is greyed
+  (**TODO:** World Editor's per-page defaults are its code's).
+
+A text field shows its `war3map.wts` entry when it holds a `TRIGSTR_` reference, with the file's CR LF as one line
+break. OK writes a changed text into that entry in place; an empty field given text takes a new entry, numbered one
+past the highest, as `TRIGSTR_%03u`, in the file's line ends. A reference the file lacks, or a text longer than the
+field's 2,048 bytes, shows read-only and is logged. A map without a `war3map.wts` keeps its texts in `war3map.w3i`.
+
+Read off the 187 maps of the 1.29.2 install (`maptool -props`):
+
+- every map's playable area is its terrain's tiles less the four margins, and its camera bounds lie 512 inside the
+  playable area's left and right edges and 256 inside its bottom and top, in the order lower left, upper right, upper
+  left, lower right (`W3_CameraBounds`); 80 maps keep World Editor's default margins 6 6 4 8;
+- 830 of the ten text fields are `TRIGSTR_` references, none literal, every one resolving; 824 have three digits;
+- terrain fog `0x2000` (the 20 maps with it have fog fields off the defaults: 3000, 5000, 0.5 and black otherwise in
+  95, 1000, 8000 and 0 in 20), The Frozen Throne required `0x4000` (all 142 of format 25) and the water tint `0x10000`
+  (the 7 with tinted water); the item classification bit `0x8000` follows by elimination (**TODO**);
+- the longest text is 426 bytes (Blizzard TD's loading screen text);
+- 76 of the German install's maps start `war3map.wts` with UTF-8's byte order mark re-encoded through CP1252
+  (`C3 AF C2 BB C2 BF`), the Polish ones through CP1250; the `STRING` line after it is an entry the maps refer to, so
+  the codec takes either as a byte order mark (`w3_mapfiles.c`).
+
+| File | What it does |
+|---|---|
+| `games/warcraft-3/common/w3_props.c`, `w3_props.h` | `W3_CameraBounds` and `W3_CameraFits` (the playable area and camera bounds from the margins), `W3_TrigStr`, `W3_TextOf`, `W3_SetText` (a text into its `war3map.wts` entry or a new one), `w3_prop_texts` (the ten text fields), the flags `common/mapinfo.h` does not name (`W3I_*`) |
+| `games/warcraft-3/editor/ed_props.c`, `ed_props.h` | The dialog: its pages, the copies, OK's edit (`CMD_PROPS`, `Ed_PropsApply`, `Ed_PropsFree`) |
+| `games/warcraft-3/editor/ed_props_data.c` | What World Editor's data gives it (`edp`): the parts with their origins, the strings, screens, sizes, weather, sound environments, colours |
+| `ed_ui.c`, `ed_doc.c`, `ed_we.c` | The Scenario menu; the edit's undo and redo; the data read with the strings. `Ed_Grey` also greys checkboxes, radio buttons and drop-downs |
+| `tools/maptool.c` | `-props`: the bounds against the margins and the texts' count; `-set FIELD=TEXT` and `-margins L,R,B,T` change them as the dialog does, `-save` writes the map |
+
+```bash
+build/bin/maptool -props "Maps/(4)LostTemple.w3m"   # bounds fit, texts: 4 references ...
+build/bin/maptool -props Launch-direct.w3m -set "name=Launch props" -margins 3,5,2,4 -save Launch-props.w3m
+```
+
+- **TODO**, the editor's font: the layout's widths are for World Editor's MS Sans Serif. A label, checkbox or radio
+  button at least fits its text; tabs wider together than `Tabs_Size` share it evenly, their texts cut.
+- **TODO**, word wrap: Nuklear's edit box breaks lines only at the text's own line ends, so a long description or
+  loading screen text runs on past the box's right edge, where World Editor's edit control wraps it.
+- **Checks.** `editor.map_properties_data_follows_the_edition`, `editor.map_properties_edit_the_map_as_one_edit`,
+  `editor.map_properties_cancel_and_unchanged_ok_make_no_edit`, `editor.map_properties_arrows_move_the_camera_bounds`
+  and `editor.map_properties_texts_and_bounds_follow_world_editor` in `make test-commands` (`test_editor_props.c`).
+  The fixture layouts move every number of the dialog's sections off retail's (by 2 in Reign of Chaos, 4 in The Frozen
+  Throne, with heights, image and arrows of their own); strings carry `-R` and `-X`; `[LoadingScreens]`,
+  `[MapSizes]` (20, 600, 999999), `[SoundEnvironment]`, the two colours, `Weather.slk` and `EnvironmentSounds.slk`
+  have rows of their own. By mouse and keyboard in both editions on the pathing maps: the author's `TRIGSTR_002`
+  edited in place, a flag, the default loading screen, a new entry 13 for the empty prologue title; OK as one edit,
+  Undo back to a save identical to the map, Redo and a save holding it; Cancel and an unchanged OK make no edit; on
+  `Launch-direct.w3m` the arrows grey until Modify Camera Bounds, then move the margins with the playable area, the
+  size name and the camera bounds after them. `process_map_launch.props_map_plays_like_the_direct_launch` (`make
+  test-wc3-map-launch`) plays `Launch-props.w3m`, made by `maptool -props -set -margins -save` at fixture time.
+- **Not yet.** Resizing the map (Modify Map Bounds), the colour choosers, Reset, the Preferences page; the Scenario
+  menu's Player Properties, Force Properties, Tech Tree, Ability and Upgrade settings (`ScenarioDialog`); the Object
+  Editor.
 
 ## Testing
 
