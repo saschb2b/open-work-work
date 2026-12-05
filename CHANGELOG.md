@@ -44,6 +44,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Scripts that remember the local player show each player their own messages.** Vampirism Fire's tips, vote
+  messages and timed notices, and DotA's per-player colours, now reach the right player, and a local-player check
+  with an `else` sends everyone else down the other branch. Saves from earlier versions don't load.
 - **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
   next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
   map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.

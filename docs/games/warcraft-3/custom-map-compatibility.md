@@ -77,7 +77,8 @@ the test name gives, that recreates the construct without the map.
 | Symptom (map) | Cause | Fix | Test |
 | --- | --- | --- | --- |
 | Script stops parsing, no triggers run (Legion TD Mega 3.44) | A UTF-8 byte order mark pasted into the middle of `war3map.j`, before a `function` keyword. Retail reads it as space. | `skip_space` in `jass/jlex.c` skips BOMs anywhere; the parser error now names the token and line. | `byte_order_mark_between_functions_reads_as_space` |
-| Crash after 8 s (Vampirism Fire 5.09) | `local player p = GetLocalPlayer()` yields `null` here (see gaps), and `DisplayTextToPlayer(p, ...)` dereferenced it. Retail natives ignore null handles. | Null guards in the trigger, camera-setup, cine-filter, sound and text-to-player natives. | `natives_ignore_null_handles` |
+| Crash after 8 s (Vampirism Fire 5.09) | `local player p = GetLocalPlayer()` yielded `null`, and `DisplayTextToPlayer(p, ...)` dereferenced it. Retail natives ignore null handles. | Null guards in the trigger, camera-setup, cine-filter, sound and text-to-player natives. | `natives_ignore_null_handles` |
+| Tips, vote and timer messages reach nobody (Vampirism Fire 5.09); stored local-player id is null (DotA 6.61c, 6.78c); a local-player `if` never takes its `elseif`/`else` (DotA, Legion TD, Island Defense, Troll and Elves, Castle Fight) | `GetLocalPlayer()` was expanded per player only inside an `if` condition or a `call` statement, so a stored value was `null` and the chain stopped at its first condition. | Per-player values: `GetLocalPlayer()` in the shared context holds one lane per player, natives given one run per player, and an `if` on one runs its chain per player ([jass-local-player.md](jass-local-player.md)). JASS snapshot version 12. | `stored_local_player_values_differ_per_player`, `local_player_if_takes_its_elseif_and_else`, `nested_local_player_if_keeps_the_players_context`, `per_player_values_survive_a_save_across_a_wait` |
 | `unimplemented native: IsUnitIdType` (Element TD 3.0, Burbenog TD) | Not registered. | Reads the unit type's data: hero from the rawcode's capital letter, structure from `isbldg`, flying/ground from `movetp`, and the classification words (`Mechanical`, `Undead`, `Peon`, `TownHall`, `Ancient`, ...) from the `type` list. `IsHeroUnitId` uses the same hero rule. | `is_unit_id_type_reads_the_unit_type_data` |
 | `unimplemented native: MultiboardGetTitleText` 106x (Bleach vs One Piece), `MultiboardClear` (Troll and Elves) | Not registered. | Title read-back, and Clear sets the row and column counts to 0. | `multiboard_title_reads_back_and_clear_empties_the_board` |
 | `UnitSetConstructionProgress` not registered (Legion TD Mega 3.44, after its BOM was fixed) | Not registered. | `G_SetConstructionProgress` sets the site's progress as a share of its build time and completes it at 100%. | `construction_progress_follows_the_script` |
@@ -104,9 +105,11 @@ nor the game's archives, so retail cannot load them either. The lookup order its
 
 Seen in the sweep and not yet fixed. Each line names the map that shows it.
 
-- **`GetLocalPlayer()` outside an `if` condition or a call.** The lexer expands `GetLocalPlayer` per player only
-  inside those two places; `local player p = GetLocalPlayer()` and `set g = GetLocalPlayer()` give `null`
-  (Vampirism Fire). Natives now ignore the null, so the map runs, but the local-player branch does nothing.
+- **Per-player text on shared objects.** DotA 6.61c and 6.78c title their multiboard with each player's own
+  kills and deaths (`MultiboardSetTitleText(mb, s)` with `s` built from `GetPlayerId(GetLocalPlayer())`). Retail
+  keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
+  got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
+  storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
 - **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
   6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
   Retaliation overflow the 4096-entry event queue.
