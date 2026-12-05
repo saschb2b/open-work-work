@@ -87,7 +87,7 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Group | Natives | State |
 |---|---|---|
 | 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`) |
-| 1.29 names, research | `BlzSetUnitName`, `BlzSetHeroProperName`, `BlzDecPlayerTechResearched` | implemented: per-unit names ([coverage](../../../games/warcraft-3/jass-native-coverage.md#unit-and-hero-names)), [lowering research](research-and-upgrades.md#lowering-research) |
+| 1.29 names, research | `BlzSetUnitName`, `BlzSetHeroProperName`, `BlzDecPlayerTechResearched` | implemented: per-unit names ([coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#unit-and-hero-names)), [lowering research](research-and-upgrades.md#lowering-research) |
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
 | Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetAbilityRealLevelField` | implemented (read the shared ability data) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |
