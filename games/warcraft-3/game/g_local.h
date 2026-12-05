@@ -2428,6 +2428,7 @@ typedef struct {
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
+    cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
     heroability_t ranks[MAX_HERO_ABILITIES];
@@ -3151,6 +3152,9 @@ uint32_t G_TargetFlagForType(TARGTYPE);
 cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
+cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_HeroDisplayName(edict_t const *ent);
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
 bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);

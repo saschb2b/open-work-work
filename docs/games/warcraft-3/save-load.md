@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 165 (browser 25) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
+`F_ANIMSTRING` beside `unitState_t.proper_name` (which `BlzSetHeroProperName` writes), so both are written as text after
+the pool record and interned again on load; an unset name and `""` both load as `""`, which shows the type's name.
+`wc3_unit_rename.renamed_unit_and_hero_keep_their_names_across_save_load` covers both through `WriteGame`/`ReadGame`.
+
 Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
