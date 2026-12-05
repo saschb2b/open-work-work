@@ -1,5 +1,18 @@
 extern player_t *currentplayer;
 
+/* UNIT_TYPE_* values (common.j) that a unit type's classification list (UnitBalance `type`) names; IsUnitIdType. */
+static struct { uint32_t type; cstring_t word; } const unit_type_words[] = {
+    { 9, "giant" },
+    { 10, "summoned" },
+    { 14, "undead" },
+    { 15, "mechanical" },
+    { 16, "peon" },
+    { 17, "sapper" },
+    { 18, "townhall" },
+    { 19, "ancient" },
+    { 20, "tauren" },
+};
+
 #define UNIT_TYPED_ACCESS(NAME, FIELD, TYPE) \
 uint32_t SetUnit##NAME(jass_t *j) {  \
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");  \
@@ -1131,8 +1144,26 @@ uint32_t IsUnitLoaded(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushboolean(j, whichUnit && S_CargoTransportForUnit(whichUnit) != NULL);
 }
-uint32_t IsHeroUnitId(jass_t *j) {
-    //int32_t unitId = jass_checkinteger(j, 1);
+/* A hero's rawcode starts with a capital letter, the rule World Editor follows when it numbers custom heroes (H000)
+ * and units (h000). The id arrives in engine byte order, first letter in the low byte. */
+static bool unit_id_is_hero(uint32_t id) { return isupper((int)(id & 0xff)); }
+uint32_t IsHeroUnitId(jass_t *j) { return jass_pushboolean(j, unit_id_is_hero((uint32_t)jass_checkinteger(j, 1))); }
+/* The UNIT_TYPE_* a unit type's data answers: hero, structure, its movement, and the words of its classification
+ * list. States of a live unit (dead, stunned, polymorphed...) are false for a type, as no unit is asked about. */
+uint32_t IsUnitIdType(jass_t *j) {
+    uint32_t id = (uint32_t)jass_checkinteger(j, 1);
+    uint32_t const *type = jass_checkhandle(j, 2, "unittype");
+    UnitData_t const *data = G_UnitData(id);
+    bool flying = data && data->moveTypeName && !strcasecmp(data->moveTypeName, "fly");
+    if (!type) return jass_pushboolean(j, 0);
+    switch (*type) {
+    case 0: return jass_pushboolean(j, unit_id_is_hero(id)); /* UNIT_TYPE_HERO */
+    case WC3_UNIT_TYPE_STRUCTURE: return jass_pushboolean(j, G_UnitIsBuilding(id));
+    case 3: return jass_pushboolean(j, flying); /* UNIT_TYPE_FLYING */
+    case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, !flying);
+    }
+    FOR_LOOP(i, sizeof(unit_type_words) / sizeof(*unit_type_words))
+        if (unit_type_words[i].type == *type) return jass_pushboolean(j, G_UnitRowsHaveClassification(G_UnitBalance(id), data, unit_type_words[i].word));
     return jass_pushboolean(j, 0);
 }
 uint32_t UnitShareVision(jass_t *j) {

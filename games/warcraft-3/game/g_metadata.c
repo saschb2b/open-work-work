@@ -2444,15 +2444,14 @@ float G_UnitCollision(uint32_t id) {
     return d ? d->collision : 0.f;
 }
 
-/* Unit classification moved from UnitData (ROC) to UnitBalance (TFT). */
-int32_t G_UnitClassification(uint32_t id) {
-    UnitBalance_t const *b = G_UnitBalance(id);
+/* Whether a unit's classification list (`type`: "Undead,Peon", ...) holds a word. The list moved from UnitData (ROC)
+ * to UnitBalance (TFT). Takes the rows, not a rawcode, so a unit's own rows (edict_t.data) answer for that unit. */
+bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, cstring_t wanted) {
     cstring_t type = b ? b->type : NULL;
-    if (!type || !type[0]) {
-        UnitData_t const *d = G_UnitData(id);
-        type = d ? d->unitClassification : NULL;
-    }
-    return type ? atoi(type) : 0;
+    if (!type || !type[0]) type = d ? d->unitClassification : NULL;
+    if (!type || !wanted) return false;
+    PARSE_LIST(type, item, parse_segment) if (!strcasecmp(item, wanted)) return true;
+    return false;
 }
 
 /* Cast timings moved from UnitData (ROC) to UnitWeapons (TFT). */
