@@ -396,10 +396,4 @@ bool Ed_PalButton(edButton_t const *b, bool chosen);
 float Ed_TextWidth(cstring_t text);
 cstring_t Ed_Title(edString_t s, char *out, size_t size);
 
-/* ed_gl.c, or the test build's stand-in: Nuklear's device. */
-struct nk_context *EdGL_Init(struct nk_font_atlas **atlas);
-void EdGL_FontDone(void);
-void EdGL_Render(void);
-void EdGL_Shutdown(void);
-
 #endif
