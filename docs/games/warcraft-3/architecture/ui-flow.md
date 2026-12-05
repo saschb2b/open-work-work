@@ -304,6 +304,40 @@ through the production command buffer, and checks the published slot settings an
 Computer/Closed/Open transitions and race changes in ROC and TFT mode using the shared PlayerSlot/GameChatroom fixtures.
 Run `make test-menu`; no interactive game launch is needed to verify this command contract.
 
+### Custom-game slot rows
+
+`game_setup.c` clones `PlayerSlot` (`UI\FrameDef\Glue\PlayerSlot.fdf`, binding `generated/player_slot.h`) once per
+row and keeps its layout: `DownloadValue` (0.0225, empty outside a LAN download) then `NameMenu` 0.0035 to its right
+at 0.178125, `RaceMenu` 0.08, `TeamButton` 0.07, `ColorButton` 0.04 and `HandicapMenu` 0.05, each anchored to the
+last. Retail's 1.29.2 Custom Game capture measures the same total width (0.418) from the same left edge; the
+narrower-looking buttons are the transparent margins of `GlueScreen-Button1-BorderedBackdropBorder`.
+
+| Part | Source |
+|---|---|
+| Name rows | `GlobalStrings.fdf` `OPEN`, `PLAYER`, `COMPUTER_NORMAL`, `CLOSED`; the row index is `gameSetupSlotType_t` |
+| Race rows and title | the FDF's own `RacePopupMenuMenu` rows (`RANDOM` ... `NIGHT_ELF`), in `playerRace_t` order |
+| Team title | `TEAM_FORMAT` (`Team %d`) |
+| Handicap title | the FDF's first `HandicapPopupMenuMenu` row (`PERCENT_100`); the rows are cleared because `lobbySlot_t` has no handicap |
+| Local player's name | the `name` cvar (the profile name the Single Player profile screen sets) |
+
+Defaults from the map's W3I: the first User slot is the local player's (`setup.local_slot`), drawn as retail draws it,
+with `NameMenu` disabled (its `ControlDisabledBackdrop`) and its arrow hidden. The other User slots stay Open in a LAN
+lobby and become Computer (Normal) in the single-player Custom Game. A lobby echo replaces `local_slot` with
+`lobbyState_t.local_slot`. Races start at Random and the race popup is free unless the W3I sets Fixed Player Settings
+(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled. Computer (Easy) and (Insane)
+are not offered because the lobby has no AI difficulty (`MeleeDifficulty()` answers Normal).
+
+Two `stb_fdf.h` bugs had kept these FDF rows off screen, which is why the screen used to add English rows of its own:
+`MenuItem` read its key and value from `parse_segment2`'s one static buffer, so every row was named after its
+value (`-2`), and `UI_FixCopiedFrameMenuItems` copied a template's rows into a clone or an `INHERITS` copy without
+their count. `menu_fdf.menu_item_rows_keep_their_labels_through_clone_and_inherit` covers both.
+
+`menu_fdf.skirmish_slots_follow_player_slot_fdf_strings_and_w3i` checks the laid-out columns against the fixture
+PlayerSlot.fdf (its race and team widths are deliberately non-retail, 0.09), the fixture GlobalStrings texts, the
+local and Computer slots, and the races of `Maps\Transport.w3m` and `Maps\FixedSettings.w3m` (`wc3fixturegen.py
+fixed`: Fixed Player Settings, Orc and Night Elf). `menu_fdf.lan_lobby_slots_keep_open_and_mark_the_local_slot`
+covers the LAN host and a guest's echo.
+
 ## Single Player Flow
 
 The WC3 single-player frontend uses the native Blizzard glue FDFs and keeps campaign/map metadata separate from the

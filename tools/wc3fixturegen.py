@@ -2,6 +2,7 @@
 """Generate redistributable Warcraft III integration maps.
 
     wc3fixturegen.py <dir>                 two-player transport map
+    wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
     wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
@@ -60,17 +61,17 @@ def launch_script(kind):
     return script + "call MeleeStartingAI()\nendfunction\n"
 
 
-def generate(directory, name, players, script):
+def generate(directory, name, players, script, flags=0x40, races=None):
     directory.mkdir(parents=True, exist_ok=True)
-    # ROC W3I v18, 32x32 tiles, one team holding every player.
+    # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human.
     info = pack("3I", 18, 1, 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
         info += string(value)
     info += pack("8f4i2IIcI", -1536, -1536, -1536, 1536, 1536, 1536, 1536, -1536,
-                 4, 4, 4, 4, 24, 24, 0x40, b"L", 0xFFFFFFFF)
+                 4, 4, 4, 4, 24, 24, flags, b"L", 0xFFFFFFFF)
     info += b"\0" * 3 + pack("I", 0) + b"\0" * 3 + pack("I", len(players))
     for number, player_type in enumerate(players):
-        info += pack("4I", number, player_type, 1, 1) + string(f"Player {number + 1}")
+        info += pack("4I", number, player_type, races[number] if races else 1, 1) + string(f"Player {number + 1}")
         info += pack("2f2I", -256 + number * 512, 0, 0, 0)
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
@@ -338,6 +339,9 @@ if __name__ == "__main__":
     kind = sys.argv[2] if len(sys.argv) > 2 else "transport"
     if kind == "transport":
         generate(target, "Two-player transport fixture", (1, 1), TRANSPORT_SCRIPT)
+    elif kind == "fixed":
+        # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf.
+        generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4))
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))

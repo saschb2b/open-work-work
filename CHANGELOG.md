@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
+  the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
+  slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
+  come from the game's own strings, so they follow its language.
 - **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
   Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
   stretching to the edges of the screen. The game itself still uses the whole width.

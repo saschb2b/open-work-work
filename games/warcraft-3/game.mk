@@ -534,6 +534,10 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@set --; for f in $(TESTS_RES_DIR)/TransportMap/*; do \
 		set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Transport.w3m pack "$$@"
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/FixedMap fixed
+	@set --; for f in $(TESTS_RES_DIR)/FixedMap/*; do \
+		set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/FixedSettings.w3m pack "$$@"
 	@for kind in lobby direct; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-$$kind $$kind || exit 1; \
 		set --; for f in $(TESTS_RES_DIR)/LaunchMap-$$kind/*; do \
@@ -568,7 +572,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done
 	@set --; \
 	for f in $$(find $(TESTS_RES_DIR) -type f | sort); do \
-		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
+		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|FixedMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
 	done; \
 	for f in $$(find $(TESTS_SRC_DIR) -type f | sort); do \
 		rel=$${f#$(TESTS_SRC_DIR)/}; arc=$$rel; \
