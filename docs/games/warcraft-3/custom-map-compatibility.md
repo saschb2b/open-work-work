@@ -57,8 +57,8 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`) that recreates
-the construct without the map.
+Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), or in the suite
+the test name gives, that recreates the construct without the map.
 
 | Symptom (map) | Cause | Fix | Test |
 | --- | --- | --- | --- |
@@ -72,7 +72,15 @@ the construct without the map.
 | `M_LoadPathTex: not found: PathTextures\4x4SimpleSolid.blp` 32x (Footman War), 4x (TreeTag); those buildings had no footprint | The maps author the pathing texture (`upat`) as `.blp`; War3.mpq and War3x.mpq hold only the `.tga`, which retail reads: its own `UI/WorldEditData.txt` names `PathTextures\16x16Simple.blp` and `12x12Simple.blp` the same way. | `W3_PathTextureTga` (`games/warcraft-3/common/asset_names.h`): a missing `.blp` pathing texture is read from its `.tga`, by the game (`M_LoadPathTex`) and by the map previews' pathing (`W3_PathFoot`). | `pathing_texture_named_blp_reads_the_tga_and_none_reads_nothing` |
 | `M_LoadPathTex: not found: none` 21x (Island Defense), 2x (BattleShips); `R_LoadModel: not found: none.mdx`, `.mdx`, `" .mdx"`, `_.mdx` once per map (Island Defense, Green Circle TD, DotA 6.61c, Hero Line Wars, Custom Hero Survival, Legion TD, Burbenog TD) | Retail's own "no asset" spellings: an empty cell, `_`, `-` and `none` (`Doodads.slk` pathTex, `DestructableData.slk` shadow). Maps reuse them with an extension or a space for dummy units' models (`.mdl`, `" .mdl"`, `none.mdl`) and missile art (`_.mdl`). Five places in the code kept their own partial list. | One rule, `W3_AssetPath`: the name before its extension, spaces trimmed, names nothing; a directory makes it a path. The game skips such pathing textures, shadows, art and replaceable textures where it reads them. Units keep their model slot, so a dummy unit stays a unit; the WC3 renderer (`R_GameNamesNoAsset`) loads that model as a silent, cached empty model. A real missing file still logs once. | `no_asset_spellings_name_nothing`, `renderer_model.no_asset_model_names_load_as_cached_empty_models` |
 | `AddSpecialEffect("", x, y)` gave a null effect (DotA 6.78c's bird effect for non-allies); `AddSpecialEffect(".mdl", ...)` was freed a frame later (Castle Fight), so the map's `DestroyEffect` six seconds later missed | Retail returns a live effect that shows nothing; maps rely on it to keep one handle per player. | A persistent effect that names no asset lives, without a model, until `DestroyEffect`; a one-shot one is not created. | `special_effect_without_a_model_lives_until_destroyed` |
+| `CreateLeaderboard: leaderboard registry is full` 122x in 3000 frames (Sheep Tag AI Kilroy 2.0) | The map rebuilds its board with `CreateLeaderboardBJ` on every rescue and destroys none; the registry was a fixed array of 32 in `level_locals_t`. | Boards are heap blocks in a growing list (`level.leaderboards`, `G_EnsureLeaderboards`), so a handle never moves; `DestroyLeaderboard` frees the slot for the next board. Each player is shown the board last set for it, as `CreateLeaderboardBJ` (`PlayerSetLeaderboard`, then `LeaderboardDisplay`) does on retail. Save version 162. | `leaderboards_have_no_count_limit`, `wc3_save.leaderboard_registry_round_trips_any_number_of_boards`, `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` |
 | `CL_ParseFrame: invalid terrain-mask RLE 1920x1024` 10x in 900 client frames, no Blight shown (Gaias Retaliation 1.1e) | The map is 480x256 tiles (`war3map.w3e` has 481x257 corners), so its 32-unit Blight grid is 1920x1024 cells. The payloads were valid; the client capped grids at 1024x1024 cells and refused the header. Only a client run shows it: the audit runs `+dedicated 1`. | `TERRAIN_MASK_MAX_CELLS` is 2048x2048, which holds a 480x480-tile map, and `G_BlightInit` refuses a larger grid with the same limit. No other sweep map is over 1024x1024 (Troll and Elves is exactly 256x256 tiles). | `blight_grid_of_a_480_tile_map_reaches_the_client`, `net.terrain_mask_takes_grids_of_480_tile_maps` |
+| `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
+
+Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
+`not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
+the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
+nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
+[map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
 
 ## Open gaps
 
@@ -81,9 +89,6 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 - **`GetLocalPlayer()` outside an `if` condition or a call.** The lexer expands `GetLocalPlayer` per player only
   inside those two places; `local player p = GetLocalPlayer()` and `set g = GetLocalPlayer()` give `null`
   (Vampirism Fire). Natives now ignore the null, so the map runs, but the local-player branch does nothing.
-- **Leaderboard registry (32).** Sheep Tag recreates its leaderboard with `CreateLeaderboardBJ` on every rescue and
-  never destroys the old one. Retail keeps them all (one is shown per player); here creation fails after 32. The
-  registry is a fixed, index-saved array in `level_locals_t`, so growing it changes the save layout.
 - **Multiboard size (24 rows x 12 columns).** DotA 6.78c asks for `1+(K2O+K3O)*2` columns and Warlock for 31, so
   `MultiboardGetItem` reports `cell out of range` for the cells beyond. Cells are inline in `gmultiboard_s`; lifting
   the cap needs per-board cell storage in the game, the save format and `UI_WriteMultiboard`, and a check of the HUD
@@ -93,5 +98,13 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   Retaliation overflow the 4096-entry event queue.
 - **Audio.** MP3 files imported with a `.wav` name and WAV files with unusual channel counts fail to read (Bleach vs
   One Piece).
-- **Loading screens.** `LoadingScreen*.tga` (Pyramid Escape) and the map's `war3mapMap.blp` preview (Uther Party) log
-  `not found`; the lookup path for map-imported loading screens has not been checked against retail.
+- **Other fixed script registries (not hit in the sweep).** `level_locals_t` still holds these as fixed arrays
+  saved by index, the shape the leaderboards had: timer dialogs (`MAX_TIMERDIALOGS` 64), multiboards
+  (`MAX_MULTIBOARDS` 16, the board count, apart from the cell size above) and their item views (`MAX_MULTIBOARD_ITEMS`
+  256), hashtables (`MAX_HASHTABLES` 256), dialogs and buttons (512 and 2048), quests (256, 16 items each) and text
+  tags (100). A map that creates one of these per event without destroying it will hit the cap; check retail's own
+  limit (1.29.2 also caps hashtables and text tags) before growing one, and follow `G_EnsureLeaderboards`.
+- **Text MDL models.** Troll and Elves' `w3i` loading model `war3mapImported\wallpaper-052512x512512x512.blp.mdl` is
+  in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
+  `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
+  loader, and a check whether 1.29.2 reads text MDL at run time.

@@ -306,6 +306,49 @@ TEST(wc3_custom_maps, special_effect_without_a_model_lives_until_destroyed) {
         "endfunction\n"));
 }
 
+/* Sheep Tag AI Kilroy 2.0 rebuilds its board with CreateLeaderboardBJ on every rescue and never destroys the old
+ * one. Retail keeps every board and shows each player the one last set for it; creation failed after 32 here.
+ * Rescue is CreateLeaderboardBJ's body from Blizzard.j for one player. A destroyed board's slot is reused. */
+TEST(wc3_custom_maps, leaderboards_have_no_count_limit) {
+    leaderboard_t *shown;
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    leaderboard first = null\n"
+        "    leaderboard last = null\n"
+        "endglobals\n"
+        "function Rescue takes integer n returns leaderboard\n"
+        "    local leaderboard lb = CreateLeaderboard()\n"
+        "    call LeaderboardSetLabel(lb, \"Rescues \" + I2S(n))\n"
+        "    call PlayerSetLeaderboard(Player(0), lb)\n"
+        "    call LeaderboardDisplay(lb, true)\n"
+        "    return lb\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local integer i = 0\n"
+        "    loop\n"
+        "        exitwhen i == 40\n"
+        "        set last = Rescue(i)\n"
+        "        call BJassAssert(last != null, \"every board is created\")\n"
+        "        if i == 0 then\n"
+        "            set first = last\n"
+        "        endif\n"
+        "        set i = i + 1\n"
+        "    endloop\n"
+        "    call BJassAssert(PlayerGetLeaderboard(Player(0)) == last, \"the player is shown the newest board\")\n"
+        "    call BJassAssert(LeaderboardGetLabelText(first) == \"Rescues 0\", \"older boards are kept\")\n"
+        "    call DestroyLeaderboard(first)\n"
+        "    set first = CreateLeaderboard()\n"
+        "    call BJassAssert(first != null, \"a board after a destroy\")\n"
+        "    call BJassAssert(LeaderboardGetLabelText(first) == \"\", \"the reused slot starts empty\")\n"
+        "    call BJassAssert(PlayerGetLeaderboard(Player(0)) == last, \"the shown board stays\")\n"
+        "endfunction\n"));
+    T_EQ(ARRAY_COUNT(level.leaderboards), 40);
+    T_NOT_NULL(shown = G_PlayerLeaderboard(0));
+    T_STREQ(shown->label, "Rescues 39");
+    T_ASSERT(shown->displayed_clients & 1u);
+}
+
 typedef struct { uint8_t *cells; } blightMirror_t;
 static void blight_mirror_run(uint32_t index, uint8_t value, uint32_t count, void *ctx) {
     memset(((blightMirror_t *)ctx)->cells + index, value, count);

@@ -10,6 +10,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
   Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
   the log, and a script's invisible effect stays until the map destroys it.
+- **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
+  rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
+  Saves from earlier versions don't load.
 - **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
   the game now shows the Blight and no longer drops the unit updates that arrived along with it.
 - **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
@@ -28,6 +31,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
+  next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
+  map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels

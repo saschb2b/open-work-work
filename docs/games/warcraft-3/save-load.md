@@ -1362,6 +1362,16 @@ when a crippled melee player's reveal countdown runs out
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
 
+Native version 162 and browser version 22 save the leaderboards as a count and that many boards. The registry was a
+fixed array of 32 in `level_locals_t`; it is now a growing list of heap boards (`level.leaderboards`, see
+[leaderboards](leaderboards.md)). The `F_LEADERBOARD_REGISTRY` record writes the count and each board's mapped
+fields; the reader frees the boards the reloaded map's `main()` made (by their live count, which is why the generic
+count read does not store over it), allocates the saved number and reads them in order, so a board's `id` and every
+JASS `leaderboard` handle id stay what they were. `MAX_SAVE_LEADERBOARDS` bounds a corrupt count. After the level
+read, a player assigned to an index with no live board rejects the load. Regressions:
+`wc3_save.leaderboard_registry_round_trips_any_number_of_boards`,
+`wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected`.
+
 Native version 161 and browser version 21 save each region's list of areas. A region used to hold at most 16
 inline rectangles; it now keeps a growing list (`regionArea_t`: a box and a `clear` flag, so `RegionClearRect` and
 `RegionClearCell` are areas too). The `F_REGION_REGISTRY` record writes each region's mapped fields, then its area

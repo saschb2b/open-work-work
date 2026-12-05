@@ -2,6 +2,7 @@
 #include "common/map_load_debug.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
 #include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/minimap_render.h"
 #include "../mdx/r_mdx.h"
 #include "renderer/r_shader.h"
 #include <float.h>
@@ -724,30 +725,16 @@ void R_AllocateFogOfWar(war3map_t *map) {
     R_InitFogOfWar((map->width - 1) * 4, (map->height - 1) * 4);
 }
 
+/* The game's minimap draws the map's own minimap image; a map without one (none, or only empty members) keeps
+ * tr.minimap NULL. Any member that opened used to be taken, so an empty war3mapMap.blp drew the placeholder. */
 static void R_LoadMapMinimap(handle_t hMpq, cstring_t mapFilename) {
-    static cstring_t const candidates[] = {
-        "war3mapMap.blp",
-        "war3mapMap.tga",
-        NULL,
-    };
+    cstring_t const image = wc3_map_picture(hMpq, WC3_MAP_MINIMAP_IMAGES, mapFilename);
+    PATHSTR path;
 
     SAFE_DELETE(tr.minimap, R_ReleaseTexture);
-
-    FOR_LOOP(i, sizeof(candidates) / sizeof(candidates[0])) {
-        handle_t file;
-        PATHSTR path;
-
-        if (!candidates[i]) {
-            break;
-        }
-        if (!SFileOpenFileEx(hMpq, candidates[i], SFILE_OPEN_FROM_MPQ, &file)) {
-            continue;
-        }
-        SFileCloseFile(file);
-        snprintf(path, sizeof(path), "%s\\%s", mapFilename, candidates[i]);
-        tr.minimap = R_LoadTexture(path);
-        return;
-    }
+    if (!image) return;
+    snprintf(path, sizeof(path), "%s\\%s", mapFilename, image);
+    tr.minimap = R_LoadTexture(path);
 }
 
 /* Ramp vertices reuse cliffVariation to mark the low end of a ramp, which the cliff and ground bakes lift to the
