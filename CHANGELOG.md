@@ -76,6 +76,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   place, move or delete a rock or another doodad that casts a shadow, the editor bakes the shadows on the ground
   again, the way World Editor 1.29.2 does, from the cliffs' and doodads' own models and the sun in your Warcraft III
   files. A map you only open and save keeps its shadows exactly, and Undo puts the old ones back.
+- **The map editor saves a changed map with a new minimap.** When you change the terrain or move, place or delete
+  doodads and units, saving draws the map's preview again the way World Editor 1.29.2 does: the ground, cliffs,
+  water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
+  neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
+  A map you only open and save keeps its old preview exactly.
 
 ## 0.2.0 (2026-12-02)
 
