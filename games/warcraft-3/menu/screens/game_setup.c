@@ -820,6 +820,7 @@ static void GameSetup_UpdateMapInfo(void) {
         }
         GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, " ");
         GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : " ");
+        UI_ShowMapInfoAuth(&setup.map_info_pane, false);
         if (setup.skirmish) {
             /* A folder row in the map list: the original leaves the values empty. */
             GameSetup_SetTextIfPresent(setup.map_info_pane.SuggestedPlayersValue, " ");
@@ -837,6 +838,7 @@ static void GameSetup_UpdateMapInfo(void) {
 
     GameSetup_SetTextIfPresent(setup.map_info_pane.MaxPlayersValue, "%u", (unsigned)GameSetup_CountPlayers(&setup.map_info));
     GameSetup_SetTextIfPresent(setup.map_info_pane.MapNameValue, "%s", setup.map_name[0] ? setup.map_name : setup.map_path);
+    UI_ShowMapInfoAuth(&setup.map_info_pane, setup.map_info.strongSigned);
 
     UI_ResolveMapInfoString(&setup.map_info,
                                   setup.map_info.playersRecommended,

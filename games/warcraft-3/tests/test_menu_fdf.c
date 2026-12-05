@@ -53,6 +53,8 @@ static rect_t captured_text_rects[8], popup_row_rect;
 static drawBackdrop_t captured_backdrop;
 static cstring_t popup_row_text;
 static vec2_t fake_text_size;
+static cstring_t captured_line_height_text; /* the text whose drawText_t.lineHeight test_draw_text records */
+static float captured_line_height;
 static handle_t test_mpq_archive;
 static bool hide_expansion_campaign_file;
 static bool test_fs_expansion;
@@ -314,6 +316,8 @@ static vec2_t test_get_text_size(drawText_t const *draw_text) {
 
 static void test_draw_text(drawText_t const *draw_text) {
     if (draw_text && popup_row_text == draw_text->text) popup_row_rect = draw_text->rect;
+    if (draw_text && captured_line_height_text && draw_text->text == captured_line_height_text)
+        captured_line_height = draw_text->lineHeight;
     if (captured_text_draws < sizeof(captured_text_rects) / sizeof(captured_text_rects[0]) &&
         draw_text) {
         captured_text_rects[captured_text_draws] = draw_text->rect;
@@ -4497,18 +4501,28 @@ static char const test_world_edit_strings[] =
     "\xEF\xBB\xBF[WorldEditStrings]\r\nWESTRING_MAPSIZE_TINY=Bardzo ma\xC5\x82""a\r\n"
     "WESTRING_MAPSIZE_LARGE=Du\xC5\xBC""a\r\nWESTRING_LOCALE_LORDAERON_WINTER=Zima Lordaeronu\r\n";
 
+static char const test_world_edit_data[] =
+    "[MapSizes]\r\nNumSizes=3\r\nSize00=5000,WESTRING_MAPSIZE_TINY\r\nSize01=9000,WESTRING_MAPSIZE_SMALL\r\n"
+    "Size02=999999,WESTRING_MAPSIZE_LARGE\r\n";
+static char const test_world_edit_data_stock[] =
+    "[MapSizes]\r\nNumSizes=9\r\nSize00=6600,WESTRING_MAPSIZE_TINY\r\nSize01=12800,WESTRING_MAPSIZE_EXTRASMALL\r\n"
+    "Size02=21000,WESTRING_MAPSIZE_SMALL\r\nSize03=31000,WESTRING_MAPSIZE_MEDIUM\r\n"
+    "Size04=43500,WESTRING_MAPSIZE_LARGE\r\nSize05=74000,WESTRING_MAPSIZE_EXTRALARGE\r\n"
+    "Size06=135000,WESTRING_MAPSIZE_HUGE\r\nSize07=215000,WESTRING_MAPSIZE_EPIC\r\n"
+    "Size08=999999,WESTRING_MAPSIZE_LEGENDARY\r\n";
+static char const *test_world_edit_sizes = test_world_edit_data;
+
 static int test_world_edit_read(cstring_t path, void **out) {
-    if (strcmp(path, "UI\\WorldEditGameStrings.txt")) {
-        *out = NULL;
-        return -1;
-    }
-    *out = (void *)test_world_edit_strings;
-    return (int)sizeof(test_world_edit_strings) - 1;
+    cstring_t const text = !strcmp(path, "UI\\WorldEditGameStrings.txt") ? test_world_edit_strings
+                         : !strcmp(path, "UI\\WorldEditData.txt") ? test_world_edit_sizes : NULL;
+    *out = (void *)text;
+    return text ? (int)strlen(text) : -1;
 }
 
 static void test_world_edit_free(handle_t data) { (void)data; }
 
-/* Size and tileset labels come from the localized string table; missing keys fall back to English. */
+/* Size labels follow UI\WorldEditData.txt's [MapSizes] bands (the largest area, in cells, of each) and name them from
+ * the localized string table; a key the table lacks shows as the key. Tileset labels fall back to English. */
 TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     menuImport_t saved = mi;
 
@@ -4516,16 +4530,22 @@ TEST(menu_fdf, map_size_and_tileset_use_localized_strings) {
     mi.MemAlloc = test_ui_mem_alloc;
     mi.MemFree = test_ui_mem_free;
     UI_ClearWorldEditStrings();
-    T_STREQ(UI_MapSizeName(96, 96), "Small"); /* no table loaded yet: English fallback */
-    UI_ClearWorldEditStrings();
-
+    test_world_edit_sizes = test_world_edit_data;
     mi.FS_ReadFile = test_world_edit_read;
     mi.FS_FreeFile = test_world_edit_free;
+    /* A non-stock table: three bands at 5000, 9000 and the rest. */
+    T_STREQ(UI_MapSizeName(64, 64), "Bardzo ma\xC5\x82""a"); /* 4096 */
+    T_STREQ(UI_MapSizeName(80, 100), "WESTRING_MAPSIZE_SMALL"); /* 8000: key absent from the string table */
+    T_STREQ(UI_MapSizeName(96, 96), "Du\xC5\xBC""a"); /* 9216, past the second band */
+    T_STREQ(UI_MapSizeName(480, 480), "Du\xC5\xBC""a");
+    /* Retail's nine bands: a 96 x 96 map is Extra Small, 200 x 200 Large, 256 x 256 Extra Large. */
+    UI_ClearWorldEditStrings();
+    test_world_edit_sizes = test_world_edit_data_stock;
     T_STREQ(UI_MapSizeName(64, 64), "Bardzo ma\xC5\x82""a");
-    T_STREQ(UI_MapSizeName(96, 96), "Small"); /* key absent from the table */
-    T_STREQ(UI_MapSizeName(160, 160), "Du\xC5\xBC""a");
-    T_STREQ(UI_MapSizeName(192, 192), "Huge");
-    T_STREQ(UI_MapSizeName(256, 256), "Epic");
+    T_STREQ(UI_MapSizeName(96, 96), "WESTRING_MAPSIZE_EXTRASMALL");
+    T_STREQ(UI_MapSizeName(160, 160), "WESTRING_MAPSIZE_MEDIUM");
+    T_STREQ(UI_MapSizeName(200, 200), "Du\xC5\xBC""a");
+    T_STREQ(UI_MapSizeName(256, 256), "WESTRING_MAPSIZE_EXTRALARGE");
     T_STREQ(UI_MapTilesetName('W'), "Zima Lordaeronu");
     T_STREQ(UI_MapTilesetName('J'), "Dalaran Ruins");
     T_NULL(UI_MapTilesetName('?'));
@@ -5199,7 +5219,9 @@ TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     UI_LayoutMapInfoPane(root);
     T_FEQ(preview->Width, authored, 0.0001f);
     T_FEQ(-preview->Points.y[FPP_MIN].offset, 0.03125f, 0.0001f);
-    T_FEQ(-label->Points.y[FPP_MIN].offset, 0.176f, 0.0001f);
+    T_FEQ(-label->Points.y[FPP_MIN].offset, 0.174f, 0.0001f);
+    /* The description label is as tall as its font, as retail sizes a lone line, so the text starts 0.002 below it. */
+    T_FEQ(UI_FindChildFrame(root, "MapDescLabel")->Height, UI_FindChildFrame(root, "MapDescLabel")->Font.Size, 0.0001f);
     /* Labels and values reach both pane edges; the description fills the pane below its label. */
     T_ASSERT(label->Points.x[FPP_MIN].used && label->Points.x[FPP_MAX].used);
     T_ASSERT(label->Points.x[FPP_MIN].relativeTo == root && label->Points.x[FPP_MAX].relativeTo == root);
@@ -5214,6 +5236,119 @@ TEST(menu_fdf, map_preview_fits_compact_and_full_panes) {
     T_ASSERT(name->Points.x[FPP_MID].used && name->Points.x[FPP_MID].relativeTo == root);
     T_FEQ(name->Width, 0.0f, 0.0001f);
     T_ASSERT(UI_FindChildFrame(root, "MaxPlayersIcon")->Points.x[FPP_MAX].relativeTo == name);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static uint8_t *test_w3i_maps[2]; /* [1] carries the strong-signature footer */
+static int test_w3i_map_sizes[2];
+
+/* Two map archives, each with a minimal format-18 war3map.w3i (name, description, suggested players, a 96x96 playable
+ * area): [0] "Unsigned", and [1] "Sealed", which ends in Blizzard's 260-byte strong-signature footer as every map
+ * Blizzard shipped does. */
+static void test_build_w3i_maps(void) {
+    static char const *const names[] = { "Unsigned", "Sealed" };
+    cstring_t const path = Test_TempPath("w3i-map.w3m");
+
+    FOR_LOOP(i, 2) {
+        uint8_t w3i[256] = { 18 }, *p = w3i + 12;
+        handle_t archive = NULL;
+        FILE *file;
+        long size;
+        p += sprintf((char *)p, "%s", names[i]) + 2; /* the name, then an empty author */
+        p += sprintf((char *)p, "%s", "Pirates once anchored here.") + 1;
+        p += sprintf((char *)p, "%s", "1v1") + 1 + sizeof(mapCameraBounds_t);
+        memcpy(p, &(size2_t){ 96, 96 }, sizeof(size2_t));
+        p[sizeof(size2_t) + 4] = 'L';
+        T_ASSERT(SFileCreateArchive(path, 0, 8, &archive));
+        T_ASSERT(SFileAddFileFromBuffer(archive, "war3map.w3i", w3i, sizeof(w3i)));
+        T_ASSERT(SFileCloseArchive(archive));
+        file = fopen(path, "rb");
+        T_NOT_NULL(file);
+        T_EQ(fseek(file, 0, SEEK_END), 0);
+        size = ftell(file);
+        rewind(file);
+        free(test_w3i_maps[i]);
+        test_w3i_maps[i] = calloc(1, (size_t)size + 260);
+        T_EQ(fread(test_w3i_maps[i], 1, (size_t)size, file), (size_t)size);
+        fclose(file);
+        test_w3i_map_sizes[i] = (int)size + (i ? 260 : 0);
+        if (i)
+            memcpy(test_w3i_maps[i] + size, "NGIS", 4);
+    }
+}
+
+/* Maps\Alpha.w3m is the signed copy and Maps\Zeta.w3m the unsigned one; everything else comes from tests.mpq. */
+static int test_w3i_map_read(cstring_t name, void **buf) {
+    int const i = !strcmp(name, "Maps\\Alpha.w3m") ? 1 : !strcmp(name, "Maps\\Zeta.w3m") ? 0 : -1;
+    if (i < 0)
+        return test_fs_read_file(name, buf);
+    *buf = malloc((size_t)test_w3i_map_sizes[i]);
+    memcpy(*buf, test_w3i_maps[i], (size_t)test_w3i_map_sizes[i]);
+    return test_w3i_map_sizes[i];
+}
+
+/* Retail 1.29.2 shows the Blizzard seal (Icon-Map-Blizzard.blp, the logo on a scroll) right of the name of a map that
+ * ends in Blizzard's strong-signature footer, and centres the player icon, name and seal as one group; a map without
+ * the footer shows no seal and the icon and name are centred alone. Driven through the Custom Game screen. */
+TEST(menu_fdf, map_pane_shows_the_blizzard_seal_for_signed_maps) {
+    menuImport_t saved = mi;
+    frameDef_t *pane, *auth, *name, *icon;
+
+    test_glue_setup();
+    UI_ClearWorldEditStrings();
+    test_build_w3i_maps();
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.FS_ReadFile = test_w3i_map_read;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    pane = UI_FindChildFrame(UI_FindFrame("MapInfoPaneContainer"), "MapInfoPane");
+    T_NOT_NULL(pane);
+    auth = UI_FindChildFrame(pane, "AuthIcon"), name = UI_FindChildFrame(pane, "MapNameValue");
+    icon = UI_FindChildFrame(pane, "MaxPlayersIcon");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Alpha.w3m");
+    T_STREQ(name->Text, "Sealed");
+    /* 96 x 96 = 9216 cells: the second [MapSizes] band of tests.mpq's WorldEditData.txt (up to 12800). */
+    T_STREQ(UI_FindChildFrame(pane, "MapSizeValue")->Text, "Extra Small");
+    T_ASSERT(!auth->hidden);
+    T_STREQ(UI_TextureName(auth->Backdrop.Background), "UI\\Widgets\\Glues\\Icon-Map-Blizzard.blp");
+    T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width - auth->Width) * 0.5f, 0.0001f);
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Zeta.w3m");
+    T_ASSERT(auth->hidden);
+    T_FEQ(name->Points.x[FPP_MID].offset, (icon->Width + 0.0025f) * 0.5f, 0.0001f);
+    /* A folder row shows no map, so no seal either. */
+    Cmd_ExecuteString("menu_lan_select 1");
+    Cmd_ExecuteString("menu_lan_select 0");
+    T_ASSERT(auth->hidden);
+    Cmd_ExecuteString("menu_ingame");
+    FOR_LOOP(i, 2) free(test_w3i_maps[i]), test_w3i_maps[i] = NULL;
+    mi = saved;
+}
+
+/* Retail steps wrapped FDF text one font height per line (the German description's 0.010 font, 24 px apart at 1440);
+ * the renderer's own line box is the TrueType ascent + descent, 1.215 font heights for FRIZQT__. */
+TEST(menu_fdf, wrapped_text_steps_one_font_height_per_line) {
+    menuImport_t saved = mi;
+    test_glue_setup();
+    T_ASSERT(UI_EnsureFDF("UI\\FrameDef\\Glue\\MapInfoPane.fdf"));
+    frameDef_t *root = UI_CloneFrameTree(UI_FindFrame("MapInfoPane"), NULL);
+    frameDef_t *desc = UI_FindChildFrame(root, "MapDescValue");
+    UI_SetSize(root, 0.234375f, 0.2875f);
+    UI_SetPoint(root, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.1f, -0.05f);
+    UI_LayoutMapInfoPane(root);
+    UI_SetText(desc, "%s", "Pirates once anchored their ships in these quiet bays.");
+    T_ASSERT(desc->Font.Size > 0.0f);
+    fake_text_size = MAKE(vec2_t, 0.050f, desc->Font.Size * 1.215f);
+    captured_line_height_text = desc->Text, captured_line_height = 0.0f;
+    UI_DrawFrames((frameDef_t const *[]){ root }, 1);
+    T_FEQ(captured_line_height * fake_text_size.y, desc->Font.Size, 0.00001f);
+    captured_line_height_text = NULL;
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

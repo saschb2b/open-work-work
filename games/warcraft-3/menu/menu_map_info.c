@@ -33,11 +33,34 @@ static void UI_SpanMapInfoRow(frameDef_t *row, frameDef_t const *above, float ga
     UI_SetPoint(row, FRAMEPOINT_TOPRIGHT, above, top ? FRAMEPOINT_TOPRIGHT : FRAMEPOINT_BOTTOMRIGHT, 0.0f, -gap);
 }
 
+/* The player icon, the name and, when shown, the Blizzard seal are one row centred 0.0117 below the pane top. The name
+ * frame takes its text's width, so the icons hang off its sides at MapInfoPane.fdf's 0.0025 gaps. */
+static void UI_CentreMapInfoName(MapInfoPane_t const *pane) {
+    float const seal = pane->AuthIcon && !pane->AuthIcon->hidden ? pane->AuthIcon->Width + 0.0025f : 0.0f;
+    float const x = (pane->MaxPlayersIcon->Width + 0.0025f - seal) * 0.5f;
+    UI_SetPoint(pane->MapNameValue, FRAMEPOINT_CENTER, pane->MapInfoPane, FRAMEPOINT_TOP, x, -0.0117f);
+}
+
+/* Retail shows the pane's AuthIcon right of the name for a map that carries Blizzard's strong signature
+ * (mapInfo_t.strongSigned); every screen showing a map sets it, as the FDF leaves it on. The FDF's bnet-blizzard.blp is
+ * only the blue logo: Game.dll draws Icon-Map-Blizzard.blp, the logo on a scroll, one of four map-authentication icons
+ * in War3.mpq's UI\Widgets\Glues that no data file names. */
+void UI_ShowMapInfoAuth(MapInfoPane_t const *pane, bool shown) {
+    if (!pane || !pane->AuthIcon)
+        return;
+    UI_SetHidden(pane->AuthIcon, !shown);
+    if (shown)
+        pane->AuthIcon->Backdrop.Background = UI_LoadTexture("UI\\Widgets\\Glues\\Icon-Map-Blizzard.blp", false);
+    if (pane->MapNameValue && pane->MaxPlayersIcon)
+        UI_CentreMapInfoName(pane);
+}
+
 /* Retail MapInfoPane.fdf leaves these anchors to the native pane. The full pane follows retail 1.29.2's Custom Game
  * (Skirmish.fdf container, 0.234375 x 0.2875), measured from its 2560x1440 capture: the player icon and the name are
  * one row centred 0.0117 below the top, the authored 0.13125 preview starts 0.03125 below the top, the metadata rows
- * start at 0.176 with a 0.0148 pitch and reach both pane edges (labels left, values right), and the description
- * label sits 0.007 below them with its text filling the rest of the pane. Insetting the rows by 0.012 and giving
+ * start at 0.174 with a 0.0148 pitch and reach both pane edges (labels left, values right), and the description
+ * label, as tall as its 0.013 font as retail sizes a lone text line, sits 0.0075 below them with its text filling the
+ * rest of the pane. Insetting the rows by 0.012 and giving
  * the description 0.245 of a 0.234375 pane pushed the text over the panel border (issue #42). Compact panes (lobby,
  * LAN join) have no description; their preview is fitted into the slot above the rows. */
 void UI_LayoutMapInfoPane(frameDef_t *frame) {
@@ -52,16 +75,15 @@ void UI_LayoutMapInfoPane(frameDef_t *frame) {
     width = frame->Width > 0.0f || !frame->Parent ? frame->Width : frame->Parent->Width;
     height = frame->Height > 0.0f || !frame->Parent ? frame->Height : frame->Parent->Height;
     compact = height > 0.0f && height < 0.25f;
-    row_top = compact ? 0.163f : 0.176f;
+    row_top = compact ? 0.163f : 0.174f;
 
-    /* The name frame takes its text's width, so the icon hangs off its left and the pair stays centred. */
+    /* The player icon replaces the FDF chain to hang off the name; the seal keeps its FDF anchor right of it. */
     if (pane.MapNameValue && pane.MaxPlayersIcon) {
-        pane.MapNameValue->AnyPointsSet = pane.MaxPlayersIcon->AnyPointsSet = false; /* replace the FDF chain */
+        pane.MapNameValue->AnyPointsSet = pane.MaxPlayersIcon->AnyPointsSet = false;
         UI_SetSize(pane.MapNameValue, 0.0f, 0.020f);
-        UI_SetPoint(pane.MapNameValue, FRAMEPOINT_CENTER, frame, FRAMEPOINT_TOP, (pane.MaxPlayersIcon->Width + 0.0025f) * 0.5f, -0.0117f);
+        UI_CentreMapInfoName(&pane);
         UI_SetPoint(pane.MaxPlayersIcon, FRAMEPOINT_RIGHT, pane.MapNameValue, FRAMEPOINT_LEFT, -0.0025f, 0.0f);
     }
-    UI_SetHiddenIfPresent(pane.AuthIcon, true);
 
     /* Size the preview from the authored template every time: the setup screen lays a pane out at its compact FDF
      * height before the custom-game height, and scaling the clone's own size kept that shrink for good. */
@@ -86,7 +108,8 @@ void UI_LayoutMapInfoPane(frameDef_t *frame) {
     UI_SetHiddenIfPresent(pane.MapDescLabel, compact);
     UI_SetHiddenIfPresent(pane.MapDescValue, compact);
     if (!compact) {
-        UI_SpanMapInfoRow(pane.MapDescLabel, pane.MapTilesetLabel, 0.007f);
+        UI_SpanMapInfoRow(pane.MapDescLabel, pane.MapTilesetLabel, 0.0075f);
+        UI_SetSize(pane.MapDescLabel, 0.0f, pane.MapDescLabel->Font.Size);
         /* Menu text wraps only at an explicit width (a 0 width sizes the frame to its text), so the description
          * takes the pane's width rather than a right anchor, and runs from below its label to the pane bottom. */
         if (pane.MapDescValue) {

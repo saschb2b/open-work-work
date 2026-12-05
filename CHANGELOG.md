@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
+  for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
+  (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
 - **The menus keep their 4:3 picture on wide screens.** On a 16:9 or wider screen the menus are shown as in
   Warcraft III 1.29.2: the 4:3 picture in the middle with black at the sides, instead of the panels and chains
   stretching to the edges of the screen. The game itself still uses the whole width.
