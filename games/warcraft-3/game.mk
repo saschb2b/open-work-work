@@ -197,7 +197,7 @@ WC3_EDITOR_DIR := $(WC3_DIR)/editor
 EDITOR_SRCS    := $(call CSRC,$(WC3_EDITOR_DIR))
 EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
-                   $(WC3_DIR)/common/w3_placing.c
+                   $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
