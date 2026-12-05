@@ -622,6 +622,91 @@ TEST(wc3_custom_maps, leaderboards_have_no_count_limit) {
     T_ASSERT(shown->displayed_clients & 1u);
 }
 
+/* X Hero Siege parks its heroes for Player 9 (Player(8)) and tells players "Double click a hero to select him": a
+ * Player(0) selection trigger (TriggerRegisterPlayerSelectionEventBJ) stores the hero on the first click and picks it when the same hero is selected again.
+ * Here the event matched the selected unit's owner, so Player(0)'s trigger never fired for a Player 9 hero, and a
+ * second click on the already-selected hero published nothing; nobody could pick a hero. */
+TEST(wc3_custom_maps, double_click_picks_a_hero_another_player_owns) {
+    gameClient_t *gc = &game.clients[0];
+    edict_t *hero, *other;
+    char hero_num[16], other_num[16];
+    cstring_t click_hero[] = { "select", hero_num }, double_click_hero[] = { "select", hero_num, "sametype" };
+    cstring_t click_other[] = { "select", other_num };
+
+    setup_test_world();
+    hero = alloc_test_unit(MAKEFOURCC('H','b','l','m'), 64.0f, 64.0f);
+    other = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 256.0f, 64.0f);
+    hero->s.player = other->s.player = 8;
+    hero->svflags |= SVF_MONSTER; other->svflags |= SVF_MONSTER;
+    hero->health.value = hero->health.max_value = other->health.value = other->health.max_value = 100.0f;
+    gc->ps.number = 0;
+    g_edicts[0].client = gc;
+    snprintf(hero_num, sizeof(hero_num), "%u", hero->s.number);
+    snprintf(other_num, sizeof(other_num), "%u", other->s.number);
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    unit chosen = null\n"
+        "    integer selects = 0\n"
+        "    integer picks = 0\n"
+        "    integer owner_events = 0\n"
+        "endglobals\n"
+        "function OnSelect takes nothing returns nothing\n"
+        "    call BJassAssert(GetTriggerPlayer() == Player(0), \"the selecting player triggers\")\n"
+        "    call BJassAssert(GetOwningPlayer(GetTriggerUnit()) == Player(8), \"the selected hero is Player 9's\")\n"
+        "    set selects = selects + 1\n"
+        "    if chosen == GetTriggerUnit() then\n"
+        "        set picks = picks + 1\n"
+        "    endif\n"
+        "    set chosen = GetTriggerUnit()\n"
+        "endfunction\n"
+        "function OnOwner takes nothing returns nothing\n"
+        "    set owner_events = owner_events + 1\n"
+        "endfunction\n"
+        "function Verify takes integer s, integer p returns nothing\n"
+        "    call BJassAssert(selects == s, \"selection events: \" + I2S(selects))\n"
+        "    call BJassAssert(picks == p, \"picks: \" + I2S(picks))\n"
+        "    call BJassAssert(owner_events == 0, \"the owner did not select anything\")\n"
+        "endfunction\n"
+        "function Verify1 takes nothing returns nothing\n"
+        "    call Verify(1, 0)\n"
+        "endfunction\n"
+        "function Verify2 takes nothing returns nothing\n"
+        "    call Verify(2, 1)\n"
+        "endfunction\n"
+        "function Verify3 takes nothing returns nothing\n"
+        "    call Verify(3, 2)\n"
+        "endfunction\n"
+        "function Verify4 takes nothing returns nothing\n"
+        "    call Verify(4, 2)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local trigger t = CreateTrigger()\n"
+        "    call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_SELECTED, null)\n"
+        "    call TriggerAddAction(t, function OnSelect)\n"
+        "    set t = CreateTrigger()\n"
+        "    call TriggerRegisterPlayerUnitEvent(t, Player(8), EVENT_PLAYER_UNIT_SELECTED, null)\n"
+        "    call TriggerAddAction(t, function OnOwner)\n"
+        "endfunction\n"));
+    globals.ClientCommand(&g_edicts[0], 2, click_hero);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify1", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    /* The second click of a double-click as a plain click, then as the client's same-type double-click. */
+    globals.ClientCommand(&g_edicts[0], 2, click_hero);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify2", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    globals.ClientCommand(&g_edicts[0], 3, double_click_hero);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify3", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    /* Clicking another hero is a new selection, not a pick. */
+    globals.ClientCommand(&g_edicts[0], 2, click_other);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify4", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
 typedef struct { uint8_t *cells; } blightMirror_t;
 static void blight_mirror_run(uint32_t index, uint8_t value, uint32_t count, void *ctx) {
     memset(((blightMirror_t *)ctx)->cells + index, value, count);
