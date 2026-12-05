@@ -322,6 +322,23 @@ bool UI_FindMapPreviewTexture(cstring_t mapFilename, string_t out, uint32_t out_
     return found;
 }
 
+/* Fill a MapInfoPane MinimapImage from `preview`: UI_FindMapPreviewTexture's "<map>\war3mapMap.*" or
+ * "<map>\war3mapPreview.tga", another picture (a map site's), or "" for none and for a map whose W3I hides its
+ * minimap in preview screens. The generated war3mapMap is drawn by the renderer's static minimap with the map's
+ * war3map.mmp gold mines, neutral buildings and start locations, as retail 1.29.2's previews show them; any other
+ * picture, a custom war3mapPreview.tga included, is shown as authored. */
+void UI_ShowMapPreview(frameDef_t *image, cstring_t preview) {
+    char const *const generated = strstr(preview, "\\war3mapMap.");
+    if (!image) return;
+    UI_SetHidden(image, !preview[0]);
+    image->ui_flags &= ~UIFLAG_MINIMAP_PREVIEW;
+    image->Texture.Image = 0;
+    if (generated)
+        image->ui_flags |= UIFLAG_MINIMAP_PREVIEW, UI_SetText(image, "%.*s", (int)(generated - preview), preview);
+    else if (preview[0])
+        UI_SetTexture(image, preview, false);
+}
+
 void UI_FreeMapInfo(mapInfo_t *mapInfo) {
     mapTrigStr_t *string = mapInfo ? mapInfo->strings : NULL;
 

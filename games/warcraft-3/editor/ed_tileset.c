@@ -6,7 +6,7 @@
  * lists. UI\WorldEditLayout.txt's [TilesetDialog], [ReplaceTilesDialog] and [ReplaceCliffTypeDialog] place the dialogs,
  * UI\WorldEditStrings.txt gives their texts and UI\WorldEditData.txt's [TileSets] the base tilesets.
  */
-#include "ed_local.h"
+#include "ed_doodad.h"
 
 #define ED_CHECK_W 24.0f // pixels; a checkbox's box and the gap before its text, for a part WorldEditLayout.txt gives
                          // no size (UseCustom, SwapCheck)
@@ -201,9 +201,9 @@ void Ed_FreeTileset(edTileset_t *set) {
 }
 
 /* The map's tileset becomes set: war3map.w3e's header and war3map.w3i's tileset letter, as all 187 1.29.2 maps have
- * the two alike. The pathing takes the new tiles' flags and water, and Apply Texture and Cliff Type show the new
- * lists. Without memory for the lists nothing changes (logged, false); a map that keeps war3map.w3i as read keeps its
- * letter there (logged). */
+ * the two alike. The pathing takes the new tiles' flags and water, Apply Texture and Cliff Type show the new lists and
+ * the Doodad palette the new tileset's objects. Without memory for the lists nothing changes (logged, false); a map
+ * that keeps war3map.w3i as read keeps its letter there (logged). */
 bool Ed_SetTileset(edTileset_t const *set) {
     w3eFile_t *w3e = ed.doc.w3e;
     edTileset_t copy;
@@ -217,7 +217,7 @@ bool Ed_SetTileset(edTileset_t const *set) {
     if (ed.doc.w3i) ed.doc.w3i->ground = set->tileset;
     else fprintf(stderr, "editor: %s keeps war3map.w3i as read; its tileset letter stays\n", ed.doc.path);
     Ed_PathTiles();
-    Ed_PaletteOpen();
+    Ed_PaletteOpen(), Ed_DoodadOpen();
     return true;
 }
 

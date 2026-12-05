@@ -97,17 +97,12 @@ static slkField_t const w3_mm_abil_schema[] = {
     { NULL, 0, 0 },
 };
 
-/* The tables: the file, its schema and row size. */
-static struct {
-    cstring_t file;
-    slkField_t const *schema;
-    uint32_t stride;
-} const w3_mm_tables[W3_MT_COUNT] = {
+static w3TableDef_t const w3_mm_tables[W3_MT_COUNT] = {
     [W3_MT_TILES] = { "TerrainArt\\Terrain.slk", w3_mm_tile_schema, sizeof(w3MmTileRow_t) },
     [W3_MT_CLIFFS] = { "TerrainArt\\CliffTypes.slk", w3_mm_cliff_schema, sizeof(w3CliffRow_t) },
     [W3_MT_WATER] = { "TerrainArt\\Water.slk", w3_mm_water_schema, sizeof(w3MmWaterRow_t) },
-    [W3_MT_DOODADS] = { "Doodads\\Doodads.slk", w3_mm_mark_schema, sizeof(w3MarkRow_t) },
-    [W3_MT_DESTRUCTS] = { "Units\\DestructableData.slk", w3_mm_mark_schema, sizeof(w3MarkRow_t) },
+    [W3_MT_DOODADS] = { W3_DOODADS_SLK, w3_mm_mark_schema, sizeof(w3MarkRow_t) },
+    [W3_MT_DESTRUCTS] = { W3_DESTRUCTS_SLK, w3_mm_mark_schema, sizeof(w3MarkRow_t) },
     [W3_MT_UNITUI] = { "Units\\UnitUI.slk", w3_mm_unitui_schema, sizeof(w3UnitUIRow_t) },
     [W3_MT_ABILS] = { "Units\\UnitAbilities.slk", w3_mm_abil_schema, sizeof(w3AbilRow_t) },
 };
@@ -332,14 +327,7 @@ bool W3_LoadMinimapTables(w3MinimapTables_t *t) {
     void *buf;
     t->feet.read = t->read, t->feet.release = t->release;
     FOR_LOOP(i, W3_MT_COUNT) {
-        int const size = t->read(w3_mm_tables[i].file, &buf);
-        char *text = size >= 0 ? malloc((size_t)size + 1) : NULL;
-        if (text) memcpy(text, buf, (size_t)size), text[size] = '\0';
-        if (size >= 0) t->release(buf);
-        t->count[i] = text ? Stb_SlkLoadBuffer(text, w3_mm_tables[i].schema, &t->rows[i], w3_mm_tables[i].stride) : 0;
-        free(text);
-        if (!t->count[i]) fprintf(stderr, "minimap: %s %s\n", w3_mm_tables[i].file,
-                                  size < 0 ? "is not in the game data" : "has no rows");
+        t->count[i] = W3_ReadTable(&t->feet, &w3_mm_tables[i], &t->rows[i]);
         FS_SLKBuildIndex(&t->index[i], t->rows[i], t->count[i], w3_mm_tables[i].stride);
         all &= t->count[i] > 0;
     }

@@ -1,15 +1,16 @@
 /*
  * ed_we.c - World Editor's own data files in the player's archives, which make the shell look and work like World
  * Editor the way the game's UI comes from FDF (docs/editor.md): UI\WorldEditStrings.txt for every menu item, button,
- * label and message (and UI\WorldEditGameStrings.txt for those the game shows too, the tilesets' names),
- * UI\WorldEditLayout.txt for where a dialog puts its parts, UI\WorldEditData.txt for the terrain palette's brushes,
- * their icons, the palette's button size and colours, how often a painted vertex takes each cell of its tile, the
- * Smooth brush's weights and the base tilesets, and TerrainArt\Terrain.slk and CliffTypes.slk for each ground tile's
- * and cliff type's name, texture and counterparts. The edition's archives decide which copy is read: War3Local.mpq's
- * in Reign of Chaos; in The Frozen Throne War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section
- * or key is logged; a missing string shows its key.
+ * label, message and most objects' names (and UI\WorldEditGameStrings.txt for those the game shows too, the tilesets'
+ * and the destructables' names), UI\WorldEditLayout.txt for where a dialog puts its parts, UI\WorldEditData.txt for
+ * the terrain palette's brushes, their icons, the palette's button size and colours, how often a painted vertex takes
+ * each cell of its tile, the Smooth brush's weights, the base tilesets and the Doodad palette's categories, and
+ * TerrainArt\Terrain.slk and CliffTypes.slk for each ground tile's and cliff type's name, texture and counterparts.
+ * The edition's archives decide which copy is read: War3Local.mpq's in Reign of Chaos; in The Frozen Throne
+ * War3xLocal.mpq's, which replaces War3x.mpq's whole. A missing file, section or key is logged; a missing string
+ * shows its key.
  */
-#include "ed_local.h"
+#include "ed_doodad.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -94,6 +95,16 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_UNDO_MODIFY_TILESET] = "WESTRING_UNDO_MODIFY_TILESET",
     [S_UNDO_REPLACE_TILES] = "WESTRING_UNDO_REPLACE_TILES",
     [S_UNDO_REPLACE_CLIFFTYPE] = "WESTRING_UNDO_REPLACE_CLIFFTYPE",
+    [S_MENU_LAYER] = "WESTRING_MENU_LAYER",
+    [S_MENU_TERRAIN] = "WESTRING_MENU_TERRAIN",
+    [S_PALETTE_DOODADS] = "WESTRING_PALETTE_DOODADS",
+    [S_UNDO_ADD_DOODAD] = "WESTRING_UNDO_ADD_DOODAD",
+};
+
+/* The Doodad palette's categories in UI\WorldEditData.txt, by the table whose category column names their letters. */
+static cstring_t const ed_category_sections[W3_PLACE_TABLES] = {
+    [W3_PLACE_DOODADS] = "DoodadCategories",
+    [W3_PLACE_DESTRUCTS] = "DestructibleCategories",
 };
 
 /* The terrain palette's sections of UI\WorldEditData.txt; their rows are "WESTRING_KEY,icon" from 0 up. Apply Texture
@@ -240,14 +251,14 @@ static char *Ed_ReadText(cstring_t name) {
 }
 
 /* One string as World Editor shows it, into out (ED_MAX_STRING bytes): a value naming another key is that key's value,
- * quotes around it go, and so do the & marks of menu mnemonics (&& is an &). A key the file lacks shows as itself. */
-static void Ed_Resolve(stbIniCache_t const *ini, cstring_t key, char *out) {
+ * quotes around it go, and so do the & marks of menu mnemonics (&& is an &). A key the files lack shows as itself. */
+void Ed_Resolve(stbIniCache_t const *ini, cstring_t key, char *out) {
     cstring_t value = ini ? Stb_IniCacheFind(ini, "WorldEditStrings", key) : NULL, next;
     for (int i = 0; value && i < ED_STRING_DEPTH && !strncmp(value, "WESTRING_", 9); i++) {
         if (!(next = Stb_IniCacheFind(ini, "WorldEditStrings", value))) break;
         value = next;
     }
-    if (!value && ini) fprintf(stderr, "editor: UI\\WorldEditStrings.txt has no %s; the editor shows the key\n", key);
+    if (!value && ini) fprintf(stderr, "editor: World Editor's strings have no %s; the editor shows the key\n", key);
     if (!value) value = key;
     size_t len = strlen(value), n = 0;
     if (len >= 2 && value[0] == '"' && value[len - 1] == '"') value++, len -= 2;
@@ -340,6 +351,30 @@ static void Ed_LoadTerrainData(stbIniCache_t const *ini, stbIniCache_t const *st
     }
 }
 
+/* The Doodad palette's categories: [DoodadCategories]' rows, then [DestructibleCategories]', in file order, each
+ * "WESTRING_KEY,icon" under the one letter the tables' category column names. A section without rows, a key that is no
+ * letter and rows past ED_MAX_CATEGORIES are logged and left out. */
+static void Ed_LoadCategories(stbIniCache_t const *ini, stbIniCache_t const *strings) {
+    edd.num_cats = 0;
+    FOR_LOOP(t, W3_PLACE_TABLES) {
+        stbIniPair_t *rows;
+        cstring_t const name = ed_category_sections[t];
+        uint32_t const n = Stb_IniCacheKeys(ini, name, &rows);
+        if (!n) fprintf(stderr, "editor: UI\\WorldEditData.txt has no rows in [%s]\n", name);
+        FOR_LOOP(i, n) {
+            edCategory_t *c = &edd.cats[MIN(edd.num_cats, ED_MAX_CATEGORIES - 1)];
+            if (edd.num_cats == ED_MAX_CATEGORIES) {
+                fprintf(stderr, "editor: [%s] from %s on: past %u categories\n", name, rows[i].key, ED_MAX_CATEGORIES);
+                break;
+            }
+            if (strlen(rows[i].key) != 1) fprintf(stderr, "editor: [%s]'s key %s is no letter\n", name, rows[i].key);
+            else if (Ed_Button(strings, name, rows[i].key, rows[i].value, &c->b, false))
+                c->b.value = (uint8_t)rows[i].key[0], c->table = (w3PlaceTable_t)t, edd.num_cats++;
+        }
+        free(rows);
+    }
+}
+
 /* The terrain palette from UI\WorldEditData.txt: each section's rows from 0 until the first missing one, the palette's
  * button size and the colour over the chosen buttons (WorldEditColors are alpha, red, green, blue). Strings for the
  * buttons come from the strings file, which is still open. What the file lacks is logged and stays 0. */
@@ -349,7 +384,7 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
     uint32_t argb[4] = { 0 };
     if (text && !ok) fprintf(stderr, "editor: UI\\WorldEditData.txt does not parse\n");
-    memset(ed.pal, 0, sizeof(ed.pal)), memset(&ed.misc, 0, sizeof(ed.misc));
+    memset(ed.pal, 0, sizeof(ed.pal)), memset(&ed.misc, 0, sizeof(ed.misc)), edd.num_cats = 0;
     memset(ed.rarity, 0, sizeof(ed.rarity)), memset(ed.smooth, 0, sizeof(ed.smooth)), ed.rarity_sum = 0;
     FOR_LOOP(p, PAL_COUNT) {
         char row[ED_ROW_KEY];
@@ -373,7 +408,7 @@ static void Ed_LoadData(stbIniCache_t const *strings) {
     if (ok && (!color || sscanf(color, "%u , %u , %u , %u", &argb[0], &argb[1], &argb[2], &argb[3]) != 4))
         fprintf(stderr, "editor: UI\\WorldEditData.txt has no SelectedButtonOverlay A,R,G,B in [WorldEditColors]\n");
     ed.picked = nk_rgba((int)argb[1], (int)argb[2], (int)argb[3], (int)argb[0]);
-    if (ok) Ed_LoadTerrainData(&ini, strings);
+    if (ok) Ed_LoadTerrainData(&ini, strings), Ed_LoadCategories(&ini, strings);
     Ed_LoadTilesets(ok ? text : NULL, strings);
     Stb_IniCacheFree(&ini);
     free(text);
@@ -436,9 +471,9 @@ static void Ed_LoadCliffs(stbIniCache_t const *strings) {
     FS_SLKFreeRows(ed_cliff_schema, rows, count, sizeof(*rows));
 }
 
-/* The strings, then the data whose buttons name strings. UI\WorldEditGameStrings.txt follows UI\WorldEditStrings.txt
- * in one text: its [WorldEditStrings] holds the strings the game shows too, such as the tilesets' names, and a key is
- * looked up in both. */
+/* The strings, then the data whose buttons and objects name strings. UI\WorldEditGameStrings.txt follows
+ * UI\WorldEditStrings.txt in one text: its [WorldEditStrings] holds the strings the game shows too, such as the
+ * tilesets' and the destructables' names, and a key is looked up in both. */
 static void Ed_LoadStrings(void) {
     char *text = Ed_ReadText("UI\\WorldEditStrings.txt"), *game = Ed_ReadText("UI\\WorldEditGameStrings.txt");
     size_t const len = text ? strlen(text) : 0;
@@ -448,8 +483,9 @@ static void Ed_LoadStrings(void) {
     free(game);
     stbIniCache_t ini = { 0 };
     bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
-    if (text && !ok) fprintf(stderr, "editor: UI\\WorldEditStrings.txt does not parse\n");
+    if (text && !ok) fprintf(stderr, "editor: World Editor's strings do not parse\n");
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ok ? &ini : NULL, ed_string_keys[s], ed.text[s]);
+    Ed_LoadObjects(ok ? &ini : NULL); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
     Ed_LoadData(ok ? &ini : NULL);
     Ed_LoadTiles(ok ? &ini : NULL);
     Ed_LoadCliffs(ok ? &ini : NULL);
@@ -500,6 +536,7 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
+    Ed_FreeObjects();
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }

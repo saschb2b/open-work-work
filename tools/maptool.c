@@ -2,11 +2,13 @@
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include "tools/viewer_common.h"
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
- * -tileset compares a map's tile lists with its tileset's own; -minimap (maptool_minimap.inc) rebuilds the minimap. */
+ * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements against World
+ * Editor's defaults; -minimap (maptool_minimap.inc) rebuilds the minimap. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
 #include "games/warcraft-3/common/w3_pathing.c"
+#include "games/warcraft-3/common/w3_placing.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
 
@@ -79,6 +81,8 @@ static void usage(void) {
         "  maptool -roundtrip <file.w3m> [-mpq <archive.mpq>] [-save <out.w3m>] [-v]\n"
         "  maptool -pathing <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -tileset <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>] [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
@@ -93,12 +97,22 @@ static void usage(void) {
         "cliff types laying a tile the map does not list and the boundary vertices. It exits 0 when the letters agree\n"
         "and a map without a custom tileset has its own lists; -v prints the lists.\n"
         "\n"
+        "-doodads compares every placement of war3map.doo with the defaults World Editor 1.29.2 gives a new one\n"
+        "(variation, facing, scale, grid, z, flags, life, drops) from the -data archives' tables and counts the\n"
+        "placements that break each rule; -v names the first of each. It exits 0 unless the map or a table is unread.\n"
+        "\n"
+        "-minimap rebuilds war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them from the map and the\n"
+        "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons record\n"
+        "by record; -save writes the rebuilt picture. It exits 0 only when every icon matches; -v lists the others.\n"
+        "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
         "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
         "  maptool -roundtrip Maps\\\\Campaign\\\\Human02.w3m -mpq War3.mpq\n"
         "  maptool -pathing \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n"
-        "  maptool -tileset \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n");
+        "  maptool -tileset \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
+        "  maptool -doodads \"Maps/FrozenThrone/(2)EchoIsles.w3x\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -374,6 +388,70 @@ static int MapTool_Tileset(cstring_t mpq, cstring_t map, bool verbose) {
     return status;
 }
 
+/* -doodads: every placement of war3map.doo against World Editor's defaults for a new one (w3_placing.c), with the
+ * -data archives' tables; it counts the placements that break each rule, and those of an object the map's palette would
+ * not list (another tileset, or a Frozen Throne object in a Reign of Chaos map). -v names the first placement breaking
+ * each rule. Placements a map's maker edited break rules by design, so the exit status is 1 only when the map or a
+ * table cannot be read. */
+static int MapTool_Doodads(cstring_t mpq, cstring_t map, bool verbose) {
+    uint32_t size, broken[W3_RULE_COUNT] = { 0 }, first[W3_RULE_COUNT], kept = 0, unknown = 0, unlisted = 0, top = 0;
+    uint32_t fixed = 0;
+    char err[160] = "";
+    w3MapDoc_t doc;
+    w3PathTables_t path = { .read = MapTool_DataRead, .release = MapTool_DataRelease };
+    w3PlaceTables_t tables = { .path = &path };
+    uint8_t *data = MapTool_ReadMap(mpq, map, &size);
+    if (!data || !W3Map_Open(&doc, data, size, err, sizeof(err))) {
+        printf("doodads %s: %s\n", map, data ? err : "cannot read the map");
+        if (data) W3Map_Free(&doc);
+        free(data);
+        return 1;
+    }
+    W3Map_Decode(&doc);
+    w3MapFile_t const *w3e = W3Map_Find(&doc, "war3map.w3e"), *doo = W3Map_Find(&doc, "war3map.doo");
+    cstring_t why = !w3e || !w3e->data ? "no war3map.w3e the codecs read" : !doo || !doo->data ?
+                    "no war3map.doo the codecs read" : !W3_LoadPathTables(&path) || !W3_LoadPlaceTables(&tables) ?
+                    "a table missing from the -data archives" : NULL;
+    if (why) {
+        printf("doodads %s: %s\n", map, why);
+        W3_FreePlaceTables(&tables), W3_FreePathTables(&path), W3Map_Free(&doc), free(data);
+        return 1;
+    }
+    w3eFile_t const *terrain = w3e->data;
+    dooFile_t const *placed = doo->data;
+    w3Site_t site = { .w3e = terrain, .water = W3_TilesetWater(&path, terrain->tileset, NULL),
+                      .version = placed->version };
+    FOR_EACH_ARRAY(dooDoodad_t, d, placed->doodads) {
+        uint32_t const at = (uint32_t)(d - placed->doodads);
+        top = MAX(top, d->editorId + 1);
+        if (!W3_SiteOf(&tables, d->id, &site)) {
+            unknown++;
+            continue;
+        }
+        unlisted += !W3_PlaceListed(site.row, terrain->tileset, placed->version >= 8);
+        uint32_t const mask = W3_PlaceCheck(&site, d);
+        kept += !mask, fixed += (mask & (1u << W3_RULE_Z)) && (d->flags & W3_PLACE_FIXED_Z);
+        FOR_LOOP(r, W3_RULE_COUNT) if (mask & 1u << r) first[r] = broken[r]++ ? first[r] : at;
+    }
+    uint32_t const n = ARRAY_COUNT(placed->doodads), listed = n - unknown;
+    printf("doodads %s: %u placements, %u of objects no table lists, %u off the palette (tileset %c, doo %u); %u keep "
+           "every rule (%.2f%%); next creation number %u\n", map, n, unknown, unlisted, terrain->tileset,
+           placed->version, kept, listed ? 100.0 * kept / listed : 0.0, top);
+    FOR_LOOP(r, W3_RULE_COUNT) {
+        if (!broken[r]) continue;
+        dooDoodad_t const *d = &placed->doodads[first[r]];
+        printf("  %-9s %8u", W3_PlaceRuleName((w3PlaceRule_t)r), broken[r]);
+        if (r == W3_RULE_Z) printf("  (%u with the fixed-z flag)", fixed);
+        if (verbose)
+            printf("  first #%u %.4s var %u at (%.2f, %.2f, %.2f) angle %.4f scale %.3f/%.3f/%.3f flags %u life %u",
+                   first[r], (char const *)&d->id, d->variation, d->pos[0], d->pos[1], d->pos[2], d->angle,
+                   d->scale[0], d->scale[1], d->scale[2], d->flags, d->life);
+        printf("\n");
+    }
+    W3_FreePlaceTables(&tables), W3_FreePathTables(&path), W3Map_Free(&doc), free(data);
+    return 0;
+}
+
 static void errorf(cstring_t fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -520,7 +598,7 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
-    bool roundtrip = false, pathing = false, tileset = false, minimap = false, verbose = false;
+    bool roundtrip = false, pathing = false, tileset = false, doodads = false, minimap = false, verbose = false;
 
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-roundtrip")) {
@@ -529,6 +607,8 @@ int main(int argc, char **argv) {
             pathing = true;
         } else if (!strcmp(argv[i], "-tileset")) {
             tileset = true;
+        } else if (!strcmp(argv[i], "-doodads")) {
+            doodads = true;
         } else if (!strcmp(argv[i], "-minimap")) {
             minimap = true;
         } else if (!strcmp(argv[i], "-data")) {
@@ -570,17 +650,18 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
-    if ((pathing || tileset || minimap) && mapPath && num_data) {
+    if ((pathing || tileset || doodads || minimap) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the last -data goes first. */
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
-        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) : tileset ?
-                           MapTool_Tileset(mpq, mapPath, verbose) : MapTool_Minimap(mpq, mapPath, save, verbose);
+        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
+                           tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
+                           doodads ? MapTool_Doodads(mpq, mapPath, verbose) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || tileset || minimap) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || minimap) {
         usage();
         return 1;
     }

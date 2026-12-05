@@ -4,6 +4,7 @@
 #include "games/warcraft-3/common/w3_mapfiles.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "common/stb_slk.h"
+#include <math.h>
 
 /* war3map.wpm as World Editor 1.29.2 builds it from the terrain, the placed doodads and the game's tables (w3_pathing.c,
  * docs/editor.md#pathing). The editor rebuilds the cells an edit touches; maptool -pathing rebuilds a whole map to
@@ -63,15 +64,38 @@ typedef struct {
     ARRAY(w3PathFoot_t, feet);
 } w3PathTables_t;
 
+#define W3_DOODADS_SLK "Doodads\\Doodads.slk"            /* the doodads World Editor places */
+#define W3_DESTRUCTS_SLK "Units\\DestructableData.slk" /* the destructables it places */
+
+/* One of the game's SLK tables: the file, its schema and row size. */
+typedef struct {
+    cstring_t file;
+    slkField_t const *schema;
+    uint32_t stride;
+} w3TableDef_t;
+
+/* How far World Editor turns a placed object's pathing texture, in quarter turns counter-clockwise: the texture is
+ * drawn for an object facing 270 degrees (MiscData.txt's BuildingAngle) and turns to the quarter nearest its angle. */
+static inline uint32_t W3_FootTurns(float angle) {
+    return (uint32_t)(int32_t)floorf((angle - 1.5f * (float)M_PI) / (0.5f * (float)M_PI) + 0.5f) & 3;
+}
+
 /* A ground tile's flags from its TerrainArt\Terrain.slk walkable, flyable and buildable. */
 uint8_t W3_TilePathing(bool walkable, bool flyable, bool buildable);
 /* Read TerrainArt\Terrain.slk, TerrainArt\Water.slk, Doodads\Doodads.slk and Units\DestructableData.slk; false, each
  * gap logged, when one is missing or empty. read and release are set. */
 bool W3_LoadPathTables(w3PathTables_t *t);
 void W3_FreePathTables(w3PathTables_t *t);
+/* A table's rows through t's reader, malloc'ed into *rows; 0, logged, when the data lacks the file or it has none. */
+uint32_t W3_ReadTable(w3PathTables_t const *t, w3TableDef_t const *def, void **rows);
 /* A pathing texture by the name a table gives, read once through t's reader; NULL (logged once) when it is missing
  * or not a TGA the game reads. The minimap sizes its marks by it (w3_minimap.c). */
 w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name);
+/* The pathing texture Doodads.slk or DestructableData.slk names for an object, read once; NULL when it has none. */
+w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id);
+/* The Water.slk height of a tileset's water ("<tileset>Sha"), in tiles, and whether it is impassable; 0 when the
+ * table lacks the row (W3_PathingFor logs it). */
+float W3_TilesetWater(w3PathTables_t const *t, char tileset, bool *impassable);
 /* in's water, tiles and stamps from the tables, for in->w3e and in->doo; the stamps read their pathing textures now.
  * A tile, a water row or a placed object the tables lack is logged, with its map named. */
 void W3_PathingFor(w3PathTables_t *t, w3Pathing_t *in, cstring_t map);

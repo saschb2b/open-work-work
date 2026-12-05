@@ -154,12 +154,6 @@ static cstring_t UI_GlueTopRightPanelPath(void) {
     return Theme_String("GlueSpriteLayerTopRight", "UI\\Glues\\SpriteLayers\\TopRightPanel.mdx");
 }
 
-/* The stock sprite layers are an authored 4:3 pair: the left layer stays at the scene origin and the right
- * layer follows whatever extra width the engine canvas resolved (zero under the classic stretched policy). */
-static float UI_GlueRightPanelOffset(refExport_t *renderer) {
-    return renderer->GetUISceneRect().w - UI_BASE_WIDTH;
-}
-
 /* Both clocks use the renderer's normalized sequence-time contract. */
 static void UI_GlueProgress(string_t anim, uint32_t start, uint32_t duration) {
     size_t len = strlen(anim);
@@ -401,7 +395,6 @@ void UI_CloseGluePanel(uiGluePanelChanged_f changed) { UI_GotoGluePanel((glueDes
 
 void UI_DrawGlueScene(void) {
     refExport_t *renderer = mi.GetRenderer();
-    float right_offset;
     uint32_t scene_time, delta_time;
     char left_anim[UI_GLUE_ANIM_NAME];
     char right_anim[UI_GLUE_ANIM_NAME];
@@ -409,7 +402,10 @@ void UI_DrawGlueScene(void) {
     UI_GlueAdvanceTransition();
     if (!scene.layers[UI_GLUE_LEFT].current.panel && !scene.layers[UI_GLUE_RIGHT].current.panel) return;
     UI_PreloadGlueSceneModels();
-    right_offset = UI_GlueRightPanelOffset(renderer);
+    /* Retail 1.29.2 pillarboxes the glue: the background camera and the authored 4:3 sprite-layer pair fill the
+     * centred 4:3 box (the normalized viewport below), and the canvas beside it stays black. */
+    rect_t const full = renderer->GetUISceneRect(), box = UI_PillarboxRect(full);
+    rect_t const port = { (box.x - full.x) / full.w, 0, box.w / full.w, 1 };
     scene_time = M_Time();
     delta_time = scene.has_render_time && scene_time >= scene.last_render_time
         ? scene_time - scene.last_render_time : 0;
@@ -430,7 +426,7 @@ void UI_DrawGlueScene(void) {
                                      &entity);
 
         viewDef_t viewdef = {
-            .viewport = {0, 0, 1, 1}, .num_entities = 1, .entities = &entity,
+            .viewport = port, .scissor = port, .num_entities = 1, .entities = &entity,
             .time = scene_time, .deltaTime = delta_time,
             .fogEnable = scene.fog_enabled, .fogStart = scene.fog_start,
             .fogEnd = scene.fog_end, .fogColor = scene.fog_color,
@@ -441,7 +437,7 @@ void UI_DrawGlueScene(void) {
     }
 
     if (scene.top_left_panel && scene.layers[UI_GLUE_LEFT].current.panel)
-        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_left_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_LEFT], left_anim), .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_LEFT]));
+        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_left_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_LEFT], left_anim), .x = box.x, .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_LEFT]));
     if (scene.top_right_panel && scene.layers[UI_GLUE_RIGHT].current.panel)
-        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_right_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_RIGHT], right_anim), .x = right_offset, .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_RIGHT]));
+        renderer->DrawSprite(&MAKE(drawSprite_t, .model = scene.top_right_panel, .anim = UI_GlueLayerAnimation(&scene.layers[UI_GLUE_RIGHT], right_anim), .x = box.x, .y = UI_BASE_HEIGHT, .id = &scene.layers[UI_GLUE_RIGHT]));
 }

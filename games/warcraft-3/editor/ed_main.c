@@ -210,8 +210,8 @@ static bool Ed_Init(cstring_t map) {
     ed.nk->style.button.rounding = 0; /* Windows' push buttons are square */
     ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
     ed.sel.index = -1, ed.brush.tool = -1;
+    Ed_LoadPathing(); /* first: the Doodad palette's tables are read through its reader as the strings load */
     Ed_LoadWorldEdit();
-    Ed_LoadPathing();
     Ed_UIInit();
     if (map) Ed_Open(map);
     return true;
@@ -219,8 +219,8 @@ static bool Ed_Init(cstring_t map) {
 
 static void Ed_Shutdown(void) {
     Ed_Close();
-    Ed_FreePathing();
     Ed_FreeWorldEdit();
+    Ed_FreePathing();
     free(ed.maps);
     EdGL_Shutdown();
     editorImport_t const ei = ed.ei;
