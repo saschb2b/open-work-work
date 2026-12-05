@@ -476,7 +476,7 @@ static void polymorph_execute(edict_t *caster, spellTarget_t st, abilityitem_t c
         fprintf(stderr, "WC3 Polymorph: morph form %08x has no model data\n", form_type);
         return;
     }
-    G_NormalizeModelFilename(ui->modelFile, model_filename, sizeof(model_filename));
+    W3_ModelFile(ui->modelFile, model_filename, sizeof(model_filename));
     model = G_RegisterModel(model_filename);
     if (!model) {
         fprintf(stderr, "WC3 Polymorph: failed to register model '%s' for form %08x\n",

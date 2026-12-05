@@ -409,56 +409,13 @@ static bool SP_DoodadModelExists(cstring_t filename) {
     return filename && *filename && Game_FileExists(filename);
 }
 
-/* Resolve an authored doodad model and only use a variation file that exists. */
-static void SP_DoodadModelFilename(Doodads_t const *row, uint32_t variation,
-                                   string_t out, size_t out_size) {
-    PATHSTR stem = { 0 };
-    PATHSTR varied = { 0 };
-    cstring_t file;
-    char *dot;
-
-    if (!out || !out_size) return;
-    out[0] = '\0';
-    if (!row || !(file = row->file) || !*file) return;
-
-    /* RoC rows pair dir with a short file name; newer rows can store a full path. */
-    if (strchr(file, '\\') || strchr(file, '/'))
-        strlcpy(stem, file, sizeof(stem));
-    else if (row->dir && *row->dir)
-        snprintf(stem, sizeof(stem), "%s\\%s\\%s", row->dir, file, file);
-    else
-        strlcpy(stem, file, sizeof(stem));
-    dot = strrchr(stem, '.');
-    if (dot && (!strcasecmp(dot, ".mdx") || !strcasecmp(dot, ".mdl")))
-        *dot = '\0';
-
-    if (row->numVar > 1) {
-        uint32_t const max_variation = (uint32_t)row->numVar - 1;
-        char suffix[16];
-        snprintf(suffix, sizeof(suffix), "%u.mdx", MIN(variation, max_variation));
-        if (strlen(stem) + strlen(suffix) >= sizeof(varied)) {
-            fprintf(stderr, "WC3 doodad model path is too long for '%.4s': %s%s\n",
-                    (cstring_t)&row->id, stem, suffix);
-            return;
-        }
-        strlcpy(varied, stem, sizeof(varied));
-        strlcat(varied, suffix, sizeof(varied));
-        if (SP_DoodadModelExists(varied)) {
-            strlcpy(out, varied, out_size);
-            return;
-        }
-        /* Some SLK rows advertise multiple variations even when a particular
-         * suffixed file is absent.  Warcraft/Warsmash fall back to the base
-         * model rather than registering a path that cannot be loaded. */
-    }
-    snprintf(out, out_size, "%s.mdx", stem);
-}
-
 static void SP_SpawnDoodad(edict_t *edict) {
     Doodads_t const *row = edict->data.Doodads;
     PATHSTR buffer;
 
-    SP_DoodadModelFilename(row, edict->variation, buffer, sizeof(buffer));
+    buffer[0] = '\0';
+    if (row) W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation },
+                            SP_DoodadModelExists, buffer, sizeof(buffer));
     edict->s.model = G_RegisterModel(buffer);
     edict->movetype = MOVETYPE_NONE;
     edict->svflags |= SVF_STATIC_SCENERY;
@@ -466,53 +423,19 @@ static void SP_SpawnDoodad(edict_t *edict) {
     G_DoodadSetAnimation(edict, "stand", false);
 }
 
-/* DestructableData may provide either a complete model stem (TFT/current
- * data) or the older dir + short file pair. As in Warsmash, a variation
- * suffix exists only when numVar > 1; appending "0" to a single-variation
- * bridge points the game-side animation loader at a file that is not in
- * War3.mpq even though the renderer can recover by stripping that digit. */
-static void SP_DestructableModelFilename(DestructableData_t const *row,
-                                         uint32_t variation,
-                                         string_t out,
-                                         size_t out_size) {
-    PATHSTR stem = { 0 };
-    cstring_t file;
-    char *dot;
-
-    if (!out || !out_size) return;
-    out[0] = '\0';
-    if (!row || !(file = row->file) || !*file) return;
-
-    if (strchr(file, '\\') || strchr(file, '/'))
-        strlcpy(stem, file, sizeof(stem));
-    else if (row->dir && *row->dir)
-        snprintf(stem, sizeof(stem), "%s\\%s\\%s", row->dir, file, file);
-    else
-        strlcpy(stem, file, sizeof(stem));
-
-    dot = strrchr(stem, '.');
-    if (dot && (!strcasecmp(dot, ".mdx") || !strcasecmp(dot, ".mdl")))
-        *dot = '\0';
-
-    if (row->numVar > 1) {
-        uint32_t const max_variation = (uint32_t)row->numVar - 1;
-        snprintf(out, out_size, "%s%u.mdx", stem, MIN(variation, max_variation));
-    } else {
-        snprintf(out, out_size, "%s.mdx", stem);
-    }
-}
-
 static void SP_SpawnDestructable(edict_t *edict) {
     destructable_t *dstr;
     DestructableData_t const *row = edict->data.DestructableData;
     cstring_t path_tex = row->pathingTexture;
     float radius = row->radius;
-    float selection_radius = row->selcircsize > 0.0f ? row->selcircsize * 0.5f : radius;
     PATHSTR buffer;
     cstring_t tex = row->textureFile;
     /* texFile may include an extension; "_" means the model has no replacement texture. */
-    edict->s.image = tex && *tex && strcmp(tex, "_") ? GI_ImageIndex(&gi, tex) : 0;
-    SP_DestructableModelFilename(row, edict->variation, buffer, sizeof(buffer));
+    edict->s.image = W3_AssetPath(tex) ? GI_ImageIndex(&gi, tex) : 0;
+    /* A destructable's variation file is taken without asking: the renderer drops a missing one's digit. */
+    buffer[0] = '\0';
+    W3_ObjectModel(&(w3ObjectModel_t){ row->dir, row->file, row->numVar, edict->variation }, NULL, buffer,
+                   sizeof(buffer));
     edict->s.model = G_RegisterModel(buffer);
     dstr = G_AddDestructable(edict);
     dstr->occluder_height = row->occluderHeight;
@@ -521,7 +444,7 @@ static void SP_SpawnDestructable(edict_t *edict) {
     edict->pathtex = dstr->alive_pathtex;
     /* selcircsize is an authored diameter for the selection circle. The
      * destructable radius remains the gameplay collision footprint below. */
-    edict->s.radius = selection_radius > 0.0f ? selection_radius : 50.0f;
+    edict->s.radius = W3_SelectionRadius(W3_MODEL_DESTRUCTS, row->selcircsize, radius);
     /* WC3 trees have collisionSize 0 and block solely via their baked pathing
      * footprint; only destructables with a real radius (bridges, gates) get a
      * collision circle.  Fabricating a 50-unit circle on every tree was a prime
@@ -712,6 +635,21 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
     }
 }
 
+/* The lobby slot's handicap and AI level, as the server resolved them into the map player. A player no slot names
+ * (handicap 0: no lobby, a campaign, a direct +map) starts at 100% and Normal, GetPlayerHandicap's and
+ * GetAIDifficulty's values in a game without a lobby. The native handicap is a multiplier: Blizzard.j's
+ * SetPlayerHandicapBJ passes percent * 0.01. Runs before any unit spawns, so the units get it from SP_SpawnUnit. */
+static void G_InitMapPlayerSlot(gameClient_t *client, mapPlayer_t const *player) {
+    bool const slot = player && player->handicap;
+    client->jass.handicap = slot ? (float)player->handicap * 0.01f : 1.0f;
+    client->jass.ai_difficulty = slot ? player->difficulty : WC3_AI_DIFFICULTY_NORMAL;
+    if (client->jass.ai_difficulty >= WC3_AI_DIFFICULTY_COUNT) {
+        fprintf(stderr, "G_InitMapPlayerSlot: lobby AI difficulty %u is not an aidifficulty, playing Normal\n",
+                (unsigned)client->jass.ai_difficulty);
+        client->jass.ai_difficulty = WC3_AI_DIFFICULTY_NORMAL;
+    }
+}
+
 static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t playernum) {
     mapPlayer_t const *player = mapinfo ? mapinfo->players + playernum : NULL;
     cstring_t name = player && player->playerName ? G_LevelString(player->playerName) : NULL;
@@ -768,7 +706,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     clent->client->jass.controller = G_MapControl(player);
     clent->client->jass.race_pref = G_RacePreference(player);
     clent->client->jass.race_selectable = true;
-    clent->client->jass.handicap = 100.0f;
+    G_InitMapPlayerSlot(clent->client, player);
     clent->client->jass.handicap_xp = 1.0f;
     clent->client->jass.handicap_revive = 1.0f;
     /* Single-player retail displays the profile name for the local human
@@ -950,6 +888,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     G_ClearJassGroupRegistry();
     G_FreeEventQueue();
     G_ClearRegionRegistry();
+    G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     G_FowShutdown();
     G_BlightShutdown();

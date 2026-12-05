@@ -11,6 +11,9 @@
 #include "common/weather.h"
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/minimap.h"
+#include "games/warcraft-3/common/asset_names.h"
+#include "games/warcraft-3/common/difficulty.h"
+#include "games/warcraft-3/common/w3_models.h"
 #include "common/stb_fdf.h"
 #include "common/stb_slk.h"
 #include "server/game.h"
@@ -29,7 +32,7 @@
 
 #define SAFE_CALL(FUNC, ...) if (FUNC) FUNC(__VA_ARGS__)
 #define ABILITY(NAME) void M_##NAME(edict_t *ent, edict_t *target)
-#define SEL_SCALE 72
+#define SEL_SCALE W3_SEL_SCALE
 #define MAX_BUILD_QUEUE 7
 #define EVENT_QUEUE_MIN 4096 // events; first queue allocation (power of two), doubled whenever a burst fills it
 #define EVENT_QUEUE_LOAD_MAX (1u << 24) // events; bounds a saved queue count read back from a corrupt file
@@ -677,8 +680,10 @@ typedef struct {
 typedef struct {
     uint32_t race_pref, controller;
     uint8_t tax[MAX_PLAYERS][PLAYERSTATE_LUMBER_GATHERED + 1];
-    float handicap, handicap_xp;
+    float handicap; /* SetPlayerHandicap / lobby slot: multiplier on unit types' hit points, 1 = authored */
+    float handicap_xp;
     float handicap_revive; /* SetPlayerHandicapReviveTime: Hero revive time multiplier, 1 = authored */
+    uint32_t ai_difficulty; /* wc3AiDifficulty_t the lobby slot chose; GetAIDifficulty and MeleeDifficulty read it */
     bool race_selectable, on_score_screen;
     /* An explicit false differs from the default (unspecified) setting. */
     bool on_score_screen_set;
@@ -1234,12 +1239,10 @@ typedef struct {
 #define MAX_TRIGGERS 4096 // handles; bounds deterministic per-map trigger registry slots
 #define MAX_TIMERS 4096 // handles; stable slots are retained for stale JASS handle safety across repeated waits
 #define MAX_TIMERDIALOGS 64 // handles; bounds map-lifetime timer-dialog registry slots
-#define MAX_LEADERBOARDS 32 // handles; fixed save-stable leaderboard registry
+#define LEADERBOARD_CHUNK 32 // boards; first size of the registry's pointer list, which then doubles; was the fixed
+                             // limit until Sheep Tag made a board per rescue
 #define MAX_LEADERBOARD_ITEMS 24 // rows; covers classic player/campaign boards
 #define MAX_MULTIBOARDS 16 // handles; DotA/scoreboard boards stay well under this
-#define MAX_MULTIBOARD_ROWS 24 // rows; covers DotA player list plus header rows
-#define MAX_MULTIBOARD_COLS 12 // columns; covers KDA/gold/item scoreboard layouts
-#define MAX_MULTIBOARD_CELLS (MAX_MULTIBOARD_ROWS * MAX_MULTIBOARD_COLS) // cells; flat row-major storage
 #define MAX_MULTIBOARD_VALUE 96 // chars; scoreboard cell text, not TRIGSTR blobs
 #define MAX_MULTIBOARD_ITEMS 256 // views; MultiboardGetItem refcounted cell handles
 #define MAX_TEXTTAGS 100 // handles; retail-ish floating-text pool
@@ -1377,8 +1380,11 @@ struct gleaderboarditem_s {
     color32_t label_color, value_color;
 };
 
-/* Script leaderboard handle, item ownership and player assignment used by HUD authoring. */
+/* Script leaderboard handle, item ownership and player assignment used by HUD authoring. Each board is its own heap
+ * block so a JASS light handle never moves; id is its registry index (save id and PlayerSetLeaderboard target) and
+ * stays with the block when DestroyLeaderboard frees it for reuse. */
 struct gleaderboard_s {
+    uint32_t id;
     bool inuse;
     uint32_t displayed_clients;
     bool show_label, show_names, show_values, show_icons;
@@ -1400,14 +1406,21 @@ struct gmultiboardcell_s {
     color32_t value_color;
 };
 
-/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. */
+/* Retail documents no multiboard size limit (docs/games/warcraft-3/multiboard-and-texttag.md#size-and-storage). One
+ * board's cells are one gi.MemAlloc(long) block, and long is 32 bits on Windows, so this is the most cells a board can
+ * hold on every platform; G_ResizeMultiboard refuses more and saves bound a corrupt count with it. */
+#define MAX_MULTIBOARD_CELLS ((uint32_t)(INT32_MAX / sizeof(struct gmultiboardcell_s))) // cells; ~5.6 million
+
+/* Script multiboard dimensions and cell ownership used by the active-board HUD serializer. Cells live in one block
+ * of exactly rows*cols (ARRAY_COUNT(cells)), row-major with stride cols, NULL when empty; G_ResizeMultiboard owns it,
+ * G_FreeMultiboard and G_ClearMultiboardRegistry release it. */
 struct gmultiboard_s {
     bool inuse;
     uint32_t displayed_clients;
     uint32_t minimized_clients;
     uint32_t rows, cols;
     char title[MAX_TRIGSTR_LENGTH];
-    struct gmultiboardcell_s cells[MAX_MULTIBOARD_CELLS];
+    ARRAY(struct gmultiboardcell_s, cells);
 };
 
 /* Refcounted view into one multiboard cell; ReleaseItem frees the view, not the cell. */
@@ -2977,7 +2990,7 @@ struct level_locals {
     gtimer_t timers[MAX_TIMERS];
     uint32_t num_timers;
     timerdialog_t timer_dialogs[MAX_TIMERDIALOGS];
-    leaderboard_t leaderboards[MAX_LEADERBOARDS];
+    ARRAY(leaderboard_t *, leaderboards); /* every board the map made, unlimited as on retail; G_EnsureLeaderboards */
     int32_t player_leaderboards[MAX_PLAYERS]; /* registry index, -1 = none */
     uint32_t leaderboard_dirty_clients;
     multiboard_t multiboards[MAX_MULTIBOARDS];
@@ -3436,6 +3449,10 @@ bool G_IsTimerDialogVisible(timerdialog_t const *dialog, player_t const *player)
 void G_MarkTimerDialogDirty(timerdialog_t const *dialog);
 void G_UpdateTimerDialogs(void);
 void G_FormatTimerDialogValue(gtimer_t const *timer, string_t out, size_t out_size);
+bool G_EnsureLeaderboards(uint32_t count);
+void G_ClearLeaderboardRegistry(void);
+int32_t G_LeaderboardIndex(leaderboard_t const *board);
+leaderboard_t *G_LeaderboardByIndex(uint32_t index);
 leaderboard_t *G_AllocLeaderboard(void);
 void G_FreeLeaderboard(leaderboard_t *board);
 void G_MarkLeaderboardDirty(leaderboard_t const *board);
@@ -3446,6 +3463,8 @@ leaderboard_t *G_PlayerLeaderboard(uint32_t player);
 void G_SetPlayerLeaderboard(uint32_t player, leaderboard_t *board);
 multiboard_t *G_AllocMultiboard(void);
 void G_FreeMultiboard(multiboard_t *board);
+void G_ClearMultiboardRegistry(void);
+bool G_ResizeMultiboard(multiboard_t *board, uint32_t rows, uint32_t cols);
 void G_SetMultiboardDisplayed(multiboard_t *board, player_t *player, bool displayed);
 bool G_IsMultiboardDisplayed(multiboard_t const *board, player_t const *player);
 void G_SuppressMultiboardDisplay(player_t *player, bool suppress);
@@ -3511,7 +3530,6 @@ void monster_start(edict_t *);
 void monster_think(edict_t *);
 
 // g_model.c
-void         G_NormalizeModelFilename(cstring_t authored, string_t out, size_t out_size);
 int          G_RegisterModel(cstring_t filename);
 uint16_t     G_NameConfigstring(cstring_t name);
 animation_t const *G_GetAnimation(uint32_t modelindex, cstring_t animname);
@@ -3687,6 +3705,8 @@ void G_RunEntity(edict_t *);
 void G_SetHealth(edict_t *, float);
 void G_AddHealth(edict_t *, float);
 
+float G_UnitHandicap(edict_t const *);
+void G_SetPlayerHandicap(gameClient_t *, float);
 void G_ApplyPermanentMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxHealthBonus(edict_t *, float);
 void G_ApplyTemporaryMaxManaBonus(edict_t *, float);

@@ -95,14 +95,13 @@ static cstring_t G_BuffEffectValue(uint32_t buff_id, wc3EffectType_t type) {
         case WC3_EFFECT_TARGET:
             /* Persistent buff models use EffectArt in AbilityFunc.txt even
              * though the status owns and attaches them like TargetArt. */
-            value = row->targetArt && *row->targetArt && strcmp(row->targetArt, "-") &&
-                    strcmp(row->targetArt, "_") ? row->targetArt : row->effectArt;
+            value = W3_AssetPath(row->targetArt) ? row->targetArt : row->effectArt;
             break;
         case WC3_EFFECT_SPECIAL: value = row->specialArt; break;
         case WC3_EFFECT_MISSILE: value = row->missileArt; break;
         default: break;
     }
-    if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+    if (W3_AssetPath(value)) return value;
 
     if (row->code && row->code != buff_id) {
         AbilityBuffData_t const *base = G_AbilityBuffData(row->code);
@@ -110,8 +109,7 @@ static cstring_t G_BuffEffectValue(uint32_t buff_id, wc3EffectType_t type) {
             switch (type) {
                 case WC3_EFFECT_EFFECT:  return base->effectArt;
                 case WC3_EFFECT_TARGET:
-                    return base->targetArt && *base->targetArt && strcmp(base->targetArt, "-") &&
-                           strcmp(base->targetArt, "_") ? base->targetArt : base->effectArt;
+                    return W3_AssetPath(base->targetArt) ? base->targetArt : base->effectArt;
                 case WC3_EFFECT_SPECIAL: return base->specialArt;
                 case WC3_EFFECT_MISSILE: return base->missileArt;
                 default: break;
@@ -162,13 +160,13 @@ static cstring_t G_EffectConfigValue(uint32_t ability_id, wc3EffectType_t type) 
             classname[4] = '\0';
             value = FindConfigValue(classname, effect_field);
             if (!value) value = FindConfigValue(classname, G_EffectFieldName(WC3_EFFECT_EFFECT, true));
-            if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+            if (W3_AssetPath(value)) return value;
             if (buff->code && buff->code != ability_id) {
                 memcpy(classname, &buff->code, 4);
                 classname[4] = '\0';
                 value = FindConfigValue(classname, effect_field);
                 if (!value) value = FindConfigValue(classname, G_EffectFieldName(WC3_EFFECT_EFFECT, true));
-                if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+                if (W3_AssetPath(value)) return value;
             }
         }
     }
@@ -185,14 +183,14 @@ static cstring_t G_AbilityPresentationValue(uint32_t ability_id, cstring_t field
     if (!field) return NULL;
     G_AbilityPresentationClassName(ability_id, classname);
     value = FindConfigValue(classname, field);
-    if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+    if (W3_AssetPath(value)) return value;
 
     row = G_AbilityData(ability_id);
     if (row->code && row->code != ability_id) {
         memcpy(classname, &row->code, 4);
         classname[4] = '\0';
         value = FindConfigValue(classname, field);
-        if (value && *value && strcmp(value, "-") && strcmp(value, "_")) return value;
+        if (W3_AssetPath(value)) return value;
     }
     return NULL;
 }
@@ -492,7 +490,7 @@ cstring_t G_AbilityEffectArt(uint32_t ability_id, wc3EffectType_t type, uint32_t
     }
 
     PARSE_LIST(list, art, parse_segment) {
-        if (!art || !*art || !strcmp(art, "-") || !strcmp(art, "_")) continue;
+        if (!W3_AssetPath(art)) continue;
         strlcpy(out, art, MAX_PATHLEN);
         if (count++ == index) return out;
     }
@@ -510,9 +508,8 @@ cstring_t G_AbilityBuffArt(uint32_t buff_id) {
 
     memcpy(name, &buff_id, 4);
     art = FindConfigValue(name, "Buffart");
-    if (art && *art && strcmp(art, "-") && strcmp(art, "_")) return art;
-    if (row->id == buff_id && row->buffArt && *row->buffArt &&
-        strcmp(row->buffArt, "-") && strcmp(row->buffArt, "_")) return row->buffArt;
+    if (W3_AssetPath(art)) return art;
+    if (row->id == buff_id && W3_AssetPath(row->buffArt)) return row->buffArt;
     /* AbilityBuffData names this row Buhf, while Auhf's TFT BuffID is BUhf. */
     if (buff_id == MAKEFOURCC('B','U','h','f') || buff_id == MAKEFOURCC('B','u','h','f'))
         return "ReplaceableTextures\\CommandButtons\\BTNUnholyFrenzy.blp";
@@ -638,9 +635,14 @@ static void G_EffectSetAttachment(edict_t *effect, edict_t *target, cstring_t at
 
 edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *target,
                            cstring_t attach_point, bool temporary) {
+    cstring_t asset = W3_AssetPath(model);
     edict_t *effect;
 
-    if (!model || !*model || (!point && !target)) return NULL;
+    /* Maps call AddSpecialEffect("", ...) or ".mdl" for the players who must not see an effect the others see, and
+     * keep the handle to destroy it later. Retail returns a live effect that shows nothing; this returned null for ""
+     * and freed ".mdl" a frame later (no sequence to animate). A persistent effect that names no asset now lives,
+     * without a model, until DestroyEffect; a one-shot one has nothing to show. */
+    if (!model || (!point && !target) || (!asset && temporary)) return NULL;
     effect = G_Spawn();
     if (!effect) return NULL;
     /* JASS effect extends agent, not widget.  Special/spell effect art is
@@ -649,8 +651,7 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
      * snapshot bit to RF_NOT_SELECTABLE, so the model still renders normally
      * while TraceEntity/rectangle selection pass through it. */
     effect->s.flags |= EF_NOT_SELECTABLE;
-    effect->s.model = G_RegisterModel(model);
-    if (!effect->s.model) {
+    if (asset && !(effect->s.model = G_RegisterModel(asset))) {
         G_FreeEdict(effect);
         return NULL;
     }
@@ -682,7 +683,7 @@ edict_t *G_SpawnModelEffect(cstring_t model, vec2_t const *point, edict_t *targe
         effect->s.origin.z = CM_GetHeightAtPoint(point->x, point->y);
         effect->movetype = MOVETYPE_NONE;
     }
-
+    if (!asset) return effect;
     effect->think = G_EffectThink;
     G_EffectStartAnimation(effect, temporary);
     return effect->inuse ? effect : NULL;

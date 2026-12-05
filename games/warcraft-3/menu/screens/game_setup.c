@@ -26,6 +26,7 @@
 #include "../generated/player_slot.h"
 #include "../generated/skirmish.h"
 #include "../generated/advanced_options_pane.h"
+#include "common/difficulty.h"
 
 #define GAME_SETUP_CHAT_LINES 16
 #define GAME_SETUP_CHAT_LINE 160
@@ -34,6 +35,7 @@ typedef struct {
     PlayerSlot_t frames;
     frameDef_t *name_text;
     frameDef_t *race_text;
+    frameDef_t *handicap_text;
 } gameSetupSlotRow_t;
 
 typedef enum {
@@ -43,10 +45,24 @@ typedef enum {
     GAME_SETUP_SLOT_CLOSED,
 } gameSetupSlotType_t;
 
-/* GlobalStrings.fdf labels of the name popup's rows, indexed by gameSetupSlotType_t (the row index is the type the
- * popup's command carries). TODO: retail also offers Computer (Easy) and (Insane); lobbySlot_t has no AI difficulty
- * and MeleeDifficulty() answers Normal, so Normal is the one computer the lobby can start. */
-static cstring_t const slot_type_keys[] = { "OPEN", "PLAYER", "COMPUTER_NORMAL", "CLOSED" };
+/* GlobalStrings.fdf names of a slot, by gameSetupSlotType_t and, for a computer, by wc3AiDifficulty_t. */
+static cstring_t const slot_type_keys[] = { "OPEN", "PLAYER", NULL, "CLOSED" };
+static cstring_t const computer_keys[WC3_AI_DIFFICULTY_COUNT] = { "COMPUTER_NEWBIE", "COMPUTER_NORMAL", "COMPUTER_INSANE" };
+
+/* The name popup's rows in retail's order: Open, Closed, then a computer per AI level. The row index is what the
+ * popup's command carries (menu_game_setup_slot_type <slot> <row>). */
+static struct {
+    gameSetupSlotType_t type;
+    wc3AiDifficulty_t difficulty;
+} const slot_rows[] = {
+    { GAME_SETUP_SLOT_OPEN, WC3_AI_DIFFICULTY_NORMAL },
+    { GAME_SETUP_SLOT_CLOSED, WC3_AI_DIFFICULTY_NORMAL },
+    { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_NEWBIE },
+    { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_NORMAL },
+    { GAME_SETUP_SLOT_COMPUTER, WC3_AI_DIFFICULTY_INSANE },
+};
+
+#define GAME_SETUP_HANDICAP_NONE 100 // percent; a slot's handicap before its player picks one, as retail starts it
 
 typedef struct {
     bool visible;
@@ -55,6 +71,8 @@ typedef struct {
     playerRace_t race;
     uint32_t team;
     uint32_t color;
+    wc3AiDifficulty_t difficulty; /* a computer's AI level; Normal for the other types */
+    uint32_t handicap;            /* percent, read from the chosen HandicapPopupMenuMenu row */
     UINAME name;
 } gameSetupSlotConfig_t;
 
@@ -108,6 +126,7 @@ static uint32_t GameSetup_CountPlayers(mapInfo_t const *info);
 static void GameSetup_PublishLobby(void);
 static void GameSetup_AppendText(string_t out, size_t out_size, size_t *used, cstring_t text);
 static bool GameSetup_FixedPlayerSettings(void);
+static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, wc3AiDifficulty_t difficulty, cstring_t human_name);
 
 static bool GameSetup_LoadScreen(void) {
     bool ok = true;
@@ -252,6 +271,7 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     UI_SetEnabled(row->frames.RaceMenu, host && !fixed);
     UI_SetEnabled(row->frames.TeamButton, host && !fixed);
     UI_SetEnabled(row->frames.ColorButton, host && !fixed);
+    UI_SetEnabled(row->frames.HandicapMenu, host);
 }
 
 static frameDef_t *GameSetup_EnsureChatText(void) {
@@ -360,8 +380,9 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     GameSetup_PositionPopupMenuParts(slot->frames.RaceMenu);
     if (slot->frames.NamePopupMenuMenu) {
         UI_MenuClearItems(slot->frames.NamePopupMenuMenu);
-        FOR_LOOP(type, sizeof(slot_type_keys) / sizeof(*slot_type_keys))
-            UI_MenuAddItem(slot->frames.NamePopupMenuMenu, UI_GetString(slot_type_keys[type]), (int32_t)type);
+        FOR_LOOP(i, sizeof(slot_rows) / sizeof(*slot_rows))
+            UI_MenuAddItem(slot->frames.NamePopupMenuMenu,
+                           GameSetup_SlotTypeName(slot_rows[i].type, slot_rows[i].difficulty, NULL), (int32_t)i);
         UI_SetOnClick(slot->frames.NamePopupMenuMenu, "menu_game_setup_slot_type %u", (unsigned)index);
         UI_SetHidden(slot->frames.NamePopupMenuMenu, true);
     }
@@ -369,12 +390,10 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
         UI_SetOnClick(slot->frames.RacePopupMenuMenu, "menu_game_setup_slot_race %u", (unsigned)index);
         UI_SetHidden(slot->frames.RacePopupMenuMenu, true);
     }
-    if (slot->frames.HandicapPopupMenuMenu && slot->frames.HandicapPopupMenuMenu->Menu.ItemCount) {
-        /* TODO: lobbySlot_t carries no handicap, so every player starts at 100% (GetPlayerHandicap's default).
-         * Show the FDF's first row (PERCENT_100) and offer no others until the lobby can pass a choice on. */
-        GameSetup_SetTextIfPresent(GameSetup_FindPopupTitleText(slot->frames.HandicapMenu), "%s",
-                                   slot->frames.HandicapPopupMenuMenu->Menu.Items[0].text);
-        UI_MenuClearItems(slot->frames.HandicapPopupMenuMenu);
+    if (slot->frames.HandicapPopupMenuMenu) {
+        /* The FDF's own rows (PERCENT_100 ... PERCENT_50); the command carries the row, its text the percentage. */
+        slot->handicap_text = GameSetup_FindPopupTitleText(slot->frames.HandicapMenu);
+        UI_SetOnClick(slot->frames.HandicapPopupMenuMenu, "menu_game_setup_slot_handicap %u", (unsigned)index);
         UI_SetHidden(slot->frames.HandicapPopupMenuMenu, true);
     }
     UI_SetOnClick(slot->frames.TeamButton, "menu_game_setup_slot_team_next %u", (unsigned)index);
@@ -433,9 +452,29 @@ static cstring_t GameSetup_RaceName(gameSetupSlotRow_t const *row, playerRace_t 
     return menu->Menu.Items[race].text;
 }
 
-static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, cstring_t human_name) {
+/* The percentage a handicap row stands for, read from its GlobalStrings text ("70%"; the fixture's "Fixture 70%"),
+ * so the FDF and the strings stay the only source of the offered values. 0 when the row has no number. */
+static uint32_t GameSetup_HandicapRowPercent(frameDef_t const *menu, uint32_t row) {
+    cstring_t digits = menu && row < menu->Menu.ItemCount ? strpbrk(menu->Menu.Items[row].text, "0123456789") : NULL;
+    return digits ? (uint32_t)atoi(digits) : 0;
+}
+
+/* The handicap popup's row for a percentage, which titles the closed popup. */
+static cstring_t GameSetup_HandicapName(gameSetupSlotRow_t const *row, uint32_t handicap) {
+    frameDef_t const *menu = row->frames.HandicapPopupMenuMenu;
+
+    FOR_LOOP(i, menu ? menu->Menu.ItemCount : 0)
+        if (GameSetup_HandicapRowPercent(menu, i) == handicap) return menu->Menu.Items[i].text;
+    fprintf(stderr, "GameSetup_HandicapName: HandicapPopupMenuMenu has no %u%% row\n", (unsigned)handicap);
+    return "";
+}
+
+static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, wc3AiDifficulty_t difficulty, cstring_t human_name) {
     if (type == GAME_SETUP_SLOT_HUMAN && human_name && human_name[0]) {
         return human_name;
+    }
+    if (type == GAME_SETUP_SLOT_COMPUTER) {
+        return UI_GetString(computer_keys[difficulty < WC3_AI_DIFFICULTY_COUNT ? difficulty : WC3_AI_DIFFICULTY_NORMAL]);
     }
     return UI_GetString(slot_type_keys[type <= GAME_SETUP_SLOT_CLOSED ? type : GAME_SETUP_SLOT_OPEN]);
 }
@@ -511,17 +550,19 @@ static void GameSetup_AppendLobbySlot(string_t command, size_t command_size, siz
     }
     config = &setup.configs[slot];
     snprintf(text, sizeof(text),
-             "lobby_slot %u %u %u %u %u %u %u ",
+             "lobby_slot %u %u %u %u %u %u %u %u %u ",
              (unsigned)slot,
              (unsigned)(config->visible ? 1 : 0),
              (unsigned)config->map_player,
              (unsigned)config->type,
              (unsigned)config->race,
              (unsigned)config->team,
-             (unsigned)config->color);
+             (unsigned)config->color,
+             (unsigned)config->difficulty,
+             (unsigned)config->handicap);
     GameSetup_AppendText(command, command_size, used, text);
-    GameSetup_AppendQuotedValue(command, command_size, used,
-                                config->name[0] ? config->name : GameSetup_SlotTypeName(config->type, NULL));
+    GameSetup_AppendQuotedValue(command, command_size, used, config->name[0] ? config->name :
+                                GameSetup_SlotTypeName(config->type, config->difficulty, NULL));
     GameSetup_AppendText(command, command_size, used, "\n");
 }
 
@@ -610,7 +651,9 @@ static void GameSetup_UseResolvedMapTitle(void) {
 
 /* The local player is named by the profile (the `name` cvar the Single Player profile screen sets); an open slot
  * keeps the W3I player name; other slots are named after their type, as retail names a computer "Computer (Normal)". */
-static void GameSetup_SlotName(mapPlayer_t const *player, gameSetupSlotType_t type, string_t out, uint32_t out_size) {
+static void GameSetup_SlotName(mapPlayer_t const *player, gameSetupSlotConfig_t const *config, string_t out,
+                               uint32_t out_size) {
+    gameSetupSlotType_t const type = config->type;
     cstring_t name;
 
     if (type == GAME_SETUP_SLOT_HUMAN) {
@@ -623,7 +666,7 @@ static void GameSetup_SlotName(mapPlayer_t const *player, gameSetupSlotType_t ty
         GameSetup_ResolveMapString(player->playerName, out, out_size);
     }
     if (!out[0]) {
-        snprintf(out, out_size, "%s", GameSetup_SlotTypeName(type, NULL));
+        snprintf(out, out_size, "%s", GameSetup_SlotTypeName(type, config->difficulty, NULL));
     }
 }
 
@@ -695,8 +738,9 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
                                "%s",
-                               GameSetup_SlotTypeName(config->type, config->name));
+                               GameSetup_SlotTypeName(config->type, config->difficulty, config->name));
     GameSetup_SetTextIfPresent(row->race_text, "%s", GameSetup_RaceName(row, config->race));
+    GameSetup_SetTextIfPresent(row->handicap_text, "%s", GameSetup_HandicapName(row, config->handicap));
     GameSetup_SetTextIfPresent(row->frames.TeamButtonTitle, "%s", team);
     if (row->frames.ColorButtonValue) {
         snprintf(color_path, sizeof(color_path),
@@ -727,7 +771,7 @@ static void GameSetup_PopulateSlots(void) {
 
     FOR_LOOP(i, MAX_PLAYERS) {
         mapPlayer_t const *player = &setup.map_info.players[i];
-        char name[96];
+        UINAME name;
         gameSetupSlotType_t type;
 
         if (!player->used ||
@@ -749,11 +793,12 @@ static void GameSetup_PopulateSlots(void) {
             bool const computer = player->playerType == kPlayerTypeComputer || setup.skirmish;
             type = computer ? GAME_SETUP_SLOT_COMPUTER : GAME_SETUP_SLOT_OPEN;
         }
-        GameSetup_SlotName(player, type, name, sizeof(name));
-
         setup.configs[visible].visible = true;
         setup.configs[visible].map_player = i;
         setup.configs[visible].type = type;
+        setup.configs[visible].difficulty = WC3_AI_DIFFICULTY_NORMAL;
+        setup.configs[visible].handicap = GAME_SETUP_HANDICAP_NONE;
+        GameSetup_SlotName(player, &setup.configs[visible], name, sizeof(name));
         /* The W3I race binds only under Fixed Player Settings; otherwise each player picks, starting at Random. */
         setup.configs[visible].race = GameSetup_FixedPlayerSettings() ? player->playerRace : kPlayerRaceNone;
         setup.configs[visible].team = GameSetup_DefaultTeamForSlot(&setup.map_info, i, visible);
@@ -853,8 +898,7 @@ static void GameSetup_UpdateMapInfo(void) {
     if (setup.map_info_pane.MinimapImage) {
         PATHSTR preview = "";
 
-        if (!(setup.map_info.flags & hide_minimap_in_preview_screens))
-            UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview));
+        UI_FindMapPreviewTexture(setup.map_path, preview, sizeof(preview)); /* "" when the W3I hides it */
         UI_ShowMapPreview(setup.map_info_pane.MinimapImage, preview);
     }
 }
@@ -1165,20 +1209,36 @@ bool GameSetup_StartGame(void) {
     return true;
 }
 
-void GameSetup_SetSlotType(uint32_t slot, uint32_t value) {
-    if (!GameSetup_IsHost()) {
+/* A name popup row (slot_rows): the slot's type and a computer's AI level. The slot is renamed after its new type,
+ * so the game names a computer "Computer (Insane)" as the row reads. */
+void GameSetup_SetSlotType(uint32_t slot, uint32_t row) {
+    gameSetupSlotConfig_t *config = &setup.configs[slot < MAX_PLAYERS ? slot : 0];
+
+    if (!GameSetup_IsHost() || slot >= MAX_PLAYERS || !config->visible || row >= sizeof(slot_rows) / sizeof(*slot_rows)) {
         return;
     }
-    if (slot >= MAX_PLAYERS || !setup.configs[slot].visible) {
+    config->type = slot_rows[row].type;
+    config->difficulty = slot_rows[row].difficulty;
+    if (config->map_player < MAX_PLAYERS)
+        GameSetup_SlotName(&setup.map_info.players[config->map_player], config, config->name, sizeof(config->name));
+    GameSetup_DrawSlotConfig(slot);
+    GameSetup_PublishSlot(slot);
+}
+
+/* A handicap popup row: the percentage its text names (PERCENT_100 ... PERCENT_50). */
+void GameSetup_SetSlotHandicap(uint32_t slot, uint32_t row) {
+    uint32_t const percent = slot < MAX_PLAYERS ?
+        GameSetup_HandicapRowPercent(setup.slots[slot].frames.HandicapPopupMenuMenu, row) : 0;
+
+    if (!GameSetup_IsHost() || slot >= MAX_PLAYERS || !setup.configs[slot].visible) {
         return;
     }
-    if (value > GAME_SETUP_SLOT_CLOSED) {
+    if (percent < 1 || percent > 100) {
+        fprintf(stderr, "GameSetup_SetSlotHandicap: handicap row %u of slot %u names no percentage\n",
+                (unsigned)row, (unsigned)slot);
         return;
     }
-    setup.configs[slot].type = (gameSetupSlotType_t)value;
-    if (setup.configs[slot].type == GAME_SETUP_SLOT_HUMAN && !setup.configs[slot].name[0]) {
-        snprintf(setup.configs[slot].name, sizeof(setup.configs[slot].name), "%s", UI_GetString("PLAYER"));
-    }
+    setup.configs[slot].handicap = percent;
     GameSetup_DrawSlotConfig(slot);
     GameSetup_PublishSlot(slot);
 }
@@ -1252,6 +1312,8 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
         setup.configs[i].race = slot->race;
         setup.configs[i].team = slot->team;
         setup.configs[i].color = slot->color;
+        setup.configs[i].difficulty = (wc3AiDifficulty_t)slot->difficulty;
+        setup.configs[i].handicap = slot->handicap;
         GameSetup_CopyString(setup.configs[i].name, sizeof(setup.configs[i].name), slot->name);
     }
     GameSetup_UpdateMapInfo();

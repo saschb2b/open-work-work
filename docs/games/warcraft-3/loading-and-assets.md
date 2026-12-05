@@ -313,6 +313,56 @@ map import cannot continue overriding menu assets after disconnect.
 Standalone renderer regression coverage exercises both a present scoped model/cache hit and a missing scoped
 model that falls back to the base path, including scope clearing at a registration boundary.
 
+### Map-imported loading screens and map pictures
+
+**Loading screen.** `UI_WriteLoadingLayout` (`game/hud/hud_loading.c`) takes the W3I's custom model path first (TFT
+format 25+), else the campaign background number's `[LoadingScreens]` row of `UI\WorldEditData.txt` (`NN=expansion,
+WESTRING key,sequence,model`; ROC and TFT ship the same 98 rows), else `LoadingMeleeBackground`. The custom path is
+relative to the map: popular maps write a bare `LoadingScreen.mdx` (Pyramid Escape, DotA, Element TD, Tower
+Survival) or `war3mapImported\LoadingScreen.mdx`. The model and every texture it names resolve through the map asset
+scope above (map, tileset, game archives), and a `.tga` name that is not there falls back to the `.blp` of the same
+name (`R_ReadTextureFile`). Retail's archive priority is the same, so a map's imports win over stock files of the
+same name. A `.mdl` name is read as binary MDLX when the bytes are MDLX, else retried as `.mdx`
+(`games/warcraft-3/renderer/r_game.c`); the engine has no reader for text MDL.
+
+The 2026-12 sweep captured the loading screens of the fifteen maps with a custom loading model. Thirteen models load
+from their maps. Pyramid Escape's `LoadingScreenTL/TR/BL/BR.tga` and GREEN TD MegaPro's `FullScreen.blp` are in
+neither the map nor the game archives, so retail cannot draw them either, and the renderer shows its placeholder
+(logged once per name, as for any missing texture). Troll and Elves' `war3mapImported\wallpaper-...blp.mdl` is in
+the map, but as text MDL (a War3 Model Editor 1.08 export), so it loads as an empty model (an open gap in
+[custom-map compatibility](custom-map-compatibility.md#open-gaps)). Uther Party has no custom model; its background
+number 60 is `LoadingScreens[60]`, `LordaeronExpansionBackground.mdl` sequence 10. Before calling a texture lost,
+prove the map lacks it:
+
+```
+mpqtool -mpq "<map>.w3x" cat LoadingScreen.mdx | strings -n 6 | grep -i -E 'blp|tga'   # what the model names
+mpqtool -mpq "<map>.w3x" cat LoadingScreenTL.tga | wc -c                                # 0: not in the map
+mpqtool -data "$WC3DATA" cat LoadingScreenTL.tga | wc -c                                # 0: not in the game either
+```
+
+Maps protected without a `(listfile)` cannot be listed; compare the hash-table entry count (`(attributes)` holds
+one CRC and one time per file) with the names you can open. Pyramid Escape has 23 entries, all of them named.
+
+To see a loading screen, hold it with `cl_loading_wait 1` and ask for the picture through `com_cmdfile` once the
+log says `Loading: ready, waiting for acknowledgement` (a `+screenshot` after `+map` is deferred until loading ends,
+which `cl_loading_wait` never lets happen); the plaque repaints twice a second while it waits:
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft +set vid_hidden 1 +set cl_loading_wait 1 \
+  +set com_cmdfile "$PWD/cmd.txt" +com_frame_limit 20000 +map 'Maps/Download/compat/<map>.w3x'
+echo screenshot > cmd.txt; sleep 3; echo quit > cmd.txt          # after the "waiting for acknowledgement" line
+```
+
+**Map pictures.** One list, `wc3_map_pictures` in `games/warcraft-3/common/minimap_render.h`: `war3mapPreview.tga`
+(World Editor's custom preview), `war3mapMap.blp` (the minimap it generates), `war3mapMap.tga`. The map-info
+screens (Custom Game, LAN, map browser) all call `UI_FindMapPreviewTexture`, which shows none when the W3I sets
+`hide_minimap_in_preview_screens` and otherwise the first of the three; the loading screen's melee preview
+(`load_preview` in `renderer/r_game.c`) and the game's minimap (`R_LoadMapMinimap`) take the last two only. A member
+that opens but holds no bytes is no picture: `wc3_map_picture` logs `<map>: war3mapMap.blp is empty, so it is no
+picture` and tries the next name. Uther Party ships exactly that, an empty `war3mapMap.blp` next to a real
+`war3mapPreview.tga`; taking the empty member drew the placeholder as its minimap. With no minimap image the game's
+minimap draws `TEX_WHITE` under the fog, as for a map without the file.
+
 This is intentionally narrower than a full Warsmash-style data-source stack. The current transition still does
 **not** rebuild all WC3 SLK/TXT data from scratch for every unrelated reason, merge all `war3map.w3t/.w3b/.w3d/.w3q` object modifications,
 load assets through JASS `Preload`/`Preloader` or preload-file generation (the `PreloadRefresh` and `PreloadEndEx`
@@ -356,6 +406,8 @@ first usable server frame promotes the client to `ca_active` and `SCR_EndLoading
 
 | Source | Meaning / resolution |
 | --- | --- |
+| Any model, art, shadow, texture or pathing texture field | Retail writes "no asset" as an empty cell, `_`, `-` or `none` (`Doodads.slk` pathTex 61x `none`, `DestructableData.slk` shadow 142x `none`, `_` in most other asset columns). Maps add an extension or a space: unit models `.mdl`, `" .mdl"`, `none.mdl`, missile art `_.mdl`, `AddSpecialEffect("", ...)`. One rule, `W3_AssetPath` in `games/warcraft-3/common/asset_names.h`: the name before its extension, spaces trimmed, against that table; a directory makes it a real path. The game applies it where it reads the field (pathing textures, shadows, ability/buff art, `texFile`, the map previews' pathing). Unit, item and doodad models keep their registered name, because a unit without a model index is not sent to clients; the WC3 renderer's `R_GameNamesNoAsset` turns such a name into a cached empty model without a `not found` line. A persistent script effect with such a model is a live effect without a model until `DestroyEffect`. A building's construction-loop `buildingSoundLabel` uses the same rule. Do not add another `strcmp(x, "_")` list. One exception: `G_AbilitySoundAlias` in `g_sound.c` keeps its own `-`/`_` test, because there an unset `Effectsound` means "use the base ability's or buff's sound". `W3_AssetPath` would also pass over `none`, so a custom ability with `Effectsound=none` would play its base ability's sound instead of none. |
+| Pathing textures named `.blp` | War3.mpq and War3x.mpq hold every `PathTextures\*` file as `.tga`, and retail reads a missing `.blp` name from its `.tga`: its own `UI/WorldEditData.txt` names `StartLocPathingTexture=PathTextures\16x16Simple.blp`, and maps saved by the editor author `upat` `PathTextures\4x4SimpleSolid.blp`. `W3_PathTextureTga` gives the `.tga` name; `M_LoadPathTex` and `W3_PathFoot` read it when the `.blp` is missing. `M_LoadPathTex` reports a missing file once, not at every spawn. |
 | `Units/DestructableData.slk`, `texFile` | `_` (or empty/absent) means no replacement image. Preserve an authored extension; do not append `.blp` in the spawn code. Human01 `LT05` uses `ReplaceableTextures\Cliff\Cliff0.tga`; crates/gates use `_`. |
 | Texture references ending in `.tga` | The exact file wins. If absent, `R_ReadTextureFile` tries the same stem with `.blp`, then normal renderer diagnostics/placeholders apply. This handles converted source names without overriding real custom TGA files. |
 | `ReplaceableTextures\CameraMasks\White_mask.tga` | Human01's cinematic script requests this; the local ROC archive contains `White_mask.blp` (1422 bytes), not TGA. The cliff BLP is 90592 bytes. |

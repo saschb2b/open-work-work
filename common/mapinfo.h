@@ -79,6 +79,9 @@ typedef struct mapPlayer_s {
     uint32_t enemyHighPrioritiesFlags; // 1.32+
     uint32_t color; // runtime only; war3map.w3i records are parsed field-by-field above
     bool lobbyResolved; // runtime only: this load's lobby resolver chose playerType
+    // runtime only: the lobby slot's lobbySlot_t.handicap and .difficulty. SV_ApplyLobbySettings zeroes both for a
+    // player no slot names (no lobby, or no slot for it); handicap 0 then tells the game to keep its own defaults.
+    uint32_t handicap, difficulty;
 } mapPlayer_t;
 
 typedef struct {
@@ -248,7 +251,7 @@ struct mapInfo_s {
     uint32_t maximumZoomOverride; // format 32+
     uint32_t minimumZoomOverride; // format 33+
     bool wideSlots; // a w3i player past slot 11: the 1.29+ 24-slot layout, also before format 28
-    bool strongSigned; // runtime only: the map file ends in a strong-signature footer (SFileHasStrongSignature)
+    bool strongSigned; // runtime only: its strong signature verifies with Blizzard's key (SFileVerifyStrongSignature)
 //    uint32_t num_players;
     uint32_t num_teams;
     uint32_t num_upgradeAvailabilities;

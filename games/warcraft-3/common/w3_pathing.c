@@ -17,6 +17,7 @@
  */
 #include "games/warcraft-3/common/w3_pathing.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
+#include "games/warcraft-3/common/asset_names.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -302,7 +303,9 @@ w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name) {
     if (!grown) return fprintf(stderr, "pathing: out of memory reading %s; it stamps nothing\n", name), NULL;
     t->feet = grown;
     w3PathFoot_t *f = &grown[ARRAY_COUNT(t->feet)++];
-    int const size = t->read(name, &buf);
+    PATHSTR tga;
+    int size = t->read(name, &buf);
+    if (size < 0 && W3_PathTextureTga(name, tga, sizeof(tga))) size = t->read(tga, &buf);
     snprintf(f->name, sizeof(f->name), "%s", name);
     f->foot = size > 0 ? W3_ReadFootprint(buf, (size_t)size) : NULL;
     if (size >= 0) t->release(buf);
@@ -311,11 +314,13 @@ w3Footprint_t const *W3_PathFoot(w3PathTables_t *t, cstring_t name) {
     return f->foot;
 }
 
-/* A row's pathing texture: "_" and "none" are the tables' empty pathTex. */
+/* A pathing texture by name: "_", "none" and the other no-asset spellings name none (W3_AssetPath). */
+w3Footprint_t const *W3_FootNamed(w3PathTables_t *t, cstring_t name) {
+    return W3_AssetPath(name) ? W3_PathFoot(t, name) : NULL;
+}
+
 static w3Footprint_t const *W3_RowTexture(w3PathTables_t *t, w3StampRow_t const *row) {
-    bool const none = !row || !row->pathTex || !*row->pathTex || !strcmp(row->pathTex, "_") ||
-                      !strcasecmp(row->pathTex, "none");
-    return none ? NULL : W3_PathFoot(t, row->pathTex);
+    return W3_FootNamed(t, row ? row->pathTex : NULL);
 }
 
 w3Footprint_t const *W3_PathTexture(w3PathTables_t *t, uint32_t id) {

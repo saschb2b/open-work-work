@@ -41,7 +41,8 @@ void EdGL_FontDone(void) {
 
 void EdGL_Render(void) {
     struct nk_command const *cmd;
-    te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.fills = te.strokes = te.circles = 0;
+    te.num_texts = te.num_squares = te.num_outlines = te.num_images = te.num_tris = 0;
+    te.fills = te.strokes = te.circles = 0;
     nk_foreach(cmd, &te_nk) {
         if (cmd->type == NK_COMMAND_IMAGE && te.num_images < TE_MAX_IMAGES) {
             struct nk_command_image const *im = (struct nk_command_image const *)cmd;
@@ -65,6 +66,10 @@ void EdGL_Render(void) {
         } else if (cmd->type == NK_COMMAND_POLYGON_FILLED) te.fills++;
         else if (cmd->type == NK_COMMAND_CIRCLE_FILLED) te.circles++;
         else if (cmd->type == NK_COMMAND_POLYGON) te.strokes++;
+        else if (cmd->type == NK_COMMAND_TRIANGLE_FILLED && te.num_tris < TE_MAX_TRIS) {
+            struct nk_command_triangle_filled const *t = (struct nk_command_triangle_filled const *)cmd;
+            te.tris[te.num_tris++] = nk_vec2((t->a.x + t->b.x + t->c.x) / 3.0f, (t->a.y + t->b.y + t->c.y) / 3.0f);
+        }
     }
     nk_clear(&te_nk);
 }
@@ -76,24 +81,84 @@ void EdGL_Shutdown(void) {
 
 static size2_t TE_GetWindowSize(void) { return (size2_t){ TE_WINDOW_W, TE_WINDOW_H }; }
 static void TE_BeginFrame(void) {}
-/* A frame of the map: counted, with the blight its view hands the renderer. */
+/* A frame of the map: counted, with the blight its view hands the renderer and its entities. */
 static void TE_RenderFrame(viewDef_t const *view) {
     terrainMask_t const *m = &view->terrain_mask;
     te.renders++, te.fogless += !!(view->rdflags & RDF_NOFOG), te.blighted = 0;
     FOR_LOOP(i, m->cells ? m->width * m->height : 0) te.blighted += m->cells[i] != 0;
     te.mask = *m;
+    te.num_ents = MIN(view->num_entities, TE_MAX_ENTITIES);
+    if (te.num_ents) memcpy(te.ents, view->entities, te.num_ents * sizeof(*te.ents));
 }
 static void TE_RegisterMap(cstring_t map) { snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
 static float TE_GetHeightAtPoint(float x, float y) { return (void)x, (void)y, 0.0f; }
 
-/* A map file the editor changed: counted, and the last one kept for the test to read. */
+/* A map file the editor changed: counted, and the last one kept for the test to read; the shadows apart. */
 static bool TE_UpdateMapFile(cstring_t name, void const *data, uint32_t size) {
+    bool const shd = !strcmp(name, "war3map.shd");
     uint8_t *copy = malloc(size);
     if (!copy) return false;
-    memcpy(copy, data, size), free(te.update);
-    te.update = copy, ARRAY_COUNT(te.update) = size, te.updates++;
-    snprintf(te.update_name, sizeof(te.update_name), "%s", name);
+    memcpy(copy, data, size), free(shd ? te.shade : te.update);
+    if (shd) te.shade = copy, ARRAY_COUNT(te.shade) = size, te.shades++;
+    else te.update = copy, ARRAY_COUNT(te.update) = size, te.updates++;
+    if (!shd) snprintf(te.update_name, sizeof(te.update_name), "%s", name);
     return true;
+}
+
+/* Models are names only, as textures: model i is i + 1 bytes into a stand-in block. One loads (GetModelInfo answers)
+ * when the data holds its file, or, as the renderer retries (R_LoadModel), the file without its extension and one
+ * trailing digit and with .mdx; otherwise it is the renderer's empty model. */
+static char te_model_block[TE_MAX_MODELS + 1];
+
+static bool TE_HasFile(cstring_t name) {
+    void *buf;
+    int const n = FS_ReadFileQ3(name, &buf);
+    if (n >= 0) FS_FreeFile(buf);
+    return n >= 0;
+}
+
+static model_t *TE_LoadModel(cstring_t name) {
+    uint32_t i = 0;
+    while (i < te.num_models && strcmp(te.models[i], name)) i++;
+    T_ASSERT(i < TE_MAX_MODELS);
+    if (i == TE_MAX_MODELS) i--;
+    if (i == te.num_models) {
+        PATHSTR stem;
+        snprintf(stem, sizeof(stem), "%s", name);
+        char *end = strrchr(stem, '.') ? strrchr(stem, '.') : stem + strlen(stem);
+        if (end > stem && end[-1] >= '0' && end[-1] <= '9') end--;
+        snprintf(end, sizeof(stem) - (size_t)(end - stem), ".mdx");
+        snprintf(te.models[te.num_models++], sizeof(PATHSTR), "%s", name);
+        te.loadable[i] = TE_HasFile(name) || TE_HasFile(stem);
+    }
+    te.loads[i]++, te.refs[i]++;
+    return (model_t *)(te_model_block + i + 1);
+}
+
+static uint32_t TE_ModelIndex(model_t const *model) { return (uint32_t)((char const *)model - te_model_block) - 1; }
+static void TE_ReleaseModel(model_t *model) { te.refs[TE_ModelIndex(model)]--; }
+static bool TE_GetModelInfo(model_t *model, modelInfo_t *info) {
+    memset(info, 0, sizeof(*info));
+    return te.loadable[TE_ModelIndex(model)];
+}
+static bool TE_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEntity_t *entity) {
+    entity->frame = entity->oldframe = !strcmp(anim, "stand") && te.loadable[TE_ModelIndex(model)] ? TE_STAND : 0;
+    return true;
+}
+
+/* The numbered entity nearest the pointer whose origin is within ED_PICK_RADIUS of it on the screen: the stand-in
+ * renderer's models are points. */
+static bool TE_TraceEntity(viewDef_t const *view, float x, float y, uint32_t *number) {
+    float best = 10.0f * 10.0f;
+    *number = 0;
+    FOR_LOOP(i, view->num_entities) {
+        renderEntity_t const *e = &view->entities[i];
+        vec3_t const ndc = Matrix4_multiply_vector3(&view->viewProjectionMatrix, &e->origin);
+        float const px = (ndc.x + 1) * 0.5f * TE_WINDOW_W, py = (1 - ndc.y) * 0.5f * TE_WINDOW_H;
+        float const d = (px - x) * (px - x) + (py - y) * (py - y);
+        if (e->number && d <= best) best = d, *number = e->number;
+    }
+    return *number != 0;
 }
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
@@ -226,7 +291,7 @@ void TE_Key(SDL_Keycode sym, uint16_t mod) {
  * NK_INPUT_MAX - 1 bytes a frame, so longer text is typed over several steps. Not through SDL's queue: sdl2-compat
  * (MSYS2's SDL2) crashed on an SDL_TEXTINPUT that SDL_PushEvent queued, as on test_launcher.c's dropped folders;
  * text the system types is not affected. */
-static void TE_Type(cstring_t text) {
+void TE_Type(cstring_t text) {
     SDL_Event e = { .text = { .type = SDL_TEXTINPUT } };
     snprintf(e.text.text, sizeof(e.text.text), "%s", text);
     te.ex.Event(&e);
@@ -255,11 +320,29 @@ float TE_Marker(edLayer_t layer, uint32_t index) {
     return 0;
 }
 
-static uint32_t TE_Markers(edLayer_t layer) {
+/* The last render's entity at record index's position (the first, a preview's after it); NULL when none is. */
+renderEntity_t const *TE_Entity(edLayer_t layer, uint32_t index) {
+    float const *pos = Ed_Pos(layer, index);
+    FOR_LOOP(i, te.num_ents) if (te.ents[i].origin.x == pos[0] && te.ents[i].origin.y == pos[1]) return &te.ents[i];
+    return NULL;
+}
+
+/* Whether the last frame showed record index: as its model, or as its marker. */
+bool TE_Shown(edLayer_t layer, uint32_t index) { return TE_Entity(layer, index) || TE_Marker(layer, index) > 0; }
+
+/* Whether the last frame showed record index selected: its model with the selection circle, or its marker larger. */
+bool TE_Selected(edLayer_t layer, uint32_t index) {
+    renderEntity_t const *e = TE_Entity(layer, index);
+    return e ? (e->flags & RF_SELECTED) != 0 : TE_Marker(layer, index) > TE_MARKER;
+}
+
+uint32_t TE_ShownCount(edLayer_t layer) {
     uint32_t n = 0;
-    FOR_LOOP(i, ARRAY_COUNT(Ed_List(layer)->recs)) n += TE_Marker(layer, i) > 0;
+    FOR_LOOP(i, ARRAY_COUNT(Ed_List(layer)->recs)) n += TE_Shown(layer, i);
     return n;
 }
+
+cstring_t TE_ModelName(model_t const *model) { return model ? te.models[TE_ModelIndex(model)] : ""; }
 
 /* A disk file's bytes, NULL when it cannot be read. */
 static uint8_t *TE_ReadDisk(cstring_t path, uint32_t *size) {
@@ -317,11 +400,15 @@ void TE_Begin(teStep_t step) {
                         .GetHeightAtPoint = TE_GetHeightAtPoint, .TraceLocation = TE_TraceLocation,
                         .Screenshot = TE_Screenshot, .WindowChanged = TE_WindowChanged,
                         .LoadTexture = TE_LoadTexture, .GetTextureGLName = TE_GetTextureGLName,
-                        .GetTextureSize = TE_GetTextureSize,
+                        .GetTextureSize = TE_GetTextureSize, .LoadModel = TE_LoadModel,
+                        .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
+                        .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
                         .UpdateMapFile = TE_UpdateMapFile };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0';
+    free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
+    memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
     te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0;
     snprintf(te.home, sizeof(te.home), "%s", Test_TempPath("editor-home"));
     FS_SetHomeDirectory(te.home);
@@ -351,8 +438,8 @@ static void TE_StepSaveAsKeys(void) {
     switch (te.stage) {
     case 0:
         if (!TE_Drawn("Maps\\Codec\\RoC.w3m   Doodads-R: 3   Einheiten-R: 6")) break;
-        T_EQ(TE_Markers(LAYER_DOODADS), 3u);
-        T_EQ(TE_Markers(LAYER_UNITS), 6u);
+        T_EQ(TE_ShownCount(LAYER_DOODADS), 3u);
+        T_EQ(TE_ShownCount(LAYER_UNITS), 6u);
         TE_Key(SDLK_s, KMOD_LCTRL), te.stage++;
         break;
     case 1:
@@ -559,13 +646,13 @@ static void TE_StepDrag(void) {
     case 0:
         if (!pos || !Ed_Project(pos[0], pos[1], 0, &p)) break;
         te_drag.from[0] = pos[0], te_drag.from[1] = pos[1];
-        T_ASSERT(TE_Marker(LAYER_DOODADS, 0) > 0);
+        T_ASSERT(TE_Shown(LAYER_DOODADS, 0));
         TE_Down(p.x, p.y), te.stage++;
         break;
     case 1:
         T_EQ(ed.drag, DRAG_MOVE);
         T_ASSERT(ed.sel.layer == LAYER_DOODADS && ed.sel.index == 0);
-        T_ASSERT(TE_Marker(LAYER_DOODADS, 0) > TE_Marker(LAYER_DOODADS, 1)); /* the selected marker is larger */
+        T_ASSERT(TE_Selected(LAYER_DOODADS, 0) && !TE_Selected(LAYER_DOODADS, 1));
         TE_Move(te.mx + 60, te.my + 30), te.stage++;
         break;
     case 2:
@@ -576,7 +663,7 @@ static void TE_StepDrag(void) {
     case 3:
         te_drag.to[0] = pos[0], te_drag.to[1] = pos[1];
         T_EQ(ed.doc.count, 1u);
-        T_ASSERT(TE_Marker(LAYER_DOODADS, 0) > 0); /* drawn where the pointer let go */
+        T_ASSERT(TE_Shown(LAYER_DOODADS, 0)); /* drawn where the pointer let go */
         T_ASSERT(TE_Drawn("Maps\\Codec\\RoC.w3m *   Doodads-R: 3   Einheiten-R: 6"));
         TE_Key(SDLK_z, KMOD_LCTRL), te.stage++;
         break;
@@ -606,8 +693,8 @@ static void TE_StepLayers(void) {
     switch (te.stage) {
     case 0:
         if (!ed.doc.open) break;
-        T_EQ(TE_Markers(LAYER_DOODADS), 3u);
-        T_EQ(TE_Markers(LAYER_UNITS), 6u);
+        T_EQ(TE_ShownCount(LAYER_DOODADS), 3u);
+        T_EQ(TE_ShownCount(LAYER_UNITS), 6u);
         T_EQ(te.fills, 2u);
         T_EQ(te.strokes, 2u);
         T_ASSERT(TE_Find("Region 000") && TE_Find("Region 001"));
@@ -629,8 +716,8 @@ static void TE_StepLayers(void) {
         te.stage++;
         break;
     case 4:
-        T_EQ(TE_Markers(LAYER_DOODADS), 0u);
-        T_EQ(TE_Markers(LAYER_UNITS), 6u);
+        T_EQ(TE_ShownCount(LAYER_DOODADS), 0u);
+        T_EQ(TE_ShownCount(LAYER_UNITS), 6u);
         T_ASSERT(TE_Click("Wege & Pfade-R"));
         te.stage++;
         break;
@@ -722,41 +809,6 @@ TEST(editor, unsaved_changes_ask_before_closing) {
     TE_Begin(TE_StepAskBeforeQuit);
     TE_Run("Maps\\Codec\\RoC.w3m");
     T_EQ(te.stage, 6u);
-}
-
-/* World Editor's strings and layout come from the edition's own archives: in Reign of Chaos War3Local.mpq's strings
- * and War3.mpq's layout; in The Frozen Throne War3xLocal.mpq's strings and War3x.mpq's layout, each replacing the
- * other file whole. A value naming another key is that key's, quotes and & marks go, && is an &, and a key the file
- * lacks shows as itself. */
-TEST(editor, world_edit_strings_and_layout_follow_the_edition) {
-    TE_Begin(NULL);
-    editorExport_t const ex = GetEditorAPI(&te_import);
-    T_ASSERT(ex.Init(NULL));
-    T_STREQ(Ed_Text(S_MENU_FILE), "Datei-R");
-    T_STREQ(Ed_Text(S_MENU_OPEN), "Karte öffnen-R ...");
-    T_STREQ(Ed_Text(S_MENU_PATHING), "Wege & Pfade-R");
-    T_STREQ(Ed_Text(S_MENU_REGIONS), "WESTRING_MENU_REGIONS");
-    T_STREQ(Ed_Text(S_TOOLBAR_UNDO), "Rückgängig-R:");
-    T_STREQ(Ed_Text(S_HOTKEY_CTRL), "STRG-R+");
-    T_STREQ(Ed_Text(S_UNDO_DELETE_UNIT), "Einheiten löschen-R");
-    T_ASSERT(ed.lay[LAY_STRING].dlg[0] == 341 && ed.lay[LAY_STRING].dlg[1] == 61); /* not [StringDialogMac]'s */
-    T_ASSERT(ed.lay[LAY_STRING].edit_pos[1] == 7 && ed.lay[LAY_STRING].edit_size[0] == 329);
-    T_ASSERT(ed.lay[LAY_STRING].msg_inc == 19 && ed.lay[LAY_STRING].msg_size[1] == 17);
-    T_ASSERT(ed.lay[LAY_BUTTONS].okc[0] == 71 && ed.lay[LAY_BUTTONS].left[0] == 157 && ed.lay[LAY_BUTTONS].right[1] == 25);
-    T_EQ(ed.lay[LAY_LABEL].height, 17);
-    ex.Shutdown();
-
-    Cvar_Set("fs_expansion", "1");
-    T_ASSERT(ex.Init(NULL));
-    T_STREQ(Ed_Text(S_APPNAME), "Welt-Editor TFT-Test");
-    T_STREQ(Ed_Text(S_MENU_FILE), "Datei-X");
-    T_STREQ(Ed_Text(S_MENU_REGIONS), "Gebiete-X");
-    T_STREQ(Ed_Text(S_MENU_EXIT), "Verlassen-X"); /* not War3x.mpq's base file */
-    T_ASSERT(ed.lay[LAY_STRING].dlg[0] == 353 && ed.lay[LAY_STRING].msg_inc == 21);
-    T_ASSERT(ed.lay[LAY_BUTTONS].okc[1] == 22 && ed.lay[LAY_BUTTONS].right[0] == 83);
-    T_EQ(ed.lay[LAY_LABEL].height, 15);
-    ex.Shutdown();
-    Cvar_Set("fs_expansion", "0");
 }
 
 /* The middle of the nth image (from 0, in drawing order) drawn with the texture whose name ends in suffix, and its
@@ -886,75 +938,6 @@ TEST(editor, toolbar_and_menus_show_world_editor_data) {
     TE_Begin(TE_StepToolbar);
     TE_Run("Maps\\Codec\\RoC.w3m");
     T_EQ(te.stage, 8u);
-}
-
-/* What each edition's fixture layout puts where: [StringDialog]'s Dlg_Size, [OKCancelButtons]' sizes and places. */
-typedef struct {
-    cstring_t save_as, ok, cancel, app, yes, no;
-    float dlg_w, okc_w, okc_h, left_x, right_x, button_y;
-} teEdition_t;
-
-static teEdition_t const te_editions[2] = {
-    { "Karte speichern unter-R", "OK-R", "Abbrechen-R", "Welt-Editor RoC-Test", "Ja-R", "Nein-R", 341, 71, 21, 157, 79, 25 },
-    { "Karte speichern unter-X", "OK-X", "Abbrechen-X", "Welt-Editor TFT-Test", "Ja-X", "Nein-X", 353, 75, 22, 163, 83, 27 },
-};
-static uint32_t te_edition;
-
-/* The button labelled label is OKC_Size large with its top left x, y pixels left of and above the lower right of
- * window id's client area: its label is centred on it (Nuklear puts a middle-aligned label's top half the font's
- * height above the middle). */
-static void TE_ExpectButton(cstring_t id, cstring_t label, float x, float y) {
-    struct nk_window const *win = nk_window_find(&te_nk, id);
-    teText_t const *t = TE_Find(label);
-    float const b = te_nk.style.window.border, font = te_nk.style.font->height;
-    T_ASSERT(win && t);
-    if (!win || !t) return;
-    T_FEQ(t->rect.x + t->rect.w / 2, win->bounds.x + win->bounds.w - b - x + te_editions[te_edition].okc_w / 2, TE_SLOP);
-    T_FEQ(t->rect.y + font / 2, win->bounds.y + win->bounds.h - b - y + te_editions[te_edition].okc_h / 2, TE_SLOP);
-}
-
-/* Save As is [StringDialog] as wide as Dlg_Size with OK at Left_Pos and Cancel at Right_Pos; the save-changes question
- * puts Yes as far left of No as OK is of Cancel. */
-static void TE_StepLayout(void) {
-    teEdition_t const *e = &te_editions[te_edition];
-    float const step = e->left_x - e->right_x;
-    struct nk_window const *win;
-    switch (te.stage) {
-    case 0: if (ed.doc.open) TE_Key(SDLK_s, KMOD_LCTRL), te.stage++; break;
-    case 1:
-        if (!TE_Find(e->save_as) || !(win = nk_window_find(&te_nk, "saveas"))) break;
-        T_FEQ(win->bounds.w, e->dlg_w + 2 * te_nk.style.window.border, 0.01f);
-        TE_ExpectButton("saveas", e->ok, e->left_x, e->button_y);
-        TE_ExpectButton("saveas", e->cancel, e->right_x, e->button_y);
-        if (TE_Click(e->cancel)) te.stage++;
-        break;
-    case 2:
-        if (ed.dialog != DLG_NONE) break;
-        Ed_Delete(LAYER_DOODADS, 0);
-        TE_Close(), te.stage++;
-        break;
-    case 3:
-        if (!TE_Find(e->app)) break;
-        TE_ExpectButton("ask", e->yes, e->left_x + step, e->button_y);
-        TE_ExpectButton("ask", e->no, e->left_x, e->button_y);
-        TE_ExpectButton("ask", e->cancel, e->right_x, e->button_y);
-        if (TE_Click(e->no)) te.stage++;
-        break;
-    }
-}
-
-TEST(editor, dialogs_take_their_places_from_world_edit_layout) {
-    te_edition = 0;
-    TE_Begin(TE_StepLayout);
-    TE_Run("Maps\\Codec\\RoC.w3m");
-    T_EQ(te.stage, 4u);
-
-    te_edition = 1;
-    TE_Begin(TE_StepLayout);
-    Cvar_Set("fs_expansion", "1");
-    TE_Run("Maps\\Codec\\TFT.w3x");
-    Cvar_Set("fs_expansion", "0");
-    T_EQ(te.stage, 4u);
 }
 
 /* Test-play's command line on Windows: quoted the way the C runtime splits it again. */

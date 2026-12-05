@@ -6,10 +6,46 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Custom maps' buildings keep their footprint, and "no model" means no model.** Buildings whose pathing texture a
+  map names `.blp` (Footman War, TreeTag) block the ground again, read from the `.tga` the game ships, as in
+  Warcraft III. Dummy units and effects a map gives no model (`none`, `_`, `.mdl`) show nothing without a warning in
+  the log, and a script's invisible effect stays until the map destroys it.
+- **Computer players can be Easy, Normal or Insane, and every player can take a handicap.** Custom Game's and the LAN
+  lobby's name menu offers Computer (Easy), (Normal) and (Insane), and the handicap menu 100% down to 50%, as in
+  1.29.2. The computer then plays at that level, and a handicapped player's units have that share of their hit
+  points. LAN games need this version on every machine.
+- **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
+  files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
+  hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
+- **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
+  fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
+- **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
+  rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
+  Saves from earlier versions don't load.
+- **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
+  the game now shows the Blight and no longer drops the unit updates that arrived along with it.
+- **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
+  Editor's Unit palette with the map's players and the two neutrals, the races, Melee or Campaign, and the items by
+  level and class, all from your Warcraft III files. A click on the map places the chosen one for the chosen player
+  as World Editor 1.29.2 would, buildings on their grid, one start location per player; Ctrl+Z takes it back.
+- **Single Player has its profiles.** As in 1.29.2, Single Player first asks for a profile name when none is chosen;
+  profiles can be created, selected and deleted, the chosen name shows at the top right, and clicking it opens the
+  profile list again. Campaign progress and saved games are not kept per profile yet.
+- **Only Blizzard's own maps carry the Blizzard seal.** The seal next to a map's name now checks the map's signature
+  against Blizzard's key, as Warcraft III 1.29.2 does, so a changed, renamed or forged copy of a Blizzard map shows
+  no seal.
+- **The main menu shows the game's version.** Like Warcraft III 1.29.2, which prints its build number in the
+  bottom-right corner of the main menu, Open Work Work now prints its own version there, in the same white lettering.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
   Saves from earlier versions don't load.
+- **Scripts that remember the local player show each player their own messages.** Vampirism Fire's tips, vote
+  messages and timed notices, and DotA's per-player colours, now reach the right player, and a local-player check
+  with an `else` sends everyone else down the other branch. Saves from earlier versions don't load.
+- **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
+  next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
+  map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.
 - **Custom Game's player slots look and start as in 1.29.2.** The slot row has retail's columns and widths, with
   the handicap showing 100%. Your own slot shows your profile name as a plain field, and the map's other player
   slots start as Computer (Normal) instead of Open. Races start at Random unless the map fixes them, and the labels
@@ -95,6 +131,15 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
   neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
   A map you only open and save keeps its old preview exactly.
+- **The map editor shows trees, doodads and units as their models.** The markers are gone: every placed tree,
+  rock, building and unit stands on the map as it does in the game, with its variation, facing, size and team
+  colour, and start locations look as they do in World Editor. You still click a model to select it and drag it to
+  move it. The doodad you're about to place shows under the pointer, and shadows change on screen as you edit.
+- **The map editor edits a map's properties.** The new Scenario menu opens World Editor's Map Properties dialog on
+  its description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author,
+  texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK
+  makes it one change that Undo takes back. The texts go into the map's string file as World Editor keeps them, so
+  a saved map shows them in the game.
 
 ## 0.2.0 (2026-12-02)
 

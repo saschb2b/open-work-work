@@ -21,13 +21,40 @@ Each map gets its own writable home and port, runs with `-com_fast_forward` unti
 reduced to counted error lines in `build/custom-map-sweep/`. A clean run proves the map's script and data load and
 run for that many server frames, not that the map plays as on retail.
 
+The audit runs `+dedicated 1`, so it never loads a model or texture: `R_LoadModel`/`R_LoadTexture` lines only show in
+a client run. For those, run each map with a hidden window and read its log:
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set skip_cutscene 1 \
+  +set cl_camera_edge_scroll 0 +map 'Maps/Download/compat/<map>.w3x' +com_frame_limit 900 2>&1 | grep 'not found'
+```
+
+Each missing model or texture is reported once per run. After the asset-sentinel fix the ones left are real files
+that are not there: `Doodads\Terrain\LOSBlocker\IntentionallyLeftBlank.mdx` (retail's own `unitUI.slk` names it and
+no archive holds it), `UI\Widgets\*` template art (see [loading-and-assets.md](loading-and-assets.md#asset-names-are-data)),
+and map-specific names such as `DruidHut.mdx`, `white.blp` or `origin.mdx`.
+
 Read the counted lines from the top:
 
 - `JASS runtime error: unimplemented native: X`: register `X` in `api/api_module.c`.
-- `... registry is full` / `cell out of range`: a fixed-size game registry is too small for the map (see the open gaps below).
+- `... registry is full`: a fixed-size game registry is too small for the map (see the open gaps below).
+- `MultiboardGetItem: cell out of range`: the script asked for a cell outside the size it gave the board; boards
+  have no size limit of their own ([multiboards](multiboard-and-texttag.md#size-and-storage)).
 - A crash (`rc=3221225477` on Windows, signal 11 on Linux): run the map alone under `gdb`, then reproduce the
   construct in `games/warcraft-3/game/tests/t_custom_maps.c` before fixing anything.
 - `unknown keyword 'X' at line N`: the script parser stopped; the map runs no triggers at all.
+
+The audit runs `+dedicated 1`, which never decodes a sound, so it cannot show audio failures. Those need a
+hidden-window client run, where `CL_RegisterSounds` loads every sound configstring at map start (`-tft` for `.w3x`,
+nothing for `.w3m`):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set skip_cutscene 1 +map 'Maps/Download/compat/Castle Fight v1.12.w3x' +com_frame_limit 600 2>&1 | grep '^\[sound\]'
+```
+
+To see what a map's audio file really is, `mpqtool -mpq <map> cat <file> | head -c 64 | xxd` shows its header:
+`RIFF....WAVEfmt ` with the fmt tag at byte 20, `ID3`, or an MPEG frame sync `ff fb`/`ff f3`.
 
 ## Maps in the 2026-12 sweep
 
@@ -44,40 +71,64 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`) that recreates
-the construct without the map.
+Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), or in the suite
+the test name gives, that recreates the construct without the map.
 
 | Symptom (map) | Cause | Fix | Test |
 | --- | --- | --- | --- |
 | Script stops parsing, no triggers run (Legion TD Mega 3.44) | A UTF-8 byte order mark pasted into the middle of `war3map.j`, before a `function` keyword. Retail reads it as space. | `skip_space` in `jass/jlex.c` skips BOMs anywhere; the parser error now names the token and line. | `byte_order_mark_between_functions_reads_as_space` |
-| Crash after 8 s (Vampirism Fire 5.09) | `local player p = GetLocalPlayer()` yields `null` here (see gaps), and `DisplayTextToPlayer(p, ...)` dereferenced it. Retail natives ignore null handles. | Null guards in the trigger, camera-setup, cine-filter, sound and text-to-player natives. | `natives_ignore_null_handles` |
+| Crash after 8 s (Vampirism Fire 5.09) | `local player p = GetLocalPlayer()` yielded `null`, and `DisplayTextToPlayer(p, ...)` dereferenced it. Retail natives ignore null handles. | Null guards in the trigger, camera-setup, cine-filter, sound and text-to-player natives. | `natives_ignore_null_handles` |
+| Tips, vote and timer messages reach nobody (Vampirism Fire 5.09); stored local-player id is null (DotA 6.61c, 6.78c); a local-player `if` never takes its `elseif`/`else` (DotA, Legion TD, Island Defense, Troll and Elves, Castle Fight) | `GetLocalPlayer()` was expanded per player only inside an `if` condition or a `call` statement, so a stored value was `null` and the chain stopped at its first condition. | Per-player values: `GetLocalPlayer()` in the shared context holds one lane per player, natives given one run per player, and an `if` on one runs its chain per player ([jass-local-player.md](jass-local-player.md)). JASS snapshot version 12. | `stored_local_player_values_differ_per_player`, `local_player_if_takes_its_elseif_and_else`, `nested_local_player_if_keeps_the_players_context`, `per_player_values_survive_a_save_across_a_wait` |
 | `unimplemented native: IsUnitIdType` (Element TD 3.0, Burbenog TD) | Not registered. | Reads the unit type's data: hero from the rawcode's capital letter, structure from `isbldg`, flying/ground from `movetp`, and the classification words (`Mechanical`, `Undead`, `Peon`, `TownHall`, `Ancient`, ...) from the `type` list. `IsHeroUnitId` uses the same hero rule. | `is_unit_id_type_reads_the_unit_type_data` |
 | `unimplemented native: MultiboardGetTitleText` 106x (Bleach vs One Piece), `MultiboardClear` (Troll and Elves) | Not registered. | Title read-back, and Clear sets the row and column counts to 0. | `multiboard_title_reads_back_and_clear_empties_the_board` |
 | `UnitSetConstructionProgress` not registered (Legion TD Mega 3.44, after its BOM was fixed) | Not registered. | `G_SetConstructionProgress` sets the site's progress as a share of its build time and completes it at 100%. | `construction_progress_follows_the_script` |
 | `unimplemented native: TriggerSyncStart` (Troll and Elves) | Not registered. | No-ops: one authoritative script has nothing to wait for. | `trigger_sync_calls_return_at_once` |
 | `RegionAddRect rejected rectangle: MAX_REGION_SIZE (16) reached` 79x (DotA 6.61c and 6.78c) | Regions held at most 16 rectangles; DotA builds its regions from dozens. | Regions keep a growing list of areas; `RegionClearRect`/`RegionClearCell` append a clearing area, and the last area that covers a point decides. Cells snap to the 32-unit grid. Save version 161. | `regions_take_any_number_of_rectangles_clears_and_cells`, `wc3_save.region_areas_round_trip` |
+| `M_LoadPathTex: not found: PathTextures\4x4SimpleSolid.blp` 32x (Footman War), 4x (TreeTag); those buildings had no footprint | The maps author the pathing texture (`upat`) as `.blp`; War3.mpq and War3x.mpq hold only the `.tga`, which retail reads: its own `UI/WorldEditData.txt` names `PathTextures\16x16Simple.blp` and `12x12Simple.blp` the same way. | `W3_PathTextureTga` (`games/warcraft-3/common/asset_names.h`): a missing `.blp` pathing texture is read from its `.tga`, by the game (`M_LoadPathTex`) and by the map previews' pathing (`W3_PathFoot`). | `pathing_texture_named_blp_reads_the_tga_and_none_reads_nothing` |
+| `M_LoadPathTex: not found: none` 21x (Island Defense), 2x (BattleShips); `R_LoadModel: not found: none.mdx`, `.mdx`, `" .mdx"`, `_.mdx` once per map (Island Defense, Green Circle TD, DotA 6.61c, Hero Line Wars, Custom Hero Survival, Legion TD, Burbenog TD) | Retail's own "no asset" spellings: an empty cell, `_`, `-` and `none` (`Doodads.slk` pathTex, `DestructableData.slk` shadow). Maps reuse them with an extension or a space for dummy units' models (`.mdl`, `" .mdl"`, `none.mdl`) and missile art (`_.mdl`). Five places in the code kept their own partial list. | One rule, `W3_AssetPath`: the name before its extension, spaces trimmed, names nothing; a directory makes it a path. The game skips such pathing textures, shadows, art and replaceable textures where it reads them. Units keep their model slot, so a dummy unit stays a unit; the WC3 renderer (`R_GameNamesNoAsset`) loads that model as a silent, cached empty model. A real missing file still logs once. | `no_asset_spellings_name_nothing`, `renderer_model.no_asset_model_names_load_as_cached_empty_models` |
+| `AddSpecialEffect("", x, y)` gave a null effect (DotA 6.78c's bird effect for non-allies); `AddSpecialEffect(".mdl", ...)` was freed a frame later (Castle Fight), so the map's `DestroyEffect` six seconds later missed | Retail returns a live effect that shows nothing; maps rely on it to keep one handle per player. | A persistent effect that names no asset lives, without a model, until `DestroyEffect`; a one-shot one is not created. | `special_effect_without_a_model_lives_until_destroyed` |
+| Imported sounds silent: `alarm4.wav: not PCM format` (Castle Fight 1.12) and `Intheend.mp3: not PCM format` (Run Kitty Run 3), each followed by a misleading `unsupported WAV channels=0`; `S_FindSfx: out of sfx slots` 157x (Bleach vs One Piece) and 462x (Legion TD Mega) | Both files are RIFF/WAVE with fmt tag 0x55: MPEG Layer III frames, as Windows' ACM encoder writes them. The loader read only PCM, and picked MP3 by the `.mp3` extension, so MP3 frames named `.wav` failed too. The "channel count" was the PCM parser giving up with 0; no map in the sweep has a WAV with more than two channels. The client's sound table also stopped at Quake 2's 512 paths, and these maps register about 670 and 970. | `sound/s_sound.c` picks the codec from the content: RIFF/WAVE (PCM 8/16/24/32-bit, float, extensible, IMA ADPCM, MP3 frames; any channel count, averaged) or else minimp3, which finds the frame sync. The RIFF walk is bounded by the file; other formats log once with file, tag, channels and bits. The sound table grows. See [sound](https://github.com/saschb2b/open-work-work/blob/dev/architecture/sound.md). | `make test-sound`: `codec_follows_content_not_extension`, `wav_downmixes_any_channel_count`, `wav_reads_wide_float_and_extensible_pcm`, `ima_adpcm_wav_decodes_blocks`, `truncated_and_unsupported_wavs_are_bounded`, `sfx_table_grows_with_registered_paths` |
+| `CreateLeaderboard: leaderboard registry is full` 122x in 3000 frames (Sheep Tag AI Kilroy 2.0) | The map rebuilds its board with `CreateLeaderboardBJ` on every rescue and destroys none; the registry was a fixed array of 32 in `level_locals_t`. | Boards are heap blocks in a growing list (`level.leaderboards`, `G_EnsureLeaderboards`), so a handle never moves; `DestroyLeaderboard` frees the slot for the next board. Each player is shown the board last set for it, as `CreateLeaderboardBJ` (`PlayerSetLeaderboard`, then `LeaderboardDisplay`) does on retail. Save version 162. | `leaderboards_have_no_count_limit`, `wc3_save.leaderboard_registry_round_trips_any_number_of_boards`, `wc3_save.leaderboard_assignment_to_a_missing_board_is_rejected` |
+| `CL_ParseFrame: invalid terrain-mask RLE 1920x1024` 10x in 900 client frames, no Blight shown (Gaias Retaliation 1.1e) | The map is 480x256 tiles (`war3map.w3e` has 481x257 corners), so its 32-unit Blight grid is 1920x1024 cells. The payloads were valid; the client capped grids at 1024x1024 cells and refused the header. Only a client run shows it: the audit runs `+dedicated 1`. | `TERRAIN_MASK_MAX_CELLS` is 2048x2048, which holds a 480x480-tile map, and `G_BlightInit` refuses a larger grid with the same limit. No other sweep map is over 1024x1024 (Troll and Elves is exactly 256x256 tiles). | `blight_grid_of_a_480_tile_map_reaches_the_client`, `net.terrain_mask_takes_grids_of_480_tile_maps` |
+| `R_LoadTexture: not found: ...\war3mapMap.blp` and the placeholder as the game's minimap (Uther Party) | The map ships a zero-byte `war3mapMap.blp` (its lobby picture is `war3mapPreview.tga`). The game's minimap and the menu preview took any member that opened. Separately, the map browser showed a preview the W3I hides; only Custom Game and LAN checked the flag. | `wc3_map_picture` (`common/minimap_render.h`) takes the first picture with any bytes, logging an empty one, for the map-info screens, the loading screen's melee preview and the game's minimap; `UI_FindMapPreviewTexture` applies the W3I hide flag for every screen. See [map pictures](loading-and-assets.md#map-imported-loading-screens-and-map-pictures). | `menu_fdf.map_preview_skips_empty_pictures_and_honours_the_hide_flag`, `renderer_terrain.map_minimap_skips_an_empty_war3mapmap` |
+
+Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
+`not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
+the map, but the textures the models name are in neither the map (every hash entry of its table is accounted for)
+nor the game's archives, so retail cannot load them either. The lookup order itself matches retail; see
+[map-imported loading screens](loading-and-assets.md#map-imported-loading-screens-and-map-pictures).
+| `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 
 ## Open gaps
 
 Seen in the sweep and not yet fixed. Each line names the map that shows it.
 
-- **`GetLocalPlayer()` outside an `if` condition or a call.** The lexer expands `GetLocalPlayer` per player only
-  inside those two places; `local player p = GetLocalPlayer()` and `set g = GetLocalPlayer()` give `null`
-  (Vampirism Fire). Natives now ignore the null, so the map runs, but the local-player branch does nothing.
-- **Leaderboard registry (32).** Sheep Tag recreates its leaderboard with `CreateLeaderboardBJ` on every rescue and
-  never destroys the old one. Retail keeps them all (one is shown per player); here creation fails after 32. The
-  registry is a fixed, index-saved array in `level_locals_t`, so growing it changes the save layout.
-- **Multiboard size (24 rows x 12 columns).** DotA 6.78c asks for `1+(K2O+K3O)*2` columns and Warlock for 31, so
-  `MultiboardGetItem` reports `cell out of range` for the cells beyond. Cells are inline in `gmultiboard_s`; lifting
-  the cap needs per-board cell storage in the game, the save format and `UI_WriteMultiboard`, and a check of the HUD
-  layer payload budget.
+- **Per-player text on shared objects.** DotA 6.61c and 6.78c title their multiboard with each player's own
+  kills and deaths (`MultiboardSetTitleText(mb, s)` with `s` built from `GetPlayerId(GetLocalPlayer())`). Retail
+  keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
+  got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
+  storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
 - **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
   6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
   Retaliation overflow the 4096-entry event queue.
-- **Asset sentinels.** Maps use `none`, `_` or an empty string for "no model" and `PathTextures\*.blp` where the
-  stock files are `.tga`; both log `not found`.
-- **Audio.** MP3 files imported with a `.wav` name and WAV files with unusual channel counts fail to read (Bleach vs
-  One Piece).
-- **Gaias Retaliation** reports a terrain-mask RLE parse error.
-- **Loading screens.** `LoadingScreen*.tga` (Pyramid Escape) and the map's `war3mapMap.blp` preview (Uther Party) log
-  `not found`; the lookup path for map-imported loading screens has not been checked against retail.
+- **Audio files no archive holds.** After the codec fix, a 600-frame client run of all 37 maps logs only `failed to
+  read audio file`, 171 lines, for paths no archive holds. Most are files the map names but does not contain, so
+  retail cannot play them either: 154 `OnePiece\...`, `Bleach\...` and `Special\...` MP3s in Bleach vs One Piece,
+  `war3mapImported\cheer.wav` and `applau11.wav` (JDay), `war3mapImported\Chicken Rr2.wav` (Island Defense) and
+  `Buildings\Orc\PigFarm\PigFarmWhat1.wav` (JDay; no MPQ has it). Two have causes of their own:
+  - `Sound\Interface\Warning.wav` on every `.w3m` (ROC) map: ROC's `UISounds.slk` row `Warning` names that file, but
+    only War3x.mpq holds it. Whether retail ROC finds it some other way has not been checked.
+  - `Sound\Units\Combat\`, an empty file name (Footmen Frenzy, Kodo Tag, Pyramid Escape, Run Kitty Run, Sheep Tag,
+    Vampirism Fire, X Hero Siege, JDay): retail `UnitCombatSounds.slk` ends the `Metal*Heavy*` rows' `FileNames`
+    with a comma, and `G_SoundRowVariantCount` in `games/warcraft-3/game/g_sound.c` counts the empty fourth
+    variant, so one hit in four asks for the directory.
+- **Other fixed script registries (not hit in the sweep).** `level_locals_t` still holds these as fixed arrays
+  saved by index, the shape the leaderboards had: timer dialogs (`MAX_TIMERDIALOGS` 64), multiboards
+  (`MAX_MULTIBOARDS` 16, the board count, apart from the cell size above) and their item views (`MAX_MULTIBOARD_ITEMS`
+  256), hashtables (`MAX_HASHTABLES` 256), dialogs and buttons (512 and 2048), quests (256, 16 items each) and text
+  tags (100). A map that creates one of these per event without destroying it will hit the cap; check retail's own
+  limit (1.29.2 also caps hashtables and text tags) before growing one, and follow `G_EnsureLeaderboards`.
+- **Text MDL models.** Troll and Elves' `w3i` loading model `war3mapImported\wallpaper-052512x512512x512.blp.mdl` is
+  in the map as text MDL (War3 Model Editor 1.08 export); the renderer reads only binary MDLX, retries the name as
+  `.mdx`, and draws an empty model, so the loading screen has no picture. Needs a text-MDL reader feeding the MDX
+  loader, and a check whether 1.29.2 reads text MDL at run time.

@@ -1442,6 +1442,7 @@ void CL_Init(void) {
         .FS_ReadFile = CL_UI_ReadFile,
         .FS_FreeFile = FS_FreeFile,
         .FS_IsArchiveMounted = FS_IsArchiveMounted,
+        .FS_FileTime = FS_LooseFileTime,
         .FS_GetFileList = CL_UI_GetFileList,
         .FS_RegisterArchiveMapSource = FS_RegisterArchiveMapSource,
         .FS_WriteFile = CL_UI_WriteFile,
@@ -1481,6 +1482,7 @@ void CL_Init(void) {
         .Online_Leave = CL_OnlineLeave,
         .GetRenderer = CL_UIGetRenderer,
         .Printf = CON_printf,
+        .version = BZ_VERSION,
         .PlaySound = S_PlaySound,
         .PlaySoundByName = S_PlaySoundByName,
         .PlayMusic = CL_MusicPlayMenu,
@@ -2128,7 +2130,10 @@ TEST(client_sound, playback_receipts_are_reliable_ordered_and_wait_for_buffer_sp
     soundPolicy_t policy = { .user = 24, .request = 731, .max_channel = 3, .max_total = 24, .max_duplicates = 4 };
     T_NOT_NULL(saved); if (!saved) return;
     *saved = s; memset(&s, 0, sizeof(s)); S_ClearSoundEvents();
-    s.initialized = true; s.num_sfx = 1;
+    s.initialized = true; s.known_sfx = calloc(1, sizeof(*s.known_sfx)); /* S_FindSfx may grow it: heap only */
+    T_NOT_NULL(s.known_sfx);
+    if (!s.known_sfx) { s = *saved; free(saved); return; }
+    ARRAY_COUNT(s.known_sfx) = s.known_sfx_capacity = 1;
     strcpy(s.known_sfx[0].path, "receipt-test.wav"); s.known_sfx[0].cache = &sample;
     SZ_Init(&cls.netchan.message, bytes, 1); cls.state = ca_active;
     T_ASSERT(S_PlaySoundPolicy("receipt-test.wav", NULL, false, 0, 1, 0, 0, &policy));
@@ -2144,6 +2149,6 @@ TEST(client_sound, playback_receipts_are_reliable_ordered_and_wait_for_buffer_sp
         T_STREQ(actual, expected);
     }
     T_EQ(cls.netchan.message.readcount, cls.netchan.message.cursize);
-    S_ClearSoundEvents(); s = *saved; free(saved); cls.netchan.message = old_message; cls.state = old_state;
+    S_ClearSoundEvents(); free(s.known_sfx); s = *saved; free(saved); cls.netchan.message = old_message; cls.state = old_state;
 }
 #endif

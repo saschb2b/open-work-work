@@ -314,18 +314,23 @@ narrower-looking buttons are the transparent margins of `GlueScreen-Button1-Bord
 
 | Part | Source |
 |---|---|
-| Name rows | `GlobalStrings.fdf` `OPEN`, `PLAYER`, `COMPUTER_NORMAL`, `CLOSED`; the row index is `gameSetupSlotType_t` |
+| Name rows | `GlobalStrings.fdf` `OPEN`, `CLOSED`, `COMPUTER_NEWBIE`, `COMPUTER_NORMAL`, `COMPUTER_INSANE` in retail's order; the row indexes `slot_rows` (type and AI level) |
 | Race rows and title | the FDF's own `RacePopupMenuMenu` rows (`RANDOM` ... `NIGHT_ELF`), in `playerRace_t` order |
 | Team title | `TEAM_FORMAT` (`Team %d`) |
-| Handicap title | the FDF's first `HandicapPopupMenuMenu` row (`PERCENT_100`); the rows are cleared because `lobbySlot_t` has no handicap |
+| Handicap rows and title | the FDF's own `HandicapPopupMenuMenu` rows (`PERCENT_100` ... `PERCENT_50`); the percentage is read from the row's text and sent as `lobbySlot_t.handicap` |
 | Local player's name | the `name` cvar (the profile name the Single Player profile screen sets) |
 
 Defaults from the map's W3I: the first User slot is the local player's (`setup.local_slot`), drawn as retail draws it,
 with `NameMenu` disabled (its `ControlDisabledBackdrop`) and its arrow hidden. The other User slots stay Open in a LAN
 lobby and become Computer (Normal) in the single-player Custom Game. A lobby echo replaces `local_slot` with
 `lobbyState_t.local_slot`. Races start at Random and the race popup is free unless the W3I sets Fixed Player Settings
-(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled. Computer (Easy) and (Insane)
-are not offered because the lobby has no AI difficulty (`MeleeDifficulty()` answers Normal).
+(`0x0020`). Then the W3I race holds and the race, team and colour controls are disabled; the handicap stays free.
+Picking a name row renames the slot after it, so the started game names the computer "Computer (Insane)" as the row
+reads. Every slot starts at 100% and Normal. The host's choices go out with `lobby_slot` (difficulty and handicap
+before the name; [network](../../../architecture/network.md)) and reach the game's `GetAIDifficulty`,
+`MeleeDifficulty` and unit hit points ([player AI](../player-ai.md), [player handicap](../game-difficulty.md#player-handicap)).
+Retail's popup also lacks a "Player" row, which this screen used to offer. No retail capture of the opened popups
+exists; the row order Open, Closed, Easy, Normal, Insane is retail's from memory of 1.29.2, not a capture.
 
 Two `stb_fdf.h` bugs had kept these FDF rows off screen, which is why the screen used to add English rows of its own:
 `MenuItem` read its key and value from `parse_segment2`'s one static buffer, so every row was named after its
@@ -336,7 +341,9 @@ their count. `menu_fdf.menu_item_rows_keep_their_labels_through_clone_and_inheri
 PlayerSlot.fdf (its race and team widths are deliberately non-retail, 0.09), the fixture GlobalStrings texts, the
 local and Computer slots, and the races of `Maps\Transport.w3m` and `Maps\FixedSettings.w3m` (`wc3fixturegen.py
 fixed`: Fixed Player Settings, Orc and Night Elf). `menu_fdf.lan_lobby_slots_keep_open_and_mark_the_local_slot`
-covers the LAN host and a guest's echo.
+covers the LAN host and a guest's echo. `menu_fdf.custom_game_slot_difficulty_and_handicap` clicks Computer (Insane)
+and 70% in both editions and checks Start's `lobby_slot` line; `menu_fdf.lan_lobby_echo_shows_ai_difficulty_and_handicap`
+checks a guest's titles.
 
 ## Single Player Flow
 
@@ -409,8 +416,51 @@ the template-state tests still cover camera icons in that configuration.
 The menu's Easy/Normal/Hard selection writes `wc3_campaign_difficulty` (`0`, `1`, or `2`). For stock ROC/TFT campaign
 map paths, `G_SpawnEntities` uses that value as the initial `GetGameDifficulty()` state before `war3map.j`
 initialization; non-campaign maps retain the existing Normal default. Map script calls to `SetGameDifficulty` may
-still change it later. The Single Player profile caption uses the engine `name` cvar, which is also the local human
-name used by Game Setup. A full Warcraft profile database is not implemented.
+still change it later.
+
+### Single Player profiles
+
+`SinglePlayerMenu.fdf` holds the profile frame (`ProfilePanel`: `NewProfileEditBox`, `AddProfileButton`,
+`ProfileListContainer`, `DeleteProfileButton`, `SelectProfileButton`) beside `MainPanel`. As in 1.29.2:
+
+- With no profile chosen, Single Player opens on the profile frame alone; the right side shows only the Cancel panel.
+- After Create or Select, the main buttons come back and `ProfileButton` (top right) shows the chosen name; clicking
+  it opens the profile frame again beside the main panel.
+- Create is enabled while the edit box holds a name not in the list (case-insensitive); an empty name shows the
+  `PROFILE_NEEDS_A_NAME` dialog. Delete asks with `DELETE_PROFILE_MESSAGE` (the name spliced in at `%s`) through the
+  same `DialogWar3` frame as the saved-game delete dialog; `DialogWar3.fdf` has one dialog frame, so each screen
+  shares one.
+
+The names live in the user folder's `profiles.txt` (one per line, `#` comments; invalid lines are logged and skipped),
+and the chosen profile is the `name` cvar, which is also the local human name in Game Setup. On entry from another
+screen the file is reread and a `name` that is not in it counts as no profile. The list is a `MapListBox` clone
+anchored to `ProfileListContainer` with `UI_MAP_ITEM_TEXT` rows (no icon). Campaign progress and saves are not yet
+kept per profile (TODO in `single_player.c`).
+
+The left side has no SinglePlayer pose for the profile frame: retail shows it on TopLeftPanel's `RealmSelection`
+pose (node 21, `Plane170`). The right side uses the `MainCancelPanel` family, which moves only the Cancel panel, and
+`SinglePlayer Birth/Death Alternate`, which move only the main panel. `glueDest_t.right` lets the two sides take
+different tabs; `games/warcraft-3/menu/panels.txt` lists them.
+
+Two generic fixes came with the frame, measured against the retail 2560x1440 capture:
+
+- A single-line text frame without a `Height` is `Font.Size` tall only when its text fits the authored width; wrapped
+  text keeps its measured height. `PROFILE_NEW` / `PROFILE_LIST` labels otherwise sat 0.007 low.
+- Edit box text is drawn left-aligned; the FDF text frames carry no `FontJustificationH`, which parses as centre.
+
+`menu_fdf.single_player_profile_panel_creates_chooses_and_deletes_profiles` drives create, choose, reopen and delete
+through the real commands and checks the glue sequences, button states and file;
+`menu_fdf.single_player_profile_list_reads_the_user_file` checks the file reader. To capture the frames with a
+throwaway profile folder (never your own), point the user folder somewhere empty and type through `com_cmdfile`:
+
+```sh
+mkdir -p /tmp/oww-profile && XDG_DATA_HOME=/tmp/oww-profile OWW_UI_TEST=1 build/bin/openwarcraft3 -data 'data/Warcraft III' \
+  -tft +set vid_hidden 1 +set com_cmdfile /tmp/oww-profile/cmd +menu_game +screenshot 1100 +com_frame_limit 1120
+# after the profile frame is up (~9 s), to fill it:
+printf 'click NewProfileEditBox\ntype ref\nclick AddProfileButton\n' > /tmp/oww-profile/cmd
+```
+
+On Windows set `APPDATA` instead of `XDG_DATA_HOME`.
 
 Single Player Custom Game deliberately reuses the existing local map-selection and Game Setup controllers instead
 of duplicating their W3I parsing, map info, slot, race, team, color, and game-speed logic. The source mode only
@@ -540,7 +590,7 @@ The following Warsmash/retail-style lifecycle work is intentionally not approxim
 
 - the campaign `SlidingDoors Birth -> backdrop swap -> SlidingDoors Death` wipe is not wired;
 - campaign ambient sound and campaign-specific cursor switching are not wired;
-- profile creation/deletion/persistence is not implemented;
+- campaign progress and saved games are not yet kept per Single Player profile;
 - map `config()` is not yet run as a distinct pre-lobby configuration phase; doing so correctly requires separating
   authored map configuration from later lobby overrides;
 - map/server loading remains synchronous. The WC3 loading bar now represents coarse client registration phases, but

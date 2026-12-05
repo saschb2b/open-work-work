@@ -299,7 +299,7 @@ static void FillUnitData(entityState_t *ent, uint32_t unit_id, cstring_t anim) {
     cstring_t model_filename = ui->modelFile;
     if (!model_filename)
         return;
-    G_NormalizeModelFilename(model_filename, buffer, sizeof(buffer));
+    W3_ModelFile(model_filename, buffer, sizeof(buffer));
     memset(ent, 0, sizeof(entityState_t));
     ent->class_id = unit_id;
     ent->model = G_RegisterModel(buffer);

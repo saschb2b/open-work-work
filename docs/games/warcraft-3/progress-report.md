@@ -23,8 +23,6 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 ### Computer players
 
-- Every computer player plays at Normal. The lobby offers no Easy or Insane, and `GetAIDifficulty` always answers
-  Normal.
 - The AI runs Blizzard's own `.ai` scripts unchanged, so build orders, army size and attack timing are Blizzard's.
   The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
   which items heroes pick up or buy, and when the AI helps an ally. They are marked `BZ_COMPAT_GUESS` in
@@ -68,8 +66,9 @@ The [ability coverage](architecture/ability-coverage.md) table lists every abili
 
 - Only the host sets race, team and colour; guests cannot pick their own. Maps with fixed player settings still let
   the host change the race.
-- There is no handicap, no observer or referee slot, and no Advanced Options (Hide Terrain, Map Explored, Always
-  Visible).
+- There is no observer or referee slot, and no Advanced Options (Hide Terrain, Map Explored, Always Visible).
+- Handicap lowers the hit points of the player's units, but item, upgrade and ability bonuses stay whole; whether the
+  original scales them too has not been measured.
 - The game speed setting has no effect: every game runs at the same speed.
 - LAN games cannot be paused or saved. A map's own script can still pause everyone.
 - In-game chat goes to every player; there is no chat to allies only.

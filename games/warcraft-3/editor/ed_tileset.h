@@ -10,6 +10,8 @@
 
 #define ED_MAX_TILESETS 26   // [TileSets] rows read: one per letter at most; 1.29.2 has 18
 #define ED_CONVERTS 20       // ids a TerrainArt\Terrain.slk convertTo cell gives: 1.29.2's longest lists 16
+#define ED_CHECK_W 24.0f     // pixels; a checkbox's box and the gap before its text, for a part WorldEditLayout.txt
+                             // gives no size (UseCustom, SwapCheck, Map Properties' checkboxes)
 
 /* The parts of World Editor's tileset dialogs, each a key of UI\WorldEditLayout.txt's section with _Pos and _Size
  * after it (ed_we.c's ed_parts): Modify Tileset ([TilesetDialog]), Replace Tiles ([ReplaceTilesDialog]) and Replace
@@ -24,6 +26,7 @@ typedef enum {
     PART_TS_EXTRA_PAL, PART_TS_ADD, PART_TS_REPLACE,
     PART_RT_DLG, PART_RT_OLD_LABEL, PART_RT_OLD_MENU, PART_RT_NEW_LABEL, PART_RT_NEW_MENU, PART_RT_SWAP,
     PART_RC_DLG, PART_RC_OLD_LABEL, PART_RC_OLD_MENU, PART_RC_NEW_LABEL, PART_RC_NEW_MENU, PART_RC_SWAP,
+    PART_UP_RACE, PART_UP_CAMPAIGN, PART_UP_LEVEL, PART_UP_CLASS,
     PART_COUNT
 } edPart_t;
 

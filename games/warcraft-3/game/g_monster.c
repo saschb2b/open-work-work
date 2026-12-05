@@ -215,21 +215,28 @@ struct jpeg_imageinfo {
     uint8_t *data;
 };
 
+/* "none" and "_" (Doodads.slk, UnitData.slk) name no texture; a .blp name missing from the archives is read from its
+ * .tga (W3_PathTextureTga). Before, "none" was looked up and logged at every spawn, and a building authored with
+ * "PathTextures\4x4SimpleSolid.blp" had no footprint. A file that is really missing is reported once, not per spawn. */
 pathTex_t *M_LoadPathTex(cstring_t filename) {
+    static PATHSTR last_missing;
+    PATHSTR tga;
+    uint32_t filesize = 0;
+    handle_t buffer;
     pathTex_t *pathTex = NULL;
-    if (filename && strlen(filename) > 1) {
-        uint32_t filesize;
-        handle_t buffer = Game_ReadFile(filename, &filesize);
-        if (buffer) {
-            pathTex = LoadTGA(buffer, filesize);
-            if (!pathTex) fprintf(stderr, "M_LoadPathTex: invalid TGA: %s\n", filename);
-        } else {
-            fprintf(stderr, "M_LoadPathTex: not found: %s\n", filename);
-        }
+
+    if (!(filename = W3_AssetPath(filename))) return NULL;
+    buffer = Game_ReadFile(filename, &filesize);
+    if (!buffer && W3_PathTextureTga(filename, tga, sizeof(tga))) buffer = Game_ReadFile(tga, &filesize);
+    if (buffer) {
+        pathTex = LoadTGA(buffer, filesize);
+        if (!pathTex) fprintf(stderr, "M_LoadPathTex: invalid TGA: %s\n", filename);
         gi.MemFree(buffer);
-        return pathTex;
+    } else if (strcasecmp(last_missing, filename)) {
+        fprintf(stderr, "M_LoadPathTex: not found: %s\n", filename);
+        snprintf(last_missing, sizeof(last_missing), "%s", filename);
     }
-    return NULL;
+    return pathTex;
 }
 
 uint32_t M_LoadUberSplat(cstring_t uber_splat) {
@@ -249,16 +256,10 @@ static bool G_FileExists(cstring_t filename) {
     return filename && *filename && Game_FileExists(filename);
 }
 
-static bool G_HasShadowName(cstring_t shadow) {
-    return shadow && shadow[0] && strcmp(shadow, "_");
-}
-
 uint32_t G_LoadShadowTexture(cstring_t shadow, bool allowDDSFallback) {
     PATHSTR filename;
 
-    if (!G_HasShadowName(shadow)) {
-        return 0;
-    }
+    if (!W3_AssetPath(shadow)) return 0;
 
     snprintf(filename, sizeof(filename), "ReplaceableTextures\\Shadows\\%s.blp", shadow);
     if (G_FileExists(filename)) {
@@ -306,7 +307,7 @@ static void M_SetBuildingShadow(edict_t *self) {
     cstring_t building_shadow = ui->buildingShadowTexture;
     uint32_t shadow = G_LoadShadowTexture(building_shadow, false);
     if (!shadow) {
-        if (G_HasShadowName(ui->unitShadowTexture)) {
+        if (W3_AssetPath(ui->unitShadowTexture)) {
             M_SetUnitShadow(self);
         }
         return;
@@ -426,14 +427,7 @@ void SP_SpawnUnit(edict_t *self) {
     if (S_UnitTypeIsGoldMine(self->class_id)) self->s.flags |= EF_RESOURCE_SOURCE;
     if (S_UnitTypeReturnsGold(self->class_id)) self->s.flags |= EF_RESOURCE_RETURN;
     if (!d->moveTypeName || strcmp(d->moveTypeName, "float")) self->s.flags |= EF_GROUND_CONFORM;
-    G_NormalizeModelFilename(ui->modelFile, model_filename, sizeof(model_filename));
-    /* 1.29's stock UnitUI row mistakenly assigns Phoenix.mdx to the Phoenix
-     * Egg (hpxe). Use the authored Egg asset for that stock row, while leaving
-     * map/custom hpxe models untouched. */
-    if (self->class_id == MAKEFOURCC('h','p','x','e') &&
-        !strcasecmp(model_filename, "Units\\Human\\Phoenix\\Phoenix.mdx")) {
-        strlcpy(model_filename, "Units\\Human\\Phoenix\\PhoenixEgg.mdx", sizeof(model_filename));
-    }
+    W3_UnitModel(self->class_id, ui->modelFile, model_filename, sizeof(model_filename));
     self->s.model = G_RegisterModel(model_filename);
     G_ResetUnitAnimationProperties(self);
     self->s.splat = M_LoadUberSplat(uber_splat);
@@ -466,8 +460,8 @@ void SP_SpawnUnit(edict_t *self) {
     }
     self->mana.max_value = b->maxMana;
     self->mana.value = MIN(self->mana.max_value, b->initialMana);
-    self->health.value = b->maxHealth;
-    self->health.max_value = b->maxHealth;
+    /* The owner's handicap (lobby slot or SetPlayerHandicap) scales the type's hit points; it used to be ignored. */
+    self->health.value = self->health.max_value = b->maxHealth * G_UnitHandicap(self);
     G_InitStockSlots(self);
     G_SetUnitFlag(self, UNIT_FLAG_INVULNERABLE, G_ActorHasSkill(self, "Avul"));
     G_ApplyUnitAbilityTraits(self);

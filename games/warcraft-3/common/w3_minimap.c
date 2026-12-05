@@ -15,11 +15,12 @@
  * The rules were read off the 1.29.2 install's maps; maptool -minimap measures how close they come.
  */
 #include "games/warcraft-3/common/w3_minimap.h"
+#include "games/warcraft-3/common/w3_models.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
+#include "games/warcraft-3/common/asset_names.h"
 #include <math.h>
 #include <stdlib.h>
 
-#define W3_START_LOCATION MAKEFOURCC('s', 'l', 'o', 'c') // war3mapUnits.doo's id of a start location
 #define W3_GOLD_ABILITY "Agld" // UnitAbilities.slk abilList entry of a gold mine (Gold Mine ability); its icon is gold
 #define W3_MM_FOOT_CELLS 4.0f  // pathing cells per tile side: a pathing texture's size in tiles is its pixels / 4
 #define W3_MM_SEED 0x5eed1e55u // noise seed: World Editor's own is unknown, so every rebuild draws the same noise
@@ -383,8 +384,7 @@ static w3MiniMark_t W3_TableMark(uint32_t id, void *user) {
     w3MarkRow_t const *row = W3_MmRow(t, W3_MT_DOODADS, id);
     if (!row) row = W3_MmRow(t, W3_MT_DESTRUCTS, id);
     if (!row || !row->show || !row->useColor) return (w3MiniMark_t){ 0 };
-    bool const tex = row->pathTex && *row->pathTex && strcmp(row->pathTex, "_") && strcasecmp(row->pathTex, "none");
-    w3Footprint_t const *foot = tex ? W3_PathFoot(&t->feet, row->pathTex) : NULL;
+    w3Footprint_t const *foot = W3_AssetPath(row->pathTex) ? W3_PathFoot(&t->feet, row->pathTex) : NULL;
     if (!foot) return (w3MiniMark_t){ 0 };
     return (w3MiniMark_t){ true, { (uint8_t)row->red, (uint8_t)row->green, (uint8_t)row->blue, 0xff },
                            foot->width / W3_MM_FOOT_CELLS, foot->height / W3_MM_FOOT_CELLS };

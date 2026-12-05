@@ -1,9 +1,11 @@
 /*
  * ed_view.c - the viewport: the map through the game's renderer with tools/maptool.c's camera, the overlays the View
- * menu toggles (doodads, units, pathing, regions) drawn over it, and picking and dragging markers. The overlays are
- * Nuklear shapes on a background canvas drawn after the map: the renderer draws only what it reads from the map.
+ * menu toggles (pathing, regions, and the markers of placements without a model) drawn over it, the placements as
+ * their models (ed_models.c), and picking and dragging them. The overlays are Nuklear shapes on a background canvas
+ * drawn after the map.
  */
-#include "ed_doodad.h"
+#include "ed_unit.h"
+#include "ed_models.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -97,8 +99,9 @@ static void Ed_DrawMarkers(struct nk_command_buffer *out, edLayer_t layer, uint3
         float const *pos = Ed_Pos(layer, i);
         bool const sel = ed.sel.layer == layer && ed.sel.index == (int32_t)i;
         float const half = sel ? ED_MARKER * 1.5f : ED_MARKER;
+        edModel_t const *m = Ed_RecordModel(layer, i);
         struct nk_vec2 p;
-        if (!Ed_Ground(pos[0], pos[1], &p)) continue;
+        if ((m && m->model) || !Ed_Ground(pos[0], pos[1], &p)) continue;
         if (!*budget) {
             ed.crowded = true;
             return;
@@ -205,7 +208,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
         Ed_DrawBrush(out);
-        Ed_DrawPlacing(out);
+        Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
     nk_end(nk);
     nk_style_pop_vec2(nk);
@@ -217,14 +220,17 @@ void Ed_ViewFrame(uint32_t msec) {
     if (!ed.doc.open) return;
     Ed_BrushFrame();
     Ed_BuildView(msec);
+    Ed_DrawModels();
     ed.re->RenderFrame(&ed.view);
     Ed_DrawOverlays();
 }
 
-/* The marker nearest the pointer within ED_PICK_RADIUS; units win a tie with doodads. */
+/* The placement whose model is under the pointer, else the one whose position is nearest it within ED_PICK_RADIUS;
+ * units win a tie with doodads. */
 static edPick_t Ed_Pick(float x, float y) {
     edPick_t best = { LAYER_DOODADS, -1 };
     float near = ED_PICK_RADIUS * ED_PICK_RADIUS;
+    if (Ed_PickModel(x, y, &best)) return best;
     for (edLayer_t layer = LAYER_DOODADS; layer <= LAYER_UNITS; layer++) {
         edList_t const *list = Ed_List(layer);
         if (!list || !ed.layers[layer]) continue;
@@ -250,7 +256,7 @@ void Ed_EndDrag(void) {
 }
 
 /* The mouse on the map: with a height brush chosen a left press starts a stroke (one terrain edit when it is let go);
- * with an object of the Doodad palette chosen it places one (one edit); without either a left press on a marker
+ * with an object of the Doodad or Unit palette chosen it places one (one edit); without either a left press on a marker
  * selects it and drags it (one move in the history when it is let go); any other press pans, the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
@@ -263,8 +269,10 @@ void Ed_ViewEvent(SDL_Event const *e) {
             ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
             break;
         }
-        if (e->button.button == SDL_BUTTON_LEFT && edd.object >= 0) {
-            if (ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit)) Ed_PlaceAt(hit.x, hit.y);
+        if (e->button.button == SDL_BUTTON_LEFT && (edd.object >= 0 || edu.object >= 0)) {
+            if (!ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit)) break;
+            if (edd.object >= 0) Ed_PlaceAt(hit.x, hit.y);
+            else Ed_UnitPlaceAt(hit.x, hit.y);
             break;
         }
         ed.sel = e->button.button == SDL_BUTTON_LEFT ? Ed_Pick(e->button.x, e->button.y) : ed.sel;

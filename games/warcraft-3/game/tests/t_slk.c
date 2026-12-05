@@ -1301,16 +1301,16 @@ TEST(wc3_slk, global_array_backs_spawned_unit) {
 TEST(wc3_slk, unit_model_filename_preserves_authored_extension) {
     PATHSTR path;
 
-    G_NormalizeModelFilename("Units\\Campaign\\Hero\\Hero.mdl", path, sizeof(path));
+    W3_ModelFile("Units\\Campaign\\Hero\\Hero.mdl", path, sizeof(path));
     T_STREQ(path, "Units\\Campaign\\Hero\\Hero.mdl");
-    G_NormalizeModelFilename("war3mapImported/CustomHero.mdx", path, sizeof(path));
+    W3_ModelFile("war3mapImported/CustomHero.mdx", path, sizeof(path));
     T_STREQ(path, "war3mapImported/CustomHero.mdx");
 }
 
 TEST(wc3_slk, unit_model_filename_adds_mdx_to_base_slk_stem) {
     PATHSTR path;
 
-    G_NormalizeModelFilename("Units\\Human\\Footman\\Footman", path, sizeof(path));
+    W3_ModelFile("Units\\Human\\Footman\\Footman", path, sizeof(path));
     T_STREQ(path, "Units\\Human\\Footman\\Footman.mdx");
 }
 

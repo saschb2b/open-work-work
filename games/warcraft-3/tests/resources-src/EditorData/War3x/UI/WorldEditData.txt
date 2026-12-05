@@ -27,6 +27,8 @@ ButtonSize_Medium=28
 
 [WorldEditColors]
 SelectedButtonOverlay=80,0,0,255
+MapSizeDlg_BorderOverlay=100,10,20,30
+MapSizeDlg_CameraBounds=255,200,0,10
 
 // Lordaeron Summer first, then Northrend, and no Z.
 [TileSets]
@@ -70,6 +72,10 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 16=0
 
 [WorldEditMisc]
+RandomUnitScale=3.0
+RandomBuildingScale=6.0
+// A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
+StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
 
@@ -81,6 +87,40 @@ Q=WESTRING_DTYPE_QUARRY,ReplaceableTextures\WorldEditUI\TestDoodQ-X
 [DestructibleCategories]
 T=WESTRING_DTYPE_TIMBER,ReplaceableTextures\WorldEditUI\TestDestT-X
 B=WESTRING_DTYPE_BRIDGE,ReplaceableTextures\WorldEditUI\TestDestB-X
+
+// Map Properties (ed_props.c): loading and prologue screens, map sizes, each tileset's sound environment and the Size
+// page's colours, none as retail has them. The Frozen Throne's rows follow a //#LINENOBETA mark, as in the retail file.
+[LoadingScreens]
+NumScreens=4
+00=0,WESTRING_LOADINGSCREEN_TUTORIAL01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestTutorial-X.mdl
+01=0,WESTRING_LOADINGSCREEN_HUMAN01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestHuman-X.mdl
+//#LINENOBETA
+02=1,WESTRING_LOADINGSCREEN_NIGHTELFX01,0,UI\Glues\Loading\Backgrounds\Campaigns\TestNightElf-X.mdl
+03=1,WESTRING_LOADINGSCREEN_HUMAN01,1,UI\Glues\Loading\Backgrounds\Campaigns\TestHuman2-X.mdl
+
+[PrologueScreens]
+NumScreens=1
+00=0,WESTRING_UNKNOWN,0,UI\Glues\Loading\TestPrologue-X.mdl
+
+[MapSizes]
+NumSizes=3
+Size00=20,WESTRING_MAPSIZE_TINY
+Size01=600,WESTRING_MAPSIZE_MEDIUM
+Size02=999999,WESTRING_MAPSIZE_LEGENDARY
+
+[SoundEnvironment]
+L=Dungeon
+N=Default
+
+// World Editor's own models: The Frozen Throne's InvalidObject names a model the data lacks, so an id no
+// table lists is a marker
+// and the start location's icon, not retail's.
+[WorldEditArt]
+StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
+StartLocation=Objects\Test\StartLocation.mdl
+InvalidObject=Objects\Test\Gone.mdl
+InvalidModel=Objects\Test\InvalidModel.mdl
+RandomUnitModel=Objects\Test\RandomObject.mdl
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]
