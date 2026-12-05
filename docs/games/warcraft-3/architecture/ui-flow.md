@@ -433,7 +433,7 @@ kept per profile (TODO in `single_player.c`).
 The left side has no SinglePlayer pose for the profile frame: retail shows it on TopLeftPanel's `RealmSelection`
 pose (node 21, `Plane170`). The right side uses the `MainCancelPanel` family, which moves only the Cancel panel, and
 `SinglePlayer Birth/Death Alternate`, which move only the main panel. `glueDest_t.right` lets the two sides take
-different tabs; [panels.txt](../../../../games/warcraft-3/menu/panels.txt) lists them.
+different tabs; `games/warcraft-3/menu/panels.txt` lists them.
 
 Two generic fixes came with the frame, measured against the retail 2560x1440 capture:
 
