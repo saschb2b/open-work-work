@@ -336,7 +336,8 @@ static void TSC_StepGui(void) {
     case 2: TE_Key(SDLK_HOME, 0), te.stage++; break;
     case 3: TE_Type("// a"), te.stage++; break;
     case 4:
-        if (ed.dialog != DLG_SCRIPT_GUI || !TE_Drawn("This map's triggers were made")) break;
+        /* the warning's last word too: its box was once a few lines short and cut the text after "again" */
+        if (ed.dialog != DLG_SCRIPT_GUI || !TE_Drawn("This map's triggers were made") || !TE_Drawn("edits.")) break;
         if (TE_Click(TSC_T("OK-#"))) te.stage++;
         break;
     case 5: if (ed.dialog == DLG_NONE) TE_Type(" b"), te.stage++; break;

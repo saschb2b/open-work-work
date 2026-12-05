@@ -29,10 +29,10 @@
 static cstring_t const ed_script_bases[] = { "Scripts\\common.j", "Scripts\\Blizzard.j" };
 #define ED_BASES (sizeof(ed_script_bases) / sizeof(*ed_script_bases)) // scripts checked before war3map.j: 2
 
-/* The strings the window and the dialogs show: World Editor's, and the editor's own warning. */
-typedef enum { SCR_TITLE, SCR_CUSTOM, SCR_ERRORS, SCR_LINE, SCR_ONE, SCR_MANY, SCR_GUI, SCR_COUNT } edScrString_t;
+/* World Editor's strings the window and the dialogs show. */
+typedef enum { SCR_TITLE, SCR_CUSTOM, SCR_ERRORS, SCR_LINE, SCR_ONE, SCR_MANY, SCR_COUNT } edScrString_t;
 
-static cstring_t const ed_script_keys[SCR_GUI] = {
+static cstring_t const ed_script_keys[SCR_COUNT] = {
     [SCR_TITLE] = "WESTRING_MODULE_SCRIPTS",
     [SCR_CUSTOM] = "WESTRING_CUSTOMSCRIPT_TEXT",
     [SCR_ERRORS] = "WESTRING_SCRIPTERRORS",
@@ -96,6 +96,7 @@ static struct {
     uint32_t count, pick;     /* errors the last check found; the one the dialog shows */
     jassCheckError_t errors[ED_MAX_ERRORS];
     char text[SCR_COUNT][ED_MAX_STRING];
+    char *gui;                /* the editor's own warning, whole: it is longer than ED_MAX_STRING */
     char messages[JASS_ERR_COUNT][ED_MAX_STRING]; /* WESTRING_SCRIPTERR_<jass_checkname> */
     edScriptLay_t lay;
 } ed_scr = { .gen = 1, .go = -1 };
@@ -120,7 +121,7 @@ bool Ed_ScriptTyping(void) { return Ed_ScriptShown() && ed_scr.edit.active; }
 void Ed_ScriptStrings(stbIniCache_t const *ini) {
     char key[ED_MAX_STRING], *own = Ed_ReadText("UI\\OpenWorkWorkEditStrings.txt");
     stbIniCache_t mine = { 0 };
-    FOR_LOOP(s, SCR_GUI) Ed_Resolve(ini, ed_script_keys[s], ed_scr.text[s]);
+    FOR_LOOP(s, SCR_COUNT) Ed_Resolve(ini, ed_script_keys[s], ed_scr.text[s]);
     FOR_LOOP(c, JASS_ERR_COUNT) {
         snprintf(key, sizeof(key), "WESTRING_SCRIPTERR_%s", jass_checkname((jassCheckCode_t)c));
         Ed_Resolve(ini, key, ed_scr.messages[c]);
@@ -128,7 +129,10 @@ void Ed_ScriptStrings(stbIniCache_t const *ini) {
     bool const ok = own && Stb_IniCacheLoadBuffer(&mine, own);
     cstring_t const gui = ok ? Stb_IniCacheFind(&mine, ed_gui_string[0], ed_gui_string[1]) : NULL;
     if (!gui) fprintf(stderr, "editor: UI\\OpenWorkWorkEditStrings.txt has no %s\n", ed_gui_string[1]);
-    snprintf(ed_scr.text[SCR_GUI], sizeof(ed_scr.text[SCR_GUI]), "%s", gui ? gui : ed_gui_string[1]);
+    /* a copy of its own: in a 160-byte string slot the warning was cut after "war3map.j again" */
+    free(ed_scr.gui);
+    if (!(ed_scr.gui = strdup(gui ? gui : ed_gui_string[1])))
+        fprintf(stderr, "editor: out of memory for %s\n", ed_gui_string[1]);
     Stb_IniCacheFree(&mine);
     free(own);
 }
@@ -451,13 +455,19 @@ static void Ed_ErrorDialog(void) {
  * message box as wide as [StringDialog], growing by its MsgIncrement for each further line the text takes. */
 static void Ed_GuiDialog(void) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
-    cstring_t const text = ed_scr.text[SCR_GUI];
-    float const w = (float)s->dlg[0], mw = w - 2 * (float)s->msg_pos[0];
-    float const more = mw > 0 ? floorf(Ed_TextWidth(text) / mw) + 1 : 0; /* a line more than the width asks for */
-    float const h = (float)s->dlg[1] + more * (float)s->msg_inc;
+    cstring_t const text = ed_scr.gui ? ed_scr.gui : ed_gui_string[1];
+    struct nk_vec2 const pad = ed.nk->style.text.padding;
+    float const w = (float)s->dlg[0], mw = w - 2 * (float)s->msg_pos[0], row = ed.nk->style.font->height + 2 * pad.y;
+    /* The box takes the text's lines as nk_label_wrap sets them (each line the font's height and the text style's
+     * padding twice, the box padded too, a line drawn only while it ends above the box's bottom): it was MsgIncrement
+     * per line, World Editor's row, shorter than these, and the text was cut after its third line. One line more than
+     * the width asks for, as words wrap before the edge. */
+    float const lines = mw > 2 * pad.x ? ceilf(Ed_TextWidth(text) / (mw - 2 * pad.x)) + 1 : 1;
+    float const box = MAX((float)s->msg_size[1], lines * row + 2 * pad.y + 1);
+    float const h = (float)s->dlg[1] - (float)s->msg_size[1] + box;
     bool const up = Ed_DialogBegin("scriptgui", Ed_Text(S_APPNAME), w, h);
     if (up) {
-        Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], mw, (float)s->msg_size[1] + more * (float)s->msg_inc);
+        Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], mw, box);
         nk_label_wrap(ed.nk, text);
         if (Ed_Buttons(w, h, (edString_t[]){ S_OK }, 1) == 0) ed.dialog = DLG_NONE, ed_scr.focus = true; /* typing on */
     }
