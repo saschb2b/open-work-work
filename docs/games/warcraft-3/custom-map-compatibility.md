@@ -73,10 +73,13 @@ docker exec oww-prof bash -c 'cd /w && P=$(ls /usr/lib/linux-tools/*/perf | head
 ```
 
 The image is `tools/ci/Dockerfile` (`docker build -t open-work-work-ci tools/ci`); install `linux-tools-generic` in
-it for `perf`. What the 2026-12 profiles found is in the Fixed table: a cubic Hero XP sum, a thread list walked
-per queued action and an uncached ability-override scan, none of them in the interpreter itself. What is left in
-DotA 6.61c's profile is the interpreter: unresolved `libc.so.6` addresses under `VM_EvalCall`, `eval_IF` and
-`jass_set_value`, string compares from looking functions and variables up by name on every call.
+it for `perf`. What the 2026-12 profiles found is in the Fixed table: a cubic Hero XP sum, a thread list walked per
+queued action, an uncached ability-override scan and Legend of the Dragon's Hero levels running past its XP table,
+none of them in the interpreter itself. The same five-map audit (3000 frames, 300 s limit, five at once) before and
+after: DotA 6.61c over 300 s to 42 s, Legend of the Dragon over 300 s to 65 s, Dark Deeds 60 to 37 s, JDay 54 to 32
+s, Gaias Retaliation 164 to 138 s, with no dropped event and no ended thread. What is left in DotA 6.61c's profile is
+the interpreter: unresolved `libc.so.6` addresses under `VM_EvalCall`, `eval_IF` and `jass_set_value`, string
+compares from looking functions and variables up by name on every call.
 
 ## Maps in the 2026-12 sweep
 
@@ -117,6 +120,7 @@ the test name gives, that recreates the construct without the map.
 | DotA Allstars 6.61c ended 103 threads at the loop iteration limit and stopped before frame 3000 in 300 s; `I2S` got a handle (`invalid native argument: expected jasstype_integer (I2S in D11)`) | The map predates patch 1.24 and uses the return bug: `H2I` (`returns integer`, `return h`) gives a handle's id, and `I2G`-style functions give the handle back. The VM returned the handle unchanged, so arithmetic read 0, `ReleaseGroup` never found its group, the 120-group pool ran dry and its taker spun past the limit on every call. Not a different op count: the limit counts loop iterations and is more lenient than retail's 300,000 operations per thread. | `jass_doreturn` turns a returned handle into its `GetHandleId` id and an id back into its handle, a deliberate superset of 1.29.2, which refuses such scripts; the loop-limit error names its function. JASS snapshot version 13, save version 165. See [the JASS contracts](custom-map-script-contracts.md#jass). | `return_bug_turns_a_handle_into_its_id`, `wc3_save.return_bug_handle_ids_round_trip`, `wc3_jass_map.endless_loop_ends_the_thread_with_a_runtime_error` |
 | `WC3 event queue overflow` 16782x per event type (Legend of the Dragon), 4953x (Dark Deeds 6), 2384x (JDay 1.99b) | Retail runs a trigger inside the call that caused its event. Here events wait in a ring drained once per frame, and bursts of thousands (Heroes raised to level 2900, 4400 units made in one frame, stacked unit-in-range pairs) passed its 4096 entries. | The ring grows (`G_ReserveEventQueue`); the save layout is unchanged. See [the event queue grows](trigger-events.md#the-event-queue-grows). | `event_burst_past_the_queue_size_reaches_every_trigger`, `wc3_game.event_queue_grows_without_overwriting_pending_events` |
 | Legend of the Dragon never left map init in 600 s | It raises `MaxHeroLevel` and sets Heroes to level 2900 at init. Hero XP was summed by replaying `NeedHeroXP`'s formula for every index and every level, cubic in the level (24 s for one Hero). Then each queued trigger action appended its thread by walking every live thread. | `G_HeroWalkXP` sums the table in one walk; the VM keeps the thread list's tail (`coroutine_tail`). | `hero_raised_to_level_2900_gets_the_formula_xp_at_once`, `threads_queued_behind_a_sleeping_thread_all_run` |
+| Legend of the Dragon logged `CreateTextTag: texttag registry is full` 22818x and stayed slow after the two fixes above | Its `war3mapMisc.txt` sets `MaxHeroLevel=9000` and `NeedHeroXP=120` on the stock formula, so the cumulative XP passes `UINT32_MAX` near level 630. Every later level then needs the same saturated XP, and the level read back from it was 9000: each `SetHeroLevel(u, 2000..2900)` at init made 18,000 level events, and the `E00Q` Hero's victory trigger (`GetHeroLevel >= 4000`, which floats a text tag for 5 s) fired for thousands of them. | `G_HeroSetLevel` gives the Hero the level the script asked for (up to `MaxHeroLevel`), also when its XP can no longer grow; XP alone still reads its level from the table. | `set_hero_level_past_the_xp_range_sets_that_level` |
 | A quarter of DotA 6.61c's frame time in `G_AbilityData` | The scan over the map's W3A overrides (hundreds in DotA) ran before the rawcode cache on every call. | The cache holds the override with the row (`AbilityDataEntry`) and has 1024 entries; adding an override bumps its generation. | `wc3_slk.map_w3a_applies_levels_and_data_a` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
@@ -134,9 +138,14 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
   got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
   storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
-- **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
-  6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
-  Retaliation overflow the 4096-entry event queue.
+- **Events wait for the frame.** Retail runs a trigger inside the call that caused its event; here it runs from the
+  queue later in the frame, so a condition reads the state after the whole call (a Hero's final level after
+  `SetHeroLevel`, not the level of that event). See [the event queue grows](trigger-events.md#the-event-queue-grows).
+- **The interpreter looks names up by string.** After the fixes above, string compares under `VM_EvalCall`,
+  `eval_IF` and `jass_set_value` are the largest share of DotA 6.61c's profile; resolving functions and variables
+  once at parse time is the next speed-up.
+- **The return bug for strings.** A function `returns integer` that returns a string (some maps' debug helpers) is
+  not turned into a string id.
 - **Audio files no archive holds.** After the codec fix, a 600-frame client run of all 37 maps logs only `failed to
   read audio file`, 171 lines, for paths no archive holds. Most are files the map names but does not contain, so
   retail cannot play them either: 154 `OnePiece\...`, `Bleach\...` and `Special\...` MP3s in Bleach vs One Piece,
