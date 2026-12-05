@@ -13,11 +13,13 @@
 #define UI_GLUE_BIRTH_TIME 1000 // ms; every named RoC/TFT panel Birth interval has this length.
 #define UI_GLUE_DEATH_TIME 667 // ms; every named RoC/TFT panel Death interval rounds to this length.
 
-#define BZ_GLUE_MAX_TABS 3 // tabs; largest authored group is custom-game browser/create/options.
+#define BZ_GLUE_MAX_TABS 4 // tabs; Single Player's main/Custom Game/profile/cancel-only is the largest group
 
 /* One tab pose family. `right` marks tabs whose TopRightPanel also morphs: retail 1.29.2 Custom Game swaps the right
- * panel to SinglePlayerSkirmish (short chains, map-info frame) while the other tabs keep the right at its base Stand. */
-typedef struct { cstring_t stand, enter, leave; bool right; } glueTab_t;
+ * panel to SinglePlayerSkirmish (short chains, map-info frame) while the other tabs keep the right at its base Stand.
+ * `open`/`close`, when set, enter from and leave to the closed state; `enter`/`leave` are then morphs from and back to
+ * the panel's base pose that move no FDF content (Single Player's cancel-only right keeps its cancel panel still). */
+typedef struct { cstring_t stand, enter, leave; bool right; cstring_t open, close; } glueTab_t;
 
 
 typedef struct { cstring_t name; glueTab_t tabs[BZ_GLUE_MAX_TABS]; } gluePanel_t;
@@ -34,6 +36,7 @@ typedef struct {
     glueDest_t current, target;
     uint32_t start;
     uiGluePanelPhase_t phase;
+    bool closed; // the running phase starts from or ends in the closed state, not the panel's base pose
 } glueLayer_t;
 
 
@@ -102,6 +105,11 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
     [UI_GLUE_REALM_SELECTION] = { .name = "RealmSelection" },
     [UI_GLUE_SINGLE_PLAYER] = { .name = "SinglePlayer", .tabs = {
         [1] = { "SinglePlayerSkirmish Stand", "SinglePlayerSkirmish Morph", "SinglePlayerSkirmish Morph Alternate", true },
+        /* TopLeftPanel has no SinglePlayer motion at all; RealmSelection's frame is the profile panel's. */
+        [UI_GLUE_SP_PROFILE] = { "RealmSelection Stand", "RealmSelection Birth", "RealmSelection Death" },
+        /* Right only: TopRightPanel's MainCancelPanel family moves the cancel panel and leaves the main one out. */
+        [UI_GLUE_SP_CANCEL_ONLY] = { "MainCancelPanel Stand", "SinglePlayer Death Alternate", "SinglePlayer Birth Alternate",
+                                     false, "MainCancelPanel Birth", "MainCancelPanel Death" },
     } },
     [UI_GLUE_OPTIONS] = { .name = "Options", .tabs = {
         [1] = { "Options Stand Alternate", "Options Morph", "Options Morph Alternate" },
@@ -122,7 +130,8 @@ static const gluePanel_t glue_panels[UI_GLUE_PANEL_COUNT] = {
 static glueMotion_t const *const motion[UI_GLUE_PANEL_COUNT][UI_GLUE_SIDE_COUNT][BZ_GLUE_MAX_TABS] = {
     [UI_GLUE_MAIN_MENU] = {{&motion_main}, {&motion_main}},
     [UI_GLUE_REALM_SELECTION] = {{&motion_realm}, {&motion_main}},
-    [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main}, {&motion_main, &motion_chatnav}},
+    [UI_GLUE_SINGLE_PLAYER] = {{&motion_main, &motion_main, &motion_realm},
+                               {&motion_main, &motion_chatnav, NULL, &motion_main}},
     [UI_GLUE_OPTIONS] = {{&motion_opts, &motion_tab}, {&motion_opts}},
     [UI_GLUE_MULTIPLAYER_PRE_GAME_CHAT] = {{&motion_chat, &motion_chat}, {&motion_chatnav}},
     [UI_GLUE_BATTLENET_CUSTOM] = {{&motion_lan, &motion_create, &motion_lan}, {&motion_lannav}},
@@ -166,7 +175,8 @@ static cstring_t UI_GlueLayerAnimation(glueLayer_t const *layer, string_t anim) 
     gluePanel_t const *panel = &glue_panels[layer->current.panel];
     if (layer->current.tab) {
         glueTab_t const *tab = &panel->tabs[layer->current.tab];
-        cstring_t names[] = { tab->stand, tab->leave, tab->enter };
+        cstring_t names[] = { tab->stand, layer->closed && tab->close ? tab->close : tab->leave,
+                              layer->closed && tab->open ? tab->open : tab->enter };
         snprintf(anim, UI_GLUE_ANIM_NAME, "%s", names[layer->phase]);
     } else snprintf(anim, UI_GLUE_ANIM_NAME, "%s %s", panel->name, phases[layer->phase]);
     if (layer->phase != UI_GLUE_PANEL_IDLE)
@@ -281,6 +291,7 @@ float UI_GlueSideOffset(uiGlueSide_t side) {
     glueLayer_t const *layer = &scene.layers[side];
     if (UI_GlueSkipTransitions()) return 0;
     if (layer->phase == UI_GLUE_PANEL_IDLE || !layer->current.panel) return 0;
+    if (!layer->closed && glue_panels[layer->current.panel].tabs[layer->current.tab].open) return 0;
     glueMotion_t const *track = motion[layer->current.panel][side][layer->current.tab];
     float pos = (BZ_GLUE_SAMPLES - 1) * (float)MIN(M_Time() - layer->start, durations[layer->phase]) / durations[layer->phase];
     int idx = MIN((int)pos, BZ_GLUE_SAMPLES - 2);
@@ -311,9 +322,11 @@ static void UI_GlueAdvanceLayer(glueLayer_t *layer) {
         layer->phase = UI_GLUE_PANEL_IDLE;
     }
     if (!UI_GlueSameDest(layer->current, layer->target)) {
-        if (layer->current.panel && (layer->current.panel != layer->target.panel || layer->current.tab))
+        if (layer->current.panel && (layer->current.panel != layer->target.panel || layer->current.tab)) {
             layer->phase = UI_GLUE_PANEL_EXIT;
-        else {
+            layer->closed = !layer->current.tab || layer->current.panel != layer->target.panel;
+        } else {
+            layer->closed = !layer->current.panel;
             layer->current = layer->target;
             layer->phase = layer->current.panel ? UI_GLUE_PANEL_ENTER : UI_GLUE_PANEL_IDLE;
         }
@@ -367,9 +380,20 @@ static cstring_t UI_GlueBackgroundAnimation(refExport_t *renderer, string_t anim
 /* Left content and right navigation own separate clocks, targets, and readiness.
  * Only startup overrides can replace an unfinished Birth without first leaving. */
 void UI_GotoGluePanel(glueDest_t dest, uiGluePanelChanged_f exited, uiGluePanelChanged_f changed) {
-    if (dest.panel < UI_GLUE_NONE || dest.panel >= UI_GLUE_PANEL_COUNT || dest.tab < 0 ||
-        dest.tab >= BZ_GLUE_MAX_TABS || (dest.tab && !glue_panels[dest.panel].tabs[dest.tab].stand)) {
-        fprintf(stderr, "UI: invalid glue destination %u/%d\n", (unsigned)dest.panel, dest.tab);
+    bool const valid = dest.panel >= UI_GLUE_NONE && dest.panel < UI_GLUE_PANEL_COUNT && dest.tab >= 0 &&
+        dest.tab < BZ_GLUE_MAX_TABS && dest.right >= 0 && dest.right < BZ_GLUE_MAX_TABS;
+    glueDest_t const sides[UI_GLUE_SIDE_COUNT] = {
+        [UI_GLUE_LEFT] = { .panel = dest.panel, .tab = dest.tab, .page = dest.page },
+        [UI_GLUE_RIGHT] = { .panel = dest.panel, .tab = !valid ? 0 : dest.right ? dest.right
+                            : glue_panels[dest.panel].tabs[dest.tab].right ? dest.tab : 0 },
+    };
+    /* A pose needs its sequences and, on its side, the content travel sampled for it. */
+    bool ok = valid;
+    FOR_LOOP(i, UI_GLUE_SIDE_COUNT)
+        ok = ok && (!sides[i].panel || ((!sides[i].tab || glue_panels[dest.panel].tabs[sides[i].tab].stand) &&
+                                        motion[dest.panel][i][sides[i].tab]));
+    if (!ok) {
+        fprintf(stderr, "UI: invalid glue destination %u/%d/%d\n", (unsigned)dest.panel, dest.tab, dest.right);
         return;
     }
     if (dest.panel) UI_PreloadGlueSceneModels();
@@ -379,11 +403,11 @@ void UI_GotoGluePanel(glueDest_t dest, uiGluePanelChanged_f exited, uiGluePanelC
     scene.changed = changed;
     FOR_LOOP(i, UI_GLUE_SIDE_COUNT) {
         glueLayer_t *layer = &scene.layers[i];
-        layer->target = i == UI_GLUE_LEFT ? dest
-            : (glueDest_t){ .panel = dest.panel, .tab = glue_panels[dest.panel].tabs[dest.tab].right ? dest.tab : 0 };
+        layer->target = sides[i];
         if (startup) {
             layer->current = layer->target;
             layer->phase = UI_GLUE_PANEL_ENTER;
+            layer->closed = true;
             layer->start = M_Time();
             UI_GlueDebugPhase(layer);
         }

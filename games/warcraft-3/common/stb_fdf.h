@@ -111,7 +111,8 @@ typedef struct {
     int32_t value;
 } uiMenuItem_t;
 
-enum { UI_MAP_ITEM_MAP = 0, UI_MAP_ITEM_FOLDER, UI_MAP_ITEM_PARENT };
+/* Row kinds of a MapListBox list. TEXT is a bare name (the single-player profile list) with no file icon. */
+enum { UI_MAP_ITEM_MAP = 0, UI_MAP_ITEM_FOLDER, UI_MAP_ITEM_PARENT, UI_MAP_ITEM_TEXT };
 
 typedef struct {
     PATHSTR path;

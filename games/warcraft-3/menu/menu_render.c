@@ -350,13 +350,18 @@ static rect_t const *UI_LayoutBase(frameDef_t const *frame) {
                          * font size, not from the TrueType line box. FRIZQT's
                          * metrics are taller than the requested size, and using
                          * that height here makes chained labels drift away from
-                         * sibling controls.
+                         * sibling controls. A label with a Width is single-line
+                         * too when its text fits: retail 1.29.2 stacks
+                         * SinglePlayerMenu's "PROFILE_NEW"/"PROFILE_LIST" (Width
+                         * 0.275, no Height) one font size tall, and the line box
+                         * put the profile list 0.007 lower than retail.
                          */
-                        intrinsic_h = (auto_width &&
-                                       frame->Font.Size > 0.0f &&
-                                       !UI_TextHasLineBreak(frame->Text))
-                                      ? frame->Font.Size
-                                      : text_size.y;
+                        bool single = frame->Font.Size > 0.0f && !UI_TextHasLineBreak(frame->Text);
+                        if (single && !auto_width && renderer) {
+                            dt.flags = 0;
+                            single = renderer->GetTextSize((drawText_t const *)&dt).x <= intrinsic_w;
+                        }
+                        intrinsic_h = single ? frame->Font.Size : text_size.y;
                     }
                 }
                 break;
@@ -465,7 +470,8 @@ static void UI_DrawTexture(frameDef_t const *frame, rect_t const *rect) {
     renderer->DrawImageEx((drawImage_t const *)&di);
 }
 
-static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
+/* `halign` is the frame's own justification except where a control owns the text's alignment (edit boxes). */
+static void UI_DrawTextAligned(frameDef_t const *frame, rect_t const *rect, uiFontJustificationH_t halign) {
     refExport_t *renderer = mi.GetRenderer();
     cstring_t font_name;
     uint32_t font_size;
@@ -502,11 +508,15 @@ static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
         .textWidth = text_rect.w,
         .lineHeight = 1.0f,
         .flags = (frame->Width > 0) ? DRAW_WORD_WRAP : 0,
-        .halign = frame->Font.Justification.Horizontal,
+        .halign = halign,
         .valign = frame->Font.Justification.Vertical,
     };
     
     renderer->DrawText((drawText_t const *)&dt);
+}
+
+static void UI_DrawText(frameDef_t const *frame, rect_t const *rect) {
+    UI_DrawTextAligned(frame, rect, frame->Font.Justification.Horizontal);
 }
 
 static void UI_DrawHighlightFrame(frameDef_t const *frame, rect_t const *rect);
