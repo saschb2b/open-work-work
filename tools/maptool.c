@@ -165,8 +165,8 @@ static void usage(void) {
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
         "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n"
-        "  maptool -regions Maps\\\\Campaign\\\\Human03.w3m -mpq War3.mpq -data War3.mpq -v\n"
-        "  maptool -cameras Maps\\\\Campaign\\\\Human03.w3m -mpq War3.mpq\n"
+        "  maptool -regions Maps\\\\Campaign\\\\Human03.w3m -mpq War3Local.mpq -data War3.mpq -v\n"
+        "  maptool -cameras Maps\\\\Campaign\\\\Human03.w3m -mpq War3Local.mpq\n"
         "  maptool -add Maps/Launch-direct.w3m -region -64,-64,64,64 -camera 0,0 -save Maps/Launch-regions.w3m\n");
 }
 
