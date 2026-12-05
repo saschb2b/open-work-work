@@ -69,10 +69,16 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 165 (browser 25) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
+Version 166 (browser 26) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
 `F_ANIMSTRING` beside `unitState_t.proper_name` (which `BlzSetHeroProperName` writes), so both are written as text after
 the pool record and interned again on load; an unset name and `""` both load as `""`, which shows the type's name.
 `wc3_unit_rename.renamed_unit_and_hero_keep_their_names_across_save_load` covers both through `WriteGame`/`ReadGame`.
+
+Version 165 (browser 25) adds `item_t.phoenix_fire_next_ms[MAX_ITEM_ABILITIES]`: each Phoenix Fire (`Apxf`) alias
+an item lists fires on its own clock, kept on the item by the entry's place in its `abilList`, so a cannon keeps its
+cooldown across a save and when it changes hands. The item record is a raw component record, so its size changed.
+Regression: `wc3_custom_maps.every_carried_phoenix_fire_item_fires_on_its_own_cooldown` (save and load between
+volleys; no cannon may fire early).
 
 Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native

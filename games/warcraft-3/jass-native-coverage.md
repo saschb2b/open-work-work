@@ -419,7 +419,7 @@ Still open:
 ## Unit and Hero Names
 
 A unit's own name and a Hero's proper name are per-unit state on `unitState_t` (`name`, `proper_name`), interned
-text that saves write as text (save version 165). `G_UnitDisplayName` and `G_HeroDisplayName` in `g_main.c` are the
+text that saves write as text (save version 166). `G_UnitDisplayName` and `G_HeroDisplayName` in `g_main.c` are the
 one read path for the info panel title and "Level N <type>" line, the world hover name, the building and cargo
 tooltips and the Hero bar tooltip, so a script rename reaches them all; `G_RenameUnit` dirties the selected info
 panels and the owner's Hero bar (the hover reads the name every snapshot). `wc3_unit_rename.*` in
