@@ -3,9 +3,10 @@
  * pathing cells it touches from the terrain, the placed doodads and the game's tables (w3_pathing.c), and bakes the
  * shadow cells it can change from the terrain, the cliff models and the shadow doodads (w3_shadow.c); every other cell
  * stays as the map holds it. A height stroke rebuilds the pathing around the vertices it changed and the shadows from
- * there along the sun, a doodad's move or delete the pathing under its footprint and the shadows under and along the
- * sun from its model, where it stood and where it stands. The edit keeps those cells before and after, which undo and
- * redo put back. The tables are the edition's in use, read at Ed_Init.
+ * there along the sun; a doodad's move, delete or placement the pathing under its footprint and the shadows under and
+ * along the sun from its model, where it stood and where it stands. The edit keeps those cells before and after, which
+ * undo and redo put back. The tables are the edition's in use, read at Ed_Init; the pathing's reader also reads the
+ * Doodad palette's tables (ed_doodad.c).
  */
 #include "ed_local.h"
 #include <stdlib.h>
@@ -17,6 +18,8 @@ static bool ed_shades_read; /* every table and the sun are there */
 
 static int Ed_PathRead(cstring_t name, void **buf) { return ed.ei.FS_ReadFile(name, buf); }
 static void Ed_PathRelease(void *buf) { ed.ei.FS_FreeFile(buf); }
+
+w3PathTables_t *Ed_PathTables(void) { return &ed_tables; }
 
 void Ed_LoadPathing(void) {
     ed_tables = (w3PathTables_t){ .read = Ed_PathRead, .release = Ed_PathRelease };
@@ -62,13 +65,14 @@ void Ed_PathOpen(void) {
     }
 }
 
-/* A doodad move or delete: the pathing under its footprint and the shadows its model casts, where it stood and, moved,
- * where it stands. The record is in its list, at to for a move. Units, and doodads that stamp or cast nothing, leave
- * the cells as they are. */
+/* A doodad move, delete or placement: the pathing under its footprint and the shadows its model casts, where it stood
+ * and, moved, where it stands. The record is in its list, at to for a move, or for a placement in the command. Units,
+ * and doodads that stamp or cast nothing, leave the cells as they are. */
 void Ed_PathPlace(edCmd_t *cmd) {
     edPathCmd_t *p = &cmd->path, *s = &cmd->shade;
     if (cmd->layer != LAYER_DOODADS) return;
-    dooDoodad_t at = ((dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs)[cmd->index];
+    dooDoodad_t const *list = (dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs;
+    dooDoodad_t at = cmd->kind == CMD_PLACE ? cmd->rec.doodad : list[cmd->index];
     float const *pos[2] = { cmd->kind == CMD_MOVE ? cmd->from : at.pos, cmd->kind == CMD_MOVE ? cmd->to : NULL };
     FOR_LOOP(i, 2) {
         w3CellRect_t r;

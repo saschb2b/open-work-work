@@ -4,9 +4,10 @@
  * Its 32 by 32 shadow cells hold TS_UNSET, which no bake writes, so a cell holding anything else was baked. The sun is
  * resources-src/EditorData's UI\MiscData.txt: (0.4, 0.2, -0.5) in Reign of Chaos, shadows falling east and a little
  * north, and (-0.2, 0.6, -0.4) in The Frozen Throne's War3x.mpq, falling north and a little west; neither is the stock
- * (0.3, 0.3, -0.25). The one shadow doodad is XTst, Doodads\Test\Wall.mdx (tools/wc3fixturegen.py pathtex), a box
- * 128 wide and 256 high that Doodads.slk's defScale 0.5 halves: at 0, -64 it stands on cells 15-16 by 13-14. The
- * cliff at vertex (2, 6) is CLdi's, TCliff's models.
+ * (0.3, 0.3, -0.25). The one shadow doodad placed is XTst, Doodads\Test\Wall0.mdx (its variation 0 of Doodads.slk's
+ * numVar 2; tools/wc3fixturegen.py pathtex), a box 64 wide and 128 high: at 0, -64 it stands on cells 15-16 by 13-14.
+ * XFix, placed by a test, casts too, Doodads\Test\Post.mdx at its defScale 1.3. The cliff at vertex (2, 6) is
+ * CLdi's, TCliff's models.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -186,6 +187,32 @@ TEST(editor, a_doodad_edit_bakes_its_shadow) {
     T_ASSERT(cmd && cmd->layer == LAYER_UNITS && !cmd->shade.count);
     T_ASSERT(TS_Same(moved));
     free(moved);
+    ex.Shutdown();
+}
+
+/* A placed shadow doodad bakes the cells its model shades, the model at Doodads.slk's defScale: XFix's post is 56 wide
+ * and 72.8 at 1.3, so placed at the centre of cell (16, 8) it stands over the centres of cells 15-17 by 7-9, not over
+ * cell (16, 8)'s alone. Undo takes the cells back. */
+TEST(editor, a_placed_doodad_bakes_its_shadow) {
+    uint8_t unset[TS_SIDE * TS_SIDE];
+    memset(unset, TS_UNSET, sizeof(unset));
+    TE_Begin(NULL);
+    editorExport_t const ex = GetEditorAPI(&te_import);
+    if (!TS_Open(&ex)) {
+        ex.Shutdown();
+        return;
+    }
+    dooDoodad_t const post = { .id = MAKEFOURCC('X', 'F', 'i', 'x'), .pos = { 16, -240, 0 }, .scale = { 1, 1, 1 },
+                               .flags = 2, .life = 100 };
+    T_ASSERT(Ed_Place(LAYER_DOODADS, &post));
+    edCmd_t const *cmd = Ed_UndoCmd();
+    T_ASSERT(cmd && cmd->kind == CMD_PLACE && cmd->shade.count == 1);
+    if (cmd) TS_Agrees(&cmd->shade, unset);
+    T_ASSERT(TS_Cell(15, 8) == W3_SHADOW_DARK && TS_Cell(16, 7) == W3_SHADOW_DARK); /* under it, scaled */
+    T_EQ(TS_Cell(15, 10), 0); /* north-west of it: its ray passes west of the post */
+    T_ASSERT(TS_Cell(14, 8) == TS_UNSET && TS_Cell(16, 6) == TS_UNSET); /* against the sun: not baked */
+    Ed_Undo();
+    T_EQ(TS_Baked(), 0u);
     ex.Shutdown();
 }
 

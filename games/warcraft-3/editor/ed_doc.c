@@ -3,7 +3,7 @@
  * command in a history that undo and redo walk. A save with no file changed writes the archive back byte for byte;
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
-#include "ed_local.h"
+#include "ed_doodad.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -30,12 +30,14 @@ static void *Ed_Decoded(cstring_t name) {
     return file ? file->data : NULL;
 }
 
-/* A command leaves the history. A delete that is done holds its record, which goes with it; a terrain or tileset edit
- * always holds its vertices (and Modify Tileset its tile lists), and any edit the pathing cells it rebuilt. */
+/* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
+ * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), and any edit the
+ * pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
-    else if (cmd->kind == CMD_DELETE && done) W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
+    else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
+        W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
 
 void Ed_Close(void) {
@@ -91,6 +93,7 @@ bool Ed_Open(cstring_t path) {
     Ed_PathOpen();
     Ed_TerrainOpen();
     Ed_PaletteOpen();
+    Ed_DoodadOpen();
     doc->open = true;
     ed.sel.index = -1;
     ed.re->RegisterMap(path);
@@ -197,30 +200,32 @@ static void Ed_Remove(edLayer_t layer, uint32_t index, void *rec) {
     ARRAY_COUNT(list->recs)--;
 }
 
-static void Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
+static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
     edList_t *list = Ed_List(layer);
     size_t const size = ed_places[layer].size;
     uint8_t *grown = realloc(list->recs, (ARRAY_COUNT(list->recs) + 1) * size);
-    if (!grown) {
-        Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory: the deleted record could not be put back");
-        return;
-    }
+    if (!grown) return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory: a record could not be put in"), false;
     memmove(grown + (index + 1) * size, grown + index * size, (ARRAY_COUNT(list->recs) - index) * size);
     memcpy(grown + index * size, rec, size);
     list->recs = grown, ARRAY_COUNT(list->recs)++;
+    return true;
 }
 
 /* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain or
- * tileset edit leaves the selection as it is. */
-static void Ed_Apply(edCmd_t *cmd, bool forward) {
+ * tileset edit leaves the selection as it is. A delete takes its record out forward, a placement back; false when a
+ * record could not be put in. */
+static bool Ed_Apply(edCmd_t *cmd, bool forward) {
+    bool ok = true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
-        return;
+        return true;
     }
+    bool const out = cmd->kind == CMD_DELETE ? forward : !forward;
     if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
-    else if (forward) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
-    else Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
-    ed.sel = (edPick_t){ cmd->layer, cmd->kind == CMD_DELETE && forward ? -1 : (int32_t)cmd->index };
+    else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
+    else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
+    ed.sel = (edPick_t){ cmd->layer, cmd->kind != CMD_MOVE && (out || !ok) ? -1 : (int32_t)cmd->index };
+    return ok;
 }
 
 /* A new edit, already applied: it ends the redo branch and joins the history, which forgets its oldest edit when
@@ -272,6 +277,21 @@ void Ed_Delete(edLayer_t layer, uint32_t index) {
     Ed_Apply(&cmd, true);
     Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
+}
+
+/* A new record at the end of its layer's list, selected, as one edit; the pathing under its footprint is rebuilt.
+ * False, and nothing changed, when the map has no such list the editor reads or the record does not fit in memory. */
+bool Ed_Place(edLayer_t layer, void const *rec) {
+    edList_t const *list = Ed_List(layer);
+    Ed_EndDrag();
+    if (!list) return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "no %s the editor reads", ed_places[layer].file), false;
+    edCmd_t cmd = { .kind = CMD_PLACE, .layer = layer, .index = ARRAY_COUNT(list->recs) };
+    memcpy(&cmd.rec, rec, ed_places[layer].size);
+    Ed_PathPlace(&cmd);
+    if (!Ed_Apply(&cmd, true)) return Ed_PathFree(&cmd), false;
+    Ed_PathEnd(&cmd);
+    Ed_Push(&cmd);
+    return true;
 }
 
 /* Test-play's arguments for the game: the data in use, the edition the map needs (a .w3x is The Frozen Throne's, a

@@ -197,6 +197,7 @@ WC3_EDITOR_DIR := $(WC3_DIR)/editor
 EDITOR_SRCS    := $(call CSRC,$(WC3_EDITOR_DIR))
 EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor.h $(wildcard vendor/nuklear/src/*)
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
+                   $(WC3_DIR)/common/w3_placing.c \
                    $(WC3_DIR)/common/w3_shadow.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
@@ -438,7 +439,7 @@ $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/upd
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c common/update.c common/update_apply.c,-lshared -lm -lz,))
 $(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c common/mpq.c,-lshared -lm -lz,))
 
-$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(WC3_TEST_DIR)/test_editor.c $(WC3_TEST_DIR)/test_editor_terrain.c $(WC3_TEST_DIR)/test_editor_cliff.c $(WC3_TEST_DIR)/test_editor_pathing.c $(WC3_TEST_DIR)/test_editor_tileset.c $(WC3_TEST_DIR)/test_editor_shadows.c $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
+$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(WC3_TEST_DIR)/test_editor.c $(WC3_TEST_DIR)/test_editor_terrain.c $(WC3_TEST_DIR)/test_editor_cliff.c $(WC3_TEST_DIR)/test_editor_pathing.c $(WC3_TEST_DIR)/test_editor_tileset.c $(WC3_TEST_DIR)/test_editor_doodads.c $(WC3_TEST_DIR)/test_editor_shadows.c $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
 $(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))
@@ -550,12 +551,15 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 			set -- "$$@" "$$f" "$${f#$(TESTS_RES_DIR)/CodecMap-$${map%.*}/}"; done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Codec/$$map pack "$$@" || exit 1; \
 	done
-	@# The map editor's pathing map (docs/editor.md#pathing): the RoC codec map on terrain of its own.
-	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/PathingMap pathing
+	@# The map editor's pathing map (docs/editor.md#pathing): the RoC codec map on terrain of its own, and the same map
+	@# in The Frozen Throne's format for the Doodad palette (docs/editor.md#m3-placement-begun).
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Editor
-	@set --; for f in $$(find $(TESTS_RES_DIR)/PathingMap -type f | sort); do \
-		set -- "$$@" "$$f" "$${f#$(TESTS_RES_DIR)/PathingMap/}"; done; \
-	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Editor/Pathing.w3m pack "$$@"
+	@for kind in pathing:w3m pathing-tft:w3x; do \
+		dir=$(TESTS_RES_DIR)/PathingMap-$${kind#*:}; \
+		python3 tools/wc3fixturegen.py $$dir $${kind%:*} || exit 1; \
+		set --; for f in $$(find $$dir -type f | sort); do set -- "$$@" "$$f" "$${f#$$dir/}"; done; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Editor/Pathing.$${kind#*:} pack "$$@" || exit 1; \
+	done
 	@# World Editor's UI files and the tables its pathing is built from as each edition's archives hold them, for the
 	@# map editor's tests (docs/editor.md); gen holds the generated ones, such as War3.mpq's pathing textures.
 	@rm -rf $(EDITOR_DATA_DIR) && mkdir -p $(EDITOR_DATA_DIR)
@@ -569,7 +573,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done
 	@set --; \
 	for f in $$(find $(TESTS_RES_DIR) -type f | sort); do \
-		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
+		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap-*/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
 	done; \
 	for f in $$(find $(TESTS_SRC_DIR) -type f | sort); do \
 		rel=$${f#$(TESTS_SRC_DIR)/}; arc=$$rel; \

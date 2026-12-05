@@ -555,6 +555,27 @@ cstring_t Stb_IniCacheFind(stbIniCache_t const *cache, cstring_t section, cstrin
     return cache ? FS_FindSheetCell(cache->source, section, key) : NULL;
 }
 
+/* A section's fields are kept last-first (FS_ParseINI_Buffer prepends them so the last assignment wins a lookup), so
+ * the n fields are counted, then each is put at its place from the end. */
+uint32_t Stb_IniCacheKeys(stbIniCache_t const *cache, cstring_t section, stbIniPair_t **out) {
+    *out = NULL;
+    for (sheetTable_t const *t = cache ? cache->source : NULL; t; t = t->next) {
+        FOR_EACH_LIST(sheetRow_t const, row, t->rows) {
+            uint32_t n = 0, i = 0;
+            if (strcmp(row->name, section)) continue;
+            FOR_EACH_LIST(sheetField_t const, f, row->fields) n++;
+            if (n && !(*out = malloc(n * sizeof(**out)))) {
+                fprintf(stderr, "INI: out of memory for the %u keys of [%s]\n", n, section);
+                return 0;
+            }
+            FOR_EACH_LIST(sheetField_t const, f, row->fields)
+                (*out)[n - 1 - i++] = (stbIniPair_t){ .key = f->name, .value = f->value };
+            return n;
+        }
+    }
+    return 0;
+}
+
 void Stb_IniCacheFree(stbIniCache_t *cache) {
     sheetTable_t *table = cache ? cache->source : NULL;
     while (table) {

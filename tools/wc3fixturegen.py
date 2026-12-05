@@ -5,6 +5,7 @@
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
     wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
+    wc3fixturegen.py <dir> pathing-tft     the same map in The Frozen Throne's format (.w3x, war3map.doo version 8)
     wc3fixturegen.py <dir> pathtex         the PathTextures\\*.tga its doodads stamp and the models its shadows are
                                            baked from, for the editor's War3.mpq
 
@@ -314,17 +315,22 @@ def pathing_w3e():
     return data
 
 
-def pathing_doo():
-    data = b"W3do" + pack("3I", 7, 9, len(PATHING_DOODADS))
+def pathing_doo(m):
+    version, sub = m["doo"]
+    data = b"W3do" + pack("3I", version, sub, len(PATHING_DOODADS))
     for n, (code, x, y) in enumerate(PATHING_DOODADS):
-        data += pack("2I3ff3f", fourcc(code), 0, x, y, 0, 1.5 * math.pi, 1, 1, 1) + pack("2B", 2, 100) + pack("I", n)
+        data += pack("2I3ff3f", fourcc(code), 0, x, y, 0, 1.5 * math.pi, 1, 1, 1) + pack("2B", 2, 100)
+        data += (pack("i", -1) + drop_sets([]) if version >= 8 else b"") + pack("I", n)
     return data + pack("2I", 0, 0)
 
 
-def generate_pathing(directory):
+# The pathing map in an edition's format: "RoC" a .w3m with war3map.doo version 7, "TFT" a .w3x with version 8, whose
+# Doodad palette also lists The Frozen Throne's rows (docs/editor.md#m3-placement-begun).
+def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
-    files = codec_files(CODEC_MAPS["RoC"], "Pathing fixture")
-    files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(), "war3map.shd": bytes([0x01]) * (cells * cells),
+    files = codec_files(CODEC_MAPS[name], "Pathing fixture")
+    files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(CODEC_MAPS[name]),
+                  "war3map.shd": bytes([0x01]) * (cells * cells),
                   "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells)})
     write_files(directory, files)
 
@@ -362,13 +368,15 @@ def cliff_model(cfg):
     return mdx([(x, y, 128 if c == "B" else 0) for (x, y), c in zip(CLIFF_CORNERS, cfg)], [(0, 1, 2), (0, 2, 3)])
 
 
-# Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall. And the
-# models the shadows are baked from: XTst's wall, a box 128 wide and 256 high that Doodads.slk's defScale 0.5 halves,
-# and the cliff's.
+# Pathing textures as the game's are: uncompressed 24-bit TGAs stored from the bottom row; red is a wall. XOdd is 2
+# cells wide and 6 high, so a quarter turn moves its corner off the grid unless the placement turns it too. And the
+# models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar 2, a box 64 wide
+# and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the cliff's.
 def generate_pathtex(directory):
-    tga = pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, 4, 4, 24, 0) + bytes((0, 0, 255)) * 16
-    files = {"PathTextures\\XTst.tga": tga, "PathTextures\\XBrg.tga": tga,
-             "Doodads\\Test\\Wall.mdx": mdx_box((-64, -64, 0), (64, 64, 256))}
+    tga = lambda w, h: pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 24, 0) + bytes((0, 0, 255)) * (w * h)
+    files = {"PathTextures\\XTst.tga": tga(4, 4), "PathTextures\\XBrg.tga": tga(4, 4),
+             "PathTextures\\XOdd.tga": tga(2, 6), "Doodads\\Test\\Wall0.mdx": mdx_box((-32, -32, 0), (32, 32, 128)),
+             "Doodads\\Test\\Post.mdx": mdx_box((-28, -28, 0), (28, 28, 96))}
     for cfg in ("ABAA", "BAAA", "AABA", "AAAB"):
         files[f"Doodads\\Terrain\\TCliff\\TCliff{cfg}0.mdx"] = cliff_model(cfg)
     write_files(directory, files)
@@ -385,7 +393,9 @@ if __name__ == "__main__":
     elif kind.startswith("codec-") and kind[6:] in CODEC_MAPS:
         generate_codec(target, kind[6:])
     elif kind == "pathing":
-        generate_pathing(target)
+        generate_pathing(target, "RoC")
+    elif kind == "pathing-tft":
+        generate_pathing(target, "TFT")
     elif kind == "pathtex":
         generate_pathtex(target)
     elif kind == "codec-list":

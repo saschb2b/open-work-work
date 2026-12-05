@@ -453,13 +453,8 @@ static slkField_t const w3s_cliff_schema[] = {
     { NULL, 0, 0 },
 };
 
-/* The tables: the file, its schema and row size. */
-static struct {
-    cstring_t file;
-    slkField_t const *schema;
-    uint32_t stride;
-} const w3s_tables[W3_ST_COUNT] = {
-    [W3_ST_DOODADS] = { "Doodads\\Doodads.slk", w3s_doodad_schema, sizeof(w3sDoodadRow_t) },
+static w3TableDef_t const w3s_tables[W3_ST_COUNT] = {
+    [W3_ST_DOODADS] = { W3_DOODADS_SLK, w3s_doodad_schema, sizeof(w3sDoodadRow_t) },
     [W3_ST_CLIFFS] = { "TerrainArt\\CliffTypes.slk", w3s_cliff_schema, sizeof(w3sCliffRow_t) },
 };
 
