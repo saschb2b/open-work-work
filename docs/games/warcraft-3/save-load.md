@@ -1362,6 +1362,16 @@ when a crippled melee player's reveal countdown runs out
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
 
+Native version 163 and browser version 23 save each multiboard's cells as a count and that many cells, the shape of
+the leaderboard registry below. Cells used to be inline (24 x 12); each board now owns one block of exactly
+`rows * cols` (`ARRAY(struct gmultiboardcell_s, cells)`). In `multiboard_fields`, the `F_MULTIBOARD_CELLS` record
+follows `rows` and `cols`: the writer puts the count and the cells; the reader checks the count against the saved
+`rows * cols` (and that an unused slot has no size), frees the cells the reloaded map's `main()` made and sizes the
+board with `G_ResizeMultiboard` before reading its cells. `MAX_MULTIBOARD_CELLS` bounds both a board and a corrupt
+count. Regressions: `wc3_save.large_multiboard_round_trips` (29 x 31 cells, an item view into the last cell),
+`wc3_save.multiboard_unused_slot_with_a_size_is_rejected`. See
+[Multiboard And TextTag](multiboard-and-texttag.md#size-and-storage).
+
 Native version 162 and browser version 22 save the leaderboards as a count and that many boards. The registry was a
 fixed array of 32 in `level_locals_t`; it is now a growing list of heap boards (`level.leaderboards`, see
 [leaderboards](leaderboards.md)). The `F_LEADERBOARD_REGISTRY` record writes the count and each board's mapped

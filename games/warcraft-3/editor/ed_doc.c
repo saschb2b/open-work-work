@@ -7,6 +7,7 @@
 #include "ed_props.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
+#include "ed_models.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -52,6 +53,7 @@ void Ed_Close(void) {
     free(doc->orig);
     free(ed.brush.before);
     Ed_TerrainClose();
+    Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL;

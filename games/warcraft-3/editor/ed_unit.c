@@ -183,7 +183,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     cstring_t const icon = data ? Stb_IniCacheFind(data, "WorldEditArt", "StartLocationIcon") : NULL;
     if (!icon) fprintf(stderr, "editor: UI\\WorldEditData.txt has no StartLocationIcon in [WorldEditArt]\n");
     *start = (edUnitObj_t){ .kind = W3_UK_START, .race = ED_RACES, .group = GROUP_SPECIAL, .shown = true };
-    start->b.value = W3_START_ID;
+    start->b.value = W3_START_LOCATION;
     memcpy(start->b.text, edu.text[U_START], sizeof(start->b.text));
     snprintf(start->b.icon, sizeof(start->b.icon), "%s", icon ? icon : "");
     Stb_IniCacheFree(&profile), free(text);
@@ -275,15 +275,22 @@ bool Ed_UnitPlaceAt(float x, float y) {
     return Ed_Place(LAYER_UNITS, &u);
 }
 
-/* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
-void Ed_DrawUnitPlacing(struct nk_command_buffer *out) {
+/* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
+ * off the map. The viewport draws its model there (ed_models.c) and an outline. */
+bool Ed_UnitPlacing(dooUnit_t *u) {
     vec3_t hit;
-    if (edu.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
+    if (edu.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
+    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edu.rng; /* the draws the click will make, without making them */
     w3UnitSite_t const site = Ed_UnitSite(&edu.objects[edu.object]);
-    dooUnit_t const u = W3_NewUnit(&site, (float[]){ hit.x, hit.y }, &seed);
-    Ed_DrawOutline(out, u.pos);
+    *u = W3_NewUnit(&site, (float[]){ hit.x, hit.y }, &seed);
+    return true;
+}
+
+/* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
+void Ed_DrawUnitPlacing(struct nk_command_buffer *out) {
+    dooUnit_t u;
+    if (Ed_UnitPlacing(&u)) Ed_DrawOutline(out, u.pos);
 }
 
 /* A start location placed or moved takes its war3map.w3i player's start along, as World Editor keeps them together
@@ -296,7 +303,7 @@ void Ed_StartApply(edCmd_t *cmd, bool forward) {
     bool const in = cmd->kind == CMD_MOVE || forward;
     dooUnit_t const *u = in ? &((dooUnit_t const *)list->recs)[cmd->index] : &cmd->rec.unit;
     w3iPlayer_t *p = NULL;
-    if (u->id != (uint32_t)W3_START_ID) return;
+    if (u->id != (uint32_t)W3_START_LOCATION) return;
     for (uint32_t i = 0; ed.doc.w3i && i < ARRAY_COUNT(ed.doc.w3i->playerList); i++)
         if (ed.doc.w3i->playerList[i].number == u->player) p = &ed.doc.w3i->playerList[i];
     if (!p) {

@@ -1130,6 +1130,7 @@ static void G_ShutdownGame(void) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearMultiboardRegistry();
     G_FowShutdown();
     G_BlightShutdown();
     G_FreeModels();
@@ -1975,9 +1976,7 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
  * slots and the neutrals at 12-15. Placement owners 24-27 are the neutrals in either layout. Slots 12-23 of a
  * 24-slot map have no engine player: false. */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
-    uint32_t const base = slot >= MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS : MapInfo_NeutralSlot(level.mapinfo);
-    *number = slot < PLAYER_NEUTRAL_AGGRESSIVE ? slot : slot - base + PLAYER_NEUTRAL_AGGRESSIVE;
-    return slot < PLAYER_NEUTRAL_AGGRESSIVE || (slot >= base && slot < base + MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE);
+    return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
 
 uint32_t G_PlayerMapSlot(uint32_t number) {

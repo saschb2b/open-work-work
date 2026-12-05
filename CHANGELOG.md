@@ -9,6 +9,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Custom maps' imported sounds play.** A sound plays whatever its file is named: MP3s saved as `.wav`, and WAV
   files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
   hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
+- **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
+  fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
   Saves from earlier versions don't load.
@@ -118,6 +120,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   water and doodad marks in the colours from your Warcraft III files. It also places the icons for gold mines,
   neutral buildings and start locations where they now stand. Custom Game and the LAN screens show the new picture.
   A map you only open and save keeps its old preview exactly.
+- **The map editor shows trees, doodads and units as their models.** The markers are gone: every placed tree,
+  rock, building and unit stands on the map as it does in the game, with its variation, facing, size and team
+  colour, and start locations look as they do in World Editor. You still click a model to select it and drag it to
+  move it. The doodad you're about to place shows under the pointer, and shadows change on screen as you edit.
 - **The map editor edits a map's properties.** The new Scenario menu opens World Editor's Map Properties dialog on
   its description, options, size and camera bounds, loading screen or prologue screen page. Change the name, author,
   texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK

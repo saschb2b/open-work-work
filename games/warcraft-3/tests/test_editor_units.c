@@ -226,7 +226,7 @@ TEST(editor, a_unit_placement_takes_world_editors_defaults) {
         T_ASSERT(p2 && p2->start[0] == 0 && p2->start[1] == 600);
         T_ASSERT(TU_Choose("sloc", 1) && Ed_UnitPlaceAt(-100, 200));
         u = TU_Rec(TU_UNITS + 4);
-        T_ASSERT(u->id == (uint32_t)W3_START_ID && u->player == 2 && u->pos[0] == -96 && u->pos[1] == 224);
+        T_ASSERT(u->id == (uint32_t)W3_START_LOCATION && u->player == 2 && u->pos[0] == -96 && u->pos[1] == 224);
         T_ASSERT(u->life == -1 && u->gold == 0 && u->acquire == 0 && u->level == 0);
         T_ASSERT(p2->start[0] == -96 && p2->start[1] == 224);
         placed[4] = *u;
@@ -389,7 +389,7 @@ static void TU_StepPlace(void) {
         if (TE_Click(TU_S("Bearbeiten-?"))) te.stage++;
         break;
     case 6:
-        T_ASSERT(TE_Marker(LAYER_UNITS, TU_UNITS) > 0);
+        T_ASSERT(TE_Shown(LAYER_UNITS, TU_UNITS)); /* as its model, or its marker where none loads */
         if (TE_Click(TU_S("Rückgängig-?: Einheiten hinzufügen-?"))) te.stage++;
         break;
     case 7: if (count == TU_UNITS) TE_Key(SDLK_ESCAPE, 0), te.stage++; break;
@@ -478,7 +478,7 @@ static void TU_StepOthers(void) {
         if (count != TU_UNITS + 2) break;
         dooUnit_t const *u = TU_Rec(TU_UNITS + 1);
         w3iPlayer_t const *p2 = TU_Player(ed.doc.w3i, 2);
-        T_ASSERT(u->id == (uint32_t)W3_START_ID && u->player == 2 && u->pos[0] == -96 && u->pos[1] == 224);
+        T_ASSERT(u->id == (uint32_t)W3_START_LOCATION && u->player == 2 && u->pos[0] == -96 && u->pos[1] == 224);
         T_ASSERT(p2 && p2->start[0] == -96 && p2->start[1] == 224);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
