@@ -1146,6 +1146,19 @@ bool FS_ResolveLoosePath(cstring_t fileName, string_t out, uint32_t out_size) {
     return false;
 }
 
+/* The modification time of the loose file behind `fileName`, found as FS_ResolveLoosePath finds it, else the path as
+ * given (the menu reads a map by its disk path too). False when no file is on disk: a member of a mounted archive,
+ * whose bytes do not change while it is mounted, or a missing file. Keys caches of what was read from a file. */
+bool FS_LooseFileTime(cstring_t fileName, int64_t *mtime) {
+    char path[MAX_PATHLEN * 2];
+    time_t modified;
+
+    if (!FS_FileModifiedTime(FS_ResolveLoosePath(fileName, path, sizeof(path)) ? path : fileName, &modified))
+        return false;
+    *mtime = (int64_t)modified;
+    return true;
+}
+
 bool FS_FileExists(cstring_t fileName) {
     handle_t file = FS_OpenFile(fileName);
     if (file) {

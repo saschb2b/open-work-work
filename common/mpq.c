@@ -14,6 +14,7 @@
 
 #include "sys_lock.h" /* first: on Windows its windows.h defines what mpq.h falls back to */
 #include "mpq.h"
+#include "sha.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,6 +49,9 @@
 #define MPQ_FILE_EXISTS 0x80000000u
 #define MPQ_STRONG_SIGNATURE_SIZE 260 // bytes; 'NGIS' plus a 256-byte RSA block, the last bytes of a signed archive
 #define MPQ_STRONG_SIGNATURE_ID MAKEFOURCC('N', 'G', 'I', 'S') // strong signature tag, as it reads little-endian
+#define MPQ_RSA_WORDS 64 // 32-bit words; a 2048-bit RSA number, the size of Blizzard's strong-signature keys
+#define MPQ_DIGEST_CHUNK 0x10000 // bytes; how much of a map the strong-signature digest reads at a time (StormLib's)
+#define MPQ_MAP_HEADER_ID MAKEFOURCC('H', 'M', '3', 'W') // 'HM3W': the 512-byte Warcraft III map header before the MPQ
 
 #define MPQ_COMP_HUFF         0x01 // mask bit; adaptive Huffman compression
 #define MPQ_COMP_PKWARE       0x08 // mask bit; PKWARE DCL compression
@@ -359,6 +363,22 @@ typedef struct {
     uint32_t write_count;
     uint32_t write_capacity;
 } mpqArchive_t;
+
+/* Blizzard's Warcraft III map key, which signs every map Blizzard shipped: the modulus of szWarcraft3MapPublicKey in
+ * StormLib's src/SFileVerify.cpp (MIT, Ladislav Zezula; the public keys were made by Jean-Francois Roy for MPQKit), as
+ * 32-bit words, least significant first. Its exponent is 65537. */
+static uint32_t const mpq_war3_map_key[MPQ_RSA_WORDS] = {
+    0x07fef8e9, 0xc2a6c5e8, 0xa75d177a, 0x568e6441, 0x114a040b, 0x029fdaa7, 0xfc068b40, 0x53739e23,
+    0x0d834f90, 0x018e86bb, 0x0865ff4f, 0xe1e88924, 0x47ae9b85, 0xbca197c4, 0xac444799, 0xed574b99,
+    0xd86470a2, 0xf706e969, 0x91bf8b06, 0x3bc81288, 0x2ba66b29, 0xd22d5551, 0x25d60ace, 0x148449cd,
+    0x3da0d280, 0x95e10a89, 0x898ded55, 0x4e7d7eee, 0x11d73016, 0xe129e39b, 0xdeeb3970, 0x4069ccc5,
+    0x86a5fb1b, 0x6aba9bca, 0xa30aa8f5, 0xfa3a56db, 0x1fac34d6, 0xc9397c44, 0xc0ee255b, 0x6feee625,
+    0x07827152, 0x1efbe9f7, 0x6859098a, 0x93a7405b, 0xc8d8a072, 0x6083864e, 0x5f6e4c63, 0xdf03c7dd,
+    0xd9b77788, 0x5708faf1, 0x1b1ed49b, 0xc15b5a85, 0xa19af8b2, 0xe70dadfa, 0x0bbd2436, 0xecd25b82,
+    0xe524d727, 0x407e62e9, 0x83fa818e, 0x239573b2, 0x468179cb, 0xe38b3381, 0x4510dd4b, 0xd41c2495,
+};
+/* The key SFileVerifyStrongSignature checks against: Blizzard's, or a test's own (Mpq_TestSetStrongKey). */
+static uint32_t const *mpq_strong_key = mpq_war3_map_key;
 
 typedef struct {
     mpqArchive_t *archive;
@@ -1473,28 +1493,188 @@ uint32_t SFileCountFiles(handle_t archive)
     return count;
 }
 
-/* Blizzard signs its archives with a strong signature: the 4 bytes 'NGIS' and a 2048-bit RSA block appended after the
- * archive. Every Warcraft III map Blizzard shipped ends with one, 260 bytes from the end of the file (StormLib looks
- * at the header's archive end, which is the same place in those maps; the end of the file also holds for protected
- * maps, whose dwArchiveSize is junk). */
-bool SFileHasStrongSignature(handle_t archive)
+/* Reads `size` bytes at `pos` from the start of the source, before the archive's own offset: the strong signature
+ * covers the Warcraft III map header too. */
+static bool MpqReadAt(mpqArchive_t *mpq, uint32_t pos, void *buf, uint32_t size)
 {
-    mpqArchive_t *mpq = (mpqArchive_t *)archive;
-    uint32_t end, id = 0;
-    bool found;
-
-    if (!mpq || mpq->write_mode)
-        return false;
-    /* TODO: verify the RSA block against Blizzard's public War3 map key (SHA-1 over the archive and its upper-case file
-     * name, as StormLib's SFileVerifyArchive does). Until then a footer alone counts, and a forged one passes. */
-    Sys_MutexLock(&mpq->lock);
-    end = MpqSourceSize(mpq);
-    found = end >= mpq->base_offset + MPQ_STRONG_SIGNATURE_SIZE &&
-            MpqSeek(mpq, end - mpq->base_offset - MPQ_STRONG_SIGNATURE_SIZE) &&
-            MpqRead(mpq, &id, sizeof(id)) == sizeof(id) && id == (uint32_t)MPQ_STRONG_SIGNATURE_ID;
-    Sys_MutexUnlock(&mpq->lock);
-    return found;
+    if (mpq->memory)
+        return pos <= mpq->memory_size && size <= mpq->memory_size - pos && memcpy(buf, mpq->memory + pos, size);
+    return !fseek(mpq->fp, pos, SEEK_SET) && fread(buf, 1, size, mpq->fp) == size;
 }
+
+static uint32_t MpqLe32(uint8_t const *p) { return (uint32_t)(p[0] | p[1] << 8 | p[2] << 16) | (uint32_t)p[3] << 24; }
+
+/* The digest a map's strong signature signs (StormLib's CalculateMpqHashSha1 with the file-name tail): SHA-1 over the
+ * source from the 'HM3W' map header (from the archive when there is none) up to the footer at `end`, then the plain
+ * file name in upper case, unterminated. Called with the archive locked. */
+static bool MpqStrongDigest(mpqArchive_t *mpq, uint32_t end, cstring_t name, uint8_t out[SHA1_SIZE])
+{
+    uint8_t *chunk = malloc(MPQ_DIGEST_CHUNK), upper[MAX_PATH];
+    uint32_t pos = MpqReadAt(mpq, 0, upper, 4) && MpqLe32(upper) == MPQ_MAP_HEADER_ID ? 0 : mpq->base_offset, n = 0;
+    shaState_t s;
+    bool ok = chunk && pos <= end;
+
+    Sha1_Init(&s);
+    for (uint32_t take; ok && pos < end; pos += take) {
+        take = MIN(end - pos, MPQ_DIGEST_CHUNK);
+        if ((ok = MpqReadAt(mpq, pos, chunk, take)))
+            Sha_Update(&s, Sha1_Block, chunk, take);
+    }
+    free(chunk);
+    for (cstring_t p = name; *p; p++) /* the plain name: what follows the last separator */
+        if (*p == '/' || *p == '\\')
+            n = 0;
+        else if (n < sizeof(upper))
+            upper[n++] = (uint8_t)(*p >= 'a' && *p <= 'z' ? *p - 'a' + 'A' : *p);
+    Sha_Update(&s, Sha1_Block, upper, n);
+    Sha_Final(&s, Sha1_Block, out, SHA1_SIZE / 4);
+    return ok;
+}
+
+/* t -= n when t, with its carry word t[MPQ_RSA_WORDS], is n or more: a Montgomery product or a doubling is below 2n. */
+static void MpqReduce(uint32_t *t, uint32_t const *n)
+{
+    int i = MPQ_RSA_WORDS - 1;
+    uint64_t borrow = 0;
+
+    if (!t[MPQ_RSA_WORDS]) {
+        while (i >= 0 && t[i] == n[i])
+            i--;
+        if (i >= 0 && t[i] < n[i])
+            return;
+    }
+    FOR_LOOP(j, MPQ_RSA_WORDS) {
+        uint64_t const d = (uint64_t)t[j] - n[j] - borrow;
+        t[j] = (uint32_t)d, borrow = d >> 63;
+    }
+    t[MPQ_RSA_WORDS] = 0;
+}
+
+/* r = a * b / 2^2048 mod n, Montgomery's product word by word (CIOS); a, b < n, ni = -1/n mod 2^32. r may be a or b. */
+static void MpqMontMul(uint32_t *r, uint32_t const *a, uint32_t const *b, uint32_t const *n, uint32_t ni)
+{
+    uint32_t t[MPQ_RSA_WORDS + 2] = { 0 };
+
+    FOR_LOOP(i, MPQ_RSA_WORDS) {
+        uint64_t c = 0;
+        uint32_t m;
+        FOR_LOOP(j, MPQ_RSA_WORDS) c += t[j] + (uint64_t)a[j] * b[i], t[j] = (uint32_t)c, c >>= 32;
+        c += t[MPQ_RSA_WORDS], t[MPQ_RSA_WORDS] = (uint32_t)c, t[MPQ_RSA_WORDS + 1] = (uint32_t)(c >> 32);
+        m = t[0] * ni, c = (t[0] + (uint64_t)m * n[0]) >> 32;
+        for (uint32_t j = 1; j < MPQ_RSA_WORDS; j++) c += t[j] + (uint64_t)m * n[j], t[j - 1] = (uint32_t)c, c >>= 32;
+        c += t[MPQ_RSA_WORDS], t[MPQ_RSA_WORDS - 1] = (uint32_t)c;
+        t[MPQ_RSA_WORDS] = t[MPQ_RSA_WORDS + 1] + (uint32_t)(c >> 32);
+    }
+    MpqReduce(t, n);
+    memcpy(r, t, MPQ_RSA_WORDS * sizeof(*r));
+}
+
+/* out = base^power mod n for an odd 2048-bit n and base < n, numbers as MPQ_RSA_WORDS words least significant first.
+ * Verifying raises to 65537; the tests also sign with a test key's private exponent. */
+static void MpqModExp(uint32_t *out, uint32_t const *base, uint32_t const *power, uint32_t const *n)
+{
+    uint32_t r2[MPQ_RSA_WORDS + 1] = { 1 }, x[MPQ_RSA_WORDS], one[MPQ_RSA_WORDS] = { 1 }, ni = n[0];
+    int bit = MPQ_RSA_WORDS * 32 - 1;
+
+    FOR_LOOP(i, 2 * MPQ_RSA_WORDS * 32) { /* 2^4096 mod n, by doubling: brings a number into Montgomery form */
+        for (int j = MPQ_RSA_WORDS; j > 0; j--)
+            r2[j] = r2[j] << 1 | r2[j - 1] >> 31;
+        r2[0] <<= 1;
+        MpqReduce(r2, n);
+    }
+    /* Newton's step doubles the correct low bits of 1/n: 3 (any odd n is its own inverse mod 8), 6, 12, 24, 48 */
+    FOR_LOOP(i, 4)
+        ni *= 2 - n[0] * ni;
+    ni = 0u - ni;
+    MpqMontMul(x, base, r2, n, ni);
+    while (bit > 0 && !(power[bit / 32] >> (bit % 32) & 1))
+        bit--;
+    memcpy(out, x, sizeof(x));
+    while (bit-- > 0) {
+        MpqMontMul(out, out, out, n, ni);
+        if (power[bit / 32] >> (bit % 32) & 1)
+            MpqMontMul(out, out, x, n, ni);
+    }
+    MpqMontMul(out, out, one, n, ni);
+}
+
+/* What a strong signature decrypts to for `digest`, as a number: StormLib's padded digest 0x0B, 0xBB x 235 and the
+ * byte-reversed SHA-1, big-endian, so the SHA-1 itself sits in the low bytes in order. */
+static void MpqStrongBlock(uint32_t out[MPQ_RSA_WORDS], uint8_t const digest[SHA1_SIZE])
+{
+    uint8_t b[MPQ_RSA_WORDS * 4];
+
+    memset(b, 0xbb, sizeof(b));
+    memcpy(b, digest, SHA1_SIZE);
+    b[sizeof(b) - 1] = 0x0b;
+    FOR_LOOP(i, MPQ_RSA_WORDS) out[i] = MpqLe32(b + 4 * i);
+}
+
+/* Blizzard signs its maps with a strong signature: the 4 bytes 'NGIS' and a 2048-bit RSA block, stored byte-reversed
+ * (little-endian), appended after the archive. Retail shows the Blizzard seal only for a map whose block decrypts
+ * with its Warcraft III map key to the digest of the map and its file name, so a renamed or changed map loses it.
+ * The footer is the last 260 bytes of the file: in Blizzard's maps that is where the header's archive end puts it
+ * (StormLib's place); protected maps carry junk there. Nothing after it may be appended unsigned. */
+bool SFileVerifyStrongSignature(handle_t archive, cstring_t name)
+{
+    static uint32_t const e[MPQ_RSA_WORDS] = { 65537 };
+    mpqArchive_t *mpq = (mpqArchive_t *)archive;
+    uint8_t footer[MPQ_STRONG_SIGNATURE_SIZE], digest[SHA1_SIZE];
+    uint32_t sig[MPQ_RSA_WORDS + 1] = { 0 }, want[MPQ_RSA_WORDS], size, foot;
+    bool ok;
+
+    if (!mpq || mpq->write_mode || !name)
+        return false;
+    Sys_MutexLock(&mpq->lock);
+    size = MpqSourceSize(mpq), foot = size - MPQ_STRONG_SIGNATURE_SIZE;
+    ok = size >= mpq->base_offset + MPQ_STRONG_SIGNATURE_SIZE && MpqReadAt(mpq, foot, footer, sizeof(footer)) &&
+         MpqLe32(footer) == (uint32_t)MPQ_STRONG_SIGNATURE_ID && MpqStrongDigest(mpq, foot, name, digest);
+    Sys_MutexUnlock(&mpq->lock);
+    if (!ok)
+        return false;
+    FOR_LOOP(i, MPQ_RSA_WORDS) sig[i] = MpqLe32(footer + 4 + 4 * i);
+    memcpy(want, sig, sizeof(want)), MpqReduce(sig, mpq_strong_key);
+    if (memcmp(want, sig, sizeof(want))) /* a block of n or more is no RSA signature */
+        return false;
+    MpqModExp(sig, sig, e, mpq_strong_key);
+    MpqStrongBlock(want, digest);
+    return !memcmp(sig, want, sizeof(want));
+}
+
+#ifdef MPQ_TEST_API
+static uint32_t const *mpq_test_d; /* the test key's private exponent, for Mpq_TestSignStrong */
+
+void Mpq_TestSetStrongKey(uint32_t const *n, uint32_t const *d)
+{
+    mpq_strong_key = n ? n : mpq_war3_map_key, mpq_test_d = d;
+}
+
+void Mpq_TestSha1(void const *data, size_t size, uint8_t out[20])
+{
+    shaState_t s;
+    Sha1_Init(&s), Sha_Update(&s, Sha1_Block, data, size), Sha_Final(&s, Sha1_Block, out, SHA1_SIZE / 4);
+}
+
+/* Signs map[0, size - 260) and `name` with the test key into the map's last 260 bytes. */
+bool Mpq_TestSignStrong(uint8_t *map, uint32_t size, cstring_t name)
+{
+    uint8_t digest[SHA1_SIZE];
+    uint32_t block[MPQ_RSA_WORDS];
+    handle_t archive;
+    bool ok;
+
+    if (!mpq_test_d || size < MPQ_STRONG_SIGNATURE_SIZE || !SFileOpenArchiveFromMemory(map, size, 0, &archive))
+        return false;
+    ok = MpqStrongDigest(archive, size - MPQ_STRONG_SIGNATURE_SIZE, name, digest);
+    SFileCloseArchive(archive);
+    MpqStrongBlock(block, digest);
+    MpqModExp(block, block, mpq_test_d, mpq_strong_key);
+    map += size - MPQ_STRONG_SIGNATURE_SIZE;
+    FOR_LOOP(i, MPQ_STRONG_SIGNATURE_SIZE) /* 'NGIS', then the block little-endian */
+        map[i] = (uint8_t)((i < 4 ? (uint32_t)MPQ_STRONG_SIGNATURE_ID : block[i / 4 - 1]) >> 8 * (i % 4));
+    return ok;
+}
+#endif
 
 bool SFileCloseArchive(handle_t archive)
 {

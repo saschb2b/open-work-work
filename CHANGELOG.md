@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Only Blizzard's own maps carry the Blizzard seal.** The seal next to a map's name now checks the map's signature
+  against Blizzard's key, as Warcraft III 1.29.2 does, so a changed, renamed or forged copy of a Blizzard map shows
+  no seal.
 - **Blizzard's maps carry the Blizzard seal.** Custom Game and the LAN screens show the seal right of the map's name
   for the maps that came with the game, as Warcraft III 1.29.2 does. The map size uses 1.29.2's nine sizes, so
   (2)BootyBay is "Extra Small", and the description's lines sit as close together as in 1.29.2.
