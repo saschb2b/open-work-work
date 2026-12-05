@@ -535,8 +535,7 @@ uint32_t SetHeroLevelBJ(jass_t *j) {
         int64_t const remove = (int64_t)whichHero->unit_state->hero.level - newLevel;
         G_HeroStripLevels(whichHero, (uint32_t)MIN(remove, (int64_t)UINT32_MAX));
     } else if (newLevel > (int32_t)whichHero->unit_state->hero.level) {
-        uint32_t const target = MIN((uint32_t)newLevel, G_MaxHeroLevel());
-        G_HeroSetXPForLevel(whichHero, MAX(whichHero->unit_state->hero.xp, G_HeroXPForLevel(target)));
+        G_HeroSetLevel(whichHero, (uint32_t)newLevel);
     }
     return 0;
 }
@@ -549,9 +548,7 @@ uint32_t SetHeroLevel(jass_t *j) {
          * (level only increases). Route through the XP transition so skill
          * points and both Hero-level event families per crossed level stay
          * identical to ordinary XP gains. */
-        uint32_t const target = MIN((uint32_t)level, G_MaxHeroLevel());
-        uint32_t const need = G_HeroXPForLevel(target);
-        G_HeroSetXPForLevel(whichHero, MAX(whichHero->unit_state->hero.xp, need));
+        G_HeroSetLevel(whichHero, (uint32_t)level);
     }
     return 0;
 }

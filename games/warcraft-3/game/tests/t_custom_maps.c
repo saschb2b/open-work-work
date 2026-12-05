@@ -871,4 +871,34 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     setup_test_world();
 }
 
+/* Legend of the Dragon's NeedHeroXP (120, then f(i) = f(i-1) + 100*i) passes UINT32_MAX near level 630, and its
+ * MaxHeroLevel is 9000. From there every level needs the same saturated XP, so the level read back from the XP was
+ * 9000: SetHeroLevel(u, 2000) made 18,000 level events and met the map's "level 4000" victory condition at init.
+ * SetHeroLevel sets the level it is given, also once the XP has nowhere left to grow. */
+TEST(wc3_custom_maps, set_hero_level_past_the_xp_range_sets_that_level) {
+    stbIniCache_t custom = { 0 };
+    void *old_misc = game.config.misc.source;
+    reset_entities();
+    setup_test_world();
+    G_FreeEventQueue();
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\HeroXPSaturating.txt"));
+    game.config.misc.source = custom.source;
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    unit hero = null\n"
+        "endglobals\n"
+        "function main takes nothing returns nothing\n"
+        "    set hero = CreateUnit(Player(0), 'Hpal', 0.0, 0.0, 0.0)\n"
+        "    call SetHeroLevel(hero, 2000, false)\n"
+        "    call BJassAssert(GetHeroLevel(hero) == 2000, \"SetHeroLevel 2000 gives level 2000\")\n"
+        "    call SetHeroLevel(hero, 2100, false)\n"
+        "    call BJassAssert(GetHeroLevel(hero) == 2100, \"a saturated XP still takes the next SetHeroLevel\")\n"
+        "endfunction\n"));
+    T_STREQ(jass_rterror_pending(level.vm) ? jass_rterror_message(level.vm) : "", "");
+    T_EQ(level.events.write - level.events.read, 2099 * 2);
+    G_FreeEventQueue();
+    game.config.misc.source = old_misc;
+    Stb_IniCacheFree(&custom);
+}
+
 #endif

@@ -3028,24 +3028,28 @@ void G_HeroApplyLevel(edict_t *ent, uint32_t level) {
     G_RecomputeHeroStats(ent);
 }
 
-/* Update a hero's accumulated XP, leveling it up if a threshold was crossed. */
-static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score) {
+/* Update a hero's accumulated XP, leveling it up if a threshold was crossed, or to `level` when a script set it
+ * (0: the level the XP reaches). */
+static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score, uint32_t level) {
     uint32_t const oldLevel = ent->unit_state->hero.level;
     uint32_t newLevel;
 
     /* Retail/Warsmash SetHeroXP is raise-only: a lower requested XP value does
      * not reduce either XP or level.  Keeping that rule in the shared mutation
-     * path also prevents internally inconsistent high-level/low-XP states. */
-    if (xp <= ent->unit_state->hero.xp) {
+     * path also prevents internally inconsistent high-level/low-XP states. A
+     * set level still rises when the XP is already saturated. */
+    if (xp <= ent->unit_state->hero.xp && level <= oldLevel) {
         return;
     }
-    BZ_WC3_SCORE_LOG("score hero xp transition owner=%u rawcode=%08x entity=%u old=%u new=%u level=%u credited=%u",
-        ent->s.player, ent->class_id, ent->s.number, ent->unit_state->hero.xp, xp,
-        ent->unit_state->hero.level, (unsigned)count_score);
-    if (count_score) G_PlayerScoreExperienceGained(ent, xp - ent->unit_state->hero.xp);
-    else ent->unit_state->score_level_xp = (uint32_t)MIN((uint64_t)ent->unit_state->score_level_xp + xp - ent->unit_state->hero.xp, (uint64_t)INT32_MAX);
-    ent->unit_state->hero.xp = xp;
-    newLevel = G_HeroLevelForXP(xp);
+    if (xp > ent->unit_state->hero.xp) {
+        BZ_WC3_SCORE_LOG("score hero xp transition owner=%u rawcode=%08x entity=%u old=%u new=%u level=%u credited=%u",
+            ent->s.player, ent->class_id, ent->s.number, ent->unit_state->hero.xp, xp,
+            ent->unit_state->hero.level, (unsigned)count_score);
+        if (count_score) G_PlayerScoreExperienceGained(ent, xp - ent->unit_state->hero.xp);
+        else ent->unit_state->score_level_xp = (uint32_t)MIN((uint64_t)ent->unit_state->score_level_xp + xp - ent->unit_state->hero.xp, (uint64_t)INT32_MAX);
+        ent->unit_state->hero.xp = xp;
+    }
+    newLevel = level ? level : G_HeroLevelForXP(xp);
     if (newLevel > oldLevel) {
         /* WC3 exposes both player-unit and unit-specific Hero level events.
          * Queue both once for every crossed level; GetLevelingUnit resolves to
@@ -3061,14 +3065,19 @@ static void G_HeroSetXPInternal(edict_t *ent, uint32_t xp, bool count_score) {
 }
 
 void G_HeroSetXP(edict_t *ent, uint32_t xp) {
-    G_HeroSetXPInternal(ent, xp, true);
+    G_HeroSetXPInternal(ent, xp, true, 0);
 }
 
 /* SetHeroLevel is a scripted level assignment, not experience earned in play.
  * Keep identical hero-level events and skill updates, but do not score the XP
- * automatically introduced to reach the requested level. */
-void G_HeroSetXPForLevel(edict_t *ent, uint32_t xp) {
-    G_HeroSetXPInternal(ent, xp, false);
+ * automatically introduced to reach the requested level. The Hero gets that
+ * level (up to MaxHeroLevel), not the one its XP reads back: fix, Legend of the
+ * Dragon's NeedHeroXP passes UINT32_MAX near level 630, every later level then
+ * needs the same saturated XP, and SetHeroLevel 2000 gave MaxHeroLevel 9000. */
+void G_HeroSetLevel(edict_t *ent, uint32_t level) {
+    level = MIN(level, G_MaxHeroLevel());
+    if (level > ent->unit_state->hero.level)
+        G_HeroSetXPInternal(ent, MAX(ent->unit_state->hero.xp, G_HeroXPForLevel(level)), false, level);
 }
 
 /* Adjust only the level-derived fraction of an attribute. The remaining
