@@ -338,6 +338,64 @@ TEST(wc3_game, unit_enemy_transfers_selected_unit_and_unit_sleep_applies_long_st
     gi.CvarString = old_cvar;
 }
 
+static char units_cheat_text[2048];
+
+static void units_cheat_capture_write(pfWriteType_t type, void const *value) {
+    if (type != PF_STRING || !value) return;
+    strlcat(units_cheat_text, (cstring_t)value, sizeof(units_cheat_text));
+    strlcat(units_cheat_text, "\n", sizeof(units_cheat_text));
+}
+
+static void units_cheat_capture_unicast(edict_t *ent) { (void)ent; }
+
+/* Scripted runs (com_cmdfile) find a unit's number with `units`, then select and order it by number. */
+TEST(wc3_game, units_cheat_lists_living_units_by_rawcode) {
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    cstring_t all[] = { "units" }, ships[] = { "units", "Hpal" }, bad[] = { "units", "toolong" };
+    edict_t *ship, *dead, *other;
+    char line[128];
+
+    reset_entities(); setup_test_world();
+    game.clients[0].connected = true;
+    ship = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 100.0f, -200.0f);
+    dead = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0.0f, 0.0f);
+    other = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0.0f, 0.0f);
+    ship->s.player = 3;
+    ship->health.value = 150.0f; ship->health.max_value = 200.0f;
+    other->health.value = other->health.max_value = 420.0f;
+    dead->health.value = 0.0f; dead->health.max_value = 200.0f;
+    gi.Write = units_cheat_capture_write;
+    gi.unicast = units_cheat_capture_unicast;
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, ships); /* cheats off: nothing listed */
+    T_ASSERT(!strstr(units_cheat_text, "UNIT "));
+
+    gi.CvarString = give_resources_cheat_cvar;
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, ships);
+    snprintf(line, sizeof(line), "UNIT %u Hpal player=3 x=100 y=-200 hp=150/200\n", (unsigned)ship->s.number);
+    T_ASSERT(strstr(units_cheat_text, line) != NULL);
+    snprintf(line, sizeof(line), "UNIT %u ", (unsigned)dead->s.number);
+    T_ASSERT(!strstr(units_cheat_text, line)); /* the dead are not listed */
+    T_ASSERT(!strstr(units_cheat_text, " hfoo "));
+    T_ASSERT(strstr(units_cheat_text, "UNITS 1\n") != NULL);
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, all);
+    T_ASSERT(strstr(units_cheat_text, " hfoo player=") != NULL);
+    T_ASSERT(strstr(units_cheat_text, "UNITS 2\n") != NULL);
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, bad);
+    T_ASSERT(strstr(units_cheat_text, "usage: units") != NULL);
+
+    game.clients[0].connected = false;
+    gi.CvarString = old_cvar; gi.Write = old_write; gi.unicast = old_unicast;
+}
+
 TEST(wc3_game, give_resource_cheats_target_issuing_player_without_selection) {
     cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
     gameClient_t *client = &game.clients[0];

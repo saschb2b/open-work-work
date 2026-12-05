@@ -57,8 +57,11 @@ static struct {
 };
 
 /* The characters the European editions' World Editor strings use, all in NotoSans: Latin with its accents (Polish,
- * Czech), Greek, Cyrillic (Russian) and general punctuation. */
-static nk_rune const ed_glyphs[] = { 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F, 0 };
+ * Czech), Greek, Cyrillic (Russian) and general punctuation. And the carriage return, NotoSans' empty glyph: the
+ * script window shows war3map.j as its bytes are, and World Editor ends many of its lines with CR LF; without it the
+ * font's fallback drew a '?' at the end of each. */
+static nk_rune const ed_glyphs[] = { 0x000D, 0x000D, 0x0020, 0x024F, 0x0370, 0x03FF, 0x0400, 0x052F, 0x2000, 0x206F,
+                                     0 };
 
 /* Nuklear in the colours of the Windows dialogs World Editor is made of: Windows 10's system colours for the button
  * face, window, text, frame and selection, and its push button's normal, hot and pressed faces. */

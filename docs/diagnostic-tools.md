@@ -113,6 +113,34 @@ When investigating animation crop/truncation bugs, the relevant source files are
 - `data/WarsmashModEngine/.../mdx/Sd.java`
 - `data/WarsmashModEngine/.../mdx/MdxComplexInstance.java` (updateAnimations method)
 
+## Scripted play
+
+Play a map in a hidden window and steer it from outside: `com_cmdfile` runs the file's lines once and deletes it
+([runtime.md](architecture/runtime.md)), so write a line, wait until the file is gone, read the log.
+
+```sh
+OWW_UI_TEST=1 build/bin/openwarcraft3 -data "$(cat .wc3data)" -tft +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set sv_cheats 1 +set com_cmdfile "$PWD/build/play/cmd" +map 'Maps/(4)LostTemple.w3m' +com_frame_limit 200000
+echo 'units hfoo' > build/play/cmd      # UNIT <entity> <rawcode> player=<n> x= y= hp=<life>/<max>, then UNITS <count>
+```
+
+| Command | Does |
+|---|---|
+| `units [rawcode]` | Lists living units (cheat): the entity numbers the other commands take |
+| `select <entity>` | Selects one of your units |
+| `smartpoint <x> <y>`, `smart <entity>` | Right-click on the ground or on a unit |
+| `button <rawcode>` | Presses a command button of the selection: train, buy, cast |
+| `give gold\|lumber <n>`, `give unit <rawcode> [x y]`, `give item <rawcode>` | Cheats; `give item` goes to the selected unit |
+| `jass <function>` | Runs a map's zero-argument JASS function (cheat) |
+| `camera selected`, `camera move <x> <y>` | Moves the view before a `screenshot` |
+| `click_at <x> <y>` | Clicks window pixels, e.g. a map's dialog buttons (needs `OWW_UI_TEST=1`) |
+
+A plain `+map` keeps every user slot of the map as a human player, so a map that removes the units of empty slots
+keeps them all. To start as the single-player Custom Game screen does, run its lobby commands
+([network.md](architecture/network.md)) from an `+exec` file: `lobby_start_local "<map>"`, `lobby_config 2 <slots>
+"<name>"`, one `lobby_slot` per slot (type 1 for yours, 2 for computers, 0 for open slots, which close), then `map
+"<map>"`.
+
 ## Map editor scripted control
 
 | Tool | What it answers |
