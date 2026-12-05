@@ -40,6 +40,10 @@ the doc section instead of retelling it.
 - **Whole frames** of the game, from the same scripted run before and after: same map or screen, edition,
   resolution and frame number (`tools/oww.py shot`, `+screenshot N`, [rendering-scene-workflow.md](rendering-scene-workflow.md)).
   A detail (a zoomed preview, a bottom strip) only as an extra row under its whole frame.
+- **Maps a tool built** (`maptool -minimap -save`, `-props -save`) go into a scratch home, not your own user folder:
+  `maptool ... -save build/pr-home/warcraft-3/Maps/Rebuilt/x.w3m`, then `tools/oww.py shot --home build/pr-home ...`
+  (or `APPDATA`/`XDG_DATA_HOME=build/pr-home` on a hand-rolled launch). #58's shots saved theirs into the player's
+  own folder by hand and left `Maps\Minimap` and `Maps\Retail` in `%APPDATA%\warcraft-3`.
 - **Before** is the base branch's build, not a guess: build `dev` (or the commit before the fix) into a separate
   `BIN_DIR`, or shoot before changing the code.
 - **Retail 1.29.2** column when the change makes the game match retail: a capture of the owner's own install, same

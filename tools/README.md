@@ -8,6 +8,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
   `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`);
+  `--home DIR` runs it with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
+  (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
   `tools/oww.py roundtrip [map ...]` runs `maptool -roundtrip` over the given maps or every map of that data.
 - `oww_mcp.py`: the same two commands as MCP tools, registered in `.mcp.json`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
