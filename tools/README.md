@@ -310,6 +310,13 @@ Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Laun
 only when the bounds follow the margins and every reference resolves. See
 [the editor's Map Properties](../docs/editor.md#map-properties).
 
+`-script` checks a map's `war3map.j` as World Editor 1.29.2 checks a script before it saves (`jass_check`,
+`games/warcraft-3/jass/jcheck.c`), against `Scripts\common.j` and `Scripts\Blizzard.j` (the map's own, else the `-data`
+archives'), and lists each error with its line and World Editor's name for it (`WESTRING_SCRIPTERR_<name>`). `-j`
+puts another file in the script's place; `-save` writes the map only when the script has no error (test-assets makes
+`Maps/Launch-script.w3m` this way). It exits 0 only when the script has no error. See
+[the editor's script](../docs/editor.md#script).
+
 Syntax:
 
 ```bash
@@ -323,6 +330,7 @@ build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
 build/bin/maptool -models "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
+build/bin/maptool -script "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-j "<war3map.j>"] [-save "<out.w3m>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
