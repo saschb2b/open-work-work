@@ -12,7 +12,9 @@
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
+ *   ed_props.c   the Map Properties dialog: war3map.w3i's fields, war3map.wts texts, one edit (ed_props_data.c)
  *   ed_script.c  the Trigger Editor's window on war3map.j, the check before a save and ScriptErrorDialog
+ *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
@@ -77,21 +79,21 @@ typedef enum {
     S_OK, S_CANCEL, S_YES, S_NO, S_FILTER, S_SAVECHANGES, S_DOODADS, S_UNITS, S_HOTKEY_CTRL, S_HOTKEY_DELETE,
     S_ERROR_CANTOPEN, S_ERROR_CANTLOAD, S_ERROR_CANTSAVE, S_ERROR_CANTEXECUTE, S_ERROR_SYSTEM,
     S_PALETTE_TERRAIN, S_BRUSH_HEIGHT, S_BRUSHSIZE, S_BRUSHSHAPE, S_UNDO_TERRAIN_BRUSH, S_BRUSH_TEXTURE, S_BRUSH_CLIFF,
-    S_BRUSH_CLIFFTYPE,
-    S_MENU_ADVANCED, S_MENU_MODTILESET, S_MENU_REPLACETILES, S_MENU_REPLACECLIFFTYPE,
+    S_BRUSH_CLIFFTYPE, S_MENU_ADVANCED, S_MENU_MODTILESET, S_MENU_REPLACETILES, S_MENU_REPLACECLIFFTYPE,
     S_MODIFYTEXTURES, S_MODTEX_BASETILESET, S_MODTEX_SHIFTLEFT, S_MODTEX_SHIFTRIGHT, S_MODTEX_REMOVETILE,
     S_MODTEX_SPACEUSED, S_MODTEX_SPACELEFT, S_MODTEX_CLIFFNOTE, S_MODTEX_USECUSTOM, S_MODTEX_ADDITIONALTEX,
     S_MODTEX_ADDTILE, S_MODTEX_REPLACETILE, S_WARNING_REVERTINGTILESET,
     S_REPLACE_TILES, S_REPLACE_TILES_OLD, S_REPLACE_TILES_NEW, S_REPLACE_TILES_SWAP,
     S_REPLACE_CLIFFTYPE, S_REPLACE_CLIFFTYPE_OLD, S_REPLACE_CLIFFTYPE_NEW, S_REPLACE_CLIFFTYPE_SWAP,
     S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
-    S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_MENU_MODULE, S_MENU_MODULE_SCRIPTS,
-    S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED,
-    S_COUNT
+    S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_PALETTE_UNITS, S_UNDO_ADD_UNIT,
+    S_MENU_SCENARIO, S_MAPPROPS, S_MENU_MAPDESCRIPTION, S_MENU_MAPOPTIONS, S_MENU_MAPSIZE, S_MENU_LOADSCREEN,
+    S_MENU_PROLOGUE, S_MENU_MODULE, S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER,
+    S_ERROR_TESTABORTED, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
-typedef enum { LAY_BUTTONS, LAY_LABEL, LAY_STRING, LAY_COUNT } edSection_t;
+typedef enum { LAY_BUTTONS, LAY_LABEL, LAY_STRING, LAY_UNITS, LAY_COUNT } edSection_t;
 
 /* One section as ed_we.c's schema reads it, in pixels: positions from the dialog's top left, OKCancelButtons' from its
  * lower right towards the centre. A key the section lacks stays 0, logged when the shell needs it. */
@@ -99,7 +101,7 @@ typedef struct {
     cstring_t name;
     int32_t dlg[2], msg_pos[2], msg_size[2], edit_pos[2], edit_size[2], msg_inc; /* StringDialog */
     int32_t okc[2], left[2], right[2];                                          /* OKCancelButtons */
-    int32_t height;                                                             /* StandardLabel */
+    int32_t height, row, div; /* StandardLabel; UnitItemPalette's MenuRowH, MenuDivW */
 } edLayout_t;
 
 /* The terrain palette's sections: UI\WorldEditData.txt's (ed_we.c's ed_palette_sections), a row of buttons each;
@@ -164,7 +166,7 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
 /* The edits, as the Edit menu names them: CMD_SCRIPT a run of typing in war3map.j (rec.script); from CMD_TERRAIN on
  * each holds war3map.w3e vertices (rec.terrain): a stroke, Modify Tileset (and lists), Replace Tiles, Cliff Type. */
-typedef enum { CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
+typedef enum { CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_PROPS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
                CMD_REPLACE_CLIFFS, CMD_COUNT } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
@@ -200,7 +202,8 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; edScriptCmd_t script; } rec; /* by kind */
+    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; struct edProps *props;
+            edScriptCmd_t script; } rec; /* by kind; CMD_PROPS: Map Properties' files (ed_props.h) */
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
 
@@ -245,10 +248,8 @@ typedef struct {
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
-typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS,
-    DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
-} edDialog_t;
+typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_TILESET, DLG_REPLACE_TILES,
+               DLG_REPLACE_CLIFFS, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
 /* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */

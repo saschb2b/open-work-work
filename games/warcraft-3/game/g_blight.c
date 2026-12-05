@@ -111,7 +111,10 @@ void G_BlightInit(void) {
     level.blight.bounds = CM_GetWorldBounds();
     level.blight.width = MAX(1u, (uint32_t)ceilf((level.blight.bounds.max.x - level.blight.bounds.min.x) / WC3_BLIGHT_PATH_CELL));
     level.blight.height = MAX(1u, (uint32_t)ceilf((level.blight.bounds.max.y - level.blight.bounds.min.y) / WC3_BLIGHT_PATH_CELL));
-    if (level.blight.width > USHRT_MAX || level.blight.height > USHRT_MAX) {
+    /* The client refuses grids past TERRAIN_MASK_MAX_CELLS; refuse them here too rather than send chunks it drops.
+     * The product is only taken once both sides are at most USHRT_MAX, so it cannot overflow. */
+    if (level.blight.width > USHRT_MAX || level.blight.height > USHRT_MAX ||
+        level.blight.width * level.blight.height > TERRAIN_MASK_MAX_CELLS) {
         fprintf(stderr, "G_BlightInit: Blight grid %ux%u exceeds datagram dimensions\n",
                 (unsigned)level.blight.width, (unsigned)level.blight.height);
         G_BlightShutdown(); return;

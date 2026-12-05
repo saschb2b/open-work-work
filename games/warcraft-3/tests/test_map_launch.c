@@ -81,6 +81,20 @@ TEST(process_map_launch, saved_map_plays_like_the_direct_launch) {
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
+/* Launch-props is Launch-direct with its name, loading screen title and camera margins changed as the editor's Map
+ * Properties dialog changes them (maptool -props -set -margins -save at fixture time, docs/editor.md#map-properties):
+ * the playable area and camera bounds follow the margins, and the map plays as the original. */
+TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-props.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
 /* Launch-script is Launch-direct with a timer trigger typed into its war3map.j, checked and saved as the map editor
  * saves it (maptool -script -save at fixture time; test_editor_script.c types the same and saves the same bytes,
  * docs/editor.md#script). The edited script still runs main() as before, and its trigger fires in the game: half a

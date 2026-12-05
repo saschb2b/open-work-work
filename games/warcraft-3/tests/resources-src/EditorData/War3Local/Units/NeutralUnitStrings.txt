@@ -1,0 +1,9 @@
+// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's names (Reign of Chaos).
+[nXcr]
+Name=Kobold-R
+[nXcp]
+Name=Hase-R
+[nXhd]
+Name=Versteckt-R
+[nXne]
+Name=Unsichtbar-R

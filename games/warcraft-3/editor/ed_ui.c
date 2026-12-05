@@ -1,11 +1,14 @@
 /*
  * ed_ui.c - World Editor's window parts as its own data describes them (ed_we.c): the menu bar (File, Edit, View,
- * Layer, Advanced), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt, the Open,
- * Save As and save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and test-play.
+ * Layer, Scenario, Advanced), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
+ * the Open, Save As and save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and
+ * test-play.
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
 #include "ed_doodad.h"
+#include "ed_props.h"
+#include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -37,6 +40,7 @@ static void Ed_CmdQuit(void);
 static void Ed_CmdDelete(void);
 static void Ed_CmdTerrain(void);
 static void Ed_CmdDoodads(void);
+static void Ed_CmdUnits(void);
 static bool Ed_HasSelection(void);
 
 static edItem_t const ed_file_items[] = {
@@ -54,11 +58,23 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
 };
 
-/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T and D are the
- * letters its menu items' strings underline (WESTRING_MENU_TERRAIN, WESTRING_MENU_DOODADS), not compared. */
+/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D and U are
+ * the letters its menu items' strings underline (WESTRING_MENU_TERRAIN, _DOODADS, _UNITS), not compared. */
 static edItem_t const ed_layer_items[] = {
     { S_MENU_TERRAIN, SDLK_t, Ed_CmdTerrain, Ed_HasMap, NULL, true },
     { S_MENU_DOODADS, SDLK_d, Ed_CmdDoodads, Ed_HasMap, NULL, true },
+    { S_MENU_UNITS, SDLK_u, Ed_CmdUnits, Ed_HasMap, NULL, true },
+};
+
+/* World Editor's Scenario menu, as far as the editor has its items: the Map Properties dialog on each of its pages.
+ * TODO: World Editor 1.29.2's order of the Scenario menu is in its own menu resource; this is WorldEditStrings.txt's
+ * order of the items' strings, not compared. */
+static edItem_t const ed_scenario_items[] = {
+    { S_MENU_MAPDESCRIPTION, 0, Ed_CmdMapDescription, Ed_HasProps },
+    { S_MENU_MAPOPTIONS, 0, Ed_CmdMapOptions, Ed_HasProps },
+    { S_MENU_MAPSIZE, 0, Ed_CmdMapSize, Ed_HasProps },
+    { S_MENU_LOADSCREEN, 0, Ed_CmdLoadScreen, Ed_HasProps },
+    { S_MENU_PROLOGUE, 0, Ed_CmdPrologue, Ed_HasProps },
 };
 
 /* World Editor's Advanced menu, as far as the editor has its items, in its order (WorldEditStrings.txt's). */
@@ -74,7 +90,7 @@ static edItem_t const ed_module_items[] = {
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
-#define ED_MENUS 6 // File, Edit, View, Layer, Advanced, Module: World Editor's order, as far as the editor has them
+#define ED_MENUS 7 // File, Edit, View, Layer, Scenario, Advanced, Module: World Editor's order, as far as it goes
 static struct {
     edString_t title;
     edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
@@ -84,6 +100,7 @@ static struct {
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
     { S_MENU_VIEW, NULL, LAYER_COUNT },
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
+    { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
     { S_MENU_MODULE, ed_module_items, sizeof(ed_module_items) / sizeof(*ed_module_items) },
 };
@@ -112,7 +129,8 @@ static struct nk_style_button ed_pal_button;                   /* a terrain pale
 static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
     [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
-    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD },
+    [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
+    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
@@ -151,8 +169,9 @@ static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
 static void Ed_CmdDelete(void) { Ed_Delete(ed.sel.layer, (uint32_t)ed.sel.index); }
 static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
 /* A layer's palette in the palette window; the other palette's tool goes down. */
-static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = -1; }
-static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = -1; }
+static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1; }
+static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = edu.object = -1; }
+static void Ed_CmdUnits(void) { edd.palette = PALETTE_UNITS, ed.brush.tool = edd.object = -1; }
 
 /* A titled window's title bar, in pixels: the font and the header's paddings. */
 float Ed_TitleH(void) {
@@ -178,20 +197,24 @@ void Ed_UIInit(void) {
     FOR_LOOP(i, edd.num_cats) edd.cats[i].b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(edd.cats[i].b.icon));
     s->text.disabled_factor = s->button.disabled_factor = 1.0f;
     s->contextual_button.disabled_factor = s->menu_button.disabled_factor = 1.0f;
+    s->checkbox.disabled_factor = s->option.disabled_factor = s->combo.disabled_factor = 1.0f;
     ed_tool = s->button, ed_tool.normal = s->window.fixed_background, ed_tool.border = 0;
     ed_tool.padding = nk_vec2((ED_TOOL_W - ED_ICON) / 2, (ED_TOOL_W - ED_ICON) / 2);
     ed_pal_button = s->button, ed_pal_button.padding = nk_vec2(ED_PAL_PAD, ED_PAL_PAD);
 }
 
-/* Greys the menu titles, items, labels and push buttons between on and off, as Windows shows what cannot be used
- * now. */
+/* Greys the menu titles, items, labels, push buttons, checkboxes, radio buttons and drop-downs between on and off, as
+ * Windows shows what cannot be used now. */
 void Ed_Grey(bool on) {
     struct nk_style *s = &ed.nk->style;
     struct nk_color *const text[] = { &s->text.color, &s->contextual_button.text_normal,
                                       &s->contextual_button.text_hover, &s->contextual_button.text_active,
                                       &s->menu_button.text_normal, &s->menu_button.text_hover,
                                       &s->menu_button.text_active, &s->button.text_normal, &s->button.text_hover,
-                                      &s->button.text_active };
+                                      &s->button.text_active, &s->checkbox.text_normal, &s->checkbox.text_hover,
+                                      &s->checkbox.text_active, &s->option.text_normal, &s->option.text_hover,
+                                      &s->option.text_active, &s->combo.label_normal, &s->combo.label_hover,
+                                      &s->combo.label_active };
     if (on) nk_widget_disable_begin(ed.nk);
     FOR_LOOP(i, sizeof(text) / sizeof(*text))
         if (on) nk_style_push_color(ed.nk, text[i], ed_grey);
@@ -246,7 +269,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = -1;
+    if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         bool const plain = it->plain && !Ed_ScriptTyping(); /* the text takes plain keys */
@@ -450,8 +473,8 @@ static edPalSection_t Ed_PalRow(uint32_t row) {
  * ButtonSize_Medium square, as many to a line as WorldEditData.txt's widest brush section has, so Apply Texture's tiles
  * and Apply Cliff's eight brushes take several lines. A brush (a height brush, a ground tile, Blight, Boundary, Remove
  * Boundary, a cliff brush) is chosen until it is clicked again (or Escape);
- * while none is, the pointer selects and drags. The Layer menu's Doodads shows the Doodad palette there instead, at
- * least as wide. */
+ * while none is, the pointer selects and drags. The Layer menu's Doodads and Units show the Doodad and Unit palettes
+ * there instead, at least as wide. */
 static void Ed_Palette(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
@@ -467,8 +490,8 @@ static void Ed_Palette(void) {
         h += lab + lines * b + (lines + 1) * s->spacing.y;
     }
     float const w = cols * (b + s->spacing.x) + 2 * s->padding.x + 2 * s->border;
-    if (edd.palette == PALETTE_DOODADS) {
-        Ed_DoodadPalette(w);
+    if (edd.palette != PALETTE_TERRAIN) {
+        (edd.palette == PALETTE_DOODADS ? Ed_DoodadPalette : Ed_UnitPalette)(w);
         return;
     }
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
@@ -666,6 +689,7 @@ void Ed_UIFrame(void) {
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
+    else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }

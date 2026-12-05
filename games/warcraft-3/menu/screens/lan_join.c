@@ -646,7 +646,7 @@ static void LAN_UpdateMapInfo(MapInfoPane_t *pane, uiMapListState_t *items) {
             snprintf(lan.preview_map, sizeof(lan.preview_map), "%s", item->path);
             UI_FindMapPreviewTexture(item->path, lan.preview, sizeof(lan.preview));
         }
-        UI_ShowMapPreview(pane->MinimapImage, item->flags & hide_minimap_in_preview_screens ? "" : lan.preview);
+        UI_ShowMapPreview(pane->MinimapImage, lan.preview); /* "" when the W3I hides it (UI_FindMapPreviewTexture) */
     }
     LAN_SetTextIfPresent(pane->MaxPlayersValue, "%u", (unsigned)item->players);
     LAN_SetTextIfPresent(pane->MapNameValue, "%s", item->name[0] ? item->name : item->path);
