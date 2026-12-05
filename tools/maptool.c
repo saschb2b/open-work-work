@@ -3,13 +3,15 @@
 #include "tools/viewer_common.h"
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements against World
- * Editor's defaults; -props checks war3map.w3i's camera bounds and texts and can set them. */
+ * Editor's defaults; -shadows rebuilds war3map.shd; -props checks war3map.w3i's camera bounds and texts and can set
+ * them. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
 #include "games/warcraft-3/common/w3_pathing.c"
 #include "games/warcraft-3/common/w3_placing.c"
 #include "games/warcraft-3/common/w3_props.c"
+#include "games/warcraft-3/common/w3_shadow.c"
 
 #include <SDL2/SDL.h>
 #include <math.h>
@@ -83,6 +85,8 @@ static void usage(void) {
         "  maptool -pathing <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -tileset <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -shadows <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>]\n"
+        "                  [-save <out.shd>]\n"
         "  maptool -props <file.w3m> [-mpq <archive.mpq>] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save <out.w3m>]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
@@ -102,6 +106,10 @@ static void usage(void) {
         "(variation, facing, scale, grid, z, flags, life, drops) from the -data archives' tables and counts the\n"
         "placements that break each rule; -v names the first of each. It exits 0 unless the map or a table is unread.\n"
         "\n"
+        "-shadows bakes war3map.shd as World Editor 1.29.2 bakes it from the map's terrain, cliff models and doodads\n"
+        "and the -data archives' tables and models, and counts the cells shadowed in both, only in the map and only\n"
+        "in the rebuild; -save writes the rebuilt cells to a file. It exits 0 only when every cell matches.\n"
+        "\n"
         "-props checks war3map.w3i's playable area and camera bounds against its camera margins as World Editor\n"
         "1.29.2 writes them, and counts its texts that are war3map.wts references, literal, empty or unresolved.\n"
         "-set KEY=TEXT (name, players, desc, author, loadTitle, loadSub, loadText, prolTitle, prolSub, prolText)\n"
@@ -114,7 +122,8 @@ static void usage(void) {
         "  maptool -roundtrip Maps\\\\Campaign\\\\Human02.w3m -mpq War3.mpq\n"
         "  maptool -pathing \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n"
         "  maptool -tileset \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
-        "  maptool -doodads \"Maps/FrozenThrone/(2)EchoIsles.w3x\" -data War3.mpq -data War3x.mpq -v\n");
+        "  maptool -doodads \"Maps/FrozenThrone/(2)EchoIsles.w3x\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -452,6 +461,53 @@ static int MapTool_Doodads(cstring_t mpq, cstring_t map, bool verbose) {
     return 0;
 }
 
+/* -shadows: bake war3map.shd from the map's terrain, cliff models and doodads and the -data archives' tables and
+ * models (w3_shadow.c), and count the cells shadowed in both, only in the map and only in the rebuild. Exit status 0
+ * only when every cell matches. */
+static int MapTool_Shadows(cstring_t mpq, cstring_t map, cstring_t save) {
+    uint32_t size, both = 0, mine = 0, theirs = 0;
+    char err[160] = "";
+    w3MapDoc_t doc;
+    w3ShadowTables_t tables = { .read = MapTool_DataRead, .release = MapTool_DataRelease };
+    uint8_t *data = MapTool_ReadMap(mpq, map, &size), *built = NULL;
+    if (!data || !W3Map_Open(&doc, data, size, err, sizeof(err))) {
+        printf("shadows %s: %s\n", map, data ? err : "cannot read the map");
+        if (data) W3Map_Free(&doc);
+        free(data);
+        return 1;
+    }
+    W3Map_Decode(&doc);
+    w3MapFile_t const *w3e = W3Map_Find(&doc, "war3map.w3e"), *shd = W3Map_Find(&doc, "war3map.shd");
+    w3MapFile_t const *doo = W3Map_Find(&doc, "war3map.doo");
+    blobFile_t const *cells = shd && shd->data ? shd->data : NULL;
+    uint32_t const n = cells ? ARRAY_COUNT(cells->bytes) : 0;
+    cstring_t why = !w3e || !w3e->data ? "no war3map.w3e the codecs read" : !cells ? "no war3map.shd" :
+                    doo && !doo->data ? "a war3map.doo the codecs do not read" :
+                    !W3_ShadowsFit(w3e->data, n) ? "a war3map.shd not as large as its terrain's pathing" :
+                    !W3_LoadShadowTables(&tables) ? "a table missing from the -data archives" :
+                    !(built = malloc(n)) ? "no memory for the rebuilt cells" : NULL;
+    w3Shadows_t in = { .w3e = why ? NULL : w3e->data, .doo = doo ? doo->data : NULL };
+    if (!why) W3_ShadowsFor(&tables, &in, map);
+    /* Every cell: no side is longer than all n cells, and the bake clips its rectangle to the map. */
+    if (!why && !W3_BuildShadows(&in, built, (w3CellRect_t){ 0, 0, (int32_t)n, (int32_t)n })) why = "no shadows baked";
+    if (why) {
+        printf("shadows %s: %s\n", map, why);
+        free(built), W3_FreeShadowTables(&tables), W3Map_Free(&doc), free(data);
+        return 1;
+    }
+    FOR_LOOP(i, n) {
+        bool const a = built[i], b = cells->bytes[i];
+        both += a && b, mine += a && !b, theirs += !a && b;
+    }
+    FILE *out = save ? fopen(save, "wb") : NULL;
+    if (save && (!out || fwrite(built, 1, n, out) != n)) printf("shadows %s: cannot write %s\n", map, save);
+    if (out) fclose(out);
+    printf("shadows %s: %u cells, %u shadowed in both, %u only in the map, %u only rebuilt; %.3f%% match\n", map, n,
+           both, theirs, mine, n ? 100.0 * (n - mine - theirs) / n : 100.0);
+    free(built), W3_FreeShadowTables(&tables), W3Map_Free(&doc), free(data);
+    return mine || theirs;
+}
+
 static void errorf(cstring_t fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
@@ -659,7 +715,8 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
-    bool roundtrip = false, pathing = false, tileset = false, doodads = false, props = false, verbose = false;
+    bool roundtrip = false, pathing = false, tileset = false, doodads = false, shadows = false, props = false;
+    bool verbose = false;
     mapToolProps_t p = { 0 };
 
     for (int i = 1; i < argc; i++) {
@@ -671,6 +728,8 @@ int main(int argc, char **argv) {
             tileset = true;
         } else if (!strcmp(argv[i], "-doodads")) {
             doodads = true;
+        } else if (!strcmp(argv[i], "-shadows")) {
+            shadows = true;
         } else if (!strcmp(argv[i], "-props")) {
             props = true;
         } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
@@ -722,17 +781,18 @@ int main(int argc, char **argv) {
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
-    if ((pathing || tileset || doodads) && mapPath && num_data) {
+    if ((pathing || tileset || doodads || shadows) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the last -data goes first. */
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
         int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
-                           tileset ? MapTool_Tileset(mpq, mapPath, verbose) : MapTool_Doodads(mpq, mapPath, verbose);
+                           tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
+                           doodads ? MapTool_Doodads(mpq, mapPath, verbose) : MapTool_Shadows(mpq, mapPath, save);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
-    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || props) {
+    if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || shadows || props) {
         usage();
         return 1;
     }
