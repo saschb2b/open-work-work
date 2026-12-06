@@ -1,0 +1,116 @@
+/*
+ * t_ability_map.c - a map's own abilities (g_metadata.c G_SetMapAbilityOverrides, war3map.w3a) through the game's
+ * cast path, with the modifications as the editor's Abilities tab writes them (docs/editor/abilities.md): a field with
+ * a value per level carries its level, a Data field its data pointer (1 for Data A), any other field level 0 and
+ * pointer 0. A custom ability of Holy Light with five levels heals and costs at its fifth level what the map says and
+ * at a level the map leaves alone what its base does; the standard ability the map changes heals changed; both are
+ * gone with the map. The table is the test's own, no retail row's.
+ */
+#ifdef BZ_TESTS
+#include "test.h"
+#include "../g_local.h"
+#include "../g_unitrow.h"
+
+edict_t *alloc_test_unit(uint32_t code, float x, float y);
+void reset_entities(void);
+void setup_test_world(void);
+slkTestData_t *parse_slk_string(char const *text);
+void free_slk_rows(slkTestData_t *rows);
+
+#define TM(a, b, c, d) MAKEFOURCC(a, b, c, d)
+#define TM_BASE TM('A', 'H', 'h', 'b') /* Holy Light, three levels in the test's table */
+#define TM_NEW TM('A', '0', '0', '0')  /* the map's custom ability of it */
+#define TM_HEALTH 5000.0f // hit points; the target's most, above every heal the test makes
+#define TM_MANA 500.0f // mana; the caster's, above every cost the test pays
+
+static char const tm_abilities[] =
+    "ID;PWXL;N;EBB;Y2;X14\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"targs2\"\n"
+    "C;Y1;X6;K\"targs3\"\nC;Y1;X7;K\"Cost1\"\nC;Y1;X8;K\"Cost2\"\nC;Y1;X9;K\"Cost3\"\nC;Y1;X10;K\"Rng1\"\n"
+    "C;Y1;X11;K\"Rng3\"\nC;Y1;X12;K\"DataA1\"\nC;Y1;X13;K\"DataA2\"\nC;Y1;X14;K\"DataA3\"\n"
+    "C;Y2;X1;K\"AHhb\"\nC;Y2;X2;K\"AHhb\"\nC;Y2;X3;K\"3\"\nC;Y2;X4;K\"air,ground,friend,self\"\n"
+    "C;Y2;X5;K\"air,ground,friend,self\"\nC;Y2;X6;K\"air,ground,friend,self\"\nC;Y2;X7;K\"61\"\nC;Y2;X8;K\"62\"\n"
+    "C;Y2;X9;K\"63\"\nC;Y2;X10;K\"600\"\nC;Y2;X11;K\"600\"\nC;Y2;X12;K\"210\"\nC;Y2;X13;K\"420\"\nC;Y2;X14;K\"630\"\nE\n";
+
+/* The map's object data as the game's reader leaves it: the custom ability's record and the changed standard one's. */
+static unitModification_t tm_new_mods[] = {
+    { TM('a','n','a','m'), mod_string, 0, 0, "Wave Heal" },
+    { TM('a','l','e','v'), mod_int, 0, 0, &(int32_t){ 5 } },
+    { TM('H','h','b','1'), mod_unreal, 5, 1, &(float){ 777.0f } },
+    { TM('a','m','c','s'), mod_int, 5, 0, &(int32_t){ 20 } },
+};
+static unitModification_t tm_base_mods[] = {
+    { TM('H','h','b','1'), mod_unreal, 2, 1, &(float){ 123.0f } },
+};
+static unitData_t tm_custom = { TM_BASE, TM_NEW, sizeof(tm_new_mods) / sizeof(*tm_new_mods), tm_new_mods };
+static unitData_t tm_original = { TM_BASE, 0, sizeof(tm_base_mods) / sizeof(*tm_base_mods), tm_base_mods };
+
+/* An ability as the loaded map plays it (process_map_launch.objects*): its levels, a level's Data A and mana cost,
+ * and the ability whose mechanics it has. False when the game has no such ability. */
+bool G_TestAbility(uint32_t id, uint32_t at, int32_t *levels, float *data_a, float *cost, uint32_t *code) {
+    abilityLevel_t const *lv = G_AbilityData(id)->id == id ? G_AbilityLevel(id, at) : NULL;
+    if (!lv) return false;
+    *levels = G_AbilityData(id)->levels, *data_a = lv->data[0].number, *cost = lv->cost, *code = G_AbilityCode(id);
+    return true;
+}
+
+/* One cast of an ability at a level on a wounded friend: what it healed and what it cost, or -1 when the cast was
+ * refused. */
+static bool tm_cast(uint32_t id, uint32_t rank, cstring_t list, float *healed, float *paid) {
+    UnitAbilities_t abilities = { .abilList = list };
+    reset_entities(); setup_test_world(); level.time = 1000;
+    edict_t *caster = alloc_test_unit(TM('H','p','a','l'), 0, 0), *target = alloc_test_unit(TM('h','f','o','o'), 64, 0);
+    caster->data.UnitAbilities = &abilities;
+    caster->svflags |= SVF_MONSTER, target->svflags |= SVF_MONSTER;
+    caster->s.player = target->s.player = 0;
+    target->targtype = TARG_GROUND;
+    caster->mana.value = caster->mana.max_value = TM_MANA;
+    target->health.value = 1, target->health.max_value = TM_HEALTH;
+    caster->unit_state->ranks[0] = (heroability_t){ .code = id, .level = rank };
+    bool const cast = S_CastUnitTargetSpell(caster, id, target);
+    *healed = target->health.value - 1, *paid = TM_MANA - caster->mana.value;
+    return cast;
+}
+
+TEST(wc3_ability_map, custom_ability_casts_with_the_maps_levels_data_and_cost) {
+    mapInfo_t info = { .num_userCreatedAbilities = 1, .userCreatedAbilities = &tm_custom, .num_originalAbilities = 1,
+                       .originalAbilities = &tm_original };
+    slkTestData_t *rows = parse_slk_string(tm_abilities), *old;
+    float healed = 0, paid = 0;
+
+    reset_entities(); setup_test_world();
+    old = G_SetSLKRows("AbilityData", rows);
+    T_ASSERT(G_AbilityData(TM_NEW)->id != TM_NEW); /* no such ability before the map */
+    T_ASSERT(tm_cast(TM_BASE, 2, "AHhb", &healed, &paid));
+    T_FEQ(healed, 420.0f, 0.01f);
+    T_FEQ(paid, 62.0f, 0.01f);
+
+    G_SetMapAbilityOverrides(&info);
+    T_EQ(G_AbilityCode(TM_NEW), TM_BASE); /* Holy Light's mechanics */
+    T_EQ(G_AbilityData(TM_NEW)->levels, 5);
+    T_EQ(G_AbilityData(TM_BASE)->levels, 3);
+    /* The fifth level is the map's: Data A by its data pointer, the mana cost by its level. */
+    T_ASSERT(tm_cast(TM_NEW, 5, "A000", &healed, &paid));
+    T_FEQ(healed, 777.0f, 0.01f);
+    T_FEQ(paid, 20.0f, 0.01f);
+    /* A level the map leaves alone is the base's, from the table. */
+    T_ASSERT(tm_cast(TM_NEW, 3, "A000", &healed, &paid));
+    T_FEQ(healed, 630.0f, 0.01f);
+    T_FEQ(paid, 63.0f, 0.01f);
+    /* The custom ability's base is the map's AHhb: its second level heals what the map gave the standard one. */
+    T_ASSERT(tm_cast(TM_NEW, 2, "A000", &healed, &paid));
+    T_FEQ(healed, 123.0f, 0.01f);
+    T_ASSERT(tm_cast(TM_BASE, 2, "AHhb", &healed, &paid));
+    T_FEQ(healed, 123.0f, 0.01f);
+    T_FEQ(paid, 62.0f, 0.01f);
+    T_ASSERT(tm_cast(TM_BASE, 1, "AHhb", &healed, &paid));
+    T_FEQ(healed, 210.0f, 0.01f);
+
+    G_SetMapAbilityOverrides(NULL);
+    T_ASSERT(G_AbilityData(TM_NEW)->id != TM_NEW);
+    T_ASSERT(tm_cast(TM_BASE, 2, "AHhb", &healed, &paid));
+    T_FEQ(healed, 420.0f, 0.01f);
+    G_SetSLKRows("AbilityData", old);
+    free_slk_rows(rows);
+}
+#endif

@@ -14,6 +14,7 @@
 #include "ed_dialogkeys.h"
 #include "ed_doodad.h"
 #include "ed_props.h"
+#include "ed_region.h"
 #include "ed_unit.h"
 #include <math.h>
 #include <stdlib.h>
@@ -106,7 +107,13 @@ static bool Ed_HasObject(void) {
            Ed_List(ed.sel.layer) && (uint32_t)ed.sel.index < ARRAY_COUNT(Ed_List(ed.sel.layer)->recs);
 }
 
-bool Ed_HasObjectProps(void) { return Ed_HasObject() && ed.dialog == DLG_NONE; }
+/* Whether the selection is a region or a camera, whose properties dialogs are ed_region.c's and ed_camera.c's. */
+static bool Ed_HasRegionOrCamera(void) {
+    return ed.doc.open && ed.sel.index >= 0 && (ed.sel.layer == LAYER_REGIONS || ed.sel.layer == LAYER_CAMERAS) &&
+           Ed_List(ed.sel.layer) && (uint32_t)ed.sel.index < ARRAY_COUNT(Ed_List(ed.sel.layer)->recs);
+}
+
+bool Ed_HasObjectProps(void) { return (Ed_HasObject() || Ed_HasRegionOrCamera()) && ed.dialog == DLG_NONE; }
 
 static void Ed_ObjClose(void) {
     if (ed_op.held) W3_ReleaseRecord(Ed_ObjKind(), &ed_op.rec);
@@ -153,7 +160,7 @@ static void Ed_ObjWrite(void) {
         case OF_ROT: case OF_HP: case OF_MANA: case OF_LEVEL: case OF_GOLD:
             W3_SetUnitField(u, ed_op.row, &(w3UnitSet_t){ ed_obj_fields[f].unit, v, edo.max_level });
             break;
-        case OF_DROT: d->angle = (float)DEG2RAD(fmod(fmod(v, 360) + 360, 360)); break;
+        case OF_DROT: d->angle = W3_Radians(v); break;
         case OF_DHP: d->life = (uint8_t)MAX(0, MIN(n, W3_UNIT_FULL)); break;
         case OF_SX: case OF_SY: case OF_SZ: d->scale[f - OF_SX] = (float)(v / 100.0); break;
         default: break;
@@ -176,6 +183,7 @@ static void Ed_ObjOK(void) {
  * memory, logged) opens nothing. */
 void Ed_CmdObjectProps(void) {
     if (!Ed_HasObjectProps()) return;
+    if (Ed_HasRegionOrCamera()) return Ed_OpenObject(ed.sel.layer, (uint32_t)ed.sel.index);
     memset(&ed_op, 0, sizeof(ed_op));
     ed_op.layer = ed.sel.layer, ed_op.index = (uint32_t)ed.sel.index;
     if (!W3_CopyRecord(Ed_ObjKind(), Ed_ObjFile(), Ed_ObjOriginal(), &ed_op.rec))

@@ -54,6 +54,8 @@ void Ed_LoadObjects(stbIniCache_t const *strings);
 void Ed_FreeObjects(void);
 void Ed_DoodadOpen(void);
 bool Ed_PlaceAt(float x, float y);
+bool Ed_PlaceTurned(float x, float y, float const *turn);
+bool Ed_DoodadChoose(uint32_t id);
 void Ed_DoodadPalette(float min_w);
 bool Ed_Placing(dooDoodad_t *d);
 void Ed_DrawPlacing(struct nk_command_buffer *out);

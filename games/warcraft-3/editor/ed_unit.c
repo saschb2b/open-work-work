@@ -67,6 +67,12 @@ static cstring_t const ed_unit_keys[U_TEXTS] = {
 };
 
 edUnits_t edu;
+static edGaps_t ed_gaps[2]; /* what the profile files lack since the last Ed_ProfileGaps: a Name, an Art */
+
+static void Ed_Gap(edGaps_t *g, cstring_t sec) {
+    size_t const at = strlen(g->ids);
+    if (g->count++ < ED_GAP_IDS) snprintf(g->ids + at, sizeof(g->ids) - at, "%s%s", at ? " " : "", sec);
+}
 
 /* A profile value as shown: a WESTRING_ key's string, else the text itself without quotes around it. */
 static void Ed_ProfileText(stbIniCache_t const *strings, cstring_t value, char *out) {
@@ -109,8 +115,22 @@ void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile
     size_t const at = strlen(b->text);
     if (suffix[0]) snprintf(b->text + at, sizeof(b->text) - at, " %s", suffix);
     snprintf(b->icon, sizeof(b->icon), "%.*s", art ? (int)strcspn(art, ",") : 0, art ? art : "");
-    if (!name || !art) fprintf(stderr, "editor: the profile files give %s no %s\n", sec, name ? "Art" : "Name");
+    if (!name) Ed_Gap(&ed_gaps[0], sec);
+    if (!art) Ed_Gap(&ed_gaps[1], sec);
     b->value = id;
+}
+
+/* What Ed_ProfileButton missed since the last call, one line for each of Name and Art: how many of the table's
+ * objects lack it and which, as many ids as ED_GAP_IDS. 1.29.2's data gives about 100 abilities no Art, and a line
+ * for each buried the start-up log's real gaps. */
+void Ed_ProfileGaps(cstring_t table) {
+    FOR_LOOP(k, 2) {
+        edGaps_t *g = &ed_gaps[k];
+        cstring_t const more = g->count > ED_GAP_IDS ? " ..." : "";
+        if (g->count)
+            fprintf(stderr, "editor: the profile files give %u %s no %s: %s%s\n", g->count, table, k ? "Art" : "Name", g->ids, more);
+        *g = (edGaps_t){ 0 };
+    }
 }
 
 /* A unit's race menu entry: its race's, else Neutral Hostile or Passive by UnitUI.slk's hostilePal. TODO: creeps,
@@ -174,6 +194,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     start->b.value = W3_START_LOCATION;
     memcpy(start->b.text, edu.text[U_START], sizeof(start->b.text));
     snprintf(start->b.icon, sizeof(start->b.icon), "%s", icon ? icon : "");
+    Ed_ProfileGaps("units and items");
     Stb_IniCacheFree(&profile), free(text);
 }
 
@@ -309,11 +330,15 @@ static w3UnitSite_t Ed_UnitSite(edUnitObj_t const *o) {
 /* The chosen object placed at x, y as one edit, with World Editor's defaults and the creation number after the
  * highest war3mapUnits.doo holds; a start location of a player who has one moves it there instead (one move). A start
  * location is only a player's: with a neutral chosen nothing is placed. TODO: whether World Editor 1.29.2 moves the
- * player's start location or refuses a second is not compared. */
-bool Ed_UnitPlaceAt(float x, float y) {
+ * player's start location or refuses a second is not compared.
+ * turn is a script's facing for it (ed_place, radians) over World Editor's own, NULL as a click places; a start
+ * location takes none, since the one a player has is moved, not placed. */
+bool Ed_UnitPlaceTurned(float x, float y, float const *turn) {
     edList_t const *list = Ed_List(LAYER_UNITS);
-    if (edu.object < 0 || (edu.objects[edu.object].kind == W3_UK_START && !Ed_OwnerIsPlayer())) return false;
-    w3UnitSite_t const site = Ed_UnitSite(&edu.objects[edu.object]);
+    if (edu.object < 0) return false;
+    if (edu.objects[edu.object].kind == W3_UK_START && (turn || !Ed_OwnerIsPlayer())) return false;
+    w3UnitSite_t site = Ed_UnitSite(&edu.objects[edu.object]);
+    site.turn = turn;
     dooUnit_t u = W3_NewUnit(&site, (float[]){ x, y }, &edu.rng);
     dooUnit_t const *recs = list ? (dooUnit_t const *)list->recs : NULL;
     FOR_LOOP(i, list ? ARRAY_COUNT(list->recs) : 0) {
@@ -325,6 +350,8 @@ bool Ed_UnitPlaceAt(float x, float y) {
     }
     return Ed_Place(LAYER_UNITS, &u);
 }
+
+bool Ed_UnitPlaceAt(float x, float y) { return Ed_UnitPlaceTurned(x, y, NULL); }
 
 /* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
  * off the map. The viewport draws its model there (ed_models.c) and an outline. */
@@ -375,6 +402,27 @@ static bool Ed_UnitShown(edUnitObj_t const *o) {
     if (o->race != (edRace_t)edu.race) return false;
     if (o->kind == W3_UK_ITEM) return (!edu.level || o->level + 1 == edu.level) && (!edu.cls || o->cls == edu.cls);
     return o->campaign == (edu.melee == 1);
+}
+
+/* The object of an id chosen for the owner menu's entry owner, as clicks do it (a script's ed_choose, ed_choose.c):
+ * the owner, the race menu on the object's race, the melee menu on Melee or Campaign as its campaign column says, the
+ * items' level and class menus back on any only where they hide it, then the click on its icon, which shows the
+ * palette and puts the terrain brush and the Doodad palette's object down. False, and nothing changed, when the open
+ * map's palette does not list the id or it is the start location and the owner a neutral, who has none. */
+bool Ed_UnitChoose(uint32_t id, uint32_t owner) {
+    FOR_EACH_ARRAY(uint32_t, i, edu.listed) {
+        edUnitObj_t const *o = &edu.objects[*i];
+        if (o->b.value != id) continue;
+        if (o->kind == W3_UK_START && owner + 2 >= edu.num_owners) return false;
+        edu.owner = owner;
+        if (o->kind != W3_UK_START) edu.race = o->race;
+        else if (edu.race >= RACE_HOSTILE) edu.race = RACE_HUMAN; /* every player race lists the start location */
+        if (o->kind != W3_UK_START && o->kind != W3_UK_ITEM) edu.melee = o->campaign;
+        if (!Ed_UnitShown(o)) edu.level = edu.cls = 0;
+        edd.palette = PALETTE_UNITS, edu.object = (int32_t)*i, edd.object = -1, ed.brush.tool = -1, ed.sel.index = -1;
+        return true;
+    }
+    return false;
 }
 
 /* The menus' entries as shown. */
@@ -453,7 +501,7 @@ void Ed_UnitPalette(float min_w) {
         nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2((float)lay->div, row - menu));
         nk_layout_row_dynamic(nk, menu, 1);
         uint32_t const owner = Ed_Drop(Ed_OwnerText, edu.num_owners, edu.owner, w, menu);
-        if (owner != edu.owner) edu.owner = owner, edu.object = -1;
+        edu.owner = owner;
         bool const items = edu.race == RACE_ITEMS;
         nk_layout_row(nk, NK_STATIC, menu, items ? 1 : 2, (float[]){ (float)race->w, (float)melee->w });
         uint32_t const chose = Ed_Drop(Ed_RaceText, ED_RACES, edu.race, w, menu);
@@ -463,7 +511,11 @@ void Ed_UnitPalette(float min_w) {
             edu.level = Ed_Drop(Ed_LevelText, edu.levels + 1, edu.level, w, menu);
             edu.cls = Ed_Drop(Ed_ClassText, ED_CLASSES, edu.cls, w, menu);
         } else nk_layout_row_dynamic(nk, menu, 1), nk_spacing(nk, 1);
-        if (chose != edu.race) edu.race = chose, edu.object = -1;
+        edu.race = chose;
+        /* The chosen object stays chosen while the menus' new choice still lists it: another player keeps the unit
+         * (the owner menu put it down, and the next clicks on the map placed nothing and said nothing); another race,
+         * or a neutral for the start location, has no such object and puts it down. */
+        if (edu.object >= 0 && !Ed_UnitShown(&edu.objects[edu.object])) edu.object = -1;
         nk_style_pop_vec2(nk);
         nk_layout_row_dynamic(nk, list, 1);
         if (nk_group_begin(nk, "unitlist", NK_WINDOW_BORDER)) {
