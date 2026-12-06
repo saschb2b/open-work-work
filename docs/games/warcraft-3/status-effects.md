@@ -87,6 +87,7 @@ policies, so a strongest-only family competes across items and buffs alike.
 | Item Attack Speed Bonus (`AIas`) | `AIsx` Gloves of Haste 0.15, `AIs2` 0.2 | `ATTACK_SPEED_PERCENT` | add: copies add up | `attack_speed_divisor` in `s_attack.c` |
 | Item Move Speed Bonus (`AIms`) | `AIms` Boots of Speed 60 | `MOVE_SPEED_FLAT` | strongest per code | `unit_effective_speed` in `s_move.c`, added to the base before percentages |
 | Item Life Steal (`AIva`) | `AIva` Mask of Death 0.5, `SCva` | `LIFE_STEAL_PERCENT` | strongest whose `targs` allow the target | `S_ItemLifeSteal` after a landed hit, melee or ranged, times the damage really dealt |
+| Item Sight Range Bonus (`AIsi`, save v172) | `AIsi` 500 (no stock item; BattleShips' spyglass `A01W` 1000) | `SIGHT_RANGE_FLAT` | add: copies add up, as `AIas` (two copies not checked against retail) | `G_FowEntitySightRadius` in `g_fow.c`, added to day and night sight |
 | Item Mana Regeneration (`AIrm`) | `AIrm` Sobi Mask 0.5, `AIrn` 0.25 | `MANA_REGEN_PERCENT` | add: copies add up | the mana step in `G_RunEntity` (`g_phys.c`): normal regeneration times (1 + total) |
 
 - `BZ_ITEM_PASSIVE_PROC` in `skills/s_item_stats.c` makes each procedure: DataA of the actual alias is the value,
@@ -95,8 +96,8 @@ policies, so a strongest-only family competes across items and buffs alike.
   entry (`unit_removepassivemodifier`). Drop, sell, give and `UnitRemoveAbility` therefore remove the bonus. Death does
   not: a revived Hero keeps its items and their bonuses.
 - `MAX_UNIT_PASSIVE_MODIFIERS` is 24. A unit past it logs `unit_addpassivemodifier: ... gives nothing`.
-- A new held bonus (Item Sight Range Bonus `AIsi` next) adds a channel above `WC3_STATUS_MOD_COUNT`, which bounds
-  the checks in `modifier_valid` and `unit_status_modifier_total` (`m_unit.c`), and adds one `BZ_ITEM_PASSIVE_PROC`
+- A new held bonus adds a channel above `WC3_STATUS_MOD_COUNT`, which bounds the checks
+  in `modifier_valid` and `unit_status_modifier_total` (`m_unit.c`), and adds one `BZ_ITEM_PASSIVE_PROC`
   line, a registry row and a consumer that reads the channel total. A new channel value changes no saved layout.
 - `AIrm` DataA is "Mana Regeneration Bonus (as fraction of normal)" (`WESTRING_AEVAL_IMRP`). Normal regeneration is
   the unit's `umpr` (unless something blocks natural regeneration, such as a Moon Well by day) plus its Intelligence

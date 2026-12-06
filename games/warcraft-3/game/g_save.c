@@ -201,7 +201,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 29: the JASS return-bug handle table (native 169). */
 /* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
 /* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
-static uint32_t const save_version = 31;
+/* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
+static uint32_t const save_version = 32;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -242,7 +243,9 @@ static uint32_t const save_version = 31;
 /* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
 /* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
  * as modifiers. */
-static uint32_t const save_version = 171;
+/* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
+ * alias, which restore that alias's life and mana. */
+static uint32_t const save_version = 172;
 
 #endif
 
