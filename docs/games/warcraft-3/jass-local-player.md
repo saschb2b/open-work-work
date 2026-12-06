@@ -57,8 +57,13 @@ Natives whose shared-context branch already means everyone keep it and do not us
 timer-dialog display setters.
 
 Why it matters: `IsPlayerInForce(GetLocalPlayer(), GetPlayersAll())` (`CinematicModeBJ`,
-`TransmissionFromUnitWithNameBJ` and every `GetPlayersAll()` force test) is true in all 16 lanes, collapses to a
-shared `true`, and its branch runs in the shared context. Before the helper (since per-player values, PR #70) those
+`TransmissionFromUnitWithNameBJ` and every `GetPlayersAll()` force test) is true in the lane of every player of the
+force. `GetPlayersAll()` holds the players in the game (`ForceEnumPlayers` skips empty slots and the neutral players,
+as 1.29.2's does), so the branch runs once for each of them and leaves the neutral players alone. A force that holds
+all sixteen players is true in every lane, collapses to a shared `true`, and its branch runs in the shared context, as
+every call outside such a test does (KGS TD's camera calls from its timer). The tests in `t_shared_presentation.c`
+seat the twelve playable players in Human slots for that reason: with every slot empty the force is empty and the
+branch never runs. Before the helper (since per-player values, PR #70) those
 natives returned without acting there, so a timer-driven intro (KGS TD) or a campaign cinematic left the interface,
 the user control and the camera untouched. A 0.00 s timer trigger fires before `G_ClientBegin`; the client keeps the
 script's camera, `CLIENT_UI_CINEMATIC` state and `no_control` when it begins.
