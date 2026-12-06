@@ -158,7 +158,7 @@ static edModel_t *Ed_ModelOf(edLayer_t layer, uint32_t id, uint32_t variation) {
 }
 
 edModel_t const *Ed_RecordModel(edLayer_t layer, uint32_t index) {
-    edList_t const *list = Ed_List(layer);
+    edList_t const *list = layer <= LAYER_UNITS ? Ed_List(layer) : NULL; /* a region or camera has no model */
     if (!list || index >= ARRAY_COUNT(list->recs)) return NULL;
     uint8_t const *rec = list->recs + (size_t)index * ed_places[layer].size;
     /* Both records begin with id and variation (dooDoodad_t, dooUnit_t). */
