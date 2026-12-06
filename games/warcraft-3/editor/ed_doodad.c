@@ -82,6 +82,11 @@ static w3Site_t Ed_Site(edObject_t const *o) {
                        .foot = W3_PathTexture(tables, o->row->id), .version = doo ? doo->version : 0 };
 }
 
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site) {
+    FOR_EACH_ARRAY(edObject_t, o, edd.objects) if (o->row->id == id) return *site = Ed_Site(o), true;
+    return false;
+}
+
 /* The chosen object placed at x, y as one edit: World Editor's defaults, drawn from the palette's generator, and the
  * creation number after the highest war3map.doo holds. TODO: whether World Editor counts on from the highest number
  * or keeps a counter of its own the maps cannot tell; they leave the numbers of deleted objects unused (148 of 187). */

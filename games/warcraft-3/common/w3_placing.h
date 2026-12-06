@@ -84,6 +84,9 @@ float W3_Fraction(uint32_t *seed, bool closed);
 float W3_VertexZ(w3eFile_t const *w3e, uint8_t const *verts, size_t i);
 /* The ground at a world point, between its cell's four vertices; at the map's edge, the edge's. verts as above. */
 float W3_GroundZ(w3eFile_t const *w3e, uint8_t const *verts, float const pos[2]);
+/* Where a new object of site stands at pos: the ground, or for a doodad that floats over water at its nearest vertex
+ * the water surface when that is higher. */
+float W3_SiteZ(w3Site_t const *site, float const pos[2]);
 /* pos put where an object with pathing texture foot, turned at angle, stands on the grid: the texture's lower-left
  * corner on the W3_PLACE_GRID from the map's corner. */
 void W3_PutOnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, float pos[2]);
