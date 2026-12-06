@@ -608,4 +608,45 @@ TEST(wc3_custom_maps, force_enum_players_takes_the_players_in_the_game) {
     T_ASSERT(ok);
 }
 
+/* Footmen Frenzy 9.0 declares the last team standing with CustomVictoryBJ, and its leave check then takes every player
+ * of GetPlayersAll() whose slot is not playing out of the force. 1.29.2's RemovePlayer (0x4bfe20) makes the slot LEFT
+ * only for a result other than victory, so the winners stay in. Here they left too: the force emptied, the next check
+ * declared every team the winner, and the player whose barracks had fallen was shown "Victory!". */
+TEST(wc3_custom_maps, a_winner_keeps_playing_so_the_leave_check_spares_it) {
+    mapPlayer_t slots[4] = {
+        { .used = true, .playerType = kPlayerTypeHuman },
+        { .used = true, .playerType = kPlayerTypeComputer },
+        { .used = true, .playerType = kPlayerTypeComputer },
+        { .used = true, .playerType = kPlayerTypeComputer },
+    };
+    bool ok;
+
+    setup_test_world();
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = slots + i;
+    ok = run_test_jass(
+        "globals\n"
+        "    force all = CreateForce()\n"
+        "endglobals\n"
+        "function CheckIfPlayersLeave takes nothing returns nothing\n"
+        "    if GetPlayerSlotState(GetEnumPlayer()) != PLAYER_SLOT_STATE_PLAYING then\n"
+        "        call ForceRemovePlayer(all, GetEnumPlayer())\n"
+        "    endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    call ForceEnumPlayers(all, null)\n"
+        "    call RemovePlayer(Player(0), PLAYER_GAME_RESULT_DEFEAT)\n"
+        "    call RemovePlayer(Player(1), PLAYER_GAME_RESULT_VICTORY)\n"
+        "    call RemovePlayer(Player(2), PLAYER_GAME_RESULT_TIE)\n"
+        "    call BJassAssert(GetPlayerSlotState(Player(1)) == PLAYER_SLOT_STATE_PLAYING, \"the winner plays on\")\n"
+        "    call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_LEFT, \"the defeated player left\")\n"
+        "    call BJassAssert(GetPlayerSlotState(Player(2)) == PLAYER_SLOT_STATE_LEFT, \"a tie leaves too\")\n"
+        "    call ForForce(all, function CheckIfPlayersLeave)\n"
+        "    call BJassAssert(IsPlayerInForce(Player(1), all), \"the winner stays in the force\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(3), all), \"so does a player still in the game\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(0), all), \"the defeated player is taken out\")\n"
+        "endfunction\n");
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    T_ASSERT(ok);
+}
+
 #endif
