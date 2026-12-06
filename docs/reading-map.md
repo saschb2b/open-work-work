@@ -174,6 +174,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 poison on-hit buff state (`Aven`/`Apoi`/`Apo2`), data-driven periodic DPS | [docs/games/warcraft-3/poison-attacks.md](games/warcraft-3/poison-attacks.md) |
 | WC3 Anti-Magic Shell Bams immunity vs Bam2 DataC absorption, Aam2/ACam aliases | [docs/games/warcraft-3/anti-magic-shell.md](games/warcraft-3/anti-magic-shell.md) |
 | WC3 Dispel Magic / Disenchant / Devour Magic DataB vs DataE and per-buff heals | [docs/games/warcraft-3/dispel-magic.md](games/warcraft-3/dispel-magic.md) |
+| WC3 illusions: Mirror Image and Wand of Illusion damage factors, timed life, dispel death | [docs/games/warcraft-3/illusions.md](games/warcraft-3/illusions.md) |
 | WC3 Cyclone organic-enemy lock, BuffID fallback, and attack/move/spell gates | [docs/games/warcraft-3/cyclone.md](games/warcraft-3/cyclone.md) |
 | WC3 Soul Burn BNso drain/reduction and cast silence shared with BNsi | [docs/games/warcraft-3/soul-burn.md](games/warcraft-3/soul-burn.md) |
 | WC3 Ensnare Bena/Beng/Bens lock, flyer land-and-restore, ANen alias | [docs/games/warcraft-3/ensnare.md](games/warcraft-3/ensnare.md) |
