@@ -71,8 +71,8 @@ typedef struct {
     uint32_t num_images;
     PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
     uint32_t num_textures;
-    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
-    uint32_t circles;         /* filled circles of the last frame: the vertices under a height brush */
+    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs, regions, a brush */
+    uint32_t circles;         /* filled circles of the last frame: none since a brush is outlined */
     struct nk_vec2 tris[TE_MAX_TRIS]; /* filled triangles' centres: symbol buttons' arrows */
     uint32_t num_tris;
     uint32_t frames, stage, renders;
