@@ -1729,4 +1729,159 @@ TEST(retail_item_effect, shield_of_deathlord_has_four_reversible_item_effects) {
     re_done(&f);
 }
 
+/* Stock-shaped rows from ability_audit -raw (ROC and TFT agree): AIsx/AIs2 share code AIas (DataA 0.15/0.2),
+ * AIms DataA 60, AIva DataA 0.5 with targs air,ground,enemy, AIaa DataA 3. A0hs/A0bt/A0ms/A0dm are map aliases
+ * with non-stock DataA, the way X Hero Siege authors its shop items. */
+static char const *const re_bonus_abilities =
+    "ID;PWXL;N;EBB;Y11;X8\n"
+    "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"levels\"\n"
+    "C;Y1;X6;K\"DataC1\"\nC;Y1;X7;K\"DataD1\"\nC;Y1;X8;K\"DataE1\"\n"
+    "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K\"6\"\nC;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K1\nC;Y2;X8;K1\n"
+    "C;Y3;X1;K\"AIsx\"\nC;Y3;X2;K\"AIas\"\nC;Y3;X3;K\"0.15\"\nC;Y3;X4;K\"_\"\nC;Y3;X5;K1\n"
+    "C;Y4;X1;K\"AIs2\"\nC;Y4;X2;K\"AIas\"\nC;Y4;X3;K\"0.2\"\nC;Y4;X4;K\"_\"\nC;Y4;X5;K1\n"
+    "C;Y5;X1;K\"A0hs\"\nC;Y5;X2;K\"AIas\"\nC;Y5;X3;K\"0.35\"\nC;Y5;X5;K1\n"
+    "C;Y6;X1;K\"AIms\"\nC;Y6;X2;K\"AIms\"\nC;Y6;X3;K\"60\"\nC;Y6;X4;K\"_\"\nC;Y6;X5;K1\n"
+    "C;Y7;X1;K\"A0bt\"\nC;Y7;X2;K\"AIms\"\nC;Y7;X3;K\"110\"\nC;Y7;X5;K1\n"
+    "C;Y8;X1;K\"AIva\"\nC;Y8;X2;K\"AIva\"\nC;Y8;X3;K\"0.5\"\nC;Y8;X4;K\"air,ground,enemy\"\nC;Y8;X5;K1\n"
+    "C;Y9;X1;K\"A0ms\"\nC;Y9;X2;K\"AIva\"\nC;Y9;X3;K\"0.25\"\nC;Y9;X4;K\"air,ground,enemy\"\nC;Y9;X5;K1\n"
+    "C;Y10;X1;K\"AIaa\"\nC;Y10;X2;K\"AIaa\"\nC;Y10;X3;K\"3\"\nC;Y10;X4;K\"_\"\nC;Y10;X5;K1\n"
+    "C;Y11;X1;K\"A0dm\"\nC;Y11;X2;K\"AIaa\"\nC;Y11;X3;K\"7\"\nC;Y11;X5;K1\nE\n";
+static char const *const re_bonus_items =
+    "ID;PWXL;N;EBB;Y10;X5\n"
+    "C;Y1;X1;K\"itemID\"\nC;Y1;X2;K\"abilList\"\nC;Y1;X3;K\"powerup\"\nC;Y1;X4;K\"usable\"\nC;Y1;X5;K\"droppable\"\n"
+    "C;Y2;X1;K\"gcel\"\nC;Y2;X2;K\"AIsx\"\nC;Y2;X5;K1\n"
+    "C;Y3;X1;K\"I0hs\"\nC;Y3;X2;K\"A0hs\"\nC;Y3;X5;K1\n"
+    "C;Y4;X1;K\"bspd\"\nC;Y4;X2;K\"AIms\"\nC;Y4;X5;K1\n"
+    "C;Y5;X1;K\"I0bt\"\nC;Y5;X2;K\"A0bt\"\nC;Y5;X5;K1\n"
+    "C;Y6;X1;K\"modt\"\nC;Y6;X2;K\"AIva\"\nC;Y6;X5;K1\n"
+    "C;Y7;X1;K\"I0ms\"\nC;Y7;X2;K\"A0ms\"\nC;Y7;X5;K1\n"
+    "C;Y8;X1;K\"I0dm\"\nC;Y8;X2;K\"A0dm\"\nC;Y8;X3;K1\nC;Y8;X4;K1\n"
+    "C;Y9;X1;K\"I0gs\"\nC;Y9;X2;K\"AIs2\"\nC;Y9;X5;K1\n"
+    "C;Y10;X1;K\"I0aa\"\nC;Y10;X2;K\"AIaa\"\nC;Y10;X3;K1\nC;Y10;X4;K1\nE\n";
+
+void attack_melee_cooldown(edict_t *ent);
+
+/* The weapon cooldown a swing commits, in seconds: the observable Gloves of Haste shorten. */
+static float re_swing_cooldown(edict_t *hero) {
+    hero->unit_state->attack_cooldown_end_time = 0;
+    hero->currentmove = NULL;
+    attack_melee_cooldown(hero);
+    return (hero->unit_state->attack_cooldown_end_time - G_Time()) / 1000.0f;
+}
+
+TEST(retail_item_effect, gloves_of_haste_attack_speed_adds_up_and_leaves_with_the_item) {
+    retailEffectFixture_t f;
+    re_init(&f, re_bonus_abilities, re_bonus_items);
+    f.hero->unit_state->hero.agi = 0;
+    f.hero->unit_state->attack1.cooldown = 2.0f;
+    f.hero->unit_state->attack1.damagePoint = 0.5f;
+    T_FEQ(re_swing_cooldown(f.hero), 1.5f, 0.002f);
+    re_equip(&f, "gcel", 0);
+    T_FEQ(unit_status_modifier_total(f.hero, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.15f, 0.001f);
+    T_FEQ(re_swing_cooldown(f.hero), 1.5f / 1.15f, 0.002f);
+    re_equip(&f, "gcel", 1);
+    re_equip(&f, "I0hs", 2);
+    re_equip(&f, "I0gs", 3);
+    T_FEQ(unit_status_modifier_total(f.hero, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.85f, 0.001f);
+    T_FEQ(re_swing_cooldown(f.hero), 1.5f / 1.85f, 0.002f);
+    T_ASSERT(G_DropItem(f.hero, 0));
+    T_ASSERT(G_DropItem(f.hero, 2));
+    T_FEQ(unit_status_modifier_total(f.hero, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.35f, 0.001f);
+    T_ASSERT(G_DropItem(f.hero, 1));
+    T_ASSERT(G_DropItem(f.hero, 3));
+    T_EQ(f.hero->unit_state->passive_count, 0u);
+    T_FEQ(re_swing_cooldown(f.hero), 1.5f, 0.002f);
+    re_done(&f);
+}
+
+TEST(retail_item_effect, boots_of_speed_take_the_strongest_copy_and_add_to_base_speed) {
+    retailEffectFixture_t f;
+    float base;
+    re_init(&f, re_bonus_abilities, re_bonus_items);
+    f.hero->unitinfo.MoveSpeed = 270.0f;
+    base = unit_movedistance(f.hero);
+    re_equip(&f, "bspd", 0);
+    T_FEQ(unit_movedistance(f.hero), base * 330.0f / 270.0f, 0.01f);
+    re_equip(&f, "bspd", 1);
+    T_FEQ(unit_movedistance(f.hero), base * 330.0f / 270.0f, 0.01f);
+    re_equip(&f, "I0bt", 2);
+    T_FEQ(unit_movedistance(f.hero), base * 380.0f / 270.0f, 0.01f);
+    T_ASSERT(G_DropItem(f.hero, 2));
+    T_ASSERT(G_DropItem(f.hero, 0));
+    T_FEQ(unit_movedistance(f.hero), base * 330.0f / 270.0f, 0.01f);
+    T_ASSERT(G_DropItem(f.hero, 1));
+    T_FEQ(unit_movedistance(f.hero), base, 0.01f);
+    re_done(&f);
+}
+
+TEST(retail_item_effect, mask_of_death_heals_by_damage_dealt_to_units_not_buildings) {
+    retailEffectFixture_t f;
+    re_init(&f, re_bonus_abilities, re_bonus_items);
+    f.hero->unit_state->attack1.range = 600.0f; /* ranged: Vampiric Aura would not apply, the item does */
+    f.hero->health.value = 100.0f;
+    re_equip(&f, "I0ms", 0);
+    S_ResolveAttackHit(f.hero, f.enemy, 40);
+    T_FEQ(f.hero->health.value, 100.0f + (500.0f - f.enemy->health.value) * 0.25f, 0.01f);
+    re_equip(&f, "modt", 1);
+    f.hero->health.value = 100.0f; f.enemy->health.value = 500.0f;
+    S_ResolveAttackHit(f.hero, f.enemy, 40);
+    T_ASSERT(f.enemy->health.value < 500.0f);
+    T_FEQ(f.hero->health.value, 100.0f + (500.0f - f.enemy->health.value) * 0.5f, 0.01f);
+    f.enemy->targtype = TARG_STRUCTURE;
+    f.hero->health.value = 100.0f; f.enemy->health.value = 500.0f;
+    S_ResolveAttackHit(f.hero, f.enemy, 40);
+    T_FEQ(f.hero->health.value, 100.0f, 0.01f);
+    f.enemy->targtype = TARG_GROUND;
+    T_ASSERT(G_DropItem(f.hero, 0));
+    T_ASSERT(G_DropItem(f.hero, 1));
+    f.hero->health.value = 100.0f; f.enemy->health.value = 500.0f;
+    S_ResolveAttackHit(f.hero, f.enemy, 40);
+    T_FEQ(f.hero->health.value, 100.0f, 0.01f);
+    re_done(&f);
+}
+
+TEST(retail_item_effect, permanent_damage_gain_is_consumed_and_adds_authored_base_damage) {
+    retailEffectFixture_t f;
+    uint32_t base;
+    re_init(&f, re_bonus_abilities, re_bonus_items);
+    f.hero->unit_state->attack1.numberOfDice = 1;
+    f.hero->unit_state->attack1.damageBase = 20;
+    base = f.hero->unit_state->attack1.damageBase;
+    T_ASSERT(S_ItemTypePowerup(f.hero, FS_SLKKey("I0aa"), G_ItemData(FS_SLKKey("I0aa"))).ability);
+    T_ASSERT(S_ItemTypePowerup(f.hero, FS_SLKKey("I0aa"), G_ItemData(FS_SLKKey("I0aa"))).ability->proc ==
+             CAbilityAttackMod);
+    { abilityitem_t use = S_AbilityItem(FS_SLKKey("A0dm"));
+      T_ASSERT(use.ability && use.ability->proc == CAbilityAttackMod);
+      T_ASSERT(use.ability->proc(f.hero, A_ITEM_USE, &(abilityCall_t){ .item = &use })); }
+    T_EQ(f.hero->unit_state->attack1.damageBase, base + 7u);
+    { abilityitem_t use = S_AbilityItem(FS_SLKKey("AIaa"));
+      T_ASSERT(use.ability->proc(f.hero, A_ITEM_USE, &(abilityCall_t){ .item = &use })); }
+    T_EQ(f.hero->unit_state->attack1.damageBase, base + 10u);
+    re_done(&f);
+}
+
+TEST(retail_item_effect, held_speed_bonuses_survive_death_and_follow_unit_add_ability) {
+    retailEffectFixture_t f;
+    abilityitem_t boots;
+    re_init(&f, re_bonus_abilities, re_bonus_items);
+    re_equip(&f, "gcel", 0);
+    re_equip(&f, "I0bt", 1);
+    T_ASSERT(G_UnitIsHero(f.hero));
+    f.hero->die = unit_die; /* the allocator skips SP_SpawnUnit, which installs it */
+    T_Damage(f.hero, f.enemy, 100000);
+    T_ASSERT(M_IsDead(f.hero));
+    T_ASSERT(G_ReviveHero(f.hero, 0.0f, 0.0f));
+    T_ASSERT(G_InventoryItem(f.hero, 0) && G_InventoryItem(f.hero, 1));
+    T_FEQ(unit_status_modifier_total(f.hero, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.15f, 0.001f);
+    T_FEQ(unit_status_modifier_total(f.hero, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 110.0f, 0.001f);
+    boots = S_AbilityItem(FS_SLKKey("AIms"));
+    T_ASSERT(boots.ability && boots.ability->proc == CAbilityMoveSpeedBonus);
+    T_ASSERT(boots.ability->proc(f.enemy, A_ENABLE, &(abilityCall_t){ .item = &boots }));
+    T_FEQ(unit_status_modifier_total(f.enemy, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 60.0f, 0.001f);
+    T_ASSERT(boots.ability->proc(f.enemy, A_DISABLE, &(abilityCall_t){ .item = &boots }));
+    T_FEQ(unit_status_modifier_total(f.enemy, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
+    T_ASSERT(!boots.ability->proc(f.enemy, A_DISABLE, &(abilityCall_t){ .item = &boots }));
+    re_done(&f);
+}
+
 #endif /* BZ_TESTS */

@@ -81,6 +81,7 @@ Open only the doc for the task at hand. The full map of every doc is [docs/readi
 | `tests/lint/` | Lint baselines (only shrink) | [Build and verify](#build-and-verify) |
 | `vendor/` | Vendored third-party code | [docs/vendored-dependencies.md](docs/vendored-dependencies.md) |
 | `port/`, `packaging/`, `dist-scripts/` | Browser port, Android/iPad, Flatpak/PortMaster packaging, the release's AppImage and Windows installer (`dist-scripts/*/package.sh`) | [docs/platform/browser.md](docs/platform/browser.md) |
+| `changelog.d/` | One file per pull request: its unreleased changelog entry, folded into `CHANGELOG.md` at a release | [changelog.d/README.md](changelog.d/README.md) |
 | `docs/` | The knowledge base | [docs/reading-map.md](docs/reading-map.md) |
 
 A new top-level directory or subsystem gets a row here and a doc.
@@ -410,6 +411,7 @@ Follow Quake 2's pattern. Never fail silently, never crash, never log per-frame.
 ### Protocol and save stability
 
 - **Network wire format stays bit-compatible unless explicitly approved.** Network flags and message layouts remain unchanged. Save formats follow the strict rejection policy above; bump their version when their contract changes. State network and save-format impact separately in the PR description.
+- **One save version per pull request, numbered when it merges.** A branch that changes the save takes `dev`'s `save_version` + 1 (native and browser, `g_save.c`) and its paragraph in [save/load](docs/games/warcraft-3/save-load.md). When `dev`'s number moves under an open pull request, leave the branch alone: renumber once, in the merge of `dev` that precedes its own merge ([Pull requests](#pull-requests)), keeping both paragraphs.
 - **Note the baseline before fixing.** Run `make test` first and record pre-existing failures. Write each new test before its fix and confirm it fails.
 - **Build the matrix.** When a change sits behind a `DEBUG`-style define, build with and without it; CI covers the rest.
 - **Docs move with code; plans do not survive.** Fold durable plan content (target model, constraints) into the subsystem doc, delete the plan file, fix its links, and grep for other references. Update coverage docs to list only what the subsystem doc still calls remaining, and check adjacent docs (construction, race mechanics, save/load, JASS) for stale statements.
@@ -460,7 +462,7 @@ inline; prefer it to hand-rolled launches. Read the picture before saying a visu
 ### Lint
 
 `make lint` runs `tools/lint.py`. Checks without a baseline must report nothing: conflict markers, banned files
-(retail data, binaries), foreign games, Python that doesn't compile. Checks with a baseline in `tests/lint/` only
+(retail data, binaries), foreign games, Python that doesn't compile, malformed `changelog.d/` entries. Checks with a baseline in `tests/lint/` only
 ratchet down: a new finding fails, and a fixed one fails until `make lint-update` drops it from the baseline.
 
 | Baseline | Holds back |
@@ -495,7 +497,7 @@ on every push.
 | Docs only | `make lint` (doc-paths) | links resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
 | Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](docs/map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
-| Updater, release packaging | `make test-update test-update-manifest test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](docs/releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](docs/updates.md#testing) | the log reaches `is the newest release` on the new version |
+| Updater, release packaging | `make test-update test-update-manifest test-changelog test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](docs/releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](docs/updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](.claude/skills/release/SKILL.md)) | |
 
 ### CI is the gate
@@ -525,8 +527,9 @@ matrix rather than holding a branch back for a local full run; read the failing 
   moves by fast-forward from `dev` at a release, and each release is an annotated tag `vX.Y.Z` on `main`.
 - **Commits** carry only the author (no Co-Authored-By). A commit message is one plain sentence saying what changed
   and why, e.g. "lan_join.c: check snprintf's result so long folder paths are dropped instead of truncated".
-- **Each pull request** adds its entry under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md): a bold lead sentence,
-  then a player-facing line or two.
+- **Each pull request** adds its entry as its own file, `changelog.d/<topic>.md`
+  ([changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
+  into `CHANGELOG.md`: one shared file put every open pull request into conflict at every merge.
 - **Description** is short and shows the change ([docs/pull-requests.md](docs/pull-requests.md) has the template):
   a line or two on what a player sees change, with `Fixes #N` once per issue; **See it**, a Before | After table of
   whole frames from the same scripted run (a Retail 1.29.2 column when matching retail is the point, a GIF for
@@ -534,10 +537,19 @@ matrix rather than holding a branch back for a local full run; read the failing 
   a ticked **Checked** list; one line of **Network and saves**; follow-ups if any. The mechanism (root cause, design,
   file by file) stays in the commits and docs. Describe the problem and the behavior now; don't justify a change by
   comparison with other engines.
+- **`dev` moving is not an event.** An open pull request is not brought up to date, re-tested or re-reviewed
+  because something else merged, and nobody tells working agents that `dev` moved. A branch meets current `dev`
+  once, when it merges.
 - **Merging.** When CI is green, the agent that opened the pull request merges it:
-  `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Several PRs: merge in dependency
-  order, and update the next branch from `dev` before merging it.
-- **Releases** follow the release skill: rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
+  `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Before that, once:
+  `git fetch origin dev`, then merge `origin/dev` into the branch (never rebase) only if GitHub reports a conflict
+  (`gh pr view N --json mergeable`) or `dev` has since changed a file the branch changes
+  (`git diff --name-only HEAD...origin/dev` against `git diff --name-only origin/dev...HEAD`); push and let CI run
+  on the result. Otherwise merge as it is, however far `dev` has moved. Do not merge onto a red `dev` unless the
+  pull request is its fix; if `dev`'s own CI run goes red after your merge, fix forward at once. Several PRs:
+  merge in dependency order, one at a time ([how](docs/pull-requests.md#merging)).
+- **Releases** follow the release skill: `python3 tools/changelog.py release X.Y.Z` folds `changelog.d/` into
+  `CHANGELOG.md` as `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
   `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Linux and Windows
   archives with that version baked in and publishes them with `update.json` and `SHA256SUMS.txt`, which every copy's
   updater reads ([docs/releasing.md](docs/releasing.md)). Versions are `0.MINOR.PATCH`: minor for features, patch
@@ -556,3 +568,6 @@ matrix rather than holding a branch back for a local full run; read the failing 
   from `WorldEditLayout.txt`, texts from `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object
   Editor fields from the `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`; no geometry or UI text
   in C. Nuklear only draws. No recompilation of `World Editor.exe`.
+- 2026-12-06: The JASS VM **supports the pre-1.24 return bug** (H2I and I2H through a handle table) so pre-1.24 maps
+  such as DotA Allstars 6.61c and JDay play, a deliberate superset of 1.29.2, which refuses such scripts
+  ([the JASS contracts](docs/games/warcraft-3/custom-map-script-contracts.md#jass)).

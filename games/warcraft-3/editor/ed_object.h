@@ -70,7 +70,7 @@ typedef struct {
     w3ObjKind_t copy_kind;
 } edObjects_t;
 
-extern edObjects_t edo;
+extern edObjects_t edoe;
 
 /* CMD_OBJECTS: the kind's object file and war3map.wts as bytes before and after the edit (empty: the map had no such
  * file then), which undo and redo decode into the document. The command owns them. */

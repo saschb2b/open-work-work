@@ -57,7 +57,7 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
     [OT_NAME] = "WESTRING_NAME",
 };
 
-edObjects_t edo;
+edObjects_t edoe;
 
 /* An edit's arguments: the object and field it changes, the text a field takes or a new object's name, the base of a
  * new object, the object a paste copies; id: the new object's id, set by the edit. */
@@ -90,10 +90,10 @@ void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg) {
     else snprintf(out, size, "%s", fmt);
 }
 
-/* A field type's choices and where their strings begin in edo.choices; NULL when the type has none. */
+/* A field type's choices and where their strings begin in edoe.choices; NULL when the type has none. */
 static w3ObjEnum_t const *Ed_ObjType(cstring_t type, uint32_t *first) {
     uint32_t at = 0;
-    FOR_EACH_ARRAY(w3ObjEnum_t, t, edo.enums.types) {
+    FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) {
         if (type && !strcmp(t->name, type)) return *first = at, ARRAY_COUNT(t->choices) ? t : NULL;
         at += ARRAY_COUNT(t->choices);
     }
@@ -104,11 +104,11 @@ static w3ObjEnum_t const *Ed_ObjType(cstring_t type, uint32_t *first) {
  * choice's string. A category the data lacks shows its key, logged. TODO: World Editor 1.29.2 sorts the list as its
  * code does; by the label, as the list reads, is not compared. */
 static void Ed_ObjLabels(w3ObjKind_t kind, stbIniCache_t const *strings, stbIniCache_t const *data) {
-    w3ObjData_t *d = &edo.data[kind];
+    w3ObjData_t *d = &edoe.data[kind];
     uint32_t const n = ARRAY_COUNT(d->fields);
-    edo.labels[kind] = n ? calloc(n, sizeof(*edo.labels[kind])) : NULL;
-    edo.order[kind] = n ? malloc(n * sizeof(*edo.order[kind])) : NULL;
-    if (n && (!edo.labels[kind] || !edo.order[kind])) {
+    edoe.labels[kind] = n ? calloc(n, sizeof(*edoe.labels[kind])) : NULL;
+    edoe.order[kind] = n ? malloc(n * sizeof(*edoe.order[kind])) : NULL;
+    if (n && (!edoe.labels[kind] || !edoe.order[kind])) {
         fprintf(stderr, "editor: out of memory for the Object Editor's %u fields\n", n);
         return;
     }
@@ -121,12 +121,12 @@ static void Ed_ObjLabels(w3ObjKind_t kind, stbIniCache_t const *strings, stbIniC
         if (key) Ed_Resolve(strings, key, cat);
         else snprintf(cat, sizeof(cat), "%s", f->category ? f->category : "");
         Ed_Resolve(strings, f->display ? f->display : "", name);
-        snprintf(edo.labels[kind][i], sizeof(*edo.labels[kind]), "%s - %s", cat, name);
+        snprintf(edoe.labels[kind][i], sizeof(*edoe.labels[kind]), "%s - %s", cat, name);
         uint32_t j = i;
-        for (; j && strcasecmp(edo.labels[kind][edo.order[kind][j - 1]], edo.labels[kind][i]) > 0; j--)
-            edo.order[kind][j] = edo.order[kind][j - 1];
-        edo.order[kind][j] = i;
-        if (f->type) W3_ObjEnum(&edo.enums, f->type);
+        for (; j && strcasecmp(edoe.labels[kind][edoe.order[kind][j - 1]], edoe.labels[kind][i]) > 0; j--)
+            edoe.order[kind][j] = edoe.order[kind][j - 1];
+        edoe.order[kind][j] = i;
+        if (f->type) W3_ObjEnum(&edoe.enums, f->type);
     }
 }
 
@@ -136,27 +136,27 @@ void Ed_LoadObjEditor(stbIniCache_t const *strings) {
     bool const ok = text && Stb_IniCacheLoadBuffer(&data, text);
     uint32_t n = 0;
     Ed_FreeObjEditor();
-    FOR_LOOP(k, W3O_KINDS) FOR_LOOP(t, OK_COUNT) Ed_Resolve(strings, ed_obj_kind_keys[k][t], edo.text[k][t]);
-    FOR_LOOP(t, OT_COUNT) Ed_Resolve(strings, ed_obj_keys[t], edo.shared[t]);
-    edo.enums = (w3ObjEnums_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
-    if (!W3_LoadObjEnums(&edo.enums)) fprintf(stderr, "editor: the Object Editor's fields have no choices\n");
+    FOR_LOOP(k, W3O_KINDS) FOR_LOOP(t, OK_COUNT) Ed_Resolve(strings, ed_obj_kind_keys[k][t], edoe.text[k][t]);
+    FOR_LOOP(t, OT_COUNT) Ed_Resolve(strings, ed_obj_keys[t], edoe.shared[t]);
+    edoe.enums = (w3ObjEnums_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
+    if (!W3_LoadObjEnums(&edoe.enums)) fprintf(stderr, "editor: the Object Editor's fields have no choices\n");
     FOR_LOOP(k, W3O_KINDS) {
-        edo.data[k] = (w3ObjData_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
-        if (W3_LoadObjData(&edo.data[k], k, &edo.enums)) Ed_ObjLabels(k, strings, ok ? &data : NULL);
+        edoe.data[k] = (w3ObjData_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
+        if (W3_LoadObjData(&edoe.data[k], k, &edoe.enums)) Ed_ObjLabels(k, strings, ok ? &data : NULL);
     }
-    FOR_EACH_ARRAY(w3ObjEnum_t, t, edo.enums.types) n += ARRAY_COUNT(t->choices);
-    if (n && !(edo.choices = calloc(n, sizeof(*edo.choices)))) fprintf(stderr, "editor: out of memory for choices\n");
-    FOR_EACH_ARRAY(w3ObjEnum_t, t, edo.enums.types) FOR_EACH_ARRAY(w3ObjChoice_t, c, t->choices)
-        if (edo.choices) Ed_Resolve(strings, c->key, edo.choices[edo.num_choices++]);
+    FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) n += ARRAY_COUNT(t->choices);
+    if (n && !(edoe.choices = calloc(n, sizeof(*edoe.choices)))) fprintf(stderr, "editor: out of memory for choices\n");
+    FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) FOR_EACH_ARRAY(w3ObjChoice_t, c, t->choices)
+        if (edoe.choices) Ed_Resolve(strings, c->key, edoe.choices[edoe.num_choices++]);
     Stb_IniCacheFree(&data), free(text);
-    edo.loaded = true;
+    edoe.loaded = true;
 }
 
 void Ed_FreeObjEditor(void) {
-    FOR_LOOP(k, W3O_KINDS) W3_FreeObjData(&edo.data[k]), free(edo.labels[k]), free(edo.order[k]);
-    W3_FreeObjEnums(&edo.enums);
-    free(edo.choices), free(edo.objs);
-    edo = (edObjects_t){ .sel = -1, .field = -1 };
+    FOR_LOOP(k, W3O_KINDS) W3_FreeObjData(&edoe.data[k]), free(edoe.labels[k]), free(edoe.order[k]);
+    W3_FreeObjEnums(&edoe.enums);
+    free(edoe.choices), free(edoe.objs);
+    edoe = (edObjects_t){ .sel = -1, .field = -1 };
 }
 
 objFile_t *Ed_ObjFile(w3ObjKind_t kind) {
@@ -176,7 +176,7 @@ bool Ed_ObjTft(void) {
 }
 
 static w3ObjField_t const *Ed_ObjNamed(w3ObjKind_t kind, cstring_t name) {
-    FOR_EACH_ARRAY(w3ObjField_t, f, edo.data[kind].fields) if (f->field && !strcmp(f->field, name)) return f;
+    FOR_EACH_ARRAY(w3ObjField_t, f, edoe.data[kind].fields) if (f->field && !strcmp(f->field, name)) return f;
     return NULL;
 }
 
@@ -199,7 +199,7 @@ static bool Ed_ObjValueOf(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const
         else v.v.f = m->value.f;
         return W3_ObjFormat(&v, out, size), true;
     }
-    if (!W3_ObjBase(&edo.data[kind], o->base, f, level, out, size)) return false;
+    if (!W3_ObjBase(&edoe.data[kind], o->base, f, level, out, size)) return false;
     char *copy = f->store != OBJ_STRING ? strdup(out) : NULL;
     if (copy && W3_ObjParse(f->store, copy, &v)) W3_ObjFormat(&v, out, size);
     free(copy);
@@ -207,7 +207,7 @@ static bool Ed_ObjValueOf(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const
 }
 
 bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *out, size_t size) {
-    return Ed_ObjValueOf(edo.tab, o, f, level, out, size);
+    return Ed_ObjValueOf(edoe.tab, o, f, level, out, size);
 }
 
 /* A value as the list shows it: a bool as World Editor's True or False, each comma element of a field whose type has
@@ -217,7 +217,7 @@ void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size)
     w3ObjEnum_t const *t = Ed_ObjType(f->type, &first);
     size_t at = 0;
     if (f->type && !strcmp(f->type, "bool")) {
-        snprintf(out, size, "%s", edo.shared[atoi(value) ? OT_TRUE : OT_FALSE]);
+        snprintf(out, size, "%s", edoe.shared[atoi(value) ? OT_TRUE : OT_FALSE]);
         return;
     }
     if (!t) return Ed_ObjText(value, out, size);
@@ -225,9 +225,9 @@ void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size)
     for (cstring_t v = value; *v && at + 1 < size;) {
         size_t const len = strcspn(v, ",");
         cstring_t shown = NULL;
-        FOR_LOOP(i, MIN(ARRAY_COUNT(t->choices), edo.num_choices - first)) {
+        FOR_LOOP(i, MIN(ARRAY_COUNT(t->choices), edoe.num_choices - first)) {
             cstring_t const data = t->choices[i].data;
-            if (strlen(data) == len && !strncmp(data, v, len)) shown = edo.choices[first + i];
+            if (strlen(data) == len && !strncmp(data, v, len)) shown = edoe.choices[first + i];
         }
         int const n = shown ? (int)strlen(shown) : (int)len;
         at += (size_t)snprintf(out + at, size - at, "%s%.*s", at ? ", " : "", n, shown ? shown : v);
@@ -237,7 +237,7 @@ void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size)
 }
 
 bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level) {
-    objFile_t const *file = Ed_ObjFile(edo.tab);
+    objFile_t const *file = Ed_ObjFile(edoe.tab);
     return file && W3_ObjMod(W3_ObjRecord(file, o->id), f->id, level);
 }
 
@@ -248,12 +248,12 @@ bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level) {
 bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) { return W3_ObjFieldFor(f, o->use); }
 
 void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size) {
-    w3ObjField_t const *f = &edo.data[edo.tab].fields[field];
+    w3ObjField_t const *f = &edoe.data[edoe.tab].fields[field];
     char var[ED_MAX_STRING], num[16];
     snprintf(num, sizeof(num), "%u", level);
-    Ed_ObjFill(var, sizeof(var), edo.shared[OT_DOODVAR], num);
+    Ed_ObjFill(var, sizeof(var), edoe.shared[OT_DOODVAR], num);
     /* The 1.29.2 value begins with a space (" <Variation %d>"), which the INI reader trims: it goes back here. */
-    snprintf(out, size, "%s%s%s", edo.labels[edo.tab][field], f->repeat && var[0] != ' ' ? " " : "",
+    snprintf(out, size, "%s%s%s", edoe.labels[edoe.tab][field], f->repeat && var[0] != ' ' ? " " : "",
              f->repeat ? var : "");
 }
 
@@ -288,7 +288,7 @@ static int Ed_ObjOrder(void const *a, void const *b) {
 }
 
 static edObj_t *Ed_ObjPush(uint32_t id, uint32_t base, uint8_t use, uint8_t depth, uint8_t const *at) {
-    edObj_t *o = &edo.objs[ARRAY_COUNT(edo.objs)++];
+    edObj_t *o = &edoe.objs[ARRAY_COUNT(edoe.objs)++];
     *o = (edObj_t){ .id = id, .base = base, .custom = id != base, .use = use, .depth = depth };
     if (at) memcpy(o->at, at, depth);
     return o;
@@ -298,10 +298,10 @@ static edObj_t *Ed_ObjPush(uint32_t id, uint32_t base, uint8_t use, uint8_t dept
  * campaign and group, items under class, destructables and doodads under category. TODO: whether World Editor
  * 1.29.2's tree lists the objects the palettes hide (hiddenInEditor) and groups doodads by tileset is not compared. */
 static void Ed_ObjStandard(bool tft) {
-    w3PlaceTable_t const table = edo.tab == W3O_DESTS ? W3_PLACE_DESTRUCTS : W3_PLACE_DOODADS;
+    w3PlaceTable_t const table = edoe.tab == W3O_DESTS ? W3_PLACE_DESTRUCTS : W3_PLACE_DOODADS;
     FOR_EACH_ARRAY(edUnitObj_t, u, edu.objects) {
         bool const item = u->kind == W3_UK_ITEM;
-        if (edo.tab > W3O_ITEMS || u->base || u->kind == W3_UK_START || item != (edo.tab == W3O_ITEMS) || !u->shown)
+        if (edoe.tab > W3O_ITEMS || u->base || u->kind == W3_UK_START || item != (edoe.tab == W3O_ITEMS) || !u->shown)
             continue;
         if (u->tft && !tft) continue;
         uint8_t const use = item ? W3O_USE_ITEM : u->kind == W3_UK_BUILDING ? W3O_USE_BUILDING
@@ -312,7 +312,7 @@ static void Ed_ObjStandard(bool tft) {
     }
     FOR_EACH_ARRAY(edObject_t, d, edd.objects) {
         uint8_t cat = (uint8_t)edd.num_cats;
-        if (edo.tab < W3O_DESTS || d->table != table || (d->row->version && !tft)) continue;
+        if (edoe.tab < W3O_DESTS || d->table != table || (d->row->version && !tft)) continue;
         FOR_LOOP(c, edd.num_cats)
             if (edd.cats[c].table == table && d->row->category && d->row->category[0] == (char)edd.cats[c].b.value)
                 cat = (uint8_t)c;
@@ -321,32 +321,32 @@ static void Ed_ObjStandard(bool tft) {
 }
 
 void Ed_ObjList(void) {
-    objFile_t const *file = ed.doc.open ? Ed_ObjFile(edo.tab) : NULL;
-    uint32_t const keep = edo.sel >= 0 && edo.sel < (int32_t)ARRAY_COUNT(edo.objs) ? edo.objs[edo.sel].id : 0;
+    objFile_t const *file = ed.doc.open ? Ed_ObjFile(edoe.tab) : NULL;
+    uint32_t const keep = edoe.sel >= 0 && edoe.sel < (int32_t)ARRAY_COUNT(edoe.objs) ? edoe.objs[edoe.sel].id : 0;
     uint32_t const n = ARRAY_COUNT(edu.objects) + ARRAY_COUNT(edd.objects) + (file ? ARRAY_COUNT(file->custom) : 0);
-    free(edo.objs), edo.objs = n ? malloc(n * sizeof(*edo.objs)) : NULL, ARRAY_COUNT(edo.objs) = 0, edo.sel = -1;
-    if (n && !edo.objs) return (void)fprintf(stderr, "editor: out of memory for the Object Editor's %u objects\n", n);
+    free(edoe.objs), edoe.objs = n ? malloc(n * sizeof(*edoe.objs)) : NULL, ARRAY_COUNT(edoe.objs) = 0, edoe.sel = -1;
+    if (n && !edoe.objs) return (void)fprintf(stderr, "editor: out of memory for the Object Editor's %u objects\n", n);
     if (!ed.doc.open) return;
     Ed_ObjStandard(Ed_ObjTft());
-    uint32_t const standard = ARRAY_COUNT(edo.objs);
+    uint32_t const standard = ARRAY_COUNT(edoe.objs);
     for (objRecord_t const *r = file ? file->custom : NULL; file && r < file->custom + ARRAY_COUNT(file->custom); r++) {
         edObj_t const *base = NULL;
-        FOR_LOOP(i, standard) if (edo.objs[i].id == r->base) base = &edo.objs[i];
+        FOR_LOOP(i, standard) if (edoe.objs[i].id == r->base) base = &edoe.objs[i];
         if (!base) fprintf(stderr, "editor: %s's custom %.4s is of %.4s, which the Object Editor does not list\n",
                            ed.doc.path, (char const *)&r->id, (char const *)&r->base);
-        Ed_ObjPush(r->id, r->base, base ? base->use : (uint8_t)w3_obj_kinds[edo.tab].use, base ? base->depth : 0,
+        Ed_ObjPush(r->id, r->base, base ? base->use : (uint8_t)w3_obj_kinds[edoe.tab].use, base ? base->depth : 0,
                    base ? base->at : NULL);
     }
-    FOR_EACH_ARRAY(edObj_t, o, edo.objs) Ed_ObjNameOf(edo.tab, o, o->name, sizeof(o->name));
-    if (edo.objs) qsort(edo.objs, ARRAY_COUNT(edo.objs), sizeof(*edo.objs), Ed_ObjOrder);
-    FOR_LOOP(i, ARRAY_COUNT(edo.objs)) if (edo.objs[i].id == keep) edo.sel = (int32_t)i;
-    if (edo.sel < 0) edo.field = -1;
+    FOR_EACH_ARRAY(edObj_t, o, edoe.objs) Ed_ObjNameOf(edoe.tab, o, o->name, sizeof(o->name));
+    if (edoe.objs) qsort(edoe.objs, ARRAY_COUNT(edoe.objs), sizeof(*edoe.objs), Ed_ObjOrder);
+    FOR_LOOP(i, ARRAY_COUNT(edoe.objs)) if (edoe.objs[i].id == keep) edoe.sel = (int32_t)i;
+    if (edoe.sel < 0) edoe.field = -1;
 }
 
 /* A tree node's key: the root (custom or not), its depth and the path to it. */
 /* A tree node's key: the tab (each tab's nodes open and close apart), the root, the depth and the levels above. */
 uint32_t Ed_ObjKey(edObj_t const *o, uint32_t depth) {
-    uint32_t key = (uint32_t)edo.tab << 27 | (uint32_t)o->custom << 26 | depth << 24;
+    uint32_t key = (uint32_t)edoe.tab << 27 | (uint32_t)o->custom << 26 | depth << 24;
     FOR_LOOP(i, depth) key |= (uint32_t)o->at[i] << (16 - 8 * i);
     return key;
 }
@@ -354,51 +354,51 @@ uint32_t Ed_ObjKey(edObj_t const *o, uint32_t depth) {
 /* A node's name: the root's, a race's, Melee or Campaign, a group's, an item class's, a category's. */
 void Ed_ObjNode(edObj_t const *o, uint32_t depth, char *out, size_t size) {
     uint32_t const at = depth ? o->at[depth - 1] : 0;
-    cstring_t text = !depth ? edo.text[edo.tab][o->custom ? OK_CUSTOM : OK_STANDARD]
-                   : edo.tab == W3O_ITEMS ? edu.classes[MIN(at, ED_CLASSES - 1)]
-                   : edo.tab == W3O_UNITS && depth == 1 ? edu.races[MIN(at, ED_RACES - 1)]
-                   : edo.tab == W3O_UNITS && depth == 2 ? edu.text[at ? U_CAMPAIGN : U_MELEE]
-                   : edo.tab == W3O_UNITS ? edu.groups[MIN(at, ED_GROUPS - 1)]
+    cstring_t text = !depth ? edoe.text[edoe.tab][o->custom ? OK_CUSTOM : OK_STANDARD]
+                   : edoe.tab == W3O_ITEMS ? edu.classes[MIN(at, ED_CLASSES - 1)]
+                   : edoe.tab == W3O_UNITS && depth == 1 ? edu.races[MIN(at, ED_RACES - 1)]
+                   : edoe.tab == W3O_UNITS && depth == 2 ? edu.text[at ? U_CAMPAIGN : U_MELEE]
+                   : edoe.tab == W3O_UNITS ? edu.groups[MIN(at, ED_GROUPS - 1)]
                    : at < edd.num_cats ? edd.cats[at].b.text : "?";
     snprintf(out, size, "%s", text);
 }
 
 bool Ed_ObjIsOpen(uint32_t key) {
-    FOR_LOOP(i, edo.num_open) if (edo.opened[i] == key) return true;
+    FOR_LOOP(i, edoe.num_open) if (edoe.opened[i] == key) return true;
     return false;
 }
 
 /* A node opened or closed; opening one past ED_OBJ_MAX_OPEN closes the oldest, logged. */
 void Ed_ObjToggle(uint32_t key, bool open) {
-    FOR_LOOP(i, edo.num_open) if (edo.opened[i] == key) {
-        if (!open) edo.opened[i] = edo.opened[--edo.num_open];
+    FOR_LOOP(i, edoe.num_open) if (edoe.opened[i] == key) {
+        if (!open) edoe.opened[i] = edoe.opened[--edoe.num_open];
         return;
     }
     if (!open) return;
-    if (edo.num_open == ED_OBJ_MAX_OPEN) {
+    if (edoe.num_open == ED_OBJ_MAX_OPEN) {
         fprintf(stderr, "editor: the Object Editor has %d nodes open; the oldest closes\n", ED_OBJ_MAX_OPEN);
-        memmove(edo.opened, edo.opened + 1, --edo.num_open * sizeof(*edo.opened));
+        memmove(edoe.opened, edoe.opened + 1, --edoe.num_open * sizeof(*edoe.opened));
     }
-    edo.opened[edo.num_open++] = key;
+    edoe.opened[edoe.num_open++] = key;
 }
 
 /* An object chosen, the nodes above it opened. */
 void Ed_ObjSelect(int32_t i) {
-    edo.sel = i, edo.field = -1;
-    FOR_LOOP(d, i >= 0 ? edo.objs[i].depth + 1u : 0) Ed_ObjToggle(Ed_ObjKey(&edo.objs[i], d), true);
+    edoe.sel = i, edoe.field = -1;
+    FOR_LOOP(d, i >= 0 ? edoe.objs[i].depth + 1u : 0) Ed_ObjToggle(Ed_ObjKey(&edoe.objs[i], d), true);
 }
 
 void Ed_ObjOpen(void) {
-    edo.open = true;
+    edoe.open = true;
     nk_window_show(ed.nk, "objects", NK_SHOWN);
     Ed_ObjList();
 }
 
-bool Ed_ObjCan(void) { return ed.doc.open && edo.loaded; }
+bool Ed_ObjCan(void) { return ed.doc.open && edoe.loaded; }
 
 void Ed_ObjTab(w3ObjKind_t tab) {
-    if (tab == edo.tab) return;
-    edo.tab = tab, edo.sel = edo.field = -1;
+    if (tab == edoe.tab) return;
+    edoe.tab = tab, edoe.sel = edoe.field = -1;
     Ed_ObjList();
 }
 
@@ -446,7 +446,7 @@ static void Ed_ObjChanged(void) {
  * the kind's file as read cannot be edited (logged); one that keeps war3map.wts as read takes texts into the object
  * data (logged). */
 static bool Ed_ObjEdit(edObjFn_t fn, edObjOp_t *op) {
-    w3ObjKindInfo_t const *k = &w3_obj_kinds[edo.tab];
+    w3ObjKindInfo_t const *k = &w3_obj_kinds[edoe.tab];
     w3MapFile_t const *mf = W3Map_Find(&ed.doc.map, k->file), *mw = W3Map_Find(&ed.doc.map, "war3map.wts");
     struct edObjCmd *c = calloc(1, sizeof(*c));
     void *work[2] = { NULL, NULL };
@@ -456,7 +456,7 @@ static bool Ed_ObjEdit(edObjFn_t fn, edObjOp_t *op) {
     if (mw && !mw->data) fprintf(stderr, "editor: %s keeps war3map.wts as read: texts in %s\n", ed.doc.path, k->file);
     ok = ok && Ed_ObjBytes(k->codec, mf ? mf->data : NULL, &c->file[0][0]);
     ok = ok && Ed_ObjBytes(W3F_WTS, mw ? mw->data : NULL, &c->file[1][0]);
-    if (ok) c->kind = edo.tab, work[0] = mf ? Ed_ObjDecode(k->codec, &c->file[0][0]) : W3_ObjNewFile(edo.tab);
+    if (ok) c->kind = edoe.tab, work[0] = mf ? Ed_ObjDecode(k->codec, &c->file[0][0]) : W3_ObjNewFile(edoe.tab);
     if (ok && mw && mw->data) work[1] = Ed_ObjDecode(W3F_WTS, &c->file[1][0]);
     ok = ok && work[0] && (!mw || !mw->data || work[1]) && fn(work[0], work[1], op);
     FOR_LOOP(i, ok ? 2 : 0) {
@@ -498,7 +498,7 @@ void Ed_ObjFree(struct edObjCmd *c) {
 
 static bool Ed_ObjOpSet(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
     w3ObjValue_t v;
-    w3ObjData_t const *d = &edo.data[edo.tab];
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
     if (op->f->store == OBJ_STRING) return W3_ObjSetText(file, d, op->o->id, op->f, op->level, op->text, wts);
     if (!W3_ObjParse(op->f->store, op->text, &v)) return false;
     return W3_ObjSet(file, d, op->o->id, op->f, op->level, &v);
@@ -513,10 +513,10 @@ static bool Ed_ObjOpReset(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
  * of op->from: its modifications copied from the document's file, each war3map.wts text given an entry of its own so
  * the two objects' texts stay apart. TODO: whether World Editor 1.29.2 shares the entries is not compared. */
 static bool Ed_ObjOpNew(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
-    w3ObjData_t const *d = &edo.data[edo.tab];
-    objFile_t const *doc = Ed_ObjFile(edo.tab);
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
+    objFile_t const *doc = Ed_ObjFile(edoe.tab);
     objRecord_t const *from = op->from && doc ? W3_ObjRecord(doc, op->from) : NULL;
-    w3ObjField_t const *name = Ed_ObjNamed(edo.tab, ED_OBJ_NAME);
+    w3ObjField_t const *name = Ed_ObjNamed(edoe.tab, ED_OBJ_NAME);
     if (!(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
     if (!W3_ObjAdd(file, op->base, op->id, from)) return false;
     objRecord_t *r = W3_ObjRecord(file, op->id);
@@ -575,7 +575,7 @@ bool Ed_ObjResetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level) {
 
 /* The new object chosen in the tree. */
 static bool Ed_ObjChoose(uint32_t id) {
-    FOR_LOOP(i, ARRAY_COUNT(edo.objs)) if (edo.objs[i].id == id) Ed_ObjSelect((int32_t)i);
+    FOR_LOOP(i, ARRAY_COUNT(edoe.objs)) if (edoe.objs[i].id == id) Ed_ObjSelect((int32_t)i);
     return true;
 }
 
@@ -586,21 +586,21 @@ bool Ed_ObjNew(uint32_t base, cstring_t name) {
 
 bool Ed_ObjPaste(void) {
     edObj_t const *o = NULL;
-    FOR_EACH_ARRAY(edObj_t, it, edo.objs) if (it->id == edo.copied) o = it;
-    edObjOp_t op = { .base = o ? o->base : 0, .from = edo.copied };
-    return o && edo.copy_kind == edo.tab && Ed_ObjEdit(Ed_ObjOpNew, &op) && Ed_ObjChoose(op.id);
+    FOR_EACH_ARRAY(edObj_t, it, edoe.objs) if (it->id == edoe.copied) o = it;
+    edObjOp_t op = { .base = o ? o->base : 0, .from = edoe.copied };
+    return o && edoe.copy_kind == edoe.tab && Ed_ObjEdit(Ed_ObjOpNew, &op) && Ed_ObjChoose(op.id);
 }
 
 bool Ed_ObjDelete(void) {
-    edObjOp_t op = { .o = edo.sel >= 0 ? &edo.objs[edo.sel] : NULL };
+    edObjOp_t op = { .o = edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL };
     return op.o && op.o->custom && Ed_ObjEdit(Ed_ObjOpDelete, &op);
 }
 
 /* Reset Selected: a standard object's modifications all removed, a custom object's too (it keeps its id and base).
  * TODO: whether World Editor 1.29.2 keeps a reset custom object's name is not compared. */
 bool Ed_ObjResetObject(void) {
-    edObjOp_t op = { .o = edo.sel >= 0 ? &edo.objs[edo.sel] : NULL };
-    objFile_t const *file = Ed_ObjFile(edo.tab);
+    edObjOp_t op = { .o = edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL };
+    objFile_t const *file = Ed_ObjFile(edoe.tab);
     objRecord_t const *r = op.o && file ? W3_ObjRecord(file, op.o->id) : NULL;
     if (!r || IS_ARRAY_EMPTY(r->sets) || !ARRAY_COUNT(r->sets[0].mods)) return false;
     op.o = &(edObj_t){ .id = op.o->id, .base = op.o->base, .custom = false };

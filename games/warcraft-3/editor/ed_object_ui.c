@@ -33,16 +33,16 @@ typedef struct {
 
 static void Ed_ObjCmdNew(void);
 static void Ed_ObjCmdDelete(void) { Ed_ObjDelete(); }
-static void Ed_ObjCmdCopy(void) { edo.copied = edo.objs[edo.sel].id, edo.copy_kind = edo.tab; }
+static void Ed_ObjCmdCopy(void) { edoe.copied = edoe.objs[edoe.sel].id, edoe.copy_kind = edoe.tab; }
 static void Ed_ObjCmdPaste(void) { Ed_ObjPaste(); }
 static void Ed_ObjCmdResetSel(void) { Ed_ObjResetObject(); }
 static void Ed_ObjCmdModify(void);
 static void Ed_ObjCmdReset(void);
-static bool Ed_ObjHasSel(void) { return edo.sel >= 0; }
-static bool Ed_ObjHasCustom(void) { return edo.sel >= 0 && edo.objs[edo.sel].custom; }
-static bool Ed_ObjCanNew(void) { return ARRAY_COUNT(edo.objs) && !edo.objs[0].custom; }
-static bool Ed_ObjCanPaste(void) { return edo.copied && edo.copy_kind == edo.tab; }
-static bool Ed_ObjHasField(void) { return edo.sel >= 0 && edo.field >= 0; }
+static bool Ed_ObjHasSel(void) { return edoe.sel >= 0; }
+static bool Ed_ObjHasCustom(void) { return edoe.sel >= 0 && edoe.objs[edoe.sel].custom; }
+static bool Ed_ObjCanNew(void) { return ARRAY_COUNT(edoe.objs) && !edoe.objs[0].custom; }
+static bool Ed_ObjCanPaste(void) { return edoe.copied && edoe.copy_kind == edoe.tab; }
+static bool Ed_ObjHasField(void) { return edoe.sel >= 0 && edoe.field >= 0; }
 static bool Ed_ObjFieldChanged(void);
 static bool Ed_ObjHasChanges(void);
 
@@ -64,18 +64,18 @@ static cstring_t const ed_obj_multi[] = { "List", "Flags" };
 static uint32_t ed_obj_rows[ED_OBJ_MAX_ROWS][2]; /* the field list: field and level */
 
 static cstring_t Ed_ObjItemText(edObjItem_t const *it) {
-    return it->kind ? edo.text[edo.tab][it->text] : edo.shared[it->text];
+    return it->kind ? edoe.text[edoe.tab][it->text] : edoe.shared[it->text];
 }
-static edObj_t const *Ed_ObjSel(void) { return edo.sel >= 0 ? &edo.objs[edo.sel] : NULL; }
-static w3ObjField_t const *Ed_ObjSelField(void) { return &edo.data[edo.tab].fields[edo.field]; }
+static edObj_t const *Ed_ObjSel(void) { return edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL; }
+static w3ObjField_t const *Ed_ObjSelField(void) { return &edoe.data[edoe.tab].fields[edoe.field]; }
 
 static bool Ed_ObjFieldChanged(void) {
-    return Ed_ObjHasField() && Ed_ObjModified(Ed_ObjSel(), Ed_ObjSelField(), edo.level);
+    return Ed_ObjHasField() && Ed_ObjModified(Ed_ObjSel(), Ed_ObjSelField(), edoe.level);
 }
 
 static bool Ed_ObjHasChanges(void) {
-    objFile_t const *file = Ed_ObjFile(edo.tab);
-    objRecord_t const *r = edo.sel >= 0 && file ? W3_ObjRecord(file, edo.objs[edo.sel].id) : NULL;
+    objFile_t const *file = Ed_ObjFile(edoe.tab);
+    objRecord_t const *r = edoe.sel >= 0 && file ? W3_ObjRecord(file, edoe.objs[edoe.sel].id) : NULL;
     return r && !IS_ARRAY_EMPTY(r->sets) && ARRAY_COUNT(r->sets[0].mods);
 }
 
@@ -83,10 +83,10 @@ static bool Ed_ObjHasChanges(void) {
  * rows kept. */
 static uint32_t Ed_ObjRows(void) {
     edObj_t const *o = Ed_ObjSel();
-    w3ObjData_t const *d = &edo.data[edo.tab];
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
     uint32_t n = 0;
-    FOR_LOOP(i, o && edo.order[edo.tab] ? ARRAY_COUNT(d->fields) : 0) {
-        uint32_t const f = edo.order[edo.tab][i];
+    FOR_LOOP(i, o && edoe.order[edoe.tab] ? ARRAY_COUNT(d->fields) : 0) {
+        uint32_t const f = edoe.order[edoe.tab][i];
         if (!Ed_ObjFieldShown(o, &d->fields[f])) continue;
         for (uint32_t l = d->fields[f].repeat ? 1 : 0; l <= d->fields[f].repeat; l++) {
             if (n == ED_OBJ_MAX_ROWS) return fprintf(stderr, "editor: the list keeps %d rows\n", ED_OBJ_MAX_ROWS), n;
@@ -98,9 +98,9 @@ static uint32_t Ed_ObjRows(void) {
 
 static void Ed_ObjCmdNew(void) {
     edObj_t const *o = Ed_ObjSel();
-    edo.choice = o && !o->custom ? edo.sel : 0;
-    snprintf(edo.value, sizeof(edo.value), "%s", edo.objs[edo.choice].name);
-    edo.dialog = OD_NEW, ed.dialog = DLG_OBJECT, edo.focus = true;
+    edoe.choice = o && !o->custom ? edoe.sel : 0;
+    snprintf(edoe.value, sizeof(edoe.value), "%s", edoe.objs[edoe.choice].name);
+    edoe.dialog = OD_NEW, ed.dialog = DLG_OBJECT, edoe.focus = true;
 }
 
 /* A field's value as its dialog edits it: a text as the list shows it (a war3map.wts reference's text, a WESTRING_
@@ -108,35 +108,35 @@ static void Ed_ObjCmdNew(void) {
 static void Ed_ObjEdited(char *out, size_t size) {
     w3ObjField_t const *f = Ed_ObjSelField();
     char value[W3O_MAX_VALUE];
-    if (!Ed_ObjValue(Ed_ObjSel(), f, edo.level, value, sizeof(value))) value[0] = '\0';
+    if (!Ed_ObjValue(Ed_ObjSel(), f, edoe.level, value, sizeof(value))) value[0] = '\0';
     if (f->store == OBJ_STRING && !strncmp(value, "WESTRING_", 9)) Ed_ObjShown(f, value, out, size);
     else snprintf(out, size, "%s", value);
 }
 
 static void Ed_ObjCmdModify(void) {
-    Ed_ObjEdited(edo.value, sizeof(edo.value));
-    edo.dialog = OD_FIELD, ed.dialog = DLG_OBJECT, edo.focus = true;
+    Ed_ObjEdited(edoe.value, sizeof(edoe.value));
+    edoe.dialog = OD_FIELD, ed.dialog = DLG_OBJECT, edoe.focus = true;
 }
 
-static void Ed_ObjCmdReset(void) { Ed_ObjResetField(Ed_ObjSel(), Ed_ObjSelField(), edo.level); }
+static void Ed_ObjCmdReset(void) { Ed_ObjResetField(Ed_ObjSel(), Ed_ObjSelField(), edoe.level); }
 
 /* The keys of the Edit menu's items and Up and Down along the field list, while the window is the active one. */
 bool Ed_ObjShortcut(SDL_Event const *e) {
     SDL_Keycode const sym = e->key.keysym.sym;
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (!edo.open || !nk_window_is_active(ed.nk, "objects")) return false;
+    if (!edoe.open || !nk_window_is_active(ed.nk, "objects")) return false;
     FOR_LOOP(i, sizeof(ed_obj_items) / sizeof(*ed_obj_items)) {
         edObjItem_t const *it = &ed_obj_items[i];
         if (it->key != sym || it->ctrl != ctrl || !it->can()) continue;
         it->run();
         return true;
     }
-    if ((sym != SDLK_UP && sym != SDLK_DOWN) || ctrl || edo.sel < 0) return false;
+    if ((sym != SDLK_UP && sym != SDLK_DOWN) || ctrl || edoe.sel < 0) return false;
     uint32_t const n = Ed_ObjRows();
     int32_t at = -1;
-    FOR_LOOP(i, n) if ((int32_t)ed_obj_rows[i][0] == edo.field && ed_obj_rows[i][1] == edo.level) at = (int32_t)i;
+    FOR_LOOP(i, n) if ((int32_t)ed_obj_rows[i][0] == edoe.field && ed_obj_rows[i][1] == edoe.level) at = (int32_t)i;
     at = sym == SDLK_UP ? MAX(at - 1, 0) : MIN(at + 1, (int32_t)n - 1);
-    if (at >= 0) edo.field = (int32_t)ed_obj_rows[at][0], edo.level = ed_obj_rows[at][1];
+    if (at >= 0) edoe.field = (int32_t)ed_obj_rows[at][0], edoe.level = ed_obj_rows[at][1];
     return true;
 }
 
@@ -176,8 +176,8 @@ static void Ed_ObjTabs(void) {
     float const h = (float)(ed.parts[PART_OE_PANE].y - ed.parts[PART_OE_TABS].y);
     nk_layout_row_begin(nk, NK_STATIC, h, W3O_KINDS);
     FOR_LOOP(k, W3O_KINDS) {
-        nk_layout_row_push(nk, Ed_TextWidth(edo.text[k][OK_TAB]) + 2 * ED_OBJ_TAB_PAD);
-        if (nk_select_label(nk, edo.text[k][OK_TAB], NK_TEXT_CENTERED, edo.tab == k)) Ed_ObjTab(k);
+        nk_layout_row_push(nk, Ed_TextWidth(edoe.text[k][OK_TAB]) + 2 * ED_OBJ_TAB_PAD);
+        if (nk_select_label(nk, edoe.text[k][OK_TAB], NK_TEXT_CENTERED, edoe.tab == k)) Ed_ObjTab(k);
     }
     nk_layout_row_end(nk);
 }
@@ -209,8 +209,8 @@ static void Ed_ObjTree(void) {
         if (Ed_ObjTreeRow(0, text, open ? NK_SYMBOL_TRIANGLE_DOWN : NK_SYMBOL_TRIANGLE_RIGHT, false))
             Ed_ObjToggle(key, !open);
         edObj_t const *prev = NULL;
-        FOR_LOOP(i, open ? ARRAY_COUNT(edo.objs) : 0) {
-            edObj_t const *o = &edo.objs[i];
+        FOR_LOOP(i, open ? ARRAY_COUNT(edoe.objs) : 0) {
+            edObj_t const *o = &edoe.objs[i];
             bool shown = true;
             if (o->custom != (bool)root) continue;
             for (uint32_t d = 1; d <= o->depth && shown; d++) {
@@ -224,8 +224,8 @@ static void Ed_ObjTree(void) {
                 shown = node_open;
             }
             prev = o;
-            if (shown && Ed_ObjTreeRow(o->depth + 1, o->name, -1, edo.sel == (int32_t)i))
-                edo.sel = (int32_t)i, edo.field = -1;
+            if (shown && Ed_ObjTreeRow(o->depth + 1, o->name, -1, edoe.sel == (int32_t)i))
+                edoe.sel = (int32_t)i, edoe.field = -1;
         }
     }
 }
@@ -236,17 +236,17 @@ static void Ed_ObjFields(void) {
     struct nk_context *nk = ed.nk;
     float const h = (float)ed.lay[LAY_LABEL].height;
     edObj_t const *o = Ed_ObjSel();
-    w3ObjData_t const *d = &edo.data[edo.tab];
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
     struct nk_color const changed = nk_rgb(ED_OBJ_CHANGED_R, 0, ED_OBJ_CHANGED_B);
     uint32_t const n = Ed_ObjRows();
     nk_layout_row_dynamic(nk, h, 2);
-    nk_label(nk, edo.text[edo.tab][OK_FIELDNAME], NK_TEXT_LEFT);
-    nk_label(nk, edo.text[edo.tab][OK_FIELDVALUE], NK_TEXT_LEFT);
+    nk_label(nk, edoe.text[edoe.tab][OK_FIELDNAME], NK_TEXT_LEFT);
+    nk_label(nk, edoe.text[edoe.tab][OK_FIELDVALUE], NK_TEXT_LEFT);
     FOR_LOOP(r, n) {
         w3ObjField_t const *f = &d->fields[ed_obj_rows[r][0]];
         uint32_t const level = ed_obj_rows[r][1];
         char label[3 * ED_MAX_STRING], value[W3O_MAX_VALUE], shown[W3O_MAX_VALUE];
-        bool const chosen = edo.field == (int32_t)ed_obj_rows[r][0] && edo.level == level;
+        bool const chosen = edoe.field == (int32_t)ed_obj_rows[r][0] && edoe.level == level;
         nk_layout_row_dynamic(nk, h, 2);
         struct nk_rect const at = nk_widget_bounds(nk);
         bool const twice = nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, at);
@@ -254,7 +254,7 @@ static void Ed_ObjFields(void) {
         if (!Ed_ObjValue(o, f, level, value, sizeof(value))) value[0] = '\0';
         Ed_ObjShown(f, value, shown, sizeof(shown));
         if (nk_select_label(nk, label, NK_TEXT_LEFT, chosen) != chosen || twice)
-            edo.field = (int32_t)ed_obj_rows[r][0], edo.level = level;
+            edoe.field = (int32_t)ed_obj_rows[r][0], edoe.level = level;
         if (Ed_ObjModified(o, f, level)) nk_label_colored(nk, shown, NK_TEXT_LEFT, changed);
         else nk_label(nk, shown, NK_TEXT_LEFT);
         if (twice && ed.dialog == DLG_NONE) Ed_ObjCmdModify();
@@ -267,13 +267,13 @@ void Ed_ObjFrame(void) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window const *s = &nk->style.window;
     edRect_t const *dlg = &ed.parts[PART_OE_DLG];
-    if (!edo.open) return;
+    if (!edoe.open) return;
     float const w = (float)dlg->w + 2 * s->border, h = (float)dlg->h + Ed_TitleH() + 2 * s->border;
     struct nk_rect const r = nk_rect((ed.window.width - w) * 0.5f, (ed.window.height - h) * 0.5f, w, h);
     /* Read only while a dialog is up: Nuklear's window movement reads the input Ed_BarFlags' NO_INPUT takes away. */
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE |
                            NK_WINDOW_CLOSABLE | Ed_BarFlags() | (ed.dialog != DLG_NONE ? NK_WINDOW_ROM : 0);
-    if (nk_begin_titled(nk, "objects", edo.shared[OT_TITLE], r, flags)) {
+    if (nk_begin_titled(nk, "objects", edoe.shared[OT_TITLE], r, flags)) {
         Ed_ObjMenu();
         Ed_ObjTabs();
         struct nk_rect const area = nk_window_get_content_region(nk);
@@ -282,13 +282,13 @@ void Ed_ObjFrame(void) {
         if (nk_group_begin(nk, "objtree", NK_WINDOW_BORDER)) Ed_ObjTree(), nk_group_end(nk);
         if (nk_group_begin(nk, "objfields", NK_WINDOW_BORDER)) Ed_ObjFields(), nk_group_end(nk);
     }
-    if (nk_window_is_hidden(nk, "objects")) edo.open = false;
+    if (nk_window_is_hidden(nk, "objects")) edoe.open = false;
     nk_end(nk);
 }
 
 /* ------------------------------------------------------------------------------------------------ the dialogs */
 
-static void Ed_ObjClose(void) { edo.dialog = OD_NONE, ed.dialog = DLG_NONE; }
+static void Ed_ObjClose(void) { edoe.dialog = OD_NONE, ed.dialog = DLG_NONE; }
 
 /* A dialog's text field at x, y, focused when the dialog opens (not in a frame with a mouse press: Nuklear would give
  * the focus to the press; nor with Enter pressed: the Enter that opened the dialog would close it); true when Enter
@@ -296,10 +296,10 @@ static void Ed_ObjClose(void) { edo.dialog = OD_NONE, ed.dialog = DLG_NONE; }
 static bool Ed_ObjTextField(float x, float y, float w, float h) {
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
     bool const enter = nk_input_is_key_pressed(&ed.nk->input, NK_KEY_ENTER);
-    if (edo.focus && !(left->clicked && left->down) && !enter) nk_edit_focus(ed.nk, NK_EDIT_FIELD), edo.focus = false;
+    if (edoe.focus && !(left->clicked && left->down) && !enter) nk_edit_focus(ed.nk, NK_EDIT_FIELD), edoe.focus = false;
     nk_flags const sig = NK_EDIT_FIELD | NK_EDIT_SIG_ENTER;
     Ed_Put(x, y, w, h);
-    return nk_edit_string_zero_terminated(ed.nk, sig, edo.value, sizeof(edo.value), NULL) & NK_EDIT_COMMITED;
+    return nk_edit_string_zero_terminated(ed.nk, sig, edoe.value, sizeof(edoe.value), NULL) & NK_EDIT_COMMITED;
 }
 
 /* Whether a field's type holds several choices. */
@@ -332,58 +332,58 @@ static void Ed_ObjFieldDialog(void) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     w3ObjField_t const *f = Ed_ObjSelField();
     uint32_t first = 0, n = 0;
-    w3ObjEnum_t const *t = W3_ObjEnum(&edo.enums, f->type ? f->type : "");
+    w3ObjEnum_t const *t = W3_ObjEnum(&edoe.enums, f->type ? f->type : "");
     cstring_t names[ED_OBJ_MAX_CHOICES];
     uint32_t rows[ED_OBJ_MAX_CHOICES];
     bool const flag = f->type && !strcmp(f->type, "bool"), multi = t && Ed_ObjMulti(f->type);
     char title[3 * ED_MAX_STRING], label[3 * ED_MAX_STRING], was[W3O_MAX_VALUE];
-    FOR_EACH_ARRAY(w3ObjEnum_t, e, edo.enums.types) {
+    FOR_EACH_ARRAY(w3ObjEnum_t, e, edoe.enums.types) {
         if (e == t) break;
         first += ARRAY_COUNT(e->choices);
     }
     FOR_LOOP(i, t ? ARRAY_COUNT(t->choices) : 0)
-        if (n < ED_OBJ_MAX_CHOICES && first + i < edo.num_choices)
-            rows[n] = i, names[n++] = edo.choices[first + i];
+        if (n < ED_OBJ_MAX_CHOICES && first + i < edoe.num_choices)
+            rows[n] = i, names[n++] = edoe.choices[first + i];
     float const w = (float)s->dlg[0], line = (float)ed.lay[LAY_LABEL].height;
     float const h = (float)s->dlg[1] + (multi ? n * line : 0);
-    Ed_ObjLabel((uint32_t)edo.field, edo.level, label, sizeof(label));
-    Ed_ObjFill(title, sizeof(title), edo.text[edo.tab][OK_EDITVALUE], label);
+    Ed_ObjLabel((uint32_t)edoe.field, edoe.level, label, sizeof(label));
+    Ed_ObjFill(title, sizeof(title), edoe.text[edoe.tab][OK_EDITVALUE], label);
     bool const shown = Ed_DialogBegin("objvalue", title, w, h);
     bool enter = false;
     if (shown) {
         float const x = (float)s->edit_pos[0], y = (float)s->edit_pos[1], fw = (float)s->edit_size[0];
         if (flag) {
-            nk_bool on = atoi(edo.value) != 0;
+            nk_bool on = atoi(edoe.value) != 0;
             Ed_Put(x, y, fw, (float)s->edit_size[1]);
             nk_checkbox_label(nk, label, &on);
-            snprintf(edo.value, sizeof(edo.value), "%d", on ? 1 : 0);
+            snprintf(edoe.value, sizeof(edoe.value), "%d", on ? 1 : 0);
         } else if (multi) {
             char list[W3O_MAX_VALUE] = "";
             size_t at = 0;
             FOR_LOOP(i, n) {
                 cstring_t const data = t->choices[rows[i]].data;
-                nk_bool on = Ed_ObjHas(edo.value, data);
+                nk_bool on = Ed_ObjHas(edoe.value, data);
                 Ed_Put(x, (float)s->msg_pos[1] + i * line, fw, line);
                 nk_checkbox_label(nk, names[i], &on);
                 if (on) at += (size_t)snprintf(list + at, sizeof(list) - at, "%s%s", at ? "," : "", data);
                 at = MIN(at, sizeof(list) - 1);
             }
-            snprintf(edo.value, sizeof(edo.value), "%s", list);
+            snprintf(edoe.value, sizeof(edoe.value), "%s", list);
         } else if (t) {
             uint32_t chosen = 0;
-            FOR_LOOP(i, n) if (!strcmp(t->choices[rows[i]].data, edo.value)) chosen = i;
+            FOR_LOOP(i, n) if (!strcmp(t->choices[rows[i]].data, edoe.value)) chosen = i;
             int32_t const hit = Ed_Combo(nk_rect(x, y, fw, (float)s->edit_size[1]), names, n, chosen);
-            if (hit >= 0) snprintf(edo.value, sizeof(edo.value), "%s", t->choices[rows[hit]].data);
+            if (hit >= 0) snprintf(edoe.value, sizeof(edoe.value), "%s", t->choices[rows[hit]].data);
         } else {
             Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
-            nk_label(nk, f->store == OBJ_STRING ? edo.text[edo.tab][OK_ENTERSTRING] : edo.shared[OT_ENTERNUMBER],
+            nk_label(nk, f->store == OBJ_STRING ? edoe.text[edoe.tab][OK_ENTERSTRING] : edoe.shared[OT_ENTERNUMBER],
                      NK_TEXT_LEFT);
             enter = Ed_ObjTextField(x, y, fw, (float)s->edit_size[1]);
         }
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
         Ed_ObjEdited(was, sizeof(was));
         if (hit == 0 || enter) {
-            if (strcmp(was, edo.value)) Ed_ObjSetField(Ed_ObjSel(), f, edo.level, edo.value);
+            if (strcmp(was, edoe.value)) Ed_ObjSetField(Ed_ObjSel(), f, edoe.level, edoe.value);
             Ed_ObjClose();
         } else if (hit == 1) Ed_ObjClose();
     }
@@ -403,33 +403,33 @@ static void Ed_ObjNewDialog(void) {
     float const w = (float)dlg->w, h = (float)dlg->h;
     struct nk_rect const name = Ed_ObjPart(PART_NO_NAME), pal = Ed_ObjPart(PART_NO_PAL);
     struct nk_rect const nl = Ed_ObjPart(PART_NO_NAME_LABEL), pl = Ed_ObjPart(PART_NO_PAL_LABEL);
-    bool const shown = Ed_DialogBegin("objnew", edo.text[edo.tab][OK_CREATE], w, h);
+    bool const shown = Ed_DialogBegin("objnew", edoe.text[edoe.tab][OK_CREATE], w, h);
     if (shown) {
-        Ed_Put(nl.x, nl.y, nl.w, nl.h), nk_label(nk, edo.shared[OT_NAME], NK_TEXT_LEFT);
+        Ed_Put(nl.x, nl.y, nl.w, nl.h), nk_label(nk, edoe.shared[OT_NAME], NK_TEXT_LEFT);
         bool const enter = Ed_ObjTextField(name.x, name.y, name.w, name.h);
-        Ed_Put(pl.x, pl.y, pl.w, pl.h), nk_label(nk, edo.text[edo.tab][OK_BASE], NK_TEXT_LEFT);
+        Ed_Put(pl.x, pl.y, pl.w, pl.h), nk_label(nk, edoe.text[edoe.tab][OK_BASE], NK_TEXT_LEFT);
         Ed_Put(pal.x, pal.y, pal.w, pal.h);
         if (nk_group_begin(nk, "objbases", NK_WINDOW_BORDER)) {
             nk_layout_row_dynamic(nk, (float)ed.lay[LAY_LABEL].height, 1);
-            FOR_LOOP(i, ARRAY_COUNT(edo.objs)) {
-                if (edo.objs[i].custom) continue;
-                bool const chosen = edo.choice == (int32_t)i;
-                if (nk_select_label(nk, edo.objs[i].name, NK_TEXT_LEFT, chosen) != chosen) edo.choice = (int32_t)i;
+            FOR_LOOP(i, ARRAY_COUNT(edoe.objs)) {
+                if (edoe.objs[i].custom) continue;
+                bool const chosen = edoe.choice == (int32_t)i;
+                if (nk_select_label(nk, edoe.objs[i].name, NK_TEXT_LEFT, chosen) != chosen) edoe.choice = (int32_t)i;
             }
             nk_group_end(nk);
         }
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
-        if ((hit == 0 || enter) && edo.choice >= 0) {
-            uint32_t const base = edo.objs[edo.choice].base;
+        if ((hit == 0 || enter) && edoe.choice >= 0) {
+            uint32_t const base = edoe.objs[edoe.choice].base;
             Ed_ObjClose();
-            Ed_ObjNew(base, edo.value);
+            Ed_ObjNew(base, edoe.value);
         } else if (hit == 1) Ed_ObjClose();
     }
     Ed_DialogEnd(shown);
 }
 
 void Ed_ObjDialogFrame(void) {
-    if (edo.dialog == OD_FIELD && Ed_ObjHasField()) Ed_ObjFieldDialog();
-    else if (edo.dialog == OD_NEW && ARRAY_COUNT(edo.objs)) Ed_ObjNewDialog();
+    if (edoe.dialog == OD_FIELD && Ed_ObjHasField()) Ed_ObjFieldDialog();
+    else if (edoe.dialog == OD_NEW && ARRAY_COUNT(edoe.objs)) Ed_ObjNewDialog();
     else Ed_ObjClose();
 }

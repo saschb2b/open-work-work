@@ -8,6 +8,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_props.h"
+#include "ed_newmap.h"
 
 #define ED_COMBO_ROWS 12 // rows an open drop-down shows before it scrolls
 #define ED_COMBO_PAD 8.0f // pixels; an open drop-down's room above and below its rows
@@ -17,14 +18,6 @@
 /* WESTRING_MODTEX_CLIFFNOTE: "Cliff tiles (red) may not be added, removed, or replaced". World Editor's code colours
  * them; its data has no colour for it. */
 static struct nk_color const ed_cliff_red = { 255, 0, 0, 255 };
-
-/* Modify Tileset's lists as they will be: the base tileset's letter, the ground tiles and the cliff types. A map lists
- * at most W3_MAX_GROUNDS of either (Ed_CmdModifyTileset checks). */
-typedef struct {
-    uint8_t tileset;
-    uint32_t grounds[W3_MAX_GROUNDS], num_grounds;
-    uint32_t cliffs[W3_MAX_GROUNDS], num_cliffs;
-} edWork_t;
 
 /* Modify Tileset while it is up: the lists OK makes one edit of and Cancel drops, where each of the map's tiles and
  * cliff types goes in them, and the dialog's choices. */
@@ -80,6 +73,16 @@ static edButton_t *Ed_FindTile(uint32_t id) {
     return NULL;
 }
 
+/* A tile's palette button, its texture loaded the first time a dialog shows it; NULL when the table lacks it. */
+edButton_t *Ed_TileButton(uint32_t id) {
+    edButton_t *row = Ed_FindTile(id);
+    if (row && !row->gl && row->icon[0]) {
+        texture_t *tex = ed.re->LoadTexture(row->icon);
+        row->gl = ed.re->GetTextureGLName(tex), row->atlas = ed.re->GetTextureSize(tex);
+    }
+    return row;
+}
+
 static edButton_t const *Ed_FindCliff(uint32_t id) {
     FOR_EACH_ARRAY(edButton_t, c, ed.cliffs) if (c->value == id) return c;
     return NULL;
@@ -95,7 +98,7 @@ static bool Ed_CliffTile(uint32_t id) {
 /* A base tileset's own lists, as every 1.29.2 map without a custom tileset has them (maptool -tileset): the
  * Terrain.slk tiles whose id begins with its letter and the CliffTypes.slk cliff types whose id's second letter it
  * is, in the tables' order. */
-static void Ed_Standard(uint8_t tileset, edWork_t *w) {
+void Ed_Standard(uint8_t tileset, edWork_t *w) {
     *w = (edWork_t){ .tileset = tileset };
     FOR_EACH_ARRAY(edButton_t, t, ed.tiles)
         if (W3_InTileset(t->value, tileset, W3_TILESET_TILE) && w->num_grounds < W3_MAX_GROUNDS)
@@ -327,12 +330,8 @@ static int32_t Ed_TilePal(edTilePal_t const *tp) {
     uint32_t const per = b.w > 0 ? MAX(1, (uint32_t)(r.w / b.w)) : 1;
     int32_t hit = -1;
     FOR_LOOP(i, tp->count) {
-        edButton_t *row = Ed_FindTile(tp->ids[i]), none = { 0 };
+        edButton_t *row = Ed_TileButton(tp->ids[i]), none = { 0 };
         if (!row) snprintf(none.text, sizeof(none.text), "%.4s", (char const *)&tp->ids[i]), row = &none;
-        if (!row->gl && row->icon[0]) {
-            texture_t *tex = ed.re->LoadTexture(row->icon);
-            row->gl = ed.re->GetTextureGLName(tex), row->atlas = ed.re->GetTextureSize(tex);
-        }
         Ed_Put(r.x + (float)(i % per) * b.w, r.y + t.h + (float)(i / per) * b.h, b.w, b.h);
         struct nk_rect const at = nk_widget_bounds(ed.nk);
         if (Ed_PalButton(row, i == tp->chosen)) hit = (int32_t)i;

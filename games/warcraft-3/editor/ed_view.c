@@ -1,11 +1,14 @@
 /*
  * ed_view.c - the viewport: the map through the game's renderer with tools/maptool.c's camera, the overlays the View
- * menu toggles (pathing, regions, and the markers of placements without a model) drawn over it, the placements as
- * their models (ed_models.c), and picking and dragging them. The overlays are Nuklear shapes on a background canvas
- * drawn after the map.
+ * menu toggles (pathing, regions, cameras, and the markers of placements without a model) drawn over it, the
+ * placements as their models (ed_models.c), and picking and dragging them; the Region and Camera palettes take the
+ * mouse while they are shown (ed_region.c). The overlays are Nuklear shapes on a background canvas drawn after the map.
  */
+#include "ed_objprops.h"
 #include "ed_unit.h"
 #include "ed_models.h"
+#include "ed_control.h"
+#include "ed_region.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -38,10 +41,11 @@ static struct {
     { WC3_PATH_BLIGHTED, { 160, 60, 200, 90 } },
 };
 
-/* Marker colours of the placement layers. */
+/* Marker colours of the placement layers and the cameras' targets. */
 static struct nk_color const ed_marker_colors[LAYER_COUNT] = {
     [LAYER_DOODADS] = { 90, 220, 90, 230 },
     [LAYER_UNITS] = { 255, 170, 40, 240 },
+    [LAYER_CAMERAS] = { 80, 200, 255, 240 },
 };
 static struct nk_color const ed_selected = { 255, 255, 255, 255 };
 
@@ -49,6 +53,19 @@ static struct nk_color const ed_selected = { 255, 255, 255, 255 };
 static vec2_t Ed_MapOrigin(void) { return (vec2_t){ ed.doc.w3e->center[0], ed.doc.w3e->center[1] }; }
 static vec2_t Ed_MapSize(void) {
     return (vec2_t){ (ed.doc.w3e->width - 1) * (float)TILE_SIZE, (ed.doc.w3e->height - 1) * (float)TILE_SIZE };
+}
+
+void Ed_MapRect(float out[4]) {
+    vec2_t const origin = Ed_MapOrigin(), size = Ed_MapSize();
+    out[0] = origin.x, out[1] = origin.y, out[2] = origin.x + size.x, out[3] = origin.y + size.y;
+}
+
+/* ed_camera (ed_control.c): the target on a world point, its distance within the wheel's zoom; false (logged), the
+ * camera as it was, for a distance outside it. */
+bool Ed_SetCamera(float x, float y, float dist) {
+    if (dist >= ED_CAM_MIN && dist <= ED_CAM_MAX) return ed.cam.pos = (vec2_t){ x, y }, ed.cam.dist = dist, true;
+    fprintf(stderr, "editor: error: ed_camera: the distance is %g to %g, not %g\n", ED_CAM_MIN, ED_CAM_MAX, dist);
+    return false;
 }
 
 void Ed_ResetCamera(void) {
@@ -113,7 +130,7 @@ static void Ed_DrawMarkers(struct nk_command_buffer *out, edLayer_t layer, uint3
 
 /* A rectangle on the ground (left, bottom, right, top, as w3r stores regions) in window pixels, corner by corner
  * counter-clockwise from the south-west; false when a corner is behind the camera. */
-static bool Ed_GroundRect(float const rect[4], float pts[8]) {
+bool Ed_GroundRect(float const rect[4], float pts[8]) {
     static int const corner[4][2] = { { 0, 1 }, { 2, 1 }, { 2, 3 }, { 0, 3 } };
     FOR_LOOP(i, 4) {
         float const x = rect[corner[i][0]], y = rect[corner[i][1]];
@@ -174,15 +191,17 @@ static void Ed_DrawPathing(struct nk_command_buffer *out) {
     }
 }
 
+/* The regions in their colours, each with its name; the selected one's outline white and twice as thick. */
 static void Ed_DrawRegions(struct nk_command_buffer *out) {
-    w3rFile_t const *w3r = ed.doc.w3r;
+    w3rFile_t const *w3r = ed.doc.place[LAYER_REGIONS];
     if (!w3r || !ed.layers[LAYER_REGIONS]) return;
     FOR_EACH_ARRAY(w3rRegion_t, r, w3r->regions) {
         struct nk_color const color = nk_rgba(r->color[2], r->color[1], r->color[0], 255);
+        bool const sel = ed.sel.layer == LAYER_REGIONS && ed.sel.index == (int32_t)(r - w3r->regions);
         float pts[8];
         if (!Ed_GroundRect(r->rect, pts)) continue;
         nk_fill_polygon(out, pts, 4, nk_rgba(color.r, color.g, color.b, 40));
-        nk_stroke_polygon(out, pts, 4, ED_REGION_LINE, color);
+        nk_stroke_polygon(out, pts, 4, sel ? 2 * ED_REGION_LINE : ED_REGION_LINE, sel ? ed_selected : color);
         if (r->name) {
             struct nk_user_font const *font = ed.nk->style.font;
             int const len = (int)strlen(r->name);
@@ -207,6 +226,8 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawRegions(out);
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
+        Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
+        Ed_DrawObjects(out);
         Ed_DrawBrush(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
@@ -225,13 +246,12 @@ void Ed_ViewFrame(uint32_t msec) {
     Ed_DrawOverlays();
 }
 
-/* The placement whose model is under the pointer, else the one whose position is nearest it within ED_PICK_RADIUS;
- * units win a tie with doodads. */
-static edPick_t Ed_Pick(float x, float y) {
-    edPick_t best = { LAYER_DOODADS, -1 };
+/* The marker of the layers first to last whose position is nearest the pointer within ED_PICK_RADIUS; a later layer
+ * wins a tie. -1: none. */
+edPick_t Ed_PickMarker(float x, float y, edLayer_t first, edLayer_t last) {
+    edPick_t best = { first, -1 };
     float near = ED_PICK_RADIUS * ED_PICK_RADIUS;
-    if (Ed_PickModel(x, y, &best)) return best;
-    for (edLayer_t layer = LAYER_DOODADS; layer <= LAYER_UNITS; layer++) {
+    for (edLayer_t layer = first; layer <= last; layer++) {
         edList_t const *list = Ed_List(layer);
         if (!list || !ed.layers[layer]) continue;
         FOR_LOOP(i, ARRAY_COUNT(list->recs)) {
@@ -245,23 +265,52 @@ static edPick_t Ed_Pick(float x, float y) {
     return best;
 }
 
+/* The placement whose model is under the pointer, else the doodad or unit marker nearest it; units win a tie. */
+static edPick_t Ed_Pick(float x, float y) {
+    edPick_t best;
+    return Ed_PickModel(x, y, &best) ? best : Ed_PickMarker(x, y, LAYER_DOODADS, LAYER_UNITS);
+}
+
+/* An angle in degrees as 0 to 360. */
+static float Ed_Degrees(float a) { return a - 360.0f * floorf(a / 360.0f); }
+
+/* The view as a camera (the Camera palette's Create Camera and Set to Current View) and a camera as the view (View
+ * Camera): rotation 90 - yaw and angle of attack 270 - pitch, as the game turns war3map.w3c's angles into a view's
+ * (api_camera.h), its field of view horizontal (W3_CameraHorizontalFov), roll the view's. TODO: the view's target sits
+ * ED_TARGET_DROP below the ground and its far plane is ED_CAM_FAR whatever the camera's: a camera from the view has z
+ * offset 0 and far clipping ED_CAM_FAR, and World Editor 1.29.2's own view is not compared. */
+void Ed_ViewCamera(w3cCamera_t *out) {
+    *out = (w3cCamera_t){ .target = { ed.cam.pos.x, ed.cam.pos.y }, .rotation = Ed_Degrees(90 - ed.cam.angles.z),
+                          .aoa = Ed_Degrees(270 - ed.cam.angles.x), .distance = ed.cam.dist, .roll = ed.cam.angles.y,
+                          .fov = W3_CameraHorizontalFov(ed.cam.fov), .farz = ED_CAM_FAR, .nearz = ED_CAM_NEAR };
+}
+
+void Ed_SetView(w3cCamera_t const *c) {
+    ed.cam.pos = (vec2_t){ c->target[0], c->target[1] };
+    ed.cam.angles = (vec3_t){ Ed_Degrees(270 - c->aoa), c->roll, Ed_Degrees(90 - c->rotation) };
+    ed.cam.dist = c->distance, ed.cam.fov = W3_CameraVerticalFov(c->fov);
+}
+
 /* A drag ends: a marker that moved becomes one move in the history, a brush stroke one terrain edit. */
 void Ed_EndDrag(void) {
     edDrag_t const drag = ed.drag;
     ed.drag = DRAG_NONE;
     if (drag == DRAG_BRUSH) Ed_BrushEnd();
+    if (drag == DRAG_OBJECT) Ed_ObjectEnd();
     if (drag != DRAG_MOVE) return;
     float const *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
     if (pos[0] != ed.drag_from[0] || pos[1] != ed.drag_from[1]) Ed_Move(ed.sel.layer, ed.sel.index, ed.drag_from, pos);
 }
 
-/* The mouse on the map: with a height brush chosen a left press starts a stroke (one terrain edit when it is let go);
- * with an object of the Doodad or Unit palette chosen it places one (one edit); without either a left press on a marker
- * selects it and drags it (one move in the history when it is let go); any other press pans, the wheel zooms.
+/* The mouse on the map: the Region and Camera palettes take it first while shown (Ed_ObjectEvent). With a height brush
+ * chosen a left press starts a stroke (one terrain edit when it is let go); with an object of the Doodad or Unit
+ * palette chosen it places one (one edit); without either a left press on a marker selects it and drags it (one move
+ * in the history when it is let go), a double-click opens its properties dialog (ed_objprops.c); any other press
+ * pans, the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;
-    if (!ed.doc.open) return;
+    if (!ed.doc.open || Ed_ObjectEvent(e)) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
@@ -276,6 +325,10 @@ void Ed_ViewEvent(SDL_Event const *e) {
             break;
         }
         ed.sel = e->button.button == SDL_BUTTON_LEFT ? Ed_Pick(e->button.x, e->button.y) : ed.sel;
+        if (e->button.button == SDL_BUTTON_LEFT && e->button.clicks >= 2 && ed.sel.index >= 0) {
+            Ed_CmdObjectProps();
+            break;
+        }
         ed.drag = e->button.button == SDL_BUTTON_LEFT && ed.sel.index >= 0 ? DRAG_MOVE : DRAG_PAN;
         if (ed.drag == DRAG_MOVE) memcpy(ed.drag_from, Ed_Pos(ed.sel.layer, ed.sel.index), sizeof(ed.drag_from));
         break;

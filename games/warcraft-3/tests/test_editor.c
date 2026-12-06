@@ -198,9 +198,10 @@ static bool TE_TraceLocation(viewDef_t const *view, float x, float y, vec3_t *po
     return true;
 }
 
+/* The last press's button goes up; as SDL's, the release of a double click counts two clicks too. */
 static void TE_Release(void) {
-    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONUP, .button = SDL_BUTTON_LEFT,
-                                            .state = SDL_RELEASED, .x = (int)te.mx, .y = (int)te.my } });
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONUP, .button = te.button, .state = SDL_RELEASED,
+                                            .clicks = te.clicks, .x = (int)te.mx, .y = (int)te.my } });
 }
 
 /* After each frame: the button of the last click goes up, then the step runs unless it waits. */
@@ -231,6 +232,11 @@ editorImport_t const te_import = {
     .FS_UserMapPath = FS_UserMapDiskPath,
     .CvarString = Cvar_String,
     .StartGame = TE_StartGame,
+    .AddCommand = Cmd_AddCommand,
+    .RemoveCommand = Cmd_RemoveCommand,
+    .Argc = Cmd_Argc,
+    .Argv = Cmd_Argv,
+    .InsertText = Cbuf_InsertText,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
@@ -272,10 +278,20 @@ void TE_Move(float x, float y) {
     te.mx = x, te.my = y, te.wait = 1;
 }
 
-void TE_Down(float x, float y) {
+/* A press of button at a window point, the clicks-th in a row (2: a double click); the release is that button's. */
+void TE_Press(float x, float y, uint8_t button, uint8_t clicks) {
+    TE_Move(x, y);
+    te.button = button, te.clicks = clicks;
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = button,
+                                            .state = SDL_PRESSED, .clicks = clicks, .x = (int)x, .y = (int)y } });
+}
+
+void TE_Down(float x, float y) { TE_Press(x, y, SDL_BUTTON_LEFT, 1); }
+/* A second press at x, y as SDL reports a double-click: clicks 2. */
+void TE_DoubleClick(float x, float y) {
     TE_Move(x, y);
     SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
-                                            .state = SDL_PRESSED, .clicks = 1, .x = (int)x, .y = (int)y } });
+                                            .state = SDL_PRESSED, .clicks = 2, .x = (int)x, .y = (int)y } });
 }
 
 void TE_Up(void) { TE_Release(), te.wait = 1; }
@@ -294,8 +310,8 @@ void TE_Key(SDL_Keycode sym, uint16_t mod) {
     te.wait = 1;
 }
 
-/* Typed text, handed to the editor's event handler as SDL_PollEvent hands it one; Nuklear takes at most
- * NK_INPUT_MAX - 1 bytes a frame, so longer text is typed over several steps. Not through SDL's queue: sdl2-compat
+/* Typed text, handed to the editor's event handler as SDL_PollEvent hands it one; one event holds 31 bytes, so
+ * longer text is typed over several steps (ed_type cuts it itself). Not through SDL's queue: sdl2-compat
  * (MSYS2's SDL2) crashed on an SDL_TEXTINPUT that SDL_PushEvent queued, as on test_launcher.c's dropped folders;
  * text the system types is not affected. */
 void TE_Type(cstring_t text) {
@@ -418,7 +434,7 @@ void TE_Begin(teStep_t step) {
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0';
     free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
     memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
-    te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0;
+    te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0, te.button = SDL_BUTTON_LEFT, te.clicks = 1;
     snprintf(te.home, sizeof(te.home), "%s", Test_TempPath("editor-home"));
     FS_SetHomeDirectory(te.home);
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
@@ -891,12 +907,13 @@ edCmd_t const *TE_Stroke(float x, float y) {
     return cmd;
 }
 
-/* The toolbar has World Editor's icons from its archives, loaded before the terrain palette's; the Edit menu names the edit Undo would take back and
- * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
- * menu item's action. */
+/* The toolbar has World Editor's icons as its archives' [WorldEditArt] names them (New Map's no retail file's),
+ * loaded before the terrain palette's; the Edit menu names the edit Undo would take back and writes keys as World
+ * Editor does; a toolbar button shows its string while the pointer rests on it and runs the menu item's action. */
 static void TE_StepToolbar(void) {
-    static cstring_t const icons[] = { "Editor-Toolbar-OpenMap.blp", "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp",
-                                       "Editor-Toolbar-Redo.blp", "Editor-TestMap.blp" };
+    static cstring_t const icons[] = { "Editor-Toolbar-NewMap-R.blp", "Editor-Toolbar-OpenMap.blp",
+                                       "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp", "Editor-Toolbar-Redo.blp",
+                                       "Editor-TestMap.blp" };
     struct nk_vec2 p;
     float x, y;
     switch (te.stage) {
@@ -905,10 +922,10 @@ static void TE_StepToolbar(void) {
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
-         * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; then the
-         * Doodad palette's three categories */
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 5 + 3);
-        T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
+         * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; the
+         * Region palette's Add; then the Doodad palette's three categories and RegionPropsDialog's RegionIcon */
+        T_EQ(te.num_textures, 6u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
+        T_EQ(te.num_images, 6u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

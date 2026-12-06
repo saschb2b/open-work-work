@@ -13,6 +13,14 @@
 #define NK_INCLUDE_VERTEX_BUFFER_OUTPUT
 #define NK_INCLUDE_FONT_BAKING
 #define NK_INCLUDE_DEFAULT_FONT
+#define NK_INPUT_MAX 1024 // bytes of typed text one frame keeps; Nuklear's 16 dropped the rest of a word or a line
+                          // ed_type (client/cl_editor_input.c) hands in, and of a fast typist; the rest is logged
 #include "vendor/nuklear/src/nuklear.h"
+
+/* ed_gl.c, or the test build's stand-in: Nuklear's device. */
+struct nk_context *EdGL_Init(struct nk_font_atlas **atlas);
+void EdGL_FontDone(void);
+void EdGL_Render(void);
+void EdGL_Shutdown(void);
 
 #endif

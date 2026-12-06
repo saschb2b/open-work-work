@@ -8,7 +8,7 @@
  * undo and redo put back, and the renderer redraws the shadows from the cells as they then are. The tables are the
  * edition's in use, read at Ed_Init; the pathing's reader also reads the Doodad palette's tables (ed_doodad.c).
  */
-#include "ed_local.h"
+#include "ed_newmap.h"
 #include <stdlib.h>
 
 static w3PathTables_t ed_tables;
@@ -26,6 +26,10 @@ void Ed_LoadPathing(void) {
     ed_tables_read = W3_LoadPathTables(&ed_tables);
     ed_shades = (w3ShadowTables_t){ .read = Ed_PathRead, .release = Ed_PathRelease };
     ed_shades_read = W3_LoadShadowTables(&ed_shades);
+}
+
+void Ed_PathSets(w3PathTables_t **path, w3ShadowTables_t **shades) {
+    *path = ed_tables_read ? &ed_tables : NULL, *shades = ed_shades_read ? &ed_shades : NULL;
 }
 
 void Ed_FreePathing(void) {
@@ -65,21 +69,25 @@ void Ed_PathOpen(void) {
     }
 }
 
-/* A doodad move, delete or placement: the pathing under its footprint and the shadows its model casts, where it stood
- * and, moved, where it stands. The record is in its list, at to for a move, or for a placement in the command. Units,
- * and doodads that stamp or cast nothing, leave the cells as they are. */
+/* A doodad move, delete, placement or properties edit: the pathing under its footprint and the shadows its model
+ * casts, where it stood and, moved, where it stands; for a properties edit under the record as it is and as the edit
+ * makes it (another facing, scale or variation). The record is in its list, at to for a move, or for a placement in
+ * the command, which also holds a properties edit's new record. Units, and doodads that stamp or cast nothing, leave
+ * the cells as they are. */
 void Ed_PathPlace(edCmd_t *cmd) {
     edPathCmd_t *p = &cmd->path, *s = &cmd->shade;
     if (cmd->layer != LAYER_DOODADS) return;
     dooDoodad_t const *list = (dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs;
-    dooDoodad_t at = cmd->kind == CMD_PLACE ? cmd->rec.doodad : list[cmd->index];
-    float const *pos[2] = { cmd->kind == CMD_MOVE ? cmd->from : at.pos, cmd->kind == CMD_MOVE ? cmd->to : NULL };
-    FOR_LOOP(i, 2) {
+    dooDoodad_t at[2] = { cmd->kind == CMD_PLACE ? cmd->rec.doodad : list[cmd->index], cmd->rec.doodad };
+    uint32_t const n = cmd->kind == CMD_MOVE || cmd->kind == CMD_MODIFY ? 2 : 1;
+    if (cmd->kind == CMD_MOVE) {
+        at[1] = at[0];
+        memcpy(at[0].pos, cmd->from, sizeof(cmd->from)), memcpy(at[1].pos, cmd->to, sizeof(cmd->to));
+    }
+    FOR_LOOP(i, n) {
         w3CellRect_t r;
-        if (!pos[i]) continue;
-        at.pos[0] = pos[i][0], at.pos[1] = pos[i][1];
-        if (ed.doc.repath) p->count += W3_StampRect(&ed.doc.pathing, &at, &p->at[p->count]);
-        if (ed.doc.shd && W3_CasterCells(&ed.doc.shadows, &at, &r))
+        if (ed.doc.repath) p->count += W3_StampRect(&ed.doc.pathing, &at[i], &p->at[p->count]);
+        if (ed.doc.shd && W3_CasterCells(&ed.doc.shadows, &at[i], &r))
             s->at[s->count++] = W3_ShadowsOver(&ed.doc.shadows, r);
     }
     Ed_PathBegin(cmd);

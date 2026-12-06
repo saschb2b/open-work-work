@@ -5,6 +5,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 ## Repository checks and agent tools
 
+- `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
+  their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
   `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`);
@@ -280,8 +282,12 @@ read. See [the editor's placement](../docs/editor.md#m3-placement-begun).
 and start locations against variation, facing, scale, the grid, z, flags, life, gold, acquire range, level, item drops,
 inventory, random and custom colour), and also counts the placements of ids no table lists, the owners that are no
 player of the map's `war3map.w3i` nor its neutrals, and the start locations away from their player's start; `-v`
-describes the first placement breaking each rule. It exits 1 only when the map or a table cannot be read. See
-[the editor's units](../docs/editor.md#units-and-items).
+describes the first placement breaking each rule. `-set N:FIELD=VALUE` (`owner`, `facing` in degrees, `life` in
+percent, `mana`, `level`, `gold`) first changes placement N as the editor's Unit Properties dialog writes it
+(`W3_SetUnitField`: full life and the unit's own mana stay `-1`), and `-save` writes the map; test-assets makes
+`Maps/Launch-units.w3m` so. It exits 1 only when the map or a table cannot be read, a `-set` names no field or the save
+fails. See [the editor's units](../docs/editor.md#units-and-items) and
+[object properties](../docs/editor.md#object-properties).
 
 `-shadows` bakes a map's `war3map.shd` as World Editor 1.29.2 bakes it, with the editor's own code
 (`games/warcraft-3/common/w3_shadow.c`), from the map's terrain and doodads and the `-data` archives' tables, cliff and
@@ -312,12 +318,33 @@ Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Laun
 only when the bounds follow the margins and every reference resolves. See
 [the editor's Map Properties](../docs/editor.md#map-properties).
 
+`-regions` checks every region of a map's `war3map.w3r` against what World Editor 1.29.2 gives a new one
+(`games/warcraft-3/common/w3_regions.c`): edges on the 32-unit grid, at least a step wide and high, the colour's end
+byte, an index of its own, a weather effect of the `-data` archives' `TerrainArt\Weather.slk` and a sound of the map's
+`war3map.w3s`; it counts the regions still named "word NNN", those whose NNN is their index and those in World
+Editor's colour. `-cameras` checks `war3map.w3c`'s cameras (near clipping 100, no roll, no z offset), counts those
+still named "word NNN" with the next number, and those holding the game's default view. `-v` names the first record
+breaking each rule; both exit 1 only when the map or its file cannot be read. `-add -region L,B,R,T -camera X,Y -save
+<out>` adds a region and a camera of the default view as the editor's palettes add them (test-assets makes
+`Maps/Launch-regions.w3m` this way). See [the editor's regions and cameras](../docs/editor.md#regions-and-cameras).
+
 `-script` checks a map's `war3map.j` as World Editor 1.29.2 checks a script before it saves (`jass_check`,
 `games/warcraft-3/jass/jcheck.c`), against `Scripts\common.j` and `Scripts\Blizzard.j` (the map's own, else the `-data`
 archives'), and lists each error with its line and World Editor's name for it (`WESTRING_SCRIPTERR_<name>`). `-j`
-puts another file in the script's place; `-save` writes the map only when the script has no error (test-assets makes
-`Maps/Launch-script.w3m` this way). It exits 0 only when the script has no error. See
+puts another file in the script's place, and adds `war3map.j` to a map that has none, as a map New Map made;
+`-save` writes the map only when the script has no error (test-assets makes `Maps/Launch-script.w3m` and
+`Maps/Launch-newmap.w3m`/`.w3x` this way). It exits 0 only when the script has no error. See
 [the editor's script](../docs/editor.md#script).
+
+`-newmap` builds the map World Editor 1.29.2's File > New Map makes (`games/warcraft-3/common/w3_newmap.c`) at a map's
+size, tileset, tile lists and camera margins and compares it with the map: the terrain's centre, its map edge vertex
+by vertex, the playable area and the camera bounds, what a map keeps from New Map until its author resizes it. `-v`
+prints what else New Map decides as the map holds it: the most common value of each field of the map edge's
+vertices, the dry water level, `war3map.w3i`'s versions, flags, fog, players and forces, and where `war3map.wts`
+numbers its texts from. It exits 0 when all four agree. Without a map, `-save` writes the map New Map makes from the
+`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, a `.w3x` in The Frozen Throne's format
+(test-assets makes `Maps/Launch-newmap.w3m` and `.w3x` from the editor's fixture data). See
+[the editor's New Map](../docs/editor.md#new-map).
 
 Syntax:
 
@@ -327,12 +354,17 @@ build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3
 build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -tileset "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
-build/bin/maptool -units "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -units "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v] [-set N:FIELD=VALUE]... [-save "<out.w3m>"]
 build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.shd>"]
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
 build/bin/maptool -models "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
+build/bin/maptool -regions "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -cameras "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
+build/bin/maptool -add "<file.w3m>" [-mpq "<archive.mpq>"] -region L,B,R,T -camera X,Y -save "<out.w3m>"
 build/bin/maptool -script "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-j "<war3map.j>"] [-save "<out.w3m>"] [-v]
+build/bin/maptool -newmap "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
+build/bin/maptool -newmap -data "<War3.mpq>" [-data "<War3Local.mpq>"]... -save "<out.w3m|out.w3x>"
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -349,6 +381,7 @@ build/bin/maptool -tileset "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "dat
 build/bin/maptool -doodads "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -units "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" -v
+build/bin/maptool -units "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" -set 3:gold=7777 -set 0:owner=1 -save LostTemple-units.w3m
 build/bin/maptool -shadows "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq"
 build/bin/maptool -minimap "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
@@ -357,6 +390,14 @@ build/bin/maptool -models "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows
     -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m"
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m" -set "author=Me" -margins 4,4,4,4 -save LostTemple.w3m
+build/bin/maptool -newmap "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows.w3x" -v
+build/bin/maptool -newmap -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3Local.mpq" \
+    -data "data/Warcraft III/War3x.mpq" -data "data/Warcraft III/War3xLocal.mpq" -save New.w3x
+build/bin/maptool -script New.w3x -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3x.mpq" \
+    -j war3map.j -save New-scripted.w3x
+build/bin/maptool -regions "data/Warcraft III/Maps/Scenario/(4)WarChasers.w3m" -data "data/Warcraft III/War3.mpq" -v
+build/bin/maptool -cameras "Maps\\Campaign\\Human02Interlude.w3m" -mpq "data/Warcraft III/War3Local.mpq" -v
+build/bin/maptool -add "data/Warcraft III/Maps/(4)LostTemple.w3m" -region -64,-64,64,64 -camera 0,0 -save LostTemple.w3m
 ```
 
 ## `toolbox`

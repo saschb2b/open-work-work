@@ -7,6 +7,7 @@
 #define ed_tileset_h
 
 #include "common/shared.h"
+#include "games/warcraft-3/common/w3_pathing.h"
 
 #define ED_MAX_TILESETS 26   // [TileSets] rows read: one per letter at most; 1.29.2 has 18
 #define ED_CONVERTS 20       // ids a TerrainArt\Terrain.slk convertTo cell gives: 1.29.2's longest lists 16
@@ -45,6 +46,15 @@ typedef struct {
     ARRAY(uint32_t, cliffs);
 } edTileset_t;
 
+/* Modify Tileset's lists as they will be, and a base tileset's own (Ed_Standard, which New Map's palette shows): the
+ * tileset's letter, the ground tiles and the cliff types. A map lists at most W3_MAX_GROUNDS of either. */
+typedef struct {
+    uint8_t tileset;
+    uint32_t grounds[W3_MAX_GROUNDS], num_grounds;
+    uint32_t cliffs[W3_MAX_GROUNDS], num_cliffs;
+} edWork_t;
+
+void Ed_Standard(uint8_t tileset, edWork_t *w);
 void Ed_CmdModifyTileset(void);
 void Ed_CmdReplaceTiles(void);
 void Ed_CmdReplaceCliffs(void);

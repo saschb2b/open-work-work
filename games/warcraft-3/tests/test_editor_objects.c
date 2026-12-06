@@ -71,11 +71,11 @@ static bool TO_Is(cstring_t label, cstring_t value) {
 /* The chosen object's fields of its tab, each drawn by its World Editor label (no WESTRING_ key, no category key):
  * how many, 0 when one is not drawn. */
 static uint32_t TO_Fields(void) {
-    w3ObjData_t const *d = &edo.data[edo.tab];
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
     uint32_t n = 0;
-    T_ASSERT(edo.sel >= 0);
-    FOR_LOOP(f, edo.sel >= 0 ? ARRAY_COUNT(d->fields) : 0) {
-        if (!Ed_ObjFieldShown(&edo.objs[edo.sel], &d->fields[f])) continue;
+    T_ASSERT(edoe.sel >= 0);
+    FOR_LOOP(f, edoe.sel >= 0 ? ARRAY_COUNT(d->fields) : 0) {
+        if (!Ed_ObjFieldShown(&edoe.objs[edoe.sel], &d->fields[f])) continue;
         for (uint32_t l = d->fields[f].repeat ? 1 : 0; l <= d->fields[f].repeat; l++, n++) {
             char label[3 * ED_MAX_STRING];
             Ed_ObjLabel(f, l, label, sizeof(label));
@@ -187,7 +187,7 @@ static void TO_StepEdit(void) {
     switch (te.stage) {
     case 0: if (ed.doc.open && TO_Walk(to_hxft)) te.stage++; break;
     case 1: if (TE_Click(hp)) te.stage++; break;
-    case 2: if (edo.field >= 0) TE_Key(SDLK_RETURN, 0), te.stage++; break;
+    case 2: if (edoe.field >= 0) TE_Key(SDLK_RETURN, 0), te.stage++; break;
     case 3:
         if (ed.dialog != DLG_OBJECT || !TE_Find(TO_T("Einheit-Wert - Werte-# - Trefferpunkte-#-#"))) break;
         T_ASSERT(TE_Find(TO_T("Zahl eingeben:-#")) && TE_Find(to_editions[to_ed].hp));
@@ -226,7 +226,7 @@ static void TO_StepEdit(void) {
     case 13: TE_Key(SDLK_v, KMOD_LCTRL), te.stage++; break;
     case 14: {
         if (ed.doc.done != 3) break;
-        edObj_t const *o = edo.sel >= 0 ? &edo.objs[edo.sel] : NULL;
+        edObj_t const *o = edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL;
         T_ASSERT(o && o->custom && o->id == TO_H002 && o->base == TO_HXFT);
         T_ASSERT(w3u && ARRAY_COUNT(w3u->custom) == 3 && TE_Find(TO_T("Eigene Einheiten-#")));
         T_ASSERT(o && !strcmp(o->name, TO_T("Fußvolk-#")));
@@ -235,21 +235,21 @@ static void TO_StepEdit(void) {
     }
     case 15:
         if (ed.doc.done != 4) break;
-        T_ASSERT(w3u && ARRAY_COUNT(w3u->custom) == 2 && edo.sel < 0);
+        T_ASSERT(w3u && ARRAY_COUNT(w3u->custom) == 2 && edoe.sel < 0);
         if (TE_Click(TO_T("Fußvolk-#"))) te.stage++;
         break;
-    case 16: if (edo.sel >= 0 && TE_Click(TO_T("Bearbeiten-#"))) te.stage++; break;
+    case 16: if (edoe.sel >= 0 && TE_Click(TO_T("Bearbeiten-#"))) te.stage++; break;
     case 17: if (TE_Click(TO_T("Neues Objekt (Einheit) ...-#"))) te.stage++; break;
     case 18:
         if (!TE_Find(TO_T("Eigenes Objekt (Einheit)-#")) || !TE_Find(TO_T("Basis-Einheit:-#"))) break;
-        T_ASSERT(TE_Find(TO_T("Name-#")) && !strcmp(edo.value, TO_T("Fußvolk-#")));
+        T_ASSERT(TE_Find(TO_T("Name-#")) && !strcmp(edoe.value, TO_T("Fußvolk-#")));
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
     case 19: TE_Type(TO_T("Neu-#")), te.stage++; break;
-    case 20: if (!strcmp(edo.value, TO_T("Neu-#")) && TE_Click(TO_T("OK-#"))) te.stage++; break;
+    case 20: if (!strcmp(edoe.value, TO_T("Neu-#")) && TE_Click(TO_T("OK-#"))) te.stage++; break;
     case 21: {
         if (ed.dialog != DLG_NONE || ed.doc.done != 5) break;
-        edObj_t const *o = edo.sel >= 0 ? &edo.objs[edo.sel] : NULL;
+        edObj_t const *o = edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL;
         objRecord_t const *r = w3u ? W3_ObjRecord(w3u, TO_H002) : NULL;
         objMod_t const *m = W3_ObjMod(r, TO_UNAM, 0);
         T_ASSERT(o && o->custom && !strcmp(o->name, TO_T("Neu-#")) && TE_Find(TO_T("Neu-#")));
