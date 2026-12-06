@@ -161,8 +161,9 @@ static void Ed_ScriptEnd(void) {
 void Ed_ScriptReset(void) {
     Ed_CmdCloseModule();
     ed_scr.loaded = ed_scr.warned = false, ed_scr.caret = 0, ed_scr.go = -1, ed_scr.gen++, ed_scr.count = 0;
-    /* The next map's script shows from its top: the scroll stayed the last map's, and a shorter script showed none
-     * of its lines (a long one scrolled down, then a short one opened). */
+    /* The next map's script shows from its first line: the scroll stayed where the last map's text was left, so after
+     * the end of a long script a short one's window drew nothing until the wheel brought it back
+     * (editor.scripts_drive_the_editor_through_com_cmdfile, its second edition). */
     ed_scr.edit.scrollbar = nk_vec2(0, 0);
     if (ed.dialog >= DLG_SCRIPT_ERRORS) ed.dialog = DLG_NONE;
 }

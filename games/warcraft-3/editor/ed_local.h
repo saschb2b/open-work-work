@@ -17,8 +17,8 @@
  *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
  *   ed_region.c  the Region and Camera (ed_camera.c) palettes: drawing, moving, editing, their dialogs (ed_region.h)
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
- *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
- *   ed_nuklear.c Nuklear itself
+ *   ed_control.c scripted control in world units: ed_camera, ed_point, ed_stroke, ed_state (ed_control.h)
+ *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend, the test build's stand-in in test_editor.c; ed_nuklear.c Nuklear
  */
 #ifndef ed_local_h
 #define ed_local_h

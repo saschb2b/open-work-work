@@ -8,7 +8,8 @@
  * test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their models,
  * test_editor_props.c the Map Properties dialog, test_editor_scen.c the Scenario dialog and the map script,
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
- * objects, test_editor_script.c the script window, its check and ScriptErrorDialog.
+ * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c
+ * scripted control through com_cmdfile.
  */
 #ifndef test_editor_h
 #define test_editor_h
