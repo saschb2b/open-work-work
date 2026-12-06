@@ -12,6 +12,7 @@
  * custom units and items (war3map.w3u, w3t) are listed beside their bases under the Object Editor's names for them.
  */
 #include "ed_object.h"
+#include "ed_escape.h"
 #include <stdlib.h>
 
 /* The race menu: each entry's string and the UnitData.slk race it lists; the neutrals list the other races by
@@ -367,6 +368,7 @@ static uint32_t Ed_Drop(void (*entry)(uint32_t i, char *out), uint32_t count, ui
     entry(chosen, text);
     struct nk_vec2 const drop = nk_vec2(w, count * (h + nk->style.window.spacing.y) + 2 * nk->style.window.padding.y);
     if (nk_combo_begin_label(nk, text, drop)) {
+        Ed_EscapePopup();
         nk_layout_row_dynamic(nk, h, 1);
         FOR_LOOP(i, count) {
             entry(i, text);

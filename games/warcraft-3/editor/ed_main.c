@@ -4,6 +4,7 @@
  */
 #include "ed_local.h"
 #include "ed_control.h"
+#include "ed_escape.h"
 #include "ed_minimap.h"
 #include <stdarg.h>
 
@@ -177,9 +178,10 @@ static void Ed_Event(SDL_Event const *e) {
         Ed_Ask(AFTER_QUIT);
         return;
     }
+    if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
     if (ed.dialog != DLG_NONE) return;
     if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
-    else if (ed.drag != DRAG_NONE || !Ed_OverUI()) Ed_ViewEvent(e);
+    else if (ed.drag != DRAG_NONE || !(Ed_OverUI() || Ed_DropDownTakes(e))) Ed_ViewEvent(e);
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
 
