@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Units whose attack names no target type fight again.** A map that lets a unit attack "enemies" without saying
+  ground or air (Legion TD's King and its wave creeps) now has it attack every enemy, as on retail; before, leaked
+  creeps stood next to the King and neither side struck.
 - **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
