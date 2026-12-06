@@ -410,7 +410,7 @@ the winner with `CustomVictoryBJ`.
 | Crowded spawns | When a periodic spawn finds no free spot (Footmen Frenzy 5.4 with idle computers: 3474 units in 6000 frames), 1.29.2 creates the unit overlapping at the requested point without a report (`CreateUnit` `0x6be040`); the engine does the same and logs only the first per map. |
 | End of game, 9.0 AI | Fixed: `GetPlayerSlotState` said LEFT for a winner, so the map's leave check dropped the winners from `GetPlayersAll()` and the next check gave every team, the defeated one too, "Victory!" ([#119](https://github.com/saschb2b/open-work-work/pull/119)). The defeat text reaches every player. With computers on every slot no team can win, on retail too: the map's Upgrade trigger takes every computer barracks to a final tier (`h00L`-`h00O`, 10000 life) within minutes, and its defeat trigger lists only the twelve lower tiers. A computer team wins only against human players. |
 | End of game, 5.4 | Works: killing a barracks shows "has been defeated!" to everyone and the stock "Defeat!" dialog (`CustomDefeatBJ`) to its owner; the last team gets `CustomVictoryBJ`. |
-| End of game, UltiFootsSE | Not checked: only human players (`MAP_CONTROL_USER`) get a barracks, so its end needs two humans; `tools/lan_pair.py --map` on Windows stopped at the host's disabled Play button. |
+| End of game, UltiFootsSE | Works with two humans over LAN on Windows (2026-12-06, `tools/lan_pair.py --map ... --keep`): only human players (`MAP_CONTROL_USER`) get a barracks (`h00V`). The host's Team Setup dialog (Free For All, 2 vs, 3 vs, 4 vs, Top vs Bottom) works by click. When a barracks falls its owner sees the whole map and gets no dialog, and both players get "Game Victory in 60 seconds!"; after it the winner gets the stock victory dialog ("Sieg!", with `GAMEOVER_QUIT_MISSION`, "Kampagne beenden" in German data). Gap: the same trigger shows "*name* has been defeated!" first, and the screen keeps only the newest message, so that line is seen only in the message log; 1.29.2 stacks the lines. |
 
 Where a crowded wave lands follows 1.29.2's free-spot search, which `CreateUnit` and `SetUnitPosition` share
 (`G_FindUnitUnstuckPosition`; tests in `t_createunit_ring.c`):
@@ -444,3 +444,10 @@ map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
 <that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.
 
 To reach the end of a game, add `+set sv_cheats 1 +set com_cmdfile <file>` and write console commands into that file while it runs: `units hbar` lists the barracks with their entity numbers, `select <n>` then `kill` destroys your own, and `screenshot` captures the dialog. Checked 2026-12-06 with player 0 against one computer (FF 9.0, 5.4, UltiFootsSE) and with computers on all eleven other slots (FF 9.0, sampled every 240 s).
+
+Two humans: `tools/lan_pair.py --guest native --map <map> --keep` leaves the host and the guest running, each reading
+`build/lan/<time>/<Host|Guest1>/cmd`. Write a file only after the game deleted the last one. `set sv_cheats 1` goes
+to the host (the server reads it live); `units` sent by either player prints its `UNIT` lines into the host's
+`log.txt`, since the server answers; `click_at <x> <y>` presses a map's dialog button in window pixels, e.g.
+`click_at 640 292` for UltiFootsSE's "Free For All" at 1280x720; `log` opens the message log; screenshots land in
+`<instance>/screenshots/`. Stop only that run's processes, by the run folder in their command line.
