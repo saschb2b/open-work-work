@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 173 (browser 33) adds the `damagePoint_t` component (id 35) and `damage_point_think` to the callback roster:
+a `UnitDamagePoint` with a delay waits on a thinker edict until its `fire_ms`. `wc3_save.unit_damage_point_delay_round_trips`
+saves while the hit is pending and checks that it still lands on its target after the load.
+
 Version 172 (browser 32) adds the sight-range passive modifier (`WC3_STATUS_MOD_SIGHT_RANGE_FLAT`, Item Sight
 Range Bonus `AIsi`) and gives `reincarnation_think` a second kind of thinker: one whose `class_id` is an Item
 Reincarnation (`AIrc`) alias restores that alias's DataB life and DataC mana instead of the Hero revive factors. The
