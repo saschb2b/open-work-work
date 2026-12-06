@@ -41,7 +41,7 @@ Read the counted lines from the top:
 - `MultiboardGetItem: cell out of range`: the script asked for a cell outside the size it gave the board; boards
   have no size limit of their own ([multiboards](multiboard-and-texttag.md#size-and-storage)).
 - A crash (`rc=3221225477` on Windows, signal 11 on Linux): run the map alone under `gdb`, then reproduce the
-  construct in a `games/warcraft-3/game/tests/t_custom_maps*.c` test before fixing anything.
+  construct in a `wc3_custom_maps` test (the [Fixed](#fixed) section names their files) before fixing anything.
 - `unknown keyword 'X' at line N`: the script parser stopped; the map runs no triggers at all.
 
 The audit runs `+dedicated 1`, which never decodes a sound, so it cannot show audio failures. Those need a
