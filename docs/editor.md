@@ -180,6 +180,7 @@ does not add a section to this page or to another feature's.
 | [M3: placement (begun)](editor/placement.md) | The Doodad palette and placing doodads and destructables; selection, move, delete |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
+| [Nudge Selection](editor/nudge.md) | Edit > Nudge Selection: the number pad moves, turns and scales the selected doodad or unit a step, each one edit |
 | [Models in the viewport](editor/models.md) | Every placement drawn as its model through the game's renderer |
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |

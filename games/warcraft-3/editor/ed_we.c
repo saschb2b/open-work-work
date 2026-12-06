@@ -20,6 +20,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_nudge.h"
 #include "ed_object.h"
 #include "common/stb_slk.h"
 
@@ -577,6 +578,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadNudge(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 
