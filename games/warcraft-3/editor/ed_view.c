@@ -319,7 +319,8 @@ void Ed_EndDrag(void) {
 /* The mouse on the map: the Region and Camera palettes take it first while shown (Ed_ObjectEvent). With a height brush
  * chosen a left press starts a stroke (one terrain edit when it is let go); with an object of the Doodad or Unit
  * palette chosen it places one (one edit); without either the left button selects, draws the selection rectangle and
- * drags what is selected (ed_select.c); the other buttons pan (ed_pan.c), the wheel zooms.
+ * drags what is selected (ed_select.c), a double-click opens a marker's properties dialog (ed_objprops.c); any other
+ * press pans (ed_pan.c), the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;

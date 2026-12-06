@@ -169,8 +169,8 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
  * of typing in war3map.j (rec.script), CMD_GROUP several of these as one (ed_group.h). From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
  * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_GROUP, CMD_RESIZE, CMD_TERRAIN,
-    CMD_TILESET,
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_GROUP, CMD_RESIZE,
+    CMD_TERRAIN, CMD_TILESET,
     CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
