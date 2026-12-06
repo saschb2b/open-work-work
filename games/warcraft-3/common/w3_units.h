@@ -13,6 +13,7 @@
 #define W3_UNIT_GOLD 12500     // war3mapUnits.doo gold of every new unit, building and hero: 21,632 of the 23,153 units
                                // of the 1.29.2 maps; a gold mine holds what it gives, the rest carry it unread
 #define W3_UNIT_OWN (-1)       // war3mapUnits.doo life and mana: the unit's own from its tables, at full
+#define W3_UNIT_FULL 100       // percent; life the properties dialog writes as W3_UNIT_OWN (full)
 #define W3_ACQUIRE_NORMAL (-1.0f) // world units; war3mapUnits.doo acquire range: the unit's own (World Editor's Normal)
 #define W3_ACQUIRE_CAMP (-2.0f)   // world units; acquire range Camp, what neutral hostile units place with
 #define W3_UNIT_LEVEL 1u        // war3mapUnits.doo level of a new unit, building or hero (a hero's level)
@@ -28,12 +29,14 @@
 typedef enum { W3_UK_UNIT, W3_UK_BUILDING, W3_UK_HERO, W3_UK_ITEM, W3_UK_START, W3_UK_COUNT } w3UnitKind_t;
 
 /* A unit as Units\UnitData.slk (race, pathTex, version), UnitUI.slk (campaign, special, inEditor, hiddenInEditor,
- * hostilePal) and UnitBalance.slk (isbldg, tilesets) give it; the strings are the tables' own. version 1 rows are The
- * Frozen Throne's. hostile is hostilePal: 1, else 0 ("-" reads 0). */
+ * hostilePal), UnitBalance.slk (isbldg, tilesets, and HP, manaN, STR, AGI and INT, which the properties dialog
+ * shows) and UnitAbilities.slk (abilList) give it; the strings are the tables' own. version 1 rows are The Frozen
+ * Throne's. hostile is hostilePal: 1, else 0 ("-" reads 0). */
 typedef struct {
     uint32_t id;
-    char *race, *pathTex, *tilesets;
+    char *race, *pathTex, *tilesets, *abilities;
     uint32_t version, hostile;
+    uint32_t hp, mana, stats[3]; /* stats: strength, agility, intelligence, as war3mapUnits.doo orders them */
     bool campaign, special, inEditor, hidden, building;
 } w3UnitRow_t;
 
@@ -89,12 +92,33 @@ typedef enum {
     W3_UR_COUNT
 } w3UnitRule_t;
 
+/* The fields of a placement World Editor's Unit Properties dialog sets from a number, by the names maptool -units -set
+ * takes (w3_unit_fields). */
+typedef enum { W3_UF_OWNER, W3_UF_FACING, W3_UF_LIFE, W3_UF_MANA, W3_UF_LEVEL, W3_UF_GOLD, W3_UF_COUNT } w3UnitField_t;
+
+/* One field's new value: an owner's player number, a facing in degrees, life in percent, mana in points, a level, a
+ * gold amount; max_level bounds the level (Units\MiscGame.txt MaxHeroLevel), 0 for none. */
+typedef struct {
+    w3UnitField_t field;
+    double value;
+    uint32_t max_level;
+} w3UnitSet_t;
+
+/* Set a placement's field as the dialog writes it: a facing turned into 0 to 2 pi; full life (100%) and a unit's own
+ * mana (row's manaN) as W3_UNIT_OWN, the forms the 1.29.2 maps keep (maptool -units); a level from 1 to max_level. */
+void W3_SetUnitField(dooUnit_t *u, w3UnitRow_t const *row, w3UnitSet_t const *set);
+/* The field of a name ("owner", "facing", "life", "mana", "level", "gold"); W3_UF_COUNT for none. */
+w3UnitField_t W3_UnitFieldByName(cstring_t name);
+
 /* Read the four tables, BuildingAngle and StartLocPathingTexture through t->path's reader; false, each gap logged,
  * when a table is missing or empty. */
 bool W3_LoadUnitTables(w3UnitTables_t *t);
 void W3_FreeUnitTables(w3UnitTables_t *t);
 w3UnitRow_t const *W3_UnitRow(w3UnitTables_t const *t, uint32_t id);
 w3ItemRow_t const *W3_ItemRow(w3UnitTables_t const *t, uint32_t id);
+/* Whether a unit's UnitAbilities.slk abilList names an ability (Agld: a gold mine, Awrp: a way gate, AInv: an
+ * inventory). */
+bool W3_UnitHas(w3UnitRow_t const *u, uint32_t ability);
 /* What an id is: a start location, an item, a building (isbldg), a hero (an id beginning with a capital letter, as the
  * game tells heroes) or a unit; false when no table lists it. */
 bool W3_UnitKind(w3UnitTables_t const *t, uint32_t id, w3UnitKind_t *kind);

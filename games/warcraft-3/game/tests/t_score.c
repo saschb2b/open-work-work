@@ -375,7 +375,7 @@ TEST(wc3_score, scripted_level_assignments_do_not_count_as_earned_xp) {
     hero = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0.0f, 0.0f);
     hero->s.player = client->ps.number;
     hero->unit_state->hero.level = 1;
-    G_HeroSetXPForLevel(hero, G_HeroXPForLevel(3));
+    G_HeroSetLevel(hero, 3);
     T_EQ(client->score.experience_gained, 0);
     G_HeroSetXP(hero, hero->unit_state->hero.xp + 500);
     T_EQ(client->score.experience_gained, 500);
@@ -395,8 +395,8 @@ TEST(wc3_score, stock_level_four_and_three_scripted_xp_total_retail_value) {
     vashj = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0.0f, 0.0f);
     kael->s.player = vashj->s.player = game.clients[0].ps.number;
     kael->unit_state->hero.level = vashj->unit_state->hero.level = 1;
-    G_HeroSetXPForLevel(kael, G_HeroXPForLevel(4));
-    G_HeroSetXPForLevel(vashj, G_HeroXPForLevel(3));
+    G_HeroSetLevel(kael, 4);
+    G_HeroSetLevel(vashj, 3);
     T_EQ(G_PlayerScoreScriptedXP(game.clients[0].ps.number), 1400);
     T_ASSERT(G_GetPlayerScoreValue(&game.clients[0], WC3_PLAYER_SCORE_HERO_TOTAL, &hero_total));
     T_EQ(hero_total, 14000);
@@ -628,8 +628,8 @@ TEST(wc3_score, scripted_level_xp_follows_current_hero_owner) {
     transferred = alloc_test_unit(MAKEFOURCC('H','b','l','m'), 64.0f, 0.0f);
     kept->s.player = transferred->s.player = 0;
     kept->unit_state->hero.level = transferred->unit_state->hero.level = 1;
-    G_HeroSetXPForLevel(kept, G_HeroXPForLevel(3));
-    G_HeroSetXPForLevel(transferred, G_HeroXPForLevel(7));
+    G_HeroSetLevel(kept, 3);
+    G_HeroSetLevel(transferred, 7);
     T_EQ(G_PlayerScoreScriptedXP(0), G_HeroXPForLevel(3) + G_HeroXPForLevel(7));
     transferred->s.player = 15;
     T_EQ(G_PlayerScoreScriptedXP(0), G_HeroXPForLevel(3));

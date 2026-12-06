@@ -12,7 +12,9 @@
  * shows its key.
  */
 #include "ed_doodad.h"
+#include "ed_objprops.h"
 #include "ed_props.h"
+#include "ed_region.h"
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "common/stb_slk.h"
@@ -112,6 +114,18 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
+    [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
+    [S_PALETTE_REGIONS] = "WESTRING_PALETTE_REGIONS",
+    [S_PALETTE_CAMERAS] = "WESTRING_PALETTE_CAMERAS",
+    [S_UNDO_ADD_REGION] = "WESTRING_UNDO_ADD_REGION",
+    [S_UNDO_DELETE_REGION] = "WESTRING_UNDO_DELETE_REGION",
+    [S_UNDO_MODIFY_REGION] = "WESTRING_UNDO_MODIFY_REGION",
+    [S_UNDO_ADD_CAMERA] = "WESTRING_UNDO_ADD_CAMERA",
+    [S_UNDO_DELETE_CAMERA] = "WESTRING_UNDO_DELETE_CAMERA",
+    [S_UNDO_MODIFY_CAMERA] = "WESTRING_UNDO_MODIFY_CAMERA",
+    [S_MENU_EDITPROPS] = "WESTRING_MENU_EDITPROPS",
+    [S_UNDO_MODIFY_DOODAD] = "WESTRING_UNDO_MODIFY_DOODAD",
+    [S_UNDO_MODIFY_UNIT] = "WESTRING_UNDO_MODIFY_UNIT",
     [S_MENU_MODULE] = "WESTRING_MENU_MODULE",
     [S_MENU_MODULE_SCRIPTS] = "WESTRING_MENU_MODULE_SCRIPTS",
     [S_MENU_CLOSEMODULE] = "WESTRING_MENU_CLOSEMODULE",
@@ -134,6 +148,7 @@ static cstring_t const ed_palette_sections[PAL_COUNT] = {
     [PAL_SIZE_CIRCLE] = "BrushSizes00",
     [PAL_SIZE_SQUARE] = "BrushSizes01",
     [PAL_CLIFF] = "CliffBrushes",
+    [PAL_REGION] = "RegionBrushes",
 };
 
 /* The [MiscBrushes] rows the palette shows and the brush each is: Apply Texture's after the map's tiles (Blight,
@@ -521,6 +536,8 @@ static void Ed_LoadStrings(void) {
     Ed_LoadCliffs(ok ? &ini : NULL);
     Ed_ScriptStrings(ok ? &ini : NULL);
     Ed_LoadProps(ok ? &ini : NULL);
+    Ed_LoadRegions(ok ? &ini : NULL);
+    Ed_LoadObjProps(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }

@@ -1,0 +1,6 @@
+[Misc]
+MaxHeroLevel=9000
+NeedHeroXP=120
+NeedHeroXPFormulaA=1
+NeedHeroXPFormulaB=100
+NeedHeroXPFormulaC=0

@@ -441,6 +441,19 @@ uint32_t DestroyForce(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
+/* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: a slot plays when the map or the lobby gave it a human or a computer. */
+static int32_t G_PlayerSlotState(gameClient_t const *client) {
+    if (client && (client->jass.removed || client->jass.left)) return 2;
+    return client && client->mapplayer && (client->mapplayer->playerType == kPlayerTypeHuman ||
+                                           client->mapplayer->playerType == kPlayerTypeComputer);
+}
+/* 1.29.2 ForceEnumPlayers (0x490840 -> 0x5019d0) walks players 0-23, never the neutrals, and skips a player whose slot
+ * state (the player's +0x2d0, which GetPlayerSlotState at 0x494980 returns) is EMPTY; a player who left stays in.
+ * GetPlayersAll() is that force. It took all sixteen players before, so Footmen Frenzy 5.4 gave the empty slots and
+ * the neutrals spawning barracks, and 9.0's leave check killed Neutral Passive's taverns every five seconds. */
+static bool G_ForcePlayerExists(gameClient_t const *client) {
+    return client->ps.number < PLAYER_NEUTRAL_AGGRESSIVE && G_PlayerSlotState(client);
+}
 /* Force filters bind each candidate as GetFilterPlayer(); limits count accepted
  * players, matching group enumeration rather than limiting candidates tested. */
 uint32_t ForceEnumPlayers(jass_t *j) {
@@ -448,7 +461,8 @@ uint32_t ForceEnumPlayers(jass_t *j) {
     jassFunc_t const *filter = jass_checkhandle(j, 2, "boolexpr");
     if (!whichForce) return 0;
     FOR_LOOP(i, game.max_clients)
-        if (jass_evaluateplayerexpr(j, filter, &game.clients[i].ps)) *whichForce |= 1 << game.clients[i].ps.number;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, &game.clients[i].ps))
+            *whichForce |= 1 << game.clients[i].ps.number;
     return 0;
 }
 uint32_t ForceEnumPlayersCounted(jass_t *j) {
@@ -458,7 +472,8 @@ uint32_t ForceEnumPlayersCounted(jass_t *j) {
     if (!whichForce || countLimit <= 0) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (jass_evaluateplayerexpr(j, filter, player)) *whichForce |= 1 << player->number, countLimit--;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1 << player->number, countLimit--;
         if (!countLimit) break;
     }
     return 0;
@@ -984,13 +999,39 @@ uint32_t IsPointBlighted(jass_t *j) {
     vec2_t point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     return jass_pushboolean(j, G_IsPointBlighted(&point));
 }
-uint32_t IsTerrainPathable(jass_t *j) {
-    (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); (void)jass_checkhandle(j, 3, "pathingtype");
-    return jass_pushboolean(j, true);
+/* PATHING_TYPE_* (common.j) to the war3map.wpm bit that forbids it, or 0 when there is none. ANY, PEONHARVESTPATHING,
+ * BLIGHTPATHING and AMPHIBIOUSPATHING have no single bit; what retail reads for them has not been measured, so each is
+ * reported once and answers "pathable" without changing anything. */
+static uint8_t TerrainPathingBit(jass_t *j, int index) {
+    static uint8_t const bits[] = { [1] = WC3_PATH_UNWALKABLE, [2] = WC3_PATH_UNFLYABLE, [3] = WC3_PATH_UNBUILDABLE,
+                                    [6] = WC3_PATH_UNSWIMMABLE, [7] = 0 };
+    static uint32_t reported;
+    uint32_t const *type = jass_checkhandle(j, index, "pathingtype");
+    if (!type) return 0;
+    if (*type < sizeof(bits) && bits[*type]) return bits[*type];
+    if (*type < 32 && !(reported & (1u << *type))) {
+        reported |= 1u << *type;
+        fprintf(stderr, "WC3 terrain pathing: pathing type %u is not supported\n", (unsigned)*type);
+    }
+    return 0;
 }
+/* Retail answers true where the type may NOT pass: DotA 6.78c's walkability helper returns the negation. The answer
+ * reads the map's terrain pathing (war3map.wpm, its doodads, and the script's own edits), not units, buildings or
+ * destructables. Nothing stands off the map. */
+uint32_t IsTerrainPathable(jass_t *j) {
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    uint8_t const bit = TerrainPathingBit(j, 3);
+    uint8_t flags;
+    if (!CM_GetTerrainPathingFlagsAt(&at, &flags)) return jass_pushboolean(j, true);
+    return jass_pushboolean(j, flags & bit);
+}
+/* false blocks the type in the 32-unit pathing cell at (x, y) and true opens it; Castle Fight walls its lanes so. */
 uint32_t SetTerrainPathable(jass_t *j) {
-    (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); (void)jass_checkhandle(j, 3, "pathingtype");
-    (void)jass_checkboolean(j, 4);
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    uint8_t const bit = TerrainPathingBit(j, 3);
+    bool const open = jass_checkboolean(j, 4);
+    if (bit && !G_SetTerrainPathable(&at, bit, !open))
+        fprintf(stderr, "WC3 SetTerrainPathable: (%.0f, %.0f) is off the map\n", at.x, at.y);
     return 0;
 }
 static uint32_t TerrainDeformEmit(jass_t *j, terrainDeform_t *deformation) {
