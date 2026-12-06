@@ -53,7 +53,7 @@ click would place the next one.
   would go. **TODO:** whether World Editor places again while a held button moves is not compared; a click places
   one. A placement is one edit (`WESTRING_UNDO_ADD_DOODAD`, "Add Doodads"): its record goes at the end of
   `war3map.doo` with the next creation number, and the pathing under its texture is rebuilt
-  ([pathing](pathing.md)). Selecting, dragging and deleting a placed object are M1's.
+  ([pathing](pathing.md)). Selecting, dragging and deleting placed objects, one or several: [selection](selection.md).
 - **The defaults** (`W3_NewPlacement`), drawn from one generator in a fixed order:
   - variation: a random one below `numVar`;
   - facing: `fixedRot` in degrees, or with -1 a random angle from 0 to 2 pi;

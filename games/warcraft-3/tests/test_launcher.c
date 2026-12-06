@@ -535,12 +535,13 @@ TEST(launcher, whats_new_comes_from_update_json) {
     LT_Feed("v0.2.0", "One file to start");
 }
 
-/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. */
+/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. Left from Settings
+ * passes the missing button and reaches Reign of Chaos: right, down and Enter then play. */
 static void LT_StepEditor(void) {
     if (lt.stage != 0 || !LT_Find("Play")) return;
     T_ASSERT(!LT_Find("Editor"));
-    T_ASSERT(LT_DrawnPart("no editor yet"));
-    LT_Pad(SDL_CONTROLLER_BUTTON_B);
+    T_ASSERT(LT_DrawnPart("has no editor"));
+    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_LEFT), LT_Key(SDLK_RIGHT), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
@@ -550,14 +551,27 @@ TEST(launcher, editor_waits_for_its_module) {
     LT_Begin(LT_StepEditor);
     LT_Install("launcher-editor", true, dir);
     Cvar_Set("data", dir);
-    T_EQ(LT_Run(2, (cstring_t *)editor), LAUNCH_QUIT);
+    T_EQ(LT_Run(2, (cstring_t *)editor), LAUNCH_PLAY);
     T_EQ(lt.stage, 1u);
 }
 
-/* With the editor's module: the Editor button beside Play opens the editor, and -editor goes straight to it with the
- * edition the launcher remembers, as -play goes to the game. */
+/* With the editor's module: the small Editor button in the top row, beside Settings, opens the editor by mouse and by
+ * keyboard (up twice to Settings, left), and -editor goes straight to it with the edition the launcher remembers, as
+ * -play goes to the game. Play keeps its row to itself. */
 static void LT_StepEditorButton(void) {
-    if (lt.stage == 0 && LT_Click("Editor")) lt.stage++;
+    ltText_t const *ed = LT_Find("Editor"), *set = LT_Find("Settings"), *play = LT_Find("Play");
+    if (lt.stage != 0 || !ed || !set || !play) return;
+    T_ASSERT(ed->rect.y == set->rect.y);
+    T_ASSERT(ed->rect.x < set->rect.x);
+    T_ASSERT(play->rect.y > ed->rect.y);
+    T_ASSERT(LT_Click("Editor"));
+    lt.stage++;
+}
+
+static void LT_StepEditorKeys(void) {
+    if (lt.stage != 0 || !LT_Find("Editor")) return;
+    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_LEFT), LT_Key(SDLK_RETURN);
+    lt.stage++;
 }
 
 TEST(launcher, editor_button_opens_the_editor) {
@@ -570,6 +584,11 @@ TEST(launcher, editor_button_opens_the_editor) {
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_EDITOR);
     T_EQ(lt.stage, 1u);
     T_EQ(lt.renderer_inits, 1u);
+    LT_Begin(LT_StepEditorKeys);
+    Cvar_Set("data", dir);
+    lt.editor = true;
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_EDITOR);
+    T_EQ(lt.stage, 1u);
     LT_Begin(NULL);
     Cvar_Set("data", dir);
     lt.editor = true;
