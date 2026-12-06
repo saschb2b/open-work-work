@@ -175,6 +175,7 @@ does not add a section to this page or to another feature's.
 | [Moving a dialog](editor/dialogs.md) | Every dialog dragged by its title bar and kept within the window |
 | [A backup on every save](editor/backup.md) | Save and Save As keep the file they replace as `<name>.bak`; `ed_backup` |
 | [New Map](editor/new-map.md) | File > New Map: World Editor's Create New Map dialog, the map it builds, `maptool -newmap` |
+| [Open and Save As remember the last folder](editor/last-folder.md) | Open's field starts in the folder last opened from, Save As in the one last saved to; `ed_open_folder`, `ed_save_folder` |
 | [Panning with the arrow keys](editor/viewport-keys.md) | The arrows move the view at a speed that follows the zoom, Shift faster; who has the keyboard |
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
 | [Modify Tileset](editor/tileset.md) | The Advanced menu: Modify Tileset, Replace Tiles, Replace Cliff Type |
@@ -189,6 +190,7 @@ does not add a section to this page or to another feature's.
 | [Choosing by id and placing with a facing](editor/choose-by-id.md) | A script's `ed_choose id [owner]`, which leaves the Unit or Doodad palette as the clicks on that object would, and `ed_place x y facing` |
 | [Models in the viewport](editor/models.md) | Every placement drawn as its model through the game's renderer |
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
+| [Snap to Game Camera](editor/game-camera.md) | The View menu's command: the game's camera from `Blizzard.j` on the spot the view looks at |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |
 | [Map size](editor/map-size.md) | Modify Map Bounds: the map resized with every file after it, what World Editor's data and the retail maps say about it; `maptool -props -resize` |
