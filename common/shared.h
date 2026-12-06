@@ -704,7 +704,8 @@ struct playerState_s {
     box2_t cinefilter_uv;              // server-interpolated filter texture UV box (min/max)
     uint32_t cinefilter_texmapflags;   // TEXMAP_FLAGS: which UV axes repeat instead of clamping     // BLEND_MODE applied to the filter texture
     float cinefade;                 // full-screen fade alpha [0,1]; collapsed from Q2's blend[4] since no game here uses tinted overlays
-    uint16_t stats[MAX_STATS];        // fast-update integer stats; uint16_t (vs Q3's int) to halve wire size
+    uint32_t stats[MAX_STATS];        // fast-update integer stats; 32-bit since protocol 33 (a game's resource
+                                      // counters pass 65535); only changed slots go on the wire
     cstring_t texts[PLAYERTEXT_COUNT]; // named player text channels used by server-authored UI
 };
 

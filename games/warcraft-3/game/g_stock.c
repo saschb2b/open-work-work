@@ -1299,10 +1299,8 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
     gold = (uint32_t)ceilf((float)MAX(0, data->goldcost) * rate);
     lumber = (uint32_t)ceilf((float)MAX(0, data->lumbercost) * rate);
     G_RemoveItem(item);
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN((uint32_t)USHRT_MAX,
-        (uint32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] + gold);
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN((uint32_t)USHRT_MAX,
-        (uint32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] + lumber);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
     G_RefreshResourceBar(clent);
     G_InvalidateCommands(client);
     return true;

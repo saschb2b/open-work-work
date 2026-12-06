@@ -671,9 +671,36 @@ blocking Town Hall footprint, rejection of lumber-only drop-offs for gold, drop-
 non-lethal chops, and both sides of the immobility contract. The in-engine fixture
 `games/warcraft-3/tests/resources-src/Units/UnitUI.slk` supplies `isbldg` for the same metadata lookup used by the game.
 
+## Resource cap
+
+Gold and lumber stop at **9999999** and never go below 0, whatever changes them: `SetPlayerState`, mined income,
+bounty, refunds, Bundle of Gold/Lumber, item sales, the `give` cheat. `RESOURCE_MAX` and `G_ClampResource` /
+`G_AddResource` in `g_local.h` hold the rule; every site that adds or assigns gold or lumber goes through them
+(spending sites subtract after an affordability check and cannot cross either end). Other player states have no cap:
+`playerState_t.stats` is 32-bit (protocol 33, save 176) as retail's player states are.
+
+Retail evidence, 1.29.2 (`Warcraft III.exe`, Game.dll built in): gold and lumber are stored in tenths, and the three
+paths that change them clamp the stored value to `[0, 0x5F5E0F6]` (99999990 tenths, 9999999 whole):
+
+| Address | Path |
+| --- | --- |
+| `0x4a9800` | `SetPlayerState`'s setter (the native at `0x4a97a0`, registered with the string `SetPlayerState`) |
+| `0x4bde70` | adding to a player state (current + amount × 10) |
+| `0x4b59b0` | income shared out to players (gathered gold and lumber) |
+
+To check it again: find the NUL-terminated string `SetPlayerState` in the exe and turn its file offset into a virtual
+address through the PE section table (image base 0x400000 plus the section's address plus the offset into it), run
+`objdump -d --no-show-raw-insn -M intel` on the exe (MSYS2's `mingw64/bin/objdump.exe` does), and
+`grep "push   0x<address>$"` finds the registration (`push sig; push name; push function; call 0x8ccc80`);
+`grep 0x5f5e0f6` lists the clamps. The often quoted
+1000000 is not in these paths; the `cmp reg, 0xf4240` hits in the exe are integer-to-text digit counting.
+Tests: `wc3_resource_cap.*` (SetPlayerState past 65535 and past the cap, income at the cap), the bounty, cheat and
+item tests in `t_combat.c`, `t_game.c` and `t_items.c`, `wc3_save.gold_and_lumber_past_65535_round_trip` and
+`net.all_player_stats_roundtrip_update_and_clear`.
+
 ## Unit-kill bounty
 
-A unit death may award gold/lumber to the killer's owner when the victim's owner has `PLAYERSTATE_GIVES_BOUNTY` enabled (Neutral Hostile defaults to enabled). `UnitBalance` provides `bountyplus`/`bountydice`/`bountysides` and their lumber counterparts; each die is rolled separately. This path is independent of Hero XP eligibility and does not reward friendly kills, self-kills, unattributed deaths or illusions. Bounty is credited in full, bypassing the upkeep income rate (retail upkeep taxes only mined gold; see `bounty_clamps_to_resource_cap_and_bypasses_upkeep` in `t_combat.c`), clamps stored 16-bit resources, and emits recipient-local `Bounty`/`LumberBounty` labels, plus the GoldCredit effect for positive gold awards. See [resource-gain-text.md](resource-gain-text.md). Transmute's `allowBounty` field and special kill-replacement semantics still need a retail-confirmed follow-up.
+A unit death may award gold/lumber to the killer's owner when the victim's owner has `PLAYERSTATE_GIVES_BOUNTY` enabled (Neutral Hostile defaults to enabled). `UnitBalance` provides `bountyplus`/`bountydice`/`bountysides` and their lumber counterparts; each die is rolled separately. This path is independent of Hero XP eligibility and does not reward friendly kills, self-kills, unattributed deaths or illusions. Bounty is credited in full, bypassing the upkeep income rate (retail upkeep taxes only mined gold; see `bounty_clamps_to_resource_cap_and_bypasses_upkeep` in `t_combat.c`), clamps at the [resource cap](#resource-cap), and emits recipient-local `Bounty`/`LumberBounty` labels, plus the GoldCredit effect for positive gold awards. See [resource-gain-text.md](resource-gain-text.md). Transmute's `allowBounty` field and special kill-replacement semantics still need a retail-confirmed follow-up.
 
 ### Human Construction Birth Emission
 

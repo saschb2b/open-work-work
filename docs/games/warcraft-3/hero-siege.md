@@ -22,7 +22,7 @@ single-player lobby below, a scripted hero ([driving a run](#driving-a-run)) and
 | Damage on the castle | Matches 1.29.2. A trace of every hit in the eighth minute of 3.12: Kel'Thuzad's 275+1d4 Pierce × 0.35 (Fortified) × 0.391 (26 armor) = 38; a Naga's 300 Normal × 0.70 × 0.391 = 82. The waves are simply that strong ([attack damage](attack-damage.md)). |
 | Defeat | Works through the real path: with one hero the castle falls about 12 game minutes in, its death trigger (3.12 `O104694`) calls `CustomDefeatBJ` for players 0 to 7, and the map's defeat dialog shows Restart, Reduce Difficulty, Load and Quit Campaign. |
 | Bosses and victory | The boss events fire ("Muradin is requested"), and in 3.28, 3.45 and 10.0.2 the hero fought and won the Special Event's boss duel ([other versions](#other-versions)). The chain to victory ([3.12's end game](#the-end-game-of-312)) was reached only by its own function: `jass O107727` (the victory timer's actions) calls `CustomVictoryBJ` and shows Victory with Continue and Quit Campaign. A whole game needs more than one hero (see [one hero per client](#one-hero-per-client)). |
-| Gold | Capped at 65535: `playerState_t.stats` is `uint16_t` (`common/shared.h`), and retail's cap is 1000000. 3.12 and 10.0.2 pay enough per wave to reach it within minutes. Widening the field changes the wire format. |
+| Gold | Fixed: gold and lumber reach 1.29.2's cap, 9999999 ([resource cap](economy-and-unit-presentation.md#resource-cap)). They stopped at 65535 while `playerState_t.stats` was 16-bit, which 3.12 and 10.0.2 reach within minutes of waves. |
 
 ### Other versions
 
@@ -35,7 +35,8 @@ Each version ran 900 s of wall time with one invulnerable Paladin (instant kill 
 | 3.45 | 19000, regenerates | Work | Works | As 3.28 | Works, as 3.28 | Defeat through the real path, about three times later than 3.28 in wall time |
 | 10.0.2 | 4750 (stock 2500 × 1.9) | Work; a boss wave brings `Nbbc` (player 11, 152500 life) | Works | Starting items; level 13 by the end | The Special Event arena at (4143, −6097) works as in 3.28 | Defeat through the real path |
 
-The Special Event's 50000 gold is cut at the [gold cap](#steps): a hero with 23073 gold ends with 65535, not 73073.
+The Special Event pays its 50000 gold in full: a hero with 23073 gold ends with 73073 (it ended with 65535 while
+the stats were 16-bit; `wc3_resource_cap.set_player_state_holds_gold_and_lumber_up_to_retails_cap`).
 
 - 3.45 calls `SetUnitUseFood` only from its `-nofood` command, and F-Day calls `BlzSetUnitAbilityCooldown` to stagger
   its golems' Thunder Clap. Both exist in 1.29.2's `common.j` and are registered (PR 120), and so is
