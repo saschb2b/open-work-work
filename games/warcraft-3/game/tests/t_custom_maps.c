@@ -464,7 +464,7 @@ TEST(wc3_custom_maps, terrain_pathable_edits_the_cell_and_answers_true_where_blo
 }
 
 /* Runs a script function that checks its globals with BJassAssert, and names the failed assertion. */
-static bool check_jass(cstring_t func) {
+bool check_jass(cstring_t func) {
     jass_callbyname(level.vm, func, false);
     if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s: %s\n", func, jass_rterror_message(level.vm));
     return !jass_rterror_pending(level.vm);

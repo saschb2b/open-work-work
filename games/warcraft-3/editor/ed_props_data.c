@@ -306,19 +306,7 @@ static void Ed_LoadPropsLayout(void) {
     char *text = Ed_ReadText("UI\\WorldEditLayout.txt");
     stbIniCache_t ini = { 0 };
     if (!text || !Stb_IniCacheLoadBuffer(&ini, text)) return free(text);
-    FOR_LOOP(p, MP_COUNT) {
-        char key[ED_MAX_STRING];
-        edRect_t *r = &edp.parts[p];
-        snprintf(key, sizeof(key), "%s_Pos", ed_mp_parts[p].key);
-        cstring_t const pos = Stb_IniCacheFind(&ini, ed_mp_parts[p].section, key);
-        snprintf(key, sizeof(key), "%s_Size", ed_mp_parts[p].key);
-        cstring_t const size = Stb_IniCacheFind(&ini, ed_mp_parts[p].section, key);
-        if (pos) sscanf(pos, "%d , %d", &r->x, &r->y);
-        if (size) sscanf(size, "%d , %d", &r->w, &r->h);
-        if (!pos && !size)
-            fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no %s_Pos or _Size in [%s]\n", ed_mp_parts[p].key,
-                    ed_mp_parts[p].section);
-    }
+    FOR_LOOP(p, MP_COUNT) Ed_ReadPart(&ini, ed_mp_parts[p].section, ed_mp_parts[p].key, &edp.parts[p]);
     FOR_LOOP(v, MPV_COUNT) {
         cstring_t const value = Stb_IniCacheFind(&ini, ed_mp_values[v].section, ed_mp_values[v].key);
         edp.values[v] = value ? atoi(value) : 0;

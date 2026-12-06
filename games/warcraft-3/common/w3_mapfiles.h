@@ -8,6 +8,10 @@
  * for byte. Consumers: the map document (w3_mapdoc.c), tools/maptool.c and the editor. Formats are described field by
  * field in docs/games/warcraft-3/file-formats/map.md. */
 
+#define W3E_MAGIC MAKEFOURCC('W', '3', 'E', '!') // war3map.w3e's first four bytes
+#define DOO_MAGIC MAKEFOURCC('W', '3', 'd', 'o') // war3map.doo's and war3mapUnits.doo's
+#define WPM_MAGIC MAKEFOURCC('M', 'P', '3', 'W') // war3map.wpm's
+
 /* Layout choices a file does not record itself; the map document derives them from war3map.w3i and keeps the one
  * that reads the file exactly. */
 enum {

@@ -1306,7 +1306,12 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
  * native through CUnit.setPointAndCheckUnstuck(): test the requested point,
  * then walk a deterministic 64-world-unit square spiral for at most 300
  * candidates. Keep the requested point as the fallback when no candidate is
- * legal, matching Warsmash's outputX/outputY initialization. */
+ * legal, matching Warsmash's outputX/outputY initialization.
+ * TODO: 1.29.2's CreateUnit placement (0x6be040 -> 0x8bf620) tests the point, then up to 31 rings one pathing cell
+ * (32 units) wider each, about 1000 units of reach against this spiral's 544, with one of four ring scanners
+ * (0x8c01c0, 0x8c0520, 0x8c06e0, 0x8c0370) chosen by a mode whose origin is not yet read; port it once the scan order
+ * is known, since a different order picks a different free spot. Its failure path matches this one: the requested
+ * point is kept and the unit overlaps. */
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out) {
     int check_x = 0, check_y = 0;
 
