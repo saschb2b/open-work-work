@@ -9,7 +9,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 - **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
   Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
-  their delay. Before, the call did nothing. Saves from earlier versions don't load.
+  their delay. Before, the call did nothing.
 - **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
   (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
   with the life and mana the item gives, used up at that death.
@@ -26,7 +26,6 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
   armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
   but extra magic damage. Before, every hit dealt its full amount.
-
 - **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
   its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
   custom units kept the armor of the unit they were copied from.
@@ -34,17 +33,10 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
   way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
-
 - **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
   (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
   name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
   takes its bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
-  Saves from earlier versions don't load.
-- **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
-  field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
-  work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
-  into the editor's fields no longer garbles it, and the Trigger Editor shows a newly opened map's script from its
-  first line.
 - **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
   defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
 - **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
@@ -58,7 +50,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   no longer stop their script there.
 - **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
   group into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times
-  faster. Saves from earlier versions don't load.
+  faster.
 - **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in
   Warcraft III; before, the click did nothing because the heroes belong to another player. Map triggers that wait for
   a player to select a unit now see who clicked, and a second click on a selected unit counts.
@@ -80,24 +72,20 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   around it.
 - **Maps can wall off and open ground by script.** Castle Fight builds the walls along its lanes again, and maps that
   ask whether a point can be walked on (DotA) get the answer Warcraft III gives. The walls stay after loading a save.
-  Saves from earlier versions don't load.
 - **The map editor edits what is placed.** Double-click a unit, building, item, doodad or destructable, or use
   Edit > Edit Properties, and World Editor's Unit or Doodad Properties opens with its owner, facing, hit points,
   mana, hero level and attributes, gold, waygate, colour, variation and scale, laid out and worded from your
   Warcraft III files. OK is one edit Ctrl+Z takes back; Cancel changes nothing.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
-  before no wave ever came. Saves from earlier versions don't load.
+  before no wave ever came.
 - **Footmen Frenzy's armies march, and computer players attack.** New footmen walk to their base's rally point and
   the computer players of Footmen Frenzy 9.0 and 5.0 send their waves at the enemy bases, where both stood at home.
   Map triggers that pick town halls, workers, sappers, ancients or giants find them again, and computer players see
-  Undead and Night Elf bases. Saves from earlier versions don't load.
+  Undead and Night Elf bases.
 - **Ships fire their cannons in BattleShips.** A ship's weapons are cannon items, and none of them fired, so ships
   could not fight. Every carried cannon now fires on its own cooldown, and a cannon that counts double (two of the
-  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice. Saves from earlier versions don't load.
-- **A `units` cheat lists the living units.** With cheats on, `units [rawcode]` prints every living unit's number,
-  type, owner, place and life, so a scripted run can select and order units by number
-  ([scripted play](docs/diagnostic-tools.md#scripted-play)).
+  same Phoenix Fire in one item, as in BattleShips Crossfire) fires twice.
 - **Custom maps' weapon edits apply.** A map that gives a unit an attack, takes it away or changes its damage, range,
   cooldown or targets now gets that unit. Line Tower Wars 7's towers, built from the Farm, fire at the creeps, and its
   creeps, whose attacks the map turns off, walk the maze instead of breaking it.
@@ -117,10 +105,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   files holding MP3 audio (Castle Fight's alarm, Run Kitty Run's music), are read by what is inside them. Maps with
   hundreds of sounds, such as Legion TD Mega and Bleach vs One Piece, no longer go silent after the first 512.
 - **Multiboards take the sizes maps ask for.** DotA 6.78c's 29 x 21 stats board and Warlock's 31-column scoreboard
-  fill every cell instead of stopping at 24 rows and 12 columns. Saves from earlier versions don't load.
+  fill every cell instead of stopping at 24 rows and 12 columns.
 - **Maps can make as many leaderboards as they like.** Sheep Tag AI Kilroy 2.0 builds a new leaderboard on every
   rescue; after the 32nd its score board stopped updating. Each player now sees the newest board, as in 1.29.2.
-  Saves from earlier versions don't load.
 - **Blight shows on the largest maps.** On maps bigger than 256x256 tiles, such as Gaias Retaliation (480x256),
   the game now shows the Blight and no longer drops the unit updates that arrived along with it.
 - **The map editor places units, buildings, heroes, items and start locations.** Layer > Units (U) opens World
@@ -138,10 +125,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 - **More custom maps run their scripts.** Legion TD Mega no longer stops reading its script at a stray byte order
   mark, Vampirism Fire no longer crashes, DotA's regions keep all their rectangles, and maps that ask for
   `IsUnitIdType`, multiboard titles, construction progress or trigger sync get an answer instead of an error.
-  Saves from earlier versions don't load.
 - **Scripts that remember the local player show each player their own messages.** Vampirism Fire's tips, vote
   messages and timed notices, and DotA's per-player colours, now reach the right player, and a local-player check
-  with an `else` sends everyone else down the other branch. Saves from earlier versions don't load.
+  with an `else` sends everyone else down the other branch.
 - **Maps with an empty minimap picture keep a clean minimap.** Maps such as Uther Party ship an empty minimap image
   next to their own preview picture; the game's minimap no longer shows the missing-texture pattern for it, and the
   map browser hides a preview the map asks to hide, as Custom Game and the LAN screens already did.
@@ -206,7 +192,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   each with its texture's picture and name, and Blight. Painting a tile varies its look the way World Editor does,
   painting blight shows it on the ground at once, and the pathing follows both. The editor now draws a map's blight,
   which it did not show before. Smooth evens the ground with the weights from World Editor's data, and with Shift
-  held it uses that data's reverse weights.
+  held it uses that data's reverse weights. Painting shows as you stroke, and raising land beside a cliff keeps the cliff's grass or dirt on its edge.
 - **The map editor builds cliffs, ramps and water.** The terrain palette's Apply Cliff raises and lowers the ground
   by one or two cliff levels, digs shallow and deep water, and lays a ramp down a cliff. Cliff Type picks which of
   the map's cliffs a brush builds. Cliffs never jump more than two levels from one corner to the next, the water's
