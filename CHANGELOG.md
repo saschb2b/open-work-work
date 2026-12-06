@@ -6,6 +6,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon)
+  no longer stop their script there.
 - **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
   group into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times
   faster. Saves from earlier versions don't load.

@@ -122,6 +122,7 @@ without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts
 | Computer players never attack (Footmen Frenzy 9.0 AI, Footman Frenzy 5.0 AI, and the AI of any map without gold mines) | `common.ai` finds enemy bases and its own towns through `GetEnemyBase`/`GetTownUnitCount`, which the engine counted as units with a gold drop-off. FF's town is a barracks typed `TownHall` with no drop-off, so the AI found no enemy base and kept its army home. 1.29.2's data agrees with the classification: every race's hall is `TownHall` in `UnitBalance.slk`, the Necropolis and Tree of Life return no gold, and `common.ai` asks `TownHasHall` and `TownHasMine` separately. | `G_BotTown` counts living, finished units with the `TownHall` classification; gold-mine ownership still goes by the nearest drop-off. See [player AI](player-ai.md#towns-are-town-halls). | `wc3_bot.enemy_base_is_a_town_hall_without_resource_return` |
 | `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 | Line Tower Wars 7 1.1 (95): towers built from the Farm never fire, and creeps with their attack turned off attack and break the maze | Map edits to a unit's weapons (`uaen`, `ua1b`, `ua1g`, `ua1r`, `ua1c`, ...) were never applied: the weapons table was the one unit table without a map override, and `G_UnitWeapons` read the base unit's row. Target lists (`ua1g`, `ua2g`) arrive as text, like `targs1` in the SLK, but were mapped to the number. | `AddMapUnitWeaponsOverride` builds the weapons row like the other unit tables, and `G_UnitWeapons` reads it first; `ua1g`/`ua2g` go to the text and get the same mask as the SLK. The rows are rebuilt from the map, not saved. | `map_weapon_edits_give_and_take_attacks` |
+| `unknown function: MultiboardSetItemsValue` (UltiFootsSE .66b): the script stopped there, so the kill board stayed empty | `MultiboardSetItemsValue`, `MultiboardSetItemsValueColor` and `MultiboardSetItemsIcon` were not registered (their sisters `...Style` and `...Width` were). | Each sets every cell of the board, like its one-item form. | `multiboard_sets_every_item_at_once` |
 | No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
 | Castle Fight v1.12's lane walls are not built; DotA 6.78c takes every point for unwalkable | `SetTerrainPathable` did nothing and `IsTerrainPathable` answered true everywhere. | `SetTerrainPathable` sets or clears the type's bit in the map's own 32-unit pathing cell and rebakes movement; `IsTerrainPathable` answers true where the type may not pass, as retail does ([terrain pathing](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#terrain-pathing)). The edits are saved (save version 168). | `terrain_pathable_edits_the_cell_and_answers_true_where_blocked`, `wc3_save.terrain_pathing_edits_round_trip` |
 | Empty slots and the neutral players get barracks that spawn footmen (Footmen Frenzy 5.4); the hero taverns die five seconds in (Footmen Frenzy 9.0's leave check kills the units of every player in `GetPlayersAll()` whose slot is not playing) | `ForceEnumPlayers`, which fills `GetPlayersAll()`, took all sixteen players. 1.29.2's (`0x490840`, enumerator `0x5019d0`) walks players 0-23 and skips a player whose slot state (the player's `+0x2d0`, which `GetPlayerSlotState` at `0x494980` returns) is empty, so neutrals and empty slots are out and a player who left stays in. | `ForceEnumPlayers` and `ForceEnumPlayersCounted` take the playable players whose slot is not empty (`G_ForcePlayerExists` in `api_misc.h`). | `force_enum_players_takes_the_players_in_the_game` |
@@ -241,3 +242,63 @@ Rerun the bounded check of all five with a hidden-window client (it also catches
 build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
   +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
 ```
+
+### Footmen Frenzy
+
+Checked 2026-12-05 in TFT with lobby runs of 12 slots (player 0 human, the rest Normal computers), 6000 frames with
+`-com_fast_forward` and 1800-4200 frames in real time for pictures.
+
+| Map | Version | epicwar | Players, AI |
+| --- | --- | --- | --- |
+| Footmen Frenzy | 9.0 AI | 15434 | 4 teams of 3; World Editor AI script (`StartMeleeAI`) per computer |
+| Footman Frenzy | v5.0 AI | 6171 | 4 teams of 3; World Editor AI script per computer |
+| Footmen Frenzy | 5.4 unprot | 189580 | 4 teams of 3; no AI: computers stay home, as on retail |
+| Ultimate Footmen Frenzy | | 35021 | 4 teams of 3; no AI |
+| UltiFootsSE | .66b | 115276 | up to 10; no AI; the host picks the team setup in a dialog |
+| Footmen vs Grunts | v4.35 | 295 | 2 teams; no AI, players buy and send units |
+| Footman War | 4.9 (ROC `.w3m`) | 136 | 8 players; melee AI scripts started by the map |
+
+The core loop: each player gets a barracks (placed, or created for every player of `GetPlayersAll()`) that is the
+player's town hall; periodic triggers spawn footmen at it and "Units Move to Rally Point" orders each new unit to
+attack-move to the rally of its owner's `TOWNHALL` units. Heroes are bought at Neutral Passive taverns, upgrades are
+researched at the barracks (the AI versions also grant them with `SetPlayerTechResearched`), items come from shops.
+A player whose barracks dies is removed from `GetPlayersAll()`; a periodic trigger declares the last team standing
+the winner with `CustomVictoryBJ`.
+
+| Step | Status |
+| --- | --- |
+| Periodic spawns | Work on every map. |
+| Rally and attack-move | Fixed: `IsUnitType` ignored the `townhall` classification, so nothing moved ([#77](https://github.com/saschb2b/open-work-work/pull/77)). |
+| Barracks per player, hero taverns | Fixed: `GetPlayersAll()` held the neutrals and empty slots, so 5.4 built them spawning barracks and 9.0's leave check killed the taverns every five seconds ([#85](https://github.com/saschb2b/open-work-work/pull/85)). |
+| Computer players | Fixed: towns were gold drop-offs, so the FF AIs found no enemy base and never attacked (#77). After it, 9.0 AI's armies meet in the centre, heroes revive, upgrades are researched. |
+| Leaderboard and multiboard | UltiFootsSE's kill multiboard fills in after the fix above. Ultimate Footmen Frenzy's leaderboard (`LeaderboardSetPlayerItemValueBJ` on kills) was not watched. |
+| Item shops | Items are sold and carried. The stock item abilities Gloves of Haste (`AIas`), Boots of Speed (`AIms`), Mask of Death (`AIva`) and permanent damage (`AIaa`) are still TODO; compat-herosiege owns them. |
+| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. |
+| End of game | Not reached: no team was eliminated within 6000 frames. The win trigger is plain JASS on `GetPlayersAll()` and `CustomVictoryBJ`. |
+
+Open gaps:
+
+- **`UnitDamagePoint` is not registered.** Ultimate Footmen Frenzy's ultimate (`A08B`) calls `UnitDamagePointLoc`
+  with delay 0 and 1,000,000 damage after making every base and the caster invulnerable, so the area damage hits
+  allies too. In 1.29.2 (`0x4aeea0`) a delay up to a constant at `0x112d88c` damages at once through `0x48f0a0`
+  and returns true; a longer delay takes a separate path (`0x4aef3d`). Which widgets `0x48f0a0` hits is not read
+  yet.
+- **`UnitDamageTarget` ignores the attack and damage types** (`api_unit.h`), so map-scripted damage skips armor.
+- **`CreateUnit: no legal spawn point`** floods the log when a base that nobody empties fills up (Footmen Frenzy 5.4
+  with idle computers: 3474 units in 6000 frames). Retail places such units further out; not compared.
+- **Footman War 4.9's computers do not move** in 6000 frames although the map starts the melee AI scripts; not
+  investigated.
+
+Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
+command line holds too few arguments):
+
+```
+lobby_start_local "Maps/Download/footmenfrenzy/15434/<map>.w3x"
+lobby_config 0 12 "ff"
+lobby_slot 0 1 0 1 1 0 0 1 100 "Me"
+lobby_slot 1 1 1 2 2 0 1 1 100 "Computer"    # ... one line per slot: visible map_player type race team color difficulty handicap
+map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
+```
+
+`build/bin/openwarcraft3 -data <WC3> -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 +exec
+<that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.

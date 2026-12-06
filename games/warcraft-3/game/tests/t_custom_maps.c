@@ -101,6 +101,33 @@ TEST(wc3_custom_maps, multiboard_takes_the_sizes_maps_ask_for) {
     T_NULL(G_MultiboardCell(board, 0, 40));
 }
 
+/* UltiFootsSE .66b fills its kill board with MultiboardSetItemsValue(m, "0"), and maps set every cell's icon and
+ * value colour the same way; the three whole-board setters were not registered, so the script stopped there. */
+TEST(wc3_custom_maps, multiboard_sets_every_item_at_once) {
+    multiboard_t *board;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    local multiboard mb = CreateMultiboard()\n"
+        "    call MultiboardSetRowCount(mb, 3)\n"
+        "    call MultiboardSetColumnCount(mb, 2)\n"
+        "    call MultiboardSetItemsValue(mb, \"0\")\n"
+        "    call MultiboardSetItemsValueColor(mb, 255, 204, 0, 255)\n"
+        "    call MultiboardSetItemsIcon(mb, \"ReplaceableTextures\\CommandButtons\\BTNFootman.blp\")\n"
+        "    call MultiboardSetItemsValue(null, \"1\")\n"
+        "endfunction\n"));
+    board = &level.multiboards[0];
+    T_ASSERT(board->inuse);
+    FOR_LOOP(row, 3) FOR_LOOP(col, 2) {
+        struct gmultiboardcell_s const *cell = G_MultiboardCell(board, row, col);
+        T_NOT_NULL(cell);
+        if (!cell) continue;
+        T_STREQ(cell->value, "0");
+        T_ASSERT(cell->value_color_set);
+        T_EQ(cell->value_color.r, 255); T_EQ(cell->value_color.g, 204); T_EQ(cell->value_color.b, 0);
+        T_ASSERT(strstr(cell->icon, "BTNFootman.blp"));
+    }
+}
+
 /* DotA Allstars 6.61c and 6.78c build regions from more than 16 rectangles; the engine refused every rectangle past
  * the 16th, so units entering those parts of the map fired no trigger. Clearing a rectangle and the cell natives
  * (stubs before) take an area out or add one 32x32 cell; a later addition wins over an earlier clear. */
