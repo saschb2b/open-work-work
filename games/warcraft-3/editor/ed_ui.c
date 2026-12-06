@@ -6,8 +6,11 @@
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
+#include "ed_dialog.h"
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_folder.h"
+#include "ed_gamecam.h"
 #include "ed_objprops.h"
 #include "ed_overwrite.h"
 #include "ed_props.h"
@@ -127,7 +130,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
-    { S_MENU_VIEW, NULL, LAYER_COUNT },
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 }, /* and Snap to Game Camera (ed_gamecam.c) */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -289,17 +292,17 @@ static void Ed_CmdOpen(void) {
     }
     ed.num_maps = 0;
     ed.ei.FS_ListMaps(Ed_ListMap, NULL);
-    ed.name[0] = '\0';
+    Ed_FolderName(ED_FOLDER_OPEN, "", "", ed.name, sizeof(ed.name)); /* the folder last opened from, as a filter */
     ed.dialog = DLG_OPEN, ed.focus = true;
 }
 
-/* Save As suggests the map's own name below Maps, where a map inside an archive is saved as a copy. */
+/* Save As suggests the map's own path; for a map inside an archive, which is saved as a copy, its name in the folder
+ * last saved to (ed_folder.c), below Maps the first time. */
 static void Ed_CmdSaveAs(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
-    int const len = ed.doc.disk[0] ? snprintf(ed.name, sizeof(ed.name), "%s", ed.doc.path)
-                                   : snprintf(ed.name, sizeof(ed.name), "Maps\\%s", base);
-    if (len >= (int)sizeof(ed.name)) ed.name[0] = '\0'; /* no suggestion rather than a cut one */
+    if (!ed.doc.disk[0]) Ed_FolderName(ED_FOLDER_SAVE, "Maps", base, ed.name, sizeof(ed.name));
+    else if (snprintf(ed.name, sizeof(ed.name), "%s", ed.doc.path) >= (int)sizeof(ed.name)) ed.name[0] = '\0';
     ed.dialog = DLG_SAVE_AS, ed.focus = true;
 }
 
@@ -325,7 +328,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_GameCamKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
@@ -394,6 +397,7 @@ static void Ed_Menu(edItem_t const *items, uint32_t count) {
 static void Ed_ViewMenu(void) {
     nk_layout_row_dynamic(ed.nk, ED_ITEM_H, 1);
     FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]);
+    Ed_GameCamMenu();
 }
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
@@ -614,13 +618,14 @@ cstring_t Ed_Title(edString_t s, char *out, size_t size) {
     return out;
 }
 
-/* A dialog with a client area of w by h pixels, as WorldEditLayout.txt sizes it, in the middle of the window and in
- * front; Ed_Put places its parts from the client area's top left. False when it is not shown this frame. */
+/* A dialog with a client area of w by h pixels, as WorldEditLayout.txt sizes it, in front, in the middle of the window
+ * until its title bar is dragged (ed_dialog.c); Ed_Put places its parts from the client area's top left. False when it
+ * is not shown this frame. */
 bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window *s = &nk->style.window;
-    float const ww = w + 2 * s->border, wh = h + Ed_TitleH() + 2 * s->border;
-    struct nk_rect const r = nk_rect((ed.window.width - ww) * 0.5f, (ed.window.height - wh) * 0.5f, ww, wh);
+    struct nk_rect r;
+    Ed_DialogPlace(id, w + 2 * s->border, h + Ed_TitleH() + 2 * s->border, &r);
     nk_style_push_vec2(nk, &s->padding, nk_vec2(0, 0));
     nk_style_push_vec2(nk, &s->spacing, nk_vec2(0, 0));
     bool const shown = nk_begin_titled(nk, id, title, r, NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_NO_SCROLLBAR);
@@ -661,7 +666,14 @@ int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
 bool Ed_NameField(float y) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
-    if (ed.focus && !(left->clicked && left->down)) nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
+    if (ed.focus && !(left->clicked && left->down)) {
+        /* The cursor starts after what the field suggests, so typing goes on after Open's folder (ed_folder.c):
+         * nk_edit_focus makes the field active before it is drawn, which Nuklear's NK_EDIT_GOTO_END_ON_ACTIVATE
+         * does not take for an activation, and the cursor stayed at 0. */
+        struct nk_edit_state *e = &ed.nk->current->edit;
+        nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
+        e->cursor = e->sel_start = e->sel_end = nk_utf_len(ed.name, (int)strlen(ed.name));
+    }
     Ed_Put((float)s->edit_pos[0], (float)s->edit_pos[1] + y, (float)s->edit_size[0], (float)s->edit_size[1]);
     return nk_edit_string_zero_terminated(ed.nk, NK_EDIT_FIELD | NK_EDIT_SIG_ENTER, ed.name, sizeof(ed.name), NULL) &
            NK_EDIT_COMMITED;
@@ -678,6 +690,7 @@ static bool Ed_Matches(cstring_t path, cstring_t filter) {
 
 static void Ed_OpenMap(cstring_t path) {
     snprintf(ed.pending, sizeof(ed.pending), "%s", path);
+    Ed_FolderRemember(ED_FOLDER_OPEN, path);
     ed.dialog = DLG_NONE;
     Ed_Ask(AFTER_OPEN);
 }
@@ -717,6 +730,7 @@ static void Ed_OpenDialog(void) {
 
 void Ed_SaveAsNow(void) {
     if (!Ed_SaveAs(ed.name)) return;
+    Ed_FolderRemember(ED_FOLDER_SAVE, ed.name);
     ed.dialog = DLG_NONE;
     if (ed.after != AFTER_NONE) Ed_Finish();
 }
