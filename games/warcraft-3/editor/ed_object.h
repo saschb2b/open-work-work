@@ -20,6 +20,11 @@
 #define ED_OBJ_CLASSES 3    // nodes below a race in a tab with a list table: an ability's Units, Heroes and Items
 #define ED_OBJ_MAX_OPEN 256 // tree nodes open at once; opening one more closes the oldest (logged)
 #define ED_OBJ_LABEL (2 * ED_MAX_STRING + 4) // bytes; a field's "Category - Name", both World Editor strings
+#define ED_OBJ_NUM 64       // bytes; a number field's value as text: "%.9g" of a float is 16 at most, kept wide
+
+/* What a number field makes of a typed text (Ed_ObjWithin, ed_object.c; the value dialog acts on it): no number, a
+ * number within the field's limits, or one a limit cut. */
+typedef enum { FIT_NAN, FIT_OK, FIT_CUT } edObjFit_t;
 
 /* The strings each tab shows, a key per kind (ed_obj_kind_keys): the tab, the roots, the new object dialog's title
  * and base list, the text dialog's message, the list's column heads, the value dialog's title ("%s" the field), the
@@ -117,6 +122,8 @@ bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f);
 uint32_t Ed_ObjLevels(edObj_t const *o);
 bool Ed_ObjTft(void);
 void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg);
+void Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]);
+edObjFit_t Ed_ObjWithin(edObj_t const *o, w3ObjField_t const *f, cstring_t text, char out[ED_OBJ_NUM]);
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text);
 bool Ed_ObjResetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
 bool Ed_ObjNew(uint32_t base, cstring_t name);
