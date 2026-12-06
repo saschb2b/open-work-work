@@ -1,7 +1,8 @@
 #ifdef BZ_TESTS
 /* Regression tests for the unit data custom maps rely on (docs/games/warcraft-3/custom-map-compatibility.md): unit
- * type and classification checks, construction progress, and the attacks a map's object data gives or takes. Each
- * test recreates the map's construct in a small script; no test names a map or reads its archive. */
+ * type and classification checks, construction progress, the attacks a map's object data gives or takes, and the
+ * events a building raises when it finishes training. Each test recreates the map's construct in a small script; no
+ * test names a map or reads its archive. */
 #include "test.h"
 #include "../g_local.h"
 #include "jass/jass.h"
