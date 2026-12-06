@@ -269,7 +269,8 @@ static void TP_StepSize(void) {
     case 2:
         if (!TE_Find(TP_T("Spielbar-#"))) break;
         T_ASSERT(TE_Find("24 x 24") && TE_Find("32 x 32") && TE_Find(TP_T("Mittel-#")) && TE_Find("4"));
-        T_ASSERT(te.num_tris >= TP_ARROWS && TE_Grey(TP_T("Kartengrenzen modifizieren-#")));
+        /* Modify Map Bounds is offered since the map can be resized: test_editor_resize.c */
+        T_ASSERT(te.num_tris >= TP_ARROWS && !TE_Grey(TP_T("Kartengrenzen modifizieren-#")));
         TP_Arrow(0), te.stage++;
         break;
     case 3: if (TE_Find("24 x 24") && TE_Click(TP_T("Kameragrenzen modifizieren-#"))) te.stage++; break;
