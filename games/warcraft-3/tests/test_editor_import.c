@@ -199,9 +199,10 @@ TEST(editor, import_manager_imports_moves_deletes_and_exports_a_file) {
         ti_ed = e;
         TE_Begin(TI_Step);
         Cvar_Set("fs_expansion", ti_editions[e].expansion);
-        snprintf(ti_src, sizeof(ti_src), "%s/Horn.wav", te.home);
-        snprintf(ti_out, sizeof(ti_out), "%s/exported.bin", te.home);
-        snprintf(ti_none, sizeof(ti_none), "%s/nothing.wav", te.home);
+        /* the home's path leaves room for a file's name, which GCC's format-truncation check wants shown */
+        T_ASSERT(snprintf(ti_src, sizeof(ti_src), "%s/Horn.wav", te.home) < (int)sizeof(ti_src));
+        T_ASSERT(snprintf(ti_out, sizeof(ti_out), "%s/exported.bin", te.home) < (int)sizeof(ti_out));
+        T_ASSERT(snprintf(ti_none, sizeof(ti_none), "%s/nothing.wav", te.home) < (int)sizeof(ti_none));
         FILE *f = fopen(ti_src, "wb");
         T_NOT_NULL(f);
         if (f) {
