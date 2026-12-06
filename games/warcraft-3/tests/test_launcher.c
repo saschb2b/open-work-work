@@ -164,6 +164,11 @@ static bool LT_Off(cstring_t label) {
     return t && !memcmp(&t->color, &SETUP_OFF, sizeof(color32_t));
 }
 
+/* The pointer to a window pixel, through SDL's queue. */
+static void LT_Move(int x, int y) {
+    SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } });
+}
+
 /* A left click on the middle of the control whose label is text, through SDL's queue in window pixels. */
 static bool LT_Click(cstring_t label) {
     ltText_t const *t = LT_Find(label);
@@ -373,13 +378,36 @@ TEST(launcher, plays_the_edition_chosen_on_it) {
     T_STREQ(Cvar_String("cl_launcher_expansion", ""), "1");
 }
 
-/* Play starts the game and the launcher stays open, as a game launcher does: Play again starts a second one (two
- * players on one machine, for LAN), and Escape then closes the launcher alone. */
+/* Play starts the game and the launcher stays open, as a game launcher does. The pointer on the square beside Play
+ * names it (Settings); after the start Play reads Starting... and the line under it says where the game is, and a
+ * second press so soon (a double click) starts no second game. Escape leaves the page as it is; B closes it. */
 static void LT_StepStaysOpen(void) {
-    if (!LT_Find("Play")) return;
-    if (lt.stage == 0) LT_Click("Play"), lt.stage++;
-    else if (lt.stage == 1 && lt.starts == 1) LT_Click("Play"), lt.stage++;
-    else if (lt.stage == 2 && lt.starts == 2) LT_Key(SDLK_ESCAPE), lt.stage++;
+    ltText_t const *play = LT_Find("Play"), *starting = LT_Find("Starting...");
+    switch (lt.stage) {
+    case 0:
+        if (!play) return;
+        T_ASSERT(!LT_Find("Settings"));
+        LT_Move((int)((play->rect.x + play->rect.w + SETUP_PX(28)) / look.px),
+                (int)((play->rect.y + LT_LINE_H / 2) / look.px)), lt.stage++;
+        break;
+    case 1:
+        T_ASSERT(LT_Find("Settings")); /* the tooltip of the square with the bars */
+        LT_Click("Play"), lt.stage++;
+        break;
+    case 2:
+        if (lt.starts != 1 || !starting) return;
+        T_ASSERT(LT_DrawnPart("Warcraft III is starting in its own window."));
+        LT_Click("Starting..."), lt.stage++;
+        break;
+    case 3:
+        T_EQ(lt.starts, 1u);
+        LT_Key(SDLK_ESCAPE), lt.stage++;
+        break;
+    case 4:
+        T_ASSERT(starting != NULL); /* still open */
+        LT_Pad(SDL_CONTROLLER_BUTTON_B), lt.stage++;
+        break;
+    }
 }
 
 TEST(launcher, play_starts_the_game_and_stays_open) {
@@ -389,8 +417,8 @@ TEST(launcher, play_starts_the_game_and_stays_open) {
     Cvar_Set("data", dir);
     lt.close_on_start = false;
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
-    T_EQ(lt.stage, 3u);
-    T_EQ(lt.starts, 2u);
+    T_EQ(lt.stage, 5u);
+    T_EQ(lt.starts, 1u);
 }
 
 /* The first start: no folder yet, so the chooser is open; a folder dropped on the window is taken, the page shows it,
@@ -505,7 +533,8 @@ static void LT_StepSettings(void) {
     case 5:
         if (LT_Find("Start the game directly")) return;
         T_ASSERT(LT_Find("Play")); /* the page again, the dialog closed */
-        LT_Key(SDLK_ESCAPE); /* quits */
+        LT_Key(SDLK_ESCAPE); /* backs out of nothing on the page: the launcher stays */
+        LT_Pad(SDL_CONTROLLER_BUTTON_B); /* quits */
         lt.stage++;
         break;
     }

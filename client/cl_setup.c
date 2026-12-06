@@ -72,7 +72,7 @@ static color32_t const UI_CARD = { 30, 32, 38, 252 }, UI_WELL = { 20, 22, 27, 23
 static color32_t const UI_RAISED = { 42, 45, 52, 255 }, UI_RAISED_HOVER = { 52, 56, 67, 255 };
 static color32_t const UI_PILL_TEXT = { 208, 212, 218, 255 }, UI_GHOST_HOVER = { 255, 255, 255, 20 };
 static color32_t const UI_ROW = { 28, 30, 35, 230 }, UI_ROW_HOVER = { 34, 37, 43, 240 };
-static color32_t const UI_ROW_ON = { 38, 41, 49, 255 };
+static color32_t const UI_ROW_ON = { 48, 53, 64, 255 }; /* the chosen row, a clear step over the others */
 /* The blue of the primary action, its hover, the lighter part attached to it, a chosen row's bar, the focus ring. */
 static color32_t const UI_BLUE = { 22, 102, 216, 255 }, UI_BLUE_HOVER = { 31, 117, 234, 255 };
 static color32_t const UI_BLUE_PART = { 37, 132, 245, 255 }, UI_BAR = { 26, 115, 232, 255 };

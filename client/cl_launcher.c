@@ -87,9 +87,20 @@ static struct {
     bool dirty;             /* a choice config.cfg keeps */
     rect_t rects[NUM_LN], srects[NUM_LS], wrects[NUM_WC];
     int whover;             /* the window control under the mouse (windowControl_t); -1: none */
+    uint32_t started;       /* SDL_GetTicks of the last start (Play or Editor); 0: none yet */
+    bool started_editor;    /* that start was the editor's */
+    bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
+    bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
+    SDL_Cursor *hand;       /* the pointer over a control, as a desktop app shows it */
+    bool over;              /* the pointer is over a control: the hand is up */
 } ln;
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
+
+#define LN_START_HOLD 1500 // milliseconds; a second Play or Editor this soon after a start is a double click: ignored
+#define LN_START_SHOW 8000 // milliseconds; how long Play and the status line say the game or the editor is starting
+#define LN_FRAME_MS 16     // milliseconds; a frame with the window in front, about 60 a second
+#define LN_IDLE_MS 100     // milliseconds; a frame while another window (the game it started) has the focus
 
 /* ------------------------------------------------------------------------------------------------ choices */
 
@@ -242,11 +253,18 @@ static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
  * are written first, so the started program reads them from config.cfg. */
 static void CL_LauncherStart(bool editor) {
     cstring_t const args[] = { editor ? "-editor" : "-play", "-data", ln.install.path, ln.tft ? "-tft" : "-roc" };
+    if (ln.started && SDL_GetTicks() - ln.started < LN_START_HOLD) return; /* a double click starts one */
     Cvar_Set("data", ln.install.path);
     Cmd_ExecuteString("writeconfig"), ln.dirty = false;
     ln.notice[0] = '\0';
-    if (!CL_StartSelf(args, sizeof(args) / sizeof(*args)))
+    if (CL_StartSelf(args, sizeof(args) / sizeof(*args))) ln.started = SDL_GetTicks() | 1, ln.started_editor = editor;
+    else
         snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
+}
+
+/* A start a moment ago, of the editor or of the game: Play and the status line say so for LN_START_SHOW. */
+static bool CL_LauncherStarting(bool editor) {
+    return ln.started && ln.started_editor == editor && SDL_GetTicks() - ln.started < LN_START_SHOW;
 }
 
 static void CL_LauncherActivate(int item) {
@@ -275,9 +293,20 @@ static void CL_LauncherActivate(int item) {
 
 /* A control of the page in its rect (ln.rects[item], set by the caller), with the page's focus and mouse-over. */
 static void CL_LauncherButton(int item, cstring_t label, uint32_t state) {
-    if (ln.page && ln.focus == item) state |= SB_FOCUS;
+    if (ln.page && ln.focus == item && (ln.keys || look.have_controller)) state |= SB_FOCUS; /* none for the mouse */
     if (ln.page && ln.hover == item) state |= SB_HOVER;
     CL_SetupButton(&ln.rects[item], label, state);
+}
+
+/* A tooltip: the name of a control that shows only a mark (Play's settings, the window's controls), under it or above,
+ * kept inside the window. */
+static void CL_LauncherTip(rect_t const *r, cstring_t text, bool above) {
+    float const w = CL_SetupWidth(look.small, text) + SETUP_PX(16), h = SETUP_PX(26);
+    float const x = MAX(SETUP_PX(4), MIN(look.wf - w - SETUP_PX(4), r->x + (r->w - w) / 2));
+    float const y = above ? r->y - h - SETUP_PX(6) : r->y + r->h + SETUP_PX(6);
+    CL_SetupFill(x, y, w, h, SETUP_BAR);
+    CL_SetupFrame(&(rect_t){ x, y, w, h }, look.px, (color32_t){ 52, 57, 68, 255 });
+    CL_SetupText(&(setupText_t){ look.small, text, x, y + SETUP_PX(5), w, SETUP_WHITE, FONT_JUSTIFYCENTER });
 }
 
 /* A 12-pixel label in capitals; returns the y under it. */
@@ -316,6 +345,9 @@ static void CL_LauncherDrawBar(float W) {
                                                                    : (color32_t){ 255, 255, 255, 24 });
         CL_LauncherControlMark(wc, &r, hover ? SETUP_WHITE : SETUP_GREY);
     }
+    if (ln.whover >= 0)
+        CL_LauncherTip(&ln.wrects[ln.whover], ln.whover == WC_CLOSE ? "Close" : ln.whover == WC_MINIMIZE ? "Minimize"
+                       : re.GetWindowState() == WINDOW_MAXIMIZED ? "Restore" : "Maximize", false);
     re.SetWindowChrome(&(windowChrome_t){ .drag = { { 0, 0, (W - NUM_WC * LN_WC_W) * k, LN_BAR_H * k } }, .num_drag = 1,
                                           .border = 6 });
 }
@@ -334,8 +366,11 @@ static void CL_LauncherDrawUpdate(float x, float y, float w) {
         CL_SetupFill(x, y - SETUP_PX(10), w, SETUP_PX(4), (color32_t){ 46, 50, 60, 255 });
         CL_SetupFill(x, y - SETUP_PX(10), w * view.progress, SETUP_PX(4), (color32_t){ 20, 136, 245, 255 });
     }
-    CL_SetupText(&(setupText_t){ look.small, view.text, x, y + SETUP_PX(6), tw,
-                                 status.state == UPDATE_FAILED ? SETUP_RED
+    bool const starting = CL_LauncherStarting(false) || CL_LauncherStarting(true);
+    cstring_t const text = !starting ? view.text : ln.started_editor ? "The editor is starting in its own window."
+                                                                     : "Warcraft III is starting in its own window.";
+    CL_SetupText(&(setupText_t){ look.small, text, x, y + SETUP_PX(6), tw,
+                                 starting ? SETUP_WHITE : status.state == UPDATE_FAILED ? SETUP_RED
                                  : status.state == UPDATE_NONE ? SETUP_GREY : SETUP_YELLOW, FONT_JUSTIFYLEFT, true });
     /* No button while the updater has nothing to do (a development build, a check under way): a dead button reads as
      * a broken one. A move onto it then stays on Play (launcher_moves). */
@@ -373,11 +408,12 @@ static void CL_LauncherDrawGame(void) {
 
     ln.rects[LN_PLAY] = (rect_t){ x, play, w - ph, ph };
     ln.rects[LN_SETTINGS] = (rect_t){ x + w - ph, play, ph, ph };
-    CL_LauncherButton(LN_PLAY, "Play", (have ? SB_ON : 0) | SB_BIG);
+    CL_LauncherButton(LN_PLAY, CL_LauncherStarting(false) ? "Starting..." : "Play", (have ? SB_ON : 0) | SB_BIG);
     CL_LauncherButton(LN_SETTINGS, "", SB_ON | SB_BIG | SB_DARK);
     for (int i = -1; i <= 1; i++) /* the settings' mark: three 18-by-2 bars, 4 apart */
         CL_SetupFill(x + w - ph / 2 - SETUP_PX(9), play + ph / 2 + i * SETUP_PX(6) - SETUP_PX(1), SETUP_PX(18),
                      SETUP_PX(2), SETUP_WHITE);
+    if (ln.page && ln.hover == LN_SETTINGS) CL_LauncherTip(&ln.rects[LN_SETTINGS], "Settings", true);
     CL_LauncherDrawUpdate(x, upd, w);
 }
 
@@ -425,8 +461,8 @@ static float CL_LauncherNews(float x, float y, float w, float end, bool draw) {
     if (!have) {
         CL_UpdateStatus(&status);
         if (status.looking) snprintf(line, sizeof(line), "Looking for the newest release...");
-        else if (status.skipped[0]) snprintf(line, sizeof(line), "No look for releases at this start: %s. Every "
-                                                                 "release's notes are on GitHub.", status.skipped);
+        else if (status.skipped[0]) snprintf(line, sizeof(line), "Release notes are not looked up at this start (%s). "
+                                                                 "Every release's notes are on GitHub.", status.skipped);
         else snprintf(line, sizeof(line), "The newest release could not be read. Every release's notes are on GitHub.");
         y += SETUP_PX(8) + CL_LauncherPut(draw, &(setupText_t){ look.label, "WHAT'S NEW", x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT });
         y += CL_LauncherPut(draw, &(setupText_t){ look.body, line, x, y, w, LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
@@ -544,7 +580,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDLK_RIGHT: CL_LauncherMove(MOVE_RIGHT); break;
         case SDLK_TAB: CL_LauncherTab(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1); break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_LauncherActivate(ln.focus); break;
-        case SDLK_ESCAPE: CL_LauncherFinish(); break;
+        case SDLK_ESCAPE: break; /* backs out of a dialog only: the page is closed with its close button */
         default: break;
         }
         break;
@@ -620,7 +656,19 @@ void CL_LauncherEvent(SDL_Event const *event) {
         return;
     case SDL_WINDOWEVENT:
         re.WindowChanged(); /* a resized window: the renderer reads its new drawable at the next frame */
+        switch (event->window.event) {
+        case SDL_WINDOWEVENT_FOCUS_LOST: ln.idle = true; break;
+        case SDL_WINDOWEVENT_FOCUS_GAINED: ln.idle = false; break;
+        case SDL_WINDOWEVENT_MINIMIZED: ln.hidden = true; break;
+        case SDL_WINDOWEVENT_RESTORED:
+        case SDL_WINDOWEVENT_SHOWN:
+        case SDL_WINDOWEVENT_EXPOSED: ln.hidden = false; break;
+        default: break;
+        }
         return;
+    case SDL_KEYDOWN:
+        ln.keys = true;
+        break;
     case SDL_CONTROLLERDEVICEADDED:
         if (SDL_GameControllerOpen(event->cdevice.which)) look.have_controller = true;
         return;
@@ -631,6 +679,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         ln.whover = CL_LauncherHit(ln.wrects, NUM_WC, event->motion.x * look.px, event->motion.y * look.px);
         break;
     case SDL_MOUSEBUTTONDOWN: /* the window's own controls answer over any dialog */
+        ln.keys = false;
         switch (event->button.button == SDL_BUTTON_LEFT ? CL_LauncherHit(ln.wrects, NUM_WC, event->button.x * look.px,
                                                                          event->button.y * look.px) : -1) {
         case WC_CLOSE: CL_LauncherFinish(); return;
@@ -737,6 +786,15 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     fprintf(stderr, "CL_Launcher: %s\n", install ? install->path : "no Warcraft III folder yet");
 }
 
+/* The hand over a control the mouse can press (the page's, the settings', the window's own), the arrow elsewhere. */
+static void CL_LauncherCursor(void) {
+    bool const over = ln.whover >= 0 || (ln.page && ln.hover >= 0) || (ln.settings && ln.shover >= 0);
+    if (over == ln.over) return;
+    if (!ln.hand) ln.hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
+    ln.over = over;
+    SDL_SetCursor(over && ln.hand ? ln.hand : SDL_GetDefaultCursor());
+}
+
 static void CL_LauncherFrame(void) {
     SDL_Event event;
     wc3Data_t chosen;
@@ -748,11 +806,15 @@ static void CL_LauncherFrame(void) {
     ln.chooser = state == SETUP_OPEN;
     if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
     if (state == SETUP_QUIT) CL_LauncherFinish();
-    re.BeginFrame();
-    CL_LauncherDraw();
-    if (CL_ScreenshotReady()) re.Screenshot();
-    re.EndFrame();
-    SDL_Delay(16);
+    CL_LauncherCursor();
+    if (!ln.hidden) {
+        re.BeginFrame();
+        CL_LauncherDraw();
+        if (CL_ScreenshotReady()) re.Screenshot();
+        re.EndFrame();
+    }
+    /* Behind the game it started, or minimised, the launcher idles: it should not take frames from the game. */
+    SDL_Delay(ln.idle || ln.hidden ? LN_IDLE_MS : LN_FRAME_MS);
 }
 
 /* The launcher's window closes: the install and the edition it shows are kept for the next start, written at once
@@ -760,6 +822,7 @@ static void CL_LauncherFrame(void) {
 static launchResult_t CL_LauncherEnd(void) {
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
+    if (ln.hand) SDL_SetCursor(SDL_GetDefaultCursor()), SDL_FreeCursor(ln.hand), ln.hand = NULL;
     CL_SetupClose();
     CL_SkinUnload();
     if (ln.install.roc) Cvar_Set("data", ln.install.path);
