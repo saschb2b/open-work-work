@@ -443,6 +443,7 @@ void TE_Begin(teStep_t step) {
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("fs_expansion_archive_prefix", "War3x"); /* as games/warcraft-3/share/config.cfg sets it */
     Cvar_Set("data", te.home); /* test-play passes the data folder on */
+    Cvar_Set("ed_open_folder", ""), Cvar_Set("ed_save_folder", ""); /* no dialog folder from the test before */
 }
 
 /* The editor through the host's loop until it closes itself; the frame limit closing it fails the test. */
