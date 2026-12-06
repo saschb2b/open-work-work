@@ -20,6 +20,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_status.h"
 #include "ed_object.h"
 #include "ed_import.h"
 #include "ed_sound.h"
@@ -585,6 +586,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
     Ed_LoadImport(ini), Ed_LoadSound(ini);
+    Ed_LoadStatus(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 
