@@ -1,6 +1,6 @@
 /*
  * ed_props.c - Scenario > Map Description, Map Options, Map Size and Camera Bounds, Map Loading Screen and Map
- * Prologue Screen (docs/editor.md#map-properties): World Editor 1.29.2's Map Properties dialog on war3map.w3i.
+ * Prologue Screen (docs/editor/map-properties.md): World Editor 1.29.2's Map Properties dialog on war3map.w3i.
  * UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size],
  * [MP_LoadScreen] and [MP_Prologue] place its pages, UI\WorldEditStrings.txt gives their texts, UI\WorldEditData.txt
  * their choices ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment], [TileSets], [WorldEditColors])

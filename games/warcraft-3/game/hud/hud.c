@@ -221,6 +221,12 @@ static uint32_t UI_ControlThemeImage(cstring_t key) {
     return GI_ImageIndex(&gi, UI_ThemeImagePath(key));
 }
 
+/* True when a control's backdrop part authors a skin key of its own instead of the stock role's key. */
+static bool UI_PartHasOwnSkin(frameDef_t const *part, cstring_t role_key) {
+    cstring_t key = part->Type == FT_BACKDROP ? UI_ImageKey(part->Backdrop.Background) : "";
+    return *key && !strchr(key, '\\') && !strchr(key, '/') && role_key && strcmp(key, role_key);
+}
+
 static uiBackdrop_t MakeButtonBackdrop(frameDef_t const *frame, cstring_t name) {
     frameDef_t const *part = UI_ButtonPart(frame, name);
     uiBackdrop_t result = { 0 };
@@ -232,7 +238,11 @@ static uiBackdrop_t MakeButtonBackdrop(frameDef_t const *frame, cstring_t name) 
     else if (part->Type == FT_TEXTURE) result.Background = UI_LiveImage(part->Texture.Image);
     else return result;
 
-    if (UI_ControlBackdropSkin(name, &skin) || UI_ControlBackdropSkin(part->Name, &skin)) {
+    /* MultiBoard.fdf names its minimize button's backdrops ButtonBackdropTemplate and so on, like the EscMenu
+     * templates, but authors its own skin keys (MultiboardMinimizeButtonEnabled, MultiboardBorder); the stock role's
+     * EscMenu art replaced them. A part whose background is another skin key keeps its own art. */
+    if ((UI_ControlBackdropSkin(name, &skin) || UI_ControlBackdropSkin(part->Name, &skin)) &&
+        !UI_PartHasOwnSkin(part, skin.background)) {
         themed = UI_ControlThemeImage(skin.background);
         if (themed) result.Background = themed;
         themed = UI_ControlThemeImage(skin.edge);
@@ -529,11 +539,13 @@ bool UI_BuildFrameForWrite(frameDef_t const *frame,
             /* Match the local FDF renderer: a single-line text frame with no
              * authored Width/Height uses the declared FDF font size for its
              * layout height.  Renderer glyph bounds are drawing metrics, not
-             * the authored line box used by anchor chains. */
-            if (frame->Width == 0.0f && frame->Height == 0.0f &&
-                frame->Font.Size > 0.0f && UI_IsSingleLineText(frame->Text)) {
+             * the authored line box used by anchor chains.  A frame anchored at
+             * both its top and bottom spans them and justifies its text there:
+             * the font-size height was kept bottom-anchored by the client, which
+             * dropped MultiBoard.fdf's title to the bottom of its title strip. */
+            if (frame->Width == 0.0f && frame->Height == 0.0f && frame->Font.Size > 0.0f &&
+                UI_IsSingleLineText(frame->Text) && !(out->points.y[FPP_MIN].used && out->points.y[FPP_MAX].used))
                 out->size.height = frame->Font.Size;
-            }
             if (!out->points.x[FPP_MIN].used && !out->points.x[FPP_MID].used && !out->points.x[FPP_MAX].used) {
                 uint32_t anchor = frame->Font.Justification.Horizontal ^ 1;
                 out->points.x[anchor].targetPos = anchor;
@@ -892,6 +904,15 @@ void UI_ResetHud(void) {
     UI_ClearTemplates();
 }
 
+/* Retail positions the timer dialog, leaderboard and multiboard in game code, not FDF: they stack in the top-right
+ * corner of the whole screen, mirroring the Hero shortcuts on the left.  One full-width anchor carries all three. */
+void UI_LoadHudCorner(void) {
+    UI_InitFrame(&hud.corner, FT_SIMPLEFRAME);
+    hud.corner.ui_flags |= UIFLAG_EXTEND_WIDESCREEN_X;
+    UI_SetSize(&hud.corner, UI_BASE_WIDTH, UI_BASE_HEIGHT);
+    UI_SetPoint(&hud.corner, FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+}
+
 void UI_LoadHud(void) {
     /* Parse every in-game panel once per level, after SV_Map has a live
      * CS_IMAGES table. Write paths then serialize hud.* without EnsureFDF. */
@@ -905,8 +926,10 @@ void UI_LoadHud(void) {
     UI_LoadHudScoreScreen();
     UI_LoadHudCinematic();
     UI_LoadHudMessage();
+    UI_LoadHudCorner();
     UI_LoadHudTimerDialogs();
     UI_LoadHudLeaderboards();
+    UI_LoadHudMultiboard();
     UI_LoadHudLoading();
 }
 

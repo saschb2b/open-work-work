@@ -1,5 +1,5 @@
 /*
- * ed_newmap.c - File > New Map (docs/editor.md#new-map): World Editor's Create New Map dialog as
+ * ed_newmap.c - File > New Map (docs/editor/new-map.md): World Editor's Create New Map dialog as
  * UI\WorldEditLayout.txt's [NewMapDialog] places it and its strings name it. The map's width and height go from
  * [WorldEditMisc]'s smallest size to its largest; the playable area inside the camera margins and its [MapSizes] name
  * follow them; the tileset's menu

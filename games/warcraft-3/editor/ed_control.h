@@ -1,5 +1,5 @@
 /*
- * ed_control.h - scripted control in world units (ed_control.c, docs/editor.md#scripted-control): the console commands
+ * ed_control.h - scripted control in world units (ed_control.c, docs/editor/scripted-control.md): the console commands
  * only the editor can answer, because only it knows the view, and what they use of the viewport (ed_view.c). The
  * host's input commands, pixels and keys, are client/cl_editor_input.c's.
  */

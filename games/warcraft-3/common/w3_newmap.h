@@ -5,7 +5,7 @@
 #include "games/warcraft-3/common/w3_minimap.h"
 #include "games/warcraft-3/common/w3_shadow.h"
 
-/* A new map as World Editor 1.29.2's File > New Map makes it (w3_newmap.c, docs/editor.md#new-map): the terrain of the
+/* A new map as World Editor 1.29.2's File > New Map makes it (w3_newmap.c, docs/editor/new-map.md): the terrain of the
  * chosen size, tileset, tile, cliff level and water, war3map.w3i with one player and one force, their texts in
  * war3map.wts, empty placements, regions and cameras, and the pathing, shadows and minimap built from them. What the
  * data and the 187 maps of the 1.29.2 install do not settle is marked TODO where it is chosen. Shared by the editor's

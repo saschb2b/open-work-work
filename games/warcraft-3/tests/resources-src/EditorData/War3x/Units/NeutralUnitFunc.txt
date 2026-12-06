@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's icons (The Frozen Throne).
+// Test fixture for the map editor (docs/editor/units-and-items.md): the Unit palette's icons (The Frozen Throne).
 // nXcp has no Art: the editor logs it and shows no icon.
 [nXcr]
 Art=ReplaceableTextures\CommandButtons\BTNTestnXcr-X.blp

@@ -1,5 +1,5 @@
 /*
- * maptool_newmap.inc - maptool -newmap (included by maptool.c, docs/editor.md#new-map). With a map: the map World
+ * maptool_newmap.inc - maptool -newmap (included by maptool.c, docs/editor/new-map.md). With a map: the map World
  * Editor's New Map makes at the map's size, tileset, tile lists and camera margins (w3_newmap.c) against the map, for
  * what a map keeps from New Map until its author changes it: the terrain's centre, its map edge, the playable area and
  * the camera bounds. -v prints what else New Map decides as the map holds it: the most common of each field of the

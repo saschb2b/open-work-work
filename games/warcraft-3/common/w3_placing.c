@@ -1,5 +1,5 @@
 /*
- * w3_placing.c - a doodad or destructable as World Editor 1.29.2 places it (docs/editor.md#m3-placement-begun). The
+ * w3_placing.c - a doodad or destructable as World Editor 1.29.2 places it (docs/editor/placement.md). The
  * rules were read off the 744,437 placements of the 187 maps the 1.29.2 install ships; maptool -doodads counts how many
  * keep each:
  *   - variation: a random model below the row's numVar;

@@ -1,5 +1,5 @@
 /*
- * ed_tileset.h - the map's tile lists (ed_tileset.c, docs/editor.md#modify-tileset): the parts of World Editor's
+ * ed_tileset.h - the map's tile lists (ed_tileset.c, docs/editor/tileset.md): the parts of World Editor's
  * tileset dialogs as UI\WorldEditLayout.txt places them, a tileset as war3map.w3e's header names it, and the Advanced
  * menu's commands. ed_local.h includes it; ed_we.c reads the parts and the tables, ed_doc.c keeps a tileset edit.
  */

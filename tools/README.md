@@ -8,12 +8,28 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
   their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
-- `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
-  `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`);
-  `--home DIR` runs it with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
-  (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
-  `tools/oww.py roundtrip [map ...]` runs `maptool -roundtrip` over the given maps or every map of that data.
-- `oww_mcp.py`: the same two commands as MCP tools, registered in `.mcp.json`.
+- `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
+  data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
+  keeps its whole output in `build/logs/`:
+  - `doctor`: what this machine has (toolchain, game data, what is built);
+  - `build [build|check|check-<module>|test|lint|release|<any make arguments>]`: `check` runs every module through
+    the compiler's front end only (seconds), `release` is CI's `-O2 -Werror` build in `build/release/`, which leaves
+    the debug tree as it is;
+  - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN;
+  - `linux [--reset] <make arguments>`: the same make in CI's Linux image (Docker), incremental in a volume of this
+    checkout, for the suites that need Linux on a Windows machine;
+  - `docs`: CI's `mkdocs build --strict`, with mkdocs from `PATH` or in a Python container where it is not installed;
+  - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
+    with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
+    (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
+  - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data.
+- `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
+  starts `gcc`, `make` or `git`.
+- `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
+- `pr_merge.py`: `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
+  request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and
+  passed, `dev` not red, no open question to the owner in the description; `--check N` only reports.
+  `make test-pr-merge`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
   (browser join, map download, Start gate, spawn) with a screenshot from every player.
 - `make_stress_map.py`: a Footmen Frenzy-style stress map from your own install, or with `--bench N` a fixed
@@ -256,27 +272,27 @@ file of a map through the codecs (`games/warcraft-3/common/w3_mapfiles.c`), writ
 then save the map as a new archive and compare that copy file by file. `-roundtrip` opens no window and exits 0 only
 when every file came back byte for byte. `-v` lists every file with its codec and layout; `-save` keeps the copy
 (test-assets makes `Maps/Launch-saved.w3m` this way). See
-[the editor's codecs](../docs/editor.md#m0-map-file-codecs-built).
+[the editor's codecs](../docs/editor/codecs.md).
 
 `-pathing` rebuilds a map's `war3map.wpm` as World Editor 1.29.2 builds it, with the editor's own code
 (`games/warcraft-3/common/w3_pathing.c`), from the map's terrain and doodads and the tables of the `-data` archives (a
 later one over an earlier, as `War3x.mpq` over `War3.mpq`), and prints how many cells differ from the ones the map
 holds; `-v` lists each pair of values (rebuilt, map) with its count and first cell. See
-[the editor's pathing](../docs/editor.md#pathing).
+[the editor's pathing](../docs/editor/pathing.md).
 
 `-tileset` compares a map's ground tiles and cliff types with its tileset's own lists (the `-data` archives'
 `TerrainArt\Terrain.slk` tiles whose id begins with the tileset's letter and `CliffTypes.slk` cliff types whose id's
 second letter it is, in the tables' order), `war3map.w3e`'s tileset letter with `war3map.w3i`'s, and counts the cliff
 types laying a tile the map does not list and the boundary vertices, all and inside the playable area; `-v` prints the
 lists. It exits 0 when the letters agree and a map without a custom tileset has its own lists. See
-[Modify Tileset](../docs/editor.md#modify-tileset).
+[Modify Tileset](../docs/editor/tileset.md).
 
 `-doodads` compares every placement of a map's `war3map.doo` with the defaults World Editor 1.29.2 gives a new one
 (`games/warcraft-3/common/w3_placing.c`: variation, facing, scale, the grid, z, flags, life, item drops), with the
 `-data` archives' tables, and prints how many keep every rule, how many break each, how many are of objects no table
 lists or the map's palette would not offer, and the next creation number; `-v` describes the first placement breaking
 each rule. Placements a map's maker edited break rules by design, so it exits 1 only when the map or a table cannot be
-read. See [the editor's placement](../docs/editor.md#m3-placement-begun).
+read. See [the editor's placement](../docs/editor/placement.md).
 
 `-units` does the same for `war3mapUnits.doo` (`games/warcraft-3/common/w3_units.c`: units, buildings, heroes, items
 and start locations against variation, facing, scale, the grid, z, flags, life, gold, acquire range, level, item drops,
@@ -286,14 +302,14 @@ describes the first placement breaking each rule. `-set N:FIELD=VALUE` (`owner`,
 percent, `mana`, `level`, `gold`) first changes placement N as the editor's Unit Properties dialog writes it
 (`W3_SetUnitField`: full life and the unit's own mana stay `-1`), and `-save` writes the map; test-assets makes
 `Maps/Launch-units.w3m` so. It exits 1 only when the map or a table cannot be read, a `-set` names no field or the save
-fails. See [the editor's units](../docs/editor.md#units-and-items) and
-[object properties](../docs/editor.md#object-properties).
+fails. See [the editor's units](../docs/editor/units-and-items.md) and
+[object properties](../docs/editor/object-properties.md).
 
 `-shadows` bakes a map's `war3map.shd` as World Editor 1.29.2 bakes it, with the editor's own code
 (`games/warcraft-3/common/w3_shadow.c`), from the map's terrain and doodads and the `-data` archives' tables, cliff and
 doodad models and sun (`UI\MiscData.txt`), and prints how many cells are shadowed in both, only in the map and only in
 the bake; `-save` writes the baked cells to a file. It exits 0 only when every cell matches. See
-[the editor's shadows](../docs/editor.md#shadows).
+[the editor's shadows](../docs/editor/shadows.md).
 
 `-minimap` rebuilds a map's `war3mapMap.blp` and `war3map.mmp` as World Editor 1.29.2 builds them, with the editor's
 own code (`games/warcraft-3/common/w3_minimap.c` and `w3_blp.c`), from the map's terrain, doodads and units and the
@@ -301,14 +317,14 @@ own code (`games/warcraft-3/common/w3_minimap.c` and `w3_blp.c`), from the map's
 difference per colour band, the share of bands within 16, and the pixels only one of them shows. It then compares the
 icons record by record. `-save` writes the rebuilt picture as a `.blp`, or, when it names a `.w3m` or `.w3x`, the map
 with both files rebuilt, as the editor saves a changed one; `-v` lists the icons that differ. It exits 0
-only when every icon matches. See [the editor's minimap](../docs/editor.md#minimap).
+only when every icon matches. See [the editor's minimap](../docs/editor/minimap.md).
 
 `-models` resolves every placement of a map's `war3map.doo` and `war3mapUnits.doo` to the model the editor's viewport
 draws for it (`games/warcraft-3/common/w3_models.c`), through the map's own object data, in the map's archive and the
 `-data` archives, and counts per layer those whose own model exists (apart, the custom objects'), whose model is
 missing, the start locations, the random units and buildings, the ids no table lists, and the types (id and
 variation) the editor keeps a model for; `-v` names each missing model and unlisted id. It exits 1 only when the map
-or a table cannot be read. See [the editor's models](../docs/editor.md#models-in-the-viewport).
+or a table cannot be read. See [the editor's models](../docs/editor/models.md).
 
 `-props` checks a map's `war3map.w3i` as World Editor 1.29.2 writes it (`games/warcraft-3/common/w3_props.c`): whether
 the playable area and camera bounds follow the camera margins, and how many of its ten texts are `war3map.wts`
@@ -316,7 +332,7 @@ references, literal, empty or unresolved. `-set FIELD=TEXT` (`name`, `players`, 
 `loadSub`, `loadText`, `prolTitle`, `prolSub`, `prolText`) and `-margins L,R,B,T` change them as the editor's Map
 Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` this way). It exits 0
 only when the bounds follow the margins and every reference resolves. See
-[the editor's Map Properties](../docs/editor.md#map-properties).
+[the editor's Map Properties](../docs/editor/map-properties.md).
 
 `-regions` checks every region of a map's `war3map.w3r` against what World Editor 1.29.2 gives a new one
 (`games/warcraft-3/common/w3_regions.c`): edges on the 32-unit grid, at least a step wide and high, the colour's end
@@ -326,7 +342,7 @@ Editor's colour. `-cameras` checks `war3map.w3c`'s cameras (near clipping 100, n
 still named "word NNN" with the next number, and those holding the game's default view. `-v` names the first record
 breaking each rule; both exit 1 only when the map or its file cannot be read. `-add -region L,B,R,T -camera X,Y -save
 <out>` adds a region and a camera of the default view as the editor's palettes add them (test-assets makes
-`Maps/Launch-regions.w3m` this way). See [the editor's regions and cameras](../docs/editor.md#regions-and-cameras).
+`Maps/Launch-regions.w3m` this way). See [the editor's regions and cameras](../docs/editor/regions-and-cameras.md).
 
 `-script` checks a map's `war3map.j` as World Editor 1.29.2 checks a script before it saves (`jass_check`,
 `games/warcraft-3/jass/jcheck.c`), against `Scripts\common.j` and `Scripts\Blizzard.j` (the map's own, else the `-data`
@@ -334,7 +350,7 @@ archives'), and lists each error with its line and World Editor's name for it (`
 puts another file in the script's place, and adds `war3map.j` to a map that has none, as a map New Map made;
 `-save` writes the map only when the script has no error (test-assets makes `Maps/Launch-script.w3m` and
 `Maps/Launch-newmap.w3m`/`.w3x` this way). It exits 0 only when the script has no error. See
-[the editor's script](../docs/editor.md#script).
+[the editor's script](../docs/editor/script.md).
 
 `-newmap` builds the map World Editor 1.29.2's File > New Map makes (`games/warcraft-3/common/w3_newmap.c`) at a map's
 size, tileset, tile lists and camera margins and compares it with the map: the terrain's centre, its map edge vertex
@@ -344,7 +360,7 @@ vertices, the dry water level, `war3map.w3i`'s versions, flags, fog, players and
 numbers its texts from. It exits 0 when all four agree. Without a map, `-save` writes the map New Map makes from the
 `-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, a `.w3x` in The Frozen Throne's format
 (test-assets makes `Maps/Launch-newmap.w3m` and `.w3x` from the editor's fixture data). See
-[the editor's New Map](../docs/editor.md#new-map).
+[the editor's New Map](../docs/editor/new-map.md).
 
 Syntax:
 
