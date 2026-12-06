@@ -269,7 +269,7 @@ bool MDLX_InstanceSubmit(mdxEntityDraw_t const *draw) {
             if (!MDLX_InstanceQueue(&MAKE(mdxInstanceDraw_t, .model = model, .geoset = geoset,
                     .material = material, .layer = layerID, .base = base, .palette = palette, .seq = inst.seq++,
                     .unshaded = force_unshaded || (layer->flags & MODEL_GEO_UNSHADED),
-                    .texture = MDLX_GetTexture(model, entity->team & TEAM_MASK, layer->textureId,
+                    .texture = MDLX_GetTexture(model, TEAM_INDEX(entity->team), layer->textureId,
                                                modeltex->replaceableID, skin, skin_slot),
                     .color = { geoset_color.x * alpha, geoset_color.y * alpha, geoset_color.z * alpha,
                                geoset_color.w * alpha })))

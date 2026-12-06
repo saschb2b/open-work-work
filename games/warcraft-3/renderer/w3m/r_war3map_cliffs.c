@@ -333,28 +333,19 @@ static int R_CliffGroundIndex(war3map_t const *map, uint32_t tile) {
 static void R_MakeCliff(war3map_t const *map, uint32_t x, uint32_t y, cliffData_t const *data) {
     struct War3MapVertex tile[4];
     if (R_W3SpecialCellCovered(map, x, y)) return;
-    GetTileVertices(x, y, map, tile);
-
-    if (GetTileRamps(tile) == 4 || !IsTileCliff(tile) || R_CliffTexture(map, x, y) != data->cliff)
+    /* 1.29.2's ramp rule (W3E_ClassifyCell). It replaced one that named transitions from each ramp corner's layer
+     * over the lowest, which asked for CliffTransALHC0.mdx, a model retail does not have, at a ramp's side against a
+     * deeper drop and left a hole (BattleShips Allstars); retail draws an ordinary cliff there. */
+    w3eCell_t const cell = R_ClassifyCell(map, (int)x, (int)y);
+    if ((cell.kind != W3E_CELL_CLIFF && cell.kind != W3E_CELL_RAMP) || R_CliffTexture(map, x, y) != data->cliff)
         return;
-
-    char cliffcfg[5] = { 0 };
-    /* Equal-height ramp flags mark the adjoining cliff, not a sloped transition (e.g. HABH). */
-    bool const is_ramp = R_IsCliffRamp(tile);
+    GetTileVertices(x, y, map, tile);
+    bool const is_ramp = cell.kind == W3E_CELL_RAMP;
     int const baselevel = TileBaseLevel(tile);
+    char cliffcfg[5] = { 0 };
+    FOR_LOOP(index, 4)
+        cliffcfg[index] = is_ramp ? cell.cfg[index] : "ABC"[MIN(tile[r_cliff_corners[index]].level - baselevel, 2)];
 
-    FOR_LOOP(index, 4) {
-        war3mapVertex_t const *vert = &tile[r_cliff_corners[index]];
-        int const diff = vert->level - baselevel;
-        if (diff == 0) {
-            cliffcfg[index] = (is_ramp && vert->ramp) ? 'L' : 'A';
-        } else if (diff == 1) {
-            cliffcfg[index] = (is_ramp && vert->ramp) ? 'H' : 'B';
-        } else {
-            cliffcfg[index] = (is_ramp && vert->ramp) ? 'X' : 'C';
-        }
-    }
-    
     model_t const *pModel = R_LoadCliffModel(data, cliffcfg, is_ramp);
     if (!pModel || pModel->modeltype != ID_MDLX || !pModel->mdx || !pModel->mdx->geosets) {
         if (pModel) R_WarnCliffModelGeometry(data, cliffcfg, is_ramp, "has an unsupported or incomplete model header");
@@ -366,12 +357,7 @@ static void R_MakeCliff(war3map_t const *map, uint32_t x, uint32_t y, cliffData_
         return;
     }
     
-    vec2_t offset = { x * TILE_SIZE, y * TILE_SIZE };
-    
-    if (is_ramp) {
-        vec2_t shift = R_CliffRampOffset(tile, &pModel->mdx->bounds.box);
-        offset = Vector2_add(&offset, &shift);
-    }
+    vec2_t offset = { ((int)x + cell.ox) * TILE_SIZE, ((int)y + cell.oy) * TILE_SIZE };
 
     /* CliffTypes.slk groundTile is the low side's tile and upperTile ("_" = none) the high side's; only Outland's
      * abyss cliff (COrd: Oaby below, Osmb above) has both. Painting the abyss onto high corners turned plateau

@@ -1110,6 +1110,7 @@ CLIENTCOMMAND(OrderQueueRelease) {
 CLIENTCOMMAND(Smart) {
     gameClient_t *client = clent->client;
     bool issued = false;
+    bool targeted = false;
     bool rallied = false;
     bool queued;
     bool have_click_point = false;
@@ -1144,7 +1145,7 @@ CLIENTCOMMAND(Smart) {
             !G_DestructableAcceptsSmartAttack(ent, target)) continue;
         if (G_IssueUnitTargetOrder(ent, "smart", target, queued, client->ps.number)) {
             if (G_UnitHasRally(ent)) rallied = true;
-            issued = true;
+            issued = targeted = true;
         }
     }
     /* A live walkable destructable is also traversable ground. If its entity
@@ -1158,11 +1159,17 @@ CLIENTCOMMAND(Smart) {
         client->menu.order_queued = old_queued;
     }
     if (issued) {
-        /* Retail briefly flashes the clicked unit's selection ring after a
-         * successful Smart target order. The relationship colour is local to
-         * the issuing player and the existing indicator event owns timing. */
-        if (target->svflags & SVF_MONSTER)
+        /* Retail 1.29.2 (0x5fbb90 for units, 0x5fd53d for other widgets)
+         * flashes the ring of whatever widget an accepted Smart order names:
+         * unit, tree, destructable or item, and tints a destructable's model
+         * gold while the ring is lit. This used to require SVF_MONSTER, so a
+         * worker sent to a tree gave no feedback. The bridge ground fallback
+         * names no widget and flashes nothing. Both are local to the issuing
+         * player; the client's indicator event times the ring. */
+        if (targeted) {
             G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
+            G_AddTargetTint(target, client->ps.number);
+        }
         G_QueueOrderSound(G_GetMainControllableUnit(client));
         if (rallied) G_PlayUISoundForPlayer(clent, "RallyPointPlace");
         Get_Commands_f(clent);

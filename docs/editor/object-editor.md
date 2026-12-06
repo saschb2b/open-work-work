@@ -5,13 +5,14 @@ Part of the [map editor](../editor.md), milestone [M4: map properties and object
 The Module menu (`WESTRING_MENU_MODULE`, after Advanced) opens World Editor 1.29.2's Object Editor
 (`WESTRING_MENU_OBJECTEDITOR`, F6; **TODO:** World Editor's accelerator is its own) as a window of `[ObjectEditor]`'s
 `Dlg_Size` titled `WESTRING_OBJECTEDITOR`, which moves, sizes and closes. It has an Edit menu of its own, a tab per
-kind (Units, Items, Destructables, Doodads: `WESTRING_OE_TYPECAT_*`) along `Tabs_Pos`, and from `Pane_Pos` down the
+kind (Units, Items, Destructables, Doodads, [Upgrades](upgrades.md): `WESTRING_OE_TYPECAT_*`) along `Tabs_Pos`, and
+from `Pane_Pos` down the
 tab's objects as a tree on the left and the chosen object's fields on the right. Every field comes from the kind's
 `*MetaData.slk`, every text from `WorldEditStrings.txt`; nothing about a field is in C.
 
 | Part | Where it comes from |
 |---|---|
-| Fields | `Units\UnitMetaData.slk` (units and items, picked by `useUnit`, `useBuilding`, `useHero`, `useItem`), `Units\DestructableMetaData.slk`, `Doodads\DoodadMetaData.slk`, read through one schema (`w3_meta_schema`): `ID` (the modification's id), `field` and `slk` (the column and table a standard object's value comes from: `UnitData`, `UnitBalance`, `UnitUI`, `UnitWeapons`, `UnitAbilities`, `ItemData`, `DestructableData`, `DoodadData`, or `Profile`, the race and item `*Func.txt` and `*Strings.txt` files), `index` (the element of a comma list when another field reads the same cell, as `ubpx` and `ubpy` share `Buttonpos`), `category`, `displayName`, `type`, `minVal`, `maxVal`, `stringExt`, `repeat` (a doodad's numbered columns `vertR01` ...) |
+| Fields | `Units\UnitMetaData.slk` (units and items, picked by `useUnit`, `useBuilding`, `useHero`, `useItem`), `Units\DestructableMetaData.slk`, `Doodads\DoodadMetaData.slk`, read through one schema (`w3_meta_schema`): `ID` (the modification's id), `field` and `slk` (the column and table a standard object's value comes from: `UnitData`, `UnitBalance`, `UnitUI`, `UnitWeapons`, `UnitAbilities`, `ItemData`, `DestructableData`, `DoodadData`, or `Profile`, the race and item `*Func.txt` and `*Strings.txt` files), `index` (the element of a comma list when another field reads the same cell, as `ubpx` and `ubpy` share `Buttonpos`), `category`, `displayName`, `type`, `minVal`, `maxVal`, `stringExt`, `repeat` (a doodad's numbered columns `vertR01` ...); `Units\UpgradeMetaData.slk` for [upgrades](upgrades.md), whose standard objects are the rows of `Units\UpgradeData.slk` and whose `Profile` is the races' `*UpgradeFunc.txt` and `*UpgradeStrings.txt` |
 | Labels | `[ObjectEditorCategories]` in `UI\WorldEditData.txt` names each category's `WESTRING_OE_CAT_*` (its `&` dropped); a field shows as "Category - Name", a repeated one once per variation with `WESTRING_OE_TYPECAT_SUFFIX_DOODVAR` after it |
 | Choices | `UI\UnitEditorData.txt`: a field type's section, `NN=data,WESTRING_KEY[,version]` for `NN` below `NumValues` |
 | Tree | `WESTRING_UE_STANDARDUNITS`, `WESTRING_UE_CUSTOMUNITS` and the other tabs'; units by the Unit palette's race, Melee or Campaign and group, items by class, destructables and doodads by the Doodad palette's category; names as the palettes give them (`Name`, then `EditorSuffix` unless `_`) |
@@ -73,7 +74,7 @@ cd '/path/to/Warcraft III'; find Maps -name '*.w3[mx]' | while read -r m; do map
 | `games/warcraft-3/editor/ed_object.c`, `ed_object.h` | The Object Editor's state (`edoe`): the data, labels and choices, the tree, a field's value as shown, and every edit (`Ed_ObjSetField` ... `Ed_ObjApply`) |
 | `games/warcraft-3/editor/ed_object_ui.c` | The window, its Edit menu and keys, the tabs, tree and field list; the value and new object dialogs |
 | `ed_unit.c`, `ed_ui.c`, `ed_doc.c`, `ed_we.c` | The map's custom units and items in the Unit palette (`Ed_UnitCustoms`); the Module menu; the edit's undo and redo; the layout parts and strings |
-| `tools/maptool_objects.inc` | `maptool -objects`: every object file of a map against the metadata; `-new BASE`, `-obj ID.FIELD=VALUE` and `-place ID,X,Y,PLAYER` edit it as the editor does, `-save` writes the map |
+| `tools/maptool_objects.inc` | `maptool -objects`: every object file of a map against the metadata; `-new BASE`, `-obj ID.FIELD[:LEVEL]=VALUE` (the level of an upgrade's leveled field, 1 when left out) and `-place ID,X,Y,PLAYER` edit it as the editor does, `-save` writes the map |
 
 ```bash
 build/bin/maptool -objects "Maps/FrozenThrone/(4)TwistedMeadows.w3x" -data War3.mpq -data War3x.mpq -v
@@ -96,7 +97,7 @@ build/bin/maptool -objects Launch-direct.w3m -data War3.mpq -data War3Local.mpq 
   `war3map.w3u` holds it. `process_map_launch.objects_map_plays_its_custom_units` (`make test-wc3-map-launch`) plays
   `Launch-objects.w3m`, made by `maptool -objects` at fixture time: with `wc3_load_units_from_map_data` the Footman
   has 777 hit points and the custom `h000` 555.
-- **Not yet.** The Abilities, Buffs/Effects and Upgrades tabs (`w3a`, `w3h`, `w3q`, with levels); the Reset button
+- **Not yet.** The Abilities and Buffs/Effects tabs (`w3a`, `w3h`, with levels and data pointers); the Reset button
   (`Reset_Pos`), Rename, Reset All, the raw data toggle (`WESTRING_MENU_OE_TOGGLERAWDATA`), the toolbar's New buttons
   (`ToolBarIcon_OE_New*`), icons in the tree; the bases in the new object dialog as palettes rather than a list; a
   custom object's changed race, model or icon in the Unit palette (its base's are used).

@@ -1188,7 +1188,7 @@ static color32_t R_MinimapAllianceColor(renderEntity_t const *entity) {
 static texture_t const *R_MinimapOrdinaryContactTexture(renderEntity_t const *entity, color32_t *color) {
     wc3MinimapColorKind_t const kind = R_MinimapColorKind(entity);
     if (kind == WC3_MINIMAP_COLOR_TEAM) {
-        texture_t const *team = tr.texture[TEX_TEAM_COLOR + (entity->team & TEAM_MASK)];
+        texture_t const *team = tr.texture[TEX_TEAM_COLOR + TEAM_INDEX(entity->team)];
         /* A solid team-colour image (retail's are) draws the same as a white quad of its colour, and white
          * quads of every player share one batch: 2,000 contacts of four players were 2,000 draws. */
         if (team && team->solid && tr.texture[TEX_WHITE]) {
