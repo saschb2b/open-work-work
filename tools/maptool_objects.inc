@@ -2,7 +2,7 @@
  * maptool_objects.inc - maptool -objects (included by maptool.c): a map's object data (war3map.w3u, w3t, w3b, w3d,
  * w3q) read with the -data archives' metadata (games/warcraft-3/common/w3_objects.c), and what it cannot place
  * counted; -new, -obj and -place edit it as the editor's Object Editor and Unit palette do, and -save writes the map.
- * docs/editor.md#object-editor.
+ * docs/editor/object-editor.md.
  */
 
 #define MAPTOOL_MAX_EDITS 256 // -new, -obj and -place options -objects takes, applied in order: an upgrade of ten
@@ -74,7 +74,7 @@ static objFile_t *MapTool_ObjFile(w3MapDoc_t *doc, uint32_t id, w3ObjKind_t *kin
         if (!W3_ObjStandard(&maptool_obj[k], id)) continue;
         w3MapFile_t *file = W3Map_Find(doc, w3_obj_kinds[k].file);
         objFile_t *f = file ? file->data : W3_ObjNewFile(k);
-        if (!file && f && !W3Map_Add(doc, w3_obj_kinds[k].file, f)) W3_FreeFile(w3_obj_kinds[k].codec, f), f = NULL;
+        if (!file && f && !W3Map_AddData(doc, w3_obj_kinds[k].file, f)) W3_FreeFile(w3_obj_kinds[k].codec, f), f = NULL;
         if (!f) printf("objects: the map keeps %s raw; it is not edited\n", w3_obj_kinds[k].file);
         return *kind = k, f;
     }

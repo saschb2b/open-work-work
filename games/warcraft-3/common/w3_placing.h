@@ -5,7 +5,7 @@
 
 /* A doodad or destructable World Editor 1.29.2 places, as war3map.doo keeps it: what Doodads\Doodads.slk and
  * Units\DestructableData.slk say about a new one, and the defaults a click gives it (w3_placing.c,
- * docs/editor.md#m3-placement-begun). The editor places with these; maptool -doodads compares a map's placements with
+ * docs/editor/placement.md). The editor places with these; maptool -doodads compares a map's placements with
  * them. */
 
 #define W3_PLACE_GRID 64.0f     // world units; an object with a pathing texture puts the texture's corner on this grid
@@ -28,6 +28,7 @@ typedef struct {
     uint32_t numVar, version;
     float minScale, maxScale, defScale; /* defScale: DestructableData.slk has no column; its rows place at random */
     float fixedRot;                     /* degrees; -1: a random facing */
+    uint32_t hp;                        /* DestructableData.slk's HP, a destructable's life at 100%; 0 for a doodad */
     bool randScale, floats;             /* canPlaceRandScale; floats on water (doodads only) */
 } w3PlaceRow_t;
 

@@ -136,7 +136,7 @@ void G_CheckPlayerStateEvents(void) {
                 !G_LimitMatches(evt->limitop, after, evt->limitval))
                 continue;
             if ((published = G_PublishEventWithValue(NULL, EVENT_PLAYER_STATE_LIMIT, NULL, (int32_t)evt->state)))
-                published->responseTo = evt, published->dialog_player = player + 1;
+                published->responseTo = evt, published->player = player + 1;
         }
     }
 }
@@ -308,13 +308,15 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
                  *    TriggerRegisterPlayerUnitEvent with subject = the player's
                  *    edict; they fire for ANY of that player's units, so match
                  *    the dying/triggering unit's owner against the handler's
-                 *    player.  Either way the triggering unit is passed as the
-                 *    context unit so GetTriggerUnit()/GetDyingUnit() resolve to
-                 *    it (e.g. Naga_Victory_Check counts the dying naga). */
+                 *    player, or the event's own player when it has one (a
+                 *    selection: gameEvent_t.player).  Either way the
+                 *    triggering unit is passed as the context unit so
+                 *    GetTriggerUnit()/GetDyingUnit() resolve to it (e.g.
+                 *    Naga_Victory_Check counts the dying naga). */
                 if (e->type == evt->type) {
                     bool direct = subject && e->subject == subject;
                     bool owner_match = subject &&
-                        e->subject == G_GetPlayerEntityByNumber(subject->s.player);
+                        e->subject == G_GetPlayerEntityByNumber(evt->player ? evt->player - 1 : subject->s.player);
                     int32_t quest_trigger_ordinal = e->trigger
                         ? (int32_t)(e->trigger - level.triggers) : -1L;
                     if (misha_summon_event) {
@@ -580,7 +582,7 @@ void G_RunEntities(void) {
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */
 bool G_HasPendingDeathEvent(edict_t const *ent) {
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *evt = G_QueuedEvent(i);
         if (G_IsDeathEvent(evt->type) && evt->edict == ent &&
             (!evt->edict_spawn_tracked || evt->edict_spawn_time == ent->spawn_time)) return true;
     }
@@ -593,8 +595,11 @@ void G_RunEvents(void) {
     if (events_running) return; /* a handler's damage stays queued for this same pass */
     events_running = true;
     for (levelEvents_t *e = &level.events; e->read < e->write; e->read++) {
-        gameEvent_t *evt = &e->queue[e->read % MAX_EVENT_QUEUE];
-        G_ExecuteEvent(evt);
+        /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
+         * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
+        gameEvent_t evt = *G_QueuedEvent(e->read);
+        G_ExecuteEvent(&evt);
+        *G_QueuedEvent(e->read) = evt;
     }
     events_running = false;
 }

@@ -130,6 +130,9 @@ bool CM_FindBoundedPath(pathAccelParams_t const *params, vec2_t *points,
 uint32_t CM_GetPathRevision(void);
 bool CM_FindPathWaypoint(pathAccelParams_t const *params, vec2_t *out);
 bool CM_GetTerrainPathingFlagsAt(vec2_t const *location, uint8_t *flags);
+/* Sets (blocked) or clears the mask bits of the authored terrain cell at location, for scripts that edit the map's
+ * own pathing; returns the cell index, or -1 off the map. The caller rebakes with CM_BakeStaticObstacles. */
+int32_t CM_SetTerrainPathingFlags(vec2_t const *location, uint8_t mask, bool blocked);
 float CM_PathDistanceForRadiusFlags(vec2_t const *from, vec2_t const *target, float radius, uint8_t blocked_flags);
 bool CM_FindDirectApproachPointForRadius(vec2_t const *from, vec2_t const *target, float range, float radius, vec2_t *out);
 float CM_PathCellWorldSize(void);

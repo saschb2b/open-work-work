@@ -18,7 +18,10 @@ edPlace_t const ed_places[LAYER_COUNT] = {
     [LAYER_UNITS] = { S_MENU_UNITS, "war3mapUnits.doo", sizeof(dooUnit_t), offsetof(unitsFile_t, units),
                       offsetof(dooUnit_t, pos), W3F_UNITS },
     [LAYER_PATHING] = { S_MENU_PATHING },
-    [LAYER_REGIONS] = { S_MENU_REGIONS },
+    [LAYER_REGIONS] = { S_MENU_REGIONS, "war3map.w3r", sizeof(w3rRegion_t), offsetof(w3rFile_t, regions),
+                        offsetof(w3rRegion_t, rect), W3F_W3R },
+    [LAYER_CAMERAS] = { S_MENU_CAMERAS, "war3map.w3c", sizeof(w3cCamera_t), offsetof(w3cFile_t, cameras),
+                        offsetof(w3cCamera_t, target), W3F_W3C },
 };
 
 edList_t *Ed_List(edLayer_t layer) {
@@ -35,8 +38,8 @@ static void *Ed_Decoded(cstring_t name) {
     return file ? file->data : NULL;
 }
 
-/* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
- * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
+/* A command leaves the history. A delete that is done, a placement that is undone and a modify hold a record, which
+ * goes with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
  * its files, the Object Editor its object file and war3map.wts, and any edit the pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
@@ -44,7 +47,7 @@ static void Ed_Drop(edCmd_t *cmd, bool done) {
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
-    else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
+    else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
 
@@ -60,22 +63,17 @@ void Ed_Close(void) {
     Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
-    ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edo.copied = 0;
+    ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edoe.copied = 0;
     Ed_ObjList();
 }
 
-/* Open a map by its game path. The map in the editor stays until the new one has been read: a map that does not open
- * costs nothing. A decoded file that does not write back as read stays raw, so a save can never change it. */
-bool Ed_Open(cstring_t path) {
+/* The archive orig (size bytes, NULL when it did not read; the document takes it) as the map at a game path. The map
+ * in the editor stays until the new one has been read: a map that does not open costs nothing. A decoded file that
+ * does not write back as read stays raw, so a save can never change it. */
+static bool Ed_OpenArchive(cstring_t path, uint8_t *orig, uint32_t size) {
     w3MapDoc_t map;
     char err[160] = "";
-    void *buf;
-    int const size = ed.ei.FS_ReadFile(path, &buf);
-    if (size <= 0) return Ed_Fail(S_ERROR_CANTOPEN, path, "not in the game data or the user's folder"), false;
-    uint8_t *orig = malloc((size_t)size);
-    if (orig) memcpy(orig, buf, (size_t)size);
-    ed.ei.FS_FreeFile(buf);
-    if (!orig || !W3Map_Open(&map, orig, (uint32_t)size, err, sizeof(err))) {
+    if (!orig || !W3Map_Open(&map, orig, size, err, sizeof(err))) {
         if (orig) W3Map_Free(&map);
         free(orig);
         return Ed_Fail(S_ERROR_CANTLOAD, path, "%s", orig ? err : "out of memory"), false;
@@ -99,7 +97,7 @@ bool Ed_Open(cstring_t path) {
     if (!ed.ei.FS_LoosePath(path, doc->disk, sizeof(doc->disk))) doc->disk[0] = '\0';
     doc->unnamed = map.held > ARRAY_COUNT(map.files) + map.dropped ? map.held - ARRAY_COUNT(map.files) - map.dropped : 0;
     FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
-    doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm"), doc->w3r = Ed_Decoded("war3map.w3r");
+    doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm");
     doc->w3i = Ed_Decoded("war3map.w3i");
     Ed_PathOpen();
     Ed_TerrainOpen();
@@ -117,6 +115,35 @@ bool Ed_Open(cstring_t path) {
     return true;
 }
 
+/* A disk file's bytes and size; NULL when it does not read. */
+static uint8_t *Ed_ReadDisk(cstring_t disk, uint32_t *size) {
+    FILE *f = fopen(disk, "rb");
+    long const n = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
+    uint8_t *data = n > 0 ? malloc((size_t)n) : NULL;
+    bool const ok = data && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)n, f) == (size_t)n;
+    if (f) fclose(f);
+    if (!ok) return free(data), NULL;
+    return *size = (uint32_t)n, data;
+}
+
+/* Open a map by its game path, as the game data or the user's folder holds it. */
+bool Ed_Open(cstring_t path) {
+    void *buf;
+    int const size = ed.ei.FS_ReadFile(path, &buf);
+    if (size <= 0) return Ed_Fail(S_ERROR_CANTOPEN, path, "not in the game data or the user's folder"), false;
+    uint8_t *orig = malloc((size_t)size);
+    if (orig) memcpy(orig, buf, (size_t)size);
+    ed.ei.FS_FreeFile(buf);
+    return Ed_OpenArchive(path, orig, (uint32_t)size);
+}
+
+bool Ed_OpenFile(cstring_t path, cstring_t disk) {
+    uint32_t size = 0;
+    uint8_t *orig = Ed_ReadDisk(disk, &size);
+    if (!orig) return Ed_Fail(S_ERROR_CANTOPEN, disk, "the map just written does not read back"), false;
+    return Ed_OpenArchive(path, orig, size);
+}
+
 /* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
 static bool Ed_Unchanged(void) {
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) if (W3Map_Changed(file)) return false;
@@ -126,14 +153,11 @@ static bool Ed_Unchanged(void) {
 /* After a new archive was written: it becomes orig, and each decoded file's bytes what it wrote, so the next save
  * compares with this one. */
 static bool Ed_Rebase(cstring_t disk) {
-    FILE *f = fopen(disk, "rb");
-    long const size = f && !fseek(f, 0, SEEK_END) ? ftell(f) : -1;
-    uint8_t *data = size > 0 ? malloc((size_t)size) : NULL;
-    bool ok = data && !fseek(f, 0, SEEK_SET) && fread(data, 1, (size_t)size, f) == (size_t)size;
-    if (f) fclose(f);
-    if (!ok) return free(data), Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
+    uint32_t size = 0;
+    uint8_t *data = Ed_ReadDisk(disk, &size);
+    if (!data) return Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
     free(ed.doc.orig);
-    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = (uint32_t)size;
+    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = size;
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
         uint8_t *out;
         uint32_t len;
@@ -149,6 +173,12 @@ static bool Ed_Rebase(cstring_t disk) {
 static bool Ed_Write(cstring_t disk) {
     char err[256] = "";
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
+    /* A map New Map made has no script until one is pasted in (w3_newmap.c's TODO): it saves and test-play starts it,
+     * but the game runs no config() or main() for it and retail's does not start it. Said once per write: save, Save
+     * As, test-play's copy. */
+    if (Ed_ScriptMissing())
+        fprintf(stderr, "editor: %s has no war3map.j: the game runs no script for it and Warcraft III 1.29.2 does not "
+                "start it until one is pasted into Module > Trigger Editor\n", ed.doc.path);
     if (Ed_Unchanged()) {
         FILE *f = fopen(disk, "wb");
         bool ok = f && fwrite(ed.doc.orig, 1, ARRAY_COUNT(ed.doc.orig), f) == ARRAY_COUNT(ed.doc.orig);
@@ -219,7 +249,8 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
 
 /* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain,
  * tileset, Map Properties or Object Editor edit leaves the selection as it is. A delete takes its record out forward,
- * a placement back; false when a record could not be put in. */
+ * a placement back; a modify swaps the list's record with its own either way. False when a record could not be put
+ * in. */
 static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
@@ -230,10 +261,15 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     }
     if (cmd->kind == CMD_SCRIPT) return Ed_ScriptApply(&cmd->rec.script, forward), true;
     bool const out = cmd->kind == CMD_DELETE ? forward : !forward;
+    bool const kept = cmd->kind == CMD_MOVE || cmd->kind == CMD_MODIFY;
+    size_t const size = ed_places[cmd->layer].size;
+    uint8_t swap[sizeof(cmd->rec)];
+    uint8_t *at = cmd->kind == CMD_MODIFY ? Ed_List(cmd->layer)->recs + cmd->index * size : NULL;
     if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    else if (at) memcpy(swap, at, size), memcpy(at, &cmd->rec, size), memcpy(&cmd->rec, swap, size);
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
-    ed.sel = (edPick_t){ cmd->layer, cmd->kind != CMD_MOVE && (out || !ok) ? -1 : (int32_t)cmd->index };
+    ed.sel = (edPick_t){ cmd->layer, !kept && (out || !ok) ? -1 : (int32_t)cmd->index };
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }
@@ -302,6 +338,19 @@ bool Ed_Place(edLayer_t layer, void const *rec) {
     Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
     return true;
+}
+
+/* Record index of a list replaced by rec, which the edit takes with its strings, as one edit: a properties dialog's
+ * OK, or where a region or camera stands after a drag (ed_objprops.c, ed_region.c, ed_camera.c). The pathing and
+ * shadows under a doodad as it was and as it is are rebuilt. */
+void Ed_Modify(edLayer_t layer, uint32_t index, void const *rec) {
+    Ed_EndDrag();
+    edCmd_t cmd = { .kind = CMD_MODIFY, .layer = layer, .index = index };
+    memcpy(&cmd.rec, rec, ed_places[layer].size);
+    Ed_PathPlace(&cmd);
+    Ed_Apply(&cmd, true);
+    Ed_PathEnd(&cmd);
+    Ed_Push(&cmd);
 }
 
 /* Test-play's arguments for the game: the data in use, the edition the map needs (a .w3x is The Frozen Throne's, a

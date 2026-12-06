@@ -23,8 +23,11 @@ bool Com_ServerWorkerBusy(void) { return false; }
 #include "../../../common/mpq.h"
 #include "../../../common/video_modes.h"
 
+/* The last image and model names the renderer stubs saw, copied: the FDF parsers pass their own stack buffers. */
 static char const *captured_image_path;
 static char const *captured_model_path;
+static PATHSTR captured_image_buf, captured_model_buf;
+#define CAPTURE_PATH(var, buf, name) ((var) = (name) ? (snprintf((buf), sizeof(buf), "%s", (name)), (buf)) : NULL)
 static char captured_command[8192];
 static char captured_movie_path[MAX_PATHLEN];
 static char captured_cvar_name[64];
@@ -111,6 +114,10 @@ void Sys_Quit(void) {}
 /* Test files are not on disk, so nothing keys a per-map cache: the map pane verifies each read anew. */
 static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_name, (void)mtime; return false; }
 
+static int test_font_index(cstring_t name, uint32_t size) { (void)name; (void)size; return 1; }
+
+/* Imports every menu test needs after zeroing mi. FontIndex is mandatory: any FDF that UI_EnsureFDF parses for the
+ * first time inside a test (EscMenuTemplates.fdf from MainMenu_Load, say) resolves its FrameFont through it. */
 static void test_command_imports(void) {
     static bool ready;
     if (!ready) { Cbuf_Init(); Cvar_Init(); ready = true; }
@@ -122,11 +129,12 @@ static void test_command_imports(void) {
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
+    mi.FontIndex = test_font_index;
     mi.version = "test";
 }
 
 static int fake_image_index(cstring_t name) {
-    captured_model_path = name;
+    CAPTURE_PATH(captured_model_path, captured_model_buf, name);
     return (name && *name) ? 456 : 0;
 }
 
@@ -298,7 +306,7 @@ static int test_image_index(cstring_t name) {
 static texture_t *test_load_texture(cstring_t name) {
     texture_t *texture = (texture_t *)(uintptr_t)(++fake_texture_id);
 
-    captured_image_path = name;
+    CAPTURE_PATH(captured_image_path, captured_image_buf, name);
     if (name && strstr(name, "Hover.blp")) {
         hover_texture = texture;
     }
@@ -306,7 +314,7 @@ static texture_t *test_load_texture(cstring_t name) {
 }
 
 static model_t *test_load_model(cstring_t name) {
-    captured_model_path = name;
+    CAPTURE_PATH(captured_model_path, captured_model_buf, name);
     return (model_t *)1;
 }
 
@@ -440,11 +448,6 @@ static refExport_t *test_get_renderer(void) {
     return &renderer;
 }
 
-static int test_font_index(cstring_t name, uint32_t size) {
-    (void)name;
-    (void)size;
-    return 1;
-}
 
 static handle_t test_ui_mem_alloc(long size) {
     void *ptr = calloc(1u, (size_t)size);
@@ -474,11 +477,13 @@ static bool test_play_movie(cstring_t path) {
 }
 
 static char test_connect_target[64];
+static bool test_online_mode; /* "online_mode" 1: the Internet room */
 
 static cstring_t test_cvar_string(cstring_t name, cstring_t fallback) {
     if (!strcmp(name, "map")) return test_map;
     if (!strcmp(name, "name")) return test_player_name;
     if (!strcmp(name, "connect") && test_connect_target[0]) return test_connect_target;
+    if (!strcmp(name, "online_mode") && test_online_mode) return "1";
     if (name && !strcmp(name, "ui_skip_transitions")) return test_skip_menu_transitions ? "1" : "0";
     if (name && !strcmp(name, "fs_expansion")) {
         return test_fs_expansion ? "1" : "0";
@@ -511,6 +516,7 @@ static void test_cvar_set(cstring_t name, cstring_t value) {
     snprintf(captured_cvar_value, sizeof(captured_cvar_value), "%s", value ? value : "");
     if (name && !strcmp(name, "fs_expansion")) test_fs_expansion = value && atoi(value) != 0;
     if (name && !strcmp(name, "connect")) snprintf(test_connect_target, sizeof(test_connect_target), "%s", value ? value : "");
+    if (name && !strcmp(name, "online_mode")) test_online_mode = value && atoi(value) != 0;
     if (name && !strcmp(name, "name")) snprintf(test_player_name, sizeof(test_player_name), "%s", value ? value : "");
 }
 
@@ -1887,6 +1893,41 @@ TEST(menu_fdf, setallpoints_with_relative_frame_propagates_to_both_anchors) {
     T_FEQ(child->Points.y[FPP_MAX].offset, 0.0f, 0.01f);
 }
 
+/* MultiBoard.fdf (ROC and TFT) anchors MultiboardTitleBackdrop's right edge to the minimize button and then says
+ * SetAllPoints, the only retail frame that does both.  SetAllPoints fills the anchors the frame left open; it used to
+ * overwrite the right edge with the parent's, so the title strip covered the button instead of hugging it. */
+TEST(menu_fdf, setallpoints_keeps_the_frames_own_setpoints) {
+    frameDef_t *button, *title;
+
+    reset_ui_state();
+    parse_fdf("setallpoints_after_setpoint.fdf",
+              "Frame \"FRAME\" \"Board\" { Height 0.024, Width 0.024,"
+              " Frame \"FRAME\" \"Button\" { SetAllPoints, }"
+              " Frame \"BACKDROP\" \"Strip\" { Width 0.2f,"
+              "  SetPoint TOPRIGHT, \"Button\", TOPLEFT, 0.0057, 0.0,"
+              "  SetPoint BOTTOMRIGHT, \"Button\", BOTTOMLEFT, 0.0057, 0.0,"
+              "  UseActiveContext, SetAllPoints, }"
+              "}");
+
+    button = UI_FindFrame("Button");
+    title = UI_FindFrame("Strip");
+    if (!require_not_null(button) || !require_not_null(title)) return;
+    T_EQ(title->Points.x[FPP_MAX].used, 1);
+    T_ASSERT(title->Points.x[FPP_MAX].relativeTo == button);
+    T_EQ(title->Points.x[FPP_MAX].targetPos, FPP_MIN);
+    T_FEQ(title->Points.x[FPP_MAX].offset, 0.0057f, 0.0001f);
+    T_ASSERT(title->Points.y[FPP_MIN].relativeTo == button);
+    T_ASSERT(title->Points.y[FPP_MAX].relativeTo == button);
+    /* The left edge the SetPoints left open comes from SetAllPoints: the parent's left. */
+    T_EQ(title->Points.x[FPP_MIN].used, 1);
+    T_NULL(title->Points.x[FPP_MIN].relativeTo);
+    T_EQ(title->Points.x[FPP_MIN].targetPos, FPP_MIN);
+    /* A frame with no SetPoint of its own still fills its parent. */
+    T_EQ(button->Points.x[FPP_MIN].used, 1);
+    T_EQ(button->Points.x[FPP_MAX].used, 1);
+    T_NULL(button->Points.x[FPP_MAX].relativeTo);
+}
+
 TEST(menu_fdf, text_uses_key_when_no_stringlist_entry_exists) {
     frameDef_t *text;
 
@@ -3134,6 +3175,7 @@ TEST(menu_fdf, tab_morph_plays_when_switching_tabs_at_idle) {
 static void test_glue_setup(void) {
     LAN_ResetMapMemory();
     test_connect_target[0] = '\0';
+    test_online_mode = false;
     mi.Printf = test_ui_printf;
     test_command_imports();
     Cmd_ExecuteString("menu_ingame");
@@ -5644,26 +5686,148 @@ TEST(menu_fdf, lan_guest_lobby_exits_disconnect_and_open_the_game_list) {
     }
 }
 
-/* The host's own lobby exits are unchanged: no disconnect, Cancel to the create screen, Escape to the list. */
-TEST(menu_fdf, host_lobby_exits_keep_their_destinations) {
-    menuImport_t saved = mi;
+/* Opens the lobby screen as the LAN host (no connect target) or as a guest of 192.0.2.1, as the lobby echo does. */
+static menuExport_t test_open_lan_lobby(bool guest) {
     lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m" };
-    frameDef_t *cancel;
+    menuExport_t api;
 
     test_glue_setup();
     mi.Cvar_Set = test_cvar_set;
-    Cmd_ExecuteString("menu_host_lobby");
-    menuExport_t api = M_GetAPI(mi);
+    if (guest) {
+        Cmd_ExecuteString("menu_joinserver");
+        test_glue_tick(1000);
+        snprintf(test_connect_target, sizeof(test_connect_target), "192.0.2.1");
+    } else {
+        Cmd_ExecuteString("menu_host_lobby");
+    }
+    api = M_GetAPI(mi);
     api.UpdateLobbySetup(&echo);
     test_glue_tick(667);
     test_glue_tick(1000);
     T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
-    cancel = UI_FindChildFrame(UI_FindFrame("GameChatroom"), "CancelButton");
-    T_NOT_NULL(cancel);
-    T_STREQ(cancel->OnClick, "menu_startserver");
+    return api;
+}
+
+/* The frame named name inside root was drawn in the last frame. */
+static bool test_frame_drawn(cstring_t root, cstring_t name) {
+    rect_t rect;
+    frameDef_t const *frame = UI_FindChildFrame(UI_FindFrame(root), name);
+    return frame && UI_FrameLaidOutRect(frame, &rect);
+}
+
+/* A LAN host's Cancel and Escape end its game, as the original cancels a game its creator leaves: leaving the lobby
+ * screen runs "disconnect", which ends the host's server (process_client_session.host_lobby_leave_unlists_the_game),
+ * and they land where they always led, Cancel on the create screen and Escape on the game list. Neither ended anything
+ * before: the game stayed listed with nobody hosting it. */
+TEST(menu_fdf, lan_host_lobby_exits_end_the_game_and_keep_their_destinations) {
+    menuImport_t saved = mi;
+    char result[256];
+
+    FOR_LOOP(escape, 2) {
+        menuExport_t api = test_open_lan_lobby(false);
+        captured_command[0] = '\0';
+        if (escape)
+            api.KeyEvent(27, 0, true, M_Time());
+        else
+            T_ASSERT(UI_ClickFrame("CancelButton", 1, result, sizeof(result)));
+        T_STREQ(captured_command, escape ? "menu_multiplayer\n" : "menu_startserver");
+        Cmd_ExecuteString(escape ? "menu_multiplayer" : "menu_startserver");
+        T_STREQ(captured_command, "disconnect\n");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+        T_EQ(test_frame_drawn("LocalMultiplayerJoin", "JoinButton"), (bool)escape);
+        T_EQ(test_frame_drawn("LocalMultiplayerCreate", "PlayButton"), !escape);
+        Cmd_ExecuteString("menu_ingame");
+        mi = saved;
+    }
+}
+
+/* Every route off a LAN lobby screen ends its session, a menu command typed into the console too: the host's server
+ * must not outlive its lobby, and a guest must not keep its slot. The single-player custom game has no session before
+ * Start and the Internet room is left through Online_Leave, so their exits run no "disconnect". */
+TEST(menu_fdf, only_a_lan_lobby_ends_its_session_when_left) {
+    menuImport_t saved = mi;
+
+    FOR_LOOP(guest, 2) {
+        test_open_lan_lobby(guest);
+        captured_command[0] = '\0';
+        Cmd_ExecuteString("menu_main");
+        T_STREQ(captured_command, "disconnect\n");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen);
+        Cmd_ExecuteString("menu_ingame");
+        mi = saved;
+    }
+    FOR_LOOP(escape, 2) { /* the Internet host's Cancel (menu_startserver) and Escape (menu_online) */
+        test_open_lan_lobby(false);
+        test_online_mode = true;
+        captured_command[0] = '\0';
+        Cmd_ExecuteString(escape ? "menu_online" : "menu_startserver");
+        T_ASSERT(!strstr(captured_command, "disconnect"));
+        Cmd_ExecuteString("menu_ingame");
+        mi = saved;
+    }
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
     captured_command[0] = '\0';
-    api.KeyEvent(27, 0, true, M_Time());
-    T_STREQ(captured_command, "menu_multiplayer\n");
+    M_GetAPI(mi).KeyEvent(27, 0, true, M_Time());
+    T_STREQ(captured_command, "menu_game\n");
+    Cmd_ExecuteString("menu_game");
+    T_ASSERT(!strstr(captured_command, "disconnect"));
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A LAN guest whose lobby closes under it (the host left, or can no longer be reached: the client runs
+ * menu_disconnected) is dropped to the game list, as the original drops a leaving host's guests, with a box that says
+ * so; it blocks the list until OK shows the list afresh. It used to land on the main menu. A host still gets the main
+ * menu's box. */
+TEST(menu_fdf, lan_guest_whose_lobby_closed_lands_on_the_game_list) {
+    menuImport_t saved = mi;
+    frameDef_t *modal, *dialog;
+    char result[256];
+
+    test_open_lan_lobby(true);
+    captured_command[0] = '\0';
+    Cmd_ExecuteString("menu_disconnected");
+    T_STREQ(captured_command, "disconnect\n"); /* already disconnected: the client ignores it */
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    T_ASSERT(test_frame_drawn("LocalMultiplayerJoin", "JoinButton"));
+    T_EQ(test_connect_target[0], '\0');
+    modal = UI_FindFrame("LanLobbyClosedModal");
+    dialog = UI_FindFrame("DialogWar3");
+    T_ASSERT(modal && !modal->hidden && dialog && !dialog->hidden && dialog->Parent == modal);
+    if (!modal || !dialog) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(dialog, "DialogText")->Text,
+            "The game creator has canceled the game, or the connection to it was lost.");
+    T_ASSERT(test_frame_drawn("DialogWar3", "DialogText"));
+    T_ASSERT(!UI_ClickFrame("CancelButton", 1, result, sizeof(result))); /* the box is modal */
+    captured_command[0] = '\0';
+    T_ASSERT(UI_ClickFrame("DialogButtonOK", 1, result, sizeof(result)));
+    T_STREQ(captured_command, "menu_multiplayer");
+    Cmd_ExecuteString(captured_command);
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    T_ASSERT(modal->hidden);
+    T_ASSERT(UI_ClickFrame("CancelButton", 1, result, sizeof(result))); /* the list takes clicks again */
+    T_STREQ(captured_command, "menu_main");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+
+    test_open_lan_lobby(false);
+    Cmd_ExecuteString("menu_disconnected");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &mainMenuScreen);
     Cmd_ExecuteString("menu_ingame");
     mi = saved;
 }

@@ -1,5 +1,5 @@
 /*
- * ed_object.h - World Editor's Object Editor (docs/editor.md#object-editor): a window as WorldEditLayout.txt's
+ * ed_object.h - World Editor's Object Editor (docs/editor/object-editor.md): a window as WorldEditLayout.txt's
  * [ObjectEditor] sizes it with a tab for each kind of object, the kind's standard and custom objects as a tree on the
  * left and the chosen object's fields on the right, every field the kind's *MetaData.slk lists with its World Editor
  * name and its value, a changed one marked, an upgrade's fields that have a value per level once for each level.
@@ -76,7 +76,7 @@ typedef struct {
     w3ObjKind_t copy_kind;
 } edObjects_t;
 
-extern edObjects_t edo;
+extern edObjects_t edoe;
 
 /* CMD_OBJECTS: the kind's object file and war3map.wts as bytes before and after the edit (empty: the map had no such
  * file then), which undo and redo decode into the document. The command owns them. */

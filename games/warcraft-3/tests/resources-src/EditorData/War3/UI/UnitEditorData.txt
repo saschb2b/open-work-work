@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#object-editor): the Object Editor's field types as Reign of
+// Test fixture for the map editor (docs/editor/object-editor.md): the Object Editor's field types as Reign of
 // Chaos's War3.mpq holds them, fewer values than retail and in another order; divine is marked version 1.
 [defenseType]
 00=small,WESTRING_UE_DEFENSETYPE_SMALL

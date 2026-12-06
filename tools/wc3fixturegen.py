@@ -4,8 +4,11 @@
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
+    wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
     wc3fixturegen.py <dir> script          <dir>/war3map.j: the direct launch's script with a timer trigger typed in,
                                            which maptool -script puts in Maps/Launch-script.w3m (docs/editor.md)
+    wc3fixturegen.py <dir> newmap-script   <dir>/war3map.j: the script pasted into a map New Map makes, which
+                                           maptool -script puts in Maps/Launch-newmap.w3m and .w3x (docs/editor.md)
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
     wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
     wc3fixturegen.py <dir> pathing-tft     the same map in The Frozen Throne's format (.w3x, war3map.doo version 8)
@@ -65,7 +68,7 @@ def launch_script(kind):
     return script + "call MeleeStartingAI()\nendfunction\n"
 
 
-# The map editor's script test (docs/editor.md#script): what test_editor_script.c types into Launch-direct's script, a
+# The map editor's script test (docs/editor/script.md): what test_editor_script.c types into Launch-direct's script, a
 # timer trigger before config() and its registration at main()'s end. Its gold, 3217, is no game's start value.
 SCRIPT_TRIGGER = (
     "function ScriptGold takes nothing returns nothing\n"
@@ -83,6 +86,18 @@ def edited_script():
     script = launch_script("direct")
     end = script.rindex("endfunction\n")
     return SCRIPT_TRIGGER + script[:end] + SCRIPT_CALL + script[end:]
+
+
+# What test_editor_newmap.c pastes into the map File > New Map makes (docs/editor/new-map.md), which has no script:
+# config() sets up its one player, main() checks it. maptool -script -j puts the same into Launch-newmap.
+NEWMAP_SCRIPT = (
+    "function config takes nothing returns nothing\n"
+    "call SetPlayerController(Player(0), MAP_CONTROL_USER)\n"
+    "endfunction\n"
+    "function main takes nothing returns nothing\n"
+    "call BJassAssert(GetPlayerController(Player(0)) == MAP_CONTROL_USER, \"newmap main controller 0\")\n"
+    "call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_PLAYING, \"newmap main slot state 0\")\n"
+    "endfunction\n")
 
 
 def generate(directory, name, players, script, flags=0x40, races=None):
@@ -114,6 +129,20 @@ def generate(directory, name, players, script, flags=0x40, races=None):
         (directory / file_name).write_bytes(data)
     (directory / "war3map.wpm").write_bytes(b"MP3W" + pack("3I", 0, 128, 128) + bytes(128 * 128))
     (directory / "war3map.j").write_bytes(script.encode())  # \n on every system, as the map editor types it
+
+
+# The direct launch map with war3mapUnits.doo holding what a World Editor 1.29.2 click places (w3_units.c): a footman
+# of player 0 and a gold mine of Neutral Passive, 27 in the w3i's 1.29 numbering, with 12500 gold. maptool -units
+# -set changes them as the Unit Properties dialog does (docs/editor/object-properties.md); test-wc3-map-launch plays
+# both maps with wc3_load_units_from_map_data 1, as its script creates no units.
+def generate_placed(directory):
+    generate(directory, "Map launch fixture (placed)", (1, 1, 1, 1, 3), launch_script("direct"))
+    data = b"W3do" + pack("3I", 8, 11, 2)
+    for n, (code, player, x, angle) in enumerate((("hfoo", 0, -256, 1.0), ("ngol", 27, 320, 4.712389))):
+        data += pack("2I3ff3f", fourcc(code), 0, x, 128, 0, angle, 1, 1, 1) + pack("BI2B", 2, player, 0, 0)
+        data += pack("3i", -1, -1, -1) + drop_sets([]) + pack("If", 12500, -1.0) + pack("4I", 1, 0, 0, 0)
+        data += pack("2I", 0, 0) + pack("2I", 0, 1) + pack("2i", -1, -1) + pack("I", n)
+    (directory / "war3mapUnits.doo").write_bytes(data)
 
 
 # Codec maps: one per war3map.w3i format the codecs keep. game is the version of the game that saved the map (w3i
@@ -230,7 +259,7 @@ def codec_units(m):
 
 # An object file of two records and a custom one without modifications. upgrades: war3map.w3q's, whose modifications
 # have level 0, or the level (1 on) for a field with a value per level, and no data pointer, as World Editor writes
-# them (docs/editor.md#object-editor); else unit-shaped ones, level 1 and pointer 2 in an extended file.
+# them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file.
 def codec_object(m, ext, strings, upgrades=False):
     version = m["obj"]
 
@@ -361,7 +390,7 @@ def pathing_doo(m):
 
 
 # The pathing map in an edition's format: "RoC" a .w3m with war3map.doo version 7, "TFT" a .w3x with version 8, whose
-# Doodad palette also lists The Frozen Throne's rows (docs/editor.md#m3-placement-begun).
+# Doodad palette also lists The Frozen Throne's rows (docs/editor/placement.md).
 def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
     files = codec_files(CODEC_MAPS[name], "Pathing fixture")
@@ -445,7 +474,7 @@ def cliff_model(cfg):
 # cells. And the models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar
 # 2, a box 64 wide and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the
 # cliff's. The minimap's textures (minimap_textures) come with them. And the viewport's
-# (docs/editor.md#models-in-the-viewport): XBrg's bridge, the units' of UnitUI.slk but nfod's, and World Editor's own
+# (docs/editor/models.md): XBrg's bridge, the units' of UnitUI.slk but nfod's, and World Editor's own
 # of [WorldEditArt] but The Frozen Throne's InvalidObject.
 def generate_pathtex(directory):
     tga = lambda w, h: pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 24, 0) + bytes((0, 0, 255)) * (w * h)
@@ -473,9 +502,19 @@ if __name__ == "__main__":
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
+    elif kind == "regions":
+        # The direct launch map with war3map.w3r and war3map.w3c, empty as World Editor saves a map without regions or
+        # cameras: games/warcraft-3/game.mk adds one of each with maptool -add (docs/editor/regions-and-cameras.md).
+        generate(target, "Map launch fixture (regions)", (1, 1, 1, 1, 3), launch_script("direct"))
+        write_files(target, {"war3map.w3r": pack("2I", 5, 0), "war3map.w3c": pack("2I", 0, 0)})
+    elif kind == "placed":
+        generate_placed(target)
     elif kind == "script":
         target.mkdir(parents=True, exist_ok=True)
         (target / "war3map.j").write_bytes(edited_script().encode())
+    elif kind == "newmap-script":
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "war3map.j").write_bytes(NEWMAP_SCRIPT.encode())
     elif kind.startswith("codec-") and kind[6:] in CODEC_MAPS:
         generate_codec(target, kind[6:])
     elif kind == "pathing":

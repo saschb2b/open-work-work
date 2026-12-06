@@ -48,6 +48,7 @@ type camerafield     extends handle
 type gamestate        extends handle
 type fgamestate       extends gamestate
 type limitop          extends handle
+type pathingtype      extends handle
 type fogstate         extends handle
 type unittype        extends handle
 type attacktype      extends handle
@@ -132,6 +133,9 @@ native ConvertPlayerSlotState takes integer i returns playerslotstate
 native ConvertPlayerColor    takes integer i returns playercolor
 native ConvertCameraField    takes integer i returns camerafield
 native ConvertFGameState     takes integer i returns fgamestate
+native ConvertPathingType   takes integer i returns pathingtype
+native IsTerrainPathable    takes real x, real y, pathingtype t returns boolean
+native SetTerrainPathable   takes real x, real y, pathingtype t, boolean flag returns nothing
 native ConvertLimitOp        takes integer i returns limitop
 native ConvertFogState       takes integer i returns fogstate
 native ConvertUnitType       takes integer i returns unittype
@@ -363,6 +367,7 @@ native UnitInventorySize             takes unit whichUnit returns integer
 native UnitAddType                   takes unit whichUnit, unittype whichUnitType returns boolean
 native UnitRemoveType                takes unit whichUnit, unittype whichUnitType returns boolean
 native UnitDamageTarget              takes unit whichUnit, widget target, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
+native UnitDamagePoint               takes unit whichUnit, real delay, real radius, real x, real y, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native GetUnitCurrentOrder           takes unit whichUnit returns integer
 native AddUnitToStock                takes unit whichUnit, integer unitId, integer currentStock, integer stockMax returns nothing
 native RemoveUnitFromStock           takes unit whichUnit, integer unitId returns nothing
@@ -447,7 +452,9 @@ globals
     constant unitevent EVENT_UNIT_IN_RANGE = ConvertUnitEvent(61)
     constant unitevent EVENT_UNIT_CONSTRUCT_CANCEL = ConvertUnitEvent(64)
     constant unitevent EVENT_UNIT_CONSTRUCT_FINISH = ConvertUnitEvent(65)
+    constant unitevent EVENT_UNIT_TRAIN_START = ConvertUnitEvent(69)
     constant unitevent EVENT_UNIT_TRAIN_CANCEL = ConvertUnitEvent(70)
+    constant unitevent EVENT_UNIT_TRAIN_FINISH = ConvertUnitEvent(71)
     constant unitevent EVENT_UNIT_RESEARCH_START = ConvertUnitEvent(72)
     constant unitevent EVENT_UNIT_RESEARCH_CANCEL = ConvertUnitEvent(73)
     constant unitevent EVENT_UNIT_RESEARCH_FINISH = ConvertUnitEvent(74)
@@ -491,6 +498,14 @@ globals
     constant aidifficulty AI_DIFFICULTY_NORMAL = ConvertAIDifficulty(1)
     constant aidifficulty AI_DIFFICULTY_INSANE = ConvertAIDifficulty(2)
     constant gamespeed MAP_SPEED_FAST = ConvertGameSpeed(3)
+    constant pathingtype PATHING_TYPE_ANY = ConvertPathingType(0)
+    constant pathingtype PATHING_TYPE_WALKABILITY = ConvertPathingType(1)
+    constant pathingtype PATHING_TYPE_FLYABILITY = ConvertPathingType(2)
+    constant pathingtype PATHING_TYPE_BUILDABILITY = ConvertPathingType(3)
+    constant pathingtype PATHING_TYPE_PEONHARVESTPATHING = ConvertPathingType(4)
+    constant pathingtype PATHING_TYPE_BLIGHTPATHING = ConvertPathingType(5)
+    constant pathingtype PATHING_TYPE_FLOATABILITY = ConvertPathingType(6)
+    constant pathingtype PATHING_TYPE_AMPHIBIOUSPATHING = ConvertPathingType(7)
     constant playerstate PLAYER_STATE_GAME_RESULT = ConvertPlayerState(0)
     constant playerstate PLAYER_STATE_RESOURCE_GOLD = ConvertPlayerState(1)
     constant playerstate PLAYER_STATE_RESOURCE_LUMBER = ConvertPlayerState(2)

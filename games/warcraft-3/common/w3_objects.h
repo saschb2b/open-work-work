@@ -5,7 +5,7 @@
 #include "common/stb_slk.h"
 #include "games/warcraft-3/common/w3_props.h"
 
-/* World Editor 1.29.2's Object Editor as its data describes it (docs/editor.md#object-editor): each kind's fields from
+/* World Editor 1.29.2's Object Editor as its data describes it (docs/editor/object-editor.md): each kind's fields from
  * its *MetaData.slk (the field's modification id, the table and column a standard object's value comes from, its
  * category, display name, sort key, type and limits), the choices of each field type from UI\UnitEditorData.txt, a
  * standard object's value from the tables and profile files the metadata names, and the edits World Editor makes to

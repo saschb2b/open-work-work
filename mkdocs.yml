@@ -30,7 +30,26 @@ nav:
   - Reading Map: reading-map.md
   - Launcher and First-Run Setup: first-run-setup.md
   - The Map Browser: map-browser.md
-  - The World Editor (plan): editor.md
+  - The World Editor:
+    - Plan and design: editor.md
+    - 'M0: map-file codecs': editor/codecs.md
+    - 'M1: the editor shell': editor/shell.md
+    - New Map: editor/new-map.md
+    - 'M2: terrain': editor/terrain.md
+    - Modify Tileset: editor/tileset.md
+    - Pathing: editor/pathing.md
+    - Shadows: editor/shadows.md
+    - Minimap: editor/minimap.md
+    - 'M3: placement': editor/placement.md
+    - Units and items: editor/units-and-items.md
+    - Models in the viewport: editor/models.md
+    - Regions and cameras: editor/regions-and-cameras.md
+    - Object properties: editor/object-properties.md
+    - 'M4: Map Properties': editor/map-properties.md
+    - Object Editor: editor/object-editor.md
+    - Upgrades: editor/upgrades.md
+    - 'M5: the map script': editor/script.md
+    - Scripted control: editor/scripted-control.md
   - Games:
     - Warcraft III:
       - Overview: games/warcraft-3/readme.md
@@ -73,6 +92,8 @@ nav:
   - Build And Packaging:
     - Build And Renderer Platforms: build-and-renderer-platforms.md
     - Pull Requests: pull-requests.md
+    - What to Run Before a Change Is Done: checks.md
+    - Running the Game from a Script: running-the-game.md
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md

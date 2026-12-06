@@ -1,17 +1,90 @@
 # Changelog
 
 Open Work Work's releases, newest first. Bugs and ideas go to
-[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry under
-`## Unreleased`; a release renames that heading to `## X.Y.Z (YYYY-MM-DD)`.
+[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry as its own
+file in [changelog.d/](changelog.d/README.md); a release folds those files, and what is still under `## Unreleased`,
+into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
-- **The Object Editor has World Editor's Upgrades tab.** Make an upgrade of your own from a standard one, set its
-  levels, costs and effects, and give every level its own name, tooltip and icon; each change can be undone. A map's
-  own upgrades now play in the game with their cost, levels and names, in maps made with World Editor too.
-- **The map editor has World Editor's Object Editor.** Module > Object Editor (F6) opens the Units, Items,
-  Destructables and Doodads tabs with every field World Editor's data lists, by its World Editor name: change or
-  reset a field, make, copy and delete custom objects, each undoable; a custom unit made there plays in the game.
+- **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
+  Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
+  their delay. Before, the call did nothing. Saves from earlier versions don't load.
+- **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
+  (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
+  with the life and mana the item gives, used up at that death.
+- **Sobi Mask works.** Carrying one makes a hero's mana come back half again as fast, and a second mask adds as
+  much again. Maps' own versions of the mask (Burbenog TD sells one) work the same way. Before, it did nothing.
+- **A worker's tree chop is no longer shown as a second attack.** A selected Peasant, Peon, Ghoul or other worker showed
+  a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
+  now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
+  keep both.
+- **The console's centre sits level again.** With a unit without inventory selected, the lion head and emblem
+  between the info panel and the command card stood higher than the wall around them, with a step at the info panel's
+  arch; they now line up with the wall as in Warcraft III, and the console covers no more of the battlefield there.
+- **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege
+  and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
+  armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
+  but extra magic damage. Before, every hit dealt its full amount.
+
+- **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
+  its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
+  custom units kept the armor of the unit they were copied from.
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
+  carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
+  damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
+  way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+
+- **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
+  (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
+  name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
+  takes its bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
+  Saves from earlier versions don't load.
+- **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
+  field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
+  work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
+  into the editor's fields no longer garbles it, and the Trigger Editor shows a newly opened map's script from its
+  first line.
+- **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
+  defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
+- **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
+  and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
+  so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
+  appeared. Camera and display queries in such code answer each player for their own screen.
+- **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
+  research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
+  instead of hiding the second line behind the first button.
+- **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon)
+  no longer stop their script there.
+- **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
+  group into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times
+  faster. Saves from earlier versions don't load.
+- **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in
+  Warcraft III; before, the click did nothing because the heroes belong to another player. Map triggers that wait for
+  a player to select a unit now see who clicked, and a second click on a selected unit counts.
+- **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its
+  Heroes keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once
+  all reach their triggers instead of being dropped.
+- **The map editor draws and edits regions and cameras.** Layer > Regions (R) and Cameras (C) open World Editor's
+  Region and Camera palettes: drag out a region, move it, pull its sides, give it a name, colour, weather and ambient
+  sound; make a camera from the view, drag it, or set its values with a live preview. Each change is one Ctrl+Z, and
+  new ones are named and coloured as World Editor 1.29.2 makes them.
+- **"All players" holds the players in the game.** Footmen Frenzy no longer gives barracks to empty slots and the
+  neutral players, and Footmen Frenzy 9.0 keeps its hero taverns. Maps that loop over all players now reach the
+  players who joined, and also those who have since left, as in Warcraft III.
+- **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
+  leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
+  joined are sent back to the LAN game list with a message that the game was canceled.
+- **Shallow water along cliffs no longer shows dark squares.** The ground under shallow water beside a cliff darkened
+  in hard-edged, tile-sized blocks, plainest in the fog of war; it now darkens smoothly with depth like the ground
+  around it.
+- **Maps can wall off and open ground by script.** Castle Fight builds the walls along its lanes again, and maps that
+  ask whether a point can be walked on (DotA) get the answer Warcraft III gives. The walls stay after loading a save.
+  Saves from earlier versions don't load.
+- **The map editor edits what is placed.** Double-click a unit, building, item, doodad or destructable, or use
+  Edit > Edit Properties, and World Editor's Unit or Doodad Properties opens with its owner, facing, hit points,
+  mana, hero level and attributes, gold, waygate, colour, variation and scale, laid out and worded from your
+  Warcraft III files. OK is one edit Ctrl+Z takes back; Cancel changes nothing.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.

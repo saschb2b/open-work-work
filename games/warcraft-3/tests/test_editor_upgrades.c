@@ -1,6 +1,6 @@
 /*
  * test_editor_upgrades.c - the Object Editor's Upgrades tab (games/warcraft-3/editor/ed_object.c, ed_object_ui.c,
- * games/warcraft-3/common/w3_objects.c, docs/editor.md#object-editor) with test_editor.h's hand, on the pathing maps
+ * games/warcraft-3/common/w3_objects.c, docs/editor/upgrades.md) with test_editor.h's hand, on the pathing maps
  * Maps\Editor\Pathing.w3m (no war3map.w3q) and .w3x (tools/wc3fixturegen.py codec_object: Rhme changed to four
  * levels and named Red by war3map.wts, the custom R000 and R001 of it). The fixture data (resources-src/EditorData)
  * differs per edition and from retail:
@@ -77,11 +77,11 @@ static bool TU_Type(cstring_t text) {
     return false;
 }
 
-static edObj_t const *TU_Sel(void) { return edo.sel >= 0 ? &edo.objs[edo.sel] : NULL; }
+static edObj_t const *TU_Sel(void) { return edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL; }
 
 /* Whether the chosen upgrade's field at a level is named label in the list and shows value. */
 static bool TU_Row(uint32_t id, uint32_t level, cstring_t label, cstring_t value) {
-    w3ObjData_t const *d = &edo.data[W3O_UPGRADES];
+    w3ObjData_t const *d = &edoe.data[W3O_UPGRADES];
     w3ObjField_t const *f = W3_ObjField(d, id);
     char name[3 * ED_MAX_STRING], raw[W3O_MAX_VALUE] = "", shown[W3O_MAX_VALUE];
     if (!f || !TU_Sel() || !Ed_ObjFieldShown(TU_Sel(), f)) return false;
@@ -96,7 +96,7 @@ static bool TU_Row(uint32_t id, uint32_t level, cstring_t label, cstring_t value
 /* The rows the chosen upgrade's list has: each field it shows once, a leveled one once per level; 0 when a label is
  * a key World Editor's strings lack. */
 static uint32_t TU_Rows(void) {
-    w3ObjData_t const *d = &edo.data[W3O_UPGRADES];
+    w3ObjData_t const *d = &edoe.data[W3O_UPGRADES];
     uint32_t n = 0;
     FOR_LOOP(f, TU_Sel() ? ARRAY_COUNT(d->fields) : 0) {
         bool const leveled = W3_ObjLeveled(d, &d->fields[f]);
@@ -122,11 +122,11 @@ static bool TU_Shows(cstring_t label, cstring_t value) {
 
 /* Up and Down along the field list until a field's row at a level is the chosen one: one key a step. */
 static bool TU_Seek(uint32_t id, uint32_t level) {
-    w3ObjData_t const *d = &edo.data[W3O_UPGRADES];
-    if (edo.field >= 0 && d->fields[edo.field].id == id && edo.level == level) return true;
-    if (edo.field == tu_was[0] && (int32_t)edo.level == tu_was[1] && edo.field >= 0)
+    w3ObjData_t const *d = &edoe.data[W3O_UPGRADES];
+    if (edoe.field >= 0 && d->fields[edoe.field].id == id && edoe.level == level) return true;
+    if (edoe.field == tu_was[0] && (int32_t)edoe.level == tu_was[1] && edoe.field >= 0)
         tu_way = tu_way == SDLK_UP ? SDLK_DOWN : SDLK_UP;
-    tu_was[0] = edo.field, tu_was[1] = (int32_t)edo.level;
+    tu_was[0] = edoe.field, tu_was[1] = (int32_t)edoe.level;
     TE_Key(tu_way, 0);
     return false;
 }
@@ -156,7 +156,7 @@ static void TU_StepFields(void) {
     case 0: if (ed.doc.open && TU_Walk(tu_orc)) tu_click = 0, te.stage++; break;
     case 1:
         if (!TU_Sel() || !TE_Find(TU_T("Feld (Ausbaustufe)-#"))) break;
-        T_ASSERT(edo.tab == W3O_UPGRADES && TE_Find(TU_T("Wert (Ausbaustufe)-#")));
+        T_ASSERT(edoe.tab == W3O_UPGRADES && TE_Find(TU_T("Wert (Ausbaustufe)-#")));
         T_EQ(TU_Rows(), 25u); /* 17 with one value, rlev's three among them, and 8 for the one level */
         T_ASSERT(TU_Shows("Daten-# - Effekt 1-#", "Zauberstufen-Bonus-#"));
         T_ASSERT(TU_Shows("Daten-# - Effekt 2-#", "Nichts-#") && !TE_Drawn(TU_T("Effekt 2 - ")));
@@ -193,13 +193,13 @@ static void TU_StepFields(void) {
         T_ASSERT(TU_Row(TU_ID('g', 'b', 'a', '1'), 0, "Daten-# - Effekt 1 - Trefferpunkte - Basis-#-#",
                         tu_editions[tu_ed].base));
         T_ASSERT(TU_Row(TU_ID('g', 'i', 'n', 'h'), 0, "Werte-# - Stufen übertragen-#", "Falsch-#"));
-        T_ASSERT(!Ed_ObjFieldShown(TU_Sel(), W3_ObjField(&edo.data[W3O_UPGRADES], TU_ID('g', 'c', 'o', '1'))));
+        T_ASSERT(!Ed_ObjFieldShown(TU_Sel(), W3_ObjField(&edoe.data[W3O_UPGRADES], TU_ID('g', 'c', 'o', '1'))));
         T_ASSERT(TU_Shows("Daten-# - Effekt 1-#", "Trefferpunkt-Bonus-#"));
         bool torches = false; /* RXtf is version 1: The Frozen Throne's alone */
-        FOR_EACH_ARRAY(edObj_t, o, edo.objs) torches |= o->id == TU_ID('R', 'X', 't', 'f');
+        FOR_EACH_ARRAY(edObj_t, o, edoe.objs) torches |= o->id == TU_ID('R', 'X', 't', 'f');
         T_ASSERT(torches == (bool)tu_ed && !TE_Find("Fackeln-R") && (bool)TE_Find("Fackeln-X") == (bool)tu_ed);
         uint32_t customs = 0;
-        FOR_EACH_ARRAY(edObj_t, o, edo.objs) customs += o->custom;
+        FOR_EACH_ARRAY(edObj_t, o, edoe.objs) customs += o->custom;
         T_EQ(customs, tu_editions[tu_ed].customs);
         T_ASSERT(ed.doc.count == 0 && !Ed_Dirty()); /* looking is no edit */
         if (!tu_ed) TE_Key(SDLK_q, KMOD_LCTRL), te.stage = 6;
@@ -213,8 +213,8 @@ static void TU_StepFields(void) {
         T_EQ(Ed_ObjLevels(TU_Sel()), 4u);
         T_ASSERT(TU_Row(TU_GNAM, 4, "Stufe 4-# - Text-# - Name-#", "Stufe vier"));
         T_ASSERT(TU_Row(TU_GNAM, 2, "Stufe 2-# - Text-# - Name-#", "Schmiedekunst-#"));
-        T_ASSERT(Ed_ObjModified(TU_Sel(), W3_ObjField(&edo.data[W3O_UPGRADES], TU_GNAM), 4));
-        T_ASSERT(!Ed_ObjModified(TU_Sel(), W3_ObjField(&edo.data[W3O_UPGRADES], TU_GNAM), 2));
+        T_ASSERT(Ed_ObjModified(TU_Sel(), W3_ObjField(&edoe.data[W3O_UPGRADES], TU_GNAM), 4));
+        T_ASSERT(!Ed_ObjModified(TU_Sel(), W3_ObjField(&edoe.data[W3O_UPGRADES], TU_GNAM), 2));
         T_ASSERT(TU_Row(TU_ID('g', 'g', 'l', 'b'), 0, "Werte-# - Goldkosten Basis-#", "110"));
         T_ASSERT(TE_Find(TU_T("Eigene Ausbaustufen-#")) && ed.doc.count == 0);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
@@ -285,11 +285,11 @@ static void TU_StepMake(void) {
     case 2: if (TE_Click(TU_T("Neues Objekt (Ausbaustufe) ...-#"))) te.stage++; break;
     case 3:
         if (!TE_Find(TU_T("Eigenes Objekt (Ausbaustufe)-#")) || !TE_Find(TU_T("Basis-Ausbaustufe:-#"))) break;
-        T_ASSERT(edo.choice >= 0 && edo.objs[edo.choice].id == TU_RXHW);
+        T_ASSERT(edoe.choice >= 0 && edoe.objs[edoe.choice].id == TU_RXHW);
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
     case 4: if (TU_Type(TU_NAME)) te.stage++; break;
-    case 5: if (!strcmp(edo.value, TU_NAME) && TE_Click(TU_T("OK-#"))) te.stage++; break;
+    case 5: if (!strcmp(edoe.value, TU_NAME) && TE_Click(TU_T("OK-#"))) te.stage++; break;
     case 6: {
         if (ed.dialog != DLG_NONE || ed.doc.done != 1) break;
         edObj_t const *o = TU_Sel();
@@ -306,7 +306,7 @@ static void TU_StepMake(void) {
     case 7: if (TU_Seek(TU_GLVL, 0)) TE_Key(SDLK_RETURN, 0), te.stage++; break;
     case 8:
         if (ed.dialog != DLG_OBJECT || !TE_Find(TU_T("Ausbaustufe-Wert - Werte-# - Stufen-#-#"))) break;
-        T_ASSERT(TE_Find(TU_T("Zahl eingeben:-#")) && !strcmp(edo.value, "3"));
+        T_ASSERT(TE_Find(TU_T("Zahl eingeben:-#")) && !strcmp(edoe.value, "3"));
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
     case 9: TE_Type("10"), te.stage++; break;
@@ -336,7 +336,7 @@ static void TU_StepMake(void) {
 
 /* The second half: the gold increment, the seventh level's name, Effect 1, and the saves. */
 static void TU_StepEdit(void) {
-    w3ObjData_t const *d = &edo.data[W3O_UPGRADES];
+    w3ObjData_t const *d = &edoe.data[W3O_UPGRADES];
     cstring_t const name7 = tu_name7;
     if (te.stage < 14) {
         TU_StepMake();
@@ -345,7 +345,7 @@ static void TU_StepEdit(void) {
     switch (te.stage) {
     case 14: if (TU_Seek(TU_GGLM, 0)) TE_Key(SDLK_RETURN, 0), te.stage++; break;
     case 15:
-        if (ed.dialog != DLG_OBJECT || strcmp(edo.value, tu_editions[tu_ed].more)) break;
+        if (ed.dialog != DLG_OBJECT || strcmp(edoe.value, tu_editions[tu_ed].more)) break;
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
     case 16: TE_Type("50"), te.stage++; break;
@@ -376,11 +376,11 @@ static void TU_StepEdit(void) {
         break;
     case 23:
         if (ed.dialog != DLG_OBJECT || !TE_Find(TU_T("Text eingeben (Ausbaustufe):-#"))) break;
-        T_STREQ(edo.value, TU_T("Mithrilschwerter-#"));
+        T_STREQ(edoe.value, TU_T("Mithrilschwerter-#"));
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
     case 24: if (TU_Type(TU_NAME7)) te.stage++; break;
-    case 25: if (!strcmp(edo.value, TU_NAME7)) TE_Key(SDLK_RETURN, 0), te.stage++; break;
+    case 25: if (!strcmp(edoe.value, TU_NAME7)) TE_Key(SDLK_RETURN, 0), te.stage++; break;
     case 26: {
         if (ed.dialog != DLG_NONE || ed.doc.done != 4) break;
         objMod_t const *m = TU_Mod(TU_GNAM, 7);

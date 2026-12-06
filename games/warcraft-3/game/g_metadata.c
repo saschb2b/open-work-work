@@ -203,11 +203,11 @@ static slkField_t const balance_schema[] = {
     { "stockMax",         offsetof(UnitBalance_t, stockMax),        STB_SLK_INT   },
     { "stockRegen",       offsetof(UnitBalance_t, stockRegen),      STB_SLK_INT   },
     { "stockStart",       offsetof(UnitBalance_t, stockStart),      STB_SLK_INT   },
-    { "HP",               offsetof(UnitBalance_t, baseHealth),      STB_SLK_INT   },
+    { "HP",               offsetof(UnitBalance_t, baseHealth),      STB_SLK_FLOAT },
     { "realHP",           offsetof(UnitBalance_t, maxHealth),       STB_SLK_FLOAT },
     { "regenHP",          offsetof(UnitBalance_t, healthRegen),     STB_SLK_FLOAT },
     { "regenType",        offsetof(UnitBalance_t, healthRegenType), STB_SLK_STR   },
-    { "manaN",            offsetof(UnitBalance_t, baseMana),        STB_SLK_INT   },
+    { "manaN",            offsetof(UnitBalance_t, baseMana),        STB_SLK_FLOAT },
     { "realM",            offsetof(UnitBalance_t, maxMana),         STB_SLK_FLOAT },
     { "mana0",            offsetof(UnitBalance_t, initialMana),     STB_SLK_FLOAT },
     { "regenMana",        offsetof(UnitBalance_t, manaRegen),       STB_SLK_FLOAT },
@@ -964,14 +964,17 @@ static mapAbilityOverride_t *map_ability_overrides;
 static uint32_t map_ability_override_count;
 static uint32_t ability_data_generation;
 /* G_AbilityData is called from hot simulation and rendering paths. Most calls
- * repeat a small set of rawcodes; retain their resolved SLK rows without
- * changing the authoritative map-override lookup. Generation tags make stale
- * pointers unreachable after AbilityData reloads or map changes. */
-#define ABILITY_DATA_CACHE_SIZE 256u
+ * repeat a small set of rawcodes; retain each one's map override (a linear scan
+ * over the map's W3A rows) and resolved row. Generation tags make stale
+ * pointers unreachable after AbilityData reloads, map changes or a new override. */
+#define ABILITY_DATA_CACHE_SIZE 1024u // entries (power of two, hash takes the top 10 bits); was 256, raised when
+                                      // map overrides joined the cache, a DotA frame touches hundreds of rawcodes
+#define ABILITY_DATA_CACHE_SHIFT 22 // bits; 32 minus log2(ABILITY_DATA_CACHE_SIZE), the hash's top bits index it
 typedef struct {
     uint32_t id;
     uint32_t generation;
-    AbilityData_t *row;
+    mapAbilityOverride_t const *override; /* NULL when the map does not change this rawcode */
+    AbilityData_t const *row; /* the override's row, the SLK row, or NULL */
 } abilityDataCacheEntry_t;
 static abilityDataCacheEntry_t ability_data_cache[ABILITY_DATA_CACHE_SIZE];
 
@@ -1211,7 +1214,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ufoo",UnitBalance,foodUsed,BZ_FIELD_U32),
     M("ugol",UnitBalance,goldCost,BZ_FIELD_U32),
     M("ugor",UnitBalance,goldRep,BZ_FIELD_U32),
-    M("uhpm",UnitBalance,maxHealth,BZ_FIELD_FLOAT),
+    M("uhpm",UnitBalance,baseHealth,BZ_FIELD_FLOAT),
     M("uint",UnitBalance,intelligence,BZ_FIELD_U32),
     M("uinp",UnitBalance,intelligencePerLevel,BZ_FIELD_FLOAT),
     M("ubdg",UnitUI,isBuilding,BZ_FIELD_BOOL),
@@ -1219,7 +1222,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ulum",UnitBalance,lumberCost,BZ_FIELD_U32),
     M("ulur",UnitBalance,lumberRep,BZ_FIELD_U32),
     M("umpi",UnitBalance,initialMana,BZ_FIELD_FLOAT),
-    M("umpm",UnitBalance,maxMana,BZ_FIELD_FLOAT),
+    M("umpm",UnitBalance,baseMana,BZ_FIELD_FLOAT),
     M("umas",UnitBalance,maxSpeed,BZ_FIELD_FLOAT),
     M("umis",UnitBalance,minSpeed,BZ_FIELD_FLOAT),
     M("unbr",UnitBalance,nbrandom,BZ_FIELD_U32),
@@ -1533,6 +1536,19 @@ static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id
 
     FOR_LOOP(i, unit->numbeOfModifications)
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitBalance), unit->modifications + i);
+    /* uhpm, umpm and udef edit HP, manaN and def (UnitMetaData.slk). realHP, realM and realdef are World Editor's
+     * previews of them, equal to them on every stock unit that is not a hero, and a unit reads the previews at spawn;
+     * a hero derives its own from the base columns (G_RecomputeHeroStats). The edits used to land in the previews,
+     * so heroes kept their stock life and mana and units their stock armor. */
+    if (override->row.strength > 0 || override->row.agility > 0 || override->row.intelligence > 0)
+        return;
+    FOR_LOOP(i, unit->numbeOfModifications) {
+        switch (unit->modifications[i].modID) {
+        case MAKEFOURCC('u','h','p','m'): override->row.maxHealth = override->row.baseHealth; break;
+        case MAKEFOURCC('u','m','p','m'): override->row.maxMana = override->row.baseMana; break;
+        case MAKEFOURCC('u','d','e','f'): override->row.armor = (float)override->row.baseArmor; break;
+        }
+    }
 }
 
 static void AddMapUnitProfileOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
@@ -2033,6 +2049,7 @@ static void AddMapAbilityOverride(unitData_t const *ability, uint32_t target_id,
     if (!has_authored_level_count && max_mod_level > (uint32_t)MAX(0, override->row.levels))
         override->row.levels = (int32_t)max_mod_level;
     map_ability_override_count++;
+    ability_data_generation++; /* a rawcode looked up while the list was built may now have an override */
 }
 
 static void FreeMapAbilityOverrides(void) {
@@ -2240,25 +2257,25 @@ UnitAbilities_t const *G_UnitAbil(uint32_t id) {
     row = FS_SLKLookup(&abil_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
+/* Resolve a rawcode once per generation. Fix: the map-override scan ran before the cache on every call, and DotA
+ * 6.61c's hundreds of W3A rows made G_AbilityData a quarter of its frame time. */
+static abilityDataCacheEntry_t const *AbilityDataEntry(uint32_t id) {
+    abilityDataCacheEntry_t *cache = ability_data_cache + (id * UINT32_C(2654435761) >> ABILITY_DATA_CACHE_SHIFT);
+    if (cache->id != id || cache->generation != ability_data_generation) {
+        mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
+        *cache = MAKE(abilityDataCacheEntry_t, .id = id, .generation = ability_data_generation, .override = override,
+                      .row = override ? &override->row : FS_SLKLookup(&ability_idx, id));
+    }
+    return cache;
+}
 AbilityData_t const *G_AbilityData(uint32_t id) {
     static AbilityData_t zero;
-    mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
-    uint32_t const generation = ability_data_generation;
-    abilityDataCacheEntry_t *cache;
-    AbilityData_t *row;
-    if (override) return &override->row;
-    cache = ability_data_cache + (id * UINT32_C(2654435761) >> 24);
-    if (cache->id == id && cache->generation == generation)
-        return cache->row ? cache->row : &zero;
-    row = FS_SLKLookup(&ability_idx, id);
-    cache->id = id;
-    cache->generation = generation;
-    cache->row = row;
+    AbilityData_t const *row = AbilityDataEntry(id)->row;
     return row ? row : &zero;
 }
 AbilityData_t const *G_AbilityDataName(cstring_t name) { return G_AbilityData(FS_SLKKey(name)); }
 abilityLevel_t const *G_AbilityLevel(uint32_t id, uint32_t level) {
-    mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
+    mapAbilityOverride_t const *override = AbilityDataEntry(id)->override;
     AbilityData_t const *row = G_AbilityData(id);
     if (override) {
         level = MAX(1, MIN(level, override->num_levels));
@@ -2291,7 +2308,7 @@ AbilityBuffData_t const *G_AbilityBuffData(uint32_t id) { static AbilityBuffData
 uint32_t G_AbilityCode(uint32_t id) { uint32_t code = G_AbilityData(id)->code; return code ? code : id; }
 uint32_t G_AbilityCodeName(cstring_t name) { return G_AbilityCode(FS_SLKKey(name)); }
 bool G_AbilityHasUnitIdOverride(uint32_t id) {
-    mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
+    mapAbilityOverride_t const *override = AbilityDataEntry(id)->override;
     return override && override->has_unit_id_override;
 }
 

@@ -8,6 +8,10 @@
  * for byte. Consumers: the map document (w3_mapdoc.c), tools/maptool.c and the editor. Formats are described field by
  * field in docs/games/warcraft-3/file-formats/map.md. */
 
+#define W3E_MAGIC MAKEFOURCC('W', '3', 'E', '!') // war3map.w3e's first four bytes
+#define DOO_MAGIC MAKEFOURCC('W', '3', 'd', 'o') // war3map.doo's and war3mapUnits.doo's
+#define WPM_MAGIC MAKEFOURCC('M', 'P', '3', 'W') // war3map.wpm's
+
 /* Layout choices a file does not record itself; the map document derives them from war3map.w3i and keeps the one
  * that reads the file exactly. */
 enum {
@@ -128,7 +132,7 @@ typedef struct {
 
 /* Where a TerrainArt table's id names its tileset: a ground tile's first letter (Terrain.slk's Ldrt), a cliff type's
  * second (CliffTypes.slk's CLdi). A map whose war3map.w3e is not custom lists exactly its tileset's tiles and cliff
- * types, in the tables' order (maptool -tileset; docs/editor.md#modify-tileset). */
+ * types, in the tables' order (maptool -tileset; docs/editor/tileset.md). */
 typedef enum { W3_TILESET_TILE = 0, W3_TILESET_CLIFF = 1 } w3TilesetAt_t;
 static inline bool W3_InTileset(uint32_t id, uint8_t tileset, w3TilesetAt_t at) {
     return (uint8_t)(id >> (8 * at)) == tileset;
@@ -350,5 +354,9 @@ bool W3_EncodeFile(w3FileKind_t kind, void const *file, uint8_t **out, uint32_t 
 void W3_FreeFile(w3FileKind_t kind, void *file);
 /* Free what one record of a placement file (W3F_DOO: dooDoodad_t, W3F_UNITS: dooUnit_t) holds, not the record. */
 void W3_ReleaseRecord(w3FileKind_t kind, void *rec);
+/* A deep copy of one placement record of file into copy (freed by W3_ReleaseRecord), and whether two records of file
+ * write the same bytes: the editor's properties dialogs edit a copy and make an edit only of a change. */
+bool W3_CopyRecord(w3FileKind_t kind, void const *file, void const *rec, void *copy);
+bool W3_SameRecord(w3FileKind_t kind, void const *file, void const *a, void const *b);
 
 #endif

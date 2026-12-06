@@ -124,6 +124,37 @@ available.
 path as normal completion. Scripted tech changes therefore update live unit
 stats rather than only changing the integer queried by JASS/AI.
 
+## Lowering research
+
+`BlzDecPlayerTechResearched(p, techid, n)` (1.29.2) is `G_AddPlayerTechResearched(client, techid, -n)` in
+`api_player.h`, not a path of its own. The researched level becomes `max(0, level - n)`; `n = 0` changes nothing,
+and a negative `n` raises the level as `AddPlayerTechResearched` would (TODO: retail's handling of a negative count
+is unverified). Tower-defense maps call it when a round resets.
+
+What the lower level takes back is what `G_ApplyTechLevelToOwnedUnits(client, techid, old, new)` applies on the way
+up, with `old > new`:
+
+- every effect in [Runtime stat effects](#runtime-stat-effects) on each owned unit listing the upgrade under
+  Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpr` hit points and
+  regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0);
+- the Backpack inventory refresh and the Magic Sentry presentation, which follow the player's tech;
+- requirements: per-level `Requires`, ability research gates and unit/building requirements all read the live
+  level, and `G_InvalidateCommands` rebuilds the command card, so a research or ability the level had unlocked is
+  disabled again;
+- the offer: the research button shows `researched + 1` again, at that level's gold, lumber and time.
+
+Not taken back:
+
+- `rtma` unit transforms run only when the level first rises above 0; lowering to 0 does not turn the transformed
+  units back (TODO: retail unverified).
+- A research already in the queue keeps the level it was queued for, and completing it sets that level even if a
+  decrement lowered the researched level meanwhile (TODO: retail unverified).
+
+`wc3_tech_decrement.*` in `games/warcraft-3/game/tests/t_tech_decrement.c` researches a non-stock `R000` twice
+through the producer queue and `G_RunEntities`, lowers it by 1 and then past 0 from JASS, and checks
+`GetPlayerTechCount`/`GetPlayerTechResearched`, a unit's damage, the offered level and its cost, the follow-up
+research `R001` that requires it, and the price of researching it again.
+
 
 ## JASS research lifecycle events
 
@@ -472,7 +503,7 @@ stock Peasant list, keep those level holders hidden.
 ## Map upgrades (`war3map.w3q`)
 
 A map's own upgrades, as World Editor's Object Editor and the
-[map editor's Upgrades tab](../../editor.md#upgrades) write them: custom upgrades made from a
+[map editor's Upgrades tab](../../editor/upgrades.md) write them: custom upgrades made from a
 standard one, and standard ones the map changes.
 
 | Step | Where |

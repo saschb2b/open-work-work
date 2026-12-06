@@ -1,6 +1,6 @@
 /*
  * test_editor_props.c - the map editor's Map Properties dialog (games/warcraft-3/editor/ed_props.c, ed_props_data.c,
- * docs/editor.md#map-properties) with test_editor.h's hand, and war3map.w3i's properties as World Editor writes them
+ * docs/editor/map-properties.md) with test_editor.h's hand, and war3map.w3i's properties as World Editor writes them
  * (games/warcraft-3/common/w3_props.c). The fixture data (resources-src/EditorData) moves every number of the dialog's
  * WorldEditLayout.txt sections off retail's (by 2 in Reign of Chaos, 4 in The Frozen Throne), tags each string with
  * its edition (-R, -X) and lists loading screens, map sizes, weather and sound environments of its own. The pathing map

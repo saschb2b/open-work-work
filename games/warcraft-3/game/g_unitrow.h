@@ -51,11 +51,11 @@ typedef struct {
     /* stock -----------------------------------------------------------------*/
     int32_t    stockMax, stockRegen, stockStart;
     /* HP / mana -------------------------------------------------------------*/
-    int32_t    baseHealth;
+    float   baseHealth;     /* HP: the editor's Hit Points (uhpm); realHP (maxHealth) is its preview */
     float   maxHealth;
     float   healthRegen;
     cstring_t  healthRegenType;
-    int32_t    baseMana;
+    float   baseMana;       /* manaN: the editor's Mana Maximum (umpm); realM (maxMana) is its preview */
     float   maxMana;
     float   initialMana;
     float   manaRegen;

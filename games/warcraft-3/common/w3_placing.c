@@ -1,5 +1,5 @@
 /*
- * w3_placing.c - a doodad or destructable as World Editor 1.29.2 places it (docs/editor.md#m3-placement-begun). The
+ * w3_placing.c - a doodad or destructable as World Editor 1.29.2 places it (docs/editor/placement.md). The
  * rules were read off the 744,437 placements of the 187 maps the 1.29.2 install ships; maptool -doodads counts how many
  * keep each:
  *   - variation: a random model below the row's numVar;
@@ -47,6 +47,7 @@ static slkField_t const w3_destruct_schema[] = {
     { "minScale", offsetof(w3PlaceRow_t, minScale), STB_SLK_FLOAT },
     { "maxScale", offsetof(w3PlaceRow_t, maxScale), STB_SLK_FLOAT },
     { "defScale", offsetof(w3PlaceRow_t, defScale), STB_SLK_FLOAT, NULL, "1" },
+    { "HP", offsetof(w3PlaceRow_t, hp), STB_SLK_INT },
     { "fixedRot", offsetof(w3PlaceRow_t, fixedRot), STB_SLK_FLOAT },
     { "canPlaceRandScale", offsetof(w3PlaceRow_t, randScale), STB_SLK_BOOL },
     { NULL, 0, 0 },

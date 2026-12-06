@@ -15,6 +15,27 @@ From PowerShell, `tools/build-windows.ps1` builds the native executable and
 writes a runnable folder to `dist\windows` by default. Override `-MsysRoot`
 and `-PackageDir` when MSYS2 or the package belongs in a different location.
 
+## Day to day: `tools/oww.py`
+
+Once MSYS2 is installed (the next section), nothing has to be run inside its shell. `tools/oww.py` finds MSYS2's
+MINGW64 (`C:\msys64`, or `MSYS2_ROOT`) and runs make through it, from PowerShell, Git Bash or an MSYS2 shell alike:
+
+```powershell
+python tools\oww.py doctor                       # toolchain, game data, what is built
+python tools\oww.py build check                  # every module through the compiler's front end: seconds
+python tools\oww.py build                        # the debug build
+python tools\oww.py test commands 'editor.*'     # one suite, only the matching tests
+python tools\oww.py build release                # CI's -O2 -Werror build, in build\release
+python tools\oww.py linux test-menu              # a Linux-only suite, in CI's image through Docker
+```
+
+`linux` needs Docker; it builds the image of `tools/ci/Dockerfile` (`open-work-work-ci`) on its first run. It
+copies the checkout's tracked and new files (without the pictures of `docs/`) into a Docker volume of its own and
+builds there, so the second run compiles only what changed and the Windows `build\` folder is never touched;
+`--reset` empties the volume. A file is copied only when its content changed and gets the container's time then,
+so an edit made while an earlier run was still compiling is rebuilt too. Run one `linux` command at a time in a
+checkout: two would build in the same tree.
+
 ## Fresh machine, as CI builds it
 
 CI and the release use MINGW64 with FFmpeg (movies and music). A fresh Windows 11 may have no `winget` (App
