@@ -3829,6 +3829,12 @@ void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_st
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+#define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
+#define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
+#define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
+uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
+void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
+uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildAllEnabled(void);
 bool G_WorkerCanBuild(edict_t *worker, uint32_t building_id);
 bool G_ProducerCanTrain(edict_t *producer, uint32_t unit_id);
