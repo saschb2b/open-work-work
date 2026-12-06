@@ -56,6 +56,32 @@ build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 
 To see what a map's audio file really is, `mpqtool -mpq <map> cat <file> | head -c 64 | xxd` shows its header:
 `RIFF....WAVEfmt ` with the fmt tag at byte 20, `ID3`, or an MPEG frame sync `ff fb`/`ff f3`.
 
+## Profiling a slow map
+
+When a map times out, profile it before guessing. `perf` needs Linux; on Windows, run the CI image privileged with
+the data folder mounted read-only, and build with frame pointers so call chains resolve:
+
+```
+docker run -d --privileged --name oww-prof -v "$WC3DATA:/data:ro" open-work-work-ci sleep infinity
+git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | docker exec -i oww-prof bash -c \
+  "mkdir -p /w && cd /w && tar -xf - && sed -i 's/^\tCFLAGS += -O2$/\tCFLAGS += -O2 -g -fno-omit-frame-pointer/' \
+   Makefile && make -j12 BUILD=release build"
+docker exec oww-prof bash -c 'cd /w && P=$(ls /usr/lib/linux-tools/*/perf | head -1) && \
+  LD_LIBRARY_PATH=build/lib timeout 600 $P record -F 499 -g -o map.data -- build/bin/openwarcraft3 -data /data \
+  -tft +dedicated 1 +set com_fast_forward 1 +set skip_cutscene 1 +map "Maps/Download/compat/<map>.w3x" \
+  +com_frame_limit 1200 && $P report -i map.data --no-children --stdio --sort dso,symbol -g caller,0.5,callee'
+```
+
+The image is `tools/ci/Dockerfile` (`docker build -t open-work-work-ci tools/ci`); install `linux-tools-generic` in
+it for `perf`. What the 2026-12 profiles found is in the Fixed table: a cubic Hero XP sum, a thread list walked per
+queued action, an uncached ability-override scan and Legend of the Dragon's Hero levels running past its XP table,
+none of them in the interpreter itself. The same five-map audit (3000 frames, 300 s limit, five at once) before and
+after: Legend of the Dragon over 300 s to 63 s, Dark Deeds 60 to 32 s, JDay 54 to 26 s, Gaias Retaliation 164 to
+131 s, with no dropped event. DotA 6.61c still runs out of time with 126 threads ended at the loop limit: that is
+the return bug in the open gaps. With the return bug supported, DotA 6.61c finished in 42 s, and what was left in
+its profile was the interpreter: unresolved `libc.so.6` addresses under `VM_EvalCall`, `eval_IF` and
+`jass_set_value`, string compares from looking functions and variables up by name on every call.
+
 ## Maps in the 2026-12 sweep
 
 37 of epicwar.com's most-downloaded maps, by epicwar map ID: Wintermaul DV 4 (1), TreeTag TFI 5.13 (1007), Pyramid
@@ -99,6 +125,10 @@ without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts
 | No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
 | Castle Fight v1.12's lane walls are not built; DotA 6.78c takes every point for unwalkable | `SetTerrainPathable` did nothing and `IsTerrainPathable` answered true everywhere. | `SetTerrainPathable` sets or clears the type's bit in the map's own 32-unit pathing cell and rebakes movement; `IsTerrainPathable` answers true where the type may not pass, as retail does ([terrain pathing](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#terrain-pathing)). The edits are saved (save version 168). | `terrain_pathable_edits_the_cell_and_answers_true_where_blocked`, `wc3_save.terrain_pathing_edits_round_trip` |
 | Empty slots and the neutral players get barracks that spawn footmen (Footmen Frenzy 5.4); the hero taverns die five seconds in (Footmen Frenzy 9.0's leave check kills the units of every player in `GetPlayersAll()` whose slot is not playing) | `ForceEnumPlayers`, which fills `GetPlayersAll()`, took all sixteen players. 1.29.2's (`0x490840`, enumerator `0x5019d0`) walks players 0-23 and skips a player whose slot state (the player's `+0x2d0`, which `GetPlayerSlotState` at `0x494980` returns) is empty, so neutrals and empty slots are out and a player who left stays in. | `ForceEnumPlayers` and `ForceEnumPlayersCounted` take the playable players whose slot is not empty (`G_ForcePlayerExists` in `api_misc.h`). | `force_enum_players_takes_the_players_in_the_game` |
+| `WC3 event queue overflow` 16782x per event type (Legend of the Dragon), 4953x (Dark Deeds 6), 2384x (JDay 1.99b) | Retail runs a trigger inside the call that caused its event. Here events wait in a ring drained once per frame, and bursts of thousands (Heroes raised to level 2900, 4400 units made in one frame, stacked unit-in-range pairs) passed its 4096 entries. | The ring grows (`G_ReserveEventQueue`); the save layout is unchanged. See [the event queue grows](trigger-events.md#the-event-queue-grows). | `event_burst_past_the_queue_size_reaches_every_trigger`, `wc3_game.event_queue_grows_without_overwriting_pending_events` |
+| Legend of the Dragon never left map init in 600 s | It raises `MaxHeroLevel` and sets Heroes to level 2900 at init. Hero XP was summed by replaying `NeedHeroXP`'s formula for every index and every level, cubic in the level (24 s for one Hero). Then each queued trigger action appended its thread by walking every live thread. | `G_HeroWalkXP` sums the table in one walk; the VM keeps the thread list's tail (`coroutine_tail`). | `hero_raised_to_level_2900_gets_the_formula_xp_at_once`, `threads_queued_behind_a_sleeping_thread_all_run` |
+| Legend of the Dragon logged `CreateTextTag: texttag registry is full` 22818x and stayed slow after the two fixes above | Its `war3mapMisc.txt` sets `MaxHeroLevel=9000` and `NeedHeroXP=120` on the stock formula, so the cumulative XP passes `UINT32_MAX` near level 630. Every later level then needs the same saturated XP, and the level read back from it was 9000: each `SetHeroLevel(u, 2000..2900)` at init made 18,000 level events, and the `E00Q` Hero's victory trigger (`GetHeroLevel >= 4000`, which floats a text tag for 5 s) fired for thousands of them. | `G_HeroSetLevel` gives the Hero the level the script asked for (up to `MaxHeroLevel`), also when its XP can no longer grow; XP alone still reads its level from the table. | `set_hero_level_past_the_xp_range_sets_that_level` |
+| A quarter of DotA 6.61c's frame time in `G_AbilityData` | The scan over the map's W3A overrides (hundreds in DotA) ran before the rawcode cache on every call. | The cache holds the override with the row (`AbilityDataEntry`) and has 1024 entries; adding an override bumps its generation. | `wc3_slk.map_w3a_applies_levels_and_data_a` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -151,9 +181,20 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
   got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
   storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
-- **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
-  6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
-  Retaliation overflow the 4096-entry event queue.
+- **Events wait for the frame.** Retail runs a trigger inside the call that caused its event; here it runs from the
+  queue later in the frame, so a condition reads the state after the whole call (a Hero's final level after
+  `SetHeroLevel`, not the level of that event). See [the event queue grows](trigger-events.md#the-event-queue-grows).
+- **The interpreter looks names up by string.** After the fixes above (and with the return bug supported), string
+  compares under `VM_EvalCall`, `eval_IF` and `jass_set_value` are the largest share of DotA 6.61c's profile;
+  resolving functions and variables once at parse time is the next speed-up.
+- **The pre-1.24 return bug waits on an owner decision.** DotA Allstars 6.61c and JDay 1.99b turn handles into
+  integers and back with `function H2I takes handle h returns integer` / `return h` / `return 0` (and the reverse).
+  Patch 1.24 closed the bug, and 1.29.2 refuses such scripts. Here the VM hands the handle back unchanged, so
+  arithmetic reads it as 0: DotA's 120-group pool never gets a group back, the function taking from it spins past
+  the loop iteration limit (126 threads ended in 3000 frames, in `BGI`) and `I2S` is handed a handle. The owner chooses
+  between supporting the bug (A: the handle's `GetHandleId` id and back, a superset of 1.29.2) and matching 1.29.2
+  by refusing such scripts with a clear log line (B). A function `returns integer` that returns a string (some
+  maps' debug helpers) is the same bug for strings.
 - **Audio files no archive holds.** After the codec fix, a 600-frame client run of all 37 maps logs only `failed to
   read audio file`, 171 lines, for paths no archive holds. Most are files the map names but does not contain, so
   retail cannot play them either: 154 `OnePiece\...`, `Bleach\...` and `Special\...` MP3s in Bleach vs One Piece,

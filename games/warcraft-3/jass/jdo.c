@@ -21,7 +21,6 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
                                        iteration costs at least one, so no loop that works there runs longer */
-#define JASS_LOOP_LIMIT_ERROR "loop iteration limit reached; thread ended like retail's op limit"
 #define BZ_JASS_SNAPSHOT_VERSION 12 // format version; v11 big-endian rawcodes, v12 per-player values (lanes)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
@@ -68,6 +67,14 @@ typedef struct {
                                                                        : jass_currentfunctionname(j)); \
         jass_rterror(j, assert_message); \
     } \
+} while (0)
+/* Name the innermost script function like assert_type: a map's spinning loop is otherwise untraceable. */
+#define jass_looplimit(j) do { \
+    char loop_message[200]; \
+    jass_t *const loop_root = jass_root(j); \
+    snprintf(loop_message, sizeof(loop_message), "loop iteration limit reached in %s; thread ended like retail's op limit", \
+             loop_root->calling_function ? jass_functionname(loop_root->calling_function) : jass_currentfunctionname(j)); \
+    jass_rterror(j, loop_message); \
 } while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
 #define BZ_JASS_REQUIRE_STACK(j) if (j->num_stack >= MAX_JASS_STACK) jass_rterror(j, "stack overflow")
@@ -601,7 +608,7 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
         co_state->context.region = jass_getcontext(j)->region;
     }
     co_state->root = root;
-    co_state->coroutines = NULL;
+    co_state->coroutines = co_state->coroutine_tail = NULL;
     co_state->current_coroutine = NULL;
 
     jasscoroutine_t *co = JASSALLOC(jasscoroutine_t);
@@ -621,7 +628,11 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
                                  NULL);
     }
 
-    PUSH_BACK(jasscoroutine_t, co, root->coroutines);
+    /* Fix: PUSH_BACK walked the whole list, and Legend of the Dragon keeps thousands of threads asleep while its
+     * events queue thousands of actions; that walk was most of its run time. */
+    if (root->coroutine_tail) root->coroutine_tail->next = co;
+    else root->coroutines = co;
+    root->coroutine_tail = co;
     return co;
 }
 
@@ -964,7 +975,7 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
                 frame->pc = frame->body;
                 /* Retail ends a thread that runs past its op limit and the map plays on; Footmen Frenzy's name
                  * parser never leaves its loop otherwise. An assert here aborted the whole game. */
-                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
+                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_looplimit(j);
             } else {
                 jass_coroutine_popframe(co);
             }
@@ -1156,6 +1167,7 @@ void jass_runevents(jass_t *j) {
             } else {
                 root->coroutines = next;
             }
+            if (root->coroutine_tail == co) root->coroutine_tail = prev;
             jass_free_coroutine(co);
         } else {
             prev = co;
@@ -2556,7 +2568,7 @@ TOKENFUNC(LOOP) {
             }
         }
         if (i >= INF_LOOP_PROTECTION) {
-            jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
+            jass_looplimit(j);
             return;
         }
     }
@@ -3261,7 +3273,7 @@ static bool jass_snapshot_readcoroutines(jass_t *j, jassSnapshot_t *snapshot, ja
         memset(state->stack, 0, sizeof(state->stack));
         memset(&state->context, 0, sizeof(state->context));
         state->stack_pointer = state->stack; state->num_stack = 0; state->root = j;
-        state->coroutines = NULL; state->current_coroutine = NULL;
+        state->coroutines = state->coroutine_tail = NULL; state->current_coroutine = NULL;
         co->state = state; co->wake_time = now; co->yielded = true;
         if (!jass_snapshot_readcontext(j, snapshot, &state->context) ||
             !jass_snapshot_io(snapshot, &remaining, sizeof(remaining)) ||
@@ -3347,6 +3359,8 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
         jass_free_coroutine(root->coroutines); root->coroutines = next;
     }
     root->coroutines = coroutines; coroutines = NULL;
+    for (root->coroutine_tail = root->coroutines; root->coroutine_tail && root->coroutine_tail->next;)
+        root->coroutine_tail = root->coroutine_tail->next;
     ok = true;
 done:
     SAFE_DELETE(staged, jass_deletedict);

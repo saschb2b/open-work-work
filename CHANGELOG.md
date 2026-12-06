@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its
+  Heroes keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once
+  all reach their triggers instead of being dropped.
 - **The map editor draws and edits regions and cameras.** Layer > Regions (R) and Cameras (C) open World Editor's
   Region and Camera palettes: drag out a region, move it, pull its sides, give it a name, colour, weather and ambient
   sound; make a camera from the view, drag it, or set its values with a live preview. Each change is one Ctrl+Z, and

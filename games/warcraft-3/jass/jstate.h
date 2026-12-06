@@ -139,6 +139,8 @@ struct jass_s {
     jassContext_t context;
     jass_t *root;
     jasscoroutine_t *coroutines;
+    /* Root only: last of `coroutines`, so a trigger action is queued without walking every sleeping thread. */
+    jasscoroutine_t *coroutine_tail;
     jasscoroutine_t *current_coroutine;
     bool halt_events;
     /* Runtime error state — owned by root, written by jass_rterror(). */

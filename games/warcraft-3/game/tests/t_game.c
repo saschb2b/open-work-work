@@ -91,19 +91,26 @@ TEST(wc3_game, target_type_known_value_is_preserved) {
     T_EQ(G_GetTargetType("ground"), TARG_GROUND);
 }
 
-TEST(wc3_game, event_queue_rejects_overflow_without_overwriting_pending_events) {
+/* A burst past the queue's capacity grows it: the pending events keep their order and nothing is dropped. The read
+ * ordinal starts mid-ring so the copy into the larger ring has to unwrap it. */
+TEST(wc3_game, event_queue_grows_without_overwriting_pending_events) {
+    uint32_t const start = EVENT_QUEUE_MIN - 10;
     uint32_t i;
 
-    memset(&level.events, 0, sizeof(level.events));
-    for (i = 0; i < MAX_EVENT_QUEUE; i++)
+    G_FreeEventQueue();
+    level.events.read = level.events.write = start;
+    for (i = 0; i < EVENT_QUEUE_MIN; i++)
         T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_VICTORY, NULL, (int32_t)i));
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 999));
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[MAX_EVENT_QUEUE - 1].value, (int32_t)MAX_EVENT_QUEUE - 1);
+    T_EQ(level.events.capacity, (uint32_t)EVENT_QUEUE_MIN);
+    T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 999));
+    T_EQ(level.events.write - level.events.read, (uint32_t)EVENT_QUEUE_MIN + 1);
+    T_EQ(level.events.capacity, (uint32_t)EVENT_QUEUE_MIN * 2);
+    T_EQ(G_QueuedEvent(start)->value, 0);
+    T_EQ(G_QueuedEvent(start + EVENT_QUEUE_MIN - 1)->value, (int32_t)EVENT_QUEUE_MIN - 1);
+    T_EQ(G_QueuedEvent(start + EVENT_QUEUE_MIN)->value, 999);
     G_RunEvents();
-    T_EQ(level.events.read, (uint32_t)MAX_EVENT_QUEUE);
+    T_EQ(level.events.read, level.events.write);
+    G_FreeEventQueue();
 }
 
 /* =========================================================================
@@ -7260,7 +7267,7 @@ TEST(wc3_save, round_trip_unread_event_queue) {
         .value = (int32_t)MAKEFOURCC('R','h','m','e'), .point = &point });
     queued->responseTo = saved_handler;
     T_ASSERT(WriteGame(filename));
-    level.events.read = level.events.write; memset(level.events.queue, 0, sizeof(level.events.queue));
+    level.events.read = level.events.write; G_FreeEventQueue();
     T_ASSERT(ReadGame(filename));
     T_EQ(level.events.read, 0); T_EQ(level.events.write, 1);
     T_EQ(level.events.queue[0].type, EVENT_UNIT_IN_RANGE);

@@ -885,6 +885,7 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
     if (level.vm) { jass_close(level.vm); level.vm = NULL; }
     G_ClearSaveRegistries();
     G_ClearJassGroupRegistry();
+    G_FreeEventQueue();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
     G_ClearMultiboardRegistry();

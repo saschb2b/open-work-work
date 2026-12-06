@@ -60,9 +60,13 @@ typedef struct {
     uint32_t count_ofs;
 } field_t;
 
+/* A growing ring saved as its pending count and entries: `slot` maps an ordinal to its entry, `reserve` makes room
+ * for a loaded count. array_size on the FR field bounds the count read back. */
 typedef struct {
     field_t const *fields;
     uint32_t read_ofs, write_ofs;
+    handle_t (*slot)(uint32_t ordinal);
+    bool (*reserve)(uint32_t count);
 } fieldRing_t;
 
 #define F_METADATA(kind, ...) F_METADATA_INNER(kind, __VA_ARGS__)
@@ -652,10 +656,14 @@ static field_t const quest_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+static handle_t SaveEventSlot(uint32_t ordinal) { return G_QueuedEvent(ordinal); }
+
 static fieldRing_t const game_event_ring = {
     save_game_event_fields,
     FOFS(level_locals, events.read) - (handle_t)NULL,
-    FOFS(level_locals, events.write) - (handle_t)NULL
+    FOFS(level_locals, events.write) - (handle_t)NULL,
+    SaveEventSlot,
+    G_ReserveEventQueue,
 };
 
 static field_t const start_slot_fields[] = {
@@ -733,7 +741,7 @@ static field_t const level_fields[] = {
     F(level_locals, hashtables, F_STRUCT, MAX_HASHTABLES, hashtable_fields),
     FC(level_locals, regions, F_REGION_REGISTRY, MAX_REGIONS, region_fields, num_regions),
     F(level_locals, events.handlers, F_STRUCT, MAX_EVENTS, save_event_fields),
-    FR(level_locals, events.queue, MAX_EVENT_QUEUE, &game_event_ring),
+    FR(level_locals, events.queue, EVENT_QUEUE_LOAD_MAX, &game_event_ring),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -2041,8 +2049,7 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             uint32_t read = *(uint32_t *)(base + ring->read_ofs), write = *(uint32_t *)(base + ring->write_ofs);
             count = write - read;
             if (count > fields->array_size || !SaveBytes(f, &count, sizeof(count))) return false;
-            FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields,
-                base + fields->ofs + ((read + i) % fields->array_size) * size)) return false;
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields, ring->slot(read + i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
@@ -2144,8 +2151,10 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         case F_STRUCT_RING: {
             fieldRing_t const *ring = (fieldRing_t const *)fields->flags;
             if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + ring->read_ofs) = 0; *(uint32_t *)(base + ring->write_ofs) = count;
-            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, base + fields->ofs + i * size)) return false;
+            *(uint32_t *)(base + ring->read_ofs) = *(uint32_t *)(base + ring->write_ofs) = 0;
+            if (!ring->reserve(count)) return false;
+            *(uint32_t *)(base + ring->write_ofs) = count;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, ring->slot(i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
