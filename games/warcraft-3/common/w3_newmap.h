@@ -4,10 +4,12 @@
 #include "games/warcraft-3/common/w3_mapdoc.h"
 #include "games/warcraft-3/common/w3_minimap.h"
 #include "games/warcraft-3/common/w3_shadow.h"
+#include "games/warcraft-3/common/w3_triggers.h"
 
 /* A new map as World Editor 1.29.2's File > New Map makes it (w3_newmap.c, docs/editor/new-map.md): the terrain of the
  * chosen size, tileset, tile, cliff level and water, war3map.w3i with one player and one force, their texts in
- * war3map.wts, empty placements, regions and cameras, and the pathing, shadows and minimap built from them. What the
+ * war3map.wts, empty placements, regions and cameras, World Editor's default triggers (Melee Initialization) in
+ * war3map.wtg and war3map.wct, and the pathing, shadows and minimap built from them. What the
  * data and the 187 maps of the 1.29.2 install do not settle is marked TODO where it is chosen. Shared by the editor's
  * New Map dialog (games/warcraft-3/editor/ed_newmap.c) and maptool -newmap, which compares it with the retail maps. */
 
@@ -58,6 +60,7 @@ typedef struct {
     w3PathTables_t *path;
     w3ShadowTables_t *shadows;
     w3MinimapTables_t *minimap;
+    w3Triggers_t const *triggers; /* war3map.wtg and war3map.wct: World Editor's default triggers; NULL leaves both out */
 } w3NewMap_t;
 
 extern int32_t const w3_new_margins[4]; /* the camera margins New Map gives: left, right, bottom, top */
