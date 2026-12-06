@@ -12,9 +12,11 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 31 // v31: svc_lobby_setup slots carry an AI difficulty and a handicap byte
-                               // (v30: entity numbers up to 32767 and svc_sound's entity as a whole short plus a channel
-                               // byte; v29 LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply)
+#define BZ_PROTOCOL_VERSION 32 // v32: 28 player numbers (1.29's 24 players, neutrals at 24-27, a client each), so
+                               // player configstrings, lobby slots and UI stat rows moved
+                               // (v31: svc_lobby_setup slots carry an AI difficulty and a handicap byte; v30: entity
+                               // numbers up to 32767 and svc_sound's entity as a whole short plus a channel byte; v29
+                               // LAN rejoin: svc_rejoin, the "rejoin" userinfo key and the client_reject reply)
 
 
 typedef struct entityState_s entityState_t;

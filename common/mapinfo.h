@@ -6,10 +6,11 @@
 #define TILE_SIZE 128
 #define SEGMENT_SIZE 32
 //#define AREA_SIZE (TILE_SIZE * SEGMENT_SIZE)
-#define PLAYER_NEUTRAL_AGGRESSIVE 12 // player slot; Warcraft III hostile neutral owner
-#define PLAYER_NEUTRAL_VICTIM 13 // player slot; Warcraft III neutral victim owner
-#define PLAYER_NEUTRAL_EXTRA 14 // player slot; Warcraft III extra neutral owner
-#define PLAYER_NEUTRAL_PASSIVE 15 // player slot; Warcraft III passive neutral owner
+#define PLAYER_NEUTRAL_AGGRESSIVE 24 // player number; Neutral Hostile, after 1.29's 24 players (was 12 before 1.29)
+#define PLAYER_NEUTRAL_VICTIM 25 // player number; Warcraft III neutral victim owner
+#define PLAYER_NEUTRAL_EXTRA 26 // player number; Warcraft III extra neutral owner
+#define PLAYER_NEUTRAL_PASSIVE 27 // player number; Warcraft III passive neutral owner
+#define MAP_CLASSIC_PLAYER_SLOTS 12 // playable slots of a map saved before 1.29; its neutrals follow at 12-15
 #define MAP_WIDE_PLAYER_SLOTS 24 // playable slots of a map saved by 1.29+; its neutrals follow at 24-27, not 12-15
 #define MAP_WIDE_INFO_FORMAT 28 // first w3i format (1.31) whose maps always use the 24-slot layout
 
@@ -299,18 +300,17 @@ struct mapInfo_s {
     string_t mapscript;
 };
 
-/* 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27); the engine keeps 16 slots in
- * the old layout. The first neutral slot in the map's own numbering, which its JASS and placements use. */
+/* 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27). The engine numbers players the
+ * 1.29 way; a map keeps its own numbering, which its JASS and placements use. The first neutral slot in that numbering. */
 static inline uint32_t MapInfo_NeutralSlot(mapInfo_t const *info) {
     return info && (info->fileFormat >= MAP_WIDE_INFO_FORMAT || info->wideSlots) ? MAP_WIDE_PLAYER_SLOTS
-                                                                                  : PLAYER_NEUTRAL_AGGRESSIVE;
+                                                                                  : MAP_CLASSIC_PLAYER_SLOTS;
 }
 
-/* W3I lists only playable slots, so a number past 11 is the 24-slot layout. Slots 12-23 have no engine player;
- * storing them in players[12-15] turned a 24-slot map's observer slots into the neutral players. */
+/* W3I lists only playable slots, so a number past 11 is the 24-slot layout; its slots 12-23 are players like 0-11. */
 static inline mapPlayer_t *MapInfo_W3IPlayer(mapInfo_t *info, uint32_t number, mapPlayer_t *scratch) {
-    if (number >= PLAYER_NEUTRAL_AGGRESSIVE) info->wideSlots = true;
-    return number < PLAYER_NEUTRAL_AGGRESSIVE ? info->players + number : scratch;
+    if (number >= MAP_CLASSIC_PLAYER_SLOTS) info->wideSlots = true;
+    return number < MAP_WIDE_PLAYER_SLOTS ? info->players + number : scratch;
 }
 
 #endif

@@ -419,8 +419,46 @@ changes; an unchanged theme does not reload. Parsing or inheriting a template al
 ## Cliff-transition classification
 
 Terrain vertices are ordered NE, NW, SE, SW by `GetTileVertices`; model configuration letters use
-SW, NW, NE, SE. A transition requires exactly two **adjacent ramp corners one cliff level apart**.
-Two same-height flagged corners belong to an adjoining ordinary cliff, not a sloped transition.
+NW, NE, SE, SW (`r_cliff_corners`; Warsmash's top-left, top-right, bottom-right, bottom-left). One rule,
+`W3E_ClassifyCell` in `games/warcraft-3/common/war3map_vertices.h`, says how 1.29.2 draws a cell: ground, an ordinary
+cliff (`Doodads\Terrain\Cliffs`), a ramp transition (`Doodads\Terrain\CliffTrans`) or the second cell a neighbour's
+transition covers. The renderer's cliff bake (`R_MakeCliff`) and ground bake (`R_TileHasGround`, also read by splats,
+Blight and cliff joins) call it through `R_ClassifyCell`, and the shadow baker (`W3S_CliffTile`, shared by the game's
+`maptool -shadows` and the editor) through `W3E_ClassifyGridCell`. The editor draws its terrain with the game's
+renderer, so it follows the same rule. It reads the cell's 4x4 vertex window (`w3eWindow_t`).
+
+It is ported from `Warcraft III.exe` 1.29.2 (image base 0x400000; World Editor.exe has the same table):
+
+| Address | What it does |
+| --- | --- |
+| 0x792b60 | A vertex is **high** when it is on the highest layer among the ramp-flagged corners of the cells around it, and they differ. |
+| 0x792790 | A corner's letter: a plain vertex `A`, or `B` when high; a ramp vertex `H` when high, else by 0x792960. |
+| 0x792960 | A ramp vertex's 3x3 neighbourhood: `R` when the ramp neighbours on one axis (left/right or below/above) are on two layers, `S` on both axes or in a flat field of ramp, `L` otherwise, `!` when the ramp layers there span more than one or the layers around span more than one on a stepped axis. |
+| 0x792d80 | The cell has a ramp's middle corner: one of its letters is `R` or `S`. |
+| 0xeb66d8 | 16 records of 24 bytes: the cell's letters (NW, NE, SE, SW), the second cell's letters, the model's offset in cells, the second cell's offset. |
+| 0x7911e0 | A cell with a middle corner whose letters are a record's first: the model `CliffTrans<letters with R as L>0`, at the cell's south-west vertex plus the offset, on the cell's lowest layer (0x793100), turned -90 degrees. |
+| 0x77f840 | The cell loop: a middle corner goes to 0x7911e0, otherwise a cell whose layers differ is an ordinary cliff (0x77e540: letters `A` + layer over the lowest, clamped to `C`). |
+| 0x782bc0 | No ground on a transition's cell or its second cell (0x792ed0), nor on an ordinary cliff; a cell with a middle corner that no record names (a ramp's own surface) has ground. The ground mesh counts its cells through it (0x743cc0). |
+
+The 16 records are `HRAA`, `RHAA`, `AARH`, `AAHR`, `AHRA`, `ARHA`, `HAAR`, `RAAH` and the same with the side corner
+beside the top `B`. So 1.29.2 loads only the 16 `L`/`H`/`A`/`B` transitions; the `X` and `C` ones in War3.mpq (`AAHX`,
+`AHXC`, ...) are never named by either executable, whose only ramp-name format is `%s\%s%c%c%c%c%d%s` at 0xeb6858 fed
+by these letters. To re-read: `objdump -d --no-show-raw-insn -M intel "Warcraft III.exe"` and the bytes at file
+offset 0xab54d8 (World Editor.exe 0x4b18d8).
+
+BattleShips Allstars 2.90F (epicwar 944) cell (41,16) at (-1408,-6144) has layers NW 2, NE 2 (ramp), SE 3 (ramp),
+SW 4. Its ramp corner (42,17) has layers 2 to 4 in its neighbourhood, so it is `!`, the cell has no middle corner and
+1.29.2 draws `CliffsAABC0.mdx` with ground on the cell below. The old rule named transitions from each ramp corner's
+layer over the lowest (`L`/`H`/`X`) and asked for `CliffTransALHC0.mdx`, which retail lacks; nothing was drawn and the
+ground bake left the cell below to it too, a two-cell black hole beside a player's ship. That map also asked for
+`HBBL`, `LHBB`, `LBBH`, `BLHB` and `HCCL`.
+
+To count missing cliff models over a set of maps, run `maptool -shadows <map> -data War3.mpq [-data War3x.mpq]`: it
+prints `shadows: Doodads\Terrain\... is not in the game data` for each, through the same rule. The tests are
+`renderer_terrain.straight_ramps_reach_every_1_29_2_transition`,
+`renderer_terrain.every_ramp_cell_names_a_retail_cliff_or_transition_model`,
+`renderer_terrain.battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff` and
+`shadows.ramp_tiles_ask_for_the_models_1_29_2_names`.
 
 Human01 cell `(64,31)` yielded model-order levels `[1,0,1,1]` and ramp flags `[1,0,0,1]`.
 The former `GetTileRamps(tile) > 1` test built nonexistent `CliffTransHABH0.mdx` and omitted its geometry.

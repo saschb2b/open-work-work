@@ -3156,8 +3156,10 @@ typedef struct {
 
 // g_main.c
 player_t *G_GetPlayerByNumber(uint32_t);
-bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (24-slot 12-23) */
+bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (classic 16-23) */
 uint32_t G_PlayerMapSlot(uint32_t number); /* engine player -> the map's slot number */
+bool G_PlayerInMap(uint32_t number); /* whether the map's slots name this player (a classic map has no 12-23) */
+player_t *G_GetLanePlayer(uint32_t number); /* jass_host.GetPlayerByNumber: the map's player, else NULL */
 void G_InitJassHost(void);
 edict_t *G_GetPlayerEntityByNumber(uint32_t);
 gameClient_t *G_GetPlayerClientByNumber(uint32_t);

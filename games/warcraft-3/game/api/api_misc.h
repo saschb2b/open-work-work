@@ -453,9 +453,10 @@ static int32_t G_PlayerSlotState(gameClient_t const *client) {
 /* 1.29.2 ForceEnumPlayers (0x490840 -> 0x5019d0) walks players 0-23, never the neutrals, and skips a player whose slot
  * state (the player's +0x2d0, which GetPlayerSlotState at 0x494980 returns) is EMPTY; a player who left stays in.
  * GetPlayersAll() is that force. It took all sixteen players before, so Footmen Frenzy 5.4 gave the empty slots and
- * the neutrals spawning barracks, and 9.0's leave check killed Neutral Passive's taverns every five seconds. */
+ * the neutrals spawning barracks, and 9.0's leave check killed Neutral Passive's taverns every five seconds. The walk
+ * ends at the map's own players: a classic map's are 0-11, and its engine players 12-23 are no slot of it. */
 static bool G_ForcePlayerExists(gameClient_t const *client) {
-    return client->ps.number < PLAYER_NEUTRAL_AGGRESSIVE && G_PlayerSlotState(client);
+    return client->ps.number < MapInfo_NeutralSlot(level.mapinfo) && G_PlayerSlotState(client);
 }
 /* Force filters bind each candidate as GetFilterPlayer(); limits count accepted
  * players, matching group enumeration rather than limiting candidates tested. */
@@ -465,7 +466,7 @@ uint32_t ForceEnumPlayers(jass_t *j) {
     if (!whichForce) return 0;
     FOR_LOOP(i, game.max_clients)
         if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, &game.clients[i].ps))
-            *whichForce |= 1 << game.clients[i].ps.number;
+            *whichForce |= 1u << game.clients[i].ps.number;
     return 0;
 }
 uint32_t ForceEnumPlayersCounted(jass_t *j) {
@@ -476,7 +477,7 @@ uint32_t ForceEnumPlayersCounted(jass_t *j) {
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
         if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number, countLimit--;
+            *whichForce |= 1u << player->number, countLimit--;
         if (!countLimit) break;
     }
     return 0;
@@ -488,8 +489,9 @@ uint32_t ForceEnumAllies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -500,8 +502,9 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (!G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && !G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -2156,11 +2159,10 @@ uint32_t GetPlayerNeutralPassive(jass_t *j) {
 uint32_t GetPlayerNeutralAggressive(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE));
 }
-/* TODO: a 12-slot map still gets game.max_clients (24) here, so Blizzard.j's player loops reach Player(16-23),
- * which G_GetPlayerByNumber answers with Neutral Passive. Retail gives such maps 12. */
+/* A map's own player count: 24 for a 1.29+ map, 12 for a classic one, whose Blizzard.j loops then stop at its last
+ * player instead of reaching slots 12-23 it does not have. */
 uint32_t GetBJMaxPlayers(jass_t *j) {
-    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS
-                                                                                            : game.max_clients);
+    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo));
 }
 uint32_t GetBJPlayerNeutralVictim(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM));

@@ -589,6 +589,15 @@ handing every datagram to the other side's real entry point: `server_net.lan_map
 `server_net.lan_map_transfer_refuses_a_size_no_map_has`. `user_maps.*` in `test-commands` cover the `.part` file and
 `FS_OpenStream` on a loose file and on an archive member.
 
+## Player numbers (protocol 32)
+
+`MAX_PLAYERS` is 28, 1.29's layout: players 0-23, the neutrals 24-27 (`common/mapinfo.h`). `MAX_CLIENTS` equals it
+(it was 24 beside 16 players), so every player number has a game client. What moved on the wire: `CS_PLAYERSKINS`
+holds 28 entries, so `CS_GENERAL` and every configstring after it start four places later and `MAX_GENERAL` is 56;
+`svc_lobby_setup` can carry 24 slots and colours 0-23; the loading screen's per-player progress rows
+(`UI_STAT_LOADING_PLAYER_PROGRESS`) are 223-246 for players 0-23 (`UI_LOADING_PLAYERS`), where they were 231-246. Map numbering and the classic 12-slot translation are in
+[Reforged-era maps](../games/warcraft-3/reforged-maps.md#player-slots).
+
 ## Entity numbers and entity sounds (protocol 30)
 
 `MAX_GAME_ENTITIES` is 32,768 (`common/shared.h`). Every doodad and destructable a map places is a static-scenery
