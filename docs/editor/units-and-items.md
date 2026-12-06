@@ -45,7 +45,12 @@ palette and places a Barracks, two Farms, a Paladin, three Footmen, a Knight and
   (`sloc`, `WESTRING_STARTLOCATION`, `[WorldEditArt] StartLocationIcon`) is under Special for every player race while
   a player of the map is chosen.
 - **Placing.** A click on an icon chooses it (again, or Escape, puts it down); while one is chosen a left press on the
-  map places it and an outline shows where. A placement is one edit (`WESTRING_UNDO_ADD_UNIT`) at the end of
+  map places it and an outline shows where. The chosen object stays chosen across the menus while their new choice
+  still lists it: another player keeps the unit, so the next click places it for that player; another race, an item
+  filter that hides it, or a neutral for the start location puts it down (`Ed_UnitPalette`;
+  `editor.the_unit_palettes_owner_menu_keeps_the_chosen_object`, `test_editor_owner.c`). Until 2026-12-06 the owner
+  menu put it down, and the next clicks on the map placed nothing and said nothing. **TODO:** from memory of World
+  Editor, not measured in 1.29.2. A placement is one edit (`WESTRING_UNDO_ADD_UNIT`) at the end of
   `war3mapUnits.doo`, with the creation number after the highest the file holds; a placed object shows as its
   model ([models in the viewport](models.md)) and selects, drags and deletes as M1's. An item always belongs to Neutral Passive. A start location belongs to a player
   only: with a neutral chosen the palette hides it and a click places nothing; for a player who already has one, the
