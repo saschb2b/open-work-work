@@ -153,12 +153,28 @@ MedianRadius=0
 BlurRadius=0
 NoisePercent=0
 
+// The day/night models and ambient sounds war3map.j's main starts with, by tileset (w3_jassgen.c), tagged with the
+// edition so a test reads them from the data.
+[TerrainLights]
+L=Environment\DNC\DNCLordaeron\DNCLordaeronTerrain\DNCLordaeronTerrain-R.mdl
+
+[UnitLights]
+L=Environment\DNC\DNCLordaeron\DNCLordaeronUnit\DNCLordaeronUnit-R.mdl
+
+[DayAmbience]
+L=LordaeronSummerDay-R
+
+[NightAmbience]
+L=LordaeronSummerNight-R
+
 // The Object Editor's categories (ed_object.c): the keys the fixture metadata names, and one no field uses.
 [ObjectEditorCategories]
 art=WESTRING_OE_CAT_ART
 combat=WESTRING_OE_CAT_COMBAT
+data=WESTRING_OE_CAT_DATA
 editor=WESTRING_OE_CAT_EDITOR
 path=WESTRING_OE_CAT_PATHING
 sound=WESTRING_OE_CAT_SOUND
 stats=WESTRING_OE_CAT_STATS
+tech=WESTRING_OE_CAT_TECHTREE
 text=WESTRING_OE_CAT_TEXT

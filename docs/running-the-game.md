@@ -15,7 +15,10 @@ the data comes from.
 `Maps/Campaign/Human01.w3m`); 60 frames are about one second (menus settle by 360, maps by 900). Any scripted run
 needs `+set cl_camera_edge_scroll 0`: with the mouse outside the window the camera scrolls into the fog of war and
 the world looks black (oww and lan_pair set it). A running game takes console commands from the file named by
-`com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The project MCP
+`com_cmdfile` (`click <Frame>` works with `OWW_UI_TEST=1`). The game deletes the file once it has run it: write the
+next one only after that, since replacing a file it has not read yet drops those commands (a map list that loads for
+over a second is enough). On Windows a built program finds its DLLs through `PATH`; start it from Python with
+`env=oww.tool_env()`. The project MCP
 server in [.mcp.json](https://github.com/saschb2b/open-work-work/blob/dev/.mcp.json) (`tools/oww_mcp.py`) offers `doctor`, `build`, `test` and `shot` as tools and returns the picture
 inline; prefer it to hand-rolled launches. Read the picture before saying a visual change works.
 

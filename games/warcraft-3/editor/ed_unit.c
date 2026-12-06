@@ -75,12 +75,13 @@ static void Ed_ProfileText(stbIniCache_t const *strings, cstring_t value, char *
     snprintf(out, ED_MAX_STRING, "%.*s", (int)len, value);
 }
 
-/* The profile files (w3_profile_files) as one INI text, each after the one before: a unit's sections in its Func and
- * Strings files are both searched. A file the data lacks is logged by Ed_ReadText. */
-static char *Ed_ReadProfile(void) {
+/* Profile files as one INI text, each after the one before, from a list ending with NULL (w3_profile_files, the
+ * Scenario dialog's abilities and upgrades): an object's sections in its Func and Strings files are both searched.
+ * A file the data lacks is logged by Ed_ReadText. */
+char *Ed_ReadProfile(cstring_t const *files) {
     char *all = NULL;
     size_t len = 0;
-    for (cstring_t const *p = w3_profile_files; *p; p++) {
+    for (cstring_t const *p = files; *p; p++) {
         char *text = Ed_ReadText(*p), *grown;
         size_t const n = text ? strlen(text) : 0;
         if (text && !(grown = realloc(all, len + n + 2)))
@@ -93,7 +94,7 @@ static char *Ed_ReadProfile(void) {
 
 /* An object's tooltip (Name, a space and EditorSuffix) and icon (Art's first image) from the profile files; without a
  * Name it shows its id, and both gaps are logged. */
-static void Ed_UnitButton(stbIniCache_t const *strings, stbIniCache_t const *profile, uint32_t id, edButton_t *b) {
+void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile, uint32_t id, edButton_t *b) {
     char sec[5], suffix[ED_MAX_STRING] = "";
     snprintf(sec, sizeof(sec), "%.4s", (char const *)&id);
     cstring_t const name = Stb_IniCacheFind(profile, sec, "Name"), art = Stb_IniCacheFind(profile, sec, "Art");
@@ -140,7 +141,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     edu.tables = (w3UnitTables_t){ .path = Ed_PathTables() };
     W3_LoadUnitTables(&edu.tables);
     w3UnitTables_t const *t = &edu.tables;
-    char *text = Ed_ReadProfile();
+    char *text = Ed_ReadProfile(w3_profile_files);
     if (text && !Stb_IniCacheLoadBuffer(&profile, text)) fprintf(stderr, "editor: the profile files do not parse\n");
     if (!(edu.objects = calloc(ARRAY_COUNT(t->units) + ARRAY_COUNT(t->items) + 1, sizeof(*edu.objects)))) {
         fprintf(stderr, "editor: out of memory for the Unit palette\n");
@@ -149,7 +150,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     }
     FOR_EACH_ARRAY(w3UnitRow_t, u, t->units) {
         edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
-        Ed_UnitButton(strings, &profile, u->id, &o->b);
+        Ed_ProfileButton(strings, &profile, u->id, &o->b);
         W3_UnitKind(t, u->id, &o->kind);
         o->race = Ed_RaceOf(u), o->campaign = u->campaign, o->tft = u->version >= 1;
         o->group = u->special ? GROUP_SPECIAL : o->kind == W3_UK_BUILDING ? GROUP_BUILDINGS
@@ -158,7 +159,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     }
     FOR_EACH_ARRAY(w3ItemRow_t, it, t->items) {
         edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
-        Ed_UnitButton(strings, &profile, it->id, &o->b);
+        Ed_ProfileButton(strings, &profile, it->id, &o->b);
         o->kind = W3_UK_ITEM, o->race = RACE_ITEMS, o->tft = it->version >= 1, o->shown = true;
         o->level = it->level, o->cls = Ed_ClassOf(it), edu.levels = MAX(edu.levels, it->level + 1);
     }

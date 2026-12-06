@@ -9,8 +9,10 @@
 #include "ed_models.h"
 #include <stdlib.h>
 
-#define ED_OBJ_NAME "Name"            /* the metadata field that names an object (unam, inam, bnam, dnam) */
+#define ED_OBJ_NAME "Name"            /* the metadata field that names an object (unam, inam, bnam, dnam, gnam) */
 #define ED_OBJ_SUFFIX "EditorSuffix"  /* the field shown after the name, as the palettes show it */
+#define ED_OBJ_RACE "race"            /* the field the tree groups a list table's objects by (an upgrade's grac) */
+#define ED_OBJ_EMPTY "_"              /* a table's cell that holds nothing: no suffix, no effect, no class */
 
 /* The strings of each tab. */
 static cstring_t const ed_obj_kind_keys[W3O_KINDS][OK_COUNT] = {
@@ -42,6 +44,13 @@ static cstring_t const ed_obj_kind_keys[W3O_KINDS][OK_COUNT] = {
         "WESTRING_MENU_OE_DOOD_DELETE", "WESTRING_MENU_OE_DOOD_COPY", "WESTRING_MENU_OE_DOOD_PASTE",
         "WESTRING_MENU_OE_DOOD_RESETSEL",
     },
+    [W3O_UPGRADES] = {
+        "WESTRING_OE_TYPECAT_UPGR", "WESTRING_GE_STANDARDUPGRS", "WESTRING_GE_CUSTOMUPGRS",
+        "WESTRING_GE_CREATECUSTOMUPGR", "WESTRING_GE_BASEUPGR", "WESTRING_GE_ENTERSTRING", "WESTRING_GE_FIELDNAME",
+        "WESTRING_GE_FIELDVALUE", "WESTRING_GE_DLG_EDITVALUE", "WESTRING_MENU_OE_UPGR_NEW",
+        "WESTRING_MENU_OE_UPGR_DELETE", "WESTRING_MENU_OE_UPGR_COPY", "WESTRING_MENU_OE_UPGR_PASTE",
+        "WESTRING_MENU_OE_UPGR_RESETSEL",
+    },
 };
 
 /* The strings every tab shares. TODO: WESTRING_NAME labels the new object dialog's name field; World Editor's own
@@ -54,6 +63,8 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
     [OT_TRUE] = "WESTRING_TRUE",
     [OT_FALSE] = "WESTRING_FALSE",
     [OT_DOODVAR] = "WESTRING_OE_TYPECAT_SUFFIX_DOODVAR",
+    [OT_LEVEL] = "WESTRING_GEVAL_LVL",
+    [OT_NONE] = "WESTRING_NONE",
     [OT_NAME] = "WESTRING_NAME",
 };
 
@@ -141,8 +152,12 @@ void Ed_LoadObjEditor(stbIniCache_t const *strings) {
     edoe.enums = (w3ObjEnums_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
     if (!W3_LoadObjEnums(&edoe.enums)) fprintf(stderr, "editor: the Object Editor's fields have no choices\n");
     FOR_LOOP(k, W3O_KINDS) {
+        uint32_t const levels = w3_obj_kinds[k].levels;
         edoe.data[k] = (w3ObjData_t){ .read = ed.ei.FS_ReadFile, .release = ed.ei.FS_FreeFile };
         if (W3_LoadObjData(&edoe.data[k], k, &edoe.enums)) Ed_ObjLabels(k, strings, ok ? &data : NULL);
+        if (levels && !W3_ObjField(&edoe.data[k], levels))
+            fprintf(stderr, "editor: %s has no %.4s: its objects show one level\n", w3_obj_kinds[k].meta,
+                    (char const *)&levels);
     }
     FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) n += ARRAY_COUNT(t->choices);
     if (n && !(edoe.choices = calloc(n, sizeof(*edoe.choices)))) fprintf(stderr, "editor: out of memory for choices\n");
@@ -206,12 +221,34 @@ static bool Ed_ObjValueOf(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const
     return true;
 }
 
+/* What a value field of an upgrade effect (Base, Mod, Code) holds for an object: UpgradeEffectMetaData's row for the
+ * effect the object has in the field's slot. NULL for any other field, and when the effect has no such value. */
+static w3ObjEffect_t const *Ed_ObjEffectOf(w3ObjKind_t kind, edObj_t const *o, w3ObjField_t const *f) {
+    w3ObjField_t const *named = W3_ObjEffectField(&edoe.data[kind], f);
+    char value[W3O_MAX_VALUE];
+    uint32_t effect;
+    if (!named || !Ed_ObjValueOf(kind, o, named, 0, value, sizeof(value)) || strlen(value) != sizeof(effect))
+        return NULL;
+    memcpy(&effect, value, sizeof(effect));
+    return W3_ObjEffect(&edoe.data[kind], f, effect);
+}
+
+/* How many levels an object of a kind with levels has: its levels field's value (an upgrade's glvl), from 1 to the
+ * field's maxVal; 1 for any other kind. */
+uint32_t Ed_ObjLevels(edObj_t const *o) {
+    w3ObjField_t const *f = W3_ObjField(&edoe.data[edoe.tab], w3_obj_kinds[edoe.tab].levels);
+    char value[W3O_MAX_VALUE];
+    if (!f || !Ed_ObjValueOf(edoe.tab, o, f, 0, value, sizeof(value))) return 1;
+    return (uint32_t)MAX(1, MIN(atoi(value), f->maxv && atoi(f->maxv) > 0 ? atoi(f->maxv) : 1));
+}
+
 bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *out, size_t size) {
     return Ed_ObjValueOf(edoe.tab, o, f, level, out, size);
 }
 
 /* A value as the list shows it: a bool as World Editor's True or False, each comma element of a field whose type has
- * choices as the choice's string, a WESTRING_ key as its string. */
+ * choices as the choice's string (nothing, for a field that can be empty, as WESTRING_NONE), a WESTRING_ key as its
+ * string. */
 void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size) {
     uint32_t first = 0;
     w3ObjEnum_t const *t = Ed_ObjType(f->type, &first);
@@ -221,6 +258,10 @@ void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size)
         return;
     }
     if (!t) return Ed_ObjText(value, out, size);
+    if (f->empty && (!value[0] || !strcmp(value, ED_OBJ_EMPTY))) {
+        snprintf(out, size, "%s", edoe.shared[OT_NONE]);
+        return;
+    }
     out[0] = '\0';
     for (cstring_t v = value; *v && at + 1 < size;) {
         size_t const len = strcspn(v, ",");
@@ -244,17 +285,39 @@ bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level) {
 /* Whether the list shows a field for an object: its use* columns take the object's class. The version column does not
  * mark The Frozen Throne's fields, as 1.29.2's War3.mpq holds the same metadata with it (139 of UnitMetaData.slk's 267
  * rows are version 1, every row of DestructableMetaData.slk's and DoodadMetaData.slk's), so every field shows.
- * TODO: whether World Editor 1.29.2 hides some fields in a Reign of Chaos map is not compared. */
-bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) { return W3_ObjFieldFor(f, o->use); }
+ * TODO: whether World Editor 1.29.2 hides some fields in a Reign of Chaos map is not compared. A value field of an
+ * upgrade effect shows when the object's effect has that value (Ed_ObjEffectOf), which then names it. TODO: that World
+ * Editor 1.29.2 hides the others is not compared; its displayName "Effect 1 - %s" has no name to take without one. */
+bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f) {
+    return W3_ObjFieldFor(f, o->use) && (!W3_ObjEffectField(&edoe.data[edoe.tab], f) || Ed_ObjEffectOf(edoe.tab, o, f));
+}
 
+/* A field of the chosen object as the list names it: its "Category - Name", an effect's value field with the effect's
+ * own name in its "%s", a doodad's repeated field with its variation after it, an upgrade's leveled field with its
+ * level before it ("Level 2 - Text - Name"). TODO: World Editor 1.29.2 puts the level's string and the label together
+ * in its code; that order and the " - " between them are not compared. */
 void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size) {
-    w3ObjField_t const *f = &edoe.data[edoe.tab].fields[field];
-    char var[ED_MAX_STRING], num[16];
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
+    w3ObjField_t const *f = &d->fields[field];
+    w3ObjEffect_t const *e = edoe.sel >= 0 ? Ed_ObjEffectOf(edoe.tab, &edoe.objs[edoe.sel], f) : NULL;
+    char var[ED_MAX_STRING], num[16], named[ED_MAX_STRING], label[ED_OBJ_LABEL + ED_MAX_STRING];
     snprintf(num, sizeof(num), "%u", level);
+    if (e) Ed_Resolve(Ed_Strings(), e->display ? e->display : "", named);
+    Ed_ObjFill(label, sizeof(label), e ? edoe.labels[edoe.tab][field] : "%s", e ? named : edoe.labels[edoe.tab][field]);
+    if (W3_ObjLeveled(d, f)) {
+        Ed_ObjFill(var, sizeof(var), edoe.shared[OT_LEVEL], num);
+        snprintf(out, size, "%s - %s", var, label);
+        return;
+    }
     Ed_ObjFill(var, sizeof(var), edoe.shared[OT_DOODVAR], num);
     /* The 1.29.2 value begins with a space (" <Variation %d>"), which the INI reader trims: it goes back here. */
-    snprintf(out, size, "%s%s%s", edoe.labels[edoe.tab][field], f->repeat && var[0] != ' ' ? " " : "",
-             f->repeat ? var : "");
+    snprintf(out, size, "%s%s%s", label, f->repeat && var[0] != ' ' ? " " : "", f->repeat ? var : "");
+}
+
+/* The level an object's naming field is read at: an upgrade's Name and EditorSuffix have a value per level, and the
+ * first names it. */
+static uint32_t Ed_ObjNameLevel(w3ObjKind_t kind, w3ObjField_t const *f) {
+    return W3_ObjLeveled(&edoe.data[kind], f) ? 1 : 0;
 }
 
 /* An object's name as the tree and the palettes show it: its Name, a space and its EditorSuffix ("_" is none), each
@@ -262,11 +325,12 @@ void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size) {
 static void Ed_ObjNameOf(w3ObjKind_t kind, edObj_t const *o, char *out, size_t size) {
     w3ObjField_t const *name = Ed_ObjNamed(kind, ED_OBJ_NAME), *more = Ed_ObjNamed(kind, ED_OBJ_SUFFIX);
     char value[W3O_MAX_VALUE], text[ED_MAX_STRING], suffix[ED_MAX_STRING] = "";
-    bool const named = name && Ed_ObjValueOf(kind, o, name, 0, value, sizeof(value)) && value[0];
+    uint32_t const nl = name ? Ed_ObjNameLevel(kind, name) : 0, ml = more ? Ed_ObjNameLevel(kind, more) : 0;
+    bool const named = name && Ed_ObjValueOf(kind, o, name, nl, value, sizeof(value)) && value[0];
     if (named) Ed_ObjText(value, text, sizeof(text));
     else snprintf(text, sizeof(text), "%.4s", (char const *)&o->id),
          fprintf(stderr, "editor: the Object Editor's %.4s has no name\n", text);
-    if (more && Ed_ObjValueOf(kind, o, more, 0, value, sizeof(value)) && value[0] && strcmp(value, "_"))
+    if (more && Ed_ObjValueOf(kind, o, more, ml, value, sizeof(value)) && value[0] && strcmp(value, ED_OBJ_EMPTY))
         Ed_ObjText(value, suffix, sizeof(suffix));
     snprintf(out, size, "%s%s%s", text, suffix[0] ? " " : "", suffix);
 }
@@ -294,11 +358,31 @@ static edObj_t *Ed_ObjPush(uint32_t id, uint32_t base, uint8_t use, uint8_t dept
     return o;
 }
 
+/* The standard objects of a kind no palette lists, the rows of its list table for the open map's edition, each under
+ * its race: the choice of the race field's type its row holds (one past the choices for a race the type lacks).
+ * TODO: World Editor 1.29.2's upgrade tree is its code's; that it groups by race, in this order, is not compared. */
+static void Ed_ObjListed(bool tft) {
+    w3ObjData_t const *d = &edoe.data[edoe.tab];
+    w3ObjField_t const *race = Ed_ObjNamed(edoe.tab, ED_OBJ_RACE);
+    uint32_t first = 0, id;
+    w3ObjEnum_t const *t = race ? Ed_ObjType(race->type, &first) : NULL;
+    bool x = false;
+    for (uint32_t i = 0; (id = W3_ObjListed(d, i, &x)); i++) {
+        char value[W3O_MAX_VALUE] = "";
+        uint8_t at = t ? (uint8_t)ARRAY_COUNT(t->choices) : 0;
+        if (x && !tft) continue;
+        if (race) W3_ObjBase(d, id, race, 0, value, sizeof(value));
+        FOR_LOOP(c, t ? ARRAY_COUNT(t->choices) : 0) if (!strcmp(t->choices[c].data, value)) at = (uint8_t)c;
+        Ed_ObjPush(id, id, 0, 1, &at);
+    }
+}
+
 /* The tab's standard objects as the palettes list them for the open map (its edition): units under race, melee or
  * campaign and group, items under class, destructables and doodads under category. TODO: whether World Editor
  * 1.29.2's tree lists the objects the palettes hide (hiddenInEditor) and groups doodads by tileset is not compared. */
 static void Ed_ObjStandard(bool tft) {
     w3PlaceTable_t const table = edoe.tab == W3O_DESTS ? W3_PLACE_DESTRUCTS : W3_PLACE_DOODADS;
+    if (w3_obj_kinds[edoe.tab].list) return Ed_ObjListed(tft);
     FOR_EACH_ARRAY(edUnitObj_t, u, edu.objects) {
         bool const item = u->kind == W3_UK_ITEM;
         if (edoe.tab > W3O_ITEMS || u->base || u->kind == W3_UK_START || item != (edoe.tab == W3O_ITEMS) || !u->shown)
@@ -323,7 +407,9 @@ static void Ed_ObjStandard(bool tft) {
 void Ed_ObjList(void) {
     objFile_t const *file = ed.doc.open ? Ed_ObjFile(edoe.tab) : NULL;
     uint32_t const keep = edoe.sel >= 0 && edoe.sel < (int32_t)ARRAY_COUNT(edoe.objs) ? edoe.objs[edoe.sel].id : 0;
-    uint32_t const n = ARRAY_COUNT(edu.objects) + ARRAY_COUNT(edd.objects) + (file ? ARRAY_COUNT(file->custom) : 0);
+    uint32_t n = ARRAY_COUNT(edu.objects) + ARRAY_COUNT(edd.objects) + (file ? ARRAY_COUNT(file->custom) : 0);
+    bool tft;
+    for (uint32_t i = 0; W3_ObjListed(&edoe.data[edoe.tab], i, &tft); i++) n++;
     free(edoe.objs), edoe.objs = n ? malloc(n * sizeof(*edoe.objs)) : NULL, ARRAY_COUNT(edoe.objs) = 0, edoe.sel = -1;
     if (n && !edoe.objs) return (void)fprintf(stderr, "editor: out of memory for the Object Editor's %u objects\n", n);
     if (!ed.doc.open) return;
@@ -351,10 +437,16 @@ uint32_t Ed_ObjKey(edObj_t const *o, uint32_t depth) {
     return key;
 }
 
-/* A node's name: the root's, a race's, Melee or Campaign, a group's, an item class's, a category's. */
+/* A node's name: the root's, a race's, Melee or Campaign, a group's, an item class's, a category's; for a kind with
+ * a list table the race field's choice. */
 void Ed_ObjNode(edObj_t const *o, uint32_t depth, char *out, size_t size) {
     uint32_t const at = depth ? o->at[depth - 1] : 0;
+    w3ObjField_t const *race = w3_obj_kinds[edoe.tab].list ? Ed_ObjNamed(edoe.tab, ED_OBJ_RACE) : NULL;
+    uint32_t first = 0;
+    w3ObjEnum_t const *t = race ? Ed_ObjType(race->type, &first) : NULL;
     cstring_t text = !depth ? edoe.text[edoe.tab][o->custom ? OK_CUSTOM : OK_STANDARD]
+                   : w3_obj_kinds[edoe.tab].list ? (t && at < ARRAY_COUNT(t->choices) && first + at < edoe.num_choices
+                                                    ? edoe.choices[first + at] : "?")
                    : edoe.tab == W3O_ITEMS ? edu.classes[MIN(at, ED_CLASSES - 1)]
                    : edoe.tab == W3O_UNITS && depth == 1 ? edu.races[MIN(at, ED_RACES - 1)]
                    : edoe.tab == W3O_UNITS && depth == 2 ? edu.text[at ? U_CAMPAIGN : U_MELEE]
@@ -532,7 +624,7 @@ static bool Ed_ObjOpNew(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
     }
     /* A paste names its copy as the copied object is named, by the copied modifications or the base's own name: of a
      * standard object without modifications there is no record to copy (from NULL) and no name to set. */
-    return op->from || !name || W3_ObjSetText(file, d, op->id, name, 0, op->text, wts);
+    return op->from || !name || W3_ObjSetText(file, d, op->id, name, Ed_ObjNameLevel(edoe.tab, name), op->text, wts);
 }
 
 static bool Ed_ObjOpDelete(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
@@ -545,12 +637,15 @@ static bool Ed_ObjOpDelete(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
 }
 
 /* A field takes a text: a number within the metadata's minVal and maxVal (a limit that is no number, such as TTName,
- * is World Editor's own length and not applied), a bool 0 or 1, any other the text. False when a number field's text
+ * is World Editor's own length and not applied; an upgrade effect's value within the effect's own limits, as
+ * UpgradeEffectMetaData gives them), a bool 0 or 1, any other the text. False when a number field's text
  * is no number (logged). TODO: whether World Editor 1.29.2 clamps or refuses a number past a limit is not compared;
  * the editor clamps. */
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text) {
     char num[64];
     w3ObjValue_t v;
+    w3ObjEffect_t const *e = Ed_ObjEffectOf(edoe.tab, o, f);
+    cstring_t const minv = e ? e->minv : f->minv, maxv = e ? e->maxv : f->maxv;
     edObjOp_t op = { .o = o, .f = f, .level = level, .text = text };
     if (f->store != OBJ_STRING) {
         char *end;
@@ -559,8 +654,8 @@ bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cst
             return false;
         }
         double x = f->store == OBJ_INT ? v.v.i : (double)v.v.f, lim;
-        if (f->minv && (lim = strtod(f->minv, &end), *f->minv && !*end)) x = MAX(x, lim);
-        if (f->maxv && (lim = strtod(f->maxv, &end), *f->maxv && !*end)) x = MIN(x, lim);
+        if (minv && (lim = strtod(minv, &end), *minv && !*end)) x = MAX(x, lim);
+        if (maxv && (lim = strtod(maxv, &end), *maxv && !*end)) x = MIN(x, lim);
         if (f->store == OBJ_INT) snprintf(num, sizeof(num), "%d", (int32_t)x);
         else snprintf(num, sizeof(num), "%.9g", x);
         op.text = num;
