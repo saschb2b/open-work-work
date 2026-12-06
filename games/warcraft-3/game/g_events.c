@@ -136,7 +136,7 @@ void G_CheckPlayerStateEvents(void) {
                 !G_LimitMatches(evt->limitop, after, evt->limitval))
                 continue;
             if ((published = G_PublishEventWithValue(NULL, EVENT_PLAYER_STATE_LIMIT, NULL, (int32_t)evt->state)))
-                published->responseTo = evt, published->dialog_player = player + 1;
+                published->responseTo = evt, published->player = player + 1;
         }
     }
 }
