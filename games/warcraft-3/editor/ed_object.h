@@ -119,7 +119,7 @@ bool Ed_ObjTft(void);
 void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg);
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text);
 bool Ed_ObjResetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
-bool Ed_ObjNew(uint32_t base, cstring_t name);
+bool Ed_ObjNew(uint32_t base, cstring_t name, uint32_t id); /* id 0: World Editor's next free one */
 bool Ed_ObjPaste(void);
 bool Ed_ObjDelete(void);
 bool Ed_ObjResetObject(void);

@@ -8,6 +8,7 @@
 #include "ed_object_find.h"
 #include "ed_escape.h"
 #include <limits.h>
+#include "ed_object_newid.h"
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
  * the field list, the colour of a changed value and its keys are not in its data, and these are not compared. */
@@ -142,6 +143,7 @@ static void Ed_ObjCmdNew(void) {
     edoe.choice = o && !o->custom ? edoe.sel : 0;
     snprintf(edoe.value, sizeof(edoe.value), "%s", edoe.objs[edoe.choice].name);
     edoe.dialog = OD_NEW, ed.dialog = DLG_OBJECT, edoe.focus = true;
+    Ed_ObjNewIdOpen();
 }
 
 /* A field's value as its dialog edits it: a text as the list shows it (a war3map.wts reference's text, a WESTRING_
@@ -521,12 +523,14 @@ static void Ed_ObjNewDialog(void) {
             }
             nk_group_end(nk);
         }
+        uint32_t const base = edoe.choice >= 0 ? edoe.objs[edoe.choice].base : 0;
+        bool enter_id = false;
+        uint32_t const id = base ? Ed_ObjNewIdField(base, &enter_id) : 0;
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
-        if ((hit == 0 || enter) && edoe.choice >= 0) {
-            uint32_t const base = edoe.objs[edoe.choice].base;
+        if ((hit == 0 || enter || enter_id) && base && id) {
             Ed_ObjClose();
-            Ed_ObjNew(base, edoe.value);
-        } else if (hit == 1) Ed_ObjClose();
+            Ed_ObjNew(base, edoe.value, id);
+        } else if (hit == 1) Ed_ObjClose(); /* OK on an id that cannot be used: the dialog stays and says why */
     }
     Ed_DialogEnd(shown);
 }
