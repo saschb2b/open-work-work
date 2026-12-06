@@ -628,6 +628,10 @@ WESTRING_UE_UNITRACE_HUMAN=Menschen-X
 WESTRING_UE_UNITRACE_ORC=Orcs-X
 WESTRING_UE_UNITRACE_UNDEAD=Untote-X
 WESTRING_UE_UNITRACE_OTHER=Andere-X
+WESTRING_INITIALIZATION=Initialisierung-X
+WESTRING_MELEEINITIALIZATION=Nahkampf-Initialisierung-X
+WESTRING_MELEEINITIALIZATION_COMMENT=Standard-Nahkampf-Initialisierung-X
+WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-X
 
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition

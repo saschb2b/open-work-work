@@ -11,11 +11,9 @@
  *   - war3map.w3i has one player and one force with every player, the flags, fog and water tint most Frozen Throne maps
  *     keep, and its texts in war3map.wts; the placement, region and camera files are empty at the Frozen Throne maps'
  *     versions. The pathing, shadows and minimap are built from the terrain as a save builds them.
- * TODO: war3map.j, war3map.wtg and war3map.wct are not written: a new map has no script, so the game starts it only once
- * one is pasted into the editor's Trigger Editor window (ed_script.c) or put in by maptool -script -j. World Editor
- * writes the script itself: its skeleton (globals, InitGlobals, the Melee Initialization trigger, main, config) around
- * the parts W3_JassRewrite writes from war3map.w3i (w3_jassgen.c, PR #88), once #88 is merged; the trigger files
- * come with M6's GUI Trigger Editor (docs/editor/new-map.md).
+ *   - war3map.wtg and war3map.wct hold the triggers World Editor gives a new map (w3_triggers.c: UI\TriggerData.txt's
+ *     [DefaultTriggers], Melee Initialization). war3map.j is not written here: the editor writes the whole script
+ *     from the map's files when it saves (w3_jassgen_whole.c, docs/editor/map-script.md).
  */
 #include "games/warcraft-3/common/w3_newmap.h"
 #include "games/warcraft-3/common/w3_placing.h"
@@ -246,6 +244,14 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
     FOR_LOOP(i, sizeof(files) / sizeof(*files)) {
         if (ok) ok = W3Map_Add(doc, &files[i], err, errsz);
         else W3_FreeFile(files[i].kind, files[i].data);
+    }
+    if (ok && in->triggers) {
+        w3Bytes_t wtg = { 0 }, wct = { 0 };
+        if (!W3_WriteTriggers(in->triggers, &wtg, &wct)) ok = (snprintf(err, errsz, "out of memory for its triggers"), false);
+        w3MapFile_t tg = { .name = "war3map.wtg", .kind = W3F_RAW, .bytes = wtg.bytes }, ct = { .name = "war3map.wct", .kind = W3F_RAW, .bytes = wct.bytes };
+        ARRAY_COUNT(tg.bytes) = ARRAY_COUNT(wtg.bytes), ARRAY_COUNT(ct.bytes) = ARRAY_COUNT(wct.bytes);
+        if (ok && !(ok = W3Map_Add(doc, &tg, err, errsz))) free(wct.bytes);
+        else if (ok) ok = W3Map_Add(doc, &ct, err, errsz);
     }
     if (ok) ok = W3_NewDerived(in, doc, err, errsz);
     if (!ok) W3Map_Free(doc);

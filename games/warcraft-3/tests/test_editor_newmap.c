@@ -167,7 +167,22 @@ TEST(editor, new_map_builds_a_world_editor_map) {
  * and tileset, the playable area inside the camera margins and its [MapSizes] name; the menus wait for it. Choosing a
  * side of 32 makes the area 20 by 20, a Medium map; then a tile, Deep Water, cliff level 3 and the random height field,
  * and OK. The map opens untitled and unchanged with an empty history, the renderer showing the copy OK wrote below
- * Maps\Test; Ctrl+S asks for a name, suggesting the untitled one below Maps, and saves those bytes. */
+ * Maps\Test; Ctrl+S asks for a name, suggesting the untitled one below Maps, and saves those files with the script
+ * World Editor writes at a save (docs/editor/map-script.md, test_editor_mapscript.c). */
+static bool TN_SavedAsMade(uint8_t *saved, uint32_t a, uint8_t *made, uint32_t b) {
+    w3MapDoc_t s, m;
+    char err[160] = "";
+    if (!saved || !made || !W3Map_Open(&s, saved, a, err, sizeof(err))) return false;
+    bool same = W3Map_Open(&m, made, b, err, sizeof(err));
+    if (!same) return W3Map_Free(&s), false;
+    same = ARRAY_COUNT(s.files) == ARRAY_COUNT(m.files) + 1 && W3Map_Find(&s, "war3map.j") && !W3Map_Find(&m, "war3map.j");
+    FOR_EACH_ARRAY(w3MapFile_t, f, m.files) { /* every file OK made, byte for byte */
+        w3MapFile_t const *g = W3Map_Find(&s, f->name);
+        same = same && g && ARRAY_COUNT(g->bytes) == ARRAY_COUNT(f->bytes) && !memcmp(g->bytes, f->bytes, ARRAY_COUNT(f->bytes));
+    }
+    return W3Map_Free(&s), W3Map_Free(&m), same;
+}
+
 static void TN_StepMouse(void) {
     float x, y;
     switch (te.stage) {
@@ -236,7 +251,7 @@ TEST(editor, new_map_by_mouse_opens_an_untitled_map) {
         T_EQ(te.stage, 13u);
         uint32_t a = 0, b = 0;
         uint8_t *saved = TE_ReadSaved(TN_Path("Maps"), &a), *made = TE_ReadSaved(TN_Path("Maps\\Test"), &b);
-        T_ASSERT(saved && made && a == b && !memcmp(saved, made, a)); /* saved as OK made it */
+        T_ASSERT(TN_SavedAsMade(saved, a, made, b));
         free(saved), free(made);
     }
     Cvar_Set("fs_expansion", "0");
@@ -304,6 +319,7 @@ static cstring_t const tn_script =
     "call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_PLAYING, \"newmap main slot state 0\")\n"
     "endfunction\n";
 static cstring_t tn_typing; /* what is left of it to type */
+static uint32_t tn_warned;  /* times the GUI triggers' warning was answered */
 
 /* The bytes of a map's war3map.j are the pasted script. */
 static bool TN_Pasted(w3MapDoc_t *map) {
@@ -316,7 +332,8 @@ static bool TN_Pasted(w3MapDoc_t *map) {
 
 /* By keys in each edition, with no map open: Ctrl+N and OK make a map without a script, whose Module > Trigger Editor
  * (F4) shows an empty war3map.j that changes nothing; the script pasted into it is one edit, which Ctrl+S, asking for
- * a name, saves. How KGS TD gets its script until World Editor's own is written (w3_newmap.c's TODO). */
+ * a name, saves as pasted: a script in another form than World Editor's is not rewritten at the save
+ * (docs/editor/map-script.md). */
 static void TN_StepScript(void) {
     teText_t const *t;
     switch (te.stage) {
@@ -333,8 +350,14 @@ static void TN_StepScript(void) {
         TE_Down(t->rect.x + TE_WINDOW_W / 4, t->rect.y + t->rect.h + 40), te.release = true; /* into the text */
         tn_typing = tn_script, te.stage++;
         break;
-    case 4: if (TE_TypeLines(&tn_typing)) te.stage++; break;
+    case 4:
+        /* the map holds World Editor's default trigger, so the first change to its script warns, once
+         * (test_editor_script.c's script_of_a_map_with_gui_triggers_warns_once) */
+        if (ed.dialog == DLG_SCRIPT_GUI) tn_warned += TE_Click(TN_T("OK-#"));
+        else if (TE_TypeLines(&tn_typing)) te.stage++;
+        break;
     case 5:
+        T_EQ(tn_warned, 1u);
         T_ASSERT(TN_Pasted(&ed.doc.map) && !Ed_ScriptMissing() && Ed_Dirty() && ed.doc.count == 1);
         TE_Key(SDLK_s, KMOD_LCTRL), te.stage++;
         break;
@@ -348,7 +371,7 @@ TEST(editor, new_map_takes_a_pasted_script) {
         w3MapDoc_t map;
         uint32_t size = 0;
         char err[160] = "";
-        tn_ed = e;
+        tn_ed = e, tn_warned = 0;
         TE_Begin(TN_StepScript);
         Cvar_Set("fs_expansion", tn_editions[e].expansion);
         TE_RemoveSaved(TN_Path("Maps"));

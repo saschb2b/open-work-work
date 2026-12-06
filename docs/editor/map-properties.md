@@ -95,7 +95,7 @@ build/bin/maptool -props Launch-direct.w3m -set "name=Launch props" -margins 3,5
   test-wc3-map-launch`) plays `Launch-props.w3m`, made by `maptool -props -set -margins -save` at fixture time.
 - **The script follows.** OK also rewrites the parts of `war3map.j` World Editor writes from `war3map.w3i` (the
   name, description, camera bounds, fog, weather and environment lines), in the same edit ([the map
-  script](scenario.md#the-map-script)).
+  script](map-script.md)).
 - **Not yet.** Resizing the map (Modify Map Bounds), the colour choosers, Reset, the Preferences page. The
   Scenario menu's other items are the [Scenario dialog](scenario.md); the Object Editor has [its own
   page](object-editor.md).
