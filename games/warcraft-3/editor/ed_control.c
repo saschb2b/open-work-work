@@ -8,6 +8,7 @@
  * error, logged, and nothing moves.
  */
 #include "ed_control.h"
+#include "ed_region.h"
 #include "ed_unit.h"
 #include <math.h>
 #include <stdarg.h>
@@ -40,11 +41,13 @@ static cstring_t const ed_brush_names[] = {
     "dectwo", "decone", "samelevel", "incone", "inctwo",
     "deepwater", "shallowwater", "ramp",
 };
-static cstring_t const ed_palette_names[] = { "terrain", "doodads", "units" };
+static cstring_t const ed_palette_names[] = { "terrain", "doodads", "units", "regions", "cameras" };
 static cstring_t const ed_layer_names[] = { "doodads", "units", "pathing", "regions", "cameras" };
 
 _Static_assert(sizeof(ed_brush_names) / sizeof(*ed_brush_names) == BRUSH_COUNT, "a name for every brush");
-_Static_assert(sizeof(ed_palette_names) / sizeof(*ed_palette_names) == PALETTE_UNITS + 1, "a name for every palette");
+/* PALETTE_COUNT, not the last palette's number: the table stopped at "units" when the Region and Camera palettes
+ * came, and ed_state with one of them shown read a name from past its end (a crash). */
+_Static_assert(sizeof(ed_palette_names) / sizeof(*ed_palette_names) == PALETTE_COUNT, "a name for every palette");
 _Static_assert(sizeof(ed_layer_names) / sizeof(*ed_layer_names) == LAYER_COUNT, "a name for every layer");
 
 /* The running command's arguments, count numbers; false (logged with the usage) when they are not. */
@@ -200,7 +203,9 @@ static void Ed_Add(char *out, size_t size, size_t *n, cstring_t fmt, ...) {
 /* A four-character id (a tile, a cliff type, an object type) as its letters. */
 static cstring_t Ed_Id(uint32_t id, char out[5]) { return memcpy(out, &id, 4), out[4] = '\0', out; }
 
-/* The chosen object a click places, its id, and for a unit its owner's player number; "none" when there is none. */
+/* The chosen object a click places, its id, and for a unit its owner's player number; "region" with the Region
+ * palette's Add chosen (a drag draws one); "none" when there is none, as with the Camera palette, whose Create Camera
+ * is a button and arms nothing. */
 static void Ed_AddObject(char *out, size_t size, size_t *n) {
     char id[5];
     if (edd.palette == PALETTE_DOODADS && edd.object >= 0)
@@ -208,7 +213,7 @@ static void Ed_AddObject(char *out, size_t size, size_t *n) {
     else if (edd.palette == PALETTE_UNITS && edu.object >= 0) {
         uint32_t const owner = edu.num_owners ? edu.owners[edu.owner].value : 0;
         Ed_Add(out, size, n, " object=%s owner=%u", Ed_Id(edu.objects[edu.object].b.value, id), owner);
-    } else Ed_Add(out, size, n, " object=none");
+    } else Ed_Add(out, size, n, " object=%s", edd.palette == PALETTE_REGIONS && edr.add ? "region" : "none");
 }
 
 /* What a script checks between its steps, on one line of key=value pairs (docs/editor/scripted-control.md): the

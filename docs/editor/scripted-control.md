@@ -41,9 +41,11 @@ points on the map are given in world units.
 `ed_camera`, `ed_point`, `ed_stroke` and `ed_state` are the editor module's and exist while it runs; a point off the
 map, off the window or under a window part (menu, toolbar, palette, dialog, status bar) is an error, and nothing
 moves. `ed_state`'s names are identifiers, not World Editor's texts, which follow the install's language: `changed`
-0 or 1; `palette` `terrain`, `doodads` or `units`; `brush` `raise` ... `ramp` in `edBrush_t`'s order, or `none`; `tile`, `cliff` and
-`object` four-letter ids; `owner` the chosen unit's player number; `selected` `layer:index`; `view` the View layers
-shown; `dialog` and `focus` Nuklear's window names (a dialog's is its title); `pointer` window pixels; `ground` the
+0 or 1; `palette` `terrain`, `doodads`, `units`, `regions` or `cameras`; `brush` `raise` ... `ramp` in `edBrush_t`'s
+order, or `none`; `tile`, `cliff` and `object` four-letter ids, `object` `region` while the Region palette's Add is
+chosen (a drag then draws a region) and `none` when a click places nothing; `owner` the chosen unit's player number;
+`selected` `layer:index` (`regions:1`, `cameras:0`: a click in a palette's list or on the map selects); `view` the
+View layers shown; `dialog` and `focus` Nuklear's window names (a dialog's is its title); `pointer` window pixels; `ground` the
 world point the editor picks under the pointer, `none` off the map or over a window part; `history` edits applied and
 kept; `status` the status bar's error.
 
@@ -111,7 +113,9 @@ saves with Save As to a path outside the install, as above: Save As puts a relat
   `editor.scripted_input_queues_events_as_sdl_sends_them` checks every host command's events, frame by frame, the
   ones that miss and a full queue; `commands.wait_insert_and_long_lines_keep_a_script_in_order` and
   `commands.command_files_run_whole_past_4096_bytes` the buffer, a 9 KB file, `exec` by absolute path, a file past
-  128 KB.
+  128 KB. `editor.ed_state_names_the_region_and_camera_palettes` (`test_editor_state.c`) runs `ed_state` with the
+  Region palette, its Add chosen and the Camera palette shown, each reached through the Layer menu, in both editions:
+  the palette's name table had stopped at `units`, and `ed_state` with either palette shown read past it and crashed.
 - **Found on the way.** The editor ran a command file's buffer twice in the frame the file came (`Com_RunCommandFile`
   runs it, then the loop did), so the file's first `wait` held nothing; Quake 2's 8 KB buffer dropped a longer script
   whole, and a line past 1024 bytes overran `Cbuf_Execute`'s copy on the stack. Nuklear 4.13.4's `nk_textedit_paste`
