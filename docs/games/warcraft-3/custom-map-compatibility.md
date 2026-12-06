@@ -296,9 +296,17 @@ reaches the end of a lane costs its owner a life, and the last player with lives
 and sold, either by training a Sell unit in them or by a chat command.
 
 Maps checked, by epicwar map ID: Line Tower Wars 7 1.1 (95, ROC), Line Tower War 25.1 (18276, TFT), Line Tower War
-vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). 95 and 18276 were played with a script injected into a
-local copy of `war3map.j` that builds, upgrades, sells and lets creeps leak; 277115 and 164 had bounded runs, which
-end without errors.
+vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). Each was played with a script injected into a local copy
+of `war3map.j` (`AP_Init` after `RunInitializationTriggers`, the map repacked; no map is in the repository):
+
+- 95 and 18276: builds, upgrades, sells, lets creeps leak, and walls a lane off completely (the anti-wall row).
+- 277115, to its end: Player 1 buys Footmen at its shrine (`Shrine_1`; the map adds two copies and puts all three
+  into the next lane) until Player 2's 25 lives (`udg_Vie`) are gone, after 51 seconds. The map has no victory call:
+  it removes the loser's units and leaderboard row, and the last player with lives has won.
+- 164 is a co-operative tower defense with shared lives, not a lane game: the script kills each wave as it spawns,
+  and the 41 levels of Normal (no vote) end in the map's victory ("Congratulations on beating the normal version",
+  a 100-second timer, then `CustomVictoryBJ` for each playing player).
+- 95 over LAN with two humans (`tools/lan_pair.py --guest native --keep --map <map>`, both buying by script).
 
 | Step | Engine features | Status |
 | --- | --- | --- |
@@ -306,7 +314,9 @@ end without errors.
 | Towers fire, and creeps walk the maze without attacking it | map edits to the weapons table (`uaen`, `ua1g`, `ua1b`, ...), routing around buildings | Fixed: no tower fired, and creeps whose attack the map turns off broke the maze (`map_weapon_edits_give_and_take_attacks`) |
 | Creeps spawn on the income timer and income pays out | periodic timers, player state | Works (95) |
 | Creeps reach the next lane | enter-region events, `SetUnitPosition` | Works (95) |
-| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95). A script's `IssueImmediateOrderById(shop, 'hfoo')` returns false; none of the four maps calls it |
+| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95) and, since PR 129, by script: `IssueImmediateOrderById(shop, 'hfoo')` on the player's own shop, `IssueNeutralImmediateOrderById` on a neutral one. None of the four maps buys by script. 95's Footman is out of stock for its first 80 seconds (`usst`) |
+| A wall closes a lane | idle acquisition of structures, `EVENT_PLAYER_UNIT_ATTACKED` | Works (95, 18276): the tower is neither refused nor sold back, and the creeps stop at the wall. Player 11's invulnerable Kobold Taskmaster ("Anti cheating system" in 95, "Referee" in 18276; 998 or 10000 damage, splash on structures) walks the lanes on move orders (95's `Send To Next`, 18276's 10-second `tunnelier` loop), stops at the wall, acquires a tower or a stuck creep and breaks the wall with its splash; 95's `anti wall` trigger orders it on two seconds after each attack (`idle_referee_breaks_a_tower_and_raises_the_attacked_event`) |
+| Two players over LAN | LAN lobby, map download, snapshots | Works (95): each player sees the other's creeps in its lane, the same income and lives on the leaderboard, and "You stole a life from" / "stole a life from you" |
 | A leak costs a life, and the last player wins | death and enter-region events, `RemovePlayer`, victory | Works (95: "stole a life", lives 3 to 0, the player removed, "won the game!") |
 | Spawn and region triggers check `UNIT_TYPE_SAPPER` (95) | `IsUnitType` classification | Works since the Footmen Frenzy fix in the table above |
 | Towers upgrade | `uupt` upgrades, `EVENT_PLAYER_UNIT_UPGRADE_FINISH` (164 has 52 such triggers) | Works (95: Farm tower to h004, 30 gold, at once; 18276) |
@@ -315,12 +325,9 @@ end without errors.
 
 None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terrain pathability by script.
 
-Open gaps:
-
-- **A script's order to buy from a shop.** `IssueImmediateOrderById(shop, unitId)` returns false for a unit the
-  shop sells; only the command button buys.
-- **Anti-wall.** In 95 a creep (`Player(11)`) whose path is walled off attacks the wall; two seconds after each
-  attack the map's `EVENT_PLAYER_UNIT_ATTACKED` trigger orders it on to the lane's end. Not tested.
+No gap is open for these four maps. The anti-wall test needs no wall: the harness does not stamp a building's
+pathing texture into the pathing map (`t_pathfinding.c` sets one by hand), so it starts from the referee standing at
+the tower, where the blocked move leaves it.
 
 Rerun a bounded check of one map (the others are under the same folder):
 
