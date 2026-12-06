@@ -77,6 +77,8 @@ void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile
 void Ed_FreeUnits(void);
 void Ed_UnitOpen(void);
 bool Ed_UnitPlaceAt(float x, float y);
+bool Ed_UnitPlaceTurned(float x, float y, float const *turn);
+bool Ed_UnitChoose(uint32_t id, uint32_t owner);
 void Ed_UnitPalette(float min_w);
 bool Ed_UnitPlacing(dooUnit_t *u);
 void Ed_DrawUnitPlacing(struct nk_command_buffer *out);

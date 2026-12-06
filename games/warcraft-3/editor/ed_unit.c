@@ -309,11 +309,15 @@ static w3UnitSite_t Ed_UnitSite(edUnitObj_t const *o) {
 /* The chosen object placed at x, y as one edit, with World Editor's defaults and the creation number after the
  * highest war3mapUnits.doo holds; a start location of a player who has one moves it there instead (one move). A start
  * location is only a player's: with a neutral chosen nothing is placed. TODO: whether World Editor 1.29.2 moves the
- * player's start location or refuses a second is not compared. */
-bool Ed_UnitPlaceAt(float x, float y) {
+ * player's start location or refuses a second is not compared.
+ * turn is a script's facing for it (ed_place, radians) over World Editor's own, NULL as a click places; a start
+ * location takes none, since the one a player has is moved, not placed. */
+bool Ed_UnitPlaceTurned(float x, float y, float const *turn) {
     edList_t const *list = Ed_List(LAYER_UNITS);
-    if (edu.object < 0 || (edu.objects[edu.object].kind == W3_UK_START && !Ed_OwnerIsPlayer())) return false;
-    w3UnitSite_t const site = Ed_UnitSite(&edu.objects[edu.object]);
+    if (edu.object < 0) return false;
+    if (edu.objects[edu.object].kind == W3_UK_START && (turn || !Ed_OwnerIsPlayer())) return false;
+    w3UnitSite_t site = Ed_UnitSite(&edu.objects[edu.object]);
+    site.turn = turn;
     dooUnit_t u = W3_NewUnit(&site, (float[]){ x, y }, &edu.rng);
     dooUnit_t const *recs = list ? (dooUnit_t const *)list->recs : NULL;
     FOR_LOOP(i, list ? ARRAY_COUNT(list->recs) : 0) {
@@ -325,6 +329,8 @@ bool Ed_UnitPlaceAt(float x, float y) {
     }
     return Ed_Place(LAYER_UNITS, &u);
 }
+
+bool Ed_UnitPlaceAt(float x, float y) { return Ed_UnitPlaceTurned(x, y, NULL); }
 
 /* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
  * off the map. The viewport draws its model there (ed_models.c) and an outline. */
@@ -375,6 +381,27 @@ static bool Ed_UnitShown(edUnitObj_t const *o) {
     if (o->race != (edRace_t)edu.race) return false;
     if (o->kind == W3_UK_ITEM) return (!edu.level || o->level + 1 == edu.level) && (!edu.cls || o->cls == edu.cls);
     return o->campaign == (edu.melee == 1);
+}
+
+/* The object of an id chosen for the owner menu's entry owner, as clicks do it (a script's ed_choose, ed_choose.c):
+ * the owner, the race menu on the object's race, the melee menu on Melee or Campaign as its campaign column says, the
+ * items' level and class menus back on any only where they hide it, then the click on its icon, which shows the
+ * palette and puts the terrain brush and the Doodad palette's object down. False, and nothing changed, when the open
+ * map's palette does not list the id or it is the start location and the owner a neutral, who has none. */
+bool Ed_UnitChoose(uint32_t id, uint32_t owner) {
+    FOR_EACH_ARRAY(uint32_t, i, edu.listed) {
+        edUnitObj_t const *o = &edu.objects[*i];
+        if (o->b.value != id) continue;
+        if (o->kind == W3_UK_START && owner + 2 >= edu.num_owners) return false;
+        edu.owner = owner;
+        if (o->kind != W3_UK_START) edu.race = o->race;
+        else if (edu.race >= RACE_HOSTILE) edu.race = RACE_HUMAN; /* every player race lists the start location */
+        if (o->kind != W3_UK_START && o->kind != W3_UK_ITEM) edu.melee = o->campaign;
+        if (!Ed_UnitShown(o)) edu.level = edu.cls = 0;
+        edd.palette = PALETTE_UNITS, edu.object = (int32_t)*i, edd.object = -1, ed.brush.tool = -1, ed.sel.index = -1;
+        return true;
+    }
+    return false;
 }
 
 /* The menus' entries as shown. */

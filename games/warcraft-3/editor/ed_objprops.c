@@ -152,7 +152,7 @@ static void Ed_ObjWrite(void) {
         case OF_ROT: case OF_HP: case OF_MANA: case OF_LEVEL: case OF_GOLD:
             W3_SetUnitField(u, ed_op.row, &(w3UnitSet_t){ ed_obj_fields[f].unit, v, edo.max_level });
             break;
-        case OF_DROT: d->angle = (float)DEG2RAD(fmod(fmod(v, 360) + 360, 360)); break;
+        case OF_DROT: d->angle = W3_Radians(v); break;
         case OF_DHP: d->life = (uint8_t)MAX(0, MIN(n, W3_UNIT_FULL)); break;
         case OF_SX: case OF_SY: case OF_SZ: d->scale[f - OF_SX] = (float)(v / 100.0); break;
         default: break;
