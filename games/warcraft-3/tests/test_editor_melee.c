@@ -130,7 +130,7 @@ static void TM_StepForces(void) {
         T_ASSERT(w->flags & use_custom_forces && !(w->flags & melee_map));
         T_STREQ(ed.status, told);
         char seen[80]; /* the notice and the warning's first words: the status bar cuts the text at its width */
-        snprintf(seen, sizeof(seen), "%s", told);
+        snprintf(seen, sizeof(seen), "%.*s", (int)sizeof(seen) - 1, told); /* a cut on purpose: precision says so */
         T_ASSERT(TE_Drawn(TM_T("Nahkampf-Karte-#: Nein-#")) && TE_Drawn(seen));
         Ed_StateLine(state, sizeof(state));
         T_ASSERT(strstr(state, warning) != NULL);
