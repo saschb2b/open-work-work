@@ -189,6 +189,14 @@ Camera state is client-visible runtime state rather than mutable map metadata: `
 publishes `EVENT_PLAYER_VICTORY` / `EVENT_PLAYER_DEFEAT` for the two corresponding results. Repeated removal is
 idempotent. `TIE` and `NEUTRAL` record the result and slot transition without inventing victory/defeat events.
 
+`DisplayTimedTextFromPlayer(toPlayer, x, y, duration, message)` announces a result to the others: `CustomDefeatBJ`
+and `CustomVictoryBJ` pass `PLAYER_DEFEATED` / `PLAYER_VICTORIOUS` in multiplayer, `MeleeDefeatDialogBJ` and
+`GameOverDialogBJ` pass `PLAYER_LEFT_GAME`. `toPlayer` names the sender ([jassdoc](https://lep.duckdns.org/jassbot/doc/DisplayTimedTextFromPlayer)
+calls it `fromPlayer`): every player is shown the text, or only the machine of a `GetLocalPlayer` branch, with
+`GetPlayerName(toPlayer)`, uncoloured, for the first `%s`. A later `%s` or another formatter prints garbage on retail
+and stays as written here; a text without `%s` is shown unchanged. The message may be a map `TRIGSTR_` in any language.
+Test: `wc3_custom_maps.text_from_player_shows_everyone_the_players_name`.
+
 The native FDF `GameResultDialog` remains a temporary compatibility fallback while the generic ScriptDialog native
 family is incomplete. Result presentation is queued by `RemovePlayer` and normally flushed after JASS result events;
 if the player is in `CLIENT_UI_CINEMATIC`, the fallback normally waits until cinematic UI returns to gameplay. Stock
@@ -419,7 +427,7 @@ Still open:
 ## Unit and Hero Names
 
 A unit's own name and a Hero's proper name are per-unit state on `unitState_t` (`name`, `proper_name`), interned
-text that saves write as text (save version 168). `G_UnitDisplayName` and `G_HeroDisplayName` in `g_main.c` are the
+text that saves write as text (save version 170). `G_UnitDisplayName` and `G_HeroDisplayName` in `g_main.c` are the
 one read path for the info panel title and "Level N <type>" line, the world hover name, the building and cargo
 tooltips and the Hero bar tooltip, so a script rename reaches them all; `G_RenameUnit` dirties the selected info
 panels and the owner's Hero bar (the hover reads the name every snapshot). `wc3_unit_rename.*` in
@@ -590,6 +598,33 @@ that set, while `IsPointInRegion`, `IsLocationInRegion`, and `IsUnitInRegion`
 query it. Enter/leave events require per-unit previous membership so crossing an
 edge fires once; testing only current containment cannot distinguish entry from
 remaining inside.
+
+## Terrain Pathing
+
+`IsTerrainPathable(x, y, type)` answers **true where the type may not pass**, as retail does: DotA 6.78c's
+walkability helper returns its negation. It reads the map's terrain pathing (`war3map.wpm` with its doodads, plus the
+script's edits) through `CM_GetTerrainPathingFlagsAt`; units, buildings and destructables are not part of it, and a
+point off the map answers true. `SetTerrainPathable(x, y, type, flag)` sets (`false`) or clears (`true`) the type's
+bit in the one 32-unit pathing cell at the point (`CM_SetTerrainPathingFlags`) and rebakes static obstacles at once,
+so the next order already routes around a new wall; Castle Fight v1.12 walls its lanes this way.
+
+| Pathing type | `war3map.wpm` bit |
+| --- | --- |
+| `WALKABILITY` (1) | `WC3_PATH_UNWALKABLE` 0x02 |
+| `FLYABILITY` (2) | `WC3_PATH_UNFLYABLE` 0x04 |
+| `BUILDABILITY` (3) | `WC3_PATH_UNBUILDABLE` 0x08 |
+| `FLOATABILITY` (6) | `WC3_PATH_UNSWIMMABLE` 0x40 |
+
+`ANY`, `PEONHARVESTPATHING`, `BLIGHTPATHING` and `AMPHIBIOUSPATHING` have no single bit and what retail reads for them
+has not been measured: each is reported once on stderr (`pathing type N is not supported`), answers false and changes
+nothing. `g_pathing.c` keeps the edits per cell in `level.terrain_paths`, last call winning per bit; a save stores them
+and a load lays them over the `war3map.wpm` it reads again (save version 168,
+[save/load](../../docs/games/warcraft-3/save-load.md)).
+
+TODO: the client keeps its own copy of the map's pathing for the build cursor (`games/warcraft-3/common/world_w3.c`),
+which script edits do not reach, so the placement preview can show a script wall as free; the server still refuses
+the building. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
+`wc3_save.terrain_pathing_edits_round_trip`.
 
 ## Global Pause
 

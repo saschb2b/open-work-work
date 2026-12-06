@@ -36,7 +36,7 @@ void setup_test_world(void);
 
 static bool event_in_queue(EVENTTYPE type) {
     for (uint32_t i = level.events.read; i < level.events.write; i++)
-        if (level.events.queue[i % MAX_EVENT_QUEUE].type == type) return true;
+        if (G_QueuedEvent(i)->type == type) return true;
     return false;
 }
 
@@ -255,7 +255,7 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "    set x = 49\n"
         "    set x = x + 1\n"
         "  endloop\n"
-        "endfunction\n", "loop iteration limit reached; thread ended like retail's op limit"));
+        "endfunction\n", "loop iteration limit reached in main; thread ended like retail's op limit"));
     T_ASSERT(run_test_jass_error(
         "function main takes nothing returns nothing\n"
         "endfunction\n"
@@ -267,7 +267,7 @@ TEST(wc3_jass_map, endless_loop_ends_the_thread_with_a_runtime_error) {
         "endfunction\n"
         "globals\n"
         "  integer spun = Spin()\n"
-        "endglobals\n", "loop iteration limit reached; thread ended like retail's op limit"));
+        "endglobals\n", "loop iteration limit reached in Spin; thread ended like retail's op limit"));
 }
 
 /* A wrong argument type names the native and the thread's function, so a map's error can be found in its script. */
@@ -1225,9 +1225,13 @@ TEST(wc3_jass_map, region_rectangles_add_query_and_clear) {
     ));
 }
 
+/* The players sit in Human slots: ForceEnumPlayers skips empty slots. */
 TEST(wc3_jass_map, force_filters_counts_callbacks_and_alliances) {
+    mapPlayer_t human = { .used = true, .playerType = kPlayerTypeHuman };
+    bool ok;
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = &human;
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_PASSIVE, true);
-    T_ASSERT(run_test_jass(
+    ok = run_test_jass(
         "globals\n"
         "  integer enum_count = 0\n"
         "  integer enum_sum = 0\n"
@@ -1259,7 +1263,9 @@ TEST(wc3_jass_map, force_filters_counts_callbacks_and_alliances) {
         "  call ForceClear(picked)\n"
         "  call BJassAssert(not IsPlayerInForce(Player(0), picked), \"force clear\")\n"
         "endfunction\n"
-    ));
+    );
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    T_ASSERT(ok);
 }
 
 /* =========================================================================
