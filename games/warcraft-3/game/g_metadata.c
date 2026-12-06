@@ -819,6 +819,7 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
     uint32_t mask = 0;
     cstring_t p = text;
     char *end = NULL;
+    bool authored = false;
 
     while (p && (*p == ' ' || *p == '\t')) p++;
     if (p && *p >= '0' && *p <= '9') {
@@ -845,10 +846,15 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
         else if (!strcasecmp(token, "debris"))     mask |= WC3_TARGET_FLAG_DEBRIS;
         else if (!strcasecmp(token, "decoration")) mask |= WC3_TARGET_FLAG_DECORATION;
         else if (!strcasecmp(token, "bridge"))     mask |= WC3_TARGET_FLAG_BRIDGE;
+        authored |= G_GetTargetType(token) != TARG_NONE;
         while (*p && *p != ',') p++;
         if (*p == ',') p++;
     }
-    return mask;
+    /* A list that authors targets ("enemies", "enemies,vulnerable") but names no type admits every unit type, as the
+     * spell target rule does (Warsmash canBeTargetedBy). Legion TD's King and creeps author exactly that; reading it
+     * as "attacks nothing" left leaked creeps standing at the King. An empty list ("_") or "none" attacks nothing. */
+    return authored && !mask ? WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE |
+                               WC3_TARGET_FLAG_WARD : mask;
 }
 
 static void NormalizeWeaponTargetMasks(UnitWeapons_t *rows, uint32_t count) {
