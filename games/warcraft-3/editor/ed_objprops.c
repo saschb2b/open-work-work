@@ -4,7 +4,7 @@
  * on a copy of its record (W3_CopyRecord). The pages are World Editor's: General for every object; Inventory for a
  * hero or a unit whose abilList holds AInv; Items Dropped for units, buildings and heroes, and in The Frozen Throne's
  * war3map.doo for destructables. Each control writes the copy, each number field when OK reads it; OK replaces the
- * record with the copy as one edit (CMD_OBJECT) unless the two write the same bytes, Cancel drops the copy. The
+ * record with the copy as one edit (CMD_MODIFY) unless the two write the same bytes, Cancel drops the copy. The
  * viewport draws the record as it then is (ed_models.c), and a doodad's edit rebuilds the pathing and shadows under it
  * as it was and as it is (ed_path.c).
  * TODO: which areas and pages World Editor 1.29.2 shows for each kind of object is its code's, as are its Random Unit,
@@ -303,7 +303,7 @@ static void Ed_ObjAcquire(float x, float y) {
 /* Way Gate Active and its destination: a region of war3map.w3r, by its creation number; inactive is W3_NO_INDEX.
  * Without regions the menu shows No regions defined and the gate cannot be made active. */
 static void Ed_ObjWaygate(float x, float y) {
-    w3rFile_t const *w3r = ed.doc.w3r;
+    w3rFile_t const *w3r = ed.doc.place[LAYER_REGIONS];
     uint32_t const n = w3r ? MIN(ARRAY_COUNT(w3r->regions), ED_MAX_CHOICES) : 0;
     cstring_t names[ED_MAX_CHOICES];
     uint32_t *gate = &ed_op.rec.unit.waygate, chosen = 0;

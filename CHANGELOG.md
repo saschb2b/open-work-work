@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor draws and edits regions and cameras.** Layer > Regions (R) and Cameras (C) open World Editor's
+  Region and Camera palettes: drag out a region, move it, pull its sides, give it a name, colour, weather and ambient
+  sound; make a camera from the view, drag it, or set its values with a live preview. Each change is one Ctrl+Z, and
+  new ones are named and coloured as World Editor 1.29.2 makes them.
 - **"All players" holds the players in the game.** Footmen Frenzy no longer gives barracks to empty slots and the
   neutral players, and Footmen Frenzy 9.0 keeps its hero taverns. Maps that loop over all players now reach the
   players who joined, and also those who have since left, as in Warcraft III.
