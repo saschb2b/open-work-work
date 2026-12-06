@@ -1,0 +1,23 @@
+// Test fixture for the map editor (docs/editor/object-editor.md): the Object Editor's field types as Reign of
+// Chaos's War3.mpq holds them, fewer values than retail and in another order; divine is marked version 1.
+[defenseType]
+00=small,WESTRING_UE_DEFENSETYPE_SMALL
+01=medium,WESTRING_UE_DEFENSETYPE_MEDIUM
+02=large,WESTRING_UE_DEFENSETYPE_LARGE
+03=fort,WESTRING_UE_DEFENSETYPE_FORT
+04=hero,WESTRING_UE_DEFENSETYPE_HERO
+05=divine,WESTRING_UE_DEFENSETYPE_DIVINE,1
+NumValues=6
+
+[pathingListPrevent]
+Sort=1
+00=unbuildable,WESTRING_UE_PATHINGTYPE_PREVENT_UNBUILDABLE
+01=unwalkable,WESTRING_UE_PATHINGTYPE_PREVENT_UNWALKABLE
+02=blighted,WESTRING_UE_PATHINGTYPE_PREVENT_BLIGHTED
+NumValues=3
+
+[itemClass]
+00=Permanent,WESTRING_ITEMCLASS_PERMANENT
+01=Charged,WESTRING_ITEMCLASS_CHARGED
+02=Miscellaneous,WESTRING_ITEMCLASS_MISCELLANEOUS
+NumValues=3

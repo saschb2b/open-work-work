@@ -93,6 +93,7 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
     T_ASSERT(!jass_rterror_pending(level.vm));
     FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t const *gc = &game.clients[k];
+        if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_EQ(gc->ps.client_ui_state, CLIENT_UI_CINEMATIC);
         T_EQ(gc->ps.uiflags, ~(1u << LAYER_CINEMATIC));
         T_ASSERT(gc->no_control);
@@ -103,11 +104,14 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
         T_FEQ(gc->camera.pan.rate.y, (987.0f + 765.0f) / 4.0f, 0.01f);
         T_FEQ(gc->camera.state.target_distance, 2345.0f, 0.001f);
     }
+    /* Nothing presents to a player the map does not have: no lane runs for engine players 12-23 of a classic map. */
+    T_ASSERT(!G_PlayerInMap(12) && !game.clients[12].camera.pan.active && !game.clients[23].camera.pan.active);
 
     /* The periodic timer's first step pans on, starts a half-second rotation and shakes the camera source. */
     run_frames_until(4100);
     FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t const *gc = &game.clients[k];
+        if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_ASSERT(gc->camera.pan.active);
         T_FEQ(gc->camera.pan.destination.x, -321.0f, 0.001f); T_FEQ(gc->camera.pan.destination.y, 654.0f, 0.001f);
         T_EQ(gc->camera.end_time - gc->camera.start_time, 500u);
@@ -121,6 +125,7 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
     T_ASSERT(!jass_rterror_pending(level.vm));
     FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t const *gc = &game.clients[k];
+        if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_EQ(gc->ps.client_ui_state, CLIENT_UI_GAME);
         T_EQ(gc->ps.uiflags, 1u << LAYER_CINEMATIC);
         T_ASSERT(!gc->no_control);
@@ -186,7 +191,8 @@ TEST(wc3_shared_presentation, queries_answer_each_player_its_own_value) {
     T_STREQ(presentation_messages(0), "near 0");
     T_STREQ(presentation_messages(2), "near 20|board");
     T_STREQ(presentation_messages(3), "far 30");
-    T_STREQ(presentation_messages(15), "far 150");
+    T_STREQ(presentation_messages(PLAYER_NEUTRAL_PASSIVE), "far 270");
+    T_STREQ(presentation_messages(15), "");
     T_NULL(currentplayer);
 }
 

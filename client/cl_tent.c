@@ -5,9 +5,6 @@
 #define MAX_ENTITY_INDICATORS 32     /* entries; repeated calls for one entity reuse its slot */
 #define ENTITY_INDICATOR_LOOKUP_SIZE 64 /* power-of-two, at most half filled */
 #define FLOATING_TEXT_CAPACITY 128 /* bytes including terminator; JASS texttags can contain full labels */
-#define ENTITY_INDICATOR_LIFETIME 1000 /* ms — retail AddIndicator flashes twice */
-#define ENTITY_INDICATOR_PERIOD 500    /* ms per flash cycle */
-#define ENTITY_INDICATOR_ON_TIME 250   /* ms visible at the start of each cycle */
 
 typedef struct  {
     vec3_t origin;
@@ -628,15 +625,16 @@ TEST(client_tent, indicator_lookup_preserves_flash_events_and_hash_collisions) {
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.a, 0);
 
-    cl.time = 1249;
+    /* 1.29.2 phases: on 0-300 ms, off 300-600, on 600-900, off 900-1100. */
+    cl.time = 1299;
     ent = (renderEntity_t){ .number = 129 };
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.a, 255);
-    cl.time = 1250;
+    cl.time = 1300;
     ent = (renderEntity_t){ .number = 129 };
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.a, 0);
-    cl.time = 1500;
+    cl.time = 1600;
     ent = (renderEntity_t){ .number = 129 };
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.r, 4);
@@ -652,7 +650,12 @@ TEST(client_tent, indicator_lookup_preserves_flash_events_and_hash_collisions) {
     ent = (renderEntity_t){ .number = 65 };
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.r, 1);
-    cl.time = 2000;
+    cl.time = 2099; /* second flash is over, the slot lives to 1100 ms */
+    ent = (renderEntity_t){ .number = 65 };
+    CL_ApplyIndicator(&ent);
+    T_EQ(ent.indicator.a, 0);
+    T_ASSERT(tents.indicators[0].active);
+    cl.time = 2100;
     ent = (renderEntity_t){ .number = 65 };
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.a, 0);
@@ -725,7 +728,7 @@ TEST(client_tent, indicator_lookup_expires_across_time_wrap_and_clears_on_reset)
     cl.time = 100;
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.r, 8);
-    cl.time = 900; /* 1,001 ms after start, modulo uint32_t */
+    cl.time = 1000; /* 1,101 ms after start, modulo uint32_t: just past the 1.1 s lifetime */
     ent.indicator = (color32_t){ 0 };
     CL_ApplyIndicator(&ent);
     T_EQ(ent.indicator.a, 0);

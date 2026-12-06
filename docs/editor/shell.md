@@ -27,12 +27,12 @@ player's archives, so a German install shows a German editor; the shell is drawn
   archives: `War3Local.mpq` in Reign of Chaos, `War3xLocal.mpq` in The Frozen Throne, whose file replaces the others
   whole. A value naming another key (`WESTRING_TOOLBAR_UNDO=WESTRING_MENU_UNDO`) is that key's, up to four deep; quotes
   around a value go (`"Ctrl+"`), and so do the `&` of menu mnemonics (`&&` is one `&`). A key the file lacks is logged
-  and shows as the key itself. The strings the shell uses: `APPNAME`; `MENU_FILE`, `EDIT`, `VIEW`, `OPEN`, `SAVE`,
-  `SAVEAS`, `TESTMAP`, `EXIT`, `UNDO`, `REDO`, `CLEAR`, `DOODADS`, `UNITS`, `PATHING`, `REGIONS`; `UNDO_TRANSLATE_` and
-  `UNDO_DELETE_` `DOODAD`/`UNIT` (the Edit menu names the edit Undo takes back: "Rückgängig: Doodads löschen");
-  `TOOLBAR_OPEN`, `SAVE`, `UNDO`, `REDO`, `TESTMAP`; `OK`, `CANCEL`, `YES`, `NO`, `FILTER`, `SAVECHANGES`, `DOODADS`,
-  `UNITS`; `HOTKEY_MOD_CONTROL` and `HOTKEY_DELETE` for the keys beside menu items ("STRG+Z"); `ERROR_CANTOPEN`,
-  `CANTLOAD`, `CANTSAVE`, `CANTEXECUTE`, `SYSTEMERROR`.
+  and shows as the key itself. The strings the shell uses: `APPNAME`; `MENU_FILE`, `EDIT`, `VIEW`, `NEW`, `OPEN`,
+  `SAVE`, `SAVEAS`, `TESTMAP`, `EXIT`, `UNDO`, `REDO`, `CLEAR`, `DOODADS`, `UNITS`, `PATHING`, `REGIONS`;
+  `UNDO_TRANSLATE_` and `UNDO_DELETE_` `DOODAD`/`UNIT` (the Edit menu names the edit Undo takes back: "Rückgängig:
+  Doodads löschen"); `TOOLBAR_NEW`, `OPEN`, `SAVE`, `UNDO`, `REDO`, `TESTMAP`; `OK`, `CANCEL`, `YES`, `NO`, `FILTER`,
+  `SAVECHANGES`, `DOODADS`, `UNITS`; `HOTKEY_MOD_CONTROL` and `HOTKEY_DELETE` for the keys beside menu items ("STRG+Z");
+  `ERROR_CANTOPEN`, `CANTLOAD`, `CANTSAVE`, `CANTEXECUTE`, `SYSTEMERROR`.
 - **World Editor's layout.** `ed_layout_schema` reads `UI\WorldEditLayout.txt` (`War3.mpq`, `War3x.mpq`; pixels) with
   `Stb_IniDecode`, so libeditor links libsheet. The shell uses three sections, not their `...Mac` twins:
   `[StringDialog]` (`Dlg_Size` is the client area; `Msg_Pos`, `Msg_Size`, `Edit_Pos`, `Edit_Size`, and `MsgIncrement`,
@@ -47,9 +47,11 @@ player's archives, so a German install shows a German editor; the shell is drawn
   list's height is the shell's own. The save-changes question is World Editor's message box: titled `WESTRING_APPNAME`,
   "`WESTRING_SAVECHANGES` <map>?" at `Msg_Pos`, at least `Dlg_Size` wide, and Yes, No, Cancel, Yes as far left of No
   as OK is of Cancel.
-- **The toolbar** is World Editor's, as far as the shell has the actions: Open, Save | Undo, Redo | Test Map, with
-  `ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp`, `-SaveMap`, `-Undo`, `-Redo` and `Editor-TestMap.blp`
-  (all in `War3.mpq`), loaded with `re.LoadTexture` and drawn with Nuklear through `re.GetTextureGLName`, which
+- **The toolbar** is World Editor's, as far as the shell has the actions: New, Open, Save | Undo, Redo | Test Map, its
+  icons the files `UI\WorldEditData.txt`'s `[WorldEditArt]` names (`ToolBarIcon_New`, `_Open`, `_Save`, `_Undo`,
+  `_Redo`, `_TestMap`: `ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap.blp`, `-OpenMap`, `-SaveMap`, `-Undo`,
+  `-Redo` and `Editor-TestMap.blp` in 1.29.2, all in `War3.mpq`; a key the file lacks is logged and the button has no
+  icon), loaded with `re.LoadTexture` and drawn with Nuklear through `re.GetTextureGLName`, which
   `refExport_t` gained for this, last so the members before it keep their offsets. A button shows its `WESTRING_TOOLBAR_`
   string while the pointer rests on it. A button is flat until the pointer is on it; while its action cannot run it is
   its icon alone, faded (`ED_TOOL_FADE`), as Windows greys a toolbar button. Menu items that cannot run, and the menu
@@ -91,7 +93,8 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **Test-play** (File > Test Map, Ctrl+F9) writes the document as it is to `Maps\Test\<name>` in the user's folder and
   starts `openwarcraft3 -data <data> -tft|-roc +map Maps\Test\<name>` as a process of its own: a `.w3x` always with
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
-- **Keys.** Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape deselects.
+- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape deselects. **TODO:** World
+  Editor's accelerator table is in its code, not its data; Ctrl+N is not compared.
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
   with desktop GL calls GLES lacks. A development build has the module, so its launcher shows Editor; releases leave it
   out until version 1 (decision 4; `dist-scripts/*/package.sh`, and the Flatpak lists its modules by name).

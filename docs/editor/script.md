@@ -6,6 +6,8 @@ The Module menu (`WESTRING_MENU_MODULE`, after Advanced) shows the map's `war3ma
 Trigger Editor's window: Trigger Editor (`WESTRING_MENU_MODULE_SCRIPTS`, F4) opens it between the toolbar and the
 status bar, titled `WESTRING_MODULE_SCRIPTS`, with the label `WESTRING_CUSTOMSCRIPT_TEXT` over the text and the line
 numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box shut it, and closing the map does too.
+A map without a script, as [New Map](new-map.md) makes it, gets an empty `war3map.j` when the window opens; the map
+stays unchanged until something is typed or pasted in.
 While the caret is in the text, plain keys (Delete, the layers' letters, F4) are the text's; Ctrl shortcuts stay the
 editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
 

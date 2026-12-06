@@ -203,8 +203,9 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
 /* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
 /* Browser version 33: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 173). */
-/* Browser version 34: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 174). */
-static uint32_t const save_version = 34;
+/* Browser version 34: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 174). */
+/* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
+static uint32_t const save_version = 35;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -249,8 +250,10 @@ static uint32_t const save_version = 34;
  * alias, which restore that alias's life and mana. */
 /* Version 173 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
  * on a thinker edict. */
-/* Version 174 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
-static uint32_t const save_version = 174;
+/* Version 174 widens every per-player table to MAX_PLAYERS 28: 1.29's 24 players, then the neutrals at 24-27 (they
+ * were 12-15), and one game client per player number. */
+/* Version 175 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
+static uint32_t const save_version = 175;
 
 #endif
 

@@ -286,6 +286,31 @@ TEST(wc3_custom_maps, stored_local_player_values_differ_per_player) {
     T_NULL(currentplayer);
 }
 
+/* GetLocalPlayer() has a lane only for the map's own players. A classic map's engine players 12-23 have no machine, so
+ * no per-player code runs for them: its script never sees ids 16-23, nor a second 12-15 beside its neutrals (engine
+ * 24-27, whose ids it reads as 12-15). On a 1.29 map all 28 lanes run. */
+TEST(wc3_custom_maps, local_player_lanes_are_the_maps_players) {
+    static mapInfo_t wide = { .fileFormat = 33 };
+    cstring_t const script =
+        "function main takes nothing returns nothing\n"
+        "    call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"id \" + I2S(GetPlayerId(GetLocalPlayer())))\n"
+        "endfunction\n";
+    T_ASSERT(run_test_jass(script));
+    T_STREQ(player_messages(11), "id 11");
+    T_STREQ(player_messages(12), "");
+    T_STREQ(player_messages(23), "");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_AGGRESSIVE), "id 12");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_PASSIVE), "id 15");
+    T_NULL(currentplayer);
+
+    FOR_LOOP(i, MAX_PLAYERS) game.clients[i].message_log.count = 0;
+    level.mapinfo = &wide;
+    T_ASSERT(run_test_jass(script));
+    T_STREQ(player_messages(12), "id 12");
+    T_STREQ(player_messages(23), "id 23");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_AGGRESSIVE), "id 24");
+}
+
 /* DotA 6.61c picks a colour with `elseif GetLocalPlayer()==NF0 or GetLocalPlayer()==NG0`, Legion TD and Island Defense
  * end their local-player ifs with an else. The players a condition rejects must take the next branch, in the
  * coroutine's statements and in a function called from an expression alike. */
@@ -443,8 +468,8 @@ static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
     return true;
 }
 
-/* Snapshot version 12 stores per-player values and 13 the return-bug handle table; a version 11 snapshot has neither
- * and a version 12 snapshot no table, so both are rejected. */
+/* Snapshot version 12 stores per-player values, 13 the return-bug handle table and 14 28 lanes per per-player value; a
+ * version 11 snapshot has none of them, 12 no table and 13 only 16 lanes, so all three are rejected. */
 TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     static memorySnapshot_t m;
     uint32_t version;
@@ -458,9 +483,9 @@ TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     m.size = m.offset = 0;
     T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
     memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 13);
+    T_EQ(version, 14);
     T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    for (version = 11; version <= 12; version++) {
+    for (version = 11; version <= 13; version++) {
         memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
         m.offset = 0;
         T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
