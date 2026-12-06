@@ -12,6 +12,7 @@
  * shows its key.
  */
 #include "ed_doodad.h"
+#include "ed_gamecam.h"
 #include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_region.h"
@@ -132,6 +133,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_CUSTOMSCRIPT] = "WESTRING_CUSTOMSCRIPT",
     [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
     [S_WARNING_OVERWRITEFILE] = "WESTRING_WARNING_OVERWRITEFILE",
+    [S_MENU_SELECTALL] = "WESTRING_MENU_SELECTALL",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -571,6 +573,7 @@ static void Ed_LoadStrings(void) {
     if (text && !ok) fprintf(stderr, "editor: World Editor's strings do not parse\n");
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ini, ed_string_keys[s], ed.text[s]);
     Ed_LoadObjects(ini); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
+    Ed_LoadGameCam(ini);
     Ed_LoadData(ini);
     Ed_LoadTiles(ini);
     Ed_LoadCliffs(ini);
