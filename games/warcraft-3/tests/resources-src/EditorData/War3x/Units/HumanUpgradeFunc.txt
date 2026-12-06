@@ -1,5 +1,14 @@
-// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade icons (The Frozen Throne), one a level.
+// Test fixture for the map editor (docs/editor/upgrades.md, and the Scenario dialog's docs/editor/scenario.md):
+// upgrades' icons, button places and requirements (The Frozen Throne). RXhw's second and third level each need a unit
+// of their own (Requires1, Requires2).
 [RXhw]
 Art=ReplaceableTextures\CommandButtons\BTNTestRXhw1-X.blp,ReplaceableTextures\CommandButtons\BTNTestRXhw2-X.blp,ReplaceableTextures\CommandButtons\BTNTestRXhw3-X.blp
+Buttonpos=2,2
+Requires1=hXbl
+Requires2=hXbl,hXca
+[Rhme]
+Art=ReplaceableTextures\CommandButtons\BTNTestRhme-X.blp
+Buttonpos=0,0
 [RXtf]
 Art=ReplaceableTextures\CommandButtons\BTNTestRXtf1-X.blp,ReplaceableTextures\CommandButtons\BTNTestRXtf2-X.blp
+Buttonpos=3,1

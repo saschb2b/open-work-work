@@ -9,7 +9,7 @@
  * its *MetaData.slk (the field's modification id, the table and column a standard object's value comes from, its
  * category, display name, sort key, type and limits), the choices of each field type from UI\UnitEditorData.txt, a
  * standard object's value from the tables and profile files the metadata names, and the edits World Editor makes to
- * a map's object data (war3map.w3u, w3t, w3b, w3d): a field changed or reset, a custom object made with World
+ * a map's object data (war3map.w3u, w3t, w3b, w3d, w3q): a field changed or reset, a custom object made with World
  * Editor's new id, copied or deleted. Data only, shared by the editor's Object Editor (games/warcraft-3/editor/
  * ed_object.c) and maptool -objects. */
 
@@ -20,24 +20,32 @@
 #define W3O_MAX_VALUE 1024 // bytes of one value as text: the longest 1.29.2 profile tooltip is about 600
 
 /* The kinds of object the Object Editor edits, in its tabs' order as far as the editor has them. TODO: World Editor
- * 1.29.2's tabs go on with Abilities, Buffs/Effects and Upgrades (war3map.w3a, w3h, w3q, with levels). */
-typedef enum { W3O_UNITS, W3O_ITEMS, W3O_DESTS, W3O_DOODADS, W3O_KINDS } w3ObjKind_t;
+ * 1.29.2 has Abilities and Buffs/Effects (war3map.w3a, w3h) between Doodads and Upgrades. */
+typedef enum { W3O_UNITS, W3O_ITEMS, W3O_DESTS, W3O_DOODADS, W3O_UPGRADES, W3O_KINDS } w3ObjKind_t;
 
 /* Which objects a field applies to: the metadata's useUnit, useBuilding, useHero and useItem. */
 enum { W3O_USE_UNIT = 1, W3O_USE_BUILDING = 2, W3O_USE_HERO = 4, W3O_USE_ITEM = 8 };
 
 /* A kind: its map file, its metadata, the letter its custom objects' ids begin with (0: the base id's own, as units'
- * h000 from hfoo), and the use* columns that pick its fields from the metadata (0: none, every row is the kind's). */
+ * h000 from hfoo), the use* columns that pick its fields from the metadata (0: none, every row is the kind's), and
+ * what only some kinds have: levels, a table that lists the standard objects, effects. */
 typedef struct {
     cstring_t file;     /* war3map.w3u ... */
     w3FileKind_t codec;
     cstring_t meta;     /* Units\UnitMetaData.slk ... */
     char letter;
     uint32_t use;       /* W3O_USE_*: units and items share UnitMetaData.slk */
+    cstring_t const *profiles; /* the files of the metadata's "Profile" table; NULL ends the list */
+    bool ext;           /* a new file's modifications carry level and data-pointer words (W3L_EXT) */
+    uint32_t levels;    /* the field that holds how many levels an object has (an upgrade's glvl): a field with repeat
+                         * then has one value per level, numbered from 1. 0: a field with repeat has that many numbered
+                         * columns (a doodad's variations) */
+    cstring_t list;     /* the table whose rows are the kind's standard objects, for a kind no palette lists */
+    cstring_t effects;  /* Units\UpgradeEffectMetaData.slk: what an effect's values are (w3ObjEffect_t) */
 } w3ObjKindInfo_t;
 
 extern w3ObjKindInfo_t const w3_obj_kinds[W3O_KINDS];
-/* The profile files of units and items, Func and Strings, every race's and the campaign's: the "Profile" table. The
+/* The profile files of units and items, Func and Strings, every race's and the campaign's: their "Profile" table. The
  * Unit palette reads its names and icons from them too (ed_unit.c). NULL ends the list. */
 extern cstring_t const w3_profile_files[];
 
@@ -50,7 +58,13 @@ typedef struct {
     char *type;              /* int, bool, real, unreal, string, or a UI\UnitEditorData.txt section */
     char *minv, *maxv;       /* limits; empty: none; TTName, TTDesc, TTUber: World Editor's own lengths */
     int32_t index;           /* -1 or 0: the whole cell; else the element of a list the field and its siblings split */
-    uint32_t repeat;         /* DoodadMetaData: the field has numbered columns vertR01 ... and as many levels */
+    uint32_t repeat;         /* DoodadMetaData: the field has numbered columns vertR01 ... and as many levels;
+                              * UpgradeMetaData: not 0 when the field has a value per level (w3ObjKindInfo_t.levels) */
+    uint32_t append;         /* appendIndex 1: a level past the first has a profile key of its own, the field's name
+                              * and the level less one (Requires, Requires1 ...); else one key's comma list */
+    char *effect;            /* effectType: EffectID for the field that names an upgrade's effect, Base, Mod or Code
+                              * for a value of it */
+    uint32_t slot;           /* effectIndex: which of the object's effects (1 to 4) the field belongs to */
     uint32_t version;        /* 1: The Frozen Throne's */
     uint32_t stringExt;      /* 1: World Editor keeps the text in war3map.wts behind a TRIGSTR_ reference */
     bool hero, unit, building, item, empty; /* the use* columns; canBeEmpty */
@@ -84,6 +98,14 @@ typedef struct {
     ARRAY(w3ObjEnum_t, types);
 } w3ObjEnums_t;
 
+/* A row of Units\UpgradeEffectMetaData.slk: what the Base, Mod or Code value (data) of an upgrade effect is: its
+ * name, a WESTRING key that fills the "%s" of the value field's displayName, and its type and limits. */
+typedef struct {
+    uint32_t id, effect;     /* ID; effectID, a choice of the upgradeEffect type (ratd ...) */
+    char *data;              /* dataType: Base, Mod or Code, a value field's effectType */
+    char *display, *type, *minv, *maxv;
+} w3ObjEffect_t;
+
 /* A base table's row: the object's id, then one value per cell the kind's fields read (NULL: the table has none). */
 typedef struct {
     uint32_t id;
@@ -97,6 +119,7 @@ typedef struct {
     slkField_t *schema;      /* the id, then one cell per field, per repeat; NULL for the profile */
     char *names;             /* the repeated fields' numbered column names the schema points to */
     uint32_t cells;
+    int32_t version;         /* the cell of the list table's version column (1: The Frozen Throne's object); else -1 */
     void *rows;
     uint32_t count;
     size_t stride;
@@ -113,6 +136,7 @@ typedef struct {
     uint32_t num_tables;
     stbIniCache_t profile;   /* the profile files as one INI text, a unit's Func and Strings sections both searched */
     char *ptext;
+    ARRAY(w3ObjEffect_t, effects);
 } w3ObjData_t;
 
 /* A field's value as a map or the tables hold it: its type and the value, a string pointing into its owner. */
@@ -137,11 +161,24 @@ void W3_FreeObjData(w3ObjData_t *d);
 w3ObjField_t const *W3_ObjField(w3ObjData_t const *d, uint32_t id);
 /* Whether a field shows for an object of a W3O_USE_* class (0: a kind without use* columns, every field). */
 bool W3_ObjFieldFor(w3ObjField_t const *f, uint32_t use);
-/* A standard object's value of a field at level (a repeated field's 1 to repeat, else 0) copied to out, its quotes
- * taken off; false, out empty, when the tables have no such object or cell. */
+/* How many numbered columns a field has in its table: a doodad's repeat, 1 for a field of a kind with levels. */
+uint32_t W3_ObjColumns(w3ObjData_t const *d, w3ObjField_t const *f);
+/* Whether a field has a value per level of its object: a field with repeat of a kind with levels. */
+bool W3_ObjLeveled(w3ObjData_t const *d, w3ObjField_t const *f);
+/* A standard object's value of a field at level (a repeated field's 1 on, else 0) copied to out, its quotes taken
+ * off: a numbered column, or for a kind with levels the level's element of the profile's comma list (the last when it
+ * has fewer; a comma inside quotes is the element's own) or the level's own key (append). False, out empty, when
+ * the tables have no such object or cell. */
 bool W3_ObjBase(w3ObjData_t const *d, uint32_t id, w3ObjField_t const *f, uint32_t level, char *out, size_t size);
 /* Whether the tables list a standard object. */
 bool W3_ObjStandard(w3ObjData_t const *d, uint32_t id);
+/* The ith standard object of a kind with a list table, tft set when its row's version is 1; 0 past the last. */
+uint32_t W3_ObjListed(w3ObjData_t const *d, uint32_t i, bool *tft);
+/* The field that names the effect a value field (Base, Mod, Code) belongs to; NULL for any other field. */
+w3ObjField_t const *W3_ObjEffectField(w3ObjData_t const *d, w3ObjField_t const *f);
+/* What a value field holds for an object whose effect of the field's slot is effect; NULL when the effect has no such
+ * value (World Editor then has no name for the field). */
+w3ObjEffect_t const *W3_ObjEffect(w3ObjData_t const *d, w3ObjField_t const *f, uint32_t effect);
 /* A text as a field of the given storage holds it; false when it is no number for a number field. */
 bool W3_ObjParse(objType_t store, cstring_t text, w3ObjValue_t *out);
 /* A value as text: an integer, a real with World Editor's digits, a string as it is. */
@@ -173,7 +210,7 @@ uint32_t W3_ObjNewId(objFile_t const *f, w3ObjData_t const *d, uint32_t base);
 bool W3_ObjAdd(objFile_t *f, uint32_t base, uint32_t id, objRecord_t const *copy);
 /* A custom object removed, or a standard object's modifications; false when the file has no such record. */
 bool W3_ObjRemove(objFile_t *f, uint32_t id);
-/* A new object file as World Editor 1.29.2 writes one: version 2, w3d with level and data-pointer words. */
+/* A new object file as World Editor 1.29.2 writes one: version 2, w3d and w3q with level and data-pointer words. */
 objFile_t *W3_ObjNewFile(w3ObjKind_t kind);
 
 #endif

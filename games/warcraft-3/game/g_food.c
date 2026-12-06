@@ -110,7 +110,7 @@ void G_SetUnitFoodUsed(edict_t *unit, int32_t amount) {
     if (!unit) return;
     if (!ledger && amount <= 0) return;
     ledger = G_AddFood(unit);
-    value = MAX(0, amount);
+    value = ledger->nofood ? 0 : MAX(0, amount);
     delta = value - ledger->used;
     ledger->used = value;
     client = G_FoodClient(unit->s.player);
@@ -130,6 +130,16 @@ void G_SetUnitFoodMade(edict_t *unit, int32_t amount) {
     ledger->made = value;
     client = G_FoodClient(unit->s.player);
     G_AdjustFoodStat(client, PLAYERSTATE_RESOURCE_FOOD_CAP, delta);
+}
+
+/* SetUnitUseFood ("Enable/Disable Supply Usage"): off holds the unit's food used at zero through revival, owner
+ * changes and upgrades; on charges the authored fused again, or at the unit's next activation if it is dead. */
+void G_SetUnitUseFood(edict_t *unit, bool use) {
+    if (!unit || !unit->data.UnitBalance) return;
+    G_AddFood(unit)->nofood = !use;
+    if (!use) G_SetUnitFoodUsed(unit, 0);
+    else if (!(unit->svflags & SVF_DEADMONSTER) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING))
+        G_SetUnitFoodUsed(unit, unit->data.UnitBalance->foodUsed);
 }
 
 void G_ActivateUnitFood(edict_t *unit) {

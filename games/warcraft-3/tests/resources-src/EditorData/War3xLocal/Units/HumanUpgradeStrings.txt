@@ -1,5 +1,14 @@
-// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade names (The Frozen Throne), one a level.
+// Test fixture for the map editor (docs/editor/upgrades.md, and the Scenario dialog's docs/editor/scenario.md):
+// upgrades' texts, a value for each level (The Frozen Throne). RXhw's Ubertip is quoted, its first level's with a comma
+// of its own; its Tip has fewer values than levels.
 [RXhw]
 Name=Eisenschwerter-X,Stahlschwerter-X,Mithrilschwerter-X
+Tip=Zu Eisen-X,Zu Stahl-X
+Ubertip="Mehr Schaden, ein wenig-X","Noch mehr Schaden-X","Am meisten Schaden-X"
+Hotkey=E,S,M
+EditorSuffix=WESTRING_EDITORSUFFIX_HXBL
+[Rhme]
+Name=Schmiedekunst-X
 [RXtf]
 Name=Fackeln-X,Bessere Fackeln-X
+Tip=Fackeln erforschen-X,Bessere Fackeln erforschen-X

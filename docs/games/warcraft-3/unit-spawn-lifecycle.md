@@ -41,10 +41,10 @@ Do not classify scenery from speed or weapons: an earlier heuristic (no movement
 type + zero speed + no enabled attack, `CreateUnit` only) left towers nudged,
 farms not, and `SetUnitPosition` inconsistent with `CreateUnit`.
 
-The creation search also respects live-unit occupancy, matching Warsmash's
-`setPointAndCheckUnstuck`. Its collision queries use the server's linked-entity
-spatial index so dense scripted spawns do not scan every edict at each of the
-search's 300 possible candidates.
+The creation search (1.29.2's ring search, see
+JASS repositioning in [pathfinding](pathfinding.md)) also respects live-unit
+occupancy. Its collision queries use the server's linked-entity spatial index so dense scripted spawns do not
+scan every edict at each of the search's up to 3968 candidate cells.
 
 Construction, training, and summons use `SP_SpawnAtLocation()` directly because
 their owning systems may consume the birth presentation or replace it with a

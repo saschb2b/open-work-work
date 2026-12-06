@@ -167,6 +167,7 @@ BZ_ABILITY_PROC(CAbilitySellItem);
 BZ_ABILITY_PROC(CAbilitySellUnit);
 BZ_ABILITY_PROC(CAbilityUnstableConcoction);
 BZ_ABILITY_PROC(CAbilityMirrorImage);
+BZ_ABILITY_PROC(CAbilityItemIllusion);
 BZ_ABILITY_PROC(CAbilityBlizzard);
 BZ_ABILITY_PROC(CAbilityStarfall);
 BZ_ABILITY_PROC(CAbilityCarrionSwarm);

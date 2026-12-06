@@ -350,7 +350,7 @@ static ability_t abilitylist[] = {
     { "AIra", CAbilityItemRestoreAoe, AB_ITEM | AB_POWERUP }, /* Item Area Heal/Mana Regain */
     { "AIta", CAbilityItemDetectAoe, AB_SPELL, SPELL_TARGET_POINT },  /* Crystal Ball */
     { "AIrm", CAbilityItemRegenMana, 0 },  /* Item Mana Regeneration / Sobi Mask */
-    // TODO: AIil a_item_illusion  /* Item Illusions */
+    { "AIil", CAbilityItemIllusion, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Illusions / Wand of Illusion */
     { "AIdi", CAbilityItemDispelAoe, AB_ITEM | AB_POWERUP },  /* Item Area Dispel / Rune of Dispel Magic */
     { "AIfb", CAbilityAttackBonus, 0 },  /* Item Attack Fire Bonus (orb) */
     { "AIlb", CAbilityAttackBonus, 0 },  /* Item Attack Lightning Bonus (orb) */

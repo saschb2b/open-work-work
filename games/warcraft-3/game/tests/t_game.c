@@ -5076,7 +5076,8 @@ TEST(wc3_perf, acquisition_ranges_1900) {
 }
 
 /* Scripted CreateUnit near a crowded point must retain collision semantics
- * without walking the entire edict array for every spiral candidate. */
+ * without walking the entire edict array for every ring candidate. The peasants fill x 0..1568, y 0..1184 every
+ * 32 units, so the first clear cell is the 18th ring's first, (31,30): x -16 and y -48, below the crowd. */
 TEST(wc3_perf, crowded_unstuck_search) {
     vec2_t const point = {512.0f, 512.0f};
     vec2_t out;
@@ -5092,8 +5093,8 @@ TEST(wc3_perf, crowded_unstuck_search) {
     mover->s.model = 1; mover->collision = 16.0f; gi.LinkEntity(mover);
     T_BENCH("G_FindUnitUnstuckPosition (1900 linked units, crowded point)", 20,
             G_FindUnitUnstuckPosition(mover, &point, &out));
-    T_FEQ(out.x, 0.0f, 0.001f);
-    T_FEQ(out.y, -64.0f, 0.001f);
+    T_FEQ(out.x, -16.0f, 0.001f);
+    T_FEQ(out.y, -48.0f, 0.001f);
 }
 
 TEST(wc3_save, legacy_campaign_menu_race_round_trip) {
