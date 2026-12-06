@@ -1,0 +1,46 @@
+/*
+ * ed_trigger.h - the Trigger Editor (ed_trigger.c, ed_trigger_ui.c, docs/editor/triggers.md): the map's triggers
+ * (war3map.wtg and war3map.wct, w3_triggers.h) as a tree of categories and triggers, each edit as one command.
+ * ed_script.h includes it; ed_script.c hands it the strings and the layout and opens it for Module > Trigger Editor
+ * when the map's triggers read, ed_doc.c an edit's Undo and Redo, ed_ui.c the window and its dialogs, ed_mapscript.c
+ * asks whether the triggers changed, for war3map.j.
+ */
+#ifndef ed_trigger_h
+#define ed_trigger_h
+
+#include <SDL2/SDL.h>
+#include "games/warcraft-3/common/w3_triggers.h"
+
+/* CMD_TRIGGERS: one edit as both files' bytes before ([0]) and after ([1]) and the row chosen then. name is the
+ * edit's undo name (an edTrigString_t). The command owns the bytes. */
+typedef struct edTrigCmd {
+    uint32_t name;
+    w3Bytes_t wtg[2], wct[2];
+    int32_t sel[2];
+} edTrigCmd_t;
+
+/* The undo name of an edit, as World Editor's Edit menu shows it. */
+cstring_t Ed_TrigCmdName(edTrigCmd_t const *cmd);
+void Ed_TrigStrings(stbIniCache_t const *ini);
+void Ed_TrigLayout(stbIniCache_t const *ini);
+void Ed_TrigReset(void);
+/* The window for the open map; false, with the reason logged, when its triggers do not read (it has none, or a
+ * function the data does not list): Module > Trigger Editor then shows war3map.j as text (ed_script.c). */
+bool Ed_TrigOpen(void);
+void Ed_TrigClose(void);
+bool Ed_TrigShown(void);
+/* The triggers changed since the script was written from them: a save writes war3map.j again (ed_mapscript.c). */
+bool Ed_TrigStale(void);
+void Ed_TrigWritten(void);
+/* The run of typing under way ends: the next change is another edit (a save, as the script window's). */
+void Ed_TrigEndRun(void);
+void Ed_TrigApply(edTrigCmd_t const *cmd, bool forward);
+void Ed_TrigFree(edTrigCmd_t *cmd);
+/* ed_state's keys while the window is up. */
+void Ed_TrigState(char *out, size_t size);
+bool Ed_TrigTyping(void);
+void Ed_TrigFrame(void);
+void Ed_TrigDialog(void);
+bool Ed_TrigShortcut(SDL_Event const *e);
+
+#endif

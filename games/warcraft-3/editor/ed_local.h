@@ -169,8 +169,8 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
  * of typing in war3map.j (rec.script). From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
  * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET,
-    CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_TRIGGERS, CMD_TERRAIN,
+    CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
@@ -209,7 +209,8 @@ typedef struct {
     /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
      * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
-            struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; } rec;
+            struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script;
+            struct edTrigCmd *trig; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
     bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
 } edCmd_t;
@@ -257,7 +258,7 @@ typedef struct {
 typedef enum {
     DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_OVERWRITE, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_REGION,
     DLG_CAMERA, DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
-    DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
+    DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI, DLG_TRIGGER
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 

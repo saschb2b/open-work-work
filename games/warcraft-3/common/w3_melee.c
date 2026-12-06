@@ -168,11 +168,12 @@ uint32_t W3_NotMelee(w3MapDoc_t *doc, w3DefTriggers_t const *def) {
     w3iFile_t const *w = fi ? fi->data : NULL;
     unitsFile_t const *units = fu ? fu->data : NULL;
     w3MapFile_t const *j = W3Map_Find(doc, "war3map.j");
-    uint32_t why = 0;
+    uint32_t why = 0, size = 0;
+    uint8_t const *bytes = W3Map_Blob(wtg, &size); /* as the Trigger Editor's edits left them */
     if (!j) j = W3Map_Find(doc, "scripts\\war3map.j");
     /* Without war3map.wtg (a map New Map made, w3_newmap.c's TODO, or one whose triggers were taken out) the map's
      * triggers are the default ones until it has a script: TODO: M6 writes war3map.wtg and tells by it alone. */
-    if (wtg ? def && !W3_IsDefaultWtg(wtg->bytes, ARRAY_COUNT(wtg->bytes), def) : j && W3_MeleeHolds(j))
+    if (wtg ? def && !W3_IsDefaultWtg(bytes, size, def) : j && W3_MeleeHolds(j))
         why |= 1u << W3_NM_TRIGGERS;
     for (uint32_t i = 0; i < sizeof(w3_melee_files) / sizeof(*w3_melee_files); i++) {
         w3MapFile_t const *file = W3Map_Find(doc, w3_melee_files[i].name);

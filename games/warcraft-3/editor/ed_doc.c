@@ -49,6 +49,7 @@ static void Ed_Drop(edCmd_t *cmd, bool done) {
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
+    else if (cmd->kind == CMD_TRIGGERS) Ed_TrigFree(cmd->rec.trig);
     else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
@@ -174,6 +175,8 @@ static bool Ed_Rebase(cstring_t disk) {
 /* Write the document to a disk file: the archive as it was when no file changed, else a new one. */
 static bool Ed_Write(cstring_t disk) {
     char err[256] = "";
+    /* changed triggers write the script first (ed_mapscript.c), so the check reads what they make of it */
+    if (Ed_TrigStale()) Ed_MapScriptSave();
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
     ed.status[0] = '\0'; /* before the script is written: what that says stays on the status bar after the save */
     /* World Editor writes the script on every save: a changed map's generated parts follow its files, and a map
@@ -260,6 +263,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
         return true;
     }
     if (cmd->kind == CMD_SCRIPT) return Ed_ScriptApply(&cmd->rec.script, forward), true;
+    if (cmd->kind == CMD_TRIGGERS) return Ed_TrigApply(cmd->rec.trig, forward), true;
     bool const out = cmd->kind == CMD_DELETE ? forward : !forward;
     bool const kept = cmd->kind == CMD_MOVE || cmd->kind == CMD_MODIFY;
     size_t const size = ed_places[cmd->layer].size;

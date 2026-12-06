@@ -763,3 +763,9 @@ TextLabel_Size=70,17
 TextEdit_Pos=78,5
 TextEdit_Size=210,19
 CaseSensCheck_Pos=78,30
+
+// The Trigger Editor's Variables dialog (docs/editor/triggers.md): numbers no retail file has.
+[VariablesDialog]
+Dlg_Size=420,290
+Border=5
+BottomH=27

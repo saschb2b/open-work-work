@@ -8,6 +8,7 @@
 #define ed_script_h
 
 #include "common/stb_slk.h"
+#include "ed_nuklear.h"
 #include "ed_tileset.h"
 
 /* CMD_SCRIPT: one run of typing as the bytes it replaced in war3map.j, from at on, before (old) and after (now). The
@@ -40,5 +41,9 @@ void Ed_ScriptApply(edScriptCmd_t const *cmd, bool forward);
 void Ed_ScriptFree(edScriptCmd_t *cmd);
 void Ed_ScriptFrame(void);
 void Ed_ScriptDialog(void);
+/* A script as text with its line numbers, h pixels high across the row: this window's and the Trigger Editor's. */
+void Ed_ScriptBox(struct nk_text_edit *e, float h);
+
+#include "ed_trigger.h"
 
 #endif

@@ -14,6 +14,10 @@ function SetAmbientDaySound takes string inLabel returns nothing
 endfunction
 function SetAmbientNightSound takes string inLabel returns nothing
 endfunction
+function SetPlayerSlotAvailable takes player whichPlayer, mapcontrol control returns nothing
+endfunction
+function InitGenericPlayerSlots takes nothing returns nothing
+endfunction
 function ConditionalTriggerExecute takes trigger trig returns nothing
     if TriggerEvaluate(trig) then
         call TriggerExecute(trig)

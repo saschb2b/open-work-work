@@ -44,6 +44,9 @@ bool W3Map_Add(w3MapDoc_t *doc, w3MapFile_t const *in, char *err, size_t errsz);
 /* Write the map as a new archive at path: its prefix, every file encoded, and a fresh (listfile). */
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz);
 w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name);
+/* The bytes of a file held as bytes (war3map.j, .shd, .wtg, .wct) as they are now: the decoded blob's, which an
+ * edit changes, or the bytes read when the file is kept raw. NULL and 0 for no file. */
+uint8_t const *W3Map_Blob(w3MapFile_t const *file, uint32_t *size);
 /* A file the map does not hold yet, with its decoded struct (the document's to free from then on): the object file the
  * Object Editor's first edit of a kind makes. Unlike W3Map_Add it is not encoded: it has no bytes, so W3Map_Changed
  * holds it changed, and the struct the caller keeps editing is the file's. NULL, data still the caller's, when memory

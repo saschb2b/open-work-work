@@ -245,14 +245,7 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
         if (ok) ok = W3Map_Add(doc, &files[i], err, errsz);
         else W3_FreeFile(files[i].kind, files[i].data);
     }
-    if (ok && in->triggers) {
-        w3Bytes_t wtg = { 0 }, wct = { 0 };
-        if (!W3_WriteTriggers(in->triggers, &wtg, &wct)) ok = (snprintf(err, errsz, "out of memory for its triggers"), false);
-        w3MapFile_t tg = { .name = "war3map.wtg", .kind = W3F_RAW, .bytes = wtg.bytes }, ct = { .name = "war3map.wct", .kind = W3F_RAW, .bytes = wct.bytes };
-        ARRAY_COUNT(tg.bytes) = ARRAY_COUNT(wtg.bytes), ARRAY_COUNT(ct.bytes) = ARRAY_COUNT(wct.bytes);
-        if (ok && !(ok = W3Map_Add(doc, &tg, err, errsz))) free(wct.bytes);
-        else if (ok) ok = W3Map_Add(doc, &ct, err, errsz);
-    }
+    if (ok && in->triggers) ok = W3Map_WriteTriggers(doc, in->triggers, err, errsz);
     if (ok) ok = W3_NewDerived(in, doc, err, errsz);
     if (!ok) W3Map_Free(doc);
     return ok;

@@ -10,6 +10,7 @@
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
+  tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -43,6 +44,10 @@ Local archives). It prints the report of each map that does not round-trip.
 
 `melee` asks of the same maps whether World Editor's melee rule (docs/editor/melee.md) predicts war3map.w3i's
 melee flag, and prints each map it does not.
+
+`jassgen` writes each part of war3map.j from the same maps' files and triggers and counts the parts that stand in
+the map's own script as generated (docs/editor/map-script.md, docs/editor/triggers.md); every line is in
+build/logs/jassgen.log.
 
 Retail data is never in the repository. The data directory comes from $WC3DATA, else the first line of the
 git-ignored file `.wc3data` at the root of this checkout, else the same file in the repository's main checkout
@@ -500,12 +505,23 @@ def roundtrip(maps: list[str] | None = None) -> tuple[bool, str]:
         if not ok:
             return False, text
     jobs = [[m] for m in maps] if maps else data_maps()
-    failed = []
+    failed, lines = [], []
     for job in jobs:
-        proc = subprocess.run([str(MAPTOOL), "-roundtrip", *job], capture_output=True, text=True, env=tool_env())
+        # UI\TriggerData.txt of the map's edition reads its war3map.wtg and war3map.wct as triggers
+        tft = job[0].lower().endswith(".w3x")
+        tables = [arg for name in ("War3.mpq", "War3x.mpq")[:2 if tft else 1] for arg in ("-data", str(data_dir() / name))]
+        proc = subprocess.run([str(MAPTOOL), "-roundtrip", *job, *tables], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=tool_env())
+        lines += [line for line in proc.stdout.splitlines() if ": triggers " in line]
         if proc.returncode:
             failed.append((proc.stdout + proc.stderr).strip() or f"roundtrip {' '.join(job)}: exit {proc.returncode}")
-    head = f"roundtrip: {len(jobs)} maps, {len(failed)} do not round-trip"
+    keep_log("roundtrip-triggers", "\n".join(lines) + "\n")
+    total = {key: sum(int(n) for line in lines for n in re.findall(rf"(\d+) {key}", line))
+             for key in ("variables", "triggers", "functions", "parameters")}
+    held = sum(": triggers ok" in line for line in lines)
+    head = (f"roundtrip: {len(jobs)} maps, {len(failed)} do not round-trip; triggers of {held} maps read and written "
+            f"back byte for byte, {sum(': triggers none' in line for line in lines)} maps without: "
+            + ", ".join(f"{n} {key}" for key, n in total.items()))
     return not failed, "\n".join([head, *failed])
 
 
@@ -525,6 +541,33 @@ def melee(maps: list[str] | None = None) -> tuple[bool, str]:
             failed.append((proc.stdout + proc.stderr).strip() or f"melee {' '.join(job)}: exit {proc.returncode}")
     head = f"melee: {len(jobs)} maps, {flagged} with the melee flag, {len(failed)} the rule does not predict"
     return not failed, "\n".join([head, *failed])
+
+
+def jassgen(maps: list[str] | None = None) -> tuple[bool, str]:
+    if not MAPTOOL.exists() and not MAPTOOL.with_suffix(".exe").exists():
+        ok, text = run_make("build")
+        if not ok:
+            return False, text
+    jobs = [[m] for m in maps] if maps else data_maps()
+    lines = []
+    for job in jobs:
+        tft = job[0].lower().endswith(".w3x")
+        names = ("War3.mpq", "War3Local.mpq", "War3x.mpq", "War3xLocal.mpq")[:4 if tft else 2]
+        tables = [arg for name in names if (data_dir() / name).exists() for arg in ("-data", str(data_dir() / name))]
+        proc = subprocess.run([str(MAPTOOL), "-jassgen", *job, *tables, "-v"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=tool_env())
+        lines += proc.stdout.splitlines()
+    keep_log("jassgen", "\n".join(lines) + "\n")
+    trig = [line.split(": triggers:", 1)[1] for line in lines if ": triggers:" in line]
+    pieces = ("variables", "InitGlobals", "custom script", "InitCustomTriggers", "RunInitializationTriggers")
+    parts = [f"{key} {sum(f' {key} ok,' in t for t in trig)} of {sum(f' {key} none,' not in t for t in trig)}"
+             for key in pieces]
+    custom = [re.search(r"custom text (\d+) of (\d+)", t) for t in trig]
+    parts.append(f"custom-text triggers {sum(int(m[1]) for m in custom if m)} of {sum(int(m[2]) for m in custom if m)}")
+    head = (f"jassgen: {len(jobs)} maps, {sum('rewrite byte-identical' in line for line in lines)} rewritten byte for "
+            f"byte, {sum('whole script byte-identical' in line for line in lines)} whole scripts byte for byte; "
+            f"triggers of {len(trig)} maps, pieces in the map's script as generated: " + ", ".join(parts))
+    return True, head
 
 
 def main() -> int:
@@ -553,6 +596,8 @@ def main() -> int:
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
     m.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
+    j = sub.add_parser("jassgen", help="the generated script parts against the maps' own scripts")
+    j.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
@@ -566,8 +611,8 @@ def main() -> int:
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
-    if args.cmd in ("roundtrip", "melee"):
-        ok, text = roundtrip(args.maps) if args.cmd == "roundtrip" else melee(args.maps)
+    if args.cmd in ("roundtrip", "melee", "jassgen"):
+        ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen}[args.cmd](args.maps)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)

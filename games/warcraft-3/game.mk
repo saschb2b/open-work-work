@@ -204,7 +204,7 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_jassdata.c \
                    $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
                    $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
-                   $(WC3_DIR)/common/w3_triggers.c
+                   $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_jassgen_trig.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -660,7 +660,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
 	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
-	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with the script test_editor_newmap.c pastes into them put
+	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with tools/wc3fixturegen.py's NEWMAP_SCRIPT put
 	@# in by maptool -script: test-wc3-map-launch plays them. Launch-generated is the new map with a Footman, a region
 	@# and a camera put in as the palettes do and no script pasted: maptool -jassgen -save writes the script the editor's
 	@# save writes from the map's files and its default triggers (docs/editor/map-script.md).

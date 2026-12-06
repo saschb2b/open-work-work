@@ -435,7 +435,8 @@ TEST(wc3_mapcodec, archive_names_select_codecs) {
     T_EQ(W3_FileKind("WAR3MAPUNITS.DOO"), W3F_UNITS);
     T_EQ(W3_FileKind("scripts/war3map.j"), W3F_J);
     T_EQ(W3_FileKind("war3mapSkin.w3a"), W3F_W3A);
-    T_EQ(W3_FileKind("war3map.wtg"), W3F_RAW);
+    T_EQ(W3_FileKind("war3map.wtg"), W3F_WTG);
+    T_EQ(W3_FileKind("war3mapMap.blp"), W3F_RAW);
     T_STREQ(W3_FileKindName(W3F_RAW), "raw");
     T_STREQ(W3_FileKindName(W3F_MMP), "mmp");
 }
