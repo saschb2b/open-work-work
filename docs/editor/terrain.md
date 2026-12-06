@@ -11,7 +11,22 @@ as the widest of `[HeightBrushes]`, `[BrushShapes]` and the size sections has (5
 Apply Cliff's eight brushes take two or more lines. **TODO:** World Editor 1.29.2's order of the sections is in its
 own dialog resource, not in its data; this order is not compared. A brush (a height brush, a ground tile, Blight or a
 cliff brush) stays chosen until it is clicked again or Escape puts it down; while one is chosen, a left press on the
-map paints instead of selecting, and the vertices it would change are marked under the pointer.
+map paints instead of selecting, and the ground it would change is outlined under the pointer.
+
+**The brush's outline and a stroke that changes nothing** (`ed_brushmark.c`). `Ed_BrushRows` (`ed_terrain.c`) gives
+the rows of vertices the chosen shape and size change at the pointer, a row off the map or outside a circle left out;
+`Ed_BrushOutline` makes of them one closed line around the cells of those vertices (half a tile around each), up the
+west side and down the east, and `Ed_DrawBrush` draws it on the ground, a light line over a dark one so it shows on
+grass and on snow. Before, each vertex had a small white dot, lost on light ground. When a stroke ends without a
+change (`Ed_BrushEnd` finds every vertex as the stroke found it), `Ed_StrokeEnded` puts a line on the status bar: for the ramp brush, that a
+ramp needs a cliff one level high under the brush; for any other, that the ground already is what the brush makes it.
+The next stroke that changes the map takes the line away. The two texts are the editor's own
+(`OWWSTRING_STROKE_NORAMP`, `OWWSTRING_STROKE_NOTHING` in `UI\OpenWorkWorkEditStrings.txt`): World Editor 1.29.2 has
+no such message, this is beyond it. **TODO:** World Editor draws its terrain cursor itself; the outline's shape and
+colour are not compared with it. Checks: `editor.brush_is_outlined_and_a_stroke_that_changes_nothing_says_why`
+(`test_editor_brushmark.c`, both editions): one vertex's cell, a square whole and cut at the map's corner, a circle
+smaller than its square, none off the map; two outlined polygons a frame with a brush and none without; the ramp
+brush and Plateau on flat ground leave the history alone and say why, Raise takes the line away.
 
 ![The terrain palette over Echo Isles in a German install: World Editor's five height brushes, the circle and square shapes and five sizes from its WorldEditData.txt, the chosen shape and size under its green SelectedButtonOverlay](../images/editor-m2.jpg)
 
@@ -26,7 +41,8 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
 | Code | What it holds |
 |---|---|
 | `ed_we.c` | `Ed_LoadData`: the palette, the cell rarities, Smooth's weights, `[MiscBrushes]` (`ed_misc`: Blight, Boundary, Remove Boundary and Apply Cliff's water and ramp), `[TileSets]` and Apply Cliff's buttons from `UI\WorldEditData.txt`; `Ed_LoadTiles` and `Ed_LoadCliffs`: every ground tile's and cliff type's name, picture and `convertTo` (the cliff type's `groundTile`) from `TerrainArt\Terrain.slk` and `TerrainArt\CliffTypes.slk`; all read while the strings file is still open, which `UI\WorldEditGameStrings.txt` follows; `Ed_LoadLayout`'s `ed_parts`: the tileset dialogs' parts |
-| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, the boundary, cliff layers and types, water, ramps), a stroke from press to release, `Ed_TerrainPush` (any vertex edit as one undoable command), the terrain edit's undo and redo, the marks under the pointer, the blight mask the view hands the renderer |
+| `ed_terrain.c` | The brushes on `war3map.w3e`'s vertices (heights, ground tiles, blight, the boundary, cliff layers and types, water, ramps), a stroke from press to release, `Ed_TerrainPush` (any vertex edit as one undoable command), the terrain edit's undo and redo, `Ed_BrushRows` (the rows of vertices under the brush), the blight mask the view hands the renderer |
+| `ed_brushmark.c`, `ed_brushmark.h` | The brush's outline under the pointer, the status bar's line for a stroke that changed nothing |
 | `ed_tileset.c`, `ed_tileset.h` | The Advanced menu's dialogs: Modify Tileset with its revert question, Replace Tiles and Replace Cliff Type, their edits (`CMD_TILESET`, `CMD_REPLACE_TILES`, `CMD_REPLACE_CLIFFS`), `Ed_SetTileset`; the header holds the dialogs' parts (`edPart_t`) and `edTileset_t` |
 | `ed_ui.c` | `Ed_Palette`, the palette window; `Ed_PaletteOpen`, Apply Texture's and Cliff Type's buttons for the map just opened; the Advanced menu; the Edit menu names a terrain edit `WESTRING_UNDO_TERRAIN_BRUSH` |
 | `client/tr_public.h`, `renderer/r_main.c`, `games/warcraft-3/renderer/r_game.c` | `re.UpdateMapFile(name, data, size)`: a changed file of the drawn map, last in `refExport_t` so the members before it keep their offsets |
