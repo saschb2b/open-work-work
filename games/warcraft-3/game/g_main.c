@@ -1133,6 +1133,7 @@ static void G_ShutdownGame(void) {
     G_ClearMultiboardRegistry();
     G_FowShutdown();
     G_BlightShutdown();
+    G_ClearTerrainPathEdits();
     G_FreeModels();
     G_FreeAnimationNames();
     if (game.clients) FOR_LOOP(i, game.max_clients) {

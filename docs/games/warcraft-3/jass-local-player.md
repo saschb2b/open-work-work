@@ -46,7 +46,7 @@ context in the middle of the outer branch.
 The JASS snapshot (`jass_writesnapshot`, version `BZ_JASS_SNAPSHOT_VERSION` 13) writes a per-player value with the
 `present` tag `BZ_JASS_SNAPSHOT_PERPLAYER` (2) followed by one value per lane. Globals and the locals of sleeping
 coroutines keep their lanes across a save. Version 13 widened the lanes from 16 to 28 player numbers; version 11 and
-12 snapshots are rejected, and the main save version moved to 168 with it ([save/load](save-load.md)).
+12 snapshots are rejected, and the main save version moved to 169 with it ([save/load](save-load.md)).
 
 ## Accepted limits
 

@@ -69,9 +69,15 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 168 (browser 28) widens every per-player table to `MAX_PLAYERS` 28, the 1.29 layout: players 0-23, the
+Version 169 (browser 29) widens every per-player table to `MAX_PLAYERS` 28, the 1.29 layout: players 0-23, the
 neutrals at 24-27 (they were 12-15), and one game client per player number. The JASS snapshot moves to format 13 with
 it (28 lanes). `wc3_save.players_past_twelve_and_the_neutrals_round_trip` covers player 23 and Neutral Passive.
+
+Version 168 (browser 28) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
+a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
+`G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle
+Fight's lane walls were gone after a load. `wc3_save.terrain_pathing_edits_round_trip` covers a blocked cell and a
+cell the script opened over an authored wall.
 
 Version 167 (browser 27) adds `event_t.limit_seen`, the state a `TriggerRegisterPlayerStateEvent` subscription last
 saw: the event fires when the state enters its limit, so a change made just before a save must still fire after the
