@@ -16,6 +16,7 @@
 #include "ed_sound.h"
 #include "ed_group.h"
 #include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_backup.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,6 +67,7 @@ void Ed_Close(void) {
     edDoc_t *doc = &ed.doc;
     if (!doc->open) return;
     FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
+    Ed_ClipClose(); /* its records are of this map's file versions */
     W3Map_Free(&doc->map);
     free(doc->orig);
     free(ed.brush.before);

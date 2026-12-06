@@ -19,6 +19,7 @@
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_group.h"
 #include "ed_unit.h"
 #include "ed_viewsel.h"
@@ -78,6 +79,9 @@ static edItem_t const ed_file_items[] = {
 static edItem_t const ed_edit_items[] = {
     { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
+    { S_MENU_CUT, SDLK_x, Ed_CmdCut, Ed_CanCopy },
+    { S_MENU_COPY, SDLK_c, Ed_CmdCopy, Ed_CanCopy },
+    { S_MENU_PASTE, SDLK_v, Ed_CmdPaste, Ed_CanPaste },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
     { S_MENU_SELECTALL, SDLK_a, Ed_CmdSelectAll, Ed_CanSelectAll },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
@@ -158,6 +162,10 @@ static struct {
     { &ed_file_items[0], S_TOOLBAR_NEW, "ToolBarIcon_New" },
     { &ed_file_items[1], S_TOOLBAR_OPEN, "ToolBarIcon_Open" },
     { &ed_file_items[2], S_TOOLBAR_SAVE, "ToolBarIcon_Save" },
+    { NULL },
+    { &ed_edit_items[2], S_TOOLBAR_CUT, "ToolBarIcon_Cut" },
+    { &ed_edit_items[3], S_TOOLBAR_COPY, "ToolBarIcon_Copy" },
+    { &ed_edit_items[4], S_TOOLBAR_PASTE, "ToolBarIcon_Paste" },
     { NULL },
     { &ed_edit_items[0], S_TOOLBAR_UNDO, "ToolBarIcon_Undo" },
     { &ed_edit_items[1], S_TOOLBAR_REDO, "ToolBarIcon_Redo" },
@@ -342,7 +350,7 @@ void Ed_Shortcut(SDL_Event const *e) {
     if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
-        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
+        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         /* the text takes plain keys that type or edit (the letters, Delete), not a function key (SDL's keycodes
@@ -627,7 +635,7 @@ static void Ed_StatusBar(void) {
         Ed_StatusInfo(info, sizeof(info));
         nk_layout_row(nk, NK_STATIC, ED_STATUS_H - 2 * s->padding.y, 3, (float[]){ left, all - left - right, right });
         nk_label(nk, info, NK_TEXT_LEFT);
-        nk_label(nk, ed.status, NK_TEXT_LEFT);
+        nk_label(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT);
         nk_label(nk, doc, NK_TEXT_RIGHT);
     }
     nk_end(nk);
