@@ -334,8 +334,8 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         }
     }
     /* A unit's button (build, train, sell) shows its profile: the stock unit text with the map's edits (uico, utip,
-     * utub, uhot). A custom unit has no section of its own in the stock text, so reading Art from there dropped
-     * every custom tower and trainee from the card, and a map's new icon for a stock unit never showed. */
+     * utub, uhot, ubpx, ubpy). A custom unit has no section of its own in the stock text, so reading Art from there
+     * dropped every custom tower and trainee from the card, and a map's new icon for a stock unit never showed. */
     if (!ability && !research && strlen(code) == 4 && G_UnitProfile(ability_code)->id == ability_code)
         unit = G_UnitProfile(ability_code);
     item = MAKE(abilityitem_t, .code = ability_code, .ability = ability);
@@ -409,6 +409,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         tip = unit->tip && *unit->tip ? unit->tip : tip;
         ubertip = unit->uberTip && *unit->uberTip ? unit->uberTip : ubertip;
         hotkey = unit->hotkey && *unit->hotkey ? unit->hotkey : hotkey;
+        buttonpos = NULL, x = unit->buttonPos[0], y = unit->buttonPos[1];
     }
     UI_CopyString(art_level, sizeof(art_level), research ? G_StringForLevel(art, level) : art);
     art_path = G_UIArtPath(art_level);

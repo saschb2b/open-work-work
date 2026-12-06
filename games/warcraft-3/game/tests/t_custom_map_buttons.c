@@ -13,13 +13,16 @@ bool run_test_jass(cstring_t source);
 /* A builder's card shows a button for each tower in Builds. Wintermaul's towers are custom units: some keep their
  * base unit's icon, some author their own (uico). The card read Art only from the stock unit text, which has no
  * section for a custom unit, so every tower button was dropped and a player could build nothing. The unit's profile
- * holds the base text with the map's edits, including an edit of a stock unit's icon. */
+ * holds the base text with the map's edits (icon and Buttonpos), including an edit of a stock unit's icon. */
 TEST(wc3_custom_maps, build_buttons_of_custom_units_show_their_icons) {
+    int32_t const column = 2, row = 1;
     unitModification_t own_icon[] = {
         { .modID = MAKEFOURCC('u','i','c','o'), .type = mod_string, .data = "TestUI\\Textures\\gather.blp" },
+        { .modID = MAKEFOURCC('u','b','p','x'), .type = mod_int, .data = (void *)&column },
+        { .modID = MAKEFOURCC('u','b','p','y'), .type = mod_int, .data = (void *)&row },
     };
     unitData_t custom[] = {
-        { .originalUnitID = MAKEFOURCC('h','t','o','w'), .newUnitID = MAKEFOURCC('h','0','0','X'), .numbeOfModifications = 1, .modifications = own_icon },
+        { .originalUnitID = MAKEFOURCC('h','t','o','w'), .newUnitID = MAKEFOURCC('h','0','0','X'), .numbeOfModifications = 3, .modifications = own_icon },
         { .originalUnitID = MAKEFOURCC('h','t','o','w'), .newUnitID = MAKEFOURCC('h','0','0','Y') },
     };
     unitData_t stock[] = {
@@ -45,6 +48,8 @@ TEST(wc3_custom_maps, build_buttons_of_custom_units_show_their_icons) {
         T_STREQ(button.command, "h00Y");
         T_ASSERT(G_BuildCommandButton(builder, "h00X", false, 0, &button));
         T_STREQ(button.art, G_UIArtPath("TestUI\\Textures\\gather.blp"));
+        T_EQ(button.x, 2);
+        T_EQ(button.y, 1);
         T_ASSERT(G_BuildCommandButton(builder, "hkee", false, 0, &button));
         T_STREQ(button.art, G_UIArtPath("TestUI\\Textures\\gather.blp"));
     }
