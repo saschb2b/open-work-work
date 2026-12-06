@@ -10,6 +10,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   scrolls through them with the mouse wheel and offers 24 colours, and players 13 to 24 own units, join teams and
   ally like everyone else. Older 12-player maps play as before, and their hostile creeps now wear the neutral colour
   instead of maroon. Every LAN player needs this version, and saves from earlier versions don't load.
+- **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
+  defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
+- **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
+  and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
+  so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
+  appeared. Camera and display queries in such code answer each player for their own screen.
 - **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
   research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
   instead of hiding the second line behind the first button.

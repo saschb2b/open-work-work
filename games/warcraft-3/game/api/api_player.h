@@ -148,17 +148,13 @@ uint32_t IsPlayerRacePrefSet(jass_t *j) {
     uint32_t *pref = jass_checkhandle(j, 2, "racepreference");
     return jass_pushboolean(j, player && pref && (PLAYER_CLIENT(player)->jass.race_pref & *pref));
 }
-uint32_t GetPlayerName(jass_t *j) {
-    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    cstring_t name = "";
-    if (client && client->jass.name[0]) {
-        name = client->jass.name;
-    } else if (whichPlayer && whichPlayer->name) {
-        name = whichPlayer->name;
-    }
-    return jass_pushstring(j, name);
+/* GetPlayerName's answer: the name a script or the lobby gave, else the map's slot name. */
+static cstring_t PlayerName(player_t *player) {
+    gameClient_t *client = player ? PLAYER_CLIENT(player) : NULL;
+    if (client && client->jass.name[0]) return client->jass.name;
+    return player && player->name ? player->name : "";
 }
+uint32_t GetPlayerName(jass_t *j) { return jass_pushstring(j, PlayerName(jass_checkhandle(j, 1, "player"))); }
 uint32_t IssueNeutralImmediateOrder(jass_t *j) {
     //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
     //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
@@ -608,20 +604,12 @@ uint32_t FogEnable(jass_t *j) {
     return 0;
 }
 uint32_t IsFogMaskEnabled(jass_t *j) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        return jass_pushboolean(j, !(client->ps.rdflags & RDF_NOFOGMASK));
-    } else {
-        return jass_pushboolean(j, !(game.clients->ps.rdflags & RDF_NOFOGMASK));
-    }
+    API_EACH_PLAYER(IsFogMaskEnabled);
+    return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOGMASK));
 }
 uint32_t IsFogEnabled(jass_t *j) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        return jass_pushboolean(j, !(client->ps.rdflags & RDF_NOFOG));
-    } else {
-        return jass_pushboolean(j, !(game.clients->ps.rdflags & RDF_NOFOG));
-    }
+    API_EACH_PLAYER(IsFogEnabled);
+    return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOG));
 }
 static fogModifier_t *G_NewFogModifier(jass_t *j, player_t *player, uint32_t *state, bool useShared) {
     API_ALLOC(fogModifier_t, fogmodifier);
@@ -747,7 +735,22 @@ uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    /* toPlayer names the sender, not the recipient (CustomDefeatBJ's PLAYER_DEFEATED, GameOverDialogBJ's
+     * PLAYER_LEFT_GAME): retail shows the text to every player, or to the one machine of a GetLocalPlayer branch, with
+     * GetPlayerName(toPlayer), uncoloured, for the first %s. A later %s or other formatter prints garbage on retail
+     * and stays as written here. Showing it to toPlayer alone with %s left in was the old behaviour. */
+    if (toPlayer) {
+        char text[sizeof(((playerMessage_t *)0)->text)];
+        cstring_t const resolved = G_LevelString(message) ? G_LevelString(message) : "";
+        cstring_t const mark = strstr(resolved, "%s");
+        snprintf(text, sizeof(text), "%.*s%s%s", mark ? (int)(mark - resolved) : (int)strlen(resolved), resolved,
+                 mark ? PlayerName(toPlayer) : "", mark ? mark + 2 : "");
+        FOR_LOOP(i, game.max_clients) {
+            edict_t *ent = G_GetPlayerEntityByNumber(i);
+            if (ent && ent->client && (!currentplayer || PLAYER_ENT(currentplayer) == ent))
+                UI_ShowText(ent, &MAKE(vec2_t, x, y), text, duration);
+        }
+    }
     return 0;
 }
 uint32_t ClearTextMessages(jass_t *j) {

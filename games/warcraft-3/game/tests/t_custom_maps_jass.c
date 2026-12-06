@@ -387,6 +387,35 @@ TEST(wc3_custom_maps, wait_inside_local_player_branch_ends_the_branch) {
     T_NULL(currentplayer);
 }
 
+/* Tower defenses end with CustomDefeatBJ, which in multiplayer calls DisplayTimedTextFromPlayer(whichPlayer, 0, 0, 60,
+ * GetLocalizedString("PLAYER_DEFEATED")); GameOverDialogBJ announces "PLAYER_LEFT_GAME" the same way. Retail shows the
+ * text to every player and puts GetPlayerName(whichPlayer), uncoloured, in place of the first %s. The native showed
+ * "%s wurde besiegt." to the defeated player alone. In a GetLocalPlayer branch only that machine shows it; a later %s
+ * (garbage on retail) and a text without %s stay as written. */
+TEST(wc3_custom_maps, text_from_player_shows_everyone_the_players_name) {
+    mapTrigStr_t german[] = { { .id = 7, .text = "%s wurde besiegt. Gr\xC3\xBC\xC3\x9F" "e an %s, 100%" } };
+    mapInfo_t *info = (mapInfo_t *)level.mapinfo;
+    mapTrigStr_t *strings = info->strings;
+    info->strings = german;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    call SetPlayerName(Player(1), \"Arthas\")\n"
+        "    call SetPlayerName(Player(2), \"J\xC3\xA4ina\")\n"
+        "    call DisplayTimedTextFromPlayer(Player(1), 0, 0, 60, GetLocalizedString(\"PLAYER_DEFEATED\"))\n"
+        "    call DisplayTimedTextFromPlayer(Player(2), 0, 0, 60, \"TRIGSTR_7\")\n"
+        "    if GetLocalPlayer() == Player(3) then\n"
+        "        call DisplayTimedTextFromPlayer(Player(1), 0, 0, 60, \"no name here\")\n"
+        "    endif\n"
+        "endfunction\n"));
+    info->strings = strings;
+    T_STREQ(player_messages(0), "Arthas has been defeated.|J\xC3\xA4ina wurde besiegt. Gr\xC3\xBC\xC3\x9F" "e an %s, 100%");
+    T_STREQ(player_messages(1), "Arthas has been defeated.|J\xC3\xA4ina wurde besiegt. Gr\xC3\xBC\xC3\x9F" "e an %s, 100%");
+    T_STREQ(player_messages(2), "Arthas has been defeated.|J\xC3\xA4ina wurde besiegt. Gr\xC3\xBC\xC3\x9F" "e an %s, 100%");
+    T_STREQ(player_messages(3), "Arthas has been defeated.|J\xC3\xA4ina wurde besiegt. Gr\xC3\xBC\xC3\x9F" "e an %s, 100%|"
+        "no name here");
+    T_NULL(currentplayer);
+}
+
 /* Per-player locals and globals alive across a wait survive a save: Vampirism Fire's timers hold
  * GetPlayerId(GetLocalPlayer()) in locals while they sleep. */
 TEST(wc3_custom_maps, per_player_values_survive_a_save_across_a_wait) {
