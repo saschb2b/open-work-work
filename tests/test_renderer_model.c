@@ -6197,6 +6197,59 @@ TEST(renderer_terrain, cliff_baker_preserves_native_axes_uvs_and_ground_coverage
     cliff_model = NULL; tr.world = NULL; R_ResetCliffCache(); R_FinishCliffs();
 }
 
+/* TerrainArt\Water.slk with a non-stock surface height, so a tint test cannot pass on the retail -0.7. */
+static uint32_t test_cliff_water_slk(cstring_t filename, slkField_t const *schema, void **dest, uint32_t row_stride) {
+    static char const slk[] = "ID;PWXL;N;E\nB;X4;Y2;D0\nC;Y1;X1;K\"waterID\"\nC;Y1;X2;K\"height\"\n"
+        "C;Y1;X3;K\"texFile\"\nC;Y1;X4;K\"numTex\"\nC;Y2;X1;K\"LSha\"\nC;Y2;X2;K-0.45\nC;Y2;X3;K\"TestWater\"\n"
+        "C;Y2;X4;K1\n";
+    return Stb_SlkLoadBuffer(slk, schema, dest, row_stride);
+}
+
+TEST(renderer_terrain, cliff_tint_measures_depth_from_the_water_slk_surface_like_ground_tiles) {
+    /* (4)LostTemple's shallow shore: cliff tiles tinted from the raw W3E level showed as dark blocks among ground. */
+    war3mapVertex_t verts[25] = {0};
+    war3map_t map = { .width = 5, .height = 5, .vertices = verts };
+    vec3_t pos[] = {{-128,0,128}, {-128,256,0}, {0,256,0}}, norm[] = {{1,0,0}, {1,0,0}, {1,0,0}};
+    vec2_t uv[3] = {0}; short tris[] = {0,1,2};
+    mdxGeoset_t geo = { .num_vertices = 3, .num_triangles = 3,
+        .vertices = pos, .normals = norm, .texcoord = uv, .triangles = tris };
+    mdxModel_t mdx = { .geosets = &geo, .bounds.box = { .min = {-128,0,0}, .max = {0,256,128} } };
+    cliffData_t data = { .cliff = 1, .rampModelDir = "CityCliffTrans", .cliffModelDir = "CityCliffs" };
+    texture_t tex = { .width = 256, .height = 256 };
+    refImport_t saved = ri;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free; ri.LoadSlk = test_cliff_water_slk;
+    R_TestSetTextureLoadResult(&tex);
+    R_LoadWaterStyle('L');
+    T_FEQ(R_WaterStyle()->height, -0.45f, 0.0001f);
+    reset_registry(); R_SetMapAssetScope(NULL);
+    /* Every corner is under water, 40 to 90 units deep, with a surface that slopes across the grid. */
+    FOR_LOOP(i, 25) verts[i] = (war3mapVertex_t){ .level = 5, .cliff = 1, .accurate_height = 8192, .water = 1,
+        .waterlevel = 10120 + 8 * i };
+    verts[6].level = verts[11].level = 6;
+    tr.world = &map; cliff_model = &mdx;
+    ground_current_vertex = ground_vertex_buffer;
+    R_MakeTile(&map, 2, 1, 0, &tex);
+    T_EQ(ground_current_vertex - ground_vertex_buffer, 6);
+    cliff_bake.num_vertices = 0;
+    R_MakeCliff(&map, 1, 1, &data);
+    T_EQ(cliff_bake.num_vertices, 3);
+    /* The cliff's foot shares grid corners (3,1) and (3,2) with ground tile (2,1): one surface, one tint. */
+    FOR_LOOP(i, 2) {
+        vertex_t const *g = &ground_vertex_buffer[1 + i], *c = &cliff_bake.vertices[2 - i];
+        T_FEQ(c->position.x, g->position.x, 0.001f); T_FEQ(c->position.y, g->position.y, 0.001f);
+        T_FEQ(c->position.z, g->position.z, 0.001f);
+        T_ASSERT(g->color.r < 255); /* The corner is submerged, so the tint is not the dry default. */
+        T_EQ(c->color.r, g->color.r); T_EQ(c->color.g, g->color.g); T_EQ(c->color.b, g->color.b);
+    }
+    /* Between corners the surface interpolates the same decode. */
+    T_FEQ(GetAccurateWaterLevelAtPoint(192, 128), LerpNumber(GetWar3MapVertexWaterLevel(&verts[6]), GetWar3MapVertexWaterLevel(&verts[7]), 0.5f), 0.001f);
+    ground_current_vertex = NULL; cliff_model = NULL; tr.world = NULL;
+    R_ResetCliffCache(); R_FinishCliffs();
+    R_LoadWaterStyle('?'); /* No row: the style returns to zero for the tests after this one. */
+    T_FEQ(R_WaterStyle()->height, 0, 0.0001f);
+    R_TestSetTextureLoadResult(NULL); ri = saved;
+}
+
 TEST(renderer_terrain, cliff_welding_ignores_triangle_multiplicity_and_stacked_faces) {
     vertex_t vertices[] = {
         { .position = {128,256,384}, .normal = {1,0,0} },
