@@ -101,7 +101,7 @@ static void Ed_SCPlayers(w3iFile_t const *w, edScenPart_t label, edScenPart_t li
 }
 
 /* A row's icon at r, loaded the first time a row shows it. */
-static void Ed_SCIcon(edButton_t *b, struct nk_rect r) {
+void Ed_SCIcon(edButton_t *b, struct nk_rect r) {
     if (!b->gl && b->icon[0]) b->gl = ed.re->GetTextureGLName(ed.re->LoadTexture(b->icon));
     Ed_Put(r.x, r.y, r.w, r.h);
     nk_image(ed.nk, nk_image_id((int)b->gl));

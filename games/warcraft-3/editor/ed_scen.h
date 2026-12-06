@@ -134,7 +134,9 @@ void Ed_SCLabel(struct nk_rect r, cstring_t text);
 bool Ed_SCCheck(struct nk_rect r, cstring_t text, uint32_t *flags, uint32_t flag, bool can);
 bool Ed_SCButton(struct nk_rect r, cstring_t text, bool can);
 int32_t Ed_SCMenu(struct nk_rect r, cstring_t const *names, uint32_t count, uint32_t chosen, bool can);
-/* ed_scen_tech.c: the pages that make players' objects unavailable or researched */
+/* ed_scen_tech.c: a row's icon at r (ed_tables.c's rows show it too); the pages that make players' objects
+ * unavailable or researched */
+void Ed_SCIcon(edButton_t *b, struct nk_rect r);
 void Ed_PageTech(w3iFile_t *w, bool abilities);
 void Ed_PageUpgrades(w3iFile_t *w);
 

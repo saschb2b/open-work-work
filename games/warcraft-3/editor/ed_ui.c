@@ -16,6 +16,7 @@
 #include "ed_object.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_tables.h"
 #include "ed_select.h"
 #include "ed_group.h"
 #include "ed_unit.h"
@@ -114,6 +115,8 @@ static edItem_t const ed_scenario_items[] = {
 /* World Editor's Advanced menu, as far as the editor has its items, in its order (WorldEditStrings.txt's). */
 static edItem_t const ed_advanced_items[] = {
     { S_MENU_MODTILESET, 0, Ed_CmdModifyTileset, Ed_HasMap },
+    { S_MENU_RANDOMGROUPS, 0, Ed_CmdRandomGroups, Ed_HasProps },
+    { S_MENU_ITEMTABLES, 0, Ed_CmdItemTables, Ed_CanItemTables },
     { S_MENU_REPLACETILES, 0, Ed_CmdReplaceTiles, Ed_HasMap },
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
     { S_MENU_RESETTEXVAR, 0, Ed_CmdResetVariations, Ed_HasMap },
@@ -797,6 +800,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
+    else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
