@@ -999,7 +999,7 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     T_EQ(G_GetItem(item)->inventory_slot, -1);
     T_ASSERT(G_FindFreeInventorySlot(unit) < 0);
 
-    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 65500;
+    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 9999964; /* 35 short of retail's cap */
     item = make_item_test_world_item(MAKEFOURCC('p','l','u','m'), 32, 0);
     item->data.ItemData = &lumber_data;
     T_ASSERT(G_PickupItem(unit, item));
@@ -1018,7 +1018,7 @@ TEST(wc3_items, lumber_powerup_uses_authored_grant_without_inventory_slot) {
     ally->connected = saved_ally_connected;
     ally->ps.number = saved_ally_number;
     level.alliances[1][0] = saved_ally_alliance;
-    T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], USHRT_MAX);
+    T_EQ(owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     G_SetSLKRows("AbilityData", old);
     free_slk_rows(rows);

@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 176 (browser 36) widens `playerState_t.stats` to 32 bits, so a game client's record grows: gold and lumber
+reach the retail cap of 9999999 ([resource cap](economy-and-unit-presentation.md#resource-cap)).
+
 Version 175 (browser 35) adds `unitState_t.cooldown_sets`, the cooldowns a script set on one unit's ability ranks
 with `BlzSetUnitAbilityCooldown`, and `food_t.nofood`, the `SetUnitUseFood(false)` switch; see
 [JASS native coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md).
