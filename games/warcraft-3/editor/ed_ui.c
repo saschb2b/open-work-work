@@ -14,6 +14,7 @@
 #include "ed_props.h"
 #include "ed_newmap.h"
 #include "ed_object.h"
+#include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_select.h"
@@ -427,12 +428,14 @@ static void Ed_MenuBar(void) {
         nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
-            float const h = ed_menus[m].count * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
+            uint32_t const rows = ed_menus[m].count + (m ? 0 : Ed_RecentCount()); /* File ends with the recent maps */
+            float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
             if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
             Ed_EscapePopup();
             if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
             else Ed_ViewMenu();
+            if (!m) Ed_RecentMenu(ED_ITEM_H);
             nk_menu_end(nk);
         }
         nk_layout_row_end(nk);
@@ -714,6 +717,7 @@ static void Ed_OpenDialog(void) {
     float const top = (float)(s->edit_pos[1] + s->msg_inc + s->edit_size[1]) + gap;
     float const h = (float)(s->dlg[1] + s->msg_inc) + ED_LIST_H + gap;
     char title[ED_MAX_STRING];
+    if (ed.focus) Ed_RecentOrder(ed.maps, ed.num_maps); /* the dialog has just opened: its list as ed_recent.c orders it */
     bool const shown = Ed_DialogBegin("open", Ed_Title(S_MENU_OPEN, title, sizeof(title)), w, h);
     if (shown) {
         Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);

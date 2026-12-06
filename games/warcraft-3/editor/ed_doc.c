@@ -17,6 +17,7 @@
 #include "ed_group.h"
 #include "ed_select.h"
 #include "ed_backup.h"
+#include "ed_recent.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -146,7 +147,7 @@ bool Ed_Open(cstring_t path) {
     uint8_t *orig = malloc((size_t)size);
     if (orig) memcpy(orig, buf, (size_t)size);
     ed.ei.FS_FreeFile(buf);
-    return Ed_OpenArchive(path, orig, (uint32_t)size);
+    return Ed_OpenArchive(path, orig, (uint32_t)size) && Ed_RecentAdd(path);
 }
 
 bool Ed_OpenFile(cstring_t path, cstring_t disk) {
@@ -222,7 +223,7 @@ bool Ed_SaveAs(cstring_t path) {
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
     ed.doc.saved = (int32_t)ed.doc.done;
-    return true;
+    return Ed_RecentAdd(ed.doc.path);
 }
 
 /* The document as a test copy at a map path in the user's folder; the document keeps its own path. */
