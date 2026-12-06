@@ -1416,8 +1416,8 @@ bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *eve
         .trigger = trigger, .unit = event->edict, .source = event->source, .value = event->value,
         .event_type = (int32_t)event->type,
         .dialog_id = event->dialog_id, .dialog_button_id = event->button_id,
-        .event_player = event->dialog_player
-            ? jass_getplayerbyindex(event->dialog_player - 1) : NULL,
+        .event_player = event->player
+            ? jass_getplayerbyindex(event->player - 1) : NULL,
         .point = event->has_point ? &event->point : NULL, .has_point = event->has_point,
         .sold_unit = event->sold_unit, .sold_unit_spawn_time = event->sold_unit_spawn_time,
         .region = event->responseTo && (event->type == EVENT_GAME_ENTER_REGION || event->type == EVENT_GAME_LEAVE_REGION)

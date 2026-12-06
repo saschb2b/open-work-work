@@ -111,9 +111,12 @@ regression is covered by
 
 Interactive selection uses `G_SelectEntity()` / `G_DeselectEntity()` and emits
 `EVENT_PLAYER_UNIT_SELECTED` / `DESELECTED` plus the unit-specific equivalent
-only on an actual membership transition. `GAMEEVENT` does not currently carry a
-separate selecting-player field; response code that needs that distinction must
-not infer support from the event payload.
+on a membership transition, and `SELECTED` again for a clicked unit that was
+already selected. The player-unit event carries the selecting player in
+`gameEvent_t.player`: it fires a trigger registered for that player, whoever owns
+the unit, and `GetTriggerPlayer()` returns that player (hero-pick maps select
+heroes a neutral slot owns). See
+[selection events](selection-and-control.md#jass-selection-events).
 
 `SelectUnit` / `ClearSelection` are local-presentation natives. A synchronized
 call applies to every **connected local client view**, not to unused map-player

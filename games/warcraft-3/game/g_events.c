@@ -308,13 +308,15 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
                  *    TriggerRegisterPlayerUnitEvent with subject = the player's
                  *    edict; they fire for ANY of that player's units, so match
                  *    the dying/triggering unit's owner against the handler's
-                 *    player.  Either way the triggering unit is passed as the
-                 *    context unit so GetTriggerUnit()/GetDyingUnit() resolve to
-                 *    it (e.g. Naga_Victory_Check counts the dying naga). */
+                 *    player, or the event's own player when it has one (a
+                 *    selection: gameEvent_t.player).  Either way the
+                 *    triggering unit is passed as the context unit so
+                 *    GetTriggerUnit()/GetDyingUnit() resolve to it (e.g.
+                 *    Naga_Victory_Check counts the dying naga). */
                 if (e->type == evt->type) {
                     bool direct = subject && e->subject == subject;
                     bool owner_match = subject &&
-                        e->subject == G_GetPlayerEntityByNumber(subject->s.player);
+                        e->subject == G_GetPlayerEntityByNumber(evt->player ? evt->player - 1 : subject->s.player);
                     int32_t quest_trigger_ordinal = e->trigger
                         ? (int32_t)(e->trigger - level.triggers) : -1L;
                     if (misha_summon_event) {

@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in
+  Warcraft III; before, the click did nothing because the heroes belong to another player. Map triggers that wait for
+  a player to select a unit now see who clicked, and a second click on a selected unit counts.
 - **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its
   Heroes keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once
   all reach their triggers instead of being dropped.

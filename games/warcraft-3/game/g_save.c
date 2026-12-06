@@ -522,7 +522,7 @@ static field_t const save_game_event_fields[] = {
     F(gameevent_s, responseTo, F_EVENT, 0, FIELD_NONE),
     F(gameevent_s, dialog_id, F_INT),
     F(gameevent_s, button_id, F_INT),
-    F(gameevent_s, dialog_player, F_INT),
+    F(gameevent_s, player, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
