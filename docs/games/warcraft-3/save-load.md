@@ -76,6 +76,10 @@ Ankh's charge is spent at death, so a load between death and return finds the it
 `retail_item_effect.ankh_brings_the_hero_back_once_with_authored_life_and_mana` and
 `retail_item_effect.sight_bonus_item_extends_fog_sight_while_held` save and load in the middle.
 
+Version 173 (browser 33) adds `unitState_t.cooldown_sets`, the cooldowns a script set on one unit's ability ranks
+with `BlzSetUnitAbilityCooldown`, and `food_t.nofood`, the `SetUnitUseFood(false)` switch; see
+[JASS native coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md).
+
 Version 171 (browser 31) adds `unitState_t.passive`, the bonuses of held items (attack speed, movement, life steal) as
 passive modifiers; see [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171).
 

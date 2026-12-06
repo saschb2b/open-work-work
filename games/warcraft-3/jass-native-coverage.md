@@ -5,12 +5,24 @@ This document tracks the Warcraft III JASS host callbacks registered by
 signature authority. HiveWorkshop references are useful for observable editor
 and map-script behavior, but do not replace the native declarations.
 
-Cooldown control now registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
+Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
-same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown`,
-`BlzSetUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldown` remain unimplemented
-because Open Work Work does not yet have per-unit mutable ability-field overrides. See
+same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
+0-based). `BlzSetUnitAbilityCooldown` sets one rank of one unit's ability: `unitState_t.cooldown_sets` holds up to
+`MAX_UNIT_COOLDOWN_SETS` entries of rawcode, 1-based level and seconds (`S_SpellSetUnitCooldown` in `s_spell.c`).
+The rank's next cooldown (`S_SpellStartCooldown` through `S_SpellUnitCooldown`) and `BlzGetUnitAbilityCooldown`
+read the entry, and `UnitRemoveAbility` forgets the ability's entries, as retail drops the ability object with its
+fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`
+and the 1.31 `BlzSetAbility*Field` natives) are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
+
+`SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `g_food.c`) through revival,
+owner changes and upgrades; `true` charges the authored `fused` again. World Editor names the action "Enable/Disable
+Supply Usage" (`TriggerStrings.txt`), so food the unit provides (`fmade`) is left alone. Tests:
+`wc3_food.unit_use_food_off_holds_supply_usage_at_zero_until_turned_on`,
+`wc3_custom_maps.set_unit_use_food_takes_a_unit_out_of_its_owners_food`,
+`wc3_custom_maps.unit_ability_cooldown_is_set_per_unit_and_level` and
+`wc3_save.unit_cooldown_sets_and_food_switch_round_trip`.
 
 Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (loaded for what the data set's
 `common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in

@@ -202,7 +202,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
 /* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
 /* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
-static uint32_t const save_version = 32;
+/* Browser version 33: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 173). */
+static uint32_t const save_version = 33;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -245,7 +246,8 @@ static uint32_t const save_version = 32;
  * as modifiers. */
 /* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
  * alias, which restore that alias's life and mana. */
-static uint32_t const save_version = 172;
+/* Version 173 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
+static uint32_t const save_version = 173;
 
 #endif
 
@@ -4182,6 +4184,25 @@ TEST(wc3_save, held_item_passive_modifiers_round_trip) {
     /* The loaded entries are the ones a later drop takes back. */
     T_ASSERT(unit_removepassivemodifier(unit, &boots));
     T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
+}
+
+/* A script's per-unit cooldown and its "no supply usage" switch are unit state a load must keep. */
+TEST(wc3_save, unit_cooldown_sets_and_food_switch_round_trip) {
+    cstring_t filename = Test_TempPath("save-cooldown-sets.bin");
+    uint32_t const clap = MAKEFOURCC('A','H','t','c');
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(S_SpellSetUnitCooldown(unit, clap, 2, 9.25f));
+    G_SetUnitUseFood(unit, false);
+    T_ASSERT(WriteGame(filename));
+    S_SpellForgetUnitCooldowns(unit, clap);
+    G_SetUnitUseFood(unit, true);
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_FEQ(S_SpellUnitCooldown(unit, clap, 2), 9.25f, 0.001f);
+    T_ASSERT(G_GetFood(unit) && G_GetFood(unit)->nofood);
 }
 
 TEST(wc3_save, current_combat_cargo_state_round_trips_without_migration) {

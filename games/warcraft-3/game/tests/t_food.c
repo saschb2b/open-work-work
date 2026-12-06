@@ -156,6 +156,36 @@ TEST(wc3_food, owner_change_transfers_accounted_food) {
 }
 
 
+/* SetUnitUseFood (World Editor: "Enable/Disable Supply Usage") holds a unit's food used at zero through a death's
+ * re-activation and a change of owner, and turning it back on charges the authored amount. Food made is not supply
+ * usage and stays. */
+TEST(wc3_food, unit_use_food_off_holds_supply_usage_at_zero_until_turned_on) {
+    gameClient_t *old_client = &game.clients[0];
+    gameClient_t *new_client = &game.clients[1];
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0.0f, 0.0f);
+    UnitBalance_t balance = *unit->data.UnitBalance;
+
+    balance.foodUsed = 3;
+    balance.foodMade = 6;
+    unit->data.UnitBalance = &balance;
+    unit->s.player = old_client->ps.number;
+    G_ActivateUnitFood(unit);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 3);
+    G_SetUnitUseFood(unit, false);
+    G_SetUnitUseFood(unit, false);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP], 6);
+    G_ActivateUnitFood(unit); /* revival and spawn re-activate the authored food */
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+    G_SetUnitPlayer(unit, new_client->ps.number);
+    T_EQ(new_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+    T_EQ(new_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP], 6);
+    G_SetUnitUseFood(unit, true);
+    G_SetUnitUseFood(unit, true);
+    T_EQ(new_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 3);
+    T_EQ(old_client->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], 0);
+}
+
 TEST(wc3_food, food_cap_ceiling_limits_effective_supply_without_losing_raw_cap) {
     gameClient_t *client = &game.clients[0];
 

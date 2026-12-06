@@ -742,6 +742,22 @@ uint32_t BlzEndUnitAbilityCooldown(jass_t *j) {
     return 0;
 }
 
+/* The rank (0-based in JASS) of an ability the unit has; another unit's copy and the type data stay as they are. */
+uint32_t BlzSetUnitAbilityCooldown(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
+    uint32_t const level = (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1;
+    float const seconds = jass_checknumber(j, 4);
+    if (unit && G_UnitAbilityLevel(unit, code)) S_SpellSetUnitCooldown(unit, code, level, seconds);
+    return 0;
+}
+
+uint32_t SetUnitUseFood(jass_t *j) {
+    edict_t *unit = jass_checkhandle(j, 1, "unit");
+    G_SetUnitUseFood(unit, jass_checkboolean(j, 2));
+    return 0;
+}
+
 uint32_t BlzStartUnitAbilityCooldown(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t const abilityId = (uint32_t)jass_checkinteger(j, 2);

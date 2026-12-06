@@ -90,6 +90,7 @@ typedef struct {
 #define MAX_HERO_ABILITIES 5 // Three standard skills, ultimate, and the Hero Attribute Bonus ability.
 #define MAX_ABILITIES 16 // slots; extra ability codes granted or stripped at runtime
 #define MAX_UNIT_COOLDOWNS 16 // independent per-unit ability cooldown records; does not consume buff/status capacity
+#define MAX_UNIT_COOLDOWN_SETS 8 // per-unit cooldown overrides; ranks a map retunes on one unit (F-Day: one)
 #define MAX_UNIT_STATUSES 16
 #define WC3_MANA_OVERCHARGE_LIMIT 2.0f // multiplier; Siphon Mana may reach twice normal max (patch 1.17)
 #define PLAYER_TEXT_BACKUP 16
@@ -1733,6 +1734,14 @@ typedef struct {
     uint32_t end_time;   /* authoritative game time in milliseconds */
 } abilityCooldown_t;
 
+/* A script's BlzSetUnitAbilityCooldown for one rank of one unit's ability (s_spell.c). The rank's next cooldown and
+ * BlzGetUnitAbilityCooldown read it; removing the ability from the unit forgets it, as the ability object goes. */
+typedef struct {
+    uint32_t code;  /* the rawcode the map names, alias included; zero means unused */
+    uint32_t level; /* 1-based ability level */
+    float seconds;  /* cooldown that rank starts on this unit */
+} abilityCooldownSet_t;
+
 /* Resolved ability cooldown window used by command validation and HUD cooldown presentation. */
 typedef struct {
     uint32_t start_time;
@@ -1973,6 +1982,7 @@ typedef struct {
     component_t component;
     int32_t used; /* food currently accounted to s.player; queue-head reservations live here */
     int32_t made; /* food capacity currently accounted to s.player */
+    bool nofood;  /* SetUnitUseFood(false): food used is held at zero; food made is not supply usage */
 } food_t;
 
 /* Worker-owned construction/repair relationship and concrete initiating ability. */
@@ -2457,6 +2467,7 @@ typedef struct {
     uint32_t status_occupied_mask;
     uint32_t next_status_id;
     abilityCooldown_t cooldowns[MAX_UNIT_COOLDOWNS];
+    abilityCooldownSet_t cooldown_sets[MAX_UNIT_COOLDOWN_SETS];
     edictAbilities_s overrides;
     uint32_t autocast;
     uint32_t passive_count; /* live entries in passive[] */
@@ -3678,6 +3689,7 @@ bool G_ReserveTrainingFood(edict_t *unit);
 void G_SetUnitFoodUsed(edict_t *unit, int32_t amount);
 void G_SetUnitFoodMade(edict_t *unit, int32_t amount);
 void G_ActivateUnitFood(edict_t *unit);
+void G_SetUnitUseFood(edict_t *unit, bool use);
 void G_ClearUnitFood(edict_t *unit);
 void G_ClearTrainingQueueFood(edict_t *producer);
 bool G_CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refund);
@@ -4433,6 +4445,9 @@ float S_SpellCooldownFraction(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float seconds);
 void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellEndCooldown(edict_t *caster, uint32_t code);
+float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level);
+bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds);
+void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code);
 void S_SpellResetCooldowns(edict_t *caster);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 
