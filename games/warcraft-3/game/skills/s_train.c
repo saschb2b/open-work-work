@@ -536,7 +536,13 @@ void ai_train_build(edict_t *ent) {
             G_QueueReadySound(completed);
             G_SendOwnerMinimapAlert(completed);
             G_PlayerScoreUnitTrained(completed);
-            G_PublishEvent(completed, EVENT_PLAYER_UNIT_TRAIN_FINISH);
+            /* The producer is the triggering unit and the finished unit the event
+             * source, as for TRAIN_START. Publishing on the finished unit made
+             * GetTriggerUnit the new unit, so Line Tower Wars' Sell trigger removed
+             * the Sell unit and left the tower; the producer's own unit event never
+             * fired. */
+            G_PublishEventWithSource(ent, EVENT_PLAYER_UNIT_TRAIN_FINISH, completed);
+            G_PublishEventWithSource(ent, EVENT_UNIT_TRAIN_FINISH, completed);
             G_BotUnitReady(completed);
             G_ApplyRallyOrder(ent, completed);
 #ifdef WC3_DEBUG_AI
