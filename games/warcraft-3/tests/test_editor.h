@@ -28,8 +28,8 @@
 #define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
 #define TE_TYPE_CHUNK 15   // bytes TE_TypeLines types a step: Nuklear keeps NK_INPUT_MAX (16) less its terminator
-#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 6 icons and the terrain palette's, about 30
-#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 6 icons and the palettes', about 40
+#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 9 icons and the terrain palette's, about 30
+#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 9 icons and the palettes', about 40
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too

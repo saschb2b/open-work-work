@@ -42,7 +42,7 @@
                              // Nuklear's 4-pixel window padding above and below
 #define ED_STATUS_H 22.0f    // pixels; the status bar's height
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
-#define ED_TOOLBAR_SLOTS 8   // toolbar buttons and gaps: New, Open, Save | Undo, Redo | Test Map
+#define ED_TOOLBAR_SLOTS 12  // toolbar buttons and gaps: New, Open, Save | Cut, Copy, Paste | Undo, Redo | Test Map
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
 #define ED_MAX_TILES 16      // ground tiles Apply Texture shows: World Editor 1.29.2 keeps a map to 16, the four ground
                              // bits of war3map.w3e version 11; a version 12 map's further tiles are logged, left out
@@ -95,7 +95,8 @@ typedef enum {
     S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_SCENARIOPROPS, S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS,
     S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS, S_MENU_ABILITIES, S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_MENU_MODULE,
     S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED,
-    S_MENU_OBJECTEDITOR, S_WARNING_OVERWRITEFILE, S_MENU_SELECTALL, S_COUNT
+    S_MENU_OBJECTEDITOR, S_WARNING_OVERWRITEFILE, S_MENU_SELECTALL, S_MENU_CUT, S_MENU_COPY, S_MENU_PASTE,
+    S_TOOLBAR_CUT, S_TOOLBAR_COPY, S_TOOLBAR_PASTE, S_UNDO_PASTE_DOODAD, S_UNDO_PASTE_UNIT, S_PASTEMODE, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */

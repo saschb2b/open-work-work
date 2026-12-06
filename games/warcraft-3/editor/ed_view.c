@@ -10,6 +10,7 @@
 #include "ed_control.h"
 #include "ed_region.h"
 #include "ed_select.h"
+#include "ed_clip.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -230,6 +231,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
         Ed_DrawSelection(out);
+        Ed_DrawPasting(out);
         Ed_DrawBrush(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
@@ -312,6 +314,7 @@ void Ed_ViewEvent(SDL_Event const *e) {
     if (!ed.doc.open || Ed_ObjectEvent(e)) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
+        if (Ed_ClipPress(e)) break; /* the pointer carries the clipboard: the click puts it down */
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
             bool const on = ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit);
             ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
