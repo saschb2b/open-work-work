@@ -30,6 +30,7 @@
 #include "ed_tileset.h"
 #include "ed_script.h"
 #include "ed_view.h"
+#include "ed_brush.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
 #define ED_MAX_MAPS 4096     // maps the Open dialog lists; common.c's FS_ListMaps stops at the same MAX_FS_MAPS
@@ -117,18 +118,6 @@ typedef struct {
  * [RegionBrushes] come last, outside the terrain palette. */
 typedef enum { PAL_HEIGHT, PAL_SHAPE, PAL_SIZE_CIRCLE, PAL_SIZE_SQUARE, PAL_TEXTURE, PAL_CLIFF, PAL_CLIFFTYPE,
                PAL_REGION, PAL_COUNT } edPalSection_t;
-
-/* What a stroke does: World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives
- * their actions; Apply Texture's ground tile and its [MiscBrushes] Blight, Nothing (Boundary) and Unnothing (Remove
- * Boundary); Apply Cliff's [CliffBrushes] in row order (their keys name them: WESTRING_DECTWO to WESTRING_INCTWO),
- * then [MiscBrushes] DeepWater, ShallowWater and Ramp. */
-typedef enum {
-    BRUSH_RAISE, BRUSH_LOWER, BRUSH_PLATEAU, BRUSH_NOISE, BRUSH_SMOOTH,
-    BRUSH_TILE, BRUSH_BLIGHT, BRUSH_BOUNDARY, BRUSH_UNBOUNDARY,
-    BRUSH_DEC_TWO, BRUSH_DEC_ONE, BRUSH_SAME_LEVEL, BRUSH_INC_ONE, BRUSH_INC_TWO,
-    BRUSH_DEEP_WATER, BRUSH_SHALLOW_WATER, BRUSH_RAMP,
-    BRUSH_COUNT
-} edBrush_t;
 
 /* One palette button as a row of WorldEditData.txt gives it, "WESTRING_KEY,icon path", or a ground tile as
  * TerrainArt\Terrain.slk gives it, its name's key and its texture. */
@@ -276,7 +265,8 @@ typedef struct {
     edDoc_t doc;
     struct { vec2_t pos; vec3_t angles; float dist, fov; } cam;
     viewDef_t view;           /* the frame's view, for picking until the next one */
-    size2_t window;
+    size2_t window;           /* the window in editor pixels: its pixels divided by scale */
+    float scale;              /* window pixels per editor pixel: ed_scale, or the desktop's (EdGL_Scale) */
     bool layers[LAYER_COUNT];
     edPick_t sel;
     edDrag_t drag;

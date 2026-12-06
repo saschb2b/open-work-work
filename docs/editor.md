@@ -115,7 +115,7 @@ lacks (an enhancement) uses the same controls and keeps its own texts and positi
 Players and map makers start the same program the same way: [the launcher](first-run-setup.md)
 (`client/cl_launcher.c`, run from `common/main.c` before any data is mounted) is the page every start shows. It grew
 out of the first-run setup, which stays as its install chooser (`client/cl_setup.c`), and is laid out like the big
-studios' launchers: the structure (a game page, one large Play button, the tool's button beside it, an edition picker,
+studios' launchers: the structure (a game page, one large Play button, a small button for the tool, an edition picker,
 settings, news), never Blizzard's app or its branding.
 
 | Launcher part | Does | State |
@@ -123,7 +123,7 @@ settings, news), never Blizzard's app or its branding.
 | The install | The Warcraft III folder in use, with Change (the install list, folder picker, drop, in-game browser) | Built |
 | Edition | Reign of Chaos or The Frozen Throne, remembered (`cl_launcher_expansion`) | Built |
 | **Play** | Mounts the data and continues into the main menu in the same window | Built |
-| **Editor** | Loads `libeditor` and continues into the editor in the same window; shown only when the module is present | Built: a `libeditor.dll`/`.so`/`.dylib` beside the program that exports `GetEditorAPI` shows it (`CL_EditorPresent`, `client/cl_editor_lib.c`); `CL_Launcher` returns `LAUNCH_EDITOR`, and `common/main.c` mounts the data and runs the editor (`CL_Editor`). Releases leave the module out until version 1 (decision 4), so players see no button yet |
+| **Editor** | A small button in the top row, left of Settings, that loads `libeditor` and continues into the editor in the same window; shown only when the module is present | Built: a `libeditor.dll`/`.so`/`.dylib` beside the program that exports `GetEditorAPI` shows it (`CL_EditorPresent`, `client/cl_editor_lib.c`); `CL_Launcher` returns `LAUNCH_EDITOR`, and `common/main.c` mounts the data and runs the editor (`CL_Editor`). Play keeps its row to itself. Releases carry the module as a preview (decision 4) |
 | Update | The updater's state (`CL_UpdateStatus`) with Update, the download's progress, Restart | Built; the main menu's box is gone |
 | What's new | The latest release's title and entries, with Release Notes | Built, from `update.json`'s `title` and `entries` ([updates.md](updates.md#whats-new)) |
 | Settings | Video mode, fullscreen, "start the game directly" | Built. The notes come in English only; a language setting waits for translated notes |
@@ -132,14 +132,15 @@ settings, news), never Blizzard's app or its branding.
 - **Starting without it.** `-play` (and any `+map`, `+menu_*`, `+load`, `-connect` or `-data` start, as before)
   skips the launcher; **Start the game directly** in its settings does too, and `-launcher` brings it back.
   `-editor [map]` opens the editor directly, with the map when a game path follows (`-editor Maps\MyMap.w3x`); a copy
-  without the module opens the launcher, which says there is no editor yet. The installer's Start menu gets "Open
-  Work Work" (the launcher) and, when the editor ships, "Open Work Work Editor" (`-editor`); a Steam Deck
+  without the module opens the launcher, which says this copy has no editor. The installer's Start menu gets "Open
+  Work Work" (the launcher); an "Open Work Work Editor" entry (`-editor`) waits for version 1; a Steam Deck
   non-Steam-game entry can use `-play`.
 - **Steam Deck Game Mode** keeps the controller path (A, B, X, Y, Start, D-pad). The Editor button stays hidden
   there: the editor wants a mouse and keyboard, which Desktop Mode has.
 - **One window, one renderer.** The launcher brings up the renderer once; Play keeps it (and reloads its start-up
   assets once the data is mounted, `CL_LauncherMounted`), so the game starts no second window and loads no art twice.
-  Editor does the same: the editor draws in that window with that renderer.
+  Editor does the same: the editor draws in that window with that renderer, and maximises it first
+  (`re.MaximizeWindow`), since the launcher sized it for the game's video mode (1280x720 by default).
 - **Boundary.** The launcher is engine code and names no game rule; it shows what the editor module and the updater
   report through their function tables.
 
@@ -173,6 +174,7 @@ at the same place conflict.
 |---|---|
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
+| [UI scale](editor/ui-scale.md) | The shell on a high-density screen: editor pixels at the desktop's scale (`Xft.dpi`, `ed_scale`), sharp text, pointer and picking |
 | [Panning by dragging](editor/viewport-pan.md) | A drag keeps the grabbed ground under the pointer at any zoom, window size and view angle |
 | [Escape, pop-ups and the overwrite question](editor/escape.md) | Escape closes a menu and cancels a dialog, a press outside a drop-down, Save As asking before it replaces a file |
 | [A backup on every save](editor/backup.md) | Save and Save As keep the file they replace as `<name>.bak`; `ed_backup` |
@@ -230,8 +232,10 @@ Decided by the owner on 2026-12-02:
 1. **UI toolkit:** Nuklear, so the build stays C.
 2. **The launcher shows at every start**, with "start the game directly" in its settings and `-play` to skip it.
 3. **Updates live in the launcher only:** the main menu's update box goes away when the launcher has it.
-4. **The editor ships from version 1:** `libeditor` goes into the installer and the AppImage, and the Editor button
-   appears for everyone once version 1 is done.
+4. **The editor ships as a preview** (changed by the owner on 2026-12-06; first decided as "ships from version 1"):
+   `libeditor` goes into the Windows installer and zip, the Linux AppImage and archive and the Flatpak
+   (`dist-scripts/*/package.sh`, whose check fails a release without it, and the Flatpak manifest), and the launcher
+   shows it as a small Editor button beside Settings. Play stays the page's one large button.
 
 Decided by the owner on 2026-12-03:
 
@@ -248,7 +252,7 @@ Still open: the **scope of version 1**, as above or a smaller first cut (for exa
 - **The main window is code.** World Editor's menus, toolbar, tool palette, minimap and status bar are not in its
   data; they are rebuilt from World Editor 1.29.2 as it runs (on Windows or under Wine), entry by entry, with their
   texts and icons from the data. `WorldEditLayout.txt` gives pixels as World Editor drew them at 100% display scaling;
-  on high-density screens the editor scales them.
+  on high-density screens the editor scales them by the desktop's UI scale ([UI scale](editor/ui-scale.md)).
 
 - **The Trigger Editor** is the largest part: `TriggerData.txt` defines hundreds of functions, and World Editor's script
   generation has many special cases. It comes last and should start with a round-trip over every retail map.

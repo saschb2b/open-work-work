@@ -97,7 +97,7 @@ void Ed_CameraPalette(float min_w) {
 bool Ed_CameraEvent(SDL_Event const *e) {
     vec3_t hit;
     bool const drag = e->type == SDL_MOUSEMOTION && ed.drag == DRAG_OBJECT && edr.grab == GRAB_CAMERA;
-    if (drag && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
+    if (drag && Ed_Trace(e->motion.x, e->motion.y, &hit))
         Ed_Camera(ed.sel.index)->target[0] = hit.x, Ed_Camera(ed.sel.index)->target[1] = hit.y;
     if (e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) return false;
     ed.sel = Ed_PickMarker((float)e->button.x, (float)e->button.y, LAYER_CAMERAS, LAYER_CAMERAS);
