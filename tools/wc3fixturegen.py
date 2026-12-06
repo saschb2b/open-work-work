@@ -6,6 +6,8 @@
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> script          <dir>/war3map.j: the direct launch's script with a timer trigger typed in,
                                            which maptool -script puts in Maps/Launch-script.w3m (docs/editor.md)
+    wc3fixturegen.py <dir> newmap-script   <dir>/war3map.j: the script pasted into a map New Map makes, which
+                                           maptool -script puts in Maps/Launch-newmap.w3m and .w3x (docs/editor.md)
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
     wc3fixturegen.py <dir> pathing         the map editor's pathing map: the RoC codec map on its own terrain
     wc3fixturegen.py <dir> pathing-tft     the same map in The Frozen Throne's format (.w3x, war3map.doo version 8)
@@ -83,6 +85,18 @@ def edited_script():
     script = launch_script("direct")
     end = script.rindex("endfunction\n")
     return SCRIPT_TRIGGER + script[:end] + SCRIPT_CALL + script[end:]
+
+
+# What test_editor_newmap.c pastes into the map File > New Map makes (docs/editor.md#new-map), which has no script:
+# config() sets up its one player, main() checks it. maptool -script -j puts the same into Launch-newmap.
+NEWMAP_SCRIPT = (
+    "function config takes nothing returns nothing\n"
+    "call SetPlayerController(Player(0), MAP_CONTROL_USER)\n"
+    "endfunction\n"
+    "function main takes nothing returns nothing\n"
+    "call BJassAssert(GetPlayerController(Player(0)) == MAP_CONTROL_USER, \"newmap main controller 0\")\n"
+    "call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_PLAYING, \"newmap main slot state 0\")\n"
+    "endfunction\n")
 
 
 def generate(directory, name, players, script, flags=0x40, races=None):
@@ -464,6 +478,9 @@ if __name__ == "__main__":
     elif kind == "script":
         target.mkdir(parents=True, exist_ok=True)
         (target / "war3map.j").write_bytes(edited_script().encode())
+    elif kind == "newmap-script":
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "war3map.j").write_bytes(NEWMAP_SCRIPT.encode())
     elif kind.startswith("codec-") and kind[6:] in CODEC_MAPS:
         generate_codec(target, kind[6:])
     elif kind == "pathing":

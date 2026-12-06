@@ -166,6 +166,12 @@ static bool Ed_Rebase(cstring_t disk) {
 static bool Ed_Write(cstring_t disk) {
     char err[256] = "";
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
+    /* A map New Map made has no script until one is pasted in (w3_newmap.c's TODO): it saves and test-play starts it,
+     * but the game runs no config() or main() for it and retail's does not start it. Said once per write: save, Save
+     * As, test-play's copy. */
+    if (Ed_ScriptMissing())
+        fprintf(stderr, "editor: %s has no war3map.j: the game runs no script for it and Warcraft III 1.29.2 does not "
+                "start it until one is pasted into Module > Trigger Editor\n", ed.doc.path);
     if (Ed_Unchanged()) {
         FILE *f = fopen(disk, "wb");
         bool ok = f && fwrite(ed.doc.orig, 1, ARRAY_COUNT(ed.doc.orig), f) == ARRAY_COUNT(ed.doc.orig);

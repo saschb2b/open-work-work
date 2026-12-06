@@ -11,8 +11,11 @@
  *   - war3map.w3i has one player and one force with every player, the flags, fog and water tint most Frozen Throne maps
  *     keep, and its texts in war3map.wts; the placement, region and camera files are empty at the Frozen Throne maps'
  *     versions. The pathing, shadows and minimap are built from the terrain as a save builds them.
- * TODO: war3map.j, war3map.wtg and war3map.wct are not written yet: a new map's script comes from the map script
- * generator of the Scenario work (docs/editor.md#new-map), its trigger files from the trigger editor.
+ * TODO: war3map.j, war3map.wtg and war3map.wct are not written: a new map has no script, so the game starts it only once
+ * one is pasted into the editor's Trigger Editor window (ed_script.c) or put in by maptool -script -j. World Editor
+ * writes the script itself: its skeleton (globals, InitGlobals, the Melee Initialization trigger, main, config) around
+ * the parts W3_JassRewrite writes from war3map.w3i (w3_jassgen.c, PR #88), once #88 is merged; the trigger files
+ * come with M6's GUI Trigger Editor (docs/editor.md#new-map).
  */
 #include "games/warcraft-3/common/w3_newmap.h"
 #include "games/warcraft-3/common/w3_placing.h"
@@ -139,24 +142,6 @@ static bool W3_NewInfo(w3NewMap_t const *in, w3eFile_t const *w3e, w3iFile_t *w,
     return (wts->head.tail = malloc(4)) && (memcpy(wts->head.tail, "\r\n\r\n", 4), ARRAY_COUNT(wts->head.tail) = 4);
 }
 
-/* A file of the new map: data encoded, then decoded again as opening the saved map decodes it; data is freed. A raw
- * file (kind W3F_RAW) takes bytes, which it owns. */
-static bool W3_AddFile(w3MapDoc_t *doc, cstring_t name, w3FileKind_t kind, void *data, uint8_t *bytes, uint32_t size,
-                       char *err, size_t errsz) {
-    w3MapFile_t f = { .name = strdup(name), .kind = kind };
-    bool ok = f.name && (kind == W3F_RAW || W3_EncodeFile(kind, data, &bytes, &size, err, errsz));
-    if (kind != W3F_RAW) W3_FreeFile(kind, data);
-    f.bytes = bytes, ARRAY_COUNT(f.bytes) = size;
-    ok = ok && (kind == W3F_RAW || (f.data = W3_DecodeFile(kind, bytes, size, &doc->ctx, err, errsz)));
-    w3MapFile_t *grown = ok ? realloc(doc->files, (ARRAY_COUNT(doc->files) + 1) * sizeof(*grown)) : NULL;
-    if (!grown) {
-        if (ok) snprintf(err, errsz, "out of memory for %s", name);
-        return W3_FreeFile(kind, f.data), free(f.name), free(f.bytes), false;
-    }
-    doc->files = grown, doc->files[ARRAY_COUNT(doc->files)++] = f;
-    return true;
-}
-
 /* The pathing, shadows and minimap of the new map, from the decoded terrain, properties and placements. */
 static bool W3_NewDerived(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
     cstring_t const name = "a new map";
@@ -176,7 +161,8 @@ static bool W3_NewDerived(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size
         W3_PathingFor(in->path, &p, name);
         if (!W3_BuildPathing(&p, wpm, all))
             return W3_FreeFile(W3F_WPM, wpm), snprintf(err, errsz, "its pathing does not build"), false;
-        if (!W3_AddFile(doc, "war3map.wpm", W3F_WPM, wpm, NULL, 0, err, errsz)) return false;
+        if (!W3Map_Add(doc, &(w3MapFile_t){ .name = "war3map.wpm", .kind = W3F_WPM, .data = wpm }, err, errsz))
+            return false;
     }
     if (in->shadows) {
         w3Shadows_t s = { .w3e = w3e, .doo = doo };
@@ -187,7 +173,8 @@ static bool W3_NewDerived(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size
         W3_ShadowsFor(in->shadows, &s, name);
         if (!W3_BuildShadows(&s, shd->bytes, all))
             return W3_FreeFile(W3F_SHD, shd), snprintf(err, errsz, "its shadows do not bake"), false;
-        if (!W3_AddFile(doc, "war3map.shd", W3F_SHD, shd, NULL, 0, err, errsz)) return false;
+        if (!W3Map_Add(doc, &(w3MapFile_t){ .name = "war3map.shd", .kind = W3F_SHD, .data = shd }, err, errsz))
+            return false;
     }
     if (in->minimap) {
         w3Minimap_t m = { .w3e = w3e, .w3i = w3i, .doo = doo, .units = units };
@@ -199,9 +186,11 @@ static bool W3_NewDerived(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size
         bool const ok = img && W3_WriteBLPJpeg(img, W3_MINIMAP_QUALITY, &blp, &size) && W3_BuildMinimapIcons(&m, mmp);
         free(img);
         if (!ok) return free(blp), W3_FreeFile(W3F_MMP, mmp), snprintf(err, errsz, "its minimap does not build"), false;
-        if (!W3_AddFile(doc, "war3mapMap.blp", W3F_RAW, NULL, blp, size, err, errsz))
-            return W3_FreeFile(W3F_MMP, mmp), false;
-        if (!W3_AddFile(doc, "war3map.mmp", W3F_MMP, mmp, NULL, 0, err, errsz)) return false;
+        w3MapFile_t pic = { .name = "war3mapMap.blp", .kind = W3F_RAW, .bytes = blp };
+        ARRAY_COUNT(pic.bytes) = size;
+        if (!W3Map_Add(doc, &pic, err, errsz)) return W3_FreeFile(W3F_MMP, mmp), false;
+        if (!W3Map_Add(doc, &(w3MapFile_t){ .name = "war3map.mmp", .kind = W3F_MMP, .data = mmp }, err, errsz))
+            return false;
     }
     return true;
 }
@@ -245,13 +234,17 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
         w3r->version = W3_NEW_W3R;
         ok = W3_NewHeader(doc, in->texts[W3N_NAME], w3i) || (snprintf(err, errsz, "out of memory"), false);
     }
-    struct { cstring_t name; w3FileKind_t kind; void *data; } const files[] = {
-        { "war3map.w3e", W3F_W3E, w3e }, { "war3map.w3i", W3F_W3I, w3i }, { "war3map.wts", W3F_WTS, wts },
-        { "war3map.doo", W3F_DOO, doo }, { "war3mapUnits.doo", W3F_UNITS, units }, { "war3map.w3r", W3F_W3R, w3r },
-        { "war3map.w3c", W3F_W3C, w3c },
+    w3MapFile_t const files[] = {
+        { .name = "war3map.w3e", .kind = W3F_W3E, .data = w3e },
+        { .name = "war3map.w3i", .kind = W3F_W3I, .data = w3i },
+        { .name = "war3map.wts", .kind = W3F_WTS, .data = wts },
+        { .name = "war3map.doo", .kind = W3F_DOO, .data = doo },
+        { .name = "war3mapUnits.doo", .kind = W3F_UNITS, .data = units },
+        { .name = "war3map.w3r", .kind = W3F_W3R, .data = w3r },
+        { .name = "war3map.w3c", .kind = W3F_W3C, .data = w3c },
     };
     FOR_LOOP(i, sizeof(files) / sizeof(*files)) {
-        if (ok) ok = W3_AddFile(doc, files[i].name, files[i].kind, files[i].data, NULL, 0, err, errsz);
+        if (ok) ok = W3Map_Add(doc, &files[i], err, errsz);
         else W3_FreeFile(files[i].kind, files[i].data);
     }
     if (ok) ok = W3_NewDerived(in, doc, err, errsz);

@@ -293,6 +293,75 @@ static void TN_StepKeys(void) {
     }
 }
 
+/* What the script test pastes: tools/wc3fixturegen.py's NEWMAP_SCRIPT, which maptool -script puts into
+ * Maps\Launch-newmap.w3m and .w3x, where test-wc3-map-launch sees its config() and main() run. */
+static cstring_t const tn_script =
+    "function config takes nothing returns nothing\n"
+    "call SetPlayerController(Player(0), MAP_CONTROL_USER)\n"
+    "endfunction\n"
+    "function main takes nothing returns nothing\n"
+    "call BJassAssert(GetPlayerController(Player(0)) == MAP_CONTROL_USER, \"newmap main controller 0\")\n"
+    "call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_PLAYING, \"newmap main slot state 0\")\n"
+    "endfunction\n";
+static cstring_t tn_typing; /* what is left of it to type */
+
+/* The bytes of a map's war3map.j are the pasted script. */
+static bool TN_Pasted(w3MapDoc_t *map) {
+    w3MapFile_t const *j = W3Map_Find(map, "war3map.j");
+    blobFile_t const *b = j ? j->data : NULL;
+    uint8_t const *bytes = b ? b->bytes : j ? j->bytes : NULL;
+    uint32_t const n = b ? ARRAY_COUNT(b->bytes) : j ? ARRAY_COUNT(j->bytes) : 0;
+    return bytes && n == strlen(tn_script) && !memcmp(bytes, tn_script, n);
+}
+
+/* By keys in each edition, with no map open: Ctrl+N and OK make a map without a script, whose Module > Trigger Editor
+ * (F4) shows an empty war3map.j that changes nothing; the script pasted into it is one edit, which Ctrl+S, asking for
+ * a name, saves. How KGS TD gets its script until World Editor's own is written (w3_newmap.c's TODO). */
+static void TN_StepScript(void) {
+    teText_t const *t;
+    switch (te.stage) {
+    case 0: if (!ed.doc.open && ed.dialog == DLG_NONE) TE_Key(SDLK_n, KMOD_LCTRL), te.stage++; break;
+    case 1: if (TE_Find(TN_T("Neue Karte erzeugen-#")) && TE_Click(TN_T("OK-#"))) te.stage++; break;
+    case 2:
+        if (!ed.doc.open || ed.dialog != DLG_NONE) break;
+        T_ASSERT(!W3Map_Find(&ed.doc.map, "war3map.j") && !Ed_HasScript() && Ed_ScriptMissing());
+        TE_Key(SDLK_F4, 0), te.stage++;
+        break;
+    case 3:
+        if (!(t = TE_Find(TN_T("Eigener Skript-Code-#:")))) break;
+        T_ASSERT(Ed_HasScript() && Ed_ScriptMissing() && !Ed_Dirty() && !Ed_CanUndo());
+        TE_Down(t->rect.x + TE_WINDOW_W / 4, t->rect.y + t->rect.h + 40), te.release = true; /* into the text */
+        tn_typing = tn_script, te.stage++;
+        break;
+    case 4: if (TE_TypeLines(&tn_typing)) te.stage++; break;
+    case 5:
+        T_ASSERT(TN_Pasted(&ed.doc.map) && !Ed_ScriptMissing() && Ed_Dirty() && ed.doc.count == 1);
+        TE_Key(SDLK_s, KMOD_LCTRL), te.stage++;
+        break;
+    case 6: if (TE_Find(TN_T("Karte speichern unter-#")) && TE_Click(TN_T("OK-#"))) te.stage++; break;
+    case 7: if (ed.doc.disk[0] && ed.dialog == DLG_NONE) TE_Close(), te.stage++; break;
+    }
+}
+
+TEST(editor, new_map_takes_a_pasted_script) {
+    FOR_LOOP(e, 2) {
+        w3MapDoc_t map;
+        uint32_t size = 0;
+        char err[160] = "";
+        tn_ed = e;
+        TE_Begin(TN_StepScript);
+        Cvar_Set("fs_expansion", tn_editions[e].expansion);
+        TE_RemoveSaved(TN_Path("Maps"));
+        TE_Run(NULL);
+        T_EQ(te.stage, 8u);
+        uint8_t *saved = TE_ReadSaved(TN_Path("Maps"), &size);
+        T_ASSERT(saved && W3Map_Open(&map, saved, size, err, sizeof(err)) && TN_Pasted(&map)); /* as pasted */
+        if (saved) W3Map_Free(&map);
+        free(saved);
+    }
+    Cvar_Set("fs_expansion", "0");
+}
+
 TEST(editor, new_map_asks_to_save_changes_first) {
     FOR_LOOP(e, 2) {
         tn_ed = e;

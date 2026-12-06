@@ -593,14 +593,17 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
 	@$(BIN_DIR)/maptool$(EXE_EXT) -script $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
-	@# The maps File > New Map makes from the editor's data in each edition (docs/editor.md#new-map): test-wc3-map-launch
-	@# plays them, and they read and write back byte for byte through the map-file codecs.
+	@# The maps File > New Map makes from the editor's data in each edition (docs/editor.md#new-map), which read and
+	@# write back byte for byte through the map-file codecs, with the script test_editor_newmap.c pastes into them put
+	@# in by maptool -script: test-wc3-map-launch plays them.
+	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/NewMap newmap-script
 	@for ext in w3m w3x; do \
-		map=$(TESTS_RES_DIR)/Maps/Launch-newmap.$$ext; set --; mpqs="War3 War3Local"; \
+		new=$(EDITOR_DATA_DIR)/NewMap/New.$$ext; set --; mpqs="War3 War3Local"; \
 		if [ $$ext = w3x ]; then mpqs="$$mpqs War3x War3xLocal"; fi; \
 		for mpq in $$mpqs; do set -- "$$@" -data $(EDITOR_DATA_DIR)/$$mpq.mpq; done; \
-		$(BIN_DIR)/maptool$(EXE_EXT) -newmap "$$@" -save $$map > $(TESTS_DIR)/newmap.log 2>&1 && \
-		$(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $$map >> $(TESTS_DIR)/newmap.log 2>&1 || \
+		{ $(BIN_DIR)/maptool$(EXE_EXT) -newmap "$$@" -save $$new && $(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $$new && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -script $$new "$$@" -j $(EDITOR_DATA_DIR)/NewMap/war3map.j \
+			-save $(TESTS_RES_DIR)/Maps/Launch-newmap.$$ext; } > $(TESTS_DIR)/newmap.log 2>&1 || \
 		{ cat $(TESTS_DIR)/newmap.log; exit 1; }; \
 	done
 	@set --; \

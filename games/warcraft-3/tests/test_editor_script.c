@@ -13,7 +13,6 @@
 #include "games/warcraft-3/jass/jass_api.h"
 
 #define TSC_TEXTS 4      // edition texts TSC_T keeps at once: a step names at most this many
-#define TSC_CHUNK 15     // bytes typed a frame: Nuklear keeps NK_INPUT_MAX (16) less its terminator
 #define TSC_ERRORS 8     // errors a jass_check test keeps; none finds more
 #define TSC_SAVED "Maps\\Script\\Edited.w3m" /* where the edited Launch-direct is saved */
 #define TSC_BAD "Maps\\Script\\Bad.w3m"      /* the name a script with errors is not saved under */
@@ -67,16 +66,7 @@ static cstring_t TSC_T(cstring_t text) {
     return s;
 }
 
-/* Types the rest of tsc_typing a step at a time, a line's end with the Enter key; true once all of it is typed. */
-static bool TSC_Typed(void) {
-    char chunk[TSC_CHUNK + 1];
-    size_t const n = MIN(strcspn(tsc_typing, "\n"), (size_t)TSC_CHUNK);
-    if (!*tsc_typing) return true;
-    if (!n) return TE_Key(SDLK_RETURN, 0), tsc_typing++, false;
-    memcpy(chunk, tsc_typing, n), chunk[n] = '\0';
-    TE_Type(chunk), tsc_typing += n;
-    return false;
-}
+static bool TSC_Typed(void) { return TE_TypeLines(&tsc_typing); }
 
 /* The open map's war3map.j. */
 static blobFile_t const *TSC_Script(void) {

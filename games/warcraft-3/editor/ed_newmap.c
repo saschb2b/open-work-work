@@ -1,7 +1,8 @@
 /*
  * ed_newmap.c - File > New Map (docs/editor.md#new-map): World Editor's Create New Map dialog as
- * UI\WorldEditLayout.txt's [NewMapDialog] places it and its strings name it. The map's width and height go from [WorldEditMisc]'s smallest size
- * to its largest; the playable area inside the camera margins and its [MapSizes] name follow them; the tileset's menu
+ * UI\WorldEditLayout.txt's [NewMapDialog] places it and its strings name it. The map's width and height go from
+ * [WorldEditMisc]'s smallest size to its largest; the playable area inside the camera margins and its [MapSizes] name
+ * follow them; the tileset's menu
  * and its tiles choose the initial tile, then the initial cliff level, the water over it and the random height field.
  * OK builds the map (w3_newmap.c), writes it as Maps\Test\<WESTRING_UNTITLED> in the user's folder, where the renderer
  * reads it, and opens it as an untitled document: its history is empty, it is unchanged, and Save asks for a name.

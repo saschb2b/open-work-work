@@ -90,7 +90,7 @@ static edItem_t const ed_advanced_items[] = {
 
 /* TODO: World Editor 1.29.2's F4 for the Trigger Editor is its accelerator table's, not in its data. */
 static edItem_t const ed_module_items[] = {
-    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasScript, NULL, true },
+    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasMap, NULL, true }, /* a map without a script gets one */
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
