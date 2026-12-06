@@ -1225,9 +1225,13 @@ TEST(wc3_jass_map, region_rectangles_add_query_and_clear) {
     ));
 }
 
+/* The players sit in Human slots: ForceEnumPlayers skips empty slots. */
 TEST(wc3_jass_map, force_filters_counts_callbacks_and_alliances) {
+    mapPlayer_t human = { .used = true, .playerType = kPlayerTypeHuman };
+    bool ok;
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = &human;
     G_SetPlayerAlliance(&game.clients[0].ps, &game.clients[1].ps, ALLIANCE_PASSIVE, true);
-    T_ASSERT(run_test_jass(
+    ok = run_test_jass(
         "globals\n"
         "  integer enum_count = 0\n"
         "  integer enum_sum = 0\n"
@@ -1259,7 +1263,9 @@ TEST(wc3_jass_map, force_filters_counts_callbacks_and_alliances) {
         "  call ForceClear(picked)\n"
         "  call BJassAssert(not IsPlayerInForce(Player(0), picked), \"force clear\")\n"
         "endfunction\n"
-    ));
+    );
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    T_ASSERT(ok);
 }
 
 /* =========================================================================

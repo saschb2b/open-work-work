@@ -69,6 +69,29 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 169 (browser 29) carries JASS snapshot version 13, the VM's return-bug handle table, described with the
+JASS snapshot below. `wc3_save.return_bug_handle_ids_round_trip` covers it.
+
+Version 168 (browser 28) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
+a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
+`G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle
+Fight's lane walls were gone after a load. `wc3_save.terrain_pathing_edits_round_trip` covers a blocked cell and a
+cell the script opened over an authored wall.
+
+Version 167 (browser 27) adds `event_t.limit_seen`, the state a `TriggerRegisterPlayerStateEvent` subscription last
+saw: the event fires when the state enters its limit, so a change made just before a save must still fire after the
+load. `wc3_save.player_state_event_baseline_round_trips` covers it.
+
+Version 166 (browser 26) adds `edict_t.script_unit_types_removed`, the classification words `UnitRemoveType` took from
+a unit, which `IsUnitType` and the AI's towns now read (`UnitAddType` keeps its own mask, `script_unit_types`). Both
+are plain values in the raw edict record. `wc3_save.removed_unit_classification_round_trips` covers them.
+
+Version 165 (browser 25) adds `item_t.phoenix_fire_next_ms[MAX_ITEM_ABILITIES]`: each Phoenix Fire (`Apxf`) alias
+an item lists fires on its own clock, kept on the item by the entry's place in its `abilList`, so a cannon keeps its
+cooldown across a save and when it changes hands. The item record is a raw component record, so its size changed.
+Regression: `wc3_custom_maps.every_carried_phoenix_fire_item_fires_on_its_own_cooldown` (save and load between
+volleys; no cannon may fire early).
+
 Version 164 (browser 24) adds `playerScript_t.ai_difficulty`, the lobby slot's AI level that `GetAIDifficulty` and
 `MeleeDifficulty` answer, and changes the meaning of `playerScript_t.handicap` from a percentage to the native
 multiplier (1.0 = 100%). Neither the lobby slots nor `mapPlayer_t` are saved: the lobby's handicap and AI level live
@@ -1367,7 +1390,7 @@ when a crippled melee player's reveal countdown runs out
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
 
-Native version 165 and browser version 25 carry JASS snapshot version 13, which adds the VM's return-bug table after
+Native version 169 and browser version 29 carry JASS snapshot version 13, which adds the VM's return-bug table after
 the globals: a `uint32_t` bucket count (0 when the script never turned a handle into an integer, else
 `BZ_JASS_HANDLE_ID_BUCKETS`) and each bucket as a sparse array of handles indexed by handle id, written with the
 ordinary value encoder. Pre-1.24 maps (DotA 6.61c, JDay) keep handle ids in game caches and integer arrays and turn

@@ -142,7 +142,6 @@ typedef struct {
     token_t * (*parse)(wordExtractor_t *p);
 } jassSyntax_t;
 
-#define JASS_DELIMITERS ",;()[]+-/*=<>!" // single-character JASS tokens; jlex pairs ==, <=, >=, !=
 
 static const jassSyntax_t jass_syntax[] = {
     [JASS_MODE_JASS] = { JASS_DELIMITERS, JASS_ParseTokens },
@@ -2707,6 +2706,13 @@ static void jass_remove_bom(string_t buf) {
     if (u[0] == 0xEF && u[1] == 0xBB && u[2] == 0xBF) { memmove(buf, buf + 3, strlen(buf + 3) + 1); return; }
     if (u[0] == 0xFF && u[1] == 0xFE)                  { memmove(buf, buf + 2, strlen(buf + 2) + 1); return; }
     if (u[0] == 0xFE && u[1] == 0xFF)                  { memmove(buf, buf + 2, strlen(buf + 2) + 1); }
+}
+
+/* A script as the parser reads it, in place: comments out (their line breaks stay, so lines keep their numbers) and
+ * a byte order mark. jass_check prepares its sources as the VM does. */
+void jass_cleansource(string_t buf) {
+    jass_remove_comments(buf);
+    jass_remove_bom(buf);
 }
 
 /* Inspect the same parsed declaration the VM will evaluate, rather than
