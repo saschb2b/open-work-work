@@ -23,8 +23,11 @@ bool Com_ServerWorkerBusy(void) { return false; }
 #include "../../../common/mpq.h"
 #include "../../../common/video_modes.h"
 
+/* The last image and model names the renderer stubs saw, copied: the FDF parsers pass their own stack buffers. */
 static char const *captured_image_path;
 static char const *captured_model_path;
+static PATHSTR captured_image_buf, captured_model_buf;
+#define CAPTURE_PATH(var, buf, name) ((var) = (name) ? (snprintf((buf), sizeof(buf), "%s", (name)), (buf)) : NULL)
 static char captured_command[8192];
 static char captured_movie_path[MAX_PATHLEN];
 static char captured_cvar_name[64];
@@ -111,6 +114,10 @@ void Sys_Quit(void) {}
 /* Test files are not on disk, so nothing keys a per-map cache: the map pane verifies each read anew. */
 static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_name, (void)mtime; return false; }
 
+static int test_font_index(cstring_t name, uint32_t size) { (void)name; (void)size; return 1; }
+
+/* Imports every menu test needs after zeroing mi. FontIndex is mandatory: any FDF that UI_EnsureFDF parses for the
+ * first time inside a test (EscMenuTemplates.fdf from MainMenu_Load, say) resolves its FrameFont through it. */
 static void test_command_imports(void) {
     static bool ready;
     if (!ready) { Cbuf_Init(); Cvar_Init(); ready = true; }
@@ -122,11 +129,12 @@ static void test_command_imports(void) {
     mi.StopMusic = test_stop_music;
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
+    mi.FontIndex = test_font_index;
     mi.version = "test";
 }
 
 static int fake_image_index(cstring_t name) {
-    captured_model_path = name;
+    CAPTURE_PATH(captured_model_path, captured_model_buf, name);
     return (name && *name) ? 456 : 0;
 }
 
@@ -298,7 +306,7 @@ static int test_image_index(cstring_t name) {
 static texture_t *test_load_texture(cstring_t name) {
     texture_t *texture = (texture_t *)(uintptr_t)(++fake_texture_id);
 
-    captured_image_path = name;
+    CAPTURE_PATH(captured_image_path, captured_image_buf, name);
     if (name && strstr(name, "Hover.blp")) {
         hover_texture = texture;
     }
@@ -306,7 +314,7 @@ static texture_t *test_load_texture(cstring_t name) {
 }
 
 static model_t *test_load_model(cstring_t name) {
-    captured_model_path = name;
+    CAPTURE_PATH(captured_model_path, captured_model_buf, name);
     return (model_t *)1;
 }
 
@@ -440,11 +448,6 @@ static refExport_t *test_get_renderer(void) {
     return &renderer;
 }
 
-static int test_font_index(cstring_t name, uint32_t size) {
-    (void)name;
-    (void)size;
-    return 1;
-}
 
 static handle_t test_ui_mem_alloc(long size) {
     void *ptr = calloc(1u, (size_t)size);
@@ -1885,6 +1888,41 @@ TEST(menu_fdf, setallpoints_with_relative_frame_propagates_to_both_anchors) {
     T_FEQ(child->Points.x[FPP_MAX].offset, 0.0f, 0.01f);
     T_FEQ(child->Points.y[FPP_MIN].offset, 0.0f, 0.01f);
     T_FEQ(child->Points.y[FPP_MAX].offset, 0.0f, 0.01f);
+}
+
+/* MultiBoard.fdf (ROC and TFT) anchors MultiboardTitleBackdrop's right edge to the minimize button and then says
+ * SetAllPoints, the only retail frame that does both.  SetAllPoints fills the anchors the frame left open; it used to
+ * overwrite the right edge with the parent's, so the title strip covered the button instead of hugging it. */
+TEST(menu_fdf, setallpoints_keeps_the_frames_own_setpoints) {
+    frameDef_t *button, *title;
+
+    reset_ui_state();
+    parse_fdf("setallpoints_after_setpoint.fdf",
+              "Frame \"FRAME\" \"Board\" { Height 0.024, Width 0.024,"
+              " Frame \"FRAME\" \"Button\" { SetAllPoints, }"
+              " Frame \"BACKDROP\" \"Strip\" { Width 0.2f,"
+              "  SetPoint TOPRIGHT, \"Button\", TOPLEFT, 0.0057, 0.0,"
+              "  SetPoint BOTTOMRIGHT, \"Button\", BOTTOMLEFT, 0.0057, 0.0,"
+              "  UseActiveContext, SetAllPoints, }"
+              "}");
+
+    button = UI_FindFrame("Button");
+    title = UI_FindFrame("Strip");
+    if (!require_not_null(button) || !require_not_null(title)) return;
+    T_EQ(title->Points.x[FPP_MAX].used, 1);
+    T_ASSERT(title->Points.x[FPP_MAX].relativeTo == button);
+    T_EQ(title->Points.x[FPP_MAX].targetPos, FPP_MIN);
+    T_FEQ(title->Points.x[FPP_MAX].offset, 0.0057f, 0.0001f);
+    T_ASSERT(title->Points.y[FPP_MIN].relativeTo == button);
+    T_ASSERT(title->Points.y[FPP_MAX].relativeTo == button);
+    /* The left edge the SetPoints left open comes from SetAllPoints: the parent's left. */
+    T_EQ(title->Points.x[FPP_MIN].used, 1);
+    T_NULL(title->Points.x[FPP_MIN].relativeTo);
+    T_EQ(title->Points.x[FPP_MIN].targetPos, FPP_MIN);
+    /* A frame with no SetPoint of its own still fills its parent. */
+    T_EQ(button->Points.x[FPP_MIN].used, 1);
+    T_EQ(button->Points.x[FPP_MAX].used, 1);
+    T_NULL(button->Points.x[FPP_MAX].relativeTo);
 }
 
 TEST(menu_fdf, text_uses_key_when_no_stringlist_entry_exists) {

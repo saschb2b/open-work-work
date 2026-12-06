@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Multiboards sit in the top-right corner, with retail's title bar and minimize button.** A map's scoreboard (as in
+  BattleShips) now hangs from the screen's top-right corner under the resource bar on 4:3 and widescreen alike, with
+  the stock title strip, backdrop and arrow button; the button folds the board to its title and back, and columns
+  follow the map's widths. Team Resources uses the same board.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.

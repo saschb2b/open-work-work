@@ -1670,8 +1670,22 @@ FDF_MAKE_PARSERCALL(BackdropBlendAll) {
     frame->Backdrop.BlendAll = true;
 }
 
+/* An FDF SetAllPoints fills only the edges the frame's own SetPoint lines left open.  MultiBoard.fdf (ROC and TFT, the
+ * only retail frame doing both) anchors MultiboardTitleBackdrop's right edge to the minimize button and then says
+ * SetAllPoints; overwriting that edge with the parent's laid the title strip over the button.  Retail keeps the
+ * TOPRIGHT point SetAllPoints does not name; the per-axis points here keep it by not replacing a used edge. */
 FDF_MAKE_PARSERCALL(SetAllPoints) {
+    uint32_t const edges[] = { FPP_MIN, FPP_MAX };
+    bool const explicit = frame->AnyPointsSet;
+    framePoint_t own_x[FPP_COUNT], own_y[FPP_COUNT];
+    memcpy(own_x, frame->Points.x, sizeof(own_x));
+    memcpy(own_y, frame->Points.y, sizeof(own_y));
     UI_SetAllPoints(frame);
+    if (!explicit) return;
+    FOR_LOOP(i, 2) {
+        if (own_x[edges[i]].used) frame->Points.x[edges[i]] = own_x[edges[i]];
+        if (own_y[edges[i]].used) frame->Points.y[edges[i]] = own_y[edges[i]];
+    }
 }
 
 FDF_MAKE_PARSERCALL(Texture) {
