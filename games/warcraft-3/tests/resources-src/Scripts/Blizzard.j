@@ -18,6 +18,11 @@ globals
     boolean array bj_playerIsExposed
     timer array bj_crippledTimer
     timerdialog array bj_crippledTimerWindows
+
+    // config()'s player slots, as retail keeps what SetPlayerSlotAvailable is told.
+    boolean array bj_slotControlReady
+    boolean array bj_slotControlUsed
+    mapcontrol array bj_slotControl
 endglobals
 
 // The campaign-progress tests do not inspect the selected race; retain the call
@@ -165,6 +170,31 @@ function WidgetDropItem takes widget inWidget, integer inItemID returns item
     set x = GetRandomReal(widgetX - radius, widgetX + radius)
     set y = GetRandomReal(widgetY - radius, widgetY + radius)
     return CreateItem(inItemID, x, y)
+endfunction
+
+// Retail's SetPlayerSlotAvailable and ConditionalTriggerExecute, which a script World Editor (or the map editor,
+// docs/editor/map-script.md) generates calls from config() and RunInitializationTriggers (Maps/Launch-generated).
+function SetPlayerSlotAvailable takes player whichPlayer, mapcontrol control returns nothing
+    local integer playerIndex = GetPlayerId(whichPlayer)
+    set bj_slotControlReady[playerIndex] = true
+    set bj_slotControlUsed[playerIndex] = true
+    set bj_slotControl[playerIndex] = control
+endfunction
+
+// Retail's InitGenericPlayerSlots spreads melee players over the start locations by the game's placement; cut to
+// nothing here, where the fixture maps' config() has already given each player its start location.
+function InitGenericPlayerSlots takes nothing returns nothing
+endfunction
+
+function ConditionalTriggerExecute takes trigger trig returns nothing
+    if TriggerEvaluate(trig) then
+        call TriggerExecute(trig)
+    endif
+endfunction
+
+// Retail's DoNothing, which the editor fixture's default trigger of The Frozen Throne calls
+// (EditorData/War3x/UI/TriggerData.txt, Maps/Launch-generated.w3x).
+function DoNothing takes nothing returns nothing
 endfunction
 
 // Shaped like retail MeleeStartingAI: only a playing slot whose controller is
