@@ -10,6 +10,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
   now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
   keep both.
+- **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
+  leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
+  joined are sent back to the LAN game list with a message that the game was canceled.
 - **Shallow water along cliffs no longer shows dark squares.** The ground under shallow water beside a cliff darkened
   in hard-edged, tile-sized blocks, plainest in the fog of war; it now darkens smoothly with depth like the ground
   around it.
