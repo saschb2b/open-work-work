@@ -953,11 +953,10 @@ static bool creep_camp_filter_state = true;
 
 static void set_minimap_ally_color_state(uint16_t value) {
     if (currentplayer) {
-        currentplayer->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = value;
+        G_SetMinimapAllyColor(PLAYER_CLIENT(currentplayer), value);
         return;
     }
-    FOR_LOOP(i, game.max_clients)
-        game.clients[i].ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = value;
+    FOR_LOOP(i, game.max_clients) G_SetMinimapAllyColor(&game.clients[i], value);
 }
 
 uint32_t GetAllyColorFilterState(jass_t *j) {

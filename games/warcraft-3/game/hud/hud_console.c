@@ -261,6 +261,7 @@ void UI_LoadHudConsole(void) {
      * have parsed it first. Missing strings degrade to descriptive fallbacks. */
     UI_EnsureFDF("UI\\FrameDef\\GlobalStrings.fdf");
     if (!ConsoleUI_Load(&hud.console)) return;
+    UI_LoadMinimapButtons();
     UI_SetAllPoints(hud.console.ConsoleUI);
     UI_CollectConsoleWideChrome();
     ResourceBar_Load(&hud.res);
@@ -422,6 +423,7 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
     UI_WriteTimeOfDayIndicator(client);
     UI_WriteQuestIndicator(client);
+    UI_WriteMinimapButtons(client);
     /* Resource-bar fields are present even with no unit selected, so the
      * console layer must carry its own standard tooltip presentation frame. */
     UI_WriteTooltipFrame();

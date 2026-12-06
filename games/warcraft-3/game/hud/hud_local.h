@@ -209,6 +209,10 @@ float Theme_Float(cstring_t key, cstring_t def);
 void UI_WriteConsoleBackdrop(gameClient_t *, int32_t, int32_t);
 void UI_WriteMinimapFrame(void);
 
+/* Minimap buttons (hud_minimap_buttons.c) */
+void UI_LoadMinimapButtons(void);
+void UI_WriteMinimapButtons(gameClient_t *client);
+
 /* World hover (hud_hover.c) */
 void UI_WriteHoverLayout(edict_t *ent);
 

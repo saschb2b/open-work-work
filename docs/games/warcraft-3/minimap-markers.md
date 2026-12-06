@@ -178,7 +178,9 @@ colour.
 value; calls outside a local-player context update all clients. Values are
 clamped to the three WC3 states `0..2`. State `2` currently has the same minimap
 result as state `1`; retail's separate world-model recolouring for state `2` is
-not implemented by this marker work.
+not implemented by this marker work. The player cycles the same value with the
+Ally Color Mode button beside the minimap or Alt-A
+([minimap buttons](minimap-buttons.md)).
 
 `Get/SetCreepCampFilterState` remains the pre-existing placeholder state. It is
 not moved into the minimap presentation stat because creep-camp aggregate

@@ -1,0 +1,78 @@
+# Minimap buttons
+
+The column right of the minimap holds five buttons, top to bottom: Minimap Signal, Minimap Terrain, Ally Color
+Mode, Minimap Creep Display and Formation Movement (the round one). The console art (`ConsoleTexture*`) draws only
+their empty sockets; the icons are separate frames.
+
+## Where they come from
+
+- **No FDF.** Neither War3.mpq nor War3x.mpq authors these frames (`mpqtool -data <wc3> grep MiniMap UI` finds only
+  `war3skins.txt`, `SkinMetaData.slk` and `MiscData.txt`). They are native frames, written in C by
+  `games/warcraft-3/game/hud/hud_minimap_buttons.c` with the console layer (`UI_WriteConsoleBackdrop`).
+- **Art** is the `MiniMap*Button*` family of `UI\war3skins.txt`, resolved for the recipient's race through
+  `Theme_PlayerString`, so a map skin or race section overrides it. Each state has three keys,
+  `<stem>Enabled`, `<stem>Pushed` and `<stem>Disabled`; the formation family spells the pushed key
+  `MiniMapFormationOnButtonEnabledPushed`. The stems: `MiniMapSignalButton`,
+  `MiniMapTerrainButton{Active,Inactive}`, `MiniMapAllyButton{Active,Inactive,Off}`,
+  `MiniMapCreepButton{Active,Inactive}`, `MiniMapFormation{On,Off}Button`. The stock skin names only `[Default]`
+  (Human art) for all of them, and War3x.mpq replaces the RoC minimap icons with its own. The textures are 32x32
+  icons with alpha and no border.
+- **Frames** are `FT_SIMPLEBUTTON` with a `uiSimpleButton_t` payload (normal, pushed, disabled texture): the client
+  draws the disabled texture whenever the frame has no click command, so a button without a command shows its
+  Disabled art and takes no click.
+- **Tooltips** are `GlobalStrings.fdf`'s `MINIMAPSIGNALTOOLTIP`, `MINIMAPTERRAINTOOLTIP`,
+  `MINIMAPALLYCOLORTOOLTIP`, `MINIMAPCREEPCOLORTOOLTIP` and `FORMATION_TOOLTIP`, each with its `_UBER` body, sent as
+  `tip\nubertip`. They are built once when the console loads (`UI_LoadMinimapButtons`); a missing key is logged
+  and that button has no tooltip.
+
+## Geometry
+
+Measured from a 2560x1440 capture of retail 1.29.2 (2400 px per UI unit, the 4:3 area 320 px from the left) by
+fitting each 32x32 icon to the picture: every icon is about 54x49 px, its left edge at x 691.
+
+| Button | Left | Top | Width | Height |
+|---|---|---|---|---|
+| Signal | 0.1548 | 0.4567 | 0.0225 | 0.0204 |
+| Terrain | 0.1548 | 0.4788 | 0.0225 | 0.0204 |
+| Ally Color Mode | 0.1548 | 0.5008 | 0.0225 | 0.0204 |
+| Creep Display | 0.1548 | 0.5229 | 0.0225 | 0.0204 |
+| Formation | 0.1548 | 0.5504 | 0.0225 | 0.0204 |
+
+The icons are slightly wider than tall in retail too; they sit inside the console's sockets, not on a backdrop of
+their own. The frames stay in the 4:3 area like the minimap; they do not extend into the widescreen margin.
+
+## What each one does
+
+| Button | State shown | Click |
+|---|---|---|
+| Signal | `MiniMapSignalButton` | `signal`: the minimap signal overlay, as Alt-G ([alerts and pings](alerts-and-minimap-pings.md)) |
+| Terrain | `MiniMapTerrainButtonActive`, disabled | none: the minimap always draws terrain; there is no toggle yet |
+| Ally Color Mode | by `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` | `allycolors`, also Alt-A: players, minimap, world, players |
+| Creep Display | `MiniMapCreepButtonActive`, disabled | none: there is no per-player creep-camp filter yet |
+| Formation | `MiniMapFormationOnButton`, disabled | none: group moves always keep formation; there is no preference yet |
+
+The ally filter's art: player colours (mode 0) is `MiniMapAllyButtonInactive`, minimap ally colours (1) is
+`MiniMapAllyButtonActive` and minimap and world (2) is `MiniMapAllyButtonOff`. Mode 0 against Inactive is measured:
+the retail capture's default button matches the Inactive icon far better than the other two. The order of the
+other two is inferred from the art (a handshake for ally colours on the minimap, crossed axes for the whole world)
+and from the score screen, which also shows Inactive for player colours.
+
+`G_SetMinimapAllyColor` (game/g_minimap.c) is the one writer of the filter: the `allycolors` command and the JASS
+native `SetAllyColorFilterState` both go through it. It drops the console cache (`resourcebar.gold = -1`), so the
+next `G_UpdateClientResourceBars` pass re-sends the console layer with the new icon; the command re-sends it at
+once. Nothing new is saved: the filter is a `playerState_t` stat that was already part of the client record.
+
+Terrain, Creep Display and Formation carry `/* TODO: */` notes in `UI_WriteMinimapButtons`; each becomes a command
+and a pair of states (`Active`/`Inactive`, `On`/`Off`) when the feature behind it exists, with its retail hotkey
+(Alt-T, Alt-R, Alt-F) bound in `share/config.cfg` next to Alt-G and Alt-A.
+
+## Tests
+
+`games/warcraft-3/game/tests/t_minimap_buttons.c` captures the console layer and checks the five rects, the race
+override of the signal art, each state's texture, the commands, the ally tooltip from the fixture's
+GlobalStrings.fdf and the absence of an invented one; then the `allycolors` cycle and a script's
+`SetAllyColorFilterState` each re-sending the ally icon.
+
+```
+tools/oww.py test wc3-engine 'wc3_minimap_buttons.*'
+```
