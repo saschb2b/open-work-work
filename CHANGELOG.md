@@ -9,6 +9,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **A tree you send a worker to blinks, as in Warcraft III.** Right-clicking a tree now darkens it twice towards
   Warcraft III's target gold and flashes its circle, and a right-clicked item flashes its circle, like a right-clicked
   unit. The flash takes Warcraft III's own timing, a little longer than before.
+- **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
+  (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
+  name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
+  takes its bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
+  Saves from earlier versions don't load.
 - **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
   field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
   work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
