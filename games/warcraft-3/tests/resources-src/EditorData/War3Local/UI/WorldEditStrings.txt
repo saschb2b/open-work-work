@@ -16,6 +16,7 @@ WESTRING_MENU_EXIT=&Verlassen-R
 WESTRING_MENU_UNDO=&Rückgängig-R:
 WESTRING_MENU_REDO=&Wiederholen-R:
 WESTRING_MENU_CLEAR=&Löschen-R
+WESTRING_MENU_SELECTALL=Alles &markieren-R
 WESTRING_UNDO_TRANSLATE_DOODAD=Doodads übertragen-R
 WESTRING_UNDO_TRANSLATE_UNIT=Einheiten übertragen-R
 WESTRING_UNDO_DELETE_DOODAD=Doodads löschen-R
@@ -707,6 +708,10 @@ WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-R
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition; Reign of Chaos leaves the game interface's reason out, so it shows as its key
 WESTRING_STAT_MELEE=Nahkampf-Karte-R
+WESTRING_POINT=Punkt-R
+WESTRING_CLIFFLEVEL=Klippenebene-R
+WESTRING_BRUSH=Pinsel-R
+WESTRING_SELECTION=Auswahl-R
 WESTRING_WARNING_NOLONGERMELEE=Diese Karte wird nicht mehr als Nahkampf-Karte behandelt. Grund-R:
 WESTRING_NOTMELEE_CUSTOMTRIGGERS=Eigene Auslöser wurden eingerichtet-R ...
 WESTRING_NOTMELEE_PLAYERUNITS=Spielereigene Einheiten wurden platziert-R ...

@@ -15,9 +15,12 @@
 #include "ed_object.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_select.h"
+#include "ed_group.h"
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_status.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -70,6 +73,7 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
+    { S_MENU_SELECTALL, SDLK_a, Ed_CmdSelectAll, Ed_CanSelectAll },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
     { S_MENU_VIEWSELECTION, ED_VIEWSEL_KEY, Ed_CmdViewSelection, Ed_HasSelection, NULL, true },
 };
@@ -210,7 +214,7 @@ typedef struct {
 
 bool Ed_HasMap(void) { return ed.doc.open; }
 static bool Ed_HasSelection(void) { return ed.doc.open && ed.sel.index >= 0; }
-static void Ed_CmdDelete(void) { Ed_Delete(ed.sel.layer, (uint32_t)ed.sel.index); }
+static void Ed_CmdDelete(void) { Ed_SelDelete(); }
 static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
 /* A layer's palette in the palette window; the other palette's tool goes down. */
 static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1; }
@@ -362,6 +366,9 @@ void Ed_TestPlay(void) {
 /* The name of an edit: a properties edit's dialog title (TODO: World Editor's strings have no undo name for one),
  * else by command and layer. */
 static edString_t Ed_CmdName(edCmd_t const *cmd) {
+    edString_t own;
+    cmd = Ed_GroupNamed(cmd, &own); /* a group's own name, else its first edit's */
+    if (own != S_COUNT) return own;
     return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
 }
 
@@ -588,11 +595,12 @@ static void Ed_Palette(void) {
     nk_end(nk);
 }
 
-/* What went wrong last on the left; the map, whether it changed, its doodads and units and whether it is a melee map
- * (ed_melee.c) on the right. */
+/* On the left the pointer's point, the tool and the selection (ed_status.c) in a fixed share of the bar, then what went
+ * wrong last; the map, whether it changed, its doodads and units and whether it is a melee map (ed_melee.c) on the
+ * right, as wide as its text. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
-    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4];
+    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4], info[6 * ED_MAX_STRING];
     float const y = (float)ed.window.height - ED_STATUS_H;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
@@ -600,7 +608,12 @@ static void Ed_StatusBar(void) {
         snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
     }
     if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
-        nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * nk->style.window.padding.y, 2);
+        struct nk_style_window const *s = &nk->style.window;
+        float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
+        float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
+        Ed_StatusInfo(info, sizeof(info));
+        nk_layout_row(nk, NK_STATIC, ED_STATUS_H - 2 * s->padding.y, 3, (float[]){ left, all - left - right, right });
+        nk_label(nk, info, NK_TEXT_LEFT);
         nk_label(nk, ed.status, NK_TEXT_LEFT);
         nk_label(nk, doc, NK_TEXT_RIGHT);
     }

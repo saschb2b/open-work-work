@@ -443,6 +443,7 @@ void TE_Begin(teStep_t step) {
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("fs_expansion_archive_prefix", "War3x"); /* as games/warcraft-3/share/config.cfg sets it */
     Cvar_Set("data", te.home); /* test-play passes the data folder on */
+    Cvar_Set("ed_new_map_on_start", "0"); /* config.cfg's 1, once a test has run it, would give every test a map */
 }
 
 /* The editor through the host's loop until it closes itself; the frame limit closing it fails the test. */

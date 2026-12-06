@@ -20,6 +20,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_status.h"
 #include "ed_object.h"
 #include "common/stb_slk.h"
 
@@ -131,6 +132,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_CUSTOMSCRIPT] = "WESTRING_CUSTOMSCRIPT",
     [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
     [S_WARNING_OVERWRITEFILE] = "WESTRING_WARNING_OVERWRITEFILE",
+    [S_MENU_SELECTALL] = "WESTRING_MENU_SELECTALL",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -580,6 +582,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadStatus(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 
