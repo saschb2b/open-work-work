@@ -75,3 +75,49 @@ TEST(renderer_view, camera_height_dense_blur) {
     T_NULL(map.samples);
     ri = saved;
 }
+
+/* A source of heights the test changes: w columns of floats. */
+typedef struct { uint32_t w; float *h; } cameraGrid_t;
+static float camera_grid(void const *data, uint32_t x, uint32_t y) {
+    cameraGrid_t const *g = data;
+    return g->h[x + y * g->w];
+}
+
+/* A map editor's brush changes a few source heights: R_UpdateCameraHeightMap filters only the samples whose kernel
+ * reaches them, and they come out as a whole build makes them, at a corner of the grid too; a sample farther away is
+ * not touched. A map never built, or built for another size, is built whole. */
+TEST(renderer_view, camera_height_update_filters_only_around_the_change) {
+    enum { W = 40, H = 30, R = 4 };
+    static float heights[W * H];
+    cameraGrid_t grid = { W, heights };
+    cameraHeightMap_t map = {0}, whole = {0};
+    refImport_t saved = ri;
+    ri.MemAlloc = camera_alloc; ri.MemFree = free;
+    FOR_LOOP(i, W * H) heights[i] = (float)(i % 7);
+    cameraHeightBuild_t build = { .map = &map, .data = &grid, .width = W, .height_count = H, .radius = R,
+        .samples = 4, .origin = {0, 0}, .cell_size = 128, .get_height = camera_grid };
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 5, 5, 5, 5 }); /* never built: whole */
+    T_ASSERT(map.samples && map.width == W && map.height == H);
+    build.map = &whole;
+    R_BuildCameraHeightMap(&build);
+    T_ASSERT(whole.samples && !memcmp(map.samples, whole.samples, W * H * sizeof(float)));
+
+    heights[20 + 15 * W] += 400, heights[21 + 16 * W] -= 90, heights[0] += 50, heights[W * H - 1] += 70;
+    map.samples[21 + R + 1 + 15 * W] = -1; /* just past the kernel's reach of (20..21, 15..16): must stay */
+    build.map = &map;
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 20, 15, 21, 16 });
+    T_FEQ(map.samples[21 + R + 1 + 15 * W], -1, 0.0f);
+    map.samples[21 + R + 1 + 15 * W] = whole.samples[21 + R + 1 + 15 * W];
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 0, 0, 0, 0 });
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ W - 1, H - 1, W - 1, H - 1 });
+    build.map = &whole;
+    R_BuildCameraHeightMap(&build);
+    T_ASSERT(map.samples[20 + 15 * W] != (float)((20 + 15 * W) % 7));
+    T_ASSERT(!memcmp(map.samples, whole.samples, W * H * sizeof(float)));
+
+    build.map = &map, build.width = W - 1; /* another size: built whole for it */
+    R_UpdateCameraHeightMap(&build, (uint32_t const[4]){ 1, 1, 1, 1 });
+    T_EQ(map.width, (uint32_t)W - 1);
+    R_FreeCameraHeightMap(&map), R_FreeCameraHeightMap(&whole);
+    ri = saved;
+}

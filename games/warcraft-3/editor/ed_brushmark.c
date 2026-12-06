@@ -44,7 +44,7 @@ void Ed_DrawBrush(struct nk_command_buffer *out) {
     float pts[ED_OUTLINE_PTS * 2];
     vec3_t hit;
     if (ed.brush.tool < 0 || (!ed.over_map && ed.drag != DRAG_BRUSH)) return;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
+    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return;
     uint32_t const n = Ed_BrushOutline(hit.x, hit.y, pts);
     FOR_LOOP(i, n) {
         struct nk_vec2 p;
