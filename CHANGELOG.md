@@ -7,6 +7,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+- **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
+  its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
+  custom units kept the armor of the unit they were copied from.
 - **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
