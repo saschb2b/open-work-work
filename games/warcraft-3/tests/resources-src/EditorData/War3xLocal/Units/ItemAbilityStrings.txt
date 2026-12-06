@@ -1,3 +1,6 @@
 // Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (The Frozen Throne).
+// A buff of the Object Editor's Buffs/Effects tab (docs/editor/abilities.md), under Items.
 [AXit]
 Name=Trank-X
+[BXit]
+Bufftip=Trank-Wirkung-X
