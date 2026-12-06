@@ -2084,7 +2084,8 @@ static void G_AssignConstructionWorker(edict_t *building, edict_t *worker, bool 
 
 bool G_StartHumanConstruction(edict_t *builder, edict_t *building) {
     if (!builder || !G_StartConstruction(builder, building, CONSTRUCTION_HUMAN, true, false)) return false;
-    G_GetConstruction(building)->primary_builder = builder;
+    /* A builder without Repair places the foundation but never works on it. */
+    G_GetConstruction(building)->primary_builder = G_UnitHasHumanRepair(builder) ? builder : NULL;
     return true;
 }
 
