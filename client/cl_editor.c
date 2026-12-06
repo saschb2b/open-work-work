@@ -214,6 +214,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         uint32_t const spent = SDL_GetTicks() - now;
         if (open && spent < EDITOR_FRAME_MS) SDL_Delay(EDITOR_FRAME_MS - spent);
     }
+    Cbuf_Execute(); /* what the last frame queued, such as the folder a save on Exit went to (the user's config) */
     ed.Shutdown();
     S_Shutdown();
     return 0;

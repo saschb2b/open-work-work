@@ -8,7 +8,9 @@
  */
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_folder.h"
 #include "ed_gamecam.h"
+#include "ed_grid.h"
 #include "ed_tools.h"
 #include "ed_objprops.h"
 #include "ed_openlist.h"
@@ -19,6 +21,7 @@
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_group.h"
 #include "ed_unit.h"
 #include "ed_viewsel.h"
@@ -76,6 +79,9 @@ static edItem_t const ed_file_items[] = {
 static edItem_t const ed_edit_items[] = {
     { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
+    { S_MENU_CUT, SDLK_x, Ed_CmdCut, Ed_CanCopy },
+    { S_MENU_COPY, SDLK_c, Ed_CmdCopy, Ed_CanCopy },
+    { S_MENU_PASTE, SDLK_v, Ed_CmdPaste, Ed_CanPaste },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
     { S_MENU_SELECTALL, SDLK_a, Ed_CmdSelectAll, Ed_CanSelectAll },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
@@ -139,7 +145,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
-    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 }, /* and Snap to Game Camera (ed_gamecam.c) */
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 + ED_GRID_ROWS }, /* and Snap to Game Camera (ed_gamecam.c), the grid's */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -156,6 +162,10 @@ static struct {
     { &ed_file_items[0], S_TOOLBAR_NEW, "ToolBarIcon_New" },
     { &ed_file_items[1], S_TOOLBAR_OPEN, "ToolBarIcon_Open" },
     { &ed_file_items[2], S_TOOLBAR_SAVE, "ToolBarIcon_Save" },
+    { NULL },
+    { &ed_edit_items[2], S_TOOLBAR_CUT, "ToolBarIcon_Cut" },
+    { &ed_edit_items[3], S_TOOLBAR_COPY, "ToolBarIcon_Copy" },
+    { &ed_edit_items[4], S_TOOLBAR_PASTE, "ToolBarIcon_Paste" },
     { NULL },
     { &ed_edit_items[0], S_TOOLBAR_UNDO, "ToolBarIcon_Undo" },
     { &ed_edit_items[1], S_TOOLBAR_REDO, "ToolBarIcon_Redo" },
@@ -302,17 +312,17 @@ static void Ed_CmdOpen(void) {
     }
     ed.num_maps = 0;
     ed.ei.FS_ListMaps(Ed_ListMap, NULL);
-    ed.name[0] = '\0';
+    Ed_FolderName(ED_FOLDER_OPEN, "", "", ed.name, sizeof(ed.name)); /* the folder last opened from, as a filter */
     ed.dialog = DLG_OPEN, ed.focus = true;
 }
 
-/* Save As suggests the map's own name below Maps, where a map inside an archive is saved as a copy. */
+/* Save As suggests the map's own path; for a map inside an archive, which is saved as a copy, its name in the folder
+ * last saved to (ed_folder.c), below Maps the first time. */
 static void Ed_CmdSaveAs(void) {
     cstring_t const back = strrchr(ed.doc.path, '\\'), fore = strrchr(ed.doc.path, '/');
     cstring_t const base = back > fore ? back + 1 : fore ? fore + 1 : ed.doc.path;
-    int const len = ed.doc.disk[0] ? snprintf(ed.name, sizeof(ed.name), "%s", ed.doc.path)
-                                   : snprintf(ed.name, sizeof(ed.name), "Maps\\%s", base);
-    if (len >= (int)sizeof(ed.name)) ed.name[0] = '\0'; /* no suggestion rather than a cut one */
+    if (!ed.doc.disk[0]) Ed_FolderName(ED_FOLDER_SAVE, "Maps", base, ed.name, sizeof(ed.name));
+    else if (snprintf(ed.name, sizeof(ed.name), "%s", ed.doc.path) >= (int)sizeof(ed.name)) ed.name[0] = '\0';
     ed.dialog = DLG_SAVE_AS, ed.focus = true;
 }
 
@@ -341,7 +351,7 @@ void Ed_Shortcut(SDL_Event const *e) {
     if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_ToolsKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
-        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
+        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         /* the text takes plain keys that type or edit (the letters, Delete), not a function key (SDL's keycodes
@@ -412,6 +422,7 @@ static void Ed_ViewMenu(void) {
     nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f }); /* the toggle, its key */
     FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]), Ed_ToolsViewKey(i);
     Ed_GameCamMenu();
+    Ed_GridMenu();
 }
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
@@ -632,7 +643,7 @@ static void Ed_StatusBar(void) {
         Ed_StatusInfo(info, sizeof(info));
         nk_layout_row(nk, NK_STATIC, ED_STATUS_H - 2 * s->padding.y, 3, (float[]){ left, all - left - right, right });
         nk_label(nk, info, NK_TEXT_LEFT);
-        nk_label(nk, ed.status, NK_TEXT_LEFT);
+        nk_label(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT);
         nk_label(nk, doc, NK_TEXT_RIGHT);
     }
     nk_end(nk);
@@ -692,7 +703,14 @@ int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
 bool Ed_NameField(float y) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
-    if (ed.focus && !(left->clicked && left->down)) nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
+    if (ed.focus && !(left->clicked && left->down)) {
+        /* The cursor starts after what the field suggests, so typing goes on after Open's folder (ed_folder.c):
+         * nk_edit_focus makes the field active before it is drawn, which Nuklear's NK_EDIT_GOTO_END_ON_ACTIVATE
+         * does not take for an activation, and the cursor stayed at 0. */
+        struct nk_edit_state *e = &ed.nk->current->edit;
+        nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
+        e->cursor = e->sel_start = e->sel_end = nk_utf_len(ed.name, (int)strlen(ed.name));
+    }
     Ed_Put((float)s->edit_pos[0], (float)s->edit_pos[1] + y, (float)s->edit_size[0], (float)s->edit_size[1]);
     return nk_edit_string_zero_terminated(ed.nk, NK_EDIT_FIELD | NK_EDIT_SIG_ENTER, ed.name, sizeof(ed.name), NULL) &
            NK_EDIT_COMMITED;
@@ -709,6 +727,7 @@ static bool Ed_Matches(cstring_t path, cstring_t filter) {
 
 static void Ed_OpenMap(cstring_t path) {
     snprintf(ed.pending, sizeof(ed.pending), "%s", path);
+    Ed_FolderRemember(ED_FOLDER_OPEN, path);
     ed.dialog = DLG_NONE;
     Ed_Ask(AFTER_OPEN);
 }
@@ -751,6 +770,7 @@ static void Ed_OpenDialog(void) {
 
 void Ed_SaveAsNow(void) {
     if (!Ed_SaveAs(ed.name)) return;
+    Ed_FolderRemember(ED_FOLDER_SAVE, ed.name);
     ed.dialog = DLG_NONE;
     if (ed.after != AFTER_NONE) Ed_Finish();
 }

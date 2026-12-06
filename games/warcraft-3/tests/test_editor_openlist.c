@@ -28,12 +28,14 @@ static void TL_Read(void) {
             snprintf(tl_rows[tl_count++], sizeof(*tl_rows), "%s", te.texts[i].text);
 }
 
-/* Ctrl+O and the filter typed, then the list read: true once that is done (three steps). */
+/* Ctrl+O and the filter typed over what the field holds (the folder of the map opened before, docs/editor/
+ * last-folder.md), then the list read: true once that is done (four steps). */
 static bool TL_Filtered(uint32_t *at, cstring_t filter) {
     if (*at == 0) TE_Key(SDLK_o, KMOD_LCTRL), ++*at;
-    else if (*at == 1 && ed.dialog == DLG_OPEN) TE_Type(filter), ++*at;
-    else if (*at == 2) TL_Read(), ++*at;
-    return *at == 3;
+    else if (*at == 1 && ed.dialog == DLG_OPEN) TE_Key(SDLK_a, KMOD_LCTRL), ++*at;
+    else if (*at == 2) TE_Type(filter), ++*at;
+    else if (*at == 3) TL_Read(), ++*at;
+    return *at == 4;
 }
 
 /* Four times Open with "Codec\" typed. Down, Return: the second map. Return alone: the first. Down eight times (it
