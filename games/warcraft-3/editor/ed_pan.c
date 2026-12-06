@@ -29,7 +29,7 @@ static bool Ed_PlanePoint(int32_t x, int32_t y, float z, vec2_t *out) {
  * plane at the height of the ground under the camera's target, so a drag that begins beside the map still pans. */
 void Ed_PanPress(int32_t x, int32_t y) {
     vec2_t flat = ed.cam.pos;
-    if (ed.re->TraceLocation(&ed.view, (float)x, (float)y, &ed_grab)) return;
+    if (Ed_Trace((float)x, (float)y, &ed_grab)) return; /* editor pixels; Ed_Trace gives the renderer window pixels */
     float const z = ed.re->GetHeightAtPoint(ed.cam.pos.x, ed.cam.pos.y);
     Ed_PlanePoint(x, y, z, &flat);
     ed_grab = (vec3_t){ flat.x, flat.y, z };

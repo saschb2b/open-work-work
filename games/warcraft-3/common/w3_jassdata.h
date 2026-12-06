@@ -12,9 +12,10 @@
 #define W3_SOUND_TABLES 7     // UI\SoundInfo tables that list sound files by label (w3_sound_tables)
 #define W3_ORDER_PROFILES 8   // Units\*AbilityFunc.txt profiles that hold the abilities' order strings
 
-/* A row of a UI\SoundInfo table: the label, its files (comma separated) and the folder they lie in. */
+/* A row of a UI\SoundInfo table: the label, its files (comma separated) and the folder they lie in; its flags (comma
+ * separated, WANT3D among them) and its EAX setting, which a new sound of one of its files takes (w3_sounds.c). */
 typedef struct {
-    char *label, *files, *dir;
+    char *label, *files, *dir, *flags, *eax;
 } w3SoundRow_t;
 
 typedef struct {
@@ -49,9 +50,22 @@ bool W3_JassUnitHas(w3JassData_t const *d, uint32_t unit, uint32_t ability);
 int32_t W3_JassTeamColor(w3JassData_t const *d, uint32_t unit);
 /* The order that turns an ability's autocast on or off (its profile's Orderon, Orderoff); "" when it has none. */
 cstring_t W3_JassOrder(w3JassData_t *d, uint32_t ability, bool on);
+/* The UI\SoundInfo row that lists a sound file; NULL when none does (an imported file). */
+w3SoundRow_t const *W3_SoundRow(w3JassData_t *d, cstring_t path);
 /* A sound file's label and length; false when the reader does not find the file or it is no WAV or MP3. */
 bool W3_JassSound(w3JassData_t *d, cstring_t path, w3JassSound_t *out);
 /* A WAV's or MP3's length in milliseconds; 0 when the bytes are neither. */
 uint32_t W3_SoundLength(uint8_t const *data, uint32_t size);
+
+/* What a sound file holds, as World Editor's Sound Editor words it (WESTRING_SNE_FORMAT_WAV and _MP3): samples per
+ * second, a WAV's bits per sample or an MP3's kilobits per second, channels, and an MP3's MPEG version (1 or 2; 2.5
+ * counts as 2) and layer. */
+typedef struct {
+    bool mp3;
+    uint32_t rate, bits, channels, version, layer;
+} w3SoundFormat_t;
+
+/* False when the bytes are no WAV with a fmt chunk and no MP3 with a layer III frame. */
+bool W3_SoundFormat(uint8_t const *data, uint32_t size, w3SoundFormat_t *out);
 
 #endif

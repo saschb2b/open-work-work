@@ -1,7 +1,7 @@
 /*
  * cl_launcher.c - the launcher every start shows (docs/first-run-setup.md): the Warcraft III install in use with
- * Change, the edition, Play (and Editor beside it when a libeditor module is present), the game's own updates, the
- * newest release's news and the start's settings.
+ * Change, the edition, Play, the game's own updates, the newest release's news and the start's settings, with a small
+ * Editor button beside Settings when a libeditor module is present.
  *
  * It runs from common/main.c before any game data is mounted, in the window and renderer the game then keeps (CL_Init
  * skips its own re.Init), and draws with the install's own menu art through cl_setup.c's look. Mouse, keyboard and
@@ -17,7 +17,7 @@
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
-    LN_ROC, LN_TFT, LN_PLAY, LN_EDITOR, LN_CHANGE, LN_UPDATE, LN_NOTES, LN_SETTINGS, LN_QUIT, NUM_LN
+    LN_ROC, LN_TFT, LN_PLAY, LN_CHANGE, LN_UPDATE, LN_NOTES, LN_EDITOR, LN_SETTINGS, LN_QUIT, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
 typedef enum { LS_MODE, LS_FULLSCREEN, LS_DIRECT, LS_DONE, NUM_LS } launcherSetting_t;
@@ -34,16 +34,16 @@ typedef struct {
 } launcherArgs_t;
 
 /* Where the D-pad and arrow keys go from each control: up, down, left, right. Editor without its module is not
- * there: a move onto it lands on Play, which then has its row to itself. */
+ * there: a move onto it goes on in the same direction (Settings, left, reaches Reign of Chaos). */
 static launcherItem_t const launcher_moves[NUM_LN][4] = {
     [LN_ROC] = { LN_SETTINGS, LN_PLAY, LN_ROC, LN_TFT },
-    [LN_TFT] = { LN_SETTINGS, LN_EDITOR, LN_ROC, LN_NOTES },
-    [LN_PLAY] = { LN_ROC, LN_CHANGE, LN_PLAY, LN_EDITOR },
-    [LN_EDITOR] = { LN_TFT, LN_CHANGE, LN_PLAY, LN_NOTES },
+    [LN_TFT] = { LN_SETTINGS, LN_PLAY, LN_ROC, LN_NOTES },
+    [LN_PLAY] = { LN_ROC, LN_CHANGE, LN_PLAY, LN_NOTES },
     [LN_CHANGE] = { LN_PLAY, LN_UPDATE, LN_CHANGE, LN_NOTES },
     [LN_UPDATE] = { LN_CHANGE, LN_UPDATE, LN_UPDATE, LN_NOTES },
     [LN_NOTES] = { LN_QUIT, LN_NOTES, LN_UPDATE, LN_NOTES },
-    [LN_SETTINGS] = { LN_SETTINGS, LN_NOTES, LN_ROC, LN_QUIT },
+    [LN_EDITOR] = { LN_EDITOR, LN_NOTES, LN_ROC, LN_SETTINGS },
+    [LN_SETTINGS] = { LN_SETTINGS, LN_NOTES, LN_EDITOR, LN_QUIT },
     [LN_QUIT] = { LN_QUIT, LN_NOTES, LN_SETTINGS, LN_QUIT },
 };
 
@@ -272,8 +272,10 @@ static void CL_LauncherDrawTop(float W) {
     if (UPD_ParseVersion(BZ_VERSION, &v)) snprintf(line, sizeof(line), "Version %s", BZ_VERSION);
     else snprintf(line, sizeof(line), "Development build");
     CL_SetupText(&(setupText_t){ look.small, line, m + 0.002f, 0.034f + h, 0.5f, SETUP_GREY, FONT_JUSTIFYLEFT });
+    ln.rects[LN_EDITOR] = ln.editor ? (rect_t){ W - m - 3 * bw - 0.016f, 0.03f, bw, bh } : (rect_t){ 0 };
     ln.rects[LN_SETTINGS] = (rect_t){ W - m - 2 * bw - 0.008f, 0.03f, bw, bh };
     ln.rects[LN_QUIT] = (rect_t){ W - m - bw, 0.03f, bw, bh };
+    if (ln.editor) CL_LauncherButton(LN_EDITOR, "Editor", ln.install.roc ? SB_ON : 0);
     CL_LauncherButton(LN_SETTINGS, "Settings", SB_ON);
     CL_LauncherButton(LN_QUIT, "Quit", SB_ON);
 }
@@ -297,10 +299,10 @@ static void CL_LauncherDrawUpdate(float x, float y, float w) {
     CL_LauncherButton(LN_UPDATE, view.button, view.action != LU_NONE ? SB_ON : 0);
 }
 
-/* The game's panel: the edition, Play (and Editor), the install in use with Change, and the updater. */
+/* The game's panel: the edition, Play, the install in use with Change, and the updater. */
 static void CL_LauncherDrawGame(float gw) {
     float const m = 0.035f, pad = 0.014f, gap = 0.008f, x = m + pad, iw = gw - 2 * pad, top = 0.31f;
-    float const pw = ln.editor ? iw * 0.64f : iw, ew = (iw - gap) / 2, tw = iw - 0.095f;
+    float const ew = (iw - gap) / 2, tw = iw - 0.095f;
     bool const have = ln.install.roc;
     char line[256], path[MAX_PATHLEN];
     rect_t const block = { m, top, gw, 0.235f };
@@ -313,10 +315,8 @@ static void CL_LauncherDrawGame(float gw) {
     ln.rects[LN_TFT] = (rect_t){ x + ew + gap, top + pad, ew, 0.03f };
     CL_LauncherButton(LN_ROC, "Reign of Chaos", (have ? SB_ON : 0) | (have && !ln.tft ? SB_DOWN : 0));
     CL_LauncherButton(LN_TFT, "The Frozen Throne", (ln.install.tft ? SB_ON : 0) | (ln.tft ? SB_DOWN : 0));
-    ln.rects[LN_PLAY] = (rect_t){ x, top + 0.052f, pw, 0.058f };
-    ln.rects[LN_EDITOR] = ln.editor ? (rect_t){ x + pw + gap, top + 0.052f, iw - pw - gap, 0.058f } : (rect_t){ 0 };
+    ln.rects[LN_PLAY] = (rect_t){ x, top + 0.052f, iw, 0.058f };
     CL_LauncherButton(LN_PLAY, "Play", (have ? SB_ON : 0) | SB_BIG);
-    if (ln.editor) CL_LauncherButton(LN_EDITOR, "Editor", have ? SB_ON : 0);
     if (have) WC3Data_Describe(&ln.install, line, sizeof(line));
     CL_SetupText(&(setupText_t){ look.body, have ? line : "No Warcraft III folder chosen", x, top + 0.122f, tw,
                                  have ? SETUP_WHITE : SETUP_RED, FONT_JUSTIFYLEFT });
@@ -432,7 +432,7 @@ static int CL_LauncherHit(rect_t const *rects, int count, float x, float y) {
 
 static void CL_LauncherMove(int dir) {
     int const item = launcher_moves[ln.focus][dir];
-    ln.focus = CL_LauncherShown(item) ? item : LN_PLAY;
+    ln.focus = CL_LauncherShown(item) ? item : launcher_moves[item][dir];
 }
 
 static void CL_LauncherTab(int dir) {
@@ -615,8 +615,8 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     if (install && args->edition) ln.tft = install->tft && Cvar_Integer("fs_expansion", 0), CL_SkinEdition(ln.tft);
     if (!install || args->setup) CL_SetupOpen(problem, install != NULL), ln.chooser = true;
     if (args->editor && !ln.editor)
-        snprintf(ln.notice, sizeof(ln.notice), "This copy has no editor yet: Open Work Work's editor comes as its own "
-                                               "module once it is built.");
+        snprintf(ln.notice, sizeof(ln.notice), "This copy has no editor: its module (libeditor) is not beside the "
+                                               "program.");
     fprintf(stderr, "CL_Launcher: %s\n", install ? install->path : "no Warcraft III folder yet");
 }
 
