@@ -39,7 +39,7 @@ A typical map archive contains the following files:
 
 Each of these but `wtg`, `wct` and `lua` has a reader and writer in the map-file codecs
 (`games/warcraft-3/common/w3_mapfiles.c`); the versions and layouts they accept, and what retail maps hold, are listed
-in [the editor's M0 section](../../../editor.md#m0-map-file-codecs-built). `maptool -roundtrip <map>` reads a map
+in [the editor's M0 section](../../../editor/codecs.md). `maptool -roundtrip <map>` reads a map
 through them and reports any file that does not come back byte for byte.
 
 ## Map Info File (`war3map.w3i`)

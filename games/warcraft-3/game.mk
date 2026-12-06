@@ -293,6 +293,11 @@ test-changelog:
 test-update-manifest:
 	python3 tests/test_update_manifest.py
 
+# The merge guard (tools/pr_merge.py), against a scripted gh.
+.PHONY: test-pr-merge
+test-pr-merge:
+	python3 tests/test_pr_merge.py
+
 .PHONY: test-windows-bundle
 test-windows-bundle:
 	python3 tests/test_windows_bundle.py
@@ -321,7 +326,10 @@ JASS_HEADERS := $(COMMON_HEADERS) $(CLIENT_HEADERS) $(shell find $(WC3_GAME_DIR)
 $(eval $(call unity_lib_schema,$(JASS_LIB),$(SHARED_LIB) $(JASS_HEADERS) $(shell find $(WC3_JASS_DIR) -name '*.c' -o -name '*.h'),jass,$(WC3_JASS_DIR),,$(WC3_CFLAGS),,-lshared -lm))
 $(eval $(call src_lib_schema,$(SHEET_LIB),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c common/common.h,sheet,$(CFLAGS),$(WC3_SHEET_DIR)/parser.c $(WC3_SHEET_DIR)/sheet.c,))
 $(eval $(call unity_lib_schema,$(RENDERER_LIB),$(RENDERER_BASE_DEPS) $(SHEET_LIB) $(call CSRC,renderer $(WC3_DIR)/renderer),renderer,renderer $(WC3_DIR)/renderer,,$(WC3_CFLAGS),common/mpq.c,$(RENDERER_SHARED_LIBS) -lsheet))
-$(eval $(call unity_lib_schema,$(GAME_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR)),game,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_GAME_CFLAGS),common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
+# The shipped game module leaves game/tests/ out (every file there is #ifdef BZ_TESTS): an edited test then rebuilds
+# only libgame-wc3-test below, not this library and the executable that depends on it.
+WC3_NO_GAME_TESTS := ! -path '*/game/tests/*'
+$(eval $(call unity_lib_schema,$(GAME_LIB),$(GAME_BASE_DEPS) $(JASS_LIB) $(SHEET_LIB) $(WORLD_CORE_SRCS) $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_GAME_DIR),$(WC3_NO_GAME_TESTS)),game,$(WC3_GAME_DIR) $(WC3_DIR)/common,! -name 'world_w3.c' $(WC3_NO_GAME_TESTS),$(WC3_GAME_CFLAGS),common/mpq.c,-lsheet -lshared -ljass $(LIBS) $(WC3_PROTOBUF_LIBS) -lm -lz))
 $(eval $(call src_lib_schema,$(EDITOR_LIB),$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS) $(WC3_MAPDOC_SRCS) common/mpq.c,editor,$(WC3_CFLAGS),$(EDITOR_SRCS) $(WC3_MAPDOC_SRCS) common/mpq.c,-lsheet -lshared -ljass $(LIBS) -lm -lz))
 $(eval $(call unity_lib_schema,$(MENU_LIB),$(UI_BASE_DEPS) $(MENU_HEADERS) common/mpq.c common/mpq.h $(WC3_COMMON_SRCS) $(call CSRC,$(WC3_DIR)/menu),menu,$(WC3_DIR)/menu $(WC3_DIR)/common,! -name 'world_w3.c',$(WC3_FDF_CFLAGS),common/mpq.c,-lshared -lsheet -lm -lz))
 # The remote client loads collision data before any game imports exist; compile its format reader into the engine.
@@ -429,7 +437,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-pr-merge test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas \
 		test-menu test-wc3-engine test-wc3-map-launch test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -450,7 +458,10 @@ $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/upd
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c common/update.c common/update_apply.c,-lshared -lm -lz,))
 $(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c common/mpq.c,-lshared -lm -lz,))
 
-$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(WC3_TEST_DIR)/test_editor.c $(WC3_TEST_DIR)/test_editor_terrain.c $(WC3_TEST_DIR)/test_editor_cliff.c $(WC3_TEST_DIR)/test_editor_pathing.c $(WC3_TEST_DIR)/test_editor_tileset.c $(WC3_TEST_DIR)/test_editor_doodads.c $(WC3_TEST_DIR)/test_editor_units.c $(WC3_TEST_DIR)/test_editor_shadows.c $(WC3_TEST_DIR)/test_editor_props.c $(WC3_TEST_DIR)/test_editor_minimap.c $(WC3_TEST_DIR)/test_editor_regions.c $(WC3_TEST_DIR)/test_editor_objprops.c $(WC3_TEST_DIR)/test_editor_script.c $(WC3_TEST_DIR)/test_editor_models.c $(WC3_TEST_DIR)/test_editor_layout.c $(WC3_TEST_DIR)/test_editor_control.c $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c client/cl_editor_input.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
+# The map editor's tests: every test_editor*.c, found by name, so a new one needs no line here. Tests run in source
+# order; a test must not lean on what a test in another file left behind.
+TEST_EDITOR_SRCS := $(sort $(wildcard $(WC3_TEST_DIR)/test_editor*.c))
+$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(TEST_EDITOR_SRCS) $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c client/cl_editor_input.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
 $(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))
@@ -559,11 +570,11 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done
 	@# A map saved through the map-file codecs (docs/editor.md): test-wc3-map-launch plays it like Launch-direct.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -save $(TESTS_RES_DIR)/Maps/Launch-saved.w3m >/dev/null
-	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor.md#map-properties):
+	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor/map-properties.md):
 	@# texts in war3map.w3i (it has no war3map.wts) and camera margins with the playable area and bounds after them.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -set "name=Launch props" \
 		-set "loadTitle=Changed title" -margins 3,5,2,4 -save $(TESTS_RES_DIR)/Maps/Launch-props.w3m >/dev/null
-	@# A map with a region and a camera added as the editor's palettes add them (docs/editor.md#regions-and-cameras).
+	@# A map with a region and a camera added as the editor's palettes add them (docs/editor/regions-and-cameras.md).
 	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-regions regions
 	@set --; for f in $(TESTS_RES_DIR)/LaunchMap-regions/*; do set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-regions.w3m pack "$$@"
@@ -576,8 +587,8 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 			set -- "$$@" "$$f" "$${f#$(TESTS_RES_DIR)/CodecMap-$${map%.*}/}"; done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Codec/$$map pack "$$@" || exit 1; \
 	done
-	@# The map editor's pathing map (docs/editor.md#pathing): the RoC codec map on terrain of its own, and the same map
-	@# in The Frozen Throne's format for the Doodad palette (docs/editor.md#m3-placement-begun).
+	@# The map editor's pathing map (docs/editor/pathing.md): the RoC codec map on terrain of its own, and the same map
+	@# in The Frozen Throne's format for the Doodad palette (docs/editor/placement.md).
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Editor
 	@for kind in pathing:w3m pathing-tft:w3x; do \
 		dir=$(TESTS_RES_DIR)/PathingMap-$${kind#*:}; \
@@ -589,7 +600,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@# map editor's tests (docs/editor.md); gen holds the generated ones, such as War3.mpq's pathing textures.
 	@rm -rf $(EDITOR_DATA_DIR) && mkdir -p $(EDITOR_DATA_DIR)
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/gen/War3 pathtex
-	@# War3x.mpq's Scripts\common.j is War3.mpq's with a native of its own (docs/editor.md#script).
+	@# War3x.mpq's Scripts\common.j is War3.mpq's with a native of its own (docs/editor/script.md).
 	@mkdir -p $(EDITOR_DATA_DIR)/gen/War3x/Scripts
 	@cat $(TESTS_SRC_DIR)/EditorData/War3/Scripts/common.j $(TESTS_SRC_DIR)/EditorData/War3x-common.j \
 		> $(EDITOR_DATA_DIR)/gen/War3x/Scripts/common.j
@@ -601,11 +612,11 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(EDITOR_DATA_DIR)/$$mpq.mpq pack "$$@" || exit 1; \
 	done
 	@# Launch-placed's footman and gold mine with their owner and gold changed as the editor's Unit Properties dialog
-	@# changes them (docs/editor.md#object-properties), with World Editor's tables from the editor's data.
+	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-set 0:owner=1 -set 1:gold=7777 -save $(TESTS_RES_DIR)/Maps/Launch-units.w3m >/dev/null
 	@# Launch-direct with the trigger test_editor_script.c types, checked and saved as the map editor saves it
-	@# (docs/editor.md#script): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
+	@# (docs/editor/script.md): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
 	@$(BIN_DIR)/maptool$(EXE_EXT) -script $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
@@ -675,6 +686,8 @@ test-game-import-boundary: test-game-abi-boundary
 
 test-game-abi-boundary:
 	@python3 tools/game_abi_audit.py
+	@# The engine-boundary audit's own matcher fixtures: nothing ran them, and one named a removed game's term.
+	@python3 tools/engine_boundary_audit.py --self-test
 
 test-menu-boundary:
 	@python3 tools/menu_boundary_audit.py

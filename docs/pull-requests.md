@@ -34,6 +34,9 @@ the doc section instead of retelling it.
 - **One idea per row:** each picture row shows one change. Several changes get several rows, each with its caption.
 - **Nothing visible changed** (a tool, a refactor, a test): skip **See it** and say in the first lines what it makes
   possible.
+- **Changelog:** a change a player sees adds one new file, `changelog.d/<topic>.md`, holding its entry (a bold lead
+  sentence, then a line or two; the folder's `README.md` has the format). Never edit `CHANGELOG.md`: a list every
+  pull request appends to conflicts with every other open pull request, and a file of one's own never does.
 
 ## Pictures
 
@@ -109,3 +112,11 @@ the first and settle the second once per pull request.
   forward at once.
 - **Several ready pull requests** merge one at a time in dependency order; each later one goes through the same
   check after the one before it has merged.
+- **`tools/pr_merge.py N` makes these checks and the merge in one step.** It refuses, and says what is missing: on
+  a conflict; on a file both sides changed (it lists them); while a check on the head commit is failing, still
+  running or not started; while `dev`'s last CI run is red (`--fixes-dev` for its fix); and while the description
+  holds an open "Decision for the owner" (`--owner-decided` once the owner has answered). `--check N` only reports.
+  **The checks that count are those of the head commit.** A push starts them again, and the green run of the
+  commit before says nothing about the new one: on 2026-12-06 `dev` broke twice in two hours, both times by a merge
+  made before its own checks had finished. #79 was merged eight seconds after the push that merged `dev` into it,
+  and all three builds of that commit then failed; #92 was merged two minutes before its Linux tests failed.

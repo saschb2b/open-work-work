@@ -66,7 +66,7 @@ def launch_script(kind):
     return script + "call MeleeStartingAI()\nendfunction\n"
 
 
-# The map editor's script test (docs/editor.md#script): what test_editor_script.c types into Launch-direct's script, a
+# The map editor's script test (docs/editor/script.md): what test_editor_script.c types into Launch-direct's script, a
 # timer trigger before config() and its registration at main()'s end. Its gold, 3217, is no game's start value.
 SCRIPT_TRIGGER = (
     "function ScriptGold takes nothing returns nothing\n"
@@ -119,7 +119,7 @@ def generate(directory, name, players, script, flags=0x40, races=None):
 
 # The direct launch map with war3mapUnits.doo holding what a World Editor 1.29.2 click places (w3_units.c): a footman
 # of player 0 and a gold mine of Neutral Passive, 27 in the w3i's 1.29 numbering, with 12500 gold. maptool -units
-# -set changes them as the Unit Properties dialog does (docs/editor.md#object-properties); test-wc3-map-launch plays
+# -set changes them as the Unit Properties dialog does (docs/editor/object-properties.md); test-wc3-map-launch plays
 # both maps with wc3_load_units_from_map_data 1, as its script creates no units.
 def generate_placed(directory):
     generate(directory, "Map launch fixture (placed)", (1, 1, 1, 1, 3), launch_script("direct"))
@@ -364,7 +364,7 @@ def pathing_doo(m):
 
 
 # The pathing map in an edition's format: "RoC" a .w3m with war3map.doo version 7, "TFT" a .w3x with version 8, whose
-# Doodad palette also lists The Frozen Throne's rows (docs/editor.md#m3-placement-begun).
+# Doodad palette also lists The Frozen Throne's rows (docs/editor/placement.md).
 def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
     files = codec_files(CODEC_MAPS[name], "Pathing fixture")
@@ -448,7 +448,7 @@ def cliff_model(cfg):
 # cells. And the models the shadows are baked from (Doodads.slk's shadow 1): XTst's wall, its variation 0 of numVar
 # 2, a box 64 wide and 128 high; XFix's post, a box 56 wide and 96 high that its defScale 1.3 widens to 72.8; and the
 # cliff's. The minimap's textures (minimap_textures) come with them. And the viewport's
-# (docs/editor.md#models-in-the-viewport): XBrg's bridge, the units' of UnitUI.slk but nfod's, and World Editor's own
+# (docs/editor/models.md): XBrg's bridge, the units' of UnitUI.slk but nfod's, and World Editor's own
 # of [WorldEditArt] but The Frozen Throne's InvalidObject.
 def generate_pathtex(directory):
     tga = lambda w, h: pack("3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, w, h, 24, 0) + bytes((0, 0, 255)) * (w * h)
@@ -478,7 +478,7 @@ if __name__ == "__main__":
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
     elif kind == "regions":
         # The direct launch map with war3map.w3r and war3map.w3c, empty as World Editor saves a map without regions or
-        # cameras: games/warcraft-3/game.mk adds one of each with maptool -add (docs/editor.md#regions-and-cameras).
+        # cameras: games/warcraft-3/game.mk adds one of each with maptool -add (docs/editor/regions-and-cameras.md).
         generate(target, "Map launch fixture (regions)", (1, 1, 1, 1, 3), launch_script("direct"))
         write_files(target, {"war3map.w3r": pack("2I", 5, 0), "war3map.w3c": pack("2I", 0, 0)})
     elif kind == "placed":

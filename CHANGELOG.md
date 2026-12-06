@@ -7,6 +7,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+- **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
+  (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
+  with the life and mana the item gives, used up at that death.
 - **Sobi Mask works.** Carrying one makes a hero's mana come back half again as fast, and a second mask adds as
   much again. Maps' own versions of the mask (Burbenog TD sells one) work the same way. Before, it did nothing.
 - **A worker's tree chop is no longer shown as a second attack.** A selected Peasant, Peon, Ghoul or other worker showed

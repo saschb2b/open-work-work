@@ -203,17 +203,34 @@ CSRC = $(shell find $(1) -name '*.c' $(2) | sort)
 COMMON_SRCS      := $(filter-out common/main.c, $(call CSRC,common))
 COMMON_GAME_SRCS := common/mpq.c vendor/blast/blast.c
 
+# Each module also gets `check-<name>`: the same sources through the compiler's front end only (-fsyntax-only). It
+# reports every error and the warnings that need no optimizer, writes nothing, and takes a fraction of the build's
+# time, most of a unity build being code generation (the game module: 12 s against 70 s). `make -j check` runs all.
+# A check needs the module's generated headers but none of the libraries it links.
+CHECK_TARGETS :=
+CHECK_DEPS = $(filter-out %$(LIB_EXT) %.res %.o,$(1))
+
 define unity_lib_schema
 $(1): $(2) $$(SERVER_HEADERS) | $$(LIB_DIR)
 	@echo "[$(3)]"
 	@$$(call UNITY,$(4),$(5)) | \
 		$$(CC) $(6) $$(LIB_FLAGS) $$(INSTALL_NAME) $$(LIB_RPATH) -x c -o $$@ - $(7) $$(LDFLAGS) $(8)
+
+CHECK_TARGETS += check-$(3)
+check-$(3): $$(call CHECK_DEPS,$(2))
+	@$$(call UNITY,$(4),$(5)) | $$(CC) $(6) -fsyntax-only -x c - $(7)
+	@echo "[check $(3)] ok"
 endef
 
 define src_lib_schema
 $(1): $(2) $$(SERVER_HEADERS) | $$(LIB_DIR)
 	@echo "[$(3)]"
 	@$$(CC) $(4) $$(LIB_FLAGS) $$(INSTALL_NAME) $$(LIB_RPATH) -x c -o $$@ $(5) $$(LDFLAGS) $(6)
+
+CHECK_TARGETS += check-$(3)
+check-$(3): $$(call CHECK_DEPS,$(2))
+	@$$(CC) $(4) -fsyntax-only -x c $(5)
+	@echo "[check $(3)] ok"
 endef
 
 define app_schema
@@ -221,6 +238,12 @@ $(1): $(2) $$(SERVER_HEADERS) | $$(BIN_DIR) install-share
 	@echo "[$(3)]"
 	@$$(call UNITY,client server common sound $(6),! -name 'stb_vorbis.c' ! -name 'sv_routing.c') | \
 		$$(CC) $(4) -x c -o $$@ - $$(RPATH) $$(LDFLAGS) $(5)
+
+CHECK_TARGETS += check-$(3)
+check-$(3): $$(call CHECK_DEPS,$(2))
+	@$$(call UNITY,client server common sound $(6),! -name 'stb_vorbis.c' ! -name 'sv_routing.c') | \
+		$$(CC) $(4) -fsyntax-only -x c -
+	@echo "[check $(3)] ok"
 endef
 
 # Arguments 2/5 are compile inputs; argument 8 contains runtime fixtures.
@@ -342,6 +365,10 @@ list-devices:
 	xcrun devicectl list devices
 
 .PHONY: default build shared tools font $(TOOL_NAMES) diag clean lint lint-update install-share $(WC3_PHONY)
+
+# `make -j check`: every module through the compiler's front end only (CHECK_TARGETS, above the build schemas).
+.PHONY: check $(CHECK_TARGETS)
+check: $(CHECK_TARGETS)
 
 # Browser foundation is isolated from native module linking and platform flags.
 include port/web/build.mk

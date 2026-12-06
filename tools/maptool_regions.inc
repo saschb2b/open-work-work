@@ -1,7 +1,7 @@
 /*
  * maptool_regions.inc - maptool -regions and -cameras (included by maptool.c): a map's war3map.w3r regions and
  * war3map.w3c cameras against what World Editor 1.29.2 gives a new one (games/warcraft-3/common/w3_regions.c), and
- * -add, which adds one of each as the editor does. docs/editor.md#regions-and-cameras.
+ * -add, which adds one of each as the editor does. docs/editor/regions-and-cameras.md.
  */
 
 /* The game's default view (rotation 90, angle of attack 304, distance 1650, field of view 70, far clipping 5000), which

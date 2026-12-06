@@ -1,5 +1,5 @@
 /*
- * ed_unit.h - the Unit palette's state (ed_unit.c, docs/editor.md#units-and-items): the units of Units\UnitData.slk,
+ * ed_unit.h - the Unit palette's state (ed_unit.c, docs/editor/units-and-items.md): the units of Units\UnitData.slk,
  * UnitUI.slk and UnitBalance.slk, the items of ItemData.slk and the start location, with their names and icons from
  * the profile files; the owners the open map offers; the menus' choices and the object a click on the map places
  * (ed_view.c), owned by the chosen player.

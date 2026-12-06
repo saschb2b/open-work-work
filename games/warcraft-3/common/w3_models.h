@@ -4,7 +4,7 @@
 #include "games/warcraft-3/common/w3_pathing.h"
 
 /* The model a placed object shows, as the game spawns it (g_spawn.c, g_monster.c, g_items.c, g_teamcolor.c) and the
- * map editor draws it (ed_models.c, docs/editor.md#models-in-the-viewport): the file its table names, its variation,
+ * map editor draws it (ed_models.c, docs/editor/models.md): the file its table names, its variation,
  * the Phoenix Egg's row, its team colour and its owner. Data only; maptool -models counts what every retail map's
  * placements resolve to. */
 

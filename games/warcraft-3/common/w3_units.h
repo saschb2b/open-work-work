@@ -7,7 +7,7 @@
 
 /* A unit, building, hero, item or start location World Editor 1.29.2 places, as war3mapUnits.doo keeps it: what the
  * unit and item tables say about a new one, which of World Editor's Unit palette groups it falls in, and the defaults a
- * click gives it (w3_units.c, docs/editor.md#units-and-items). The editor places with these; maptool -units compares a
+ * click gives it (w3_units.c, docs/editor/units-and-items.md). The editor places with these; maptool -units compares a
  * map's placements with them. */
 
 #define W3_UNIT_GOLD 12500     // war3mapUnits.doo gold of every new unit, building and hero: 21,632 of the 23,153 units
