@@ -1,6 +1,7 @@
 ---
 paths:
-  - "tests/**"
+  - "tests/**/*.c"
+  - "tests/**/*.h"
   - "games/warcraft-3/tests/**"
   - "games/warcraft-3/game/tests/**"
 ---

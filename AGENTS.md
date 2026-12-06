@@ -186,9 +186,11 @@ forward, never silence a warning with a flag.
   a ticked **Checked** list; one line of **Network and saves**; follow-ups if any. The mechanism (root cause, design,
   file by file) stays in the commits and docs. Describe the problem and the behavior now; don't justify a change by
   comparison with other engines.
-- **Merging.** When CI is green, the agent that opened the pull request merges it:
-  `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Several PRs: merge in dependency
-  order, and update the next branch from `dev` before merging it.
+- **Merging.** When CI is green, the agent that opened the pull request merges it with `tools/pr_merge.py N`,
+  never by hand. It runs `gh pr merge N --merge --match-head-commit <sha>` (never `--auto`, never squash) and
+  refuses while the branch lacks a commit of `dev`, a check is failing or running, `dev` itself is red, or the
+  description asks the owner for a decision. Several PRs: merge in dependency order, and update the next branch from
+  `dev` before merging it; a green pull request that is behind `dev` was tested against a tree that no longer exists.
 - **Releases** follow the release skill ([.claude/skills/release/](.claude/skills/release/SKILL.md)):
   `tools/changelog.py release X.Y.Z` moves the unreleased entries under `## X.Y.Z (YYYY-MM-DD)`, `main` is
   fast-forwarded to `dev` and tagged `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml)

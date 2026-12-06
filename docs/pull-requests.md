@@ -75,3 +75,16 @@ Embed by the raw URL at that commit,
 `https://raw.githubusercontent.com/saschb2b/open-work-work/<sha>/pr-N/<name>.jpg`, so a later push to `pr-media`
 never changes an old description. The pull request number is known once it is opened: open it, push the pictures,
 then `gh pr edit N --body-file …`.
+
+## Merging
+
+`tools/pr_merge.py N` merges, never `gh pr merge` by hand. It refuses, and says why, while the branch lacks a
+commit of `dev` (merge `origin/dev` into it, push, let CI run on the result), while a check is failing or still
+running, while `dev`'s own last CI run is red (`--fixes-dev` for the pull request that repairs it), or while the
+description holds an open "Decision for the owner" (`--owner-decided` once the owner has answered).
+`tools/pr_merge.py --check N` only reports.
+
+A green pull request proves its own head, not `dev` after the merge. On 2026-12-06 seven green pull requests were
+merged within seven minutes; one had renamed a struct field another one used, and `dev` stopped compiling while
+later merges kept going in on top. With several pull requests ready: merge one, merge `dev` into the next, wait for
+its CI, merge it.
