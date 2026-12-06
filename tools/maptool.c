@@ -5,7 +5,8 @@
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
  * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them; -models counts what the
- * placements' models resolve to. */
+ * placements' models resolve to; -script (maptool_script.inc) checks war3map.j as World Editor does before it saves,
+ * and can put another script in the map. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -16,6 +17,7 @@
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
+#include "games/warcraft-3/jass/jass_api.h"
 #include "games/warcraft-3/common/w3_models.c"
 #include <ctype.h>
 
@@ -92,12 +94,15 @@ static void usage(void) {
         "  maptool -tileset <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -units <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "                  [-set N:FIELD=VALUE]... [-save <out.w3m>]\n"
         "  maptool -shadows <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>]\n"
         "                  [-save <out.shd>]\n"
         "  maptool -props <file.w3m> [-mpq <archive.mpq>] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save <out.w3m>]\n"
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
+        "                  [-save <out.w3m>] [-v]\n"
         "\n"
         "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
         "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
@@ -119,6 +124,8 @@ static void usage(void) {
         "-units does the same for war3mapUnits.doo (units, buildings, heroes, items, start locations: variation,\n"
         "facing, scale, grid, z, flags, life, gold, acquire, level, drops, inventory, random, index), counts owners\n"
         "outside the map's players and neutrals and start locations away from their war3map.w3i player's start.\n"
+        "-set N:FIELD=VALUE (owner, facing, life, mana, level, gold) changes placement N first as the editor's Unit\n"
+        "Properties dialog does, and -save writes the map.\n"
         "\n"
         "-shadows bakes war3map.shd as World Editor 1.29.2 bakes it from the map's terrain, cliff models and doodads\n"
         "and the -data archives' tables and models, and counts the cells shadowed in both, only in the map and only\n"
@@ -140,6 +147,10 @@ static void usage(void) {
         "locations, the random units and buildings, and the ids no table lists (InvalidObject); -v names\n"
         "each missing model and unlisted id; it counts the types (id and variation) the editor loads a model for.\n"
         "It exits 0 unless the map or a table is unread.\n"
+        "-script checks the map's war3map.j, or the file -j names in its place, as World Editor 1.29.2 checks a\n"
+        "script before it saves, against Scripts\\common.j and Blizzard.j (the map's own, else the -data archives'),\n"
+        "and lists each error with its line and World Editor's name for it (WESTRING_SCRIPTERR_<name>). -save writes\n"
+        "the map with that script only when it has no error. It exits 0 only when the script has no error.\n"
         "\n"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
@@ -151,7 +162,8 @@ static void usage(void) {
         "  maptool -units \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -v\n"
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
-        "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n");
+        "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -script \"Maps/(4)LostTemple.w3m\" -data War3.mpq -j edited.j -save LostTemple-edited.w3m\n");
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -277,6 +289,8 @@ static int MapTool_DataRead(cstring_t name, void **buf) {
 static void MapTool_DataRelease(void *buf) { free(buf); }
 
 #include "tools/maptool_minimap.inc"
+
+#include "tools/maptool_script.inc"
 
 /* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
  * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
@@ -498,6 +512,30 @@ static bool MapTool_KnownOwner(w3iFile_t const *w3i, uint32_t player) {
     return player == neutral || player == neutral + W3_PASSIVE;
 }
 
+/* -props and -units: what to change before checking, and where to save. */
+typedef struct {
+    cstring_t mpq, map, save;
+    cstring_t sets[MAPTOOL_MAX_SETS];
+    uint32_t num_sets;
+    int32_t margins[4];
+    bool margined;
+} mapToolProps_t;
+
+/* -set N:FIELD=VALUE on placement N of war3mapUnits.doo, a field of w3_unit_fields' names, as the Unit Properties
+ * dialog sets it (W3_SetUnitField; the level unbounded, as maptool reads no MaxHeroLevel). */
+static bool MapTool_SetUnit(w3UnitTables_t const *t, unitsFile_t *units, cstring_t set) {
+    uint32_t n;
+    char name[16];
+    double v;
+    if (sscanf(set, "%u:%15[a-z]=%lf", &n, name, &v) == 3 && n < ARRAY_COUNT(units->units)) {
+        w3UnitField_t const f = W3_UnitFieldByName(name);
+        dooUnit_t *u = &units->units[n];
+        if (f < W3_UF_COUNT) return W3_SetUnitField(u, W3_UnitRow(t, u->id), &(w3UnitSet_t){ f, v, 0 }), true;
+    }
+    printf("units: -set %s names no placement field\n", set);
+    return false;
+}
+
 /* Whether a start location stands at its war3map.w3i player's start. */
 static bool MapTool_AtStart(w3iFile_t const *w3i, dooUnit_t const *u) {
     for (uint32_t i = 0; w3i && i < ARRAY_COUNT(w3i->playerList); i++) {
@@ -511,8 +549,10 @@ static bool MapTool_AtStart(w3iFile_t const *w3i, dooUnit_t const *u) {
 /* -units: every placement of war3mapUnits.doo against World Editor's defaults for a new one (w3_units.c), with the
  * -data archives' tables; it counts the placements that break each rule by kind, the owners that are no player of the
  * map's war3map.w3i nor its neutrals, and the start locations away from their player's start. -v names the first
- * placement breaking each rule. The exit status is 1 only when the map or a table cannot be read. */
-static int MapTool_Units(cstring_t mpq, cstring_t map, bool verbose) {
+ * placement breaking each rule. Any -set changes the placements first, and -save writes the map. The exit status is 1
+ * only when the map or a table cannot be read, a -set names nothing or the save fails. */
+static int MapTool_Units(mapToolProps_t const *p, bool verbose) {
+    cstring_t const mpq = p->mpq, map = p->map;
     static cstring_t const kinds[W3_UK_COUNT] = { "unit", "building", "hero", "item", "start" };
     uint32_t size, broken[W3_UR_COUNT] = { 0 }, first[W3_UR_COUNT], placed[W3_UK_COUNT] = { 0 };
     uint32_t kept[W3_UK_COUNT] = { 0 }, unknown = 0, owners = 0, away = 0, top = 0;
@@ -539,7 +579,9 @@ static int MapTool_Units(cstring_t mpq, cstring_t map, bool verbose) {
         return 1;
     }
     w3iFile_t const *info = w3i ? w3i->data : NULL;
-    unitsFile_t const *units = file->data;
+    unitsFile_t *units = file->data;
+    bool ok = true;
+    FOR_LOOP(i, p->num_sets) ok &= MapTool_SetUnit(&tables, units, p->sets[i]);
     uint32_t const neutral = W3_NeutralSlot(info);
     w3UnitSite_t site = { .w3e = w3e->data, .subver = units->subver };
     FOR_EACH_ARRAY(dooUnit_t, u, units->units) {
@@ -572,8 +614,9 @@ static int MapTool_Units(cstring_t mpq, cstring_t map, bool verbose) {
                    u->angle, u->life, u->mana, u->gold, u->acquire, u->level, u->random, u->randLevel);
         printf("\n");
     }
+    if (ok && p->save && !W3Map_Save(&doc, p->save, err, sizeof(err))) printf("units: save failed: %s\n", err), ok = 0;
     W3_FreeUnitTables(&tables), W3_FreePathTables(&path), W3Map_Free(&doc), free(data);
-    return 0;
+    return !ok;
 }
 
 /* -shadows: bake war3map.shd from the map's terrain, cliff models and doodads and the -data archives' tables and
@@ -684,15 +727,6 @@ static void BuildMapCamera(refExport_t const *re, viewDef_t *viewdef) {
     Matrix4_multiply(&proj, &view, &viewdef->viewProjectionMatrix);
     Matrix4_sunLight(&(vec3_t){ -40, 0, 60 }, &target, radius, &viewdef->lightMatrix);
 }
-
-/* -props: what to change before checking, and where to save. */
-typedef struct {
-    cstring_t mpq, map, save;
-    cstring_t sets[MAPTOOL_MAX_SETS];
-    uint32_t num_sets;
-    int32_t margins[4];
-    bool margined;
-} mapToolProps_t;
 
 /* -set FIELD=TEXT on war3map.w3i's text field of w3_prop_texts' name, as the Map Properties dialog sets it. */
 static bool MapTool_Set(w3iFile_t *w3i, wtsFile_t *wts, cstring_t set) {
@@ -832,8 +866,9 @@ int main(int argc, char **argv) {
     char const *mapPath = NULL;
     char const *save = NULL, *data[8];
     uint32_t num_data = 0;
+    char const *script = NULL;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
-    bool minimap = false, props = false, models = false, verbose = false;
+    bool minimap = false, props = false, models = false, check = false, verbose = false;
     mapToolProps_t p = { 0 };
 
     for (int i = 1; i < argc; i++) {
@@ -851,6 +886,14 @@ int main(int argc, char **argv) {
             shadows = true;
         } else if (!strcmp(argv[i], "-minimap")) {
             minimap = true;
+        } else if (!strcmp(argv[i], "-script")) {
+            check = true;
+        } else if (!strcmp(argv[i], "-j")) {
+            if (++i >= argc) {
+                usage();
+                return 1;
+            }
+            script = argv[i];
         } else if (!strcmp(argv[i], "-models")) {
             models = true;
         } else if (!strcmp(argv[i], "-props")) {
@@ -904,7 +947,7 @@ int main(int argc, char **argv) {
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
-    if ((pathing || tileset || doodads || units || shadows || minimap || models) && mapPath && num_data) {
+    if ((pathing || tileset || doodads || units || shadows || minimap || models || check) && mapPath && num_data) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -912,9 +955,11 @@ int main(int argc, char **argv) {
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
-        int const status = pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
+        jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
+        int const status = check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
+                           pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
-                           units ? MapTool_Units(mpq, mapPath, verbose) :
+                           units ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Units(&p, verbose)) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
@@ -922,7 +967,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models) {
+        models || check) {
         usage();
         return 1;
     }

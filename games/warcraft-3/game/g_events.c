@@ -113,6 +113,34 @@ void G_JassVariableChanged(cstring_t name, float before, float after) {
     }
 }
 
+/* GetPlayerState's value: the replicated player stat. */
+float G_PlayerStateValue(uint32_t player, uint32_t state) {
+    gameClient_t const *client = G_GetPlayerClientByNumber(player);
+    return state < MAX_STATS && client->ps.number == player ? (float)client->ps.stats[state] : 0.0f;
+}
+
+/* Player states change in many places (income, purchases, training, food of every unit that is made or dies), so
+ * G_RunFrame compares each subscription's state with what the previous frame saw, before the frame's events run. A
+ * change that is undone within the same frame is not seen; retail's order inside a frame has not been measured. */
+void G_CheckPlayerStateEvents(void) {
+    uint32_t const high_water = G_EventRegistryHighWater();
+    for (uint32_t word = 0; word < (high_water + 63) / 64; ++word) {
+        for (uint64_t events = level.events.player_state_event_mask[word]; events; events &= events - 1) {
+            event_t *evt = &level.events.handlers[word * 64 + (uint32_t)__builtin_ctzll(events)];
+            edict_t const *pent = evt->subject;
+            uint32_t const player = pent && pent->client ? pent->client->ps.number : MAX_PLAYERS;
+            float const before = evt->limit_seen, after = G_PlayerStateValue(player, evt->state);
+            gameEvent_t *published;
+            evt->limit_seen = after;
+            if (!evt->inuse || player >= MAX_PLAYERS || G_LimitMatches(evt->limitop, before, evt->limitval) ||
+                !G_LimitMatches(evt->limitop, after, evt->limitval))
+                continue;
+            if ((published = G_PublishEventWithValue(NULL, EVENT_PLAYER_STATE_LIMIT, NULL, (int32_t)evt->state)))
+                published->responseTo = evt, published->dialog_player = player + 1;
+        }
+    }
+}
+
 /* One authoritative terminal-result transition shared by JASS RemovePlayer
  * and developer cheats.  Keep campaign/result presentation downstream of the
  * normal EVENT_PLAYER_VICTORY / EVENT_PLAYER_DEFEAT pipeline. */
@@ -241,6 +269,7 @@ static void G_ExecuteEvent(gameEvent_t *evt) {
             case EVENT_GAME_VARIABLE_LIMIT:
                 if (evt->responseTo == e) jass_calltriggerevent(level.vm, e->trigger, evt);
                 break;
+            case EVENT_PLAYER_STATE_LIMIT:
             case EVENT_GAME_STATE_LIMIT:
                 if (evt->responseTo == e) {
                     jass_calltriggerevent(level.vm, e->trigger, evt);
@@ -553,7 +582,7 @@ void G_RunEntities(void) {
 /* A late-frame death must reach its actions before deferred removal clears the dying unit. */
 bool G_HasPendingDeathEvent(edict_t const *ent) {
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *evt = G_QueuedEvent(i);
         if (G_IsDeathEvent(evt->type) && evt->edict == ent &&
             (!evt->edict_spawn_tracked || evt->edict_spawn_time == ent->spawn_time)) return true;
     }
@@ -566,8 +595,11 @@ void G_RunEvents(void) {
     if (events_running) return; /* a handler's damage stays queued for this same pass */
     events_running = true;
     for (levelEvents_t *e = &level.events; e->read < e->write; e->read++) {
-        gameEvent_t *evt = &e->queue[e->read % MAX_EVENT_QUEUE];
-        G_ExecuteEvent(evt);
+        /* A copy: a trigger condition that publishes can grow the queue and move every slot. The slot gets the
+         * executed event back (a removed source cleared), as when the dispatcher worked on it in place. */
+        gameEvent_t evt = *G_QueuedEvent(e->read);
+        G_ExecuteEvent(&evt);
+        *G_QueuedEvent(e->read) = evt;
     }
     events_running = false;
 }

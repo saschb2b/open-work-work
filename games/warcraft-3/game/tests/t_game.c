@@ -91,19 +91,26 @@ TEST(wc3_game, target_type_known_value_is_preserved) {
     T_EQ(G_GetTargetType("ground"), TARG_GROUND);
 }
 
-TEST(wc3_game, event_queue_rejects_overflow_without_overwriting_pending_events) {
+/* A burst past the queue's capacity grows it: the pending events keep their order and nothing is dropped. The read
+ * ordinal starts mid-ring so the copy into the larger ring has to unwrap it. */
+TEST(wc3_game, event_queue_grows_without_overwriting_pending_events) {
+    uint32_t const start = EVENT_QUEUE_MIN - 10;
     uint32_t i;
 
-    memset(&level.events, 0, sizeof(level.events));
-    for (i = 0; i < MAX_EVENT_QUEUE; i++)
+    G_FreeEventQueue();
+    level.events.read = level.events.write = start;
+    for (i = 0; i < EVENT_QUEUE_MIN; i++)
         T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_VICTORY, NULL, (int32_t)i));
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 999));
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[MAX_EVENT_QUEUE - 1].value, (int32_t)MAX_EVENT_QUEUE - 1);
+    T_EQ(level.events.capacity, (uint32_t)EVENT_QUEUE_MIN);
+    T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 999));
+    T_EQ(level.events.write - level.events.read, (uint32_t)EVENT_QUEUE_MIN + 1);
+    T_EQ(level.events.capacity, (uint32_t)EVENT_QUEUE_MIN * 2);
+    T_EQ(G_QueuedEvent(start)->value, 0);
+    T_EQ(G_QueuedEvent(start + EVENT_QUEUE_MIN - 1)->value, (int32_t)EVENT_QUEUE_MIN - 1);
+    T_EQ(G_QueuedEvent(start + EVENT_QUEUE_MIN)->value, 999);
     G_RunEvents();
-    T_EQ(level.events.read, (uint32_t)MAX_EVENT_QUEUE);
+    T_EQ(level.events.read, level.events.write);
+    G_FreeEventQueue();
 }
 
 /* =========================================================================
@@ -336,6 +343,64 @@ TEST(wc3_game, unit_enemy_transfers_selected_unit_and_unit_sleep_applies_long_st
     T_ASSERT(G_SelectionRelation(0, unit) == SELECT_RELATION_FRIEND);
 
     gi.CvarString = old_cvar;
+}
+
+static char units_cheat_text[2048];
+
+static void units_cheat_capture_write(pfWriteType_t type, void const *value) {
+    if (type != PF_STRING || !value) return;
+    strlcat(units_cheat_text, (cstring_t)value, sizeof(units_cheat_text));
+    strlcat(units_cheat_text, "\n", sizeof(units_cheat_text));
+}
+
+static void units_cheat_capture_unicast(edict_t *ent) { (void)ent; }
+
+/* Scripted runs (com_cmdfile) find a unit's number with `units`, then select and order it by number. */
+TEST(wc3_game, units_cheat_lists_living_units_by_rawcode) {
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    cstring_t all[] = { "units" }, ships[] = { "units", "Hpal" }, bad[] = { "units", "toolong" };
+    edict_t *ship, *dead, *other;
+    char line[128];
+
+    reset_entities(); setup_test_world();
+    game.clients[0].connected = true;
+    ship = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 100.0f, -200.0f);
+    dead = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0.0f, 0.0f);
+    other = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0.0f, 0.0f);
+    ship->s.player = 3;
+    ship->health.value = 150.0f; ship->health.max_value = 200.0f;
+    other->health.value = other->health.max_value = 420.0f;
+    dead->health.value = 0.0f; dead->health.max_value = 200.0f;
+    gi.Write = units_cheat_capture_write;
+    gi.unicast = units_cheat_capture_unicast;
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, ships); /* cheats off: nothing listed */
+    T_ASSERT(!strstr(units_cheat_text, "UNIT "));
+
+    gi.CvarString = give_resources_cheat_cvar;
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, ships);
+    snprintf(line, sizeof(line), "UNIT %u Hpal player=3 x=100 y=-200 hp=150/200\n", (unsigned)ship->s.number);
+    T_ASSERT(strstr(units_cheat_text, line) != NULL);
+    snprintf(line, sizeof(line), "UNIT %u ", (unsigned)dead->s.number);
+    T_ASSERT(!strstr(units_cheat_text, line)); /* the dead are not listed */
+    T_ASSERT(!strstr(units_cheat_text, " hfoo "));
+    T_ASSERT(strstr(units_cheat_text, "UNITS 1\n") != NULL);
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, all);
+    T_ASSERT(strstr(units_cheat_text, " hfoo player=") != NULL);
+    T_ASSERT(strstr(units_cheat_text, "UNITS 2\n") != NULL);
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 2, bad);
+    T_ASSERT(strstr(units_cheat_text, "usage: units") != NULL);
+
+    game.clients[0].connected = false;
+    gi.CvarString = old_cvar; gi.Write = old_write; gi.unicast = old_unicast;
 }
 
 TEST(wc3_game, give_resource_cheats_target_issuing_player_without_selection) {
@@ -7202,7 +7267,7 @@ TEST(wc3_save, round_trip_unread_event_queue) {
         .value = (int32_t)MAKEFOURCC('R','h','m','e'), .point = &point });
     queued->responseTo = saved_handler;
     T_ASSERT(WriteGame(filename));
-    level.events.read = level.events.write; memset(level.events.queue, 0, sizeof(level.events.queue));
+    level.events.read = level.events.write; G_FreeEventQueue();
     T_ASSERT(ReadGame(filename));
     T_EQ(level.events.read, 0); T_EQ(level.events.write, 1);
     T_EQ(level.events.queue[0].type, EVENT_UNIT_IN_RANGE);

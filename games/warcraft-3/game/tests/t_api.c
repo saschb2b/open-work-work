@@ -162,7 +162,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
     g_edicts[0].client = &game.clients[0];
     g_edicts[1].client = &game.clients[1];
     game.clients[0].connected = true;
-    currentplayer = test_player(1);
+    test_player(1);
+    /* The units are created in the shared context: a global written in one player's context is that player's alone. */
+    currentplayer = NULL;
     T_ASSERT(run_test_jass(
         "type unit extends handle\n"
         "globals\n"
@@ -172,7 +174,9 @@ TEST(wc3_api, jass_selection_masks_and_sync_are_deferred) {
         "function main takes nothing returns nothing\n"
         "  set first = CreateUnit(Player(0), 'hpea', 0.0, 0.0, 0.0)\n"
         "  set second = CreateUnit(Player(0), 'hpea', 32.0, 0.0, 0.0)\n"
-        "  call SelectUnit(first, true)\n"
+        "  if GetLocalPlayer() == Player(1) then\n"
+        "    call SelectUnit(first, true)\n"
+        "  endif\n"
         "endfunction\n"
         "function select_for_player0 takes nothing returns nothing\n"
         "  call SelectUnit(first, true)\n"
@@ -416,14 +420,16 @@ TEST(wc3_api, unit_life_limit_event_queue_saturation_does_not_crash) {
     registration->limitop = WC3_LIMITOP_LESS_THAN_OR_EQUAL;
     registration->limitval = 0.0f;
 
-    FOR_LOOP(i, MAX_EVENT_QUEUE)
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN)
         T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_VICTORY, NULL, (int32_t)i));
     G_SetHealth(unit, 0.0f);
 
     T_FEQ(unit->health.value, 0.0f, 0.001f);
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[MAX_EVENT_QUEUE - 1].value, (int32_t)MAX_EVENT_QUEUE - 1);
+    T_ASSERT(level.events.write >= (uint32_t)EVENT_QUEUE_MIN);
+    T_EQ(G_QueuedEvent(0)->value, 0);
+    T_EQ(G_QueuedEvent(EVENT_QUEUE_MIN - 1)->value, (int32_t)EVENT_QUEUE_MIN - 1);
+    G_FreeEventQueue();
 }
 
 TEST(wc3_api, reused_unit_does_not_inherit_old_life_event) {
@@ -3744,7 +3750,7 @@ TEST(wc3_api, createunit_custom_static_scenery_keeps_requested_spawn) {
         T_FEQ(created->s.origin.x, 256.0f, 0.001f);
         T_FEQ(created->s.origin.y, 256.0f, 0.001f);
         T_EQ(created->data.UnitData->id, MAKEFOURCC('n','f','r','m'));
-        T_EQ(created->data.UnitWeapons->id, MAKEFOURCC('n','f','r','m'));
+        T_EQ(created->data.UnitWeapons->id, custom_id);
         T_EQ(created->data.UnitBalance->id, custom_id);
         T_FEQ(created->data.UnitBalance->maxHealth, custom_health, 0.001f);
     }
@@ -8165,7 +8171,7 @@ TEST(wc3_api, deferred_removed_range_subject_cannot_dispatch_crossing) {
     T_ASSERT(Vector2_distance(&subject->s.origin2, &target->s.origin2) <= 256.0f);
     T_ASSERT(level.events.write > level.events.read);
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t *queued = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(i);
         if (queued->type == EVENT_UNIT_IN_RANGE && queued->responseTo == rangeEvent)
             queuedRangeCrossing = true;
     }
@@ -8202,9 +8208,11 @@ TEST(wc3_api, unit_in_range_queue_full_does_not_crash_subject_movement) {
     subject->die = unit_die; subject->think = monster_think; subject->collision = 0.0f;
     subject->health.value = subject->health.max_value = 250.0f; unit_stand(subject);
     T_ASSERT(unit_issueorder(subject, "move", &destination));
-    level.events.read = 0; level.events.write = MAX_EVENT_QUEUE;
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN) T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 0));
     G_RunEntities();
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
+    T_ASSERT(level.events.write >= (uint32_t)EVENT_QUEUE_MIN);
+    G_FreeEventQueue();
     currentplayer = saved_currentplayer;
 }
 
@@ -8242,10 +8250,12 @@ TEST(wc3_api, unit_in_range_queue_full_does_not_crash_target_movement) {
     target->die = unit_die; target->think = monster_think; target->collision = 0.0f;
     target->health.value = target->health.max_value = 250.0f; unit_stand(target);
     T_ASSERT(unit_issueorder(target, "move", &destination));
-    level.events.read = 0; level.events.write = MAX_EVENT_QUEUE;
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN) T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 0));
     G_RunEntities();
     T_ASSERT(Vector2_distance(&subject->s.origin2, &target->s.origin2) <= 256.0f);
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
+    T_ASSERT(level.events.write > (uint32_t)EVENT_QUEUE_MIN); /* the crossing grew the full queue */
+    G_FreeEventQueue();
     currentplayer = saved_currentplayer;
 }
 
@@ -10236,7 +10246,7 @@ TEST(wc3_api, removed_damage_source_does_not_cancel_live_subject_event) {
     T_Damage(target, attacker, 25);
     T_ASSERT(level.events.write > queued_before);
     for (uint32_t i = queued_before; i < level.events.write; i++) {
-        gameEvent_t *queued = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(i);
         if (queued->type == EVENT_UNIT_DAMAGED) damageEvent = queued;
     }
     FOR_EACH_EVENT(evt)
@@ -10931,7 +10941,7 @@ TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
     T_EQ(active_events, 0);
     T_ASSERT(level.events.write > level.events.read);
     for (uint32_t n = level.events.read; n < level.events.write; n++)
-        if (level.events.queue[n % MAX_EVENT_QUEUE].responseTo) queued_response_events++;
+        if (G_QueuedEvent(n)->responseTo) queued_response_events++;
     T_EQ(queued_response_events, 0);
     G_RunEvents();
     jass_runevents(level.vm);

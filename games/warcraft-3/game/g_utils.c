@@ -187,6 +187,7 @@ static uint64_t *G_EventTypeMask(EVENTTYPE type) {
             return level.events.touch_trigger_mask;
         case EVENT_GAME_STATE_LIMIT: return level.events.game_state_event_mask;
         case EVENT_GAME_VARIABLE_LIMIT: return level.events.variable_event_mask;
+        case EVENT_PLAYER_STATE_LIMIT: return level.events.player_state_event_mask;
         default: return NULL;
     }
 }
@@ -210,7 +211,7 @@ void G_RetireEvent(event_t *event) {
     if (!event || !event->inuse) return;
 
     for (uint32_t n = level.events.read; n < level.events.write; n++) {
-        gameEvent_t *queued = &level.events.queue[n % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(n);
         if (queued->responseTo == event) queued->responseTo = NULL;
     }
     if (event->variable) {
@@ -236,6 +237,32 @@ void G_RetireEvent(event_t *event) {
     }
 }
 
+gameEvent_t *G_QueuedEvent(uint32_t ordinal) { return &level.events.queue[ordinal & (level.events.capacity - 1)]; }
+
+/* Make room for `count` pending events. Doubling keeps the capacity a power of two, and the pending ordinals are
+ * copied to their slots in the new ring so read/write ordinals (and saved games) stay valid. */
+bool G_ReserveEventQueue(uint32_t count) {
+    levelEvents_t *const e = &level.events;
+    uint32_t capacity = e->capacity ? e->capacity : EVENT_QUEUE_MIN;
+    gameEvent_t *queue;
+    if (count <= e->capacity) return true;
+    while (capacity < count) {
+        if (capacity >= EVENT_QUEUE_LOAD_MAX) return false;
+        capacity <<= 1;
+    }
+    if (!(queue = gi.MemAlloc(capacity * sizeof(*queue)))) return false;
+    memset(queue, 0, capacity * sizeof(*queue));
+    for (uint32_t n = e->read; n != e->write; n++) queue[n & (capacity - 1)] = *G_QueuedEvent(n);
+    if (e->queue) gi.MemFree(e->queue);
+    e->queue = queue, e->capacity = capacity;
+    return true;
+}
+
+void G_FreeEventQueue(void) {
+    if (level.events.queue) gi.MemFree(level.events.queue);
+    level.events.queue = NULL, level.events.capacity = 0, level.events.read = level.events.write = 0;
+}
+
 uint32_t G_EventRegistryHighWater(void) {
     return level.events.registry_high_water;
 }
@@ -245,6 +272,7 @@ void G_RebuildEventRegistryCache(void) {
     memset(level.events.touch_trigger_mask, 0, sizeof(level.events.touch_trigger_mask));
     memset(level.events.game_state_event_mask, 0, sizeof(level.events.game_state_event_mask));
     memset(level.events.variable_event_mask, 0, sizeof(level.events.variable_event_mask));
+    memset(level.events.player_state_event_mask, 0, sizeof(level.events.player_state_event_mask));
     while (high_water && !level.events.handlers[high_water - 1].inuse) high_water--;
     level.events.registry_high_water = high_water;
     FOR_LOOP(i, high_water) {

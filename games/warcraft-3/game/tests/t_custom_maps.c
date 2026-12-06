@@ -1,14 +1,16 @@
 #ifdef BZ_TESTS
 /* Regression tests for contracts that popular custom maps rely on (docs/games/warcraft-3/custom-map-compatibility.md).
- * Each test recreates the map's construct in a small script; no test names a map or reads its archive. */
+ * Each test recreates the map's construct in a small script; no test names a map or reads its archive. How scripts run
+ * and their per-player values are in t_custom_maps_jass.c, unit data in t_custom_maps_units.c, the naval maps in
+ * t_custom_maps_naval.c. */
 #include "test.h"
 #include "../g_local.h"
+#include "jass/jass.h"
 #include <string.h>
 
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 void setup_test_world(void);
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
@@ -27,99 +29,6 @@ static bool custom_maps_access_asset(cstring_t path, gameAssetMode_t mode, gameA
     memcpy(io->bytes, tga, sizeof(tga));
     io->size = sizeof(tga);
     return true;
-}
-
-/* Legion TD Mega 3.44 pasted trigger text with a UTF-8 byte order mark into its script, in front of a `function`
- * keyword in the middle of the file. Retail reads it as space; the parser stopped at it and the map ran no script. */
-TEST(wc3_custom_maps, byte_order_mark_between_functions_reads_as_space) {
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer ran = 0\n"
-        "endglobals\n"
-        "\xEF\xBB\xBF" "function Helper takes nothing returns nothing\n"
-        "    set ran = ran + 1\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "    call Helper()\n"
-        "    call BJassAssert(ran == 1, \"helper after a byte order mark ran\")\n"
-        "endfunction\n"));
-}
-
-/* Vampirism Fire 5.09 keeps GetLocalPlayer() in a local and passes it to DisplayTextToPlayer from a timer, where it
- * is null here; the native dereferenced it and the game crashed two seconds in. Every native below crashed the same
- * way on a null handle (found by calling each registered native with null arguments). They must do nothing. */
-TEST(wc3_custom_maps, natives_ignore_null_handles) {
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    call EnableTrigger(null)\n"
-        "    call DisableTrigger(null)\n"
-        "    call BJassAssert(not IsTriggerEnabled(null), \"a null trigger is not enabled\")\n"
-        "    call BJassAssert(TriggerAddCondition(null, null) == null, \"no condition on a null trigger\")\n"
-        "    call TriggerRemoveCondition(null, null)\n"
-        "    call TriggerClearConditions(null)\n"
-        "    call TriggerRemoveAction(null, null)\n"
-        "    call TriggerClearActions(null)\n"
-        "    call DisplayTextToPlayer(null, 0.0, 0.0, \"text\")\n"
-        "    call DisplayTimedTextToPlayer(null, 0.0, 0.0, 5.0, \"text\")\n"
-        "    call DisplayTimedTextFromPlayer(null, 0.0, 0.0, 5.0, \"text\")\n"
-        "    call CameraSetupSetField(null, CAMERA_FIELD_ROTATION, 90.0, 0.0)\n"
-        "    call CameraSetupSetField(CreateCameraSetup(), null, 90.0, 0.0)\n"
-        "    call BJassAssert(CameraSetupGetField(null, CAMERA_FIELD_ROTATION) == 0.0, \"null setup reads 0\")\n"
-        "    call CameraSetupSetDestPosition(null, 1.0, 2.0, 0.0)\n"
-        "    call BJassAssert(CameraSetupGetDestPositionX(null) == 0.0, \"null setup x reads 0\")\n"
-        "    call BJassAssert(CameraSetupGetDestPositionY(null) == 0.0, \"null setup y reads 0\")\n"
-        "    call SetCineFilterBlendMode(null)\n"
-        "    call SetCineFilterTexMapFlags(null)\n"
-        "    call SetSoundDuration(null, 100)\n"
-        "    call BJassAssert(GetSoundDuration(null) == 0, \"null sound lasts 0\")\n"
-        "endfunction\n"));
-}
-
-/* Element TD, Burbenog TD, Castle Fight and DDay ask IsUnitIdType whether a unit type flies, is mechanical, undead, a
- * worker or a structure. The native was missing, and the "unimplemented native" error ended the calling trigger.
- * The map's own custom units carry the answer in their object data, so the test authors them as a map does. */
-TEST(wc3_custom_maps, is_unit_id_type_reads_the_unit_type_data) {
-    uint32_t const base_id = MAKEFOURCC('h','f','o','o');
-    int32_t building = 1;
-    unitModification_t flyer_mods[] = {
-        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Mechanical,Undead" },
-        { .modID = MAKEFOURCC('u','m','v','t'), .type = mod_string, .data = "fly" },
-    };
-    unitModification_t tower_mods[] = {
-        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Peon" },
-        { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
-    };
-    unitData_t custom[] = {
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = flyer_mods },
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 2, .modifications = tower_mods },
-        { .originalUnitID = MAKEFOURCC('H','p','a','l'), .newUnitID = MAKEFOURCC('H','0','0','3') },
-    };
-    mapInfo_t mapinfo = { .num_userCreatedUnits = 3, .userCreatedUnits = custom };
-    mapInfo_t const *saved = level.mapinfo;
-    bool ok;
-
-    setup_test_world();
-    level.mapinfo = &mapinfo;
-    G_SetMapUnitOverrides(&mapinfo);
-    ok = run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    call BJassAssert(IsUnitIdType('h001', UNIT_TYPE_FLYING), \"h001 flies\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_GROUND), \"a flyer is not ground\")\n"
-        "    call BJassAssert(IsUnitIdType('h001', UNIT_TYPE_MECHANICAL), \"h001 is mechanical\")\n"
-        "    call BJassAssert(IsUnitIdType('h001', UNIT_TYPE_UNDEAD), \"h001 is undead\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_PEON), \"h001 is no worker\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_STRUCTURE), \"h001 is no structure\")\n"
-        "    call BJassAssert(IsUnitIdType('h002', UNIT_TYPE_PEON), \"h002 is a worker\")\n"
-        "    call BJassAssert(IsUnitIdType('h002', UNIT_TYPE_STRUCTURE), \"h002 is a structure\")\n"
-        "    call BJassAssert(IsUnitIdType('h002', UNIT_TYPE_GROUND), \"h002 stands on the ground\")\n"
-        "    call BJassAssert(not IsUnitIdType('h002', UNIT_TYPE_MECHANICAL), \"h002 is not mechanical\")\n"
-        "    call BJassAssert(IsUnitIdType('H003', UNIT_TYPE_HERO) and IsHeroUnitId('H003'), \"H003 is a hero\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_HERO) and not IsHeroUnitId('h001'), \"h001 is no hero\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', null), \"a null type is false\")\n"
-        "endfunction\n");
-    G_SetMapUnitOverrides(NULL);
-    level.mapinfo = saved;
-    T_ASSERT(ok);
 }
 
 /* Bleach vs One Piece and Legion TD read a board's title back; Legion TD, BattleShips and Troll and Elves clear their
@@ -221,55 +130,6 @@ TEST(wc3_custom_maps, regions_take_any_number_of_rectangles_clears_and_cells) {
         "    call RegionAddRect(null, Rect(0.0, 0.0, 1.0, 1.0))\n"
         "    call RegionAddCell(r, 0.0, 0.0)\n"
         "    call RemoveRegion(r)\n"
-        "endfunction\n"));
-}
-
-/* Legion TD Mega places its fighters' buildings half built with UnitSetConstructionProgress; the native was missing. */
-TEST(wc3_custom_maps, construction_progress_follows_the_script) {
-    UnitBalance_t balance;
-    edict_t *building;
-    construction_t *site;
-
-    setup_test_world();
-    building = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0, 0);
-    balance = *building->data.UnitBalance;
-    balance.buildTime = 60;
-    building->data.UnitBalance = &balance;
-    building->build = building;
-    building->svflags |= SVF_MONSTER;
-    G_AddConstruction(building);
-    gi.LinkEntity(building);
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    local group g = CreateGroup()\n"
-        "    call GroupEnumUnitsInRange(g, 0, 0, 64, null)\n"
-        "    call BJassAssert(FirstOfGroup(g) != null, \"the building is found\")\n"
-        "    call UnitSetConstructionProgress(FirstOfGroup(g), 25)\n"
-        "    call UnitSetConstructionProgress(null, 50)\n"
-        "endfunction\n"));
-    T_ASSERT((site = G_GetConstruction(building)) != NULL);
-    T_FEQ(site->progress, 15000.0f, 0.5f); /* a quarter of 60 s */
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    local group g = CreateGroup()\n"
-        "    call GroupEnumUnitsInRange(g, 0, 0, 64, null)\n"
-        "    call UnitSetConstructionProgress(FirstOfGroup(g), 100)\n"
-        "endfunction\n"));
-    T_ASSERT(G_GetConstruction(building) == NULL);
-}
-
-/* Troll and Elves syncs its game cache between TriggerSyncStart and TriggerSyncReady. One authoritative script has
- * no other player's game to wait for, so the actions after them must run. */
-TEST(wc3_custom_maps, trigger_sync_calls_return_at_once) {
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer after = 0\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "    call TriggerSyncStart()\n"
-        "    call TriggerSyncReady()\n"
-        "    set after = 1\n"
-        "    call BJassAssert(after == 1, \"actions after the sync run\")\n"
         "endfunction\n"));
 }
 
@@ -541,6 +401,184 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     ent->client = NULL;
     game.clients[0].connected = false;
     setup_test_world();
+}
+
+/* Castle Fight v1.12 walls its lanes at start with SetTerrainPathable(x, y, WALKABILITY and FLYABILITY, false) every
+ * 32 units, one pathing cell per call; DotA 6.78c asks IsTerrainPathable(x, y, WALKABILITY) and reads true as "a unit
+ * cannot stand here" (its helper returns false then), as retail answers. Both natives were stubs: no wall was built,
+ * and every point read as blocked. An edit changes the map's own terrain pathing, which movement and building read. */
+TEST(wc3_custom_maps, terrain_pathable_edits_the_cell_and_answers_true_where_blocked) {
+    vec2_t const wall = { 48, 48 }, site = { 16, 48 };
+    uint8_t flags = 0;
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function Reopen takes nothing returns nothing\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, true)\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY), \"the cell is open again\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY), \"open ground answers false\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(40, 60, PATHING_TYPE_WALKABILITY), \"the whole 32-unit cell is a wall\")\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_FLYABILITY), \"flyers still pass\")\n"
+        "    call BJassAssert(not IsTerrainPathable(80, 48, PATHING_TYPE_WALKABILITY), \"the next cell stays open\")\n"
+        "    call SetTerrainPathable(16, 48, PATHING_TYPE_BUILDABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(16, 48, PATHING_TYPE_BUILDABILITY), \"nothing may be built here\")\n"
+        "    call BJassAssert(not IsTerrainPathable(16, 48, PATHING_TYPE_WALKABILITY), \"but units walk over it\")\n"
+        "endfunction\n"));
+    T_ASSERT(!CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNFLYABLE));
+    T_ASSERT(CM_GetPathingFlagsAt(&site, &flags));
+    T_EQ(flags, WC3_PATH_UNBUILDABLE);
+    jass_callbyname(level.vm, "Reopen", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    setup_test_world();
+}
+
+/* Runs a script function that checks its globals with BJassAssert, and names the failed assertion. */
+static bool check_jass(cstring_t func) {
+    jass_callbyname(level.vm, func, false);
+    if (jass_rterror_pending(level.vm)) fprintf(stderr, "%s: %s\n", func, jass_rterror_message(level.vm));
+    return !jass_rterror_pending(level.vm);
+}
+
+/* Wintermaul DV 4 starts every level when the creep player's food used "becomes Less than or equal to 0"
+ * (TriggerRegisterPlayerStateEvent; retail TriggerStrings.txt words the event "becomes"): two seconds in it kills a
+ * placeholder unit that uses 10 food, and later the last creep of a wave dying or leaking does the same. The native
+ * registered nothing, so no level ever started. The event fires when the state enters the limit, through the frame
+ * scheduler, and not again while it stays there; GetTriggerPlayer and GetEventPlayerState name the change. */
+TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit) {
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    integer cleared = 0\n"
+        "    integer rich = 0\n"
+        "    unit holder = null\n"
+        "endglobals\n"
+        "function OnCleared takes nothing returns nothing\n"
+        "    set cleared = cleared + 1\n"
+        "    call BJassAssert(GetTriggerPlayer() == Player(11), \"the creep player changed\")\n"
+        "    call BJassAssert(GetEventPlayerState() == PLAYER_STATE_RESOURCE_FOOD_USED, \"food used changed\")\n"
+        "endfunction\n"
+        "function OnRich takes nothing returns nothing\n"
+        "    set rich = rich + 1\n"
+        "    call BJassAssert(GetEventPlayerState() == PLAYER_STATE_RESOURCE_GOLD, \"gold changed\")\n"
+        "endfunction\n"
+        "function KillHolder takes nothing returns nothing\n"
+        "    call KillUnit(holder)\n"
+        "endfunction\n"
+        "function NextWave takes nothing returns nothing\n"
+        "    set holder = CreateUnit(Player(11), 'hfoo', 128, 0, 0)\n"
+        "endfunction\n"
+        "function LeakWave takes nothing returns nothing\n"
+        "    call RemoveUnit(holder)\n"
+        "endfunction\n"
+        "function Pay takes nothing returns nothing\n"
+        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) + 600)\n"
+        "endfunction\n"
+        "function Cleared0 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 0, \"no change yet\")\n"
+        "endfunction\n"
+        "function Cleared1 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 1, \"the kill cleared the food once\")\n"
+        "endfunction\n"
+        "function Cleared2 takes nothing returns nothing\n"
+        "    call BJassAssert(cleared == 2, \"the removal cleared it again\")\n"
+        "endfunction\n"
+        "function Rich1 takes nothing returns nothing\n"
+        "    call BJassAssert(rich == 1, \"gold became 1000 or more once\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local trigger t = CreateTrigger()\n"
+        "    local trigger g = CreateTrigger()\n"
+        "    set holder = CreateUnit(Player(11), 'hfoo', 0, 0, 0)\n"
+        "    call TriggerRegisterPlayerStateEvent(t, Player(11), PLAYER_STATE_RESOURCE_FOOD_USED, LESS_THAN_OR_EQUAL, 0.00)\n"
+        "    call TriggerAddAction(t, function OnCleared)\n"
+        "    call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, 500)\n"
+        "    call TriggerRegisterPlayerStateEvent(g, Player(0), PLAYER_STATE_RESOURCE_GOLD, GREATER_THAN_OR_EQUAL, 1000.00)\n"
+        "    call TriggerAddAction(g, function OnRich)\n"
+        "endfunction\n"));
+    level.started = level.scriptsStarted = true;
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared0"));
+    jass_callbyname(level.vm, "KillHolder", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared1"));
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared1"));
+    jass_callbyname(level.vm, "NextWave", false);
+    globals.RunFrame();
+    jass_callbyname(level.vm, "LeakWave", false);
+    globals.RunFrame(); /* RemoveUnit frees the unit, and its food, at the end of this frame */
+    globals.RunFrame();
+    T_ASSERT(check_jass("Cleared2"));
+    jass_callbyname(level.vm, "Pay", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Rich1"));
+    jass_callbyname(level.vm, "Pay", false);
+    globals.RunFrame();
+    T_ASSERT(check_jass("Rich1"));
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
+/* Footmen Frenzy 5.4 gives every player of GetPlayersAll() a barracks that spawns footmen, and Footmen Frenzy 9.0
+ * kills, every five seconds, the units of each player of GetPlayersAll() whose slot is not playing. Both rely on
+ * ForceEnumPlayers taking the playable slots that are not empty, as 1.29.2's does (a player who left stays in): here it
+ * took all sixteen, so empty slots and the neutral players got barracks, and FF 9.0 killed the Neutral Passive taverns
+ * where heroes are bought. */
+TEST(wc3_custom_maps, force_enum_players_takes_the_players_in_the_game) {
+    mapPlayer_t slots[5] = {
+        { .used = true, .playerType = kPlayerTypeHuman },
+        { .used = true, .playerType = kPlayerTypeComputer },
+        { .used = true, .playerType = kPlayerTypeNone }, /* an empty lobby slot */
+        { .used = true, .playerType = kPlayerTypeHuman }, /* left below */
+        { .used = true, .playerType = kPlayerTypeNeutral },
+    };
+    gameClient_t *passive = G_GetPlayerClientByNumber(PLAYER_NEUTRAL_PASSIVE);
+    bool ok;
+
+    setup_test_world();
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = slots + i;
+    game.clients[3].jass.left = true;
+    passive->mapplayer = slots + 4;
+    ok = run_test_jass(
+        "globals\n"
+        "    force all = CreateForce()\n"
+        "    integer barracks = 0\n"
+        "endglobals\n"
+        "function CreateBarracks takes nothing returns nothing\n"
+        "    call CreateUnit(GetEnumPlayer(), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "    set barracks = barracks + 1\n"
+        "endfunction\n"
+        "function KillAll takes nothing returns nothing\n"
+        "    call KillUnit(GetEnumUnit())\n"
+        "endfunction\n"
+        "function CheckIfPlayersLeave takes nothing returns nothing\n"
+        "    local group g = CreateGroup()\n"
+        "    if GetPlayerSlotState(GetEnumPlayer()) != PLAYER_SLOT_STATE_PLAYING then\n"
+        "        call GroupEnumUnitsOfPlayer(g, GetEnumPlayer(), null)\n"
+        "        call ForGroup(g, function KillAll)\n"
+        "    endif\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local unit tavern = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'hfoo', 900.0, 0.0, 0.0)\n"
+        "    call ForceEnumPlayers(all, null)\n"
+        "    call BJassAssert(IsPlayerInForce(Player(0), all), \"the human is in the game\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(1), all), \"the computer is in the game\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(2), all), \"an empty slot is not\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(3), all), \"a player who left is\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(PLAYER_NEUTRAL_PASSIVE), all), \"Neutral Passive is not\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(GetPlayerNeutralAggressive()), all), \"Neutral Hostile is not\")\n"
+        "    call ForForce(all, function CreateBarracks)\n"
+        "    call BJassAssert(barracks == 3, \"a barracks for each player in the game\")\n"
+        "    call ForForce(all, function CheckIfPlayersLeave)\n"
+        "    call BJassAssert(GetWidgetLife(tavern) > 0.0, \"the tavern lives\")\n"
+        "endfunction\n");
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    game.clients[3].jass.left = false;
+    passive->mapplayer = NULL;
+    T_ASSERT(ok);
 }
 
 #endif

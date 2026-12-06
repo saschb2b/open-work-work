@@ -102,6 +102,7 @@ handle_t jass_checkhandle(jass_t *j, int index, cstring_t type);
 bool jass_toboolean(jass_t *j, int index);
 uint32_t jass_call(jass_t *j, uint32_t args);
 void jass_sethost(jassHost_t const *host);
+void jass_cleansource(string_t buf); /* comments and byte order mark out, in place (jdo.c) */
 jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context);
 jasscoroutine_t *jass_startcoroutinebyname(jass_t *j, cstring_t name);
 bool jass_callcoroutinebyname(jass_t *j, cstring_t name);
@@ -126,6 +127,7 @@ uint32_t jass_pushstring(jass_t *j, cstring_t value);
 uint32_t jass_pushstringlen(jass_t *j, cstring_t value, uint32_t len);
 uint32_t jass_pushfunction(jass_t *j, jassFunc_t const *func);
 uint32_t jass_pushnullhandle(jass_t *j, cstring_t type);
+uint32_t jass_pushlocalplayer(jass_t *j); /* GetLocalPlayer() outside a player's context: one player per lane */
 handle_t jass_newhandle(jass_t *j, uint32_t size, cstring_t type);
 handle_t jass_alloc(long size);
 void jass_free(handle_t ptr);

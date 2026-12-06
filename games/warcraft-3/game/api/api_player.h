@@ -134,18 +134,7 @@ uint32_t GetPlayerController(jass_t *j) {
 }
 uint32_t GetPlayerSlotState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    int32_t state = 0;
-
-    if (client && (client->jass.removed || client->jass.left)) {
-        state = 2;
-    } else if (client && client->mapplayer &&
-        (client->mapplayer->playerType == kPlayerTypeHuman ||
-         client->mapplayer->playerType == kPlayerTypeComputer))
-    {
-        state = 1;
-    }
-    return JassPushPlayerSlotStateHandle(j, state);
+    return JassPushPlayerSlotStateHandle(j, G_PlayerSlotState(whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL));
 }
 uint32_t GetPlayerTaxRate(jass_t *j) {
     player_t *source = jass_checkhandle(j, 1, "player"), *other = jass_checkhandle(j, 2, "player");
@@ -224,7 +213,10 @@ uint32_t Player(jass_t *j) {
     /* TODO: a 12-slot map's Player(16-23) still gets G_GetPlayerByNumber's Neutral Passive (see GetBJMaxPlayers). */
     return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
 }
+/* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
+ * in the shared context the answer differs per player and the VM keeps one lane per player. */
 uint32_t GetLocalPlayer(jass_t *j) {
+    if (!currentplayer) return jass_pushlocalplayer(j);
     return jass_pushlighthandle(j, (mapPlayer_t *)currentplayer, "player");
 }
 uint32_t IsPlayerAlly(jass_t *j) {

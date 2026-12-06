@@ -912,6 +912,11 @@ typedef struct {
 
 typedef struct {
     uint32_t id;
+    UnitWeapons_t row;
+} mapUnitWeaponsOverride_t;
+
+typedef struct {
+    uint32_t id;
     UnitData_t row;
 } mapUnitDataOverride_t;
 
@@ -945,6 +950,8 @@ static mapUnitUIOverride_t *map_unit_ui_overrides;
 static uint32_t map_unit_ui_override_count;
 static mapUnitAbilitiesOverride_t *map_unit_abilities_overrides;
 static uint32_t map_unit_abilities_override_count;
+static mapUnitWeaponsOverride_t *map_unit_weapons_overrides;
+static uint32_t map_unit_weapons_override_count;
 static mapUnitDataOverride_t *map_unit_data_overrides;
 static uint32_t map_unit_data_override_count;
 static mapItemDataOverride_t *map_item_data_overrides;
@@ -957,14 +964,17 @@ static mapAbilityOverride_t *map_ability_overrides;
 static uint32_t map_ability_override_count;
 static uint32_t ability_data_generation;
 /* G_AbilityData is called from hot simulation and rendering paths. Most calls
- * repeat a small set of rawcodes; retain their resolved SLK rows without
- * changing the authoritative map-override lookup. Generation tags make stale
- * pointers unreachable after AbilityData reloads or map changes. */
-#define ABILITY_DATA_CACHE_SIZE 256u
+ * repeat a small set of rawcodes; retain each one's map override (a linear scan
+ * over the map's W3A rows) and resolved row. Generation tags make stale
+ * pointers unreachable after AbilityData reloads, map changes or a new override. */
+#define ABILITY_DATA_CACHE_SIZE 1024u // entries (power of two, hash takes the top 10 bits); was 256, raised when
+                                      // map overrides joined the cache, a DotA frame touches hundreds of rawcodes
+#define ABILITY_DATA_CACHE_SHIFT 22 // bits; 32 minus log2(ABILITY_DATA_CACHE_SIZE), the hash's top bits index it
 typedef struct {
     uint32_t id;
     uint32_t generation;
-    AbilityData_t *row;
+    mapAbilityOverride_t const *override; /* NULL when the map does not change this rawcode */
+    AbilityData_t const *row; /* the override's row, the SLK row, or NULL */
 } abilityDataCacheEntry_t;
 static abilityDataCacheEntry_t ability_data_cache[ABILITY_DATA_CACHE_SIZE];
 
@@ -1357,8 +1367,8 @@ unitMeta_t const UnitsMetaData[] = {
     M("ua2p",UnitWeapons,attack2.areaTargets,BZ_FIELD_U32),
     M("utc1",UnitWeapons,attack1.maxTargets,BZ_FIELD_U32),
     M("utc2",UnitWeapons,attack2.maxTargets,BZ_FIELD_U32),
-    M("ua1g",UnitWeapons,attack1.targetsAllowed,BZ_FIELD_U32),
-    M("ua2g",UnitWeapons,attack2.targetsAllowed,BZ_FIELD_U32),
+    M("ua1g",UnitWeapons,attack1.targetsAllowedText,BZ_FIELD_CSTR),
+    M("ua2g",UnitWeapons,attack2.targetsAllowedText,BZ_FIELD_CSTR),
     M("uaen",UnitWeapons,attacksEnabled,BZ_FIELD_U32),
     M("ua1w",UnitWeapons,attack1.weaponType,BZ_FIELD_CSTR),
     M("ua2w",UnitWeapons,attack2.weaponType,BZ_FIELD_CSTR),
@@ -1407,6 +1417,12 @@ static UnitAbilities_t const *FindMapUnitAbilitiesOverride(uint32_t id) {
         if (map_unit_abilities_overrides[i].id == id)
             return &map_unit_abilities_overrides[i].row;
     }
+    return NULL;
+}
+
+static UnitWeapons_t const *FindMapUnitWeaponsOverride(uint32_t id) {
+    FOR_LOOP(i, map_unit_weapons_override_count)
+        if (map_unit_weapons_overrides[i].id == id) return &map_unit_weapons_overrides[i].row;
     return NULL;
 }
 
@@ -1567,6 +1583,24 @@ static void AddMapUnitAbilitiesOverride(unitData_t const *unit, uint32_t target_
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitAbilities), unit->modifications + i);
 }
 
+/* W3U weapon edits (uaen, ua1b, ua1g, ...) on top of the base row. Line Tower Wars builds towers from the Farm,
+ * whose row has no attack, and turns its creeps' attacks off with uaen 0; without this table both were ignored.
+ * Target lists arrive as text, as targsN does in the SLK, and get the same mask. */
+static void AddMapUnitWeaponsOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
+    UnitWeapons_t const *base = FindMapUnitWeaponsOverride(base_id);
+    mapUnitWeaponsOverride_t *override;
+
+    if (!base) base = FS_SLKLookup(&weapons_idx, base_id);
+    override = map_unit_weapons_overrides + map_unit_weapons_override_count++;
+    memset(&override->row, 0, sizeof(override->row));
+    if (base) override->row = *base;
+    override->id = target_id;
+    override->row.id = target_id;
+    FOR_LOOP(i, unit->numbeOfModifications)
+        ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitWeapons), unit->modifications + i);
+    NormalizeWeaponTargetMasks(&override->row, 1);
+}
+
 static void AddMapUnitDataOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
     UnitData_t const *base = FindMapUnitDataOverride(base_id);
     mapUnitDataOverride_t *override;
@@ -1657,6 +1691,9 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
     free(map_unit_abilities_overrides);
     map_unit_abilities_overrides = NULL;
     map_unit_abilities_override_count = 0;
+    free(map_unit_weapons_overrides);
+    map_unit_weapons_overrides = NULL;
+    map_unit_weapons_override_count = 0;
     free(map_unit_data_overrides);
     map_unit_data_overrides = NULL;
     map_unit_data_override_count = 0;
@@ -1681,6 +1718,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         map_unit_profile_overrides = calloc(unit_capacity, sizeof(*map_unit_profile_overrides));
         map_unit_ui_overrides = calloc(unit_capacity, sizeof(*map_unit_ui_overrides));
         map_unit_abilities_overrides = calloc(unit_capacity, sizeof(*map_unit_abilities_overrides));
+        map_unit_weapons_overrides = calloc(unit_capacity, sizeof(*map_unit_weapons_overrides));
         map_unit_data_overrides = calloc(unit_capacity, sizeof(*map_unit_data_overrides));
     }
     if (item_capacity)
@@ -1690,7 +1728,8 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
     if (doodad_capacity)
         map_doodad_overrides = calloc(doodad_capacity, sizeof(*map_doodad_overrides));
     if ((unit_capacity && (!map_unit_balance_overrides || !map_unit_profile_overrides ||
-                           !map_unit_ui_overrides || !map_unit_abilities_overrides || !map_unit_data_overrides)) ||
+                           !map_unit_ui_overrides || !map_unit_abilities_overrides || !map_unit_weapons_overrides ||
+                           !map_unit_data_overrides)) ||
         (item_capacity && !map_item_data_overrides) ||
         (destructable_capacity && !map_destructable_data_overrides) ||
         (doodad_capacity && !map_doodad_overrides)) {
@@ -1698,6 +1737,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         free(map_unit_profile_overrides); map_unit_profile_overrides = NULL;
         free(map_unit_ui_overrides); map_unit_ui_overrides = NULL;
         free(map_unit_abilities_overrides); map_unit_abilities_overrides = NULL;
+        free(map_unit_weapons_overrides); map_unit_weapons_overrides = NULL;
         free(map_unit_data_overrides); map_unit_data_overrides = NULL;
         free(map_item_data_overrides); map_item_data_overrides = NULL;
         free(map_destructable_data_overrides); map_destructable_data_overrides = NULL;
@@ -1712,6 +1752,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         AddMapUnitProfileOverride(unit, unit->originalUnitID, unit->originalUnitID);
         AddMapUnitUIOverride(unit, unit->originalUnitID, unit->originalUnitID);
         AddMapUnitAbilitiesOverride(unit, unit->originalUnitID, unit->originalUnitID);
+        AddMapUnitWeaponsOverride(unit, unit->originalUnitID, unit->originalUnitID);
         AddMapUnitDataOverride(unit, unit->originalUnitID, unit->originalUnitID);
     }
     FOR_LOOP(i, mapinfo->num_userCreatedUnits) {
@@ -1720,6 +1761,7 @@ void G_SetMapUnitOverrides(mapInfo_t const *mapinfo) {
         AddMapUnitProfileOverride(unit, unit->newUnitID, unit->originalUnitID);
         AddMapUnitUIOverride(unit, unit->newUnitID, unit->originalUnitID);
         AddMapUnitAbilitiesOverride(unit, unit->newUnitID, unit->originalUnitID);
+        AddMapUnitWeaponsOverride(unit, unit->newUnitID, unit->originalUnitID);
         AddMapUnitDataOverride(unit, unit->newUnitID, unit->originalUnitID);
     }
     FOR_LOOP(i, mapinfo->num_originalItems) {
@@ -1994,6 +2036,7 @@ static void AddMapAbilityOverride(unitData_t const *ability, uint32_t target_id,
     if (!has_authored_level_count && max_mod_level > (uint32_t)MAX(0, override->row.levels))
         override->row.levels = (int32_t)max_mod_level;
     map_ability_override_count++;
+    ability_data_generation++; /* a rawcode looked up while the list was built may now have an override */
 }
 
 static void FreeMapAbilityOverrides(void) {
@@ -2038,8 +2081,8 @@ void G_SetMapAbilityOverrides(mapInfo_t const *mapinfo) {
 /* =========================================================================
  * Public lookup functions.
  * Map-created units remap their ID to the base unit ID for typed tables that
- * do not yet have a per-map merge. UnitBalance, UnitProfile, and UnitUI check
- * stable map rows first.
+ * do not yet have a per-map merge. UnitBalance, UnitProfile, UnitUI, UnitAbilities, UnitData and UnitWeapons
+ * check stable map rows first.
  * =========================================================================*/
 static uint32_t ResolveUnitID(uint32_t id) {
     if (!level.mapinfo) return id;
@@ -2177,7 +2220,14 @@ UnitUI_t const *G_UnitUI(uint32_t id) {
     row = FS_SLKLookup(&ui_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
-UnitWeapons_t const *G_UnitWeapons(uint32_t id) { static UnitWeapons_t zero; UnitWeapons_t *row = FS_SLKLookup(&weapons_idx, ResolveUnitID(id)); return row ? row : &zero; }
+UnitWeapons_t const *G_UnitWeapons(uint32_t id) {
+    static UnitWeapons_t zero;
+    UnitWeapons_t const *override = FindMapUnitWeaponsOverride(id);
+    UnitWeapons_t *row;
+    if (override) return override;
+    row = FS_SLKLookup(&weapons_idx, ResolveUnitID(id));
+    return row ? row : &zero;
+}
 UnitAbilities_t const *G_UnitAbil(uint32_t id) {
     static UnitAbilities_t zero;
     UnitAbilities_t const *override = FindMapUnitAbilitiesOverride(id);
@@ -2186,25 +2236,25 @@ UnitAbilities_t const *G_UnitAbil(uint32_t id) {
     row = FS_SLKLookup(&abil_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
+/* Resolve a rawcode once per generation. Fix: the map-override scan ran before the cache on every call, and DotA
+ * 6.61c's hundreds of W3A rows made G_AbilityData a quarter of its frame time. */
+static abilityDataCacheEntry_t const *AbilityDataEntry(uint32_t id) {
+    abilityDataCacheEntry_t *cache = ability_data_cache + (id * UINT32_C(2654435761) >> ABILITY_DATA_CACHE_SHIFT);
+    if (cache->id != id || cache->generation != ability_data_generation) {
+        mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
+        *cache = MAKE(abilityDataCacheEntry_t, .id = id, .generation = ability_data_generation, .override = override,
+                      .row = override ? &override->row : FS_SLKLookup(&ability_idx, id));
+    }
+    return cache;
+}
 AbilityData_t const *G_AbilityData(uint32_t id) {
     static AbilityData_t zero;
-    mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
-    uint32_t const generation = ability_data_generation;
-    abilityDataCacheEntry_t *cache;
-    AbilityData_t *row;
-    if (override) return &override->row;
-    cache = ability_data_cache + (id * UINT32_C(2654435761) >> 24);
-    if (cache->id == id && cache->generation == generation)
-        return cache->row ? cache->row : &zero;
-    row = FS_SLKLookup(&ability_idx, id);
-    cache->id = id;
-    cache->generation = generation;
-    cache->row = row;
+    AbilityData_t const *row = AbilityDataEntry(id)->row;
     return row ? row : &zero;
 }
 AbilityData_t const *G_AbilityDataName(cstring_t name) { return G_AbilityData(FS_SLKKey(name)); }
 abilityLevel_t const *G_AbilityLevel(uint32_t id, uint32_t level) {
-    mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
+    mapAbilityOverride_t const *override = AbilityDataEntry(id)->override;
     AbilityData_t const *row = G_AbilityData(id);
     if (override) {
         level = MAX(1, MIN(level, override->num_levels));
@@ -2237,7 +2287,7 @@ AbilityBuffData_t const *G_AbilityBuffData(uint32_t id) { static AbilityBuffData
 uint32_t G_AbilityCode(uint32_t id) { uint32_t code = G_AbilityData(id)->code; return code ? code : id; }
 uint32_t G_AbilityCodeName(cstring_t name) { return G_AbilityCode(FS_SLKKey(name)); }
 bool G_AbilityHasUnitIdOverride(uint32_t id) {
-    mapAbilityOverride_t const *override = FindMapAbilityOverride(id);
+    mapAbilityOverride_t const *override = AbilityDataEntry(id)->override;
     return override && override->has_unit_id_override;
 }
 
@@ -2452,6 +2502,35 @@ bool G_UnitRowsHaveClassification(UnitBalance_t const *b, UnitData_t const *d, c
     if (!type || !wanted) return false;
     PARSE_LIST(type, item, parse_segment) if (!strcasecmp(item, wanted)) return true;
     return false;
+}
+
+/* The classification word a UNIT_TYPE_* (common.j) names in a unit type's `type` list; NULL for the types a unit's
+ * state or data columns decide instead (hero, dead, flying, stunned...). IsUnitType and IsUnitIdType read it. */
+cstring_t G_UnitTypeWord(uint32_t type) {
+    static struct { uint32_t type; cstring_t word; } const words[] = {
+        { 9, "giant" },
+        { 10, "summoned" },
+        { 14, "undead" },
+        { 15, "mechanical" },
+        { 16, "peon" },
+        { 17, "sapper" },
+        { 18, "townhall" },
+        { 19, "ancient" },
+        { 20, "tauren" },
+    };
+    FOR_LOOP(i, sizeof(words) / sizeof(*words)) if (words[i].type == type) return words[i].word;
+    return NULL;
+}
+
+/* Whether a live unit carries a classification word: UnitAddType and UnitRemoveType change it for that unit, and
+ * otherwise its own rows answer. The player AI's towns and every IsUnitType filter on town halls, workers, sappers,
+ * ancients and giants depend on it (a map may make any unit a town hall, as Footmen Frenzy does its barracks). */
+bool G_UnitHasClassification(edict_t const *unit, uint32_t type) {
+    cstring_t const word = G_UnitTypeWord(type);
+    if (!unit || type >= 32) return false;
+    if (unit->script_unit_types & (1u << type)) return true;
+    if (unit->script_unit_types_removed & (1u << type)) return false;
+    return word && G_UnitRowsHaveClassification(unit->data.UnitBalance, unit->data.UnitData, word);
 }
 
 /* Cast timings moved from UnitData (ROC) to UnitWeapons (TFT). */

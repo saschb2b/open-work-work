@@ -158,7 +158,8 @@ A same-process restart also resets map/server time while the client renderer sur
 of the unit that fired an event. Event ownership belongs in
 `JASSCONTEXT.playerState` for `GetTriggerPlayer()`; local-player execution lives
 in `JASSCONTEXT.localPlayerState`. `TriggerExecute()` must inherit those values
-independently.
+independently. How `GetLocalPlayer()` behaves outside a player's context (per-player values) is in
+[jass-local-player.md](jass-local-player.md).
 
 Human02 provides a concrete regression case: the victory chain begins when the
 Blademaster (map player 4) dies, then executes nested victory/cinematic triggers
@@ -209,7 +210,7 @@ Use the ESC binding's command (`cmd cancel`), not `skip_cutscene`, which exercis
 See [build/platform contracts](../../build-and-renderer-platforms.md) for incremental-build and pixel-format constraints.
 
 **TransmissionFromUnitWithNameBJ not showing dialogue:**
-`ForceEnumPlayers` must populate the force for `IsPlayerInForce(GetLocalPlayer(), ...)` guards in `Blizzard.j`. If empty, all transmissions are skipped silently.
+`ForceEnumPlayers` must populate the force for `IsPlayerInForce(GetLocalPlayer(), ...)` guards in `Blizzard.j`. If empty, all transmissions are skipped silently. It takes the playable players whose slot is not empty (Human or Computer in the W3I or the lobby, or left), as 1.29.2's does; never the neutrals.
 
 **Transmissions flash too fast:**
 `TriggerWaitForSound` must sleep the full millisecond duration, not a fraction.

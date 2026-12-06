@@ -34,8 +34,12 @@ struct jass_var {
         uint32_t returnstack;
         bool done;
         bool break_pending;  /* set by an exitwhen inside a nested block; cleared by eval_LOOP */
+        bool lane_frame;     /* function slot: called in one player's context, so its locals are that player's alone */
     } env;
     jassArray_t *_array;
+    /* Per-player value (JASS_LANES entries, lane k for player number k) when the value differs per local player, as
+     * GetLocalPlayer() and what is computed from it do; value is then NULL. NULL for a shared value. Owned. */
+    jassVar_t *lanes;
 };
 
 /* Shared handle metadata distinguishes VM-owned payloads from native light handles. */
@@ -98,7 +102,7 @@ struct jass_coroutine_frame {
     uint32_t loop_count;
     bool return_boolean;
     bool negate_condition;
-    bool condition_result;
+    uint32_t condition_mask; /* JASS_FRAME_IF_CONDITION: players (bit k = lane k) whose condition was true */
 };
 
 struct jass_coroutine {
@@ -135,6 +139,8 @@ struct jass_s {
     jassContext_t context;
     jass_t *root;
     jasscoroutine_t *coroutines;
+    /* Root only: last of `coroutines`, so a trigger action is queued without walking every sleeping thread. */
+    jasscoroutine_t *coroutine_tail;
     jasscoroutine_t *current_coroutine;
     bool halt_events;
     /* Runtime error state — owned by root, written by jass_rterror(). */
