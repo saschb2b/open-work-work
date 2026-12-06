@@ -71,8 +71,8 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();
-    CL_InitRenderer();
-    re.SetWindowState(WINDOW_MAXIMIZED); /* the launcher's window had the game's 1280x720: the editor opened small */
+    CL_InitRendererWindowed(); /* a desktop program's window, not the game's borderless one */
+    re.SetWindowState(WINDOW_MAXIMIZED); /* it comes up at the game's window size: a desktop tool fills the screen */
     SDL_StartTextInput(); /* the editor's fields read typed text (SDL_TEXTINPUT), which SDL sends only while on */
     editorExport_t const ed = get(&import);
     if (ed.version != EDITOR_API_VERSION) {

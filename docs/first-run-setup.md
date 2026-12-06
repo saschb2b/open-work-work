@@ -82,15 +82,17 @@ Editor start goes on in other processes. The direct-start arguments are the `lau
 
 ![The settings dialog](images/launcher-settings.jpg)
 
-**Settings** holds what the game needs before it starts, written when a game starts or the launcher closes.
-Resolution and Fullscreen are the game's: the launcher keeps its own window, windowed and 16:9 at three quarters of
-the desktop's height (`CL_LauncherWindow`), whatever they say.
+**Settings** holds the launcher's own choice, written when a game starts or the launcher closes:
 
 | Row | Cvar | Values |
 |---|---|---|
-| Resolution | `vid_mode`, `vid_native` | The fixed video modes, then **Desktop** (`vid_native 1`) |
-| Fullscreen | `vid_fullscreen` | On, Off |
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
+
+The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
+sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
+The launcher and the editor are desktop programs and come up in a plain window whatever it says
+(`CL_InitRendererWindowed`): the launcher 16:9 at three quarters of the desktop's height (`CL_LauncherWindow`), the
+editor maximised.
 
 Input: mouse (hover and click, the hand over a control, a tooltip naming the square beside Play); keyboard (arrows,
 Tab, Enter or Space; Escape backs out of a dialog and leaves the page as it is); controller (D-pad, A select, Start

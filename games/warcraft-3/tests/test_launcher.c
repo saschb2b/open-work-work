@@ -52,6 +52,7 @@ static struct {
     uint32_t frames;         /* launcher frames so far */
     uint32_t stage;          /* the step's progress */
     uint32_t renderer_inits; /* CL_InitRenderer calls: the launcher showed */
+    int init_fullscreen;     /* vid_fullscreen as the last CL_InitRenderer found it */
     uint32_t window_sets;
     size2_t window;          /* the last re.SetWindowSize */
     windowChrome_t chrome;   /* the last re.SetWindowChrome's title bar */
@@ -119,7 +120,11 @@ static void LT_DrawText(drawText_t const *d) {
     t->color = d->color;
 }
 
-void CL_InitRenderer(void) { lt.renderer_inits++; }
+/* client/cl_main.c's renderer start: counted, with the display it would open (the editor's tests read it too). */
+int test_init_fullscreen = -1;
+void CL_InitRenderer(void) {
+    lt.renderer_inits++, lt.init_fullscreen = test_init_fullscreen = Cvar_Integer("vid_fullscreen", 0);
+}
 /* client/cl_process.c's start: recorded, not started. A test that plays has the launcher's window closed after it,
  * as the player would; the launcher itself stays open (launcher.play_starts_the_game_and_stays_open). */
 bool CL_StartSelf(cstring_t const *args, uint32_t count) {
@@ -498,8 +503,9 @@ TEST(launcher, change_takes_another_folder) {
     T_ASSERT(strstr(lt.args, lt_other) && strstr(lt.args, "-tft"));
 }
 
-/* Settings (controller Y): Start the game directly, the game's resolution and fullscreen (the launcher keeps its own
- * window), each set at once and written to config.cfg when the launcher closes. */
+/* Settings (controller Y): Start the game directly, set at once and written to config.cfg when the launcher closes.
+ * The display is the game's (its Options): no resolution or fullscreen here, and the launcher's own window comes up
+ * plain while the game's is borderless. */
 static void LT_StepSettings(void) {
     switch (lt.stage) {
     case 0:
@@ -508,29 +514,18 @@ static void LT_StepSettings(void) {
     case 1:
         if (!LT_Find("Start the game directly")) return;
         T_ASSERT(LT_Find("Off")); /* the launcher shows: start directly is off */
-        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        T_ASSERT(!LT_Find("Resolution") && !LT_Find("Fullscreen"));
+        T_ASSERT(LT_DrawnPart("in its Options, Video"));
         LT_Pad(SDL_CONTROLLER_BUTTON_A);
         lt.stage++;
         break;
     case 2:
         T_STREQ(Cvar_String("cl_launcher", ""), "0");
-        LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT);
+        T_ASSERT(LT_Find("On"));
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
         lt.stage++;
         break;
     case 3:
-        T_STREQ(Cvar_String("vid_mode", ""), "1");
-        T_EQ(lt.window_sets, 0u); /* the game's: the launcher keeps its own window */
-        LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
-        lt.stage++;
-        break;
-    case 4:
-        T_ASSERT(LT_Find("800 x 600")); /* the frame after the change */
-        T_STREQ(Cvar_String("vid_fullscreen", ""), "1");
-        T_EQ(lt.window_sets, 0u);
-        LT_Pad(SDL_CONTROLLER_BUTTON_B); /* closes the dialog */
-        lt.stage++;
-        break;
-    case 5:
         if (LT_Find("Start the game directly")) return;
         T_ASSERT(LT_Find("Play")); /* the page again, the dialog closed */
         LT_Key(SDLK_ESCAPE); /* backs out of nothing on the page: the launcher stays */
@@ -550,11 +545,13 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     remove(config);
     Cvar_Set("config", config);
     Cvar_Set("data", dir);
-    Cvar_Set("vid_native", "0");
-    Cvar_Set("vid_mode", "0");
-    Cvar_Set("vid_fullscreen", "0");
+    Cvar_Set("vid_native", "1");
+    Cvar_Set("vid_fullscreen", "1"); /* the game's borderless default */
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
-    T_EQ(lt.stage, 6u);
+    T_EQ(lt.stage, 4u);
+    T_EQ(lt.init_fullscreen, 0); /* the launcher's window came up plain */
+    T_STREQ(Cvar_String("vid_fullscreen", ""), "1"); /* and the game's setting is as it was */
+    T_STREQ(Cvar_String("vid_native", ""), "1");
     if ((f = fopen(config, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
     T_ASSERT(strstr(text, "seta cl_launcher \"0\"") != NULL);
     T_ASSERT(strstr(text, "seta vid_fullscreen \"1\"") != NULL);
@@ -566,7 +563,7 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
     T_EQ(lt.renderer_inits, 0u);
     Cvar_Set("config", "");
-    Cvar_Set("vid_mode", "0");
+    Cvar_Set("vid_native", "0");
     Cvar_Set("vid_fullscreen", "0");
 }
 

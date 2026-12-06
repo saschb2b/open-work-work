@@ -14,14 +14,13 @@
 #include "client/cl_editor.h"
 #include "client/cl_launcher.h"
 #include "client/cl_process.h"
-#include "common/video_modes.h"
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
     LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
-typedef enum { LS_MODE, LS_FULLSCREEN, LS_DIRECT, LS_DONE, NUM_LS } launcherSetting_t;
+typedef enum { LS_DIRECT, LS_DONE, NUM_LS } launcherSetting_t;
 enum { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT };
 
 /* The start's command line as the launcher reads it. */
@@ -66,8 +65,6 @@ static cstring_t const launcher_direct[] = {
 };
 
 static cstring_t const launcher_setting_names[NUM_LS] = {
-    "Resolution",
-    "Fullscreen",
     "Start the game directly",
     "Done",
 };
@@ -210,42 +207,20 @@ static void CL_LauncherOpenNotes(void) {
     Sys_OpenURL(url);
 }
 
-/* One step of a settings row (dir -1 or 1); Done closes the dialog. Resolution and Fullscreen are the game's: the
- * launcher keeps its own window, and the game started next reads them. */
+/* One step of a settings row (dir -1 or 1); Done closes the dialog. The display (window, borderless, its size) is
+ * the game's, in its own Options (Video, Display): the launcher has its own window and the editor its own. */
 static void CL_LauncherChangeSetting(int row, int dir) {
-    uint32_t const count = video_mode_count();
-    uint32_t mode = Cvar_Integer("vid_native", 0) ? count : (uint32_t)Cvar_Integer("vid_mode", 0) % count;
-    char text[16];
-    switch (row) {
-    case LS_MODE: /* the fixed modes, then the desktop's own size, as the game's options list them */
-        mode = (mode + count + 1 + dir) % (count + 1);
-        Cvar_Set("vid_native", mode == count ? "1" : "0");
-        if (mode < count) snprintf(text, sizeof(text), "%u", mode), Cvar_Set("vid_mode", text);
-        break;
-    case LS_FULLSCREEN:
-        Cvar_Set("vid_fullscreen", Cvar_Integer("vid_fullscreen", 0) ? "0" : "1");
-        break;
-    case LS_DIRECT:
-        Cvar_Set("cl_launcher", Cvar_Integer("cl_launcher", 1) ? "0" : "1");
-        break;
-    default:
+    (void)dir; /* one on/off row: either way flips it */
+    if (row != LS_DIRECT) {
         ln.settings = false;
         return;
     }
+    Cvar_Set("cl_launcher", Cvar_Integer("cl_launcher", 1) ? "0" : "1");
     ln.dirty = true;
 }
 
 static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
-    videoMode_t const *mode = video_mode_get(Cvar_Integer("vid_mode", BZ_VIDEO_MODE_DEFAULT));
-    switch (row) {
-    case LS_MODE:
-        if (Cvar_Integer("vid_native", 0)) snprintf(out, size, "Desktop");
-        else snprintf(out, size, "%u x %u", (unsigned)mode->width, (unsigned)mode->height);
-        break;
-    case LS_FULLSCREEN: snprintf(out, size, "%s", Cvar_Integer("vid_fullscreen", 0) ? "On" : "Off"); break;
-    case LS_DIRECT: snprintf(out, size, "%s", Cvar_Integer("cl_launcher", 1) ? "Off" : "On"); break;
-    default: out[0] = '\0'; break;
-    }
+    snprintf(out, size, "%s", row != LS_DIRECT ? "" : Cvar_Integer("cl_launcher", 1) ? "Off" : "On");
 }
 
 /* Play and Editor: this program again as a process of its own, past the launcher (-play, -editor), with the install
@@ -275,7 +250,7 @@ static void CL_LauncherActivate(int item) {
     case LN_CHANGE: CL_SetupOpen(NULL, ln.install.roc), ln.chooser = true; break;
     case LN_UPDATE: CL_LauncherUpdateAction(); break;
     case LN_NOTES: CL_LauncherOpenNotes(); break;
-    case LN_SETTINGS: ln.settings = true, ln.sfocus = LS_MODE, ln.shover = -1; break;
+    case LN_SETTINGS: ln.settings = true, ln.sfocus = LS_DIRECT, ln.shover = -1; break;
     }
 }
 
@@ -503,7 +478,7 @@ static void CL_LauncherDrawNews(float W) {
 }
 
 static void CL_LauncherDrawSettings(float W) {
-    rect_t const dialog = { W / 2 - 0.23f, 0.12f, 0.46f, 0.33f };
+    rect_t const dialog = { W / 2 - 0.23f, 0.15f, 0.46f, 0.26f };
     float const x = dialog.x + 0.04f, w = dialog.w - 0.08f, row_h = 0.036f;
     float y = dialog.y + 0.04f;
     char value[64];
@@ -522,8 +497,9 @@ static void CL_LauncherDrawSettings(float W) {
         CL_SetupText(&(setupText_t){ look.body, value, rect.x, rect.y + 0.009f, rect.w - 0.01f, SETUP_WHITE,
                                      FONT_JUSTIFYRIGHT });
     }
-    CL_SetupText(&(setupText_t){ look.small, "Resolution and Fullscreen are the game's. With Start the game directly "
-                                 "on, the next start opens the main menu at once; -launcher shows this page again.",
+    CL_SetupText(&(setupText_t){ look.small, "With Start the game directly on, the next start opens the main menu at "
+                                 "once; -launcher shows this page again. The game's display (window or borderless) is "
+                                 "in its Options, Video.",
                                  x, y + LS_DONE * row_h + 0.01f, w, SETUP_GREY, FONT_JUSTIFYLEFT, true });
     ln.srects[LS_DONE] = (rect_t){ dialog.x + (dialog.w - 0.14f) / 2, dialog.y + dialog.h - 0.065f, 0.14f, 0.03f };
     CL_SetupButton(&ln.srects[LS_DONE], launcher_setting_names[LS_DONE],
@@ -740,21 +716,25 @@ static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
     }
 }
 
-/* The launcher's own window: windowed, 16:9 at three quarters of the desktop's height, whatever the game's video
- * settings say. Those are the game's (Settings changes them for its next start), so they are put back at once. */
-static void CL_LauncherWindow(void) {
+/* The renderer up in a plain window, whatever the game's display settings say (borderless at the desktop's size by
+ * default): the launcher and the editor are desktop programs. The settings are the game's and are put back at once. */
+void CL_InitRendererWindowed(void) {
     static cstring_t const vars[] = { "vid_fullscreen", "vid_native" };
     char saved[2][16];
-    SDL_DisplayMode desk;
     for (int i = 0; i < 2; i++)
         snprintf(saved[i], sizeof(saved[i]), "%s", Cvar_String(vars[i], "0")), Cvar_Set(vars[i], "0");
     CL_InitRenderer();
-    if (!SDL_GetDesktopDisplayMode(0, &desk)) {
-        int h = desk.h * 3 / 4, w = h * 16 / 9;
-        if (w > desk.w * 9 / 10) w = desk.w * 9 / 10, h = w * 9 / 16;
-        re.SetWindowSize((uint32_t)w, (uint32_t)h);
-    }
     for (int i = 0; i < 2; i++) Cvar_Set(vars[i], saved[i]);
+}
+
+/* The launcher's own window: windowed, 16:9 at three quarters of the desktop's height. */
+static void CL_LauncherWindow(void) {
+    SDL_DisplayMode desk;
+    CL_InitRendererWindowed();
+    if (SDL_GetDesktopDisplayMode(0, &desk)) return;
+    int h = desk.h * 3 / 4, w = h * 16 / 9;
+    if (w > desk.w * 9 / 10) w = desk.w * 9 / 10, h = w * 9 / 16;
+    re.SetWindowSize((uint32_t)w, (uint32_t)h);
 }
 
 /* The window, the renderer, the controllers and the updater's look come up; then the install in use, or the chooser
