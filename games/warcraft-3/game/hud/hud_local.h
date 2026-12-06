@@ -128,7 +128,7 @@ typedef struct {
     char timer_dialog_default_title[MAX_TRIGSTR_LENGTH];
     color32_t timer_dialog_default_title_color;
     color32_t timer_dialog_default_time_color;
-    FRAMEDEF msg_root, msg_text;
+    FRAMEDEF msg_root, msg_box, msg_text; /* game messages: overlay root, retail's UnitMessage box, one message */
     PATHSTR image_key[MAX_IMAGES];
     PATHSTR image_name[MAX_IMAGES];
     bool image_decorated[MAX_IMAGES];
@@ -278,6 +278,8 @@ void UI_ShowText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration
 void UI_ShowTransientText(edict_t *ent, vec2_t const *pos, cstring_t text, float duration);
 void UI_RecordTransmissionMessage(edict_t *ent);
 void UI_ClearTextMessages(edict_t *ent);
+bool UI_FadeTextMessages(gameClient_t *client);
+float UI_MessageDuration(cstring_t text);
 void UI_InvalidateDialoguePresentation(edict_t *ent);
 void UI_WriteDialoguePresentation(edict_t *ent);
 void UI_WriteCinematicLayer(edict_t *ent);

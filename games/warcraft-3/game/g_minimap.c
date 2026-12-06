@@ -3,7 +3,6 @@
 
 #define WC3_DEFAULT_MINIMAP_INDICATOR "UI\\Minimap\\Minimap-Ping.mdl"
 #define WC3_DEFAULT_ALERT_PING_DURATION 1.0f
-#define WC3_ATTACK_ADVISOR_AUTOMATIC_DURATION (-1.0f)
 
 /* Serialize transient minimap presentation for one connected client. */
 void G_SendMinimapPing(gameClient_t *client, vec2_t const *position, float duration, color32_t color, uint32_t flags) {
@@ -121,7 +120,7 @@ static void G_AttackAlertShowAdvisor(gameClient_t *recipient, gameClient_t const
      * Reuse the gameplay message overlay's automatic text-duration policy until a
      * direct retail capture supplies dedicated timing. Transient text deliberately
      * stays out of the Message Log. */
-    UI_ShowTransientText(clent, NULL, text, WC3_ATTACK_ADVISOR_AUTOMATIC_DURATION);
+    UI_ShowTransientText(clent, NULL, text, UI_MessageDuration(text));
 }
 
 static void G_AttackAlertPlaySound(gameClient_t *recipient, bool allied, bool town) {

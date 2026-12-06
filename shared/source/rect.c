@@ -22,6 +22,11 @@ rect_t Rect_div(rect_t const *rect, int res) {
     return Rect_scale(rect, 1.0 / res);
 }
 
+/* The same rect moved by offset, e.g. a text glyph's shadow copy. */
+rect_t Rect_offset(rect_t const *rect, vec2_t const *offset) {
+    return (rect_t){ .x = rect->x + offset->x, .y = rect->y + offset->y, .w = rect->w, .h = rect->h };
+}
+
 rect_t Rect_inset(rect_t const *rect, float inset) {
     return (rect_t){
         .x = rect->x + inset, .y = rect->y + inset,

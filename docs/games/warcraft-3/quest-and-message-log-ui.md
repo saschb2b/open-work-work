@@ -7,8 +7,9 @@ server-authored HUD dialogs.
 
 - The quest model (`level.quests`) owns quest state. The dialog only renders
   enabled, discovered quests and their objectives.
-- `DisplayText*` owns one transient `LAYER_MESSAGE` presentation slot per
-  player. A separate bounded `client_s.message_log` retains both that text and
+- `DisplayText*` stacks up to `WC3_MESSAGE_LINES` transient game messages per
+  player on `LAYER_MESSAGE` ([Game messages](#game-messages)). A separate
+  bounded `client_s.message_log` retains both that text and
   triggered transmission dialogue after the transient presentation expires or
   `ClearTextMessages` clears it.
 - Command errors use `UI_ShowTransientText` and do not enter the Message Log.
@@ -136,6 +137,70 @@ play dialogue, enable later triggers, spawn/remove units, and update other
 mission state. Use direct trigger firing when testing/skipping that authored
 progression; use quest completion when testing journal presentation.
 
+## Game messages
+
+Retail 1.29.2 shows `DisplayText*` lines bottom-left aligned: the newest line at the bottom, older lines pushed
+upward, each fading when its own time runs out; a new message's x,y move the whole box, older lines included
+([DisplayTextToPlayer](https://lep.duckdns.org/jassbot/doc/DisplayTextToPlayer); Russian and Hive forum answers say
+the same of x,y). `DisplayTextToPlayer` is `DisplayTimedTextToPlayer` for `StringLength(message) * 0.1 + 3.0`
+seconds.
+
+Here `client_s.message` (`playerMessage_t`, `g_local.h`) holds `WC3_MESSAGE_LINES` (16) `messageLine_t`s, newest
+in `lines[0]`, each with its own `end_time`, `alpha` and `inuse`, plus the box position:
+
+```text
+UI_ShowText            -> shift lines down, newest into lines[0], position = this call's x,y
+G_RunClients           -> UI_FadeTextMessages sets each line's alpha; a change marks presentation dirty
+WriteStoredMessageLayer-> the box (FT_FRAME, UIFLAG_CLIP_CHILDREN), then one FT_TEXT per line newest first, each
+                          BOTTOM on the box's bottom or on the TOP of the next newer one, UIFLAG_SIZE_TO_CONTENT
+```
+
+The client grows each message frame to its wrapped lines, so a two-line message pushes the older ones up by two
+lines, and draws only what lies inside the box, as retail drops lines scrolled above its top. Newest first matters:
+an anchor resolves only to a frame already written in the layer.
+
+| Duration | Retail (`0x88b570`, `0x88bc30`) | Here |
+|---|---|---|
+| > 0 | opaque for the duration, then `alpha = remaining / 3.0 * 255` for 3 s, then removed | the same; the faded line stays as an alpha-0 spacer until 16 newer lines push it out or `ClearTextMessages` |
+| 0 | never removed | `end_time = WC3_MESSAGE_PERMANENT` (0 used to clear every message) |
+| < 0 | starts fading at once | `end_time = now` |
+| `DisplayTextToPlayer` | `StringLength * 0.1 + 3.0` s | `UI_MessageDuration` |
+
+An expired retail line leaves its slot empty and nothing moves down until the next message; the spacer keeps that.
+Retail's 16 is lines, not messages (`trunc(0.25 / line height)`, `0x88b9be`): a wrapped message takes several, and
+the clip drops what no longer fits.
+
+### Where retail puts the box
+
+Retail builds its three message frames in code, not FDF (`ORIGIN_FRAME_UNIT_MSG` and friends in later patches), so
+the geometry is in `Warcraft III.exe` 1.29.2 and the font heights in `UI\MiscUI.txt`. Find each frame from its name
+string's cross-reference (`WorldFrameUnitMessage` at VA `0xe92a94`, pushed at `0x5e85ad`) and read the float
+immediates passed to the size and `SetPoint` calls after it (`objdump -d -M intel --start-address=0x5e8380
+--stop-address=0x5e86c8`). Points are WC3's `FRAMEPOINT_*` order (0 TOPLEFT ... 7 BOTTOM).
+
+| Frame | Size | Point | MiscUI.txt height |
+|---|---|---|---|
+| `WorldFrameMessage` (error line) | 0.38 x 0.05 | BOTTOM on the UI root's BOTTOM, +(0, 0.18) | `WorldFrameMessage=0.015` |
+| `WorldFrameUnitMessage` (DisplayText*) | 0.5 x 0.25 | BOTTOM on the error line's TOP, +(-0.098, 0.0005) | `WorldFrameUnitMessage=0.015` |
+| `WorldFrameTopMessage` (upkeep) | | | `WorldFrameTopMessage=0.024` |
+| `WorldFrameChatMessage` (chat) | | | `WorldFrameChatMessage=0.013` |
+
+So the game messages box runs from x 0.052 to 0.552 and from 0.2305 to 0.4805 above the screen bottom, above the
+console and the portrait; `UI_LoadHudMessage` builds exactly that (BOTTOM on the root's BOTTOM at
+(-0.098, 0.2305)) and reads the font height from `MiscUI.txt`, as size * 1000 like an FDF font. JASS x,y shift the
+box from that point toward (0.8, 0.452) by `max(x, 0)` and `max(y, 0)` (`0x5f4860`, no upper clamp). Its height is
+the whole lines retail fits in 0.25, so the clip never cuts a line in half.
+
+Lines advance one font height (`uiLabel_t.lineheight`, from `Font.LineHeight`); the renderer's own advance is 1.33
+times FRIZQT's 1.215 em, which spread the lines 60% further apart than retail. Retail's black shadow at (0.001, -0.001)
+(`0x5e8650`) travels as `uiLabel_t.shadowx/shadowy/shadow`, from the frame's `FontShadowOffset`/`FontShadowColor`, so
+every FDF text frame with a shadow now draws one; the renderer paints it under each glyph, faded with it. A `|c`
+colour code's alpha is scaled by the text's alpha, so coloured words fade with their line.
+Before this, the box was a 0.30 x 0.145 text area 0.30 below the screen top in a 0.010 font.
+
+Before 2026-12-06 one slot held the newest message only: UltiFootsSE's "*name* has been defeated!" was replaced by
+"Game Victory in 60 seconds!" in the same instant and only the Message Log showed it.
+
 ## Message Log Data Flow
 
 `DisplayTextToPlayer`, `DisplayTimedTextToPlayer`, and
@@ -172,7 +237,7 @@ history lifetime to transient HUD messages or the active transmission.
 `ClearTextMessages` only clears `client_s.message`:
 
 ```text
-transient message -> cleared
+transient messages -> all cleared
 message_log       -> preserved
 ```
 
@@ -293,6 +358,7 @@ Relevant tests live under `games/warcraft-3/game/tests/`:
 - `wc3_game.hud_quest_visibility_requires_enabled_and_discovered`
 - `wc3_game.hud_quest_rows_bind_authored_children`
 - `wc3_api.display_text_tracks_lifetime_and_clear`
+- `wc3_game_messages.*` (`t_game_messages.c`): the stack, per-line expiry, the line limit, the box position
 - `wc3_api.transient_command_style_text_does_not_enter_message_log`
 - `wc3_api.message_log_is_bounded_and_evicts_oldest_entry`
 - `net.layout_textarea_clips_to_inset_viewport`

@@ -438,6 +438,10 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .valign = label->textaligny,
                 .icons = cl.pics,
                 .lineHeight = 1.33,
+                .lineAdvance = label->lineheight / UI_FRAMEPOINT_SCALE,
+                /* FDF shadow offsets point up for positive y; the screen's y points down. */
+                .shadowOffset = MAKE(vec2_t, label->shadowx / UI_FRAMEPOINT_SCALE, -label->shadowy / UI_FRAMEPOINT_SCALE),
+                .shadowColor = label->shadow,
                 .textWidth = avl_width);
 }
 

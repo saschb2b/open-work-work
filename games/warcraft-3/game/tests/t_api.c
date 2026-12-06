@@ -3527,7 +3527,7 @@ TEST(wc3_api, direct_local_player_text_call_reaches_each_player_once) {
         }
         T_EQ(gc->message_log.count, i < 2 ? 2 : 1);
         T_STREQ(gc->message_log.entries[i == 0 ? 1 : 0], "revealed");
-        T_STREQ(gc->message.text, i == 1 ? "targeted" : "revealed");
+        T_STREQ(gc->message.lines[0].text, i == 1 ? "targeted" : "revealed");
     }
     T_NULL(currentplayer);
 }
@@ -3540,7 +3540,7 @@ TEST(wc3_api, display_text_converts_escaped_newline) {
         "function main takes nothing returns nothing\n"
         "  call DisplayTimedTextToPlayer(Player(0), 0.0, 0.0, 2.0, \"First.\\nSecond.\")\n"
         "endfunction\n"));
-    T_STREQ(gc->message.text, "First.\nSecond.");
+    T_STREQ(gc->message.lines[0].text, "First.\nSecond.");
 }
 
 TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
@@ -3552,10 +3552,10 @@ TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
         "function main takes nothing returns nothing\n"
         "  call DisplayTimedTextToPlayer(Player(0), 0.10, 0.20, 2.0, \"Timed message\")\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 2100);
+    T_EQ(gc->message.lines[0].end_time, 2100);
     T_FEQ(gc->message.position.x, 0.10f, 0.001f);
     T_FEQ(gc->message.position.y, 0.20f, 0.001f);
-    T_STREQ(gc->message.text, "Timed message");
+    T_STREQ(gc->message.lines[0].text, "Timed message");
     T_EQ(gc->message_log.count, 1);
     T_STREQ(gc->message_log.entries[0], "Timed message");
 
@@ -3563,8 +3563,8 @@ TEST(wc3_api, display_text_tracks_lifetime_and_clear) {
         "function main takes nothing returns nothing\n"
         "  call ClearTextMessages()\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 0);
-    T_STREQ(gc->message.text, "");
+    T_EQ(gc->message.lines[0].end_time, 0);
+    T_STREQ(gc->message.lines[0].text, "");
     T_EQ(gc->message_log.count, 1);
     T_STREQ(gc->message_log.entries[0], "Timed message");
 }
@@ -4585,7 +4585,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     gc->ps.number = 0;
     ent->client = gc;
     G_SetClientConnected(ent, true);
-    snprintf(gc->message.text, sizeof(gc->message.text), "ordinary message");
+    snprintf(gc->message.lines[0].text, sizeof(gc->message.lines[0].text), "ordinary message");
     level.time = 100;
     command_error_header_count = 0;
     command_error_frame_count = 0;
@@ -4603,7 +4603,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     T_EQ(command_error_header_count, 2);
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 2);
-    T_STREQ(gc->message.text, "ordinary message");
+    T_STREQ(gc->message.lines[0].text, "ordinary message");
 
     command_error_header_count = 0;
     command_error_frame_count = 0;
@@ -4612,7 +4612,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     G_UpdateCommandError(ent);
     T_EQ(command_error_header_count, 0);
     T_EQ(command_error_frame_count, 0);
-    T_STREQ(gc->message.text, "ordinary message");
+    T_STREQ(gc->message.lines[0].text, "ordinary message");
 
     level.time++;
     G_UpdateCommandError(ent);
@@ -4620,7 +4620,7 @@ TEST(wc3_api, command_error_expires_without_touching_message_state) {
     T_EQ(command_error_header[1], WC3_LAYER_COMMAND_ERROR);
     T_EQ(command_error_frame_count, 0);
     T_EQ(command_error_recipient, ent);
-    T_STREQ(gc->message.text, "ordinary message");
+    T_STREQ(gc->message.lines[0].text, "ordinary message");
 
     gi.Write = old_write;
     gi.unicast = old_unicast;
@@ -4641,7 +4641,7 @@ TEST(wc3_api, transient_text_does_not_enter_message_log) {
     level.time = 100;
     UI_ShowTransientText(&ent, &MAKE(vec2_t, 0.0f, 0.0f), "Not enough gold.", 2.0f);
 
-    T_STREQ(gc->message.text, "Not enough gold.");
+    T_STREQ(gc->message.lines[0].text, "Not enough gold.");
     T_EQ(gc->message_log.count, 0);
 }
 
@@ -4950,11 +4950,14 @@ TEST(wc3_api, display_text_uses_automatic_duration) {
         "function main takes nothing returns nothing\n"
         "  call DisplayTextToPlayer(Player(0), 0.0, 0.0, \"123456\")\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 6100);
+    /* Retail: StringLength * 0.1 + 3.0 seconds, 3.6 s for six characters (it was length / 6 + 5 = 6 s). */
+    T_EQ(gc->message.lines[0].end_time, 3700);
 
-    level.time = gc->message.end_time;
+    /* Then it fades over retail's 3 s and stays as an invisible spacer. */
+    level.time = gc->message.lines[0].end_time + 3000;
     G_RunClients();
-    T_EQ(gc->message.end_time, 0);
+    T_EQ(gc->message.lines[0].alpha, 0);
+    T_ASSERT(gc->message.lines[0].inuse);
 }
 
 TEST(wc3_api, transmission_keeps_gameplay_ui_and_separates_voice_lifetime) {
@@ -5016,15 +5019,15 @@ TEST(wc3_api, gameplay_transmission_preserves_underlying_timed_message_state) {
         "    call SetCinematicScene(0, PLAYER_COLOR_RED, \"Footman\", \"Ready.\", 3.0, 2.0)\n"
         "  endif\n"
         "endfunction\n"));
-    T_EQ(gc->message.end_time, 10100);
-    T_STREQ(gc->message.text, "Objective updated");
+    T_EQ(gc->message.lines[0].end_time, 10100);
+    T_STREQ(gc->message.lines[0].text, "Objective updated");
     T_EQ(gc->cinematic_end_time, 3100);
 
     level.time = 3100;
     G_RunClients();
     T_EQ(gc->cinematic_end_time, 0);
-    T_EQ(gc->message.end_time, 10100);
-    T_STREQ(gc->message.text, "Objective updated");
+    T_EQ(gc->message.lines[0].end_time, 10100);
+    T_STREQ(gc->message.lines[0].text, "Objective updated");
 }
 
 static uint32_t ui_point_calls;
