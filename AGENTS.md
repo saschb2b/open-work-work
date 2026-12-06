@@ -556,3 +556,6 @@ matrix rather than holding a branch back for a local full run; read the failing 
   from `WorldEditLayout.txt`, texts from `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object
   Editor fields from the `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`; no geometry or UI text
   in C. Nuklear only draws. No recompilation of `World Editor.exe`.
+- 2026-12-06: The JASS VM **supports the pre-1.24 return bug** (H2I and I2H through a handle table) so pre-1.24 maps
+  such as DotA Allstars 6.61c and JDay play, a deliberate superset of 1.29.2, which refuses such scripts
+  ([the JASS contracts](docs/games/warcraft-3/custom-map-script-contracts.md#jass)).

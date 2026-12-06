@@ -198,9 +198,10 @@ static bool TE_TraceLocation(viewDef_t const *view, float x, float y, vec3_t *po
     return true;
 }
 
+/* The last press's button goes up; as SDL's, the release of a double click counts two clicks too. */
 static void TE_Release(void) {
-    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONUP, .button = SDL_BUTTON_LEFT,
-                                            .state = SDL_RELEASED, .x = (int)te.mx, .y = (int)te.my } });
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONUP, .button = te.button, .state = SDL_RELEASED,
+                                            .clicks = te.clicks, .x = (int)te.mx, .y = (int)te.my } });
 }
 
 /* After each frame: the button of the last click goes up, then the step runs unless it waits. */
@@ -265,12 +266,15 @@ void TE_Move(float x, float y) {
     te.mx = x, te.my = y, te.wait = 1;
 }
 
-void TE_Down(float x, float y) {
+/* A press of button at a window point, the clicks-th in a row (2: a double click); the release is that button's. */
+void TE_Press(float x, float y, uint8_t button, uint8_t clicks) {
     TE_Move(x, y);
-    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
-                                            .state = SDL_PRESSED, .clicks = 1, .x = (int)x, .y = (int)y } });
+    te.button = button, te.clicks = clicks;
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = button,
+                                            .state = SDL_PRESSED, .clicks = clicks, .x = (int)x, .y = (int)y } });
 }
 
+void TE_Down(float x, float y) { TE_Press(x, y, SDL_BUTTON_LEFT, 1); }
 /* A second press at x, y as SDL reports a double-click: clicks 2. */
 void TE_DoubleClick(float x, float y) {
     TE_Move(x, y);
@@ -418,7 +422,7 @@ void TE_Begin(teStep_t step) {
     free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0';
     free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
     memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
-    te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0;
+    te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0, te.button = SDL_BUTTON_LEFT, te.clicks = 1;
     snprintf(te.home, sizeof(te.home), "%s", Test_TempPath("editor-home"));
     FS_SetHomeDirectory(te.home);
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
@@ -905,9 +909,9 @@ static void TE_StepToolbar(void) {
             break;
         T_ASSERT(TE_Find("Datei-R") && TE_Find("Bearbeiten-R") && TE_Find("Ansicht-R") && !TE_Grey("Datei-R"));
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
-         * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; then the
-         * Doodad palette's three categories */
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 5 + 3);
+         * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; the
+         * Region palette's Add; then the Doodad palette's three categories and RegionPropsDialog's RegionIcon */
+        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
         T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];

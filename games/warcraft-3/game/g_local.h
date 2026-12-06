@@ -34,7 +34,8 @@
 #define ABILITY(NAME) void M_##NAME(edict_t *ent, edict_t *target)
 #define SEL_SCALE W3_SEL_SCALE
 #define MAX_BUILD_QUEUE 7
-#define MAX_EVENT_QUEUE 4096 // pending events; a map's init script can publish thousands before the first drain (power of two)
+#define EVENT_QUEUE_MIN 4096 // events; first queue allocation (power of two), doubled whenever a burst fills it
+#define EVENT_QUEUE_LOAD_MAX (1u << 24) // events; bounds a saved queue count read back from a corrupt file
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
@@ -1181,7 +1182,8 @@ typedef struct gameevent_s {
     bool has_point;
     event_t *responseTo;
     uint32_t dialog_id, button_id;
-    uint32_t dialog_player; /* one-based player index; zero means no override */
+    uint32_t player; /* one-based triggering player when it is not the subject's owner (dialog click, chat,
+                      * player-unit selection); zero means the owner */
 } gameEvent_t;
 
 /* Point-order event input retaining coordinates independently of temporary waypoint storage. */
@@ -1776,7 +1778,8 @@ typedef struct shopStockItem_s {
     X(31, IMPALE_WAVE, impale_wave, ImpaleWave, impaleWave_t, LIFECYCLE_POOL_CAP, impale_wave_fields) \
     X(32, LOCUST_SWARM, locust_swarm, LocustSwarm, locustSwarm_t, LIFECYCLE_POOL_CAP, locust_swarm_fields) \
     X(33, LOCUST_MEMBER, locust_member, LocustMember, locustMember_t, LIFECYCLE_POOL_CAP, locust_member_fields) \
-    X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields)     X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
+    X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields) \
+    X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -2727,10 +2730,14 @@ typedef struct {
     bool displayed;
 } cineFilter_t;
 
-/* Level event queue and read/write ordinals preserving trigger delivery order. */
+/* Level event queue and read/write ordinals preserving trigger delivery order. The queue is a heap ring of
+ * `capacity` entries (a power of two, 0 before the first event) that G_ReserveEventQueue grows; ordinal n lives at
+ * G_QueuedEvent(n). Retail runs these triggers synchronously inside the call that caused them; queued here, a map's
+ * burst (Legend of the Dragon levels heroes to 2900 at init) must fit, so the ring grows instead of dropping. */
 typedef struct {
     event_t handlers[MAX_EVENTS];
-    gameEvent_t queue[MAX_EVENT_QUEUE];
+    gameEvent_t *queue;
+    uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
@@ -3426,6 +3433,7 @@ bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
+int32_t G_JassHandleId(handle_t value);
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
@@ -4274,6 +4282,9 @@ void G_ResetDeferredFrees(void);
 event_t *G_MakeEvent(EVENTTYPE);
 void G_RetireEvent(event_t *);
 uint32_t G_EventRegistryHighWater(void);
+gameEvent_t *G_QueuedEvent(uint32_t ordinal);
+bool G_ReserveEventQueue(uint32_t count);
+void G_FreeEventQueue(void);
 void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
@@ -4396,7 +4407,7 @@ uint32_t G_HeroXPForLevel(uint32_t level);
 uint32_t G_HeroLevelForXP(uint32_t xp);
 void G_HeroApplyLevel(edict_t *, uint32_t level);
 void G_HeroSetXP(edict_t *, uint32_t xp);
-void G_HeroSetXPForLevel(edict_t *, uint32_t xp);
+void G_HeroSetLevel(edict_t *, uint32_t level);
 bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);
