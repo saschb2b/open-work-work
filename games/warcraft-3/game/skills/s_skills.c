@@ -199,6 +199,10 @@ static ability_t abilitylist[] = {
     { "AIab", CAbilityAttributeBonus, 0 },  /* Item Hero Stat Bonus */
     { "AIml", CAbilityMaxLifeBonus, 0 },  /* Item Life Bonus */
     { "Arel", CAbilityLifeRegenBonus, 0 },  /* Item Life Regeneration */
+    { "AIas", CAbilityAttackSpeedBonus, 0 },  /* Item Attack Speed Bonus (AIsx Gloves of Haste, AIs2) */
+    { "AIms", CAbilityMoveSpeedBonus, 0 },  /* Item Move Speed Bonus (Boots of Speed) */
+    { "AIva", CAbilityVampireBonus, 0 },  /* Item Life Steal (Mask of Death) */
+    { "AIaa", CAbilityAttackMod, AB_ITEM | AB_POWERUP },  /* Item Permanent Damage Gain */
     { "AImm", CAbilityMaxManaBonus, 0 },  /* Item Mana Bonus */
     { "AIct", CAbilityItemChangeTOD, AB_ITEM },  /* Change Time of Day */
 
@@ -345,7 +349,7 @@ static ability_t abilitylist[] = {
     // TODO: AIre a_item_restore  /* Item Heal/Mana Regain */
     { "AIra", CAbilityItemRestoreAoe, AB_ITEM | AB_POWERUP }, /* Item Area Heal/Mana Regain */
     { "AIta", CAbilityItemDetectAoe, AB_SPELL, SPELL_TARGET_POINT },  /* Crystal Ball */
-    // TODO: AIrm a_item_regen_mana  /* Item Mana Regeneration */
+    { "AIrm", CAbilityItemRegenMana, 0 },  /* Item Mana Regeneration / Sobi Mask */
     // TODO: AIil a_item_illusion  /* Item Illusions */
     { "AIdi", CAbilityItemDispelAoe, AB_ITEM | AB_POWERUP },  /* Item Area Dispel / Rune of Dispel Magic */
     { "AIfb", CAbilityAttackBonus, 0 },  /* Item Attack Fire Bonus (orb) */
@@ -356,26 +360,21 @@ static ability_t abilitylist[] = {
     { "AIlp", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Purge */
     { "AIpb", CAbilityAttackBonus, 0 },  /* Item Attack Poison Bonus (orb) */
     { "AIcb", CAbilityAttackBonus, 0 },  /* Item Attack Corruption Bonus (orb) */
-    // TODO: AIsi a_sight_bonus  /* Item Sight Range Bonus */
+    { "AIsi", CAbilitySightBonus, 0 },  /* Item Sight Range Bonus */
     { "AIso", CAbilitySoulTrap, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Soul Theft */
     { "Asou", CAbilitySoulTrapped, AB_PASSIVE },  /* Item Soul Possession */
-    // TODO: AIrc a_item_reincarnation  /* Item Reincarnation */
+    { "AIrc", CAbilityItemReincarnation, AB_PASSIVE },  /* Item Reincarnation: Ankh */
     // TODO: AIrt a_item_recall  /* Item Recall */
     { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Scroll of Town Portal */
     { "AIpm", CAbilityPlaceMine, AB_SPELL, SPELL_TARGET_POINT },  /* Item Place Goblin Land Mine */
-    // TODO: AIaa a_damage_bonus_base  /* Item Permanent Damage Gain */
-    // TODO: AIva a_attack_mod  /* Item Life Steal */
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
-    // TODO: Arel a_aura_regen_life  /* Item Life Regeneration */
     { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-Magic Shell Instant */
-    // TODO: AIas a_unknown  /* Item Attack Speed Bonus */
     // TODO: AIan a_simple_spell  /* Item Animate Dead */
     { "AIrs", CAbilityItemResurrection, AB_ITEM }, /* Scroll of Resurrection */
     { "APrl", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
     { "APrr", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Greater Resurrection */
-    // TODO: AIms a_move_speed_bonus  /* Item Move Speed Bonus */
     { "AIgo", CAbilityItemGold, AB_ITEM | AB_POWERUP },  /* Chest of Gold / Gold Coins */
     { "AIlu", CAbilityItemLumber, AB_ITEM | AB_POWERUP },  /* Bundle of Lumber */
     { "AIfa", CAbilityFlare, AB_SPELL, SPELL_TARGET_POINT },  /* Flare Gun */
@@ -694,7 +693,7 @@ static ability_t abilitylist[] = {
     { "Aap3", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep) */
     { "Aap4", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep gfx) */
     { "SCae", CAbilityCreepAura, AB_PASSIVE },  /* Aura - Endurance (Creep) */
-    { "SCva", CAbilityAuraRegenLife, AB_PASSIVE },  /* Vampiric attack */
+    { "SCva", CAbilityVampireBonus, 0 },  /* Vampiric attack: AIva's alias, a held life steal */
     { "Adsm", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Dispel Magic (creep) */
     { "Adcn", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Disenchant (new) */
     { "Ache", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Chain Dispel (creep) */

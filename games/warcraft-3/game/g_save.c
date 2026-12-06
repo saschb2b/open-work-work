@@ -199,8 +199,11 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
 /* Browser version 28: SetTerrainPathable's edited cells (native 168). */
 /* Browser version 29: the JASS return-bug handle table (native 169). */
-/* Browser version 30: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 170). */
-static uint32_t const save_version = 30;
+/* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
+/* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
+/* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
+/* Browser version 33: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 173). */
+static uint32_t const save_version = 33;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -238,9 +241,14 @@ static uint32_t const save_version = 30;
 /* Version 168 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
 /* Version 169 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
-/* Version 170 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
+/* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
+/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
+ * as modifiers. */
+/* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
+ * alias, which restore that alias's life and mana. */
+/* Version 173 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
  * on a thinker edict. */
-static uint32_t const save_version = 170;
+static uint32_t const save_version = 173;
 
 #endif
 
@@ -1177,6 +1185,17 @@ static field_t const status_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+/* Held bonuses are plain values: the alias that added each and its resolver descriptor. */
+static field_t const passive_modifier_fields[] = {
+    TF(unitPassiveModifier_t, code, F_INT),
+    TF(unitPassiveModifier_t, mod.type, F_INT),
+    TF(unitPassiveModifier_t, mod.family, F_INT),
+    TF(unitPassiveModifier_t, mod.policy, F_INT),
+    TF(unitPassiveModifier_t, mod.value, F_FLOAT),
+    TF(unitPassiveModifier_t, mod.owner, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
 static field_t const shop_stock_item_fields[] = {
     F(shopStockItem_s, id, F_INT),
     F(shopStockItem_s, current, F_INT),
@@ -1211,6 +1230,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, pause_count, F_INT),
     TF(unitState_t, mana_regen_bonus, F_FLOAT),
     TF(unitState_t, proper_name, F_ANIMSTRING),
+    TF(unitState_t, name, F_ANIMSTRING),
 
     TF(unitState_t, attack_cooldown_end_time, F_INT),
     TF(unitState_t, attack_backswing_end_time, F_INT),
@@ -1228,6 +1248,8 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, overrides, F_STRUCT, 1, abilities_fields),
     TF(unitState_t, next_status_id, F_INT),
     TF(unitState_t, autocast, F_INT),
+    TF(unitState_t, passive_count, F_INT),
+    TF(unitState_t, passive, F_STRUCT, MAX_UNIT_PASSIVE_MODIFIERS, passive_modifier_fields),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -4136,6 +4158,34 @@ TEST(wc3_save, elevator_occluder_and_pending_animation_round_trip) {
     remove(filename);
     G_SetSLKRows("DestructableData", saved);
     free_slk_rows(rows);
+}
+
+/* Held item bonuses are unit state, not statuses: a load must keep each entry and what the resolver makes of it. */
+TEST(wc3_save, held_item_passive_modifiers_round_trip) {
+    cstring_t filename = Test_TempPath("save-passive-modifiers.bin");
+    unitPassiveModifier_t const gloves = { .code = MAKEFOURCC('A','I','s','x'), .mod = { .type =
+        WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, .family = MAKEFOURCC('A','I','a','s'), .policy = WC3_STATUS_MOD_ADD,
+        .value = 0.15f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    unitPassiveModifier_t const boots = { .code = MAKEFOURCC('A','0','b','t'), .mod = { .type =
+        WC3_STATUS_MOD_MOVE_SPEED_FLAT, .family = MAKEFOURCC('A','I','m','s'), .policy =
+        WC3_STATUS_MOD_STRONGEST_POSITIVE, .value = 110.0f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(unit_addpassivemodifier(unit, &gloves));
+    T_ASSERT(unit_addpassivemodifier(unit, &boots));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(unit_removepassivemodifier(unit, &gloves));
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_EQ(unit->unit_state->passive_count, 2u);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.15f, 0.001f);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 110.0f, 0.001f);
+    /* The loaded entries are the ones a later drop takes back. */
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
 }
 
 TEST(wc3_save, current_combat_cargo_state_round_trips_without_migration) {

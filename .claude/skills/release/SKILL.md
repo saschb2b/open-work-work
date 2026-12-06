@@ -14,7 +14,8 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
 - `git fetch origin && git log --merges --first-parent vPREV..origin/dev` lists every pull request since the last
   tag (`git describe --tags --abbrev=0 origin/main` finds vPREV; the first release has none). Open pull requests
   the owner wants in are merged first.
-- `## Unreleased` in CHANGELOG.md has an entry for every player-facing change, in its voice: a bold lead sentence,
+- `python3 tools/changelog.py` prints the release's entries: the pull requests' files in `changelog.d/` and what is
+  still under `## Unreleased` in CHANGELOG.md. There is an entry for every player-facing change, in its voice: a bold lead sentence,
   then a few lines for players who know Warcraft III, never explaining the original's own mechanics. Developer-only
   work (CI, lint, agent tools, file renames) stays out. Order the entries by what matters to players, not by merge
   order: new ways to play first, fixes last.
@@ -41,8 +42,10 @@ into player-facing sections. The GitHub release opens with this page (`tools/rel
 
 ## 3. The release commit on dev
 
-On a branch from `origin/dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` (today's date), open a fresh
-empty `## Unreleased` above it, and add the notes page and its pictures. Run `make lint` and
+On a branch from `origin/dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds the `changelog.d/` files
+and `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)` (today's date), opens a fresh empty `## Unreleased` above it and
+deletes the files (`git add -A CHANGELOG.md changelog.d`). Put the entries into the order step 1 names, and add the
+notes page and its pictures. Run `make lint` and
 `mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
 (`gh pr merge N --merge --match-head-commit <sha>`).
 
