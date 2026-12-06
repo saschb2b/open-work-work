@@ -2468,6 +2468,7 @@ TEST(wc3_movement, smart_tree_target_tints_tree_while_ring_is_lit) {
     slkTestData_t *rows, *old_abilities;
     edict_t *clent = &g_edicts[0], *other = &g_edicts[1];
     edict_t *worker, *tree;
+    uint32_t const saved_time = level.time;
     char tree_number[16];
     cstring_t command[] = { "smart", tree_number };
 
@@ -2510,6 +2511,7 @@ TEST(wc3_movement, smart_tree_target_tints_tree_while_ring_is_lit) {
     gi.unicast = old_unicast;
     G_SetClientConnected(other, false);
     memset(level.target_tints, 0, sizeof(level.target_tints));
+    level.time = saved_time;
     game.config.misc = saved_misc;
     Stb_IniCacheFree(&custom);
     G_SetSLKRows("AbilityData", old_abilities);
