@@ -1,5 +1,5 @@
 /*
- * ed_tileset.h - the map's tile lists (ed_tileset.c, docs/editor.md#modify-tileset): the parts of World Editor's
+ * ed_tileset.h - the map's tile lists (ed_tileset.c, docs/editor/tileset.md): the parts of World Editor's
  * tileset dialogs as UI\WorldEditLayout.txt places them, a tileset as war3map.w3e's header names it, and the Advanced
  * menu's commands. ed_local.h includes it; ed_we.c reads the parts and the tables, ed_doc.c keeps a tileset edit.
  */
@@ -7,6 +7,7 @@
 #define ed_tileset_h
 
 #include "common/shared.h"
+#include "games/warcraft-3/common/w3_pathing.h"
 
 #define ED_MAX_TILESETS 26   // [TileSets] rows read: one per letter at most; 1.29.2 has 18
 #define ED_CONVERTS 20       // ids a TerrainArt\Terrain.slk convertTo cell gives: 1.29.2's longest lists 16
@@ -16,7 +17,7 @@
 /* The parts of World Editor's tileset dialogs, each a key of UI\WorldEditLayout.txt's section with _Pos and _Size
  * after it (ed_we.c's ed_parts): Modify Tileset ([TilesetDialog]), Replace Tiles ([ReplaceTilesDialog]) and Replace
  * Cliff Type ([ReplaceCliffTypeDialog]), whose rows are alike: the dialog, old label, old menu, new label, new menu,
- * swap. */
+ * swap; the Unit palette's menus; the Object Editor ([ObjectEditor]) and its new object dialog ([NewObjectDialog]). */
 typedef enum {
     PART_TS_DLG, PART_TS_DLG_NOEXTRA,
     PART_TS_BASE_BORDER, PART_TS_BASE_LABEL, PART_TS_BASE_MENU, PART_TS_BASE_BUTTONS, PART_TS_BASE_TITLE,
@@ -27,6 +28,8 @@ typedef enum {
     PART_RT_DLG, PART_RT_OLD_LABEL, PART_RT_OLD_MENU, PART_RT_NEW_LABEL, PART_RT_NEW_MENU, PART_RT_SWAP,
     PART_RC_DLG, PART_RC_OLD_LABEL, PART_RC_OLD_MENU, PART_RC_NEW_LABEL, PART_RC_NEW_MENU, PART_RC_SWAP,
     PART_UP_RACE, PART_UP_CAMPAIGN, PART_UP_LEVEL, PART_UP_CLASS,
+    PART_OE_DLG, PART_OE_TABS, PART_OE_RESET, PART_OE_PANE,
+    PART_NO_DLG, PART_NO_NAME_LABEL, PART_NO_NAME, PART_NO_PAL_LABEL, PART_NO_PAL,
     PART_COUNT
 } edPart_t;
 
@@ -43,6 +46,15 @@ typedef struct {
     ARRAY(uint32_t, cliffs);
 } edTileset_t;
 
+/* Modify Tileset's lists as they will be, and a base tileset's own (Ed_Standard, which New Map's palette shows): the
+ * tileset's letter, the ground tiles and the cliff types. A map lists at most W3_MAX_GROUNDS of either. */
+typedef struct {
+    uint8_t tileset;
+    uint32_t grounds[W3_MAX_GROUNDS], num_grounds;
+    uint32_t cliffs[W3_MAX_GROUNDS], num_cliffs;
+} edWork_t;
+
+void Ed_Standard(uint8_t tileset, edWork_t *w);
 void Ed_CmdModifyTileset(void);
 void Ed_CmdReplaceTiles(void);
 void Ed_CmdReplaceCliffs(void);

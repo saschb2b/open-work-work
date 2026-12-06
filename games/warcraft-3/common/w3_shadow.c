@@ -1,5 +1,5 @@
 /*
- * w3_shadow.c - war3map.shd as World Editor 1.29.2 bakes it (docs/editor.md#shadows). One byte per pathing cell, a
+ * w3_shadow.c - war3map.shd as World Editor 1.29.2 bakes it (docs/editor/shadows.md). One byte per pathing cell, a
  * quarter of a tile side, row 0 at the south edge: W3_SHADOW_DARK where the sun does not reach the cell's ground, else
  * 0. World Editor's own strings name the two stages, "Computing Heights" and "Adding Object Shadows":
  *   - the heights: every cell's ground at its centre, where a cliff model stands the top of that model (the model the
@@ -11,7 +11,7 @@
  *     triangle of a placed doodad whose Doodads\Doodads.slk shadow is 1 (in its bind pose, turned and scaled as
  *     placed). Destructables, units and special doodads cast nothing: the game draws their shadows itself.
  * The rules were measured on the maps of the 1.29.2 install; maptool -shadows compares a map's cells with them and
- * docs/editor.md#shadows lists how close each map comes.
+ * docs/editor/shadows.md lists how close each map comes.
  */
 #include "games/warcraft-3/common/w3_shadow.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
@@ -211,35 +211,29 @@ static void W3S_Cover(w3sHeights_t *hs, vec3_t const t[3]) {
     }
 }
 
-/* A tile's cliff model as the renderer's R_MakeCliff places it: named by its corners' layers over the lowest
- * (north-west, north-east, south-east, south-west; A B C, or L H X on a ramp's corners), turned -90 degrees, at the
- * tile's south-west corner, a ramp moved a tile toward its low side, its vertices on the lowest layer over the
- * ground's height beneath them. Raises the heights under it. */
+static war3mapVertex_t W3S_Vertex(void const *w3e, uint32_t x, uint32_t y) { return W3_TerrainVertex(w3e, x, y); }
+
+/* A tile's cliff model as the renderer's R_MakeCliff places it: the cell as 1.29.2 draws it (W3E_ClassifyCell), an
+ * ordinary cliff named by its corners' layers over the lowest (north-west, north-east, south-east, south-west; A B
+ * C) or a ramp transition named by the classifier, turned -90 degrees, at the tile's south-west corner and the
+ * transition's offset, its vertices on the lowest layer over the ground's height beneath them. Raises the heights
+ * under it. */
 static void W3S_CliffTile(w3Shadows_t const *in, w3sHeights_t *hs, uint32_t x, uint32_t y) {
-    static uint8_t const order[4] = { 1, 0, 2, 3 }, next[4] = { 1, 3, 0, 2 };
     w3eFile_t const *w3e = in->w3e;
-    war3mapVertex_t c[4]; /* north-east, north-west, south-east, south-west, as the renderer's GetTileVertices */
-    uint32_t ramps = 0, base = UINT32_MAX;
-    bool cliff = false, ramp = false;
-    FOR_LOOP(i, 4) c[i] = W3_TerrainVertex(w3e, x + !(i & 1), y + !(i >> 1));
-    FOR_LOOP(i, 4) ramps += c[i].ramp, base = MIN(base, c[i].level), cliff |= c[i].level != c[0].level;
-    if (!cliff || ramps == 4) return;
-    FOR_LOOP(i, 4)
-        ramp |= ramps == 2 && c[i].ramp && c[next[i]].ramp && abs((int)c[i].level - (int)c[next[i]].level) == 1;
+    w3eCell_t const cell = W3E_ClassifyGridCell(&(w3eGrid_t){ w3e, w3e->width, w3e->height, W3S_Vertex }, (int)x,
+                                                (int)y);
+    if (cell.kind != W3E_CELL_CLIFF && cell.kind != W3E_CELL_RAMP) return;
+    bool const ramp = cell.kind == W3E_CELL_RAMP;
+    war3mapVertex_t c[4]; /* north-west, north-east, south-east, south-west, the order of a model's letters */
+    uint32_t base = UINT32_MAX;
+    FOR_LOOP(i, 4) c[i] = W3_TerrainVertex(w3e, x + (i == 1 || i == 2), y + (i < 2)), base = MIN(base, c[i].level);
     char cfg[5] = { 0 };
-    FOR_LOOP(i, 4) {
-        uint32_t const d = MIN(c[order[i]].level - base, 2u);
-        cfg[i] = (ramp && c[order[i]].ramp ? "LHX" : "ABC")[d];
-    }
+    FOR_LOOP(i, 4) cfg[i] = ramp ? cell.cfg[i] : "ABC"[MIN(c[i].level - base, 2u)];
     uint32_t const type = W3S_CliffType(w3e, (int32_t)x, (int32_t)y);
     if (type >= ARRAY_COUNT(w3e->cliffs)) return;
     w3Mesh_t const *mesh = in->cliff(w3e->cliffs[type], cfg, c[3].cliffVariation, ramp, in->user);
     if (!mesh) return;
-    vec2_t off = { x * TILE_SIZE, y * TILE_SIZE };
-    if (ramp && mesh->maxs.y - mesh->mins.y > mesh->maxs.x - mesh->mins.x)
-        off.x -= c[3].level + c[1].level < c[2].level + c[0].level ? TILE_SIZE : 0;
-    else if (ramp)
-        off.y -= c[3].level + c[2].level < c[1].level + c[0].level ? TILE_SIZE : 0;
+    vec2_t const off = { ((int)x + cell.ox) * TILE_SIZE, ((int)y + cell.oy) * TILE_SIZE };
     for (uint32_t i = 0; i + 2 < ARRAY_COUNT(mesh->corners); i += 3) {
         vec3_t t[3];
         FOR_LOOP(j, 3) {

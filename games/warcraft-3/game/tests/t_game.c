@@ -27,6 +27,8 @@ void setup_test_world(void);
 void G_ResetTestSelectionChecks(void);
 uint32_t G_GetTestSelectionChecks(void);
 bool run_test_jass(cstring_t src);
+slkTestData_t *parse_slk_string(char const *slk_text);
+void free_slk_rows(slkTestData_t *rows);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
 void UI_TestFormatDamageTooltip(char *tip, size_t tip_size, char *body, size_t body_size,
                                 attackType_t type, int32_t min_damage, int32_t max_damage,
@@ -2033,6 +2035,74 @@ TEST(wc3_game, hud_second_attack_requires_enabled_slot_and_showui) {
 
     weapons.attack2.damageDice = 0;
     T_ASSERT(!UI_HasSecondAttack(&weapons));
+}
+
+/* Retail 1.29.2 shows a selected Peasant's damage once although its row enables the tree chop (weapsOn 3, showUI2 1).
+ * The rows go through UnitWeapons.slk's schema and target parser. hpea, hmtm and hgry are 1.29.2's rows; hfoo, hkni
+ * and hrif carry non-stock cells that each break one condition: a chop that also hits ground, a chop of another
+ * attack type, and a structure attack with more damage than attack 1. */
+TEST(wc3_game, hud_second_attack_hides_attack1_reaching_trees_or_structures) {
+    static char const slk[] =
+        "ID;PWXL;N;EBB;Y7;X14\n"
+        "C;Y1;X1;K\"unitWeapID\"\nC;Y1;X2;K\"weapsOn\"\nC;Y1;X3;K\"targs1\"\nC;Y1;X4;K\"atkType1\"\n"
+        "C;Y1;X5;K\"dice1\"\nC;Y1;X6;K\"sides1\"\nC;Y1;X7;K\"dmgplus1\"\nC;Y1;X8;K\"showUI1\"\n"
+        "C;Y1;X9;K\"targs2\"\nC;Y1;X10;K\"atkType2\"\nC;Y1;X11;K\"dice2\"\nC;Y1;X12;K\"sides2\"\n"
+        "C;Y1;X13;K\"dmgplus2\"\nC;Y1;X14;K\"showUI2\"\n"
+        "C;Y2;X1;K\"hpea\"\nC;Y2;X2;K3\nC;Y2;X3;K\"ground,structure,debris,item,ward\"\nC;Y2;X4;K\"normal\"\n"
+        "C;Y2;X5;K1\nC;Y2;X6;K2\nC;Y2;X7;K4\nC;Y2;X8;K1\nC;Y2;X9;K\"tree\"\nC;Y2;X10;K\"normal\"\n"
+        "C;Y2;X11;K1\nC;Y2;X12;K1\nC;Y2;X13;K0\nC;Y2;X14;K1\n"
+        "C;Y3;X1;K\"hmtm\"\nC;Y3;X2;K3\nC;Y3;X3;K\"ground,debris,tree,wall,item,ward\"\nC;Y3;X4;K\"siege\"\n"
+        "C;Y3;X5;K1\nC;Y3;X6;K13\nC;Y3;X7;K51\nC;Y3;X8;K1\nC;Y3;X9;K\"structure\"\nC;Y3;X10;K\"siege\"\n"
+        "C;Y3;X11;K1\nC;Y3;X12;K13\nC;Y3;X13;K51\nC;Y3;X14;K1\n"
+        "C;Y4;X1;K\"hgry\"\nC;Y4;X2;K3\nC;Y4;X3;K\"ground,structure,debris,item,ward\"\nC;Y4;X4;K\"magic\"\n"
+        "C;Y4;X5;K1\nC;Y4;X6;K11\nC;Y4;X7;K44\nC;Y4;X8;K1\nC;Y4;X9;K\"air\"\nC;Y4;X10;K\"magic\"\n"
+        "C;Y4;X11;K1\nC;Y4;X12;K11\nC;Y4;X13;K44\nC;Y4;X14;K1\n"
+        "C;Y5;X1;K\"hfoo\"\nC;Y5;X2;K3\nC;Y5;X3;K\"ground,structure,debris,item,ward\"\nC;Y5;X4;K\"normal\"\n"
+        "C;Y5;X5;K1\nC;Y5;X6;K2\nC;Y5;X7;K11\nC;Y5;X8;K1\nC;Y5;X9;K\"tree,ground\"\nC;Y5;X10;K\"normal\"\n"
+        "C;Y5;X11;K1\nC;Y5;X12;K3\nC;Y5;X13;K7\nC;Y5;X14;K1\n"
+        "C;Y6;X1;K\"hkni\"\nC;Y6;X2;K3\nC;Y6;X3;K\"ground,structure,debris,item,ward\"\nC;Y6;X4;K\"normal\"\n"
+        "C;Y6;X5;K2\nC;Y6;X6;K4\nC;Y6;X7;K30\nC;Y6;X8;K1\nC;Y6;X9;K\"tree\"\nC;Y6;X10;K\"pierce\"\n"
+        "C;Y6;X11;K1\nC;Y6;X12;K2\nC;Y6;X13;K5\nC;Y6;X14;K1\n"
+        "C;Y7;X1;K\"hrif\"\nC;Y7;X2;K3\nC;Y7;X3;K\"ground,debris,tree,wall,item,ward\"\nC;Y7;X4;K\"siege\"\n"
+        "C;Y7;X5;K1\nC;Y7;X6;K13\nC;Y7;X7;K51\nC;Y7;X8;K1\nC;Y7;X9;K\"structure\"\nC;Y7;X10;K\"siege\"\n"
+        "C;Y7;X11;K1\nC;Y7;X12;K13\nC;Y7;X13;K60\nC;Y7;X14;K1\nE\n";
+    struct { uint32_t id; bool shown; } const rows[] = {
+        { MAKEFOURCC('h','p','e','a'), false },
+        { MAKEFOURCC('h','m','t','m'), false },
+        { MAKEFOURCC('h','g','r','y'), true },
+        { MAKEFOURCC('h','f','o','o'), true },
+        { MAKEFOURCC('h','k','n','i'), true },
+        { MAKEFOURCC('h','r','i','f'), true },
+    };
+    slkTestData_t *parsed = parse_slk_string(slk), *old = G_SetSLKRows("UnitWeapons", parsed), *cur;
+    edict_t *peasant = NULL, *gryphon = NULL;
+
+    T_ASSERT(old != NULL);
+    FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
+        UnitWeapons_t const *weapons = G_UnitWeapons(rows[i].id);
+        T_ASSERT(weapons != NULL);
+        if (weapons) T_EQ(UI_HasSecondAttack(weapons), rows[i].shown);
+    }
+    /* The selected-unit panel reads the row a spawned unit is bound to, beside its live attack-2 dice. */
+    reset_entities(); setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    call CreateUnit(Player(0), 'hpea', 0.0, 0.0, 270.0)\n"
+        "    call CreateUnit(Player(0), 'hgry', 200.0, 0.0, 270.0)\n"
+        "endfunction\n"));
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','p','e','a')) peasant = ent;
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == MAKEFOURCC('h','g','r','y')) gryphon = ent;
+    T_ASSERT(peasant && gryphon);
+    if (peasant && gryphon) {
+        T_EQ(peasant->unit_state->attack2.numberOfDice, 1);
+        T_EQ(peasant->unit_state->attack2.targetsAllowed, WC3_TARGET_FLAG_TREE);
+        T_ASSERT(!UI_HasSecondAttack(peasant->data.UnitWeapons));
+        T_EQ(gryphon->unit_state->attack2.numberOfDice, 1);
+        T_ASSERT(UI_HasSecondAttack(gryphon->data.UnitWeapons));
+    }
+    cur = G_SetSLKRows("UnitWeapons", old);
+    free_slk_rows(cur); free_slk_rows(parsed); free_slk_rows(old);
+    reset_entities(); setup_test_world();
 }
 TEST(wc3_game, player_zero_food_ignores_free_edicts) {
     static UnitBalance_t const owned_balance = { .foodMade = 6, .foodUsed = 1 };
@@ -5006,7 +5076,8 @@ TEST(wc3_perf, acquisition_ranges_1900) {
 }
 
 /* Scripted CreateUnit near a crowded point must retain collision semantics
- * without walking the entire edict array for every spiral candidate. */
+ * without walking the entire edict array for every ring candidate. The peasants fill x 0..1568, y 0..1184 every
+ * 32 units, so the first clear cell is the 18th ring's first, (31,30): x -16 and y -48, below the crowd. */
 TEST(wc3_perf, crowded_unstuck_search) {
     vec2_t const point = {512.0f, 512.0f};
     vec2_t out;
@@ -5022,8 +5093,8 @@ TEST(wc3_perf, crowded_unstuck_search) {
     mover->s.model = 1; mover->collision = 16.0f; gi.LinkEntity(mover);
     T_BENCH("G_FindUnitUnstuckPosition (1900 linked units, crowded point)", 20,
             G_FindUnitUnstuckPosition(mover, &point, &out));
-    T_FEQ(out.x, 0.0f, 0.001f);
-    T_FEQ(out.y, -64.0f, 0.001f);
+    T_FEQ(out.x, -16.0f, 0.001f);
+    T_FEQ(out.y, -48.0f, 0.001f);
 }
 
 TEST(wc3_save, legacy_campaign_menu_race_round_trip) {

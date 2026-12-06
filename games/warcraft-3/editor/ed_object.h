@@ -1,0 +1,127 @@
+/*
+ * ed_object.h - World Editor's Object Editor (docs/editor/object-editor.md): a window as WorldEditLayout.txt's
+ * [ObjectEditor] sizes it with a tab for each kind of object, the kind's standard and custom objects as a tree on the
+ * left and the chosen object's fields on the right, every field the kind's *MetaData.slk lists with its World Editor
+ * name and its value, a changed one marked, an upgrade's fields that have a value per level once for each level.
+ * Changing or resetting a field, making a custom object (World Editor's new id), copying, pasting, resetting or
+ * deleting one is one edit (CMD_OBJECTS) of the kind's object file and war3map.wts.
+ * ed_object.c holds the data and the edits, ed_object_ui.c the window and its dialogs; the fields and values come from
+ * games/warcraft-3/common/w3_objects.c, as maptool -objects reads them.
+ */
+#ifndef ed_object_h
+#define ed_object_h
+
+#include "ed_unit.h"
+#include "ed_props.h"
+#include "games/warcraft-3/common/w3_objects.h"
+
+#define ED_OBJ_LEVELS 3     // tree levels between a root and an object: a unit's race, melee or campaign, and group;
+                            // an upgrade's race alone
+#define ED_OBJ_MAX_OPEN 256 // tree nodes open at once; opening one more closes the oldest (logged)
+#define ED_OBJ_LABEL (2 * ED_MAX_STRING + 4) // bytes; a field's "Category - Name", both World Editor strings
+
+/* The strings each tab shows, a key per kind (ed_obj_kind_keys): the tab, the roots, the new object dialog's title
+ * and base list, the text dialog's message, the list's column heads, the value dialog's title ("%s" the field) and
+ * the Edit menu's items. */
+typedef enum {
+    OK_TAB, OK_STANDARD, OK_CUSTOM, OK_CREATE, OK_BASE, OK_ENTERSTRING, OK_FIELDNAME, OK_FIELDVALUE, OK_EDITVALUE,
+    OK_NEW, OK_DELETE, OK_COPY, OK_PASTE, OK_RESETSEL, OK_COUNT
+} edObjKindText_t;
+
+/* The strings every tab shares (ed_obj_keys): a doodad's repeated field's suffix ("%d" its variation), an upgrade's
+ * leveled field's prefix ("%d" its level), the choice of nothing for a field that can be empty, the new object's
+ * name. */
+typedef enum {
+    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_LEVEL, OT_NONE, OT_NAME, OT_COUNT
+} edObjText_t;
+
+/* A dialog of the window: a field's value (number, text, choice or flag) or a new custom object's name and base. */
+typedef enum { OD_NONE, OD_FIELD, OD_NEW } edObjDialog_t;
+
+/* An object a tab lists: its id and base (its id for a standard one), the W3O_USE_* class its fields are picked by,
+ * its name as the tree shows it, and where the tree puts it under its root (depth levels): units by race, melee or
+ * campaign and group, items by class, destructables and doodads by category, upgrades by race (a choice of the race
+ * field's type), each an index of the matching names. A custom object of a base the tab does not list sits right
+ * under its root (depth 0). */
+typedef struct {
+    uint32_t id, base;
+    bool custom;
+    uint8_t use, depth;
+    uint8_t at[ED_OBJ_LEVELS];
+    char name[2 * ED_MAX_STRING];
+} edObj_t;
+
+/* The Object Editor, ed_object.c's: the data of every kind, read with World Editor's strings, and the window's state. */
+typedef struct {
+    w3ObjEnums_t enums;
+    w3ObjData_t data[W3O_KINDS];
+    char (*labels[W3O_KINDS])[ED_OBJ_LABEL];       /* each field's "Category - Name", by the data's field order */
+    uint32_t *order[W3O_KINDS];                   /* the fields by label */
+    char (*choices)[ED_MAX_STRING];               /* every choice's string, the enums' types and choices in order */
+    uint32_t num_choices;
+    char text[W3O_KINDS][OK_COUNT][ED_MAX_STRING], shared[OT_COUNT][ED_MAX_STRING];
+    bool loaded, open;
+    w3ObjKind_t tab;
+    ARRAY(edObj_t, objs);                         /* the tab's objects, standard then custom, each by name */
+    uint32_t opened[ED_OBJ_MAX_OPEN], num_open;   /* the open nodes' keys */
+    int32_t sel;                                  /* the chosen object, an index of objs; -1: none */
+    int32_t field;                                /* the chosen field, an index of the data's fields; -1: none */
+    uint32_t level;                               /* the chosen field's level: a repeated or leveled field's 1 on,
+                                                   * else 0 */
+    edObjDialog_t dialog;
+    char value[W3O_MAX_VALUE];                    /* OD_FIELD: the text field; OD_NEW: the name */
+    int32_t choice;                               /* OD_FIELD: the choice picked; OD_NEW: the base, an index of objs */
+    bool focus;                                   /* the dialog's text field takes the keyboard on its next frame */
+    uint32_t copied;                              /* Copy's object, 0: none; its kind is copy_kind */
+    w3ObjKind_t copy_kind;
+} edObjects_t;
+
+extern edObjects_t edoe;
+
+/* CMD_OBJECTS: the kind's object file and war3map.wts as bytes before and after the edit (empty: the map had no such
+ * file then), which undo and redo decode into the document. The command owns them. */
+struct edObjCmd {
+    w3ObjKind_t kind;
+    edBytes_t file[2][2];
+};
+
+/* ed_object.c */
+void Ed_LoadObjEditor(stbIniCache_t const *strings);
+void Ed_FreeObjEditor(void);
+void Ed_ObjOpen(void);
+bool Ed_ObjCan(void);
+void Ed_ObjTab(w3ObjKind_t tab);
+objFile_t *Ed_ObjFile(w3ObjKind_t kind);
+void Ed_ObjList(void);
+uint32_t Ed_ObjKey(edObj_t const *o, uint32_t depth);
+void Ed_ObjNode(edObj_t const *o, uint32_t depth, char *out, size_t size);
+bool Ed_ObjIsOpen(uint32_t key);
+void Ed_ObjToggle(uint32_t key, bool open);
+void Ed_ObjSelect(int32_t i);
+void Ed_ObjName(w3ObjKind_t kind, uint32_t id, uint32_t base, char *out, size_t size);
+void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size);
+bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *out, size_t size);
+void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size);
+bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
+bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f);
+uint32_t Ed_ObjLevels(edObj_t const *o);
+bool Ed_ObjTft(void);
+void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg);
+bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text);
+bool Ed_ObjResetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
+bool Ed_ObjNew(uint32_t base, cstring_t name);
+bool Ed_ObjPaste(void);
+bool Ed_ObjDelete(void);
+bool Ed_ObjResetObject(void);
+void Ed_ObjApply(struct edObjCmd const *c, bool forward);
+void Ed_ObjFree(struct edObjCmd *c);
+/* ed_object_ui.c */
+void Ed_ObjFrame(void);
+void Ed_ObjDialogFrame(void);
+bool Ed_ObjShortcut(SDL_Event const *e);
+/* ed_we.c: World Editor's strings, loaded until the data is freed; NULL when they do not parse */
+stbIniCache_t const *Ed_Strings(void);
+/* ed_unit.c: the Unit palette's objects again after the map's custom units and items changed */
+void Ed_UnitCustoms(void);
+
+#endif

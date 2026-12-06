@@ -1,7 +1,8 @@
 #ifdef BZ_TESTS
 /* Regression tests for the unit data custom maps rely on (docs/games/warcraft-3/custom-map-compatibility.md): unit
- * type and classification checks, construction progress, and the attacks a map's object data gives or takes. Each
- * test recreates the map's construct in a small script; no test names a map or reads its archive. */
+ * type and classification checks, construction progress, the attacks a map's object data gives or takes, and the
+ * events a building raises when it finishes training. Each test recreates the map's construct in a small script; no
+ * test names a map or reads its archive. */
 #include "test.h"
 #include "../g_local.h"
 #include "jass/jass.h"
@@ -9,6 +10,7 @@
 #include <time.h>
 
 bool run_test_jass(cstring_t src);
+bool check_jass(cstring_t func);
 void setup_test_world(void);
 void reset_entities(void);
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
@@ -348,5 +350,171 @@ TEST(wc3_custom_maps, set_hero_level_past_the_xp_range_sets_that_level) {
     G_FreeEventQueue();
     game.config.misc.source = old_misc;
     Stb_IniCacheFree(&custom);
+}
+/* Line Tower War 25.1 sells a tower by training its Sell unit (h01C) in it. On EVENT_PLAYER_UNIT_TRAIN_FINISH the map
+ * removes GetTriggerUnit(), the tower, and GetTrainedUnit(), then pays the removed tower's point value. The event
+ * named the trained unit as its triggering unit, so the map removed the Sell unit twice, paid its point value and
+ * left the tower standing; the trainer's own EVENT_UNIT_TRAIN_FINISH never fired. A second tower, which the map's
+ * trigger here leaves alone, carries the unit event, so the check does not depend on which event runs first. */
+TEST(wc3_custom_maps, train_finish_names_the_trainer) {
+    int32_t const zero = 0, one = 1, tower_points = 30, sell_points = 100;
+    float const tower_life = 250.0f;
+    unitModification_t tower_mods[] = {
+        { .modID = MAKEFOURCC('u','t','r','a'), .type = mod_string, .data = "h01C" },
+        { .modID = MAKEFOURCC('u','p','o','i'), .type = mod_int, .data = (void *)&tower_points },
+        { .modID = MAKEFOURCC('u','h','p','m'), .type = mod_real, .data = (void *)&tower_life },
+    };
+    unitModification_t sell_mods[] = {
+        { .modID = MAKEFOURCC('u','g','o','l'), .type = mod_int, .data = (void *)&zero },
+        { .modID = MAKEFOURCC('u','l','u','m'), .type = mod_int, .data = (void *)&zero },
+        { .modID = MAKEFOURCC('u','f','o','o'), .type = mod_int, .data = (void *)&zero },
+        { .modID = MAKEFOURCC('u','b','l','d'), .type = mod_int, .data = (void *)&one },
+        { .modID = MAKEFOURCC('u','p','o','i'), .type = mod_int, .data = (void *)&sell_points },
+    };
+    unitData_t custom[] = {
+        { .originalUnitID = MAKEFOURCC('h','h','o','u'), .newUnitID = MAKEFOURCC('h','0','0','3'), .numbeOfModifications = 3, .modifications = tower_mods },
+        { .originalUnitID = MAKEFOURCC('h','f','o','o'), .newUnitID = MAKEFOURCC('h','0','1','C'), .numbeOfModifications = 5, .modifications = sell_mods },
+    };
+    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
+    mapInfo_t const *saved = level.mapinfo;
+    uint32_t towers = 0, sells = 0;
+    bool ok;
+
+    reset_entities(); setup_test_world();
+    mapinfo.players[0] = level.mapinfo->players[0];
+    level.mapinfo = &mapinfo;
+    G_SetMapUnitOverrides(&mapinfo);
+    ok = run_test_jass(
+        "globals\n"
+        "    integer trainer = 0\n"
+        "    integer trained = 0\n"
+        "    integer refund = 0\n"
+        "    integer gold = 0\n"
+        "    integer own = 0\n"
+        "    unit keep = null\n"
+        "endglobals\n"
+        "function Sell takes nothing returns nothing\n"
+        "    if GetTrainedUnitType() == 'h01C' and GetTriggerUnit() != keep then\n"
+        "        set trainer = GetUnitTypeId(GetTriggerUnit())\n"
+        "        set trained = GetUnitTypeId(GetTrainedUnit())\n"
+        "        call RemoveUnit(GetTriggerUnit())\n"
+        "        call RemoveUnit(GetTrainedUnit())\n"
+        "        set refund = GetUnitPointValue(GetTriggerUnit())\n"
+        "        call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, gold + refund)\n"
+        "    endif\n"
+        "endfunction\n"
+        "function OwnFinish takes nothing returns nothing\n"
+        "    if GetTriggerUnit() == keep and GetTrainedUnitType() == 'h01C' then\n"
+        "        set own = own + 1\n"
+        "    endif\n"
+        "endfunction\n"
+        "function Check takes nothing returns nothing\n"
+        "    call BJassAssert(trainer == 'h003', \"GetTriggerUnit is the tower that trained\")\n"
+        "    call BJassAssert(trained == 'h01C', \"GetTrainedUnit is the Sell unit\")\n"
+        "    call BJassAssert(refund == 30, \"the refund is the removed tower's point value\")\n"
+        "    call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) == gold + 30, \"paid 30\")\n"
+        "    call BJassAssert(own == 1, \"the tower's own train-finish event fired once\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local unit tower = CreateUnit(Player(0), 'h003', 256.0, 192.0, 270.0)\n"
+        "    local trigger t = CreateTrigger()\n"
+        "    call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_TRAIN_FINISH, null)\n"
+        "    call TriggerAddAction(t, function Sell)\n"
+        "    set t = CreateTrigger()\n"
+        "    set keep = CreateUnit(Player(0), 'h003', -256.0, 192.0, 270.0)\n"
+        "    set gold = GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD)\n"
+        "    call TriggerRegisterUnitEvent(t, keep, EVENT_UNIT_TRAIN_FINISH)\n"
+        "    call TriggerAddAction(t, function OwnFinish)\n"
+        "    call BJassAssert(IssueImmediateOrderById(tower, 'h01C'), \"the tower trains its Sell unit\")\n"
+        "    call BJassAssert(IssueImmediateOrderById(keep, 'h01C'), \"the kept tower trains one too\")\n"
+        "endfunction\n");
+    level.started = level.scriptsStarted = true;
+    FOR_LOOP(i, 40) {
+        level.time += FRAMETIME;
+        globals.RunFrame();
+    }
+    FILTER_EDICTS(ent, ent->inuse && !M_IsDead(ent) && ent->class_id == MAKEFOURCC('h','0','0','3')) towers++;
+    FILTER_EDICTS(ent, ent->inuse && !M_IsDead(ent) && ent->class_id == MAKEFOURCC('h','0','1','C')) sells++;
+    T_ASSERT(ok);
+    T_EQ(towers, 1);
+    T_EQ(sells, 1);
+    T_ASSERT(check_jass("Check"));
+    G_SetMapUnitOverrides(NULL);
+    level.mapinfo = saved;
+    reset_entities(); setup_test_world();
+}
+
+/* BattleShips' captain ships are Paladin copies with Hit Points 200 and the map's Misc giving nothing per Strength.
+ * World Editor's uhpm, umpm and udef edit UnitBalance HP, manaN and def (UnitMetaData.slk); realHP, realM and realdef
+ * are its previews. The edit went to the previews, which heroes do not read and units read in place of HP and def:
+ * the ships had the Paladin's 100 life and a custom unit kept its stock armor. Stock-shaped rows: both column sets. */
+TEST(wc3_custom_maps, edited_hit_points_mana_and_armor_reach_heroes_and_units) {
+    static cstring_t const balance_slk =
+        "ID;PWXL;N;EBB;Y3;X13\n"
+        "C;Y1;X1;K\"unitBalanceID\"\nC;Y1;X2;K\"HP\"\nC;Y1;X3;K\"realHP\"\nC;Y1;X4;K\"manaN\"\nC;Y1;X5;K\"realM\"\n"
+        "C;Y1;X6;K\"def\"\nC;Y1;X7;K\"realdef\"\nC;Y1;X8;K\"STR\"\nC;Y1;X9;K\"INT\"\nC;Y1;X10;K\"AGI\"\n"
+        "C;Y1;X11;K\"Primary\"\nC;Y1;X12;K\"spd\"\nC;Y1;X13;K\"regenType\"\n"
+        "C;Y2;X1;K\"Hpal\"\nC;Y2;X2;K100\nC;Y2;X3;K650\nC;Y2;X4;K0\nC;Y2;X5;K255\nC;Y2;X6;K2\nC;Y2;X7;K3.9\n"
+        "C;Y2;X8;K22\nC;Y2;X9;K17\nC;Y2;X10;K13\nC;Y2;X11;K\"STR\"\nC;Y2;X12;K270\nC;Y2;X13;K\"none\"\n"
+        "C;Y3;X1;K\"hfoo\"\nC;Y3;X2;K420\nC;Y3;X3;K420\nC;Y3;X4;K\" - \"\nC;Y3;X5;K\" - \"\nC;Y3;X6;K2\nC;Y3;X7;K2\n"
+        "C;Y3;X8;K\" - \"\nC;Y3;X9;K\" - \"\nC;Y3;X10;K\" - \"\nC;Y3;X12;K270\nC;Y3;X13;K\"none\"\nE\n";
+    int32_t ship_hp = 200, ship_mana = 40, ship_def = 5, unit_hp = 333, unit_def = 7;
+    unitModification_t ship_mods[] = {
+        { .modID = MAKEFOURCC('u','h','p','m'), .type = mod_int, .data = &ship_hp },
+        { .modID = MAKEFOURCC('u','m','p','m'), .type = mod_int, .data = &ship_mana },
+        { .modID = MAKEFOURCC('u','d','e','f'), .type = mod_int, .data = &ship_def },
+    };
+    unitModification_t unit_mods[] = {
+        { .modID = MAKEFOURCC('u','h','p','m'), .type = mod_int, .data = &unit_hp },
+        { .modID = MAKEFOURCC('u','d','e','f'), .type = mod_int, .data = &unit_def },
+    };
+    unitData_t custom[] = {
+        { .originalUnitID = MAKEFOURCC('H','p','a','l'), .newUnitID = MAKEFOURCC('H','0','0','0'),
+          .numbeOfModifications = 3, .modifications = ship_mods },
+        { .originalUnitID = MAKEFOURCC('h','f','o','o'), .newUnitID = MAKEFOURCC('h','0','0','0'),
+          .numbeOfModifications = 2, .modifications = unit_mods },
+    };
+    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
+    mapInfo_t const *saved_mapinfo = level.mapinfo;
+    slkTestData_t *rows = parse_slk_string(balance_slk), *old = G_SetSLKRows("UnitBalance", rows);
+    typeof(game.constants) const saved_constants = game.constants;
+    edict_t *ship = NULL, *unit = NULL;
+
+    reset_entities();
+    setup_test_world();
+    /* BattleShips' war3mapMisc.txt: nothing per attribute point, so a hero's life is exactly its Hit Points. */
+    game.constants.combatConstantsLoaded = true;
+    game.constants.strHitPointBonus = game.constants.intManaBonus = 0.0f;
+    game.constants.agiDefenseBonus = game.constants.agiDefenseBase = 0.0f;
+    level.mapinfo = &mapinfo;
+    G_SetMapUnitOverrides(&mapinfo);
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call CreateUnit(Player(0), 'H000', 0.0, 0.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'h000', 256.0, 0.0, 0.0)\n"
+        "endfunction\n"));
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = &globals.edicts[i];
+        if (!ent->inuse || !ent->unit_state) continue;
+        if (ent->class_id == MAKEFOURCC('H','0','0','0')) ship = ent;
+        if (ent->class_id == MAKEFOURCC('h','0','0','0')) unit = ent;
+    }
+    T_NOT_NULL(ship);
+    T_NOT_NULL(unit);
+    if (ship && unit) {
+        T_FEQ(ship->health.max_value, 200.0f, 0.001f);
+        T_FEQ(ship->health.value, 200.0f, 0.001f);
+        T_FEQ(ship->mana.max_value, 40.0f, 0.001f);
+        T_FEQ(ship->unit_state->armor_value, 5.0f, 0.001f);
+        T_FEQ(unit->health.max_value, 333.0f, 0.001f);
+        T_FEQ(unit->unit_state->armor_value, 7.0f, 0.001f);
+    }
+    reset_entities();
+    game.constants = saved_constants;
+    G_SetMapUnitOverrides(NULL);
+    level.mapinfo = saved_mapinfo;
+    G_SetSLKRows("UnitBalance", old);
+    free_slk_rows(rows);
+    setup_test_world();
 }
 #endif

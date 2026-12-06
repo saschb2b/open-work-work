@@ -201,7 +201,11 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 29: the JASS return-bug handle table (native 169). */
 /* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
 /* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
-static uint32_t const save_version = 31;
+/* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
+/* Browser version 33: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 173). */
+/* Browser version 34: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 174). */
+/* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
+static uint32_t const save_version = 35;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -240,8 +244,16 @@ static uint32_t const save_version = 31;
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
 /* Version 169 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
 /* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
-/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal) as modifiers. */
-static uint32_t const save_version = 171;
+/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
+ * as modifiers. */
+/* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
+ * alias, which restore that alias's life and mana. */
+/* Version 173 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
+ * on a thinker edict. */
+/* Version 174 widens every per-player table to MAX_PLAYERS 28: 1.29's 24 players, then the neutrals at 24-27 (they
+ * were 12-15), and one game client per player number. */
+/* Version 175 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
+static uint32_t const save_version = 175;
 
 #endif
 
@@ -344,6 +356,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(brewmaster_burn_think),
     SAVE_CFUNCTION(brewmaster_split_think),
     SAVE_CFUNCTION(S_ChannelThink),
+    SAVE_CFUNCTION(damage_point_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
@@ -4178,6 +4191,25 @@ TEST(wc3_save, held_item_passive_modifiers_round_trip) {
     /* The loaded entries are the ones a later drop takes back. */
     T_ASSERT(unit_removepassivemodifier(unit, &boots));
     T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
+}
+
+/* A script's per-unit cooldown and its "no supply usage" switch are unit state a load must keep. */
+TEST(wc3_save, unit_cooldown_sets_and_food_switch_round_trip) {
+    cstring_t filename = Test_TempPath("save-cooldown-sets.bin");
+    uint32_t const clap = MAKEFOURCC('A','H','t','c');
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(S_SpellSetUnitCooldown(unit, clap, 2, 9.25f));
+    G_SetUnitUseFood(unit, false);
+    T_ASSERT(WriteGame(filename));
+    S_SpellForgetUnitCooldowns(unit, clap);
+    G_SetUnitUseFood(unit, true);
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_FEQ(S_SpellUnitCooldown(unit, clap, 2), 9.25f, 0.001f);
+    T_ASSERT(G_GetFood(unit) && G_GetFood(unit)->nofood);
 }
 
 TEST(wc3_save, current_combat_cargo_state_round_trips_without_migration) {

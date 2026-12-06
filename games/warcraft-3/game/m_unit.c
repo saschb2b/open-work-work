@@ -606,10 +606,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* EVENT_UNIT_DEATH matches widget-specific death triggers
      * (TriggerRegisterDeathEvent/UnitEvent); EVENT_PLAYER_UNIT_DEATH fires the
      * owner's player-unit-death triggers (TriggerRegisterPlayerUnitEvent), e.g.
-     * the mission win check that counts the player's dying naga. */
+     * the mission win check that counts the player's dying naga. A unit that will reincarnate (Reincarnation or a
+     * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
+     * death and made a ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
-    G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
-    G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    if (!S_UnitWillReincarnate(self)) {
+        G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
+        G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    }
     self->svflags |= SVF_DEADMONSTER;
     S_UnitAbilityEvent(self, A_DEATH);
     S_ReincarnationOnDeath(self);
@@ -1699,7 +1703,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 
 /* The ById order natives, and through G_StringOrderId the string ones. An order-table id runs its named order; any
  * other id is a production order carrying the produced type's rawcode, as on retail's train, upgrade and research
- * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. */
+ * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. On a shop it is the sale of that rawcode
+ * to the shop's owner, as its button sells (Line Tower Wars' send shops); it was refused before. */
 bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     cstring_t const order = G_OrderId2String(id);
     bool accepted;
@@ -1708,7 +1713,8 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     if (!self || M_IsDead(self)) return false;
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
-        G_ProducerCanResearch(self, id) && G_QueueResearch(self, id);
+        G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
+        G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id);
     if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
     return accepted;
 }
@@ -1746,8 +1752,10 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->health.value = unit->health.max_value;
         unit->mana.value = unit->mana.max_value;
     }
-    /* Warsmash CreateUnit delegates to createUnitSimple, which checks the
-     * spawned unit against static pathing and nudges it to a legal point. */
+    /* CreateUnit checks the spawned unit against pathing and nudges it to a legal point. When the search finds no
+     * free spot, 1.29.2 (0x6be040) keeps the requested point and creates the unit overlapping, without a report. This
+     * used to log every such spawn, one line per footman in Footmen Frenzy's crowded bases; log the first per map so
+     * the gap stays visible. */
     vec2_t position;
     if (G_FindUnitUnstuckPosition(unit, location, &position)) {
         unit->s.origin2 = position;
@@ -1755,9 +1763,10 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->s.origin.y = position.y;
         M_CheckGround(unit);
         gi.LinkEntity(unit);
-    } else fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); retaining requested position\n",
-                   unitid & 255, (unitid >> 8) & 255, (unitid >> 16) & 255, (unitid >> 24) & 255,
-                   player, location->x, location->y);
+    } else if (++level.spawn_overlaps == 1)
+        fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); placed overlapping "
+                "as retail does, later ones on this map are not logged\n", unitid & 255, (unitid >> 8) & 255,
+                (unitid >> 16) & 255, (unitid >> 24) & 255, player, location->x, location->y);
     /* SP_SpawnUnit captured the requested location before the unstuck search.
      * Guard the actual final spawn point, not an obstructed requested point. */
     if (unit->orders->creep_guard_enabled)
@@ -2036,7 +2045,7 @@ bool unit_hasstatusstate(edict_t const *ent, wc3_status_state_t state) {
  */
 /* A descriptor the resolver can combine: a known channel and policy, a family for strongest-only, a finite value. */
 static bool modifier_valid(wc3_status_modifier_t const *mod) {
-    return mod && mod->type <= WC3_STATUS_MOD_LIFE_STEAL_PERCENT && mod->policy <= WC3_STATUS_MOD_STRONGEST_NEGATIVE &&
+    return mod && mod->type < WC3_STATUS_MOD_COUNT && mod->policy <= WC3_STATUS_MOD_STRONGEST_NEGATIVE &&
         (mod->policy == WC3_STATUS_MOD_ADD || mod->family) && isfinite(mod->value);
 }
 
@@ -2104,7 +2113,7 @@ float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t
     bool have = false;
     float result = 0.0f;
     unitState_t const *state = unit ? unit->unit_state : NULL;
-    if (!state || type > WC3_STATUS_MOD_LIFE_STEAL_PERCENT) return 0.0f;
+    if (!state || type >= WC3_STATUS_MOD_COUNT) return 0.0f;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t const *status = state->statuses + i;
         if (!status->level || !status->modifier_count || (status->timestamp && status->timestamp <= G_Time())) continue;

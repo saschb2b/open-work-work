@@ -1,6 +1,6 @@
 /*
  * test_shadows.c - war3map.shd as World Editor 1.29.2 bakes it (games/warcraft-3/common/w3_shadow.c,
- * docs/editor.md#shadows), on a terrain built here: 9 by 9 vertices, 8 by 8 tiles, 32 by 32 cells, its south-west
+ * docs/editor/shadows.md), on a terrain built here: 9 by 9 vertices, 8 by 8 tiles, 32 by 32 cells, its south-west
  * corner at the world's origin, flat ground at height zero on layer 2. The sun is ts_light, not the stock (0.3, 0.3,
  * -0.25), and the models are the test's own: a box doodad TS_BOX wide and TS_BOX_TOP high that its table scale
  * TS_SCALE doubles, and a cliff model that is its tile's quad a layer up, so no rule can pass on a retail constant.
@@ -18,6 +18,7 @@
 #define TS_BOX_TOP 64.0f   // world units; the box model's height before TS_SCALE
 #define TS_SCALE 2.0f      // the box's table scale (Doodads.slk defScale), no stock 1
 #define TS_MDX 1024        // bytes; room for the test's MDX files
+#define TS_ASKED 64        // cliff models a test records: one per tile of the 8 by 8, as the ramp test may ask
 #define TS_CLIFF_ID MAKEFOURCC('C', 'T', 's', 't') // the terrain's one cliff type, in no retail CliffTypes.slk
 
 /* The test map: terrain, cells, doodads, the models and the shadows' input over them. */
@@ -32,16 +33,19 @@ typedef struct {
     vec3_t box_verts[8], cliff_verts[4];
     uint32_t box_corners[36], cliff_corners[6];
     w3Mesh_t box, cliff;
-    char cfgs[8][5];   /* the cliff configurations asked for, in order */
-    uint32_t variations[8], types[8], asked;
+    char cfgs[TS_ASKED][5]; /* the cliff configurations asked for, in order */
+    uint32_t variations[TS_ASKED], types[TS_ASKED], asked;
+    bool ramps[TS_ASKED]; /* asked for from the ramp transitions */
 } tsMap_t;
 
 static tsMap_t ts;
 static vec3_t const ts_light = { 0.5f, 0.25f, -0.5f }; /* shadows fall 1 unit east and 0.5 north per unit down */
 
 static w3Mesh_t const *TS_Cliff(uint32_t type, char const cfg[5], uint32_t variation, bool ramp, void *user) {
-    (void)ramp, (void)user;
-    if (ts.asked < 8) memcpy(ts.cfgs[ts.asked], cfg, 5), ts.variations[ts.asked] = variation, ts.types[ts.asked] = type;
+    (void)user;
+    if (ts.asked < TS_ASKED)
+        memcpy(ts.cfgs[ts.asked], cfg, 5), ts.variations[ts.asked] = variation, ts.types[ts.asked] = type,
+        ts.ramps[ts.asked] = ramp;
     ts.asked++;
     return &ts.cliff;
 }
@@ -198,13 +202,49 @@ TEST(shadows, a_cliff_shades_its_low_side) {
     T_EQ(TS_Cell(25, 16), 0);              /* past the top's shadow */
     bool seen[4] = { false };
     static char const *const cfgs[4] = { "BAAA", "ABAA", "AABA", "AAAB" }; /* tiles (4, 3), (3, 3), (3, 4), (4, 4) */
-    FOR_LOOP(i, MIN(ts.asked, 8u)) FOR_LOOP(c, 4) {
+    FOR_LOOP(i, MIN(ts.asked, TS_ASKED)) FOR_LOOP(c, 4) {
         if (strcmp(ts.cfgs[i], cfgs[c])) continue;
         seen[c] = true;
         T_EQ(ts.types[i], TS_CLIFF_ID);
         T_EQ(ts.variations[i], c == 1 ? 2u : 0u);
     }
     T_ASSERT(seen[0] && seen[1] && seen[2] && seen[3]);
+}
+
+/* The baker names a cliff tile's model by 1.29.2's rule, as the renderer does (W3E_ClassifyCell). A straight ramp up
+ * one layer beside a plateau asks for the transitions BHLA and HBAL at its sides, never an X or C one; BattleShips
+ * Allstars 2.90F's (epicwar 944) war3map.w3e vertices 39..44 by 14..19, here at 2..7, ask for the ordinary cliff AABC
+ * at tile (41, 16), a ramp's side against a deeper drop, not a CliffTransALHC0.mdx the game data lacks. A v11
+ * vertex's ground byte 0x10 is its ramp flag. */
+TEST(shadows, ramp_tiles_ask_for_the_models_1_29_2_names) {
+    static char const *const rows[6] = { "4r4r4.3.3.3.", "4.4.4.3.3.3.", "4.4.4.3r3r3r", "3.2.2.2r2r2r",
+                                         "3.3.2.2r2r2r", "3.3.2.2.2.2." }; /* rows 14 up, columns 39 east */
+    bool left = false, right = false, side = false;
+    TS_Begin();
+    FOR_LOOP(y, TS_SIDE) FOR_LOOP(x, TS_SIDE) {
+        bool const on = x >= 3 && x <= 5;
+        TS_V(x, y)->cliff = (uint8_t)(2 + (y >= 4)), TS_V(x, y)->ground = on && y >= 2 && y <= 4 ? 0x10 : 0;
+    }
+    TS_BakeAll();
+    FOR_LOOP(i, MIN(ts.asked, TS_ASKED)) {
+        T_ASSERT(!ts.ramps[i] || !strpbrk(ts.cfgs[i], "XC"));
+        left |= ts.ramps[i] && !strcmp(ts.cfgs[i], "BHLA"), right |= ts.ramps[i] && !strcmp(ts.cfgs[i], "HBAL");
+    }
+    T_ASSERT(ts.asked <= TS_ASKED);
+    T_ASSERT(left && right);
+    TS_Begin();
+    FOR_LOOP(y, 6) FOR_LOOP(x, 6) {
+        w3eVertex_t *v = TS_V(2 + x, 2 + y);
+        v->cliff = (uint8_t)(rows[y][2 * x] - '0'), v->ground = rows[y][2 * x + 1] == 'r' ? 0x10 : 0;
+    }
+    TS_BakeAll();
+    FOR_LOOP(i, MIN(ts.asked, TS_ASKED)) {
+        T_ASSERT(strcmp(ts.cfgs[i], "ALHC"));
+        T_ASSERT(!ts.ramps[i] || !strpbrk(ts.cfgs[i], "XC"));
+        side |= !strcmp(ts.cfgs[i], "AABC") && !ts.ramps[i];
+    }
+    T_ASSERT(ts.asked <= TS_ASKED);
+    T_ASSERT(side);
 }
 
 /* A bake of a rectangle writes only its cells, and they are what a bake of the whole map makes there. */

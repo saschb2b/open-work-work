@@ -1,5 +1,5 @@
 /*
- * ed_control.c - scripted control in world units (docs/editor.md#scripted-control): the console commands only the
+ * ed_control.c - scripted control in world units (docs/editor/scripted-control.md): the console commands only the
  * editor answers, because only it knows the view. ed_camera puts the camera's target on a world point, ed_point the
  * pointer on the ground over one, ed_stroke presses over one point, moves through the others a frame at a time and
  * lets go over the last, and ed_state prints what a script checks between its steps. The pointer commands hand their
@@ -211,7 +211,7 @@ static void Ed_AddObject(char *out, size_t size, size_t *n) {
     } else Ed_Add(out, size, n, " object=none");
 }
 
-/* What a script checks between its steps, on one line of key=value pairs (docs/editor.md#scripted-control): the
+/* What a script checks between its steps, on one line of key=value pairs (docs/editor/scripted-control.md): the
  * map, the dialog up and the window with the keyboard, the palette and its choice, the selection, the View layers,
  * the window, the pointer and the ground under it, the counts, the history and the status bar's error. */
 void Ed_StateLine(char *out, size_t size) {

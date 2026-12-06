@@ -327,6 +327,22 @@ While any structure is under construction, `move_has_active_construction()` keep
 
 Ordinary destination fields remain incremental and frame-budgeted. The mover-component flood is synchronous only after a completed destination field proves the click unreachable, so this exceptional recovery does not add input-time work to reachable orders.
 
+The corrected point is often far away: on (4)TranquilPaths a Peasant clicked from the north-west base onto the ramp
+at (-5568,6080) finds the ramp's plateau closed by trees (a 4206-cell component), and the closest point it can reach is
+the tree line at (-5456,4944), about 1200 units off and round a corner. `move_fallback_steer` walks a straight line
+when there is one, then the bounded accelerator (`PATH_ACCEL_MAX_DISTANCE`, 48 cells per axis), and beyond that a
+route field rooted at the bare point (`CM_RequestHeatmapForPointFlags`, the same cache and FIFO as entity goals). It
+stores that field's generation in `flow_generation`: `ai_move_walk` holds a unit with no direct line, no path and no
+field as "route still building". Before, it set `MOVE_NAV_WAITING` and the Peasant never left its base.
+`wc3_route_fallback.unreachable_far_click_walks_to_the_closest_reachable_point` covers it.
+
+The synchronous flood and the frame-budgeted job share one scratch (`pathmap.heatmap` prices and `pathmap.queue`).
+`CM_ClosestReachablePointForRadiusFlags` therefore restarts a job it interrupts (`heatmap_job.started = false`): a job
+that resumed on the overwritten scratch published a field rooted at the flooding mover instead of its own goal, and
+every unit routed to that goal followed it the wrong way.
+`wc3_route_fallback.closest_reachable_flood_keeps_a_half_built_field_for_its_goal` covers it. Any new synchronous
+flood over that scratch must do the same.
+
 The current router is now deliberately hybrid. Direct collision-sized lines handle open ground, bounded per-mover A* handles nearby static detours, destination-cached integration fields amortize long routes shared by groups, and local avoidance handles live units. This is closer to retail's split between mover-owned route state and a global pathing system without claiming its unrecovered accelerator implementation.
 
 ### Route-wait diagnostics
@@ -403,12 +419,15 @@ Do not reintroduce a distance-only timeout around Harvest to hide these routing 
 
 ## JASS repositioning: `SetUnitPosition` vs raw X/Y
 
-`SetUnitPosition` and `SetUnitPositionLoc` are pathing-aware repositioning natives. Warsmash implements both through
-`CUnit.setPointAndCheckUnstuck()`: it tests the requested point, then checks a deterministic 64-world-unit square spiral for up to
-300 candidates against unit collision and movement pathing. If no candidate is legal, the requested point remains the fallback.
+`SetUnitPosition` and `SetUnitPositionLoc` are pathing-aware repositioning natives. In 1.29.2 they share `CreateUnit`'s
+free-spot search: the requested point when it is free, else up to 31 rings of 32-unit pathing cells walked
+counter-clockwise from each ring's south-west corner, the unit on the first free cell's center; with none free the
+requested point stays. The retail addresses and the walk are in
+[custom map compatibility](custom-map-compatibility.md#footmen-frenzy).
 
-Open Work Work mirrors that contract in `G_FindUnitUnstuckPosition()` (`g_spawn.c`). The requested point is checked against
-the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live blockers in the mover's overlapping collision domain(s) before the spiral advances. Authored building/destructable
+Open Work Work implements it in `G_FindUnitUnstuckPosition()` (`g_spawn.c`, tests in `t_createunit_ring.c`). Each
+candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live
+blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
 coordinate setters; do not route them through the unstuck search.
@@ -471,7 +490,7 @@ Focused tests live in `games/warcraft-3/game/tests/t_pathfinding.c` and `t_movem
 - gold return/deposit at an authored Town Hall footprint corner;
 - lumber return to a Town Hall through an authored blocking building footprint;
 - a distant temporarily blocked plain move keeps its order alive while near-goal jitter still settles;
-- `SetUnitPosition` / `SetUnitPositionLoc` use the Warsmash-style blocked-point unstuck spiral while `SetUnitX/Y` remain raw.
+- `SetUnitPosition` / `SetUnitPositionLoc` use 1.29.2's ring search around a blocked point while `SetUnitX/Y` remain raw.
 - flying `SetUnitPosition` unstuck checks ignore UNWALKABLE-only cells and obey UNFLYABLE cells.
 
 Run when validating locally:

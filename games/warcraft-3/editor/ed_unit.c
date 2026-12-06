@@ -1,6 +1,6 @@
 /*
  * ed_unit.c - World Editor's Unit palette and placing units, buildings, heroes, items and start locations
- * (docs/editor.md#units-and-items). The palette lists the units of Units\UnitData.slk that UnitUI.slk shows in the
+ * (docs/editor/units-and-items.md). The palette lists the units of Units\UnitData.slk that UnitUI.slk shows in the
  * editor (inEditor 1, hiddenInEditor 0), the items of ItemData.slk and the start location, The Frozen Throne's
  * (version 1) only in its maps. A unit's race menu entry is its race, the neutrals' UnitUI.slk hostilePal; its group
  * Special (UnitUI.slk special), Buildings (UnitBalance.slk isbldg), Heroes or Units; the melee menu its campaign
@@ -8,28 +8,11 @@
  * war3map.w3i players, then Neutral Hostile and Neutral Passive. With an object chosen a click on the map places one
  * there with World Editor's defaults (w3_units.c) as one edit: war3mapUnits.doo takes it at its end with the next
  * creation number. A start location is one per player: the click moves the player's own if there is one, and the
- * player's war3map.w3i start follows it. Units stamp nothing into war3map.wpm (docs/editor.md#pathing).
+ * player's war3map.w3i start follows it. Units stamp nothing into war3map.wpm (docs/editor/pathing.md). The map's
+ * custom units and items (war3map.w3u, w3t) are listed beside their bases under the Object Editor's names for them.
  */
-#include "ed_unit.h"
+#include "ed_object.h"
 #include <stdlib.h>
-
-/* The profile files the palette's names and icons come from: each race's and the campaign's units, and the items. */
-static cstring_t const ed_profile_files[] = {
-    "Units\\HumanUnitFunc.txt",
-    "Units\\HumanUnitStrings.txt",
-    "Units\\OrcUnitFunc.txt",
-    "Units\\OrcUnitStrings.txt",
-    "Units\\UndeadUnitFunc.txt",
-    "Units\\UndeadUnitStrings.txt",
-    "Units\\NightElfUnitFunc.txt",
-    "Units\\NightElfUnitStrings.txt",
-    "Units\\NeutralUnitFunc.txt",
-    "Units\\NeutralUnitStrings.txt",
-    "Units\\CampaignUnitFunc.txt",
-    "Units\\CampaignUnitStrings.txt",
-    "Units\\ItemFunc.txt",
-    "Units\\ItemStrings.txt",
-};
 
 /* The race menu: each entry's string and the UnitData.slk race it lists; the neutrals list the other races by
  * hostilePal, the items ItemData.slk. TODO: World Editor 1.29.2's entries are in its own code; these are its strings
@@ -92,16 +75,17 @@ static void Ed_ProfileText(stbIniCache_t const *strings, cstring_t value, char *
     snprintf(out, ED_MAX_STRING, "%.*s", (int)len, value);
 }
 
-/* The profile files as one INI text, each after the one before: a unit's sections in its Func and Strings files are
- * both searched. A file the data lacks is logged by Ed_ReadText. */
-static char *Ed_ReadProfile(void) {
+/* Profile files as one INI text, each after the one before, from a list ending with NULL (w3_profile_files, the
+ * Scenario dialog's abilities and upgrades): an object's sections in its Func and Strings files are both searched.
+ * A file the data lacks is logged by Ed_ReadText. */
+char *Ed_ReadProfile(cstring_t const *files) {
     char *all = NULL;
     size_t len = 0;
-    FOR_LOOP(i, sizeof(ed_profile_files) / sizeof(*ed_profile_files)) {
-        char *text = Ed_ReadText(ed_profile_files[i]), *grown;
+    for (cstring_t const *p = files; *p; p++) {
+        char *text = Ed_ReadText(*p), *grown;
         size_t const n = text ? strlen(text) : 0;
         if (text && !(grown = realloc(all, len + n + 2)))
-            fprintf(stderr, "editor: out of memory for %s\n", ed_profile_files[i]);
+            fprintf(stderr, "editor: out of memory for %s\n", *p);
         else if (text) all = grown, memcpy(all + len, text, n), all[len + n] = '\n', len += n + 1, all[len] = '\0';
         free(text);
     }
@@ -110,7 +94,7 @@ static char *Ed_ReadProfile(void) {
 
 /* An object's tooltip (Name, a space and EditorSuffix) and icon (Art's first image) from the profile files; without a
  * Name it shows its id, and both gaps are logged. */
-static void Ed_UnitButton(stbIniCache_t const *strings, stbIniCache_t const *profile, uint32_t id, edButton_t *b) {
+void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile, uint32_t id, edButton_t *b) {
     char sec[5], suffix[ED_MAX_STRING] = "";
     snprintf(sec, sizeof(sec), "%.4s", (char const *)&id);
     cstring_t const name = Stb_IniCacheFind(profile, sec, "Name"), art = Stb_IniCacheFind(profile, sec, "Art");
@@ -157,7 +141,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     edu.tables = (w3UnitTables_t){ .path = Ed_PathTables() };
     W3_LoadUnitTables(&edu.tables);
     w3UnitTables_t const *t = &edu.tables;
-    char *text = Ed_ReadProfile();
+    char *text = Ed_ReadProfile(w3_profile_files);
     if (text && !Stb_IniCacheLoadBuffer(&profile, text)) fprintf(stderr, "editor: the profile files do not parse\n");
     if (!(edu.objects = calloc(ARRAY_COUNT(t->units) + ARRAY_COUNT(t->items) + 1, sizeof(*edu.objects)))) {
         fprintf(stderr, "editor: out of memory for the Unit palette\n");
@@ -166,7 +150,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     }
     FOR_EACH_ARRAY(w3UnitRow_t, u, t->units) {
         edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
-        Ed_UnitButton(strings, &profile, u->id, &o->b);
+        Ed_ProfileButton(strings, &profile, u->id, &o->b);
         W3_UnitKind(t, u->id, &o->kind);
         o->race = Ed_RaceOf(u), o->campaign = u->campaign, o->tft = u->version >= 1;
         o->group = u->special ? GROUP_SPECIAL : o->kind == W3_UK_BUILDING ? GROUP_BUILDINGS
@@ -175,7 +159,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     }
     FOR_EACH_ARRAY(w3ItemRow_t, it, t->items) {
         edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
-        Ed_UnitButton(strings, &profile, it->id, &o->b);
+        Ed_ProfileButton(strings, &profile, it->id, &o->b);
         o->kind = W3_UK_ITEM, o->race = RACE_ITEMS, o->tft = it->version >= 1, o->shown = true;
         o->level = it->level, o->cls = Ed_ClassOf(it), edu.levels = MAX(edu.levels, it->level + 1);
     }
@@ -201,22 +185,61 @@ static int Ed_UnitByName(void const *a, void const *b) {
     return c ? c : (i > j) - (i < j);
 }
 
-/* The open map's objects by name (The Frozen Throne's where its war3mapUnits.doo is subversion 11) and its owners: its
- * war3map.w3i players in the file's order, then Neutral Hostile and Neutral Passive by W3_NeutralSlot. A player whose
- * WESTRING_PLAYER_ the strings lack shows the key, logged. Nothing is chosen; the first player and race are.
- * TODO: World Editor 1.29.2 sorts as its list does and may begin on another player or race; not compared. */
-void Ed_UnitOpen(void) {
+/* The open map's objects by name, The Frozen Throne's where its war3mapUnits.doo is subversion 11. */
+static void Ed_UnitListed(void) {
     unitsFile_t const *file = ed.doc.place[LAYER_UNITS];
-    w3iFile_t const *w3i = ed.doc.w3i;
     bool const tft = file && file->subver >= 11;
-    uint32_t const neutral = W3_NeutralSlot(w3i), count = ARRAY_COUNT(edu.objects);
+    uint32_t const count = ARRAY_COUNT(edu.objects);
     uint32_t *listed = count ? malloc(count * sizeof(*listed)) : NULL;
     free(edu.listed), edu.listed = listed, ARRAY_COUNT(edu.listed) = 0;
-    edu.object = -1, edu.rng = (ed.time * 2654435761u) | 1, edu.owner = edu.race = edu.melee = edu.level = edu.cls = 0;
     if (count && !listed) fprintf(stderr, "editor: out of memory for the Unit palette's list\n");
     FOR_LOOP(i, listed ? count : 0)
         if (edu.objects[i].shown && (tft || !edu.objects[i].tft)) listed[ARRAY_COUNT(edu.listed)++] = i;
     if (listed) qsort(listed, ARRAY_COUNT(edu.listed), sizeof(*listed), Ed_UnitByName);
+}
+
+/* The map's custom units and items after the tables' objects, each as its base is listed (race, group, class, icon)
+ * under the name the Object Editor gives it, then the list again; the chosen object stays chosen while it is there. A
+ * custom object whose base the palette lacks is logged and left out. TODO: a custom object's changed race, model or
+ * icon field is not followed; its base's are. */
+void Ed_UnitCustoms(void) {
+    uint32_t const chosen = edu.object >= 0 ? edu.objects[edu.object].b.value : 0;
+    uint32_t n = 0;
+    while (n < ARRAY_COUNT(edu.objects) && !edu.objects[n].base) n++;
+    ARRAY_COUNT(edu.objects) = n, edu.object = -1;
+    for (w3ObjKind_t k = W3O_UNITS; k <= W3O_ITEMS; k++) {
+        objFile_t const *f = ed.doc.open ? Ed_ObjFile(k) : NULL;
+        uint32_t const more = f ? ARRAY_COUNT(f->custom) : 0;
+        edUnitObj_t *grown = more ? realloc(edu.objects, (ARRAY_COUNT(edu.objects) + more) * sizeof(*grown)) : NULL;
+        if (more && !grown) fprintf(stderr, "editor: out of memory for the custom objects\n");
+        if (!grown) continue;
+        edu.objects = grown;
+        FOR_EACH_ARRAY(objRecord_t, r, f->custom) {
+            int32_t base = -1;
+            FOR_LOOP(i, n) if (edu.objects[i].b.value == r->base) base = (int32_t)i;
+            if (base < 0) {
+                fprintf(stderr, "editor: the Unit palette has no %.4s, the base of %s's %.4s\n", (char const *)&r->base,
+                        ed.doc.path, (char const *)&r->id);
+                continue;
+            }
+            edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
+            *o = edu.objects[base], o->base = r->base, o->b.value = r->id;
+            Ed_ObjName(k, r->id, r->base, o->b.text, sizeof(o->b.text));
+        }
+    }
+    Ed_UnitListed();
+    FOR_EACH_ARRAY(uint32_t, i, edu.listed) if (edu.objects[*i].b.value == chosen) edu.object = (int32_t)*i;
+}
+
+/* The open map's objects (Ed_UnitCustoms) and its owners: its war3map.w3i players in the file's order, then Neutral
+ * Hostile and Neutral Passive by W3_NeutralSlot. A player whose WESTRING_PLAYER_ the strings lack shows the key,
+ * logged. Nothing is chosen; the first player and race are.
+ * TODO: World Editor 1.29.2 sorts as its list does and may begin on another player or race; not compared. */
+void Ed_UnitOpen(void) {
+    w3iFile_t const *w3i = ed.doc.w3i;
+    uint32_t const neutral = W3_NeutralSlot(w3i);
+    edu.object = -1, edu.rng = (ed.time * 2654435761u) | 1, edu.owner = edu.race = edu.melee = edu.level = edu.cls = 0;
+    Ed_UnitCustoms();
     edu.num_owners = 0;
     if (!w3i) fprintf(stderr, "editor: %s keeps its war3map.w3i as read: the Unit palette offers neutrals only\n",
                       ed.doc.path);
@@ -244,12 +267,13 @@ void Ed_UnitOpen(void) {
 static bool Ed_OwnerIsPlayer(void) { return edu.owner + 2 < edu.num_owners; }
 
 /* Where an object goes in the open map, owned by the chosen player; an item by Neutral Passive, as every item of the
- * 1.29.2 maps is. */
+ * 1.29.2 maps is. A custom object goes as its base does, under its own id. */
 static w3UnitSite_t Ed_UnitSite(edUnitObj_t const *o) {
     unitsFile_t const *file = ed.doc.place[LAYER_UNITS];
     uint32_t const neutral = W3_NeutralSlot(ed.doc.w3i);
     w3UnitSite_t s = { .w3e = ed.doc.w3e, .subver = file ? file->subver : 0 };
-    W3_UnitSiteOf(&edu.tables, o->b.value, &s);
+    W3_UnitSiteOf(&edu.tables, o->base ? o->base : o->b.value, &s);
+    s.id = o->b.value;
     s.player = o->kind == W3_UK_ITEM ? neutral + W3_PASSIVE : edu.owners[edu.owner].value;
     s.hostile = s.player == neutral;
     return s;

@@ -782,6 +782,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
         GAME_MAP_LOAD_REPORT(mapFilename, "CM_LoadMap-failed", stage_start);
         G_SetMapUnitOverrides(NULL);
         G_SetMapAbilityOverrides(NULL);
+        G_SetMapUpgradeOverrides(NULL);
         return false;
     }
     GAME_MAP_LOAD_REPORT(mapFilename, "CM_LoadMap", stage_start);
@@ -812,6 +813,7 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     G_ResetAttackAlerts();
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
+    G_SetMapUpgradeOverrides(CM_GetMapInfo());
     /* SV_Map already wiped CS_IMAGES/CS_FONTS. Bind every panel once so write
      * paths do not parse FDF on first use. */
     UI_LoadHud();
@@ -902,7 +904,12 @@ static void InitConstants(void) {
         { ATK_MAGIC,  "DamageBonusMagic"  },
         { ATK_HERO,   "DamageBonusHero"   },
     };
-    float food_ceiling, defend_deflection, guard_return_seconds;
+    /* MiscGame's EtherealDamageBonus column order; the damage tables' rows use the same names. */
+    static uint32_t const eth_cols[] = {
+        ATK_NORMAL, ATK_PIERCE, ATK_SIEGE, ATK_MAGIC, ATK_CHAOS, ATK_SPELLS, ATK_HERO
+    };
+    uint32_t const eth_count = sizeof(eth_cols) / sizeof(*eth_cols);
+    float food_ceiling, defend_deflection, guard_return_seconds, ethereal_ally, immune_resist, ethereal[8];
     Stb_IniCacheLoadFiles(&game.config.misc, miscdata_files);
     InitMiscValue("AttackHalfAngle", &game.constants.attackHalfAngle);
     InitMiscValue("MaxCollisionRadius", &game.constants.maxCollisionRadius);
@@ -947,6 +954,14 @@ static void InitConstants(void) {
         memcpy(game.constants.damageBonus[ATK_SPELLS], game.constants.damageBonus[ATK_MAGIC],
                sizeof(game.constants.damageBonus[ATK_SPELLS]));
     }
+    memcpy(game.constants.etherealDamageBonus, g_stock_ethereal_bonus, sizeof(g_stock_ethereal_bonus));
+    FOR_LOOP(i, eth_count) ethereal[i] = g_stock_ethereal_bonus[eth_cols[i]];
+    InitMiscList("EtherealDamageBonus", ethereal, eth_count);
+    FOR_LOOP(i, eth_count) game.constants.etherealDamageBonus[eth_cols[i]] = ethereal[i];
+    InitMiscValueDefault("EtherealDamageBonusAlly", &ethereal_ally, 0.0f);
+    InitMiscValueDefault("MagicImmunesResistDamage", &immune_resist, 1.0f);
+    game.constants.etherealBonusAlly = ethereal_ally != 0.0f;
+    game.constants.magicImmuneResist = immune_resist != 0.0f;
     InitMiscValueDefault("DefenseArmor", &game.constants.defenseArmor, 0.06f);
     InitMiscValueDefault("StrAttackBonus", &game.constants.strAttackBonus, 1.0f);
     InitMiscValueDefault("AgiDefenseBonus", &game.constants.agiDefenseBonus, 0.3f);
@@ -1027,7 +1042,7 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .ReadFile = Game_ReadFile,
         .natives            = jass_funcs,
         .rawcodes           = jass_rawcodes,
-        .GetPlayerByNumber  = G_GetPlayerByNumber,
+        .GetPlayerByNumber  = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .HandleId           = G_JassHandleId,
     ));
@@ -1976,9 +1991,9 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
-/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine has 12 playable
- * slots and the neutrals at 12-15. Placement owners 24-27 are the neutrals in either layout. Slots 12-23 of a
- * 24-slot map have no engine player: false. */
+/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine numbers them as 1.29
+ * does, 24 players and the neutrals at 24-27. Placement owners 24-27 are the neutrals in either layout. Slots 16-23 of
+ * a classic map have no player: false. */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
     return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
@@ -1987,6 +2002,16 @@ uint32_t G_PlayerMapSlot(uint32_t number) {
     return number < PLAYER_NEUTRAL_AGGRESSIVE ? number
                                               : number - PLAYER_NEUTRAL_AGGRESSIVE + MapInfo_NeutralSlot(level.mapinfo);
 }
+
+/* Whether a player is one of the map's own. A classic map has no players 12-23 (its 12-15 are the neutrals, here at
+ * 24-27), so enumerations skip them and a script never meets a number its own slots would read as a neutral. */
+bool G_PlayerInMap(uint32_t number) {
+    return number < MapInfo_NeutralSlot(level.mapinfo) || (number >= PLAYER_NEUTRAL_AGGRESSIVE && number < MAX_PLAYERS);
+}
+
+/* The player of the script's lane `number`, NULL when the map has none: a classic map's players 12-23 have no machine,
+ * so per-player code never runs for them and GetLocalPlayer() never answers them. */
+player_t *G_GetLanePlayer(uint32_t number) { return G_PlayerInMap(number) ? G_GetPlayerByNumber(number) : NULL; }
 
 player_t *G_GetPlayerByNumber(uint32_t number) {
     FOR_LOOP(i, game.max_clients) {

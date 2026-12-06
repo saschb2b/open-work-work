@@ -3517,9 +3517,11 @@ TEST(wc3_api, direct_local_player_text_call_reaches_each_player_once) {
         "  call ExecuteFunc(\"announce\")\n"
         "endfunction\n"));
     jass_runevents(level.vm);
+    T_ASSERT(!G_PlayerInMap(12) && G_PlayerInMap(PLAYER_NEUTRAL_PASSIVE));
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *gc = &game.clients[i];
-        if (i >= MAX_PLAYERS) {
+        /* A classic map has no players 12-23, so no local-player lane runs for them: they read nothing. */
+        if (!G_PlayerInMap(i)) {
             T_EQ(gc->message_log.count, 0);
             continue;
         }
@@ -3600,9 +3602,10 @@ TEST(wc3_api, set_unit_position_unstucks_from_blocked_pathing) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    /* Warsmash checks (256,256), then the first 64-unit spiral point below it. */
-    T_FEQ(moved->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 192.0f, 0.001f);
+    /* The point's cell (8,8) is blocked and the peasant's radius reaches into every cell of the first ring, so the
+     * second ring's first cell, (7,6), takes it, on that cell's center. */
+    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
 }
 
 /* SetUnitX/Y defer collision settling until the simulation step. Saving
@@ -3636,6 +3639,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
 
 TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
     edict_t *created;
+    uint32_t const before = level.spawn_overlaps;
 
     setup_set_unit_position_pathmap();
     T_ASSERT(run_test_jass(
@@ -3645,10 +3649,40 @@ TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
 
     created = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(created);
-    /* Warsmash CreateUnit calls createUnitSimple, which nudges an embedded
-     * unit to the first legal point in its 64-unit spiral. */
-    T_FEQ(created->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(created->s.origin.y, 192.0f, 0.001f);
+    /* CreateUnit runs the same ring search as SetUnitPosition: the second ring's first cell, (7,6). */
+    T_FEQ(created->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(created->s.origin.y, 208.0f, 0.001f);
+    T_EQ(level.spawn_overlaps, before); /* a nudged spawn found a spot and is not an overlap */
+}
+
+/* Footmen Frenzy spawns waves into bases with no free spot left. 1.29.2 (0x6be040) keeps the requested point and
+ * creates every such unit overlapping; the engine does the same and counts them, so it reports only the first. */
+TEST(wc3_api, createunit_without_a_free_spot_overlaps_at_the_requested_point) {
+    enum { CELLS = 16 };
+    uint8_t pathmap[CELLS * CELLS];
+    int count = 0;
+
+    reset_entities(); setup_test_world();
+    memset(pathmap, 2, sizeof(pathmap));
+    CM_SetupTestPathmap(CELLS, CELLS, pathmap);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {0.0f, 0.0f}, .max = {512.0f, 512.0f}));
+    level.spawn_overlaps = 0;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call CreateUnit(Player(0), 'hpea', 256.0, 256.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'hpea', 256.0, 256.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'hpea', 288.0, 224.0, 0.0)\n"
+        "endfunction\n"));
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *e = g_edicts + i;
+        if (!e->inuse || e->class_id != MAKEFOURCC('h','p','e','a'))
+            continue;
+        T_ASSERT((e->s.origin2.x == 256.0f && e->s.origin2.y == 256.0f) ||
+                 (e->s.origin2.x == 288.0f && e->s.origin2.y == 224.0f));
+        count++;
+    }
+    T_EQ(count, 3);
+    T_EQ(level.spawn_overlaps, 3u);
 }
 
 TEST(wc3_api, createunit_static_scenery_keeps_requested_spawn) {
@@ -3840,8 +3874,10 @@ TEST(wc3_api, createunit_avoids_live_unit_collision) {
     T_NOT_NULL(first); T_NOT_NULL(second);
     if (first && second) {
         T_FEQ(first->s.origin.x, 256.0f, 0.001f);
-        T_FEQ(second->s.origin.x, 256.0f, 0.001f);
-        T_FEQ(second->s.origin.y, 192.0f, 0.001f);
+        /* The first ring's first cell (center 272,240) still touches the first peasant; its second, east of it,
+         * is clear. */
+        T_FEQ(second->s.origin.x, 304.0f, 0.001f);
+        T_FEQ(second->s.origin.y, 240.0f, 0.001f);
     }
 }
 
@@ -3890,8 +3926,8 @@ TEST(wc3_api, flyer_unstuck_search_uses_unflyable_instead_of_unwalkable) {
     pathmap[8 * CELLS + 8] = CM_PATHING_UNFLYABLE;
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, 256.0f, 0.001f);
-    T_FEQ(out.y, 192.0f, 0.001f);
+    T_FEQ(out.x, 240.0f, 0.001f);
+    T_FEQ(out.y, 208.0f, 0.001f);
 }
 
 TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
@@ -3923,8 +3959,9 @@ TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
 
     blocker->data.UnitData = &float_data;
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, requested.x, 0.001f);
-    T_FEQ(out.y, requested.y - 64.0f, 0.001f);
+    /* The first ring's first cell (272,240) touches the floating blocker; the next one east is clear. */
+    T_FEQ(out.x, 304.0f, 0.001f);
+    T_FEQ(out.y, 240.0f, 0.001f);
 }
 
 TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
@@ -3941,9 +3978,10 @@ TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
     gi.LinkEntity(blocker);
 
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    /* Requested point is static-blocked; the next spiral point is occupied. */
-    T_FEQ(out.x, 320.0f, 0.001f);
-    T_FEQ(out.y, 192.0f, 0.001f);
+    /* The first ring touches the blocked cell; the second ring's first two cells, (7,6) and (8,6), touch the
+     * footman at (256,192), so its third, (9,6), takes the peasant. */
+    T_FEQ(out.x, 304.0f, 0.001f);
+    T_FEQ(out.y, 208.0f, 0.001f);
 }
 
 TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
@@ -3959,8 +3997,8 @@ TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    T_FEQ(moved->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 192.0f, 0.001f);
+    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
 }
 
 /* Issue-418: HumanX03.w3x calls OffsetLocation(GetUnitLoc(null unit), ...) which
@@ -6097,7 +6135,7 @@ TEST(wc3_api, customize_entity_marks_neutral_passive_owner_neutral) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = PLAYER_NEUTRAL_PASSIVE } };
     ent.health.value = 100.0f;
 
-    T_EQ(PLAYER_NEUTRAL_PASSIVE, 15); T_ASSERT(PLAYER_NEUTRAL_PASSIVE < MAX_PLAYERS);
+    T_EQ(PLAYER_NEUTRAL_PASSIVE, 27); T_ASSERT(PLAYER_NEUTRAL_PASSIVE < MAX_PLAYERS);
     globals.CustomizeEntity(0, &ent, &state);
     T_ASSERT(state.flags & EF_HOVER_HEALTH);
     T_ASSERT(!(state.flags & EF_HOSTILE));
@@ -6109,7 +6147,7 @@ TEST(wc3_api, customize_entity_honors_runtime_neutral_aggressive_alliance) {
     edict_t ent = { .svflags = SVF_MONSTER, .s = { .player = PLAYER_NEUTRAL_AGGRESSIVE } };
     ent.health.value = 100.0f;
 
-    T_EQ(PLAYER_NEUTRAL_AGGRESSIVE, 12); T_ASSERT(PLAYER_NEUTRAL_AGGRESSIVE < MAX_PLAYERS);
+    T_EQ(PLAYER_NEUTRAL_AGGRESSIVE, 24); T_ASSERT(PLAYER_NEUTRAL_AGGRESSIVE < MAX_PLAYERS);
     G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_PASSIVE, true);
     G_SetPlayerAlliance(test_player(0), test_player(PLAYER_NEUTRAL_AGGRESSIVE), ALLIANCE_SHARED_CONTROL, true);
     globals.CustomizeEntity(0, &ent, &state);
@@ -6176,11 +6214,12 @@ TEST(wc3_api, selection_relation_matches_enemy_neutral_and_shared_control) {
     T_EQ(G_SelectionRelation(0, &ally), SELECT_RELATION_FRIEND);
 }
 
+/* Unit rings keep the authored relationship RGB; 1.29.2 overwrites alpha with 0xF0. */
 TEST(wc3_api, smart_target_indicator_uses_relationship_color_from_miscdata) {
     stbIniCache_t saved = game.config.misc, custom = { 0 };
-    edict_t own = { .s = { .player = 0 } };
-    edict_t ally = { .s = { .player = 1 } };
-    edict_t enemy = { .s = { .player = 2 } };
+    edict_t own = { .svflags = SVF_MONSTER, .s = { .player = 0 } };
+    edict_t ally = { .svflags = SVF_MONSTER, .s = { .player = 1 } };
+    edict_t enemy = { .svflags = SVF_MONSTER, .s = { .player = 2 } };
     color32_t color;
 
     T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
@@ -6188,11 +6227,11 @@ TEST(wc3_api, smart_target_indicator_uses_relationship_color_from_miscdata) {
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
 
     color = G_SmartTargetIndicatorColor(0, &own);
-    T_EQ(color.r, 1); T_EQ(color.g, 2); T_EQ(color.b, 3); T_EQ(color.a, 200);
+    T_EQ(color.r, 1); T_EQ(color.g, 2); T_EQ(color.b, 3); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &ally);
-    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 201);
+    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &enemy);
-    T_EQ(color.r, 7); T_EQ(color.g, 8); T_EQ(color.b, 9); T_EQ(color.a, 202);
+    T_EQ(color.r, 7); T_EQ(color.g, 8); T_EQ(color.b, 9); T_EQ(color.a, 240);
 
     game.config.misc = saved;
     Stb_IniCacheFree(&custom);
@@ -6200,22 +6239,84 @@ TEST(wc3_api, smart_target_indicator_uses_relationship_color_from_miscdata) {
 
 TEST(wc3_api, smart_target_indicator_falls_back_to_stock_classic_colors) {
     stbIniCache_t saved = game.config.misc;
-    edict_t own = { .s = { .player = 0 } };
-    edict_t ally = { .s = { .player = 1 } };
-    edict_t enemy = { .s = { .player = 2 } };
+    edict_t own = { .svflags = SVF_MONSTER, .s = { .player = 0 } };
+    edict_t ally = { .svflags = SVF_MONSTER, .s = { .player = 1 } };
+    edict_t enemy = { .svflags = SVF_MONSTER, .s = { .player = 2 } };
     color32_t color;
 
     game.config.misc = (stbIniCache_t){ 0 };
     G_SetPlayerAlliance(test_player(0), test_player(1), ALLIANCE_PASSIVE, true);
 
     color = G_SmartTargetIndicatorColor(0, &own);
-    T_EQ(color.r, 0); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 255);
+    T_EQ(color.r, 0); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &ally);
-    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 255);
+    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 240);
     color = G_SmartTargetIndicatorColor(0, &enemy);
-    T_EQ(color.r, 255); T_EQ(color.g, 0); T_EQ(color.b, 0); T_EQ(color.a, 255);
+    T_EQ(color.r, 255); T_EQ(color.g, 0); T_EQ(color.b, 0); T_EQ(color.a, 240);
 
     game.config.misc = saved;
+}
+
+/* Destructables and items are not units: 1.29.2 takes ColorNeutral with its
+ * authored alpha whatever their owner, so own and hostile owners match. */
+TEST(wc3_api, smart_target_indicator_uses_neutral_color_for_destructables_and_items) {
+    stbIniCache_t saved = game.config.misc, custom = { 0 };
+    edict_t own_tree = { .targtype = TARG_TREE, .s = { .player = 0 } };
+    edict_t enemy_item = { .s = { .player = 2 } };
+    color32_t color;
+
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
+    game.config.misc = custom;
+    color = G_SmartTargetIndicatorColor(0, &own_tree);
+    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 201);
+    color = G_SmartTargetIndicatorColor(0, &enemy_item);
+    T_EQ(color.r, 4); T_EQ(color.g, 5); T_EQ(color.b, 6); T_EQ(color.a, 201);
+
+    game.config.misc = (stbIniCache_t){ 0 };
+    color = G_SmartTargetIndicatorColor(0, &own_tree);
+    T_EQ(color.r, 255); T_EQ(color.g, 255); T_EQ(color.b, 0); T_EQ(color.a, 255);
+
+    game.config.misc = saved;
+    Stb_IniCacheFree(&custom);
+}
+
+/* Only a destructable takes the Smart model tint: 1.29.2 0x60d5d0 reaches the
+ * tint (0x60cb10) for a widget that is neither unit nor item. The tint belongs
+ * to the issuing player; data without [TargetingColors] gets the stock gold. */
+TEST(wc3_api, target_tint_marks_only_destructables_for_their_player) {
+    stbIniCache_t saved = game.config.misc, custom = { 0 };
+    edict_t *viewer, *other, *tree, *unit;
+    color32_t color = { 0 };
+
+    reset_entities(); setup_test_world();
+    memset(level.target_tints, 0, sizeof(level.target_tints));
+    viewer = &g_edicts[0];
+    viewer->client = &game.clients[0];
+    viewer->client->ps.number = 0;
+    other = &g_edicts[1];
+    other->client = &game.clients[1];
+    other->client->ps.number = 1;
+    tree = alloc_test_unit(MAKEFOURCC('L','T','l','t'), 0, 0);
+    G_AddDestructable(tree);
+    unit = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 64, 0);
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
+    game.config.misc = custom;
+
+    G_AddTargetTint(unit, 0);
+    T_ASSERT(!G_TargetTintColor(viewer, unit, &color));
+    T_ASSERT(!G_TargetTintColor(viewer, tree, &color));
+    G_AddTargetTint(tree, 0);
+    T_ASSERT(G_TargetTintColor(viewer, tree, &color));
+    T_EQ(color.r, 10); T_EQ(color.g, 11); T_EQ(color.b, 12); T_EQ(color.a, 255);
+    T_ASSERT(!G_TargetTintColor(other, tree, &color));
+
+    game.config.misc = (stbIniCache_t){ 0 };
+    T_ASSERT(G_TargetTintColor(viewer, tree, &color));
+    T_EQ(color.r, 240); T_EQ(color.g, 200); T_EQ(color.b, 0); T_EQ(color.a, 255);
+
+    memset(level.target_tints, 0, sizeof(level.target_tints));
+    game.config.misc = saved;
+    Stb_IniCacheFree(&custom);
 }
 
 TEST(wc3_api, selection_accepts_visible_foreign_unit_but_rejects_invalid_states) {
@@ -8356,7 +8457,7 @@ TEST(wc3_api, train_start_event_exposes_producer_and_trainee) {
 }
 
 TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
-    edict_t *trained = NULL;
+    edict_t *trained = NULL, *producer = NULL;
 
     T_ASSERT(run_test_jass(
         "globals\n"
@@ -8365,6 +8466,7 @@ TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
         "function onTrainFinish takes nothing returns nothing\n"
         "  set trainedType = GetTrainedUnitType()\n"
         "  call BJassAssert(GetTrainedUnit() != null, \"train finish must expose trained unit\")\n"
+        "  call BJassAssert(GetUnitTypeId(GetTriggerUnit()) == 'ogre', \"the producer triggers train finish\")\n"
         "endfunction\n"
         "function verifyTrainFinish takes nothing returns nothing\n"
         "  call BJassAssert(trainedType == 'opeo', \"GetTrainedUnitType must return trained rawcode\")\n"
@@ -8376,8 +8478,10 @@ TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
         "endfunction"));
 
     trained = alloc_test_unit(MAKEFOURCC('o', 'p', 'e', 'o'), 0.0f, 0.0f);
-    trained->s.player = 0;
-    G_PublishEvent(trained, EVENT_PLAYER_UNIT_TRAIN_FINISH);
+    producer = alloc_test_unit(MAKEFOURCC('o', 'g', 'r', 'e'), 0.0f, 0.0f);
+    trained->s.player = producer->s.player = 0;
+    /* The producer is the event subject and the trained unit its source, as s_train.c publishes it. */
+    G_PublishEventWithSource(producer, EVENT_PLAYER_UNIT_TRAIN_FINISH, trained);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "verifyTrainFinish", true);

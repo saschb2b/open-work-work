@@ -1,0 +1,7 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (The Frozen Throne).
+[AXhb]
+Name=Heilen-X
+[AXhh]
+Name=Heiliges Licht-X
+[AXhx]
+Name=Versteckt-X

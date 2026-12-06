@@ -36,9 +36,21 @@ bool W3Map_RoundTrips(w3MapFile_t *file);
 /* Whether a decoded file now encodes to other bytes than it holds: an edit changed it. A raw file never has; one that
  * does not encode has (the save then reports it). */
 bool W3Map_Changed(w3MapFile_t const *file);
+/* A file the archive did not hold, added at the end of the document, which takes what in holds: a decoded struct
+ * (in->data; in->bytes NULL) is encoded and the file decoded again from those bytes, as a read file is; a W3F_RAW
+ * file keeps in->bytes. New Map builds its map with it, the script window and maptool -script add war3map.j. On
+ * failure (err says why) what in held is freed. */
+bool W3Map_Add(w3MapDoc_t *doc, w3MapFile_t const *in, char *err, size_t errsz);
 /* Write the map as a new archive at path: its prefix, every file encoded, and a fresh (listfile). */
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz);
 w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name);
+/* A file the map does not hold yet, with its decoded struct (the document's to free from then on): the object file the
+ * Object Editor's first edit of a kind makes. Unlike W3Map_Add it is not encoded: it has no bytes, so W3Map_Changed
+ * holds it changed, and the struct the caller keeps editing is the file's. NULL, data still the caller's, when memory
+ * runs out. Pointers to the document's files may move. */
+w3MapFile_t *W3Map_AddData(w3MapDoc_t *doc, cstring_t name, void *data);
+/* A file taken out of the map, freed: an object file W3Map_AddData made, removed again by undo. */
+void W3Map_Remove(w3MapDoc_t *doc, w3MapFile_t *file);
 void W3Map_Free(w3MapDoc_t *doc);
 
 #endif

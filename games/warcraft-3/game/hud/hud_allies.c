@@ -167,10 +167,12 @@ static bool AlliesEnsureLoaded(void) {
 
     UI_CenterFrame(hud.allies.AllianceDialog);
     AlliesPinBackdropToDialog();
-    /* Open Work Work exposes at most eleven other regular players and the stock
-     * AllianceSlot stride fits all eleven above Allied Victory.  The retail
-     * dialog's optional scrollbar is therefore unused here; keeping its
-     * unbound control tree visible only creates orphan arrow/thumb controls. */
+    /* TODO: the stock AllianceSlot stride fits eleven other players above Allied
+     * Victory, but a 1.29 map has up to 23; their rows need the retail
+     * AllianceDialogScrollBar over a frame-rows list (as hud_quests.c scrolls
+     * its quests), which this dialog does not build yet. Until it does, the
+     * bar stays hidden: its unbound control tree would only draw orphan
+     * arrow and thumb controls. */
     {
         frameDef_t *scrollbar = UI_FindFrameNear(hud.allies.AllianceDialog, "AllianceDialogScrollBar");
         if (scrollbar) UI_SetHidden(scrollbar, true);

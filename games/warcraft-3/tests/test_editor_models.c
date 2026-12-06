@@ -1,11 +1,12 @@
 /*
  * test_editor_models.c - the placements drawn as their models and the shadows redrawn after an edit
- * (games/warcraft-3/editor/ed_models.c, games/warcraft-3/common/w3_models.c, docs/editor.md#models-in-the-viewport),
+ * (games/warcraft-3/editor/ed_models.c, games/warcraft-3/common/w3_models.c, docs/editor/models.md),
  * with test_editor.h's hand, on the pathing maps Maps\Editor\Pathing.w3m and .w3x (test_editor_pathing.c describes
  * them): doodads XTst (Wall0.mdx), XBrg (Bridge.mdx), XBar and XNon (no model in the data), Zzzz (no table row), each
  * at z 0 facing 270 degrees at scale 1; and the codec units Hpal (player 0, colour 2), hfoo (0), nfod (12, no model),
- * nmrl (12, a row without a model), ngol (15) and sloc (1); The Frozen Throne's map was saved by editor 6072, so its
- * neutrals are 24 to 27 (W3_NeutralSlot) and slot 12 belongs to no player: nfod and nmrl show neutral passive's colour.
+ * nmrl (12, a row without a model), ngol (15) and sloc (1). Reign of Chaos' map numbers its neutrals 12 to 15, shown in
+ * the 1.29 neutral colours 24 to 27; The Frozen Throne's was saved by editor 6072, so its neutrals are 24 to 27
+ * (W3_NeutralSlot) and slots 12 and 15 are players 13 and 16: nfod and nmrl show colour 12, ngol 15.
  * The fixture tables (resources-src/EditorData) differ per edition and from retail:
  *   - UnitUI.slk: Hpal modelScale 1.25, scale 1.5, customTeamColor, tint 255/200/150 (TFT 1.4, 1.6, teamColor 7);
  *     hfoo 0.9, teamColor 4 (TFT 1.05, tint 120/255/255); ngol 0.75 (TFT 0.85), its teamColor left out; nmrl has
@@ -44,20 +45,26 @@ typedef struct {
 #define TM_UNLISTED "Objects\\Test\\InvalidObject.mdl"
 #define TM_START "Objects\\Test\\StartLocation.mdl"
 
+#define TM_HOSTILE PLAYER_NEUTRAL_AGGRESSIVE /* a classic map's slot 12, in TeamColor24 as 1.29's data colours it */
+#define TM_PASSIVE PLAYER_NEUTRAL_PASSIVE
+
 static tmEdition_t const tm_editions[] = {
     { "0", TE_PATHING, "ReplaceableTextures\\Test\\Plank",
-      { { "Doodads\\Test\\Wall0.mdx", 1, 15, { 0 }, 50 }, { "Doodads\\Test\\Bridge.mdx", 1, 15, { 0 }, 90 },
-        { TM_INVALID, 1, 15, { 0 }, 50 }, { TM_UNLISTED, 1, 15, { 0 }, 50 }, { TM_INVALID, 1, 15, { 0 }, 50 } },
+      { { "Doodads\\Test\\Wall0.mdx", 1, TM_PASSIVE, { 0 }, 50 },
+        { "Doodads\\Test\\Bridge.mdx", 1, TM_PASSIVE, { 0 }, 90 },
+        { TM_INVALID, 1, TM_PASSIVE, { 0 }, 50 }, { TM_UNLISTED, 1, TM_PASSIVE, { 0 }, 50 },
+        { TM_INVALID, 1, TM_PASSIVE, { 0 }, 50 } },
       { { "Units\\Test\\Paladin.mdx", 1.25f, 2, { 255, 200, 150, 255 }, 54 },
-        { "Units\\Test\\Footman.mdx", 0.9f, 4, { 0 }, 36 }, { TM_INVALID, 1, 12, { 0 }, 43.2f },
-        { TM_INVALID, 1, 12, { 0 }, 0 }, { "Units\\Test\\GoldMine.mdx", 0.75f, 15, { 0 }, 108 },
+        { "Units\\Test\\Footman.mdx", 0.9f, 4, { 0 }, 36 }, { TM_INVALID, 1, TM_HOSTILE, { 0 }, 43.2f },
+        { TM_INVALID, 1, TM_HOSTILE, { 0 }, 0 }, { "Units\\Test\\GoldMine.mdx", 0.75f, TM_PASSIVE, { 0 }, 108 },
         { TM_START, 1, 1, { 0 }, 50 } } },
     { "1", TE_PATHING_TFT, "ReplaceableTextures\\Test\\PlankX",
-      { { "Doodads\\Test\\Wall0.mdx", 1, 15, { 0 }, 50 }, { "Doodads\\Test\\Bridge.mdx", 1, 15, { 0 }, 110 },
-        { TM_INVALID, 1, 15, { 0 }, 50 }, { "", 0, 0, { 0 }, 0 }, { TM_INVALID, 1, 15, { 0 }, 50 } },
+      { { "Doodads\\Test\\Wall0.mdx", 1, TM_PASSIVE, { 0 }, 50 },
+        { "Doodads\\Test\\Bridge.mdx", 1, TM_PASSIVE, { 0 }, 110 },
+        { TM_INVALID, 1, TM_PASSIVE, { 0 }, 50 }, { "", 0, 0, { 0 }, 0 }, { TM_INVALID, 1, TM_PASSIVE, { 0 }, 50 } },
       { { "Units\\Test\\Paladin.mdx", 1.4f, 7, { 0 }, 57.6f },
-        { "Units\\Test\\Footman.mdx", 1.05f, 0, { 120, 255, 255, 255 }, 36 }, { TM_INVALID, 1, 15, { 0 }, 43.2f },
-        { TM_INVALID, 1, 15, { 0 }, 0 }, { "Units\\Test\\GoldMine.mdx", 0.85f, 15, { 0 }, 108 },
+        { "Units\\Test\\Footman.mdx", 1.05f, 0, { 120, 255, 255, 255 }, 36 }, { TM_INVALID, 1, 12, { 0 }, 43.2f },
+        { TM_INVALID, 1, 12, { 0 }, 0 }, { "Units\\Test\\GoldMine.mdx", 0.85f, 15, { 0 }, 108 },
         { TM_START, 1, 1, { 0 }, 50 } } },
 };
 
@@ -234,9 +241,12 @@ TEST(editor, model_rules_follow_the_game) {
     T_EQ(W3_UnitColor(0, false, 5, 3), 3u);  /* a teamColor left out reads 0: the owner's */
     T_EQ(W3_UnitColor(0, true, -1, 3), 0u);  /* 0 with customTeamColor: red */
     uint32_t number;
-    T_ASSERT(W3_SlotPlayer(13, PLAYER_NEUTRAL_AGGRESSIVE, &number) && number == 13);
-    T_ASSERT(W3_SlotPlayer(25, MAP_WIDE_PLAYER_SLOTS, &number) && number == 13);
-    T_ASSERT(!W3_SlotPlayer(13, MAP_WIDE_PLAYER_SLOTS, &number));
+    T_ASSERT(W3_SlotPlayer(13, MAP_CLASSIC_PLAYER_SLOTS, &number) && number == PLAYER_NEUTRAL_VICTIM);
+    T_ASSERT(W3_SlotPlayer(25, MAP_CLASSIC_PLAYER_SLOTS, &number) && number == PLAYER_NEUTRAL_VICTIM);
+    T_ASSERT(!W3_SlotPlayer(17, MAP_CLASSIC_PLAYER_SLOTS, &number));
+    T_ASSERT(W3_SlotPlayer(25, MAP_WIDE_PLAYER_SLOTS, &number) && number == PLAYER_NEUTRAL_VICTIM);
+    T_ASSERT(W3_SlotPlayer(13, MAP_WIDE_PLAYER_SLOTS, &number) && number == 13);
+    T_ASSERT(!W3_SlotPlayer(28, MAP_WIDE_PLAYER_SLOTS, &number));
     T_FEQ(W3_SelectionRadius(W3_MODEL_UNITS, 2, 0), W3_SEL_SCALE, TM_EPSILON);
     T_FEQ(W3_SelectionRadius(W3_MODEL_DESTRUCTS, 0, 30), 30, TM_EPSILON);
     T_FEQ(W3_SelectionRadius(W3_MODEL_DESTRUCTS, 0, 0), W3_SEL_DEFAULT, TM_EPSILON);

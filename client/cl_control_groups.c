@@ -50,6 +50,9 @@ bool CL_ControlGroupsSave(cstring_t name) {
     file = fopen(temporary, "wb");
     ok = file && fwrite(saved, sizeof(*saved), 1, file) == 1;
     if (file && fclose(file)) ok = false;
+    /* rename does not replace an existing file on Windows: saving to a slot a second time kept the first save's
+     * groups, so loading that save brought back stale control groups. */
+    if (ok) remove(path);
     if (ok && rename(temporary, path)) ok = false;
     if (!ok) remove(temporary);
     MemFree(saved);

@@ -57,6 +57,7 @@ typedef struct {
     handle_t (*ReadFile)(cstring_t filename, uint32_t *size);
     jassModule_t const *natives;
     jassRawcode_t const *rawcodes; /* terminated by a NULL name */
+    /* Lane `number`'s player; NULL for a number the map has no player for, whose lane then runs nothing. */
     struct playerState_s *(*GetPlayerByNumber)(uint32_t number);
     void (*RuntimeError)(cstring_t message);
     bool (*SaveHandle)(cstring_t type, handle_t value, uint32_t *id);
@@ -76,7 +77,7 @@ typedef struct {
 /* jass_check (jcheck.c): a script checked as World Editor checks it before it saves, against the declarations of the
  * scripts before it (common.j, Blizzard.j), without running it. Each code is one of World Editor's compile errors, its
  * text WESTRING_SCRIPTERR_<name> in UI\WorldEditGameStrings.txt; the map editor's ScriptErrorDialog shows them and
- * maptool -script checks the retail maps with it (docs/editor.md#script). */
+ * maptool -script checks the retail maps with it (docs/editor/script.md). */
 typedef enum {
     JASS_ERR_SYNTAX,        /* SYNTAX: no other code fits, such as a top-level line that is no declaration */
     JASS_ERR_EXP_THEN,      /* EXP_THEN */

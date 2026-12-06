@@ -1,6 +1,6 @@
 /*
  * w3_units.c - a unit, building, hero, item or start location as World Editor 1.29.2 places it
- * (docs/editor.md#units-and-items). The rules were read off the 30,516 placements of war3mapUnits.doo in the 187 maps
+ * (docs/editor/units-and-items.md). The rules were read off the 30,516 placements of war3mapUnits.doo in the 187 maps
  * the 1.29.2 install ships; maptool -units counts how many keep each:
  *   - variation 0 and scale 1 on every axis;
  *   - facing: buildings, items and start locations Units\MiscData.txt's BuildingAngle (270 degrees), units and heroes
@@ -195,10 +195,10 @@ bool W3_UnitSiteOf(w3UnitTables_t *t, uint32_t id, w3UnitSite_t *site) {
 }
 
 uint32_t W3_NeutralSlot(w3iFile_t const *w3i) {
-    if (!w3i) return PLAYER_NEUTRAL_AGGRESSIVE;
+    if (!w3i) return MAP_CLASSIC_PLAYER_SLOTS;
     bool wide = w3i->format >= MAP_WIDE_INFO_FORMAT || w3i->editor >= W3_WIDE_EDITOR;
-    FOR_EACH_ARRAY(w3iPlayer_t, p, w3i->playerList) wide |= p->number >= PLAYER_NEUTRAL_AGGRESSIVE;
-    return wide ? MAP_WIDE_PLAYER_SLOTS : PLAYER_NEUTRAL_AGGRESSIVE;
+    FOR_EACH_ARRAY(w3iPlayer_t, p, w3i->playerList) wide |= p->number >= MAP_CLASSIC_PLAYER_SLOTS;
+    return wide ? MAP_WIDE_PLAYER_SLOTS : MAP_CLASSIC_PLAYER_SLOTS;
 }
 
 /* Whether a kind takes a unit's life, gold, acquire range and level, or 0 as an item and a start location do. */

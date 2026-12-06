@@ -1,5 +1,5 @@
 /*
- * ed_script.h - the map script (ed_script.c, docs/editor.md#script): war3map.j as text in the Trigger Editor's
+ * ed_script.h - the map script (ed_script.c, docs/editor/script.md): war3map.j as text in the Trigger Editor's
  * window, a run of typing as one edit, the check World Editor runs before it saves (jass_check, jcheck.c) and its
  * ScriptErrorDialog. ed_local.h includes it; ed_we.c hands it the strings and the layout, ed_doc.c an edit and a save,
  * ed_ui.c the menu items, the window and the dialogs.
@@ -29,6 +29,7 @@ void Ed_ScriptReset(void);
  * after its Undo and Redo: the window shows the document's script again and the check runs again. */
 void Ed_ScriptReload(void);
 bool Ed_HasScript(void);
+bool Ed_ScriptMissing(void);
 bool Ed_ScriptShown(void);
 bool Ed_ScriptTyping(void);
 void Ed_CmdScripts(void);

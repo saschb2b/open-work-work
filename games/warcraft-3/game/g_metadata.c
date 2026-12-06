@@ -203,11 +203,11 @@ static slkField_t const balance_schema[] = {
     { "stockMax",         offsetof(UnitBalance_t, stockMax),        STB_SLK_INT   },
     { "stockRegen",       offsetof(UnitBalance_t, stockRegen),      STB_SLK_INT   },
     { "stockStart",       offsetof(UnitBalance_t, stockStart),      STB_SLK_INT   },
-    { "HP",               offsetof(UnitBalance_t, baseHealth),      STB_SLK_INT   },
+    { "HP",               offsetof(UnitBalance_t, baseHealth),      STB_SLK_FLOAT },
     { "realHP",           offsetof(UnitBalance_t, maxHealth),       STB_SLK_FLOAT },
     { "regenHP",          offsetof(UnitBalance_t, healthRegen),     STB_SLK_FLOAT },
     { "regenType",        offsetof(UnitBalance_t, healthRegenType), STB_SLK_STR   },
-    { "manaN",            offsetof(UnitBalance_t, baseMana),        STB_SLK_INT   },
+    { "manaN",            offsetof(UnitBalance_t, baseMana),        STB_SLK_FLOAT },
     { "realM",            offsetof(UnitBalance_t, maxMana),         STB_SLK_FLOAT },
     { "mana0",            offsetof(UnitBalance_t, initialMana),     STB_SLK_FLOAT },
     { "regenMana",        offsetof(UnitBalance_t, manaRegen),       STB_SLK_FLOAT },
@@ -1220,7 +1220,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ufoo",UnitBalance,foodUsed,BZ_FIELD_U32),
     M("ugol",UnitBalance,goldCost,BZ_FIELD_U32),
     M("ugor",UnitBalance,goldRep,BZ_FIELD_U32),
-    M("uhpm",UnitBalance,maxHealth,BZ_FIELD_FLOAT),
+    M("uhpm",UnitBalance,baseHealth,BZ_FIELD_FLOAT),
     M("uint",UnitBalance,intelligence,BZ_FIELD_U32),
     M("uinp",UnitBalance,intelligencePerLevel,BZ_FIELD_FLOAT),
     M("ubdg",UnitUI,isBuilding,BZ_FIELD_BOOL),
@@ -1228,7 +1228,7 @@ unitMeta_t const UnitsMetaData[] = {
     M("ulum",UnitBalance,lumberCost,BZ_FIELD_U32),
     M("ulur",UnitBalance,lumberRep,BZ_FIELD_U32),
     M("umpi",UnitBalance,initialMana,BZ_FIELD_FLOAT),
-    M("umpm",UnitBalance,maxMana,BZ_FIELD_FLOAT),
+    M("umpm",UnitBalance,baseMana,BZ_FIELD_FLOAT),
     M("umas",UnitBalance,maxSpeed,BZ_FIELD_FLOAT),
     M("umis",UnitBalance,minSpeed,BZ_FIELD_FLOAT),
     M("unbr",UnitBalance,nbrandom,BZ_FIELD_U32),
@@ -1542,6 +1542,19 @@ static void AddMapUnitBalanceOverride(unitData_t const *unit, uint32_t target_id
 
     FOR_LOOP(i, unit->numbeOfModifications)
         ApplyMapObjectTypedField(&override->row, offsetof(edict_t, data.UnitBalance), unit->modifications + i);
+    /* uhpm, umpm and udef edit HP, manaN and def (UnitMetaData.slk). realHP, realM and realdef are World Editor's
+     * previews of them, equal to them on every stock unit that is not a hero, and a unit reads the previews at spawn;
+     * a hero derives its own from the base columns (G_RecomputeHeroStats). The edits used to land in the previews,
+     * so heroes kept their stock life and mana and units their stock armor. */
+    if (override->row.strength > 0 || override->row.agility > 0 || override->row.intelligence > 0)
+        return;
+    FOR_LOOP(i, unit->numbeOfModifications) {
+        switch (unit->modifications[i].modID) {
+        case MAKEFOURCC('u','h','p','m'): override->row.maxHealth = override->row.baseHealth; break;
+        case MAKEFOURCC('u','m','p','m'): override->row.maxMana = override->row.baseMana; break;
+        case MAKEFOURCC('u','d','e','f'): override->row.armor = (float)override->row.baseArmor; break;
+        }
+    }
 }
 
 static void AddMapUnitProfileOverride(unitData_t const *unit, uint32_t target_id, uint32_t base_id) {
@@ -2170,7 +2183,15 @@ UnitBalance_t const *G_UnitBalance(uint32_t id) {
     row = FS_SLKLookup(&balance_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
-UpgradeData_t const *G_UpgradeData(uint32_t id) { static UpgradeData_t zero; UpgradeData_t *row = FS_SLKLookup(&upgrade_idx, id); return row ? row : &zero; }
+/* A map's own upgrade (war3map.w3q, g_upgrade_map.c) before the table's: a custom one, or a standard one it changes. */
+UpgradeData_t const *G_UpgradeData(uint32_t id) {
+    static UpgradeData_t zero;
+    UpgradeData_t const *row = G_MapUpgradeData(id);
+    if (!row) row = FS_SLKLookup(&upgrade_idx, id);
+    return row ? row : &zero;
+}
+
+UpgradeData_t const *G_StandardUpgradeData(uint32_t id) { return FS_SLKLookup(&upgrade_idx, id); }
 UnitProfile_t const *G_UnitProfile(uint32_t id) {
     static UnitProfile_t zero;
     static UnitProfile_t temple_profile;
@@ -2709,6 +2730,7 @@ uint32_t G_AbilityDataGeneration(void) { return ability_data_generation; }
 void ShutdownUnitData(void) {
     G_SetMapUnitOverrides(NULL);
     G_SetMapAbilityOverrides(NULL);
+    G_SetMapUpgradeOverrides(NULL);
     FS_SLKFreeIndex(&profile_idx);
     FS_SLKFreeRows(profile_schema, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile));
     g_UnitProfile = NULL; g_UnitProfileCount = 0;
@@ -2838,6 +2860,7 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
     uint32_t buff_parent = 0;
 
     if ((value = G_MapItemText(category, field))) return value;
+    if ((value = G_MapUpgradeText(category, field))) return value;
     if ((value = MapBuffText(category, field, &buff_parent))) return value;
     if (buff_parent) {
         char parent[5] = { 0 };

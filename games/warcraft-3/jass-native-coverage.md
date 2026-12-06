@@ -5,12 +5,24 @@ This document tracks the Warcraft III JASS host callbacks registered by
 signature authority. HiveWorkshop references are useful for observable editor
 and map-script behavior, but do not replace the native declarations.
 
-Cooldown control now registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
+Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
-same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown`,
-`BlzSetUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldown` remain unimplemented
-because Open Work Work does not yet have per-unit mutable ability-field overrides. See
+same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
+0-based). `BlzSetUnitAbilityCooldown` sets one rank of one unit's ability: `unitState_t.cooldown_sets` holds up to
+`MAX_UNIT_COOLDOWN_SETS` entries of rawcode, 1-based level and seconds (`S_SpellSetUnitCooldown` in `s_spell.c`).
+The rank's next cooldown (`S_SpellStartCooldown` through `S_SpellUnitCooldown`) and `BlzGetUnitAbilityCooldown`
+read the entry, and `UnitRemoveAbility` forgets the ability's entries, as retail drops the ability object with its
+fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`
+and the 1.31 `BlzSetAbility*Field` natives) are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
+
+`SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `g_food.c`) through revival,
+owner changes and upgrades; `true` charges the authored `fused` again. World Editor names the action "Enable/Disable
+Supply Usage" (`TriggerStrings.txt`), so food the unit provides (`fmade`) is left alone. Tests:
+`wc3_food.unit_use_food_off_holds_supply_usage_at_zero_until_turned_on`,
+`wc3_custom_maps.set_unit_use_food_takes_a_unit_out_of_its_owners_food`,
+`wc3_custom_maps.unit_ability_cooldown_is_set_per_unit_and_level` and
+`wc3_save.unit_cooldown_sets_and_food_switch_round_trip`.
 
 Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (loaded for what the data set's
 `common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in
@@ -372,8 +384,8 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - `GetPlayerStructureCount` scans live owned unit edicts classified by `G_UnitIsBuilding`. `includeIncomplete=false` excludes `construction.active` structures; dead/zero-life structures never count. Campaign defeat conditions may query this native from an ordinary unit-death trigger, so the result is derived from all surviving structures rather than from the triggering unit.
 - `GetPlayerUnitCount` scans live owned non-structure units. Dead/zero-life entities never count, and `includeIncomplete=false` excludes entities still carrying the shared construction-active state.
 - `GetPlayerTypedUnitCount` scans live owned units and structures of one unit type, named as `UnitId` names it (see [Melee Cripple Reveal](#melee-cripple-reveal)). `includeUpgrades` also counts every type the named one upgrades into through UnitFunc `Upgrade` (`uupt`), so `"townhall"` counts a Keep and a Castle. `includeIncomplete` uses the same construction-active state as the other counts. Campaign/tutorial goals use it to re-count a trained type (`"Peon"`), Blizzard.j's melee rules to count key structures.
-- `EVENT_PLAYER_UNIT_TRAIN_START` and `EVENT_UNIT_TRAIN_START` are published when an accepted trainee enters a producer queue. The producer remains `GetTriggerUnit()`, while the hidden queued trainee is carried as callback source so `GetTrainedUnitType` and `GetTrainedUnit` expose the trainee for both train-start and train-finish callbacks.
-- `GetTrainedUnitType` returns the class/rawcode of the current trained unit, using the event source for train-start callbacks and the event subject for train-finish callbacks rather than returning the previous zero stub.
+- `EVENT_PLAYER_UNIT_TRAIN_START`/`FINISH`/`CANCEL` and their `EVENT_UNIT_TRAIN_*` twins are published on the producer, which is `GetTriggerUnit()` (`s_train.c`). Start and finish carry the trainee as callback source, so `GetTrainedUnitType` and `GetTrainedUnit` expose it; a cancel frees its trainee at once and carries the cancelled rawcode as the event value instead, so it has `GetTrainedUnitType` only, as retail's `common.j` lists it (tests: `train_finish_names_the_trainer`, `train_cancel_names_the_trainer_and_the_type`).
+- `GetTrainedUnitType` returns the source's rawcode, else the event value: never the triggering unit's type.
 - Accepted point orders publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. `GetOrderedUnit()` identifies the ordered unit, `GetIssuedOrderId()` exposes the accepted order ID, and `GetOrderPointX/Y/Loc()` expose the event point. Construction placement uses the building rawcode as its issued order ID and publishes at placement acceptance, which is required by Prologue02's Burrow-to-lumber tutorial handoff. See [issued-target-order-events.md](../../docs/games/warcraft-3/issued-target-order-events.md).
 - `OrderId` / `OrderId2String` read retail's complete order table and nothing else; the string-order natives also take unit names, and the `...ById` natives issue train, upgrade, research and build orders by rawcode. See [Order Strings](#order-strings).
 - Polymorph participates in that table as `polymorph = 852074`; owned `Aply` casts use the shared unit-target spell path. `IsUnitType(whichUnit, UNIT_TYPE_POLYMORPHED)` reflects the live reversible Polymorph state rather than a sheep rawcode. See [polymorph.md](../../docs/games/warcraft-3/polymorph.md).
@@ -398,7 +410,8 @@ engine shards.
 | `GroupEnumUnitsOfType`, `...Counted` | Replaces the group with the named type's units, any owner, through the filter ([group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations)) |
 | `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
 | `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
-| `IssueNeutralImmediateOrder`, `...PointOrder`, `...TargetOrder` | Placeholders, see below |
+| `IssueNeutralImmediateOrder` | The string through `G_StringOrderId`, then `IssueNeutralImmediateOrderById`'s purchase |
+| `IssueNeutralPointOrder`, `...TargetOrder` | Placeholders, see below |
 
 - **Names.** A stock unit's name is its row's (`hfoo` is `footman`). A map's object-editor unit is `custom_` and
   its rawcode (`custom_h000`): UnitMetaData.slk has no field for the UnitUI name, so a w3u cannot set one, and the
@@ -422,7 +435,10 @@ Still open:
 
 - `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
   `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
-  order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
+  order on the neutral building. `IssueNeutralImmediateOrder(ById)` buy here: `G_ShopSell` (`g_stock.c`) runs the
+  shop button's purchase for that player, with the shop's stock, a customer of theirs in its range, the cost and
+  the food. The point and target forms are placeholders, so their string forms are too. None of 56 downloaded maps calls an `IssueNeutral*` native, and
+  neither do retail's `common.ai` and `Blizzard.j`.
 
 ## Unit and Hero Names
 
@@ -459,7 +475,7 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 | `OrderId(name)` | The order's id; 0 for anything else, a unit name or a rawcode string included |
 | `OrderId2String(id)` | The order's name; null for anything else, a unit's rawcode included |
 | `IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`, `Group*Order` | The string as an order, else as a UnitUI name, through the `...ById` form; false when it is neither |
-| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches |
+| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches, or a shop sells to its owner |
 | `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
 | `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
 
@@ -477,7 +493,12 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
   command-card buttons. `G_IssueImmediateOrderById` hands such an id to `SP_TrainUnit`, `G_StartBuildingUpgrade` or
   `G_QueueResearch`, whichever of the producer's `Trains`, `Upgrade` and `Researches` lists it, and publishes the
   issued-order event with that rawcode (`GetIssuedOrderId()` is `'hfoo'`). Blizzard.j's `IssueTrainOrderByIdBJ` and
-  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only.
+  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only. On a shop
+  whose `Sellunits` or `Sellitems` lists the id, the order is a sale to the shop's owner (`G_ShopSell`, the
+  button's purchase), as Line Tower Wars' player-owned send shops sell; a Neutral Passive shop sells through
+  `IssueNeutralImmediateOrderById` instead. A test world must call `SetAllUnitTypeSlots` (`InitBlizzard` does,
+  `bj_MAX_STOCK_UNIT_SLOTS`), or a shop has no unit slots and sells nothing
+  (`script_buys_from_owned_and_neutral_shops`).
 - **No four-byte ids.** The order table used to hold only the 84 orders the engine had routed, and any other string
   became an id from its first four bytes (`"harvest"` was `'harv'`, `"footman"` `'foot'`). With retail's full table
   that fallback is gone, and an unknown string gives 0. The SC2 API's available-ability query, which relied on it

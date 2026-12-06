@@ -4,10 +4,13 @@
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
- * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them; -models counts what the
- * placements' models resolve to; -regions and -cameras (maptool_regions.inc) check war3map.w3r's regions and
- * war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks war3map.j as World Editor
- * does before it saves, and can put another script in the map. */
+ * rebuilds the minimap; -props (maptool_props.inc) checks war3map.w3i's camera bounds and texts and can set them;
+ * -models counts what the placements' models resolve to; -regions and -cameras (maptool_regions.inc) check
+ * war3map.w3r's regions and war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks
+ * war3map.j as World Editor does before it saves, and can put another script in the map; -newmap (maptool_newmap.inc)
+ * compares a map with the one New Map makes, or writes one; -objects (maptool_objects.inc) reads the object data with
+ * the metadata and edits it; -jassgen (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from
+ * war3map.w3i, and -scenario prints and edits its players and forces. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -19,8 +22,12 @@
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
+#include "games/warcraft-3/common/w3_jassgen.c"
+#include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/jass/jass_api.h"
 #include "games/warcraft-3/common/w3_models.c"
+#include "games/warcraft-3/common/w3_objects.c"
+#include "games/warcraft-3/common/w3_newmap.c"
 #include <ctype.h>
 
 #include <SDL2/SDL.h>
@@ -87,6 +94,86 @@ static void Tool_DrawString(refExport_t const *re, cstring_t string, int x, int 
     }
 }
 
+/* What each mode does: usage() prints it between the synopsis and the examples. */
+static char const maptool_help[] =
+    "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
+    "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
+    "file of the saved copy. It exits 0 only when every file came back byte for byte; -v lists every file.\n"
+    "\n"
+    "-pathing rebuilds war3map.wpm as World Editor 1.29.2 builds it from the map's terrain and doodads and the\n"
+    "tables of the -data archives (a later one over an earlier, as War3x.mpq over War3.mpq), and compares it with\n"
+    "the map's cell by cell. It exits 0 only when every cell matches; -v lists the differing flag pairs.\n"
+    "\n"
+    "-tileset compares the map's ground tiles and cliff types with its tileset's own lists in the -data archives'\n"
+    "TerrainArt\\Terrain.slk and CliffTypes.slk, war3map.w3e's tileset letter with war3map.w3i's, and counts the\n"
+    "cliff types laying a tile the map does not list and the boundary vertices. It exits 0 when the letters agree\n"
+    "and a map without a custom tileset has its own lists; -v prints the lists.\n"
+    "\n"
+    "-doodads compares every placement of war3map.doo with the defaults World Editor 1.29.2 gives a new one\n"
+    "(variation, facing, scale, grid, z, flags, life, drops) from the -data archives' tables and counts the\n"
+    "placements that break each rule; -v names the first of each. It exits 0 unless the map or a table is unread.\n"
+    "\n"
+    "-units does the same for war3mapUnits.doo (units, buildings, heroes, items, start locations: variation,\n"
+    "facing, scale, grid, z, flags, life, gold, acquire, level, drops, inventory, random, index), counts owners\n"
+    "outside the map's players and neutrals and start locations away from their war3map.w3i player's start.\n"
+    "-set N:FIELD=VALUE (owner, facing, life, mana, level, gold) changes placement N first as the editor's Unit\n"
+    "Properties dialog does, and -save writes the map.\n"
+    "\n"
+    "-shadows bakes war3map.shd as World Editor 1.29.2 bakes it from the map's terrain, cliff models and doodads\n"
+    "and the -data archives' tables and models, and counts the cells shadowed in both, only in the map and only\n"
+    "in the rebuild; -save writes the rebuilt cells to a file. It exits 0 only when every cell matches.\n"
+    "\n"
+    "-minimap rebuilds war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them from the map and the\n"
+    "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons\n"
+    "record by record; -save writes the rebuilt picture, or the map with both rebuilt when it names a .w3m or\n"
+    ".w3x. It exits 0 only when every icon matches; -v lists the others.\n"
+    "-props checks war3map.w3i's playable area and camera bounds against its camera margins as World Editor\n"
+    "1.29.2 writes them, and counts its texts that are war3map.wts references, literal, empty or unresolved.\n"
+    "-set KEY=TEXT (name, players, desc, author, loadTitle, loadSub, loadText, prolTitle, prolSub, prolText)\n"
+    "and -margins L,R,B,T change them as the editor's Map Properties dialog does, and -save writes the map. It\n"
+    "exits 0 when the bounds follow the margins and every reference resolves.\n"
+    "\n"
+    "-models resolves every placement of war3map.doo and war3mapUnits.doo to its model as the editor draws it\n"
+    "(w3_models.c) in the map and the -data archives, and counts those whose model exists (apart, a custom\n"
+    "object's through the map's object data), whose model is missing (World Editor's InvalidModel), the start\n"
+    "locations, the random units and buildings, and the ids no table lists (InvalidObject); -v names\n"
+    "each missing model and unlisted id; it counts the types (id and variation) the editor loads a model for.\n"
+    "It exits 0 unless the map or a table is unread.\n"
+    "-script checks the map's war3map.j, or the file -j names in its place, as World Editor 1.29.2 checks a\n"
+    "script before it saves, against Scripts\\common.j and Blizzard.j (the map's own, else the -data archives'),\n"
+    "and lists each error with its line and World Editor's name for it (WESTRING_SCRIPTERR_<name>). -save writes\n"
+    "the map with that script only when it has no error. It exits 0 only when the script has no error.\n"
+    "\n"
+    "-regions checks every region of war3map.w3r against what World Editor 1.29.2 gives a new one (grid, size,\n"
+    "end byte, index, a weather effect of the -data archives' Weather.slk, a sound of the map's war3map.w3s)\n"
+    "and counts the regions still named \"<word> NNN\", their numbers and colours; -cameras checks war3map.w3c's\n"
+    "cameras (near clipping, roll, z offset) and counts their names and the game's default view. -v names the\n"
+    "first record breaking each rule. Both exit 0 unless the map or its file is unread. -add adds a region of\n"
+    "-region's edges and a camera of the game's default view on -camera's point as the editor's palettes add them\n"
+    "and writes the map to -save; it exits 0 only when both keep those rules and the map is saved.\n"
+    "-jassgen regenerates the parts of war3map.j World Editor 1.29.2 writes from war3map.w3i (config, the player,\n"
+    "team and ally priority functions, the Upgrades and TechTree sections, main's environment lines) and compares\n"
+    "each with the map's; -v prints the first line that differs. It exits 0 when rewriting the script with them\n"
+    "leaves it byte for byte as it was.\n"
+    "-scenario prints war3map.w3i's players (with their names and start locations), forces and scenario flags.\n"
+    "-player adds a player (controller and race as war3map.w3i numbers them), -force sets a force's flags (adding\n"
+    "forces up to it), -team puts a player in a force, -unavailable takes a unit from every player, as the\n"
+    "Scenario dialog does; -save writes the map with war3map.j's World Editor parts rewritten from the -data\n"
+    "archives' UI\\WorldEditData.txt. It exits 0 unless the map is unread or an edit fails.\n"
+    "\n"
+    "-newmap builds the map World Editor 1.29.2's New Map makes at the map's size, tileset, tile lists and camera\n"
+    "margins and compares the terrain's centre, its map edge vertex by vertex, the playable area and the camera\n"
+    "bounds with the map's; it exits 0 when all agree. -v prints what else New Map decides as the map holds it.\n"
+    "Without a map, -save writes the map New Map makes from the -data archives' World Editor files at\n"
+    "[WorldEditMisc]'s size and tileset; a .w3x is The Frozen Throne's.\n"
+    "\n"
+    "-objects reads war3map.w3u, w3t, w3b, w3d and w3q with the -data archives' *MetaData.slk and counts per file\n"
+    "the standard objects changed, the custom ones (by World Editor's ids, of a base no table lists) and the\n"
+    "modifications of no field, stored as another type or at another level; -v names them. -new BASE makes a\n"
+    "custom object with World Editor's new id, -obj sets a field as the Object Editor does, -place places a unit\n"
+    "as the Unit palette does, in order, and -save writes the map. It exits 0 when every modification fits.\n"
+    "\n";
+
 static void usage(void) {
     fprintf(stderr,
         "Usage:\n"
@@ -108,63 +195,15 @@ static void usage(void) {
         "  maptool -add <file.w3m> [-mpq <archive.mpq>] -region L,B,R,T -camera X,Y -save <out.w3m>\n"
         "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
         "                  [-save <out.w3m>] [-v]\n"
+        "  maptool -jassgen <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -scenario <file.w3m> [-mpq <archive.mpq>] [-data <War3.mpq>]... [-player N,TYPE,RACE]...\n"
+        "                  [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save <out.w3m>]\n"
+        "  maptool -newmap <file.w3m> [-mpq <archive.mpq>] [-v]\n"
+        "  maptool -newmap -data <War3.mpq> [-data <War3Local.mpq>]... -save <out.w3m|out.w3x>\n"
+        "  maptool -objects <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-new BASE]...\n"
+        "                  [-obj ID.FIELD[:LEVEL]=VALUE]... [-place ID,X,Y,PLAYER]... [-save <out.w3m>] [-v]\n"
         "\n"
-        "-roundtrip reads every file of the map through the map-file codecs, writes each back and compares the\n"
-        "bytes, then saves the map as a new archive (in the temp folder unless -save names one) and compares every\n"
-        "file of the saved copy. It exits 0 only when every file came back byte for byte; -v lists every file.\n"
-        "\n"
-        "-pathing rebuilds war3map.wpm as World Editor 1.29.2 builds it from the map's terrain and doodads and the\n"
-        "tables of the -data archives (a later one over an earlier, as War3x.mpq over War3.mpq), and compares it with\n"
-        "the map's cell by cell. It exits 0 only when every cell matches; -v lists the differing flag pairs.\n"
-        "\n"
-        "-tileset compares the map's ground tiles and cliff types with its tileset's own lists in the -data archives'\n"
-        "TerrainArt\\Terrain.slk and CliffTypes.slk, war3map.w3e's tileset letter with war3map.w3i's, and counts the\n"
-        "cliff types laying a tile the map does not list and the boundary vertices. It exits 0 when the letters agree\n"
-        "and a map without a custom tileset has its own lists; -v prints the lists.\n"
-        "\n"
-        "-doodads compares every placement of war3map.doo with the defaults World Editor 1.29.2 gives a new one\n"
-        "(variation, facing, scale, grid, z, flags, life, drops) from the -data archives' tables and counts the\n"
-        "placements that break each rule; -v names the first of each. It exits 0 unless the map or a table is unread.\n"
-        "\n"
-        "-units does the same for war3mapUnits.doo (units, buildings, heroes, items, start locations: variation,\n"
-        "facing, scale, grid, z, flags, life, gold, acquire, level, drops, inventory, random, index), counts owners\n"
-        "outside the map's players and neutrals and start locations away from their war3map.w3i player's start.\n"
-        "-set N:FIELD=VALUE (owner, facing, life, mana, level, gold) changes placement N first as the editor's Unit\n"
-        "Properties dialog does, and -save writes the map.\n"
-        "\n"
-        "-shadows bakes war3map.shd as World Editor 1.29.2 bakes it from the map's terrain, cliff models and doodads\n"
-        "and the -data archives' tables and models, and counts the cells shadowed in both, only in the map and only\n"
-        "in the rebuild; -save writes the rebuilt cells to a file. It exits 0 only when every cell matches.\n"
-        "\n"
-        "-minimap rebuilds war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them from the map and the\n"
-        "-data archives' tables, reports how far the picture is from the map's per band, and compares the icons\n"
-        "record by record; -save writes the rebuilt picture, or the map with both rebuilt when it names a .w3m or\n"
-        ".w3x. It exits 0 only when every icon matches; -v lists the others.\n"
-        "-props checks war3map.w3i's playable area and camera bounds against its camera margins as World Editor\n"
-        "1.29.2 writes them, and counts its texts that are war3map.wts references, literal, empty or unresolved.\n"
-        "-set KEY=TEXT (name, players, desc, author, loadTitle, loadSub, loadText, prolTitle, prolSub, prolText)\n"
-        "and -margins L,R,B,T change them as the editor's Map Properties dialog does, and -save writes the map. It\n"
-        "exits 0 when the bounds follow the margins and every reference resolves.\n"
-        "\n"
-        "-models resolves every placement of war3map.doo and war3mapUnits.doo to its model as the editor draws it\n"
-        "(w3_models.c) in the map and the -data archives, and counts those whose model exists (apart, a custom\n"
-        "object's through the map's object data), whose model is missing (World Editor's InvalidModel), the start\n"
-        "locations, the random units and buildings, and the ids no table lists (InvalidObject); -v names\n"
-        "each missing model and unlisted id; it counts the types (id and variation) the editor loads a model for.\n"
-        "It exits 0 unless the map or a table is unread.\n"
-        "-script checks the map's war3map.j, or the file -j names in its place, as World Editor 1.29.2 checks a\n"
-        "script before it saves, against Scripts\\common.j and Blizzard.j (the map's own, else the -data archives'),\n"
-        "and lists each error with its line and World Editor's name for it (WESTRING_SCRIPTERR_<name>). -save writes\n"
-        "the map with that script only when it has no error. It exits 0 only when the script has no error.\n"
-        "\n"
-        "-regions checks every region of war3map.w3r against what World Editor 1.29.2 gives a new one (grid, size,\n"
-        "end byte, index, a weather effect of the -data archives' Weather.slk, a sound of the map's war3map.w3s)\n"
-        "and counts the regions still named \"<word> NNN\", their numbers and colours; -cameras checks war3map.w3c's\n"
-        "cameras (near clipping, roll, z offset) and counts their names and the game's default view. -v names the\n"
-        "first record breaking each rule. Both exit 0 unless the map or its file is unread. -add adds a region of\n"
-        "-region's edges and a camera of the game's default view on -camera's point as the editor's palettes add them\n"
-        "and writes the map to -save; it exits 0 only when both keep those rules and the map is saved.\n"
-        "\n"
+        "%s"
         "Examples:\n"
         "  maptool -mpq War3.mpq -map Maps\\\\Campaign\\\\Human02.w3m\n"
         "  maptool -roundtrip \"Maps/(4)LostTemple.w3m\"\n"
@@ -179,7 +218,9 @@ static void usage(void) {
         "  maptool -regions Maps\\\\Campaign\\\\Human03.w3m -mpq War3Local.mpq -data War3.mpq -v\n"
         "  maptool -cameras Maps\\\\Campaign\\\\Human03.w3m -mpq War3Local.mpq\n"
         "  maptool -add Maps/Launch-direct.w3m -region -64,-64,64,64 -camera 0,0 -save Maps/Launch-regions.w3m\n"
-        "  maptool -script \"Maps/(4)LostTemple.w3m\" -data War3.mpq -j edited.j -save LostTemple-edited.w3m\n");
+        "  maptool -script \"Maps/(4)LostTemple.w3m\" -data War3.mpq -j edited.j -save LostTemple-edited.w3m\n"
+        "  maptool -newmap \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -v\n"
+        "  maptool -newmap -data War3.mpq -data War3x.mpq -data War3xLocal.mpq -save New.w3x\n", maptool_help);
 }
 
 /* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
@@ -305,8 +346,8 @@ static int MapTool_DataRead(cstring_t name, void **buf) {
 static void MapTool_DataRelease(void *buf) { free(buf); }
 
 #include "tools/maptool_minimap.inc"
-
 #include "tools/maptool_script.inc"
+#include "tools/maptool_jassgen.inc"
 
 /* -pathing: rebuild war3map.wpm from the map's terrain and doodads and the -data archives' tables (w3_pathing.c) and
  * compare it with the map's, cell by cell; -v lists each pair of flags, rebuilt and the map's, with its count and the
@@ -394,7 +435,7 @@ static bool MapTool_OwnList(mapToolList_t const *l, bool verbose) {
     return same && k == l->num;
 }
 
-/* -tileset: the map's tileset as Modify Tileset sees it (docs/editor.md#modify-tileset). war3map.w3e's tileset letter
+/* -tileset: the map's tileset as Modify Tileset sees it (docs/editor/tileset.md). war3map.w3e's tileset letter
  * against war3map.w3i's, its custom flag, its ground tiles and cliff types against the tileset's own lists, the cliff
  * types whose ground tile the map does not list, and the boundary vertices, all and those in the playable area
  * (war3map.w3i's margins). Exit status 0 when the letters agree and a map without a custom tileset has its own
@@ -685,6 +726,7 @@ static int MapTool_Shadows(cstring_t mpq, cstring_t map, cstring_t save) {
 }
 
 #include "tools/maptool_models.inc"
+#include "tools/maptool_objects.inc"
 
 static void errorf(cstring_t fmt, ...) {
     va_list ap;
@@ -746,57 +788,7 @@ static void BuildMapCamera(refExport_t const *re, viewDef_t *viewdef) {
     Matrix4_sunLight(&(vec3_t){ -40, 0, 60 }, &target, radius, &viewdef->lightMatrix);
 }
 
-/* -set FIELD=TEXT on war3map.w3i's text field of w3_prop_texts' name, as the Map Properties dialog sets it. */
-static bool MapTool_Set(w3iFile_t *w3i, wtsFile_t *wts, cstring_t set) {
-    cstring_t const eq = strchr(set, '=');
-    FOR_LOOP(t, W3P_COUNT) {
-        cstring_t const key = w3_prop_texts[t].key;
-        if (eq && (size_t)(eq - set) == strlen(key) && !strncmp(set, key, strlen(key)))
-            return W3_SetText(W3_PropText(w3i, t), wts, eq + 1);
-    }
-    printf("props: -set %s names no text field\n", set);
-    return false;
-}
-
-/* -props: the playable area and camera bounds against the margins (w3_props.c), and how the texts are kept; after any
- * -set and -margins, which -save writes. Exit status 0 only when the bounds fit and every reference resolves. */
-static int MapTool_Props(mapToolProps_t const *p) {
-    uint32_t size, refs = 0, literal = 0, empty = 0, lost = 0;
-    char err[160] = "";
-    w3MapDoc_t doc;
-    uint8_t *data = MapTool_ReadMap(p->mpq, p->map, &size);
-    if (!data || !W3Map_Open(&doc, data, size, err, sizeof(err))) {
-        printf("props %s: %s\n", p->map, data ? err : "cannot read the map");
-        if (data) W3Map_Free(&doc);
-        free(data);
-        return 1;
-    }
-    W3Map_Decode(&doc);
-    w3MapFile_t const *fi = W3Map_Find(&doc, "war3map.w3i"), *fe = W3Map_Find(&doc, "war3map.w3e");
-    w3MapFile_t const *fs = W3Map_Find(&doc, "war3map.wts");
-    w3iFile_t *w3i = fi ? fi->data : NULL;
-    w3eFile_t const *w3e = fe ? fe->data : NULL;
-    wtsFile_t *wts = fs ? fs->data : NULL;
-    bool ok = w3i && w3e;
-    if (!ok) printf("props %s: no war3map.w3i or war3map.w3e the codecs read\n", p->map);
-    FOR_LOOP(i, ok ? p->num_sets : 0) ok &= MapTool_Set(w3i, wts, p->sets[i]);
-    if (ok && p->margined) memcpy(w3i->margins, p->margins, sizeof(w3i->margins)), W3_CameraBounds(w3i, w3e);
-    FOR_LOOP(t, ok ? W3P_COUNT : 0) {
-        cstring_t const v = *W3_PropText(w3i, t);
-        bool const ref = v && !strncmp(v, "TRIGSTR_", 8);
-        refs += ref && W3_TrigStr(wts, v) >= 0, lost += ref && W3_TrigStr(wts, v) < 0;
-        empty += !v || !*v, literal += v && *v && !ref;
-    }
-    bool const fits = ok && W3_CameraFits(w3i, w3e);
-    int32_t const *m = ok ? w3i->margins : NULL;
-    cstring_t const form = "props %s: w3i %u, playable %ux%u, margins %d %d %d %d, camera bounds %s; texts: %u "
-                           "references, %u literal, %u empty, %u unresolved; flags 0x%X\n";
-    if (ok)
-        printf(form, p->map, w3i->format, w3i->width, w3i->height, m[0], m[1], m[2], m[3], fits ? "fit" : "DIFFER", refs, literal, empty, lost, w3i->flags);
-    if (ok && p->save && !W3Map_Save(&doc, p->save, err, sizeof(err))) printf("props: save failed: %s\n", err), ok = 0;
-    W3Map_Free(&doc), free(data);
-    return !ok || !fits || lost;
-}
+#include "tools/maptool_props.inc"
 
 /* The viewer: the map in a window with the orbit camera until Escape or the window closes. */
 static int MapTool_View(char const *mpq, char const *mapPath) {
@@ -879,24 +871,28 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
     return 0;
 }
 
+#include "tools/maptool_newmap.inc"
+
 int main(int argc, char **argv) {
-    char const *mpq = NULL;
-    char const *mapPath = NULL;
-    char const *save = NULL, *data[8];
+    char const *mpq = NULL, *mapPath = NULL, *save = NULL, *script = NULL, *data[8];
     uint32_t num_data = 0;
-    char const *script = NULL;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
     bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
-    bool verbose = false, add = false, rected = false, aimed = false;
+    bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
+    bool newmap = false, objects = false;
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
+    mapToolScen_t sc = { 0 };
+    mapToolObjects_t o = { 0 };
+    int taken;
 
     /* The switches that only choose what maptool does or how much it says, one row each. */
     struct { char const *name; bool *on; } const modes[] = {
         { "-roundtrip", &roundtrip }, { "-pathing", &pathing }, { "-tileset", &tileset }, { "-doodads", &doodads },
         { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
         { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
-        { "-add", &add }, { "-v", &verbose },
+        { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-newmap", &newmap },
+        { "-objects", &objects }, { "-v", &verbose },
     };
 
     for (int i = 1; i < argc; i++) {
@@ -908,10 +904,16 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-j")) {
             if (++i >= argc) return usage(), 1;
             script = argv[i];
+        } else if ((!strcmp(argv[i], "-new") || !strcmp(argv[i], "-obj") || !strcmp(argv[i], "-place")) &&
+                   i + 1 < argc && o.num_edits < MAPTOOL_MAX_EDITS) {
+            o.edits[o.num_edits].op = argv[i][2] == 'e' ? 'n' : argv[i][2] == 'b' ? 'o' : 'p';
+            o.edits[o.num_edits++].arg = argv[++i];
         } else if (!strcmp(argv[i], "-region") && i + 1 < argc) {
             rected = sscanf(argv[++i], "%f,%f,%f,%f", &rect[0], &rect[1], &rect[2], &rect[3]) == 4;
         } else if (!strcmp(argv[i], "-camera") && i + 1 < argc) {
             aimed = sscanf(argv[++i], "%f,%f", &at[0], &at[1]) == 2;
+        } else if ((taken = MapTool_ScenarioArg(&sc, argc, argv, &i))) {
+            if (taken < 0) return usage(), 1;
         } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
             p.sets[p.num_sets++] = argv[++i];
         } else if (!strcmp(argv[i], "-margins") && i + 1 < argc) {
@@ -942,10 +944,13 @@ int main(int argc, char **argv) {
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
+    if (newmap && mapPath) return MapTool_NewMapCompare(mpq, mapPath, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
     if (cameras && mapPath) return MapTool_Cameras(mpq, mapPath, verbose);
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
-    if ((pathing || tileset || doodads || units || shadows || minimap || models || regions || check) && mapPath && num_data) {
+    bool const making = newmap && !mapPath && save;
+    if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
+           scenario || objects) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -953,20 +958,24 @@ int main(int argc, char **argv) {
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
+        o.mpq = mpq, o.map = mapPath, o.save = save, o.verbose = verbose;
         jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
-        int const status = check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
+        int const status = making ? MapTool_NewMapSave(save) : objects ? MapTool_Objects(&o) :
+                           check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
                            units ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Units(&p, verbose)) :
                            regions ? MapTool_Regions(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
+                           jassgen ? MapTool_JassGen(mpq, mapPath, verbose) :
+                           scenario ? (sc.mpq = mpq, sc.map = mapPath, sc.save = save, MapTool_Scenario(&sc)) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || regions || cameras || add || check) {
+        models || regions || cameras || add || check || jassgen || scenario || newmap || objects) {
         usage();
         return 1;
     }

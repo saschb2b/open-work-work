@@ -550,15 +550,35 @@ static void test_drawarrays_inst(GLenum mode, GLint first, GLsizei count, GLsize
 static struct { uint32_t calls, full_count, range_count, range_first[128], range_vertices[128]; } ground_draw_test;
 /* The production MDX loader uploads and frees geometry; intercept only GL
  * calls so these headless tests also run on macOS without a current context. */
+/* What R_SpliceVertexArrayObject asked of GL: the new buffer's size, each GPU copy and the new range's upload. */
+static struct {
+    GLsizeiptr size; void const *data;
+    uint32_t copies; GLintptr read[2], write[2]; GLsizeiptr copied[2];
+    uint32_t uploads; GLintptr offset; GLsizeiptr uploaded;
+} splice_gl;
 static void test_bufdata(GLenum target, GLsizeiptr size, void const *data, GLenum usage) {
     (void)target; (void)size; (void)data; (void)usage;
+    splice_gl.size = size, splice_gl.data = data;
     if (uv_upload.active && target == GL_ARRAY_BUFFER && size == sizeof(uv_upload.data)) {
         memcpy(uv_upload.data, data, size); uv_upload.uploads++;
     }
 }
+static void test_copybuf(GLenum from, GLenum to, GLintptr read, GLintptr write, GLsizeiptr size) {
+    T_EQ(from, GL_COPY_READ_BUFFER); T_EQ(to, GL_ARRAY_BUFFER);
+    if (splice_gl.copies < 2) {
+        splice_gl.read[splice_gl.copies] = read, splice_gl.write[splice_gl.copies] = write;
+        splice_gl.copied[splice_gl.copies] = size;
+    }
+    splice_gl.copies++;
+}
+static void test_bufsubdata(GLenum target, GLintptr offset, GLsizeiptr size, void const *data) {
+    (void)target; (void)data; splice_gl.uploads++, splice_gl.offset = offset, splice_gl.uploaded = size;
+}
 static void test_delete_ids(GLsizei count, GLuint const *ids) { (void)count; (void)ids; }
 #define glGenBuffers test_genva
 #define glBufferData test_bufdata
+#define glCopyBufferSubData test_copybuf
+#define glBufferSubData test_bufsubdata
 #define glDeleteBuffers test_delete_ids
 #define glDeleteVertexArrays test_delete_ids
 #define glGenVertexArrays test_genva
@@ -574,6 +594,8 @@ static void test_delete_ids(GLsizei count, GLuint const *ids) { (void)count; (vo
 #undef cstring_t
 #undef glGenBuffers
 #undef glBufferData
+#undef glCopyBufferSubData
+#undef glBufferSubData
 #undef glDeleteBuffers
 #undef glDeleteVertexArrays
 #undef glGenVertexArrays
@@ -3936,35 +3958,6 @@ TEST(renderer_texture, authored_extensions_resolve_without_losing_real_files) {
     ri.FS_ReadFile = read_file;
 }
 
-TEST(renderer_terrain, cliff_ramps_require_adjacent_corners_one_level_apart) {
-    static const uint8_t edge[][2] = { {0,1}, {1,3}, {3,2}, {2,0} };
-    war3mapVertex_t tile[4] = {0};
-    T_ASSERT(!R_IsCliffRamp(tile));
-    FOR_LOOP(i, 4) {
-        memset(tile, 0, sizeof(tile));
-        tile[edge[i][0]].ramp = tile[edge[i][1]].ramp = 1;
-        tile[edge[i][0]].level = tile[edge[i][1]].level = 1;
-        T_ASSERT(!R_IsCliffRamp(tile)); /* Human01 HABH had two high corners, not a ramp slope. */
-        tile[edge[i][0]].level = 0;
-        T_ASSERT(R_IsCliffRamp(tile));
-        tile[edge[i][1]].level = 2;
-        T_ASSERT(!R_IsCliffRamp(tile)); /* Native transitions contain LH/HX, never LX. */
-        tile[edge[i][0]].level = 1;
-        T_ASSERT(R_IsCliffRamp(tile));
-        tile[edge[i][0]].level = 2; tile[edge[i][1]].level = 1;
-        T_ASSERT(R_IsCliffRamp(tile));
-    }
-    memset(tile, 0, sizeof(tile));
-    tile[0].ramp = 1; tile[0].level = 1;
-    T_ASSERT(!R_IsCliffRamp(tile));
-    tile[3].ramp = 1;
-    T_ASSERT(!R_IsCliffRamp(tile)); /* Diagonals are not transition edges. */
-    tile[1].ramp = 1;
-    T_ASSERT(!R_IsCliffRamp(tile));
-    tile[2].ramp = 1;
-    T_ASSERT(!R_IsCliffRamp(tile));
-}
-
 TEST(renderer_terrain, cliff_texture_skips_non_cliff_corners) {
     static const struct { uint8_t cliff[4]; uint32_t want; } cases[] = {
         { .cliff = {1,15,15,15}, .want = 1 }, /* Human02Interlude (10,29), AACA. */
@@ -4116,21 +4109,42 @@ static void test_splat_draw_arrays(GLenum mode, GLint first, GLsizei count) {
 #undef R_ApplyShader
 #define R_ApplyShader test_splat_apply_shader
 void R_TestProductionRenderRectSplatUV(rectSplatParams_t const *params);
-static struct { uint32_t calls, first, count; float z; } ground_update;
+static struct { uint32_t calls, first, count, splices; float z; } ground_update;
+/* A ground batch's GPU buffer as these tests keep it: the vertices that making, updating and splicing it left there,
+ * so a test can hold the buffer against the layer baked again from the map. */
+typedef struct { buffer_t buffer; uint32_t count; vertex_t vertices[]; } testGroundBuffer_t;
 static buffer_t *test_ground_buffer(vertex_t const *vertices, uint32_t count) {
-    (void)vertices; (void)count;
-    return test_alloc(sizeof(buffer_t));
+    testGroundBuffer_t *gpu = test_alloc((long)(sizeof(*gpu) + count * sizeof(vertex_t)));
+    gpu->count = count;
+    if (vertices) memcpy(gpu->vertices, vertices, count * sizeof(vertex_t));
+    return &gpu->buffer;
 }
 static void test_ground_update(buffer_t const *buffer, uint32_t first, vertex_t const *vertices, uint32_t count) {
-    (void)buffer;
+    testGroundBuffer_t *gpu = (testGroundBuffer_t *)buffer;
+    T_ASSERT(first + count <= gpu->count);
+    if (first + count <= gpu->count) memcpy(gpu->vertices + first, vertices, count * sizeof(vertex_t));
     ground_update.calls++; ground_update.first = first; ground_update.count = count;
     ground_update.z = vertices[0].position.z;
+}
+static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *splice) {
+    testGroundBuffer_t const *old = (testGroundBuffer_t const *)buffer;
+    uint32_t const tail = splice->total - splice->first - splice->removed;
+    testGroundBuffer_t *gpu = (testGroundBuffer_t *)test_ground_buffer(NULL, splice->first + splice->count + tail);
+    T_EQ(old->count, splice->total);
+    memcpy(gpu->vertices, old->vertices, splice->first * sizeof(vertex_t));
+    memcpy(gpu->vertices + splice->first, splice->vertices, splice->count * sizeof(vertex_t));
+    memcpy(gpu->vertices + splice->first + splice->count, old->vertices + splice->first + splice->removed,
+           tail * sizeof(vertex_t));
+    R_ReleaseVertexArrayObject(buffer);
+    ground_update.splices++;
+    return &gpu->buffer;
 }
 #define R_RenderRectSplatUV R_TestProductionRenderRectSplatUV
 #define R_RenderFlatRectSplat R_TestProductionRenderFlatRectSplat
 #define R_RenderSplat R_TestProductionRenderSplat
 #define R_UpdateVertexArrayObject test_ground_update
 #define R_MakeVertexArrayObject test_ground_buffer
+#define R_SpliceVertexArrayObject test_ground_splice
 #include "games/warcraft-3/renderer/w3m/r_war3map_utils.c"
 #define WC3_TERRAIN_NORMAL_TESTS
 #define WC3_SPLAT_GEOMETRY_CACHE_TESTS
@@ -4140,6 +4154,7 @@ static void test_ground_update(buffer_t const *buffer, uint32_t first, vertex_t 
 #undef WC3_TERRAIN_NORMAL_TESTS
 #undef R_UpdateVertexArrayObject
 #undef R_MakeVertexArrayObject
+#undef R_SpliceVertexArrayObject
 #undef R_DrawBufferRange
 #undef glEnable
 #undef glDisable
@@ -4308,6 +4323,92 @@ TEST(renderer_terrain, ground_batch_rebakes_one_segment_slice_in_place) {
 
     R_ReleaseVertexArrayObject((buffer_t *)layer->buffer);
     test_free(layer);
+    R_ResetGroundTextures();
+}
+
+/* One layer's ground batch as its buffer holds it against the layer baked again from the map as it is now: every slice
+ * where the batch says, of the count and with the vertices a fresh bake gives, and nothing after the last. */
+static bool test_ground_batch_is_fresh(war3map_t const *map, uint32_t layer) {
+    groundBatch_t const *batch = &g_groundBatches[layer];
+    testGroundBuffer_t const *gpu = (testGroundBuffer_t const *)batch->layer->buffer;
+    uint32_t const last = batch->columns * batch->rows;
+    bool fresh = gpu->count == batch->layer->num_vertices && batch->first[last] == gpu->count;
+    FOR_LOOP(gy, batch->rows) FOR_LOOP(gx, batch->columns) {
+        uint32_t const index = gx + gy * batch->columns, count = R_BakeGroundSegment(map, gx, gy, layer);
+        fresh = fresh && count == batch->first[index + 1] - batch->first[index] && batch->first[index + 1] <= gpu->count &&
+            !memcmp(gpu->vertices + batch->first[index], ground_vertex_buffer, count * sizeof(vertex_t));
+    }
+    ground_current_vertex = NULL;
+    return fresh;
+}
+
+/* Painting a ground changes how many tiles each layer has in a segment: a tile joins every layer up to its highest
+ * corner's ground. The changed slice is baked again at its new size and the layer's buffer made again around it, so
+ * the later slices move, a layer gains its first tiles there or loses its last, and every batch holds what baking the
+ * map again gives. Such a slice used to be refused and logged on every edit, and the painted ground never showed. */
+TEST(renderer_terrain, ground_batch_resizes_a_slice_whose_tile_count_changed) {
+    enum { W = GROUND_SEGMENT_SIZE * 2 + 1, H = GROUND_SEGMENT_SIZE * 2 + 1, TILE = 6 };
+    static war3mapVertex_t verts[W * H];
+    war3map_t map = { .width = W, .height = H, .vertices = verts };
+    texture_t texture = { .width = 256, .height = 256 };
+    maplayer_t *layers[3];
+
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    memset(verts, 0, sizeof(verts));
+    FOR_LOOP(i, W * H) verts[i].accurate_height = 8192;
+    verts[12 + 12 * W].ground = 2; /* four tiles of the last segment in layers 1 and 2 */
+    R_ResetGroundTextures();
+    FOR_LOOP(l, 3) g_groundTextures[l] = &texture, layers[l] = R_BuildGroundLayerGlobal(&map, l);
+    FOR_LOOP(l, 3) T_NOT_NULL(layers[l]);
+    if (!layers[0] || !layers[1] || !layers[2]) return;
+    T_EQ(layers[1]->num_vertices, 4 * TILE);
+    T_EQ(g_groundBatches[1].first[3], 0);
+    memset(&ground_update, 0, sizeof(ground_update));
+
+    /* ground 2 on the corner (3, 3) of the first segment: its four tiles join layers 1 and 2 there, and the last
+     * segment's slice moves behind them; layer 0 keeps every tile and is overwritten in place */
+    verts[3 + 3 * W].ground = 2;
+    R_UpdateGroundSegment(&map, 0, 0);
+    T_EQ(ground_update.splices, 2);
+    FOR_LOOP(l, 2) {
+        T_EQ(layers[l + 1]->num_vertices, 8 * TILE);
+        T_EQ(g_groundBatches[l + 1].first[1], 4 * TILE);
+        T_EQ(g_groundBatches[l + 1].first[3], 4 * TILE);
+    }
+    T_EQ(layers[0]->num_vertices, (W - 1) * (H - 1) * TILE);
+    FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* ground 1 on (4, 3) beside it: two more tiles in layer 1's first slice only */
+    verts[4 + 3 * W].ground = 1;
+    R_UpdateGroundSegment(&map, 0, 0);
+    T_EQ(ground_update.splices, 3);
+    T_EQ(layers[1]->num_vertices, 10 * TILE);
+    T_EQ(g_groundBatches[1].first[3], 6 * TILE);
+    T_EQ(layers[2]->num_vertices, 8 * TILE);
+    FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* both ground 2 corners painted with ground 1: layer 2 loses all its tiles, layer 1 keeps its count in place */
+    verts[3 + 3 * W].ground = verts[12 + 12 * W].ground = 1;
+    R_UpdateGroundSegment(&map, 0, 0);
+    T_EQ(ground_update.splices, 5);
+    T_EQ(layers[2]->num_vertices, 0);
+    T_EQ(layers[1]->num_vertices, 10 * TILE);
+    FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* a ground of the map's tile list that no corner uses yet still gets its (empty) batch, so the first stroke that
+     * paints it shows: before, the batch was never made and that ground could not appear without a reload */
+    FOR_LOOP(l, 3) R_ReleaseVertexArrayObject((buffer_t *)layers[l]->buffer), test_free(layers[l]);
+    R_ResetGroundTextures();
+    FOR_LOOP(l, 3) g_groundTextures[l] = &texture, layers[l] = R_BuildGroundLayerGlobal(&map, l);
+    T_NOT_NULL(layers[2]);
+    if (layers[2]) {
+        T_EQ(layers[2]->num_vertices, 0);
+        verts[12 + 4 * W].ground = 2;
+        R_UpdateGroundSegment(&map, 0, 0);
+        T_EQ(layers[2]->num_vertices, 4 * TILE);
+        T_ASSERT(test_ground_batch_is_fresh(&map, 2));
+    }
+    FOR_LOOP(l, 3) if (layers[l]) R_ReleaseVertexArrayObject((buffer_t *)layers[l]->buffer), test_free(layers[l]);
     R_ResetGroundTextures();
 }
 
@@ -4483,24 +4584,26 @@ TEST(renderer_terrain, deformation_rebuild_rebakes_blight_layer) {
 }
 
 /* war3map.w3e as the map editor hands it over: a version 11 file of w by h vertices, every vertex at raw height 0x2000
- * on layer 2, with the tileset and ground tiles given. */
+ * on layer 2 with ground 0 and cliff 0, with the tileset, ground tiles and cliff tile (0 for none) given. */
 typedef struct {
     uint32_t w, h;
     uint8_t tileset;
-    uint32_t grounds[2], num;
+    uint32_t grounds[2], num, cliff;
 } testW3e_t;
 
 static uint8_t *test_w3e_bytes(testW3e_t const *f, uint32_t *size) {
-    uint32_t const head = 4 + 4 + 1 + 4 + 4 + 4 * f->num + 4 + 8 + 8;
+    uint32_t const cliffs = f->cliff ? 1 : 0, head = 4 + 4 + 1 + 4 + 4 + 4 * f->num + 4 + 4 * cliffs + 8 + 8;
     uint8_t *data = test_alloc((long)(head + f->w * f->h * W3E_VERTEX_FILE_SIZE_V11)), *p = data;
-    uint32_t const words[] = { 11, 0, f->num, 0, f->w, f->h };
+    uint32_t const words[] = { 11, 0, f->num, cliffs, f->w, f->h };
     float const center[2] = { 0, 0 };
     memcpy(p, "W3E!", 4), p += 4;
     memcpy(p, &words[0], 4), p += 4;
     *p++ = f->tileset;
     memcpy(p, &words[1], 8), p += 8;
     memcpy(p, f->grounds, 4 * f->num), p += 4 * f->num;
-    memcpy(p, &words[3], 12), p += 12;
+    memcpy(p, &words[3], 4), p += 4;
+    memcpy(p, &f->cliff, 4 * cliffs), p += 4 * cliffs;
+    memcpy(p, &words[4], 8), p += 8;
     memcpy(p, center, 8), p += 8;
     FOR_LOOP(i, f->w * f->h) memcpy(p + i * W3E_VERTEX_FILE_SIZE_V11, (uint8_t[]){ 0x00, 0x20, 0, 0, 0, 0, 0x02 }, 7);
     *size = head + f->w * f->h * W3E_VERTEX_FILE_SIZE_V11;
@@ -4573,7 +4676,7 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     tr.world = saved_world;
 }
 
-/* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor.md#shadows): one cell per pathing
+/* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor/shadows.md): one cell per pathing
  * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture
  * the first made again; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
 TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
@@ -5823,6 +5926,152 @@ TEST(renderer_terrain, cliff_baker_rejects_out_of_range_triangle_indices) {
     R_ResetCliffCache(); R_FinishCliffs();
 }
 
+/* The model files of Doodads\Terrain\Cliffs and CliffTrans in War3.mpq 1.29.2 (variation 0), and the 16 transitions
+ * 1.29.2 names (Warcraft III.exe's table at 0xeb66d8, the ramp's middle corner as L): never the X and C ones. */
+static char const *const retail_cliffs[] = {
+    "AAAB", "AAAC", "AABA", "AABB", "AABC", "AACA", "AACB", "AACC", "ABAA", "ABAB", "ABAC", "ABBA", "ABBB", "ABBC",
+    "ABCA", "ABCB", "ABCC", "ACAA", "ACAB", "ACAC", "ACBA", "ACBB", "ACBC", "ACCA", "ACCB", "ACCC", "BAAA", "BAAB",
+    "BAAC", "BABA", "BABB", "BABC", "BACA", "BACB", "BACC", "BBAA", "BBAB", "BBAC", "BBBA", "BBCA", "BCAA", "BCAB",
+    "BCAC", "BCBA", "BCCA", "CAAA", "CAAB", "CAAC", "CABA", "CABB", "CABC", "CACA", "CACB", "CACC", "CBAA", "CBAB",
+    "CBAC", "CBBA", "CBCA", "CCAA", "CCAB", "CCAC", "CCBA", "CCCA",
+}, *const retail_ramps[] = {
+    "HLAA", "LHAA", "AALH", "AAHL", "AHLA", "ALHA", "HAAL", "LAAH", "HLAB", "LHBA", "BALH", "ABHL", "BHLA", "ALHB",
+    "HBAL", "LABH",
+};
+#define RETAIL_COUNT(names) (sizeof(names) / sizeof(names[0])) // entries; a retail model list's length
+
+/* Index of a cached cliff model in its directory's retail list, or -1 for a model retail does not name. */
+static int cliff_retail_index(char const *name, char const *dir, char const *const *names, uint32_t count) {
+    char want[MAX_PATHLEN];
+    FOR_LOOP(i, count) {
+        snprintf(want, sizeof(want), "Doodads\\Terrain\\%s\\%s%s0.mdx", dir, dir, names[i]);
+        if (!strcmp(name, want)) return (int)i;
+    }
+    return -1;
+}
+
+/* A straight ramp up a one-layer cliff on a 9 by 9 vertex map as World Editor makes one (ed_terrain.c Ed_Ramp):
+ * columns 3 to 5 of rows 2 (the foot), 3 (its middle, on the foot's layer) and 4 (the top) flagged ramp, layer 5 below
+ * and 6 from row 4 north, across the map (wide: the ramp's top sides are B) or only over the ramp (A), turned rot
+ * quarter turns. */
+static void test_straight_ramp(war3mapVertex_t verts[81], bool wide, uint32_t rot) {
+    FOR_LOOP(y, 9) FOR_LOOP(x, 9) {
+        uint32_t tx = x, ty = y;
+        FOR_LOOP(k, rot) { uint32_t const t = tx; tx = 8 - ty, ty = t; }
+        bool const on = x >= 3 && x <= 5;
+        verts[tx + ty * 9] = (war3mapVertex_t){ .level = 5 + (y >= 4 && (wide || on)), .ramp = on && y >= 2 && y <= 4,
+                                                .cliff = 1, .accurate_height = 8192 };
+    }
+}
+
+/* Each 1.29.2 transition (W3E_ClassifyCell), from the sides of straight ramps turned every way with a plateau beside
+ * them or not. Its two-cell model, turned -90 degrees and stood at the table's offset, covers its own cell and the
+ * low cell beside it, which has no ground; every other cell is ground or an ordinary cliff, so none is left empty. */
+TEST(renderer_terrain, straight_ramps_reach_every_1_29_2_transition) {
+    war3mapVertex_t verts[81];
+    war3map_t map = { .width = 9, .height = 9, .vertices = verts };
+    bool seen[RETAIL_COUNT(retail_ramps)] = { false };
+    FOR_LOOP(n, 8) {
+        bool covered[8][8] = { { false } };
+        test_straight_ramp(verts, n & 1, n >> 1);
+        FOR_LOOP(y, 8) FOR_LOOP(x, 8) {
+            w3eCell_t const cell = R_ClassifyCell(&map, (int)x, (int)y);
+            if (cell.kind != W3E_CELL_RAMP) continue;
+            int k = -1;
+            FOR_LOOP(i, RETAIL_COUNT(retail_ramps)) if (!strcmp(cell.cfg, retail_ramps[i])) k = (int)i;
+            T_ASSERT(k >= 0);
+            if (k >= 0) seen[k] = true;
+            /* Its H and L lie on the edge the ramp runs along: north (NW, NE) or south (SE, SW) for east-west. */
+            bool const eastwest = (strchr("HL", cell.cfg[0]) && strchr("HL", cell.cfg[1])) ||
+                                  (strchr("HL", cell.cfg[2]) && strchr("HL", cell.cfg[3]));
+            box3_t box = { .min = {-TILE_SIZE,0,0}, .max = {0,TILE_SIZE,TILE_SIZE} };
+            if (eastwest) box.max.y *= 2;
+            else box.min.x *= 2;
+            vec3_t const a = Matrix4_multiply_vector3(&r_cliff_axes, &box.min);
+            vec3_t const b = Matrix4_multiply_vector3(&r_cliff_axes, &box.max);
+            int const x0 = (int)x + cell.ox + (int)lroundf(MIN(a.x, b.x) / TILE_SIZE);
+            int const x1 = (int)x + cell.ox + (int)lroundf(MAX(a.x, b.x) / TILE_SIZE);
+            int const y0 = (int)y + cell.oy + (int)lroundf(MIN(a.y, b.y) / TILE_SIZE);
+            int const y1 = (int)y + cell.oy + (int)lroundf(MAX(a.y, b.y) / TILE_SIZE);
+            T_EQ((x1 - x0) * (y1 - y0), 2);
+            T_ASSERT(x0 <= (int)x && (int)x < x1 && y0 <= (int)y && (int)y < y1);
+            for (int cy = y0; cy < y1; cy++) for (int cx = x0; cx < x1; cx++) {
+                if (cx == (int)x && cy == (int)y) continue;
+                T_EQ(R_ClassifyCell(&map, cx, cy).kind, W3E_CELL_RAMP_LOW);
+                T_ASSERT(!R_TileHasGround(&map, cx, cy));
+                if (cx >= 0 && cy >= 0 && cx < 8 && cy < 8) covered[cy][cx] = true;
+            }
+        }
+        FOR_LOOP(y, 8) FOR_LOOP(x, 8)
+            if (R_ClassifyCell(&map, (int)x, (int)y).kind == W3E_CELL_RAMP_LOW) T_ASSERT(covered[y][x]);
+    }
+    FOR_LOOP(i, RETAIL_COUNT(retail_ramps)) T_ASSERT(seen[i]);
+}
+
+/* The bake of every cell of those ramps loads only models 1.29.2 names, and every cell has ground, a model, or the
+ * second half of its neighbour's transition. */
+TEST(renderer_terrain, every_ramp_cell_names_a_retail_cliff_or_transition_model) {
+    war3mapVertex_t verts[81];
+    war3map_t map = { .width = 9, .height = 9, .vertices = verts };
+    vec3_t pos[] = {{-128,0,128}, {-128,256,0}, {0,256,0}};
+    vec3_t norm[] = {{1,0,0}, {1,0,0}, {1,0,0}};
+    vec2_t uv[] = {{0.1f,0.2f}, {0.3f,0.4f}, {0.5f,0.6f}};
+    short tris[] = {0,1,2};
+    mdxGeoset_t geo = { .num_vertices = 3, .num_triangles = 3, .vertices = pos, .normals = norm, .texcoord = uv,
+        .triangles = tris };
+    mdxModel_t mdx = { .geosets = &geo, .bounds.box = { .min = {-128,0,0}, .max = {0,256,128} } };
+    cliffData_t data = { .cliff = 1, .rampModelDir = "CliffTrans", .cliffModelDir = "Cliffs" };
+    uint32_t ramps = 0;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    reset_registry(); R_SetMapAssetScope(NULL); R_ResetCliffCache();
+    tr.world = &map; cliff_model = &mdx;
+    FOR_LOOP(n, 8) {
+        test_straight_ramp(verts, n & 1, n >> 1);
+        FOR_LOOP(y, 8) FOR_LOOP(x, 8) {
+            w3eCell_t const cell = R_ClassifyCell(&map, (int)x, (int)y);
+            cliff_bake.num_vertices = 0;
+            R_MakeCliff(&map, x, y, &data);
+            T_ASSERT(cliff_bake.num_vertices > 0 || R_TileHasGround(&map, (int)x, (int)y) ||
+                     cell.kind == W3E_CELL_RAMP_LOW);
+            ramps += cell.kind == W3E_CELL_RAMP;
+        }
+    }
+    T_EQ(ramps, 16);
+    for (struct tCliff *it = g_cliffs; it; it = it->next) {
+        int const cliff = cliff_retail_index(it->name, "Cliffs", retail_cliffs, RETAIL_COUNT(retail_cliffs));
+        int const ramp = cliff_retail_index(it->name, "CliffTrans", retail_ramps, RETAIL_COUNT(retail_ramps));
+        if (cliff < 0 && ramp < 0) fprintf(stderr, "not a model 1.29.2 names: %s\n", it->name);
+        T_ASSERT(cliff >= 0 || ramp >= 0);
+    }
+    cliff_model = NULL; tr.world = NULL;
+    R_ResetCliffCache(); R_FinishCliffs();
+}
+
+/* BattleShips Allstars 2.90F (epicwar 944): war3map.w3e's vertices 39..44 by 14..19, layers and ramp flags. Cell
+ * (41, 16), at (-1408, -6144) beside a player's ship, is the west side of a ramp from layer 3 down to 2 against a
+ * plateau on layer 4. Its ramp corner (42, 17) has layers 2 to 4 around it, more than a ramp spans, so 1.29.2 names no
+ * transition and draws the ordinary cliff AABC, with the ground of cell (41, 17) below. The old rule named a
+ * CliffTransALHC0.mdx the game data lacks and left both cells to it: a two-cell black hole. */
+TEST(renderer_terrain, battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff) {
+    static char const *const rows[6] = { "4r4r4.3.3.3.", "4.4.4.3.3.3.", "4.4.4.3r3r3r", "3.2.2.2r2r2r",
+                                         "3.3.2.2r2r2r", "3.3.2.2.2.2." }; /* rows 14 up, columns 39 east */
+    war3mapVertex_t verts[36];
+    war3map_t map = { .width = 6, .height = 6, .vertices = verts };
+    cliffData_t data = { .cliff = 1, .rampModelDir = "CliffTrans", .cliffModelDir = "Cliffs" };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    reset_registry(); R_SetMapAssetScope(NULL);
+    FOR_LOOP(y, 6) FOR_LOOP(x, 6) {
+        uint8_t const level = (uint8_t)(rows[y][2 * x] - '0');
+        verts[x + y * 6] = (war3mapVertex_t){ .level = level, .ramp = rows[y][2 * x + 1] == 'r', .cliff = 1 };
+    }
+    R_ResetCliffCache(); last_model_load[0] = 0;
+    R_MakeCliff(&map, 2, 2, &data);
+    T_STREQ(last_model_load, "Doodads\\Terrain\\Cliffs\\CliffsAABC0.mdx");
+    T_ASSERT(!R_TileHasGround(&map, 2, 2));
+    T_ASSERT(R_TileHasGround(&map, 2, 3));
+    R_ResetCliffCache();
+}
+
 TEST(renderer_terrain, cliff_allocation_failures_leave_caches_and_weld_recoverable) {
     war3mapVertex_t verts[25] = {0};
     war3map_t map = { .width = 5, .height = 5, .vertices = verts };
@@ -6044,7 +6293,9 @@ TEST(renderer_terrain, cliff_baker_preserves_native_axes_uvs_and_ground_coverage
     FOR_LOOP(pass, 2) {
         FOR_LOOP(i, 25) verts[i] = (war3mapVertex_t){ .level = 5, .cliff = 1, .accurate_height = 8192 };
         verts[6].level = verts[11].level = 6;
-        verts[6].ramp = verts[7].ramp = !pass;
+        /* A ramp is three vertices deep, top, middle and foot (ed_terrain.c Ed_Ramp); 1.29.2 names a transition only
+         * from the middle corner's neighbours (W3E_ClassifyCell), so the foot at (3,1) belongs to the crop. */
+        verts[6].ramp = verts[7].ramp = verts[8].ramp = !pass;
         mdx.bounds.box.max.y = pass ? 128 : 256;
         pos[1].y = pos[2].y = mdx.bounds.box.max.y;
         cliff_bake.num_vertices = 0;
@@ -6229,6 +6480,90 @@ TEST(renderer_terrain, abyss_cliff_paints_low_corners_with_ground_and_high_corne
     ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = NULL;
 }
 
+/* The map editor's height brushes beside a cliff (_W3M_UpdateMapFile, then the next frame's rebuild). The cliff bake
+ * paints its cliff's ground tile (CliffTypes.slk groundTile) onto the corners it covers in the drawn vertices, while
+ * the map file keeps its own ground there. A hill raised away from the cliff rebuilds only its own segment; a raised
+ * cliff corner keeps the cliff's ground, its cliffs baked before its ground; a cliff lowered away gives its corners the
+ * file's ground back. After each rebuild every ground batch holds what baking the map again gives. Before, every edit
+ * saw each painted corner of the map as changed and baked those segments' ground before their cliffs, so their slices
+ * changed size and were refused and logged, on Twisted Meadows twelve thousand times in one run of height strokes. */
+TEST(renderer_terrain, map_editor_height_edit_keeps_the_cliff_ground) {
+    enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1, CLIFF_X = 20, V = W3E_VERTEX_FILE_SIZE_V11 };
+    uint32_t const dirt = MAKEFOURCC('L','d','r','t'), grass = MAKEFOURCC('L','g','r','s');
+    uint32_t grounds[] = { dirt, grass }, cliffs[] = { MAKEFOURCC('C','L','g','r') }, size;
+    war3map_t map = { .version = 11, .tileset = 'L', .grounds = grounds, .num_grounds = 2, .cliffs = cliffs,
+                      .num_cliffs = 1, .width = W, .height = H };
+    vec3_t pos[] = {{-128,0,120}, {-128,64,120}, {-128,128,120}}, norm[] = {{0,0,1}, {0,0,1}, {0,0,1}};
+    vec2_t uv[3] = {0}; short tris[] = {0,1,2};
+    mdxGeoset_t geo = { .num_vertices = 3, .num_triangles = 3, .vertices = pos, .normals = norm, .texcoord = uv, .triangles = tris };
+    mdxModel_t mdx = { .geosets = &geo, .bounds.box = { .min = {-128,0,0}, .max = {0,128,128} } };
+    texture_t texture = { .width = 256, .height = 256 }, *saved = texture_load_result;
+    int (*read_file)(cstring_t, void **) = ri.FS_ReadFile;
+    war3map_t const *saved_world = tr.world;
+    uint16_t const raised = 0x2000 + 400;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    reset_registry(); R_SetMapAssetScope(NULL); cliff_model = &mdx;
+    ri.FS_ReadFile = test_texture_read; texture_file = ""; texture_load_result = &texture;
+
+    /* the file: ground 0 (Ldrt) everywhere, rows 2 and up a layer higher left of x = 20, so CLgr cliffs run there */
+    uint8_t *w3e = test_w3e_bytes(&(testW3e_t){ W, H, 'L', { dirt, grass }, 2, cliffs[0] }, &size), *file = w3e + size - W * H * V;
+    FOR_LOOP(y, H) FOR_LOOP(x, CLIFF_X + 1) if (y >= 2) file[(x + y * W) * V + 6] = 0x03;
+    map.vertices = test_alloc(W * H * sizeof(war3mapVertex_t));
+    FOR_LOOP(i, W * H) W3E_DecodeVertex(file + i * V, 11, (war3mapVertex_t *)map.vertices + i);
+    /* registered as _W3M_RegisterMap does: the cliffs, which paint Lgrs on their corners, then the ground */
+    tr.world = &map;
+    R_ResetGroundTextures();
+    g_groundTextures[0] = g_groundTextures[1] = &texture;
+    R_W3SetMapTerrainOffsets(&map);
+    R_LoadMapSegments(&map), R_FinishCliffs(), R_BuildGroundLayers(&map);
+    T_EQ(GetWar3MapVertex(&map, 5, 1)->ground, 1);
+    T_EQ(GetWar3MapVertex(&map, 40, 1)->ground, 0);
+    T_NOT_NULL(g_groundBatches[1].layer);
+    uint32_t const grass_vertices = g_groundBatches[1].layer ? g_groundBatches[1].layer->num_vertices : 0;
+    T_ASSERT(grass_vertices > 0);
+    memset(&ground_update, 0, sizeof(ground_update));
+
+    /* a hill at (45, 20), in the second segment: the first, with the whole cliff, stays as drawn */
+    memcpy(file + (45 + 20 * W) * V, &raised, 2);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(w3_terrain_dirty_segments[0], 0);
+    T_EQ(w3_terrain_dirty_segments[1], 1);
+    T_EQ(GetWar3MapVertex(&map, 5, 1)->ground, 1);
+    R_W3EmitChangedTerrain();
+    T_EQ(ground_update.splices, 0);
+    FOR_LOOP(l, 2) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* the cliff's top corner (5, 2) raised: the first segment is built again and the corner keeps Lgrs */
+    memcpy(file + (5 + 2 * W) * V, &raised, 2);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(w3_terrain_dirty_segments[0], 1);
+    R_W3EmitChangedTerrain();
+    T_EQ(GetWar3MapVertex(&map, 5, 2)->ground, 1);
+    T_EQ(ground_update.splices, 0);
+    T_EQ(g_groundBatches[1].layer->num_vertices, grass_vertices);
+    FOR_LOOP(l, 2) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* the cliff lowered away: its corners show the file's Ldrt again, and the grass layer loses those tiles */
+    FOR_LOOP(y, H) FOR_LOOP(x, CLIFF_X + 1) if (y >= 2) file[(x + y * W) * V + 6] = 0x02;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    R_W3EmitChangedTerrain();
+    T_EQ(GetWar3MapVertex(&map, 5, 1)->ground, 0);
+    T_EQ(GetWar3MapVertex(&map, 5, 2)->ground, 0);
+    T_EQ(g_groundBatches[1].layer->num_vertices, 0);
+    T_ASSERT(ground_update.splices > 0);
+    FOR_LOOP(l, 2) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    R_FreeMapSegments();
+    R_FreeMapLayers(&g_groundLayers);
+    R_ResetGroundTextures();
+    R_ResetCliffCache();
+    R_W3ClearTerrainDeformations();
+    R_FreeCameraHeightMap(&w3_camera_height);
+    test_free(w3e);
+    test_free(map.vertices);
+    ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = saved_world;
+}
+
 TEST(renderer_terrain, blight_preserves_cliff_corners) {
     war3mapVertex_t verts[25]; uint8_t cells[256];
     war3map_t map = { .width = 5, .height = 5, .vertices = verts };
@@ -6245,34 +6580,6 @@ TEST(renderer_terrain, blight_preserves_cliff_corners) {
     view.terrain_mask.generation++; T_ASSERT(R_BlightTileCacheUpdate(&view));
     T_EQ(blight_tiles.corners[2+2*5], 0);
     R_ResetBlightCache(); tr.world = NULL;
-}
-
-TEST(renderer_terrain, ramp_footprints_cover_the_low_neighbour) {
-    /* Levels use GetTileVertices' NE,NW,SE,SW order. Bounds are native MDX tile-space bounds. */
-    static const struct { uint8_t level[4]; bool eastwest; vec2_t low; } cases[] = {
-        { .level = {5,5,5,6}, .eastwest = true, .low = {1,0} }, /* (36,33) AALH -> (37,33). */
-        { .level = {5,6,5,5}, .eastwest = true, .low = {1,0} }, /* (36,34) HLAA -> (37,34). */
-        { .level = {5,6,5,6}, .eastwest = true, .low = {1,0} }, /* BALH/HLAB: rows 36,37,41,42. */
-        { .level = {6,5,6,5}, .eastwest = true, .low = {-1,0} }, /* East-high, west-low. */
-        { .level = {6,5,5,5}, .eastwest = true, .low = {-1,0} }, /* East-high tapered edge. */
-        { .level = {5,5,6,6}, .low = {0,1} }, /* South-high, north-low. */
-        { .level = {6,6,5,5}, .low = {0,-1} }, /* North-high, south-low. */
-    };
-    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
-        war3mapVertex_t tile[4] = {0};
-        box3_t box = { .min = {-TILE_SIZE,0,0}, .max = {0,TILE_SIZE,TILE_SIZE} };
-        if (cases[i].eastwest) box.max.y *= 2;
-        else box.min.x *= 2;
-        FOR_LOOP(j, 4) tile[j].level = cases[i].level[j];
-        vec2_t shift = R_CliffRampOffset(tile, &box);
-        vec3_t a = Matrix4_multiply_vector3(&r_cliff_axes, &box.min);
-        vec3_t b = Matrix4_multiply_vector3(&r_cliff_axes, &box.max);
-        /* The mesh must cover this cliff cell plus exactly the low-side cell skipped by R_MakeTile. */
-        T_FEQ((MIN(a.x, b.x) + shift.x) / TILE_SIZE, MIN(0, cases[i].low.x), 0.001f);
-        T_FEQ((MAX(a.x, b.x) + shift.x) / TILE_SIZE, MAX(0, cases[i].low.x) + 1, 0.001f);
-        T_FEQ((MIN(a.y, b.y) + shift.y) / TILE_SIZE, MIN(0, cases[i].low.y), 0.001f);
-        T_FEQ((MAX(a.y, b.y) + shift.y) / TILE_SIZE, MAX(0, cases[i].low.y) + 1, 0.001f);
-    }
 }
 
 /* Every draw shares lighting; only the key's direct contribution is occluded, and only when u_shadowMode says this
@@ -6563,6 +6870,29 @@ TEST(renderer_buffer, array_range_uses_first_and_count) {
     T_EQ(draw_test.calls, 1); T_EQ(draw_test.first, 17); T_EQ(draw_test.count, 12); T_EQ(draw_test.instances, 1);
     T_EQ(draw_test.stats_count, 12); T_EQ(draw_test.stats_instances, 1);
     draw.count = 0; R_DrawBufferRange(&buffer, &draw); T_EQ(draw_test.calls, 1);
+}
+
+/* A splice makes the buffer again at its exact new size: the head and the tail are copied on the GPU, the tail to its
+ * moved place, and only the new range is uploaded; an empty head, tail or range asks GL for nothing. */
+TEST(renderer_buffer, splice_copies_head_and_tail_around_the_new_range) {
+    enum { V = sizeof(vertex_t) };
+    vertex_t range[5] = {0};
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    memset(&splice_gl, 0, sizeof(splice_gl));
+    buffer_t *buffer = R_SpliceVertexArrayObject(R_MakeVertexArrayObject(NULL, 0),
+        &MAKE(vertexSplice_t, .total = 10, .first = 4, .removed = 2, .count = 5, .vertices = range));
+    T_NOT_NULL(buffer);
+    T_EQ(splice_gl.size, 13 * V); T_NULL(splice_gl.data);
+    T_EQ(splice_gl.copies, 2);
+    T_EQ(splice_gl.read[0], 0); T_EQ(splice_gl.write[0], 0); T_EQ(splice_gl.copied[0], 4 * V);
+    T_EQ(splice_gl.read[1], 6 * V); T_EQ(splice_gl.write[1], 9 * V); T_EQ(splice_gl.copied[1], 4 * V);
+    T_EQ(splice_gl.uploads, 1); T_EQ(splice_gl.offset, 4 * V); T_EQ(splice_gl.uploaded, 5 * V);
+
+    /* the whole buffer replaced by nothing: no copy, no upload, an empty buffer */
+    memset(&splice_gl, 0, sizeof(splice_gl));
+    buffer = R_SpliceVertexArrayObject(buffer, &MAKE(vertexSplice_t, .total = 13, .removed = 13, .vertices = range));
+    T_EQ(splice_gl.size, 0); T_EQ(splice_gl.copies, 0); T_EQ(splice_gl.uploads, 0);
+    R_ReleaseVertexArrayObject(buffer);
 }
 
 /* Capture backdrop UV generation before GPU submission, including mirrored repeat. */
