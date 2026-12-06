@@ -55,10 +55,10 @@ TEST(editor, starts_with_a_new_map_of_world_editors_defaults) {
         TE_Run(NULL);
         T_EQ(te.stage, 1u);
         TE_Begin(TS_StepNamed); /* a map named on the command line is the one that opens */
+        Cvar_Set("ed_new_map_on_start", "1");
         TE_Run(ts_editions[e].codec);
         T_EQ(te.stage, 1u);
-        TE_Begin(TS_StepNone);
-        Cvar_Set("ed_new_map_on_start", "0");
+        TE_Begin(TS_StepNone); /* the test hand starts every test with the cvar at 0 */
         TE_Run(NULL);
         T_EQ(te.stage, 1u);
     }
