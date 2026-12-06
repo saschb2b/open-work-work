@@ -17,6 +17,7 @@
 #include "common/mapinfo.h"
 
 bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai);
+uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
@@ -120,7 +121,7 @@ TEST(process_map_launch, saved_map_plays_like_the_direct_launch) {
 }
 
 /* Launch-props is Launch-direct with its name, loading screen title and camera margins changed as the editor's Map
- * Properties dialog changes them (maptool -props -set -margins -save at fixture time, docs/editor.md#map-properties):
+ * Properties dialog changes them (maptool -props -set -margins -save at fixture time, docs/editor/map-properties.md):
  * the playable area and camera bounds follow the margins, and the map plays as the original. */
 TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     cstring_t map = "Maps/Launch-props.w3m";
@@ -133,8 +134,29 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
+/* Launch-objects is Launch-direct with object data the editor's Object Editor writes and two units the Unit palette
+ * places (maptool -objects -obj -new -place -save at fixture time with the editor data's metadata,
+ * docs/editor/object-editor.md): with the map's own placements loaded, the Footman has the hit points the map gives
+ * it and the custom Footman h000 its own. */
+TEST(process_map_launch, objects_map_plays_its_custom_units) {
+    cstring_t map = "Maps/Launch-objects.w3m";
+    float health = 0, max = 0;
+
+    T_ASSERT(!svs.lobby.active);
+    Cvar_Set("wc3_load_units_from_map_data", "1");
+    SV_Map(map);
+    Cvar_Set("wc3_load_units_from_map_data", "0");
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    T_EQ(G_TestUnits(MAKEFOURCC('h', 'f', 'o', 'o'), &health, &max), 1u);
+    T_ASSERT(max == 777 && health == 777);
+    T_EQ(G_TestUnits(MAKEFOURCC('h', '0', '0', '0'), &health, &max), 1u);
+    T_ASSERT(max == 555 && health == 555);
+}
+
 /* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add
- * them (maptool -add -save at fixture time, docs/editor.md#regions-and-cameras): the game reads its war3map.w3r and
+ * them (maptool -add -save at fixture time, docs/editor/regions-and-cameras.md): the game reads its war3map.w3r and
  * plays the map as the original. */
 TEST(process_map_launch, regions_map_plays_like_the_direct_launch) {
     cstring_t map = "Maps/Launch-regions.w3m";
@@ -170,14 +192,14 @@ TEST(process_map_launch, placed_units_spawn_with_their_owner_and_gold) {
 }
 
 /* Launch-units is Launch-placed with the footman given to player 1 and the mine 7777 gold as the editor's Unit
- * Properties dialog writes them (maptool -units -set -save at fixture time, docs/editor.md#object-properties). */
+ * Properties dialog writes them (maptool -units -set -save at fixture time, docs/editor/object-properties.md). */
 TEST(process_map_launch, units_changed_in_their_properties_play_with_the_change) {
     expect_placed("Maps/Launch-units.w3m", 1, 7777);
 }
 
 /* Launch-script is Launch-direct with a timer trigger typed into its war3map.j, checked and saved as the map editor
  * saves it (maptool -script -save at fixture time; test_editor_script.c types the same and saves the same bytes,
- * docs/editor.md#script). The edited script still runs main() as before, and its trigger fires in the game: half a
+ * docs/editor/script.md). The edited script still runs main() as before, and its trigger fires in the game: half a
  * second in, player 1 has the trigger's 3217 gold, which nothing else gives. */
 TEST(process_map_launch, script_edited_map_runs_its_trigger) {
     uint32_t gold = 0;
@@ -194,3 +216,17 @@ TEST(process_map_launch, script_edited_map_runs_its_trigger) {
     T_ASSERT(G_TestLaunchedGold(0, &gold));
     T_EQ(gold, 3217);
 }
+
+/* Launch-newmap is the map the editor's File > New Map makes from the editor's fixture data, in each edition's format
+ * (maptool -newmap -save at fixture time, docs/editor/new-map.md): one user player, nothing placed, and no script,
+ * so the script test_editor_newmap.c pastes into it is put in by maptool -script -j. Its config() sets up player 1
+ * and its main() asserts it, so the player's state proves both ran. */
+static void expect_new_map_plays(cstring_t map) {
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+    T_EQ(sv.state, ss_game);
+    expect_launched_player(0, LAUNCH_USER, false);
+}
+
+TEST(process_map_launch, newmap_roc_plays) { expect_new_map_plays("Maps/Launch-newmap.w3m"); }
+TEST(process_map_launch, newmap_tft_plays) { expect_new_map_plays("Maps/Launch-newmap.w3x"); }

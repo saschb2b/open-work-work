@@ -8388,7 +8388,7 @@ TEST(wc3_api, train_start_event_exposes_producer_and_trainee) {
 }
 
 TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
-    edict_t *trained = NULL;
+    edict_t *trained = NULL, *producer = NULL;
 
     T_ASSERT(run_test_jass(
         "globals\n"
@@ -8397,6 +8397,7 @@ TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
         "function onTrainFinish takes nothing returns nothing\n"
         "  set trainedType = GetTrainedUnitType()\n"
         "  call BJassAssert(GetTrainedUnit() != null, \"train finish must expose trained unit\")\n"
+        "  call BJassAssert(GetUnitTypeId(GetTriggerUnit()) == 'ogre', \"the producer triggers train finish\")\n"
         "endfunction\n"
         "function verifyTrainFinish takes nothing returns nothing\n"
         "  call BJassAssert(trainedType == 'opeo', \"GetTrainedUnitType must return trained rawcode\")\n"
@@ -8408,8 +8409,10 @@ TEST(wc3_api, trained_unit_type_uses_train_finish_event_subject) {
         "endfunction"));
 
     trained = alloc_test_unit(MAKEFOURCC('o', 'p', 'e', 'o'), 0.0f, 0.0f);
-    trained->s.player = 0;
-    G_PublishEvent(trained, EVENT_PLAYER_UNIT_TRAIN_FINISH);
+    producer = alloc_test_unit(MAKEFOURCC('o', 'g', 'r', 'e'), 0.0f, 0.0f);
+    trained->s.player = producer->s.player = 0;
+    /* The producer is the event subject and the trained unit its source, as s_train.c publishes it. */
+    G_PublishEventWithSource(producer, EVENT_PLAYER_UNIT_TRAIN_FINISH, trained);
     G_RunEvents();
     jass_runevents(level.vm);
     jass_callbyname(level.vm, "verifyTrainFinish", true);

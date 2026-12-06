@@ -279,7 +279,7 @@ LocaleMenu_Size=134,20
 LevelMenu_Size=118,20
 ClassMenu_Size=128,20
 
-// The Region and Camera properties dialogs and the colour dialog (docs/editor.md#regions-and-cameras): retail's
+// The Region and Camera properties dialogs and the colour dialog (docs/editor/regions-and-cameras.md): retail's
 // keys, none of its numbers (retail: Dlg_Size=214,275, 244,325 and 214,125; CamValRowHeight=22; Height=18).
 [RegionPropsDialog]
 Dlg_Size=230,290
@@ -348,7 +348,7 @@ BlueEdit_Pos=94,74
 [StandardEditBox]
 Height=19
 
-// The properties dialogs of placed objects (docs/editor.md#object-properties): retail's keys, each number 2 more.
+// The properties dialogs of placed objects (docs/editor/object-properties.md): retail's keys, each number 2 more.
 [UnitPropertiesDialog]
 Dlg_Size=346,292
 Tabs_Pos=7,52
@@ -564,3 +564,67 @@ DropTableEditButton_Pos=127,47
 DropTableEditButton_Size=162,22
 DropTable_Pos=2,24
 DropTable_Size=327,149
+// File > New Map's dialog with numbers no retail file has (retail's English Dlg_Size is 394,295). As in the retail
+// file, TileSetMenu and TexName have a size only, WaterPal and RandHeight a position only.
+[NewMapDialog]
+Dlg_Size=404,305
+SizeLabel_Pos=6,6
+SizeLabel_Size=151,17
+SizeXLabel_Pos=16,28
+SizeXLabel_Size=39,17
+SizeXMenu_Pos=55,24
+SizeXMenu_Size=47,17
+SizeYLabel_Pos=117,28
+SizeYLabel_Size=39,17
+SizeYMenu_Pos=156,24
+SizeYMenu_Size=47,17
+PlaySizeLabel_Pos=6,54
+PlaySizeLabel_Size=151,17
+PlaySizeXLabel_Pos=16,76
+PlaySizeXLabel_Size=39,17
+PlaySizeX_Pos=57,75
+PlaySizeX_Size=31,17
+PlaySizeYLabel_Pos=117,76
+PlaySizeYLabel_Size=39,17
+PlaySizeY_Pos=158,75
+PlaySizeY_Size=31,17
+SizeDescLabel_Pos=6,101
+SizeDescLabel_Size=121,17
+SizeDesc_Pos=127,103
+SizeDesc_Size=70,17
+TileSetLabel_Pos=6,123
+TileSetLabel_Size=61,17
+TileSetPal_Pos=6,143
+TileSetPal_Size=152,152
+TileSetMenu_Size=152,19
+TexName_Size=181,19
+CliffLabel_Pos=203,123
+CliffLabel_Size=116,17
+CliffMenu_Pos=319,121
+CliffMenu_Size=46,17
+WaterLabel_Pos=203,148
+WaterLabel_Size=96,17
+WaterName_Pos=299,148
+WaterName_Size=90,17
+WaterPal_Pos=203,168
+RandHeight_Pos=203,210
+
+// The Object Editor (ed_object_ui.c) and its new object dialog, larger than retail's so every fixture field shows.
+[ObjectEditor]
+Dlg_Size=760,540
+Tabs_Pos=6,6
+Tabs_Size=748,500
+Reset_Pos=5,514
+Reset_Size=160,20
+Pane_Pos=6,26
+
+[NewObjectDialog]
+Dlg_Size=440,400
+NameLabel_Pos=5,5
+NameLabel_Size=60,16
+NameEdit_Pos=66,3
+NameEdit_Size=200,18
+PalLabel_Pos=5,26
+PalLabel_Size=140,16
+Pal_Pos=10,44
+Pal_Size=420,300

@@ -1,7 +1,7 @@
 /*
  * maptool_script.inc - maptool -script (included by maptool.c): check a map's war3map.j as World Editor 1.29.2 checks
  * a script before it saves (jass_check, games/warcraft-3/jass/jcheck.c), and put another script in the map.
- * docs/editor.md#script.
+ * docs/editor/script.md.
  */
 
 /* -script reads the scripts a map's war3map.j stands on, as the game loads them: the map's own copy, else the -data
@@ -27,9 +27,14 @@ static int MapTool_Script(cstring_t mpq, cstring_t map, cstring_t script, cstrin
     if (ok) W3Map_Decode(&doc);
     w3MapFile_t *file = ok ? W3Map_Find(&doc, "war3map.j") : NULL;
     if (ok && !file) file = W3Map_Find(&doc, "scripts\\war3map.j");
+    /* A map without a script, as New Map makes one (w3_newmap.c), takes the -j file as its war3map.j. */
+    w3MapFile_t const empty = { .name = "war3map.j", .kind = W3F_J, .data = calloc(1, sizeof(blobFile_t)) };
+    bool const add = ok && !file && script;
+    if (add && W3Map_Add(&doc, &empty, err, sizeof(err))) file = W3Map_Find(&doc, "war3map.j");
+    if (!add) free(empty.data); /* else W3Map_Add took it, or freed it when it failed */
     blobFile_t *blob = file ? file->data : NULL;
     if (!data || !ok || !blob) {
-        printf("script %s: %s\n", map, !data ? "cannot read the map" : !ok ? err : "no war3map.j decoded");
+        printf("script %s: %s\n", map, !data ? "cannot read the map" : !ok || add ? err : "no war3map.j decoded");
         W3Map_Free(&doc), free(data);
         return 1;
     }

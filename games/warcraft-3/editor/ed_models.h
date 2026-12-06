@@ -1,5 +1,5 @@
 /*
- * ed_models.h - the placements as their models in the viewport (ed_models.c, docs/editor.md#models-in-the-viewport):
+ * ed_models.h - the placements as their models in the viewport (ed_models.c, docs/editor/models.md):
  * each placed type's model, loaded through the game's renderer once when the open map first shows it and released
  * when the map closes; the entities the view hands the renderer each frame; picking by the models; World Editor's own
  * models ([WorldEditArt] of UI\WorldEditData.txt) where a placement has none of its own.

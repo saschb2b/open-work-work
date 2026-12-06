@@ -2039,7 +2039,7 @@ bool unit_hasstatusstate(edict_t const *ent, wc3_status_state_t state) {
  */
 /* A descriptor the resolver can combine: a known channel and policy, a family for strongest-only, a finite value. */
 static bool modifier_valid(wc3_status_modifier_t const *mod) {
-    return mod && mod->type <= WC3_STATUS_MOD_LIFE_STEAL_PERCENT && mod->policy <= WC3_STATUS_MOD_STRONGEST_NEGATIVE &&
+    return mod && mod->type < WC3_STATUS_MOD_COUNT && mod->policy <= WC3_STATUS_MOD_STRONGEST_NEGATIVE &&
         (mod->policy == WC3_STATUS_MOD_ADD || mod->family) && isfinite(mod->value);
 }
 
@@ -2107,7 +2107,7 @@ float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t
     bool have = false;
     float result = 0.0f;
     unitState_t const *state = unit ? unit->unit_state : NULL;
-    if (!state || type > WC3_STATUS_MOD_LIFE_STEAL_PERCENT) return 0.0f;
+    if (!state || type >= WC3_STATUS_MOD_COUNT) return 0.0f;
     FOR_LOOP(i, MAX_UNIT_STATUSES) {
         heroabilitystatus_t const *status = state->statuses + i;
         if (!status->level || !status->modifier_count || (status->timestamp && status->timestamp <= G_Time())) continue;

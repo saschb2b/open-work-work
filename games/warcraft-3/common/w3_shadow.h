@@ -3,7 +3,7 @@
 
 #include "games/warcraft-3/common/w3_pathing.h"
 
-/* war3map.shd as World Editor 1.29.2 bakes it (w3_shadow.c, docs/editor.md#shadows): one byte per pathing cell,
+/* war3map.shd as World Editor 1.29.2 bakes it (w3_shadow.c, docs/editor/shadows.md): one byte per pathing cell,
  * W3_SHADOW_DARK or 0, from the sun of UI\MiscData.txt's [Light] over the terrain's heights (its cliff models
  * included) and the placed doodads whose Doodads\Doodads.slk shadow is 1. The editor rebakes the cells an edit
  * changes; maptool -shadows rebakes a whole map to compare with the cells it holds. */

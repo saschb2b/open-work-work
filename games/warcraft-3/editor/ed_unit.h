@@ -1,5 +1,5 @@
 /*
- * ed_unit.h - the Unit palette's state (ed_unit.c, docs/editor.md#units-and-items): the units of Units\UnitData.slk,
+ * ed_unit.h - the Unit palette's state (ed_unit.c, docs/editor/units-and-items.md): the units of Units\UnitData.slk,
  * UnitUI.slk and UnitBalance.slk, the items of ItemData.slk and the start location, with their names and icons from
  * the profile files; the owners the open map offers; the menus' choices and the object a click on the map places
  * (ed_view.c), owned by the chosen player.
@@ -40,10 +40,12 @@ typedef struct {
     bool campaign;       /* UnitUI.slk's campaign: the Campaign entry of the melee menu lists it */
     bool tft;            /* version 1: The Frozen Throne's, listed only in its maps */
     bool shown;          /* inEditor 1 and hiddenInEditor 0: the palette lists it */
+    uint32_t base;       /* a custom unit or item of the map's object data: its base; 0 for a table's object */
     uint32_t level, cls; /* an item's Level, and its class as an index of ed_classes (0: none matched) */
 } edUnitObj_t;
 
-/* The Unit palette, ed_unit.c's; empty and nothing chosen until World Editor's data loads. */
+/* The Unit palette, ed_unit.c's; empty and nothing chosen until World Editor's data loads. The map's custom units
+ * and items follow the tables' objects (Ed_UnitCustoms). */
 typedef struct {
     w3UnitTables_t tables;
     ARRAY(edUnitObj_t, objects);  /* every unit, every item, then the start location */
