@@ -334,8 +334,9 @@ uint32_t BlzGetAbilityCooldown(jass_t *j) {
 uint32_t BlzGetUnitAbilityCooldown(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
     uint32_t const code = (uint32_t)jass_checkinteger(j, 2);
-    abilityLevel_t const *row = unit ? G_AbilityLevel(code, (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1) : NULL;
-    return jass_pushnumber(j, row && G_UnitAbilityLevel(unit, code) ? row->cool : 0.0f);
+    uint32_t const level = (uint32_t)MAX(0, jass_checkinteger(j, 3)) + 1;
+    abilityLevel_t const *row = unit ? G_AbilityLevel(code, level) : NULL;
+    return jass_pushnumber(j, row && G_UnitAbilityLevel(unit, code) ? S_SpellUnitCooldown(unit, code, level) : 0.0f);
 }
 uint32_t BlzGetUnitAbilityManaCost(jass_t *j) {
     edict_t *unit = jass_checkhandle(j, 1, "unit");
