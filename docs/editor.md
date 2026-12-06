@@ -1385,9 +1385,10 @@ gold mine (`war3mapUnits.doo` record 3) and opens the dialog.
   heroes. Mana (points of `manaN`) when `manaN` is not 0. Level "of `MaxHeroLevel`" (`Units\MiscGame.txt [Misc]`,
   retail 10) for a hero, and Use Default Attributes with strength, agility and intelligence (`STR`, `AGI`, `INT`) for a
   hero of a subversion 11 file. Gold when `UnitAbilities.slk`'s `abilList` has `Agld`, the waygate (active, and a
-  region of `war3map.w3r`) when it has `Awrp`. The Inventory page for a hero or `AInv`; Items Dropped for every unit,
-  and for a destructable of a version 8 `war3map.doo`. Doodad Properties: variation (`numVar`, numbered from 1),
-  facing, scale X, Y and Z in percent, and for a destructable life percent "of `HP`" (`DestructableData.slk`).
+  region of the Regions layer, `war3map.w3r` as loaded or drawn) when it has `Awrp`. The Inventory page for a hero or
+  `AInv`; Items Dropped for every unit, and for a destructable of a version 8 `war3map.doo`. Doodad Properties:
+  variation (`numVar`, numbered from 1), facing, scale X, Y and Z in percent, and for a destructable life percent "of
+  `HP`" (`DestructableData.slk`).
 - **How a field is kept.** Each number shows the record as opened; only a field whose text was edited is written
   back, so a facing or scale the dialog would round keeps its stored float. `W3_SetUnitField` (`w3_units.c`, shared
   with `maptool -units -set`) writes a unit's fields in the forms the 1.29.2 maps keep: life 100% and mana equal to

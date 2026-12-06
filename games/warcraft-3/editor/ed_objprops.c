@@ -303,7 +303,7 @@ static void Ed_ObjAcquire(float x, float y) {
 /* Way Gate Active and its destination: a region of war3map.w3r, by its creation number; inactive is W3_NO_INDEX.
  * Without regions the menu shows No regions defined and the gate cannot be made active. */
 static void Ed_ObjWaygate(float x, float y) {
-    w3rFile_t const *w3r = ed.doc.w3r;
+    w3rFile_t const *w3r = ed.doc.place[LAYER_REGIONS];
     uint32_t const n = w3r ? MIN(ARRAY_COUNT(w3r->regions), ED_MAX_CHOICES) : 0;
     cstring_t names[ED_MAX_CHOICES];
     uint32_t *gate = &ed_op.rec.unit.waygate, chosen = 0;
