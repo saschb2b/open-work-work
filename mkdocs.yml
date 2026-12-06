@@ -46,6 +46,7 @@ nav:
     - Exact positions: editor/exact-placement.md
     - Models in the viewport: editor/models.md
     - Regions and cameras: editor/regions-and-cameras.md
+    - Snap to Game Camera: editor/game-camera.md
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
     - Scenario: editor/scenario.md

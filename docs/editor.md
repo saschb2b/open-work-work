@@ -182,6 +182,7 @@ does not add a section to this page or to another feature's.
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
 | [Models in the viewport](editor/models.md) | Every placement drawn as its model through the game's renderer |
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
+| [Snap to Game Camera](editor/game-camera.md) | The View menu's command: the game's camera from `Blizzard.j` on the spot the view looks at |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |
 | [M4: Scenario](editor/scenario.md) | The Scenario dialog's players, forces, techtree, abilities, upgrades and ally priorities; `war3map.j`'s World Editor parts rewritten on OK |
