@@ -42,6 +42,7 @@ nav:
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
     - Pathing: editor/pathing.md
+    - Draw distance: editor/draw-distance.md
     - Shadows: editor/shadows.md
     - Minimap: editor/minimap.md
     - View Selection: editor/view-selection.md
