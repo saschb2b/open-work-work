@@ -24,7 +24,7 @@ static void JT_Type(stbIniCache_t const *data, cstring_t type, char *out, size_t
 /* What a variable is set to in InitGlobals: its initial value in script form, else its type's default; false for a
  * type without one (a handle stays null). */
 static bool JT_Value(stbIniCache_t const *data, wtgVar_t const *v, char *out, size_t size) {
-    char base[W3_JASS_NAME], text[W3_JASS_LINE];
+    char base[W3_JASS_NAME], text[W3_JASS_LINE - 2]; /* the two quotes around it fit a line with it */
     JT_Type(data, v->type, base, sizeof(base));
     bool const str = !strcmp(base, "string"), code = !strcmp(base, "integer") && strcmp(v->type, "integer");
     if (!v->init || !v->value) {

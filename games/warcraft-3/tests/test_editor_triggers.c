@@ -304,7 +304,8 @@ static void TT_AddVars(void) {
 }
 
 /* The toolbar's first button shows the Variables dialog, [VariablesDialog]'s size: each variable's name, its type
- * by [TriggerTypes]'s string and its value, or the type's default of [TriggerTypeDefaults] marked as the default. In
+ * by [TriggerTypes]'s string and its value, or the type's default of [TriggerTypeDefaults] marked as the default
+ * (the mark's leading space, as 1.29.2's file has it, is not part of the value the data reader gives). In
  * The Frozen Throne the map's row holds the custom script code: a line typed into it is one edit. Ctrl+S, Save As:
  * the saved script declares and sets the variables as World Editor does and holds the code. */
 static void TT_StepVars(void) {
@@ -323,8 +324,8 @@ static void TT_StepVars(void) {
     case 2:
         if (ed.dialog != DLG_TRIGGER || !(t = TE_Find(TT_T("Variablenfenster-#")))) break;
         T_ASSERT(TE_Find(TT_T("Name der Variable-#")) && TE_Find(TT_T("Typ der Variable-#")) && TE_Find(TT_T("Anfangswert-#")));
-        T_ASSERT(TE_Find("Zahl") && TE_Find(TT_T("Ganzzahl-#")) && TE_Find(TT_T("7 (Standard)-#")));
-        T_ASSERT(TE_Find("Uhr") && TE_Find(TT_T("Zeitgeber-#")) && TE_Drawn(TT_T("Neuer Zeitgeber-# (Standard)")));
+        T_ASSERT(TE_Find("Zahl") && TE_Find(TT_T("Ganzzahl-#")) && TE_Find(TT_T("7(Standard)-#")));
+        T_ASSERT(TE_Find("Uhr") && TE_Find(TT_T("Zeitgeber-#")) && TE_Drawn(TT_T("Neuer Zeitgeber-#(Standard)")));
         T_ASSERT(TE_Find("Feld") && TE_Find(TT_T("Ganzzahl-# Feld-# (3)")) && TE_Find("5"));
         T_ASSERT(TT_State("te_variables=3"));
         te.stage += TE_Click(TT_T("OK-#"));
