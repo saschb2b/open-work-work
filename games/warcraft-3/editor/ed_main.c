@@ -250,7 +250,7 @@ static bool Ed_Init(cstring_t map) {
     ed.nk->clip = (struct nk_clipboard){ .paste = Ed_ClipPaste, .copy = Ed_ClipCopy };
     ed.nk->style.edit.padding.y = ED_EDIT_PAD;
     ed.nk->style.button.rounding = 0; /* Windows' push buttons are square */
-    ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = true;
+    ed.layers[LAYER_DOODADS] = ed.layers[LAYER_UNITS] = ed.layers[LAYER_REGIONS] = ed.layers[LAYER_CAMERAS] = true;
     ed.sel.index = -1, ed.brush.tool = -1;
     Ed_LoadPathing(); /* first: the Doodad palette's tables are read through its reader as the strings load */
     Ed_LoadWorldEdit();
