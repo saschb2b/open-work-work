@@ -55,6 +55,7 @@ nav:
     - Melee maps: editor/melee.md
     - 'M5: the map script': editor/script.md
     - 'M6: the generated script': editor/map-script.md
+    - 'M6: the Trigger Editor': editor/triggers.md
     - Scripted control: editor/scripted-control.md
   - Games:
     - Warcraft III:

@@ -37,7 +37,7 @@ points on the map are given in world units.
 | `ed_point x y` | world units | The pointer on the ground over that point (an `ed_move`) |
 | `ed_stroke x0 y0 [x1 y1 ...]` | world units, 31 points at most | The left button pressed over the first point, the pointer along the path at most 64 units (half a tile) a frame, let go over the last: a brush paints along it, a placement under the press is dragged. The whole path is checked first |
 | `ed_place x y` | world units | The object chosen in the Doodad or Unit palette placed at exactly that point, one edit as a click's; a building, a start location or a doodad with a pathing texture goes on its grid, and the log says where it stands ([exact positions](exact-placement.md)) |
-| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."`, and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` |
+| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."`, and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` While the Trigger Editor is up: ` te= te_categories= te_triggers= te_variables= te_name="..."` ([the Trigger Editor](triggers.md#scripted-control)) |
 
 `ed_camera`, `ed_point`, `ed_stroke`, `ed_place` and `ed_state` are the editor module's and exist while it runs; `ed_place`
 takes any point of the map, in view or not. For the others a point off the

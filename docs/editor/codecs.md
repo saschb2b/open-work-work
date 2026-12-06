@@ -33,8 +33,9 @@ of M0.
 | object files | 1, 2, 3 | 3 holds several sets per object; level and data pointer words in `w3a` and `w3q` always, in `w3d` from version 2 |
 | `war3map.imp` | 1 | flags 5 and 8: under `war3mapImported\`, 10 and 13: the path as written |
 | `war3map.mmp` | 0 | |
+| `war3map.wtg`, `war3map.wct` | bytes in the document; 4 and 7, 0 and 1 through `w3_triggers.c` | decoded with `UI\TriggerData.txt`, which a map alone does not carry ([the Trigger Editor](triggers.md)) |
 
-Every other file (`wtg`, `wct`, images, imports, misc text) is kept byte for byte. A file whose bytes do not fit its
+Every other file (images, imports, misc text) is kept byte for byte. A file whose bytes do not fit its
 grammar stays raw with the reason in its note and is saved as read. Bytes a grammar does not reach become the struct's
 tail and are written back; none of the 337 retail maps has one, except text after the last `}` of a `wts`.
 
