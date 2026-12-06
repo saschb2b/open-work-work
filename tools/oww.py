@@ -1,9 +1,21 @@
 #!/usr/bin/env python3
 """Agent and shell front end for Open Work Work: build, check and look at the game.
 
-  tools/oww.py build [build|test|lint|release]   run make; print only the complaints
+  tools/oww.py doctor                               what this machine has: toolchain, game data, what is built
+  tools/oww.py build [build|test|lint|release]      run make; print only the complaints
+  tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
+  tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
-  tools/oww.py roundtrip [MAP ...]               maptool -roundtrip over maps; print the ones that fail
+  tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
+
+It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
+finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
+programs with their DLLs on PATH, so PowerShell and Git Bash need no setup. Every run's whole output is kept in
+build/logs/; the answer is the complaints and the log's path.
+
+`test` takes a suite of `make test-<suite>` (commands, core, menu, server-net, wc3-engine, ...). With a PATTERN
+(`'editor.*'`, `'wc3_save.rejects*'`) it builds that suite's program and runs only the matching tests; the engine
+suite runs them in The Frozen Throne's data unless --roc.
 
 START is `menu` (the default), any `menu_<scene>` command such as `menu_options`
 or `menu_single_player_campaign`, or a map path such as `Maps/(4)LostTemple.w3m`
@@ -18,11 +30,11 @@ the .w3m/.w3x files under Maps/ and the maps inside War3.mpq, War3x.mpq,
 War3Local.mpq and War3xLocal.mpq (a Battle.net install keeps the campaigns in the
 Local archives). It prints the report of each map that does not round-trip.
 
-Retail data is never in the repository. The data directory comes from $WC3DATA
-or, failing that, the first line of the git-ignored file `.wc3data` at the
-repository root (the folder holding War3.mpq and War3x.mpq).
+Retail data is never in the repository. The data directory comes from $WC3DATA, else the first line of the
+git-ignored file `.wc3data` at the root of this checkout, else the same file in the repository's main checkout
+(so one file serves every git worktree). It is the folder holding War3.mpq and War3x.mpq.
 
-tools/oww_mcp.py serves the same two commands as MCP tools (.mcp.json).
+tools/oww_mcp.py serves build, test and shot as MCP tools (.mcp.json).
 """
 
 from __future__ import annotations
@@ -30,10 +42,14 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+from winenv import MSYS_PREFIX, add_tool_dirs, msys_bin, msys_root, msys_system  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ".exe" if os.name == "nt" else ""  # the MSYS2 build names its programs openwarcraft3.exe and so on
@@ -42,7 +58,11 @@ MAPTOOL = ROOT / "build" / "bin" / f"maptool{EXE}"
 MPQTOOL = ROOT / "build" / "bin" / f"mpqtool{EXE}"
 MAP_ARCHIVES = ("War3.mpq", "War3x.mpq", "War3Local.mpq", "War3xLocal.mpq")
 SHOTS = ROOT / "build" / "shots"
+LOGS = ROOT / "build" / "logs"
 COMPLAINT = re.compile(r"(error|warning:|\bFAIL\b|\*\*\*|new finding|fixed; run|undefined reference|No rule)", re.I)
+# shared/test.c ends every run with "=== N/M assertions passed in K test(s) ===": no such line means a crash.
+TEST_SUMMARY = re.compile(r"^=== \d+/\d+ assertions passed")
+MAX_COMPLAINTS = 60  # lines; a broken header repeats one error per includer, and the log has the rest
 NOISE = re.compile(r"^(GL_EXTENSIONS|Can't add archive|WC3: map data overlay missing)")
 LOG_KEEP = re.compile(r"(error|fail|warn|assert|crash|Video mode applied|MSAA:|UI_SetScreen|Wrote screenshots|"
                       r"Server initialization|JASS runtime)", re.I)
@@ -51,43 +71,186 @@ LOG_KEEP = re.compile(r"(error|fail|warn|assert|crash|Video mode applied|MSAA:|U
 VIDEO_MODES = ["640x480", "800x600", "1024x768", "1152x864", "1280x720", "1280x960", "1280x1024", "1366x768",
                "1600x900", "1600x1200", "1920x1080", "1920x1200", "2560x1440", "1280x800"]
 
+# `release` is CI's release build (-O2 warns where -O0 does not, warnings are errors) in a tree of its own: make
+# does not notice a changed flag, so sharing build/bin with the debug build would need a `make clean` each way.
+RELEASE_TREE = ["BUILD=release", "FFMPEG=1", "WERROR=1", "BIN_DIR=build/release/bin", "LIB_DIR=build/release/lib"]
 MAKE_TARGETS = {
     "build": ["build"],
+    "check": ["check"],
     "test": ["-k", "test"],
     "lint": ["lint"],
-    "release": ["BUILD=release", "FFMPEG=1", "build"],
+    "release": [*RELEASE_TREE, "build"],
+}
+
+# `test SUITE PATTERN`: the program a suite builds (its make target is that path) and how it takes a pattern.
+# Suites outside this table run whole, through `make test-<suite>`.
+ENGINE_TESTS = "openwarcraft3-tests"
+TEST_PROGRAMS = {
+    "core": "test_openwarcraft3",
+    "commands": "test_commands",
+    "menu": "test_openwarcraft3_ui",
+    "server-net": "test_server_net",
+    "update": "test_update",
+    "mapsite": "test_mapsite",
+    "mpq-compression": "test_mpq_compression",
+    "sound": "test_sound",
+    "renderer-model": "test_renderer_model",
+    "renderer-frame": "test_renderer_frame",
+    "renderer-view": "test_renderer_view",
+    "renderer-font": "test_renderer_font",
+    "mdx-ui": "test_mdx_ui",
+    "mdx-geoset": "test_mdx_geoset",
+    "mdx-texture": "test_mdx_texture",
+    "ui-canvas": "test_ui_canvas",
+    "gl-shader": "test_gl_shader",
+    "wc3-engine": ENGINE_TESTS,
 }
 
 
-def data_dir() -> Path:
+def main_checkout() -> Path | None:
+    """The repository's main checkout when this is one of its git worktrees, else None."""
+    proc = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                          capture_output=True, text=True)
+    common = Path(proc.stdout.strip()) if proc.returncode == 0 and proc.stdout.strip() else None
+    return common.parent if common and common.name == ".git" and common.parent != ROOT else None
+
+
+def data_marker() -> tuple[str, str]:
+    """(path, where it was named): $WC3DATA, this checkout's .wc3data, then the main checkout's."""
     value = os.environ.get("WC3DATA", "").strip()
+    if value:
+        return value, "$WC3DATA"
+    main = main_checkout()
+    for marker in (ROOT / ".wc3data", *([main / ".wc3data"] if main else [])):
+        lines = marker.read_text(encoding="utf-8").splitlines() if marker.exists() else []
+        if lines and lines[0].strip():
+            return lines[0].strip(), str(marker)
+    return "", ""
+
+
+def data_dir() -> Path:
+    value, _ = data_marker()
     if not value:
-        marker = ROOT / ".wc3data"
-        if marker.exists():
-            value = marker.read_text().splitlines()[0].strip() if marker.read_text().strip() else ""
-    if not value:
-        raise SystemExit("No game data: set WC3DATA or write the data folder's path into .wc3data")
+        main = main_checkout()
+        shared = f" (or into {main / '.wc3data'}, which every worktree reads)" if main else ""
+        raise SystemExit(f"No game data: set WC3DATA or write the data folder's path into .wc3data{shared}")
     path = Path(os.path.expanduser(value))
     if not (path / "War3.mpq").exists():
         raise SystemExit(f"{path} holds no War3.mpq")
     return path
 
 
-def run_make(kind: str = "build") -> tuple[bool, str]:
-    args = MAKE_TARGETS[kind]
-    jobs = [] if kind == "test" else [f"-j{os.cpu_count() or 4}"]
-    started = time.time()
-    proc = subprocess.run(["make", *jobs, *args], cwd=ROOT, capture_output=True, text=True)
-    out = (proc.stdout + proc.stderr).splitlines()
-    complaints = [line for line in out if COMPLAINT.search(line) and "JASS runtime error" not in line]
+def make_command(args: list[str]) -> tuple[list[str], dict[str, str]]:
+    """make and its environment. A Windows shell without make (PowerShell, Git Bash) goes through MSYS2's bash."""
+    env = dict(os.environ)
+    if os.name != "nt" or shutil.which("make"):
+        return ["make", *args], env
+    root = msys_root()
+    if not root:
+        raise SystemExit("No make on PATH and no MSYS2 in C:\\msys64: install it (docs/windows-build.md) or set "
+                         "MSYS2_ROOT")
+    # OS=Windows_NT is how the Makefile knows Windows. Not a login shell: that would move to $HOME and run the
+    # user's own profile, whose output lands in every answer; the two PATH entries are all the build needs of it.
+    env.update(MSYSTEM=msys_system(), OS="Windows_NT")
+    script = f'export PATH=/{MSYS_PREFIX[msys_system()]}/bin:/usr/bin:$PATH; exec make "$@"'
+    return [str(root / "usr" / "bin" / "bash.exe"), "-c", script, "make", *args], env
+
+
+def tool_env() -> dict[str, str]:
+    """The environment a built program starts in. Windows has no RPATH: it finds the engine's DLLs (build/lib)
+    and MSYS2's (SDL2, zlib, ...) through PATH."""
+    dirs = [str(ROOT / "build" / "lib"), *([str(msys_bin())] if os.name == "nt" and msys_bin() else [])]
+    return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")])}
+
+
+def keep_log(name: str, text: str) -> Path:
+    LOGS.mkdir(parents=True, exist_ok=True)
+    path = LOGS / f"{name}.log"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
+def complaints_of(lines: list[str], kind: str = "") -> list[str]:
     if kind == "lint":
-        complaints = [line for line in out if not line.endswith(": ok") and " ok (" not in line]
+        found = [line for line in lines if not line.endswith(": ok") and " ok (" not in line]
+    else:
+        found = [line for line in lines if (COMPLAINT.search(line) or TEST_SUMMARY.search(line))
+                 and "JASS runtime error" not in line]
+    return found[:MAX_COMPLAINTS] + ([f"... {len(found) - MAX_COMPLAINTS} more"] if len(found) > MAX_COMPLAINTS else [])
+
+
+def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
+    """`kind` is one of MAKE_TARGETS, or the first of any other make arguments (targets, VAR=VALUE)."""
+    args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
+    # The umbrella `test` runs its suites through its own parallel sub-make.
+    jobs = [] if kind == "test" else [f"-j{os.cpu_count() or 4}"]
+    cmd, env = make_command([*jobs, *args])
+    started = time.time()
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    out = proc.stdout + proc.stderr
+    log = keep_log("make-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"make {' '.join(args)}: {'ok' if proc.returncode == 0 else f'exit {proc.returncode}'} " \
-           f"in {time.time() - started:.0f}s"
-    body = complaints[:60]
-    if len(complaints) > 60:
-        body.append(f"... {len(complaints) - 60} more")
-    return proc.returncode == 0, "\n".join([head, *body])
+           f"in {time.time() - started:.0f}s; log {log}"
+    return proc.returncode == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
+
+
+def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, str]:
+    """One suite of `make test-<suite>`; with a pattern, only its matching tests."""
+    suite = suite.removeprefix("test-")
+    if not pattern:
+        return run_make(f"test-{suite}")
+    program = TEST_PROGRAMS.get(suite)
+    if not program:
+        raise SystemExit(f"{suite} takes no pattern (it is not one test program): run it whole, or one of "
+                         f"{', '.join(sorted(TEST_PROGRAMS))}")
+    binary = f"build/bin/{program}{EXE}"
+    # test-assets packs build/tests/tests.mpq, the fixture archive most suites read; it is quick when current.
+    ok, text = run_make(binary, "test-assets")
+    if not ok:
+        return False, text
+    cmd = [str(ROOT / binary), pattern]
+    if program == ENGINE_TESTS:
+        cmd = [str(ROOT / binary), "-data", "build/tests", *([] if roc else ["-tft"]), "+dedicated", "1", "+test", pattern]
+    started = time.time()
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          env=tool_env())
+    lines = (proc.stdout + proc.stderr).splitlines()
+    log = keep_log(f"test-{suite}", "\n".join(lines) + "\n")
+    found = complaints_of(lines)
+    ran = any(TEST_SUMMARY.search(line) for line in lines)
+    if not ran:  # a crash prints no summary: show where the output stopped
+        found += ["no summary line: the program stopped early (a crash?). Last lines:", *lines[-8:]]
+    head = f"{suite} {pattern!r}: {'ok' if proc.returncode == 0 and ran else f'exit {proc.returncode}'} " \
+           f"in {time.time() - started:.0f}s; log {log}"
+    return proc.returncode == 0 and ran, "\n".join([head, *found])
+
+
+def doctor() -> tuple[bool, str]:
+    """What an agent would otherwise find out with a dozen probes."""
+    lines, ok = [f"checkout {ROOT}"], True
+    main = main_checkout()
+    if main:
+        lines.append(f"main checkout {main} (this is a git worktree)")
+    if os.name == "nt" and not shutil.which("make"):
+        root = msys_root()
+        ok = ok and bool(root)
+        lines.append(f"make: through MSYS2 {msys_system()} in {root}" if root else
+                     "make: MISSING. Install MSYS2 (docs/windows-build.md) or set MSYS2_ROOT")
+    else:
+        make = shutil.which("make")
+        ok = ok and bool(make)
+        lines.append(f"make: {make}" if make else "make: MISSING")
+    value, source = data_marker()
+    if not value:
+        lines.append("game data: none named. Shots and retail checks need $WC3DATA or .wc3data (tests do not)")
+    else:
+        found = (Path(os.path.expanduser(value)) / "War3.mpq").exists()
+        lines.append(f"game data: {value} (from {source})" + ("" if found else ": NO War3.mpq THERE"))
+    built = [name for name in ("openwarcraft3", ENGINE_TESTS, "test_commands", "maptool", "mpqtool")
+             if (ROOT / "build" / "bin" / f"{name}{EXE}").exists()]
+    lines.append("built: " + (", ".join(built) if built else "nothing yet (tools/oww.py build)"))
+    lines.append(f"logs: {LOGS}; shots: {SHOTS}")
+    return ok, "\n".join(lines)
 
 
 def start_args(start: str) -> list[str]:
@@ -138,11 +301,6 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     return picture, "\n".join([head, f"log {out_dir / 'log.txt'}", *keep])
 
 
-def tool_env() -> dict[str, str]:
-    # Windows finds the tools' DLLs (libshared, librenderer, ...) through PATH.
-    return {**os.environ, "PATH": str(ROOT / "build" / "lib") + os.pathsep + os.environ.get("PATH", "")}
-
-
 def data_maps() -> list[list[str]]:
     data = data_dir()
     jobs = [[str(path)] for path in sorted((data / "Maps").rglob("*")) if path.suffix.lower() in (".w3m", ".w3x")]
@@ -172,10 +330,17 @@ def roundtrip(maps: list[str] | None = None) -> tuple[bool, str]:
 
 
 def main() -> int:
+    add_tool_dirs()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor", help="what this machine has: toolchain, game data, what is built")
     b = sub.add_parser("build", help="run make and print only the complaints")
-    b.add_argument("kind", nargs="?", default="build", choices=sorted(MAKE_TARGETS))
+    b.add_argument("what", nargs="*", default=["build"],
+                   help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
+    t = sub.add_parser("test", help="build one suite and run it, or its tests matching a pattern")
+    t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
+    t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
+    t.add_argument("--roc", action="store_true", help="engine tests in Reign of Chaos data instead of TFT")
     s = sub.add_parser("shot", help="headless capture of a menu scene or map")
     s.add_argument("start", nargs="?", default="menu")
     s.add_argument("--roc", action="store_true", help="Reign of Chaos instead of The Frozen Throne")
@@ -186,10 +351,15 @@ def main() -> int:
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
+    if argv[:1] == ["build"] and not {"-h", "--help"} & set(argv):  # make's own flags (-n, -k, -B) pass through
+        ok, text = run_make(*(argv[1:] or ["build"]))
+        print(text)
+        return 0 if ok else 1
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
-    if args.cmd == "build":
-        ok, text = run_make(args.kind)
+    if args.cmd in ("doctor", "build", "test"):
+        ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
+                    else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
     if args.cmd == "roundtrip":

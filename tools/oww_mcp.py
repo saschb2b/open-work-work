@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Open Work Work's MCP server for agents: tools/oww.py's build and shot as tools.
+"""Open Work Work's MCP server for agents: tools/oww.py's doctor, build, test and shot as tools.
 
 Each call answers with a few lines of text and, for shot, the picture inline,
 so an agent can build, check and look at the game in one round trip. It keeps
-no state of its own (captures land in build/shots/), so it can restart at any
-time. Python's standard library only (Pillow, when installed, shrinks the
-picture). MCP's stdio transport is JSON-RPC 2.0, one message per line.
+no state of its own (logs land in build/logs/, captures in build/shots/), so it
+can restart at any time. Python's standard library only (Pillow, when installed,
+shrinks the picture). MCP's stdio transport is JSON-RPC 2.0, one message per line.
 
-Registered in the repository's .mcp.json as "open-work-work"; to try it by
-hand, run `python3 tools/oww_mcp.py` and send a line such as
+Registered in the repository's .mcp.json as "open-work-work". The command there is git, with an alias that
+starts this file with python3, or python where there is no python3 (Windows): git is the one program every
+checkout has on PATH, and it runs the alias from the top of the checkout whatever the client's folder is. To
+try it by hand, run `python3 tools/oww_mcp.py` and send a line such as
 {"jsonrpc":"2.0","id":1,"method":"tools/list"}.
 """
 
@@ -27,12 +29,34 @@ import oww  # noqa: E402
 
 TOOLS = [
     {
+        "name": "doctor",
+        "description": "What this machine has: the checkout, the toolchain make runs through, where the game "
+                       "data is, which programs are built. Call it first instead of probing.",
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "build",
         "description": "Run make and answer with only the complaints (errors, warnings, failing tests, "
-                       "new lint findings). kind: build (default), test (whole suite, keeps going past "
-                       "failures), lint (ratchet baselines in tests/lint/), release (BUILD=release FFMPEG=1).",
+                       "new lint findings); the whole output is kept in build/logs/. kind: build (default), "
+                       "test (every suite, keeps going past failures), lint (ratchet baselines in tests/lint/), "
+                       "release (BUILD=release FFMPEG=1). args: any other make arguments instead, e.g. "
+                       "[\"test-commands\", \"test-menu\"] or [\"WERROR=1\", \"build\"].",
         "inputSchema": {"type": "object", "properties": {
             "kind": {"type": "string", "enum": sorted(oww.MAKE_TARGETS), "description": "What to run"},
+            "args": {"type": "array", "items": {"type": "string"},
+                     "description": "Make targets and VAR=VALUE settings; with kind they are added to it"},
+        }},
+    },
+    {
+        "name": "test",
+        "description": "Build one suite of make test-<suite> and run it. With a pattern, build only that suite's "
+                       "program and run its matching tests: the quick loop while writing one test. Answers with "
+                       "the failing assertions (file:line) and the summary line.",
+        "inputSchema": {"type": "object", "required": ["suite"], "properties": {
+            "suite": {"type": "string", "description": "commands, core, menu, server-net, wc3-engine, ... "
+                                                       "(a pattern needs one of: " + ", ".join(sorted(oww.TEST_PROGRAMS)) + ")"},
+            "pattern": {"type": "string", "description": "Tests to run, e.g. editor.* or wc3_save.rejects*"},
+            "roc": {"type": "boolean", "description": "Engine tests in Reign of Chaos data instead of TFT"},
         }},
     },
     {
@@ -74,8 +98,12 @@ def call(name, args):
     # oww reports bad input with SystemExit; turn it into a tool error instead of quitting.
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            if name == "build":
-                ok, text = oww.run_make(args.get("kind", "build"))
+            if name in ("doctor", "build", "test"):
+                more = [str(arg) for arg in args.get("args") or []]
+                ok, text = (oww.doctor() if name == "doctor" else
+                            oww.run_test(args.get("suite", ""), args.get("pattern", ""), bool(args.get("roc")))
+                            if name == "test" else
+                            oww.run_make(*([args["kind"], *more] if args.get("kind") else more or ["build"])))
                 return [{"type": "text", "text": text}], not ok
             if name == "shot":
                 picture, text = oww.shot(args.get("start", "menu"), bool(args.get("roc")), int(args.get("frame") or 0),
@@ -108,6 +136,7 @@ def answer(msg):
 
 
 def main():
+    oww.add_tool_dirs()
     for line in sys.stdin:
         if not line.strip():
             continue
