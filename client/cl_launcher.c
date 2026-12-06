@@ -20,7 +20,7 @@ typedef enum {
     LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
-typedef enum { LS_DIRECT, LS_DONE, NUM_LS } launcherSetting_t;
+typedef enum { LS_DIRECT, LS_MUSIC, LS_DONE, NUM_LS } launcherSetting_t;
 enum { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT };
 
 /* The start's command line as the launcher reads it. */
@@ -66,6 +66,7 @@ static cstring_t const launcher_direct[] = {
 
 static cstring_t const launcher_setting_names[NUM_LS] = {
     "Start the game directly",
+    "Music",
     "Done",
 };
 
@@ -89,6 +90,8 @@ static struct {
     bool keys;              /* the keyboard moved the focus: its ring shows (a controller shows it always) */
     bool idle, hidden;      /* the window lost the focus, or is minimised: frames slow down, or stop drawing */
     SDL_Cursor *hand;       /* the pointer over a control, as a desktop app shows it */
+    float mx, my;           /* the pointer in FDF units, for the game's own cursor (CL_SkinCursor) */
+    bool inside;            /* the pointer is over the window */
     bool over;              /* the pointer is over a control: the hand is up */
 } ln;
 
@@ -210,17 +213,21 @@ static void CL_LauncherOpenNotes(void) {
 /* One step of a settings row (dir -1 or 1); Done closes the dialog. The display (window, borderless, its size) is
  * the game's, in its own Options (Video, Display): the launcher has its own window and the editor its own. */
 static void CL_LauncherChangeSetting(int row, int dir) {
-    (void)dir; /* one on/off row: either way flips it */
-    if (row != LS_DIRECT) {
+    cstring_t const var = row == LS_DIRECT ? "cl_launcher" : "cl_launcher_music";
+    (void)dir; /* on/off rows: either way flips them */
+    CL_SkinClick();
+    if (row == LS_DONE) {
         ln.settings = false;
         return;
     }
-    Cvar_Set("cl_launcher", Cvar_Integer("cl_launcher", 1) ? "0" : "1");
+    Cvar_Set(var, Cvar_Integer(var, 1) ? "0" : "1");
     ln.dirty = true;
 }
 
+/* A row's value: Start the game directly is on when the launcher is off (cl_launcher 0). */
 static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
-    snprintf(out, size, "%s", row != LS_DIRECT ? "" : Cvar_Integer("cl_launcher", 1) ? "Off" : "On");
+    bool const on = row == LS_DIRECT ? !Cvar_Integer("cl_launcher", 1) : Cvar_Integer("cl_launcher_music", 1);
+    snprintf(out, size, "%s", row == LS_DONE ? "" : on ? "On" : "Off");
 }
 
 /* Play and Editor: this program again as a process of its own, past the launcher (-play, -editor), with the install
@@ -243,6 +250,7 @@ static bool CL_LauncherStarting(bool editor) {
 }
 
 static void CL_LauncherActivate(int item) {
+    CL_SkinClick();
     switch (item) {
     case LN_ROC: case LN_TFT: CL_LauncherEdition(item == LN_TFT); break;
     case LN_PLAY: if (ln.install.roc) CL_LauncherStart(false); break;
@@ -264,6 +272,9 @@ static void CL_LauncherActivate(int item) {
 #define LN_ART_W SETUP_PX(320) // FDF units; the art column's width: Play, its settings and 32-pixel margins
 #define LN_M SETUP_PX(32)      // FDF units; the margin inside the column and around the page
 #define LN_WC_W SETUP_PX(46)   // FDF units; a window control's width, as the system's own
+#define LN_LOGO_Y 96           // reference pixels; the logo model's origin under the title bar: its art hangs above it
+#define LN_ART_H 150           // reference pixels; the painting's band at the head of the news card
+#define LN_TRIM_ALPHA 110      // alpha of 255; the accent's line along the art column's edge, a trim, not a border
 #define LN_NEWS_TEXT ((color32_t){ 180, 185, 193, 255 }) // the news's body text: a step under the headline's white
 
 /* A control of the page in its rect (ln.rects[item], set by the caller), with the page's focus and mouse-over. */
@@ -367,10 +378,15 @@ static void CL_LauncherDrawGame(void) {
     CL_SetupShade(&(rect_t){ 0, SETUP_PX(240), LN_ART_W, SETUP_PX(160) }, SETUP_BAR, 0.0f, 0.7f);
     CL_SetupShade(&(rect_t){ 0, SETUP_PX(400), LN_ART_W, SETUP_PX(70) }, SETUP_BAR, 0.7f, 0.94f);
     CL_SetupFill(0, SETUP_PX(470), LN_ART_W, H - SETUP_PX(470), (color32_t){ 14, 15, 18, 240 });
+    color32_t trim = CL_SkinAccent();
+    trim.a = LN_TRIM_ALPHA;
+    CL_SetupFill(LN_ART_W - look.px, LN_BAR_H, look.px, H - LN_BAR_H, trim); /* the column's edge, as the game's art */
     y = LN_BAR_H + SETUP_PX(36);
-    y += CL_SetupText(&(setupText_t){ look.big, "WARCRAFT III", x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT });
-    CL_SetupText(&(setupText_t){ look.label, ln.tft ? "THE FROZEN THRONE" : "REIGN OF CHAOS", x + SETUP_PX(2), y, w,
-                                 SETUP_WHITE, FONT_JUSTIFYLEFT });
+    if (!CL_SkinLogo(LN_ART_W / 2, LN_BAR_H + SETUP_PX(LN_LOGO_Y))) { /* the game's own logo, else its name written */
+        y += CL_SetupText(&(setupText_t){ look.big, "WARCRAFT III", x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT });
+        CL_SetupText(&(setupText_t){ look.label, ln.tft ? "THE FROZEN THRONE" : "REIGN OF CHAOS", x + SETUP_PX(2), y,
+                                     w, SETUP_WHITE, FONT_JUSTIFYLEFT });
+    }
 
     if (ln.notice[0])
         CL_SetupText(&(setupText_t){ look.small, ln.notice, x, label - SETUP_PX(12) - CL_SetupMeasure(look.small,
@@ -468,17 +484,22 @@ static float CL_LauncherNews(float x, float y, float w, float end, bool draw) {
     return y + SETUP_PX(36) - top;
 }
 
+/* The news card, with the edition's painting as its header band when the skin names one, a trim of the accent under
+ * it, as the game edges its art. */
 static void CL_LauncherDrawNews(float W) {
     float const x = LN_ART_W + LN_M, y = LN_BAR_H + SETUP_PX(76), cw = W - LN_ART_W - 2 * LN_M, pad = SETUP_PX(28);
-    float const w = MIN(cw - 2 * pad, SETUP_PX(640)), end = 0.6f - LN_M - pad - SETUP_PX(60);
-    float const content = CL_LauncherNews(x + pad, y + pad, w, end, false) + 2 * pad;
+    rect_t const band = { x, y, cw, SETUP_PX(LN_ART_H) };
+    bool const art = CL_SkinHasArt();
+    float const top = art ? y + band.h : y, w = MIN(cw - 2 * pad, SETUP_PX(640)), end = 0.6f - LN_M - pad - SETUP_PX(60);
+    float const content = CL_LauncherNews(x + pad, top + pad, w, end, false) + 2 * pad + (top - y);
     float const h = MIN(0.6f - LN_M - y, MAX(SETUP_PX(200), content));
     CL_SetupPanel(&(rect_t){ x, y, cw, h }, PANEL_CARD);
-    CL_LauncherNews(x + pad, y + pad, w, end, true);
+    if (art && CL_SkinArt(&band)) CL_SetupFill(x, top - SETUP_PX(2), cw, SETUP_PX(2), CL_SkinAccent());
+    CL_LauncherNews(x + pad, top + pad, w, end, true);
 }
 
 static void CL_LauncherDrawSettings(float W) {
-    rect_t const dialog = { W / 2 - 0.23f, 0.15f, 0.46f, 0.26f };
+    rect_t const dialog = { W / 2 - 0.23f, 0.14f, 0.46f, 0.30f };
     float const x = dialog.x + 0.04f, w = dialog.w - 0.08f, row_h = 0.036f;
     float y = dialog.y + 0.04f;
     char value[64];
@@ -518,6 +539,7 @@ static void CL_LauncherDraw(void) {
     if (!ln.page) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 0, 0, 0, 150 }); /* the dialog on top is all that is lit */
     if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
     CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
+    CL_SkinCursor(ln.mx, ln.my, ln.inside); /* over everything */
 }
 
 /* ------------------------------------------------------------------------------------------------ input */
@@ -634,6 +656,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         re.WindowChanged(); /* a resized window: the renderer reads its new drawable at the next frame */
         switch (event->window.event) {
         case SDL_WINDOWEVENT_FOCUS_LOST: ln.idle = true; break;
+        case SDL_WINDOWEVENT_LEAVE: ln.inside = false; break;
         case SDL_WINDOWEVENT_FOCUS_GAINED: ln.idle = false; break;
         case SDL_WINDOWEVENT_MINIMIZED: ln.hidden = true; break;
         case SDL_WINDOWEVENT_RESTORED:
@@ -653,6 +676,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
         break;
     case SDL_MOUSEMOTION:
         ln.whover = CL_LauncherHit(ln.wrects, NUM_WC, event->motion.x * look.px, event->motion.y * look.px);
+        ln.mx = event->motion.x * look.px, ln.my = event->motion.y * look.px, ln.inside = true;
         break;
     case SDL_MOUSEBUTTONDOWN: /* the window's own controls answer over any dialog */
         ln.keys = false;
@@ -787,6 +811,7 @@ static void CL_LauncherFrame(void) {
     if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
     if (state == SETUP_QUIT) CL_LauncherFinish();
     CL_LauncherCursor();
+    CL_SkinFrame(!ln.idle && !ln.hidden); /* the start sound, the music behind the game it started or not */
     if (!ln.hidden) {
         re.BeginFrame();
         CL_LauncherDraw();
@@ -823,6 +848,7 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
                                                 "0=start the game directly");
     Cvar_GetD("cl_launcher_expansion", "1", CVAR_ARCHIVE, "the launcher's edition: 1=The Frozen Throne when the "
                                                           "install has it, 0=Reign of Chaos");
+    Cvar_GetD("cl_launcher_music", "1", CVAR_ARCHIVE, "the launcher's music (the edition's main-menu theme): 1=on, 0=off");
     if (Cvar_Integer("dedicated", 0)) return LAUNCH_PLAY; /* a dedicated server never shows UI */
     CL_LauncherArgs(argc, argv, &args);
     usable = dir && *dir && WC3Data_Probe(dir, &probe);

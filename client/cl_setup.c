@@ -52,15 +52,6 @@ launcherLook_t look;
  * FDF units (screen height 0.6); SETUP_PX gives the 720-pixel-high reference layout's pixels in them
  * (docs/first-run-setup.md, "The look"). */
 
-static struct {
-    bool wc3;                          /* an install lent its archives */
-    bool tft;                          /* that install has The Frozen Throne */
-    handle_t archives[3];              /* War3.mpq, War3x.mpq, War3Patch.mpq mounted for the launcher */
-    model_t *menu;                     /* the main menu's 3D scene (GlueSpriteLayerBackground) */
-    uint32_t menu_time;
-    char expansion[8];                 /* fs_expansion before the launcher: The Frozen Throne art needs it on */
-} skin;
-
 /* The palette: text, secondary text, disabled text, attention (an update, a problem worth a look) and errors. */
 color32_t const SETUP_YELLOW = { 255, 198, 64, 255 }, SETUP_WHITE = { 242, 244, 247, 255 };
 color32_t const SETUP_GREY = { 139, 144, 153, 255 }, SETUP_OFF = { 90, 95, 104, 255 };
@@ -73,10 +64,17 @@ static color32_t const UI_RAISED = { 42, 45, 52, 255 }, UI_RAISED_HOVER = { 52, 
 static color32_t const UI_PILL_TEXT = { 208, 212, 218, 255 }, UI_GHOST_HOVER = { 255, 255, 255, 20 };
 static color32_t const UI_ROW = { 28, 30, 35, 230 }, UI_ROW_HOVER = { 34, 37, 43, 240 };
 static color32_t const UI_ROW_ON = { 48, 53, 64, 255 }; /* the chosen row, a clear step over the others */
-/* The blue of the primary action, its hover, the lighter part attached to it, a chosen row's bar, the focus ring. */
-static color32_t const UI_BLUE = { 22, 102, 216, 255 }, UI_BLUE_HOVER = { 31, 117, 234, 255 };
-static color32_t const UI_BLUE_PART = { 37, 132, 245, 255 }, UI_BAR = { 26, 115, 232, 255 };
+/* The focus ring. The primary action, the part attached to it and a chosen row's bar take the edition's accent
+ * (CL_SkinAccent): its hover and its attached part are lighter by these steps. */
 static color32_t const UI_FOCUS = { 191, 220, 255, 255 };
+#define UI_HOVER_STEP 18 // colour levels; Play under the mouse, a step lighter than the accent
+#define UI_PART_STEP 34  // colour levels; the part attached to Play (its settings), lighter again, as a split button's
+
+/* A colour lighter by step levels in each channel, its alpha kept. */
+static color32_t CL_SetupLighter(color32_t c, int step) {
+    for (int i = 0; i < 3; i++) (&c.r)[i] = (uint8_t)MIN(255, (&c.r)[i] + step);
+    return c;
+}
 
 #ifndef _WIN32
 static bool CL_BrowseDraw(float W);
@@ -89,45 +87,6 @@ static void CL_BrowseOpen(cstring_t dir);
 void CL_SceneFDF(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf, 0.6f }); }
 static void CL_SceneText(void) { re.SetUIScene(&(rect_t){ 0, 0, look.wf * look.k, 0.6f * look.k }); }
 static float CL_FX(float fdf) { return look.ox + fdf; } /* x on the centred 0.8 x 0.6 canvas */
-
-/* The menu art of an install: its archives are opened for the launcher only. The first install that lends it keeps
- * it until the launcher ends; source is the install in use, or the best one found. */
-void CL_SkinLoad(wc3Data_t const *source) {
-    static cstring_t const names[3] = { "War3.mpq", "War3x.mpq", "War3Patch.mpq" };
-
-    if (skin.wc3 || !source || !source->roc) return;
-    for (int i = 0; i < 3; i++) {
-        PATHSTR path;
-        if ((i == 1 && !source->tft) || (i == 2 && !source->old_patch)) continue;
-        if (FS_IsArchiveMounted(names[i])) continue; /* already the game's; not ours to close */
-        if (WC3Data_ArchivePath(source->path, names[i], path, sizeof(path))) skin.archives[i] = FS_AddArchive(path);
-    }
-    if (!skin.archives[0] && !FS_IsArchiveMounted("War3.mpq")) return;
-    /* The file system hides War3x.mpq content unless The Frozen Throne is the active edition. */
-    snprintf(skin.expansion, sizeof(skin.expansion), "%s", Cvar_String("fs_expansion", "0"));
-    skin.tft = source->tft;
-    if (source->tft) Cvar_Set("fs_expansion", "1");
-    skin.wc3 = true;
-    CL_SkinEdition(source->tft);
-    look.font_height = 0; /* reload the title in Friz Quadrata */
-}
-
-/* The edition's own main-menu scene behind the launcher, as the game shows it: MainMenu3D_exp for The Frozen Throne,
- * MainMenu3D for Reign of Chaos. fs_expansion follows, since War3x.mpq hides the Reign of Chaos scene's files. */
-void CL_SkinEdition(bool tft) {
-    if (!skin.wc3) return;
-    tft = tft && skin.tft;
-    Cvar_Set("fs_expansion", tft ? "1" : "0");
-    skin.menu = re.LoadModel(tft ? "UI\\Glues\\MainMenu\\MainMenu3D_exp\\MainMenu3D_exp.mdx"
-                                 : "UI\\Glues\\MainMenu\\MainMenu3D\\MainMenu3D.mdx");
-    skin.menu_time = 0;
-}
-
-void CL_SkinUnload(void) {
-    for (int i = 0; i < 3; i++) FS_RemoveArchive(skin.archives[i]);
-    if (skin.wc3) Cvar_Set("fs_expansion", skin.expansion);
-    memset(&skin, 0, sizeof(skin));
-}
 
 static font_t *CL_SetupFont(cstring_t file, float fdf_size, uint32_t window_height) {
     /* A font size is half its height in window pixels (glyphs bake at 2 px per font unit). */
@@ -144,12 +103,13 @@ bool CL_SetupLayout(size2_t window) {
     look.ox = (look.wf - 0.8f) / 2;
     if (look.font_height != h || !look.body) {
         look.font_height = h;
-        look.big = CL_SetupFont(skin.wc3 ? "Fonts\\FRIZQT__.TTF" : "fonts/NotoSans-Bold.ttf", SETUP_PX(40), h);
-        look.title = CL_SetupFont("fonts/NotoSans-Bold.ttf", SETUP_PX(20), h);
-        look.heading = CL_SetupFont("fonts/NotoSans-Bold.ttf", SETUP_PX(15), h);
+        cstring_t const face = CL_SkinFont(); /* the game's own (Friz Quadrata) for the display type, else Noto Sans */
+        look.big = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(40), h);
+        look.title = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(20), h);
+        look.heading = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(15), h);
         look.body = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(14), h);
         look.small = CL_SetupFont("fonts/NotoSans-Regular.ttf", SETUP_PX(13), h);
-        look.label = CL_SetupFont("fonts/NotoSans-Bold.ttf", SETUP_PX(12), h);
+        look.label = CL_SetupFont(face ? face : "fonts/NotoSans-Bold.ttf", SETUP_PX(12), h);
     }
     CL_SceneFDF();
     return true;
@@ -259,11 +219,11 @@ void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state) {
     float const ty = r->y + (r->h - fh) / 2 - SETUP_PX(2);
     color32_t text = on ? SETUP_WHITE : SETUP_OFF;
     if (big)
-        CL_SetupFill(r->x, r->y, r->w, r->h, !on ? UI_RAISED : hover ? UI_BLUE_HOVER : state & SB_DARK ? UI_BLUE_PART
-                                                                                                          : UI_BLUE);
+        CL_SetupFill(r->x, r->y, r->w, r->h, !on ? UI_RAISED : CL_SetupLighter(CL_SkinAccent(), hover ? UI_HOVER_STEP
+                                                                                     : state & SB_DARK ? UI_PART_STEP : 0));
     else if (row) {
         CL_SetupFill(r->x, r->y, r->w, r->h, state & SB_DOWN ? UI_ROW_ON : hover ? UI_ROW_HOVER : UI_ROW);
-        if (state & SB_DOWN) CL_SetupFill(r->x, r->y, SETUP_PX(3), r->h, on ? UI_BAR : SETUP_OFF);
+        if (state & SB_DOWN) CL_SetupFill(r->x, r->y, SETUP_PX(3), r->h, on ? CL_SkinAccent() : SETUP_OFF);
         if (on && !(state & SB_DOWN) && !hover) text = SETUP_GREY;
     } else if (state & SB_GHOST) {
         if (hover) CL_SetupFill(r->x, r->y, r->w, r->h, UI_GHOST_HOVER);
@@ -275,23 +235,6 @@ void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state) {
     if (state & SB_FOCUS) CL_SetupRing(r);
     CL_SetupText(&(setupText_t){ big ? look.title : row ? look.body : look.heading, label, r->x + inset, ty,
                                  r->w - inset, text, row ? FONT_JUSTIFYLEFT : FONT_JUSTIFYCENTER });
-}
-
-/* The page's colour, and over it the edition's animated main-menu scene, as menu_glue_scene.c draws it, when an
- * install lends it. The launcher covers all but its art column. */
-void CL_SetupBackground(float W, float H) {
-    uint32_t const now = SDL_GetTicks();
-    renderEntity_t entity = { .model = skin.menu, .scale = 1.0f, .number = MAX_GAME_ENTITIES - 2,
-                              .instance_id = (uintptr_t)&skin,
-                              .flags = RF_NO_SHADOW | RF_NO_FOGOFWAR | RF_PORTRAIT_LIGHTING };
-    CL_SetupFill(0, 0, W, H, SETUP_BAR);
-    if (!skin.wc3 || !skin.menu || !re.SetEntityAnimFrame(skin.menu, "Stand", &entity)) return;
-    re.RenderFrame(&(viewDef_t){ .viewport = { 0, 0, 1, 1 }, .num_entities = 1, .entities = &entity, .time = now,
-                                 .deltaTime = skin.menu_time && now >= skin.menu_time ? now - skin.menu_time : 0,
-                                 .rdflags = RDF_NOWORLDMODEL | RDF_NOFRUSTUMCULL | RDF_USE_ENTITY_CAMERA |
-                                            RDF_ISOLATED_PARTICLES });
-    skin.menu_time = now;
-    CL_SceneFDF();
 }
 
 bool CL_SetupInside(rect_t const *r, float x, float y) {

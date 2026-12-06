@@ -138,29 +138,47 @@ containing `gamescope`, `SteamGamepadUI` or `GAMESCOPE_WAYLAND_DISPLAY`.
 ## How it looks
 
 The launcher is laid out after a modern game launcher, Blizzard's own app the owner's model (owner decision,
-2026-12-06): a dark charcoal window with its own title bar, the game's art and name in a full-height column on the
-left, Play as a large blue button with its settings attached, pills for the other actions and a plain card for the
-news. It carries no Blizzard logo or name: the title bar says "Open Work Work", the column the game's name.
+2026-12-06): a dark charcoal window with its own title bar, the game's art in a full-height column on the left, Play as
+a large button with its settings attached, pills for the other actions and a card for the news. What makes it
+Warcraft III comes from the install in use (owner decision, 2026-12-07): the edition's animated main-menu scene and
+logo, its music, Friz Quadrata, a loading-screen painting over the news, the game's menu cursor and click, an accent
+per edition, and the peon's "Work, work." when the launcher starts (Open Work Work). No Blizzard logo or name of the
+launcher's own: the title bar says "Open Work Work".
+
+**The skin.** `client/cl_launcher_skin.c` names no game file. The game says what to take in its
+`games/warcraft-3/share/config.cfg`, as `cl_launcher_skin_<name>` cvars, one edition's value under
+`cl_launcher_skin_<name>_v0` (Reign of Chaos) or `_v1` (The Frozen Throne). A value `@Key` is a key of the theme file
+(`cl_launcher_theme`, `UI\war3skins.txt`, section `cl_launcher_theme_section`, `Default`), looked up as `Key_V0` or
+`Key_V1` and then as `Key`, so the logo, the music and the font are the ones the game's own menus use:
+
+| Name | Warcraft III's | Used for |
+|---|---|---|
+| `logo` | `@MainMenuLogo`: `WarCraftIIILogo.mdl`, `WarCraftIIILogo_exp.mdl` | The animated logo at the column's head, a sprite (`re.DrawSprite`); the name in Friz without it |
+| `music`, `music_volume` | `@GlueMusic`: `Mainscreen.mp3`, `War3XMainScreen.mp3`; `0.4` | The menu music at 0.4 of the player's music volume, only while the launcher has the focus (behind the game it started it stops); Settings, Music turns it off (`cl_launcher_music`) |
+| `font` | `@MasterFont`: Friz Quadrata | The logo's fallback, Play, headings, labels and pills; text stays Noto Sans |
+| `scene` | `MainMenu3D.mdx`, `MainMenu3D_exp.mdx` | The animated scene behind the art column |
+| `art`, `art_view` | The loading screens `Generic-Loading` (the world map) and the multiplayer Undead one (the Lich King), four tiles each | The band over the news; the view, "left top width" in fractions of the picture, picks its part |
+| `accent` | `168 112 32` (Lordaeron's gold), `36 110 176` (Northrend's ice) | Play, its settings, the chosen edition's bar, the column's edge and the band's trim |
+| `click` | `GlueScreenClick` (`UISounds.slk`) | Every press |
+| `start_sound` | `Units\Orc\Peon\PeonYes3.wav` | Played once, 0.4 s after the launcher opens: "Work, work." |
+
+The menu cursor is the renderer's own (`re.DrawCursor`, the theme's `Cursor`), drawn over everything; the system's
+pointer shows where it has none. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and
+`War3x.mpq` and `War3Patch.mpq` when present), the sound device with them (`S_Init`); `fs_expansion` follows the
+page's edition, because the file system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed
+again and `fs_expansion` is set as it was. Without an install the column is plain dark, the name written in Noto Sans,
+the accent blue, and nothing plays.
 
 | Part | Look |
 |---|---|
-| Title bar | 40 px, `#0E0F12`; "Open Work Work" in 14 px bold grey; window controls 46 x 40, close red under the mouse |
-| Art column | 320 px; the edition's animated main-menu scene, clear at its head, shaded into `#0E0F12` from y 240 (0%) to 400 (70%) and 470 (94%), solid dark under the controls; "WARCRAFT III" in the install's Friz Quadrata (40 px, white) and the edition under it |
-| Edition | Two 40 px rows, `#1C1E23`, the chosen one `#262931` with a 3 px blue bar |
-| Play | 56 px, `#1666D8` (hover `#1F75EA`), 20 px bold white; settings a 56 px square in `#2584F5` joined to it |
-| Pills | 36 px, `#2A2D34` (hover `#343843`), 14 px bold, 16 px each side of the label |
-| Page and card | Page `#16171B`; news card `#1E2026`, no border, as tall as its content (200 px at least) |
-| Text | White `#F2F4F7`, secondary `#8B9099`, labels in 12 px bold capitals |
-| Focus | A 2 px `#BFDCFF` ring just inside the control, on Play from the start |
-
-The art comes from the install in use (on a first start, the best one the search found): `War3.mpq` (plus
-`War3x.mpq` and `War3Patch.mpq` when present) is opened with `FS_AddArchive` for the launcher only. From it come the
-animated main-menu scene (`MainMenu3D_exp` for The Frozen Throne, `MainMenu3D` otherwise, rendered like
-`menu_glue_scene.c` does) and Friz Quadrata (`Fonts\FRIZQT__.TTF`) for the game's name. `fs_expansion` follows the
-page's edition, because the file system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed
-again (`FS_RemoveArchive`) and `fs_expansion` is set for the game, so the chosen folder is mounted normally by
-`FS_AddDataDirectory`. Everything else is drawn with rectangles and the bundled Noto Sans
-(`share/fonts/NotoSans-*.ttf`, OFL, see `share/fonts/OFL.txt`); without an install the column is plain dark.
+| Title bar | 40 px, `#0E0F12`; "Open Work Work" in the display font, grey; window controls 46 x 40, close red under the mouse |
+| Art column | 320 px; the scene, clear at its head, shaded into `#0E0F12` from y 240 (0%) to 400 (70%) and 470 (94%), solid dark under the controls; a one-pixel trim of the accent along its edge |
+| Edition | Two 40 px rows, `#1C1E23`, the chosen one lighter with a 3 px bar of the accent |
+| Play | 56 px in the accent (lighter under the mouse), 20 px display font; settings a 56 px square joined to it, lighter again |
+| Pills | 36 px, `#2A2D34` (hover `#343843`), the display font |
+| Page and card | Page `#16171B`; news card `#1E2026`, no border, the painting's 150 px band at its head over a 2 px trim, as tall as its content |
+| Text | White `#F2F4F7`, secondary `#8B9099`, labels in 12 px capitals |
+| Focus | A 2 px `#BFDCFF` ring just inside the control, once a key or a controller moves the focus |
 
 ![Nothing found](images/first-run-setup-empty.jpg)
 

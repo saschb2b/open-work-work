@@ -7,3 +7,7 @@
 - **The display is set in the game.** Options, Video, Display now offers a window of each size or Borderless, which
   the launcher's settings no longer do. The launcher and the editor always open as normal windows, the editor
   maximised.
+- **The launcher looks and sounds like Warcraft III.** It shows the edition's own animated logo, a loading-screen
+  painting over the news, the game's menu cursor and Friz Quadrata, in Lordaeron's gold or Northrend's ice. It plays
+  the main-menu music quietly, the menu's click on every button, and greets you with the peon's "Work, work."
+  Builds without FFmpeg now play the game's MP3 music too.

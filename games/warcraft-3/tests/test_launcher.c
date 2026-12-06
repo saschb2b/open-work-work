@@ -99,6 +99,9 @@ static void LT_EndFrame(void) {
 static void LT_Screenshot(void) {}
 static void LT_WindowChanged(void) {}
 static void LT_SetWindowSize(uint32_t w, uint32_t h) { lt.window = (size2_t){ w, h }, lt.window_sets++; }
+static bool LT_DrawCursor(drawCursor_t const *cursor) { return (void)cursor, false; }
+static void LT_DrawSprite(drawSprite_t const *sprite) { (void)sprite; }
+static size2_t LT_GetTextureSize(texture_t const *texture) { return (void)texture, (size2_t){ 0, 0 }; }
 static void LT_SetWindowChrome(windowChrome_t const *chrome) {
     lt.chrome = chrome ? *chrome : (windowChrome_t){ 0 }, lt.framed = !chrome;
 }
@@ -137,6 +140,20 @@ bool CL_StartSelf(cstring_t const *args, uint32_t count) {
     return true;
 }
 void CL_ReapProcesses(void) {}
+
+/* The sound and music the launcher's skin plays (cl_launcher_skin.c): recorded. test_commands links no mixer; the
+ * file player's stand-in is test_editor_sound.c's. */
+extern PATHSTR test_sound_played;
+static PATHSTR lt_sound_named, lt_music;
+static uint32_t lt_music_stops;
+static int32_t lt_music_volume = -1;
+void S_PlaySoundByName(cstring_t name) { snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name); }
+void CL_MusicInit(void) {}
+void CL_MusicShutdown(void) {}
+void CL_MusicUpdate(void) {}
+void CL_MusicSetVolume(int32_t volume) { lt_music_volume = volume; }
+void CL_MusicPlayMenu(cstring_t playlist) { snprintf(lt_music, sizeof(lt_music), "%s", playlist); }
+void CL_MusicStopMenu(void) { lt_music_stops++, lt_music[0] = '\0'; }
 /* client/cl_editor_lib.c's probe; the tests say whether the module is there, whatever the build tree holds. */
 bool CL_EditorPresent(void) { return lt.editor; }
 void CON_printf(cstring_t fmt, ...) { (void)fmt; }
@@ -236,7 +253,8 @@ static void LT_Begin(ltStep_t step) {
                         .BeginFrame = LT_BeginFrame, .EndFrame = LT_EndFrame, .Screenshot = LT_Screenshot,
                         .WindowChanged = LT_WindowChanged, .SetWindowSize = LT_SetWindowSize,
                         .SetWindowChrome = LT_SetWindowChrome, .SetWindowState = LT_SetWindowState,
-                        .GetWindowState = LT_GetWindowState,
+                        .GetWindowState = LT_GetWindowState, .DrawCursor = LT_DrawCursor,
+                        .DrawSprite = LT_DrawSprite, .GetTextureSize = LT_GetTextureSize,
                         .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = 0;
     lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
@@ -244,6 +262,7 @@ static void LT_Begin(ltStep_t step) {
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");
+    Cvar_Set("cl_launcher_music", "1");
     Cvar_Set("dedicated", "0");
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("data", "");
@@ -503,7 +522,8 @@ TEST(launcher, change_takes_another_folder) {
     T_ASSERT(strstr(lt.args, lt_other) && strstr(lt.args, "-tft"));
 }
 
-/* Settings (controller Y): Start the game directly, set at once and written to config.cfg when the launcher closes.
+/* Settings (controller Y): Start the game directly and Music, set at once and written to config.cfg when the launcher
+ * closes.
  * The display is the game's (its Options): no resolution or fullscreen here, and the launcher's own window comes up
  * plain while the game's is borderless. */
 static void LT_StepSettings(void) {
@@ -521,11 +541,16 @@ static void LT_StepSettings(void) {
         break;
     case 2:
         T_STREQ(Cvar_String("cl_launcher", ""), "0");
-        T_ASSERT(LT_Find("On"));
-        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
+        T_ASSERT(LT_Find("Music"));
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Music off */
         lt.stage++;
         break;
     case 3:
+        T_STREQ(Cvar_String("cl_launcher_music", ""), "0");
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
+        lt.stage++;
+        break;
+    case 4:
         if (LT_Find("Start the game directly")) return;
         T_ASSERT(LT_Find("Play")); /* the page again, the dialog closed */
         LT_Key(SDLK_ESCAPE); /* backs out of nothing on the page: the launcher stays */
@@ -548,12 +573,13 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     Cvar_Set("vid_native", "1");
     Cvar_Set("vid_fullscreen", "1"); /* the game's borderless default */
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
-    T_EQ(lt.stage, 4u);
+    T_EQ(lt.stage, 5u);
     T_EQ(lt.init_fullscreen, 0); /* the launcher's window came up plain */
     T_STREQ(Cvar_String("vid_fullscreen", ""), "1"); /* and the game's setting is as it was */
     T_STREQ(Cvar_String("vid_native", ""), "1");
     if ((f = fopen(config, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
     T_ASSERT(strstr(text, "seta cl_launcher \"0\"") != NULL);
+    T_ASSERT(strstr(text, "seta cl_launcher_music \"0\"") != NULL);
     T_ASSERT(strstr(text, "seta vid_fullscreen \"1\"") != NULL);
 
     /* the next start goes straight into the game; -launcher shows the page again */
@@ -710,6 +736,62 @@ TEST(launcher, title_bar_moves_sizes_and_closes_the_window) {
     Cvar_Set("data", dir);
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 4u);
+}
+
+/* The skin (cl_launcher_skin.c): the start sound once its gap is past; the edition's music from the theme file,
+ * "@Theme" looked up as Theme_V1 for The Frozen Throne and as Theme for Reign of Chaos, which has no Theme_V0, at the
+ * skin's share of the volume; the
+ * game's click on a press; the edition's accent; the music stopping while another window has the focus. */
+static void LT_StepSkin(void) {
+    color32_t const accent = CL_SkinAccent();
+    switch (lt.stage) {
+    case 0:
+        if (!LT_Find("Play") || !test_sound_played[0]) return;
+        T_STREQ(test_sound_played, "Fixture\\Work.wav");
+        T_STREQ(lt_music, "Fixture\\Tft.mp3");
+        T_EQ(lt_music_volume, 50); /* 0.4 of 127: behind the launcher, not at full blast */
+        T_ASSERT(accent.r == 10 && accent.g == 20 && accent.b == 30);
+        LT_Click("Reign of Chaos"), lt.stage++;
+        break;
+    case 1:
+        if (strcmp(lt_music, "Fixture\\Any.mp3")) return;
+        T_STREQ(lt_sound_named, "GlueScreenClick");
+        CL_LauncherEvent(&(SDL_Event){ .window = { .type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_FOCUS_LOST } });
+        lt.stage++;
+        break;
+    case 2:
+        if (lt_music[0]) return; /* stopped behind the game's window */
+        LT_Pad(SDL_CONTROLLER_BUTTON_B), lt.stage++;
+        break;
+    }
+}
+
+TEST(launcher, skin_plays_its_sounds_and_the_editions_music) {
+    static cstring_t const vars[][2] = {
+        { "cl_launcher_theme", "LauncherTheme.txt" },
+        { "cl_launcher_theme_section", "Default" },
+        { "cl_launcher_skin_music", "@Theme" },
+        { "cl_launcher_skin_start_sound", "Fixture\\Work.wav" },
+        { "cl_launcher_skin_click", "GlueScreenClick" },
+        { "cl_launcher_skin_accent_v1", "10 20 30" },
+        { "cl_launcher_skin_music_volume", "0.4" },
+    };
+    PATHSTR dir, themes;
+    char path[MAX_PATHLEN + 32];
+    FILE *f;
+    LT_Begin(LT_StepSkin);
+    LT_Install("launcher-skin", true, dir);
+    snprintf(themes, sizeof(themes), "%s", Test_TempPath("launcher-theme"));
+    lt_mkdir(themes);
+    snprintf(path, sizeof(path), "%s/LauncherTheme.txt", themes);
+    if ((f = fopen(path, "wb"))) fputs("[Default]\nTheme_V1=Fixture\\Tft.mp3\nTheme=Fixture\\Any.mp3\n", f), fclose(f);
+    T_ASSERT(FS_AddDataDirectory(themes));
+    FOR_LOOP(i, sizeof(vars) / sizeof(*vars)) Cvar_Set(vars[i][0], vars[i][1]);
+    test_sound_played[0] = lt_sound_named[0] = lt_music[0] = '\0';
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 3u);
+    FOR_LOOP(i, sizeof(vars) / sizeof(*vars)) Cvar_Set(vars[i][0], "");
 }
 
 /* The update row for each updater state: its line, its button and what the button does. */
