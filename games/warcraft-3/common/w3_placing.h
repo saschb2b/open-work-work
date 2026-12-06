@@ -41,7 +41,8 @@ typedef struct {
 } w3PlaceTables_t;
 
 /* A new or placed object where it goes: its row and table, the map's terrain, its tileset's water (Water.slk height,
- * tiles), the object's pathing texture (NULL: it has none and is not put on the grid) and the war3map.doo version. */
+ * tiles), the object's pathing texture (NULL: it has none and is not put on the grid), the war3map.doo version, and
+ * for a new one the facing its placer gives it over the row's (a script's ed_place; NULL: the row's). */
 typedef struct {
     w3PlaceRow_t const *row;
     w3PlaceTable_t table;
@@ -49,6 +50,7 @@ typedef struct {
     float water;
     w3Footprint_t const *foot;
     uint32_t version;
+    float const *turn; /* radians, 0 to 2 pi (W3_Radians) */
 } w3Site_t;
 
 /* The rules a placement can break, as maptool -doodads counts them; W3_PlaceCheck answers a mask of them. */
@@ -87,6 +89,9 @@ float W3_GroundZ(w3eFile_t const *w3e, uint8_t const *verts, float const pos[2])
 /* Where a new object of site stands at pos: the ground, or for a doodad that floats over water at its nearest vertex
  * the water surface when that is higher. */
 float W3_SiteZ(w3Site_t const *site, float const pos[2]);
+/* A facing in degrees as war3map.doo and war3mapUnits.doo keep it: radians from 0 up to 2 pi, a full turn taken off
+ * or added first (-90 is 270). The one conversion of the properties dialogs, maptool -units -set and ed_place. */
+float W3_Radians(double degrees);
 /* pos put where an object with pathing texture foot, turned at angle, stands on the grid: the texture's lower-left
  * corner on the W3_PLACE_GRID from the map's corner. */
 void W3_PutOnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, float pos[2]);

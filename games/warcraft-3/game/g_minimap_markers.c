@@ -1,0 +1,331 @@
+/*
+ * g_minimap_markers.c — what every player knows of the map from the start.
+ *
+ * Retail 1.29.2 draws every gold mine, every neutral building and every creep camp on the minimap from the first
+ * frame, before any of the map is explored. The units themselves stay behind the fog of war, so each of these is a
+ * marker edict of its own: the skin's minimap model (war3skins.txt MinimapResource, MinimapNeutral, MinimapCreepCamp,
+ * MinimapCreepCampTough), hidden from the world (RF_HIDDEN, EF_NOT_SELECTABLE) and published to the snapshot as a
+ * minimap contact only. The markers are derived from the units every frame and never saved.
+ *
+ * A camp is a group of Neutral Hostile creeps; its colour and size come from the sum of its creeps' levels against
+ * UI\MiscData.txt [Minimap]. docs/games/warcraft-3/minimap-markers.md, "Strategic markers", has the rules and what
+ * of them is derived rather than recovered from retail.
+ */
+#include "g_minimap_markers.h"
+
+#define WC3_MINIMAP_MARKERS_MAX 512 // markers; one map's mines, neutral buildings and creep camps
+#define WC3_MINIMAP_CAMP_CREEPS_MAX 2048 // creeps; Neutral Hostile units grouped into camps per frame
+#define WC3_PATHING_CELL_SIZE 32.0f // world units per pathing cell (a quarter of a 128-unit tile)
+
+typedef enum { MM_CAMP_WEAK, MM_CAMP_MIDDLE, MM_CAMP_TOUGH, MM_CAMP_TIERS } mmCampTier_t;
+
+typedef struct {
+    edict_t *ent;             /* the marker edict */
+    edict_t const *source;    /* the mine or neutral building, or the camp's lowest-numbered creep */
+    uint32_t source_spawn;    /* the source's spawn_time: a recycled slot is another source */
+    wc3MinimapContact_t contact;
+    color32_t tint;           /* a camp's difficulty colour; unused for mines and neutral buildings */
+    bool kept;                /* matched by this frame's rebuild */
+} mmMarker_t;
+
+typedef struct {
+    edict_t const *source;
+    wc3MinimapContact_t contact;
+    vec2_t origin;
+    uint32_t model;
+    float scale;
+    color32_t tint;
+} mmWanted_t;
+
+typedef struct {
+    bool loaded, valid;
+    int32_t middle, tough;    /* MinimapMiddleCampThreshold, MinimapToughCampThreshold: total creep level */
+    float middle_scale;       /* MinimapMiddleCampScale */
+    float link;               /* CreepCampPathingCellDistance in world units */
+    color32_t color[MM_CAMP_TIERS];
+    uint32_t small_model, tough_model, gold_model, neutral_model;
+} mmData_t;
+
+static mmMarker_t mm_markers[WC3_MINIMAP_MARKERS_MAX];
+static uint32_t mm_marker_count;
+static uint16_t mm_slot[MAX_GAME_ENTITIES]; /* mm_markers index + 1, by edict number; 0 = no marker */
+static bool mm_camps_hidden[MAX_PLAYERS];   /* the creep-camp display is on unless a player turned it off */
+static mmData_t mm_data;
+static mmWanted_t mm_wanted[WC3_MINIMAP_MARKERS_MAX];
+
+/* Forget the markers (their edicts went with the map or the load) and the data read for them. The players' camp
+ * display stays as they set it. */
+void G_MinimapMarkersReset(void) {
+    memset(mm_markers, 0, sizeof(mm_markers));
+    memset(mm_slot, 0, sizeof(mm_slot));
+    memset(&mm_data, 0, sizeof(mm_data));
+    mm_marker_count = 0;
+}
+
+static mmMarker_t const *mm_marker(edict_t const *ent) {
+    uint32_t number;
+    mmMarker_t const *marker;
+    if (!ent || ent < g_edicts || !ent->inuse) return NULL;
+    number = (uint32_t)(ent - g_edicts);
+    if (number >= MAX_GAME_ENTITIES || !mm_slot[number] || mm_slot[number] > mm_marker_count) return NULL;
+    marker = &mm_markers[mm_slot[number] - 1];
+    return marker->ent == ent ? marker : NULL;
+}
+
+wc3MinimapContact_t G_MinimapMarkerContact(edict_t const *ent) {
+    mmMarker_t const *marker = mm_marker(ent);
+    return marker ? marker->contact : WC3_MINIMAP_CONTACT_NONE;
+}
+
+bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
+    mmMarker_t const *marker = mm_marker(ent);
+    if (!marker || marker->contact != WC3_MINIMAP_CONTACT_CREEP_CAMP || !out) return false;
+    *out = marker->tint;
+    return true;
+}
+
+/* The snapshot's visibility: a camp marker for every player who has the camp display on, a mine or neutral building
+ * marker for every player who does not know the building itself (whose own contact is sent once it is explored). */
+bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
+    mmMarker_t const *marker = mm_marker(ent);
+    if (!marker) return G_FowPlayerCanSeeEntity(player, ent);
+    if (player >= MAX_PLAYERS) return false;
+    if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP) return !mm_camps_hidden[player];
+    return !G_FowPlayerCanSeeEntity(player, marker->source);
+}
+
+/* The Creep Display button rides the console layer and shows this state, so a change drops the affected consoles'
+ * cache (gold -1) and the next resource-bar pass re-sends the button with its new art. */
+void G_SetCreepCampMarkersShown(int32_t player, bool shown) {
+    FOR_LOOP(i, MAX_PLAYERS) if (player < 0 || (uint32_t)player == i) mm_camps_hidden[i] = !shown;
+    FOR_LOOP(i, game.max_clients) if (player < 0 || game.clients[i].ps.number == (uint32_t)player)
+        game.clients[i].resourcebar.gold = -1;
+}
+
+bool G_CreepCampMarkersShown(uint32_t player) {
+    return player < MAX_PLAYERS && !mm_camps_hidden[player];
+}
+
+/* UI\MiscData.txt stores colours as A,R,G,B. */
+static bool mm_color(cstring_t key, color32_t *out) {
+    cstring_t const value = Stb_IniCacheFind(&game.config.misc, "Minimap", key);
+    unsigned a, r, g, b;
+    if (!value || sscanf(value, "%u,%u,%u,%u", &a, &r, &g, &b) != 4 || a > 255 || r > 255 || g > 255 || b > 255) {
+        fprintf(stderr, "WC3 minimap: missing or invalid Minimap.%s; no creep camp markers\n", key);
+        return false;
+    }
+    *out = MAKE(color32_t, r, g, b, a);
+    return true;
+}
+
+static bool mm_number(cstring_t section, cstring_t key, float *out) {
+    cstring_t const value = Stb_IniCacheFind(&game.config.misc, section, key);
+    char *end = NULL;
+    double parsed = value ? strtod(value, &end) : 0.0;
+    if (!value || end == value || !isfinite(parsed) || parsed <= 0.0) {
+        fprintf(stderr, "WC3 minimap: missing or invalid %s.%s; no creep camp markers\n", section, key);
+        return false;
+    }
+    *out = (float)parsed;
+    return true;
+}
+
+static uint32_t mm_model(cstring_t key) {
+    cstring_t const path = Stb_IniCacheFind(&game.config.theme, "Default", key);
+    uint32_t const index = path && *path ? (uint32_t)MAX(0, G_RegisterModel(path)) : 0;
+    if (!index) fprintf(stderr, "WC3 minimap: missing skin model %s; no such markers\n", key);
+    return index;
+}
+
+/* Read once per map: the data cannot change while it plays. Missing data is reported once and leaves that kind of
+ * marker out, rather than drawing it from numbers the data does not have. */
+static mmData_t const *mm_load(void) {
+    float middle = 0.0f, tough = 0.0f, cells = 0.0f;
+    if (mm_data.loaded) return &mm_data;
+    mm_data.loaded = true;
+    mm_data.gold_model = mm_model("MinimapResource");
+    mm_data.neutral_model = mm_model("MinimapNeutral");
+    mm_data.small_model = mm_model("MinimapCreepCamp");
+    mm_data.tough_model = mm_model("MinimapCreepCampTough");
+    mm_data.valid = mm_data.small_model && mm_data.tough_model &&
+        mm_number("Minimap", "MinimapMiddleCampThreshold", &middle) &&
+        mm_number("Minimap", "MinimapToughCampThreshold", &tough) &&
+        mm_number("Minimap", "MinimapMiddleCampScale", &mm_data.middle_scale) &&
+        mm_number("Misc", "CreepCampPathingCellDistance", &cells) &&
+        mm_color("MinimapWeakCampColor", &mm_data.color[MM_CAMP_WEAK]) &&
+        mm_color("MinimapMiddleCampColor", &mm_data.color[MM_CAMP_MIDDLE]) &&
+        mm_color("MinimapToughCampColor", &mm_data.color[MM_CAMP_TOUGH]);
+    mm_data.middle = (int32_t)middle;
+    mm_data.tough = (int32_t)tough;
+    mm_data.link = cells * WC3_PATHING_CELL_SIZE;
+    return &mm_data;
+}
+
+static bool mm_alive_unit(edict_t const *ent) {
+    return ent->inuse && (ent->svflags & SVF_MONSTER) && !(ent->svflags & SVF_DEADMONSTER) && ent->health.value > 0.0f;
+}
+
+/* A neutral gold mine or neutral building, classified by the same rule as its own contact. A mine under an Entangle
+ * or Haunt overlay is hidden, but the map still has a mine there. */
+static uint32_t mm_want_buildings(mmData_t const *data, uint32_t count) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *ent = g_edicts + i;
+        entityState_t state;
+        wc3MinimapContact_t contact;
+        uint32_t model;
+        if (count >= WC3_MINIMAP_MARKERS_MAX) break;
+        if (!mm_alive_unit(ent) || ent->s.player < PLAYER_NEUTRAL_AGGRESSIVE || ent->s.player >= MAX_PLAYERS) continue;
+        state = ent->s;
+        state.renderfx &= ~RF_HIDDEN;
+        contact = G_WC3_MinimapMarkerForEntity(ent, &state);
+        model = contact == WC3_MINIMAP_CONTACT_GOLD_MINE ? data->gold_model
+              : contact == WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING ? data->neutral_model : 0;
+        if (!model) continue;
+        mm_wanted[count++] = (mmWanted_t){ ent, contact, ent->s.origin2, model, 1.0f, COLOR32_WHITE };
+    }
+    return count;
+}
+
+/* A creep stays a member of its camp while it chases: it belongs where it guards. */
+static vec2_t mm_creep_home(edict_t const *creep) {
+    if (creep->orders && creep->orders->creep_guard_enabled) return creep->orders->creep_guard_origin;
+    return creep->s.origin2;
+}
+
+static int32_t mm_creep_level(edict_t const *creep) {
+    if (G_UnitIsHero(creep) && creep->unit_state) return (int32_t)creep->unit_state->hero.level;
+    return G_UnitLevel(creep);
+}
+
+static uint32_t mm_find(uint32_t *parent, uint32_t i) {
+    while (parent[i] != i) i = parent[i] = parent[parent[i]];
+    return i;
+}
+
+/* BZ_COMPAT_GUESS: Units\MiscData.txt names CreepCampPathingCellDistance (26 in 1.29.2) and no other camp rule.
+ * Creeps whose homes lie within that many pathing cells of each other, straight-line and chained, are one camp; the
+ * tiers start at the thresholds (a sum of 10 is a middle camp), and the colour follows the creeps still alive. */
+static uint32_t mm_want_camps(mmData_t const *data, uint32_t count) {
+    static edict_t const *creeps[WC3_MINIMAP_CAMP_CREEPS_MAX];
+    static uint32_t parent[WC3_MINIMAP_CAMP_CREEPS_MAX];
+    static int32_t levels[WC3_MINIMAP_CAMP_CREEPS_MAX], members[WC3_MINIMAP_CAMP_CREEPS_MAX];
+    static vec2_t sums[WC3_MINIMAP_CAMP_CREEPS_MAX];
+    uint32_t n = 0;
+    float const link_sq = data->link * data->link;
+
+    if (!data->valid) return count;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *ent = g_edicts + i;
+        if (!mm_alive_unit(ent) || ent->s.player != PLAYER_NEUTRAL_AGGRESSIVE ||
+            (ent->runtime.flags & UNIT_BALANCE_BUILDING)) continue;
+        if (n == WC3_MINIMAP_CAMP_CREEPS_MAX) {
+            fprintf(stderr, "WC3 minimap: more than %u creeps; the rest join no camp\n", WC3_MINIMAP_CAMP_CREEPS_MAX);
+            break;
+        }
+        creeps[n] = ent;
+        parent[n] = n;
+        n++;
+    }
+    FOR_LOOP(i, n) {
+        vec2_t const a = mm_creep_home(creeps[i]);
+        for (uint32_t k = i + 1; k < n; k++) {
+            vec2_t const b = mm_creep_home(creeps[k]);
+            float const dx = a.x - b.x, dy = a.y - b.y;
+            if (dx * dx + dy * dy <= link_sq) parent[mm_find(parent, k)] = mm_find(parent, i);
+        }
+    }
+    memset(levels, 0, sizeof(levels[0]) * n);
+    memset(members, 0, sizeof(members[0]) * n);
+    memset(sums, 0, sizeof(sums[0]) * n);
+    FOR_LOOP(i, n) {
+        uint32_t const root = mm_find(parent, i);
+        vec2_t const home = mm_creep_home(creeps[i]);
+        levels[root] += mm_creep_level(creeps[i]);
+        members[root]++;
+        sums[root].x += home.x;
+        sums[root].y += home.y;
+    }
+    /* Each camp is named by its first creep in edict order, which the root is not always. */
+    FOR_LOOP(i, n) {
+        uint32_t const root = mm_find(parent, i);
+        mmCampTier_t tier;
+        if (!members[root] || count >= WC3_MINIMAP_MARKERS_MAX) continue;
+        tier = levels[root] >= data->tough ? MM_CAMP_TOUGH : levels[root] >= data->middle ? MM_CAMP_MIDDLE : MM_CAMP_WEAK;
+        mm_wanted[count++] = (mmWanted_t){
+            .source = creeps[i],
+            .contact = WC3_MINIMAP_CONTACT_CREEP_CAMP,
+            .origin = { sums[root].x / (float)members[root], sums[root].y / (float)members[root] },
+            .model = tier == MM_CAMP_TOUGH ? data->tough_model : data->small_model,
+            .scale = tier == MM_CAMP_MIDDLE ? data->middle_scale : 1.0f,
+            .tint = data->color[tier],
+        };
+        members[root] = 0;
+    }
+    return count;
+}
+
+static void mm_apply(mmMarker_t *marker, mmWanted_t const *wanted) {
+    edict_t *ent = marker->ent;
+    marker->source = wanted->source;
+    marker->source_spawn = wanted->source->spawn_time;
+    marker->contact = wanted->contact;
+    marker->tint = wanted->tint;
+    marker->kept = true;
+    ent->s.origin2 = wanted->origin;
+    ent->s.origin.x = wanted->origin.x;
+    ent->s.origin.y = wanted->origin.y;
+    ent->s.origin.z = 0.0f;
+    ent->s.model = (uint16_t)wanted->model;
+    ent->s.scale = wanted->scale;
+    ent->s.player = wanted->source->s.player;
+    ent->s.renderfx |= RF_HIDDEN;
+    ent->s.flags |= EF_NOT_SELECTABLE;
+}
+
+static mmMarker_t *mm_match(mmWanted_t const *wanted) {
+    FOR_LOOP(i, mm_marker_count) {
+        mmMarker_t *marker = &mm_markers[i];
+        if (marker->ent && !marker->kept && marker->source == wanted->source &&
+            marker->source_spawn == wanted->source->spawn_time && marker->contact == wanted->contact)
+            return marker;
+    }
+    return NULL;
+}
+
+/* Rebuild the wanted markers from the units, keep the marker edicts that still match, free the rest. A marker keeps
+ * its edict while its source lives, so the client sees it stay rather than leave and come back. */
+void G_RunMinimapMarkers(void) {
+    mmData_t const *data = mm_load();
+    uint32_t wanted = 0, kept = 0;
+
+    FOR_LOOP(i, mm_marker_count) {
+        mmMarker_t *marker = &mm_markers[i];
+        marker->kept = false;
+        if (marker->ent && !marker->ent->inuse) marker->ent = NULL; /* freed by someone else */
+    }
+    wanted = mm_want_buildings(data, wanted);
+    wanted = mm_want_camps(data, wanted);
+    FOR_LOOP(i, wanted) {
+        mmMarker_t *marker = mm_match(&mm_wanted[i]);
+        if (!marker) {
+            if (mm_marker_count >= WC3_MINIMAP_MARKERS_MAX) continue;
+            marker = &mm_markers[mm_marker_count++];
+            memset(marker, 0, sizeof(*marker));
+            if (!(marker->ent = G_Spawn())) continue;
+        }
+        mm_apply(marker, &mm_wanted[i]);
+    }
+    memset(mm_slot, 0, sizeof(mm_slot));
+    FOR_LOOP(i, mm_marker_count) {
+        mmMarker_t marker = mm_markers[i];
+        if (!marker.ent) continue;
+        if (!marker.kept) {
+            G_FreeEdict(marker.ent);
+            continue;
+        }
+        mm_markers[kept] = marker;
+        mm_slot[marker.ent - g_edicts] = (uint16_t)(kept + 1);
+        kept++;
+    }
+    mm_marker_count = kept;
+}

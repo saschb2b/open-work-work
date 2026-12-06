@@ -1,3 +1,5 @@
 // Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (The Frozen Throne).
+// The alias AXcr's suffix (docs/editor/abilities.md).
 [AXcr]
 Name=Kriechen-X
+EditorSuffix=(Kriecher-X)
