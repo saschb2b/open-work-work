@@ -22,6 +22,7 @@ bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 bool G_TestLaunchedRace(uint32_t number, uint32_t *race, uint32_t *shown, bool *random);
+bool G_TestLaunchedColor(uint32_t number, uint32_t *color);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
 
@@ -41,6 +42,13 @@ static void expect_launched_slot(uint32_t number, float handicap, uint32_t diffi
     T_ASSERT(G_TestLaunchedPlayerSlot(number, &actual_handicap, &actual_difficulty));
     T_FEQ(actual_handicap, handicap, 0.0001f);
     T_EQ(actual_difficulty, difficulty);
+}
+
+static void expect_launched_color(uint32_t number, uint32_t color) {
+    uint32_t actual = ~0u;
+
+    T_ASSERT(G_TestLaunchedColor(number, &actual));
+    T_EQ(actual, color);
 }
 
 static lobbyState_t launch_lobby_echo;
@@ -134,6 +142,10 @@ TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     for (uint32_t i = 0; i < 4; i++) expect_launched_slot(i, 1.0f, 1); /* no lobby: 100% and Normal */
     expect_launched_player(4, LAUNCH_CREEP, false);
+    /* No lobby: each player keeps the colour of its number. This classic map's Neutral Hostile (its slot 12) is the
+     * engine's player 24 and takes TeamColor24, 1.29's neutral colour; TeamColor12 is maroon there. */
+    for (uint32_t i = 0; i < 4; i++) expect_launched_color(i, i);
+    expect_launched_color(PLAYER_NEUTRAL_AGGRESSIVE, 24);
 }
 
 /* Launch-saved is Launch-direct read and written again through the map-file codecs (maptool -roundtrip -save at

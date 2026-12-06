@@ -255,7 +255,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .ReadFile         = Game_ReadFile,
         .natives          = jass_funcs,
         .rawcodes         = jass_rawcodes,
-        .GetPlayerByNumber = G_GetPlayerByNumber,
+        .GetPlayerByNumber = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .RuntimeError     = ignore_jass_error,
         .SaveHandle       = G_SaveJassHandle,
@@ -346,6 +346,14 @@ bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *diffic
     if (number >= MAX_PLAYERS || !level.vm || jass_rterror_pending(level.vm)) return false;
     *handicap = G_GetPlayerClientByNumber(number)->jass.handicap;
     *difficulty = G_GetPlayerClientByNumber(number)->jass.ai_difficulty;
+    return true;
+}
+
+/* The colour a launched player's units take (G_PlayerTeamColor): the lobby slot's pick, else the player's number as
+ * SV_ApplyLobbySettings defaults it. */
+bool G_TestLaunchedColor(uint32_t number, uint32_t *color) {
+    if (number >= MAX_PLAYERS || !level.vm || jass_rterror_pending(level.vm)) return false;
+    *color = G_PlayerTeamColor(number);
     return true;
 }
 
