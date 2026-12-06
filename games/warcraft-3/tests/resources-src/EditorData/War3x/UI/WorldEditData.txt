@@ -45,6 +45,10 @@ N=WESTRING_LOCALE_NORTHREND,TerrainArt\Blight\Test_North_Blight-X
 4=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncTwo-X
 5=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncThree-X
 
+// The Region palette's Add (retail: WESTRING_ADD,ReplaceableTextures\WorldEditUI\LocationBrush00).
+[RegionBrushes]
+0=WESTRING_ADD,ReplaceableTextures\WorldEditUI\TestLocation-X
+
 [MiscBrushes]
 Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-X
 DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-X
@@ -121,6 +125,7 @@ N=Default
 // table lists is a marker
 // and the start location's icon, not retail's.
 [WorldEditArt]
+RegionIcon=ReplaceableTextures\WorldEditUI\TestRegion-X.blp
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
 StartLocation=Objects\Test\StartLocation.mdl
 InvalidObject=Objects\Test\Gone.mdl
