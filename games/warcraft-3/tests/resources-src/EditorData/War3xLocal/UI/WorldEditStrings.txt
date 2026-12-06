@@ -14,6 +14,7 @@ WESTRING_MENU_EXIT=&Verlassen-X
 WESTRING_MENU_UNDO=&Rückgängig-X:
 WESTRING_MENU_REDO=&Wiederholen-X:
 WESTRING_MENU_CLEAR=&Löschen-X
+WESTRING_MENU_SELECTALL=Alles &markieren-X
 WESTRING_UNDO_TRANSLATE_DOODAD=Doodads übertragen-X
 WESTRING_UNDO_TRANSLATE_UNIT=Einheiten übertragen-X
 WESTRING_UNDO_DELETE_DOODAD=Doodads löschen-X
@@ -332,6 +333,7 @@ WESTRING_UPGRADE_AVAILABLE=Verfügbar-X
 WESTRING_UPGRADE_RESEARCHED=Erforscht-X
 // The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-X
+WESTRING_MENU_GAMECAMERASNAP=Zur &Spielkamera-X
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-X
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-X
 WESTRING_UNDO_ADD_REGION=Gebiet hinzufügen-X
