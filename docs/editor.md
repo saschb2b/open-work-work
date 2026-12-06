@@ -170,6 +170,7 @@ does not add a section to this page or to another feature's.
 |---|---|
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
+| [Panning by dragging](editor/viewport-pan.md) | A drag keeps the grabbed ground under the pointer at any zoom, window size and view angle |
 | [Escape, pop-ups and the overwrite question](editor/escape.md) | Escape closes a menu and cancels a dialog, a press outside a drop-down, Save As asking before it replaces a file |
 | [New Map](editor/new-map.md) | File > New Map: World Editor's Create New Map dialog, the map it builds, `maptool -newmap` |
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |

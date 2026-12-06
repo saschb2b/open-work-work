@@ -9,6 +9,7 @@
 #include "ed_models.h"
 #include "ed_control.h"
 #include "ed_region.h"
+#include "ed_pan.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -16,7 +17,6 @@
 #define ED_CAM_MIN 400.0f     // world units; the closest zoom, maptool's
 #define ED_CAM_MAX 4000.0f    // world units; the farthest zoom, maptool's, inside the far plane
 #define ED_CAM_ZOOM 0.85f     // distance factor per mouse wheel step, maptool's
-#define ED_CAM_PAN 0.0025f    // world units per pixel of drag per world unit of distance, maptool's
 #define ED_CAM_FOV 50.0f      // degrees; vertical field of view, maptool's
 #define ED_CAM_PITCH 326.0f   // degrees; the view angle about x, maptool's: 34 degrees down from the horizon
 #define ED_CAM_NEAR 100.0f    // world units; near plane, maptool's
@@ -306,11 +306,13 @@ void Ed_EndDrag(void) {
  * chosen a left press starts a stroke (one terrain edit when it is let go); with an object of the Doodad or Unit
  * palette chosen it places one (one edit); without either a left press on a marker selects it and drags it (one move
  * in the history when it is let go), a double-click opens its properties dialog (ed_objprops.c); any other press
- * pans, the wheel zooms.
+ * pans (ed_pan.c), the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;
-    if (!ed.doc.open || Ed_ObjectEvent(e)) return;
+    if (!ed.doc.open) return;
+    if (e->type == SDL_MOUSEBUTTONDOWN) Ed_PanPress(e->button.x, e->button.y);
+    if (Ed_ObjectEvent(e)) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
@@ -336,10 +338,8 @@ void Ed_ViewEvent(SDL_Event const *e) {
         ed.pointer = nk_vec2((float)e->motion.x, (float)e->motion.y), ed.over_map = true;
         if (ed.drag == DRAG_BRUSH && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
             Ed_BrushMove(hit.x, hit.y);
-        else if (ed.drag == DRAG_PAN) {
-            float const scale = ed.cam.dist * ED_CAM_PAN;
-            ed.cam.pos.x -= e->motion.xrel * scale, ed.cam.pos.y += e->motion.yrel * scale;
-        } else if (ed.drag == DRAG_MOVE) {
+        else if (ed.drag == DRAG_PAN) Ed_PanTo(e->motion.x, e->motion.y);
+        else if (ed.drag == DRAG_MOVE) {
             float *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
             if (ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit)) pos[0] = hit.x, pos[1] = hit.y;
         }
