@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The map editor makes new maps.** File > New Map (Ctrl+N) or the toolbar's first button opens World Editor's
+  Create New Map dialog, laid out and worded from your Warcraft III files: width and height, tileset and tile, cliff
+  level, water and a random height field. OK opens an untitled map that Save puts into your own Maps folder. A new
+  map has no script yet: paste one into Module > Trigger Editor (F4) before Warcraft III can start it.
 - **Maps can wall off and open ground by script.** Castle Fight builds the walls along its lanes again, and maps that
   ask whether a point can be walked on (DotA) get the answer Warcraft III gives. The walls stay after loading a save.
   Saves from earlier versions don't load.
