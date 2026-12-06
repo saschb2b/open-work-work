@@ -230,6 +230,7 @@ BZ_ABILITY_PROC(CAbilityAttackSpeedBonus);
 BZ_ABILITY_PROC(CAbilityMoveSpeedBonus);
 BZ_ABILITY_PROC(CAbilitySightBonus);
 BZ_ABILITY_PROC(CAbilityVampireBonus);
+BZ_ABILITY_PROC(CAbilityItemRegenMana);
 BZ_ABILITY_PROC(CAbilityAttackMod);
 BZ_ABILITY_PROC(CAbilityAttributeBonus);
 BZ_ABILITY_PROC(CAbilityStrengthMod);

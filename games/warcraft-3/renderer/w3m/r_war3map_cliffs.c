@@ -111,18 +111,17 @@ float GetAccurateHeightAtPoint(float sx, float sy) {
     return DECODE_HEIGHT(LerpNumber(ab, cd, y - fy)) + R_W3TerrainOffsetAtPoint(sx, sy);
 }
 
+/* Water surface Z under a cliff mesh vertex, for its depth tint. It interpolates GetWar3MapVertexWaterLevel, the
+ * W3_WaterSurfaceHeight decode ground tiles, water tiles and shore waves use. It used to decode the raw W3E level
+ * without the Water.slk height, so submerged cliff tiles tinted 0.7 tiles deeper than the ground tiles beside them
+ * and showed as hard-edged dark squares along cliff shores. */
 static float GetAccurateWaterLevelAtPoint(float sx, float sy) {
-    float x = sx / TILE_SIZE;
-    float y = sy / TILE_SIZE;
-    float fx = floorf(x);
-    float fy = floorf(y);
-    float a = GetWar3MapVertex(tr.world, fx, fy)->waterlevel;
-    float b = GetWar3MapVertex(tr.world, fx + 1, fy)->waterlevel;
-    float c = GetWar3MapVertex(tr.world, fx, fy + 1)->waterlevel;
-    float d = GetWar3MapVertex(tr.world, fx + 1, fy + 1)->waterlevel;
-    float ab = LerpNumber(a, b, x - fx);
-    float cd = LerpNumber(c, d, x - fx);
-    return DECODE_HEIGHT(LerpNumber(ab, cd, y - fy));
+    float x = sx / TILE_SIZE, y = sy / TILE_SIZE, fx = floorf(x), fy = floorf(y);
+    float a = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx, fy));
+    float b = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx + 1, fy));
+    float c = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx, fy + 1));
+    float d = GetWar3MapVertexWaterLevel(GetWar3MapVertex(tr.world, fx + 1, fy + 1));
+    return LerpNumber(LerpNumber(a, b, x - fx), LerpNumber(c, d, x - fx), y - fy);
 }
 
 // FUNCTIONS

@@ -34,7 +34,8 @@
 #define ABILITY(NAME) void M_##NAME(edict_t *ent, edict_t *target)
 #define SEL_SCALE W3_SEL_SCALE
 #define MAX_BUILD_QUEUE 7
-#define MAX_EVENT_QUEUE 4096 // pending events; a map's init script can publish thousands before the first drain (power of two)
+#define EVENT_QUEUE_MIN 4096 // events; first queue allocation (power of two), doubled whenever a burst fills it
+#define EVENT_QUEUE_LOAD_MAX (1u << 24) // events; bounds a saved queue count read back from a corrupt file
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
@@ -1181,7 +1182,8 @@ typedef struct gameevent_s {
     bool has_point;
     event_t *responseTo;
     uint32_t dialog_id, button_id;
-    uint32_t dialog_player; /* one-based player index; zero means no override */
+    uint32_t player; /* one-based triggering player when it is not the subject's owner (dialog click, chat,
+                      * player-unit selection); zero means the owner */
 } gameEvent_t;
 
 /* Point-order event input retaining coordinates independently of temporary waypoint storage. */
@@ -1627,7 +1629,9 @@ typedef enum {
     WC3_STATUS_MOD_MANA_REGEN_FLAT,
     WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT,
     WC3_STATUS_MOD_LIFE_STEAL_PERCENT, /* fraction of attack damage dealt that heals the attacker */
-    WC3_STATUS_MOD_SIGHT_RANGE_FLAT    /* distance added to day and night sight, read by the fog rasterizer */
+    WC3_STATUS_MOD_MANA_REGEN_PERCENT, /* fraction of the unit's normal mana regeneration (umpr + Intelligence) added */
+    WC3_STATUS_MOD_SIGHT_RANGE_FLAT,   /* distance added to day and night sight, read by the fog rasterizer */
+    WC3_STATUS_MOD_COUNT               /* channels the resolver accepts; new channels go above */
 } wc3_status_modifier_type_t;
 
 /* Combination policy for modifiers sharing a stat channel. */
@@ -2443,6 +2447,7 @@ typedef struct {
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
+    cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
     heroability_t ranks[MAX_HERO_ABILITIES];
@@ -2681,6 +2686,9 @@ struct game_locals {
         float intManaBonus;
         float agiAttackSpeedBonus;
         float damageBonus[8][8];
+        float etherealDamageBonus[8]; /* Misc.EtherealDamageBonus by attackType_t: ethereal targets' multiplier */
+        bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
+        bool magicImmuneResist;       /* Misc.MagicImmunesResistDamage: damage-type masks pick what immunity blocks */
         bool defendDeflection; /* Misc.DefendDeflection: permits Defend/Elune projectile returns */
         bool combatConstantsLoaded;
         int32_t foodCeiling;
@@ -2730,10 +2738,14 @@ typedef struct {
     bool displayed;
 } cineFilter_t;
 
-/* Level event queue and read/write ordinals preserving trigger delivery order. */
+/* Level event queue and read/write ordinals preserving trigger delivery order. The queue is a heap ring of
+ * `capacity` entries (a power of two, 0 before the first event) that G_ReserveEventQueue grows; ordinal n lives at
+ * G_QueuedEvent(n). Retail runs these triggers synchronously inside the call that caused them; queued here, a map's
+ * burst (Legend of the Dragon levels heroes to 2900 at init) must fit, so the ring grows instead of dropping. */
 typedef struct {
     event_t handlers[MAX_EVENTS];
-    gameEvent_t queue[MAX_EVENT_QUEUE];
+    gameEvent_t *queue;
+    uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
@@ -3181,6 +3193,9 @@ uint32_t G_TargetFlagForType(TARGTYPE);
 cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
+cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_HeroDisplayName(edict_t const *ent);
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
 bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);
@@ -3429,6 +3444,7 @@ bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
+int32_t G_JassHandleId(handle_t value);
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
@@ -4247,6 +4263,18 @@ int G_AttackDamage(edict_t *, edict_t *, int);
 int G_AttackDamageWithType(edict_t *, edict_t *, int, uint32_t);
 float G_AttackTypeDamageMultiplier(uint32_t, uint32_t);
 bool G_AttackTypeDamageMultiplierIsDefault(uint32_t, uint32_t);
+#define SCRIPT_ATTACK_TYPES 8 // common.j attack type handles 0..7; 1.29.2's damage natives reject anything above
+/* A script's damage (UnitDamageTarget, UnitDamagePoint) with common.j's ATTACK_TYPE_* and DAMAGE_TYPE_* integers as
+ * the attacktype/damagetype handles carry them. G_ScriptDamageAmount applies 1.29.2's rules for them (s_attack.c)
+ * and returns what the target loses. */
+typedef struct {
+    edict_t *source;
+    float amount;
+    uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
+    uint32_t dtype; /* DAMAGE_TYPE_* */
+} scriptDamage_t;
+extern float const g_stock_ethereal_bonus[8];
+float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg);
 void T_Damage(edict_t *, edict_t *, int);
 
 // g_utils.c
@@ -4259,6 +4287,9 @@ void G_ResetDeferredFrees(void);
 event_t *G_MakeEvent(EVENTTYPE);
 void G_RetireEvent(event_t *);
 uint32_t G_EventRegistryHighWater(void);
+gameEvent_t *G_QueuedEvent(uint32_t ordinal);
+bool G_ReserveEventQueue(uint32_t count);
+void G_FreeEventQueue(void);
 void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
@@ -4381,7 +4412,7 @@ uint32_t G_HeroXPForLevel(uint32_t level);
 uint32_t G_HeroLevelForXP(uint32_t xp);
 void G_HeroApplyLevel(edict_t *, uint32_t level);
 void G_HeroSetXP(edict_t *, uint32_t xp);
-void G_HeroSetXPForLevel(edict_t *, uint32_t xp);
+void G_HeroSetLevel(edict_t *, uint32_t level);
 bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);

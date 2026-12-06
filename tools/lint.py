@@ -127,7 +127,8 @@ def check_doc_paths(files):
         text = read_text(path)
         if text is None:
             continue
-        base = Path(path).parent
+        # Changelog entry files are folded into CHANGELOG.md, so their links are written from the root.
+        base = Path("") if path.startswith("changelog.d/") and path != "changelog.d/README.md" else Path(path).parent
         # mkdocs.yml names pages relative to its docs_dir.
         prefix = "docs/" if path == "mkdocs.yml" else ""
         seen = set()
@@ -252,12 +253,20 @@ def check_python_compiles(files):
             yield f"{path}: python does not compile"
 
 
+def check_changelog_entries(files):
+    """Every changelog.d/ entry file has the form a release can fold into CHANGELOG.md (tools/changelog.py)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import changelog
+    yield from changelog.problems(str(ROOT))
+
+
 CHECKS = {
     # name: (function, has_baseline)
     "conflict-markers": (check_conflict_markers, False),
     "banned-files": (check_banned_files, False),
     "foreign-games": (check_foreign_games, False),
     "python-compiles": (check_python_compiles, False),
+    "changelog-entries": (check_changelog_entries, False),
     "large-files": (check_large_files, True),
     "doc-paths": (check_doc_paths, True),
     "file-size": (check_file_size, True),

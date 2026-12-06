@@ -9,6 +9,8 @@ static uiFrame_t frames[MAX_LAYOUT_OBJECTS];
 static uint32_t num_frames = 0;
 static uint32_t layout_runtime_layer = MAX_LAYOUT_LAYERS;
 static bool entity_overlay_context;
+/* Set whenever frames or the root are replaced; the first layout query then fits content containers. */
+static bool layout_fit_pending;
 void SCR_SetEntityOverlayContext(bool active) { entity_overlay_context = active; }
 static struct {
     rect_t rect;
@@ -439,6 +441,63 @@ drawText_t SCR_GetDrawText(uiFrame_t const *frame,
                 .textWidth = avl_width);
 }
 
+/* A UIFLAG_SIZE_TO_CONTENT text frame keeps its authored height as the box of its first line: every further line,
+ * a |n break or a wrap at its authored width, adds the advance the renderer draws it with. Measured the way
+ * layout_text() draws it (word wrap at the frame width). */
+static float SCR_TextExtraLines(uiFrame_t const *frame, uiLabel_t const *label) {
+    drawText_t text = SCR_GetDrawText(frame, frame->size.width, SCR_GetStringValue(frame), label);
+    drawText_t const line = SCR_GetDrawText(frame, frame->size.width, "", label);
+    text.flags |= DRAW_WORD_WRAP;
+    return MAX(0.0f, re.GetTextSize(&text).y - re.GetTextSize(&line).y);
+}
+
+static bool SCR_IsWithin(uint32_t number, uint32_t box) {
+    for (uint32_t depth = 0; number && number < num_frames && depth < num_frames; depth++)
+        if ((number = frames[number].parent) == box) return true;
+    return false;
+}
+
+/* True when every vertical anchor of the frame leads, through frames anchored the same way, to the box's top edge:
+ * such a frame keeps its place when the box grows. Frames hung from the box's centre or bottom (its backdrop) or
+ * from outside it are not content. */
+static bool SCR_FollowsTop(uiFrame_t const *frame, uint32_t box, uint32_t depth) {
+    bool anchored = false;
+    if (depth > num_frames) return false;
+    FOR_LOOP(i, FPP_COUNT) {
+        uiFramePoint_t const *p = frame->points.y + i;
+        uint32_t const target = p->relativeTo == UI_PARENT ? frame->parent : p->relativeTo;
+        if (!p->used) continue;
+        if (target == box ? p->targetPos != FPP_MIN
+                          : target >= num_frames || !SCR_FollowsTop(frames + target, box, depth + 1)) return false;
+        anchored = true;
+    }
+    return anchored;
+}
+
+/* UIFLAG_SIZE_TO_CONTENT on a frame without a payload (a container such as a script dialog) grows it to enclose its
+ * top-anchored content plus frame.value of bottom padding; its authored height stays the minimum. Content sizes come
+ * from client text measurement, so this runs at the first layout query after frames or the root change, and the
+ * provisional rects are dropped once a box grows. */
+static void SCR_FitContentHeights(void) {
+    layout_fit_pending = false;
+    for (uint32_t c = 1; c < num_frames; c++) {
+        uiFrame_t *box = frames + c;
+        float top, bottom;
+        if (!(box->flagsvalue & UIFLAG_SIZE_TO_CONTENT) || box->buffer.size ||
+            (box->points.y[FPP_MIN].used && box->points.y[FPP_MAX].used)) continue;
+        top = bottom = SCR_LayoutRect(box)->y;
+        for (uint32_t d = 1; d < num_frames; d++) {
+            rect_t const *r;
+            if (!SCR_IsWithin(d, c) || !SCR_FollowsTop(frames + d, c, 0)) continue;
+            r = SCR_LayoutRect(frames + d);
+            if (r->h > 0.0f) bottom = MAX(bottom, r->y + r->h);
+        }
+        if (bottom - top + box->value <= box->size.height) continue;
+        box->size.height = bottom - top + box->value;
+        for (uint32_t i = 1; i < num_frames; i++) runtimes[i].calculated = false;
+    }
+}
+
 /* Client-owned placement after layout, such as an open popup menu under its popup; lasts until the next prepare. */
 void SCR_LayoutPlaceFrame(uiFrame_t const *frame, rect_t const *rect) {
     runtimes[frame->number].rect = *rect;
@@ -448,6 +507,8 @@ void SCR_LayoutPlaceFrame(uiFrame_t const *frame, rect_t const *rect) {
 rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
     bool const assigned_width = frame->size.width > 0;
     bool const assigned_height = frame->size.height > 0;
+    float grow = 0.0f;
+    if (layout_fit_pending) SCR_FitContentHeights();
     if (runtimes[frame->number].calculated) {
         return &runtimes[frame->number].rect;
     } else {
@@ -484,6 +545,8 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
                 vec2_t const space_size = re.GetTextSize(&space);
                 elemsize.x = (float)frame->textLength * space_size.x;
             }
+            if ((frame->flagsvalue & UIFLAG_SIZE_TO_CONTENT) && assigned_width && assigned_height)
+                grow = SCR_TextExtraLines(frame, label);
             break;
         }
         case FT_NAMETAG: {
@@ -533,7 +596,7 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
     }
     vec2_t const rect[] = {
         get_position(frame, frame->points.x, frame->size.width, get_x, assigned_width),
-        get_position(frame, frame->points.y, frame->size.height, get_y, assigned_height),
+        get_position(frame, frame->points.y, frame->size.height + grow, get_y, assigned_height),
     };
     runtimes[frame->number].rect = (rect_t) {
         .x = rect[0].x,
@@ -616,6 +679,7 @@ uiFrame_t const *SCR_ClearLayer(handle_t data, uint32_t layer) {
     frames[0].flags.type = FT_SCREEN;
     runtimes[0].rect = scene;
     runtimes[0].calculated = true;
+    layout_fit_pending = true;
 
     if (!layout_data) {
         return frames;
@@ -687,6 +751,7 @@ uiFrame_t const *SCR_ClearWindow(handle_t data) {
         frames[0].flags.type = FT_SCREEN;
         runtimes[0].rect = scene;
         runtimes[0].calculated = true;
+        layout_fit_pending = true;
     }
     if (!layout_data) return frames;
     memcpy(&layout_size, layout_data, sizeof(layout_size));
@@ -731,6 +796,7 @@ void SCR_SetLayoutRoot(rect_t const *root) {
     if (!root) return;
     frames[0].size.width = root->w; frames[0].size.height = root->h;
     runtimes[0].rect = *root; runtimes[0].calculated = true;
+    layout_fit_pending = true;
 }
 
 
