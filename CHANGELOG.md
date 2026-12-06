@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **A worker's tree chop is no longer shown as a second attack.** A selected Peasant, Peon, Ghoul or other worker showed
+  a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
+  now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
+  keep both.
 - **Shallow water along cliffs no longer shows dark squares.** The ground under shallow water beside a cliff darkened
   in hard-edged, tile-sized blocks, plainest in the fog of war; it now darkens smoothly with depth like the ground
   around it.
