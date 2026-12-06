@@ -9,6 +9,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **A tree you send a worker to blinks, as in Warcraft III.** Right-clicking a tree now darkens it twice towards
   Warcraft III's target gold and flashes its circle, and a right-clicked item flashes its circle, like a right-clicked
   unit. The flash takes Warcraft III's own timing, a little longer than before.
+- **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
+  defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
 - **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
   and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
   so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
