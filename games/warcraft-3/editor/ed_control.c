@@ -229,7 +229,7 @@ static void Ed_Place_f(void) {
     float const *pos = cmd && cmd->layer == layer ? Ed_Pos(layer, cmd->index) : w; /* none: it stood there already */
     ed.ei.InsertText("wait");
     if (!turned) fprintf(stderr, "editor: ed_place %g %g: at %.9g %.9g\n", w[0], w[1], pos[0], pos[1]);
-    else fprintf(stderr, "editor: ed_place %g %g %g: at %.9g %.9g facing %.9g\n", w[0], w[1], w[2], pos[0], pos[1], RAD2DEG(turn));
+    else fprintf(stderr, "editor: ed_place %g %g %g: at %.9g %.9g facing %g\n", w[0], w[1], w[2], pos[0], pos[1], RAD2DEG(turn));
 }
 
 /* One more key=value of ed_state's line. */
