@@ -186,6 +186,7 @@ static struct {
     { CM_ReadAbilities, "abilities" },
     { CM_ReadDestructables, "destructables" },
     { CM_ReadBuffs, "buffs" },
+    { CM_ReadUpgrades, "upgrades" },
     { CM_ReadDoodadOverrides, "doodad-overrides" },
     { CM_ReadStrings, "strings" },
     { CM_ReadMapScript, "map-script" },
@@ -543,18 +544,14 @@ static void CM_W3ReleaseMapArchive(void) {
 static void CM_W3ClearMapData(void) {
     CM_W3ReleaseMapArchive();
     cm_w3_water_height = 0;
-    CM_W3FreeUnitOverrides(world.info.num_originalUnits, &world.info.originalUnits);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedUnits, &world.info.userCreatedUnits);
-    CM_W3FreeUnitOverrides(world.info.num_originalItems, &world.info.originalItems);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedItems, &world.info.userCreatedItems);
-    CM_W3FreeUnitOverrides(world.info.num_originalAbilities, &world.info.originalAbilities);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedAbilities, &world.info.userCreatedAbilities);
-    CM_W3FreeUnitOverrides(world.info.num_originalDestructables, &world.info.originalDestructables);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedDestructables, &world.info.userCreatedDestructables);
-    CM_W3FreeUnitOverrides(world.info.num_originalDoodads, &world.info.originalDoodads);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedDoodads, &world.info.userCreatedDoodads);
-    CM_W3FreeUnitOverrides(world.info.num_originalBuffs, &world.info.originalBuffs);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
+    /* Each object file's records, the changed standard objects and the custom ones (mapInfo_t names them alike). */
+#define CM_W3_FREE_OBJECTS(kind) \
+    CM_W3FreeUnitOverrides(world.info.num_original##kind, &world.info.original##kind), \
+    CM_W3FreeUnitOverrides(world.info.num_userCreated##kind, &world.info.userCreated##kind)
+    CM_W3_FREE_OBJECTS(Units), CM_W3_FREE_OBJECTS(Items), CM_W3_FREE_OBJECTS(Abilities);
+    CM_W3_FREE_OBJECTS(Destructables), CM_W3_FREE_OBJECTS(Doodads), CM_W3_FREE_OBJECTS(Buffs);
+    CM_W3_FREE_OBJECTS(Upgrades);
+#undef CM_W3_FREE_OBJECTS
     CM_ReleaseModel();
     while (world.doodads) {
         doodad_t *doodad = world.doodads;

@@ -407,9 +407,10 @@ real player's slot.
 Map object overrides can edit a unit's `UnitBalance.upgrades` and map ability
 data is parsed from `war3map.w3a`. The ability override path applies fields
 such as `alev`, `arlv`, and DataA-I, but `arlv` retains its Hero-level meaning.
-Open Work Work does not currently merge `war3map.w3q` upgrade-object overrides, so
-custom maps cannot yet supply a new `rlev` upgrade-to-ability relation through
-that file. Unit object edits can change which upgrades a unit uses, but cannot
+A map's `war3map.w3q` gives an upgrade its own effect and code
+([map upgrades](#map-upgrades-war3mapw3q)), but the `rlev` path below still takes its
+upgrade-to-ability tiers from the stock table, so a custom map cannot yet supply a new
+relation through that file. Unit object edits can change which upgrades a unit uses, but cannot
 author the missing spell-to-upgrade tier. The stock table remains necessary
 until a supported authoritative source exposes those links and tiers. Do not
 infer them from text fields or repurpose `reqLevel`.
@@ -460,9 +461,8 @@ buildings, and is removed when research, construction/unsummoning state, or
 ownership no longer qualifies. Construction previews are deliberately
 excluded. No new serialized edict fields are required.
 
-Remaining external-data limitations: `war3map.w3q` upgrade overrides are not
-currently normalized; research level configuration comes from the loaded SLK
-and per-level requirements. Full art placement and rare lethal-hit/immunity
+Research level configuration comes from the loaded SLK, a map's `war3map.w3q`
+([map upgrades](#map-upgrades-war3mapw3q)) and per-level requirements. Full art placement and rare lethal-hit/immunity
 ordering should be compared with retail visual/gameplay captures.
 
 ### `rmnx` / `rmnr` — mana capacity and regeneration
@@ -500,6 +500,29 @@ level of the rawcode actually present in that selected unit type's `Upgrades
 Used` list. Units whose listed upgrades have no attack/armor class, such as the
 stock Peasant list, keep those level holders hidden.
 
+## Map upgrades (`war3map.w3q`)
+
+A map's own upgrades, as World Editor's Object Editor and the
+[map editor's Upgrades tab](../../editor/upgrades.md) write them: custom upgrades made from a
+standard one, and standard ones the map changes.
+
+| Step | Where |
+|---|---|
+| Read | `CM_ReadUpgrades` (`common/world.c`, the `upgrades` reader in `games/warcraft-3/common/world_w3.c`) reads the file in the extended layout (a level and a data-pointer word in every modification, in every version) into `mapInfo_t.originalUpgrades` and `userCreatedUpgrades`; CM owns the records while the map is loaded |
+| Rows | `G_SetMapUpgradeOverrides` (`g_upgrade_map.c`, called beside the unit and ability overrides in `g_main.c`) gives each a row of its own: its base's `UpgradeData_t` with the map's numbers on it, through one field table (`glvl`, `gglb`, `gglm`, `glmb`, `glmm`, `gtib`, `gtim`, `ginh`, `gcls`, `grac`, `gef1-4`, `gba1-4`, `gmo1-4`, `gco1-4`). The changed standard upgrades come first, so a custom upgrade starts from its base as the map changed it |
+| Lookup | `G_UpgradeData(id)` returns the map's row before the table's, so cost, time, levels and effects of every caller follow; `G_StandardUpgradeData` is the table alone |
+| Texts | `FindConfigValue` asks `G_MapUpgradeText` first. `Name`, `Tip`, `Ubertip`, `Hotkey`, `Art` and `EditorSuffix` hold one value per level as a comma list: each level's is the map's modification at that level (a `TRIGSTR_` reference resolved), else the base's element of that level, the base's last past its levels; an element with a comma is quoted. `Requires`, `Requires1` ... and `Requiresamount` ... are a key per level (the number is the level less one). `Buttonpos` is `gbpx`,`gbpy`, the one the map leaves alone from the base. A key the map does not touch is the base's |
+
+- An effect or class is a string in the file; an empty effect (World Editor's None) is effect 0.
+- A modification that is neither of these fields nor texts, one stored in another type than its field's, and a
+  custom upgrade whose base no table has are each logged by name (`G_SetMapUpgradeOverrides: ...`).
+- Nothing is saved: the rows are rebuilt from the map when it loads, as the unit and ability overrides are.
+- **Checks.** `wc3_upgrade_map.*` (`make test-wc3-engine`, `t_upgrade_map.c`): a custom upgrade of ten levels
+  through `G_GetResearchCommandState` and `G_QueueResearch` (100 gold for level 1, 400 for level 7, level 10 the
+  last), its per-level names, icons and requirements, a changed standard upgrade and a custom copy of it, and the
+  rows gone with the map. `process_map_launch.objects_map_plays_its_custom_units` loads `Launch-objects.w3m`, whose
+  `war3map.w3q` `maptool -objects` wrote as the editor does.
+
 ## Intentionally unresolved
 
 The flat and percentage movement-speed codes (`rmvx`, `rmov`) are now handled.
@@ -508,8 +531,8 @@ remain unresolved and must not mutate units without an authoritative contract.
 
 The following compatibility work also remains:
 
-- `war3map.w3q` custom upgrade-object overrides are not yet merged into the
-  normalized runtime upgrade rows;
+- of a map's `war3map.w3q`, `glob` (global) is not read, and whether every effect
+  family reads a map's effect values is covered only as far as the effects above are;
 - W3I upgrade-availability records are parsed but are not yet applied to the
   research state;
 - Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, but combat

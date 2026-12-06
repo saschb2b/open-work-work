@@ -480,6 +480,10 @@ extern DestructableData_t *g_DestructableData; extern uint32_t g_DestructableDat
 
 UnitBalance_t const *G_UnitBalance(uint32_t id);
 UpgradeData_t const *G_UpgradeData(uint32_t id);
+/* g_upgrade_map.c: a map's own upgrades (war3map.w3q). G_StandardUpgradeData is the table's row alone, NULL when it
+ * has none; G_MapUpgradeData the map's row, NULL when the map leaves the upgrade alone. */
+UpgradeData_t const *G_StandardUpgradeData(uint32_t id);
+UpgradeData_t const *G_MapUpgradeData(uint32_t id);
 UnitProfile_t const *G_UnitProfile(uint32_t id);
 UnitData_t    const *G_UnitData(uint32_t id);
 UnitUI_t      const *G_UnitUI(uint32_t id);

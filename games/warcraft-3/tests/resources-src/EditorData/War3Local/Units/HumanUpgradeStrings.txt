@@ -1,3 +1,11 @@
-// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade names (Reign of Chaos), one a level.
+// Test fixture for the map editor (docs/editor/upgrades.md, and the Scenario dialog's docs/editor/scenario.md):
+// upgrades' texts, a value for each level (Reign of Chaos). RXhw's Ubertip is quoted, its first level's with a comma of
+// its own; its Tip has fewer values than levels.
 [RXhw]
 Name=Eisenschwerter-R,Stahlschwerter-R,Mithrilschwerter-R
+Tip=Zu Eisen-R,Zu Stahl-R
+Ubertip="Mehr Schaden, ein wenig-R","Noch mehr Schaden-R","Am meisten Schaden-R"
+Hotkey=E,S,M
+EditorSuffix=WESTRING_EDITORSUFFIX_HXBL
+[Rhme]
+Name=Schmiedekunst-R

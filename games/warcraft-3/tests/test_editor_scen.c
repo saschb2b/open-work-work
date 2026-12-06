@@ -151,10 +151,12 @@ TEST(editor, scenario_data_follows_the_edition) {
     T_ASSERT(a[1].type == 1 && a[2].race == 0 && !a[2].shown && a[3].race == 1 && a[4].race == ED_SCEN_RACES - 1);
     T_ASSERT(a[5].type == 2 && a[5].race == ED_SCEN_RACES - 1);
     T_ASSERT(Ed_IsAbility(MAKEFOURCC('A', 'X', 'o', 'r')) && !Ed_IsAbility(MAKEFOURCC('h', 'X', 'f', 't')));
-    T_EQ(ARRAY_COUNT(eds.upgrades), 2u);
+    T_EQ(ARRAY_COUNT(eds.upgrades), 3u);
     T_ASSERT(eds.upgrades[0].levels == 3 && !strcmp(eds.upgrades[0].names, "Eisenschwerter-R,Stahlschwerter-R,"
                                                                              "Mithrilschwerter-R"));
     T_ASSERT(eds.upgrades[1].race == 1 && eds.upgrades[1].levels == 1);
+    T_ASSERT(eds.upgrades[2].race == 0 && eds.upgrades[2].levels == 3 && !eds.upgrades[2].tft);
+    T_STREQ(eds.upgrades[2].names, "Schmiedekunst-R"); /* Rhme: one name for its three levels */
     ex.Shutdown();
 
     Cvar_Set("fs_expansion", "1");
@@ -162,7 +164,8 @@ TEST(editor, scenario_data_follows_the_edition) {
     T_ASSERT(eds.parts[SC_DLG].w == 498 && eds.parts[SC_PANE].x == 9 && eds.values[SCV_SLOT_H] == 20);
     T_STREQ(eds.text[C_TAB_FORCES], "Streitmächte-X");
     T_ASSERT(ARRAY_COUNT(eds.abilities) == 7 && eds.abilities[6].tft && !strcmp(eds.abilities[6].b.text, "Mondlicht-X"));
-    T_ASSERT(ARRAY_COUNT(eds.upgrades) == 3 && eds.upgrades[2].tft && eds.upgrades[2].levels == 2);
+    T_ASSERT(ARRAY_COUNT(eds.upgrades) == 4 && !eds.upgrades[2].tft);
+    T_ASSERT(eds.upgrades[3].tft && eds.upgrades[3].levels == 2); /* RXtf, after Rhme */
     ex.Shutdown();
     Cvar_Set("fs_expansion", "0");
 }
