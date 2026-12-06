@@ -43,7 +43,7 @@ maximum distance and distance cutoff (3D only); the effect (the seven EAX settin
 variable is renamed in the regions that play it, and a name another sound has is refused
 (`WESTRING_ERROR_SOUNDVAREXISTS`). Undo takes the edit back in both files.
 
-**Playing.** `editorImport_t` (version 4) hands the module the mixer's `PlaySound` and `StopSounds` and
+**Playing.** `editorImport_t` (version 5) hands the module the mixer's `PlaySound` and `StopSounds` and
 `FS_FindFiles`, which lists the mounted data by a path's beginning or, for a mask that begins with a star (`*.wav`),
 by its end; the host sorts the paths and leaves out repeats (an archive lists a file once per locale). The editor
 starts the mixer after the module (`S_Init` in `CL_EditorRun`); without a sound device it logs that and plays
@@ -70,7 +70,7 @@ nothing. 1.29.2 lists about 13,000 sound files; they are listed once, when the w
 | `games/warcraft-3/editor/ed_sound.c`, `ed_sound.h` | The window, tree, list and commands |
 | `games/warcraft-3/editor/ed_sound_props.c` | The properties dialog |
 | `games/warcraft-3/editor/ed_module.c`, `ed_filecmd.c` | Shared with the [Import Manager](import-manager.md): the module window and the edit of whole map files |
-| `client/cl_editor.c`, `client/editor.h` | `CL_EditorFindFiles`, the mixer in the editor's loop, `EDITOR_API_VERSION` 4 |
+| `client/cl_editor.c`, `client/editor.h` | `CL_EditorFindFiles`, the mixer in the editor's loop, `EDITOR_API_VERSION` 5 |
 
 ## Checks
 
