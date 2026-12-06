@@ -261,6 +261,19 @@ visible text. Keep the measurement string presentation-only: gameplay state rema
 only resolves renderer-dependent geometry. A newline-separated block is the right measurement shape for several visible lines:
 `R_GetTextSize()` returns the widest rendered line, not `strlen`.
 
+The same flag has two more forms, both resolved in `SCR_LayoutRect()` (`client/cl_layout.c`):
+
+| Frame | Authored | Client result |
+|---|---|---|
+| `FT_TEXT`/`FT_STRING` with a width and height | the box of its first line | height grows by one line advance per further line: `\|n`/`\n` breaks and word wraps at the width, measured as `layout_text()` draws it (`SCR_TextExtraLines()`) |
+| Any frame without a payload (a container) | its minimum height; `frame.value` = bottom padding | height grows to enclose its content plus the padding (`SCR_FitContentHeights()`) |
+
+A container's content is every descendant whose vertical anchors all lead, through frames anchored the same way, to the
+container's top edge; frames hung from its centre or bottom (its backdrop) follow it instead. Content sizes need font
+metrics, so the fit runs at the first layout query after frames or the root change (`layout_fit_pending`), and a growth
+drops the provisional rects. WC3 script dialogs use both forms ([JASS dialogs](../games/warcraft-3/jass-dialogs.md#layout)):
+the game authors the one-line geometry and the client adds the measured lines.
+
 ## Key Files
 
 | File | Responsibility |
