@@ -572,6 +572,13 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@set --; for f in $(TESTS_RES_DIR)/FixedMap/*; do \
 		set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/FixedSettings.w3m pack "$$@"
+	@# The lobby's slot list: Forces.w3m names two forces over their slots, Plain.w3m has none (wc3fixturegen.py).
+	@for kind in forces plain; do \
+		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/SlotListMap-$$kind $$kind || exit 1; \
+		set --; for f in $(TESTS_RES_DIR)/SlotListMap-$$kind/*; do \
+			set -- "$$@" "$$f" "$${f##*/}"; done; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/SlotList-$$kind.w3m pack "$$@" || exit 1; \
+	done
 	@for kind in lobby direct placed; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-$$kind $$kind || exit 1; \
 		set --; for f in $(TESTS_RES_DIR)/LaunchMap-$$kind/*; do \

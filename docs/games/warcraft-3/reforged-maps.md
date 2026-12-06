@@ -53,8 +53,10 @@ classic map keeps its own 12-slot numbers, translated where map data and JASS me
 - Team colours are TeamColor00-27 as 1.29 ships them. Without a lobby each player keeps its number's colour, so
   Neutral Hostile takes TeamColor24, 1.29's neutral colour, where it used to take TeamColor12, which is maroon there
   (`process_map_launch.direct*`). The lobby offers the 24 player colours.
-- The lobby builds 24 slot rows. TeamSetupContainer shows 15 (its 0.39 over PlayerSlot's 0.025) and the wheel over the
-  rows scrolls the rest (`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours`).
+- The lobby builds 24 slot rows. TeamSetupContainer shows 15 lines (its 0.39 over PlayerSlot's 0.025); retail's
+  `TeamSetupScrollBar` and the wheel scroll the rest, and a map with custom forces lists its slots under the force
+  names ([the slot list](architecture/ui-flow.md#the-slot-list-force-names-and-the-scrollbar),
+  `menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours`).
 - The loading screen's `UI_STAT_LOADING_PLAYER_PROGRESS` rows cover players 0-23 (`UI_LOADING_PLAYERS`).
 - Versions: protocol 32, save 174 (browser 34), JASS snapshot 14 (28 lanes).
 - Not yet: retail's `TeamSetupScrollBar` (TeamSetup.fdf) is not drawn, because the menu library has no SCROLLBAR

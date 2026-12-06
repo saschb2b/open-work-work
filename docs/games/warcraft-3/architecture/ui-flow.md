@@ -345,6 +345,41 @@ covers the LAN host and a guest's echo. `menu_fdf.custom_game_slot_difficulty_an
 and 70% in both editions and checks Start's `lobby_slot` line; `menu_fdf.lan_lobby_echo_shows_ai_difficulty_and_handicap`
 checks a guest's titles.
 
+### The slot list: force names and the scrollbar
+
+`TeamSetupContainer` (0.39 high) shows 15 lines of `PlayerSlot`'s 0.025. The list in it is built from lines
+(`GameSetup_BuildLines`, `gameSetupLine_t`), and it scrolls by lines:
+
+- **A map with custom forces** (W3I `use_custom_forces` without `melee_map`) lists its slots under each force's
+  name, in the W3I's force order: one line with the name (resolved through the map's strings), then that force's
+  slots. A force without a slot gets no line. The team is the force's, so `TeamButton` shows the number and is
+  disabled, and `GameSetup_CycleSlotTeam` does nothing. The original has no FDF for the name line; it is a text
+  frame `CreateGameForce<n>` with `StandardLabelTextTemplate`'s font, one slot row high, at the container's left.
+- **Any other map** is one plain list whose host steps each slot's team (`TEAM_FORMAT`).
+- A slot whose player is in no force (only a lobby echo that names more slots than the map has) follows the forces
+  without a name line.
+
+The scrollbar is retail's own: `UI\FrameDef\Glue\TeamSetup.fdf` (binding `generated/team_setup.h`) is a `CONTROL`
+`TeamSetup` holding `TeamSetupScrollBar`, a `StandardScrollBarTemplate` 0.38 high at its top right corner. The screen
+parents `TeamSetup` over `TeamSetupContainer`; the bar's 0.0165 fits right of the row's 0.444 in the container's
+0.46375. `GameSetup_DrawSlotConfigs` gives the bar its range (0 to the lines that do not fit, step 1) and its value;
+a vertical slider's value falls from its maximum at the top, so the first shown line is `MaxValue - InitialValue`.
+`GameSetup_Refresh` reads the value back (`GameSetup_FollowScrollBar`), as the option screens read their sliders.
+The wheel over the list moves it a line (`GameSetup_Scroll`).
+
+The menu library draws and drives `SCROLLBAR` frames with the slider control
+(`menu/controls/menu_control_slider.h`, `UI_SliderParts`): `ScrollBarIncButtonFrame` at the top (the up arrow, where
+the value is highest) and `ScrollBarDecButtonFrame` at the bottom step the value by `SliderStepSize` (1 without
+one), and the thumb travels the track between them. A scrollbar whose `SliderMaxValue` is not above its
+`SliderMinValue` is neither drawn nor hit: it shows only while its content overflows, which is why the lobby's
+`ChatScrollBar` and a short slot list show none. The map list still draws a scrollbar of its own
+(`menu_control_map_list.h`), not its FDF's `MapListScrollBar`.
+
+Not checked against a retail capture: whether 1.29.2 hides `TeamButton` under a force name instead of disabling it,
+and where it puts the name. Tests: `menu_fdf.lobby_lists_slots_under_their_force_names` (`Maps\SlotList-forces.w3m`
+and `SlotList-plain.w3m`, `wc3fixturegen.py forces` and `plain`) and
+`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours` (wheel, both buttons, both ends of the track).
+
 ## Single Player Flow
 
 The WC3 single-player frontend uses the native Blizzard glue FDFs and keeps campaign/map metadata separate from the
