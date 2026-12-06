@@ -36,6 +36,7 @@ nav:
     - 'M1: the editor shell': editor/shell.md
     - Escape and the overwrite question: editor/escape.md
     - New Map: editor/new-map.md
+    - Open and Save As remember the last folder: editor/last-folder.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
     - Pathing: editor/pathing.md
