@@ -22,6 +22,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_variation.h"
 #include "ed_ghost.h"
 #include "ed_status.h"
 #include "ed_object.h"
@@ -600,6 +601,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadVariation(ini);
     Ed_LoadGhost();
     Ed_LoadImport(ini), Ed_LoadSound(ini);
     Ed_LoadStatus(ini);
