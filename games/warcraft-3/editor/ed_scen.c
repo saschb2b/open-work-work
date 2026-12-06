@@ -351,7 +351,7 @@ void Ed_ScenFrame(void) {
     edRect_t const *dlg = &eds.parts[SC_DLG];
     float const w = (float)dlg->w, h = (float)dlg->h;
     w3iFile_t *map = ed_sc.work.w3i;
-    char reset[ED_MAX_STRING];
+    char reset[3 * ED_MAX_STRING]; /* the reset text around the tab's name: three strings of ED_MAX_STRING always fit */
     bool const shown = Ed_DialogBegin("scenario", Ed_Text(S_SCENARIOPROPS), w, h);
     if (shown) {
         Ed_SCTabs();
