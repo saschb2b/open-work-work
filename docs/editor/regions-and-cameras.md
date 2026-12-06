@@ -55,9 +55,10 @@ cyan one at the top.
   128, green 128, blue 255 with end byte 255, no weather and no sound. A camera takes `WESTRING_CAMERA` and one past
   the highest number its word already has, from 001, near clipping 100, no roll and no z offset.
 - **The game's script.** World Editor writes a `gg_rct_<name>` global for each region and a `gg_cam_<name>` for each
-  camera into `war3map.j` when it saves. The editor does not write the script: a region or camera added or renamed
-  here has no global until the script is generated, which is [M6](../editor.md#milestones)'s. The game plays such a map as it
-  played it before (`process_map_launch.regions_map_plays_like_the_direct_launch`).
+  camera into `war3map.j` when it saves, and so does the editor ([the generated script](map-script.md)): in a script
+  of World Editor's form, the globals and the Regions and Cameras sections follow the map at every save. A script in
+  another form is left as it is, and a region or camera added here has no global in it; the game plays such a map as
+  it played it before (`process_map_launch.regions_map_plays_like_the_direct_launch`).
 - **How close.** `maptool -regions` and `-cameras` over the 284 maps the 1.29.2 install plays: the 187 below its
   `Maps` folder, the 44 Reign of Chaos and 53 Frozen Throne campaign maps of `War3Local.mpq` and `War3x.mpq`
   (`War3xLocal.mpq`'s 53, which replace those of `War3x.mpq`, hold the same regions and cameras and are counted once).

@@ -358,16 +358,22 @@ by vertex, the playable area and the camera bounds, what a map keeps from New Ma
 prints what else New Map decides as the map holds it: the most common value of each field of the map edge's
 vertices, the dry water level, `war3map.w3i`'s versions, flags, fog, players and forces, and where `war3map.wts`
 numbers its texts from. It exits 0 when all four agree. Without a map, `-save` writes the map New Map makes from the
-`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, a `.w3x` in The Frozen Throne's format
+`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, with the default triggers of `UI\TriggerData.txt` in `war3map.wtg` and
+`war3map.wct`, a `.w3x` in The Frozen Throne's format
 (test-assets makes `Maps/Launch-newmap.w3m` and `.w3x` from the editor's fixture data). See
 [the editor's New Map](../docs/editor/new-map.md).
 
-`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from `war3map.w3i` (config, the player,
-team and ally-priority functions, the upgrade and tech tree sections, main's environment lines;
-`games/warcraft-3/common/w3_jassgen.c`), compares each with the map's own (same, differs, absent, or in another form
-and left alone; `-v` prints the first differing line), then rewrites the whole script and checks it comes back byte
-for byte. It needs the `-data` archives for `UI\WorldEditData.txt` and `Units\AbilityData.slk`, and exits 0 only when
-the rewrite leaves the script as it is. See [the map script](../docs/editor/scenario.md#the-map-script).
+`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from the map's own files (the globals, the
+Sounds, Regions, Cameras, Unit Creation, Items, Destructable Objects, item table and random group sections, config,
+the player, team and ally-priority functions, the upgrade and tech tree sections, main;
+`games/warcraft-3/common/w3_jassgen*.c`), compares each with the map's own (same, differs, absent, or in another form
+and left alone; `-v` prints the first differing line), rewrites the script and checks it comes back byte for byte,
+then writes the whole script from the map's `war3map.wtg` and `war3map.wct` and compares that too (or says why it
+makes none: variables, parameters, custom text). It needs the `-data` archives for `UI\WorldEditData.txt`,
+`UI\TriggerData.txt`, the unit, item and ability tables and the sound files, and exits 0 only when the rewrite leaves
+the script as it is. With `-save` it writes the map as the editor's save does, the whole script for a map without
+one, else its parts rewritten (test-assets makes `Maps/Launch-generated.w3m` and `.w3x` this way from a `-newmap`
+map with a unit, a region and a camera added). See [the generated script](../docs/editor/map-script.md).
 
 `-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
 `-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a

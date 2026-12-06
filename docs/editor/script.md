@@ -6,14 +6,16 @@ The Module menu (`WESTRING_MENU_MODULE`, after Advanced) shows the map's `war3ma
 Trigger Editor's window: Trigger Editor (`WESTRING_MENU_MODULE_SCRIPTS`, F4) opens it between the toolbar and the
 status bar, titled `WESTRING_MODULE_SCRIPTS`, with the label `WESTRING_CUSTOMSCRIPT_TEXT` over the text and the line
 numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box shut it, and closing the map does too.
-A map without a script, as [New Map](new-map.md) makes it, gets an empty `war3map.j` when the window opens; the map
-stays unchanged until something is typed or pasted in.
+A map without a script, as [New Map](new-map.md) makes it before its first save, gets an empty `war3map.j` when the
+window opens; the map stays unchanged until something is typed or pasted in, and a save writes
+[the generated script](map-script.md) into a script still empty.
 While the caret is in the text, plain keys (Delete, the layers' letters, F4) are the text's; Ctrl shortcuts stay the
 editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
 
 **TODO, what this window stands in for:** World Editor 1.29.2 never shows `war3map.j`. Its Trigger Editor lists the GUI
 triggers of `war3map.wtg` and the custom script code of `war3map.wct`, and writes `war3map.j` from them at every save.
-Until M6 reads and writes those files, this window edits the script itself; the label is the one World Editor puts
+The editor writes the generated parts of the script from the map's files ([M6](map-script.md)); until it reads and
+writes GUI triggers, this window edits the script itself; the label is the one World Editor puts
 over the map's custom script code.
 
 - **The bytes as they are.** The text is `war3map.j`'s bytes, unchanged. World Editor ends many lines with CR LF
