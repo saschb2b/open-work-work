@@ -67,6 +67,12 @@ static cstring_t const ed_unit_keys[U_TEXTS] = {
 };
 
 edUnits_t edu;
+static edGaps_t ed_gaps[2]; /* what the profile files lack since the last Ed_ProfileGaps: a Name, an Art */
+
+static void Ed_Gap(edGaps_t *g, cstring_t sec) {
+    size_t const at = strlen(g->ids);
+    if (g->count++ < ED_GAP_IDS) snprintf(g->ids + at, sizeof(g->ids) - at, "%s%s", at ? " " : "", sec);
+}
 
 /* A profile value as shown: a WESTRING_ key's string, else the text itself without quotes around it. */
 static void Ed_ProfileText(stbIniCache_t const *strings, cstring_t value, char *out) {
@@ -109,8 +115,22 @@ void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile
     size_t const at = strlen(b->text);
     if (suffix[0]) snprintf(b->text + at, sizeof(b->text) - at, " %s", suffix);
     snprintf(b->icon, sizeof(b->icon), "%.*s", art ? (int)strcspn(art, ",") : 0, art ? art : "");
-    if (!name || !art) fprintf(stderr, "editor: the profile files give %s no %s\n", sec, name ? "Art" : "Name");
+    if (!name) Ed_Gap(&ed_gaps[0], sec);
+    if (!art) Ed_Gap(&ed_gaps[1], sec);
     b->value = id;
+}
+
+/* What Ed_ProfileButton missed since the last call, one line for each of Name and Art: how many of the table's
+ * objects lack it and which, as many ids as ED_GAP_IDS. 1.29.2's data gives about 100 abilities no Art, and a line
+ * for each buried the start-up log's real gaps. */
+void Ed_ProfileGaps(cstring_t table) {
+    FOR_LOOP(k, 2) {
+        edGaps_t *g = &ed_gaps[k];
+        cstring_t const more = g->count > ED_GAP_IDS ? " ..." : "";
+        if (g->count)
+            fprintf(stderr, "editor: the profile files give %u %s no %s: %s%s\n", g->count, table, k ? "Art" : "Name", g->ids, more);
+        *g = (edGaps_t){ 0 };
+    }
 }
 
 /* A unit's race menu entry: its race's, else Neutral Hostile or Passive by UnitUI.slk's hostilePal. TODO: creeps,
@@ -174,6 +194,7 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data) {
     start->b.value = W3_START_LOCATION;
     memcpy(start->b.text, edu.text[U_START], sizeof(start->b.text));
     snprintf(start->b.icon, sizeof(start->b.icon), "%s", icon ? icon : "");
+    Ed_ProfileGaps("units and items");
     Stb_IniCacheFree(&profile), free(text);
 }
 

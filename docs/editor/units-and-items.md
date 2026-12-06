@@ -39,7 +39,9 @@ palette and places a Barracks, two Farms, a Paladin, three Footmen, a Knight and
   `_MISCELLANEOUS`; a class none names is logged and found only under any class). Names, suffixes and icons are the
   profile files' `Name`, `EditorSuffix` and `Art` (its first image), read as one text: `Units\*UnitFunc.txt`,
   `*UnitStrings.txt`, `ItemFunc.txt`, `ItemStrings.txt`; a `WESTRING_` value is resolved, quotes are taken off, a
-  missing `Name` shows the id and both gaps are logged. `version` 1 rows (The Frozen Throne's) are listed only where
+  missing `Name` shows the id and both gaps are logged, on one line for each table and kind with the ids
+  (`Ed_ProfileGaps`: "the profile files give 100 abilities no Art: Aalr Aatk ..."; a line for each of 1.29.2's
+  100 abilities without `Art` buried the start-up log's other gaps). `version` 1 rows (The Frozen Throne's) are listed only where
   `war3mapUnits.doo` is subversion 11. The list is sorted by name ignoring ASCII case. **TODO:** World Editor's
   order is its list control's, and the player and race it opens on are not compared. The start location
   (`sloc`, `WESTRING_STARTLOCATION`, `[WorldEditArt] StartLocationIcon`) is under Special for every player race while
