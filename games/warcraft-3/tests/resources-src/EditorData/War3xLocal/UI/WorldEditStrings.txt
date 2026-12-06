@@ -332,6 +332,7 @@ WESTRING_UPGRADE_AVAILABLE=Verfügbar-X
 WESTRING_UPGRADE_RESEARCHED=Erforscht-X
 // The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-X
+WESTRING_MENU_GAMECAMERASNAP=Zur &Spielkamera-X
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-X
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-X
 WESTRING_UNDO_ADD_REGION=Gebiet hinzufügen-X

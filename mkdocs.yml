@@ -36,8 +36,10 @@ nav:
     - 'M1: the editor shell': editor/shell.md
     - Panning by dragging: editor/viewport-pan.md
     - Escape and the overwrite question: editor/escape.md
+    - Moving a dialog: editor/dialogs.md
     - A backup on every save: editor/backup.md
     - New Map: editor/new-map.md
+    - Open and Save As remember the last folder: editor/last-folder.md
     - Panning with the arrow keys: editor/viewport-keys.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
@@ -47,12 +49,15 @@ nav:
     - Minimap: editor/minimap.md
     - View Selection: editor/view-selection.md
     - 'M3: placement': editor/placement.md
+    - Selection: editor/selection.md
     - Units and items: editor/units-and-items.md
     - Exact positions: editor/exact-placement.md
     - Nudge Selection: editor/nudge.md
+    - A doodad's height: editor/doodad-height.md
     - Choosing by id and placing with a facing: editor/choose-by-id.md
     - Models in the viewport: editor/models.md
     - Regions and cameras: editor/regions-and-cameras.md
+    - Snap to Game Camera: editor/game-camera.md
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
     - Map size: editor/map-size.md

@@ -5,10 +5,12 @@
  * mouse while they are shown (ed_region.c). The overlays are Nuklear shapes on a background canvas drawn after the map.
  */
 #include "ed_objprops.h"
+#include "ed_height.h"
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
 #include "ed_region.h"
+#include "ed_select.h"
 #include "ed_pan.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
@@ -242,6 +244,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
+        Ed_DrawSelection(out);
         Ed_DrawBrush(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
@@ -312,7 +315,8 @@ void Ed_EndDrag(void) {
     if (drag == DRAG_BRUSH) Ed_BrushEnd();
     if (drag == DRAG_OBJECT) Ed_ObjectEnd();
     if (drag != DRAG_MOVE) return;
-    float const *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
+    float *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
+    pos[2] = ed.drag_from[2]; /* the z it was picked up with: the move works its new one out from it */
     if (pos[0] != ed.drag_from[0] || pos[1] != ed.drag_from[1]) Ed_Move(ed.sel.layer, ed.sel.index, ed.drag_from, pos);
 }
 
@@ -355,7 +359,9 @@ void Ed_ViewEvent(SDL_Event const *e) {
         else if (ed.drag == DRAG_PAN) Ed_PanTo(e->motion.x, e->motion.y);
         else if (ed.drag == DRAG_MOVE) {
             float *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
-            if (ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit)) pos[0] = hit.x, pos[1] = hit.y;
+            if (!ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit)) break;
+            pos[0] = hit.x, pos[1] = hit.y; /* and on the ground under it while it moves, as the move will leave it */
+            pos[2] = Ed_MovedZ(ed.sel.layer, (uint32_t)ed.sel.index, ed.drag_from, pos);
         }
         break;
     case SDL_MOUSEBUTTONUP:
