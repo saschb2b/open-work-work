@@ -36,7 +36,7 @@ points on the map are given in world units.
 | `ed_camera x y [distance]` | world units; 400 to 4000 (the wheel's zoom), the camera's own when left out | The camera's target on that point of the map |
 | `ed_point x y` | world units | The pointer on the ground over that point (an `ed_move`) |
 | `ed_stroke x0 y0 [x1 y1 ...]` | world units, 31 points at most | The left button pressed over the first point, the pointer along the path at most 64 units (half a tile) a frame, let go over the last: a brush paints along it, a placement under the press is dragged. The whole path is checked first |
-| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."` |
+| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."`, and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` |
 
 `ed_camera`, `ed_point`, `ed_stroke` and `ed_state` are the editor module's and exist while it runs; a point off the
 map, off the window or under a window part (menu, toolbar, palette, dialog, status bar) is an error, and nothing
@@ -47,7 +47,9 @@ chosen (a drag then draws a region) and `none` when a click places nothing; `own
 `selected` `layer:index` (`regions:1`, `cameras:0`: a click in a palette's list or on the map selects); `view` the
 View layers shown; `dialog` and `focus` Nuklear's window names (a dialog's is its title); `pointer` window pixels; `ground` the
 world point the editor picks under the pointer, `none` off the map or over a window part; `history` edits applied and
-kept; `status` the status bar's error.
+kept; `status` the status bar's error. The Object Editor's keys come last and only while its window is open: `oe`
+the tab, `oe_raw` the raw data view, `oe_object` and `oe_field` the chosen object's and field's ids, `oe_value` the
+field's stored value ([raw data, Find and ed_state](object-find.md)). A line holds 2304 bytes.
 
 **Pacing.** Each input command takes its events in one frame and inserts a `wait`, so the next line runs after that
 frame has drawn: `ed_state` after a click sees what the click did. A click and a key take two frames (Nuklear needs
