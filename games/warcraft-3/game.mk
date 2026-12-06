@@ -285,14 +285,16 @@ test-eos-release:
 test-linux-media-release:
 	python3 tests/test_linux_media_release.py
 
+.PHONY: test-changelog
+test-changelog:
+	python3 tests/test_changelog.py
+
 .PHONY: test-update-manifest
 test-update-manifest:
 	python3 tests/test_update_manifest.py
 
-# The changelog's fragments (changelog.d/) and the release's fold into CHANGELOG.md; the merge guard.
-.PHONY: test-changelog test-pr-merge
-test-changelog:
-	python3 tests/test_changelog.py
+# The merge guard (tools/pr_merge.py), against a scripted gh.
+.PHONY: test-pr-merge
 test-pr-merge:
 	python3 tests/test_pr_merge.py
 

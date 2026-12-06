@@ -5,6 +5,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 ## Repository checks and agent tools
 
+- `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
+  their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: the one front door, from any shell on Linux, macOS and Windows (it finds MSYS2 MINGW64 and the game
   data by itself; where there is no `python3`, `python tools/oww.py`). Each command prints only the complaints and
@@ -24,10 +26,10 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
 - `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
-- `changelog.py`: checks the entries in `changelog.d/` (one file per pull request) and, at a release, folds them
-  into `CHANGELOG.md` (`release X.Y.Z`); [changelog.d/README.md](../changelog.d/README.md).
-- `pr_merge.py`: `pr_merge.py N` merges pull request N into `dev` only when its branch contains dev's tip, its
-  checks passed, `dev` is not red and its description asks the owner nothing; `--check N` only reports.
+- `pr_merge.py`: `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
+  request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and
+  passed, `dev` not red, no open question to the owner in the description; `--check N` only reports.
+  `make test-pr-merge`.
 - `lan_pair.py`: a LAN game between a native host and native, Wine or SSH guests, checked end to end
   (browser join, map download, Start gate, spawn) with a screenshot from every player.
 - `make_stress_map.py`: a Footmen Frenzy-style stress map from your own install, or with `--bench N` a fixed

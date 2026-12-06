@@ -25,7 +25,7 @@ Run the narrow check for what you touched, and the reproducer test first (the te
 | Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
 | Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
-| Updater, release packaging | `make test-update test-update-manifest test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](updates.md#testing) | the log reaches `is the newest release` on the new version |
+| Updater, release packaging | `make test-update test-update-manifest test-changelog test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](updates.md#testing) | the log reaches `is the newest release` on the new version |
 | Release | the release skill ([.claude/skills/release/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/release/SKILL.md)) | |
 
 `make test-<suite>` and `tools/oww.py test <suite>` are the same run; `tools/oww.py test <suite> '<pattern>'` runs
@@ -35,7 +35,7 @@ in the CI image: `tools/oww.py linux test-menu` ([windows-build.md](windows-buil
 ## Lint
 
 `make lint` runs `tools/lint.py`. Checks without a baseline must report nothing: conflict markers, banned files
-(retail data, binaries), foreign games, Python that doesn't compile. Checks with a baseline in `tests/lint/` only
+(retail data, binaries), foreign games, Python that doesn't compile, malformed `changelog.d/` entries. Checks with a baseline in `tests/lint/` only
 ratchet down: a new finding fails, and a fixed one fails until `make lint-update` drops it from the baseline.
 
 | Baseline | Holds back |
@@ -48,8 +48,7 @@ ratchet down: a new finding fails, and a fixed one fails until `make lint-update
 
 Don't add to a baseline to get a change through. Split the function, include what the header uses, fix the link.
 
-Checks without a baseline also cover: a `changelog.d/` entry that is not a bold lead sentence and its text; a
-relative link in `docs/` that leaves `docs/`; a `.claude/rules/` file whose `paths:` match no file; and `AGENTS.md`
+Checks without a baseline also cover: a relative link in `docs/` that leaves `docs/`; a `.claude/rules/` file whose `paths:` match no file; and `AGENTS.md`
 over its size budget. A finding prints what to do about it. For `file-size` and `function-size` that is never
 packing lines: put the new code in a new file, or split the function.
 

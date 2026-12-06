@@ -14,11 +14,11 @@ follows Cyberworld Endless's release skill, without its trailer, store and Disco
 - `git fetch origin && git log --merges --first-parent vPREV..origin/dev` lists every pull request since the last
   tag (`git describe --tags --abbrev=0 origin/main` finds vPREV; the first release has none). Open pull requests
   the owner wants in are merged first.
-- `python3 tools/changelog.py` prints the unreleased entries: one file per pull request in `changelog.d/`, plus
-  what CHANGELOG.md still holds under `## Unreleased`. There is an entry for every player-facing change, in the
-  changelog's voice: a bold lead sentence, then a few lines for players who know Warcraft III, never explaining the
-  original's own mechanics. Developer-only work (CI, lint, agent tools, file renames) stays out. Write a missing
-  entry as a file in `changelog.d/`.
+- `python3 tools/changelog.py` prints the release's entries: the pull requests' files in `changelog.d/` and what is
+  still under `## Unreleased` in CHANGELOG.md. There is an entry for every player-facing change, in its voice: a bold lead sentence,
+  then a few lines for players who know Warcraft III, never explaining the original's own mechanics. Developer-only
+  work (CI, lint, agent tools, file renames) stays out. Order the entries by what matters to players, not by merge
+  order: new ways to play first, fixes last.
 - Entries name no build internals a player cannot use: no save or protocol numbers, no profiling cvars or tools.
   LAN compatibility is said once, in the version's opening line: if `BZ_PROTOCOL_VERSION` (common/net.h) moved
   since vPREV (or for the first release), every player in a LAN game needs the new release.
@@ -42,10 +42,11 @@ into player-facing sections. The GitHub release opens with this page (`tools/rel
 
 ## 3. The release commit on dev
 
-On a branch from `origin/dev`, run `python3 tools/changelog.py release X.Y.Z`: it writes `## X.Y.Z (YYYY-MM-DD)`
-(today's date) with every unreleased entry below a fresh empty `## Unreleased` and deletes the files in
-`changelog.d/`. Then order that section's entries by what matters to players, not by merge order (new ways to play
-first, fixes last), and add the notes page and its pictures. Run `make lint` and `mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
+On a branch from `origin/dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds the `changelog.d/` files
+and `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)` (today's date), opens a fresh empty `## Unreleased` above it and
+deletes the files (`git add -A CHANGELOG.md changelog.d`). Put the entries into the order step 1 names, and add the
+notes page and its pictures. Run `make lint` and
+`mkdocs build --strict`. Open the pull request against `dev` titled "Release X.Y.Z", wait for CI, merge it
 (`gh pr merge N --merge --match-head-commit <sha>`).
 
 ## 4. main and the tag

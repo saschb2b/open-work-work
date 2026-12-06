@@ -177,9 +177,9 @@ forward, never silence a warning with a flag.
   moves by fast-forward from `dev` at a release, and each release is an annotated tag `vX.Y.Z` on `main`.
 - **Commits** carry only the author (no Co-Authored-By). A commit message is one plain sentence saying what changed
   and why, e.g. "lan_join.c: check snprintf's result so long folder paths are dropped instead of truncated".
-- **Each pull request that changes what a player sees** adds one new file, `changelog.d/<topic>.md`, holding its
-  entry: a bold lead sentence, then a player-facing line or two ([changelog.d/README.md](changelog.d/README.md)).
-  Never edit [CHANGELOG.md](CHANGELOG.md): the release writes it.
+- **Each pull request** adds its entry as its own file, `changelog.d/<topic>.md`
+  ([changelog.d/README.md](changelog.d/README.md)): a bold lead sentence, then a player-facing line or two. Never
+  into `CHANGELOG.md`: one shared file put every open pull request into conflict at every merge.
 - **Description** is short and shows the change ([docs/pull-requests.md](docs/pull-requests.md) has the template):
   a line or two on what a player sees change, with `Fixes #N` once per issue; **See it**, a Before | After table of
   whole frames from the same scripted run (a Retail 1.29.2 column when matching retail is the point, a GIF for
@@ -187,17 +187,24 @@ forward, never silence a warning with a flag.
   a ticked **Checked** list; one line of **Network and saves**; follow-ups if any. The mechanism (root cause, design,
   file by file) stays in the commits and docs. Describe the problem and the behavior now; don't justify a change by
   comparison with other engines.
-- **Merging.** When CI is green, the agent that opened the pull request merges it with `tools/pr_merge.py N`,
-  never by hand. It runs `gh pr merge N --merge --match-head-commit <sha>` (never `--auto`, never squash) and
-  refuses while the branch lacks a commit of `dev`, a check is failing or running, `dev` itself is red, or the
-  description asks the owner for a decision. Several PRs: merge in dependency order, and update the next branch from
-  `dev` before merging it; a green pull request that is behind `dev` was tested against a tree that no longer exists.
-- **Releases** follow the release skill ([.claude/skills/release/](.claude/skills/release/SKILL.md)):
-  `tools/changelog.py release X.Y.Z` moves the unreleased entries under `## X.Y.Z (YYYY-MM-DD)`, `main` is
-  fast-forwarded to `dev` and tagged `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml)
-  builds the Linux and Windows archives with that version baked in and publishes them with `update.json` and
-  `SHA256SUMS.txt`, which every copy's updater reads ([docs/releasing.md](docs/releasing.md)). Versions are
-  `0.MINOR.PATCH`: minor for features, patch for fixes.
+- **`dev` moving is not an event.** An open pull request is not brought up to date, re-tested or re-reviewed
+  because something else merged, and nobody tells working agents that `dev` moved. A branch meets current `dev`
+  once, when it merges.
+- **Merging.** When CI is green, the agent that opened the pull request merges it:
+  `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Before that, once:
+  `git fetch origin dev`, then merge `origin/dev` into the branch (never rebase) only if GitHub reports a conflict
+  (`gh pr view N --json mergeable`) or `dev` has since changed a file the branch changes
+  (`git diff --name-only HEAD...origin/dev` against `git diff --name-only origin/dev...HEAD`); push and let CI run
+  on the result. Otherwise merge as it is, however far `dev` has moved. Do not merge onto a red `dev` unless the
+  pull request is its fix; if `dev`'s own CI run goes red after your merge, fix forward at once. Several PRs:
+  merge in dependency order, one at a time ([how](docs/pull-requests.md#merging)). `tools/pr_merge.py N` makes
+  these checks and the merge in one step, and says what is missing: use it instead of typing them.
+- **Releases** follow the release skill: `python3 tools/changelog.py release X.Y.Z` folds `changelog.d/` into
+  `CHANGELOG.md` as `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
+  `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Linux and Windows
+  archives with that version baked in and publishes them with `update.json` and `SHA256SUMS.txt`, which every copy's
+  updater reads ([docs/releasing.md](docs/releasing.md)). Versions are `0.MINOR.PATCH`: minor for features, patch
+  for fixes.
 
 ### GitHub issues
 

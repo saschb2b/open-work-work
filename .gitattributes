@@ -1,4 +1,5 @@
 * text=auto eol=lf
-# Entries written under `## Unreleased` before changelog.d/ existed: two branches that each added one merge with
-# both kept instead of a conflict. New entries are files in changelog.d/ and never meet.
+
+# Entries written under "## Unreleased" before changelog.d/ existed: a local `git merge origin/dev` keeps both
+# sides' lines instead of conflicting. GitHub's merge button ignores this; new entries go to changelog.d/.
 CHANGELOG.md merge=union

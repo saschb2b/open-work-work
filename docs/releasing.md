@@ -2,17 +2,15 @@
 
 ## Release flow
 
-Pull requests target `dev`; `main` only fast-forwards at a release. Every pull request that changes what a player
-sees adds its entry as a file of its own, `changelog.d/<topic>.md` (the folder's `README.md` has the format), so
-no two pull requests edit the same lines; `python3 tools/changelog.py` prints the unreleased entries and
-`make lint` checks each file's shape. The release skill
+Pull requests target `dev`; `main` only fast-forwards at a release. Every pull request adds its
+player-facing entry as its own file in `changelog.d/` (`changelog.d/README.md` says why and how). The release skill
 ([.claude/skills/release/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/release/SKILL.md))
 walks an agent through the same steps.
 
-1. On `dev`, run `python3 tools/changelog.py release X.Y.Z`: it moves every entry (the files in `changelog.d/`
-   and what `CHANGELOG.md` still holds under `## Unreleased`) into a new `## X.Y.Z (YYYY-MM-DD)` below a fresh
-   empty `## Unreleased` and deletes the files. Write the players' notes, `docs/releases/<tag>.md`, as
-   [Release notes](releases/overview.md) says. Merge that release commit through a pull request once CI passes.
+1. On a branch from `dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds every `changelog.d/` file and
+   what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, opens a fresh empty `## Unreleased` above it
+   and deletes the files. Order the entries by what matters to players, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
+   says. Merge that release commit through a pull request once CI passes.
 2. Fast-forward `main` to `dev`, then push an annotated tag:
 
    ```sh

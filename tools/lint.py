@@ -26,7 +26,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
-import changelog  # noqa: E402  (beside this file: the changelog.d/ fragment rules)
 from winenv import add_tool_dirs  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -137,7 +136,8 @@ def check_doc_paths(files):
         text = read_text(path)
         if text is None:
             continue
-        base = Path(path).parent
+        # Changelog entry files are folded into CHANGELOG.md, so their links are written from the root.
+        base = Path("") if path.startswith("changelog.d/") and path != "changelog.d/README.md" else Path(path).parent
         # mkdocs.yml names pages relative to its docs_dir.
         prefix = "docs/" if path == "mkdocs.yml" else ""
         seen = set()
@@ -270,13 +270,6 @@ def check_python_compiles(files):
             yield f"{path}: python does not compile ({exc.__class__.__name__}, line {getattr(exc, 'lineno', '?')})"
 
 
-def check_changelog(files):
-    """changelog.d/ holds one well-formed entry file per pull request (tools/changelog.py)."""
-    for path in files:
-        if path.startswith(changelog.FRAGMENT_DIR + "/") and path.endswith(".md") and not path.endswith("/README.md"):
-            yield from changelog.problems(os.path.basename(path), read_text(path) or "")
-
-
 def check_docs_links(files):
     """A page of the docs site links only inside docs/: `mkdocs build --strict` (CI's docs job) refuses a relative
     link that leaves it, which doc-paths accepts because the file exists."""
@@ -327,13 +320,20 @@ def check_agent_rules(files):
             yield f"{path}: not linked from AGENTS.md (Rules by path)"
 
 
+def check_changelog_entries(files):
+    """Every changelog.d/ entry file has the form a release can fold into CHANGELOG.md (tools/changelog.py)."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import changelog
+    yield from changelog.problems(str(ROOT))
+
+
 CHECKS = {
     # name: (function, has_baseline)
     "conflict-markers": (check_conflict_markers, False),
     "banned-files": (check_banned_files, False),
     "foreign-games": (check_foreign_games, False),
     "python-compiles": (check_python_compiles, False),
-    "changelog": (check_changelog, False),
+    "changelog-entries": (check_changelog_entries, False),
     "docs-links": (check_docs_links, False),
     "agent-rules": (check_agent_rules, False),
     "large-files": (check_large_files, True),
@@ -348,7 +348,7 @@ HINTS = {
     "conflict-markers": "finish the merge: keep the wanted lines and delete the markers.",
     "banned-files": "retail data and binaries never enter git; generate test fixtures from "
                     "games/warcraft-3/tests/resources-src/.",
-    "changelog": "see changelog.d/README.md.",
+    "changelog-entries": "see changelog.d/README.md.",
     "docs-links": "link a file outside docs/ by its GitHub URL "
                   "(https://github.com/saschb2b/open-work-work/blob/dev/<path>), as mkdocs --strict requires.",
     "agent-rules": "AGENTS.md is read at the start of every session: move the rule into the .claude/rules/ file for "
