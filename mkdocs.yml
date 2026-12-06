@@ -38,6 +38,7 @@ nav:
     - Escape and the overwrite question: editor/escape.md
     - A backup on every save: editor/backup.md
     - New Map: editor/new-map.md
+    - Panning with the arrow keys: editor/viewport-keys.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
     - Pathing: editor/pathing.md
