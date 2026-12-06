@@ -606,10 +606,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* EVENT_UNIT_DEATH matches widget-specific death triggers
      * (TriggerRegisterDeathEvent/UnitEvent); EVENT_PLAYER_UNIT_DEATH fires the
      * owner's player-unit-death triggers (TriggerRegisterPlayerUnitEvent), e.g.
-     * the mission win check that counts the player's dying naga. */
+     * the mission win check that counts the player's dying naga. A unit that will reincarnate (Reincarnation or a
+     * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
+     * death and made a ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
-    G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
-    G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    if (!S_UnitWillReincarnate(self)) {
+        G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
+        G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    }
     self->svflags |= SVF_DEADMONSTER;
     S_UnitAbilityEvent(self, A_DEATH);
     S_ReincarnationOnDeath(self);
