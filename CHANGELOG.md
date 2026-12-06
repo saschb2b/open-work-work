@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege
+  and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
+  armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
+  but extra magic damage. Before, every hit dealt its full amount.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.
