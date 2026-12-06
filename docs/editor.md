@@ -164,7 +164,10 @@ that map; the editor says so when such a map's script is changed.
 ## Pages
 
 Each part of the editor has a page of its own in `docs/editor/`. A new feature adds a page and a row here; it
-does not add a section to this page or to another feature's.
+does not add a section to this page or to another feature's. This table is also the site's editor menu
+(`tools/mkdocs_editor_nav.py` reads it), so the page gets no line in `mkdocs.yml` and none in
+[the reading map](reading-map.md). Put the row under its milestone, not at the end: two pull requests adding rows
+at the same place conflict.
 
 | Page | What it covers |
 |---|---|
