@@ -41,6 +41,7 @@ nav:
     - Pathing: editor/pathing.md
     - Shadows: editor/shadows.md
     - Minimap: editor/minimap.md
+    - View Selection: editor/view-selection.md
     - 'M3: placement': editor/placement.md
     - Units and items: editor/units-and-items.md
     - Exact positions: editor/exact-placement.md
