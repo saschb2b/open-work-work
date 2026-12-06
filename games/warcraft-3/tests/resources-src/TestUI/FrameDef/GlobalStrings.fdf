@@ -2,6 +2,7 @@ StringList {
     CONTINUE_PLAYING "Continue playing",
     LOADING_LOADING "L O A D I N G",
     CONFIRM_EXIT_MESSAGE "Are you sure you want to exit?",
+    PLAYER_DEFEATED "%s has been defeated.",
     CRIPPLE_TIMER_HUMAN "Fixture Human reveal countdown",
     CRIPPLE_WARNING_HUMAN "Fixture: raise a Town Hall or be revealed.",
     CRIPPLE_REVEALING_PREFIX "Fixture reveals ",
