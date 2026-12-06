@@ -60,6 +60,7 @@ nav:
     - 'Object Editor: raw data and Find': editor/object-find.md
     - Upgrades: editor/upgrades.md
     - Abilities and Buffs/Effects: editor/abilities.md
+    - 'Object Editor: colour codes previewed': editor/object-tooltip-preview.md
     - Melee maps: editor/melee.md
     - 'M5: the map script': editor/script.md
     - 'M6: the generated script': editor/map-script.md
