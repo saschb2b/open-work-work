@@ -11,6 +11,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
   now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
   keep both.
+- **The console's centre sits level again.** With a unit without inventory selected, the lion head and emblem
+  between the info panel and the command card stood higher than the wall around them, with a step at the info panel's
+  arch; they now line up with the wall as in Warcraft III, and the console covers no more of the battlefield there.
 - **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege
   and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
   armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
