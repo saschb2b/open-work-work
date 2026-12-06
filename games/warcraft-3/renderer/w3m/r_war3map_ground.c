@@ -1186,10 +1186,11 @@ static bool R_BlightTileCacheUpdate(viewDef_t const *view) {
     FOR_LOOP(cy, blight_tiles.height + 1) FOR_LOOP(cx, blight_tiles.width + 1) {
         int x = (int)lroundf((blight_tiles.origin.x - tr.world->center.x) / TILE_SIZE) + cx;
         int y = (int)lroundf((blight_tiles.origin.y - tr.world->center.y) / TILE_SIZE) + cy;
-        /* Blight changes eligible ground corners, never the terrain type owned by a cliff mesh. */
-        blight_tiles.corners[cx + cy * (blight_tiles.width + 1)] = !R_CliffOwnsCorner(tr.world, x, y) &&
+        /* Blight changes eligible ground corners, never the terrain type owned by a cliff mesh. The mask is asked
+         * first: classifying the tiles around every corner of a map without blight took 80 ms on 256 by 256. */
+        blight_tiles.corners[cx + cy * (blight_tiles.width + 1)] =
             TerrainMask_CornerValue(view->terrain_mask.cells, view->terrain_mask.width,
-                view->terrain_mask.height, cells_per_tile, cx, cy);
+                view->terrain_mask.height, cells_per_tile, cx, cy) && !R_CliffOwnsCorner(tr.world, x, y);
     }
     FOR_LOOP(ty, blight_tiles.height) FOR_LOOP(tx, blight_tiles.width) {
         uint8_t const *corners = &blight_tiles.corners[tx + ty * (blight_tiles.width + 1)];

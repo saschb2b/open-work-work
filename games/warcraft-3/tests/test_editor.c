@@ -90,7 +90,7 @@ static void TE_RenderFrame(viewDef_t const *view) {
     te.num_ents = MIN(view->num_entities, TE_MAX_ENTITIES);
     if (te.num_ents) memcpy(te.ents, view->entities, te.num_ents * sizeof(*te.ents));
 }
-static void TE_RegisterMap(cstring_t map) { snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
+static void TE_RegisterMap(cstring_t map) { TE_ForgetUpdate(), snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
 static float TE_GetHeightAtPoint(float x, float y) { return (void)x, (void)y, 0.0f; }
 
 /* A map file the editor changed: counted, and the last one kept for the test to read; the shadows apart. */
@@ -162,7 +162,6 @@ static bool TE_TraceEntity(viewDef_t const *view, float x, float y, uint32_t *nu
 }
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
-static void TE_SetWindowState(windowState_t state) { te.maximized += state == WINDOW_MAXIMIZED; }
 
 /* Textures are names only: texture i is the address i + 1 bytes into a stand-in block, its GL name i + 1. */
 static char te_texture_block[TE_MAX_TEXTURES + 1];
@@ -429,11 +428,13 @@ void TE_Begin(teStep_t step) {
                         .GetTextureSize = TE_GetTextureSize, .LoadModel = TE_LoadModel,
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
-                        .UpdateMapFile = TE_UpdateMapFile, .SetWindowState = TE_SetWindowState };
+                        .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart,
+                        .SetWindowState = TE_SetWindowState };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.desktop = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
-    free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0';
+    te.parts = 0;
+    free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0', te.strays = 0;
     free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
     memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
     te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0, te.button = SDL_BUTTON_LEFT, te.clicks = 1;
@@ -881,7 +882,7 @@ bool TE_RendererHasDoc(void) {
     uint32_t size;
     char err[160];
     if (!W3_EncodeFile(W3F_W3E, ed.doc.w3e, &out, &size, err, sizeof(err))) return false;
-    bool const same = !strcmp(te.update_name, "war3map.w3e") && size == ARRAY_COUNT(te.update) &&
+    bool const same = !strcmp(te.update_name, "war3map.w3e") && size == ARRAY_COUNT(te.update) && !te.strays &&
                       !memcmp(out, te.update, size);
     free(out);
     return same;

@@ -35,13 +35,18 @@ nav:
     - 'M0: map-file codecs': editor/codecs.md
     - 'M1: the editor shell': editor/shell.md
     - UI scale: editor/ui-scale.md
+    - Panning by dragging: editor/viewport-pan.md
     - Escape and the overwrite question: editor/escape.md
+    - A backup on every save: editor/backup.md
     - New Map: editor/new-map.md
+    - Panning with the arrow keys: editor/viewport-keys.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
     - Pathing: editor/pathing.md
+    - Draw distance: editor/draw-distance.md
     - Shadows: editor/shadows.md
     - Minimap: editor/minimap.md
+    - View Selection: editor/view-selection.md
     - 'M3: placement': editor/placement.md
     - Units and items: editor/units-and-items.md
     - Exact positions: editor/exact-placement.md
@@ -55,6 +60,7 @@ nav:
     - Object Editor: editor/object-editor.md
     - 'Object Editor: raw data and Find': editor/object-find.md
     - Upgrades: editor/upgrades.md
+    - Abilities and Buffs/Effects: editor/abilities.md
     - Melee maps: editor/melee.md
     - 'M5: the map script': editor/script.md
     - 'M6: the generated script': editor/map-script.md

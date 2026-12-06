@@ -54,6 +54,9 @@ typedef struct drawText_s {
     uiFontJustificationV_t valign;
     texture_t const * *icons;
     rect_t clip;
+    float lineAdvance; /* UI units from one line to the next; 0 = the font's height times lineHeight */
+    vec2_t shadowOffset; /* screen-space offset of the shadow copy (y down) */
+    color32_t shadowColor; /* alpha 0 = no shadow; drawn under each glyph, its alpha scaled by the glyph's */
 } drawText_t;
 
 /* Image drawing parameters */
@@ -286,6 +289,15 @@ typedef struct {
     float border;
 } windowChrome_t;
 
+/* A changed file of the registered map that is a grid of records, with the rectangle of records that changed, for
+ * refExport_t's UpdateMapFilePart: the map editor fills it after each brush application, the game's renderer reads
+ * it. data is the caller's and only read during the call. */
+typedef struct {
+    void const *data;    /* the whole file as it is now */
+    uint32_t size;       /* its bytes */
+    uint32_t x, y, w, h; /* the records that differ from the file the renderer has: w by h from column x, row y */
+} mapFilePart_t;
+
 typedef struct {
     void (*Init)(uint32_t width, uint32_t height);
     void (*Shutdown)(void);
@@ -362,6 +374,10 @@ typedef struct {
      * what it built from that file, such as the terrain from war3map.w3e; false, logged, when the change needs the
      * map registered again. Last, so the members before it keep their offsets. */
     bool (*UpdateMapFile)(cstring_t name, void const *data, uint32_t size);
+    /* The same, for a file that is a grid of records, when only the records of part's rectangle differ from the file
+     * the renderer has: it reads those and redraws what stands on them, so a brush stroke on a large map costs what
+     * it touched. A rectangle off the grid is refused, logged. */
+    bool (*UpdateMapFilePart)(cstring_t name, mapFilePart_t const *part);
 } refExport_t;
 
 

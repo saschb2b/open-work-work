@@ -424,6 +424,9 @@ static bool Ed_RegionEvent(SDL_Event const *e) {
     else if (edr.edges) edr.grab = GRAB_EDGES;
     else if ((ed.sel = (edPick_t){ LAYER_REGIONS, Ed_RegionAt(hit.x, hit.y) }).index >= 0) edr.grab = GRAB_MOVE;
     else return ed.drag = DRAG_PAN, true;
+    /* A double click in a region opens its properties, as one on a unit does, and starts no drag: the dialog takes
+     * the release. It opened nothing before. TODO: from memory of World Editor, not measured in 1.29.2. */
+    if (edr.grab == GRAB_MOVE && e->button.clicks >= 2) return edr.grab = GRAB_NONE, Ed_OpenRegion((uint32_t)ed.sel.index), true;
     if (edr.grab != GRAB_NEW) memcpy(edr.from, Ed_Region(ed.sel.index)->rect, sizeof(edr.from));
     ed.drag = DRAG_OBJECT;
     return true;
