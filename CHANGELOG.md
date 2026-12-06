@@ -6,11 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
-- **The editor sets up a map's players, forces and tech tree.** The Scenario menu's Player Properties, Force
-  Properties, Techtree, Ability and Upgrade Properties and Ally Priorities open World Editor's Scenario dialog: give a
-  slot a computer player, build teams with allied victory and shared vision, take units, abilities or upgrade levels
-  away, and set ally priorities. The map's script follows on OK, so the saved map plays as set up, and each OK is one
-  step to undo.
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
+  carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
+  damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
+  way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
 - **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
   (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
   name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
@@ -215,6 +214,11 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   texts, map flags, fog, weather, environments and game data set, or move the camera bounds with the arrows, and OK
   makes it one change that Undo takes back. The texts go into the map's string file as World Editor keeps them, so
   a saved map shows them in the game.
+- **The editor sets up a map's players, forces and tech tree.** The Scenario menu's Player Properties, Force
+  Properties, Techtree, Ability and Upgrade Properties and Ally Priorities open World Editor's Scenario dialog: give a
+  slot a computer player, build teams with allied victory and shared vision, take units, abilities or upgrade levels
+  away, and set ally priorities. The map's script follows on OK, so the saved map plays as set up, and each OK is one
+  step to undo.
 
 ## 0.2.0 (2026-12-02)
 
