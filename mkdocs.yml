@@ -50,6 +50,7 @@ nav:
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
     - Map size: editor/map-size.md
+    - Gameplay Constants and Game Interface: editor/gameplay-constants.md
     - Scenario: editor/scenario.md
     - Object Editor: editor/object-editor.md
     - 'Object Editor: raw data and Find': editor/object-find.md

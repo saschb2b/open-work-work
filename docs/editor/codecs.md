@@ -29,12 +29,13 @@ of M0.
 | `war3map.w3s` | 1 | versions 2 and 3 (1.31+) stay raw |
 | `war3map.wts` | text | entries kept as exact text: lead (`STRING n`, comments, `{`), text, close; byte order mark (also UTF-8's re-encoded through CP1252 or CP1250, [Map Properties](map-properties.md)), newlines and blank lines survive |
 | `war3map.j`, `war3map.shd` | bytes | |
+| `war3mapMisc.txt`, `war3mapSkin.txt` | bytes | edited as text, a key at a time ([Gameplay Constants and Game Interface](gameplay-constants.md)) |
 | `war3map.wpm` | 0 | |
 | object files | 1, 2, 3 | 3 holds several sets per object; level and data pointer words in `w3a` and `w3q` always, in `w3d` from version 2 |
 | `war3map.imp` | 1 | flags 5 and 8: under `war3mapImported\`, 10 and 13: the path as written |
 | `war3map.mmp` | 0 | |
 
-Every other file (`wtg`, `wct`, images, imports, misc text) is kept byte for byte. A file whose bytes do not fit its
+Every other file (`wtg`, `wct`, images, imports) is kept byte for byte. A file whose bytes do not fit its
 grammar stays raw with the reason in its note and is saved as read. Bytes a grammar does not reach become the struct's
 tail and are written back; none of the 337 retail maps has one, except text after the last `}` of a `wts`.
 

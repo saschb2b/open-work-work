@@ -333,6 +333,8 @@ typedef enum {
     W3F_W3Q,
     W3F_IMP,
     W3F_MMP,
+    W3F_MISC, /* war3mapMisc.txt and war3mapSkin.txt: text, edited a key at a time (w3_misc.h) */
+    W3F_SKIN,
     W3F_COUNT
 } w3FileKind_t;
 
