@@ -1307,6 +1307,14 @@ typedef struct glightning_s {
     float script_color[4];
 } gLightning_t;
 
+#define WC3_TARGET_TINTS 8 // entries per player; 1.29.2 keeps 8 widget indicators (world UI +0x420), a ninth replaces the oldest
+
+/* One player's Smart flash on a destructable. Retail 1.29.2 tints the destructable's model with [TargetingColors]
+ * SelTargetColor while its ring is lit (Warcraft III.exe 0x60cb10, 0x619d6e). Written by G_AddTargetTint, read for
+ * that recipient only by G_WriteClientDatagram. Transient presentation, not in level_fields: a load or a new map
+ * drops it. entity 0 is an empty slot; start is G_Time() in ms. */
+typedef struct { uint32_t entity, start; } targetTint_t;
+
 
 
 /* Generic game lightning creation inputs passed by JASS and ability helpers. */
@@ -3056,6 +3064,8 @@ struct level_locals {
     uint32_t next_weather_id;
     gLightning_t lightning_effects[MAX_LIGHTNING_EFFECTS];
     uint32_t next_lightning_id;
+    targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
+    uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;
@@ -4219,6 +4229,8 @@ void G_ResetAttackAlerts(void);
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker);
 color32_t G_SmartTargetIndicatorColor(uint32_t, edict_t const *);
 void G_SendWidgetIndicator(edict_t *, color32_t, player_t *);
+void G_AddTargetTint(edict_t const *, uint32_t);
+bool G_TargetTintColor(edict_t const *, edict_t const *, color32_t *);
 void G_CommandErrorReset(void);
 void G_UpdateCommandError(edict_t *);
 cstring_t G_ResolveCommandErrorText(gameClient_t const *, cstring_t);
