@@ -1896,12 +1896,17 @@ static void WriteInventoryCover(edict_t *player) {
         return;
     }
     UI_InitFrame(&frame, FT_TEXTURE);
-    UI_SetSize(&frame, 0.128f, 0.175f);
+    /* The 256x512 cover BLP is painted over ConsoleTexture02/03 texel for texel, so it is drawn at the
+     * console's 0.0005 per texel (ConsoleUI.fdf: 0.256 per 512-texel tile, 0.176 for V 0.3125..1). Rows
+     * 0..194 are clear, so V starts at row 195 and the 317 rows left are 0.1585 tall. The height was 0.175,
+     * which stretched them 10% and lifted the cover's wall 0.0145 above the console wall beside it (lion
+     * 0.013, emblem 0.010); a 1.29.2 capture measures the cover at 1.20 px per texel across and down. */
+    frame.Texture.TexCoord.min.y = 0.380859375f;
+    UI_SetSize(&frame, 0.128f, 0.256f * (1.0f - frame.Texture.TexCoord.min.y));
     /* Native WC3 anchor is BOTTOMRIGHT at (0.600, 0.000) in bottom-left coordinates.
      * Relative to Open Work Work's top-left scene origin that is x=0.600, y=0.600. */
     UI_SetPoint(&frame, FRAMEPOINT_BOTTOMRIGHT, NULL, FRAMEPOINT_TOPLEFT, 0.600f, -0.600f);
     frame.AlphaMode = BLEND_MODE_ALPHAKEY;
-    frame.Texture.TexCoord.min.y = 0.380859375f;
     frame.Texture.Image = GI_ImageIndex(&gi, art);
     UI_WriteFrame(&frame);
 }
