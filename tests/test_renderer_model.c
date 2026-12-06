@@ -3936,35 +3936,6 @@ TEST(renderer_texture, authored_extensions_resolve_without_losing_real_files) {
     ri.FS_ReadFile = read_file;
 }
 
-TEST(renderer_terrain, cliff_ramps_require_adjacent_corners_one_level_apart) {
-    static const uint8_t edge[][2] = { {0,1}, {1,3}, {3,2}, {2,0} };
-    war3mapVertex_t tile[4] = {0};
-    T_ASSERT(!R_IsCliffRamp(tile));
-    FOR_LOOP(i, 4) {
-        memset(tile, 0, sizeof(tile));
-        tile[edge[i][0]].ramp = tile[edge[i][1]].ramp = 1;
-        tile[edge[i][0]].level = tile[edge[i][1]].level = 1;
-        T_ASSERT(!R_IsCliffRamp(tile)); /* Human01 HABH had two high corners, not a ramp slope. */
-        tile[edge[i][0]].level = 0;
-        T_ASSERT(R_IsCliffRamp(tile));
-        tile[edge[i][1]].level = 2;
-        T_ASSERT(!R_IsCliffRamp(tile)); /* Native transitions contain LH/HX, never LX. */
-        tile[edge[i][0]].level = 1;
-        T_ASSERT(R_IsCliffRamp(tile));
-        tile[edge[i][0]].level = 2; tile[edge[i][1]].level = 1;
-        T_ASSERT(R_IsCliffRamp(tile));
-    }
-    memset(tile, 0, sizeof(tile));
-    tile[0].ramp = 1; tile[0].level = 1;
-    T_ASSERT(!R_IsCliffRamp(tile));
-    tile[3].ramp = 1;
-    T_ASSERT(!R_IsCliffRamp(tile)); /* Diagonals are not transition edges. */
-    tile[1].ramp = 1;
-    T_ASSERT(!R_IsCliffRamp(tile));
-    tile[2].ramp = 1;
-    T_ASSERT(!R_IsCliffRamp(tile));
-}
-
 TEST(renderer_terrain, cliff_texture_skips_non_cliff_corners) {
     static const struct { uint8_t cliff[4]; uint32_t want; } cases[] = {
         { .cliff = {1,15,15,15}, .want = 1 }, /* Human02Interlude (10,29), AACA. */
@@ -5823,6 +5794,152 @@ TEST(renderer_terrain, cliff_baker_rejects_out_of_range_triangle_indices) {
     R_ResetCliffCache(); R_FinishCliffs();
 }
 
+/* The model files of Doodads\Terrain\Cliffs and CliffTrans in War3.mpq 1.29.2 (variation 0), and the 16 transitions
+ * 1.29.2 names (Warcraft III.exe's table at 0xeb66d8, the ramp's middle corner as L): never the X and C ones. */
+static char const *const retail_cliffs[] = {
+    "AAAB", "AAAC", "AABA", "AABB", "AABC", "AACA", "AACB", "AACC", "ABAA", "ABAB", "ABAC", "ABBA", "ABBB", "ABBC",
+    "ABCA", "ABCB", "ABCC", "ACAA", "ACAB", "ACAC", "ACBA", "ACBB", "ACBC", "ACCA", "ACCB", "ACCC", "BAAA", "BAAB",
+    "BAAC", "BABA", "BABB", "BABC", "BACA", "BACB", "BACC", "BBAA", "BBAB", "BBAC", "BBBA", "BBCA", "BCAA", "BCAB",
+    "BCAC", "BCBA", "BCCA", "CAAA", "CAAB", "CAAC", "CABA", "CABB", "CABC", "CACA", "CACB", "CACC", "CBAA", "CBAB",
+    "CBAC", "CBBA", "CBCA", "CCAA", "CCAB", "CCAC", "CCBA", "CCCA",
+}, *const retail_ramps[] = {
+    "HLAA", "LHAA", "AALH", "AAHL", "AHLA", "ALHA", "HAAL", "LAAH", "HLAB", "LHBA", "BALH", "ABHL", "BHLA", "ALHB",
+    "HBAL", "LABH",
+};
+#define RETAIL_COUNT(names) (sizeof(names) / sizeof(names[0])) // entries; a retail model list's length
+
+/* Index of a cached cliff model in its directory's retail list, or -1 for a model retail does not name. */
+static int cliff_retail_index(char const *name, char const *dir, char const *const *names, uint32_t count) {
+    char want[MAX_PATHLEN];
+    FOR_LOOP(i, count) {
+        snprintf(want, sizeof(want), "Doodads\\Terrain\\%s\\%s%s0.mdx", dir, dir, names[i]);
+        if (!strcmp(name, want)) return (int)i;
+    }
+    return -1;
+}
+
+/* A straight ramp up a one-layer cliff on a 9 by 9 vertex map as World Editor makes one (ed_terrain.c Ed_Ramp):
+ * columns 3 to 5 of rows 2 (the foot), 3 (its middle, on the foot's layer) and 4 (the top) flagged ramp, layer 5 below
+ * and 6 from row 4 north, across the map (wide: the ramp's top sides are B) or only over the ramp (A), turned rot
+ * quarter turns. */
+static void test_straight_ramp(war3mapVertex_t verts[81], bool wide, uint32_t rot) {
+    FOR_LOOP(y, 9) FOR_LOOP(x, 9) {
+        uint32_t tx = x, ty = y;
+        FOR_LOOP(k, rot) { uint32_t const t = tx; tx = 8 - ty, ty = t; }
+        bool const on = x >= 3 && x <= 5;
+        verts[tx + ty * 9] = (war3mapVertex_t){ .level = 5 + (y >= 4 && (wide || on)), .ramp = on && y >= 2 && y <= 4,
+                                                .cliff = 1, .accurate_height = 8192 };
+    }
+}
+
+/* Each 1.29.2 transition (W3E_ClassifyCell), from the sides of straight ramps turned every way with a plateau beside
+ * them or not. Its two-cell model, turned -90 degrees and stood at the table's offset, covers its own cell and the
+ * low cell beside it, which has no ground; every other cell is ground or an ordinary cliff, so none is left empty. */
+TEST(renderer_terrain, straight_ramps_reach_every_1_29_2_transition) {
+    war3mapVertex_t verts[81];
+    war3map_t map = { .width = 9, .height = 9, .vertices = verts };
+    bool seen[RETAIL_COUNT(retail_ramps)] = { false };
+    FOR_LOOP(n, 8) {
+        bool covered[8][8] = { { false } };
+        test_straight_ramp(verts, n & 1, n >> 1);
+        FOR_LOOP(y, 8) FOR_LOOP(x, 8) {
+            w3eCell_t const cell = R_ClassifyCell(&map, (int)x, (int)y);
+            if (cell.kind != W3E_CELL_RAMP) continue;
+            int k = -1;
+            FOR_LOOP(i, RETAIL_COUNT(retail_ramps)) if (!strcmp(cell.cfg, retail_ramps[i])) k = (int)i;
+            T_ASSERT(k >= 0);
+            if (k >= 0) seen[k] = true;
+            /* Its H and L lie on the edge the ramp runs along: north (NW, NE) or south (SE, SW) for east-west. */
+            bool const eastwest = (strchr("HL", cell.cfg[0]) && strchr("HL", cell.cfg[1])) ||
+                                  (strchr("HL", cell.cfg[2]) && strchr("HL", cell.cfg[3]));
+            box3_t box = { .min = {-TILE_SIZE,0,0}, .max = {0,TILE_SIZE,TILE_SIZE} };
+            if (eastwest) box.max.y *= 2;
+            else box.min.x *= 2;
+            vec3_t const a = Matrix4_multiply_vector3(&r_cliff_axes, &box.min);
+            vec3_t const b = Matrix4_multiply_vector3(&r_cliff_axes, &box.max);
+            int const x0 = (int)x + cell.ox + (int)lroundf(MIN(a.x, b.x) / TILE_SIZE);
+            int const x1 = (int)x + cell.ox + (int)lroundf(MAX(a.x, b.x) / TILE_SIZE);
+            int const y0 = (int)y + cell.oy + (int)lroundf(MIN(a.y, b.y) / TILE_SIZE);
+            int const y1 = (int)y + cell.oy + (int)lroundf(MAX(a.y, b.y) / TILE_SIZE);
+            T_EQ((x1 - x0) * (y1 - y0), 2);
+            T_ASSERT(x0 <= (int)x && (int)x < x1 && y0 <= (int)y && (int)y < y1);
+            for (int cy = y0; cy < y1; cy++) for (int cx = x0; cx < x1; cx++) {
+                if (cx == (int)x && cy == (int)y) continue;
+                T_EQ(R_ClassifyCell(&map, cx, cy).kind, W3E_CELL_RAMP_LOW);
+                T_ASSERT(!R_TileHasGround(&map, cx, cy));
+                if (cx >= 0 && cy >= 0 && cx < 8 && cy < 8) covered[cy][cx] = true;
+            }
+        }
+        FOR_LOOP(y, 8) FOR_LOOP(x, 8)
+            if (R_ClassifyCell(&map, (int)x, (int)y).kind == W3E_CELL_RAMP_LOW) T_ASSERT(covered[y][x]);
+    }
+    FOR_LOOP(i, RETAIL_COUNT(retail_ramps)) T_ASSERT(seen[i]);
+}
+
+/* The bake of every cell of those ramps loads only models 1.29.2 names, and every cell has ground, a model, or the
+ * second half of its neighbour's transition. */
+TEST(renderer_terrain, every_ramp_cell_names_a_retail_cliff_or_transition_model) {
+    war3mapVertex_t verts[81];
+    war3map_t map = { .width = 9, .height = 9, .vertices = verts };
+    vec3_t pos[] = {{-128,0,128}, {-128,256,0}, {0,256,0}};
+    vec3_t norm[] = {{1,0,0}, {1,0,0}, {1,0,0}};
+    vec2_t uv[] = {{0.1f,0.2f}, {0.3f,0.4f}, {0.5f,0.6f}};
+    short tris[] = {0,1,2};
+    mdxGeoset_t geo = { .num_vertices = 3, .num_triangles = 3, .vertices = pos, .normals = norm, .texcoord = uv,
+        .triangles = tris };
+    mdxModel_t mdx = { .geosets = &geo, .bounds.box = { .min = {-128,0,0}, .max = {0,256,128} } };
+    cliffData_t data = { .cliff = 1, .rampModelDir = "CliffTrans", .cliffModelDir = "Cliffs" };
+    uint32_t ramps = 0;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    reset_registry(); R_SetMapAssetScope(NULL); R_ResetCliffCache();
+    tr.world = &map; cliff_model = &mdx;
+    FOR_LOOP(n, 8) {
+        test_straight_ramp(verts, n & 1, n >> 1);
+        FOR_LOOP(y, 8) FOR_LOOP(x, 8) {
+            w3eCell_t const cell = R_ClassifyCell(&map, (int)x, (int)y);
+            cliff_bake.num_vertices = 0;
+            R_MakeCliff(&map, x, y, &data);
+            T_ASSERT(cliff_bake.num_vertices > 0 || R_TileHasGround(&map, (int)x, (int)y) ||
+                     cell.kind == W3E_CELL_RAMP_LOW);
+            ramps += cell.kind == W3E_CELL_RAMP;
+        }
+    }
+    T_EQ(ramps, 16);
+    for (struct tCliff *it = g_cliffs; it; it = it->next) {
+        int const cliff = cliff_retail_index(it->name, "Cliffs", retail_cliffs, RETAIL_COUNT(retail_cliffs));
+        int const ramp = cliff_retail_index(it->name, "CliffTrans", retail_ramps, RETAIL_COUNT(retail_ramps));
+        if (cliff < 0 && ramp < 0) fprintf(stderr, "not a model 1.29.2 names: %s\n", it->name);
+        T_ASSERT(cliff >= 0 || ramp >= 0);
+    }
+    cliff_model = NULL; tr.world = NULL;
+    R_ResetCliffCache(); R_FinishCliffs();
+}
+
+/* BattleShips Allstars 2.90F (epicwar 944): war3map.w3e's vertices 39..44 by 14..19, layers and ramp flags. Cell
+ * (41, 16), at (-1408, -6144) beside a player's ship, is the west side of a ramp from layer 3 down to 2 against a
+ * plateau on layer 4. Its ramp corner (42, 17) has layers 2 to 4 around it, more than a ramp spans, so 1.29.2 names no
+ * transition and draws the ordinary cliff AABC, with the ground of cell (41, 17) below. The old rule named a
+ * CliffTransALHC0.mdx the game data lacks and left both cells to it: a two-cell black hole. */
+TEST(renderer_terrain, battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff) {
+    static char const *const rows[6] = { "4r4r4.3.3.3.", "4.4.4.3.3.3.", "4.4.4.3r3r3r", "3.2.2.2r2r2r",
+                                         "3.3.2.2r2r2r", "3.3.2.2.2.2." }; /* rows 14 up, columns 39 east */
+    war3mapVertex_t verts[36];
+    war3map_t map = { .width = 6, .height = 6, .vertices = verts };
+    cliffData_t data = { .cliff = 1, .rampModelDir = "CliffTrans", .cliffModelDir = "Cliffs" };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    reset_registry(); R_SetMapAssetScope(NULL);
+    FOR_LOOP(y, 6) FOR_LOOP(x, 6) {
+        uint8_t const level = (uint8_t)(rows[y][2 * x] - '0');
+        verts[x + y * 6] = (war3mapVertex_t){ .level = level, .ramp = rows[y][2 * x + 1] == 'r', .cliff = 1 };
+    }
+    R_ResetCliffCache(); last_model_load[0] = 0;
+    R_MakeCliff(&map, 2, 2, &data);
+    T_STREQ(last_model_load, "Doodads\\Terrain\\Cliffs\\CliffsAABC0.mdx");
+    T_ASSERT(!R_TileHasGround(&map, 2, 2));
+    T_ASSERT(R_TileHasGround(&map, 2, 3));
+    R_ResetCliffCache();
+}
+
 TEST(renderer_terrain, cliff_allocation_failures_leave_caches_and_weld_recoverable) {
     war3mapVertex_t verts[25] = {0};
     war3map_t map = { .width = 5, .height = 5, .vertices = verts };
@@ -6044,7 +6161,9 @@ TEST(renderer_terrain, cliff_baker_preserves_native_axes_uvs_and_ground_coverage
     FOR_LOOP(pass, 2) {
         FOR_LOOP(i, 25) verts[i] = (war3mapVertex_t){ .level = 5, .cliff = 1, .accurate_height = 8192 };
         verts[6].level = verts[11].level = 6;
-        verts[6].ramp = verts[7].ramp = !pass;
+        /* A ramp is three vertices deep, top, middle and foot (ed_terrain.c Ed_Ramp); 1.29.2 names a transition only
+         * from the middle corner's neighbours (W3E_ClassifyCell), so the foot at (3,1) belongs to the crop. */
+        verts[6].ramp = verts[7].ramp = verts[8].ramp = !pass;
         mdx.bounds.box.max.y = pass ? 128 : 256;
         pos[1].y = pos[2].y = mdx.bounds.box.max.y;
         cliff_bake.num_vertices = 0;
@@ -6245,34 +6364,6 @@ TEST(renderer_terrain, blight_preserves_cliff_corners) {
     view.terrain_mask.generation++; T_ASSERT(R_BlightTileCacheUpdate(&view));
     T_EQ(blight_tiles.corners[2+2*5], 0);
     R_ResetBlightCache(); tr.world = NULL;
-}
-
-TEST(renderer_terrain, ramp_footprints_cover_the_low_neighbour) {
-    /* Levels use GetTileVertices' NE,NW,SE,SW order. Bounds are native MDX tile-space bounds. */
-    static const struct { uint8_t level[4]; bool eastwest; vec2_t low; } cases[] = {
-        { .level = {5,5,5,6}, .eastwest = true, .low = {1,0} }, /* (36,33) AALH -> (37,33). */
-        { .level = {5,6,5,5}, .eastwest = true, .low = {1,0} }, /* (36,34) HLAA -> (37,34). */
-        { .level = {5,6,5,6}, .eastwest = true, .low = {1,0} }, /* BALH/HLAB: rows 36,37,41,42. */
-        { .level = {6,5,6,5}, .eastwest = true, .low = {-1,0} }, /* East-high, west-low. */
-        { .level = {6,5,5,5}, .eastwest = true, .low = {-1,0} }, /* East-high tapered edge. */
-        { .level = {5,5,6,6}, .low = {0,1} }, /* South-high, north-low. */
-        { .level = {6,6,5,5}, .low = {0,-1} }, /* North-high, south-low. */
-    };
-    FOR_LOOP(i, sizeof(cases) / sizeof(cases[0])) {
-        war3mapVertex_t tile[4] = {0};
-        box3_t box = { .min = {-TILE_SIZE,0,0}, .max = {0,TILE_SIZE,TILE_SIZE} };
-        if (cases[i].eastwest) box.max.y *= 2;
-        else box.min.x *= 2;
-        FOR_LOOP(j, 4) tile[j].level = cases[i].level[j];
-        vec2_t shift = R_CliffRampOffset(tile, &box);
-        vec3_t a = Matrix4_multiply_vector3(&r_cliff_axes, &box.min);
-        vec3_t b = Matrix4_multiply_vector3(&r_cliff_axes, &box.max);
-        /* The mesh must cover this cliff cell plus exactly the low-side cell skipped by R_MakeTile. */
-        T_FEQ((MIN(a.x, b.x) + shift.x) / TILE_SIZE, MIN(0, cases[i].low.x), 0.001f);
-        T_FEQ((MAX(a.x, b.x) + shift.x) / TILE_SIZE, MAX(0, cases[i].low.x) + 1, 0.001f);
-        T_FEQ((MIN(a.y, b.y) + shift.y) / TILE_SIZE, MIN(0, cases[i].low.y), 0.001f);
-        T_FEQ((MAX(a.y, b.y) + shift.y) / TILE_SIZE, MAX(0, cases[i].low.y) + 1, 0.001f);
-    }
 }
 
 /* Every draw shares lighting; only the key's direct contribution is occluded, and only when u_shadowMode says this
