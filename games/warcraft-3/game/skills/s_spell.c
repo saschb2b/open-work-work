@@ -288,8 +288,42 @@ void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float duration
 }
 
 void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level) {
-    S_SpellStartCooldownDuration(caster, code,
-        S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, level));
+    S_SpellStartCooldownDuration(caster, code, S_SpellUnitCooldown(caster, code, level));
+}
+
+/* The cooldown this unit's rank starts: a script's BlzSetUnitAbilityCooldown, else the authored Cool. */
+float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0) {
+        abilityCooldownSet_t const *set = caster->unit_state->cooldown_sets + i;
+        if (set->code == code && set->level == level) return set->seconds;
+    }
+    return S_SpellNumber(code, ABILITY_NUMBER_COOLDOWN, level);
+}
+
+/* Retunes one rank of one unit's ability; a unit past MAX_UNIT_COOLDOWN_SETS keeps the data value, and says so. */
+bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds) {
+    abilityCooldownSet_t *free_set = NULL;
+    if (!caster || !code || !level) return false;
+    G_InitUnitState(caster);
+    FOR_LOOP(i, MAX_UNIT_COOLDOWN_SETS) {
+        abilityCooldownSet_t *set = caster->unit_state->cooldown_sets + i;
+        if (set->code == code && set->level == level) return set->seconds = seconds, true;
+        if (!set->code && !free_set) free_set = set;
+    }
+    if (!free_set) {
+        fprintf(stderr, "S_SpellSetUnitCooldown: %.4s has %d set cooldowns, %.4s level %u keeps its data\n",
+                (cstring_t)&caster->class_id, MAX_UNIT_COOLDOWN_SETS, (cstring_t)&code, level);
+        return false;
+    }
+    *free_set = MAKE(abilityCooldownSet_t, .code = code, .level = level, .seconds = seconds);
+    return true;
+}
+
+/* Every rank's set cooldown leaves with the ability (UnitRemoveAbility). */
+void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code) {
+    FOR_LOOP(i, caster && caster->unit_state ? MAX_UNIT_COOLDOWN_SETS : 0)
+        if (caster->unit_state->cooldown_sets[i].code == code) memset(caster->unit_state->cooldown_sets + i, 0,
+            sizeof(abilityCooldownSet_t));
 }
 
 void S_SpellEndCooldown(edict_t *caster, uint32_t code) {

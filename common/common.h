@@ -362,6 +362,8 @@ uint32_t CM_RequestHeatmapForRadius(struct edict_s *goalentity, float radius);
 uint32_t CM_RequestHeatmapForRadiusFlags(struct edict_s *goalentity, float radius, uint8_t blocked_flags);
 uint32_t CM_RequestHeatmapForMoverFlags(struct edict_s *requester, struct edict_s *goalentity,
                                         float radius, uint8_t blocked_flags);
+uint32_t CM_RequestHeatmapForPointFlags(struct edict_s *requester, vec2_t const *point, float radius,
+                                        uint8_t blocked_flags);
 void  CM_ProcessPathJobs(uint32_t work_budget);
 typedef struct {
     bool active, started;

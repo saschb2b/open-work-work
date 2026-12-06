@@ -9,7 +9,7 @@
  * models, test_editor_props.c the Map Properties dialog, test_editor_scen.c the Scenario dialog and the map script,
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
- * control through com_cmdfile, test_editor_objects.c the Object Editor.
+ * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab.
  */
 #ifndef test_editor_h
 #define test_editor_h

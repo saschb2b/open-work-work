@@ -2177,7 +2177,15 @@ UnitBalance_t const *G_UnitBalance(uint32_t id) {
     row = FS_SLKLookup(&balance_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
-UpgradeData_t const *G_UpgradeData(uint32_t id) { static UpgradeData_t zero; UpgradeData_t *row = FS_SLKLookup(&upgrade_idx, id); return row ? row : &zero; }
+/* A map's own upgrade (war3map.w3q, g_upgrade_map.c) before the table's: a custom one, or a standard one it changes. */
+UpgradeData_t const *G_UpgradeData(uint32_t id) {
+    static UpgradeData_t zero;
+    UpgradeData_t const *row = G_MapUpgradeData(id);
+    if (!row) row = FS_SLKLookup(&upgrade_idx, id);
+    return row ? row : &zero;
+}
+
+UpgradeData_t const *G_StandardUpgradeData(uint32_t id) { return FS_SLKLookup(&upgrade_idx, id); }
 UnitProfile_t const *G_UnitProfile(uint32_t id) {
     static UnitProfile_t zero;
     static UnitProfile_t temple_profile;
@@ -2716,6 +2724,7 @@ uint32_t G_AbilityDataGeneration(void) { return ability_data_generation; }
 void ShutdownUnitData(void) {
     G_SetMapUnitOverrides(NULL);
     G_SetMapAbilityOverrides(NULL);
+    G_SetMapUpgradeOverrides(NULL);
     FS_SLKFreeIndex(&profile_idx);
     FS_SLKFreeRows(profile_schema, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile));
     g_UnitProfile = NULL; g_UnitProfileCount = 0;
@@ -2845,6 +2854,7 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
     uint32_t buff_parent = 0;
 
     if ((value = G_MapItemText(category, field))) return value;
+    if ((value = G_MapUpgradeText(category, field))) return value;
     if ((value = MapBuffText(category, field, &buff_parent))) return value;
     if (buff_parent) {
         char parent[5] = { 0 };
