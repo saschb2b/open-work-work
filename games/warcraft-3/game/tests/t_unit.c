@@ -1422,13 +1422,13 @@ TEST(wc3_unit, smart_on_shared_vision_enemy_still_attacks) {
 TEST(wc3_unit, die_publishes_death_event) {
     reset_test_entities();
     edict_t *ent = make_unit(0, 0);
-    memset(level.events.queue, 0, sizeof(level.events.queue));
+    G_FreeEventQueue();
     memset(level.events.handlers, 0, sizeof(level.events.handlers));
 
     unit_die(ent, NULL);
     bool found = false;
-    for (int i = 0; i < MAX_EVENT_QUEUE; i++) {
-        if (level.events.queue[i].type == EVENT_UNIT_DEATH) {
+    for (uint32_t i = level.events.read; i < level.events.write; i++) {
+        if (G_QueuedEvent(i)->type == EVENT_UNIT_DEATH) {
             found = true;
             break;
         }
