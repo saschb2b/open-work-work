@@ -1,5 +1,5 @@
 /*
- * ed_object_ui.c - World Editor's Object Editor window (ed_object.h, docs/editor.md#object-editor): a window of
+ * ed_object_ui.c - World Editor's Object Editor window (ed_object.h, docs/editor/object-editor.md): a window of
  * WorldEditLayout.txt's [ObjectEditor] Dlg_Size that can be moved, sized and closed, with its Edit menu, a tab per kind
  * (Tabs_Pos, the panes from Pane_Pos down), the tab's objects as a tree on the left and the chosen object's fields on
  * the right; the value dialog ([StringDialog], a check box, a drop-down or a check box per flag) and the new object

@@ -1,5 +1,5 @@
 /*
- * ed_object.c - World Editor's Object Editor, its data and its edits (ed_object.h, docs/editor.md#object-editor): each
+ * ed_object.c - World Editor's Object Editor, its data and its edits (ed_object.h, docs/editor/object-editor.md): each
  * kind's fields from its *MetaData.slk with their World Editor names ([ObjectEditorCategories] and displayName), the
  * choices of UI\UnitEditorData.txt, a tab's standard objects (the palettes' lists) and the map's custom ones, a
  * field's value as the map, the base object or the tables give it, and every change as one CMD_OBJECTS edit of the

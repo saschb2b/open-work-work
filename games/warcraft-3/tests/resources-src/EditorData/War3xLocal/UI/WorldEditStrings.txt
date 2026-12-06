@@ -254,7 +254,7 @@ WESTRING_PLAYER_00="Spieler 1-X"
 WESTRING_PLAYER_04="Spieler 5-X"
 WESTRING_PLAYER_NA="Spieler NF-X"
 WESTRING_PLAYER_NP="Spieler NP-X"
-// The Region and Camera palettes, their dialogs and edits (docs/editor.md#regions-and-cameras).
+// The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-X
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-X
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-X
@@ -311,7 +311,7 @@ WESTRING_COLOR_GREEN=Grün-X
 WESTRING_COLOR_BLUE=Blau-X
 WESTRING_ADD=Hinzufügen-X
 
-// The properties dialogs of placed objects (docs/editor.md#object-properties).
+// The properties dialogs of placed objects (docs/editor/object-properties.md).
 WESTRING_MENU_EDITPROPS=E&igenschaften bearbeiten-X ...
 WESTRING_UNDO_MODIFY_DOODAD=Doodads modifizieren-X
 WESTRING_UNDO_MODIFY_UNIT=Einheiten modifizieren-X

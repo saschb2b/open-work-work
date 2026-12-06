@@ -1,5 +1,5 @@
 /*
- * ed_object.h - World Editor's Object Editor (docs/editor.md#object-editor): a window as WorldEditLayout.txt's
+ * ed_object.h - World Editor's Object Editor (docs/editor/object-editor.md): a window as WorldEditLayout.txt's
  * [ObjectEditor] sizes it with a tab for each kind of object, the kind's standard and custom objects as a tree on the
  * left and the chosen object's fields on the right, every field the kind's *MetaData.slk lists with its World Editor
  * name and its value, a changed one marked. Changing or resetting a field, making a custom object (World Editor's new

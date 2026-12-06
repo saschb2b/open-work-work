@@ -1,5 +1,5 @@
 /*
- * ed_newmap.h - File > New Map (ed_newmap.c, docs/editor.md#new-map): World Editor's Create New Map dialog from its own
+ * ed_newmap.h - File > New Map (ed_newmap.c, docs/editor/new-map.md): World Editor's Create New Map dialog from its own
  * data, and the map OK makes (games/warcraft-3/common/w3_newmap.c) opened as an untitled document. ed_we.c has it read
  * its data with the strings, ed_ui.c puts it in the File menu and the toolbar, asks the save-changes question before
  * it and draws it.

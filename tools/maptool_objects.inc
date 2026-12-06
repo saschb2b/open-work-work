@@ -2,7 +2,7 @@
  * maptool_objects.inc - maptool -objects (included by maptool.c): a map's object data (war3map.w3u, w3t, w3b, w3d) read
  * with the -data archives' metadata (games/warcraft-3/common/w3_objects.c), and what it cannot place counted; -new,
  * -obj and -place edit it as the editor's Object Editor and Unit palette do, and -save writes the map.
- * docs/editor.md#object-editor.
+ * docs/editor/object-editor.md.
  */
 
 #define MAPTOOL_MAX_EDITS 16 // -new, -obj and -place options -objects takes, applied in order; the fixture map uses 3

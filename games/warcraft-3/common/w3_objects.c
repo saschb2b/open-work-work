@@ -1,5 +1,5 @@
 /*
- * w3_objects.c - World Editor 1.29.2's Object Editor data (w3_objects.h, docs/editor.md#object-editor): the fields of
+ * w3_objects.c - World Editor 1.29.2's Object Editor data (w3_objects.h, docs/editor/object-editor.md): the fields of
  * *MetaData.slk, the choices of UI\UnitEditorData.txt, a standard object's values from the tables the metadata names
  * and the edits World Editor makes to a map's object data.
  */

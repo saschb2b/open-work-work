@@ -1,5 +1,5 @@
 /*
- * w3_minimap.c - war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them (docs/editor.md#minimap). The
+ * w3_minimap.c - war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them (docs/editor/minimap.md). The
  * picture is W3_MINIMAP_SIZE pixels square and shows the playable area (war3map.w3i's margins), the longer side across
  * the whole picture and the shorter one centred, the pixels beside it transparent. A pixel shows:
  *   - the ground tile of the vertex at the south-west of the cell it lies in: the average colour of its texture's base

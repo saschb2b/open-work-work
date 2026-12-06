@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#object-properties): the heroes' highest level, the Unit
+// Test fixture for the map editor (docs/editor/object-properties.md): the heroes' highest level, the Unit
 // Properties dialog's "of %d" beside the level, 12, not retail's 10.
 [Misc]
 MaxHeroLevel=12

@@ -1,6 +1,6 @@
 /*
  * test_editor_newmap.c - File > New Map (games/warcraft-3/editor/ed_newmap.c, games/warcraft-3/common/w3_newmap.c,
- * docs/editor.md#new-map) with test_editor.h's hand. The fixture data (resources-src/EditorData) gives Reign of Chaos
+ * docs/editor/new-map.md) with test_editor.h's hand. The fixture data (resources-src/EditorData) gives Reign of Chaos
  * [WorldEditMisc] DefaultMapSize 64,32 with sizes 32 to 128 and tileset L, the second [TileSets] row, and The Frozen
  * Throne 32,64 with sizes 32 to 96 and tileset N; [NewMapDialog] numbers of each edition's own; New Map's toolbar icon
  * Editor-Toolbar-NewMap-R and -X. Terrain.slk lists L's tiles Ldrt, Lgrs and Lrok and N's Ndrt and Nsnw; CliffTypes.slk

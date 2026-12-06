@@ -1,6 +1,6 @@
 /*
  * test_editor_objects.c - the Object Editor (games/warcraft-3/editor/ed_object.c, ed_object_ui.c,
- * games/warcraft-3/common/w3_objects.c, docs/editor.md#object-editor) with test_editor.h's hand, on the pathing maps
+ * games/warcraft-3/common/w3_objects.c, docs/editor/object-editor.md) with test_editor.h's hand, on the pathing maps
  * Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft: no object data, a war3map.wts). The
  * fixture data (resources-src/EditorData) differs per edition and from retail:
  *   - Units\UnitMetaData.slk: unam, unsf, uhpm (1 to 90000, TFT 80000), udty, ubpx and ubpy (Buttonpos's two

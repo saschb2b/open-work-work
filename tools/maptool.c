@@ -416,7 +416,7 @@ static bool MapTool_OwnList(mapToolList_t const *l, bool verbose) {
     return same && k == l->num;
 }
 
-/* -tileset: the map's tileset as Modify Tileset sees it (docs/editor.md#modify-tileset). war3map.w3e's tileset letter
+/* -tileset: the map's tileset as Modify Tileset sees it (docs/editor/tileset.md). war3map.w3e's tileset letter
  * against war3map.w3i's, its custom flag, its ground tiles and cliff types against the tileset's own lists, the cliff
  * types whose ground tile the map does not list, and the boundary vertices, all and those in the playable area
  * (war3map.w3i's margins). Exit status 0 when the letters agree and a map without a custom tileset has its own

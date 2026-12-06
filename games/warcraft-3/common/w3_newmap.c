@@ -1,5 +1,5 @@
 /*
- * w3_newmap.c - the map World Editor 1.29.2's File > New Map makes (docs/editor.md#new-map). The dialog's choices come
+ * w3_newmap.c - the map World Editor 1.29.2's File > New Map makes (docs/editor/new-map.md). The dialog's choices come
  * from World Editor's data (ed_newmap.c); what the data does not hold is read off the 187 maps of the 1.29.2 install
  * (maptool -newmap), where a map New Map made keeps it until its author changes it:
  *   - the terrain is centred on the world's origin, its lower left corner at minus half its size (146 maps; the others
@@ -15,7 +15,7 @@
  * one is pasted into the editor's Trigger Editor window (ed_script.c) or put in by maptool -script -j. World Editor
  * writes the script itself: its skeleton (globals, InitGlobals, the Melee Initialization trigger, main, config) around
  * the parts W3_JassRewrite writes from war3map.w3i (w3_jassgen.c, PR #88), once #88 is merged; the trigger files
- * come with M6's GUI Trigger Editor (docs/editor.md#new-map).
+ * come with M6's GUI Trigger Editor (docs/editor/new-map.md).
  */
 #include "games/warcraft-3/common/w3_newmap.h"
 #include "games/warcraft-3/common/w3_placing.h"

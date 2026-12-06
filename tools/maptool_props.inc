@@ -1,7 +1,7 @@
 /*
  * maptool_props.inc - maptool -props (included by maptool.c): war3map.w3i's camera bounds and texts against the Map
  * Properties dialog's rules (w3_props.c), and -set and -margins, which change them as the dialog does
- * (docs/editor.md#map-properties).
+ * (docs/editor/map-properties.md).
  */
 
 /* -set FIELD=TEXT on war3map.w3i's text field of w3_prop_texts' name, as the Map Properties dialog sets it. */

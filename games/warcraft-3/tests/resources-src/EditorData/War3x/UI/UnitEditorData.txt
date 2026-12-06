@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#object-editor): the Object Editor's field types as The
+// Test fixture for the map editor (docs/editor/object-editor.md): the Object Editor's field types as The
 // Frozen Throne's War3x.mpq holds them; it replaces War3.mpq's file whole, so none is shared.
 [defenseType]
 00=small,WESTRING_UE_DEFENSETYPE_SMALL

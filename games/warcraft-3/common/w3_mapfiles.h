@@ -132,7 +132,7 @@ typedef struct {
 
 /* Where a TerrainArt table's id names its tileset: a ground tile's first letter (Terrain.slk's Ldrt), a cliff type's
  * second (CliffTypes.slk's CLdi). A map whose war3map.w3e is not custom lists exactly its tileset's tiles and cliff
- * types, in the tables' order (maptool -tileset; docs/editor.md#modify-tileset). */
+ * types, in the tables' order (maptool -tileset; docs/editor/tileset.md). */
 typedef enum { W3_TILESET_TILE = 0, W3_TILESET_CLIFF = 1 } w3TilesetAt_t;
 static inline bool W3_InTileset(uint32_t id, uint8_t tileset, w3TilesetAt_t at) {
     return (uint8_t)(id >> (8 * at)) == tileset;
