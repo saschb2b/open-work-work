@@ -650,19 +650,22 @@ uint32_t UnitDropItemTarget(jass_t *j) {
     edict_t *target = jass_checkhandle(j, 3, "widget");
     return jass_pushboolean(j, G_OrderGiveItemTarget(whichUnit, whichItem, target));
 }
+/* 1.29.2 (0x4aef70) refuses an attack type above 7, then hands the damage to the target's damage method, whose
+ * attack/damage-type rules G_ScriptDamageAmount follows. A null attacktype or damagetype handle reads as 0. */
 uint32_t UnitDamageTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *target = jass_checkhandle(j, 2, "widget");
     float amount = jass_checknumber(j, 3);
-    /* attack/ranged/attackType/damageType/weaponType are accepted but not yet modeled. */
+    /* TODO: attack/ranged (the attack flag and the ranged bit) and the weapon type (its impact sound) are not used. */
     (void)jass_checkboolean(j, 4);
     (void)jass_checkboolean(j, 5);
-    (void)jass_checkhandle(j, 6, "attacktype");
-    (void)jass_checkhandle(j, 7, "damagetype");
+    uint32_t const *atk = jass_checkhandle(j, 6, "attacktype"), *dtype = jass_checkhandle(j, 7, "damagetype");
     (void)jass_checkhandle(j, 8, "weapontype");
-    if (!whichUnit || !target || amount <= 0.0f) return jass_pushboolean(j, 0);
+    if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
-    T_Damage(target, whichUnit, (int)amount);
+    scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
+                                 .dtype = dtype ? *dtype : 0 };
+    T_Damage(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg));
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitAddType(jass_t *j) {

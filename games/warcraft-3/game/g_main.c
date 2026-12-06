@@ -902,7 +902,12 @@ static void InitConstants(void) {
         { ATK_MAGIC,  "DamageBonusMagic"  },
         { ATK_HERO,   "DamageBonusHero"   },
     };
-    float food_ceiling, defend_deflection, guard_return_seconds;
+    /* MiscGame's EtherealDamageBonus column order; the damage tables' rows use the same names. */
+    static uint32_t const eth_cols[] = {
+        ATK_NORMAL, ATK_PIERCE, ATK_SIEGE, ATK_MAGIC, ATK_CHAOS, ATK_SPELLS, ATK_HERO
+    };
+    uint32_t const eth_count = sizeof(eth_cols) / sizeof(*eth_cols);
+    float food_ceiling, defend_deflection, guard_return_seconds, ethereal_ally, immune_resist, ethereal[8];
     Stb_IniCacheLoadFiles(&game.config.misc, miscdata_files);
     InitMiscValue("AttackHalfAngle", &game.constants.attackHalfAngle);
     InitMiscValue("MaxCollisionRadius", &game.constants.maxCollisionRadius);
@@ -947,6 +952,14 @@ static void InitConstants(void) {
         memcpy(game.constants.damageBonus[ATK_SPELLS], game.constants.damageBonus[ATK_MAGIC],
                sizeof(game.constants.damageBonus[ATK_SPELLS]));
     }
+    memcpy(game.constants.etherealDamageBonus, g_stock_ethereal_bonus, sizeof(g_stock_ethereal_bonus));
+    FOR_LOOP(i, eth_count) ethereal[i] = g_stock_ethereal_bonus[eth_cols[i]];
+    InitMiscList("EtherealDamageBonus", ethereal, eth_count);
+    FOR_LOOP(i, eth_count) game.constants.etherealDamageBonus[eth_cols[i]] = ethereal[i];
+    InitMiscValueDefault("EtherealDamageBonusAlly", &ethereal_ally, 0.0f);
+    InitMiscValueDefault("MagicImmunesResistDamage", &immune_resist, 1.0f);
+    game.constants.etherealBonusAlly = ethereal_ally != 0.0f;
+    game.constants.magicImmuneResist = immune_resist != 0.0f;
     InitMiscValueDefault("DefenseArmor", &game.constants.defenseArmor, 0.06f);
     InitMiscValueDefault("StrAttackBonus", &game.constants.strAttackBonus, 1.0f);
     InitMiscValueDefault("AgiDefenseBonus", &game.constants.agiDefenseBonus, 0.3f);

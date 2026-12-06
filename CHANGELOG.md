@@ -11,6 +11,10 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
   now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
   keep both.
+- **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege
+  and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
+  armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
+  but extra magic damage. Before, every hit dealt its full amount.
 - **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
   its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
   custom units kept the armor of the unit they were copied from.
