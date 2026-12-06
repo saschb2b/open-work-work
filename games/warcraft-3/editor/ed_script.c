@@ -16,6 +16,7 @@
  * checked, so a map whose own script World Editor would refuse still saves byte for byte.
  */
 #include "ed_local.h"
+#include "ed_melee.h"
 #include "games/warcraft-3/jass/jass_api.h"
 #include <math.h>
 
@@ -259,6 +260,7 @@ static void Ed_ScriptSync(blobFile_t *blob) {
     }
     ed_scr.gen++;
     Ed_ScriptDiff(&doc->history[doc->done - 1].rec.script, ed_scr.base, ARRAY_COUNT(ed_scr.base), blob->bytes, len);
+    Ed_MeleeSync(); /* the run's edit joined the history before the script changed: a first byte makes it a script */
     if (ed_scr.warned || !W3Map_Find(&doc->map, "war3map.wtg") || !W3Map_Find(&doc->map, "war3map.wct")) return;
     ed_scr.warned = true, ed.dialog = DLG_SCRIPT_GUI;
 }

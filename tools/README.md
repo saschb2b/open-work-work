@@ -23,6 +23,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data.
+  - `melee [map ...]`: `maptool -melee` over the same maps; prints the ones whose melee flag World Editor's rule does
+    not predict.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
 - `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
@@ -369,6 +371,11 @@ and left alone; `-v` prints the first differing line), then rewrites the whole s
 for byte. It needs the `-data` archives for `UI\WorldEditData.txt` and `Units\AbilityData.slk`, and exits 0 only when
 the rewrite leaves the script as it is. See [the map script](../docs/editor/scenario.md#the-map-script).
 
+`-melee` lists the reasons a map is no melee map as World Editor 1.29.2 decides it
+(`games/warcraft-3/common/w3_melee.c`: its `WESTRING_NOTMELEE_*` list, with the default triggers from the `-data`
+archives' `UI\TriggerData.txt`) and exits 0 when `war3map.w3i`'s melee flag says the same; `-v` prints the flags, the
+game data set and `war3map.wtg`'s size. See [melee maps](../docs/editor/melee.md).
+
 `-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
 `-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a
 force's flags (adding forces up to it), `-team N,I` puts a player in a force and `-unavailable ID` takes a unit from
@@ -398,7 +405,9 @@ build/bin/maptool -scenario "<file.w3m>" [-mpq "<archive.mpq>"] [-data "<War3.mp
     [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save "<out.w3m>"]
 build/bin/maptool -newmap "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
 build/bin/maptool -newmap -data "<War3.mpq>" [-data "<War3Local.mpq>"]... -save "<out.w3m|out.w3x>"
+build/bin/maptool -melee "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
+tools/oww.py melee                # the melee rule against every one of them
 ```
 
 Example:

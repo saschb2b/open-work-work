@@ -14,6 +14,7 @@
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
+#include "ed_melee.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -576,15 +577,16 @@ static void Ed_Palette(void) {
     nk_end(nk);
 }
 
-/* What went wrong last on the left; the map, whether it changed, and its doodads and units on the right. */
+/* What went wrong last on the left; the map, whether it changed, its doodads and units and whether it is a melee map
+ * (ed_melee.c) on the right. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
-    char doc[MAX_PATHLEN + 2 * ED_MAX_STRING + 32] = "";
+    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4];
     float const y = (float)ed.window.height - ED_STATUS_H;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
-        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS),
-                 doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0);
+        Ed_MeleeStatus(melee, sizeof(melee));
+        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
     }
     if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
         nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * nk->style.window.padding.y, 2);

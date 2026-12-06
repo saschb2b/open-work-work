@@ -70,7 +70,8 @@ player's archives, so a German install shows a German editor; the shell is drawn
   only unchanged.
 - **The status bar** shows on the left what went wrong last as World Editor's error and the path ("Datei kann nicht
   geöffnet werden. (Maps\X.w3x)"), with the detail in the log (`Ed_Fail`); an open or save that works clears it. On
-  the right: the map's path, `*` when changed, and its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`).
+  the right: the map's path, `*` when changed, its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`), and whether it is a
+  [melee map](melee.md) (`WESTRING_STAT_MELEE`).
 - **Edits and the history.** An edit is a command (`edCmd_t`): a move with its old and new position, or a delete that
   holds the record while it is out of the file. The history keeps `ED_MAX_HISTORY` (256) of them: undo and redo walk
   it, a new edit ends the redo branch, the oldest is forgotten when it is full. The document remembers where in the

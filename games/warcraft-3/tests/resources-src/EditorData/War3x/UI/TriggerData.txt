@@ -1,0 +1,28 @@
+// Test fixture for the map editor (docs/editor/melee.md): the triggers World Editor gives a new map, as The Frozen
+// Throne's War3x.mpq holds them (the file replaces War3.mpq's whole), with functions no retail file has: two
+// categories, and two triggers with an event, a condition and actions.
+[DefaultTriggerCategories]
+NumCategories=2
+Category01=WESTRING_INITIALIZATION
+Category02=WESTRING_INITIALIZATION
+
+[DefaultTriggers]
+NumTriggers=2
+Trigger01Name=WESTRING_MELEEINITIALIZATION
+Trigger01Comment=WESTRING_MELEEINITIALIZATION_COMMENT
+Trigger01Category=1
+Trigger01Events=1
+Trigger01Event01=FixtureInitEventX
+Trigger01Conditions=1
+Trigger01Condition01=FixtureConditionX
+Trigger01Actions=3
+Trigger01Action01=FixtureStartingUnitsX
+Trigger01Action02=FixtureStartingAIX
+Trigger01Action03=FixtureVictoryDefeatX
+Trigger02Name=WESTRING_MELEEINITIALIZATION
+Trigger02Comment=WESTRING_MELEEINITIALIZATION_COMMENT
+Trigger02Category=2
+Trigger02Events=0
+Trigger02Conditions=0
+Trigger02Actions=1
+Trigger02Action01=FixtureSecondX
