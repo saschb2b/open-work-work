@@ -79,8 +79,8 @@ static void RefundTrainingCost(edict_t *item) {
     balance = item->data.UnitBalance;
     gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] + MAX(0, balance->goldCost);
     lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] + MAX(0, balance->lumberCost);
-    player->stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-    player->stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+    player->stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
+    player->stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
 }
 
 /* A hero trained from an altar receives one runtime name from the authored
@@ -142,8 +142,8 @@ static void RefundResearchCost(edict_t *item) {
     if (!player) return;
     gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] + MAX(0, study->gold);
     lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] + MAX(0, study->lumber);
-    player->stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-    player->stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+    player->stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
+    player->stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
 }
 
 static void ShowResearchComplete(edict_t *producer, uint32_t upgrade_id, int32_t level_value) {
@@ -377,8 +377,8 @@ static void RefundHeroRevive(edict_t *altar, edict_t *hero) {
     if (!altar || !revival) return;
     client = G_GetPlayerClientByNumber(revival->player);
     if (!client || client->ps.number != revival->player) return;
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += MAX(0, revival->gold);
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += MAX(0, revival->lumber);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, revival->gold));
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, revival->lumber));
 }
 
 static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {

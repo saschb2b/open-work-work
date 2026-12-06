@@ -350,7 +350,7 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
         if (food_made) snprintf(text, sizeof(text), "%d/%d", food_used, food_made);
         else snprintf(text, sizeof(text), "%d", food_used);
     } else if (frame->stat > 0) {
-        if (frame->stat < MAX_STATS) snprintf(text, sizeof(text), "%d", cl.playerstate.stats[frame->stat]);
+        if (frame->stat < MAX_STATS) snprintf(text, sizeof(text), "%u", (unsigned)cl.playerstate.stats[frame->stat]);
         else text[0] = '\0';
     } else if (frame->text) {
         return frame->text;

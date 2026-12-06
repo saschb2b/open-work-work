@@ -701,12 +701,15 @@ Tests: `server_net.silent_playing_guest_times_out_and_its_slot_is_held`,
 first guest with SIGKILL mid-game, checks that the host holds the slot, restarts the guest with the same user
 folder, rejoins through the LAN menu and checks that the guest controls its own units again.
 
-## Player-stat deltas (protocol 14)
+## Player-stat deltas (protocol 14, 32-bit values since 33)
 
 Player-state fields retain a 32-bit field mask. After those fields, a separate
 32-bit stat mask identifies changed slots in `player_t.stats`; each set bit is
-followed by its unsigned 16-bit value in ascending slot order, including zero
-when clearing a stat. This follows Quake 2's player-stat delta pattern. The
+followed by its unsigned 32-bit value in ascending slot order, including zero
+when clearing a stat. Protocol 33 widened the values from 16 to 32 bits so gold
+and lumber reach Warcraft III's cap of 9999999
+([resource cap](../games/warcraft-3/economy-and-unit-presentation.md#resource-cap));
+only changed slots travel, so a frame with no stat change costs nothing more. This follows Quake 2's player-stat delta pattern. The
 previous selected-pair field list omitted slots 25 and above; the cursor model,
 mode and image regression exposed that omission. Tests cover all 32 slots,
 unchanged values and clears. Protocol 14 rejects older peers at connection time.

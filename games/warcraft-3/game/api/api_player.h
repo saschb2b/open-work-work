@@ -501,11 +501,12 @@ uint32_t SetPlayerState(jass_t *j) {
     PLAYERSTATE *whichPlayerState = jass_checkhandle(j, 2, "playerstate");
     int32_t value = jass_checkinteger(j, 3);
     gameClient_t *client;
+    bool resource;
 
     if (!whichPlayer || !whichPlayerState || *whichPlayerState >= MAX_STATS) return 0;
     client = PLAYER_CLIENT(whichPlayer);
-    if ((*whichPlayerState == PLAYERSTATE_RESOURCE_GOLD ||
-         *whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER) &&
+    resource = *whichPlayerState == PLAYERSTATE_RESOURCE_GOLD || *whichPlayerState == PLAYERSTATE_RESOURCE_LUMBER;
+    if (resource &&
         client->mapplayer && client->mapplayer->playerType == kPlayerTypeHuman &&
         gi.CvarString && atoi(gi.CvarString("wc3_cheat_starting_resources", "0"))) {
         fprintf(stderr,
@@ -513,7 +514,9 @@ uint32_t SetPlayerState(jass_t *j) {
             (unsigned)whichPlayer->number, (long)*whichPlayerState,
             (unsigned)client->ps.stats[*whichPlayerState], (long)value);
     }
-    client->ps.stats[*whichPlayerState] = (uint16_t)MIN(MAX(0, value), USHRT_MAX);
+    /* Retail (0x4a9800) clamps gold and lumber to [0, RESOURCE_MAX] and stores the other states as given; these
+     * stats are unsigned, so another state's negative value is 0. It was all cut at the 16-bit 65535 before. */
+    client->ps.stats[*whichPlayerState] = resource ? G_ClampResource(value) : (uint32_t)MAX(0, value);
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);

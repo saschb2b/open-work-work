@@ -5519,11 +5519,13 @@ TEST(net, all_player_stats_roundtrip_update_and_clear) {
     uint8_t bytes[512];
     player_t from = {0}, to = { .number = 2 }, out = {0};
     uint32_t bits;
-    FOR_LOOP(i, MAX_STATS) to.stats[i] = (uint16_t)(65535 - i * 113);
+    uint32_t top = 9999999; /* gold's cap: stats are 32-bit since protocol 33 */
+    FOR_LOOP(i, MAX_STATS) to.stats[i] = top - i * 113;
     sizeBuf_t msg = make_msg_buf(bytes, sizeof(bytes));
     MSG_WriteDeltaPlayerState(&msg, &from, &to); msg.readcount = 0;
     int number = MSG_ReadPlayerBits(&msg, &bits); MSG_ReadDeltaPlayerState(&msg, &out, number, bits);
     FOR_LOOP(i, MAX_STATS) T_EQ(out.stats[i], to.stats[i]);
+    T_EQ(out.stats[0], 9999999); T_EQ(out.stats[31], 9999999 - 31 * 113);
     T_EQ(msg.readcount, msg.cursize);
     from = to; to.stats[0] = 4; to.stats[31] = 0;
     msg = make_msg_buf(bytes, sizeof(bytes));
