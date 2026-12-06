@@ -87,7 +87,10 @@ it now probes as Storm does (see [protected maps](#protected-maps)).
 
 Compressed writer members now use 4096-byte sectors (header shift 3), an
 `N+1` offset table, and a compression-method byte before each compressed sector.
-An incompressible sector is stored verbatim; an entire member is stored raw
+An incompressible sector is stored verbatim, and the reader takes a sector at its full size as stored without
+trying to inflate it: such a sector can begin like a compressed one (a map inside an archive whose inner file's zlib
+stream falls on a sector's start), and inflating it gave the file back short
+(`mpq_raw_sector.a_stored_sector_that_begins_with_a_zlib_stream_reads_whole`). An entire member is stored raw
 when sector overhead would make it larger. The previous `SINGLE_UNIT` output
 could be opened/found by the tested retail Storm but failed `SFileReadFile`.
 The same extracted map contents load after correcting placement and using

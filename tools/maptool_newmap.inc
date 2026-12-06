@@ -8,6 +8,8 @@
  * World Editor files at [WorldEditMisc]'s size and tileset, as the launch test plays it.
  */
 
+static bool MapTool_DefaultTriggers(stbIniCache_t const *strings, bool tft, w3Triggers_t *out); /* maptool_mapscript.inc */
+
 #define MAPTOOL_NEW_SEED 1 // New Map's generator seed for -save: one map, the same at every run
 #define MAPTOOL_TEXT 160   // bytes; a World Editor string -save writes, as the editor's ED_MAX_STRING
 #define MAPTOOL_DEPTH 4    // keys a World Editor string may name in turn, as the editor's ED_STRING_DEPTH
@@ -203,7 +205,10 @@ static int MapTool_NewMapSave(cstring_t save) {
                         : !W3_LoadPathTables(&path) || !W3_LoadShadowTables(&shades) || !W3_LoadMinimapTables(&mini)
                             ? "a table missing from the -data archives" : NULL;
     w3MapDoc_t made;
+    w3Triggers_t triggers;
+    if (!why && MapTool_DefaultTriggers(&strings, in.tft, &triggers)) in.triggers = &triggers;
     bool const built = !why && W3_NewMap(&in, &made, err, sizeof(err));
+    if (in.triggers) W3_FreeTriggers(&triggers);
     bool const saved = built && W3Map_Save(&made, save, err, sizeof(err));
     if (built) W3Map_Free(&made);
     printf("newmap -save %s: %s\n", save, why ? why : !saved ? err : "written");

@@ -1,6 +1,7 @@
 // Test fixture for the map editor's script check (docs/editor/script.md): Scripts\common.j as Reign of Chaos's
 // War3.mpq holds it, cut to what the fixture maps' scripts call (Maps/Launch-direct.w3m, the codec maps and the
-// trigger test_editor_script.c types). The check reads the declarations only; the game reads the tests' own
+// trigger test_editor_script.c types) and what the script the editor writes for a new map calls
+// (docs/editor/map-script.md), which a save checks once a dialog's OK has rewritten it. The check reads the declarations only; the game reads the tests' own
 // resources-src/Scripts/common.j. BJassAssert is the tests' native, not retail's. The Frozen Throne's War3x.mpq holds
 // this file with EditorData/War3x-common.j after it (games/warcraft-3/game.mk).
 type agent              extends handle
@@ -11,10 +12,16 @@ type triggeraction      extends handle
 type mapcontrol         extends handle
 type playerslotstate    extends handle
 type playerstate        extends handle
+type playercolor        extends handle
+type racepreference     extends handle
+type placement          extends handle
 
 constant native ConvertMapControl       takes integer i returns mapcontrol
 constant native ConvertPlayerSlotState  takes integer i returns playerslotstate
 constant native ConvertPlayerState      takes integer i returns playerstate
+constant native ConvertPlayerColor      takes integer i returns playercolor
+constant native ConvertRacePref         takes integer i returns racepreference
+constant native ConvertPlacement        takes integer i returns placement
 
 globals
     constant mapcontrol         MAP_CONTROL_USER            = ConvertMapControl(0)
@@ -24,6 +31,12 @@ globals
     constant playerslotstate    PLAYER_SLOT_STATE_EMPTY     = ConvertPlayerSlotState(0)
     constant playerslotstate    PLAYER_SLOT_STATE_PLAYING   = ConvertPlayerSlotState(1)
     constant playerstate        PLAYER_STATE_RESOURCE_GOLD  = ConvertPlayerState(1)
+    constant racepreference     RACE_PREF_HUMAN             = ConvertRacePref(1)
+    constant placement          MAP_PLACEMENT_TEAMS_TOGETHER = ConvertPlacement(3)
+    constant integer            CAMERA_MARGIN_LEFT          = 0
+    constant integer            CAMERA_MARGIN_RIGHT         = 1
+    constant integer            CAMERA_MARGIN_TOP           = 2
+    constant integer            CAMERA_MARGIN_BOTTOM        = 3
 endglobals
 
 constant native Player                  takes integer number returns player
@@ -35,3 +48,21 @@ native CreateTrigger                    takes nothing returns trigger
 native TriggerRegisterTimerEvent        takes trigger whichTrigger, real timeout, boolean periodic returns event
 native TriggerAddAction                 takes trigger whichTrigger, code actionFunc returns triggeraction
 native BJassAssert                      takes boolean condition, string message returns nothing
+native SetMapName                      takes string name returns nothing
+native SetMapDescription               takes string description returns nothing
+native SetTeams                        takes integer teamcount returns nothing
+native SetPlayers                      takes integer playercount returns nothing
+native DefineStartLocation             takes integer whichStartLoc, real x, real y returns nothing
+native SetGamePlacement                takes placement whichPlacementType returns nothing
+native SetPlayerTeam                   takes player whichPlayer, integer whichTeam returns nothing
+native SetPlayerStartLocation          takes player whichPlayer, integer startLocIndex returns nothing
+native SetPlayerColor                  takes player whichPlayer, playercolor color returns nothing
+native SetPlayerRacePreference         takes player whichPlayer, racepreference whichRacePreference returns nothing
+native SetPlayerRaceSelectable         takes player whichPlayer, boolean value returns nothing
+native SetCameraBounds                 takes real x1, real y1, real x2, real y2, real x3, real y3, real x4, real y4 returns nothing
+constant native GetCameraMargin        takes integer whichMargin returns real
+native SetDayNightModels               takes string terrainDNCFile, string unitDNCFile returns nothing
+native NewSoundEnvironment             takes string environmentName returns nothing
+native SetMapMusic                     takes string musicName, boolean random, integer index returns nothing
+native TriggerEvaluate                 takes trigger whichTrigger returns boolean
+native TriggerExecute                  takes trigger whichTrigger returns nothing

@@ -23,10 +23,16 @@
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
 #include "games/warcraft-3/common/w3_jassgen.c"
+#include "games/warcraft-3/common/w3_jassgen_places.c"
+#include "games/warcraft-3/common/w3_jassgen_tables.c"
+#include "games/warcraft-3/common/w3_jassgen_whole.c"
+#include "games/warcraft-3/common/w3_triggers.c"
+#include "games/warcraft-3/common/w3_jassgen_units.c"
 #include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/jass/jass_api.h"
 #include "games/warcraft-3/common/w3_models.c"
 #include "games/warcraft-3/common/w3_objects.c"
+#include "games/warcraft-3/common/w3_jassdata.c"
 #include "games/warcraft-3/common/w3_newmap.c"
 #include "games/warcraft-3/common/w3_melee.c"
 #include <ctype.h>
@@ -152,10 +158,11 @@ static char const maptool_help[] =
     "first record breaking each rule. Both exit 0 unless the map or its file is unread. -add adds a region of\n"
     "-region's edges and a camera of the game's default view on -camera's point as the editor's palettes add them\n"
     "and writes the map to -save; it exits 0 only when both keep those rules and the map is saved.\n"
-    "-jassgen regenerates the parts of war3map.j World Editor 1.29.2 writes from war3map.w3i (config, the player,\n"
-    "team and ally priority functions, the Upgrades and TechTree sections, main's environment lines) and compares\n"
-    "each with the map's; -v prints the first line that differs. It exits 0 when rewriting the script with them\n"
-    "leaves it byte for byte as it was.\n"
+    "-jassgen regenerates the parts of war3map.j World Editor 1.29.2 writes from the map's files (globals, sounds,\n"
+    "regions, cameras, placed units, items and destructables, players, main, config) and compares each with the\n"
+    "map's, then the whole script from the map's triggers; -v prints the first line that differs. It exits 0 when\n"
+    "the rewrite leaves the script as it was. With -save it writes the map as the editor's save does: the whole\n"
+    "script for a map without one, else its parts rewritten.\n"
     "-scenario prints war3map.w3i's players (with their names and start locations), forces and scenario flags.\n"
     "-player adds a player (controller and race as war3map.w3i numbers them), -force sets a force's flags (adding\n"
     "forces up to it), -team puts a player in a force, -unavailable takes a unit from every player, as the\n"
@@ -199,7 +206,7 @@ static void usage(void) {
         "  maptool -add <file.w3m> [-mpq <archive.mpq>] -region L,B,R,T -camera X,Y -save <out.w3m>\n"
         "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
         "                  [-save <out.w3m>] [-v]\n"
-        "  maptool -jassgen <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -jassgen <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out>] [-v]\n"
         "  maptool -scenario <file.w3m> [-mpq <archive.mpq>] [-data <War3.mpq>]... [-player N,TYPE,RACE]...\n"
         "                  [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save <out.w3m>]\n"
         "  maptool -newmap <file.w3m> [-mpq <archive.mpq>] [-v]\n"
@@ -877,6 +884,7 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 }
 
 #include "tools/maptool_newmap.inc"
+#include "tools/maptool_mapscript.inc"
 #include "tools/maptool_melee.inc"
 
 int main(int argc, char **argv) {
@@ -975,7 +983,7 @@ int main(int argc, char **argv) {
                            regions ? MapTool_Regions(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
-                           jassgen ? MapTool_JassGen(mpq, mapPath, verbose) :
+                           jassgen ? (save ? MapTool_JassSave(mpq, mapPath, save) : MapTool_JassGen(mpq, mapPath, verbose)) :
                            scenario ? (sc.mpq = mpq, sc.map = mapPath, sc.save = save, MapTool_Scenario(&sc)) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));

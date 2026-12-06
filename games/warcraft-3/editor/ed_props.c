@@ -12,6 +12,7 @@
  * war3map.w3i format 25 and later, which holds them.
  */
 #include "ed_scen.h"
+#include "ed_mapscript.h"
 #include "common/mapinfo.h"
 
 #define ED_PROPS_TEXT 2048  // bytes; a text field's buffer: the longest text of the 187 1.29.2 maps is 426 (Blizzard
@@ -165,26 +166,18 @@ bool Ed_WorkOpen(edCopies_t *w) {
     return true;
 }
 
-/* war3map.j's World Editor parts from the copy of war3map.w3i (w3_jassgen.c), main's environment from
- * UI\WorldEditData.txt. A script in another form stays as it is, logged; the status bar says so once a map. TODO:
- * World Editor 1.29.2 writes the whole script on every save and has no string for one it did not write: the status
- * bar shows WESTRING_CUSTOMSCRIPT with war3map.j. */
+/* war3map.j's World Editor parts from the copy of war3map.w3i and the map's other files (ed_mapscript.c). A script
+ * in another form stays as it is; either way the status bar says so once a map, naming the parts. A map without a
+ * script is left for the save, which writes the whole one. TODO: World Editor 1.29.2 has no string for a script it
+ * did not write: the status bar shows WESTRING_CUSTOMSCRIPT with war3map.j. */
 static void Ed_WorkScript(edCopies_t *w) {
-    static PATHSTR told;
-    stbIniCache_t ini = { 0 };
     w3Text_t out = { 0 };
     if (!w->j) return (void)fprintf(stderr, "editor: %s has no war3map.j the codecs read; it was not updated\n", ed.doc.path);
-    char *text = Ed_ReadText("UI\\WorldEditData.txt");
-    if (!text || !Stb_IniCacheLoadBuffer(&ini, text)) return free(text);
-    w3JassIn_t in = { .w3i = w->w3i, .w3e = ed.doc.w3e, .ability = Ed_IsAbility };
-    W3_JassEnv(&ini, w->w3i, &in.env);
-    w3JassResult_t const r = W3_JassRewrite(&in, (char const *)w->j->bytes, ARRAY_COUNT(w->j->bytes), &out);
-    free(w->j->bytes), w->j->bytes = (uint8_t *)out.text, ARRAY_COUNT(w->j->bytes) = out.len;
-    if (r.foreign && strcmp(told, ed.doc.path)) {
-        snprintf(told, sizeof(told), "%s", ed.doc.path);
-        Ed_Fail(S_CUSTOMSCRIPT, "war3map.j", "parts 0x%X are not World Editor's; the script was left as it was", r.foreign);
-    }
-    Stb_IniCacheFree(&ini), free(text);
+    if (!ARRAY_COUNT(w->j->bytes)) return;
+    w3JassResult_t const r = Ed_MapScriptParts(w->w3i, w->j->bytes, ARRAY_COUNT(w->j->bytes), &out);
+    if (r.changed) free(w->j->bytes), w->j->bytes = (uint8_t *)out.text, ARRAY_COUNT(w->j->bytes) = out.len;
+    else W3_TextFree(&out);
+    Ed_MapScriptTell(r);
 }
 
 bool Ed_WorkOK(edCopies_t *w, edString_t name) {

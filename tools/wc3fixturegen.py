@@ -61,9 +61,10 @@ string = lambda value: value.encode() + b"\0"
 fourcc = lambda code: struct.unpack("<I", code.encode())[0]
 
 
-# The scenario launch fixture's war3map.j: World Editor's parts empty (its Players section, config, the player and team
-# functions, main starting with the camera bounds) for maptool -scenario to fill as the editor's Scenario dialog does
-# (docs/editor/scenario.md#the-map-script). main asserts what that edit makes: a third player, a Computer, every player
+# The scenario launch fixture's war3map.j: World Editor's parts empty (its globals, its Players
+# section, config, the player and team functions, main starting with the camera bounds) for maptool -scenario to fill
+# as the editor's Scenario dialog does (docs/editor/map-script.md). InitCustomTriggers, which main calls
+# and the generator leaves alone, asserts what that edit makes: a third player, a Computer, every player
 # in one force with allied victory, and Footman unavailable to each.
 SCENARIO_RULE = "//" + "*" * 75 + "\n"
 SCENARIO_ASSERTS = (
@@ -83,15 +84,19 @@ def scenario_section(title):
 
 
 def scenario_script():
-    script = scenario_section("Players")
-    script += "function InitCustomPlayerSlots takes nothing returns nothing\nendfunction\n\n"
-    script += "function InitCustomTeams takes nothing returns nothing\nendfunction\n\n"
-    script += scenario_section("Main Initialization") + "function main takes nothing returns nothing\n"
-    script += "    call SetCameraBounds( 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )\n    call InitBlizzard(  )\n"
+    script = scenario_section("Global Variables") + "globals\n    // Generated\nendglobals\n\n"
+    script += "function InitGlobals takes nothing returns nothing\nendfunction\n\n"
+    script += scenario_section("Triggers") + "function InitCustomTriggers takes nothing returns nothing\n"
     for test, message in SCENARIO_ASSERTS:
         script += f"    call BJassAssert({test}, \"{message}\")\n"
     script += "    call MeleeStartingAI()\nendfunction\n\n"
+    script += scenario_section("Players")
+    script += "function InitCustomPlayerSlots takes nothing returns nothing\nendfunction\n\n"
+    script += "function InitCustomTeams takes nothing returns nothing\nendfunction\n\n"
+    script += scenario_section("Main Initialization") + "function main takes nothing returns nothing\n"
+    script += "    call SetCameraBounds( 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )\n    call InitBlizzard(  )\nendfunction\n\n"
     return script + scenario_section("Map Configuration") + "function config takes nothing returns nothing\nendfunction\n"
+
 
 
 def launch_script(kind):

@@ -8,7 +8,7 @@ pages: Player Properties, Force Properties, Techtree, Ability Properties, Upgrad
 (`WESTRING_MENU_PLAYERPROPS` ... `WESTRING_MENU_ALLYPRIPROPS`; the tabs `WESTRING_SCENTAB_*`). Like Map Properties it
 works on copies of the map's files (`edCopies_t`: `war3map.w3i`, `war3map.wts`, `war3mapUnits.doo` and `war3map.j`);
 Cancel drops them. OK writes changed names into `war3map.wts`, rewrites `war3map.j`'s World Editor parts ([the map
-script](#the-map-script)) and makes one undoable edit (`CMD_PROPS`) named `WESTRING_SCENARIOPROPS`; an unchanged OK
+script](map-script.md)) and makes one undoable edit (`CMD_PROPS`) named `WESTRING_SCENARIOPROPS`; an unchanged OK
 makes none.
 
 | Part | Where it comes from |
@@ -60,7 +60,7 @@ holding every player (`0xFFFFFFFF`, which removing a player leaves as it is); a 
 | `games/warcraft-3/editor/ed_scen_tech.c` | The Techtree, Abilities and Upgrades pages |
 | `games/warcraft-3/editor/ed_scen_data.c` | What World Editor's data gives it (`eds`): the parts, numbers and texts, the abilities and upgrades with their names and icons |
 | `games/warcraft-3/editor/ed_props.c`, `ed_props.h` | The copies both dialogs work on (`edCopies_t`, `Ed_WorkOpen`, `Ed_WorkOK`) and the script rewrite on OK (`Ed_WorkScript`) |
-| `tools/maptool.c`, `maptool_jassgen.inc` | `-scenario`: the players, forces and flags; `-player N,TYPE,RACE`, `-force I,FLAGS`, `-team N,I` and `-unavailable ID` edit them as the dialog does, `-save` writes the map with `war3map.j` rewritten. `-jassgen`: [the map script](#the-map-script) |
+| `tools/maptool.c`, `maptool_jassgen.inc` | `-scenario`: the players, forces and flags; `-player N,TYPE,RACE`, `-force I,FLAGS`, `-team N,I` and `-unavailable ID` edit them as the dialog does, `-save` writes the map with `war3map.j` rewritten. `-jassgen`: [the map script](map-script.md) |
 
 ```bash
 build/bin/maptool -scenario "Maps/(2)BootyBay.w3m"   # players, forces, flags
@@ -78,8 +78,8 @@ build/bin/maptool -scenario Launch-scenario.w3m -data War3.mpq -data War3Local.m
   keyboard in both editions, on the pathing maps: a Computer for an empty slot, a renamed player, custom forces with
   a new force, a player moved into it, allied victory and a new name, the Footman unavailable, a researched upgrade
   level and a high priority, OK as one edit; the map's script is not World Editor's and stays as it is, the status
-  says so; Undo back to a save identical to the map, Redo. On `Launch-scenario.w3m`, with the script window open:
-  OK rewrites the World Editor parts, and typing in the window afterwards keeps them.
+  says so, naming its parts; Undo back to a save identical to the map, Redo. On `Launch-scenario.w3m`, with the script window open:
+  OK rewrites the World Editor parts, the status bar naming them, and typing in the window afterwards keeps them.
   `process_map_launch.scenario_map_plays_its_new_player_forces_and_techtree`
   (`make test-wc3-map-launch`) plays `Launch-scenario.w3m`: a two-player map that `maptool -scenario` gives a third,
   computer player, allied victory for its force and the Footman unavailable, its script rewritten; the map's own
@@ -88,36 +88,6 @@ build/bin/maptool -scenario Launch-scenario.w3m -data War3.mpq -data War3Local.m
 ## The map script
 
 World Editor writes `war3map.j` on every save, part of it from `war3map.w3i`. When Map Properties or the Scenario
-dialog changes `war3map.w3i`, OK rewrites those parts in the same edit (`W3_JassRewrite`, `w3_jassgen.c`), in World
-Editor's text form (four-space indents, `Player(N)`, reals with one decimal, fog with three, the file's line ends):
-
-| Part | What it holds |
-|---|---|
-| `config` | the name, description, players and teams, placement, start locations, `InitCustomPlayerSlots`, `InitCustomTeams`, `InitAllyPriorities` calls |
-| `InitCustomPlayerSlots` | each player's start location, colour, race, controller and fixed start location |
-| `InitCustomTeams` | each force's players and its flags' alliance calls (`SetPlayerAllianceStateAllyBJ`, allied victory, vision, unit control) |
-| `InitAllyPriorities` | each player's ally priorities |
-| The Upgrades section | `InitUpgrades_PlayerN` and `InitUpgrades`: researched and unavailable levels |
-| The TechTree section | `InitTechTree_PlayerN` and `InitTechTree`: `SetPlayerTechMaxAllowed` for units, `SetPlayerAbilityAvailable` for abilities |
-| `main`'s lines | camera bounds, day/night models, fog, water, weather, sound environment, ambient sounds, music, and the `InitUpgrades` and `InitTechTree` calls |
-
-The environment lines take `UI\WorldEditData.txt`'s `[TerrainLights]`, `[UnitLights]`, `[DayAmbience]`,
-`[NightAmbience]` and `[SoundEnvironment]` by the map's tileset (or light environment). Every other byte of the script
-stays as it was. A part the script holds in another form (written by hand, or by an optimiser) is left alone: the
-editor logs it, the status bar says `WESTRING_CUSTOMSCRIPT` once, and the map's script is kept whole.
-The [script window](script.md), open the while, shows the rewritten script at once (`Ed_ScriptReload` after the edit,
-its Undo and its Redo).
-
-Measured by `maptool -jassgen` (each part generated against the map's, then the whole rewrite against the script):
-185 of the 187 maps of the 1.29.2 install come back byte-identical. The other two, `(1)TheDeathSheep` and
-`(4)WarChasers`, were saved by editor builds 4444 and 4654, before The Frozen Throne: their selectable race, older
-alliance calls, placement and missing sound environment differ, and the rewrite brings them to 1.29.2's form, as
-World Editor 1.29.2 does when it saves them. Of 37 downloaded maps, 36 stay unchanged (13 match World Editor's form,
-23 hold parts in another form and are left alone); one Footman War map is rewritten.
-
-- **TODO**: no 1.29.2 map shares units or advanced unit control, so those flags' comments in `InitCustomTeams` are
-  not read off a map; the rest of the script (triggers, regions, cameras, sounds, units) is M6's.
-
-```bash
-build/bin/maptool -jassgen "Maps/(4)LostTemple.w3m" -data War3.mpq -data War3x.mpq -v
-```
+dialog changes `war3map.w3i`, OK rewrites the script's World Editor parts in the same edit, and so does every save.
+What the parts are, how a script in another form is treated, what the status bar says and how close the generated
+text is to the install's maps is on [the generated script](map-script.md).

@@ -35,6 +35,7 @@ static slkField_t const w3_unitui_schema[] = {
     { "inEditor", offsetof(w3UnitRow_t, inEditor), STB_SLK_BOOL },
     { "hiddenInEditor", offsetof(w3UnitRow_t, hidden), STB_SLK_BOOL },
     { "hostilePal", offsetof(w3UnitRow_t, hostile), STB_SLK_INT },
+    { "teamColor", offsetof(w3UnitRow_t, color), STB_SLK_INT, NULL, "-1" },
     { NULL, 0, 0 },
 };
 
