@@ -1582,8 +1582,15 @@ void SCR_LayoutDrawCommandButton(uiFrame_t const *frame, rect_t const *screen) {
 
 void layout_text(uiFrame_t const *frame, rect_t const *screen, cstring_t text) {
     drawText_t dt = SCR_GetDrawText(frame, screen->w, text, frame->buffer.data);
+    uiFrame_t const *parent = frame->parent < SCR_NumFrames() ? SCR_Frame(frame->parent) : NULL;
     dt.rect   = *screen;
     dt.flags |= DRAW_WORD_WRAP;
+    /* A box with UIFLAG_CLIP_CHILDREN shows only what lies inside it, as a retail message frame drops the lines
+     * scrolled above its top. */
+    if (parent && (parent->flagsvalue & UIFLAG_CLIP_CHILDREN)) {
+        dt.flags |= DRAW_CLIP;
+        dt.clip = *SCR_LayoutRect(parent);
+    }
     re.DrawText(&dt);
 }
 

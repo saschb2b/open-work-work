@@ -92,7 +92,8 @@ static void UI_CopyFrameBase(uiFrame_t *dest, frameDef_t const *src) {
     dest->flags.type = src->Type;
     dest->flags.alphaMode = src->AlphaMode;
     dest->flagsvalue |= src->ui_flags & (UIFLAG_EXTEND_WIDESCREEN_X | UIFLAG_MINIMAP_PREVIEW |
-        UIFLAG_SPRITE_OVERLAY | UIFLAG_TEXT_OVERLAY | UIFLAG_TEXT_RANK_MASK | UIFLAG_SIZE_TO_CONTENT);
+        UIFLAG_SPRITE_OVERLAY | UIFLAG_TEXT_OVERLAY | UIFLAG_TEXT_RANK_MASK | UIFLAG_SIZE_TO_CONTENT |
+        UIFLAG_CLIP_CHILDREN);
     dest->value = src->Value;
     if (src->disabled) dest->flagsvalue |= UIFRAME_DISABLED;
     dest->textLength = src->TextLength;
@@ -150,6 +151,11 @@ static uiLabel_t MakeLabel(frameDef_t const *frame) {
         .offsetx = frame->Font.Justification.Offset.x * UI_FRAMEPOINT_SCALE,
         .offsety = frame->Font.Justification.Offset.y * UI_FRAMEPOINT_SCALE,
         .font = UI_LiveFont(frame->Font.Index),
+        .lineheight = (uint16_t)(frame->Font.LineHeight * UI_FRAMEPOINT_SCALE),
+        /* FDF FontShadowOffset/FontShadowColor, which the client did not get before: the text drew unshaded. */
+        .shadowx = (int16_t)(frame->Font.ShadowOffset.x * UI_FRAMEPOINT_SCALE),
+        .shadowy = (int16_t)(frame->Font.ShadowOffset.y * UI_FRAMEPOINT_SCALE),
+        .shadow = frame->Font.ShadowColor,
     );
 }
 

@@ -215,7 +215,8 @@ static float W3_Acquire(w3UnitSite_t const *site) {
 
 dooUnit_t W3_NewUnit(w3UnitSite_t const *site, float const pos[2], uint32_t *seed) {
     bool const living = W3_Living(site->kind);
-    float const angle = W3_FixedFacing(site->kind) ? site->facing : W3_Fraction(seed, false) * 2 * (float)M_PI;
+    float const drawn = W3_FixedFacing(site->kind) ? site->facing : W3_Fraction(seed, false) * 2 * (float)M_PI;
+    float const angle = site->turn ? *site->turn : drawn;
     dooUnit_t u = {
         .id = site->id,
         .pos = { pos[0], pos[1], 0 },
@@ -288,7 +289,7 @@ void W3_SetUnitField(dooUnit_t *u, w3UnitRow_t const *row, w3UnitSet_t const *se
     int32_t const n = (int32_t)v;
     switch (set->field) {
     case W3_UF_OWNER: u->player = (uint32_t)MAX(n, 0); break;
-    case W3_UF_FACING: u->angle = (float)DEG2RAD(fmod(fmod(v, 360) + 360, 360)); break;
+    case W3_UF_FACING: u->angle = W3_Radians(v); break;
     case W3_UF_LIFE: u->life = n >= W3_UNIT_FULL ? W3_UNIT_OWN : MAX(n, 1); break;
     case W3_UF_MANA: u->mana = row && n == (int32_t)row->mana ? W3_UNIT_OWN : MAX(n, 0); break;
     case W3_UF_LEVEL: u->level = (uint32_t)MAX(1, set->max_level ? MIN(n, (int32_t)set->max_level) : n); break;

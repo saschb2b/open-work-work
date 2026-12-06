@@ -492,9 +492,13 @@ void build_build(edict_t *ent) {
      * keep the worker-inside Naga lifecycle without requiring race=naga. */
     if (build_actor_has_base_ability(ent, BZ_NAGA_BUILD)) {
         construction_started = G_StartNagaConstruction(ent, building);
-    } else if (race == RACE_HUMAN && G_UnitHasHumanRepair(ent)) {
-        /* Repair is shared by worker data, but only Human construction uses the
-         * external Repair clock; Orc Peons must enter the hidden worker-owned path. */
+    } else if (race == RACE_HUMAN) {
+        /* The race, not the build ability, picks the style: an Orc Peon with
+         * AHbu still enters its site. A Human foundation rises only under
+         * Repair; repair_build_primary() leaves a builder without it idle and
+         * the site at its start life, as Warcraft III 1.29.2 does with uabi
+         * "AHbu" alone. This branch used to require Repair, so such a builder
+         * fell through to the legacy path below and built anyway. */
         construction_started = G_StartHumanConstruction(ent, building);
     } else {
         switch (race) {

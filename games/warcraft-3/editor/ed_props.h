@@ -55,6 +55,7 @@ typedef enum {
     P_USEWEATHER, P_SOUNDENV, P_LIGHTENV, P_WATERCOLOR, P_WATERCOLOR_SET, P_GAMEDATASET,
     P_DATASET_DEFAULT, P_DATASET_CUSTOM, P_DATASET_MELEE,
     P_MODIFYCAMERABOUNDS, P_MODIFYMAPBOUNDS, P_MAPSIZE, P_SIZE, P_PLAYABLE, P_FULL, P_ADJUST_ADD, P_ADJUST_SUB,
+    P_ERR_NOTMULTIPLE, P_WARN_MAPSIZE,
     P_LS_GRAPHIC, P_LS_DEFAULT, P_LS_CAMPAIGN, P_LS_IMPORT, P_LS_TITLE, P_LS_SUBTITLE, P_LS_TEXT,
     P_PR_GRAPHIC, P_PR_DEFAULT, P_PR_CAMPAIGN, P_PR_TITLE, P_PR_SUBTITLE, P_PR_TEXT,
     P_COUNT
@@ -85,7 +86,7 @@ typedef struct {
     uint32_t num_screens, num_prologues;
     edChoice_t sizes[ED_MAX_CHOICES], weather[ED_MAX_CHOICES], sounds[ED_MAX_CHOICES], defaults[ED_MAX_CHOICES];
     uint32_t num_sizes, num_weather, num_sounds, num_defaults;
-    struct nk_color border, camera; /* [WorldEditColors] MapSizeDlg_BorderOverlay and MapSizeDlg_CameraBounds */
+    struct nk_color border, camera, fresh; /* [WorldEditColors] MapSizeDlg_BorderOverlay, _CameraBounds, _NewTerrain */
 } edPropsData_t;
 
 extern edPropsData_t edp;

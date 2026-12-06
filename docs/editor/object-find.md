@@ -36,7 +36,7 @@ its icon through the Object Editor's own lookup.
   editor's choice, not compared.
 - **`ed_state`.** While the window is open the line ends with the Object Editor's keys
   ([scripted control](scripted-control.md)): `oe=` the tab (`units`, `items`, `destructables`, `doodads`,
-  `upgrades`), `oe_raw=` 0 or 1, `oe_object=` the chosen object's id or `none`, `oe_field=` the chosen field's id or
+  `abilities`, `buffs`, `upgrades`), `oe_raw=` 0 or 1, `oe_object=` the chosen object's id or `none`, `oe_field=` the chosen field's id or
   `none`, `oe_level=` the field's level or variation when it has one, `oe_value="..."` the field's value as stored
   (a control character as a space). A script chooses by Find and reads what it chose instead of counting rows.
 - **Custom objects in the Unit palette.** `Ed_UnitCustoms` runs after every object edit and map open. A custom unit

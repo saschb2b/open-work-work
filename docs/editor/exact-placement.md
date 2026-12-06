@@ -42,6 +42,10 @@ and `ed_click` place near the point, not on it: the KGS TD build put its heroes 
 exactly the numbers given, as one edit like a click's (undo, redo, the creation number, a start location moving its
 player's own and the `war3map.w3i` start). The point need not be in view.
 
+The object is chosen by a click on its icon or, without a pixel, by `ed_choose id [owner]`; a third number,
+`ed_place x y facing`, gives the placement its facing in degrees ([choosing by id and placing with a
+facing](choose-by-id.md)).
+
 ```text
 ed_key u                     // Layer > Units
 ed_click 2390 300            // the hero's icon in the palette
