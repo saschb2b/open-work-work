@@ -891,39 +891,23 @@ int main(int argc, char **argv) {
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
 
+    /* The switches that only choose what maptool does or how much it says, one row each. */
+    struct { char const *name; bool *on; } const modes[] = {
+        { "-roundtrip", &roundtrip }, { "-pathing", &pathing }, { "-tileset", &tileset }, { "-doodads", &doodads },
+        { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
+        { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
+        { "-add", &add }, { "-v", &verbose },
+    };
+
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-roundtrip")) {
-            roundtrip = true;
-        } else if (!strcmp(argv[i], "-pathing")) {
-            pathing = true;
-        } else if (!strcmp(argv[i], "-tileset")) {
-            tileset = true;
-        } else if (!strcmp(argv[i], "-doodads")) {
-            doodads = true;
-        } else if (!strcmp(argv[i], "-units")) {
-            units = true;
-        } else if (!strcmp(argv[i], "-shadows")) {
-            shadows = true;
-        } else if (!strcmp(argv[i], "-minimap")) {
-            minimap = true;
-        } else if (!strcmp(argv[i], "-script")) {
-            check = true;
+        uint32_t m = 0;
+        while (m < sizeof(modes) / sizeof(*modes) && strcmp(argv[i], modes[m].name))
+            m++;
+        if (m < sizeof(modes) / sizeof(*modes)) {
+            *modes[m].on = true;
         } else if (!strcmp(argv[i], "-j")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             script = argv[i];
-        } else if (!strcmp(argv[i], "-models")) {
-            models = true;
-        } else if (!strcmp(argv[i], "-props")) {
-            props = true;
-        } else if (!strcmp(argv[i], "-regions")) {
-            regions = true;
-        } else if (!strcmp(argv[i], "-cameras")) {
-            cameras = true;
-        } else if (!strcmp(argv[i], "-add")) {
-            add = true;
         } else if (!strcmp(argv[i], "-region") && i + 1 < argc) {
             rected = sscanf(argv[++i], "%f,%f,%f,%f", &rect[0], &rect[1], &rect[2], &rect[3]) == 4;
         } else if (!strcmp(argv[i], "-camera") && i + 1 < argc) {
@@ -931,47 +915,29 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
             p.sets[p.num_sets++] = argv[++i];
         } else if (!strcmp(argv[i], "-margins") && i + 1 < argc) {
-            int32_t *m = p.margins;
-            p.margined = sscanf(argv[++i], "%d,%d,%d,%d", &m[0], &m[1], &m[2], &m[3]) == 4;
-            if (!p.margined) {
-                usage();
-                return 1;
-            }
+            int32_t *mg = p.margins;
+            p.margined = sscanf(argv[++i], "%d,%d,%d,%d", &mg[0], &mg[1], &mg[2], &mg[3]) == 4;
+            if (!p.margined) return usage(), 1;
         } else if (!strcmp(argv[i], "-data")) {
-            if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) return usage(), 1;
             data[num_data++] = argv[i];
-        } else if (!strcmp(argv[i], "-v")) {
-            verbose = true;
         } else if (!strcmp(argv[i], "-save")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             save = argv[i];
         } else if (!strncmp(argv[i], "-mpq=", 5)) {
             mpq = argv[i] + 5;
         } else if (!strcmp(argv[i], "-mpq")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             mpq = argv[i];
         } else if (!strncmp(argv[i], "-map=", 5)) {
             mapPath = argv[i] + 5;
         } else if (!strcmp(argv[i], "-map")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             mapPath = argv[i];
         } else if (argv[i][0] != '-' && !mapPath) {
             mapPath = argv[i];
         } else {
-            usage();
-            return 1;
+            return usage(), 1;
         }
     }
 
