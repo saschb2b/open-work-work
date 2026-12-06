@@ -192,6 +192,7 @@ at the same place conflict.
 | [M3: placement (begun)](editor/placement.md) | The Doodad palette and placing doodads and destructables; selection, move, delete |
 | [Selection](editor/selection.md) | Selecting one object or several (Shift, the rectangle, Select All), moving and deleting a selection as one edit, the box over a selected doodad or unit |
 | [Variation and scale in the Doodad palette](editor/palette-variation.md) | Place Random Variation with the list of variations, Random Scale |
+| [Cut, copy and paste](editor/clipboard.md) | Edit > Cut, Copy and Paste of placed doodads and units, the toolbar's three buttons, a paste put down at the pointer as one edit; what of it is World Editor's data |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
 | [The placement ghost](editor/placement-ghost.md) | The chosen object red where the pathing refuses it, its footprint on the ground, Shift to place all the same |
@@ -199,6 +200,7 @@ at the same place conflict.
 | [Models in the viewport](editor/models.md) | Every placement drawn as its model through the game's renderer |
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
 | [Snap to Game Camera](editor/game-camera.md) | The View menu's command: the game's camera from `Blizzard.j` on the spot the view looks at |
+| [Grid, camera bounds and the border](editor/grid.md) | The View menu's Grid and Camera Bounds; the tiles outside the playable area shaded |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
 | [M4: Map Properties](editor/map-properties.md) | The Scenario menu's Map Properties dialog over `war3map.w3i` |
 | [Map size](editor/map-size.md) | Modify Map Bounds: the map resized with every file after it, what World Editor's data and the retail maps say about it; `maptool -props -resize` |
@@ -207,6 +209,7 @@ at the same place conflict.
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
 | [Upgrades](editor/upgrades.md) | The Object Editor's Upgrades tab over `w3q`: a value per level, effects, what a retail `w3q` holds |
 | [Abilities and Buffs/Effects](editor/abilities.md) | The Object Editor's Abilities and Buffs/Effects tabs over `w3a` and `w3h`: each ability's own Data fields, levels and data pointers, what the retail files hold |
+| [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |

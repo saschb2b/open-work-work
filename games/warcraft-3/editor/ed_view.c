@@ -8,9 +8,11 @@
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
+#include "ed_grid.h"
 #include "ed_region.h"
 #include "ed_ghost.h"
 #include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_pan.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
@@ -240,6 +242,7 @@ static void Ed_DrawOverlays(void) {
     if (nk_begin(nk, "overlay", nk_rect(0, 0, (float)ed.window.width, (float)ed.window.height),
                  NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
         struct nk_command_buffer *out = nk_window_get_canvas(nk);
+        Ed_DrawGrid(out);
         Ed_DrawPathing(out);
         Ed_DrawRegions(out);
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);
@@ -247,6 +250,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
         Ed_DrawSelection(out);
+        Ed_DrawPasting(out);
         Ed_DrawBrush(out);
         Ed_DrawGhost(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
@@ -333,6 +337,7 @@ void Ed_ViewEvent(SDL_Event const *e) {
     if (Ed_ObjectEvent(e)) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
+        if (Ed_ClipPress(e)) break; /* the pointer carries the clipboard: the click puts it down */
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
             bool const on = Ed_Trace(e->button.x, e->button.y, &hit);
             ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
