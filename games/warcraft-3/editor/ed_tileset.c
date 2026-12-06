@@ -1,5 +1,5 @@
 /*
- * ed_tileset.c - the map's tile lists (docs/editor.md#modify-tileset). Advanced > Modify Tileset changes war3map.w3e's
+ * ed_tileset.c - the map's tile lists (docs/editor/tileset.md). Advanced > Modify Tileset changes war3map.w3e's
  * base tileset, its ground tiles and its cliff types, and war3map.w3i's tileset letter; Replace Tiles and Replace Cliff
  * Type move the vertices on one of the map's tiles or cliff types to another. Each is one edit (ed_terrain.c's
  * Ed_TerrainPush) that rebuilds the pathing where it changed, and the renderer draws the terrain again with the new

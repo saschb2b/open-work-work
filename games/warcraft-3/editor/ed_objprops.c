@@ -1,5 +1,5 @@
 /*
- * ed_objprops.c - World Editor's Unit Properties and Doodad Properties dialogs (docs/editor.md#object-properties). A
+ * ed_objprops.c - World Editor's Unit Properties and Doodad Properties dialogs (docs/editor/object-properties.md). A
  * double-click on a placed object, or Edit Properties of the Edit menu with one selected, opens the dialog of its file
  * on a copy of its record (W3_CopyRecord). The pages are World Editor's: General for every object; Inventory for a
  * hero or a unit whose abilList holds AInv; Items Dropped for units, buildings and heroes, and in The Frozen Throne's

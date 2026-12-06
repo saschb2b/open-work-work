@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Run retail Warcraft III campaign maps (or selected loose Maps/*.w3x) for a bounded frame budget.
+"""Run retail Warcraft III campaign maps (or selected loose .w3m/.w3x files) for a bounded frame budget.
 
-Each map gets an isolated writable home and UDP port. The resulting JSON,
+Each map gets an isolated writable home and UDP port. --data defaults to your own data folder ($WC3DATA or
+.wc3data, as tools/oww.py reads it). A --loose-map may lie anywhere: one outside the data folder is copied into the
+run's scratch home (Maps/Audit/), which the game also loads maps from. The resulting JSON,
 Markdown matrix, and raw logs are evidence of bounded runtime health only;
 they do not prove that a mission is playable or completable.
 """
@@ -15,6 +17,7 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -23,8 +26,11 @@ import time
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+import oww  # noqa: E402  (beside this file: the data folder, .exe names and the PATH a built program needs)
 
 ROOT = Path(__file__).resolve().parents[1]
+AUDIT_MAPS = "Maps/Audit"  # below the scratch home's warcraft-3 folder: where loose maps outside --data are copied
 WTS_RE = re.compile(r"(?ms)^\s*STRING\s+(\d+)\s*\{\s*(.*?)\s*^\}")
 BROAD_RE = re.compile(
     r"(?:error|failed|missing|invalid|unimplemented|assert|overflow|exhaust|\bfull\b|stopped|"
@@ -152,7 +158,8 @@ def enumerate_maps(data: Path, mpqtool: Path) -> list[dict[str, str]]:
 
 
 def loose_map_spec(path: Path, data: Path) -> dict[str, str]:
-    """Build one audit row for a disk-resident .w3m/.w3x under the data tree."""
+    """Build one audit row for a disk-resident .w3m/.w3x. One outside the data tree gets `copy`: run_map puts it
+    into the scratch home's Maps/Audit/, since +map takes paths below the data folder or the home."""
     data = data.expanduser().resolve()
     candidate = path.expanduser()
     candidate = candidate.resolve() if candidate.is_absolute() else (Path.cwd() / candidate).resolve()
@@ -161,17 +168,16 @@ def loose_map_spec(path: Path, data: Path) -> dict[str, str]:
     suffix = candidate.suffix.lower()
     if suffix not in (".w3m", ".w3x"):
         raise RuntimeError(f"loose map must be .w3m or .w3x: {candidate}")
-    try:
-        rel = candidate.relative_to(data)
-    except ValueError as error:
-        raise RuntimeError(f"loose map must live under data dir {data}: {candidate}") from error
-    return {
+    spec = {
         "archive": str(candidate),
         "edition": "TFT" if suffix == ".w3x" else "RoC",
         "filename": candidate.name,
-        "path": str(rel).replace("\\", "/"),
         "loose": "1",
     }
+    try:
+        return {**spec, "path": str(candidate.relative_to(data)).replace("\\", "/")}
+    except ValueError:
+        return {**spec, "path": f"{AUDIT_MAPS}/{candidate.name}", "copy": "1"}
 
 
 def read_map_member(item: dict[str, str], mpqtool: Path, member: str) -> bytes:
@@ -400,8 +406,12 @@ def run_map(item: dict[str, str], index: int, args: argparse.Namespace, log_path
     """Run one bounded server in an isolated home and retain its complete log."""
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="wc3-map-audit-home-") as home:
-        env = os.environ.copy()
+        env = oww.tool_env()  # Windows finds the engine's and MSYS2's DLLs through PATH
         env["XDG_DATA_HOME"] = env["APPDATA"] = home  # the scratch home on Linux and on Windows
+        if item.get("copy"):
+            maps = Path(home) / "warcraft-3" / AUDIT_MAPS
+            maps.mkdir(parents=True)
+            shutil.copyfile(item["archive"], maps / item["filename"])
         command = [
             str(args.binary), "-data", str(args.data),
             *(["-tft"] if item["edition"] == "TFT" else []),
@@ -480,9 +490,10 @@ def render_markdown(report: dict[str, Any]) -> str:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data", type=Path, default=ROOT / "data/Warcraft III")
-    parser.add_argument("--mpqtool", type=Path, default=ROOT / "build/bin/mpqtool")
-    parser.add_argument("--binary", type=Path, default=ROOT / "build/bin/openwarcraft3")
+    parser.add_argument("--data", type=Path, default=Path(oww.data_marker()[0] or ROOT / "data/Warcraft III"),
+                        help="the Warcraft III folder (default: $WC3DATA or .wc3data, else data/Warcraft III)")
+    parser.add_argument("--mpqtool", type=Path, default=ROOT / f"build/bin/mpqtool{oww.EXE}")
+    parser.add_argument("--binary", type=Path, default=ROOT / f"build/bin/openwarcraft3{oww.EXE}")
     parser.add_argument(
         "--frames", type=int, default=600, help="server frames per map (10 frames = 1 simulated second)")
     parser.add_argument("--timeout", type=int, default=120, help="wall-clock seconds per map")
@@ -491,7 +502,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--map", default="*", help="shell-style filename or archive-path filter")
     parser.add_argument(
         "--loose-map", action="append", default=[], metavar="PATH",
-        help="audit a disk-resident .w3m/.w3x under --data instead of campaign archives")
+        help="audit a disk-resident .w3m/.w3x (anywhere on disk) instead of campaign archives")
     parser.add_argument("--limit", type=int, default=0, help="limit maps after filtering")
     parser.add_argument("--rerun-crashes", action="store_true", help="confirm first-pass crashes serially")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "build/wc3-map-audit")

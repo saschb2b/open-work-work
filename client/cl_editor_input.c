@@ -1,5 +1,5 @@
 /*
- * cl_editor_input.c - scripted input for the editor (docs/editor.md#scripted-control): console commands that queue
+ * cl_editor_input.c - scripted input for the editor (docs/editor/scripted-control.md): console commands that queue
  * window events, which the editor receives after the frame's commands ran and before it draws, in order, exactly as
  * SDL_PollEvent hands it a user's pointer and keys. A script that com_cmdfile runs drives the real GUI this way, also
  * with a hidden window (+vid_hidden 1). Each command logs one line, takes its events in one frame and lets the script

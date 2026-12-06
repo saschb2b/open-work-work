@@ -1,6 +1,6 @@
 /*
  * test_editor_layout.c - World Editor's strings and window layout as the map editor reads them
- * (games/warcraft-3/editor/ed_we.c, docs/editor.md#m1-the-editor-shell-built), with test_editor.h's hand: each
+ * (games/warcraft-3/editor/ed_we.c, docs/editor/shell.md), with test_editor.h's hand: each
  * edition's own archives (resources-src/EditorData), the dialogs' sizes and the buttons' places from
  * UI\WorldEditLayout.txt.
  */

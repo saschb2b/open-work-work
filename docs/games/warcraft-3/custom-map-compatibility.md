@@ -298,28 +298,31 @@ client runs; the others ran 3000 dedicated frames.
 | Waves spawn and attack-move to the castle | Works. With a single-player start, 6 to 9 attackers reach the castle by the second minute and the map reports the siege; a plain `+map` keeps all eight user slots, so eight players' waves arrive at once. |
 | Hero fights, casts, levels, dies and revives | Works: the Huntress reached level 3; on death the map takes its 10000-gold penalty and revives her after two minutes. Combat on custom units depends on map weapon overrides (PR 80, merged). |
 | Hero abilities (custom rows on stock codes) | Works for the registered codes; the map's aliases resolve through `code=` ([custom-map script contracts](custom-map-script-contracts.md)). |
-| Shop items and item abilities | Fixed in PR 95 (Gloves of Haste `AIas`, Boots of Speed `AIms`, Mask of Death `AIva`, permanent damage `AIaa`; [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171)). Open: Wand of Illusion `AIil`, because Mirror Image illusions (`s_mirror_image.c`) do not yet scale damage dealt and taken, so an item copy would fight at full strength. Buying was not scripted; shops are the stock path. |
+| Shop items and item abilities | Fixed in PR 95 (Gloves of Haste `AIas`, Boots of Speed `AIms`, Mask of Death `AIva`, permanent damage `AIaa`) and PR 105 (Sobi Mask `AIrm`; [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171)). Open: Wand of Illusion `AIil`, because Mirror Image illusions (`s_mirror_image.c`) do not yet scale damage dealt and taken, so an item copy would fight at full strength. Buying was not scripted; shops are the stock path. |
 | Bosses | The boss events fire ("Muradin is requested"); boss fights were not played. |
-| Castle health, win and lose | The castle takes damage under siege. Not played to the end: a game runs about 45 minutes, and with about 1000 units the simulation reaches about 10 frames per second in fast-forward. |
-| Other versions | 3.45 calls `SetUnitUseFood`, F-Day `BlzSetUnitAbilityCooldown` and `BlzDecPlayerTechResearched`: not registered. F-Day v20.83 needs 1.31 natives (`BlzGetItemAbility`, `BlzItemAddAbility`, `BlzItemRemoveAbility`, `BlzSetItemBooleanField`) that 1.29.2 does not have either. 10.0.2 ends threads at the loop iteration limit and F-Day overflows the event queue (long scripts, PR 81). F-Day's spells deal their damage through `UnitDamageTarget` (188 calls); its attack and damage types against armor depend on compat-footmenfrenzy's triggered-damage work. 3.12 to 10.0.2 do not call it. |
+| Castle health, win and lose | Works. The castle (`hcas`, preplaced into a global) takes damage under siege. Its death trigger calls `CustomDefeatBJ` for players 0 to 7. Killing the last boss starts a 180 s timer whose expiry calls `CustomVictoryBJ`. Both of the map's own functions, run with the `jass` cheat, show the retail dialogs and pause the game: the map's defeat title with Restart, Reduce Difficulty, Load and Quit Campaign, or Victory with Continue and Quit Campaign. "Quit Campaign" is retail's `GAMEOVER_QUIT_MISSION` text. A whole game was not played: it runs about 45 minutes, and with about 1000 units the simulation reaches about 10 frames per second in fast-forward. |
+| Other versions | 3.45 calls `SetUnitUseFood` only from its `-nofood` cheat command, and F-Day calls `BlzSetUnitAbilityCooldown` to stagger its golems' Thunder Clap. Neither is registered. `BlzDecPlayerTechResearched` is PR 94. F-Day v20.83 needs 1.31 natives (`BlzGetItemAbility`, `BlzItemAddAbility`, `BlzItemRemoveAbility`, `BlzSetItemBooleanField`) that 1.29.2 does not have either. 10.0.2 ends threads at the loop iteration limit and F-Day overflows the event queue (long scripts, PR 81). F-Day's spells deal their damage through `UnitDamageTarget` (188 calls); its attack and damage types against armor depend on compat-footmenfrenzy's triggered-damage work. 3.12 to 10.0.2 do not call it. |
 
 Rerun: start the map as single-player Custom Game does, with one user slot, from an `+exec` file
 ([scripted play](../../diagnostic-tools.md#scripted-play)):
 
 ```
-lobby_start_local "Maps/Download/herosiege/X Hero Siege 3.12.w3x"
+lobby_start_local "Maps/Download/compat/X Hero Siege 3.12.w3x"
 lobby_config 2 8 HeroSiege
 lobby_slot 0 1 0 1 1 0 0 1 100 Host
 lobby_slot 1 1 1 0 1 0 1 1 100 Open
 ...                                   # slots 2 to 7 the same, open
-map "Maps/Download/herosiege/X Hero Siege 3.12.w3x"
+map "Maps/Download/compat/X Hero Siege 3.12.w3x"
 ```
 
 Run it with `OWW_UI_TEST=1`, `+set sv_cheats 1` and `+set com_cmdfile <file>`. About 20 s after `G_ClientBegin`,
 write `click_at 575 180` twice, 0.3 s apart: that double-clicks the Huntress at 1280x720. Then use `units` to find
 the hero (player 0, an upper-case rawcode such as `H000`) and the nearest attacker (players 10 and 11), and send
-`select <hero>`, `smart <attacker>`, `camera selected` and `screenshot`. The tests are
-`wc3_custom_maps.double_click_picks_a_hero_another_player_owns` and `retail_item_effect.*`.
+`select <hero>`, `smart <attacker>`, `camera selected` and `screenshot`. For the end of the game, send
+`jass O104694` (3.12's castle-death actions) or `jass O107727` (its victory timer's actions) after the pick, and take a
+`screenshot` 3 s later. The tests are `wc3_custom_maps.double_click_picks_a_hero_another_player_owns` and
+`retail_item_effect.*`.
+
 ### Footmen Frenzy
 
 Checked 2026-12-05 in TFT with lobby runs of 12 slots (player 0 human, the rest Normal computers), 6000 frames with

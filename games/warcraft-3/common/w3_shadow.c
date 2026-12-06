@@ -1,5 +1,5 @@
 /*
- * w3_shadow.c - war3map.shd as World Editor 1.29.2 bakes it (docs/editor.md#shadows). One byte per pathing cell, a
+ * w3_shadow.c - war3map.shd as World Editor 1.29.2 bakes it (docs/editor/shadows.md). One byte per pathing cell, a
  * quarter of a tile side, row 0 at the south edge: W3_SHADOW_DARK where the sun does not reach the cell's ground, else
  * 0. World Editor's own strings name the two stages, "Computing Heights" and "Adding Object Shadows":
  *   - the heights: every cell's ground at its centre, where a cliff model stands the top of that model (the model the
@@ -11,7 +11,7 @@
  *     triangle of a placed doodad whose Doodads\Doodads.slk shadow is 1 (in its bind pose, turned and scaled as
  *     placed). Destructables, units and special doodads cast nothing: the game draws their shadows itself.
  * The rules were measured on the maps of the 1.29.2 install; maptool -shadows compares a map's cells with them and
- * docs/editor.md#shadows lists how close each map comes.
+ * docs/editor/shadows.md lists how close each map comes.
  */
 #include "games/warcraft-3/common/w3_shadow.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
