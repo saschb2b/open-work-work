@@ -9,7 +9,8 @@
  * models, test_editor_props.c the Map Properties dialog, test_editor_scen.c the Scenario dialog and the map script,
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
- * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab.
+ * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab,
+ * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -103,6 +104,7 @@ typedef struct {
 extern teState_t te;
 extern struct nk_context te_nk;
 extern editorImport_t const te_import; /* the engine's import as CL_EditorRun fills it, StartGame recorded */
+void S_PlaySoundFile(cstring_t path);  /* sound/s_local.h's; test_editor_sound.c's stand-in mixer keeps the path */
 
 teText_t const *TE_Find(cstring_t text);
 /* A fixture text of an edition: text with each # the edition's letter (R, X), written to out. */
@@ -118,6 +120,7 @@ bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
 void TE_Type(cstring_t text);
 bool TE_TypeLines(cstring_t *text); /* test_editor_script.c */
+bool TE_ClickModule(cstring_t label); /* test_editor_import.c: a click on a text of a module window, not the menu bar's */
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
 renderEntity_t const *TE_Entity(edLayer_t layer, uint32_t index);

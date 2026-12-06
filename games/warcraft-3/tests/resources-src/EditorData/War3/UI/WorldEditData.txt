@@ -178,3 +178,8 @@ sound=WESTRING_OE_CAT_SOUND
 stats=WESTRING_OE_CAT_STATS
 tech=WESTRING_OE_CAT_TECHTREE
 text=WESTRING_OE_CAT_TEXT
+
+// The Sound Editor's music (docs/editor/sound-editor.md): a row of both editions and one of The Frozen Throne only.
+[MusicFiles]
+00=Sound\Music\Fixture\Dirge.mp3
+01=Sound\Music\Fixture\March.mp3,1

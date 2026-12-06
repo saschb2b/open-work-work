@@ -14,9 +14,10 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 3 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+#define EDITOR_API_VERSION 4 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
                              // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
-                             // gained the console's commands (AddCommand to InsertText), for scripted control
+                             // gained the console's commands (AddCommand to InsertText), for scripted control; 4: it
+                             // gained FS_FindFiles and the mixer (PlaySound, StopSounds), for a sound browser
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -44,6 +45,12 @@ typedef struct {
     int (*Argc)(void);
     cstring_t (*Argv)(int arg);
     void (*InsertText)(cstring_t text);
+    /* Every file of the mounted data a mask finds, by its path, sorted, each path once; how many. A mask is a
+     * path's beginning ("Maps\*") or, begun with the star, its end ("*.wav"). */
+    uint32_t (*FS_FindFiles)(cstring_t mask, void (*callback)(cstring_t path, void *user), void *user);
+    /* A sound file of the mounted data through the mixer, at full volume; every playing sound stopped. */
+    void (*PlaySound)(cstring_t path);
+    void (*StopSounds)(void);
 } editorImport_t;
 
 /* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */

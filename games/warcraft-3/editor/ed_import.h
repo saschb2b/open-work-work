@@ -1,0 +1,27 @@
+/*
+ * ed_import.h - World Editor's Import Manager (ed_import.c, docs/editor/import-manager.md): the Module menu's window
+ * on the map's imported files, war3map.imp and the files of the archive it lists. Import a file from disk, export
+ * one, change its path or its "use custom path" flag, delete it; each is one edit of whole files (ed_filecmd.h).
+ * ed_we.c hands it the strings and the layout, ed_ui.c the menu item, the window and the dialogs, ed_doc.c a map's
+ * close and an edit's undo.
+ */
+#ifndef ed_import_h
+#define ed_import_h
+
+#include "ed_module.h"
+#include "games/warcraft-3/common/w3_imports.h"
+
+void Ed_LoadImport(stbIniCache_t const *strings);
+void Ed_ImportLayout(stbIniCache_t const *layout);
+void Ed_ImportOpen(void);
+/* The map closed, or an edit of its files was undone or redone: the choice is of the list as it is now. */
+void Ed_ImportReset(void);
+bool Ed_ImportShortcut(SDL_Event const *e);
+void Ed_ImportFrame(void);
+/* The module's dialog, while DLG_MODULE is up; false when it has none up. */
+bool Ed_ImportDialog(void);
+/* The Sound Editor's too (ed_sound.c): a file of the map as the list names it, its entry's path in the archive. */
+uint32_t Ed_ImportCount(void);
+void Ed_ImportPath(uint32_t index, char *out, size_t size);
+
+#endif

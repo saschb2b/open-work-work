@@ -237,6 +237,9 @@ editorImport_t const te_import = {
     .Argc = Cmd_Argc,
     .Argv = Cmd_Argv,
     .InsertText = Cbuf_InsertText,
+    .FS_FindFiles = CL_EditorFindFiles,
+    .PlaySound = S_PlaySoundFile,
+    .StopSounds = S_StopAllSounds,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
