@@ -115,6 +115,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 W3I/W3R/JASS weather lifecycle, Weather.slk particle rendering, rain tails | [docs/games/warcraft-3/weather.md](games/warcraft-3/weather.md) |
 | WC3 alerts, minimap pings, eight-entry Spacebar recent-alert history, quick-position fallback | [docs/games/warcraft-3/alerts-and-minimap-pings.md](games/warcraft-3/alerts-and-minimap-pings.md) |
 | WC3 automatic minimap unit/building/Hero/mine contacts, snapshot metadata, team colors, known marker gaps | [docs/games/warcraft-3/minimap-markers.md](games/warcraft-3/minimap-markers.md) |
+| WC3 minimap buttons (Signal, Terrain, Ally Color Mode, Creep Display, Formation): skin art, tooltips, geometry, Alt-A | [docs/games/warcraft-3/minimap-buttons.md](games/warcraft-3/minimap-buttons.md) |
 | WC3 Quest journal, single-player Message Log, upper-button wiring, retained message history | [docs/games/warcraft-3/quest-and-message-log-ui.md](games/warcraft-3/quest-and-message-log-ui.md) |
 | Developer cheat commands, WC3 quest/trigger/objective/JASS/cinematic debugging and in-game console feedback | [docs/cheat-commands.md](cheat-commands.md) |
 | WC3 in-game Menu/F10 overlay, EscMenu panel flow, modal pause/input, leave/exit actions | [docs/games/warcraft-3/in-game-menu.md](games/warcraft-3/in-game-menu.md) |

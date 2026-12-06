@@ -222,8 +222,12 @@ const shader_desc_t sd_minimap_fog = {
         "}\n",
     .FragmentBody =
         "vec4 frag() {\n"
-        "  float visibility = texture(u_texture, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).r;\n"
-        "  float alpha = clamp(1.0 - visibility, 0.0, 1.0) * v_color.a;\n"
+        /* The mask holds 0 unexplored, 0.5 explored and 1 visible (CL_UpdateFogTextureRows). Unexplored is opaque;
+         * the colour's alpha is the cover over explored ground, fading to none where visible. Scaling all three by
+         * the alpha left unexplored terrain showing through and explored ground brighter than the caller asked. */
+        "  float visibility = clamp(texture(u_texture, vec2(v_texcoord.x, 1.0 - v_texcoord.y)).r, 0.0, 1.0);\n"
+        "  float alpha = visibility < 0.5 ? mix(1.0, v_color.a, visibility * 2.0)\n"
+        "                                 : mix(v_color.a, 0.0, visibility * 2.0 - 1.0);\n"
         "  return vec4(v_color.rgb, alpha);\n"
         "}\n",
 };

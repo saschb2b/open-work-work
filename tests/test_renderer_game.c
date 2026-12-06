@@ -1910,7 +1910,6 @@ void R_DrawImageBatchEx(drawImageBatchParams_t const *params) {
 /* The live minimap's overlays draw after the texture; this headless unit has no GL draw path for them. */
 void R_DrawImageEx(drawImage_t const *draw) { (void)draw; test_minimap_blended++; }
 void R_DrawMinimapCameraRect(rect_t const *screen) { (void)screen; }
-void R_DrawMinimapBorder(rect_t const *screen, color32_t color) { (void)screen; (void)color; }
 uint32_t R_GetMinimapFogOfWarTexture(void) { return 0; }
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *out) { (void)world; (void)out; return false; }
 static int test_preview_read(cstring_t path, void **buffer) {
