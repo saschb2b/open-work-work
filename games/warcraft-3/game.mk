@@ -204,7 +204,7 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_jassdata.c \
                    $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
                    $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
-                   $(WC3_DIR)/common/w3_triggers.c
+                   $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_resize.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -405,6 +405,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-saved.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-saved" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.saved*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-script.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-script" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.script*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-props.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-props" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.props*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-resized.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-resized" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.resized*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-scenario.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-scenario" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.scenario*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-regions.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-regions" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.regions*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-placed.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-placed" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.placed*'
@@ -647,6 +648,10 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-set 0:owner=1 -set 1:gold=7777 -save $(TESTS_RES_DIR)/Maps/Launch-units.w3m >/dev/null
+	@# Launch-direct with 32 tiles more at its left and other camera margins, as the editor's Map Size page with Modify
+	@# Map Bounds resizes it (docs/editor/map-size.md), the added pathing from the editor data's tables.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-resize 32,0,0,0 -margins 6,4,4,4 -save $(TESTS_RES_DIR)/Maps/Launch-resized.w3m >/dev/null
 	@# Launch-direct with the trigger test_editor_script.c types, checked and saved as the map editor saves it
 	@# (docs/editor/script.md): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
