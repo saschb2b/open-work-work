@@ -21,6 +21,7 @@ uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
+bool G_TestLaunchedRace(uint32_t number, uint32_t *race, uint32_t *shown, bool *random);
 bool G_TestLaunchedColor(uint32_t number, uint32_t *color);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
@@ -101,6 +102,34 @@ TEST(process_map_launch, lobby_slots_reach_main_and_only_computer_starts_ai) {
     expect_launched_slot(0, 1.0f, 1);
     expect_launched_slot(1, 0.7f, 2); /* AI_DIFFICULTY_INSANE */
     expect_launched_slot(4, 1.0f, 1); /* no slot: the defaults */
+}
+
+/* A lobby slot left at Random (race 0, the setup screen's default) plays one of the four races: GetPlayerRace answers
+ * it, so a melee map's MeleeStartingUnits builds that race's base. Its loading screen still shows Random and
+ * IsPlayerRacePrefSet(RACE_PREF_RANDOM) still holds. A chosen race stays as chosen, an empty slot gets none. */
+TEST(process_map_launch, random_race_becomes_a_race_at_start) {
+    cstring_t map = "Maps/Launch-lobby.w3m";
+    uint32_t race, shown;
+    bool random;
+
+    T_ASSERT(SV_StartLocalLobby(map));
+    Cmd_ExecuteString("lobby_config 2 4 Launch");
+    Cmd_ExecuteString("lobby_slot 0 1 0 1 0 0 0 1 100 \"Host\"");
+    Cmd_ExecuteString("lobby_slot 1 1 1 2 2 0 1 1 100 \"Computer (Normal)\"");
+    Cmd_ExecuteString("lobby_slot 2 1 2 3 0 0 2 1 100 \"Closed\"");
+    Cmd_ExecuteString("lobby_slot 3 1 3 0 0 0 3 1 100 \"Open\"");
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    T_ASSERT(G_TestLaunchedRace(0, &race, &shown, &random));
+    T_ASSERT(race >= kPlayerRaceHuman && race <= kPlayerRaceNightElf);
+    T_EQ(shown, kPlayerRaceNone);
+    T_ASSERT(random);
+    T_ASSERT(G_TestLaunchedRace(1, &race, &shown, &random));
+    T_EQ(race, kPlayerRaceOrc);
+    T_ASSERT(!random);
+    T_ASSERT(G_TestLaunchedRace(2, &race, &shown, &random));
+    T_EQ(race, kPlayerRaceNone);
 }
 
 TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
