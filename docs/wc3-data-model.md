@@ -110,6 +110,13 @@ rows. Original-item edits are applied before custom items inherit their base row
 prices, models, stock maximum/replenish/start fields, and other registered `ItemData` modifications before falling back to the base
 SLK/custom-ID remap.
 
+An item's profile text (`Art`, `Tip`, `Ubertip`, `Description`, `Name`, `Hotkey`) comes from `FindConfigValue(id, field)`: first
+the map's own `iico`/`utip`/`utub`/`ides`/`unam`/`uhot` edits along the custom item's parent chain (`G_MapItemText`), then the
+ItemFunc/ItemStrings sections, and last, for a custom item those leave empty, the section of its stock base item
+(`G_ItemBaseID`), as World Editor copies the base. Inventory buttons, shop buttons and tooltips all read through it. BattleShips
+Allstars 2.90F (epicwar 944) sells I01W (from `tels`) and I03U (from `ankh`) with no `iico`; before the base step their inventory
+buttons were white (`G_BuildInventoryItem: missing Art item=I01W`). Test: `wc3_custom_item_fields.*`.
+
 This is required because spawned edicts retain immutable typed-row pointers; never implement map overrides with one mutable scratch
 row. String override values point into map-owned `war3map.w3u` / `war3map.w3t` modification storage, so the caches are rebuilt at map
 load and cleared again during unit-data shutdown.
