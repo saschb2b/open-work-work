@@ -1042,7 +1042,7 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .ReadFile = Game_ReadFile,
         .natives            = jass_funcs,
         .rawcodes           = jass_rawcodes,
-        .GetPlayerByNumber  = G_GetPlayerByNumber,
+        .GetPlayerByNumber  = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .HandleId           = G_JassHandleId,
     ));
@@ -1991,9 +1991,9 @@ gameClient_t *G_GetPlayerClientByNumber(uint32_t number) {
 //    return NULL;
 }
 
-/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine has 12 playable
- * slots and the neutrals at 12-15. Placement owners 24-27 are the neutrals in either layout. Slots 12-23 of a
- * 24-slot map have no engine player: false. */
+/* Map data and JASS name players by the map's own slot numbers (MapInfo_NeutralSlot); the engine numbers them as 1.29
+ * does, 24 players and the neutrals at 24-27. Placement owners 24-27 are the neutrals in either layout. Slots 16-23 of
+ * a classic map have no player: false. */
 bool G_MapSlotPlayer(uint32_t slot, uint32_t *number) {
     return W3_SlotPlayer(slot, MapInfo_NeutralSlot(level.mapinfo), number);
 }
@@ -2002,6 +2002,16 @@ uint32_t G_PlayerMapSlot(uint32_t number) {
     return number < PLAYER_NEUTRAL_AGGRESSIVE ? number
                                               : number - PLAYER_NEUTRAL_AGGRESSIVE + MapInfo_NeutralSlot(level.mapinfo);
 }
+
+/* Whether a player is one of the map's own. A classic map has no players 12-23 (its 12-15 are the neutrals, here at
+ * 24-27), so enumerations skip them and a script never meets a number its own slots would read as a neutral. */
+bool G_PlayerInMap(uint32_t number) {
+    return number < MapInfo_NeutralSlot(level.mapinfo) || (number >= PLAYER_NEUTRAL_AGGRESSIVE && number < MAX_PLAYERS);
+}
+
+/* The player of the script's lane `number`, NULL when the map has none: a classic map's players 12-23 have no machine,
+ * so per-player code never runs for them and GetLocalPlayer() never answers them. */
+player_t *G_GetLanePlayer(uint32_t number) { return G_PlayerInMap(number) ? G_GetPlayerByNumber(number) : NULL; }
 
 player_t *G_GetPlayerByNumber(uint32_t number) {
     FOR_LOOP(i, game.max_clients) {

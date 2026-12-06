@@ -1,5 +1,6 @@
-// Test fixture for the map editor (docs/editor.md#object-editor): upgrades' texts, a value for each level
-// (The Frozen Throne). RXhw's Ubertip is quoted, its first level's with a comma of its own; its Tip has fewer values than levels.
+// Test fixture for the map editor (docs/editor/upgrades.md, and the Scenario dialog's docs/editor/scenario.md):
+// upgrades' texts, a value for each level (The Frozen Throne). RXhw's Ubertip is quoted, its first level's with a comma
+// of its own; its Tip has fewer values than levels.
 [RXhw]
 Name=Eisenschwerter-X,Stahlschwerter-X,Mithrilschwerter-X
 Tip=Zu Eisen-X,Zu Stahl-X

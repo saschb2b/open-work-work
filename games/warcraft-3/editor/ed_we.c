@@ -15,6 +15,7 @@
 #include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_region.h"
+#include "ed_scen.h"
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_newmap.h"
@@ -116,6 +117,14 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_MAPSIZE] = "WESTRING_MENU_MAPSIZE",
     [S_MENU_LOADSCREEN] = "WESTRING_MENU_LOADSCREEN",
     [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
+    [S_SCENARIOPROPS] = "WESTRING_SCENARIOPROPS",
+    [S_MENU_PLAYERPROPS] = "WESTRING_MENU_PLAYERPROPS",
+    [S_MENU_FORCEPROPS] = "WESTRING_MENU_FORCEPROPS",
+    [S_MENU_ALLYPRIPROPS] = "WESTRING_MENU_ALLYPRIPROPS",
+    [S_MENU_TECHPROPS] = "WESTRING_MENU_TECHPROPS",
+    [S_MENU_ABILITIES] = "WESTRING_MENU_ABILITIES",
+    [S_MENU_UPGRADEPROPS] = "WESTRING_MENU_UPGRADEPROPS",
+    [S_CUSTOMSCRIPT] = "WESTRING_CUSTOMSCRIPT",
     [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
@@ -557,6 +566,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadCliffs(ini);
     Ed_ScriptStrings(ini);
     Ed_LoadProps(ini);
+    Ed_LoadScen(ini);
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
@@ -609,7 +619,7 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels();
+    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen();
     Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = NULL;
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;

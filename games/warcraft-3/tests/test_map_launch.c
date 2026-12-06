@@ -22,6 +22,8 @@ bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
+bool G_TestLaunchedRace(uint32_t number, uint32_t *race, uint32_t *shown, bool *random);
+bool G_TestLaunchedColor(uint32_t number, uint32_t *color);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
 
@@ -41,6 +43,13 @@ static void expect_launched_slot(uint32_t number, float handicap, uint32_t diffi
     T_ASSERT(G_TestLaunchedPlayerSlot(number, &actual_handicap, &actual_difficulty));
     T_FEQ(actual_handicap, handicap, 0.0001f);
     T_EQ(actual_difficulty, difficulty);
+}
+
+static void expect_launched_color(uint32_t number, uint32_t color) {
+    uint32_t actual = ~0u;
+
+    T_ASSERT(G_TestLaunchedColor(number, &actual));
+    T_EQ(actual, color);
 }
 
 static lobbyState_t launch_lobby_echo;
@@ -96,6 +105,34 @@ TEST(process_map_launch, lobby_slots_reach_main_and_only_computer_starts_ai) {
     expect_launched_slot(4, 1.0f, 1); /* no slot: the defaults */
 }
 
+/* A lobby slot left at Random (race 0, the setup screen's default) plays one of the four races: GetPlayerRace answers
+ * it, so a melee map's MeleeStartingUnits builds that race's base. Its loading screen still shows Random and
+ * IsPlayerRacePrefSet(RACE_PREF_RANDOM) still holds. A chosen race stays as chosen, an empty slot gets none. */
+TEST(process_map_launch, random_race_becomes_a_race_at_start) {
+    cstring_t map = "Maps/Launch-lobby.w3m";
+    uint32_t race, shown;
+    bool random;
+
+    T_ASSERT(SV_StartLocalLobby(map));
+    Cmd_ExecuteString("lobby_config 2 4 Launch");
+    Cmd_ExecuteString("lobby_slot 0 1 0 1 0 0 0 1 100 \"Host\"");
+    Cmd_ExecuteString("lobby_slot 1 1 1 2 2 0 1 1 100 \"Computer (Normal)\"");
+    Cmd_ExecuteString("lobby_slot 2 1 2 3 0 0 2 1 100 \"Closed\"");
+    Cmd_ExecuteString("lobby_slot 3 1 3 0 0 0 3 1 100 \"Open\"");
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    T_ASSERT(G_TestLaunchedRace(0, &race, &shown, &random));
+    T_ASSERT(race >= kPlayerRaceHuman && race <= kPlayerRaceNightElf);
+    T_EQ(shown, kPlayerRaceNone);
+    T_ASSERT(random);
+    T_ASSERT(G_TestLaunchedRace(1, &race, &shown, &random));
+    T_EQ(race, kPlayerRaceOrc);
+    T_ASSERT(!random);
+    T_ASSERT(G_TestLaunchedRace(2, &race, &shown, &random));
+    T_EQ(race, kPlayerRaceNone);
+}
+
 TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
     cstring_t map = "Maps/Launch-direct.w3m";
 
@@ -106,6 +143,10 @@ TEST(process_map_launch, direct_launch_keeps_config_controllers_in_main) {
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     for (uint32_t i = 0; i < 4; i++) expect_launched_slot(i, 1.0f, 1); /* no lobby: 100% and Normal */
     expect_launched_player(4, LAUNCH_CREEP, false);
+    /* No lobby: each player keeps the colour of its number. This classic map's Neutral Hostile (its slot 12) is the
+     * engine's player 24 and takes TeamColor24, 1.29's neutral colour; TeamColor12 is maroon there. */
+    for (uint32_t i = 0; i < 4; i++) expect_launched_color(i, i);
+    expect_launched_color(PLAYER_NEUTRAL_AGGRESSIVE, 24);
 }
 
 /* Launch-saved is Launch-direct read and written again through the map-file codecs (maptool -roundtrip -save at
@@ -133,6 +174,22 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     T_EQ(sv.state, ss_game);
     for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
     expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
+/* Launch-scenario is a two-player map given a third, Computer player, one force with allied victory and Footman
+ * unavailable to every player as the editor's Scenario dialog gives them (maptool -scenario -player -force
+ * -unavailable -save at fixture time, docs/editor/scenario.md), war3map.j's World Editor parts rewritten from
+ * war3map.w3i: main asserts the alliances, the allied victory and the tech limit, and the Computer starts its AI. */
+TEST(process_map_launch, scenario_map_plays_its_new_player_forces_and_techtree) {
+    cstring_t map = "Maps/Launch-scenario.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    expect_launched_player(0, LAUNCH_USER, false);
+    expect_launched_player(1, LAUNCH_USER, false);
+    expect_launched_player(2, LAUNCH_COMPUTER, true);
 }
 
 /* Launch-objects is Launch-direct with object data the editor's Object Editor writes and two units the Unit palette

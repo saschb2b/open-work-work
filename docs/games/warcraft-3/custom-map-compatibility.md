@@ -398,23 +398,21 @@ the winner with `CustomVictoryBJ`.
 | Rally and attack-move | Fixed: `IsUnitType` ignored the `townhall` classification, so nothing moved ([#77](https://github.com/saschb2b/open-work-work/pull/77)). |
 | Barracks per player, hero taverns | Fixed: `GetPlayersAll()` held the neutrals and empty slots, so 5.4 built them spawning barracks and 9.0's leave check killed the taverns every five seconds ([#85](https://github.com/saschb2b/open-work-work/pull/85)). |
 | Computer players | Fixed: towns were gold drop-offs, so the FF AIs found no enemy base and never attacked (#77). After it, 9.0 AI's armies meet in the centre, heroes revive, upgrades are researched. |
+| Footman War 4.9's computers | Stay home, as on retail. The map starts the stock melee AI (`MeleeStartingAI`) but gives no town hall and 100 lumber. `common.ai`'s `OneBuildLoop` deducts each build entry's cost in order and stops at the first it cannot pay; the race scripts list a town hall (385 gold, 205 lumber) first, so the hero behind it is never trained, and `attack_sequence` waits for a hero (and two footmen, grunts or archers) before its first attack. The map's spawned units (`hhes`) are not in `SetMeleeGroup`'s types either. |
 | Leaderboard and multiboard | UltiFootsSE's kill multiboard fills in after the fix above. Ultimate Footmen Frenzy's leaderboard (`LeaderboardSetPlayerItemValueBJ` on kills) was not watched. |
 | Item shops | Items are sold and carried. The stock item abilities Gloves of Haste (`AIas`), Boots of Speed (`AIms`), Mask of Death (`AIva`) and permanent damage (`AIaa`) are still TODO; compat-herosiege owns them. |
-| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. |
-| End of game | Not reached: no team was eliminated within 6000 frames. The win trigger is plain JASS on `GetPlayersAll()` and `CustomVictoryBJ`. |
+| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. Scripted damage: `UnitDamageTarget` applies its attack and damage types against armor ([#103](https://github.com/saschb2b/open-work-work/pull/103)); `UnitDamagePoint`, which Ultimate Footmen Frenzy's ultimate (`A08B`) calls, is registered ([#115](https://github.com/saschb2b/open-work-work/pull/115)). |
+| Crowded spawns | When a periodic spawn finds no free spot (Footmen Frenzy 5.4 with idle computers: 3474 units in 6000 frames), 1.29.2 creates the unit overlapping at the requested point without a report (`CreateUnit` `0x6be040`); the engine does the same and logs only the first per map. |
+| End of game, 9.0 AI | Fixed: `GetPlayerSlotState` said LEFT for a winner, so the map's leave check dropped the winners from `GetPlayersAll()` and the next check gave every team, the defeated one too, "Victory!" ([#119](https://github.com/saschb2b/open-work-work/pull/119)). The defeat text reaches every player. With computers on every slot no team can win, on retail too: the map's Upgrade trigger takes every computer barracks to a final tier (`h00L`-`h00O`, 10000 life) within minutes, and its defeat trigger lists only the twelve lower tiers. A computer team wins only against human players. |
+| End of game, 5.4 | Works: killing a barracks shows "has been defeated!" to everyone and the stock "Defeat!" dialog (`CustomDefeatBJ`) to its owner; the last team gets `CustomVictoryBJ`. |
+| End of game, UltiFootsSE | Not checked: only human players (`MAP_CONTROL_USER`) get a barracks, so its end needs two humans; `tools/lan_pair.py --map` on Windows stopped at the host's disabled Play button. |
 
 Open gaps:
 
-- **`UnitDamagePoint` is not registered.** Ultimate Footmen Frenzy's ultimate (`A08B`) calls `UnitDamagePointLoc`
-  with delay 0 and 1,000,000 damage after making every base and the caster invulnerable, so the area damage hits
-  allies too. In 1.29.2 (`0x4aeea0`) a delay up to a constant at `0x112d88c` damages at once through `0x48f0a0`
-  and returns true; a longer delay takes a separate path (`0x4aef3d`). Which widgets `0x48f0a0` hits is not read
-  yet.
-- **`UnitDamageTarget` ignores the attack and damage types** (`api_unit.h`), so map-scripted damage skips armor.
-- **`CreateUnit: no legal spawn point`** floods the log when a base that nobody empties fills up (Footmen Frenzy 5.4
-  with idle computers: 3474 units in 6000 frames). Retail places such units further out; not compared.
-- **Footman War 4.9's computers do not move** in 6000 frames although the map starts the melee AI scripts; not
-  investigated.
+- **The `CreateUnit` free-spot search differs.** 1.29.2 (`0x8bf620`) tests the point, then up to 31 rings one
+  pathing cell (32 units) wider each, about 1000 units of reach; the engine walks a 300-point, 64-unit spiral (about
+  544). Which of four ring scanners (`0x8c01c0`, `0x8c0520`, `0x8c06e0`, `0x8c0370`) runs depends on a mode whose
+  origin is not read yet, so a crowded spawn can land on a different free spot than on retail.
 
 Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
 command line holds too few arguments):
@@ -429,3 +427,5 @@ map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
 
 `build/bin/openwarcraft3 -data <WC3> -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 +exec
 <that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.
+
+To reach the end of a game, add `+set sv_cheats 1 +set com_cmdfile <file>` and write console commands into that file while it runs: `units hbar` lists the barracks with their entity numbers, `select <n>` then `kill` destroys your own, and `screenshot` captures the dialog. Checked 2026-12-06 with player 0 against one computer (FF 9.0, 5.4, UltiFootsSE) and with computers on all eleven other slots (FF 9.0, sampled every 240 s).

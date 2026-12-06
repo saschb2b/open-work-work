@@ -46,6 +46,7 @@ nav:
     - Regions and cameras: editor/regions-and-cameras.md
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
+    - Scenario: editor/scenario.md
     - Object Editor: editor/object-editor.md
     - Upgrades: editor/upgrades.md
     - 'M5: the map script': editor/script.md

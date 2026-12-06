@@ -606,10 +606,14 @@ void unit_die(edict_t *self, edict_t *attacker) {
     /* EVENT_UNIT_DEATH matches widget-specific death triggers
      * (TriggerRegisterDeathEvent/UnitEvent); EVENT_PLAYER_UNIT_DEATH fires the
      * owner's player-unit-death triggers (TriggerRegisterPlayerUnitEvent), e.g.
-     * the mission win check that counts the player's dying naga. */
+     * the mission win check that counts the player's dying naga. A unit that will reincarnate (Reincarnation or a
+     * carried Ankh) does not die for triggers in 1.29.2: both events used to fire here, so BattleShips counted a
+     * death and made a ship invulnerable when its Ankh was bringing it back. */
     G_PlayerScoreDeath(self, attacker);
-    G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
-    G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    if (!S_UnitWillReincarnate(self)) {
+        G_PublishEventWithSource(self, EVENT_UNIT_DEATH, attacker);
+        G_PublishEventWithSource(self, EVENT_PLAYER_UNIT_DEATH, attacker);
+    }
     self->svflags |= SVF_DEADMONSTER;
     S_UnitAbilityEvent(self, A_DEATH);
     S_ReincarnationOnDeath(self);
@@ -1746,8 +1750,10 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->health.value = unit->health.max_value;
         unit->mana.value = unit->mana.max_value;
     }
-    /* Warsmash CreateUnit delegates to createUnitSimple, which checks the
-     * spawned unit against static pathing and nudges it to a legal point. */
+    /* CreateUnit checks the spawned unit against pathing and nudges it to a legal point. When the search finds no
+     * free spot, 1.29.2 (0x6be040) keeps the requested point and creates the unit overlapping, without a report. This
+     * used to log every such spawn, one line per footman in Footmen Frenzy's crowded bases; log the first per map so
+     * the gap stays visible. */
     vec2_t position;
     if (G_FindUnitUnstuckPosition(unit, location, &position)) {
         unit->s.origin2 = position;
@@ -1755,9 +1761,10 @@ edict_t *unit_create(uint32_t player, uint32_t unitid, vec2_t const *location, f
         unit->s.origin.y = position.y;
         M_CheckGround(unit);
         gi.LinkEntity(unit);
-    } else fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); retaining requested position\n",
-                   unitid & 255, (unitid >> 8) & 255, (unitid >> 16) & 255, (unitid >> 24) & 255,
-                   player, location->x, location->y);
+    } else if (++level.spawn_overlaps == 1)
+        fprintf(stderr, "WC3 CreateUnit: no legal spawn point for %c%c%c%c player %u at (%.1f, %.1f); placed overlapping "
+                "as retail does, later ones on this map are not logged\n", unitid & 255, (unitid >> 8) & 255,
+                (unitid >> 16) & 255, (unitid >> 24) & 255, player, location->x, location->y);
     /* SP_SpawnUnit captured the requested location before the unstuck search.
      * Guard the actual final spawn point, not an obstructed requested point. */
     if (unit->orders->creep_guard_enabled)

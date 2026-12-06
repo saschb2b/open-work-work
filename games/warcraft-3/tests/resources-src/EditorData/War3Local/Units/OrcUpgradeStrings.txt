@@ -1,4 +1,5 @@
-// Test fixture for the map editor (docs/editor.md#object-editor): an upgrade of one level (Reign of Chaos).
+// Test fixture for the map editor (docs/editor/upgrades.md, and the Scenario dialog's docs/editor/scenario.md): an
+// upgrade of one level (Reign of Chaos).
 [RXoa]
 Name=Orc-Rüstung-R
 Tip=Rüstung schmieden-R
