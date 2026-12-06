@@ -441,9 +441,12 @@ uint32_t DestroyForce(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
-/* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: a slot plays when the map or the lobby gave it a human or a computer. */
+/* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: a slot plays when the map or the lobby gave it a human or a computer.
+ * 1.29.2's RemovePlayer (0x4bfe20) makes the slot LEFT only for a result other than PLAYER_GAME_RESULT_VICTORY (0):
+ * a winner plays on. Every removal said LEFT before, so Footmen Frenzy 9.0's leave check took the winners out of
+ * GetPlayersAll() and then declared every team, the defeated ones too, the winner. */
 static int32_t G_PlayerSlotState(gameClient_t const *client) {
-    if (client && (client->jass.removed || client->jass.left)) return 2;
+    if (client && ((client->jass.removed && client->ps.stats[PLAYERSTATE_GAME_RESULT]) || client->jass.left)) return 2;
     return client && client->mapplayer && (client->mapplayer->playerType == kPlayerTypeHuman ||
                                            client->mapplayer->playerType == kPlayerTypeComputer);
 }

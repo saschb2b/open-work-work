@@ -1,6 +1,6 @@
 /*
  * test_editor_pathing.c - war3map.wpm following the map editor's edits (games/warcraft-3/editor/ed_path.c,
- * docs/editor.md#pathing), with test_editor.h's hand. Maps\Editor\Pathing.w3m (tools/wc3fixturegen.py pathing) has 9 by
+ * docs/editor/pathing.md), with test_editor.h's hand. Maps\Editor\Pathing.w3m (tools/wc3fixturegen.py pathing) has 9 by
  * 9 vertices, its corner at -512, -512, all at ground zero: Lgrs on x 1-4 of rows 1 and 2, (3, 3) blighted, (2, 6) a
  * layer up and x and y 5-8 under water, 60 deep by Reign of Chaos's LSha and 28 by The Frozen Throne's
  * (resources-src/EditorData). Its 32 by 32 cells hold TE_UNSET, which no rule builds, so a cell holding anything else

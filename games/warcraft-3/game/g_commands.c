@@ -3412,16 +3412,23 @@ static void CMD_UICanvas(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     ent->client->canvas = (UICANVASCLASS)value;
 }
 
-static void CMD_TeamResourcesToggle(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    uint32_t client_index;
-    uint32_t bit;
+/* MultiboardMinimizeButton's click folds the board the clicker sees to its title strip, or unfolds it, for that player
+ * only (the button is local UI); the state is the one MultiboardMinimize sets. With no map board it folds Team
+ * Resources. */
+static void CMD_MultiboardMinimize(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    uint32_t client_index, bit;
+    multiboard_t *board;
     (void)argc;
     (void)argv;
     if (!ent || !ent->client || !game.clients) return;
     client_index = (uint32_t)(ent->client - game.clients);
     if (client_index >= (uint32_t)game.max_clients || client_index >= MAX_CLIENTS ||
-        G_VisibleMultiboard(client_index) || G_IsMultiboardSuppressed(&ent->client->ps)) return;
+        G_IsMultiboardSuppressed(&ent->client->ps)) return;
     bit = 1u << client_index;
+    if ((board = G_VisibleMultiboard(client_index))) {
+        G_SetMultiboardMinimized(board, &ent->client->ps, !G_IsMultiboardMinimized(board, &ent->client->ps));
+        return;
+    }
     level.team_resources_collapsed_clients ^= bit;
     level.multiboard_dirty_clients |= bit;
 }
@@ -3572,7 +3579,7 @@ clientCommand_t clientCommands[] = {
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
     { "ui_canvas", CMD_UICanvas },
-    { "team_resources_toggle", CMD_TeamResourcesToggle },
+    { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },
     { "allies_toggle_victory", CMD_AlliesToggleVictory },

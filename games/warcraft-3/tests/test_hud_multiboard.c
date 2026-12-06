@@ -1,0 +1,126 @@
+/*
+ * test_hud_multiboard.c — where the multiboard lands on screen. The game authors the layer through the real HUD path
+ * (UI_WriteMultiboard on the fixture MultiBoard.fdf) and the server's write hook; the client parses it and lays it out
+ * on 4:3 and 16:9 canvases (docs/games/warcraft-3/multiboard-and-texttag.md#hud).
+ */
+#include "client/client.h"
+#include "server/server.h"
+#include "shared/test.h"
+
+void CL_ParseLayout(sizeBuf_t *msg);
+bool G_TestAuthorMultiboard(uint32_t cols, bool minimized, uint32_t numbers[6]);
+
+/* Frames G_TestAuthorMultiboard reports, in its order. */
+typedef enum { MB_CORNER, MB_ROOT, MB_BUTTON, MB_STRIP, MB_TITLE, MB_BODY, MB_FRAMES } multiboardTestFrame_t;
+
+#define MB_EDGE 0.006f        // FDF units; HUD_HERO_SHORTCUT_EDGE_X, the board's gap to the screen's right edge
+#define MB_TOP 0.035f         // FDF units; HUD_HERO_SHORTCUT_TOP_Y, below the resource bar and upper buttons
+#define MB_SQUARE 0.026f      // FDF units; the fixture's Multiboard/minimize button square (retail 0.024)
+#define MB_OVERLAP 0.0061f    // FDF units; the fixture's strip and body overlap into the button (retail 0.0057)
+#define MB_CORNER_ART 0.0125f // FDF units; MultiboardTitleBackdrop's BackdropCornerSize, the title's side padding
+#define MB_CELL 0.04f         // FDF units; MultiboardSetItemWidth 0.05 of the 0.8-wide 4:3 screen
+#define MB_LIST_X 0.0015f     // FDF units; the fixture list container's side inset in the backdrop (retail 0.001)
+#define MB_ROW 0.015f         // FDF units; a row: the fixture's 0.012 title font times the 1.25 row spacing
+#define MB_TEXT_W 0.005f      // UI units per byte; the stub text measure below
+#define MB_EPS 0.0005f        // UI units; float tolerance for anchors summed through several frames
+#define MB_LAYER LAYER_GAME_3 // WC3_LAYER_MULTIBOARD in game/g_local.h, which engine code does not include
+
+static size2_t mb_window;
+static size2_t mb_window_size(void) { return mb_window; }
+static void mb_set_scene(rect_t const *scene) { (void)scene; }
+/* The headless binary has no renderer; text measures MB_TEXT_W per byte so the title's width is known. */
+static vec2_t mb_text_size(drawText_t const *text) {
+    return MAKE(vec2_t, (text->text ? (float)strlen(text->text) : 0.0f) * MB_TEXT_W, 0.011f);
+}
+
+/* Authors the board, hands the layer to the client as svc_layout would and lays it out on a window of `size`.
+ * rects[] gets each reported frame's resolved rect in UI units (y down); false when the layer did not arrive. */
+static bool mb_layout(size2_t size, uint32_t cols, bool minimized, rect_t rects[MB_FRAMES]) {
+    uint32_t numbers[MB_FRAMES] = { 0 };
+    refExport_t const old = re;
+    sizeBuf_t const multicast = sv.multicast;
+    bool ok;
+
+    mb_window = size;
+    re.GetWindowSize = mb_window_size;
+    re.SetUIScene = mb_set_scene;
+    re.GetTextSize = mb_text_size;
+    CL_CanvasInit();
+    SZ_Init(&sv.multicast, sv.multicast_buf, MAX_MSGLEN);
+    ok = G_TestAuthorMultiboard(cols, minimized, numbers);
+    if (ok) {
+        sizeBuf_t msg = sv.multicast;
+        msg.readcount = 0;
+        ok = MSG_ReadByte(&msg) == svc_layout;
+        if (ok) CL_ParseLayout(&msg);
+        ok = ok && cl.layout[MB_LAYER];
+    }
+    if (ok) {
+        SCR_ClearLayer(cl.layout[MB_LAYER], MB_LAYER);
+        FOR_LOOP(i, MB_FRAMES)
+            rects[i] = numbers[i] ? *SCR_LayoutRect(SCR_Frame(numbers[i])) : MAKE(rect_t, 0, 0, 0, 0);
+    }
+    SCR_ClearLayoutLayer(MB_LAYER);
+    SAFE_DELETE(cl.layout[MB_LAYER], MemFree);
+    sv.multicast = multicast;
+    re = old;
+    return ok;
+}
+
+static float mb_right(rect_t r) { return r.x + r.w; }
+
+/* The board hangs from the screen's top-right corner below the resource bar at every aspect: on a 16:9 window the
+ * whole screen, not the centered 4:3 HUD root. The title strip ends inside the minimize button, the cells' backdrop
+ * spans from the strip's left edge to the button's right edge, and the strip is as wide as the title or the cells. */
+TEST(wc3_multiboard_layout, board_sits_in_the_top_right_corner_at_4_3_and_16_9) {
+    struct { size2_t size; float width; } const screens[] = { { {1024, 768}, 0.8f }, { {1280, 720}, 1.0666667f } };
+    FOR_LOOP(s, sizeof(screens) / sizeof(screens[0])) {
+        rect_t r[MB_FRAMES];
+        float const title = strlen("Battle Ships - Normal Play") * MB_TEXT_W + 2.0f * MB_CORNER_ART;
+        T_ASSERT(mb_layout(screens[s].size, 4, false, r));
+        T_FEQ(SCR_UICanvasWidth(), screens[s].width, 0.0001f);
+        T_FEQ(r[MB_CORNER].x, 0.0f, MB_EPS);
+        T_FEQ(r[MB_CORNER].w, screens[s].width, MB_EPS);
+        T_FEQ(mb_right(r[MB_ROOT]), screens[s].width - MB_EDGE, MB_EPS);
+        T_FEQ(r[MB_ROOT].y, MB_TOP, MB_EPS);
+        T_FEQ(r[MB_ROOT].w, MB_SQUARE, MB_EPS);
+        T_FEQ(r[MB_ROOT].h, MB_SQUARE, MB_EPS);
+        T_FEQ(r[MB_BUTTON].x, r[MB_ROOT].x, MB_EPS);
+        T_FEQ(r[MB_BUTTON].w, MB_SQUARE, MB_EPS);
+        /* Four 0.04 cells are narrower than the title, so the title sets the strip. */
+        T_FEQ(mb_right(r[MB_STRIP]), r[MB_ROOT].x + MB_OVERLAP, MB_EPS);
+        T_FEQ(r[MB_STRIP].w, title, MB_EPS);
+        T_FEQ(r[MB_STRIP].y, r[MB_ROOT].y, MB_EPS);
+        T_FEQ(r[MB_STRIP].h, MB_SQUARE, MB_EPS);
+        /* The title fills its strip top to bottom and centers there, clear of the backdrop's overlap below. */
+        T_FEQ(r[MB_TITLE].x, r[MB_STRIP].x, MB_EPS);
+        T_FEQ(r[MB_TITLE].w, r[MB_STRIP].w, MB_EPS);
+        T_FEQ(r[MB_TITLE].y, r[MB_STRIP].y, MB_EPS);
+        T_FEQ(r[MB_TITLE].h, r[MB_STRIP].h, MB_EPS);
+        T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
+        T_FEQ(mb_right(r[MB_BODY]), mb_right(r[MB_ROOT]), MB_EPS);
+        T_FEQ(r[MB_BODY].y, r[MB_STRIP].y + r[MB_STRIP].h - MB_OVERLAP, MB_EPS);
+        T_FEQ(r[MB_BODY].h, 0.0052f + 2.0f * MB_ROW + 0.0012f, MB_EPS);
+    }
+}
+
+/* Eight 0.04 cells outgrow the title: the strip widens until the list container inside the backdrop holds them. */
+TEST(wc3_multiboard_layout, wide_cells_widen_the_title_strip_and_backdrop) {
+    rect_t r[MB_FRAMES];
+    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 8, false, r));
+    T_FEQ(r[MB_BODY].w - 2.0f * MB_LIST_X, 8.0f * MB_CELL, MB_EPS);
+    T_FEQ(mb_right(r[MB_ROOT]), 1.0666667f - MB_EDGE, MB_EPS);
+    T_FEQ(r[MB_BODY].x, r[MB_STRIP].x, MB_EPS);
+}
+
+/* A minimized board keeps its title strip and button in place and writes no backdrop below. */
+TEST(wc3_multiboard_layout, minimized_board_keeps_the_strip_in_the_corner) {
+    rect_t open[MB_FRAMES], folded[MB_FRAMES];
+    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, false, open));
+    T_ASSERT(mb_layout(MAKE(size2_t, 1280, 720), 4, true, folded));
+    T_FEQ(folded[MB_STRIP].x, open[MB_STRIP].x, MB_EPS);
+    T_FEQ(folded[MB_STRIP].w, open[MB_STRIP].w, MB_EPS);
+    T_FEQ(mb_right(folded[MB_ROOT]), mb_right(open[MB_ROOT]), MB_EPS);
+    T_FEQ(folded[MB_BODY].w, 0.0f, MB_EPS);
+    T_FEQ(folded[MB_BODY].h, 0.0f, MB_EPS);
+}

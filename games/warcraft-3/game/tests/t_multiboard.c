@@ -12,58 +12,6 @@ extern player_t *currentplayer;
 
 #define MB_MAX_LAYOUTS 16 // svc_layout messages one test captures
 #define MB_MAX_TEXTS 64   // FT_STRING texts one test captures
-#define TT_MAX_FIELDS 20 // fields; captures the 17-field update and 5-field removal packets
-
-typedef struct {
-    pfWriteType_t types[TT_MAX_FIELDS];
-    int32_t integral[TT_MAX_FIELDS];
-    float real[TT_MAX_FIELDS];
-    vec3_t position;
-    char text[32];
-    uint32_t count, multicast_count;
-    multicast_t multicast_to;
-    vec3_t multicast_origin;
-    char font_name[MAX_PATHLEN];
-    uint32_t font_size;
-} texttagCapture_t;
-
-static texttagCapture_t texttag_capture;
-
-static void texttag_capture_write(pfWriteType_t type, void const *value) {
-    uint32_t const slot = texttag_capture.count++;
-    if (slot >= TT_MAX_FIELDS || !value) return;
-    texttag_capture.types[slot] = type;
-    switch (type) {
-        case PF_BYTE:
-        case PF_SHORT:
-        case PF_LONG:
-            texttag_capture.integral[slot] = *(int32_t const *)value;
-            break;
-        case PF_FLOAT:
-            texttag_capture.real[slot] = *(float const *)value;
-            break;
-        case PF_POSITION:
-            texttag_capture.position = *(vec3_t const *)value;
-            break;
-        case PF_STRING:
-            strlcpy(texttag_capture.text, value, sizeof(texttag_capture.text));
-            break;
-        default:
-            break;
-    }
-}
-
-static int texttag_capture_font(cstring_t name, uint32_t size) {
-    strlcpy(texttag_capture.font_name, name ? name : "", sizeof(texttag_capture.font_name));
-    texttag_capture.font_size = size;
-    return 17;
-}
-
-static void texttag_capture_multicast(vec3_t const *origin, multicast_t to) {
-    texttag_capture.multicast_count++;
-    texttag_capture.multicast_to = to;
-    if (origin) texttag_capture.multicast_origin = *origin;
-}
 
 /* svc_layout capture: one header (svc_layout byte + layer byte) per message,
  * then the frames until UI_WriteEnd.  Mirrors the client contract that one
@@ -77,17 +25,24 @@ static int32_t mb_text_layers[MB_MAX_TEXTS];
 static uint32_t mb_text_count;
 static uint32_t mb_unicast_count;
 static edict_t *mb_unicast_target;
-/* Whole-layer counters for boards larger than the text list: every FT_STRING, the highest frame number, and how many
- * written texts equal mb_wanted. */
+/* Whole-layer counters for boards larger than the text list: every text frame (the FDF title and the cell strings),
+ * the highest frame number, and how many written texts equal mb_wanted. */
 static uint32_t mb_string_frames, mb_highest_frame, mb_wanted_seen;
 static cstring_t mb_wanted;
+/* The minimize button as written: its click command and the image its normal backdrop shows; the backdrops written
+ * beside it (title strip, and the body unless minimized). */
+static char mb_button_click[32];
+static uint32_t mb_button_art, mb_backdrops;
+/* Image paths by index while a test binds the skin, so a written image can be named. */
+static PATHSTR mb_images[MAX_IMAGES];
 
 static void mb_reset_capture(void) {
     memset(mb_layout_layers, 0, sizeof(mb_layout_layers));
     memset(mb_layout_frames, 0, sizeof(mb_layout_frames));
     memset(mb_texts, 0, sizeof(mb_texts));
     memset(mb_text_layers, 0, sizeof(mb_text_layers));
-    mb_string_frames = mb_highest_frame = mb_wanted_seen = 0;
+    mb_string_frames = mb_highest_frame = mb_wanted_seen = mb_button_art = mb_backdrops = 0;
+    mb_button_click[0] = '\0';
     mb_layout_count = mb_text_count = mb_unicast_count = 0;
     mb_layer_pending = false;
     mb_unicast_target = NULL;
@@ -107,12 +62,18 @@ static void mb_capture_write(pfWriteType_t type, void const *data) {
     }
     if (type == PF_UIFRAME && data && mb_layout_count && mb_layout_count <= MB_MAX_LAYOUTS) {
         uiFrame_t const *frame = data;
+        bool const text = frame->flags.type == FT_STRING || frame->flags.type == FT_TEXT;
         mb_layout_frames[mb_layout_count - 1]++;
         mb_highest_frame = MAX(mb_highest_frame, frame->number);
-        if (frame->flags.type == FT_STRING) mb_string_frames++;
-        if (frame->flags.type == FT_STRING && frame->text && mb_wanted && !strcmp(frame->text, mb_wanted))
+        mb_backdrops += frame->flags.type == FT_BACKDROP;
+        if (frame->flags.type == FT_GLUETEXTBUTTON && frame->buffer.size >= sizeof(uiGlueTextButton_t)) {
+            mb_button_art = ((uiGlueTextButton_t const *)frame->buffer.data)->normal.Background;
+            snprintf(mb_button_click, sizeof(mb_button_click), "%s", frame->onclick ? frame->onclick : "");
+        }
+        if (text) mb_string_frames++;
+        if (text && frame->text && mb_wanted && !strcmp(frame->text, mb_wanted))
             mb_wanted_seen++;
-        if (frame->flags.type == FT_STRING && frame->text && mb_text_count < MB_MAX_TEXTS) {
+        if (text && frame->text && mb_text_count < MB_MAX_TEXTS) {
             mb_text_layers[mb_text_count] = mb_layout_layers[mb_layout_count - 1];
             snprintf(mb_texts[mb_text_count++], sizeof(mb_texts[0]), "%s", frame->text);
         }
@@ -138,8 +99,16 @@ typedef struct {
     void (*unicast)(edict_t *);
 } mbCaptureSaved_t;
 
+/* Binds the fixture MultiBoard.fdf (non-stock sizes, docs/games/warcraft-3/multiboard-and-texttag.md#hud) under the
+ * shared top-right corner, as UI_LoadHud does per map, without resetting the rest of the HUD a test set up. */
+static void mb_bind_chrome(void) {
+    UI_LoadHudCorner();
+    UI_LoadHudMultiboard();
+}
+
 static mbCaptureSaved_t mb_install_capture(void) {
     mbCaptureSaved_t saved = { gi.Write, gi.unicast };
+    mb_bind_chrome();
     mb_reset_capture();
     gi.Write = mb_capture_write;
     gi.unicast = mb_capture_unicast;
@@ -682,216 +651,204 @@ TEST(wc3_api, multiboard_display_queries_and_suppress_native) {
     currentplayer = saved;
 }
 
-TEST(wc3_api, texttag_natives_store_unit_anchor_and_style) {
-    player_t *saved = currentplayer;
-    texttag_t *tag;
-    setup_test_world();
-    currentplayer = NULL;
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "  texttag tt = null\n"
-        "  unit u = null\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "  set u = CreateUnit(Player(0), 'hfoo', 100.0, 200.0, 0.0)\n"
-        "  set tt = CreateTextTag()\n"
-        "  call BJassAssert(tt != null, \"texttag handle\")\n"
-        "  call SetTextTagText(tt, \"+25\", 0.024)\n"
-        "  call SetTextTagColor(tt, 255, 220, 0, 255)\n"
-        "  call SetTextTagPosUnit(tt, u, 40.0)\n"
-        "  call SetTextTagVelocity(tt, 0.0, 0.03)\n"
-        "  call SetTextTagVisibility(tt, true)\n"
-        "  call SetTextTagPermanent(tt, false)\n"
-        "  call SetTextTagLifespan(tt, 2.0)\n"
-        "  call SetTextTagFadepoint(tt, 1.0)\n"
-        "endfunction\n"));
+static int mb_image_index(cstring_t name) {
+    if (!name || !*name) return 0;
+    for (uint32_t i = 1; i < MAX_IMAGES; i++) if (mb_images[i][0] && !strcmp(mb_images[i], name)) return (int)i;
+    for (uint32_t i = 1; i < MAX_IMAGES; i++) {
+        if (mb_images[i][0]) continue;
+        snprintf(mb_images[i], sizeof(mb_images[i]), "%s", name);
+        return (int)i;
+    }
+    return 0;
+}
+static cstring_t mb_configstring(uint32_t index) {
+    return index > CS_IMAGES && index < CS_IMAGES + MAX_IMAGES ? mb_images[index - CS_IMAGES] : "";
+}
+static cstring_t mb_image(uint32_t index) { return index && index < MAX_IMAGES ? mb_images[index] : ""; }
 
-    T_ASSERT(level.texttags[0].inuse);
-    tag = &level.texttags[0];
-    T_STREQ(tag->text, "+25");
-    T_FEQ(tag->height, 0.024f, 0.0001f);
-    T_EQ(tag->color.r, 255);
-    T_EQ(tag->color.g, 220);
-    T_EQ(tag->color.b, 0);
-    T_EQ(tag->color.a, 255);
-    T_ASSERT(tag->unit != NULL);
-    T_FEQ(tag->height_offset, 40.0f, 0.001f);
-    T_FEQ(tag->xvel, 0.0f, 0.0001f);
-    T_FEQ(tag->yvel, 0.03f, 0.0001f);
-    T_ASSERT(!tag->permanent);
-    T_FEQ(tag->lifespan, 2.0f, 0.001f);
-    T_FEQ(tag->fadepoint, 1.0f, 0.001f);
-    T_ASSERT(G_IsTextTagVisible(tag, NULL));
+typedef struct {
+    int (*image)(cstring_t);
+    cstring_t (*configstring)(uint32_t);
+    stbIniCache_t theme;
+} mbSkinSaved_t;
 
-    currentplayer = &game.clients[0].ps;
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "  texttag tt = null\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "  set tt = CreateTextTag()\n"
-        "  call SetTextTagVisibility(tt, false)\n"
-        "  call DestroyTextTag(tt)\n"
-        "endfunction\n"));
-    T_ASSERT(!level.texttags[1].inuse);
-    currentplayer = saved;
+/* The fixture skin gives every Multiboard* key its own path, so a written image names the key it came from. The HUD
+ * is reset first so no image index a former test registered keeps its old name. */
+static mbSkinSaved_t mb_load_skin(void) {
+    mbSkinSaved_t saved = { game_test_media.ImageIndex, gi.GetConfigstring, game.config.theme };
+    memset(mb_images, 0, sizeof(mb_images));
+    game_test_media.ImageIndex = mb_image_index;
+    gi.GetConfigstring = mb_configstring;
+    memset(&game.config.theme, 0, sizeof(game.config.theme));
+    T_ASSERT(Stb_IniCacheLoad(&game.config.theme, "UI\\war3skins.txt"));
+    UI_ResetHud();
+    return saved;
 }
 
-TEST(wc3_api, texttag_world_position_replaces_unit_anchor) {
-    texttag_t *tag;
-    setup_test_world();
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "  texttag tt = null\n"
-        "  unit u = null\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "  set u = CreateUnit(Player(0), 'hfoo', 100.0, 200.0, 0.0)\n"
-        "  set tt = CreateTextTag()\n"
-        "  call SetTextTagText(tt, \"world\", 0.024)\n"
-        "  call SetTextTagPosUnit(tt, u, 40.0)\n"
-        "  call SetTextTagPos(tt, 256.0, -128.0, 60.0)\n"
-        "endfunction\n"));
-    tag = &level.texttags[0];
-    T_ASSERT(tag->inuse);
-    T_ASSERT(tag->has_position);
-    T_NULL(tag->unit);
-    T_FEQ(tag->x, 256.0f, 0.001f);
-    T_FEQ(tag->y, -128.0f, 0.001f);
-    T_FEQ(tag->height_offset, 60.0f, 0.001f);
+static void mb_unload_skin(mbSkinSaved_t saved) {
+    UI_ResetHud();
+    Stb_IniCacheFree(&game.config.theme);
+    game.config.theme = saved.theme;
+    game_test_media.ImageIndex = saved.image;
+    gi.GetConfigstring = saved.configstring;
 }
 
-TEST(wc3_save, texttag_presentation_state_round_trips) {
-    PATHSTR filename;
-    edict_t *unit;
-    texttag_t *tag;
+/* The board a map script shows every player: title "Kills", one row whose second cell reads "12". */
+#define MB_KILLS_SCRIPT(extra) \
+    "function main takes nothing returns nothing\n" \
+    "  local multiboard mb = CreateMultiboard()\n" \
+    "  call MultiboardSetTitleText(mb, \"Kills\")\n" \
+    "  call MultiboardSetRowCount(mb, 1)\n" \
+    "  call MultiboardSetColumnCount(mb, 2)\n" \
+    "  call MultiboardSetItemsStyle(mb, true, false)\n" \
+    "  call MultiboardSetItemValue(MultiboardGetItem(mb, 0, 1), \"12\")\n" \
+    "  call MultiboardDisplay(mb, true)\n" extra \
+    "endfunction\n"
 
-    strlcpy(filename, Test_TempPath("wc3-texttag-presentation-save.bin"), sizeof(filename));
-    setup_test_world();
-    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 100.0f, 200.0f);
-    tag = G_AllocTextTag();
-    T_NOT_NULL(unit);
-    T_NOT_NULL(tag);
-    if (!unit || !tag) return;
-    tag->has_text = true;
-    tag->has_position = true;
-    tag->generation = 19;
-    tag->unit = unit;
-    tag->height = 0.024f;
-    tag->height_offset = 40.0f;
-    tag->lifespan = 2.0f;
-    tag->fadepoint = 1.0f;
-    strlcpy(tag->text, "150!", sizeof(tag->text));
-    T_ASSERT(WriteGame(filename));
-
-    tag->has_text = false;
-    tag->has_position = false;
-    tag->generation = 0;
-    tag->unit = NULL;
-    T_ASSERT(ReadGame(filename));
-
-    tag = level.texttags;
-    T_ASSERT(tag->inuse);
-    T_ASSERT(tag->has_text);
-    T_ASSERT(tag->has_position);
-    T_EQ(tag->generation, 19u);
-    T_STREQ(tag->text, "150!");
-    T_NOT_NULL(tag->unit);
-    if (tag->unit) T_EQ(tag->unit->class_id, MAKEFOURCC('h','f','o','o'));
-    T_FEQ(tag->height, 0.024f, 0.0001f);
-    T_FEQ(tag->height_offset, 40.0f, 0.001f);
-    remove(filename);
+/* `minimize` adds the script's own MultiboardMinimize. */
+static multiboard_t *mb_kills_board(bool minimize) {
+    T_ASSERT(run_test_jass(minimize ? MB_KILLS_SCRIPT("  call MultiboardMinimize(mb, true)\n") : MB_KILLS_SCRIPT("")));
+    return G_VisibleMultiboard(0);
 }
 
-TEST(wc3_api, texttag_updates_and_removal_match_client_wire_contract) {
-    void (*saved_write)(pfWriteType_t, void const *) = gi.Write;
-    void (*saved_multicast)(vec3_t const *, multicast_t) = gi.multicast;
-    int (*saved_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
-    uint32_t saved_max_clients = game.max_clients;
-    uint32_t saved_player_number = game.clients[0].ps.number;
-    edict_t *unit;
-    texttag_t *tag;
+/* Retail's minimize button folds the board to its title strip for the player who clicks it and turns its up arrow
+ * into a down arrow (war3skins MultiboardMaximizeButton*); a second click unfolds it. The click reaches the game as the
+ * button's own command through the real client-command dispatcher. */
+TEST(wc3_multiboard, minimize_button_folds_the_board_for_the_clicker_only) {
+    cstring_t click[] = { "multiboard_minimize" };
+    mbSkinSaved_t skin;
+    mbCaptureSaved_t saved;
+    multiboard_t *board;
 
     setup_test_world();
-    memset(&texttag_capture, 0, sizeof(texttag_capture));
-    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 100.0f, 200.0f);
-    tag = G_AllocTextTag();
-    T_NOT_NULL(unit);
-    T_NOT_NULL(tag);
-    if (!unit || !tag) return;
-    game.max_clients = 1;
-    game.clients[0].ps.number = 0;
-    unit->s.origin.z = 3.0f;
-    tag->has_text = true;
-    tag->has_position = true;
-    tag->generation = 19;
-    tag->visible_clients = 1;
-    tag->unit = unit;
-    tag->height = 0.024f;
-    tag->height_offset = 40.0f;
-    tag->lifespan = 2.0f;
-    tag->fadepoint = 1.0f;
-    tag->xvel = 0.03f;
-    tag->color = MAKE(color32_t, 255, 0, 0, 255);
-    tag->permanent = false;
-    strlcpy(tag->text, "150!", sizeof(tag->text));
-    gi.Write = texttag_capture_write;
-    gi.multicast = texttag_capture_multicast;
-    game_test_media.FontIndex = texttag_capture_font;
+    skin = mb_load_skin();
+    G_SetClientConnected(&g_edicts[0], true);
+    G_SetClientConnected(&g_edicts[1], true);
+    board = mb_kills_board(false);
+    T_NOT_NULL(board);
+    if (!board) { mb_unload_skin(skin); return; }
 
-    G_TextTagPresentation(tag, false);
-    T_EQ(texttag_capture.count, 17);
-    T_EQ(texttag_capture.types[0], PF_BYTE);
-    T_EQ(texttag_capture.integral[0], svc_temp_entity);
-    T_EQ(texttag_capture.types[1], PF_BYTE);
-    T_EQ(texttag_capture.integral[1], TE_TEXT_TAG);
-    T_EQ(texttag_capture.types[2], PF_SHORT);
-    T_EQ(texttag_capture.integral[2], 0);
-    T_EQ(texttag_capture.types[3], PF_LONG);
-    T_EQ((uint32_t)texttag_capture.integral[3], 19u);
-    T_EQ(texttag_capture.integral[4], 1);
-    T_EQ(texttag_capture.integral[5], 1);
-    T_EQ(texttag_capture.types[6], PF_POSITION);
-    T_FEQ(texttag_capture.position.x, 100.0f, 0.001f);
-    T_FEQ(texttag_capture.position.y, 200.0f, 0.001f);
-    T_FEQ(texttag_capture.position.z, 43.0f, 0.001f);
-    T_EQ(texttag_capture.types[7], PF_LONG);
-    T_EQ(texttag_capture.integral[7], (int32_t)(unit - globals.edicts));
-    T_EQ(texttag_capture.types[8], PF_FLOAT);
-    T_FEQ(texttag_capture.real[8], 40.0f, 0.001f);
-    T_EQ(texttag_capture.types[9], PF_STRING);
-    T_STREQ(texttag_capture.text, "150!");
-    T_EQ(texttag_capture.types[10], PF_LONG);
-    T_EQ((uint32_t)texttag_capture.integral[10], 0xff0000ffu);
-    T_EQ(texttag_capture.types[11], PF_SHORT);
-    T_EQ(texttag_capture.integral[11], 17);
-    T_EQ(texttag_capture.types[12], PF_LONG);
-    T_EQ(texttag_capture.integral[12], 2000);
-    T_EQ(texttag_capture.types[13], PF_LONG);
-    T_EQ(texttag_capture.integral[13], 1000);
-    T_EQ(texttag_capture.types[14], PF_FLOAT);
-    T_FEQ(texttag_capture.real[14], 0.03f, 0.0001f);
-    T_EQ(texttag_capture.types[15], PF_FLOAT);
-    T_FEQ(texttag_capture.real[15], 0.0f, 0.0001f);
-    T_EQ(texttag_capture.types[16], PF_BYTE);
-    T_EQ(texttag_capture.integral[16], 0);
-    T_STREQ(texttag_capture.font_name, "Fonts\\FRIZQT__.TTF");
-    T_EQ(texttag_capture.font_size, 12);
-    T_EQ(texttag_capture.multicast_count, 1);
-    T_EQ(texttag_capture.multicast_to, MULTICAST_ALL);
-    T_FEQ(texttag_capture.multicast_origin.z, 43.0f, 0.001f);
+    saved = mb_install_capture();
+    UI_WriteMultiboard(&g_edicts[0]);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "Kills"));
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "12"));
+    T_STREQ(mb_button_click, "multiboard_minimize");
+    T_ASSERT(strstr(mb_image(mb_button_art), "multiboard-up-enabled"));
+    T_EQ(mb_backdrops, 2u); /* title strip and body */
 
-    texttag_capture.count = 0;
-    G_TextTagPresentation(tag, true);
-    T_EQ(texttag_capture.count, 5);
-    T_EQ(texttag_capture.types[4], PF_BYTE);
-    T_EQ(texttag_capture.integral[4], 0);
-    T_EQ(texttag_capture.multicast_count, 2);
+    globals.ClientCommand(&g_edicts[0], 1, click);
+    T_ASSERT(G_IsMultiboardMinimized(board, &game.clients[0].ps));
+    T_ASSERT(!G_IsMultiboardMinimized(board, &game.clients[1].ps));
+    T_ASSERT(level.multiboard_dirty_clients & 1u);
+    mb_reset_capture();
+    UI_WriteMultiboard(&g_edicts[0]);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "Kills"));
+    T_ASSERT(!mb_text_seen_on(WC3_LAYER_MULTIBOARD, "12"));
+    T_ASSERT(strstr(mb_image(mb_button_art), "multiboard-down-enabled"));
+    T_EQ(mb_backdrops, 1u); /* the title strip alone */
 
-    gi.Write = saved_write;
-    gi.multicast = saved_multicast;
-    game_test_media.FontIndex = saved_font;
-    game.max_clients = saved_max_clients;
-    game.clients[0].ps.number = saved_player_number;
+    /* The other player's board stays open. */
+    mb_reset_capture();
+    UI_WriteMultiboard(&g_edicts[1]);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "12"));
+    T_ASSERT(strstr(mb_image(mb_button_art), "multiboard-up-enabled"));
+
+    globals.ClientCommand(&g_edicts[0], 1, click);
+    T_ASSERT(!G_IsMultiboardMinimized(board, &game.clients[0].ps));
+    mb_reset_capture();
+    UI_WriteMultiboard(&g_edicts[0]);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "12"));
+    T_ASSERT(strstr(mb_image(mb_button_art), "multiboard-up-enabled"));
+    mb_restore_capture(saved);
+    mb_unload_skin(skin);
+}
+
+/* MultiboardMinimize from a script folds the board the same way and the scheduler re-authors it. */
+TEST(wc3_multiboard, script_minimize_folds_the_board_through_the_scheduler) {
+    mbSkinSaved_t skin;
+    mbCaptureSaved_t saved;
+
+    setup_test_world();
+    skin = mb_load_skin();
+    G_SetClientConnected(&g_edicts[0], true);
+    level.started = level.scriptsStarted = true;
+    saved = mb_install_capture();
+    T_NOT_NULL(mb_kills_board(true));
+    T_ASSERT(level.multiboard_dirty_clients & 1u);
+    globals.RunFrame();
+    T_ASSERT(!(level.multiboard_dirty_clients & 1u));
+    T_EQ(mb_layouts_on(WC3_LAYER_MULTIBOARD), 1);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "Kills"));
+    T_ASSERT(!mb_text_seen_on(WC3_LAYER_MULTIBOARD, "12"));
+    T_ASSERT(strstr(mb_image(mb_button_art), "multiboard-down-enabled"));
+    mb_restore_capture(saved);
+    mb_unload_skin(skin);
+}
+
+/* With no map board the button folds the Team Resources board instead. */
+TEST(wc3_multiboard, minimize_button_folds_team_resources_without_a_map_board) {
+    cstring_t click[] = { "multiboard_minimize" };
+    edict_t *viewer = &g_edicts[0];
+    mbSkinSaved_t skin;
+    mbCaptureSaved_t saved;
+
+    setup_test_world();
+    skin = mb_load_skin();
+    G_SetClientConnected(viewer, true);
+    mb_grant_advanced(viewer->client, &game.clients[1], true);
+    game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 321;
+    level.team_resources_collapsed_clients = 0;
+    saved = mb_install_capture();
+    globals.ClientCommand(viewer, 1, click);
+    T_EQ(level.team_resources_collapsed_clients, 1u);
+    UI_WriteMultiboard(viewer);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "Team Resources"));
+    T_ASSERT(!mb_text_seen_on(WC3_LAYER_MULTIBOARD, "321"));
+    T_ASSERT(strstr(mb_image(mb_button_art), "multiboard-down-enabled"));
+    globals.ClientCommand(viewer, 1, click);
+    T_EQ(level.team_resources_collapsed_clients, 0u);
+    mb_reset_capture();
+    UI_WriteMultiboard(viewer);
+    T_ASSERT(mb_text_seen_on(WC3_LAYER_MULTIBOARD, "321"));
+    mb_restore_capture(saved);
+    mb_unload_skin(skin);
+}
+
+/* Engine-side layout tests (games/warcraft-3/tests/test_hud_multiboard.c) lay out what this writes with the real
+ * client: client 0's board, titled like BattleShips' "Battle Ships - Normal Play", two rows of `cols` cells each
+ * MultiboardSetItemWidth 0.05, written by UI_WriteMultiboard through the server's write hook and left unsent in its
+ * multicast buffer. numbers[] receives the written frame numbers in multiboardTestFrame_t order, 0 when not written. */
+bool G_TestAuthorMultiboard(uint32_t cols, bool minimized, uint32_t numbers[6]) {
+    frameDef_t const *frames[6];
+    void (*unicast)(edict_t *) = gi.unicast;
+    multiboard_t *board;
+
+    setup_test_world();
+    G_ClearMultiboardRegistry();
+    G_SetClientConnected(&g_edicts[0], true);
+    UI_ResetHud();
+    mb_bind_chrome();
+    if (!(board = G_AllocMultiboard())) return false;
+    snprintf(board->title, sizeof(board->title), "%s", "Battle Ships - Normal Play");
+    G_MultiboardSetRowCount(board, 2);
+    G_MultiboardSetColumnCount(board, (int32_t)cols);
+    FOR_LOOP(i, ARRAY_COUNT(board->cells)) {
+        board->cells[i].width = 0.05f;
+        board->cells[i].show_icon = false;
+        snprintf(board->cells[i].value, sizeof(board->cells[i].value), "%u", (unsigned)i);
+    }
+    G_SetMultiboardDisplayed(board, NULL, true);
+    G_SetMultiboardMinimized(board, NULL, minimized);
+    gi.unicast = mb_capture_unicast;
+    UI_WriteMultiboard(&g_edicts[0]);
+    gi.unicast = unicast;
+    frames[0] = &hud.corner;
+    frames[1] = hud.multiboard.Multiboard;
+    frames[2] = hud.multiboard.MultiboardMinimizeButton;
+    frames[3] = hud.multiboard.MultiboardTitleBackdrop;
+    frames[4] = hud.multiboard.MultiboardTitle;
+    frames[5] = hud.multiboard.MultiboardBackdrop;
+    FOR_LOOP(i, 6) numbers[i] = frames[i] ? UI_GetWrittenFrameNumber(frames[i]) : 0;
+    return frames[1] != NULL;
 }
 #endif

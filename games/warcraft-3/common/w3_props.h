@@ -3,7 +3,7 @@
 
 #include "games/warcraft-3/common/w3_mapfiles.h"
 
-/* war3map.w3i's map properties as World Editor 1.29.2 writes them (docs/editor.md#map-properties): the playable area
+/* war3map.w3i's map properties as World Editor 1.29.2 writes them (docs/editor/map-properties.md): the playable area
  * and camera bounds that follow the camera margins, and the texts the map keeps in war3map.wts behind TRIGSTR_
  * references. Shared by the editor's Map Properties dialog (games/warcraft-3/editor/ed_props.c) and maptool -props. */
 

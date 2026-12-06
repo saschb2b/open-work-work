@@ -1,5 +1,5 @@
 /*
- * ed_path.c - war3map.wpm and war3map.shd follow the edits (docs/editor.md#pathing, #shadows). An edit rebuilds the
+ * ed_path.c - war3map.wpm and war3map.shd follow the edits (docs/editor/pathing.md, #shadows). An edit rebuilds the
  * pathing cells it touches from the terrain, the placed doodads and the game's tables (w3_pathing.c), and bakes the
  * shadow cells it can change from the terrain, the cliff models and the shadow doodads (w3_shadow.c); every other cell
  * stays as the map holds it. A height stroke rebuilds the pathing around the vertices it changed and the shadows from
