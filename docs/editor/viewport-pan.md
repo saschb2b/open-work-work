@@ -2,8 +2,8 @@
 
 Part of the [map editor](../editor.md): the [shell](shell.md)'s viewport.
 
-A drag on the map with the right or middle button, or with the left on bare ground while no brush or object is
-chosen, moves the view. The point of the ground the button went down on stays under the pointer until the button is
+A drag on the map with the right or middle button moves the view (the left button on bare ground draws the
+[selection](selection.md) rectangle). The point of the ground the button went down on stays under the pointer until the button is
 let go, as a hand moves a sheet of paper.
 
 ![The view after a right drag from the shop to the yellow mark: before the change the shop went past the pointer, now it is under it](../images/editor-pan.jpg)
@@ -35,8 +35,9 @@ let go, as a hand moves a sheet of paper.
 
 - **Checks.** `editor.a_drag_keeps_the_grabbed_ground_under_the_pointer` (`test_editor_pan.c`, `make test-commands`),
   on the pathing map of each edition: a right drag at the opening view, a middle drag over two pointer moves in one
-  frame in a view turned 30 degrees, tilted and 3000 units away, and a left drag on bare ground; after each the
-  ground under the pointer is the ground that was grabbed, within half a unit. The Frozen Throne's run has its
+  frame in a view turned 30 degrees, tilted and 3000 units away; after each the
+  ground under the pointer is the ground that was grabbed, within half a unit. A left drag on bare ground leaves the
+  camera where it is. The Frozen Throne's run has its
   stand-in ground 240 units up. On Twisted Meadows (1280 by 720, `ed_camera 0 0 2400`, `ed_press right` on the shop,
   `ed_move` 300 pixels left and 240 up) `ed_state`'s `ground=` reads `-52.2,-495.9` before and after the drag; the
   old pan left `735.7,-1042.9` under the pointer.
