@@ -110,10 +110,10 @@ TEST(wc3_custom_maps, map_weapon_edits_give_and_take_attacks) {
 }
 
 /* Line Tower War 25.1 sells a tower by training its Sell unit (h01C) in it. On EVENT_PLAYER_UNIT_TRAIN_FINISH the map
- * removes GetTriggerUnit(), the tower, and GetTrainedUnit(), and refunds the tower's point value. The event named the
- * trained unit as its triggering unit, so the map removed the Sell unit twice, paid its point value and left the tower
- * standing; the trainer's own EVENT_UNIT_TRAIN_FINISH never fired. A second tower, which the map's trigger here leaves
- * alone, carries the unit event, so the check does not depend on which of the two events runs first. */
+ * removes GetTriggerUnit(), the tower, and GetTrainedUnit(), then pays the removed tower's point value. The event
+ * named the trained unit as its triggering unit, so the map removed the Sell unit twice, paid its point value and
+ * left the tower standing; the trainer's own EVENT_UNIT_TRAIN_FINISH never fired. A second tower, which the map's
+ * trigger here leaves alone, carries the unit event, so the check does not depend on which event runs first. */
 TEST(wc3_custom_maps, train_finish_names_the_trainer) {
     int32_t const zero = 0, one = 1, tower_points = 30, sell_points = 100;
     float const tower_life = 250.0f;
@@ -147,6 +147,7 @@ TEST(wc3_custom_maps, train_finish_names_the_trainer) {
         "    integer trainer = 0\n"
         "    integer trained = 0\n"
         "    integer refund = 0\n"
+        "    integer gold = 0\n"
         "    integer own = 0\n"
         "    unit keep = null\n"
         "endglobals\n"
@@ -154,9 +155,10 @@ TEST(wc3_custom_maps, train_finish_names_the_trainer) {
         "    if GetTrainedUnitType() == 'h01C' and GetTriggerUnit() != keep then\n"
         "        set trainer = GetUnitTypeId(GetTriggerUnit())\n"
         "        set trained = GetUnitTypeId(GetTrainedUnit())\n"
-        "        set refund = GetUnitPointValue(GetTriggerUnit())\n"
         "        call RemoveUnit(GetTriggerUnit())\n"
         "        call RemoveUnit(GetTrainedUnit())\n"
+        "        set refund = GetUnitPointValue(GetTriggerUnit())\n"
+        "        call SetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD, gold + refund)\n"
         "    endif\n"
         "endfunction\n"
         "function OwnFinish takes nothing returns nothing\n"
@@ -167,7 +169,8 @@ TEST(wc3_custom_maps, train_finish_names_the_trainer) {
         "function Check takes nothing returns nothing\n"
         "    call BJassAssert(trainer == 'h003', \"GetTriggerUnit is the tower that trained\")\n"
         "    call BJassAssert(trained == 'h01C', \"GetTrainedUnit is the Sell unit\")\n"
-        "    call BJassAssert(refund == 30, \"the refund is the tower's point value\")\n"
+        "    call BJassAssert(refund == 30, \"the refund is the removed tower's point value\")\n"
+        "    call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD) == gold + 30, \"paid 30\")\n"
         "    call BJassAssert(own == 1, \"the tower's own train-finish event fired once\")\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
@@ -177,6 +180,7 @@ TEST(wc3_custom_maps, train_finish_names_the_trainer) {
         "    call TriggerAddAction(t, function Sell)\n"
         "    set t = CreateTrigger()\n"
         "    set keep = CreateUnit(Player(0), 'h003', -256.0, 192.0, 270.0)\n"
+        "    set gold = GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_GOLD)\n"
         "    call TriggerRegisterUnitEvent(t, keep, EVENT_UNIT_TRAIN_FINISH)\n"
         "    call TriggerAddAction(t, function OwnFinish)\n"
         "    call BJassAssert(IssueImmediateOrderById(tower, 'h01C'), \"the tower trains its Sell unit\")\n"
