@@ -3,6 +3,7 @@ Cursor=TestUI\Models\anim_pulse.mdx
 QuestChangedParticles=UI\Feedback\QuestButton\UI-QuestButtonOn.mdl
 CommandButtonAutocast=UI\Feedback\Autocast\UI-ModalButtonOn.mdl
 CommandButtonDisabledArtPath=ReplaceableTextures\CommandButtonsDisabled\
+CommandButtonNumberOverlay=TestUI\Textures\panel_border_32x32.blp
 LoadingProgressBar=UI\Glues\Loading\LoadBar\LoadBar.mdl
 LoadingMeleeBackground=UI\Glues\Loading\Multiplayer\Load-Multiplayer-Random.mdl
 TargetPointConfirm=UI\Feedback\Confirmation\Confirmation.mdl

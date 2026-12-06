@@ -4535,11 +4535,11 @@ TEST(wc3_api, command_error_uses_dedicated_replacing_hud_layer) {
     T_EQ(command_error_frames[0].points.x[FPP_MIN].offset,
          (int16_t)((WC3_HUD_PORTRAIT_X + 0.001f) * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[0].points.y[FPP_MIN].offset,
-         (int16_t)(-(WC3_HUD_IDLE_WORKER_Y + 0.001f) * UI_FRAMEPOINT_SCALE));
+         (int16_t)(-(WC3_HUD_COMMAND_ERROR_Y + 0.001f) * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[1].points.x[FPP_MIN].offset,
          (int16_t)(WC3_HUD_PORTRAIT_X * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[1].points.y[FPP_MIN].offset,
-         (int16_t)(-WC3_HUD_IDLE_WORKER_Y * UI_FRAMEPOINT_SCALE));
+         (int16_t)(-WC3_HUD_COMMAND_ERROR_Y * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_label_count, 2);
     T_EQ(command_error_recipient, ent);
 

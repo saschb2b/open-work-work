@@ -1306,7 +1306,10 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map) {
                                 .texture = &fog_texture,
                                 .screen = content,
                                 .uv = MAKE(rect_t, 0, 0, 1, 1),
-                                .color = MAKE(color32_t, 0, 0, 0, 230),
+                                /* Explored but unseen ground keeps 36% of its brightness in a 1.29.2
+                                 * capture (snow 155,191,217 seen, 54,70,80 fogged); 230 kept 55% there
+                                 * and let 10% of unexplored ground show, which retail paints black. */
+                                .color = MAKE(color32_t, 0, 0, 0, 163),
                                 .shader = SHADER_MINIMAP_FOG,
                                 .alphamode = BLEND_MODE_BLEND));
         }
@@ -1315,10 +1318,9 @@ void R_DrawMinimap(rect_t const *screen, cstring_t map) {
     /* Contacts draw over the fog texture after the game/server has already
      * decided which entities this recipient is allowed to know about. */
     R_DrawMinimapEntityMarkers();
+    /* No outline around the content: 1.29.2 draws none, and the grey line this drew framed it inside the console's
+     * own border. */
     R_DrawMinimapCameraRect(&content);
-    /* Draw last so the border remains visible over the map and camera overlay.
-     * It outlines the actual aspect-preserving map area, not letterbox margins. */
-    R_DrawMinimapBorder(&content, MAKE(color32_t, 192, 192, 192, 255));
 }
 
 void R_RegisterMap(cstring_t mapFileName) {

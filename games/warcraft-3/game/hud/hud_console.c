@@ -388,7 +388,15 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
             hud.upper.UpperButtonBarAlliesButton,
             hud.upper.UpperButtonBarChatButton,
         };
-        FOR_LOOP(i, 4) UI_SetOnClick(buttons[i], "%s", hud.upper_cmds[i]);
+        bool const single = G_IsSinglePlayer();
+        /* 1.29.2 greys Quests while the log is empty and Allies when no other human plays (an empty OnClick
+         * writes the FDF's DisabledText), and alone F12 opens the message log, so it reads KEY_LOG, not KEY_CHAT. */
+        bool const live[4] = { UI_QuestsAvailable(), true, !single, true };
+        FOR_LOOP(i, 4) UI_SetOnClick(buttons[i], "%s", live[i] ? hud.upper_cmds[i] : "");
+        FOR_LOOP(i, 2) {
+            buttonText_t *text = i ? &buttons[3]->Button.HighlightText : &buttons[3]->Button.NormalText;
+            strlcpy(text->text, single ? "KEY_LOG" : "KEY_CHAT", sizeof(text->text));
+        }
     }
 
     gold_rate = (int32_t)client->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE];

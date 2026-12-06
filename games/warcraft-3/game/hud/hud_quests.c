@@ -55,6 +55,9 @@ static uint32_t QuestCountListRows(bool required) {
     return rows;
 }
 
+/* The upper bar's Quests button is live only while the log has a quest to list (1.29.2 greys it in melee). */
+bool UI_QuestsAvailable(void) { return QuestCountListRows(true) + QuestCountListRows(false) > 0; }
+
 static void QuestUpdateListLayout(frameDef_t *container, bool required, uint32_t rows) {
     frameDef_t *scrollbar;
     float width;

@@ -144,7 +144,7 @@ contacts.
 ## Rendering and colours
 
 `R_DrawMinimap()` draws live contacts after the fog texture and before the
-camera outline/border. The existing world-to-minimap transform is reused, so
+camera outline. The existing world-to-minimap transform is reused, so
 contacts share rectangular-map letterboxing with pings, camera projection, and
 minimap input.
 
@@ -217,9 +217,13 @@ of using the local player's team colour.
 The gameplay minimap order is:
 
 1. authored `war3mapMap` image;
-2. live fog overlay;
+2. live fog overlay: unexplored ground opaque black, explored-but-fogged ground under a black cover of alpha 163
+   (it keeps about 36% of its brightness, measured on a 1.29.2 capture: seen snow 155,191,217, fogged snow
+   54,70,80), visible ground uncovered;
 3. automatic entity contacts;
-4. camera outline and minimap border;
+4. camera outline (the bounds of the projected view, see
+   [the camera outline](alerts-and-minimap-pings.md#camera-outline-and-portrait-view-ownership)); retail draws no
+   border;
 5. client transient pings/alerts (`CL_DrawMinimapPings`).
 
 Pings are one-shot attention events and do not use the automatic-contact
