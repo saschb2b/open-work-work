@@ -19,9 +19,12 @@ extern char **environ;
 
 #include "client.h"
 #include "client/cl_editor.h"
+#include "sound/s_local.h"
 
 #define EDITOR_FRAME_MS 16 // milliseconds; the editor's frame pacing, about 60 frames a second as the launcher
 #define EDITOR_MAX_ARGS 32 // arguments test-play may pass; the editor uses five
+#define EDITOR_FIND_ROOM 1024u // paths; what FS_FindFiles' list starts with and doubles from: 1.29.2 has about
+                               // 13,000 sound files
 
 /* -editor [map]: the map is the next argument unless that is another option (- or +). */
 bool CL_EditorArgs(int argc, cstring_t const *argv, cstring_t *map) {
@@ -108,6 +111,43 @@ static bool CL_EditorStartGame(cstring_t const *args, uint32_t count) {
     return true;
 }
 
+static int CL_EditorComparePaths(void const *a, void const *b) { return strcasecmp(a, b); }
+
+/* editorImport_t.FS_FindFiles. The file system matches a path's beginning ("Maps\*"); a mask that begins with the
+ * star ("*.wav") is matched here, by the path's end. An archive lists a file under each locale it holds it for and
+ * several archives hold the same path, so the paths are sorted and one found again is left out. */
+uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, void *user), void *user) {
+    sfileFindData_t found;
+    PATHSTR *seen = NULL;
+    uint32_t count = 0, room = 0, given = 0;
+    cstring_t const tail = mask[0] == '*' && mask[1] ? mask + 1 : NULL;
+    size_t const end = tail ? strlen(tail) : 0;
+    handle_t const find = FS_FindFirstFile(tail ? "*" : mask, &found);
+    for (bool more = find != NULL; more; more = FS_FindNextFile(find, &found)) {
+        size_t const len = strlen(found.cFileName);
+        if (len < end || strcasecmp(found.cFileName + len - end, tail ? tail : "")) continue;
+        if (len >= sizeof(*seen)) {
+            fprintf(stderr, "editor: %s is longer than a path the file system reads; left out\n", found.cFileName);
+            continue;
+        }
+        PATHSTR *grown = count == room ? realloc(seen, (room = MAX(room * 2, EDITOR_FIND_ROOM)) * sizeof(*seen)) : seen;
+        if (!grown) {
+            fprintf(stderr, "editor: out of memory listing %s after %u files\n", mask, count);
+            break;
+        }
+        seen = grown;
+        memcpy(seen[count++], found.cFileName, len + 1);
+    }
+    if (find) FS_FindClose(find);
+    if (count) qsort(seen, count, sizeof(*seen), CL_EditorComparePaths);
+    FOR_LOOP(i, count) {
+        if (i && !strcasecmp(seen[i - 1], seen[i])) continue;
+        callback(seen[i], user), given++;
+    }
+    free(seen);
+    return given;
+}
+
 static void CL_EditorListMaps(void (*callback)(cstring_t path, void *user), void *user) { FS_ListMaps(callback, user); }
 
 /* Run the editor in this window until it closes; get is the module's entry point. Returns the exit status. */
@@ -128,10 +168,14 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .Argc = Cmd_Argc,
         .Argv = Cmd_Argv,
         .InsertText = Cbuf_InsertText,
+        .FS_FindFiles = CL_EditorFindFiles,
+        .PlaySound = S_PlaySoundFile,
+        .StopSounds = S_StopAllSounds,
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();
     CL_InitRenderer(); /* already up when the launcher showed */
+    re.MaximizeWindow(); /* the launcher's window had the game's video mode: 1280x720 left the editor a small window */
     SDL_StartTextInput(); /* the editor's fields read typed text (SDL_TEXTINPUT), which SDL sends only while on */
     editorExport_t const ed = get(&import);
     if (ed.version != EDITOR_API_VERSION) {
@@ -139,6 +183,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         return 1;
     }
     if (!ed.Init(map)) return 1;
+    if (!S_Init()) fprintf(stderr, "editor: no sound device; sounds will not play\n"); /* S_Shutdown takes that too */
     Cbuf_AddLateCommands(); /* +screenshot, +com_frame_limit and the like, as a game start runs them */
     Cbuf_Execute();
     uint32_t last = SDL_GetTicks(), frames = 0;
@@ -171,5 +216,6 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
     }
     Cbuf_Execute(); /* what the last frame queued, such as the folder a save on Exit went to (the user's config) */
     ed.Shutdown();
+    S_Shutdown();
     return 0;
 }

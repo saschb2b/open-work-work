@@ -8,6 +8,7 @@
 #define ed_view_h
 
 #include <SDL2/SDL.h>
+#include "common/shared.h"
 #include "ed_nuklear.h"
 
 void Ed_ResetCamera(void);
@@ -15,5 +16,7 @@ void Ed_ViewFrame(uint32_t msec);
 void Ed_ViewEvent(SDL_Event const *event);
 void Ed_EndDrag(void);
 bool Ed_Project(float x, float y, float z, struct nk_vec2 *out);
+/* The ground under an editor pixel of the last frame's view; the renderer traces window pixels (ed.scale apart). */
+bool Ed_Trace(float x, float y, vec3_t *hit);
 
 #endif
