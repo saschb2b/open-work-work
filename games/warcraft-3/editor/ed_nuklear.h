@@ -22,5 +22,8 @@ struct nk_context *EdGL_Init(struct nk_font_atlas **atlas);
 void EdGL_FontDone(void);
 void EdGL_Render(void);
 void EdGL_Shutdown(void);
+/* The desktop's UI scale: window pixels per editor pixel, 1 where the system scales the window itself. */
+float EdGL_Scale(void);
+#define ED_MAX_SCALE 4.0f // window pixels per editor pixel; the most ed_scale takes: past 400% the bars leave no map
 
 #endif

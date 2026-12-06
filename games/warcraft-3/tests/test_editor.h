@@ -9,7 +9,8 @@
  * models, test_editor_props.c the Map Properties dialog, test_editor_scen.c the Scenario dialog and the map script,
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
- * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab.
+ * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab,
+ * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -76,6 +77,8 @@ typedef struct {
     struct nk_vec2 tris[TE_MAX_TRIS]; /* filled triangles' centres: symbol buttons' arrows */
     uint32_t num_tris;
     uint32_t frames, stage, renders;
+    uint32_t maximized;       /* re.MaximizeWindow calls */
+    float desktop;            /* EdGL_Scale's answer, the desktop's UI scale; 0 is 1 */
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
     uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
     terrainMask_t mask;       /* the last render's terrain mask, its cells the editor's */
@@ -107,6 +110,7 @@ typedef struct {
 extern teState_t te;
 extern struct nk_context te_nk;
 extern editorImport_t const te_import; /* the engine's import as CL_EditorRun fills it, StartGame recorded */
+void S_PlaySoundFile(cstring_t path);  /* sound/s_local.h's; test_editor_sound.c's stand-in mixer keeps the path */
 
 teText_t const *TE_Find(cstring_t text);
 /* A fixture text of an edition: text with each # the edition's letter (R, X), written to out. */
@@ -122,6 +126,7 @@ bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
 void TE_Type(cstring_t text);
 bool TE_TypeLines(cstring_t *text); /* test_editor_script.c */
+bool TE_ClickModule(cstring_t label); /* test_editor_import.c: a click on a text of a module window, not the menu bar's */
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
 renderEntity_t const *TE_Entity(edLayer_t layer, uint32_t index);
@@ -144,6 +149,8 @@ uint8_t TE_Cell(uint32_t x, uint32_t y);
 uint32_t TE_Rebuilt(uint32_t const r[4]);
 edCmd_t const *TE_Stroke(float x, float y);
 void TE_Begin(teStep_t step);
+/* re.MaximizeWindow's stand-in (test_editor_window.c): counts the maximisations. */
+void TE_MaximizeWindow(void);
 void TE_Run(cstring_t map);
 
 #endif
