@@ -5,7 +5,7 @@
 
 /* A doodad or destructable World Editor 1.29.2 places, as war3map.doo keeps it: what Doodads\Doodads.slk and
  * Units\DestructableData.slk say about a new one, and the defaults a click gives it (w3_placing.c,
- * docs/editor.md#m3-placement-begun). The editor places with these; maptool -doodads compares a map's placements with
+ * docs/editor/placement.md). The editor places with these; maptool -doodads compares a map's placements with
  * them. */
 
 #define W3_PLACE_GRID 64.0f     // world units; an object with a pathing texture puts the texture's corner on this grid

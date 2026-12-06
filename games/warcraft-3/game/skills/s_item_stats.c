@@ -68,12 +68,25 @@ BZ_ITEM_BONUS_PROC(AbilityLifeRegenBonus, apply_life_regen)
 /* Held bonuses that a resolver combines rather than a ledger adds: DataA of the actual alias becomes a passive
  * modifier on the holder, in the family of the implementation code so a map's custom Boots compete with stock
  * ones. AIas (Gloves of Haste) attack-speed fractions add up; AIms (Boots of Speed) flat movement and AIva (Mask of
- * Death) life steal take only the strongest held copy. The entry leaves with the item or the removed ability. */
-#define BZ_ITEM_PASSIVE_PROC(NAME, TYPE, POLICY)     BZ_ABILITY_PROC(C##NAME) {         if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);         if (!ent || !call || !call->item) return false;         unitPassiveModifier_t const entry = MAKE(unitPassiveModifier_t, .code = call->item->code, .mod = { .type = TYPE,             .family = G_AbilityCode(call->item->code), .policy = POLICY, .value = S_SpellData(call->item->code, 1, 1),             .owner = WC3_STATUS_MOD_OWNER_AUTHORED });         return msg == A_ITEM_ADD || msg == A_ENABLE ? unit_addpassivemodifier(ent, &entry)                                                     : unit_removepassivemodifier(ent, &entry);     }
+ * Death) life steal take only the strongest held copy. AIrm (Sobi Mask) adds its fraction of the holder's normal
+ * mana regeneration, and copies add up like Gloves. The entry leaves with the item or the removed ability. */
+#define BZ_ITEM_PASSIVE_PROC(NAME, TYPE, POLICY) \
+    BZ_ABILITY_PROC(C##NAME) { \
+        if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call); \
+        if (!ent || !call || !call->item) return false; \
+        unitPassiveModifier_t const entry = MAKE(unitPassiveModifier_t, .code = call->item->code, .mod = { \
+            .type = TYPE, .family = G_AbilityCode(call->item->code), .policy = POLICY, \
+            .value = S_SpellData(call->item->code, 1, 1), .owner = WC3_STATUS_MOD_OWNER_AUTHORED }); \
+        return msg == A_ITEM_ADD || msg == A_ENABLE ? unit_addpassivemodifier(ent, &entry) \
+                                                    : unit_removepassivemodifier(ent, &entry); \
+    }
 
 BZ_ITEM_PASSIVE_PROC(AbilityAttackSpeedBonus, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, WC3_STATUS_MOD_ADD)
 BZ_ITEM_PASSIVE_PROC(AbilityMoveSpeedBonus, WC3_STATUS_MOD_MOVE_SPEED_FLAT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
 BZ_ITEM_PASSIVE_PROC(AbilityVampireBonus, WC3_STATUS_MOD_LIFE_STEAL_PERCENT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
+/* AIsi DataA is a sight distance; held copies add up like the other APbo bonus, Gloves of Haste. */
+BZ_ITEM_PASSIVE_PROC(AbilitySightBonus, WC3_STATUS_MOD_SIGHT_RANGE_FLAT, WC3_STATUS_MOD_ADD)
+BZ_ITEM_PASSIVE_PROC(AbilityItemRegenMana, WC3_STATUS_MOD_MANA_REGEN_PERCENT, WC3_STATUS_MOD_ADD)
 
 /* AIva's targs (air,ground,enemy) leave buildings out: only a held alias whose targs allow this target steals. */
 float S_ItemLifeSteal(edict_t const *attacker, edict_t *target) {

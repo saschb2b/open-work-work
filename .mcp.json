@@ -1,10 +1,11 @@
 {
     "mcpServers": {
         "open-work-work": {
-            "command": "python3",
+            "command": "git",
             "args": [
-                "-I",
-                "tools/oww_mcp.py"
+                "-c",
+                "alias.oww-mcp=!p=python3; \"$p\" -c \"\" 2>/dev/null || p=python; exec \"$p\" -I tools/oww_mcp.py",
+                "oww-mcp"
             ]
         }
     }

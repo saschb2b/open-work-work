@@ -5,7 +5,7 @@
 #include "games/warcraft-3/common/w3_pathing.h"
 
 /* war3mapMap.blp and war3map.mmp as World Editor 1.29.2 builds them from the terrain, the placements and the game's
- * tables (w3_minimap.c, docs/editor.md#minimap). The editor rebuilds both when it saves a changed map; maptool -minimap
+ * tables (w3_minimap.c, docs/editor/minimap.md). The editor rebuilds both when it saves a changed map; maptool -minimap
  * rebuilds a whole map to compare with the files it holds. */
 
 #define W3_MINIMAP_SIZE 256   // pixels across war3mapMap.blp: every map of the 1.29.2 install has a 256 by 256 one

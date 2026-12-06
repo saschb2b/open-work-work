@@ -625,6 +625,8 @@ void reincarnation_think(edict_t *thinker) {
     if (thinker->goalentity && thinker->goalentity->inuse) G_FreeEdict(thinker->goalentity);
     thinker->goalentity = NULL;
     if (M_IsDead(owner)) {
+        abilityitem_t const item = S_AbilityItem(thinker->class_id);
+        float const mana = owner->mana.value;
         bool revived;
         if (G_UnitIsHero(owner)) {
             revived = G_ReviveHero(owner, thinker->s.origin2.x, thinker->s.origin2.y);
@@ -639,23 +641,57 @@ void reincarnation_think(edict_t *thinker) {
             gi.LinkEntity(owner);
             revived = !M_IsDead(owner);
         }
+        /* An Ankh (AIrc) restores its own DataB life and DataC mana, -1 keeping the mana the unit died with. */
+        if (revived && item.ability && item.ability->proc == CAbilityItemReincarnation) {
+            float const life = S_SpellData(item.code, 1, 2), restored = S_SpellData(item.code, 1, 3);
+            G_SetHealth(owner, MAX(1.0f, MIN(owner->health.max_value, life)));
+            owner->mana.value = MAX(0.0f, MIN(owner->mana.max_value, restored < 0.0f ? mana : restored));
+        }
         if (revived) S_SpawnReincarnationReturnEffect(owner, thinker->class_id, WC3_EFFECT_EFFECT);
     }
     G_FreeEdict(thinker);
 }
 
+/* A carried Item Reincarnation (AIrc, the Ankh) whose item cooldown is ready, first in slot order. */
+static edict_t *reincarnation_item(edict_t const *unit, uint32_t *code) {
+    FOR_LOOP(slot, MAX_INVENTORY) {
+        edict_t *item = G_InventoryItem(unit, slot);
+        cstring_t list = G_ItemAbilityList(item);
+        if (!list) continue;
+        PARSE_LIST(list, ability, parse_segment) {
+            abilityitem_t const entry = S_AbilityItem(FS_SLKKey(ability));
+            if (!entry.ability || entry.ability->proc != CAbilityItemReincarnation ||
+                !S_SpellCooldownReady((edict_t *)unit, G_ItemCooldownCode(item, entry.code))) continue;
+            *code = entry.code;
+            return item;
+        }
+    }
+    return NULL;
+}
+
+/* The unit's own Reincarnation goes first; a carried Ankh only when that is absent or cooling down. The Ankh's charge
+ * is used at death, so a perishable one leaves the inventory before the unit comes back. */
 void S_ReincarnationOnDeath(edict_t *unit) {
     static uint32_t const codes[] = { MAKEFOURCC('A','O','r','e'), MAKEFOURCC('A','C','r','n'), MAKEFOURCC('A','N','r','n') };
     uint32_t code = 0, level = 0;
-    edict_t *thinker;
+    edict_t *thinker, *item = NULL;
     FOR_LOOP(i, sizeof(codes) / sizeof(*codes)) if ((level = G_UnitAbilityLevel(unit, codes[i]))) { code = codes[i]; break; }
-    if (!level || !S_SpellCooldownReady(unit, code)) return;
+    if (!level || !S_SpellCooldownReady(unit, code)) {
+        if (!(item = reincarnation_item(unit, &code))) return;
+        level = 1;
+    }
     thinker = G_Spawn(); thinker->owner = unit; thinker->class_id = code; thinker->s.origin2 = unit->s.origin2;
     thinker->goalentity = reincarnation_spawn_tombstone(&unit->s.origin2);
     G_AddChannel(thinker);
     G_GetChannel(thinker)->owner_spawn_time = unit->spawn_time;
     thinker->spawn_time = G_Time() + (uint32_t)(S_SpellData(code, level, 1) * 1000.0f);
-    thinker->think = reincarnation_think; S_SpellStartCooldown(unit, code, level);
+    thinker->think = reincarnation_think;
+    if (!item) {
+        S_SpellStartCooldown(unit, code, level);
+        return;
+    }
+    G_StartItemCooldown(unit, item, code, level);
+    G_ConsumeItemCharge(item);
 }
 
 /* Mass Teleport keeps its channel-owned area effects on the thinker so cancel,

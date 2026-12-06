@@ -1,6 +1,6 @@
 /*
  * test_editor_objprops.c - the properties dialogs of placed objects (games/warcraft-3/editor/ed_objprops.c,
- * ed_objprops_data.c, docs/editor.md#object-properties) with test_editor.h's hand, on the pathing maps
+ * ed_objprops_data.c, docs/editor/object-properties.md) with test_editor.h's hand, on the pathing maps
  * Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft): war3mapUnits.doo's Hpal, hfoo (player
  * 0, facing 1.57; in subversion 11 item table 1 and two item sets), nfod, nmrl, ngol (player 15, 12500 gold) and sloc;
  * war3map.doo's XTst, XBrg, XBar (a destructable at -320, -320), Zzzz and XNon, each facing 270 degrees with life 100.

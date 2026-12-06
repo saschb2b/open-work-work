@@ -273,7 +273,7 @@ LocaleMenu_Size=132,21
 LevelMenu_Size=116,21
 ClassMenu_Size=130,21
 
-// The Region and Camera properties dialogs and the colour dialog (docs/editor.md#regions-and-cameras): retail's
+// The Region and Camera properties dialogs and the colour dialog (docs/editor/regions-and-cameras.md): retail's
 // keys, none of its numbers (retail: Dlg_Size=214,275, 244,325 and 214,125; CamValRowHeight=22; Height=18).
 [RegionPropsDialog]
 Dlg_Size=233,293
@@ -342,7 +342,7 @@ BlueEdit_Pos=97,77
 [StandardEditBox]
 Height=22
 
-// The properties dialogs of placed objects (docs/editor.md#object-properties): retail's keys, each number 4 more.
+// The properties dialogs of placed objects (docs/editor/object-properties.md): retail's keys, each number 4 more.
 [UnitPropertiesDialog]
 Dlg_Size=348,294
 Tabs_Pos=9,54

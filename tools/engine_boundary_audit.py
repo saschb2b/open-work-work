@@ -13,6 +13,9 @@ game-specific part is a fiction noun the shared layer also uses generically
 (e.g. Blight texture handles: the shared terrain-mask sync legitimately names
 blight bits, so no blanket blight term exists here).
 
+The base defaults to the integration branch as the remote has it (origin/dev): a git worktree has no local
+`main` or `dev` of its own, and pull requests target dev.
+
 Examples:
   python3 tools/engine_boundary_audit.py
   python3 tools/engine_boundary_audit.py --base origin/main
@@ -21,12 +24,17 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
+from winenv import add_tool_dirs  # noqa: E402  (Windows: MSYS2's shell has no git on PATH)
+
 ROOT = Path(__file__).resolve().parent.parent
+BASES = ("origin/dev", "dev", "origin/main", "main")  # the first that exists is the default --base
 SHARED_PATHS = ("client", "common", "renderer", "server")
 GAME_TERMS = {
     "WC3": ("gold", "lumber", "goldmine", "gold_mine"),
@@ -77,7 +85,7 @@ POSITIVE_FIXTURES = (
     "+int x = RESOURCE_GOLD_SOURCE_MIN_DISTANCE;\n",
     "+void CL_BuildCursorTooCloseToGoldSource(void);\n",
     "+int gold = 5;\n",
-    "+float MineralsCarried = 0;\n",
+    "+float LumberCarried = 0;\n",  # a compound: only the component fallback sees it
 )
 NEGATIVE_FIXTURES = (
     "+void R_LoadTerrainTexture(uint8_t tileset);\n",
@@ -129,13 +137,23 @@ def audit(diff: str) -> list[str]:
     return violations
 
 
+def default_base() -> str:
+    for base in BASES:
+        if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"], cwd=ROOT,
+                          capture_output=True).returncode == 0:
+            return base
+    return BASES[0]  # none exists: git_diff reports it
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base", default="main", help="git revision to compare against (default: main)")
+    parser.add_argument("--base", help=f"git revision to compare against (default: the first of {', '.join(BASES)})")
     parser.add_argument("--self-test", action="store_true", help="run embedded positive/negative matcher fixtures")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
+    add_tool_dirs()
+    args.base = args.base or default_base()
     try:
         violations = audit(git_diff(args.base))
     except RuntimeError as error:

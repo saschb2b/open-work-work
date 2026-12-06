@@ -1,5 +1,5 @@
 /*
- * ed_script.c - the map script, war3map.j (docs/editor.md#script). Module > Trigger Editor shows it as text with line
+ * ed_script.c - the map script, war3map.j (docs/editor/script.md). Module > Trigger Editor shows it as text with line
  * numbers in a window titled as World Editor titles its Trigger Editor (WESTRING_MODULE_SCRIPTS), under the label of
  * its map header's script (WESTRING_CUSTOMSCRIPT_TEXT).
  * TODO: World Editor 1.29.2 writes war3map.j itself on every save, from its Trigger Editor's GUI triggers
