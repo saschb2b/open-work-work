@@ -36,9 +36,11 @@ points on the map are given in world units.
 | `ed_camera x y [distance]` | world units; 400 to 4000 (the wheel's zoom), the camera's own when left out | The camera's target on that point of the map |
 | `ed_point x y` | world units | The pointer on the ground over that point (an `ed_move`) |
 | `ed_stroke x0 y0 [x1 y1 ...]` | world units, 31 points at most | The left button pressed over the first point, the pointer along the path at most 64 units (half a tile) a frame, let go over the last: a brush paints along it, a placement under the press is dragged. The whole path is checked first |
+| `ed_place x y` | world units | The object chosen in the Doodad or Unit palette placed at exactly that point, one edit as a click's; a building, a start location or a doodad with a pathing texture goes on its grid, and the log says where it stands ([exact positions](exact-placement.md)) |
 | `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."`, and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` |
 
-`ed_camera`, `ed_point`, `ed_stroke` and `ed_state` are the editor module's and exist while it runs; a point off the
+`ed_camera`, `ed_point`, `ed_stroke`, `ed_place` and `ed_state` are the editor module's and exist while it runs; `ed_place`
+takes any point of the map, in view or not. For the others a point off the
 map, off the window or under a window part (menu, toolbar, palette, dialog, status bar) is an error, and nothing
 moves. `ed_state`'s names are identifiers, not World Editor's texts, which follow the install's language: `changed`
 0 or 1; `palette` `terrain`, `doodads`, `units`, `regions` or `cameras`; `brush` `raise` ... `ramp` in `edBrush_t`'s
@@ -98,7 +100,7 @@ saves with Save As to a path outside the install, as above: Save As puts a relat
 | `client/cl_editor_input.c` | The host's commands (`ed_move` to `ed_paste`), their queue (`CL_EDIN_QUEUE`, 256 events a frame) and the pointer, buttons and modifiers they hold; `CL_EditorInputFrame` hands the queue to the module's `Event` and mirrors a key event's modifiers into `SDL_SetModState`. Text goes to `Event` like the rest, never through `SDL_PushEvent` (sdl2-compat crashed on a queued `SDL_TEXTINPUT`). Game-neutral: pixels and key names only |
 | `client/cl_editor.c` | A frame: window events, then the command file or the buffer once (`if (!Com_RunCommandFile()) Cbuf_Execute()`), then the scripted events, then the frame |
 | `client/editor.h` | `EDITOR_API_VERSION` 3: `editorImport_t` gained `AddCommand`, `RemoveCommand`, `Argc`, `Argv` and `InsertText`, last, so the module adds its own commands and hands steps to the host ahead of the script's next line |
-| `games/warcraft-3/editor/ed_control.c`, `ed_control.h` | `ed_camera`, `ed_point`, `ed_stroke`, `ed_state` (`Ed_StateLine`), added at `Init` and removed at `Shutdown`; a world point's pixel through the last frame's view, checked against the map, the window and the window parts, and traced back to the ground point the editor would pick |
+| `games/warcraft-3/editor/ed_control.c`, `ed_control.h` | `ed_camera`, `ed_point`, `ed_stroke`, `ed_place`, `ed_state` (`Ed_StateLine`), added at `Init` and removed at `Shutdown`; a world point's pixel through the last frame's view, checked against the map, the window and the window parts, and traced back to the ground point the editor would pick |
 | `games/warcraft-3/editor/ed_view.c` | `Ed_MapRect`, `Ed_SetCamera` (logged outside the wheel's zoom) |
 | `games/warcraft-3/editor/ed_main.c`, `ed_nuklear.h` | The module's own clipboard hooks, so the test device has them too; typed text past `NK_INPUT_MAX` (1024 bytes a frame, Nuklear's 16 before) logged |
 | `common/cmd.c` | `wait N`; `Cbuf_InsertText`; the 128 KB buffer; a line past 1024 bytes refused; `Com_RunCommandFile`, moved from `common/main.c`, reads the whole file into the buffer |

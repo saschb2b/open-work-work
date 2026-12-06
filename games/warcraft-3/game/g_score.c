@@ -17,11 +17,8 @@ static void G_PlayerScoreAdd(gameClient_t *client, uint32_t score, uint32_t amou
 }
 
 static void G_PlayerScoreAddGatheredState(player_t *player, uint32_t state, uint32_t amount) {
-    uint32_t value;
-
     if (!player || state >= MAX_STATS || !amount) return;
-    value = (uint32_t)player->stats[state] + amount;
-    player->stats[state] = (uint16_t)MIN(value, (uint32_t)USHRT_MAX);
+    player->stats[state] = (uint32_t)MIN((uint64_t)player->stats[state] + amount, (uint64_t)INT32_MAX);
 }
 
 void G_PlayerScoreObserveFood(gameClient_t *client) {

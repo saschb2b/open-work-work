@@ -3750,6 +3750,14 @@ void G_PlayerScoreResourceIncome(player_t *player, uint32_t resource_state, int3
 bool G_GetPlayerScoreValue(gameClient_t const *client, uint32_t score, int32_t *value);
 int32_t G_ApplyResourceIncome(player_t *player, uint32_t resource_state, int32_t gross_amount);
 int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resource_state, int32_t gross_amount);
+#define RESOURCE_MAX 9999999 // gold or lumber; 1.29.2 clamps its stored tenths to [0, 99999990] on every change
+                             // (SetPlayerState 0x4a9800, adding 0x4bde70, income 0x4b59b0); see economy doc
+/* Gold or lumber as retail stores any change to them: never below 0, never past RESOURCE_MAX, whatever the source. */
+static inline uint32_t G_ClampResource(int64_t value) { return (uint32_t)MAX(0, MIN(value, RESOURCE_MAX)); }
+/* Adds amount (negative to take) to a player's gold or lumber, clamped as above. */
+static inline void G_AddResource(player_t *player, uint32_t state, int64_t amount) {
+    player->stats[state] = G_ClampResource((int64_t)player->stats[state] + amount);
+}
 bool G_UnitCanReviveHeroes(edict_t const *altar);
 bool G_HeroCanBeRevivedAt(edict_t const *altar, edict_t const *hero);
 

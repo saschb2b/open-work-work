@@ -2,7 +2,8 @@
  * ed_control.c - scripted control in world units (docs/editor/scripted-control.md): the console commands only the
  * editor answers, because only it knows the view. ed_camera puts the camera's target on a world point, ed_point the
  * pointer on the ground over one, ed_stroke presses over one point, moves through the others a frame at a time and
- * lets go over the last, and ed_state prints what a script checks between its steps. The pointer commands hand their
+ * lets go over the last, ed_place places the palette's chosen object at exactly a world point, which no pixel reaches,
+ * and ed_state prints what a script checks between its steps. The pointer commands hand their
  * pixels to the host's own (client/cl_editor_input.c) through the command buffer, ahead of the script's next line, so
  * the editor gets their events as it gets a hand's. A point off the map, off the window or under a window part is an
  * error, logged, and nothing moves.
@@ -23,6 +24,7 @@
 static void Ed_Camera_f(void);
 static void Ed_Point_f(void);
 static void Ed_Stroke_f(void);
+static void Ed_Place_f(void);
 static void Ed_State_f(void);
 
 static struct {
@@ -32,6 +34,7 @@ static struct {
     { "ed_camera", Ed_Camera_f },
     { "ed_point", Ed_Point_f },
     { "ed_stroke", Ed_Stroke_f },
+    { "ed_place", Ed_Place_f },
     { "ed_state", Ed_State_f },
 };
 
@@ -191,6 +194,30 @@ static void Ed_Stroke_f(void) {
         fprintf(stderr, "editor: ed_stroke %u points, %u pointer moves\n", count, moves);
     }
     free(text);
+}
+
+/* ed_place x y: the object chosen in the Doodad or Unit palette placed at exactly a world point, as a click there
+ * places it but without a pixel between: the pointer picks the ground under a pixel's middle, which at any zoom is a
+ * fraction of a unit off the point a script means (a hero at y 2816.1 for 2816). World Editor 1.29.2 has no such way,
+ * its Unit Properties dialog holds no position; this is a script's, not a window's. The placement keeps World Editor's
+ * rules: a building, a start location and a doodad with a pathing texture go on its grid (W3_PutOnGrid), so the line
+ * logs where the object stands. The point need not be in view. */
+static void Ed_Place_f(void) {
+    float w[2];
+    if (!Ed_Numbers(2, w, "ed_place x y") || !Ed_NeedMap("ed_place") || !Ed_OnMap("ed_place", w[0], w[1])) return;
+    edLayer_t const layer = edd.object >= 0 ? LAYER_DOODADS : LAYER_UNITS;
+    if (ed.dialog != DLG_NONE || (edd.object < 0 && edu.object < 0)) {
+        fprintf(stderr, "editor: error: ed_place: choose an object in the Doodad or Unit palette first, no dialog up\n");
+        return;
+    }
+    if (!(layer == LAYER_DOODADS ? Ed_PlaceAt(w[0], w[1]) : Ed_UnitPlaceAt(w[0], w[1]))) {
+        fprintf(stderr, "editor: error: ed_place %g %g placed nothing\n", w[0], w[1]);
+        return;
+    }
+    edCmd_t const *cmd = Ed_UndoCmd(); /* the placement, or the move of the player's start location */
+    float const *pos = cmd && cmd->layer == layer ? Ed_Pos(layer, cmd->index) : w; /* none: it stood there already */
+    ed.ei.InsertText("wait");
+    fprintf(stderr, "editor: ed_place %g %g: at %.9g %.9g\n", w[0], w[1], pos[0], pos[1]);
 }
 
 /* One more key=value of ed_state's line. */
