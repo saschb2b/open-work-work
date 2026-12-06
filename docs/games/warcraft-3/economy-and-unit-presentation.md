@@ -415,6 +415,18 @@ The right-hand second damage block is attack slot 2, not a status/buff icon. It 
 second weapon has damage dice, and `showUI2` is true. A populated dormant attack-2 row must not produce a second icon/value such as
 `2 - 8`. Attack 1 remains driven by the live runtime attack record.
 
+**Attack 2 that only extends attack 1 is not shown** (`UI_HasSecondAttack` in `hud/hud_utils.h`). `showUI2` is 1 on every 1.29.2
+row, yet retail draws one damage block for a Peasant. An attack 2 with attack 1's `atkType` whose `targs2` is only `tree`, or only
+`structure` with attack 1's `dmgplus`/`dice`/`sides`, is attack 1 reaching one more target class and stays hidden. Stock rows this
+hides (War3.mpq and War3x.mpq carry the same `UnitWeapons.slk`): the tree chops of `hpea`, `opeo`, `ugho`, `ngir`, `nbee`, `ndrl`,
+`nhew`, `nmpe`, and the structure copies of `hmtm`, `umtw`, `ocat`, `hctw`, `nbt1`, `nbt2`. Still shown: air attacks (`hgry`,
+`ufro`, the dragons), different attack types (`hrtt`, `ugar`, `ncpn`'s normal chop beside its chaos attack), and structure
+attacks with their own damage (`ncat`). The Peasant case is confirmed by a 1.29.2 capture of a selected Peasant ("Damage: 5 - 6"
+and armour only); the structure and attack-type conditions follow Warsmash's `CUnitData` (attack-2 `showUI` cleared under the
+same test, commit `94d5d51f` "Update with attack ground aoe UI") and are not yet checked against retail captures.
+`wc3_game.hud_second_attack_hides_attack1_reaching_trees_or_structures` loads stock-shaped and non-stock rows through the
+`UnitWeapons.slk` schema and spawns a Peasant and a Gryphon Rider.
+
 Buff/status presentation is a separate runtime strip at the bottom of `SimpleInfoPanelUnitDetail`. The `Status:` frame is
 `0.035 x 0.010` at `BOTTOMLEFT + (0.030, 0.003)`; visible buff icons are `0.015 x 0.015`, with the first icon attached to the
 label's right edge at `+0.001` and later icons chained at the same gap. Icon, tip, and ubertip metadata comes from Warcraft's
