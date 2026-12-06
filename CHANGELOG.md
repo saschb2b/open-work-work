@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **The Object Editor has World Editor's Upgrades tab.** Make an upgrade of your own from a standard one, set its
+  levels, costs and effects, and give every level its own name, tooltip and icon; each change can be undone. A map's
+  own upgrades now play in the game with their cost, levels and names, in maps made with World Editor too.
 - **The map editor has World Editor's Object Editor.** Module > Object Editor (F6) opens the Units, Items,
   Destructables and Doodads tabs with every field World Editor's data lists, by its World Editor name: change or
   reset a field, make, copy and delete custom objects, each undoable; a custom unit made there plays in the game.

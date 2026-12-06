@@ -136,8 +136,9 @@ checked against the W3U files of four Line Tower Wars maps:
 - **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
   `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
   the editor-only `fnam`/`fnsf`.
-- **Upgrades (`war3map.w3q`).** Not read at all (`CM_ReadObjectData` in `common/world.c` has no `w3q` entry), so
-  every upgrade edit (effects, costs, levels, names, requirements) is lost.
+- **Upgrades (`war3map.w3q`).** Read ([map upgrades](research-and-upgrades.md#map-upgrades-war3mapw3q)): levels,
+  costs, times, effects, class, race, and the per-level names, tooltips, icons, hotkeys and requirements. Not read:
+  `glob` (global).
 
 ## Open gaps
 

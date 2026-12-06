@@ -45,7 +45,7 @@ Sound Editor, Import Manager, AI Editor and Campaign Editor.
 | Writing BLP images | `tools/blpgen.c` |
 | Writing map files in tests | `tools/wc3fixturegen.py` (launch maps, and a codec map of every file per `w3i` format), `tools/wc3terrainfixturegen.py` |
 
-The game itself reads no `w3c` (cameras), `w3s` (sounds), `w3q` (upgrades), `war3map.imp` (imports), `.mmp` (minimap
+The game itself reads no `w3c` (cameras), `w3s` (sounds), `war3map.imp` (imports), `.mmp` (minimap
 icons) or `wtg`/`wct` (GUI triggers). The codecs read and write all of these but `wtg`/`wct`, which stay raw until M6.
 
 ## World Editor's own data
@@ -152,7 +152,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 | M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
 | M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments, the map's blight and the baked shadows; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary; the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) rebuilt when a changed map is saved ([minimap](#minimap)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI` | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
 | M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`; placed doodads, destructables, units and items drawn as their models ([models in the viewport](#models-in-the-viewport)), checked by `maptool -models`; the Unit palette ([units and items](#units-and-items): the map's players and the neutrals, races and Melee or Campaign from `UnitData.slk`, `UnitUI.slk`, `UnitBalance.slk` and the profile files, items by level and class from `ItemData.slk`, the start location) and placing them with World Editor's defaults, one undoable edit each, a start location one per player with its `war3map.w3i` start, checked against every retail map by `maptool -units`. To come: owner, and editing facing, scale and variation; regions and cameras, with the `UnitPropertiesDialog`, `DoodadPropsDialog`, `RegionPropsDialog` and `CameraPropsDialog` layouts | Placed objects appear in the game where they were put; footprints block pathing as in the game (units' and buildings' footprints are the game's: World Editor stamps none into `war3map.wpm`) |
-| M4 | **Begun** ([below](#map-properties)): the Map Properties dialog from the Scenario menu, its pages from `MapPropsDialog`, `MP_*` and `FogControls` with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`, `SoundEnvironment`, `Weather.slk` and `EnvironmentSounds.slk`, its texts edited in `war3map.wts`, one undoable edit; the [Object Editor](#object-editor) from the Module menu with its Units, Items, Destructables and Doodads tabs: every field of the `*MetaData.slk` tables by its World Editor label (`ObjectEditorCategories`, `displayName`) with the choices of `UnitEditorData.txt`, standard and custom objects in a tree, a field changed or reset, custom objects made, copied and deleted with World Editor's ids, each one undoable edit of `w3u`, `w3t`, `w3b` or `w3d` and `war3map.wts`, checked against every retail map by `maptool -objects`. To come: resizing the map; players, forces, tech tree and the rest of the scenario (`w3i`) in the `ScenarioDialog` layouts; the Abilities, Buffs/Effects and Upgrades tabs | A map saved with changed properties plays in the game (`process_map_launch.props*`); a custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
+| M4 | **Begun** ([below](#map-properties)): the Map Properties dialog from the Scenario menu, its pages from `MapPropsDialog`, `MP_*` and `FogControls` with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`, `SoundEnvironment`, `Weather.slk` and `EnvironmentSounds.slk`, its texts edited in `war3map.wts`, one undoable edit; the [Object Editor](#object-editor) from the Module menu with its Units, Items, Destructables, Doodads and Upgrades tabs: every field of the `*MetaData.slk` tables by its World Editor label (`ObjectEditorCategories`, `displayName`) with the choices of `UnitEditorData.txt`, standard and custom objects in a tree, a field changed or reset, custom objects made, copied and deleted with World Editor's ids, an upgrade's fields that have a value per level once for each of its levels, each one undoable edit of `w3u`, `w3t`, `w3b`, `w3d` or `w3q` and `war3map.wts`, checked against every retail map by `maptool -objects`. To come: resizing the map; players, forces, tech tree and the rest of the scenario (`w3i`) in the `ScenarioDialog` layouts; the Abilities and Buffs/Effects tabs | A map saved with changed properties plays in the game (`process_map_launch.props*`); a custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
 | M5 | **Built** ([below](#m5-the-map-script-built)): the map's `war3map.j` in the Trigger Editor's window (Module menu, F4) with line numbers, a run of typing as one undoable edit; the check (`jass_check`, the VM's parser against the edition's `common.j` and `Blizzard.j`) on Validate Map Triggers, before a save and before test-play; errors at their line in `ScriptErrorDialog`, nothing saved or tested while they stand; `war3map.wtg` and `war3map.wct` kept, with a warning once. **TODO:** it stands in for M6's GUI Trigger Editor; World Editor's type checks | A map whose script was edited plays its triggers in the game (`process_map_launch.script*`); `maptool -script` passes all 374 maps of the 1.29.2 install |
 | M6 | The GUI Trigger Editor: read and write `wtg` and `wct`, the categories, types, events, conditions and actions from `TriggerData.txt` with their texts from `TriggerStrings.txt` and icons from `WorldEditUI`, and generate `war3map.j` the way World Editor does | Every retail map's triggers round-trip and generate a script that plays like the original |
 
@@ -1336,13 +1336,13 @@ build/bin/maptool -props Launch-direct.w3m -set "name=Launch props" -margins 3,5
 The Module menu (`WESTRING_MENU_MODULE`, after Advanced) opens World Editor 1.29.2's Object Editor
 (`WESTRING_MENU_OBJECTEDITOR`, F6; **TODO:** World Editor's accelerator is its own) as a window of `[ObjectEditor]`'s
 `Dlg_Size` titled `WESTRING_OBJECTEDITOR`, which moves, sizes and closes. It has an Edit menu of its own, a tab per
-kind (Units, Items, Destructables, Doodads: `WESTRING_OE_TYPECAT_*`) along `Tabs_Pos`, and from `Pane_Pos` down the
+kind (Units, Items, Destructables, Doodads, Upgrades: `WESTRING_OE_TYPECAT_*`) along `Tabs_Pos`, and from `Pane_Pos` down the
 tab's objects as a tree on the left and the chosen object's fields on the right. Every field comes from the kind's
 `*MetaData.slk`, every text from `WorldEditStrings.txt`; nothing about a field is in C.
 
 | Part | Where it comes from |
 |---|---|
-| Fields | `Units\UnitMetaData.slk` (units and items, picked by `useUnit`, `useBuilding`, `useHero`, `useItem`), `Units\DestructableMetaData.slk`, `Doodads\DoodadMetaData.slk`, read through one schema (`w3_meta_schema`): `ID` (the modification's id), `field` and `slk` (the column and table a standard object's value comes from: `UnitData`, `UnitBalance`, `UnitUI`, `UnitWeapons`, `UnitAbilities`, `ItemData`, `DestructableData`, `DoodadData`, or `Profile`, the race and item `*Func.txt` and `*Strings.txt` files), `index` (the element of a comma list when another field reads the same cell, as `ubpx` and `ubpy` share `Buttonpos`), `category`, `displayName`, `type`, `minVal`, `maxVal`, `stringExt`, `repeat` (a doodad's numbered columns `vertR01` ...) |
+| Fields | `Units\UnitMetaData.slk` (units and items, picked by `useUnit`, `useBuilding`, `useHero`, `useItem`), `Units\DestructableMetaData.slk`, `Doodads\DoodadMetaData.slk`, read through one schema (`w3_meta_schema`): `ID` (the modification's id), `field` and `slk` (the column and table a standard object's value comes from: `UnitData`, `UnitBalance`, `UnitUI`, `UnitWeapons`, `UnitAbilities`, `ItemData`, `DestructableData`, `DoodadData`, or `Profile`, the race and item `*Func.txt` and `*Strings.txt` files), `index` (the element of a comma list when another field reads the same cell, as `ubpx` and `ubpy` share `Buttonpos`), `category`, `displayName`, `type`, `minVal`, `maxVal`, `stringExt`, `repeat` (a doodad's numbered columns `vertR01` ...); `Units\UpgradeMetaData.slk` for upgrades ([below](#upgrades)), whose standard objects are the rows of `Units\UpgradeData.slk` and whose `Profile` is the races' `*UpgradeFunc.txt` and `*UpgradeStrings.txt` |
 | Labels | `[ObjectEditorCategories]` in `UI\WorldEditData.txt` names each category's `WESTRING_OE_CAT_*` (its `&` dropped); a field shows as "Category - Name", a repeated one once per variation with `WESTRING_OE_TYPECAT_SUFFIX_DOODVAR` after it |
 | Choices | `UI\UnitEditorData.txt`: a field type's section, `NN=data,WESTRING_KEY[,version]` for `NN` below `NumValues` |
 | Tree | `WESTRING_UE_STANDARDUNITS`, `WESTRING_UE_CUSTOMUNITS` and the other tabs'; units by the Unit palette's race, Melee or Campaign and group, items by class, destructables and doodads by the Doodad palette's category; names as the palettes give them (`Name`, then `EditorSuffix` unless `_`) |
@@ -1404,7 +1404,8 @@ cd '/path/to/Warcraft III'; find Maps -name '*.w3[mx]' | while read -r m; do map
 | `games/warcraft-3/editor/ed_object.c`, `ed_object.h` | The Object Editor's state (`edo`): the data, labels and choices, the tree, a field's value as shown, and every edit (`Ed_ObjSetField` ... `Ed_ObjApply`) |
 | `games/warcraft-3/editor/ed_object_ui.c` | The window, its Edit menu and keys, the tabs, tree and field list; the value and new object dialogs |
 | `ed_unit.c`, `ed_ui.c`, `ed_doc.c`, `ed_we.c` | The map's custom units and items in the Unit palette (`Ed_UnitCustoms`); the Module menu; the edit's undo and redo; the layout parts and strings |
-| `tools/maptool_objects.inc` | `maptool -objects`: every object file of a map against the metadata; `-new BASE`, `-obj ID.FIELD=VALUE` and `-place ID,X,Y,PLAYER` edit it as the editor does, `-save` writes the map |
+| `tools/maptool_objects.inc` | `maptool -objects`: every object file of a map against the metadata; `-new BASE`, `-obj ID.FIELD[:LEVEL]=VALUE` (the level of an upgrade's leveled field, 1 when left out) and `-place ID,X,Y,PLAYER` edit it as the editor does, `-save` writes the map |
+| `games/warcraft-3/game/g_upgrade_map.c` | The game's side of `war3map.w3q`: a map's upgrades as rows and profile texts ([research and upgrades](games/warcraft-3/research-and-upgrades.md#map-upgrades-war3mapw3q)) |
 
 ```bash
 build/bin/maptool -objects "Maps/FrozenThrone/(4)TwistedMeadows.w3x" -data War3.mpq -data War3x.mpq -v
@@ -1427,10 +1428,59 @@ build/bin/maptool -objects Launch-direct.w3m -data War3.mpq -data War3Local.mpq 
   `war3map.w3u` holds it. `process_map_launch.objects_map_plays_its_custom_units` (`make test-wc3-map-launch`) plays
   `Launch-objects.w3m`, made by `maptool -objects` at fixture time: with `wc3_load_units_from_map_data` the Footman
   has 777 hit points and the custom `h000` 555.
-- **Not yet.** The Abilities, Buffs/Effects and Upgrades tabs (`w3a`, `w3h`, `w3q`, with levels); the Reset button
+
+- **Not yet.** The Abilities and Buffs/Effects tabs (`w3a`, `w3h`, with levels and data pointers); the Reset button
   (`Reset_Pos`), Rename, Reset All, the raw data toggle (`WESTRING_MENU_OE_TOGGLERAWDATA`), the toolbar's New buttons
   (`ToolBarIcon_OE_New*`), icons in the tree; the bases in the new object dialog as palettes rather than a list; a
   custom object's changed race, model or icon in the Unit palette (its base's are used).
+
+#### Upgrades
+
+The Upgrades tab (`WESTRING_OE_TYPECAT_UPGR`, roots `WESTRING_GE_STANDARDUPGRS` and `WESTRING_GE_CUSTOMUPGRS`, the
+dialogs' and menu's `WESTRING_GE_*` and `WESTRING_MENU_OE_UPGR_*`) edits `war3map.w3q`. Its kind row in
+`w3_obj_kinds` names what differs from the other tabs; the tree, list, dialogs, edits and undo are the same code.
+
+| What | Where it comes from |
+|---|---|
+| Standard upgrades | the rows of `Units\UpgradeData.slk` (`upgradeid`); a row with `version` 1 is The Frozen Throne's (31 of 1.29.2's rows). The tree puts each under its `race`, named by that field's type (`unitRace` in `UI\UnitEditorData.txt`); the races the type does not list (`naga`, `unknown`) share one node shown as `?`. **TODO:** World Editor's tree is its code's; grouping by race, this order and where it puts those races are not compared |
+| Fields | `Units\UpgradeMetaData.slk`, 37 rows in 1.29.2, identical in `War3.mpq` and `War3x.mpq`; the categories `data` and `tech` join `[ObjectEditorCategories]` |
+| A value per level | `repeat` 1: `gnam`, `gnsf`, `gtp1`, `gub1`, `ghk1`, `gar1`, `greq`, `grqc`. The list shows such a field once for each level, 1 to the upgrade's own `glvl` (the kind's `levels` field; a map's modification of it counts at once), named `WESTRING_GEVAL_LVL` ("Level %d") before its label. The rows without a level come first, then each level's. **TODO:** how World Editor puts the level and the label together, and its row order, are not compared |
+| A level's standard value | a `Profile` key holds every level as one comma list (`Name=Iron Forged Swords,Steel Forged Swords,Mithril Forged Swords`); an element in quotes keeps its commas (`Ubertip`). `appendIndex` 1 (`greq`, `grqc`) is a key per level instead: `Requires`, `Requires1`, `Requires2`. A list shorter than the levels gives its last element. **TODO:** that last-element rule is the game's (`G_StringForLevel`); World Editor's is not compared |
+| One value | `gglb`/`gglm`, `glmb`/`glmm`, `gtib`/`gtim` (base and increment a level), `glvl`, `gcls`, `grac`, `ginh`, `glob`, the effects, and `gbpx`/`gbpy`, `Buttonpos`'s two elements by `index` |
+| Effects | `gef1` to `gef4` (`effectType` `EffectID`, `effectIndex` 1 to 4) pick an effect of the type `upgradeEffect`; `gbaN`, `gmoN`, `gcoN` (`Base`, `Mod`, `Code`) are its values. Their `displayName` is "Effect N - %s", filled with the name `Units\UpgradeEffectMetaData.slk` gives that effect's value (`effectID`, `dataType`, `displayName` a `WESTRING_EEVAL_*` key), whose `minVal` and `maxVal` also limit it. A value the chosen effect has no row for is not shown: none at all while the effect is none. **TODO:** whether World Editor hides or greys them is not compared |
+| None | a field with `canBeEmpty` and a type with choices offers `WESTRING_NONE` first in its drop-down and shows it for an empty value or the tables' `_` |
+
+`war3map.w3q` as the 18 maps of a 1.29.2 install that have one hold it (17 at version 2, 1 at version 1; 8,201
+modifications): always the extended layout (a level and a data-pointer word in each modification, in version 1 too);
+a leveled field's modification has its level, 1 on, any other level 0; the data pointer is always 0; an effect and a
+class are strings (the empty string for none), `gbaN` and `gmoN` unreals, `grqc` a string, the costs and `glvl`
+integers. The word that ends a modification is 0 or the object's id; the codec keeps what it read. The editor writes
+these values, so a new custom upgrade's name is `gnam` at level 1.
+
+The game plays what the tab writes: [map upgrades](games/warcraft-3/research-and-upgrades.md#map-upgrades-war3mapw3q).
+
+```bash
+# A custom upgrade of ten levels on a copy of a map (never a map inside the install):
+build/bin/maptool -objects copy.w3x -data War3.mpq -data War3x.mpq -data War3xLocal.mpq -new Rhse \
+    -obj R000.glvl=10 -obj R000.gglb=100 -obj R000.gglm=50 -obj R000.gef1= -obj "R000.gnam:1=Wave Income" \
+    -obj "R000.gnam:7=Wave Income VII" -save out.w3x
+```
+
+- **Checks.** `editor.upgrades_tab_shows_every_field_and_a_leveled_one_per_level` and
+  `editor.upgrades_tab_makes_a_leveled_custom_upgrade_and_saves_it_as_world_editor_does` (`test_editor_upgrades.c`),
+  in both editions. The fixture data has an upgrade of three levels with a quoted `Ubertip`, a `Tip` one value short
+  and `Requires1`/`Requires2`, one of one level with an effect that has a code, one marked version 1, races and
+  limits of its own, and The Frozen Throne's pathing map a `war3map.w3q` with leveled and unleveled modifications.
+  The first walks the tree by mouse and compares labels and values, the hidden effect values and the map's own
+  upgrades. The second makes a custom upgrade from the window's Edit menu, walks the list with Down to Levels and
+  sets 10 (the list grows from 40 rows to 96), sets the gold increment, walks to the seventh level's name (the list
+  scrolls to the chosen row) and names it, with Undo and Redo after each; sets Effect 1 to none; every edit undone,
+  a save is the map as read; redone, the saved `war3map.w3q` holds exactly the five modifications with their levels.
+  `wc3_mapcodec.*` and `maptool -roundtrip` read and write the fixture file byte for byte; the 18 retail files do
+  the same (`maptool -roundtrip` on copies, 2026-12-06), and `maptool -objects` finds all 8,201 modifications of
+  their 80 changed standard and 191 custom upgrades on a field of the metadata, in its type, at its level. `wc3_upgrade_map.*` (`make test-wc3-engine`) and
+  `process_map_launch.objects_map_plays_its_custom_units` cover the game.
+- **Not yet.** The Tech Tree fields as unit lists with names (a requirement shows as its ids); an icon preview.
 
 ## M5: the map script (built)
 
