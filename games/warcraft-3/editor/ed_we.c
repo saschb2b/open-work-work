@@ -19,6 +19,7 @@
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_newmap.h"
+#include "ed_melee.h"
 #include "ed_object.h"
 #include "common/stb_slk.h"
 
@@ -126,6 +127,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_UPGRADEPROPS] = "WESTRING_MENU_UPGRADEPROPS",
     [S_CUSTOMSCRIPT] = "WESTRING_CUSTOMSCRIPT",
     [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
+    [S_WARNING_OVERWRITEFILE] = "WESTRING_WARNING_OVERWRITEFILE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -290,6 +292,10 @@ static struct {
     [PART_NO_NAME] = { "NewObjectDialog", "NameEdit" },
     [PART_NO_PAL_LABEL] = { "NewObjectDialog", "PalLabel" },
     [PART_NO_PAL] = { "NewObjectDialog", "Pal" },
+    [PART_FD_DLG] = { "FindDialog", "Dlg" },
+    [PART_FD_LABEL] = { "FindDialog", "TextLabel" },
+    [PART_FD_EDIT] = { "FindDialog", "TextEdit" },
+    [PART_FD_CASE] = { "FindDialog", "CaseSensCheck" },
 };
 
 /* The sections the shell needs and the keys it reads from each. */
@@ -570,6 +576,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
+    Ed_LoadMelee(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 

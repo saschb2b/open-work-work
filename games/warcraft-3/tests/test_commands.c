@@ -675,7 +675,8 @@ TEST(commands, screenshot_optional_delay_counts_rendered_frames) {
     Cmd_ExecuteString("screenshot invalid"); T_ASSERT(!cl_screenshot_pending);
 }
 
-typedef struct { uint32_t count, found; } mapListState_t; /* fixture_maps_are_listed_from_mpq's tally */
+/* fixture_maps_are_listed_from_mpq's tally; found has a bit per fixture_maps row, 64 since the list passed 32 maps */
+typedef struct { uint32_t count; uint64_t found; } mapListState_t;
 
 static cstring_t const fixture_maps[] = {
     "Maps\\Campaign\\Human02.w3m",
@@ -687,6 +688,8 @@ static cstring_t const fixture_maps[] = {
     "Maps\\MapOverlay.w3x",
     "Maps\\Transport.w3m",
     "Maps\\FixedSettings.w3m",
+    "Maps\\SlotList-forces.w3m",
+    "Maps\\SlotList-plain.w3m",
     "Maps\\Launch-lobby.w3m",
     "Maps\\Launch-direct.w3m",
     "Maps\\Launch-saved.w3m",
@@ -712,7 +715,7 @@ static cstring_t const fixture_maps[] = {
 static void count_fixture_map(cstring_t path, void *userData) {
     mapListState_t *state = userData; state->count++;
     FOR_LOOP(i, sizeof(fixture_maps) / sizeof(fixture_maps[0]))
-        if (!strcmp(path, fixture_maps[i])) state->found |= 1u << i;
+        if (!strcmp(path, fixture_maps[i])) state->found |= 1ull << i;
 }
 
 /* Nested overlay, terrain and loadable transport archives are included in the fixture map list. */
@@ -722,7 +725,7 @@ TEST(commands, fixture_maps_are_listed_from_mpq) {
     setup_command_tests();
     T_EQ(FS_ListMaps(count_fixture_map, &state), expected);
     T_EQ(state.count, expected);
-    T_EQ(state.found, (1u << expected) - 1);
+    T_EQ(state.found, (1ull << expected) - 1);
 }
 
 TEST(commands, short_map_name_resolves_from_fixture_mpq) {

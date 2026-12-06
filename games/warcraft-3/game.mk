@@ -200,7 +200,8 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
                    $(WC3_DIR)/common/w3_models.c $(WC3_DIR)/common/w3_newmap.c $(WC3_DIR)/common/w3_objects.c \
-                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c $(WC3_DIR)/common/w3_jassdata.c \
+                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c $(WC3_DIR)/common/w3_melee.c \
+                   $(WC3_DIR)/common/w3_jassdata.c \
                    $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
                    $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
                    $(WC3_DIR)/common/w3_triggers.c
@@ -471,7 +472,7 @@ $(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -D
 # The updater's pure parts: versions, update.json, SHA-256, the archive readers and a staged release put in place.
 $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/update.h client/cl_http.h client/cl_mapsite.h $(wildcard tests/resources/mapsite/*.html),$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS,$(BIN_DIR)/test_mapsite$(EXE_EXT),tests/test_runner.c tests/test_mapsite.c common/mapsite.c common/update.c client/cl_mapsite.c,-lshared $(LIBS) -lm,))
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c common/update.c common/update_apply.c,-lshared -lm -lz,))
-$(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c common/mpq.c,-lshared -lm -lz,))
+$(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c tests/test_mpq_raw_sector.c common/mpq.c,-lshared -lm -lz,))
 
 # The map editor's tests: every test_editor*.c, found by name, so a new one needs no line here. Tests run in source
 # order; a test must not lean on what a test in another file left behind.
@@ -577,6 +578,13 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@set --; for f in $(TESTS_RES_DIR)/FixedMap/*; do \
 		set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/FixedSettings.w3m pack "$$@"
+	@# The lobby's slot list: Forces.w3m names two forces over their slots, Plain.w3m has none (wc3fixturegen.py).
+	@for kind in forces plain; do \
+		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/SlotListMap-$$kind $$kind || exit 1; \
+		set --; for f in $(TESTS_RES_DIR)/SlotListMap-$$kind/*; do \
+			set -- "$$@" "$$f" "$${f##*/}"; done; \
+		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/SlotList-$$kind.w3m pack "$$@" || exit 1; \
+	done
 	@for kind in lobby direct placed; do \
 		python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-$$kind $$kind || exit 1; \
 		set --; for f in $(TESTS_RES_DIR)/LaunchMap-$$kind/*; do \
@@ -652,7 +660,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
 	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
-	@# write back byte for byte through the map-file codecs, with the script test_editor_newmap.c pastes into them put
+	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with the script test_editor_newmap.c pastes into them put
 	@# in by maptool -script: test-wc3-map-launch plays them. Launch-generated is the new map with a Footman, a region
 	@# and a camera put in as the palettes do and no script pasted: maptool -jassgen -save writes the script the editor's
 	@# save writes from the map's files and its default triggers (docs/editor/map-script.md).
@@ -662,6 +670,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		if [ $$ext = w3x ]; then mpqs="$$mpqs War3x War3xLocal"; fi; \
 		for mpq in $$mpqs; do set -- "$$@" -data $(EDITOR_DATA_DIR)/$$mpq.mpq; done; \
 		{ $(BIN_DIR)/maptool$(EXE_EXT) -newmap "$$@" -save $$new && $(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $$new && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -melee $$new "$$@" && \
 		  $(BIN_DIR)/maptool$(EXE_EXT) -script $$new "$$@" -j $(EDITOR_DATA_DIR)/NewMap/war3map.j \
 			-save $(TESTS_RES_DIR)/Maps/Launch-newmap.$$ext; } > $(TESTS_DIR)/newmap.log 2>&1 || \
 		{ cat $(TESTS_DIR)/newmap.log; exit 1; }; \

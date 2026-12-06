@@ -129,8 +129,8 @@ static slkField_t const profile_schema[] = {
     { "Awakentip",     offsetof(UnitProfile_t, awakenTip),         STB_SLK_STR,   "uawt" },
     { "Boneprops",     offsetof(UnitProfile_t, boneProps),         STB_SLK_STR,   "ubpr" },
     { "BuildingSoundLabel", offsetof(UnitProfile_t, buildingSoundLabel), STB_SLK_STR, "ubsl" },
-    { "Buttonpos",     offsetof(UnitProfile_t, buttonPosX),        STB_SLK_STR,   "ubpx" },
-    { "Buttonpos",     offsetof(UnitProfile_t, buttonPosY),        STB_SLK_STR,   "ubpy" },
+    { "Buttonpos",     offsetof(UnitProfile_t, buttonPos[0]),      STB_SLK_INT,   "ubpx", .list = 1 },
+    { "Buttonpos",     offsetof(UnitProfile_t, buttonPos[1]),      STB_SLK_INT,   "ubpy", .list = 2 },
     { "Casterupgradeart", offsetof(UnitProfile_t, casterUpgradeArt), STB_SLK_STR, "ucua" },
     { "Casterupgradename", offsetof(UnitProfile_t, casterUpgradeName), STB_SLK_STR, "ucun" },
     { "Casterupgradetip", offsetof(UnitProfile_t, casterUpgradeTip), STB_SLK_STR, "ucut" },
@@ -819,6 +819,7 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
     uint32_t mask = 0;
     cstring_t p = text;
     char *end = NULL;
+    bool authored = false;
 
     while (p && (*p == ' ' || *p == '\t')) p++;
     if (p && *p >= '0' && *p <= '9') {
@@ -845,10 +846,15 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
         else if (!strcasecmp(token, "debris"))     mask |= WC3_TARGET_FLAG_DEBRIS;
         else if (!strcasecmp(token, "decoration")) mask |= WC3_TARGET_FLAG_DECORATION;
         else if (!strcasecmp(token, "bridge"))     mask |= WC3_TARGET_FLAG_BRIDGE;
+        authored |= G_GetTargetType(token) != TARG_NONE;
         while (*p && *p != ',') p++;
         if (*p == ',') p++;
     }
-    return mask;
+    /* A list that authors targets ("enemies", "enemies,vulnerable") but names no type admits every unit type, as the
+     * spell target rule does (Warsmash canBeTargetedBy). Legion TD's King and creeps author exactly that; reading it
+     * as "attacks nothing" left leaked creeps standing at the King. An empty list ("_") or "none" attacks nothing. */
+    return authored && !mask ? WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE |
+                               WC3_TARGET_FLAG_WARD : mask;
 }
 
 static void NormalizeWeaponTargetMasks(UnitWeapons_t *rows, uint32_t count) {
@@ -1144,8 +1150,8 @@ unitMeta_t const UnitsMetaData[] = {
     M("ubpr",UnitProfile,boneProps,BZ_FIELD_CSTR),
     M("ubsl",UnitProfile,buildingSoundLabel,BZ_FIELD_CSTR),
     M("ubui",UnitProfile,builds,BZ_FIELD_CSTR),
-    M("ubpx",UnitProfile,buttonPosX,BZ_FIELD_CSTR),
-    M("ubpy",UnitProfile,buttonPosY,BZ_FIELD_CSTR),
+    M("ubpx",UnitProfile,buttonPos[0],BZ_FIELD_U32),
+    M("ubpy",UnitProfile,buttonPos[1],BZ_FIELD_U32),
     M("ucua",UnitProfile,casterUpgradeArt,BZ_FIELD_CSTR),
     M("ucun",UnitProfile,casterUpgradeName,BZ_FIELD_CSTR),
     M("ucut",UnitProfile,casterUpgradeTip,BZ_FIELD_CSTR),

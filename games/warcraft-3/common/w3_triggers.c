@@ -5,6 +5,7 @@
  * more than the editor reads is refused.
  */
 #include "games/warcraft-3/common/w3_triggers.h"
+#include "games/warcraft-3/common/w3_melee.h"
 #include <stdio.h>
 
 #define WTG_INIT_EVENT "MapInitializationEvent" /* UI\TriggerData.txt's event that registers nothing: World Editor
@@ -157,50 +158,37 @@ bool W3_WriteTriggers(w3Triggers_t const *t, w3Bytes_t *wtg, w3Bytes_t *wct) {
     return true;
 }
 
-/* A numbered key of [DefaultTriggers] or [DefaultTriggerCategories] ("Trigger01Action08"); NULL when data lacks it. */
-static cstring_t WTG_Default(stbIniCache_t const *data, cstring_t section, cstring_t fmt, uint32_t a, uint32_t b) {
+/* A numbered key of [DefaultTriggers] or [DefaultTriggerCategories] ("Trigger01Name") as the text it names. */
+static char *WTG_DefaultText(stbIniCache_t const *data, cstring_t section, cstring_t fmt, uint32_t n, w3TrigText_f text, void *ctx) {
     char key[WTG_NAME];
-    snprintf(key, sizeof(key), fmt, a, b);
-    return Stb_IniCacheFind(data, section, key);
+    snprintf(key, sizeof(key), fmt, n);
+    cstring_t const value = Stb_IniCacheFind(data, section, key);
+    return strdup(value ? text(ctx, value) : "");
 }
 
-static uint32_t WTG_Count(cstring_t value) { return value ? (uint32_t)strtoul(value, NULL, 10) : 0; }
-
+/* The sections' triggers and functions are w3_melee.c's reading (W3_LoadDefaultTriggers), which the melee rule
+ * compares a war3map.wtg with; this adds what a file holds besides: the names and comments, in the editor's
+ * language. */
 bool W3_DefaultTriggers(stbIniCache_t const *data, w3TrigText_f text, void *ctx, bool tft, w3Triggers_t *out) {
-    static struct { cstring_t count, item; uint32_t kind; } const lists[] = {
-        { "Trigger%02uEvents", "Trigger%02uEvent%02u", WTG_EVENT },
-        { "Trigger%02uConditions", "Trigger%02uCondition%02u", WTG_CONDITION },
-        { "Trigger%02uActions", "Trigger%02uAction%02u", WTG_ACTION },
-    };
-    cstring_t const cats = "DefaultTriggerCategories", trigs = "DefaultTriggers";
-    uint32_t const nc = WTG_Count(Stb_IniCacheFind(data, cats, "NumCategories")), nt = WTG_Count(Stb_IniCacheFind(data, trigs, "NumTriggers"));
+    w3DefTriggers_t def;
     *out = (w3Triggers_t){ .magic = WTG_MAGIC, .version = tft ? WTG_TFT : WTG_ROC, .sub = tft ? WTG_TFT_SUB : WTG_ROC_SUB };
-    out->categories = calloc(MAX(nc, 1u), sizeof(*out->categories)), out->triggers = calloc(MAX(nt, 1u), sizeof(*out->triggers));
-    if (!nt || !out->categories || !out->triggers) {
-        fprintf(stderr, "w3_triggers: UI\\TriggerData.txt has no [DefaultTriggers]; a new map gets no triggers\n");
-        return W3_FreeTriggers(out), false;
-    }
-    ARRAY_COUNT(out->categories) = nc, ARRAY_COUNT(out->triggers) = nt;
+    if (!W3_LoadDefaultTriggers(data, &def) || !def.num)
+        return fprintf(stderr, "w3_triggers: UI\\TriggerData.txt has no [DefaultTriggers]; a new map gets no triggers\n"), false;
+    out->categories = calloc(MAX(def.categories, 1u), sizeof(*out->categories)), out->triggers = calloc(def.num, sizeof(*out->triggers));
+    if (!out->categories || !out->triggers) return W3_FreeTriggers(out), false;
+    ARRAY_COUNT(out->categories) = def.categories, ARRAY_COUNT(out->triggers) = def.num;
     if (tft) out->note = strdup(text(ctx, "WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT"));
-    FOR_LOOP(i, nc) {
-        cstring_t const key = WTG_Default(data, cats, "Category%02u", i + 1, 0);
-        out->categories[i] = (wtgCategory_t){ .id = i, .name = strdup(key ? text(ctx, key) : "") };
-    }
-    FOR_LOOP(i, nt) {
+    FOR_LOOP(i, def.categories)
+        out->categories[i] = (wtgCategory_t){ .id = i, .name = WTG_DefaultText(data, "DefaultTriggerCategories", "Category%02u", i + 1, text, ctx) };
+    FOR_LOOP(i, def.num) {
+        w3DefTrigger_t const *d = &def.triggers[i];
         wtgTrigger_t *g = &out->triggers[i];
-        cstring_t const name = WTG_Default(data, trigs, "Trigger%02uName", i + 1, 0);
-        cstring_t const desc = WTG_Default(data, trigs, "Trigger%02uComment", i + 1, 0);
-        uint32_t const cat = WTG_Count(WTG_Default(data, trigs, "Trigger%02uCategory", i + 1, 0));
-        uint32_t total = 0, at = 0;
-        FOR_LOOP(k, WTG_KINDS) total += WTG_Count(WTG_Default(data, trigs, lists[k].count, i + 1, 0));
-        *g = (wtgTrigger_t){ .name = strdup(name ? text(ctx, name) : ""), .desc = strdup(desc ? text(ctx, desc) : ""),
-                             .enabled = 1, .category = cat ? cat - 1 : 0, .funcs = calloc(MAX(total, 1u), sizeof(*g->funcs)) };
+        *g = (wtgTrigger_t){ .name = WTG_DefaultText(data, "DefaultTriggers", "Trigger%02uName", i + 1, text, ctx),
+                             .desc = WTG_DefaultText(data, "DefaultTriggers", "Trigger%02uComment", i + 1, text, ctx),
+                             .enabled = 1, .category = d->category, .funcs = calloc(MAX(d->num, 1u), sizeof(*g->funcs)) };
         if (!g->funcs) return W3_FreeTriggers(out), false;
-        FOR_LOOP(k, WTG_KINDS) FOR_LOOP(n, WTG_Count(WTG_Default(data, trigs, lists[k].count, i + 1, 0))) {
-            cstring_t const fn = WTG_Default(data, trigs, lists[k].item, i + 1, n + 1);
-            g->funcs[at++] = (wtgFunc_t){ .kind = lists[k].kind, .name = strdup(fn ? fn : ""), .enabled = 1 };
-        }
-        ARRAY_COUNT(g->funcs) = at;
+        FOR_LOOP(n, d->num) g->funcs[n] = (wtgFunc_t){ .kind = d->funcs[n].kind, .name = strdup(d->funcs[n].name), .enabled = 1 };
+        ARRAY_COUNT(g->funcs) = d->num;
     }
     return true;
 }

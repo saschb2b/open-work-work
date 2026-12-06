@@ -1471,16 +1471,13 @@ static bool G_ParseGiveResourceAmount(cstring_t text, uint32_t *amount) {
 
     if (!amount || !G_DebugIsNumber(text) || text[0] == '-') return false;
     value = strtoul(text, NULL, 10);
-    *amount = (uint32_t)MIN(value, (unsigned long)USHRT_MAX);
+    *amount = (uint32_t)MIN(value, (unsigned long)RESOURCE_MAX);
     return true;
 }
 
 static void G_AddGiveResource(gameClient_t *client, uint32_t state, uint32_t amount) {
-    uint32_t value;
-
     if (!client || state >= MAX_STATS) return;
-    value = client->ps.stats[state];
-    client->ps.stats[state] = (uint16_t)MIN(value + amount, (uint32_t)USHRT_MAX);
+    G_AddResource(&client->ps, state, amount);
 }
 
 static bool G_GivePlayerResources(edict_t *clent, cstring_t target, cstring_t value) {
@@ -2313,6 +2310,22 @@ CLIENTCOMMAND(Units) {
         count++;
     }
     G_CheatPrintf(clent, "UNITS %u", (unsigned)count);
+}
+
+/* Lists every map player's gold, lumber and food, one line each, so a scripted run can check bounty, costs and
+ * refunds. It reveals other players' resources, so it is a cheat. */
+CLIENTCOMMAND(Players) {
+    if (!G_CheatsEnabled()) {
+        G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
+        return;
+    }
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *c = &game.clients[i];
+        if (!c->mapplayer) continue;
+        G_CheatPrintf(clent, "PLAYER %u gold=%u lumber=%u food=%u/%u", (unsigned)c->ps.number,
+                      (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_GOLD], (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_LUMBER],
+                      (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP]);
+    }
 }
 
 CLIENTCOMMAND(Log) {
@@ -3540,6 +3553,7 @@ clientCommand_t clientCommands[] = {
     { "cinematic", CMD_Cinematic },
     { "jass", CMD_Jass },
     { "units", CMD_Units },
+    { "players", CMD_Players },
     { "log", CMD_Log },
     { "hidegameresult", CMD_HideGameResult },
     { "music_finished", CMD_MusicFinished },

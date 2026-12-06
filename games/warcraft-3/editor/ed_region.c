@@ -9,6 +9,7 @@
  */
 #include "ed_region.h"
 #include "ed_doodad.h"
+#include "ed_escape.h"
 #include "ed_props.h"
 #include <math.h>
 #include <stdio.h>
@@ -300,6 +301,7 @@ static int32_t Ed_ObjectMenu(edObjectKind_t const *k, struct nk_rect area, bool 
     bool const open = nk_contextual_begin(nk, 0, nk_vec2(w, h), area);
     nk->input.mouse.pos = at;
     if (!open) return -1;
+    Ed_EscapePopup();
     nk_layout_row_dynamic(nk, lab, 1);
     FOR_LOOP(m, row ? 4 : 0) if (nk_contextual_item_label(nk, edr.text[k->menu[m]], NK_TEXT_LEFT)) hit = (int32_t)m;
     if (!row) nk_contextual_close(nk);

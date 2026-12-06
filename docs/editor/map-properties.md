@@ -26,7 +26,8 @@ The pages:
   classification system (`0x8000`). From format 25: terrain fog (`0x2000`) with its style, Z start, Z end, density and
   colour; global weather (a `Weather.slk` effect, `0` none); a custom sound environment (an `EnvironmentType`, empty
   none); a custom light environment (a tileset letter, `0` none); the water tint (`0x10000`) and its colour; the game
-  data set (`0` default, `1` custom, `2` melee; `-1` shows the default). Turning weather on takes the first effect,
+  data set (`0` default, `1` custom, `2` melee; `-1` shows the default; the default is Melee for a
+  [melee map](melee.md) and Custom for any other). Turning weather on takes the first effect,
   the sound environment `[SoundEnvironment]`'s for the map's tileset, the light environment the map's tileset.
   **TODO:** World Editor's first choices, its data set menu (which also has `*_V0` strings), and the colour buttons
   (Windows' colour dialog; greyed, the colours kept) are not compared.

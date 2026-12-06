@@ -452,10 +452,10 @@ void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
 
     /* Retail upkeep only taxes gold returned from mines. A kill bounty is a
      * direct resource change like Bundle of Gold, so credit the rolled amount
-     * in full and clamp it only to the 16-bit resource cap; it used to pass
+     * in full and clamp it only to the resource cap (RESOURCE_MAX); it used to pass
      * through G_ApplyResourceIncome and lose up to 60% under High Upkeep. */
     if (gold > 0) {
-        int32_t available = USHRT_MAX - recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
+        int32_t available = RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
         int32_t credited = MIN(gold, available);
         if (credited > 0) {
             recipient->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += credited;
@@ -470,7 +470,7 @@ void G_AwardKillBounty(edict_t *victim, edict_t *killer) {
         }
     }
     if (lumber > 0) {
-        int32_t available = USHRT_MAX - recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
+        int32_t available = RESOURCE_MAX - (int32_t)recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
         int32_t credited = MIN(lumber, available);
         if (credited > 0) {
             recipient->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += credited;

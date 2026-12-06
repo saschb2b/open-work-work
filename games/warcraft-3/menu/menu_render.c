@@ -140,6 +140,8 @@ static bool UI_FrameIsInteractive(frameDef_t const *frame) {
         case FT_POPUPMENU: case FT_GLUEPOPUPMENU:
         case FT_LISTBOX:
             return true;
+        case FT_SCROLLBAR: /* only while there is something to scroll (UI_DrawSlider) */
+            return frame->Slider.MaxValue > frame->Slider.MinValue;
         case FT_CONTROL:
             return frame->MapListControl.State != NULL;
         case FT_FRAME: case FT_SIMPLEFRAME:
@@ -686,7 +688,7 @@ BZ_HOST_HIDDEN void UI_WireFrameTypeFunctions(frameDef_t *frame) {
                 frame->ui_flags |= UIFLAG_CHECKED;
             }
             break;
-        case FT_SLIDER:
+        case FT_SLIDER: case FT_SCROLLBAR:
             frame->event_handler = UI_SliderEventHandler;
             frame->draw = UI_DrawSlider;
             break;
@@ -1040,6 +1042,7 @@ static void UI_DrawFrameOne(frameDef_t const *frame) {
         case FT_GLUECHECKBOX:
         case FT_SIMPLECHECKBOX:
         case FT_SLIDER:
+        case FT_SCROLLBAR:
         case FT_EDITBOX:
         case FT_GLUEEDITBOX:
         case FT_SLASHCHATBOX:
@@ -1134,20 +1137,37 @@ void UI_TogglePopup(frameDef_t const *frame) {
  * EVENT-TIME CONTROL INTERACTION — called from UI_MouseEventLocal
  * ======================================================================== */
 
+static bool UI_IsSliderFrame(frameDef_t const *frame) {
+    return frame && (frame->Type == FT_SLIDER || frame->Type == FT_SCROLLBAR);
+}
+
+/* A press on a slider: a scrollbar's Inc and Dec buttons step the value once (by StepSize, 1 when the FDF names
+ * none); anywhere else the thumb jumps to the pointer and follows it until the release. */
 void UI_SliderBeginDrag(frameDef_t const *frame, float fdf_x, float fdf_y) {
-    if (!frame || frame->Type != FT_SLIDER) {
-        return;
-    }
-    rect_t const *rect = UI_LayoutRect(frame);
+    rect_t const *rect = UI_IsSliderFrame(frame) ? UI_LayoutRect(frame) : NULL;
+    frameDef_t *slider = (frameDef_t *)frame;
+    sliderParts_t parts;
+    float step;
+
     if (!rect) {
         return;
     }
+    parts = UI_SliderParts(frame, rect);
+    step = frame->Slider.StepSize > 0.0f ? frame->Slider.StepSize : 1.0f;
+    if (UI_PointInRect(fdf_x, fdf_y, &parts.inc)) {
+        slider->Slider.InitialValue = MIN(frame->Slider.MaxValue, frame->Slider.InitialValue + step);
+        return;
+    }
+    if (UI_PointInRect(fdf_x, fdf_y, &parts.dec)) {
+        slider->Slider.InitialValue = MAX(frame->Slider.MinValue, frame->Slider.InitialValue - step);
+        return;
+    }
     frameDef_t const *thumb = UI_FindFrameNear(frame, frame->Slider.ThumbButtonFrame);
-    rect_t thumb_rect = UI_SliderThumbRect(frame, rect, thumb);
+    rect_t thumb_rect = UI_SliderThumbRect(frame, &parts.track, thumb);
     if (UI_PointInRect(fdf_x, fdf_y, rect) || UI_PointInRect(fdf_x, fdf_y, &thumb_rect)) {
         vec2_t mouse = { fdf_x, fdf_y };
         active_slider = frame;
-        ((frameDef_t *)frame)->Slider.InitialValue = UI_SliderValueFromMousePos(frame, rect, thumb, mouse);
+        slider->Slider.InitialValue = UI_SliderValueFromMousePos(frame, &parts.track, thumb, mouse);
     }
 }
 
@@ -1159,9 +1179,10 @@ void UI_SliderUpdateDrag(frameDef_t const *frame, float fdf_x, float fdf_y) {
     if (!rect) {
         return;
     }
+    sliderParts_t const parts = UI_SliderParts(frame, rect);
     frameDef_t const *thumb = UI_FindFrameNear(frame, frame->Slider.ThumbButtonFrame);
     vec2_t mouse = { fdf_x, fdf_y };
-    ((frameDef_t *)frame)->Slider.InitialValue = UI_SliderValueFromMousePos(frame, rect, thumb, mouse);
+    ((frameDef_t *)frame)->Slider.InitialValue = UI_SliderValueFromMousePos(frame, &parts.track, thumb, mouse);
 }
 
 void UI_SliderEndDrag(frameDef_t const *frame) {

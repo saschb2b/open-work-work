@@ -3750,6 +3750,14 @@ void G_PlayerScoreResourceIncome(player_t *player, uint32_t resource_state, int3
 bool G_GetPlayerScoreValue(gameClient_t const *client, uint32_t score, int32_t *value);
 int32_t G_ApplyResourceIncome(player_t *player, uint32_t resource_state, int32_t gross_amount);
 int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resource_state, int32_t gross_amount);
+#define RESOURCE_MAX 9999999 // gold or lumber; 1.29.2 clamps its stored tenths to [0, 99999990] on every change
+                             // (SetPlayerState 0x4a9800, adding 0x4bde70, income 0x4b59b0); see economy doc
+/* Gold or lumber as retail stores any change to them: never below 0, never past RESOURCE_MAX, whatever the source. */
+static inline uint32_t G_ClampResource(int64_t value) { return (uint32_t)MAX(0, MIN(value, RESOURCE_MAX)); }
+/* Adds amount (negative to take) to a player's gold or lumber, clamped as above. */
+static inline void G_AddResource(player_t *player, uint32_t state, int64_t amount) {
+    player->stats[state] = G_ClampResource((int64_t)player->stats[state] + amount);
+}
 bool G_UnitCanReviveHeroes(edict_t const *altar);
 bool G_HeroCanBeRevivedAt(edict_t const *altar, edict_t const *hero);
 
@@ -3898,6 +3906,12 @@ void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_st
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+#define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
+#define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
+#define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
+uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button);
+void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken);
+uint8_t G_BuildMenuButtons(gameClient_t *owner, edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildAllEnabled(void);
 bool G_WorkerCanBuild(edict_t *worker, uint32_t building_id);
 bool G_ProducerCanTrain(edict_t *producer, uint32_t unit_id);

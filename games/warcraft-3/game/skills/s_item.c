@@ -1294,8 +1294,8 @@ BZ_ABILITY_PROC(CAbilityItemGold) {
     amount = S_SpellData(call->item->code, 1, 1); /* DataA / Gold Given */
     if (!isfinite(amount)) return false;
     balance = owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD];
-    result = (uint32_t)MAX(0.0, MIN((double)USHRT_MAX, (double)balance + (double)amount));
-    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)result;
+    result = (uint32_t)MAX(0.0, MIN((double)RESOURCE_MAX, (double)balance + (double)amount));
+    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = result;
     if (result > balance) G_ResourceGainEvent(caster, owner->ps.number, PLAYERSTATE_RESOURCE_GOLD, (int32_t)(result - balance));
     return true;
 }
@@ -1317,8 +1317,8 @@ BZ_ABILITY_PROC(CAbilityItemLumber) {
     amount = S_SpellData(call->item->code, 1, 1); /* DataA / Lumber Given */
     if (!isfinite(amount)) return false;
     balance = owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
-    result = (uint32_t)MAX(0.0, MIN((double)USHRT_MAX, (double)balance + (double)amount));
-    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)result;
+    result = (uint32_t)MAX(0.0, MIN((double)RESOURCE_MAX, (double)balance + (double)amount));
+    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = result;
     if (result > balance) G_ResourceGainEvent(caster, owner->ps.number, PLAYERSTATE_RESOURCE_LUMBER, (int32_t)(result - balance));
     return true;
 }

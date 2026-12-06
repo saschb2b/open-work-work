@@ -300,7 +300,7 @@ static void TS_StepEdit(void) {
         T_ASSERT(ARRAY_COUNT(d->forces) == 3 && d->forces[2].players == 1u << 1 && d->forces[2].flags == allied_victory);
         T_STREQ(TS_Text(d->forces[2].name), TS_T("Bündnis-#"));
         uint32_t const on = use_custom_forces | use_custom_techtree | use_custom_upgrades | modify_ally_priorities;
-        T_EQ(d->flags, 0x8C04u | on);
+        T_EQ(d->flags, (0x8C04u & ~melee_map) | on); /* custom forces end the melee map, in the same edit (ed_melee.c) */
         T_ASSERT(TS_Player(d, 0)->allyHigh == 1u << 2 && TS_Player(d, 0)->allyLow == 1u << 1);
         T_ASSERT(TS_Kept()); /* not World Editor's: left as it was */
         T_ASSERT(strstr(ed.status, TS_T("Eigener Skript-Code-#")) != NULL);

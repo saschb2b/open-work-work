@@ -95,7 +95,7 @@ typedef enum {
     S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_SCENARIOPROPS, S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS,
     S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS, S_MENU_ABILITIES, S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_MENU_MODULE,
     S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED,
-    S_MENU_OBJECTEDITOR, S_COUNT
+    S_MENU_OBJECTEDITOR, S_WARNING_OVERWRITEFILE, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -211,6 +211,7 @@ typedef struct {
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
             struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
+    bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
 } edCmd_t;
 
 /* The open map. orig is the archive as last read or written: a save with no file changed writes it back as it was. */
@@ -254,8 +255,8 @@ typedef struct {
 } edBrushState_t;
 
 typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_REGION, DLG_CAMERA,
-    DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
+    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_OVERWRITE, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_REGION,
+    DLG_CAMERA, DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
     DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */

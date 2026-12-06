@@ -181,7 +181,7 @@ build/bin/maptool -jassgen New.w3m -data War3.mpq -data War3Local.mpq -save New-
 | `w3_jassgen_tables.c` | Random Groups, Map Item Tables, the drop function's pieces |
 | `w3_jassgen_whole.c` | `W3_JassWhole`: the header, the Triggers section, the order of the sections |
 | `w3_jassdata.c`, `.h` | What the generator asks of the data: a placed id's kind, a unit's abilities and team colour, autocast orders, a sound file's label and length (`W3_SoundLength`) |
-| `w3_triggers.c`, `.h` | `W3_ReadTriggers`, `W3_WriteTriggers`, `W3_DefaultTriggers` |
+| `w3_triggers.c`, `.h` | `W3_ReadTriggers`, `W3_WriteTriggers`, `W3_DefaultTriggers` (the triggers and functions are `w3_melee.c`'s `W3_LoadDefaultTriggers`, which [the melee rule](melee.md) compares a `war3map.wtg` with; this adds the names and comments) |
 | `w3_newmap.c` | New Map writes the default triggers |
 | `games/warcraft-3/editor/ed_mapscript.c`, `.h` | The open map and the data handed to the generator: `Ed_MapScriptParts` (a dialog's OK), `Ed_MapScriptSave` (a save), `Ed_MapScriptTell` (status bar and log), `Ed_MapScriptTriggers` (New Map) |
 | `tools/maptool_jassgen.inc`, `maptool_mapscript.inc` | `maptool -jassgen` and its `-save` |
@@ -193,7 +193,9 @@ build/bin/maptool -jassgen New.w3m -data War3.mpq -data War3Local.mpq -save New-
   Footman, a hero, a building, a random unit, a gold mine and an item placed, a region dragged, Ctrl+S, and the
   saved map's script holding each of them; a save of a changed map rewriting Unit Creation and saying so once.
   The fixture data names the triggers `Nahkampf-Initialisierung-R` and `-X` and gives The Frozen Throne another
-  action order, so nothing passes on a name or an order in C.
+  action order and a second trigger in a second category, so nothing passes on a name, an order or a count in C.
+  The editor's fixture `Scripts\common.j` and `Blizzard.j` declare what a new map's script calls: a save checks a
+  script that a dialog's OK rewrote, as it checks a typed one.
 - `test_editor_scen.c` and `test_editor_newmap.c` hold the rewrite on a dialog's OK and New Map's files.
 - `make test-wc3-map-launch`: `process_map_launch.generated_roc_script_creates_the_placed_unit_region_and_camera`
   and `generated_tft_...` launch `Maps/Launch-generated.w3m` and `.w3x`, which test-assets builds with `maptool
