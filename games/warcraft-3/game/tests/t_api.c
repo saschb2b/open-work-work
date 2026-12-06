@@ -3600,9 +3600,10 @@ TEST(wc3_api, set_unit_position_unstucks_from_blocked_pathing) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    /* Warsmash checks (256,256), then the first 64-unit spiral point below it. */
-    T_FEQ(moved->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 192.0f, 0.001f);
+    /* The point's cell (8,8) is blocked and the peasant's radius reaches into every cell of the first ring, so the
+     * second ring's first cell, (7,6), takes it, on that cell's center. */
+    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
 }
 
 /* SetUnitX/Y defer collision settling until the simulation step. Saving
@@ -3646,10 +3647,9 @@ TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
 
     created = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(created);
-    /* Warsmash CreateUnit calls createUnitSimple, which nudges an embedded
-     * unit to the first legal point in its 64-unit spiral. */
-    T_FEQ(created->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(created->s.origin.y, 192.0f, 0.001f);
+    /* CreateUnit runs the same ring search as SetUnitPosition: the second ring's first cell, (7,6). */
+    T_FEQ(created->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(created->s.origin.y, 208.0f, 0.001f);
     T_EQ(level.spawn_overlaps, before); /* a nudged spawn found a spot and is not an overlap */
 }
 
@@ -3872,8 +3872,10 @@ TEST(wc3_api, createunit_avoids_live_unit_collision) {
     T_NOT_NULL(first); T_NOT_NULL(second);
     if (first && second) {
         T_FEQ(first->s.origin.x, 256.0f, 0.001f);
-        T_FEQ(second->s.origin.x, 256.0f, 0.001f);
-        T_FEQ(second->s.origin.y, 192.0f, 0.001f);
+        /* The first ring's first cell (center 272,240) still touches the first peasant; its second, east of it,
+         * is clear. */
+        T_FEQ(second->s.origin.x, 304.0f, 0.001f);
+        T_FEQ(second->s.origin.y, 240.0f, 0.001f);
     }
 }
 
@@ -3922,8 +3924,8 @@ TEST(wc3_api, flyer_unstuck_search_uses_unflyable_instead_of_unwalkable) {
     pathmap[8 * CELLS + 8] = CM_PATHING_UNFLYABLE;
     CM_SetupTestPathmap(CELLS, CELLS, pathmap);
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, 256.0f, 0.001f);
-    T_FEQ(out.y, 192.0f, 0.001f);
+    T_FEQ(out.x, 240.0f, 0.001f);
+    T_FEQ(out.y, 208.0f, 0.001f);
 }
 
 TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
@@ -3955,8 +3957,9 @@ TEST(wc3_api, float_unstuck_collision_uses_sea_domain) {
 
     blocker->data.UnitData = &float_data;
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    T_FEQ(out.x, requested.x, 0.001f);
-    T_FEQ(out.y, requested.y - 64.0f, 0.001f);
+    /* The first ring's first cell (272,240) touches the floating blocker; the next one east is clear. */
+    T_FEQ(out.x, 304.0f, 0.001f);
+    T_FEQ(out.y, 240.0f, 0.001f);
 }
 
 TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
@@ -3973,9 +3976,10 @@ TEST(wc3_api, unit_unstuck_search_skips_live_unit_collision) {
     gi.LinkEntity(blocker);
 
     T_ASSERT(G_FindUnitUnstuckPosition(mover, &requested, &out));
-    /* Requested point is static-blocked; the next spiral point is occupied. */
-    T_FEQ(out.x, 320.0f, 0.001f);
-    T_FEQ(out.y, 192.0f, 0.001f);
+    /* The first ring touches the blocked cell; the second ring's first two cells, (7,6) and (8,6), touch the
+     * footman at (256,192), so its third, (9,6), takes the peasant. */
+    T_FEQ(out.x, 304.0f, 0.001f);
+    T_FEQ(out.y, 208.0f, 0.001f);
 }
 
 TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
@@ -3991,8 +3995,8 @@ TEST(wc3_api, set_unit_position_loc_uses_same_unstuck_search) {
 
     moved = find_test_unit(MAKEFOURCC('h','p','e','a'));
     T_NOT_NULL(moved);
-    T_FEQ(moved->s.origin.x, 256.0f, 0.001f);
-    T_FEQ(moved->s.origin.y, 192.0f, 0.001f);
+    T_FEQ(moved->s.origin.x, 240.0f, 0.001f);
+    T_FEQ(moved->s.origin.y, 208.0f, 0.001f);
 }
 
 /* Issue-418: HumanX03.w3x calls OffsetLocation(GetUnitLoc(null unit), ...) which
