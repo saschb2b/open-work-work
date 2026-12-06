@@ -210,6 +210,7 @@ static void reset_test_state(void) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearTerrainPathEdits();
     G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));
@@ -259,6 +260,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .RuntimeError     = ignore_jass_error,
         .SaveHandle       = G_SaveJassHandle,
         .LoadHandle       = G_LoadJassHandle,
+        .HandleId         = G_JassHandleId,
         .VariableChanged  = G_JassVariableChanged,
     ));
     level.vm = jass_newstate();
@@ -304,6 +306,16 @@ bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai)
     *controller = client->jass.controller;
     *melee_ai = level.bots[number].vm && level.bots[number].mode == BOT_MELEE;
     return true;
+}
+
+/* The owner and resources of the first spawned entity of a class, for the launch tests of placed units
+ * (test_map_launch.c); false when the launched map spawned none. */
+bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources) {
+    FILTER_EDICTS(ent, ent->inuse && ent->class_id == class_id) {
+        *owner = ent->s.player, *resources = ent->resources;
+        return true;
+    }
+    return false;
 }
 
 /* The gold of one player of the loaded match, for the launch of a map whose script the map editor changed
