@@ -16,6 +16,7 @@
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
+#include "ed_viewsel.h"
 #include "ed_melee.h"
 #include "ed_filecmd.h"
 #include "ed_import.h"
@@ -73,6 +74,7 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
+    { S_MENU_VIEWSELECTION, ED_VIEWSEL_KEY, Ed_CmdViewSelection, Ed_HasSelection, NULL, true },
 };
 
 /* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D, U, R and C
@@ -117,7 +119,7 @@ static edItem_t const ed_advanced_items[] = {
  * TODO: World Editor 1.29.2's F4 for the Trigger Editor, F5 for the Sound Editor, F6 for the Object Editor and F12 for
  * the Import Manager are its accelerator table's, not in its data. */
 static edItem_t const ed_module_items[] = {
-    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasMap, NULL, true }, /* a map without a script gets one */
+    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScriptsToggle, Ed_HasMap, NULL, true }, /* a map without a script gets one */
     { S_MENU_MODULE_SOUND, SDLK_F5, Ed_SoundOpen, Ed_HasMap, NULL, true },
     { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
     { S_MENU_IMPORTMANAGER, SDLK_F12, Ed_ImportOpen, Ed_HasMap, NULL, true },
@@ -331,11 +333,14 @@ void Ed_Ask(edAfter_t after) {
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
     if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e)) return;
+    if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
-        bool const plain = it->plain && !Ed_ScriptTyping(); /* the text takes plain keys */
+        /* the text takes plain keys that type or edit (the letters, Delete), not a function key (SDL's keycodes
+         * without a character have SDLK_SCANCODE_MASK): F4 closes the window with the caret in its text too */
+        bool const plain = it->plain && !(Ed_ScriptTyping() && !(it->key & SDLK_SCANCODE_MASK));
         if (it->key && it->key == e->key.keysym.sym && ctrl == !plain && (!it->can || it->can())) {
             it->run();
             return;
@@ -372,7 +377,8 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
-    cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
+    cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE)
+                        : it->key == SDLK_HOME ? Ed_Text(S_HOTKEY_HOME) : SDL_GetKeyName(it->key);
     if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(Ed_CmdName(cmd)));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
