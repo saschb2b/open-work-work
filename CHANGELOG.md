@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Painted ground shows in the map editor.** An Apply Texture stroke now changes the ground you see as you paint,
+  including a tile the map lists but no ground uses yet. Raising or lowering land next to a cliff keeps the grass or
+  dirt the cliff puts on its edge.
 - **Maps can wall off and open ground by script.** Castle Fight builds the walls along its lanes again, and maps that
   ask whether a point can be walked on (DotA) get the answer Warcraft III gives. The walls stay after loading a save.
   Saves from earlier versions don't load.
