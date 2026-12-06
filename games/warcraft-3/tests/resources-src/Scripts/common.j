@@ -90,6 +90,8 @@ native TriggerRegisterGameEvent    takes trigger whichTrigger, gameevent whichGa
 native TriggerRegisterPlayerUnitEvent takes trigger whichTrigger, player whichPlayer, playerunitevent whichPlayerUnitEvent, boolexpr filter returns event
 native TriggerRegisterUnitEvent   takes trigger whichTrigger, unit whichUnit, unitevent whichEvent returns event
 native TriggerAddAction           takes trigger whichTrigger, code actionFunc returns triggeraction
+native TriggerEvaluate            takes trigger whichTrigger returns boolean
+native TriggerExecute             takes trigger whichTrigger returns nothing
 // The map script the editor tests type in (Maps/Launch-script.w3m) gives a player gold from a timer trigger.
 native TriggerRegisterTimerEvent  takes trigger whichTrigger, real timeout, boolean periodic returns event
 native GetLocalPlayer             takes nothing returns player

@@ -40,6 +40,7 @@ typedef struct {
     bool campaign;       /* UnitUI.slk's campaign: the Campaign entry of the melee menu lists it */
     bool tft;            /* version 1: The Frozen Throne's, listed only in its maps */
     bool shown;          /* inEditor 1 and hiddenInEditor 0: the palette lists it */
+    bool changed;        /* a table's object the open map's object data changes: its name and icon are the map's */
     uint32_t base;       /* a custom unit or item of the map's object data: its base; 0 for a table's object */
     uint32_t level, cls; /* an item's Level, and its class as an index of ed_classes (0: none matched) */
 } edUnitObj_t;

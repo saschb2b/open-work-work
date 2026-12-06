@@ -7,13 +7,16 @@
  * runs it too.
  */
 #include "ed_doodad.h"
+#include "ed_escape.h"
 #include "ed_objprops.h"
+#include "ed_overwrite.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
 #include "ed_object.h"
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
+#include "ed_melee.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -402,6 +405,7 @@ static void Ed_MenuBar(void) {
             float const h = ed_menus[m].count * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
             if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
+            Ed_EscapePopup();
             if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
             else Ed_ViewMenu();
             nk_menu_end(nk);
@@ -576,15 +580,16 @@ static void Ed_Palette(void) {
     nk_end(nk);
 }
 
-/* What went wrong last on the left; the map, whether it changed, and its doodads and units on the right. */
+/* What went wrong last on the left; the map, whether it changed, its doodads and units and whether it is a melee map
+ * (ed_melee.c) on the right. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
-    char doc[MAX_PATHLEN + 2 * ED_MAX_STRING + 32] = "";
+    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4];
     float const y = (float)ed.window.height - ED_STATUS_H;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
-        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS),
-                 doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0);
+        Ed_MeleeStatus(melee, sizeof(melee));
+        snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
     }
     if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
         nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * nk->style.window.padding.y, 2);
@@ -626,7 +631,9 @@ void Ed_DialogEnd(bool shown) {
 void Ed_Put(float x, float y, float w, float h) { nk_layout_space_push(ed.nk, nk_rect(x, y, w, h)); }
 
 /* The buttons along a dialog's lower right, labels from left to right, as [OKCancelButtons] places them: Right_Pos
- * and Left_Pos count from the corner, and a third button goes as far again to the left. The one pressed, else -1. */
+ * and Left_Pos count from the corner, and a third button goes as far again to the left. The one pressed, else -1.
+ * Escape presses Cancel, or the only button of a dialog with one, as in a Windows dialog (ed_escape.c); a question
+ * with Yes and No alone does not take it. */
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
     edLayout_t const *b = &ed.lay[LAY_BUTTONS];
     int hit = -1;
@@ -635,6 +642,7 @@ int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
         float const x = w - (float)b->right[0] - (float)j * (float)(b->left[0] - b->right[0]);
         Ed_Put(x, h - (float)(j ? b->left[1] : b->right[1]), (float)b->okc[0], (float)b->okc[1]);
         if (nk_button_label(ed.nk, Ed_Text(labels[i]))) hit = (int)i;
+        if (hit < 0 && Ed_Escaped() && (labels[i] == S_CANCEL || count == 1)) hit = (int)i;
     }
     return hit;
 }
@@ -699,7 +707,14 @@ static void Ed_OpenDialog(void) {
     Ed_DialogEnd(shown);
 }
 
-/* Save As: [StringDialog] without a message, the map path below Maps in the user's own folder, then OK and Cancel. */
+void Ed_SaveAsNow(void) {
+    if (!Ed_SaveAs(ed.name)) return;
+    ed.dialog = DLG_NONE;
+    if (ed.after != AFTER_NONE) Ed_Finish();
+}
+
+/* Save As: [StringDialog] without a message, the map path below Maps in the user's own folder, then OK and Cancel. OK
+ * on the name of a file that exists asks before it replaces it (ed_overwrite.c). */
 static void Ed_SaveAsDialog(void) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     char title[ED_MAX_STRING];
@@ -709,10 +724,7 @@ static void Ed_SaveAsDialog(void) {
         bool const enter = Ed_NameField(0);
         int const hit = Ed_Buttons((float)s->dlg[0], (float)s->dlg[1], (edString_t[]){ S_OK, S_CANCEL }, 2);
         if (hit == 1) ed.dialog = DLG_NONE, ed.after = AFTER_NONE;
-        if ((enter || hit == 0) && Ed_SaveAs(ed.name)) {
-            ed.dialog = DLG_NONE;
-            if (ed.after != AFTER_NONE) Ed_Finish();
-        }
+        if ((enter || hit == 0) && !Ed_OverwriteAsk(ed.name)) Ed_SaveAsNow();
     }
     Ed_DialogEnd(shown);
 }
@@ -746,6 +758,7 @@ void Ed_UIFrame(void) {
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
+    else if (ed.dialog == DLG_OVERWRITE) Ed_OverwriteFrame();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
@@ -755,4 +768,5 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
+    Ed_EscapeFrame();
 }

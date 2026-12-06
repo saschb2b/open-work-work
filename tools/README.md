@@ -23,6 +23,8 @@ Warcraft III assets and game data, plus the repository's own checks.
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data.
+  - `melee [map ...]`: `maptool -melee` over the same maps; prints the ones whose melee flag World Editor's rule does
+    not predict.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
 - `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
@@ -358,16 +360,27 @@ by vertex, the playable area and the camera bounds, what a map keeps from New Ma
 prints what else New Map decides as the map holds it: the most common value of each field of the map edge's
 vertices, the dry water level, `war3map.w3i`'s versions, flags, fog, players and forces, and where `war3map.wts`
 numbers its texts from. It exits 0 when all four agree. Without a map, `-save` writes the map New Map makes from the
-`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, a `.w3x` in The Frozen Throne's format
+`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, with the default triggers of `UI\TriggerData.txt` in `war3map.wtg` and
+`war3map.wct`, a `.w3x` in The Frozen Throne's format
 (test-assets makes `Maps/Launch-newmap.w3m` and `.w3x` from the editor's fixture data). See
 [the editor's New Map](../docs/editor/new-map.md).
 
-`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from `war3map.w3i` (config, the player,
-team and ally-priority functions, the upgrade and tech tree sections, main's environment lines;
-`games/warcraft-3/common/w3_jassgen.c`), compares each with the map's own (same, differs, absent, or in another form
-and left alone; `-v` prints the first differing line), then rewrites the whole script and checks it comes back byte
-for byte. It needs the `-data` archives for `UI\WorldEditData.txt` and `Units\AbilityData.slk`, and exits 0 only when
-the rewrite leaves the script as it is. See [the map script](../docs/editor/scenario.md#the-map-script).
+`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from the map's own files (the globals, the
+Sounds, Regions, Cameras, Unit Creation, Items, Destructable Objects, item table and random group sections, config,
+the player, team and ally-priority functions, the upgrade and tech tree sections, main;
+`games/warcraft-3/common/w3_jassgen*.c`), compares each with the map's own (same, differs, absent, or in another form
+and left alone; `-v` prints the first differing line), rewrites the script and checks it comes back byte for byte,
+then writes the whole script from the map's `war3map.wtg` and `war3map.wct` and compares that too (or says why it
+makes none: variables, parameters, custom text). It needs the `-data` archives for `UI\WorldEditData.txt`,
+`UI\TriggerData.txt`, the unit, item and ability tables and the sound files, and exits 0 only when the rewrite leaves
+the script as it is. With `-save` it writes the map as the editor's save does, the whole script for a map without
+one, else its parts rewritten (test-assets makes `Maps/Launch-generated.w3m` and `.w3x` this way from a `-newmap`
+map with a unit, a region and a camera added). See [the generated script](../docs/editor/map-script.md).
+
+`-melee` lists the reasons a map is no melee map as World Editor 1.29.2 decides it
+(`games/warcraft-3/common/w3_melee.c`: its `WESTRING_NOTMELEE_*` list, with the default triggers from the `-data`
+archives' `UI\TriggerData.txt`) and exits 0 when `war3map.w3i`'s melee flag says the same; `-v` prints the flags, the
+game data set and `war3map.wtg`'s size. See [melee maps](../docs/editor/melee.md).
 
 `-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
 `-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a
@@ -398,7 +411,9 @@ build/bin/maptool -scenario "<file.w3m>" [-mpq "<archive.mpq>"] [-data "<War3.mp
     [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save "<out.w3m>"]
 build/bin/maptool -newmap "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
 build/bin/maptool -newmap -data "<War3.mpq>" [-data "<War3Local.mpq>"]... -save "<out.w3m|out.w3x>"
+build/bin/maptool -melee "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
+tools/oww.py melee                # the melee rule against every one of them
 ```
 
 Example:

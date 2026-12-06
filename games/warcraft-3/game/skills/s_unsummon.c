@@ -143,11 +143,8 @@ static void unsummon_credit(edict_t *thinker, edict_t *building, float removed_h
 
     client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number == building->s.player) {
-        int32_t value;
-        value = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] + gold;
-        client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(value, USHRT_MAX);
-        value = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] + lumber;
-        client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(value, USHRT_MAX);
+        G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
+        G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
         G_RefreshResourceBar(G_GetPlayerEntityByNumber(building->s.player));
     }
 }

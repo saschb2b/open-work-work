@@ -1,8 +1,9 @@
 /*
  * maptool_jassgen.inc - maptool -jassgen and -scenario (included by maptool.c). -jassgen regenerates the parts of
- * war3map.j World Editor 1.29.2 writes from war3map.w3i (games/warcraft-3/common/w3_jassgen.c) and compares each with
- * the map's own script, then rewrites the whole script and checks that it comes back byte for byte
- * (docs/editor/scenario.md#the-map-script); -scenario prints and edits players and forces (docs/editor/scenario.md).
+ * war3map.j World Editor 1.29.2 writes from the map's files (games/warcraft-3/common/w3_jassgen*.c) and compares each
+ * with the map's own script, rewrites the script and checks that it comes back byte for byte, then makes the whole
+ * script from the map's files and triggers and compares that (docs/editor/map-script.md); -scenario prints and edits
+ * players and forces (docs/editor/scenario.md).
  */
 
 /* AbilityData.slk's ids: a tech list id among them is an ability. */
@@ -19,6 +20,85 @@ static bool MapTool_IsAbility(uint32_t id) {
     return false;
 }
 
+/* What the generator asks of the data (w3_jassdata.c): the unit tables and the sound and order tables of the -data
+ * archives, read once, and the map's own objects and files, which change with each map. */
+static w3PathTables_t maptool_jass_path = { .read = MapTool_DataRead, .release = MapTool_DataRelease };
+static w3UnitTables_t maptool_jass_units = { .path = &maptool_jass_path };
+static w3MapDoc_t *maptool_jass_doc;
+
+/* A sound's file as the game finds it: the map's own (an imported file) before the -data archives'. */
+static int MapTool_JassRead(cstring_t name, void **buf) {
+    w3MapFile_t const *own = maptool_jass_doc ? W3Map_Find(maptool_jass_doc, name) : NULL;
+    if (!own) return MapTool_DataRead(name, buf);
+    if (!(*buf = malloc(MAX(ARRAY_COUNT(own->bytes), 1u)))) return -1;
+    return memcpy(*buf, own->bytes, ARRAY_COUNT(own->bytes)), (int)ARRAY_COUNT(own->bytes);
+}
+
+static w3JassData_t maptool_jass_data = { .read = MapTool_JassRead, .release = MapTool_DataRelease };
+
+static void *MapTool_JassFile(w3MapDoc_t *doc, cstring_t name) {
+    w3MapFile_t *f = W3Map_Find(doc, name);
+    return f ? f->data : NULL;
+}
+
+/* The generator's inputs for a decoded map: its files and the data's tables. False, said, when the map lacks
+ * war3map.w3i or war3map.w3e or the -data archives lack a table. ini is the caller's to free. */
+static bool MapTool_JassIn(w3MapDoc_t *doc, w3JassIn_t *in, stbIniCache_t *ini, char **wedata) {
+    char *abil = NULL;
+    static bool tables;
+    *in = (w3JassIn_t){ .w3i = MapTool_JassFile(doc, "war3map.w3i"), .w3e = MapTool_JassFile(doc, "war3map.w3e"),
+                        .w3r = MapTool_JassFile(doc, "war3map.w3r"), .w3c = MapTool_JassFile(doc, "war3map.w3c"),
+                        .w3s = MapTool_JassFile(doc, "war3map.w3s"), .units = MapTool_JassFile(doc, "war3mapUnits.doo"),
+                        .doo = MapTool_JassFile(doc, "war3map.doo"), .wts = MapTool_JassFile(doc, "war3map.wts"),
+                        .ability = MapTool_IsAbility, .data = &maptool_jass_data };
+    if (!maptool_abilities && MapTool_DataRead("Units\\AbilityData.slk", (void **)&abil) > 0)
+        maptool_num_abilities = Stb_SlkLoadBuffer(abil, maptool_ability_schema, (void **)&maptool_abilities, 4);
+    free(abil);
+    if (!tables && !(tables = W3_LoadUnitTables(&maptool_jass_units)))
+        return printf("jassgen: a unit table is missing from the -data archives\n"), false;
+    maptool_jass_doc = doc;
+    maptool_jass_data.units = &maptool_jass_units, maptool_jass_data.w3u = MapTool_JassFile(doc, "war3map.w3u");
+    maptool_jass_data.w3t = MapTool_JassFile(doc, "war3map.w3t"), maptool_jass_data.w3a = MapTool_JassFile(doc, "war3map.w3a");
+    if (!in->w3i || !in->w3e || MapTool_DataRead("UI\\WorldEditData.txt", (void **)wedata) <= 0 || !Stb_IniCacheLoadBuffer(ini, *wedata))
+        return printf("jassgen: no war3map.w3i or war3map.w3e, or no UI\\WorldEditData.txt in the -data archives\n"), false;
+    return W3_JassEnv(ini, in->w3i, &in->env), true;
+}
+
+static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_t nb);
+static stbIniCache_t const *MapTool_TriggerData(void); /* maptool_mapscript.inc */
+
+/* The whole script made from the map's files (W3_JassWhole) against the map's own, with the date its header holds:
+ * for a map whose war3map.wtg the editor reads. A map with more in its triggers says what. */
+static void MapTool_JassWhole(w3MapDoc_t *doc, w3JassIn_t const *in, cstring_t map, bool verbose) {
+    static cstring_t const marks[3] = { "//   Date: ", "//   Map Author: ", "// " };
+    stbIniCache_t const *trig = MapTool_TriggerData();
+    w3MapFile_t const *wtg = W3Map_Find(doc, "war3map.wtg"), *wct = W3Map_Find(doc, "war3map.wct");
+    w3MapFile_t const *fj = W3Map_Find(doc, "war3map.j") ? W3Map_Find(doc, "war3map.j") : W3Map_Find(doc, "scripts\\war3map.j");
+    char const *script = (char const *)fj->bytes;
+    uint32_t const len = ARRAY_COUNT(fj->bytes);
+    cstring_t const eol = memchr(script, '\r', MIN(len, 4096u)) ? "\r\n" : "\n";
+    char err[160] = "no war3map.wtg or war3map.wct", head[3][256] = { "", "", "" };
+    w3Triggers_t t;
+    w3Text_t out = { 0 };
+    if (!trig)
+        return (void)printf("jassgen %s: no UI\\TriggerData.txt in the -data archives\n", map);
+    if (!wtg || !wct || !W3_ReadTriggers((w3Bytes_t){ wtg->bytes, ARRAY_COUNT(wtg->bytes) }, (w3Bytes_t){ wct->bytes, ARRAY_COUNT(wct->bytes) }, trig, &t, err, sizeof(err)))
+        return (void)printf("jassgen %s: whole script not made: %s\n", map, err);
+    /* the header's date, author and name are the script's own: the date is the save's, and a localised install's
+     * war3map.wts names the map in its language where the script keeps the English name (its third line) */
+    FOR_LOOP(k, 3) for (uint32_t i = 0, line = 0; i + strlen(marks[k]) < len && !head[k][0]; i++) {
+        char const *at = script + i + strlen(marks[k]);
+        if ((k < 2 || line == 2) && (!i || script[i - 1] == '\n') && !memcmp(script + i, marks[k], strlen(marks[k])))
+            snprintf(head[k], sizeof(head[k]), "%.*s", (int)strcspn(at, "\r\n"), at);
+        if (script[i] == '\n') line++;
+    }
+    W3_JassWhole(in, &(w3JassWhole_t){ head[2], head[1], head[0], &t, trig }, eol, &out);
+    bool const same = out.len == len && !memcmp(out.text, script, len);
+    printf("jassgen %s: whole script %s\n", map, same ? "byte-identical" : "DIFFERS");
+    if (!same && verbose) MapTool_FirstDiff(out.text ? out.text : "", out.len, script, len);
+    W3_TextFree(&out), W3_FreeTriggers(&t);
+}
+
 /* The first line where a and b part ways, printed from both. */
 static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_t nb) {
     uint32_t i = 0, s = 0;
@@ -32,7 +112,7 @@ static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_
  * whole script against the script. Exit status 0 only when the rewrite leaves the script as it is. */
 static int MapTool_JassGen(cstring_t mpq, cstring_t map, bool verbose) {
     uint32_t size, same = 0;
-    char err[160] = "", *wedata = NULL, *abil = NULL;
+    char err[160] = "", *wedata = NULL;
     w3MapDoc_t doc;
     stbIniCache_t ini = { 0 };
     uint8_t *data = MapTool_ReadMap(mpq, map, &size);
@@ -42,16 +122,12 @@ static int MapTool_JassGen(cstring_t mpq, cstring_t map, bool verbose) {
         return free(data), 1;
     }
     W3Map_Decode(&doc);
-    w3MapFile_t *fi = W3Map_Find(&doc, "war3map.w3i"), *fe = W3Map_Find(&doc, "war3map.w3e");
     w3MapFile_t *fj = W3Map_Find(&doc, "war3map.j");
+    w3JassIn_t in;
     if (!fj) fj = W3Map_Find(&doc, "scripts\\war3map.j");
-    bool ok = fi && fi->data && fe && fe->data && fj && MapTool_DataRead("UI\\WorldEditData.txt", (void **)&wedata) > 0
-              && Stb_IniCacheLoadBuffer(&ini, wedata);
-    if (!maptool_abilities && MapTool_DataRead("Units\\AbilityData.slk", (void **)&abil) > 0)
-        maptool_num_abilities = Stb_SlkLoadBuffer(abil, maptool_ability_schema, (void **)&maptool_abilities, 4);
-    if (!ok) printf("jassgen %s: no war3map.w3i, war3map.w3e or war3map.j, or no UI\\WorldEditData.txt\n", map);
-    w3JassIn_t in = { .w3i = ok ? fi->data : NULL, .w3e = ok ? fe->data : NULL, .ability = MapTool_IsAbility };
-    if (ok) W3_JassEnv(&ini, in.w3i, &in.env);
+    bool const ok = MapTool_JassIn(&doc, &in, &ini, &wedata) && fj;
+    if (!ok) printf("jassgen %s: nothing to measure\n", map);
+    if (ok) W3_JassRefs((char const *)fj->bytes, ARRAY_COUNT(fj->bytes), &in.refs);
     char const *script = ok ? (char const *)fj->bytes : NULL;
     uint32_t const len = ok ? ARRAY_COUNT(fj->bytes) : 0;
     cstring_t const eol = ok && memchr(script, '\r', MIN(len, 4096u)) ? "\r\n" : "\n";
@@ -72,7 +148,9 @@ static int MapTool_JassGen(cstring_t mpq, cstring_t map, bool verbose) {
     if (ok)
         printf("jassgen %s: %u of %u parts the same; rewrite %s (changed 0x%X, foreign 0x%X)\n", map, same, JG_COUNT,
                kept ? "byte-identical" : "DIFFERS", r.changed, r.foreign);
-    W3_TextFree(&out), Stb_IniCacheFree(&ini), free(wedata), free(abil), W3Map_Free(&doc), free(data);
+    if (ok) MapTool_JassWhole(&doc, &in, map, verbose);
+    maptool_jass_doc = NULL;
+    W3_TextFree(&out), Stb_IniCacheFree(&ini), free(wedata), W3Map_Free(&doc), free(data);
     return !kept;
 }
 
@@ -169,22 +247,18 @@ static bool MapTool_ScenarioEdit(mapToolScen_t const *s, w3iFile_t *w, wtsFile_t
 /* war3map.j's parts World Editor writes from war3map.w3i, rewritten after the edits (w3_jassgen.c), as the Scenario
  * dialog's OK does; false, logged, when the -data archives lack UI\WorldEditData.txt or the script is not World
  * Editor's. */
-static bool MapTool_ScenarioScript(w3MapDoc_t *doc, w3iFile_t const *w, w3eFile_t const *e) {
-    char *wedata = NULL, *abil = NULL;
+static bool MapTool_ScenarioScript(w3MapDoc_t *doc) {
+    char *wedata = NULL;
     stbIniCache_t ini = { 0 };
     w3MapFile_t *fj = W3Map_Find(doc, "war3map.j");
     blobFile_t *j = fj ? fj->data : NULL;
     w3Text_t out = { 0 };
-    if (!j || !e || MapTool_DataRead("UI\\WorldEditData.txt", (void **)&wedata) <= 0)
+    w3JassIn_t in;
+    if (!j || !MapTool_JassIn(doc, &in, &ini, &wedata))
         return printf("scenario: no war3map.j, war3map.w3e or UI\\WorldEditData.txt to rewrite the script with\n"), false;
-    Stb_IniCacheLoadBuffer(&ini, wedata);
-    if (!maptool_abilities && MapTool_DataRead("Units\\AbilityData.slk", (void **)&abil) > 0)
-        maptool_num_abilities = Stb_SlkLoadBuffer(abil, maptool_ability_schema, (void **)&maptool_abilities, 4);
-    w3JassIn_t in = { .w3i = w, .w3e = e, .ability = MapTool_IsAbility };
-    W3_JassEnv(&ini, w, &in.env);
     w3JassResult_t const r = W3_JassRewrite(&in, (char const *)j->bytes, ARRAY_COUNT(j->bytes), &out);
     free(j->bytes), j->bytes = (uint8_t *)out.text, ARRAY_COUNT(j->bytes) = out.len;
-    Stb_IniCacheFree(&ini), free(wedata), free(abil);
+    maptool_jass_doc = NULL, Stb_IniCacheFree(&ini), free(wedata);
     if (r.foreign) printf("scenario: war3map.j is not World Editor's (parts 0x%X); it was left as it was\n", r.foreign);
     return !r.foreign;
 }
@@ -203,14 +277,14 @@ static int MapTool_Scenario(mapToolScen_t const *s) {
     }
     W3Map_Decode(&doc);
     w3MapFile_t *fi = W3Map_Find(&doc, "war3map.w3i"), *fs = W3Map_Find(&doc, "war3map.wts");
-    w3MapFile_t *fu = W3Map_Find(&doc, "war3mapUnits.doo"), *fe = W3Map_Find(&doc, "war3map.w3e");
+    w3MapFile_t *fu = W3Map_Find(&doc, "war3mapUnits.doo");
     static unitsFile_t none;
     w3iFile_t *w = fi ? fi->data : NULL;
     unitsFile_t *units = fu && fu->data ? fu->data : &none;
     bool ok = w != NULL;
     if (!ok) printf("scenario %s: no war3map.w3i the codecs read\n", s->map);
     if (ok && (s->num_players || s->num_forces || s->num_teams || s->num_techs))
-        ok = MapTool_ScenarioEdit(s, w, fs ? fs->data : NULL, units) && MapTool_ScenarioScript(&doc, w, fe ? fe->data : NULL);
+        ok = MapTool_ScenarioEdit(s, w, fs ? fs->data : NULL, units) && MapTool_ScenarioScript(&doc);
     if (ok) MapTool_ScenarioPrint(s->map, w, fs ? fs->data : NULL, units);
     if (ok && s->save && !W3Map_Save(&doc, s->save, err, sizeof(err))) printf("scenario: save failed: %s\n", err), ok = 0;
     W3Map_Free(&doc), free(data);

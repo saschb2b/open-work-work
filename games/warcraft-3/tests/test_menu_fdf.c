@@ -5440,15 +5440,90 @@ static bool test_slot_row_hidden(uint32_t row) {
     return !frame || frame->hidden;
 }
 
-/* A 1.29 map's 24 players need more rows than TeamSetupContainer holds (15 of PlayerSlot's 0.025 in its 0.39): the
- * wheel over the rows scrolls them a row at a time, the first shown row sits at the container's top, and a slot's
- * colour steps through all 24 player colours (TeamColor00-23) before it wraps. */
+/* A press and release on a frame at a point, as the mouse delivers them. */
+static void test_press_frame_at(frameDef_t *frame, float x, float y) {
+    T_NOT_NULL(frame);
+    T_NOT_NULL(frame ? frame->event_handler : NULL);
+    if (!frame || !frame->event_handler) return;
+    frame->event_handler(frame, MENU_MOUSE_DOWN, x, y, 1);
+    frame->event_handler(frame, MENU_MOUSE_UP, x, y, 1);
+}
+
+static cstring_t test_slot_team_title(cstring_t row) {
+    frameDef_t const *title = UI_FindChildFrame(UI_FindChildFrame(UI_FindFrame(row), "TeamButton"), "TeamButtonTitle");
+    T_NOT_NULL(title);
+    return title ? title->Text : "";
+}
+
+/* A map with custom forces lists its slots under each force's name (the W3I's), in the forces' order, one line each
+ * at a slot row's height; the team is the force's, so the team button shows its number and cannot be stepped. A map
+ * without forces is a plain list whose host steps a slot's team. Neither outgrows the container: no scrollbar. */
+TEST(menu_fdf, lobby_lists_slots_under_their_force_names) {
+    menuImport_t saved = mi;
+    struct { cstring_t frame, text; } const lines[] = {
+        { "CreateGameForce0", "Defenders" }, { "CreateGamePlayerSlot0", NULL }, { "CreateGamePlayerSlot1", NULL },
+        { "CreateGameForce1", "Spawns" }, { "CreateGamePlayerSlot2", NULL }, { "CreateGamePlayerSlot3", NULL },
+    };
+    rect_t container, rect;
+    frameDef_t *bar;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\SlotList-forces.w3m\"");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    FOR_LOOP(i, sizeof(lines) / sizeof(lines[0])) {
+        frameDef_t const *frame = UI_FindFrame(lines[i].frame);
+
+        T_NOT_NULL(frame);
+        T_ASSERT(frame && !frame->hidden);
+        T_ASSERT(UI_FrameLaidOutRect(frame, &rect));
+        T_FEQ(rect.y, container.y + (float)i * 0.025f, 0.0001f);
+        T_FEQ(rect.x, container.x, 0.0001f);
+        if (lines[i].text) T_STREQ(frame ? frame->Text : "", lines[i].text);
+    }
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 1");
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot2", "NameMenu"), "Fixture Computer (Normal)");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot2"), "TeamButton")->disabled);
+    GameSetup_CycleSlotTeam(2);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
+    bar = UI_FindFrame("TeamSetupScrollBar");
+    T_NOT_NULL(bar);
+    T_FEQ(bar ? bar->Slider.MaxValue : -1.0f, 0.0f, 0.0001f);
+
+    /* No custom forces: the two slots start the list, no name shows, and the host steps slot 1 to the other team. */
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\SlotList-plain.w3m\"");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FindFrame("CreateGameForce0")->hidden && UI_FindFrame("CreateGameForce1")->hidden);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot0"), &rect));
+    T_FEQ(rect.y, container.y, 0.0001f);
+    T_ASSERT(test_slot_row_hidden(2));
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot1"), "TeamButton")->disabled);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 2");
+    GameSetup_CycleSlotTeam(1);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 1");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* A 1.29 map's 24 players need more lines than TeamSetupContainer holds (15 of PlayerSlot's 0.025 in its 0.39):
+ * TeamSetup.fdf's scrollbar shows at the container's right edge and its buttons and thumb move the list, the wheel
+ * over the list scrolls it a line at a time, the first shown line sits at the container's top, and a slot's colour
+ * steps through all 24 player colours (TeamColor00-23) before it wraps. */
 TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
     menuImport_t saved = mi;
     lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 24 };
-    rect_t container, rect;
+    rect_t container, rect, bar_rect;
     unsigned slot, visible, player, type, race, team, color;
-    float cx, cy;
+    frameDef_t *bar, *header;
+    float cx, cy, bx;
 
     FOR_LOOP(i, 24) {
         echo.slots[i] = MAKE(lobbySlot_t, .visible = true, .type = LOBBY_SLOT_OPEN, .map_player = i, .team = i, .color = i);
@@ -5466,10 +5541,25 @@ TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
     GameSetup_UpdateLobbySetup(&echo);
     UI_DrawFrame(UI_FindFrame("GameChatroom"));
     T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
-    T_ASSERT(!test_slot_row_hidden(0) && !test_slot_row_hidden(14));
-    T_ASSERT(test_slot_row_hidden(15) && test_slot_row_hidden(23));
+    /* 25 lines: the fixture's force "Team 1" over its players 0 and 1, then the echo's 22 slots of no force. */
+    header = UI_FindFrame("CreateGameForce0");
+    T_NOT_NULL(header);
+    T_STREQ(header ? header->Text : "", "Team 1");
+    T_ASSERT(UI_FrameLaidOutRect(header, &rect));
+    T_FEQ(rect.y, container.y, 0.0001f);
+    T_ASSERT(!test_slot_row_hidden(0) && !test_slot_row_hidden(13));
+    T_ASSERT(test_slot_row_hidden(14) && test_slot_row_hidden(23));
+    /* The scrollbar hangs from the container's top right corner and stands at the top of its ten further lines. */
+    bar = UI_FindFrame("TeamSetupScrollBar");
+    T_NOT_NULL(bar);
+    T_ASSERT(UI_FrameLaidOutRect(bar, &bar_rect));
+    T_FEQ(bar_rect.x + bar_rect.w, container.x + container.w, 0.0001f);
+    T_FEQ(bar_rect.y, container.y, 0.0001f);
+    T_FEQ(bar_rect.h, 0.38f, 0.0001f);
+    T_FEQ(bar->Slider.MaxValue, 10.0f, 0.0001f);
+    T_FEQ(bar->Slider.InitialValue, 10.0f, 0.0001f);
 
-    /* Off the rows the wheel is not the lobby's; over them it stops once the last row is shown (rows 9-23). */
+    /* Off the list the wheel is not the lobby's; over it, it stops once the last line is shown (slots 9-23). */
     cx = container.x + container.w * 0.5f, cy = container.y + container.h * 0.5f;
     T_ASSERT(!gameSetupScreen.scroll(container.x + container.w + 0.01f, cy, -1));
     T_ASSERT(!test_slot_row_hidden(0));
@@ -5482,8 +5572,27 @@ TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
     T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot23"), &rect));
     T_FEQ(rect.y, container.y + 14.0f * rect.h, 0.0001f);
     T_ASSERT(rect.y + rect.h <= container.y + container.h + 0.0001f);
+    T_ASSERT(header->hidden);
+    T_FEQ(bar->Slider.InitialValue, 0.0f, 0.0001f);
     T_ASSERT(gameSetupScreen.scroll(cx, cy, 1));
     T_ASSERT(!test_slot_row_hidden(8) && test_slot_row_hidden(23));
+    T_FEQ(bar->Slider.InitialValue, 1.0f, 0.0001f);
+
+    /* The scrollbar's bottom button steps a line down and its top button a line up (the screen follows the bar's
+     * value on its next refresh); a press at either end of the track between them takes the list to that end. */
+    bx = bar_rect.x + bar_rect.w * 0.5f;
+    test_press_frame_at(bar, bx, bar_rect.y + bar_rect.h - 0.005f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(test_slot_row_hidden(8) && !test_slot_row_hidden(23));
+    test_press_frame_at(bar, bx, bar_rect.y + 0.005f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(!test_slot_row_hidden(8) && test_slot_row_hidden(23));
+    test_press_frame_at(bar, bx, bar_rect.y + 0.017f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(!header->hidden && !test_slot_row_hidden(0) && test_slot_row_hidden(14));
+    test_press_frame_at(bar, bx, bar_rect.y + bar_rect.h - 0.017f);
+    gameSetupScreen.refresh(0);
+    T_ASSERT(header->hidden && test_slot_row_hidden(8) && !test_slot_row_hidden(23));
 
     /* Colour 15 steps on to 16 (no longer back to red), the last player colour wraps to the first. */
     captured_command[0] = '\0';

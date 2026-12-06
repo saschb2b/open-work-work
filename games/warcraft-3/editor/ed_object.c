@@ -66,6 +66,14 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
     [OT_LEVEL] = "WESTRING_GEVAL_LVL",
     [OT_NONE] = "WESTRING_NONE",
     [OT_NAME] = "WESTRING_NAME",
+    [OT_RAW] = "WESTRING_MENU_OE_TOGGLERAWDATA",
+    [OT_FIND] = "WESTRING_MENU_OE_FIND",
+    [OT_FINDNEXT] = "WESTRING_MENU_OE_FINDNEXT",
+    [OT_FINDPREV] = "WESTRING_MENU_OE_FINDPREV",
+    [OT_FINDTITLE] = "WESTRING_FINDDLG_TITLE",
+    [OT_FINDLABEL] = "WESTRING_FINDDLG_FIND",
+    [OT_FINDCASE] = "WESTRING_FINDDLG_CASESENS",
+    [OT_SHIFT] = "WESTRING_HOTKEY_MOD_SHIFT",
 };
 
 edObjects_t edoe;
@@ -340,6 +348,24 @@ void Ed_ObjName(w3ObjKind_t kind, uint32_t id, uint32_t base, char *out, size_t 
     Ed_ObjNameOf(kind, &o, out, size);
 }
 
+/* The W3O_USE_* class the metadata picks a unit's or an item's fields by. */
+uint8_t Ed_ObjUse(w3UnitKind_t kind) {
+    return kind == W3_UK_ITEM ? W3O_USE_ITEM : kind == W3_UK_BUILDING ? W3O_USE_BUILDING
+         : kind == W3_UK_HERO ? W3O_USE_HERO : W3O_USE_UNIT;
+}
+
+/* An object's value of the field its class reads from a table column (a unit's and an item's Art are uico and iico),
+ * as the field list holds it: the map's modification, a custom object's base's, else the tables'. What the editor
+ * shows of an object outside the Object Editor (the Unit palette's icon) asks here, so both show the same. False, out
+ * empty, when the metadata has no such field for the class or nothing gives it a value. */
+bool Ed_ObjColumn(w3ObjKind_t kind, edObj_t const *o, cstring_t column, char *out, size_t size) {
+    out[0] = '\0';
+    FOR_EACH_ARRAY(w3ObjField_t, f, edoe.data[kind].fields)
+        if (f->field && !strcmp(f->field, column) && W3_ObjFieldFor(f, o->use))
+            return Ed_ObjValueOf(kind, o, f, Ed_ObjNameLevel(kind, f), out, size);
+    return false;
+}
+
 /* ------------------------------------------------------------------------------------------------ the tree */
 
 static int Ed_ObjOrder(void const *a, void const *b) {
@@ -388,8 +414,7 @@ static void Ed_ObjStandard(bool tft) {
         if (edoe.tab > W3O_ITEMS || u->base || u->kind == W3_UK_START || item != (edoe.tab == W3O_ITEMS) || !u->shown)
             continue;
         if (u->tft && !tft) continue;
-        uint8_t const use = item ? W3O_USE_ITEM : u->kind == W3_UK_BUILDING ? W3O_USE_BUILDING
-                          : u->kind == W3_UK_HERO ? W3O_USE_HERO : W3O_USE_UNIT;
+        uint8_t const use = Ed_ObjUse(u->kind);
         uint8_t const at[ED_OBJ_LEVELS] = { item ? (uint8_t)u->cls : (uint8_t)u->race, (uint8_t)u->campaign,
                                             (uint8_t)u->group };
         Ed_ObjPush(u->b.value, u->b.value, use, item ? 1 : 3, at);
@@ -481,7 +506,7 @@ void Ed_ObjSelect(int32_t i) {
 }
 
 void Ed_ObjOpen(void) {
-    edoe.open = true;
+    edoe.open = edoe.front = true;
     nk_window_show(ed.nk, "objects", NK_SHOWN);
     Ed_ObjList();
 }

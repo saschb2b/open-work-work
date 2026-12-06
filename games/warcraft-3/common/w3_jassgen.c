@@ -1,61 +1,123 @@
 /*
  * w3_jassgen.c - the parts of war3map.j World Editor 1.29.2 writes from war3map.w3i (w3_jassgen.h,
- * docs/editor/scenario.md#the-map-script). Each part is a function of the map's players, forces, ally priorities,
+ * docs/editor/map-script.md), and the rewrite that puts every generated part into a script. Each part here is a
+ * function of the map's players, forces, ally priorities,
  * upgrades, techs, camera bounds and environment, written in World Editor's text: four-space indents, "Player(N)",
- * reals with one decimal, fog values with three. The forms were read off the 187 1.29.2 maps' scripts; maptool -script
+ * reals with one decimal, fog values with three. The forms were read off the 187 1.29.2 maps' scripts; maptool -jassgen
  * measures them against every one.
  */
-#include "games/warcraft-3/common/w3_jassgen.h"
+#include "games/warcraft-3/common/w3_jassgen_local.h"
 #include "games/warcraft-3/common/w3_props.h"
 #include "common/mapinfo.h"
 #include <stdarg.h>
 
-#define W3_JASS_LINE 1024     // bytes; the longest generated line (main's SetCameraBounds) is under 400
 #define W3_JASS_GROW 4096     // bytes a text grows by at least, so a part does not reallocate per line
 #define W3_WEATHER_SPAN 128.0f // world units per terrain tile: the weather area spans the terrain's vertices
 
 /* Where a part sits in a script and which lines World Editor writes in it; a part holding another line is not its
- * form and is left alone. The Upgrades and TechTree parts are sections: a header comment and their functions. */
+ * form and is left alone. A section is its header comment and everything up to the next section's. */
 typedef struct {
-    cstring_t name;       /* the function, or the section's header word */
-    bool section;         /* a section: its header comment and functions, inserted before the Players section */
-    bool optional;        /* absent when it has nothing to say; then its text ends with a blank line */
-    cstring_t lines[16];  /* the statements it may hold, by their start after the indent; NULL ends */
+    cstring_t name;           /* the function, or the section's header word */
+    bool section;             /* a section: inserted before the next section the script has when it is new */
+    bool optional;            /* absent when it has nothing to say */
+    bool nested;              /* its statements nest (if, loop): any indent of four spaces a level */
+    cstring_t const *lines;   /* the statements it may hold, by their start after the indent; NULL ends */
 } w3JassForm_t;
 
-static w3JassForm_t const w3_jass_forms[JG_COUNT] = {
-    [JG_CONFIG] = { "config", false, false, {
-        "call SetMapName(", "call SetMapDescription(", "call SetPlayers(", "call SetTeams(", "call SetGamePlacement(",
-        "call DefineStartLocation(", "// Player setup", "call InitCustomPlayerSlots(", "call SetPlayerSlotAvailable(",
-        "call InitGenericPlayerSlots(", "call InitCustomTeams(", "call InitAllyPriorities(" } },
-    [JG_SLOTS] = { "InitCustomPlayerSlots", false, false, {
-        "// Player ", "call SetPlayerStartLocation(", "call ForcePlayerStartLocation(", "call SetPlayerColor(",
-        "call SetPlayerRacePreference(", "call SetPlayerRaceSelectable(", "call SetPlayerController(" } },
-    [JG_TEAMS] = { "InitCustomTeams", false, false, {
-        "// Force: ", "call SetPlayerTeam(", "call SetPlayerState(", "//   ", "call SetPlayerAllianceState",
-        "call SetPlayerAlliance(" } },
-    [JG_ALLYPRI] = { "InitAllyPriorities", false, true, { "call SetStartLocPrioCount(", "call SetStartLocPrio(" } },
-    [JG_UPGRADES] = { "Upgrades", true, true, {
-        "//", "function InitUpgrades", "endfunction", "call SetPlayerTechResearched(", "call SetPlayerTechMaxAllowed(",
-        "call InitUpgrades_Player" } },
-    [JG_TECHTREE] = { "TechTree", true, true, {
-        "//", "function InitTechTree", "endfunction", "call SetPlayerTechMaxAllowed(",
-        "call SetPlayerAbilityAvailable(", "call InitTechTree_Player" } },
-    [JG_MAIN] = { "main", false, false, { NULL } },
-};
-
-/* main's lines World Editor writes from war3map.w3i at its top, in its order; the lines after them (sounds, regions,
- * cameras, units, triggers) come from other files and stay. */
-static cstring_t const w3_main_env[] = {
+static cstring_t const w3_lines_config[] = {
+    "call SetMapName(", "call SetMapDescription(", "call SetPlayers(", "call SetTeams(", "call SetGamePlacement(",
+    "call DefineStartLocation(", "// Player setup", "call InitCustomPlayerSlots(", "call SetPlayerSlotAvailable(",
+    "call InitGenericPlayerSlots(", "call InitCustomTeams(", "call InitAllyPriorities(", NULL };
+static cstring_t const w3_lines_slots[] = {
+    "// Player ", "call SetPlayerStartLocation(", "call ForcePlayerStartLocation(", "call SetPlayerColor(",
+    "call SetPlayerRacePreference(", "call SetPlayerRaceSelectable(", "call SetPlayerController(", NULL };
+static cstring_t const w3_lines_teams[] = {
+    "// Force: ", "call SetPlayerTeam(", "call SetPlayerState(", "//   ", "call SetPlayerAllianceState",
+    "call SetPlayerAlliance(", NULL };
+static cstring_t const w3_lines_allypri[] = { "call SetStartLocPrioCount(", "call SetStartLocPrio(", NULL };
+static cstring_t const w3_lines_upgrades[] = {
+    "call SetPlayerTechResearched(", "call SetPlayerTechMaxAllowed(", "call InitUpgrades_Player", NULL };
+static cstring_t const w3_lines_techtree[] = {
+    "call SetPlayerTechMaxAllowed(", "call SetPlayerAbilityAvailable(", "call InitTechTree_Player", NULL };
+/* main's lines in World Editor's order: the environment from war3map.w3i, then its calls of the sections' functions */
+static cstring_t const w3_lines_main[] = {
     "local weathereffect we", "call SetCameraBounds(", "call SetDayNightModels(", "call SetTerrainFogEx(",
     "call SetWaterBaseColor(", "set we = AddWeatherEffect( Rect(", "call EnableWeatherEffect( we, true )",
     "call NewSoundEnvironment(", "call SetAmbientDaySound(", "call SetAmbientNightSound(", "call SetMapMusic(",
+    "call InitSounds(  )", "call CreateRegions(  )", "call CreateCameras(  )", "call InitUpgrades(  )",
+    "call InitTechTree(  )", "call CreateAllDestructables(  )", "call CreateAllItems(  )", "call InitRandomGroups(  )",
+    "call CreateAllUnits(  )", "call InitBlizzard(  )", "call InitGlobals(  )", "call InitCustomTriggers(  )",
+    "call RunInitializationTriggers(  )", NULL };
+static cstring_t const w3_lines_globals[] = {
+    "// Generated", "rect ", "camerasetup ", "sound ", "string ", "trigger ", "unit ", "destructable ",
+    "// Random Groups", "integer array gg_rg_", NULL };
+static cstring_t const w3_lines_drops[] = {
+    "local widget  trigWidget = null", "local unit    trigUnit   = null", "local integer itemID     = 0",
+    "local boolean canDrop    = true", "set trigWidget = bj_lastDyingWidget", "if (trigWidget == null) then",
+    "set trigUnit = GetTriggerUnit()", "endif", "if (trigUnit != null) then", "set canDrop = ", "if (canDrop",
+    "// Item set ", "call RandomDistReset(  )", "call RandomDistAddItem( ", "set itemID = RandomDistChoose(  )",
+    "call UnitDropItem( trigUnit, itemID )", "else", "call WidgetDropItem( trigWidget, itemID )",
+    "set bj_lastDyingWidget = null", "call DestroyTrigger(GetTriggeringTrigger())", NULL };
+static cstring_t const w3_lines_groups[] = {
+    "local integer curset", "// Group ", "call RandomDistReset(  )", "call RandomDistAddItem( ",
+    "set curset = RandomDistChoose(  )", "if (curset == ", "elseif (curset == ", "else", "endif", "set gg_rg_", NULL };
+static cstring_t const w3_lines_sounds[] = {
+    "set gg_snd_", "call SetSoundParamsFromLabel( ", "call SetSoundDuration( ", "call SetSoundChannel( ",
+    "call SetSoundVolume( ", "call SetSoundPitch( ", "call SetSoundDistances( ", "call SetSoundDistanceCutoff( ",
+    "call SetSoundConeAngles( ", "call SetSoundConeOrientation( ", NULL };
+static cstring_t const w3_lines_dests[] = {
+    "local destructable d", "local trigger t", "local real life", "set gg_dest_", "set life = GetDestructableLife( ",
+    "call SetDestructableLife( ", NULL };
+static cstring_t const w3_lines_items[] = {
+    "local integer itemID", "call CreateItem( ", "set itemID = ChooseRandomItemEx( ", "if (itemID != -1) then", "endif",
+    NULL };
+static cstring_t const w3_lines_units[] = {
+    "local player p = Player(", "local unit u", "local integer unitID", "local trigger t", "local real life",
+    "set u = CreateUnit( p, ", "set gg_unit_", "set life = GetUnitState( ", "call SetUnitState( ", "call SetUnitColor( ",
+    "call SetResourceAmount( ", "call SetHeroLevel( ", "call SetHeroStr( ", "call SetHeroAgi( ", "call SetHeroInt( ",
+    "call SelectHeroSkill( ", "call IssueImmediateOrder( ", "call SetUnitAcquireRange( ", "call UnitAddItemToSlotById( ",
+    "call WaygateSetDestination( ", "call WaygateActivate( ", "set t = CreateTrigger(  )",
+    "call TriggerRegisterUnitEvent( t, ", "call TriggerAddAction( t, function ", "set unitID = ", "if (unitID != -1) then",
+    "endif", "call RandomDistReset(  )", "call RandomDistAddItem( '", "call Create", NULL };
+static cstring_t const w3_lines_regions[] = {
+    "local weathereffect we", "set gg_rct_", "set we = AddWeatherEffect( gg_rct_", "call EnableWeatherEffect( we, true )",
+    "call SetSoundPosition( gg_snd_", "call RegisterStackedSound( gg_snd_", NULL };
+static cstring_t const w3_lines_cameras[] = {
+    "set gg_cam_", "call CameraSetupSetField( gg_cam_", "call CameraSetupSetDestPosition( gg_cam_", NULL };
+
+static w3JassForm_t const w3_jass_forms[JG_COUNT] = {
+    [JG_CONFIG] = { "config", false, false, false, w3_lines_config },
+    [JG_SLOTS] = { "InitCustomPlayerSlots", false, false, false, w3_lines_slots },
+    [JG_TEAMS] = { "InitCustomTeams", false, false, false, w3_lines_teams },
+    [JG_ALLYPRI] = { "InitAllyPriorities", false, true, false, w3_lines_allypri },
+    [JG_UPGRADES] = { "Upgrades", true, true, false, w3_lines_upgrades },
+    [JG_TECHTREE] = { "TechTree", true, true, false, w3_lines_techtree },
+    [JG_MAIN] = { "main", false, false, false, w3_lines_main },
+    [JG_GLOBALS] = { "globals", false, false, false, w3_lines_globals },
+    [JG_DROPS] = { "Unit Item Tables", true, true, true, w3_lines_drops },
+    [JG_SOUNDS] = { "Sounds", true, true, false, w3_lines_sounds },
+    [JG_DESTS] = { "Destructable Objects", true, true, false, w3_lines_dests },
+    [JG_ITEMS] = { "Items", true, true, true, w3_lines_items },
+    [JG_UNITS] = { "Unit Creation", true, true, true, w3_lines_units },
+    [JG_REGIONS] = { "Regions", true, true, false, w3_lines_regions },
+    [JG_CAMERAS] = { "Cameras", true, true, false, w3_lines_cameras },
+    [JG_GROUPS] = { "Random Groups", true, true, true, w3_lines_groups },
+    [JG_TABLES] = { "Map Item Tables", true, true, true, w3_lines_drops },
 };
 
-/* main's calls the upgrade and tech parts are made before: the first of these after the environment lines. */
-static cstring_t const w3_main_after[] = {
-    "call CreateAllDestructables(", "call CreateAllItems(", "call InitRandomGroups(", "call CreateAllUnits(",
-    "call InitBlizzard(",
+/* The sections of a script in World Editor's order (read off the 1.29.2 maps' scripts): a new section goes before
+ * the first of those after it that the script has. Custom Script Code and Triggers (from war3map.wct and war3map.wtg)
+ * are not rewritten; they stay as they are. */
+static cstring_t const w3_sections[] = {
+    "Global Variables", "Random Groups", "Map Item Tables", "Unit Item Tables", "Sounds", "Destructable Objects", "Items",
+    "Unit Creation", "Regions", "Cameras", "Custom Script Code", "Triggers", "Upgrades", "TechTree", "Players",
+    "Main Initialization", "Map Configuration",
+};
+
+/* The parts in the order a script holds them: a rewrite goes through them so, which keeps new sections in order. */
+static w3JassPart_t const w3_part_order[JG_COUNT] = {
+    JG_GLOBALS, JG_GROUPS, JG_TABLES, JG_DROPS, JG_SOUNDS, JG_DESTS, JG_ITEMS, JG_UNITS, JG_REGIONS, JG_CAMERAS, JG_UPGRADES, JG_TECHTREE,
+    JG_SLOTS, JG_TEAMS, JG_ALLYPRI, JG_MAIN, JG_CONFIG,
 };
 
 /* war3map.w3i's player types and races as World Editor names them in the script (common.j's MAP_CONTROL_ and
@@ -75,22 +137,23 @@ static struct {
     { share_advanced_unit_control, "Advanced Unit Control", "SetPlayerAllianceStateFullControlBJ" },
 };
 
-static cstring_t const w3_rule = "//***************************************************************************";
+cstring_t const w3_rule = "//***************************************************************************";
 
 cstring_t const w3_jass_parts[JG_COUNT] = {
     "config", "InitCustomPlayerSlots", "InitCustomTeams", "InitAllyPriorities", "Upgrades", "TechTree", "main",
+    "globals", "Unit Item Tables", "Sounds", "Destructable Objects", "Items", "Unit Creation", "Regions", "Cameras",
+    "Random Groups", "Map Item Tables",
 };
 
 void W3_TextFree(w3Text_t *t) { free(t->text), *t = (w3Text_t){ 0 }; }
 
-static void W3_Append(w3Text_t *t, char const *text, uint32_t len) {
+void W3_Append(w3Text_t *t, char const *text, uint32_t len) {
     if (t->len + len + 1 > t->cap)
         t->cap = MAX(t->cap * 2, t->len + len + 1 + W3_JASS_GROW), t->text = realloc(t->text, t->cap);
     memcpy(t->text + t->len, text, len), t->len += len, t->text[t->len] = '\0';
 }
 
-/* One line: four spaces per indent, the formatted text, the script's line end. */
-static void W3_Line(w3Text_t *t, cstring_t eol, int indent, cstring_t fmt, ...) {
+void W3_Line(w3Text_t *t, cstring_t eol, int indent, cstring_t fmt, ...) {
     char line[W3_JASS_LINE];
     va_list args;
     va_start(args, fmt);
@@ -102,8 +165,7 @@ static void W3_Line(w3Text_t *t, cstring_t eol, int indent, cstring_t fmt, ...) 
     W3_Append(t, eol, (uint32_t)strlen(eol));
 }
 
-/* A JASS string literal's body: World Editor doubles the backslashes of a path. */
-static void W3_Quote(cstring_t in, char *out, size_t size) {
+void W3_Quote(cstring_t in, char *out, size_t size) {
     size_t n = 0;
     for (; in && *in && n + 2 < size; in++) {
         if (*in == '\\' || *in == '"') out[n++] = '\\';
@@ -237,7 +299,7 @@ static void W3_AllyPri(w3JassIn_t const *in, cstring_t eol, w3Text_t *t) {
     W3_Line(t, eol, 0, "");
 }
 
-static void W3_Header(cstring_t word, cstring_t eol, w3Text_t *t) {
+void W3_Header(cstring_t word, cstring_t eol, w3Text_t *t) {
     W3_Line(t, eol, 0, "%s", w3_rule);
     W3_Line(t, eol, 0, "//*");
     W3_Line(t, eol, 0, "//*  %s", word);
@@ -341,6 +403,37 @@ static void W3_MainEnv(w3JassIn_t const *in, cstring_t eol, w3Text_t *t) {
     W3_Line(t, eol, 1, "call SetMapMusic( \"Music\", true, 0 )");
 }
 
+/* Whether a part has anything to say for the map: main calls only the functions the script holds. */
+static bool W3_Has(w3JassIn_t const *in, w3JassPart_t part) {
+    w3Text_t t = { 0 };
+    W3_JassPart(in, part, "\n", &t);
+    bool const has = t.len > 0;
+    return W3_TextFree(&t), has;
+}
+
+/* main's body: the environment, then the sections' functions in World Editor's order, each only when its section is
+ * there, and the blank line before its end. */
+static void W3_Main(w3JassIn_t const *in, cstring_t eol, w3Text_t *t) {
+    struct { cstring_t name; bool has; } const calls[] = {
+        { "InitSounds", in->w3s && ARRAY_COUNT(in->w3s->sounds) },
+        { "CreateRegions", in->w3r && ARRAY_COUNT(in->w3r->regions) },
+        { "CreateCameras", in->w3c && ARRAY_COUNT(in->w3c->cameras) },
+        { "InitUpgrades", W3_Has(in, JG_UPGRADES) },
+        { "InitTechTree", W3_Has(in, JG_TECHTREE) },
+        { "CreateAllDestructables", W3_HasDests(in) },
+        { "CreateAllItems", W3_HasItems(in) },
+        { "InitRandomGroups", ARRAY_COUNT(in->w3i->unitTables) > 0 },
+        { "CreateAllUnits", W3_Has(in, JG_UNITS) },
+        { "InitBlizzard", true },
+        { "InitGlobals", true },
+        { "InitCustomTriggers", true },
+        { "RunInitializationTriggers", in->refs.runinit },
+    };
+    W3_MainEnv(in, eol, t);
+    FOR_LOOP(i, sizeof(calls) / sizeof(*calls)) if (calls[i].has) W3_Line(t, eol, 1, "call %s(  )", calls[i].name);
+    W3_Line(t, eol, 0, "");
+}
+
 void W3_JassEnv(stbIniCache_t const *wedata, w3iFile_t const *w3i, w3JassEnv_t *env) {
     char const ground[2] = { (char)w3i->ground, 0 };
     char const light[2] = { (char)(w3i->format >= 25 && w3i->light ? w3i->light : w3i->ground), 0 };
@@ -364,7 +457,17 @@ void W3_JassPart(w3JassIn_t const *in, w3JassPart_t part, cstring_t eol, w3Text_
     case JG_ALLYPRI: W3_AllyPri(in, eol, out); break;
     case JG_UPGRADES: W3_Section(in, false, eol, out); break;
     case JG_TECHTREE: W3_Section(in, true, eol, out); break;
-    case JG_MAIN: W3_MainEnv(in, eol, out); break;
+    case JG_MAIN: W3_Main(in, eol, out); break;
+    case JG_GLOBALS: W3_JassGlobals(in, eol, out); break;
+    case JG_DROPS: W3_JassUnitTables(in, eol, out); break;
+    case JG_SOUNDS: W3_JassSounds(in, eol, out); break;
+    case JG_DESTS: W3_JassDests(in, eol, out); break;
+    case JG_ITEMS: W3_JassItems(in, eol, out); break;
+    case JG_UNITS: W3_JassUnits(in, eol, out); break;
+    case JG_REGIONS: W3_JassRegions(in, eol, out); break;
+    case JG_CAMERAS: W3_JassCameras(in, eol, out); break;
+    case JG_GROUPS: W3_JassGroups(in, eol, out); break;
+    case JG_TABLES: W3_JassItemTables(in, eol, out); break;
     default: break;
     }
 }
@@ -421,59 +524,94 @@ static uint32_t W3_SectionAt(char const *s, uint32_t size, cstring_t word) {
     return h < size ? W3_Prev(s, W3_Prev(s, h)) : size;
 }
 
-bool W3_JassFind(char const *script, uint32_t size, w3JassPart_t part, uint32_t *start, uint32_t *end) {
-    char head[W3_JASS_LINE];
-    bool const section = w3_jass_forms[part].section;
-    snprintf(head, sizeof(head), "function %s takes nothing returns nothing",
-             section ? (part == JG_UPGRADES ? "InitUpgrades" : "InitTechTree") : w3_jass_forms[part].name);
-    uint32_t const s = section ? W3_SectionAt(script, size, w3_jass_forms[part].name) : 0;
-    uint32_t const f = W3_FindLine(script, size, s, head, false);
-    if (s == size || f == size) return false;
-    if (part == JG_MAIN) { /* main's environment lines, from its first line on while they are World Editor's */
-        uint32_t p = W3_Next(script, size, f), k = 0, l, next;
-        for (uint32_t e; p < size; p = next) {
-            e = W3_Trim(script, size, p, &l, &next);
-            while (k < sizeof(w3_main_env) / sizeof(*w3_main_env) && !W3_Starts(script, l, e, w3_main_env[k])) k++;
-            if (k == sizeof(w3_main_env) / sizeof(*w3_main_env)) break;
-        }
-        return *start = W3_Next(script, size, f), *end = p, true;
-    }
-    uint32_t e = W3_Next(script, size, W3_FindLine(script, size, f, "endfunction", false));
-    if (w3_jass_forms[part].optional && W3_Blank(script, size, e)) e = W3_Next(script, size, e); /* the blank after */
-    return *start = section ? s : f, *end = e, true;
+/* Where a section that starts at s ends: the next section's rule line, past its own header's two. */
+static uint32_t W3_SectionEnd(char const *s, uint32_t size, uint32_t at) {
+    FOR_LOOP(i, 5) at = W3_Next(s, size, at); // the header's five lines: rule, comment, name, comment, rule
+    return W3_FindLine(s, size, at, w3_rule, false);
 }
 
-/* Whether the part's text in [start, end) is in World Editor's form: each line blank, a function's head or end, or
- * one of the part's statements. main's is when it starts with the camera bounds (or the weather's local). */
+/* Where a new section goes: the start of the first section after it, in World Editor's order, that the script has. */
+static uint32_t W3_SectionSlot(char const *s, uint32_t size, cstring_t word) {
+    uint32_t i = 0, at = size;
+    while (i < sizeof(w3_sections) / sizeof(*w3_sections) && strcmp(w3_sections[i], word)) i++;
+    for (i++; at == size && i < sizeof(w3_sections) / sizeof(*w3_sections); i++) at = W3_SectionAt(s, size, w3_sections[i]);
+    return at;
+}
+
+bool W3_JassFind(char const *script, uint32_t size, w3JassPart_t part, uint32_t *start, uint32_t *end) {
+    char head[W3_JASS_LINE];
+    w3JassForm_t const *form = &w3_jass_forms[part];
+    if (form->section) {
+        uint32_t const s = W3_SectionAt(script, size, form->name);
+        return s < size ? (*start = s, *end = W3_SectionEnd(script, size, s), true) : false;
+    }
+    if (part == JG_GLOBALS) { /* from the Generated comment to the end of the globals */
+        uint32_t const g = W3_FindLine(script, size, 0, "globals", false);
+        uint32_t const e = W3_FindLine(script, size, g, "endglobals", false);
+        uint32_t const s = W3_FindLine(script, e, g, w3_lines_globals[0], false);
+        return s < e && e < size ? (*start = s, *end = e, true) : false;
+    }
+    snprintf(head, sizeof(head), "function %s takes nothing returns nothing", form->name);
+    uint32_t const f = W3_FindLine(script, size, 0, head, false);
+    if (f == size) return false;
+    uint32_t const last = W3_FindLine(script, size, f, "endfunction", false);
+    if (part == JG_MAIN) return *start = W3_Next(script, size, f), *end = last, true; /* its body */
+    uint32_t e = W3_Next(script, size, last);
+    if (form->optional && W3_Blank(script, size, e)) e = W3_Next(script, size, e); /* the blank after */
+    return *start = f, *end = e, true;
+}
+
+void W3_JassRefs(char const *script, uint32_t size, w3JassRefs_t *refs) {
+    static cstring_t const named[] = { "trigger ", "unit ", "destructable " };
+    uint32_t from, to, at = size, body, stop;
+    *refs = (w3JassRefs_t){ 0 };
+    if (W3_JassFind(script, size, JG_GLOBALS, &from, &to)) {
+        uint32_t const groups = W3_FindLine(script, to, from, w3_lines_globals[8], false); /* the random groups */
+        if (groups < to) to = W3_Prev(script, groups);                                     /* and the blank before */
+        FOR_LOOP(k, sizeof(named) / sizeof(*named)) at = MIN(at, W3_FindLine(script, to, from, named[k], true));
+        if (at < to) refs->globals = script + at, refs->len = to - at;
+    }
+    if (W3_JassFind(script, size, JG_MAIN, &body, &stop))
+        refs->runinit = W3_FindLine(script, stop, body, "call RunInitializationTriggers(  )", false) < stop;
+}
+
+/* Whether the part's text in [start, end) is in World Editor's form: each line blank, a function's head or end, a
+ * comment of the section's layout, or one of the part's statements, at World Editor's indent. main's is when it starts
+ * with the camera bounds (or the weather's local). */
 static bool W3_InForm(char const *s, uint32_t start, uint32_t end, w3JassPart_t part) {
     w3JassForm_t const *form = &w3_jass_forms[part];
     uint32_t l, next, e;
     if (part == JG_MAIN && (e = W3_Trim(s, end, start, &l, &next),
-                            !W3_Starts(s, l, e, w3_main_env[0]) && !W3_Starts(s, l, e, w3_main_env[1])))
+                            !W3_Starts(s, l, e, w3_lines_main[0]) && !W3_Starts(s, l, e, w3_lines_main[1])))
         return false;
     for (uint32_t p = start; p < end; p = next) {
         e = W3_Trim(s, end, p, &l, &next);
         char const *paren = memchr(s + l, '(', e - l);
-        bool const head = W3_Starts(s, l, e, "function ") || W3_Starts(s, l, e, "endfunction") || W3_Starts(s, l, e, "//*");
+        bool const head = W3_Starts(s, l, e, "function ") || W3_Starts(s, l, e, "endfunction") || W3_Starts(s, l, e, "//*") || W3_Starts(s, l, e, "//===");
         /* World Editor's indent and spacing: column 0 for a function's head and end and the section comments, four
-         * spaces for a statement, a space after a call's parenthesis; an optimiser strips both */
-        bool ok = l == e || (head ? l == p : l == p + 4 && (!paren || (paren + 1 < s + e && paren[1] == ' ')));
-        if (part == JG_MAIN) ok &= !head;
-        for (uint32_t k = 0; ok && !head && part != JG_MAIN && l < e; k++)
-            if (k == sizeof(form->lines) / sizeof(*form->lines) || !form->lines[k]) ok = false;
+         * spaces for a statement (a level each where they nest), a space after a call's parenthesis; an optimiser
+         * strips both */
+        bool const call = W3_Starts(s, l, e, "call ") && !W3_Starts(s, l, e, "call DestroyTrigger(");
+        bool const spaced = !call || !paren || (paren + 1 < s + e && paren[1] == ' ');
+        bool ok = l == e || (head ? l == p : (form->nested ? l > p && !((l - p) % 4) : l == p + 4) && spaced);
+        if (part == JG_MAIN || part == JG_GLOBALS) ok &= !head;
+        for (uint32_t k = 0; ok && !head && l < e; k++)
+            if (!form->lines[k]) ok = false;
             else if (W3_Starts(s, l, e, form->lines[k])) break;
         if (!ok) return false;
     }
     return true;
 }
 
+/* The functions main calls for every map, which no part of the generator writes into a script that lacks them. */
+static cstring_t const w3_main_needs[] = { "function InitGlobals takes nothing returns nothing",
+                                           "function InitCustomTriggers takes nothing returns nothing" };
+
 /* One change of a rewrite: [start, end) of the script becomes text (owned). */
 typedef struct {
     uint32_t start, end;
     w3Text_t text;
 } w3JassEdit_t;
-
-#define W3_JASS_EDITS (JG_COUNT + 2) // changes of one rewrite: a part each, and main's two calls
 
 /* Adds a change keeping the list in script order; changes at one place stay in the order they came. */
 static void W3_Edit(w3JassEdit_t *edits, uint32_t *count, uint32_t start, uint32_t end, w3Text_t text) {
@@ -482,54 +620,42 @@ static void W3_Edit(w3JassEdit_t *edits, uint32_t *count, uint32_t start, uint32
     edits[i] = (w3JassEdit_t){ start, end, text }, (*count)++;
 }
 
-/* main's call of a section's function: removed when the section is gone, added before the first of the calls World
- * Editor makes after it when the section is new. True when main changes. */
-static bool W3_MainCall(char const *s, uint32_t size, uint32_t envEnd, cstring_t name, bool want, cstring_t eol,
-                        w3JassEdit_t *edits, uint32_t *count) {
-    char call[W3_JASS_LINE];
-    snprintf(call, sizeof(call), "call %s(  )", name);
-    uint32_t const main_end = W3_FindLine(s, size, envEnd, "endfunction", false);
-    uint32_t const at = W3_FindLine(s, main_end, envEnd, call, false);
-    if ((at < main_end) == want) return false;
-    if (!want) return W3_Edit(edits, count, at, W3_Next(s, size, at), (w3Text_t){ 0 }), true;
-    uint32_t before = main_end;
-    FOR_LOOP(k, sizeof(w3_main_after) / sizeof(*w3_main_after))
-        before = MIN(before, W3_FindLine(s, main_end, envEnd, w3_main_after[k], true));
-    w3Text_t t = { 0 };
-    W3_Line(&t, eol, 1, "%s", call);
-    return W3_Edit(edits, count, before, before, t), true;
-}
-
-/* Past a part and the blank line after it: where an optional function following it goes; size when it is absent. */
-static uint32_t W3_After(char const *s, uint32_t size, w3JassPart_t part) {
+/* Where a part the script lacks goes: a section before the next one, InitAllyPriorities past InitCustomTeams and the
+ * blank line after it; size when the script has no such place. */
+static uint32_t W3_Slot(char const *s, uint32_t size, w3JassPart_t part) {
     uint32_t start, end;
-    if (!W3_JassFind(s, size, part, &start, &end)) return size;
+    if (w3_jass_forms[part].section) return W3_SectionSlot(s, size, w3_jass_forms[part].name);
+    if (part != JG_ALLYPRI || !W3_JassFind(s, size, JG_TEAMS, &start, &end)) return size;
     return W3_Blank(s, size, end) ? W3_Next(s, size, end) : end;
 }
 
 w3JassResult_t W3_JassRewrite(w3JassIn_t const *in, char const *script, uint32_t size, w3Text_t *out) {
     char const *nl = memchr(script, '\n', size);
     cstring_t const eol = nl && nl > script && nl[-1] == '\r' ? "\r\n" : "\n";
-    uint32_t const players = W3_SectionAt(script, size, "Players");
-    w3JassEdit_t edits[W3_JASS_EDITS];
-    uint32_t count = 0, start, stop, envEnd = size;
+    w3JassEdit_t edits[JG_COUNT];
+    uint32_t count = 0, start, stop;
     w3JassResult_t r = { 0 };
-    bool has[JG_COUNT] = { 0 };
-    FOR_LOOP(part, JG_COUNT) {
+    w3JassIn_t own = *in;
+    W3_JassRefs(script, size, &own.refs); /* what the triggers name stays the script's: war3map.wtg is not read */
+    FOR_LOOP(i, JG_COUNT) {
+        w3JassPart_t const part = w3_part_order[i];
         w3Text_t t = { 0 };
         bool const found = W3_JassFind(script, size, part, &start, &stop);
-        W3_JassPart(in, part, eol, &t);
-        has[part] = t.len > 0;
-        if (part == JG_MAIN) envEnd = stop;
-        uint32_t const at = w3_jass_forms[part].section ? players : W3_After(script, size, JG_TEAMS);
+        W3_JassPart(&own, part, eol, &t);
         if (!found && w3_jass_forms[part].optional && !t.len) continue;
-        if (found ? !W3_InForm(script, start, stop, part) : !w3_jass_forms[part].optional || at == size) {
+        uint32_t const at = found ? start : W3_Slot(script, size, part);
+        bool form = found ? W3_InForm(script, start, stop, part) : w3_jass_forms[part].optional && at < size;
+        /* main calls InitGlobals and InitCustomTriggers, which every script World Editor wrote holds: one without
+         * them is somebody's own, and the calls would name functions it lacks */
+        FOR_LOOP(k, part == JG_MAIN ? sizeof(w3_main_needs) / sizeof(*w3_main_needs) : 0)
+            form &= W3_FindLine(script, size, 0, w3_main_needs[k], false) < size;
+        if (!form) {
             fprintf(stderr, "w3_jassgen: war3map.j's %s is not in World Editor's form, left as it is\n", w3_jass_parts[part]);
             r.foreign |= 1u << part, W3_TextFree(&t);
             continue;
         }
         if (!found) start = stop = at;
-        if (t.len == stop - start && !memcmp(t.text, script + start, t.len)) {
+        if (t.len == stop - start && (!t.len || !memcmp(t.text, script + start, t.len))) {
             W3_TextFree(&t);
             continue;
         }
@@ -538,12 +664,6 @@ w3JassResult_t W3_JassRewrite(w3JassIn_t const *in, char const *script, uint32_t
     if (r.foreign) { /* a script World Editor did not write as a whole is left as it is */
         FOR_LOOP(i, count) W3_TextFree(&edits[i].text);
         count = 0, r.changed = 0;
-    } else {
-        bool const up = !(r.foreign & (1u << JG_UPGRADES)) &&
-                        W3_MainCall(script, size, envEnd, "InitUpgrades", has[JG_UPGRADES], eol, edits, &count);
-        bool const tech = !(r.foreign & (1u << JG_TECHTREE)) &&
-                          W3_MainCall(script, size, envEnd, "InitTechTree", has[JG_TECHTREE], eol, edits, &count);
-        r.changed |= (up || tech) << JG_MAIN;
     }
     *out = (w3Text_t){ 0 };
     uint32_t p = 0;
@@ -555,3 +675,4 @@ w3JassResult_t W3_JassRewrite(w3JassIn_t const *in, char const *script, uint32_t
     W3_Append(out, script + p, size - p);
     return r;
 }
+

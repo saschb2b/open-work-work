@@ -64,13 +64,15 @@ player's archives, so a German install shows a German editor; the shell is drawn
   back byte for byte stays raw (logged), so a save can never change it. A map needs a decoded `war3map.w3e`.
 - **Saving.** Save writes the map's own disk file. A map inside an archive has none, so Save asks for a name: Save As
   takes a path below `Maps` and writes it into the user's folder (`FS_UserMapDiskPath`: `%APPDATA%\warcraft-3\Maps\`,
-  `~/.local/share/warcraft-3/Maps/`), where the game finds it by that path. When every decoded file still encodes to
+  `~/.local/share/warcraft-3/Maps/`), where the game finds it by that path; onto a file that exists it asks first
+  ([the overwrite question](escape.md#save-as-onto-a-file-that-exists)). When every decoded file still encodes to
   the bytes it was read as (`Ed_Unchanged`), the save writes the archive exactly as read; otherwise `W3Map_Save` packs
   a new archive, which becomes the document's base for the next comparison. A map with files no name reaches saves
   only unchanged.
 - **The status bar** shows on the left what went wrong last as World Editor's error and the path ("Datei kann nicht
   geöffnet werden. (Maps\X.w3x)"), with the detail in the log (`Ed_Fail`); an open or save that works clears it. On
-  the right: the map's path, `*` when changed, and its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`).
+  the right: the map's path, `*` when changed, its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`), and whether it is a
+  [melee map](melee.md) (`WESTRING_STAT_MELEE`).
 - **Edits and the history.** An edit is a command (`edCmd_t`): a move with its old and new position, or a delete that
   holds the record while it is out of the file. The history keeps `ED_MAX_HISTORY` (256) of them: undo and redo walk
   it, a new edit ends the redo branch, the oldest is forgotten when it is full. The document remembers where in the
@@ -93,7 +95,7 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **Test-play** (File > Test Map, Ctrl+F9) writes the document as it is to `Maps\Test\<name>` in the user's folder and
   starts `openwarcraft3 -data <data> -tft|-roc +map Maps\Test\<name>` as a process of its own: a `.w3x` always with
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
-- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape deselects. **TODO:** World
+- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
   Editor's accelerator table is in its code, not its data; Ctrl+N is not compared.
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
   with desktop GL calls GLES lacks. Development builds and releases from 0.3.0 have the module, so their launcher shows Editor (decision 4;

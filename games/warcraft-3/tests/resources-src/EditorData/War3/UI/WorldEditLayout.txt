@@ -754,3 +754,12 @@ PalLabel_Pos=5,26
 PalLabel_Size=140,16
 Pal_Pos=10,44
 Pal_Size=420,300
+
+// The Object Editor's Find dialog (ed_object_find.c), larger than retail's and apart per edition.
+[FindDialog]
+Dlg_Size=300,96
+TextLabel_Pos=6,7
+TextLabel_Size=70,17
+TextEdit_Pos=78,5
+TextEdit_Size=210,19
+CaseSensCheck_Pos=78,30

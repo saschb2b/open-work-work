@@ -25,6 +25,7 @@
 #include "../generated/map_list_box.h"
 #include "../generated/player_slot.h"
 #include "../generated/skirmish.h"
+#include "../generated/team_setup.h"
 #include "../generated/advanced_options_pane.h"
 #include "common/difficulty.h"
 
@@ -78,8 +79,16 @@ typedef struct {
     UINAME name;
 } gameSetupSlotConfig_t;
 
+/* One line of the lobby's slot list, top to bottom (GameSetup_BuildLines): the name of a W3I force, or the row of a
+ * player slot under it. The list scrolls by lines; GameSetup_PlaceLine puts a line's frame where it shows. */
+typedef struct {
+    bool header;
+    uint32_t index; /* the force in mapInfo_t.teams for a header, else the slot in setup.slots and setup.configs */
+} gameSetupLine_t;
+
 typedef struct {
     GameChatroom_t frames;
+    TeamSetup_t team_setup; /* TeamSetup.fdf over TeamSetupContainer: its scrollbar moves the slot list */
     PlayerSlot_t slot_template;
     MapInfoPane_t map_info_template;
     MapInfoPane_t map_info_pane;
@@ -108,7 +117,10 @@ typedef struct {
     uint32_t num_chat_lines;
     bool applying_lobby;
     uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
-    uint32_t scroll;     /* first slot row shown at the top of TeamSetupContainer (GameSetup_Scroll) */
+    uint32_t scroll;     /* first line shown at the top of TeamSetupContainer (GameSetup_Scroll, the scrollbar) */
+    gameSetupLine_t lines[MAX_PLAYERS * 2]; /* every slot, each force with a slot under its name */
+    uint32_t num_lines;
+    frameDef_t *headers[MAX_PLAYERS]; /* a force's name over its slots, by force; spawned when first shown */
     gameSetupSlotRow_t slots[MAX_PLAYERS];
     gameSetupSlotConfig_t configs[MAX_PLAYERS];
 } gameSetupState_t;
@@ -129,6 +141,7 @@ static uint32_t GameSetup_CountPlayers(mapInfo_t const *info);
 static void GameSetup_PublishLobby(void);
 static void GameSetup_AppendText(string_t out, size_t out_size, size_t *used, cstring_t text);
 static bool GameSetup_FixedPlayerSettings(void);
+static bool GameSetup_GroupsByForce(void);
 static cstring_t GameSetup_SlotTypeName(gameSetupSlotType_t type, wc3AiDifficulty_t difficulty, cstring_t human_name);
 
 static bool GameSetup_LoadScreen(void) {
@@ -140,6 +153,7 @@ static bool GameSetup_LoadScreen(void) {
         memset(&setup, 0, sizeof(setup));
     }
     ok = GameChatroom_Load(&setup.frames) && ok;
+    ok = TeamSetup_Load(&setup.team_setup) && ok;
     ok = PlayerSlot_Load(&setup.slot_template) && ok;
     ok = MapInfoPane_Load(&setup.map_info_template) && ok;
     ok = MapListBox_Load(&setup.list_template) && ok;
@@ -277,7 +291,8 @@ static void GameSetup_UpdateSlotControlState(gameSetupSlotRow_t *row) {
     UI_SetEnabled(row->frames.NameMenu, host && !local);
     UI_SetHidden(UI_FindChildFrame(row->frames.NameMenu, row->frames.NameMenu->Popup.ArrowFrame), local);
     UI_SetEnabled(row->frames.RaceMenu, host && !fixed);
-    UI_SetEnabled(row->frames.TeamButton, host && !fixed);
+    /* Under a force's name the team is the force's: the button only shows its number. */
+    UI_SetEnabled(row->frames.TeamButton, host && !fixed && !GameSetup_GroupsByForce());
     UI_SetEnabled(row->frames.ColorButton, host && !fixed);
     UI_SetEnabled(row->frames.HandicapMenu, host);
 }
@@ -695,13 +710,44 @@ static uint32_t GameSetup_VisibleSlotCount(void) {
     return count;
 }
 
+/* A map with custom forces lists its slots under each force's name, as the original does; a melee map, and a map
+ * without forces, is one plain list whose players pick their teams. */
+static bool GameSetup_GroupsByForce(void) {
+    return setup.have_map_info && (setup.map_info.flags & use_custom_forces) && !(setup.map_info.flags & melee_map);
+}
+
 static uint32_t GameSetup_DefaultTeamForSlot(mapInfo_t const *info, uint32_t map_player, uint32_t row_index) {
-    if (setup.have_map_info &&
-        (setup.map_info.flags & use_custom_forces) != 0 &&
-        (setup.map_info.flags & melee_map) == 0) {
-        return GameSetup_ForceForPlayer(info, map_player);
+    return GameSetup_GroupsByForce() ? GameSetup_ForceForPlayer(info, map_player) : row_index;
+}
+
+/* The slot list from top to bottom: each force that has a slot, its name first, then the slots of no force (none
+ * in a map's own lobby; a plain list is all of them). */
+static void GameSetup_BuildLines(void) {
+    uint32_t const forces = GameSetup_GroupsByForce() ? MIN(setup.map_info.num_teams, MAX_PLAYERS) : 0;
+
+    setup.num_lines = 0;
+    FOR_LOOP(force, forces + 1) {
+        bool headed = force == forces;
+
+        FOR_LOOP(i, MAX_PLAYERS) {
+            uint32_t const mask = 1u << setup.configs[i].map_player;
+            uint32_t own = 0;
+
+            while (own < forces && !(setup.map_info.teams[own].playerMasks & mask)) own++;
+            if (!setup.configs[i].visible || own != force)
+                continue;
+            if (!headed)
+                setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .header = true, .index = force);
+            headed = true;
+            setup.lines[setup.num_lines++] = MAKE(gameSetupLine_t, .index = i);
+        }
     }
-    return row_index;
+}
+
+static uint32_t GameSetup_SlotLine(uint32_t slot) {
+    FOR_LOOP(i, setup.num_lines)
+        if (!setup.lines[i].header && setup.lines[i].index == slot) return i;
+    return setup.num_lines;
 }
 
 static uint32_t GameSetup_SelectableTeamCount(void) {
@@ -713,17 +759,54 @@ static uint32_t GameSetup_SelectableTeamCount(void) {
     return MAX(1, count);
 }
 
-/* Rows TeamSetupContainer shows at once: its height over a PlayerSlot row's (15 of 0.025 in retail's 0.39). A 1.29
- * map's further players scroll in with the wheel (GameSetup_Scroll). */
+/* Lines TeamSetupContainer shows at once: its height over a PlayerSlot row's (15 of 0.025 in retail's 0.39). The
+ * further lines of a long list scroll in with TeamSetupScrollBar and the wheel (GameSetup_Scroll). */
 static uint32_t GameSetup_ShownRows(void) {
     float const height = setup.slots[0].frames.PlayerSlot ? setup.slots[0].frames.PlayerSlot->Height : 0.0f;
     return height > 0.0f && setup.team_container ? (uint32_t)(setup.team_container->Height / height + 0.001f) : MAX_PLAYERS;
 }
 
-/* The first shown row that still fills the container to the last visible slot. */
+/* The first shown line that still fills the container to the last line. */
 static uint32_t GameSetup_MaxScroll(void) {
-    uint32_t const count = GameSetup_VisibleSlotCount(), shown = GameSetup_ShownRows();
-    return count > shown ? count - shown : 0;
+    uint32_t const shown = GameSetup_ShownRows();
+    return setup.num_lines > shown ? setup.num_lines - shown : 0;
+}
+
+/* Puts a frame on its line of the list; a line scrolled out of the container hides it. */
+static bool GameSetup_PlaceLine(frameDef_t *frame, uint32_t line) {
+    bool const shown = line >= setup.scroll && line < MIN(setup.num_lines, setup.scroll + GameSetup_ShownRows());
+    float const height = setup.slots[0].frames.PlayerSlot->Height;
+
+    UI_SetHidden(frame, !shown);
+    if (shown)
+        UI_SetPoint(frame, FRAMEPOINT_TOPLEFT, setup.team_container, FRAMEPOINT_TOPLEFT, 0.0f, -(float)(line - setup.scroll) * height);
+    return shown;
+}
+
+/* A force's name over its slots, as the W3I names it. The original has no FDF for this line; it is a label text
+ * (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
+static void GameSetup_DrawHeader(uint32_t line) {
+    uint32_t const force = setup.lines[line].index;
+    frameDef_t const *template = UI_FindFrame("StandardLabelTextTemplate"), *row = setup.slots[0].frames.PlayerSlot;
+    frameDef_t *text = setup.headers[force];
+    UINAME name;
+
+    if (!text) {
+        if (!template || !(text = setup.headers[force] = UI_Spawn(FT_TEXT, setup.team_container))) {
+            fprintf(stderr, "GameSetup_DrawHeader: no text frame for force %u\n", (unsigned)force);
+            return;
+        }
+        snprintf(text->Name, sizeof(text->Name), "CreateGameForce%u", (unsigned)force);
+        text->DecorateFileNames = template->DecorateFileNames;
+        text->Font = template->Font;
+        text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
+        text->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
+        UI_SetSize(text, row->Width, row->Height);
+    }
+    if (!GameSetup_PlaceLine(text, line))
+        return;
+    GameSetup_ResolveMapString(setup.map_info.teams[force].name, name, sizeof(name));
+    UI_SetText(text, "%s", name);
 }
 
 static void GameSetup_DrawSlotConfig(uint32_t row_index) {
@@ -740,11 +823,8 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     if (!row->frames.PlayerSlot) {
         return;
     }
-    if (!config->visible || row_index < setup.scroll || row_index >= setup.scroll + GameSetup_ShownRows()) {
-        UI_SetHidden(row->frames.PlayerSlot, true);
+    if (!GameSetup_PlaceLine(row->frames.PlayerSlot, GameSetup_SlotLine(row_index)))
         return;
-    }
-    UI_SetPoint(row->frames.PlayerSlot, FRAMEPOINT_TOPLEFT, setup.team_container, FRAMEPOINT_TOPLEFT, 0.0f, -(float)(row_index - setup.scroll) * row->frames.PlayerSlot->Height);
 
     snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
@@ -763,11 +843,38 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     UI_SetHidden(row->frames.PlayerSlot, false);
 }
 
+/* Lays the whole list out again: its lines, the scrollbar's range and place, every header and slot row. The
+ * scrollbar's value falls from its maximum at the top, as a vertical slider's does, so it is the lines below. */
 static void GameSetup_DrawSlotConfigs(void) {
-    setup.scroll = MIN(setup.scroll, GameSetup_MaxScroll()); /* fewer slots than before keep the container filled */
+    frameDef_t *bar = setup.team_setup.TeamSetupScrollBar;
+
+    if (!setup.slots[0].frames.PlayerSlot)
+        return; /* GameSetup_BuildSlotRows found no PlayerSlot to clone and said so */
+    GameSetup_BuildLines();
+    setup.scroll = MIN(setup.scroll, GameSetup_MaxScroll()); /* fewer lines than before keep the container filled */
+    if (bar) {
+        bar->Slider.MinValue = 0.0f;
+        bar->Slider.MaxValue = (float)GameSetup_MaxScroll();
+        bar->Slider.StepSize = 1.0f;
+        bar->Slider.InitialValue = bar->Slider.MaxValue - (float)setup.scroll;
+    }
     FOR_LOOP(i, MAX_PLAYERS) {
+        UI_SetHidden(setup.headers[i], true);
         GameSetup_DrawSlotConfig(i);
     }
+    FOR_LOOP(i, setup.num_lines)
+        if (setup.lines[i].header) GameSetup_DrawHeader(i);
+}
+
+/* The scrollbar was dragged or stepped (the menu library moves its value): show the lines it stands at. */
+static void GameSetup_FollowScrollBar(void) {
+    frameDef_t const *bar = setup.team_setup.TeamSetupScrollBar;
+    uint32_t const scroll = bar ? (uint32_t)(bar->Slider.MaxValue - bar->Slider.InitialValue + 0.5f) : setup.scroll;
+
+    if (scroll == setup.scroll)
+        return;
+    setup.scroll = scroll;
+    GameSetup_DrawSlotConfigs();
 }
 
 static void GameSetup_PopulateSlots(void) {
@@ -779,6 +886,7 @@ static void GameSetup_PopulateSlots(void) {
     setup.local_slot = MAX_PLAYERS;
     setup.scroll = 0;
     if (!setup.have_map_info) {
+        GameSetup_DrawSlotConfigs(); /* no slots: the last map's force names and scrollbar go too */
         return;
     }
 
@@ -1122,6 +1230,10 @@ static void GameSetup_BuildFrames(void) {
     setup.team_container = setup.frames.TeamSetupContainer;
 
     GameSetup_BuildSlotRows();
+    /* TeamSetup.fdf fills the container, over the rows; its scrollbar hangs from its top right corner. */
+    UI_SetParent(setup.team_setup.TeamSetup, setup.team_container);
+    UI_SetPoint(setup.team_setup.TeamSetup, FRAMEPOINT_TOPLEFT, setup.team_container, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+    UI_SetPoint(setup.team_setup.TeamSetup, FRAMEPOINT_BOTTOMRIGHT, setup.team_container, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
     GameSetup_BindMapInfoPane(setup.frames.MapInfoPaneContainer);
     GameSetup_BindAdvancedOptions();
 
@@ -1159,6 +1271,7 @@ static void GameSetup_Shutdown(void) {
 
 static void GameSetup_Refresh(int msec) {
     if (setup.skirmish) LAN_AnimateMapList(msec);
+    GameSetup_FollowScrollBar();
     GameSetup_UpdateStartButton();
     if (!strcmp(mi.Cvar_String("online_mode", "0"), "1") && mi.Online_Status)
         GameSetup_SetTextIfPresent(setup.game_name, "%s", mi.Online_Status());
@@ -1274,7 +1387,7 @@ void GameSetup_CycleSlotTeam(uint32_t slot) {
     if (!GameSetup_IsHost() ||
         slot >= MAX_PLAYERS ||
         !setup.configs[slot].visible ||
-        GameSetup_FixedPlayerSettings()) {
+        GameSetup_FixedPlayerSettings() || GameSetup_GroupsByForce()) {
         return;
     }
     max_teams = GameSetup_SelectableTeamCount();
@@ -1335,8 +1448,8 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
     setup.applying_lobby = false;
 }
 
-/* The wheel over the slot rows scrolls them a row at a time while a 1.29 map's players outnumber the shown rows; an
- * open popup keeps the wheel for its own items. */
+/* The wheel over the slot list scrolls it a line at a time while it has more lines than the container shows; an open
+ * popup keeps the wheel for its own items. */
 static bool GameSetup_Scroll(float fdf_x, float fdf_y, int delta) {
     if (!delta || UI_HasActivePopup() || !setup.team_container ||
         !UI_FrameContainsPoint(setup.team_container, fdf_x, fdf_y)) return false;

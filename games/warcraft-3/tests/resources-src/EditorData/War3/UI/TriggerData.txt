@@ -1,0 +1,33 @@
+// Test fixture for the map editor (docs/editor/map-script.md, docs/editor/melee.md): UI/TriggerData.txt as Reign of
+// Chaos's War3.mpq holds it, cut to the functions the tests' triggers name. The default trigger is not retail's eight
+// melee actions, so a test cannot pass on a list copied into C: one event and two actions. TestVictory is called by
+// another name in the script, as retail's actions with a _ScriptName are.
+[TriggerEvents]
+MapInitializationEvent=0,nothing
+TriggerRegisterTimerEventSingle=0,real
+
+[TriggerConditions]
+OperatorCompareBoolean=0,boolexpr,EqualNotEqualOperator,boolexpr
+
+[TriggerActions]
+MeleeStartingAI=0,nothing
+TestVictory=0,nothing
+_TestVictory_ScriptName=MeleeInitVictoryDefeat
+DoNothing=0,nothing
+DisplayTextToForce=0,force,StringExt
+
+[DefaultTriggerCategories]
+NumCategories=1
+Category01=WESTRING_INITIALIZATION
+
+[DefaultTriggers]
+NumTriggers=1
+Trigger01Name=WESTRING_MELEEINITIALIZATION
+Trigger01Comment=WESTRING_MELEEINITIALIZATION_COMMENT
+Trigger01Category=1
+Trigger01Events=1
+Trigger01Event01=MapInitializationEvent
+Trigger01Conditions=0
+Trigger01Actions=2
+Trigger01Action01=MeleeStartingAI
+Trigger01Action02=TestVictory

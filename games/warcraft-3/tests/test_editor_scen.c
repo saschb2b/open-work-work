@@ -300,7 +300,7 @@ static void TS_StepEdit(void) {
         T_ASSERT(ARRAY_COUNT(d->forces) == 3 && d->forces[2].players == 1u << 1 && d->forces[2].flags == allied_victory);
         T_STREQ(TS_Text(d->forces[2].name), TS_T("Bündnis-#"));
         uint32_t const on = use_custom_forces | use_custom_techtree | use_custom_upgrades | modify_ally_priorities;
-        T_EQ(d->flags, 0x8C04u | on);
+        T_EQ(d->flags, (0x8C04u & ~melee_map) | on); /* custom forces end the melee map, in the same edit (ed_melee.c) */
         T_ASSERT(TS_Player(d, 0)->allyHigh == 1u << 2 && TS_Player(d, 0)->allyLow == 1u << 1);
         T_ASSERT(TS_Kept()); /* not World Editor's: left as it was */
         T_ASSERT(strstr(ed.status, TS_T("Eigener Skript-Code-#")) != NULL);
@@ -409,7 +409,9 @@ static void TS_StepScript(void) {
             T_ASSERT(strstr(s, TS_T("DNCLordaeronTerrain-#.mdl")) && strstr(s, TS_T("\"LordaeronSummerDay-#\"")));
             T_ASSERT(strstr(s, "call BJassAssert(GetPlayerTechMaxAllowed(Player(2), 'hfoo') == 0")); /* not WE's */
         }
-        T_ASSERT(!strstr(ed.status, TS_T("Eigener Skript-Code-#")));
+        /* the status bar names the parts the OK rewrote, under World Editor's own notice */
+        T_ASSERT(strstr(ed.status, TS_T("Eigener Skript-Code-#")) != NULL);
+        T_ASSERT(strstr(ed.status, "(war3map.j: config, InitCustomPlayerSlots, InitCustomTeams, TechTree") != NULL);
         if (TE_Click("endfunction")) te.stage++; /* the caret into the window's text */
         break;
     case 7: TE_Key(SDLK_END, 0), te.stage++; break;
@@ -480,9 +482,15 @@ TEST(editor, scenario_players_and_forces_stay_consistent) {
  * (its line ends kept), a new section goes before the Players section and its call into main before InitBlizzard, a
  * part not in World Editor's form leaves the whole script as it is. */
 TEST(editor, scenario_script_rewrite_keeps_world_editor_form) {
-    static char const head[] = "//***************************************************************************\r\n"
-                               "//*\r\n//*  Players\r\n//*\r\n"
-                               "//***************************************************************************\r\n\r\n";
+#define TS_RULE "//***************************************************************************\r\n"
+#define TS_SECTION(title) TS_RULE "//*\r\n//*  " title "\r\n//*\r\n" TS_RULE "\r\n"
+    /* the parts World Editor writes into every script: the globals, here of a map with nothing placed, which has no Unit
+     * Creation section */
+    static char const head[] = TS_SECTION("Global Variables") "globals\r\n    // Generated\r\nendglobals\r\n\r\n"
+                               "function InitGlobals takes nothing returns nothing\r\nendfunction\r\n\r\n"
+                               TS_SECTION("Triggers")
+                               "function InitCustomTriggers takes nothing returns nothing\r\nendfunction\r\n\r\n"
+                               TS_SECTION("Players");
     static char const tail[] = "function InitCustomPlayerSlots takes nothing returns nothing\r\nendfunction\r\n\r\n"
                                "function InitCustomTeams takes nothing returns nothing\r\nendfunction\r\n\r\n"
                                "function main takes nothing returns nothing\r\n"

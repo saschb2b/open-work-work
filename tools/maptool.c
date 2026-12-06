@@ -23,11 +23,18 @@
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
 #include "games/warcraft-3/common/w3_jassgen.c"
+#include "games/warcraft-3/common/w3_jassgen_places.c"
+#include "games/warcraft-3/common/w3_jassgen_tables.c"
+#include "games/warcraft-3/common/w3_jassgen_whole.c"
+#include "games/warcraft-3/common/w3_triggers.c"
+#include "games/warcraft-3/common/w3_jassgen_units.c"
 #include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/jass/jass_api.h"
 #include "games/warcraft-3/common/w3_models.c"
 #include "games/warcraft-3/common/w3_objects.c"
+#include "games/warcraft-3/common/w3_jassdata.c"
 #include "games/warcraft-3/common/w3_newmap.c"
+#include "games/warcraft-3/common/w3_melee.c"
 #include <ctype.h>
 
 #include <SDL2/SDL.h>
@@ -151,10 +158,11 @@ static char const maptool_help[] =
     "first record breaking each rule. Both exit 0 unless the map or its file is unread. -add adds a region of\n"
     "-region's edges and a camera of the game's default view on -camera's point as the editor's palettes add them\n"
     "and writes the map to -save; it exits 0 only when both keep those rules and the map is saved.\n"
-    "-jassgen regenerates the parts of war3map.j World Editor 1.29.2 writes from war3map.w3i (config, the player,\n"
-    "team and ally priority functions, the Upgrades and TechTree sections, main's environment lines) and compares\n"
-    "each with the map's; -v prints the first line that differs. It exits 0 when rewriting the script with them\n"
-    "leaves it byte for byte as it was.\n"
+    "-jassgen regenerates the parts of war3map.j World Editor 1.29.2 writes from the map's files (globals, sounds,\n"
+    "regions, cameras, placed units, items and destructables, players, main, config) and compares each with the\n"
+    "map's, then the whole script from the map's triggers; -v prints the first line that differs. It exits 0 when\n"
+    "the rewrite leaves the script as it was. With -save it writes the map as the editor's save does: the whole\n"
+    "script for a map without one, else its parts rewritten.\n"
     "-scenario prints war3map.w3i's players (with their names and start locations), forces and scenario flags.\n"
     "-player adds a player (controller and race as war3map.w3i numbers them), -force sets a force's flags (adding\n"
     "forces up to it), -team puts a player in a force, -unavailable takes a unit from every player, as the\n"
@@ -172,6 +180,9 @@ static char const maptool_help[] =
     "modifications of no field, stored as another type or at another level; -v names them. -new BASE makes a\n"
     "custom object with World Editor's new id, -obj sets a field as the Object Editor does, -place places a unit\n"
     "as the Unit palette does, in order, and -save writes the map. It exits 0 when every modification fits.\n"
+    "-melee lists the reasons the map is no melee map as World Editor 1.29.2 decides it (WESTRING_NOTMELEE_*; the\n"
+    "default triggers from the -data archives' UI\\TriggerData.txt). It exits 0 when war3map.w3i's melee flag\n"
+    "says the same; -v prints what the rule read.\n"
     "\n";
 
 static void usage(void) {
@@ -195,13 +206,14 @@ static void usage(void) {
         "  maptool -add <file.w3m> [-mpq <archive.mpq>] -region L,B,R,T -camera X,Y -save <out.w3m>\n"
         "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
         "                  [-save <out.w3m>] [-v]\n"
-        "  maptool -jassgen <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -jassgen <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out>] [-v]\n"
         "  maptool -scenario <file.w3m> [-mpq <archive.mpq>] [-data <War3.mpq>]... [-player N,TYPE,RACE]...\n"
         "                  [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save <out.w3m>]\n"
         "  maptool -newmap <file.w3m> [-mpq <archive.mpq>] [-v]\n"
         "  maptool -newmap -data <War3.mpq> [-data <War3Local.mpq>]... -save <out.w3m|out.w3x>\n"
         "  maptool -objects <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-new BASE]...\n"
         "                  [-obj ID.FIELD[:LEVEL]=VALUE]... [-place ID,X,Y,PLAYER]... [-save <out.w3m>] [-v]\n"
+        "  maptool -melee <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "\n"
         "%s"
         "Examples:\n"
@@ -872,6 +884,8 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 }
 
 #include "tools/maptool_newmap.inc"
+#include "tools/maptool_mapscript.inc"
+#include "tools/maptool_melee.inc"
 
 int main(int argc, char **argv) {
     char const *mpq = NULL, *mapPath = NULL, *save = NULL, *script = NULL, *data[8];
@@ -879,7 +893,7 @@ int main(int argc, char **argv) {
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
     bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
     bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
-    bool newmap = false, objects = false;
+    bool newmap = false, objects = false, melee = false;
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
     mapToolScen_t sc = { 0 };
@@ -892,7 +906,7 @@ int main(int argc, char **argv) {
         { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
         { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
         { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-newmap", &newmap },
-        { "-objects", &objects }, { "-v", &verbose },
+        { "-objects", &objects }, { "-melee", &melee }, { "-v", &verbose },
     };
 
     for (int i = 1; i < argc; i++) {
@@ -950,7 +964,7 @@ int main(int argc, char **argv) {
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
-           scenario || objects) && mapPath) || making) && (num_data || scenario)) {
+           scenario || objects || melee) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -961,6 +975,7 @@ int main(int argc, char **argv) {
         o.mpq = mpq, o.map = mapPath, o.save = save, o.verbose = verbose;
         jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
         int const status = making ? MapTool_NewMapSave(save) : objects ? MapTool_Objects(&o) :
+                           melee ? MapTool_Melee(mpq, mapPath, verbose) :
                            check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
@@ -968,14 +983,14 @@ int main(int argc, char **argv) {
                            regions ? MapTool_Regions(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
-                           jassgen ? MapTool_JassGen(mpq, mapPath, verbose) :
+                           jassgen ? (save ? MapTool_JassSave(mpq, mapPath, save) : MapTool_JassGen(mpq, mapPath, verbose)) :
                            scenario ? (sc.mpq = mpq, sc.map = mapPath, sc.save = save, MapTool_Scenario(&sc)) :
                            shadows ? MapTool_Shadows(mpq, mapPath, save) : MapTool_Minimap(mpq, mapPath, save, verbose);
         Viewer_CloseArchives(archives, sizeof(archives) / sizeof(archives[0]));
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || regions || cameras || add || check || jassgen || scenario || newmap || objects) {
+        models || regions || cameras || add || check || jassgen || scenario || newmap || objects || melee) {
         usage();
         return 1;
     }

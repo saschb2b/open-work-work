@@ -1,10 +1,11 @@
 /*
  * test_editor_objects.c - the Object Editor (games/warcraft-3/editor/ed_object.c, ed_object_ui.c,
  * games/warcraft-3/common/w3_objects.c, docs/editor/object-editor.md) with test_editor.h's hand, on the pathing maps
- * Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft: no object data, a war3map.wts). The
+ * Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft: the custom units h000 and h001, a war3map.wts). The
  * fixture data (resources-src/EditorData) differs per edition and from retail:
  *   - Units\UnitMetaData.slk: unam, unsf, uhpm (1 to 90000, TFT 80000), udty, ubpx and ubpy (Buttonpos's two
- *     elements), upap (buildings only), uspe and ucam (version 1), ilev (version 1) and icla (items only);
+ *     elements), upap (buildings only), uspe and ucam (version 1), ilev (version 1) and icla (items only), and
+ *     the icons uico (units) and iico (items), both the profile's Art;
  *   - DestructableMetaData.slk bnam, bsuf, bhps, bvar; DoodadMetaData.slk dnam, dvar and dvr1 repeated 3 times;
  *   - UI\UnitEditorData.txt's defenseType, pathingListPrevent and itemClass with fewer choices than retail's (ROC's
  *     divine version 1), The Frozen Throne's file replacing Reign of Chaos's whole;
@@ -117,7 +118,7 @@ static void TO_StepFields(void) {
     case 0: if (ed.doc.open && TO_Walk(to_hxft)) to_click = 0, te.stage++; break;
     case 1:
         if (!TE_Find(TO_T("Werte-# - Trefferpunkte-#"))) break;
-        T_EQ(TO_Fields(), 8u); /* unam unsf uhpm udty ubpx ubpy uspe ucam: version 1 fields too, in either edition */
+        T_EQ(TO_Fields(), 9u); /* unam unsf uhpm udty ubpx ubpy uico uspe ucam: version 1 fields too */
         T_ASSERT(TO_Is(TO_T("Werte-# - Trefferpunkte-#"), to_editions[to_ed].hp));
         T_ASSERT(TO_Is(TO_T("Kampf-# - Rüstungsart-#"), to_editions[to_ed].def));
         T_ASSERT(TO_Is(TO_T("Text-# - Name-#"), TO_T("Fußvolk-#")));
@@ -131,14 +132,14 @@ static void TO_StepFields(void) {
     case 2: if (TO_Walk(to_more) || to_more[to_click] == to_more[2]) te.stage++; break;
     case 3:
         if (!TE_Find(TO_T("Wegfindung-# - Platzierung verhindert-#"))) break;
-        T_EQ(TO_Fields(), 9u);
+        T_EQ(TO_Fields(), 10u);
         T_ASSERT(TO_Is(TO_T("Wegfindung-# - Platzierung verhindert-#"), to_editions[to_ed].prevent));
         te.stage++;
         break;
     case 4: if (TO_Walk(to_more) || to_more[to_click] == to_more[6]) te.stage++; break;
     case 5:
         if (!TE_Find(TO_T("Werte-# - Klasse-#"))) break;
-        T_EQ(TO_Fields(), 5u); /* unam ubpx ubpy ilev icla */
+        T_EQ(TO_Fields(), 6u); /* unam ubpx ubpy iico ilev icla */
         T_ASSERT(TO_Is(TO_T("Werte-# - Klasse-#"), TO_T("Dauerhaft-#")) && TO_Is(TO_T("Werte-# - Stufe-#"), "2"));
         T_ASSERT(TO_Is(TO_T("Grafik-# - Knopfposition X-#"), "3") && TE_Find(TO_T("Feld (Gegenstand)-#")));
         T_ASSERT(!TE_Drawn(TO_T("Trefferpunkte-#")));

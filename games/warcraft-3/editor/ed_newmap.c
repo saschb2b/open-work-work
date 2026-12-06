@@ -11,6 +11,7 @@
 #include "ed_newmap.h"
 #include "ed_props.h"
 #include "ed_minimap.h"
+#include "ed_mapscript.h"
 #include <stdlib.h>
 
 #define ED_NM_SIZES 32  // entries a size menu holds at most: 1.29.2's 32 to 480 by 32 are 15
@@ -178,7 +179,11 @@ static void Ed_NewMapOK(edWork_t const *list) {
     ARRAY_COUNT(in.grounds) = MIN(list->num_grounds, ED_MAX_TILES), ARRAY_COUNT(in.cliffs) = list->num_cliffs;
     in.cliff = Ed_NewMapCliff(list, list->grounds[ed_nm.tile]);
     memcpy(in.margins, w3_new_margins, sizeof(in.margins));
-    if (!W3_NewMap(&in, &map, err, sizeof(err))) {
+    w3Triggers_t triggers; /* World Editor's default triggers; without its data the map gets none, logged */
+    if (Ed_MapScriptTriggers(tft, &triggers)) in.triggers = &triggers;
+    bool const made = W3_NewMap(&in, &map, err, sizeof(err));
+    W3_FreeTriggers(&triggers);
+    if (!made) {
         Ed_Fail(S_ERROR_SYSTEM, game, "%s", err);
         return;
     }

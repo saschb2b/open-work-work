@@ -2,12 +2,14 @@
  * ed_control.c - scripted control in world units (docs/editor/scripted-control.md): the console commands only the
  * editor answers, because only it knows the view. ed_camera puts the camera's target on a world point, ed_point the
  * pointer on the ground over one, ed_stroke presses over one point, moves through the others a frame at a time and
- * lets go over the last, and ed_state prints what a script checks between its steps. The pointer commands hand their
+ * lets go over the last, ed_place places the palette's chosen object at exactly a world point, which no pixel reaches,
+ * and ed_state prints what a script checks between its steps. The pointer commands hand their
  * pixels to the host's own (client/cl_editor_input.c) through the command buffer, ahead of the script's next line, so
  * the editor gets their events as it gets a hand's. A point off the map, off the window or under a window part is an
  * error, logged, and nothing moves.
  */
 #include "ed_control.h"
+#include "ed_object_find.h"
 #include "ed_region.h"
 #include "ed_unit.h"
 #include <math.h>
@@ -16,11 +18,13 @@
 
 #define ED_MAX_POINTS 31 // world points one ed_stroke takes: the console's 64 arguments (common/cmd.c) hold the
                          // command's name and 31 pairs
-#define ED_STATE_LINE 1024 // bytes; ed_state's line: its fields, the map's path and the status bar's error fit
+#define ED_STATE_LINE 2304 // bytes; ed_state's line: its fields, the map's path and the status bar's error in 1024,
+                           // then the Object Editor's keys with a field's value (W3O_MAX_VALUE, 1024)
 
 static void Ed_Camera_f(void);
 static void Ed_Point_f(void);
 static void Ed_Stroke_f(void);
+static void Ed_Place_f(void);
 static void Ed_State_f(void);
 
 static struct {
@@ -30,6 +34,7 @@ static struct {
     { "ed_camera", Ed_Camera_f },
     { "ed_point", Ed_Point_f },
     { "ed_stroke", Ed_Stroke_f },
+    { "ed_place", Ed_Place_f },
     { "ed_state", Ed_State_f },
 };
 
@@ -191,6 +196,30 @@ static void Ed_Stroke_f(void) {
     free(text);
 }
 
+/* ed_place x y: the object chosen in the Doodad or Unit palette placed at exactly a world point, as a click there
+ * places it but without a pixel between: the pointer picks the ground under a pixel's middle, which at any zoom is a
+ * fraction of a unit off the point a script means (a hero at y 2816.1 for 2816). World Editor 1.29.2 has no such way,
+ * its Unit Properties dialog holds no position; this is a script's, not a window's. The placement keeps World Editor's
+ * rules: a building, a start location and a doodad with a pathing texture go on its grid (W3_PutOnGrid), so the line
+ * logs where the object stands. The point need not be in view. */
+static void Ed_Place_f(void) {
+    float w[2];
+    if (!Ed_Numbers(2, w, "ed_place x y") || !Ed_NeedMap("ed_place") || !Ed_OnMap("ed_place", w[0], w[1])) return;
+    edLayer_t const layer = edd.object >= 0 ? LAYER_DOODADS : LAYER_UNITS;
+    if (ed.dialog != DLG_NONE || (edd.object < 0 && edu.object < 0)) {
+        fprintf(stderr, "editor: error: ed_place: choose an object in the Doodad or Unit palette first, no dialog up\n");
+        return;
+    }
+    if (!(layer == LAYER_DOODADS ? Ed_PlaceAt(w[0], w[1]) : Ed_UnitPlaceAt(w[0], w[1]))) {
+        fprintf(stderr, "editor: error: ed_place %g %g placed nothing\n", w[0], w[1]);
+        return;
+    }
+    edCmd_t const *cmd = Ed_UndoCmd(); /* the placement, or the move of the player's start location */
+    float const *pos = cmd && cmd->layer == layer ? Ed_Pos(layer, cmd->index) : w; /* none: it stood there already */
+    ed.ei.InsertText("wait");
+    fprintf(stderr, "editor: ed_place %g %g: at %.9g %.9g\n", w[0], w[1], pos[0], pos[1]);
+}
+
 /* One more key=value of ed_state's line. */
 static void Ed_Add(char *out, size_t size, size_t *n, cstring_t fmt, ...) {
     va_list args;
@@ -218,7 +247,8 @@ static void Ed_AddObject(char *out, size_t size, size_t *n) {
 
 /* What a script checks between its steps, on one line of key=value pairs (docs/editor/scripted-control.md): the
  * map, the dialog up and the window with the keyboard, the palette and its choice, the selection, the View layers,
- * the window, the pointer and the ground under it, the counts, the history and the status bar's error. */
+ * the window, the pointer and the ground under it, the counts, the history and the status bar's error; while the
+ * Object Editor is open, its tab, object and field after them (Ed_ObjState). */
 void Ed_StateLine(char *out, size_t size) {
     size_t n = 0;
     char id[5];
@@ -252,6 +282,7 @@ void Ed_StateLine(char *out, size_t size) {
     Ed_Add(out, size, &n, " regions=%u", regions ? ARRAY_COUNT(regions->recs) : 0);
     Ed_Add(out, size, &n, " cameras=%u", cameras ? ARRAY_COUNT(cameras->recs) : 0);
     Ed_Add(out, size, &n, " history=%u/%u status=\"%s\"", ed.doc.done, ed.doc.count, ed.status);
+    if (n < size) n += Ed_ObjState(out + n, size - n);
 }
 
 /* ed_state: the state on one log line. */

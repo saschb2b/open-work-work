@@ -3,6 +3,8 @@
 
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
+    wc3fixturegen.py <dir> forces          four players in two named forces, two users and two computers
+    wc3fixturegen.py <dir> plain           the transport map without Use Custom Forces
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
     wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
@@ -59,9 +61,10 @@ string = lambda value: value.encode() + b"\0"
 fourcc = lambda code: struct.unpack("<I", code.encode())[0]
 
 
-# The scenario launch fixture's war3map.j: World Editor's parts empty (its Players section, config, the player and team
-# functions, main starting with the camera bounds) for maptool -scenario to fill as the editor's Scenario dialog does
-# (docs/editor/scenario.md#the-map-script). main asserts what that edit makes: a third player, a Computer, every player
+# The scenario launch fixture's war3map.j: World Editor's parts empty (its globals, its Players
+# section, config, the player and team functions, main starting with the camera bounds) for maptool -scenario to fill
+# as the editor's Scenario dialog does (docs/editor/map-script.md). InitCustomTriggers, which main calls
+# and the generator leaves alone, asserts what that edit makes: a third player, a Computer, every player
 # in one force with allied victory, and Footman unavailable to each.
 SCENARIO_RULE = "//" + "*" * 75 + "\n"
 SCENARIO_ASSERTS = (
@@ -81,15 +84,19 @@ def scenario_section(title):
 
 
 def scenario_script():
-    script = scenario_section("Players")
-    script += "function InitCustomPlayerSlots takes nothing returns nothing\nendfunction\n\n"
-    script += "function InitCustomTeams takes nothing returns nothing\nendfunction\n\n"
-    script += scenario_section("Main Initialization") + "function main takes nothing returns nothing\n"
-    script += "    call SetCameraBounds( 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )\n    call InitBlizzard(  )\n"
+    script = scenario_section("Global Variables") + "globals\n    // Generated\nendglobals\n\n"
+    script += "function InitGlobals takes nothing returns nothing\nendfunction\n\n"
+    script += scenario_section("Triggers") + "function InitCustomTriggers takes nothing returns nothing\n"
     for test, message in SCENARIO_ASSERTS:
         script += f"    call BJassAssert({test}, \"{message}\")\n"
     script += "    call MeleeStartingAI()\nendfunction\n\n"
+    script += scenario_section("Players")
+    script += "function InitCustomPlayerSlots takes nothing returns nothing\nendfunction\n\n"
+    script += "function InitCustomTeams takes nothing returns nothing\nendfunction\n\n"
+    script += scenario_section("Main Initialization") + "function main takes nothing returns nothing\n"
+    script += "    call SetCameraBounds( 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )\n    call InitBlizzard(  )\nendfunction\n\n"
     return script + scenario_section("Map Configuration") + "function config takes nothing returns nothing\nendfunction\n"
+
 
 
 def launch_script(kind):
@@ -134,7 +141,7 @@ NEWMAP_SCRIPT = (
     "endfunction\n")
 
 
-def generate(directory, name, players, script, flags=0x40, races=None, force=3):
+def generate(directory, name, players, script, flags=0x40, races=None, force=3, teams=None):
     directory.mkdir(parents=True, exist_ok=True)
     # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human;
     # force is the team's flags (3: allied, allied victory).
@@ -150,7 +157,10 @@ def generate(directory, name, players, script, flags=0x40, races=None, force=3):
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
     # extra zero here was a 4-byte tail every RoC reader skipped; the map codecs keep tails, so it is gone.
-    info += pack("3I", 1, force, mask) + string("Team 1") + pack("3I", 0, 0, 0)
+    # teams names each force with its player mask; without it one "Team 1" holds every player.
+    teams = teams or (("Team 1", mask),)
+    info += pack("I", len(teams)) + b"".join(pack("2I", force, players_in) + string(team) for team, players_in in teams)
+    info += pack("3I", 0, 0, 0)
     (directory / "war3map.w3i").write_bytes(info)
     terrain = b"W3E!" + pack("IcI", 11, b"L", 0)
     terrain += pack("I", 1) + b"Ldrt" + pack("I", 0)
@@ -294,8 +304,9 @@ def codec_units(m):
 
 # An object file of two records and a custom one without modifications. upgrades: war3map.w3q's, whose modifications
 # have level 0, or the level (1 on) for a field with a value per level, and no data pointer, as World Editor writes
-# them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file.
-def codec_object(m, ext, strings, upgrades=False):
+# them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file. last: the base and
+# the modification sets of the second custom one, h001, where a map gives it some (the pathing maps' war3map.w3u).
+def codec_object(m, ext, strings, upgrades=False, last=("hpea", [(0, [])])):
     version = m["obj"]
 
     def mods(entries):
@@ -323,7 +334,7 @@ def codec_object(m, ext, strings, upgrades=False):
         return (pack("I", version) + pack("I", 1) + record("Rhme", None, first) + pack("I", 2)
                 + record("Rhme", "R000", second) + record("Rhme", "R001", [(0, [])]))
     return (pack("I", version) + pack("I", 1) + record("hfoo", None, first) + pack("I", 2)
-            + record("hkni", "h000", second) + record("hpea", "h001", [(0, [])]))
+            + record("hkni", "h000", second) + record(last[0], "h001", last[1]))
 
 
 def codec_wts(m):
@@ -425,10 +436,15 @@ def pathing_doo(m):
 
 
 # The pathing map in an edition's format: "RoC" a .w3m with war3map.doo version 7, "TFT" a .w3x with version 8, whose
-# Doodad palette also lists The Frozen Throne's rows (docs/editor/placement.md).
+# Doodad palette also lists The Frozen Throne's rows (docs/editor/placement.md). Its custom unit h001 is of the editor
+# fixture's Footman hXft, with a name and an icon of its own per edition that no table holds, so the Unit palette can
+# only show them from the map's object data (docs/editor/object-find.md).
 def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
-    files = codec_files(CODEC_MAPS[name], "Pathing fixture")
+    m, tag = CODEC_MAPS[name], "R" if name == "RoC" else "X"
+    files = codec_files(m, "Pathing fixture")
+    guard = [("unam", 3, f"Wache-{tag}"), ("uico", 3, f"ReplaceableTextures\\CommandButtons\\BTNWache-{tag}.blp")]
+    files["war3map.w3u"] = codec_object(m, False, ("TRIGSTR_010", "Knight"), last=("hXft", [(0, guard)]))
     files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(CODEC_MAPS[name]),
                   "war3map.shd": bytes([0x01]) * (cells * cells),
                   "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells),
@@ -534,6 +550,13 @@ if __name__ == "__main__":
     elif kind == "fixed":
         # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf.
         generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4))
+    elif kind == "forces":
+        # Two User slots in the force "Defenders" and two Computer slots (W3I type 2) in "Spawns", for the lobby's
+        # slot list, which names each force over its slots.
+        generate(target, "Two forces fixture", (1, 1, 2, 2), TRANSPORT_SCRIPT, teams=(("Defenders", 3), ("Spawns", 12)))
+    elif kind == "plain":
+        # The transport map without Use Custom Forces: the lobby lists its slots plainly and each picks a team.
+        generate(target, "No forces fixture", (1, 1), TRANSPORT_SCRIPT, 0)
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
