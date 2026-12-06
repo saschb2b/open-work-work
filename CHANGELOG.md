@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **"All players" holds the players in the game.** Footmen Frenzy no longer gives barracks to empty slots and the
+  neutral players, and Footmen Frenzy 9.0 keeps its hero taverns. Maps that loop over all players now reach the
+  players who joined, and also those who have since left, as in Warcraft III.
 - **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
   leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
   joined are sent back to the LAN game list with a message that the game was canceled.
