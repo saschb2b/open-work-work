@@ -410,7 +410,8 @@ engine shards.
 | `GroupEnumUnitsOfType`, `...Counted` | Replaces the group with the named type's units, any owner, through the filter ([group enumerations](../../docs/games/warcraft-3/jass-groups.md#group-enumerations)) |
 | `IssueBuildOrder` | `IssueBuildOrderById`'s `G_IssueBuildOrder`; false for an unknown name |
 | `IssueImmediateOrder`, `IssuePointOrder`, `IssueTargetOrder`, `Group*Order` | The name after the order table, see [Order Strings](#order-strings) |
-| `IssueNeutralImmediateOrder`, `...PointOrder`, `...TargetOrder` | Placeholders, see below |
+| `IssueNeutralImmediateOrder` | The string through `G_StringOrderId`, then `IssueNeutralImmediateOrderById`'s purchase |
+| `IssueNeutralPointOrder`, `...TargetOrder` | Placeholders, see below |
 
 - **Names.** A stock unit's name is its row's (`hfoo` is `footman`). A map's object-editor unit is `custom_` and
   its rawcode (`custom_h000`): UnitMetaData.slk has no field for the UnitUI name, so a w3u cannot set one, and the
@@ -434,7 +435,10 @@ Still open:
 
 - `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
   `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
-  order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
+  order on the neutral building. `IssueNeutralImmediateOrder(ById)` buy here: `G_ShopSell` (`g_stock.c`) runs the
+  shop button's purchase for that player, with the shop's stock, a customer of theirs in its range, the cost and
+  the food. The point and target forms are placeholders, so their string forms are too. None of 56 downloaded maps calls an `IssueNeutral*` native, and
+  neither do retail's `common.ai` and `Blizzard.j`.
 
 ## Unit and Hero Names
 
@@ -471,7 +475,7 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
 | `OrderId(name)` | The order's id; 0 for anything else, a unit name or a rawcode string included |
 | `OrderId2String(id)` | The order's name; null for anything else, a unit's rawcode included |
 | `IssueImmediateOrder`, `IssuePointOrder(Loc)`, `IssueTargetOrder`, `Group*Order` | The string as an order, else as a UnitUI name, through the `...ById` form; false when it is neither |
-| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches |
+| `IssueImmediateOrderById`, `GroupImmediateOrderById` | An order; a unit or upgrade rawcode the producer trains, upgrades into or researches, or a shop sells to its owner |
 | `IssuePointOrderById(Loc)`, `GroupPointOrderById(Loc)` | A building rawcode is a build order; other ids are orders |
 | `IssueTargetOrderById`, `GroupTargetOrderById` | `'ugol'` on a gold mine is the Acolyte's build order; other ids are orders |
 
@@ -489,7 +493,12 @@ without case, as retail's hash table does. What follows was read from the 1.29.2
   command-card buttons. `G_IssueImmediateOrderById` hands such an id to `SP_TrainUnit`, `G_StartBuildingUpgrade` or
   `G_QueueResearch`, whichever of the producer's `Trains`, `Upgrade` and `Researches` lists it, and publishes the
   issued-order event with that rawcode (`GetIssuedOrderId()` is `'hfoo'`). Blizzard.j's `IssueTrainOrderByIdBJ` and
-  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only.
+  `IssueUpgradeOrderByIdBJ` are this native. An upgrade has no UnitUI name, so research is by id only. On a shop
+  whose `Sellunits` or `Sellitems` lists the id, the order is a sale to the shop's owner (`G_ShopSell`, the
+  button's purchase), as Line Tower Wars' player-owned send shops sell; a Neutral Passive shop sells through
+  `IssueNeutralImmediateOrderById` instead. A test world must call `SetAllUnitTypeSlots` (`InitBlizzard` does,
+  `bj_MAX_STOCK_UNIT_SLOTS`), or a shop has no unit slots and sells nothing
+  (`script_buys_from_owned_and_neutral_shops`).
 - **No four-byte ids.** The order table used to hold only the 84 orders the engine had routed, and any other string
   became an id from its first four bytes (`"harvest"` was `'harv'`, `"footman"` `'foot'`). With retail's full table
   that fallback is gone, and an unknown string gives 0. The SC2 API's available-ability query, which relied on it

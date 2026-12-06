@@ -155,17 +155,18 @@ static cstring_t PlayerName(player_t *player) {
     return player && player->name ? player->name : "";
 }
 uint32_t GetPlayerName(jass_t *j) { return jass_pushstring(j, PlayerName(jass_checkhandle(j, 1, "player"))); }
+/* forWhichPlayer buys unitToBuild (a unit or an item) from a neutral shop, through a customer of theirs in the
+ * shop's range, as with the shop's button (G_ShopSell). The point and target forms stay unimplemented below. */
+static bool NeutralSale(jass_t *j, uint32_t id) {
+    player_t *player = jass_checkhandle(j, 1, "player");
+    edict_t *shop = jass_checkhandle(j, 2, "unit");
+    return player && shop && G_ShopSell(PLAYER_ENT(player), shop, id);
+}
 uint32_t IssueNeutralImmediateOrder(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //cstring_t unitToBuild = jass_checkstring(j, 3);
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, NeutralSale(j, G_StringOrderId(jass_checkstring(j, 3))));
 }
 uint32_t IssueNeutralImmediateOrderById(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //int32_t unitId = jass_checkinteger(j, 3);
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, NeutralSale(j, (uint32_t)jass_checkinteger(j, 3)));
 }
 uint32_t IssueNeutralPointOrder(jass_t *j) {
     //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
