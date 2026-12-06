@@ -172,6 +172,7 @@ does not add a section to this page or to another feature's.
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
 | [Escape, pop-ups and the overwrite question](editor/escape.md) | Escape closes a menu and cancels a dialog, a press outside a drop-down, Save As asking before it replaces a file |
 | [New Map](editor/new-map.md) | File > New Map: World Editor's Create New Map dialog, the map it builds, `maptool -newmap` |
+| [Panning with the arrow keys](editor/viewport-keys.md) | The arrows move the view at a speed that follows the zoom, Shift faster; who has the keyboard |
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
 | [Modify Tileset](editor/tileset.md) | The Advanced menu: Modify Tileset, Replace Tiles, Replace Cliff Type |
 | [Pathing](editor/pathing.md) | `war3map.wpm` rebuilt after edits as World Editor writes it; the pathing view; `maptool -pathing` |

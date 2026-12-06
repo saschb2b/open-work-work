@@ -95,7 +95,8 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **Test-play** (File > Test Map, Ctrl+F9) writes the document as it is to `Maps\Test\<name>` in the user's folder and
   starts `openwarcraft3 -data <data> -tft|-roc +map Maps\Test\<name>` as a process of its own: a `.w3x` always with
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
-- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
+- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; the arrows pan
+  ([arrow keys](viewport-keys.md)); Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
   Editor's accelerator table is in its code, not its data; Ctrl+N is not compared.
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
   with desktop GL calls GLES lacks. A development build has the module, so its launcher shows Editor; releases leave it
