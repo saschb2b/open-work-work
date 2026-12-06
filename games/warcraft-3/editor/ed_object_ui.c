@@ -15,7 +15,7 @@
 #define ED_OBJ_TAB_PAD 8.0f    // pixels; room each side of a tab's text
 #define ED_OBJ_MENU_PAD 24.0f  // pixels; room in the Edit menu beside its longest item and keys
 #define ED_OBJ_MAX_ROWS 2048   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
-                               // repeat at most 10 times
+                               // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels
 #define ED_OBJ_CHANGED_R 192   // a changed value's colour, red
 #define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 #define ED_OBJ_MAX_CHOICES 256 // choices a value dialog offers: 1.29.2's longest type, upgradeEffect, has 33
@@ -62,6 +62,8 @@ static edObjItem_t const ed_obj_items[] = {
 static cstring_t const ed_obj_multi[] = { "List", "Flags" };
 
 static uint32_t ed_obj_rows[ED_OBJ_MAX_ROWS][2]; /* the field list: field and level */
+static uint32_t ed_obj_leveled[ED_OBJ_MAX_ROWS]; /* the chosen object's fields that have a value per level */
+static bool ed_obj_reveal; /* Up or Down chose a row: the next frame scrolls the list so that it shows */
 
 static cstring_t Ed_ObjItemText(edObjItem_t const *it) {
     return it->kind ? edoe.text[edoe.tab][it->text] : edoe.shared[it->text];
@@ -79,18 +81,29 @@ static bool Ed_ObjHasChanges(void) {
     return r && !IS_ARRAY_EMPTY(r->sets) && ARRAY_COUNT(r->sets[0].mods);
 }
 
-/* The chosen object's field list: each field it shows by label, a repeated one once per level; logged past the
- * rows kept. */
+/* The chosen object's field list: each field it shows by label, a doodad's repeated one once per variation, then an
+ * upgrade's leveled fields, by label, once for each of its levels (as the labels sort, their level first); logged
+ * past the rows kept. TODO: World Editor 1.29.2's order of the leveled rows is its code's, not compared. */
 static uint32_t Ed_ObjRows(void) {
     edObj_t const *o = Ed_ObjSel();
     w3ObjData_t const *d = &edoe.data[edoe.tab];
-    uint32_t n = 0;
+    uint32_t n = 0, leveled = 0;
     FOR_LOOP(i, o && edoe.order[edoe.tab] ? ARRAY_COUNT(d->fields) : 0) {
-        uint32_t const f = edoe.order[edoe.tab][i];
+        uint32_t const f = edoe.order[edoe.tab][i], columns = W3_ObjColumns(d, &d->fields[f]);
         if (!Ed_ObjFieldShown(o, &d->fields[f])) continue;
-        for (uint32_t l = d->fields[f].repeat ? 1 : 0; l <= d->fields[f].repeat; l++) {
+        if (W3_ObjLeveled(d, &d->fields[f])) {
+            if (leveled < ED_OBJ_MAX_ROWS) ed_obj_leveled[leveled++] = f;
+            continue;
+        }
+        for (uint32_t l = columns > 1 ? 1 : 0; l <= (columns > 1 ? columns : 0); l++) {
             if (n == ED_OBJ_MAX_ROWS) return fprintf(stderr, "editor: the list keeps %d rows\n", ED_OBJ_MAX_ROWS), n;
             ed_obj_rows[n][0] = f, ed_obj_rows[n][1] = l, n++;
+        }
+    }
+    for (uint32_t l = 1; leveled && l <= Ed_ObjLevels(o); l++) {
+        FOR_LOOP(i, leveled) {
+            if (n == ED_OBJ_MAX_ROWS) return fprintf(stderr, "editor: the list keeps %d rows\n", ED_OBJ_MAX_ROWS), n;
+            ed_obj_rows[n][0] = ed_obj_leveled[i], ed_obj_rows[n][1] = l, n++;
         }
     }
     return n;
@@ -136,8 +149,28 @@ bool Ed_ObjShortcut(SDL_Event const *e) {
     int32_t at = -1;
     FOR_LOOP(i, n) if ((int32_t)ed_obj_rows[i][0] == edoe.field && ed_obj_rows[i][1] == edoe.level) at = (int32_t)i;
     at = sym == SDLK_UP ? MAX(at - 1, 0) : MIN(at + 1, (int32_t)n - 1);
-    if (at >= 0) edoe.field = (int32_t)ed_obj_rows[at][0], edoe.level = ed_obj_rows[at][1];
+    if (at >= 0) edoe.field = (int32_t)ed_obj_rows[at][0], edoe.level = ed_obj_rows[at][1], ed_obj_reveal = true;
     return true;
+}
+
+/* The field list scrolled so far that the chosen row shows in its view pixels of height: an upgrade of ten levels has
+ * about a hundred rows, and Up and Down walk past the pane's end. Called in the window, before the list's group. */
+static void Ed_ObjReveal(float view) {
+    struct nk_context *nk = ed.nk;
+    float const pitch = (float)ed.lay[LAY_LABEL].height + nk->style.window.spacing.y;
+    uint32_t const n = Ed_ObjRows();
+    nk_uint x = 0, y = 0;
+    ed_obj_reveal = false;
+    FOR_LOOP(i, n) {
+        if ((int32_t)ed_obj_rows[i][0] != edoe.field || ed_obj_rows[i][1] != edoe.level) continue;
+        /* The column heads are the first row; the row's end counts the group's padding above and below. */
+        float const top = (float)(i + 1) * pitch, end = top + pitch + 2 * nk->style.window.group_padding.y;
+        nk_group_get_scroll(nk, "objfields", &x, &y);
+        if (top < (float)y) y = (nk_uint)top;
+        else if (end > (float)y + view) y = (nk_uint)(end - view);
+        nk_group_set_scroll(nk, "objfields", x, y);
+        return;
+    }
 }
 
 /* The Edit menu in the window's menu bar, World Editor's Object Editor's items for the tab. */
@@ -280,6 +313,7 @@ void Ed_ObjFrame(void) {
         float const used = ED_MENU_H + (float)(ed.parts[PART_OE_PANE].y - ed.parts[PART_OE_TABS].y) + 3 * s->spacing.y;
         nk_layout_row(nk, NK_DYNAMIC, MAX(area.h - used, ED_MENU_H), 2, (float[]){ ED_OBJ_TREE, 1 - ED_OBJ_TREE });
         if (nk_group_begin(nk, "objtree", NK_WINDOW_BORDER)) Ed_ObjTree(), nk_group_end(nk);
+        if (ed_obj_reveal) Ed_ObjReveal(MAX(area.h - used, ED_MENU_H));
         if (nk_group_begin(nk, "objfields", NK_WINDOW_BORDER)) Ed_ObjFields(), nk_group_end(nk);
     }
     if (nk_window_is_hidden(nk, "objects")) edoe.open = false;
@@ -325,25 +359,29 @@ static bool Ed_ObjHas(cstring_t list, cstring_t data) {
 
 /* The value dialog, [StringDialog] sized: for a bool a check box, for a type of choices a drop-down, for a type of
  * several choices a check box each, else World Editor's message to enter a number or a text and the field. OK (or
- * Enter in the field) sets the value when it changed. Every choice shows, a version 1 one too, as every field does
- * (Ed_ObjFieldShown). TODO: whether World Editor 1.29.2 hides some in a Reign of Chaos map is not compared. */
+ * Enter in the field) sets the value when it changed. A drop-down of a field that can be empty (canBeEmpty: an
+ * upgrade's effect or class) begins with WESTRING_NONE, which sets the empty text, as 1.29.2's maps hold it. Every
+ * choice shows, a version 1 one too, as every field does (Ed_ObjFieldShown). TODO: whether World Editor 1.29.2 hides
+ * some in a Reign of Chaos map is not compared. */
 static void Ed_ObjFieldDialog(void) {
     struct nk_context *nk = ed.nk;
     edLayout_t const *s = &ed.lay[LAY_STRING];
     w3ObjField_t const *f = Ed_ObjSelField();
     uint32_t first = 0, n = 0;
     w3ObjEnum_t const *t = W3_ObjEnum(&edoe.enums, f->type ? f->type : "");
-    cstring_t names[ED_OBJ_MAX_CHOICES];
+    cstring_t names[ED_OBJ_MAX_CHOICES + 1];
     uint32_t rows[ED_OBJ_MAX_CHOICES];
     bool const flag = f->type && !strcmp(f->type, "bool"), multi = t && Ed_ObjMulti(f->type);
+    uint32_t const none = t && !multi && f->empty; /* a drop-down's first choice of nothing, for a field that may be */
     char title[3 * ED_MAX_STRING], label[3 * ED_MAX_STRING], was[W3O_MAX_VALUE];
     FOR_EACH_ARRAY(w3ObjEnum_t, e, edoe.enums.types) {
         if (e == t) break;
         first += ARRAY_COUNT(e->choices);
     }
+    names[0] = edoe.shared[OT_NONE];
     FOR_LOOP(i, t ? ARRAY_COUNT(t->choices) : 0)
         if (n < ED_OBJ_MAX_CHOICES && first + i < edoe.num_choices)
-            rows[n] = i, names[n++] = edoe.choices[first + i];
+            rows[n] = i, names[none + n++] = edoe.choices[first + i];
     float const w = (float)s->dlg[0], line = (float)ed.lay[LAY_LABEL].height;
     float const h = (float)s->dlg[1] + (multi ? n * line : 0);
     Ed_ObjLabel((uint32_t)edoe.field, edoe.level, label, sizeof(label));
@@ -371,9 +409,10 @@ static void Ed_ObjFieldDialog(void) {
             snprintf(edoe.value, sizeof(edoe.value), "%s", list);
         } else if (t) {
             uint32_t chosen = 0;
-            FOR_LOOP(i, n) if (!strcmp(t->choices[rows[i]].data, edoe.value)) chosen = i;
-            int32_t const hit = Ed_Combo(nk_rect(x, y, fw, (float)s->edit_size[1]), names, n, chosen);
-            if (hit >= 0) snprintf(edoe.value, sizeof(edoe.value), "%s", t->choices[rows[hit]].data);
+            FOR_LOOP(i, n) if (!strcmp(t->choices[rows[i]].data, edoe.value)) chosen = none + i;
+            int32_t const hit = Ed_Combo(nk_rect(x, y, fw, (float)s->edit_size[1]), names, none + n, chosen);
+            if (hit >= (int32_t)none) snprintf(edoe.value, sizeof(edoe.value), "%s", t->choices[rows[hit - none]].data);
+            else if (hit >= 0) edoe.value[0] = '\0';
         } else {
             Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
             nk_label(nk, f->store == OBJ_STRING ? edoe.text[edoe.tab][OK_ENTERSTRING] : edoe.shared[OT_ENTERNUMBER],

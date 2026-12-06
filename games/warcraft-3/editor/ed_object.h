@@ -2,8 +2,9 @@
  * ed_object.h - World Editor's Object Editor (docs/editor/object-editor.md): a window as WorldEditLayout.txt's
  * [ObjectEditor] sizes it with a tab for each kind of object, the kind's standard and custom objects as a tree on the
  * left and the chosen object's fields on the right, every field the kind's *MetaData.slk lists with its World Editor
- * name and its value, a changed one marked. Changing or resetting a field, making a custom object (World Editor's new
- * id), copying, pasting, resetting or deleting one is one edit (CMD_OBJECTS) of the kind's object file and war3map.wts.
+ * name and its value, a changed one marked, an upgrade's fields that have a value per level once for each level.
+ * Changing or resetting a field, making a custom object (World Editor's new id), copying, pasting, resetting or
+ * deleting one is one edit (CMD_OBJECTS) of the kind's object file and war3map.wts.
  * ed_object.c holds the data and the edits, ed_object_ui.c the window and its dialogs; the fields and values come from
  * games/warcraft-3/common/w3_objects.c, as maptool -objects reads them.
  */
@@ -14,7 +15,8 @@
 #include "ed_props.h"
 #include "games/warcraft-3/common/w3_objects.h"
 
-#define ED_OBJ_LEVELS 3     // tree levels between a root and an object: a unit's race, melee or campaign, and group
+#define ED_OBJ_LEVELS 3     // tree levels between a root and an object: a unit's race, melee or campaign, and group;
+                            // an upgrade's race alone
 #define ED_OBJ_MAX_OPEN 256 // tree nodes open at once; opening one more closes the oldest (logged)
 #define ED_OBJ_LABEL (2 * ED_MAX_STRING + 4) // bytes; a field's "Category - Name", both World Editor strings
 
@@ -26,9 +28,11 @@ typedef enum {
     OK_NEW, OK_DELETE, OK_COPY, OK_PASTE, OK_RESETSEL, OK_COUNT
 } edObjKindText_t;
 
-/* The strings every tab shares (ed_obj_keys): a repeated field's suffix ("%d" its level), the new object's name. */
+/* The strings every tab shares (ed_obj_keys): a doodad's repeated field's suffix ("%d" its variation), an upgrade's
+ * leveled field's prefix ("%d" its level), the choice of nothing for a field that can be empty, the new object's
+ * name. */
 typedef enum {
-    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_NAME, OT_COUNT
+    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_LEVEL, OT_NONE, OT_NAME, OT_COUNT
 } edObjText_t;
 
 /* A dialog of the window: a field's value (number, text, choice or flag) or a new custom object's name and base. */
@@ -36,8 +40,9 @@ typedef enum { OD_NONE, OD_FIELD, OD_NEW } edObjDialog_t;
 
 /* An object a tab lists: its id and base (its id for a standard one), the W3O_USE_* class its fields are picked by,
  * its name as the tree shows it, and where the tree puts it under its root (depth levels): units by race, melee or
- * campaign and group, items by class, destructables and doodads by category, each an index of the matching names. A
- * custom object of a base the tab does not list sits right under its root (depth 0). */
+ * campaign and group, items by class, destructables and doodads by category, upgrades by race (a choice of the race
+ * field's type), each an index of the matching names. A custom object of a base the tab does not list sits right
+ * under its root (depth 0). */
 typedef struct {
     uint32_t id, base;
     bool custom;
@@ -61,7 +66,8 @@ typedef struct {
     uint32_t opened[ED_OBJ_MAX_OPEN], num_open;   /* the open nodes' keys */
     int32_t sel;                                  /* the chosen object, an index of objs; -1: none */
     int32_t field;                                /* the chosen field, an index of the data's fields; -1: none */
-    uint32_t level;                               /* the chosen field's level: a repeated field's 1 on, else 0 */
+    uint32_t level;                               /* the chosen field's level: a repeated or leveled field's 1 on,
+                                                   * else 0 */
     edObjDialog_t dialog;
     char value[W3O_MAX_VALUE];                    /* OD_FIELD: the text field; OD_NEW: the name */
     int32_t choice;                               /* OD_FIELD: the choice picked; OD_NEW: the base, an index of objs */
@@ -98,6 +104,7 @@ bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *
 void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size);
 bool Ed_ObjModified(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
 bool Ed_ObjFieldShown(edObj_t const *o, w3ObjField_t const *f);
+uint32_t Ed_ObjLevels(edObj_t const *o);
 bool Ed_ObjTft(void);
 void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg);
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text);

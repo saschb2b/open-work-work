@@ -292,13 +292,16 @@ def codec_units(m):
     return data + b"".join(codec_unit(m, n, *u, skin) for n, u in enumerate(units))
 
 
-def codec_object(m, ext, strings):
+# An object file of two records and a custom one without modifications. upgrades: war3map.w3q's, whose modifications
+# have level 0, or the level (1 on) for a field with a value per level, and no data pointer, as World Editor writes
+# them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file.
+def codec_object(m, ext, strings, upgrades=False):
     version = m["obj"]
 
     def mods(entries):
         out = pack("I", len(entries))
-        for code, kind, value in entries:
-            out += pack("2I", fourcc(code), kind) + (pack("2I", 1, 2) if ext else b"")
+        for code, kind, value, *level in entries:
+            out += pack("2I", fourcc(code), kind) + (pack("2I", *(level or (1, 2))) if ext else b"")
             out += string(value) if kind == 3 else pack("f" if kind in (1, 2) else "i", value)
             out += pack("I", 0)
         return out
@@ -312,6 +315,13 @@ def codec_object(m, ext, strings):
     first = [(0, [("unam", 3, strings[0]), ("uhpm", 0, 500), ("uaen", 1, 1.5)])]
     second = [(0, [("unam", 3, strings[1]), ("ucol", 2, 0.25)])]
     second += [(1, [("unam", 3, "Set 2")])] if version >= 3 else []
+    if upgrades:
+        first = [(0, [("glvl", 0, 4, 0, 0), ("gglb", 0, 110, 0, 0), ("gnam", 3, strings[0], 1, 0),
+                      ("gnam", 3, "Stufe vier", 4, 0), ("gba1", 2, 2.5, 0, 0)])]
+        second = [(0, [("gnam", 3, strings[1], 1, 0), ("gar1", 3, "ReplaceableTextures\\CommandButtons\\BTNCodec.blp",
+                                                       2, 0), ("gglm", 0, 60, 0, 0), ("gef1", 3, "", 0, 0)])]
+        return (pack("I", version) + pack("I", 1) + record("Rhme", None, first) + pack("I", 2)
+                + record("Rhme", "R000", second) + record("Rhme", "R001", [(0, [])]))
     return (pack("I", version) + pack("I", 1) + record("hfoo", None, first) + pack("I", 2)
             + record("hkni", "h000", second) + record("hpea", "h001", [(0, [])]))
 
@@ -361,7 +371,9 @@ def codec_files(m, name):
         "war3map.wct": bytes(range(64, 96)),
         "war3mapMisc.txt": b"[Misc]\r\nGoldMineMaxGold=12500\r\n",
     }
-    files.update({file: codec_object(m, ext, ("TRIGSTR_010", "Knight")) for file, ext in objects.items()})
+    files.update({file: codec_object(m, ext, ("TRIGSTR_012" if file == "war3map.w3q" else "TRIGSTR_010", "Knight"),
+                                     file == "war3map.w3q")
+                  for file, ext in objects.items()})
     return files
 
 

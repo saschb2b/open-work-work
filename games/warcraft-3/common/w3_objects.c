@@ -10,6 +10,8 @@
 #include <string.h>
 
 #define W3O_PROFILE "Profile" /* the metadata's slk value for the profile files, not an SLK */
+#define W3O_EFFECT_ID "EffectID" /* the effectType of the field that names an effect; its values are Base, Mod, Code */
+#define W3O_VERSION "version" /* the column of a list table that marks The Frozen Throne's objects with 1 */
 #define W3O_REAL_DIGITS 100.0f // a real shows two decimals when it has no more, as World Editor's 1.00
 #define W3O_REAL_SLOP 1e-4f    // how far a real's hundredths may be from whole and still show two decimals
 
@@ -27,15 +29,36 @@ static w3ObjSource_t const w3_obj_sources[] = {
     { "ItemData", "Units\\ItemData.slk" },
     { "DestructableData", "Units\\DestructableData.slk" },
     { "DoodadData", "Doodads\\Doodads.slk" },
+    { "UpgradeData", "Units\\UpgradeData.slk" },
     { W3O_PROFILE, NULL },
+};
+
+/* The profile files of upgrades, Func and Strings, every race's and the campaign's. */
+static cstring_t const w3_upgrade_profiles[] = {
+    "Units\\HumanUpgradeFunc.txt",
+    "Units\\HumanUpgradeStrings.txt",
+    "Units\\OrcUpgradeFunc.txt",
+    "Units\\OrcUpgradeStrings.txt",
+    "Units\\UndeadUpgradeFunc.txt",
+    "Units\\UndeadUpgradeStrings.txt",
+    "Units\\NightElfUpgradeFunc.txt",
+    "Units\\NightElfUpgradeStrings.txt",
+    "Units\\NeutralUpgradeFunc.txt",
+    "Units\\NeutralUpgradeStrings.txt",
+    "Units\\CampaignUpgradeFunc.txt",
+    "Units\\CampaignUpgradeStrings.txt",
+    NULL,
 };
 
 w3ObjKindInfo_t const w3_obj_kinds[W3O_KINDS] = {
     [W3O_UNITS] = { "war3map.w3u", W3F_W3U, "Units\\UnitMetaData.slk", 0,
-                    W3O_USE_UNIT | W3O_USE_BUILDING | W3O_USE_HERO },
-    [W3O_ITEMS] = { "war3map.w3t", W3F_W3T, "Units\\UnitMetaData.slk", 'I', W3O_USE_ITEM },
-    [W3O_DESTS] = { "war3map.w3b", W3F_W3B, "Units\\DestructableMetaData.slk", 'B', 0 },
-    [W3O_DOODADS] = { "war3map.w3d", W3F_W3D, "Doodads\\DoodadMetaData.slk", 'D', 0 },
+                    W3O_USE_UNIT | W3O_USE_BUILDING | W3O_USE_HERO, w3_profile_files },
+    [W3O_ITEMS] = { "war3map.w3t", W3F_W3T, "Units\\UnitMetaData.slk", 'I', W3O_USE_ITEM, w3_profile_files },
+    [W3O_DESTS] = { "war3map.w3b", W3F_W3B, "Units\\DestructableMetaData.slk", 'B', 0, w3_profile_files },
+    [W3O_DOODADS] = { "war3map.w3d", W3F_W3D, "Doodads\\DoodadMetaData.slk", 'D', 0, w3_profile_files, .ext = true },
+    [W3O_UPGRADES] = { "war3map.w3q", W3F_W3Q, "Units\\UpgradeMetaData.slk", 'R', 0, w3_upgrade_profiles, .ext = true,
+                       .levels = MAKEFOURCC('g', 'l', 'v', 'l'), .list = "UpgradeData",
+                       .effects = "Units\\UpgradeEffectMetaData.slk" },
 };
 
 cstring_t const w3_profile_files[] = {
@@ -56,7 +79,8 @@ cstring_t const w3_profile_files[] = {
     NULL,
 };
 
-/* A *MetaData.slk row. The four use* columns are only UnitMetaData's; DoodadMetaData alone has repeat. */
+/* A *MetaData.slk row. The four use* columns are only UnitMetaData's; DoodadMetaData and UpgradeMetaData have repeat,
+ * UpgradeMetaData alone appendIndex, effectType and effectIndex. */
 static slkField_t const w3_meta_schema[] = {
     { "", offsetof(w3ObjField_t, id), STB_SLK_FOURCC },
     { "field", offsetof(w3ObjField_t, field), STB_SLK_STR },
@@ -69,6 +93,9 @@ static slkField_t const w3_meta_schema[] = {
     { "maxVal", offsetof(w3ObjField_t, maxv), STB_SLK_STR },
     { "index", offsetof(w3ObjField_t, index), STB_SLK_INT, .default_value = "-1" },
     { "repeat", offsetof(w3ObjField_t, repeat), STB_SLK_INT },
+    { "appendIndex", offsetof(w3ObjField_t, append), STB_SLK_INT },
+    { "effectType", offsetof(w3ObjField_t, effect), STB_SLK_STR },
+    { "effectIndex", offsetof(w3ObjField_t, slot), STB_SLK_INT },
     { "version", offsetof(w3ObjField_t, version), STB_SLK_INT },
     { "stringExt", offsetof(w3ObjField_t, stringExt), STB_SLK_INT },
     { "useHero", offsetof(w3ObjField_t, hero), STB_SLK_BOOL },
@@ -76,6 +103,18 @@ static slkField_t const w3_meta_schema[] = {
     { "useBuilding", offsetof(w3ObjField_t, building), STB_SLK_BOOL },
     { "useItem", offsetof(w3ObjField_t, item), STB_SLK_BOOL },
     { "canBeEmpty", offsetof(w3ObjField_t, empty), STB_SLK_BOOL },
+    { NULL },
+};
+
+/* A Units\UpgradeEffectMetaData.slk row. */
+static slkField_t const w3_effect_schema[] = {
+    { "", offsetof(w3ObjEffect_t, id), STB_SLK_FOURCC },
+    { "effectID", offsetof(w3ObjEffect_t, effect), STB_SLK_FOURCC },
+    { "dataType", offsetof(w3ObjEffect_t, data), STB_SLK_STR },
+    { "displayName", offsetof(w3ObjEffect_t, display), STB_SLK_STR },
+    { "type", offsetof(w3ObjEffect_t, type), STB_SLK_STR },
+    { "minVal", offsetof(w3ObjEffect_t, minv), STB_SLK_STR },
+    { "maxVal", offsetof(w3ObjEffect_t, maxv), STB_SLK_STR },
     { NULL },
 };
 
@@ -178,7 +217,7 @@ static uint32_t W3O_Table(w3ObjData_t *d, cstring_t slk) {
     if (s == sizeof(w3_obj_sources) / sizeof(*w3_obj_sources)) return W3O_MAX_TABLES;
     FOR_LOOP(t, d->num_tables) if (d->tables[t].source == s) return t;
     if (d->num_tables == W3O_MAX_TABLES) return W3O_MAX_TABLES;
-    d->tables[d->num_tables] = (w3ObjTable_t){ .source = s };
+    d->tables[d->num_tables] = (w3ObjTable_t){ .source = s, .version = -1 };
     return d->num_tables++;
 }
 
@@ -191,26 +230,41 @@ static uint8_t W3O_List(w3ObjData_t const *d, w3ObjField_t const *f) {
     return 0;
 }
 
+uint32_t W3_ObjColumns(w3ObjData_t const *d, w3ObjField_t const *f) {
+    return f->repeat && !w3_obj_kinds[d->kind].levels ? f->repeat : 1;
+}
+
+bool W3_ObjLeveled(w3ObjData_t const *d, w3ObjField_t const *f) { return f->repeat && w3_obj_kinds[d->kind].levels; }
+
 /* One SLK table's rows with the cells its fields name: a schema of the id and one CSTR per cell (a repeated field's
- * numbered columns vertR01 ... each), read with Stb_SlkLoadBuffer and indexed by id. A column no row has is logged. */
+ * numbered columns vertR01 ... each), and for the kind's list table its version column, read with Stb_SlkLoadBuffer
+ * and indexed by id. A column no row has is logged. */
 static void W3O_LoadSlk(w3ObjData_t *d, uint32_t ti) {
     w3ObjTable_t *t = &d->tables[ti];
+    cstring_t const list = w3_obj_kinds[d->kind].list;
     uint32_t cells = 0, names = 0;
-    FOR_EACH_ARRAY(w3ObjField_t, f, d->fields)
-        if (f->table == ti) f->cell = cells, cells += f->repeat ? f->repeat : 1, names += f->repeat;
+    FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) {
+        uint32_t const columns = f->table == ti ? W3_ObjColumns(d, f) : 0;
+        if (columns) f->cell = cells, cells += columns, names += columns > 1 ? columns : 0;
+    }
+    if (list && !strcasecmp(list, w3_obj_sources[t->source].slk)) t->version = (int32_t)cells++;
     t->cells = cells, t->stride = sizeof(w3ObjRow_t) + cells * sizeof(char *);
     t->schema = calloc(cells + 2, sizeof(*t->schema)), t->names = calloc(names + 1, MAX_PATHLEN);
     char *text = W3O_Text(d->read, d->release, w3_obj_sources[t->source].path), *name = t->names;
     if (!t->schema || !t->names || !text) return free(text);
     t->schema[0] = (slkField_t){ "", offsetof(w3ObjRow_t, id), STB_SLK_FOURCC };
     FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) {
-        FOR_LOOP(r, f->table == ti ? (f->repeat ? f->repeat : 1) : 0) {
+        uint32_t const columns = W3_ObjColumns(d, f);
+        FOR_LOOP(r, f->table == ti ? columns : 0) {
             cstring_t column = f->field;
             ptrdiff_t const at = (ptrdiff_t)(offsetof(w3ObjRow_t, cells) + (f->cell + r) * sizeof(char *));
-            if (f->repeat) snprintf(name, MAX_PATHLEN, "%s%02u", f->field, r + 1), column = name, name += MAX_PATHLEN;
+            if (columns > 1) snprintf(name, MAX_PATHLEN, "%s%02u", f->field, r + 1), column = name, name += MAX_PATHLEN;
             t->schema[1 + f->cell + r] = (slkField_t){ column, at, STB_SLK_STR, .list = f->list };
         }
     }
+    if (t->version >= 0)
+        t->schema[1 + t->version] = (slkField_t){ W3O_VERSION, (ptrdiff_t)(offsetof(w3ObjRow_t, cells) +
+                                                  (size_t)t->version * sizeof(char *)), STB_SLK_STR };
     t->count = Stb_SlkLoadBuffer(text, t->schema, &t->rows, (uint32_t)t->stride);
     free(text);
     if (!t->count) fprintf(stderr, "objects: %s has no rows\n", w3_obj_sources[t->source].path);
@@ -223,10 +277,10 @@ static void W3O_LoadSlk(w3ObjData_t *d, uint32_t ti) {
     }
 }
 
-/* The profile files as one INI text, each after the one before; a file the data lacks is logged by W3O_Text. */
+/* The kind's profile files as one INI text, each after the one before; a file the data lacks is logged by W3O_Text. */
 static void W3O_LoadProfile(w3ObjData_t *d) {
     size_t len = 0;
-    for (cstring_t const *p = w3_profile_files; *p; p++) {
+    for (cstring_t const *p = w3_obj_kinds[d->kind].profiles; *p; p++) {
         char *text = W3O_Text(d->read, d->release, *p), *grown;
         size_t const n = text ? strlen(text) : 0;
         if (text && !(grown = realloc(d->ptext, len + n + 2))) fprintf(stderr, "objects: out of memory for %s\n", *p);
@@ -266,6 +320,11 @@ bool W3_LoadObjData(w3ObjData_t *d, w3ObjKind_t kind, w3ObjEnums_t *e) {
         if (w3_obj_sources[d->tables[t].source].path) W3O_LoadSlk(d, t);
         else W3O_LoadProfile(d);
     }
+    if (k->effects && (text = W3O_Text(d->read, d->release, k->effects))) {
+        ARRAY_COUNT(d->effects) = Stb_SlkLoadBuffer(text, w3_effect_schema, (void **)&d->effects, sizeof(*d->effects));
+        if (!ARRAY_COUNT(d->effects)) fprintf(stderr, "objects: %s has no rows\n", k->effects);
+        free(text);
+    }
     return true;
 }
 
@@ -276,6 +335,7 @@ void W3_FreeObjData(w3ObjData_t *d) {
         FS_SLKFreeIndex(&t->index), free(t->schema), free(t->names);
     }
     FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) W3O_FreeField(f);
+    if (d->effects) FS_SLKFreeRows(w3_effect_schema, d->effects, ARRAY_COUNT(d->effects), sizeof(*d->effects));
     free(d->fields), Stb_IniCacheFree(&d->profile), free(d->ptext);
     *d = (w3ObjData_t){ .kind = d->kind, .read = d->read, .release = d->release };
 }
@@ -287,11 +347,24 @@ w3ObjField_t const *W3_ObjField(w3ObjData_t const *d, uint32_t id) {
 
 bool W3_ObjFieldFor(w3ObjField_t const *f, uint32_t use) { return !use || (f->use & use); }
 
+/* Where a comma list's first element ends: its comma or the text's end. A comma inside quotes is the element's own,
+ * as in an upgrade's Ubertip="Improves ..., ...","Further improves ...". */
+static cstring_t W3O_Comma(cstring_t v) {
+    for (bool quoted = false; *v && (quoted || *v != ','); v++) quoted ^= *v == '"';
+    return v;
+}
+
 /* A text copied without the quotes around it; the Nth comma element when list is N (the last when it has fewer). */
-static void W3O_Copy(cstring_t v, uint8_t list, char *out, size_t size) {
-    size_t len;
-    while (list > 1 && strchr(v, ',')) v = strchr(v, ',') + 1, list--;
-    len = list && strchr(v, ',') ? (size_t)(strchr(v, ',') - v) : strlen(v);
+static void W3O_Copy(cstring_t v, uint32_t list, char *out, size_t size) {
+    size_t len = strlen(v);
+    for (; list; list--) {
+        cstring_t const end = W3O_Comma(v);
+        if (list == 1 || !*end) {
+            len = (size_t)(end - v);
+            break;
+        }
+        v = end + 1;
+    }
     if (len >= 2 && v[0] == '"' && v[len - 1] == '"') v++, len -= 2;
     snprintf(out, size, "%.*s", (int)len, v);
 }
@@ -302,13 +375,16 @@ bool W3_ObjBase(w3ObjData_t const *d, uint32_t id, w3ObjField_t const *f, uint32
     if (f->table >= d->num_tables) return false;
     w3ObjTable_t const *t = &d->tables[f->table];
     if (!t->schema) {
-        char sec[5];
+        char sec[5], key[MAX_PATHLEN];
+        uint32_t const lvl = W3_ObjLeveled(d, f) ? level : 0;
         snprintf(sec, sizeof(sec), "%.4s", (char const *)&id);
-        if (!(v = Stb_IniCacheFind(&d->profile, sec, f->field))) return false;
-        return W3O_Copy(v, f->list, out, size), true;
+        if (f->append && lvl > 1) snprintf(key, sizeof(key), "%s%u", f->field, lvl - 1);
+        else snprintf(key, sizeof(key), "%s", f->field);
+        if (!(v = Stb_IniCacheFind(&d->profile, sec, key))) return false;
+        return W3O_Copy(v, f->append ? 0 : lvl ? lvl : f->list, out, size), true;
     }
     w3ObjRow_t const *row = FS_SLKLookup(&t->index, id);
-    uint32_t const r = f->repeat && level ? MIN(level, f->repeat) - 1 : 0;
+    uint32_t const r = level ? MIN(level, W3_ObjColumns(d, f)) - 1 : 0;
     if (!row || !(v = row->cells[f->cell + r])) return false;
     snprintf(out, size, "%s", v);
     return true;
@@ -317,6 +393,30 @@ bool W3_ObjBase(w3ObjData_t const *d, uint32_t id, w3ObjField_t const *f, uint32
 bool W3_ObjStandard(w3ObjData_t const *d, uint32_t id) {
     FOR_LOOP(t, d->num_tables) if (FS_SLKLookup(&d->tables[t].index, id)) return true;
     return false;
+}
+
+uint32_t W3_ObjListed(w3ObjData_t const *d, uint32_t i, bool *tft) {
+    FOR_LOOP(n, d->num_tables) {
+        w3ObjTable_t const *t = &d->tables[n];
+        if (t->version < 0 || i >= t->count) continue;
+        w3ObjRow_t const *row = (w3ObjRow_t const *)((uint8_t const *)t->rows + i * t->stride);
+        *tft = row->cells[t->version] && atoi(row->cells[t->version]) == 1;
+        return row->id;
+    }
+    return 0;
+}
+
+w3ObjField_t const *W3_ObjEffectField(w3ObjData_t const *d, w3ObjField_t const *f) {
+    if (!f->effect || !f->effect[0] || !strcmp(f->effect, W3O_EFFECT_ID)) return NULL;
+    FOR_EACH_ARRAY(w3ObjField_t, o, d->fields)
+        if (o->slot == f->slot && o->effect && !strcmp(o->effect, W3O_EFFECT_ID)) return o;
+    return NULL;
+}
+
+w3ObjEffect_t const *W3_ObjEffect(w3ObjData_t const *d, w3ObjField_t const *f, uint32_t effect) {
+    FOR_EACH_ARRAY(w3ObjEffect_t, e, d->effects)
+        if (e->effect == effect && e->data && f->effect && !strcmp(e->data, f->effect)) return e;
+    return NULL;
 }
 
 bool W3_ObjParse(objType_t store, cstring_t text, w3ObjValue_t *out) {
@@ -465,6 +565,6 @@ bool W3_ObjRemove(objFile_t *f, uint32_t id) {
 
 objFile_t *W3_ObjNewFile(w3ObjKind_t kind) {
     objFile_t *f = calloc(1, sizeof(*f));
-    if (f) f->version = 2, f->head.layout = kind == W3O_DOODADS ? W3L_EXT : 0;
+    if (f) f->version = 2, f->head.layout = w3_obj_kinds[kind].ext ? W3L_EXT : 0;
     return f;
 }

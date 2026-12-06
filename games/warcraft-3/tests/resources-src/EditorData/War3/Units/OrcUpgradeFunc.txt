@@ -1,3 +1,5 @@
-// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade icons (Reign of Chaos), one a level.
+// Test fixture for the map editor (docs/editor/upgrades.md, and the Scenario dialog's docs/editor/scenario.md): an
+// upgrade of one level (Reign of Chaos).
 [RXoa]
 Art=ReplaceableTextures\CommandButtons\BTNTestRXoa1-R.blp
+Buttonpos=0,2

@@ -320,6 +320,18 @@ uint32_t G_TestUnits(uint32_t class_id, float *health, float *max) {
     return n;
 }
 
+/* An upgrade as the loaded map plays it (process_map_launch.objects*): its levels, a level's gold and name. False
+ * when the game has no such upgrade. */
+bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name) {
+    char code[5] = { 0 };
+    memcpy(code, &id, 4);
+    cstring_t const names = FindConfigValue(code, "Name");
+    if (G_UpgradeData(id)->id != id) return false;
+    *levels = G_UpgradeData(id)->maxLevel, *gold = G_UpgradeGoldCost(id, at);
+    *name = names ? G_StringForLevel(names, (uint32_t)at) : "";
+    return true;
+}
+
 /* The owner and resources of the first spawned entity of a class, for the launch tests of placed units
  * (test_map_launch.c); false when the launched map spawned none. */
 bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources) {
