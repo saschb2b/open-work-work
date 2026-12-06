@@ -41,7 +41,7 @@ static cstring_t const ed_brush_names[] = {
     "deepwater", "shallowwater", "ramp",
 };
 static cstring_t const ed_palette_names[] = { "terrain", "doodads", "units" };
-static cstring_t const ed_layer_names[] = { "doodads", "units", "pathing", "regions" };
+static cstring_t const ed_layer_names[] = { "doodads", "units", "pathing", "regions", "cameras" };
 
 _Static_assert(sizeof(ed_brush_names) / sizeof(*ed_brush_names) == BRUSH_COUNT, "a name for every brush");
 _Static_assert(sizeof(ed_palette_names) / sizeof(*ed_palette_names) == PALETTE_UNITS + 1, "a name for every palette");
@@ -220,6 +220,7 @@ void Ed_StateLine(char *out, size_t size) {
     struct nk_vec2 const at = ed.nk->input.mouse.pos;
     vec3_t ground;
     edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
+    edList_t const *regions = Ed_List(LAYER_REGIONS), *cameras = Ed_List(LAYER_CAMERAS);
     cstring_t const focus = ed.nk->active ? ed.nk->active->name_string : "none";
     cstring_t const brush = ed.brush.tool >= 0 ? ed_brush_names[ed.brush.tool] : "none";
     out[0] = '\0';
@@ -243,7 +244,8 @@ void Ed_StateLine(char *out, size_t size) {
     else Ed_Add(out, size, &n, " ground=none");
     Ed_Add(out, size, &n, " doodads=%u", doodads ? ARRAY_COUNT(doodads->recs) : 0);
     Ed_Add(out, size, &n, " units=%u", units ? ARRAY_COUNT(units->recs) : 0);
-    Ed_Add(out, size, &n, " regions=%u", ed.doc.w3r ? ARRAY_COUNT(ed.doc.w3r->regions) : 0);
+    Ed_Add(out, size, &n, " regions=%u", regions ? ARRAY_COUNT(regions->recs) : 0);
+    Ed_Add(out, size, &n, " cameras=%u", cameras ? ARRAY_COUNT(cameras->recs) : 0);
     Ed_Add(out, size, &n, " history=%u/%u status=\"%s\"", ed.doc.done, ed.doc.count, ed.status);
 }
 
