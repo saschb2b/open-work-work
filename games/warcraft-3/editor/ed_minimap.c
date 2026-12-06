@@ -1,5 +1,5 @@
 /*
- * ed_minimap.c - war3mapMap.blp and war3map.mmp follow a changed map (docs/editor.md#minimap). World Editor saves a map
+ * ed_minimap.c - war3mapMap.blp and war3map.mmp follow a changed map (docs/editor/minimap.md). World Editor saves a map
  * with a minimap drawn from its terrain and placements and the icons of its gold mines, neutral buildings and start
  * locations; w3_minimap.c builds both as it does. A save that writes a new archive rebuilds them when the terrain, the
  * margins or a placement changed; a map saved unchanged keeps the archive as read (ed_doc.c), so its minimap too.

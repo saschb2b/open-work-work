@@ -187,16 +187,28 @@ class LooseMapTest(unittest.TestCase):
                 os.chdir(old)
             self.assertEqual(item["path"], "Maps/Rel.w3x")
 
-    def test_missing_and_outside_data_are_rejected(self):
+    def test_outside_data_is_copied_into_the_scratch_home(self):
+        # A downloaded map lies wherever the browser put it; +map only reads below the data folder or the home.
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            data.mkdir()
+            outside = Path(tmp) / "elsewhere.w3x"
+            outside.write_bytes(b"fake")
+            item = AUDIT.loose_map_spec(outside, data)
+            self.assertEqual(item["path"], "Maps/Audit/elsewhere.w3x")
+            self.assertEqual(item["copy"], "1")
+            self.assertEqual(item["archive"], str(outside.resolve()))
+            inside = data / "Maps" / "Inside.w3x"
+            inside.parent.mkdir()
+            inside.write_bytes(b"fake")
+            self.assertNotIn("copy", AUDIT.loose_map_spec(inside, data))
+
+    def test_missing_and_wrong_type_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / "data"
             data.mkdir()
             with self.assertRaisesRegex(RuntimeError, "loose map not found"):
                 AUDIT.loose_map_spec(data / "Maps" / "Missing.w3x", data)
-            outside = Path(tmp) / "elsewhere.w3x"
-            outside.write_bytes(b"fake")
-            with self.assertRaisesRegex(RuntimeError, "must live under data dir"):
-                AUDIT.loose_map_spec(outside, data)
             bad = data / "Maps" / "note.txt"
             bad.parent.mkdir(parents=True)
             bad.write_text("nope")
