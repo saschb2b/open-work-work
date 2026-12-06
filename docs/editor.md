@@ -171,6 +171,7 @@ does not add a section to this page or to another feature's.
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
 | [Escape, pop-ups and the overwrite question](editor/escape.md) | Escape closes a menu and cancels a dialog, a press outside a drop-down, Save As asking before it replaces a file |
+| [A backup on every save](editor/backup.md) | Save and Save As keep the file they replace as `<name>.bak`; `ed_backup` |
 | [New Map](editor/new-map.md) | File > New Map: World Editor's Create New Map dialog, the map it builds, `maptool -newmap` |
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
 | [Modify Tileset](editor/tileset.md) | The Advanced menu: Modify Tileset, Replace Tiles, Replace Cliff Type |
