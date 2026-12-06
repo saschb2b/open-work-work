@@ -42,6 +42,17 @@ static slkField_t const w3_unitbalance_schema[] = {
     { "", offsetof(w3UnitRow_t, id), STB_SLK_FOURCC },
     { "isbldg", offsetof(w3UnitRow_t, building), STB_SLK_BOOL },
     { "tilesets", offsetof(w3UnitRow_t, tilesets), STB_SLK_STR },
+    { "HP", offsetof(w3UnitRow_t, hp), STB_SLK_INT },
+    { "manaN", offsetof(w3UnitRow_t, mana), STB_SLK_INT },
+    { "STR", offsetof(w3UnitRow_t, stats[0]), STB_SLK_INT },
+    { "AGI", offsetof(w3UnitRow_t, stats[1]), STB_SLK_INT },
+    { "INT", offsetof(w3UnitRow_t, stats[2]), STB_SLK_INT },
+    { NULL, 0, 0 },
+};
+
+static slkField_t const w3_unitabil_schema[] = {
+    { "", offsetof(w3UnitRow_t, id), STB_SLK_FOURCC },
+    { "abilList", offsetof(w3UnitRow_t, abilities), STB_SLK_STR },
     { NULL, 0, 0 },
 };
 
@@ -58,6 +69,7 @@ static w3TableDef_t const w3_unit_tables[] = {
     { "Units\\UnitData.slk", w3_unitdata_schema, sizeof(w3UnitRow_t) },
     { "Units\\UnitUI.slk", w3_unitui_schema, sizeof(w3UnitRow_t) },
     { "Units\\UnitBalance.slk", w3_unitbalance_schema, sizeof(w3UnitRow_t) },
+    { "Units\\UnitAbilities.slk", w3_unitabil_schema, sizeof(w3UnitRow_t) },
 };
 
 static w3TableDef_t const w3_item_table = { "Units\\ItemData.slk", w3_item_schema, sizeof(w3ItemRow_t) };
@@ -150,7 +162,7 @@ bool W3_LoadUnitTables(w3UnitTables_t *t) {
 
 void W3_FreeUnitTables(w3UnitTables_t *t) {
     /* The joined columns' strings moved into the units, so a unit owns all three tables' strings. */
-    FOR_EACH_ARRAY(w3UnitRow_t, u, t->units) free(u->race), free(u->pathTex), free(u->tilesets);
+    FOR_EACH_ARRAY(w3UnitRow_t, u, t->units) free(u->race), free(u->pathTex), free(u->tilesets), free(u->abilities);
     free(t->units);
     FS_SLKFreeRows(w3_item_schema, t->items, ARRAY_COUNT(t->items), sizeof(w3ItemRow_t));
     FS_SLKFreeIndex(&t->uindex), FS_SLKFreeIndex(&t->iindex);
@@ -159,6 +171,12 @@ void W3_FreeUnitTables(w3UnitTables_t *t) {
 
 w3UnitRow_t const *W3_UnitRow(w3UnitTables_t const *t, uint32_t id) { return FS_SLKLookup(&t->uindex, id); }
 w3ItemRow_t const *W3_ItemRow(w3UnitTables_t const *t, uint32_t id) { return FS_SLKLookup(&t->iindex, id); }
+
+bool W3_UnitHas(w3UnitRow_t const *u, uint32_t ability) {
+    for (cstring_t s = u ? u->abilities : NULL; s && *s; s += strcspn(s, ","), s += *s == ',')
+        if (strcspn(s, ",") == 4 && FS_SLKKey(s) == ability) return true;
+    return false;
+}
 
 bool W3_UnitKind(w3UnitTables_t const *t, uint32_t id, w3UnitKind_t *kind) {
     w3UnitRow_t const *u = W3_UnitRow(t, id);
@@ -248,3 +266,32 @@ uint32_t W3_UnitCheck(w3UnitSite_t const *site, dooUnit_t const *u) {
 }
 
 cstring_t W3_UnitRuleName(w3UnitRule_t rule) { return rule < W3_UR_COUNT ? w3_unit_rule_names[rule] : "?"; }
+
+static cstring_t const w3_unit_fields[W3_UF_COUNT] = {
+    [W3_UF_OWNER] = "owner",
+    [W3_UF_FACING] = "facing",
+    [W3_UF_LIFE] = "life",
+    [W3_UF_MANA] = "mana",
+    [W3_UF_LEVEL] = "level",
+    [W3_UF_GOLD] = "gold",
+};
+
+w3UnitField_t W3_UnitFieldByName(cstring_t name) {
+    FOR_LOOP(f, W3_UF_COUNT) if (!strcmp(w3_unit_fields[f], name)) return f;
+    return W3_UF_COUNT;
+}
+
+/* The one writer of the dialog's numbers, shared with maptool -units -set so its maps keep what the dialog writes. */
+void W3_SetUnitField(dooUnit_t *u, w3UnitRow_t const *row, w3UnitSet_t const *set) {
+    double const v = set->value;
+    int32_t const n = (int32_t)v;
+    switch (set->field) {
+    case W3_UF_OWNER: u->player = (uint32_t)MAX(n, 0); break;
+    case W3_UF_FACING: u->angle = (float)DEG2RAD(fmod(fmod(v, 360) + 360, 360)); break;
+    case W3_UF_LIFE: u->life = n >= W3_UNIT_FULL ? W3_UNIT_OWN : MAX(n, 1); break;
+    case W3_UF_MANA: u->mana = row && n == (int32_t)row->mana ? W3_UNIT_OWN : MAX(n, 0); break;
+    case W3_UF_LEVEL: u->level = (uint32_t)MAX(1, set->max_level ? MIN(n, (int32_t)set->max_level) : n); break;
+    case W3_UF_GOLD: u->gold = (uint32_t)MAX(n, 0); break;
+    default: break;
+    }
+}

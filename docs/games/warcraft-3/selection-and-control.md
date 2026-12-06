@@ -58,7 +58,22 @@ Targeted ability callbacks (`menu.on_entity_selected`) are a separate path: a le
 `CMD_Select` publishes Warcraft selection events from the **final authoritative
 selection delta**. Newly added members publish `EVENT_PLAYER_UNIT_SELECTED` and
 `EVENT_UNIT_SELECTED`; removed members publish the corresponding deselection
-events. Re-sending an unchanged full selection publishes nothing.
+events. A drag that resends the same members publishes nothing.
+
+A click on a unit that is already selected (`select N`, or the anchor of a
+double-click's `select N sametype ...`) publishes `SELECTED` for that unit again,
+with no deselection. Retail does this: X Hero Siege tells players "Double click a
+hero to select him", and its script picks the hero only when a second selection
+event for the same unit follows the first within 0.3 s.
+
+The player-unit events belong to the **selecting** player, not the unit's owner
+(`G_PublishSelectionEvent` sets `gameEvent_t.player`, which `G_ExecuteEvent`
+matches against the registered player and `GetTriggerPlayer()` returns). Hero-pick
+maps park their heroes for a neutral slot (X Hero Siege: Player 9) and register
+`TriggerRegisterPlayerSelectionEventBJ` for each picking player. The unit-scoped
+`EVENT_UNIT_SELECTED` keeps the owner as its triggering player. Tests:
+`wc3_custom_maps.double_click_picks_a_hero_another_player_owns`,
+`wc3_api.client_selection_publishes_selection_events_once_per_delta`.
 
 Do not publish events while `CMD_Select` temporarily clears and rebuilds the
 selection list. The client sends complete membership, so doing so would create
@@ -280,7 +295,6 @@ The following are deliberately not inferred by the current implementation:
 - data-driven `SelectionCircle` relationship colours;
 - Neutral Passive critter-specific selection response rules;
 - advanced-control UI controls, abandoned-player transitions, and retail Team Resources board layout;
-- `EVENT_PLAYER_UNIT_SELECTED`/`DESELECTED` currently reuse the generic player-unit owner-matching dispatcher. This is sufficient for own-unit campaign/tutorial selections such as Prologue02 Peons, but selecting a foreign unit should ultimately bind/match the selecting player rather than the selected unit's owner.
 
 Combat reaction remains a separate gap from relationship classification:
 Open Work Work does not yet apply Warsmash's PEON suppression/`canFlee` civilian

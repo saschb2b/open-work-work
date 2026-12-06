@@ -17,7 +17,10 @@ edPlace_t const ed_places[LAYER_COUNT] = {
     [LAYER_UNITS] = { S_MENU_UNITS, "war3mapUnits.doo", sizeof(dooUnit_t), offsetof(unitsFile_t, units),
                       offsetof(dooUnit_t, pos), W3F_UNITS },
     [LAYER_PATHING] = { S_MENU_PATHING },
-    [LAYER_REGIONS] = { S_MENU_REGIONS },
+    [LAYER_REGIONS] = { S_MENU_REGIONS, "war3map.w3r", sizeof(w3rRegion_t), offsetof(w3rFile_t, regions),
+                        offsetof(w3rRegion_t, rect), W3F_W3R },
+    [LAYER_CAMERAS] = { S_MENU_CAMERAS, "war3map.w3c", sizeof(w3cCamera_t), offsetof(w3cFile_t, cameras),
+                        offsetof(w3cCamera_t, target), W3F_W3C },
 };
 
 edList_t *Ed_List(edLayer_t layer) {
@@ -34,15 +37,15 @@ static void *Ed_Decoded(cstring_t name) {
     return file ? file->data : NULL;
 }
 
-/* A command leaves the history. A delete that is done and a placement that is undone hold their record, which goes
- * with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
+/* A command leaves the history. A delete that is done, a placement that is undone and a modify hold a record, which
+ * goes with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
  * its files, and any edit the pathing cells it rebuilt. */
 static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
-    else if ((cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
+    else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
         W3_ReleaseRecord(ed_places[cmd->layer].kind, &cmd->rec);
 }
 
@@ -96,7 +99,7 @@ bool Ed_Open(cstring_t path) {
     if (!ed.ei.FS_LoosePath(path, doc->disk, sizeof(doc->disk))) doc->disk[0] = '\0';
     doc->unnamed = map.held > ARRAY_COUNT(map.files) + map.dropped ? map.held - ARRAY_COUNT(map.files) - map.dropped : 0;
     FOR_LOOP(i, LAYER_COUNT) doc->place[i] = ed_places[i].file ? Ed_Decoded(ed_places[i].file) : NULL;
-    doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm"), doc->w3r = Ed_Decoded("war3map.w3r");
+    doc->w3e = Ed_Decoded("war3map.w3e"), doc->wpm = Ed_Decoded("war3map.wpm");
     doc->w3i = Ed_Decoded("war3map.w3i");
     Ed_PathOpen();
     Ed_TerrainOpen();
@@ -215,7 +218,7 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
 
 /* Run an edit forward (do, redo) or back (undo); the record it touched is selected, unless it is gone. A terrain,
  * tileset or Map Properties edit leaves the selection as it is. A delete takes its record out forward, a placement
- * back; false when a record could not be put in. */
+ * back; a modify swaps the list's record with its own either way. False when a record could not be put in. */
 static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
@@ -225,10 +228,15 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     }
     if (cmd->kind == CMD_SCRIPT) return Ed_ScriptApply(&cmd->rec.script, forward), true;
     bool const out = cmd->kind == CMD_DELETE ? forward : !forward;
+    bool const kept = cmd->kind == CMD_MOVE || cmd->kind == CMD_MODIFY;
+    size_t const size = ed_places[cmd->layer].size;
+    uint8_t swap[sizeof(cmd->rec)];
+    uint8_t *at = cmd->kind == CMD_MODIFY ? Ed_List(cmd->layer)->recs + cmd->index * size : NULL;
     if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    else if (at) memcpy(swap, at, size), memcpy(at, &cmd->rec, size), memcpy(&cmd->rec, swap, size);
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
-    ed.sel = (edPick_t){ cmd->layer, cmd->kind != CMD_MOVE && (out || !ok) ? -1 : (int32_t)cmd->index };
+    ed.sel = (edPick_t){ cmd->layer, !kept && (out || !ok) ? -1 : (int32_t)cmd->index };
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }
@@ -297,6 +305,19 @@ bool Ed_Place(edLayer_t layer, void const *rec) {
     Ed_PathEnd(&cmd);
     Ed_Push(&cmd);
     return true;
+}
+
+/* Record index of a list replaced by rec, which the edit takes with its strings, as one edit: a properties dialog's
+ * OK, or where a region or camera stands after a drag (ed_objprops.c, ed_region.c, ed_camera.c). The pathing and
+ * shadows under a doodad as it was and as it is are rebuilt. */
+void Ed_Modify(edLayer_t layer, uint32_t index, void const *rec) {
+    Ed_EndDrag();
+    edCmd_t cmd = { .kind = CMD_MODIFY, .layer = layer, .index = index };
+    memcpy(&cmd.rec, rec, ed_places[layer].size);
+    Ed_PathPlace(&cmd);
+    Ed_Apply(&cmd, true);
+    Ed_PathEnd(&cmd);
+    Ed_Push(&cmd);
 }
 
 /* Test-play's arguments for the game: the data in use, the edition the map needs (a .w3x is The Frozen Throne's, a

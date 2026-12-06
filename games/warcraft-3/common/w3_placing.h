@@ -28,6 +28,7 @@ typedef struct {
     uint32_t numVar, version;
     float minScale, maxScale, defScale; /* defScale: DestructableData.slk has no column; its rows place at random */
     float fixedRot;                     /* degrees; -1: a random facing */
+    uint32_t hp;                        /* DestructableData.slk's HP, a destructable's life at 100%; 0 for a doodad */
     bool randScale, floats;             /* canPlaceRandScale; floats on water (doodads only) */
 } w3PlaceRow_t;
 
