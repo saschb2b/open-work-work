@@ -9,6 +9,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Line Tower Wars sells towers.** Selling a tower in Line Tower War 25.1 removes the tower and refunds its
   price, instead of removing only the Sell button's unit. Maps that react when a building finishes training a unit
   now see the building as the unit that triggered it, as in Warcraft III.
+- **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
+  and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
+  so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
+  appeared. Camera and display queries in such code answer each player for their own screen.
 - **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
   research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
   instead of hiding the second line behind the first button.
