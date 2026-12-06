@@ -13,6 +13,7 @@
 #include "ed_objprops.h"
 #include "ed_doodad.h"
 #include "ed_props.h"
+#include "ed_region.h"
 #include "ed_unit.h"
 #include <math.h>
 #include <stdlib.h>
@@ -105,7 +106,13 @@ static bool Ed_HasObject(void) {
            Ed_List(ed.sel.layer) && (uint32_t)ed.sel.index < ARRAY_COUNT(Ed_List(ed.sel.layer)->recs);
 }
 
-bool Ed_HasObjectProps(void) { return Ed_HasObject() && ed.dialog == DLG_NONE; }
+/* Whether the selection is a region or a camera, whose properties dialogs are ed_region.c's and ed_camera.c's. */
+static bool Ed_HasRegionOrCamera(void) {
+    return ed.doc.open && ed.sel.index >= 0 && (ed.sel.layer == LAYER_REGIONS || ed.sel.layer == LAYER_CAMERAS) &&
+           Ed_List(ed.sel.layer) && (uint32_t)ed.sel.index < ARRAY_COUNT(Ed_List(ed.sel.layer)->recs);
+}
+
+bool Ed_HasObjectProps(void) { return (Ed_HasObject() || Ed_HasRegionOrCamera()) && ed.dialog == DLG_NONE; }
 
 static void Ed_ObjClose(void) {
     if (ed_op.held) W3_ReleaseRecord(Ed_ObjKind(), &ed_op.rec);
@@ -175,6 +182,7 @@ static void Ed_ObjOK(void) {
  * memory, logged) opens nothing. */
 void Ed_CmdObjectProps(void) {
     if (!Ed_HasObjectProps()) return;
+    if (Ed_HasRegionOrCamera()) return Ed_OpenObject(ed.sel.layer, (uint32_t)ed.sel.index);
     memset(&ed_op, 0, sizeof(ed_op));
     ed_op.layer = ed.sel.layer, ed_op.index = (uint32_t)ed.sel.index;
     if (!W3_CopyRecord(Ed_ObjKind(), Ed_ObjFile(), Ed_ObjOriginal(), &ed_op.rec))
