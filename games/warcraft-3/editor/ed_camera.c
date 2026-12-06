@@ -101,6 +101,8 @@ bool Ed_CameraEvent(SDL_Event const *e) {
         Ed_Camera(ed.sel.index)->target[0] = hit.x, Ed_Camera(ed.sel.index)->target[1] = hit.y;
     if (e->type != SDL_MOUSEBUTTONDOWN || e->button.button != SDL_BUTTON_LEFT) return false;
     ed.sel = Ed_PickMarker((float)e->button.x, (float)e->button.y, LAYER_CAMERAS, LAYER_CAMERAS);
+    /* A double click on a camera opens its properties and starts no drag, as on a region (ed_region.c). */
+    if (ed.sel.index >= 0 && e->button.clicks >= 2) return Ed_OpenObject(LAYER_CAMERAS, (uint32_t)ed.sel.index), true;
     ed.drag = ed.sel.index >= 0 ? DRAG_OBJECT : DRAG_PAN, edr.grab = ed.sel.index >= 0 ? GRAB_CAMERA : GRAB_NONE;
     if (ed.sel.index >= 0) memcpy(edr.from, Ed_Camera(ed.sel.index)->target, 2 * sizeof(float));
     return true;

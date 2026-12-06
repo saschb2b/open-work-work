@@ -54,6 +54,9 @@ typedef struct drawText_s {
     uiFontJustificationV_t valign;
     texture_t const * *icons;
     rect_t clip;
+    float lineAdvance; /* UI units from one line to the next; 0 = the font's height times lineHeight */
+    vec2_t shadowOffset; /* screen-space offset of the shadow copy (y down) */
+    color32_t shadowColor; /* alpha 0 = no shadow; drawn under each glyph, its alpha scaled by the glyph's */
 } drawText_t;
 
 /* Image drawing parameters */

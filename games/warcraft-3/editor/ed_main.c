@@ -5,6 +5,7 @@
 #include "ed_local.h"
 #include "ed_control.h"
 #include "ed_escape.h"
+#include "ed_keypan.h"
 #include "ed_minimap.h"
 #include "ed_scale.h"
 #include <stdarg.h>
@@ -176,6 +177,7 @@ static void Ed_Event(SDL_Event const *in) {
     SDL_Event const scaled = Ed_Scaled(in), *e = &scaled;
     if (!ed.input) nk_input_begin(ed.nk), ed.input = true;
     Ed_NuklearInput(e);
+    Ed_KeyPanEvent(e);
     if (e->type == SDL_QUIT) {
         Ed_Ask(AFTER_QUIT);
         return;
@@ -194,6 +196,7 @@ static bool Ed_Frame(uint32_t msec) {
     ed.input = false;
     size2_t const px = ed.re->GetWindowSize();
     ed.window = (size2_t){ (uint32_t)(px.width / ed.scale), (uint32_t)(px.height / ed.scale) };
+    Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
     Ed_UIFrame();
     EdGL_Render();
