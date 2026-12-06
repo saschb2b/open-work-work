@@ -72,7 +72,7 @@ void Ed_StatusInfo(char *out, size_t size) {
     vec3_t hit;
     out[0] = '\0';
     if (!ed.doc.open) return;
-    if (ed.over_map && ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) {
+    if (ed.over_map && Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) { /* editor pixels: Ed_Trace scales them */
         long const vx = lroundf((hit.x - w3e->center[0]) / TILE_SIZE), vy = lroundf((hit.y - w3e->center[1]) / TILE_SIZE);
         Ed_StatusAdd(out, size, "%s: (%ld, %ld)", ed_status_text[ST_POINT], lroundf(hit.x), lroundf(hit.y));
         if (vx >= 0 && vy >= 0 && vx < (long)w3e->width && vy < (long)w3e->height)
