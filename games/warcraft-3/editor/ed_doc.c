@@ -11,6 +11,8 @@
 #include "ed_models.h"
 #include "ed_mapscript.h"
 #include "ed_melee.h"
+#include "ed_group.h"
+#include "ed_select.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -43,9 +45,10 @@ static void *Ed_Decoded(cstring_t name) {
 /* A command leaves the history. A delete that is done, a placement that is undone and a modify hold a record, which
  * goes with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
  * its files, the Object Editor its object file and war3map.wts, and any edit the pathing cells it rebuilt. */
-static void Ed_Drop(edCmd_t *cmd, bool done) {
+void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
-    if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
+    if (cmd->kind == CMD_GROUP) Ed_GroupFree(cmd, done);
+    else if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
@@ -66,6 +69,7 @@ void Ed_Close(void) {
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edoe.copied = 0;
+    Ed_SelStale();
     Ed_ObjList();
 }
 
@@ -251,8 +255,9 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
  * tileset, Map Properties or Object Editor edit leaves the selection as it is. A delete takes its record out forward,
  * a placement back; a modify swaps the list's record with its own either way. False when a record could not be put
  * in. */
-static bool Ed_Apply(edCmd_t *cmd, bool forward) {
+bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
+    if (cmd->kind == CMD_GROUP) return Ed_GroupApply(cmd, forward);
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
@@ -270,6 +275,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
     ed.sel = (edPick_t){ cmd->layer, !kept && (out || !ok) ? -1 : (int32_t)cmd->index };
+    Ed_SelStale(); /* the set of several (ed_select.c) names records by index: it is this record alone again */
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }
