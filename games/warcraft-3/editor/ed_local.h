@@ -15,6 +15,7 @@
  *   ed_props.c   Map Properties and the files' edit; ed_scen.c, ed_scen_tech.c the Scenario dialog (ed_*_data.c)
  *   ed_script.c  the Trigger Editor's window on war3map.j, the check before a save and ScriptErrorDialog
  *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
+ *   ed_region.c  the Region and Camera (ed_camera.c) palettes: drawing, moving, editing, their dialogs (ed_region.h)
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_gl.c      Nuklear's SDL2 + OpenGL 3 backend; the test build replaces it (test_editor.c)
  *   ed_nuklear.c Nuklear itself
@@ -87,10 +88,11 @@ typedef enum {
     S_UNDO_MODIFY_TILESET, S_UNDO_REPLACE_TILES, S_UNDO_REPLACE_CLIFFTYPE,
     S_MENU_LAYER, S_MENU_TERRAIN, S_PALETTE_DOODADS, S_UNDO_ADD_DOODAD, S_PALETTE_UNITS, S_UNDO_ADD_UNIT,
     S_MENU_SCENARIO, S_MAPPROPS, S_MENU_MAPDESCRIPTION, S_MENU_MAPOPTIONS, S_MENU_MAPSIZE, S_MENU_LOADSCREEN,
-    S_MENU_PROLOGUE, S_MENU_EDITPROPS, S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_SCENARIOPROPS,
-    S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS, S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS, S_MENU_ABILITIES,
-    S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_MENU_MODULE, S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE,
-    S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED, S_COUNT
+    S_MENU_PROLOGUE, S_MENU_CAMERAS, S_PALETTE_REGIONS, S_PALETTE_CAMERAS, S_UNDO_ADD_REGION, S_UNDO_DELETE_REGION,
+    S_UNDO_MODIFY_REGION, S_UNDO_ADD_CAMERA, S_UNDO_DELETE_CAMERA, S_UNDO_MODIFY_CAMERA, S_MENU_EDITPROPS,
+    S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_SCENARIOPROPS, S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS,
+    S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS, S_MENU_ABILITIES, S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_MENU_MODULE,
+    S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -107,17 +109,10 @@ typedef struct {
 
 /* The terrain palette's sections: UI\WorldEditData.txt's (ed_we.c's ed_palette_sections), a row of buttons each;
  * Apply Cliff, [CliffBrushes] and three [MiscBrushes] rows; and Apply Texture and Cliff Type, which the open map's
- * ground tiles and [MiscBrushes] Blight, and its cliff types, make (ed_ui.c's Ed_PaletteOpen). */
-typedef enum {
-    PAL_HEIGHT,
-    PAL_SHAPE,
-    PAL_SIZE_CIRCLE,
-    PAL_SIZE_SQUARE,
-    PAL_TEXTURE,
-    PAL_CLIFF,
-    PAL_CLIFFTYPE,
-    PAL_COUNT
-} edPalSection_t;
+ * ground tiles and [MiscBrushes] Blight, and its cliff types, make (ed_ui.c's Ed_PaletteOpen). The Region palette's
+ * [RegionBrushes] come last, outside the terrain palette. */
+typedef enum { PAL_HEIGHT, PAL_SHAPE, PAL_SIZE_CIRCLE, PAL_SIZE_SQUARE, PAL_TEXTURE, PAL_CLIFF, PAL_CLIFFTYPE,
+               PAL_REGION, PAL_COUNT } edPalSection_t;
 
 /* What a stroke does: World Editor's height brushes in [HeightBrushes]' row order, which World Editor's code gives
  * their actions; Apply Texture's ground tile and its [MiscBrushes] Blight, Nothing (Boundary) and Unnothing (Remove
@@ -150,9 +145,10 @@ typedef struct {
 } edPalette_t;
 
 /* What the viewport can show over the terrain; each is a toggle in the View menu. */
-typedef enum { LAYER_DOODADS, LAYER_UNITS, LAYER_PATHING, LAYER_REGIONS, LAYER_COUNT } edLayer_t;
+typedef enum { LAYER_DOODADS, LAYER_UNITS, LAYER_PATHING, LAYER_REGIONS, LAYER_CAMERAS, LAYER_COUNT } edLayer_t;
 
-/* The two placement layers' files, as a table: which map file holds the layer and where its list is. */
+/* The layers' files, as a table: which map file holds the layer and where its list is (doodads, units, regions,
+ * cameras); pos is a region's rect, a camera's target. */
 typedef struct {
     edString_t name;   /* the View menu's item */
     cstring_t file;    /* the map file */
@@ -165,11 +161,12 @@ typedef struct {
 /* An ARRAY of records seen as bytes: the layout of ARRAY(type, name) for any type. */
 typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
-/* The edits, as the Edit menu names them. CMD_OBJECT is a properties dialog's OK, CMD_SCRIPT a run of typing in
- * war3map.j (rec.script). From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush stroke, Modify
- * Tileset (and its tile lists), Replace Tiles and Cliffs. */
+/* The edits, as the Edit menu names them. CMD_MODIFY swaps a record of the list with the one it holds (a properties
+ * dialog's OK, or a region's or camera's drag), CMD_SCRIPT is a run of typing in war3map.j (rec.script). From
+ * CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush stroke, Modify Tileset (which also holds the
+ * tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_OBJECT, CMD_PROPS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
     CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
@@ -200,15 +197,16 @@ typedef struct {
 } edPathCmd_t;
 
 /* One edit on the document. A delete holds its record while the record is out of the file (done), a placement while
- * it is undone (else the copy here is stale); CMD_OBJECT always the version of the record the file does not hold. */
+ * it is undone; while the record is in the file the copy here is stale. A modify always holds the other version. */
 typedef struct {
     edCmdKind_t kind;
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE, CMD_PLACE, CMD_OBJECT; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties (ed_props.h) */
-    union { dooDoodad_t doodad; dooUnit_t unit; edTerrainCmd_t terrain; struct edProps *props;
-            edScriptCmd_t script; } rec; /* by kind; CMD_PROPS: Map Properties' or Scenario's files (ed_props.h) */
+    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
+     * Scenario's files (ed_props.h) */
+    union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
+            struct edProps *props; edScriptCmd_t script; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
 
@@ -219,11 +217,10 @@ typedef struct {
     PATHSTR path;            /* the game path (Maps\...), what +map takes */
     PATHSTR disk;            /* where Save writes; empty for a map inside an archive (Save asks for a name) */
     terrainMask_t blight;    /* each vertex's blight flag, one cell per vertex: the renderer draws blight from it */
-    void *place[LAYER_COUNT]; /* dooFile_t, unitsFile_t for the placement layers */
+    void *place[LAYER_COUNT]; /* dooFile_t, unitsFile_t, w3rFile_t, w3cFile_t: ed_places' layers */
     w3eFile_t *w3e;
     w3iFile_t *w3i;          /* NULL when the map keeps it as read: Modify Tileset then leaves its letter (logged) */
     wpmFile_t *wpm;
-    w3rFile_t const *w3r;
     w3Pathing_t pathing;     /* what war3map.wpm is rebuilt from (ed_path.c); repath: it follows the edits */
     bool repath;
     w3Shadows_t shadows;     /* what war3map.shd is baked from (ed_path.c); shd: its cells, NULL when kept as read */
@@ -236,7 +233,7 @@ typedef struct {
 } edDoc_t;
 
 typedef struct { edLayer_t layer; int32_t index; } edPick_t;
-typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH } edDrag_t;
+typedef enum { DRAG_NONE, DRAG_PAN, DRAG_MOVE, DRAG_BRUSH, DRAG_OBJECT } edDrag_t; /* DRAG_OBJECT: ed_region.c's */
 
 /* The terrain palette's choice and the stroke under way (ed_terrain.c). */
 typedef struct {
@@ -253,8 +250,10 @@ typedef struct {
     uint8_t *before;      /* the vertices as the stroke found them */
 } edBrushState_t;
 
-typedef enum { DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_TILESET, DLG_REPLACE_TILES,
-               DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI } edDialog_t;
+typedef enum {
+    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_REGION, DLG_CAMERA, DLG_COLOR, DLG_RENAME,
+    DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
+} edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
 /* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */
@@ -331,7 +330,7 @@ void Ed_Redo(void);
 void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]);
 void Ed_Delete(edLayer_t layer, uint32_t index);
 bool Ed_Place(edLayer_t layer, void const *rec);
-void Ed_Modify(edLayer_t layer, uint32_t index, void const *rec); /* takes rec: a properties dialog's OK */
+void Ed_Modify(edLayer_t layer, uint32_t index, void const *rec);
 edList_t *Ed_List(edLayer_t layer);
 float *Ed_Pos(edLayer_t layer, uint32_t index);
 bool Ed_TestPlayArgs(cstring_t map, cstring_t const **args, uint32_t *count);

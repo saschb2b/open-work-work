@@ -5,9 +5,10 @@
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
  * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them; -models counts what the
- * placements' models resolve to; -script (maptool_script.inc) checks war3map.j as World Editor does before it saves,
- * and can put another script in the map; -jassgen (maptool_jassgen.inc) measures war3map.j's parts World Editor
- * writes from war3map.w3i, and -scenario prints and edits its players and forces. */
+ * placements' models resolve to; -regions and -cameras (maptool_regions.inc) check war3map.w3r's regions and
+ * war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks war3map.j as World Editor
+ * does before it saves, and can put another script in the map; -jassgen (maptool_jassgen.inc) measures
+ * war3map.j's parts World Editor writes from war3map.w3i, and -scenario prints and edits its players and forces. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -15,6 +16,7 @@
 #include "games/warcraft-3/common/w3_placing.c"
 #include "games/warcraft-3/common/w3_props.c"
 #include "games/warcraft-3/common/w3_units.c"
+#include "games/warcraft-3/common/w3_regions.c"
 #include "games/warcraft-3/common/w3_shadow.c"
 #include "games/warcraft-3/common/w3_blp.c"
 #include "games/warcraft-3/common/w3_minimap.c"
@@ -104,6 +106,9 @@ static void usage(void) {
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -regions <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -cameras <file.w3m> [-mpq <archive.mpq>] [-v]\n"
+        "  maptool -add <file.w3m> [-mpq <archive.mpq>] -region L,B,R,T -camera X,Y -save <out.w3m>\n"
         "  maptool -script <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-j <war3map.j>]\n"
         "                  [-save <out.w3m>] [-v]\n"
         "  maptool -jassgen <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
@@ -158,6 +163,13 @@ static void usage(void) {
         "and lists each error with its line and World Editor's name for it (WESTRING_SCRIPTERR_<name>). -save writes\n"
         "the map with that script only when it has no error. It exits 0 only when the script has no error.\n"
         "\n"
+        "-regions checks every region of war3map.w3r against what World Editor 1.29.2 gives a new one (grid, size,\n"
+        "end byte, index, a weather effect of the -data archives' Weather.slk, a sound of the map's war3map.w3s)\n"
+        "and counts the regions still named \"<word> NNN\", their numbers and colours; -cameras checks war3map.w3c's\n"
+        "cameras (near clipping, roll, z offset) and counts their names and the game's default view. -v names the\n"
+        "first record breaking each rule. Both exit 0 unless the map or its file is unread. -add adds a region of\n"
+        "-region's edges and a camera of the game's default view on -camera's point as the editor's palettes add them\n"
+        "and writes the map to -save; it exits 0 only when both keep those rules and the map is saved.\n"
         "-jassgen regenerates the parts of war3map.j World Editor 1.29.2 writes from war3map.w3i (config, the player,\n"
         "team and ally priority functions, the Upgrades and TechTree sections, main's environment lines) and compares\n"
         "each with the map's; -v prints the first line that differs. It exits 0 when rewriting the script with them\n"
@@ -179,6 +191,9 @@ static void usage(void) {
         "  maptool -shadows \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq\n"
         "  maptool -minimap \"Maps/(4)LostTemple.w3m\" -data War3.mpq -data War3x.mpq -save LostTemple.blp\n"
         "  maptool -models \"Maps/FrozenThrone/(4)TwistedMeadows.w3x\" -data War3.mpq -data War3x.mpq -v\n"
+        "  maptool -regions Maps\\\\Campaign\\\\Human03.w3m -mpq War3Local.mpq -data War3.mpq -v\n"
+        "  maptool -cameras Maps\\\\Campaign\\\\Human03.w3m -mpq War3Local.mpq\n"
+        "  maptool -add Maps/Launch-direct.w3m -region -64,-64,64,64 -camera 0,0 -save Maps/Launch-regions.w3m\n"
         "  maptool -script \"Maps/(4)LostTemple.w3m\" -data War3.mpq -j edited.j -save LostTemple-edited.w3m\n");
 }
 
@@ -375,6 +390,8 @@ static uint32_t MapTool_Table(cstring_t name, slkField_t const *schema, mapToolT
     if (!count) printf("tileset: %s %s\n", name, size < 0 ? "is not in the -data archives" : "has no rows");
     return count;
 }
+
+#include "tools/maptool_regions.inc"
 
 /* The map's list is its tileset's own: the table's rows of that tileset, in the table's order. -v prints both. */
 static bool MapTool_OwnList(mapToolList_t const *l, bool verbose) {
@@ -881,93 +898,71 @@ int main(int argc, char **argv) {
     char const *mpq = NULL, *mapPath = NULL, *save = NULL, *script = NULL, *data[8];
     uint32_t num_data = 0;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
-    bool minimap = false, props = false, models = false, check = false, jassgen = false, scenario = false;
-    bool verbose = false;
+    bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
+    bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
+    float rect[4], at[2];
     mapToolProps_t p = { 0 };
     mapToolScen_t sc = { 0 };
     int taken;
 
+    /* The switches that only choose what maptool does or how much it says, one row each. */
+    struct { char const *name; bool *on; } const modes[] = {
+        { "-roundtrip", &roundtrip }, { "-pathing", &pathing }, { "-tileset", &tileset }, { "-doodads", &doodads },
+        { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
+        { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
+        { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-v", &verbose },
+    };
+
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-roundtrip")) {
-            roundtrip = true;
-        } else if (!strcmp(argv[i], "-pathing")) {
-            pathing = true;
-        } else if (!strcmp(argv[i], "-tileset")) {
-            tileset = true;
-        } else if (!strcmp(argv[i], "-doodads")) {
-            doodads = true;
-        } else if (!strcmp(argv[i], "-units")) {
-            units = true;
-        } else if (!strcmp(argv[i], "-shadows")) {
-            shadows = true;
-        } else if (!strcmp(argv[i], "-minimap")) {
-            minimap = true;
-        } else if (!strcmp(argv[i], "-script")) {
-            check = true;
+        uint32_t m = 0;
+        while (m < sizeof(modes) / sizeof(*modes) && strcmp(argv[i], modes[m].name))
+            m++;
+        if (m < sizeof(modes) / sizeof(*modes)) {
+            *modes[m].on = true;
         } else if (!strcmp(argv[i], "-j")) {
             if (++i >= argc) return usage(), 1;
             script = argv[i];
-        } else if (!strcmp(argv[i], "-models")) {
-            models = true;
-        } else if (!strcmp(argv[i], "-scenario")) {
-            scenario = true;
+        } else if (!strcmp(argv[i], "-region") && i + 1 < argc) {
+            rected = sscanf(argv[++i], "%f,%f,%f,%f", &rect[0], &rect[1], &rect[2], &rect[3]) == 4;
+        } else if (!strcmp(argv[i], "-camera") && i + 1 < argc) {
+            aimed = sscanf(argv[++i], "%f,%f", &at[0], &at[1]) == 2;
         } else if ((taken = MapTool_ScenarioArg(&sc, argc, argv, &i))) {
             if (taken < 0) return usage(), 1;
-        } else if (!strcmp(argv[i], "-jassgen")) {
-            jassgen = true;
-        } else if (!strcmp(argv[i], "-props")) {
-            props = true;
         } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
             p.sets[p.num_sets++] = argv[++i];
         } else if (!strcmp(argv[i], "-margins") && i + 1 < argc) {
-            int32_t *m = p.margins;
-            p.margined = sscanf(argv[++i], "%d,%d,%d,%d", &m[0], &m[1], &m[2], &m[3]) == 4;
-            if (!p.margined) {
-                usage();
-                return 1;
-            }
+            int32_t *mg = p.margins;
+            p.margined = sscanf(argv[++i], "%d,%d,%d,%d", &mg[0], &mg[1], &mg[2], &mg[3]) == 4;
+            if (!p.margined) return usage(), 1;
         } else if (!strcmp(argv[i], "-data")) {
-            if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) return usage(), 1;
             data[num_data++] = argv[i];
-        } else if (!strcmp(argv[i], "-v")) {
-            verbose = true;
         } else if (!strcmp(argv[i], "-save")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             save = argv[i];
         } else if (!strncmp(argv[i], "-mpq=", 5)) {
             mpq = argv[i] + 5;
         } else if (!strcmp(argv[i], "-mpq")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             mpq = argv[i];
         } else if (!strncmp(argv[i], "-map=", 5)) {
             mapPath = argv[i] + 5;
         } else if (!strcmp(argv[i], "-map")) {
-            if (++i >= argc) {
-                usage();
-                return 1;
-            }
+            if (++i >= argc) return usage(), 1;
             mapPath = argv[i];
         } else if (argv[i][0] != '-' && !mapPath) {
             mapPath = argv[i];
         } else {
-            usage();
-            return 1;
+            return usage(), 1;
         }
     }
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
-    if ((pathing || tileset || doodads || units || shadows || minimap || models || check || jassgen || scenario) &&
-        mapPath && (num_data || scenario)) {
+    if (cameras && mapPath) return MapTool_Cameras(mpq, mapPath, verbose);
+    if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
+    if ((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
+         scenario) && mapPath && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -980,6 +975,7 @@ int main(int argc, char **argv) {
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
                            units ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Units(&p, verbose)) :
+                           regions ? MapTool_Regions(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
                            jassgen ? MapTool_JassGen(mpq, mapPath, verbose) :
@@ -989,7 +985,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || check || jassgen || scenario) {
+        models || regions || cameras || add || check || jassgen || scenario) {
         usage();
         return 1;
     }

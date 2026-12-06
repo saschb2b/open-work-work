@@ -1003,7 +1003,10 @@ typedef enum {
 } FRAMETYPE;
 
 #define UIFLAG_RADIAL_SHADE      (1 << 9) // FT_COMMANDBUTTON: uiCommandButton_t carries a client-clock radial timer
-#define UIFLAG_SIZE_TO_CONTENT   (1 << 10) // flag bit; uiNameTag_t measured size; ignored on a fully min+max-anchored axis
+/* UIFLAG_SIZE_TO_CONTENT: with a uiNameTag_t payload the frame takes its measured text size; on FT_TEXT/FT_STRING
+ * with an authored width and height each further line (|n or wrapped) adds a line advance; on a frame without a
+ * payload it grows to its top-anchored content plus frame.value of bottom padding. Ignored on a min+max-anchored axis. */
+#define UIFLAG_SIZE_TO_CONTENT   (1 << 10) // flag bit; client-measured size, see above
 #define UIFLAG_ALTERNATE_ACTIVE (1 << 11) // flag bit; secondary command state is active (for example an autocast toggle)
 #define UIFLAG_ABILITY_ENGAGED (1 << 17) // FT_COMMANDBUTTON: primary ability state is engaged and should glow
 #define UIFLAG_ORDER_QUEUEABLE (1 << 18) // FT_COMMANDBUTTON: Shift appends queue to this command

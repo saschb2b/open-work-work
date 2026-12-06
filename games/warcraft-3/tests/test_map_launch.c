@@ -5,9 +5,7 @@
  * config() and main(). The fixture maps come from tools/wc3fixturegen.py: W3I
  * players 0-3 are User slots, player 4 is Neutral, and config() sets User for
  * players 0-3 and Creep for player 4. main() asserts each player's controller
- * and slot state with BJassAssert and then runs MeleeStartingAI. Launch-props and
- * Launch-scenario are Launch-direct and a two-player map edited by maptool as the
- * editor's Map Properties and Scenario dialogs edit them.
+ * and slot state with BJassAssert and then runs MeleeStartingAI.
  *
  * The process_ suite prefix keeps these out of `*` runs: a launch replaces the
  * game state the in-engine wc3_* tests share. `make test-wc3-map-launch` runs
@@ -149,6 +147,20 @@ TEST(process_map_launch, scenario_map_plays_its_new_player_forces_and_techtree) 
     expect_launched_player(0, LAUNCH_USER, false);
     expect_launched_player(1, LAUNCH_USER, false);
     expect_launched_player(2, LAUNCH_COMPUTER, true);
+}
+
+/* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add
+ * them (maptool -add -save at fixture time, docs/editor.md#regions-and-cameras): the game reads its war3map.w3r and
+ * plays the map as the original. */
+TEST(process_map_launch, regions_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-regions.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
 /* A footman and a gold mine as World Editor places them (wc3fixturegen.py placed): player 0's and Neutral Passive's

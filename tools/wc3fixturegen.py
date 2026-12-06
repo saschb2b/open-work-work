@@ -5,6 +5,7 @@
     wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
+    wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
     wc3fixturegen.py <dir> script          <dir>/war3map.j: the direct launch's script with a timer trigger typed in,
                                            which maptool -script puts in Maps/Launch-script.w3m (docs/editor.md)
     wc3fixturegen.py <dir> codec-<name>    every map file the codecs read, in one of the CODEC_MAPS formats
@@ -513,6 +514,11 @@ if __name__ == "__main__":
     elif kind == "scenario":
         # Two User slots in a team without alliances, no custom forces: maptool -scenario makes the rest.
         generate(target, "Scenario launch fixture", (1, 1), scenario_script(), 0, None, 0)
+    elif kind == "regions":
+        # The direct launch map with war3map.w3r and war3map.w3c, empty as World Editor saves a map without regions or
+        # cameras: games/warcraft-3/game.mk adds one of each with maptool -add (docs/editor.md#regions-and-cameras).
+        generate(target, "Map launch fixture (regions)", (1, 1, 1, 1, 3), launch_script("direct"))
+        write_files(target, {"war3map.w3r": pack("2I", 5, 0), "war3map.w3c": pack("2I", 0, 0)})
     elif kind == "placed":
         generate_placed(target)
     elif kind == "script":

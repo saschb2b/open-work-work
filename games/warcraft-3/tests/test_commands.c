@@ -693,6 +693,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Launch-script.w3m",
     "Maps\\Launch-props.w3m",
     "Maps\\Launch-scenario.w3m",
+    "Maps\\Launch-regions.w3m",
     "Maps\\Launch-placed.w3m",
     "Maps\\Launch-units.w3m",
     "Maps\\Codec\\RoC.w3m",
@@ -723,7 +724,6 @@ TEST(commands, fixture_maps_are_listed_from_mpq) {
 
 TEST(commands, short_map_name_resolves_from_fixture_mpq) {
     PATHSTR path;
-
     setup_command_tests();
     T_EQ(FS_ResolveMapPath("Human02", path, sizeof(path)), FS_MAP_RESOLVE_OK);
     T_STREQ(path, "Maps\\Campaign\\Human02.w3m");
