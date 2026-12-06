@@ -9,8 +9,9 @@
  * war3map.w3r's regions and war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks
  * war3map.j as World Editor does before it saves, and can put another script in the map; -newmap (maptool_newmap.inc)
  * compares a map with the one New Map makes, or writes one; -objects (maptool_objects.inc) reads the object data with
- * the metadata and edits it; -misc (maptool_misc.inc) reads war3mapMisc.txt and war3mapSkin.txt; -jassgen (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from
- * war3map.w3i, and -scenario prints and edits its players and forces. */
+ * the metadata and edits it; -misc (maptool_misc.inc) reads war3mapMisc.txt and war3mapSkin.txt; -jassgen
+ * (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from war3map.w3i, and -scenario prints and
+ * edits its players and forces. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"

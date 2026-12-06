@@ -74,6 +74,11 @@ void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data);
  * its name where it has none. */
 char *Ed_ReadProfile(cstring_t const *files);
 void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile, uint32_t id, edButton_t *b);
+/* The objects Ed_ProfileButton found without a Name or an Art since the last call, logged as one line each for the
+ * table named (a loader calls it after its last object); ED_GAP_IDS ids of them, then "...". */
+#define ED_GAP_IDS 160 // ids one gap line names: 1.29.2's 100 abilities without Art fit, the line stays under 1 KB
+typedef struct { uint32_t count; char ids[ED_GAP_IDS * 5]; } edGaps_t;
+void Ed_ProfileGaps(cstring_t table);
 void Ed_FreeUnits(void);
 void Ed_UnitOpen(void);
 bool Ed_UnitPlaceAt(float x, float y);

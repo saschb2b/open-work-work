@@ -12,6 +12,9 @@
 #include "ed_models.h"
 #include "ed_mapscript.h"
 #include "ed_melee.h"
+#include "ed_group.h"
+#include "ed_select.h"
+#include "ed_backup.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -44,9 +47,10 @@ static void *Ed_Decoded(cstring_t name) {
 /* A command leaves the history. A delete that is done, a placement that is undone and a modify hold a record, which
  * goes with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
  * its files, the Object Editor its object file and war3map.wts, and any edit the pathing cells it rebuilt. */
-static void Ed_Drop(edCmd_t *cmd, bool done) {
+void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
-    if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
+    if (cmd->kind == CMD_GROUP) Ed_GroupFree(cmd, done);
+    else if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
     else if (cmd->kind == CMD_RESIZE) Ed_ResizeFree(cmd->rec.resize);
     else if (cmd->kind == CMD_MISC) Ed_MiscFree(cmd->rec.misc);
@@ -69,6 +73,7 @@ void Ed_Close(void) {
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edoe.copied = 0;
+    Ed_SelStale();
     Ed_ObjList();
 }
 
@@ -178,11 +183,13 @@ static bool Ed_Rebase(cstring_t disk) {
     return true;
 }
 
-/* Write the document to a disk file: the archive as it was when no file changed, else a new one. */
-static bool Ed_Write(cstring_t disk) {
+/* Write the document to a disk file: the archive as it was when no file changed, else a new one. A save (backup)
+ * first keeps the file it replaces as its backup (ed_backup.c); test-play's copy has none. */
+static bool Ed_Write(cstring_t disk, bool backup) {
     char err[256] = "";
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
     ed.status[0] = '\0'; /* before the script is written: what that says stays on the status bar after the save */
+    if (backup && !Ed_Backup(disk)) return false;
     /* World Editor writes the script on every save: a changed map's generated parts follow its files, and a map
      * without a script (New Map's) gets the whole one (ed_mapscript.c) */
     if (!Ed_Unchanged() || Ed_ScriptMissing()) Ed_MapScriptSave();
@@ -201,7 +208,7 @@ static bool Ed_Write(cstring_t disk) {
 }
 
 bool Ed_Save(void) {
-    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk)) return false;
+    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk, true)) return false;
     ed.doc.saved = (int32_t)ed.doc.done;
     return true;
 }
@@ -212,7 +219,7 @@ bool Ed_SaveAs(cstring_t path) {
     if (!ed.doc.open) return false;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps, such as Maps\\MyMap.w3x"), false;
-    if (!Ed_Write(disk)) return false;
+    if (!Ed_Write(disk, true)) return false;
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
     ed.doc.saved = (int32_t)ed.doc.done;
@@ -224,7 +231,7 @@ bool Ed_WriteCopy(cstring_t path) {
     PATHSTR disk;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps"), false;
-    return Ed_Write(disk);
+    return Ed_Write(disk, false);
 }
 
 bool Ed_Dirty(void) { return ed.doc.open && ed.doc.saved != (int32_t)ed.doc.done; }
@@ -258,8 +265,9 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
  * tileset, Map Properties or Object Editor edit leaves the selection as it is. A delete takes its record out forward,
  * a placement back; a modify swaps the list's record with its own either way. False when a record could not be put
  * in. */
-static bool Ed_Apply(edCmd_t *cmd, bool forward) {
+bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
+    if (cmd->kind == CMD_GROUP) return Ed_GroupApply(cmd, forward);
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
     if (cmd->kind == CMD_RESIZE) return Ed_ResizeApply(cmd->rec.resize, forward), true;
@@ -279,6 +287,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
     ed.sel = (edPick_t){ cmd->layer, !kept && (out || !ok) ? -1 : (int32_t)cmd->index };
+    Ed_SelStale(); /* the set of several (ed_select.c) names records by index: it is this record alone again */
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }

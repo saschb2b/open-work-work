@@ -9,6 +9,7 @@
  */
 #include "ed_models.h"
 #include "ed_unit.h"
+#include "ed_select.h"
 #include <stdlib.h>
 
 #define ED_HASH_ID 0x9E3779B1u    // Fibonacci hashing's multiplier: spreads an id over the slots
@@ -213,7 +214,7 @@ void Ed_DrawModels(void) {
         dooUnit_t const *u = layer == LAYER_UNITS ? &((dooUnit_t const *)units->recs)[index] : NULL;
         edm.ents[n] = Ed_Entity(m, d, u, neutral);
         edm.ents[n].number = n + 1;
-        if (ed.sel.layer == layer && ed.sel.index == (int32_t)index) edm.ents[n].flags |= RF_SELECTED;
+        if (Ed_Selected(layer, index)) edm.ents[n].flags |= RF_SELECTED;
         edm.picks[n++] = (edPick_t){ layer, (int32_t)index };
     }
     edModel_t const *m = Ed_Placing(&preview) ? Ed_ModelOf(LAYER_DOODADS, preview.id, preview.variation) : NULL;

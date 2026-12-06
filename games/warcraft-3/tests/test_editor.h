@@ -90,6 +90,9 @@ typedef struct {
     uint32_t updates;         /* UpdateMapFile calls but war3map.shd's; the last one's file is kept */
     char update_name[MAX_PATHLEN];
     ARRAY(uint8_t, update);
+    uint32_t parts;           /* UpdateMapFilePart calls (each also counts in updates); the last one's rectangle */
+    mapFilePart_t part;       /* its data is not kept: update holds the file */
+    uint32_t strays;          /* vertices a part's file changed outside its rectangle, since TE_Begin: never any */
     uint32_t shades;          /* UpdateMapFile calls with war3map.shd; the last one's cells are kept */
     ARRAY(uint8_t, shade);
     PATHSTR models[TE_MAX_MODELS]; /* LoadModel's names; model i is i + 1 bytes into a stand-in block */
@@ -135,6 +138,8 @@ uint8_t *TE_Copy(void);
 void TE_Restore(uint8_t const *copy);
 uint32_t TE_Changed(uint8_t const *copy);
 bool TE_RendererHasDoc(void);
+bool TE_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part); /* test_editor_stroke.c */
+void TE_ForgetUpdate(void);
 uint8_t TE_Cell(uint32_t x, uint32_t y);
 uint32_t TE_Rebuilt(uint32_t const r[4]);
 edCmd_t const *TE_Stroke(float x, float y);

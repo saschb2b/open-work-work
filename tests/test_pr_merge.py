@@ -123,6 +123,26 @@ class PrMergeTests(unittest.TestCase):
         text = self.refused("has since changed", shared=["a.c"], dev="failure", isDraft=True)
         self.assertEqual(len(text.splitlines()), 3, text)
 
+    def test_arming_hands_the_wait_for_checks_to_github(self):
+        """The ruleset on dev requires every CI job, so auto-merge waits for the head commit's checks itself."""
+        running = {"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": None}
+        fake = FakeGh(statusCheckRollup=[running], shared=["a.c"], mergeable="CONFLICTING")
+        ok, text = tool.arm(7, fake)
+        self.assertTrue(ok, text)
+        self.assertEqual(fake.merges(), [("pr", "merge", "7", "--auto", "--merge")])
+        self.assertIn("conflicts with dev now", text)
+
+    def test_arming_refuses_what_github_would_not_stop(self):
+        for state, expected in ((dict(isDraft=True), "is a draft"), (dict(baseRefName="main"), "targets main"),
+                                (dict(dev="failure"), "dev is red"),
+                                (dict(body="**Decision for the owner:** yes?"), "decision of the owner")):
+            fake = FakeGh(**state)
+            ok, text = tool.arm(7, fake)
+            self.assertFalse(ok, text)
+            self.assertIn(expected, text)
+            self.assertEqual(fake.merges(), [])
+        self.assertTrue(tool.arm(7, FakeGh(dev="failure"), fixes_dev=True)[0])
+
     def test_check_reports_without_merging(self):
         fake = FakeGh()
         found, pr = tool.problems(7, fake, fake.overlap)

@@ -30,7 +30,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
 - `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
-- `pr_merge.py`: `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
+- `pr_merge.py`: `pr_merge.py --arm N` turns on auto-merge for pull request N (GitHub merges it once the CI jobs
+  that `dev`'s ruleset requires pass); `pr_merge.py N` makes the checks of [Merging](../docs/pull-requests.md#merging) and merges pull
   request N into `dev`: no conflict and no file both sides changed, every check of the head commit finished and
   passed, `dev` not red, no open question to the owner in the description; `--check N` only reports.
   `make test-pr-merge`.

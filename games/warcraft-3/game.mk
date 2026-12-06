@@ -307,6 +307,11 @@ test-update-manifest:
 test-pr-merge:
 	python3 tests/test_pr_merge.py
 
+# The docs site's editor section, filled from docs/editor.md's Pages table (tools/mkdocs_editor_nav.py).
+.PHONY: test-mkdocs-editor-nav
+test-mkdocs-editor-nav:
+	python3 tests/test_mkdocs_editor_nav.py
+
 .PHONY: test-windows-bundle
 test-windows-bundle:
 	python3 tests/test_windows_bundle.py
@@ -455,7 +460,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lan-pair test-pr-merge test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lan-pair test-pr-merge test-mkdocs-editor-nav test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas \
 		test-menu test-wc3-engine test-wc3-map-launch test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -660,10 +665,12 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
 	@# A map whose object data changed as the editor's Object Editor changes it (docs/editor/object-editor.md), with the
 	@# editor data's metadata: the Footman's hit points, a custom Footman of 555, each placed as the Unit palette does,
-	@# and a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level.
+	@# a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level, and a custom
+	@# ability of AHhb (A000) with five levels and a fifth level's Data A and mana cost, AHhb's second level changed.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -objects $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-data $(EDITOR_DATA_DIR)/War3Local.mpq -obj hfoo.uhpm=777 -new hfoo -obj h000.uhpm=555 -place hfoo,0,0,0 -place h000,256,0,0 \
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
+		-new AHhb -obj A000.alev=5 -obj A000.Hhb1:5=777 -obj A000.amcs:5=20 -obj AHhb.Hhb1:2=123 \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
 	@# A map given a decay time and a gold icon of its own as the editor's Gameplay Constants and Game Interface give
 	@# them (docs/editor/gameplay-constants.md), with the editor data's metadata: war3mapMisc.txt and war3mapSkin.txt.

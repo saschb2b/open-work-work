@@ -15,8 +15,9 @@
 #define ED_OBJ_TREE 0.38f      // the tree's share of the window's width
 #define ED_OBJ_TAB_PAD 8.0f    // pixels; room each side of a tab's text
 #define ED_OBJ_MENU_PAD 24.0f  // pixels; room in the Edit menu beside its longest item and keys
-#define ED_OBJ_MAX_ROWS 2048   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
-                               // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels
+#define ED_OBJ_MAX_ROWS 4096   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
+                               // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels; an
+                               // ability of 100 levels has 14 leveled fields of every ability and up to 9 of its own
 #define ED_OBJ_MAX_CHOICES 256 // choices a value dialog offers: 1.29.2's longest type, upgradeEffect, has 33
 
 /* An item of the Object Editor's menus: its string (a tab's when kind, else shared), its key and the modifiers held
@@ -353,7 +354,11 @@ void Ed_ObjFrame(void) {
     struct nk_style_window const *s = &nk->style.window;
     edRect_t const *dlg = &ed.parts[PART_OE_DLG];
     if (!edoe.open) return;
-    float const w = (float)dlg->w + 2 * s->border, h = (float)dlg->h + Ed_TitleH() + 2 * s->border;
+    /* [ObjectEditor]'s Dlg is narrower than the seven tabs in a row: the window opens as wide as they need, so the
+     * last tab is not cut off. TODO: World Editor's window is a frame whose size its code keeps; not compared. */
+    float tabs = 2 * s->padding.x + (W3O_KINDS - 1) * s->spacing.x;
+    FOR_LOOP(k, W3O_KINDS) tabs += Ed_TextWidth(edoe.text[k][OK_TAB]) + 2 * ED_OBJ_TAB_PAD;
+    float const w = MAX((float)dlg->w, tabs) + 2 * s->border, h = (float)dlg->h + Ed_TitleH() + 2 * s->border;
     struct nk_rect const r = nk_rect((ed.window.width - w) * 0.5f, (ed.window.height - h) * 0.5f, w, h);
     /* Read only while a dialog is up: Nuklear's window movement reads the input Ed_BarFlags' NO_INPUT takes away. */
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE |

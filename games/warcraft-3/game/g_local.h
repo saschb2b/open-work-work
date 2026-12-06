@@ -579,6 +579,10 @@ struct gcamerasetup_s {
 
 #define WC3_MESSAGE_LOG_MAX_ENTRIES 128 // entries; bounded per-client message history for the Message Log dialog
 #define WC3_MESSAGE_LOG_ENTRY_SIZE 1024 // bytes; maximum stored Message Log entry length
+/* Retail's UnitMessage box holds trunc(0.25 / 0.015) = 16 lines (Warcraft III.exe 0x88b9be). Every message takes at
+ * least one line, so 16 kept messages always fill what the box shows; the client clips the rest at the box's top. */
+#define WC3_MESSAGE_LINES 16 // messages; retail's 16 visible message lines at the stock 0.015 font
+#define WC3_MESSAGE_PERMANENT UINT32_MAX // messageLine_t.end_time of a duration-0 message, which retail never removes
 #define WC3_MUSIC_NAME_MAX 2048 // bytes; resolved later per recipient through war3skins/Music.SLK
 
 /* Game music request origin controlling playlist resolution and restoration priority. */
@@ -761,11 +765,21 @@ typedef struct {
     uint32_t vital_sweep_frame;
 } unitShortcutState_t;
 
-/* Timed per-player dialogue text retained until its simulation deadline. */
+/* One game message (DisplayTextToPlayer and the engine's own notices): opaque until end_time, then fading out. */
+typedef struct {
+    uint32_t end_time; /* game time (ms) the fade starts; WC3_MESSAGE_PERMANENT never */
+    uint8_t alpha;     /* opacity last authored to the client; 0 once faded, kept as a spacer until scrolled out */
+    bool inuse;
+    char text[1024];
+} messageLine_t;
+
+/* A player's game message area, as retail's UnitMessage frame: the newest at the bottom, older ones pushed up, each
+ * fading when its own time runs out and keeping its place (an invisible spacer) until newer lines scroll it out; the
+ * newest message's x,y move the whole box. lines[0] is the newest, the used lines packed from 0. Authored in
+ * hud_cinematic.c, faded in G_RunClients. */
 typedef struct {
     vec2_t position;
-    uint32_t end_time;        /* game time (ms), 0 = inactive */
-    char text[1024];
+    messageLine_t lines[WC3_MESSAGE_LINES];
 } playerMessage_t;
 
 /* Bounded per-player message history retained independently of on-screen dialogue expiry. */
@@ -4046,6 +4060,8 @@ void UI_ShowTransientText(edict_t *, vec2_t const *, cstring_t, float);
 void UI_WriteCommandError(edict_t *, cstring_t);
 void UI_RecordTransmissionMessage(edict_t *);
 void UI_ClearTextMessages(edict_t *);
+bool UI_FadeTextMessages(gameClient_t *);
+float UI_MessageDuration(cstring_t);
 void UI_InvalidateDialoguePresentation(edict_t *);
 void UI_WriteDialoguePresentation(edict_t *);
 cstring_t GetBuildCommand(unitRace_t);
