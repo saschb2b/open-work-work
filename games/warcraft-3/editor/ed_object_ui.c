@@ -6,6 +6,7 @@
  * dialog ([NewObjectDialog]). ed_object.c holds the data and makes the edits.
  */
 #include "ed_object_find.h"
+#include "ed_escape.h"
 #include <limits.h>
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
@@ -235,6 +236,7 @@ static void Ed_ObjMenu(void) {
         if (!nk_menu_begin_label(nk, Ed_Text(menu->title), NK_TEXT_CENTERED,
                                  nk_vec2(2 * wide + ED_OBJ_MENU_PAD, menu->count * row + 2 * ED_OBJ_MENU_PAD)))
             continue;
+        Ed_EscapePopup();
         FOR_LOOP(i, menu->count) Ed_ObjMenuItem(&menu->items[i]);
         nk_menu_end(nk);
     }

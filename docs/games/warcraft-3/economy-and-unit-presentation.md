@@ -134,6 +134,19 @@ uses the ordinary footprint/circle threshold first, then hands a worker to the m
 adjusted route goal or Move's existing near-goal settle detector confirms that the worker has stopped making progress at that boundary.
 The same rule is used for gold return/deposit. A blocked route farther from the building is not treated as arrival.
 
+That hand-off was dropped in September (`7b37d6c13`), when gold return got its own final leg and mine entry did not. Both legs now
+end the same way (`gold_walk_to_footprint` in `s_goldmine.c`): the worker walks to the point of the innermost collision-safe cell
+ring around the authored footprint closest to it, and reaching that point is the entry or the deposit; only beyond the bounded
+accelerator's reach does the shared collision-sized route lead. The ring is one cell out because a radius-16 worker may not stand in
+the cell column next to a footprint, so a worker on it is 32 to 48 units from the footprint, often more than the 35 of
+collision + step. Before, mine entry followed the centre-rooted route alone, whose directions are blended from cell corners: a worker
+resting on the lower edge of the route's last cell saw a direction pointing back out and stepped up and down across that edge for
+good. The stock melee sweep found it on one start each of (2)Booty Bay, (4)Adrenaline, (4)Dragon Mountain, (6)Drywater Gulch,
+(6)Gnoll Wood and TFT (4)Deathrose: one of five Peasants never mined. Booty Bay's west mine stands in a pocket of cliffs, and the
+Peasant stopped at (-7771.5,2381), 36.7 units from the footprint. Tests: `wc3_gold_mine_sides.*` (that pocket, rebuilt from the
+game's pathing, every start around it, a worker walled off from the ring that must stay out) and
+`wc3_movement.gold_worker_on_the_inner_ring_beside_a_mine_edge_enters`.
+
 ### Remote Mine-Entry Reports
 
 First collect the executable/game-module revision, device OS, archive release (ROC/TFT and patch), exact map, and whether one worker
@@ -146,7 +159,7 @@ Distinguish the states: `ai_walkmine` keeps the walk animation while outside the
 calls `harvest_gold_start`: smart orders require worker `Ahar` and an `Agld`-derived target; otherwise a non-enemy target becomes a
 plain move to its center, which also stops at collision. For a failing bounded run, `+set wc3_harvest_path_debug 2` logs `WC3_GOLD_PATH` approach/entry/wait events including centre distance,
 worker+mine collision contact, movement step, distance to the mine's authored pathing footprint, occupancy, capacity, resources, and
-flow generation. Entry/deposit logs identify `via=footprint`, `circle`, `route_goal`, or `settled`. Gold return uses the same cvar and emits `WC3_GOLD_RETURN start`, periodic `approach`, `deposit_range`, and `deposit` transitions so a Town Hall return failure can be distinguished from a mine-entry failure. If the worker remains outside all completion modes, log rejection in `g_ai.c:move_is_valid` separately for static pathmap and entity-circle collision. Do not enlarge the authored mine footprint to hide a routing/crowding problem.
+flow generation. Entry logs identify `via=footprint`, `circle` or `ring`. Gold return uses the same cvar and emits `WC3_GOLD_RETURN start`, periodic `approach`, `deposit_range`, and `deposit` transitions so a Town Hall return failure can be distinguished from a mine-entry failure. If the worker remains outside all completion modes, log rejection in `g_ai.c:move_is_valid` separately for static pathmap and entity-circle collision. Do not enlarge the authored mine footprint to hide a routing/crowding problem.
 Movement uses `FRAMETIME` through `unit_movedistance`; low rendering FPS alone does not shrink the per-tick entry allowance.
 
 ### Gold Mine world hover

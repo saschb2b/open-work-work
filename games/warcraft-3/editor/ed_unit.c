@@ -13,6 +13,7 @@
  * the name and the icon the Object Editor has for it.
  */
 #include "ed_object.h"
+#include "ed_escape.h"
 #include <stdlib.h>
 
 #define ED_UNIT_ART "Art" /* the profile column of an object's icon, the field uico of a unit and iico of an item */
@@ -393,6 +394,7 @@ static uint32_t Ed_Drop(void (*entry)(uint32_t i, char *out), uint32_t count, ui
     entry(chosen, text);
     struct nk_vec2 const drop = nk_vec2(w, count * (h + nk->style.window.spacing.y) + 2 * nk->style.window.padding.y);
     if (nk_combo_begin_label(nk, text, drop)) {
+        Ed_EscapePopup();
         nk_layout_row_dynamic(nk, h, 1);
         FOR_LOOP(i, count) {
             entry(i, text);
