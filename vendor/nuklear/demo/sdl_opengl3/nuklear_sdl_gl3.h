@@ -78,6 +78,10 @@ static struct nk_sdl {
   #define NK_SHADER_VERSION "#version 300 es\n"
 #endif
 #endif
+/* Open Work Work local change: the includer may give the window's size in its own units, a UI scale's (vendor/nuklear/README.md). */
+#ifndef NK_SDL_WINDOW_SIZE
+#define NK_SDL_WINDOW_SIZE(win, w, h) SDL_GetWindowSize(win, w, h)
+#endif
 NK_API void
 nk_sdl_device_create(void)
 {
@@ -206,7 +210,7 @@ nk_sdl_render(enum nk_anti_aliasing AA, int max_vertex_buffer, int max_element_b
     sdl.ctx.delta_time_seconds = (float)(now - sdl.time_of_last_frame) / 1000;
     sdl.time_of_last_frame = now;
 
-    SDL_GetWindowSize(sdl.win, &width, &height);
+    NK_SDL_WINDOW_SIZE(sdl.win, &width, &height);
     SDL_GL_GetDrawableSize(sdl.win, &display_width, &display_height);
     ortho[0][0] /= (GLfloat)width;
     ortho[1][1] /= (GLfloat)height;
