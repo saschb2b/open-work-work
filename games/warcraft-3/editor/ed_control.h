@@ -23,5 +23,6 @@ void Ed_StateLine(char *out, size_t size);
  * (logged) when the distance is outside the wheel's zoom. */
 void Ed_MapRect(float out[4]);
 bool Ed_SetCamera(float x, float y, float dist);
+float Ed_ClampZoom(float dist); /* a distance brought inside the wheel's zoom */
 
 #endif

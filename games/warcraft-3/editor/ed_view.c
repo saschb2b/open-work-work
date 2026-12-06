@@ -11,6 +11,7 @@
 #include "ed_region.h"
 #include "ed_select.h"
 #include "ed_clip.h"
+#include "ed_pan.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -18,11 +19,11 @@
 #define ED_CAM_MIN 400.0f     // world units; the closest zoom, maptool's
 #define ED_CAM_MAX 4000.0f    // world units; the farthest zoom, maptool's, inside the far plane
 #define ED_CAM_ZOOM 0.85f     // distance factor per mouse wheel step, maptool's
-#define ED_CAM_PAN 0.0025f    // world units per pixel of drag per world unit of distance, maptool's
 #define ED_CAM_FOV 50.0f      // degrees; vertical field of view, maptool's
 #define ED_CAM_PITCH 326.0f   // degrees; the view angle about x, maptool's: 34 degrees down from the horizon
 #define ED_CAM_NEAR 100.0f    // world units; near plane, maptool's
-#define ED_CAM_FAR 5000.0f    // world units; far plane, maptool's
+#define ED_CAM_FAR 5000.0f    // world units; a camera's far clipping (bj_CAMERA_DEFAULT_FARZ), the pathing view's reach
+#define ED_FAR_PAD 2048.0f    // world units; added to the view's far plane: the 16 cliff levels of 128 a map may rise
 #define ED_TARGET_DROP 128.0f // world units; the camera target sits this far below the ground, maptool's
 #define ED_SHADOW_SCALE 0.65f // of the map's longer side; half the sun's shadow square, maptool's
 #define ED_SHADOW_PAD 600.0f  // world units; added to that half side, maptool's
@@ -70,11 +71,24 @@ bool Ed_SetCamera(float x, float y, float dist) {
     return false;
 }
 
+/* A camera distance within the wheel's zoom. */
+float Ed_ClampZoom(float dist) { return MAX(ED_CAM_MIN, MIN(ED_CAM_MAX, dist)); }
+
 void Ed_ResetCamera(void) {
     vec2_t const origin = Ed_MapOrigin(), size = Ed_MapSize();
     ed.cam.pos = (vec2_t){ origin.x + size.x * 0.5f, origin.y + size.y * 0.5f };
     ed.cam.angles = (vec3_t){ ED_CAM_PITCH, 0, 0 };
     ed.cam.dist = ED_CAM_DIST, ed.cam.fov = ED_CAM_FOV;
+}
+
+/* The view's far plane, behind the map's farthest corner: the eye is the camera's distance from its target, and no
+ * point of the map is farther from the target than that corner (ED_FAR_PAD for its height), so the plane never cuts
+ * the map, however far the wheel or a camera takes the view and however level it looks. It was ED_CAM_FAR, which left
+ * a black band across the top of the view at the farthest zoom and nothing at all for a camera 5000 away. */
+static float Ed_FarPlane(void) {
+    vec2_t const origin = Ed_MapOrigin(), size = Ed_MapSize(), at = ed.cam.pos;
+    float const dx = MAX(at.x - origin.x, origin.x + size.x - at.x), dy = MAX(at.y - origin.y, origin.y + size.y - at.y);
+    return ed.cam.dist + sqrtf(dx * dx + dy * dy) + ED_FAR_PAD;
 }
 
 /* maptool's BuildMapCamera on the editor's camera. */
@@ -89,7 +103,7 @@ static void Ed_BuildView(uint32_t msec) {
      * of war, which no server ever filled, and the map draws black. */
     ed.view = (viewDef_t){ .target = target, .viewport = { 0, 0, 1, 1 }, .scissor = { 0, 0, 1, 1 }, .time = ed.time,
                            .deltaTime = msec, .rdflags = RDF_NOFOG, .terrain_mask = ed.doc.blight };
-    Matrix4_perspective(&proj, ed.cam.fov, aspect, ED_CAM_NEAR, ED_CAM_FAR);
+    Matrix4_perspective(&proj, ed.cam.fov, aspect, ED_CAM_NEAR, Ed_FarPlane());
     Matrix4_fromViewQuat(&target, &quat, ed.cam.dist, &look);
     Matrix4_multiply(&proj, &look, &ed.view.viewProjectionMatrix);
     Matrix4_sunLight(&ed_sun, &target, MAX(size.x, size.y) * ED_SHADOW_SCALE + ED_SHADOW_PAD, &ed.view.lightMatrix);
@@ -159,7 +173,7 @@ static int Ed_PathTint(uint8_t cell) {
     return -1;
 }
 
-/* war3map.wpm as tinted runs on the ground: cell (x, y) is row y from the map's south edge. Cells within the far plane
+/* war3map.wpm as tinted runs on the ground: cell (x, y) is row y from the map's south edge. Cells within ED_CAM_FAR
  * of the camera's target are visited; zoomed out, a run steps over several cells (the step keeps a cell at least
  * ED_PATH_MIN_PX wide at the target) and takes the tint of the first cell of each step. */
 static void Ed_DrawPathing(struct nk_command_buffer *out) {
@@ -281,7 +295,7 @@ static float Ed_Degrees(float a) { return a - 360.0f * floorf(a / 360.0f); }
 /* The view as a camera (the Camera palette's Create Camera and Set to Current View) and a camera as the view (View
  * Camera): rotation 90 - yaw and angle of attack 270 - pitch, as the game turns war3map.w3c's angles into a view's
  * (api_camera.h), its field of view horizontal (W3_CameraHorizontalFov), roll the view's. TODO: the view's target sits
- * ED_TARGET_DROP below the ground and its far plane is ED_CAM_FAR whatever the camera's: a camera from the view has z
+ * ED_TARGET_DROP below the ground and its far plane is Ed_FarPlane's whatever the camera's: a camera from the view has z
  * offset 0 and far clipping ED_CAM_FAR, and World Editor 1.29.2's own view is not compared. */
 void Ed_ViewCamera(w3cCamera_t *out) {
     *out = (w3cCamera_t){ .target = { ed.cam.pos.x, ed.cam.pos.y }, .rotation = Ed_Degrees(90 - ed.cam.angles.z),
@@ -307,11 +321,14 @@ void Ed_EndDrag(void) {
 /* The mouse on the map: the Region and Camera palettes take it first while shown (Ed_ObjectEvent). With a height brush
  * chosen a left press starts a stroke (one terrain edit when it is let go); with an object of the Doodad or Unit
  * palette chosen it places one (one edit); without either the left button selects, draws the selection rectangle and
- * drags what is selected (ed_select.c); the other buttons pan, the wheel zooms.
+ * drags what is selected (ed_select.c), a double-click opens a marker's properties dialog (ed_objprops.c); any other
+ * press pans (ed_pan.c), the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;
-    if (!ed.doc.open || Ed_ObjectEvent(e)) return;
+    if (!ed.doc.open) return;
+    if (e->type == SDL_MOUSEBUTTONDOWN) Ed_PanPress(e->button.x, e->button.y);
+    if (Ed_ObjectEvent(e)) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
         if (Ed_ClipPress(e)) break; /* the pointer carries the clipboard: the click puts it down */
@@ -333,17 +350,15 @@ void Ed_ViewEvent(SDL_Event const *e) {
         ed.pointer = nk_vec2((float)e->motion.x, (float)e->motion.y), ed.over_map = true;
         if (ed.drag == DRAG_BRUSH && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
             Ed_BrushMove(hit.x, hit.y);
-        else if (ed.drag == DRAG_PAN) {
-            float const scale = ed.cam.dist * ED_CAM_PAN;
-            ed.cam.pos.x -= e->motion.xrel * scale, ed.cam.pos.y += e->motion.yrel * scale;
-        } else if (ed.drag == DRAG_MOVE && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
+        else if (ed.drag == DRAG_PAN) Ed_PanTo(e->motion.x, e->motion.y);
+        else if (ed.drag == DRAG_MOVE && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
             Ed_SelDragTo(hit.x, hit.y);
         break;
     case SDL_MOUSEBUTTONUP:
         Ed_EndDrag();
         break;
     case SDL_MOUSEWHEEL:
-        ed.cam.dist = MAX(ED_CAM_MIN, MIN(ED_CAM_MAX, ed.cam.dist * powf(ED_CAM_ZOOM, (float)e->wheel.y)));
+        ed.cam.dist = Ed_ClampZoom(ed.cam.dist * powf(ED_CAM_ZOOM, (float)e->wheel.y));
         break;
     }
 }

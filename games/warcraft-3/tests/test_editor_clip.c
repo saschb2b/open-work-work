@@ -46,11 +46,12 @@ static struct nk_vec2 TC_At(float x, float y, float z) {
 
 static void TC_Click(struct nk_vec2 p) { TE_Down(p.x, p.y), te.release = true; }
 
-/* Whether the frame drew a placing outline centred on a window point. */
+/* Whether the frame drew a placing outline centred on a window point, within the two roundings between a pointer and
+ * an outline: the stand-in's trace of the pointer to the ground and Nuklear's shorts. */
 static bool TC_Ghost(struct nk_vec2 p) {
     FOR_LOOP(i, te.num_outlines) {
         struct nk_rect const r = te.outlines[i];
-        if (r.w == TC_GHOST && fabsf(r.x + r.w / 2 - p.x) <= TE_SLOP && fabsf(r.y + r.h / 2 - p.y) <= TE_SLOP) return true;
+        if (r.w == TC_GHOST && fabsf(r.x + r.w / 2 - p.x) <= 2 * TE_SLOP && fabsf(r.y + r.h / 2 - p.y) <= 2 * TE_SLOP) return true;
     }
     return false;
 }
