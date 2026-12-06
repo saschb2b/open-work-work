@@ -137,6 +137,7 @@ without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts
 | Leaked creeps stand next to the King and the King does not hit them (Legion TD Mega 3.44), so no lane is ever cleared | The King (`h00K`) and the wave creeps author their weapon targets as `enemies` or `enemies,vulnerable`: who, but no unit type. `ParseWeaponTargetMask` read a list without a type as "attacks nothing". Retail admits every type then, as spells already did here. | A list that names a target but no type gets ground, air, structure and ward; `_` and `none` still attack nothing. | `weapon_targets_without_a_type_attack_every_unit_type` (`t_custom_maps_td.c`) |
 | Selling a tower removes the Sell unit and leaves the tower (Line Tower War 25.1, 18276) | The map sells by training its Sell unit in the tower; its `EVENT_PLAYER_UNIT_TRAIN_FINISH` trigger removes `GetTriggerUnit()` and `GetTrainedUnit()` and refunds the trigger unit's point value. The finish event named the new unit as the triggering unit, as if it had trained itself, and the producer's own `EVENT_UNIT_TRAIN_FINISH` was never sent. | `s_train.c` publishes both finish events on the producer with the new unit as source, as it already did for the start events, so `GetTriggerUnit` is the tower and `GetTrainedUnit` the Sell unit. | `train_finish_names_the_trainer` |
 | No train-cancel trigger ever runs (found by reading `s_train.c` after the Line Tower Wars sell fix; none of the four Line Tower Wars maps registers one) | The cancel events were published on the queued unit, and the cancel frees it at once, so the event queue dropped them. | Both cancel events are published on the producer with the cancelled rawcode as the event value, which `GetTrainedUnitType` reads. | `train_cancel_names_the_trainer_and_the_type` |
+| Legion TD Mega 3.44 crashes (segfault in `G_FreeEdict` from `G_RunEntities`) about 190 s into level 1 | `RemoveUnit` hides a unit and queues its free for the end of the tick. When another path freed a queued unit first, `G_CancelDeferredFree` swapped the last entry in and shrank the count, but `FOR_LOOP` had kept the old count as its bound: when the freed unit was the last entry, its stale copy past the new end matched again and again, dropping the other queued removals until the count wrapped and the swap read far outside the array. | The loop reads the count on every pass and steps on only past entries it keeps. | `wc3_deferred_free.*` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -288,7 +289,7 @@ Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lis
 | An Ankh brings a sunk ship back without the map counting a death | `AIrc`, death events | Fixed: the Ankh did nothing, then the map counted the death and made the revived ship invulnerable (`ankh_brings_the_hero_back_once_with_authored_life_and_mana`, `wc3_reincarnation.a_unit_that_comes_back_does_not_die_for_triggers`) |
 | Trigger damage (splash, fire) respects attack and damage types | `UnitDamageTarget` with `attacktype`/`damagetype` | Fixed (`unit_damage_target_applies_attack_and_damage_types`) |
 | The maps' ramps meet their cliffs | ramp classification of 1.29.2 | Fixed: ramp tiles named models retail never loads (`battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff`) |
-| Shop icons of the maps' own items | item `iico` paths | Open: some custom items show a white icon; not traced yet |
+| Icons of the maps' own items | profile fields a custom item leaves unset come from its base item | Fixed: the Spyglass (`I01W`, from `tels`) and the Ankh (`I03U`, from `ankh`) set no `iico` and showed a white inventory button (`wc3_custom_item_fields.inventory_button_uses_the_base_item_art_the_map_leaves_unset`) |
 
 Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
 
@@ -305,9 +306,17 @@ reaches the end of a lane costs its owner a life, and the last player with lives
 and sold, either by training a Sell unit in them or by a chat command.
 
 Maps checked, by epicwar map ID: Line Tower Wars 7 1.1 (95, ROC), Line Tower War 25.1 (18276, TFT), Line Tower War
-vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). 95 and 18276 were played with a script injected into a
-local copy of `war3map.j` that builds, upgrades, sells and lets creeps leak; 277115 and 164 had bounded runs, which
-end without errors.
+vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). Each was played with a script injected into a local copy
+of `war3map.j` (`AP_Init` after `RunInitializationTriggers`, the map repacked; no map is in the repository):
+
+- 95 and 18276: builds, upgrades, sells, lets creeps leak, and walls a lane off completely (the anti-wall row).
+- 277115, to its end: Player 1 buys Footmen at its shrine (`Shrine_1`; the map adds two copies and puts all three
+  into the next lane) until Player 2's 25 lives (`udg_Vie`) are gone, after 51 seconds. The map has no victory call:
+  it removes the loser's units and leaderboard row, and the last player with lives has won.
+- 164 is a co-operative tower defense with shared lives, not a lane game: the script kills each wave as it spawns,
+  and the 41 levels of Normal (no vote) end in the map's victory ("Congratulations on beating the normal version",
+  a 100-second timer, then `CustomVictoryBJ` for each playing player).
+- 95 over LAN with two humans (`tools/lan_pair.py --guest native --keep --map <map>`, both buying by script).
 
 | Step | Engine features | Status |
 | --- | --- | --- |
@@ -315,7 +324,9 @@ end without errors.
 | Towers fire, and creeps walk the maze without attacking it | map edits to the weapons table (`uaen`, `ua1g`, `ua1b`, ...), routing around buildings | Fixed: no tower fired, and creeps whose attack the map turns off broke the maze (`map_weapon_edits_give_and_take_attacks`) |
 | Creeps spawn on the income timer and income pays out | periodic timers, player state | Works (95) |
 | Creeps reach the next lane | enter-region events, `SetUnitPosition` | Works (95) |
-| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95). A script's `IssueImmediateOrderById(shop, 'hfoo')` returns false; none of the four maps calls it |
+| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95) and, since PR 129, by script: `IssueImmediateOrderById(shop, 'hfoo')` on the player's own shop, `IssueNeutralImmediateOrderById` on a neutral one. None of the four maps buys by script. 95's Footman is out of stock for its first 80 seconds (`usst`) |
+| A wall closes a lane | idle acquisition of structures, `EVENT_PLAYER_UNIT_ATTACKED` | Works (95, 18276): the tower is neither refused nor sold back, and the creeps stop at the wall. Player 11's invulnerable Kobold Taskmaster ("Anti cheating system" in 95, "Referee" in 18276; 998 or 10000 damage, splash on structures) walks the lanes on move orders (95's `Send To Next`, 18276's 10-second `tunnelier` loop), stops at the wall, acquires a tower or a stuck creep and breaks the wall with its splash; 95's `anti wall` trigger orders it on two seconds after each attack (`idle_referee_breaks_a_tower_and_raises_the_attacked_event`) |
+| Two players over LAN | LAN lobby, map download, snapshots | Works (95): each player sees the other's creeps in its lane, the same income and lives on the leaderboard, and "You stole a life from" / "stole a life from you" |
 | A leak costs a life, and the last player wins | death and enter-region events, `RemovePlayer`, victory | Works (95: "stole a life", lives 3 to 0, the player removed, "won the game!") |
 | Spawn and region triggers check `UNIT_TYPE_SAPPER` (95) | `IsUnitType` classification | Works since the Footmen Frenzy fix in the table above |
 | Towers upgrade | `uupt` upgrades, `EVENT_PLAYER_UNIT_UPGRADE_FINISH` (164 has 52 such triggers) | Works (95: Farm tower to h004, 30 gold, at once; 18276) |
@@ -324,12 +335,9 @@ end without errors.
 
 None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terrain pathability by script.
 
-Open gaps:
-
-- **A script's order to buy from a shop.** `IssueImmediateOrderById(shop, unitId)` returns false for a unit the
-  shop sells; only the command button buys.
-- **Anti-wall.** In 95 a creep (`Player(11)`) whose path is walled off attacks the wall; two seconds after each
-  attack the map's `EVENT_PLAYER_UNIT_ATTACKED` trigger orders it on to the lane's end. Not tested.
+No gap is open for these four maps. The anti-wall test needs no wall: the harness does not stamp a building's
+pathing texture into the pathing map (`t_pathfinding.c` sets one by hand), so it starts from the referee standing at
+the tower, where the blocked move leaves it.
 
 Rerun a bounded check of one map (the others are under the same folder):
 
