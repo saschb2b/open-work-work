@@ -87,33 +87,46 @@ the first and settle the second once per pull request.
   ([changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md)).
 - **`dev` moving is not an event.** Do not update, re-test or re-review an open branch because another pull request
   merged, and do not tell working agents that `dev` moved. A red `X` on someone else's merge is not yours either.
-- **A branch meets `dev` once, when it is about to merge**, and only if it has to:
+- **Arm the pull request as soon as it is open:** `python3 tools/pr_merge.py --arm N`. It turns on GitHub's
+  auto-merge with a merge commit, and GitHub merges once the checks of the head commit pass. The repository ruleset
+  "dev: CI must pass" requires all seven CI jobs (changes, scripts, lint, docs, the Linux build and test, the Linux
+  and Windows release builds; a skipped job counts as passed), with "require branches to be up to date" off. So
+  auto-merge waits for the last push's checks, however late they come, and nobody has to stay to press merge. A
+  later push keeps it armed and starts the wait again. An open pull request that is not a draft counts as finished:
+  one still being worked on is opened with `gh pr create --draft` and marked `gh pr ready N` when done, or a green
+  intermediate push merges half of it. `--arm` refuses a draft, another base, a red `dev` and an
+  open "Decision for the owner"; arm such a pull request once that is settled.
+
+  Pull requests piled up green and unmerged while the rule was "merge by hand when green, never `--auto`": the
+  agent that opened one usually ended its session before CI finished. `--auto` was banned because, without
+  required checks, it merged at once; the ruleset (2026-12-06) is what makes it wait.
+- **A branch meets `dev` only on a conflict.** GitHub does not merge a conflicting pull request. Merge `dev` in
+  once, resolve, run the suites for the files that overlapped and push; the pull request stays armed:
 
   ```sh
-  git fetch origin dev
-  gh pr view N --json mergeable,mergeStateStatus          # CONFLICTING: merge dev in
-  git diff --name-only HEAD...origin/dev | sort > build/dev-files      # what dev changed since the branch point
-  git diff --name-only origin/dev...HEAD | sort > build/branch-files   # what the branch changes
-  comm -12 build/dev-files build/branch-files                          # any line: merge dev in
+  git fetch origin dev && git merge origin/dev     # never rebase; shared history is not rewritten
   ```
 
-  With a conflict or a file both sides changed: `git merge origin/dev` (never rebase; shared history is not
-  rewritten), resolve, run the suites for the files that overlapped, push, wait for CI. With neither: merge as it
-  is. CI's run on a pull request built the branch merged into `dev` as `dev` was at that push; re-running a job
-  repeats that same merge, only a new push takes in a newer `dev`.
+  CI's run on a pull request built the branch merged into `dev` as `dev` was at that push; re-running a job
+  repeats that same merge, only a new push takes in a newer `dev`. Two pull requests that change the same file
+  without a textual conflict both merge; if together they break `dev`, `dev`'s own run says so and the one that
+  merged last fixes forward at once.
 - **Save version.** If both sides raised `save_version`, the merging branch takes `dev`'s number + 1 (native and
   browser) and keeps both paragraphs in [save-load.md](games/warcraft-3/save-load.md). This is the one renumbering
   the pull request gets.
 - **Entries still in `CHANGELOG.md`.** A branch from before `changelog.d/` conflicts there; `.gitattributes` makes a
   local `git merge origin/dev` keep both sides' lines. Check the result reads as whole entries.
-- **Then** `gh pr merge N --merge --match-head-commit <sha>`. `dev` must be green first
-  (`gh run list --branch dev --workflow CI --limit 1`) unless the pull request is what fixes it. Watch `dev`'s run
-  for your merge: two pull requests that were each green can break together, and the one that merged last fixes
-  forward at once.
-- **Several ready pull requests** merge one at a time in dependency order; each later one goes through the same
-  check after the one before it has merged.
-- **`tools/pr_merge.py N` makes these checks and the merge in one step.** It refuses, and says what is missing: on
-  a conflict; on a file both sides changed (it lists them); while a check on the head commit is failing, still
+- **The hourly sweep.** A Claude Code cloud routine, "open-work-work: PR sweep" (the owner's, at
+  claude.ai/code/routines; at minute 7 of every hour), arms every open pull request into `dev` that is not armed,
+  and merges `origin/dev` into each conflicting one, resolves the conflict and pushes. It skips drafts, releases,
+  forks and an open "Decision for the owner"; a conflict it cannot resolve with confidence gets one comment naming
+  the files. It never force-pushes, rebases or merges without `--auto`. Its rules are its prompt on the routine; a
+  rule here that changes how conflicts are resolved goes into that prompt too.
+- **A red `dev`.** Auto-merge does not look at `dev`'s own run. Whoever's merge turned it red fixes forward at
+  once (`gh run list --branch dev --workflow CI --limit 1`); a pull request that depends on another is armed only
+  after that one has merged.
+- **Merging by hand now** stays possible: `tools/pr_merge.py N` checks and merges at once. It refuses on a
+  conflict; on a file both sides changed (it lists them); while a check on the head commit is failing, still
   running or not started; while `dev`'s last CI run is red (`--fixes-dev` for its fix); and while the description
   holds an open "Decision for the owner" (`--owner-decided` once the owner has answered). `--check N` only reports.
   **The checks that count are those of the head commit.** A push starts them again, and the green run of the
