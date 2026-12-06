@@ -1233,23 +1233,41 @@ static void R_QueueMinimapMarker(texture_t const *texture, rect_t const *screen,
     minimap_marker_batch_count += 6u;
 }
 
+/* A creep camp marker is drawn as its model's texture, the skin's MinimapCreepCamp or MinimapCreepCampTough: the
+ * models name the art that ships (war3skins.txt's MinimapCreepCampTexture keys name a MinimapIcon folder that has no
+ * such files in 1.29.2). */
+static texture_t const *R_MinimapModelTexture(model_t const *model) {
+    static struct { model_t const *model; texture_t const *texture; } cache[4];
+    static uint32_t next;
+    if (!model || model->modeltype != ID_MDLX || !model->mdx || model->mdx->num_textures < 1) return NULL;
+    FOR_LOOP(i, sizeof(cache) / sizeof(cache[0])) if (cache[i].model == model) return cache[i].texture;
+    cache[next % 4] = (typeof(cache[0])){ model, R_LoadTexture(model->mdx->textures[0].path) };
+    return cache[next++ % 4].texture;
+}
+
 /* Draw one automatic WC3 contact from recipient-authored snapshot metadata.
  * Shared/client code carries the game variant opaquely; only this WC3 renderer
- * assigns minimap semantics to it. */
+ * assigns minimap semantics to it. The game publishes no contact for a unit hidden
+ * from this player; a contact on a hidden entity is a minimap-only marker. */
 static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
     wc3MinimapContact_t const contact = wc3_minimap_contact_get(entity ? entity->effect_flags : 0);
     texture_t const *texture = NULL;
     color32_t color = COLOR32_WHITE;
-    vec2_t point, world, size;
+    vec2_t point, world;
+    float size;
     rect_t marker;
 
-    if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE ||
-        (entity->flags & RF_HIDDEN)) return;
+    if (!entity || !entity->number || contact == WC3_MINIMAP_CONTACT_NONE) return;
     world = MAKE(vec2_t, entity->origin.x, entity->origin.y);
     if (!R_WorldToMinimap(&world, &point)) return;
 
-    size = wc3_minimap_marker_size(contact);
+    size = wc3_minimap_contact_size(contact);
     switch (contact) {
+    case WC3_MINIMAP_CONTACT_CREEP_CAMP:
+        texture = R_MinimapModelTexture(entity->model);
+        if (entity->tint_valid) color = entity->tint;
+        size *= entity->scale;
+        break;
     case WC3_MINIMAP_CONTACT_HERO:
         texture = minimap_special[contact];
         if (R_MinimapUsesAllianceColors()) color = R_MinimapAllianceColor(entity);
@@ -1260,16 +1278,16 @@ static void R_DrawMinimapEntityMarker(renderEntity_t const *entity) {
     case WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING:
         texture = minimap_special[contact];
         break;
-    case WC3_MINIMAP_CONTACT_BUILDING:
     case WC3_MINIMAP_CONTACT_UNIT:
         texture = R_MinimapOrdinaryContactTexture(entity, &color);
+        if (entity->flags & RF_BUILDING) size = WC3_MINIMAP_BUILDING_SIZE;
         break;
     default:
         return;
     }
 
-    if (!texture || size.x <= 0.0f || size.y <= 0.0f) return;
-    marker = wc3_minimap_marker_rect(&point, contact);
+    if (!texture || size <= 0.0f) return;
+    marker = wc3_minimap_marker_rect_sized(&point, size);
     R_QueueMinimapMarker(texture, &marker, color);
 }
 
