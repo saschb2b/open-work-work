@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 
 #define CLIENTCOMMAND(NAME) void CMD_##NAME(edict_t *clent, uint32_t argc, cstring_t argv[])
@@ -2417,6 +2418,20 @@ CLIENTCOMMAND(ScoreScreenAllyColors) {
     G_ScoreTransitionToggleAllyColors(clent);
 }
 
+/* Alt-A and the Ally Color Mode button: player colours -> minimap ally colours -> minimap and world. */
+CLIENTCOMMAND(MinimapAllyColors) {
+    (void)argc; (void)argv;
+    G_SetMinimapAllyColor(clent->client, (clent->client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] + 1) % 3);
+    G_RefreshResourceBar(clent);
+}
+
+/* Alt-R and the Creep Display button: show or hide this player's creep camps on the minimap. */
+CLIENTCOMMAND(MinimapCreepCamps) {
+    (void)argc; (void)argv;
+    G_SetCreepCampMarkersShown((int32_t)clent->client->ps.number, !G_CreepCampMarkersShown(clent->client->ps.number));
+    G_RefreshResourceBar(clent);
+}
+
 CLIENTCOMMAND(ScoreScreenScroll) {
     char *end;
     float pos;
@@ -3569,6 +3584,8 @@ clientCommand_t clientCommands[] = {
     { "scorescreen_sort", CMD_ScoreScreenSort },
     { "scorescreen_teams", CMD_ScoreScreenTeams },
     { "scorescreen_allycolors", CMD_ScoreScreenAllyColors },
+    { "allycolors", CMD_MinimapAllyColors },
+    { "creepcamps", CMD_MinimapCreepCamps },
     { "jassdialog", CMD_JassDialogChoice },
     { "debugspawn", CMD_DebugSpawn },
     { "enemiesclear", CMD_EnemiesClear },

@@ -177,6 +177,20 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
+/* Launch-resized is Launch-direct with 32 tiles more at its left and a left camera margin of 6, as the editor's Map
+ * Size page with Modify Map Bounds resizes it (maptool -props -resize -margins -save at fixture time,
+ * docs/editor/map-size.md): 64 by 32 tiles with its pathing built for them, and the map plays as the original. */
+TEST(process_map_launch, resized_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-resized.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
 /* Launch-scenario is a two-player map given a third, Computer player, one force with allied victory and Footman
  * unavailable to every player as the editor's Scenario dialog gives them (maptool -scenario -player -force
  * -unavailable -save at fixture time, docs/editor/scenario.md), war3map.j's World Editor parts rewritten from

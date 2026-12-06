@@ -12,5 +12,6 @@ rect_t Rect_scale(rect_t const *rect, float scale);
 rect_t Rect_div(rect_t const *rect, int res);
 rect_t Rect_inset(rect_t const *rect, float inset);
 vec2_t Rect_center(rect_t const *rect);
+rect_t Rect_bounds(vec2_t const *points, int count);
 
 #endif /* rect_h */

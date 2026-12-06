@@ -35,6 +35,7 @@
 #include "games/warcraft-3/common/w3_jassdata.c"
 #include "games/warcraft-3/common/w3_newmap.c"
 #include "games/warcraft-3/common/w3_melee.c"
+#include "games/warcraft-3/common/w3_resize.c"
 #include <ctype.h>
 
 #include <SDL2/SDL.h>
@@ -137,8 +138,8 @@ static char const maptool_help[] =
     "-props checks war3map.w3i's playable area and camera bounds against its camera margins as World Editor\n"
     "1.29.2 writes them, and counts its texts that are war3map.wts references, literal, empty or unresolved.\n"
     "-set KEY=TEXT (name, players, desc, author, loadTitle, loadSub, loadText, prolTitle, prolSub, prolText)\n"
-    "and -margins L,R,B,T change them as the editor's Map Properties dialog does, and -save writes the map. It\n"
-    "exits 0 when the bounds follow the margins and every reference resolves.\n"
+    "and -margins L,R,B,T change them as the editor's Map Properties dialog does, -resize L,R,B,T adds tiles at\n"
+    "the sides (-data for pathing and shadows), -save writes the map. It exits 0 when all of it fits.\n"
     "\n"
     "-models resolves every placement of war3map.doo and war3mapUnits.doo to its model as the editor draws it\n"
     "(w3_models.c) in the map and the -data archives, and counts those whose model exists (apart, a custom\n"
@@ -197,7 +198,7 @@ static void usage(void) {
         "                  [-set N:FIELD=VALUE]... [-save <out.w3m>]\n"
         "  maptool -shadows <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>]\n"
         "                  [-save <out.shd>]\n"
-        "  maptool -props <file.w3m> [-mpq <archive.mpq>] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save <out.w3m>]\n"
+        "  maptool -props <file.w3m> [-mpq <archive.mpq>] [-set FIELD=TEXT]... [-margins L,R,B,T] [-resize L,R,B,T [-data <War3.mpq>]...] [-save <out.w3m>]\n"
         "  maptool -minimap <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-save <out.blp>]\n"
         "                  [-v]\n"
         "  maptool -models <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
@@ -588,8 +589,8 @@ typedef struct {
     cstring_t mpq, map, save;
     cstring_t sets[MAPTOOL_MAX_SETS];
     uint32_t num_sets;
-    int32_t margins[4];
-    bool margined;
+    int32_t margins[4], add[4];
+    bool margined, sized;
 } mapToolProps_t;
 
 /* -set N:FIELD=VALUE on placement N of war3mapUnits.doo, a field of w3_unit_fields' names, as the Unit Properties
@@ -930,10 +931,9 @@ int main(int argc, char **argv) {
             if (taken < 0) return usage(), 1;
         } else if (!strcmp(argv[i], "-set") && i + 1 < argc && p.num_sets < MAPTOOL_MAX_SETS) {
             p.sets[p.num_sets++] = argv[++i];
-        } else if (!strcmp(argv[i], "-margins") && i + 1 < argc) {
-            int32_t *mg = p.margins;
-            p.margined = sscanf(argv[++i], "%d,%d,%d,%d", &mg[0], &mg[1], &mg[2], &mg[3]) == 4;
-            if (!p.margined) return usage(), 1;
+        } else if ((!strcmp(argv[i], "-margins") || !strcmp(argv[i], "-resize")) && i + 1 < argc) {
+            if (!MapTool_Sides(&p, argv[i], argv[i + 1])) return usage(), 1;
+            i++;
         } else if (!strcmp(argv[i], "-data")) {
             if (++i >= argc || num_data == sizeof(data) / sizeof(*data)) return usage(), 1;
             data[num_data++] = argv[i];
@@ -959,12 +959,12 @@ int main(int argc, char **argv) {
 
     if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (newmap && mapPath) return MapTool_NewMapCompare(mpq, mapPath, verbose);
-    if (props && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
+    if (props && mapPath && !num_data) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
     if (cameras && mapPath) return MapTool_Cameras(mpq, mapPath, verbose);
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
-           scenario || objects || melee) && mapPath) || making) && (num_data || scenario)) {
+           scenario || objects || melee || props) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -979,7 +979,7 @@ int main(int argc, char **argv) {
                            check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
-                           units ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Units(&p, verbose)) :
+                           units || props ? (p.mpq = mpq, p.map = mapPath, p.save = save, props ? MapTool_Props(&p) : MapTool_Units(&p, verbose)) :
                            regions ? MapTool_Regions(mpq, mapPath, verbose) :
                            doodads ? MapTool_Doodads(mpq, mapPath, verbose) :
                            models ? MapTool_Models(mpq, mapPath, verbose) :
