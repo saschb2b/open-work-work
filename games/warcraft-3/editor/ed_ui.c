@@ -7,6 +7,8 @@
  * runs it too.
  */
 #include "ed_doodad.h"
+#include "ed_objprops.h"
+#include "ed_props.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
@@ -56,6 +58,7 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_UNDO, SDLK_z, Ed_Undo, Ed_CanUndo, Ed_UndoCmd },
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
+    { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
 };
 
 /* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D and U are
@@ -137,6 +140,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
     [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
     [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
+    [CMD_OBJECT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_DOODAD, [LAYER_UNITS] = S_UNDO_MODIFY_UNIT },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
@@ -703,6 +707,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
+    else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
 }
