@@ -5,7 +5,7 @@ Part of the [map editor](../editor.md), milestone [M3: placement (begun)](placem
 With an object of the Doodad or Unit palette chosen, its model follows the pointer where a click would place it
 ([models](models.md)). This page is how that ghost says where the object cannot go, and what a click does there.
 
-![A copy of Twisted Meadows with a Town Hall chosen in the Unit palette and held into the edge of a forest: the building's model is red, its ten by ten cells lie on the ground as a pale square, and the cells the trees stand on are red](../images/editor-placement-ghost.jpg)
+![A copy of Twisted Meadows with a Town Hall chosen in the Unit palette and held into the edge of a forest: the building's model is red, its ten by ten cells lie on the ground as a pale square, the cells the trees stand on are red, and a line at the pointer says Shift places it anyway](../images/editor-placement-ghost.jpg)
 
 The picture is a hidden-window run on a copy of `(4)TwistedMeadows.w3x`: U, a click on the Town Hall's icon, the
 pointer moved into the trees.
@@ -22,6 +22,11 @@ pointer moved into the trees.
 - **What the maker sees.** The ghost's model is tinted red, and its footprint lies on the ground: every cell of its
   pathing texture pale, the cells in its way red. For a unit that is the one cell under it. Where the placement is
   fine nothing is drawn but the model and its outline, as before.
+- **The line beside it.** A refused ghost has a line at the pointer that says it cannot be placed here and that
+  Shift places it anyway: `OWWSTRING_PLACE_SHIFT` in the editor's own `UI\OpenWorkWorkEditStrings.txt`
+  (`games/warcraft-3/share`), as World Editor's data has no text for it; it is English in every locale until a
+  locale's archive overrides the file. While Shift is held the line and the model's red go, since the click will
+  place; the footprint with the cells in the way stays. A missing key is logged and shown as the key.
 - **What a click does.** A click on a refused place places nothing. With **Shift** held it places the object all the
   same, as World Editor does. A script's `ed_place x y` is not checked ([exact positions](exact-placement.md)).
 - **Beyond World Editor 1.29.2.** World Editor refuses such placements and Shift overrides it; the footprint on the

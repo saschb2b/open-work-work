@@ -6,7 +6,9 @@
  * building or start location needs every cell of its texture walkable and buildable; a unit or item needs the cell
  * it stands on open to its movement type (UnitData.slk's movetp). Where it is refused the preview model is red, its
  * footprint lies on the ground with the cells in its way red, and a click places nothing unless Shift is held
- * (ed_view.c).
+ * (ed_view.c). Beside a refused ghost a line says so (OWWSTRING_PLACE_SHIFT in the editor's own
+ * UI\OpenWorkWorkEditStrings.txt, as World Editor's data has no such text); while Shift is held the line and the red
+ * go, since the click will place.
  * TODO: World Editor 1.29.2's own rules are not measured: it refuses placements and Shift overrides it, but which
  * cells it tests, and that it shows no footprint, is from use, not from its data ([WorldEditColors] names no colour
  * for it). Placed units and buildings are not in war3map.wpm, so one building is not refused on another.
@@ -15,7 +17,9 @@
 #include "ed_doodad.h"
 #include "ed_unit.h"
 #include <math.h>
+#include <stdlib.h>
 
+#define ED_GHOST_HINT 14.0f   // pixels; the hint's corner right of and below the pointer, clear of the outline
 #define ED_GHOST_REACH 512.0f // world units; how far from a cell a placed object is looked at: half the widest
                               // pathing texture of 1.29.2 (32 cells of 32 units)
 
@@ -32,6 +36,23 @@ typedef struct {
 /* The footprint's cells on the ground: free, and in the way. The red is the pathing view's wall red, stronger. */
 static struct nk_color const ed_ghost_cells[2] = { { 255, 255, 255, 70 }, { 255, 30, 30, 170 } };
 static color32_t const ed_ghost_red = { 255, 70, 70, 255 }; /* the refused preview model's tint */
+/* The hint's section and key in UI\OpenWorkWorkEditStrings.txt (games/warcraft-3/share), and its text as read. */
+static cstring_t const ed_ghost_string[2] = { "OpenWorkWorkEditStrings", "OWWSTRING_PLACE_SHIFT" };
+static char ed_ghost_hint[ED_MAX_STRING];
+
+/* The hint from the editor's own strings; the key stands in, logged, where the file or the key is missing. */
+void Ed_LoadGhost(void) {
+    char *own = Ed_ReadText("UI\\OpenWorkWorkEditStrings.txt");
+    stbIniCache_t mine = { 0 };
+    cstring_t const hint = own && Stb_IniCacheLoadBuffer(&mine, own) ? Stb_IniCacheFind(&mine, ed_ghost_string[0], ed_ghost_string[1]) : NULL;
+    if (!hint) fprintf(stderr, "editor: UI\\OpenWorkWorkEditStrings.txt has no %s\n", ed_ghost_string[1]);
+    snprintf(ed_ghost_hint, sizeof(ed_ghost_hint), "%s", hint ? hint : ed_ghost_string[1]);
+    Stb_IniCacheFree(&mine);
+    free(own);
+}
+
+/* Whether Shift is held: the click will place whatever the pathing says. */
+static bool Ed_GhostForced(void) { return SDL_GetModState() & KMOD_SHIFT; }
 
 /* A doodad's or destructable's pathing texture as a wall in the way of others; NULL for none and for a bridge, whose
  * texture clears the pathing under it. */
@@ -108,7 +129,7 @@ bool Ed_PlacingBlocked(void) {
 }
 
 void Ed_GhostTint(renderEntity_t *ent) {
-    if (Ed_PlacingBlocked()) ent->tint = ed_ghost_red, ent->tint_valid = true;
+    if (Ed_PlacingBlocked() && !Ed_GhostForced()) ent->tint = ed_ghost_red, ent->tint_valid = true;
 }
 
 void Ed_DrawGhost(struct nk_command_buffer *out) {
@@ -121,4 +142,11 @@ void Ed_DrawGhost(struct nk_command_buffer *out) {
             float const rect[4] = { o[0] + x * W3_PATH_CELL, o[1] + y * W3_PATH_CELL, o[0] + (x + 1) * W3_PATH_CELL, o[1] + (y + 1) * W3_PATH_CELL };
             if (Ed_GhostCell(&g, x, y, &blocked)) Ed_GroundQuad(out, rect, ed_ghost_cells[blocked]);
         }
+    if (Ed_GhostForced()) return;
+    struct nk_user_font const *font = ed.nk->style.font;
+    int const len = (int)strlen(ed_ghost_hint);
+    float const w = font->width(font->userdata, font->height, ed_ghost_hint, len);
+    struct nk_rect const box = nk_rect(ed.pointer.x + ED_GHOST_HINT, ed.pointer.y + ED_GHOST_HINT, w + 8, font->height + 4);
+    nk_fill_rect(out, box, 0, nk_rgba(0, 0, 0, 170));
+    nk_draw_text(out, nk_rect(box.x + 4, box.y + 2, w + 2, font->height), ed_ghost_hint, len, font, nk_rgba(0, 0, 0, 0), nk_rgb(255, 255, 255));
 }

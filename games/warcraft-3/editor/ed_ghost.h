@@ -7,6 +7,8 @@
 
 #include "ed_local.h"
 
+/* Read the hint a refused ghost shows from the editor's own strings (ed_we.c, with World Editor's data). */
+void Ed_LoadGhost(void);
 /* Whether the placement a click at the pointer would make is refused: false while nothing is chosen, the pointer is
  * off the map or the map's pathing is kept as read. */
 bool Ed_PlacingBlocked(void);
