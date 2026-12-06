@@ -18,7 +18,7 @@ them); open only the page of the feature at hand.
   `WorldEditStrings.txt`, palettes and brushes from `WorldEditData.txt`, Object Editor fields from the
   `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`. No geometry and no UI text in C. Nuklear
   only draws. `World Editor.exe` is not recompiled.
-- **One launcher, one executable** (2026-12-02): the editor is a module the game loads; it ships from its version 1.
+- **One launcher, one executable** (2026-12-02): the editor is a module the game loads; it ships with release 0.3.0 (2026-12-06).
 - **The editor saves in place, as World Editor does** (2026-12-06): no refusal and no prompt over an install map.
 
 ## Boundaries

@@ -93,8 +93,8 @@ player's archives, so a German install shows a German editor; the shell is drawn
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
 - **Keys.** Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape deselects.
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
-  with desktop GL calls GLES lacks. A development build has the module, so its launcher shows Editor; releases leave it
-  out until version 1 (decision 4; `dist-scripts/*/package.sh`, and the Flatpak lists its modules by name).
+  with desktop GL calls GLES lacks. Development builds and releases from 0.3.0 have the module, so their launcher shows Editor (decision 4;
+  `dist-scripts/*/package.sh`, and the Flatpak lists its modules by name).
 - **Checks.** `editor.*` in `make test-commands` runs the editor through `CL_EditorRun` with the module linked in. A
   step pushes clicks and keys through SDL's queue between frames; typed text goes to the module's `Event` directly,
   since sdl2-compat crashed on a queued `SDL_TEXTINPUT`. A stand-in for `ed_gl.c` keeps each frame's texts, marker

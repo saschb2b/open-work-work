@@ -55,7 +55,7 @@ The executable inside keeps its name `openwarcraft3`.
 `dist-scripts/linux/package.sh <version> <out>` and `dist-scripts/windows/package.sh <version> <out>` make them from a
 `BUILD=release FFMPEG=1` build, on Ubuntu with `tools/ci/apt-packages.txt` and in MSYS2 MINGW64 with `zip`, `unzip`
 and `mingw-w64-x86_64-nsis`. They copy every module in `build/lib` except the test libraries and the map editor's
-`libeditor`, which ships from the editor's version 1 ([editor](editor.md), decision 4). Each archive is checked against the entries the updater accepts (`UPD_SafeEntry`): the
+`libeditor`, which ships with release 0.3.0 ([editor](editor.md), decision 4). Each archive is checked against the entries the updater accepts (`UPD_SafeEntry`): the
 0.1.0 Windows zip carried the build stamp `.wc3-sc2api-build-config` at its top level, which every copy's updater
 refuses, so the next release built the old way could not have updated any Windows copy.
 

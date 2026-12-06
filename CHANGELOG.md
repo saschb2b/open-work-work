@@ -173,12 +173,12 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   controller. Settings has the resolution, fullscreen and **Start the game directly**; `-play` skips the page once
   and `-launcher` brings it back. Updates now live here only: the main menu no longer shows an update box. A folder
   dropped on the window that is not a Warcraft III folder is now refused instead of taking the folder around it.
-- **The map editor opens maps, saves them and starts them in the game.** In a development build, the launcher's
+- **The map editor opens maps, saves them and starts them in the game.** The launcher's
   **Editor** button or `openwarcraft3 -editor [map]` opens Open Work Work's own editor in the same window. Its menus,
   toolbar icons, dialogs and messages are World Editor's, read from your Warcraft III files in your install's
   language. Open a map and see its terrain with markers for its doodads and units, its pathing and its regions; drag
   or delete placements with undo and redo; save it (a map saved without changes stays the same byte for byte) and
-  start it in the game with Ctrl+F9. Releases leave the editor out until its version 1.
+  start it in the game with Ctrl+F9.
 - **The map editor raises and lowers the ground.** World Editor's terrain palette is in the editor, its brushes,
   shapes, sizes and icons read from your Warcraft III files: Raise, Lower, Plateau, Noise and Smooth paint the map's
   heights while the mouse button is held, and the terrain redraws as you paint. A stroke is one step of undo, doodads

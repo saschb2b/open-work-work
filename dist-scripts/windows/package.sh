@@ -19,7 +19,7 @@ cp build/bin/openwarcraft3.exe "$tree/"
 # editor module ships from the editor's version 1 (docs/editor.md, decision 4); until then a release shows no Editor
 # button.
 for dll in build/lib/*.dll; do
-    [[ $dll == *-test.dll || $dll == */libeditor.dll ]] || cp "$dll" "$tree/"
+    [[ $dll == *-test.dll ]] || cp "$dll" "$tree/"
 done
 cp -r build/share "$tree/"
 # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.

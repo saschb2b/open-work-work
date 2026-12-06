@@ -205,8 +205,8 @@ Decided by the owner on 2026-12-02:
 1. **UI toolkit:** Nuklear, so the build stays C.
 2. **The launcher shows at every start**, with "start the game directly" in its settings and `-play` to skip it.
 3. **Updates live in the launcher only:** the main menu's update box goes away when the launcher has it.
-4. **The editor ships from version 1:** `libeditor` goes into the installer and the AppImage, and the Editor button
-   appears for everyone once version 1 is done.
+4. **The editor ships in release 0.3.0** (2026-12-06): `libeditor` goes into the installer and the AppImage, and the
+   Editor button appears for everyone.
 
 Decided by the owner on 2026-12-03:
 
@@ -216,7 +216,7 @@ Decided by the owner on 2026-12-03:
    like World Editor and adds features on top. Nuklear stays as the drawing layer. Recompiling `World Editor.exe` was
    ruled out (licence, Windows API, Wine already runs it).
 
-Still open: the **scope of version 1**, as above or a smaller first cut (for example terrain and placement only).
+Still open: the **scope of version 1** of the editor, as above or a smaller first cut (for example terrain and placement only).
 
 ## Risks
 

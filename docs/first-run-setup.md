@@ -62,7 +62,7 @@ on into the main menu in the same window, with the renderer the launcher started
   Releases** and opens the releases page.
 - **Editor**: shown only when the editor's module is there: `libeditor.dll`/`.so`/`.dylib` beside the program
   loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It opens the editor in this window
-  once the data is mounted. Development builds have the module; releases leave it out until the editor's version 1.
+  once the data is mounted. Development builds and releases from 0.3.0 have the module.
   Steam Deck Game Mode never shows it.
 - **Settings** and **Quit** at the top right.
 

@@ -24,7 +24,7 @@ cp build/bin/openwarcraft3 "$tree/bin/"
 # Only the modules: build/lib also holds build stamps and the test libraries. The editor module ships from the
 # editor's version 1 (docs/editor.md, decision 4); until then a release shows no Editor button.
 for so in build/lib/*.so; do
-    [[ $so == *-test.so || $so == */libeditor.so ]] || cp "$so" "$tree/lib/"
+    [[ $so == *-test.so ]] || cp "$so" "$tree/lib/"
 done
 cp -r build/share "$tree/"
 python3 "$here/bundle_media.py" build/bin/openwarcraft3 "$tree/lib"
