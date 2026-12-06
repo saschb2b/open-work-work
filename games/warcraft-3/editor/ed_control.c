@@ -9,6 +9,7 @@
  * error, logged, and nothing moves.
  */
 #include "ed_control.h"
+#include "ed_choose.h"
 #include "ed_object_find.h"
 #include "ed_region.h"
 #include "ed_unit.h"
@@ -35,6 +36,7 @@ static struct {
     { "ed_point", Ed_Point_f },
     { "ed_stroke", Ed_Stroke_f },
     { "ed_place", Ed_Place_f },
+    { "ed_choose", Ed_Choose_f },
     { "ed_state", Ed_State_f },
 };
 
@@ -201,23 +203,33 @@ static void Ed_Stroke_f(void) {
  * fraction of a unit off the point a script means (a hero at y 2816.1 for 2816). World Editor 1.29.2 has no such way,
  * its Unit Properties dialog holds no position; this is a script's, not a window's. The placement keeps World Editor's
  * rules: a building, a start location and a doodad with a pathing texture go on its grid (W3_PutOnGrid), so the line
- * logs where the object stands. The point need not be in view. */
+ * logs where the object stands. The point need not be in view. A third number is the placement's facing in degrees,
+ * which it takes in the same edit over World Editor's own (a unit's random one, a building's BuildingAngle, a doodad's
+ * fixedRot), kept as the properties dialogs keep a rotation (W3_Radians); a start location takes none. */
 static void Ed_Place_f(void) {
-    float w[2];
-    if (!Ed_Numbers(2, w, "ed_place x y") || !Ed_NeedMap("ed_place") || !Ed_OnMap("ed_place", w[0], w[1])) return;
+    float w[3] = { 0, 0, 0 };
+    bool const turned = ed.ei.Argc() == 4;
+    if (!Ed_Numbers(turned ? 3 : 2, w, "ed_place x y [facing]") || !Ed_NeedMap("ed_place")) return;
+    float const turn = W3_Radians(w[2]), *facing = turned ? &turn : NULL;
     edLayer_t const layer = edd.object >= 0 ? LAYER_DOODADS : LAYER_UNITS;
+    if (!Ed_OnMap("ed_place", w[0], w[1])) return;
     if (ed.dialog != DLG_NONE || (edd.object < 0 && edu.object < 0)) {
         fprintf(stderr, "editor: error: ed_place: choose an object in the Doodad or Unit palette first, no dialog up\n");
         return;
     }
-    if (!(layer == LAYER_DOODADS ? Ed_PlaceAt(w[0], w[1]) : Ed_UnitPlaceAt(w[0], w[1]))) {
+    if (turned && layer == LAYER_UNITS && edu.objects[edu.object].kind == W3_UK_START) {
+        fprintf(stderr, "editor: error: ed_place: a start location takes no facing\n");
+        return;
+    }
+    if (!(layer == LAYER_DOODADS ? Ed_PlaceTurned(w[0], w[1], facing) : Ed_UnitPlaceTurned(w[0], w[1], facing))) {
         fprintf(stderr, "editor: error: ed_place %g %g placed nothing\n", w[0], w[1]);
         return;
     }
     edCmd_t const *cmd = Ed_UndoCmd(); /* the placement, or the move of the player's start location */
     float const *pos = cmd && cmd->layer == layer ? Ed_Pos(layer, cmd->index) : w; /* none: it stood there already */
     ed.ei.InsertText("wait");
-    fprintf(stderr, "editor: ed_place %g %g: at %.9g %.9g\n", w[0], w[1], pos[0], pos[1]);
+    if (!turned) fprintf(stderr, "editor: ed_place %g %g: at %.9g %.9g\n", w[0], w[1], pos[0], pos[1]);
+    else fprintf(stderr, "editor: ed_place %g %g %g: at %.9g %.9g facing %.9g\n", w[0], w[1], w[2], pos[0], pos[1], RAD2DEG(turn));
 }
 
 /* One more key=value of ed_state's line. */
