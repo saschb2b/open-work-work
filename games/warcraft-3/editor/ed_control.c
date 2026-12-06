@@ -12,6 +12,7 @@
 #include "ed_choose.h"
 #include "ed_object_find.h"
 #include "ed_region.h"
+#include "ed_select.h"
 #include "ed_unit.h"
 #include <math.h>
 #include <stdarg.h>
@@ -283,6 +284,7 @@ void Ed_StateLine(char *out, size_t size) {
     Ed_AddObject(out, size, &n);
     if (ed.sel.index >= 0) Ed_Add(out, size, &n, " selected=%s:%d", ed_layer_names[ed.sel.layer], ed.sel.index);
     else Ed_Add(out, size, &n, " selected=none");
+    Ed_Add(out, size, &n, " selection=%u", Ed_SelCount());
     Ed_Add(out, size, &n, " view=");
     for (uint32_t i = 0, any = 0; i < LAYER_COUNT; i++)
         if (ed.layers[i]) Ed_Add(out, size, &n, "%s%s", any++ ? "," : "", ed_layer_names[i]);
