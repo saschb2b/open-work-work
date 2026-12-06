@@ -412,12 +412,22 @@ the winner with `CustomVictoryBJ`.
 | End of game, 5.4 | Works: killing a barracks shows "has been defeated!" to everyone and the stock "Defeat!" dialog (`CustomDefeatBJ`) to its owner; the last team gets `CustomVictoryBJ`. |
 | End of game, UltiFootsSE | Works with two humans over LAN on Windows (2026-12-06, `tools/lan_pair.py --map ... --keep`): only human players (`MAP_CONTROL_USER`) get a barracks (`h00V`). The host's Team Setup dialog (Free For All, 2 vs, 3 vs, 4 vs, Top vs Bottom) works by click. When a barracks falls its owner sees the whole map and gets no dialog, and both players get "Game Victory in 60 seconds!"; after it the winner gets the stock victory dialog ("Sieg!", with `GAMEOVER_QUIT_MISSION`, "Kampagne beenden" in German data). Gap: the same trigger shows "*name* has been defeated!" first, and the screen keeps only the newest message, so that line is seen only in the message log; 1.29.2 stacks the lines. |
 
-Open gaps:
+Where a crowded wave lands follows 1.29.2's free-spot search, which `CreateUnit` and `SetUnitPosition` share
+(`G_FindUnitUnstuckPosition`; tests in `t_createunit_ring.c`):
 
-- **The `CreateUnit` free-spot search differs.** 1.29.2 (`0x8bf620`) tests the point, then up to 31 rings one
-  pathing cell (32 units) wider each, about 1000 units of reach; the engine walks a 300-point, 64-unit spiral (about
-  544). Which of four ring scanners (`0x8c01c0`, `0x8c0520`, `0x8c06e0`, `0x8c0370`) runs depends on a mode whose
-  origin is not read yet, so a crowded spawn can land on a different free spot than on retail.
+- A free requested point is kept exactly.
+- Otherwise up to 31 rings of 32-unit pathing cells (992 units) around the point's cell, counted from the map's
+  minimum corner, are walked from each ring's south-west corner east, north, west and south; the first free cell
+  takes the unit on its center.
+- With no free cell the unit is created overlapping at the requested point.
+
+The retail path: `CreateUnit` `0x48ee00` → `0x687ca0`, and `SetUnitPosition` `0x4aba00` → unit vtable `0x180`
+(`0x66bef0` → `0x6bdf50`), both reach unit vtable `0xdc` (`0x66c240`) → `0x6be040` → `0x7fce70` (32 tries, the point
+first) → `0x8bf620`. That one picks scanner `0x8c06e0` through mode 2 of its jump table `0x8bf88c`; the other three
+scanners (`0x8c01c0`, `0x8c0520`, `0x8c0370`) belong to other modes, which this path does not use; whether the four
+other callers of `0x7fce70` (item drops, summons and the like) pass another mode is not read. Cell centers come from the unit's
+vtable `0xac` (`0x66e120`), which returns 1 for ordinary units. The engine walked a 64-unit Warsmash spiral of 300
+points (about 544 units) before.
 
 Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
 command line holds too few arguments):
