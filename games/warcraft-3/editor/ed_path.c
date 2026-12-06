@@ -8,7 +8,7 @@
  * undo and redo put back, and the renderer redraws the shadows from the cells as they then are. The tables are the
  * edition's in use, read at Ed_Init; the pathing's reader also reads the Doodad palette's tables (ed_doodad.c).
  */
-#include "ed_local.h"
+#include "ed_newmap.h"
 #include <stdlib.h>
 
 static w3PathTables_t ed_tables;
@@ -26,6 +26,10 @@ void Ed_LoadPathing(void) {
     ed_tables_read = W3_LoadPathTables(&ed_tables);
     ed_shades = (w3ShadowTables_t){ .read = Ed_PathRead, .release = Ed_PathRelease };
     ed_shades_read = W3_LoadShadowTables(&ed_shades);
+}
+
+void Ed_PathSets(w3PathTables_t **path, w3ShadowTables_t **shades) {
+    *path = ed_tables_read ? &ed_tables : NULL, *shades = ed_shades_read ? &ed_shades : NULL;
 }
 
 void Ed_FreePathing(void) {

@@ -3,6 +3,7 @@
 
 #include "common/common.h"
 #include <limits.h>
+#include <string.h>
 
 /* W3E vertices are packed as 7 bytes in v11 and 8 bytes in v12, not sizeof(war3mapVertex_t).
  * Preserve version-specific disk strides for both collision and renderer terrain. */
@@ -49,6 +50,138 @@ static inline bool W3E_RampMidpoint(war3mapVertex_t const *v, war3mapVertex_t co
             return true;
     }
     return false;
+}
+
+/* A cell's corners and their neighbours, vertex columns x-1..x+2 by rows y-1..y+2 of cell (x, y): all 1.29.2 reads to
+ * draw the cell. on has bit row * 4 + column for each vertex on the map. W3E_ClassifyGridCell fills it. */
+typedef struct {
+    war3mapVertex_t v[4][4]; /* [row][column] */
+    uint16_t on;
+} w3eWindow_t;
+
+/* How 1.29.2 draws a cell (Warcraft III.exe: the cell loop at 0x77f840, the ground count at 0x743cc0). */
+typedef enum {
+    W3E_CELL_GROUND,   /* ground, also where a ramp's middle corner names no transition (the ramp's own surface) */
+    W3E_CELL_CLIFF,    /* an ordinary cliff of its layers, Doodads\Terrain\Cliffs; no ground */
+    W3E_CELL_RAMP,     /* a ramp transition, Doodads\Terrain\CliffTrans<cfg>, ox, oy cells off the cell; no ground */
+    W3E_CELL_RAMP_LOW, /* the second cell a neighbour's transition covers: no ground and no model of its own */
+} w3eCellKind_t;
+
+/* A classified cell: cfg is the transition's letters, north-west, north-east, south-east, south-west. */
+typedef struct {
+    w3eCellKind_t kind;
+    char cfg[5];
+    int8_t ox, oy;
+} w3eCell_t;
+
+/* A vertex store the classifier reads: get(map, x, y) for x below width and y below height. The renderer's war3map_t
+ * (R_ClassifyCell) and the shadow baker's w3eFile_t (W3S_CliffTile) hand it theirs. */
+typedef struct {
+    void const *map;
+    uint32_t width, height; /* vertices */
+    war3mapVertex_t (*get)(void const *map, uint32_t x, uint32_t y);
+} w3eGrid_t;
+
+static inline war3mapVertex_t const *W3E_At(w3eWindow_t const *w, int c, int r) {
+    return w->on >> (r * 4 + c) & 1 ? &w->v[r][c] : NULL;
+}
+
+/* 0x792b60: the vertex is on the highest layer among the ramp corners of the cells around it, and they differ. */
+static inline bool W3E_RampHigh(w3eWindow_t const *w, int c, int r) {
+    int lo = INT_MAX, hi = INT_MIN;
+    FOR_LOOP(k, 4) {
+        int const cc = c - (int)(k & 1), cr = r - (int)(k >> 1);
+        if (!W3E_At(w, cc, cr) || !W3E_At(w, cc + 1, cr + 1)) continue; /* the cell is off the map */
+        FOR_LOOP(j, 4) {
+            war3mapVertex_t const *v = &w->v[cr + (j >> 1)][cc + (j & 1)];
+            if (v->ramp) lo = MIN(lo, (int)v->level), hi = MAX(hi, (int)v->level);
+        }
+    }
+    return lo != hi && lo != INT_MAX && w->v[r][c].level == hi;
+}
+
+static inline bool W3E_RampStep(war3mapVertex_t const *a, war3mapVertex_t const *b) {
+    return a && b && a->ramp && b->ramp && a->level != b->level;
+}
+
+/* 0x792790 and 0x792960: a corner's letter. A plain vertex is A, or B on the high side; a ramp vertex H on the high
+ * side; else, from its 3x3 neighbourhood, R between ramp neighbours on two layers along one axis (S along both, or in
+ * a flat field of ramp), L elsewhere, and ! when the layers there span more than a ramp. */
+static inline char W3E_RampLetter(w3eWindow_t const *w, int c, int r) {
+    war3mapVertex_t const *v = &w->v[r][c];
+    bool const high = W3E_RampHigh(w, c, r);
+    if (!v->ramp) return high ? 'B' : 'A';
+    if (high) return 'H';
+    int alo = v->level, ahi = v->level, rlo = v->level, rhi = v->level;
+    bool all = true;
+    for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++) {
+        war3mapVertex_t const *n = W3E_At(w, c + dc, r + dr);
+        if (!n) { all = false; continue; }
+        alo = MIN(alo, (int)n->level), ahi = MAX(ahi, (int)n->level);
+        if (n->ramp) rlo = MIN(rlo, (int)n->level), rhi = MAX(rhi, (int)n->level);
+        else all = false;
+    }
+    if ((all && ahi == alo) || rhi - rlo > 1) return '!';
+    bool const ew = W3E_RampStep(W3E_At(w, c - 1, r), W3E_At(w, c + 1, r));
+    bool const ns = W3E_RampStep(W3E_At(w, c, r - 1), W3E_At(w, c, r + 1));
+    if (ew && ns) return ahi - alo > 1 ? '!' : 'S';
+    if (ew || ns) return ahi - alo > 1 ? '!' : 'R';
+    return all ? 'S' : 'L';
+}
+
+/* How 1.29.2 draws cell (x, y), from its window. A cell with a ramp's middle corner (R or S) is a ramp transition when
+ * its letters are one of the 16 in the executable's table (0xeb66d8: the cell, the second cell the model covers, the
+ * model's offset), its model named by the letters with R as L and stood at the offset on the cell's lowest layer
+ * (0x7911e0, 0x793100); the second cell has no ground; any other cell with a middle corner is ground. A cell without
+ * one is an ordinary cliff when its layers differ. So retail never names the X and C transitions of War3.mpq, and a
+ * ramp's side against a deeper drop (BattleShips Allstars, epicwar 944, cell 41,16: a ramp corner whose neighbourhood
+ * spans two layers is !) is an ordinary cliff. The renderer's cliff and ground bakes and the shadow baker read this. */
+static inline w3eCell_t W3E_ClassifyCell(w3eWindow_t const *w) {
+    static struct { char cell[5], low[5]; int8_t ox, oy; } const ramps[16] = {
+        { "HRAA", "RLAA", 0, 0 },
+        { "RHAA", "LRAA", -1, 0 },
+        { "AARH", "AALR", 0, 0 },
+        { "AAHR", "AARL", -1, 0 },
+        { "AHRA", "ARLA", 0, -1 },
+        { "ARHA", "ALRA", 0, 0 },
+        { "HAAR", "RAAL", 0, -1 },
+        { "RAAH", "LAAR", 0, 0 },
+        { "HRAB", "RLAA", 0, 0 },
+        { "RHBA", "LRAA", -1, 0 },
+        { "BARH", "AALR", 0, 0 },
+        { "ABHR", "AARL", -1, 0 },
+        { "BHRA", "ARLA", 0, -1 },
+        { "ARHB", "ALRA", 0, 0 },
+        { "HBAR", "RAAL", 0, -1 },
+        { "RABH", "LAAR", 0, 0 },
+    };
+    w3eCell_t cell = { .kind = W3E_CELL_GROUND };
+    bool ramp = false, cliff = false;
+    FOR_LOOP(i, 4) {
+        war3mapVertex_t const *v = &w->v[1 + (i >> 1)][1 + (i & 1)];
+        ramp |= v->ramp, cliff |= v->level != w->v[1][1].level;
+    }
+    if (!ramp) return cell.kind = cliff ? W3E_CELL_CLIFF : W3E_CELL_GROUND, cell;
+    char l[5] = { W3E_RampLetter(w, 1, 2), W3E_RampLetter(w, 2, 2), W3E_RampLetter(w, 2, 1), W3E_RampLetter(w, 1, 1) };
+    if (!strpbrk(l, "RS")) return cell.kind = cliff ? W3E_CELL_CLIFF : W3E_CELL_GROUND, cell;
+    FOR_LOOP(i, 16) {
+        if (!memcmp(l, ramps[i].low, 4)) return cell.kind = W3E_CELL_RAMP_LOW, cell;
+        if (memcmp(l, ramps[i].cell, 4)) continue;
+        FOR_LOOP(j, 4) cell.cfg[j] = l[j] == 'R' ? 'L' : l[j];
+        return cell.kind = W3E_CELL_RAMP, cell.ox = ramps[i].ox, cell.oy = ramps[i].oy, cell;
+    }
+    return cell;
+}
+
+/* Cell (x, y) of a grid as 1.29.2 draws it. */
+static inline w3eCell_t W3E_ClassifyGridCell(w3eGrid_t const *g, int x, int y) {
+    w3eWindow_t w = { .on = 0 };
+    FOR_LOOP(i, 16) {
+        int const vx = x - 1 + (int)(i & 3), vy = y - 1 + (int)(i >> 2);
+        if (vx < 0 || vy < 0 || vx >= (int)g->width || vy >= (int)g->height) continue;
+        w.v[i >> 2][i & 3] = g->get(g->map, (uint32_t)vx, (uint32_t)vy), w.on |= (uint16_t)(1u << i);
+    }
+    return W3E_ClassifyCell(&w);
 }
 
 #define W3E_MAX_PALETTE_ENTRIES 256u // entries; bounds malformed W3E palette allocations to 1 KiB

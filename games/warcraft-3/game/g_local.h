@@ -1307,6 +1307,14 @@ typedef struct glightning_s {
     float script_color[4];
 } gLightning_t;
 
+#define WC3_TARGET_TINTS 8 // entries per player; 1.29.2 keeps 8 widget indicators (world UI +0x420), a ninth replaces the oldest
+
+/* One player's Smart flash on a destructable. Retail 1.29.2 tints the destructable's model with [TargetingColors]
+ * SelTargetColor while its ring is lit (Warcraft III.exe 0x60cb10, 0x619d6e). Written by G_AddTargetTint, read for
+ * that recipient only by G_WriteClientDatagram. Transient presentation, not in level_fields: a load or a new map
+ * drops it. entity 0 is an empty slot; start is G_Time() in ms. */
+typedef struct { uint32_t entity, start; } targetTint_t;
+
 
 
 /* Generic game lightning creation inputs passed by JASS and ability helpers. */
@@ -3056,6 +3064,8 @@ struct level_locals {
     uint32_t next_weather_id;
     gLightning_t lightning_effects[MAX_LIGHTNING_EFFECTS];
     uint32_t next_lightning_id;
+    targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
+    uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;
@@ -3109,6 +3119,9 @@ struct level_locals {
     bool campaign_select_on_end; /* ForceCampaignSelectScreen defers campaign selection until EndGame */
     int32_t campaign_menu_race; /* legacy SetCampaignMenuRace, 1..4; 0 is campaign selector */
     clientCameraPreference_t camera_preferences[MAX_PLAYERS]; /* runtime signon state, outside serialized clients */
+    /* CreateUnit spawns kept at their requested point because no legal spot was found nearby (unit_create); the first
+     * one per map is logged. A diagnostic count: not in level_fields, so a load starts it at zero again. */
+    uint32_t spawn_overlaps;
 };
 
 #define FOR_EACH_EVENT(property) \
@@ -3143,8 +3156,10 @@ typedef struct {
 
 // g_main.c
 player_t *G_GetPlayerByNumber(uint32_t);
-bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (24-slot 12-23) */
+bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (classic 16-23) */
 uint32_t G_PlayerMapSlot(uint32_t number); /* engine player -> the map's slot number */
+bool G_PlayerInMap(uint32_t number); /* whether the map's slots name this player (a classic map has no 12-23) */
+player_t *G_GetLanePlayer(uint32_t number); /* jass_host.GetPlayerByNumber: the map's player, else NULL */
 void G_InitJassHost(void);
 edict_t *G_GetPlayerEntityByNumber(uint32_t);
 gameClient_t *G_GetPlayerClientByNumber(uint32_t);
@@ -4216,6 +4231,8 @@ void G_ResetAttackAlerts(void);
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker);
 color32_t G_SmartTargetIndicatorColor(uint32_t, edict_t const *);
 void G_SendWidgetIndicator(edict_t *, color32_t, player_t *);
+void G_AddTargetTint(edict_t const *, uint32_t);
+bool G_TargetTintColor(edict_t const *, edict_t const *, color32_t *);
 void G_CommandErrorReset(void);
 void G_UpdateCommandError(edict_t *);
 cstring_t G_ResolveCommandErrorText(gameClient_t const *, cstring_t);

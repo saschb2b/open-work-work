@@ -127,12 +127,14 @@ without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts
 | No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
 | Castle Fight v1.12's lane walls are not built; DotA 6.78c takes every point for unwalkable | `SetTerrainPathable` did nothing and `IsTerrainPathable` answered true everywhere. | `SetTerrainPathable` sets or clears the type's bit in the map's own 32-unit pathing cell and rebakes movement; `IsTerrainPathable` answers true where the type may not pass, as retail does ([terrain pathing](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#terrain-pathing)). The edits are saved (save version 168). | `terrain_pathable_edits_the_cell_and_answers_true_where_blocked`, `wc3_save.terrain_pathing_edits_round_trip` |
 | Empty slots and the neutral players get barracks that spawn footmen (Footmen Frenzy 5.4); the hero taverns die five seconds in (Footmen Frenzy 9.0's leave check kills the units of every player in `GetPlayersAll()` whose slot is not playing) | `ForceEnumPlayers`, which fills `GetPlayersAll()`, took all sixteen players. 1.29.2's (`0x490840`, enumerator `0x5019d0`) walks players 0-23 and skips a player whose slot state (the player's `+0x2d0`, which `GetPlayerSlotState` at `0x494980` returns) is empty, so neutrals and empty slots are out and a player who left stays in. | `ForceEnumPlayers` and `ForceEnumPlayersCounted` take the playable players whose slot is not empty (`G_ForcePlayerExists` in `api_misc.h`). | `force_enum_players_takes_the_players_in_the_game` |
+| The defeated player is shown "Victory!" (Footmen Frenzy 9.0, two teams): ten seconds after the winners' `CustomVictoryBJ` every team was declared the winner | `GetPlayerSlotState` said `PLAYER_SLOT_STATE_LEFT` for every player `RemovePlayer` removed, so the map's leave check took the winners out of `GetPlayersAll()`, and its win check, which wants every other player out of that force, then held for every team. 1.29.2's `RemovePlayer` (`0x4bfe20`) writes LEFT only for a result other than victory. | A winner stays `PLAYER_SLOT_STATE_PLAYING`; defeat, tie and neutral leave ([victory and defeat](architecture/ui-flow.md#victory-defeat-handoff)). | `a_winner_keeps_playing_so_the_leave_check_spares_it`, `wc3_jass_map.victory_publishes_event` |
 | `WC3 event queue overflow` 16782x per event type (Legend of the Dragon), 4953x (Dark Deeds 6), 2384x (JDay 1.99b) | Retail runs a trigger inside the call that caused its event. Here events wait in a ring drained once per frame, and bursts of thousands (Heroes raised to level 2900, 4400 units made in one frame, stacked unit-in-range pairs) passed its 4096 entries. | The ring grows (`G_ReserveEventQueue`); the save layout is unchanged. See [the event queue grows](trigger-events.md#the-event-queue-grows). | `event_burst_past_the_queue_size_reaches_every_trigger`, `wc3_game.event_queue_grows_without_overwriting_pending_events` |
 | Legend of the Dragon never left map init in 600 s | It raises `MaxHeroLevel` and sets Heroes to level 2900 at init. Hero XP was summed by replaying `NeedHeroXP`'s formula for every index and every level, cubic in the level (24 s for one Hero). Then each queued trigger action appended its thread by walking every live thread. | `G_HeroWalkXP` sums the table in one walk; the VM keeps the thread list's tail (`coroutine_tail`). | `hero_raised_to_level_2900_gets_the_formula_xp_at_once`, `threads_queued_behind_a_sleeping_thread_all_run` |
 | Legend of the Dragon logged `CreateTextTag: texttag registry is full` 22818x and stayed slow after the two fixes above | Its `war3mapMisc.txt` sets `MaxHeroLevel=9000` and `NeedHeroXP=120` on the stock formula, so the cumulative XP passes `UINT32_MAX` near level 630. Every later level then needs the same saturated XP, and the level read back from it was 9000: each `SetHeroLevel(u, 2000..2900)` at init made 18,000 level events, and the `E00Q` Hero's victory trigger (`GetHeroLevel >= 4000`, which floats a text tag for 5 s) fired for thousands of them. | `G_HeroSetLevel` gives the Hero the level the script asked for (up to `MaxHeroLevel`), also when its XP can no longer grow; XP alone still reads its level from the table. | `set_hero_level_past_the_xp_range_sets_that_level` |
 | A quarter of DotA 6.61c's frame time in `G_AbilityData` | The scan over the map's W3A overrides (hundreds in DotA) ran before the rawcode cache on every call. | The cache holds the override with the row (`AbilityDataEntry`) and has 1024 entries; adding an override bumps its generation. | `wc3_slk.map_w3a_applies_levels_and_data_a` |
 | DotA Allstars 6.61c ended 103 threads at the loop iteration limit and stopped before frame 3000 in 300 s; `I2S` got a handle (`invalid native argument: expected jasstype_integer (I2S in D11)`) | The map predates patch 1.24 and uses the return bug: `H2I` (`returns integer`, `return h`) gives a handle's id, and `I2G`-style functions give the handle back. The VM returned the handle unchanged, so arithmetic read 0, `ReleaseGroup` never found its group, the 120-group pool ran dry and its taker spun past the limit on every call. Not a different op count: the limit counts loop iterations and is more lenient than retail's 300,000 operations per thread. | `jass_doreturn` turns a returned handle into its `GetHandleId` id and an id back into its handle, a deliberate superset of 1.29.2, which refuses such scripts (owner decision, 2026-12-06), so DotA 6.61c and JDay 1.99b play; the loop-limit error names its function. JASS snapshot version 13, save version 169. See [the JASS contracts](custom-map-script-contracts.md#jass). | `return_bug_turns_a_handle_into_its_id`, `wc3_save.return_bug_handle_ids_round_trip`, `wc3_jass_map.endless_loop_ends_the_thread_with_a_runtime_error` |
 | No hero can be picked (X Hero Siege 3.12 to 10.0.2, F-Day): double-clicking a hero does nothing | The heroes belong to Player 9 and each player's `TriggerRegisterPlayerSelectionEventBJ` trigger waits for two selections of the same hero within 0.3 s ("Double click a hero to select him"). Player-unit selection events matched the selected unit's owner, so Player 1's trigger never fired, and a click on the already-selected hero published nothing. | Selection events carry the selecting player (`gameEvent_t.player`, which the dispatcher matches and `GetTriggerPlayer()` returns), and a click on a selected unit selects it again. See [selection events](selection-and-control.md#jass-selection-events). | `double_click_picks_a_hero_another_player_owns`, `wc3_api.client_selection_publishes_selection_events_once_per_delta` |
+| Selling a tower removes the Sell unit and leaves the tower (Line Tower War 25.1, 18276) | The map sells by training its Sell unit in the tower; its `EVENT_PLAYER_UNIT_TRAIN_FINISH` trigger removes `GetTriggerUnit()` and `GetTrainedUnit()` and refunds the trigger unit's point value. The finish event named the new unit as the triggering unit, as if it had trained itself, and the producer's own `EVENT_UNIT_TRAIN_FINISH` was never sent. | `s_train.c` publishes both finish events on the producer with the new unit as source, as it already did for the start events, so `GetTriggerUnit` is the tower and `GetTrainedUnit` the Sell unit. | `train_finish_names_the_trainer` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -276,13 +278,57 @@ Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lis
 | --- | --- | --- |
 | Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
 | Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
-| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Depends on the compat-linetowerwars fix: map weapon fields are ignored today |
+| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Works since the weapons fix in the table above (`map_weapon_edits_give_and_take_attacks`) |
 
 Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
 
 ```
 build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
   +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
+```
+
+### Line Tower Wars
+
+Each player has a lane. Builders build towers in it, usually from a Farm, to make a maze; players buy creeps at a shop
+and send them into the next player's lane, which raises their income; every income tick pays it out. A creep that
+reaches the end of a lane costs its owner a life, and the last player with lives wins. Towers are upgraded (`uupt`)
+and sold, either by training a Sell unit in them or by a chat command.
+
+Maps checked, by epicwar map ID: Line Tower Wars 7 1.1 (95, ROC), Line Tower War 25.1 (18276, TFT), Line Tower War
+vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). 95 and 18276 were played with a script injected into a
+local copy of `war3map.j` that builds, upgrades, sells and lets creeps leak; 277115 and 164 had bounded runs, which
+end without errors.
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| Builders build towers in the lane | build orders, Farm-based towers | Works (95, 18276) |
+| Towers fire, and creeps walk the maze without attacking it | map edits to the weapons table (`uaen`, `ua1g`, `ua1b`, ...), routing around buildings | Fixed: no tower fired, and creeps whose attack the map turns off broke the maze (`map_weapon_edits_give_and_take_attacks`) |
+| Creeps spawn on the income timer and income pays out | periodic timers, player state | Works (95) |
+| Creeps reach the next lane | enter-region events, `SetUnitPosition` | Works (95) |
+| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95). A script's `IssueImmediateOrderById(shop, 'hfoo')` returns false; none of the four maps calls it |
+| A leak costs a life, and the last player wins | death and enter-region events, `RemovePlayer`, victory | Works (95: "stole a life", lives 3 to 0, the player removed, "won the game!") |
+| Spawn and region triggers check `UNIT_TYPE_SAPPER` (95) | `IsUnitType` classification | Works since the Footmen Frenzy fix in the table above |
+| Towers upgrade | `uupt` upgrades, `EVENT_PLAYER_UNIT_UPGRADE_FINISH` (164 has 52 such triggers) | Works (95: Farm tower to h004, 30 gold, at once; 18276) |
+| Towers sell for their point value | `EVENT_PLAYER_UNIT_TRAIN_FINISH`, `GetUnitPointValue` | Fixed: the tower stayed (`train_finish_names_the_trainer`) |
+| Items (164's shops) | item abilities | Orbs, stat rings, claws, Crown of Kings, Wand of Negation, mines, Gem of True Seeing and spell immunity have registry rows. Boots of Speed (`AIms`) and Gloves of Haste (`AIsx`, code `AIas`) work since PR 95, Sobi Mask (`AIrm`) since PR 105 and Ankh of Reincarnation (`AIrc`) since PR 99 |
+
+None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terrain pathability by script.
+
+Open gaps:
+
+- **Train cancel names the cancelled trainee.** `s_train.c` publishes `EVENT_PLAYER_UNIT_TRAIN_CANCEL` and
+  `EVENT_UNIT_TRAIN_CANCEL` on the queued unit, which is freed right after, so `GetTriggerUnit()` is not the
+  producer. None of the four maps registers it.
+- **A script's order to buy from a shop.** `IssueImmediateOrderById(shop, unitId)` returns false for a unit the
+  shop sells; only the command button buys.
+- **Anti-wall.** In 95 a creep (`Player(11)`) whose path is walled off attacks the wall; two seconds after each
+  attack the map's `EVENT_PLAYER_UNIT_ATTACKED` trigger orders it on to the lane's end. Not tested.
+
+Rerun a bounded check of one map (the others are under the same folder):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +map 'Maps/Download/linetowerwars/18276/Linetowerwar25.1NEW-k.w3x' +com_frame_limit 3000
 ```
 
 ### Hero siege
@@ -351,23 +397,21 @@ the winner with `CustomVictoryBJ`.
 | Rally and attack-move | Fixed: `IsUnitType` ignored the `townhall` classification, so nothing moved ([#77](https://github.com/saschb2b/open-work-work/pull/77)). |
 | Barracks per player, hero taverns | Fixed: `GetPlayersAll()` held the neutrals and empty slots, so 5.4 built them spawning barracks and 9.0's leave check killed the taverns every five seconds ([#85](https://github.com/saschb2b/open-work-work/pull/85)). |
 | Computer players | Fixed: towns were gold drop-offs, so the FF AIs found no enemy base and never attacked (#77). After it, 9.0 AI's armies meet in the centre, heroes revive, upgrades are researched. |
+| Footman War 4.9's computers | Stay home, as on retail. The map starts the stock melee AI (`MeleeStartingAI`) but gives no town hall and 100 lumber. `common.ai`'s `OneBuildLoop` deducts each build entry's cost in order and stops at the first it cannot pay; the race scripts list a town hall (385 gold, 205 lumber) first, so the hero behind it is never trained, and `attack_sequence` waits for a hero (and two footmen, grunts or archers) before its first attack. The map's spawned units (`hhes`) are not in `SetMeleeGroup`'s types either. |
 | Leaderboard and multiboard | UltiFootsSE's kill multiboard fills in after the fix above. Ultimate Footmen Frenzy's leaderboard (`LeaderboardSetPlayerItemValueBJ` on kills) was not watched. |
 | Item shops | Items are sold and carried. The stock item abilities Gloves of Haste (`AIas`), Boots of Speed (`AIms`), Mask of Death (`AIva`) and permanent damage (`AIaa`) are still TODO; compat-herosiege owns them. |
-| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. |
-| End of game | Not reached: no team was eliminated within 6000 frames. The win trigger is plain JASS on `GetPlayersAll()` and `CustomVictoryBJ`. |
+| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. Scripted damage: `UnitDamageTarget` applies its attack and damage types against armor ([#103](https://github.com/saschb2b/open-work-work/pull/103)); `UnitDamagePoint`, which Ultimate Footmen Frenzy's ultimate (`A08B`) calls, is registered ([#115](https://github.com/saschb2b/open-work-work/pull/115)). |
+| Crowded spawns | When a periodic spawn finds no free spot (Footmen Frenzy 5.4 with idle computers: 3474 units in 6000 frames), 1.29.2 creates the unit overlapping at the requested point without a report (`CreateUnit` `0x6be040`); the engine does the same and logs only the first per map. |
+| End of game, 9.0 AI | Fixed: `GetPlayerSlotState` said LEFT for a winner, so the map's leave check dropped the winners from `GetPlayersAll()` and the next check gave every team, the defeated one too, "Victory!" ([#119](https://github.com/saschb2b/open-work-work/pull/119)). The defeat text reaches every player. With computers on every slot no team can win, on retail too: the map's Upgrade trigger takes every computer barracks to a final tier (`h00L`-`h00O`, 10000 life) within minutes, and its defeat trigger lists only the twelve lower tiers. A computer team wins only against human players. |
+| End of game, 5.4 | Works: killing a barracks shows "has been defeated!" to everyone and the stock "Defeat!" dialog (`CustomDefeatBJ`) to its owner; the last team gets `CustomVictoryBJ`. |
+| End of game, UltiFootsSE | Not checked: only human players (`MAP_CONTROL_USER`) get a barracks, so its end needs two humans; `tools/lan_pair.py --map` on Windows stopped at the host's disabled Play button. |
 
 Open gaps:
 
-- **`UnitDamagePoint` is not registered.** Ultimate Footmen Frenzy's ultimate (`A08B`) calls `UnitDamagePointLoc`
-  with delay 0 and 1,000,000 damage after making every base and the caster invulnerable, so the area damage hits
-  allies too. In 1.29.2 (`0x4aeea0`) a delay up to a constant at `0x112d88c` damages at once through `0x48f0a0`
-  and returns true; a longer delay takes a separate path (`0x4aef3d`). Which widgets `0x48f0a0` hits is not read
-  yet.
-- **`UnitDamageTarget` ignores the attack and damage types** (`api_unit.h`), so map-scripted damage skips armor.
-- **`CreateUnit: no legal spawn point`** floods the log when a base that nobody empties fills up (Footmen Frenzy 5.4
-  with idle computers: 3474 units in 6000 frames). Retail places such units further out; not compared.
-- **Footman War 4.9's computers do not move** in 6000 frames although the map starts the melee AI scripts; not
-  investigated.
+- **The `CreateUnit` free-spot search differs.** 1.29.2 (`0x8bf620`) tests the point, then up to 31 rings one
+  pathing cell (32 units) wider each, about 1000 units of reach; the engine walks a 300-point, 64-unit spiral (about
+  544). Which of four ring scanners (`0x8c01c0`, `0x8c0520`, `0x8c06e0`, `0x8c0370`) runs depends on a mode whose
+  origin is not read yet, so a crowded spawn can land on a different free spot than on retail.
 
 Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
 command line holds too few arguments):
@@ -382,3 +426,5 @@ map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
 
 `build/bin/openwarcraft3 -data <WC3> -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 +exec
 <that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.
+
+To reach the end of a game, add `+set sv_cheats 1 +set com_cmdfile <file>` and write console commands into that file while it runs: `units hbar` lists the barracks with their entity numbers, `select <n>` then `kill` destroys your own, and `screenshot` captures the dialog. Checked 2026-12-06 with player 0 against one computer (FF 9.0, 5.4, UltiFootsSE) and with computers on all eleven other slots (FF 9.0, sampled every 240 s).
