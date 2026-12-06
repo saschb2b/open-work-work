@@ -68,6 +68,9 @@ bool Ed_SetCamera(float x, float y, float dist) {
     return false;
 }
 
+/* A camera distance within the wheel's zoom. */
+float Ed_ClampZoom(float dist) { return MAX(ED_CAM_MIN, MIN(ED_CAM_MAX, dist)); }
+
 void Ed_ResetCamera(void) {
     vec2_t const origin = Ed_MapOrigin(), size = Ed_MapSize();
     ed.cam.pos = (vec2_t){ origin.x + size.x * 0.5f, origin.y + size.y * 0.5f };
@@ -348,7 +351,7 @@ void Ed_ViewEvent(SDL_Event const *e) {
         Ed_EndDrag();
         break;
     case SDL_MOUSEWHEEL:
-        ed.cam.dist = MAX(ED_CAM_MIN, MIN(ED_CAM_MAX, ed.cam.dist * powf(ED_CAM_ZOOM, (float)e->wheel.y)));
+        ed.cam.dist = Ed_ClampZoom(ed.cam.dist * powf(ED_CAM_ZOOM, (float)e->wheel.y));
         break;
     }
 }

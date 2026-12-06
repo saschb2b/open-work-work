@@ -180,6 +180,7 @@ does not add a section to this page or to another feature's.
 | [Pathing](editor/pathing.md) | `war3map.wpm` rebuilt after edits as World Editor writes it; the pathing view; `maptool -pathing` |
 | [Shadows](editor/shadows.md) | `war3map.shd` baked after edits as World Editor bakes it; `maptool -shadows` |
 | [Minimap](editor/minimap.md) | The map's preview, `war3mapMap.blp` and `war3map.mmp`, drawn again on save; `maptool -minimap` |
+| [View Selection](editor/view-selection.md) | The Edit menu's command: the view goes to the selected object, a region shown whole |
 | [M3: placement (begun)](editor/placement.md) | The Doodad palette and placing doodads and destructables; selection, move, delete |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
 | [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |

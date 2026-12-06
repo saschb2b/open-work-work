@@ -16,6 +16,7 @@
 #include "ed_region.h"
 #include "ed_scen.h"
 #include "ed_unit.h"
+#include "ed_viewsel.h"
 #include "ed_melee.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -70,6 +71,7 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_REDO, SDLK_y, Ed_Redo, Ed_CanRedo, Ed_RedoCmd },
     { S_MENU_CLEAR, SDLK_DELETE, Ed_CmdDelete, Ed_HasSelection, NULL, true },
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
+    { S_MENU_VIEWSELECTION, ED_VIEWSEL_KEY, Ed_CmdViewSelection, Ed_HasSelection, NULL, true },
 };
 
 /* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D, U, R and C
@@ -367,7 +369,8 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
-    cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
+    cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE)
+                        : it->key == SDLK_HOME ? Ed_Text(S_HOTKEY_HOME) : SDL_GetKeyName(it->key);
     if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(Ed_CmdName(cmd)));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
