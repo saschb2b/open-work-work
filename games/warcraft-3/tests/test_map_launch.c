@@ -21,6 +21,7 @@ uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 bool G_TestPlacedUnit(uint32_t class_id, uint32_t *owner, uint32_t *resources);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
 bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name);
+bool G_TestAbility(uint32_t id, uint32_t at, int32_t *levels, float *data_a, float *cost, uint32_t *code);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 bool G_TestLaunchedRace(uint32_t number, uint32_t *race, uint32_t *shown, bool *random);
 bool G_TestLaunchedColor(uint32_t number, uint32_t *color);
@@ -222,6 +223,15 @@ TEST(process_map_launch, objects_map_plays_its_custom_units) {
     T_ASSERT(gold == 110);
     T_STREQ(name, "Erste");
     T_ASSERT(G_TestUpgrade(MAKEFOURCC('R', 'h', 'm', 'e'), 2, &levels, &gold, &name) && levels == 3 && gold == 175);
+    /* war3map.w3a: the custom ability A000 of Holy Light has the map's five levels and at the fifth the map's Data A
+     * and mana cost; its second level is AHhb's, which the map changed. */
+    uint32_t const a000 = MAKEFOURCC('A', '0', '0', '0'), ahhb = MAKEFOURCC('A', 'H', 'h', 'b');
+    float heal = 0, mana = 0;
+    uint32_t code = 0;
+    T_ASSERT(G_TestAbility(a000, 5, &levels, &heal, &mana, &code));
+    T_ASSERT(levels == 5 && heal == 777 && mana == 20 && code == ahhb);
+    T_ASSERT(G_TestAbility(a000, 2, &levels, &heal, &mana, &code) && heal == 123);
+    T_ASSERT(G_TestAbility(ahhb, 2, &levels, &heal, &mana, &code) && heal == 123 && levels != 5);
 }
 
 /* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add
