@@ -38,7 +38,7 @@ points on the map are given in world units.
 | `ed_stroke x0 y0 [x1 y1 ...]` | world units, 31 points at most | The left button pressed over the first point, the pointer along the path at most 64 units (half a tile) a frame, let go over the last: a brush paints along it, a placement under the press is dragged. The whole path is checked first |
 | `ed_choose id [owner]` | a four-letter object id; a player number, the chosen owner when left out | The Unit palette's object of that id chosen for that owner, else the Doodad palette's, with the palette and its menus as the clicks would leave them; an id the open map's palettes do not list is an error ([choosing by id](choose-by-id.md)) |
 | `ed_place x y [facing]` | world units; degrees | The object chosen in the Doodad or Unit palette placed at exactly that point, one edit as a click's; a building, a start location or a doodad with a pathing texture goes on its grid, and the log says where it stands ([exact positions](exact-placement.md)). With a facing the placement faces that way instead of World Editor's own ([placing with a facing](choose-by-id.md#place-with-a-facing)) |
-| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."` (and `selection=N` after `selected=`), and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` While the Trigger Editor is up: ` te= te_categories= te_triggers= te_variables= te_name="..."` ([the Trigger Editor](triggers.md#scripted-control)) |
+| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH scale= pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."` (and `selection=N` after `selected=`), and while the Object Editor is open ` oe= oe_raw= oe_object= oe_field= [oe_level=] oe_value="..."` |
 
 `ed_camera`, `ed_point`, `ed_stroke`, `ed_choose`, `ed_place` and `ed_state` are the editor module's and exist while it runs; `ed_place`
 takes any point of the map, in view or not. For the others a point off the
@@ -54,6 +54,10 @@ world point the editor picks under the pointer, `none` off the map or over a win
 kept; `status` the status bar's error. The Object Editor's keys come last and only while its window is open: `oe`
 the tab, `oe_raw` the raw data view, `oe_object` and `oe_field` the chosen object's and field's ids, `oe_value` the
 field's stored value ([raw data, Find and ed_state](object-find.md)). A line holds 2304 bytes.
+
+While the Trigger Editor is up the line ends in ` te= te_categories= te_triggers= te_variables= te_name="..."`: the
+chosen row (`map`, `category` or `trigger`), the counts and the row's name
+([the Trigger Editor](triggers.md#scripted-control)).
 
 **Pacing.** Each input command takes its events in one frame and inserts a `wait`, so the next line runs after that
 frame has drawn: `ed_state` after a click sees what the click did. A click and a key take two frames (Nuklear needs

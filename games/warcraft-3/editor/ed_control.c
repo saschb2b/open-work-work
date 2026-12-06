@@ -100,17 +100,18 @@ static cstring_t Ed_PartAt(float x, float y) {
 }
 
 /* The window pixel over the ground at world x, y in the last frame's view, and the ground point the editor picks
- * there again (its own click's); false (logged) for a point off the map, off the window or under a window part. */
+ * there again (its own click's); false (logged) for a point off the map, off the window or under a window part. The
+ * projection and the window parts are in editor pixels, the commands' pixels the window's (ed.scale apart). */
 static bool Ed_Pixel(cstring_t cmd, float x, float y, int px[2], vec3_t *back) {
     struct nk_vec2 p = { 0, 0 };
     if (!Ed_OnMap(cmd, x, y)) return false;
     bool const ahead = Ed_Project(x, y, ed.re->GetHeightAtPoint(x, y), &p);
-    px[0] = (int)lroundf(p.x), px[1] = (int)lroundf(p.y);
-    if (!ahead || px[0] < 0 || px[1] < 0 || px[0] >= (int)ed.window.width || px[1] >= (int)ed.window.height) {
+    px[0] = (int)lroundf(p.x * ed.scale), px[1] = (int)lroundf(p.y * ed.scale);
+    if (!ahead || p.x < 0 || p.y < 0 || p.x >= ed.window.width || p.y >= ed.window.height) {
         fprintf(stderr, "editor: error: %s %g %g is off the window: ed_camera brings it in\n", cmd, x, y);
         return false;
     }
-    cstring_t const part = Ed_PartAt((float)px[0], (float)px[1]);
+    cstring_t const part = Ed_PartAt(p.x, p.y);
     if (part) {
         fprintf(stderr, "editor: error: %s %g %g is pixel %d %d, under the %s window\n", cmd, x, y, px[0], px[1], part);
         return false;
@@ -287,8 +288,10 @@ void Ed_StateLine(char *out, size_t size) {
     Ed_Add(out, size, &n, " view=");
     for (uint32_t i = 0, any = 0; i < LAYER_COUNT; i++)
         if (ed.layers[i]) Ed_Add(out, size, &n, "%s%s", any++ ? "," : "", ed_layer_names[i]);
-    Ed_Add(out, size, &n, " window=%ux%u pointer=%d,%d", ed.window.width, ed.window.height, (int)at.x, (int)at.y);
-    if (ed.doc.open && ed.over_map && ed.re->TraceLocation(&ed.view, at.x, at.y, &ground))
+    size2_t const px = ed.re->GetWindowSize(); /* the window's pixels, as ed_move and ed_click take them */
+    Ed_Add(out, size, &n, " window=%ux%u scale=%g", px.width, px.height, ed.scale);
+    Ed_Add(out, size, &n, " pointer=%d,%d", (int)lroundf(at.x * ed.scale), (int)lroundf(at.y * ed.scale));
+    if (ed.doc.open && ed.over_map && Ed_Trace(at.x, at.y, &ground))
         Ed_Add(out, size, &n, " ground=%.1f,%.1f", ground.x, ground.y);
     else Ed_Add(out, size, &n, " ground=none");
     Ed_Add(out, size, &n, " doodads=%u", doodads ? ARRAY_COUNT(doodads->recs) : 0);
