@@ -386,7 +386,7 @@ TEST(wc3_spell, unsummon_reports_under_construction_from_command_strings) {
     T_FEQ(fix.caster->mana.value, mana, 0.001f);
     T_STREQ(G_ResolveCommandErrorText(fix.client, "UnderConstruction"),
             "That building is currently under construction.");
-    T_STREQ(fix.client->message.text, "");
+    T_STREQ(fix.client->message.lines[0].text, "");
     G_StopConstruction(fix.building);
     uns_done(&fix);
 }

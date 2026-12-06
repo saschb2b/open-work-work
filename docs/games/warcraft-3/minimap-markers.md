@@ -47,8 +47,10 @@ prioritized contacts still win.
 The contact values are:
 
 - `WC3_MINIMAP_CONTACT_NONE`
-- `WC3_MINIMAP_CONTACT_UNIT`
-- `WC3_MINIMAP_CONTACT_BUILDING`
+- `WC3_MINIMAP_CONTACT_UNIT`, for units and structures alike: `RF_BUILDING`, which the client sets from
+  `EF_BUILDING`, picks the building size, so the variant needs no value of its own for it
+- `WC3_MINIMAP_CONTACT_CREEP_CAMP` (value 2, which was `BUILDING` until it was folded into `UNIT`; see
+  [strategic markers](#strategic-markers-mines-neutral-buildings-and-creep-camps))
 - `WC3_MINIMAP_CONTACT_HERO`
 - `WC3_MINIMAP_CONTACT_GOLD_MINE`
 - `WC3_MINIMAP_CONTACT_GOLD_ENTANGLED`
@@ -144,7 +146,7 @@ contacts.
 ## Rendering and colours
 
 `R_DrawMinimap()` draws live contacts after the fog texture and before the
-camera outline/border. The existing world-to-minimap transform is reused, so
+camera outline. The existing world-to-minimap transform is reused, so
 contacts share rectangular-map letterboxing with pings, camera projection, and
 minimap input.
 
@@ -178,11 +180,68 @@ colour.
 value; calls outside a local-player context update all clients. Values are
 clamped to the three WC3 states `0..2`. State `2` currently has the same minimap
 result as state `1`; retail's separate world-model recolouring for state `2` is
-not implemented by this marker work.
+not implemented by this marker work. The player cycles the same value with the
+Ally Color Mode button beside the minimap or Alt-A
+([minimap buttons](minimap-buttons.md)).
 
-`Get/SetCreepCampFilterState` remains the pre-existing placeholder state. It is
-not moved into the minimap presentation stat because creep-camp aggregate
-markers are not implemented yet.
+`Get/SetCreepCampFilterState` reads and sets the per-player camp-marker switch in `g_minimap_markers.c`
+([strategic markers](#strategic-markers-mines-neutral-buildings-and-creep-camps)); under `currentplayer` it changes
+that player only, outside it every player. It needs no presentation stat: the server simply stops sending the camp
+markers to a player who turned them off.
+
+## Strategic markers: mines, neutral buildings and creep camps
+
+From the first frame of a retail 1.29.2 melee game the minimap shows every gold mine, every neutral building
+(mercenary camp, shop, fountain) and every creep camp, explored or not. Open Work Work authors these in
+`games/warcraft-3/game/g_minimap_markers.c`, once per server frame (`G_RunMinimapMarkers`).
+
+**What retail ships.** `UI\war3skins.txt [Default]` names a model per marker: `MinimapResource`
+(`UI\Minimap\MiniMap-Goldmine.mdl`), `MinimapNeutral` (`MiniMap-NeutralBuilding.mdl`), `MinimapCreepCamp`
+(`MiniMap-CreepLoc-Small.mdl`) and `MinimapCreepCampTough` (`MiniMap-CreepLoc-Large.mdl`). The two camp models draw
+`UI\Minimap\MinimapIconCreepLoc.blp` (16x16, a grey disc about 8 px wide) and `MinimapIconCreepLoc2.blp` (32x32,
+about 19 px), and fade their alpha 1.0, 0.5, 1.0 between 4000 and 6000 ms: a pulse. The skin's
+`MinimapCreepCampTexture` and `MinimapToughCreepCampTexture` keys name a `UI\Minimap\MinimapIcon\` folder that holds
+no such files in 1.29.2, so the camp art comes from the models' first texture, not from those keys. The grey disc is
+tinted by `UI\MiscData.txt [Minimap]`:
+
+| Key | 1.29.2 value | Meaning |
+|---|---|---|
+| `MinimapMiddleCampThreshold` | 10 | total creep level from which a camp is middle |
+| `MinimapToughCampThreshold` | 20 | total creep level from which a camp is tough |
+| `MinimapWeakCampColor` | 255,0,200,0 | A,R,G,B: green |
+| `MinimapMiddleCampColor` | 255,255,128,0 | orange |
+| `MinimapToughCampColor` | 255,220,0,0 | red |
+| `MinimapMiddleCampScale` | 1.3 | a middle camp's small disc is drawn this much larger |
+| `MinimapCampPulseScale` | 0.5 | not drawn yet (see below) |
+
+`Units\MiscData.txt [Misc] CreepCampPathingCellDistance=26` is the camp radius in pathing cells (32 units each).
+All of these are read through `game.config.misc`; a missing key is logged and the markers stay off, there is no
+built-in default.
+
+**How a camp is made** (`BZ_COMPAT_GUESS`: retail's grouping code is not public). Every living Neutral Hostile unit
+that is not a structure belongs to a camp, at its guard position (`creep_guard_origin`, else where it was placed).
+Creeps whose guard positions lie within `CreepCampPathingCellDistance` cells of each other, chained, form one camp.
+The camp's level is the sum of its creeps' levels (a hero's hero level); at or above the tough threshold it is red
+on the large disc, at or above the middle threshold orange on the small disc scaled by `MinimapMiddleCampScale`,
+else green on the small disc. The marker sits at the camp's centre. Level and colour follow the living creeps
+every frame, and the marker goes when the last creep dies. A gold mine's or a neutral building's marker goes when
+the building dies.
+
+**How it travels.** Each marker is an edict of its own with the marker's skin model, `RF_HIDDEN` and
+`EF_NOT_SELECTABLE` (never drawn in the world, never picked), its contact in the variant bits, its size in
+`s.scale` and, for a camp, its colour in the per-frame entity tint datagram (`G_WriteClientDatagram`). Snapshot
+visibility goes through `G_SnapshotCanSeeEntity` (`globals.CanSeeEntity`): a mine or neutral-building marker is sent
+to a player who cannot see the building itself, so the real building's contact takes over once explored; a camp
+marker is sent to every player whose camp switch is on (default on). No state struct grew. The renderer draws a
+camp from `entity->model`'s first texture, tinted and scaled, at `wc3_minimap_contact_size(CREEP_CAMP)` (0.0155
+canvas units, measured against a 1.29.2 capture).
+
+The variant value 2 meant `BUILDING` before and means `CREEP_CAMP` now. The bit layout is the same and
+`BZ_PROTOCOL_VERSION` was not bumped; a client from before this change would draw camp markers as buildings.
+
+**Saves.** The markers are not saved: `WriteGame` writes their slots as unused, and `ReadGame` and `G_LoadMap` drop
+the table, so the next frame rebuilds them from the units. The camp switch is not saved either; a load keeps the
+current value, a new map turns it back on.
 
 ## Marker size calibration
 
@@ -198,7 +257,8 @@ The current screenshot-calibrated FDF sizes are therefore:
 | Marker | FDF size |
 |---|---:|
 | ordinary unit | 0.002 x 0.002 |
-| ordinary building | 0.005 x 0.005 |
+| ordinary building (`RF_BUILDING`) | 0.005 x 0.005 |
+| creep camp, times the marker's `scale` | 0.0155 x 0.0155 |
 | Gold/Entangled/Haunted/neutral special | 0.0105 x 0.0105 |
 | Hero | 0.014 x 0.014 |
 
@@ -217,9 +277,13 @@ of using the local player's team colour.
 The gameplay minimap order is:
 
 1. authored `war3mapMap` image;
-2. live fog overlay;
+2. live fog overlay: unexplored ground opaque black, explored-but-fogged ground under a black cover of alpha 163
+   (it keeps about 36% of its brightness, measured on a 1.29.2 capture: seen snow 155,191,217, fogged snow
+   54,70,80), visible ground uncovered;
 3. automatic entity contacts;
-4. camera outline and minimap border;
+4. camera outline (the bounds of the projected view, see
+   [the camera outline](alerts-and-minimap-pings.md#camera-outline-and-portrait-view-ownership)); retail draws no
+   border;
 5. client transient pings/alerts (`CL_DrawMinimapPings`).
 
 Pings are one-shot attention events and do not use the automatic-contact
@@ -236,7 +300,9 @@ verified systems separate:
 - Hero pulse timing/alpha is not retail-calibrated;
 - the server still has a hard snapshot capacity; if visible minimap contacts
   alone exceed it, the nearest prioritized set is retained;
-- creep-camp strategic markers and filter buttons are not rendered;
+- the camp markers do not pulse: the models' alpha keys and `MinimapCampPulseScale` are not drawn;
+- camp grouping (chained distance between guard positions) and the `>=` thresholds are guesses checked against
+  one retail capture, not recovered from retail code;
 - `CreateMinimapIcon*`, `DestroyMinimapIcon`, visibility/orphan lifetime,
   `SetAltMinimapIcon`, and `UnitSetUsesAltIcon` are not implemented as live
   minimap objects;
@@ -270,6 +336,10 @@ Automated coverage is intentionally split by ownership:
   texture cache and map-registration function are production code; filesystem
   reads and GL texture loads are test imports, so this checks archive lookup
   and cache lifetime without a GL context or pixel upload.
+- `games/warcraft-3/game/tests/t_minimap_camps.c` verifies the strategic markers: mines and neutral buildings
+  outside vision, one marker per camp coloured by its total level from `MiscData` values, the tint datagram,
+  grouping by `CreepCampPathingCellDistance`, removal when a camp is cleared or a mine dies, the per-player
+  camp switch through `SetCreepCampFilterState`, and that markers stay out of saves and come back after a load.
 - `games/warcraft-3/tests/test_server_net.c` verifies that a game-prioritized
   minimap contact survives ordinary entity snapshot saturation.
 
@@ -277,6 +347,7 @@ The focused WC3 checks can be run with:
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_minimap.*'
+make test-wc3-engine WC3_PATTERN='wc3_minimap_camps.*'
 make test-wc3-engine WC3_PATTERN='wc3_api.customize_entity_*minimap*'
 make test-wc3-engine WC3_PATTERN='wc3_api.ally_color_filter_*'
 make test-server-net
