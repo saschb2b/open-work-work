@@ -318,6 +318,18 @@ uint32_t G_TestUnits(uint32_t class_id, float *health, float *max) {
     return n;
 }
 
+/* An upgrade as the loaded map plays it (process_map_launch.objects*): its levels, a level's gold and name. False
+ * when the game has no such upgrade. */
+bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name) {
+    char code[5] = { 0 };
+    memcpy(code, &id, 4);
+    cstring_t const names = FindConfigValue(code, "Name");
+    if (G_UpgradeData(id)->id != id) return false;
+    *levels = G_UpgradeData(id)->maxLevel, *gold = G_UpgradeGoldCost(id, at);
+    *name = names ? G_StringForLevel(names, (uint32_t)at) : "";
+    return true;
+}
+
 /* The gold of one player of the loaded match, for the launch of a map whose script the map editor changed
  * (process_map_launch.script*): false unless main() has run without a JASS runtime error. */
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold) {

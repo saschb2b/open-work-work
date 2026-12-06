@@ -18,6 +18,7 @@
 bool G_TestLaunchedPlayer(uint32_t number, uint32_t *controller, bool *melee_ai);
 uint32_t G_TestUnits(uint32_t class_id, float *health, float *max);
 bool G_TestLaunchedGold(uint32_t number, uint32_t *gold);
+bool G_TestUpgrade(uint32_t id, int32_t at, int32_t *levels, int32_t *gold, cstring_t *name);
 bool G_TestLaunchedPlayerSlot(uint32_t number, float *handicap, uint32_t *difficulty);
 
 enum { LAUNCH_USER = 0, LAUNCH_COMPUTER = 1, LAUNCH_CREEP = 4, LAUNCH_NONE = 5 };
@@ -151,6 +152,17 @@ TEST(process_map_launch, objects_map_plays_its_custom_units) {
     T_ASSERT(max == 777 && health == 777);
     T_EQ(G_TestUnits(MAKEFOURCC('h', '0', '0', '0'), &health, &max), 1u);
     T_ASSERT(max == 555 && health == 555);
+    /* war3map.w3q: the custom upgrade R000 of Rhme (3 levels, 100 gold and 75 more a level in the fixture table) has
+     * the map's five levels, 110 gold and 30 more a level, and the names the map gives its first and fourth level. */
+    int32_t levels = 0, gold = 0;
+    cstring_t name = NULL;
+    T_ASSERT(G_TestUpgrade(MAKEFOURCC('R', '0', '0', '0'), 4, &levels, &gold, &name));
+    T_ASSERT(levels == 5 && gold == 200);
+    T_STREQ(name, "Vierte");
+    T_ASSERT(G_TestUpgrade(MAKEFOURCC('R', '0', '0', '0'), 1, &levels, &gold, &name));
+    T_ASSERT(gold == 110);
+    T_STREQ(name, "Erste");
+    T_ASSERT(G_TestUpgrade(MAKEFOURCC('R', 'h', 'm', 'e'), 2, &levels, &gold, &name) && levels == 3 && gold == 175);
 }
 
 /* Launch-script is Launch-direct with a timer trigger typed into its war3map.j, checked and saved as the map editor
