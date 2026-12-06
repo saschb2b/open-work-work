@@ -7,6 +7,7 @@
 #include "ed_escape.h"
 #include "ed_keypan.h"
 #include "ed_minimap.h"
+#include "ed_newmap.h"
 #include <stdarg.h>
 
 #define ED_EDIT_PAD 1.0f // pixels; a field's padding above and below its text: WorldEditLayout.txt's 18-pixel fields hold
@@ -262,6 +263,7 @@ static bool Ed_Init(cstring_t map) {
     Ed_UIInit();
     Ed_ControlInit();
     if (map) Ed_Open(map);
+    else Ed_NewMapStart();
     return true;
 }
 

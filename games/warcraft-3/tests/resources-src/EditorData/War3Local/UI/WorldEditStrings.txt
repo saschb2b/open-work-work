@@ -343,6 +343,7 @@ WESTRING_UPGRADE_AVAILABLE=Verfügbar-R
 WESTRING_UPGRADE_RESEARCHED=Erforscht-R
 // The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-R
+WESTRING_MENU_GAMECAMERASNAP=Zur &Spielkamera-R
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-R
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-R
 WESTRING_UNDO_ADD_REGION=Gebiet hinzufügen-R
@@ -717,6 +718,10 @@ WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-R
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition; Reign of Chaos leaves the game interface's reason out, so it shows as its key
 WESTRING_STAT_MELEE=Nahkampf-Karte-R
+WESTRING_POINT=Punkt-R
+WESTRING_CLIFFLEVEL=Klippenebene-R
+WESTRING_BRUSH=Pinsel-R
+WESTRING_SELECTION=Auswahl-R
 WESTRING_WARNING_NOLONGERMELEE=Diese Karte wird nicht mehr als Nahkampf-Karte behandelt. Grund-R:
 WESTRING_NOTMELEE_CUSTOMTRIGGERS=Eigene Auslöser wurden eingerichtet-R ...
 WESTRING_NOTMELEE_PLAYERUNITS=Spielereigene Einheiten wurden platziert-R ...

@@ -8,6 +8,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_gamecam.h"
 #include "ed_objprops.h"
 #include "ed_overwrite.h"
 #include "ed_props.h"
@@ -21,6 +22,7 @@
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_status.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -134,7 +136,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
-    { S_MENU_VIEW, NULL, LAYER_COUNT },
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 }, /* and Snap to Game Camera (ed_gamecam.c) */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -336,7 +338,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_GameCamKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
@@ -408,6 +410,7 @@ static void Ed_Menu(edItem_t const *items, uint32_t count) {
 static void Ed_ViewMenu(void) {
     nk_layout_row_dynamic(ed.nk, ED_ITEM_H, 1);
     FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]);
+    Ed_GameCamMenu();
 }
 
 /* The bars' window flags. While a dialog is up they take no input: Nuklear makes the window under a resting pointer
@@ -602,11 +605,12 @@ static void Ed_Palette(void) {
     nk_end(nk);
 }
 
-/* What went wrong last on the left; the map, whether it changed, its doodads and units and whether it is a melee map
- * (ed_melee.c) on the right. */
+/* On the left the pointer's point, the tool and the selection (ed_status.c) in a fixed share of the bar, then what went
+ * wrong last; the map, whether it changed, its doodads and units and whether it is a melee map (ed_melee.c) on the
+ * right, as wide as its text. */
 static void Ed_StatusBar(void) {
     struct nk_context *nk = ed.nk;
-    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4];
+    char doc[MAX_PATHLEN + 4 * ED_MAX_STRING + 32] = "", melee[2 * ED_MAX_STRING + 4], info[6 * ED_MAX_STRING];
     float const y = (float)ed.window.height - ED_STATUS_H;
     if (ed.doc.open) {
         edList_t const *doodads = Ed_List(LAYER_DOODADS), *units = Ed_List(LAYER_UNITS);
@@ -614,7 +618,12 @@ static void Ed_StatusBar(void) {
         snprintf(doc, sizeof(doc), "%s%s   %s: %u   %s: %u   %s", ed.doc.path, Ed_Dirty() ? " *" : "", Ed_Text(S_DOODADS), doodads ? ARRAY_COUNT(doodads->recs) : 0, Ed_Text(S_UNITS), units ? ARRAY_COUNT(units->recs) : 0, melee);
     }
     if (nk_begin(nk, "status", nk_rect(0, y, (float)ed.window.width, ED_STATUS_H), Ed_BarFlags())) {
-        nk_layout_row_dynamic(nk, ED_STATUS_H - 2 * nk->style.window.padding.y, 2);
+        struct nk_style_window const *s = &nk->style.window;
+        float const all = (float)ed.window.width - 2 * s->padding.x - 2 * s->spacing.x;
+        float const left = ed.doc.open ? ED_STATUS_INFO * all : 0, right = MIN(Ed_TextWidth(doc) + s->spacing.x, all - left);
+        Ed_StatusInfo(info, sizeof(info));
+        nk_layout_row(nk, NK_STATIC, ED_STATUS_H - 2 * s->padding.y, 3, (float[]){ left, all - left - right, right });
+        nk_label(nk, info, NK_TEXT_LEFT);
         nk_label(nk, Ed_ClipPasting() ? Ed_Text(S_PASTEMODE) : ed.status, NK_TEXT_LEFT);
         nk_label(nk, doc, NK_TEXT_RIGHT);
     }
