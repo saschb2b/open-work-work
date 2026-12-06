@@ -108,8 +108,8 @@ static bool TU_Same(dooUnit_t const *a, dooUnit_t const *b) {
 }
 
 /* The list holds the units shown in the editor (not nXhd, hidden, nor nXne), the items and the start location by
- * name, The Frozen Throne's version 1 rows only in its map; names are the edition's profile strings, hXbl's suffix
- * resolved, HXhe's quotes gone. The owners are war3map.w3i's players then Neutral Hostile and Passive, numbered as the
+ * name, The Frozen Throne's version 1 rows only in its map, and the map's custom unit of hXft under the name its
+ * war3map.w3u gives it; names are the edition's profile strings, hXbl's suffix resolved, HXhe's quotes gone. The owners are war3map.w3i's players then Neutral Hostile and Passive, numbered as the
  * map's editor version says; a player string the data lacks shows its key. Races, groups and kinds follow the tables. */
 TEST(editor, unit_palette_follows_the_edition_and_map) {
     static struct {
@@ -117,15 +117,15 @@ TEST(editor, unit_palette_follows_the_edition_and_map) {
     } const cases[] = {
         { "0", TE_PATHING,
           "Fußvolk-R|Grunzer-R|Hase-R|Held-R|Kaserne-R (Ost-R)|Kobold-R|Kuriosum-R|Ring-R|Ritter-R|Schaf-R|"
-          "Startposition-R|Trank-R",
+          "Startposition-R|Trank-R|Wache-R",
           "Spieler 1-R=0|Spieler 3-R=2|Spieler 5-R=4|Spieler NF-R=12|Spieler NP-R=15" },
         { "1", TE_PATHING,
           "Fußvolk-X|Grunzer-X|Hase-X|Held-X|Kaserne-X (Ost-X)|Kobold-X|Kuriosum-X|Ring-X|Ritter-X|Schaf-X|"
-          "Startposition-X|Trank-X",
+          "Startposition-X|Trank-X|Wache-R",
           "Spieler 1-X=0|WESTRING_PLAYER_02=2|Spieler 5-X=4|Spieler NF-X=12|Spieler NP-X=15" },
         { "1", TE_PATHING_TFT,
           "Frost-X|Fußvolk-X|Grunzer-X|Hase-X|Held-X|Kaserne-X (Ost-X)|Kobold-X|Kuriosum-X|Naga-X|Ring-X|Ritter-X|"
-          "Rune-X|Schaf-X|Startposition-X|Trank-X",
+          "Rune-X|Schaf-X|Startposition-X|Trank-X|Wache-X",
           "Spieler 1-X=0|WESTRING_PLAYER_02=2|Spieler 5-X=4|Spieler NF-X=24|Spieler NP-X=27" },
     };
     static struct {
@@ -298,7 +298,9 @@ TEST(editor, new_unit_placements_keep_every_rule) {
             FOR_LOOP(k, TU_DRAWS) {
                 float const pos[2] = { -480.0f + (float)(W3_Rand(&at) % 960), -480.0f + (float)(W3_Rand(&at) % 960) };
                 w3UnitSite_t s = { .w3e = ed.doc.w3e, .subver = TU_File()->subver };
-                T_ASSERT(W3_UnitSiteOf(&edu.tables, edu.objects[*i].b.value, &s));
+                edUnitObj_t const *o = &edu.objects[*i]; /* a custom unit goes as its base does, under its own id */
+                T_ASSERT(W3_UnitSiteOf(&edu.tables, o->base ? o->base : o->b.value, &s));
+                s.id = o->b.value;
                 s.player = edu.objects[*i].kind == W3_UK_ITEM ? W3_NeutralSlot(ed.doc.w3i) + W3_PASSIVE
                                                               : edu.owners[owner].value;
                 s.hostile = s.player == W3_NeutralSlot(ed.doc.w3i);

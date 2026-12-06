@@ -290,6 +290,10 @@ static struct {
     [PART_NO_NAME] = { "NewObjectDialog", "NameEdit" },
     [PART_NO_PAL_LABEL] = { "NewObjectDialog", "PalLabel" },
     [PART_NO_PAL] = { "NewObjectDialog", "Pal" },
+    [PART_FD_DLG] = { "FindDialog", "Dlg" },
+    [PART_FD_LABEL] = { "FindDialog", "TextLabel" },
+    [PART_FD_EDIT] = { "FindDialog", "TextEdit" },
+    [PART_FD_CASE] = { "FindDialog", "CaseSensCheck" },
 };
 
 /* The sections the shell needs and the keys it reads from each. */

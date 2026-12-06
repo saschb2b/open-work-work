@@ -8,6 +8,7 @@
  * error, logged, and nothing moves.
  */
 #include "ed_control.h"
+#include "ed_object_find.h"
 #include "ed_region.h"
 #include "ed_unit.h"
 #include <math.h>
@@ -16,7 +17,8 @@
 
 #define ED_MAX_POINTS 31 // world points one ed_stroke takes: the console's 64 arguments (common/cmd.c) hold the
                          // command's name and 31 pairs
-#define ED_STATE_LINE 1024 // bytes; ed_state's line: its fields, the map's path and the status bar's error fit
+#define ED_STATE_LINE 2304 // bytes; ed_state's line: its fields, the map's path and the status bar's error in 1024,
+                           // then the Object Editor's keys with a field's value (W3O_MAX_VALUE, 1024)
 
 static void Ed_Camera_f(void);
 static void Ed_Point_f(void);
@@ -218,7 +220,8 @@ static void Ed_AddObject(char *out, size_t size, size_t *n) {
 
 /* What a script checks between its steps, on one line of key=value pairs (docs/editor/scripted-control.md): the
  * map, the dialog up and the window with the keyboard, the palette and its choice, the selection, the View layers,
- * the window, the pointer and the ground under it, the counts, the history and the status bar's error. */
+ * the window, the pointer and the ground under it, the counts, the history and the status bar's error; while the
+ * Object Editor is open, its tab, object and field after them (Ed_ObjState). */
 void Ed_StateLine(char *out, size_t size) {
     size_t n = 0;
     char id[5];
@@ -252,6 +255,7 @@ void Ed_StateLine(char *out, size_t size) {
     Ed_Add(out, size, &n, " regions=%u", regions ? ARRAY_COUNT(regions->recs) : 0);
     Ed_Add(out, size, &n, " cameras=%u", cameras ? ARRAY_COUNT(cameras->recs) : 0);
     Ed_Add(out, size, &n, " history=%u/%u status=\"%s\"", ed.doc.done, ed.doc.count, ed.status);
+    if (n < size) n += Ed_ObjState(out + n, size - n);
 }
 
 /* ed_state: the state on one log line. */

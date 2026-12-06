@@ -30,13 +30,16 @@ typedef enum {
 
 /* The strings every tab shares (ed_obj_keys): a doodad's repeated field's suffix ("%d" its variation), an upgrade's
  * leveled field's prefix ("%d" its level), the choice of nothing for a field that can be empty, the new object's
- * name. */
+ * name; the View menu's raw data item, the Edit menu's Find items, the Find dialog's title, label and case box, and
+ * Shift as a menu writes it before a key. */
 typedef enum {
-    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_LEVEL, OT_NONE, OT_NAME, OT_COUNT
+    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_LEVEL, OT_NONE, OT_NAME,
+    OT_RAW, OT_FIND, OT_FINDNEXT, OT_FINDPREV, OT_FINDTITLE, OT_FINDLABEL, OT_FINDCASE, OT_SHIFT, OT_COUNT
 } edObjText_t;
 
-/* A dialog of the window: a field's value (number, text, choice or flag) or a new custom object's name and base. */
-typedef enum { OD_NONE, OD_FIELD, OD_NEW } edObjDialog_t;
+/* A dialog of the window: a field's value (number, text, choice or flag), a new custom object's name and base, or
+ * Find's text. */
+typedef enum { OD_NONE, OD_FIELD, OD_NEW, OD_FIND } edObjDialog_t;
 
 /* An object a tab lists: its id and base (its id for a standard one), the W3O_USE_* class its fields are picked by,
  * its name as the tree shows it, and where the tree puts it under its root (depth levels): units by race, melee or
@@ -69,11 +72,15 @@ typedef struct {
     uint32_t level;                               /* the chosen field's level: a repeated or leveled field's 1 on,
                                                    * else 0 */
     edObjDialog_t dialog;
-    char value[W3O_MAX_VALUE];                    /* OD_FIELD: the text field; OD_NEW: the name */
+    char value[W3O_MAX_VALUE];                    /* OD_FIELD: the text field; OD_NEW: the name; OD_FIND: the text */
     int32_t choice;                               /* OD_FIELD: the choice picked; OD_NEW: the base, an index of objs */
     bool focus;                                   /* the dialog's text field takes the keyboard on its next frame */
     uint32_t copied;                              /* Copy's object, 0: none; its kind is copy_kind */
     w3ObjKind_t copy_kind;
+    bool front;                                   /* just opened: the window takes the keyboard on its next frame */
+    bool raw;                                     /* Display Values As Raw Data: ids and stored values show */
+    char find[ED_MAX_STRING];                     /* the text Find last looked for; empty: none yet */
+    bool find_case;                               /* Find tells upper and lower case apart */
 } edObjects_t;
 
 extern edObjects_t edoe;
@@ -99,6 +106,8 @@ bool Ed_ObjIsOpen(uint32_t key);
 void Ed_ObjToggle(uint32_t key, bool open);
 void Ed_ObjSelect(int32_t i);
 void Ed_ObjName(w3ObjKind_t kind, uint32_t id, uint32_t base, char *out, size_t size);
+bool Ed_ObjColumn(w3ObjKind_t kind, edObj_t const *o, cstring_t column, char *out, size_t size);
+uint8_t Ed_ObjUse(w3UnitKind_t kind);
 void Ed_ObjLabel(uint32_t field, uint32_t level, char *out, size_t size);
 bool Ed_ObjValue(edObj_t const *o, w3ObjField_t const *f, uint32_t level, char *out, size_t size);
 void Ed_ObjShown(w3ObjField_t const *f, cstring_t value, char *out, size_t size);
@@ -119,6 +128,9 @@ void Ed_ObjFree(struct edObjCmd *c);
 void Ed_ObjFrame(void);
 void Ed_ObjDialogFrame(void);
 bool Ed_ObjShortcut(SDL_Event const *e);
+bool Ed_ObjTextField(float x, float y, float w, float h);
+void Ed_ObjClose(void);
+void Ed_ObjReveal(void);
 /* ed_we.c: World Editor's strings, loaded until the data is freed; NULL when they do not parse */
 stbIniCache_t const *Ed_Strings(void);
 /* ed_unit.c: the Unit palette's objects again after the map's custom units and items changed */

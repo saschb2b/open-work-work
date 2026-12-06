@@ -9,10 +9,13 @@
  * there with World Editor's defaults (w3_units.c) as one edit: war3mapUnits.doo takes it at its end with the next
  * creation number. A start location is one per player: the click moves the player's own if there is one, and the
  * player's war3map.w3i start follows it. Units stamp nothing into war3map.wpm (docs/editor/pathing.md). The map's
- * custom units and items (war3map.w3u, w3t) are listed beside their bases under the Object Editor's names for them.
+ * custom units and items (war3map.w3u, w3t) are listed beside their bases, and every object the map changes shows
+ * the name and the icon the Object Editor has for it.
  */
 #include "ed_object.h"
 #include <stdlib.h>
+
+#define ED_UNIT_ART "Art" /* the profile column of an object's icon, the field uico of a unit and iico of an item */
 
 /* The race menu: each entry's string and the UnitData.slk race it lists; the neutrals list the other races by
  * hostilePal, the items ItemData.slk. TODO: World Editor 1.29.2's entries are in its own code; these are its strings
@@ -198,15 +201,38 @@ static void Ed_UnitListed(void) {
     if (listed) qsort(listed, ARRAY_COUNT(edu.listed), sizeof(*listed), Ed_UnitByName);
 }
 
-/* The map's custom units and items after the tables' objects, each as its base is listed (race, group, class, icon)
- * under the name the Object Editor gives it, then the list again; the chosen object stays chosen while it is there. A
- * custom object whose base the palette lacks is logged and left out. TODO: a custom object's changed race, model or
- * icon field is not followed; its base's are. */
+/* An object's name and icon as the map's object data gives them over the tables: the Object Editor's name for it and
+ * its Art field's first image (a unit's uico, an item's iico), through the Object Editor's own lookup. The icon loads
+ * again when it changed. */
+static void Ed_UnitLook(w3ObjKind_t kind, edUnitObj_t *o) {
+    uint32_t const base = o->base ? o->base : o->b.value;
+    edObj_t const obj = { .id = o->b.value, .base = base, .custom = o->base != 0, .use = Ed_ObjUse(o->kind) };
+    char art[W3O_MAX_VALUE];
+    PATHSTR icon;
+    Ed_ObjName(kind, obj.id, base, o->b.text, sizeof(o->b.text));
+    if (!Ed_ObjColumn(kind, &obj, ED_UNIT_ART, art, sizeof(art))) return;
+    snprintf(icon, sizeof(icon), "%.*s", (int)strcspn(art, ","), art);
+    if (strcmp(icon, o->b.icon)) memcpy(o->b.icon, icon, sizeof(icon)), o->b.gl = 0;
+}
+
+/* The map's custom units and items after the tables' objects, each as its base is listed (race, group, class), then
+ * the list again; the chosen object stays chosen while it is there. A custom object whose base the palette lacks is
+ * logged and left out. Every object shows the name and the icon the map gives it (Ed_UnitLook): a custom one its own,
+ * a standard one the map changed the changed ones, and the tables' again once the map no longer changes it.
+ * TODO: a custom object's changed race, group or class is not followed; its base's are. */
 void Ed_UnitCustoms(void) {
     uint32_t const chosen = edu.object >= 0 ? edu.objects[edu.object].b.value : 0;
     uint32_t n = 0;
     while (n < ARRAY_COUNT(edu.objects) && !edu.objects[n].base) n++;
     ARRAY_COUNT(edu.objects) = n, edu.object = -1;
+    FOR_LOOP(i, n) {
+        edUnitObj_t *o = &edu.objects[i];
+        w3ObjKind_t const k = o->kind == W3_UK_ITEM ? W3O_ITEMS : W3O_UNITS;
+        objFile_t const *f = ed.doc.open ? Ed_ObjFile(k) : NULL;
+        bool const changed = o->kind != W3_UK_START && f && W3_ObjRecord(f, o->b.value);
+        if (changed || o->changed) Ed_UnitLook(k, o);
+        o->changed = changed;
+    }
     for (w3ObjKind_t k = W3O_UNITS; k <= W3O_ITEMS; k++) {
         objFile_t const *f = ed.doc.open ? Ed_ObjFile(k) : NULL;
         uint32_t const more = f ? ARRAY_COUNT(f->custom) : 0;
@@ -223,8 +249,8 @@ void Ed_UnitCustoms(void) {
                 continue;
             }
             edUnitObj_t *o = &edu.objects[ARRAY_COUNT(edu.objects)++];
-            *o = edu.objects[base], o->base = r->base, o->b.value = r->id;
-            Ed_ObjName(k, r->id, r->base, o->b.text, sizeof(o->b.text));
+            *o = edu.objects[base], o->base = r->base, o->b.value = r->id, o->changed = false;
+            Ed_UnitLook(k, o);
         }
     }
     Ed_UnitListed();
