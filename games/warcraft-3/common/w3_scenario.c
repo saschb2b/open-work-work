@@ -1,6 +1,6 @@
 /*
  * w3_scenario.c - players and forces added to and taken from war3map.w3i as the Scenario dialog does
- * (w3_scenario.h, docs/editor.md#scenario). What a new player or force gets is read off the 187 1.29.2 maps
+ * (w3_scenario.h, docs/editor/scenario.md). What a new player or force gets is read off the 187 1.29.2 maps
  * (maptool -scenario): every player has no ally priorities unless set, its name a war3map.wts entry "Spieler n"
  * ("Player n" in English maps), every force a name "Streitmacht n"; a map without custom forces has one force holding
  * every player (0xFFFFFFFF), and a start location stands at each player's start (1,059 of 1,065).

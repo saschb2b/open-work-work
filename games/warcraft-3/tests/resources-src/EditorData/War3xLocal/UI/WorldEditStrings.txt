@@ -5,6 +5,7 @@ WESTRING_APPNAME=Welt-Editor TFT-Test
 WESTRING_MENU_FILE=&Datei-X
 WESTRING_MENU_EDIT=&Bearbeiten-X
 WESTRING_MENU_VIEW=&Ansicht-X
+WESTRING_MENU_NEW=&Neue Karte-X ...
 WESTRING_MENU_OPEN=Karte &öffnen-X ...
 WESTRING_MENU_SAVE=Karte &speichern-X
 WESTRING_MENU_SAVEAS=Karte speichern &unter-X ...
@@ -21,6 +22,7 @@ WESTRING_MENU_DOODADS=&Doodads-X
 WESTRING_MENU_UNITS=&Einheiten-X
 WESTRING_MENU_PATHING=&Wegfindung-X
 WESTRING_MENU_REGIONS=&Gebiete-X
+WESTRING_TOOLBAR_NEW=Neue Karte-X
 WESTRING_TOOLBAR_OPEN=Karte öffnen-X
 WESTRING_TOOLBAR_SAVE=Karte speichern-X
 WESTRING_TOOLBAR_UNDO=Rückgängig-X
@@ -321,7 +323,7 @@ WESTRING_UPGRADESRACE=Volk:-X
 WESTRING_UPGRADE_UNAVAILABLE=Nicht verfügbar-X
 WESTRING_UPGRADE_AVAILABLE=Verfügbar-X
 WESTRING_UPGRADE_RESEARCHED=Erforscht-X
-// The Region and Camera palettes, their dialogs and edits (docs/editor.md#regions-and-cameras).
+// The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-X
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-X
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-X
@@ -378,7 +380,7 @@ WESTRING_COLOR_GREEN=Grün-X
 WESTRING_COLOR_BLUE=Blau-X
 WESTRING_ADD=Hinzufügen-X
 
-// The properties dialogs of placed objects (docs/editor.md#object-properties).
+// The properties dialogs of placed objects (docs/editor/object-properties.md).
 WESTRING_MENU_EDITPROPS=E&igenschaften bearbeiten-X ...
 WESTRING_UNDO_MODIFY_DOODAD=Doodads modifizieren-X
 WESTRING_UNDO_MODIFY_UNIT=Einheiten modifizieren-X
@@ -438,3 +440,16 @@ WESTRING_UNITCOLOR_08="Grau-X"
 WESTRING_UNITCOLOR_09="Hellblau-X"
 WESTRING_UNITCOLOR_10="Dunkelgrün-X"
 WESTRING_UNITCOLOR_11="Braun-X"
+WESTRING_CREATENEWLEVEL=Neue Karte erzeugen-X
+WESTRING_NEWMAP_SIZE=Kartenmaße-X
+WESTRING_NEWMAP_SIZEX=&Breite-X
+WESTRING_NEWMAP_SIZEY=&Höhe-X
+WESTRING_NEWMAP_PLAYSIZE=Spielfeld Größe-X
+WESTRING_NEWMAP_PLAYSIZEX=Weite-X
+WESTRING_NEWMAP_PLAYSIZEY=Länge-X
+WESTRING_NEWMAP_SIZEDESC=Größenbeschreibung-X
+WESTRING_NEWMAP_DEFTILE=Feld-X
+WESTRING_NEWMAP_DEFCLIFF=Start-K&lippenstufe-X
+WESTRING_NEWMAP_DEFWATER=Start-Wasserspiegel-X
+WESTRING_RANDOMHEIGHT=Höhenfeld mit Zufallswert-X
+WESTRING_UNTITLED=Unbezeichnet-X

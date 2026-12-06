@@ -18,6 +18,7 @@
 #include "ed_scen.h"
 #include "ed_unit.h"
 #include "ed_models.h"
+#include "ed_newmap.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -30,6 +31,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_FILE] = "WESTRING_MENU_FILE",
     [S_MENU_EDIT] = "WESTRING_MENU_EDIT",
     [S_MENU_VIEW] = "WESTRING_MENU_VIEW",
+    [S_MENU_NEW] = "WESTRING_MENU_NEW",
     [S_MENU_OPEN] = "WESTRING_MENU_OPEN",
     [S_MENU_SAVE] = "WESTRING_MENU_SAVE",
     [S_MENU_SAVEAS] = "WESTRING_MENU_SAVEAS",
@@ -46,6 +48,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_UNITS] = "WESTRING_MENU_UNITS",
     [S_MENU_PATHING] = "WESTRING_MENU_PATHING",
     [S_MENU_REGIONS] = "WESTRING_MENU_REGIONS",
+    [S_TOOLBAR_NEW] = "WESTRING_TOOLBAR_NEW",
     [S_TOOLBAR_OPEN] = "WESTRING_TOOLBAR_OPEN",
     [S_TOOLBAR_SAVE] = "WESTRING_TOOLBAR_SAVE",
     [S_TOOLBAR_UNDO] = "WESTRING_TOOLBAR_UNDO",
@@ -548,8 +551,22 @@ static void Ed_LoadStrings(void) {
     Ed_LoadScen(ok ? &ini : NULL);
     Ed_LoadRegions(ok ? &ini : NULL);
     Ed_LoadObjProps(ok ? &ini : NULL);
+    Ed_LoadNewMap(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
+}
+
+void Ed_ReadPart(stbIniCache_t const *ini, cstring_t section, cstring_t key, edRect_t *r) {
+    char name[ED_MAX_STRING];
+    snprintf(name, sizeof(name), "%s_Pos", key);
+    cstring_t const pos = Stb_IniCacheFind(ini, section, name);
+    snprintf(name, sizeof(name), "%s_Size", key);
+    cstring_t const size = Stb_IniCacheFind(ini, section, name);
+    *r = (edRect_t){ 0 };
+    if (pos) sscanf(pos, "%d , %d", &r->x, &r->y);
+    if (size) sscanf(size, "%d , %d", &r->w, &r->h);
+    if (!pos && !size)
+        fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no %s_Pos or _Size in [%s]\n", key, section);
 }
 
 /* The sections the shell places its dialogs with, through ed_layout_schema; each key it reads and the file lacks is
@@ -570,20 +587,9 @@ static void Ed_LoadLayout(void) {
             if (!Stb_IniCacheFind(&ini, name, *key))
                 fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no %s in [%s]\n", *key, name);
     }
-    FOR_LOOP(p, PART_COUNT) {
-        char key[ED_MAX_STRING];
-        edRect_t *r = &ed.parts[p];
-        snprintf(key, sizeof(key), "%s_Pos", ed_parts[p].key);
-        cstring_t const pos = ok ? Stb_IniCacheFind(&ini, ed_parts[p].section, key) : NULL;
-        snprintf(key, sizeof(key), "%s_Size", ed_parts[p].key);
-        cstring_t const size = ok ? Stb_IniCacheFind(&ini, ed_parts[p].section, key) : NULL;
-        *r = (edRect_t){ 0 };
-        if (pos) sscanf(pos, "%d , %d", &r->x, &r->y);
-        if (size) sscanf(size, "%d , %d", &r->w, &r->h);
-        if (ok && !pos && !size)
-            fprintf(stderr, "editor: UI\\WorldEditLayout.txt has no %s_Pos or _Size in [%s]\n", ed_parts[p].key,
-                    ed_parts[p].section);
-    }
+    FOR_LOOP(p, PART_COUNT)
+        if (ok) Ed_ReadPart(&ini, ed_parts[p].section, ed_parts[p].key, &ed.parts[p]);
+        else ed.parts[p] = (edRect_t){ 0 };
     FS_SLKFreeRows(ed_layout_schema, rows, count, sizeof(*rows));
     Ed_ScriptLayout(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);

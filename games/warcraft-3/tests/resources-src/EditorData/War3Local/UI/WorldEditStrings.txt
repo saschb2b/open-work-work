@@ -7,6 +7,7 @@ WESTRING_APPNAME=Welt-Editor RoC-Test
 WESTRING_MENU_FILE=&Datei-R
 WESTRING_MENU_EDIT=&Bearbeiten-R
 WESTRING_MENU_VIEW=&Ansicht-R
+WESTRING_MENU_NEW=&Neue Karte-R ...
 WESTRING_MENU_OPEN=Karte &öffnen-R ...
 WESTRING_MENU_SAVE=Karte &speichern-R
 WESTRING_MENU_SAVEAS=Karte speichern &unter-R ...
@@ -22,6 +23,7 @@ WESTRING_UNDO_DELETE_UNIT=Einheiten löschen-R
 WESTRING_MENU_DOODADS=&Doodads-R
 WESTRING_MENU_UNITS=&Einheiten-R
 WESTRING_MENU_PATHING=&Wege && Pfade-R
+WESTRING_TOOLBAR_NEW=Neue Karte-R
 WESTRING_TOOLBAR_OPEN=Karte öffnen-R
 WESTRING_TOOLBAR_SAVE=Karte speichern-R
 WESTRING_TOOLBAR_UNDO=WESTRING_MENU_UNDO
@@ -322,7 +324,7 @@ WESTRING_UPGRADESRACE=Volk:-R
 WESTRING_UPGRADE_UNAVAILABLE=Nicht verfügbar-R
 WESTRING_UPGRADE_AVAILABLE=Verfügbar-R
 WESTRING_UPGRADE_RESEARCHED=Erforscht-R
-// The Region and Camera palettes, their dialogs and edits (docs/editor.md#regions-and-cameras).
+// The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-R
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-R
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-R
@@ -379,7 +381,7 @@ WESTRING_COLOR_GREEN=Grün-R
 WESTRING_COLOR_BLUE=Blau-R
 WESTRING_ADD=Hinzufügen-R
 
-// The properties dialogs of placed objects (docs/editor.md#object-properties).
+// The properties dialogs of placed objects (docs/editor/object-properties.md).
 WESTRING_MENU_EDITPROPS=E&igenschaften bearbeiten-R ...
 WESTRING_UNDO_MODIFY_DOODAD=Doodads modifizieren-R
 WESTRING_UNDO_MODIFY_UNIT=Einheiten modifizieren-R
@@ -439,3 +441,16 @@ WESTRING_UNITCOLOR_08="Grau-R"
 WESTRING_UNITCOLOR_09="Hellblau-R"
 WESTRING_UNITCOLOR_10="Dunkelgrün-R"
 WESTRING_UNITCOLOR_11="Braun-R"
+WESTRING_CREATENEWLEVEL=Neue Karte erzeugen-R
+WESTRING_NEWMAP_SIZE=Kartenmaße-R
+WESTRING_NEWMAP_SIZEX=&Breite-R
+WESTRING_NEWMAP_SIZEY=&Höhe-R
+WESTRING_NEWMAP_PLAYSIZE=Spielfeld Größe-R
+WESTRING_NEWMAP_PLAYSIZEX=Weite-R
+WESTRING_NEWMAP_PLAYSIZEY=Länge-R
+WESTRING_NEWMAP_SIZEDESC=Größenbeschreibung-R
+WESTRING_NEWMAP_DEFTILE=Feld-R
+WESTRING_NEWMAP_DEFCLIFF=Start-K&lippenstufe-R
+WESTRING_NEWMAP_DEFWATER=Start-Wasserspiegel-R
+WESTRING_RANDOMHEIGHT=Höhenfeld mit Zufallswert-R
+WESTRING_UNTITLED=Unbezeichnet-R

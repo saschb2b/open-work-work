@@ -1,6 +1,6 @@
 /*
  * test_editor_scen.c - the map editor's Scenario dialog (games/warcraft-3/editor/ed_scen.c, ed_scen_tech.c,
- * ed_scen_data.c, docs/editor.md#scenario) with test_editor.h's hand, the player and force edits it makes
+ * ed_scen_data.c, docs/editor/scenario.md) with test_editor.h's hand, the player and force edits it makes
  * (games/warcraft-3/common/w3_scenario.c) and war3map.j's World Editor parts it rewrites (w3_jassgen.c). The fixture
  * data (resources-src/EditorData) moves every number of [ScenarioDialog] and [SD_*] off retail's (by 2 in Reign of
  * Chaos, 4 in The Frozen Throne), tags each string with its edition (-R, -X) and lists abilities and upgrades of its

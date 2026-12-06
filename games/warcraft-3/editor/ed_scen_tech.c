@@ -1,5 +1,5 @@
 /*
- * ed_scen_tech.c - the Scenario dialog's Techtree, Abilities and Upgrades pages (ed_scen.c, docs/editor.md#scenario):
+ * ed_scen_tech.c - the Scenario dialog's Techtree, Abilities and Upgrades pages (ed_scen.c, docs/editor/scenario.md):
  * which units, buildings, heroes, items and abilities the chosen players may not have (war3map.w3i's tech list) and
  * which upgrade levels are unavailable or researched for them (its upgrade list). [SD_Techtree] places Techtree and
  * Abilities, [SD_Upgrades] Upgrades. Techtree lists the Unit palette's objects of the map's edition (ed_unit.c),

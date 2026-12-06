@@ -1,5 +1,5 @@
 /*
- * ed_props.h - the Map Properties dialog (ed_props.c, docs/editor.md#map-properties): the Scenario menu's items that
+ * ed_props.h - the Map Properties dialog (ed_props.c, docs/editor/map-properties.md): the Scenario menu's items that
  * open it on a page, the data World Editor's files give it, and the edit it and the Scenario dialog (ed_scen.h) make
  * (CMD_PROPS): copies of the map's files that OK compares and the document takes, war3map.j's World Editor parts
  * rewritten from war3map.w3i (w3_jassgen.c). ed_ui.c draws it and puts its items in the menu, ed_doc.c runs its edit,
@@ -133,9 +133,13 @@ void Ed_WorkClose(edCopies_t *w);
 bool Ed_WorkOK(edCopies_t *w, edString_t name);
 
 /* ed_we.c: a text file of the data as one string; NULL, logged, when the data has no such file; the rows of a table of
- * the data through its schema, 0, logged, when it has none */
+ * the data through its schema, 0, logged, when it has none; a dialog part, a WorldEditLayout.txt section's key with
+ * _Pos and _Size after it, 0, logged, where the section has neither */
 char *Ed_ReadText(cstring_t name);
 uint32_t Ed_LoadSlk(cstring_t name, slkField_t const *schema, void **rows, size_t size);
+void Ed_ReadPart(stbIniCache_t const *ini, cstring_t section, cstring_t key, edRect_t *r);
+/* ed_props.c: the [MapSizes] name of a playable area of that many tiles (New Map shows it too) */
+cstring_t Ed_SizeName(uint32_t area);
 /* ed_tileset.c: a drop-down at r showing names[chosen], the names while it is open; the one picked, else -1 */
 int32_t Ed_Combo(struct nk_rect r, cstring_t const *names, uint32_t count, uint32_t chosen);
 

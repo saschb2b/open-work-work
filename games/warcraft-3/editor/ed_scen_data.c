@@ -1,5 +1,5 @@
 /*
- * ed_scen_data.c - what World Editor's data gives the Scenario dialog (ed_scen.c, docs/editor.md#scenario): its parts
+ * ed_scen_data.c - what World Editor's data gives the Scenario dialog (ed_scen.c, docs/editor/scenario.md): its parts
  * and numbers from UI\WorldEditLayout.txt's [ScenarioDialog], [SD_Players], [SD_AllyPri], [SD_Forces], [SD_Techtree]
  * (which the Abilities page uses too) and [SD_Upgrades], its texts from UI\WorldEditStrings.txt, the abilities of
  * Units\AbilityData.slk and the upgrades of Units\UpgradeData.slk named from their profile files. Read once with the

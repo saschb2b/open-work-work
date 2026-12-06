@@ -1,5 +1,5 @@
 /*
- * ed_scen.h - the Scenario dialog (ed_scen.c, ed_scen_tech.c, docs/editor.md#scenario): World Editor 1.29.2's Player,
+ * ed_scen.h - the Scenario dialog (ed_scen.c, ed_scen_tech.c, docs/editor/scenario.md): World Editor 1.29.2's Player,
  * Force, Ally Priority, Techtree, Ability and Upgrade Properties on war3map.w3i, its pages from
  * UI\WorldEditLayout.txt's [ScenarioDialog] and [SD_*] sections, its texts from UI\WorldEditStrings.txt, its lists from
  * the unit tables (the Unit palette's, ed_unit.h), Units\AbilityData.slk and Units\UpgradeData.slk with their profile

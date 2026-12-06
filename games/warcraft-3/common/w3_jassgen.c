@@ -1,9 +1,9 @@
 /*
  * w3_jassgen.c - the parts of war3map.j World Editor 1.29.2 writes from war3map.w3i (w3_jassgen.h,
- * docs/editor.md#the-map-script). Each part is a function of the map's players, forces, ally priorities, upgrades,
- * techs, camera bounds and environment, written in World Editor's text: four-space indents, "Player(N)", reals with
- * one decimal, fog values with three. The forms were read off the 187 1.29.2 maps' scripts; maptool -script measures
- * them against every one.
+ * docs/editor/scenario.md#the-map-script). Each part is a function of the map's players, forces, ally priorities,
+ * upgrades, techs, camera bounds and environment, written in World Editor's text: four-space indents, "Player(N)",
+ * reals with one decimal, fog values with three. The forms were read off the 187 1.29.2 maps' scripts; maptool -script
+ * measures them against every one.
  */
 #include "games/warcraft-3/common/w3_jassgen.h"
 #include "games/warcraft-3/common/w3_props.h"

@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#scenario): the Scenario dialog's ability icons (The Frozen Throne).
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability icons (The Frozen Throne).
 [AXhb]
 Art=ReplaceableTextures\CommandButtons\BTNTestAXhb-X.blp
 [AXhh]

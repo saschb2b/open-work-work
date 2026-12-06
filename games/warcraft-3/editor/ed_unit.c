@@ -1,6 +1,6 @@
 /*
  * ed_unit.c - World Editor's Unit palette and placing units, buildings, heroes, items and start locations
- * (docs/editor.md#units-and-items). The palette lists the units of Units\UnitData.slk that UnitUI.slk shows in the
+ * (docs/editor/units-and-items.md). The palette lists the units of Units\UnitData.slk that UnitUI.slk shows in the
  * editor (inEditor 1, hiddenInEditor 0), the items of ItemData.slk and the start location, The Frozen Throne's
  * (version 1) only in its maps. A unit's race menu entry is its race, the neutrals' UnitUI.slk hostilePal; its group
  * Special (UnitUI.slk special), Buildings (UnitBalance.slk isbldg), Heroes or Units; the melee menu its campaign
@@ -8,7 +8,7 @@
  * war3map.w3i players, then Neutral Hostile and Neutral Passive. With an object chosen a click on the map places one
  * there with World Editor's defaults (w3_units.c) as one edit: war3mapUnits.doo takes it at its end with the next
  * creation number. A start location is one per player: the click moves the player's own if there is one, and the
- * player's war3map.w3i start follows it. Units stamp nothing into war3map.wpm (docs/editor.md#pathing).
+ * player's war3map.w3i start follows it. Units stamp nothing into war3map.wpm (docs/editor/pathing.md).
  */
 #include "ed_unit.h"
 #include <stdlib.h>

@@ -3,7 +3,7 @@
 
 #include "games/warcraft-3/common/w3_units.h"
 
-/* What the Scenario dialog's pages change in war3map.w3i beyond a field (docs/editor.md#scenario): a player added or
+/* What the Scenario dialog's pages change in war3map.w3i beyond a field (docs/editor/scenario.md): a player added or
  * removed with its start location, a force added or removed, the player and force names World Editor gives new ones.
  * GL-free, shared by the editor's Scenario dialog (ed_scen.c) and maptool -scenario, which makes the launch fixture
  * with it. */

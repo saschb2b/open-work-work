@@ -1,5 +1,5 @@
 /*
- * test_editor_control.c - scripted control (docs/editor.md#scripted-control): the host's input commands
+ * test_editor_control.c - scripted control (docs/editor/scripted-control.md): the host's input commands
  * (client/cl_editor_input.c), the module's commands in world units (games/warcraft-3/editor/ed_control.c) and the
  * command buffer they run in (common/cmd.c: wait N, Cbuf_InsertText, com_cmdfile, exec). The editor tests drive the
  * pathing maps (test_editor.h) only through command files that com_cmdfile hands the host's real loop, a stage at a

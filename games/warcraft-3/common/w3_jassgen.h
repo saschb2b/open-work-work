@@ -4,13 +4,13 @@
 #include "games/warcraft-3/common/w3_mapfiles.h"
 #include "common/stb_slk.h"
 
-/* The parts of war3map.j World Editor 1.29.2 writes from war3map.w3i on every save (docs/editor.md#the-map-script):
- * config, InitCustomPlayerSlots, InitCustomTeams, InitAllyPriorities, the Upgrades and TechTree sections, and main's
- * environment lines and its InitUpgrades and InitTechTree calls. W3_JassRewrite puts them into a script in World
- * Editor's text form and leaves every other byte as it was; a part the script holds in another form (written by hand
- * or optimised) is left alone and reported. Shared by the editor's Scenario and Map Properties dialogs (ed_scen.c,
- * ed_props.c) and maptool -script, which measures it against the 1.29.2 maps' own scripts. M6's whole-script
- * generation grows from here. */
+/* The parts of war3map.j World Editor 1.29.2 writes from war3map.w3i on every save
+ * (docs/editor/scenario.md#the-map-script): config, InitCustomPlayerSlots, InitCustomTeams, InitAllyPriorities, the
+ * Upgrades and TechTree sections, and main's environment lines and its InitUpgrades and InitTechTree calls.
+ * W3_JassRewrite puts them into a script in World Editor's text form and leaves every other byte as it was; a part the
+ * script holds in another form (written by hand or optimised) is left alone and reported. Shared by the editor's
+ * Scenario and Map Properties dialogs (ed_scen.c, ed_props.c) and maptool -script, which measures it against the 1.29.2
+ * maps' own scripts. M6's whole-script generation grows from here. */
 
 typedef enum {
     JG_CONFIG,    /* function config */

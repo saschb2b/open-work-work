@@ -7,7 +7,7 @@
  *   ed_main.c    GetEditorAPI, the frame, window events into Nuklear, the font
  *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
  *   ed_doc.c     open, save, save as, the history of edits (move, delete, place, terrain) with undo and redo
- *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
+ *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging (ed_view.h)
  *   ed_terrain.c the height, texture and cliff brushes on war3map.w3e, a stroke as one edit, the brush's marks
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
@@ -29,6 +29,7 @@
 #include "ed_nuklear.h"
 #include "ed_tileset.h"
 #include "ed_script.h"
+#include "ed_view.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
 #define ED_MAX_MAPS 4096     // maps the Open dialog lists; common.c's FS_ListMaps stops at the same MAX_FS_MAPS
@@ -41,7 +42,7 @@
                              // Nuklear's 4-pixel window padding above and below
 #define ED_STATUS_H 22.0f    // pixels; the status bar's height
 #define ED_MAX_STRING 160    // bytes; one World Editor string as the shell shows it, mnemonics taken out
-#define ED_TOOLBAR_SLOTS 7   // toolbar buttons and gaps: Open, Save | Undo, Redo | Test Map
+#define ED_TOOLBAR_SLOTS 8   // toolbar buttons and gaps: New, Open, Save | Undo, Redo | Test Map
 #define ED_TOOL_FADE 96      // alpha of 255; a toolbar icon whose action cannot run, drawn faded where Windows greys it
 #define ED_MAX_TILES 16      // ground tiles Apply Texture shows: World Editor 1.29.2 keeps a map to 16, the four ground
                              // bits of war3map.w3e version 11; a version 12 map's further tiles are logged, left out
@@ -71,11 +72,12 @@
 /* The World Editor strings the shell shows: one key of UI\WorldEditStrings.txt each (ed_we.c's ed_string_keys), a
  * line for each menu, dialog or palette. */
 typedef enum {
-    S_APPNAME, S_MENU_FILE, S_MENU_EDIT, S_MENU_VIEW, S_MENU_OPEN, S_MENU_SAVE, S_MENU_SAVEAS, S_MENU_TESTMAP,
-    S_MENU_EXIT, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
+    S_APPNAME,
+    S_MENU_FILE, S_MENU_EDIT, S_MENU_VIEW, S_MENU_OPEN, S_MENU_SAVE, S_MENU_SAVEAS, S_MENU_TESTMAP, S_MENU_EXIT,
+    S_MENU_NEW, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
     S_UNDO_TRANSLATE_DOODAD, S_UNDO_TRANSLATE_UNIT, S_UNDO_DELETE_DOODAD, S_UNDO_DELETE_UNIT,
     S_MENU_DOODADS, S_MENU_UNITS, S_MENU_PATHING, S_MENU_REGIONS,
-    S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
+    S_TOOLBAR_NEW, S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
     S_OK, S_CANCEL, S_YES, S_NO, S_FILTER, S_SAVECHANGES, S_DOODADS, S_UNITS, S_HOTKEY_CTRL, S_HOTKEY_DELETE,
     S_ERROR_CANTOPEN, S_ERROR_CANTLOAD, S_ERROR_CANTSAVE, S_ERROR_CANTEXECUTE, S_ERROR_SYSTEM,
     S_PALETTE_TERRAIN, S_BRUSH_HEIGHT, S_BRUSHSIZE, S_BRUSHSHAPE, S_UNDO_TERRAIN_BRUSH, S_BRUSH_TEXTURE, S_BRUSH_CLIFF,
@@ -251,10 +253,11 @@ typedef struct {
 } edBrushState_t;
 
 typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_REGION, DLG_CAMERA, DLG_COLOR, DLG_RENAME,
-    DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
+    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_REGION, DLG_CAMERA, DLG_COLOR,
+    DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS, DLG_SCRIPT_ERRORS,
+    DLG_SCRIPT_GUI
 } edDialog_t;
-typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
+typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
 /* A [TileSets] row of UI\WorldEditData.txt: a base tileset's letter and its name, in the file's order. */
 typedef struct { uint8_t id; char name[ED_MAX_STRING]; } edTilesetRow_t;
@@ -369,13 +372,6 @@ void Ed_PathEnd(edCmd_t *cmd);
 void Ed_PathApply(edCmd_t const *cmd, bool forward);
 void Ed_PathFree(edCmd_t *cmd);
 void Ed_PathTiles(void);
-
-/* ed_view.c */
-void Ed_ResetCamera(void);
-void Ed_ViewFrame(uint32_t msec);
-void Ed_ViewEvent(SDL_Event const *event);
-void Ed_EndDrag(void);
-bool Ed_Project(float x, float y, float z, struct nk_vec2 *out);
 
 /* ed_ui.c */
 void Ed_UIInit(void);

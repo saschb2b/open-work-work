@@ -2,7 +2,7 @@
  * maptool_jassgen.inc - maptool -jassgen and -scenario (included by maptool.c). -jassgen regenerates the parts of
  * war3map.j World Editor 1.29.2 writes from war3map.w3i (games/warcraft-3/common/w3_jassgen.c) and compares each with
  * the map's own script, then rewrites the whole script and checks that it comes back byte for byte
- * (docs/editor.md#the-map-script); -scenario prints and edits players and forces (docs/editor.md#scenario).
+ * (docs/editor/scenario.md#the-map-script); -scenario prints and edits players and forces (docs/editor/scenario.md).
  */
 
 /* AbilityData.slk's ids: a tech list id among them is an ability. */

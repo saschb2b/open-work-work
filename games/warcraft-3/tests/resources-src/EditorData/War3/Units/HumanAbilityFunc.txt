@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#scenario): the Scenario dialog's ability icons (Reign of Chaos).
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability icons (Reign of Chaos).
 [AXhb]
 Art=ReplaceableTextures\CommandButtons\BTNTestAXhb-R.blp
 [AXhh]

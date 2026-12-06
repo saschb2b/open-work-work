@@ -1,15 +1,15 @@
 /*
- * ed_props.c - Scenario > Map Description, Map Options, Map Size and Camera Bounds, Map Loading Screen and Map Prologue
- * Screen (docs/editor.md#map-properties): World Editor 1.29.2's Map Properties dialog on war3map.w3i.
- * UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size], [MP_LoadScreen]
- * and [MP_Prologue] place its pages, UI\WorldEditStrings.txt gives their texts, UI\WorldEditData.txt their choices
- * ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment], [TileSets], [WorldEditColors]) with
- * TerrainArt\Weather.slk and UI\SoundInfo\EnvironmentSounds.slk. The dialog works on copies of the map's files that
- * Cancel drops; OK rewrites war3map.j's World Editor parts and makes one edit of the files' bytes before and after
- * (CMD_PROPS, which the Scenario dialog makes too), and none when nothing changed. A text the map keeps in war3map.wts
- * behind a TRIGSTR_ reference is edited there (w3_props.c). The Frozen Throne's fields (fog, weather, sound and light
- * environments, water tint, game data set, an imported loading screen, the prologue screen) show for war3map.w3i format
- * 25 and later, which holds them.
+ * ed_props.c - Scenario > Map Description, Map Options, Map Size and Camera Bounds, Map Loading Screen and Map
+ * Prologue Screen (docs/editor/map-properties.md): World Editor 1.29.2's Map Properties dialog on war3map.w3i.
+ * UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size],
+ * [MP_LoadScreen] and [MP_Prologue] place its pages, UI\WorldEditStrings.txt gives their texts, UI\WorldEditData.txt
+ * their choices ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment], [TileSets], [WorldEditColors])
+ * with TerrainArt\Weather.slk and UI\SoundInfo\EnvironmentSounds.slk. The dialog works on copies of the map's files
+ * that Cancel drops; OK rewrites war3map.j's World Editor parts and makes one edit of the files' bytes before and
+ * after (CMD_PROPS, which the Scenario dialog makes too), and none when nothing changed. A text the map keeps in
+ * war3map.wts behind a TRIGSTR_ reference is edited there (w3_props.c). The Frozen Throne's fields (fog, weather,
+ * sound and light environments, water tint, game data set, an imported loading screen, the prologue screen) show for
+ * war3map.w3i format 25 and later, which holds them.
  */
 #include "ed_scen.h"
 #include "common/mapinfo.h"
@@ -568,7 +568,7 @@ static void Ed_SizeSides(w3iFile_t *w, struct nk_rect I) {
 
 /* The [MapSizes] name of a playable area: the first row whose area is at least as large. TODO: whether World Editor
  * counts tiles or vertices, and its name past the last row, are not compared. */
-static cstring_t Ed_SizeName(uint32_t area) {
+cstring_t Ed_SizeName(uint32_t area) {
     FOR_LOOP(i, edp.num_sizes) if (area <= edp.sizes[i].value) return edp.sizes[i].name;
     return edp.num_sizes ? edp.sizes[edp.num_sizes - 1].name : "";
 }

@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#scenario): the Scenario dialog's upgrade names (The Frozen Throne), one a level.
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade names (The Frozen Throne), one a level.
 [RXhw]
 Name=Eisenschwerter-X,Stahlschwerter-X,Mithrilschwerter-X
 [RXtf]

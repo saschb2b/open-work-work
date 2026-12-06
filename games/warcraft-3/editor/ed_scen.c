@@ -1,6 +1,6 @@
 /*
  * ed_scen.c - Scenario > Player Properties, Force Properties, Ally Priorities, Techtree, Ability and Upgrade Properties
- * (docs/editor.md#scenario): World Editor 1.29.2's Scenario dialog on war3map.w3i, its Players, Forces and Ally
+ * (docs/editor/scenario.md): World Editor 1.29.2's Scenario dialog on war3map.w3i, its Players, Forces and Ally
  * Priorities pages here, its Techtree, Abilities and Upgrades pages in ed_scen_tech.c. The dialog works on copies of
  * the map's files (ed_props.c's edCopies_t) that Cancel drops; OK rewrites war3map.j's World Editor parts and makes one
  * edit (CMD_PROPS), none when nothing changed. A controller given to an empty slot adds the player (w3_scenario.c: its

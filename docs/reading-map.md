@@ -1,6 +1,6 @@
 # Reading map
 
-Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/open-work-work/blob/dev/AGENTS.md) holds the short task table and the rules; this is the full index. A new document gets a row here (and in the nearest game or architecture index).
+Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/open-work-work/blob/dev/AGENTS.md) holds the short task table and names the rule file for each part of the tree; this is the full index. A new document gets a row here (and in the nearest game or architecture index).
 
 | Topic | File |
 |-------|------|
@@ -23,7 +23,12 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Browser static hosting on GitHub Pages, Service Worker isolation and example | [docs/platform/browser-github-pages.md](platform/browser-github-pages.md) |
 | GitHub release publication, contributor notes, platform artifacts (archives, `update.json`, `SHA256SUMS.txt`) and verification | [docs/releasing.md](releasing.md) |
 | Pull request descriptions: Before/After/Retail pictures on `pr-media`, the Checked list | [docs/pull-requests.md](pull-requests.md) |
-| The world editor: goal, World Editor's own data files (`WorldEditLayout.txt`, `WorldEditStrings.txt`, `WorldEditData.txt`, the metadata SLKs, `WorldEditUI` icons: where each lives, what it drives), the map-file codecs and map document (M0, built: versions, layouts, `maptool -roundtrip`, retail results), the editor shell (M1, built: `libeditor`, `client/editor.h`, `-editor`, menus, toolbar and dialogs from World Editor's data, save byte for byte, undo, overlays, test-play, its tests and fixtures), scripted control for agents (`com_cmdfile` with `ed_click`, `ed_key`, `ed_type`, `ed_paste`, `ed_stroke`, `ed_state`; `wait N`), Nuklear, M2's terrain palette and pathing, M3's Doodad palette and placing (`maptool -doodads`, retail results), its Region and Camera palettes (`maptool -regions`, `-cameras`), milestones M4 to M6, decisions | [docs/editor.md](editor.md) |
+| The map editor: goal, World Editor's own data files (`WorldEditLayout.txt`, `WorldEditStrings.txt`, `WorldEditData.txt`, the metadata SLKs, `WorldEditUI` icons), design, the launcher, milestones, testing, decisions, and the table of its pages | [docs/editor.md](editor.md) |
+| The map editor, one page per feature: map-file codecs, the shell, New Map, terrain, Modify Tileset, pathing, shadows, minimap, placement, units and items, models in the viewport, regions and cameras, object properties, Map Properties, the Scenario dialog, the script, scripted control for agents (`com_cmdfile` with the `ed_*` commands and `ed_state`) | [docs/editor/](editor/codecs.md) |
+| What to run for each kind of change (Checks by change), what each lint check and baseline holds back, what CI runs | [docs/checks.md](checks.md) |
+| Starting the game from a script: `tools/oww.py shot`, command-line conventions (`+` commands, `com_frame_limit`, fast-forward, `screenshot N`), the config and user-data layout | [docs/running-the-game.md](running-the-game.md) |
+| The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
+| Changelog entries, one file per pull request, and the release's fold into `CHANGELOG.md` | [changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
 | The game's own updates: the start's look, the main menu's box, download, SHA-256, staging and the swap at the next start, `cl_update_check`, `OWW_UPDATE_FEED`, `-version` | [docs/updates.md](updates.md) |
 | Agent documentation capture, placement, templates, and indexing | [docs/documentation-guide.md](documentation-guide.md) |
