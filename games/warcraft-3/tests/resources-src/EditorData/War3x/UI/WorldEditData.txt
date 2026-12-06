@@ -157,3 +157,11 @@ L=LordaeronSummerDay-X
 
 [NightAmbience]
 L=LordaeronSummerNight-X
+
+[ObjectEditorCategories]
+art=WESTRING_OE_CAT_ART
+combat=WESTRING_OE_CAT_COMBAT
+editor=WESTRING_OE_CAT_EDITOR
+path=WESTRING_OE_CAT_PATHING
+stats=WESTRING_OE_CAT_STATS
+text=WESTRING_OE_CAT_TEXT

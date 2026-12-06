@@ -693,6 +693,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Launch-script.w3m",
     "Maps\\Launch-props.w3m",
     "Maps\\Launch-scenario.w3m",
+    "Maps\\Launch-objects.w3m",
     "Maps\\Launch-regions.w3m",
     "Maps\\Launch-placed.w3m",
     "Maps\\Launch-units.w3m",
@@ -744,9 +745,7 @@ TEST(commands, explicit_map_path_still_resolves) {
 
 TEST(commands, ambiguous_short_map_name_is_rejected) {
     PATHSTR path;
-
     setup_command_tests();
-
     T_EQ(FS_ResolveMapPath("TwinRivers", path, sizeof(path)), FS_MAP_RESOLVE_AMBIGUOUS);
 }
 

@@ -4,12 +4,13 @@
 /* -roundtrip reads and writes maps through the game's own map-file codecs; -pathing rebuilds war3map.wpm with them;
  * -tileset compares a map's tile lists with its tileset's own; -doodads checks war3map.doo's placements and -units
  * war3mapUnits.doo's against World Editor's defaults; -shadows rebuilds war3map.shd; -minimap (maptool_minimap.inc)
- * rebuilds the minimap; -props checks war3map.w3i's camera bounds and texts and can set them; -models counts what the
- * placements' models resolve to; -regions and -cameras (maptool_regions.inc) check war3map.w3r's regions and
- * war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks war3map.j as World Editor
- * does before it saves, and can put another script in the map; -newmap (maptool_newmap.inc) compares a map with the
- * one New Map makes, or writes one; -jassgen (maptool_jassgen.inc) measures war3map.j's parts World Editor writes
- * from war3map.w3i, and -scenario prints and edits its players and forces. */
+ * rebuilds the minimap; -props (maptool_props.inc) checks war3map.w3i's camera bounds and texts and can set them;
+ * -models counts what the placements' models resolve to; -regions and -cameras (maptool_regions.inc) check
+ * war3map.w3r's regions and war3map.w3c's cameras, and -add adds one of each; -script (maptool_script.inc) checks
+ * war3map.j as World Editor does before it saves, and can put another script in the map; -newmap (maptool_newmap.inc)
+ * compares a map with the one New Map makes, or writes one; -objects (maptool_objects.inc) reads the object data with
+ * the metadata and edits it; -jassgen (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from
+ * war3map.w3i, and -scenario prints and edits its players and forces. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -25,6 +26,7 @@
 #include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/jass/jass_api.h"
 #include "games/warcraft-3/common/w3_models.c"
+#include "games/warcraft-3/common/w3_objects.c"
 #include "games/warcraft-3/common/w3_newmap.c"
 #include <ctype.h>
 
@@ -164,6 +166,12 @@ static char const maptool_help[] =
     "bounds with the map's; it exits 0 when all agree. -v prints what else New Map decides as the map holds it.\n"
     "Without a map, -save writes the map New Map makes from the -data archives' World Editor files at\n"
     "[WorldEditMisc]'s size and tileset; a .w3x is The Frozen Throne's.\n"
+    "\n"
+    "-objects reads war3map.w3u, w3t, w3b and w3d with the -data archives' *MetaData.slk and counts per file the\n"
+    "standard objects changed, the custom ones (by World Editor's ids, of a base no table lists) and the\n"
+    "modifications of no field, stored as another type or at another level; -v names them. -new BASE makes a\n"
+    "custom object with World Editor's new id, -obj sets a field as the Object Editor does, -place places a unit\n"
+    "as the Unit palette does, in order, and -save writes the map. It exits 0 when every modification fits.\n"
     "\n";
 
 static void usage(void) {
@@ -192,6 +200,8 @@ static void usage(void) {
         "                  [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save <out.w3m>]\n"
         "  maptool -newmap <file.w3m> [-mpq <archive.mpq>] [-v]\n"
         "  maptool -newmap -data <War3.mpq> [-data <War3Local.mpq>]... -save <out.w3m|out.w3x>\n"
+        "  maptool -objects <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-new BASE]...\n"
+        "                  [-obj ID.FIELD=VALUE]... [-place ID,X,Y,PLAYER]... [-save <out.w3m>] [-v]\n"
         "\n"
         "%s"
         "Examples:\n"
@@ -716,6 +726,7 @@ static int MapTool_Shadows(cstring_t mpq, cstring_t map, cstring_t save) {
 }
 
 #include "tools/maptool_models.inc"
+#include "tools/maptool_objects.inc"
 
 static void errorf(cstring_t fmt, ...) {
     va_list ap;
@@ -867,10 +878,12 @@ int main(int argc, char **argv) {
     uint32_t num_data = 0;
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
     bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
-    bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false, newmap = false;
+    bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
+    bool newmap = false, objects = false;
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
     mapToolScen_t sc = { 0 };
+    mapToolObjects_t o = { 0 };
     int taken;
 
     /* The switches that only choose what maptool does or how much it says, one row each. */
@@ -879,7 +892,7 @@ int main(int argc, char **argv) {
         { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
         { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
         { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-newmap", &newmap },
-        { "-v", &verbose },
+        { "-objects", &objects }, { "-v", &verbose },
     };
 
     for (int i = 1; i < argc; i++) {
@@ -891,6 +904,10 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "-j")) {
             if (++i >= argc) return usage(), 1;
             script = argv[i];
+        } else if ((!strcmp(argv[i], "-new") || !strcmp(argv[i], "-obj") || !strcmp(argv[i], "-place")) &&
+                   i + 1 < argc && o.num_edits < MAPTOOL_MAX_EDITS) {
+            o.edits[o.num_edits].op = argv[i][2] == 'e' ? 'n' : argv[i][2] == 'b' ? 'o' : 'p';
+            o.edits[o.num_edits++].arg = argv[++i];
         } else if (!strcmp(argv[i], "-region") && i + 1 < argc) {
             rected = sscanf(argv[++i], "%f,%f,%f,%f", &rect[0], &rect[1], &rect[2], &rect[3]) == 4;
         } else if (!strcmp(argv[i], "-camera") && i + 1 < argc) {
@@ -933,7 +950,7 @@ int main(int argc, char **argv) {
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
-           scenario) && mapPath) || making) && (num_data || scenario)) {
+           scenario || objects) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -941,8 +958,9 @@ int main(int argc, char **argv) {
         for (uint32_t i = num_data; i-- > 0;)
             if (!Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), data[i]))
                 errorf("maptool: cannot open %s", data[i]);
+        o.mpq = mpq, o.map = mapPath, o.save = save, o.verbose = verbose;
         jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
-        int const status = making ? MapTool_NewMapSave(save) :
+        int const status = making ? MapTool_NewMapSave(save) : objects ? MapTool_Objects(&o) :
                            check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
                            tileset ? MapTool_Tileset(mpq, mapPath, verbose) :
@@ -957,7 +975,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || regions || cameras || add || check || jassgen || scenario || newmap) {
+        models || regions || cameras || add || check || jassgen || scenario || newmap || objects) {
         usage();
         return 1;
     }

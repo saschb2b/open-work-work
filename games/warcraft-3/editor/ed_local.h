@@ -1,8 +1,7 @@
 /*
  * ed_local.h - the editor module (libeditor, docs/editor.md): one map document with its undo history, a viewport on
  * the game's renderer with maptool's camera, World Editor's menus, toolbar and dialogs drawn with Nuklear from its own
- * data files, and overlays drawn over the map. The engine loads it through client/editor.h; it never reaches the server
- * or the game module.
+ * data files, and overlays drawn over the map. client/editor.h loads it; it never reaches the server or game module.
  *
  *   ed_main.c    GetEditorAPI, the frame, window events into Nuklear, the font
  *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
@@ -14,7 +13,8 @@
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
  *   ed_props.c   Map Properties and the files' edit; ed_scen.c, ed_scen_tech.c the Scenario dialog (ed_*_data.c)
  *   ed_script.c  the Trigger Editor's window on war3map.j, the check before a save and ScriptErrorDialog
- *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations
+ *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations;
+ *                ed_object.c and ed_object_ui.c the Object Editor (ed_object.h)
  *   ed_region.c  the Region and Camera (ed_camera.c) palettes: drawing, moving, editing, their dialogs (ed_region.h)
  *   ed_ui.c      the menu bar, toolbar, terrain palette, dialogs, the status bar, test-play
  *   ed_control.c scripted control in world units: ed_camera, ed_point, ed_stroke, ed_state (ed_control.h)
@@ -94,7 +94,8 @@ typedef enum {
     S_UNDO_MODIFY_REGION, S_UNDO_ADD_CAMERA, S_UNDO_DELETE_CAMERA, S_UNDO_MODIFY_CAMERA, S_MENU_EDITPROPS,
     S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_SCENARIOPROPS, S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS,
     S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS, S_MENU_ABILITIES, S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_MENU_MODULE,
-    S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED, S_COUNT
+    S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED,
+    S_MENU_OBJECTEDITOR, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -164,12 +165,12 @@ typedef struct {
 typedef struct { ARRAY(uint8_t, recs); } edList_t;
 
 /* The edits, as the Edit menu names them. CMD_MODIFY swaps a record of the list with the one it holds (a properties
- * dialog's OK, or a region's or camera's drag), CMD_SCRIPT is a run of typing in war3map.j (rec.script). From
- * CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush stroke, Modify Tileset (which also holds the
- * tile lists), Replace Tiles, Replace Cliff Type. */
+ * dialog's OK, or a region's or camera's drag), CMD_OBJECTS is the Object Editor's (rec.objs), CMD_SCRIPT is a run
+ * of typing in war3map.j (rec.script). From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
+ * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES,
-    CMD_REPLACE_CLIFFS, CMD_COUNT
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET,
+    CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
@@ -206,9 +207,9 @@ typedef struct {
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
     /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
-     * Scenario's files (ed_props.h) */
+     * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
-            struct edProps *props; edScriptCmd_t script; } rec;
+            struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
 } edCmd_t;
 
@@ -253,9 +254,9 @@ typedef struct {
 } edBrushState_t;
 
 typedef enum {
-    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_REGION, DLG_CAMERA, DLG_COLOR,
-    DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS, DLG_SCRIPT_ERRORS,
-    DLG_SCRIPT_GUI
+    DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_REGION, DLG_CAMERA,
+    DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
+    DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 

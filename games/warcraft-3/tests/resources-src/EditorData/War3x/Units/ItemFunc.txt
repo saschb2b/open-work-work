@@ -1,5 +1,6 @@
 // Test fixture for the map editor (docs/editor/units-and-items.md): the Unit palette's item icons.
 [iXpm]
+Buttonpos=3,1
 Art=ReplaceableTextures\CommandButtons\BTNTestiXpm-X.blp
 [iXch]
 Art=ReplaceableTextures\CommandButtons\BTNTestiXch-X.blp

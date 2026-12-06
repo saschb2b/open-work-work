@@ -59,6 +59,7 @@ static cstring_t const ed_ability_files[] = {
     "Units\\CommonAbilityStrings.txt",
     "Units\\ItemAbilityFunc.txt",
     "Units\\ItemAbilityStrings.txt",
+    NULL,
 };
 
 static cstring_t const ed_upgrade_files[] = {
@@ -74,6 +75,7 @@ static cstring_t const ed_upgrade_files[] = {
     "Units\\NeutralUpgradeStrings.txt",
     "Units\\CampaignUpgradeFunc.txt",
     "Units\\CampaignUpgradeStrings.txt",
+    NULL,
 };
 
 /* The race menus' tables' races, by entry; the last, Neutral, takes every race the others do not (creeps, other,
@@ -281,7 +283,7 @@ static void Ed_LoadAbilities(stbIniCache_t const *strings) {
     edAbilityRow_t *rows = NULL;
     stbIniCache_t profile = { 0 };
     uint32_t const n = Ed_LoadSlk("Units\\AbilityData.slk", ed_ability_schema, (void **)&rows, sizeof(*rows));
-    char *text = n ? Ed_ReadProfile(ed_ability_files, sizeof(ed_ability_files) / sizeof(*ed_ability_files)) : NULL;
+    char *text = n ? Ed_ReadProfile(ed_ability_files) : NULL;
     if (text && !Stb_IniCacheLoadBuffer(&profile, text)) fprintf(stderr, "editor: the ability profiles do not parse\n");
     if (n && !(eds.abilities = calloc(n, sizeof(*eds.abilities))))
         fprintf(stderr, "editor: out of memory for Units\\AbilityData.slk's %u abilities\n", n);
@@ -302,7 +304,7 @@ static void Ed_LoadUpgrades(stbIniCache_t const *strings) {
     edUpgradeRow_t *rows = NULL;
     stbIniCache_t profile = { 0 };
     uint32_t const n = Ed_LoadSlk("Units\\UpgradeData.slk", ed_upgrade_schema, (void **)&rows, sizeof(*rows));
-    char *text = n ? Ed_ReadProfile(ed_upgrade_files, sizeof(ed_upgrade_files) / sizeof(*ed_upgrade_files)) : NULL;
+    char *text = n ? Ed_ReadProfile(ed_upgrade_files) : NULL;
     if (text && !Stb_IniCacheLoadBuffer(&profile, text)) fprintf(stderr, "editor: the upgrade profiles do not parse\n");
     if (n && !(eds.upgrades = calloc(n, sizeof(*eds.upgrades))))
         fprintf(stderr, "editor: out of memory for Units\\UpgradeData.slk's %u upgrades\n", n);

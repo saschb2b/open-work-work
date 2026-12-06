@@ -727,3 +727,23 @@ WaterName_Pos=304,149
 WaterName_Size=92,18
 WaterPal_Pos=207,170
 RandHeight_Pos=207,214
+
+// The Object Editor (ed_object_ui.c) and its new object dialog, larger than retail's so every fixture field shows.
+[ObjectEditor]
+Dlg_Size=780,560
+Tabs_Pos=7,7
+Tabs_Size=766,520
+Reset_Pos=5,534
+Reset_Size=160,20
+Pane_Pos=7,27
+
+[NewObjectDialog]
+Dlg_Size=450,410
+NameLabel_Pos=5,5
+NameLabel_Size=62,16
+NameEdit_Pos=68,3
+NameEdit_Size=200,18
+PalLabel_Pos=5,28
+PalLabel_Size=140,16
+Pal_Pos=10,46
+Pal_Size=430,310

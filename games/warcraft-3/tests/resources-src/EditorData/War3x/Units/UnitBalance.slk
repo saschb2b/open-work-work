@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X8;Y13;D0
+B;X10;Y14;D0
 C;Y1;X1;K"unitID"
 C;Y1;X2;K"isbldg"
 C;Y1;X3;K"tilesets"
@@ -8,14 +8,20 @@ C;Y1;X5;K"manaN"
 C;Y1;X6;K"STR"
 C;Y1;X7;K"AGI"
 C;Y1;X8;K"INT"
+C;Y1;X9;K"defType"
+C;Y1;X10;K"preventPlace"
 C;Y2;X1;K"hXft"
 C;Y2;X2;K0
 C;Y2;X3;K"*"
-C;Y2;X4;K444
+C;Y2;X4;K435
 C;Y2;X5;K0
+C;Y2;X9;K"medium"
 C;Y3;X1;K"hXbl"
 C;Y3;X2;K1
 C;Y3;X3;K"*"
+C;Y3;X4;K1460
+C;Y3;X9;K"fort"
+C;Y3;X10;K"unbuildable,unwalkable"
 C;Y4;X1;K"HXhe"
 C;Y4;X2;K0
 C;Y4;X3;K"*"
@@ -24,6 +30,7 @@ C;Y4;X5;K333
 C;Y4;X6;K23
 C;Y4;X7;K14
 C;Y4;X8;K19
+C;Y4;X9;K"hero"
 C;Y5;X1;K"hXsp"
 C;Y5;X2;K0
 C;Y5;X3;K"*"
@@ -55,4 +62,9 @@ C;Y12;X3;K"*"
 C;Y13;X1;K"hXtf"
 C;Y13;X2;K0
 C;Y13;X3;K"*"
+C;Y14;X1;K"hfoo"
+C;Y14;X2;K0
+C;Y14;X3;K"*"
+C;Y14;X4;K420
+C;Y14;X9;K"large"
 E

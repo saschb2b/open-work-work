@@ -44,6 +44,13 @@ bool W3Map_Add(w3MapDoc_t *doc, w3MapFile_t const *in, char *err, size_t errsz);
 /* Write the map as a new archive at path: its prefix, every file encoded, and a fresh (listfile). */
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz);
 w3MapFile_t *W3Map_Find(w3MapDoc_t *doc, cstring_t name);
+/* A file the map does not hold yet, with its decoded struct (the document's to free from then on): the object file the
+ * Object Editor's first edit of a kind makes. Unlike W3Map_Add it is not encoded: it has no bytes, so W3Map_Changed
+ * holds it changed, and the struct the caller keeps editing is the file's. NULL, data still the caller's, when memory
+ * runs out. Pointers to the document's files may move. */
+w3MapFile_t *W3Map_AddData(w3MapDoc_t *doc, cstring_t name, void *data);
+/* A file taken out of the map, freed: an object file W3Map_AddData made, removed again by undo. */
+void W3Map_Remove(w3MapDoc_t *doc, w3MapFile_t *file);
 void W3Map_Free(w3MapDoc_t *doc);
 
 #endif

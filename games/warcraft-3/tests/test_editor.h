@@ -9,7 +9,7 @@
  * models, test_editor_props.c the Map Properties dialog, test_editor_scen.c the Scenario dialog and the map script,
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
- * control through com_cmdfile.
+ * control through com_cmdfile, test_editor_objects.c the Object Editor.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -105,6 +105,8 @@ extern struct nk_context te_nk;
 extern editorImport_t const te_import; /* the engine's import as CL_EditorRun fills it, StartGame recorded */
 
 teText_t const *TE_Find(cstring_t text);
+/* A fixture text of an edition: text with each # the edition's letter (R, X), written to out. */
+cstring_t TE_Tagged(cstring_t text, char tag, char *out, size_t size);
 bool TE_Drawn(cstring_t part);
 bool TE_Grey(cstring_t text);
 void TE_Move(float x, float y);
