@@ -281,6 +281,13 @@ Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lis
 | Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
 | Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
 | Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Works since the weapons fix in the table above (`map_weapon_edits_give_and_take_attacks`) |
+| Ships have the hit points, mana and armor the map gives them | map edits to `uhpm`, `umpm`, `udef` on heroes | Fixed: heroes kept the stock values (`edited_hit_points_mana_and_armor_reach_heroes_and_units`) |
+| Bought upgrades (speed, attack speed, life steal) take effect | held-item bonuses `AIms`, `AIsx`, `AIva` | Fixed (`boots_of_speed_take_the_strongest_copy_and_add_to_base_speed`, `gloves_of_haste_attack_speed_adds_up_and_leaves_with_the_item`, `mask_of_death_heals_by_damage_dealt_to_units_not_buildings`) |
+| Spyglasses widen sight, Sobi masks regenerate mana | held-item sight (`AIsi`) and mana regeneration bonuses | Fixed (`sight_bonus_item_extends_fog_sight_while_held`, `sobi_mask_adds_fractions_of_normal_mana_regeneration_while_held`) |
+| An Ankh brings a sunk ship back without the map counting a death | `AIrc`, death events | Fixed: the Ankh did nothing, then the map counted the death and made the revived ship invulnerable (`ankh_brings_the_hero_back_once_with_authored_life_and_mana`, `wc3_reincarnation.a_unit_that_comes_back_does_not_die_for_triggers`) |
+| Trigger damage (splash, fire) respects attack and damage types | `UnitDamageTarget` with `attacktype`/`damagetype` | Fixed (`unit_damage_target_applies_attack_and_damage_types`) |
+| The maps' ramps meet their cliffs | ramp classification of 1.29.2 | Fixed: ramp tiles named models retail never loads (`battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff`) |
+| Shop icons of the maps' own items | item `iico` paths | Open: some custom items show a white icon; not traced yet |
 
 Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
 
