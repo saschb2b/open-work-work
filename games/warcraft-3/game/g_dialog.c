@@ -208,7 +208,7 @@ void G_JassDialogClick(edict_t *ent, uint32_t dialog_id, uint32_t button_id) {
         event->responseTo = registration;
         event->dialog_id = dialog_id;
         event->button_id = button_id;
-        event->dialog_player = player + 1;
+        event->player = player + 1;
         ++published;
     }
     DialogDebug("click dispatched dialog=%u button=%u player=%u events=%u", dialog_id, button_id, player, published);
