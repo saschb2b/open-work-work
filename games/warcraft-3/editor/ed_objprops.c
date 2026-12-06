@@ -11,6 +11,7 @@
  * Abilities and Description pages, choosing an inventory item and editing a custom item table; not compared.
  */
 #include "ed_objprops.h"
+#include "ed_dialogkeys.h"
 #include "ed_doodad.h"
 #include "ed_props.h"
 #include "ed_unit.h"
@@ -229,7 +230,7 @@ static void Ed_ObjField(edObjField_t f, float x, float y, bool can) {
     nk_plugin_filter const filter = ed_obj_fields[f].real ? nk_filter_float : nk_filter_decimal;
     ed_op.enter |= (nk_edit_string_zero_terminated(ed.nk, flags, ed_op.text[f], ED_OBJ_NUMBER, filter) &
                     NK_EDIT_COMMITED) != 0;
-    if (!can) Ed_Grey(false);
+    if (!can) Ed_FieldMark(FIELD_READONLY), Ed_Grey(false);
 }
 
 /* An "of %d" beside a field: its string with the table's value in place of its %d (the data's text is no format). */

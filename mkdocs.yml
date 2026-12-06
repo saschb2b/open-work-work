@@ -34,6 +34,7 @@ nav:
     - Plan and design: editor.md
     - 'M0: map-file codecs': editor/codecs.md
     - 'M1: the editor shell': editor/shell.md
+    - Return and Tab in the dialogs: editor/dialog-keys.md
     - Escape and the overwrite question: editor/escape.md
     - New Map: editor/new-map.md
     - 'M2: terrain': editor/terrain.md
