@@ -63,7 +63,8 @@ typedef struct {
 
 /* A new or placed unit where it goes: its kind and row, the map's terrain, its pathing texture (NULL: none, it is not
  * put on the grid), the war3mapUnits.doo subversion (9 or 11), its owner and whether that is Neutral Hostile, and the
- * facing of buildings. */
+ * facing of buildings; for a new one the facing its placer gives it over its kind's (a script's ed_place; NULL: the
+ * kind's). */
 typedef struct {
     w3UnitKind_t kind;
     uint32_t id;
@@ -73,6 +74,7 @@ typedef struct {
     bool hostile;
     float facing;
     uint8_t move; /* WC3_PATH_*: a cell holding all of them refuses its movement type (the placement ghost) */
+    float const *turn; /* radians, 0 to 2 pi (W3_Radians) */
 } w3UnitSite_t;
 
 /* The rules a placement can break, as maptool -units counts them; W3_UnitCheck answers a mask of them. */
