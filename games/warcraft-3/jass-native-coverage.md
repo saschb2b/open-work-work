@@ -593,7 +593,22 @@ and a load lays them over the `war3map.wpm` it reads again (save version 168,
 
 TODO: the client keeps its own copy of the map's pathing for the build cursor (`games/warcraft-3/common/world_w3.c`),
 which script edits do not reach, so the placement preview can show a script wall as free; the server still refuses
-the building. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
+the building. No tower defense map checked calls `SetTerrainPathable` (Castle Fight does), so this is cosmetic there.
+The fix changes the wire format and waits for the owner's approval; its design:
+
+- **What travels.** The edited cells, not the rule: `level.terrain_paths` already holds the result per 32-unit cell.
+  Either a second mask in the game datagram beside the terrain mask (`terrainMask_t` in `common/`, one bit per
+  pathing flag the cursor reads: build, walk, fly) or a typed `svc_*` message with a cell rectangle and its flag
+  bytes. The datagram mask reuses the existing chunking, size budget and client mirror and is the first choice.
+- **Self-healing.** The datagram is unreliable, so dirty rows go first and a per-client background sweep resends one
+  band every `INTERVAL` frames within a `BYTES` budget, wrapping at the last row, with the cursor reset on a full
+  mark (the rules in AGENTS.md, Game Datagram and Client Mirror Discipline). The client mirror accepts several chunks
+  a frame and bumps its generation only when a cell changed; the build cursor ANDs the mirror over `world_w3.c`'s
+  pathing when it tests a footprint.
+- **Versions.** `BZ_PROTOCOL_VERSION` (`common/net.h`) goes up; saves do not change (the server's edits are saved
+  since version 168).
+- **Tests.** A dropped datagram still converges after the sweep; two chunks parsed before a render both land; the
+  cursor refuses a cell a script closed and accepts one it opened, with server and client agreeing at cell edges. Tests: `wc3_custom_maps.terrain_pathable_edits_the_cell_and_answers_true_where_blocked`,
 `wc3_save.terrain_pathing_edits_round_trip`.
 
 ## Global Pause

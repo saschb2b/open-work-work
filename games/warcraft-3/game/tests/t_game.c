@@ -396,6 +396,44 @@ TEST(wc3_game, units_cheat_lists_living_units_by_rawcode) {
     gi.CvarString = old_cvar; gi.Write = old_write; gi.unicast = old_unicast;
 }
 
+/* Scripted tower defense runs read bounty, costs and refunds from `players`; a player without a map slot is not
+ * listed, and without sv_cheats nothing is. */
+TEST(wc3_game, players_cheat_lists_each_map_players_resources) {
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    cstring_t players[] = { "players" };
+    mapPlayer_t const mine = { 0 }, *slots[2] = { game.clients[0].mapplayer, game.clients[1].mapplayer };
+    char line[96];
+
+    reset_entities(); setup_test_world();
+    game.clients[0].connected = true;
+    game.clients[0].mapplayer = &mine;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 1234;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 56;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED] = 7;
+    game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP] = 30;
+    game.clients[1].mapplayer = NULL;
+    gi.Write = units_cheat_capture_write;
+    gi.unicast = units_cheat_capture_unicast;
+
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, players);
+    T_ASSERT(!strstr(units_cheat_text, "PLAYER "));
+
+    gi.CvarString = give_resources_cheat_cvar;
+    units_cheat_text[0] = '\0';
+    G_ClientCommand(&g_edicts[0], 1, players);
+    T_ASSERT(strstr(units_cheat_text, "PLAYER 0 gold=1234 lumber=56 food=7/30\n") != NULL);
+    snprintf(line, sizeof(line), "PLAYER %u ", (unsigned)game.clients[1].ps.number);
+    T_ASSERT(!strstr(units_cheat_text, line));
+
+    game.clients[0].mapplayer = slots[0], game.clients[1].mapplayer = slots[1];
+    game.clients[0].connected = false;
+    gi.CvarString = old_cvar; gi.Write = old_write; gi.unicast = old_unicast;
+    reset_entities(); setup_test_world();
+}
+
 TEST(wc3_game, give_resource_cheats_target_issuing_player_without_selection) {
     cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
     gameClient_t *client = &game.clients[0];

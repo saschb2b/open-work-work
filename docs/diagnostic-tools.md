@@ -127,6 +127,7 @@ echo 'units hfoo' > build/play/cmd      # UNIT <entity> <rawcode> player=<n> x= 
 | Command | Does |
 |---|---|
 | `units [rawcode]` | Lists living units (cheat): the entity numbers the other commands take |
+| `players` | Prints every map player's gold, lumber and food as `PLAYER <n> gold= lumber= food=<used>/<cap>` (cheat): bounty, costs and refunds in a scripted run |
 | `select <entity>` | Selects one of your units |
 | `smartpoint <x> <y>`, `smart <entity>` | Right-click on the ground or on a unit |
 | `button <rawcode>` | Presses a command button of the selection: train, buy, cast |
