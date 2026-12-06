@@ -10,6 +10,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   Create New Map dialog, laid out and worded from your Warcraft III files: width and height, tileset and tile, cliff
   level, water and a random height field. OK opens an untitled map that Save puts into your own Maps folder. A new
   map has no script yet: paste one into Module > Trigger Editor (F4) before Warcraft III can start it.
+- **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
+  defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
 - **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
   and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
   so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
