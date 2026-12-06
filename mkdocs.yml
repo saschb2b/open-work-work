@@ -7,6 +7,9 @@ repo_name: saschb2b/open-work-work
 edit_uri: edit/dev/docs/
 docs_dir: docs
 
+hooks:
+  - tools/mkdocs_editor_nav.py
+
 validation:
   links:
     anchors: warn
@@ -31,40 +34,9 @@ nav:
   - Launcher and First-Run Setup: first-run-setup.md
   - The Map Browser: map-browser.md
   - The World Editor:
+    # Filled from docs/editor.md's "Pages" table by tools/mkdocs_editor_nav.py (hooks: below): a new editor
+    # page adds its row there, not a line here.
     - Plan and design: editor.md
-    - 'M0: map-file codecs': editor/codecs.md
-    - 'M1: the editor shell': editor/shell.md
-    - UI scale: editor/ui-scale.md
-    - Panning by dragging: editor/viewport-pan.md
-    - Escape and the overwrite question: editor/escape.md
-    - A backup on every save: editor/backup.md
-    - New Map: editor/new-map.md
-    - Panning with the arrow keys: editor/viewport-keys.md
-    - 'M2: terrain': editor/terrain.md
-    - Modify Tileset: editor/tileset.md
-    - Pathing: editor/pathing.md
-    - Draw distance: editor/draw-distance.md
-    - Shadows: editor/shadows.md
-    - Minimap: editor/minimap.md
-    - View Selection: editor/view-selection.md
-    - 'M3: placement': editor/placement.md
-    - Units and items: editor/units-and-items.md
-    - Exact positions: editor/exact-placement.md
-    - Choosing by id and placing with a facing: editor/choose-by-id.md
-    - Models in the viewport: editor/models.md
-    - Regions and cameras: editor/regions-and-cameras.md
-    - Object properties: editor/object-properties.md
-    - 'M4: Map Properties': editor/map-properties.md
-    - Map size: editor/map-size.md
-    - Scenario: editor/scenario.md
-    - Object Editor: editor/object-editor.md
-    - 'Object Editor: raw data and Find': editor/object-find.md
-    - Upgrades: editor/upgrades.md
-    - Abilities and Buffs/Effects: editor/abilities.md
-    - Melee maps: editor/melee.md
-    - 'M5: the map script': editor/script.md
-    - 'M6: the generated script': editor/map-script.md
-    - Scripted control: editor/scripted-control.md
   - Games:
     - Warcraft III:
       - Overview: games/warcraft-3/readme.md
