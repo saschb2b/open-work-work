@@ -143,19 +143,11 @@ void UI_LoadHudLeaderboards(void) {
                 (void *)hud.leaderboard.LeaderboardTitle, (void *)hud.leaderboard.LeaderboardListContainer);
 #endif
 
-    /* Use the same full-screen widescreen anchor and edge offsets as the
-     * TimerDialog so both HUD types start at the same top-right position. */
-    memset(&hud.leaderboard_anchor, 0, sizeof(hud.leaderboard_anchor));
-    hud.leaderboard_anchor.Type = FT_SIMPLEFRAME;
-    hud.leaderboard_anchor.ui_flags |= UIFLAG_EXTEND_WIDESCREEN_X;
-    UI_SetSize(&hud.leaderboard_anchor, UI_BASE_WIDTH, UI_BASE_HEIGHT);
-    UI_SetPoint(&hud.leaderboard_anchor,
-                FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-
+    /* The TimerDialog's corner anchor and edge offsets: both start at the same top-right position. */
     if (hud.leaderboard.Leaderboard) {
         ResetFramePoints(hud.leaderboard.Leaderboard);
         UI_SetPoint(hud.leaderboard.Leaderboard,
-                    FRAMEPOINT_TOPRIGHT, &hud.leaderboard_anchor, FRAMEPOINT_TOPRIGHT,
+                    FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT,
                     -HUD_HERO_SHORTCUT_EDGE_X, -HUD_HERO_SHORTCUT_TOP_Y);
     }
 
@@ -195,7 +187,7 @@ void UI_WriteLeaderboard(edict_t *ent) {
      * a visible timer dialog, place the board below that dialog instead of
      * letting the two server-authored layers overlap. */
     top_y = HUD_HERO_SHORTCUT_TOP_Y + UI_TimerDialogLeaderboardOffset(player);
-    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.leaderboard_anchor, FRAMEPOINT_TOPRIGHT,
+    UI_SetPoint(root, FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT,
                 -HUD_HERO_SHORTCUT_EDGE_X, -top_y);
 #ifdef WC3_DEBUG_HUMAN06
     if (WC3_HUMAN06_DEBUG_ENABLED())
@@ -256,9 +248,9 @@ void UI_WriteLeaderboard(edict_t *ent) {
 
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(WC3_LAYER_LEADERBOARD);
-    UI_WriteFrame(&hud.leaderboard_anchor);
+    UI_WriteFrame(&hud.corner);
     size_params = (uiSizeToTextParams_t){
-        .frame = root, .parent = &hud.leaderboard_anchor,
+        .frame = root, .parent = &hud.corner,
         .measure_text = leaderboard_measure_text, .font = measure_font,
         .padding_x = LEADERBOARD_EDGE_INSET,
         .min_width = BZ_WC3_LEADERBOARD_MIN_CONTENT_WIDTH + 2.0f * LEADERBOARD_EDGE_INSET,

@@ -18,9 +18,21 @@ static inline bool UI_ParseLoadingRow(cstring_t row, uint32_t *sequence, string_
 
 /* Keep generated FDF frames and later proxy frames in one monotonically increasing wire namespace. */
 static uint32_t UI_NextProxyFrameNumber(uint32_t next, uint32_t written) { return MAX(next, written + 1); }
+
+/* The info panel's second damage block. Beyond weapsOn's attack-2 bit, dice and showUI2, retail hides an attack 2
+ * that is attack 1 reaching one more target class: same attack type, and only trees (the workers', Ghoul's and
+ * Shredder's chop) or only structures with attack 1's damage (Mortar Team, Meat Wagon, Demolisher, Cannon Tower).
+ * Their rows set showUI2 1, and this showed the Peasant's chop as "Damage: 1 - 1"; a 1.29.2 capture shows one damage
+ * block. Warsmash's CUnitData applies the same rule. */
 static bool UI_HasSecondAttack(UnitWeapons_t const *weapons) {
+    UnitWeapon_t const *one, *two;
     if (!weapons || !(weapons->attacksEnabled & 0x2)) return false;
-    return weapons->attack2.damageDice > 0 && weapons->attack2.showUI;
+    one = &weapons->attack1, two = &weapons->attack2;
+    if (two->damageDice <= 0 || !two->showUI) return false;
+    if (strcasecmp(one->attackType ? one->attackType : "", two->attackType ? two->attackType : "")) return true;
+    return two->targetsAllowed != WC3_TARGET_FLAG_TREE && (two->targetsAllowed != WC3_TARGET_FLAG_STRUCTURE
+        || one->damageBase != two->damageBase || one->damageDice != two->damageDice
+        || one->damageSides != two->damageSides);
 }
 
 /* Warcraft exposes two parallel status-icon skin families. Units whose type

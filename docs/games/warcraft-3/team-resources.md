@@ -32,13 +32,12 @@ UI controller. This is essential for bots and campaign triggers.
 
 ## Unimplemented And Unverified
 
-- A provisional Team Resources `svc_layout` renderer now exists on `LAYER_GAME_3`
-  (`WC3_LAYER_MULTIBOARD`); `LAYER_GAME_2` is the command-error overlay.
-  It shows eligible allies' names, gold, lumber and used/cap food values.
+- Team Resources draws on `LAYER_GAME_3` (`WC3_LAYER_MULTIBOARD`) with the stock `MultiBoard.fdf` chrome and
+  minimize button, like a map's multiboard ([multiboard HUD](multiboard-and-texttag.md#hud)); `LAYER_GAME_2` is the
+  command-error overlay. It shows eligible allies' names, gold, lumber and used/cap food values.
   Custom multiboards take precedence, and multiboard suppression hides the panel.
-- The retail board's exact stock FDF geometry, minimize buttons, custom-board fallback priority,
-  and food display formatting remain unverified against retail assets.
-  Current geometry is provisional, not pixel-perfect.
+- The retail board's column widths, custom-board fallback priority, ROC title and food display formatting remain
+  unverified against retail captures.
 - The F11 Allies dialog has a single stock Units checkbox. It displays either
   basic or advanced shared-control permission as checked; turning it off stages
   revocation of both permissions, and accepting the dialog applies both bits.
@@ -90,4 +89,4 @@ and lumber income and resource-item-pickup floating text, even if that owner
 is disconnected. Shared vision/basic control alone does not qualify. Bounty
 floating text remains visible only to the receiving player; JASS-authored
 TextTags use their own visibility rules. See [Resource Gain Text](resource-gain-text.md).
-The square control beside the Team Resources title toggles only that client's resource rows. The title and control remain visible while collapsed, and the local collapse state is saved with the game.
+The board's minimize button (`multiboard_minimize`) folds only that client's resource rows and shows the down arrow while folded. The title and button remain visible while collapsed, and the local collapse state is saved with the game.

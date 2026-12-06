@@ -1,6 +1,6 @@
 /*
  * test_editor_script.c - the map editor's script window, its check and ScriptErrorDialog (games/warcraft-3/editor/
- * ed_script.c, docs/editor.md#script), with test_editor.h's hand, and jass_check itself (games/warcraft-3/jass/
+ * ed_script.c, docs/editor/script.md), with test_editor.h's hand, and jass_check itself (games/warcraft-3/jass/
  * jcheck.c). The editor checks against Scripts\common.j and Blizzard.j of the editor-data archives
  * (resources-src/EditorData/War3/Scripts): cut to what the fixture maps call, with War3x.mpq's common.j adding
  * FrozenThroneFixtureNative, so a script calling it passes in The Frozen Throne only. The strings (War3Local and

@@ -1,0 +1,98 @@
+// Synthetic fixture shaped like the ROC/TFT MultiBoard.fdf: the same frames, anchors and skin keys, with
+// non-stock sizes (button 0.026, overlap 0.0061, list insets 0.0015/0.0052/0.0012, title font 0.012) so
+// tests read the layout from this file instead of passing on retail constants.
+
+IncludeFile "UI\FrameDef\UI\EscMenuTemplates.fdf",
+
+Frame "FRAME" "Multiboard" {
+    Height  0.026,
+    Width   0.026,
+
+    Frame "GLUETEXTBUTTON" "MultiboardMinimizeButton" {
+        SetAllPoints,
+
+        ControlBackdrop "ButtonBackdropTemplate",
+        Frame "BACKDROP" "ButtonBackdropTemplate" {
+            DecorateFileNames,
+            BackdropBackground          "MultiboardMinimizeButtonEnabled",
+            BackdropCornerFlags         "UL|UR|BL|BR|T|L|B|R",
+            BackdropCornerSize          0.0125,
+            BackdropBackgroundInsets    0.005f 0.005f 0.005f 0.005f,
+            BackdropEdgeFile            "MultiboardBorder",
+        }
+
+        ControlPushedBackdrop "ButtonPushedBackdropTemplate",
+        Frame "BACKDROP" "ButtonPushedBackdropTemplate" {
+            DecorateFileNames,
+            BackdropBackground          "MultiboardMinimizeButtonPushed",
+            BackdropCornerFlags         "UL|UR|BL|BR|T|L|B|R",
+            BackdropCornerSize          0.0125,
+            BackdropBackgroundInsets    0.005f 0.005f 0.005f 0.005f,
+            BackdropEdgeFile            "MultiboardBorder",
+        }
+
+        ControlDisabledBackdrop "ButtonDisabledBackdropTemplate",
+        Frame "BACKDROP" "ButtonDisabledBackdropTemplate" {
+            DecorateFileNames,
+            BackdropBackground          "EscMenuButtonBackground",
+            BackdropCornerFlags         "UL|UR|BL|BR|T|L|B|R",
+            BackdropCornerSize          0.0125,
+            BackdropBackgroundInsets    0.005f 0.005f 0.005f 0.005f,
+            BackdropEdgeFile            "MultiboardBorder",
+        }
+
+        ControlDisabledPushedBackdrop "ButtonDisabledPushedBackdropTemplate",
+        Frame "BACKDROP" "ButtonDisabledPushedBackdropTemplate" {
+            DecorateFileNames,
+            BackdropBackground          "MultiboardMinimizeButtonDisabled",
+            BackdropCornerFlags         "UL|UR|BL|BR|T|L|B|R",
+            BackdropCornerSize          0.0125,
+            BackdropBackgroundInsets    0.005f 0.005f 0.005f 0.005f,
+            BackdropEdgeFile            "MultiboardBorder",
+        }
+    }
+
+    Frame "BACKDROP" "MultiboardTitleBackdrop" {
+        Width  0.2f,
+        SetPoint TOPRIGHT,      "MultiboardMinimizeButton", TOPLEFT,    0.0061, 0.0,
+        SetPoint BOTTOMRIGHT,   "MultiboardMinimizeButton", BOTTOMLEFT, 0.0061, 0.0,
+        UseActiveContext,
+        SetAllPoints,
+        DecorateFileNames,
+        BackdropTileBackground,
+        BackdropBackground          "MultiboardBackground",
+        BackdropCornerFlags         "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize          0.0125,
+        BackdropBackgroundInsets    0.005f 0.005f 0.005f 0.005f,
+        BackdropEdgeFile            "MultiboardBorder",
+        BackdropBlendAll,
+    }
+
+    Frame "TEXT" "MultiboardTitle" INHERITS "EscMenuLabelTextTemplate" {
+        UseActiveContext,
+        SetPoint TOPLEFT,       "MultiboardTitleBackdrop", TOPLEFT,      0.0, 0.0,
+        SetPoint BOTTOMRIGHT,   "MultiboardTitleBackdrop", BOTTOMRIGHT,  0.0, 0.0,
+        FrameFont "MasterFont", 0.012, "",
+        FontJustificationH JUSTIFYCENTER,
+    }
+
+    Frame "BACKDROP" "MultiboardBackdrop" {
+        UseActiveContext,
+        SetPoint TOPRIGHT,  "MultiboardMinimizeButton", BOTTOMRIGHT, 0.0, 0.0061,
+        SetPoint TOPLEFT,   "MultiboardTitleBackdrop",  BOTTOMLEFT,  0.0, 0.0061,
+        DecorateFileNames,
+        BackdropTileBackground,
+        BackdropBackground          "MultiboardBackground",
+        BackdropCornerFlags         "UL|UR|BL|BR|T|L|B|R",
+        BackdropCornerSize          0.0125,
+        BackdropBackgroundInsets    0.005f 0.005f 0.005f 0.005f,
+        BackdropEdgeFile            "MultiboardBorder",
+        BackdropBlendAll,
+    }
+
+    Frame "FRAME" "MultiboardListContainer" {
+        UseActiveContext,
+        SetPoint TOPLEFT,       "MultiboardBackdrop",  TOPLEFT,          0.0015f, -0.0052,
+        SetPoint BOTTOMRIGHT,   "MultiboardBackdrop",  BOTTOMRIGHT,     -0.0015f,  0.0012,
+    }
+}

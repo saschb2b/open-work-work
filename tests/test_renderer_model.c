@@ -4705,7 +4705,7 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     tr.world = saved_world;
 }
 
-/* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor.md#shadows): one cell per pathing
+/* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor/shadows.md): one cell per pathing
  * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture
  * the first made again; cells of another count, or with no map drawn, are refused and the shadows stay as drawn. */
 TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {

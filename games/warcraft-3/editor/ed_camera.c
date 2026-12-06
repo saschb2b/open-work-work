@@ -1,5 +1,5 @@
 /*
- * ed_camera.c - World Editor's Camera palette (docs/editor.md#regions-and-cameras): Create Camera makes one of the
+ * ed_camera.c - World Editor's Camera palette (docs/editor/regions-and-cameras.md): Create Camera makes one of the
  * view (W3_NewCamera: near clipping 100, no roll, "Camera NNN"), View Selected Camera turns the view to it, Set Camera
  * to Current View gives it the view; with the palette shown a press on a camera's target selects it and drags it.
  * CameraPropsDialog edits its name and the nine values in war3map.w3c's order. Each change is one edit (ed_doc.c). The

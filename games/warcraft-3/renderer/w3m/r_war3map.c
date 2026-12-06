@@ -691,7 +691,7 @@ static void R_FileReadShadowMap(handle_t hMpq, war3map_t *pWorld) {
     ri.MemFree(shadows);
 }
 
-/* The map editor baked new shadow cells (docs/editor.md#shadows): the texture takes them. Cells that are not one per
+/* The map editor baked new shadow cells (docs/editor/shadows.md): the texture takes them. Cells that are not one per
  * pathing cell of the drawn map are refused, logged, and the shadows stay as drawn. */
 static bool R_W3UpdateShadows(uint8_t const *cells, uint32_t size) {
     war3map_t const *map = tr.world;

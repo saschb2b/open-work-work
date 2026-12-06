@@ -57,15 +57,23 @@ The current overlay is deliberately scoped to sheet/INI object data. Warsmash ap
 
 See also [WC3 map format](games/warcraft-3/file-formats/map.md) for the W3I fields, [runtime](architecture/runtime.md) for `fs_expansion`, and [DotA Custom-Map Playability](games/warcraft-3/dota-map-playability.md).
 
-## The Base-vs-Computed Column Trap
+## Base and Preview Columns
 
-Several UnitBalance.slk columns exist in both a **base** form and a **computed** (real) form. The base column is the editor-entered value; the computed column includes bonuses (hero attributes, etc.). Always read the computed column at runtime — base values are 0 or wrong for heroes.
+Several UnitBalance.slk columns come twice: the **base** value World Editor edits, and its **preview**
+(`real*`), which the editor computes with the stock Misc constants. A map's object data edits the base column only;
+`Units\UnitMetaData.slk` names it (`uhpm` → `HP`, `umpm` → `manaN`, `udef` → `def`).
 
-| Stat | Wrong (base) | Correct (computed) | Source |
+| Stat | Base (map edits it) | Preview | Who reads what |
 |---|---|---|---|
-| Max HP | `uhp` | `uhpm` → realHP | UnitBalance.slk |
-| Max mana | `manaN` / old `umpc` | `umpm` → realM | UnitBalance.slk |
-| Armor | `udef` (0 for heroes) | `udfc` → realdef (incl. AGI bonus) | UnitBalance.slk |
+| Max HP | `uhpm` → `HP` (`baseHealth`) | `realHP` (`maxHealth`) | Heroes: `HP` + STR × `StrHitPointBonus`; units: `realHP` |
+| Max mana | `umpm` → `manaN` (`baseMana`) | `realM` (`maxMana`) | Heroes: `manaN` + INT × `IntManaBonus`; units: `realM` |
+| Armor | `udef` → `def` (`baseArmor`) | `realdef` (`armor`; JASS `udfc`) | Heroes: `def` + AGI × `AgiDefenseBonus` + `AgiDefenseBase`; units: `realdef` |
+
+For all 747 stock non-hero rows of 1.29.2 the preview equals the base value, so `AddMapUnitBalanceOverride`
+(`g_metadata.c`) copies an edited base value into the preview of a unit that is not a hero; heroes recompute theirs
+in `G_RecomputeHeroStats` (`m_unit.c`) from the base columns and the map's own Misc constants. Before, the map's edit
+went into the preview: BattleShips' Paladin-based ships had the Paladin's 100 life instead of their 200, and a custom
+unit kept its stock armor (`wc3_custom_maps.edited_hit_points_mana_and_armor_reach_heroes_and_units`).
 
 The old codes `umpc`, `uagc`, `uinc`, `ustc` are **not registered** in the metadata table — `UnitStringField` returns NULL and accessors silently read as 0. Any unregistered field code logs a one-time warning.
 
@@ -131,8 +139,8 @@ as gameplay instead of returning to `sheetRow_t`. Add fields to the owning row a
 ### Health / Mana
 | Macro | Code | Notes |
 |---|---|---|
-| `UNIT_HP` | `uhpm` | realHP — computed max HP including STR bonus for heroes |
-| `UNIT_MANA_MAXIMUM` | `umpm` | realM — computed max mana including INT bonus |
+| `UNIT_HP` | `uhpm` | HP — base max life; a hero adds STR × `StrHitPointBonus` (see [base and preview columns](#base-and-preview-columns)) |
+| `UNIT_MANA_MAXIMUM` | `umpm` | manaN — base max mana; a hero adds INT × `IntManaBonus` |
 | `UNIT_MANA_INITIAL` | `umpi` | mana0 — starting amount |
 | `UNIT_HIT_POINTS_REGENERATION_RATE` | `uhpr` | base regen rate |
 | `UNIT_HIT_POINTS_REGENERATION_TYPE_NAME` | `uhrt` | **string** enum: `"always"/"night"/"blight"/"none"` — use `_NAME` variant, not integer |

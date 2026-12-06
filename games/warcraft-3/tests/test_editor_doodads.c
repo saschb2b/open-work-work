@@ -1,6 +1,6 @@
 /*
  * test_editor_doodads.c - the Doodad palette and placing doodads and destructables
- * (games/warcraft-3/editor/ed_doodad.c, games/warcraft-3/common/w3_placing.c, docs/editor.md#m3-placement-begun), with
+ * (games/warcraft-3/editor/ed_doodad.c, games/warcraft-3/common/w3_placing.c, docs/editor/placement.md), with
  * test_editor.h's hand, on the pathing maps Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing,
  * pathing-tft; tileset L, ground z 0, (2, 6) a layer up, x and y 5-8 under water 60 deep by Reign of Chaos's LSha and
  * 28 by The Frozen Throne's, creation numbers 0-4). The fixture tables (resources-src/EditorData) differ per edition
