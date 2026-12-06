@@ -179,6 +179,8 @@ static cstring_t const ed_mp_keys[P_COUNT] = {
     [P_FULL] = "WESTRING_FULL",
     [P_ADJUST_ADD] = "WESTRING_CAMERABOUNDSADJUST_ADD",
     [P_ADJUST_SUB] = "WESTRING_CAMERABOUNDSADJUST_SUB",
+    [P_ERR_NOTMULTIPLE] = "WESTRING_ERROR_MAPSIZENOTMULTIPLE",
+    [P_WARN_MAPSIZE] = "WESTRING_WARNING_INVALIDMAPSIZE",
     [P_LS_GRAPHIC] = "WESTRING_LOADSCREEN_GRAPHIC",
     [P_LS_DEFAULT] = "WESTRING_LOADSCREEN_USEDEFAULT",
     [P_LS_CAMPAIGN] = "WESTRING_LOADSCREEN_USECAMPAIGN",
@@ -270,6 +272,7 @@ static void Ed_LoadPropsData(stbIniCache_t const *strings) {
     Ed_LoadSizes(&ini, strings);
     Ed_LoadSoundDefaults(&ini);
     edp.border = Ed_Color(&ini, "MapSizeDlg_BorderOverlay"), edp.camera = Ed_Color(&ini, "MapSizeDlg_CameraBounds");
+    edp.fresh = Ed_Color(&ini, "MapSizeDlg_NewTerrain");
     Stb_IniCacheFree(&ini);
     free(text);
 }

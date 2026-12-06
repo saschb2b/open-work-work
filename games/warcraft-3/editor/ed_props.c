@@ -12,6 +12,7 @@
  * war3map.w3i format 25 and later, which holds them.
  */
 #include "ed_scen.h"
+#include "ed_resize.h"
 #include "ed_mapscript.h"
 #include "common/mapinfo.h"
 
@@ -94,7 +95,8 @@ static struct {
     bool fixed[W3P_COUNT];    /* read-only: a reference war3map.wts lacks, or a text past ED_PROPS_TEXT */
     char fog[ED_FOG_NUMBERS][ED_PROPS_NUMBER], fog_shown[ED_FOG_NUMBERS][ED_PROPS_NUMBER];
     bool crlf;                /* the map's war3map.wts ends its lines with CR LF */
-    bool camera;              /* Modify Camera Bounds */
+    bool camera, bounds;      /* Modify Camera Bounds, Modify Map Bounds: what the Size page's arrows move */
+    int32_t add[4];           /* tiles the arrows added at the map's left, right, bottom and top (ed_resize.c) */
     PATHSTR imports[ED_MAX_CHOICES]; /* the map's imported models, an imported loading screen's choices */
     uint32_t num_imports;
 } ed_mp;
@@ -311,11 +313,17 @@ static bool Ed_PropsWrite(void) {
     return ok;
 }
 
-/* OK: the fields go into the copies, war3map.w3i says its properties were opened, and the copies make the edit. */
+/* OK: the fields go into the copies, war3map.w3i says its properties were opened, and the copies make the edit. Other
+ * map bounds resize the map (ed_resize.c), and so do other camera margins where the map can be resized: the terrain's
+ * map edge follows them. A map that cannot (a file kept as read, logged at Open) keeps its map edge. */
 static void Ed_PropsOK(void) {
+    cstring_t why;
+    int32_t const *add = ed_mp.add;
+    bool const moved = memcmp(ed_mp.work.w3i->margins, ed.doc.w3i->margins, sizeof(ed.doc.w3i->margins));
+    bool const sized = add[0] || add[1] || add[2] || add[3] || (moved && Ed_CanResize(&why));
     if (!Ed_PropsWrite()) return;
     ed_mp.work.w3i->flags |= map_properties_menu_opened_at_least_once_since_map_creation;
-    if (Ed_WorkOK(&ed_mp.work, S_MAPPROPS)) Ed_PropsClose();
+    if (sized ? Ed_ResizeOK(&ed_mp.work, add) : Ed_WorkOK(&ed_mp.work, S_MAPPROPS)) Ed_PropsClose();
 }
 
 /* ------------------------------------------------------------------------------------------------ the dialog */
@@ -502,20 +510,32 @@ static void Ed_PageOptions(w3iFile_t *w) {
     if (set >= 0 && (w->dataset < ED_DATA_SETS || set)) w->dataset = (uint32_t)set;
 }
 
-/* A camera margin may move by d tiles while Modify Camera Bounds is on, as long as it stays a margin and the camera
- * bounds that follow it stay in order. */
-static bool Ed_CanMove(w3iFile_t const *w, uint32_t side, int32_t d) {
+/* A side's arrow moves it by d tiles (below 0: outwards): the camera margin while Modify Camera Bounds is on, as long
+ * as it stays a margin, or the map's own edge while Modify Map Bounds is on; either way as long as the camera bounds
+ * that follow stay in order. True when it can, and with move it does. */
+static bool Ed_MoveSide(w3iFile_t *w, uint32_t side, int32_t d, bool move) {
     w3iFile_t t = *w;
-    if (!ed_mp.camera || w->margins[side] + d < 0) return false;
-    t.margins[side] += d;
-    W3_CameraBounds(&t, ed.doc.w3e);
-    return t.camera[0] < t.camera[2] && t.camera[1] < t.camera[3];
+    int32_t add[4];
+    memcpy(add, ed_mp.add, sizeof(add));
+    if (ed_mp.bounds) add[side] -= d;
+    else if (ed_mp.camera && w->margins[side] + d >= 0) t.margins[side] += d;
+    else return false;
+    w3eFile_t const e = Ed_Resized(add);
+    if ((int32_t)e.width < 2 || (int32_t)e.height < 2) return false;
+    W3_CameraBounds(&t, &e);
+    if (t.camera[0] >= t.camera[2] || t.camera[1] >= t.camera[3]) return false;
+    if (!move) return true;
+    memcpy(ed_mp.add, add, sizeof(add)), memcpy(w->margins, t.margins, sizeof(t.margins));
+    W3_CameraBounds(w, &e);
+    return true;
 }
 
-/* The Size page's image at img (screen): the terrain scaled into it, the border overlay ([WorldEditColors]) over the
- * margins and the camera bounds' outline. TODO: World Editor draws the minimap under them; the editor has none yet. */
+/* The Size page's image at img (screen): the terrain as the arrows leave it scaled into it, the border overlay
+ * ([WorldEditColors]) over the margins, the terrain the arrows added in MapSizeDlg_NewTerrain and the camera bounds'
+ * outline. TODO: World Editor draws the minimap under them; the editor has none yet. */
 static void Ed_SizeImage(w3iFile_t const *w, struct nk_rect img) {
-    w3eFile_t const *e = ed.doc.w3e;
+    w3eFile_t const resized = Ed_Resized(ed_mp.add), *e = &resized;
+    int32_t const *add = ed_mp.add;
     struct nk_command_buffer *c = nk_window_get_canvas(ed.nk);
     float const fw = (float)(e->width - 1), fh = (float)(e->height - 1), k = img.w / MAX(fw, fh);
     float const l = (w->camera[0] - e->center[0]) / TILE_SIZE, b = (w->camera[1] - e->center[1]) / TILE_SIZE;
@@ -524,6 +544,11 @@ static void Ed_SizeImage(w3iFile_t const *w, struct nk_rect img) {
     nk_fill_rect(c, map, 0, edp.border);
     float const px = map.x + (float)w->margins[0] * k, py = map.y + (float)w->margins[3] * k;
     nk_fill_rect(c, nk_rect(px, py, (float)w->width * k, (float)w->height * k), 0, ed.nk->style.window.background);
+    float const al = (float)MAX(add[0], 0) * k, ar = (float)MAX(add[1], 0) * k, ab = (float)MAX(add[2], 0) * k;
+    if (al > 0) nk_fill_rect(c, nk_rect(map.x, map.y, al, map.h), 0, edp.fresh);
+    if (ar > 0) nk_fill_rect(c, nk_rect(map.x + map.w - ar, map.y, ar, map.h), 0, edp.fresh);
+    if (ab > 0) nk_fill_rect(c, nk_rect(map.x + al, map.y + map.h - ab, map.w - al - ar, ab), 0, edp.fresh);
+    if (add[3] > 0) nk_fill_rect(c, nk_rect(map.x + al, map.y, map.w - al - ar, (float)add[3] * k), 0, edp.fresh);
     nk_stroke_rect(c, nk_rect(map.x + l * k, map.y + (fh - t) * k, (r - l) * k, (t - b) * k), 0, 1, edp.camera);
 }
 
@@ -544,14 +569,14 @@ static void Ed_SizeSides(w3iFile_t *w, struct nk_rect I) {
             int32_t const d = k ? 1 : -1;
             float const off = (float)k * a;
             struct nk_rect const r = nk_rect(ax[i] + (i >= 2 ? off : 0), ay[i] + (i < 2 ? off : 0), a, a);
-            bool const can = Ed_CanMove(w, i, d);
+            bool const can = Ed_MoveSide(w, i, d, false);
             Ed_PutRect(r);
             if (!can) Ed_Grey(true);
             bool const hit = nk_button_symbol(ed.nk, k ? ed_mp_sides[i].shrink : ed_mp_sides[i].grow);
             if (!can) Ed_Grey(false);
             if (nk_input_is_mouse_hovering_rect(&ed.nk->input, nk_layout_space_rect_to_screen(ed.nk, r)))
                 nk_tooltip(ed.nk, edp.text[k ? P_ADJUST_SUB : P_ADJUST_ADD]);
-            if (hit && can) w->margins[i] += d, W3_CameraBounds(w, ed.doc.w3e);
+            if (hit && can) Ed_MoveSide(w, i, d, true);
         }
         snprintf(margin, sizeof(margin), "%d", w->margins[i]);
         Ed_Put(lx[i], ly[i], bw, bh);
@@ -566,25 +591,28 @@ cstring_t Ed_SizeName(uint32_t area) {
     return edp.num_sizes ? edp.sizes[edp.num_sizes - 1].name : "";
 }
 
-/* Size and camera bounds: the image with its arrows, Modify Camera Bounds (which the arrows need), the map's size name
- * and its playable and full sizes. TODO: Modify Map Bounds resizes the terrain, which the editor does not do yet; it
- * is greyed. */
+/* Size and camera bounds: the image with its arrows, Modify Camera Bounds and Modify Map Bounds (the arrows move the
+ * one that is on: each takes the other off; TODO: whether World Editor lets both be on is not compared), the map's
+ * size name and its playable and full sizes as the arrows leave them. Modify Map Bounds is greyed on a map that
+ * cannot be resized (Ed_CanResize; the log says why when it is opened). */
 static void Ed_PageSize(w3iFile_t *w) {
     struct nk_rect const c = Ed_MP(MP_CENTER);
     float const s = (float)edp.values[MPV_IMAGE], h = (float)ed.lay[LAY_LABEL].height;
     struct nk_rect const img = nk_rect(c.x - s / 2, c.y - s / 2, s, s);
     char play[2 * ED_PROPS_KEY], full[2 * ED_PROPS_KEY];
-    nk_bool bounds = false;
+    w3eFile_t const e = Ed_Resized(ed_mp.add);
+    cstring_t why;
+    bool const fixed = !Ed_CanResize(&why);
     snprintf(play, sizeof(play), "%u x %u", w->width, w->height);
-    snprintf(full, sizeof(full), "%u x %u", ed.doc.w3e->width - 1, ed.doc.w3e->height - 1);
+    snprintf(full, sizeof(full), "%u x %u", e.width - 1, e.height - 1);
     Ed_SizeImage(w, nk_layout_space_rect_to_screen(ed.nk, img));
     Ed_SizeSides(w, img);
     Ed_PutRect(Ed_Boxed(Ed_MP(MP_CAMERA_CHECK), edp.text[P_MODIFYCAMERABOUNDS], h));
-    nk_checkbox_label(ed.nk, edp.text[P_MODIFYCAMERABOUNDS], &ed_mp.camera);
+    if (nk_checkbox_label(ed.nk, edp.text[P_MODIFYCAMERABOUNDS], &ed_mp.camera) && ed_mp.camera) ed_mp.bounds = false;
     Ed_PutRect(Ed_Boxed(Ed_MP(MP_BOUNDS_CHECK), edp.text[P_MODIFYMAPBOUNDS], h));
-    Ed_Grey(true);
-    nk_checkbox_label(ed.nk, edp.text[P_MODIFYMAPBOUNDS], &bounds);
-    Ed_Grey(false);
+    if (fixed) Ed_Grey(true);
+    if (nk_checkbox_label(ed.nk, edp.text[P_MODIFYMAPBOUNDS], &ed_mp.bounds) && ed_mp.bounds) ed_mp.camera = false;
+    if (fixed) ed_mp.bounds = false, Ed_Grey(false);
     Ed_MPLabel(MP_SIZE_LABEL, edp.text[P_MAPSIZE]);
     Ed_MPLabel(MP_SIZE_DESC, edp.text[P_SIZE]);
     Ed_MPLabel(MP_SIZE_TEXT, Ed_SizeName(w->width * w->height));

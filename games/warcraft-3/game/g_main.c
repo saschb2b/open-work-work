@@ -1559,10 +1559,7 @@ static void G_RunClients(void) {
             client->cinematic_voice_end_time = 0;
             client->presentation_dirty = true;
         }
-        if (client->message.end_time && G_Time() >= client->message.end_time) {
-            memset(&client->message, 0, sizeof(client->message));
-            client->presentation_dirty = true;
-        }
+        if (UI_FadeTextMessages(client)) client->presentation_dirty = true;
         if (client_ent) G_UpdateCommandError(client_ent);
         if (client->connected && client->presentation_dirty && client_ent) {
             UI_WriteDialoguePresentation(client_ent);
@@ -2338,7 +2335,7 @@ static void G_PlayerConnection(uint32_t playernum, playerConnection_t state, uin
     }
     FOR_LOOP(i, game.max_clients) {
         gameClient_t const *other = game.clients + i;
-        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, -1.0f);
+        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
 }
 

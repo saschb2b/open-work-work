@@ -12,8 +12,10 @@
 
 #define PORT_SERVER 27910
 #define PORT_SERVER_STRING BZ_XSTR(PORT_SERVER)
-#define BZ_PROTOCOL_VERSION 34 // v34: the game's minimap contact variant 2 is a creep camp, no longer a building
-                               // (v33: player stats are 32-bit on the wire, so resource counters pass 65535;
+#define BZ_PROTOCOL_VERSION 35 // v35: uiLabel_t carries a line advance and a text shadow, and UIFLAG_CLIP_CHILDREN
+                               // cuts child text, so game messages stack, fade and shade as retail's
+                               // (v34: the game's minimap contact variant 2 is a creep camp, no longer a building;
+                               // v33: player stats are 32-bit on the wire, so resource counters pass 65535;
                                // v32: 28 player numbers (1.29's 24 players, neutrals at 24-27, a client each), so
                                // player configstrings, lobby slots and UI stat rows moved; v31: svc_lobby_setup
                                // slots carry an AI difficulty and a handicap byte; v30: entity
