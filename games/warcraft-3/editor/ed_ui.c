@@ -21,6 +21,9 @@
 #include "ed_unit.h"
 #include "ed_viewsel.h"
 #include "ed_melee.h"
+#include "ed_filecmd.h"
+#include "ed_import.h"
+#include "ed_sound.h"
 #include "ed_status.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -116,11 +119,15 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_RESETTEXVAR, 0, Ed_CmdResetVariations, Ed_HasMap },
 };
 
-/* TODO: World Editor 1.29.2's F4 for the Trigger Editor and F6 for the Object Editor are its accelerator table's, not
- * in its data. */
+/* World Editor's Module menu in its order (WorldEditStrings.txt's WESTRING_MENU_MODULE_* run), as far as the editor has
+ * the modules: its Terrain Editor is the main window, its Campaign Editor, Object Manager and AI Editor are not built.
+ * TODO: World Editor 1.29.2's F4 for the Trigger Editor, F5 for the Sound Editor, F6 for the Object Editor and F12 for
+ * the Import Manager are its accelerator table's, not in its data. */
 static edItem_t const ed_module_items[] = {
     { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScriptsToggle, Ed_HasMap, NULL, true }, /* a map without a script gets one */
+    { S_MENU_MODULE_SOUND, SDLK_F5, Ed_SoundOpen, Ed_HasMap, NULL, true },
     { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
+    { S_MENU_IMPORTMANAGER, SDLK_F12, Ed_ImportOpen, Ed_HasMap, NULL, true },
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
@@ -330,7 +337,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e) || Ed_GameCamKey(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
@@ -370,6 +377,7 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
     edString_t own;
     cmd = Ed_GroupNamed(cmd, &own); /* a group's own name, else its first edit's */
     if (own != S_COUNT) return own;
+    if (cmd->kind == CMD_FILES) return cmd->rec.files->title; /* TODO: as a properties edit, its module's name */
     return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
 }
 
@@ -777,6 +785,7 @@ void Ed_UIFrame(void) {
     Ed_Toolbar();
     Ed_Palette();
     Ed_ObjFrame();
+    Ed_ImportFrame(), Ed_SoundFrame();
     Ed_ScriptFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
@@ -789,6 +798,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
+    else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();
     Ed_EscapeFrame();
