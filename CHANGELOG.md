@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
+  Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
+  their delay. Before, the call did nothing. Saves from earlier versions don't load.
 - **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege
   and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
   armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage

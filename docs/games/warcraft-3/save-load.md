@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 169 (browser 29) adds the `damagePoint_t` component (id 35) and `damage_point_think` to the callback roster:
+a `UnitDamagePoint` with a delay waits on a thinker edict until its `fire_ms`. `wc3_save.unit_damage_point_delay_round_trips`
+saves while the hit is pending and checks that it still lands on its target after the load.
+
 Version 168 (browser 28) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
 a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
 `G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle

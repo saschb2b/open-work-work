@@ -194,7 +194,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 26: edict_t.script_unit_types_removed, UnitRemoveType's classification words (native 166). */
 /* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
 /* Browser version 28: SetTerrainPathable's edited cells (native 168). */
-static uint32_t const save_version = 28;
+/* Browser version 29: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 169). */
+static uint32_t const save_version = 29;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -231,7 +232,9 @@ static uint32_t const save_version = 28;
  * state the last frame saw must survive a load. */
 /* Version 168 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
-static uint32_t const save_version = 168;
+/* Version 169 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
+ * on a thinker edict. */
+static uint32_t const save_version = 169;
 
 #endif
 
@@ -334,6 +337,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(brewmaster_burn_think),
     SAVE_CFUNCTION(brewmaster_split_think),
     SAVE_CFUNCTION(S_ChannelThink),
+    SAVE_CFUNCTION(damage_point_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
