@@ -76,6 +76,7 @@ typedef struct {
     uint32_t num_tris;
     uint32_t frames, stage, renders;
     uint32_t maximized;       /* re.MaximizeWindow calls */
+    float desktop;            /* EdGL_Scale's answer, the desktop's UI scale; 0 is 1 */
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
     uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
     terrainMask_t mask;       /* the last render's terrain mask, its cells the editor's */

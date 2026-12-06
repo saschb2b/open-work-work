@@ -171,6 +171,7 @@ does not add a section to this page or to another feature's.
 |---|---|
 | [M0: map-file codecs (built)](editor/codecs.md) | Readers and writers for every map file over file-shaped structs, the map document, saving, `maptool -roundtrip` |
 | [M1: the editor shell (built)](editor/shell.md) | The editor's window from World Editor's own data: menus, toolbar, viewport, status bar, dialogs, undo |
+| [UI scale](editor/ui-scale.md) | The shell on a high-density screen: editor pixels at the desktop's scale (`Xft.dpi`, `ed_scale`), sharp text, pointer and picking |
 | [Escape, pop-ups and the overwrite question](editor/escape.md) | Escape closes a menu and cancels a dialog, a press outside a drop-down, Save As asking before it replaces a file |
 | [New Map](editor/new-map.md) | File > New Map: World Editor's Create New Map dialog, the map it builds, `maptool -newmap` |
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
@@ -239,7 +240,7 @@ Still open: the **scope of version 1**, as above or a smaller first cut (for exa
 - **The main window is code.** World Editor's menus, toolbar, tool palette, minimap and status bar are not in its
   data; they are rebuilt from World Editor 1.29.2 as it runs (on Windows or under Wine), entry by entry, with their
   texts and icons from the data. `WorldEditLayout.txt` gives pixels as World Editor drew them at 100% display scaling;
-  on high-density screens the editor scales them.
+  on high-density screens the editor scales them by the desktop's UI scale ([UI scale](editor/ui-scale.md)).
 
 - **The Trigger Editor** is the largest part: `TriggerData.txt` defines hundreds of functions, and World Editor's script
   generation has many special cases. It comes last and should start with a round-trip over every retail map.

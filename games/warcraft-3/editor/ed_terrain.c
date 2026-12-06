@@ -511,7 +511,7 @@ void Ed_TerrainFree(edCmd_t *cmd) {
 void Ed_DrawBrush(struct nk_command_buffer *out) {
     vec3_t hit;
     if (ed.brush.tool < 0 || (!ed.over_map && ed.drag != DRAG_BRUSH)) return;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return;
+    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return;
     edFoot_t const f = Ed_Footprint(hit.x, hit.y);
     FOR_LOOP(j, f.n) FOR_LOOP(i, f.n) {
         int32_t const vx = f.x0 + (int32_t)i, vy = f.y0 + (int32_t)j;

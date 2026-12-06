@@ -272,7 +272,8 @@ typedef struct {
     edDoc_t doc;
     struct { vec2_t pos; vec3_t angles; float dist, fov; } cam;
     viewDef_t view;           /* the frame's view, for picking until the next one */
-    size2_t window;
+    size2_t window;           /* the window in editor pixels: its pixels divided by scale */
+    float scale;              /* window pixels per editor pixel: ed_scale, or the desktop's (EdGL_Scale) */
     bool layers[LAYER_COUNT];
     edPick_t sel;
     edDrag_t drag;

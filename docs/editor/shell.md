@@ -98,6 +98,7 @@ player's archives, so a German install shows a German editor; the shell is drawn
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
 - **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
   Editor's accelerator table is in its code, not its data; Ctrl+N is not compared.
+- **UI scale.** On a high-density screen the shell is drawn at the desktop's scale: [UI scale](ui-scale.md).
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
   with desktop GL calls GLES lacks. Development builds and releases have the module, so their launcher shows Editor
   (decision 4; `dist-scripts/*/package.sh` fails without it, and the Flatpak builds and installs it by name).
