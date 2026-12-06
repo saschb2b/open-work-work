@@ -60,6 +60,9 @@ void Ed_Standard(uint8_t tileset, edWork_t *w);
 void Ed_CmdModifyTileset(void);
 void Ed_CmdReplaceTiles(void);
 void Ed_CmdReplaceCliffs(void);
+/* Advanced > Reset Texture Variations (ed_terrain.c, docs/editor/tileset.md): every vertex draws its ground variation
+ * anew, one terrain edit. */
+void Ed_CmdResetVariations(void);
 void Ed_TilesetFrame(void);
 bool Ed_SetTileset(edTileset_t const *set);
 bool Ed_CopyTileset(edTileset_t *out, edTileset_t const *in);
