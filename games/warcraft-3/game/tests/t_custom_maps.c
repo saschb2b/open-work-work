@@ -682,6 +682,39 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
     setup_test_world();
 }
 
+/* Castle Fight v1.12 walls its lanes at start with SetTerrainPathable(x, y, WALKABILITY and FLYABILITY, false) every
+ * 32 units, one pathing cell per call; DotA 6.78c asks IsTerrainPathable(x, y, WALKABILITY) and reads true as "a unit
+ * cannot stand here" (its helper returns false then), as retail answers. Both natives were stubs: no wall was built,
+ * and every point read as blocked. An edit changes the map's own terrain pathing, which movement and building read. */
+TEST(wc3_custom_maps, terrain_pathable_edits_the_cell_and_answers_true_where_blocked) {
+    vec2_t const wall = { 48, 48 }, site = { 16, 48 };
+    uint8_t flags = 0;
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function Reopen takes nothing returns nothing\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, true)\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY), \"the cell is open again\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY), \"open ground answers false\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(40, 60, PATHING_TYPE_WALKABILITY), \"the whole 32-unit cell is a wall\")\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_FLYABILITY), \"flyers still pass\")\n"
+        "    call BJassAssert(not IsTerrainPathable(80, 48, PATHING_TYPE_WALKABILITY), \"the next cell stays open\")\n"
+        "    call SetTerrainPathable(16, 48, PATHING_TYPE_BUILDABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(16, 48, PATHING_TYPE_BUILDABILITY), \"nothing may be built here\")\n"
+        "    call BJassAssert(not IsTerrainPathable(16, 48, PATHING_TYPE_WALKABILITY), \"but units walk over it\")\n"
+        "endfunction\n"));
+    T_ASSERT(!CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNFLYABLE));
+    T_ASSERT(CM_GetPathingFlagsAt(&site, &flags));
+    T_EQ(flags, WC3_PATH_UNBUILDABLE);
+    jass_callbyname(level.vm, "Reopen", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    setup_test_world();
+}
+
 /* Runs a script function that checks its globals with BJassAssert, and names the failed assertion. */
 static bool check_jass(cstring_t func) {
     jass_callbyname(level.vm, func, false);

@@ -56,7 +56,7 @@ typedef struct {
 struct {
     uint32_t width;
     uint32_t height;
-    pathMapCell_t *terrain;  /* immutable WPM terrain before entity footprints */
+    pathMapCell_t *terrain;  /* WPM terrain before entity footprints; only script edits change it after load */
     pathMapCell_t *original;
     pathMapCell_t *data;
     routeNode_t *heatmap;
@@ -647,7 +647,7 @@ static void routing_debug_pathtex(edict_t const *ent, point2_t p, pathTexTransfo
 }
 #endif
 
-/* Rebuild static obstacles from the immutable terrain baseline whenever the
+/* Rebuild static obstacles from the terrain baseline (WPM plus script edits) whenever the
  * game publishes an authoritative footprint change. Ordinary live-unit
  * occupancy is transient and never triggers this shared cache rebuild. */
 void CM_BakeStaticObstacles(void) {
@@ -991,7 +991,7 @@ bool CM_GetPathingFlagsAt(vec2_t const *location, uint8_t *flags) {
     return true;
 }
 
-/* Movement-mode classification must use the immutable terrain WPM rather than
+/* Movement-mode classification must use the terrain WPM layer rather than
  * baked/static obstacles: amphibious units swim only where the authored terrain
  * is swimmable and not walkable, matching Warsmash's terrain-pathing check. */
 static pathMapCell_t const *terrain_cell_at(vec2_t const *location) {
@@ -1012,6 +1012,14 @@ bool CM_GetTerrainPathingFlagsAt(vec2_t const *location, uint8_t *flags) {
     if (!cell || !flags) return false;
     memcpy(flags, cell, sizeof(*flags));
     return true;
+}
+
+int32_t CM_SetTerrainPathingFlags(vec2_t const *location, uint8_t mask, bool blocked) {
+    pathMapCell_t const *cell = terrain_cell_at(location);
+    uint8_t *bits = (uint8_t *)cell;
+    if (!cell) return -1;
+    *bits = blocked ? *bits | mask : *bits & ~mask;
+    return (int32_t)(cell - pathmap.terrain);
 }
 
 bool CM_TerrainPointIsWalkable(vec2_t const *location) {

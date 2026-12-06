@@ -2783,6 +2783,15 @@ typedef struct {
 #define BLIGHT_SWEEP_INTERVAL 100 // frames; resync cadence for undelivered rows; used by background sweep
 #define BLIGHT_SWEEP_BYTES 512 // bytes; caps one sweep band payload; used by background resync
 
+/* One pathing cell a script changed with SetTerrainPathable: the bits it blocked and the bits it opened, last call
+ * winning per bit. Owned by g_pathing.c; g_save.c saves the list and lays it over the reloaded war3map.wpm. */
+typedef struct {
+    vec2_t at; /* a point inside the cell, as the script passed it */
+    int32_t cell; /* CM_SetTerrainPathingFlags index; identifies the cell across calls */
+    uint8_t blocked, opened; /* WC3_PATH_* bits */
+    uint16_t reserved; /* written as 0; the record is saved as raw bytes */
+} terrainPathEdit_t;
+
 /* Mutable map blight cells and generation used by build validation, regeneration and presentation. */
 typedef struct {
     uint32_t width, height;
@@ -3057,6 +3066,7 @@ struct level_locals {
     uint32_t exposed[MAX_PLAYERS];
     fowGrid_t fow;
     blightGrid_t blight;
+    ARRAY(terrainPathEdit_t, terrain_paths); /* SetTerrainPathable edits; G_SetTerrainPathable */
     cineFilter_t cinefilter;
     uint32_t framenum;
     uint32_t time;
@@ -3710,6 +3720,9 @@ uint32_t G_LoadShadowTexture(cstring_t, bool);
 
 // g_pathing.c
 pathTex_t *LoadTGA(uint8_t const*, size_t);
+bool G_SetTerrainPathable(vec2_t const *at, uint8_t mask, bool blocked);
+bool G_SetTerrainPathEdits(terrainPathEdit_t const *edits, uint32_t count);
+void G_ClearTerrainPathEdits(void);
 pathTex_t *M_LoadPathTex(cstring_t filename);
 
 // g_move.c

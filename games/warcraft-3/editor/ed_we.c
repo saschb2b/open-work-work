@@ -12,6 +12,7 @@
  * shows its key.
  */
 #include "ed_doodad.h"
+#include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_unit.h"
 #include "ed_models.h"
@@ -112,6 +113,9 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
+    [S_MENU_EDITPROPS] = "WESTRING_MENU_EDITPROPS",
+    [S_UNDO_MODIFY_DOODAD] = "WESTRING_UNDO_MODIFY_DOODAD",
+    [S_UNDO_MODIFY_UNIT] = "WESTRING_UNDO_MODIFY_UNIT",
     [S_MENU_MODULE] = "WESTRING_MENU_MODULE",
     [S_MENU_MODULE_SCRIPTS] = "WESTRING_MENU_MODULE_SCRIPTS",
     [S_MENU_CLOSEMODULE] = "WESTRING_MENU_CLOSEMODULE",
@@ -521,6 +525,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadCliffs(ok ? &ini : NULL);
     Ed_ScriptStrings(ok ? &ini : NULL);
     Ed_LoadProps(ok ? &ini : NULL);
+    Ed_LoadObjProps(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
