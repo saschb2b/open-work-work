@@ -448,7 +448,8 @@ uint32_t ForceEnumPlayers(jass_t *j) {
     jassFunc_t const *filter = jass_checkhandle(j, 2, "boolexpr");
     if (!whichForce) return 0;
     FOR_LOOP(i, game.max_clients)
-        if (jass_evaluateplayerexpr(j, filter, &game.clients[i].ps)) *whichForce |= 1 << game.clients[i].ps.number;
+        if (G_PlayerInMap(game.clients[i].ps.number) && jass_evaluateplayerexpr(j, filter, &game.clients[i].ps))
+            *whichForce |= 1u << game.clients[i].ps.number;
     return 0;
 }
 uint32_t ForceEnumPlayersCounted(jass_t *j) {
@@ -458,7 +459,8 @@ uint32_t ForceEnumPlayersCounted(jass_t *j) {
     if (!whichForce || countLimit <= 0) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (jass_evaluateplayerexpr(j, filter, player)) *whichForce |= 1 << player->number, countLimit--;
+        if (!G_PlayerInMap(player->number)) continue;
+        if (jass_evaluateplayerexpr(j, filter, player)) *whichForce |= 1u << player->number, countLimit--;
         if (!countLimit) break;
     }
     return 0;
@@ -470,8 +472,9 @@ uint32_t ForceEnumAllies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -482,8 +485,9 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (!G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && !G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -2122,11 +2126,10 @@ uint32_t GetPlayerNeutralPassive(jass_t *j) {
 uint32_t GetPlayerNeutralAggressive(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE));
 }
-/* TODO: a 12-slot map still gets game.max_clients (24) here, so Blizzard.j's player loops reach Player(16-23),
- * which G_GetPlayerByNumber answers with Neutral Passive. Retail gives such maps 12. */
+/* A map's own player count: 24 for a 1.29+ map, 12 for a classic one, whose Blizzard.j loops then stop at its last
+ * player instead of reaching slots 12-23 it does not have. */
 uint32_t GetBJMaxPlayers(jass_t *j) {
-    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS
-                                                                                            : game.max_clients);
+    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo));
 }
 uint32_t GetBJPlayerNeutralVictim(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM));

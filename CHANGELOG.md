@@ -6,6 +6,10 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **24 players, as in Warcraft III 1.29.** Maps made for 1.29 and later can fill all 24 player slots: the lobby
+  scrolls through them with the mouse wheel and offers 24 colours, and players 13 to 24 own units, join teams and
+  ally like everyone else. Older 12-player maps play as before, and their hostile creeps now wear the neutral colour
+  instead of maroon. Every LAN player needs this version, and saves from earlier versions don't load.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.

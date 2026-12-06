@@ -146,7 +146,7 @@ void G_InitJassHost(void) {
         .ReadFile = Game_ReadFile,
         .natives = jass_funcs,
         .rawcodes = jass_rawcodes,
-        .GetPlayerByNumber = G_GetPlayerByNumber,
+        .GetPlayerByNumber = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
@@ -696,7 +696,8 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     if (mapinfo) {
         FOR_LOOP(i, mapinfo->num_techAvailabilities) {
             mapTechAvailability_t const *tech = mapinfo->techAvailabilities + i;
-            if (tech->playerFlags & (1u << playernum)) {
+            /* The w3i's player bits are the map's slots: a classic map's neutrals are bits 12-15. */
+            if (tech->playerFlags & (1u << G_PlayerMapSlot(playernum))) {
                 G_SetPlayerTechMaxAllowed(clent->client, tech->techID, 0);
             }
         }
@@ -954,8 +955,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
 //            printf("%.4s", )
 //        }
         uint32_t owner;
-        /* Doodads default to Neutral Passive; 1.29+ placements name the neutrals 24-27, which used to fall back to
-         * Neutral Passive, so Neutral Hostile creeps spawned passive. */
+        /* Doodads default to Neutral Passive; placements name the neutrals 12-15 or 24-27 as their map numbers them.
+         * Only a classic map's slots 16-23, which no player holds, are skipped. */
         if (!G_MapSlotPlayer(doodad->player, &owner)) {
             skipped_slot_owned++;
             continue;
@@ -1057,8 +1058,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
                      map_path, spawn_count, spawned_entities, spawned_units, spawned_destructables,
                      spawned_static_scenery, skipped_script_owned);
     if (skipped_slot_owned)
-        fprintf(stderr, "WC3: skipped %u placements owned by slots %u-%u; the engine has 12 player slots\n",
-                skipped_slot_owned, PLAYER_NEUTRAL_AGGRESSIVE, MAP_WIDE_PLAYER_SLOTS - 1);
+        fprintf(stderr, "WC3: skipped %u placements owned by slots no player of this %u-player map holds\n",
+                skipped_slot_owned, MapInfo_NeutralSlot(level.mapinfo));
 }
  
 /* Spawn a unit at a point while allowing map-restoration paths to skip presentation-only birth. */

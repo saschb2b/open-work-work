@@ -10,13 +10,18 @@ makes a single run behave like every machine's run where the script asks who the
   context: every machine runs this code. Natives that present to one machine (camera, UI, sound, text, multiboard and
   leaderboard visibility) route on it: one client in a player's context, every client in the shared one.
 - `GetLocalPlayer()` (`api_player.h`) answers `currentplayer` in a player's context. In the shared context it returns
-  a **per-player value**: one lane per player number (`BZ_JASS_LANES` = `MAX_PLAYERS`), lane k holding player k
+  a **per-player value**: one lane per player number (`BZ_JASS_LANES` = `MAX_PLAYERS`, 28), lane k holding player k
   (`jass_pushlocalplayer`).
 - A per-player value is a `jassVar_t` with `lanes` set (an owned array of `BZ_JASS_LANES` values) and `value` NULL.
   Shared values have no lanes; the only cost for them is a pointer test in `jass_copy`, `jass_pushvalue`,
   `jass_setnull` and the native-call argument scan.
 - Lanes collapse back to one shared value whenever every lane holds the same value (`jass_collapse`), so
   `GetLocalPlayer() == p` with a per-player `p` stored from `GetLocalPlayer()` is plainly `true`.
+- A lane runs only for one of the map's players. The host's `GetPlayerByNumber` is `G_GetLanePlayer`, NULL for a
+  number the map has no player for (a classic map's engine players 12-23; [player slots](reforged-maps.md#player-slots)).
+  Such a lane runs no per-player code (`jass_enterlane`), holds null, and agrees with every value in `jass_collapse`
+  and `jass_truthmask`. Without it a classic map's script saw ids 16-23 and a second 12-15 beside its neutrals
+  (`wc3_custom_maps.local_player_lanes_are_the_maps_players`).
 
 | Construct | Shared context | A player's context |
 | --- | --- | --- |
@@ -38,9 +43,10 @@ context in the middle of the outer branch.
 
 ## Saves
 
-The JASS snapshot (`jass_writesnapshot`, version `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
+The JASS snapshot (`jass_writesnapshot`, version `BZ_JASS_SNAPSHOT_VERSION` 13) writes a per-player value with the
 `present` tag `BZ_JASS_SNAPSHOT_PERPLAYER` (2) followed by one value per lane. Globals and the locals of sleeping
-coroutines keep their lanes across a save. Version 11 snapshots are rejected. The main save version is unchanged.
+coroutines keep their lanes across a save. Version 13 widened the lanes from 16 to 28 player numbers; version 11 and
+12 snapshots are rejected, and the main save version moved to 168 with it ([save/load](save-load.md)).
 
 ## Accepted limits
 

@@ -193,7 +193,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 25: item_t.phoenix_fire_next_ms, a Phoenix Fire clock per item ability (native 165). */
 /* Browser version 26: edict_t.script_unit_types_removed, UnitRemoveType's classification words (native 166). */
 /* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
-static uint32_t const save_version = 27;
+/* Browser version 28: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 168). */
+static uint32_t const save_version = 28;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -228,7 +229,9 @@ static uint32_t const save_version = 27;
 /* Version 166 adds edict_t.script_unit_types_removed: the classification words UnitRemoveType took from a unit. */
 /* Version 167 adds event_t.limit_seen: TriggerRegisterPlayerStateEvent fires when the state enters its limit, so the
  * state the last frame saw must survive a load. */
-static uint32_t const save_version = 167;
+/* Version 168 widens every per-player table to MAX_PLAYERS 28: 1.29's 24 players, then the neutrals at 24-27 (they
+ * were 12-15), and one game client per player number. */
+static uint32_t const save_version = 168;
 
 #endif
 

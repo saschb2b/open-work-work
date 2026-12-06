@@ -171,6 +171,6 @@ uint32_t W3_UnitColor(int32_t team, bool custom, int32_t placed, uint32_t player
 
 bool W3_SlotPlayer(uint32_t slot, uint32_t neutral, uint32_t *number) {
     uint32_t const base = slot >= MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS : neutral;
-    *number = slot < PLAYER_NEUTRAL_AGGRESSIVE ? slot : slot - base + PLAYER_NEUTRAL_AGGRESSIVE;
-    return slot < PLAYER_NEUTRAL_AGGRESSIVE || (slot >= base && slot < base + MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE);
+    *number = slot < neutral ? slot : slot - base + PLAYER_NEUTRAL_AGGRESSIVE;
+    return slot < neutral || (slot >= base && slot < base + MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE);
 }

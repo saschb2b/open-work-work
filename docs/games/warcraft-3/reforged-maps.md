@@ -27,29 +27,40 @@ Every object seen so far has one set with flag 0. A set with another flag is app
 
 ## Player slots
 
-1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27). The engine keeps 16 slots
-in the old layout (`MAX_PLAYERS`, `PLAYER_NEUTRAL_*`). A map uses the 24-slot layout when its w3i is format 28+ or
-lists a player past slot 11 (`MapInfo_NeutralSlot`, `mapInfo_t.wideSlots`). Map data and JASS keep the map's own
-numbers and are translated where they meet the engine:
+1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27), and the engine uses 1.29's
+layout: players 0-23, then `PLAYER_NEUTRAL_AGGRESSIVE` 24, `_VICTIM` 25, `_EXTRA` 26 and `_PASSIVE` 27
+(`common/mapinfo.h`), `MAX_PLAYERS` 28, and a game client for every number (`MAX_CLIENTS`). A map uses the 24-slot
+layout when its w3i is format 28+ or lists a player past slot 11 (`MapInfo_NeutralSlot`, `mapInfo_t.wideSlots`). A
+classic map keeps its own 12-slot numbers, translated where map data and JASS meet the engine:
 
 | Map slot | 12-slot map | 24-slot map |
 |---|---|---|
 | 0-11 | player 0-11 | player 0-11 |
-| 12-15 | neutrals 12-15 | no engine player |
-| 16-23 | no engine player | no engine player |
-| 24-27 | neutrals 12-15 | neutrals 12-15 |
+| 12-15 | neutrals 24-27 | player 12-15 |
+| 16-23 | no player | player 16-23 |
+| 24-27 | neutrals 24-27 | neutrals 24-27 |
 
-- `G_MapSlotPlayer` / `G_PlayerMapSlot` (`g_main.c`) do the translation; tests: `wc3_reforged.map_slots_*`.
-- W3I players past slot 11 are not stored (`MapInfo_W3IPlayer`); they used to land in `players[12-15]` and turn
-  Footmen Frenzy's observer slots into human neutral players in the lobby.
-- Placements owned by slots 12-23 are skipped with one summary line; 24-27 are the neutrals in either layout
-  (before, 24 fell back to Neutral Passive, so Neutral Hostile creeps spawned passive).
-- JASS `Player(n)` gives null for slots 12-23 of a 24-slot map. `GetPlayerId`, `GetPlayerNeutralAggressive/Passive`,
-  `GetBJPlayerNeutralVictim/Extra` and `GetBJMaxPlayerSlots` answer in the map's numbering, `GetBJMaxPlayers` is 24.
-  Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`, `TriggerRegisterPlayer*Event`, fog
-  modifiers); a fog modifier for a null player used to fall back to player 0 and reveal for Red.
-- Limit: slots 12-23 (Footmen Frenzy's 12 observers) cannot be occupied. Supporting them means a 28-slot engine:
-  `MAX_PLAYERS`, player bitmasks, the lobby, the protocol and the save format.
+- `G_MapSlotPlayer` / `G_PlayerMapSlot` (`g_main.c`) and `W3_SlotPlayer` (map tools, editor) translate.
+  `G_PlayerInMap` says whether an engine player is one of the map's, so `ForceEnumPlayers*` skip players 12-23 of a
+  classic map. Tests: `wc3_reforged.map_slots_*`, `client_world.reads_w3i_format_33_with_24_player_slots`.
+- JASS answers in the map's numbering. On a classic map `Player(16)`-`Player(23)` are null, `GetBJMaxPlayers` is 12
+  and the neutrals are 12-15; on a 1.29 map `Player(12)`-`Player(23)` are players and `GetBJMaxPlayers` is 24
+  (`wc3_reforged.jass_*`). Natives given a null player do nothing (`SetPlayerTeam`, `GetPlayerState`,
+  `TriggerRegisterPlayer*Event`, fog modifiers); a fog modifier for a null player used to fall back to player 0 and
+  reveal for Red.
+- Placements owned by slots 16-23 of a classic map are skipped with one summary line.
+- W3I tech availabilities name players by map-slot bit, so they are tested with `G_PlayerMapSlot`.
+- Team colours are TeamColor00-27 as 1.29 ships them. Without a lobby each player keeps its number's colour, so
+  Neutral Hostile takes TeamColor24, 1.29's neutral colour, where it used to take TeamColor12, which is maroon there
+  (`process_map_launch.direct*`). The lobby offers the 24 player colours.
+- The lobby builds 24 slot rows. TeamSetupContainer shows 15 (its 0.39 over PlayerSlot's 0.025) and the wheel over the
+  rows scrolls the rest (`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours`).
+- The loading screen's `UI_STAT_LOADING_PLAYER_PROGRESS` rows cover players 0-23 (`UI_LOADING_PLAYERS`).
+- Versions: protocol 32, save 168 (browser 28), JASS snapshot 13 (28 lanes).
+- Not yet: retail's `TeamSetupScrollBar` (TeamSetup.fdf) is not drawn, because the menu library has no SCROLLBAR
+  control and adding one changes the chat and map-list screens too; the allies dialog fits 11 other players
+  (`hud_allies.c` TODO); the score screen's bar models carry twelve colour sequences
+  ([score-screen.md](score-screen.md)), so players 12-23 reuse them.
 
 ## JASS
 

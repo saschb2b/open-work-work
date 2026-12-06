@@ -218,7 +218,7 @@ static bool LAN_ParseMapInfo(uiMapListItem_t *item) {
     snprintf(item->tileset, sizeof(item->tileset), "%s", tileset ? tileset : UI_GetString("UNKNOWNMAP_TILESET"));
     item->flags = info.flags;
     item->strongSigned = info.strongSigned;
-    item->players = MIN(LAN_CountMapPlayers(&info), 16);
+    item->players = LAN_CountMapPlayers(&info); /* a 1.29 map lists up to 24 */
     UI_FreeMapInfo(&info);
     return true;
 }

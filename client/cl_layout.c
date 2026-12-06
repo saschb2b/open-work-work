@@ -223,7 +223,7 @@ bool SCR_LayoutContextValue(uint32_t stat, float *value) {
         *value = cl.loading_progress;
         return true;
     }
-    if (stat >= UI_STAT_LOADING_PLAYER_PROGRESS && stat < UI_STAT_LOADING_PLAYER_PROGRESS + 16) {
+    if (stat >= UI_STAT_LOADING_PLAYER_PROGRESS && stat < UI_STAT_LOADING_PLAYER_PROGRESS + UI_LOADING_PLAYERS) {
         /* "player:percent" pairs from the server; a player not listed has not reported yet. */
         unsigned const player = stat - UI_STAT_LOADING_PLAYER_PROGRESS;
         cstring_t text = cl.configstrings[CS_LOADING_PROGRESS];

@@ -30,6 +30,8 @@
 
 #define GAME_SETUP_CHAT_LINES 16
 #define GAME_SETUP_CHAT_LINE 160
+#define GAME_SETUP_COLORS MAP_WIDE_PLAYER_SLOTS // team colours; a slot steps through TeamColor00-23, one per player of a
+                                                // 1.29 map; the neutrals' 24-27 are not offered
 
 typedef struct {
     PlayerSlot_t frames;
@@ -106,6 +108,7 @@ typedef struct {
     uint32_t num_chat_lines;
     bool applying_lobby;
     uint32_t local_slot; /* row of this player's own slot (no name popup), MAX_PLAYERS for none */
+    uint32_t scroll;     /* first slot row shown at the top of TeamSetupContainer (GameSetup_Scroll) */
     gameSetupSlotRow_t slots[MAX_PLAYERS];
     gameSetupSlotConfig_t configs[MAX_PLAYERS];
 } gameSetupState_t;
@@ -400,9 +403,8 @@ static void GameSetup_SetupSlotRow(gameSetupSlotRow_t *slot) {
     UI_SetOnClick(slot->frames.ColorButton, "menu_game_setup_slot_color_next %u", (unsigned)index);
 }
 
+/* Rows are placed by GameSetup_DrawSlotConfig, which knows the scroll position. */
 static void GameSetup_BuildSlotRows(void) {
-    frameDef_t *previous = NULL;
-
     if (!setup.team_container || !setup.slot_template.PlayerSlot || setup.slots[0].frames.PlayerSlot) {
         return;
     }
@@ -417,17 +419,6 @@ static void GameSetup_BuildSlotRows(void) {
         }
         snprintf(slot->frames.PlayerSlot->Name, sizeof(slot->frames.PlayerSlot->Name), "CreateGamePlayerSlot%u", (unsigned)i);
         UI_SetSize(slot->frames.PlayerSlot, 0.46375f, slot->frames.PlayerSlot->Height > 0.0f ? slot->frames.PlayerSlot->Height : 0.025f);
-        if (previous) {
-            UI_SetPoint(slot->frames.PlayerSlot, FRAMEPOINT_TOPLEFT, previous, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
-        } else {
-            UI_SetPoint(slot->frames.PlayerSlot,
-                        FRAMEPOINT_TOPLEFT,
-                        setup.team_container,
-                        FRAMEPOINT_TOPLEFT,
-                        0.0f,
-                        0.0f);
-        }
-        previous = slot->frames.PlayerSlot;
         GameSetup_SetupSlotRow(slot);
         UI_SetHidden(slot->frames.PlayerSlot, true);
     }
@@ -579,7 +570,7 @@ static void GameSetup_PublishSlot(uint32_t slot) {
 }
 
 static void GameSetup_PublishLobby(void) {
-    char command[2048];
+    char command[8192]; /* as GameSetup_StartGame's: 24 slot lines with 79-character names outgrow 2048 bytes */
     size_t used = 0;
     uint32_t slot_count;
 
@@ -717,6 +708,19 @@ static uint32_t GameSetup_SelectableTeamCount(void) {
     return MAX(1, count);
 }
 
+/* Rows TeamSetupContainer shows at once: its height over a PlayerSlot row's (15 of 0.025 in retail's 0.39). A 1.29
+ * map's further players scroll in with the wheel (GameSetup_Scroll). */
+static uint32_t GameSetup_ShownRows(void) {
+    float const height = setup.slots[0].frames.PlayerSlot ? setup.slots[0].frames.PlayerSlot->Height : 0.0f;
+    return height > 0.0f && setup.team_container ? (uint32_t)(setup.team_container->Height / height + 0.001f) : MAX_PLAYERS;
+}
+
+/* The first shown row that still fills the container to the last visible slot. */
+static uint32_t GameSetup_MaxScroll(void) {
+    uint32_t const count = GameSetup_VisibleSlotCount(), shown = GameSetup_ShownRows();
+    return count > shown ? count - shown : 0;
+}
+
 static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     gameSetupSlotRow_t *row;
     gameSetupSlotConfig_t *config;
@@ -728,12 +732,14 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     }
     row = &setup.slots[row_index];
     config = &setup.configs[row_index];
-    if (!row->frames.PlayerSlot || !config->visible) {
-        if (row->frames.PlayerSlot) {
-            UI_SetHidden(row->frames.PlayerSlot, true);
-        }
+    if (!row->frames.PlayerSlot) {
         return;
     }
+    if (!config->visible || row_index < setup.scroll || row_index >= setup.scroll + GameSetup_ShownRows()) {
+        UI_SetHidden(row->frames.PlayerSlot, true);
+        return;
+    }
+    UI_SetPoint(row->frames.PlayerSlot, FRAMEPOINT_TOPLEFT, setup.team_container, FRAMEPOINT_TOPLEFT, 0.0f, -(float)(row_index - setup.scroll) * row->frames.PlayerSlot->Height);
 
     snprintf(team, sizeof(team), UI_GetString("TEAM_FORMAT"), (int)config->team + 1);
     GameSetup_SetTextIfPresent(row->name_text,
@@ -745,7 +751,7 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
     if (row->frames.ColorButtonValue) {
         snprintf(color_path, sizeof(color_path),
                  "ReplaceableTextures\\TeamColor\\TeamColor%02u.blp",
-                 (unsigned)(config->color % 16));
+                 (unsigned)(config->color % GAME_SETUP_COLORS));
         GameSetup_SetBackdropTexture(row->frames.ColorButtonValue, color_path, false);
     }
     GameSetup_UpdateSlotControlState(row);
@@ -753,6 +759,7 @@ static void GameSetup_DrawSlotConfig(uint32_t row_index) {
 }
 
 static void GameSetup_DrawSlotConfigs(void) {
+    setup.scroll = MIN(setup.scroll, GameSetup_MaxScroll()); /* fewer slots than before keep the container filled */
     FOR_LOOP(i, MAX_PLAYERS) {
         GameSetup_DrawSlotConfig(i);
     }
@@ -765,6 +772,7 @@ static void GameSetup_PopulateSlots(void) {
     GameSetup_ClearSlots();
     memset(setup.configs, 0, sizeof(setup.configs));
     setup.local_slot = MAX_PLAYERS;
+    setup.scroll = 0;
     if (!setup.have_map_info) {
         return;
     }
@@ -1277,7 +1285,7 @@ void GameSetup_CycleSlotColor(uint32_t slot) {
         GameSetup_FixedPlayerSettings()) {
         return;
     }
-    setup.configs[slot].color = (setup.configs[slot].color + 1) % 16;
+    setup.configs[slot].color = (setup.configs[slot].color + 1) % GAME_SETUP_COLORS;
     GameSetup_DrawSlotConfig(slot);
     GameSetup_PublishSlot(slot);
 }
@@ -1322,6 +1330,16 @@ void GameSetup_UpdateLobbySetup(lobbyState_t const *state) {
     setup.applying_lobby = false;
 }
 
+/* The wheel over the slot rows scrolls them a row at a time while a 1.29 map's players outnumber the shown rows; an
+ * open popup keeps the wheel for its own items. */
+static bool GameSetup_Scroll(float fdf_x, float fdf_y, int delta) {
+    if (!delta || UI_HasActivePopup() || !setup.team_container ||
+        !UI_FrameContainsPoint(setup.team_container, fdf_x, fdf_y)) return false;
+    setup.scroll = delta > 0 ? (setup.scroll ? setup.scroll - 1 : 0) : setup.scroll + 1;
+    GameSetup_DrawSlotConfigs();
+    return true;
+}
+
 uiScreen_t gameSetupScreen = {
     .name = "game-setup",
     .left = setup_lf,
@@ -1332,4 +1350,5 @@ uiScreen_t gameSetupScreen = {
     .refresh = GameSetup_Refresh,
     .draw = GameSetup_Draw,
     .key_event = GameSetup_KeyEvent,
+    .scroll = GameSetup_Scroll,
 };
