@@ -81,7 +81,8 @@ def problems(number: int, run=gh, owner_decided: bool = False, fixes_dev: bool =
                           "conclusion,headSha,url"))
     if runs and runs[0].get("conclusion") == "failure" and not fixes_dev:
         found.append(f"{BASE} is red at {runs[0]['headSha'][:8]} ({runs[0].get('url', '')}): repair {BASE} first, "
-                     f"and merge only that repair onto it (--fixes-dev)")
+                     f"and merge only that repair onto it (--fixes-dev). Look for an open repair before writing "
+                     f"one (`gh pr list --base {BASE} --search \"Fix {BASE} in:title\"`), and title yours \"Fix {BASE}: ...\"")
     return found, pr
 
 

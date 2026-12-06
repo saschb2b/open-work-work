@@ -29,9 +29,12 @@ python tools\oww.py build release                # CI's -O2 -Werror build, in bu
 python tools\oww.py linux test-menu              # a Linux-only suite, in CI's image through Docker
 ```
 
-`linux` needs Docker and the image of `tools/ci/Dockerfile` (`docker build -f tools/ci/Dockerfile -t open-work-work-ci .`). It
-copies the checkout's tracked and new files into a Docker volume of its own and builds there, so the second run
-compiles only what changed and the Windows `build\` folder is never touched; `--reset` empties the volume.
+`linux` needs Docker; it builds the image of `tools/ci/Dockerfile` (`open-work-work-ci`) on its first run. It
+copies the checkout's tracked and new files (without the pictures of `docs/`) into a Docker volume of its own and
+builds there, so the second run compiles only what changed and the Windows `build\` folder is never touched;
+`--reset` empties the volume. A file is copied only when its content changed and gets the container's time then,
+so an edit made while an earlier run was still compiling is rebuilt too. Run one `linux` command at a time in a
+checkout: two would build in the same tree.
 
 ## Fresh machine, as CI builds it
 

@@ -50,6 +50,7 @@ tools/oww_mcp.py serves build, test and shot as MCP tools (.mcp.json).
 from __future__ import annotations
 
 import argparse
+import difflib
 import hashlib
 import io
 import os
@@ -212,6 +213,15 @@ def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
     return proc.returncode == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
 
 
+def test_suites() -> list[str]:
+    """The suite of every TEST(suite, name) in the test folders."""
+    found: set[str] = set()
+    for folder in ("tests", "games/warcraft-3/tests", "games/warcraft-3/game/tests"):
+        for path in (ROOT / folder).glob("*.c"):
+            found.update(re.findall(r"^TEST\((\w+),", path.read_text(encoding="utf-8", errors="replace"), re.M))
+    return sorted(found)
+
+
 def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, str]:
     """One suite of `make test-<suite>`; with a pattern, only its matching tests."""
     suite = suite.removeprefix("test-")
@@ -238,8 +248,12 @@ def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, st
     ran = any(TEST_SUMMARY.search(line) for line in lines)
     if not ran:  # a crash prints no summary: show where the output stopped
         found += ["no summary line: the program stopped early (a crash?). Last lines:", *lines[-8:]]
-    head = f"{suite} {pattern!r}: {'ok' if proc.returncode == 0 and ran else f'exit {proc.returncode}'} " \
-           f"in {time.time() - started:.0f}s; log {log}"
+    elif any(" in 0 test(s)" in line for line in lines):  # a typo in the pattern must not read as a pass
+        near = difflib.get_close_matches(pattern.split(".")[0].strip("*"), test_suites(), n=8, cutoff=0.5)
+        found, ran = [f"no test matches {pattern!r} (suite.test, with * wildcards)"
+                      + (f"; suites with a name like it: {', '.join(near)}" if near else "")], False
+    state = "ok" if proc.returncode == 0 and ran else f"exit {proc.returncode}" if proc.returncode else "no test ran"
+    head = f"{suite} {pattern!r}: {state} in {time.time() - started:.0f}s; log {log}"
     return proc.returncode == 0 and ran, "\n".join([head, *found])
 
 
@@ -249,14 +263,18 @@ def linux_volume() -> str:
     return "oww-linux-" + hashlib.sha1(str(ROOT).lower().encode()).hexdigest()[:10]
 
 
-def source_tar(out) -> int:
-    """Write the checkout's tracked and new files to `out` as a tar stream: with their times, so make rebuilds only
-    what changed, and git's executable bits, which a Windows file system does not keep. `.oww-files` lists them, so
-    the receiver can delete what is gone from the checkout."""
+DOC_PICTURES = re.compile(r"^docs/.*\.(jpe?g|png|gif)$", re.I)  # 20 of the checkout's 52 MiB; no build or test reads one
+
+
+def source_tar(out, pictures: bool = True) -> int:
+    """Write the checkout's tracked and new files to `out` as a tar stream, with git's executable bits, which a
+    Windows file system does not keep. `.oww-files` lists them, so the receiver can delete what is gone from the
+    checkout."""
     def git(*args):
         return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True).stdout.decode().split("\0")
     executable = {entry.split("\t", 1)[1] for entry in git("ls-files", "-s", "-z") if entry.startswith("100755")}
-    names = [n for n in git("ls-files", "-z", "--cached", "--others", "--exclude-standard") if n and (ROOT / n).is_file()]
+    names = [n for n in git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+             if n and (ROOT / n).is_file() and (pictures or not DOC_PICTURES.match(n))]
     with tarfile.open(fileobj=out, mode="w|") as tar:
         listing = "".join(f"./{name}\n" for name in names).encode()
         info = tarfile.TarInfo(".oww-files")
@@ -270,14 +288,25 @@ def source_tar(out) -> int:
     return len(names)
 
 
-# Runs in the container: unpack the sources over the last run's tree, drop files the checkout no longer has (build/
-# is the Linux build's own), then make. The umbrella `test` runs its suites through its own parallel sub-make.
+# Runs in the container: bring the last run's tree up to the checkout, drop files the checkout no longer has (build/
+# is the Linux build's own), then make. A file is written only when its content changed, and then with the
+# container's own time: unchanged files keep theirs, so make rebuilds only what changed, and a changed file is newer
+# than everything the last run built. The checkout's own times would not do: a file edited while a run was still
+# compiling is older than the object that run made from its old content, and make would keep the stale program.
+# The umbrella `test` runs its suites through its own parallel sub-make.
 LINUX_SCRIPT = r"""set -e
+mkdir -p /tmp/in /src
+tar -xf - -C /tmp/in
+cd /tmp/in
+find . -type f ! -name .oww-files -print0 | while IFS= read -r -d '' f; do
+    cmp -s "$f" "/src/$f" || { mkdir -p "/src/${f%/*}"; cp "$f" "/src/$f"; }
+done
+find . -type f -perm -u+x -print0 | (cd /src && xargs -0 -r chmod 755)
+find . -type f ! -perm -u+x ! -name .oww-files -print0 | (cd /src && xargs -0 -r chmod 644)
 cd /src
-tar -xf -
 find . -path ./build -prune -o -type f -print | sort > /tmp/have
-sort .oww-files > /tmp/want
-comm -23 /tmp/have /tmp/want | grep -v '^\./\.oww-files$' | xargs -r -d '\n' rm -f
+sort /tmp/in/.oww-files > /tmp/want
+comm -23 /tmp/have /tmp/want | xargs -r -d '\n' rm -f
 case " $* " in *" test "*) exec make "$@" ;; *) exec make -j"$(nproc)" "$@" ;; esac
 """
 
@@ -321,21 +350,22 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
             return False, "docker build failed:\n" + built.stderr.decode(errors="replace")[-2000:]
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     started = time.time()
-    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args, options=["-v", f"{volume}:/src"])
+    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args, options=["-v", f"{volume}:/src", "--tmpfs", "/tmp/in"],
+                             pictures=False)
     log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
            f"log {log} (the build tree is the Docker volume {volume})"
     return code == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
 
 
-def in_container(image: str, script: str, *args: str, options: list[str]) -> tuple[int, str]:
+def in_container(image: str, script: str, *args: str, options: list[str], pictures: bool = True) -> tuple[int, str]:
     """Run `script` in a container of `image`, with the checkout's files as a tar stream on its standard input."""
     proc = subprocess.Popen(["docker", "run", "--rm", "-i", *options, image, "bash", "-c", script, "oww", *args],
                             cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             env={**os.environ, "MSYS_NO_PATHCONV": "1", "MSYS2_ARG_CONV_EXCL": "*"})
     reader = ThreadPoolExecutor(max_workers=1).submit(proc.stdout.read)  # read while writing, or both sides block
     try:
-        source_tar(proc.stdin)
+        source_tar(proc.stdin, pictures)
         proc.stdin.close()
     except (BrokenPipeError, OSError):
         pass  # the container stopped early; its output says why

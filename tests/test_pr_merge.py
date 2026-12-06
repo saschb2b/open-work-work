@@ -65,7 +65,8 @@ class PrMergeTests(unittest.TestCase):
         self.assertIn("git merge origin/dev", text)
 
     def test_a_red_dev_takes_only_its_repair(self):
-        self.refused("dev is red at feedface", dev="failure")
+        text = self.refused("dev is red at feedface", dev="failure")
+        self.assertIn('gh pr list --base dev --search "Fix dev in:title"', text)  # two agents repaired #79 twice
         fake = FakeGh(dev="failure")
         self.assertTrue(tool.merge(7, fake, fixes_dev=True)[0])
         self.assertEqual(len(fake.merges()), 1)

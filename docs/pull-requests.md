@@ -86,5 +86,12 @@ description holds an open "Decision for the owner" (`--owner-decided` once the o
 
 A green pull request proves its own head, not `dev` after the merge. On 2026-12-06 seven green pull requests were
 merged within seven minutes; one had renamed a struct field another one used, and `dev` stopped compiling while
-later merges kept going in on top. With several pull requests ready: merge one, merge `dev` into the next, wait for
-its CI, merge it.
+later merges kept going in on top. An hour later a pull request was merged two minutes before its Linux tests
+finished: they failed, on a test that another merge had broken (`ForceEnumPlayers` skipping empty slots under a
+test that enumerated every player), and `dev` was red again. With several pull requests ready: merge one, merge
+`dev` into the next, wait for its CI, merge it.
+
+**When `dev` is red**, nothing else merges until it is repaired. Look for an open repair before writing one
+(`gh pr list --base dev --search "Fix dev in:title"`): the first break was repaired twice, by two agents four
+minutes apart. A repair is a pull request of its own, titled `Fix dev: ...`, holding only the repair, and merged
+with `tools/pr_merge.py N --fixes-dev`.
