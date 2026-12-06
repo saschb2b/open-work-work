@@ -5889,9 +5889,11 @@ TEST(wc3_api, customize_entity_publishes_automatic_minimap_contacts) {
     globals.CustomizeEntity(3, &ent, &state);
     T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
 
+    /* A structure stays an ordinary contact; its EF_BUILDING is what gives it the building size. */
     state.flags = EF_BUILDING;
     globals.CustomizeEntity(3, &ent, &state);
-    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_BUILDING);
+    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
+    T_ASSERT(state.flags & EF_BUILDING);
 
     ui.hideOnMinimap = true;
     T_ASSERT(!globals.IsSnapshotPriorityEntity(3, &ent));

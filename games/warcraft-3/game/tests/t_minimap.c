@@ -19,7 +19,8 @@ static void *test_minimap_load_streamed(void *context, cstring_t path) {
 
 TEST(wc3_minimap, marker_sizes_match_retail_capture_calibration) {
     vec2_t const unit = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_UNIT);
-    vec2_t const building = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_BUILDING);
+    vec2_t const building = { WC3_MINIMAP_BUILDING_SIZE, WC3_MINIMAP_BUILDING_SIZE };
+    vec2_t const camp = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_CREEP_CAMP);
     vec2_t const special = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_GOLD_MINE);
     vec2_t const hero = wc3_minimap_marker_size(WC3_MINIMAP_CONTACT_HERO);
 
@@ -31,6 +32,8 @@ TEST(wc3_minimap, marker_sizes_match_retail_capture_calibration) {
     T_FEQ(special.y, 0.0105f, 0.000001f);
     T_FEQ(hero.x, 0.014f, 0.000001f);
     T_FEQ(hero.y, 0.014f, 0.000001f);
+    T_FEQ(camp.x, 0.0155f, 0.000001f);
+    T_FEQ(camp.y, 0.0155f, 0.000001f);
 
     rect_t const marker = wc3_minimap_marker_rect(&(vec2_t){ 0.5f, 0.25f }, WC3_MINIMAP_CONTACT_HERO);
     T_FEQ(marker.x, 0.493f, 0.000001f);
