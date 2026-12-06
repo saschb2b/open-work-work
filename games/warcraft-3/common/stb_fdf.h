@@ -214,6 +214,7 @@ struct uiFrameDef_s {
     } Backdrop;
     UINAME DialogBackdropName;
     frameDef_t const *DialogBackdrop;
+    float Value; /* sent as uiFrame_t.value by types that derive none: a SIZE_TO_CONTENT box's bottom padding */
     struct {
         uint32_t model;
     } Portrait;

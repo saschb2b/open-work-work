@@ -350,5 +350,9 @@ bool W3_EncodeFile(w3FileKind_t kind, void const *file, uint8_t **out, uint32_t 
 void W3_FreeFile(w3FileKind_t kind, void *file);
 /* Free what one record of a placement file (W3F_DOO: dooDoodad_t, W3F_UNITS: dooUnit_t) holds, not the record. */
 void W3_ReleaseRecord(w3FileKind_t kind, void *rec);
+/* A deep copy of one placement record of file into copy (freed by W3_ReleaseRecord), and whether two records of file
+ * write the same bytes: the editor's properties dialogs edit a copy and make an edit only of a change. */
+bool W3_CopyRecord(w3FileKind_t kind, void const *file, void const *rec, void *copy);
+bool W3_SameRecord(w3FileKind_t kind, void const *file, void const *a, void const *b);
 
 #endif

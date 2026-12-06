@@ -16,7 +16,9 @@
 #define ED_OBJECT_ROWS 18    // lines of the Doodad palette's object list, each [StandardLabel] Height high
 
 /* The palette the palette window shows: the Layer menu's choice. */
-typedef enum { PALETTE_TERRAIN, PALETTE_DOODADS, PALETTE_UNITS } edPaletteKind_t;
+typedef enum {
+    PALETTE_TERRAIN, PALETTE_DOODADS, PALETTE_UNITS, PALETTE_REGIONS, PALETTE_CAMERAS, PALETTE_COUNT
+} edPaletteKind_t;
 
 /* A category: a row of [DoodadCategories] or [DestructibleCategories], "WESTRING_KEY,icon" under the letter the
  * tables' category column names. */
