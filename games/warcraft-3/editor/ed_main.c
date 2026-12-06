@@ -5,6 +5,8 @@
 #include "ed_local.h"
 #include "ed_control.h"
 #include "ed_escape.h"
+#include "ed_height.h"
+#include "ed_keypan.h"
 #include "ed_minimap.h"
 #include <stdarg.h>
 
@@ -174,13 +176,14 @@ static bool Ed_OverUI(void) {
 static void Ed_Event(SDL_Event const *e) {
     if (!ed.input) nk_input_begin(ed.nk), ed.input = true;
     Ed_NuklearInput(e);
+    Ed_KeyPanEvent(e);
     if (e->type == SDL_QUIT) {
         Ed_Ask(AFTER_QUIT);
         return;
     }
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
     if (ed.dialog != DLG_NONE) return;
-    if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
+    if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
     else if (ed.drag != DRAG_NONE || !(Ed_OverUI() || Ed_DropDownTakes(e))) Ed_ViewEvent(e);
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
@@ -191,6 +194,7 @@ static bool Ed_Frame(uint32_t msec) {
     nk_input_end(ed.nk);
     ed.input = false;
     ed.window = ed.re->GetWindowSize();
+    Ed_KeyPanFrame(msec);
     Ed_ViewFrame(msec);
     Ed_UIFrame();
     EdGL_Render();

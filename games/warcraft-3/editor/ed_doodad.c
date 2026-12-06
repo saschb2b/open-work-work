@@ -82,18 +82,27 @@ static w3Site_t Ed_Site(edObject_t const *o) {
                        .foot = W3_PathTexture(tables, o->row->id), .version = doo ? doo->version : 0 };
 }
 
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site) {
+    FOR_EACH_ARRAY(edObject_t, o, edd.objects) if (o->row->id == id) return *site = Ed_Site(o), true;
+    return false;
+}
+
 /* The chosen object placed at x, y as one edit: World Editor's defaults, drawn from the palette's generator, and the
  * creation number after the highest war3map.doo holds. TODO: whether World Editor counts on from the highest number
- * or keeps a counter of its own the maps cannot tell; they leave the numbers of deleted objects unused (148 of 187). */
-bool Ed_PlaceAt(float x, float y) {
+ * or keeps a counter of its own the maps cannot tell; they leave the numbers of deleted objects unused (148 of 187).
+ * turn is a script's facing for it (ed_place, radians) over the row's, NULL as a click places. */
+bool Ed_PlaceTurned(float x, float y, float const *turn) {
     edList_t const *list = Ed_List(LAYER_DOODADS);
     if (edd.object < 0 || !list) return false;
-    w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
+    w3Site_t site = Ed_Site(&edd.objects[edd.object]);
+    site.turn = turn;
     dooDoodad_t d = W3_NewPlacement(&site, (float[]){ x, y }, &edd.rng);
     dooDoodad_t const *recs = (dooDoodad_t const *)list->recs;
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) d.editorId = MAX(d.editorId, recs[i].editorId + 1);
     return Ed_Place(LAYER_DOODADS, &d);
 }
+
+bool Ed_PlaceAt(float x, float y) { return Ed_PlaceTurned(x, y, NULL); }
 
 /* The placement a click at the pointer would make, without making it: false while no object is chosen or the pointer is
  * off the map. The viewport draws its model there (ed_models.c) and an outline. */
@@ -125,6 +134,21 @@ void Ed_DrawOutline(struct nk_command_buffer *out, float const pos[3]) {
 static bool Ed_InCategory(edObject_t const *o, edCategory_t const *c) {
     char const letter[2] = { (char)c->b.value, '\0' };
     return o->table == c->table && o->row->category && !strcmp(o->row->category, letter);
+}
+
+/* The object of an id chosen, as clicks do it (a script's ed_choose, ed_choose.c): the Layer menu's Doodads, which
+ * puts the terrain brush down (and the Unit palette's object, the caller's to put down: ed_unit.h is above this
+ * file), the category menu on the object's category, the click on its name. False, and nothing changed, when the open
+ * map's palette does not list the id (another tileset's, The Frozen Throne's in a Reign of Chaos map) or no category
+ * shows it. */
+bool Ed_DoodadChoose(uint32_t id) {
+    FOR_EACH_ARRAY(uint32_t, i, edd.listed) FOR_LOOP(c, edd.objects[*i].row->id == id ? edd.num_cats : 0) {
+        if (!Ed_InCategory(&edd.objects[*i], &edd.cats[c])) continue;
+        edd.palette = PALETTE_DOODADS, ed.brush.tool = -1;
+        edd.cat = c, edd.object = (int32_t)*i, ed.sel.index = -1;
+        return true;
+    }
+    return false;
 }
 
 /* The Doodad palette in the palette window's place, at least min_w wide and as wide as the longest name: the category

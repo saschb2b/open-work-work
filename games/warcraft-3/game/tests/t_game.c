@@ -1201,8 +1201,8 @@ TEST(wc3_game, attack_alert_shows_advisor_text_without_message_log_entry) {
 
     G_WC3_AttackAlert(victim, attacker);
 
-    T_STREQ(owner->message.text, "The battle has been joined.");
-    T_ASSERT(owner->message.end_time > level.time);
+    T_STREQ(owner->message.lines[0].text, "The battle has been joined.");
+    T_ASSERT(owner->message.lines[0].end_time > level.time);
     T_EQ(owner->message_log.count, 0);
     T_EQ(alert_ping_count, 1);
 
@@ -1239,7 +1239,7 @@ TEST(wc3_game, allied_attack_alert_formats_attacked_player_name) {
 
     G_WC3_AttackAlert(victim, attacker);
 
-    T_STREQ(ally->message.text, "Jaina is under attack.");
+    T_STREQ(ally->message.lines[0].text, "Jaina is under attack.");
     T_EQ(ally->message_log.count, 0);
     T_EQ(alert_ping_count, 1);
     T_EQ(alert_ping_target, &g_edicts[2]);
@@ -3769,35 +3769,48 @@ TEST(wc3_game, hud_quest_rows_show_undiscovered_and_completed_state) {
 
 TEST(wc3_game, hud_message_overlay_loads_authored_geometry) {
     memset(&hud.msg_root, 0, sizeof(hud.msg_root));
+    memset(&hud.msg_box, 0, sizeof(hud.msg_box));
     memset(&hud.msg_text, 0, sizeof(hud.msg_text));
     UI_LoadHudMessage();
     T_ASSERT(hud.msg_text.Name[0]);
-    T_FEQ(hud.msg_text.Width, 0.30f, 0.001f);
-    T_FEQ(hud.msg_text.Height, 0.145f, 0.001f);
-    T_FEQ(hud.msg_text.Font.Size, 0.010f, 0.001f);
-    T_FEQ(hud.msg_text.Points.x[FPP_MIN].offset, 0.05f, 0.001f);
-    T_FEQ(hud.msg_text.Points.y[FPP_MIN].offset, -0.30f, 0.001f);
+    /* Retail's UnitMessage frame (Warcraft III.exe 0x5e85ad): 0.5 wide, BOTTOM on the error line's top. Its 0.25 holds
+     * trunc(0.25 / 0.017) = 14 whole lines of the fixture's font, and the box clips to them. */
+    T_FEQ(hud.msg_box.Width, 0.5f, 0.0001f);
+    T_FEQ(hud.msg_box.Height, 14 * 0.017f, 0.0001f);
+    T_ASSERT(hud.msg_box.ui_flags & UIFLAG_CLIP_CHILDREN);
+    T_FEQ(hud.msg_box.Points.x[FPP_MID].offset, -0.098125f, 0.0001f);
+    T_FEQ(hud.msg_box.Points.y[FPP_MAX].offset, 0.2305f, 0.0001f);
+    /* One message is one line high and grows to its wrapped text; MiscUI.txt's 0.017, not the stock 0.015. */
+    T_FEQ(hud.msg_text.Height, 0.017f, 0.0001f);
+    T_ASSERT(hud.msg_text.ui_flags & UIFLAG_SIZE_TO_CONTENT);
+    T_FEQ(hud.msg_text.Font.Size, 0.017f, 0.0001f);
+    T_FEQ(hud.msg_text.Font.LineHeight, 0.017f, 0.0001f);
+    T_EQ(hud.msg_text.Font.Justification.Vertical, FONT_JUSTIFYTOP);
+    /* Retail's black shadow one thousandth right and down (0x5e8650). */
+    T_EQ(hud.msg_text.Font.ShadowColor.a, 255);
+    T_EQ(hud.msg_text.Font.ShadowColor.r, 0);
+    T_FEQ(hud.msg_text.Font.ShadowOffset.x, 0.001f, 0.00001f);
+    T_FEQ(hud.msg_text.Font.ShadowOffset.y, -0.001f, 0.00001f);
 }
 
 TEST(wc3_game, hud_message_overlay_position_is_runtime_data) {
     vec2_t pos = { 0.20f, 0.10f };
     UI_LoadHudMessage(); // geometry comes from the authored template, not from an earlier test
-    FRAMEDEF frame = MessageFrame(&pos, "Runtime message");
-    T_FEQ(frame.Width, 0.30f, 0.001f);
-    T_FEQ(frame.Height, 0.145f, 0.001f);
-    T_FEQ(frame.Points.x[FPP_MIN].offset, 0.20f, 0.001f);
-    /* Formula: -(0.30 - pos.y); JASS y=0 anchors at 0.30 from screen top,
-     * positive JASS y shifts the text upward (toward screen top, less negative offset). */
-    T_FEQ(frame.Points.y[FPP_MIN].offset, -(0.30f - 0.10f), 0.001f);
-    T_STREQ(frame.Text, "Runtime message");
+    FRAMEDEF box = MessageBox(&pos);
+    /* Retail (0x5f4860) moves the box's BOTTOM from its stock point toward (0.8, 0.452) by x and y:
+     * x 0.301875 + 0.498125 * 0.2 = 0.4015, y 0.2305 + 0.2215 * 0.1 = 0.25265. */
+    T_FEQ(box.Points.x[FPP_MID].offset, 0.4015f - 0.4f, 0.0001f);
+    T_FEQ(box.Points.y[FPP_MAX].offset, 0.25265f, 0.0001f);
+    T_FEQ(box.Width, 0.5f, 0.0001f);
 }
 
-TEST(wc3_game, hud_message_overlay_invalid_position_keeps_fdf_anchor) {
-    vec2_t pos = { -1.0f, UI_BASE_HEIGHT + 1.0f };
-    UI_LoadHudMessage(); // the fallback anchor is the authored template, not state from an earlier test
-    FRAMEDEF frame = MessageFrame(&pos, "Authored position");
-    T_FEQ(frame.Points.x[FPP_MIN].offset, 0.05f, 0.001f);
-    T_FEQ(frame.Points.y[FPP_MIN].offset, -0.30f, 0.001f);
+TEST(wc3_game, hud_message_overlay_clamps_negative_position_at_zero_only) {
+    vec2_t pos = { -1.0f, 1.5f };
+    UI_LoadHudMessage(); // the stock anchor is the authored template, not state from an earlier test
+    FRAMEDEF box = MessageBox(&pos);
+    /* Negative x stays at the stock point; retail has no upper clamp, so y 1.5 goes past (.., 0.452). */
+    T_FEQ(box.Points.x[FPP_MID].offset, -0.098125f, 0.0001f);
+    T_FEQ(box.Points.y[FPP_MAX].offset, 0.2305f + 0.2215f * 1.5f, 0.0001f);
 }
 
 TEST(wc3_game, overhead_bar_fill_keeps_warsmash_three_pixel_inset) {

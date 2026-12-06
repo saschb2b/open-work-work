@@ -27,8 +27,10 @@ ButtonSize_Medium=28
 
 [WorldEditColors]
 SelectedButtonOverlay=80,0,0,255
+ClickHelperColor=120,200,30,60
 MapSizeDlg_BorderOverlay=100,10,20,30
 MapSizeDlg_CameraBounds=255,200,0,10
+MapSizeDlg_NewTerrain=240,30,190,20
 
 // Lordaeron Summer first, then Northrend, and no Z.
 [TileSets]
@@ -78,6 +80,7 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 [WorldEditMisc]
 RandomUnitScale=3.0
 RandomBuildingScale=6.0
+ClickHelperScale=0.6
 // A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
 StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.50,0.50
@@ -130,6 +133,7 @@ StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
 StartLocation=Objects\Test\StartLocation.mdl
 InvalidObject=Objects\Test\Gone.mdl
 InvalidModel=Objects\Test\InvalidModel.mdl
+ClickHelper=Objects\Test\StartLocation.mdl
 RandomUnitModel=Objects\Test\RandomObject.mdl
 ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-X.blp
 ToolBarIcon_Open=ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp

@@ -74,14 +74,14 @@
 typedef enum {
     S_APPNAME,
     S_MENU_FILE, S_MENU_EDIT, S_MENU_VIEW, S_MENU_OPEN, S_MENU_SAVE, S_MENU_SAVEAS, S_MENU_TESTMAP, S_MENU_EXIT,
-    S_MENU_NEW, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
+    S_MENU_NEW, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR, S_MENU_VIEWSELECTION, S_HOTKEY_HOME,
     S_UNDO_TRANSLATE_DOODAD, S_UNDO_TRANSLATE_UNIT, S_UNDO_DELETE_DOODAD, S_UNDO_DELETE_UNIT,
     S_MENU_DOODADS, S_MENU_UNITS, S_MENU_PATHING, S_MENU_REGIONS,
     S_TOOLBAR_NEW, S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
     S_OK, S_CANCEL, S_YES, S_NO, S_FILTER, S_SAVECHANGES, S_DOODADS, S_UNITS, S_HOTKEY_CTRL, S_HOTKEY_DELETE,
     S_ERROR_CANTOPEN, S_ERROR_CANTLOAD, S_ERROR_CANTSAVE, S_ERROR_CANTEXECUTE, S_ERROR_SYSTEM,
     S_PALETTE_TERRAIN, S_BRUSH_HEIGHT, S_BRUSHSIZE, S_BRUSHSHAPE, S_UNDO_TERRAIN_BRUSH, S_BRUSH_TEXTURE, S_BRUSH_CLIFF,
-    S_BRUSH_CLIFFTYPE, S_MENU_ADVANCED, S_MENU_MODTILESET, S_MENU_REPLACETILES, S_MENU_REPLACECLIFFTYPE,
+    S_BRUSH_CLIFFTYPE, S_MENU_ADVANCED, S_MENU_MODTILESET, S_MENU_REPLACETILES, S_MENU_REPLACECLIFFTYPE, S_MENU_RESETTEXVAR,
     S_MODIFYTEXTURES, S_MODTEX_BASETILESET, S_MODTEX_SHIFTLEFT, S_MODTEX_SHIFTRIGHT, S_MODTEX_REMOVETILE,
     S_MODTEX_SPACEUSED, S_MODTEX_SPACELEFT, S_MODTEX_CLIFFNOTE, S_MODTEX_USECUSTOM, S_MODTEX_ADDITIONALTEX,
     S_MODTEX_ADDTILE, S_MODTEX_REPLACETILE, S_WARNING_REVERTINGTILESET,
@@ -169,7 +169,7 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
  * of typing in war3map.j (rec.script). From CMD_TERRAIN on each holds war3map.w3e vertices (rec.terrain): a brush
  * stroke, Modify Tileset (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
-    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_TERRAIN, CMD_TILESET,
+    CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_RESIZE, CMD_TERRAIN, CMD_TILESET,
     CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
@@ -205,11 +205,11 @@ typedef struct {
     edCmdKind_t kind;
     edLayer_t layer;
     uint32_t index;
-    float from[2], to[2]; /* CMD_MOVE: x and y before and after */
+    float from[2], to[2], z[2]; /* CMD_MOVE: x and y before and after, and z (ed_height.c) */
     /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
-     * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h) */
+     * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h); CMD_RESIZE (ed_resize.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
-            struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; } rec;
+            struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; struct edResize *resize; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
     bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
 } edCmd_t;
@@ -276,7 +276,7 @@ typedef struct {
     bool layers[LAYER_COUNT];
     edPick_t sel;
     edDrag_t drag;
-    float drag_from[2];
+    float drag_from[3];
     edDialog_t dialog;
     edAfter_t after;
     PATHSTR pending;          /* the map Open chose while the discard question is up */
@@ -391,6 +391,7 @@ void Ed_DialogEnd(bool shown);
 void Ed_Put(float x, float y, float w, float h);
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count);
 bool Ed_PalButton(edButton_t const *b, bool chosen);
+bool Ed_MenuRow(cstring_t label, cstring_t keys, bool can);
 float Ed_TextWidth(cstring_t text);
 cstring_t Ed_Title(edString_t s, char *out, size_t size);
 

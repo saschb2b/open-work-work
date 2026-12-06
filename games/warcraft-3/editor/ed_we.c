@@ -12,6 +12,7 @@
  * shows its key.
  */
 #include "ed_doodad.h"
+#include "ed_gamecam.h"
 #include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_region.h"
@@ -20,6 +21,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_nudge.h"
 #include "ed_object.h"
 #include "common/stb_slk.h"
 
@@ -42,6 +44,8 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_UNDO] = "WESTRING_MENU_UNDO",
     [S_MENU_REDO] = "WESTRING_MENU_REDO",
     [S_MENU_CLEAR] = "WESTRING_MENU_CLEAR",
+    [S_MENU_VIEWSELECTION] = "WESTRING_MENU_VIEWSELECTION",
+    [S_HOTKEY_HOME] = "WESTRING_HOTKEY_HOME",
     [S_UNDO_TRANSLATE_DOODAD] = "WESTRING_UNDO_TRANSLATE_DOODAD",
     [S_UNDO_TRANSLATE_UNIT] = "WESTRING_UNDO_TRANSLATE_UNIT",
     [S_UNDO_DELETE_DOODAD] = "WESTRING_UNDO_DELETE_DOODAD",
@@ -83,6 +87,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_MODTILESET] = "WESTRING_MENU_MODTILESET",
     [S_MENU_REPLACETILES] = "WESTRING_MENU_REPLACETILES",
     [S_MENU_REPLACECLIFFTYPE] = "WESTRING_MENU_REPLACECLIFFTYPE",
+    [S_MENU_RESETTEXVAR] = "WESTRING_MENU_RESETTEXVAR",
     [S_MODIFYTEXTURES] = "WESTRING_MODIFYTEXTURES",
     [S_MODTEX_BASETILESET] = "WESTRING_MODTEX_BASETILESET",
     [S_MODTEX_SHIFTLEFT] = "WESTRING_MODTEX_SHIFTLEFT",
@@ -567,6 +572,7 @@ static void Ed_LoadStrings(void) {
     if (text && !ok) fprintf(stderr, "editor: World Editor's strings do not parse\n");
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ini, ed_string_keys[s], ed.text[s]);
     Ed_LoadObjects(ini); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
+    Ed_LoadGameCam(ini);
     Ed_LoadData(ini);
     Ed_LoadTiles(ini);
     Ed_LoadCliffs(ini);
@@ -577,6 +583,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadNudge(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 

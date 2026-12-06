@@ -38,6 +38,8 @@ void R_RegisterMap(cstring_t mapFileName);
 /* A file of the registered map changed (the map editor's edit): the game's renderer redraws what it built from it.
  * False, logged, when the change needs the map registered again. */
 bool R_UpdateMapFile(cstring_t name, void const *data, uint32_t size);
+/* The same when only a rectangle of the file's records changed (a brush stroke): what stands on those is redrawn. */
+bool R_UpdateMapFilePart(cstring_t name, mapFilePart_t const *part);
 /* Optional archive layer between map imports and base data for the loaded map. Returns the path that
  * resolves `asset` inside that layer, or false when the layer does not contain it. */
 bool R_GameAssetCandidate(cstring_t asset, string_t candidate, uint32_t candidate_size);

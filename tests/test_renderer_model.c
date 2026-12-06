@@ -4031,6 +4031,7 @@ line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) { return (
 texture_t const *R_BlightTexture(void) { return texture_load_result; }
 w3TerrainArt_t const *R_TerrainArt(uint32_t id) { (void)id; return NULL; }
 void R_BuildCameraHeightMap(cameraHeightBuild_t const *build) { (void)build; }
+void R_UpdateCameraHeightMap(cameraHeightBuild_t const *build, uint32_t const cells[4]) { (void)build, (void)cells; }
 void R_FreeCameraHeightMap(cameraHeightMap_t *map) { (void)map; }
 void R_ShutdownFogOfWar(void) {}
 void R_InitFogOfWar(uint32_t width, uint32_t height) { (void)width; (void)height; }
@@ -4619,11 +4620,11 @@ static int test_no_file(cstring_t name, void **buffer) {
 
 /* The map editor's terrain edit (_W3M_UpdateMapFile): a vertex whose height changed is replaced and marks the
  * segments that share it for the next frame's rebuild, and the height reads back at once; ramp ends are marked as
- * at load; bytes that change nothing rebuild nothing; a short file, another size or another file is refused and the
+ * at load; bytes that change nothing rebuild nothing; a short file or another file is refused and the
  * terrain stays as drawn. */
 TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1 };
-    uint32_t ground = MAKEFOURCC('L', 'd', 'r', 't'), size, other_size;
+    uint32_t ground = MAKEFOURCC('L', 'd', 'r', 't'), size;
     war3map_t map = { .version = 11, .tileset = 'L', .grounds = &ground, .num_grounds = 1, .width = W, .height = H };
     war3map_t const *saved_world = tr.world;
     ri.MemAlloc = test_alloc; ri.MemFree = test_free;
@@ -4659,22 +4660,21 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     T_EQ(w3_terrain_dirty_segments[0], 1);
     T_EQ(w3_terrain_dirty_segments[1], 1);
 
-    /* a cut file, another size, or a file the update does not know leaves the drawn terrain alone */
+    /* a cut file or a file the update does not know leaves the drawn terrain alone */
     void const *drawn = map.vertices;
-    uint8_t *other = test_w3e_bytes(&(testW3e_t){ W, H - 1, 'L', { ground }, 1 }, &other_size);
-    T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", other, other_size));
     T_ASSERT(!_W3M_UpdateMapFile("war3map.w3e", w3e, size - 1));
     T_ASSERT(!_W3M_UpdateMapFile("war3map.doo", w3e, size));
     T_ASSERT(map.vertices == drawn && map.grounds == &ground && map.num_grounds == 1);
     T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 100.0f, 0.001f);
 
-    test_free(other);
     test_free(w3e);
     R_W3ClearTerrainDeformations();
     R_FreeCameraHeightMap(&w3_camera_height);
     test_free(map.vertices);
     tr.world = saved_world;
 }
+
+#include "tests/test_renderer_map_part.inc"
 
 /* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor/shadows.md): one cell per pathing
  * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture
@@ -4716,7 +4716,8 @@ TEST(renderer_terrain, map_editor_shadow_update_redraws_the_baked_shadows) {
 
 /* Modify Tileset hands over war3map.w3e with other tile lists or another tileset: the drawn map takes them, the
  * terrain is built again whole (its segments, nothing left marked for the next frame), the heights read back, and a
- * new tileset's Blight art and water are looked up (the data here has none, logged). */
+ * new tileset's Blight art and water are looked up (the data here has none, logged). Map Size and Camera Bounds hands
+ * over a terrain of another size: the drawn map takes its size and vertices and is built again the same way. */
 TEST(renderer_terrain, map_editor_tile_list_change_rebuilds_the_terrain) {
     enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1 };
     static texture_t placeholder = { .texid = 1 };
@@ -4758,6 +4759,20 @@ TEST(renderer_terrain, map_editor_tile_list_change_rebuilds_the_terrain) {
     T_EQ(map.grounds[0], barrens);
     T_FEQ(R_W3TerrainHeightAtPoint(40 * TILE_SIZE, 5 * TILE_SIZE), 0.0f, 0.001f);
     T_NOT_NULL(g_mapSegments);
+    test_free(w3e);
+
+    /* one segment less wide and one more high, a vertex of it raised */
+    w3e = test_w3e_bytes(&(testW3e_t){ SEGMENT_SIZE + 1, H + SEGMENT_SIZE, 'B', { barrens }, 1 }, &size);
+    memcpy(w3e + size - (SEGMENT_SIZE + 1) * (H + SEGMENT_SIZE - 40) * W3E_VERTEX_FILE_SIZE_V11 + 5 * W3E_VERTEX_FILE_SIZE_V11, &raised, 2);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(map.width, SEGMENT_SIZE + 1);
+    T_EQ(map.height, H + SEGMENT_SIZE);
+    T_EQ(map.tileset, 'B');
+    T_NOT_NULL(g_mapSegments);
+    T_ASSERT(!w3_terrain_rebuild_pending);
+    T_EQ(w3_terrain_dirty_segments[0] + w3_terrain_dirty_segments[1], 0);
+    T_FEQ(R_W3TerrainHeightAtPoint(5 * TILE_SIZE, 40 * TILE_SIZE), 100.0f, 0.001f); /* a row the old terrain lacked */
+    T_FEQ(R_W3TerrainHeightAtPoint(5 * TILE_SIZE, 39 * TILE_SIZE), 0.0f, 0.001f);
 
     test_free(w3e);
     R_FreeMapSegments();

@@ -54,6 +54,10 @@ void Ed_LoadObjects(stbIniCache_t const *strings);
 void Ed_FreeObjects(void);
 void Ed_DoodadOpen(void);
 bool Ed_PlaceAt(float x, float y);
+/* Where an object of an id would go in the open map (Ed_PlaceAt's site); false when neither table lists the id. */
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site);
+bool Ed_PlaceTurned(float x, float y, float const *turn);
+bool Ed_DoodadChoose(uint32_t id);
 void Ed_DoodadPalette(float min_w);
 bool Ed_Placing(dooDoodad_t *d);
 void Ed_DrawPlacing(struct nk_command_buffer *out);

@@ -26,14 +26,15 @@ typedef enum { W3_MODEL_DOODADS, W3_MODEL_DESTRUCTS, W3_MODEL_UNITS, W3_MODEL_IT
  * texFile ("_": none), the texture the model's replaceable texture takes. scale is UnitUI.slk's modelScale or
  * ItemData.slk's scale (0: the placement's); team and custom UnitUI.slk's teamColor and customTeamColor; tint its red,
  * green and blue (255 each where the row has none). sel is the selection circle's size: UnitUI.slk's scale,
- * ItemData.slk's and Doodads.slk's selSize, DestructableData.slk's selcircsize, with its radius in radius. */
+ * ItemData.slk's and Doodads.slk's selSize, DestructableData.slk's selcircsize, with its radius in radius. helper is
+ * useClickHelper of Doodads.slk, DestructableData.slk and UnitUI.slk: World Editor draws its click helper there. */
 typedef struct {
     uint32_t id;
     char *file, *dir, *skin;
     uint32_t numVar;
     float scale;
     int32_t team;
-    bool custom;
+    bool custom, helper;
     int32_t tint[3];
     float sel, radius;
 } w3ModelRow_t;
