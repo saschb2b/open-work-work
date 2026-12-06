@@ -232,6 +232,11 @@ editorImport_t const te_import = {
     .FS_UserMapPath = FS_UserMapDiskPath,
     .CvarString = Cvar_String,
     .StartGame = TE_StartGame,
+    .AddCommand = Cmd_AddCommand,
+    .RemoveCommand = Cmd_RemoveCommand,
+    .Argc = Cmd_Argc,
+    .Argv = Cmd_Argv,
+    .InsertText = Cbuf_InsertText,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
@@ -298,8 +303,8 @@ void TE_Key(SDL_Keycode sym, uint16_t mod) {
     te.wait = 1;
 }
 
-/* Typed text, handed to the editor's event handler as SDL_PollEvent hands it one; Nuklear takes at most
- * NK_INPUT_MAX - 1 bytes a frame, so longer text is typed over several steps. Not through SDL's queue: sdl2-compat
+/* Typed text, handed to the editor's event handler as SDL_PollEvent hands it one; one event holds 31 bytes, so
+ * longer text is typed over several steps (ed_type cuts it itself). Not through SDL's queue: sdl2-compat
  * (MSYS2's SDL2) crashed on an SDL_TEXTINPUT that SDL_PushEvent queued, as on test_launcher.c's dropped folders;
  * text the system types is not affected. */
 void TE_Type(cstring_t text) {

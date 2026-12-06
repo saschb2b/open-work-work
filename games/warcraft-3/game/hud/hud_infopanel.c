@@ -1382,7 +1382,7 @@ static void WriteSimpleUnitHeader(edict_t *ent, cstring_t display_name, bool is_
         UI_SetHidden(unit_action_label, true);
     }
     UI_SetText(hud.simple.SimpleNameValue, "%s", display_name ? display_name : "");
-    unit_name = G_UnitName(ent->class_id);
+    unit_name = G_UnitDisplayName(ent);
 
     /* UI_SendInfoPanel guarantees single-selection. Most timed statuses remain
      * owner-only; Hex is visible on the affected unit's selected panel too. */
@@ -1460,7 +1460,7 @@ uint32_t UI_WriteBuildingQueueShell(edict_t *ent, cstring_t action_key, bool sho
     if (!ent) return 0;
     if (!hud.simple.SimpleInfoPanelUnitDetail) return 0;
 
-    name = G_UnitName(ent->class_id);
+    name = G_UnitDisplayName(ent);
     UI_SetText(hud.simple.SimpleBuildingNameValue, "%s", name);
     UI_SetText(hud.simple.SimpleBuildingDescriptionValue, "%s", "");
     UI_SetHidden(hud.simple.SimpleBuildingDescriptionValue, true);
@@ -1477,10 +1477,7 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     cargo_t *hold = G_GetCargo(ent);
     UnitBalance_t const *balance = ent->data.UnitBalance;
     UnitWeapons_t const *weapons = ent->data.UnitWeapons;
-    cstring_t name = ent->unit_state && ent->unit_state->proper_name && *ent->unit_state->proper_name
-        ? ent->unit_state->proper_name
-        : G_LevelString(G_UnitProfile(ent->class_id)->properNames);
-    cstring_t unit_name = G_UnitName(ent->class_id);
+    cstring_t name = G_HeroDisplayName(ent), unit_name = G_UnitDisplayName(ent);
     bool const is_hero = balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0;
     uint32_t level = is_hero && ent->unit_state->hero.level > 0 ? ent->unit_state->hero.level
                                                  : MAX(1, balance->level);
@@ -1492,8 +1489,6 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     bool has_attack2 = dice2 > 0 && (S_WarClubActive(ent) ? S_UnitAttackSlotEnabled(ent, 1) : UI_HasSecondAttack(weapons));
     int32_t min_damage2 = has_attack2 ? MAX(0, (int32_t)(ent->unit_state->attack2.damageBase + dice2)) : 0;
     int32_t max_damage2 = has_attack2 ? MAX(0, (int32_t)(ent->unit_state->attack2.damageBase + dice2 * ent->unit_state->attack2.sidesPerDie)) : 0;
-
-    if (!name || !*name) name = unit_name;
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
         /* SimpleNameValue owns the Warcraft title font/anchors. Ordinary units
@@ -1535,7 +1530,7 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
                     uiFrame_t frame;
                     char command[64];
                     cstring_t art = FindConfigValue(GetClassName(occupant->class_id), STR_ART);
-                    cstring_t tip = G_UnitName(occupant->class_id);
+                    cstring_t tip = G_UnitDisplayName(occupant);
 
                     if (!art || !*art) {
                         fprintf(stderr, "UI_WC3: missing cargo art for unit %s\n", GetClassName(occupant->class_id));
@@ -1901,12 +1896,17 @@ static void WriteInventoryCover(edict_t *player) {
         return;
     }
     UI_InitFrame(&frame, FT_TEXTURE);
-    UI_SetSize(&frame, 0.128f, 0.175f);
+    /* The 256x512 cover BLP is painted over ConsoleTexture02/03 texel for texel, so it is drawn at the
+     * console's 0.0005 per texel (ConsoleUI.fdf: 0.256 per 512-texel tile, 0.176 for V 0.3125..1). Rows
+     * 0..194 are clear, so V starts at row 195 and the 317 rows left are 0.1585 tall. The height was 0.175,
+     * which stretched them 10% and lifted the cover's wall 0.0145 above the console wall beside it (lion
+     * 0.013, emblem 0.010); a 1.29.2 capture measures the cover at 1.20 px per texel across and down. */
+    frame.Texture.TexCoord.min.y = 0.380859375f;
+    UI_SetSize(&frame, 0.128f, 0.256f * (1.0f - frame.Texture.TexCoord.min.y));
     /* Native WC3 anchor is BOTTOMRIGHT at (0.600, 0.000) in bottom-left coordinates.
      * Relative to Open Work Work's top-left scene origin that is x=0.600, y=0.600. */
     UI_SetPoint(&frame, FRAMEPOINT_BOTTOMRIGHT, NULL, FRAMEPOINT_TOPLEFT, 0.600f, -0.600f);
     frame.AlphaMode = BLEND_MODE_ALPHAKEY;
-    frame.Texture.TexCoord.min.y = 0.380859375f;
     frame.Texture.Image = GI_ImageIndex(&gi, art);
     UI_WriteFrame(&frame);
 }
