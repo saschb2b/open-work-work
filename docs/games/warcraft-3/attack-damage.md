@@ -326,7 +326,7 @@ attacking every selectable destructable merely because it has life.
 
 Relevant coverage is in `games/warcraft-3/game/tests/t_destructable.c`.
 
-## Script damage (`UnitDamageTarget`)
+## Script damage (`UnitDamageTarget`, `UnitDamagePoint`)
 
 `G_ScriptDamageAmount` (`s_attack.c`) is what a trigger's damage takes from a unit. It follows 1.29.2's unit damage
 method (`CUnit` vtable `+0x120`, `0x6677c0`; the native is `0x4aef70`). The native refuses an attack type above 7
@@ -347,6 +347,17 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
 5. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
    `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
 6. A hit that gets through never falls below `min(amount, 1)`.
+
+`UnitDamagePoint` (`0x4aeea0`) refuses an attack type above 7 or a weapon type above 24 and otherwise returns true.
+`G_ScriptDamagePoint` deals the same per-target damage to every unit whose collision circle reaches `radius` of the
+point. Retail's area damage (`0x6eb640`) takes the target mask its `"_"` default names, `0xfdd1f00e`, in the `targs`
+bit order of `WC3_TARGET_FLAG_*`: ground, air and structure units, alive and vulnerable, of every owner, the source
+included (self, player, allies, neutral, enemies). Wards, items and destructables are not in it, so friendly fire is
+retail's behavior (Ultimate Footmen Frenzy makes its own buildings and the caster invulnerable before calling it). A
+delay above 0 goes through `0x6ec000`, which schedules the same call: the targets are those in reach when the delay
+ends. Here a thinker edict with a `damagePoint_t` record waits until `fire_ms`; a source whose slot was reused deals
+the damage without a source. `wc3_script_damage.unit_damage_point_*` and `wc3_save.unit_damage_point_delay_round_trips`
+cover it.
 
 Not modeled yet (`TODO`/`HACK` at the code): a negative amount with `ATTACK_TYPE_NORMAL` heals in retail and does
 nothing here; retail reads a unit in one flag state (seemingly under construction) as defense type normal without
