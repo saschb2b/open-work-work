@@ -550,15 +550,35 @@ static void test_drawarrays_inst(GLenum mode, GLint first, GLsizei count, GLsize
 static struct { uint32_t calls, full_count, range_count, range_first[128], range_vertices[128]; } ground_draw_test;
 /* The production MDX loader uploads and frees geometry; intercept only GL
  * calls so these headless tests also run on macOS without a current context. */
+/* What R_SpliceVertexArrayObject asked of GL: the new buffer's size, each GPU copy and the new range's upload. */
+static struct {
+    GLsizeiptr size; void const *data;
+    uint32_t copies; GLintptr read[2], write[2]; GLsizeiptr copied[2];
+    uint32_t uploads; GLintptr offset; GLsizeiptr uploaded;
+} splice_gl;
 static void test_bufdata(GLenum target, GLsizeiptr size, void const *data, GLenum usage) {
     (void)target; (void)size; (void)data; (void)usage;
+    splice_gl.size = size, splice_gl.data = data;
     if (uv_upload.active && target == GL_ARRAY_BUFFER && size == sizeof(uv_upload.data)) {
         memcpy(uv_upload.data, data, size); uv_upload.uploads++;
     }
 }
+static void test_copybuf(GLenum from, GLenum to, GLintptr read, GLintptr write, GLsizeiptr size) {
+    T_EQ(from, GL_COPY_READ_BUFFER); T_EQ(to, GL_ARRAY_BUFFER);
+    if (splice_gl.copies < 2) {
+        splice_gl.read[splice_gl.copies] = read, splice_gl.write[splice_gl.copies] = write;
+        splice_gl.copied[splice_gl.copies] = size;
+    }
+    splice_gl.copies++;
+}
+static void test_bufsubdata(GLenum target, GLintptr offset, GLsizeiptr size, void const *data) {
+    (void)target; (void)data; splice_gl.uploads++, splice_gl.offset = offset, splice_gl.uploaded = size;
+}
 static void test_delete_ids(GLsizei count, GLuint const *ids) { (void)count; (void)ids; }
 #define glGenBuffers test_genva
 #define glBufferData test_bufdata
+#define glCopyBufferSubData test_copybuf
+#define glBufferSubData test_bufsubdata
 #define glDeleteBuffers test_delete_ids
 #define glDeleteVertexArrays test_delete_ids
 #define glGenVertexArrays test_genva
@@ -574,6 +594,8 @@ static void test_delete_ids(GLsizei count, GLuint const *ids) { (void)count; (vo
 #undef cstring_t
 #undef glGenBuffers
 #undef glBufferData
+#undef glCopyBufferSubData
+#undef glBufferSubData
 #undef glDeleteBuffers
 #undef glDeleteVertexArrays
 #undef glGenVertexArrays
@@ -4087,21 +4109,42 @@ static void test_splat_draw_arrays(GLenum mode, GLint first, GLsizei count) {
 #undef R_ApplyShader
 #define R_ApplyShader test_splat_apply_shader
 void R_TestProductionRenderRectSplatUV(rectSplatParams_t const *params);
-static struct { uint32_t calls, first, count; float z; } ground_update;
+static struct { uint32_t calls, first, count, splices; float z; } ground_update;
+/* A ground batch's GPU buffer as these tests keep it: the vertices that making, updating and splicing it left there,
+ * so a test can hold the buffer against the layer baked again from the map. */
+typedef struct { buffer_t buffer; uint32_t count; vertex_t vertices[]; } testGroundBuffer_t;
 static buffer_t *test_ground_buffer(vertex_t const *vertices, uint32_t count) {
-    (void)vertices; (void)count;
-    return test_alloc(sizeof(buffer_t));
+    testGroundBuffer_t *gpu = test_alloc((long)(sizeof(*gpu) + count * sizeof(vertex_t)));
+    gpu->count = count;
+    if (vertices) memcpy(gpu->vertices, vertices, count * sizeof(vertex_t));
+    return &gpu->buffer;
 }
 static void test_ground_update(buffer_t const *buffer, uint32_t first, vertex_t const *vertices, uint32_t count) {
-    (void)buffer;
+    testGroundBuffer_t *gpu = (testGroundBuffer_t *)buffer;
+    T_ASSERT(first + count <= gpu->count);
+    if (first + count <= gpu->count) memcpy(gpu->vertices + first, vertices, count * sizeof(vertex_t));
     ground_update.calls++; ground_update.first = first; ground_update.count = count;
     ground_update.z = vertices[0].position.z;
+}
+static buffer_t *test_ground_splice(buffer_t *buffer, vertexSplice_t const *splice) {
+    testGroundBuffer_t const *old = (testGroundBuffer_t const *)buffer;
+    uint32_t const tail = splice->total - splice->first - splice->removed;
+    testGroundBuffer_t *gpu = (testGroundBuffer_t *)test_ground_buffer(NULL, splice->first + splice->count + tail);
+    T_EQ(old->count, splice->total);
+    memcpy(gpu->vertices, old->vertices, splice->first * sizeof(vertex_t));
+    memcpy(gpu->vertices + splice->first, splice->vertices, splice->count * sizeof(vertex_t));
+    memcpy(gpu->vertices + splice->first + splice->count, old->vertices + splice->first + splice->removed,
+           tail * sizeof(vertex_t));
+    R_ReleaseVertexArrayObject(buffer);
+    ground_update.splices++;
+    return &gpu->buffer;
 }
 #define R_RenderRectSplatUV R_TestProductionRenderRectSplatUV
 #define R_RenderFlatRectSplat R_TestProductionRenderFlatRectSplat
 #define R_RenderSplat R_TestProductionRenderSplat
 #define R_UpdateVertexArrayObject test_ground_update
 #define R_MakeVertexArrayObject test_ground_buffer
+#define R_SpliceVertexArrayObject test_ground_splice
 #include "games/warcraft-3/renderer/w3m/r_war3map_utils.c"
 #define WC3_TERRAIN_NORMAL_TESTS
 #define WC3_SPLAT_GEOMETRY_CACHE_TESTS
@@ -4111,6 +4154,7 @@ static void test_ground_update(buffer_t const *buffer, uint32_t first, vertex_t 
 #undef WC3_TERRAIN_NORMAL_TESTS
 #undef R_UpdateVertexArrayObject
 #undef R_MakeVertexArrayObject
+#undef R_SpliceVertexArrayObject
 #undef R_DrawBufferRange
 #undef glEnable
 #undef glDisable
@@ -4279,6 +4323,92 @@ TEST(renderer_terrain, ground_batch_rebakes_one_segment_slice_in_place) {
 
     R_ReleaseVertexArrayObject((buffer_t *)layer->buffer);
     test_free(layer);
+    R_ResetGroundTextures();
+}
+
+/* One layer's ground batch as its buffer holds it against the layer baked again from the map as it is now: every slice
+ * where the batch says, of the count and with the vertices a fresh bake gives, and nothing after the last. */
+static bool test_ground_batch_is_fresh(war3map_t const *map, uint32_t layer) {
+    groundBatch_t const *batch = &g_groundBatches[layer];
+    testGroundBuffer_t const *gpu = (testGroundBuffer_t const *)batch->layer->buffer;
+    uint32_t const last = batch->columns * batch->rows;
+    bool fresh = gpu->count == batch->layer->num_vertices && batch->first[last] == gpu->count;
+    FOR_LOOP(gy, batch->rows) FOR_LOOP(gx, batch->columns) {
+        uint32_t const index = gx + gy * batch->columns, count = R_BakeGroundSegment(map, gx, gy, layer);
+        fresh = fresh && count == batch->first[index + 1] - batch->first[index] && batch->first[index + 1] <= gpu->count &&
+            !memcmp(gpu->vertices + batch->first[index], ground_vertex_buffer, count * sizeof(vertex_t));
+    }
+    ground_current_vertex = NULL;
+    return fresh;
+}
+
+/* Painting a ground changes how many tiles each layer has in a segment: a tile joins every layer up to its highest
+ * corner's ground. The changed slice is baked again at its new size and the layer's buffer made again around it, so
+ * the later slices move, a layer gains its first tiles there or loses its last, and every batch holds what baking the
+ * map again gives. Such a slice used to be refused and logged on every edit, and the painted ground never showed. */
+TEST(renderer_terrain, ground_batch_resizes_a_slice_whose_tile_count_changed) {
+    enum { W = GROUND_SEGMENT_SIZE * 2 + 1, H = GROUND_SEGMENT_SIZE * 2 + 1, TILE = 6 };
+    static war3mapVertex_t verts[W * H];
+    war3map_t map = { .width = W, .height = H, .vertices = verts };
+    texture_t texture = { .width = 256, .height = 256 };
+    maplayer_t *layers[3];
+
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    memset(verts, 0, sizeof(verts));
+    FOR_LOOP(i, W * H) verts[i].accurate_height = 8192;
+    verts[12 + 12 * W].ground = 2; /* four tiles of the last segment in layers 1 and 2 */
+    R_ResetGroundTextures();
+    FOR_LOOP(l, 3) g_groundTextures[l] = &texture, layers[l] = R_BuildGroundLayerGlobal(&map, l);
+    FOR_LOOP(l, 3) T_NOT_NULL(layers[l]);
+    if (!layers[0] || !layers[1] || !layers[2]) return;
+    T_EQ(layers[1]->num_vertices, 4 * TILE);
+    T_EQ(g_groundBatches[1].first[3], 0);
+    memset(&ground_update, 0, sizeof(ground_update));
+
+    /* ground 2 on the corner (3, 3) of the first segment: its four tiles join layers 1 and 2 there, and the last
+     * segment's slice moves behind them; layer 0 keeps every tile and is overwritten in place */
+    verts[3 + 3 * W].ground = 2;
+    R_UpdateGroundSegment(&map, 0, 0);
+    T_EQ(ground_update.splices, 2);
+    FOR_LOOP(l, 2) {
+        T_EQ(layers[l + 1]->num_vertices, 8 * TILE);
+        T_EQ(g_groundBatches[l + 1].first[1], 4 * TILE);
+        T_EQ(g_groundBatches[l + 1].first[3], 4 * TILE);
+    }
+    T_EQ(layers[0]->num_vertices, (W - 1) * (H - 1) * TILE);
+    FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* ground 1 on (4, 3) beside it: two more tiles in layer 1's first slice only */
+    verts[4 + 3 * W].ground = 1;
+    R_UpdateGroundSegment(&map, 0, 0);
+    T_EQ(ground_update.splices, 3);
+    T_EQ(layers[1]->num_vertices, 10 * TILE);
+    T_EQ(g_groundBatches[1].first[3], 6 * TILE);
+    T_EQ(layers[2]->num_vertices, 8 * TILE);
+    FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* both ground 2 corners painted with ground 1: layer 2 loses all its tiles, layer 1 keeps its count in place */
+    verts[3 + 3 * W].ground = verts[12 + 12 * W].ground = 1;
+    R_UpdateGroundSegment(&map, 0, 0);
+    T_EQ(ground_update.splices, 5);
+    T_EQ(layers[2]->num_vertices, 0);
+    T_EQ(layers[1]->num_vertices, 10 * TILE);
+    FOR_LOOP(l, 3) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* a ground of the map's tile list that no corner uses yet still gets its (empty) batch, so the first stroke that
+     * paints it shows: before, the batch was never made and that ground could not appear without a reload */
+    FOR_LOOP(l, 3) R_ReleaseVertexArrayObject((buffer_t *)layers[l]->buffer), test_free(layers[l]);
+    R_ResetGroundTextures();
+    FOR_LOOP(l, 3) g_groundTextures[l] = &texture, layers[l] = R_BuildGroundLayerGlobal(&map, l);
+    T_NOT_NULL(layers[2]);
+    if (layers[2]) {
+        T_EQ(layers[2]->num_vertices, 0);
+        verts[12 + 4 * W].ground = 2;
+        R_UpdateGroundSegment(&map, 0, 0);
+        T_EQ(layers[2]->num_vertices, 4 * TILE);
+        T_ASSERT(test_ground_batch_is_fresh(&map, 2));
+    }
+    FOR_LOOP(l, 3) if (layers[l]) R_ReleaseVertexArrayObject((buffer_t *)layers[l]->buffer), test_free(layers[l]);
     R_ResetGroundTextures();
 }
 
@@ -4454,24 +4584,26 @@ TEST(renderer_terrain, deformation_rebuild_rebakes_blight_layer) {
 }
 
 /* war3map.w3e as the map editor hands it over: a version 11 file of w by h vertices, every vertex at raw height 0x2000
- * on layer 2, with the tileset and ground tiles given. */
+ * on layer 2 with ground 0 and cliff 0, with the tileset, ground tiles and cliff tile (0 for none) given. */
 typedef struct {
     uint32_t w, h;
     uint8_t tileset;
-    uint32_t grounds[2], num;
+    uint32_t grounds[2], num, cliff;
 } testW3e_t;
 
 static uint8_t *test_w3e_bytes(testW3e_t const *f, uint32_t *size) {
-    uint32_t const head = 4 + 4 + 1 + 4 + 4 + 4 * f->num + 4 + 8 + 8;
+    uint32_t const cliffs = f->cliff ? 1 : 0, head = 4 + 4 + 1 + 4 + 4 + 4 * f->num + 4 + 4 * cliffs + 8 + 8;
     uint8_t *data = test_alloc((long)(head + f->w * f->h * W3E_VERTEX_FILE_SIZE_V11)), *p = data;
-    uint32_t const words[] = { 11, 0, f->num, 0, f->w, f->h };
+    uint32_t const words[] = { 11, 0, f->num, cliffs, f->w, f->h };
     float const center[2] = { 0, 0 };
     memcpy(p, "W3E!", 4), p += 4;
     memcpy(p, &words[0], 4), p += 4;
     *p++ = f->tileset;
     memcpy(p, &words[1], 8), p += 8;
     memcpy(p, f->grounds, 4 * f->num), p += 4 * f->num;
-    memcpy(p, &words[3], 12), p += 12;
+    memcpy(p, &words[3], 4), p += 4;
+    memcpy(p, &f->cliff, 4 * cliffs), p += 4 * cliffs;
+    memcpy(p, &words[4], 8), p += 8;
     memcpy(p, center, 8), p += 8;
     FOR_LOOP(i, f->w * f->h) memcpy(p + i * W3E_VERTEX_FILE_SIZE_V11, (uint8_t[]){ 0x00, 0x20, 0, 0, 0, 0, 0x02 }, 7);
     *size = head + f->w * f->h * W3E_VERTEX_FILE_SIZE_V11;
@@ -6348,6 +6480,90 @@ TEST(renderer_terrain, abyss_cliff_paints_low_corners_with_ground_and_high_corne
     ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = NULL;
 }
 
+/* The map editor's height brushes beside a cliff (_W3M_UpdateMapFile, then the next frame's rebuild). The cliff bake
+ * paints its cliff's ground tile (CliffTypes.slk groundTile) onto the corners it covers in the drawn vertices, while
+ * the map file keeps its own ground there. A hill raised away from the cliff rebuilds only its own segment; a raised
+ * cliff corner keeps the cliff's ground, its cliffs baked before its ground; a cliff lowered away gives its corners the
+ * file's ground back. After each rebuild every ground batch holds what baking the map again gives. Before, every edit
+ * saw each painted corner of the map as changed and baked those segments' ground before their cliffs, so their slices
+ * changed size and were refused and logged, on Twisted Meadows twelve thousand times in one run of height strokes. */
+TEST(renderer_terrain, map_editor_height_edit_keeps_the_cliff_ground) {
+    enum { W = SEGMENT_SIZE * 2 + 1, H = SEGMENT_SIZE + 1, CLIFF_X = 20, V = W3E_VERTEX_FILE_SIZE_V11 };
+    uint32_t const dirt = MAKEFOURCC('L','d','r','t'), grass = MAKEFOURCC('L','g','r','s');
+    uint32_t grounds[] = { dirt, grass }, cliffs[] = { MAKEFOURCC('C','L','g','r') }, size;
+    war3map_t map = { .version = 11, .tileset = 'L', .grounds = grounds, .num_grounds = 2, .cliffs = cliffs,
+                      .num_cliffs = 1, .width = W, .height = H };
+    vec3_t pos[] = {{-128,0,120}, {-128,64,120}, {-128,128,120}}, norm[] = {{0,0,1}, {0,0,1}, {0,0,1}};
+    vec2_t uv[3] = {0}; short tris[] = {0,1,2};
+    mdxGeoset_t geo = { .num_vertices = 3, .num_triangles = 3, .vertices = pos, .normals = norm, .texcoord = uv, .triangles = tris };
+    mdxModel_t mdx = { .geosets = &geo, .bounds.box = { .min = {-128,0,0}, .max = {0,128,128} } };
+    texture_t texture = { .width = 256, .height = 256 }, *saved = texture_load_result;
+    int (*read_file)(cstring_t, void **) = ri.FS_ReadFile;
+    war3map_t const *saved_world = tr.world;
+    uint16_t const raised = 0x2000 + 400;
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    reset_registry(); R_SetMapAssetScope(NULL); cliff_model = &mdx;
+    ri.FS_ReadFile = test_texture_read; texture_file = ""; texture_load_result = &texture;
+
+    /* the file: ground 0 (Ldrt) everywhere, rows 2 and up a layer higher left of x = 20, so CLgr cliffs run there */
+    uint8_t *w3e = test_w3e_bytes(&(testW3e_t){ W, H, 'L', { dirt, grass }, 2, cliffs[0] }, &size), *file = w3e + size - W * H * V;
+    FOR_LOOP(y, H) FOR_LOOP(x, CLIFF_X + 1) if (y >= 2) file[(x + y * W) * V + 6] = 0x03;
+    map.vertices = test_alloc(W * H * sizeof(war3mapVertex_t));
+    FOR_LOOP(i, W * H) W3E_DecodeVertex(file + i * V, 11, (war3mapVertex_t *)map.vertices + i);
+    /* registered as _W3M_RegisterMap does: the cliffs, which paint Lgrs on their corners, then the ground */
+    tr.world = &map;
+    R_ResetGroundTextures();
+    g_groundTextures[0] = g_groundTextures[1] = &texture;
+    R_W3SetMapTerrainOffsets(&map);
+    R_LoadMapSegments(&map), R_FinishCliffs(), R_BuildGroundLayers(&map);
+    T_EQ(GetWar3MapVertex(&map, 5, 1)->ground, 1);
+    T_EQ(GetWar3MapVertex(&map, 40, 1)->ground, 0);
+    T_NOT_NULL(g_groundBatches[1].layer);
+    uint32_t const grass_vertices = g_groundBatches[1].layer ? g_groundBatches[1].layer->num_vertices : 0;
+    T_ASSERT(grass_vertices > 0);
+    memset(&ground_update, 0, sizeof(ground_update));
+
+    /* a hill at (45, 20), in the second segment: the first, with the whole cliff, stays as drawn */
+    memcpy(file + (45 + 20 * W) * V, &raised, 2);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(w3_terrain_dirty_segments[0], 0);
+    T_EQ(w3_terrain_dirty_segments[1], 1);
+    T_EQ(GetWar3MapVertex(&map, 5, 1)->ground, 1);
+    R_W3EmitChangedTerrain();
+    T_EQ(ground_update.splices, 0);
+    FOR_LOOP(l, 2) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* the cliff's top corner (5, 2) raised: the first segment is built again and the corner keeps Lgrs */
+    memcpy(file + (5 + 2 * W) * V, &raised, 2);
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    T_EQ(w3_terrain_dirty_segments[0], 1);
+    R_W3EmitChangedTerrain();
+    T_EQ(GetWar3MapVertex(&map, 5, 2)->ground, 1);
+    T_EQ(ground_update.splices, 0);
+    T_EQ(g_groundBatches[1].layer->num_vertices, grass_vertices);
+    FOR_LOOP(l, 2) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    /* the cliff lowered away: its corners show the file's Ldrt again, and the grass layer loses those tiles */
+    FOR_LOOP(y, H) FOR_LOOP(x, CLIFF_X + 1) if (y >= 2) file[(x + y * W) * V + 6] = 0x02;
+    T_ASSERT(_W3M_UpdateMapFile("war3map.w3e", w3e, size));
+    R_W3EmitChangedTerrain();
+    T_EQ(GetWar3MapVertex(&map, 5, 1)->ground, 0);
+    T_EQ(GetWar3MapVertex(&map, 5, 2)->ground, 0);
+    T_EQ(g_groundBatches[1].layer->num_vertices, 0);
+    T_ASSERT(ground_update.splices > 0);
+    FOR_LOOP(l, 2) T_ASSERT(test_ground_batch_is_fresh(&map, l));
+
+    R_FreeMapSegments();
+    R_FreeMapLayers(&g_groundLayers);
+    R_ResetGroundTextures();
+    R_ResetCliffCache();
+    R_W3ClearTerrainDeformations();
+    R_FreeCameraHeightMap(&w3_camera_height);
+    test_free(w3e);
+    test_free(map.vertices);
+    ri.FS_ReadFile = read_file; texture_load_result = saved; cliff_model = NULL; tr.world = saved_world;
+}
+
 TEST(renderer_terrain, blight_preserves_cliff_corners) {
     war3mapVertex_t verts[25]; uint8_t cells[256];
     war3map_t map = { .width = 5, .height = 5, .vertices = verts };
@@ -6654,6 +6870,29 @@ TEST(renderer_buffer, array_range_uses_first_and_count) {
     T_EQ(draw_test.calls, 1); T_EQ(draw_test.first, 17); T_EQ(draw_test.count, 12); T_EQ(draw_test.instances, 1);
     T_EQ(draw_test.stats_count, 12); T_EQ(draw_test.stats_instances, 1);
     draw.count = 0; R_DrawBufferRange(&buffer, &draw); T_EQ(draw_test.calls, 1);
+}
+
+/* A splice makes the buffer again at its exact new size: the head and the tail are copied on the GPU, the tail to its
+ * moved place, and only the new range is uploaded; an empty head, tail or range asks GL for nothing. */
+TEST(renderer_buffer, splice_copies_head_and_tail_around_the_new_range) {
+    enum { V = sizeof(vertex_t) };
+    vertex_t range[5] = {0};
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    memset(&splice_gl, 0, sizeof(splice_gl));
+    buffer_t *buffer = R_SpliceVertexArrayObject(R_MakeVertexArrayObject(NULL, 0),
+        &MAKE(vertexSplice_t, .total = 10, .first = 4, .removed = 2, .count = 5, .vertices = range));
+    T_NOT_NULL(buffer);
+    T_EQ(splice_gl.size, 13 * V); T_NULL(splice_gl.data);
+    T_EQ(splice_gl.copies, 2);
+    T_EQ(splice_gl.read[0], 0); T_EQ(splice_gl.write[0], 0); T_EQ(splice_gl.copied[0], 4 * V);
+    T_EQ(splice_gl.read[1], 6 * V); T_EQ(splice_gl.write[1], 9 * V); T_EQ(splice_gl.copied[1], 4 * V);
+    T_EQ(splice_gl.uploads, 1); T_EQ(splice_gl.offset, 4 * V); T_EQ(splice_gl.uploaded, 5 * V);
+
+    /* the whole buffer replaced by nothing: no copy, no upload, an empty buffer */
+    memset(&splice_gl, 0, sizeof(splice_gl));
+    buffer = R_SpliceVertexArrayObject(buffer, &MAKE(vertexSplice_t, .total = 13, .removed = 13, .vertices = range));
+    T_EQ(splice_gl.size, 0); T_EQ(splice_gl.copies, 0); T_EQ(splice_gl.uploads, 0);
+    R_ReleaseVertexArrayObject(buffer);
 }
 
 /* Capture backdrop UV generation before GPU submission, including mirrored repeat. */

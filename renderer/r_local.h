@@ -130,6 +130,14 @@ typedef struct drawElements_s { uint32_t count, offset; } drawElements_t;
 
 typedef struct drawRange_s { uint32_t first, count; } drawRange_t;
 
+/* One range of a vertex buffer replaced by a range of another length (R_SpliceVertexArrayObject): the buffer holds
+ * total vertices, removed of them from first on give way to count new ones. Used by a whole-map batch whose slice grew
+ * or shrank, so the caller need not keep its vertices in memory. */
+typedef struct {
+    uint32_t total, first, removed, count;
+    vertex_t const *vertices;
+} vertexSplice_t;
+
 
 /* The instanced model shader addresses its float texture as one long texel array folded into rows. 1024
  * is GL 3.1's minimum GL_MAX_TEXTURE_SIZE, so a row always fits; the shader masks and shifts the index. */
@@ -456,6 +464,7 @@ vertex_t *R_AddStrip(vertex_t *buffer, rect_t const *screen, color32_t color);
 vertex_t *R_AddWireBox(vertex_t *buffer, box3_t const *box, color32_t color);
 buffer_t *R_MakeVertexArrayObject(vertex_t const *vertices, uint32_t size);
 void R_UpdateVertexArrayObject(buffer_t const *buffer, uint32_t first, vertex_t const *vertices, uint32_t count);
+buffer_t *R_SpliceVertexArrayObject(buffer_t *buffer, vertexSplice_t const *splice);
 buffer_t *R_MakeIndexedVertexArrayObject(vertex_t const *vertices, uint32_t num_vertices, uint32_t const *indices, uint32_t num_indices);
 void R_DrawBuffer(buffer_t const *buffer, uint32_t num_vertices);
 void R_DrawBufferRange(buffer_t const *buffer, drawRange_t const *draw);
