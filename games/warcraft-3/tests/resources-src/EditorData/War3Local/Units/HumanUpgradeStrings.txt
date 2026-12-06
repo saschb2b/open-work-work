@@ -1,0 +1,3 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade names (Reign of Chaos), one a level.
+[RXhw]
+Name=Eisenschwerter-R,Stahlschwerter-R,Mithrilschwerter-R

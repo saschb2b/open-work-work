@@ -50,8 +50,9 @@
 #define R_Call(func, ...) func(__VA_ARGS__); GetError();
 #define SHADOW_TEXSIZE 2048 // texels per side of the real-time shadow depth map; about 1.5 world units a texel over the
                             // default camera's ground area, fine enough for a footman's legs; 16 MB of 32-bit depth
-#define MAX_TEAMS 16
-#define TEAM_MASK (MAX_TEAMS - 1)
+#define MAX_TEAMS 28 // team colours; TeamColor00-27 as 1.29 ships them: 24 player colours, then the 4 neutral ones
+/* A team colour index the table holds; one past it (a script's ConvertPlayerColor(30)) draws as the first. */
+#define TEAM_INDEX(team) ((uint32_t)(team) < MAX_TEAMS ? (uint32_t)(team) : 0u)
 #define PORTRAIT_SHADOW_SIZE 50
 #define MAX_SKIN_BONES 4
 #define BZ_BONE_PALETTE_MAX 128 // matrices; shared MDX/M2/M3 shader contract; bounds CPU-side palette storage
@@ -129,6 +130,14 @@ struct render_buffer {
 typedef struct drawElements_s { uint32_t count, offset; } drawElements_t;
 
 typedef struct drawRange_s { uint32_t first, count; } drawRange_t;
+
+/* One range of a vertex buffer replaced by a range of another length (R_SpliceVertexArrayObject): the buffer holds
+ * total vertices, removed of them from first on give way to count new ones. Used by a whole-map batch whose slice grew
+ * or shrank, so the caller need not keep its vertices in memory. */
+typedef struct {
+    uint32_t total, first, removed, count;
+    vertex_t const *vertices;
+} vertexSplice_t;
 
 
 /* The instanced model shader addresses its float texture as one long texel array folded into rows. 1024
@@ -456,6 +465,7 @@ vertex_t *R_AddStrip(vertex_t *buffer, rect_t const *screen, color32_t color);
 vertex_t *R_AddWireBox(vertex_t *buffer, box3_t const *box, color32_t color);
 buffer_t *R_MakeVertexArrayObject(vertex_t const *vertices, uint32_t size);
 void R_UpdateVertexArrayObject(buffer_t const *buffer, uint32_t first, vertex_t const *vertices, uint32_t count);
+buffer_t *R_SpliceVertexArrayObject(buffer_t *buffer, vertexSplice_t const *splice);
 buffer_t *R_MakeIndexedVertexArrayObject(vertex_t const *vertices, uint32_t num_vertices, uint32_t const *indices, uint32_t num_indices);
 void R_DrawBuffer(buffer_t const *buffer, uint32_t num_vertices);
 void R_DrawBufferRange(buffer_t const *buffer, drawRange_t const *draw);

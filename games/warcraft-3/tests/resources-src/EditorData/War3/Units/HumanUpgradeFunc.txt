@@ -1,0 +1,3 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade icons (Reign of Chaos), one a level.
+[RXhw]
+Art=ReplaceableTextures\CommandButtons\BTNTestRXhw1-R.blp,ReplaceableTextures\CommandButtons\BTNTestRXhw2-R.blp,ReplaceableTextures\CommandButtons\BTNTestRXhw3-R.blp

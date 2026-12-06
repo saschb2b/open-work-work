@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 174 (browser 34) widens every per-player table to `MAX_PLAYERS` 28, the 1.29 layout: players 0-23, the
+neutrals at 24-27 (they were 12-15), and one game client per player number. The JASS snapshot moves to format 14 with
+it (28 lanes). `wc3_save.players_past_twelve_and_the_neutrals_round_trip` covers player 23 and Neutral Passive.
+
 Version 173 (browser 33) adds the `damagePoint_t` component (id 35) and `damage_point_think` to the callback roster:
 a `UnitDamagePoint` with a delay waits on a thinker edict until its `fire_ms`. `wc3_save.unit_damage_point_delay_round_trips`
 saves while the hit is pending and checks that it still lands on its target after the load.

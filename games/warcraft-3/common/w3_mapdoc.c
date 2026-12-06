@@ -155,9 +155,26 @@ bool W3Map_Changed(w3MapFile_t const *file) {
     char err[160];
     if (!file->data) return false;
     if (!W3Map_EncodeFile(file, &out, &size, err, sizeof(err))) return true;
-    bool const same = size == ARRAY_COUNT(file->bytes) && !memcmp(out, file->bytes, size);
+    /* an empty file encodes to no buffer at all: memcmp is not called with it */
+    bool const same = size == ARRAY_COUNT(file->bytes) && (!size || !memcmp(out, file->bytes, size));
     free(out);
     return !same;
+}
+
+bool W3Map_Add(w3MapDoc_t *doc, w3MapFile_t const *in, char *err, size_t errsz) {
+    w3MapFile_t f = { .name = strdup(in->name), .kind = in->kind, .bytes = in->bytes };
+    uint32_t size = ARRAY_COUNT(in->bytes);
+    bool ok = f.name && (f.kind == W3F_RAW || W3_EncodeFile(f.kind, in->data, &f.bytes, &size, err, errsz));
+    if (f.kind != W3F_RAW) W3_FreeFile(f.kind, in->data);
+    ARRAY_COUNT(f.bytes) = size;
+    ok = ok && (f.kind == W3F_RAW || (f.data = W3_DecodeFile(f.kind, f.bytes, size, &doc->ctx, err, errsz)));
+    w3MapFile_t *grown = ok ? realloc(doc->files, (ARRAY_COUNT(doc->files) + 1) * sizeof(*grown)) : NULL;
+    if (!grown) {
+        if (ok || !f.name) snprintf(err, errsz, "out of memory for %s", in->name);
+        return W3_FreeFile(f.kind, f.data), free(f.name), free(f.bytes), false;
+    }
+    doc->files = grown, doc->files[ARRAY_COUNT(doc->files)++] = f;
+    return true;
 }
 
 bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) {
@@ -182,6 +199,21 @@ bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) 
     }
     if (!SFileCloseArchive(archive) && ok) return snprintf(err, errsz, "cannot finish %s", path), false;
     return ok;
+}
+
+w3MapFile_t *W3Map_AddData(w3MapDoc_t *doc, cstring_t name, void *data) {
+    w3MapFile_t *grown = realloc(doc->files, (ARRAY_COUNT(doc->files) + 1) * sizeof(*grown));
+    char *copy = strdup(name);
+    if (grown) doc->files = grown;
+    if (!grown || !copy) return free(copy), NULL;
+    grown[ARRAY_COUNT(doc->files)] = (w3MapFile_t){ .name = copy, .kind = W3_FileKind(name), .data = data };
+    return &grown[ARRAY_COUNT(doc->files)++];
+}
+
+void W3Map_Remove(w3MapDoc_t *doc, w3MapFile_t *file) {
+    W3_FreeFile(file->kind, file->data), free(file->name), free(file->bytes);
+    memmove(file, file + 1, (size_t)(doc->files + ARRAY_COUNT(doc->files) - file - 1) * sizeof(*file));
+    ARRAY_COUNT(doc->files)--;
 }
 
 void W3Map_Free(w3MapDoc_t *doc) {
