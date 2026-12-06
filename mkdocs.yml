@@ -94,6 +94,7 @@ nav:
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.3.0: releases/v0.3.0.md
       - Open Work Work 0.2.0: releases/v0.2.0.md
       - Open Work Work 0.1.0: releases/v0.1.0.md
     - The Game's Own Updates: updates.md

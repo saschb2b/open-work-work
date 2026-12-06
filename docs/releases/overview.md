@@ -28,5 +28,6 @@ layout follows Cyberworld Endless's release notes.
 
 ## The releases
 
+- [Open Work Work 0.3.0](v0.3.0.md): Battle ships, custom maps and the map editor's first steps.
 - [Open Work Work 0.2.0](v0.2.0.md): One file to start, on Windows, Linux and the Steam Deck.
 - [Open Work Work 0.1.0](v0.1.0.md): Your Warcraft III, on Linux, Windows and the Steam Deck.
