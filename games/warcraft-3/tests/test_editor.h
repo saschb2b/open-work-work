@@ -114,7 +114,7 @@ void TE_Up(void);
 bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
 void TE_Type(cstring_t text);
-bool TE_TypeLines(cstring_t *text);
+bool TE_TypeLines(cstring_t *text); /* test_editor_script.c */
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
 renderEntity_t const *TE_Entity(edLayer_t layer, uint32_t index);

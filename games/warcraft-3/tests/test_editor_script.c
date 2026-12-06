@@ -66,6 +66,18 @@ static cstring_t TSC_T(cstring_t text) {
     return s;
 }
 
+/* Types the rest of *text a step at a time, a line's end with the Enter key, as the script window's tests paste a
+ * script: call it once a step; true once all of it is typed. */
+bool TE_TypeLines(cstring_t *text) {
+    char chunk[TE_TYPE_CHUNK + 1];
+    size_t const n = MIN(strcspn(*text, "\n"), (size_t)TE_TYPE_CHUNK);
+    if (!**text) return true;
+    if (!n) return TE_Key(SDLK_RETURN, 0), (*text)++, false;
+    memcpy(chunk, *text, n), chunk[n] = '\0';
+    TE_Type(chunk), *text += n;
+    return false;
+}
+
 static bool TSC_Typed(void) { return TE_TypeLines(&tsc_typing); }
 
 /* The open map's war3map.j. */
