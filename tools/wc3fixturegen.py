@@ -3,6 +3,8 @@
 
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
+    wc3fixturegen.py <dir> forces          four players in two named forces, two users and two computers
+    wc3fixturegen.py <dir> plain           the transport map without Use Custom Forces
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
     wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
     wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
@@ -134,7 +136,7 @@ NEWMAP_SCRIPT = (
     "endfunction\n")
 
 
-def generate(directory, name, players, script, flags=0x40, races=None, force=3):
+def generate(directory, name, players, script, flags=0x40, races=None, force=3, teams=None):
     directory.mkdir(parents=True, exist_ok=True)
     # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human;
     # force is the team's flags (3: allied, allied victory).
@@ -150,7 +152,10 @@ def generate(directory, name, players, script, flags=0x40, races=None, force=3):
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
     # extra zero here was a 4-byte tail every RoC reader skipped; the map codecs keep tails, so it is gone.
-    info += pack("3I", 1, force, mask) + string("Team 1") + pack("3I", 0, 0, 0)
+    # teams names each force with its player mask; without it one "Team 1" holds every player.
+    teams = teams or (("Team 1", mask),)
+    info += pack("I", len(teams)) + b"".join(pack("2I", force, players_in) + string(team) for team, players_in in teams)
+    info += pack("3I", 0, 0, 0)
     (directory / "war3map.w3i").write_bytes(info)
     terrain = b"W3E!" + pack("IcI", 11, b"L", 0)
     terrain += pack("I", 1) + b"Ldrt" + pack("I", 0)
@@ -534,6 +539,13 @@ if __name__ == "__main__":
     elif kind == "fixed":
         # The transport map under Fixed Player Settings (0x20): the lobby must keep the W3I races, Orc and Night Elf.
         generate(target, "Fixed player settings fixture", (1, 1), TRANSPORT_SCRIPT, 0x60, (2, 4))
+    elif kind == "forces":
+        # Two User slots in the force "Defenders" and two Computer slots (W3I type 2) in "Spawns", for the lobby's
+        # slot list, which names each force over its slots.
+        generate(target, "Two forces fixture", (1, 1, 2, 2), TRANSPORT_SCRIPT, teams=(("Defenders", 3), ("Spawns", 12)))
+    elif kind == "plain":
+        # The transport map without Use Custom Forces: the lobby lists its slots plainly and each picks a team.
+        generate(target, "No forces fixture", (1, 1), TRANSPORT_SCRIPT, 0)
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
