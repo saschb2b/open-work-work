@@ -4,6 +4,8 @@
  */
 #include "test_editor.h"
 
+void TE_MaximizeWindow(void) { te.maximized++; }
+
 /* The first frame already has the maximised window; Ctrl+Q then closes the editor. */
 static void TW_StepFirstFrame(void) {
     if (te.stage) return;

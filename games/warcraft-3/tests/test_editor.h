@@ -145,6 +145,8 @@ uint8_t TE_Cell(uint32_t x, uint32_t y);
 uint32_t TE_Rebuilt(uint32_t const r[4]);
 edCmd_t const *TE_Stroke(float x, float y);
 void TE_Begin(teStep_t step);
+/* re.MaximizeWindow's stand-in (test_editor_window.c): counts the maximisations. */
+void TE_MaximizeWindow(void);
 void TE_Run(cstring_t map);
 
 #endif

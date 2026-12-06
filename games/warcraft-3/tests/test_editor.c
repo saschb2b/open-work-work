@@ -162,7 +162,6 @@ static bool TE_TraceEntity(viewDef_t const *view, float x, float y, uint32_t *nu
 }
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
-static void TE_MaximizeWindow(void) { te.maximized++; }
 
 /* Textures are names only: texture i is the address i + 1 bytes into a stand-in block, its GL name i + 1. */
 static char te_texture_block[TE_MAX_TEXTURES + 1];
