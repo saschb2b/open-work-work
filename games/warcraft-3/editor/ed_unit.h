@@ -68,6 +68,11 @@ extern edUnits_t edu;
 /* ed_we.c: a file of the game data as text, NUL-terminated, malloc'ed; NULL, logged, when the data lacks it. */
 char *Ed_ReadText(cstring_t name);
 void Ed_LoadUnits(stbIniCache_t const *strings, stbIniCache_t const *data);
+/* Profile files from a list ending with NULL as one INI text (malloc'ed; NULL when the data has none of them); an
+ * object's tooltip (Name, then EditorSuffix), icon (Art's first image) and value (its id) from such a text, its id as
+ * its name where it has none. */
+char *Ed_ReadProfile(cstring_t const *files);
+void Ed_ProfileButton(stbIniCache_t const *strings, stbIniCache_t const *profile, uint32_t id, edButton_t *b);
 void Ed_FreeUnits(void);
 void Ed_UnitOpen(void);
 bool Ed_UnitPlaceAt(float x, float y);

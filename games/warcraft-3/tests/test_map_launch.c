@@ -175,6 +175,22 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
+/* Launch-scenario is a two-player map given a third, Computer player, one force with allied victory and Footman
+ * unavailable to every player as the editor's Scenario dialog gives them (maptool -scenario -player -force
+ * -unavailable -save at fixture time, docs/editor/scenario.md), war3map.j's World Editor parts rewritten from
+ * war3map.w3i: main asserts the alliances, the allied victory and the tech limit, and the Computer starts its AI. */
+TEST(process_map_launch, scenario_map_plays_its_new_player_forces_and_techtree) {
+    cstring_t map = "Maps/Launch-scenario.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    expect_launched_player(0, LAUNCH_USER, false);
+    expect_launched_player(1, LAUNCH_USER, false);
+    expect_launched_player(2, LAUNCH_COMPUTER, true);
+}
+
 /* Launch-objects is Launch-direct with object data the editor's Object Editor writes and two units the Unit palette
  * places (maptool -objects -obj -new -place -save at fixture time with the editor data's metadata,
  * docs/editor/object-editor.md): with the map's own placements loaded, the Footman has the hit points the map gives

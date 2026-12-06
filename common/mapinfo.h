@@ -48,6 +48,8 @@ enum mapInfoFlags_t {
 
 enum playerFlags_t {
     fixed_start_position = 0x0001,
+    race_selectable = 0x0002, /* with fixed player settings: the 49 players of the 1.29.2 maps holding it are the ones
+                               * whose war3map.j makes the race selectable (maptool -script) */
 };
 
 typedef enum {
@@ -61,7 +63,8 @@ typedef enum {
 typedef enum {
     allied_force_1 = 0x0001,
     allied_victory = 0x0002,
-    share_vision = 0x0004,
+    share_vision = 0x0008, /* the 35 forces of the 1.29.2 maps holding it are the ones whose war3map.j shares vision
+                            * (maptool -script); TODO: 0x4 is in no map's force, its meaning not read off one */
     share_unit_control = 0x0010,
     share_advanced_unit_control = 0x0020,
 } forceFlags_t;
@@ -93,7 +96,7 @@ typedef struct {
 
 typedef enum {
     upgrade_unavailable,
-    upgrace_available,
+    upgrade_available,
     upgrade_researched
 } upgradeAvailability_t;
 
