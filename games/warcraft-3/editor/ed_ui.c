@@ -11,6 +11,7 @@
 #include "ed_folder.h"
 #include "ed_gamecam.h"
 #include "ed_grid.h"
+#include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_openlist.h"
 #include "ed_overwrite.h"
@@ -812,6 +813,7 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_MiniWindow();
     Ed_ObjFrame();
     Ed_ImportFrame(), Ed_SoundFrame();
     Ed_ScriptFrame();
