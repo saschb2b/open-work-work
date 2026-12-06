@@ -1626,7 +1626,9 @@ typedef enum {
     WC3_STATUS_MOD_HP_REGEN_FLAT,
     WC3_STATUS_MOD_MANA_REGEN_FLAT,
     WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT,
-    WC3_STATUS_MOD_LIFE_STEAL_PERCENT /* fraction of attack damage dealt that heals the attacker */
+    WC3_STATUS_MOD_LIFE_STEAL_PERCENT, /* fraction of attack damage dealt that heals the attacker */
+    WC3_STATUS_MOD_MANA_REGEN_PERCENT, /* fraction of the unit's normal mana regeneration (umpr + Intelligence) added */
+    WC3_STATUS_MOD_COUNT               /* channels the resolver accepts; new channels go above */
 } wc3_status_modifier_type_t;
 
 /* Combination policy for modifiers sharing a stat channel. */

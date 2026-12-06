@@ -6,6 +6,8 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Sobi Mask works.** Carrying one makes a hero's mana come back half again as fast, and a second mask adds as
+  much again. Maps' own versions of the mask (Burbenog TD sells one) work the same way. Before, it did nothing.
 - **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
