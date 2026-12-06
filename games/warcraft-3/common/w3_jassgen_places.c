@@ -5,14 +5,8 @@
  * measures them against every one.
  */
 #include "games/warcraft-3/common/w3_jassgen_local.h"
+#include "games/warcraft-3/common/w3_sounds.h"
 #include <ctype.h>
-
-#define W3S_LOOPING 1u  // war3map.w3s flag: the sound loops
-#define W3S_3D 2u       // war3map.w3s flag: a 3D sound, with distances and a cone
-#define W3S_STOP 4u     // war3map.w3s flag: it stops when out of range
-#define W3S_MUSIC 8u    // war3map.w3s flag: music, which the script keeps as its path in a string
-#define W3S_UNSET (-1)  // war3map.w3s volume and channel: the sound label's, no call is written
-#define W3S_UNSET_F 4294967296.0f // war3map.w3s pitch, distances, cutoff and cone angles: the same, as a float (2^32)
 
 /* A camera's fields in the order World Editor sets them, each a float of w3cCamera_t. */
 static struct {
