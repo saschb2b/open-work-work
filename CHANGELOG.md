@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
+  leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
+  joined are sent back to the LAN game list with a message that the game was canceled.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.
