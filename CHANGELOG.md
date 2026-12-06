@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
+  group into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times
+  faster. Saves from earlier versions don't load.
 - **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in
   Warcraft III; before, the click did nothing because the heroes belong to another player. Map triggers that wait for
   a player to select a unit now see who clicked, and a second click on a selected unit counts.

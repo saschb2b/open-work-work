@@ -1029,6 +1029,7 @@ static void G_RunJassTests(cstring_t script, cstring_t entry) {
         .rawcodes           = jass_rawcodes,
         .GetPlayerByNumber  = G_GetPlayerByNumber,
         .TimerCoroutineValid = G_TimerCoroutineValid,
+        .HandleId           = G_JassHandleId,
     ));
 
     /* No map or entity yet, but the unit tables: UnitId and UnitId2String read UnitUI.slk names. */
