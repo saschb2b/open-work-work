@@ -28,13 +28,13 @@
 /* What a placement is, as the palette groups it and its defaults differ. */
 typedef enum { W3_UK_UNIT, W3_UK_BUILDING, W3_UK_HERO, W3_UK_ITEM, W3_UK_START, W3_UK_COUNT } w3UnitKind_t;
 
-/* A unit as Units\UnitData.slk (race, pathTex, version), UnitUI.slk (campaign, special, inEditor, hiddenInEditor,
+/* A unit as Units\UnitData.slk (race, pathTex, movetp, version), UnitUI.slk (campaign, special, inEditor, hiddenInEditor,
  * hostilePal, teamColor), UnitBalance.slk (isbldg, tilesets, and HP, manaN, STR, AGI and INT, which the properties dialog
  * shows) and UnitAbilities.slk (abilList) give it; the strings are the tables' own. version 1 rows are The Frozen
  * Throne's. hostile is hostilePal: 1, else 0 ("-" reads 0). */
 typedef struct {
     uint32_t id;
-    char *race, *pathTex, *tilesets, *abilities;
+    char *race, *pathTex, *movetp, *tilesets, *abilities;
     uint32_t version, hostile;
     int32_t color;               /* UnitUI.slk teamColor: the player colour it wears whoever owns it; -1 its owner's */
     uint32_t hp, mana, stats[3]; /* stats: strength, agility, intelligence, as war3mapUnits.doo orders them */
@@ -73,6 +73,7 @@ typedef struct {
     uint32_t subver, player;
     bool hostile;
     float facing;
+    uint8_t move; /* WC3_PATH_*: a cell holding all of them refuses its movement type (the placement ghost) */
     float const *turn; /* radians, 0 to 2 pi (W3_Radians) */
 } w3UnitSite_t;
 
