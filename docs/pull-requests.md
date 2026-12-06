@@ -34,6 +34,9 @@ the doc section instead of retelling it.
 - **One idea per row:** each picture row shows one change. Several changes get several rows, each with its caption.
 - **Nothing visible changed** (a tool, a refactor, a test): skip **See it** and say in the first lines what it makes
   possible.
+- **Changelog:** a change a player sees adds one new file, `changelog.d/<topic>.md`, holding its entry (a bold lead
+  sentence, then a line or two; the folder's `README.md` has the format). Never edit `CHANGELOG.md`: a list every
+  pull request appends to conflicts with every other open pull request, and a file of one's own never does.
 
 ## Pictures
 

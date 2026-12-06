@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# Entries written under `## Unreleased` before changelog.d/ existed: two branches that each added one merge with
+# both kept instead of a conflict. New entries are files in changelog.d/ and never meet.
+CHANGELOG.md merge=union

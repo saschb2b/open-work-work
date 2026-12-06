@@ -1,8 +1,9 @@
 # Changelog
 
 Open Work Work's releases, newest first. Bugs and ideas go to
-[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry under
-`## Unreleased`; a release renames that heading to `## X.Y.Z (YYYY-MM-DD)`.
+[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). A pull request adds its entry as a file of its
+own in [changelog.d/](changelog.d/README.md), not here; a release moves those files' entries, with the ones still
+under `## Unreleased`, into a new `## X.Y.Z (YYYY-MM-DD)` (`python3 tools/changelog.py release X.Y.Z`).
 
 ## Unreleased
 
