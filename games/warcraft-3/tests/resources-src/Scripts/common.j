@@ -48,6 +48,7 @@ type camerafield     extends handle
 type gamestate        extends handle
 type fgamestate       extends gamestate
 type limitop          extends handle
+type pathingtype      extends handle
 type fogstate         extends handle
 type unittype        extends handle
 type attacktype      extends handle
@@ -89,6 +90,8 @@ native TriggerRegisterGameEvent    takes trigger whichTrigger, gameevent whichGa
 native TriggerRegisterPlayerUnitEvent takes trigger whichTrigger, player whichPlayer, playerunitevent whichPlayerUnitEvent, boolexpr filter returns event
 native TriggerRegisterUnitEvent   takes trigger whichTrigger, unit whichUnit, unitevent whichEvent returns event
 native TriggerAddAction           takes trigger whichTrigger, code actionFunc returns triggeraction
+// The map script the editor tests type in (Maps/Launch-script.w3m) gives a player gold from a timer trigger.
+native TriggerRegisterTimerEvent  takes trigger whichTrigger, real timeout, boolean periodic returns event
 native GetLocalPlayer             takes nothing returns player
 native GetSaveBasicFilename        takes nothing returns string
 native ShowInterface              takes boolean flag, real fadeDuration returns nothing
@@ -130,6 +133,9 @@ native ConvertPlayerSlotState takes integer i returns playerslotstate
 native ConvertPlayerColor    takes integer i returns playercolor
 native ConvertCameraField    takes integer i returns camerafield
 native ConvertFGameState     takes integer i returns fgamestate
+native ConvertPathingType   takes integer i returns pathingtype
+native IsTerrainPathable    takes real x, real y, pathingtype t returns boolean
+native SetTerrainPathable   takes real x, real y, pathingtype t, boolean flag returns nothing
 native ConvertLimitOp        takes integer i returns limitop
 native ConvertFogState       takes integer i returns fogstate
 native ConvertUnitType       takes integer i returns unittype
@@ -192,6 +198,7 @@ native GetPlayerTechCount      takes player whichPlayer, integer techid, boolean
 native SetPlayerOnScoreScreen takes player whichPlayer, boolean flag returns nothing
 native GetPlayerScore        takes player whichPlayer, playerscore whichPlayerScore returns integer
 native GetPlayerState         takes player whichPlayer, playerstate whichPlayerState returns integer
+native SetPlayerState         takes player whichPlayer, playerstate whichPlayerState, integer value returns nothing
 native GetPlayerSlotState     takes player whichPlayer returns playerslotstate
 native StartMeleeAI            takes player num, string script returns nothing
 native Rect                   takes real minx, real miny, real maxx, real maxy returns rect
@@ -488,9 +495,19 @@ globals
     constant aidifficulty AI_DIFFICULTY_NORMAL = ConvertAIDifficulty(1)
     constant aidifficulty AI_DIFFICULTY_INSANE = ConvertAIDifficulty(2)
     constant gamespeed MAP_SPEED_FAST = ConvertGameSpeed(3)
+    constant pathingtype PATHING_TYPE_ANY = ConvertPathingType(0)
+    constant pathingtype PATHING_TYPE_WALKABILITY = ConvertPathingType(1)
+    constant pathingtype PATHING_TYPE_FLYABILITY = ConvertPathingType(2)
+    constant pathingtype PATHING_TYPE_BUILDABILITY = ConvertPathingType(3)
+    constant pathingtype PATHING_TYPE_PEONHARVESTPATHING = ConvertPathingType(4)
+    constant pathingtype PATHING_TYPE_BLIGHTPATHING = ConvertPathingType(5)
+    constant pathingtype PATHING_TYPE_FLOATABILITY = ConvertPathingType(6)
+    constant pathingtype PATHING_TYPE_AMPHIBIOUSPATHING = ConvertPathingType(7)
     constant playerstate PLAYER_STATE_GAME_RESULT = ConvertPlayerState(0)
     constant playerstate PLAYER_STATE_RESOURCE_GOLD = ConvertPlayerState(1)
     constant playerstate PLAYER_STATE_RESOURCE_LUMBER = ConvertPlayerState(2)
+    constant playerstate PLAYER_STATE_RESOURCE_FOOD_CAP = ConvertPlayerState(4)
+    constant playerstate PLAYER_STATE_RESOURCE_FOOD_USED = ConvertPlayerState(5)
     constant playerstate PLAYER_STATE_GOLD_GATHERED = ConvertPlayerState(15)
     constant playerstate PLAYER_STATE_LUMBER_GATHERED = ConvertPlayerState(16)
     constant playerscore PLAYER_SCORE_UNITS_TRAINED = ConvertPlayerScore(0)
