@@ -135,6 +135,7 @@ without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts
 | DotA Allstars 6.61c ended 103 threads at the loop iteration limit and stopped before frame 3000 in 300 s; `I2S` got a handle (`invalid native argument: expected jasstype_integer (I2S in D11)`) | The map predates patch 1.24 and uses the return bug: `H2I` (`returns integer`, `return h`) gives a handle's id, and `I2G`-style functions give the handle back. The VM returned the handle unchanged, so arithmetic read 0, `ReleaseGroup` never found its group, the 120-group pool ran dry and its taker spun past the limit on every call. Not a different op count: the limit counts loop iterations and is more lenient than retail's 300,000 operations per thread. | `jass_doreturn` turns a returned handle into its `GetHandleId` id and an id back into its handle, a deliberate superset of 1.29.2, which refuses such scripts (owner decision, 2026-12-06), so DotA 6.61c and JDay 1.99b play; the loop-limit error names its function. JASS snapshot version 13, save version 169. See [the JASS contracts](custom-map-script-contracts.md#jass). | `return_bug_turns_a_handle_into_its_id`, `wc3_save.return_bug_handle_ids_round_trip`, `wc3_jass_map.endless_loop_ends_the_thread_with_a_runtime_error` |
 | No hero can be picked (X Hero Siege 3.12 to 10.0.2, F-Day): double-clicking a hero does nothing | The heroes belong to Player 9 and each player's `TriggerRegisterPlayerSelectionEventBJ` trigger waits for two selections of the same hero within 0.3 s ("Double click a hero to select him"). Player-unit selection events matched the selected unit's owner, so Player 1's trigger never fired, and a click on the already-selected hero published nothing. | Selection events carry the selecting player (`gameEvent_t.player`, which the dispatcher matches and `GetTriggerPlayer()` returns), and a click on a selected unit selects it again. See [selection events](selection-and-control.md#jass-selection-events). | `double_click_picks_a_hero_another_player_owns`, `wc3_api.client_selection_publishes_selection_events_once_per_delta` |
 | Selling a tower removes the Sell unit and leaves the tower (Line Tower War 25.1, 18276) | The map sells by training its Sell unit in the tower; its `EVENT_PLAYER_UNIT_TRAIN_FINISH` trigger removes `GetTriggerUnit()` and `GetTrainedUnit()` and refunds the trigger unit's point value. The finish event named the new unit as the triggering unit, as if it had trained itself, and the producer's own `EVENT_UNIT_TRAIN_FINISH` was never sent. | `s_train.c` publishes both finish events on the producer with the new unit as source, as it already did for the start events, so `GetTriggerUnit` is the tower and `GetTrainedUnit` the Sell unit. | `train_finish_names_the_trainer` |
+| No train-cancel trigger ever runs (found by reading `s_train.c` after the Line Tower Wars sell fix; none of the four Line Tower Wars maps registers one) | The cancel events were published on the queued unit, and the cancel frees it at once, so the event queue dropped them. | Both cancel events are published on the producer with the cancelled rawcode as the event value, which `GetTrainedUnitType` reads. | `train_cancel_names_the_trainer_and_the_type` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -175,8 +176,9 @@ checked against the W3U files of four Line Tower Wars maps:
 - **Buffs (`war3map.w3h`).** `MapBuffText` reads the tooltips and the art, attachment and sound fields. Not read:
   `flig` (lightning), `fmsp`/`fmac`/`fmho` (missile speed, arc, homing), `feff` (is effect), `frac`, `fspd`, and
   the editor-only `fnam`/`fnsf`.
-- **Upgrades (`war3map.w3q`).** Not read at all (`CM_ReadObjectData` in `common/world.c` has no `w3q` entry), so
-  every upgrade edit (effects, costs, levels, names, requirements) is lost.
+- **Upgrades (`war3map.w3q`).** Read ([map upgrades](research-and-upgrades.md#map-upgrades-war3mapw3q)): levels,
+  costs, times, effects, class, race, and the per-level names, tooltips, icons, hotkeys and requirements. Not read:
+  `glob` (global).
 
 ## Open gaps
 
@@ -279,6 +281,13 @@ Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lis
 | Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
 | Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
 | Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Works since the weapons fix in the table above (`map_weapon_edits_give_and_take_attacks`) |
+| Ships have the hit points, mana and armor the map gives them | map edits to `uhpm`, `umpm`, `udef` on heroes | Fixed: heroes kept the stock values (`edited_hit_points_mana_and_armor_reach_heroes_and_units`) |
+| Bought upgrades (speed, attack speed, life steal) take effect | held-item bonuses `AIms`, `AIsx`, `AIva` | Fixed (`boots_of_speed_take_the_strongest_copy_and_add_to_base_speed`, `gloves_of_haste_attack_speed_adds_up_and_leaves_with_the_item`, `mask_of_death_heals_by_damage_dealt_to_units_not_buildings`) |
+| Spyglasses widen sight, Sobi masks regenerate mana | held-item sight (`AIsi`) and mana regeneration bonuses | Fixed (`sight_bonus_item_extends_fog_sight_while_held`, `sobi_mask_adds_fractions_of_normal_mana_regeneration_while_held`) |
+| An Ankh brings a sunk ship back without the map counting a death | `AIrc`, death events | Fixed: the Ankh did nothing, then the map counted the death and made the revived ship invulnerable (`ankh_brings_the_hero_back_once_with_authored_life_and_mana`, `wc3_reincarnation.a_unit_that_comes_back_does_not_die_for_triggers`) |
+| Trigger damage (splash, fire) respects attack and damage types | `UnitDamageTarget` with `attacktype`/`damagetype` | Fixed (`unit_damage_target_applies_attack_and_damage_types`) |
+| The maps' ramps meet their cliffs | ramp classification of 1.29.2 | Fixed: ramp tiles named models retail never loads (`battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff`) |
+| Shop icons of the maps' own items | item `iico` paths | Open: some custom items show a white icon; not traced yet |
 
 Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
 
@@ -316,9 +325,6 @@ None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terra
 
 Open gaps:
 
-- **Train cancel names the cancelled trainee.** `s_train.c` publishes `EVENT_PLAYER_UNIT_TRAIN_CANCEL` and
-  `EVENT_UNIT_TRAIN_CANCEL` on the queued unit, which is freed right after, so `GetTriggerUnit()` is not the
-  producer. None of the four maps registers it.
 - **A script's order to buy from a shop.** `IssueImmediateOrderById(shop, unitId)` returns false for a unit the
   shop sells; only the command button buys.
 - **Anti-wall.** In 95 a creep (`Player(11)`) whose path is walled off attacks the wall; two seconds after each
@@ -344,10 +350,10 @@ client runs; the others ran 3000 dedicated frames.
 | Waves spawn and attack-move to the castle | Works. With a single-player start, 6 to 9 attackers reach the castle by the second minute and the map reports the siege; a plain `+map` keeps all eight user slots, so eight players' waves arrive at once. |
 | Hero fights, casts, levels, dies and revives | Works: the Huntress reached level 3; on death the map takes its 10000-gold penalty and revives her after two minutes. Combat on custom units depends on map weapon overrides (PR 80, merged). |
 | Hero abilities (custom rows on stock codes) | Works for the registered codes; the map's aliases resolve through `code=` ([custom-map script contracts](custom-map-script-contracts.md)). |
-| Shop items and item abilities | Fixed in PR 95 (Gloves of Haste `AIas`, Boots of Speed `AIms`, Mask of Death `AIva`, permanent damage `AIaa`) and PR 105 (Sobi Mask `AIrm`; [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171)). Open: Wand of Illusion `AIil`, because Mirror Image illusions (`s_mirror_image.c`) do not yet scale damage dealt and taken, so an item copy would fight at full strength. Buying was not scripted; shops are the stock path. |
+| Shop items and item abilities | Fixed in PR 95 (Gloves of Haste `AIas`, Boots of Speed `AIms`, Mask of Death `AIva`, permanent damage `AIaa`) and PR 105 (Sobi Mask `AIrm`; [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171)). Wand of Illusion `AIil` makes an illusion that deals and takes damage by its DataA/DataB and dies on its timer or a dispel ([illusions](illusions.md)). Buying was not scripted; shops are the stock path. |
 | Bosses | The boss events fire ("Muradin is requested"); boss fights were not played. |
 | Castle health, win and lose | Works. The castle (`hcas`, preplaced into a global) takes damage under siege. Its death trigger calls `CustomDefeatBJ` for players 0 to 7. Killing the last boss starts a 180 s timer whose expiry calls `CustomVictoryBJ`. Both of the map's own functions, run with the `jass` cheat, show the retail dialogs and pause the game: the map's defeat title with Restart, Reduce Difficulty, Load and Quit Campaign, or Victory with Continue and Quit Campaign. "Quit Campaign" is retail's `GAMEOVER_QUIT_MISSION` text. A whole game was not played: it runs about 45 minutes, and with about 1000 units the simulation reaches about 10 frames per second in fast-forward. |
-| Other versions | 3.45 calls `SetUnitUseFood` only from its `-nofood` cheat command, and F-Day calls `BlzSetUnitAbilityCooldown` to stagger its golems' Thunder Clap. Neither is registered. `BlzDecPlayerTechResearched` is PR 94. F-Day v20.83 needs 1.31 natives (`BlzGetItemAbility`, `BlzItemAddAbility`, `BlzItemRemoveAbility`, `BlzSetItemBooleanField`) that 1.29.2 does not have either. 10.0.2 ends threads at the loop iteration limit and F-Day overflows the event queue (long scripts, PR 81). F-Day's spells deal their damage through `UnitDamageTarget` (188 calls); its attack and damage types against armor depend on compat-footmenfrenzy's triggered-damage work. 3.12 to 10.0.2 do not call it. |
+| Other versions | 3.45 calls `SetUnitUseFood` only from its `-nofood` command, and F-Day calls `BlzSetUnitAbilityCooldown` to stagger its golems' Thunder Clap. Both are registered, and so is `BlzDecPlayerTechResearched`. F-Day v20.83 needs 1.31 natives (`BlzGetItemAbility`, `BlzItemAddAbility`, `BlzItemRemoveAbility`, `BlzSetItemBooleanField`) that 1.29.2 does not have either. 10.0.2 ends threads at the loop iteration limit and F-Day overflows the event queue (long scripts, PR 81). F-Day's spells deal their damage through `UnitDamageTarget` (188 calls); its attack and damage types against armor depend on compat-footmenfrenzy's triggered-damage work. 3.12 to 10.0.2 do not call it. |
 
 Rerun: start the map as single-player Custom Game does, with one user slot, from an `+exec` file
 ([scripted play](../../diagnostic-tools.md#scripted-play)):
@@ -397,23 +403,21 @@ the winner with `CustomVictoryBJ`.
 | Rally and attack-move | Fixed: `IsUnitType` ignored the `townhall` classification, so nothing moved ([#77](https://github.com/saschb2b/open-work-work/pull/77)). |
 | Barracks per player, hero taverns | Fixed: `GetPlayersAll()` held the neutrals and empty slots, so 5.4 built them spawning barracks and 9.0's leave check killed the taverns every five seconds ([#85](https://github.com/saschb2b/open-work-work/pull/85)). |
 | Computer players | Fixed: towns were gold drop-offs, so the FF AIs found no enemy base and never attacked (#77). After it, 9.0 AI's armies meet in the centre, heroes revive, upgrades are researched. |
+| Footman War 4.9's computers | Stay home, as on retail. The map starts the stock melee AI (`MeleeStartingAI`) but gives no town hall and 100 lumber. `common.ai`'s `OneBuildLoop` deducts each build entry's cost in order and stops at the first it cannot pay; the race scripts list a town hall (385 gold, 205 lumber) first, so the hero behind it is never trained, and `attack_sequence` waits for a hero (and two footmen, grunts or archers) before its first attack. The map's spawned units (`hhes`) are not in `SetMeleeGroup`'s types either. |
 | Leaderboard and multiboard | UltiFootsSE's kill multiboard fills in after the fix above. Ultimate Footmen Frenzy's leaderboard (`LeaderboardSetPlayerItemValueBJ` on kills) was not watched. |
 | Item shops | Items are sold and carried. The stock item abilities Gloves of Haste (`AIas`), Boots of Speed (`AIms`), Mask of Death (`AIva`) and permanent damage (`AIaa`) are still TODO; compat-herosiege owns them. |
-| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. |
-| End of game | Not reached: no team was eliminated within 6000 frames. The win trigger is plain JASS on `GetPlayersAll()` and `CustomVictoryBJ`. |
+| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. Scripted damage: `UnitDamageTarget` applies its attack and damage types against armor ([#103](https://github.com/saschb2b/open-work-work/pull/103)); `UnitDamagePoint`, which Ultimate Footmen Frenzy's ultimate (`A08B`) calls, is registered ([#115](https://github.com/saschb2b/open-work-work/pull/115)). |
+| Crowded spawns | When a periodic spawn finds no free spot (Footmen Frenzy 5.4 with idle computers: 3474 units in 6000 frames), 1.29.2 creates the unit overlapping at the requested point without a report (`CreateUnit` `0x6be040`); the engine does the same and logs only the first per map. |
+| End of game, 9.0 AI | Fixed: `GetPlayerSlotState` said LEFT for a winner, so the map's leave check dropped the winners from `GetPlayersAll()` and the next check gave every team, the defeated one too, "Victory!" ([#119](https://github.com/saschb2b/open-work-work/pull/119)). The defeat text reaches every player. With computers on every slot no team can win, on retail too: the map's Upgrade trigger takes every computer barracks to a final tier (`h00L`-`h00O`, 10000 life) within minutes, and its defeat trigger lists only the twelve lower tiers. A computer team wins only against human players. |
+| End of game, 5.4 | Works: killing a barracks shows "has been defeated!" to everyone and the stock "Defeat!" dialog (`CustomDefeatBJ`) to its owner; the last team gets `CustomVictoryBJ`. |
+| End of game, UltiFootsSE | Not checked: only human players (`MAP_CONTROL_USER`) get a barracks, so its end needs two humans; `tools/lan_pair.py --map` on Windows stopped at the host's disabled Play button. |
 
 Open gaps:
 
-- **`UnitDamagePoint` is not registered.** Ultimate Footmen Frenzy's ultimate (`A08B`) calls `UnitDamagePointLoc`
-  with delay 0 and 1,000,000 damage after making every base and the caster invulnerable, so the area damage hits
-  allies too. In 1.29.2 (`0x4aeea0`) a delay up to a constant at `0x112d88c` damages at once through `0x48f0a0`
-  and returns true; a longer delay takes a separate path (`0x4aef3d`). Which widgets `0x48f0a0` hits is not read
-  yet.
-- **`UnitDamageTarget` ignores the attack and damage types** (`api_unit.h`), so map-scripted damage skips armor.
-- **`CreateUnit: no legal spawn point`** floods the log when a base that nobody empties fills up (Footmen Frenzy 5.4
-  with idle computers: 3474 units in 6000 frames). Retail places such units further out; not compared.
-- **Footman War 4.9's computers do not move** in 6000 frames although the map starts the melee AI scripts; not
-  investigated.
+- **The `CreateUnit` free-spot search differs.** 1.29.2 (`0x8bf620`) tests the point, then up to 31 rings one
+  pathing cell (32 units) wider each, about 1000 units of reach; the engine walks a 300-point, 64-unit spiral (about
+  544). Which of four ring scanners (`0x8c01c0`, `0x8c0520`, `0x8c06e0`, `0x8c0370`) runs depends on a mode whose
+  origin is not read yet, so a crowded spawn can land on a different free spot than on retail.
 
 Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
 command line holds too few arguments):
@@ -428,3 +432,5 @@ map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
 
 `build/bin/openwarcraft3 -data <WC3> -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 +exec
 <that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.
+
+To reach the end of a game, add `+set sv_cheats 1 +set com_cmdfile <file>` and write console commands into that file while it runs: `units hbar` lists the barracks with their entity numbers, `select <n>` then `kill` destroys your own, and `screenshot` captures the dialog. Checked 2026-12-06 with player 0 against one computer (FF 9.0, 5.4, UltiFootsSE) and with computers on all eleven other slots (FF 9.0, sampled every 240 s).

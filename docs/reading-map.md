@@ -24,7 +24,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | GitHub release publication, contributor notes, platform artifacts (archives, `update.json`, `SHA256SUMS.txt`) and verification | [docs/releasing.md](releasing.md) |
 | Pull request descriptions: Before/After/Retail pictures on `pr-media`, the Checked list | [docs/pull-requests.md](pull-requests.md) |
 | The map editor: goal, World Editor's own data files (`WorldEditLayout.txt`, `WorldEditStrings.txt`, `WorldEditData.txt`, the metadata SLKs, `WorldEditUI` icons), design, the launcher, milestones, testing, decisions, and the table of its pages | [docs/editor.md](editor.md) |
-| The map editor, one page per feature: map-file codecs, the shell, terrain, Modify Tileset, pathing, shadows, minimap, placement, units and items, models in the viewport, regions and cameras, object properties, Map Properties, the script, scripted control for agents (`com_cmdfile` with the `ed_*` commands and `ed_state`) | [docs/editor/](editor/codecs.md) |
+| The map editor, one page per feature: map-file codecs, the shell, New Map, terrain, Modify Tileset, pathing, shadows, minimap, placement, units and items, models in the viewport, regions and cameras, object properties, Map Properties, the Scenario dialog, the Object Editor and its Upgrades tab, the script, scripted control for agents (`com_cmdfile` with the `ed_*` commands and `ed_state`) | [docs/editor/](editor/codecs.md) |
 | What to run for each kind of change (Checks by change), what each lint check and baseline holds back, what CI runs | [docs/checks.md](checks.md) |
 | Starting the game from a script: `tools/oww.py shot`, command-line conventions (`+` commands, `com_frame_limit`, fast-forward, `screenshot N`), the config and user-data layout | [docs/running-the-game.md](running-the-game.md) |
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
@@ -174,6 +174,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 poison on-hit buff state (`Aven`/`Apoi`/`Apo2`), data-driven periodic DPS | [docs/games/warcraft-3/poison-attacks.md](games/warcraft-3/poison-attacks.md) |
 | WC3 Anti-Magic Shell Bams immunity vs Bam2 DataC absorption, Aam2/ACam aliases | [docs/games/warcraft-3/anti-magic-shell.md](games/warcraft-3/anti-magic-shell.md) |
 | WC3 Dispel Magic / Disenchant / Devour Magic DataB vs DataE and per-buff heals | [docs/games/warcraft-3/dispel-magic.md](games/warcraft-3/dispel-magic.md) |
+| WC3 illusions: Mirror Image and Wand of Illusion damage factors, timed life, dispel death | [docs/games/warcraft-3/illusions.md](games/warcraft-3/illusions.md) |
 | WC3 Cyclone organic-enemy lock, BuffID fallback, and attack/move/spell gates | [docs/games/warcraft-3/cyclone.md](games/warcraft-3/cyclone.md) |
 | WC3 Soul Burn BNso drain/reduction and cast silence shared with BNsi | [docs/games/warcraft-3/soul-burn.md](games/warcraft-3/soul-burn.md) |
 | WC3 Ensnare Bena/Beng/Bens lock, flyer land-and-restore, ANen alias | [docs/games/warcraft-3/ensnare.md](games/warcraft-3/ensnare.md) |

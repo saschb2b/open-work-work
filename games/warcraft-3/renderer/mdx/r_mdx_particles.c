@@ -199,7 +199,7 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
                 GET_PARTICLE_ANIM_PARAM(model, emitter, Gravity);
                 GET_PARTICLE_ANIM_PARAM(model, emitter, Width);
                 GET_PARTICLE_ANIM_PARAM(model, emitter, Length);
-                mdx_pctx_t ctx = { model, emitter, &matrix, entity->team&TEAM_MASK,
+                mdx_pctx_t ctx = { model, emitter, &matrix, TEAM_INDEX(entity->team),
                     Speed, Variation, Latitude, Gravity, emitter->LifeSpan, Length, Width };
                 for (uint32_t n = (uint32_t)MIN(count, 512.0f); n > 0; n--) mdx_spawn_particle(&ctx);
             }
@@ -207,6 +207,6 @@ void MDLX_RenderParticleEmitters(renderEntity_t const *entity, mdxModel_t const 
         }
         if (emitter->keytracks.EmissionRate)
             MDLX_GetModelKeytrackValue(model, emitter->keytracks.EmissionRate, frame, &rate);
-        MDLX_RenderHeadEmitter(model, emitter, model_matrix, frame, entity->team&TEAM_MASK);
+        MDLX_RenderHeadEmitter(model, emitter, model_matrix, frame, TEAM_INDEX(entity->team));
     }
 }

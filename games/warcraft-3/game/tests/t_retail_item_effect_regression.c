@@ -2010,8 +2010,13 @@ TEST(retail_item_effect, ankh_brings_the_hero_back_once_with_authored_life_and_m
     T_EQ(S_AbilityItem(FS_SLKKey("AIrc")).ability->proc, CAbilityItemReincarnation);
     T_EQ(G_ItemCharges(ankh), 1u);
     died = G_Time();
+    uint32_t const queued = level.events.write;
     T_Damage(f.hero, f.enemy, 100000);
     T_ASSERT(M_IsDead(f.hero));
+    /* A hero its Ankh brings back does not die for triggers (t_reincarnation_death.c). */
+    for (uint32_t i = queued; i < level.events.write; i++)
+        T_ASSERT(G_QueuedEvent(i)->edict != f.hero || (G_QueuedEvent(i)->type != EVENT_UNIT_DEATH &&
+                 G_QueuedEvent(i)->type != EVENT_PLAYER_UNIT_DEATH));
     /* The ankh is used up at death and goes away. */
     T_NULL(G_InventoryItem(f.hero, 0));
     T_ASSERT(!G_IsItem(ankh));

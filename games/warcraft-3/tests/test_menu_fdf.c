@@ -4922,6 +4922,30 @@ TEST(menu_fdf, map_list_browses_folders) {
     mi = saved;
 }
 
+/* menu_lan_pick opens a map's folder and selects it by path, so a script does not depend on which folders sort
+ * ahead of it (an install's Maps may hold a "compat" folder before "Download"). */
+TEST(menu_fdf, map_list_picks_a_map_by_path) {
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_pick Maps\\Download\\Deep\\Leaf.w3m");
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Deep\\Leaf.w3m");
+    Cmd_ExecuteString("menu_lan_select 0"); /* "[..]": the list shows the map's own folder */
+    Cmd_ExecuteString("menu_lan_open");
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    /* The pick is used once: the next refresh keeps the current selection. */
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* The single-player custom game is one screen: picking a map in the list stays local, nothing is published. */
 TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
     menuImport_t saved = mi;
@@ -5401,6 +5425,83 @@ TEST(menu_fdf, lan_lobby_slots_keep_open_and_mark_the_local_slot) {
     T_ASSERT(!own->disabled);
     T_ASSERT(other->disabled);
     T_STREQ(test_slot_popup_text("CreateGamePlayerSlot1", "NameMenu"), "guest");
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static bool test_slot_row_hidden(uint32_t row) {
+    char name[32];
+    frameDef_t const *frame;
+
+    snprintf(name, sizeof(name), "CreateGamePlayerSlot%u", (unsigned)row);
+    frame = UI_FindFrame(name);
+    T_NOT_NULL(frame);
+    return !frame || frame->hidden;
+}
+
+/* A 1.29 map's 24 players need more rows than TeamSetupContainer holds (15 of PlayerSlot's 0.025 in its 0.39): the
+ * wheel over the rows scrolls them a row at a time, the first shown row sits at the container's top, and a slot's
+ * colour steps through all 24 player colours (TeamColor00-23) before it wraps. */
+TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = { .active = true, .map_path = "Maps\\Transport.w3m", .slot_count = 24 };
+    rect_t container, rect;
+    unsigned slot, visible, player, type, race, team, color;
+    float cx, cy;
+
+    FOR_LOOP(i, 24) {
+        echo.slots[i] = MAKE(lobbySlot_t, .visible = true, .type = LOBBY_SLOT_OPEN, .map_player = i, .team = i, .color = i);
+    }
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    snprintf(test_player_name, sizeof(test_player_name), "host");
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    GameSetup_UpdateLobbySetup(&echo);
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("TeamSetupContainer"), &container));
+    T_ASSERT(!test_slot_row_hidden(0) && !test_slot_row_hidden(14));
+    T_ASSERT(test_slot_row_hidden(15) && test_slot_row_hidden(23));
+
+    /* Off the rows the wheel is not the lobby's; over them it stops once the last row is shown (rows 9-23). */
+    cx = container.x + container.w * 0.5f, cy = container.y + container.h * 0.5f;
+    T_ASSERT(!gameSetupScreen.scroll(container.x + container.w + 0.01f, cy, -1));
+    T_ASSERT(!test_slot_row_hidden(0));
+    FOR_LOOP(i, 12) T_ASSERT(gameSetupScreen.scroll(cx, cy, -1));
+    T_ASSERT(test_slot_row_hidden(8));
+    T_ASSERT(!test_slot_row_hidden(9) && !test_slot_row_hidden(23));
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot9"), &rect));
+    T_FEQ(rect.y, container.y, 0.0001f);
+    T_ASSERT(UI_FrameLaidOutRect(UI_FindFrame("CreateGamePlayerSlot23"), &rect));
+    T_FEQ(rect.y, container.y + 14.0f * rect.h, 0.0001f);
+    T_ASSERT(rect.y + rect.h <= container.y + container.h + 0.0001f);
+    T_ASSERT(gameSetupScreen.scroll(cx, cy, 1));
+    T_ASSERT(!test_slot_row_hidden(8) && test_slot_row_hidden(23));
+
+    /* Colour 15 steps on to 16 (no longer back to red), the last player colour wraps to the first. */
+    captured_command[0] = '\0';
+    GameSetup_CycleSlotColor(15);
+    T_NOT_NULL(strstr(captured_command, "lobby_slot 15 "));
+    if (strstr(captured_command, "lobby_slot 15 ")) {
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 15 "), "lobby_slot %u %u %u %u %u %u %u",
+                    &slot, &visible, &player, &type, &race, &team, &color), 7);
+        T_EQ(color, 16);
+    }
+    captured_command[0] = '\0';
+    GameSetup_CycleSlotColor(23);
+    T_NOT_NULL(strstr(captured_command, "lobby_slot 23 "));
+    if (strstr(captured_command, "lobby_slot 23 ")) {
+        T_EQ(sscanf(strstr(captured_command, "lobby_slot 23 "), "lobby_slot %u %u %u %u %u %u %u",
+                    &slot, &visible, &player, &type, &race, &team, &color), 7);
+        T_EQ(color, 0);
+    }
     snprintf(test_player_name, sizeof(test_player_name), "Player");
     Cmd_ExecuteString("menu_ingame");
     mi = saved;

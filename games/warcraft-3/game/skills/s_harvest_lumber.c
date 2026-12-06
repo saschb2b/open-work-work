@@ -588,6 +588,7 @@ bool G_ActorRemoveSkill(edict_t *ent, uint32_t code) {
     index = skill_index(ent->unit_state->overrides.permanent, ARRAY_COUNT(ent->unit_state->overrides.permanent), code);
     if (index >= 0) skill_remove(ent->unit_state->overrides.permanent, &ARRAY_COUNT(ent->unit_state->overrides.permanent), index);
     S_DisableAbility(ent, code);
+    S_SpellForgetUnitCooldowns(ent, code);
     S_AuraProviderOwnershipChanged(ent);
     { gameClient_t *client = G_GetPlayerClientByNumber(ent->s.player); if (client) G_InvalidateCommands(client); }
     return true;

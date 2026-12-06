@@ -186,6 +186,7 @@ static struct {
     { CM_ReadAbilities, "abilities" },
     { CM_ReadDestructables, "destructables" },
     { CM_ReadBuffs, "buffs" },
+    { CM_ReadUpgrades, "upgrades" },
     { CM_ReadDoodadOverrides, "doodad-overrides" },
     { CM_ReadStrings, "strings" },
     { CM_ReadMapScript, "map-script" },
@@ -543,18 +544,14 @@ static void CM_W3ReleaseMapArchive(void) {
 static void CM_W3ClearMapData(void) {
     CM_W3ReleaseMapArchive();
     cm_w3_water_height = 0;
-    CM_W3FreeUnitOverrides(world.info.num_originalUnits, &world.info.originalUnits);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedUnits, &world.info.userCreatedUnits);
-    CM_W3FreeUnitOverrides(world.info.num_originalItems, &world.info.originalItems);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedItems, &world.info.userCreatedItems);
-    CM_W3FreeUnitOverrides(world.info.num_originalAbilities, &world.info.originalAbilities);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedAbilities, &world.info.userCreatedAbilities);
-    CM_W3FreeUnitOverrides(world.info.num_originalDestructables, &world.info.originalDestructables);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedDestructables, &world.info.userCreatedDestructables);
-    CM_W3FreeUnitOverrides(world.info.num_originalDoodads, &world.info.originalDoodads);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedDoodads, &world.info.userCreatedDoodads);
-    CM_W3FreeUnitOverrides(world.info.num_originalBuffs, &world.info.originalBuffs);
-    CM_W3FreeUnitOverrides(world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
+    /* Each object file's records, the changed standard objects and the custom ones (mapInfo_t names them alike). */
+#define CM_W3_FREE_OBJECTS(kind) \
+    CM_W3FreeUnitOverrides(world.info.num_original##kind, &world.info.original##kind), \
+    CM_W3FreeUnitOverrides(world.info.num_userCreated##kind, &world.info.userCreated##kind)
+    CM_W3_FREE_OBJECTS(Units), CM_W3_FREE_OBJECTS(Items), CM_W3_FREE_OBJECTS(Abilities);
+    CM_W3_FREE_OBJECTS(Destructables), CM_W3_FREE_OBJECTS(Doodads), CM_W3_FREE_OBJECTS(Buffs);
+    CM_W3_FREE_OBJECTS(Upgrades);
+#undef CM_W3_FREE_OBJECTS
     CM_ReleaseModel();
     while (world.doodads) {
         doodad_t *doodad = world.doodads;
@@ -908,7 +905,7 @@ static bool W3_TestReadInfo(w3TestBlob_t const *b, cstring_t name, mapInfo_t *in
 }
 
 /* Format 33 adds the minimum zoom after 31's modes and 32's zoom pair. A player past slot 11 is the 1.29+ 24-slot
- * layout: its observer slots must not land in the engine's neutral slots 12-15, and its neutrals are 24-27. */
+ * layout: slots 12-23 are players like 0-11, and the neutrals 24-27 stay unused by the w3i. */
 TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
     static uint32_t const reforged[] = { 0, 11, 12, 23 }, classic[] = { 0, 1 };
     w3TestBlob_t blob;
@@ -918,7 +915,8 @@ TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
     T_ASSERT(info.fileFormat == 33 && info.gameVersionMajor == 2 && info.gameVersionBuild == 23745);
     T_ASSERT(info.supportedModes == 3 && info.defaultZoomOverride == 1250 && info.maximumZoomOverride == 3000);
     T_EQ(info.minimumZoomOverride, 900u);
-    T_ASSERT(info.players[0].used && info.players[11].used);
+    T_ASSERT(info.players[0].used && info.players[11].used && info.players[12].used && info.players[23].used);
+    T_ASSERT(!info.players[13].used);
     FOR_LOOP(i, MAX_PLAYERS - PLAYER_NEUTRAL_AGGRESSIVE) T_ASSERT(!info.players[PLAYER_NEUTRAL_AGGRESSIVE + i].used);
     T_ASSERT(info.wideSlots);
     T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)MAP_WIDE_PLAYER_SLOTS);
@@ -928,7 +926,7 @@ TEST(client_world, reads_w3i_format_33_with_24_player_slots) {
     W3_TestInfoBlob(&blob, 25, classic, 2);
     T_ASSERT(W3_TestReadInfo(&blob, "w3i-25.mpq", &info));
     T_ASSERT(info.players[1].used && !info.wideSlots);
-    T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)PLAYER_NEUTRAL_AGGRESSIVE);
+    T_EQ(MapInfo_NeutralSlot(&info), (uint32_t)MAP_CLASSIC_PLAYER_SLOTS);
     CM_FreeMapInfo(&info);
 }
 
