@@ -462,14 +462,17 @@ static void Ed_ObjFieldDialog(void) {
         if (n < ED_OBJ_MAX_CHOICES && first + i < edoe.num_choices)
             rows[n] = i, names[none + n++] = edoe.choices[first + i];
     float const w = (float)s->dlg[0], line = (float)ed.lay[LAY_LABEL].height;
-    float const h = (float)s->dlg[1] + (multi ? n * line : 0);
+    /* A typed value has a message line over its field: [StringDialog]'s MsgIncrement moves the edit box down and the
+     * dialog grows by it. The box sat on the message and hid it. */
+    float const msg = !flag && !t ? (float)s->msg_inc : 0;
+    float const h = (float)s->dlg[1] + (multi ? n * line : 0) + msg;
     Ed_ObjLabel((uint32_t)edoe.field, edoe.level, label, sizeof(label));
     Ed_ObjFill(title, sizeof(title), edoe.text[edoe.tab][OK_EDITVALUE], label);
     bool const shown = Ed_DialogBegin("objvalue", title, w, h);
     bool enter = false, number = false; /* Enter in the text field; the field is a typed number */
     char cut[ED_OBJ_NUM];
     if (shown) {
-        float const x = (float)s->edit_pos[0], y = (float)s->edit_pos[1], fw = (float)s->edit_size[0];
+        float const x = (float)s->edit_pos[0], y = (float)s->edit_pos[1] + msg, fw = (float)s->edit_size[0];
         if (flag) {
             nk_bool on = atoi(edoe.value) != 0;
             Ed_Put(x, y, fw, (float)s->edit_size[1]);

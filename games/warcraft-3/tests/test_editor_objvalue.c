@@ -75,12 +75,16 @@ static void TV_Step(void) {
         T_STREQ(edoe.value, "7999999");
         TV_Return(), te.stage++;
         break;
-    case 7:
+    case 7: {
+        teText_t const *msg = TE_Find(TV_T("Zahl eingeben:-#")), *num = TE_Find(tv_editions[tv_ed].max);
         T_EQ(ed.dialog, DLG_OBJECT);
         T_STREQ(edoe.value, tv_editions[tv_ed].max);
-        T_ASSERT(!ed.doc.count && TE_Find(tv_editions[tv_ed].max));
+        T_ASSERT(!ed.doc.count && msg && num);
+        /* the field is below its message, [StringDialog]'s MsgIncrement down (it lay on the message and hid it) */
+        T_ASSERT(msg && num && num->rect.y >= msg->rect.y + msg->rect.h);
         te.wait = 2, te.stage++;
         break;
+    }
     case 8: TE_Type("5"), te.stage++; break;
     case 9:
         T_STREQ(edoe.value, "5");

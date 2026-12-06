@@ -57,6 +57,7 @@ nav:
     - Map size: editor/map-size.md
     - Scenario: editor/scenario.md
     - Object Editor: editor/object-editor.md
+    - 'Object Editor: a typed value': editor/object-value.md
     - 'Object Editor: raw data and Find': editor/object-find.md
     - Upgrades: editor/upgrades.md
     - Abilities and Buffs/Effects: editor/abilities.md
