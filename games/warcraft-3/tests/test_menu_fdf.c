@@ -4922,6 +4922,30 @@ TEST(menu_fdf, map_list_browses_folders) {
     mi = saved;
 }
 
+/* menu_lan_pick opens a map's folder and selects it by path, so a script does not depend on which folders sort
+ * ahead of it (an install's Maps may hold a "compat" folder before "Download"). */
+TEST(menu_fdf, map_list_picks_a_map_by_path) {
+    menuImport_t saved = mi;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_folders;
+    mi.Cvar_Set = test_cvar_set;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_pick Maps\\Download\\Deep\\Leaf.w3m");
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Deep\\Leaf.w3m");
+    Cmd_ExecuteString("menu_lan_select 0"); /* "[..]": the list shows the map's own folder */
+    Cmd_ExecuteString("menu_lan_open");
+    Cmd_ExecuteString("menu_lan_select 2");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    /* The pick is used once: the next refresh keeps the current selection. */
+    Cmd_ExecuteString("menu_lan_refresh");
+    T_STREQ(LAN_SelectedMapPath(), "Maps\\Download\\Inner.w3m");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* The single-player custom game is one screen: picking a map in the list stays local, nothing is published. */
 TEST(menu_fdf, skirmish_screen_follows_map_list_selection) {
     menuImport_t saved = mi;
