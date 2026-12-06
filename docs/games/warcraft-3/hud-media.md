@@ -69,8 +69,17 @@ Repeat with `-tft`. Engine coverage: `make test-wc3-engine WC3_PATTERN='wc3_game
 
 ## Widescreen Console Extension Tiles
 
-Retail 1.30+ `ConsoleUI.fdf` uses symbolic `ConsoleTexture05` and `ConsoleTexture06` for the left/right widescreen console extensions, anchored 0.256 outside the 4:3 root on each side; classic archives author no such frames. The server resolves symbolic keys through `UI_ThemeImagePath` and the recipient's `war3skins.txt` race category before registering concrete `CS_IMAGES` paths. Some classic/pre-widescreen skin tables contain the extension art in the archives but omit one or both symbolic fields. In that case the skin lookup lacks a value and the renderer otherwise searches for a literal file named `ConsoleTexture06`, producing the 16x16 placeholder.
+Retail widescreen `ConsoleUI.fdf` uses symbolic `ConsoleTexture05` and `ConsoleTexture06` for the left/right widescreen console extensions, anchored 0.256 outside the 4:3 root on each side; classic archives author no such frames. The 1.29.2 reference data already has them: its `War3.mpq` and `War3x.mpq` carry the same `ConsoleUI.fdf` with both tiles, although code comments call the layout "1.30+". The server resolves symbolic keys through `UI_ThemeImagePath` and the recipient's `war3skins.txt` race category before registering concrete `CS_IMAGES` paths. Some classic/pre-widescreen skin tables contain the extension art in the archives but omit one or both symbolic fields. In that case the skin lookup lacks a value and the renderer otherwise searches for a literal file named `ConsoleTexture06`, producing the 16x16 placeholder.
 
 When one console extension key remains unresolved, `UI_ThemeImagePath()` derives its path from the resolved sibling (`...05[.blp]` ↔ `...06[.blp]`). This keeps the active race/custom skin authoritative instead of hard-coding a race path. Runtime confirmation on a 2880x1620 Human campaign showed the left extension resolving to `HumanUITile05` while the missing right extension was laid out correctly but retained literal `ConsoleTexture06`; this is a media-resolution failure, not an anchor failure.
 
 **Class-gated, deferred registration.** These two keys are the exception to parse-time registration. `UI_LoadTexture` gives them a handle at or above `HUD_DEFERRED_IMAGE_BASE` (`hud.deferred_key[]`) instead of calling `gi.ImageIndex`, `UI_LoadHudConsole` collects the frames into `hud.console_wide[]`, and `UI_WriteConsoleBackdrop` hides them for recipients whose `client_s.canvas` is not `UI_CANVAS_WIDE`. `UI_LiveImage` resolves a deferred handle for the recipient's race and registers it the first time a wide client's console is written, so sessions on 4:3 windows never carry the tiles in `CS_IMAGES`. `UI_ImageKey` returns the symbolic key for either handle range. Once registered the slots follow the normal per-level lifetime above. See [ui-canvas.md](../../architecture/ui-canvas.md) for the client side (window class, settle timer, `ui_canvas` command).
+
+## Console Texel Density
+
+`ConsoleUI.fdf` draws every console tile at 0.0005 UI units per texel: the 512x512 `HumanUITile01..03` are 0.256
+wide, and the bottom row is 0.176 tall for `TexCoord` V `0.3125..1` (352 rows; the centre tile is 0.15 for V
+`0.4140625..1`). Native frames painted over the console in C must keep that density or their art breaks away from
+the wall beneath; the inventory cover is one ([inventory cover geometry](inventory-and-items.md#selected-unit-inventory-panel-state)).
+To compare OWW with a retail capture, decode the BLPs and template-match them in both pictures: the scale found in
+px per texel across and down gives each frame's size, and the matched rows give its offset from the wall.

@@ -544,6 +544,13 @@ uint32_t GetHeroProperName(jass_t *j) {
     cstring_t name = whichHero && whichHero->unit_state ? whichHero->unit_state->proper_name : NULL;
     return jass_pushstring(j, name ? name : "");
 }
+/* The Hero's own name, read back by GetHeroProperName and shown as its title; a unit that is no Hero keeps none. */
+uint32_t BlzSetHeroProperName(jass_t *j) {
+    edict_t *whichHero = jass_checkhandle(j, 1, "unit");
+    cstring_t name = jass_checkstring(j, 2);
+    if (G_UnitIsHero(whichHero)) G_RenameUnit(whichHero, &whichHero->unit_state->proper_name, name);
+    return 0;
+}
 uint32_t GetHeroLevel(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     return jass_pushinteger(j, whichHero ? whichHero->unit_state->hero.level : 0);
@@ -643,19 +650,22 @@ uint32_t UnitDropItemTarget(jass_t *j) {
     edict_t *target = jass_checkhandle(j, 3, "widget");
     return jass_pushboolean(j, G_OrderGiveItemTarget(whichUnit, whichItem, target));
 }
+/* 1.29.2 (0x4aef70) refuses an attack type above 7, then hands the damage to the target's damage method, whose
+ * attack/damage-type rules G_ScriptDamageAmount follows. A null attacktype or damagetype handle reads as 0. */
 uint32_t UnitDamageTarget(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     edict_t *target = jass_checkhandle(j, 2, "widget");
     float amount = jass_checknumber(j, 3);
-    /* attack/ranged/attackType/damageType/weaponType are accepted but not yet modeled. */
+    /* TODO: attack/ranged (the attack flag and the ranged bit) and the weapon type (its impact sound) are not used. */
     (void)jass_checkboolean(j, 4);
     (void)jass_checkboolean(j, 5);
-    (void)jass_checkhandle(j, 6, "attacktype");
-    (void)jass_checkhandle(j, 7, "damagetype");
+    uint32_t const *atk = jass_checkhandle(j, 6, "attacktype"), *dtype = jass_checkhandle(j, 7, "damagetype");
     (void)jass_checkhandle(j, 8, "weapontype");
-    if (!whichUnit || !target || amount <= 0.0f) return jass_pushboolean(j, 0);
+    if (!whichUnit || !target || amount <= 0.0f || (atk && *atk >= SCRIPT_ATTACK_TYPES)) return jass_pushboolean(j, 0);
     if (S_UnitInvulnerable(target) || M_IsDead(target)) return jass_pushboolean(j, 0);
-    T_Damage(target, whichUnit, (int)amount);
+    scriptDamage_t const dmg = { .source = whichUnit, .amount = amount, .atk = atk ? *atk : 0,
+                                 .dtype = dtype ? *dtype : 0 };
+    T_Damage(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg));
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitAddType(jass_t *j) {
@@ -966,8 +976,15 @@ uint32_t GetUnitRace(jass_t *j) {
 }
 uint32_t GetUnitName(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t name = whichUnit ? G_UnitName(whichUnit->class_id) : NULL;
+    cstring_t name = whichUnit ? G_UnitDisplayName(whichUnit) : NULL;
     return jass_pushstring(j, name ? name : "");
+}
+/* Names this one unit (GetUnitName, info panel, hover); other units of its type keep the type's Name. */
+uint32_t BlzSetUnitName(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    cstring_t name = jass_checkstring(j, 2);
+    if (whichUnit) G_InitUnitState(whichUnit), G_RenameUnit(whichUnit, &whichUnit->unit_state->name, name);
+    return 0;
 }
 uint32_t GetUnitFoodUsed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

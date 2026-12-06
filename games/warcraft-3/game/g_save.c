@@ -199,7 +199,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
 /* Browser version 28: SetTerrainPathable's edited cells (native 168). */
 /* Browser version 29: the JASS return-bug handle table (native 169). */
-/* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171; 30 is claimed by PR 99). */
+/* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
+/* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
 static uint32_t const save_version = 31;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
@@ -238,8 +239,9 @@ static uint32_t const save_version = 31;
 /* Version 168 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
 /* Version 169 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
+/* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
 /* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
- * as modifiers. 170 is claimed by PR 99. */
+ * as modifiers. */
 static uint32_t const save_version = 171;
 
 #endif
@@ -1221,6 +1223,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, pause_count, F_INT),
     TF(unitState_t, mana_regen_bonus, F_FLOAT),
     TF(unitState_t, proper_name, F_ANIMSTRING),
+    TF(unitState_t, name, F_ANIMSTRING),
 
     TF(unitState_t, attack_cooldown_end_time, F_INT),
     TF(unitState_t, attack_backswing_end_time, F_INT),

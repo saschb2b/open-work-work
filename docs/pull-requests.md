@@ -72,3 +72,40 @@ Embed by the raw URL at that commit,
 `https://raw.githubusercontent.com/saschb2b/open-work-work/<sha>/pr-N/<name>.jpg`, so a later push to `pr-media`
 never changes an old description. The pull request number is known once it is opened: open it, push the pictures,
 then `gh pr edit N --body-file …`.
+
+## Merging
+
+Most open pull requests used to conflict with `dev` at any time, and each merge sent every working agent back to
+rebase and re-test. Nearly all of those conflicts were two shared lines: the entry every pull request added at the
+top of `CHANGELOG.md`, and the save version every save-changing pull request raised by one. The rules below remove
+the first and settle the second once per pull request.
+
+- **The changelog entry is its own file**, `changelog.d/<topic>.md`
+  ([changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md)).
+- **`dev` moving is not an event.** Do not update, re-test or re-review an open branch because another pull request
+  merged, and do not tell working agents that `dev` moved. A red `X` on someone else's merge is not yours either.
+- **A branch meets `dev` once, when it is about to merge**, and only if it has to:
+
+  ```sh
+  git fetch origin dev
+  gh pr view N --json mergeable,mergeStateStatus          # CONFLICTING: merge dev in
+  git diff --name-only HEAD...origin/dev | sort > build/dev-files      # what dev changed since the branch point
+  git diff --name-only origin/dev...HEAD | sort > build/branch-files   # what the branch changes
+  comm -12 build/dev-files build/branch-files                          # any line: merge dev in
+  ```
+
+  With a conflict or a file both sides changed: `git merge origin/dev` (never rebase; shared history is not
+  rewritten), resolve, run the suites for the files that overlapped, push, wait for CI. With neither: merge as it
+  is. CI's run on a pull request built the branch merged into `dev` as `dev` was at that push; re-running a job
+  repeats that same merge, only a new push takes in a newer `dev`.
+- **Save version.** If both sides raised `save_version`, the merging branch takes `dev`'s number + 1 (native and
+  browser) and keeps both paragraphs in [save-load.md](games/warcraft-3/save-load.md). This is the one renumbering
+  the pull request gets.
+- **Entries still in `CHANGELOG.md`.** A branch from before `changelog.d/` conflicts there; `.gitattributes` makes a
+  local `git merge origin/dev` keep both sides' lines. Check the result reads as whole entries.
+- **Then** `gh pr merge N --merge --match-head-commit <sha>`. `dev` must be green first
+  (`gh run list --branch dev --workflow CI --limit 1`) unless the pull request is what fixes it. Watch `dev`'s run
+  for your merge: two pull requests that were each green can break together, and the one that merged last fixes
+  forward at once.
+- **Several ready pull requests** merge one at a time in dependency order; each later one goes through the same
+  check after the one before it has merged.

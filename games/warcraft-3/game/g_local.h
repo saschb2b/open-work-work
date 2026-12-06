@@ -2446,6 +2446,7 @@ typedef struct {
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
+    cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
     heroability_t ranks[MAX_HERO_ABILITIES];
@@ -2684,6 +2685,9 @@ struct game_locals {
         float intManaBonus;
         float agiAttackSpeedBonus;
         float damageBonus[8][8];
+        float etherealDamageBonus[8]; /* Misc.EtherealDamageBonus by attackType_t: ethereal targets' multiplier */
+        bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
+        bool magicImmuneResist;       /* Misc.MagicImmunesResistDamage: damage-type masks pick what immunity blocks */
         bool defendDeflection; /* Misc.DefendDeflection: permits Defend/Elune projectile returns */
         bool combatConstantsLoaded;
         int32_t foodCeiling;
@@ -3188,6 +3192,9 @@ uint32_t G_TargetFlagForType(TARGTYPE);
 cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
+cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_HeroDisplayName(edict_t const *ent);
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
 bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);
@@ -4255,6 +4262,18 @@ int G_AttackDamage(edict_t *, edict_t *, int);
 int G_AttackDamageWithType(edict_t *, edict_t *, int, uint32_t);
 float G_AttackTypeDamageMultiplier(uint32_t, uint32_t);
 bool G_AttackTypeDamageMultiplierIsDefault(uint32_t, uint32_t);
+#define SCRIPT_ATTACK_TYPES 8 // common.j attack type handles 0..7; 1.29.2's damage natives reject anything above
+/* A script's damage (UnitDamageTarget, UnitDamagePoint) with common.j's ATTACK_TYPE_* and DAMAGE_TYPE_* integers as
+ * the attacktype/damagetype handles carry them. G_ScriptDamageAmount applies 1.29.2's rules for them (s_attack.c)
+ * and returns what the target loses. */
+typedef struct {
+    edict_t *source;
+    float amount;
+    uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
+    uint32_t dtype; /* DAMAGE_TYPE_* */
+} scriptDamage_t;
+extern float const g_stock_ethereal_bonus[8];
+float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg);
 void T_Damage(edict_t *, edict_t *, int);
 
 // g_utils.c
