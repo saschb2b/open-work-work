@@ -7,6 +7,7 @@
  * UI\WorldEditStrings.txt gives their texts and UI\WorldEditData.txt's [TileSets] the base tilesets.
  */
 #include "ed_doodad.h"
+#include "ed_escape.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
 
@@ -310,6 +311,7 @@ int32_t Ed_Combo(struct nk_rect r, cstring_t const *names, uint32_t count, uint3
     int32_t hit = -1;
     Ed_PutRect(r);
     if (!nk_combo_begin_label(ed.nk, chosen < count ? names[chosen] : "", size)) return -1;
+    Ed_EscapePopup();
     nk_layout_row_dynamic(ed.nk, r.h, 1);
     FOR_LOOP(i, count) if (nk_combo_item_label(ed.nk, names[i], NK_TEXT_LEFT)) hit = (int32_t)i;
     nk_combo_end(ed.nk);

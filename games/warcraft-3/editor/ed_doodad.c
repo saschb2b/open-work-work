@@ -9,6 +9,7 @@
  * the next creation number, and the pathing under it is rebuilt (ed_path.c).
  */
 #include "ed_doodad.h"
+#include "ed_escape.h"
 #include <stdlib.h>
 
 #define ED_PREVIEW 6.0f   // pixels; half the side of the outline where a click would place the chosen object
@@ -152,6 +153,7 @@ void Ed_DoodadPalette(float min_w) {
         struct nk_vec2 const drop = nk_vec2(w - 2 * s->padding.x, edd.num_cats * (b + s->spacing.y) + 2 * s->padding.y);
         nk_layout_row_dynamic(nk, b, 1);
         if (nk_combo_begin_image_label(nk, cat ? cat->b.text : "", nk_image_id(cat ? (int)cat->b.gl : 0), drop)) {
+            Ed_EscapePopup();
             nk_layout_row_dynamic(nk, b, 1);
             FOR_LOOP(i, edd.num_cats)
                 if (nk_combo_item_image_label(nk, nk_image_id((int)edd.cats[i].b.gl), edd.cats[i].b.text, NK_TEXT_LEFT))

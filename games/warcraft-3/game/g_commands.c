@@ -1471,16 +1471,13 @@ static bool G_ParseGiveResourceAmount(cstring_t text, uint32_t *amount) {
 
     if (!amount || !G_DebugIsNumber(text) || text[0] == '-') return false;
     value = strtoul(text, NULL, 10);
-    *amount = (uint32_t)MIN(value, (unsigned long)USHRT_MAX);
+    *amount = (uint32_t)MIN(value, (unsigned long)RESOURCE_MAX);
     return true;
 }
 
 static void G_AddGiveResource(gameClient_t *client, uint32_t state, uint32_t amount) {
-    uint32_t value;
-
     if (!client || state >= MAX_STATS) return;
-    value = client->ps.stats[state];
-    client->ps.stats[state] = (uint16_t)MIN(value + amount, (uint32_t)USHRT_MAX);
+    G_AddResource(&client->ps, state, amount);
 }
 
 static bool G_GivePlayerResources(edict_t *clent, cstring_t target, cstring_t value) {

@@ -60,7 +60,7 @@ static void G_AdjustFoodStat(gameClient_t *client, uint32_t state, int32_t delta
 
     if (!client || !delta) return;
     value = (int32_t)client->ps.stats[state] + delta;
-    client->ps.stats[state] = (uint16_t)MAX(0, MIN(value, USHRT_MAX));
+    client->ps.stats[state] = (uint32_t)MAX(0, value);
     if (state == PLAYERSTATE_RESOURCE_FOOD_USED || state == PLAYERSTATE_RESOURCE_FOOD_CAP) {
         G_PlayerScoreObserveFood(client);
     }
@@ -257,7 +257,7 @@ int32_t G_CreditResourceIncome(player_t *player, edict_t *source, uint32_t resou
     if (!player || resource_state >= MAX_STATS || gross_amount <= 0) return 0;
     G_PlayerScoreResourceIncome(player, resource_state, gross_amount, credited);
     if (credited <= 0) return 0;
-    player->stats[resource_state] += credited;
+    G_AddResource(player, resource_state, credited); /* it wrapped past 65535 before; retail clamps (0x4b59b0) */
     if (resource_state == PLAYERSTATE_RESOURCE_GOLD ||
         resource_state == PLAYERSTATE_RESOURCE_LUMBER)
         G_MarkMultiboardPlayerDirty(player->number);

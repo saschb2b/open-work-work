@@ -34,6 +34,7 @@ nav:
     - Plan and design: editor.md
     - 'M0: map-file codecs': editor/codecs.md
     - 'M1: the editor shell': editor/shell.md
+    - Escape and the overwrite question: editor/escape.md
     - New Map: editor/new-map.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
@@ -42,6 +43,7 @@ nav:
     - Minimap: editor/minimap.md
     - 'M3: placement': editor/placement.md
     - Units and items: editor/units-and-items.md
+    - Exact positions: editor/exact-placement.md
     - Models in the viewport: editor/models.md
     - Regions and cameras: editor/regions-and-cameras.md
     - Object properties: editor/object-properties.md
