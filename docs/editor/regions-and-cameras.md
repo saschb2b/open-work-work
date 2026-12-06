@@ -36,7 +36,8 @@ cyan one at the top.
   places it; Add stays chosen until it is clicked again or Escape. Without it, a press inside a region selects it and
   drags it by grid steps; a press within `ED_EDGE_GRAB` (5) pixels of the selected region's side resizes it by that
   side (or two at a corner), its edges kept on the grid and at least a step apart. Delete removes it. A double click
-  on a list row, or the context menu's Edit Region Properties (`WESTRING_REGION_CM_EDITPROPS`), opens
+  inside a region on the map or on a list row, the Edit menu's Edit Properties (`WESTRING_MENU_EDITPROPS`) with one
+  selected, or the context menu's Edit Region Properties (`WESTRING_REGION_CM_EDITPROPS`), opens
   `RegionPropsDialog`: the name, the four edges (a typed edge goes to the nearest grid line, left kept left of right),
   Edit Color (`ColorDialog`: red, green and blue fields over the colour), the weather checkbox with its effect and the
   ambient sound checkbox with its sound. OK is one edit, none when nothing changed; a name of spaces only or one
@@ -47,7 +48,8 @@ cyan one at the top.
 - **Cameras.** Create Camera makes a camera of the view: its target, rotation (90 minus the view's yaw), angle of
   attack (270 minus its pitch), distance, roll and horizontal field of view; far clipping the editor's 5000. A press
   on a camera's target marker selects it and drags its target. View Selected Camera turns the view to it; Set Camera
-  to Current View gives it the view's values, its name and near clipping kept. `CameraPropsDialog` edits the name and
+  to Current View gives it the view's values, its name and near clipping kept. A double click on a camera's marker or its list row, or Edit Properties with it
+  selected, opens `CameraPropsDialog`, which edits the name and
   the nine values; with the preview checked the view is the camera the fields make. Each camera shows as a marker on
   its target and a line towards its eye.
 - **A new one's name and values** (`W3_NewRegion`, `W3_NewCamera`). A region takes the index one past the highest the
@@ -69,6 +71,11 @@ cyan one at the top.
   - 2,360 cameras in 107 maps, all with near clipping 100. 197 in 49 maps carry a z offset and 6 in 4 maps a roll,
     which the maker set in the dialog. 92 hold the game's default view (rotation 90, angle of attack 304, distance
     1650, field of view 70, far clipping 5000).
+- **A double click on the map** (`Ed_RegionEvent`, `Ed_CameraEvent`) opens the dialog and starts no drag: the
+  dialog is up when the button goes up, and `Ed_Event` hands a dialog's frames no map events, so a drag begun by
+  that press would never end. `Ed_HasObjectProps` and `Ed_CmdObjectProps` (`ed_objprops.c`) take the two layers, so
+  the Edit menu's item is no longer grey for a region or a camera. From memory of World Editor, not measured in
+  1.29.2 (`editor.a_double_click_on_a_region_or_camera_opens_its_properties`, `test_editor_regionprops.c`).
 - **TODO**, not settled by the maps or not in World Editor's data:
   - whether a drag takes the cells it touched or the nearest grid lines (the maps' edges are all on the grid);
   - whether new indices count on from the highest or from a counter of World Editor's own: 51 of the 126 maps leave

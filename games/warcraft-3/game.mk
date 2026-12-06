@@ -204,7 +204,7 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_jassdata.c \
                    $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
                    $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
-                   $(WC3_DIR)/common/w3_triggers.c
+                   $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_resize.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -405,6 +405,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-saved.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-saved" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.saved*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-script.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-script" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.script*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-props.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-props" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.props*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-resized.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-resized" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.resized*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-scenario.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-scenario" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.scenario*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-regions.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-regions" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.regions*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-placed.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-placed" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.placed*'
@@ -468,7 +469,7 @@ test-windows: test-core test-commands test-mpq-compression test-sound test-mdx-t
 test-stress: $(BIN_DIR)/test_server_net$(EXE_EXT) test-assets | $(TEST_JUNIT_DIR)
 	@TEST_JUNIT="$(TEST_JUNIT_DIR)/test-stress.xml" TEST_JUNIT_SUITE="test-stress" $(BIN_DIR)/test_server_net 'stress_net.*'
 
-$(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_openwarcraft3$(EXE_EXT),tests/test_runner.c tests/test_compat.c tests/test_net.c tests/test_online_packet.c tests/test_tool_common.c $(WC3_TEST_DIR)/test_client_stubs.c $(WC3_TEST_DIR)/test_control_groups.c $(WC3_TEST_DIR)/test_client_canvas.c $(WC3_TEST_DIR)/test_keys.c common/net.c common/msg.c common/online_packet.c client/cl_mapxfer.c client/keys.c client/cl_control_groups.c client/cl_parse.c client/cl_configstrings.c client/cl_scrn.c client/cl_minimap.c client/cl_layout.c client/cl_window.c client/cl_canvas.c,-lsheet -lshared -lm -lz $(NET_LIBS),))
+$(eval $(call test_schema,test-core,$(SHARED_LIB) $(SHEET_LIB),$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_openwarcraft3$(EXE_EXT),tests/test_runner.c tests/test_compat.c tests/test_net.c tests/test_online_packet.c tests/test_rect.c tests/test_tool_common.c $(WC3_TEST_DIR)/test_client_stubs.c $(WC3_TEST_DIR)/test_control_groups.c $(WC3_TEST_DIR)/test_client_canvas.c $(WC3_TEST_DIR)/test_keys.c common/net.c common/msg.c common/online_packet.c client/cl_mapxfer.c client/keys.c client/cl_control_groups.c client/cl_parse.c client/cl_configstrings.c client/cl_scrn.c client/cl_minimap.c client/cl_layout.c client/cl_window.c client/cl_canvas.c,-lsheet -lshared -lm -lz $(NET_LIBS),))
 # The updater's pure parts: versions, update.json, SHA-256, the archive readers and a staged release put in place.
 $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/update.h client/cl_http.h client/cl_mapsite.h $(wildcard tests/resources/mapsite/*.html),$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS,$(BIN_DIR)/test_mapsite$(EXE_EXT),tests/test_runner.c tests/test_mapsite.c common/mapsite.c common/update.c client/cl_mapsite.c,-lshared $(LIBS) -lm,))
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c common/update.c common/update_apply.c,-lshared -lm -lz,))
@@ -647,6 +648,10 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-set 0:owner=1 -set 1:gold=7777 -save $(TESTS_RES_DIR)/Maps/Launch-units.w3m >/dev/null
+	@# Launch-direct with 32 tiles more at its left and other camera margins, as the editor's Map Size page with Modify
+	@# Map Bounds resizes it (docs/editor/map-size.md), the added pathing from the editor data's tables.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-resize 32,0,0,0 -margins 6,4,4,4 -save $(TESTS_RES_DIR)/Maps/Launch-resized.w3m >/dev/null
 	@# Launch-direct with the trigger test_editor_script.c types, checked and saved as the map editor saves it
 	@# (docs/editor/script.md): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
@@ -654,10 +659,12 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
 	@# A map whose object data changed as the editor's Object Editor changes it (docs/editor/object-editor.md), with the
 	@# editor data's metadata: the Footman's hit points, a custom Footman of 555, each placed as the Unit palette does,
-	@# and a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level.
+	@# a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level, and a custom
+	@# ability of AHhb (A000) with five levels and a fifth level's Data A and mana cost, AHhb's second level changed.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -objects $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-data $(EDITOR_DATA_DIR)/War3Local.mpq -obj hfoo.uhpm=777 -new hfoo -obj h000.uhpm=555 -place hfoo,0,0,0 -place h000,256,0,0 \
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
+		-new AHhb -obj A000.alev=5 -obj A000.Hhb1:5=777 -obj A000.amcs:5=20 -obj AHhb.Hhb1:2=123 \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
 	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
 	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with the script test_editor_newmap.c pastes into them put

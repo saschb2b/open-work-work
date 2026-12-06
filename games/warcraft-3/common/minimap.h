@@ -8,8 +8,11 @@
  * boundary; shared client code transports the value without decoding it. */
 typedef enum {
     WC3_MINIMAP_CONTACT_NONE = 0,
+    /* An ordinary unit or building: the snapshot's EF_BUILDING (RF_BUILDING) picks the building's size. */
     WC3_MINIMAP_CONTACT_UNIT,
-    WC3_MINIMAP_CONTACT_BUILDING,
+    /* A creep camp: the entity's model is the camp marker (its texture is drawn), its scale and its tint are the
+     * game's results for the camp's difficulty. */
+    WC3_MINIMAP_CONTACT_CREEP_CAMP,
     WC3_MINIMAP_CONTACT_HERO,
     WC3_MINIMAP_CONTACT_GOLD_MINE,
     WC3_MINIMAP_CONTACT_GOLD_ENTANGLED,
@@ -24,11 +27,14 @@ static inline wc3MinimapContact_t wc3_minimap_contact_get(uint16_t flags) {
     return (wc3MinimapContact_t)EFX_GAME_VARIANT_GET(flags);
 }
 
-/* Capture-calibrated UI-canvas footprint shared by minimap contacts and their alerts. */
+#define WC3_MINIMAP_BUILDING_SIZE 0.005f // UI canvas units; an ordinary contact that is a building
+
+/* Capture-calibrated UI-canvas footprint shared by minimap contacts and their alerts. A creep camp's is its weakest
+ * tier's; the entity's scale grows it. */
 static inline float wc3_minimap_contact_size(wc3MinimapContact_t contact) {
     switch (contact) {
     case WC3_MINIMAP_CONTACT_UNIT: return 0.002f;
-    case WC3_MINIMAP_CONTACT_BUILDING: return 0.005f;
+    case WC3_MINIMAP_CONTACT_CREEP_CAMP: return 0.0155f;
     case WC3_MINIMAP_CONTACT_HERO: return 0.014f;
     case WC3_MINIMAP_CONTACT_GOLD_MINE:
     case WC3_MINIMAP_CONTACT_GOLD_ENTANGLED:
