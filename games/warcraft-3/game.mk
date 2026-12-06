@@ -285,6 +285,10 @@ test-eos-release:
 test-linux-media-release:
 	python3 tests/test_linux_media_release.py
 
+.PHONY: test-changelog
+test-changelog:
+	python3 tests/test_changelog.py
+
 .PHONY: test-update-manifest
 test-update-manifest:
 	python3 tests/test_update_manifest.py
@@ -425,7 +429,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas \
 		test-menu test-wc3-engine test-wc3-map-launch test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -446,7 +450,7 @@ $(eval $(call test_schema,test-mapsite,$(SHARED_LIB) common/mapsite.h common/upd
 $(eval $(call test_schema,test-update,$(SHARED_LIB) common/update.h,$(TEST_CFLAGS) -DBZ_TESTS,$(BIN_DIR)/test_update$(EXE_EXT),tests/test_runner.c tests/test_update.c common/update.c common/update_apply.c,-lshared -lm -lz,))
 $(eval $(call test_schema,test-mpq-compression,$(SHARED_LIB),$(TEST_CFLAGS) -DMPQ_TEST_API -DBZ_TESTS,$(BIN_DIR)/test_mpq_compression$(EXE_EXT),tests/test_runner.c tests/test_mpq_compression.c common/mpq.c,-lshared -lm -lz,))
 
-$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(WC3_TEST_DIR)/test_editor.c $(WC3_TEST_DIR)/test_editor_terrain.c $(WC3_TEST_DIR)/test_editor_cliff.c $(WC3_TEST_DIR)/test_editor_pathing.c $(WC3_TEST_DIR)/test_editor_tileset.c $(WC3_TEST_DIR)/test_editor_doodads.c $(WC3_TEST_DIR)/test_editor_units.c $(WC3_TEST_DIR)/test_editor_shadows.c $(WC3_TEST_DIR)/test_editor_props.c $(WC3_TEST_DIR)/test_editor_minimap.c $(WC3_TEST_DIR)/test_editor_regions.c $(WC3_TEST_DIR)/test_editor_objprops.c $(WC3_TEST_DIR)/test_editor_script.c $(WC3_TEST_DIR)/test_editor_models.c $(WC3_TEST_DIR)/test_editor_layout.c $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
+$(eval $(call test_schema,test-commands,$(SHARED_LIB) $(SHEET_LIB) $(JASS_LIB) $(EDITOR_DEPS),$(TEST_CFLAGS),$(BIN_DIR)/test_commands$(EXE_EXT),tests/test_runner.c tests/test_home.c $(WC3_TEST_DIR)/test_commands.c $(WC3_TEST_DIR)/test_startup.c $(WC3_TEST_DIR)/test_threads.c $(WC3_TEST_DIR)/test_user_maps.c $(WC3_TEST_DIR)/test_wc3data.c $(WC3_TEST_DIR)/test_launcher.c $(WC3_TEST_DIR)/test_editor.c $(WC3_TEST_DIR)/test_editor_terrain.c $(WC3_TEST_DIR)/test_editor_cliff.c $(WC3_TEST_DIR)/test_editor_pathing.c $(WC3_TEST_DIR)/test_editor_tileset.c $(WC3_TEST_DIR)/test_editor_doodads.c $(WC3_TEST_DIR)/test_editor_units.c $(WC3_TEST_DIR)/test_editor_shadows.c $(WC3_TEST_DIR)/test_editor_props.c $(WC3_TEST_DIR)/test_editor_minimap.c $(WC3_TEST_DIR)/test_editor_regions.c $(WC3_TEST_DIR)/test_editor_objprops.c $(WC3_TEST_DIR)/test_editor_script.c $(WC3_TEST_DIR)/test_editor_models.c $(WC3_TEST_DIR)/test_editor_layout.c $(WC3_TEST_DIR)/test_editor_control.c $(WC3_TEST_DIR)/test_pathing.c $(WC3_TEST_DIR)/test_shadows.c common/wc3data.c client/cl_screenshot.c client/cl_launcher.c client/cl_editor.c client/cl_editor_input.c $(filter-out %/ed_gl.c,$(EDITOR_SRCS)) $(WC3_MAPDOC_SRCS) client/cl_setup.c client/cl_update.c common/update.c common/update_apply.c common/common.c common/cmd.c common/cvar.c common/msg.c common/net.c common/mpq.c,-lsheet -lshared -ljass -lm -lz $(NET_LIBS) $(LIBS),,test-assets))
 $(eval $(call test_schema,test-sound,$(CLIENT_HEADERS) $(COMMON_HEADERS) sound/s_local.h vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(CFLAGS) -DBZ_TESTS -DTRUE=1 -DFALSE=0,$(BIN_DIR)/test_sound$(EXE_EXT),tests/test_runner.c tests/test_sound.c sound/s_sound.c sound/s_mp3.c shared/test.c,$(LIBS) -lm,))
 # The MP3 fallback decoder is what this suite tests, so it builds without BZ_FFMPEG even when FFMPEG=1.
 $(eval $(call test_schema,test-music-mp3,client/cl_music.c vendor/minimp3/minimp3.h tests/resources/sound-test.mp3,$(filter-out -DBZ_FFMPEG,$(TEST_CFLAGS)) -DBZ_TESTS -ffunction-sections -fdata-sections,$(BIN_DIR)/test_music_mp3$(EXE_EXT),tests/test_runner.c tests/test_music_mp3.c sound/s_mp3.c shared/test.c,$(TEST_GC_SECTIONS) $(LIBS) -lm,))

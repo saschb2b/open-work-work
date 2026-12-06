@@ -5,6 +5,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 ## Repository checks and agent tools
 
+- `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
+  their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
   `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`);

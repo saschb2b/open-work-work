@@ -556,6 +556,24 @@ static float const g_default_damage_table[8][8] = {
     { 1.00f, 1.00f, 1.00f, 0.50f, 1.00f, 1.00f, 0.05f, 1.00f }, /* hero   */
 };
 
+/* Stock Misc.EtherealDamageBonus by attackType_t (MiscGame 1.29.2: Magic and Spells 1.66, the rest 0). G_InitConstants
+ * starts from it and the map's Misc data overrides; unit tests without loaded constants read it directly. */
+float const g_stock_ethereal_bonus[8] = { 0, 0, 0, 0, 1.66f, 0, 1.66f, 0 }; /* BZ_HARDCODED_DATA_FALLBACK */
+
+/* common.j's ATTACK_TYPE_* as attackType_t: its NORMAL is the spells type, MELEE the weapon one; 7 has no name. */
+static attackType_t const script_attack_types[SCRIPT_ATTACK_TYPES] = {
+    ATK_SPELLS, ATK_NORMAL, ATK_PIERCE, ATK_SIEGE, ATK_MAGIC, ATK_CHAOS, ATK_HERO, ATK_NONE
+};
+
+/* common.j DAMAGE_TYPE_* values as 1.29.2's damage method (0x6677c0) classifies them, each type one bit (1 << type). */
+#define SCRIPT_DAMAGE_NORMAL 4            // DAMAGE_TYPE_NORMAL; the only damage type numeric armor reduces
+#define SCRIPT_DAMAGE_MAGICAL 0x33ee700u  // bit mask; FIRE..LIGHTNING, DIVINE..SONIC, FORCE..DEFENSIVE, SPIRIT_LINK,
+                                          // SHADOW_STRIKE: what spell immunity blocks
+#define SCRIPT_DAMAGE_PHYSICAL 0xc11830u  // bit mask; NORMAL, ENHANCED, POISON, DISEASE, ACID, DEMOLITION,
+                                          // SLOW_POISON: what ethereal blocks
+#define SCRIPT_DAMAGE_NONMAGICAL 0x4400030u // bit mask; NORMAL, ENHANCED, DEMOLITION, UNIVERSAL: the only types
+                                            // immunity lets through when Misc.MagicImmunesResistDamage is 0
+
 /* Shared attack-type/defense-type multiplier, independently of numeric armor.
  * Enhanced-physical spells use ATK_SPELLS but deliberately skip armor. */
 float G_AttackTypeDamageMultiplier(uint32_t atk, uint32_t def) {
@@ -587,27 +605,60 @@ int G_AttackDamageWithType(edict_t *attacker, edict_t *target, int base, uint32_
     return attack_damage_type(attacker, target, base, type);
 }
 
+/* Numeric armor's damage factor: positive armor 1/(1+K*A), negative armor 2-(1-K)^(-A), K = Misc.DefenseArmor. */
+static float attack_armor_factor(edict_t const *target) {
+    float const k = game.constants.combatConstantsLoaded ? game.constants.defenseArmor : 0.06f;
+    float const armor = G_UnitArmorValue(target);
+    return armor >= 0.0f ? 1.0f / (1.0f + armor * k) : 2.0f - powf(1.0f - k, -armor);
+}
+
+/* Misc.EtherealDamageBonus for one attack type: what an ethereal target's damage is multiplied by. */
+static float attack_ethereal_bonus(uint32_t atk) {
+    if (atk >= 8) atk = ATK_NONE;
+    return game.constants.combatConstantsLoaded ? game.constants.etherealDamageBonus[atk] : g_stock_ethereal_bonus[atk];
+}
+
 static int attack_damage_type(edict_t *attacker, edict_t *target, int base, uint32_t atk) {
     if (!attacker || !target || base <= 0) return base;
     uint32_t def = target->unit_state ? target->unit_state->defense_type : 0;
-    float const mult = G_AttackTypeDamageMultiplier(atk, def);
-    float const armor_coefficient = game.constants.combatConstantsLoaded
-                                  ? game.constants.defenseArmor
-                                  : 0.06f;
-    float dmg = (float)base * S_TinkerDemolishMultiplier(attacker, target) * mult;
-    /* Ethereal receivers reject physical attack damage, and amplify magic attacks.
-     * Source: Blizzard Warcraft III spell basics (66% bonus). */
+    float dmg = (float)base * S_TinkerDemolishMultiplier(attacker, target) * G_AttackTypeDamageMultiplier(atk, def);
+    /* Ethereal receivers reject physical attack damage, and multiply magic attacks by Misc.EtherealDamageBonus. */
     if (unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL)) {
         if (atk != ATK_MAGIC && atk != ATK_SPELLS) return 0;
-        dmg *= 1.66f;
+        dmg *= attack_ethereal_bonus(atk);
     }
-    float armor = G_UnitArmorValue(target);
-    if (armor >= 0.0f)
-        dmg = dmg / (1.0f + armor * armor_coefficient);
-    else
-        dmg = dmg * (2.0f - powf(1.0f - armor_coefficient, -armor));
-    int result = (int)dmg;
+    int result = (int)(dmg * attack_armor_factor(target));
     return result < 1 ? 1 : result;
+}
+
+/* What a script's damage (UnitDamageTarget, UnitDamagePoint) takes from a unit, as 1.29.2's unit damage method
+ * (CUnit vtable +0x120, 0x6677c0) works it out. With Misc.MagicImmunesResistDamage the types pick a class: magical
+ * (ATTACK_TYPE_MAGIC or a magical damage type) does nothing to a spell-immune unit, physical (a weapon attack type
+ * or a physical damage type) nothing to an ethereal one; UNKNOWN and UNIVERSAL with ATTACK_TYPE_NORMAL are neither.
+ * Armor reduces DAMAGE_TYPE_NORMAL only. Every hit takes the DamageBonus cell of its attack and defense type, and an
+ * ethereal target the attack type's EtherealDamageBonus unless an ally dealt it and Misc.EtherealDamageBonusAlly is
+ * 0. A hit that gets through never falls below min(amount, 1). */
+float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg) {
+    attackType_t const atk = script_attack_types[dmg->atk % SCRIPT_ATTACK_TYPES];
+    uint32_t const mask = dmg->dtype < 32 ? 1u << dmg->dtype : 0;
+    bool const resist = !game.constants.combatConstantsLoaded || game.constants.magicImmuneResist;
+    bool const magic = resist ? atk == ATK_MAGIC || (mask & SCRIPT_DAMAGE_MAGICAL) : !(mask & SCRIPT_DAMAGE_NONMAGICAL);
+    bool const phys = resist && ((atk != ATK_NONE && atk != ATK_SPELLS && atk != ATK_MAGIC) ||
+                                 (mask & SCRIPT_DAMAGE_PHYSICAL));
+    bool const ethereal = unit_hasstatusstate(target, WC3_STATUS_STATE_ETHEREAL);
+    /* HACK: retail lets ATTACK_TYPE_NORMAL heal with a negative amount; T_Damage cannot heal, so it does nothing. */
+    float amount = MAX(dmg->amount, 0.0f), least = MIN(amount, 1.0f);
+    /* TODO: destructables and items have damage methods of their own, not read yet; they take the amount as is. */
+    if (!target->unit_state) return amount;
+    if (magic ? S_UnitSpellImmune(target) : phys && ethereal) return 0.0f;
+    /* TODO: retail reads the defense type as "normal" and skips armor for a unit in one flag state (0x2000000 set
+     * without 0x80; seemingly a building under construction); which engine state that is has not been traced. */
+    if (dmg->dtype == SCRIPT_DAMAGE_NORMAL) amount *= attack_armor_factor(target);
+    amount *= G_AttackTypeDamageMultiplier(atk, target->unit_state->defense_type);
+    if (ethereal && !(dmg->source && !game.constants.etherealBonusAlly &&
+                      G_PlayerTreatsPlayerAsAlly(target->s.player, dmg->source->s.player)))
+        amount *= attack_ethereal_bonus(atk);
+    return MAX(amount, least);
 }
 
 /* Apply damage to target from attacker.
