@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 171 (browser 31) adds `unitState_t.passive`, the bonuses of held items (attack speed, movement, life steal) as
+passive modifiers; see [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171).
+
 Version 170 (browser 30) adds `unitState_t.name`, a unit's own `BlzSetUnitName` text. It is an interned
 `F_ANIMSTRING` beside `unitState_t.proper_name` (which `BlzSetHeroProperName` writes), so both are written as text after
 the pool record and interned again on load; an unset name and `""` both load as `""`, which shows the type's name.
