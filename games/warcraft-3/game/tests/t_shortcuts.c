@@ -114,7 +114,10 @@ static void shortcut_test_write(pfWriteType_t type, void const *value) {
     if (!shortcut_root_number || frame->parent != shortcut_root_number) return;
     T_EQ(frame->points.x[FPP_MIN].relativeTo, UI_PARENT);
     T_EQ(frame->points.y[FPP_MIN].relativeTo, UI_PARENT);
-    if (frame->flags.type == FT_TEXTURE && frame->tex.index) {
+    if (frame->flags.type == FT_TEXTURE && frame->tex.index && frame->color.r == 255) {
+        /* The count's CommandButtonNumberOverlay box (t_hud_retail_console.c checks its placement). */
+        T_FEQ(frame->size.width, 0.0135f, 0.0001f);
+    } else if (frame->flags.type == FT_TEXTURE && frame->tex.index) {
         shortcut_vital_backdrop_count++;
         T_EQ(frame->color.r, 0);
         T_EQ(frame->color.g, 0);

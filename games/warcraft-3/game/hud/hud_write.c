@@ -194,13 +194,13 @@ void UI_WriteCommandError(edict_t *ent, cstring_t text) {
         label.textalignx = FONT_JUSTIFYLEFT;
         label.textaligny = FONT_JUSTIFYTOP;
         UI_SetFrameRect(&frame, WC3_HUD_PORTRAIT_X + 0.001f,
-                        WC3_HUD_IDLE_WORKER_Y + 0.001f, 0.62f, 0.035f);
+                        WC3_HUD_COMMAND_ERROR_Y + 0.001f, 0.62f, 0.035f);
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
 
         frame.number = 0;
         frame.color = MAKE(color32_t, 255, 204, 0, 255);
         UI_SetFrameRect(&frame, WC3_HUD_PORTRAIT_X,
-                        WC3_HUD_IDLE_WORKER_Y, 0.62f, 0.035f);
+                        WC3_HUD_COMMAND_ERROR_Y, 0.62f, 0.035f);
         UI_WriteProxyFrame(&frame, &label, sizeof(label));
     }
     UI_WriteEnd(ent);

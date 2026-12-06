@@ -243,3 +243,10 @@ bool G_SignalCommand(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     }
     return true;
 }
+
+/* The ally-colour filter is per-player presentation. Its Ally Color Mode button rides the console layer, so a
+ * change drops the console cache and the next resource-bar pass re-sends the button with the new art. */
+void G_SetMinimapAllyColor(gameClient_t *client, uint32_t mode) {
+    client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] = (uint16_t)MIN(mode, WC3_MINIMAP_ALLY_COLOR_WORLD);
+    client->resourcebar.gold = -1;
+}

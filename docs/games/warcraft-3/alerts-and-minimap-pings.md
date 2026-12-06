@@ -76,7 +76,10 @@ For rectangular Warcraft maps, world-space minimap content must **not** be stret
 
 ### Camera outline and portrait view ownership
 
-`R_DrawMinimapCameraRect()` projects the gameplay viewport corners onto the ground plane. It skips views marked
+`R_DrawMinimapCameraRect()` projects the gameplay viewport corners onto the ground plane and outlines their
+axis-aligned bounds (`Rect_bounds`), not the four corners themselves. Retail 1.29.2 draws a rectangle even under the
+tilted camera; the earlier trapezoid traced the perspective footprint. There is no grey frame around the minimap
+either: retail's minimap meets the console art directly, so `R_DrawMinimapBorder()` was removed. It skips views marked
 `RDF_NOWORLDMODEL` or `RDF_NOFRUSTUMCULL`. The selected-unit portrait can render before the minimap, so
 `R_RenderFrame()` in `renderer/r_view.c` must restore the previous `tr.viewDef` after a no-world scene, including
 the entity-camera early return. World renders retain their new view for later HUD consumers.
