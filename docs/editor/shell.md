@@ -72,7 +72,17 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **The status bar** shows on the left what went wrong last as World Editor's error and the path ("Datei kann nicht
   geöffnet werden. (Maps\X.w3x)"), with the detail in the log (`Ed_Fail`); an open or save that works clears it. On
   the right: the map's path, `*` when changed, its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`), and whether it is a
-  [melee map](melee.md) (`WESTRING_STAT_MELEE`).
+  [melee map](melee.md) (`WESTRING_STAT_MELEE`), that part as wide as its text. Left of the error, in a third of
+  the bar (`ED_STATUS_INFO`, a fixed share so the error does not move with the pointer's numbers), `ed_status.c`
+  says where the pointer is and what a click does: `WESTRING_POINT` with the ground point under the pointer in world
+  units and `WESTRING_CLIFFLEVEL` with the cliff layer of the vertex nearest it (the file's number: a new map's
+  ground is 2) while the pointer is over the map; `WESTRING_BRUSH` with the chosen brush, ground tile or the object
+  the Doodad or Unit palette places, by its button's text; `WESTRING_SELECTION` with the selected object's name as
+  its palette lists it (a region's or a camera's own). "Punkt: (300, -400)   Klippenstufe: 2   Pinsel: Flagge,
+  Menschen" on a German install. **TODO:** World Editor 1.29.2's status bar is its code's: that it shows the point, the cliff level, the
+  brush and the selection is from memory of it, and its order, form and words are not compared; the four strings
+  are in its data without saying where it uses them. `editor.status_bar_names_the_point_the_brush_and_the_selection`
+  (`test_editor_status.c`) covers each part in both editions.
 - **Edits and the history.** An edit is a command (`edCmd_t`): a move with its old and new position, or a delete that
   holds the record while it is out of the file. The history keeps `ED_MAX_HISTORY` (256) of them: undo and redo walk
   it, a new edit ends the redo branch, the oldest is forgotten when it is full. The document remembers where in the

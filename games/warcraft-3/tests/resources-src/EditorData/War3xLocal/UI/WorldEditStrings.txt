@@ -639,6 +639,10 @@ WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-X
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition
 WESTRING_STAT_MELEE=Nahkampf-Karte-X
+WESTRING_POINT=Punkt-X
+WESTRING_CLIFFLEVEL=Klippenebene-X
+WESTRING_BRUSH=Pinsel-X
+WESTRING_SELECTION=Auswahl-X
 WESTRING_WARNING_NOLONGERMELEE=Diese Karte wird nicht mehr als Nahkampf-Karte behandelt. Grund-X:
 WESTRING_NOTMELEE_CUSTOMTRIGGERS=Eigene Auslöser wurden eingerichtet-X ...
 WESTRING_NOTMELEE_PLAYERUNITS=Spielereigene Einheiten wurden platziert-X ...
