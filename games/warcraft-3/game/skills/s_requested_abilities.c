@@ -1336,8 +1336,8 @@ static bool destroyer_form_execute(edict_t *caster, uint32_t code) {
     if (!destroyer_form_cost(caster, code, &target, &gold, &lumber, &food)) return false;
     owner = G_GetPlayerClientByNumber(caster->s.player);
     if (!G_TransformUnitType(caster, target)) return false;
-    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= (uint16_t)gold;
-    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= (uint16_t)lumber;
+    owner->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= (uint32_t)gold;
+    owner->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= (uint32_t)lumber;
     caster->mana.value = 0.0f;
     destroyer_form_play_morph(caster);
     G_RefreshResourceBar(G_GetPlayerEntityByNumber(caster->s.player));

@@ -1904,11 +1904,11 @@ TEST(wc3_combat, bounty_clamps_to_resource_cap_and_bypasses_upkeep) {
     victim->data.UnitBalance = &bounty;
     receiver->ps.number = 0; owner->ps.number = 1;
     owner->ps.stats[PLAYERSTATE_GIVES_BOUNTY] = 1;
-    receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 65532;
+    receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9999992; /* 7 short of retail's cap: a 10-gold bounty clamps */
     receiver->ps.stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 70;
     receiver->ps.stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 40;
     G_AwardKillBounty(victim, killer);
-    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], USHRT_MAX);
+    T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999);
     T_EQ(receiver->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 5);
     receiver->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 100;
     G_AwardKillBounty(victim, killer);

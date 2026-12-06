@@ -178,6 +178,7 @@ does not add a section to this page or to another feature's.
 | [Minimap](editor/minimap.md) | The map's preview, `war3mapMap.blp` and `war3map.mmp`, drawn again on save; `maptool -minimap` |
 | [M3: placement (begun)](editor/placement.md) | The Doodad palette and placing doodads and destructables; selection, move, delete |
 | [Units and items](editor/units-and-items.md) | The Unit palette: units, buildings, heroes, items and start locations for a player |
+| [Exact positions](editor/exact-placement.md) | Where a placement lands, what World Editor 1.29.2 offers for an exact position (no snapping for units, no position field), a script's `ed_place x y` |
 | [Models in the viewport](editor/models.md) | Every placement drawn as its model through the game's renderer |
 | [Regions and cameras](editor/regions-and-cameras.md) | The Region and Camera palettes over `war3map.w3r` and `war3map.w3c` |
 | [Object properties](editor/object-properties.md) | The Unit Properties and Doodad Properties dialogs of a placed object |
@@ -185,6 +186,7 @@ does not add a section to this page or to another feature's.
 | [M4: Scenario](editor/scenario.md) | The Scenario dialog's players, forces, techtree, abilities, upgrades and ally priorities; `war3map.j`'s World Editor parts rewritten on OK |
 | [Object Editor](editor/object-editor.md) | The Module menu's Object Editor: units, items, destructables and doodads over `w3u`, `w3t`, `w3b`, `w3d`; `maptool -objects` |
 | [Upgrades](editor/upgrades.md) | The Object Editor's Upgrades tab over `w3q`: a value per level, effects, what a retail `w3q` holds |
+| [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
 | [Scripted control](editor/scripted-control.md) | Driving the editor's real GUI from a command file, for agents and tests: the `ed_*` commands, `ed_state`, pacing |
 

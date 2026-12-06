@@ -1450,8 +1450,8 @@ void G_RefundBuilding(gameClient_t *client, uint32_t building_id) {
     UnitBalance_t const *b;
     if (!client || G_BuildAllEnabled()) return;
     b = G_UnitBalance(building_id);
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += MAX(0, b->goldCost);
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += MAX(0, b->lumberCost);
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, b->goldCost));
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, b->lumberCost));
 }
 
 static void G_RefreshBuildingUpgradeUI(edict_t *building) {
@@ -1552,12 +1552,8 @@ void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number == building->s.player) {
         if (refund) {
-            int32_t gold = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] +
-                        MAX(0, study->gold);
-            int32_t lumber = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] +
-                          MAX(0, study->lumber);
-            client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-            client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, study->gold));
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, study->lumber));
         }
         G_AddPlayerTechInProgress(client, unit_id, -1);
     }
@@ -1601,10 +1597,8 @@ static bool G_CompleteBuildingUpgrade(edict_t *building) {
         /* Command acceptance validates the target, so this is defensive. Do
          * not strand resources/food if map data becomes invalid mid-upgrade. */
         if (client && client->ps.number == building->s.player) {
-            int32_t gold = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] + charged_gold;
-            int32_t lumber = (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] + charged_lumber;
-            client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-            client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, charged_gold);
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, charged_lumber);
         }
         G_SetUnitFoodUsed(building, building->data.UnitBalance ? MAX(0, building->data.UnitBalance->foodUsed) : 0);
         if (building->stand) building->stand(building);
@@ -2385,8 +2379,8 @@ bool G_CancelStructureConstruction(edict_t *building) {
 
     if (site->paid && payer &&
         payer->ps.number == site->payer) {
-        payer->ps.stats[PLAYERSTATE_RESOURCE_GOLD] += gold;
-        payer->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] += lumber;
+        G_AddResource(&payer->ps, PLAYERSTATE_RESOURCE_GOLD, gold);
+        G_AddResource(&payer->ps, PLAYERSTATE_RESOURCE_LUMBER, lumber);
         site->paid = false;
         G_InvalidateCommands(payer);
         G_MarkMultiboardPlayerDirty(payer->ps.number);

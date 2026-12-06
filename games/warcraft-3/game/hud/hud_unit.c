@@ -292,6 +292,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     cstring_t ubertip;
     cstring_t hotkey;
     ability_t const *ability;
+    UnitProfile_t const *unit = NULL;
     abilityitem_t item;
     uint32_t ability_code = 0;
     uint32_t text_level = level;
@@ -321,7 +322,12 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
         base_code = code;
     }
     art_code = G_CommandArtCode(ent, code); /* a custom item's unset Art comes from its base item (FindConfigValue) */
-    item =MAKE(abilityitem_t, .code = ability_code, .ability = ability);
+    /* A unit's button (build, train, sell) shows its profile: the stock unit text with the map's edits (uico, utip,
+     * utub, uhot, ubpx, ubpy). A custom unit has no section of its own in the stock text, so reading Art from there
+     * dropped every custom tower and trainee from the card, and a map's new icon for a stock unit never showed. */
+    if (!ability && !research && strlen(code) == 4 && G_UnitProfile(ability_code)->id == ability_code)
+        unit = G_UnitProfile(ability_code);
+    item = MAKE(abilityitem_t, .code = ability_code, .ability = ability);
     toggle_on = G_CommandButtonToggleOn(ent, &item, research, toggle_state);
 #if BZ_COMPAT_WORKAROUNDS
     /* RoC's Human repair command is Ahrp, with Arep as its AbilityData code
@@ -387,6 +393,13 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     hotkey = G_CommandButtonValue(
         FindConfigValue(art_code, G_ResearchField(STR_HOTKEY, research && !upgrade_research)),
         toggle_on ? FindConfigValue(art_code, STR_UNHOTKEY) : NULL, toggle_on);
+    if (unit) {
+        art = unit->art && *unit->art ? unit->art : art;
+        tip = unit->tip && *unit->tip ? unit->tip : tip;
+        ubertip = unit->uberTip && *unit->uberTip ? unit->uberTip : ubertip;
+        hotkey = unit->hotkey && *unit->hotkey ? unit->hotkey : hotkey;
+        buttonpos = NULL, x = unit->buttonPos[0], y = unit->buttonPos[1];
+    }
     UI_CopyString(art_level, sizeof(art_level), research ? G_StringForLevel(art, level) : art);
     art_path = G_UIArtPath(art_level);
 
@@ -472,42 +485,34 @@ static void G_AddCommandButton(edict_t *ent,
     }
 }
 
-/* Some stock producers reuse a Buttonpos across trained units. Move each later
- * collision to a free cell so a valid production command cannot be covered. */
-static void G_ResolveProducerCommandButtonCollisions(edict_t *ent,
-                                                     gameCommandButton_t *buttons,
-                                                     uint8_t count) {
-    if (!ent || !ent->data.UnitProfile || !ent->data.UnitProfile->trains || !count) return;
+/* The card cell a button's Buttonpos names, as a bit of a COMMAND_CARD_CELLS mask; 0 when it is off the card (unset). */
+uint32_t G_CommandButtonCellBit(gameCommandButton_t const *button) {
+    return button->x < COMMAND_CARD_COLUMNS && button->y < COMMAND_CARD_ROWS ?
+        1u << (button->y * COMMAND_CARD_COLUMNS + button->x) : 0;
+}
 
+/* Buttons that share a cell, or name none: the first keeps its cell and each later one moves to the first free cell,
+ * row by row, so every command stays reachable. Stock producers reuse a Buttonpos across trained units, and a map's
+ * towers keep their base tower's (Wintermaul's Fire Minion builds four on the Watch Tower's cell). taken marks cells
+ * already used (the build menu's Cancel). On a full card the rest stay where they are. */
+void G_ResolveCommandButtonCollisions(gameCommandButton_t *buttons, uint8_t count, uint32_t taken) {
     FOR_LOOP(i, count) {
-        bool collision = false;
-        FOR_LOOP(j, i) {
-            if (buttons[i].x == buttons[j].x && buttons[i].y == buttons[j].y) {
-                collision = true;
-                break;
-            }
-        }
-        if (!collision) continue;
+        uint32_t const bit = G_CommandButtonCellBit(&buttons[i]);
+        uint32_t cell = 0;
 
-        bool placed = false;
-        FOR_LOOP(y, 3) {
-            FOR_LOOP(x, 4) {
-                bool occupied = false;
-                FOR_LOOP(j, i) {
-                    if (buttons[j].x == x && buttons[j].y == y) {
-                        occupied = true;
-                        break;
-                    }
-                }
-                if (occupied) continue;
-                buttons[i].x = (uint8_t)x;
-                buttons[i].y = (uint8_t)y;
-                placed = true;
-                break;
-            }
-            if (placed) break;
+        if (bit && !(taken & bit)) {
+            taken |= bit;
+            continue;
         }
+        while (cell < COMMAND_CARD_CELLS && taken & (1u << cell)) cell++;
+        if (cell == COMMAND_CARD_CELLS) continue;
+        buttons[i].x = (uint8_t)(cell % COMMAND_CARD_COLUMNS), buttons[i].y = (uint8_t)(cell / COMMAND_CARD_COLUMNS);
+        taken |= 1u << cell;
     }
+}
+
+static void G_ResolveProducerCommandButtonCollisions(edict_t *ent, gameCommandButton_t *buttons, uint8_t count) {
+    if (ent && ent->data.UnitProfile && ent->data.UnitProfile->trains) G_ResolveCommandButtonCollisions(buttons, count, 0);
 }
 
 /* Neutral-elemental ability data reuses button positions across abilities

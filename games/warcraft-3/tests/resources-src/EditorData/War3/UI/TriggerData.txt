@@ -1,0 +1,17 @@
+// Test fixture for the map editor (docs/editor/melee.md): the triggers World Editor gives a new map, as Reign of
+// Chaos's War3.mpq holds them, with functions no retail file has: one event and two actions.
+[DefaultTriggerCategories]
+NumCategories=1
+Category01=WESTRING_INITIALIZATION
+
+[DefaultTriggers]
+NumTriggers=1
+Trigger01Name=WESTRING_MELEEINITIALIZATION
+Trigger01Comment=WESTRING_MELEEINITIALIZATION_COMMENT
+Trigger01Category=1
+Trigger01Events=1
+Trigger01Event01=FixtureInitEventR
+Trigger01Conditions=0
+Trigger01Actions=2
+Trigger01Action01=FixtureStartingUnitsR
+Trigger01Action02=FixtureVictoryDefeatR
