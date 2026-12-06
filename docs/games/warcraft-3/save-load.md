@@ -76,9 +76,6 @@ Ankh's charge is spent at death, so a load between death and return finds the it
 `retail_item_effect.ankh_brings_the_hero_back_once_with_authored_life_and_mana` and
 `retail_item_effect.sight_bonus_item_extends_fog_sight_while_held` save and load in the middle.
 
-Version 169 (browser 29) adds `unitState_t.passive`, held item bonuses (attack speed, movement, life steal) as
-modifiers the status resolver folds in. `wc3_save.held_item_passive_modifiers_round_trip` covers it.
-
 Version 171 (browser 31) adds `unitState_t.passive`, the bonuses of held items (attack speed, movement, life steal) as
 passive modifiers; see [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171).
 
