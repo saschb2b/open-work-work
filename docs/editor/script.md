@@ -9,8 +9,17 @@ numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box s
 A map without a script, as [New Map](new-map.md) makes it before its first save, gets an empty `war3map.j` when the
 window opens; the map stays unchanged until something is typed or pasted in, and a save writes
 [the generated script](map-script.md) into a script still empty.
-While the caret is in the text, plain keys (Delete, the layers' letters, F4) are the text's; Ctrl shortcuts stay the
-editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
+While the caret is in the text, the plain keys that type or edit (Delete, the layers' letters) are the text's; Ctrl
+shortcuts stay the editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
+
+**Closing it by key** (beyond World Editor, whose Trigger Editor is a window of its own beside the main one; this one
+covers the whole view): Escape closes the window when no menu and no dialog is up, with the caret in the text or not
+(`Ed_ScriptEscape`, asked by `Ed_Shortcut` before the viewport's own Escape, so a selection or a chosen brush stays),
+and F4, like the Module menu's item, closes the window it opened (`Ed_CmdScriptsToggle`). A function key is no
+text, so F4 and F6 work with the caret in the text too. Nothing is lost: the text is the document's script from the
+frame it is typed. Escape keeps its order: a menu or drop-down first, then a dialog's Cancel
+([Escape](escape.md)), then the script window
+(`editor.escape_and_f4_close_the_script_window`, `test_editor_scriptkeys.c`).
 
 **TODO, what this window stands in for:** World Editor 1.29.2 never shows `war3map.j`. Its Trigger Editor lists the GUI
 triggers of `war3map.wtg` and the custom script code of `war3map.wct`, and writes `war3map.j` from them at every save.

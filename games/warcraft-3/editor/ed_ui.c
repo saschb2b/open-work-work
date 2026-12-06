@@ -112,7 +112,7 @@ static edItem_t const ed_advanced_items[] = {
 /* TODO: World Editor 1.29.2's F4 for the Trigger Editor and F6 for the Object Editor are its accelerator table's, not
  * in its data. */
 static edItem_t const ed_module_items[] = {
-    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasMap, NULL, true }, /* a map without a script gets one */
+    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScriptsToggle, Ed_HasMap, NULL, true }, /* a map without a script gets one */
     { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
@@ -324,11 +324,14 @@ void Ed_Ask(edAfter_t after) {
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
     if (Ed_ObjShortcut(e)) return;
+    if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
-        bool const plain = it->plain && !Ed_ScriptTyping(); /* the text takes plain keys */
+        /* the text takes plain keys that type or edit (the letters, Delete), not a function key (SDL's keycodes
+         * without a character have SDLK_SCANCODE_MASK): F4 closes the window with the caret in its text too */
+        bool const plain = it->plain && !(Ed_ScriptTyping() && !(it->key & SDLK_SCANCODE_MASK));
         if (it->key && it->key == e->key.keysym.sym && ctrl == !plain && (!it->can || it->can())) {
             it->run();
             return;
