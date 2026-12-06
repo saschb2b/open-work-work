@@ -2873,7 +2873,14 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
             return value;
         }
     }
-    return NULL;
+    /* A map's custom item reads what its record leaves unset from its base item, as World Editor copies the base.
+     * This used to look for [I01W] in ItemFunc.txt and find nothing, so BattleShips' copies of the Goblin Night Scope
+     * and the Ankh showed white inventory buttons. Own buffer: the category is often GetClassName's static one. */
+    uint32_t id, base;
+    char parent[5] = { 0 };
+    if (strlen(category) != 4 || (memcpy(&id, category, 4), base = G_ItemBaseID(id)) == id) return NULL;
+    memcpy(parent, &base, 4);
+    return FindConfigValue(parent, field);
 }
 
 #ifdef BZ_TESTS
