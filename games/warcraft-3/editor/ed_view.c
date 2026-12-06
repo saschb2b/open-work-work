@@ -4,6 +4,7 @@
  * their models (ed_models.c), and picking and dragging them. The overlays are Nuklear shapes on a background canvas
  * drawn after the map.
  */
+#include "ed_objprops.h"
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
@@ -271,7 +272,8 @@ void Ed_EndDrag(void) {
 
 /* The mouse on the map: with a height brush chosen a left press starts a stroke (one terrain edit when it is let go);
  * with an object of the Doodad or Unit palette chosen it places one (one edit); without either a left press on a marker
- * selects it and drags it (one move in the history when it is let go); any other press pans, the wheel zooms.
+ * selects it and drags it (one move in the history when it is let go), a double-click opens its properties dialog
+ * (ed_objprops.c); any other press pans, the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;
@@ -290,6 +292,10 @@ void Ed_ViewEvent(SDL_Event const *e) {
             break;
         }
         ed.sel = e->button.button == SDL_BUTTON_LEFT ? Ed_Pick(e->button.x, e->button.y) : ed.sel;
+        if (e->button.button == SDL_BUTTON_LEFT && e->button.clicks >= 2 && ed.sel.index >= 0) {
+            Ed_CmdObjectProps();
+            break;
+        }
         ed.drag = e->button.button == SDL_BUTTON_LEFT && ed.sel.index >= 0 ? DRAG_MOVE : DRAG_PAN;
         if (ed.drag == DRAG_MOVE) memcpy(ed.drag_from, Ed_Pos(ed.sel.layer, ed.sel.index), sizeof(ed.drag_from));
         break;

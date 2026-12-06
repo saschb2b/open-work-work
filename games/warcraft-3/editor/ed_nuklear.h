@@ -17,4 +17,10 @@
                           // ed_type (client/cl_editor_input.c) hands in, and of a fast typist; the rest is logged
 #include "vendor/nuklear/src/nuklear.h"
 
+/* ed_gl.c, or the test build's stand-in: Nuklear's device. */
+struct nk_context *EdGL_Init(struct nk_font_atlas **atlas);
+void EdGL_FontDone(void);
+void EdGL_Render(void);
+void EdGL_Shutdown(void);
+
 #endif
