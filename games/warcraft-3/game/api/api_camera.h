@@ -4,13 +4,13 @@ player_t *NAME = NAME##Context && NAME##Context->unit ? G_GetPlayerByNumber(NAME
 
 extern player_t *currentplayer;
 
+#include "games/warcraft-3/common/w3_regions.h"
+
 /* Every retail machine runs a native that presents to its own player (camera, interface, user control,
  * transmissions, a display query). Called in the shared context (a timer, a trigger without a player, map init or a
  * GetLocalPlayer() test every player passes), the native runs once in each player's context: every player's client
  * gets it and a query answers each player its own value. Used by the native named NATIVE as its first statement. */
 #define API_EACH_PLAYER(NATIVE) if (!currentplayer) return jass_eachplayer(j, NATIVE)
-
-#define WC3_CAMERA_ASPECT 1.66f /* Warcraft camera horizontal/vertical FOV conversion aspect */
 
 static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     (void)func;
@@ -20,15 +20,10 @@ static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     return G_GetPlayerClientByNumber(PLAYER_NUM(currentplayer));
 }
 
-static float G_CameraHorizontalToVerticalFov(float horizontal) {
-    float const hfov_rad = horizontal * (float)M_PI / 180.0f;
-    return 2.0f * atanf(tanf(hfov_rad / 2.0f) / WC3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
-
-static float G_CameraVerticalToHorizontalFov(float vertical) {
-    float const vfov_rad = vertical * (float)M_PI / 180.0f;
-    return 2.0f * atanf(tanf(vfov_rad / 2.0f) * WC3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
+/* The camera natives' field of view is war3map.w3c's, horizontal; the view's is vertical (w3_regions.h, which the
+ * map editor shares). */
+static float G_CameraHorizontalToVerticalFov(float horizontal) { return W3_CameraVerticalFov(horizontal); }
+static float G_CameraVerticalToHorizontalFov(float vertical) { return W3_CameraHorizontalFov(vertical); }
 
 static float G_CameraDegreesToRadians(float value) { return value * (float)M_PI / 180.0f; }
 

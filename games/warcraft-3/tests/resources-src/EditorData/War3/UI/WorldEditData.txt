@@ -50,6 +50,10 @@ Z=WESTRING_LOCALE_RUINS,TerrainArt\Blight\Test_Ruins_Blight-R
 3=WESTRING_INCONE,ReplaceableTextures\WorldEditUI\TestIncOne-R
 4=WESTRING_INCTWO,ReplaceableTextures\WorldEditUI\TestIncTwo-R
 
+// The Region palette's Add (retail: WESTRING_ADD,ReplaceableTextures\WorldEditUI\LocationBrush00).
+[RegionBrushes]
+0=WESTRING_ADD,ReplaceableTextures\WorldEditUI\TestLocation-R
+
 [MiscBrushes]
 Ramp=WESTRING_BRUSH_RAMP,ReplaceableTextures\WorldEditUI\TestRamp-R
 DeepWater=WESTRING_DEEPWATER,ReplaceableTextures\WorldEditUI\TestDeep-R
@@ -123,6 +127,7 @@ N=Default
 // World Editor's own models: Reign of Chaos's all load (the fixture's models, .mdl as retail names them)
 // and the start location's icon, not retail's.
 [WorldEditArt]
+RegionIcon=ReplaceableTextures\WorldEditUI\TestRegion-R.blp
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-R.blp
 StartLocation=Objects\Test\StartLocation.mdl
 InvalidObject=Objects\Test\InvalidObject.mdl

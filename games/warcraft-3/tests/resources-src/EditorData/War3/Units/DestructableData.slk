@@ -1,5 +1,5 @@
 ID;PWXL;N;E
-B;X17;Y3;D0
+B;X18;Y3;D0
 C;Y1;X1;K"DestructableID"
 C;Y1;X2;K"category"
 C;Y1;X3;K"tilesets"
@@ -15,6 +15,9 @@ C;Y1;X12;K"canPlaceRandScale"
 C;Y1;X13;K"fixedRot"
 C;Y1;X14;K"pathTex"
 C;Y1;X15;K"walkable"
+C;Y1;X16;K"texFile"
+C;Y1;X17;K"selcircsize"
+C;Y1;X18;K"HP"
 C;Y2;X1;K"XBrg"
 C;Y2;X2;K"T"
 C;Y2;X3;K"*"
@@ -30,6 +33,9 @@ C;Y2;X12;K1
 C;Y2;X13;K0
 C;Y2;X14;K"PathTextures\XBrg.tga"
 C;Y2;X15;K1
+C;Y2;X16;K"ReplaceableTextures\Test\Plank"
+C;Y2;X17;K180
+C;Y2;X18;K150
 C;Y3;X1;K"XBar"
 C;Y3;X2;K"T"
 C;Y3;X3;K"L"
@@ -45,9 +51,6 @@ C;Y3;X12;K1
 C;Y3;X13;K270
 C;Y3;X14;K"PathTextures\XBrg.tga"
 C;Y3;X15;K0
-C;Y1;X16;K"texFile"
-C;Y1;X17;K"selcircsize"
-C;Y2;X16;K"ReplaceableTextures\Test\Plank"
-C;Y2;X17;K180
 C;Y3;X16;K"_"
+C;Y3;X18;K55
 E

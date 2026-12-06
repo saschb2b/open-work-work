@@ -134,18 +134,7 @@ uint32_t GetPlayerController(jass_t *j) {
 }
 uint32_t GetPlayerSlotState(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    int32_t state = 0;
-
-    if (client && (client->jass.removed || client->jass.left)) {
-        state = 2;
-    } else if (client && client->mapplayer &&
-        (client->mapplayer->playerType == kPlayerTypeHuman ||
-         client->mapplayer->playerType == kPlayerTypeComputer))
-    {
-        state = 1;
-    }
-    return JassPushPlayerSlotStateHandle(j, state);
+    return JassPushPlayerSlotStateHandle(j, G_PlayerSlotState(whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL));
 }
 uint32_t GetPlayerTaxRate(jass_t *j) {
     player_t *source = jass_checkhandle(j, 1, "player"), *other = jass_checkhandle(j, 2, "player");
