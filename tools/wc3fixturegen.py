@@ -130,6 +130,20 @@ def generate(directory, name, players, script, flags=0x40, races=None):
     (directory / "war3map.j").write_bytes(script.encode())  # \n on every system, as the map editor types it
 
 
+# The direct launch map with war3mapUnits.doo holding what a World Editor 1.29.2 click places (w3_units.c): a footman
+# of player 0 and a gold mine of Neutral Passive, 27 in the w3i's 1.29 numbering, with 12500 gold. maptool -units
+# -set changes them as the Unit Properties dialog does (docs/editor.md#object-properties); test-wc3-map-launch plays
+# both maps with wc3_load_units_from_map_data 1, as its script creates no units.
+def generate_placed(directory):
+    generate(directory, "Map launch fixture (placed)", (1, 1, 1, 1, 3), launch_script("direct"))
+    data = b"W3do" + pack("3I", 8, 11, 2)
+    for n, (code, player, x, angle) in enumerate((("hfoo", 0, -256, 1.0), ("ngol", 27, 320, 4.712389))):
+        data += pack("2I3ff3f", fourcc(code), 0, x, 128, 0, angle, 1, 1, 1) + pack("BI2B", 2, player, 0, 0)
+        data += pack("3i", -1, -1, -1) + drop_sets([]) + pack("If", 12500, -1.0) + pack("4I", 1, 0, 0, 0)
+        data += pack("2I", 0, 0) + pack("2I", 0, 1) + pack("2i", -1, -1) + pack("I", n)
+    (directory / "war3mapUnits.doo").write_bytes(data)
+
+
 # Codec maps: one per war3map.w3i format the codecs keep. game is the version of the game that saved the map (w3i
 # format 28+), which selects placement skins (1.32+) and camera local rotations (1.31+). doo is the placement version
 # and subversion, obj the object data version, w3e the terrain version.
@@ -475,6 +489,8 @@ if __name__ == "__main__":
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
+    elif kind == "placed":
+        generate_placed(target)
     elif kind == "script":
         target.mkdir(parents=True, exist_ok=True)
         (target / "war3map.j").write_bytes(edited_script().encode())
