@@ -60,11 +60,11 @@ on into the main menu in the same window, with the renderer the launcher started
   [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the release notes". **Release
   Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
   Releases** and opens the releases page.
-- **Editor**: shown only when the editor's module is there: `libeditor.dll`/`.so`/`.dylib` beside the program
-  loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It opens the editor in this window
-  once the data is mounted. Development builds have the module; releases leave it out until the editor's version 1.
-  Steam Deck Game Mode never shows it.
-- **Settings** and **Quit** at the top right.
+- **Editor**, **Settings** and **Quit**: small buttons at the top right. Editor shows only when the editor's module
+  is there: `libeditor.dll`/`.so`/`.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI`
+  ([editor.md](editor.md)). It opens the editor in this window once the data is mounted. Development builds and
+  releases (as a preview) have the module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is left
+  of Settings; without it, left from Settings goes on to Reign of Chaos.
 
 ![The settings dialog](images/launcher-settings.jpg)
 

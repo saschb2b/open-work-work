@@ -8,6 +8,15 @@
 #define ed_mapscript_h
 
 #include "games/warcraft-3/common/w3_jassgen.h"
+#include "games/warcraft-3/common/w3_sounds.h"
+
+/* A file as the game finds it for the map: the map's own (an imported sound) before the data's. Its bytes and their
+ * count, below 0 without it; Ed_MapRelease gives them back. One file at a time. */
+int Ed_MapRead(cstring_t name, void **buf);
+void Ed_MapRelease(void *buf);
+/* A new sound of a file as World Editor's Sound Editor makes it (w3_sounds.h), its label looked up in the data's
+ * UI\SoundInfo tables. */
+bool Ed_MapNewSound(w3sFile_t const *w3s, cstring_t path, bool music, w3sSound_t *out);
 
 /* A script's generated parts rewritten from the open map's files, with w3i as its properties (a dialog's copy, or
  * the document's): the new text in out, the caller's to free. Nothing is rewritten, logged, without the data's
