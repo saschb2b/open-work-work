@@ -9,6 +9,16 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **The console's centre sits level again.** With a unit without inventory selected, the lion head and emblem
   between the info panel and the command card stood higher than the wall around them, with a step at the info panel's
   arch; they now line up with the wall as in Warcraft III, and the console covers no more of the battlefield there.
+- **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
+  (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
+  name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
+  takes its bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
+  Saves from earlier versions don't load.
+- **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
+  field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
+  work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
+  into the editor's fields no longer garbles it, and the Trigger Editor shows a newly opened map's script from its
+  first line.
 - **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
   defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
 - **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
