@@ -2272,7 +2272,7 @@ TEST(wc3_spell, unit_or_point_command_publishes_clicked_point) {
     T_NOT_NULL(player->client->menu.on_entity_selected);
     G_ClientCommand(player, 3, click);
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *evt = G_QueuedEvent(i);
         if (evt->type != EVENT_PLAYER_UNIT_SPELL_EFFECT || evt->edict != hero) continue;
         published = evt->has_point && evt->point.x == 300.0f && evt->point.y == 40.0f;
     }
@@ -8294,7 +8294,7 @@ TEST(wc3_spell, unit_target_approach_replaces_same_target_cast) {
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     level.events.read = level.events.write = 0;
-    memset(level.events.queue, 0, sizeof(level.events.queue));
+    G_FreeEventQueue();
     caster->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A','O','c','l'), .level = 1);
     caster->unit_state->ranks[1] = MAKE(heroability_t, .code = MAKEFOURCC('A','H','t','b'), .level = 1);
 
@@ -8489,7 +8489,7 @@ TEST(wc3_spell, target_order_name_routes_chain_lightning_through_spell_pipeline)
     ((mapInfo_t *)level.mapinfo)->players[1].playerType = kPlayerTypeHuman;
     memset(level.alliances, 0, sizeof(level.alliances));
     level.events.read = level.events.write = 0;
-    memset(level.events.queue, 0, sizeof(level.events.queue));
+    G_FreeEventQueue();
 
     T_EQ(G_OrderId("chainlightning"), 852119);
     T_STREQ(G_OrderId2String(852119), "chainlightning");
@@ -8526,7 +8526,7 @@ TEST(wc3_spell, point_order_name_routes_blink_and_carries_spell_point) {
     caster->s.player = 0;
     caster->collision = 16.0f;
     level.events.read = level.events.write = 0;
-    memset(level.events.queue, 0, sizeof(level.events.queue));
+    G_FreeEventQueue();
 
     T_ASSERT(unit_issueorder(caster, "blink", &point));
     T_FEQ(caster->s.origin2.x, point.x, 0.001f);
