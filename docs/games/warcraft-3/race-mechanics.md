@@ -38,7 +38,7 @@ Open Work Work stores an explicit `constructionType_t` on the unfinished buildin
 
 All strategies begin at 10% maximum life and hold the Birth animation to authoritative construction progress. Human remains paused unless a valid Human Repair participant advances it. Orc, Undead, Night Elf, and Naga construction advance once per simulation frame through `G_RunConstructionFrame()` and add the corresponding fraction of `(max_life - start_life)` rather than deriving HP from absolute progress; damage to an unfinished building therefore remains damage.
 
-`skills/s_build.c` honours Warcraft's authored Naga build ability before race fallback: a worker that owns `AGbu`, including a custom alias whose base resolves to `AGbu`, enters `CONSTRUCTION_NAGA` even when `UnitData.race` is not Naga. Human Repair and the remaining stock race strategies continue through their existing dispatch, while unknown/custom workers without a recognized construction style retain the legacy construction fallback.
+`skills/s_build.c` honours Warcraft's authored Naga build ability before race fallback: a worker that owns `AGbu`, including a custom alias whose base resolves to `AGbu`, enters `CONSTRUCTION_NAGA` even when `UnitData.race` is not Naga. Otherwise `UnitData.race` picks the strategy: a Human-race builder always starts `CONSTRUCTION_HUMAN` and becomes its primary builder only if it has Repair (without it the foundation waits at start life, as in retail; see [Building Construction](building-construction.md#human-construction-and-power-building)), while unknown/custom workers without a recognized construction style retain the legacy construction fallback.
 
 ## Worker ownership and lifetime
 
