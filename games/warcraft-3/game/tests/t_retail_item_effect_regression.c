@@ -1730,10 +1730,11 @@ TEST(retail_item_effect, shield_of_deathlord_has_four_reversible_item_effects) {
 }
 
 /* Stock-shaped rows from ability_audit -raw (ROC and TFT agree): AIsx/AIs2 share code AIas (DataA 0.15/0.2),
- * AIms DataA 60, AIva DataA 0.5 with targs air,ground,enemy, AIaa DataA 3. A0hs/A0bt/A0ms/A0dm are map aliases
- * with non-stock DataA, the way X Hero Siege authors its shop items. */
+ * AIms DataA 60, AIva DataA 0.5 with targs air,ground,enemy, AIaa DataA 3, AIrm DataA 0.5 and its lesser alias AIrn
+ * 0.25. A0hs/A0bt/A0ms/A0dm/A0sb are map aliases with non-stock DataA, the way X Hero Siege and Burbenog TD author
+ * their shop items. */
 static char const *const re_bonus_abilities =
-    "ID;PWXL;N;EBB;Y11;X8\n"
+    "ID;PWXL;N;EBB;Y14;X8\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"targs1\"\nC;Y1;X5;K\"levels\"\n"
     "C;Y1;X6;K\"DataC1\"\nC;Y1;X7;K\"DataD1\"\nC;Y1;X8;K\"DataE1\"\n"
     "C;Y2;X1;K\"AInv\"\nC;Y2;X2;K\"AInv\"\nC;Y2;X3;K\"6\"\nC;Y2;X5;K1\nC;Y2;X6;K1\nC;Y2;X7;K1\nC;Y2;X8;K1\n"
@@ -1745,9 +1746,12 @@ static char const *const re_bonus_abilities =
     "C;Y8;X1;K\"AIva\"\nC;Y8;X2;K\"AIva\"\nC;Y8;X3;K\"0.5\"\nC;Y8;X4;K\"air,ground,enemy\"\nC;Y8;X5;K1\n"
     "C;Y9;X1;K\"A0ms\"\nC;Y9;X2;K\"AIva\"\nC;Y9;X3;K\"0.25\"\nC;Y9;X4;K\"air,ground,enemy\"\nC;Y9;X5;K1\n"
     "C;Y10;X1;K\"AIaa\"\nC;Y10;X2;K\"AIaa\"\nC;Y10;X3;K\"3\"\nC;Y10;X4;K\"_\"\nC;Y10;X5;K1\n"
-    "C;Y11;X1;K\"A0dm\"\nC;Y11;X2;K\"AIaa\"\nC;Y11;X3;K\"7\"\nC;Y11;X5;K1\nE\n";
+    "C;Y11;X1;K\"A0dm\"\nC;Y11;X2;K\"AIaa\"\nC;Y11;X3;K\"7\"\nC;Y11;X5;K1\n"
+    "C;Y12;X1;K\"AIrm\"\nC;Y12;X2;K\"AIrm\"\nC;Y12;X3;K\"0.5\"\nC;Y12;X4;K\"_\"\nC;Y12;X5;K1\n"
+    "C;Y13;X1;K\"AIrn\"\nC;Y13;X2;K\"AIrm\"\nC;Y13;X3;K\"0.25\"\nC;Y13;X4;K\"_\"\nC;Y13;X5;K1\n"
+    "C;Y14;X1;K\"A0sb\"\nC;Y14;X2;K\"AIrm\"\nC;Y14;X3;K\"0.75\"\nC;Y14;X5;K1\nE\n";
 static char const *const re_bonus_items =
-    "ID;PWXL;N;EBB;Y10;X5\n"
+    "ID;PWXL;N;EBB;Y12;X5\n"
     "C;Y1;X1;K\"itemID\"\nC;Y1;X2;K\"abilList\"\nC;Y1;X3;K\"powerup\"\nC;Y1;X4;K\"usable\"\nC;Y1;X5;K\"droppable\"\n"
     "C;Y2;X1;K\"gcel\"\nC;Y2;X2;K\"AIsx\"\nC;Y2;X5;K1\n"
     "C;Y3;X1;K\"I0hs\"\nC;Y3;X2;K\"A0hs\"\nC;Y3;X5;K1\n"
@@ -1757,7 +1761,9 @@ static char const *const re_bonus_items =
     "C;Y7;X1;K\"I0ms\"\nC;Y7;X2;K\"A0ms\"\nC;Y7;X5;K1\n"
     "C;Y8;X1;K\"I0dm\"\nC;Y8;X2;K\"A0dm\"\nC;Y8;X3;K1\nC;Y8;X4;K1\n"
     "C;Y9;X1;K\"I0gs\"\nC;Y9;X2;K\"AIs2\"\nC;Y9;X5;K1\n"
-    "C;Y10;X1;K\"I0aa\"\nC;Y10;X2;K\"AIaa\"\nC;Y10;X3;K1\nC;Y10;X4;K1\nE\n";
+    "C;Y10;X1;K\"I0aa\"\nC;Y10;X2;K\"AIaa\"\nC;Y10;X3;K1\nC;Y10;X4;K1\n"
+    "C;Y11;X1;K\"rwiz\"\nC;Y11;X2;K\"AIrm\"\nC;Y11;X5;K1\n"
+    "C;Y12;X1;K\"I0sb\"\nC;Y12;X2;K\"A0sb\"\nC;Y12;X5;K1\nE\n";
 
 void attack_melee_cooldown(edict_t *ent);
 
@@ -1881,6 +1887,43 @@ TEST(retail_item_effect, held_speed_bonuses_survive_death_and_follow_unit_add_ab
     T_ASSERT(boots.ability->proc(f.enemy, A_DISABLE, &(abilityCall_t){ .item = &boots }));
     T_FEQ(unit_status_modifier_total(f.enemy, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
     T_ASSERT(!boots.ability->proc(f.enemy, A_DISABLE, &(abilityCall_t){ .item = &boots }));
+    re_done(&f);
+}
+
+/* Mana regenerated over one 100 ms server tick, through the real per-entity physics step. */
+static float re_mana_tick(edict_t *hero) {
+    hero->mana.value = 50.0f;
+    G_RunEntity(hero);
+    return hero->mana.value - 50.0f;
+}
+
+TEST(retail_item_effect, sobi_mask_adds_fractions_of_normal_mana_regeneration_while_held) {
+    retailEffectFixture_t f;
+    UnitBalance_t balance;
+    abilityitem_t lesser;
+    re_init(&f, re_bonus_abilities, re_bonus_items);
+    balance = *f.hero->data.UnitBalance;
+    balance.manaRegen = 0.5f;
+    f.hero->data.UnitBalance = &balance;
+    f.hero->mana.max_value = 200.0f;
+    f.hero->unit_state->hero.intel = 10;           /* 10 * 0.05: normal regen is 0.5 + 0.5 = 1 mana/sec */
+    f.hero->unit_state->mana_regen_bonus = 1.0f;   /* an upgrade's flat bonus: not part of "normal", never scaled */
+    T_FEQ(re_mana_tick(f.hero), 0.2f, 0.001f);
+    re_equip(&f, "rwiz", 0);
+    T_FEQ(re_mana_tick(f.hero), 0.25f, 0.001f);    /* (1 * 1.5 + 1) / 10 */
+    re_equip(&f, "I0sb", 1);
+    T_FEQ(re_mana_tick(f.hero), 0.325f, 0.001f);   /* fractions add: 1 * (1 + 0.5 + 0.75) + 1 */
+    T_ASSERT(G_DropItem(f.hero, 0));
+    T_FEQ(re_mana_tick(f.hero), 0.275f, 0.001f);
+    T_ASSERT(G_DropItem(f.hero, 1));
+    T_EQ(f.hero->unit_state->passive_count, 0u);
+    T_FEQ(re_mana_tick(f.hero), 0.2f, 0.001f);
+    lesser = S_AbilityItem(FS_SLKKey("AIrn"));
+    T_ASSERT(lesser.ability && lesser.ability->proc == CAbilityItemRegenMana);
+    T_ASSERT(lesser.ability->proc(f.hero, A_ENABLE, &(abilityCall_t){ .item = &lesser }));
+    T_FEQ(re_mana_tick(f.hero), 0.225f, 0.001f);
+    T_ASSERT(lesser.ability->proc(f.hero, A_DISABLE, &(abilityCall_t){ .item = &lesser }));
+    T_FEQ(re_mana_tick(f.hero), 0.2f, 0.001f);
     re_done(&f);
 }
 
