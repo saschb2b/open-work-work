@@ -71,7 +71,7 @@ static objFile_t *MapTool_ObjFile(w3MapDoc_t *doc, uint32_t id, w3ObjKind_t *kin
         if (!W3_ObjStandard(&maptool_obj[k], id)) continue;
         w3MapFile_t *file = W3Map_Find(doc, w3_obj_kinds[k].file);
         objFile_t *f = file ? file->data : W3_ObjNewFile(k);
-        if (!file && f && !W3Map_Add(doc, w3_obj_kinds[k].file, f)) W3_FreeFile(w3_obj_kinds[k].codec, f), f = NULL;
+        if (!file && f && !W3Map_AddData(doc, w3_obj_kinds[k].file, f)) W3_FreeFile(w3_obj_kinds[k].codec, f), f = NULL;
         if (!f) printf("objects: the map keeps %s raw; it is not edited\n", w3_obj_kinds[k].file);
         return *kind = k, f;
     }

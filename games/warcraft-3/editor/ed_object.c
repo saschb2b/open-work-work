@@ -430,7 +430,7 @@ static void Ed_ObjTake(cstring_t name, w3FileKind_t kind, void *work) {
     size_t const size = kind == W3F_WTS ? sizeof(wtsFile_t) : sizeof(objFile_t);
     if (doc && doc->data) memcpy(&old, doc->data, size), memcpy(doc->data, work, size), memcpy(work, &old, size);
     if (doc && doc->data) W3_FreeFile(kind, work);
-    else if (!W3Map_Add(&ed.doc.map, name, work))
+    else if (!W3Map_AddData(&ed.doc.map, name, work))
         Ed_Fail(S_ERROR_SYSTEM, name, "out of memory for a new file"), W3_FreeFile(kind, work);
 }
 

@@ -201,7 +201,7 @@ bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) 
     return ok;
 }
 
-w3MapFile_t *W3Map_Add(w3MapDoc_t *doc, cstring_t name, void *data) {
+w3MapFile_t *W3Map_AddData(w3MapDoc_t *doc, cstring_t name, void *data) {
     w3MapFile_t *grown = realloc(doc->files, (ARRAY_COUNT(doc->files) + 1) * sizeof(*grown));
     char *copy = strdup(name);
     if (grown) doc->files = grown;

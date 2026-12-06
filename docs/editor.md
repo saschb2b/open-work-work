@@ -1726,7 +1726,7 @@ cd '/path/to/Warcraft III'; find Maps -name '*.w3[mx]' | while read -r m; do map
 | File | What it does |
 |---|---|
 | `games/warcraft-3/common/w3_objects.c`, `w3_objects.h` | The Object Editor's data, shared with `maptool`: each kind's fields (`W3_LoadObjData`), the choices (`W3_LoadObjEnums`, `W3_ObjEnum`), a standard object's value (`W3_ObjBase`), and the edits World Editor makes: `W3_ObjSet`, `W3_ObjSetText`, `W3_ObjReset`, `W3_ObjNewId`, `W3_ObjAdd`, `W3_ObjRemove`, `W3_ObjNewFile` |
-| `games/warcraft-3/common/w3_mapdoc.c` | `W3Map_Add` and `W3Map_Remove`: a file the map did not have, made and undone |
+| `games/warcraft-3/common/w3_mapdoc.c` | `W3Map_AddData` and `W3Map_Remove`: a file the map did not have, made and undone |
 | `games/warcraft-3/editor/ed_object.c`, `ed_object.h` | The Object Editor's state (`edoe`): the data, labels and choices, the tree, a field's value as shown, and every edit (`Ed_ObjSetField` ... `Ed_ObjApply`) |
 | `games/warcraft-3/editor/ed_object_ui.c` | The window, its Edit menu and keys, the tabs, tree and field list; the value and new object dialogs |
 | `ed_unit.c`, `ed_ui.c`, `ed_doc.c`, `ed_we.c` | The map's custom units and items in the Unit palette (`Ed_UnitCustoms`); the Module menu; the edit's undo and redo; the layout parts and strings |
