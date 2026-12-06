@@ -254,6 +254,13 @@ teText_t const *TE_Find(cstring_t text) {
     return NULL;
 }
 
+cstring_t TE_Tagged(cstring_t text, char tag, char *out, size_t size) {
+    char *at = out;
+    snprintf(out, size, "%s", text);
+    while ((at = strchr(at, '#'))) *at = tag;
+    return out;
+}
+
 bool TE_Drawn(cstring_t part) {
     FOR_LOOP(i, te.num_texts) if (strstr(te.texts[i].text, part)) return true;
     return false;

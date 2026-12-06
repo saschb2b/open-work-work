@@ -1,6 +1,6 @@
 /*
  * ed_ui.c - World Editor's window parts as its own data describes them (ed_we.c): the menu bar (File, Edit, View,
- * Layer, Scenario, Advanced), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
+ * Layer, Scenario, Advanced, Module), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
  * the Open, Save As and save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and
  * test-play.
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
@@ -10,6 +10,7 @@
 #include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
+#include "ed_object.h"
 #include "ed_region.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
@@ -96,9 +97,11 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
 };
 
-/* TODO: World Editor 1.29.2's F4 for the Trigger Editor is its accelerator table's, not in its data. */
+/* TODO: World Editor 1.29.2's F4 for the Trigger Editor and F6 for the Object Editor are its accelerator table's, not
+ * in its data. */
 static edItem_t const ed_module_items[] = {
     { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasMap, NULL, true }, /* a map without a script gets one */
+    { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
@@ -155,6 +158,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_COUNT] = {
     [CMD_MODIFY] = { [LAYER_DOODADS] = S_UNDO_MODIFY_DOODAD, [LAYER_UNITS] = S_UNDO_MODIFY_UNIT,
                      [LAYER_REGIONS] = S_UNDO_MODIFY_REGION, [LAYER_CAMERAS] = S_UNDO_MODIFY_CAMERA },
     [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
+    [CMD_OBJECTS] = { [LAYER_DOODADS] = S_MENU_OBJECTEDITOR }, /* TODO: nor for this one */
     [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT,
                     [LAYER_REGIONS] = S_UNDO_ADD_REGION, [LAYER_CAMERAS] = S_UNDO_ADD_CAMERA },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
@@ -307,6 +311,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
+    if (Ed_ObjShortcut(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
@@ -723,6 +728,7 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_ObjFrame();
     Ed_ScriptFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
@@ -730,6 +736,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
+    else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();

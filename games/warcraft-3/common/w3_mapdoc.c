@@ -201,6 +201,21 @@ bool W3Map_Save(w3MapDoc_t const *doc, cstring_t path, char *err, size_t errsz) 
     return ok;
 }
 
+w3MapFile_t *W3Map_AddData(w3MapDoc_t *doc, cstring_t name, void *data) {
+    w3MapFile_t *grown = realloc(doc->files, (ARRAY_COUNT(doc->files) + 1) * sizeof(*grown));
+    char *copy = strdup(name);
+    if (grown) doc->files = grown;
+    if (!grown || !copy) return free(copy), NULL;
+    grown[ARRAY_COUNT(doc->files)] = (w3MapFile_t){ .name = copy, .kind = W3_FileKind(name), .data = data };
+    return &grown[ARRAY_COUNT(doc->files)++];
+}
+
+void W3Map_Remove(w3MapDoc_t *doc, w3MapFile_t *file) {
+    W3_FreeFile(file->kind, file->data), free(file->name), free(file->bytes);
+    memmove(file, file + 1, (size_t)(doc->files + ARRAY_COUNT(doc->files) - file - 1) * sizeof(*file));
+    ARRAY_COUNT(doc->files)--;
+}
+
 void W3Map_Free(w3MapDoc_t *doc) {
     FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
         W3_FreeFile(file->kind, file->data);

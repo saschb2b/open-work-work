@@ -18,6 +18,7 @@
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_newmap.h"
+#include "ed_object.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -115,6 +116,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_MAPSIZE] = "WESTRING_MENU_MAPSIZE",
     [S_MENU_LOADSCREEN] = "WESTRING_MENU_LOADSCREEN",
     [S_MENU_PROLOGUE] = "WESTRING_MENU_PROLOGUE",
+    [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -270,6 +272,15 @@ static struct {
     [PART_UP_CAMPAIGN] = { "UnitItemPalette", "CampaignMenu" },
     [PART_UP_LEVEL] = { "UnitItemPalette", "LevelMenu" },
     [PART_UP_CLASS] = { "UnitItemPalette", "ClassMenu" },
+    [PART_OE_DLG] = { "ObjectEditor", "Dlg" },
+    [PART_OE_TABS] = { "ObjectEditor", "Tabs" },
+    [PART_OE_RESET] = { "ObjectEditor", "Reset" },
+    [PART_OE_PANE] = { "ObjectEditor", "Pane" },
+    [PART_NO_DLG] = { "NewObjectDialog", "Dlg" },
+    [PART_NO_NAME_LABEL] = { "NewObjectDialog", "NameLabel" },
+    [PART_NO_NAME] = { "NewObjectDialog", "NameEdit" },
+    [PART_NO_PAL_LABEL] = { "NewObjectDialog", "PalLabel" },
+    [PART_NO_PAL] = { "NewObjectDialog", "Pal" },
 };
 
 /* The sections the shell needs and the keys it reads from each. */
@@ -522,6 +533,12 @@ static void Ed_LoadCliffs(stbIniCache_t const *strings) {
 /* The strings, then the data whose buttons and objects name strings. UI\WorldEditGameStrings.txt follows
  * UI\WorldEditStrings.txt in one text: its [WorldEditStrings] holds the strings the game shows too, such as the
  * tilesets' and the destructables' names, and a key is looked up in both. */
+/* World Editor's strings, kept loaded: the Object Editor shows the table values that name a key (Ed_Strings). */
+static stbIniCache_t ed_strings;
+static char *ed_strings_text;
+
+stbIniCache_t const *Ed_Strings(void) { return ed_strings.source ? &ed_strings : NULL; }
+
 static void Ed_LoadStrings(void) {
     char *text = Ed_ReadText("UI\\WorldEditStrings.txt"), *game = Ed_ReadText("UI\\WorldEditGameStrings.txt");
     size_t const len = text ? strlen(text) : 0;
@@ -529,21 +546,21 @@ static void Ed_LoadStrings(void) {
     if (both) text = both, text[len] = '\n', strcpy(text + len + 1, game);
     else if (text && game) fprintf(stderr, "editor: out of memory for UI\\WorldEditGameStrings.txt\n");
     free(game);
-    stbIniCache_t ini = { 0 };
-    bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
+    Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = text;
+    bool const ok = text && Stb_IniCacheLoadBuffer(&ed_strings, text);
+    stbIniCache_t const *ini = ok ? &ed_strings : NULL;
     if (text && !ok) fprintf(stderr, "editor: World Editor's strings do not parse\n");
-    FOR_LOOP(s, S_COUNT) Ed_Resolve(ok ? &ini : NULL, ed_string_keys[s], ed.text[s]);
-    Ed_LoadObjects(ok ? &ini : NULL); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
-    Ed_LoadData(ok ? &ini : NULL);
-    Ed_LoadTiles(ok ? &ini : NULL);
-    Ed_LoadCliffs(ok ? &ini : NULL);
-    Ed_ScriptStrings(ok ? &ini : NULL);
-    Ed_LoadProps(ok ? &ini : NULL);
-    Ed_LoadRegions(ok ? &ini : NULL);
-    Ed_LoadObjProps(ok ? &ini : NULL);
-    Ed_LoadNewMap(ok ? &ini : NULL);
-    Stb_IniCacheFree(&ini);
-    free(text);
+    FOR_LOOP(s, S_COUNT) Ed_Resolve(ini, ed_string_keys[s], ed.text[s]);
+    Ed_LoadObjects(ini); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
+    Ed_LoadData(ini);
+    Ed_LoadTiles(ini);
+    Ed_LoadCliffs(ini);
+    Ed_ScriptStrings(ini);
+    Ed_LoadProps(ini);
+    Ed_LoadRegions(ini);
+    Ed_LoadObjProps(ini);
+    Ed_LoadNewMap(ini);
+    Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 
 void Ed_ReadPart(stbIniCache_t const *ini, cstring_t section, cstring_t key, edRect_t *r) {
@@ -592,7 +609,8 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels();
+    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels();
+    Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = NULL;
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
 }
