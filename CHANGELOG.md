@@ -9,6 +9,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **The console's centre sits level again.** With a unit without inventory selected, the lion head and emblem
   between the info panel and the command card stood higher than the wall around them, with a step at the info panel's
   arch; they now line up with the wall as in Warcraft III, and the console covers no more of the battlefield there.
+- **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
+  leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
+  joined are sent back to the LAN game list with a message that the game was canceled.
 - **Shallow water along cliffs no longer shows dark squares.** The ground under shallow water beside a cliff darkened
   in hard-edged, tile-sized blocks, plainest in the fog of war; it now darkens smoothly with depth like the ground
   around it.
