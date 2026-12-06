@@ -1,0 +1,4 @@
+// Test fixture for the map editor (docs/editor.md#object-editor): an upgrade of one level (The Frozen Throne).
+[RXoa]
+Art=ReplaceableTextures\CommandButtons\BTNTestRXoa1-X.blp
+Buttonpos=0,1

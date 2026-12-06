@@ -1,0 +1,5 @@
+// Test fixture for the map editor (docs/editor.md#object-editor): an upgrade of one level (The Frozen Throne).
+[RXoa]
+Name=Orc-Rüstung-X
+Tip=Rüstung schmieden-X
+Hotkey=R

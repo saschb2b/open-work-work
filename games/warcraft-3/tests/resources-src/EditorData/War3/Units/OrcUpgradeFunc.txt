@@ -1,0 +1,4 @@
+// Test fixture for the map editor (docs/editor.md#object-editor): an upgrade of one level (Reign of Chaos).
+[RXoa]
+Art=ReplaceableTextures\CommandButtons\BTNTestRXoa1-R.blp
+Buttonpos=0,2

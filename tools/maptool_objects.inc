@@ -1,11 +1,12 @@
 /*
- * maptool_objects.inc - maptool -objects (included by maptool.c): a map's object data (war3map.w3u, w3t, w3b, w3d) read
- * with the -data archives' metadata (games/warcraft-3/common/w3_objects.c), and what it cannot place counted; -new,
- * -obj and -place edit it as the editor's Object Editor and Unit palette do, and -save writes the map.
+ * maptool_objects.inc - maptool -objects (included by maptool.c): a map's object data (war3map.w3u, w3t, w3b, w3d,
+ * w3q) read with the -data archives' metadata (games/warcraft-3/common/w3_objects.c), and what it cannot place
+ * counted; -new, -obj and -place edit it as the editor's Object Editor and Unit palette do, and -save writes the map.
  * docs/editor.md#object-editor.
  */
 
-#define MAPTOOL_MAX_EDITS 16 // -new, -obj and -place options -objects takes, applied in order; the fixture map uses 3
+#define MAPTOOL_MAX_EDITS 256 // -new, -obj and -place options -objects takes, applied in order: an upgrade of ten
+                              // levels takes about 40 (a name, a tip and an icon a level); the fixture map uses 10
 #define MAPTOOL_MAX_NAMED 8  // modifications -v names per kind and problem
 
 /* -objects: the edits in the order given, and where to save. */
@@ -35,7 +36,8 @@ static bool MapTool_IdScheme(w3ObjKind_t k, objRecord_t const *r) {
 }
 
 /* One record's modifications against the metadata: a field it lacks, a type other than the field's storage, a level
- * the field does not have (a repeated field's 1 to repeat, else 0). -v names the first few of each. */
+ * the field does not have (a repeated field's 1 to repeat, an upgrade's leveled field's 1 on, else 0). -v names the
+ * first few of each. */
 static void MapTool_ObjRecord(w3ObjKind_t k, objFile_t const *f, objRecord_t const *r, mapToolObjCount_t *c,
                               bool verbose) {
     w3ObjData_t const *d = &maptool_obj[k];
@@ -45,7 +47,8 @@ static void MapTool_ObjRecord(w3ObjKind_t k, objFile_t const *f, objRecord_t con
     FOR_EACH_ARRAY(objSet_t, s, r->sets) {
         FOR_EACH_ARRAY(objMod_t, m, s->mods) {
             w3ObjField_t const *fld = W3_ObjField(d, m->id);
-            bool const lvl = fld && (f->head.layout & W3L_EXT) && (fld->repeat ? !m->level || m->level > fld->repeat
+            uint32_t const top = fld ? W3_ObjLeveled(d, fld) ? UINT32_MAX : W3_ObjColumns(d, fld) : 0;
+            bool const lvl = fld && (f->head.layout & W3L_EXT) && (fld->repeat ? !m->level || m->level > top
                                                                                : m->level != 0);
             uint32_t *n = !fld ? &c->unplaced : m->type != (uint32_t)fld->store ? &c->mistyped
                         : lvl ? &c->levels : NULL;
@@ -93,13 +96,16 @@ static bool MapTool_ObjNew(w3MapDoc_t *doc, cstring_t arg) {
     return true;
 }
 
-/* -obj ID.FIELD=VALUE: a field of an object set as the Object Editor sets it, a text through war3map.wts. */
+/* -obj ID.FIELD[:LEVEL]=VALUE: a field of an object set as the Object Editor sets it, a text through war3map.wts; a
+ * field with a value per level (an upgrade's gnam) at LEVEL, 1 when none is given. */
 static bool MapTool_ObjSet(w3MapDoc_t *doc, cstring_t arg) {
     cstring_t const dot = strchr(arg, '.'), eq = strchr(arg, '=');
     w3ObjKind_t k;
     w3ObjValue_t v;
     char fid[5] = "";
-    if (dot != arg + 4 || eq != arg + 9) return printf("objects: -obj %s is not ID.FIELD=VALUE\n", arg), false;
+    uint32_t level = 1;
+    if (dot != arg + 4 || !eq || (eq != arg + 9 && (arg[9] != ':' || sscanf(arg + 10, "%u", &level) != 1 || !level)))
+        return printf("objects: -obj %s is not ID.FIELD[:LEVEL]=VALUE\n", arg), false;
     memcpy(fid, dot + 1, 4);
     objFile_t *f = MapTool_ObjFile(doc, FS_SLKKey(arg), &k);
     w3ObjField_t const *fld = f ? W3_ObjField(&maptool_obj[k], FS_SLKKey(fid)) : NULL;
@@ -108,10 +114,11 @@ static bool MapTool_ObjSet(w3MapDoc_t *doc, cstring_t arg) {
         if (f) printf("objects: %s is no field of %s\n", fid, w3_obj_kinds[k].meta);
         return false;
     }
+    level = W3_ObjLeveled(&maptool_obj[k], fld) ? level : 0;
     if (fld->store == OBJ_STRING)
-        return W3_ObjSetText(f, &maptool_obj[k], FS_SLKKey(arg), fld, 0, eq + 1, wts ? wts->data : NULL);
+        return W3_ObjSetText(f, &maptool_obj[k], FS_SLKKey(arg), fld, level, eq + 1, wts ? wts->data : NULL);
     if (!W3_ObjParse(fld->store, eq + 1, &v)) return printf("objects: %s is no number for %s\n", eq + 1, fid), false;
-    return W3_ObjSet(f, &maptool_obj[k], FS_SLKKey(arg), fld, 0, &v);
+    return W3_ObjSet(f, &maptool_obj[k], FS_SLKKey(arg), fld, level, &v);
 }
 
 /* -place ID,X,Y,PLAYER: a unit placed as the Unit palette places it, a custom one on its base's site. */

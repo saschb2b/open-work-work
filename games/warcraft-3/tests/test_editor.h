@@ -7,7 +7,7 @@
  * test_editor_doodads.c the Doodad palette and placing, test_editor_units.c the Unit palette and placing,
  * test_editor_shadows.c the baked shadows, test_editor_models.c the placements drawn as their models,
  * test_editor_props.c the Map Properties dialog, test_editor_script.c the script window, its check and
- * ScriptErrorDialog, test_editor_objects.c the Object Editor.
+ * ScriptErrorDialog, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab.
  */
 #ifndef test_editor_h
 #define test_editor_h
