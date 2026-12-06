@@ -239,6 +239,7 @@ struct uiFrameDef_s {
         color32_t DisabledColor;
         color32_t ShadowColor;
         vec2_t ShadowOffset;
+        float LineHeight; /* not an FDF key: a code-built frame's line advance (UI units), 0 = the renderer's */
         struct {
             vec2_t Offset;
             uiFontJustificationH_t Horizontal;
@@ -1453,14 +1454,18 @@ FDF_MAKE_PARSER_NAMED(PARSER) { \
     } \
 }
 
+/* Missing trailing components keep the caller's defaults. The value was stored before the end check, so strtof's
+ * 0 for an absent fourth component replaced Color's default alpha of 1: every "FontColor r g b" was transparent,
+ * and buttons fell back to white for their grey disabled and yellow highlight labels. */
 static void FDF_ParseFloatList(cstring_t token, float *values, uint32_t count) {
     cstring_t p = token;
     for (uint32_t i = 0; i < count; i++) {
         char *endptr = NULL;
-        values[i] = strtof(p, &endptr);
+        float const value = strtof(p, &endptr);
         if (endptr == p) {
             break;
         }
+        values[i] = value;
         p = endptr;
         while (*p == 'f' || *p == 'F' || *p == ',' || isspace((unsigned char)*p)) {
             p++;

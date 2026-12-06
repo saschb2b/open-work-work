@@ -6,7 +6,8 @@ The Module menu (`WESTRING_MENU_MODULE`, after Advanced) opens World Editor 1.29
 (`WESTRING_MENU_OBJECTEDITOR`, F6, as World Editor's Module menu has it) as a window of `[ObjectEditor]`'s
 `Dlg_Size` titled `WESTRING_OBJECTEDITOR`, which moves, sizes and closes. It has an Edit and a View menu of its own
 ([raw data and Find](object-find.md)), a tab per
-kind (Units, Items, Destructables, Doodads, [Upgrades](upgrades.md): `WESTRING_OE_TYPECAT_*`) along `Tabs_Pos`, and
+kind (Units, Items, Destructables, Doodads, [Abilities, Buffs/Effects](abilities.md), [Upgrades](upgrades.md):
+`WESTRING_OE_TYPECAT_*`; the window opens as wide as the tabs need) along `Tabs_Pos`, and
 from `Pane_Pos` down the
 tab's objects as a tree on the left and the chosen object's fields on the right. Every field comes from the kind's
 `*MetaData.slk`, every text from `WorldEditStrings.txt`; nothing about a field is in C.
@@ -98,7 +99,7 @@ build/bin/maptool -objects Launch-direct.w3m -data War3.mpq -data War3Local.mpq 
   `war3map.w3u` holds it. `process_map_launch.objects_map_plays_its_custom_units` (`make test-wc3-map-launch`) plays
   `Launch-objects.w3m`, made by `maptool -objects` at fixture time: with `wc3_load_units_from_map_data` the Footman
   has 777 hit points and the custom `h000` 555.
-- **Not yet.** The Abilities and Buffs/Effects tabs (`w3a`, `w3h`, with levels and data pointers); the Reset button
+- **Not yet.** The Reset button
   (`Reset_Pos`), Rename, Reset All, View > Sort By Name, the toolbar's New buttons
   (`ToolBarIcon_OE_New*`), icons in the tree; the bases in the new object dialog as palettes rather than a list; a
   custom object's changed race or model in the Unit palette (its base's are used; its name and icon are
