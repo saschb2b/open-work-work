@@ -984,13 +984,39 @@ uint32_t IsPointBlighted(jass_t *j) {
     vec2_t point = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
     return jass_pushboolean(j, G_IsPointBlighted(&point));
 }
-uint32_t IsTerrainPathable(jass_t *j) {
-    (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); (void)jass_checkhandle(j, 3, "pathingtype");
-    return jass_pushboolean(j, true);
+/* PATHING_TYPE_* (common.j) to the war3map.wpm bit that forbids it, or 0 when there is none. ANY, PEONHARVESTPATHING,
+ * BLIGHTPATHING and AMPHIBIOUSPATHING have no single bit; what retail reads for them has not been measured, so each is
+ * reported once and answers "pathable" without changing anything. */
+static uint8_t TerrainPathingBit(jass_t *j, int index) {
+    static uint8_t const bits[] = { [1] = WC3_PATH_UNWALKABLE, [2] = WC3_PATH_UNFLYABLE, [3] = WC3_PATH_UNBUILDABLE,
+                                    [6] = WC3_PATH_UNSWIMMABLE, [7] = 0 };
+    static uint32_t reported;
+    uint32_t const *type = jass_checkhandle(j, index, "pathingtype");
+    if (!type) return 0;
+    if (*type < sizeof(bits) && bits[*type]) return bits[*type];
+    if (*type < 32 && !(reported & (1u << *type))) {
+        reported |= 1u << *type;
+        fprintf(stderr, "WC3 terrain pathing: pathing type %u is not supported\n", (unsigned)*type);
+    }
+    return 0;
 }
+/* Retail answers true where the type may NOT pass: DotA 6.78c's walkability helper returns the negation. The answer
+ * reads the map's terrain pathing (war3map.wpm, its doodads, and the script's own edits), not units, buildings or
+ * destructables. Nothing stands off the map. */
+uint32_t IsTerrainPathable(jass_t *j) {
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    uint8_t const bit = TerrainPathingBit(j, 3);
+    uint8_t flags;
+    if (!CM_GetTerrainPathingFlagsAt(&at, &flags)) return jass_pushboolean(j, true);
+    return jass_pushboolean(j, flags & bit);
+}
+/* false blocks the type in the 32-unit pathing cell at (x, y) and true opens it; Castle Fight walls its lanes so. */
 uint32_t SetTerrainPathable(jass_t *j) {
-    (void)jass_checknumber(j, 1); (void)jass_checknumber(j, 2); (void)jass_checkhandle(j, 3, "pathingtype");
-    (void)jass_checkboolean(j, 4);
+    vec2_t const at = { jass_checknumber(j, 1), jass_checknumber(j, 2) };
+    uint8_t const bit = TerrainPathingBit(j, 3);
+    bool const open = jass_checkboolean(j, 4);
+    if (bit && !G_SetTerrainPathable(&at, bit, !open))
+        fprintf(stderr, "WC3 SetTerrainPathable: (%.0f, %.0f) is off the map\n", at.x, at.y);
     return 0;
 }
 static uint32_t TerrainDeformEmit(jass_t *j, terrainDeform_t *deformation) {
