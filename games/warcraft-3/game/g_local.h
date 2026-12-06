@@ -34,7 +34,8 @@
 #define ABILITY(NAME) void M_##NAME(edict_t *ent, edict_t *target)
 #define SEL_SCALE W3_SEL_SCALE
 #define MAX_BUILD_QUEUE 7
-#define MAX_EVENT_QUEUE 4096 // pending events; a map's init script can publish thousands before the first drain (power of two)
+#define EVENT_QUEUE_MIN 4096 // events; first queue allocation (power of two), doubled whenever a burst fills it
+#define EVENT_QUEUE_LOAD_MAX (1u << 24) // events; bounds a saved queue count read back from a corrupt file
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
@@ -1181,7 +1182,8 @@ typedef struct gameevent_s {
     bool has_point;
     event_t *responseTo;
     uint32_t dialog_id, button_id;
-    uint32_t dialog_player; /* one-based player index; zero means no override */
+    uint32_t player; /* one-based triggering player when it is not the subject's owner (dialog click, chat,
+                      * player-unit selection); zero means the owner */
 } gameEvent_t;
 
 /* Point-order event input retaining coordinates independently of temporary waypoint storage. */
@@ -1625,7 +1627,8 @@ typedef enum {
     WC3_STATUS_MOD_ARMOR_FLAT,
     WC3_STATUS_MOD_HP_REGEN_FLAT,
     WC3_STATUS_MOD_MANA_REGEN_FLAT,
-    WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT
+    WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT,
+    WC3_STATUS_MOD_LIFE_STEAL_PERCENT /* fraction of attack damage dealt that heals the attacker */
 } wc3_status_modifier_type_t;
 
 /* Combination policy for modifiers sharing a stat channel. */
@@ -1646,6 +1649,16 @@ typedef struct {
 } wc3_status_modifier_t;
 
 #define WC3_STATUS_MOD_OWNER_AUTHORED 1u
+
+/* A modifier owned by an ability the unit holds (an item's, or one UnitAddAbility gave) rather than by a status:
+ * it has no duration, survives the unit's death and only goes when the ability does. m_unit.c owns the list;
+ * unit_status_modifier_total folds it in with the status modifiers, so the same stacking policies apply. */
+typedef struct {
+    uint32_t code; /* ability rawcode (the map's alias) that added it: removal and per-alias targs match it */
+    wc3_status_modifier_t mod;
+} unitPassiveModifier_t;
+
+#define MAX_UNIT_PASSIVE_MODIFIERS 24 // entries; six inventory slots carrying four bonus abilities each
 
 /* Classification is deliberately explicit; zero means unclassified legacy status. */
 typedef enum {
@@ -2431,6 +2444,7 @@ typedef struct {
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
+    cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
     heroability_t ranks[MAX_HERO_ABILITIES];
@@ -2442,6 +2456,8 @@ typedef struct {
     abilityCooldown_t cooldowns[MAX_UNIT_COOLDOWNS];
     edictAbilities_s overrides;
     uint32_t autocast;
+    uint32_t passive_count; /* live entries in passive[] */
+    unitPassiveModifier_t passive[MAX_UNIT_PASSIVE_MODIFIERS]; /* held item/ability stat bonuses, see the type */
 } unitState_t;
 
 /* Unit-specific sight overrides and Apiv reveal state; attached on mutation, retained until teardown. */
@@ -2716,10 +2732,14 @@ typedef struct {
     bool displayed;
 } cineFilter_t;
 
-/* Level event queue and read/write ordinals preserving trigger delivery order. */
+/* Level event queue and read/write ordinals preserving trigger delivery order. The queue is a heap ring of
+ * `capacity` entries (a power of two, 0 before the first event) that G_ReserveEventQueue grows; ordinal n lives at
+ * G_QueuedEvent(n). Retail runs these triggers synchronously inside the call that caused them; queued here, a map's
+ * burst (Legend of the Dragon levels heroes to 2900 at init) must fit, so the ring grows instead of dropping. */
 typedef struct {
     event_t handlers[MAX_EVENTS];
-    gameEvent_t queue[MAX_EVENT_QUEUE];
+    gameEvent_t *queue;
+    uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
@@ -3167,6 +3187,9 @@ uint32_t G_TargetFlagForType(TARGTYPE);
 cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
+cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_HeroDisplayName(edict_t const *ent);
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
 bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);
@@ -3415,6 +3438,7 @@ bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
+int32_t G_JassHandleId(handle_t value);
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
@@ -3593,10 +3617,12 @@ void incinerate_explode_think(edict_t *);
 void monsoon_think(edict_t *);
 void unit_refreshstatusflags(edict_t *);
 bool unit_hasstatusstate(edict_t const *, wc3_status_state_t);
-/* Modifier descriptors belong to live status slots. These APIs do not yet
- * feed combat/movement arithmetic; ability migrations do that in phase 7. */
+/* Modifier descriptors belong to live status slots or, through the passive list, to held items and abilities;
+ * attack speed, movement, damage and armor read their channel totals. */
 bool unit_status_setmodifier(heroabilitystatus_t *, uint32_t index, wc3_status_modifier_t const *);
 float unit_status_modifier_total(edict_t const *, wc3_status_modifier_type_t);
+bool unit_addpassivemodifier(edict_t *, unitPassiveModifier_t const *);
+bool unit_removepassivemodifier(edict_t *, unitPassiveModifier_t const *);
 
 
 // skills/s_move.c — locomotion shared by Move, Follow, Attack, Build and Harvest
@@ -4243,6 +4269,9 @@ void G_ResetDeferredFrees(void);
 event_t *G_MakeEvent(EVENTTYPE);
 void G_RetireEvent(event_t *);
 uint32_t G_EventRegistryHighWater(void);
+gameEvent_t *G_QueuedEvent(uint32_t ordinal);
+bool G_ReserveEventQueue(uint32_t count);
+void G_FreeEventQueue(void);
 void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
@@ -4365,7 +4394,7 @@ uint32_t G_HeroXPForLevel(uint32_t level);
 uint32_t G_HeroLevelForXP(uint32_t xp);
 void G_HeroApplyLevel(edict_t *, uint32_t level);
 void G_HeroSetXP(edict_t *, uint32_t xp);
-void G_HeroSetXPForLevel(edict_t *, uint32_t xp);
+void G_HeroSetLevel(edict_t *, uint32_t level);
 bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);

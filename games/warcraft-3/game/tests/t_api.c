@@ -420,14 +420,16 @@ TEST(wc3_api, unit_life_limit_event_queue_saturation_does_not_crash) {
     registration->limitop = WC3_LIMITOP_LESS_THAN_OR_EQUAL;
     registration->limitval = 0.0f;
 
-    FOR_LOOP(i, MAX_EVENT_QUEUE)
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN)
         T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_VICTORY, NULL, (int32_t)i));
     G_SetHealth(unit, 0.0f);
 
     T_FEQ(unit->health.value, 0.0f, 0.001f);
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[MAX_EVENT_QUEUE - 1].value, (int32_t)MAX_EVENT_QUEUE - 1);
+    T_ASSERT(level.events.write >= (uint32_t)EVENT_QUEUE_MIN);
+    T_EQ(G_QueuedEvent(0)->value, 0);
+    T_EQ(G_QueuedEvent(EVENT_QUEUE_MIN - 1)->value, (int32_t)EVENT_QUEUE_MIN - 1);
+    G_FreeEventQueue();
 }
 
 TEST(wc3_api, reused_unit_does_not_inherit_old_life_event) {
@@ -5041,6 +5043,7 @@ TEST(wc3_api, client_selection_publishes_selection_events_once_per_delta) {
     char second_number[16];
     cstring_t select_first[] = { "select", first_number };
     cstring_t select_second[] = { "select", second_number };
+    cstring_t select_both[] = { "select", first_number, second_number };
 
     gc->ps.number = 0;
     first->s.player = second->s.player = 0;
@@ -5071,17 +5074,30 @@ TEST(wc3_api, client_selection_publishes_selection_events_once_per_delta) {
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 1);
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
 
-    /* Re-sending identical authoritative membership is not a new selection. */
+    /* A click on the selected unit selects it again without a deselection, as double-click hero picks need. */
     globals.ClientCommand(&g_edicts[0], 2, select_first);
     G_RunEvents();
     jass_runevents(level.vm);
-    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 1);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 2);
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
 
+    /* A drag adds only the new member; resending the same members is not a new selection. */
+    globals.ClientCommand(&g_edicts[0], 3, select_both);
+    G_RunEvents();
+    jass_runevents(level.vm);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 3);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+    globals.ClientCommand(&g_edicts[0], 3, select_both);
+    G_RunEvents();
+    jass_runevents(level.vm);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 3);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
+
+    /* Clicking one member deselects the other and selects the clicked one again. */
     globals.ClientCommand(&g_edicts[0], 2, select_second);
     G_RunEvents();
     jass_runevents(level.vm);
-    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 2);
+    T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 4);
     T_EQ(gc->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 1);
 }
 
@@ -8155,7 +8171,7 @@ TEST(wc3_api, deferred_removed_range_subject_cannot_dispatch_crossing) {
     T_ASSERT(Vector2_distance(&subject->s.origin2, &target->s.origin2) <= 256.0f);
     T_ASSERT(level.events.write > level.events.read);
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t *queued = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(i);
         if (queued->type == EVENT_UNIT_IN_RANGE && queued->responseTo == rangeEvent)
             queuedRangeCrossing = true;
     }
@@ -8192,9 +8208,11 @@ TEST(wc3_api, unit_in_range_queue_full_does_not_crash_subject_movement) {
     subject->die = unit_die; subject->think = monster_think; subject->collision = 0.0f;
     subject->health.value = subject->health.max_value = 250.0f; unit_stand(subject);
     T_ASSERT(unit_issueorder(subject, "move", &destination));
-    level.events.read = 0; level.events.write = MAX_EVENT_QUEUE;
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN) T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 0));
     G_RunEntities();
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
+    T_ASSERT(level.events.write >= (uint32_t)EVENT_QUEUE_MIN);
+    G_FreeEventQueue();
     currentplayer = saved_currentplayer;
 }
 
@@ -8232,10 +8250,12 @@ TEST(wc3_api, unit_in_range_queue_full_does_not_crash_target_movement) {
     target->die = unit_die; target->think = monster_think; target->collision = 0.0f;
     target->health.value = target->health.max_value = 250.0f; unit_stand(target);
     T_ASSERT(unit_issueorder(target, "move", &destination));
-    level.events.read = 0; level.events.write = MAX_EVENT_QUEUE;
+    G_FreeEventQueue();
+    FOR_LOOP(i, EVENT_QUEUE_MIN) T_NOT_NULL(G_PublishEventWithValue(NULL, EVENT_GAME_END_LEVEL, NULL, 0));
     G_RunEntities();
     T_ASSERT(Vector2_distance(&subject->s.origin2, &target->s.origin2) <= 256.0f);
-    T_EQ(level.events.write, (uint32_t)MAX_EVENT_QUEUE);
+    T_ASSERT(level.events.write > (uint32_t)EVENT_QUEUE_MIN); /* the crossing grew the full queue */
+    G_FreeEventQueue();
     currentplayer = saved_currentplayer;
 }
 
@@ -10226,7 +10246,7 @@ TEST(wc3_api, removed_damage_source_does_not_cancel_live_subject_event) {
     T_Damage(target, attacker, 25);
     T_ASSERT(level.events.write > queued_before);
     for (uint32_t i = queued_before; i < level.events.write; i++) {
-        gameEvent_t *queued = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t *queued = G_QueuedEvent(i);
         if (queued->type == EVENT_UNIT_DAMAGED) damageEvent = queued;
     }
     FOR_EACH_EVENT(evt)
@@ -10921,7 +10941,7 @@ TEST(wc3_api, destroy_trigger_retires_registered_and_queued_events) {
     T_EQ(active_events, 0);
     T_ASSERT(level.events.write > level.events.read);
     for (uint32_t n = level.events.read; n < level.events.write; n++)
-        if (level.events.queue[n % MAX_EVENT_QUEUE].responseTo) queued_response_events++;
+        if (G_QueuedEvent(n)->responseTo) queued_response_events++;
     T_EQ(queued_response_events, 0);
     G_RunEvents();
     jass_runevents(level.vm);
