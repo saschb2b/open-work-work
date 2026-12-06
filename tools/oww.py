@@ -2,9 +2,10 @@
 """Agent and shell front end for Open Work Work: build, check and look at the game.
 
   tools/oww.py doctor                               what this machine has: toolchain, game data, what is built
-  tools/oww.py build [build|test|lint|release]      run make; print only the complaints
+  tools/oww.py build [build|check|test|lint|release]  run make; print only the complaints
   tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
   tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
+  tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
 
@@ -12,6 +13,14 @@ It runs from any shell on any platform (`python tools/oww.py ...` where there is
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
 programs with their DLLs on PATH, so PowerShell and Git Bash need no setup. Every run's whole output is kept in
 build/logs/; the answer is the complaints and the log's path.
+
+`build check` runs every module through the compiler's front end only (`check-game`, `check-editor`, ... for one):
+errors and warnings in seconds, where a build takes minutes. `build release` is CI's release build
+(BUILD=release FFMPEG=1 WERROR=1) in a tree of its own, build/release/, so the debug tree stays as it is.
+
+`linux` runs make in CI's Linux image for the suites that need Linux (test-menu, test-wc3-engine, the renderer
+suites) on a Windows or macOS machine. The sources go into a Docker volume that belongs to this checkout, so
+those builds are incremental too and nothing is written here; its log lands in build/logs/ like any other.
 
 `test` takes a suite of `make test-<suite>` (commands, core, menu, server-net, wc3-engine, ...). With a PATTERN
 (`'editor.*'`, `'wc3_save.rejects*'`) it builds that suite's program and runs only the matching tests; the engine
@@ -40,12 +49,16 @@ tools/oww_mcp.py serves build, test and shot as MCP tools (.mcp.json).
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves the script's folder off sys.path
@@ -85,6 +98,7 @@ MAKE_TARGETS = {
 # `test SUITE PATTERN`: the program a suite builds (its make target is that path) and how it takes a pattern.
 # Suites outside this table run whole, through `make test-<suite>`.
 ENGINE_TESTS = "openwarcraft3-tests"
+LINUX_IMAGE = "open-work-work-ci"  # tools/ci/Dockerfile; `linux` builds it when it is missing
 TEST_PROGRAMS = {
     "core": "test_openwarcraft3",
     "commands": "test_commands",
@@ -176,6 +190,9 @@ def complaints_of(lines: list[str], kind: str = "") -> list[str]:
     else:
         found = [line for line in lines if (COMPLAINT.search(line) or TEST_SUMMARY.search(line))
                  and "JASS runtime error" not in line]
+    # A test that logs the same warning on every load, or a header's warning in every includer, says it once.
+    times = {line: found.count(line) for line in dict.fromkeys(found)}
+    found = [line + (f"  [x{count}]" if count > 1 else "") for line, count in times.items()]
     return found[:MAX_COMPLAINTS] + ([f"... {len(found) - MAX_COMPLAINTS} more"] if len(found) > MAX_COMPLAINTS else [])
 
 
@@ -225,6 +242,93 @@ def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, st
     return proc.returncode == 0 and ran, "\n".join([head, *found])
 
 
+def linux_volume() -> str:
+    """This checkout's Linux build tree: a Docker volume of its own, so builds there stay incremental between runs
+    and never touch this machine's build/."""
+    return "oww-linux-" + hashlib.sha1(str(ROOT).lower().encode()).hexdigest()[:10]
+
+
+def source_tar(out) -> int:
+    """Write the checkout's tracked and new files to `out` as a tar stream: with their times, so make rebuilds only
+    what changed, and git's executable bits, which a Windows file system does not keep. `.oww-files` lists them, so
+    the receiver can delete what is gone from the checkout."""
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True).stdout.decode().split("\0")
+    executable = {entry.split("\t", 1)[1] for entry in git("ls-files", "-s", "-z") if entry.startswith("100755")}
+    names = [n for n in git("ls-files", "-z", "--cached", "--others", "--exclude-standard") if n and (ROOT / n).is_file()]
+    with tarfile.open(fileobj=out, mode="w|") as tar:
+        listing = "".join(f"./{name}\n" for name in names).encode()
+        info = tarfile.TarInfo(".oww-files")
+        info.size, info.mtime = len(listing), time.time()
+        tar.addfile(info, io.BytesIO(listing))
+        for name in names:
+            info = tar.gettarinfo(str(ROOT / name), arcname=name)
+            info.mode, info.uid, info.gid, info.uname, info.gname = (0o755 if name in executable else 0o644), 0, 0, "", ""
+            with open(ROOT / name, "rb") as f:
+                tar.addfile(info, f)
+    return len(names)
+
+
+# Runs in the container: unpack the sources over the last run's tree, drop files the checkout no longer has (build/
+# is the Linux build's own), then make. The umbrella `test` runs its suites through its own parallel sub-make.
+LINUX_SCRIPT = r"""set -e
+cd /src
+tar -xf -
+find . -path ./build -prune -o -type f -print | sort > /tmp/have
+sort .oww-files > /tmp/want
+comm -23 /tmp/have /tmp/want | grep -v '^\./\.oww-files$' | xargs -r -d '\n' rm -f
+case " $* " in *" test "*) exec make "$@" ;; *) exec make -j"$(nproc)" "$@" ;; esac
+"""
+
+
+def docker(*args: str, **kwargs) -> subprocess.CompletedProcess:
+    if not shutil.which("docker"):
+        raise SystemExit("No docker on PATH: `linux` runs make in CI's Linux image and needs Docker")
+    # An MSYS2 Python would rewrite /src and the script's paths into Windows paths on the way to docker.exe.
+    env = {**os.environ, "MSYS_NO_PATHCONV": "1", "MSYS2_ARG_CONV_EXCL": "*"}
+    return subprocess.run(["docker", *args], cwd=ROOT, env=env, **kwargs)
+
+
+def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[bool, str]:
+    """make in CI's Linux image (tools/ci/Dockerfile, Ubuntu 24.04 with CI's packages), for the suites that need
+    Linux (`test-menu`, `test-wc3-engine`, the renderer suites) and CI's own debug build on a Windows or macOS
+    machine. The sources are copied into a Docker volume that belongs to this checkout; nothing is written here."""
+    volume = linux_volume()
+    if reset:
+        gone = docker("volume", "rm", "-f", volume, capture_output=True, text=True)
+        return gone.returncode == 0, f"linux: volume {volume} removed" if gone.returncode == 0 else gone.stderr.strip()
+    if docker("image", "inspect", LINUX_IMAGE, capture_output=True).returncode:
+        if docker("info", capture_output=True).returncode:
+            raise SystemExit("Docker is installed but not running: start it and run this again")
+        print(f"building the image {LINUX_IMAGE} from tools/ci/Dockerfile (once, a few minutes)", file=sys.stderr)
+        context = io.BytesIO()
+        with tarfile.open(fileobj=context, mode="w") as tar:
+            for name in ("tools/ci/Dockerfile", "tools/ci/apt-packages.txt"):
+                tar.add(str(ROOT / name), arcname=name)
+        built = docker("build", "-t", LINUX_IMAGE, "-f", "tools/ci/Dockerfile", "-", input=context.getvalue(),
+                       capture_output=True)
+        if built.returncode:
+            return False, "docker build failed:\n" + built.stderr.decode(errors="replace")[-2000:]
+    args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
+    started = time.time()
+    proc = subprocess.Popen(["docker", "run", "--rm", "-i", "-v", f"{volume}:/src", "-w", "/src", LINUX_IMAGE,
+                             "bash", "-c", LINUX_SCRIPT, "make", *args], cwd=ROOT, stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            env={**os.environ, "MSYS_NO_PATHCONV": "1", "MSYS2_ARG_CONV_EXCL": "*"})
+    reader = ThreadPoolExecutor(max_workers=1).submit(proc.stdout.read)  # read while writing, or both sides block
+    try:
+        source_tar(proc.stdin)
+        proc.stdin.close()
+    except (BrokenPipeError, OSError):
+        pass  # the container stopped early; its output says why
+    out = reader.result().decode("utf-8", errors="replace")
+    code = proc.wait()
+    log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
+    head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
+           f"log {log} (the build tree is the Docker volume {volume})"
+    return code == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
+
+
 def doctor() -> tuple[bool, str]:
     """What an agent would otherwise find out with a dozen probes."""
     lines, ok = [f"checkout {ROOT}"], True
@@ -249,6 +353,14 @@ def doctor() -> tuple[bool, str]:
     built = [name for name in ("openwarcraft3", ENGINE_TESTS, "test_commands", "maptool", "mpqtool")
              if (ROOT / "build" / "bin" / f"{name}{EXE}").exists()]
     lines.append("built: " + (", ".join(built) if built else "nothing yet (tools/oww.py build)"))
+    if os.name == "nt" or sys.platform == "darwin":  # the suites that need Linux run in CI's image
+        if not shutil.which("docker"):
+            lines.append("linux suites: no Docker on PATH (tools/oww.py linux needs it)")
+        elif docker("image", "inspect", LINUX_IMAGE, capture_output=True).returncode:
+            lines.append(f"linux suites: Docker, the image {LINUX_IMAGE} is built on the first tools/oww.py linux run")
+        else:
+            lines.append(f"linux suites: tools/oww.py linux test-<suite> (Docker image {LINUX_IMAGE}, "
+                         f"volume {linux_volume()})")
     lines.append(f"logs: {LOGS}; shots: {SHOTS}")
     return ok, "\n".join(lines)
 
@@ -337,6 +449,8 @@ def main() -> int:
     b = sub.add_parser("build", help="run make and print only the complaints")
     b.add_argument("what", nargs="*", default=["build"],
                    help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
+    x = sub.add_parser("linux", help="run make in CI's Linux image (Docker), with a build tree of its own")
+    x.add_argument("what", nargs="*", default=["build"], help="make arguments, as for build; --reset drops the tree")
     t = sub.add_parser("test", help="build one suite and run it, or its tests matching a pattern")
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
@@ -351,8 +465,9 @@ def main() -> int:
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
-    if argv[:1] == ["build"] and not {"-h", "--help"} & set(argv):  # make's own flags (-n, -k, -B) pass through
-        ok, text = run_make(*(argv[1:] or ["build"]))
+    if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
+        more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
+        ok, text = run_make(*more) if argv[0] == "build" else run_linux(*more, reset="--reset" in argv)
         print(text)
         return 0 if ok else 1
     extra = argv[argv.index("--") + 1:] if "--" in argv else []

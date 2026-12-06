@@ -38,13 +38,17 @@ TOOLS = [
         "name": "build",
         "description": "Run make and answer with only the complaints (errors, warnings, failing tests, "
                        "new lint findings); the whole output is kept in build/logs/. kind: build (default), "
-                       "test (every suite, keeps going past failures), lint (ratchet baselines in tests/lint/), "
-                       "release (BUILD=release FFMPEG=1). args: any other make arguments instead, e.g. "
-                       "[\"test-commands\", \"test-menu\"] or [\"WERROR=1\", \"build\"].",
+                       "check (every module through the compiler's front end only: seconds), test (every suite, "
+                       "keeps going past failures), lint (ratchet baselines in tests/lint/), release (CI's -O2 "
+                       "-Werror build in build/release/, once before pushing). args: any other make arguments "
+                       "instead, e.g. [\"check-game\"], [\"test-commands\", \"test-menu\"] or [\"WERROR=1\", "
+                       "\"build\"]. linux: run it in CI's Linux image (Docker) instead, for the suites that do not "
+                       "run on Windows (test-menu, test-wc3-engine, the renderer suites).",
         "inputSchema": {"type": "object", "properties": {
             "kind": {"type": "string", "enum": sorted(oww.MAKE_TARGETS), "description": "What to run"},
             "args": {"type": "array", "items": {"type": "string"},
                      "description": "Make targets and VAR=VALUE settings; with kind they are added to it"},
+            "linux": {"type": "boolean", "description": "Run in CI's Linux image, in a build tree of its own"},
         }},
     },
     {
@@ -100,10 +104,11 @@ def call(name, args):
         with contextlib.redirect_stdout(sys.stderr):
             if name in ("doctor", "build", "test"):
                 more = [str(arg) for arg in args.get("args") or []]
+                make = oww.run_linux if args.get("linux") else oww.run_make
                 ok, text = (oww.doctor() if name == "doctor" else
                             oww.run_test(args.get("suite", ""), args.get("pattern", ""), bool(args.get("roc")))
                             if name == "test" else
-                            oww.run_make(*([args["kind"], *more] if args.get("kind") else more or ["build"])))
+                            make(*([args["kind"], *more] if args.get("kind") else more or ["build"])))
                 return [{"type": "text", "text": text}], not ok
             if name == "shot":
                 picture, text = oww.shot(args.get("start", "menu"), bool(args.get("roc")), int(args.get("frame") or 0),
