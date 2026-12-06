@@ -1,5 +1,5 @@
 /*
- * ed_minimap.h - the minimap a changed map is saved with (ed_minimap.c, docs/editor.md#minimap). ed_doc.c rebuilds it
+ * ed_minimap.h - the minimap a changed map is saved with (ed_minimap.c, docs/editor/minimap.md). ed_doc.c rebuilds it
  * before it writes a new archive; ed_main.c lets the tables go when the editor closes.
  */
 #ifndef ed_minimap_h

@@ -122,6 +122,7 @@ without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts
 | Computer players never attack (Footmen Frenzy 9.0 AI, Footman Frenzy 5.0 AI, and the AI of any map without gold mines) | `common.ai` finds enemy bases and its own towns through `GetEnemyBase`/`GetTownUnitCount`, which the engine counted as units with a gold drop-off. FF's town is a barracks typed `TownHall` with no drop-off, so the AI found no enemy base and kept its army home. 1.29.2's data agrees with the classification: every race's hall is `TownHall` in `UnitBalance.slk`, the Necropolis and Tree of Life return no gold, and `common.ai` asks `TownHasHall` and `TownHasMine` separately. | `G_BotTown` counts living, finished units with the `TownHall` classification; gold-mine ownership still goes by the nearest drop-off. See [player AI](player-ai.md#towns-are-town-halls). | `wc3_bot.enemy_base_is_a_town_hall_without_resource_return` |
 | `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 | Line Tower Wars 7 1.1 (95): towers built from the Farm never fire, and creeps with their attack turned off attack and break the maze | Map edits to a unit's weapons (`uaen`, `ua1b`, `ua1g`, `ua1r`, `ua1c`, ...) were never applied: the weapons table was the one unit table without a map override, and `G_UnitWeapons` read the base unit's row. Target lists (`ua1g`, `ua2g`) arrive as text, like `targs1` in the SLK, but were mapped to the number. | `AddMapUnitWeaponsOverride` builds the weapons row like the other unit tables, and `G_UnitWeapons` reads it first; `ua1g`/`ua2g` go to the text and get the same mask as the SLK. The rows are rebuilt from the map, not saved. | `map_weapon_edits_give_and_take_attacks` |
+| At a defeat only the loser reads `%s wurde besiegt.` (Wintermaul DV 4, GREEN TD MegaPro 11.6) | `DisplayTimedTextFromPlayer`, which `CustomDefeatBJ` uses for `PLAYER_DEFEATED`, showed its text to its player argument and left `%s` in it. | Every player is shown the text (or the one machine of a `GetLocalPlayer` branch), with the player's name for the first `%s`, as on retail ([end-game lifecycle](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#player-result--end-game-lifecycle)). | `text_from_player_shows_everyone_the_players_name` |
 | `unknown function: MultiboardSetItemsValue` (UltiFootsSE .66b): the script stopped there, so the kill board stayed empty | `MultiboardSetItemsValue`, `MultiboardSetItemsValueColor` and `MultiboardSetItemsIcon` were not registered (their sisters `...Style` and `...Width` were). | Each sets every cell of the board, like its one-item form. | `multiboard_sets_every_item_at_once` |
 | No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
 | Castle Fight v1.12's lane walls are not built; DotA 6.78c takes every point for unwalkable | `SetTerrainPathable` did nothing and `IsTerrainPathable` answered true everywhere. | `SetTerrainPathable` sets or clears the type's bit in the map's own 32-unit pathing cell and rebakes movement; `IsTerrainPathable` answers true where the type may not pass, as retail does ([terrain pathing](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#terrain-pathing)). The edits are saved (save version 168). | `terrain_pathable_edits_the_cell_and_answers_true_where_blocked`, `wc3_save.terrain_pathing_edits_round_trip` |
@@ -308,7 +309,7 @@ end without errors.
 | Spawn and region triggers check `UNIT_TYPE_SAPPER` (95) | `IsUnitType` classification | Works since the Footmen Frenzy fix in the table above |
 | Towers upgrade | `uupt` upgrades, `EVENT_PLAYER_UNIT_UPGRADE_FINISH` (164 has 52 such triggers) | Works (95: Farm tower to h004, 30 gold, at once; 18276) |
 | Towers sell for their point value | `EVENT_PLAYER_UNIT_TRAIN_FINISH`, `GetUnitPointValue` | Fixed: the tower stayed (`train_finish_names_the_trainer`) |
-| Items (164's shops) | item abilities | Orbs, stat rings, claws, Crown of Kings, Wand of Negation, mines, Gem of True Seeing and spell immunity have registry rows. Boots of Speed (`AIms`), Gloves of Haste (`AIsx`, code `AIas`) and Sobi Mask (`AIrm`) wait for compat-herosiege; Ankh of Reincarnation (`AIrc`) for compat-battleships |
+| Items (164's shops) | item abilities | Orbs, stat rings, claws, Crown of Kings, Wand of Negation, mines, Gem of True Seeing and spell immunity have registry rows. Boots of Speed (`AIms`) and Gloves of Haste (`AIsx`, code `AIas`) work since PR 95, Sobi Mask (`AIrm`) since PR 105 and Ankh of Reincarnation (`AIrc`) since PR 99 |
 
 None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terrain pathability by script.
 
@@ -328,6 +329,44 @@ Rerun a bounded check of one map (the others are under the same folder):
 build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
   +map 'Maps/Download/linetowerwars/18276/Linetowerwar25.1NEW-k.w3x' +com_frame_limit 3000
 ```
+
+### Hero siege
+
+Maps (epicwar ID): X Hero Siege 3.12 (496, most downloaded), 3.28 (14722), 3.45 (112448), 10.0.2 (237320, latest of
+the original line) and X Hero Siege F-Day v20.83 AI (357846, the latest fork). 3.12 was played through scripted
+client runs; the others ran 3000 dedicated frames.
+
+| Step | Status |
+| --- | --- |
+| Mode and difficulty dialogs | Works. Unanswered, the map's 15 s timer compares a null `GetClickedButtonBJ` with a null button global and picks Double Heroes mode, as on retail. |
+| Hero pick (double-click one of Player 9's heroes) | Fixed in PR 79: selection events belong to the selecting player, and a click on a selected unit selects it again ([selection events](selection-and-control.md#jass-selection-events)). |
+| Waves spawn and attack-move to the castle | Works. With a single-player start, 6 to 9 attackers reach the castle by the second minute and the map reports the siege; a plain `+map` keeps all eight user slots, so eight players' waves arrive at once. |
+| Hero fights, casts, levels, dies and revives | Works: the Huntress reached level 3; on death the map takes its 10000-gold penalty and revives her after two minutes. Combat on custom units depends on map weapon overrides (PR 80, merged). |
+| Hero abilities (custom rows on stock codes) | Works for the registered codes; the map's aliases resolve through `code=` ([custom-map script contracts](custom-map-script-contracts.md)). |
+| Shop items and item abilities | Fixed in PR 95 (Gloves of Haste `AIas`, Boots of Speed `AIms`, Mask of Death `AIva`, permanent damage `AIaa`) and PR 105 (Sobi Mask `AIrm`; [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171)). Open: Wand of Illusion `AIil`, because Mirror Image illusions (`s_mirror_image.c`) do not yet scale damage dealt and taken, so an item copy would fight at full strength. Buying was not scripted; shops are the stock path. |
+| Bosses | The boss events fire ("Muradin is requested"); boss fights were not played. |
+| Castle health, win and lose | Works. The castle (`hcas`, preplaced into a global) takes damage under siege. Its death trigger calls `CustomDefeatBJ` for players 0 to 7. Killing the last boss starts a 180 s timer whose expiry calls `CustomVictoryBJ`. Both of the map's own functions, run with the `jass` cheat, show the retail dialogs and pause the game: the map's defeat title with Restart, Reduce Difficulty, Load and Quit Campaign, or Victory with Continue and Quit Campaign. "Quit Campaign" is retail's `GAMEOVER_QUIT_MISSION` text. A whole game was not played: it runs about 45 minutes, and with about 1000 units the simulation reaches about 10 frames per second in fast-forward. |
+| Other versions | 3.45 calls `SetUnitUseFood` only from its `-nofood` cheat command, and F-Day calls `BlzSetUnitAbilityCooldown` to stagger its golems' Thunder Clap. Neither is registered. `BlzDecPlayerTechResearched` is PR 94. F-Day v20.83 needs 1.31 natives (`BlzGetItemAbility`, `BlzItemAddAbility`, `BlzItemRemoveAbility`, `BlzSetItemBooleanField`) that 1.29.2 does not have either. 10.0.2 ends threads at the loop iteration limit and F-Day overflows the event queue (long scripts, PR 81). F-Day's spells deal their damage through `UnitDamageTarget` (188 calls); its attack and damage types against armor depend on compat-footmenfrenzy's triggered-damage work. 3.12 to 10.0.2 do not call it. |
+
+Rerun: start the map as single-player Custom Game does, with one user slot, from an `+exec` file
+([scripted play](../../diagnostic-tools.md#scripted-play)):
+
+```
+lobby_start_local "Maps/Download/compat/X Hero Siege 3.12.w3x"
+lobby_config 2 8 HeroSiege
+lobby_slot 0 1 0 1 1 0 0 1 100 Host
+lobby_slot 1 1 1 0 1 0 1 1 100 Open
+...                                   # slots 2 to 7 the same, open
+map "Maps/Download/compat/X Hero Siege 3.12.w3x"
+```
+
+Run it with `OWW_UI_TEST=1`, `+set sv_cheats 1` and `+set com_cmdfile <file>`. About 20 s after `G_ClientBegin`,
+write `click_at 575 180` twice, 0.3 s apart: that double-clicks the Huntress at 1280x720. Then use `units` to find
+the hero (player 0, an upper-case rawcode such as `H000`) and the nearest attacker (players 10 and 11), and send
+`select <hero>`, `smart <attacker>`, `camera selected` and `screenshot`. For the end of the game, send
+`jass O104694` (3.12's castle-death actions) or `jass O107727` (its victory timer's actions) after the pick, and take a
+`screenshot` 3 s later. The tests are `wc3_custom_maps.double_click_picks_a_hero_another_player_owns` and
+`retail_item_effect.*`.
 
 ### Footmen Frenzy
 

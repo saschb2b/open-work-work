@@ -1,5 +1,5 @@
 /*
- * ed_script.c - the map script, war3map.j (docs/editor.md#script). Module > Trigger Editor shows it as text with line
+ * ed_script.c - the map script, war3map.j (docs/editor/script.md). Module > Trigger Editor shows it as text with line
  * numbers in a window titled as World Editor titles its Trigger Editor (WESTRING_MODULE_SCRIPTS), under the label of
  * its map header's script (WESTRING_CUSTOMSCRIPT_TEXT).
  * TODO: World Editor 1.29.2 writes war3map.j itself on every save, from its Trigger Editor's GUI triggers
@@ -161,6 +161,10 @@ static void Ed_ScriptEnd(void) {
 void Ed_ScriptReset(void) {
     Ed_CmdCloseModule();
     ed_scr.loaded = ed_scr.warned = false, ed_scr.caret = 0, ed_scr.go = -1, ed_scr.gen++, ed_scr.count = 0;
+    /* The next map's script shows from its first line: the scroll stayed where the last map's text was left, so after
+     * the end of a long script a short one's window drew nothing until the wheel brought it back
+     * (editor.scripts_drive_the_editor_through_com_cmdfile, its second edition). */
+    ed_scr.edit.scrollbar = nk_vec2(0, 0);
     if (ed.dialog >= DLG_SCRIPT_ERRORS) ed.dialog = DLG_NONE;
 }
 

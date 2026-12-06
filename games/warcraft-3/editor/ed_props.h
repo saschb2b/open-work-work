@@ -1,5 +1,5 @@
 /*
- * ed_props.h - the Map Properties dialog (ed_props.c, docs/editor.md#map-properties): the Scenario menu's items that
+ * ed_props.h - the Map Properties dialog (ed_props.c, docs/editor/map-properties.md): the Scenario menu's items that
  * open it on a page, its one edit (CMD_PROPS) and the data World Editor's files give it. ed_ui.c draws it and puts its
  * items in the menu, ed_doc.c runs its edit, ed_we.c has it read its data with the strings (ed_props_data.c).
  */
