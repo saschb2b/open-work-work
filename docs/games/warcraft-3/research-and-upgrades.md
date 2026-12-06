@@ -135,7 +135,7 @@ What the lower level takes back is what `G_ApplyTechLevelToOwnedUnits(client, te
 up, with `old > new`:
 
 - every effect in [Runtime stat effects](#runtime-stat-effects) on each owned unit listing the upgrade under
-  Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpr` hit points and
+  Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpo`/`rhpr` hit points and
   regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0);
 - the Backpack inventory refresh and the Magic Sentry presentation, which follow the player's tech;
 - requirements: per-level `Requires`, ability research gates and unit/building requirements all read the live
@@ -331,6 +331,28 @@ later Hero primary-attribute recomputation cannot discard it. Existing owned
 units and future units use the same generic upgrade application path. Human
 Animal War Training (`Rhan`) therefore works for every affected unit type that
 lists that upgrade in `Upgrades Used`, rather than through a Knight-only table.
+
+### `rhpo` — maximum hit points as a share of the type's own
+
+`rhpo` (1.29.2's `CUpgradeHitPoints`) goes through the same path as `rhpx`, with the level value taken as a fraction
+of the unit type's authored hit points (`UnitBalance.maxHealth`, the map's `uhpm` when it sets one), never of the
+current maximum:
+
+```text
+rhpo(level) = UnitBalance.maxHealth * (base + mod * (level - 1))
+```
+
+Stock users are buildings: Imbued Masonry (`Rhac`, 0.1 + 0.1 a level) and Glyph of Fortification (`Rgfo`, 0.2 +
+0.2), each next to an `rarm` whose amount is the building's `defUp`. Both stack on the base, so X Hero Siege 3.12's
+castle (`hcas` with 10000 hit points and 20 armor; its script researches both at level 3 for the castle's player)
+has 10000 × (1 + 0.3 + 0.6) = 19000 hit points and 26 armor. Before `rhpo` was read it kept 10000 and fell about 8
+game minutes in, although a trace of every hit on it matched 1.29.2's numbers (Kel'Thuzad's 275 + 1d4 Pierce × 0.35
+Fortified × 0.391 for 26 armor = 38). TODO: whether retail rounds a fractional share (an Arcane Vault's 485 × 0.1)
+has not been measured; the engine keeps the fraction.
+
+`wc3_upgrade_hit_points.*` in `games/warcraft-3/game/tests/t_upgrade_hit_points.c` researches stock-shaped `Rhac`
+and `Rgfo` on that castle, lowers them again and places a second castle later, and checks a non-stock `Rhp9` row
+against a maximum another bonus had already raised.
 
 ### `rlev` — ability/spell level
 

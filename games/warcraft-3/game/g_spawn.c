@@ -5,6 +5,8 @@
 
 #define MAX_SPAWN_ITERATIONS 10
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
+#define UNSTUCK_CELL 32.0f // world units; one pathing cell, the ring step of 1.29.2's free-spot search (0x8bf620)
+#define UNSTUCK_RINGS 31 // rings; 0x7fce70 allows 32 tries and the point itself is the first, 992 units of reach
 
 extern jassModule_t jass_funcs[];
 extern jassRawcode_t jass_rawcodes[];
@@ -1315,42 +1317,32 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
     return gi.BoxEdicts(&area, blockers, MAX_REPOSITION_BLOCKERS, G_RepositionBlocker) == 0;
 }
 
-/* Warcraft III SetUnitPosition is not the raw X/Y setter. Warsmash models the
- * native through CUnit.setPointAndCheckUnstuck(): test the requested point,
- * then walk a deterministic 64-world-unit square spiral for at most 300
- * candidates. Keep the requested point as the fallback when no candidate is
- * legal, matching Warsmash's outputX/outputY initialization.
- * TODO: 1.29.2's CreateUnit placement (0x6be040 -> 0x8bf620) tests the point, then up to 31 rings one pathing cell
- * (32 units) wider each, about 1000 units of reach against this spiral's 544, with one of four ring scanners
- * (0x8c01c0, 0x8c0520, 0x8c06e0, 0x8c0370) chosen by a mode whose origin is not yet read; port it once the scan order
- * is known, since a different order picks a different free spot. Its failure path matches this one: the requested
- * point is kept and the unit overlaps. */
+/* The free-spot search of 1.29.2's CreateUnit and SetUnitPosition, which share it: CreateUnit through
+ * 0x687ca0 and SetUnitPosition through unit vtable 0x180 (0x66bef0 -> 0x6bdf50) both reach unit vtable 0xdc
+ * (0x66c240 -> 0x6be040 -> 0x7fce70 -> 0x8bf620). A free requested point is kept exactly. Otherwise up to 31 rings of
+ * pathing cells around the point's cell, counted from the map minimum, are walked in mode 2 (scanner 0x8c06e0):
+ * from the ring's south-west corner east along its south row, north up its east column, west along its north row
+ * and south down its west column, testing each cell after its step and placing the unit on the first free cell's
+ * center (an ordinary unit's vtable 0xac, 0x66e120, asks for centers). Without a free cell the requested point is
+ * kept and the unit is created overlapping. This replaced a Warsmash 300-point, 64-unit spiral that reached about
+ * 544 units and picked other spots than retail. */
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out) {
-    int check_x = 0, check_y = 0;
-
-    if (!unit || !requested || !out) {
-        return false;
-    }
+    static int const step[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+    vec2_t const min = CM_GetWorldBounds().min;
+    if (!unit || !requested || !out) return false;
     *out = *requested;
-    for (int i = 0; i < 300; i++) {
-        vec2_t const candidate = {
-            requested->x + check_x * 64.0f,
-            requested->y + check_y * 64.0f,
-        };
-        int const phase = ((int)floor(sqrt((double)(4 * i + 1)))) % 4;
-
-        if (G_CanRepositionUnitAt(unit, &candidate)) {
-            *out = candidate;
-            return true;
-        }
-
-        /* Equivalent to Warsmash's cardinal cos/sin update, without relying
-         * on floating-point truncation around PI/2 and 3*PI/2. */
-        switch (phase) {
-        case 0: check_x--; break;
-        case 1: check_y--; break;
-        case 2: check_x++; break;
-        default: check_y++; break;
+    if (G_CanRepositionUnitAt(unit, requested)) return true;
+    for (int ring = 1; ring <= UNSTUCK_RINGS; ring++) {
+        int x = (int)floorf((requested->x - min.x) / UNSTUCK_CELL) - ring;
+        int y = (int)floorf((requested->y - min.y) / UNSTUCK_CELL) - ring;
+        FOR_LOOP(side, 4) FOR_LOOP(i, 2 * ring) {
+            vec2_t cell;
+            x += step[side][0], y += step[side][1];
+            cell = MAKE(vec2_t, min.x + (x + 0.5f) * UNSTUCK_CELL, min.y + (y + 0.5f) * UNSTUCK_CELL);
+            if (G_CanRepositionUnitAt(unit, &cell)) {
+                *out = cell;
+                return true;
+            }
         }
     }
     return false;

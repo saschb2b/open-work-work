@@ -304,9 +304,17 @@ reaches the end of a lane costs its owner a life, and the last player with lives
 and sold, either by training a Sell unit in them or by a chat command.
 
 Maps checked, by epicwar map ID: Line Tower Wars 7 1.1 (95, ROC), Line Tower War 25.1 (18276, TFT), Line Tower War
-vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). 95 and 18276 were played with a script injected into a
-local copy of `war3map.j` that builds, upgrades, sells and lets creeps leak; 277115 and 164 had bounded runs, which
-end without errors.
+vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). Each was played with a script injected into a local copy
+of `war3map.j` (`AP_Init` after `RunInitializationTriggers`, the map repacked; no map is in the repository):
+
+- 95 and 18276: builds, upgrades, sells, lets creeps leak, and walls a lane off completely (the anti-wall row).
+- 277115, to its end: Player 1 buys Footmen at its shrine (`Shrine_1`; the map adds two copies and puts all three
+  into the next lane) until Player 2's 25 lives (`udg_Vie`) are gone, after 51 seconds. The map has no victory call:
+  it removes the loser's units and leaderboard row, and the last player with lives has won.
+- 164 is a co-operative tower defense with shared lives, not a lane game: the script kills each wave as it spawns,
+  and the 41 levels of Normal (no vote) end in the map's victory ("Congratulations on beating the normal version",
+  a 100-second timer, then `CustomVictoryBJ` for each playing player).
+- 95 over LAN with two humans (`tools/lan_pair.py --guest native --keep --map <map>`, both buying by script).
 
 | Step | Engine features | Status |
 | --- | --- | --- |
@@ -314,7 +322,9 @@ end without errors.
 | Towers fire, and creeps walk the maze without attacking it | map edits to the weapons table (`uaen`, `ua1g`, `ua1b`, ...), routing around buildings | Fixed: no tower fired, and creeps whose attack the map turns off broke the maze (`map_weapon_edits_give_and_take_attacks`) |
 | Creeps spawn on the income timer and income pays out | periodic timers, player state | Works (95) |
 | Creeps reach the next lane | enter-region events, `SetUnitPosition` | Works (95) |
-| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95). A script's `IssueImmediateOrderById(shop, 'hfoo')` returns false; none of the four maps calls it |
+| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95) and, since PR 129, by script: `IssueImmediateOrderById(shop, 'hfoo')` on the player's own shop, `IssueNeutralImmediateOrderById` on a neutral one. None of the four maps buys by script. 95's Footman is out of stock for its first 80 seconds (`usst`) |
+| A wall closes a lane | idle acquisition of structures, `EVENT_PLAYER_UNIT_ATTACKED` | Works (95, 18276): the tower is neither refused nor sold back, and the creeps stop at the wall. Player 11's invulnerable Kobold Taskmaster ("Anti cheating system" in 95, "Referee" in 18276; 998 or 10000 damage, splash on structures) walks the lanes on move orders (95's `Send To Next`, 18276's 10-second `tunnelier` loop), stops at the wall, acquires a tower or a stuck creep and breaks the wall with its splash; 95's `anti wall` trigger orders it on two seconds after each attack (`idle_referee_breaks_a_tower_and_raises_the_attacked_event`) |
+| Two players over LAN | LAN lobby, map download, snapshots | Works (95): each player sees the other's creeps in its lane, the same income and lives on the leaderboard, and "You stole a life from" / "stole a life from you" |
 | A leak costs a life, and the last player wins | death and enter-region events, `RemovePlayer`, victory | Works (95: "stole a life", lives 3 to 0, the player removed, "won the game!") |
 | Spawn and region triggers check `UNIT_TYPE_SAPPER` (95) | `IsUnitType` classification | Works since the Footmen Frenzy fix in the table above |
 | Towers upgrade | `uupt` upgrades, `EVENT_PLAYER_UNIT_UPGRADE_FINISH` (164 has 52 such triggers) | Works (95: Farm tower to h004, 30 gold, at once; 18276) |
@@ -323,12 +333,9 @@ end without errors.
 
 None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terrain pathability by script.
 
-Open gaps:
-
-- **A script's order to buy from a shop.** `IssueImmediateOrderById(shop, unitId)` returns false for a unit the
-  shop sells; only the command button buys.
-- **Anti-wall.** In 95 a creep (`Player(11)`) whose path is walled off attacks the wall; two seconds after each
-  attack the map's `EVENT_PLAYER_UNIT_ATTACKED` trigger orders it on to the lane's end. Not tested.
+No gap is open for these four maps. The anti-wall test needs no wall: the harness does not stamp a building's
+pathing texture into the pathing map (`t_pathfinding.c` sets one by hand), so it starts from the referee standing at
+the tower, where the blocked move leaves it.
 
 Rerun a bounded check of one map (the others are under the same folder):
 
@@ -410,14 +417,24 @@ the winner with `CustomVictoryBJ`.
 | Crowded spawns | When a periodic spawn finds no free spot (Footmen Frenzy 5.4 with idle computers: 3474 units in 6000 frames), 1.29.2 creates the unit overlapping at the requested point without a report (`CreateUnit` `0x6be040`); the engine does the same and logs only the first per map. |
 | End of game, 9.0 AI | Fixed: `GetPlayerSlotState` said LEFT for a winner, so the map's leave check dropped the winners from `GetPlayersAll()` and the next check gave every team, the defeated one too, "Victory!" ([#119](https://github.com/saschb2b/open-work-work/pull/119)). The defeat text reaches every player. With computers on every slot no team can win, on retail too: the map's Upgrade trigger takes every computer barracks to a final tier (`h00L`-`h00O`, 10000 life) within minutes, and its defeat trigger lists only the twelve lower tiers. A computer team wins only against human players. |
 | End of game, 5.4 | Works: killing a barracks shows "has been defeated!" to everyone and the stock "Defeat!" dialog (`CustomDefeatBJ`) to its owner; the last team gets `CustomVictoryBJ`. |
-| End of game, UltiFootsSE | Not checked: only human players (`MAP_CONTROL_USER`) get a barracks, so its end needs two humans; `tools/lan_pair.py --map` on Windows stopped at the host's disabled Play button. |
+| End of game, UltiFootsSE | Works with two humans over LAN on Windows (2026-12-06, `tools/lan_pair.py --map ... --keep`): only human players (`MAP_CONTROL_USER`) get a barracks (`h00V`). The host's Team Setup dialog (Free For All, 2 vs, 3 vs, 4 vs, Top vs Bottom) works by click. When a barracks falls its owner sees the whole map and gets no dialog, and both players get "Game Victory in 60 seconds!"; after it the winner gets the stock victory dialog ("Sieg!", with `GAMEOVER_QUIT_MISSION`, "Kampagne beenden" in German data). Gap: the same trigger shows "*name* has been defeated!" first, and the screen keeps only the newest message, so that line is seen only in the message log; 1.29.2 stacks the lines. |
 
-Open gaps:
+Where a crowded wave lands follows 1.29.2's free-spot search, which `CreateUnit` and `SetUnitPosition` share
+(`G_FindUnitUnstuckPosition`; tests in `t_createunit_ring.c`):
 
-- **The `CreateUnit` free-spot search differs.** 1.29.2 (`0x8bf620`) tests the point, then up to 31 rings one
-  pathing cell (32 units) wider each, about 1000 units of reach; the engine walks a 300-point, 64-unit spiral (about
-  544). Which of four ring scanners (`0x8c01c0`, `0x8c0520`, `0x8c06e0`, `0x8c0370`) runs depends on a mode whose
-  origin is not read yet, so a crowded spawn can land on a different free spot than on retail.
+- A free requested point is kept exactly.
+- Otherwise up to 31 rings of 32-unit pathing cells (992 units) around the point's cell, counted from the map's
+  minimum corner, are walked from each ring's south-west corner east, north, west and south; the first free cell
+  takes the unit on its center.
+- With no free cell the unit is created overlapping at the requested point.
+
+The retail path: `CreateUnit` `0x48ee00` → `0x687ca0`, and `SetUnitPosition` `0x4aba00` → unit vtable `0x180`
+(`0x66bef0` → `0x6bdf50`), both reach unit vtable `0xdc` (`0x66c240`) → `0x6be040` → `0x7fce70` (32 tries, the point
+first) → `0x8bf620`. That one picks scanner `0x8c06e0` through mode 2 of its jump table `0x8bf88c`; the other three
+scanners (`0x8c01c0`, `0x8c0520`, `0x8c0370`) belong to other modes, which this path does not use; whether the four
+other callers of `0x7fce70` (item drops, summons and the like) pass another mode is not read. Cell centers come from the unit's
+vtable `0xac` (`0x66e120`), which returns 1 for ordinary units. The engine walked a 64-unit Warsmash spiral of 300
+points (about 544 units) before.
 
 Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
 command line holds too few arguments):
@@ -434,3 +451,10 @@ map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
 <that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.
 
 To reach the end of a game, add `+set sv_cheats 1 +set com_cmdfile <file>` and write console commands into that file while it runs: `units hbar` lists the barracks with their entity numbers, `select <n>` then `kill` destroys your own, and `screenshot` captures the dialog. Checked 2026-12-06 with player 0 against one computer (FF 9.0, 5.4, UltiFootsSE) and with computers on all eleven other slots (FF 9.0, sampled every 240 s).
+
+Two humans: `tools/lan_pair.py --guest native --map <map> --keep` leaves the host and the guest running, each reading
+`build/lan/<time>/<Host|Guest1>/cmd`. Write a file only after the game deleted the last one. `set sv_cheats 1` goes
+to the host (the server reads it live); `units` sent by either player prints its `UNIT` lines into the host's
+`log.txt`, since the server answers; `click_at <x> <y>` presses a map's dialog button in window pixels, e.g.
+`click_at 640 292` for UltiFootsSE's "Free For All" at 1280x720; `log` opens the message log; screenshots land in
+`<instance>/screenshots/`. Stop only that run's processes, by the run folder in their command line.
