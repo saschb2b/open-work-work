@@ -24,6 +24,7 @@ static slkField_t const w3_unitdata_schema[] = {
     { "", offsetof(w3UnitRow_t, id), STB_SLK_FOURCC },
     { "race", offsetof(w3UnitRow_t, race), STB_SLK_STR },
     { "pathTex", offsetof(w3UnitRow_t, pathTex), STB_SLK_STR },
+    { "movetp", offsetof(w3UnitRow_t, movetp), STB_SLK_STR },
     { "version", offsetof(w3UnitRow_t, version), STB_SLK_INT },
     { NULL, 0, 0 },
 };
@@ -63,6 +64,18 @@ static slkField_t const w3_item_schema[] = {
     { "Level", offsetof(w3ItemRow_t, level), STB_SLK_INT },
     { "version", offsetof(w3ItemRow_t, version), STB_SLK_INT },
     { NULL, 0, 0 },
+};
+
+/* The pathing flags that refuse a movement type (UnitData.slk's movetp) a cell when the cell has all of them: a
+ * flyer goes where the air is open, a ship where there is water, an amphibian where there is ground or water. Any
+ * other type, and an item, walks. */
+static struct {
+    cstring_t name;
+    uint8_t mask;
+} const w3_moves[] = {
+    { "fly", WC3_PATH_UNFLYABLE },
+    { "float", WC3_PATH_UNSWIMMABLE },
+    { "amph", WC3_PATH_UNWALKABLE | WC3_PATH_UNSWIMMABLE },
 };
 
 /* The unit tables: UnitData.slk's rows are the units, the other two add their columns to the row of the same id. */
@@ -163,7 +176,7 @@ bool W3_LoadUnitTables(w3UnitTables_t *t) {
 
 void W3_FreeUnitTables(w3UnitTables_t *t) {
     /* The joined columns' strings moved into the units, so a unit owns all three tables' strings. */
-    FOR_EACH_ARRAY(w3UnitRow_t, u, t->units) free(u->race), free(u->pathTex), free(u->tilesets), free(u->abilities);
+    FOR_EACH_ARRAY(w3UnitRow_t, u, t->units) free(u->race), free(u->pathTex), free(u->movetp), free(u->tilesets), free(u->abilities);
     free(t->units);
     FS_SLKFreeRows(w3_item_schema, t->items, ARRAY_COUNT(t->items), sizeof(w3ItemRow_t));
     FS_SLKFreeIndex(&t->uindex), FS_SLKFreeIndex(&t->iindex);
@@ -189,7 +202,9 @@ bool W3_UnitKind(w3UnitTables_t const *t, uint32_t id, w3UnitKind_t *kind) {
 bool W3_UnitSiteOf(w3UnitTables_t *t, uint32_t id, w3UnitSite_t *site) {
     if (!W3_UnitKind(t, id, &site->kind)) return false;
     w3UnitRow_t const *u = W3_UnitRow(t, id);
-    site->id = id, site->facing = t->facing;
+    site->id = id, site->facing = t->facing, site->move = WC3_PATH_UNWALKABLE;
+    FOR_LOOP(i, sizeof(w3_moves) / sizeof(*w3_moves))
+        if (u && u->movetp && !strcasecmp(u->movetp, w3_moves[i].name)) site->move = w3_moves[i].mask;
     site->foot = site->kind == W3_UK_START ? t->start : site->kind == W3_UK_BUILDING ? W3_FootNamed(t->path, u->pathTex)
                                                                                       : NULL;
     return true;

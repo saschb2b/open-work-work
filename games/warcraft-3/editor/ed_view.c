@@ -9,6 +9,7 @@
 #include "ed_models.h"
 #include "ed_control.h"
 #include "ed_region.h"
+#include "ed_ghost.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -142,7 +143,7 @@ bool Ed_GroundRect(float const rect[4], float pts[8]) {
 }
 
 /* A tinted rectangle on the ground; false when it is behind the camera or off the window. */
-static bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
+bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
     float pts[8], lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
     if (!Ed_GroundRect(rect, pts)) return false;
     FOR_LOOP(i, 4) lo[0] = MIN(lo[0], pts[i * 2]), lo[1] = MIN(lo[1], pts[i * 2 + 1]),
@@ -229,6 +230,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
         Ed_DrawBrush(out);
+        Ed_DrawGhost(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
     nk_end(nk);
@@ -320,6 +322,9 @@ void Ed_ViewEvent(SDL_Event const *e) {
         }
         if (e->button.button == SDL_BUTTON_LEFT && (edd.object >= 0 || edu.object >= 0)) {
             if (!ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit)) break;
+            /* The ghost's check, at the press: a placement the pathing refuses is not made unless Shift is held. */
+            ed.pointer = nk_vec2((float)e->button.x, (float)e->button.y), ed.over_map = true;
+            if (Ed_PlacingBlocked() && !(SDL_GetModState() & KMOD_SHIFT)) break;
             if (edd.object >= 0) Ed_PlaceAt(hit.x, hit.y);
             else Ed_UnitPlaceAt(hit.x, hit.y);
             break;

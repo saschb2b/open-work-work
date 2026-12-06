@@ -15,5 +15,6 @@ void Ed_ViewFrame(uint32_t msec);
 void Ed_ViewEvent(SDL_Event const *event);
 void Ed_EndDrag(void);
 bool Ed_Project(float x, float y, float z, struct nk_vec2 *out);
+bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color);
 
 #endif
