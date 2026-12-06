@@ -73,23 +73,14 @@ void UI_LoadHudTimerDialogs(void) {
         return;
     }
 
-    /* Match the Hero shortcut layer's full-screen horizontal canvas so the
-     * mirrored timer stays against the actual right edge on widescreen too. */
-    memset(&hud.timer_dialog_anchor, 0, sizeof(hud.timer_dialog_anchor));
-    hud.timer_dialog_anchor.Type = FT_SIMPLEFRAME;
-    hud.timer_dialog_anchor.ui_flags |= UIFLAG_EXTEND_WIDESCREEN_X;
-    UI_SetSize(&hud.timer_dialog_anchor, UI_BASE_WIDTH, UI_BASE_HEIGHT);
-    UI_SetPoint(&hud.timer_dialog_anchor,
-                FRAMEPOINT_TOPLEFT, NULL, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
-
     /* Align the timer with the first Hero shortcut vertically, mirrored to the
-     * opposite screen edge. */
+     * opposite screen edge of the full-width corner anchor. */
     if (hud.timer_dialog.TimerDialog) {
         memset(&hud.timer_dialog.TimerDialog->Points, 0,
                sizeof(hud.timer_dialog.TimerDialog->Points));
         hud.timer_dialog.TimerDialog->AnyPointsSet = false;
         UI_SetPoint(hud.timer_dialog.TimerDialog,
-                    FRAMEPOINT_TOPRIGHT, &hud.timer_dialog_anchor, FRAMEPOINT_TOPRIGHT,
+                    FRAMEPOINT_TOPRIGHT, &hud.corner, FRAMEPOINT_TOPRIGHT,
                     -HUD_HERO_SHORTCUT_EDGE_X, -HUD_HERO_SHORTCUT_TOP_Y);
     }
 
@@ -161,14 +152,14 @@ void UI_WriteTimerDialogs(edict_t *ent) {
     snprintf(measure, sizeof(measure), "%s    %s",
              title && *title ? title : " ", value);
     size_params = (uiSizeToTextParams_t){
-        .frame = hud.timer_dialog.TimerDialog, .parent = &hud.timer_dialog_anchor,
+        .frame = hud.timer_dialog.TimerDialog, .parent = &hud.corner,
         .measure_text = measure, .font = TimerDialogMeasureFont(),
         .padding_x = BZ_WC3_TIMER_DIALOG_EDGE_INSET, .min_width = BZ_WC3_TIMER_DIALOG_MIN_WIDTH,
     };
 
     UI_SetCurrentClient(ent->client);
     UI_WriteStart(WC3_LAYER_TIMERDIALOG);
-    UI_WriteFrame(&hud.timer_dialog_anchor);
+    UI_WriteFrame(&hud.corner);
     UI_WriteFrameWithChildrenSizedToText(&size_params);
     UI_WriteEnd(ent);
     if ((G_TimerRemaining(dialog->timer) / 1000u) % 30u == 0)

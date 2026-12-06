@@ -1,7 +1,7 @@
 /*
  * maptool_models.inc - maptool -models (included by maptool.c): resolve every placement of a map's war3map.doo and
  * war3mapUnits.doo to the model the editor's viewport draws for it (games/warcraft-3/common/w3_models.c) and count
- * what they resolve to. docs/editor.md#models-in-the-viewport.
+ * what they resolve to. docs/editor/models.md.
  */
 
 /* Whether the map or the -data archives hold a model, with the renderer's own retry (R_LoadModel): where the path is
