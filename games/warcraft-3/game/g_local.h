@@ -3109,6 +3109,9 @@ struct level_locals {
     bool campaign_select_on_end; /* ForceCampaignSelectScreen defers campaign selection until EndGame */
     int32_t campaign_menu_race; /* legacy SetCampaignMenuRace, 1..4; 0 is campaign selector */
     clientCameraPreference_t camera_preferences[MAX_PLAYERS]; /* runtime signon state, outside serialized clients */
+    /* CreateUnit spawns kept at their requested point because no legal spot was found nearby (unit_create); the first
+     * one per map is logged. A diagnostic count: not in level_fields, so a load starts it at zero again. */
+    uint32_t spawn_overlaps;
 };
 
 #define FOR_EACH_EVENT(property) \
