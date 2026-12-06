@@ -645,6 +645,18 @@ BZ_ABILITY_PROC(CAbilityMaxLifeMod) {
     return true;
 }
 
+/* AIaa: a powerup that adds DataA to the base damage of both weapons for good, the way a tome adds attributes. */
+BZ_ABILITY_PROC(CAbilityAttackMod) {
+    if (msg != A_ITEM_USE) return false;
+    edict_t *target = item_stat_recipient(ent);
+    uint32_t code = call && call->item ? call->item->code : 0;
+    float amount = S_SpellData(code, 1, 1);
+    if (!target || !amount) return false;
+    G_ApplyPermanentAttackDamageBonus(target, amount);
+    G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
+    return true;
+}
+
 /* WarSmash: CAbilityItemPermanentStatGain.checkBeforeQueue
  * Permanently adds to hero base stats, consumes the item. */
 BZ_ABILITY_PROC(CAbilityStrengthMod) {
