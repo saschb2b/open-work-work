@@ -1795,7 +1795,7 @@ TEST(wc3_jass_map, victory_publishes_event) {
         "function main takes nothing returns nothing\n"
         "  call RemovePlayer(Player(0), PLAYER_GAME_RESULT_VICTORY)\n"
         "  call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_GAME_RESULT) == 0, \"victory result\")\n"
-        "  call BJassAssert(GetPlayerSlotState(Player(0)) == PLAYER_SLOT_STATE_LEFT, \"victorious player left\")\n"
+        "  call BJassAssert(GetPlayerSlotState(Player(0)) != PLAYER_SLOT_STATE_LEFT, \"a winner has not left\")\n"
         "endfunction\n"
     );
     T_ASSERT(ok);

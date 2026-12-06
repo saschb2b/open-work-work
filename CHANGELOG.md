@@ -7,6 +7,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+- **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
+  Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
+  their delay. Before, the call did nothing. Saves from earlier versions don't load.
 - **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
   (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
   with the life and mana the item gives, used up at that death.
@@ -23,6 +26,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
   armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
   but extra magic damage. Before, every hit dealt its full amount.
+
 - **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
   its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
   custom units kept the armor of the unit they were copied from.

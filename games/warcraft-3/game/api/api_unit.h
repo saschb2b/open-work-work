@@ -668,6 +668,24 @@ uint32_t UnitDamageTarget(jass_t *j) {
     T_Damage(target, whichUnit, (int)G_ScriptDamageAmount(target, &dmg));
     return jass_pushboolean(j, 1);
 }
+/* 1.29.2 (0x4aeea0) checks the attack type (7 at most) and the weapon type (24 at most), then hits the units at the
+ * point as G_ScriptDamagePoint describes; it returns true for a living source whether or not anything was there. */
+uint32_t UnitDamagePoint(jass_t *j) {
+    edict_t *src = jass_checkhandle(j, 1, "unit");
+    float const delay = jass_checknumber(j, 2), radius = jass_checknumber(j, 3);
+    vec2_t const at = { jass_checknumber(j, 4), jass_checknumber(j, 5) };
+    float const amount = jass_checknumber(j, 6);
+    /* TODO: attack/ranged (the attack flag and the ranged bit) and the weapon type (its impact sound) are not used. */
+    (void)jass_checkboolean(j, 7);
+    (void)jass_checkboolean(j, 8);
+    uint32_t const *atk = jass_checkhandle(j, 9, "attacktype"), *dtype = jass_checkhandle(j, 10, "damagetype");
+    uint32_t const *wtype = jass_checkhandle(j, 11, "weapontype");
+    if (!src || (atk && *atk >= SCRIPT_ATTACK_TYPES) || (wtype && *wtype > 24)) return jass_pushboolean(j, 0);
+    scriptDamagePoint_t const hit = { .dmg = { .source = src, .amount = amount, .atk = atk ? *atk : 0,
+                                               .dtype = dtype ? *dtype : 0 }, .at = at, .radius = radius, .delay = delay };
+    G_ScriptDamagePoint(&hit);
+    return jass_pushboolean(j, 1);
+}
 uint32_t UnitAddType(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
