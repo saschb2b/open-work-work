@@ -104,24 +104,59 @@ static void make_live_dropoff(edict_t *building, UnitAbilities_t const *abilitie
 static void movement_noop_write(pfWriteType_t type, void const *value) { (void)type; (void)value; }
 static void movement_noop_unicast(edict_t *ent) { (void)ent; }
 
+#define SMART_CAPTURE_WRITES 64 // entries; a Smart command also writes order sounds and HUD refreshes
+#define SMART_CAPTURE_SENDS 16  // entries; unicasts logged so a test can tell who received the indicator
+
+/* One gi.unicast: how many writes preceded it and who received them. */
 typedef struct {
-    uint32_t count;
-    pfWriteType_t type[4];
-    int32_t value[4];
+    uint32_t writes;
+    edict_t *ent;
+} smartIndicatorSend_t;
+
+/* Logs every gi.Write/gi.unicast of a client command. Integer payloads are
+ * kept so tests can find the TE_ENTITY_INDICATOR record among HUD traffic. */
+typedef struct {
+    uint32_t count, sends;
+    pfWriteType_t type[SMART_CAPTURE_WRITES];
+    int32_t value[SMART_CAPTURE_WRITES];
     edict_t *recipient;
+    smartIndicatorSend_t sent[SMART_CAPTURE_SENDS];
 } smartIndicatorCapture_t;
 
 static smartIndicatorCapture_t smart_indicator_capture;
 
 static void movement_capture_indicator_write(pfWriteType_t type, void const *value) {
     uint32_t slot = smart_indicator_capture.count++;
-    if (slot >= 4) return;
+    if (slot >= SMART_CAPTURE_WRITES) return;
     smart_indicator_capture.type[slot] = type;
-    if (value) smart_indicator_capture.value[slot] = *(int32_t const *)value;
+    if (value && type <= PF_LONG) smart_indicator_capture.value[slot] = *(int32_t const *)value;
 }
 
 static void movement_capture_indicator_unicast(edict_t *ent) {
+    uint32_t slot = smart_indicator_capture.sends++;
     if (!smart_indicator_capture.recipient) smart_indicator_capture.recipient = ent;
+    if (slot < SMART_CAPTURE_SENDS)
+        smart_indicator_capture.sent[slot] = MAKE(smartIndicatorSend_t, smart_indicator_capture.count, ent);
+}
+
+/* Find the indicator sent for an entity: returns its packed RGBA (0 if none)
+ * and every client that received it in *count/recipients. */
+static uint32_t smart_indicator_find(uint32_t number, edict_t **recipients, uint32_t *count) {
+    smartIndicatorCapture_t const *c = &smart_indicator_capture;
+    uint32_t found = 0, n = 0;
+    for (uint32_t i = 0; i + 3 < MIN(c->count, SMART_CAPTURE_WRITES); i++) {
+        if (c->type[i] != PF_BYTE || c->value[i] != svc_temp_entity || c->value[i + 1] != TE_ENTITY_INDICATOR ||
+            c->type[i + 2] != PF_LONG || c->value[i + 2] != (int32_t)number)
+            continue;
+        found = (uint32_t)c->value[i + 3];
+        FOR_LOOP(s, MIN(c->sends, SMART_CAPTURE_SENDS)) {
+            if (c->sent[s].writes != i + 4) continue;
+            if (recipients && n < 4) recipients[n] = c->sent[s].ent;
+            n++;
+        }
+    }
+    if (count) *count = n;
+    return found;
 }
 
 slkTestData_t *parse_slk_string(char const *slk_text);
@@ -2312,7 +2347,8 @@ TEST(wc3_movement, smart_unit_target_sends_classic_relationship_indicator) {
     T_EQ(smart_indicator_capture.type[2], PF_LONG);
     T_EQ(smart_indicator_capture.value[2], (int32_t)target->s.number);
     T_EQ(smart_indicator_capture.type[3], PF_LONG);
-    T_EQ((uint32_t)smart_indicator_capture.value[3], 0xff00ff00u);
+    /* Stock ColorFriend green; 1.29.2 forces a unit ring's alpha to 0xF0. */
+    T_EQ((uint32_t)smart_indicator_capture.value[3], 0xf000ff00u);
     T_EQ(smart_indicator_capture.recipient, clent);
 
     gi.Write = old_write;
@@ -2345,6 +2381,141 @@ TEST(wc3_movement, smart_without_accepted_unit_target_sends_no_indicator) {
     gi.unicast = old_unicast;
 }
 
+/* Retail 1.29.2 flashes every accepted Smart widget target, not only units
+ * (Warcraft III.exe 0x60d5d0): a tree takes [SelectionCircle] ColorNeutral even
+ * when the viewer owns it, and only the issuing player receives the flash. */
+TEST(wc3_movement, smart_tree_target_flashes_neutral_ring_for_issuing_player_only) {
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    stbIniCache_t saved_misc = game.config.misc, custom = { 0 };
+    slkTestData_t *rows, *old_abilities;
+    edict_t *clent = &g_edicts[0], *other = &g_edicts[1], *recipients[4] = { 0 };
+    edict_t *worker, *tree;
+    char tree_number[16];
+    cstring_t command[] = { "smart", tree_number };
+    uint32_t count;
+
+    worker = make_moving_unit(0.0f, 0.0f);
+    clent->client = &game.clients[0];
+    other->client = &game.clients[1];
+    G_SetClientConnected(clent, true);
+    G_SetClientConnected(other, true);
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
+    game.config.misc = custom;
+    old_abilities = install_ghoul_harvest_test_data(&rows);
+    worker->data.UnitAbilities = &ghoul_harvest_abilities;
+    worker->s.player = clent->client->ps.number;
+    tree = make_harvest_tree(256.0f, 0.0f, 100.0f);
+    tree->s.player = clent->client->ps.number; /* a unit owned by the viewer would flash ColorFriend */
+    G_SelectEntity(clent->client, worker);
+    snprintf(tree_number, sizeof(tree_number), "%u", (unsigned)tree->s.number);
+    memset(&smart_indicator_capture, 0, sizeof(smart_indicator_capture));
+    gi.Write = movement_capture_indicator_write;
+    gi.unicast = movement_capture_indicator_unicast;
+
+    G_ClientCommand(clent, 2, command);
+
+    T_ASSERT(worker->goalentity == tree);
+    /* TestData ColorNeutral=201,4,5,6 (A,R,G,B), packed R | G<<8 | B<<16 | A<<24. */
+    T_EQ(smart_indicator_find(tree->s.number, recipients, &count), 0xc9060504u);
+    T_EQ(count, 1);
+    T_ASSERT(recipients[0] == clent);
+
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+    G_SetClientConnected(other, false);
+    game.config.misc = saved_misc;
+    Stb_IniCacheFree(&custom);
+    G_SetSLKRows("AbilityData", old_abilities);
+    free_slk_rows(rows);
+}
+
+/* The tint the game's datagram export sends this recipient for an entity;
+ * alpha 0 when none. Wire order is weather, lightning, tints (g_weather.c). */
+static color32_t movement_datagram_tint(edict_t *recipient, uint32_t number) {
+    static uint8_t data[4096];
+    uint32_t const size = globals.WriteClientDatagram(recipient, data, sizeof(data));
+    uint32_t offset = sizeof(uint16_t);
+    uint16_t header, count, num;
+    color32_t color = { 0 };
+
+    if (size < sizeof(header)) return color;
+    memcpy(&header, data, sizeof(header));
+    offset += (header & ~BZ_GAME_DATAGRAM_FLAGS) * sizeof(wc3WeatherEffect_t);
+    if (header & BZ_GAME_DATAGRAM_LIGHTNING) {
+        memcpy(&count, data + offset, sizeof(count));
+        offset += sizeof(count) + count * sizeof(lightningEffect_t);
+    }
+    if (!(header & BZ_GAME_DATAGRAM_ENTITY_TINTS)) return color;
+    memcpy(&count, data + offset, sizeof(count));
+    offset += sizeof(count);
+    FOR_LOOP(i, count) {
+        memcpy(&num, data + offset, sizeof(num));
+        if (num == number) memcpy(&color, data + offset + sizeof(num), sizeof(color));
+        offset += sizeof(num) + sizeof(color);
+    }
+    return color;
+}
+
+/* Retail 1.29.2 also tints the targeted tree's model [TargetingColors]
+ * SelTargetColor in step with its ring (Warcraft III.exe 0x60cb10, 0x619d6e):
+ * lit 0-300 ms and 600-900 ms, gone at 1.1 s, alpha forced to 0xff, and only
+ * for the issuing player. Before, a tree under its canopy showed no feedback. */
+TEST(wc3_movement, smart_tree_target_tints_tree_while_ring_is_lit) {
+    void (*old_write)(pfWriteType_t, void const *) = gi.Write;
+    void (*old_unicast)(edict_t *) = gi.unicast;
+    stbIniCache_t saved_misc = game.config.misc, custom = { 0 };
+    slkTestData_t *rows, *old_abilities;
+    edict_t *clent = &g_edicts[0], *other = &g_edicts[1];
+    edict_t *worker, *tree;
+    char tree_number[16];
+    cstring_t command[] = { "smart", tree_number };
+
+    worker = make_moving_unit(0.0f, 0.0f);
+    clent->client = &game.clients[0];
+    other->client = &game.clients[1];
+    G_SetClientConnected(clent, true);
+    G_SetClientConnected(other, true);
+    T_ASSERT(Stb_IniCacheLoad(&custom, "TestData\\SelectionCircle.txt"));
+    game.config.misc = custom;
+    memset(level.target_tints, 0, sizeof(level.target_tints));
+    old_abilities = install_ghoul_harvest_test_data(&rows);
+    worker->data.UnitAbilities = &ghoul_harvest_abilities;
+    worker->s.player = clent->client->ps.number;
+    tree = make_harvest_tree(256.0f, 0.0f, 100.0f);
+    G_SelectEntity(clent->client, worker);
+    snprintf(tree_number, sizeof(tree_number), "%u", (unsigned)tree->s.number);
+    gi.Write = movement_noop_write;
+    gi.unicast = movement_noop_unicast;
+    T_EQ(movement_datagram_tint(clent, tree->s.number).a, 0);
+
+    G_ClientCommand(clent, 2, command);
+
+    T_ASSERT(worker->goalentity == tree);
+    for (uint32_t age = 0; age <= 1200; age += FRAMETIME) {
+        bool const lit = age <= 200 || (age >= 600 && age <= 800);
+        color32_t const mine = movement_datagram_tint(clent, tree->s.number);
+        T_EQ(mine.a, lit ? 255 : 0);
+        if (lit) {
+            /* TestData SelTargetColor=203,10,11,12 (A,R,G,B); retail forces alpha 0xff. */
+            T_EQ(mine.r, 10); T_EQ(mine.g, 11); T_EQ(mine.b, 12);
+        }
+        T_EQ(movement_datagram_tint(other, tree->s.number).a, 0);
+        T_EQ(movement_datagram_tint(clent, worker->s.number).a, 0);
+        level.time += FRAMETIME;
+        globals.RunFrame();
+    }
+
+    gi.Write = old_write;
+    gi.unicast = old_unicast;
+    G_SetClientConnected(other, false);
+    memset(level.target_tints, 0, sizeof(level.target_tints));
+    game.config.misc = saved_misc;
+    Stb_IniCacheFree(&custom);
+    G_SetSLKRows("AbilityData", old_abilities);
+    free_slk_rows(rows);
+}
+
 /* Entity picking wins over the terrain trace on a bridge. Preserve that
  * traced point so rejected bridge Smart attack semantics can still become the
  * same formation-aware ground move as an ordinary SmartPoint click. */
@@ -2360,10 +2531,13 @@ TEST(wc3_movement, smart_walkable_bridge_falls_back_to_clicked_ground_point) {
     edict_t *worker, *bridge;
     char bridge_number[16];
     cstring_t command[] = { "smart", bridge_number, "192", "64" };
+    uint32_t count;
 
     setup_test_world();
-    gi.Write = movement_noop_write;
-    gi.unicast = movement_noop_unicast;
+    memset(&smart_indicator_capture, 0, sizeof(smart_indicator_capture));
+    gi.Write = movement_capture_indicator_write;
+    gi.unicast = movement_capture_indicator_unicast;
+    G_SetClientConnected(clent, true);
     worker = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
     worker->collision = 0.0f;
     worker->stand = unit_stand;
@@ -2378,6 +2552,9 @@ TEST(wc3_movement, smart_walkable_bridge_falls_back_to_clicked_ground_point) {
     T_FEQ(worker->goalentity->s.origin2.x, 192.0f, 0.01f);
     T_FEQ(worker->goalentity->s.origin2.y, 64.0f, 0.01f);
     T_ASSERT(worker->goalentity != bridge);
+    /* The bridge was walked over, not targeted: no widget acknowledgement. */
+    T_EQ(smart_indicator_find(bridge->s.number, NULL, &count), 0u);
+    T_EQ(count, 0);
 
     gi.Write = old_write;
     gi.unicast = old_unicast;

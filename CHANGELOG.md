@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **A tree you send a worker to blinks, as in Warcraft III.** Right-clicking a tree now darkens it twice towards
+  Warcraft III's target gold and flashes its circle, and a right-clicked item flashes its circle, like a right-clicked
+  unit. The flash takes Warcraft III's own timing, a little longer than before.
 - **Wintermaul's waves start.** Maps that react when a player's gold, lumber or food "becomes" a value now do: in
   Wintermaul DV 4 the first level starts and each next level follows when the last creep of a wave is gone, where
   before no wave ever came. Saves from earlier versions don't load.

@@ -892,7 +892,11 @@ typedef struct {
     UICANVASCLASS chrome;  // presentation class reported to the game through the ui_canvas client command
 } uiCanvas_t;
 
-
+/* TE_ENTITY_INDICATOR blink: lit for ON_TIME at the start of each PERIOD until LIFETIME. The client times the ring;
+ * a game that tints the same widget in step (WC3 destructables) evaluates the same phases on its server ticks. */
+#define ENTITY_INDICATOR_LIFETIME 1100 /* ms; WC3 1.29.2 indicator lifetime 1.1 s (float at 0xe8dfd0), was 1000 */
+#define ENTITY_INDICATOR_PERIOD 600    /* ms per on/off cycle; two 1.29.2 blink phases, was 500 */
+#define ENTITY_INDICATOR_ON_TIME 300   /* ms lit at the start of each cycle; 1.29.2 phase 0.3 s (0xe94568), was 250 */
 
 typedef enum {
     TE_GUNSHOT,
