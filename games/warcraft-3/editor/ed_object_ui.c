@@ -5,7 +5,7 @@
  * the right; the value dialog ([StringDialog], a check box, a drop-down or a check box per flag) and the new object
  * dialog ([NewObjectDialog]). ed_object.c holds the data and makes the edits.
  */
-#include "ed_object.h"
+#include "ed_object_find.h"
 #include "ed_escape.h"
 #include <limits.h>
 
@@ -21,16 +21,25 @@
 #define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 #define ED_OBJ_MAX_CHOICES 256 // choices a value dialog offers: 1.29.2's longest type, upgradeEffect, has 33
 
-/* An item of the Object Editor's Edit menu: its string (a tab's when kind, else shared), its key (with Ctrl when ctrl),
- * what it does and when it can. */
+/* An item of the Object Editor's menus: its string (a tab's when kind, else shared), its key and the modifiers held
+ * with it (KMOD_CTRL, KMOD_SHIFT), what it does and when it can; on: a toggle's state, which the menu shows as a
+ * check box (NULL for a command). */
 typedef struct {
     uint32_t text;
     bool kind;
     SDL_Keycode key;
-    bool ctrl;
+    uint16_t mods;
     void (*run)(void);
     bool (*can)(void);
+    bool (*on)(void);
 } edObjItem_t;
+
+/* A menu of the window's menu bar: its title, a string of the shell, and its items. */
+typedef struct {
+    edString_t title;
+    edObjItem_t const *items;
+    uint32_t count;
+} edObjMenu_t;
 
 static void Ed_ObjCmdNew(void);
 static void Ed_ObjCmdDelete(void) { Ed_ObjDelete(); }
@@ -44,18 +53,34 @@ static bool Ed_ObjHasCustom(void) { return edoe.sel >= 0 && edoe.objs[edoe.sel].
 static bool Ed_ObjCanNew(void) { return ARRAY_COUNT(edoe.objs) && !edoe.objs[0].custom; }
 static bool Ed_ObjCanPaste(void) { return edoe.copied && edoe.copy_kind == edoe.tab; }
 static bool Ed_ObjHasField(void) { return edoe.sel >= 0 && edoe.field >= 0; }
+static bool Ed_ObjHasWindow(void) { return edoe.open; }
 static bool Ed_ObjFieldChanged(void);
 static bool Ed_ObjHasChanges(void);
 
-/* TODO: World Editor 1.29.2's accelerators are its own; Enter, Delete, Ctrl+C and Ctrl+V are the editor's. */
-static edObjItem_t const ed_obj_items[] = {
-    { OK_NEW, true, 0, false, Ed_ObjCmdNew, Ed_ObjCanNew },
-    { OK_DELETE, true, SDLK_DELETE, false, Ed_ObjCmdDelete, Ed_ObjHasCustom },
-    { OK_RESETSEL, true, 0, false, Ed_ObjCmdResetSel, Ed_ObjHasChanges },
-    { OK_COPY, true, SDLK_c, true, Ed_ObjCmdCopy, Ed_ObjHasSel },
-    { OK_PASTE, true, SDLK_v, true, Ed_ObjCmdPaste, Ed_ObjCanPaste },
-    { OT_MODIFY, false, SDLK_RETURN, false, Ed_ObjCmdModify, Ed_ObjHasField },
-    { OT_RESET, false, 0, false, Ed_ObjCmdReset, Ed_ObjFieldChanged },
+/* TODO: World Editor 1.29.2's accelerators are in its code, not its data, and its Object Editor's menus could not be
+ * read from it running (docs/editor/object-find.md): Enter, Delete, Ctrl+C, Ctrl+V, Ctrl+F, Ctrl+G, Ctrl+Shift+G and
+ * Ctrl+D are the editor's. F3 is not Find Next: World Editor's Module menu gives it to the Terrain Editor. The Find
+ * items stand between Paste and Modify Field, where World Editor's menu has them. */
+static edObjItem_t const ed_obj_edit[] = {
+    { OK_NEW, true, 0, 0, Ed_ObjCmdNew, Ed_ObjCanNew },
+    { OK_DELETE, true, SDLK_DELETE, 0, Ed_ObjCmdDelete, Ed_ObjHasCustom },
+    { OK_RESETSEL, true, 0, 0, Ed_ObjCmdResetSel, Ed_ObjHasChanges },
+    { OK_COPY, true, SDLK_c, KMOD_CTRL, Ed_ObjCmdCopy, Ed_ObjHasSel },
+    { OK_PASTE, true, SDLK_v, KMOD_CTRL, Ed_ObjCmdPaste, Ed_ObjCanPaste },
+    { OT_FIND, false, SDLK_f, KMOD_CTRL, Ed_ObjFindOpen, Ed_ObjCanFind },
+    { OT_FINDNEXT, false, SDLK_g, KMOD_CTRL, Ed_ObjFindNext, Ed_ObjCanFindAgain },
+    { OT_FINDPREV, false, SDLK_g, KMOD_CTRL | KMOD_SHIFT, Ed_ObjFindPrev, Ed_ObjCanFindAgain },
+    { OT_MODIFY, false, SDLK_RETURN, 0, Ed_ObjCmdModify, Ed_ObjHasField },
+    { OT_RESET, false, 0, 0, Ed_ObjCmdReset, Ed_ObjFieldChanged },
+};
+
+static edObjItem_t const ed_obj_view[] = {
+    { OT_RAW, false, SDLK_d, KMOD_CTRL, Ed_ObjToggleRaw, Ed_ObjHasWindow, Ed_ObjIsRaw },
+};
+
+static edObjMenu_t const ed_obj_menus[] = {
+    { S_MENU_EDIT, ed_obj_edit, sizeof(ed_obj_edit) / sizeof(*ed_obj_edit) },
+    { S_MENU_VIEW, ed_obj_view, sizeof(ed_obj_view) / sizeof(*ed_obj_view) },
 };
 
 /* The suffixes of the UnitEditorData.txt types whose fields hold several choices, a check box each. TODO: World
@@ -65,6 +90,7 @@ static cstring_t const ed_obj_multi[] = { "List", "Flags" };
 static uint32_t ed_obj_rows[ED_OBJ_MAX_ROWS][2]; /* the field list: field and level */
 static uint32_t ed_obj_leveled[ED_OBJ_MAX_ROWS]; /* the chosen object's fields that have a value per level */
 static bool ed_obj_reveal; /* Up or Down chose a row: the next frame scrolls the list so that it shows */
+static bool ed_obj_show;   /* Find chose an object: the next frame scrolls the tree so that it shows */
 
 static cstring_t Ed_ObjItemText(edObjItem_t const *it) {
     return it->kind ? edoe.text[edoe.tab][it->text] : edoe.shared[it->text];
@@ -134,14 +160,17 @@ static void Ed_ObjCmdModify(void) {
 
 static void Ed_ObjCmdReset(void) { Ed_ObjResetField(Ed_ObjSel(), Ed_ObjSelField(), edoe.level); }
 
-/* The keys of the Edit menu's items and Up and Down along the field list, while the window is the active one. */
+void Ed_ObjReveal(void) { ed_obj_show = true; }
+
+/* The keys of the menus' items and Up and Down along the field list, while the window is the active one. */
 bool Ed_ObjShortcut(SDL_Event const *e) {
     SDL_Keycode const sym = e->key.keysym.sym;
-    bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
+    bool const ctrl = e->key.keysym.mod & KMOD_CTRL, shift = e->key.keysym.mod & KMOD_SHIFT;
     if (!edoe.open || !nk_window_is_active(ed.nk, "objects")) return false;
-    FOR_LOOP(i, sizeof(ed_obj_items) / sizeof(*ed_obj_items)) {
-        edObjItem_t const *it = &ed_obj_items[i];
-        if (it->key != sym || it->ctrl != ctrl || !it->can()) continue;
+    FOR_LOOP(m, sizeof(ed_obj_menus) / sizeof(*ed_obj_menus)) FOR_LOOP(i, ed_obj_menus[m].count) {
+        edObjItem_t const *it = &ed_obj_menus[m].items[i];
+        if (it->key != sym || !(it->mods & KMOD_CTRL) != !ctrl || !(it->mods & KMOD_SHIFT) != !shift || !it->can())
+            continue;
         it->run();
         return true;
     }
@@ -156,7 +185,7 @@ bool Ed_ObjShortcut(SDL_Event const *e) {
 
 /* The field list scrolled so far that the chosen row shows in its view pixels of height: an upgrade of ten levels has
  * about a hundred rows, and Up and Down walk past the pane's end. Called in the window, before the list's group. */
-static void Ed_ObjReveal(float view) {
+static void Ed_ObjFieldReveal(float view) {
     struct nk_context *nk = ed.nk;
     float const pitch = (float)ed.lay[LAY_LABEL].height + nk->style.window.spacing.y;
     uint32_t const n = Ed_ObjRows();
@@ -174,31 +203,41 @@ static void Ed_ObjReveal(float view) {
     }
 }
 
-/* The Edit menu in the window's menu bar, World Editor's Object Editor's items for the tab. */
+/* One item of an open menu: its text, a toggle as a check box, and its keys as World Editor writes them. */
+static void Ed_ObjMenuItem(edObjItem_t const *it) {
+    struct nk_context *nk = ed.nk;
+    char keys[3 * ED_MAX_STRING] = "";
+    bool const can = it->can();
+    cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
+    cstring_t const ctrl = it->mods & KMOD_CTRL ? Ed_Text(S_HOTKEY_CTRL) : "";
+    if (it->key) snprintf(keys, sizeof(keys), "%s%s%s", ctrl, it->mods & KMOD_SHIFT ? edoe.shared[OT_SHIFT] : "", key);
+    nk_bool on = it->on && it->on();
+    nk_layout_row(nk, NK_DYNAMIC, (float)ed.lay[LAY_LABEL].height, 2, (float[]){ 0.7f, 0.3f });
+    if (!can) Ed_Grey(true);
+    bool const hit = it->on ? nk_checkbox_label(nk, Ed_ObjItemText(it), &on)
+                            : nk_menu_item_label(nk, Ed_ObjItemText(it), NK_TEXT_LEFT);
+    nk_label(nk, keys, NK_TEXT_RIGHT);
+    if (!can) Ed_Grey(false);
+    if (hit && can) it->run();
+}
+
+/* The window's menu bar: the Edit menu, World Editor's Object Editor's items for the tab, and the View menu. */
 static void Ed_ObjMenu(void) {
     struct nk_context *nk = ed.nk;
-    uint32_t const count = sizeof(ed_obj_items) / sizeof(*ed_obj_items);
-    float wide = 0, row = (float)ed.lay[LAY_LABEL].height + nk->style.window.spacing.y;
-    FOR_LOOP(i, count) wide = MAX(wide, Ed_TextWidth(Ed_ObjItemText(&ed_obj_items[i])));
+    uint32_t const menus = sizeof(ed_obj_menus) / sizeof(*ed_obj_menus);
+    float const row = (float)ed.lay[LAY_LABEL].height + nk->style.window.spacing.y;
     nk_menubar_begin(nk);
-    nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, 1);
-    nk_layout_row_push(nk, Ed_TextWidth(Ed_Text(S_MENU_EDIT)) + 2 * ED_OBJ_TAB_PAD);
-    if (nk_menu_begin_label(nk, Ed_Text(S_MENU_EDIT), NK_TEXT_CENTERED,
-                            nk_vec2(2 * wide + ED_OBJ_MENU_PAD, count * row + 2 * ED_OBJ_MENU_PAD))) {
+    nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, (int)menus);
+    FOR_LOOP(m, menus) {
+        edObjMenu_t const *menu = &ed_obj_menus[m];
+        float wide = 0;
+        FOR_LOOP(i, menu->count) wide = MAX(wide, Ed_TextWidth(Ed_ObjItemText(&menu->items[i])));
+        nk_layout_row_push(nk, Ed_TextWidth(Ed_Text(menu->title)) + 2 * ED_OBJ_TAB_PAD);
+        if (!nk_menu_begin_label(nk, Ed_Text(menu->title), NK_TEXT_CENTERED,
+                                 nk_vec2(2 * wide + ED_OBJ_MENU_PAD, menu->count * row + 2 * ED_OBJ_MENU_PAD)))
+            continue;
         Ed_EscapePopup();
-        FOR_LOOP(i, count) {
-            edObjItem_t const *it = &ed_obj_items[i];
-            char keys[2 * ED_MAX_STRING] = "";
-            bool const can = it->can();
-            cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
-            if (it->key) snprintf(keys, sizeof(keys), "%s%s", it->ctrl ? Ed_Text(S_HOTKEY_CTRL) : "", key);
-            nk_layout_row(nk, NK_DYNAMIC, (float)ed.lay[LAY_LABEL].height, 2, (float[]){ 0.75f, 0.25f });
-            if (!can) Ed_Grey(true);
-            bool const hit = nk_menu_item_label(nk, Ed_ObjItemText(it), NK_TEXT_LEFT);
-            nk_label(nk, keys, NK_TEXT_RIGHT);
-            if (!can) Ed_Grey(false);
-            if (hit && can) it->run();
-        }
+        FOR_LOOP(i, menu->count) Ed_ObjMenuItem(&menu->items[i]);
         nk_menu_end(nk);
     }
     nk_layout_row_end(nk);
@@ -217,6 +256,17 @@ static void Ed_ObjTabs(void) {
     nk_layout_row_end(nk);
 }
 
+/* The tree scrolled so far that the row about to be drawn shows whole in the pane: Find chooses objects anywhere in
+ * the tree. The pane's scroll is the group's own, which the next frame draws with. */
+static void Ed_ObjTreeShow(void) {
+    struct nk_panel const *pane = ed.nk->current->layout;
+    struct nk_rect const row = nk_widget_bounds(ed.nk), view = pane->clip;
+    float const over = row.y + row.h - (view.y + view.h);
+    ed_obj_show = false;
+    if (row.y < view.y) *pane->offset_y -= (nk_uint)MIN(view.y - row.y, (float)*pane->offset_y);
+    else if (over > 0) *pane->offset_y += (nk_uint)over;
+}
+
 /* One tree row, indented by its depth: a node, its open or closed mark before its text, or an object. True when
  * clicked. A node is as wide as its mark and text: Nuklear puts a right-aligned label's mark at its left. */
 static bool Ed_ObjTreeRow(uint32_t depth, cstring_t text, int symbol, bool chosen) {
@@ -226,6 +276,7 @@ static bool Ed_ObjTreeRow(uint32_t depth, cstring_t text, int symbol, bool chose
     nk_layout_row_begin(nk, NK_STATIC, h, 2);
     nk_layout_row_push(nk, depth * ED_OBJ_INDENT), nk_spacing(nk, 1);
     nk_layout_row_push(nk, MAX(w - (symbol >= 0 ? 0 : depth * ED_OBJ_INDENT), ED_OBJ_INDENT));
+    if (chosen && ed_obj_show) Ed_ObjTreeShow();
     bool const now = symbol >= 0 ? nk_select_symbol_label(nk, (enum nk_symbol_type)symbol, text, NK_TEXT_RIGHT, chosen)
                                  : nk_select_label(nk, text, NK_TEXT_LEFT, chosen);
     nk_layout_row_end(nk);
@@ -235,7 +286,7 @@ static bool Ed_ObjTreeRow(uint32_t depth, cstring_t text, int symbol, bool chose
 /* The tree: each root, the nodes under it whose objects the tab has, the objects under the open ones. A click on a
  * node opens or closes it, on an object chooses it. */
 static void Ed_ObjTree(void) {
-    char text[2 * ED_MAX_STRING];
+    char text[2 * ED_MAX_STRING + 16]; /* a name and, in raw data, its ids before it */
     FOR_LOOP(root, 2) {
         edObj_t const top = { .custom = root };
         uint32_t const key = Ed_ObjKey(&top, 0);
@@ -259,7 +310,8 @@ static void Ed_ObjTree(void) {
                 shown = node_open;
             }
             prev = o;
-            if (shown && Ed_ObjTreeRow(o->depth + 1, o->name, -1, edoe.sel == (int32_t)i))
+            if (shown) Ed_ObjRowText(o, text, sizeof(text));
+            if (shown && Ed_ObjTreeRow(o->depth + 1, text, -1, edoe.sel == (int32_t)i))
                 edoe.sel = (int32_t)i, edoe.field = -1;
         }
     }
@@ -280,14 +332,14 @@ static void Ed_ObjFields(void) {
     FOR_LOOP(r, n) {
         w3ObjField_t const *f = &d->fields[ed_obj_rows[r][0]];
         uint32_t const level = ed_obj_rows[r][1];
-        char label[3 * ED_MAX_STRING], value[W3O_MAX_VALUE], shown[W3O_MAX_VALUE];
+        char label[3 * ED_MAX_STRING + 8], value[W3O_MAX_VALUE], shown[W3O_MAX_VALUE];
         bool const chosen = edoe.field == (int32_t)ed_obj_rows[r][0] && edoe.level == level;
         nk_layout_row_dynamic(nk, h, 2);
         struct nk_rect const at = nk_widget_bounds(nk);
         bool const twice = nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, at);
-        Ed_ObjLabel(ed_obj_rows[r][0], level, label, sizeof(label));
+        Ed_ObjFieldText(ed_obj_rows[r][0], level, label, sizeof(label));
         if (!Ed_ObjValue(o, f, level, value, sizeof(value))) value[0] = '\0';
-        Ed_ObjShown(f, value, shown, sizeof(shown));
+        Ed_ObjValueText(f, value, shown, sizeof(shown));
         if (nk_select_label(nk, label, NK_TEXT_LEFT, chosen) != chosen || twice)
             edoe.field = (int32_t)ed_obj_rows[r][0], edoe.level = level;
         if (Ed_ObjModified(o, f, level)) nk_label_colored(nk, shown, NK_TEXT_LEFT, changed);
@@ -309,13 +361,15 @@ void Ed_ObjFrame(void) {
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_MOVABLE | NK_WINDOW_SCALABLE |
                            NK_WINDOW_CLOSABLE | Ed_BarFlags() | (ed.dialog != DLG_NONE ? NK_WINDOW_ROM : 0);
     if (nk_begin_titled(nk, "objects", edoe.shared[OT_TITLE], r, flags)) {
+        /* Opened by the Module menu or its key, the window is the active one, so its keys (Ctrl+F) work at once. */
+        if (edoe.front) nk_window_set_focus(nk, "objects"), edoe.front = false;
         Ed_ObjMenu();
         Ed_ObjTabs();
         struct nk_rect const area = nk_window_get_content_region(nk);
         float const used = ED_MENU_H + (float)(ed.parts[PART_OE_PANE].y - ed.parts[PART_OE_TABS].y) + 3 * s->spacing.y;
         nk_layout_row(nk, NK_DYNAMIC, MAX(area.h - used, ED_MENU_H), 2, (float[]){ ED_OBJ_TREE, 1 - ED_OBJ_TREE });
         if (nk_group_begin(nk, "objtree", NK_WINDOW_BORDER)) Ed_ObjTree(), nk_group_end(nk);
-        if (ed_obj_reveal) Ed_ObjReveal(MAX(area.h - used, ED_MENU_H));
+        if (ed_obj_reveal) Ed_ObjFieldReveal(MAX(area.h - used, ED_MENU_H));
         if (nk_group_begin(nk, "objfields", NK_WINDOW_BORDER)) Ed_ObjFields(), nk_group_end(nk);
     }
     if (nk_window_is_hidden(nk, "objects")) edoe.open = false;
@@ -324,12 +378,12 @@ void Ed_ObjFrame(void) {
 
 /* ------------------------------------------------------------------------------------------------ the dialogs */
 
-static void Ed_ObjClose(void) { edoe.dialog = OD_NONE, ed.dialog = DLG_NONE; }
+void Ed_ObjClose(void) { edoe.dialog = OD_NONE, ed.dialog = DLG_NONE; }
 
 /* A dialog's text field at x, y, focused when the dialog opens (not in a frame with a mouse press: Nuklear would give
  * the focus to the press; nor with Enter pressed: the Enter that opened the dialog would close it); true when Enter
  * was pressed in it. */
-static bool Ed_ObjTextField(float x, float y, float w, float h) {
+bool Ed_ObjTextField(float x, float y, float w, float h) {
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
     bool const enter = nk_input_is_key_pressed(&ed.nk->input, NK_KEY_ENTER);
     if (edoe.focus && !(left->clicked && left->down) && !enter) nk_edit_focus(ed.nk, NK_EDIT_FIELD), edoe.focus = false;
@@ -437,7 +491,8 @@ static struct nk_rect Ed_ObjPart(edPart_t p) {
 }
 
 /* The new object dialog ([NewObjectDialog]): the name, the tab's standard objects to base it on (the chosen one
- * first chosen), OK and Cancel. TODO: World Editor 1.29.2 shows the bases as its palettes do; a list of names here. */
+ * first chosen) as the tree shows them, in raw data with their ids, OK and Cancel. TODO: World Editor 1.29.2 shows
+ * the bases as its palettes do; a list here. */
 static void Ed_ObjNewDialog(void) {
     struct nk_context *nk = ed.nk;
     edRect_t const *dlg = &ed.parts[PART_NO_DLG];
@@ -455,7 +510,9 @@ static void Ed_ObjNewDialog(void) {
             FOR_LOOP(i, ARRAY_COUNT(edoe.objs)) {
                 if (edoe.objs[i].custom) continue;
                 bool const chosen = edoe.choice == (int32_t)i;
-                if (nk_select_label(nk, edoe.objs[i].name, NK_TEXT_LEFT, chosen) != chosen) edoe.choice = (int32_t)i;
+                char text[2 * ED_MAX_STRING + 16];
+                Ed_ObjRowText(&edoe.objs[i], text, sizeof(text));
+                if (nk_select_label(nk, text, NK_TEXT_LEFT, chosen) != chosen) edoe.choice = (int32_t)i;
             }
             nk_group_end(nk);
         }
@@ -472,5 +529,6 @@ static void Ed_ObjNewDialog(void) {
 void Ed_ObjDialogFrame(void) {
     if (edoe.dialog == OD_FIELD && Ed_ObjHasField()) Ed_ObjFieldDialog();
     else if (edoe.dialog == OD_NEW && ARRAY_COUNT(edoe.objs)) Ed_ObjNewDialog();
+    else if (edoe.dialog == OD_FIND) Ed_ObjFindDialog();
     else Ed_ObjClose();
 }

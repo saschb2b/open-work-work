@@ -17,7 +17,8 @@
 /* The parts of World Editor's tileset dialogs, each a key of UI\WorldEditLayout.txt's section with _Pos and _Size
  * after it (ed_we.c's ed_parts): Modify Tileset ([TilesetDialog]), Replace Tiles ([ReplaceTilesDialog]) and Replace
  * Cliff Type ([ReplaceCliffTypeDialog]), whose rows are alike: the dialog, old label, old menu, new label, new menu,
- * swap; the Unit palette's menus; the Object Editor ([ObjectEditor]) and its new object dialog ([NewObjectDialog]). */
+ * swap; the Unit palette's menus; the Object Editor ([ObjectEditor]) and its new object dialog ([NewObjectDialog])
+ * and Find dialog ([FindDialog]). */
 typedef enum {
     PART_TS_DLG, PART_TS_DLG_NOEXTRA,
     PART_TS_BASE_BORDER, PART_TS_BASE_LABEL, PART_TS_BASE_MENU, PART_TS_BASE_BUTTONS, PART_TS_BASE_TITLE,
@@ -30,6 +31,7 @@ typedef enum {
     PART_UP_RACE, PART_UP_CAMPAIGN, PART_UP_LEVEL, PART_UP_CLASS,
     PART_OE_DLG, PART_OE_TABS, PART_OE_RESET, PART_OE_PANE,
     PART_NO_DLG, PART_NO_NAME_LABEL, PART_NO_NAME, PART_NO_PAL_LABEL, PART_NO_PAL,
+    PART_FD_DLG, PART_FD_LABEL, PART_FD_EDIT, PART_FD_CASE,
     PART_COUNT
 } edPart_t;
 

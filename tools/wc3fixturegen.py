@@ -299,8 +299,9 @@ def codec_units(m):
 
 # An object file of two records and a custom one without modifications. upgrades: war3map.w3q's, whose modifications
 # have level 0, or the level (1 on) for a field with a value per level, and no data pointer, as World Editor writes
-# them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file.
-def codec_object(m, ext, strings, upgrades=False):
+# them (docs/editor/upgrades.md); else unit-shaped ones, level 1 and pointer 2 in an extended file. last: the base and
+# the modification sets of the second custom one, h001, where a map gives it some (the pathing maps' war3map.w3u).
+def codec_object(m, ext, strings, upgrades=False, last=("hpea", [(0, [])])):
     version = m["obj"]
 
     def mods(entries):
@@ -328,7 +329,7 @@ def codec_object(m, ext, strings, upgrades=False):
         return (pack("I", version) + pack("I", 1) + record("Rhme", None, first) + pack("I", 2)
                 + record("Rhme", "R000", second) + record("Rhme", "R001", [(0, [])]))
     return (pack("I", version) + pack("I", 1) + record("hfoo", None, first) + pack("I", 2)
-            + record("hkni", "h000", second) + record("hpea", "h001", [(0, [])]))
+            + record("hkni", "h000", second) + record(last[0], "h001", last[1]))
 
 
 def codec_wts(m):
@@ -430,10 +431,15 @@ def pathing_doo(m):
 
 
 # The pathing map in an edition's format: "RoC" a .w3m with war3map.doo version 7, "TFT" a .w3x with version 8, whose
-# Doodad palette also lists The Frozen Throne's rows (docs/editor/placement.md).
+# Doodad palette also lists The Frozen Throne's rows (docs/editor/placement.md). Its custom unit h001 is of the editor
+# fixture's Footman hXft, with a name and an icon of its own per edition that no table holds, so the Unit palette can
+# only show them from the map's object data (docs/editor/object-find.md).
 def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
-    files = codec_files(CODEC_MAPS[name], "Pathing fixture")
+    m, tag = CODEC_MAPS[name], "R" if name == "RoC" else "X"
+    files = codec_files(m, "Pathing fixture")
+    guard = [("unam", 3, f"Wache-{tag}"), ("uico", 3, f"ReplaceableTextures\\CommandButtons\\BTNWache-{tag}.blp")]
+    files["war3map.w3u"] = codec_object(m, False, ("TRIGSTR_010", "Knight"), last=("hXft", [(0, guard)]))
     files.update({"war3map.w3e": pathing_w3e(), "war3map.doo": pathing_doo(CODEC_MAPS[name]),
                   "war3map.shd": bytes([0x01]) * (cells * cells),
                   "war3map.wpm": b"MP3W" + pack("3I", 0, cells, cells) + bytes([0x01]) * (cells * cells),
