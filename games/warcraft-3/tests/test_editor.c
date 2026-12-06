@@ -866,8 +866,8 @@ static void TE_StepToolbar(void) {
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
          * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; the
          * Region palette's Add; then the Doodad palette's three categories and RegionPropsDialog's RegionIcon */
-        T_EQ(te.num_textures, 6u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
-        T_EQ(te.num_images, 6u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
+        T_EQ(te.num_textures, 6u + 6 + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1); /* the toolbar's six, ed_tools.c's six */
+        T_EQ(te.num_images, 6u + 6 + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);
