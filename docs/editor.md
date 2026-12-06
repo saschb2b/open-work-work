@@ -139,7 +139,8 @@ settings, news), never Blizzard's app or its branding.
   there: the editor wants a mouse and keyboard, which Desktop Mode has.
 - **One window, one renderer.** The launcher brings up the renderer once; Play keeps it (and reloads its start-up
   assets once the data is mounted, `CL_LauncherMounted`), so the game starts no second window and loads no art twice.
-  Editor does the same: the editor draws in that window with that renderer.
+  Editor does the same: the editor draws in that window with that renderer, and maximises it first
+  (`re.MaximizeWindow`), since the launcher sized it for the game's video mode (1280x720 by default).
 - **Boundary.** The launcher is engine code and names no game rule; it shows what the editor module and the updater
   report through their function tables.
 

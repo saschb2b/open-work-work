@@ -1267,6 +1267,15 @@ void R_SetWindowSize(uint32_t width, uint32_t height) {
             (unsigned)tr.drawableSize.height);
 }
 
+/* refExport_t.MaximizeWindow: the editor works in a desktop window, whatever size the launcher's video mode gave the
+ * window it inherits. A hidden window keeps its size: scripted shots stay the size they ask for. */
+static void R_MaximizeWindow(void) {
+    if (!window || R_VideoHidden()) return;
+    if (SDL_SetWindowFullscreen(window, 0))
+        fprintf(stderr, "Video: could not leave fullscreen mode: %s\n", SDL_GetError());
+    SDL_MaximizeWindow(window), drawable_dirty = true;
+}
+
 static uint32_t R_GetTextureGLName(texture_t const *texture) { return texture->texid; }
 
 size2_t R_GetTextureSize(texture_t const *texture) {
@@ -1333,6 +1342,7 @@ refExport_t R_GetAPI(refImport_t imp) {
         .LoadAssets = R_LoadAssets,
         .GetDrawCalls = R_GetFrameDrawCalls,
         .SetWindowSize = R_SetWindowSize,
+        .MaximizeWindow = R_MaximizeWindow,
         .WindowChanged = R_WindowChanged,
         .GetTextureSize = R_GetTextureSize,
         .DrawSprite = R_DrawSprite,
