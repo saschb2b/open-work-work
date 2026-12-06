@@ -1,4 +1,5 @@
 #include "games/warcraft-3/common/minimap.h"
+#include "g_minimap_markers.h"
 
 extern player_t *currentplayer;
 
@@ -949,8 +950,6 @@ uint32_t SetCampaignMenuRace(jass_t *j) {
     if (race && value >= 1 && value <= 4) level.campaign_menu_race = value;
     return 0;
 }
-static bool creep_camp_filter_state = true;
-
 static void set_minimap_ally_color_state(uint16_t value) {
     if (currentplayer) {
         G_SetMinimapAllyColor(PLAYER_CLIENT(currentplayer), value);
@@ -969,8 +968,17 @@ uint32_t SetAllyColorFilterState(jass_t *j) {
     set_minimap_ally_color_state((uint16_t)state);
     return 0;
 }
-uint32_t GetCreepCampFilterState(jass_t *j) { (void)j; return jass_pushboolean(j, creep_camp_filter_state); }
-uint32_t SetCreepCampFilterState(jass_t *j) { creep_camp_filter_state = jass_checkboolean(j, 1); return 0; }
+/* The minimap's creep-camp display, like the ally-colour filter, is each player's own: a currentplayer call sets
+ * that player's, any other call every player's. */
+uint32_t GetCreepCampFilterState(jass_t *j) {
+    API_EACH_PLAYER(GetCreepCampFilterState);
+    return jass_pushboolean(j, G_CreepCampMarkersShown(PLAYER_NUM(currentplayer)));
+}
+uint32_t SetCreepCampFilterState(jass_t *j) {
+    bool const shown = jass_checkboolean(j, 1);
+    G_SetCreepCampMarkersShown(currentplayer ? (int32_t)PLAYER_NUM(currentplayer) : -1, shown);
+    return 0;
+}
 uint32_t EnableMinimapFilterButtons(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
 uint32_t EnableDragSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
 uint32_t EnablePreSelect(jass_t *j) { (void)jass_checkboolean(j, 1); (void)jass_checkboolean(j, 2); return 0; }
