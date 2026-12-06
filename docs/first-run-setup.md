@@ -3,8 +3,10 @@
 Open Work Work plays the player's own copy of Warcraft III, and nobody should need a terminal to tell the game where
 those files are. Every start opens the launcher (`client/cl_launcher.c`): one page with the install in use and its
 edition, Play, the updater, the latest release's news and the start-up settings. When no usable Warcraft III folder
-is remembered, the install chooser (`client/cl_setup.c`) opens over it first. Play mounts the chosen folder and goes
-on into the main menu in the same window, with the renderer the launcher started.
+is remembered, the install chooser (`client/cl_setup.c`) opens over it first. The launcher is a program of its own,
+as a game launcher is: Play starts the game and Editor the editor, each in a process and window of their own
+(`openwarcraft3 -play` or `-editor` with the install and the edition, `CL_StartSelf` in `client/cl_process.c`), and
+the launcher stays open until its window is closed.
 
 ![The launcher](images/launcher.jpg)
 
@@ -20,12 +22,13 @@ on into the main menu in the same window, with the renderer the launcher started
 | **Start the game directly** on (`cl_launcher 0`) | Straight into the game |
 | `-launcher` | The launcher, even with `cl_launcher 0` or a direct start |
 | `-setup` | The launcher with the chooser open, to choose another folder |
-| `-editor [map]` | Straight into the editor ([editor.md](editor.md)) in the launcher's window, with the map when one follows; without its module the launcher opens and says so |
+| `-editor [map]` | Straight into the editor ([editor.md](editor.md)), with the map when one follows; without its module the launcher opens and says so |
 | Dedicated server (`+set dedicated 1`) | Never |
 | Web, iOS, Android | Not used; those ports have their own data flow |
 
 `CL_Launcher` (called from `common/main.c` before the file system is mounted) decides this and returns
-`LAUNCH_PLAY`, `LAUNCH_EDITOR` or `LAUNCH_QUIT`. The direct-start arguments are the `launcher_direct` table in
+`LAUNCH_PLAY` or `LAUNCH_EDITOR` for a start past it, and `LAUNCH_QUIT` once its window closes: what its own Play and
+Editor start goes on in other processes. The direct-start arguments are the `launcher_direct` table in
 `cl_launcher.c`. On Windows an executable inside or next to a Warcraft III folder still finds it silently
 (`Sys_DiscoverWarcraftDataDirectory`) and remembers it, so the page shows it.
 
@@ -40,8 +43,9 @@ on into the main menu in the same window, with the renderer the launcher started
   a blue bar). The Frozen Throne is off for an install
   without `War3x.mpq`. The choice is the archived `cl_launcher_expansion` (1 = The Frozen Throne when the install has
   it), and the main-menu scene behind the page follows it (`MainMenu3D_exp` or `MainMenu3D`).
-- **Play** (the large blue button; the lighter square attached to it opens **Settings**) sets `data` and
-  `fs_expansion` and goes on into the main menu. Settings that changed are written at once
+- **Play** (the large blue button; the lighter square attached to it opens **Settings**) starts the game:
+  `openwarcraft3 -play -data <install> -tft|-roc`, in a process and window of its own. The launcher stays open; Play
+  again starts a second game (two players on one machine for LAN). Settings that changed are written at once
   (`writeconfig`), so a crash in the first game does not lose them.
 - **Update**: one line under Play, and a button beside it only while the updater has something to do, from the
   updater's state (`CL_UpdateStatus`, [updates.md](updates.md)); a dead button read as a broken one.
@@ -70,13 +74,15 @@ on into the main menu in the same window, with the renderer the launcher started
   right from Reign of Chaos goes on to Change Folder.
 - **The title bar** is the launcher's own: the window has no system frame (`re.SetWindowChrome`), the bar left of
   the controls moves the window, its edges resize it, and minimise, maximise (restore) and close sit at its right
-  (`re.SetWindowState`). Close quits, as Escape and the controller's B do. The system's frame comes back when the
-  launcher ends, for the game and the editor.
+  (`re.SetWindowState`). Close quits, as Escape and the controller's B do; the game and the editor it started keep
+  running. The renderer keeps the frame off after every video-mode change (`R_ApplyVideoMode`): SDL ignores the
+  change while the window is fullscreen, and leaving fullscreen brought the system's frame back, two title bars.
 
 ![The settings dialog](images/launcher-settings.jpg)
 
-**Settings** holds what the game needs before it starts. Each row applies at once (`re.SetWindowSize`) and is
-written when the launcher closes:
+**Settings** holds what the game needs before it starts, written when a game starts or the launcher closes.
+Resolution and Fullscreen are the game's: the launcher keeps its own window, windowed and 16:9 at three quarters of
+the desktop's height (`CL_LauncherWindow`), whatever they say.
 
 | Row | Cvar | Values |
 |---|---|---|
@@ -157,13 +163,14 @@ pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K
 at the desktop's scale, as the editor does ([UI scale](editor/ui-scale.md)), so the page reflows instead of growing
 with the window.
 
-### The renderer it starts
+### Its own program
 
-The renderer the launcher brings up is the one the game keeps: `CL_InitRenderer` runs once, from the launcher or
-from `CL_Init`. Because it starts before any game data is mounted, its start-up assets (`TerrainArt\Terrain.slk`,
-`CliffTypes.slk`, the splat tables, selection circles, team colours and glows) find nothing. Those misses are not
-cached, so `CL_LauncherMounted` calls `re.LoadAssets` again right after `FS_AddDataDirectory`. Without it, units
-would lose their team colours after a start through the launcher.
+The launcher's process only shows the launcher: it brings the renderer up for its own window (no game data is
+mounted; the install's MPQs are opened for its art alone) and ends when the window closes. Play and Editor start
+this program again past it (`-play`, `-editor`) with `-data` and `-tft`/`-roc`, after `writeconfig`, so the started
+program reads every choice made here; `CL_ReapProcesses` collects them when they end. Phones, tablets and the browser
+start no second process and show no launcher. Before 2026-12-06 Play went on into the game in the launcher's own
+window; the owner decided against that: a launcher starts separate applications.
 
 ## Where it looks
 

@@ -782,6 +782,10 @@ static void R_ApplyVideoMode(uint32_t width, uint32_t height) {
         }
     }
 
+    /* A window without the system's frame keeps it off: leaving fullscreen brought the frame back (X11), and
+     * SDL_SetWindowBordered has no effect while fullscreen, so a launcher that started fullscreen showed two title
+     * bars once windowed. */
+    if (!r_framed) SDL_SetWindowBordered(window, SDL_FALSE);
     SDL_GetWindowSize(window, &actual_width, &actual_height);
     fprintf(stderr,
             "Video mode applied: %s%s %dx%d\n",
@@ -1387,7 +1391,6 @@ refExport_t R_GetAPI(refImport_t imp) {
         .GetWindowSize = R_GetWindowSize,
         .GetUISceneRect = R_UISceneRect,
         .SetUIScene = R_SetUIScene,
-        .LoadAssets = R_LoadAssets,
         .GetDrawCalls = R_GetFrameDrawCalls,
         .SetWindowSize = R_SetWindowSize,
         .SetWindowState = R_SetWindowState,

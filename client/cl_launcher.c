@@ -13,6 +13,7 @@
 #include "client.h"
 #include "client/cl_editor.h"
 #include "client/cl_launcher.h"
+#include "client/cl_process.h"
 #include "common/video_modes.h"
 
 /* The launcher page's controls, in Tab order. */
@@ -77,7 +78,6 @@ static struct {
     bool editor;            /* a libeditor module is here (docs/editor.md) */
     bool update;            /* the updater's button is up: it has something to do (CL_LauncherDrawUpdate) */
     bool done;
-    launchResult_t result;
     bool page;              /* the page has the input: no chooser or settings dialog on top */
     bool chooser;           /* the install chooser (cl_setup.c) is open */
     bool settings;          /* the settings dialog is open */
@@ -90,7 +90,6 @@ static struct {
 } ln;
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
-static bool launcher_renderer; /* it brought the renderer up before the data was mounted */
 
 /* ------------------------------------------------------------------------------------------------ choices */
 
@@ -108,8 +107,7 @@ bool CL_LauncherDirectArg(cstring_t arg) {
     return false;
 }
 
-static void CL_LauncherFinish(launchResult_t result) {
-    ln.result = result;
+static void CL_LauncherFinish(void) {
     ln.done = true;
 }
 
@@ -185,7 +183,7 @@ static void CL_LauncherUpdateAction(void) {
     switch (view.action) {
     case LU_CHECK: Cmd_ExecuteString("update_check"); break;
     case LU_INSTALL: Cmd_ExecuteString("update_install"); break;
-    case LU_RESTART: CL_UpdateRestart(); CL_LauncherFinish(LAUNCH_QUIT); break;
+    case LU_RESTART: CL_UpdateRestart(); CL_LauncherFinish(); break;
     case LU_RELEASES: Sys_OpenURL(UPD_RELEASES); break;
     case LU_NONE: break;
     }
@@ -201,12 +199,8 @@ static void CL_LauncherOpenNotes(void) {
     Sys_OpenURL(url);
 }
 
-static void CL_LauncherApplyVideo(void) {
-    videoMode_t const *mode = video_mode_get(Cvar_Integer("vid_mode", BZ_VIDEO_MODE_DEFAULT));
-    re.SetWindowSize(mode->width, mode->height);
-}
-
-/* One step of a settings row (dir -1 or 1), applied at once; Done closes the dialog. */
+/* One step of a settings row (dir -1 or 1); Done closes the dialog. Resolution and Fullscreen are the game's: the
+ * launcher keeps its own window, and the game started next reads them. */
 static void CL_LauncherChangeSetting(int row, int dir) {
     uint32_t const count = video_mode_count();
     uint32_t mode = Cvar_Integer("vid_native", 0) ? count : (uint32_t)Cvar_Integer("vid_mode", 0) % count;
@@ -216,11 +210,9 @@ static void CL_LauncherChangeSetting(int row, int dir) {
         mode = (mode + count + 1 + dir) % (count + 1);
         Cvar_Set("vid_native", mode == count ? "1" : "0");
         if (mode < count) snprintf(text, sizeof(text), "%u", mode), Cvar_Set("vid_mode", text);
-        CL_LauncherApplyVideo();
         break;
     case LS_FULLSCREEN:
         Cvar_Set("vid_fullscreen", Cvar_Integer("vid_fullscreen", 0) ? "0" : "1");
-        CL_LauncherApplyVideo();
         break;
     case LS_DIRECT:
         Cvar_Set("cl_launcher", Cvar_Integer("cl_launcher", 1) ? "0" : "1");
@@ -245,11 +237,23 @@ static void CL_LauncherSettingValue(int row, string_t out, size_t size) {
     }
 }
 
+/* Play and Editor: this program again as a process of its own, past the launcher (-play, -editor), with the install
+ * and the edition chosen here, in a window of its own; the launcher stays open, as a game launcher does. The choices
+ * are written first, so the started program reads them from config.cfg. */
+static void CL_LauncherStart(bool editor) {
+    cstring_t const args[] = { editor ? "-editor" : "-play", "-data", ln.install.path, ln.tft ? "-tft" : "-roc" };
+    Cvar_Set("data", ln.install.path);
+    Cmd_ExecuteString("writeconfig"), ln.dirty = false;
+    ln.notice[0] = '\0';
+    if (!CL_StartSelf(args, sizeof(args) / sizeof(*args)))
+        snprintf(ln.notice, sizeof(ln.notice), "%s did not start. The log says why.", editor ? "The editor" : "The game");
+}
+
 static void CL_LauncherActivate(int item) {
     switch (item) {
     case LN_ROC: case LN_TFT: CL_LauncherEdition(item == LN_TFT); break;
-    case LN_PLAY: if (ln.install.roc) CL_LauncherFinish(LAUNCH_PLAY); break;
-    case LN_EDITOR: if (ln.editor && ln.install.roc) CL_LauncherFinish(LAUNCH_EDITOR); break;
+    case LN_PLAY: if (ln.install.roc) CL_LauncherStart(false); break;
+    case LN_EDITOR: if (ln.editor && ln.install.roc) CL_LauncherStart(true); break;
     case LN_CHANGE: CL_SetupOpen(NULL, ln.install.roc), ln.chooser = true; break;
     case LN_UPDATE: CL_LauncherUpdateAction(); break;
     case LN_NOTES: CL_LauncherOpenNotes(); break;
@@ -482,8 +486,8 @@ static void CL_LauncherDrawSettings(float W) {
         CL_SetupText(&(setupText_t){ look.body, value, rect.x, rect.y + 0.009f, rect.w - 0.01f, SETUP_WHITE,
                                      FONT_JUSTIFYRIGHT });
     }
-    CL_SetupText(&(setupText_t){ look.small, "With Start the game directly on, the next start opens the main menu at "
-                                 "once. Start Open Work Work with -launcher to see this page again.",
+    CL_SetupText(&(setupText_t){ look.small, "Resolution and Fullscreen are the game's. With Start the game directly "
+                                 "on, the next start opens the main menu at once; -launcher shows this page again.",
                                  x, y + LS_DONE * row_h + 0.01f, w, SETUP_GREY, FONT_JUSTIFYLEFT, true });
     ln.srects[LS_DONE] = (rect_t){ dialog.x + (dialog.w - 0.14f) / 2, dialog.y + dialog.h - 0.065f, 0.14f, 0.03f };
     CL_SetupButton(&ln.srects[LS_DONE], launcher_setting_names[LS_DONE],
@@ -540,7 +544,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDLK_RIGHT: CL_LauncherMove(MOVE_RIGHT); break;
         case SDLK_TAB: CL_LauncherTab(event->key.keysym.mod & KMOD_SHIFT ? -1 : 1); break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: CL_LauncherActivate(ln.focus); break;
-        case SDLK_ESCAPE: CL_LauncherFinish(LAUNCH_QUIT); break;
+        case SDLK_ESCAPE: CL_LauncherFinish(); break;
         default: break;
         }
         break;
@@ -554,7 +558,7 @@ static void CL_LauncherPageEvent(SDL_Event const *event) {
         case SDL_CONTROLLER_BUTTON_START: CL_LauncherActivate(LN_PLAY); break;
         case SDL_CONTROLLER_BUTTON_X: CL_LauncherActivate(LN_CHANGE); break;
         case SDL_CONTROLLER_BUTTON_Y: CL_LauncherActivate(LN_SETTINGS); break;
-        case SDL_CONTROLLER_BUTTON_B: CL_LauncherFinish(LAUNCH_QUIT); break;
+        case SDL_CONTROLLER_BUTTON_B: CL_LauncherFinish(); break;
         default: break;
         }
         break;
@@ -608,7 +612,7 @@ static void CL_LauncherSettingsEvent(SDL_Event const *event) {
 void CL_LauncherEvent(SDL_Event const *event) {
     switch (event->type) {
     case SDL_QUIT:
-        CL_LauncherFinish(LAUNCH_QUIT);
+        CL_LauncherFinish();
         return;
     case SDL_DROPFILE:
         CL_LauncherUseFolder(event->drop.file);
@@ -629,7 +633,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
     case SDL_MOUSEBUTTONDOWN: /* the window's own controls answer over any dialog */
         switch (event->button.button == SDL_BUTTON_LEFT ? CL_LauncherHit(ln.wrects, NUM_WC, event->button.x * look.px,
                                                                          event->button.y * look.px) : -1) {
-        case WC_CLOSE: CL_LauncherFinish(LAUNCH_QUIT); return;
+        case WC_CLOSE: CL_LauncherFinish(); return;
         case WC_MAXIMIZE:
             re.SetWindowState(re.GetWindowState() == WINDOW_MAXIMIZED ? WINDOW_NORMAL : WINDOW_MAXIMIZED);
             return;
@@ -652,7 +656,7 @@ void CL_LauncherEvent(SDL_Event const *event) {
  * button through SDL's own event queue. */
 static void CL_LauncherPick_f(void) { if (launcher_active) CL_LauncherUseFolder(Cmd_ArgsFrom(1)); }
 static void CL_LauncherRescan_f(void) { if (launcher_active) CL_SetupRescan(); }
-static void CL_LauncherQuit_f(void) { if (launcher_active) CL_LauncherFinish(LAUNCH_QUIT); }
+static void CL_LauncherQuit_f(void) { if (launcher_active) CL_LauncherFinish(); }
 static void CL_LauncherButton_f(void) {
     static struct { cstring_t name; SDL_GameControllerButton button; } const names[] = {
         { "a", SDL_CONTROLLER_BUTTON_A },
@@ -687,6 +691,23 @@ static void CL_LauncherArgs(int argc, cstring_t *argv, launcherArgs_t *out) {
     }
 }
 
+/* The launcher's own window: windowed, 16:9 at three quarters of the desktop's height, whatever the game's video
+ * settings say. Those are the game's (Settings changes them for its next start), so they are put back at once. */
+static void CL_LauncherWindow(void) {
+    static cstring_t const vars[] = { "vid_fullscreen", "vid_native" };
+    char saved[2][16];
+    SDL_DisplayMode desk;
+    for (int i = 0; i < 2; i++)
+        snprintf(saved[i], sizeof(saved[i]), "%s", Cvar_String(vars[i], "0")), Cvar_Set(vars[i], "0");
+    CL_InitRenderer();
+    if (!SDL_GetDesktopDisplayMode(0, &desk)) {
+        int h = desk.h * 3 / 4, w = h * 16 / 9;
+        if (w > desk.w * 9 / 10) w = desk.w * 9 / 10, h = w * 9 / 16;
+        re.SetWindowSize((uint32_t)w, (uint32_t)h);
+    }
+    for (int i = 0; i < 2; i++) Cvar_Set(vars[i], saved[i]);
+}
+
 /* The window, the renderer, the controllers and the updater's look come up; then the install in use, or the chooser
  * when there is none (or on -setup). */
 static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launcherArgs_t const *args) {
@@ -699,9 +720,9 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
     for (size_t i = 0; i < sizeof(commands) / sizeof(*commands); i++)
         if (!Cmd_Exists(commands[i].name)) Cmd_AddCommand(commands[i].name, commands[i].func);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
-    launcher_active = launcher_renderer = true;
+    launcher_active = true;
     ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
-    CL_InitRenderer();
+    CL_LauncherWindow();
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
     for (int i = 0; i < SDL_NumJoysticks(); i++)
@@ -721,11 +742,12 @@ static void CL_LauncherFrame(void) {
     wc3Data_t chosen;
     setupState_t state;
     while (SDL_PollEvent(&event)) CL_LauncherEvent(&event);
+    CL_ReapProcesses(); /* a game or an editor it started that ended */
     Com_RunCommandFile();
     state = CL_SetupState(&chosen);
     ln.chooser = state == SETUP_OPEN;
     if (state == SETUP_CHOSEN) CL_LauncherSetInstall(&chosen);
-    if (state == SETUP_QUIT) CL_LauncherFinish(LAUNCH_QUIT);
+    if (state == SETUP_QUIT) CL_LauncherFinish();
     re.BeginFrame();
     CL_LauncherDraw();
     if (CL_ScreenshotReady()) re.Screenshot();
@@ -733,21 +755,18 @@ static void CL_LauncherFrame(void) {
     SDL_Delay(16);
 }
 
-/* The player's choices into the cvars the start goes on with, written at once (writeconfig) so a crash in the
- * first game does not lose them. */
+/* The launcher's window closes: the install and the edition it shows are kept for the next start, written at once
+ * when they changed. The game and the editor it started go on in their own processes. */
 static launchResult_t CL_LauncherEnd(void) {
-    static cstring_t const names[] = { "play", "editor", "quit" };
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
-    if (launcher_renderer) re.SetWindowChrome(NULL); /* the game and the editor have the system's frame */
     CL_SetupClose();
-    CL_SkinUnload(); /* the chosen folder is mounted properly next, by FS_AddDataDirectory */
+    CL_SkinUnload();
     if (ln.install.roc) Cvar_Set("data", ln.install.path);
-    if (ln.result != LAUNCH_QUIT) Cvar_Set("fs_expansion", ln.tft ? "1" : "0");
-    else CL_UpdateShutdown();
+    CL_UpdateShutdown();
     if (moved || ln.dirty) Cmd_ExecuteString("writeconfig");
-    fprintf(stderr, "CL_Launcher: %s %s\n", names[ln.result], ln.install.path);
-    return ln.result;
+    fprintf(stderr, "CL_Launcher: closed %s\n", ln.install.path);
+    return LAUNCH_QUIT;
 }
 
 launchResult_t CL_Launcher(int argc, cstring_t *argv) {
@@ -782,11 +801,4 @@ launchResult_t CL_Launcher(int argc, cstring_t *argv) {
     CL_LauncherBegin(usable ? &probe : NULL, problem, &args);
     while (!ln.done) CL_LauncherFrame();
     return CL_LauncherEnd();
-}
-
-/* The launcher brought the renderer up before any game data was mounted, so its start-up assets (terrain tables, team
- * colours, selection circles) found nothing; those misses are not cached. Load them again now that the chosen folder
- * is mounted. */
-void CL_LauncherMounted(void) {
-    if (launcher_renderer) re.LoadAssets();
 }
