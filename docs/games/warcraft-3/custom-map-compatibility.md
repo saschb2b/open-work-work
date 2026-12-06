@@ -287,7 +287,7 @@ Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lis
 | An Ankh brings a sunk ship back without the map counting a death | `AIrc`, death events | Fixed: the Ankh did nothing, then the map counted the death and made the revived ship invulnerable (`ankh_brings_the_hero_back_once_with_authored_life_and_mana`, `wc3_reincarnation.a_unit_that_comes_back_does_not_die_for_triggers`) |
 | Trigger damage (splash, fire) respects attack and damage types | `UnitDamageTarget` with `attacktype`/`damagetype` | Fixed (`unit_damage_target_applies_attack_and_damage_types`) |
 | The maps' ramps meet their cliffs | ramp classification of 1.29.2 | Fixed: ramp tiles named models retail never loads (`battleships_ramp_side_against_a_deeper_drop_is_an_ordinary_cliff`) |
-| Shop icons of the maps' own items | item `iico` paths | Open: some custom items show a white icon; not traced yet |
+| Icons of the maps' own items | profile fields a custom item leaves unset come from its base item | Fixed: the Spyglass (`I01W`, from `tels`) and the Ankh (`I03U`, from `ankh`) set no `iico` and showed a white inventory button (`wc3_custom_item_fields.inventory_button_uses_the_base_item_art_the_map_leaves_unset`) |
 
 Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
 
