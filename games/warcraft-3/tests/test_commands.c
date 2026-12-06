@@ -692,6 +692,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Launch-saved.w3m",
     "Maps\\Launch-script.w3m",
     "Maps\\Launch-props.w3m",
+    "Maps\\Launch-scenario.w3m",
     "Maps\\Launch-objects.w3m",
     "Maps\\Launch-regions.w3m",
     "Maps\\Launch-placed.w3m",
@@ -709,8 +710,7 @@ static cstring_t const fixture_maps[] = {
 };
 
 static void count_fixture_map(cstring_t path, void *userData) {
-    mapListState_t *state = userData;
-    state->count++;
+    mapListState_t *state = userData; state->count++;
     FOR_LOOP(i, sizeof(fixture_maps) / sizeof(fixture_maps[0]))
         if (!strcmp(path, fixture_maps[i])) state->found |= 1u << i;
 }

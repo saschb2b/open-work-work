@@ -17,7 +17,7 @@ player's archives, so a German install shows a German editor; the shell is drawn
 | `games/warcraft-3/editor/ed_main.c` | `GetEditorAPI`, SDL events into Nuklear input, the frame, the font (`fonts/NotoSans-Regular.ttf` with Latin, Greek and Cyrillic glyphs), the Windows colours, `Ed_Fail` |
 | `ed_we.c` | World Editor's data: `UI\WorldEditStrings.txt` by `WESTRING` key, `UI\WorldEditLayout.txt` through a DDX schema |
 | `ed_doc.c` | The document (`edDoc_t`): open, save, save as, test-play's copy, the history of edits |
-| `ed_view.c` | The camera, the overlays, picking (the models first, then the markers) and dragging |
+| `ed_view.c`, `ed_view.h` | The camera, the overlays, picking (the models first, then the markers) and dragging |
 | `ed_ui.c` | The menus as a table of items with their shortcuts, the toolbar, the Open, Save As and save-changes dialogs, the status bar, test-play |
 | `ed_gl.c`, `ed_nuklear.c`, `ed_nuklear.h` | Nuklear's SDL2 + OpenGL 3 backend in the renderer's context, Nuklear itself, its one configuration ([vendor/nuklear](https://github.com/saschb2b/open-work-work/blob/dev/vendor/nuklear/README.md)) |
 | `shared/source/matrix4.c` | `Matrix4_fromViewAngles`, `Matrix4_fromViewQuat`, `Matrix4_sunLight`: the view and sun matrices the client, the MDX renderer, `maptool` and the editor share |

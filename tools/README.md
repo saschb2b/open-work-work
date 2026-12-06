@@ -362,6 +362,20 @@ numbers its texts from. It exits 0 when all four agree. Without a map, `-save` w
 (test-assets makes `Maps/Launch-newmap.w3m` and `.w3x` from the editor's fixture data). See
 [the editor's New Map](../docs/editor/new-map.md).
 
+`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from `war3map.w3i` (config, the player,
+team and ally-priority functions, the upgrade and tech tree sections, main's environment lines;
+`games/warcraft-3/common/w3_jassgen.c`), compares each with the map's own (same, differs, absent, or in another form
+and left alone; `-v` prints the first differing line), then rewrites the whole script and checks it comes back byte
+for byte. It needs the `-data` archives for `UI\WorldEditData.txt` and `Units\AbilityData.slk`, and exits 0 only when
+the rewrite leaves the script as it is. See [the map script](../docs/editor/scenario.md#the-map-script).
+
+`-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
+`-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a
+force's flags (adding forces up to it), `-team N,I` puts a player in a force and `-unavailable ID` takes a unit from
+every player, as the editor's Scenario dialog does (`games/warcraft-3/common/w3_scenario.c`); `-save` writes the map
+with its script rewritten. New names come from the `-data` archives' `UI\WorldEditStrings.txt`. test-assets makes
+`Maps/Launch-scenario.w3m` this way. See [the editor's Scenario dialog](../docs/editor/scenario.md).
+
 Syntax:
 
 ```bash
@@ -379,6 +393,9 @@ build/bin/maptool -regions "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>
 build/bin/maptool -cameras "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
 build/bin/maptool -add "<file.w3m>" [-mpq "<archive.mpq>"] -region L,B,R,T -camera X,Y -save "<out.w3m>"
 build/bin/maptool -script "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-j "<war3map.j>"] [-save "<out.w3m>"] [-v]
+build/bin/maptool -jassgen "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -scenario "<file.w3m>" [-mpq "<archive.mpq>"] [-data "<War3.mpq>"]... [-player N,TYPE,RACE]... \
+    [-force I,FLAGS]... [-team N,I]... [-unavailable ID]... [-save "<out.w3m>"]
 build/bin/maptool -newmap "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
 build/bin/maptool -newmap -data "<War3.mpq>" [-data "<War3Local.mpq>"]... -save "<out.w3m|out.w3x>"
 tools/oww.py roundtrip            # every map of your .wc3data install
@@ -406,6 +423,9 @@ build/bin/maptool -models "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows
     -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m"
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m" -set "author=Me" -margins 4,4,4,4 -save LostTemple.w3m
+build/bin/maptool -jassgen "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" -v
+build/bin/maptool -scenario "data/Warcraft III/Maps/(2)BootyBay.w3m" -data "data/Warcraft III/War3.mpq" \
+    -data "data/Warcraft III/War3Local.mpq" -player 2,2,1 -force 0,3 -unavailable hfoo -save BootyBay.w3m
 build/bin/maptool -newmap "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows.w3x" -v
 build/bin/maptool -newmap -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3Local.mpq" \
     -data "data/Warcraft III/War3x.mpq" -data "data/Warcraft III/War3xLocal.mpq" -save New.w3x
@@ -444,6 +464,9 @@ Useful keys:
 - Paths inside MPQs usually use forward slashes, but most tools accept either
   `\` or `/` on the command line.
 - The `build/bin/...` paths are the default build outputs used by this repo.
+- Git Bash and MSYS turn a `/d/...` argument into `D:\...` only when it holds no `'` or `[`; a path such as
+  `/d/Warcraft III/Maps/(4)Lost Temple's.w3m` reaches the tool unconverted. Write `D:/...`, or set
+  `MSYS_NO_PATHCONV=1` and pass Windows paths.
 
 ## `wc3_peasant_crowd_sim.py`
 

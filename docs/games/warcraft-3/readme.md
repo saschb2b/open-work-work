@@ -126,6 +126,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Ability And Item Effects](ability-and-item-effects.md)
 - [Eight Item Retail Behavior](eight-item-retail-behavior.md): invulnerability potion, item Immolation, Lion Horn aura, chain dispel, runes, and quest item caveats.
 - [Cyclone](cyclone.md): organic-enemy action lock, ROC BuffID fallback, TFT `organic` targs.
+- [Illusions](illusions.md): Mirror Image and Wand of Illusion; damage dealt/taken factors on the illusion's buff, timed life, dispel death.
 - [Entangling Roots](entangling-roots.md): BEer root/disarm, channel interruption, authored Eer1 DPS, dispel/save lifecycle.
 - [Volcano](volcano.md): channeled molten-rock waves; Dur is stun length, DataB×DataC is channel length.
 - [Pocket Factory](pocket-factory.md): timed factory producer; DataB is Clockwerk unitCode via `S_SpellDataId`.

@@ -4,6 +4,7 @@
     wc3fixturegen.py <dir>                 two-player transport map
     wc3fixturegen.py <dir> fixed           the transport map with Fixed Player Settings, an Orc and a Night Elf
     wc3fixturegen.py <dir> lobby|direct    five-player map launch fixture
+    wc3fixturegen.py <dir> scenario        two-player map whose war3map.j is in World Editor's form, for maptool -scenario
     wc3fixturegen.py <dir> regions         the direct launch map with an empty war3map.w3r and war3map.w3c
     wc3fixturegen.py <dir> script          <dir>/war3map.j: the direct launch's script with a timer trigger typed in,
                                            which maptool -script puts in Maps/Launch-script.w3m (docs/editor.md)
@@ -58,6 +59,39 @@ string = lambda value: value.encode() + b"\0"
 fourcc = lambda code: struct.unpack("<I", code.encode())[0]
 
 
+# The scenario launch fixture's war3map.j: World Editor's parts empty (its Players section, config, the player and team
+# functions, main starting with the camera bounds) for maptool -scenario to fill as the editor's Scenario dialog does
+# (docs/editor/scenario.md#the-map-script). main asserts what that edit makes: a third player, a Computer, every player
+# in one force with allied victory, and Footman unavailable to each.
+SCENARIO_RULE = "//" + "*" * 75 + "\n"
+SCENARIO_ASSERTS = (
+    ("GetPlayerController(Player(0)) == MAP_CONTROL_USER", "scenario controller 0"),
+    ("GetPlayerController(Player(1)) == MAP_CONTROL_USER", "scenario controller 1"),
+    ("GetPlayerController(Player(2)) == MAP_CONTROL_COMPUTER", "scenario controller 2"),
+    ("GetPlayerState(Player(2), PLAYER_STATE_ALLIED_VICTORY) == 1", "scenario allied victory 2"),
+    ("GetPlayerAlliance(Player(0), Player(2), ALLIANCE_PASSIVE)", "scenario alliance 0 2"),
+    ("GetPlayerAlliance(Player(2), Player(1), ALLIANCE_PASSIVE)", "scenario alliance 2 1"),
+    ("GetPlayerTechMaxAllowed(Player(0), 'hfoo') == 0", "scenario footman 0"),
+    ("GetPlayerTechMaxAllowed(Player(2), 'hfoo') == 0", "scenario footman 2"),
+)
+
+
+def scenario_section(title):
+    return SCENARIO_RULE + "//*\n//*  " + title + "\n//*\n" + SCENARIO_RULE + "\n"
+
+
+def scenario_script():
+    script = scenario_section("Players")
+    script += "function InitCustomPlayerSlots takes nothing returns nothing\nendfunction\n\n"
+    script += "function InitCustomTeams takes nothing returns nothing\nendfunction\n\n"
+    script += scenario_section("Main Initialization") + "function main takes nothing returns nothing\n"
+    script += "    call SetCameraBounds( 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 )\n    call InitBlizzard(  )\n"
+    for test, message in SCENARIO_ASSERTS:
+        script += f"    call BJassAssert({test}, \"{message}\")\n"
+    script += "    call MeleeStartingAI()\nendfunction\n\n"
+    return script + scenario_section("Map Configuration") + "function config takes nothing returns nothing\nendfunction\n"
+
+
 def launch_script(kind):
     script = LAUNCH_CONFIG + "function main takes nothing returns nothing\n"
     for number, (control, slot) in enumerate(LAUNCH_EXPECT[kind]):
@@ -100,9 +134,10 @@ NEWMAP_SCRIPT = (
     "endfunction\n")
 
 
-def generate(directory, name, players, script, flags=0x40, races=None):
+def generate(directory, name, players, script, flags=0x40, races=None, force=3):
     directory.mkdir(parents=True, exist_ok=True)
-    # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human.
+    # ROC W3I v18, 32x32 tiles, one team holding every player. flags 0x40 is Use Custom Forces; races default to Human;
+    # force is the team's flags (3: allied, allied victory).
     info = pack("3I", 18, 1, 6060)
     for value in (name, "Open Work Work", "Generated test map", str(len(players))):
         info += string(value)
@@ -115,7 +150,7 @@ def generate(directory, name, players, script, flags=0x40, races=None):
     mask = (1 << len(players)) - 1
     # Format 18 ends with the upgrade, tech and random unit tables: no random item tables (that count is 25+). An
     # extra zero here was a 4-byte tail every RoC reader skipped; the map codecs keep tails, so it is gone.
-    info += pack("3I", 1, 3, mask) + string("Team 1") + pack("3I", 0, 0, 0)
+    info += pack("3I", 1, force, mask) + string("Team 1") + pack("3I", 0, 0, 0)
     (directory / "war3map.w3i").write_bytes(info)
     terrain = b"W3E!" + pack("IcI", 11, b"L", 0)
     terrain += pack("I", 1) + b"Ldrt" + pack("I", 0)
@@ -490,6 +525,9 @@ if __name__ == "__main__":
     elif kind in LAUNCH_EXPECT:
         # W3I player types: 1 human (User slot), 3 neutral.
         generate(target, f"Map launch fixture ({kind})", (1, 1, 1, 1, 3), launch_script(kind))
+    elif kind == "scenario":
+        # Two User slots in a team without alliances, no custom forces: maptool -scenario makes the rest.
+        generate(target, "Scenario launch fixture", (1, 1), scenario_script(), 0, None, 0)
     elif kind == "regions":
         # The direct launch map with war3map.w3r and war3map.w3c, empty as World Editor saves a map without regions or
         # cameras: games/warcraft-3/game.mk adds one of each with maptool -add (docs/editor/regions-and-cameras.md).

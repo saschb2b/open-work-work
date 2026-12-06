@@ -1,0 +1,5 @@
+// Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's upgrade icons (The Frozen Throne), one a level.
+[RXhw]
+Art=ReplaceableTextures\CommandButtons\BTNTestRXhw1-X.blp,ReplaceableTextures\CommandButtons\BTNTestRXhw2-X.blp,ReplaceableTextures\CommandButtons\BTNTestRXhw3-X.blp
+[RXtf]
+Art=ReplaceableTextures\CommandButtons\BTNTestRXtf1-X.blp,ReplaceableTextures\CommandButtons\BTNTestRXtf2-X.blp

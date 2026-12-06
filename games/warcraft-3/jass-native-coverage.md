@@ -5,12 +5,24 @@ This document tracks the Warcraft III JASS host callbacks registered by
 signature authority. HiveWorkshop references are useful for observable editor
 and map-script behavior, but do not replace the native declarations.
 
-Cooldown control now registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
+Cooldown control registers `UnitResetCooldown`, `BlzStartUnitAbilityCooldown`,
 `BlzEndUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldownRemaining`. They use the
-same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown`,
-`BlzSetUnitAbilityCooldown`, and `BlzGetUnitAbilityCooldown` remain unimplemented
-because Open Work Work does not yet have per-unit mutable ability-field overrides. See
+same normalized per-unit cooldown records as normal casts. `BlzGetAbilityCooldown` reads the type's data (level
+0-based). `BlzSetUnitAbilityCooldown` sets one rank of one unit's ability: `unitState_t.cooldown_sets` holds up to
+`MAX_UNIT_COOLDOWN_SETS` entries of rawcode, 1-based level and seconds (`S_SpellSetUnitCooldown` in `s_spell.c`).
+The rank's next cooldown (`S_SpellStartCooldown` through `S_SpellUnitCooldown`) and `BlzGetUnitAbilityCooldown`
+read the entry, and `UnitRemoveAbility` forgets the ability's entries, as retail drops the ability object with its
+fields. A unit that does not have the ability is ignored. Other per-unit ability fields (`BlzSetUnitAbilityManaCost`
+and the 1.31 `BlzSetAbility*Field` natives) are not registered. See
 [ability identity and cooldown ownership](../../docs/games/warcraft-3/ability-system.md#rawcode-and-procedure-identity).
+
+`SetUnitUseFood(unit, false)` holds the unit's food used at zero (`food_t.nofood` in `g_food.c`) through revival,
+owner changes and upgrades; `true` charges the authored `fused` again. World Editor names the action "Enable/Disable
+Supply Usage" (`TriggerStrings.txt`), so food the unit provides (`fmade`) is left alone. Tests:
+`wc3_food.unit_use_food_off_holds_supply_usage_at_zero_until_turned_on`,
+`wc3_custom_maps.set_unit_use_food_takes_a_unit_out_of_its_owners_food`,
+`wc3_custom_maps.unit_ability_cooldown_is_set_per_unit_and_level` and
+`wc3_save.unit_cooldown_sets_and_food_switch_round_trip`.
 
 Reforged-era maps get the 1.31+ declarations from the bundled `common.txt` (loaded for what the data set's
 `common.j` lacks) plus the unit stat, unit field, effect and frame-placeholder natives listed in
@@ -372,8 +384,8 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - `GetPlayerStructureCount` scans live owned unit edicts classified by `G_UnitIsBuilding`. `includeIncomplete=false` excludes `construction.active` structures; dead/zero-life structures never count. Campaign defeat conditions may query this native from an ordinary unit-death trigger, so the result is derived from all surviving structures rather than from the triggering unit.
 - `GetPlayerUnitCount` scans live owned non-structure units. Dead/zero-life entities never count, and `includeIncomplete=false` excludes entities still carrying the shared construction-active state.
 - `GetPlayerTypedUnitCount` scans live owned units and structures of one unit type, named as `UnitId` names it (see [Melee Cripple Reveal](#melee-cripple-reveal)). `includeUpgrades` also counts every type the named one upgrades into through UnitFunc `Upgrade` (`uupt`), so `"townhall"` counts a Keep and a Castle. `includeIncomplete` uses the same construction-active state as the other counts. Campaign/tutorial goals use it to re-count a trained type (`"Peon"`), Blizzard.j's melee rules to count key structures.
-- `EVENT_PLAYER_UNIT_TRAIN_START` and `EVENT_UNIT_TRAIN_START` are published when an accepted trainee enters a producer queue. The producer remains `GetTriggerUnit()`, while the hidden queued trainee is carried as callback source so `GetTrainedUnitType` and `GetTrainedUnit` expose the trainee for both train-start and train-finish callbacks.
-- `GetTrainedUnitType` returns the class/rawcode of the current trained unit, using the event source for train-start callbacks and the event subject for train-finish callbacks rather than returning the previous zero stub.
+- `EVENT_PLAYER_UNIT_TRAIN_START`/`FINISH`/`CANCEL` and their `EVENT_UNIT_TRAIN_*` twins are published on the producer, which is `GetTriggerUnit()` (`s_train.c`). Start and finish carry the trainee as callback source, so `GetTrainedUnitType` and `GetTrainedUnit` expose it; a cancel frees its trainee at once and carries the cancelled rawcode as the event value instead, so it has `GetTrainedUnitType` only, as retail's `common.j` lists it (tests: `train_finish_names_the_trainer`, `train_cancel_names_the_trainer_and_the_type`).
+- `GetTrainedUnitType` returns the source's rawcode, else the event value: never the triggering unit's type.
 - Accepted point orders publish `EVENT_PLAYER_UNIT_ISSUED_POINT_ORDER` and `EVENT_UNIT_ISSUED_POINT_ORDER`. `GetOrderedUnit()` identifies the ordered unit, `GetIssuedOrderId()` exposes the accepted order ID, and `GetOrderPointX/Y/Loc()` expose the event point. Construction placement uses the building rawcode as its issued order ID and publishes at placement acceptance, which is required by Prologue02's Burrow-to-lumber tutorial handoff. See [issued-target-order-events.md](../../docs/games/warcraft-3/issued-target-order-events.md).
 - `OrderId` / `OrderId2String` read retail's complete order table and nothing else; the string-order natives also take unit names, and the `...ById` natives issue train, upgrade, research and build orders by rawcode. See [Order Strings](#order-strings).
 - Polymorph participates in that table as `polymorph = 852074`; owned `Aply` casts use the shared unit-target spell path. `IsUnitType(whichUnit, UNIT_TYPE_POLYMORPHED)` reflects the live reversible Polymorph state rather than a sheep rawcode. See [polymorph.md](../../docs/games/warcraft-3/polymorph.md).

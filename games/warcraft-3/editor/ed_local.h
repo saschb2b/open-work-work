@@ -6,12 +6,12 @@
  *   ed_main.c    GetEditorAPI, the frame, window events into Nuklear, the font
  *   ed_we.c      World Editor's data: UI\WorldEditStrings.txt, UI\WorldEditLayout.txt and UI\WorldEditData.txt
  *   ed_doc.c     open, save, save as, the history of edits (move, delete, place, terrain) with undo and redo
- *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging
+ *   ed_view.c    the camera, projecting the map onto the screen, overlays, picking and dragging (ed_view.h)
  *   ed_terrain.c the height, texture and cliff brushes on war3map.w3e, a stroke as one edit, the brush's marks
  *   ed_tileset.c Modify Tileset, Replace Tiles and Replace Cliff Type: the map's tile lists and the vertices on them
  *   ed_path.c    war3map.wpm and war3map.shd follow the edits: the cells an edit touches rebuilt from the game's data
  *   ed_doodad.c  the Doodad palette from Doodads.slk and DestructableData.slk, placing doodads and destructables
- *   ed_props.c   the Map Properties dialog: war3map.w3i's fields, war3map.wts texts, one edit (ed_props_data.c)
+ *   ed_props.c   Map Properties and the files' edit; ed_scen.c, ed_scen_tech.c the Scenario dialog (ed_*_data.c)
  *   ed_script.c  the Trigger Editor's window on war3map.j, the check before a save and ScriptErrorDialog
  *   ed_unit.c    the Unit palette from the unit and item tables, placing units, items and start locations;
  *                ed_object.c and ed_object_ui.c the Object Editor (ed_object.h)
@@ -29,6 +29,7 @@
 #include "ed_nuklear.h"
 #include "ed_tileset.h"
 #include "ed_script.h"
+#include "ed_view.h"
 
 #define ED_MAX_HISTORY 256   // edits; how far undo reaches back before the oldest edit is forgotten
 #define ED_MAX_MAPS 4096     // maps the Open dialog lists; common.c's FS_ListMaps stops at the same MAX_FS_MAPS
@@ -91,8 +92,10 @@ typedef enum {
     S_MENU_SCENARIO, S_MAPPROPS, S_MENU_MAPDESCRIPTION, S_MENU_MAPOPTIONS, S_MENU_MAPSIZE, S_MENU_LOADSCREEN,
     S_MENU_PROLOGUE, S_MENU_CAMERAS, S_PALETTE_REGIONS, S_PALETTE_CAMERAS, S_UNDO_ADD_REGION, S_UNDO_DELETE_REGION,
     S_UNDO_MODIFY_REGION, S_UNDO_ADD_CAMERA, S_UNDO_DELETE_CAMERA, S_UNDO_MODIFY_CAMERA, S_MENU_EDITPROPS,
-    S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_MENU_MODULE, S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE,
-    S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED, S_MENU_OBJECTEDITOR, S_COUNT
+    S_UNDO_MODIFY_DOODAD, S_UNDO_MODIFY_UNIT, S_SCENARIOPROPS, S_MENU_PLAYERPROPS, S_MENU_FORCEPROPS,
+    S_MENU_ALLYPRIPROPS, S_MENU_TECHPROPS, S_MENU_ABILITIES, S_MENU_UPGRADEPROPS, S_CUSTOMSCRIPT, S_MENU_MODULE,
+    S_MENU_MODULE_SCRIPTS, S_MENU_CLOSEMODULE, S_MENU_VALIDATE, S_UNDO_MODIFY_TRIGGER, S_ERROR_TESTABORTED,
+    S_MENU_OBJECTEDITOR, S_COUNT
 } edString_t;
 
 /* The sections of UI\WorldEditLayout.txt the shell places its dialogs with (ed_we.c's ed_sections). */
@@ -203,8 +206,8 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties (ed_props.h);
-     * CMD_OBJECTS: the Object Editor's (ed_object.h) */
+    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
+     * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
             struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
@@ -252,8 +255,8 @@ typedef struct {
 
 typedef enum {
     DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_REGION, DLG_CAMERA,
-    DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_OBJPROPS, DLG_SCRIPT_ERRORS,
-    DLG_SCRIPT_GUI
+    DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
+    DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 
@@ -370,13 +373,6 @@ void Ed_PathEnd(edCmd_t *cmd);
 void Ed_PathApply(edCmd_t const *cmd, bool forward);
 void Ed_PathFree(edCmd_t *cmd);
 void Ed_PathTiles(void);
-
-/* ed_view.c */
-void Ed_ResetCamera(void);
-void Ed_ViewFrame(uint32_t msec);
-void Ed_ViewEvent(SDL_Event const *event);
-void Ed_EndDrag(void);
-bool Ed_Project(float x, float y, float z, struct nk_vec2 *out);
 
 /* ed_ui.c */
 void Ed_UIInit(void);
