@@ -199,7 +199,8 @@ EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
-                   $(WC3_DIR)/common/w3_models.c $(WC3_DIR)/common/w3_newmap.c $(WC3_DIR)/common/w3_objects.c
+                   $(WC3_DIR)/common/w3_models.c $(WC3_DIR)/common/w3_newmap.c $(WC3_DIR)/common/w3_objects.c \
+                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -400,6 +401,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-saved.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-saved" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.saved*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-script.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-script" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.script*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-props.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-props" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.props*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-scenario.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-scenario" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.scenario*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-regions.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-regions" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.regions*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-placed.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-placed" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.placed*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-units.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-units" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.units*'
@@ -619,6 +621,15 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(EDITOR_DATA_DIR)/$$mpq.mpq pack "$$@" || exit 1; \
 	done
+	@# A map whose players and forces changed as the editor's Scenario dialog changes them (docs/editor/scenario.md): a
+	@# third player, a Computer, allied victory and Footman unavailable, war3map.j's World Editor parts rewritten.
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-scenario scenario
+	@mkdir -p $(TESTS_RES_DIR)/LaunchMap-base && set --; for f in $(TESTS_RES_DIR)/LaunchMap-scenario/*; do \
+		set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-base/Launch-scenario.w3m pack "$$@"
+	@$(BIN_DIR)/maptool$(EXE_EXT) -scenario $(TESTS_RES_DIR)/LaunchMap-base/Launch-scenario.w3m \
+		-data $(EDITOR_DATA_DIR)/War3.mpq -data $(EDITOR_DATA_DIR)/War3Local.mpq -player 2,2,1 -force 0,3 \
+		-unavailable hfoo -save $(TESTS_RES_DIR)/Maps/Launch-scenario.w3m >/dev/null
 	@# Launch-placed's footman and gold mine with their owner and gold changed as the editor's Unit Properties dialog
 	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
@@ -777,4 +788,4 @@ test-test-build:
 	@python3 tests/test_test_build.py
 
 # maptool -roundtrip includes the map-file codecs (games/warcraft-3/common/w3_*.c) directly, as tools include mpq.c.
-$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_objects.inc tools/maptool_props.inc
+$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_jassgen.inc tools/maptool_objects.inc tools/maptool_props.inc
