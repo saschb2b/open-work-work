@@ -175,6 +175,7 @@ does not add a section to this page or to another feature's.
 | [M2: terrain (begun)](editor/terrain.md) | The terrain palette: height brushes, Apply Texture, Apply Cliff and cliff types |
 | [Modify Tileset](editor/tileset.md) | The Advanced menu: Modify Tileset, Replace Tiles, Replace Cliff Type |
 | [Pathing](editor/pathing.md) | `war3map.wpm` rebuilt after edits as World Editor writes it; the pathing view; `maptool -pathing` |
+| [Draw distance](editor/draw-distance.md) | The view's far plane behind the whole map; the view in a wide window |
 | [Shadows](editor/shadows.md) | `war3map.shd` baked after edits as World Editor bakes it; `maptool -shadows` |
 | [Minimap](editor/minimap.md) | The map's preview, `war3mapMap.blp` and `war3map.mmp`, drawn again on save; `maptool -minimap` |
 | [M3: placement (begun)](editor/placement.md) | The Doodad palette and placing doodads and destructables; selection, move, delete |
