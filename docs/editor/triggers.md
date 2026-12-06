@@ -92,7 +92,9 @@ and after, so Undo gives the files as they were, byte for byte.
 | Convert to Custom Text | The menu (`WESTRING_MENU_TRIGGERTOTEXT`): the trigger's functions become the JASS World Editor writes for them. Only for a trigger the generator has a form for (below) |
 | A comment, a custom text, the custom script code | Typed into its field; a run of typing is one edit, ended by a click elsewhere, another field or a save |
 
-While a text is typed into, Delete and F2 are the text's.
+While a text is typed into, Delete and F2 are the text's. F4 and Escape close the window as they close the
+[script window](script.md); Escape while a row is renamed only drops the name. **TODO:** Escape with the tree's menu
+open closes the window, not the menu.
 
 ## The script from the triggers
 

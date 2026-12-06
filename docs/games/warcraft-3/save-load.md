@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 177 (browser 37) turns a game client's `message` into a stack of `WC3_MESSAGE_LINES` game messages, each
+with its own end time and fade alpha, so several lines show and fade at once as on retail
+([game messages](quest-and-message-log-ui.md#game-messages)).
+
 Version 176 (browser 36) widens `playerState_t.stats` to 32 bits, so a game client's record grows: gold and lumber
 reach the retail cap of 9999999 ([resource cap](economy-and-unit-presentation.md#resource-cap)).
 

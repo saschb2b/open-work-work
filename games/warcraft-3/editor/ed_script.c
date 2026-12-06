@@ -336,6 +336,22 @@ void Ed_CmdScripts(void) {
 
 void Ed_CmdCloseModule(void) { ed_scr.shown = false, ed_scr.edit.active = false, Ed_ScriptEnd(), Ed_TrigClose(); }
 
+/* The Module menu's item and F4: the window when it is not shown, and shut again when it is. Beyond World Editor,
+ * whose Trigger Editor is a window of its own beside the main one: this one covers the whole view, so the key that
+ * brought it takes it away. */
+void Ed_CmdScriptsToggle(void) {
+    if (Ed_ScriptShown()) Ed_CmdCloseModule();
+    else Ed_CmdScripts();
+}
+
+/* Escape with no menu and no dialog up (ed_ui.c's Ed_Shortcut): true when the window was shown and closed, and the key
+ * is then nothing else's. The text is the document's script already, so closing loses nothing. */
+bool Ed_ScriptEscape(void) {
+    if (!Ed_ScriptShown()) return false;
+    Ed_CmdCloseModule();
+    return true;
+}
+
 /* The line numbers beside the text, in the gutter g, row for row with the edit's text as Nuklear lays it out. */
 static void Ed_ScriptGutter(struct nk_rect g, uint32_t lines, float scroll) {
     struct nk_style_edit const *s = &ed.nk->style.edit;

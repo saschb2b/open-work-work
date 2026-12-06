@@ -20,6 +20,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_status.h"
 #include "ed_object.h"
 #include "common/stb_slk.h"
 
@@ -42,6 +43,8 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_UNDO] = "WESTRING_MENU_UNDO",
     [S_MENU_REDO] = "WESTRING_MENU_REDO",
     [S_MENU_CLEAR] = "WESTRING_MENU_CLEAR",
+    [S_MENU_VIEWSELECTION] = "WESTRING_MENU_VIEWSELECTION",
+    [S_HOTKEY_HOME] = "WESTRING_HOTKEY_HOME",
     [S_UNDO_TRANSLATE_DOODAD] = "WESTRING_UNDO_TRANSLATE_DOODAD",
     [S_UNDO_TRANSLATE_UNIT] = "WESTRING_UNDO_TRANSLATE_UNIT",
     [S_UNDO_DELETE_DOODAD] = "WESTRING_UNDO_DELETE_DOODAD",
@@ -83,6 +86,7 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_MODTILESET] = "WESTRING_MENU_MODTILESET",
     [S_MENU_REPLACETILES] = "WESTRING_MENU_REPLACETILES",
     [S_MENU_REPLACECLIFFTYPE] = "WESTRING_MENU_REPLACECLIFFTYPE",
+    [S_MENU_RESETTEXVAR] = "WESTRING_MENU_RESETTEXVAR",
     [S_MODIFYTEXTURES] = "WESTRING_MODIFYTEXTURES",
     [S_MODTEX_BASETILESET] = "WESTRING_MODTEX_BASETILESET",
     [S_MODTEX_SHIFTLEFT] = "WESTRING_MODTEX_SHIFTLEFT",
@@ -577,6 +581,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadStatus(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
 

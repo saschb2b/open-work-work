@@ -324,10 +324,13 @@ static void Ed_TuiArt(void) {
     tui.art = true;
 }
 
-/* Delete deletes the chosen row and F2 renames it while the window is in front and no text is typed into.
+/* Delete deletes the chosen row and F2 renames it while the window is in front and no text is typed into; Escape
+ * ends a rename without taking the name.
  * TODO: World Editor's own keys for the two are its code's; Delete is its Edit menu's, F2 Windows' for a tree. */
 bool Ed_TrigShortcut(SDL_Event const *e) {
     SDL_Keycode const sym = e->key.keysym.sym;
+    /* Escape while a row is renamed drops the name; any other Escape is the window's (ed_script.c closes it) */
+    if (Ed_TrigShown() && ed.dialog == DLG_NONE && sym == SDLK_ESCAPE && tui.renaming) return tui.renaming = false, true;
     if (!Ed_TrigShown() || ed.dialog != DLG_NONE || Ed_TrigTyping() || e->key.keysym.mod & KMOD_CTRL) return false;
     if (sym == SDLK_DELETE) return Ed_TrigDelete(), true;
     if (sym == SDLK_F2) return Ed_TrigAskRename(), true;

@@ -35,6 +35,8 @@ bool Ed_ScriptShown(void);
 bool Ed_ScriptTyping(void);
 void Ed_CmdScripts(void);
 void Ed_CmdCloseModule(void);
+void Ed_CmdScriptsToggle(void);
+bool Ed_ScriptEscape(void);
 void Ed_CmdValidate(void);
 bool Ed_ScriptReady(bool test);
 void Ed_ScriptApply(edScriptCmd_t const *cmd, bool forward);

@@ -29,6 +29,7 @@ ButtonSize_Medium=28
 SelectedButtonOverlay=80,0,0,255
 MapSizeDlg_BorderOverlay=100,10,20,30
 MapSizeDlg_CameraBounds=255,200,0,10
+MapSizeDlg_NewTerrain=240,30,190,20
 
 // Lordaeron Summer first, then Northrend, and no Z.
 [TileSets]

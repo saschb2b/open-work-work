@@ -11,7 +11,7 @@ player's archives, so a German install shows a German editor; the shell is drawn
 
 | Code | What it holds |
 |---|---|
-| `client/editor.h` | The module interface, `EDITOR_API_VERSION` 3 (2: `refExport_t` gained `UpdateMapFile`, [M2](terrain.md); 3: the console's commands, [scripted control](scripted-control.md)): `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`, `AddCommand` to `InsertText`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
+| `client/editor.h` | The module interface, `EDITOR_API_VERSION` 4 (2: `refExport_t` gained `UpdateMapFile`, [M2](terrain.md); 3: the console's commands, [scripted control](scripted-control.md); 4: `refExport_t` gained `UpdateMapFilePart`, a brush stroke's rectangle, [M2](terrain.md#stroke-cost)): `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`, `AddCommand` to `InsertText`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
 | `client/cl_editor_lib.c` | Finds the module beside the program (`SDL_GetBasePath()`, then its `../lib/`): `CL_EditorPresent` for the launcher, `CL_Editor` for `-editor` and the button. Kept apart so the launcher's tests decide whether a module is there |
 | `client/cl_editor.c` | The host. `CL_EditorRun` fills the import, runs the `+` commands (`+screenshot`, `+com_frame_limit`) and the editor's frames at about 60 a second: window events, `com_cmdfile` or the command buffer once, the [scripted](scripted-control.md) events, `re.BeginFrame`, `Frame`, `re.EndFrame`. `StartGame` is `CreateProcessW` with `CL_EditorCommandLine`'s quoting on Windows and `posix_spawn` elsewhere; `CL_EditorArgs` reads `-editor [map]` |
 | `games/warcraft-3/editor/ed_main.c` | `GetEditorAPI`, SDL events into Nuklear input, the frame, the font (`fonts/NotoSans-Regular.ttf` with Latin, Greek and Cyrillic glyphs), the Windows colours, `Ed_Fail` |
@@ -72,14 +72,24 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **The status bar** shows on the left what went wrong last as World Editor's error and the path ("Datei kann nicht
   geöffnet werden. (Maps\X.w3x)"), with the detail in the log (`Ed_Fail`); an open or save that works clears it. On
   the right: the map's path, `*` when changed, its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`), and whether it is a
-  [melee map](melee.md) (`WESTRING_STAT_MELEE`).
+  [melee map](melee.md) (`WESTRING_STAT_MELEE`), that part as wide as its text. Left of the error, in a third of
+  the bar (`ED_STATUS_INFO`, a fixed share so the error does not move with the pointer's numbers), `ed_status.c`
+  says where the pointer is and what a click does: `WESTRING_POINT` with the ground point under the pointer in world
+  units and `WESTRING_CLIFFLEVEL` with the cliff layer of the vertex nearest it (the file's number: a new map's
+  ground is 2) while the pointer is over the map; `WESTRING_BRUSH` with the chosen brush, ground tile or the object
+  the Doodad or Unit palette places, by its button's text; `WESTRING_SELECTION` with the selected object's name as
+  its palette lists it (a region's or a camera's own). "Punkt: (300, -400)   Klippenstufe: 2   Pinsel: Flagge,
+  Menschen" on a German install. **TODO:** World Editor 1.29.2's status bar is its code's: that it shows the point, the cliff level, the
+  brush and the selection is from memory of it, and its order, form and words are not compared; the four strings
+  are in its data without saying where it uses them. `editor.status_bar_names_the_point_the_brush_and_the_selection`
+  (`test_editor_status.c`) covers each part in both editions.
 - **Edits and the history.** An edit is a command (`edCmd_t`): a move with its old and new position, or a delete that
   holds the record while it is out of the file. The history keeps `ED_MAX_HISTORY` (256) of them: undo and redo walk
   it, a new edit ends the redo branch, the oldest is forgotten when it is full. The document remembers where in the
   history it was saved, so undoing back there makes it unchanged again; once that point has left the history, the map
   stays changed. M1's edits: drag a doodad's or unit's marker, Delete the selected one.
 - **The viewport.** `tools/maptool.c`'s camera: 34 degrees down, 1650 units away, a 50 degree field of view. A drag on
-  the map pans, the wheel zooms from 400 to 4000 units. The renderer draws the map's ground as the game does
+  the map pans ([panning by dragging](viewport-pan.md)), the wheel zooms from 400 to 4000 units. The renderer draws the map's ground as the game does
   (`re.RegisterMap`, `re.RenderFrame`): terrain, cliffs, water. The view sets `RDF_NOFOG`: the renderer's fog of war
   is filled by the game's server, which the editor never runs, and the map draws black without it. The overlays are
   Nuklear shapes on a background canvas drawn after it, from the document: doodads (green) and units (orange) as
@@ -95,7 +105,8 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **Test-play** (File > Test Map, Ctrl+F9) writes the document as it is to `Maps\Test\<name>` in the user's folder and
   starts `openwarcraft3 -data <data> -tft|-roc +map Maps\Test\<name>` as a process of its own: a `.w3x` always with
   `-tft`, a `.w3m` in the edition the editor runs. The document keeps its path and its unsaved state.
-- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
+- **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; the arrows pan
+  ([arrow keys](viewport-keys.md)); Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
   Editor's accelerator table is in its code, not its data; Ctrl+N is not compared.
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
   with desktop GL calls GLES lacks. A development build has the module, so its launcher shows Editor; releases leave it
