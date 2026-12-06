@@ -8,6 +8,7 @@
 #include "games/warcraft-3/common/w3_scenario.h"
 #include "games/warcraft-3/common/w3_props.h"
 #include "games/warcraft-3/common/w3_models.h"
+#include <math.h>
 #include <stdlib.h>
 
 #define W3_NAME 64 // bytes; a new player's or force's name: a word of WorldEditStrings.txt and a number
@@ -36,6 +37,48 @@ void W3_SetForce(w3iFile_t *w3i, uint32_t number, uint32_t index) {
         w3i->forces[i].players = i == index ? w3i->forces[i].players | 1u << number : w3i->forces[i].players & ~(1u << number);
 }
 
+/* Whether another player starts, or has a start location, less than a start location's side from the spot. */
+static bool W3_StartTaken(w3iFile_t const *w3i, unitsFile_t const *units, uint32_t number, float const at[2], float side) {
+    FOR_EACH_ARRAY(w3iPlayer_t, q, w3i->playerList)
+        if (q->number != number && fabsf(q->start[0] - at[0]) < side && fabsf(q->start[1] - at[1]) < side) return true;
+    FOR_EACH_ARRAY(dooUnit_t, u, units->units)
+        if (u->id == (uint32_t)W3_START_LOCATION && u->player != number && fabsf(u->pos[0] - at[0]) < side && fabsf(u->pos[1] - at[1]) < side) return true;
+    return false;
+}
+
+/* The spots a start location's side apart are tried in squares around the camera bounds' centre, the centre first,
+ * so the first player's stands in the middle and the next ones around it, none on another: a start location on
+ * another starts two town halls in one place. Once every spot inside the bounds is taken, the centre it is (logged). */
+bool W3_PlaceStart(w3iFile_t *w3i, unitsFile_t *units, uint32_t number, w3UnitSite_t const *start) {
+    float const *c = w3i->camera, centre[2] = { (c[0] + c[2]) / 2, (c[1] + c[3]) / 2 };
+    float const side = (start->foot ? (float)start->foot->width : 1) * W3_PATH_CELL;
+    int32_t const rings = (int32_t)(MAX(c[2] - c[0], c[3] - c[1]) / 2 / side);
+    float at[2] = { centre[0], centre[1] };
+    w3iPlayer_t *pl = NULL;
+    uint32_t seed = 1;
+    bool found = false;
+    w3UnitSite_t site = *start;
+    FOR_EACH_ARRAY(w3iPlayer_t, q, w3i->playerList) if (q->number == number) pl = q;
+    if (!pl) return fprintf(stderr, "w3_scenario: player %u is not the map's; no start location for it\n", number), false;
+    for (int32_t r = 0; r <= rings && !found; r++) for (int32_t y = -r; y <= r && !found; y++) for (int32_t x = -r; x <= r && !found; x++) {
+        if (MAX(abs(x), abs(y)) != r) continue; /* the square's edge: its inside was tried */
+        at[0] = centre[0] + (float)x * side, at[1] = centre[1] + (float)y * side;
+        found = at[0] >= c[0] && at[0] <= c[2] && at[1] >= c[1] && at[1] <= c[3] && !W3_StartTaken(w3i, units, number, at, side);
+    }
+    if (!found) {
+        fprintf(stderr, "w3_scenario: no free spot for player %u's start location; it stands at the centre\n", number);
+        at[0] = centre[0], at[1] = centre[1];
+    }
+    site.player = number;
+    dooUnit_t u = W3_NewUnit(&site, at, &seed);
+    FOR_EACH_ARRAY(dooUnit_t, o, units->units) u.editorId = MAX(u.editorId, o->editorId + 1);
+    dooUnit_t *more = realloc(units->units, (ARRAY_COUNT(units->units) + 1) * sizeof(*more));
+    if (!more) return fprintf(stderr, "w3_scenario: out of memory for player %u's start location\n", number), false;
+    units->units = more, more[ARRAY_COUNT(units->units)++] = u;
+    memcpy(pl->start, u.pos, sizeof(pl->start)); /* the grid's spot, where the game starts the player */
+    return true;
+}
+
 bool W3_AddPlayer(w3iFile_t *w3i, wtsFile_t *wts, unitsFile_t *units, w3NewPlayer_t const *p) {
     char name[W3_NAME];
     uint32_t at = 0;
@@ -55,16 +98,7 @@ bool W3_AddPlayer(w3iFile_t *w3i, wtsFile_t *wts, unitsFile_t *units, w3NewPlaye
     bool ok = true;
     list[at] = (w3iPlayer_t){ .number = p->number, .type = p->type, .race = p->race };
     memcpy(list[at].start, start ? start->pos : centre, sizeof(list[at].start));
-    if (!start && p->start && units) {
-        uint32_t seed = 1;
-        w3UnitSite_t site = *p->start;
-        site.player = p->number;
-        dooUnit_t u = W3_NewUnit(&site, centre, &seed);
-        FOR_EACH_ARRAY(dooUnit_t, o, units->units) u.editorId = MAX(u.editorId, o->editorId + 1);
-        dooUnit_t *more = realloc(units->units, (ARRAY_COUNT(units->units) + 1) * sizeof(*more));
-        if ((ok = more != NULL)) units->units = more, more[ARRAY_COUNT(units->units)++] = u;
-        memcpy(list[at].start, u.pos, sizeof(list[at].start)); /* the grid's spot, where the game starts the player */
-    }
+    if (!start && p->start && units) ok = W3_PlaceStart(w3i, units, p->number, p->start);
     snprintf(name, sizeof(name), "%s %u", p->word ? p->word : "", p->number + 1);
     ok &= W3_SetText(&list[at].name, wts, name);
     bool held = false;
