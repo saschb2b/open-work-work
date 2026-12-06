@@ -29,11 +29,14 @@ void Ed_LoadVariation(stbIniCache_t const *ini) {
     edv = (edVariation_t){ .random_var = nk_true, .random_scl = nk_true };
 }
 
-/* A variation's name: WESTRING_DEVAL_VAR with its %d the variation's number; without a %d the number follows. */
+/* A variation's name: WESTRING_DEVAL_VAR with its %d the variation's number; without a %d the number follows. A
+ * name longer than out is cut, and logged. */
 static void Ed_VariationName(uint32_t var, char *out, size_t size) {
     cstring_t const text = ed_var_text[V_NAME], at = strstr(text, "%d");
-    if (at) snprintf(out, size, "%.*s%u%s", (int)(at - text), text, var, at + 2);
-    else snprintf(out, size, "%s %u", text, var);
+    int const n = at ? snprintf(out, size, "%.*s%u%s", (int)(at - text), text, var, at + 2) : snprintf(out, size, "%s %u", text, var);
+    static bool said; /* the palette names them every frame: said once */
+    if ((n < 0 || (size_t)n >= size) && !said) fprintf(stderr, "editor: %s is too long for a variation's name; cut\n", ed_var_keys[V_NAME]);
+    said |= n < 0 || (size_t)n >= size;
 }
 
 float Ed_VariationHeight(void) {
