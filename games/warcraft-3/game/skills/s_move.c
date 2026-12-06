@@ -1814,8 +1814,18 @@ static bool move_fallback_steer(edict_t *self, moveAvoidPolicy_t policy) {
         self->movement->nav_state = MOVE_NAV_MOVING;
     } else if (!unit_accel_direction_to_point(self, &self->movement->flow_fallback_approach,
                                                self->collision, &dir)) {
-        self->movement->nav_state = MOVE_NAV_WAITING;
-        return true;
+        /* The accelerator only sees 48 cells; beyond that the approach needs a field of its own. Waiting here used
+         * to be for good: a Peasant clicked onto an enclosed Tranquil Paths ramp never left its base. */
+        uint32_t const field = CM_RequestHeatmapForPointFlags(self, &self->movement->flow_fallback_approach,
+                                                              self->collision, M_UnitStaticPathingFlags(self));
+        if (field)
+            dir = get_flow_direction(field, self->s.origin.x, self->s.origin.y);
+        if (!field || Vector2_len(&dir) <= 0.001f) {
+            self->movement->nav_state = MOVE_NAV_WAITING;
+            return true;
+        }
+        self->movement->flow_generation = field; /* the walk's route gate holds a unit that has no route */
+        self->movement->nav_state = MOVE_NAV_MOVING;
     }
     unit_apply_heading(self, &dir, policy);
     return true;
