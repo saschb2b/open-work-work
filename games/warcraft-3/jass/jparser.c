@@ -33,6 +33,16 @@ typedef struct {
 
 extern parseClass_t function_keywords[];
 
+/* The words of JASS's grammar, the base types among them. A base type still names a type, but none of these may be
+ * the name a parameter, local, global or function declares: Warcraft III 1.29.2 does not compile such a script (pjass
+ * agrees), and a map whose script does not compile has no player slots in the lobby. */
+static cstring_t const jass_reserved[] = {
+    "and", "array", "boolean", "call", "code", "constant", "debug", "else", "elseif", "endfunction", "endglobals",
+    "endif", "endloop", "exitwhen", "extends", "false", "function", "globals", "handle", "if", "integer", "local",
+    "loop", "native", "not", "nothing", "null", "or", "real", "return", "returns", "set", "string", "takes", "then",
+    "true", "type",
+};
+
 bool is_integer(cstring_t tok);
 bool is_float(cstring_t tok);
 bool is_identifier(cstring_t str);
@@ -112,6 +122,16 @@ string_t read_identifier(wordExtractor_t *p) {
     }
 }
 
+/* The name a declaration takes, or World Editor's error code (Expected a variable or function name) at its line when
+ * it is a reserved word. This parse used to accept `string code`, so KGS TD saved and played here and not in retail. */
+static string_t read_name(wordExtractor_t *p, uint32_t code) {
+    cstring_t const tok = peek_token(p);
+    uint32_t const line = parser_next_line(p);
+    if (token_in(tok, jass_reserved, sizeof(jass_reserved) / sizeof(*jass_reserved)))
+        PARSER_THROW(code, line, "'%s' is a keyword, not a name, at line %u", tok, line);
+    return read_identifier(p);
+}
+
 static grammarFunc_t eat_keyword(wordExtractor_t *p, parseClass_t *keywords) {
     for (parseClass_t *cl = keywords; cl->name; cl++) {
         if (eat_token(p, cl->name)) {
@@ -183,7 +203,7 @@ wordExtractor_t(parse_args) {
     while (!args || eat_token(p, ",")) {
         token_t *arg = alloc_token(TT_VARDECL);
         arg->primary = read_identifier(p);
-        arg->secondary = read_identifier(p);
+        arg->secondary = read_name(p, JASS_ERR_EXP_VAR_NAME);
         PUSH_BACK(token_t, arg, args);
     }
     return args;
@@ -191,7 +211,7 @@ wordExtractor_t(parse_args) {
 
 wordExtractor_t(parse_function_decl) {
     token_t *token = alloc_token(TT_FUNCTION);
-    token->primary = read_identifier(p);
+    token->primary = read_name(p, JASS_ERR_EXP_FUNC_NAME);
     if (eat_token(p, "takes")) {
         token->args = parse_args(p);
     }
@@ -375,7 +395,7 @@ wordExtractor_t(keyword_globals) {
         if (eat_token(p, "array")) {
             token->flags |= TF_ARRAY;
         }
-        token->secondary = read_identifier(p);
+        token->secondary = read_name(p, JASS_ERR_EXP_VAR_NAME);
         /* A line that is no declaration, or the script's end before endglobals, which this loop never left. */
         if (!token->primary || !token->secondary)
             PARSER_THROW(JASS_ERR_EXP_VAR_NAME, token->line, "variable expected at line %u", token->line);
@@ -409,7 +429,7 @@ wordExtractor_t(statement_local) {
     if (eat_token(p, "array")) {
         token->flags |= TF_ARRAY;
     }
-    token->secondary = read_identifier(p);
+    token->secondary = read_name(p, JASS_ERR_EXP_VAR_NAME);
     if (eat_token(p, "=")) {
         token->init = parse_logical_expression(p);
     }

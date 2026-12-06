@@ -224,6 +224,7 @@ All cvars registered in `Cvar_Init()`:
 | `sv_hostname` | `"OpenWarcraft3"` | CVAR_ARCHIVE | Server hostname |
 | `com_frame_limit` | `"0"` | 0 | Exit after N frames; `0` means run forever |
 | `com_cmdfile` | `""` | 0 | Run this file's lines as console commands once, then delete it. Write a temporary file and rename it into place. This is how `tools/lan_pair.py` and agents drive a running game, native or under Wine, and the editor ([scripted control](../editor/scripted-control.md)). The whole file joins the command buffer (128 KB; a larger file is refused, logged, and deleted); `wait N` holds the rest N frames; a line past 1024 bytes is refused, logged |
+| `ed_backup` | `"1"` | 0 | The map editor keeps the file a save replaces as `<name>.bak` ([a backup on every save](../editor/backup.md)); `0` saves without one |
 | `sv_lobby_waiting` | `"0"` | 0 | Set by the server: LAN lobby players still without the map; the host's Start stays disabled while it is above zero |
 | `sv_rejoin_minutes` | `"10"` | CVAR_ARCHIVE | Minutes a LAN game holds a lost player's slot for a rejoin before the map's leave rules apply; `0` gives the slot up at once ([LAN rejoin](network.md#lan-rejoin-protocol-29)) |
 | `ed_open_folder`, `ed_save_folder` | `""` | CVAR_ARCHIVE | The map editor's last folders, as game paths (`Maps\Mine`): where Open's field starts and where Save As suggests a new map ([last folder](../editor/last-folder.md)) |

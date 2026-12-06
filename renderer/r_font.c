@@ -334,7 +334,8 @@ static void add_text_glyph(textBatch_t *batch,
     batch->count += 6;
 }
 
-static vec2_t process_text(drawText_t const *arg, bool draw) {
+/* Lay out (and with draw, paint) arg's text; shadow paints its shadow copy instead, as a pass under the text. */
+static vec2_t process_text(drawText_t const *arg, bool draw, bool shadow) {
     if (!arg->font) {
         return MAKE(vec2_t, 0, 0);
     }
@@ -346,7 +347,9 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
     vec2_t cursor = pos;
     vec2_t linesize = MAKE(vec2_t, 0.5f * arg->font->size / UI_FONT_COORD_SCALE, 0.5f * arg->font->size / UI_FONT_COORD_SCALE * UI_PIXEL_ASPECT);
     float line_height = R_GetFontHeight((font_t *)arg->font);
-    float line_advance = line_height * (arg->lineHeight > 0 ? arg->lineHeight : 1.0f);
+    /* An authored advance (retail's message frames step one font height per line) replaces the font's own. */
+    float line_advance = arg->lineAdvance > 0 ? arg->lineAdvance
+                                              : line_height * (arg->lineHeight > 0 ? arg->lineHeight : 1.0f);
     float max_cursor_x = pos.x;
     float min_cursor_y = pos.y;
     float max_cursor_y = pos.y;
@@ -385,7 +388,7 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
             }
             switch (*(uint32_t*)(p+1)) {
                 case MAKEFOURCC('I', 'c', 'o', 'n'):
-                    if (draw && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
+                    if (draw && !shadow && arg->icons && icon < MAX_IMAGES && arg->icons[icon]) {
                         flush_text_batch(batch, arg);
                         R_DrawImageEx(&MAKE(drawImage_t,
                                             .texture = arg->icons[icon],
@@ -411,8 +414,10 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
         if (!strncmp(p, "|c", 2) || !strncmp(p, "|C", 2)) {
             color32_t c;
             sscanf(p+2, "%08x", (uint32_t *)&c);
-            /* Maps write |c00rrggbb everywhere; the game ignores this alpha, so it must not hide the text. */
-            color.a = c.a ? c.a : color.a;
+            /* Maps write |c00rrggbb everywhere; the game ignores this alpha, so it must not hide the text. The
+             * text's own alpha scales a code's alpha: a fading game message fades its coloured words too (a
+             * |cffrrggbb word used to stay opaque while the rest of the line faded). */
+            color.a = (uint8_t)((c.a ? c.a : 255) * arg->color.a / 255);
             color.b = c.r;
             color.g = c.g;
             color.r = c.b;
@@ -429,11 +434,13 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
         glyphSet_t *set = R_GetGlyphSet((font_t *)arg->font, codepoint);
         stbtt_bakedchar *g = &set->glyphs[codepoint & 0xff];
         if (draw) {
-            float const w = set->image->width;
-            float const h = set->image->height;
-            rect_t const uv_rect = get_uvrect(g, h, w);
+            rect_t const uv_rect = get_uvrect(g, set->image->height, set->image->width);
             rect_t const screen = get_screenrect(&cursor, g);
-            add_text_glyph(batch, arg, set->image, &screen, &uv_rect, color);
+            /* The shadow pass paints every glyph in the shadow colour, as faded as the glyph it lies under. */
+            color32_t const shade = { .r = arg->shadowColor.r, .g = arg->shadowColor.g, .b = arg->shadowColor.b,
+                                      .a = (uint8_t)(arg->shadowColor.a * color.a / 255) };
+            rect_t const under = Rect_offset(&screen, &arg->shadowOffset);
+            add_text_glyph(batch, arg, set->image, shadow ? &under : &screen, &uv_rect, shadow ? shade : color);
         }
         cursor.x += INV_SCALE_X(g->xadvance);
         max_cursor_x = MAX(max_cursor_x, cursor.x);
@@ -443,18 +450,20 @@ static vec2_t process_text(drawText_t const *arg, bool draw) {
         flush_text_batch(batch, arg);
         ri.MemFree(batch);
     }
+    /* With an authored advance every line, the last one too, is one advance high: n lines measure n advances. */
     return MAKE(vec2_t,
                 max_cursor_x - pos.x,
-                (max_cursor_y - min_cursor_y) + R_GetFontHeight((font_t *)arg->font));
+                (max_cursor_y - min_cursor_y) + (arg->lineAdvance > 0 ? arg->lineAdvance : line_height));
 }
 
 
 void R_DrawText(drawText_t const *arg) {
-    process_text(arg, true);
+    if (arg->shadowColor.a) process_text(arg, true, true);
+    process_text(arg, true, false);
     
 //    R_DrawWireRect(&arg->rect, MAKE(COLOR32, 255, 0, 255, 255));
 }
 
 vec2_t R_GetTextSize(drawText_t const *arg) {
-    return process_text(arg, false);
+    return process_text(arg, false, false);
 }

@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -206,7 +207,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 34: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 174). */
 /* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
 /* Browser version 36: playerState_t.stats is 32-bit, gold and lumber up to 9999999 (native 176). */
-static uint32_t const save_version = 36;
+/* Browser version 37: gameClient_t.message is a stack of game messages (native 177). */
+static uint32_t const save_version = 37;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -256,7 +258,8 @@ static uint32_t const save_version = 36;
 /* Version 175 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
 /* Version 176 widens playerState_t.stats to 32 bits, so the game client's raw record grows: gold and lumber reach the
  * retail cap of 9999999 (RESOURCE_MAX). */
-static uint32_t const save_version = 176;
+/* Version 177 turns gameClient_t.message into a stack of WC3_MESSAGE_LINES game messages, each with its own end. */
+static uint32_t const save_version = 177;
 
 #endif
 
@@ -2856,7 +2859,9 @@ bool WriteGame(cstring_t filename) {
         if (!WriteClient(f, game.clients + i)) { fprintf(stderr, "WC3 SaveGame: failed at client %d\n", i); goto done; }
     }
     FOR_LOOP(i, globals.num_edicts) {
-        bool used = g_edicts[i].inuse;
+        /* Minimap markers are derived from the units each frame: the save stores the slot as free and the first
+         * frame after the load builds them again. */
+        bool used = g_edicts[i].inuse && G_MinimapMarkerContact(g_edicts + i) == WC3_MINIMAP_CONTACT_NONE;
         if (!SaveBytes(f, &used, sizeof(used))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d inuse\n", i); goto done; }
         if (used && !SaveBytes(f, &i, sizeof(i))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d index\n", i); goto done; }
         if (used && !WriteEdict(f, g_edicts + i)) {
@@ -3075,6 +3080,8 @@ bool ReadGame(cstring_t filename) {
      * a gate opened before saving). Rebuild once after every saved entity has
      * been rebound, rather than retaining the pre-load blocking cells. */
     CM_BakeStaticObstacles();
+    /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew. */
+    G_MinimapMarkersReset();
     fclose(f);
     /* Cinefilters are transient client presentation, not part of the save
      * contract. Map reload can leave its baseline black filter displayed;

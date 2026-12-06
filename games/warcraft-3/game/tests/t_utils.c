@@ -8,6 +8,7 @@
 #ifdef BZ_TESTS
 
 #include "../g_local.h"
+#include "../g_minimap_markers.h"
 #include "jass/jass.h"
 
 extern jassModule_t jass_funcs[];
@@ -74,6 +75,7 @@ void reset_entities(void) {
     G_ResetSoundPresentationState();
     G_CommandErrorReset();
     G_ResetAttackAlerts();
+    G_MinimapMarkersReset();
     /* Wipe only the live cap, then restore MAX_ENTITIES. Pocket Factory's alloc-failure
      * test shrinks max_edicts to num_edicts+1 (26 in the full suite); walking 16000
      * edicts first would G_FreeActorSkills stale high slots. */

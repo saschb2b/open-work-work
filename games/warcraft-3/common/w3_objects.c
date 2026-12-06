@@ -12,6 +12,7 @@
 #define W3O_PROFILE "Profile" /* the metadata's slk value for the profile files, not an SLK */
 #define W3O_EFFECT_ID "EffectID" /* the effectType of the field that names an effect; its values are Base, Mod, Code */
 #define W3O_VERSION "version" /* the column of a list table that marks The Frozen Throne's objects with 1 */
+#define W3O_LIST_CELLS 4 // cells a list table has beside its fields': its version, code, shown and sort columns
 #define W3O_REAL_DIGITS 100.0f // a real shows two decimals when it has no more, as World Editor's 1.00
 #define W3O_REAL_SLOP 1e-4f    // how far a real's hundredths may be from whole and still show two decimals
 
@@ -30,7 +31,31 @@ static w3ObjSource_t const w3_obj_sources[] = {
     { "DestructableData", "Units\\DestructableData.slk" },
     { "DoodadData", "Doodads\\Doodads.slk" },
     { "UpgradeData", "Units\\UpgradeData.slk" },
+    { "AbilityData", "Units\\AbilityData.slk" },
+    { "AbilityBuffData", "Units\\AbilityBuffData.slk" },
     { W3O_PROFILE, NULL },
+};
+
+/* The profile files of abilities and of buffs and effects, which share them: Func and Strings, every race's, the
+ * campaign's, the items' and the common ones. */
+static cstring_t const w3_ability_profiles[] = {
+    "Units\\HumanAbilityFunc.txt",
+    "Units\\HumanAbilityStrings.txt",
+    "Units\\OrcAbilityFunc.txt",
+    "Units\\OrcAbilityStrings.txt",
+    "Units\\UndeadAbilityFunc.txt",
+    "Units\\UndeadAbilityStrings.txt",
+    "Units\\NightElfAbilityFunc.txt",
+    "Units\\NightElfAbilityStrings.txt",
+    "Units\\NeutralAbilityFunc.txt",
+    "Units\\NeutralAbilityStrings.txt",
+    "Units\\CampaignAbilityFunc.txt",
+    "Units\\CampaignAbilityStrings.txt",
+    "Units\\CommonAbilityFunc.txt",
+    "Units\\CommonAbilityStrings.txt",
+    "Units\\ItemAbilityFunc.txt",
+    "Units\\ItemAbilityStrings.txt",
+    NULL,
 };
 
 /* The profile files of upgrades, Func and Strings, every race's and the campaign's. */
@@ -56,6 +81,12 @@ w3ObjKindInfo_t const w3_obj_kinds[W3O_KINDS] = {
     [W3O_ITEMS] = { "war3map.w3t", W3F_W3T, "Units\\UnitMetaData.slk", 'I', W3O_USE_ITEM, w3_profile_files },
     [W3O_DESTS] = { "war3map.w3b", W3F_W3B, "Units\\DestructableMetaData.slk", 'B', 0, w3_profile_files },
     [W3O_DOODADS] = { "war3map.w3d", W3F_W3D, "Doodads\\DoodadMetaData.slk", 'D', 0, w3_profile_files, .ext = true },
+    [W3O_ABILITIES] = { "war3map.w3a", W3F_W3A, "Units\\AbilityMetaData.slk", 'A',
+                        W3O_USE_UNIT | W3O_USE_HERO | W3O_USE_ITEM, w3_ability_profiles, .ext = true,
+                        .levels = MAKEFOURCC('a', 'l', 'e', 'v'), .list = "AbilityData", .code = "code",
+                        .shown = "useInEditor", .sort = "sort" },
+    [W3O_BUFFS] = { "war3map.w3h", W3F_W3H, "Units\\AbilityBuffMetaData.slk", 'B', 0, w3_ability_profiles,
+                    .list = "AbilityBuffData", .code = "code", .shown = "useInEditor", .sort = "sort" },
     [W3O_UPGRADES] = { "war3map.w3q", W3F_W3Q, "Units\\UpgradeMetaData.slk", 'R', 0, w3_upgrade_profiles, .ext = true,
                        .levels = MAKEFOURCC('g', 'l', 'v', 'l'), .list = "UpgradeData",
                        .effects = "Units\\UpgradeEffectMetaData.slk" },
@@ -79,8 +110,9 @@ cstring_t const w3_profile_files[] = {
     NULL,
 };
 
-/* A *MetaData.slk row. The four use* columns are only UnitMetaData's; DoodadMetaData and UpgradeMetaData have repeat,
- * UpgradeMetaData alone appendIndex, effectType and effectIndex. */
+/* A *MetaData.slk row. The use* columns are UnitMetaData's and AbilityMetaData's (which has no useBuilding);
+ * DoodadMetaData, UpgradeMetaData and AbilityMetaData have repeat, UpgradeMetaData alone appendIndex, effectType and
+ * effectIndex, AbilityMetaData alone data, useSpecific and notSpecific. */
 static slkField_t const w3_meta_schema[] = {
     { "", offsetof(w3ObjField_t, id), STB_SLK_FOURCC },
     { "field", offsetof(w3ObjField_t, field), STB_SLK_STR },
@@ -93,6 +125,9 @@ static slkField_t const w3_meta_schema[] = {
     { "maxVal", offsetof(w3ObjField_t, maxv), STB_SLK_STR },
     { "index", offsetof(w3ObjField_t, index), STB_SLK_INT, .default_value = "-1" },
     { "repeat", offsetof(w3ObjField_t, repeat), STB_SLK_INT },
+    { "data", offsetof(w3ObjField_t, data), STB_SLK_INT },
+    { "useSpecific", offsetof(w3ObjField_t, specific), STB_SLK_STR },
+    { "notSpecific", offsetof(w3ObjField_t, exclude), STB_SLK_STR },
     { "appendIndex", offsetof(w3ObjField_t, append), STB_SLK_INT },
     { "effectType", offsetof(w3ObjField_t, effect), STB_SLK_STR },
     { "effectIndex", offsetof(w3ObjField_t, slot), STB_SLK_INT },
@@ -217,7 +252,7 @@ static uint32_t W3O_Table(w3ObjData_t *d, cstring_t slk) {
     if (s == sizeof(w3_obj_sources) / sizeof(*w3_obj_sources)) return W3O_MAX_TABLES;
     FOR_LOOP(t, d->num_tables) if (d->tables[t].source == s) return t;
     if (d->num_tables == W3O_MAX_TABLES) return W3O_MAX_TABLES;
-    d->tables[d->num_tables] = (w3ObjTable_t){ .source = s, .version = -1 };
+    d->tables[d->num_tables] = (w3ObjTable_t){ .source = s, .version = -1, .code = -1, .shown = -1, .sort = -1 };
     return d->num_tables++;
 }
 
@@ -230,41 +265,73 @@ static uint8_t W3O_List(w3ObjData_t const *d, w3ObjField_t const *f) {
     return 0;
 }
 
+/* A doodad's repeat is its numbered columns; in a kind with levels a table's field has them (an ability's Cast1 to
+ * Cast4), a profile field one key for every level. */
 uint32_t W3_ObjColumns(w3ObjData_t const *d, w3ObjField_t const *f) {
-    return f->repeat && !w3_obj_kinds[d->kind].levels ? f->repeat : 1;
+    bool const slk = f->table < d->num_tables && w3_obj_sources[d->tables[f->table].source].path;
+    return f->repeat && (slk || !w3_obj_kinds[d->kind].levels) ? f->repeat : 1;
 }
 
 bool W3_ObjLeveled(w3ObjData_t const *d, w3ObjField_t const *f) { return f->repeat && w3_obj_kinds[d->kind].levels; }
 
+/* The name of a field's rth column of columns: the field's own, with the letter of its Data cell after it (data 1 to
+ * 9 are DataA to DataI) and, when it has several, the column's number: a doodad's vertR01 with two digits, a leveled
+ * field's Cast1 and DataA1 with the level. */
+static void W3O_Column(w3ObjData_t const *d, w3ObjField_t const *f, uint32_t r, uint32_t columns, char *out) {
+    char const letter[2] = { f->data ? (char)('A' + f->data - 1) : '\0' };
+    if (columns == 1) snprintf(out, MAX_PATHLEN, "%s%s", f->field, letter);
+    else snprintf(out, MAX_PATHLEN, w3_obj_kinds[d->kind].levels ? "%s%s%u" : "%s%s%02u", f->field, letter, r + 1);
+}
+
+/* The field before f that reads the same cells of the same table: every ability's own name for Data A reads DataA1
+ * to DataA4, so the 650 specific fields of 1.29.2's AbilityMetaData.slk share 36 cells and a few UnitID ones. */
+static w3ObjField_t const *W3O_Shared(w3ObjData_t const *d, w3ObjField_t const *f) {
+    for (w3ObjField_t const *o = d->fields; o < f; o++)
+        if (o->table == f->table && o->data == f->data && o->repeat == f->repeat && o->list == f->list &&
+            !strcasecmp(o->field, f->field))
+            return o;
+    return NULL;
+}
+
+/* One of the list table's own columns as a cell of the rows; its index. */
+static int32_t W3O_Extra(w3ObjTable_t *t, cstring_t column, uint32_t *cells) {
+    snprintf(t->names + (size_t)*cells * MAX_PATHLEN, MAX_PATHLEN, "%s", column);
+    return (int32_t)(*cells)++;
+}
+
 /* One SLK table's rows with the cells its fields name: a schema of the id and one CSTR per cell (a repeated field's
- * numbered columns vertR01 ... each), and for the kind's list table its version column, read with Stb_SlkLoadBuffer
- * and indexed by id. A column no row has is logged. */
+ * numbered columns each, fields of the same columns sharing them), and for the kind's list table its version, code,
+ * shown and sort columns, read with Stb_SlkLoadBuffer and indexed by id. A column no row has is logged. */
 static void W3O_LoadSlk(w3ObjData_t *d, uint32_t ti) {
     w3ObjTable_t *t = &d->tables[ti];
-    cstring_t const list = w3_obj_kinds[d->kind].list;
-    uint32_t cells = 0, names = 0;
-    FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) {
-        uint32_t const columns = f->table == ti ? W3_ObjColumns(d, f) : 0;
-        if (columns) f->cell = cells, cells += columns, names += columns > 1 ? columns : 0;
-    }
-    if (list && !strcasecmp(list, w3_obj_sources[t->source].slk)) t->version = (int32_t)cells++;
-    t->cells = cells, t->stride = sizeof(w3ObjRow_t) + cells * sizeof(char *);
-    t->schema = calloc(cells + 2, sizeof(*t->schema)), t->names = calloc(names + 1, MAX_PATHLEN);
-    char *text = W3O_Text(d->read, d->release, w3_obj_sources[t->source].path), *name = t->names;
+    w3ObjKindInfo_t const *k = &w3_obj_kinds[d->kind];
+    uint32_t cells = 0, most = W3O_LIST_CELLS;
+    FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) most += f->table == ti ? W3_ObjColumns(d, f) : 0;
+    t->schema = calloc(most + 2, sizeof(*t->schema)), t->names = calloc(most + 1, MAX_PATHLEN);
+    char *text = W3O_Text(d->read, d->release, w3_obj_sources[t->source].path);
     if (!t->schema || !t->names || !text) return free(text);
     t->schema[0] = (slkField_t){ "", offsetof(w3ObjRow_t, id), STB_SLK_FOURCC };
     FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) {
         uint32_t const columns = W3_ObjColumns(d, f);
-        FOR_LOOP(r, f->table == ti ? columns : 0) {
-            cstring_t column = f->field;
-            ptrdiff_t const at = (ptrdiff_t)(offsetof(w3ObjRow_t, cells) + (f->cell + r) * sizeof(char *));
-            if (columns > 1) snprintf(name, MAX_PATHLEN, "%s%02u", f->field, r + 1), column = name, name += MAX_PATHLEN;
-            t->schema[1 + f->cell + r] = (slkField_t){ column, at, STB_SLK_STR, .list = f->list };
-        }
+        w3ObjField_t const *same = f->table == ti ? W3O_Shared(d, f) : NULL;
+        if (f->table != ti) continue;
+        f->cell = same ? same->cell : cells;
+        FOR_LOOP(r, same ? 0 : columns) W3O_Column(d, f, r, columns, t->names + (size_t)cells++ * MAX_PATHLEN);
     }
-    if (t->version >= 0)
-        t->schema[1 + t->version] = (slkField_t){ W3O_VERSION, (ptrdiff_t)(offsetof(w3ObjRow_t, cells) +
-                                                  (size_t)t->version * sizeof(char *)), STB_SLK_STR };
+    if (k->list && !strcasecmp(k->list, w3_obj_sources[t->source].slk)) {
+        t->version = W3O_Extra(t, W3O_VERSION, &cells);
+        if (k->code) t->code = W3O_Extra(t, k->code, &cells);
+        if (k->shown) t->shown = W3O_Extra(t, k->shown, &cells);
+        if (k->sort) t->sort = W3O_Extra(t, k->sort, &cells);
+    }
+    FOR_EACH_ARRAY(w3ObjField_t, f, d->fields) {
+        FOR_LOOP(r, f->table == ti ? W3_ObjColumns(d, f) : 0) t->schema[1 + f->cell + r].list = f->list;
+    }
+    FOR_LOOP(c, cells) {
+        t->schema[1 + c].column = t->names + (size_t)c * MAX_PATHLEN, t->schema[1 + c].type = STB_SLK_STR;
+        t->schema[1 + c].offset = (ptrdiff_t)(offsetof(w3ObjRow_t, cells) + c * sizeof(char *));
+    }
+    t->cells = cells, t->stride = sizeof(w3ObjRow_t) + cells * sizeof(char *);
     t->count = Stb_SlkLoadBuffer(text, t->schema, &t->rows, (uint32_t)t->stride);
     free(text);
     if (!t->count) fprintf(stderr, "objects: %s has no rows\n", w3_obj_sources[t->source].path);
@@ -395,15 +462,50 @@ bool W3_ObjStandard(w3ObjData_t const *d, uint32_t id) {
     return false;
 }
 
-uint32_t W3_ObjListed(w3ObjData_t const *d, uint32_t i, bool *tft) {
+uint32_t W3_ObjListed(w3ObjData_t const *d, uint32_t i, bool *tft, bool *hidden) {
     FOR_LOOP(n, d->num_tables) {
         w3ObjTable_t const *t = &d->tables[n];
         if (t->version < 0 || i >= t->count) continue;
         w3ObjRow_t const *row = (w3ObjRow_t const *)((uint8_t const *)t->rows + i * t->stride);
         *tft = row->cells[t->version] && atoi(row->cells[t->version]) == 1;
+        *hidden = t->shown >= 0 && row->cells[t->shown] && !atoi(row->cells[t->shown]);
         return row->id;
     }
     return 0;
+}
+
+uint32_t W3_ObjCode(w3ObjData_t const *d, uint32_t id) {
+    FOR_LOOP(n, d->num_tables) {
+        w3ObjTable_t const *t = &d->tables[n];
+        w3ObjRow_t const *row = t->code >= 0 ? FS_SLKLookup(&t->index, id) : NULL;
+        if (row && row->cells[t->code]) return FS_SLKKey(row->cells[t->code]);
+    }
+    return 0;
+}
+
+cstring_t W3_ObjSort(w3ObjData_t const *d, uint32_t id) {
+    FOR_LOOP(n, d->num_tables) {
+        w3ObjTable_t const *t = &d->tables[n];
+        w3ObjRow_t const *row = t->sort >= 0 ? FS_SLKLookup(&t->index, id) : NULL;
+        if (row) return row->cells[t->sort];
+    }
+    return NULL;
+}
+
+/* Whether a comma list of ids names id. */
+static bool W3O_Names(cstring_t list, uint32_t id) {
+    for (cstring_t v = list; id && v && *v;) {
+        size_t const len = strcspn(v, ",");
+        if (len == sizeof(id) && !memcmp(v, &id, sizeof(id))) return true;
+        v += len + (v[len] == ',');
+    }
+    return false;
+}
+
+bool W3_ObjFieldOf(w3ObjData_t const *d, w3ObjField_t const *f, uint32_t base) {
+    uint32_t const code = W3_ObjCode(d, base);
+    if (f->specific && f->specific[0]) return W3O_Names(f->specific, base) || W3O_Names(f->specific, code);
+    return !W3O_Names(f->exclude, base) && !W3O_Names(f->exclude, code);
 }
 
 w3ObjField_t const *W3_ObjEffectField(w3ObjData_t const *d, w3ObjField_t const *f) {
@@ -484,7 +586,7 @@ bool W3_ObjSet(objFile_t *f, w3ObjData_t const *d, uint32_t id, w3ObjField_t con
         set->mods = grown, m = &grown[ARRAY_COUNT(set->mods)++];
         /* TODO: the end word of 1.29.2's maps is 0 in custom objects and 0 or the base id in standard ones; which
          * World Editor writes when is not settled, so a new modification ends with 0. */
-        *m = (objMod_t){ .id = field->id, .level = level };
+        *m = (objMod_t){ .id = field->id, .level = level, .pointer = field->data };
     } else if (m->type == OBJ_STRING) free(m->value.s);
     m->type = (uint32_t)v->type;
     if (s) m->value.s = s;

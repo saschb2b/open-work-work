@@ -293,6 +293,7 @@ static void Ed_LoadAbilities(stbIniCache_t const *strings) {
         a->race = Ed_ScenRace(rows[i].race), a->type = rows[i].item ? 2 : rows[i].hero ? 1 : 0;
         a->tft = rows[i].version >= 1, a->shown = rows[i].useInEditor;
     }
+    Ed_ProfileGaps("abilities");
     FS_SLKFreeRows(ed_ability_schema, rows, n, sizeof(*rows));
     Stb_IniCacheFree(&profile), free(text);
 }
@@ -318,6 +319,7 @@ static void Ed_LoadUpgrades(stbIniCache_t const *strings) {
         u->shown = true, u->names = strdup(names ? names : sec);
         if (!u->names) fprintf(stderr, "editor: out of memory for %s's names\n", sec), u->shown = false;
     }
+    Ed_ProfileGaps("upgrades");
     FS_SLKFreeRows(ed_upgrade_schema, rows, n, sizeof(*rows));
     Stb_IniCacheFree(&profile), free(text);
 }

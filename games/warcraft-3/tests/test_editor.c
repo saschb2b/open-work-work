@@ -90,7 +90,7 @@ static void TE_RenderFrame(viewDef_t const *view) {
     te.num_ents = MIN(view->num_entities, TE_MAX_ENTITIES);
     if (te.num_ents) memcpy(te.ents, view->entities, te.num_ents * sizeof(*te.ents));
 }
-static void TE_RegisterMap(cstring_t map) { snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
+static void TE_RegisterMap(cstring_t map) { TE_ForgetUpdate(), snprintf(te.map, sizeof(te.map), "%s", map ? map : ""); }
 static float TE_GetHeightAtPoint(float x, float y) { return (void)x, (void)y, 0.0f; }
 
 /* A map file the editor changed: counted, and the last one kept for the test to read; the shadows apart. */
@@ -428,10 +428,10 @@ void TE_Begin(teStep_t step) {
                         .GetTextureSize = TE_GetTextureSize, .LoadModel = TE_LoadModel,
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
-                        .UpdateMapFile = TE_UpdateMapFile };
+                        .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
-    te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
-    free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0';
+    te.frames = te.stage = te.renders = te.fogless = te.wait = te.starts = te.num_args = te.updates = te.parts = 0;
+    free(te.update), te.update = NULL, ARRAY_COUNT(te.update) = 0, te.update_name[0] = '\0', te.strays = 0;
     free(te.shade), te.shade = NULL, ARRAY_COUNT(te.shade) = 0, te.shades = te.num_models = te.num_ents = 0;
     memset(te.loads, 0, sizeof(te.loads)), memset(te.refs, 0, sizeof(te.refs));
     te.release = false, te.step = step, te.map[0] = '\0', te.mx = te.my = 0, te.button = SDL_BUTTON_LEFT, te.clicks = 1;
@@ -880,7 +880,7 @@ bool TE_RendererHasDoc(void) {
     uint32_t size;
     char err[160];
     if (!W3_EncodeFile(W3F_W3E, ed.doc.w3e, &out, &size, err, sizeof(err))) return false;
-    bool const same = !strcmp(te.update_name, "war3map.w3e") && size == ARRAY_COUNT(te.update) &&
+    bool const same = !strcmp(te.update_name, "war3map.w3e") && size == ARRAY_COUNT(te.update) && !te.strays &&
                       !memcmp(out, te.update, size);
     free(out);
     return same;

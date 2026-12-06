@@ -714,7 +714,7 @@ uint32_t DisplayTextToPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, -1.0f);
+    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, UI_MessageDuration(message));
     return 0;
 }
 uint32_t DisplayTimedTextToPlayer(jass_t *j) {
@@ -757,7 +757,7 @@ uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
      * GetPlayerName(toPlayer), uncoloured, for the first %s. A later %s or other formatter prints garbage on retail
      * and stays as written here. Showing it to toPlayer alone with %s left in was the old behaviour. */
     if (toPlayer) {
-        char text[sizeof(((playerMessage_t *)0)->text)];
+        char text[sizeof(((messageLine_t *)0)->text)];
         cstring_t const resolved = G_LevelString(message) ? G_LevelString(message) : "";
         cstring_t const mark = strstr(resolved, "%s");
         snprintf(text, sizeof(text), "%.*s%s%s", mark ? (int)(mark - resolved) : (int)strlen(resolved), resolved,

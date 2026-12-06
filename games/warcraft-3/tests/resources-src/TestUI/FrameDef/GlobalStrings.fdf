@@ -31,4 +31,6 @@ StringList {
     KEY_MAP_INFO "Fixture Map Info",
     NO_OBSERVERS "Fixture No Observers",
     DEFAULT "Fixture Default Visibility",
+    MINIMAPALLYCOLORTOOLTIP "Fixture Ally Color Mode",
+    MINIMAPALLYCOLORTOOLTIP_UBER "Fixture cycles three color modes.",
 }

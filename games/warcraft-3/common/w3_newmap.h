@@ -65,6 +65,8 @@ typedef struct {
 
 extern int32_t const w3_new_margins[4]; /* the camera margins New Map gives: left, right, bottom, top */
 
+/* A [TerrainCellRarity] cell id drawn by its W3_CELL_IDS weights, 0 without any: a new vertex's ground variation. */
+uint8_t W3_NewCell(uint32_t const *rarity, uint32_t *seed);
 /* The new map's raw water level for a choice over a cliff level. */
 uint16_t W3_NewWater(w3Water_t water, uint32_t layer);
 /* The new map as a document, every file encoded and decoded, behind its HM3W header; false, with the reason in err and
