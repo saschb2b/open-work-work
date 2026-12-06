@@ -700,6 +700,7 @@ static cstring_t const fixture_maps[] = {
     "Maps\\Launch-regions.w3m",
     "Maps\\Launch-placed.w3m",
     "Maps\\Launch-units.w3m",
+    "Maps\\Launch-resized.w3m",
     "Maps\\Launch-newmap.w3m",
     "Maps\\Launch-newmap.w3x",
     "Maps\\Launch-generated.w3m",

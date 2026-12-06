@@ -33,6 +33,7 @@ ButtonSize_Large=31
 SelectedButtonOverlay=112,200,40,10
 MapSizeDlg_BorderOverlay=100,10,20,40
 MapSizeDlg_CameraBounds=255,200,0,10
+MapSizeDlg_NewTerrain=250,20,180,30
 
 // The base tilesets in an order of their own, Northrend first; a //#LINENOBETA mark and a row commented out lie
 // between the rows, as in the retail file. No table has a tile of Z: Modify Tileset does not take it (logged).

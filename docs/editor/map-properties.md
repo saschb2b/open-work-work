@@ -35,7 +35,8 @@ The pages:
   camera bounds' outline, and two arrows a side (out, in) that move a margin by one tile while Modify Camera Bounds is
   checked and the camera bounds stay in order; the size name (the first `[MapSizes]` row whose area holds the playable
   area), the playable and full sizes. **TODO:** the minimap under the image, where World Editor puts the margin labels
-  (`BorderLabel_Size` only), how it counts the size name; Modify Map Bounds resizes the terrain and is greyed.
+  (`BorderLabel_Size` only), how it counts the size name. With Modify Map Bounds the arrows resize the map, which has
+  [its own page](map-size.md).
 - **Loading screen**: the default screen (`background` -1, no model), a campaign screen (`background` is the
   `[LoadingScreens]` row; the game reads it so in both formats, `hud_loading.c`) or, from format 25, an imported model
   (`war3map.imp`'s `.mdx` and `.mdl` files, under `war3mapImported\` for flags 5 and 8); then title, subtitle and text.
@@ -96,6 +97,6 @@ build/bin/maptool -props Launch-direct.w3m -set "name=Launch props" -margins 3,5
 - **The script follows.** OK also rewrites the parts of `war3map.j` World Editor writes from `war3map.w3i` (the
   name, description, camera bounds, fog, weather and environment lines), in the same edit ([the map
   script](map-script.md)).
-- **Not yet.** Resizing the map (Modify Map Bounds), the colour choosers, Reset, the Preferences page. The
+- **Not yet.** The colour choosers, Reset, the Preferences page. The
   Scenario menu's other items are the [Scenario dialog](scenario.md); the Object Editor has [its own
   page](object-editor.md).

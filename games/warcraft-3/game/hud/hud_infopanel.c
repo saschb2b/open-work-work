@@ -1998,10 +1998,10 @@ static void UI_SendInventoryLayer(edict_t *ent, edict_t * *selected, uint32_t co
         can_control = focused && G_UnitCanControl(ent->client, focused);
     }
     UI_WriteStart(LAYER_INVENTORY);
-    if (focused) {
-        if (can_control || shop_mode) WriteInventory(ent, focused, shop_mode);
-        else WriteInventoryCover(ent);
-    }
+    /* 1.29.2 covers the inventory, lion emblem and all, when nothing is selected too; an empty layer here left
+     * the console's bare item slots showing at the start of every game. */
+    if (focused && (can_control || shop_mode)) WriteInventory(ent, focused, shop_mode);
+    else WriteInventoryCover(ent);
     UI_WriteEnd(ent);
 }
 
@@ -2237,6 +2237,14 @@ void G_RefreshResourceBar(edict_t *ent) {
 /* Every player slot, not only connected clients: the compare pass is what
  * notices a computer ally's spending for Team Resources. */
 void G_UpdateClientResourceBars(void) {
-    FOR_LOOP(i, game.max_clients)
+    /* The Quests button greys with an empty quest log, which no resource value tracks: when the log gains its
+     * first quest or loses its last, force every console out again the way a load does (gold -1). Kept here, not
+     * in gameClient_t, so the save layout stays as it is; after a load the first pass simply re-authors. */
+    static bool quests_shown;
+    bool const quests = UI_QuestsAvailable();
+    FOR_LOOP(i, game.max_clients) {
+        if (quests != quests_shown) game.clients[i].resourcebar.gold = -1;
         G_RefreshResourceBar(G_GetPlayerEntityByNumber(game.clients[i].ps.number));
+    }
+    quests_shown = quests;
 }

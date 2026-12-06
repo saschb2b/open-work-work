@@ -29,6 +29,18 @@ rect_t Rect_inset(rect_t const *rect, float inset) {
     };
 }
 
+/* The smallest axis-aligned box holding every point; an empty list gives an empty box at the origin. */
+rect_t Rect_bounds(vec2_t const *points, int count) {
+    vec2_t lo, hi;
+    if (!points || count <= 0) return (rect_t){ 0 };
+    lo = hi = points[0];
+    for (int i = 1; i < count; i++) {
+        lo.x = fminf(lo.x, points[i].x); lo.y = fminf(lo.y, points[i].y);
+        hi.x = fmaxf(hi.x, points[i].x); hi.y = fmaxf(hi.y, points[i].y);
+    }
+    return (rect_t){ lo.x, lo.y, hi.x - lo.x, hi.y - lo.y };
+}
+
 vec2_t Rect_center(rect_t const *rect) {
     vec2_t const center = {
         rect->x + rect->w * 0.5f,

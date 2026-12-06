@@ -838,16 +838,35 @@ static bool R_W3SameIds(uint32_t const *a, uint32_t na, uint32_t const *b, uint3
     return na == nb && (!na || !memcmp(a, b, na * 4));
 }
 
-/* The map editor changed the tileset or its tile lists (Modify Tileset): the drawn map takes to's, and its terrain is
- * built again whole as at registration, with a new tileset's archive, Blight texture and water style. */
+/* The drawn map has another size or corner (the map editor resized it): everything that is as large as the terrain
+ * is made again for the vertices the map holds now. The baked shadows go until the editor hands the new cells, which
+ * it does next. TODO: the cutouts under special terrain doodads are read from the map's archive at registration and
+ * are gone until the map is registered again; their ground shows under them. */
+static void R_W3Resized(war3map_t *map) {
+    texture_t *shadow = tr.texture[TEX_TERRAIN_SHADOW];
+    tr.texture[TEX_TERRAIN_SHADOW] = NULL;
+    if (shadow) R_ReleaseTexture(shadow);
+    R_W3ClearSpecialCutouts();
+    R_ResetTerrainNormalCache();
+    R_ShutdownFogOfWar(), R_AllocateFogOfWar(map);
+    R_W3SetMapTerrainOffsets(map);
+}
+
+/* The map editor changed the tileset or its tile lists (Modify Tileset) or the terrain's size (Map Size and Camera
+ * Bounds): the drawn map takes to's, and its terrain is built again whole as at registration, with a new tileset's
+ * archive, Blight texture and water style. */
 static void R_W3Retile(war3map_t *map, war3map_t *to) {
     bool const tileset = to->tileset != map->tileset;
+    bool const sized = to->width != map->width || to->height != map->height || to->center.x != map->center.x ||
+        to->center.y != map->center.y;
     SAFE_DELETE(map->grounds, ri.MemFree);
     SAFE_DELETE(map->cliffs, ri.MemFree);
     SAFE_DELETE(map->vertices, ri.MemFree);
     map->tileset = to->tileset, map->custom = to->custom, map->vertices = to->vertices;
     map->grounds = to->grounds, map->num_grounds = to->num_grounds, map->cliffs = to->cliffs;
     map->num_cliffs = to->num_cliffs;
+    map->width = to->width, map->height = to->height, map->center = to->center;
+    if (sized) R_W3Resized(map);
     if (tileset) R_W3OpenTilesetArchive(map->tileset), R_ResetBlightCache();
     if (tileset) R_LoadBlightTexture(map->tileset), R_LoadWaterStyle(map->tileset);
     R_ResetCliffSplatIndex(), R_FreeMapSegments(), R_FreeMapLayers(&g_groundLayers);
@@ -855,13 +874,15 @@ static void R_W3Retile(war3map_t *map, war3map_t *to) {
     R_W3BuildShoreWaves(map, w3_map_flags);
     R_W3RebuildCameraHeightMap(), R_W3KeepAuthoredGround(map);
     R_LoadMapSegments(map), R_FinishCliffs(), R_BuildGroundLayers(map), R_InvalidateBlightLayer();
-    memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count), w3_terrain_rebuild_pending = false;
+    /* a resized terrain of incomplete segments has none to mark (R_W3SetMapTerrainOffsets logged it) */
+    if (w3_terrain_dirty_segments) memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count);
+    w3_terrain_rebuild_pending = false;
 }
 
 /* war3map.w3e again, as the map editor changed it (docs/editor.md). With the size and tile lists drawn, the vertices
  * are replaced and each one that differs marks its segments, which the next frame rebuilds as it does a deformation's;
- * the camera heights and shore waves follow at once. Another tileset or other tile lists build the terrain again
- * whole (R_W3Retile). Another size or version needs the map registered again. */
+ * the camera heights and shore waves follow at once. Another tileset, other tile lists or another size or corner
+ * build the terrain again whole (R_W3Retile). Another version needs the map registered again. */
 static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size) {
     war3map_t *map = (war3map_t *)tr.world;
     w3Bytes_t b = { data, size };
@@ -873,22 +894,25 @@ static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size) {
         R_W3Take(&b, &to.custom, 4) && R_W3TakeTiles(&b, &to.num_grounds, &to.grounds) &&
         R_W3TakeTiles(&b, &to.num_cliffs, &to.cliffs) && R_W3Take(&b, &to.width, 4) &&
         R_W3Take(&b, &to.height, 4) && R_W3Take(&b, &to.center, sizeof(to.center));
-    uint32_t const count = map->width * map->height, stride = to.version >= 12 ? W3E_VERTEX_FILE_SIZE_V12
-                                                                                  : W3E_VERTEX_FILE_SIZE_V11;
-    bool const same = read && to.version == map->version && to.width == map->width && to.height == map->height &&
-        to.center.x == map->center.x && to.center.y == map->center.y && b.left >= count * stride;
+    uint32_t const stride = to.version >= 12 ? W3E_VERTEX_FILE_SIZE_V12 : W3E_VERTEX_FILE_SIZE_V11;
+    bool const sane = read && to.width > 1 && to.height > 1 && to.width <= W3E_MAX_VERTEX_DIMENSION &&
+        to.height <= W3E_MAX_VERTEX_DIMENSION;
+    uint32_t const count = sane ? to.width * to.height : 0;
+    bool const sized = sane && (to.width != map->width || to.height != map->height || to.center.x != map->center.x ||
+                                to.center.y != map->center.y);
+    bool const same = sane && to.version == map->version && b.left >= count * stride;
     war3mapVertex_t *verts = same ? ri.MemAlloc((long)(count * sizeof(*verts))) : NULL;
     if (!verts) {
         if (same) fprintf(stderr, "WC3 renderer: no memory for war3map.w3e's %u vertices\n", count);
-        else fprintf(stderr, "WC3 renderer: war3map.w3e changed its size or version, or is cut short; the map must be "
+        else fprintf(stderr, "WC3 renderer: war3map.w3e changed its version, has no tile or is cut short; it must be "
                      "registered again\n");
         if (to.grounds) ri.MemFree(to.grounds);
         if (to.cliffs) ri.MemFree(to.cliffs);
         return false;
     }
     FOR_LOOP(i, count) W3E_DecodeVertex(b.p + i * stride, to.version, &verts[i]);
-    R_W3MarkRampMidpoints(&MAKE(war3map_t, .width = map->width, .height = map->height, .vertices = verts));
-    if (to.tileset != map->tileset || to.custom != map->custom ||
+    R_W3MarkRampMidpoints(&MAKE(war3map_t, .width = to.width, .height = to.height, .vertices = verts));
+    if (sized || to.tileset != map->tileset || to.custom != map->custom ||
         !R_W3SameIds(to.grounds, to.num_grounds, map->grounds, map->num_grounds) ||
         !R_W3SameIds(to.cliffs, to.num_cliffs, map->cliffs, map->num_cliffs))
         return to.vertices = verts, R_W3Retile(map, &to), true;

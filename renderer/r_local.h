@@ -499,7 +499,6 @@ void R_DrawMinimapScene(rect_t const *screen, cstring_t map);
 bool R_TraceMinimap(float x, float y, vec2_t *outWorld);
 bool R_WorldToMinimap(vec2_t const *world, vec2_t *outScreen);
 void R_DrawMinimapCameraRect(rect_t const *screen);
-void R_DrawMinimapBorder(rect_t const *screen, color32_t color);
 void R_DrawLoadingIndicator(rect_t const *rect, uint32_t time, color32_t color);
 void R_DrawPic(texture_t const *texture, float x, float y);
 void R_DrawSelectionRect(rect_t const *rect, color32_t color);
