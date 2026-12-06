@@ -127,20 +127,27 @@ static bool gold_route_pending(edict_t const *worker) {
            worker->movement->flow_generation == 0;
 }
 
-/* Warsmash-style return movement still needs a concrete static endpoint for a
- * blocked drop-off building.  Pick the innermost collision-safe pathing-cell
- * ring around the authored footprint, then choose the point on that ring
- * closest to this worker.  Unlike centre-rooted flow routing, this preserves
- * the worker's approach side (mine on the left -> left edge of the Town Hall). */
-static bool gold_find_nearest_footprint_approach(edict_t *worker, edict_t *target,
-                                                  vec2_t *out) {
-    float const route_band = worker ?
-        worker->collision + CM_PathCellWorldSize() * 1.41421356237f : 0.0f;
+/* What gold_walk_to_footprint did this tick. */
+typedef enum { FOOTPRINT_LEG_NONE, FOOTPRINT_LEG_WALKING, FOOTPRINT_LEG_ARRIVED } footprintLeg_t;
 
-    if (!worker || !target || !target->pathtex || !out)
-        return false;
-    return CM_FindInnerApproachPointToFootprintForRadius(
-        target, &worker->s.origin2, route_band, worker->collision, out);
+/* The last leg to a Gold Mine or a drop-off ends at a concrete static endpoint, not at the blocked centre: the point
+ * of the innermost collision-safe pathing-cell ring around the authored footprint closest to this worker, which keeps
+ * the worker's approach side (mine on the left -> left edge of the Town Hall). The rasterized ring may lie just
+ * outside the continuous collision + step threshold, so reaching it is the hand-off. NONE leaves the tick to the
+ * shared collision-sized route (farther than the bounded accelerator, or no footprint). */
+static footprintLeg_t gold_walk_to_footprint(edict_t *worker, edict_t *target) {
+    float const band = worker->collision + CM_PathCellWorldSize() * 1.41421356237f;
+    vec2_t at;
+
+    if (!target->pathtex || !CM_FindInnerApproachPointToFootprintForRadius(target, &worker->s.origin2, band,
+                                                                         worker->collision, &at))
+        return FOOTPRINT_LEG_NONE;
+    if (unit_snap_to_point_ignore_units(worker, &at))
+        return FOOTPRINT_LEG_ARRIVED;
+    if (!unit_changeangle_towards_point_ignore_units(worker, &at))
+        return FOOTPRINT_LEG_NONE;
+    unit_moveindirection_ignore_units(worker);
+    return FOOTPRINT_LEG_WALKING;
 }
 
 /* Resolve an authored or runtime ability alias while preserving race-specific aliases. */
@@ -356,6 +363,19 @@ static void ai_walkmine(edict_t *ent) {
         }
         harvestgold_minegold(ent);
     } else {
+        /* Mine entry ends at the footprint ring as the return leg does. It used to follow the centre-rooted route
+         * only, which ends one cell out: on (2)Booty Bay a Peasant beside that cell's edge, 36.7 units from the
+         * footprint, stepped up and down across it for good, the blended route direction pointing back each time. */
+        footprintLeg_t const leg = gold_walk_to_footprint(ent, mine);
+        if (leg == FOOTPRINT_LEG_ARRIVED) {
+            if (debug >= 1)
+                fprintf(stderr, "WC3_GOLD_PATH enter_range worker=%d mine=%d footprint=%.1f via=ring\n",
+                        ent->s.number, mine->s.number, CM_DistanceToPathingFootprint(mine, &ent->s.origin2));
+            harvestgold_minegold(ent);
+            return;
+        }
+        if (leg == FOOTPRINT_LEG_WALKING)
+            return;
         /* Warsmash's CBehaviorHarvest disables live-unit collision when its
          * target is a unit. Gold Mines are units, so retain authored/static
          * pathing while allowing miners to share the same approach space. */
@@ -363,8 +383,6 @@ static void ai_walkmine(edict_t *ent) {
         goldmine_debug_log_approach(ent, mine, dist, footprint_dist, contact, step);
         if (gold_route_pending(ent))
             return;
-        /* The collision-sized route ends outside the mine footprint. The
-         * behavior-owned range check above remains authoritative for entry. */
         unit_moveindirection_ignore_units(ent);
     }
 }
@@ -459,21 +477,13 @@ static void ai_goldmine_walkback(edict_t *ent) {
                     (ent->harvest ? ent->harvest->gold : 0));
         goldmine_finish_deposit(ent, dropoff, debug);
     } else {
-        vec2_t approach;
-
         /* Return Resources targets the building interaction boundary, not an
-         * arbitrary legal cell around its blocked centre. Pick the innermost
-         * collision-safe ring and then the worker's current side. */
-        if (gold_find_nearest_footprint_approach(ent, dropoff, &approach)) {
-            if (unit_snap_to_point_ignore_units(ent, &approach)) {
-                goldmine_finish_deposit(ent, dropoff, debug);
-                return;
-            }
-            if (unit_changeangle_towards_point_ignore_units(ent, &approach)) {
-                unit_moveindirection_ignore_units(ent);
-                return;
-            }
-        }
+         * arbitrary legal cell around its blocked centre. */
+        footprintLeg_t const leg = gold_walk_to_footprint(ent, dropoff);
+        if (leg == FOOTPRINT_LEG_ARRIVED)
+            goldmine_finish_deposit(ent, dropoff, debug);
+        if (leg != FOOTPRINT_LEG_NONE)
+            return;
 
         /* Longer detours retain the shared collision-sized fallback while
          * live units remain non-blocking on resource-return legs. */

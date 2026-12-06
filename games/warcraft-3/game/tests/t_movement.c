@@ -1058,12 +1058,11 @@ TEST(wc3_movement, gold_worker_enters_mine_with_blocked_pathing_footprint) {
     gi.MemFree(mine_pathtex);
 }
 
-/* Resource-building legs ignore live units, so the old Human02 crowd-settle
- * shortcut is no longer part of mine entry. Static pathing remains authoritative:
- * a worker that cannot get its real collision radius within the authored mine
- * interaction boundary must keep the Harvest order alive rather than entering
- * through a blocked edge. */
-TEST(wc3_movement, gold_worker_static_blocked_edge_does_not_fake_mine_entry) {
+/* A worker 41 units from the mine footprint, more than its collision and one step, stands in the innermost cell
+ * column it may occupy: the column next to the footprint is closer than one cell. Mine entry ends at that ring, as
+ * the return leg does. This test asserted the opposite from September to December 2026, and (2)Booty Bay's Peasant
+ * never mined; a worker that static pathing keeps from the ring is wc3_gold_mine_sides.a_walled_in_worker_*. */
+TEST(wc3_movement, gold_worker_on_the_inner_ring_beside_a_mine_edge_enters) {
     enum { CELLS = 64 };
     uint8_t pathmap[CELLS * CELLS] = {0};
     edict_t *worker = make_moving_unit(151.0f, 0.0f);
@@ -1103,10 +1102,8 @@ TEST(wc3_movement, gold_worker_static_blocked_edge_does_not_fake_mine_entry) {
             break;
     }
 
-    T_ASSERT(!(worker->s.renderfx & RF_HIDDEN));
-    T_EQ((G_GetGoldMine(mine) ? G_GetGoldMine(mine)->occupants : 0), 0);
-    T_ASSERT(worker->goalentity == mine);
-    T_STREQ(worker->currentmove->animation, "walk");
+    T_ASSERT(worker->s.renderfx & RF_HIDDEN);
+    T_EQ((G_GetGoldMine(mine) ? G_GetGoldMine(mine)->occupants : 0), 1);
     G_SetSLKRows("AbilityData", old_abilities);
     free_slk_rows(rows);
     gi.MemFree(mine_pathtex);
