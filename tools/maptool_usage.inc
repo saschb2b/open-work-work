@@ -1,5 +1,6 @@
 /*
- * maptool_usage.inc - maptool's help (included by maptool.c): what each mode does and the synopsis usage() prints.
+ * maptool_usage.inc - maptool's usage text (included by maptool.c): the synopsis of every mode, what each does and
+ * the examples. A new mode adds its lines here. tools/README.md.
  */
 
 /* What each mode does: usage() prints it between the synopsis and the examples. */
@@ -84,6 +85,11 @@ static char const maptool_help[] =
     "-melee lists the reasons the map is no melee map as World Editor 1.29.2 decides it (WESTRING_NOTMELEE_*; the\n"
     "default triggers from the -data archives' UI\\TriggerData.txt). It exits 0 when war3map.w3i's melee flag\n"
     "says the same; -v prints what the rule read.\n"
+    "-imports lists war3map.imp's files with their archive paths, whether the archive holds each and how many of\n"
+    "the map's files name it. -set file=DISKFILE imports that file below war3mapImported\\ (-set path=PATH: under\n"
+    "that path, written whole), -set sound=1 makes its sound in war3map.w3s as the Sound Editor's Use As Sound,\n"
+    "-set region=N gives region N that sound, and -save writes the map. It exits 0 when every listed file is in\n"
+    "the archive and every -set worked.\n"
     "-misc reads the map's war3mapMisc.txt (Gameplay Constants) and war3mapSkin.txt (Game Interface) with the -data\n"
     "archives' Units\\MiscMetaData.slk and UI\\SkinMetaData.slk: the keys, the ones no field names or whose value the\n"
     "field does not take (-v names them), the war3map.wts references and the unresolved ones, and the keys the\n"
@@ -120,6 +126,8 @@ static void usage(void) {
         "  maptool -objects <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-new BASE]...\n"
         "                  [-obj ID.FIELD[:LEVEL]=VALUE]... [-place ID,X,Y,PLAYER]... [-save <out.w3m>] [-v]\n"
         "  maptool -melee <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
+        "  maptool -imports <file.w3m> [-mpq <archive.mpq>] [-set file=DISKFILE] [-set path=PATH] [-set sound=1]\n"
+        "                  [-set region=N] [-save <out.w3m>]\n"
         "  maptool -misc <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-set SECTION.KEY[=VALUE]]...\n"
         "                  [-save <out.w3m>] [-v]\n"
         "\n"

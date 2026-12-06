@@ -10,7 +10,8 @@
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
  * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab,
- * test_editor_misc.c the Advanced menu's Gameplay Constants and Game Interface.
+ * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor, test_editor_misc.c the Advanced
+ * menu's Gameplay Constants and Game Interface.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -18,6 +19,7 @@
 #include "client/client.h"
 #include "client/cl_editor.h"
 #include "games/warcraft-3/editor/ed_local.h"
+#include "games/warcraft-3/editor/ed_grid.h"
 #include "test.h"
 
 #define TE_WINDOW_W 1280   // pixels; the stand-in's window, as the launcher tests'
@@ -29,8 +31,8 @@
 #define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
 #define TE_TYPE_CHUNK 15   // bytes TE_TypeLines types a step: Nuklear keeps NK_INPUT_MAX (16) less its terminator
-#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 6 icons and the terrain palette's, about 30
-#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 6 icons and the palettes', about 40
+#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 9 icons and the terrain palette's, about 30
+#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 9 icons and the palettes', about 40
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too
@@ -71,8 +73,8 @@ typedef struct {
     uint32_t num_images;
     PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
     uint32_t num_textures;
-    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
-    uint32_t circles;         /* filled circles of the last frame: the vertices under a height brush */
+    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs, regions, a brush */
+    uint32_t circles;         /* filled circles of the last frame: none since a brush is outlined */
     struct nk_vec2 tris[TE_MAX_TRIS]; /* filled triangles' centres: symbol buttons' arrows */
     uint32_t num_tris;
     uint32_t frames, stage, renders;
@@ -109,6 +111,7 @@ typedef struct {
 extern teState_t te;
 extern struct nk_context te_nk;
 extern editorImport_t const te_import; /* the engine's import as CL_EditorRun fills it, StartGame recorded */
+void S_PlaySoundFile(cstring_t path);  /* sound/s_local.h's; test_editor_sound.c's stand-in mixer keeps the path */
 
 teText_t const *TE_Find(cstring_t text);
 /* A fixture text of an edition: text with each # the edition's letter (R, X), written to out. */
@@ -124,6 +127,7 @@ bool TE_Click(cstring_t label);
 void TE_Key(SDL_Keycode sym, uint16_t mod);
 void TE_Type(cstring_t text);
 bool TE_TypeLines(cstring_t *text); /* test_editor_script.c */
+bool TE_ClickModule(cstring_t label); /* test_editor_import.c: a click on a text of a module window, not the menu bar's */
 void TE_Close(void);
 float TE_Marker(edLayer_t layer, uint32_t index);
 renderEntity_t const *TE_Entity(edLayer_t layer, uint32_t index);

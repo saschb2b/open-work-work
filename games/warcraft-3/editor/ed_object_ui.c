@@ -7,6 +7,7 @@
  */
 #include "ed_object_find.h"
 #include "ed_escape.h"
+#include "ed_object_tip.h"
 #include <limits.h>
 
 /* TODO: World Editor 1.29.2's Object Editor is a window of its own code: its tree's indent, the share of the tree and
@@ -534,4 +535,5 @@ void Ed_ObjDialogFrame(void) {
     else if (edoe.dialog == OD_NEW && ARRAY_COUNT(edoe.objs)) Ed_ObjNewDialog();
     else if (edoe.dialog == OD_FIND) Ed_ObjFindDialog();
     else Ed_ObjClose();
+    Ed_ObjTipFrame();
 }

@@ -11,7 +11,8 @@
  * compares a map with the one New Map makes, or writes one; -objects (maptool_objects.inc) reads the object data with
  * the metadata and edits it; -misc (maptool_misc.inc) reads war3mapMisc.txt and war3mapSkin.txt; -jassgen
  * (maptool_jassgen.inc) measures war3map.j's parts World Editor writes from war3map.w3i, and -scenario prints and
- * edits its players and forces. */
+ * edits its players and forces; -imports (maptool_imports.inc) lists war3map.imp's files and imports one, with its
+ * sound. The usage text is maptool_usage.inc. */
 #include "games/warcraft-3/common/w3_codec.c"
 #include "games/warcraft-3/common/w3_mapfiles.c"
 #include "games/warcraft-3/common/w3_mapdoc.c"
@@ -36,6 +37,8 @@
 #include "games/warcraft-3/common/w3_jassdata.c"
 #include "games/warcraft-3/common/w3_newmap.c"
 #include "games/warcraft-3/common/w3_melee.c"
+#include "games/warcraft-3/common/w3_imports.c"
+#include "games/warcraft-3/common/w3_sounds.c"
 #include "games/warcraft-3/common/w3_resize.c"
 #include <ctype.h>
 
@@ -756,6 +759,7 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 #include "tools/maptool_newmap.inc"
 #include "tools/maptool_mapscript.inc"
 #include "tools/maptool_melee.inc"
+#include "tools/maptool_imports.inc"
 #include "tools/maptool_misc.inc"
 
 int main(int argc, char **argv) {
@@ -764,7 +768,7 @@ int main(int argc, char **argv) {
     bool roundtrip = false, pathing = false, tileset = false, doodads = false, units = false, shadows = false;
     bool minimap = false, props = false, models = false, regions = false, cameras = false, check = false;
     bool jassgen = false, scenario = false, verbose = false, add = false, rected = false, aimed = false;
-    bool newmap = false, objects = false, melee = false, misc = false;
+    bool newmap = false, objects = false, melee = false, imports = false, misc = false;
     float rect[4], at[2];
     mapToolProps_t p = { 0 };
     mapToolScen_t sc = { 0 };
@@ -777,7 +781,8 @@ int main(int argc, char **argv) {
         { "-units", &units }, { "-shadows", &shadows }, { "-minimap", &minimap }, { "-script", &check },
         { "-models", &models }, { "-props", &props }, { "-regions", &regions }, { "-cameras", &cameras },
         { "-add", &add }, { "-jassgen", &jassgen }, { "-scenario", &scenario }, { "-newmap", &newmap },
-        { "-objects", &objects }, { "-melee", &melee }, { "-misc", &misc }, { "-v", &verbose },
+        { "-objects", &objects }, { "-melee", &melee }, { "-imports", &imports }, { "-misc", &misc },
+        { "-v", &verbose },
     };
 
     for (int i = 1; i < argc; i++) {
@@ -831,6 +836,7 @@ int main(int argc, char **argv) {
     if (newmap && mapPath) return MapTool_NewMapCompare(mpq, mapPath, verbose);
     if (props && mapPath && !num_data) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
     if (cameras && mapPath) return MapTool_Cameras(mpq, mapPath, verbose);
+    if (imports && mapPath) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Imports(&p);
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
@@ -861,7 +867,8 @@ int main(int argc, char **argv) {
         return status;
     }
     if (!mpq || !mapPath || roundtrip || pathing || tileset || doodads || units || shadows || minimap || props ||
-        models || regions || cameras || add || check || jassgen || scenario || newmap || objects || melee || misc) {
+        models || regions || cameras || add || check || jassgen || scenario || newmap || objects || melee || imports ||
+        misc) {
         usage();
         return 1;
     }
