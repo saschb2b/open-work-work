@@ -1,0 +1,66 @@
+# What to run before a change is done
+
+The narrow check for each kind of change, what `make lint` holds back, and what CI runs. The commands themselves
+(`tools/oww.py`, make targets) are in `AGENTS.md`, "Build and verify".
+
+## Change → checks
+
+Run the narrow check for what you touched, and the reproducer test first (see Test discipline). CI runs everything
+on every push.
+
+| Change | Run | Look at |
+|---|---|---|
+| Game rules, abilities, AI, JASS natives | the new reproducer, `make test-wc3-engine`, `make test-jass-build` | the assertion that failed before the fix passes |
+| Network messages, snapshots, lobby | `make test-core test-server-net`; bump `BZ_PROTOCOL_VERSION` if the wire changed | PR states network impact |
+| LAN play, map transfer, cross-OS | `make test-server-net test-commands`, then `tools/lan_pair.py --guest native` (add `--guest wine` with a Windows build and `--guest ssh:USER@HOST` for another machine) | every check `ok`; the screenshots in `build/lan/<time>/` show each player's base |
+| LAN rejoin, timeouts, held slots | `make test-server-net`, the `client_rejoin.*`/`client_session.*` and `wc3_jass_map.lan*` engine tests, then `tools/lan_pair.py --guest native --rejoin` | every check `ok`; `Host-while-away.jpg` shows the game going on, `*-after-rejoin.jpg` the guest back at its base |
+| Saves | the save/load suites in `make test-wc3-engine` | save version bumped if the format changed |
+| Client UI, FDF, menus, canvas | `make test-menu test-ui-canvas`, then `tools/oww.py shot menu_<scene>` | the picture against retail |
+| Renderer, shaders, models, terrain | `make test-renderer-model test-renderer-frame test-mdx-ui`, then a shot of a map | the picture; FPS line |
+| Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
+| Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
+| Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
+| Build flags, Makefile, new files | `make clean && make WERROR=1 build`, then the same with `BUILD=release` (its `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
+| Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
+| Docs only | `make lint` (doc-paths) | links resolve; no build needed |
+| CI workflows | push; CI runs actionlint | |
+| Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
+| Updater, release packaging | `make test-update test-update-manifest test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](updates.md#testing) | the log reaches `is the newest release` on the new version |
+| Release | the release skill ([.claude/skills/release/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/release/SKILL.md)) | |
+
+`make test-<suite>` and `tools/oww.py test <suite>` are the same run; `tools/oww.py test <suite> '<pattern>'` runs
+only the matching tests of that suite. On Windows the suites that need Linux (`test-menu`, `test-wc3-engine`) run
+in the CI image: `tools/oww.py linux test-menu` ([windows-build.md](windows-build.md)).
+
+## Lint
+
+`make lint` runs `tools/lint.py`. Checks without a baseline must report nothing: conflict markers, banned files
+(retail data, binaries), foreign games, Python that doesn't compile. Checks with a baseline in `tests/lint/` only
+ratchet down: a new finding fails, and a fixed one fails until `make lint-update` drops it from the baseline.
+
+| Baseline | Holds back |
+|---|---|
+| `doc-paths.txt` | Repository paths and relative links in Markdown that point nowhere |
+| `file-size.txt` | `.c` files over 1000 lines, `.h` over 400 |
+| `function-size.txt` | C functions over 120 lines |
+| `headers.txt` | Headers that don't compile on their own |
+| `large-files.txt` | Tracked files over 1 MiB |
+
+Don't add to a baseline to get a change through. Split the function, include what the header uses, fix the link.
+
+Checks without a baseline also cover: a `changelog.d/` entry that is not a bold lead sentence and its text; a
+relative link in `docs/` that leaves `docs/`; a `.claude/rules/` file whose `paths:` match no file; and `AGENTS.md`
+over its size budget. A finding prints what to do about it. For `file-size` and `function-size` that is never
+packing lines: put the new code in a new file, or split the function.
+
+## CI is the gate
+
+[`.github/workflows/ci.yml`](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) runs on every push to `main` and `dev` and on every pull
+request, as parallel jobs: shellcheck and actionlint, `make lint`, a strict docs build (`mkdocs build --strict`), a
+`WERROR=1` Linux debug build with `make test`, a `WERROR=1` Linux release build, and a `WERROR=1` Windows (MSYS2)
+release build with its DLLs bundled, then `make test-windows` ([the suites that pass there](windows-build.md#tests-on-windows)). CI's compilers (Ubuntu 24.04's GCC 13, MinGW) warn in places a newer local GCC
+doesn't, so a green local build can still fail there: read the job log and fix the warning, never silence it with a
+flag. Apt packages come from the Actions cache (`.github/actions/linux-deps`) and MSYS2 packages from setup-msys2's
+cache. A pull request that only touches docs (`docs/`, `*.md`, `mkdocs.yml`, issue templates) skips the three
+builds; lint and the docs build still run. CI never has game data; shots stay local. Push and let CI run the full
+matrix rather than holding a branch back for a local full run; read the failing job's log and fix forward.
