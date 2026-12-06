@@ -28,7 +28,8 @@ provides. Its resources hold only 60 icons and one dialog: World Editor's interf
 
 **Version 1:** open and save `.w3m`/`.w3x`, terrain, placing doodads, destructables, units and items, regions,
 cameras, map properties, the Object Editor, the map script as JASS, test-play. **Later:** the GUI Trigger Editor,
-Sound Editor, Import Manager, AI Editor and Campaign Editor.
+AI Editor, Campaign Editor and Object Manager, the Module menu's entries not built yet. The
+[Import Manager](editor/import-manager.md) and the [Sound Editor](editor/sound-editor.md) are built.
 
 ## What exists to build on
 
@@ -191,6 +192,8 @@ does not add a section to this page or to another feature's.
 | [Melee maps](editor/melee.md) | `war3map.w3i`'s melee flag kept by World Editor's rule with every edit: the reasons, the default triggers, the status bar; `maptool -melee` over the install |
 | [M5: Script](editor/script.md) | The map's `war3map.j` in the Trigger Editor's window, the syntax check, test-play |
 | [M6: The generated script](editor/map-script.md) | `war3map.j` written from the map's files and default triggers as World Editor writes it; `maptool -jassgen` |
+| [Import Manager](editor/import-manager.md) | The Module menu's Import Manager over `war3map.imp`: import, export, the path and its custom flag, delete, as undoable edits; `maptool -imports` |
+| [Sound Editor](editor/sound-editor.md) | The Module menu's Sound Editor over `war3map.w3s`: the game's sound and music files, the map's sounds, the properties dialog, playing through the mixer |
 | [Scripted control](editor/scripted-control.md) | Driving the editor's real GUI from a command file, for agents and tests: the `ed_*` commands, `ed_state`, pacing |
 
 ## Testing
