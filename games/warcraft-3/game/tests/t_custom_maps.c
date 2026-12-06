@@ -1,6 +1,8 @@
 #ifdef BZ_TESTS
 /* Regression tests for contracts that popular custom maps rely on (docs/games/warcraft-3/custom-map-compatibility.md).
- * Each test recreates the map's construct in a small script; no test names a map or reads its archive. */
+ * Each test recreates the map's construct in a small script; no test names a map or reads its archive. How scripts run
+ * and their per-player values are in t_custom_maps_jass.c, unit data in t_custom_maps_units.c, the naval maps in
+ * t_custom_maps_naval.c. */
 #include "test.h"
 #include "../g_local.h"
 #include "jass/jass.h"
@@ -9,8 +11,6 @@
 bool run_test_jass(cstring_t src);
 bool run_test_jass_error(cstring_t src, cstring_t expected);
 void setup_test_world(void);
-void reset_entities(void);
-edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 slkTestData_t *parse_slk_string(char const *slk_text);
 void free_slk_rows(slkTestData_t *rows);
 void CM_SetupTestWorldBounds(box2_t const *bounds);
@@ -29,99 +29,6 @@ static bool custom_maps_access_asset(cstring_t path, gameAssetMode_t mode, gameA
     memcpy(io->bytes, tga, sizeof(tga));
     io->size = sizeof(tga);
     return true;
-}
-
-/* Legion TD Mega 3.44 pasted trigger text with a UTF-8 byte order mark into its script, in front of a `function`
- * keyword in the middle of the file. Retail reads it as space; the parser stopped at it and the map ran no script. */
-TEST(wc3_custom_maps, byte_order_mark_between_functions_reads_as_space) {
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer ran = 0\n"
-        "endglobals\n"
-        "\xEF\xBB\xBF" "function Helper takes nothing returns nothing\n"
-        "    set ran = ran + 1\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "    call Helper()\n"
-        "    call BJassAssert(ran == 1, \"helper after a byte order mark ran\")\n"
-        "endfunction\n"));
-}
-
-/* Vampirism Fire 5.09 keeps GetLocalPlayer() in a local and passes it to DisplayTextToPlayer from a timer, where it
- * is null here; the native dereferenced it and the game crashed two seconds in. Every native below crashed the same
- * way on a null handle (found by calling each registered native with null arguments). They must do nothing. */
-TEST(wc3_custom_maps, natives_ignore_null_handles) {
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    call EnableTrigger(null)\n"
-        "    call DisableTrigger(null)\n"
-        "    call BJassAssert(not IsTriggerEnabled(null), \"a null trigger is not enabled\")\n"
-        "    call BJassAssert(TriggerAddCondition(null, null) == null, \"no condition on a null trigger\")\n"
-        "    call TriggerRemoveCondition(null, null)\n"
-        "    call TriggerClearConditions(null)\n"
-        "    call TriggerRemoveAction(null, null)\n"
-        "    call TriggerClearActions(null)\n"
-        "    call DisplayTextToPlayer(null, 0.0, 0.0, \"text\")\n"
-        "    call DisplayTimedTextToPlayer(null, 0.0, 0.0, 5.0, \"text\")\n"
-        "    call DisplayTimedTextFromPlayer(null, 0.0, 0.0, 5.0, \"text\")\n"
-        "    call CameraSetupSetField(null, CAMERA_FIELD_ROTATION, 90.0, 0.0)\n"
-        "    call CameraSetupSetField(CreateCameraSetup(), null, 90.0, 0.0)\n"
-        "    call BJassAssert(CameraSetupGetField(null, CAMERA_FIELD_ROTATION) == 0.0, \"null setup reads 0\")\n"
-        "    call CameraSetupSetDestPosition(null, 1.0, 2.0, 0.0)\n"
-        "    call BJassAssert(CameraSetupGetDestPositionX(null) == 0.0, \"null setup x reads 0\")\n"
-        "    call BJassAssert(CameraSetupGetDestPositionY(null) == 0.0, \"null setup y reads 0\")\n"
-        "    call SetCineFilterBlendMode(null)\n"
-        "    call SetCineFilterTexMapFlags(null)\n"
-        "    call SetSoundDuration(null, 100)\n"
-        "    call BJassAssert(GetSoundDuration(null) == 0, \"null sound lasts 0\")\n"
-        "endfunction\n"));
-}
-
-/* Element TD, Burbenog TD, Castle Fight and DDay ask IsUnitIdType whether a unit type flies, is mechanical, undead, a
- * worker or a structure. The native was missing, and the "unimplemented native" error ended the calling trigger.
- * The map's own custom units carry the answer in their object data, so the test authors them as a map does. */
-TEST(wc3_custom_maps, is_unit_id_type_reads_the_unit_type_data) {
-    uint32_t const base_id = MAKEFOURCC('h','f','o','o');
-    int32_t building = 1;
-    unitModification_t flyer_mods[] = {
-        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Mechanical,Undead" },
-        { .modID = MAKEFOURCC('u','m','v','t'), .type = mod_string, .data = "fly" },
-    };
-    unitModification_t tower_mods[] = {
-        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Peon" },
-        { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
-    };
-    unitData_t custom[] = {
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = flyer_mods },
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 2, .modifications = tower_mods },
-        { .originalUnitID = MAKEFOURCC('H','p','a','l'), .newUnitID = MAKEFOURCC('H','0','0','3') },
-    };
-    mapInfo_t mapinfo = { .num_userCreatedUnits = 3, .userCreatedUnits = custom };
-    mapInfo_t const *saved = level.mapinfo;
-    bool ok;
-
-    setup_test_world();
-    level.mapinfo = &mapinfo;
-    G_SetMapUnitOverrides(&mapinfo);
-    ok = run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    call BJassAssert(IsUnitIdType('h001', UNIT_TYPE_FLYING), \"h001 flies\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_GROUND), \"a flyer is not ground\")\n"
-        "    call BJassAssert(IsUnitIdType('h001', UNIT_TYPE_MECHANICAL), \"h001 is mechanical\")\n"
-        "    call BJassAssert(IsUnitIdType('h001', UNIT_TYPE_UNDEAD), \"h001 is undead\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_PEON), \"h001 is no worker\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_STRUCTURE), \"h001 is no structure\")\n"
-        "    call BJassAssert(IsUnitIdType('h002', UNIT_TYPE_PEON), \"h002 is a worker\")\n"
-        "    call BJassAssert(IsUnitIdType('h002', UNIT_TYPE_STRUCTURE), \"h002 is a structure\")\n"
-        "    call BJassAssert(IsUnitIdType('h002', UNIT_TYPE_GROUND), \"h002 stands on the ground\")\n"
-        "    call BJassAssert(not IsUnitIdType('h002', UNIT_TYPE_MECHANICAL), \"h002 is not mechanical\")\n"
-        "    call BJassAssert(IsUnitIdType('H003', UNIT_TYPE_HERO) and IsHeroUnitId('H003'), \"H003 is a hero\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', UNIT_TYPE_HERO) and not IsHeroUnitId('h001'), \"h001 is no hero\")\n"
-        "    call BJassAssert(not IsUnitIdType('h001', null), \"a null type is false\")\n"
-        "endfunction\n");
-    G_SetMapUnitOverrides(NULL);
-    level.mapinfo = saved;
-    T_ASSERT(ok);
 }
 
 /* Bleach vs One Piece and Legion TD read a board's title back; Legion TD, BattleShips and Troll and Elves clear their
@@ -194,6 +101,33 @@ TEST(wc3_custom_maps, multiboard_takes_the_sizes_maps_ask_for) {
     T_NULL(G_MultiboardCell(board, 0, 40));
 }
 
+/* UltiFootsSE .66b fills its kill board with MultiboardSetItemsValue(m, "0"), and maps set every cell's icon and
+ * value colour the same way; the three whole-board setters were not registered, so the script stopped there. */
+TEST(wc3_custom_maps, multiboard_sets_every_item_at_once) {
+    multiboard_t *board;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    local multiboard mb = CreateMultiboard()\n"
+        "    call MultiboardSetRowCount(mb, 3)\n"
+        "    call MultiboardSetColumnCount(mb, 2)\n"
+        "    call MultiboardSetItemsValue(mb, \"0\")\n"
+        "    call MultiboardSetItemsValueColor(mb, 255, 204, 0, 255)\n"
+        "    call MultiboardSetItemsIcon(mb, \"ReplaceableTextures\\CommandButtons\\BTNFootman.blp\")\n"
+        "    call MultiboardSetItemsValue(null, \"1\")\n"
+        "endfunction\n"));
+    board = &level.multiboards[0];
+    T_ASSERT(board->inuse);
+    FOR_LOOP(row, 3) FOR_LOOP(col, 2) {
+        struct gmultiboardcell_s const *cell = G_MultiboardCell(board, row, col);
+        T_NOT_NULL(cell);
+        if (!cell) continue;
+        T_STREQ(cell->value, "0");
+        T_ASSERT(cell->value_color_set);
+        T_EQ(cell->value_color.r, 255); T_EQ(cell->value_color.g, 204); T_EQ(cell->value_color.b, 0);
+        T_ASSERT(strstr(cell->icon, "BTNFootman.blp"));
+    }
+}
+
 /* DotA Allstars 6.61c and 6.78c build regions from more than 16 rectangles; the engine refused every rectangle past
  * the 16th, so units entering those parts of the map fired no trigger. Clearing a rectangle and the cell natives
  * (stubs before) take an area out or add one 32x32 cell; a later addition wins over an earlier clear. */
@@ -223,277 +157,6 @@ TEST(wc3_custom_maps, regions_take_any_number_of_rectangles_clears_and_cells) {
         "    call RegionAddRect(null, Rect(0.0, 0.0, 1.0, 1.0))\n"
         "    call RegionAddCell(r, 0.0, 0.0)\n"
         "    call RemoveRegion(r)\n"
-        "endfunction\n"));
-}
-
-/* Legion TD Mega places its fighters' buildings half built with UnitSetConstructionProgress; the native was missing. */
-TEST(wc3_custom_maps, construction_progress_follows_the_script) {
-    UnitBalance_t balance;
-    edict_t *building;
-    construction_t *site;
-
-    setup_test_world();
-    building = alloc_test_unit(MAKEFOURCC('h','b','a','r'), 0, 0);
-    balance = *building->data.UnitBalance;
-    balance.buildTime = 60;
-    building->data.UnitBalance = &balance;
-    building->build = building;
-    building->svflags |= SVF_MONSTER;
-    G_AddConstruction(building);
-    gi.LinkEntity(building);
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    local group g = CreateGroup()\n"
-        "    call GroupEnumUnitsInRange(g, 0, 0, 64, null)\n"
-        "    call BJassAssert(FirstOfGroup(g) != null, \"the building is found\")\n"
-        "    call UnitSetConstructionProgress(FirstOfGroup(g), 25)\n"
-        "    call UnitSetConstructionProgress(null, 50)\n"
-        "endfunction\n"));
-    T_ASSERT((site = G_GetConstruction(building)) != NULL);
-    T_FEQ(site->progress, 15000.0f, 0.5f); /* a quarter of 60 s */
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    local group g = CreateGroup()\n"
-        "    call GroupEnumUnitsInRange(g, 0, 0, 64, null)\n"
-        "    call UnitSetConstructionProgress(FirstOfGroup(g), 100)\n"
-        "endfunction\n"));
-    T_ASSERT(G_GetConstruction(building) == NULL);
-}
-
-/* Troll and Elves syncs its game cache between TriggerSyncStart and TriggerSyncReady. One authoritative script has
- * no other player's game to wait for, so the actions after them must run. */
-TEST(wc3_custom_maps, trigger_sync_calls_return_at_once) {
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer after = 0\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "    call TriggerSyncStart()\n"
-        "    call TriggerSyncReady()\n"
-        "    set after = 1\n"
-        "    call BJassAssert(after == 1, \"actions after the sync run\")\n"
-        "endfunction\n"));
-}
-
-/* The messages one player's machine shows, oldest first, joined with '|' for one comparison. */
-static cstring_t player_messages(uint32_t number) {
-    static char text[1024];
-    messageLog_t const *log = &game.clients[number].message_log;
-    text[0] = '\0';
-    FOR_LOOP(i, log->count) {
-        if (i) strncat(text, "|", sizeof(text) - strlen(text) - 1);
-        strncat(text, log->entries[(log->first + i) % WC3_MESSAGE_LOG_MAX_ENTRIES], sizeof(text) - strlen(text) - 1);
-    }
-    return text;
-}
-
-/* Vampirism Fire 5.09 keeps GetLocalPlayer() and GetPlayerId(GetLocalPlayer()) in locals and reads its per-player
- * tables through them (tips, kick votes, timed messages); DotA keeps GetPlayerId(GetLocalPlayer()) in a global and
- * colours from per-player arrays. Retail runs the script on every machine with its own local player, so each machine
- * reads its own row. Here the stored value was null and every one of those messages went to nobody. */
-TEST(wc3_custom_maps, stored_local_player_values_differ_per_player) {
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer array side\n"
-        "    integer array colour\n"
-        "    integer localId = -1\n"
-        "    player localPlayer = null\n"
-        "endglobals\n"
-        "function Tip takes nothing returns nothing\n"
-        "    local player p = GetLocalPlayer()\n"
-        "    local integer pL = GetPlayerId(GetLocalPlayer())\n"
-        "    if side[pL] == 1 then\n"
-        "        call DisplayTextToPlayer(p, 0, 0, \"human\")\n"
-        "    endif\n"
-        "    if p == Player(2) then\n"
-        "        call DisplayTextToPlayer(p, 0, 0, \"third\")\n"
-        "    endif\n"
-        "    call DisplayTextToPlayer(p, 0, 0, \"all \" + I2S(pL))\n"
-        "endfunction\n"
-        "function Remember takes nothing returns nothing\n"
-        "    set localId = GetPlayerId(GetLocalPlayer())\n"
-        "    set localPlayer = GetLocalPlayer()\n"
-        "endfunction\n"
-        "function Later takes nothing returns nothing\n"
-        "    local integer c = colour[localId]\n"
-        "    if GetLocalPlayer() == localPlayer and c > 0 then\n"
-        "        call DisplayTextToPlayer(localPlayer, 0, 0, \"colour \" + I2S(c))\n"
-        "    endif\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "    set side[0] = 1\n"
-        "    set side[1] = 1\n"
-        "    set colour[1] = 7\n"
-        "    call Tip()\n"
-        "    call Remember()\n"
-        "    call BJassAssert(localId >= 0 and localId < 16, \"every player has its own id\")\n"
-        "    call ExecuteFunc(\"Later\")\n"
-        "endfunction\n"));
-    T_STREQ(player_messages(0), "human|all 0");
-    T_STREQ(player_messages(1), "human|all 1|colour 7");
-    T_STREQ(player_messages(2), "third|all 2");
-    T_STREQ(player_messages(3), "all 3");
-    T_NULL(currentplayer);
-}
-
-/* DotA 6.61c picks a colour with `elseif GetLocalPlayer()==NF0 or GetLocalPlayer()==NG0`, Legion TD and Island Defense
- * end their local-player ifs with an else. The players a condition rejects must take the next branch, in the
- * coroutine's statements and in a function called from an expression alike. */
-TEST(wc3_custom_maps, local_player_if_takes_its_elseif_and_else) {
-    T_ASSERT(run_test_jass(
-        "function Branch takes string where returns boolean\n"
-        "    if GetLocalPlayer() == Player(0) then\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, where + \" zero\")\n"
-        "    elseif GetLocalPlayer() == Player(1) then\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, where + \" one\")\n"
-        "    else\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, where + \" other\")\n"
-        "    endif\n"
-        "    return true\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "    local boolean b\n"
-        "    if GetLocalPlayer() == Player(0) then\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"main zero\")\n"
-        "    elseif GetLocalPlayer() == Player(1) then\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"main one\")\n"
-        "    else\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"main other\")\n"
-        "    endif\n"
-        "    set b = Branch(\"expr\")\n"
-        "endfunction\n"));
-    T_STREQ(player_messages(0), "main zero|expr zero");
-    T_STREQ(player_messages(1), "main one|expr one");
-    T_STREQ(player_messages(5), "main other|expr other");
-}
-
-/* A local-player if inside another one (Blizzard.j's SmartCameraPanBJ calls helpers that test the local player
- * again) is already in that player's context and must stay there. The inner test used to rerun every player and
- * leave the shared context behind, so the rest of the outer branch reached nobody. */
-TEST(wc3_custom_maps, nested_local_player_if_keeps_the_players_context) {
-    T_ASSERT(run_test_jass(
-        "function Inner takes nothing returns nothing\n"
-        "    if GetLocalPlayer() == Player(2) then\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"inner\")\n"
-        "    endif\n"
-        "endfunction\n"
-        "function main takes nothing returns nothing\n"
-        "    local integer d = 0\n"
-        "    if GetLocalPlayer() == Player(2) then\n"
-        "        call Inner()\n"
-        "        if GetLocalPlayer() == Player(2) then\n"
-        "            set d = 5\n"
-        "        endif\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"after \" + I2S(d))\n"
-        "    endif\n"
-        "    call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"shared \" + I2S(d))\n"
-        "endfunction\n"));
-    T_STREQ(player_messages(2), "inner|after 5|shared 5");
-    T_STREQ(player_messages(0), "shared 0");
-}
-
-/* A wait inside a local-player branch would desync retail. The VM keeps its behaviour from before per-player values:
- * the wait ends the branch, players after the one that waited skip it, and the thread resumes after the if in the
- * shared context. */
-TEST(wc3_custom_maps, wait_inside_local_player_branch_ends_the_branch) {
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    if GetLocalPlayer() == Player(1) or GetLocalPlayer() == Player(3) then\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"before\")\n"
-        "        call TriggerSleepAction(0.0)\n"
-        "        call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"skipped\")\n"
-        "    endif\n"
-        "    call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"after\")\n"
-        "endfunction\n"));
-    jass_runevents(level.vm);
-    T_STREQ(player_messages(1), "before|after");
-    T_STREQ(player_messages(3), "after");
-    T_STREQ(player_messages(0), "after");
-    T_NULL(currentplayer);
-}
-
-/* Per-player locals and globals alive across a wait survive a save: Vampirism Fire's timers hold
- * GetPlayerId(GetLocalPlayer()) in locals while they sleep. */
-TEST(wc3_custom_maps, per_player_values_survive_a_save_across_a_wait) {
-    cstring_t filename = Test_TempPath("wc3-per-player-save-test.bin");
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer tens = 0\n"
-        "    player who = null\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "    local integer pL = GetPlayerId(GetLocalPlayer())\n"
-        "    set tens = pL * 10\n"
-        "    set who = GetLocalPlayer()\n"
-        "    call TriggerSleepAction(0.0)\n"
-        "    call DisplayTextToPlayer(who, 0, 0, I2S(pL + tens))\n"
-        "endfunction\n"
-        "function mutate takes nothing returns nothing\n"
-        "    set tens = 0\n"
-        "    set who = null\n"
-        "endfunction\n"));
-    T_ASSERT(WriteGame(filename));
-    jass_callbyname(level.vm, "mutate", false);
-    T_ASSERT(ReadGame(filename));
-    jass_runevents(level.vm);
-    T_ASSERT(!jass_rterror_pending(level.vm));
-    T_STREQ(player_messages(0), "0");
-    T_STREQ(player_messages(2), "22");
-    T_STREQ(player_messages(7), "77");
-    remove(filename);
-}
-
-typedef struct {
-    uint8_t data[1 << 16];
-    uint32_t size, offset;
-} memorySnapshot_t;
-
-static bool memory_snapshot_write(void *context, void *data, uint32_t size) {
-    memorySnapshot_t *m = context;
-    if (m->size + size > sizeof(m->data)) return false;
-    memcpy(m->data + m->size, data, size);
-    m->size += size;
-    return true;
-}
-
-static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
-    memorySnapshot_t *m = context;
-    if (m->offset + size > m->size) return false;
-    memcpy(data, m->data + m->offset, size);
-    m->offset += size;
-    return true;
-}
-
-/* Snapshot version 12 stores per-player values; a version 11 snapshot has no such encoding and must be rejected. */
-TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
-    static memorySnapshot_t m;
-    uint32_t version;
-    T_ASSERT(run_test_jass(
-        "globals\n"
-        "    integer localId = 0\n"
-        "endglobals\n"
-        "function main takes nothing returns nothing\n"
-        "    set localId = GetPlayerId(GetLocalPlayer())\n"
-        "endfunction\n"));
-    m.size = m.offset = 0;
-    T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
-    memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 12);
-    T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    version = 11;
-    memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
-    m.offset = 0;
-    T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-}
-
-/* An accepted limit: a native that changes one shared object, given a per-player argument, runs once per player and
- * the object keeps the last player's value (retail keeps one title per machine). DotA titles its multiboard so. */
-TEST(wc3_custom_maps, shared_object_given_per_player_value_keeps_the_last_players) {
-    T_ASSERT(run_test_jass(
-        "function main takes nothing returns nothing\n"
-        "    local multiboard mb = CreateMultiboard()\n"
-        "    call MultiboardSetTitleText(mb, \"player \" + I2S(GetPlayerId(GetLocalPlayer())))\n"
-        "    call BJassAssert(MultiboardGetTitleText(mb) == \"player 15\", \"the last player's title stays\")\n"
         "endfunction\n"));
 }
 
@@ -623,6 +286,91 @@ TEST(wc3_custom_maps, leaderboards_have_no_count_limit) {
     T_ASSERT(shown->displayed_clients & 1u);
 }
 
+/* X Hero Siege parks its heroes for Player 9 (Player(8)) and tells players "Double click a hero to select him": a
+ * Player(0) selection trigger (TriggerRegisterPlayerSelectionEventBJ) stores the hero on the first click and picks it when the same hero is selected again.
+ * Here the event matched the selected unit's owner, so Player(0)'s trigger never fired for a Player 9 hero, and a
+ * second click on the already-selected hero published nothing; nobody could pick a hero. */
+TEST(wc3_custom_maps, double_click_picks_a_hero_another_player_owns) {
+    gameClient_t *gc = &game.clients[0];
+    edict_t *hero, *other;
+    char hero_num[16], other_num[16];
+    cstring_t click_hero[] = { "select", hero_num }, double_click_hero[] = { "select", hero_num, "sametype" };
+    cstring_t click_other[] = { "select", other_num };
+
+    setup_test_world();
+    hero = alloc_test_unit(MAKEFOURCC('H','b','l','m'), 64.0f, 64.0f);
+    other = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 256.0f, 64.0f);
+    hero->s.player = other->s.player = 8;
+    hero->svflags |= SVF_MONSTER; other->svflags |= SVF_MONSTER;
+    hero->health.value = hero->health.max_value = other->health.value = other->health.max_value = 100.0f;
+    gc->ps.number = 0;
+    g_edicts[0].client = gc;
+    snprintf(hero_num, sizeof(hero_num), "%u", hero->s.number);
+    snprintf(other_num, sizeof(other_num), "%u", other->s.number);
+    T_ASSERT(run_test_jass(
+        "globals\n"
+        "    unit chosen = null\n"
+        "    integer selects = 0\n"
+        "    integer picks = 0\n"
+        "    integer owner_events = 0\n"
+        "endglobals\n"
+        "function OnSelect takes nothing returns nothing\n"
+        "    call BJassAssert(GetTriggerPlayer() == Player(0), \"the selecting player triggers\")\n"
+        "    call BJassAssert(GetOwningPlayer(GetTriggerUnit()) == Player(8), \"the selected hero is Player 9's\")\n"
+        "    set selects = selects + 1\n"
+        "    if chosen == GetTriggerUnit() then\n"
+        "        set picks = picks + 1\n"
+        "    endif\n"
+        "    set chosen = GetTriggerUnit()\n"
+        "endfunction\n"
+        "function OnOwner takes nothing returns nothing\n"
+        "    set owner_events = owner_events + 1\n"
+        "endfunction\n"
+        "function Verify takes integer s, integer p returns nothing\n"
+        "    call BJassAssert(selects == s, \"selection events: \" + I2S(selects))\n"
+        "    call BJassAssert(picks == p, \"picks: \" + I2S(picks))\n"
+        "    call BJassAssert(owner_events == 0, \"the owner did not select anything\")\n"
+        "endfunction\n"
+        "function Verify1 takes nothing returns nothing\n"
+        "    call Verify(1, 0)\n"
+        "endfunction\n"
+        "function Verify2 takes nothing returns nothing\n"
+        "    call Verify(2, 1)\n"
+        "endfunction\n"
+        "function Verify3 takes nothing returns nothing\n"
+        "    call Verify(3, 2)\n"
+        "endfunction\n"
+        "function Verify4 takes nothing returns nothing\n"
+        "    call Verify(4, 2)\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    local trigger t = CreateTrigger()\n"
+        "    call TriggerRegisterPlayerUnitEvent(t, Player(0), EVENT_PLAYER_UNIT_SELECTED, null)\n"
+        "    call TriggerAddAction(t, function OnSelect)\n"
+        "    set t = CreateTrigger()\n"
+        "    call TriggerRegisterPlayerUnitEvent(t, Player(8), EVENT_PLAYER_UNIT_SELECTED, null)\n"
+        "    call TriggerAddAction(t, function OnOwner)\n"
+        "endfunction\n"));
+    globals.ClientCommand(&g_edicts[0], 2, click_hero);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify1", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    /* The second click of a double-click as a plain click, then as the client's same-type double-click. */
+    globals.ClientCommand(&g_edicts[0], 2, click_hero);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify2", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    globals.ClientCommand(&g_edicts[0], 3, double_click_hero);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify3", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    /* Clicking another hero is a new selection, not a pick. */
+    globals.ClientCommand(&g_edicts[0], 2, click_other);
+    G_RunEvents(); jass_runevents(level.vm);
+    jass_callbyname(level.vm, "Verify4", true); jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+}
+
 typedef struct { uint8_t *cells; } blightMirror_t;
 static void blight_mirror_run(uint32_t index, uint8_t value, uint32_t count, void *ctx) {
     memset(((blightMirror_t *)ctx)->cells + index, value, count);
@@ -679,6 +427,39 @@ TEST(wc3_custom_maps, blight_grid_of_a_480_tile_map_reaches_the_client) {
 
     ent->client = NULL;
     game.clients[0].connected = false;
+    setup_test_world();
+}
+
+/* Castle Fight v1.12 walls its lanes at start with SetTerrainPathable(x, y, WALKABILITY and FLYABILITY, false) every
+ * 32 units, one pathing cell per call; DotA 6.78c asks IsTerrainPathable(x, y, WALKABILITY) and reads true as "a unit
+ * cannot stand here" (its helper returns false then), as retail answers. Both natives were stubs: no wall was built,
+ * and every point read as blocked. An edit changes the map's own terrain pathing, which movement and building read. */
+TEST(wc3_custom_maps, terrain_pathable_edits_the_cell_and_answers_true_where_blocked) {
+    vec2_t const wall = { 48, 48 }, site = { 16, 48 };
+    uint8_t flags = 0;
+    setup_test_world();
+    T_ASSERT(run_test_jass(
+        "function Reopen takes nothing returns nothing\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, true)\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY), \"the cell is open again\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY), \"open ground answers false\")\n"
+        "    call SetTerrainPathable(48, 48, PATHING_TYPE_WALKABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(40, 60, PATHING_TYPE_WALKABILITY), \"the whole 32-unit cell is a wall\")\n"
+        "    call BJassAssert(not IsTerrainPathable(48, 48, PATHING_TYPE_FLYABILITY), \"flyers still pass\")\n"
+        "    call BJassAssert(not IsTerrainPathable(80, 48, PATHING_TYPE_WALKABILITY), \"the next cell stays open\")\n"
+        "    call SetTerrainPathable(16, 48, PATHING_TYPE_BUILDABILITY, false)\n"
+        "    call BJassAssert(IsTerrainPathable(16, 48, PATHING_TYPE_BUILDABILITY), \"nothing may be built here\")\n"
+        "    call BJassAssert(not IsTerrainPathable(16, 48, PATHING_TYPE_WALKABILITY), \"but units walk over it\")\n"
+        "endfunction\n"));
+    T_ASSERT(!CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNFLYABLE));
+    T_ASSERT(CM_GetPathingFlagsAt(&site, &flags));
+    T_EQ(flags, WC3_PATH_UNBUILDABLE);
+    jass_callbyname(level.vm, "Reopen", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(CM_PointIsPathableForRadiusFlags(&wall, 0.0f, CM_PATHING_UNWALKABLE));
     setup_test_world();
 }
 
@@ -768,98 +549,63 @@ TEST(wc3_custom_maps, player_state_event_fires_when_the_state_becomes_the_limit)
     T_ASSERT(!jass_rterror_pending(level.vm));
 }
 
-/* Footmen Frenzy marks its barracks `townhall` in the map's unit data and sends every new footman to the rally point
- * of a town hall of its owner; Castle Fight, DotA and Legion TD filter units by sapper, ancient and giant. IsUnitType
- * answered a live unit's state (hero, dead, flying...) but false for every classification word, so the footmen never
- * moved. UnitRemoveType takes a word away from one unit and UnitAddType gives it back. */
-TEST(wc3_custom_maps, is_unit_type_reads_the_unit_classification) {
-    uint32_t const base_id = MAKEFOURCC('h','f','o','o');
-    int32_t building = 1;
-    unitModification_t hall_mods[] = {
-        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "mechanical,townhall" },
-        { .modID = MAKEFOURCC('u','b','d','g'), .type = mod_int, .data = &building },
+/* Footmen Frenzy 5.4 gives every player of GetPlayersAll() a barracks that spawns footmen, and Footmen Frenzy 9.0
+ * kills, every five seconds, the units of each player of GetPlayersAll() whose slot is not playing. Both rely on
+ * ForceEnumPlayers taking the playable slots that are not empty, as 1.29.2's does (a player who left stays in): here it
+ * took all sixteen, so empty slots and the neutral players got barracks, and FF 9.0 killed the Neutral Passive taverns
+ * where heroes are bought. */
+TEST(wc3_custom_maps, force_enum_players_takes_the_players_in_the_game) {
+    mapPlayer_t slots[5] = {
+        { .used = true, .playerType = kPlayerTypeHuman },
+        { .used = true, .playerType = kPlayerTypeComputer },
+        { .used = true, .playerType = kPlayerTypeNone }, /* an empty lobby slot */
+        { .used = true, .playerType = kPlayerTypeHuman }, /* left below */
+        { .used = true, .playerType = kPlayerTypeNeutral },
     };
-    unitModification_t giant_mods[] = {
-        { .modID = MAKEFOURCC('u','t','y','p'), .type = mod_string, .data = "Giant,Sapper" },
-    };
-    unitData_t custom[] = {
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','1'), .numbeOfModifications = 2, .modifications = hall_mods },
-        { .originalUnitID = base_id, .newUnitID = MAKEFOURCC('h','0','0','2'), .numbeOfModifications = 1, .modifications = giant_mods },
-    };
-    mapInfo_t mapinfo = { .num_userCreatedUnits = 2, .userCreatedUnits = custom };
-    mapInfo_t const *saved = level.mapinfo;
+    gameClient_t *passive = G_GetPlayerClientByNumber(PLAYER_NEUTRAL_PASSIVE);
     bool ok;
 
     setup_test_world();
-    level.mapinfo = &mapinfo;
-    G_SetMapUnitOverrides(&mapinfo);
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = slots + i;
+    game.clients[3].jass.left = true;
+    passive->mapplayer = slots + 4;
     ok = run_test_jass(
         "globals\n"
-        "    unit spawned = null\n"
+        "    force all = CreateForce()\n"
+        "    integer barracks = 0\n"
         "endglobals\n"
-        "function IsHall takes nothing returns boolean\n"
-        "    return IsUnitType(GetFilterUnit(), UNIT_TYPE_TOWNHALL)\n"
+        "function CreateBarracks takes nothing returns nothing\n"
+        "    call CreateUnit(GetEnumPlayer(), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "    set barracks = barracks + 1\n"
         "endfunction\n"
-        "function SendToRally takes nothing returns nothing\n"
-        "    if GetUnitRallyUnit(GetEnumUnit()) != GetEnumUnit() then\n"
-        "        call IssuePointOrderLoc(spawned, \"attack\", GetUnitRallyPoint(GetEnumUnit()))\n"
+        "function KillAll takes nothing returns nothing\n"
+        "    call KillUnit(GetEnumUnit())\n"
+        "endfunction\n"
+        "function CheckIfPlayersLeave takes nothing returns nothing\n"
+        "    local group g = CreateGroup()\n"
+        "    if GetPlayerSlotState(GetEnumPlayer()) != PLAYER_SLOT_STATE_PLAYING then\n"
+        "        call GroupEnumUnitsOfPlayer(g, GetEnumPlayer(), null)\n"
+        "        call ForGroup(g, function KillAll)\n"
         "    endif\n"
         "endfunction\n"
         "function main takes nothing returns nothing\n"
-        "    local unit hall = CreateUnit(Player(0), 'h001', 0.0, 0.0, 0.0)\n"
-        "    local unit giant = CreateUnit(Player(0), 'h002', 600.0, 0.0, 0.0)\n"
-        "    local group halls = CreateGroup()\n"
-        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_TOWNHALL), \"the hall is a town hall\")\n"
-        "    call BJassAssert(IsUnitType(hall, UNIT_TYPE_MECHANICAL), \"the hall is mechanical\")\n"
-        "    call BJassAssert(not IsUnitType(hall, UNIT_TYPE_GIANT), \"the hall is no giant\")\n"
-        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"h002 is a giant\")\n"
-        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"h002 is a sapper\")\n"
-        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_TOWNHALL), \"h002 is no town hall\")\n"
-        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_ANCIENT), \"h002 is no ancient\")\n"
-        "    call UnitRemoveType(giant, UNIT_TYPE_SAPPER)\n"
-        "    call BJassAssert(not IsUnitType(giant, UNIT_TYPE_SAPPER), \"a removed word is gone\")\n"
-        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_GIANT), \"the other words stay\")\n"
-        "    call UnitAddType(giant, UNIT_TYPE_SAPPER)\n"
-        "    call UnitAddType(giant, UNIT_TYPE_ANCIENT)\n"
-        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_SAPPER), \"an added word is back\")\n"
-        "    call BJassAssert(IsUnitType(giant, UNIT_TYPE_ANCIENT), \"a new word is added\")\n"
-        "    call GroupEnumUnitsOfPlayer(halls, Player(0), Condition(function IsHall))\n"
-        "    call BJassAssert(FirstOfGroup(halls) == hall, \"the hall is found\")\n"
-        "    call GroupRemoveUnit(halls, hall)\n"
-        "    call BJassAssert(FirstOfGroup(halls) == null, \"nothing else is a town hall\")\n"
-        "    call GroupAddUnit(halls, hall)\n"
-        "    call IssuePointOrder(hall, \"setrally\", 1500.0, 0.0)\n"
-        "    set spawned = CreateUnit(Player(0), 'hfoo', 0.0, 300.0, 0.0)\n"
-        "    call ForGroup(halls, function SendToRally)\n"
-        "    call BJassAssert(GetUnitCurrentOrder(spawned) == OrderId(\"attack\"), \"the footman attacks the rally\")\n"
+        "    local unit tavern = CreateUnit(Player(PLAYER_NEUTRAL_PASSIVE), 'hfoo', 900.0, 0.0, 0.0)\n"
+        "    call ForceEnumPlayers(all, null)\n"
+        "    call BJassAssert(IsPlayerInForce(Player(0), all), \"the human is in the game\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(1), all), \"the computer is in the game\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(2), all), \"an empty slot is not\")\n"
+        "    call BJassAssert(IsPlayerInForce(Player(3), all), \"a player who left is\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(PLAYER_NEUTRAL_PASSIVE), all), \"Neutral Passive is not\")\n"
+        "    call BJassAssert(not IsPlayerInForce(Player(GetPlayerNeutralAggressive()), all), \"Neutral Hostile is not\")\n"
+        "    call ForForce(all, function CreateBarracks)\n"
+        "    call BJassAssert(barracks == 3, \"a barracks for each player in the game\")\n"
+        "    call ForForce(all, function CheckIfPlayersLeave)\n"
+        "    call BJassAssert(GetWidgetLife(tavern) > 0.0, \"the tavern lives\")\n"
         "endfunction\n");
-    G_SetMapUnitOverrides(NULL);
-    level.mapinfo = saved;
+    FOR_LOOP(i, 4) game.clients[i].mapplayer = NULL;
+    game.clients[3].jass.left = false;
+    passive->mapplayer = NULL;
     T_ASSERT(ok);
-}
-
-/* A word UnitRemoveType took away stays away after a load (save version 166). */
-TEST(wc3_save, removed_unit_classification_round_trips) {
-    PATHSTR filename;
-    edict_t *unit;
-    UnitBalance_t balance;
-    uint32_t number;
-
-    strlcpy(filename, Test_TempPath("wc3-unit-classification-save.bin"), sizeof(filename));
-    setup_test_world();
-    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
-    balance = *unit->data.UnitBalance;
-    balance.type = "Peon,Sapper";
-    unit->data.UnitBalance = &balance;
-    unit->script_unit_types = 1u << 19; /* UNIT_TYPE_ANCIENT added */
-    unit->script_unit_types_removed = 1u << 17; /* UNIT_TYPE_SAPPER removed */
-    number = unit->s.number;
-    T_ASSERT(WriteGame(filename));
-    unit->script_unit_types = unit->script_unit_types_removed = 0;
-    T_ASSERT(ReadGame(filename));
-    unit = globals.edicts + number;
-    T_EQ(unit->script_unit_types, 1u << 19);
-    T_EQ(unit->script_unit_types_removed, 1u << 17);
 }
 
 #endif

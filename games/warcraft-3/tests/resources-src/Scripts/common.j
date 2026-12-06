@@ -48,6 +48,7 @@ type camerafield     extends handle
 type gamestate        extends handle
 type fgamestate       extends gamestate
 type limitop          extends handle
+type pathingtype      extends handle
 type fogstate         extends handle
 type unittype        extends handle
 type attacktype      extends handle
@@ -132,6 +133,9 @@ native ConvertPlayerSlotState takes integer i returns playerslotstate
 native ConvertPlayerColor    takes integer i returns playercolor
 native ConvertCameraField    takes integer i returns camerafield
 native ConvertFGameState     takes integer i returns fgamestate
+native ConvertPathingType   takes integer i returns pathingtype
+native IsTerrainPathable    takes real x, real y, pathingtype t returns boolean
+native SetTerrainPathable   takes real x, real y, pathingtype t, boolean flag returns nothing
 native ConvertLimitOp        takes integer i returns limitop
 native ConvertFogState       takes integer i returns fogstate
 native ConvertUnitType       takes integer i returns unittype
@@ -493,6 +497,14 @@ globals
     constant aidifficulty AI_DIFFICULTY_NORMAL = ConvertAIDifficulty(1)
     constant aidifficulty AI_DIFFICULTY_INSANE = ConvertAIDifficulty(2)
     constant gamespeed MAP_SPEED_FAST = ConvertGameSpeed(3)
+    constant pathingtype PATHING_TYPE_ANY = ConvertPathingType(0)
+    constant pathingtype PATHING_TYPE_WALKABILITY = ConvertPathingType(1)
+    constant pathingtype PATHING_TYPE_FLYABILITY = ConvertPathingType(2)
+    constant pathingtype PATHING_TYPE_BUILDABILITY = ConvertPathingType(3)
+    constant pathingtype PATHING_TYPE_PEONHARVESTPATHING = ConvertPathingType(4)
+    constant pathingtype PATHING_TYPE_BLIGHTPATHING = ConvertPathingType(5)
+    constant pathingtype PATHING_TYPE_FLOATABILITY = ConvertPathingType(6)
+    constant pathingtype PATHING_TYPE_AMPHIBIOUSPATHING = ConvertPathingType(7)
     constant playerstate PLAYER_STATE_GAME_RESULT = ConvertPlayerState(0)
     constant playerstate PLAYER_STATE_RESOURCE_GOLD = ConvertPlayerState(1)
     constant playerstate PLAYER_STATE_RESOURCE_LUMBER = ConvertPlayerState(2)

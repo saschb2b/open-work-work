@@ -210,6 +210,7 @@ static void reset_test_state(void) {
     G_ClearJassGroupRegistry();
     G_ClearRegionRegistry();
     G_ClearLeaderboardRegistry();
+    G_ClearTerrainPathEdits();
     G_ClearMultiboardRegistry();
     G_ClearHashtableRegistry();
     memset(&level, 0, sizeof(level));
@@ -259,6 +260,7 @@ static bool run_test_jass_impl(cstring_t src, cstring_t expected, bool reforged)
         .RuntimeError     = ignore_jass_error,
         .SaveHandle       = G_SaveJassHandle,
         .LoadHandle       = G_LoadJassHandle,
+        .HandleId         = G_JassHandleId,
         .VariableChanged  = G_JassVariableChanged,
     ));
     level.vm = jass_newstate();
