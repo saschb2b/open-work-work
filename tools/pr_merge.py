@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """Merge a pull request into dev, after the checks docs/pull-requests.md ("Merging") asks for.
 
-  python3 tools/pr_merge.py N            check pull request N, then merge it
+  python3 tools/pr_merge.py --arm N      right after opening N: GitHub merges it once its required checks pass
+  python3 tools/pr_merge.py N            check pull request N, then merge it now
   python3 tools/pr_merge.py --check N    only say whether it could merge now, and what is missing
 
-It refuses unless all of this holds, and says which part does not:
+--arm is the normal way. dev's ruleset requires every CI job on the head commit, so GitHub's auto-merge waits for
+the checks of the last push, however late it comes; nobody has to stay to press merge. --arm refuses a closed
+pull request, a draft, another base, an open "Decision for the owner" and a red dev, then runs
+`gh pr merge N --auto --merge`. A conflict does not block arming: the pull request merges once the conflict is
+resolved and the checks of that push pass.
+
+Merging now refuses unless all of this holds, and says which part does not:
 
   - the pull request is open, not a draft, and targets dev;
   - GitHub reports no conflict with dev, and dev has not since changed a file the branch changes. With either, the
@@ -15,7 +22,7 @@ It refuses unless all of this holds, and says which part does not:
   - dev's own last CI run did not fail (--fixes-dev for the pull request that repairs it);
   - its description holds no open "Decision for the owner" (--owner-decided once the owner has answered).
 
-Then it runs `gh pr merge N --merge --match-head-commit <sha>`: a merge commit, never squash, never --auto.
+Then it runs `gh pr merge N --merge --match-head-commit <sha>`: a merge commit, never squash.
 
 Why a script: on 2026-12-06 dev broke twice in two hours, both times by a merge made before the checks of the head
 commit had finished. #79 was merged eight seconds after the push that merged dev into it, and all three builds of
@@ -70,8 +77,9 @@ def check_state(check: dict) -> str:
 
 
 def problems(number: int, run=gh, overlap=both_changed, owner_decided: bool = False,
-             fixes_dev: bool = False) -> tuple[list[str], dict]:
-    """Why pull request `number` must not merge now (empty when it may), and the pull request as gh describes it."""
+             fixes_dev: bool = False, arming: bool = False) -> tuple[list[str], dict]:
+    """Why pull request `number` must not merge now (empty when it may), and the pull request as gh describes it.
+    With `arming`, only what must stop auto-merge: GitHub itself waits for the checks and for a resolved conflict."""
     for _ in range(MERGEABLE_TRIES):  # GitHub works a conflict out when first asked, and answers UNKNOWN meanwhile
         pr = json.loads(run("pr", "view", str(number), "--json", PR_FIELDS))
         if pr.get("mergeable") != "UNKNOWN" or pr["state"] != "OPEN":
@@ -87,6 +95,8 @@ def problems(number: int, run=gh, overlap=both_changed, owner_decided: bool = Fa
     if OWNER_QUESTION.search(pr.get("body") or "") and not owner_decided:
         found.append(f"#{number}'s description asks for a decision of the owner: it waits for the answer "
                      f"(--owner-decided once it is given)")
+    if arming:
+        return found + red_dev(run, fixes_dev), pr
     again = f"in its branch run `git fetch origin {BASE} && git merge origin/{BASE}` (once, never a rebase), run " \
             f"the suites for those files, push, and let CI run on the result"
     shared = overlap(pr["headRefOid"])
@@ -108,12 +118,28 @@ def problems(number: int, run=gh, overlap=both_changed, owner_decided: bool = Fa
         found.append(f"#{number} has failing checks: {', '.join(failed)}")
     if pending:
         found.append(f"#{number} has checks still running: {', '.join(pending)}")
+    return found + red_dev(run, fixes_dev), pr
+
+
+def red_dev(run, fixes_dev: bool) -> list[str]:
+    """Why nothing may merge onto dev now: its last CI run failed and this is not the fix."""
     runs = json.loads(run("run", "list", "--branch", BASE, "--workflow", "CI", "--limit", "1", "--json",
                           "conclusion,headSha,url"))
     if runs and runs[0].get("conclusion") == "failure" and not fixes_dev:
-        found.append(f"{BASE} is red at {runs[0]['headSha'][:8]} ({runs[0].get('url', '')}): nothing merges onto it "
-                     f"but its fix (--fixes-dev), which the pull request that merged last writes")
-    return found, pr
+        return [f"{BASE} is red at {runs[0]['headSha'][:8]} ({runs[0].get('url', '')}): nothing merges onto it "
+                f"but its fix (--fixes-dev), which the pull request that merged last writes"]
+    return []
+
+
+def arm(number: int, run=gh, **allow) -> tuple[bool, str]:
+    found, pr = problems(number, run, arming=True, **allow)
+    if found:
+        return False, "\n".join(found)
+    run("pr", "merge", str(number), "--auto", "--merge")
+    conflict = " It conflicts with dev now: merge origin/dev in once and push." \
+        if pr.get("mergeable") == "CONFLICTING" else ""
+    return True, (f"#{number} merges into {BASE} by itself once the required checks of its head commit pass: "
+                  f"{pr['title']}.{conflict}")
 
 
 def merge(number: int, run=gh, overlap=both_changed, **allow) -> tuple[bool, str]:
@@ -129,6 +155,7 @@ def merge(number: int, run=gh, overlap=both_changed, **allow) -> tuple[bool, str
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("number", type=int, help="the pull request")
+    ap.add_argument("--arm", action="store_true", help="turn on auto-merge: GitHub merges once the checks pass")
     ap.add_argument("--check", action="store_true", help="only report; merge nothing")
     ap.add_argument("--owner-decided", action="store_true", help="the owner answered the description's question")
     ap.add_argument("--fixes-dev", action="store_true", help="this pull request repairs a red dev")
@@ -138,7 +165,7 @@ def main() -> int:
         found, pr = problems(args.number, **allow)
         print("\n".join(found) if found else f"#{args.number} can merge: {pr['title']}")
         return 1 if found else 0
-    ok, text = merge(args.number, **allow)
+    ok, text = (arm if args.arm else merge)(args.number, **allow)
     print(text)
     return 0 if ok else 1
 
