@@ -8,6 +8,7 @@
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
+#include "ed_grid.h"
 #include "ed_region.h"
 #include "ed_ghost.h"
 #include "ed_select.h"
@@ -240,6 +241,7 @@ static void Ed_DrawOverlays(void) {
     if (nk_begin(nk, "overlay", nk_rect(0, 0, (float)ed.window.width, (float)ed.window.height),
                  NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
         struct nk_command_buffer *out = nk_window_get_canvas(nk);
+        Ed_DrawGrid(out);
         Ed_DrawPathing(out);
         Ed_DrawRegions(out);
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);

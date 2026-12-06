@@ -662,7 +662,7 @@ static void TE_StepLayers(void) {
         if (!ed.doc.open) break;
         T_EQ(TE_ShownCount(LAYER_DOODADS), 3u);
         T_EQ(TE_ShownCount(LAYER_UNITS), 6u);
-        T_EQ(te.fills, 2u);
+        T_EQ(te.fills - Ed_GridDrawn()->shades, 2u); /* the regions; the border's shade apart (ed_grid.c) */
         T_EQ(te.strokes, 2u);
         T_ASSERT(TE_Find("Region 000") && TE_Find("Region 001"));
         T_ASSERT(TE_Click("Ansicht-R"));
@@ -689,7 +689,7 @@ static void TE_StepLayers(void) {
         te.stage++;
         break;
     case 5:
-        T_EQ(te.fills, 0u);
+        T_EQ(te.fills - Ed_GridDrawn()->shades, 0u);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
