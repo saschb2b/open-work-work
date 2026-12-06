@@ -480,7 +480,7 @@ void Ed_UnitPalette(float min_w) {
         nk_style_push_vec2(nk, &nk->style.window.spacing, nk_vec2((float)lay->div, row - menu));
         nk_layout_row_dynamic(nk, menu, 1);
         uint32_t const owner = Ed_Drop(Ed_OwnerText, edu.num_owners, edu.owner, w, menu);
-        if (owner != edu.owner) edu.owner = owner, edu.object = -1;
+        edu.owner = owner;
         bool const items = edu.race == RACE_ITEMS;
         nk_layout_row(nk, NK_STATIC, menu, items ? 1 : 2, (float[]){ (float)race->w, (float)melee->w });
         uint32_t const chose = Ed_Drop(Ed_RaceText, ED_RACES, edu.race, w, menu);
@@ -490,7 +490,11 @@ void Ed_UnitPalette(float min_w) {
             edu.level = Ed_Drop(Ed_LevelText, edu.levels + 1, edu.level, w, menu);
             edu.cls = Ed_Drop(Ed_ClassText, ED_CLASSES, edu.cls, w, menu);
         } else nk_layout_row_dynamic(nk, menu, 1), nk_spacing(nk, 1);
-        if (chose != edu.race) edu.race = chose, edu.object = -1;
+        edu.race = chose;
+        /* The chosen object stays chosen while the menus' new choice still lists it: another player keeps the unit
+         * (the owner menu put it down, and the next clicks on the map placed nothing and said nothing); another race,
+         * or a neutral for the start location, has no such object and puts it down. */
+        if (edu.object >= 0 && !Ed_UnitShown(&edu.objects[edu.object])) edu.object = -1;
         nk_style_pop_vec2(nk);
         nk_layout_row_dynamic(nk, list, 1);
         if (nk_group_begin(nk, "unitlist", NK_WINDOW_BORDER)) {
