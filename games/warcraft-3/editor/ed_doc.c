@@ -11,6 +11,7 @@
 #include "ed_models.h"
 #include "ed_mapscript.h"
 #include "ed_melee.h"
+#include "ed_backup.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -172,11 +173,13 @@ static bool Ed_Rebase(cstring_t disk) {
     return true;
 }
 
-/* Write the document to a disk file: the archive as it was when no file changed, else a new one. */
-static bool Ed_Write(cstring_t disk) {
+/* Write the document to a disk file: the archive as it was when no file changed, else a new one. A save (backup)
+ * first keeps the file it replaces as its backup (ed_backup.c); test-play's copy has none. */
+static bool Ed_Write(cstring_t disk, bool backup) {
     char err[256] = "";
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
     ed.status[0] = '\0'; /* before the script is written: what that says stays on the status bar after the save */
+    if (backup && !Ed_Backup(disk)) return false;
     /* World Editor writes the script on every save: a changed map's generated parts follow its files, and a map
      * without a script (New Map's) gets the whole one (ed_mapscript.c) */
     if (!Ed_Unchanged() || Ed_ScriptMissing()) Ed_MapScriptSave();
@@ -195,7 +198,7 @@ static bool Ed_Write(cstring_t disk) {
 }
 
 bool Ed_Save(void) {
-    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk)) return false;
+    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk, true)) return false;
     ed.doc.saved = (int32_t)ed.doc.done;
     return true;
 }
@@ -206,7 +209,7 @@ bool Ed_SaveAs(cstring_t path) {
     if (!ed.doc.open) return false;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps, such as Maps\\MyMap.w3x"), false;
-    if (!Ed_Write(disk)) return false;
+    if (!Ed_Write(disk, true)) return false;
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
     ed.doc.saved = (int32_t)ed.doc.done;
@@ -218,7 +221,7 @@ bool Ed_WriteCopy(cstring_t path) {
     PATHSTR disk;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps"), false;
-    return Ed_Write(disk);
+    return Ed_Write(disk, false);
 }
 
 bool Ed_Dirty(void) { return ed.doc.open && ed.doc.saved != (int32_t)ed.doc.done; }

@@ -36,6 +36,7 @@ nav:
     - 'M1: the editor shell': editor/shell.md
     - Panning by dragging: editor/viewport-pan.md
     - Escape and the overwrite question: editor/escape.md
+    - A backup on every save: editor/backup.md
     - New Map: editor/new-map.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
