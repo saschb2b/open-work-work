@@ -1,0 +1,3 @@
+- **The map editor comes with the game as a preview.** The launcher has a small Editor button beside Settings that
+  opens Open Work Work's own map editor: open, edit and save maps, and test-play them ([the editor](docs/editor.md)).
+  Play keeps the page's one large button, and Steam Deck Game Mode still shows no Editor.
