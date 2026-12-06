@@ -10,12 +10,12 @@
  * stroke costs what it touches on a map of any size, and the blight from the document's blight mask.
  */
 #include "ed_local.h"
+#include "ed_brushmark.h"
 #include "games/warcraft-3/common/w3_placing.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
 
-#define ED_BRUSH_DOT 3.0f    // pixels; half the side of the mark on each vertex under the brush
 #define ED_GROUND_ZERO 0x2000 // raw height of ground zero, DECODE_HEIGHT's bias: Smooth weighs heights from it
 #define ED_RAW_UNIT 4        // raw height units per world unit: DECODE_HEIGHT's divisor, for a water level from a layer
 #define ED_VARIATION 0x1F    // a vertex's ground variation: five bits of its detail byte, a [TerrainCellRarity] id
@@ -32,7 +32,6 @@ _Static_assert(offsetof(w3eVertex_t, height) == 0 && offsetof(w3eVertex12_t, hei
 _Static_assert(offsetof(w3eVertex_t, water) == 2 && offsetof(w3eVertex12_t, water) == 2,
                "the water brushes write a vertex's water level as its second two bytes in both versions");
 
-static struct nk_color const ed_brush_dot = { 255, 255, 255, 220 };
 
 /* Where a vertex keeps its ground tile, its flags, its ground variation (shifted up in its detail byte) and its cliff
  * byte, in war3map.w3e version 11 and in version 12, as war3map_vertices.h's W3E_DecodeVertex reads them. */
@@ -105,6 +104,19 @@ static float Ed_Weight(edFoot_t const *f, int32_t x, int32_t y) {
     float const d = f->square ? MAX(dx, dy) : sqrtf(dx * dx + dy * dy), t = d / (r + 0.5f);
     if (x < 0 || y < 0 || x >= (int32_t)ed.doc.w3e->width || y >= (int32_t)ed.doc.w3e->height) return 0;
     return !f->square && d > r ? 0 : 1 - t * t;
+}
+
+uint32_t Ed_BrushRows(float x, float y, edBrushRow_t rows[ED_MAX_BRUSH]) {
+    edFoot_t const f = Ed_Footprint(x, y);
+    uint32_t n = 0;
+    FOR_LOOP(j, MIN(f.n, ED_MAX_BRUSH)) {
+        int32_t const vy = f.y0 + (int32_t)j;
+        int32_t x0 = INT32_MAX, x1 = INT32_MIN;
+        FOR_LOOP(i, f.n) if (Ed_Weight(&f, f.x0 + (int32_t)i, vy) > 0)
+            x0 = MIN(x0, f.x0 + (int32_t)i), x1 = f.x0 + (int32_t)i;
+        if (x0 <= x1) rows[n++] = (edBrushRow_t){ vy, x0, x1 };
+    }
+    return n;
 }
 
 /* Noise's numbers, -1 to 1, from the brushes' generator (W3_Rand, as the placements'). */
@@ -522,7 +534,11 @@ void Ed_TerrainPush(edCmd_t *cmd, uint8_t *before) {
 void Ed_BrushEnd(void) {
     uint8_t *before = ed.brush.before;
     ed.brush.before = NULL;
-    if (before) Ed_TerrainPush(&(edCmd_t){ .kind = CMD_TERRAIN }, before);
+    if (!before) return;
+    /* before the edit joins the history: what that says (a melee map no longer one) goes on a line without the last
+     * stroke's */
+    Ed_StrokeEnded((edBrush_t)ed.brush.tool, memcmp(before, Ed_Verts(), Ed_VertBytes()));
+    Ed_TerrainPush(&(edCmd_t){ .kind = CMD_TERRAIN }, before);
 }
 
 /* Undo puts the tile lists, the rectangle and the lifted z back as they were, redo as the edit left them. */
@@ -542,23 +558,4 @@ void Ed_TerrainFree(edCmd_t *cmd) {
     FOR_LOOP(i, t->sets ? 2 : 0) Ed_FreeTileset(&t->sets[i]);
     free(t->verts), free(t->lifts), free(t->sets);
     t->verts = NULL, t->lifts = NULL, t->sets = NULL;
-}
-
-/* The vertices a height brush would change where the pointer is, a mark on each. */
-void Ed_DrawBrush(struct nk_command_buffer *out) {
-    vec3_t hit;
-    if (ed.brush.tool < 0 || (!ed.over_map && ed.drag != DRAG_BRUSH)) return;
-    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return;
-    edFoot_t const f = Ed_Footprint(hit.x, hit.y);
-    FOR_LOOP(j, f.n) FOR_LOOP(i, f.n) {
-        int32_t const vx = f.x0 + (int32_t)i, vy = f.y0 + (int32_t)j;
-        struct nk_vec2 p;
-        if (Ed_Weight(&f, vx, vy) <= 0) continue;
-        float const wx = ed.doc.w3e->center[0] + vx * (float)TILE_SIZE;
-        float const wy = ed.doc.w3e->center[1] + vy * (float)TILE_SIZE;
-        float const d = ED_BRUSH_DOT;
-        size_t const at = (size_t)vy * ed.doc.w3e->width + (size_t)vx;
-        if (!Ed_Project(wx, wy, W3_VertexZ(ed.doc.w3e, NULL, at), &p)) continue;
-        nk_fill_circle(out, nk_rect(p.x - d, p.y - d, 2 * d, 2 * d), ed_brush_dot);
-    }
 }

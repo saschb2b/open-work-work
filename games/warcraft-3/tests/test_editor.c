@@ -384,6 +384,7 @@ void TE_Begin(teStep_t step) {
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("fs_expansion_archive_prefix", "War3x"); /* as games/warcraft-3/share/config.cfg sets it */
     Cvar_Set("data", te.home); /* test-play passes the data folder on */
+    Cvar_Set("ed_open_folder", ""), Cvar_Set("ed_save_folder", ""); /* no dialog folder from the test before */
     Cvar_Set("ed_new_map_on_start", "0"); /* config.cfg's 1, once a test has run it, would give every test a map */
 }
 
@@ -662,7 +663,7 @@ static void TE_StepLayers(void) {
         if (!ed.doc.open) break;
         T_EQ(TE_ShownCount(LAYER_DOODADS), 3u);
         T_EQ(TE_ShownCount(LAYER_UNITS), 6u);
-        T_EQ(te.fills, 2u);
+        T_EQ(te.fills - Ed_GridDrawn()->shades, 2u); /* the regions; the border's shade apart (ed_grid.c) */
         T_EQ(te.strokes, 2u);
         T_ASSERT(TE_Find("Region 000") && TE_Find("Region 001"));
         T_ASSERT(TE_Click("Ansicht-R"));
@@ -689,7 +690,7 @@ static void TE_StepLayers(void) {
         te.stage++;
         break;
     case 5:
-        T_EQ(te.fills, 0u);
+        T_EQ(te.fills - Ed_GridDrawn()->shades, 0u);
         TE_Key(SDLK_q, KMOD_LCTRL), te.stage++;
         break;
     }
@@ -854,7 +855,8 @@ edCmd_t const *TE_Stroke(float x, float y) {
  * Editor does; a toolbar button shows its string while the pointer rests on it and runs the menu item's action. */
 static void TE_StepToolbar(void) {
     static cstring_t const icons[] = { "Editor-Toolbar-NewMap-R.blp", "Editor-Toolbar-OpenMap.blp",
-                                       "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp", "Editor-Toolbar-Redo.blp",
+                                       "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Cut.blp", "Editor-Toolbar-Copy-R.blp",
+                                       "Editor-Toolbar-Paste.blp", "Editor-Toolbar-Undo.blp", "Editor-Toolbar-Redo.blp",
                                        "Editor-TestMap.blp" };
     struct nk_vec2 p;
     float x, y;
@@ -866,8 +868,8 @@ static void TE_StepToolbar(void) {
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
          * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; the
          * Region palette's Add; then the Doodad palette's three categories and RegionPropsDialog's RegionIcon */
-        T_EQ(te.num_textures, 6u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
-        T_EQ(te.num_images, 6u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
+        T_EQ(te.num_textures, 9u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
+        T_EQ(te.num_images, 9u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

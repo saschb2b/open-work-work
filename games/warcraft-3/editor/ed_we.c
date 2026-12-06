@@ -13,6 +13,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_gamecam.h"
+#include "ed_grid.h"
 #include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_region.h"
@@ -22,6 +23,8 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_variation.h"
+#include "ed_ghost.h"
 #include "ed_status.h"
 #include "ed_object.h"
 #include "ed_import.h"
@@ -143,6 +146,15 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_ITEMTABLES] = "WESTRING_MENU_ITEMTABLES",
     [S_RANDOMGROUPS] = "WESTRING_RANDOMGROUPS",
     [S_ITEMTABLES] = "WESTRING_ITEMTABLES",
+    [S_MENU_CUT] = "WESTRING_MENU_CUT",
+    [S_MENU_COPY] = "WESTRING_MENU_COPY",
+    [S_MENU_PASTE] = "WESTRING_MENU_PASTE",
+    [S_TOOLBAR_CUT] = "WESTRING_TOOLBAR_CUT",
+    [S_TOOLBAR_COPY] = "WESTRING_TOOLBAR_COPY",
+    [S_TOOLBAR_PASTE] = "WESTRING_TOOLBAR_PASTE",
+    [S_UNDO_PASTE_DOODAD] = "WESTRING_UNDO_PASTE_DOODAD",
+    [S_UNDO_PASTE_UNIT] = "WESTRING_UNDO_PASTE_UNIT",
+    [S_PASTEMODE] = "WESTRING_PASTEMODE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -583,6 +595,7 @@ static void Ed_LoadStrings(void) {
     FOR_LOOP(s, S_COUNT) Ed_Resolve(ini, ed_string_keys[s], ed.text[s]);
     Ed_LoadObjects(ini); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
     Ed_LoadGameCam(ini);
+    Ed_LoadGrid(ini);
     Ed_LoadData(ini);
     Ed_LoadTiles(ini);
     Ed_LoadCliffs(ini);
@@ -593,6 +606,8 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadVariation(ini);
+    Ed_LoadGhost();
     Ed_LoadImport(ini), Ed_LoadSound(ini);
     Ed_LoadStatus(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
