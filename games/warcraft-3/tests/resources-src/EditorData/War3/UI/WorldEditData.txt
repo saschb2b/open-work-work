@@ -91,6 +91,12 @@ RandomBuildingScale=4.5
 StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.70,0.30
 SmoothBrushWeightsReverse=1.00,0.10
+// New Map's sizes: a map wider than high and a smaller largest size than retail's 64,64, 32 and 480. Lordaeron
+// Summer is retail's tileset too, but the second row of [TileSets] here.
+DefaultMapSize=64,32
+MinimumMapSize=32
+MaximumMapSize=128
+DefaultTileset=L
 
 // The Doodad palette's categories in file order, letters no retail table uses; QQ is no letter (skipped, logged).
 [DoodadCategories]
@@ -133,6 +139,13 @@ StartLocation=Objects\Test\StartLocation.mdl
 InvalidObject=Objects\Test\InvalidObject.mdl
 InvalidModel=Objects\Test\InvalidModel.mdl
 RandomUnitModel=Objects\Test\RandomObject.mdl
+// The toolbar's icons: New Map's is no retail file's, the others are retail's.
+ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-R.blp
+ToolBarIcon_Open=ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp
+ToolBarIcon_Save=ReplaceableTextures\WorldEditUI\Editor-Toolbar-SaveMap.blp
+ToolBarIcon_Undo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Undo.blp
+ToolBarIcon_Redo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Redo.blp
+ToolBarIcon_TestMap=ReplaceableTextures\WorldEditUI\Editor-TestMap.blp
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]

@@ -82,6 +82,11 @@ RandomBuildingScale=6.0
 StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.50,0.50
 SmoothBrushWeightsReverse=0.90,0.20
+// New Map's sizes and tileset, none of them retail's: a map higher than wide, Northrend.
+DefaultMapSize=32,64
+MinimumMapSize=32
+MaximumMapSize=96
+DefaultTileset=N
 
 // The Doodad palette's categories in another order than Reign of Chaos's; B holds no object of the tables.
 [DoodadCategories]
@@ -126,6 +131,12 @@ StartLocation=Objects\Test\StartLocation.mdl
 InvalidObject=Objects\Test\Gone.mdl
 InvalidModel=Objects\Test\InvalidModel.mdl
 RandomUnitModel=Objects\Test\RandomObject.mdl
+ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-X.blp
+ToolBarIcon_Open=ReplaceableTextures\WorldEditUI\Editor-Toolbar-OpenMap.blp
+ToolBarIcon_Save=ReplaceableTextures\WorldEditUI\Editor-Toolbar-SaveMap.blp
+ToolBarIcon_Undo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Undo.blp
+ToolBarIcon_Redo=ReplaceableTextures\WorldEditUI\Editor-Toolbar-Redo.blp
+ToolBarIcon_TestMap=ReplaceableTextures\WorldEditUI\Editor-TestMap.blp
 
 // The minimap's filters, off so a test reads the colours it is drawn from (retail: 2, .5 and 10, in both editions).
 [MinimapGeneration]

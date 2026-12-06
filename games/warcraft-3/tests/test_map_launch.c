@@ -194,3 +194,17 @@ TEST(process_map_launch, script_edited_map_runs_its_trigger) {
     T_ASSERT(G_TestLaunchedGold(0, &gold));
     T_EQ(gold, 3217);
 }
+
+/* Launch-newmap is the map the editor's File > New Map makes from the editor's fixture data, in each edition's format
+ * (maptool -newmap -save at fixture time, docs/editor/new-map.md): one user player, nothing placed, and no script,
+ * so the script test_editor_newmap.c pastes into it is put in by maptool -script -j. Its config() sets up player 1
+ * and its main() asserts it, so the player's state proves both ran. */
+static void expect_new_map_plays(cstring_t map) {
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+    T_EQ(sv.state, ss_game);
+    expect_launched_player(0, LAUNCH_USER, false);
+}
+
+TEST(process_map_launch, newmap_roc_plays) { expect_new_map_plays("Maps/Launch-newmap.w3m"); }
+TEST(process_map_launch, newmap_tft_plays) { expect_new_map_plays("Maps/Launch-newmap.w3x"); }
