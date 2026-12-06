@@ -2417,6 +2417,13 @@ CLIENTCOMMAND(ScoreScreenAllyColors) {
     G_ScoreTransitionToggleAllyColors(clent);
 }
 
+/* Alt-A and the Ally Color Mode button: player colours -> minimap ally colours -> minimap and world. */
+CLIENTCOMMAND(MinimapAllyColors) {
+    (void)argc; (void)argv;
+    G_SetMinimapAllyColor(clent->client, (clent->client->ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR] + 1) % 3);
+    G_RefreshResourceBar(clent);
+}
+
 CLIENTCOMMAND(ScoreScreenScroll) {
     char *end;
     float pos;
@@ -3569,6 +3576,7 @@ clientCommand_t clientCommands[] = {
     { "scorescreen_sort", CMD_ScoreScreenSort },
     { "scorescreen_teams", CMD_ScoreScreenTeams },
     { "scorescreen_allycolors", CMD_ScoreScreenAllyColors },
+    { "allycolors", CMD_MinimapAllyColors },
     { "jassdialog", CMD_JassDialogChoice },
     { "debugspawn", CMD_DebugSpawn },
     { "enemiesclear", CMD_EnemiesClear },
