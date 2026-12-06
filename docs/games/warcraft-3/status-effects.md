@@ -75,7 +75,7 @@ movement arithmetic, avoiding double application during the migration.
 
 The serialized modifier descriptors advance save format 80 to 81.
 
-## Held item and ability modifiers (save v169)
+## Held item and ability modifiers (save v171)
 
 A bonus that belongs to something the unit holds, not to a buff, is a passive modifier: an entry in
 `unitState_t.passive` (`unitPassiveModifier_t`: the alias rawcode that added it plus a `wc3_status_modifier_t`).

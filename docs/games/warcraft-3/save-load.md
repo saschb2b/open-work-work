@@ -69,6 +69,9 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 169 (browser 29) carries JASS snapshot version 13, the VM's return-bug handle table, described with the
+JASS snapshot below. `wc3_save.return_bug_handle_ids_round_trip` covers it.
+
 Version 168 (browser 28) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
 a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
 `G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle
@@ -1386,6 +1389,16 @@ when a crippled melee player's reveal countdown runs out
 ([Melee Cripple Reveal](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#melee-cripple-reveal)).
 It is a `level_fields` entry, so a revealed player stays revealed to the same enemies after a load. Regression:
 `wc3_save.cripple_exposure_round_trips`.
+
+Native version 169 and browser version 29 carry JASS snapshot version 13, which adds the VM's return-bug table after
+the globals: a `uint32_t` bucket count (0 when the script never turned a handle into an integer, else
+`BZ_JASS_HANDLE_ID_BUCKETS`) and each bucket as a sparse array of handles indexed by handle id, written with the
+ordinary value encoder. Pre-1.24 maps (DotA 6.61c, JDay) keep handle ids in game caches and integer arrays and turn
+them back into handles after a load; see [the return bug](custom-map-script-contracts.md#jass). A handle held in a
+`handle`-typed variable is written with the type it was created with (`jassref_t.type`), because the snapshot has no
+encoding for a bare `handle`. Regressions:
+`wc3_save.return_bug_handle_ids_round_trip`, `wc3_custom_maps.jass_snapshot_before_per_player_values_is_rejected`
+(versions 11 and 12 are refused).
 
 Native version 163 and browser version 23 save each multiboard's cells as a count and that many cells, the shape of
 the leaderboard registry below. Cells used to be inline (24 x 12); each board now owns one block of exactly
