@@ -685,7 +685,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     ps->race = G_StartRace(player);
     ps->name = (string_t)name;
     ps->start_location = player ? (int32_t)playernum : -1;
-    ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint16_t)MIN(MAX(0, game.constants.foodCeiling), USHRT_MAX);
+    ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint32_t)MAX(0, game.constants.foodCeiling);
     ps->stats[PLAYERSTATE_GOLD_UPKEEP_RATE] = 100;
     ps->stats[PLAYERSTATE_LUMBER_UPKEEP_RATE] = 100;
     /* Neutral Hostile awards creep bounty by default; maps may override via SetPlayerState. */

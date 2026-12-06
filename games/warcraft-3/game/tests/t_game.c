@@ -431,11 +431,11 @@ TEST(wc3_game, give_resource_cheats_target_issuing_player_without_selection) {
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 10100);
     T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 10200);
 
-    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 65000;
-    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 64000;
+    client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9996000;
+    client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 9995000;
     G_ClientCommand(clent, 3, give_res);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], USHRT_MAX);
-    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], USHRT_MAX);
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999); /* retail's cap, RESOURCE_MAX */
+    T_EQ(client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     gi.CvarString = old_cvar;
 }
@@ -881,8 +881,8 @@ TEST(wc3_game, starting_resource_cheat_waits_for_playable_human_state) {
     game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 0;
     game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 750;
     game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 200;
-    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 65000;
-    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 64000;
+    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 9996000;
+    game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = 9995000;
 
     gi.CvarString = allowed_starting_resources_cvar;
     G_ResetStartingResourceCheat();
@@ -892,8 +892,8 @@ TEST(wc3_game, starting_resource_cheat_waits_for_playable_human_state) {
     T_EQ(game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 0);
     T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 750);
     T_EQ(game.clients[1].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 200);
-    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD], USHRT_MAX);
-    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], USHRT_MAX);
+    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_GOLD], 9999999); /* retail's cap, RESOURCE_MAX */
+    T_EQ(game.clients[2].ps.stats[PLAYERSTATE_RESOURCE_LUMBER], 9999999);
 
     /* Human02-style late starting-resource assignment after the intro. */
     game.clients[0].ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 300;

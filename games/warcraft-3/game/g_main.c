@@ -610,7 +610,7 @@ void G_ApplyStartingResourceCheat(void) {
         gameClient_t *client = game.clients + i;
         uint32_t const bit = 1u << i;
         int32_t gold, lumber;
-        uint16_t old_gold, old_lumber;
+        uint32_t old_gold, old_lumber;
 
         if (starting_resource_cheat_applied_mask & bit) continue;
         if (!client->mapplayer || !client->mapplayer->used || client->mapplayer->playerType != kPlayerTypeHuman) {
@@ -623,8 +623,8 @@ void G_ApplyStartingResourceCheat(void) {
         old_lumber = client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER];
         gold = (int32_t)old_gold + WC3_CHEAT_STARTING_RESOURCE_BONUS;
         lumber = (int32_t)old_lumber + WC3_CHEAT_STARTING_RESOURCE_BONUS;
-        client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = (uint16_t)MIN(gold, USHRT_MAX);
-        client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = (uint16_t)MIN(lumber, USHRT_MAX);
+        client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
+        client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
         starting_resource_cheat_applied_mask |= bit;
     }
 }

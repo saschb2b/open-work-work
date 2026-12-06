@@ -1242,7 +1242,7 @@ TEST(wc3_unit, neutral_creep_natural_sleep_tracks_night_and_wakes_at_dawn) {
     reset_test_entities();
     setup_test_world();
     edict_t *creep = make_unit(0, 0);
-    uint16_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
+    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
     UnitData_t data = *creep->data.UnitData;
     UnitBalance_t balance = *creep->data.UnitBalance;
     UnitUI_t ui = *creep->data.UnitUI;
@@ -1287,7 +1287,7 @@ TEST(wc3_unit, no_creep_sleep_player_state_blocks_new_natural_sleep) {
     reset_test_entities();
     setup_test_world();
     edict_t *creep = make_unit(0, 0);
-    uint16_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
+    uint32_t *no_creep_sleep = &game.clients[PLAYER_NEUTRAL_AGGRESSIVE].ps.stats[WC3_PLAYERSTATE_NO_CREEP_SLEEP];
 
     G_InitUnitOrders(creep);
 
