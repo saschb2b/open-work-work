@@ -190,15 +190,13 @@ forward, never silence a warning with a flag.
 - **`dev` moving is not an event.** An open pull request is not brought up to date, re-tested or re-reviewed
   because something else merged, and nobody tells working agents that `dev` moved. A branch meets current `dev`
   once, when it merges.
-- **Merging.** When CI is green, the agent that opened the pull request merges it:
-  `gh pr merge N --merge --match-head-commit <sha>`, never `--auto`, never squash. Before that, once:
-  `git fetch origin dev`, then merge `origin/dev` into the branch (never rebase) only if GitHub reports a conflict
-  (`gh pr view N --json mergeable`) or `dev` has since changed a file the branch changes
-  (`git diff --name-only HEAD...origin/dev` against `git diff --name-only origin/dev...HEAD`); push and let CI run
-  on the result. Otherwise merge as it is, however far `dev` has moved. Do not merge onto a red `dev` unless the
-  pull request is its fix; if `dev`'s own CI run goes red after your merge, fix forward at once. Several PRs:
-  merge in dependency order, one at a time ([how](docs/pull-requests.md#merging)). `tools/pr_merge.py N` makes
-  these checks and the merge in one step, and says what is missing: use it instead of typing them.
+- **Merging.** Right after opening the pull request, arm it: `tools/pr_merge.py --arm N` turns on GitHub's
+  auto-merge (a merge commit, never squash), and GitHub merges it once every CI job of its head commit has passed,
+  which `dev`'s ruleset requires. Nobody waits to press merge, and a pull request is never left green and unarmed.
+  One still being worked on is opened as a draft (`gh pr create --draft`, `gh pr ready N` when done).
+  On a conflict, merge `origin/dev` into the branch once (never rebase) and push; it stays armed. A pull request
+  held for a "Decision for the owner" is armed once the owner answers. If `dev`'s own CI run goes red after your
+  merge, fix forward at once ([how](docs/pull-requests.md#merging)).
 - **Releases** follow the release skill: `python3 tools/changelog.py release X.Y.Z` folds `changelog.d/` into
   `CHANGELOG.md` as `## X.Y.Z (YYYY-MM-DD)`, fast-forward `main` to
   `dev`, tag `vX.Y.Z`; [`.github/workflows/release.yml`](.github/workflows/release.yml) builds the Linux and Windows
