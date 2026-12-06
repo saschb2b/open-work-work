@@ -659,10 +659,12 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
 	@# A map whose object data changed as the editor's Object Editor changes it (docs/editor/object-editor.md), with the
 	@# editor data's metadata: the Footman's hit points, a custom Footman of 555, each placed as the Unit palette does,
-	@# and a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level.
+	@# a custom upgrade of Rhme (R000) with five levels, its own gold and a name for its fourth level, and a custom
+	@# ability of AHhb (A000) with five levels and a fifth level's Data A and mana cost, AHhb's second level changed.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -objects $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-data $(EDITOR_DATA_DIR)/War3Local.mpq -obj hfoo.uhpm=777 -new hfoo -obj h000.uhpm=555 -place hfoo,0,0,0 -place h000,256,0,0 \
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
+		-new AHhb -obj A000.alev=5 -obj A000.Hhb1:5=777 -obj A000.amcs:5=20 -obj AHhb.Hhb1:2=123 \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
 	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
 	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with the script test_editor_newmap.c pastes into them put

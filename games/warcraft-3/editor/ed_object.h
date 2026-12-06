@@ -16,24 +16,24 @@
 #include "games/warcraft-3/common/w3_objects.h"
 
 #define ED_OBJ_LEVELS 3     // tree levels between a root and an object: a unit's race, melee or campaign, and group;
-                            // an upgrade's race alone
+                            // an ability's race and class, an upgrade's race alone
+#define ED_OBJ_CLASSES 3    // nodes below a race in a tab with a list table: an ability's Units, Heroes and Items
 #define ED_OBJ_MAX_OPEN 256 // tree nodes open at once; opening one more closes the oldest (logged)
 #define ED_OBJ_LABEL (2 * ED_MAX_STRING + 4) // bytes; a field's "Category - Name", both World Editor strings
 
 /* The strings each tab shows, a key per kind (ed_obj_kind_keys): the tab, the roots, the new object dialog's title
- * and base list, the text dialog's message, the list's column heads, the value dialog's title ("%s" the field) and
- * the Edit menu's items. */
+ * and base list, the text dialog's message, the list's column heads, the value dialog's title ("%s" the field), the
+ * Edit menu's items and, for a kind with levels, a leveled field's prefix ("%d" its level). */
 typedef enum {
     OK_TAB, OK_STANDARD, OK_CUSTOM, OK_CREATE, OK_BASE, OK_ENTERSTRING, OK_FIELDNAME, OK_FIELDVALUE, OK_EDITVALUE,
-    OK_NEW, OK_DELETE, OK_COPY, OK_PASTE, OK_RESETSEL, OK_COUNT
+    OK_NEW, OK_DELETE, OK_COPY, OK_PASTE, OK_RESETSEL, OK_LEVEL, OK_COUNT
 } edObjKindText_t;
 
-/* The strings every tab shares (ed_obj_keys): a doodad's repeated field's suffix ("%d" its variation), an upgrade's
- * leveled field's prefix ("%d" its level), the choice of nothing for a field that can be empty, the new object's
- * name; the View menu's raw data item, the Edit menu's Find items, the Find dialog's title, label and case box, and
- * Shift as a menu writes it before a key. */
+/* The strings every tab shares (ed_obj_keys): a doodad's repeated field's suffix ("%d" its variation), the choice of
+ * nothing for a field that can be empty, the new object's name; the View menu's raw data item, the Edit menu's Find
+ * items, the Find dialog's title, label and case box, and Shift as a menu writes it before a key. */
 typedef enum {
-    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_LEVEL, OT_NONE, OT_NAME,
+    OT_TITLE, OT_MODIFY, OT_RESET, OT_ENTERNUMBER, OT_TRUE, OT_FALSE, OT_DOODVAR, OT_NONE, OT_NAME,
     OT_RAW, OT_FIND, OT_FINDNEXT, OT_FINDPREV, OT_FINDTITLE, OT_FINDLABEL, OT_FINDCASE, OT_SHIFT, OT_COUNT
 } edObjText_t;
 
@@ -44,7 +44,7 @@ typedef enum { OD_NONE, OD_FIELD, OD_NEW, OD_FIND } edObjDialog_t;
 /* An object a tab lists: its id and base (its id for a standard one), the W3O_USE_* class its fields are picked by,
  * its name as the tree shows it, and where the tree puts it under its root (depth levels): units by race, melee or
  * campaign and group, items by class, destructables and doodads by category, upgrades by race (a choice of the race
- * field's type), each an index of the matching names. A custom object of a base the tab does not list sits right
+ * field's type), abilities and buffs by race and class (ed_obj_classes), each an index of the matching names. A custom object of a base the tab does not list sits right
  * under its root (depth 0). */
 typedef struct {
     uint32_t id, base;
@@ -63,6 +63,7 @@ typedef struct {
     char (*choices)[ED_MAX_STRING];               /* every choice's string, the enums' types and choices in order */
     uint32_t num_choices;
     char text[W3O_KINDS][OK_COUNT][ED_MAX_STRING], shared[OT_COUNT][ED_MAX_STRING];
+    char classes[W3O_KINDS][ED_OBJ_CLASSES][ED_MAX_STRING]; /* the nodes below a race (ed_obj_classes) */
     bool loaded, open;
     w3ObjKind_t tab;
     ARRAY(edObj_t, objs);                         /* the tab's objects, standard then custom, each by name */
