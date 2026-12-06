@@ -44,6 +44,11 @@ differ from the ones it holds.
   tables over `War3.mpq`'s: 83 come back identical, and 0.430% of all their cells differ. 81% of those lie in three
   scenario maps whose own object data changes footprints, `(8)AzerothGrandPrix` (20.7%) and `(10)ExtremeCandyWar2004`
   and `2005` (6.9% each); most other maps differ in under 0.2% of their cells, in blocks World Editor left unrebuilt.
+  `(4)TranquilPaths` differs in 472 cells (0.115%), cells the map holds as `0xCA`: the rebuild makes 404 of them `0x40`
+  (the first at pathing cell 404,76) and 68 `0x48` (the first at 384,80), in the south-east. The game reads the map's
+  own `war3map.wpm`, so they do not change where its units walk, and they are far from the north-west ramp whose
+  Peasants stood still (that was the router, see
+  [pathfinding](../games/warcraft-3/pathfinding.md#retail-move-destination-behavior)).
 - **TODO**, not settled by the maps:
   - what the game reads `0x80` as (World Editor sets it with every wall; `WC3_PATH_SOLID` in `common/terrain.h`);
   - whether blight follows the nearest corner only;

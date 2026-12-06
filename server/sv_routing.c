@@ -1852,18 +1852,18 @@ static point2_t LocationToPathMap(vec2_t const *location) {
  * The 'closed' flag means "currently queued"; since a cell is never queued
  * twice, at most width*height cells are queued at once and the ring buffer of
  * width*height+1 never overflows. */
-static bool resolve_heatmap_request(edict_t *goalentity, float radius, uint8_t blocked_flags,
+static bool resolve_heatmap_request(vec2_t const *location, float radius, uint8_t blocked_flags,
                                     point2_t *target, int *radius_cells) {
     uint32_t const map_cells = pathmap.width * pathmap.height;
 
-    if (!goalentity || !target || !radius_cells || !pathmap.data ||
+    if (!location || !target || !radius_cells || !pathmap.data ||
         !pathmap.original || !pathmap.heatmap || !map_cells)
         return false;
 
     *radius_cells = (int)ceilf(MAX(0.f, radius) / pathmap_cell_world_size());
-    *target = LocationToPathMap(&goalentity->s.origin2);
+    *target = LocationToPathMap(location);
     if (!is_pathable_node_original_for_radius_cells_flags(target->x, target->y, *radius_cells, blocked_flags)) {
-        if (!closest_pathable_node_original_flags(&goalentity->s.origin2, radius, blocked_flags, target))
+        if (!closest_pathable_node_original_flags(location, radius, blocked_flags, target))
             return false;
     }
     return true;
@@ -1893,6 +1893,10 @@ bool CM_ClosestReachablePointForRadiusFlags(vec2_t const *from, vec2_t const *ta
     while (!step_heatmap_build(&job, UINT_MAX)) {
         /* UINT_MAX is already effectively unbounded for WC3 pathmap sizes. */
     }
+    /* This flood used the prices and queue that the frame-budgeted job shares. That job used to resume on them and
+     * publish a field rooted here instead of at its own goal, which sent its movers the wrong way; it now starts
+     * over. */
+    heatmap_job.started = false;
     n = CM_GetNormalizedMapPosition(target->x, target->y);
     tx = n.x * pathmap.width;
     ty = n.y * pathmap.height;
@@ -2070,7 +2074,8 @@ uint32_t CM_BuildHeatmapForRadius(edict_t *goalentity, float radius) {
     int cached;
     heatmapJob_t job = { 0 };
 
-    if (!resolve_heatmap_request(goalentity, radius, CM_PATHING_UNWALKABLE, &target, &radius_cells))
+    if (!goalentity || !resolve_heatmap_request(&goalentity->s.origin2, radius, CM_PATHING_UNWALKABLE, &target,
+                                                &radius_cells))
         return 0;
 
     cached = find_cached_heatmap(target, radius_cells, CM_PATHING_UNWALKABLE);
@@ -2099,14 +2104,14 @@ uint32_t CM_BuildHeatmap(edict_t *goalentity) {
 /* Request a game-routing field without doing a synchronous whole-map flood.
  * Cache misses take a place in the shared FIFO so an earlier entity visited
  * every frame cannot repeatedly claim the single build slot. */
-uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
-                                        float radius, uint8_t blocked_flags) {
+static uint32_t request_heatmap(edict_t *requester, edict_t *goalentity, vec2_t const *location,
+                                float radius, uint8_t blocked_flags) {
     point2_t target;
     int radius_cells;
     int cached;
 
     blocked_flags = normalize_blocked_flags(blocked_flags);
-    if (!resolve_heatmap_request(goalentity, radius, blocked_flags, &target, &radius_cells))
+    if (!resolve_heatmap_request(location, radius, blocked_flags, &target, &radius_cells))
         return 0;
 
     cached = find_cached_heatmap(target, radius_cells, blocked_flags);
@@ -2125,6 +2130,17 @@ uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
     if (!heatmap_job.active)
         (void)heatmap_job_start_next();
     return 0;
+}
+
+uint32_t CM_RequestHeatmapForMoverFlags(edict_t *requester, edict_t *goalentity,
+                                        float radius, uint8_t blocked_flags) {
+    return goalentity ? request_heatmap(requester, goalentity, &goalentity->s.origin2, radius, blocked_flags) : 0;
+}
+
+/* A field rooted at a bare point, for a mover's private route end that no entity marks (the closest reachable
+ * point of an unreachable Move); it shares the cache and the FIFO with entity goals. */
+uint32_t CM_RequestHeatmapForPointFlags(edict_t *requester, vec2_t const *point, float radius, uint8_t blocked_flags) {
+    return request_heatmap(requester, NULL, point, radius, blocked_flags);
 }
 
 uint32_t CM_RequestHeatmapForRadiusFlags(edict_t *goalentity, float radius, uint8_t blocked_flags) {
