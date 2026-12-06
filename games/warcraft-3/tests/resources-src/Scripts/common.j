@@ -367,6 +367,7 @@ native UnitInventorySize             takes unit whichUnit returns integer
 native UnitAddType                   takes unit whichUnit, unittype whichUnitType returns boolean
 native UnitRemoveType                takes unit whichUnit, unittype whichUnitType returns boolean
 native UnitDamageTarget              takes unit whichUnit, widget target, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
+native UnitDamagePoint               takes unit whichUnit, real delay, real radius, real x, real y, real amount, boolean attack, boolean ranged, attacktype attackType, damagetype damageType, weapontype weaponType returns boolean
 native GetUnitCurrentOrder           takes unit whichUnit returns integer
 native AddUnitToStock                takes unit whichUnit, integer unitId, integer currentStock, integer stockMax returns nothing
 native RemoveUnitFromStock           takes unit whichUnit, integer unitId returns nothing

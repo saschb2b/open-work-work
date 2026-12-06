@@ -67,6 +67,7 @@ introduced; existing ability procedures and scheduling retain behavior ownership
 | Destructable | `g_destructable.c`, `g_spawn.c` | destructable spawn; map-placed instances keep it for their whole life | entity teardown; death keeps the record for loot and pathing |
 | Construction | `g_building.c` strategies | construction start; presence is the active-construction check | completion and stop/cancel free it after worker cleanup |
 | Item | `g_items.c` | item spawn (`SP_SpawnItem`); every item edict carries it for its whole life | entity teardown; carrier, charges and overrides are rewritten in place |
+| Damage point | `s_attack.c` | `UnitDamagePoint` with a delay, on its own thinker edict (owner = source, `s.origin2` = point) | `damage_point_think` frees the thinker after the hit |
 
 - `G_GetComponent` and the typed getters (`G_GetWaygate`, `G_GetAvatar`,
   `G_GetPolymorph`, `G_GetRaven`, `G_GetEnsnare`, `G_GetArtillery`, `G_GetSleep`,

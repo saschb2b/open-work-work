@@ -7,10 +7,9 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
-- **24 players, as in Warcraft III 1.29.** Maps made for 1.29 and later can fill all 24 player slots: the lobby
-  scrolls through them with the mouse wheel and offers 24 colours, and players 13 to 24 own units, join teams and
-  ally like everyone else. Older 12-player maps play as before, and their hostile creeps now wear the neutral colour
-  instead of maroon. Every LAN player needs this version, and saves from earlier versions don't load.
+- **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
+  Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
+  their delay. Before, the call did nothing. Saves from earlier versions don't load.
 - **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
   (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
   with the life and mana the item gives, used up at that death.
@@ -27,6 +26,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
   armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
   but extra magic damage. Before, every hit dealt its full amount.
+
 - **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
   its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
   custom units kept the armor of the unit they were copied from.

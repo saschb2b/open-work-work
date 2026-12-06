@@ -1792,7 +1792,8 @@ typedef struct shopStockItem_s {
     X(31, IMPALE_WAVE, impale_wave, ImpaleWave, impaleWave_t, LIFECYCLE_POOL_CAP, impale_wave_fields) \
     X(32, LOCUST_SWARM, locust_swarm, LocustSwarm, locustSwarm_t, LIFECYCLE_POOL_CAP, locust_swarm_fields) \
     X(33, LOCUST_MEMBER, locust_member, LocustMember, locustMember_t, LIFECYCLE_POOL_CAP, locust_member_fields) \
-    X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields)
+    X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields) \
+    X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1824,6 +1825,14 @@ typedef struct {
     float damage_per_target, remaining_damage;
     bool capped;
 } carrionWave_t;
+
+/* UnitDamagePoint's delayed hit (s_attack.c): a thinker edict whose owner is the source and s.origin2 the point
+ * waits until fire_ms (level.time) and then hits what is there. source_spawn_time tells a reused source slot apart. */
+typedef struct {
+    component_t component;
+    uint32_t fire_ms, source_spawn_time, atk, dtype; /* atk/dtype: common.j ATTACK_TYPE_* / DAMAGE_TYPE_* */
+    float radius, amount;
+} damagePoint_t;
 
 /* One point-cast Impale wave. Damage and the advancing sweep are simulation
  * owned; visual spikes, stun and lift have separate lifecycles. */
@@ -4275,8 +4284,16 @@ typedef struct {
     uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
     uint32_t dtype; /* DAMAGE_TYPE_* */
 } scriptDamage_t;
+/* UnitDamagePoint: dmg hits every unit at the point within radius, after delay seconds (0 or less: now). */
+typedef struct {
+    scriptDamage_t dmg;
+    vec2_t at;
+    float radius, delay;
+} scriptDamagePoint_t;
 extern float const g_stock_ethereal_bonus[8];
 float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg);
+void G_ScriptDamagePoint(scriptDamagePoint_t const *hit);
+void damage_point_think(edict_t *);
 void T_Damage(edict_t *, edict_t *, int);
 
 // g_utils.c

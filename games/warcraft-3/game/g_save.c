@@ -202,6 +202,7 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
 /* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
 /* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
+/* Browser version 33: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 173). */
 /* Browser version 34: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 174). */
 static uint32_t const save_version = 34;
 #else
@@ -246,6 +247,8 @@ static uint32_t const save_version = 34;
  * as modifiers. */
 /* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
  * alias, which restore that alias's life and mana. */
+/* Version 173 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
+ * on a thinker edict. */
 /* Version 174 widens every per-player table to MAX_PLAYERS 28: 1.29's 24 players, then the neutrals at 24-27 (they
  * were 12-15), and one game client per player number. */
 static uint32_t const save_version = 174;
@@ -351,6 +354,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(brewmaster_burn_think),
     SAVE_CFUNCTION(brewmaster_split_think),
     SAVE_CFUNCTION(S_ChannelThink),
+    SAVE_CFUNCTION(damage_point_think),
 };
 
 static int SaveCFunctionIndex(void *func) {

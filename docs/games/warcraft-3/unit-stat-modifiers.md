@@ -87,7 +87,7 @@ and death. It does not apply weapon-type multipliers or armor.
 
 JASS `UnitDamageTarget` applies its attack and damage types through
 `G_ScriptDamageAmount` before `T_Damage`; see
-[script damage](attack-damage.md#script-damage-unitdamagetarget). Its weapon type
+[script damage](attack-damage.md#script-damage-unitdamagetarget-unitdamagepoint). Its weapon type
 is still unused.
 
 ## Change and test checklist
