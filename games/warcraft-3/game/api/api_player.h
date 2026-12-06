@@ -606,20 +606,12 @@ uint32_t FogEnable(jass_t *j) {
     return 0;
 }
 uint32_t IsFogMaskEnabled(jass_t *j) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        return jass_pushboolean(j, !(client->ps.rdflags & RDF_NOFOGMASK));
-    } else {
-        return jass_pushboolean(j, !(game.clients->ps.rdflags & RDF_NOFOGMASK));
-    }
+    API_EACH_PLAYER(IsFogMaskEnabled);
+    return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOGMASK));
 }
 uint32_t IsFogEnabled(jass_t *j) {
-    if (currentplayer) {
-        gameClient_t *client = PLAYER_CLIENT(currentplayer);
-        return jass_pushboolean(j, !(client->ps.rdflags & RDF_NOFOG));
-    } else {
-        return jass_pushboolean(j, !(game.clients->ps.rdflags & RDF_NOFOG));
-    }
+    API_EACH_PLAYER(IsFogEnabled);
+    return jass_pushboolean(j, !(PLAYER_CLIENT(currentplayer)->ps.rdflags & RDF_NOFOG));
 }
 static fogModifier_t *G_NewFogModifier(jass_t *j, player_t *player, uint32_t *state, bool useShared) {
     API_ALLOC(fogModifier_t, fogmodifier);
