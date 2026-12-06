@@ -65,6 +65,27 @@ BZ_ITEM_BONUS_PROC(AbilityMaxLifeBonus, apply_life)
 BZ_ITEM_BONUS_PROC(AbilityMaxManaBonus, apply_mana)
 BZ_ITEM_BONUS_PROC(AbilityLifeRegenBonus, apply_life_regen)
 
+/* Held bonuses that a resolver combines rather than a ledger adds: DataA of the actual alias becomes a passive
+ * modifier on the holder, in the family of the implementation code so a map's custom Boots compete with stock
+ * ones. AIas (Gloves of Haste) attack-speed fractions add up; AIms (Boots of Speed) flat movement and AIva (Mask of
+ * Death) life steal take only the strongest held copy. The entry leaves with the item or the removed ability. */
+#define BZ_ITEM_PASSIVE_PROC(NAME, TYPE, POLICY)     BZ_ABILITY_PROC(C##NAME) {         if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);         if (!ent || !call || !call->item) return false;         unitPassiveModifier_t const entry = MAKE(unitPassiveModifier_t, .code = call->item->code, .mod = { .type = TYPE,             .family = G_AbilityCode(call->item->code), .policy = POLICY, .value = S_SpellData(call->item->code, 1, 1),             .owner = WC3_STATUS_MOD_OWNER_AUTHORED });         return msg == A_ITEM_ADD || msg == A_ENABLE ? unit_addpassivemodifier(ent, &entry)                                                     : unit_removepassivemodifier(ent, &entry);     }
+
+BZ_ITEM_PASSIVE_PROC(AbilityAttackSpeedBonus, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, WC3_STATUS_MOD_ADD)
+BZ_ITEM_PASSIVE_PROC(AbilityMoveSpeedBonus, WC3_STATUS_MOD_MOVE_SPEED_FLAT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
+BZ_ITEM_PASSIVE_PROC(AbilityVampireBonus, WC3_STATUS_MOD_LIFE_STEAL_PERCENT, WC3_STATUS_MOD_STRONGEST_POSITIVE)
+
+/* AIva's targs (air,ground,enemy) leave buildings out: only a held alias whose targs allow this target steals. */
+float S_ItemLifeSteal(edict_t const *attacker, edict_t *target) {
+    float best = 0.0f;
+    FOR_LOOP(i, attacker && attacker->unit_state ? attacker->unit_state->passive_count : 0) {
+        unitPassiveModifier_t const *held = attacker->unit_state->passive + i;
+        if (held->mod.type == WC3_STATUS_MOD_LIFE_STEAL_PERCENT && held->mod.value > best &&
+            S_SpellAllowsTarget(held->code, (edict_t *)attacker, target)) best = held->mod.value;
+    }
+    return best;
+}
+
 /* Read every attribute from the same alias on acquisition and removal. */
 BZ_ABILITY_PROC(CAbilityAttributeBonus) {
     if (!S_ItemBonusMessage(msg)) return CAbilityPassive(ent, msg, call);
