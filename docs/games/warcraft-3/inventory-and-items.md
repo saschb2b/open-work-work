@@ -373,7 +373,8 @@ Both texture keys come from `UI\war3skins.txt`, using the local player's race
 section with `Default` fallback. Classic ROC data used by Open Work Work does not
 provide a usable inventory-cover FDF, so the cover is one of the WC3 native
 frames constructed in C: a static `FRAMEDEF` owns the confirmed texture crop,
-`ALPHAKEY` mode, `0.128 x 0.175` size, and bottom-right screen anchor. No
+`ALPHAKEY` mode, `0.128 x 0.1585` size, and bottom-right anchor at `(0.600, 0)`
+(bottom-left coordinates, so it spans x `0.472..0.600`). No
 project-owned production FDF is shipped. The selected unit determines inventory
 capability and contents; the local player's console skin determines cover/filler
 artwork. Hero/non-hero stats remain an independent info-panel decision.
@@ -382,6 +383,18 @@ The cover samples only the useful lower portion of the packed console BLP
 (`V=0.380859375..1.0`) rather than squeezing the complete image canvas into the
 frame. This crop came from the bounded runtime asset diagnostic that established
 the useful pixels begin at row 195 of the 512-pixel source image.
+
+**The cover is drawn texel for texel over the console tiles.** `HumanUITile-InventoryCover.blp` (and the other
+races') is 256x512; `ConsoleUI.fdf` draws its 512x512 tiles at 0.0005 per texel (0.256 wide; the bottom row is
+0.176 tall for `V=0.3125..1`). The cover's left wall and arch continue `ConsoleTexture02`'s info-panel arch and its
+right edge continues `ConsoleTexture03`'s command-card wall, so the cover must use the same density: 256 texels make
+0.128 and the 317 rows from 195 make 0.1585 (`0.256 * (1 - V)` in `WriteInventoryCover`). Release 0.2.0 drew it
+0.175 tall, stretching it 10% down: its wall top, lion and emblem stood about 0.0145, 0.013 and 0.010 above retail
+(35, 32 and 24 px at 1440 lines), with a visible step at the arch and a seam beside the command card. Measured by template-matching the decoded BLPs
+against a 1.29.2 capture at 2560x1440 (2400 px per UI unit): retail draws the cover at 1.20 px per texel across and
+down, and its wall top sits level with `ConsoleTexture02`'s merlons; 0.2.0 drew it at 1.20 across and 1.325 down.
+`wc3_items.inventory_panel_uses_race_cover_when_selected_unit_has_no_inventory` asserts the size, the texel aspect
+and the top edge at `0.4415` (top-left coordinates).
 
 Stock non-hero inventory abilities are capability-gated by their Backpack
 upgrade rather than becoming active merely because the alias appears in
@@ -651,11 +664,12 @@ death, an overridden item follows this flag; otherwise the inventory ability's
 attached for normal hero-death/revival behaviour. This is separate from
 `SetItemDroppable`, which controls ordinary player-initiated drops.
 
-### Held stat bonuses: attack speed, movement, life steal
+### Held stat bonuses: attack speed, movement, life steal, mana regeneration
 
-Gloves of Haste (`AIas` rows), Boots of Speed (`AIms`) and Mask of Death (`AIva`, `SCva`) are held bonuses, not
-ledgers: picking one up adds a passive modifier, dropping or selling it takes that modifier back, and the shared
-resolver decides how copies combine (Gloves add up; Boots and Mask take the strongest). See
+Gloves of Haste (`AIas` rows), Boots of Speed (`AIms`), Mask of Death (`AIva`, `SCva`) and Sobi Mask (`AIrm`,
+`AIrn`) are held bonuses, not ledgers: picking one up adds a passive modifier, dropping or selling it takes that
+modifier back, and the shared resolver decides how copies combine (Gloves and Sobi Masks add up; Boots and Mask of
+Death take the strongest). Sobi Mask scales the holder's normal mana regeneration (`umpr` plus Intelligence). See
 [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171). Item Permanent Damage Gain
 (`AIaa`) is a tome-like powerup: `CAbilityAttackMod` adds DataA to the base damage of both weapons for good.
 

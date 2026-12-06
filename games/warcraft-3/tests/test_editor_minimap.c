@@ -1,6 +1,6 @@
 /*
  * test_editor_minimap.c - the minimap a changed map is saved with (games/warcraft-3/editor/ed_minimap.c,
- * games/warcraft-3/common/w3_minimap.c and w3_blp.c, docs/editor.md#minimap), with test_editor.h's hand, on the pathing
+ * games/warcraft-3/common/w3_minimap.c and w3_blp.c, docs/editor/minimap.md), with test_editor.h's hand, on the pathing
  * maps Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft). Their war3map.w3i margins 2, 2,
  * 1 and 3 leave vertices 2-6 by 1-5 playable, 4 tiles square, so a tile is 64 pixels of the minimap; the whole map is 8
  * tiles, 32 pixels each. Lgrs lies on x 1-4 of rows 1 and 2, Ldrt elsewhere; (2, 6) is a layer up on cliff type CLdi;

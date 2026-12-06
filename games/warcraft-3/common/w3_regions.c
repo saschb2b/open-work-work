@@ -1,5 +1,5 @@
 /*
- * w3_regions.c - regions and cameras as World Editor 1.29.2 makes them (docs/editor.md#regions-and-cameras). The rules
+ * w3_regions.c - regions and cameras as World Editor 1.29.2 makes them (docs/editor/regions-and-cameras.md). The rules
  * were read off the 13,712 regions of war3map.w3r and the 2,360 cameras of war3map.w3c in the 284 maps the 1.29.2
  * install ships (its Maps folder and the campaigns in its archives); maptool -regions and -cameras count how many keep
  * each:

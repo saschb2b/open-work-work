@@ -159,4 +159,119 @@ TEST(wc3_script_damage, unit_damage_target_reads_map_misc_values) {
     T_FEQ(script_damage_hit(fix.et, "hit_ethereal_melee_universal"), 1.0f, 0.001f);
     game.constants = old;
 }
+
+/* UnitDamagePoint from a at (0,0) on the point (128,0), radius 200, 100 chaos/universal damage (no armor, 1.0 on
+ * every defense type): a itself, its own b, enemy t and the invulnerable iv are in reach, far is not. point_delayed
+ * waits 2 s; move_far brings far into reach before that. */
+static cstring_t const damage_point_jass =
+    "globals\n"
+    "  unit a = null\n"
+    "  unit far = null\n"
+    "endglobals\n"
+    "function point takes real delay, integer at, integer wt returns nothing\n"
+    "  local boolean ok = UnitDamagePoint(a, delay, 200.0, 128.0, 0.0, 100.0, true, false, ConvertAttackType(at), "
+    "ConvertDamageType(26), ConvertWeaponType(wt))\n"
+    "  call BJassAssert(ok == (at < 8 and wt <= 24), \"UnitDamagePoint refuses attack types above 7, weapons above 24\")\n"
+    "endfunction\n"
+    "function main takes nothing returns nothing\n"
+    "  local unit iv\n"
+    "  set a = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+    "  call CreateUnit(Player(0), 'hfoo', 128.0, 0.0, 0.0)\n"
+    "  call CreateUnit(Player(1), 'hfoo', 256.0, 0.0, 0.0)\n"
+    "  set iv = CreateUnit(Player(1), 'hfoo', 256.0, 128.0, 0.0)\n"
+    "  set far = CreateUnit(Player(1), 'hfoo', 768.0, 0.0, 0.0)\n"
+    "  call SetUnitInvulnerable(iv, true)\n"
+    "endfunction\n"
+    "function point_now takes nothing returns nothing\n"
+    "  call point(0.0, 5, 0)\n"
+    "endfunction\n"
+    "function point_delayed takes nothing returns nothing\n"
+    "  call point(2.0, 5, 0)\n"
+    "endfunction\n"
+    "function point_refused takes nothing returns nothing\n"
+    "  call point(0.0, 8, 0)\n"
+    "  call point(0.0, 5, 25)\n"
+    "endfunction\n"
+    "function move_far takes nothing returns nothing\n"
+    "  call SetUnitPosition(far, 320.0, 0.0)\n"
+    "endfunction\n";
+
+typedef struct {
+    edict_t *a, *b, *t, *iv, *far;
+} damagePointFix_t;
+
+static bool damage_point_setup(damagePointFix_t *fix) {
+    reset_entities();
+    setup_test_world();
+    currentplayer = NULL;
+    if (!run_test_jass(damage_point_jass)) return false;
+    *fix = (damagePointFix_t){ script_damage_unit_at(0), script_damage_unit_at(128), NULL, NULL,
+                               script_damage_unit_at(768) };
+    FILTER_EDICTS(e, e->inuse && e->unit_state && e->s.origin.x == 256)
+        *(e->s.origin.y == 0 ? &fix->t : &fix->iv) = e;
+    if (!fix->a || !fix->b || !fix->t || !fix->iv || !fix->far) return false;
+    /* The fixture's UnitBalance has no targeted-as column, so the footmen are given the ground type a real one has. */
+    for (edict_t **u = &fix->a; u <= &fix->far; u++) {
+        (*u)->targtype = TARG_GROUND;
+        G_SetHealth(*u, (*u)->health.max_value);
+    }
+    return true;
+}
+
+static float damage_point_lost(edict_t *u) { return u->health.max_value - u->health.value; }
+
+/* Every living, vulnerable unit in reach is hit, whoever owns it, the source too; invulnerable and out-of-reach
+ * units are not. Attack types above 7 and weapon types above 24 are refused and hit nothing. */
+TEST(wc3_script_damage, unit_damage_point_hits_every_owner_in_reach) {
+    damagePointFix_t fix;
+    if (!damage_point_setup(&fix)) { T_ASSERT(!"damage_point_setup"); return; }
+    jass_callbyname(level.vm, "point_refused", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_FEQ(damage_point_lost(fix.a) + damage_point_lost(fix.b) + damage_point_lost(fix.t), 0.0f, 0.001f);
+    jass_callbyname(level.vm, "point_now", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_FEQ(damage_point_lost(fix.a), 100.0f, 0.001f);
+    T_FEQ(damage_point_lost(fix.b), 100.0f, 0.001f);
+    T_FEQ(damage_point_lost(fix.t), 100.0f, 0.001f);
+    T_FEQ(damage_point_lost(fix.iv), 0.0f, 0.001f);
+    T_FEQ(damage_point_lost(fix.far), 0.0f, 0.001f);
+}
+
+/* A delay waits on the entity scheduler and hits what is in reach when it ends, so far, moved in meanwhile, is hit. */
+TEST(wc3_script_damage, unit_damage_point_delay_hits_when_it_ends) {
+    damagePointFix_t fix;
+    if (!damage_point_setup(&fix)) { T_ASSERT(!"damage_point_setup"); return; }
+    level.time = 1000;
+    jass_callbyname(level.vm, "point_delayed", false);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    level.time = 2900; G_RunEntities();
+    T_FEQ(damage_point_lost(fix.t), 0.0f, 0.001f);
+    jass_callbyname(level.vm, "move_far", false);
+    level.time = 3000; G_RunEntities();
+    T_FEQ(damage_point_lost(fix.t), 100.0f, 0.001f);
+    T_FEQ(damage_point_lost(fix.far), 100.0f, 0.001f);
+    T_FEQ(damage_point_lost(fix.iv), 0.0f, 0.001f);
+    FILTER_EDICTS(e, e->inuse && e->think == damage_point_think) T_ASSERT(!"the thinker hits once and is freed");
+}
+
+/* A pending delayed hit survives a save: its thinker, record and source come back and it still lands. */
+TEST(wc3_save, unit_damage_point_delay_round_trips) {
+    cstring_t path = Test_TempPath("damage-point-delay.bin");
+    damagePointFix_t fix;
+    edict_t *thinker = NULL;
+    if (!damage_point_setup(&fix)) { T_ASSERT(!"damage_point_setup"); return; }
+    uint32_t const t_index = fix.t->s.number, a_index = fix.a->s.number;
+    level.time = 1000;
+    jass_callbyname(level.vm, "point_delayed", false);
+    T_ASSERT(WriteGame(path));
+    T_ASSERT(ReadGame(path));
+    remove(path);
+    FILTER_EDICTS(e, e->inuse && e->think == damage_point_think) thinker = e;
+    T_NOT_NULL(thinker);
+    T_NOT_NULL(G_GetDamagePoint(thinker));
+    T_ASSERT(thinker->owner == g_edicts + a_index);
+    T_EQ(G_GetDamagePoint(thinker)->fire_ms, 3000u);
+    level.time = 3000; G_RunEntities();
+    T_FEQ(damage_point_lost(g_edicts + t_index), 100.0f, 0.001f);
+}
 #endif

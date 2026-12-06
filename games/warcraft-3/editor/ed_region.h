@@ -1,5 +1,5 @@
 /*
- * ed_region.h - the Region and Camera palettes (ed_region.c, ed_camera.c, docs/editor.md#regions-and-cameras): their
+ * ed_region.h - the Region and Camera palettes (ed_region.c, ed_camera.c, docs/editor/regions-and-cameras.md): their
  * strings, the parts of RegionPropsDialog, CameraPropsDialog and ColorDialog from UI\WorldEditLayout.txt, the drag
  * under way and the fields of the dialog that is up. ed_we.c has them read with the strings, ed_ui.c shows the palettes
  * and dialogs, ed_view.c hands them the mouse and draws their overlays, and the edits are ed_doc.c's (CMD_PLACE,

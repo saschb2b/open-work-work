@@ -7,10 +7,26 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+- **Area damage from map scripts lands.** Spells and triggers that hit a spot on the ground (`UnitDamagePoint`), as
+  Ultimate Footmen Frenzy's do, now damage every unit there, your own included as in Warcraft III, at once or after
+  their delay. Before, the call did nothing. Saves from earlier versions don't load.
+- **Spyglasses widen sight and the Ankh of Reincarnation brings its hero back.** Items with a sight range bonus
+  (BattleShips' spyglass) let their holder see farther while carried, and an Ankh revives the hero after its delay
+  with the life and mana the item gives, used up at that death.
+- **Sobi Mask works.** Carrying one makes a hero's mana come back half again as fast, and a second mask adds as
+  much again. Maps' own versions of the mask (Burbenog TD sells one) work the same way. Before, it did nothing.
+- **A worker's tree chop is no longer shown as a second attack.** A selected Peasant, Peon, Ghoul or other worker showed
+  a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
+  now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
+  keep both.
+- **The console's centre sits level again.** With a unit without inventory selected, the lion head and emblem
+  between the info panel and the command card stood higher than the wall around them, with a step at the info panel's
+  arch; they now line up with the wall as in Warcraft III, and the console covers no more of the battlefield there.
 - **Trigger damage respects attack and damage types.** Damage that map scripts deal, as tower defense, hero siege
   and BattleShips maps do, now goes through the armor table: pierce hurts small units more than fortified ones,
   armor reduces only normal damage, spell immunity stops magic damage, and banished units take no physical damage
   but extra magic damage. Before, every hit dealt its full amount.
+
 - **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
   its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
   custom units kept the armor of the unit they were copied from.
@@ -18,6 +34,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
   way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+
 - **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
   (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
   name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)

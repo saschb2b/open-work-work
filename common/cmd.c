@@ -7,7 +7,7 @@
 #define MAX_CMD_TOKEN_CHARS 1024
 #define MAX_CMD_BUFFER 0x20000 // bytes; the command buffer: a com_cmdfile or exec script waits here whole between its
                                // waits. ioquake3's MAX_CMD_BUFFER (128 KB); Quake 2's 8 KB held a few hundred editor
-                               // steps (docs/editor.md#scripted-control) and dropped a longer script whole
+                               // steps (docs/editor/scripted-control.md) and dropped a longer script whole
 #define MAX_CMD_LINE 1024      // bytes; one command line Cbuf_Execute runs, Quake 2's; a longer one is logged, not run
 
 typedef struct cmd_function_s {
@@ -98,7 +98,7 @@ void Cbuf_AddText(cstring_t text) {
 }
 
 /* Text before the rest of the buffer, then a line break, as Quake 2's: what a command runs next, ahead of the script's
- * next line (scripted control's steps, docs/editor.md#scripted-control). Dropped whole, logged, when it does not
+ * next line (scripted control's steps, docs/editor/scripted-control.md). Dropped whole, logged, when it does not
  * fit. */
 void Cbuf_InsertText(cstring_t text) {
     uint32_t const l = (uint32_t)strlen(text);
@@ -111,7 +111,7 @@ void Cbuf_InsertText(cstring_t text) {
     cmd_text.cursize += l + 1;
 }
 
-/* Scripted control for agents and LAN tests (tools/lan_pair.py, docs/editor.md#scripted-control): when com_cmdfile
+/* Scripted control for agents and LAN tests (tools/lan_pair.py, docs/editor/scripted-control.md): when com_cmdfile
  * names a file, it joins the command buffer whole, runs up to its first wait, and is deleted; true when there was one.
  * Writers create it under another name and rename it into place, so a half-written file is never read. A file larger
  * than the buffer's room is not run (logged) but deleted all the same. Works the same for native builds and Windows

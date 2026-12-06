@@ -1,6 +1,6 @@
 /*
  * test_editor_regions.c - the Region and Camera palettes, their dialogs and edits (games/warcraft-3/editor/ed_region.c,
- * ed_camera.c, games/warcraft-3/common/w3_regions.c, docs/editor.md#regions-and-cameras), with test_editor.h's hand,
+ * ed_camera.c, games/warcraft-3/common/w3_regions.c, docs/editor/regions-and-cameras.md), with test_editor.h's hand,
  * on the pathing maps Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft): war3map.w3r holds
  * "Region 000" (-512, -256 to -256, 256; blue; sound gg_snd_Rain) and "Region 001" (-256, -256 to 0, 256; blue and
  * green; weather RAhr), war3map.w3c "Camera 001" and "Camera 002" (both on 128, -256: rotation 90, angle of attack
