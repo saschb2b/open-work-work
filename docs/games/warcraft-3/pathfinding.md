@@ -419,12 +419,15 @@ Do not reintroduce a distance-only timeout around Harvest to hide these routing 
 
 ## JASS repositioning: `SetUnitPosition` vs raw X/Y
 
-`SetUnitPosition` and `SetUnitPositionLoc` are pathing-aware repositioning natives. Warsmash implements both through
-`CUnit.setPointAndCheckUnstuck()`: it tests the requested point, then checks a deterministic 64-world-unit square spiral for up to
-300 candidates against unit collision and movement pathing. If no candidate is legal, the requested point remains the fallback.
+`SetUnitPosition` and `SetUnitPositionLoc` are pathing-aware repositioning natives. In 1.29.2 they share `CreateUnit`'s
+free-spot search: the requested point when it is free, else up to 31 rings of 32-unit pathing cells walked
+counter-clockwise from each ring's south-west corner, the unit on the first free cell's center; with none free the
+requested point stays. The retail addresses and the walk are in
+[custom map compatibility](custom-map-compatibility.md#footmen-frenzy).
 
-Open Work Work mirrors that contract in `G_FindUnitUnstuckPosition()` (`g_spawn.c`). The requested point is checked against
-the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live blockers in the mover's overlapping collision domain(s) before the spiral advances. Authored building/destructable
+Open Work Work implements it in `G_FindUnitUnstuckPosition()` (`g_spawn.c`, tests in `t_createunit_ring.c`). Each
+candidate is checked against the mover's `M_UnitStaticPathingFlags()` policy (ground, air, sea, or amphibious) and live
+blockers in the mover's overlapping collision domain(s). Authored building/destructable
 pathing is already baked into the static pathmap, so a script that requests a point inside a structure is displaced to the first
 legal nearby candidate instead of being left occluded inside the structure. `SetUnitX` and `SetUnitY` intentionally remain raw
 coordinate setters; do not route them through the unstuck search.
@@ -487,7 +490,7 @@ Focused tests live in `games/warcraft-3/game/tests/t_pathfinding.c` and `t_movem
 - gold return/deposit at an authored Town Hall footprint corner;
 - lumber return to a Town Hall through an authored blocking building footprint;
 - a distant temporarily blocked plain move keeps its order alive while near-goal jitter still settles;
-- `SetUnitPosition` / `SetUnitPositionLoc` use the Warsmash-style blocked-point unstuck spiral while `SetUnitX/Y` remain raw.
+- `SetUnitPosition` / `SetUnitPositionLoc` use 1.29.2's ring search around a blocked point while `SetUnitX/Y` remain raw.
 - flying `SetUnitPosition` unstuck checks ignore UNWALKABLE-only cells and obey UNFLYABLE cells.
 
 Run when validating locally:
