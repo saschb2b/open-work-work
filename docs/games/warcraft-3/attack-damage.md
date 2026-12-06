@@ -351,8 +351,8 @@ ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no 
 Not modeled yet (`TODO`/`HACK` at the code): a negative amount with `ATTACK_TYPE_NORMAL` heals in retail and does
 nothing here; retail reads a unit in one flag state (seemingly under construction) as defense type normal without
 armor; destructables and items take the amount as given; the `attack`/`ranged` flags and the weapon type (impact
-sound) are unused. `wc3_script_damage.*` (`tests/t_script_damage.c`) covers the rules with stock values and with
-non-stock Misc values, in ROC and TFT.
+sound) are unused. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
+stock values and with non-stock Misc values, in ROC and TFT.
 
 ## Known Gaps
 

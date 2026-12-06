@@ -5,6 +5,8 @@ Warcraft III assets and game data, plus the repository's own checks.
 
 ## Repository checks and agent tools
 
+- `changelog.py`: prints the unreleased changelog entries (`changelog.d/`, one file per pull request), `check`s
+  their form (part of `make lint`), and `release X.Y.Z` folds them into `CHANGELOG.md`. `make test-changelog`.
 - `lint.py`: `make lint` / `make lint-update`. Ratcheting repository checks; baselines live in `tests/lint/`.
 - `oww.py`: `tools/oww.py build [build|test|lint|release]` prints only the complaints;
   `tools/oww.py shot [menu|menu_<scene>|Maps/...]` captures a frame with your own data (`.wc3data` or `WC3DATA`);
@@ -316,6 +318,16 @@ Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Laun
 only when the bounds follow the margins and every reference resolves. See
 [the editor's Map Properties](../docs/editor.md#map-properties).
 
+`-regions` checks every region of a map's `war3map.w3r` against what World Editor 1.29.2 gives a new one
+(`games/warcraft-3/common/w3_regions.c`): edges on the 32-unit grid, at least a step wide and high, the colour's end
+byte, an index of its own, a weather effect of the `-data` archives' `TerrainArt\Weather.slk` and a sound of the map's
+`war3map.w3s`; it counts the regions still named "word NNN", those whose NNN is their index and those in World
+Editor's colour. `-cameras` checks `war3map.w3c`'s cameras (near clipping 100, no roll, no z offset), counts those
+still named "word NNN" with the next number, and those holding the game's default view. `-v` names the first record
+breaking each rule; both exit 1 only when the map or its file cannot be read. `-add -region L,B,R,T -camera X,Y -save
+<out>` adds a region and a camera of the default view as the editor's palettes add them (test-assets makes
+`Maps/Launch-regions.w3m` this way). See [the editor's regions and cameras](../docs/editor.md#regions-and-cameras).
+
 `-script` checks a map's `war3map.j` as World Editor 1.29.2 checks a script before it saves (`jass_check`,
 `games/warcraft-3/jass/jcheck.c`), against `Scripts\common.j` and `Scripts\Blizzard.j` (the map's own, else the `-data`
 archives'), and lists each error with its line and World Editor's name for it (`WESTRING_SCRIPTERR_<name>`). `-j`
@@ -336,6 +348,9 @@ build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
 build/bin/maptool -models "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
+build/bin/maptool -regions "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -cameras "<file.w3m>" [-mpq "<archive.mpq>"] [-v]
+build/bin/maptool -add "<file.w3m>" [-mpq "<archive.mpq>"] -region L,B,R,T -camera X,Y -save "<out.w3m>"
 build/bin/maptool -script "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-j "<war3map.j>"] [-save "<out.w3m>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
@@ -362,6 +377,9 @@ build/bin/maptool -models "data/Warcraft III/Maps/FrozenThrone/(4)TwistedMeadows
     -data "data/Warcraft III/War3.mpq" -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m"
 build/bin/maptool -props "data/Warcraft III/Maps/(4)LostTemple.w3m" -set "author=Me" -margins 4,4,4,4 -save LostTemple.w3m
+build/bin/maptool -regions "data/Warcraft III/Maps/Scenario/(4)WarChasers.w3m" -data "data/Warcraft III/War3.mpq" -v
+build/bin/maptool -cameras "Maps\\Campaign\\Human02Interlude.w3m" -mpq "data/Warcraft III/War3Local.mpq" -v
+build/bin/maptool -add "data/Warcraft III/Maps/(4)LostTemple.w3m" -region -64,-64,64,64 -camera 0,0 -save LostTemple.w3m
 ```
 
 ## `toolbox`

@@ -5,6 +5,10 @@
 
 #define MAX_CMD_TOKENS 64
 #define MAX_CMD_TOKEN_CHARS 1024
+#define MAX_CMD_BUFFER 0x20000 // bytes; the command buffer: a com_cmdfile or exec script waits here whole between its
+                               // waits. ioquake3's MAX_CMD_BUFFER (128 KB); Quake 2's 8 KB held a few hundred editor
+                               // steps (docs/editor.md#scripted-control) and dropped a longer script whole
+#define MAX_CMD_LINE 1024      // bytes; one command line Cbuf_Execute runs, Quake 2's; a longer one is logged, not run
 
 typedef struct cmd_function_s {
     struct cmd_function_s *next;
@@ -13,10 +17,10 @@ typedef struct cmd_function_s {
 } cmd_function_t;
 
 static sizeBuf_t cmd_text;
-static uint8_t cmd_text_buf[8192];
+static uint8_t cmd_text_buf[MAX_CMD_BUFFER];
 static uint8_t cmd_defer_buf[sizeof(cmd_text_buf)];
 static uint32_t cmd_defer_size;
-static bool cmd_wait;
+static uint32_t cmd_wait; /* Cbuf_Execute calls (frames) the rest of the buffer still waits: wait [N] */
 static cmd_function_t *cmd_functions; // possible commands to execute
 static int cmd_argc;
 static char cmd_argv[MAX_CMD_TOKENS][MAX_CMD_TOKEN_CHARS];
@@ -69,12 +73,15 @@ char *va(char *format, ...) {
     return string;
 }
 
+/* wait [N]: the rest of the buffer runs N frames later (N Cbuf_Execute calls), 1 without N; ioquake3's form. */
 void Cmd_Wait_f (void) {
-    cmd_wait = true;
+    int const n = Cmd_Argc() > 1 ? atoi(Cmd_Argv(1)) : 1;
+    if (n < 1) fprintf(stderr, "wait: %s is no number of frames; waiting one\n", Cmd_Argv(1));
+    cmd_wait = n < 1 ? 1 : (uint32_t)n;
 }
 
 void Cbuf_Init(void) {
-    cmd_wait = false;
+    cmd_wait = 0;
     cmd_defer_size = 0;
     SZ_Init (&cmd_text, cmd_text_buf, sizeof(cmd_text_buf));
     Cmd_AddCommand("wait", Cmd_Wait_f);
@@ -84,10 +91,51 @@ void Cbuf_Init(void) {
 void Cbuf_AddText(cstring_t text) {
     uint32_t l = (uint32_t)strlen(text);
     if (cmd_text.cursize + l >= cmd_text.maxsize) {
-        fprintf(stderr, "Cbuf_AddText: overflow\n");
+        fprintf(stderr, "Cbuf_AddText: overflow: %u bytes, %u free\n", l, cmd_text.maxsize - cmd_text.cursize);
         return;
     }
     SZ_Write(&cmd_text, text, l);
+}
+
+/* Text before the rest of the buffer, then a line break, as Quake 2's: what a command runs next, ahead of the script's
+ * next line (scripted control's steps, docs/editor.md#scripted-control). Dropped whole, logged, when it does not
+ * fit. */
+void Cbuf_InsertText(cstring_t text) {
+    uint32_t const l = (uint32_t)strlen(text);
+    if (cmd_text.cursize + l + 1 >= cmd_text.maxsize) {
+        fprintf(stderr, "Cbuf_InsertText: overflow: %u bytes, %u free\n", l, cmd_text.maxsize - cmd_text.cursize);
+        return;
+    }
+    memmove(cmd_text.data + l + 1, cmd_text.data, cmd_text.cursize);
+    memcpy(cmd_text.data, text, l), cmd_text.data[l] = '\n';
+    cmd_text.cursize += l + 1;
+}
+
+/* Scripted control for agents and LAN tests (tools/lan_pair.py, docs/editor.md#scripted-control): when com_cmdfile
+ * names a file, it joins the command buffer whole, runs up to its first wait, and is deleted; true when there was one.
+ * Writers create it under another name and rename it into place, so a half-written file is never read. A file larger
+ * than the buffer's room is not run (logged) but deleted all the same. Works the same for native builds and Windows
+ * builds under Wine. */
+bool Com_RunCommandFile(void) {
+    cstring_t path = Cvar_String("com_cmdfile", "");
+    FILE *file = path && *path ? fopen(path, "rb") : NULL;
+    if (!file) return false;
+    long const size = fseek(file, 0, SEEK_END) ? -1 : ftell(file);
+    uint32_t const room = cmd_text.maxsize - cmd_text.cursize - 1; /* and the line break after it */
+    bool const fits = size >= 0 && (unsigned long)size <= room;
+    bool const read = fits && !fseek(file, 0, SEEK_SET) &&
+                      fread(cmd_text.data + cmd_text.cursize, 1, (size_t)size, file) == (size_t)size;
+    fclose(file);
+    remove(path);
+    if (!read) {
+        if (fits) fprintf(stderr, "com_cmdfile: %s does not read\n", path);
+        else fprintf(stderr, "com_cmdfile: %s not run: %ld bytes, the command buffer has %u free\n", path, size, room);
+        return true;
+    }
+    cmd_text.cursize += (uint32_t)size, cmd_text.data[cmd_text.cursize++] = '\n';
+    fprintf(stderr, "com_cmdfile: running %ld bytes from %s\n", size, path);
+    Cbuf_Execute();
+    return true;
 }
 
 /* A replacement map or disconnect must not carry the previous world's command tail forward. */
@@ -335,11 +383,15 @@ void Cmd_ExecuteString(cstring_t text) {
 void Cbuf_Execute(void) {
     uint32_t i;
     string_t text;
-    char line[1024];
+    char line[MAX_CMD_LINE];
     uint32_t quotes;
     bool comment;
 
     while (cmd_text.cursize) {
+        if (cmd_wait) { /* wait N: this frame is one of the N */
+            cmd_wait--;
+            break;
+        }
         // find a \n or ; line break
         text = (string_t)cmd_text.data;
         text = (string_t)cmd_text.data;
@@ -357,9 +409,12 @@ void Cbuf_Execute(void) {
                 break;
         }
                 
-        memcpy(line, text, i);
-        line[i] = 0;
-        
+        /* Quake 2 copied any line into its 1024 bytes; a longer one (a script's ed_type) overran the stack */
+        bool const fits = i < sizeof(line);
+        if (fits) memcpy(line, text, i), line[i] = 0;
+        else fprintf(stderr, "Cbuf_Execute: a line of %u bytes, more than %u, not run: %.48s\n", i,
+                     (unsigned)sizeof(line) - 1, text);
+
 // delete the text from the command buffer and move remaining commands down
 // this is necessary because commands (exec, alias) can insert data at the
 // beginning of the text buffer
@@ -373,15 +428,16 @@ void Cbuf_Execute(void) {
         }
 
 // execute the command line
-        Cmd_ExecuteString (line);
-        
+        if (fits) Cmd_ExecuteString(line);
+
         if (cmd_wait) {
             // skip out while text still remains in buffer, leaving it
             // for next frame
-            cmd_wait = false;
+            cmd_wait--;
             break;
         }
     }
+    if (!cmd_text.cursize) cmd_wait = 0; /* a wait at the end holds back nothing added later */
 }
 
 bool Cmd_Exists(cstring_t cmd_name) {

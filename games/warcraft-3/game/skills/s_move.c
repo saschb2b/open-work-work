@@ -2086,6 +2086,8 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
 static float unit_effective_speed(edict_t *ent) {
     float speed = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
     if (S_ItemSpeedActive(ent)) return game.constants.maxUnitSpeed;
+    /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
+    speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
     uint32_t level = G_UnitStatusLevel(ent, MAKEFOURCC('B', 'O', 'w', 'k'));
     if (level) speed *= 1.0f + G_AbilityLevel(MAKEFOURCC('A', 'O', 'w', 'k'), level)->data[0].number * 0.01f;
     speed *= 1.0f + S_TinkerEngineeringMoveBonus(ent);
