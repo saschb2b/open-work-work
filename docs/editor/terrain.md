@@ -154,7 +154,11 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   are not whole 32-cell segments (every World Editor map size is); new tile lists build the whole terrain again
   ([Modify Tileset](tileset.md)); otherwise it decodes the vertices, marks ramp midpoints as a map load does,
   compares each vertex with the one it has and marks the changed ones' segments dirty, so only those rebuild (ground, cliffs, water); the camera height map and the shore waves (from
-  `war3map.w3i`'s flags, read when the map registered) are rebuilt.
+  `war3map.w3i`'s flags, read when the map registered) are rebuilt. The comparison takes each vertex's ground as the
+  map has it, not as the cliffs painted it, and a rebuilt segment bakes its cliffs before its ground; a painted ground
+  that changes how many tiles a ground layer has there makes that layer's buffer again at its new size
+  ([terrain deformation](../games/warcraft-3/terrain-deformation.md)). Before, an Apply Texture stroke changed the map but
+  not the picture, and each edit logged a refused ground slice for every cliff segment of the map.
 - **Blight in the viewport.** The renderer draws blight from the view's `terrain_mask`, which a game fills from its
   server's blight; the editor fills it from the vertices' blight flags, one cell of `TILE_SIZE` per vertex from the
   map's corner (`ed.doc.blight`), with a new generation after every change, so a map's blight shows as it is painted.
