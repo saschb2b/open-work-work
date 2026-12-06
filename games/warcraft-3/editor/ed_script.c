@@ -1,5 +1,5 @@
 /*
- * ed_script.c - the map script, war3map.j (docs/editor.md#script). Module > Trigger Editor shows it as text with line
+ * ed_script.c - the map script, war3map.j (docs/editor/script.md). Module > Trigger Editor shows it as text with line
  * numbers in a window titled as World Editor titles its Trigger Editor (WESTRING_MODULE_SCRIPTS), under the label of
  * its map header's script (WESTRING_CUSTOMSCRIPT_TEXT).
  * TODO: World Editor 1.29.2 writes war3map.j itself on every save, from its Trigger Editor's GUI triggers
@@ -113,6 +113,13 @@ static blobFile_t *Ed_ScriptBlob(void) {
 }
 
 bool Ed_HasScript(void) { return Ed_ScriptBlob() != NULL; }
+
+/* The open map has no war3map.j, or an empty one: what New Map makes until a script is pasted in. */
+bool Ed_ScriptMissing(void) {
+    w3MapFile_t const *file = Ed_ScriptFile();
+    blobFile_t const *blob = file ? file->data : NULL;
+    return !file || !(blob ? ARRAY_COUNT(blob->bytes) : ARRAY_COUNT(file->bytes));
+}
 bool Ed_ScriptShown(void) { return ed_scr.shown && Ed_HasScript(); }
 /* Plain keys (Delete, the layers' letters, F4) are the text's while the caret is in it. */
 bool Ed_ScriptTyping(void) { return Ed_ScriptShown() && ed_scr.edit.active; }
@@ -161,6 +168,10 @@ static void Ed_ScriptEnd(void) {
 void Ed_ScriptReset(void) {
     Ed_CmdCloseModule();
     ed_scr.loaded = ed_scr.warned = false, ed_scr.caret = 0, ed_scr.go = -1, ed_scr.gen++, ed_scr.count = 0;
+    /* The next map's script shows from its first line: the scroll stayed where the last map's text was left, so after
+     * the end of a long script a short one's window drew nothing until the wheel brought it back
+     * (editor.scripts_drive_the_editor_through_com_cmdfile, its second edition). */
+    ed_scr.edit.scrollbar = nk_vec2(0, 0);
     if (ed.dialog >= DLG_SCRIPT_ERRORS) ed.dialog = DLG_NONE;
 }
 
@@ -197,7 +208,9 @@ static void Ed_ScriptLoad(blobFile_t const *blob) {
     nk_str_clear(&e->string);
     if (len && nk_str_append_text_char(&e->string, (char const *)blob->bytes, (int)len) <= 0)
         fprintf(stderr, "editor: the %u bytes of war3map.j do not fit in the window's text\n", len);
-    e->cursor = e->select_start = e->select_end = nk_utf_len((char const *)blob->bytes, (int)MIN(ed_scr.caret, len));
+    /* an empty script (Ed_CmdScripts gives a map without one) has no buffer, which nk_utf_len asserts on */
+    int const at = len ? nk_utf_len((char const *)blob->bytes, (int)MIN(ed_scr.caret, len)) : 0;
+    e->cursor = e->select_start = e->select_end = at;
     ed_scr.cursor = e->cursor, ed_scr.loaded = true;
 }
 
@@ -300,7 +313,19 @@ bool Ed_ScriptReady(bool test) {
     return false;
 }
 
-void Ed_CmdScripts(void) { ed_scr.shown = ed_scr.focus = true; }
+/* Module > Trigger Editor. A map without a script (New Map makes none, w3_newmap.c) gets an empty war3map.j to type or
+ * paste one into: as long as it stays empty the map is unchanged, and a save without other changes writes the archive
+ * as read, without it. */
+void Ed_CmdScripts(void) {
+    char err[160] = "";
+    w3MapFile_t const empty = { .name = "war3map.j", .kind = W3F_J, .data = calloc(1, sizeof(blobFile_t)) };
+    if (!ed.doc.open || Ed_ScriptFile()) free(empty.data);
+    else if (!empty.data || !W3Map_Add(&ed.doc.map, &empty, err, sizeof(err))) { /* W3Map_Add freed the blob */
+        Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "no war3map.j to write: %s", empty.data ? err : "out of memory");
+        return;
+    }
+    ed_scr.shown = ed_scr.focus = true;
+}
 
 void Ed_CmdCloseModule(void) { ed_scr.shown = false, ed_scr.edit.active = false, Ed_ScriptEnd(); }
 

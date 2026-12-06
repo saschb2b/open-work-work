@@ -495,12 +495,18 @@ TEST(wc3_slk, map_w3a_applies_levels_and_data_a) {
     T_ASSERT(before->levels != 4);
     T_ASSERT(before->level[0].data[0].number != 123.0f);
 
+    T_ASSERT(G_AbilityData(id) == before); /* cached SLK row */
+
     G_SetMapAbilityOverrides(&mapinfo);
     after = G_AbilityData(id);
+    T_ASSERT(after != before); /* the override replaced the cached SLK row */
     T_EQ(after->levels, 4);
     T_FEQ(after->level[0].data[0].number, 123.0f, 0.001f);
+    T_ASSERT(G_AbilityData(id) == after); /* cached override row */
+    T_ASSERT(G_AbilityLevel(id, 1) == &after->level[0]); /* the cached override's levels, not the SLK row's */
 
     G_SetMapAbilityOverrides(NULL);
+    T_ASSERT(G_AbilityData(id) == before);
     T_EQ(G_AbilityData(id)->levels, before->levels);
     T_ASSERT(G_AbilityData(id)->level[0].data[0].number != 123.0f);
 }

@@ -1,0 +1,33 @@
+---
+paths:
+  - "tools/**"
+  - "tests/*.py"
+---
+
+# Tools and scripts
+
+For `tools/` (Python and shell scripts, the C tools' sources) and the Python tests in `tests/`. What each tool does
+is in [tools/README.md](../../tools/README.md).
+
+- **One front door.** An agent builds, tests and captures through `tools/oww.py` (or the project's MCP server, which
+  serves the same functions). A new workflow becomes a subcommand or a function there before it becomes a recipe in
+  a doc or a brief: a recipe is retyped, mistyped and forgotten; a command is not.
+- **Answer with the complaints, keep the rest.** A tool prints what needs a reader (errors, failing assertions with
+  `file:line`, a summary line, the path of the full log) and writes the whole output under `build/logs/`. It exits
+  non-zero when something failed.
+- **Every script runs from every shell on every platform.** On Windows that is PowerShell, Git Bash and MSYS2, none
+  of which has all of `make`, `gcc`, `git` and `python3`:
+  - call `winenv.add_tool_dirs()` before starting `gcc`, `pkg-config` or `git`; start `make` through
+    `oww.make_command()` and built programs with `env=oww.tool_env()` (their DLLs are found through `PATH`);
+  - name built programs with `oww.EXE` (`.exe` on Windows); never start `python3` by name, use `sys.executable`;
+  - no `/tmp`, no `~` in paths handed to programs; use `tempfile` and `Path`;
+  - read and write text with `encoding="utf-8"`, and write with `newline="\n"` (the repository is LF everywhere);
+  - print only what the console can encode, or the script dies on a Windows console (`→` is not in cp1252).
+- **Standard library only**, so a tool runs where the build runs. Pillow is optional where a picture is shrunk.
+- **Retail data never comes from a default path.** Take it from `oww.data_dir()` (`$WC3DATA`, `.wc3data`, the main
+  checkout's `.wc3data`) or an argument, and never write into it.
+- **A tool has a test** in `tests/test_<tool>.py` (`unittest`, made-up inputs in a temporary folder) and a make
+  target that `make test` runs. A test nothing runs rots: `engine_boundary_audit.py --self-test` was failing
+  on a term of a removed game, unnoticed, until a make target ran it.
+- **A new tool gets its line in `tools/README.md`.** `make lint` checks that every Python file compiles; shell
+  scripts pass `shellcheck --severity=warning`.

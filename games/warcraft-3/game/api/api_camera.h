@@ -4,7 +4,13 @@ player_t *NAME = NAME##Context && NAME##Context->unit ? G_GetPlayerByNumber(NAME
 
 extern player_t *currentplayer;
 
-#define WC3_CAMERA_ASPECT 1.66f /* Warcraft camera horizontal/vertical FOV conversion aspect */
+#include "games/warcraft-3/common/w3_regions.h"
+
+/* Every retail machine runs a native that presents to its own player (camera, interface, user control,
+ * transmissions, a display query). Called in the shared context (a timer, a trigger without a player, map init or a
+ * GetLocalPlayer() test every player passes), the native runs once in each player's context: every player's client
+ * gets it and a query answers each player its own value. Used by the native named NATIVE as its first statement. */
+#define API_EACH_PLAYER(NATIVE) if (!currentplayer) return jass_eachplayer(j, NATIVE)
 
 static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     (void)func;
@@ -14,15 +20,10 @@ static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     return G_GetPlayerClientByNumber(PLAYER_NUM(currentplayer));
 }
 
-static float G_CameraHorizontalToVerticalFov(float horizontal) {
-    float const hfov_rad = horizontal * (float)M_PI / 180.0f;
-    return 2.0f * atanf(tanf(hfov_rad / 2.0f) / WC3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
-
-static float G_CameraVerticalToHorizontalFov(float vertical) {
-    float const vfov_rad = vertical * (float)M_PI / 180.0f;
-    return 2.0f * atanf(tanf(vfov_rad / 2.0f) * WC3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
+/* The camera natives' field of view is war3map.w3c's, horizontal; the view's is vertical (w3_regions.h, which the
+ * map editor shares). */
+static float G_CameraHorizontalToVerticalFov(float horizontal) { return W3_CameraVerticalFov(horizontal); }
+static float G_CameraVerticalToHorizontalFov(float vertical) { return W3_CameraHorizontalFov(vertical); }
 
 static float G_CameraDegreesToRadians(float value) { return value * (float)M_PI / 180.0f; }
 
@@ -339,6 +340,7 @@ static void G_SetCameraPositionForCurrentPlayer(cstring_t func, float x, float y
 }
 
 uint32_t SetCameraTargetController(jass_t *j) {
+    API_EACH_PLAYER(SetCameraTargetController);
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float xoffset = jass_checknumber(j, 2);
     float yoffset = jass_checknumber(j, 3);
@@ -368,6 +370,7 @@ uint32_t SetCameraTargetController(jass_t *j) {
     return 0;
 }
 uint32_t SetCameraOrientController(jass_t *j) {
+    API_EACH_PLAYER(SetCameraOrientController);
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     float xoffset = jass_checknumber(j, 2);
     float yoffset = jass_checknumber(j, 3);
@@ -400,12 +403,14 @@ uint32_t SetCameraOrientController(jass_t *j) {
     return 0;
 }
 uint32_t SetCameraPosition(jass_t *j) {
+    API_EACH_PLAYER(SetCameraPosition);
     float x = jass_checknumber(j, 1);
     float y = jass_checknumber(j, 2);
     G_SetCameraPositionForCurrentPlayer("SetCameraPosition", x, y, false, 0.0f, 0);
     return 0;
 }
 uint32_t SetCameraQuickPosition(jass_t *j) {
+    API_EACH_PLAYER(SetCameraQuickPosition);
     float x = jass_checknumber(j, 1);
     float y = jass_checknumber(j, 2);
     gameClient_t *gc = G_CurrentCameraClient("SetCameraQuickPosition");
@@ -429,6 +434,7 @@ uint32_t SetCameraBounds(jass_t *j) {
 }
 /* Freeze the current timed camera transition at its sampled state. */
 uint32_t StopCamera(jass_t *j) {
+    API_EACH_PLAYER(StopCamera);
     gameClient_t *gc = G_CurrentCameraClient("StopCamera");
     uint32_t now;
 
@@ -444,6 +450,7 @@ uint32_t StopCamera(jass_t *j) {
     return 0;
 }
 uint32_t ResetToGameCamera(jass_t *j) {
+    API_EACH_PLAYER(ResetToGameCamera);
     float duration = jass_checknumber(j, 1);
     gameClient_t *gc = G_CurrentCameraClient("ResetToGameCamera");
     if (!gc) {
@@ -475,12 +482,14 @@ uint32_t ResetToGameCamera(jass_t *j) {
     return 0;
 }
 uint32_t PanCameraTo(jass_t *j) {
+    API_EACH_PLAYER(PanCameraTo);
     float x = jass_checknumber(j, 1);
     float y = jass_checknumber(j, 2);
     G_StartCameraPanDefault(G_CurrentCameraClient("PanCameraTo"), (vec2_t){ x, y });
     return 0;
 }
 uint32_t PanCameraToTimed(jass_t *j) {
+    API_EACH_PLAYER(PanCameraToTimed);
     float x = jass_checknumber(j, 1);
     float y = jass_checknumber(j, 2);
     float duration = jass_checknumber(j, 3);
@@ -488,6 +497,7 @@ uint32_t PanCameraToTimed(jass_t *j) {
     return 0;
 }
 uint32_t PanCameraToWithZ(jass_t *j) {
+    API_EACH_PLAYER(PanCameraToWithZ);
     float x = jass_checknumber(j, 1);
     float y = jass_checknumber(j, 2);
     float zOffsetDest = jass_checknumber(j, 3);
@@ -499,6 +509,7 @@ uint32_t PanCameraToWithZ(jass_t *j) {
     return 0;
 }
 uint32_t PanCameraToTimedWithZ(jass_t *j) {
+    API_EACH_PLAYER(PanCameraToTimedWithZ);
     float x = jass_checknumber(j, 1);
     float y = jass_checknumber(j, 2);
     float zOffsetDest = jass_checknumber(j, 3);
@@ -515,6 +526,7 @@ uint32_t SetCinematicCamera(jass_t *j) {
     return 0;
 }
 uint32_t SetCameraField(jass_t *j) {
+    API_EACH_PLAYER(SetCameraField);
     CAMERAFIELD *whichField = jass_checkhandle(j, 1, "camerafield");
     float value = jass_checknumber(j, 2);
     float duration = jass_checknumber(j, 3);
@@ -525,6 +537,7 @@ uint32_t SetCameraField(jass_t *j) {
     return 0;
 }
 uint32_t AdjustCameraField(jass_t *j) {
+    API_EACH_PLAYER(AdjustCameraField);
     CAMERAFIELD *whichField = jass_checkhandle(j, 1, "camerafield");
     float offset = jass_checknumber(j, 2);
     float duration = jass_checknumber(j, 3);
@@ -654,6 +667,7 @@ static void G_ApplyCameraSetup(camerasetup_t *setup, bool apply_position,
     gc->camera.end_time = gc->camera.start_time + duration_ms;
 }
 uint32_t CameraSetupApply(jass_t *j) {
+    API_EACH_PLAYER(CameraSetupApply);
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
     bool doPan = jass_checkboolean(j, 2);
     bool panTimed = jass_checkboolean(j, 3);
@@ -670,6 +684,7 @@ uint32_t CameraSetupApply(jass_t *j) {
     return 0;
 }
 uint32_t CameraSetupApplyWithZ(jass_t *j) {
+    API_EACH_PLAYER(CameraSetupApplyWithZ);
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
     float zDestOffset = jass_checknumber(j, 2);
     if (whichSetup) {
@@ -683,6 +698,7 @@ uint32_t CameraSetupApplyWithZ(jass_t *j) {
     return 0;
 }
 uint32_t CameraSetupApplyForceDuration(jass_t *j) {
+    API_EACH_PLAYER(CameraSetupApplyForceDuration);
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
     bool doPan = jass_checkboolean(j, 2);
     float forceDuration = jass_checknumber(j, 3);
@@ -693,6 +709,7 @@ uint32_t CameraSetupApplyForceDuration(jass_t *j) {
     return 0;
 }
 uint32_t CameraSetupApplyForceDurationWithZ(jass_t *j) {
+    API_EACH_PLAYER(CameraSetupApplyForceDurationWithZ);
     camerasetup_t *whichSetup = jass_checkhandle(j, 1, "camerasetup");
     float zDestOffset = jass_checknumber(j, 2);
     float forceDuration = jass_checknumber(j, 3);
@@ -713,18 +730,22 @@ static void G_SetCameraNoise(cameraNoiseSlot_t slot, float magnitude, float velo
 }
 
 uint32_t CameraSetTargetNoise(jass_t *j) {
+    API_EACH_PLAYER(CameraSetTargetNoise);
     G_SetCameraNoise(CAMERA_NOISE_TARGET, jass_checknumber(j, 1), jass_checknumber(j, 2), false);
     return 0;
 }
 uint32_t CameraSetSourceNoise(jass_t *j) {
+    API_EACH_PLAYER(CameraSetSourceNoise);
     G_SetCameraNoise(CAMERA_NOISE_SOURCE, jass_checknumber(j, 1), jass_checknumber(j, 2), false);
     return 0;
 }
 uint32_t CameraSetTargetNoiseEx(jass_t *j) {
+    API_EACH_PLAYER(CameraSetTargetNoiseEx);
     G_SetCameraNoise(CAMERA_NOISE_TARGET, jass_checknumber(j, 1), jass_checknumber(j, 2), jass_checkboolean(j, 3));
     return 0;
 }
 uint32_t CameraSetSourceNoiseEx(jass_t *j) {
+    API_EACH_PLAYER(CameraSetSourceNoiseEx);
     G_SetCameraNoise(CAMERA_NOISE_SOURCE, jass_checknumber(j, 1), jass_checknumber(j, 2), jass_checkboolean(j, 3));
     return 0;
 }
@@ -786,6 +807,7 @@ uint32_t GetCameraBoundMaxY(jass_t *j) {
     return jass_pushnumber(j, level.camera_bounds.max.y);
 }
 uint32_t GetCameraField(jass_t *j) {
+    API_EACH_PLAYER(GetCameraField);
     handle_t whichField = jass_checkhandle(j, 1, "camerafield");
     API_PLAYERSTATE(playerstate);
     float value = 0;
@@ -809,19 +831,23 @@ uint32_t GetCameraField(jass_t *j) {
     return jass_pushnumber(j, value);
 }
 uint32_t GetCameraTargetPositionX(jass_t *j) {
+    API_EACH_PLAYER(GetCameraTargetPositionX);
     API_PLAYERSTATE(playerstate);
     return jass_pushnumber(j, playerstate ? playerstate->vieworigin.x : 0);
 }
 uint32_t GetCameraTargetPositionY(jass_t *j) {
+    API_EACH_PLAYER(GetCameraTargetPositionY);
     API_PLAYERSTATE(playerstate);
     return jass_pushnumber(j, playerstate ? playerstate->vieworigin.y : 0);
 }
 uint32_t GetCameraTargetPositionZ(jass_t *j) {
+    API_EACH_PLAYER(GetCameraTargetPositionZ);
     API_PLAYERSTATE(playerstate);
     return jass_pushnumber(j, playerstate ? playerstate->vieworigin.z : 0);
 }
 
 uint32_t GetCameraTargetPositionLoc(jass_t *j) {
+    API_EACH_PLAYER(GetCameraTargetPositionLoc);
     API_ALLOC(vec2_t, location);
     API_PLAYERSTATE(playerstate);
     if (playerstate) {
@@ -830,21 +856,25 @@ uint32_t GetCameraTargetPositionLoc(jass_t *j) {
     return 1;
 }
 uint32_t GetCameraEyePositionX(jass_t *j) {
+    API_EACH_PLAYER(GetCameraEyePositionX);
     API_PLAYERSTATE(playerstate);
     vec3_t eye = playerstate ? G_CameraEyePosition(playerstate) : (vec3_t){ 0 };
     return jass_pushnumber(j, eye.x);
 }
 uint32_t GetCameraEyePositionY(jass_t *j) {
+    API_EACH_PLAYER(GetCameraEyePositionY);
     API_PLAYERSTATE(playerstate);
     vec3_t eye = playerstate ? G_CameraEyePosition(playerstate) : (vec3_t){ 0 };
     return jass_pushnumber(j, eye.y);
 }
 uint32_t GetCameraEyePositionZ(jass_t *j) {
+    API_EACH_PLAYER(GetCameraEyePositionZ);
     API_PLAYERSTATE(playerstate);
     vec3_t eye = playerstate ? G_CameraEyePosition(playerstate) : (vec3_t){ 0 };
     return jass_pushnumber(j, eye.z);
 }
 uint32_t GetCameraEyePositionLoc(jass_t *j) {
+    API_EACH_PLAYER(GetCameraEyePositionLoc);
     API_ALLOC(vec2_t, location);
     API_PLAYERSTATE(playerstate);
     if (playerstate) {

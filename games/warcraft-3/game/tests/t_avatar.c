@@ -134,7 +134,7 @@ TEST(wc3_avatar, runtime_health_bonus_publishes_life_limit_events) {
     T_FEQ(unit->health.value, 650.0f, 0.001f);
 
     FOR_LOOP(i, level.events.write) {
-        gameEvent_t const *event = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *event = G_QueuedEvent(i);
         if (event->responseTo == gained) saw_gain = true;
         if (event->responseTo == lost) saw_loss = true;
     }
@@ -235,7 +235,7 @@ TEST(wc3_avatar, jass_added_ability_casts_by_order_and_publishes_spell_effect) {
     T_EQ(G_UnitAbilityLevel(unit, BZ_AVATAR), 1);
 
     level.events.read = level.events.write = 0;
-    memset(level.events.queue, 0, sizeof(level.events.queue));
+    G_FreeEventQueue();
     T_ASSERT(unit_issueimmediateorder(unit, "avatar"));
     T_EQ(level.events.write, 4);
     T_EQ(level.events.queue[0].type, EVENT_PLAYER_UNIT_SPELL_EFFECT);

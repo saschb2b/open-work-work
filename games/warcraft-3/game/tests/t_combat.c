@@ -5059,22 +5059,23 @@ TEST(wc3_combat, publish_event_holds_init_burst) {
     T_EQ(dropped, 0);
     T_EQ((int)(level.events.write - level.events.read), (int)BURST);
     T_EQ(level.events.queue[0].value, 0);
-    T_EQ(level.events.queue[(BURST - 1) % MAX_EVENT_QUEUE].value, BURST - 1);
+    T_EQ(G_QueuedEvent((BURST - 1))->value, BURST - 1);
 }
 
-TEST(wc3_combat, publish_event_full_queue_drops_new_event) {
-    level.events.write = 0;
-    level.events.read  = 0;
+TEST(wc3_combat, publish_event_full_queue_grows_for_new_event) {
+    G_FreeEventQueue();
 
     edict_t *ent = make_combat_unit(MAKEFOURCC('h','p','e','a'), 250.0f, 0.0f, 0.0f);
-    for (int i = 0; i < MAX_EVENT_QUEUE; i++) {
+    for (int i = 0; i < EVENT_QUEUE_MIN; i++) {
         T_NOT_NULL(G_PublishEventWithValue(ent, EVENT_UNIT_DEATH, NULL, i));
     }
 
-    /* The full queue refuses the next event and keeps the oldest one intact. */
-    T_ASSERT(G_PublishEventWithValue(ent, EVENT_UNIT_DEATH, NULL, -1) == NULL);
-    T_EQ((int)(level.events.write - level.events.read), (int)MAX_EVENT_QUEUE);
-    T_EQ(level.events.queue[0].value, 0);
+    /* The full queue grows for the next event and keeps the oldest one intact. */
+    T_NOT_NULL(G_PublishEventWithValue(ent, EVENT_UNIT_DEATH, NULL, -1));
+    T_EQ((int)(level.events.write - level.events.read), (int)EVENT_QUEUE_MIN + 1);
+    T_EQ(G_QueuedEvent(0)->value, 0);
+    T_EQ(G_QueuedEvent(EVENT_QUEUE_MIN)->value, -1);
+    G_FreeEventQueue();
 }
 
 /* ==========================================================================

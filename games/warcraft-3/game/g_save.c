@@ -60,9 +60,13 @@ typedef struct {
     uint32_t count_ofs;
 } field_t;
 
+/* A growing ring saved as its pending count and entries: `slot` maps an ordinal to its entry, `reserve` makes room
+ * for a loaded count. array_size on the FR field bounds the count read back. */
 typedef struct {
     field_t const *fields;
     uint32_t read_ofs, write_ofs;
+    handle_t (*slot)(uint32_t ordinal);
+    bool (*reserve)(uint32_t count);
 } fieldRing_t;
 
 #define F_METADATA(kind, ...) F_METADATA_INNER(kind, __VA_ARGS__)
@@ -194,7 +198,14 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 26: edict_t.script_unit_types_removed, UnitRemoveType's classification words (native 166). */
 /* Browser version 27: event_t.limit_seen, the player-state event baseline (native 167). */
 /* Browser version 28: SetTerrainPathable's edited cells (native 168). */
-static uint32_t const save_version = 28;
+/* Browser version 29: the JASS return-bug handle table (native 169). */
+/* Browser version 30: unitState_t.name, a unit's BlzSetUnitName text (native 170). */
+/* Browser version 31: unitState_t.passive, held item bonuses as modifiers (native 171). */
+/* Browser version 32: the sight-range passive and Item Reincarnation thinkers (native 172). */
+/* Browser version 33: UnitDamagePoint's delayed hit, a damagePoint_t component and its thinker (native 173). */
+/* Browser version 34: 28 player numbers, 1.29's 24 players and neutrals at 24-27 (native 174). */
+/* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
+static uint32_t const save_version = 35;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -231,7 +242,18 @@ static uint32_t const save_version = 28;
  * state the last frame saw must survive a load. */
 /* Version 168 stores the pathing cells a script edited with SetTerrainPathable, after the blight state: a load reads
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
-static uint32_t const save_version = 168;
+/* Version 169 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
+/* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
+/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
+ * as modifiers. */
+/* Version 172 adds the sight-range passive modifier (AIsi) and Item Reincarnation thinkers whose class is an AIrc
+ * alias, which restore that alias's life and mana. */
+/* Version 173 adds the damagePoint_t component (id 35) and damage_point_think: a UnitDamagePoint with a delay waits
+ * on a thinker edict. */
+/* Version 174 widens every per-player table to MAX_PLAYERS 28: 1.29's 24 players, then the neutrals at 24-27 (they
+ * were 12-15), and one game client per player number. */
+/* Version 175 adds unitState_t.cooldown_sets (BlzSetUnitAbilityCooldown) and food_t.nofood (SetUnitUseFood). */
+static uint32_t const save_version = 175;
 
 #endif
 
@@ -334,6 +356,7 @@ static saveCFunction_t const save_cfunctions[] = {
     SAVE_CFUNCTION(brewmaster_burn_think),
     SAVE_CFUNCTION(brewmaster_split_think),
     SAVE_CFUNCTION(S_ChannelThink),
+    SAVE_CFUNCTION(damage_point_think),
 };
 
 static int SaveCFunctionIndex(void *func) {
@@ -518,7 +541,7 @@ static field_t const save_game_event_fields[] = {
     F(gameevent_s, responseTo, F_EVENT, 0, FIELD_NONE),
     F(gameevent_s, dialog_id, F_INT),
     F(gameevent_s, button_id, F_INT),
-    F(gameevent_s, dialog_player, F_INT),
+    F(gameevent_s, player, F_INT),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -652,10 +675,14 @@ static field_t const quest_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+static handle_t SaveEventSlot(uint32_t ordinal) { return G_QueuedEvent(ordinal); }
+
 static fieldRing_t const game_event_ring = {
     save_game_event_fields,
     FOFS(level_locals, events.read) - (handle_t)NULL,
-    FOFS(level_locals, events.write) - (handle_t)NULL
+    FOFS(level_locals, events.write) - (handle_t)NULL,
+    SaveEventSlot,
+    G_ReserveEventQueue,
 };
 
 static field_t const start_slot_fields[] = {
@@ -733,7 +760,7 @@ static field_t const level_fields[] = {
     F(level_locals, hashtables, F_STRUCT, MAX_HASHTABLES, hashtable_fields),
     FC(level_locals, regions, F_REGION_REGISTRY, MAX_REGIONS, region_fields, num_regions),
     F(level_locals, events.handlers, F_STRUCT, MAX_EVENTS, save_event_fields),
-    FR(level_locals, events.queue, MAX_EVENT_QUEUE, &game_event_ring),
+    FR(level_locals, events.queue, EVENT_QUEUE_LOAD_MAX, &game_event_ring),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -1163,6 +1190,17 @@ static field_t const status_fields[] = {
     { NULL, 0, 0, 0, 0, 0 }
 };
 
+/* Held bonuses are plain values: the alias that added each and its resolver descriptor. */
+static field_t const passive_modifier_fields[] = {
+    TF(unitPassiveModifier_t, code, F_INT),
+    TF(unitPassiveModifier_t, mod.type, F_INT),
+    TF(unitPassiveModifier_t, mod.family, F_INT),
+    TF(unitPassiveModifier_t, mod.policy, F_INT),
+    TF(unitPassiveModifier_t, mod.value, F_FLOAT),
+    TF(unitPassiveModifier_t, mod.owner, F_INT),
+    { NULL, 0, 0, 0, 0, 0 }
+};
+
 static field_t const shop_stock_item_fields[] = {
     F(shopStockItem_s, id, F_INT),
     F(shopStockItem_s, current, F_INT),
@@ -1197,6 +1235,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, pause_count, F_INT),
     TF(unitState_t, mana_regen_bonus, F_FLOAT),
     TF(unitState_t, proper_name, F_ANIMSTRING),
+    TF(unitState_t, name, F_ANIMSTRING),
 
     TF(unitState_t, attack_cooldown_end_time, F_INT),
     TF(unitState_t, attack_backswing_end_time, F_INT),
@@ -1214,6 +1253,8 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, overrides, F_STRUCT, 1, abilities_fields),
     TF(unitState_t, next_status_id, F_INT),
     TF(unitState_t, autocast, F_INT),
+    TF(unitState_t, passive_count, F_INT),
+    TF(unitState_t, passive, F_STRUCT, MAX_UNIT_PASSIVE_MODIFIERS, passive_modifier_fields),
     { NULL, 0, 0, 0, 0, 0 }
 };
 
@@ -2041,8 +2082,7 @@ static bool WriteMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
             uint32_t read = *(uint32_t *)(base + ring->read_ofs), write = *(uint32_t *)(base + ring->write_ofs);
             count = write - read;
             if (count > fields->array_size || !SaveBytes(f, &count, sizeof(count))) return false;
-            FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields,
-                base + fields->ofs + ((read + i) % fields->array_size) * size)) return false;
+            FOR_LOOP(i, count) if (!WriteMappedFields(f, ring->fields, ring->slot(read + i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
@@ -2144,8 +2184,10 @@ static bool ReadMappedFields(FILE *f, field_t const *fields, uint8_t *base) {
         case F_STRUCT_RING: {
             fieldRing_t const *ring = (fieldRing_t const *)fields->flags;
             if (!LoadBytes(f, &count, sizeof(count)) || count > fields->array_size) return false;
-            *(uint32_t *)(base + ring->read_ofs) = 0; *(uint32_t *)(base + ring->write_ofs) = count;
-            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, base + fields->ofs + i * size)) return false;
+            *(uint32_t *)(base + ring->read_ofs) = *(uint32_t *)(base + ring->write_ofs) = 0;
+            if (!ring->reserve(count)) return false;
+            *(uint32_t *)(base + ring->write_ofs) = count;
+            FOR_LOOP(i, count) if (!ReadMappedFields(f, ring->fields, ring->slot(i))) return false;
             break;
         }
         case F_FUNCTION_LIST:
@@ -3313,6 +3355,57 @@ TEST(wc3_save, region_areas_round_trip) {
     remove(filename);
 }
 
+/* Pre-1.24 maps store handles as return-bug ids (in game cache, in integer arrays) and read them back after a load.
+ * The VM's id table is saved: a fresh VM of the same script gets the group and the location back by their ids. */
+TEST(wc3_save, return_bug_handle_ids_round_trip) {
+    static char const script[] =
+        "globals\n"
+        "  group g = null\n"
+        "  location l = null\n"
+        "  integer gid = 0\n"
+        "  integer lid = 0\n"
+        "endglobals\n"
+        "function H2I takes handle h returns integer\n"
+        "  return h\n"
+        "  return 0\n"
+        "endfunction\n"
+        "function I2G takes integer i returns group\n"
+        "  return i\n"
+        "  return null\n"
+        "endfunction\n"
+        "function I2L takes integer i returns location\n"
+        "  return i\n"
+        "  return null\n"
+        "endfunction\n"
+        "function Store takes nothing returns nothing\n"
+        "  set g = CreateGroup()\n"
+        "  set l = Location(12.0, 34.0)\n"
+        "  set gid = H2I(g)\n"
+        "  set lid = H2I(l)\n"
+        "endfunction\n"
+        "function Check takes nothing returns nothing\n"
+        "  call BJassAssert(gid != 0 and I2G(gid) == g, \"the group comes back by its id\")\n"
+        "  call BJassAssert(GetLocationY(I2L(lid)) == 34.0, \"the location comes back by its id\")\n"
+        "  call BJassAssert(I2G(gid + 1000) == null, \"an unknown id is null\")\n"
+        "endfunction\n"
+        "function main takes nothing returns nothing\n"
+        "endfunction\n";
+    cstring_t filename = Test_TempPath("return-bug-ids.bin");
+    reset_entities();
+    setup_test_world();
+    T_ASSERT(run_test_jass(script));
+    jass_callbyname(level.vm, "Store", true);
+    jass_runevents(level.vm);
+    T_ASSERT(!jass_rterror_pending(level.vm));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(run_test_jass(script)); /* a fresh VM of the same script: its table is empty */
+    T_ASSERT(ReadGame(filename));
+    jass_callbyname(level.vm, "Check", true);
+    jass_runevents(level.vm);
+    T_STREQ(jass_rterror_pending(level.vm) ? jass_rterror_message(level.vm) : "", "");
+    remove(filename);
+}
+
 /* More leaderboards than the 32 the registry once held survive a load with their handles. A destroyed board's slot
  * stays free for the next CreateLeaderboard, and the board the reloaded map made before the restore is replaced. */
 TEST(wc3_save, leaderboard_registry_round_trips_any_number_of_boards) {
@@ -4070,6 +4163,53 @@ TEST(wc3_save, elevator_occluder_and_pending_animation_round_trip) {
     remove(filename);
     G_SetSLKRows("DestructableData", saved);
     free_slk_rows(rows);
+}
+
+/* Held item bonuses are unit state, not statuses: a load must keep each entry and what the resolver makes of it. */
+TEST(wc3_save, held_item_passive_modifiers_round_trip) {
+    cstring_t filename = Test_TempPath("save-passive-modifiers.bin");
+    unitPassiveModifier_t const gloves = { .code = MAKEFOURCC('A','I','s','x'), .mod = { .type =
+        WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, .family = MAKEFOURCC('A','I','a','s'), .policy = WC3_STATUS_MOD_ADD,
+        .value = 0.15f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    unitPassiveModifier_t const boots = { .code = MAKEFOURCC('A','0','b','t'), .mod = { .type =
+        WC3_STATUS_MOD_MOVE_SPEED_FLAT, .family = MAKEFOURCC('A','I','m','s'), .policy =
+        WC3_STATUS_MOD_STRONGEST_POSITIVE, .value = 110.0f, .owner = WC3_STATUS_MOD_OWNER_AUTHORED } };
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('H','p','a','l'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(unit_addpassivemodifier(unit, &gloves));
+    T_ASSERT(unit_addpassivemodifier(unit, &boots));
+    T_ASSERT(WriteGame(filename));
+    T_ASSERT(unit_removepassivemodifier(unit, &gloves));
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_EQ(unit->unit_state->passive_count, 2u);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.15f, 0.001f);
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 110.0f, 0.001f);
+    /* The loaded entries are the ones a later drop takes back. */
+    T_ASSERT(unit_removepassivemodifier(unit, &boots));
+    T_FEQ(unit_status_modifier_total(unit, WC3_STATUS_MOD_MOVE_SPEED_FLAT), 0.0f, 0.001f);
+}
+
+/* A script's per-unit cooldown and its "no supply usage" switch are unit state a load must keep. */
+TEST(wc3_save, unit_cooldown_sets_and_food_switch_round_trip) {
+    cstring_t filename = Test_TempPath("save-cooldown-sets.bin");
+    uint32_t const clap = MAKEFOURCC('A','H','t','c');
+    setup_test_world();
+    reset_entities();
+    edict_t *unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 0, 0);
+    int const index = unit - g_edicts;
+    T_ASSERT(S_SpellSetUnitCooldown(unit, clap, 2, 9.25f));
+    G_SetUnitUseFood(unit, false);
+    T_ASSERT(WriteGame(filename));
+    S_SpellForgetUnitCooldowns(unit, clap);
+    G_SetUnitUseFood(unit, true);
+    T_ASSERT(ReadGame(filename));
+    unit = g_edicts + index;
+    T_FEQ(S_SpellUnitCooldown(unit, clap, 2), 9.25f, 0.001f);
+    T_ASSERT(G_GetFood(unit) && G_GetFood(unit)->nofood);
 }
 
 TEST(wc3_save, current_combat_cargo_state_round_trips_without_migration) {

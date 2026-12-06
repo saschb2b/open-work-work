@@ -1,6 +1,6 @@
 /*
  * ed_doodad.c - World Editor's Doodad palette and placing doodads and destructables
- * (docs/editor.md#m3-placement-begun). The palette lists the rows of Doodads\Doodads.slk and Units\DestructableData.slk
+ * (docs/editor/placement.md). The palette lists the rows of Doodads\Doodads.slk and Units\DestructableData.slk
  * under the categories of
  * UI\WorldEditData.txt ([DoodadCategories], then [DestructibleCategories]) that the open map's palette offers: rows
  * whose tilesets name the map's or are "*" and, in a Reign of Chaos map, none of The Frozen Throne's (version 1). Their

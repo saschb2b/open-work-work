@@ -14,8 +14,9 @@
 
 #include "client/tr_public.h"
 
-#define EDITOR_API_VERSION 2 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
-                             // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile
+#define EDITOR_API_VERSION 3 // bumped whenever editorImport_t, editorExport_t or the refExport_t the editor is handed
+                             // changes; a mismatch is refused. 2: refExport_t gained UpdateMapFile; 3: editorImport_t
+                             // gained the console's commands (AddCommand to InsertText), for scripted control
 
 /* What the engine gives the editor: everything it reads or starts goes through here. */
 typedef struct {
@@ -34,6 +35,15 @@ typedef struct {
     cstring_t (*CvarString)(cstring_t name, cstring_t def);
     /* Start this program again as a separate process with these arguments; does not wait for it. */
     bool (*StartGame)(cstring_t const *args, uint32_t count);
+    /* The console's commands, for scripted control (docs/editor/scripted-control.md), as Quake 3's cgame adds its own:
+     * the module adds its commands at Init and removes them at Shutdown; Argc and Argv read the one running;
+     * InsertText puts lines before the rest of the command buffer, as Quake 2's exec does, so a command hands its
+     * steps (the host's input commands, wait) to the frames ahead of the script's next line. */
+    void (*AddCommand)(cstring_t name, void (*func)(void));
+    void (*RemoveCommand)(cstring_t name);
+    int (*Argc)(void);
+    cstring_t (*Argv)(int arg);
+    void (*InsertText)(cstring_t text);
 } editorImport_t;
 
 /* What the editor gives the engine. Init and Shutdown pair once; Event and Frame run in between. */

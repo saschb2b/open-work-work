@@ -1,6 +1,6 @@
 /*
  * test_editor_objprops.c - the properties dialogs of placed objects (games/warcraft-3/editor/ed_objprops.c,
- * ed_objprops_data.c, docs/editor.md#object-properties) with test_editor.h's hand, on the pathing maps
+ * ed_objprops_data.c, docs/editor/object-properties.md) with test_editor.h's hand, on the pathing maps
  * Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing, pathing-tft): war3mapUnits.doo's Hpal, hfoo (player
  * 0, facing 1.57; in subversion 11 item table 1 and two item sets), nfod, nmrl, ngol (player 15, 12500 gold) and sloc;
  * war3map.doo's XTst, XBrg, XBar (a destructable at -320, -320), Zzzz and XNon, each facing 270 degrees with life 100.
@@ -127,7 +127,7 @@ static void TO_StepGold(void) {
     case 6: {
         if (ed.dialog != DLG_NONE) break;
         edCmd_t const *cmd = Ed_UndoCmd();
-        T_ASSERT(ed.doc.count == 1 && cmd && cmd->kind == CMD_OBJECT && cmd->layer == LAYER_UNITS);
+        T_ASSERT(ed.doc.count == 1 && cmd && cmd->kind == CMD_MODIFY && cmd->layer == LAYER_UNITS);
         T_EQ(TO_Unit(TO_MINE)->gold, 7777u);
         T_ASSERT(ed.sel.layer == LAYER_UNITS && ed.sel.index == TO_MINE);
         if (TE_Click(TO_T("Bearbeiten-#"))) te.stage++;
@@ -251,7 +251,7 @@ static void TO_StepDoodad(void) {
         if (ed.dialog != DLG_NONE) break;
         dooDoodad_t const *d = TO_Doodad(TO_BARRIER);
         edCmd_t const *cmd = Ed_UndoCmd();
-        T_ASSERT(ed.doc.count == 1 && cmd && cmd->kind == CMD_OBJECT && cmd->layer == LAYER_DOODADS);
+        T_ASSERT(ed.doc.count == 1 && cmd && cmd->kind == CMD_MODIFY && cmd->layer == LAYER_DOODADS);
         T_ASSERT(fabsf(d->scale[0] - 1.5f) <= TO_EPSILON && d->scale[1] == 1 && d->life == 40);
         T_ASSERT(!cmd->path.count && !TE_Rebuilt(all)); /* a destructable that is no bridge stamps nothing */
         if (TE_Click(TO_T("Bearbeiten-#"))) te.stage++;
@@ -270,7 +270,7 @@ static void TO_StepDoodad(void) {
     case 15: {
         if (ed.dialog != DLG_NONE) break;
         edCmd_t const *cmd = Ed_UndoCmd();
-        T_ASSERT(cmd && cmd->kind == CMD_OBJECT && cmd->path.count == 2 && TO_Doodad(TO_WALL)->angle == 0);
+        T_ASSERT(cmd && cmd->kind == CMD_MODIFY && cmd->path.count == 2 && TO_Doodad(TO_WALL)->angle == 0);
         T_EQ(TE_Rebuilt(wall), 16u); /* the wall's 4 by 4 cells as it stood and as it stands */
         T_EQ(TE_Rebuilt(all), 16u);
         Ed_Undo();
@@ -331,7 +331,7 @@ static void TO_StepHero(void) {
     case 8: {
         if (ed.dialog != DLG_NONE) break;
         dooUnit_t const *u = TO_Unit(TO_UNITS);
-        T_ASSERT(ed.doc.count == 2 && Ed_UndoCmd()->kind == CMD_OBJECT);
+        T_ASSERT(ed.doc.count == 2 && Ed_UndoCmd()->kind == CMD_MODIFY);
         T_EQ(u->level, to_editions[to_ed].max_level);
         T_ASSERT(to_ed ? u->stats[0] == 23 && u->stats[1] == 14 && u->stats[2] == 19 : !u->stats[0]);
         w3UnitSite_t site = { .w3e = ed.doc.w3e, .subver = ((unitsFile_t const *)ed.doc.place[LAYER_UNITS])->subver };

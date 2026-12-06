@@ -33,6 +33,7 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #include "../generated/loading_screen.h"
 #include "../generated/timer_dialog.h"
 #include "../generated/leader_board.h"
+#include "../generated/multi_board.h"
 
 /* HUD font sizes */
 #define HUD_FONT_SIZE 10
@@ -116,11 +117,14 @@ typedef struct {
     float game_result_original_height;
     CinematicPanel_t cinematic;
     TimerDialog_t timer_dialog;
+    /* Full-width top-right anchor the timer dialog, leaderboard and multiboard stack under; each layer writes it. */
+    FRAMEDEF corner;
     LeaderBoard_t leaderboard;
-    FRAMEDEF leaderboard_anchor;
     color32_t leaderboard_default_title_color;
     color32_t leaderboard_default_item_color;
-    FRAMEDEF timer_dialog_anchor;
+    MultiBoard_t multiboard;
+    /* Native frame the client sizes to the multiboard title; MultiboardTitleBackdrop's left edge follows it. */
+    FRAMEDEF multiboard_width;
     char timer_dialog_default_title[MAX_TRIGSTR_LENGTH];
     color32_t timer_dialog_default_title_color;
     color32_t timer_dialog_default_time_color;
@@ -189,6 +193,8 @@ void UI_WriteTimerDialogs(edict_t *ent);
 float UI_TimerDialogLeaderboardOffset(uint32_t client_num);
 void UI_LoadHudLeaderboards(void);
 void UI_WriteLeaderboard(edict_t *ent);
+void UI_LoadHudCorner(void);
+void UI_LoadHudMultiboard(void);
 float UI_LeaderboardMultiboardOffset(uint32_t player_num);
 void UI_WriteFrameValue(frameDef_t const *frame, float value);
 void UI_WriteFrameWithChildrenSizedToText(uiSizeToTextParams_t const *params);

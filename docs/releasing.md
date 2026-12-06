@@ -3,12 +3,13 @@
 ## Release flow
 
 Pull requests target `dev`; `main` only fast-forwards at a release. Every pull request adds its
-player-facing entry under `## Unreleased` in `CHANGELOG.md`. The release skill
+player-facing entry as its own file in `changelog.d/` (`changelog.d/README.md` says why and how). The release skill
 ([.claude/skills/release/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/skills/release/SKILL.md))
 walks an agent through the same steps.
 
-1. On `dev`, rename `## Unreleased` to `## X.Y.Z (YYYY-MM-DD)` and open a fresh empty `## Unreleased`
-   above it, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
+1. On a branch from `dev`, run `python3 tools/changelog.py release X.Y.Z`: it folds every `changelog.d/` file and
+   what is still under `## Unreleased` into `## X.Y.Z (YYYY-MM-DD)`, opens a fresh empty `## Unreleased` above it
+   and deletes the files. Order the entries by what matters to players, and write the players' notes, `docs/releases/<tag>.md`, as [Release notes](releases/overview.md)
    says. Merge that release commit through a pull request once CI passes.
 2. Fast-forward `main` to `dev`, then push an annotated tag:
 

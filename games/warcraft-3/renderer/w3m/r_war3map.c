@@ -27,6 +27,10 @@ typedef struct {
 } wc3TerrainDeformation_t;
 static wc3TerrainDeformation_t w3_deformations[WC3_TERRAIN_DEFORM_MAX];
 static float *w3_terrain_offsets;
+/* The map's own ground of each vertex. The cliff bake paints a cliff's ground tile onto the corners it covers in the
+ * drawn vertices (R_MakeCliff), where the ground bake reads it; an edit compares against this, and a rebuilt segment
+ * starts from it again so a cliff lowered away leaves no paint behind (R_W3UpdateTerrain, R_W3EmitChangedTerrain). */
+static uint8_t *w3_authored_ground;
 static uint8_t *w3_terrain_dirty_segments;
 static uint32_t w3_terrain_offset_count, w3_deform_last_update, w3_terrain_segment_count;
 static bool w3_terrain_rebuild_pending;
@@ -37,6 +41,7 @@ static bool w3_warn_deform_unavailable, w3_warn_deform_type, w3_warn_deform_pool
 static float r_w3_camera_grid_height(void const *data, uint32_t x, uint32_t y);
 static void R_W3RebuildCameraHeightMap(void);
 static void R_W3ResetTerrainDeformations(void);
+static void R_W3KeepAuthoredGround(war3map_t const *map);
 static mapsegment_t *R_BuildMapSegment(war3map_t const *map, uint32_t sx, uint32_t sy);
 static vec3_t R_GetMapVertexPoint(war3map_t const *map, uint32_t x, uint32_t y);
 static void R_LoadMapSegments(war3map_t const *map);
@@ -335,6 +340,7 @@ static void R_FreeWar3Map(war3map_t *map) {
 
 static void R_W3ClearTerrainDeformations(void) {
     SAFE_DELETE(w3_terrain_offsets, ri.MemFree);
+    SAFE_DELETE(w3_authored_ground, ri.MemFree);
     SAFE_DELETE(w3_terrain_dirty_segments, ri.MemFree);
     w3_terrain_offset_count = 0;
     w3_terrain_segment_count = 0;
@@ -370,8 +376,9 @@ static void R_W3SetMapTerrainOffsets(war3map_t *map) {
     }
     w3_terrain_segment_count = ((map->width - 1) / SEGMENT_SIZE) * ((map->height - 1) / SEGMENT_SIZE);
     w3_terrain_offsets = ri.MemAlloc((long)(count * sizeof(float)));
+    w3_authored_ground = ri.MemAlloc((long)count);
     w3_terrain_dirty_segments = ri.MemAlloc((long)w3_terrain_segment_count);
-    if (!w3_terrain_offsets || !w3_terrain_dirty_segments) {
+    if (!w3_terrain_offsets || !w3_authored_ground || !w3_terrain_dirty_segments) {
         fprintf(stderr, "WC3 renderer: failed to allocate terrain deformation grid\n");
         R_W3ClearTerrainDeformations();
         return;
@@ -379,14 +386,30 @@ static void R_W3SetMapTerrainOffsets(war3map_t *map) {
     memset(w3_terrain_offsets, 0, count * sizeof(float));
     memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count);
     w3_terrain_offset_count = (uint32_t)count;
+    R_W3KeepAuthoredGround(map);
 }
 
-/* A deformed segment rebuilds its own water and cliff layers and overwrites its slice of each whole-map
- * ground buffer, so the ground stays one draw call per layer while a deformation is running. */
+/* Note each vertex's ground as the map has it, before the cliff bake paints any (registration, Modify Tileset). */
+static void R_W3KeepAuthoredGround(war3map_t const *map) {
+    if (w3_authored_ground && map->vertices && w3_terrain_offset_count == map->width * map->height)
+        FOR_LOOP(i, w3_terrain_offset_count) w3_authored_ground[i] = ((war3mapVertex_t const *)map->vertices)[i].ground;
+}
+
+/* A rebuilt segment's corners start from the map's own ground again; its cliffs and its clean neighbours' paint them
+ * anew before its ground is baked (R_W3EmitChangedTerrain). */
+static void R_W3RestoreAuthoredGround(war3map_t const *map, uint32_t sx, uint32_t sy) {
+    if (!w3_authored_ground) return;
+    for (uint32_t y = sy * SEGMENT_SIZE; y <= (sy + 1) * SEGMENT_SIZE; y++)
+        for (uint32_t x = sx * SEGMENT_SIZE; x <= (sx + 1) * SEGMENT_SIZE; x++)
+            ((war3mapVertex_t *)GetWar3MapVertex(map, x, y))->ground = w3_authored_ground[x + y * map->width];
+}
+
+/* A deformed or edited segment rebuilds its own water and cliff layers; its slice of each whole-map ground buffer
+ * follows once every cliff has painted its corners (R_W3EmitChangedTerrain), so the ground stays one draw call per
+ * layer while a deformation is running. */
 static void R_W3RebuildSegmentGeometry(mapsegment_t *segment) {
     mapsegment_t *fresh;
     if (!tr.world || !segment) return;
-    R_UpdateGroundSegment(tr.world, segment->sx, segment->sy);
     fresh = R_BuildMapSegment(tr.world, segment->sx, segment->sy);
     R_FreeMapLayers(&segment->layers);
     segment->layers = fresh->layers;
@@ -503,6 +526,13 @@ static void R_W3EmitChangedTerrain(void) {
     if (!map || !w3_terrain_dirty_segments) return;
     columns = (map->width - 1) / SEGMENT_SIZE; rows = (map->height - 1) / SEGMENT_SIZE;
     R_BeginTerrainNormalCache(map);
+    /* Cliffs paint their ground tile onto the corners they cover and the ground bake reads it, so as at load every
+     * cliff comes first: the changed segments start from the map's own ground, bake their cliffs, then their clean
+     * neighbours' (which paint the shared border too), and only then their ground. The ground used to be baked first,
+     * from corners an edit had just reset, and its slices came out of another size. */
+    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
+        if (w3_terrain_dirty_segments[segment->sx + segment->sy * columns])
+            R_W3RestoreAuthoredGround(map, segment->sx, segment->sy);
     FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments) {
         if (!w3_terrain_dirty_segments[segment->sx + segment->sy * columns]) continue;
         if (!rebuilt) R_ResetCliffSplatIndex();
@@ -518,6 +548,9 @@ static void R_W3EmitChangedTerrain(void) {
             R_BakeMapSegmentCliffsForWeld(map, sx, sy, cliff);
         }
     }
+    FOR_EACH_LIST(mapsegment_t, segment, g_mapSegments)
+        if (w3_terrain_dirty_segments[segment->sx + segment->sy * columns])
+            R_UpdateGroundSegment(map, segment->sx, segment->sy);
     if (rebuilt) {
         R_InvalidateSplatGeometryCache();
         R_W3InvalidateSpecialModels();
@@ -658,7 +691,7 @@ static void R_FileReadShadowMap(handle_t hMpq, war3map_t *pWorld) {
     ri.MemFree(shadows);
 }
 
-/* The map editor baked new shadow cells (docs/editor.md#shadows): the texture takes them. Cells that are not one per
+/* The map editor baked new shadow cells (docs/editor/shadows.md): the texture takes them. Cells that are not one per
  * pathing cell of the drawn map are refused, logged, and the shadows stay as drawn. */
 static bool R_W3UpdateShadows(uint8_t const *cells, uint32_t size) {
     war3map_t const *map = tr.world;
@@ -820,7 +853,7 @@ static void R_W3Retile(war3map_t *map, war3map_t *to) {
     R_ResetCliffSplatIndex(), R_FreeMapSegments(), R_FreeMapLayers(&g_groundLayers);
     R_ResetGroundTextures(), R_ResetCliffCache(), R_W3InvalidateSpecialModels();
     R_W3BuildShoreWaves(map, w3_map_flags);
-    R_W3RebuildCameraHeightMap();
+    R_W3RebuildCameraHeightMap(), R_W3KeepAuthoredGround(map);
     R_LoadMapSegments(map), R_FinishCliffs(), R_BuildGroundLayers(map), R_InvalidateBlightLayer();
     memset(w3_terrain_dirty_segments, 0, w3_terrain_segment_count), w3_terrain_rebuild_pending = false;
 }
@@ -861,8 +894,15 @@ static bool R_W3UpdateTerrain(uint8_t const *data, uint32_t size) {
         return to.vertices = verts, R_W3Retile(map, &to), true;
     if (to.grounds) ri.MemFree(to.grounds);
     if (to.cliffs) ri.MemFree(to.cliffs);
+    /* A drawn vertex holds the ground its cliffs painted; it is compared as the map had it, and one that did not
+     * change keeps that paint. Comparing the drawn ground marked every painted corner of the map on every edit. */
     FOR_LOOP(i, count) {
-        if (!memcmp(&verts[i], (war3mapVertex_t const *)map->vertices + i, sizeof(*verts))) continue;
+        war3mapVertex_t drawn = ((war3mapVertex_t const *)map->vertices)[i];
+        if (w3_authored_ground) drawn.ground = w3_authored_ground[i], w3_authored_ground[i] = verts[i].ground;
+        if (!memcmp(&verts[i], &drawn, sizeof(*verts))) {
+            verts[i].ground = ((war3mapVertex_t const *)map->vertices)[i].ground;
+            continue;
+        }
         R_W3MarkMapVertex(map, i % map->width, i / map->width);
         changed++;
     }

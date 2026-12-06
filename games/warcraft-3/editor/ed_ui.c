@@ -1,6 +1,6 @@
 /*
  * ed_ui.c - World Editor's window parts as its own data describes them (ed_we.c): the menu bar (File, Edit, View,
- * Layer, Scenario, Advanced), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
+ * Layer, Scenario, Advanced, Module), the toolbar with World Editor's icons, the terrain palette from UI\WorldEditData.txt,
  * the Open, Save As and save-changes dialogs placed by UI\WorldEditLayout.txt, the status bar, keyboard shortcuts and
  * test-play.
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
@@ -9,6 +9,10 @@
 #include "ed_doodad.h"
 #include "ed_objprops.h"
 #include "ed_props.h"
+#include "ed_newmap.h"
+#include "ed_object.h"
+#include "ed_region.h"
+#include "ed_scen.h"
 #include "ed_unit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -42,9 +46,14 @@ static void Ed_CmdDelete(void);
 static void Ed_CmdTerrain(void);
 static void Ed_CmdDoodads(void);
 static void Ed_CmdUnits(void);
+static void Ed_CmdRegions(void);
+static void Ed_CmdCameras(void);
 static bool Ed_HasSelection(void);
 
+/* TODO: World Editor 1.29.2's Ctrl+N, like its Ctrl+O and Ctrl+S, is in its own accelerator table, not in its data;
+ * N is the letter WESTRING_MENU_NEW's English string underlines, not compared. */
 static edItem_t const ed_file_items[] = {
+    { S_MENU_NEW, SDLK_n, Ed_CmdNewMap },
     { S_MENU_OPEN, SDLK_o, Ed_CmdOpen },
     { S_MENU_SAVE, SDLK_s, Ed_CmdSave, Ed_HasMap },
     { S_MENU_SAVEAS, 0, Ed_CmdSaveAs, Ed_HasMap },
@@ -60,23 +69,33 @@ static edItem_t const ed_edit_items[] = {
     { S_MENU_EDITPROPS, 0, Ed_CmdObjectProps, Ed_HasObjectProps },
 };
 
-/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D and U are
- * the letters its menu items' strings underline (WESTRING_MENU_TERRAIN, _DOODADS, _UNITS), not compared. */
+/* TODO: World Editor 1.29.2's keys for the layers are in its own accelerator table, not in its data; T, D, U, R and C
+ * are the letters its menu items' strings underline (WESTRING_MENU_TERRAIN, _DOODADS, _UNITS, _REGIONS, _CAMERAS),
+ * not compared. */
 static edItem_t const ed_layer_items[] = {
     { S_MENU_TERRAIN, SDLK_t, Ed_CmdTerrain, Ed_HasMap, NULL, true },
     { S_MENU_DOODADS, SDLK_d, Ed_CmdDoodads, Ed_HasMap, NULL, true },
     { S_MENU_UNITS, SDLK_u, Ed_CmdUnits, Ed_HasMap, NULL, true },
+    { S_MENU_REGIONS, SDLK_r, Ed_CmdRegions, Ed_HasMap, NULL, true },
+    { S_MENU_CAMERAS, SDLK_c, Ed_CmdCameras, Ed_HasMap, NULL, true },
 };
 
-/* World Editor's Scenario menu, as far as the editor has its items: the Map Properties dialog on each of its pages.
- * TODO: World Editor 1.29.2's order of the Scenario menu is in its own menu resource; this is WorldEditStrings.txt's
- * order of the items' strings, not compared. */
+/* World Editor's Scenario menu: the Map Properties dialog on each of its pages, then the Scenario dialog on each of its
+ * (TODO: its Map Preferences item is left out with the Preferences page, ed_props.c). TODO: World Editor 1.29.2's order
+ * of the Scenario menu is in its own menu resource; this is WorldEditStrings.txt's order of the items' strings, not
+ * compared. */
 static edItem_t const ed_scenario_items[] = {
     { S_MENU_MAPDESCRIPTION, 0, Ed_CmdMapDescription, Ed_HasProps },
     { S_MENU_MAPOPTIONS, 0, Ed_CmdMapOptions, Ed_HasProps },
     { S_MENU_MAPSIZE, 0, Ed_CmdMapSize, Ed_HasProps },
     { S_MENU_LOADSCREEN, 0, Ed_CmdLoadScreen, Ed_HasProps },
     { S_MENU_PROLOGUE, 0, Ed_CmdPrologue, Ed_HasProps },
+    { S_MENU_PLAYERPROPS, 0, Ed_CmdPlayers, Ed_HasProps },
+    { S_MENU_FORCEPROPS, 0, Ed_CmdForces, Ed_HasProps },
+    { S_MENU_ALLYPRIPROPS, 0, Ed_CmdAllyPriorities, Ed_HasProps },
+    { S_MENU_TECHPROPS, 0, Ed_CmdTechtree, Ed_HasProps },
+    { S_MENU_ABILITIES, 0, Ed_CmdAbilities, Ed_HasProps },
+    { S_MENU_UPGRADEPROPS, 0, Ed_CmdUpgrades, Ed_HasProps },
 };
 
 /* World Editor's Advanced menu, as far as the editor has its items, in its order (WorldEditStrings.txt's). */
@@ -86,9 +105,11 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
 };
 
-/* TODO: World Editor 1.29.2's F4 for the Trigger Editor is its accelerator table's, not in its data. */
+/* TODO: World Editor 1.29.2's F4 for the Trigger Editor and F6 for the Object Editor are its accelerator table's, not
+ * in its data. */
 static edItem_t const ed_module_items[] = {
-    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasScript, NULL, true },
+    { S_MENU_MODULE_SCRIPTS, SDLK_F4, Ed_CmdScripts, Ed_HasMap, NULL, true }, /* a map without a script gets one */
+    { S_MENU_OBJECTEDITOR, SDLK_F6, Ed_ObjOpen, Ed_ObjCan, NULL, true },
     { S_MENU_CLOSEMODULE, 0, Ed_CmdCloseModule, Ed_ScriptShown },
 };
 
@@ -107,33 +128,46 @@ static struct {
     { S_MENU_MODULE, ed_module_items, sizeof(ed_module_items) / sizeof(*ed_module_items) },
 };
 
-/* World Editor's toolbar as far as the shell has its actions, in its order and groups. */
+/* World Editor's toolbar as far as the shell has its actions, in its order and groups; each icon is a key of
+ * UI\WorldEditData.txt's [WorldEditArt]. */
 static struct {
     edItem_t const *item; /* NULL: the gap between two groups */
     edString_t tip;
-    cstring_t icon;
+    cstring_t art;
 } const ed_tools[ED_TOOLBAR_SLOTS] = {
-    { &ed_file_items[0], S_TOOLBAR_OPEN, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-OpenMap.blp" },
-    { &ed_file_items[1], S_TOOLBAR_SAVE, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-SaveMap.blp" },
+    { &ed_file_items[0], S_TOOLBAR_NEW, "ToolBarIcon_New" },
+    { &ed_file_items[1], S_TOOLBAR_OPEN, "ToolBarIcon_Open" },
+    { &ed_file_items[2], S_TOOLBAR_SAVE, "ToolBarIcon_Save" },
     { NULL },
-    { &ed_edit_items[0], S_TOOLBAR_UNDO, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-Undo.blp" },
-    { &ed_edit_items[1], S_TOOLBAR_REDO, "ReplaceableTextures\\WorldEditUI\\Editor-Toolbar-Redo.blp" },
+    { &ed_edit_items[0], S_TOOLBAR_UNDO, "ToolBarIcon_Undo" },
+    { &ed_edit_items[1], S_TOOLBAR_REDO, "ToolBarIcon_Redo" },
     { NULL },
-    { &ed_file_items[3], S_TOOLBAR_TESTMAP, "ReplaceableTextures\\WorldEditUI\\Editor-TestMap.blp" },
+    { &ed_file_items[4], S_TOOLBAR_TESTMAP, "ToolBarIcon_TestMap" },
+};
+
+/* The palettes the Layer menu shows in the terrain palette's place, at least its width. */
+static void (*const ed_palettes[PALETTE_COUNT])(float min_w) = {
+    [PALETTE_DOODADS] = Ed_DoodadPalette,
+    [PALETTE_UNITS] = Ed_UnitPalette,
+    [PALETTE_REGIONS] = Ed_RegionPalette,
+    [PALETTE_CAMERAS] = Ed_CameraPalette,
 };
 
 static struct nk_color const ed_grey = { 109, 109, 109, 255 }; /* Windows 10's GrayText: what cannot be used */
 static struct nk_style_button ed_tool;                         /* a flat toolbar button, Ed_UIInit */
 static struct nk_style_button ed_pal_button;                   /* a terrain palette button, Ed_UIInit */
 
-/* The edit Undo or Redo names, by command and placement layer, as World Editor's Edit menu names it; a terrain or
- * tileset edit has no layer (0). */
-static edString_t const ed_cmd_names[CMD_COUNT][LAYER_UNITS + 1] = {
+/* The edit Undo or Redo names, by command and layer, as World Editor's Edit menu names it; a terrain or tileset edit
+ * has no layer (0). A region's or camera's move is a modify: World Editor's strings have no translate for them. */
+static edString_t const ed_cmd_names[CMD_COUNT][LAYER_COUNT] = {
     [CMD_MOVE] = { [LAYER_DOODADS] = S_UNDO_TRANSLATE_DOODAD, [LAYER_UNITS] = S_UNDO_TRANSLATE_UNIT },
-    [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT },
-    [CMD_PROPS] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor's strings have no undo name for it */
-    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT },
-    [CMD_OBJECT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_DOODAD, [LAYER_UNITS] = S_UNDO_MODIFY_UNIT },
+    [CMD_DELETE] = { [LAYER_DOODADS] = S_UNDO_DELETE_DOODAD, [LAYER_UNITS] = S_UNDO_DELETE_UNIT,
+                     [LAYER_REGIONS] = S_UNDO_DELETE_REGION, [LAYER_CAMERAS] = S_UNDO_DELETE_CAMERA },
+    [CMD_MODIFY] = { [LAYER_DOODADS] = S_UNDO_MODIFY_DOODAD, [LAYER_UNITS] = S_UNDO_MODIFY_UNIT,
+                     [LAYER_REGIONS] = S_UNDO_MODIFY_REGION, [LAYER_CAMERAS] = S_UNDO_MODIFY_CAMERA },
+    [CMD_OBJECTS] = { [LAYER_DOODADS] = S_MENU_OBJECTEDITOR }, /* TODO: World Editor has no undo name for it */
+    [CMD_PLACE] = { [LAYER_DOODADS] = S_UNDO_ADD_DOODAD, [LAYER_UNITS] = S_UNDO_ADD_UNIT,
+                    [LAYER_REGIONS] = S_UNDO_ADD_REGION, [LAYER_CAMERAS] = S_UNDO_ADD_CAMERA },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
@@ -175,6 +209,8 @@ static void Ed_CmdQuit(void) { Ed_Ask(AFTER_QUIT); }
 static void Ed_CmdTerrain(void) { edd.palette = PALETTE_TERRAIN, edd.object = edu.object = -1; }
 static void Ed_CmdDoodads(void) { edd.palette = PALETTE_DOODADS, ed.brush.tool = edu.object = -1; }
 static void Ed_CmdUnits(void) { edd.palette = PALETTE_UNITS, ed.brush.tool = edd.object = -1; }
+static void Ed_CmdRegions(void) { edd.palette = PALETTE_REGIONS, ed.brush.tool = edd.object = edu.object = -1; }
+static void Ed_CmdCameras(void) { edd.palette = PALETTE_CAMERAS, ed.brush.tool = edd.object = edu.object = -1; }
 
 /* A titled window's title bar, in pixels: the font and the header's paddings. */
 float Ed_TitleH(void) {
@@ -187,17 +223,26 @@ float Ed_TextWidth(cstring_t text) {
     return font->width(font->userdata, font->height, text, (int)strlen(text));
 }
 
-/* The toolbar's icons from the data as the renderer's textures; a missing one is the renderer's placeholder, which
- * R_LoadTexture logs. Windows keeps the face of what cannot be used and greys its text (Ed_Grey), where Nuklear's
- * disabled widgets scale their colours, darkening the face and leaving black text black; so the factors are 1. A
- * toolbar button is flat until the pointer is on it. */
+/* The toolbar's icons from the data ([WorldEditArt]) as the renderer's textures; a missing file is the renderer's
+ * placeholder, which R_LoadTexture logs, a missing key no icon, logged here. Windows keeps the face of what cannot be
+ * used and greys its text (Ed_Grey), where Nuklear's disabled widgets scale their colours, darkening the face and
+ * leaving black text black; so the factors are 1. A toolbar button is flat until the pointer is on it. */
 void Ed_UIInit(void) {
     struct nk_style *s = &ed.nk->style;
-    FOR_LOOP(i, ED_TOOLBAR_SLOTS)
-        ed.icons[i] = ed_tools[i].item ? ed.re->GetTextureGLName(ed.re->LoadTexture(ed_tools[i].icon)) : 0;
+    char *text = Ed_ReadText("UI\\WorldEditData.txt");
+    stbIniCache_t ini = { 0 };
+    bool const ok = text && Stb_IniCacheLoadBuffer(&ini, text);
+    FOR_LOOP(i, ED_TOOLBAR_SLOTS) {
+        cstring_t const icon = ok && ed_tools[i].item ? Stb_IniCacheFind(&ini, "WorldEditArt", ed_tools[i].art) : NULL;
+        if (ok && ed_tools[i].item && !icon)
+            fprintf(stderr, "editor: UI\\WorldEditData.txt has no %s in [WorldEditArt]\n", ed_tools[i].art);
+        ed.icons[i] = icon ? ed.re->GetTextureGLName(ed.re->LoadTexture(icon)) : 0;
+    }
+    Stb_IniCacheFree(&ini), free(text);
     FOR_LOOP(p, PAL_COUNT) FOR_LOOP(i, ed.pal[p].count)
         ed.pal[p].rows[i].gl = ed.re->GetTextureGLName(ed.re->LoadTexture(ed.pal[p].rows[i].icon));
     FOR_LOOP(i, edd.num_cats) edd.cats[i].b.gl = ed.re->GetTextureGLName(ed.re->LoadTexture(edd.cats[i].b.icon));
+    edr.icon_gl = edr.icon[0] ? ed.re->GetTextureGLName(ed.re->LoadTexture(edr.icon)) : 0;
     s->text.disabled_factor = s->button.disabled_factor = 1.0f;
     s->contextual_button.disabled_factor = s->menu_button.disabled_factor = 1.0f;
     s->checkbox.disabled_factor = s->option.disabled_factor = s->combo.disabled_factor = 1.0f;
@@ -261,6 +306,7 @@ static void Ed_Finish(void) {
     edAfter_t const after = ed.after;
     ed.after = AFTER_NONE, ed.dialog = DLG_NONE;
     if (after == AFTER_OPEN) Ed_Open(ed.pending);
+    else if (after == AFTER_NEW) Ed_NewMapDialog();
     else if (after == AFTER_QUIT) ed.quit = true;
 }
 
@@ -272,7 +318,9 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (e->key.keysym.sym == SDLK_ESCAPE) ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1;
+    if (Ed_ObjShortcut(e)) return;
+    if (e->key.keysym.sym == SDLK_ESCAPE)
+        ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false;
     FOR_LOOP(m, ED_MENUS) FOR_LOOP(i, ed_menus[m].items ? ed_menus[m].count : 0) {
         edItem_t const *it = &ed_menus[m].items[i];
         bool const plain = it->plain && !Ed_ScriptTyping(); /* the text takes plain keys */
@@ -301,12 +349,18 @@ void Ed_TestPlay(void) {
     else Ed_Fail(S_ERROR_CANTEXECUTE, test, "the game did not start");
 }
 
+/* The name of an edit: a properties edit's dialog title (TODO: World Editor's strings have no undo name for one),
+ * else by command and layer. */
+static edString_t Ed_CmdName(edCmd_t const *cmd) {
+    return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
+}
+
 /* An item as the menu shows it: its string, then the edit Undo or Redo would apply; its keys as World Editor writes
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
     cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE) : SDL_GetKeyName(it->key);
-    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(ed_cmd_names[cmd->kind][cmd->layer]));
+    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(Ed_CmdName(cmd)));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
     else snprintf(keys, ksize, "%s%s", it->plain ? "" : Ed_Text(S_HOTKEY_CTRL), key);
@@ -494,7 +548,7 @@ static void Ed_Palette(void) {
     }
     float const w = cols * (b + s->spacing.x) + 2 * s->padding.x + 2 * s->border;
     if (edd.palette != PALETTE_TERRAIN) {
-        (edd.palette == PALETTE_DOODADS ? Ed_DoodadPalette : Ed_UnitPalette)(w);
+        ed_palettes[edd.palette](w);
         return;
     }
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
@@ -588,7 +642,7 @@ int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
 /* The name field of Open and Save As at [StringDialog]'s Edit_Pos (lower by y), focused when the dialog opens; true
  * when Enter was pressed in it. Not in a frame with a mouse press, such as the menu click that opened the dialog:
  * Nuklear would hand the focus to where that press was, away from the field. */
-static bool Ed_NameField(float y) {
+bool Ed_NameField(float y) {
     edLayout_t const *s = &ed.lay[LAY_STRING];
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
     if (ed.focus && !(left->clicked && left->down)) nk_edit_focus(ed.nk, NK_EDIT_FIELD), ed.focus = false;
@@ -687,12 +741,17 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_ObjFrame();
     Ed_ScriptFrame();
     Ed_StatusBar();
     if (ed.dialog == DLG_OPEN) Ed_OpenDialog();
     else if (ed.dialog == DLG_SAVE_AS) Ed_SaveAsDialog();
     else if (ed.dialog == DLG_DISCARD) Ed_DiscardDialog();
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
+    else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
+    else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
+    else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
+    else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();
     else if (ed.dialog >= DLG_TILESET) Ed_TilesetFrame();

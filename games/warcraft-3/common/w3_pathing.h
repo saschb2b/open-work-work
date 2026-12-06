@@ -8,7 +8,7 @@
 #include <math.h>
 
 /* war3map.wpm as World Editor 1.29.2 builds it from the terrain, the placed doodads and the game's tables (w3_pathing.c,
- * docs/editor.md#pathing). The editor rebuilds the cells an edit touches; maptool -pathing rebuilds a whole map to
+ * docs/editor/pathing.md). The editor rebuilds the cells an edit touches; maptool -pathing rebuilds a whole map to
  * compare with the cells it holds. */
 
 #define W3_PATH_SCALE 4                               // cells per tile side: war3map.wpm is (w3e width - 1) * 4 wide

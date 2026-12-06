@@ -42,7 +42,7 @@ typedef struct {
     color32_t color;
 } ltText_t;
 
-/* A test's script: called once a launcher frame, before that frame is drawn, so it sees the frame before. */
+/* A test's script: called after each launcher frame is drawn, so it sees that frame; its input lands in the next. */
 typedef void (*ltStep_t)(void);
 
 /* What the stand-ins saw during one test. */
@@ -80,7 +80,16 @@ static bool LT_SetEntityAnimFrame(model_t const *model, cstring_t anim, renderEn
     return (void)model, (void)anim, (void)entity, false;
 }
 static void LT_BeginFrame(void) { lt.num_texts = 0; }
-static void LT_EndFrame(void) { lt.frames++; }
+/* After each frame the test's step, or once the frame limit is reached the window closes: the step is stuck. The real
+ * com_cmdfile (common/cmd.c) runs too, with no file named. */
+static void LT_EndFrame(void) {
+    if (++lt.frames < LT_MAX_FRAMES) {
+        if (lt.step) lt.step();
+        return;
+    }
+    lt.timed_out = true;
+    SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
+}
 static void LT_Screenshot(void) {}
 static void LT_WindowChanged(void) {}
 static void LT_SetWindowSize(uint32_t w, uint32_t h) { lt.window = (size2_t){ w, h }, lt.window_sets++; }
@@ -110,16 +119,6 @@ bool HTTP_Get(cstring_t url, httpRequest_t *req, string_t err, size_t errsz) {
     return (void)url, (void)req, snprintf(err, errsz, "no network in tests"), false;
 }
 void Sys_OpenURL(cstring_t url) { snprintf(lt.url, sizeof(lt.url), "%s", url); }
-
-/* common/main.c's com_cmdfile, once a launcher frame: here the test's step. */
-void Com_RunCommandFile(void) {
-    if (lt.frames < LT_MAX_FRAMES) {
-        if (lt.step) lt.step();
-        return;
-    }
-    lt.timed_out = true;
-    SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
-}
 
 /* ------------------------------------------------------------------------------------------------ the hand */
 

@@ -376,3 +376,23 @@ function MeleeInitVictoryDefeat takes nothing returns nothing
     // Retail checks once two seconds in, so the map can finish loading first.
     call TimerStart(CreateTimer(), 2.0, false, function MeleeTriggerActionCrippleCheck)
 endfunction
+
+// The calls World Editor's war3map.j makes from its player, team and environment parts (w3_jassgen.c), for the
+// scenario launch map (tools/wc3fixturegen.py scenario). An ally gets retail's five alliance settings.
+function SetPlayerAllianceStateAllyBJ takes player sourcePlayer, player otherPlayer, boolean flag returns nothing
+    call SetPlayerAlliance(sourcePlayer, otherPlayer, ALLIANCE_PASSIVE, flag)
+    call SetPlayerAlliance(sourcePlayer, otherPlayer, ALLIANCE_HELP_REQUEST, flag)
+    call SetPlayerAlliance(sourcePlayer, otherPlayer, ALLIANCE_HELP_RESPONSE, flag)
+    call SetPlayerAlliance(sourcePlayer, otherPlayer, ALLIANCE_SHARED_XP, flag)
+    call SetPlayerAlliance(sourcePlayer, otherPlayer, ALLIANCE_SHARED_SPELLS, flag)
+endfunction
+
+// The launch tests play no sound and read none of retail's start-up: these keep the call boundaries main makes.
+function SetAmbientDaySound takes string inLabel returns nothing
+endfunction
+
+function SetAmbientNightSound takes string inLabel returns nothing
+endfunction
+
+function InitBlizzard takes nothing returns nothing
+endfunction

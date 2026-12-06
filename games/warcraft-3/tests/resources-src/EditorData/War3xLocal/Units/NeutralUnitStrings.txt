@@ -1,4 +1,4 @@
-// Test fixture for the map editor (docs/editor.md#units-and-items): the Unit palette's names (The Frozen Throne).
+// Test fixture for the map editor (docs/editor/units-and-items.md): the Unit palette's names (The Frozen Throne).
 [nXcr]
 Name=Kobold-X
 [nXcp]

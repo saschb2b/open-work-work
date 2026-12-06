@@ -1,5 +1,5 @@
 /*
- * ed_doodad.h - the Doodad palette's state (ed_doodad.c, docs/editor.md#m3-placement-begun): its categories, which
+ * ed_doodad.h - the Doodad palette's state (ed_doodad.c, docs/editor/placement.md): its categories, which
  * ed_we.c reads from UI\WorldEditData.txt, the objects of Doodads\Doodads.slk and Units\DestructableData.slk with their
  * names, the choice a click on the map places (ed_view.c), and which palette the palette window shows (ed_ui.c).
  */
@@ -16,7 +16,9 @@
 #define ED_OBJECT_ROWS 18    // lines of the Doodad palette's object list, each [StandardLabel] Height high
 
 /* The palette the palette window shows: the Layer menu's choice. */
-typedef enum { PALETTE_TERRAIN, PALETTE_DOODADS, PALETTE_UNITS } edPaletteKind_t;
+typedef enum {
+    PALETTE_TERRAIN, PALETTE_DOODADS, PALETTE_UNITS, PALETTE_REGIONS, PALETTE_CAMERAS, PALETTE_COUNT
+} edPaletteKind_t;
 
 /* A category: a row of [DoodadCategories] or [DestructibleCategories], "WESTRING_KEY,icon" under the letter the
  * tables' category column names. */

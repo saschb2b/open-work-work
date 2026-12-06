@@ -87,12 +87,11 @@ vertices[i].texcoord.x = LerpNumber(vertices[i].texcoord.x,
 
 ### Cliff and Ramp Tiles Are Skipped
 
-`R_MakeTile` refuses to emit geometry for a tile if:
-
-- `IsTileCliff(tile) && GetTileRamps(tile) < 4` — at least one vertex has a different `level` from the others, and fewer than all four vertices are ramp vertices. Cliff-face geometry is handled by the cliff layer instead.
-- A flat cell with two ramp flags and one computed mid-ramp corner is skipped only when an adjacent transition's
-  low-side footprint actually covers it. A mid-ramp corner alone is insufficient: it can touch unrelated flat ground.
-  `R_TileHasGround(map,x,y)` is shared by ground, splats, Blight corner preservation and cliff joins.
+`R_MakeTile` emits ground only where `R_TileHasGround(map,x,y)` holds, which is 1.29.2's rule (`W3E_ClassifyCell`,
+[cliff-transition classification](../loading-and-assets.md#cliff-transition-classification)): no ground on an ordinary
+cliff (layers differ, no ramp middle corner), a ramp transition's cell or the second cell its model covers. A cell with
+a ramp's middle corner that no transition names, such as a ramp's own sloped surface, has ground. `R_TileHasGround` is
+shared by ground, splats, Blight corner preservation and cliff joins.
 
 ### NightElfX04 isolated holes (#615)
 
@@ -217,10 +216,10 @@ texture border one tile short even when the cliff mesh itself covers the correct
 ### Ramp Placement
 
 Native MDX positions and normals are rotated -90 degrees about Z: `(x,y,z) -> (y,-x,z)`, preserving the authored UVs.
-The base translation is `(x*TILE_SIZE, y*TILE_SIZE)`. `R_CliffRampOffset` extends the two-cell model into the
-low-side neighbour intentionally omitted by the ground baker. Native Y-long models are world east–west ramps;
-native X-long models are world north–south ramps. Both rotated long axes span `[0,256]`.
-East-high ramps shift X by -128; west-high ramps do not shift. North-high ramps shift Y by -128; south-high do not shift.
+The base translation is `(x*TILE_SIZE, y*TILE_SIZE)`, plus a transition's offset in cells from 1.29.2's table
+(`W3E_ClassifyCell`'s `ox`, `oy`: `(-1,0)` for `RHAA`/`AAHR`, `(0,-1)` for `AHRA`/`HAAR` and the same with a `B`, `(0,0)` for the others),
+which stands the two-cell model over the cell and the second cell that has no ground. Native Y-long models are world
+east–west ramps; native X-long models are world north–south ramps. Both rotated long axes span `[0,256]`.
 
 Do not replace this rotation with cyclically shifted filename letters. The assets are not exact rotated copies:
 in the inspected archive `CityCliffTransHBAL0` has 31 vertices, while `CityCliffTransBALH0` has 32, with different

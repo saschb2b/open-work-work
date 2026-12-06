@@ -25,9 +25,10 @@ document guesses as facts; identify hypotheses and unresolved questions explicit
 
 1. Extend the subsystem's existing dedicated document when one exists.
 2. Create a focused file under `docs/`; use `docs/architecture/` for engine architecture and `docs/games/<game>/` for game-specific material.
-3. Keep `AGENTS.md` to durable rules and a short Further Reading index. Do not put subsystem manuals there.
-4. Add the document to the nearest table of contents: `AGENTS.md`, a game `readme.md`, an architecture index, or another parent guide.
-5. Add reciprocal "See also" links when two documents cover adjacent entry points, so the knowledge is discoverable from either one.
+3. Keep `AGENTS.md` an index: it is loaded into every session, and `make lint` holds its size. A rule for one part of the tree goes into the file in `.claude/rules/` whose `paths:` cover it; a workflow or a reference goes into a doc. Do not put subsystem manuals there.
+4. A page that keeps growing becomes a short index with one page per topic in a folder beside it (`docs/editor.md` and `docs/editor/`): a new feature then adds a page, not a section every other pull request also edits.
+5. Add the document to [the reading map](reading-map.md) and the nearest table of contents: a game `readme.md`, an architecture index, or another parent guide.
+6. Add reciprocal "See also" links when two documents cover adjacent entry points, so the knowledge is discoverable from either one.
 
 ## Recommended Shape
 

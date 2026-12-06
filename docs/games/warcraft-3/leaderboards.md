@@ -62,4 +62,4 @@ Tests cover creation, labels, item insertion/update, stable sorting/player looku
 
 ## Compact HUD Placement
 
-The board is anchored to the same widescreen-aware top-right position and top offset as the TimerDialog. When the client has a visible TimerDialog, the board moves below that dialog with a small authored gap; a client with no visible timer keeps the original top position. Its root/backdrop width is measured from the visible title and rows, while its height and list container are compacted to the actual visible row count.
+The board is anchored to `hud.corner`, the full-width top-right anchor (`UI_LoadHudCorner` in `hud.c`) it shares with the TimerDialog and the multiboard, at the same top offset as the TimerDialog; a visible multiboard stacks below it ([multiboard HUD](multiboard-and-texttag.md#hud)). When the client has a visible TimerDialog, the board moves below that dialog with a small authored gap; a client with no visible timer keeps the original top position. Its root/backdrop width is measured from the visible title and rows, while its height and list container are compacted to the actual visible row count.

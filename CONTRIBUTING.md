@@ -42,8 +42,22 @@ and capture just the relevant behavior. A newly discovered gameplay failure shou
 manual run is unnecessary. Passing behavior tests do not prove visual correctness; report that limit when it matters.
 There is no blanket requirement to launch the game after an implementation, rebase, or build.
 
-For code and executable fixture/build changes, build the affected targets and run `make test` before committing.
+For code and executable fixture/build changes, build the affected targets and run the suites for what you touched
+before committing ([docs/checks.md](docs/checks.md) names them for each kind of change); CI runs `make test`.
 Documentation-only changes need text, relative-link, and `git diff --check` validation; no game launch or full suite is needed.
+
+The loop while writing a test, from any shell on any platform (`tools/oww.py` finds the toolchain; each command
+prints only the complaints and keeps its whole output in `build/logs/`):
+
+```sh
+tools/oww.py build check-game-wc3-test            # does it compile: the compiler's front end only, seconds
+tools/oww.py test wc3-engine 'wc3_save.rejects*'  # build the test program, run only the matching tests
+tools/oww.py test commands 'editor_terrain.*'     # the same for a unit suite
+```
+
+A new test goes into a new file (`games/warcraft-3/game/tests/t_<topic>.c`,
+`games/warcraft-3/tests/test_editor_<topic>.c`): both are found by name, and a file of one's own never conflicts
+with another open pull request. The rules are in `.claude/rules/testing.md`.
 
 ## Test Fixtures and MPQ Assets
 

@@ -54,7 +54,7 @@ static inline size_t bz_strlcat(char *destination, char const *source, size_t si
 #endif
 
 #define MAX_PATHLEN 256
-#define MAX_PLAYERS 16
+#define MAX_PLAYERS 28 // player numbers; 1.29's layout: 24 players, then the four neutrals at 24-27 (mapinfo.h)
 #define MAX_SELECTED_ENTITIES 64
 #define TOKEN_LEN 1024
 #define FRAMETIME 100
@@ -283,7 +283,7 @@ enum {
                                 // back as a signed 16-bit short reaches (MSG_ReadEntityBits); unused slots cost no RAM
 #define MAX_PACKET_ENTITIES 2048 // per-frame packet snapshot budget; a full snapshot of this many stays under MAX_MSGLEN
 #define SNAPSHOT_RING_ENTITIES_PER_CLIENT 1024 // server entity ring per client slot and frame; larger frames share it
-#define MAX_CLIENTS 24
+#define MAX_CLIENTS MAX_PLAYERS // game clients; one per player number, neutrals included, so every number has a player
 #define MAX_MODELS 512 // campaign maps can reference more than 255 distinct models
 #define MAX_FONTSTYLES 256
 #define MAX_SOUNDS 1024 // campaign maps can reference more than 512 unit and ambient sounds
@@ -586,7 +586,7 @@ typedef enum {
     /* uiFrame_t.stat is NFT_BYTE on the wire. Keep generic special bindings
      * inside the reserved high-byte range and below 251 so the established
      * selection/context bindings retain their values. */
-    UI_STAT_LOADING_PLAYER_PROGRESS = 231, /* 231..246: loading progress of player 0..15 (CS_LOADING_PROGRESS) */
+    UI_STAT_LOADING_PLAYER_PROGRESS = 223, /* 223..246: loading progress of player 0..23 (CS_LOADING_PROGRESS) */
     UI_STAT_CLIENT_MESSAGE_TEXT = 247, /* frame text prefix followed by the local message editor */
     UI_STAT_LOADING_STATUS_TEXT = 248, /* text while busy, tooltip text while awaiting acknowledgement */
     UI_STAT_LOADING_PROGRESS = 249, /* client-local normalized resource registration progress */
@@ -597,6 +597,11 @@ typedef enum {
     UI_STAT_CONTEXT_HEALTH,
     UI_STAT_CONTEXT_MANA,
 } UIFRAMESTAT;
+
+#define UI_LOADING_PLAYERS 24 // players; loading rows a frame can bind (UI_STAT_LOADING_PLAYER_PROGRESS + 0..23): every
+                              // playable player of a 1.29 map, the neutrals load nothing
+_Static_assert(UI_STAT_LOADING_PLAYER_PROGRESS + UI_LOADING_PLAYERS == UI_STAT_CLIENT_MESSAGE_TEXT,
+               "loading rows end where the next special binding starts");
 
 _Static_assert(UI_STAT_CONTEXT_MANA <= UINT8_MAX,
                "uiFrame_t.stat bindings must fit the NFT_BYTE wire field");
@@ -892,7 +897,11 @@ typedef struct {
     UICANVASCLASS chrome;  // presentation class reported to the game through the ui_canvas client command
 } uiCanvas_t;
 
-
+/* TE_ENTITY_INDICATOR blink: lit for ON_TIME at the start of each PERIOD until LIFETIME. The client times the ring;
+ * a game that tints the same widget in step (WC3 destructables) evaluates the same phases on its server ticks. */
+#define ENTITY_INDICATOR_LIFETIME 1100 /* ms; WC3 1.29.2 indicator lifetime 1.1 s (float at 0xe8dfd0), was 1000 */
+#define ENTITY_INDICATOR_PERIOD 600    /* ms per on/off cycle; two 1.29.2 blink phases, was 500 */
+#define ENTITY_INDICATOR_ON_TIME 300   /* ms lit at the start of each cycle; 1.29.2 phase 0.3 s (0xe94568), was 250 */
 
 typedef enum {
     TE_GUNSHOT,
@@ -1003,7 +1012,10 @@ typedef enum {
 } FRAMETYPE;
 
 #define UIFLAG_RADIAL_SHADE      (1 << 9) // FT_COMMANDBUTTON: uiCommandButton_t carries a client-clock radial timer
-#define UIFLAG_SIZE_TO_CONTENT   (1 << 10) // flag bit; uiNameTag_t measured size; ignored on a fully min+max-anchored axis
+/* UIFLAG_SIZE_TO_CONTENT: with a uiNameTag_t payload the frame takes its measured text size; on FT_TEXT/FT_STRING
+ * with an authored width and height each further line (|n or wrapped) adds a line advance; on a frame without a
+ * payload it grows to its top-anchored content plus frame.value of bottom padding. Ignored on a min+max-anchored axis. */
+#define UIFLAG_SIZE_TO_CONTENT   (1 << 10) // flag bit; client-measured size, see above
 #define UIFLAG_ALTERNATE_ACTIVE (1 << 11) // flag bit; secondary command state is active (for example an autocast toggle)
 #define UIFLAG_ABILITY_ENGAGED (1 << 17) // FT_COMMANDBUTTON: primary ability state is engaged and should glow
 #define UIFLAG_ORDER_QUEUEABLE (1 << 18) // FT_COMMANDBUTTON: Shift appends queue to this command

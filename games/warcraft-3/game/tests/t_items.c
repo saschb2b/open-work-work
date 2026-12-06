@@ -1808,14 +1808,18 @@ TEST(wc3_items, inventory_panel_uses_race_cover_when_selected_unit_has_no_invent
     T_EQ(inventory_panel_frame.tex.coord[1], 0xff);
     T_EQ(inventory_panel_frame.tex.coord[2], (uint8_t)(0.380859375f * 0xff));
     T_EQ(inventory_panel_frame.tex.coord[3], 0xff);
-    T_FEQ(inventory_panel_frame.size.width, 0.128f, 0.001f);
-    T_FEQ(inventory_panel_frame.size.height, 0.175f, 0.001f);
+    /* The 256x512 cover is drawn at ConsoleUI.fdf's 0.0005 per texel, like the console tiles under it: rows
+     * 195..511 (317 texels) make 0.1585, and its top edge sits at 0.6 - 0.1585 in top-left coordinates. A
+     * 1.29.2 capture measures 1.20 px per texel across and down; 0.175 stretched it to 1.325 down. */
+    T_FEQ(inventory_panel_frame.size.width, 0.128f, 0.0001f);
+    T_FEQ(inventory_panel_frame.size.height, 0.1585f, 0.0001f);
+    T_FEQ(inventory_panel_frame.size.height / (512.0f - 195.0f), inventory_panel_frame.size.width / 256.0f, 1e-6f);
     T_ASSERT(inventory_panel_frame.points.x[FPP_MAX].used);
     T_ASSERT(inventory_panel_frame.points.y[FPP_MAX].used);
     T_FEQ((float)inventory_panel_frame.points.x[FPP_MAX].offset / UI_FRAMEPOINT_SCALE - inventory_panel_frame.size.width,
           0.472f, 0.001f);
     T_FEQ(-(float)inventory_panel_frame.points.y[FPP_MAX].offset / UI_FRAMEPOINT_SCALE - inventory_panel_frame.size.height,
-          0.425f, 0.001f);
+          0.4415f, 0.001f);
 }
 
 TEST(wc3_items, inventory_panel_covers_inventory_of_selected_unit_without_control) {

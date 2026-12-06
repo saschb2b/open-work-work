@@ -1,6 +1,6 @@
 /*
  * ed_objprops_data.c - what World Editor's data gives the properties dialogs of placed objects (ed_objprops.c,
- * docs/editor.md#object-properties): their parts and areas from UI\WorldEditLayout.txt's [UnitPropertiesDialog] and
+ * docs/editor/object-properties.md): their parts and areas from UI\WorldEditLayout.txt's [UnitPropertiesDialog] and
  * [DoodadPropsDialog], their texts from UI\WorldEditStrings.txt, the heroes' highest level from Units\MiscGame.txt.
  * Read once with the strings (ed_we.c).
  */

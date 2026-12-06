@@ -30,7 +30,6 @@ games/warcraft-3/game/g_spawn.c: G_SpawnEntities() over 120 lines
 games/warcraft-3/game/hud/hud.c: UI_BuildFrameForWrite() over 120 lines
 games/warcraft-3/game/hud/hud_leaderboard.c: UI_WriteLeaderboard() over 120 lines
 games/warcraft-3/game/hud/hud_menu.c: UI_LoadHudMenu() over 120 lines
-games/warcraft-3/game/hud/hud_multiboard.c: UI_WriteMultiboard() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_BuildCommandButtonState() over 120 lines
 games/warcraft-3/game/hud/hud_unit.c: G_GetCommandButtons() over 120 lines
 games/warcraft-3/game/m_unit.c: G_GrantKillXP() over 120 lines

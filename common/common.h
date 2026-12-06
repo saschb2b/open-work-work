@@ -304,7 +304,7 @@ typedef enum {
 } launchResult_t;
 launchResult_t CL_Launcher(int argc, cstring_t *argv);
 void CL_LauncherMounted(void); /* after FS_AddDataDirectory */
-void Com_RunCommandFile(void);
+bool Com_RunCommandFile(void); /* cmd.c: com_cmdfile's script into the command buffer; true when one came */
 void CL_Frame(uint32_t msec);
 void CL_FramePrepare(uint32_t msec);
 void CL_FrameRender(uint32_t msec);
@@ -362,6 +362,8 @@ uint32_t CM_RequestHeatmapForRadius(struct edict_s *goalentity, float radius);
 uint32_t CM_RequestHeatmapForRadiusFlags(struct edict_s *goalentity, float radius, uint8_t blocked_flags);
 uint32_t CM_RequestHeatmapForMoverFlags(struct edict_s *requester, struct edict_s *goalentity,
                                         float radius, uint8_t blocked_flags);
+uint32_t CM_RequestHeatmapForPointFlags(struct edict_s *requester, vec2_t const *point, float radius,
+                                        uint8_t blocked_flags);
 void  CM_ProcessPathJobs(uint32_t work_budget);
 typedef struct {
     bool active, started;
@@ -471,6 +473,7 @@ void ParserError(parser_t *p);
 // cmd.c
 void Cbuf_Init(void);
 void Cbuf_AddText(cstring_t text);
+void Cbuf_InsertText(cstring_t text);
 void Cbuf_Execute(void);
 void Cbuf_CopyToDefer(void);
 void Cbuf_InsertFromDefer(void);

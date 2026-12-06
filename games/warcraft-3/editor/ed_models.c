@@ -1,6 +1,6 @@
 /*
  * ed_models.c - the placements of war3map.doo and war3mapUnits.doo drawn as their models, as World Editor 1.29.2
- * draws them (docs/editor.md#models-in-the-viewport). A placement's model is the one the game spawns it with
+ * draws them (docs/editor/models.md). A placement's model is the one the game spawns it with
  * (w3_models.c): its table's file for its variation, through the map's object data, at its facing and scale, a unit in
  * its team colour and tint. A start location, a random unit or building, an id no table lists and a model that does
  * not load take World Editor's own models from [WorldEditArt] of UI\WorldEditData.txt; where even that fails a marker
@@ -158,7 +158,7 @@ static edModel_t *Ed_ModelOf(edLayer_t layer, uint32_t id, uint32_t variation) {
 }
 
 edModel_t const *Ed_RecordModel(edLayer_t layer, uint32_t index) {
-    edList_t const *list = Ed_List(layer);
+    edList_t const *list = layer <= LAYER_UNITS ? Ed_List(layer) : NULL; /* a region or camera has no model */
     if (!list || index >= ARRAY_COUNT(list->recs)) return NULL;
     uint8_t const *rec = list->recs + (size_t)index * ed_places[layer].size;
     /* Both records begin with id and variation (dooDoodad_t, dooUnit_t). */

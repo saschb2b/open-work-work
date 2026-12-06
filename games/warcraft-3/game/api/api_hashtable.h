@@ -151,6 +151,8 @@ uint32_t InitHashtable(jass_t *j) {
     return jass_pushlighthandle(j, hashtable, "hashtable");
 }
 
+int32_t G_JassHandleId(handle_t value) { return (int32_t)hashtable_handle_id(value); }
+
 uint32_t GetHandleId(jass_t *j) {
     return jass_pushinteger(j, (int32_t)hashtable_handle_id(jass_checkhandle(j, 1, "handle")));
 }

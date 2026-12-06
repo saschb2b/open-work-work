@@ -573,26 +573,6 @@ static void Com_ProfileFrame(bool enabled, bool async_server, double worker_ms, 
     sample.wait = sample.online = sample.prepare = sample.server = sample.client = sample.server_max = 0; sample.worker = 0.0;
 }
 
-/* Scripted control for agents and LAN tests (tools/lan_pair.py): when com_cmdfile names a file, its lines run as
- * console commands once and the file is deleted. Writers create it under another name and rename it into place, so
- * a half-written file is never read. Works the same for native builds and Windows builds under Wine. */
-void Com_RunCommandFile(void) {
-    cstring_t path = Cvar_String("com_cmdfile", "");
-    char text[4096];
-    size_t length;
-    FILE *file;
-
-    if (!path || !*path || !(file = fopen(path, "rb"))) return;
-    length = fread(text, 1, sizeof(text) - 1, file);
-    fclose(file);
-    remove(path);
-    text[length] = '\0';
-    fprintf(stderr, "com_cmdfile: running %u bytes from %s\n", (unsigned)length, path);
-    Cbuf_AddText(text);
-    Cbuf_AddText("\n");
-    Cbuf_Execute();
-}
-
 /* What only the main thread's settings decide. Dedicated servers, Internet (EOS) sessions and fast-forward runs keep
  * the server on the main thread: fast-forward promises one tick per loop. */
 static bool Com_ServerWorkerWanted(main_frame_state_t const *state) {

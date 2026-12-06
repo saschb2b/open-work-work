@@ -4,6 +4,7 @@
 #include "renderer/r_local.h"
 #include "renderer/r_camera_height.h"
 #include "games/warcraft-3/common/terrain.h"
+#include "games/warcraft-3/common/war3map_vertices.h"
 #include "r_terrain_layers.h"
 
 extern mapsegment_t *g_mapSegments;
@@ -106,46 +107,20 @@ static inline uint32_t R_CliffTexture(war3map_t const *map, int x, int y) {
     return 0;
 }
 
-/* Extend the two-cell MDX footprint into the low neighbour omitted by the ground baker. */
-static inline vec2_t R_CliffRampOffset(war3mapVertex_t const *tile, box3_t const *box) {
-    vec3_t span = Vector3_sub(&box->max, &box->min);
-    if (span.y > span.x) {
-        /* After the native -90 degree rotation both ramp axes span [0,256]; extend toward the low side. */
-        return (vec2_t){ .x = tile[3].level + tile[1].level < tile[2].level + tile[0].level ? -TILE_SIZE : 0 };
-    }
-    return (vec2_t){ .y = tile[3].level + tile[2].level < tile[1].level + tile[0].level ? -TILE_SIZE : 0 };
+static inline war3mapVertex_t R_VertexAt(void const *map, uint32_t x, uint32_t y) {
+    return *GetWar3MapVertex(map, x, y);
 }
 
-/* Transition models join two adjacent ramp corners one cliff level apart; tile order is NE,NW,SE,SW. */
-static inline bool R_IsCliffRamp(war3mapVertex_t const *tile) {
-    static const uint8_t next[] = { 1, 3, 0, 2 };
-    if (tile[0].ramp + tile[1].ramp + tile[2].ramp + tile[3].ramp != 2) return false;
-    FOR_LOOP(i, 4)
-        if (tile[i].ramp && tile[next[i]].ramp && abs((int)tile[i].level - tile[next[i]].level) == 1) return true;
-    return false;
+/* Cell (x, y) as 1.29.2 draws it: ground, an ordinary cliff, a ramp transition or the cell a transition also covers
+ * (W3E_ClassifyCell). */
+static inline w3eCell_t R_ClassifyCell(war3map_t const *map, int x, int y) {
+    return W3E_ClassifyGridCell(&(w3eGrid_t){ map, map->width, map->height, R_VertexAt }, x, y);
 }
 
-/* Ground, splats and cliff joins must agree on the cells owned by transition meshes. */
+/* Ground, splats and cliff joins must agree on the cells cliffs and transitions own: 1.29.2 draws no ground under
+ * them (Warcraft III.exe 0x782bc0, read by its ground mesh count at 0x743cc0). */
 static inline bool R_TileHasGround(war3map_t const *map, int x, int y) {
-    war3mapVertex_t tile[4]; GetTileVertices(x, y, map, tile);
-    uint32_t ramps = GetTileRamps(tile), mid = 0;
-    FOR_LOOP(i, 4) mid += tile[i].ramp && tile[i].cliffVariation;
-    if (IsTileCliff(tile) && ramps < 4) return false;
-    if (ramps != 2 || mid != 1) return true;
-    /* A mid-ramp corner can touch an unrelated flat cell (NightElfX04). Only omit the low cell
-     * when an adjacent transition actually extends into it; the old corner-only test left holes. */
-    static const int step[][2] = { {-1,0}, {1,0}, {0,-1}, {0,1} };
-    FOR_LOOP(i, 4) {
-        int nx = x + step[i][0], ny = y + step[i][1];
-        if (nx < 0 || ny < 0 || nx + 1 >= map->width || ny + 1 >= map->height) continue;
-        war3mapVertex_t near[4]; GetTileVertices(nx, ny, map, near);
-        if (!IsTileCliff(near) || !R_IsCliffRamp(near)) continue;
-        bool alongx = near[0].ramp == near[1].ramp;
-        int dx = alongx ? (near[3].level + near[1].level < near[2].level + near[0].level ? -1 : 1) : 0;
-        int dy = alongx ? 0 : (near[3].level + near[2].level < near[1].level + near[0].level ? -1 : 1);
-        if (nx + dx == x && ny + dy == y) return false;
-    }
-    return true;
+    return R_ClassifyCell(map, x, y).kind == W3E_CELL_GROUND;
 }
 
 /* Preserve every corner of a cliff/transition footprint, including the low ramp neighbour. */

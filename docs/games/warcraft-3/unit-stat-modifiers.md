@@ -85,10 +85,10 @@ and death. It does not apply weapon-type multipliers or armor.
   Mana Shield is a finite damage-to-mana conversion. Keep these as distinct
   mechanics, not generic numeric modifiers.
 
-JASS `UnitDamageTarget` currently accepts but does not model its attack type,
-damage type, and weapon type arguments; it calls `T_Damage` with the supplied
-amount. Preserve that limitation explicitly until typed JASS damage is
-implemented.
+JASS `UnitDamageTarget` applies its attack and damage types through
+`G_ScriptDamageAmount` before `T_Damage`; see
+[script damage](attack-damage.md#script-damage-unitdamagetarget-unitdamagepoint). Its weapon type
+is still unused.
 
 ## Change and test checklist
 

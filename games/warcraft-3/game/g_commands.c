@@ -159,40 +159,25 @@ static bool G_SelectionListContains(edict_t *const *selection, uint32_t count, e
     return false;
 }
 
-static void G_PublishSelectionDelta(gameClient_t *client,
-                                    edict_t *const *old_selection,
-                                    uint32_t old_count) {
-    bool const debug = WC3_TUTORIAL_DEBUG_ENABLED();
+/* A player-unit selection event belongs to the player who selected, not to the unit's owner: hero-pick maps register
+ * Player(0)'s selection trigger and click heroes that a neutral slot owns. The unit-scoped event keeps the owner. */
+static void G_PublishSelectionEvent(gameClient_t *client, edict_t *ent, bool selected) {
+    gameEvent_t *evt = G_PublishEvent(ent, selected ? EVENT_PLAYER_UNIT_SELECTED : EVENT_PLAYER_UNIT_DESELECTED);
+    if (WC3_TUTORIAL_DEBUG_ENABLED())
+        fprintf(stderr, "WC3_QUEST_SELECT publish event=%s player=%u unit=%u id=%.4s\n",
+                selected ? "SELECTED" : "DESELECTED", (unsigned)client->ps.number, (unsigned)ent->s.number,
+                (cstring_t)&ent->class_id);
+    if (evt) evt->player = client->ps.number + 1;
+    G_PublishEvent(ent, selected ? EVENT_UNIT_SELECTED : EVENT_UNIT_DESELECTED);
+}
 
+static void G_PublishSelectionDelta(gameClient_t *client, edict_t *const *old_selection, uint32_t old_count) {
     if (!client) return;
-
     FOR_LOOP(i, old_count) {
-        edict_t *ent = old_selection[i];
-        if (!G_IsEntitySelected(client, ent)) {
-            if (debug) {
-                char rawcode[5] = { 0 };
-                memcpy(rawcode, &ent->class_id, 4);
-                fprintf(stderr,
-                    "WC3_QUEST_SELECT publish event=DESELECTED player=%u unit=%u id=%s\n",
-                    (unsigned)client->ps.number, (unsigned)ent->s.number, rawcode);
-            }
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
-            G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
-        }
+        if (!G_IsEntitySelected(client, old_selection[i])) G_PublishSelectionEvent(client, old_selection[i], false);
     }
-
     FOR_SELECTED_UNITS(client, ent) {
-        if (!G_SelectionListContains(old_selection, old_count, ent)) {
-            if (debug) {
-                char rawcode[5] = { 0 };
-                memcpy(rawcode, &ent->class_id, 4);
-                fprintf(stderr,
-                    "WC3_QUEST_SELECT publish event=SELECTED player=%u unit=%u id=%s\n",
-                    (unsigned)client->ps.number, (unsigned)ent->s.number, rawcode);
-            }
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_SELECTED);
-            G_PublishEvent(ent, EVENT_UNIT_SELECTED);
-        }
+        if (!G_SelectionListContains(old_selection, old_count, ent)) G_PublishSelectionEvent(client, ent, true);
     }
 }
 
@@ -503,8 +488,7 @@ void G_UpdateClientSelections(void) {
                 FOR_LOOP(k, kept) if (keep[k] == ent) { retained = true; break; }
                 if (retained) continue;
                 G_DeselectEntity(client, ent);
-                G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
-                G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
+                G_PublishSelectionEvent(client, ent, false);
                 changed = true;
             }
         }
@@ -987,6 +971,14 @@ CLIENTCOMMAND(Select) {
              * while the list is temporarily cleared/rebuilt, which would emit
              * false deselect/select pairs for unchanged members. */
             G_PublishSelectionDelta(client, old_selection, old_count);
+            /* A click on a unit that was already selected selects it again on retail: X Hero Siege's "Double click
+             * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing. */
+            uint32_t number;
+            edict_t *clicked = same_type ? same_type_anchor
+                : argc == 2 && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
+            if (clicked && G_IsEntitySelected(client, clicked) &&
+                G_SelectionListContains(old_selection, old_count, clicked))
+                G_PublishSelectionEvent(client, clicked, true);
 
             /* Selection is authoritative game state. Mirror the accepted,
              * server-filtered membership back to the client cache as well as
@@ -1118,6 +1110,7 @@ CLIENTCOMMAND(OrderQueueRelease) {
 CLIENTCOMMAND(Smart) {
     gameClient_t *client = clent->client;
     bool issued = false;
+    bool targeted = false;
     bool rallied = false;
     bool queued;
     bool have_click_point = false;
@@ -1152,7 +1145,7 @@ CLIENTCOMMAND(Smart) {
             !G_DestructableAcceptsSmartAttack(ent, target)) continue;
         if (G_IssueUnitTargetOrder(ent, "smart", target, queued, client->ps.number)) {
             if (G_UnitHasRally(ent)) rallied = true;
-            issued = true;
+            issued = targeted = true;
         }
     }
     /* A live walkable destructable is also traversable ground. If its entity
@@ -1166,11 +1159,17 @@ CLIENTCOMMAND(Smart) {
         client->menu.order_queued = old_queued;
     }
     if (issued) {
-        /* Retail briefly flashes the clicked unit's selection ring after a
-         * successful Smart target order. The relationship colour is local to
-         * the issuing player and the existing indicator event owns timing. */
-        if (target->svflags & SVF_MONSTER)
+        /* Retail 1.29.2 (0x5fbb90 for units, 0x5fd53d for other widgets)
+         * flashes the ring of whatever widget an accepted Smart order names:
+         * unit, tree, destructable or item, and tints a destructable's model
+         * gold while the ring is lit. This used to require SVF_MONSTER, so a
+         * worker sent to a tree gave no feedback. The bridge ground fallback
+         * names no widget and flashes nothing. Both are local to the issuing
+         * player; the client's indicator event times the ring. */
+        if (targeted) {
             G_SendWidgetIndicator(target, G_SmartTargetIndicatorColor(client->ps.number, target), &client->ps);
+            G_AddTargetTint(target, client->ps.number);
+        }
         G_QueueOrderSound(G_GetMainControllableUnit(client));
         if (rallied) G_PlayUISoundForPlayer(clent, "RallyPointPlace");
         Get_Commands_f(clent);
@@ -3429,16 +3428,23 @@ static void CMD_UICanvas(edict_t *ent, uint32_t argc, cstring_t argv[]) {
     ent->client->canvas = (UICANVASCLASS)value;
 }
 
-static void CMD_TeamResourcesToggle(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    uint32_t client_index;
-    uint32_t bit;
+/* MultiboardMinimizeButton's click folds the board the clicker sees to its title strip, or unfolds it, for that player
+ * only (the button is local UI); the state is the one MultiboardMinimize sets. With no map board it folds Team
+ * Resources. */
+static void CMD_MultiboardMinimize(edict_t *ent, uint32_t argc, cstring_t argv[]) {
+    uint32_t client_index, bit;
+    multiboard_t *board;
     (void)argc;
     (void)argv;
     if (!ent || !ent->client || !game.clients) return;
     client_index = (uint32_t)(ent->client - game.clients);
     if (client_index >= (uint32_t)game.max_clients || client_index >= MAX_CLIENTS ||
-        G_VisibleMultiboard(client_index) || G_IsMultiboardSuppressed(&ent->client->ps)) return;
+        G_IsMultiboardSuppressed(&ent->client->ps)) return;
     bit = 1u << client_index;
+    if ((board = G_VisibleMultiboard(client_index))) {
+        G_SetMultiboardMinimized(board, &ent->client->ps, !G_IsMultiboardMinimized(board, &ent->client->ps));
+        return;
+    }
     level.team_resources_collapsed_clients ^= bit;
     level.multiboard_dirty_clients |= bit;
 }
@@ -3488,7 +3494,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text) {
         if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != number) continue;
         if (!G_ChatMatches(evt, text)) continue;
         strlcpy(g_chat_match, evt->variable ? evt->variable : "", sizeof(g_chat_match));
-        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .dialog_player = number + 1 });
+        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .player = number + 1 });
     }
 }
 
@@ -3590,7 +3596,7 @@ clientCommand_t clientCommands[] = {
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
     { "ui_canvas", CMD_UICanvas },
-    { "team_resources_toggle", CMD_TeamResourcesToggle },
+    { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },
     { "allies_toggle_victory", CMD_AlliesToggleVictory },

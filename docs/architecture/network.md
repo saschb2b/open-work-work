@@ -354,8 +354,9 @@ rejected by the versioned handshake.
 
 Waiting connections receive pending messages or `svc_nop` at a one-second interval, including the listen
 server's loopback client. `ss_lobby` runs transport without advancing the simulation. Keepalives continue
-for `cs_connected` peers while other players are already running the map; cancelling still uses the normal
-disconnect/shutdown path. The client's ordinary timeout remains enabled for a vanished host.
+for `cs_connected` peers while other players are already running the map; leaving the lobby uses the normal
+disconnect/shutdown path ([leaving a LAN lobby](#leaving-a-lan-lobby)). The client's ordinary timeout remains enabled
+for a vanished host.
 
 Startup follows Quake II's client-requested configstring and baseline pages. Remote startup messages are
 bounded by `BZ_SIGNON_SIZE` (1400 bytes, leaving UDP/IP header room within a 1500-byte LAN MTU); loopback
@@ -458,12 +459,50 @@ The Warcraft III host UI opens explicitly when the operator runs `lobby_start`. 
 `lobby_prepare` to publish its map without requesting another screen transition. Lobby packets can open the
 setup screen for a joining guest. While leaving that screen, packets cannot replace the pending destination.
 
+### Leaving a LAN lobby
+
+A LAN lobby's session lasts as long as its screen, as in the original: a host that leaves cancels the game. When the
+game setup screen of a LAN lobby (`GameSetup_IsLanLobby`: not single-player Custom Game, `online_mode` 0) is left
+for any other screen, `UI_RequestScreen` (`games/warcraft-3/menu/menu_main.c`) runs `disconnect`. Every route out
+goes through it: the host's Cancel (`menu_startserver`, back to the LAN create screen) and Escape
+(`menu_multiplayer`, the LAN list), a guest's Cancel and Escape (`menu_lobby_leave`), and a typed `menu_main`.
+On the host, `CL_Disconnect_f` (`client/cl_main.c`) then calls `SV_Shutdown`, which sends each guest
+`svc_disconnect` and leaves the server dead: `SV_NeedsFrame` is false, so nothing reads the server socket and
+`SV_LanInfo` answers no `info` query. The game is gone from every LAN list the next time that list asks. A host's
+`disconnect` in the lobby does not reset to the main menu; the menu that ran it picks the next screen. Release 0.2.0
+only changed screens, so the server kept running and stayed listed, the host's own list included.
+
+A guest whose host left gets `svc_disconnect`, or the client timeout (`CL_TIMEOUT_MSEC`, 10 s) when that one
+unreliable packet is lost, and `menu_disconnected`. From a LAN guest's lobby that opens the LAN list with a
+`DialogWar3` box (`LAN_ShowLobbyClosed`: "The game creator has canceled the game, or the connection to it was
+lost."); OK closes it. Anywhere else `menu_disconnected` still shows the main menu's disconnected box.
+
+The Internet room (`online_mode` 1) keeps its own leave path (`CL_OnlineLeave`), and single-player Custom Game
+(`lobby_start_local`, loopback only) keeps its lobby when Escape returns to the single-player menu.
+
+Known gaps: the LAN list asks for games only when it opens (or on `menu_lan_refresh`), so a list that is already open
+keeps a cancelled game until it is reopened, and joining it then times out. `SV_Shutdown` sends `svc_disconnect` once.
+
+Tests: `menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations`,
+`menu_fdf.only_a_lan_lobby_ends_its_session_when_left` and `menu_fdf.lan_guest_whose_lobby_closed_lands_on_the_game_list`
+(`make test-menu`) drive the real buttons, keys and commands; `process_client_session.host_lobby_leave_unlists_the_game`
+(`make test-wc3-map-launch`) hosts a UDP lobby, lists it with a real `info` query, runs the host's `disconnect` and
+checks that the server is gone and the query gets no answer.
+
 A slot is published as `lobby_slot <slot> <visible> <map_player> <type> <race> <team> <color> <difficulty>
 <handicap> <name>`. `difficulty` is the game's AI level (Warcraft III's `aidifficulty`: 0 Easy, 1 Normal, 2
 Insane) and `handicap` the percent of hit points the player's units get; `SV_LobbySetSlot` refuses a handicap outside
 1..100. `svc_lobby_setup` carries both as one byte each after `color` (protocol 31), and `SV_ApplyLobbySettings`
 copies them into the map player, where the game reads them at spawn (`G_InitMapPlayerSlot`); a player no slot names
 keeps 0, which the game reads as its defaults (100%, Normal).
+
+`race` is `playerRace_t`: 0 Random (the setup screen's default unless the W3I fixes the settings), 1 Human, 2 Orc,
+3 Undead, 4 Night Elf. The map player keeps the slot's race, so the loading screen shows Random and
+`IsPlayerRacePrefSet(RACE_PREF_RANDOM)` holds. A playing slot left at Random plays a race drawn at the start
+(`G_StartRace` in `g_spawn.c` sets `player_t.race`, which `GetPlayerRace` answers). Before that, such a player
+played no race, and melee maps gave it Blizzard.j's `MeleeStartingUnitsUnknownRace`: twelve sheep and no base.
+`process_map_launch.random_race_becomes_a_race_at_start` (`make test-wc3-map-launch`) launches through the lobby
+with a Random human slot and a fixed Orc computer slot.
 
 Single-player Start uses `lobby_start_local` before publishing slot settings and issuing `map`. This starts
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
@@ -550,13 +589,22 @@ the same bound ([map browser](../map-browser.md)). This changed no wire field, s
 Measured on 2026-12-01: a 25.5 MB map moved between two processes on one laptop in about 25 s, and the copy was
 byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. One request moves one burst
 (about 38 KiB), so the time grows with the map's size and the round trip. `tools/lan_pair.py` runs the whole flow
-with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+with native, Wine and SSH instances (see [Checks by change](../checks.md#checks-by-change)).
 
 Tests in `games/warcraft-3/tests/test_server_net.c` run host and joiner in one process, each with its own folder,
 handing every datagram to the other side's real entry point: `server_net.lan_map_transfer_sends_a_map_larger_than_128_mib`
 (134 MB, byte for byte, then `mapready` for a path with a space through `SV_ParseClientMessage`) and
 `server_net.lan_map_transfer_refuses_a_size_no_map_has`. `user_maps.*` in `test-commands` cover the `.part` file and
 `FS_OpenStream` on a loose file and on an archive member.
+
+## Player numbers (protocol 32)
+
+`MAX_PLAYERS` is 28, 1.29's layout: players 0-23, the neutrals 24-27 (`common/mapinfo.h`). `MAX_CLIENTS` equals it
+(it was 24 beside 16 players), so every player number has a game client. What moved on the wire: `CS_PLAYERSKINS`
+holds 28 entries, so `CS_GENERAL` and every configstring after it start four places later and `MAX_GENERAL` is 56;
+`svc_lobby_setup` can carry 24 slots and colours 0-23; the loading screen's per-player progress rows
+(`UI_STAT_LOADING_PLAYER_PROGRESS`) are 223-246 for players 0-23 (`UI_LOADING_PLAYERS`), where they were 231-246. Map numbering and the classic 12-slot translation are in
+[Reforged-era maps](../games/warcraft-3/reforged-maps.md#player-slots).
 
 ## Entity numbers and entity sounds (protocol 30)
 

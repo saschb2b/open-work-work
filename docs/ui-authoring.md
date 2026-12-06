@@ -14,7 +14,7 @@ There are no project-owned FDF files under `share/UI/FrameDef/`. Every FDF frame
 archives. The authoritative source for any frame's geometry is always the MPQ FDF, never C code and never a project overlay.
 
 When you need a frame that exists in the MPQ, load it with `UI_EnsureFDF` and generate a binding header with `fdfbindgen`
-(see AGENTS.md §WC3 UI Tooling). Examples: `InfoPanelBuildingDetail.fdf` for the building-detail HUD sub-panel; `QuestDialog.fdf`
+(see [fdfbindgen in the UI rules](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules/ui.md#fdfbindgen)). Examples: `InfoPanelBuildingDetail.fdf` for the building-detail HUD sub-panel; `QuestDialog.fdf`
 for the quest window; `MapListBox.fdf` for a list-box control reused by campaign and multiplayer screens.
 
 `fdfbindgen` reserves space for the `_H` suffix even at its maximum prefix length. Duplicate-name

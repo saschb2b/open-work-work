@@ -836,6 +836,14 @@ bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id) {
     return G_IsUnitShop(shop) && G_FindShopUnitStock(shop, unit_id) >= 0;
 }
 
+/* A script's sale order, IssueImmediateOrderById on a shop or IssueNeutralImmediateOrderById: the command button's
+ * purchase for the buying player's client edict, so stock, customer range, cost and food are checked alike. */
+bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id) {
+    if (!clent) return false;
+    return G_ShopSellsItem(shop, id) ? G_ShopPurchaseItem(clent, shop, id) :
+        G_ShopSellsUnit(shop, id) && G_ShopPurchaseUnit(clent, shop, id);
+}
+
 static void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
     size_t used;
 

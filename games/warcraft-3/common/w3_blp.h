@@ -5,7 +5,7 @@
 
 /* BLP1 images read and written without the renderer (w3_blp.c): the minimap the editor writes (war3mapMap.blp) and the
  * textures it takes its colours from. The renderer keeps its own reader (renderer/r_blp1.c), which uploads to GL. Used
- * by w3_minimap.c, the editor and maptool -minimap. See docs/editor.md#minimap. */
+ * by w3_minimap.c, the editor and maptool -minimap. See docs/editor/minimap.md. */
 
 #define W3_BLP_HEADER 156  // bytes; BLP1 header: magic, compression, alpha bits, size, picture type, mipmaps, 16 offsets
                            // and 16 sizes

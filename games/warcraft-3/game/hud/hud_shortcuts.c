@@ -152,8 +152,8 @@ void UI_WriteUnitShortcutLayer(edict_t *clent) {
         float const y = HUD_HERO_SHORTCUT_TOP_Y + hero_slot * 0.0460f;
         float const x = HUD_HERO_SHORTCUT_EDGE_X;
         bool const owned = unit->s.player == client->ps.number;
-        cstring_t name = unit->data.UnitProfile && unit->data.UnitProfile->name
-            ? G_LevelString(unit->data.UnitProfile->name) : "Hero";
+        /* The icon names the Hero as the info panel and world hover do, so a script-given proper name shows here too. */
+        cstring_t name = G_HeroDisplayName(unit);
 
         if (client->shortcuts.vitals)
             client->shortcuts.vitals[hero_slot] = (unitShortcutVital_t){ .entity = number, .spawn_time = unit->spawn_time };

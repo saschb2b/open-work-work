@@ -1,6 +1,6 @@
 /*
  * test_editor_props.c - the map editor's Map Properties dialog (games/warcraft-3/editor/ed_props.c, ed_props_data.c,
- * docs/editor.md#map-properties) with test_editor.h's hand, and war3map.w3i's properties as World Editor writes them
+ * docs/editor/map-properties.md) with test_editor.h's hand, and war3map.w3i's properties as World Editor writes them
  * (games/warcraft-3/common/w3_props.c). The fixture data (resources-src/EditorData) moves every number of the dialog's
  * WorldEditLayout.txt sections off retail's (by 2 in Reign of Chaos, 4 in The Frozen Throne), tags each string with
  * its edition (-R, -X) and lists loading screens, map sizes, weather and sound environments of its own. The pathing map
@@ -34,10 +34,7 @@ static uint32_t tp_ed; /* the edition of the running mouse test */
 static cstring_t TP_T(cstring_t text) {
     static char out[TP_TEXTS][ED_MAX_STRING];
     static uint32_t next;
-    char *s = out[next++ % TP_TEXTS], *at = s;
-    snprintf(s, ED_MAX_STRING, "%s", text);
-    while ((at = strchr(at, '#'))) *at = tp_editions[tp_ed].tag;
-    return s;
+    return TE_Tagged(text, tp_editions[tp_ed].tag, out[next++ % TP_TEXTS], ED_MAX_STRING);
 }
 
 static wtsFile_t const *TP_Wts(void) {

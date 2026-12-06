@@ -34,7 +34,8 @@
 #define ABILITY(NAME) void M_##NAME(edict_t *ent, edict_t *target)
 #define SEL_SCALE W3_SEL_SCALE
 #define MAX_BUILD_QUEUE 7
-#define MAX_EVENT_QUEUE 4096 // pending events; a map's init script can publish thousands before the first drain (power of two)
+#define EVENT_QUEUE_MIN 4096 // events; first queue allocation (power of two), doubled whenever a burst fills it
+#define EVENT_QUEUE_LOAD_MAX (1u << 24) // events; bounds a saved queue count read back from a corrupt file
 #define MAX_JASS_DIALOGS 512 // dialogs; bounds live handles, freed slots are reused; was 64, Footmen Frenzy makes 256 at init (10 per-slot arrays over 25 slots)
 #define MAX_JASS_DIALOG_BUTTONS 2048 // buttons; bounds live handles, freed slots are reused; was 256, raised with the dialogs for per-slot dialog arrays
 #define JASS_DIALOG_SLOT_BITS 16 // bits; low id bits hold slot+1 (fits 65535 buttons), high bits the reuse generation
@@ -89,6 +90,7 @@ typedef struct {
 #define MAX_HERO_ABILITIES 5 // Three standard skills, ultimate, and the Hero Attribute Bonus ability.
 #define MAX_ABILITIES 16 // slots; extra ability codes granted or stripped at runtime
 #define MAX_UNIT_COOLDOWNS 16 // independent per-unit ability cooldown records; does not consume buff/status capacity
+#define MAX_UNIT_COOLDOWN_SETS 8 // per-unit cooldown overrides; ranks a map retunes on one unit (F-Day: one)
 #define MAX_UNIT_STATUSES 16
 #define WC3_MANA_OVERCHARGE_LIMIT 2.0f // multiplier; Siphon Mana may reach twice normal max (patch 1.17)
 #define PLAYER_TEXT_BACKUP 16
@@ -1181,7 +1183,8 @@ typedef struct gameevent_s {
     bool has_point;
     event_t *responseTo;
     uint32_t dialog_id, button_id;
-    uint32_t dialog_player; /* one-based player index; zero means no override */
+    uint32_t player; /* one-based triggering player when it is not the subject's owner (dialog click, chat,
+                      * player-unit selection); zero means the owner */
 } gameEvent_t;
 
 /* Point-order event input retaining coordinates independently of temporary waypoint storage. */
@@ -1304,6 +1307,14 @@ typedef struct glightning_s {
     uint32_t target_spawn_time;
     float script_color[4];
 } gLightning_t;
+
+#define WC3_TARGET_TINTS 8 // entries per player; 1.29.2 keeps 8 widget indicators (world UI +0x420), a ninth replaces the oldest
+
+/* One player's Smart flash on a destructable. Retail 1.29.2 tints the destructable's model with [TargetingColors]
+ * SelTargetColor while its ring is lit (Warcraft III.exe 0x60cb10, 0x619d6e). Written by G_AddTargetTint, read for
+ * that recipient only by G_WriteClientDatagram. Transient presentation, not in level_fields: a load or a new map
+ * drops it. entity 0 is an empty slot; start is G_Time() in ms. */
+typedef struct { uint32_t entity, start; } targetTint_t;
 
 
 
@@ -1625,7 +1636,12 @@ typedef enum {
     WC3_STATUS_MOD_ARMOR_FLAT,
     WC3_STATUS_MOD_HP_REGEN_FLAT,
     WC3_STATUS_MOD_MANA_REGEN_FLAT,
-    WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT
+    WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT,
+    WC3_STATUS_MOD_LIFE_STEAL_PERCENT, /* fraction of attack damage dealt that heals the attacker */
+    WC3_STATUS_MOD_MANA_REGEN_PERCENT, /* fraction of the unit's normal mana regeneration (umpr + Intelligence) added */
+    WC3_STATUS_MOD_SIGHT_RANGE_FLAT,   /* distance added to day and night sight, read by the fog rasterizer */
+    WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT, /* fraction added to 1, multiplying an attack's final damage (illusions) */
+    WC3_STATUS_MOD_COUNT               /* channels the resolver accepts; new channels go above */
 } wc3_status_modifier_type_t;
 
 /* Combination policy for modifiers sharing a stat channel. */
@@ -1646,6 +1662,16 @@ typedef struct {
 } wc3_status_modifier_t;
 
 #define WC3_STATUS_MOD_OWNER_AUTHORED 1u
+
+/* A modifier owned by an ability the unit holds (an item's, or one UnitAddAbility gave) rather than by a status:
+ * it has no duration, survives the unit's death and only goes when the ability does. m_unit.c owns the list;
+ * unit_status_modifier_total folds it in with the status modifiers, so the same stacking policies apply. */
+typedef struct {
+    uint32_t code; /* ability rawcode (the map's alias) that added it: removal and per-alias targs match it */
+    wc3_status_modifier_t mod;
+} unitPassiveModifier_t;
+
+#define MAX_UNIT_PASSIVE_MODIFIERS 24 // entries; six inventory slots carrying four bonus abilities each
 
 /* Classification is deliberately explicit; zero means unclassified legacy status. */
 typedef enum {
@@ -1717,6 +1743,14 @@ typedef struct {
     uint32_t end_time;   /* authoritative game time in milliseconds */
 } abilityCooldown_t;
 
+/* A script's BlzSetUnitAbilityCooldown for one rank of one unit's ability (s_spell.c). The rank's next cooldown and
+ * BlzGetUnitAbilityCooldown read it; removing the ability from the unit forgets it, as the ability object goes. */
+typedef struct {
+    uint32_t code;  /* the rawcode the map names, alias included; zero means unused */
+    uint32_t level; /* 1-based ability level */
+    float seconds;  /* cooldown that rank starts on this unit */
+} abilityCooldownSet_t;
+
 /* Resolved ability cooldown window used by command validation and HUD cooldown presentation. */
 typedef struct {
     uint32_t start_time;
@@ -1776,7 +1810,8 @@ typedef struct shopStockItem_s {
     X(31, IMPALE_WAVE, impale_wave, ImpaleWave, impaleWave_t, LIFECYCLE_POOL_CAP, impale_wave_fields) \
     X(32, LOCUST_SWARM, locust_swarm, LocustSwarm, locustSwarm_t, LIFECYCLE_POOL_CAP, locust_swarm_fields) \
     X(33, LOCUST_MEMBER, locust_member, LocustMember, locustMember_t, LIFECYCLE_POOL_CAP, locust_member_fields) \
-    X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields)
+    X(34, IMPALE_LIFT, impale_lift, ImpaleLift, impaleLift_t, LIFECYCLE_POOL_CAP, impale_lift_fields) \
+    X(35, DAMAGE_POINT, damage_point, DamagePoint, damagePoint_t, LIFECYCLE_POOL_CAP, scalar_pool_fields)
 
 typedef enum {
 #define G_COMPONENT_ID(id, ID, member, Name, type, cap, fields) COMPONENT_##ID = id,
@@ -1808,6 +1843,14 @@ typedef struct {
     float damage_per_target, remaining_damage;
     bool capped;
 } carrionWave_t;
+
+/* UnitDamagePoint's delayed hit (s_attack.c): a thinker edict whose owner is the source and s.origin2 the point
+ * waits until fire_ms (level.time) and then hits what is there. source_spawn_time tells a reused source slot apart. */
+typedef struct {
+    component_t component;
+    uint32_t fire_ms, source_spawn_time, atk, dtype; /* atk/dtype: common.j ATTACK_TYPE_* / DAMAGE_TYPE_* */
+    float radius, amount;
+} damagePoint_t;
 
 /* One point-cast Impale wave. Damage and the advancing sweep are simulation
  * owned; visual spikes, stun and lift have separate lifecycles. */
@@ -1957,6 +2000,7 @@ typedef struct {
     component_t component;
     int32_t used; /* food currently accounted to s.player; queue-head reservations live here */
     int32_t made; /* food capacity currently accounted to s.player */
+    bool nofood;  /* SetUnitUseFood(false): food used is held at zero; food made is not supply usage */
 } food_t;
 
 /* Worker-owned construction/repair relationship and concrete initiating ability. */
@@ -2431,6 +2475,7 @@ typedef struct {
     uint32_t pause_count; /* nested BlzPauseUnitEx stuns; UNIT_FLAG_PAUSED holds while any remain */
     doodadHero_t hero; /* authored/native Hero progression; zero for ordinary units */
     cstring_t proper_name; /* selected runtime Hero name; persists independently of the unit type's name list */
+    cstring_t name; /* interned BlzSetUnitName text for this unit alone; NULL or "" shows the type's Name */
     uint32_t score_level_xp; /* scripted XP retained across ownership changes */
     uint32_t shortcut_alert_until; /* transient Hero-button damage pulse */
     heroability_t ranks[MAX_HERO_ABILITIES];
@@ -2440,8 +2485,11 @@ typedef struct {
     uint32_t status_occupied_mask;
     uint32_t next_status_id;
     abilityCooldown_t cooldowns[MAX_UNIT_COOLDOWNS];
+    abilityCooldownSet_t cooldown_sets[MAX_UNIT_COOLDOWN_SETS];
     edictAbilities_s overrides;
     uint32_t autocast;
+    uint32_t passive_count; /* live entries in passive[] */
+    unitPassiveModifier_t passive[MAX_UNIT_PASSIVE_MODIFIERS]; /* held item/ability stat bonuses, see the type */
 } unitState_t;
 
 /* Unit-specific sight overrides and Apiv reveal state; attached on mutation, retained until teardown. */
@@ -2667,6 +2715,9 @@ struct game_locals {
         float intManaBonus;
         float agiAttackSpeedBonus;
         float damageBonus[8][8];
+        float etherealDamageBonus[8]; /* Misc.EtherealDamageBonus by attackType_t: ethereal targets' multiplier */
+        bool etherealBonusAlly;       /* Misc.EtherealDamageBonusAlly: allies' damage also takes that multiplier */
+        bool magicImmuneResist;       /* Misc.MagicImmunesResistDamage: damage-type masks pick what immunity blocks */
         bool defendDeflection; /* Misc.DefendDeflection: permits Defend/Elune projectile returns */
         bool combatConstantsLoaded;
         int32_t foodCeiling;
@@ -2716,10 +2767,14 @@ typedef struct {
     bool displayed;
 } cineFilter_t;
 
-/* Level event queue and read/write ordinals preserving trigger delivery order. */
+/* Level event queue and read/write ordinals preserving trigger delivery order. The queue is a heap ring of
+ * `capacity` entries (a power of two, 0 before the first event) that G_ReserveEventQueue grows; ordinal n lives at
+ * G_QueuedEvent(n). Retail runs these triggers synchronously inside the call that caused them; queued here, a map's
+ * burst (Legend of the Dragon levels heroes to 2900 at init) must fit, so the ring grows instead of dropping. */
 typedef struct {
     event_t handlers[MAX_EVENTS];
-    gameEvent_t queue[MAX_EVENT_QUEUE];
+    gameEvent_t *queue;
+    uint32_t capacity;
     uint32_t write, read;
     uint32_t registry_high_water; /* derived: highest occupied handler slot plus one */
     uint64_t touch_trigger_mask[MAX_EVENTS / 64]; /* derived slots for region and unit-range subscriptions */
@@ -3021,6 +3076,8 @@ struct level_locals {
     uint32_t next_weather_id;
     gLightning_t lightning_effects[MAX_LIGHTNING_EFFECTS];
     uint32_t next_lightning_id;
+    targetTint_t target_tints[MAX_PLAYERS][WC3_TARGET_TINTS]; /* transient Smart destructable tints, by player */
+    uint32_t target_tint_next[MAX_PLAYERS]; /* transient: count of tints added, the slot to replace modulo 8 */
     uint32_t next_group_move_id; /* deterministic per-map identity for group Move legs */
     bot_t bots[MAX_PLAYERS];
     mapInfo_t const *mapinfo;
@@ -3074,6 +3131,9 @@ struct level_locals {
     bool campaign_select_on_end; /* ForceCampaignSelectScreen defers campaign selection until EndGame */
     int32_t campaign_menu_race; /* legacy SetCampaignMenuRace, 1..4; 0 is campaign selector */
     clientCameraPreference_t camera_preferences[MAX_PLAYERS]; /* runtime signon state, outside serialized clients */
+    /* CreateUnit spawns kept at their requested point because no legal spot was found nearby (unit_create); the first
+     * one per map is logged. A diagnostic count: not in level_fields, so a load starts it at zero again. */
+    uint32_t spawn_overlaps;
 };
 
 #define FOR_EACH_EVENT(property) \
@@ -3108,8 +3168,10 @@ typedef struct {
 
 // g_main.c
 player_t *G_GetPlayerByNumber(uint32_t);
-bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (24-slot 12-23) */
+bool G_MapSlotPlayer(uint32_t slot, uint32_t *number); /* map/JASS slot -> engine player; false: none (classic 16-23) */
 uint32_t G_PlayerMapSlot(uint32_t number); /* engine player -> the map's slot number */
+bool G_PlayerInMap(uint32_t number); /* whether the map's slots name this player (a classic map has no 12-23) */
+player_t *G_GetLanePlayer(uint32_t number); /* jass_host.GetPlayerByNumber: the map's player, else NULL */
 void G_InitJassHost(void);
 edict_t *G_GetPlayerEntityByNumber(uint32_t);
 gameClient_t *G_GetPlayerClientByNumber(uint32_t);
@@ -3167,6 +3229,9 @@ uint32_t G_TargetFlagForType(TARGTYPE);
 cstring_t G_LevelString(cstring_t);
 cstring_t G_MapString(mapInfo_t const *info, cstring_t name);
 cstring_t G_UnitName(uint32_t);
+cstring_t G_UnitDisplayName(edict_t const *ent);
+cstring_t G_HeroDisplayName(edict_t const *ent);
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name);
 bool G_SkipCutscene(void);
 BLEND_MODE G_BlendModeFromJass(uint32_t mode);
 bool G_ImageHeaderHasAlpha(uint8_t const *data, uint32_t size);
@@ -3415,6 +3480,7 @@ bool WriteGame(cstring_t filename);
 bool ReadGame(cstring_t filename);
 bool G_SaveJassHandle(cstring_t type, handle_t value, uint32_t *id);
 handle_t G_LoadJassHandle(cstring_t type, uint32_t id);
+int32_t G_JassHandleId(handle_t value);
 ggroup_t *G_AllocJassGroup(void);
 bool G_EnsureJassGroupSlots(uint32_t count);
 bool G_EnsureJassGroupMembers(ggroup_t *group, uint32_t count);
@@ -3593,10 +3659,12 @@ void incinerate_explode_think(edict_t *);
 void monsoon_think(edict_t *);
 void unit_refreshstatusflags(edict_t *);
 bool unit_hasstatusstate(edict_t const *, wc3_status_state_t);
-/* Modifier descriptors belong to live status slots. These APIs do not yet
- * feed combat/movement arithmetic; ability migrations do that in phase 7. */
+/* Modifier descriptors belong to live status slots or, through the passive list, to held items and abilities;
+ * attack speed, movement, damage and armor read their channel totals. */
 bool unit_status_setmodifier(heroabilitystatus_t *, uint32_t index, wc3_status_modifier_t const *);
 float unit_status_modifier_total(edict_t const *, wc3_status_modifier_type_t);
+bool unit_addpassivemodifier(edict_t *, unitPassiveModifier_t const *);
+bool unit_removepassivemodifier(edict_t *, unitPassiveModifier_t const *);
 
 
 // skills/s_move.c — locomotion shared by Move, Follow, Attack, Build and Harvest
@@ -3646,6 +3714,7 @@ bool G_ReserveTrainingFood(edict_t *unit);
 void G_SetUnitFoodUsed(edict_t *unit, int32_t amount);
 void G_SetUnitFoodMade(edict_t *unit, int32_t amount);
 void G_ActivateUnitFood(edict_t *unit);
+void G_SetUnitUseFood(edict_t *unit, bool use);
 void G_ClearUnitFood(edict_t *unit);
 void G_ClearTrainingQueueFood(edict_t *producer);
 bool G_CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refund);
@@ -4100,6 +4169,8 @@ void InitUnitData(void);
 void ShutdownUnitData(void);
 void G_SetMapUnitOverrides(mapInfo_t const *);
 void G_SetMapAbilityOverrides(mapInfo_t const *);
+void G_SetMapUpgradeOverrides(mapInfo_t const *);
+cstring_t G_MapUpgradeText(cstring_t category, cstring_t field);
 bool G_IsReignOfChaosMap(mapInfo_t const *);
 uint32_t G_MapGameDataSet(mapInfo_t const *);
 void G_MapGameDataPrefix(wc3MapGameDataPrefixParams_t const *params);
@@ -4181,6 +4252,8 @@ void G_ResetAttackAlerts(void);
 void G_WC3_AttackAlert(edict_t *victim, edict_t *attacker);
 color32_t G_SmartTargetIndicatorColor(uint32_t, edict_t const *);
 void G_SendWidgetIndicator(edict_t *, color32_t, player_t *);
+void G_AddTargetTint(edict_t const *, uint32_t);
+bool G_TargetTintColor(edict_t const *, edict_t const *, color32_t *);
 void G_CommandErrorReset(void);
 void G_UpdateCommandError(edict_t *);
 cstring_t G_ResolveCommandErrorText(gameClient_t const *, cstring_t);
@@ -4237,6 +4310,26 @@ int G_AttackDamage(edict_t *, edict_t *, int);
 int G_AttackDamageWithType(edict_t *, edict_t *, int, uint32_t);
 float G_AttackTypeDamageMultiplier(uint32_t, uint32_t);
 bool G_AttackTypeDamageMultiplierIsDefault(uint32_t, uint32_t);
+#define SCRIPT_ATTACK_TYPES 8 // common.j attack type handles 0..7; 1.29.2's damage natives reject anything above
+/* A script's damage (UnitDamageTarget, UnitDamagePoint) with common.j's ATTACK_TYPE_* and DAMAGE_TYPE_* integers as
+ * the attacktype/damagetype handles carry them. G_ScriptDamageAmount applies 1.29.2's rules for them (s_attack.c)
+ * and returns what the target loses. */
+typedef struct {
+    edict_t *source;
+    float amount;
+    uint32_t atk;   /* ATTACK_TYPE_*, below SCRIPT_ATTACK_TYPES */
+    uint32_t dtype; /* DAMAGE_TYPE_* */
+} scriptDamage_t;
+/* UnitDamagePoint: dmg hits every unit at the point within radius, after delay seconds (0 or less: now). */
+typedef struct {
+    scriptDamage_t dmg;
+    vec2_t at;
+    float radius, delay;
+} scriptDamagePoint_t;
+extern float const g_stock_ethereal_bonus[8];
+float G_ScriptDamageAmount(edict_t *target, scriptDamage_t const *dmg);
+void G_ScriptDamagePoint(scriptDamagePoint_t const *hit);
+void damage_point_think(edict_t *);
 void T_Damage(edict_t *, edict_t *, int);
 
 // g_utils.c
@@ -4249,6 +4342,9 @@ void G_ResetDeferredFrees(void);
 event_t *G_MakeEvent(EVENTTYPE);
 void G_RetireEvent(event_t *);
 uint32_t G_EventRegistryHighWater(void);
+gameEvent_t *G_QueuedEvent(uint32_t ordinal);
+bool G_ReserveEventQueue(uint32_t count);
+void G_FreeEventQueue(void);
 void G_RebuildEventRegistryCache(void);
 void G_SetEventSubject(event_t *, edict_t *);
 void G_SetPlayerEventSubject(event_t *, edict_t *);
@@ -4371,7 +4467,7 @@ uint32_t G_HeroXPForLevel(uint32_t level);
 uint32_t G_HeroLevelForXP(uint32_t xp);
 void G_HeroApplyLevel(edict_t *, uint32_t level);
 void G_HeroSetXP(edict_t *, uint32_t xp);
-void G_HeroSetXPForLevel(edict_t *, uint32_t xp);
+void G_HeroSetLevel(edict_t *, uint32_t level);
 bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);
@@ -4392,6 +4488,9 @@ float S_SpellCooldownFraction(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellStartCooldownDuration(edict_t *caster, uint32_t code, float seconds);
 void S_SpellStartCooldown(edict_t *caster, uint32_t code, uint32_t level);
 void S_SpellEndCooldown(edict_t *caster, uint32_t code);
+float S_SpellUnitCooldown(edict_t const *caster, uint32_t code, uint32_t level);
+bool S_SpellSetUnitCooldown(edict_t *caster, uint32_t code, uint32_t level, float seconds);
+void S_SpellForgetUnitCooldowns(edict_t *caster, uint32_t code);
 void S_SpellResetCooldowns(edict_t *caster);
 cstring_t S_SpellString(uint32_t code, cstring_t field, uint32_t level);
 
@@ -4628,6 +4727,7 @@ bool G_ShopSellsItem(edict_t *shop, uint32_t item_id);
 bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id);
 bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id);
 bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id);
+bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id); /* a script's sale order, for clent's player */
 cstring_t G_SelectHeroProperName(edict_t const *hero);
 bool G_ShopPawnItem(shopPawnItemParams_t *params);
 

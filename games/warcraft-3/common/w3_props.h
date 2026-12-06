@@ -3,7 +3,7 @@
 
 #include "games/warcraft-3/common/w3_mapfiles.h"
 
-/* war3map.w3i's map properties as World Editor 1.29.2 writes them (docs/editor.md#map-properties): the playable area
+/* war3map.w3i's map properties as World Editor 1.29.2 writes them (docs/editor/map-properties.md): the playable area
  * and camera bounds that follow the camera margins, and the texts the map keeps in war3map.wts behind TRIGSTR_
  * references. Shared by the editor's Map Properties dialog (games/warcraft-3/editor/ed_props.c) and maptool -props. */
 
@@ -48,6 +48,8 @@ static inline char **W3_PropText(w3iFile_t *w3i, w3PropText_t t) {
  * Editor writes them; W3_CameraFits says whether a map holds them so. */
 void W3_CameraBounds(w3iFile_t *w3i, w3eFile_t const *w3e);
 bool W3_CameraFits(w3iFile_t const *w3i, w3eFile_t const *w3e);
+/* The playable area's edges in the camera bounds' order: what main's SetCameraBounds holds (w3_jassgen.c). */
+void W3_PlayableEdges(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]);
 /* The war3map.wts entry a TRIGSTR_n reference names, -1 when value is no such reference or the file lacks it. */
 int32_t W3_TrigStr(wtsFile_t const *wts, cstring_t value);
 /* The text a field shows: its war3map.wts entry's for a TRIGSTR_ reference the file holds, else the value itself. */

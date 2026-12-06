@@ -1,5 +1,5 @@
 /*
- * ed_path.c - war3map.wpm and war3map.shd follow the edits (docs/editor.md#pathing, #shadows). An edit rebuilds the
+ * ed_path.c - war3map.wpm and war3map.shd follow the edits (docs/editor/pathing.md, #shadows). An edit rebuilds the
  * pathing cells it touches from the terrain, the placed doodads and the game's tables (w3_pathing.c), and bakes the
  * shadow cells it can change from the terrain, the cliff models and the shadow doodads (w3_shadow.c); every other cell
  * stays as the map holds it. A height stroke rebuilds the pathing around the vertices it changed and the shadows from
@@ -8,7 +8,7 @@
  * undo and redo put back, and the renderer redraws the shadows from the cells as they then are. The tables are the
  * edition's in use, read at Ed_Init; the pathing's reader also reads the Doodad palette's tables (ed_doodad.c).
  */
-#include "ed_local.h"
+#include "ed_newmap.h"
 #include <stdlib.h>
 
 static w3PathTables_t ed_tables;
@@ -26,6 +26,10 @@ void Ed_LoadPathing(void) {
     ed_tables_read = W3_LoadPathTables(&ed_tables);
     ed_shades = (w3ShadowTables_t){ .read = Ed_PathRead, .release = Ed_PathRelease };
     ed_shades_read = W3_LoadShadowTables(&ed_shades);
+}
+
+void Ed_PathSets(w3PathTables_t **path, w3ShadowTables_t **shades) {
+    *path = ed_tables_read ? &ed_tables : NULL, *shades = ed_shades_read ? &ed_shades : NULL;
 }
 
 void Ed_FreePathing(void) {
@@ -75,7 +79,7 @@ void Ed_PathPlace(edCmd_t *cmd) {
     if (cmd->layer != LAYER_DOODADS) return;
     dooDoodad_t const *list = (dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs;
     dooDoodad_t at[2] = { cmd->kind == CMD_PLACE ? cmd->rec.doodad : list[cmd->index], cmd->rec.doodad };
-    uint32_t const n = cmd->kind == CMD_MOVE || cmd->kind == CMD_OBJECT ? 2 : 1;
+    uint32_t const n = cmd->kind == CMD_MOVE || cmd->kind == CMD_MODIFY ? 2 : 1;
     if (cmd->kind == CMD_MOVE) {
         at[1] = at[0];
         memcpy(at[0].pos, cmd->from, sizeof(cmd->from)), memcpy(at[1].pos, cmd->to, sizeof(cmd->to));

@@ -283,10 +283,12 @@ void G_RunEntity(edict_t *ent) {
         float const rate = S_ManaExcessDecayRate(ent);
         ent->mana.value = MAX(ent->mana.max_value, ent->mana.value - rate * (FRAMETIME / 1000.0f));
     } else if (ent->mana.max_value > 0 && ent->mana.value < ent->mana.max_value) {
-        float const natural = !S_UnitAbilityEvent(ent, A_NATURAL_MANA_REGEN_BLOCKED) ?
-            ent->data.UnitBalance->manaRegen : 0.0f;
-        float const rate = natural + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0)
-                 + (float)(ent->unit_state ? ent->unit_state->hero.intel : 0) * INT_REGEN_BONUS + S_BrillianceManaRegen(ent)
+        /* "Normal" regeneration is what AIrm's DataA ("Mana Regeneration Bonus (as fraction of normal)") scales:
+         * the unit's own umpr and its Intelligence term, not other bonuses or auras. */
+        float const normal = (!S_UnitAbilityEvent(ent, A_NATURAL_MANA_REGEN_BLOCKED) ? ent->data.UnitBalance->manaRegen
+            : 0.0f) + (float)(ent->unit_state ? ent->unit_state->hero.intel : 0) * INT_REGEN_BONUS;
+        float const rate = normal * (1.0f + unit_status_modifier_total(ent, WC3_STATUS_MOD_MANA_REGEN_PERCENT))
+                 + (ent->unit_state ? ent->unit_state->mana_regen_bonus : 0) + S_BrillianceManaRegen(ent)
                  + S_RegenerationManaAura(ent);
         ent->mana.value = MIN(ent->mana.max_value, ent->mana.value + rate * (FRAMETIME / 1000.0f));
     }

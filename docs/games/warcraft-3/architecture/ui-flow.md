@@ -483,8 +483,11 @@ teams, teams together, full shared unit control, random races/hero, observers an
 ### Victory / defeat handoff
 
 `RemovePlayer` owns authoritative per-player result state, not campaign navigation. Its C implementation delegates the
-transition to `G_RemovePlayerWithResult(player_num, game_result)`, which records `PLAYER_STATE_GAME_RESULT`, moves the
-runtime slot to `PLAYER_SLOT_STATE_LEFT`, stops that player's AI, and publishes the appropriate player result event.
+transition to `G_RemovePlayerWithResult(player_num, game_result)`, which records `PLAYER_STATE_GAME_RESULT`, stops
+that player's AI, and publishes the appropriate player result event. `GetPlayerSlotState` then says
+`PLAYER_SLOT_STATE_LEFT` for a defeat, tie or neutral result; a winner stays `PLAYER_SLOT_STATE_PLAYING`, as 1.29.2's
+`RemovePlayer` (`0x4bfe20`) sets the slot state only for a result other than victory. Maps that drop non-playing players
+from `GetPlayersAll()` (Footmen Frenzy 9.0's leave check) keep their winners.
 The `sv_cheats`-gated `win` and `lose` client commands deliberately call this same helper rather than switching UI or
 maps directly, so map-authored victory/defeat triggers and campaign continuation remain authoritative. Because map
 result handlers may start an ending cinematic, the temporary native `GameResultDialog`

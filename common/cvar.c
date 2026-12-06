@@ -490,7 +490,7 @@ static void Cvar_Exec_f(void) {
         fprintf(stderr, "usage: exec <filename>\n");
         return;
     }
-    Cvar_LoadConfig(Cmd_Argv(1));
+    if (!Cvar_LoadConfig(Cmd_Argv(1))) fprintf(stderr, "exec: %s is no game file and no disk file\n", Cmd_Argv(1));
 }
 
 static bool Cvar_ApplyDashArg(int argc, cstring_t *argv, int *index, cstring_t name) {

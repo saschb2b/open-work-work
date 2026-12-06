@@ -441,6 +441,23 @@ uint32_t DestroyForce(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
+/* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: a slot plays when the map or the lobby gave it a human or a computer.
+ * 1.29.2's RemovePlayer (0x4bfe20) makes the slot LEFT only for a result other than PLAYER_GAME_RESULT_VICTORY (0):
+ * a winner plays on. Every removal said LEFT before, so Footmen Frenzy 9.0's leave check took the winners out of
+ * GetPlayersAll() and then declared every team, the defeated ones too, the winner. */
+static int32_t G_PlayerSlotState(gameClient_t const *client) {
+    if (client && ((client->jass.removed && client->ps.stats[PLAYERSTATE_GAME_RESULT]) || client->jass.left)) return 2;
+    return client && client->mapplayer && (client->mapplayer->playerType == kPlayerTypeHuman ||
+                                           client->mapplayer->playerType == kPlayerTypeComputer);
+}
+/* 1.29.2 ForceEnumPlayers (0x490840 -> 0x5019d0) walks players 0-23, never the neutrals, and skips a player whose slot
+ * state (the player's +0x2d0, which GetPlayerSlotState at 0x494980 returns) is EMPTY; a player who left stays in.
+ * GetPlayersAll() is that force. It took all sixteen players before, so Footmen Frenzy 5.4 gave the empty slots and
+ * the neutrals spawning barracks, and 9.0's leave check killed Neutral Passive's taverns every five seconds. The walk
+ * ends at the map's own players: a classic map's are 0-11, and its engine players 12-23 are no slot of it. */
+static bool G_ForcePlayerExists(gameClient_t const *client) {
+    return client->ps.number < MapInfo_NeutralSlot(level.mapinfo) && G_PlayerSlotState(client);
+}
 /* Force filters bind each candidate as GetFilterPlayer(); limits count accepted
  * players, matching group enumeration rather than limiting candidates tested. */
 uint32_t ForceEnumPlayers(jass_t *j) {
@@ -448,7 +465,8 @@ uint32_t ForceEnumPlayers(jass_t *j) {
     jassFunc_t const *filter = jass_checkhandle(j, 2, "boolexpr");
     if (!whichForce) return 0;
     FOR_LOOP(i, game.max_clients)
-        if (jass_evaluateplayerexpr(j, filter, &game.clients[i].ps)) *whichForce |= 1 << game.clients[i].ps.number;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, &game.clients[i].ps))
+            *whichForce |= 1u << game.clients[i].ps.number;
     return 0;
 }
 uint32_t ForceEnumPlayersCounted(jass_t *j) {
@@ -458,7 +476,8 @@ uint32_t ForceEnumPlayersCounted(jass_t *j) {
     if (!whichForce || countLimit <= 0) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (jass_evaluateplayerexpr(j, filter, player)) *whichForce |= 1 << player->number, countLimit--;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number, countLimit--;
         if (!countLimit) break;
     }
     return 0;
@@ -470,8 +489,9 @@ uint32_t ForceEnumAllies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -482,8 +502,9 @@ uint32_t ForceEnumEnemies(jass_t *j) {
     if (!whichForce || !whichPlayer) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (!G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) && jass_evaluateplayerexpr(j, filter, player))
-            *whichForce |= 1 << player->number;
+        if (G_PlayerInMap(player->number) && !G_GetPlayerAlliance(whichPlayer, player, ALLIANCE_PASSIVE) &&
+            jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1u << player->number;
     }
     return 0;
 }
@@ -673,10 +694,11 @@ uint32_t GetResearchingUnit(jass_t *j) {
 uint32_t GetResearched(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
 }
+/* Train start and finish carry the trainee as the event source; a cancel has freed its trainee and carries the
+ * rawcode as the event value (s_train.c). The triggering unit is the producer, never the trained type. */
 uint32_t GetTrainedUnitType(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
-    edict_t *trained = context->source ? context->source : context->unit;
-    return jass_pushinteger(j, trained ? (int32_t)trained->class_id : 0);
+    return jass_pushinteger(j, context->source ? (int32_t)context->source->class_id : context->eventValue);
 }
 uint32_t GetTrainedUnit(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
@@ -939,10 +961,8 @@ static void set_minimap_ally_color_state(uint16_t value) {
 }
 
 uint32_t GetAllyColorFilterState(jass_t *j) {
-    int32_t const state = currentplayer ? currentplayer->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR]
-                                     : game.max_clients ? game.clients[0].ps.stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR]
-                                                        : WC3_MINIMAP_ALLY_COLOR_PLAYERS;
-    return jass_pushinteger(j, state);
+    API_EACH_PLAYER(GetAllyColorFilterState);
+    return jass_pushinteger(j, currentplayer->stats[WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR]);
 }
 uint32_t SetAllyColorFilterState(jass_t *j) {
     int32_t state = jass_checkinteger(j, 1);
@@ -1677,20 +1697,18 @@ uint32_t SetSkyModel(jass_t *j) {
     return 0;
 }
 uint32_t EnableUserControl(jass_t *j) {
-    bool b = jass_checkboolean(j, 1);
+    API_EACH_PLAYER(EnableUserControl);
     /* Fast-forwarding must preserve the script's input lock; early edge scrolling overwrote its final camera snap. */
-    if (currentplayer) {
-        PLAYER_CLIENT(currentplayer)->no_control = !b;
-    }
+    PLAYER_CLIENT(currentplayer)->no_control = !jass_checkboolean(j, 1);
     return 0;
 }
 uint32_t EnableUserUI(jass_t *j) {
-    bool enabled = jass_checkboolean(j, 1);
+    API_EACH_PLAYER(EnableUserUI);
     /* Warcraft keeps this separate from EnableUserControl: it suppresses UI
      * affordances such as hover/tooltips, but does not make world selection or
      * gameplay orders inert.  Keep the state for the client presentation path;
      * command authorization must not key off it. */
-    if (currentplayer) PLAYER_CLIENT(currentplayer)->no_ui = !enabled;
+    PLAYER_CLIENT(currentplayer)->no_ui = !jass_checkboolean(j, 1);
     return 0;
 }
 uint32_t SuspendTimeOfDay(jass_t *j) {
@@ -1712,12 +1730,9 @@ uint32_t GetTimeOfDayScale(jass_t *j) {
     return jass_pushnumber(j, 0);
 }
 uint32_t ShowInterface(jass_t *j) {
-    bool flag = jass_checkboolean(j, 1);
-    float fadeDuration = jass_checknumber(j, 2);
-    player_t *player = currentplayer;
+    API_EACH_PLAYER(ShowInterface);
     /* Fast-forwarding compresses time, but the script still owns the cinematic-to-game UI transition. */
-    if (player)
-        UI_ShowInterface(PLAYER_ENT(player), flag, fadeDuration);
+    UI_ShowInterface(PLAYER_ENT(currentplayer), jass_checkboolean(j, 1), jass_checknumber(j, 2));
     return 0;
 }
 uint32_t PauseGame(jass_t *j) {
@@ -1900,10 +1915,12 @@ uint32_t TimerDialogDisplay(jass_t *j) {
     return 0;
 }
 uint32_t IsTimerDialogDisplayed(jass_t *j) {
+    API_EACH_PLAYER(IsTimerDialogDisplayed);
     timerdialog_t *dialog = jass_checkhandle(j, 1, "timerdialog");
     return jass_pushboolean(j, G_IsTimerDialogVisible(dialog, currentplayer));
 }
 uint32_t SetCinematicScene(jass_t *j) {
+    API_EACH_PLAYER(SetCinematicScene);
     int32_t portraitUnitId = jass_checkinteger(j, 1);
     uint32_t *color = jass_checkhandle(j, 2, "playercolor");
     cstring_t speakerTitle = jass_checkstring(j, 3);
@@ -1921,72 +1938,67 @@ uint32_t SetCinematicScene(jass_t *j) {
                 "WC3_TUTORIAL_TEXT t=%02u:%02u:%02u.%03u native=SetCinematicScene trigger=%ld caller=\"%s\" player=%d portrait=%.4s scene=%.3f voice=%.3f speaker_raw=\"%s\" speaker=\"%s\" text_raw=\"%s\" text=\"%s\"\n",
                 (unsigned)(now / 3600000u), (unsigned)((now / 60000u) % 60u),
                 (unsigned)((now / 1000u) % 60u), (unsigned)(now % 1000u),
-                (long)trigger_ordinal, caller ? caller : "(native/root)",
-                currentplayer ? (int)PLAYER_NUM(currentplayer) : -1,
+                (long)trigger_ordinal, caller ? caller : "(native/root)", (int)PLAYER_NUM(currentplayer),
                 portraitUnitId ? (cstring_t)&portraitUnitId : "----", sceneDuration, voiceoverDuration,
                 speakerTitle ? speakerTitle : "", resolved_speaker ? resolved_speaker : "",
                 text ? text : "", resolved_text ? resolved_text : "");
     }
     if (G_SkipCutscene()) return 0;
-    if (currentplayer) {
-        gameClient_t *gc = PLAYER_CLIENT(currentplayer);
-        uint32_t now = G_Time();
-        G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, G_LevelString(speakerTitle));
-        G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, G_LevelString(text));
-        /* Only gameplay transmissions are tutorial prompts; cutscene dialogue
-         * belongs to the cinematic presentation and must not enter F12 history. */
-        if (gc && gc->ps.client_ui_state == CLIENT_UI_GAME)
-            UI_RecordTransmissionMessage(PLAYER_ENT(currentplayer));
-        currentplayer->cinematic_portrait = 0;
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-        /* The renderer currently owns 16 replaceable team-color textures.
-         * Keep unsupported extended player colors deterministic instead of
-         * allowing the renderer's bit mask to wrap them onto another color. */
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] =
-            color && *color < MAX_PLAYERS ? *color : 0;
-        if (portraitUnitId) {
-            cstring_t model = G_UnitUI((uint32_t)portraitUnitId)->modelFile;
-            if (model && *model) {
-                PATHSTR mf;
-                W3_ModelFile(model, mf, sizeof(mf));
-                int const model_index = G_RegisterModel(mf);
-                if (model_index > 0 && model_index < MAX_MODELS) {
-                    currentplayer->cinematic_portrait = 1;
-                    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = (uint16_t)model_index;
-                }
+    gameClient_t *gc = PLAYER_CLIENT(currentplayer);
+    uint32_t now = G_Time();
+    G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, G_LevelString(speakerTitle));
+    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, G_LevelString(text));
+    /* Only gameplay transmissions are tutorial prompts; cutscene dialogue
+     * belongs to the cinematic presentation and must not enter F12 history. */
+    if (gc && gc->ps.client_ui_state == CLIENT_UI_GAME)
+        UI_RecordTransmissionMessage(PLAYER_ENT(currentplayer));
+    currentplayer->cinematic_portrait = 0;
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
+    /* The renderer currently owns 16 replaceable team-color textures.
+     * Keep unsupported extended player colors deterministic instead of
+     * allowing the renderer's bit mask to wrap them onto another color. */
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] =
+        color && *color < MAX_PLAYERS ? *color : 0;
+    if (portraitUnitId) {
+        cstring_t model = G_UnitUI((uint32_t)portraitUnitId)->modelFile;
+        if (model && *model) {
+            PATHSTR mf;
+            W3_ModelFile(model, mf, sizeof(mf));
+            int const model_index = G_RegisterModel(mf);
+            if (model_index > 0 && model_index < MAX_MODELS) {
+                currentplayer->cinematic_portrait = 1;
+                currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = (uint16_t)model_index;
             }
         }
-        if (gc) {
-            gc->cinematic_end_time = sceneDuration > 0 ? now + (uint32_t)(sceneDuration * 1000.0f) : 0;
-            gc->cinematic_voice_end_time = voiceoverDuration > 0 ? now + (uint32_t)(voiceoverDuration * 1000.0f) : 0;
-        }
-        UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     }
+    if (gc) {
+        gc->cinematic_end_time = sceneDuration > 0 ? now + (uint32_t)(sceneDuration * 1000.0f) : 0;
+        gc->cinematic_voice_end_time = voiceoverDuration > 0 ? now + (uint32_t)(voiceoverDuration * 1000.0f) : 0;
+    }
+    UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     return 0;
 }
 uint32_t EndCinematicScene(jass_t *j) {
+    API_EACH_PLAYER(EndCinematicScene);
     if (TutorialTextDebugEnabledMisc()) {
         int32_t trigger_ordinal;
         cstring_t caller;
         TutorialTextDebugContextMisc(j, &trigger_ordinal, &caller);
         fprintf(stderr,
                 "WC3_TUTORIAL_TEXT native=EndCinematicScene trigger=%ld caller=\"%s\" player=%d\n",
-                (long)trigger_ordinal, caller ? caller : "(native/root)",
-                currentplayer ? (int)PLAYER_NUM(currentplayer) : -1);
+                (long)trigger_ordinal, caller ? caller : "(native/root)", (int)PLAYER_NUM(currentplayer));
     }
-    if (currentplayer) {
-        gameClient_t *gc = PLAYER_CLIENT(currentplayer);
-        G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, "");
-        G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, "");
-        currentplayer->cinematic_portrait = 0;
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
-        currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
-        if (gc) {
-            gc->cinematic_end_time = 0;
-            gc->cinematic_voice_end_time = 0;
-        }
-        UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
+    gameClient_t *gc = PLAYER_CLIENT(currentplayer);
+    G_SetPlayerText(gc, PLAYERTEXT_SPEAKER, "");
+    G_SetPlayerText(gc, PLAYERTEXT_DIALOGUE, "");
+    currentplayer->cinematic_portrait = 0;
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_MODEL] = 0;
+    currentplayer->stats[UI_PLAYERSTAT_CINEMATIC_PORTRAIT_COLOR] = 0;
+    if (gc) {
+        gc->cinematic_end_time = 0;
+        gc->cinematic_voice_end_time = 0;
     }
+    UI_InvalidateDialoguePresentation(PLAYER_ENT(currentplayer));
     return 0;
 }
 uint32_t ForceCinematicSubtitles(jass_t *j) {
@@ -2148,11 +2160,10 @@ uint32_t GetPlayerNeutralPassive(jass_t *j) {
 uint32_t GetPlayerNeutralAggressive(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_AGGRESSIVE));
 }
-/* TODO: a 12-slot map still gets game.max_clients (24) here, so Blizzard.j's player loops reach Player(16-23),
- * which G_GetPlayerByNumber answers with Neutral Passive. Retail gives such maps 12. */
+/* A map's own player count: 24 for a 1.29+ map, 12 for a classic one, whose Blizzard.j loops then stop at its last
+ * player instead of reaching slots 12-23 it does not have. */
 uint32_t GetBJMaxPlayers(jass_t *j) {
-    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS ? MAP_WIDE_PLAYER_SLOTS
-                                                                                            : game.max_clients);
+    return jass_pushinteger(j, MapInfo_NeutralSlot(level.mapinfo));
 }
 uint32_t GetBJPlayerNeutralVictim(jass_t *j) {
     return jass_pushinteger(j, G_PlayerMapSlot(PLAYER_NEUTRAL_VICTIM));

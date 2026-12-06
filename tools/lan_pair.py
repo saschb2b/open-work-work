@@ -5,7 +5,7 @@
   tools/lan_pair.py --guest wine --guest ssh:deck@192.168.1.43 --map ~/Downloads/SomeMap.w3x
 
 The host (this machine, native build) puts --map into its user Maps/Download folder, opens a LAN lobby on it through
-the real menus (LAN, Create, Download folder, Play). Every guest finds the game in its LAN browser and joins; guests
+the real menus (LAN, Create, the map picked by path with menu_lan_pick, Play). Every guest finds the game in its LAN browser and joins; guests
 never have the map, so each downloads it from the host. The run then checks that the host's Start stays disabled
 until every guest has the map, starts the game, waits until every player has spawned, and saves a screenshot from
 each instance under build/lan/<time>/. Every instance gets a fresh, private user folder (config, maps, saves), so
@@ -73,7 +73,8 @@ class Instance:
             (home / "warcraft-3/Maps/Download").mkdir(parents=True, exist_ok=True)
             if data_maps:
                 shutil.copy(data_maps, home / "warcraft-3/Maps/Download" / data_maps.name)
-            env = {**os.environ, "XDG_DATA_HOME": str(home), "APPDATA": str(home), "OWW_UI_TEST": "1"}
+            # tool_env: on Windows the engine's DLLs (build/lib) and MSYS2's are found through PATH only.
+            env = {**oww.tool_env(), "XDG_DATA_HOME": str(home), "APPDATA": str(home), "OWW_UI_TEST": "1"}
             cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), *engine, "+set", "com_cmdfile", str(self.dir / "cmd")]
             self.proc = subprocess.Popen(cmd, cwd=self.dir, env=env, stdout=open(self.dir / "log.txt", "w"),
                                          stderr=subprocess.STDOUT, start_new_session=True)
@@ -99,13 +100,21 @@ class Instance:
                                     f"+set com_cmdfile {g}/cmd > {g}/log.txt 2>&1"))
             self.ssh(script)
 
+    def end(self, hard: bool) -> None:
+        """Signal the local game's process group (SIGKILL when hard, else SIGTERM). Windows has neither process
+        groups nor those signals; TerminateProcess (Popen.kill) ends the game as abruptly, sending nothing."""
+        if os.name == "nt":
+            self.proc.kill()
+        else:
+            os.killpg(self.proc.pid, signal.SIGKILL if hard else signal.SIGTERM)
+
     def kill(self) -> None:
         """End the game the way a crash does: SIGKILL, so it sends nothing to the host."""
         if self.remote:
             self.ssh(f"systemctl --user kill -s SIGKILL oww-lan-{self.name}; sleep 1; "
                      f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; true")
         elif getattr(self, "proc", None) and self.proc.poll() is None:
-            os.killpg(self.proc.pid, signal.SIGKILL)
+            self.end(hard=True)
             self.proc.wait(timeout=10)
         if self.kind == "wine":
             subprocess.run([str(Path(self.args.wine).with_name("wineserver")), "-k"],
@@ -114,14 +123,14 @@ class Instance:
 
     def stop(self) -> None:
         try:
-            self.command("quit")
+            self.command("quit", seconds=3)  # a game that already ended never takes the last file
         except Exception:
             pass
         time.sleep(2)
         if self.remote:
             self.ssh(f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; true")
         elif getattr(self, "proc", None) and self.proc.poll() is None:
-            os.killpg(self.proc.pid, 15)
+            self.end(hard=False)
         if self.kind == "wine":
             subprocess.run([str(Path(self.args.wine).with_name("wineserver")), "-k"],
                            env={**os.environ, "WINEPREFIX": str(Path(self.args.wine_prefix).expanduser())},
@@ -132,12 +141,22 @@ class Instance:
         return subprocess.run(["ssh", "-o", "BatchMode=yes", self.remote, script], input=input_text, text=True,
                               capture_output=True, timeout=60).stdout
 
-    def command(self, *lines: str) -> None:
+    def command(self, *lines: str, seconds: float = 30) -> None:
+        """Hand the game a command file once it has taken the last one (it deletes the file after running it).
+        Replacing a file it has not read yet drops those commands: a map list loading for over a second once let
+        `click PlayButton` replace `menu_lan_pick`, and the host started the wrong map."""
         text = "\n".join(lines) + "\n"
         if self.remote:
-            self.ssh(f"cat > $HOME/{self.rdir}/cmd.tmp && mv $HOME/{self.rdir}/cmd.tmp $HOME/{self.rdir}/cmd", text)
+            cmd = f"$HOME/{self.rdir}/cmd"
+            self.ssh(f"n=0; while [ -e {cmd} ] && [ $n -lt {int(seconds * 5)} ]; do sleep 0.2; n=$((n+1)); done; "
+                     f"cat > {cmd}.tmp && mv {cmd}.tmp {cmd}", text)
             return
-        (self.dir / "cmd.tmp").write_text(text)
+        end = time.time() + seconds
+        while (self.dir / "cmd").exists() and time.time() < end:
+            time.sleep(0.2)
+        if (self.dir / "cmd").exists():
+            print(f"     ({self.name} has not run its last commands in {seconds:.0f}s; replacing them)", flush=True)
+        (self.dir / "cmd.tmp").write_text(text, encoding="utf-8", newline="\n")
         os.replace(self.dir / "cmd.tmp", self.dir / "cmd")
 
     def log(self) -> str:
@@ -268,9 +287,9 @@ def main() -> int:
         host.start(lan_map, extra=["+set", "sv_cheats", "1"] if args.rejoin or args.rejoin_without_map else None)
         check("host at the main menu", host.wait(r"UI_SetScreen: \(null\) -> main", 60))
         check("host opened LAN, Create", host.click("LocalAreaNetworkButton") and host.click("CreateButton"))
-        host.command("menu_lan_select 0", "menu_lan_open")
-        time.sleep(1)
-        host.command("menu_lan_select 1")
+        # Pick the map by path: rows depend on the data folder's own Maps folders, and one sorting ahead of
+        # Download (an install's "compat") once made the tool open the wrong folder and wait at a disabled Play.
+        host.command(f'menu_lan_pick "Maps\\Download\\{lan_map.name}"', "menu_lan_refresh")
         time.sleep(1)
         host.click("PlayButton")
         if not check(f"host lobby on Maps\\Download\\{lan_map.name}",

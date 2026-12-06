@@ -1,7 +1,7 @@
 /*
  * maptool_minimap.inc - maptool -minimap (included by maptool.c): rebuild a map's war3mapMap.blp and war3map.mmp as
  * World Editor 1.29.2 builds them (games/warcraft-3/common/w3_minimap.c) and measure them against the map's own.
- * docs/editor.md#minimap.
+ * docs/editor/minimap.md.
  */
 #define MAPTOOL_NEAR 16 // 8-bit levels; a band within this of the map's counts as close in the report
 

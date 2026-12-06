@@ -1,5 +1,5 @@
 /*
- * w3_blp.c - BLP1 images without the renderer (docs/editor.md#minimap). Reading takes a BLP1's first mipmap, JPEG or
+ * w3_blp.c - BLP1 images without the renderer (docs/editor/minimap.md). Reading takes a BLP1's first mipmap, JPEG or
  * paletted, as the minimap's colours need it. Writing makes the one layout World Editor 1.29.2 gives war3mapMap.blp:
  * every minimap it saved (the 16 maps of the 1.29.2 install whose w3i names editor 6060) carries the same 1024 bytes
  * after its 156-byte header (a 572-byte JPEG header: IJG's tables at quality 40, the standard Huffman tables; an EOI

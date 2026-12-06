@@ -4,7 +4,7 @@
 #include "games/warcraft-3/common/w3_pathing.h"
 
 /* The model a placed object shows, as the game spawns it (g_spawn.c, g_monster.c, g_items.c, g_teamcolor.c) and the
- * map editor draws it (ed_models.c, docs/editor.md#models-in-the-viewport): the file its table names, its variation,
+ * map editor draws it (ed_models.c, docs/editor/models.md): the file its table names, its variation,
  * the Phoenix Egg's row, its team colour and its owner. Data only; maptool -models counts what every retail map's
  * placements resolve to. */
 
@@ -92,8 +92,9 @@ bool W3_UnitColorAuthored(int32_t team, bool custom);
 /* A unit's team colour: its placement's colour (war3mapUnits.doo, -1 none) where customTeamColor allows one, else the
  * type's own when it has one, else its owner's. */
 uint32_t W3_UnitColor(int32_t team, bool custom, int32_t placed, uint32_t player);
-/* A placement's owner slot as the game numbers players: 0 to 11 as they are, a neutral (from neutral, 12 or 24, as
- * MapInfo_NeutralSlot gives it) at PLAYER_NEUTRAL_AGGRESSIVE on. False for a slot no player of the game holds. */
+/* A placement's owner slot as the game numbers players (1.29's: 24 players, neutrals at PLAYER_NEUTRAL_AGGRESSIVE on):
+ * a player below neutral (12 or 24, as MapInfo_NeutralSlot gives it) as it is, a neutral moved to 24-27. False for a
+ * slot no player of the game holds: 16-23 of a classic map, anything past 27. */
 bool W3_SlotPlayer(uint32_t slot, uint32_t neutral, uint32_t *number);
 
 #endif

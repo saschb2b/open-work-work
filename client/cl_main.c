@@ -723,10 +723,11 @@ static void CL_Quit_f(void) {
 }
 
 /* "disconnect": leave the current server and tell it so. A LAN guest leaving a lobby used to only switch screens and
- * stayed connected, so the host kept its slot. From the menu the menu picks the next screen; from a world it returns
- * to the main menu like any other disconnect. A host leaving its own local server ends it, as in Quake 2, and returns
- * to the main menu (from a world through the game's own deferred exit); otherwise the server kept running for the
- * guests with nobody hosting. */
+ * stayed connected, so the host kept its slot. From the menu the menu picks the next screen, for a guest and a host
+ * alike; from a world it returns to the main menu like any other disconnect. A host leaving its own local server ends
+ * it, as in Quake 2 (from a world through the game's own deferred exit); otherwise the server kept running for the
+ * guests with nobody hosting. A host's disconnect from the lobby used to reset the menu to the main menu as well,
+ * which overrode the screen the host's own Cancel or Escape had asked for. */
 static void CL_Disconnect_f(void) {
     bool const host = cls.netchan.remote_address.type == NA_LOOPBACK && SV_IsActive();
 
@@ -734,7 +735,7 @@ static void CL_Disconnect_f(void) {
         CL_RequestMenuReturn();
         return;
     }
-    CL_DisconnectInternal("Disconnected.", false, host || !CL_MenuActive());
+    CL_DisconnectInternal("Disconnected.", false, !CL_MenuActive());
     if (host) SV_Shutdown();
 }
 
@@ -1257,8 +1258,9 @@ TEST(client_session, disconnect_from_open_console_keeps_it_open_and_returns_to_m
 }
 
 /* A host that runs "disconnect" ends its own local server instead of leaving it to the guests with nobody hosting:
- * from a world through the deferred exit to the menu, from the lobby at once. It starts a real server, so it runs in
- * its own process (process_ prefix, `make test-wc3-map-launch`). */
+ * from a world through the deferred exit to the menu, from the lobby at once, where the menu picks the next screen
+ * (the host's lobby exits run it, menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations). It starts
+ * a real server, so it runs in its own process (process_ prefix, `make test-wc3-map-launch`). */
 TEST(process_client_session, host_disconnect_command_ends_its_local_server) {
     struct client_state *old_cl = MemAlloc(sizeof(cl));
     struct client_static old_cls = cls;
@@ -1290,9 +1292,85 @@ TEST(process_client_session, host_disconnect_command_ends_its_local_server) {
     CL_Disconnect_f();
     T_EQ(cls.state, ca_disconnected);
     T_ASSERT(!SV_IsActive());
-    T_STREQ(Cvar_String("map", "x"), ""); /* back to the main menu */
+    T_STREQ(Cvar_String("map", "x"), "Maps\\Transport.w3m"); /* the menu-reset branch was not taken */
     T_EQ(cl_pending_session.type, SESSION_NONE);
 
+    Cvar_Set("map", "");
+    while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
+    while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
+    re.RegisterMap = old_register_map;
+    memcpy(&cl, old_cl, sizeof(cl)); MemFree(old_cl); cls = old_cls;
+}
+
+void CL_ConnectionlessPacket(netadr_t const *from, sizeBuf_t *msg);
+
+/* Ask the host at port on this machine for its game as the LAN list does, run the server as the main loop does, and
+ * read the answer into the LAN list. Returns the number of games listed. */
+static uint32_t CL_TestQueryLANHost(unsigned short port) {
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t host, from;
+
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
+    if (!NET_StringToAdr("127.0.0.1", port, &host)) return 0;
+    Netchan_OutOfBandPrint(NS_CLIENT, host, "info");
+    FOR_LOOP(i, 200) {
+        if (SV_NeedsFrame()) SV_Frame(1); /* as Main_Frame does: a server that ended reads nothing */
+        while (NET_GetPacket(NS_CLIENT, &from, &packet)) CL_ConnectionlessPacket(&from, &packet);
+        if (cl_num_lan_servers) break;
+        SDL_Delay(1);
+    }
+    return cl_num_lan_servers;
+}
+
+/* A LAN host leaving its lobby (Cancel, Escape, or any other route off the lobby screen runs "disconnect":
+ * menu_fdf.lan_host_lobby_exits_end_the_game_and_keep_their_destinations) ends its server, so the game no longer
+ * answers the LAN list's query and leaves every list, its own included; the menu picks the next screen. Release 0.2.0
+ * kept the server running and listed after the host's Cancel or Escape. Real UDP lobby: own process (process_ prefix,
+ * `make test-wc3-map-launch`). */
+TEST(process_client_session, host_lobby_leave_unlists_the_game) {
+    struct client_state *old_cl = MemAlloc(sizeof(cl));
+    struct client_static old_cls = cls;
+    void (*old_register_map)(cstring_t) = re.RegisterMap;
+    uint8_t packet_data[MAX_MSGLEN];
+    sizeBuf_t packet = { .data = packet_data, .maxsize = sizeof(packet_data) };
+    netadr_t from;
+    char port_text[16];
+    unsigned short port = 0;
+
+    memcpy(old_cl, &cl, sizeof(cl)); memset(&cl, 0, sizeof(cl));
+    re.RegisterMap = CL_TestNoRegisterMap;
+    memset(&cls, 0, sizeof(cls));
+    memset(&cl_pending_session, 0, sizeof(cl_pending_session));
+    SZ_Init(&cls.netchan.message, cls.netchan.message_buf, MAX_MSGLEN);
+    NET_Config(false);
+    for (unsigned short p = 28210; p < 28230 && !port; p++) { /* clear of udp_connect_request_is_resent's 28190-28209 */
+        snprintf(port_text, sizeof(port_text), "%u", (unsigned)p);
+        Cvar_Set("game_port", port_text);
+        NET_ConfigSource(NS_SERVER, true);
+        if (NET_IsConfigured(NS_SERVER)) port = p;
+    }
+    T_ASSERT(port);
+    NET_ConfigSource(NS_CLIENT, true);
+    cls.netchan.remote_address.type = NA_LOOPBACK;
+    Cmd_ExecuteString("lobby_prepare Maps/Transport.w3m"); /* what the LAN create screen's Play publishes */
+    T_ASSERT(SV_IsActive());
+    cls.state = ca_connected; /* the host's own client, in its lobby */
+    Cvar_Set("map", "Maps\\Transport.w3m");
+    T_EQ(CL_TestQueryLANHost(port), 1);
+    T_ASSERT(strstr(cl_lan_servers[0].mapname, "Transport.w3m") != NULL);
+
+    CL_Disconnect_f(); /* the "disconnect" the menu runs; the headless test binary registers no client commands */
+    T_EQ(cls.state, ca_disconnected);
+    T_ASSERT(!SV_IsActive());
+    T_EQ(CL_TestQueryLANHost(port), 0);
+    T_STREQ(Cvar_String("map", "x"), "Maps\\Transport.w3m"); /* the menu, not the disconnect, picks the next screen */
+
+    NET_Config(false);
+    Cvar_Set("game_port", ""); Cvar_Set("map", "");
+    memset(cl_lan_servers, 0, sizeof(cl_lan_servers));
+    cl_num_lan_servers = 0;
     while (NET_GetLoopPacket(NS_SERVER, &from, &packet)) {}
     while (NET_GetLoopPacket(NS_CLIENT, &from, &packet)) {}
     re.RegisterMap = old_register_map;

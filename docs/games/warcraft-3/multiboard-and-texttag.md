@@ -56,10 +56,75 @@ binding limit. A board that needs more than 1024 frames (32 x 28 with an icon in
 first cells and logs `WC3 multiboard: R x C board needs more than the 1024 frames a layout layer holds` once per
 board size. Drawing all of it needs a larger client table and camera-event key, a client contract change.
 
+## HUD
+
+`games/warcraft-3/game/hud/hud_multiboard.c` draws the one board a client sees (a map board, or Team Resources when
+none shows) on `WC3_LAYER_MULTIBOARD` with the stock `UI\FrameDef\UI\MultiBoard.fdf` chrome. ROC and TFT ship the
+same file; it includes `EscMenuTemplates.fdf` for the title's `EscMenuLabelTextTemplate`. The binding header is
+generated (do not edit it by hand):
+
+```bash
+mpqtool -mpq War3x.mpq cat UI/FrameDef/UI/MultiBoard.fdf \
+  | build/bin/fdfbindgen -prefix MultiBoard -root Multiboard -include ../g_local.h \
+      -load 'UI\FrameDef\UI\EscMenuTemplates.fdf' -load 'UI\FrameDef\UI\MultiBoard.fdf' - \
+  | tr -d '\r' > games/warcraft-3/game/generated/multi_board.h
+```
+
+| Frame | Retail anchors (FDF units, y up) | Drawn as |
+| --- | --- | --- |
+| `Multiboard` | `Width`/`Height` 0.024, no point | the minimize button's square; the game places it |
+| `MultiboardMinimizeButton` | `SetAllPoints` | fills `Multiboard`; click runs `multiboard_minimize` |
+| `MultiboardTitleBackdrop` | `TOPRIGHT`/`BOTTOMRIGHT` to the button's left edge +0.0057, then `SetAllPoints` | title strip, overlapping the button by 0.0057 |
+| `MultiboardTitle` | `TOPLEFT`/`BOTTOMRIGHT` of the strip, `MasterFont` 0.011, centered | the map's title |
+| `MultiboardBackdrop` | `TOPRIGHT` button `BOTTOMRIGHT` +0.0057 up, `TOPLEFT` strip `BOTTOMLEFT` +0.0057 up | the cells' backdrop, no height in the FDF |
+| `MultiboardListContainer` | `TOPLEFT` (0.001, -0.0048), `BOTTOMRIGHT` (-0.001, 0.001) of the backdrop | parent of the cell frames |
+
+- **Placement.** Retail places the board in code, not FDF. `Multiboard` hangs from `hud.corner`, a full-width
+  (`UIFLAG_EXTEND_WIDESCREEN_X`) anchor shared with the timer dialog and leaderboard, at `TOPRIGHT`
+  (-0.006, -(0.035 + timer offset + leaderboard offset)): the Hero shortcuts' inset mirrored to the screen's right edge,
+  below the resource bar, under any timer dialog and leaderboard the viewer sees. On a 16:9 window that is the right
+  edge of the whole screen, not of the centered 4:3 HUD root. The earlier panel used an extended root with 4:3
+  offsets, so at 1280x720 it ended at about x 947 (BattleShips 944). The exact retail corner at 16:9 has no capture
+  yet; the shared corner keeps the three widgets stacked.
+- **SetAllPoints keeps the frame's own points.** `stb_fdf.h` fills only the edges a frame's own `SetPoint` lines left
+  open. Replacing them laid the title strip over the minimize button; `MultiBoard.fdf` is the only retail frame doing
+  both.
+- **Text anchored top and bottom** spans them: `hud.c` no longer gives such single-line text its font size as height,
+  which the client kept bottom-anchored and which dropped the title to the strip's bottom edge.
+- **Widths.** `MultiboardSetItemWidth` is a fraction of the screen width (TriggerStrings: "% of the total screen
+  width"), so a cell is `width * 0.8` FDF units; BattleShips' 10/5.5/3.3/3.7 % columns are 0.08/0.044/0.0264/0.0296.
+  Each row lays its cells out by its own widths, as stored. A cell the map never sized shares 0.273 across the row
+  (TODO: the retail default is unverified). The title strip is as wide as the title (client-measured, padded by the
+  strip's `BackdropCornerSize` each side) or as wide as the widest row needs so the list container holds it:
+  `hud.multiboard_width`, a native frame sized to the title text, carries the strip's left edge.
+- **Height.** The backdrop is the list's insets plus `rows x row`; a row is the title font times 1.25 (0.01375 at
+  0.011). TODO: confirm the row pitch against a retail capture.
+- **Cells.** Icons (`MultiboardDefaultIcon` when the style shows an icon the map never set) fill the row height less
+  0.001 above and below; text is one line in the title's font, the cell's `MultiboardSetItemValueColor` or white. The
+  client wraps any text it is given a width for, which split "Deaths" in BattleShips' 3.7 % column, so cells send no
+  width. TODO: whether retail clips at the cell edge.
+- **Title color.** `MultiboardSetTitleTextColor` is still a stub, so the FDF's gold `FontColor` stands.
+- **Minimize.** The button folds the board the clicker sees to its strip, for that player only, through the state
+  `MultiboardMinimize` sets (`G_SetMultiboardMinimized`); with no map board it folds Team Resources
+  (`level.team_resources_collapsed_clients`). A folded board writes no backdrop, list or cells, and the button's
+  enabled/pushed/disabled-pushed backdrops show `MultiboardMaximizeButton*` (down arrow) instead of
+  `MultiboardMinimizeButton*` (up arrow); the disabled backdrop keeps `EscMenuButtonBackground` as the FDF says.
+  `MakeButtonBackdrop` keeps a part's own skin key rather than the EscMenu role art.
+- **Team Resources** uses the same writer with synthesized cells: the owner's name in the player color, gold and lumber
+  with their skin icons, food `used/cap` red at cap. Its title is a literal "Team Resources" (TODO: GlobalStrings'
+  `TEAM_RESOURCES` exists only in TFT).
+- **Message input.** `UI_WriteMessageInputLayout` still borrows the leaderboard backdrop at its old 4:3 position.
+
+Visual check (BattleShips Allstars 2.90F, epicwar 944): a single-player lobby start with the map in
+`%APPDATA%\warcraft-3\Maps\Download\battleships\944\`, `+exec` of a `lobby.cfg` of `lobby_start_local`,
+`lobby_config 2 12`, twelve `lobby_slot` rows and `map`, `-tft +set vid_hidden 1 +set vid_native 0 +set vid_fullscreen 0
++set vid_mode 4` (1280x720; mode 2 is 1024x768), `click_at 640 410` once loaded, then `screenshot` about six seconds
+later and `click_at` on the button centre (1258, 56 at 1280x720).
+
 ## Presentation Gaps
 
-- **Multiboard HUD:** `hud_multiboard.c` now emits `svc_layout` for a displayed custom board (title, cell text/colors/icons, minimized title) or the automatic Team Resources display. Single-board ownership is per client; showing a custom board replaces the previous custom board. Suppression hides the presentation without changing requested visibility.
-- **Retail parity gaps:** stock multiboard FDF skin/geometry, cell width, UI minimize interaction and leaderboard coexistence still need asset-driven verification. Custom boards take precedence over Team Resources, and suppression hides both; see [Team Resources and Advanced Shared Control](team-resources.md). The current panel uses a conservative provisional layout.
+- **Multiboard HUD:** see [HUD](#hud). Single-board ownership is per client; showing a custom board replaces the previous custom board. Custom boards take precedence over Team Resources, and suppression hides both without changing requested visibility; see [Team Resources and Advanced Shared Control](team-resources.md).
+- **Retail parity gaps:** the 16:9 corner, row pitch, default item width, text clipping and per-row versus per-column alignment have no retail capture yet (the TODOs under [HUD](#hud)).
 - **TextTag coordinates:** `SetTextTagPos` stores world X/Y and a terrain-relative height offset and detaches any previous unit anchor. `SetTextTagPosUnit` retains its unit-following behavior; both reuse the existing keyed text-tag presentation and saved state.
 - **TextTag draw:** JASS texttags publish keyed `TE_TEXT_TAG` create/update/remove events with resolved text, colour, font, anchor, visibility, motion and lifetime. The generic client updates one active label per texttag handle, follows a unit anchor, and draws it with the same world-text renderer as one-shot `TE_FLOATING_TEXT`. Resource-gain labels remain independent one-shot events ([resource-gain-text.md](resource-gain-text.md)).
 
@@ -75,11 +140,16 @@ Save version 163 writes each multiboard's cells as a count and that many cells (
 make test-wc3-engine WC3_PATTERN='wc3_api.multiboard*'
 make test-wc3-engine WC3_PATTERN='wc3_api.texttag*'
 make test-wc3-engine WC3_PATTERN='wc3_api.leaderboard*'
-make test-wc3-engine WC3_PATTERN='wc3_multiboard.*'
+make test-wc3-engine WC3_PATTERN='wc3_multiboard*'   # includes wc3_multiboard_layout.*: real client layout at 4:3 and 16:9
 make test-wc3-engine WC3_PATTERN='wc3_save.large_multiboard*'
 make test-wc3-engine WC3_PATTERN='wc3_custom_maps.multiboard*'
 ```
 
-Tests live in `games/warcraft-3/game/tests/t_multiboard.c`.
+Tests live in `games/warcraft-3/game/tests/t_multiboard.c` (writes, minimize, scheduler),
+`games/warcraft-3/game/tests/t_texttag.c` (texttag natives, save and wire contract) and
+`games/warcraft-3/tests/test_hud_multiboard.c` (the engine side: `G_TestAuthorMultiboard` writes the layer through
+the server's write hook and the client lays it out). The fixture `TestUI/FrameDef/UI/MultiBoard.fdf` has retail's
+frames and skin keys with non-stock sizes (0.026 button, 0.0061 overlap) so the tests read the FDF; the fixture skin
+names every `Multiboard*` key its own path. `menu_fdf.setallpoints_keeps_the_frames_own_setpoints` covers the parser.
 
 Team Resources is a distinct engine-managed display on `LAYER_GAME_3` (`WC3_LAYER_MULTIBOARD`), separate from the `LAYER_GAME_2` command-error overlay; see [Team Resources and Advanced Shared Control](team-resources.md).

@@ -122,6 +122,7 @@ static void UI_MenuProfileSelect_f(void);
 static void UI_MenuMissionSelect_f(void);
 static void UI_MenuDifficulty_f(void);
 static void UI_MenuLANSelect_f(void);
+static void UI_MenuLANPick_f(void);
 static void UI_MenuSlotTeam_f(void);
 static void UI_MenuSlotColor_f(void);
 static void UI_MenuSlotType_f(void);
@@ -187,6 +188,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
     { "menu_single_player_difficulty", UI_MenuDifficulty_f },
     { "menu_lan_select", UI_MenuLANSelect_f },
+    { "menu_lan_pick", UI_MenuLANPick_f },
     { "menu_game_setup_slot_team_next", UI_MenuSlotTeam_f },
     { "menu_game_setup_slot_color_next", UI_MenuSlotColor_f },
     { "menu_game_setup_slot_type", UI_MenuSlotType_f },
@@ -265,10 +267,20 @@ static void UI_FinishActionTransition(void) {
     action();
 }
 
+/* The lobby screen is shown, or is still being entered. */
+static bool UI_InLobby(void) {
+    return ui_current_screen == &gameSetupScreen || ui_state.transition_screen == &gameSetupScreen;
+}
+
 /* Every menu route uses the same handoff, including commands issued at startup.
  * A loaded destination may prepare resources, but cannot replace outgoing content. */
 static bool UI_RequestScreen(uiScreen_t *screen, glueDest_t glue, void (*configure)(void)) {
     if (ui_state.transition_action || !UI_LoadScreen(screen)) return false;
+    /* A LAN lobby's session ends with its screen, whatever the route away: Cancel, Escape, a menu command typed into
+     * the console. The host's "disconnect" ends its server, so the game leaves every LAN list and its guests are
+     * dropped; a guest's frees its slot. Start leaves through UI_ClearScreen and keeps the session for the game. The
+     * host's Cancel and Escape used to only switch screens: the server ran on, listed, with nobody hosting it. */
+    if (screen != &gameSetupScreen && UI_InLobby() && GameSetup_IsLanLobby()) mi.Cmd_ExecuteText("disconnect\n");
     /* Prepare inactive data before returning to lobby/map command callers. Only
      * installation grants draw ownership, so preparation cannot flash controls. */
     if (screen && screen != ui_current_screen && screen != ui_state.transition_screen && screen->init) screen->init();
@@ -379,20 +391,26 @@ static void UI_MenuStartServer_f(void) {
     M_ShowLanCreateMenu();
 }
 
-/* A LAN guest leaving the host's lobby (Cancel or Escape) returns to the game list, as in the original, and ends the
- * session so the host frees its slot. It used to only switch screens and stayed connected. A refused screen request
- * keeps the guest in the lobby, so it stays connected too. */
+/* A LAN guest leaving the host's lobby (Cancel or Escape) returns to the game list, as in the original. Leaving the
+ * lobby screen ends the session (UI_RequestScreen), so the host frees the guest's slot; a refused screen request keeps
+ * the guest in the lobby and connected. */
 static void UI_MenuLobbyLeave_f(void) {
-    if (UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser))
-        mi.Cmd_ExecuteText("disconnect\n");
+    UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowBrowser);
 }
 
 static void UI_MenuQuit_f(void) {
     UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowQuitConfirm);
 }
 
+/* The client ended the session from outside: the server's disconnect, a timeout, a refused rejoin. A LAN guest whose
+ * lobby closed (its host left it, or can no longer be reached) is back on the game list with a box that says so, as
+ * the original drops the host's guests to the list; it used to land on the main menu. Anyone else gets the main
+ * menu's box. */
 static void UI_MenuDisconnected_f(void) {
-    UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowDisconnected);
+    if (UI_InLobby() && GameSetup_IsLanGuest())
+        UI_RequestScreen(&lanJoinScreen, (glueDest_t){ .panel = UI_GLUE_BATTLENET_CUSTOM }, LAN_ShowLobbyClosed);
+    else
+        UI_RequestScreen(&mainMenuScreen, mainMenuScreen.glue, MainMenu_ShowDisconnected);
 }
 
 static void UI_MenuRealmSelect_f(void) {
@@ -785,6 +803,16 @@ static void UI_MenuSetupMap_f(void) {
         return;
     }
     if (UI_RequestGameSetup()) GameSetup_LoadMap(mi.Cmd_Argv(1));
+}
+
+/* The next map list load (opening the screen, menu_lan_refresh) opens this map's folder and selects it, as the map
+ * browser does for a download; scripts name a map by path instead of a row that depends on the other folders. */
+static void UI_MenuLANPick_f(void) {
+    if (mi.Cmd_Argc() != 2 || !*mi.Cmd_Argv(1)) {
+        fprintf(stderr, "UI: %s expects a map path\n", mi.Cmd_Argv(0));
+        return;
+    }
+    LAN_PickMap(mi.Cmd_Argv(1));
 }
 
 /* Chat retains the optional legacy numeric ownership prefix and the complete message. */

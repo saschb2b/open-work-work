@@ -1,6 +1,6 @@
 /*
  * jcheck.c - jass_check (jass_api.h): a script checked as World Editor checks it before it saves, with the VM's own
- * parser (jparser.c) and without running it (docs/editor.md#script). Each source is parsed; a parse error is World
+ * parser (jparser.c) and without running it (docs/editor/script.md). Each source is parsed; a parse error is World
  * Editor's code at its line, and the source declares nothing. Then the declarations go into one table in order, and
  * every name a global's initial value or a function body uses must be declared before it: a type, a global, the
  * function's own argument or local, or a function (the function itself too, so it may call itself). A call passes as

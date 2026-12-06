@@ -1830,6 +1830,104 @@ static void test_click(int x, int y) {
     T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_UP, x, y, 1));
 }
 
+/* Text metrics with known line counts: a line is 0.016 tall, each further line (|n, '\n' or a wrap at 0.01 per
+ * character when DRAW_WORD_WRAP is set) adds 0.02. */
+static vec2_t dialog_lines_mock_size(drawText_t const *text) {
+    uint32_t lines = 0, per_line = text->flags & DRAW_WORD_WRAP && text->textWidth > 0.0f
+        ? (uint32_t)(text->textWidth / 0.01f + 0.001f) : UINT32_MAX;
+    for (cstring_t p = text->text; ; ) {
+        cstring_t const pipe = strstr(p, "|n"), nl = strchr(p, '\n');
+        cstring_t const end = pipe && (!nl || pipe < nl) ? pipe : nl;
+        size_t const len = end ? (size_t)(end - p) : strlen(p);
+        lines += len > per_line ? (uint32_t)((len + per_line - 1) / per_line) : 1;
+        if (!end) break;
+        p = end + (*end == '|' ? 2 : 1);
+    }
+    return MAKE(vec2_t, 0.1f, 0.016f + (lines - 1) * 0.02f);
+}
+
+/* A script dialog as g_dialog.c authors it: a 0.288 dialog centred on the screen at its one-line height (three 0.031
+ * rows: 0.176) with 0.016 bottom padding, its backdrop on both corners, a 0.228 x 0.013 title 0.03 below the top and
+ * the rows hung 0.016 under the title and 0.004 apart. Dialog and title are UIFLAG_SIZE_TO_CONTENT. */
+static void test_send_dialog_window(cstring_t title) {
+    uint8_t buf[2048], arena[256] = { 0 };
+    sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));
+    uiFrame_t empty = { 0 }, frames[6] = { 0 };
+    uiBackdrop_t backdrop = { 0 };
+    uiLabel_t label = { 0 };
+    uiGlueTextButton_t button = { 0 };
+    void const *payloads[6] = { NULL, &backdrop, &label, &button, &button, &button };
+    uint8_t const sizes[6] = { 0, sizeof(backdrop), sizeof(label), sizeof(button), sizeof(button), sizeof(button) };
+    uiFramePoint_t const mid = { .used = 1, .targetPos = FPP_MID, .relativeTo = 1 };
+    strlcpy((string_t)arena + 1, title, sizeof(arena) - 1);
+    frames[0] = MAKE(uiFrame_t, .number = 1, .flags = { .type = FT_DIALOG }, .size = { 0.288f, 0.176f }, .value = 0.016f);
+    frames[0].flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
+    frames[0].points.x[FPP_MID] = frames[0].points.y[FPP_MID] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MID);
+    frames[1] = MAKE(uiFrame_t, .number = 2, .parent = 1, .flags = { .type = FT_BACKDROP });
+    FOR_LOOP(i, 2) {
+        frames[1].points.x[i * FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = i * FPP_MAX, .relativeTo = 1);
+        frames[1].points.y[i * FPP_MAX] = MAKE(uiFramePoint_t, .used = 1, .targetPos = i * FPP_MAX, .relativeTo = 1);
+    }
+    frames[2] = MAKE(uiFrame_t, .number = 3, .parent = 1, .flags = { .type = FT_TEXT }, .size = { 0.228f, 0.013f },
+                     .text = (cstring_t)(uintptr_t)1);
+    frames[2].flagsvalue |= UIFLAG_SIZE_TO_CONTENT;
+    frames[2].points.x[FPP_MID] = mid;
+    frames[2].points.y[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MIN, .relativeTo = 1,
+                                       .offset = -0.03f * UI_FRAMEPOINT_SCALE);
+    for (uint32_t i = 3; i < 6; i++) {
+        frames[i] = MAKE(uiFrame_t, .number = i + 1, .parent = 1, .flags = { .type = FT_GLUETEXTBUTTON },
+                         .size = { 0.159f, 0.031f });
+        frames[i].points.x[FPP_MID] = mid;
+        frames[i].points.y[FPP_MIN] = MAKE(uiFramePoint_t, .used = 1, .targetPos = FPP_MAX, .relativeTo = i,
+                                           .offset = (i == 3 ? -0.016f : -0.004f) * UI_FRAMEPOINT_SCALE);
+    }
+    MSG_WriteByte(&sb, svc_window); MSG_WriteByte(&sb, UI_WINDOW_OPEN);
+    MSG_WriteLong(&sb, 70); MSG_WriteLong(&sb, 70); MSG_WriteLong(&sb, UI_WINDOW_MODAL | UI_WINDOW_NO_PAUSE);
+    FOR_LOOP(i, 6) {
+        MSG_WriteDeltaUIWindowFrame(&sb, &empty, frames + i, true);
+        MSG_WriteByte(&sb, sizes[i]);
+        if (sizes[i]) MSG_Write(&sb, payloads[i], sizes[i]);
+    }
+    MSG_WriteLong(&sb, 0); MSG_WriteShort(&sb, 0);
+    MSG_WriteLong(&sb, 2 + (uint32_t)strlen(title));
+    MSG_Write(&sb, arena, 2 + strlen(title));
+    sb.readcount = 0;
+    CL_ParseServerMessage(&sb);
+    CL_WindowMouseOver(0, 0); /* lays the window out */
+}
+
+/* The client measures a script dialog's title (g_dialog.c authors its one-line box): each further line, a |n or '\n'
+ * break or a wrap at the title's width, moves the rows down by one line advance and grows the dialog around them by
+ * the same amount, centred where it was, with its backdrop and bottom padding. A one-line title keeps the authored
+ * geometry. Previously a |n title kept a one-line box and its second line was drawn over the first row. */
+TEST(net, window_dialog_grows_with_its_measured_title_lines) {
+    cstring_t const titles[] = {
+        "Choose a route", "Line one|nLine two|nLine three", "Line one\nLine two\nLine three",
+        "A title of fifty characters that wraps three times",
+    };
+    float const extra[] = { 0.0f, 0.04f, 0.04f, 0.04f };
+    float centre = 0.0f;
+    test_client_stubs_init(); CL_WindowClear();
+    re.GetTextSize = dialog_lines_mock_size;
+    FOR_LOOP(i, sizeof(titles) / sizeof(*titles)) {
+        rect_t root, backdrop, title, first, last;
+        test_send_dialog_window(titles[i]);
+        root = *SCR_LayoutRect(SCR_Frame(1)), backdrop = *SCR_LayoutRect(SCR_Frame(2));
+        title = *SCR_LayoutRect(SCR_Frame(3)), first = *SCR_LayoutRect(SCR_Frame(4));
+        last = *SCR_LayoutRect(SCR_Frame(6));
+        if (!i) centre = root.y + root.h / 2;
+        T_FEQ(title.h, 0.013f + extra[i], 0.0001f);
+        T_FEQ(first.y, title.y + title.h + 0.016f, 0.0001f);
+        T_FEQ(root.h, 0.176f + extra[i], 0.0001f);
+        T_FEQ(root.y + root.h / 2, centre, 0.0001f);
+        T_FEQ(last.y + last.h + 0.016f, root.y + root.h, 0.0001f);
+        T_FEQ(backdrop.y, root.y, 0.0001f);
+        T_FEQ(backdrop.h, root.h, 0.0001f);
+        CL_WindowClear();
+    }
+    test_client_stubs_init();
+}
+
 /* The popup shows its cvar's row. A click opens the rows under it, a click on a row stores that row and closes
  * them, and a click anywhere else only closes them. Closed rows take no clicks, and nothing reaches the server. */
 TEST(net, window_cvar_popup_opens_picks_a_row_and_shows_it) {

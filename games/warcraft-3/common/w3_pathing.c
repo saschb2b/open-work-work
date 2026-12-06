@@ -1,5 +1,5 @@
 /*
- * w3_pathing.c - war3map.wpm as World Editor 1.29.2 builds it (docs/editor.md#pathing). The cells are a quarter of a
+ * w3_pathing.c - war3map.wpm as World Editor 1.29.2 builds it (docs/editor/pathing.md). The cells are a quarter of a
  * tile side, (w3e width - 1) * 4 by (height - 1) * 4 of them, row 0 at the south edge. A cell's flags come from:
  *   - the map edge and the boundary: a tile whose south-west corner carries either is closed to everything;
  *   - the ground tile of the cell's nearest corner: Terrain.slk's walkable, flyable and buildable;
@@ -13,7 +13,7 @@
  *     destructable (a bridge) clears every cell its texture marks. Other destructables, special doodads and units stamp
  *     nothing: the game places them.
  * The rules were read off the maps of the 1.29.2 install, cell by cell; maptool -pathing compares a map's cells with
- * these, and docs/editor.md#pathing lists what the maps that differ hold.
+ * these, and docs/editor/pathing.md lists what the maps that differ hold.
  */
 #include "games/warcraft-3/common/w3_pathing.h"
 #include "games/warcraft-3/common/war3map_vertices.h"

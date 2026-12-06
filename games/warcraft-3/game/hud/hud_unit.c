@@ -282,7 +282,6 @@ bool G_CommandButtonToggleOn(edict_t *ent, abilityitem_t const *item, bool resea
 
 static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool research, uint32_t level, int toggle_state, gameCommandButton_t *button) {
     char command_code[256];
-    char item_art_code[5];
     char art_level[256];
     cstring_t base_code;
     cstring_t art_code;
@@ -322,17 +321,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     } else {
         base_code = code;
     }
-    art_code = G_CommandArtCode(ent, code);
-    if (!ability && strlen(code) == 4) {
-        ItemData_t const *stock_item = G_ItemData(ability_code);
-        uint32_t const base_item_id = G_ItemBaseID(ability_code);
-        if (stock_item->id == ability_code && base_item_id != ability_code &&
-            !G_MapItemText(code, STR_ART)) {
-            memcpy(item_art_code, &base_item_id, 4);
-            item_art_code[4] = '\0';
-            art_code = item_art_code;
-        }
-    }
+    art_code = G_CommandArtCode(ent, code); /* a custom item's unset Art comes from its base item (FindConfigValue) */
     /* A unit's button (build, train, sell) shows its profile: the stock unit text with the map's edits (uico, utip,
      * utub, uhot, ubpx, ubpy). A custom unit has no section of its own in the stock text, so reading Art from there
      * dropped every custom tower and trainee from the card, and a map's new icon for a stock unit never showed. */

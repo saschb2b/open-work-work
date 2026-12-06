@@ -1,8 +1,8 @@
 /*
  * cl_editor.c - the editor host (docs/editor.md): it hands the editor module the window's renderer and the file system
  * and runs its frames in the window the launcher or -editor brought up, until the editor closes. Test-play starts this
- * program again as a process of its own. Finding and loading the module is cl_editor_lib.c. Engine code: it names no
- * game rule.
+ * program again as a process of its own. Finding and loading the module is cl_editor_lib.c, scripted input
+ * cl_editor_input.c. Engine code: it names no game rule.
  */
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -123,8 +123,14 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         .FS_UserMapPath = FS_UserMapDiskPath,
         .CvarString = Cvar_String,
         .StartGame = CL_EditorStartGame,
+        .AddCommand = Cmd_AddCommand,
+        .RemoveCommand = Cmd_RemoveCommand,
+        .Argc = Cmd_Argc,
+        .Argv = Cmd_Argv,
+        .InsertText = Cbuf_InsertText,
     };
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
+    CL_EditorInputInit();
     CL_InitRenderer(); /* already up when the launcher showed */
     SDL_StartTextInput(); /* the editor's fields read typed text (SDL_TEXTINPUT), which SDL sends only while on */
     editorExport_t const ed = get(&import);
@@ -144,8 +150,11 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
                 re.WindowChanged();
             ed.Event(&event);
         }
-        Com_RunCommandFile();
-        Cbuf_Execute();
+        /* The buffer runs once a frame, so a script's wait holds it to the next frame: a command file that came runs
+         * itself (it used to run a second time here, and its first wait went by in the same frame). Then what the
+         * commands queued (cl_editor_input.c), so this frame draws it and the line after the input's wait sees it. */
+        if (!Com_RunCommandFile()) Cbuf_Execute();
+        CL_EditorInputFrame(ed.Event);
         uint32_t const now = SDL_GetTicks();
         re.BeginFrame();
         open = ed.Frame(now - last);

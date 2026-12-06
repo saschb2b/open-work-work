@@ -1,6 +1,6 @@
 /*
  * test_editor_shadows.c - war3map.shd following the map editor's edits (games/warcraft-3/editor/ed_path.c,
- * docs/editor.md#shadows), with test_editor.h's hand, on Maps\Editor\Pathing.w3m (test_editor_pathing.c describes it).
+ * docs/editor/shadows.md), with test_editor.h's hand, on Maps\Editor\Pathing.w3m (test_editor_pathing.c describes it).
  * Its 32 by 32 shadow cells hold TS_UNSET, which no bake writes, so a cell holding anything else was baked. The sun is
  * resources-src/EditorData's UI\MiscData.txt: (0.4, 0.2, -0.5) in Reign of Chaos, shadows falling east and a little
  * north, and (-0.2, 0.6, -0.4) in The Frozen Throne's War3x.mpq, falling north and a little west; neither is the stock

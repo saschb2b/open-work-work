@@ -1,4 +1,4 @@
-// Test fixture for the map editor's script check (docs/editor.md#script): Scripts\common.j as Reign of Chaos's
+// Test fixture for the map editor's script check (docs/editor/script.md): Scripts\common.j as Reign of Chaos's
 // War3.mpq holds it, cut to what the fixture maps' scripts call (Maps/Launch-direct.w3m, the codec maps and the
 // trigger test_editor_script.c types). The check reads the declarations only; the game reads the tests' own
 // resources-src/Scripts/common.j. BJassAssert is the tests' native, not retail's. The Frozen Throne's War3x.mpq holds

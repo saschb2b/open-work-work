@@ -415,6 +415,18 @@ The right-hand second damage block is attack slot 2, not a status/buff icon. It 
 second weapon has damage dice, and `showUI2` is true. A populated dormant attack-2 row must not produce a second icon/value such as
 `2 - 8`. Attack 1 remains driven by the live runtime attack record.
 
+**Attack 2 that only extends attack 1 is not shown** (`UI_HasSecondAttack` in `hud/hud_utils.h`). `showUI2` is 1 on every 1.29.2
+row, yet retail draws one damage block for a Peasant. An attack 2 with attack 1's `atkType` whose `targs2` is only `tree`, or only
+`structure` with attack 1's `dmgplus`/`dice`/`sides`, is attack 1 reaching one more target class and stays hidden. Stock rows this
+hides (War3.mpq and War3x.mpq carry the same `UnitWeapons.slk`): the tree chops of `hpea`, `opeo`, `ugho`, `ngir`, `nbee`, `ndrl`,
+`nhew`, `nmpe`, and the structure copies of `hmtm`, `umtw`, `ocat`, `hctw`, `nbt1`, `nbt2`. Still shown: air attacks (`hgry`,
+`ufro`, the dragons), different attack types (`hrtt`, `ugar`, `ncpn`'s normal chop beside its chaos attack), and structure
+attacks with their own damage (`ncat`). The Peasant case is confirmed by a 1.29.2 capture of a selected Peasant ("Damage: 5 - 6"
+and armour only); the structure and attack-type conditions follow Warsmash's `CUnitData` (attack-2 `showUI` cleared under the
+same test, commit `94d5d51f` "Update with attack ground aoe UI") and are not yet checked against retail captures.
+`wc3_game.hud_second_attack_hides_attack1_reaching_trees_or_structures` loads stock-shaped and non-stock rows through the
+`UnitWeapons.slk` schema and spawns a Peasant and a Gryphon Rider.
+
 Buff/status presentation is a separate runtime strip at the bottom of `SimpleInfoPanelUnitDetail`. The `Status:` frame is
 `0.035 x 0.010` at `BOTTOMLEFT + (0.030, 0.003)`; visible buff icons are `0.015 x 0.015`, with the first icon attached to the
 label's right edge at `+0.001` and later icons chained at the same gap. Icon, tip, and ubertip metadata comes from Warcraft's
@@ -577,12 +589,13 @@ bleed into the command console.
 
 The same hover entity drives the ground selection-preview splat in `renderer/r_ents.c`. `G_CustomizeEntity` derives the
 recipient-relative relationship by resolving the two hover-relevant WC3 neutral ownership classes before ordinary alliance state:
-`PLAYER_NEUTRAL_PASSIVE` (15) is `EF_NEUTRAL`, while `PLAYER_NEUTRAL_AGGRESSIVE` (12) is `EF_HOSTILE`. Both values are inside this
-engine's `MAX_PLAYERS == 16`, so a range check cannot identify them. Reserved slots 13 and 14 are not assigned special hover semantics
+`PLAYER_NEUTRAL_PASSIVE` (27) is `EF_NEUTRAL`, while `PLAYER_NEUTRAL_AGGRESSIVE` (24) is `EF_HOSTILE`. Both values are inside this
+engine's `MAX_PLAYERS == 28`, so a range check cannot identify them. Reserved slots 25 and 26 are not assigned special hover semantics
 here; they continue through ordinary relationship handling until their presentation behavior is established. Normal foreign players use
 passive-alliance and shared-control flags: passive allies without shared control are `EF_NEUTRAL`, enemies are `EF_HOSTILE`, and
 own/shared-control units carry neither relationship flag. Human02 runtime evidence identified `ngol` (Gold Mine) and `nshe` (Sheep) as
-owner 15 and neutral-hostile creeps as owner 12, matching the authored player-slot semantics. The renderer maps those states to faint
+owner 15 and neutral-hostile creeps as owner 12, the classic map's own slots for the engine's 27 and 24
+([player slots](reforged-maps.md#player-slots)), matching the authored player-slot semantics. The renderer maps those states to faint
 red, yellow, and green rings respectively, using the normal selection-circle size/texture choice and half-alpha hover presentation.
 Selection remains a separate state and suppresses the hover preview while the full selected-unit circle is visible.
 

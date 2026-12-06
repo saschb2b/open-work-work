@@ -123,6 +123,7 @@ void R_GetTextureBindingCacheStats(uint32_t *requests, uint32_t *skipped, uint32
 uint32_t Sys_Milliseconds(void) { return frame_test.current_time; }
 void Cbuf_AddText(cstring_t text) { (void)text; }
 void Cbuf_Execute(void) {}
+bool Com_RunCommandFile(void) { return false; } /* cmd.c's since scripted control; the frames here read no file */
 void Com_Quit(void) {}
 bool SV_NeedsFrame(void) { return true; }
 bool SV_HasExternalControl(void) { return frame_test.external_control; }

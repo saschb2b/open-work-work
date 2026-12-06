@@ -923,8 +923,7 @@ bool G_IsNight(void) {
 }
 
 static float G_FowEntitySightRadius(edict_t const *ent, bool is_night) {
-    float day;
-    float night;
+    float day, night, bonus;
 
     if (!ent) {
         return 0.0f;
@@ -939,6 +938,9 @@ static float G_FowEntitySightRadius(edict_t const *ent, bool is_night) {
      * custom units, instead of applying it to every unit owned by an Elf. */
     if (night <= 0.0f) night = day;
     if (day <= 0.0f) day = night;
+    /* Held sight items (AIsi) widen day and night sight alike; the resolver drops them with the item. */
+    bonus = unit_status_modifier_total(ent, WC3_STATUS_MOD_SIGHT_RANGE_FLAT);
+    day += bonus; night += bonus;
     if (is_night && day > night && ent->s.player < MAX_PLAYERS &&
         !G_UnitIsBuilding(ent->class_id) &&
         !(ent->runtime.flags & UNIT_BALANCE_BUILDING) &&

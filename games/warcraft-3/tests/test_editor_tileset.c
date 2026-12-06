@@ -1,6 +1,6 @@
 /*
  * test_editor_tileset.c - the map editor's Advanced menu (Modify Tileset, Replace Tiles, Replace Cliff Type) and Apply
- * Texture's boundary brushes (games/warcraft-3/editor/ed_tileset.c, ed_terrain.c, docs/editor.md#modify-tileset), with
+ * Texture's boundary brushes (games/warcraft-3/editor/ed_tileset.c, ed_terrain.c, docs/editor/tileset.md), with
  * test_editor.h's hand. The fixture data (resources-src/EditorData) lists tilesets N, L and Z in Reign of Chaos and L
  * and N in The Frozen Throne; Terrain.slk has Ldrt, Lgrs, Lrok, Ndrt and Nsnw (snow: unbuildable, unwalkable in Reign
  * of Chaos only), convertTo Ldrt > Ndrt, Lgrs > Nsnw, Nsnw > Lrok, Lrok none; CliffTypes.slk CLdi, CLgr and CNdi (on
