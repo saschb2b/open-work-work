@@ -2144,6 +2144,28 @@ cstring_t G_UnitName(uint32_t id) {
     return G_LevelString(name);
 }
 
+/* BlzSetUnitName names one unit; every other unit of the type keeps the type's Name. */
+cstring_t G_UnitDisplayName(edict_t const *ent) {
+    cstring_t name = ent->unit_state ? ent->unit_state->name : NULL;
+    return name && *name ? name : G_UnitName(ent->class_id);
+}
+
+/* A Hero's title: its own proper name (Propernames pick or BlzSetHeroProperName), else the type's list, else the
+ * unit's name. Info panel, world hover and Hero bar read it here so they cannot disagree. */
+cstring_t G_HeroDisplayName(edict_t const *ent) {
+    cstring_t name = ent->unit_state ? ent->unit_state->proper_name : NULL;
+    if (!name || !*name) name = G_LevelString(G_UnitProfile(ent->class_id)->properNames);
+    return name && *name ? name : G_UnitDisplayName(ent);
+}
+
+/* Script renames store interned text (saves write it back as text). The world hover reads the name every
+ * snapshot; the selected info panels and the Hero bar are cached and rebuild on invalidation. */
+void G_RenameUnit(edict_t *ent, cstring_t *field, cstring_t name) {
+    *field = G_InternAnimationName(name);
+    G_InvalidateUnitInfoPanel(ent);
+    G_InvalidateUnitShortcutsForUnit(ent);
+}
+
 static void G_RefreshPauseState(void) {
     gi.SetPaused(level.script_paused || level.modal_paused || score_transition.terminal);
 }
@@ -2629,15 +2651,12 @@ static void G_CustomizeEntity(uint32_t player, edict_t const *ent, entityState_t
         }
         /* The client has no MAPINFO WTS table; the old path published raw TRIGSTR_* tokens in CS_GENERAL. */
         /* Name remains the hover gate for invulnerable units with no mana bar. */
-            state->name = G_NameConfigstring(G_UnitName(ent->s.class_id));
+        state->name = G_NameConfigstring(G_UnitDisplayName(ent));
         state->hover_value = G_HoverResourceValue(ent);
         /* Retail names a Hero by its proper name with a "Level N" line, and
          * the world hover shows only the health bar, never mana. */
         if (G_UnitIsHero(ent) && ent->unit_state) {
-            cstring_t proper = ent->unit_state->proper_name && *ent->unit_state->proper_name
-                ? ent->unit_state->proper_name
-                : G_LevelString(G_UnitProfile(ent->class_id)->properNames);
-            if (proper && *proper) state->name = G_NameConfigstring(proper);
+            state->name = G_NameConfigstring(G_HeroDisplayName(ent));
             state->hover_value = ENT_HOVER_LABELED_VALUE | MAX(1u, ent->unit_state->hero.level);
         }
         if (!S_UnitInvulnerable(ent)) state->flags |= EF_HOVER_HEALTH;
