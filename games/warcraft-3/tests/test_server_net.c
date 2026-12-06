@@ -1692,6 +1692,60 @@ TEST(server_net, lobby_map_transition_preserves_client_indices_with_holes) {
     test_mapinfo = NULL;
 }
 
+/* lobby_move: a player takes an Open slot and leaves its own Open for the next player; the slot it takes keeps its
+ * map player, team and colour. A computer's, a closed or an occupied slot, a slot outside the table and a client
+ * without a slot are refused with nothing changed. */
+TEST(server_net, lobby_move_takes_an_open_slot_and_opens_the_old_one) {
+    lobbySlotType_t const types[] = { LOBBY_SLOT_HUMAN, LOBBY_SLOT_OPEN, LOBBY_SLOT_COMPUTER, LOBBY_SLOT_OPEN };
+    netadr_t remote = { NA_IP, { 127, 0, 0, 1 }, { 0 }, htons(PORT_SERVER + 16) };
+    mapInfo_t info;
+    uint32_t revision;
+
+    NET_Shutdown();
+    test_client_stubs_set_cvar("game_port", "28043");
+    reset_server_state(4);
+    memset(&info, 0, sizeof(info));
+    test_mapinfo = &info;
+    SV_StartLobby("Maps\\Melee\\Test.w3m");
+    SV_LobbySetConfig(2, 4, "Test");
+    FOR_LOOP(i, 4)
+        SV_LobbySetSlot(i, &MAKE(lobbySlot_t, .visible = true, .handicap = 100, .client = MAX_CLIENTS, .map_player = i, .type = types[i], .team = i / 2, .color = i, .name = "Slot"));
+    T_EQ(svs.clients[0].lobby_slot, 0);
+
+    revision = svs.lobby.revision;
+    T_ASSERT(!SV_LobbyMoveClient(0, 2)); /* a computer's */
+    T_ASSERT(!SV_LobbyMoveClient(0, 0)); /* its own, occupied */
+    T_ASSERT(!SV_LobbyMoveClient(0, 4)); /* outside the table */
+    T_ASSERT(!SV_LobbyMoveClient(3, 3)); /* nobody */
+    T_EQ(svs.lobby.revision, revision);
+    T_EQ(svs.clients[0].lobby_slot, 0);
+
+    T_ASSERT(SV_LobbyMoveClient(0, 3));
+    T_EQ(svs.lobby.revision, revision + 1);
+    T_EQ(svs.clients[0].lobby_slot, 3);
+    T_EQ(svs.clients[0].playernum, 3);
+    T_EQ(svs.lobby.slots[3].type, LOBBY_SLOT_HUMAN);
+    T_ASSERT(svs.lobby.slots[3].occupied && svs.lobby.slots[3].client == 0);
+    T_EQ(svs.lobby.slots[3].team, 1);
+    T_EQ(svs.lobby.slots[3].color, 3);
+    T_EQ(svs.lobby.slots[0].type, LOBBY_SLOT_OPEN);
+    T_ASSERT(!svs.lobby.slots[0].occupied);
+
+    /* A guest joins into the first Open slot, the host's old one, and moves on to slot 1; the host cannot follow. */
+    SV_DirectConnect(&remote, "\\name\\Remote", 0);
+    T_EQ(svs.num_clients, 2);
+    T_EQ(svs.clients[1].lobby_slot, 0);
+    T_ASSERT(SV_LobbyMoveClient(1, 1));
+    T_EQ(svs.clients[1].lobby_slot, 1);
+    T_STREQ(svs.lobby.slots[1].name, "Remote");
+    T_ASSERT(!SV_LobbyMoveClient(0, 1));
+    T_EQ(svs.clients[0].lobby_slot, 3);
+
+    SV_Shutdown();
+    NET_Shutdown();
+    test_mapinfo = NULL;
+}
+
 TEST(server_net, lobby_rejects_remote_when_slots_full) {
     mapInfo_t info;
     lobbySlot_t slot;

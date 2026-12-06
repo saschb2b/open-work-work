@@ -783,30 +783,37 @@ static bool GameSetup_PlaceLine(frameDef_t *frame, uint32_t line) {
     return shown;
 }
 
-/* A force's name over its slots, as the W3I names it. The original has no FDF for this line; it is a label text
- * (StandardLabelTextTemplate, as the screen's other captions) one slot row high. */
+/* A force's name over its slots, as the W3I names it. The original has no FDF for this line; it is a bare button
+ * one slot row high, whose click takes this player to a free slot of the force (GameSetup_JoinForce), holding a
+ * label text (StandardLabelTextTemplate, as the screen's other captions). */
 static void GameSetup_DrawHeader(uint32_t line) {
     uint32_t const force = setup.lines[line].index;
     frameDef_t const *template = UI_FindFrame("StandardLabelTextTemplate"), *row = setup.slots[0].frames.PlayerSlot;
-    frameDef_t *text = setup.headers[force];
+    frameDef_t *button = setup.headers[force], *text;
     UINAME name;
 
-    if (!text) {
-        if (!template || !(text = setup.headers[force] = UI_Spawn(FT_TEXT, setup.team_container))) {
-            fprintf(stderr, "GameSetup_DrawHeader: no text frame for force %u\n", (unsigned)force);
+    if (!button) {
+        button = template ? UI_Spawn(FT_BUTTON, setup.team_container) : NULL;
+        if (!button || !(text = UI_Spawn(FT_TEXT, button))) {
+            fprintf(stderr, "GameSetup_DrawHeader: no frames for force %u\n", (unsigned)force);
             return;
         }
-        snprintf(text->Name, sizeof(text->Name), "CreateGameForce%u", (unsigned)force);
+        setup.headers[force] = button;
+        snprintf(button->Name, sizeof(button->Name), "CreateGameForce%u", (unsigned)force);
+        UI_SetSize(button, row->Width, row->Height);
+        UI_SetOnClick(button, "menu_game_setup_force %u", (unsigned)force);
+        snprintf(text->Name, sizeof(text->Name), "CreateGameForceName");
         text->DecorateFileNames = template->DecorateFileNames;
         text->Font = template->Font;
         text->Font.Justification.Horizontal = FONT_JUSTIFYLEFT;
         text->Font.Justification.Vertical = FONT_JUSTIFYMIDDLE;
-        UI_SetSize(text, row->Width, row->Height);
+        UI_SetPoint(text, FRAMEPOINT_TOPLEFT, button, FRAMEPOINT_TOPLEFT, 0.0f, 0.0f);
+        UI_SetPoint(text, FRAMEPOINT_BOTTOMRIGHT, button, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
     }
-    if (!GameSetup_PlaceLine(text, line))
+    if (!GameSetup_PlaceLine(button, line))
         return;
     GameSetup_ResolveMapString(setup.map_info.teams[force].name, name, sizeof(name));
-    UI_SetText(text, "%s", name);
+    UI_SetText(UI_FindChildFrame(button, "CreateGameForceName"), "%s", name);
 }
 
 static void GameSetup_DrawSlotConfig(uint32_t row_index) {
@@ -1394,6 +1401,49 @@ void GameSetup_CycleSlotTeam(uint32_t slot) {
     setup.configs[slot].team = (setup.configs[slot].team + 1) % max_teams;
     GameSetup_DrawSlotConfig(slot);
     GameSetup_PublishSlot(slot);
+}
+
+/* A click on a force's name: this player takes a free slot under it. In a LAN lobby that is the force's first Open
+ * slot and the server makes the move (lobby_move; its echo redraws every screen). The single-player screen owns
+ * its slots and has nobody to wait for, so there a computer's slot is free too: the player and the slot's occupant
+ * change places, each slot keeping its own team and colour. No free slot, or already in the force: nothing. */
+void GameSetup_JoinForce(uint32_t force) {
+    gameSetupSlotConfig_t *own = &setup.configs[setup.local_slot < MAX_PLAYERS ? setup.local_slot : 0], *to, old;
+    uint32_t target = MAX_PLAYERS, line = 0;
+    char command[32];
+
+    if (!setup.ready || setup.local_slot >= MAX_PLAYERS || !GameSetup_GroupsByForce())
+        return;
+    while (line < setup.num_lines && !(setup.lines[line].header && setup.lines[line].index == force)) line++;
+    for (line++; line < setup.num_lines && !setup.lines[line].header; line++) {
+        uint32_t const slot = setup.lines[line].index;
+        gameSetupSlotType_t const type = setup.configs[slot].type;
+
+        if (slot == setup.local_slot)
+            return;
+        if (type == GAME_SETUP_SLOT_OPEN && (target == MAX_PLAYERS || setup.configs[target].type != type))
+            target = slot;
+        if (type == GAME_SETUP_SLOT_COMPUTER && setup.skirmish && target == MAX_PLAYERS)
+            target = slot;
+    }
+    if (target == MAX_PLAYERS)
+        return;
+    if (!setup.skirmish) {
+        snprintf(command, sizeof(command), "lobby_move %u\n", (unsigned)target);
+        if (GameSetup_IsHost()) mi.Cmd_ExecuteText(command);
+        else if (mi.ServerCommand) mi.ServerCommand(command);
+        return;
+    }
+    to = &setup.configs[target];
+    old = *to;
+    to->type = own->type, to->difficulty = own->difficulty, to->handicap = own->handicap;
+    own->type = old.type, own->difficulty = old.difficulty, own->handicap = old.handicap;
+    memcpy(to->name, own->name, sizeof(to->name));
+    memcpy(own->name, old.name, sizeof(own->name));
+    if (!GameSetup_FixedPlayerSettings()) /* a fixed race is the slot's; a chosen one goes with its player */
+        to->race = own->race, own->race = old.race;
+    setup.local_slot = target;
+    GameSetup_DrawSlotConfigs();
 }
 
 void GameSetup_CycleSlotColor(uint32_t slot) {

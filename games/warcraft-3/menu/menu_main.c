@@ -125,6 +125,7 @@ static void UI_MenuLANSelect_f(void);
 static void UI_MenuLANPick_f(void);
 static void UI_MenuSlotTeam_f(void);
 static void UI_MenuSlotColor_f(void);
+static void UI_MenuSetupForce_f(void);
 static void UI_MenuSlotType_f(void);
 static void UI_MenuSlotRace_f(void);
 static void UI_MenuSlotHandicap_f(void);
@@ -191,6 +192,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_lan_pick", UI_MenuLANPick_f },
     { "menu_game_setup_slot_team_next", UI_MenuSlotTeam_f },
     { "menu_game_setup_slot_color_next", UI_MenuSlotColor_f },
+    { "menu_game_setup_force", UI_MenuSetupForce_f },
     { "menu_game_setup_slot_type", UI_MenuSlotType_f },
     { "menu_game_setup_slot_race", UI_MenuSlotRace_f },
     { "menu_game_setup_slot_handicap", UI_MenuSlotHandicap_f },
@@ -781,6 +783,7 @@ static void UI_MenuMapSiteSort_f(void) { UI_MenuIndex(MapBrowser_SetSort); }
 static void UI_MenuMapSitePlayers_f(void) { UI_MenuIndex(MapBrowser_SetPlayers); }
 static void UI_MenuSlotTeam_f(void) { UI_MenuIndex(GameSetup_CycleSlotTeam); }
 static void UI_MenuSlotColor_f(void) { UI_MenuIndex(GameSetup_CycleSlotColor); }
+static void UI_MenuSetupForce_f(void) { UI_MenuIndex(GameSetup_JoinForce); }
 static void UI_MenuSlotType_f(void) { UI_MenuPair(GameSetup_SetSlotType); }
 static void UI_MenuSlotRace_f(void) { UI_MenuPair(GameSetup_SetSlotRace); }
 static void UI_MenuSlotHandicap_f(void) { UI_MenuPair(GameSetup_SetSlotHandicap); }

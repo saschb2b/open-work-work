@@ -183,6 +183,11 @@ static void SV_LobbySayClient_f(client_t *cl, int argc, cstring_t *argv) {
     SV_LobbyBroadcastChatFrom(SV_ClientIndex(cl), cl->name, text);
 }
 
+/* lobby_move <slot>: a guest takes an Open slot of the lobby; everyone gets the new slot table. */
+static void SV_LobbyMoveClient_f(client_t *cl, int argc, cstring_t *argv) {
+    if (argc >= 2 && argv[1] && SV_LobbyMoveClient(SV_ClientIndex(cl), (uint32_t)atoi(argv[1]))) SV_LobbyBroadcastSetup();
+}
+
 /* Quake 2 SV_Disconnect_f: the client announces it is leaving. This used to fall through to the game as an
  * unknown ClientCommand, so the slot stayed spawned and the game never learned the player was gone. */
 void SV_Disconnect_f(client_t *cl, int argc, cstring_t *argv) {
@@ -204,6 +209,7 @@ ucmd_t ucmds[] = {
     { "nodelta", SV_NoDelta_f },
     { "disconnect", SV_Disconnect_f },
     { "lobby_say", SV_LobbySayClient_f },
+    { "lobby_move", SV_LobbyMoveClient_f },
     { "mapready", SV_MapReady_f },
     { "mapprogress", SV_MapProgress_f },
     { "loading", SV_Loading_f },

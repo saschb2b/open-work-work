@@ -251,6 +251,28 @@ static bool SV_LobbyAssignClientToSlot(uint32_t clientnum, uint32_t slotnum) {
     return true;
 }
 
+/* A player in the lobby takes another slot that is Open (lobby_move, from the host's console or as a guest's
+ * command): the slot it leaves opens for the next player. The slot keeps its map player, race, team, colour and
+ * handicap, which belong to the place and not to the player. False, with nothing changed, when the client has no
+ * slot or the target is not a free Open one. */
+bool SV_LobbyMoveClient(uint32_t clientnum, uint32_t slotnum) {
+    lobbySlot_t *from, *to = &svs.lobby.slots[slotnum < MAX_PLAYERS ? slotnum : 0];
+    uint32_t const old = clientnum < svs.num_clients ? svs.clients[clientnum].lobby_slot : MAX_PLAYERS;
+
+    if (sv.state != ss_lobby || !svs.lobby.active || old >= svs.lobby.slot_count || slotnum >= svs.lobby.slot_count)
+        return false;
+    if (!to->visible || to->occupied || to->type != LOBBY_SLOT_OPEN || to->map_player >= MAX_PLAYERS)
+        return false;
+    from = &svs.lobby.slots[old];
+    from->occupied = false;
+    from->client = MAX_CLIENTS;
+    from->type = LOBBY_SLOT_OPEN;
+    snprintf(from->name, sizeof(from->name), "Open");
+    SV_LobbyAssignClientToSlot(clientnum, slotnum);
+    svs.lobby.revision++;
+    return true;
+}
+
 static bool SV_LobbyClientAssigned(uint32_t clientnum) {
     FOR_LOOP(i, svs.lobby.slot_count) {
         lobbySlot_t const *slot = &svs.lobby.slots[i];
@@ -548,6 +570,11 @@ static void SV_LobbySay_f(void) {
     SV_LobbyBroadcastChatFrom(0, "Player", Cmd_ArgsFrom(1));
 }
 
+/* lobby_move <slot>: the host takes an Open slot. */
+static void SV_LobbyMove_f(void) {
+    if (Cmd_Argc() >= 2 && SV_LobbyMoveClient(0, (uint32_t)atoi(Cmd_Argv(1)))) SV_LobbyBroadcastSetup();
+}
+
 static void SV_LobbyConfig_f(void) {
     uint32_t speed;
     uint32_t slots;
@@ -593,5 +620,6 @@ void SV_LobbyAddCommands(void) {
     Cmd_AddCommand("lobby_config", SV_LobbyConfig_f);
     Cmd_AddCommand("lobby_slot", SV_LobbySlot_f);
     Cmd_AddCommand("lobby_say", SV_LobbySay_f);
+    Cmd_AddCommand("lobby_move", SV_LobbyMove_f);
 #endif
 }

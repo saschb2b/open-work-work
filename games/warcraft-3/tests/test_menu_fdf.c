@@ -5455,6 +5455,117 @@ static cstring_t test_slot_team_title(cstring_t row) {
     return title ? title->Text : "";
 }
 
+static cstring_t test_force_name(cstring_t header) {
+    frameDef_t const *text = UI_FindChildFrame(UI_FindFrame(header), "CreateGameForceName");
+    T_NOT_NULL(text);
+    return text ? text->Text : "";
+}
+
+/* Clicks a force's name in the laid-out lobby and runs the command the click queued. */
+static void test_click_force(cstring_t header) {
+    frameDef_t *button = UI_FindFrame(header);
+    char command[64];
+    rect_t rect;
+
+    captured_command[0] = '\0';
+    T_ASSERT(UI_FrameLaidOutRect(button, &rect));
+    test_press_frame_at(button, rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f);
+    snprintf(command, sizeof(command), "%s", captured_command); /* the command may queue one of its own */
+    Cmd_ExecuteString(command);
+}
+
+/* A click on a force's name takes this player to a free slot under it. The single-player screen changes places with
+ * the force's first computer (its slots hold computers, nobody else can join): the names, the plain own-slot field
+ * and Start's slot types follow, each slot keeps its team. A click on the player's own force changes nothing. */
+TEST(menu_fdf, skirmish_force_name_click_moves_the_player_there) {
+    menuImport_t saved = mi;
+    unsigned type, race;
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    snprintf(test_player_name, sizeof(test_player_name), "ref");
+    Cmd_ExecuteString("menu_game");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_single_player_skirmish");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_game_setup_map \"Maps\\SlotList-forces.w3m\"");
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "ref");
+    test_click_force("CreateGameForce0");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "ref");
+    test_click_force("CreateGameForce1");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot0", "NameMenu"), "Fixture Computer (Normal)");
+    T_STREQ(test_slot_popup_text("CreateGamePlayerSlot2", "NameMenu"), "ref");
+    T_ASSERT(UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot2"), "NameMenu")->disabled);
+    T_ASSERT(!UI_FindChildFrame(UI_FindFrame("CreateGamePlayerSlot0"), "NameMenu")->disabled);
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
+    T_STREQ(test_slot_team_title("CreateGamePlayerSlot0"), "Fixture Team 1");
+    captured_command[0] = '\0';
+    T_ASSERT(GameSetup_StartGame());
+    test_start_slot(0, &type, &race);
+    T_EQ(type, LOBBY_SLOT_COMPUTER);
+    test_start_slot(2, &type, &race);
+    T_EQ(type, LOBBY_SLOT_HUMAN);
+    snprintf(test_player_name, sizeof(test_player_name), "Player");
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+static char test_server_command_text[64];
+static void test_server_command(cstring_t text) { snprintf(test_server_command_text, sizeof(test_server_command_text), "%s", text); }
+
+/* In a LAN lobby the click asks the server for the force's first Open slot (lobby_move): the host through its own
+ * console, a guest as a client command. A force without an Open slot, or the player's own, asks for nothing. */
+TEST(menu_fdf, lan_force_name_click_asks_the_server_for_an_open_slot) {
+    menuImport_t saved = mi;
+    lobbyState_t echo = {
+        .active = true, .map_path = "Maps\\SlotList-forces.w3m", .slot_count = 4, .local_slot = 0,
+        .slots = {
+            { .visible = true, .type = LOBBY_SLOT_HUMAN, .map_player = 0, .name = "host", .handicap = 100 },
+            { .visible = true, .type = LOBBY_SLOT_OPEN, .map_player = 1, .handicap = 100 },
+            { .visible = true, .type = LOBBY_SLOT_COMPUTER, .map_player = 2, .team = 1, .handicap = 100 },
+            { .visible = true, .type = LOBBY_SLOT_OPEN, .map_player = 3, .team = 1, .handicap = 100 },
+        },
+    };
+
+    test_glue_setup();
+    mi.FS_GetFileList = test_menu_map_list_transport;
+    mi.Cvar_Set = test_cvar_set;
+    mi.ServerCommand = test_server_command;
+    Cmd_ExecuteString("menu_startserver");
+    test_glue_tick(1000);
+    Cmd_ExecuteString("menu_lan_start");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &gameSetupScreen);
+    GameSetup_UpdateLobbySetup(&echo);
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    test_server_command_text[0] = '\0';
+    test_click_force("CreateGameForce0"); /* the host's own force */
+    T_ASSERT(!strstr(captured_command, "lobby_move"));
+    test_click_force("CreateGameForce1"); /* past the computer in slot 2 to the Open slot 3 */
+    T_STREQ(captured_command, "lobby_move 3\n");
+    T_STREQ(test_server_command_text, "");
+    /* A guest in slot 3 goes back to the Defenders' Open slot 1 through the server; Spawns has none left. */
+    snprintf(test_connect_target, sizeof(test_connect_target), "192.0.2.1");
+    echo.slots[3].type = LOBBY_SLOT_HUMAN, echo.local_slot = 3;
+    GameSetup_UpdateLobbySetup(&echo);
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    test_click_force("CreateGameForce0");
+    T_STREQ(test_server_command_text, "lobby_move 1\n");
+    echo.slots[1].type = LOBBY_SLOT_HUMAN, echo.slots[3].type = LOBBY_SLOT_CLOSED, echo.local_slot = 1;
+    GameSetup_UpdateLobbySetup(&echo);
+    UI_DrawFrame(UI_FindFrame("GameChatroom"));
+    test_server_command_text[0] = '\0';
+    test_click_force("CreateGameForce1");
+    T_STREQ(test_server_command_text, "");
+    test_connect_target[0] = '\0';
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* A map with custom forces lists its slots under each force's name (the W3I's), in the forces' order, one line each
  * at a slot row's height; the team is the force's, so the team button shows its number and cannot be stepped. A map
  * without forces is a plain list whose host steps a slot's team. Neither outgrows the container: no scrollbar. */
@@ -5486,7 +5597,7 @@ TEST(menu_fdf, lobby_lists_slots_under_their_force_names) {
         T_ASSERT(UI_FrameLaidOutRect(frame, &rect));
         T_FEQ(rect.y, container.y + (float)i * 0.025f, 0.0001f);
         T_FEQ(rect.x, container.x, 0.0001f);
-        if (lines[i].text) T_STREQ(frame ? frame->Text : "", lines[i].text);
+        if (lines[i].text) T_STREQ(test_force_name(lines[i].frame), lines[i].text);
     }
     T_STREQ(test_slot_team_title("CreateGamePlayerSlot1"), "Fixture Team 1");
     T_STREQ(test_slot_team_title("CreateGamePlayerSlot2"), "Fixture Team 2");
@@ -5544,7 +5655,7 @@ TEST(menu_fdf, lan_lobby_scrolls_24_slots_and_cycles_24_colours) {
     /* 25 lines: the fixture's force "Team 1" over its players 0 and 1, then the echo's 22 slots of no force. */
     header = UI_FindFrame("CreateGameForce0");
     T_NOT_NULL(header);
-    T_STREQ(header ? header->Text : "", "Team 1");
+    T_STREQ(test_force_name("CreateGameForce0"), "Team 1");
     T_ASSERT(UI_FrameLaidOutRect(header, &rect));
     T_FEQ(rect.y, container.y, 0.0001f);
     T_ASSERT(!test_slot_row_hidden(0) && !test_slot_row_hidden(13));

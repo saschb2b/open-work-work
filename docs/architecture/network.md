@@ -496,6 +496,12 @@ Insane) and `handicap` the percent of hit points the player's units get; `SV_Lob
 copies them into the map player, where the game reads them at spawn (`G_InitMapPlayerSlot`); a player no slot names
 keeps 0, which the game reads as its defaults (100%, Normal).
 
+A player changes slots with `lobby_move <slot>`: the host's console command (client 0) or a guest's client command
+(`ucmds`, beside `lobby_say`). `SV_LobbyMoveClient` takes it only in `ss_lobby` and only for a visible, unoccupied
+Open slot; it opens the slot the player leaves, assigns the new one and the caller broadcasts `svc_lobby_setup`. The
+slot keeps its map player, race, team, colour and handicap. It is a new command string, not a message layout: the
+protocol version is unchanged, and a host from before it ignores a guest's `lobby_move` (the guest stays where it is).
+
 `race` is `playerRace_t`: 0 Random (the setup screen's default unless the W3I fixes the settings), 1 Human, 2 Orc,
 3 Undead, 4 Night Elf. The map player keeps the slot's race, so the loading screen shows Random and
 `IsPlayerRacePrefSet(RACE_PREF_RANDOM)` holds. A playing slot left at Random plays a race drawn at the start

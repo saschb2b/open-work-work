@@ -353,8 +353,17 @@ checks a guest's titles.
 - **A map with custom forces** (W3I `use_custom_forces` without `melee_map`) lists its slots under each force's
   name, in the W3I's force order: one line with the name (resolved through the map's strings), then that force's
   slots. A force without a slot gets no line. The team is the force's, so `TeamButton` shows the number and is
-  disabled, and `GameSetup_CycleSlotTeam` does nothing. The original has no FDF for the name line; it is a text
-  frame `CreateGameForce<n>` with `StandardLabelTextTemplate`'s font, one slot row high, at the container's left.
+  disabled, and `GameSetup_CycleSlotTeam` does nothing. The original has no FDF for the name line; it is a bare
+  button `CreateGameForce<n>`, one slot row high at the container's left, holding the text `CreateGameForceName`
+  in `StandardLabelTextTemplate`'s font.
+- **A click on a force's name moves this player there** (`menu_game_setup_force <force>`,
+  `GameSetup_JoinForce`; the owner's recollection of the original, not a capture). In a LAN lobby the target is
+  the force's first Open slot and the server moves the player: the host runs `lobby_move <slot>` on its console, a
+  guest sends it as a client command, and `SV_LobbyMoveClient` (`server/sv_lobby.c`) opens the old slot, assigns
+  the new one and broadcasts the slot table. The slot keeps its map player, race, team, colour and handicap. The
+  single-player screen has no server yet and its other slots hold computers, so there the player changes places
+  with the force's first Open slot or, without one, its first computer; a race the W3I does not fix goes with
+  its player. A click on the player's own force, or on a force without a free slot, does nothing.
 - **Any other map** is one plain list whose host steps each slot's team (`TEAM_FORMAT`).
 - A slot whose player is in no force (only a lobby echo that names more slots than the map has) follows the forces
   without a name line.
@@ -377,8 +386,11 @@ one), and the thumb travels the track between them. A scrollbar whose `SliderMax
 
 Not checked against a retail capture: whether 1.29.2 hides `TeamButton` under a force name instead of disabling it,
 and where it puts the name. Tests: `menu_fdf.lobby_lists_slots_under_their_force_names` (`Maps\SlotList-forces.w3m`
-and `SlotList-plain.w3m`, `wc3fixturegen.py forces` and `plain`) and
-`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours` (wheel, both buttons, both ends of the track).
+and `SlotList-plain.w3m`, `wc3fixturegen.py forces` and `plain`),
+`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours` (wheel, both buttons, both ends of the track),
+`menu_fdf.skirmish_force_name_click_moves_the_player_there`,
+`menu_fdf.lan_force_name_click_asks_the_server_for_an_open_slot` and
+`server_net.lobby_move_takes_an_open_slot_and_opens_the_old_one`.
 
 ## Single Player Flow
 

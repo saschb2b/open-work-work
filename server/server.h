@@ -208,6 +208,7 @@ cstring_t SV_UserinfoValue(cstring_t userinfo, cstring_t key, string_t out, uint
 void SV_UserinfoName(cstring_t userinfo, string_t out, uint32_t out_size);
 void SV_LobbyRemoveClient(uint32_t clientnum);
 bool SV_LobbyAssignClient(uint32_t clientnum, bool host);
+bool SV_LobbyMoveClient(uint32_t clientnum, uint32_t slotnum);
 void SV_ApplyLobbySettings(mapInfo_t *info);
 void SV_LobbyBroadcastSetup(void);
 void SV_LobbyWriteSetup(client_t *cl);
