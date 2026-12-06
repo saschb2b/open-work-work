@@ -13,6 +13,7 @@ to do each of them itself.
 | A dialog with OK alone (ScriptErrorDialog, the GUI-trigger warning) | OK, as in a Windows message box with one button |
 | The question before Save As replaces a file | No ([below](#save-as-onto-a-file-that-exists)) |
 | A question with Yes and No alone (the revert question of Modify Tileset) | Nothing, as in a Windows message box without Cancel |
+| The script window, with no menu and no dialog | Closes it ([Script](script.md)); the selection and the chosen brush stay |
 | Nothing | The viewport's own: the selection, the chosen brush, the chosen object and the Region palette's Add go down |
 
 The key arrives between two frames (`Ed_Event`); `Ed_EscapeKey` decides from the last frame's windows whom it is

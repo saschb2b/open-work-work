@@ -3497,7 +3497,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text) {
     snprintf(line, sizeof(line), "%s: %s", ent->client->ps.name ? ent->client->ps.name : "Player", text);
     FOR_LOOP(i, game.max_clients) {
         gameClient_t *other = game.clients + i;
-        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, -1.0f);
+        if (other->connected) UI_ShowText(G_GetPlayerEntityByNumber(other->ps.number), &MAKE(vec2_t, 0, 0), line, UI_MessageDuration(line));
     }
     strlcpy(g_chat_text, text, sizeof(g_chat_text));
     FOR_LOOP(i, MAX_EVENTS) {

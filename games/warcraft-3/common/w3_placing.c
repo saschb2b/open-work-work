@@ -168,11 +168,14 @@ bool W3_OnGrid(w3eFile_t const *w3e, w3Footprint_t const *foot, float angle, flo
     return fabsf(on[0] - pos[0]) <= W3_PLACE_EPSILON && fabsf(on[1] - pos[1]) <= W3_PLACE_EPSILON;
 }
 
+float W3_Radians(double degrees) { return (float)DEG2RAD(fmod(fmod(degrees, 360) + 360, 360)); }
+
 dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *seed) {
     w3PlaceRow_t const *row = site->row;
     /* The draws in a fixed order, variation, facing, scale, so one seed always places alike. */
     uint32_t const variation = W3_Rand(seed) % MAX(row->numVar, 1u);
-    float const angle = row->fixedRot >= 0 ? (float)DEG2RAD(row->fixedRot) : W3_Fraction(seed, false) * 2 * (float)M_PI;
+    float const drawn = row->fixedRot >= 0 ? (float)DEG2RAD(row->fixedRot) : W3_Fraction(seed, false) * 2 * (float)M_PI;
+    float const angle = site->turn ? *site->turn : drawn; /* drawn all the same: the seed's later draws stay the click's */
     /* TODO: the maps hold 38,826 scales exactly at minScale and 30,299 exactly at maxScale beside about 29,000 in each
      * 0.02 between; whether World Editor clamps a wider draw or the makers typed the bounds, they cannot tell. */
     float const scale = row->randScale ? row->minScale + (row->maxScale - row->minScale) * W3_Fraction(seed, true)
