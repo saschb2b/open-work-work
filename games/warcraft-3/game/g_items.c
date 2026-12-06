@@ -471,7 +471,7 @@ void G_CompleteItemUse(edict_t *unit, edict_t *item) {
 static bool G_ConsumedItemHasQueuedEvent(edict_t const *item) {
     if (!item) return false;
     for (uint32_t i = level.events.read; i < level.events.write; i++) {
-        gameEvent_t const *evt = &level.events.queue[i % MAX_EVENT_QUEUE];
+        gameEvent_t const *evt = G_QueuedEvent(i);
         if (evt->source == item &&
             (!evt->source_spawn_tracked || evt->source_spawn_time == item->spawn_time))
             return true;

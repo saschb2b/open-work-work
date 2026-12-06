@@ -93,9 +93,11 @@ through `areabounds` must remain aligned with `server.h`.
 
 `CM_LoadMap` parses original-unit edits and user-created units from `war3map.w3u` into `MAPINFO.originalUnits` and
 `MAPINFO.userCreatedUnits`. Before map entities spawn, `G_SetMapUnitOverrides` builds stable per-map `UnitBalance_t`,
-`UnitProfile_t`, and `UnitUI_t` rows. Original-unit edits are applied first; a custom unit then inherits the already-overridden base
-rows and applies its own registered Balance/Profile/UI modifications. `G_UnitBalance(id)`, `G_UnitProfile(id)`, and `G_UnitUI(id)`
-check these exact-ID rows before falling back to the base-SLK/custom-ID remap.
+`UnitProfile_t`, `UnitUI_t`, `UnitAbilities_t`, `UnitData_t` and `UnitWeapons_t` rows. Original-unit edits are applied first;
+a custom unit then inherits the already-overridden base rows and applies its own registered modifications. `G_UnitBalance(id)`,
+`G_UnitProfile(id)`, `G_UnitUI(id)`, `G_UnitAbil(id)`, `G_UnitData(id)` and `G_UnitWeapons(id)` check these exact-ID rows before
+falling back to the base-SLK/custom-ID remap. Weapon target lists (`ua1g`/`ua2g`) are text in the W3U, as `targs1`/`targs2`
+are in the SLK; they land in `targetsAllowedText` and the override row gets the same `targetsAllowed` mask.
 
 Ability object edits from `war3map.w3a` land in `MAPINFO.originalAbilities` / `userCreatedAbilities` (w3a modifications include
 the level + data-pointer ints that w3u omits). `G_SetMapAbilityOverrides` builds `AbilityData_t` rows. `G_AbilityData` checks
@@ -114,8 +116,9 @@ load and cleared again during unit-data shutdown.
 
 The current merge covers fields already mapped to `UnitBalance_t`, `UnitProfile_t`, or `UnitUI_t` in `UnitsMetaData`. This includes
 balance fields such as `ugol`, `ufoo`, `usma`, `usrg`, and `usst`; `uani` (`animProps`, Required Animation Names); `umdl` (model);
-`usca` (model scale); profile/name fields; tint/team-colour fields; selection/shadow fields; and `usnd`. Data/Weapons/Abilities
-object-data merge remains separate work and still uses base typed rows through `ResolveUnitID`.
+`usca` (model scale); profile/name fields; tint/team-colour fields; selection/shadow fields; `usnd`; and the weapon fields
+(`uaen`, `ua1b`, `ua1g`, `ua1r`, ...). The fields still dropped, in every object-data file, are listed in
+[object data the game skips](games/warcraft-3/custom-map-compatibility.md#object-data-the-game-skips).
 
 `uani` is especially important because a different visible form does not necessarily mean a different model file.
 `UnitProfile.animProps` supplies persistent secondary MDX animation tags such as `alternate`; `G_SetUnitAnimation()`

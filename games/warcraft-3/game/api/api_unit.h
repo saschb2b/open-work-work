@@ -1,18 +1,5 @@
 extern player_t *currentplayer;
 
-/* UNIT_TYPE_* values (common.j) that a unit type's classification list (UnitBalance `type`) names; IsUnitIdType. */
-static struct { uint32_t type; cstring_t word; } const unit_type_words[] = {
-    { 9, "giant" },
-    { 10, "summoned" },
-    { 14, "undead" },
-    { 15, "mechanical" },
-    { 16, "peon" },
-    { 17, "sapper" },
-    { 18, "townhall" },
-    { 19, "ancient" },
-    { 20, "tauren" },
-};
-
 #define UNIT_TYPED_ACCESS(NAME, FIELD, TYPE) \
 uint32_t SetUnit##NAME(jass_t *j) {  \
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");  \
@@ -535,8 +522,7 @@ uint32_t SetHeroLevelBJ(jass_t *j) {
         int64_t const remove = (int64_t)whichHero->unit_state->hero.level - newLevel;
         G_HeroStripLevels(whichHero, (uint32_t)MIN(remove, (int64_t)UINT32_MAX));
     } else if (newLevel > (int32_t)whichHero->unit_state->hero.level) {
-        uint32_t const target = MIN((uint32_t)newLevel, G_MaxHeroLevel());
-        G_HeroSetXPForLevel(whichHero, MAX(whichHero->unit_state->hero.xp, G_HeroXPForLevel(target)));
+        G_HeroSetLevel(whichHero, (uint32_t)newLevel);
     }
     return 0;
 }
@@ -549,9 +535,7 @@ uint32_t SetHeroLevel(jass_t *j) {
          * (level only increases). Route through the XP transition so skill
          * points and both Hero-level event families per crossed level stay
          * identical to ordinary XP gains. */
-        uint32_t const target = MIN((uint32_t)level, G_MaxHeroLevel());
-        uint32_t const need = G_HeroXPForLevel(target);
-        G_HeroSetXPForLevel(whichHero, MAX(whichHero->unit_state->hero.xp, need));
+        G_HeroSetLevel(whichHero, (uint32_t)level);
     }
     return 0;
 }
@@ -559,6 +543,13 @@ uint32_t GetHeroProperName(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
     cstring_t name = whichHero && whichHero->unit_state ? whichHero->unit_state->proper_name : NULL;
     return jass_pushstring(j, name ? name : "");
+}
+/* The Hero's own name, read back by GetHeroProperName and shown as its title; a unit that is no Hero keeps none. */
+uint32_t BlzSetHeroProperName(jass_t *j) {
+    edict_t *whichHero = jass_checkhandle(j, 1, "unit");
+    cstring_t name = jass_checkstring(j, 2);
+    if (G_UnitIsHero(whichHero)) G_RenameUnit(whichHero, &whichHero->unit_state->proper_name, name);
+    return 0;
 }
 uint32_t GetHeroLevel(jass_t *j) {
     edict_t *whichHero = jass_checkhandle(j, 1, "unit");
@@ -679,6 +670,7 @@ uint32_t UnitAddType(jass_t *j) {
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
     whichUnit->script_unit_types |= (1u << *whichUnitType);
+    whichUnit->script_unit_types_removed &= ~(1u << *whichUnitType);
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitRemoveType(jass_t *j) {
@@ -686,6 +678,7 @@ uint32_t UnitRemoveType(jass_t *j) {
     uint32_t *whichUnitType = jass_checkhandle(j, 2, "unittype");
     if (!whichUnit || !whichUnitType || *whichUnitType >= 32) return jass_pushboolean(j, 0);
     whichUnit->script_unit_types &= ~(1u << *whichUnitType);
+    whichUnit->script_unit_types_removed |= 1u << *whichUnitType;
     return jass_pushboolean(j, 1);
 }
 uint32_t UnitCountBuffsEx(jass_t *j) {
@@ -980,8 +973,15 @@ uint32_t GetUnitRace(jass_t *j) {
 }
 uint32_t GetUnitName(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    cstring_t name = whichUnit ? G_UnitName(whichUnit->class_id) : NULL;
+    cstring_t name = whichUnit ? G_UnitDisplayName(whichUnit) : NULL;
     return jass_pushstring(j, name ? name : "");
+}
+/* Names this one unit (GetUnitName, info panel, hover); other units of its type keep the type's Name. */
+uint32_t BlzSetUnitName(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    cstring_t name = jass_checkstring(j, 2);
+    if (whichUnit) G_InitUnitState(whichUnit), G_RenameUnit(whichUnit, &whichUnit->unit_state->name, name);
+    return 0;
 }
 uint32_t GetUnitFoodUsed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1097,7 +1097,9 @@ uint32_t IsUnitType(jass_t *j) {
     if (*whichUnitType == 14) /* UNIT_TYPE_UNDEAD */
         return jass_pushboolean(j, whichUnit->data.UnitData &&
             WC3_RaceFromString(whichUnit->data.UnitData->race) == RACE_UNDEAD);
-    return jass_pushboolean(j, 0);
+    /* Town hall, worker, sapper, ancient, giant, tauren, mechanical: the unit's classification words. This returned
+     * false for all of them, so filters such as Footmen Frenzy's "town halls of the owner" matched nothing. */
+    return jass_pushboolean(j, G_UnitHasClassification(whichUnit, *whichUnitType));
 }
 uint32_t IsUnit(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -1162,9 +1164,8 @@ uint32_t IsUnitIdType(jass_t *j) {
     case 3: return jass_pushboolean(j, flying); /* UNIT_TYPE_FLYING */
     case WC3_UNIT_TYPE_GROUND: return jass_pushboolean(j, !flying);
     }
-    FOR_LOOP(i, sizeof(unit_type_words) / sizeof(*unit_type_words))
-        if (unit_type_words[i].type == *type) return jass_pushboolean(j, G_UnitRowsHaveClassification(G_UnitBalance(id), data, unit_type_words[i].word));
-    return jass_pushboolean(j, 0);
+    cstring_t const word = G_UnitTypeWord(*type);
+    return jass_pushboolean(j, word && G_UnitRowsHaveClassification(G_UnitBalance(id), data, word));
 }
 uint32_t UnitShareVision(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

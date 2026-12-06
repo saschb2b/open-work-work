@@ -92,7 +92,8 @@ static void UI_CopyFrameBase(uiFrame_t *dest, frameDef_t const *src) {
     dest->flags.type = src->Type;
     dest->flags.alphaMode = src->AlphaMode;
     dest->flagsvalue |= src->ui_flags & (UIFLAG_EXTEND_WIDESCREEN_X | UIFLAG_MINIMAP_PREVIEW |
-        UIFLAG_SPRITE_OVERLAY | UIFLAG_TEXT_OVERLAY | UIFLAG_TEXT_RANK_MASK);
+        UIFLAG_SPRITE_OVERLAY | UIFLAG_TEXT_OVERLAY | UIFLAG_TEXT_RANK_MASK | UIFLAG_SIZE_TO_CONTENT);
+    dest->value = src->Value;
     if (src->disabled) dest->flagsvalue |= UIFRAME_DISABLED;
     dest->textLength = src->TextLength;
     dest->stat = src->Stat;
@@ -462,9 +463,10 @@ static uiSimpleButton_t MakeSimpleButton(frameDef_t const *frame) {
     return result;
 }
 
+/* WC3 text breaks lines with the |n escape (drawn by the renderer) as well as '\n'. Counting only '\n' gave a
+ * "Title|nSecond line" text a one-line box, so its second line was drawn over whatever hung below it. */
 static bool UI_IsSingleLineText(cstring_t text) {
-    if (!text) return true;
-    return strchr(text, '\n') == NULL && strchr(text, '\r') == NULL;
+    return !text || (!strpbrk(text, "\r\n") && !strstr(text, "|n") && !strstr(text, "|N"));
 }
 
 bool UI_BuildFrameForWrite(frameDef_t const *frame,

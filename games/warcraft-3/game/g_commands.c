@@ -159,40 +159,25 @@ static bool G_SelectionListContains(edict_t *const *selection, uint32_t count, e
     return false;
 }
 
-static void G_PublishSelectionDelta(gameClient_t *client,
-                                    edict_t *const *old_selection,
-                                    uint32_t old_count) {
-    bool const debug = WC3_TUTORIAL_DEBUG_ENABLED();
+/* A player-unit selection event belongs to the player who selected, not to the unit's owner: hero-pick maps register
+ * Player(0)'s selection trigger and click heroes that a neutral slot owns. The unit-scoped event keeps the owner. */
+static void G_PublishSelectionEvent(gameClient_t *client, edict_t *ent, bool selected) {
+    gameEvent_t *evt = G_PublishEvent(ent, selected ? EVENT_PLAYER_UNIT_SELECTED : EVENT_PLAYER_UNIT_DESELECTED);
+    if (WC3_TUTORIAL_DEBUG_ENABLED())
+        fprintf(stderr, "WC3_QUEST_SELECT publish event=%s player=%u unit=%u id=%.4s\n",
+                selected ? "SELECTED" : "DESELECTED", (unsigned)client->ps.number, (unsigned)ent->s.number,
+                (cstring_t)&ent->class_id);
+    if (evt) evt->player = client->ps.number + 1;
+    G_PublishEvent(ent, selected ? EVENT_UNIT_SELECTED : EVENT_UNIT_DESELECTED);
+}
 
+static void G_PublishSelectionDelta(gameClient_t *client, edict_t *const *old_selection, uint32_t old_count) {
     if (!client) return;
-
     FOR_LOOP(i, old_count) {
-        edict_t *ent = old_selection[i];
-        if (!G_IsEntitySelected(client, ent)) {
-            if (debug) {
-                char rawcode[5] = { 0 };
-                memcpy(rawcode, &ent->class_id, 4);
-                fprintf(stderr,
-                    "WC3_QUEST_SELECT publish event=DESELECTED player=%u unit=%u id=%s\n",
-                    (unsigned)client->ps.number, (unsigned)ent->s.number, rawcode);
-            }
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
-            G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
-        }
+        if (!G_IsEntitySelected(client, old_selection[i])) G_PublishSelectionEvent(client, old_selection[i], false);
     }
-
     FOR_SELECTED_UNITS(client, ent) {
-        if (!G_SelectionListContains(old_selection, old_count, ent)) {
-            if (debug) {
-                char rawcode[5] = { 0 };
-                memcpy(rawcode, &ent->class_id, 4);
-                fprintf(stderr,
-                    "WC3_QUEST_SELECT publish event=SELECTED player=%u unit=%u id=%s\n",
-                    (unsigned)client->ps.number, (unsigned)ent->s.number, rawcode);
-            }
-            G_PublishEvent(ent, EVENT_PLAYER_UNIT_SELECTED);
-            G_PublishEvent(ent, EVENT_UNIT_SELECTED);
-        }
+        if (!G_SelectionListContains(old_selection, old_count, ent)) G_PublishSelectionEvent(client, ent, true);
     }
 }
 
@@ -503,8 +488,7 @@ void G_UpdateClientSelections(void) {
                 FOR_LOOP(k, kept) if (keep[k] == ent) { retained = true; break; }
                 if (retained) continue;
                 G_DeselectEntity(client, ent);
-                G_PublishEvent(ent, EVENT_PLAYER_UNIT_DESELECTED);
-                G_PublishEvent(ent, EVENT_UNIT_DESELECTED);
+                G_PublishSelectionEvent(client, ent, false);
                 changed = true;
             }
         }
@@ -987,6 +971,14 @@ CLIENTCOMMAND(Select) {
              * while the list is temporarily cleared/rebuilt, which would emit
              * false deselect/select pairs for unchanged members. */
             G_PublishSelectionDelta(client, old_selection, old_count);
+            /* A click on a unit that was already selected selects it again on retail: X Hero Siege's "Double click
+             * a hero" pick needs the second SELECTED event. A drag that resends the same members publishes nothing. */
+            uint32_t number;
+            edict_t *clicked = same_type ? same_type_anchor
+                : argc == 2 && G_ParseEntityNumber(argv[1], &number) ? &globals.edicts[number] : NULL;
+            if (clicked && G_IsEntitySelected(client, clicked) &&
+                G_SelectionListContains(old_selection, old_count, clicked))
+                G_PublishSelectionEvent(client, clicked, true);
 
             /* Selection is authoritative game state. Mirror the accepted,
              * server-filtered membership back to the client cache as well as
@@ -2294,6 +2286,28 @@ CLIENTCOMMAND(Quests) {
     UI_ShowQuests(clent);
 }
 
+/* Lists the living units, or those of one rawcode, one line each, so a scripted run (com_cmdfile) can find a unit's
+ * number for `select` and `smart`. Read-only, but it reveals units in the fog, so it is a cheat. */
+CLIENTCOMMAND(Units) {
+    uint32_t code = 0, count = 0;
+    if (!G_CheatsEnabled()) {
+        G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
+        return;
+    }
+    if (argc > 2 || (argc == 2 && !G_ReadRawcode(argv[1], &code))) {
+        G_CheatPrintf(clent, "WC3: usage: units [rawcode]");
+        return;
+    }
+    FILTER_EDICTS(ent, ent->inuse && ent->unit_state && !M_IsDead(ent) && !G_IsItem(ent) && !G_IsDestructable(ent) &&
+                  (!code || ent->class_id == code)) {
+        G_CheatPrintf(clent, "UNIT %u %.4s player=%u x=%.0f y=%.0f hp=%.0f/%.0f", (unsigned)ent->s.number,
+                      (char const *)&ent->class_id, (unsigned)ent->s.player, ent->s.origin2.x, ent->s.origin2.y,
+                      ent->health.value, ent->health.max_value);
+        count++;
+    }
+    G_CheatPrintf(clent, "UNITS %u", (unsigned)count);
+}
+
 CLIENTCOMMAND(Log) {
     UI_ShowLog(clent);
 }
@@ -3450,7 +3464,7 @@ void G_PlayerChat(edict_t *ent, cstring_t text) {
         if (!evt->subject || !evt->subject->client || evt->subject->client->ps.number != number) continue;
         if (!G_ChatMatches(evt, text)) continue;
         strlcpy(g_chat_match, evt->variable ? evt->variable : "", sizeof(g_chat_match));
-        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .dialog_player = number + 1 });
+        jass_calltriggerevent(level.vm, evt->trigger, &(gameEvent_t){ .type = EVENT_PLAYER_CHAT, .player = number + 1 });
     }
 }
 
@@ -3511,6 +3525,7 @@ clientCommand_t clientCommands[] = {
     { "objc", CMD_Objc },
     { "cinematic", CMD_Cinematic },
     { "jass", CMD_Jass },
+    { "units", CMD_Units },
     { "log", CMD_Log },
     { "hidegameresult", CMD_HideGameResult },
     { "music_finished", CMD_MusicFinished },
