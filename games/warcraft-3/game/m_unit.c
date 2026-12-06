@@ -17,6 +17,14 @@ bool G_UnitIsHero(edict_t const *ent);
  * after the death animation, then the corpse is removed (MiscData.txt). */
 #define UNIT_DEATH_TYPE_RAISE (1 << 0)
 #define UNIT_DEATH_TYPE_DECAY (1 << 1)
+#define MODIFIER_FAMILY_SLOTS 128 // power of two above the 16x4 status plus 24 passive modifiers a unit can hold
+
+/* One strongest-only family while unit_status_modifier_total resolves a channel. */
+typedef struct {
+    uint32_t family, policy;
+    float value;
+    bool used;
+} modifierFamily_t;
 
 void ai_birth2(edict_t *self) {
     unit_runwait(self, unit_stand);
@@ -2026,66 +2034,87 @@ bool unit_hasstatusstate(edict_t const *ent, wc3_status_state_t state) {
  * removal/expiry/replace cannot leave a stale numeric contribution behind.
  * A nonzero family must use one consistent policy for a given modifier type.
  */
+/* A descriptor the resolver can combine: a known channel and policy, a family for strongest-only, a finite value. */
+static bool modifier_valid(wc3_status_modifier_t const *mod) {
+    return mod && mod->type < WC3_STATUS_MOD_COUNT && mod->policy <= WC3_STATUS_MOD_STRONGEST_NEGATIVE &&
+        (mod->policy == WC3_STATUS_MOD_ADD || mod->family) && isfinite(mod->value);
+}
+
 bool unit_status_setmodifier(heroabilitystatus_t *status, uint32_t index,
                              wc3_status_modifier_t const *modifier) {
-    if (!status || !status->level || !modifier || index >= WC3_STATUS_MAX_MODIFIERS ||
-        modifier->type > WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT ||
-        modifier->policy > WC3_STATUS_MOD_STRONGEST_NEGATIVE ||
-        (modifier->policy != WC3_STATUS_MOD_ADD && !modifier->family) || !isfinite(modifier->value)) return false;
+    if (!status || !status->level || index >= WC3_STATUS_MAX_MODIFIERS || !modifier_valid(modifier)) return false;
     status->modifiers[index] = *modifier;
     if (status->modifier_count <= index) status->modifier_count = index + 1;
     return true;
 }
 
-float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t type) {
-    typedef struct {
-        uint32_t family;
-        uint32_t policy;
-        float value;
-        bool used;
-    } modifierFamily_t;
-    /* Most units have no strongest-wins modifiers. Do not zero this
-     * table until the first applicable strongest-wins contribution. */
-    modifierFamily_t families[MAX_UNIT_STATUSES * WC3_STATUS_MAX_MODIFIERS];
-    bool have_families = false;
-    float result = 0.0f;
-    if (!unit || type > WC3_STATUS_MOD_DAMAGE_TAKEN_PERCENT) return 0.0f;
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
-        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
-        if (!status->level || !status->modifier_count ||
-            (status->timestamp && status->timestamp <= G_Time())) continue;
-        FOR_LOOP(j, MIN(status->modifier_count, WC3_STATUS_MAX_MODIFIERS)) {
-            wc3_status_modifier_t const *mod = status->modifiers + j;
-            uint32_t key;
-            uint32_t probe;
-            if (mod->type != (uint32_t)type) continue;
-            if (mod->policy == WC3_STATUS_MOD_ADD || !mod->family) {
-                result += mod->value;
-                continue;
-            }
-            if (!have_families) {
-                memset(families, 0, sizeof(families));
-                have_families = true;
-            }
-            key = (mod->family * 2654435761u ^ (uint32_t)type * 17u ^ mod->policy) & 63u;
-            for (probe = 0; probe < sizeof(families) / sizeof(families[0]); probe++) {
-                modifierFamily_t *family = families + ((key + probe) & 63u);
-                if (!family->used) {
-                    family->used = true; family->family = mod->family;
-                    family->policy = mod->policy; family->value = mod->value;
-                    break;
-                }
-                if (family->family != mod->family || family->policy != mod->policy) continue;
-                if ((mod->policy == WC3_STATUS_MOD_STRONGEST_POSITIVE && mod->value > family->value) ||
-                    (mod->policy == WC3_STATUS_MOD_STRONGEST_NEGATIVE && mod->value < family->value))
-                    family->value = mod->value;
-                break;
-            }
-        }
+/* Held item and added-ability bonuses enter here on A_ITEM_ADD/A_ENABLE. A full list is an error the log names:
+ * dropping the bonus silently would leave the item doing nothing. */
+bool unit_addpassivemodifier(edict_t *unit, unitPassiveModifier_t const *entry) {
+    if (!unit || !unit->unit_state || !entry || !modifier_valid(&entry->mod)) return false;
+    if (unit->unit_state->passive_count >= MAX_UNIT_PASSIVE_MODIFIERS) {
+        fprintf(stderr, "unit_addpassivemodifier: %.4s has %d passive modifiers, %.4s gives nothing\n",
+                (cstring_t)&unit->class_id, MAX_UNIT_PASSIVE_MODIFIERS, (cstring_t)&entry->code);
+        return false;
     }
-    if (have_families)
-        FOR_LOOP(i, sizeof(families) / sizeof(families[0]))
-            if (families[i].used) result += families[i].value;
+    unit->unit_state->passive[unit->unit_state->passive_count++] = *entry;
+    return true;
+}
+
+/* A_ITEM_REMOVE/A_DISABLE take back one entry equal to the one they added: two copies of an item add two. */
+bool unit_removepassivemodifier(edict_t *unit, unitPassiveModifier_t const *entry) {
+    unitState_t *state = unit ? unit->unit_state : NULL;
+    FOR_LOOP(i, state && entry ? state->passive_count : 0) {
+        if (memcmp(state->passive + i, entry, sizeof(*entry))) continue;
+        state->passive[i] = state->passive[--state->passive_count];
+        memset(state->passive + state->passive_count, 0, sizeof(*entry));
+        return true;
+    }
+    return false;
+}
+
+/* Folds one live modifier into a channel total: additions sum, a strongest-only family keeps its extreme value. */
+static void modifier_fold(wc3_status_modifier_t const *mod, modifierFamily_t *families, bool *have, float *result) {
+    uint32_t key;
+    if (mod->policy == WC3_STATUS_MOD_ADD || !mod->family) {
+        *result += mod->value;
+        return;
+    }
+    /* Most units have no strongest-wins modifiers. Do not zero the table until the first one. */
+    if (!*have) memset(families, 0, sizeof(modifierFamily_t) * MODIFIER_FAMILY_SLOTS), *have = true;
+    key = mod->family * 2654435761u ^ mod->type * 17u ^ mod->policy;
+    FOR_LOOP(probe, MODIFIER_FAMILY_SLOTS) {
+        modifierFamily_t *family = families + ((key + probe) & (MODIFIER_FAMILY_SLOTS - 1));
+        if (!family->used) {
+            *family = (modifierFamily_t){ .family = mod->family, .policy = mod->policy, .value = mod->value, .used = true };
+            return;
+        }
+        if (family->family != mod->family || family->policy != mod->policy) continue;
+        if ((mod->policy == WC3_STATUS_MOD_STRONGEST_POSITIVE && mod->value > family->value) ||
+            (mod->policy == WC3_STATUS_MOD_STRONGEST_NEGATIVE && mod->value < family->value))
+            family->value = mod->value;
+        return;
+    }
+}
+
+/* Live status slots and held passive bonuses share one resolver, so an item's strongest-only family competes with
+ * a buff's of the same family and removal/expiry cannot leave a stale contribution behind. */
+float unit_status_modifier_total(edict_t const *unit, wc3_status_modifier_type_t type) {
+    modifierFamily_t families[MODIFIER_FAMILY_SLOTS];
+    bool have = false;
+    float result = 0.0f;
+    unitState_t const *state = unit ? unit->unit_state : NULL;
+    if (!state || type >= WC3_STATUS_MOD_COUNT) return 0.0f;
+    FOR_LOOP(i, MAX_UNIT_STATUSES) {
+        heroabilitystatus_t const *status = state->statuses + i;
+        if (!status->level || !status->modifier_count || (status->timestamp && status->timestamp <= G_Time())) continue;
+        FOR_LOOP(j, MIN(status->modifier_count, WC3_STATUS_MAX_MODIFIERS))
+            if (status->modifiers[j].type == (uint32_t)type) modifier_fold(status->modifiers + j, families, &have, &result);
+    }
+    FOR_LOOP(i, state->passive_count)
+        if (state->passive[i].mod.type == (uint32_t)type) modifier_fold(&state->passive[i].mod, families, &have, &result);
+    FOR_LOOP(i, have ? MODIFIER_FAMILY_SLOTS : 0)
+        if (families[i].used) result += families[i].value;
     return result;
 }
 

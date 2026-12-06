@@ -581,7 +581,7 @@ the same bound ([map browser](../map-browser.md)). This changed no wire field, s
 Measured on 2026-12-01: a 25.5 MB map moved between two processes on one laptop in about 25 s, and the copy was
 byte-identical. A 245 KB map reached a Steam Deck over WiFi in well under a second. One request moves one burst
 (about 38 KiB), so the time grows with the map's size and the round trip. `tools/lan_pair.py` runs the whole flow
-with native, Wine and SSH instances (see AGENTS.md, "Change → checks").
+with native, Wine and SSH instances (see [Checks by change](../checks.md#checks-by-change)).
 
 Tests in `games/warcraft-3/tests/test_server_net.c` run host and joiner in one process, each with its own folder,
 handing every datagram to the other side's real entry point: `server_net.lan_map_transfer_sends_a_map_larger_than_128_mib`

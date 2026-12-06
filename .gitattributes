@@ -1,1 +1,5 @@
 * text=auto eol=lf
+
+# Entries written under "## Unreleased" before changelog.d/ existed: a local `git merge origin/dev` keeps both
+# sides' lines instead of conflicting. GitHub's merge button ignores this; new entries go to changelog.d/.
+CHANGELOG.md merge=union

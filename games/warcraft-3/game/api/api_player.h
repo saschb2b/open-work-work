@@ -148,17 +148,13 @@ uint32_t IsPlayerRacePrefSet(jass_t *j) {
     uint32_t *pref = jass_checkhandle(j, 2, "racepreference");
     return jass_pushboolean(j, player && pref && (PLAYER_CLIENT(player)->jass.race_pref & *pref));
 }
-uint32_t GetPlayerName(jass_t *j) {
-    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
-    gameClient_t *client = whichPlayer ? PLAYER_CLIENT(whichPlayer) : NULL;
-    cstring_t name = "";
-    if (client && client->jass.name[0]) {
-        name = client->jass.name;
-    } else if (whichPlayer && whichPlayer->name) {
-        name = whichPlayer->name;
-    }
-    return jass_pushstring(j, name);
+/* GetPlayerName's answer: the name a script or the lobby gave, else the map's slot name. */
+static cstring_t PlayerName(player_t *player) {
+    gameClient_t *client = player ? PLAYER_CLIENT(player) : NULL;
+    if (client && client->jass.name[0]) return client->jass.name;
+    return player && player->name ? player->name : "";
 }
+uint32_t GetPlayerName(jass_t *j) { return jass_pushstring(j, PlayerName(jass_checkhandle(j, 1, "player"))); }
 uint32_t IssueNeutralImmediateOrder(jass_t *j) {
     //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
     //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
@@ -466,6 +462,15 @@ uint32_t SetPlayerTechResearched(jass_t *j) {
     if (whichPlayer) G_SetPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, setToLevel);
     return 0;
 }
+/* The inverse of AddPlayerTechResearched: the same level change, clamped at 0, takes back the upgrade's unit
+ * effects and offers the next level on the command card again at that level's cost. */
+uint32_t BlzDecPlayerTechResearched(jass_t *j) {
+    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
+    int32_t techid = jass_checkinteger(j, 2);
+    int32_t levels = jass_checkinteger(j, 3);
+    if (whichPlayer) G_AddPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, -levels);
+    return 0;
+}
 uint32_t GetPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);
@@ -741,7 +746,22 @@ uint32_t DisplayTimedTextFromPlayer(jass_t *j) {
                 toPlayer ? (int)PLAYER_NUM(toPlayer) : -1, x, y, duration,
                 message ? message : "", G_LevelString(message) ? G_LevelString(message) : "");
     }
-    if (toPlayer) UI_ShowText(PLAYER_ENT(toPlayer), &MAKE(vec2_t, x, y), message, duration);
+    /* toPlayer names the sender, not the recipient (CustomDefeatBJ's PLAYER_DEFEATED, GameOverDialogBJ's
+     * PLAYER_LEFT_GAME): retail shows the text to every player, or to the one machine of a GetLocalPlayer branch, with
+     * GetPlayerName(toPlayer), uncoloured, for the first %s. A later %s or other formatter prints garbage on retail
+     * and stays as written here. Showing it to toPlayer alone with %s left in was the old behaviour. */
+    if (toPlayer) {
+        char text[sizeof(((playerMessage_t *)0)->text)];
+        cstring_t const resolved = G_LevelString(message) ? G_LevelString(message) : "";
+        cstring_t const mark = strstr(resolved, "%s");
+        snprintf(text, sizeof(text), "%.*s%s%s", mark ? (int)(mark - resolved) : (int)strlen(resolved), resolved,
+                 mark ? PlayerName(toPlayer) : "", mark ? mark + 2 : "");
+        FOR_LOOP(i, game.max_clients) {
+            edict_t *ent = G_GetPlayerEntityByNumber(i);
+            if (ent && ent->client && (!currentplayer || PLAYER_ENT(currentplayer) == ent))
+                UI_ShowText(ent, &MAKE(vec2_t, x, y), text, duration);
+        }
+    }
     return 0;
 }
 uint32_t ClearTextMessages(jass_t *j) {

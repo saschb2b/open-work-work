@@ -173,13 +173,13 @@ blend/depth bits) waits until draws are no longer immediate.
   artifacts dispatches calls through the wrong function-table slots. New members go at the end.
 - `GetTextureGLName(texture)` returns a loaded texture's GL name for a caller that draws in the renderer's context
   with its own GL code: the map editor's Nuklear backend draws World Editor's toolbar and palette icons with it
-  ([editor.md](editor.md#m1-the-editor-shell-built)). Nothing in the game or the client uses it.
+  ([editor.md](editor/shell.md)). Nothing in the game or the client uses it.
 - `UpdateMapFile(name, data, size)` (the last member) hands the renderer a changed file of the map it draws, so it
   redraws without registering the map again. The WC3 renderer takes `war3map.w3e` only: it compares the new vertices
   with its own and rebuilds just the changed segments through the terrain deformation's dirty-segment path
   ([terrain deformation](games/warcraft-3/terrain-deformation.md)); a different header, a map without whole 32-cell
   segments or any other file is refused and logged. The map editor's height brushes use it
-  ([editor.md](editor.md#m2-terrain-begun)); the game never does.
+  ([editor.md](editor/terrain.md)); the game never does.
 - Pipeline/root types live in the renderer (`r_backend.h` via `r_local.h`).
 - Callers never reference `progid` or uniform locations. `shader_desc_t` remains the GLSL grammar until
   the root-struct push replaces per-field `glUniform*`.
