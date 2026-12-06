@@ -388,6 +388,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-newmap-roc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-newmap-roc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.newmap_roc*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-newmap-tft.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-newmap-tft" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.newmap_tft*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-lobby-leave.xml" TEST_JUNIT_SUITE="test-wc3-host-lobby-leave" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_lobby*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-quit-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-quit-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.quit*'
 
 .PHONY: test-jass-build

@@ -10,6 +10,12 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   Create New Map dialog, laid out and worded from your Warcraft III files: width and height, tileset and tile, cliff
   level, water and a random height field. OK opens an untitled map that Save puts into your own Maps folder. A new
   map has no script yet: paste one into Module > Trigger Editor (F4) before Warcraft III can start it.
+- **"All players" holds the players in the game.** Footmen Frenzy no longer gives barracks to empty slots and the
+  neutral players, and Footmen Frenzy 9.0 keeps its hero taverns. Maps that loop over all players now reach the
+  players who joined, and also those who have since left, as in Warcraft III.
+- **A host who leaves the LAN lobby cancels the game.** Cancel and Escape in your own LAN lobby now end the game, so it
+  leaves the LAN list, yours and everyone else's, where before it stayed listed with nobody hosting. Players who had
+  joined are sent back to the LAN game list with a message that the game was canceled.
 - **Shallow water along cliffs no longer shows dark squares.** The ground under shallow water beside a cliff darkened
   in hard-edged, tile-sized blocks, plainest in the fog of war; it now darkens smoothly with depth like the ground
   around it.

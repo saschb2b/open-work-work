@@ -231,10 +231,15 @@ static bool GameSetup_IsHost(void) {
     return !connect || !connect[0];
 }
 
-/* A LAN guest's lobby exits (Cancel, Escape) must end its session; the host's and the Internet room's do not change. */
-static bool GameSetup_IsLanGuest(void) {
-    return !setup.skirmish && !GameSetup_IsHost() && strcmp(mi.Cvar_String("online_mode", "0"), "1");
+/* A LAN lobby is a session: the host's own server, or a guest's connection to one. Leaving its screen ends it
+ * (UI_RequestScreen). A single-player custom game has no session before Start, and an Internet room is left through
+ * Online_Leave (menu_main, menu_online, menu_startserver). */
+bool GameSetup_IsLanLobby(void) {
+    return setup.ready && !setup.skirmish && strcmp(mi.Cvar_String("online_mode", "0"), "1");
 }
+
+/* A LAN guest's lobby exits (Cancel, Escape) return to the game list; the host's lead where they always did. */
+bool GameSetup_IsLanGuest(void) { return GameSetup_IsLanLobby() && !GameSetup_IsHost(); }
 
 static bool GameSetup_CanStart(void) {
     bool const internet = !strcmp(mi.Cvar_String("online_mode", "0"), "1");
