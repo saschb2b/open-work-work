@@ -9,6 +9,40 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 - **Ramps meet cliffs as in 1.29.2.** The terrain picks each ramp's side piece by Warcraft III's own rule, so a ramp
   that runs beside a deeper drop draws a cliff instead of a black hole: BattleShips Allstars had one next to a
   player's ship. The stock maps' ramps look as before.
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
+  carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
+  damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
+  way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+- **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
+  (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
+  name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
+  takes its bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
+  Saves from earlier versions don't load.
+- **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
+  field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
+  work in the editor without a screen ([how](docs/editor.md#scripted-control)). Pasting text with accented letters
+  into the editor's fields no longer garbles it, and the Trigger Editor shows a newly opened map's script from its
+  first line.
+- **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
+  defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
+- **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control
+  and pans the camera from a timer or for all players (KGS TD's intro, `CinematicModeBJ` with all players) now does
+  so on every player's screen; before, the interface stayed up, the camera stayed at the base and no speaker
+  appeared. Camera and display queries in such code answer each player for their own screen.
+- **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
+  research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
+  instead of hiding the second line behind the first button.
+- **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon)
+  no longer stop their script there.
+- **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
+  group into a number and back get the same thing back, so DotA's triggers no longer stop and it runs several times
+  faster. Saves from earlier versions don't load.
+- **Hero siege maps let you pick a hero.** Double-clicking one of X Hero Siege's heroes picks it, as in
+  Warcraft III; before, the click did nothing because the heroes belong to another player. Map triggers that wait for
+  a player to select a unit now see who clicked, and a second click on a selected unit counts.
+- **Long custom-map scripts keep up.** Legend of the Dragon gets past its start instead of stalling there, its
+  Heroes keep the levels the map gives them, and the thousands of events Dark Deeds, JDay and Legend raise at once
+  all reach their triggers instead of being dropped.
 - **The map editor draws and edits regions and cameras.** Layer > Regions (R) and Cameras (C) open World Editor's
   Region and Camera palettes: drag out a region, move it, pull its sides, give it a name, colour, weather and ambient
   sound; make a camera from the view, drag it, or set its values with a live preview. Each change is one Ctrl+Z, and

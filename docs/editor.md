@@ -148,7 +148,7 @@ Each milestone ends with its tests in `make test` and a working editor build; la
 | | Work | Done when |
 |---|---|---|
 | M0 | **Built**, [below](#m0-map-file-codecs-built): codecs for `w3i`, `w3e`, `doo`, `war3mapUnits.doo`, `w3r`, `w3c`, `w3s`, `wts`, `j`, `wpm`, `shd`, `imp`, `mmp` and the object files (`w3u`, `w3t`, `w3b`, `w3d`, `w3a`, `w3h`, `w3q`); the map document; save a map as a new archive | Every file of every generated fixture map reads and writes back byte-identical (`wc3_mapcodec.*`); `maptool -roundtrip` over the 337 maps of the 1.29.2 install does the same; a saved copy plays in `make test-wc3-map-launch` |
-| M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
+| M1 | **Built**: the launcher (above): the setup screen became the page every start shows, with Play, Editor, Update, What's new and Settings; `-play` and `-editor`. The editor shell behind its Editor button ([below](#m1-the-editor-shell-built)), its menus, toolbar, dialogs and messages from `WorldEditStrings.txt`, `WorldEditLayout.txt` and `WorldEditUI`: open, save, save as; the viewport with `maptool`'s camera; layer toggles (doodads, units, pathing, regions); undo and redo; test-play; [scripted control](#scripted-control) for agents and tests through `com_cmdfile` | Play reaches the main menu and Editor the editor in the same window, through the real event path (`launcher.*`, `editor.*` in `make test-commands`; the launcher also by controller, the editor by mouse and keyboard, and by a command file alone); a map opened and saved without edits is identical to the original (the codec maps, ROC and TFT); test-play starts it in the game with the right command line; every text and dialog place comes from each edition's World Editor files (fixture archives, ROC and TFT) |
 | M2 | **Begun** ([below](#m2-terrain-begun)): the terrain palette's height brushes (raise, lower, plateau, noise, smooth) with its shapes and sizes, and Apply Texture (the map's ground tiles and blight, each painted vertex drawing its cell from `TerrainCellRarity`), Apply Cliff (cliff layers, deep and shallow water, ramps) with the map's cliff types, a stroke as one undoable edit that lifts what stands on the ground, the renderer redrawing changed segments, the map's blight and the baked shadows; `wpm` rebuilt where an edit touches it, as World Editor builds it ([pathing](#pathing)); `shd` baked where an edit changes it, from the cliff and doodad models and the sun ([shadows](#shadows)); the Advanced menu's Modify Tileset, Replace Tiles and Replace Cliff Type ([Modify Tileset](#modify-tileset)) and Apply Texture's Boundary and Remove Boundary; the minimap (`war3mapMap.blp`, `MinimapGeneration`) and its icons (`mmp`) rebuilt when a changed map is saved ([minimap](#minimap)). Brushes, shapes and sizes from `WorldEditData.txt` (`HeightBrushes`, `CliffBrushes`, `BrushShapes`, `BrushSizes00`/`01`), tiles from `TileSets`, icons from `WorldEditUI` | Edited terrain plays in the game with matching pathing and shadows; brush operations have tests on the document |
 | M3 | **Begun** ([below](#m3-placement-begun)): the Doodad palette (Layer menu, `DoodadCategories` and `DestructibleCategories` over `Doodads.slk` and `DestructableData.slk`, the map's tileset and edition) and placing doodads and destructables with World Editor's defaults, one undoable edit each with its pathing and shadows, checked against every retail map by `maptool -doodads`; placed doodads, destructables, units and items drawn as their models ([models in the viewport](#models-in-the-viewport)), checked by `maptool -models`; the Unit palette ([units and items](#units-and-items): the map's players and the neutrals, races and Melee or Campaign from `UnitData.slk`, `UnitUI.slk`, `UnitBalance.slk` and the profile files, items by level and class from `ItemData.slk`, the start location) and placing them with World Editor's defaults, one undoable edit each, a start location one per player with its `war3map.w3i` start, checked against every retail map by `maptool -units`; the Region and Camera palettes ([regions and cameras](#regions-and-cameras): drawing, moving, resizing and deleting regions, cameras made from the view and dragged, `RegionPropsDialog`, `ColorDialog` and `CameraPropsDialog`, each change one undoable edit), checked against every retail map by `maptool -regions` and `-cameras`; the properties dialogs of placed objects ([object properties](#object-properties): `UnitPropertiesDialog` and `DoodadPropsDialog`, owner, facing, life, mana, level and attributes, gold, waygate, colour, variation, scale, item drops read and kept, each OK one undoable edit; a changed owner and gold proven in the game by `make test-wc3-map-launch`). To come: the unit-creation functions of `war3map.j`, without which a World Editor map's placed or changed units do not play ([below](#object-properties)) | Placed objects appear in the game where they were put; footprints block pathing as in the game (units' and buildings' footprints are the game's: World Editor stamps none into `war3map.wpm`) |
 | M4 | **Begun** ([below](#map-properties)): the Map Properties dialog from the Scenario menu, its pages from `MapPropsDialog`, `MP_*` and `FogControls` with the choices of `MapSizes`, `LoadingScreens`, `PrologueScreens`, `SoundEnvironment`, `Weather.slk` and `EnvironmentSounds.slk`, its texts edited in `war3map.wts`, one undoable edit. To come: resizing the map; players, forces, tech tree and the rest of the scenario (`w3i`) in the `ScenarioDialog` layouts; the Object Editor: its fields, order, categories (`ObjectEditorCategories`), editors and limits from the `*MetaData.slk` tables and `UnitEditorData.txt`, custom objects in `w3u` and friends | A map saved with changed properties plays in the game (`process_map_launch.props*`); a custom unit made in the editor plays in the game with its changed fields; every field the metadata lists for ROC and TFT shows with its World Editor name |
@@ -236,9 +236,9 @@ player's archives, so a German install shows a German editor; the shell is drawn
 
 | Code | What it holds |
 |---|---|
-| `client/editor.h` | The module interface, `EDITOR_API_VERSION` 2 (2: `refExport_t` gained `UpdateMapFile`, [M2](#m2-terrain-begun)): `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
+| `client/editor.h` | The module interface, `EDITOR_API_VERSION` 3 (2: `refExport_t` gained `UpdateMapFile`, [M2](#m2-terrain-begun); 3: the console's commands, [scripted control](#scripted-control)): `editorImport_t` (the window's `refExport_t`, file reads, the map list, loose and user map paths, cvars, `StartGame`, `AddCommand` to `InsertText`) and `editorExport_t` (`Init`, `Shutdown`, `Event`, `Frame`). The module exports only `GetEditorAPI` |
 | `client/cl_editor_lib.c` | Finds the module beside the program (`SDL_GetBasePath()`, then its `../lib/`): `CL_EditorPresent` for the launcher, `CL_Editor` for `-editor` and the button. Kept apart so the launcher's tests decide whether a module is there |
-| `client/cl_editor.c` | The host. `CL_EditorRun` fills the import, runs the `+` commands (`+screenshot`, `+com_frame_limit`) and the editor's frames at about 60 a second: window events, `com_cmdfile`, `re.BeginFrame`, `Frame`, `re.EndFrame`. `StartGame` is `CreateProcessW` with `CL_EditorCommandLine`'s quoting on Windows and `posix_spawn` elsewhere; `CL_EditorArgs` reads `-editor [map]` |
+| `client/cl_editor.c` | The host. `CL_EditorRun` fills the import, runs the `+` commands (`+screenshot`, `+com_frame_limit`) and the editor's frames at about 60 a second: window events, `com_cmdfile` or the command buffer once, the [scripted](#scripted-control) events, `re.BeginFrame`, `Frame`, `re.EndFrame`. `StartGame` is `CreateProcessW` with `CL_EditorCommandLine`'s quoting on Windows and `posix_spawn` elsewhere; `CL_EditorArgs` reads `-editor [map]` |
 | `games/warcraft-3/editor/ed_main.c` | `GetEditorAPI`, SDL events into Nuklear input, the frame, the font (`fonts/NotoSans-Regular.ttf` with Latin, Greek and Cyrillic glyphs), the Windows colours, `Ed_Fail` |
 | `ed_we.c` | World Editor's data: `UI\WorldEditStrings.txt` by `WESTRING` key, `UI\WorldEditLayout.txt` through a DDX schema |
 | `ed_doc.c` | The document (`edDoc_t`): open, save, save as, test-play's copy, the history of edits |
@@ -1661,6 +1661,137 @@ build/bin/maptool -script Launch-direct.w3m -data War3.mpq -j edited.j -save Lau
   The script view in the dialog shows one error's lines; find and replace, word wrap and syntax colouring are not
   there.
 
+## Scripted control
+
+An agent or a test drives the editor's real GUI from a command file, also with a hidden window. `com_cmdfile` names
+the file; the editor reads it once a frame, runs it and deletes it ([runtime](architecture/runtime.md)). The host's
+commands queue SDL events, which the editor gets after the frame's commands and before it draws, as it gets a hand's;
+the module's commands turn world units into those pixels and print the state. Each command logs one line on stderr
+(`editor: ...`); one that cannot run logs `editor: error: ...`, queues nothing and does not wait.
+
+```bash
+# a copy of the install's map in the user's maps (~/.local/share/warcraft-3/Maps on Linux): never edit the install's
+mkdir -p /tmp/oww-editor "$APPDATA/warcraft-3/Maps/Scripted"
+cp "D:/Warcraft III (Legacy)/Maps/FrozenThrone/(4)TwistedMeadows.w3x" "$APPDATA/warcraft-3/Maps/Scripted/Meadows.w3x"
+build/bin/openwarcraft3 -data "D:/Warcraft III (Legacy)" -tft -editor 'Maps\Scripted\Meadows.w3x' \
+  +set vid_hidden 1 +set com_cmdfile /tmp/oww-editor/cmd +com_frame_limit 6000 2> /tmp/oww-editor/log
+printf 'ed_state\n' > /tmp/oww-editor/cmd.tmp && mv /tmp/oww-editor/cmd.tmp /tmp/oww-editor/cmd
+```
+
+Write each script under another name and rename it into place, so a half-written file is never read. The pixels of
+menus, buttons and list rows come from a screenshot (`screenshot` in the script writes `screenshots/shotNNNN.jpg`);
+points on the map are given in world units.
+
+| Command | Arguments | What it does |
+|---|---|---|
+| `ed_move x y` | window pixels | The pointer there; with a button held, a drag |
+| `ed_press [button] [clicks]` | `left` (when left out), `middle` or `right`; clicks 1 when left out | A button down where the pointer is |
+| `ed_release [button] [clicks]` | as `ed_press` | The button up |
+| `ed_click [x y] [button] [clicks]` | as above; without `x y` where the pointer is | The pointer there and the button down, up a frame later |
+| `ed_dblclick [x y] [button]` | as above | Two clicks, the second press and release with SDL's count of 2 (Nuklear's double click) |
+| `ed_wheel n` | notches, positive away from the user | The wheel: the view zooms in, a list scrolls up |
+| `ed_key combo` | `ctrl+z`, `ctrl+shift+s`, `Return`, `Escape`, `F5`, `Page Up`: `ctrl`, `shift`, `alt` (the left keys), then a key by SDL's name for it (`SDL_GetKeyName`) | The keys down, modifiers first, then up a frame later; each event carries the modifiers held, and SDL's modifier state follows them |
+| `ed_keydown combo`, `ed_keyup combo` | as `ed_key`, or a modifier alone (`shift`) | Keys held across later commands (Shift reverses Smooth through a stroke), then let go |
+| `ed_type text` | quoted to keep a `;` or spaces at its ends; inside quotes `\"` is a quote and `\\` a backslash | Typed into the field with the keyboard, as SDL's text events of at most 31 bytes cut at a character; no key events |
+| `ed_paste file` | a disk path | The file's text on the system clipboard, then Ctrl+V into the field with the keyboard: a whole `war3map.j` in one step |
+| `ed_camera x y [distance]` | world units; 400 to 4000 (the wheel's zoom), the camera's own when left out | The camera's target on that point of the map |
+| `ed_point x y` | world units | The pointer on the ground over that point (an `ed_move`) |
+| `ed_stroke x0 y0 [x1 y1 ...]` | world units, 31 points at most | The left button pressed over the first point, the pointer along the path at most 64 units (half a tile) a frame, let go over the last: a brush paints along it, a placement under the press is dragged. The whole path is checked first |
+| `ed_state` | | One line: `editor: state map= changed= dialog= focus= palette= brush= tile= cliff= shape= size= object= owner= selected= view= window=WxH pointer=x,y ground=x,y doodads= units= regions= cameras= history=done/count status="..."` |
+
+`ed_camera`, `ed_point`, `ed_stroke` and `ed_state` are the editor module's and exist while it runs; a point off the
+map, off the window or under a window part (menu, toolbar, palette, dialog, status bar) is an error, and nothing
+moves. `ed_state`'s names are identifiers, not World Editor's texts, which follow the install's language: `changed`
+0 or 1; `palette` `terrain`, `doodads` or `units`; `brush` `raise` ... `ramp` in `edBrush_t`'s order, or `none`; `tile`, `cliff` and
+`object` four-letter ids; `owner` the chosen unit's player number; `selected` `layer:index`; `view` the View layers
+shown; `dialog` and `focus` Nuklear's window names (a dialog's is its title); `pointer` window pixels; `ground` the
+world point the editor picks under the pointer, `none` off the map or over a window part; `history` edits applied and
+kept; `status` the status bar's error.
+
+**Pacing.** Each input command takes its events in one frame and inserts a `wait`, so the next line runs after that
+frame has drawn: `ed_state` after a click sees what the click did. A click and a key take two frames (Nuklear needs
+the press and the release in frames of their own), a stroke one frame a pointer move. `wait N` holds the rest of the
+script for N more frames, as ioquake3's. A file joins the command buffer whole (128 KB, ioquake3's; a larger file is
+refused and logged, and deleted all the same); a line holds 1024 bytes (a longer one is refused and logged). `exec
+file` adds a file after everything already in the buffer (Quake 2 put it first), so in a script it goes last. Height
+brushes act every 100 ms of the editor's clock while the button is down: raise more by holding it, `ed_point x y`,
+`ed_press`, `wait 60`, `ed_release`.
+
+An example that places two flags beside the town hall of that copy of Twisted Meadows and saves it under another
+name with Save As. It ran on a German 1.29.2 install in a 2560x1440 window; the pixels were read off a screenshot of
+that window, so read your own the same way:
+
+```text
+wait 30
+ed_camera 0 -200 2000
+ed_click 187 12              // Layer
+ed_click 195 62              // Doodads
+ed_click 2390 230            // the Props list's human flag
+ed_point 450 -450
+ed_click
+ed_point -450 -450
+ed_click
+ed_state                     // ... changed=1 ... history=2/2
+ed_key ctrl+z
+ed_key ctrl+y
+ed_click 22 12               // File
+ed_click 64 88               // Save Map As
+ed_key ctrl+a
+ed_type Maps\Scripted\Meadows-flags.w3x
+ed_key Return
+ed_state                     // map=Maps\Scripted\Meadows-flags.w3x changed=0 ...
+screenshot
+```
+
+**Ctrl+S overwrites a map on disk, the install's stock maps included.** A 1.29.2 install keeps its melee maps as loose
+files under `Maps\`, and Ctrl+S saves a map that came from a file back into that file, as World Editor does (owner
+decision, 2026-12-06: the editor keeps doing so). A script once overwrote the install's Twisted Meadows that way. A
+script that edits an install map works on a copy (copied out to a scratch folder or `%APPDATA%\warcraft-3\Maps`) and
+saves with Save As to a path outside the install, as above: Save As puts a relative name under the user's maps
+(`FS_UserMapPath`). Only a map inside the MPQs gets a Save As dialog from Ctrl+S.
+
+| Code | What it holds |
+|---|---|
+| `client/cl_editor_input.c` | The host's commands (`ed_move` to `ed_paste`), their queue (`CL_EDIN_QUEUE`, 256 events a frame) and the pointer, buttons and modifiers they hold; `CL_EditorInputFrame` hands the queue to the module's `Event` and mirrors a key event's modifiers into `SDL_SetModState`. Text goes to `Event` like the rest, never through `SDL_PushEvent` (sdl2-compat crashed on a queued `SDL_TEXTINPUT`). Game-neutral: pixels and key names only |
+| `client/cl_editor.c` | A frame: window events, then the command file or the buffer once (`if (!Com_RunCommandFile()) Cbuf_Execute()`), then the scripted events, then the frame |
+| `client/editor.h` | `EDITOR_API_VERSION` 3: `editorImport_t` gained `AddCommand`, `RemoveCommand`, `Argc`, `Argv` and `InsertText`, last, so the module adds its own commands and hands steps to the host ahead of the script's next line |
+| `games/warcraft-3/editor/ed_control.c`, `ed_control.h` | `ed_camera`, `ed_point`, `ed_stroke`, `ed_state` (`Ed_StateLine`), added at `Init` and removed at `Shutdown`; a world point's pixel through the last frame's view, checked against the map, the window and the window parts, and traced back to the ground point the editor would pick |
+| `games/warcraft-3/editor/ed_view.c` | `Ed_MapRect`, `Ed_SetCamera` (logged outside the wheel's zoom) |
+| `games/warcraft-3/editor/ed_main.c`, `ed_nuklear.h` | The module's own clipboard hooks, so the test device has them too; typed text past `NK_INPUT_MAX` (1024 bytes a frame, Nuklear's 16 before) logged |
+| `common/cmd.c` | `wait N`; `Cbuf_InsertText`; the 128 KB buffer; a line past 1024 bytes refused; `Com_RunCommandFile`, moved from `common/main.c`, reads the whole file into the buffer |
+
+- **Checks.** `editor.scripts_drive_the_editor_through_com_cmdfile` (`games/warcraft-3/tests/test_editor_control.c`)
+  drives the pathing map of each edition through `com_cmdfile` and the host's real loop alone, a file a stage: three
+  commands that miss, the grass chosen by a click and painted by `ed_stroke`, the Layer menu clicked to the Doodad
+  palette, an object placed by `ed_point` and `ed_click` and taken back by `ed_key ctrl+z`, Save As by `ed_key
+  ctrl+s`, `ctrl+a`, `ed_type` and `Return`, and Map Properties' description replaced by `ed_paste` with two-byte
+  characters, the caret moved and a character typed after it, OK; F4, a click in the Trigger Editor's text, Ctrl+A and
+  one `ed_paste` of a 150 KB war3map.j that the document then holds byte for byte, the GUI-trigger warning's OK,
+  Ctrl+S (the script checked) and Ctrl+Q; it checks the document and `Ed_StateLine` after each stage. The clipboard
+  needs the video subsystem: the test starts SDL's `dummy` driver.
+  `editor.scripted_input_queues_events_as_sdl_sends_them` checks every host command's events, frame by frame, the
+  ones that miss and a full queue; `commands.wait_insert_and_long_lines_keep_a_script_in_order` and
+  `commands.command_files_run_whole_past_4096_bytes` the buffer, a 9 KB file, `exec` by absolute path, a file past
+  128 KB.
+- **Found on the way.** The editor ran a command file's buffer twice in the frame the file came (`Com_RunCommandFile`
+  runs it, then the loop did), so the file's first `wait` held nothing; Quake 2's 8 KB buffer dropped a longer script
+  whole, and a line past 1024 bytes overran `Cbuf_Execute`'s copy on the stack. Nuklear 4.13.4's `nk_textedit_paste`
+  hands its byte count to a function that counts glyphs and moves the caret by bytes: a paste with an "ü" took bytes
+  from past its end. The module's hook hands it the glyphs (a `HACK` comment says why; `vendor/nuklear` stays
+  verbatim) and turns the CR LF of Windows' clipboard into the LF the fields keep. Nuklear kept 16 bytes of typed text
+  a frame and dropped the rest without a word. The Trigger Editor kept its scroll from one map to the next
+  (`Ed_ScriptReset` reset the caret, not the text's scrollbar), so after the end of a long script a short one's window
+  drew nothing; it now starts at the first line.
+- **Found on the way, not changed here.** The renderer leaves a brush stroke's ground undrawn where the stroke
+  changes how many cells a ground tile has in a segment: `R_UpdateGroundSegment`
+  (`games/warcraft-3/renderer/w3m/r_war3map_ground.c`) re-bakes a segment's slice of each whole-map ground buffer in
+  place, refuses a slice whose vertex count changed and logs "re-baked N vertices, expected M" on every frame after
+  (16,905 lines in one run). An Apply Texture stroke on Twisted Meadows changes the document and leaves the old tile
+  half gone on screen; height strokes there hit it too. [Terrain deformation](games/warcraft-3/terrain-deformation.md)
+  relies on counts that height never changes; the editor's tile edits change them.
+- **Not yet.** A command that finds a text's pixel (an agent reads them off a screenshot, a test off the frame's
+  texts); the right-hand modifier keys; typing a `"` outside quotes.
+
 ## Testing
 
 - Codecs: round trips on the generated fixture maps in CI (`tools/wc3fixturegen.py`,
@@ -1668,6 +1799,8 @@ build/bin/maptool -script Launch-direct.w3m -data War3.mpq -j edited.j -save Lau
   roundtrip`); retail maps never enter the repository.
 - Edits: tests on the document (a brush, a placement, an object field), then save and load the result through the
   game's own readers.
+- The GUI end to end: `editor.*` steps drive the host's real loop, and `editor.scripts_drive_*` does it through
+  `com_cmdfile` alone ([scripted control](#scripted-control)), as an agent drives a run with the player's own data.
 - World Editor's data: the fixture archives get small `WorldEditStrings.txt`, `WorldEditLayout.txt`,
   `WorldEditData.txt` and metadata files for ROC and TFT, from `games/warcraft-3/tests/resources-src/`, with values no
   retail file has, so a test cannot pass on a constant copied into C; a missing key or section is tested to be

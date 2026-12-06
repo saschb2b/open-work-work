@@ -225,6 +225,10 @@ BZ_ABILITY_PROC(CAbilityItemDetectByBuff);
 BZ_ABILITY_PROC(CAbilityItemDetectAoe);
 BZ_ABILITY_PROC(CAbilityAttackBonus);
 BZ_ABILITY_PROC(CAbilityLifeRegenBonus);
+BZ_ABILITY_PROC(CAbilityAttackSpeedBonus);
+BZ_ABILITY_PROC(CAbilityMoveSpeedBonus);
+BZ_ABILITY_PROC(CAbilityVampireBonus);
+BZ_ABILITY_PROC(CAbilityAttackMod);
 BZ_ABILITY_PROC(CAbilityAttributeBonus);
 BZ_ABILITY_PROC(CAbilityStrengthMod);
 BZ_ABILITY_PROC(CAbilityDefenseBonus);
@@ -490,6 +494,7 @@ float S_UnholyMoveBonus(edict_t *unit);
 float S_EnduranceMoveBonus(edict_t *unit);
 float S_EnduranceAttackBonus(edict_t *unit);
 float S_VampiricLifeSteal(edict_t *unit);
+float S_ItemLifeSteal(edict_t const *attacker, edict_t *target);
 float S_TrueshotAttackBonus(edict_t *unit);
 int S_SearingArrowDamage(edict_t *attacker, int damage);
 bool S_DestroyerOrbCommitAttack(edict_t *attacker, edict_t *target,

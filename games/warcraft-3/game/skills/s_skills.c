@@ -199,6 +199,10 @@ static ability_t abilitylist[] = {
     { "AIab", CAbilityAttributeBonus, 0 },  /* Item Hero Stat Bonus */
     { "AIml", CAbilityMaxLifeBonus, 0 },  /* Item Life Bonus */
     { "Arel", CAbilityLifeRegenBonus, 0 },  /* Item Life Regeneration */
+    { "AIas", CAbilityAttackSpeedBonus, 0 },  /* Item Attack Speed Bonus (AIsx Gloves of Haste, AIs2) */
+    { "AIms", CAbilityMoveSpeedBonus, 0 },  /* Item Move Speed Bonus (Boots of Speed) */
+    { "AIva", CAbilityVampireBonus, 0 },  /* Item Life Steal (Mask of Death) */
+    { "AIaa", CAbilityAttackMod, AB_ITEM | AB_POWERUP },  /* Item Permanent Damage Gain */
     { "AImm", CAbilityMaxManaBonus, 0 },  /* Item Mana Bonus */
     { "AIct", CAbilityItemChangeTOD, AB_ITEM },  /* Change Time of Day */
 
@@ -363,19 +367,15 @@ static ability_t abilitylist[] = {
     // TODO: AIrt a_item_recall  /* Item Recall */
     { "AItp", CAbilityMassTeleport, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Scroll of Town Portal */
     { "AIpm", CAbilityPlaceMine, AB_SPELL, SPELL_TARGET_POINT },  /* Item Place Goblin Land Mine */
-    // TODO: AIaa a_damage_bonus_base  /* Item Permanent Damage Gain */
-    // TODO: AIva a_attack_mod  /* Item Life Steal */
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
     // TODO: Arel a_aura_regen_life  /* Item Life Regeneration */
     { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-Magic Shell Instant */
-    // TODO: AIas a_unknown  /* Item Attack Speed Bonus */
     // TODO: AIan a_simple_spell  /* Item Animate Dead */
     { "AIrs", CAbilityItemResurrection, AB_ITEM }, /* Scroll of Resurrection */
     { "APrl", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Lesser Resurrection */
     { "APrr", CAbilityItemResurrection, AB_ITEM | AB_POWERUP },  /* Rune of Greater Resurrection */
-    // TODO: AIms a_move_speed_bonus  /* Item Move Speed Bonus */
     { "AIgo", CAbilityItemGold, AB_ITEM | AB_POWERUP },  /* Chest of Gold / Gold Coins */
     { "AIlu", CAbilityItemLumber, AB_ITEM | AB_POWERUP },  /* Bundle of Lumber */
     { "AIfa", CAbilityFlare, AB_SPELL, SPELL_TARGET_POINT },  /* Flare Gun */
@@ -694,7 +694,7 @@ static ability_t abilitylist[] = {
     { "Aap3", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep) */
     { "Aap4", CAbilityDiseaseCloud, AB_PASSIVE | AB_UPDATE },  /* Aura - Plague (Creep gfx) */
     { "SCae", CAbilityCreepAura, AB_PASSIVE },  /* Aura - Endurance (Creep) */
-    { "SCva", CAbilityAuraRegenLife, AB_PASSIVE },  /* Vampiric attack */
+    { "SCva", CAbilityVampireBonus, 0 },  /* Vampiric attack: AIva's alias, a held life steal */
     { "Adsm", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Dispel Magic (creep) */
     { "Adcn", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Disenchant (new) */
     { "Ache", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Chain Dispel (creep) */
