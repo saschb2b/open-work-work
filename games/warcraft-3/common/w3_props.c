@@ -1,5 +1,5 @@
 /*
- * w3_props.c - war3map.w3i's map properties as World Editor 1.29.2 writes them (docs/editor.md#map-properties), read
+ * w3_props.c - war3map.w3i's map properties as World Editor 1.29.2 writes them (docs/editor/map-properties.md), read
  * off the 187 maps the 1.29.2 install ships (maptool -props):
  *   - the playable area is the terrain's tiles less the four camera margins (left, right, bottom, top), and the camera
  *     bounds lie W3_CAMERA_SIDE inside its left and right edges and W3_CAMERA_END inside its bottom and top, their

@@ -1,7 +1,7 @@
 /*
  * maptool_script.inc - maptool -script (included by maptool.c): check a map's war3map.j as World Editor 1.29.2 checks
  * a script before it saves (jass_check, games/warcraft-3/jass/jcheck.c), and put another script in the map.
- * docs/editor.md#script.
+ * docs/editor/script.md.
  */
 
 /* -script reads the scripts a map's war3map.j stands on, as the game loads them: the map's own copy, else the -data

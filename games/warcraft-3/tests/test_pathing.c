@@ -1,6 +1,6 @@
 /*
  * test_pathing.c - war3map.wpm as World Editor 1.29.2 builds it (games/warcraft-3/common/w3_pathing.c,
- * docs/editor.md#pathing), on a terrain built here: 5 by 5 vertices, 4 by 4 tiles, 16 by 16 cells, its south-west corner
+ * docs/editor/pathing.md), on a terrain built here: 5 by 5 vertices, 4 by 4 tiles, 16 by 16 cells, its south-west corner
  * at the world's origin, flat ground at height zero on layer 2. The water height is TP_SHA, no stock Water.slk value, and
  * the tile flags and footprints are the test's own, so no rule can pass on a retail constant.
  */

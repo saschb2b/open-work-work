@@ -1,5 +1,5 @@
 /*
- * ed_region.c - World Editor's Region palette (docs/editor.md#regions-and-cameras): [RegionBrushes]' Add draws a region
+ * ed_region.c - World Editor's Region palette (docs/editor/regions-and-cameras.md): [RegionBrushes]' Add draws a region
  * by dragging on the map, its edges on the 32-unit grid (w3_regions.c); with none chosen a press selects a region and
  * drags it, or a side of the selected one to resize it; each is one edit, as Delete is. RegionPropsDialog edits the
  * name, edges, colour (ColorDialog), weather effect (TerrainArt\Weather.slk, as Map Properties lists it) and ambient

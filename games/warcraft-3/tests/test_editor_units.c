@@ -1,6 +1,6 @@
 /*
  * test_editor_units.c - the Unit palette and placing units, buildings, heroes, items and start locations
- * (games/warcraft-3/editor/ed_unit.c, games/warcraft-3/common/w3_units.c, docs/editor.md#units-and-items), with
+ * (games/warcraft-3/editor/ed_unit.c, games/warcraft-3/common/w3_units.c, docs/editor/units-and-items.md), with
  * test_editor.h's hand, on the pathing maps Maps\Editor\Pathing.w3m and .w3x (tools/wc3fixturegen.py pathing,
  * pathing-tft; war3mapUnits.doo subversion 9 and 11 with six placements, creation numbers 200-205; war3map.w3i players
  * 0, 2 and 4, saved by editors 6052 and 6072, so the neutrals are 12 and 24 on). The fixture tables

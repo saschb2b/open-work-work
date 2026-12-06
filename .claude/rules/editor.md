@@ -9,7 +9,8 @@ paths:
 # The map editor
 
 For `games/warcraft-3/editor/` (`libeditor`) and its tests. The target model, the milestones and what is built are
-in [docs/editor.md](../../docs/editor.md); open only the page of the feature at hand.
+in [docs/editor.md](../../docs/editor.md), with one page per feature in `docs/editor/` (its Pages table lists
+them); open only the page of the feature at hand.
 
 ## What the owner decided
 
@@ -41,8 +42,8 @@ in [docs/editor.md](../../docs/editor.md); open only the page of the feature at 
   file.
 - Tests: a new `games/warcraft-3/tests/test_editor_<feature>.c`, found by name. Run it alone with
   `tools/oww.py test commands 'editor_<feature>.*'`.
-- Docs: a page of its own for the feature, linked from the editor doc's index, not a new section in a page every
-  other editor change also edits.
+- Docs: a page of its own, `docs/editor/<feature>.md`, with a row in the Pages table of `docs/editor.md` and in
+  `mkdocs.yml`; not a new section in a page every other editor change also edits.
 - When `make lint` reports a file or a function over its size, move code to a new file or split the function.
   Never pack lines, drop comments or join statements to fit.
 

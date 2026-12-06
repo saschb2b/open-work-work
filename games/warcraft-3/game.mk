@@ -568,11 +568,11 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	done
 	@# A map saved through the map-file codecs (docs/editor.md): test-wc3-map-launch plays it like Launch-direct.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -save $(TESTS_RES_DIR)/Maps/Launch-saved.w3m >/dev/null
-	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor.md#map-properties):
+	@# A map whose properties changed as the editor's Map Properties dialog changes them (docs/editor/map-properties.md):
 	@# texts in war3map.w3i (it has no war3map.wts) and camera margins with the playable area and bounds after them.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -props $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -set "name=Launch props" \
 		-set "loadTitle=Changed title" -margins 3,5,2,4 -save $(TESTS_RES_DIR)/Maps/Launch-props.w3m >/dev/null
-	@# A map with a region and a camera added as the editor's palettes add them (docs/editor.md#regions-and-cameras).
+	@# A map with a region and a camera added as the editor's palettes add them (docs/editor/regions-and-cameras.md).
 	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-regions regions
 	@set --; for f in $(TESTS_RES_DIR)/LaunchMap-regions/*; do set -- "$$@" "$$f" "$${f##*/}"; done; \
 	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-regions.w3m pack "$$@"
@@ -585,8 +585,8 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 			set -- "$$@" "$$f" "$${f#$(TESTS_RES_DIR)/CodecMap-$${map%.*}/}"; done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/Maps/Codec/$$map pack "$$@" || exit 1; \
 	done
-	@# The map editor's pathing map (docs/editor.md#pathing): the RoC codec map on terrain of its own, and the same map
-	@# in The Frozen Throne's format for the Doodad palette (docs/editor.md#m3-placement-begun).
+	@# The map editor's pathing map (docs/editor/pathing.md): the RoC codec map on terrain of its own, and the same map
+	@# in The Frozen Throne's format for the Doodad palette (docs/editor/placement.md).
 	@mkdir -p $(TESTS_RES_DIR)/Maps/Editor
 	@for kind in pathing:w3m pathing-tft:w3x; do \
 		dir=$(TESTS_RES_DIR)/PathingMap-$${kind#*:}; \
@@ -598,7 +598,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@# map editor's tests (docs/editor.md); gen holds the generated ones, such as War3.mpq's pathing textures.
 	@rm -rf $(EDITOR_DATA_DIR) && mkdir -p $(EDITOR_DATA_DIR)
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/gen/War3 pathtex
-	@# War3x.mpq's Scripts\common.j is War3.mpq's with a native of its own (docs/editor.md#script).
+	@# War3x.mpq's Scripts\common.j is War3.mpq's with a native of its own (docs/editor/script.md).
 	@mkdir -p $(EDITOR_DATA_DIR)/gen/War3x/Scripts
 	@cat $(TESTS_SRC_DIR)/EditorData/War3/Scripts/common.j $(TESTS_SRC_DIR)/EditorData/War3x-common.j \
 		> $(EDITOR_DATA_DIR)/gen/War3x/Scripts/common.j
@@ -610,11 +610,11 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(EDITOR_DATA_DIR)/$$mpq.mpq pack "$$@" || exit 1; \
 	done
 	@# Launch-placed's footman and gold mine with their owner and gold changed as the editor's Unit Properties dialog
-	@# changes them (docs/editor.md#object-properties), with World Editor's tables from the editor's data.
+	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-set 0:owner=1 -set 1:gold=7777 -save $(TESTS_RES_DIR)/Maps/Launch-units.w3m >/dev/null
 	@# Launch-direct with the trigger test_editor_script.c types, checked and saved as the map editor saves it
-	@# (docs/editor.md#script): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
+	@# (docs/editor/script.md): test-wc3-map-launch plays it, and the editor's own save must match it byte for byte.
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
 	@$(BIN_DIR)/maptool$(EXE_EXT) -script $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
