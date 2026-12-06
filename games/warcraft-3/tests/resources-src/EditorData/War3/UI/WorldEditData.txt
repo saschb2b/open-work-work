@@ -31,6 +31,8 @@ ButtonSize_Large=31
 [WorldEditColors]
 // alpha, red, green, blue
 SelectedButtonOverlay=112,200,40,10
+// The click helpers' colour (test_editor_clickhelp.c): retail's is 96,255,255,255.
+ClickHelperColor=90,10,220,130
 MapSizeDlg_BorderOverlay=100,10,20,40
 MapSizeDlg_CameraBounds=255,200,0,10
 MapSizeDlg_NewTerrain=250,20,180,30
@@ -88,6 +90,7 @@ Unnothing=WESTRING_REMOVENOTHINGTILE,ReplaceableTextures\WorldEditUI\TestUnbound
 [WorldEditMisc]
 RandomUnitScale=2.25
 RandomBuildingScale=4.5
+ClickHelperScale=0.35
 // A .blp the data lacks, read as its .tga, as retail's 16x16Simple; 2 by 2 cells, not retail's 16 by 16.
 StartLocPathingTexture=PathTextures\XLoc.blp
 SmoothBrushWeightsNormal=0.70,0.30
@@ -139,6 +142,7 @@ StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-R.blp
 StartLocation=Objects\Test\StartLocation.mdl
 InvalidObject=Objects\Test\InvalidObject.mdl
 InvalidModel=Objects\Test\InvalidModel.mdl
+ClickHelper=Objects\Test\RandomObject.mdl
 RandomUnitModel=Objects\Test\RandomObject.mdl
 // The toolbar's icons: New Map's is no retail file's, the others are retail's.
 ToolBarIcon_New=ReplaceableTextures\WorldEditUI\Editor-Toolbar-NewMap-R.blp

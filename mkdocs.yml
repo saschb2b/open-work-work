@@ -43,6 +43,7 @@ nav:
     - Minimap: editor/minimap.md
     - 'M3: placement': editor/placement.md
     - Units and items: editor/units-and-items.md
+    - Click helpers: editor/click-helpers.md
     - Exact positions: editor/exact-placement.md
     - Choosing by id and placing with a facing: editor/choose-by-id.md
     - Models in the viewport: editor/models.md
