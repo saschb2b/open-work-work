@@ -179,6 +179,9 @@ editorImport_t const te_import = {
     .Argc = Cmd_Argc,
     .Argv = Cmd_Argv,
     .InsertText = Cbuf_InsertText,
+    .FS_FindFiles = CL_EditorFindFiles,
+    .PlaySound = S_PlaySoundFile,
+    .StopSounds = S_StopAllSounds,
 };
 
 /* CL_EditorRun's module entry point: the real one, with test-play's process start recorded instead. */
@@ -194,13 +197,6 @@ teText_t const *TE_Find(cstring_t text) {
     for (uint32_t i = te.num_texts; i-- > 0;)
         if (!strcmp(te.texts[i].text, text)) return &te.texts[i];
     return NULL;
-}
-
-cstring_t TE_Tagged(cstring_t text, char tag, char *out, size_t size) {
-    char *at = out;
-    snprintf(out, size, "%s", text);
-    while ((at = strchr(at, '#'))) *at = tag;
-    return out;
 }
 
 bool TE_Drawn(cstring_t part) {

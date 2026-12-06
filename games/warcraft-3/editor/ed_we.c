@@ -23,6 +23,8 @@
 #include "ed_melee.h"
 #include "ed_status.h"
 #include "ed_object.h"
+#include "ed_import.h"
+#include "ed_sound.h"
 #include "common/stb_slk.h"
 
 #define ED_STRING_DEPTH 4 // keys followed from one key; a value may name another key
@@ -133,6 +135,8 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_CUSTOMSCRIPT] = "WESTRING_CUSTOMSCRIPT",
     [S_MENU_OBJECTEDITOR] = "WESTRING_MENU_OBJECTEDITOR",
     [S_WARNING_OVERWRITEFILE] = "WESTRING_WARNING_OVERWRITEFILE",
+    [S_MENU_MODULE_SOUND] = "WESTRING_MENU_MODULE_SOUND",
+    [S_MENU_IMPORTMANAGER] = "WESTRING_MENU_IMPORTMANAGER",
     [S_MENU_SELECTALL] = "WESTRING_MENU_SELECTALL",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
@@ -584,6 +588,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadImport(ini), Ed_LoadSound(ini);
     Ed_LoadStatus(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
@@ -624,6 +629,7 @@ static void Ed_LoadLayout(void) {
         else ed.parts[p] = (edRect_t){ 0 };
     FS_SLKFreeRows(ed_layout_schema, rows, count, sizeof(*rows));
     Ed_ScriptLayout(ok ? &ini : NULL);
+    Ed_ImportLayout(ok ? &ini : NULL), Ed_SoundLayout(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
@@ -634,7 +640,7 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen();
+    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen(), Ed_FreeSound();
     Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = NULL;
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;
