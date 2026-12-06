@@ -3636,6 +3636,7 @@ TEST(wc3_api, blocked_scripted_reposition_settles_after_save_load) {
 
 TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
     edict_t *created;
+    uint32_t const before = level.spawn_overlaps;
 
     setup_set_unit_position_pathmap();
     T_ASSERT(run_test_jass(
@@ -3649,6 +3650,37 @@ TEST(wc3_api, createunit_unstucks_from_blocked_pathing) {
      * unit to the first legal point in its 64-unit spiral. */
     T_FEQ(created->s.origin.x, 256.0f, 0.001f);
     T_FEQ(created->s.origin.y, 192.0f, 0.001f);
+    T_EQ(level.spawn_overlaps, before); /* a nudged spawn found a spot and is not an overlap */
+}
+
+/* Footmen Frenzy spawns waves into bases with no free spot left. 1.29.2 (0x6be040) keeps the requested point and
+ * creates every such unit overlapping; the engine does the same and counts them, so it reports only the first. */
+TEST(wc3_api, createunit_without_a_free_spot_overlaps_at_the_requested_point) {
+    enum { CELLS = 16 };
+    uint8_t pathmap[CELLS * CELLS];
+    int count = 0;
+
+    reset_entities(); setup_test_world();
+    memset(pathmap, 2, sizeof(pathmap));
+    CM_SetupTestPathmap(CELLS, CELLS, pathmap);
+    CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {0.0f, 0.0f}, .max = {512.0f, 512.0f}));
+    level.spawn_overlaps = 0;
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "  call CreateUnit(Player(0), 'hpea', 256.0, 256.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'hpea', 256.0, 256.0, 0.0)\n"
+        "  call CreateUnit(Player(0), 'hpea', 288.0, 224.0, 0.0)\n"
+        "endfunction\n"));
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t const *e = g_edicts + i;
+        if (!e->inuse || e->class_id != MAKEFOURCC('h','p','e','a'))
+            continue;
+        T_ASSERT((e->s.origin2.x == 256.0f && e->s.origin2.y == 256.0f) ||
+                 (e->s.origin2.x == 288.0f && e->s.origin2.y == 224.0f));
+        count++;
+    }
+    T_EQ(count, 3);
+    T_EQ(level.spawn_overlaps, 3u);
 }
 
 TEST(wc3_api, createunit_static_scenery_keeps_requested_spawn) {
