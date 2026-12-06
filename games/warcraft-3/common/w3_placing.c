@@ -47,6 +47,7 @@ static slkField_t const w3_destruct_schema[] = {
     { "minScale", offsetof(w3PlaceRow_t, minScale), STB_SLK_FLOAT },
     { "maxScale", offsetof(w3PlaceRow_t, maxScale), STB_SLK_FLOAT },
     { "defScale", offsetof(w3PlaceRow_t, defScale), STB_SLK_FLOAT, NULL, "1" },
+    { "HP", offsetof(w3PlaceRow_t, hp), STB_SLK_INT },
     { "fixedRot", offsetof(w3PlaceRow_t, fixedRot), STB_SLK_FLOAT },
     { "canPlaceRandScale", offsetof(w3PlaceRow_t, randScale), STB_SLK_BOOL },
     { NULL, 0, 0 },
