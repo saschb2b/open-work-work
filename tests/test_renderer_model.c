@@ -4031,6 +4031,7 @@ line3_t R_LineForScreenPoint(viewDef_t const *view, float x, float y) { return (
 texture_t const *R_BlightTexture(void) { return texture_load_result; }
 w3TerrainArt_t const *R_TerrainArt(uint32_t id) { (void)id; return NULL; }
 void R_BuildCameraHeightMap(cameraHeightBuild_t const *build) { (void)build; }
+void R_UpdateCameraHeightMap(cameraHeightBuild_t const *build, uint32_t const cells[4]) { (void)build, (void)cells; }
 void R_FreeCameraHeightMap(cameraHeightMap_t *map) { (void)map; }
 void R_ShutdownFogOfWar(void) {}
 void R_InitFogOfWar(uint32_t width, uint32_t height) { (void)width; (void)height; }
@@ -4675,6 +4676,8 @@ TEST(renderer_terrain, map_editor_terrain_update_marks_only_changed_segments) {
     test_free(map.vertices);
     tr.world = saved_world;
 }
+
+#include "tests/test_renderer_map_part.inc"
 
 /* The map editor's baked shadows (_W3M_UpdateMapFile with war3map.shd, docs/editor/shadows.md): one cell per pathing
  * cell of the drawn map, each the shadow texture's alpha at half the cell, black; a second update fills the texture

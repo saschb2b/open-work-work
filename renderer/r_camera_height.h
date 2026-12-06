@@ -20,6 +20,7 @@ typedef struct {
 } cameraHeightBuild_t;
 
 void R_BuildCameraHeightMap(cameraHeightBuild_t const *params);
+void R_UpdateCameraHeightMap(cameraHeightBuild_t const *params, uint32_t const cells[4]);
 void R_FreeCameraHeightMap(cameraHeightMap_t *map);
 float R_SampleCameraHeightMap(cameraHeightMap_t const *map, float x, float y);
 
