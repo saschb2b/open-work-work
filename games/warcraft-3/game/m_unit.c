@@ -1699,7 +1699,8 @@ bool unit_issueimmediateorder(edict_t *self, cstring_t order) {
 
 /* The ById order natives, and through G_StringOrderId the string ones. An order-table id runs its named order; any
  * other id is a production order carrying the produced type's rawcode, as on retail's train, upgrade and research
- * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. */
+ * buttons, so GetIssuedOrderId() reads 'hfoo' after a Footman is queued. On a shop it is the sale of that rawcode
+ * to the shop's owner, as its button sells (Line Tower Wars' send shops); it was refused before. */
 bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     cstring_t const order = G_OrderId2String(id);
     bool accepted;
@@ -1708,7 +1709,8 @@ bool G_IssueImmediateOrderById(edict_t *self, uint32_t id) {
     if (!self || M_IsDead(self)) return false;
     accepted = G_ProducerCanTrain(self, id) ? SP_TrainUnit(self, id) :
         G_ProducerCanUpgrade(self, id) ? G_StartBuildingUpgrade(self, id) :
-        G_ProducerCanResearch(self, id) && G_QueueResearch(self, id);
+        G_ProducerCanResearch(self, id) ? G_QueueResearch(self, id) :
+        G_ShopSell(G_GetPlayerEntityByNumber(self->s.player), self, id);
     if (accepted) G_PublishIssuedImmediateOrder(self, id, self->s.player, NULL);
     return accepted;
 }
