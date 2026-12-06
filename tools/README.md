@@ -280,8 +280,12 @@ read. See [the editor's placement](../docs/editor.md#m3-placement-begun).
 and start locations against variation, facing, scale, the grid, z, flags, life, gold, acquire range, level, item drops,
 inventory, random and custom colour), and also counts the placements of ids no table lists, the owners that are no
 player of the map's `war3map.w3i` nor its neutrals, and the start locations away from their player's start; `-v`
-describes the first placement breaking each rule. It exits 1 only when the map or a table cannot be read. See
-[the editor's units](../docs/editor.md#units-and-items).
+describes the first placement breaking each rule. `-set N:FIELD=VALUE` (`owner`, `facing` in degrees, `life` in
+percent, `mana`, `level`, `gold`) first changes placement N as the editor's Unit Properties dialog writes it
+(`W3_SetUnitField`: full life and the unit's own mana stay `-1`), and `-save` writes the map; test-assets makes
+`Maps/Launch-units.w3m` so. It exits 1 only when the map or a table cannot be read, a `-set` names no field or the save
+fails. See [the editor's units](../docs/editor.md#units-and-items) and
+[object properties](../docs/editor.md#object-properties).
 
 `-shadows` bakes a map's `war3map.shd` as World Editor 1.29.2 bakes it, with the editor's own code
 (`games/warcraft-3/common/w3_shadow.c`), from the map's terrain and doodads and the `-data` archives' tables, cliff and
@@ -312,6 +316,13 @@ Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Laun
 only when the bounds follow the margins and every reference resolves. See
 [the editor's Map Properties](../docs/editor.md#map-properties).
 
+`-script` checks a map's `war3map.j` as World Editor 1.29.2 checks a script before it saves (`jass_check`,
+`games/warcraft-3/jass/jcheck.c`), against `Scripts\common.j` and `Scripts\Blizzard.j` (the map's own, else the `-data`
+archives'), and lists each error with its line and World Editor's name for it (`WESTRING_SCRIPTERR_<name>`). `-j`
+puts another file in the script's place; `-save` writes the map only when the script has no error (test-assets makes
+`Maps/Launch-script.w3m` this way). It exits 0 only when the script has no error. See
+[the editor's script](../docs/editor.md#script).
+
 Syntax:
 
 ```bash
@@ -320,11 +331,12 @@ build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3
 build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -tileset "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
-build/bin/maptool -units "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
+build/bin/maptool -units "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v] [-set N:FIELD=VALUE]... [-save "<out.w3m>"]
 build/bin/maptool -shadows "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.shd>"]
 build/bin/maptool -minimap "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-save "<out.blp>"] [-v]
 build/bin/maptool -models "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -props "<file.w3m>" [-mpq "<archive.mpq>"] [-set FIELD=TEXT]... [-margins L,R,B,T] [-save "<out.w3m>"]
+build/bin/maptool -script "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-j "<war3map.j>"] [-save "<out.w3m>"] [-v]
 tools/oww.py roundtrip            # every map of your .wc3data install
 ```
 
@@ -341,6 +353,7 @@ build/bin/maptool -tileset "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "dat
 build/bin/maptool -doodads "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq" -v
 build/bin/maptool -units "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" -v
+build/bin/maptool -units "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" -set 3:gold=7777 -set 0:owner=1 -save LostTemple-units.w3m
 build/bin/maptool -shadows "data/Warcraft III/Maps/(4)LostTemple.w3m" -data "data/Warcraft III/War3.mpq" \
     -data "data/Warcraft III/War3x.mpq"
 build/bin/maptool -minimap "data/Warcraft III/Maps/FrozenThrone/(2)EchoIsles.w3x" -data "data/Warcraft III/War3.mpq" \
