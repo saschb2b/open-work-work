@@ -6,6 +6,7 @@
   tools/oww.py build TARGET|VAR=VALUE ...           any other make arguments, e.g. `build test-commands test-menu`
   tools/oww.py test SUITE [PATTERN] [--roc]         build one suite and run it (or its tests matching PATTERN)
   tools/oww.py linux [TARGET|VAR=VALUE ...]         the same make in CI's Linux image (Docker); --reset drops its tree
+  tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
 
@@ -280,6 +281,15 @@ comm -23 /tmp/have /tmp/want | grep -v '^\./\.oww-files$' | xargs -r -d '\n' rm 
 case " $* " in *" test "*) exec make "$@" ;; *) exec make -j"$(nproc)" "$@" ;; esac
 """
 
+# The docs build where mkdocs is not installed: CI's docs job installs requirements-docs.txt the same way.
+DOCS_IMAGE = "python:3.12-slim"
+DOCS_SCRIPT = r"""set -e
+mkdir -p /src && cd /src && tar -xf -
+pip install -q --root-user-action=ignore --disable-pip-version-check -r requirements-docs.txt
+exec mkdocs build --strict --site-dir /tmp/site
+"""
+DOCS_COMPLAINT = re.compile(r"^(WARNING|ERROR)\b|^Aborted|Traceback|Error:")
+
 
 def docker(*args: str, **kwargs) -> subprocess.CompletedProcess:
     if not shutil.which("docker"):
@@ -311,9 +321,17 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
             return False, "docker build failed:\n" + built.stderr.decode(errors="replace")[-2000:]
     args = [*MAKE_TARGETS[kind], *more] if kind in MAKE_TARGETS else [kind, *more]
     started = time.time()
-    proc = subprocess.Popen(["docker", "run", "--rm", "-i", "-v", f"{volume}:/src", "-w", "/src", LINUX_IMAGE,
-                             "bash", "-c", LINUX_SCRIPT, "make", *args], cwd=ROOT, stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    code, out = in_container(LINUX_IMAGE, LINUX_SCRIPT, *args, options=["-v", f"{volume}:/src"])
+    log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
+    head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
+           f"log {log} (the build tree is the Docker volume {volume})"
+    return code == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
+
+
+def in_container(image: str, script: str, *args: str, options: list[str]) -> tuple[int, str]:
+    """Run `script` in a container of `image`, with the checkout's files as a tar stream on its standard input."""
+    proc = subprocess.Popen(["docker", "run", "--rm", "-i", *options, image, "bash", "-c", script, "oww", *args],
+                            cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             env={**os.environ, "MSYS_NO_PATHCONV": "1", "MSYS2_ARG_CONV_EXCL": "*"})
     reader = ThreadPoolExecutor(max_workers=1).submit(proc.stdout.read)  # read while writing, or both sides block
     try:
@@ -322,11 +340,27 @@ def run_linux(kind: str = "build", *more: str, reset: bool = False) -> tuple[boo
     except (BrokenPipeError, OSError):
         pass  # the container stopped early; its output says why
     out = reader.result().decode("utf-8", errors="replace")
-    code = proc.wait()
-    log = keep_log("linux-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
-    head = f"linux make {' '.join(args)}: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; " \
-           f"log {log} (the build tree is the Docker volume {volume})"
-    return code == 0, "\n".join([head, *complaints_of(out.splitlines(), kind)])
+    return proc.wait(), out
+
+
+def run_docs() -> tuple[bool, str]:
+    """CI's docs job, `mkdocs build --strict`: a link to a page or a heading that is not there fails it, and so does
+    a page's link that leaves docs/. mkdocs comes from PATH or, where it is not installed, from requirements-docs.txt
+    in a Python container (the files as they are in the checkout, committed or not)."""
+    started = time.time()
+    if shutil.which("mkdocs"):
+        proc = subprocess.run(["mkdocs", "build", "--strict", "--site-dir", str(ROOT / "build" / "site")], cwd=ROOT,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        code, out, where = proc.returncode, proc.stdout + proc.stderr, "mkdocs"
+    elif shutil.which("docker"):
+        code, out = in_container(DOCS_IMAGE, DOCS_SCRIPT, options=["-v", "oww-pip-cache:/root/.cache/pip"])
+        where = f"mkdocs in the Docker image {DOCS_IMAGE}"
+    else:
+        raise SystemExit("No mkdocs and no docker on PATH: `pip install -r requirements-docs.txt`, or install Docker")
+    log = keep_log("docs", out)
+    found = [line for line in out.splitlines() if DOCS_COMPLAINT.search(line)]
+    head = f"{where} build --strict: {'ok' if code == 0 else f'exit {code}'} in {time.time() - started:.0f}s; log {log}"
+    return code == 0, "\n".join([head, *found[:MAX_COMPLAINTS]])
 
 
 def doctor() -> tuple[bool, str]:
@@ -451,6 +485,7 @@ def main() -> int:
                    help=f"one of {', '.join(sorted(MAKE_TARGETS))}, or any make arguments (targets, VAR=VALUE)")
     x = sub.add_parser("linux", help="run make in CI's Linux image (Docker), with a build tree of its own")
     x.add_argument("what", nargs="*", default=["build"], help="make arguments, as for build; --reset drops the tree")
+    sub.add_parser("docs", help="CI's strict docs build: every link names a page and a heading that exist")
     t = sub.add_parser("test", help="build one suite and run it, or its tests matching a pattern")
     t.add_argument("suite", help="a suite of make test-<suite>: " + ", ".join(sorted(TEST_PROGRAMS)) + ", ...")
     t.add_argument("pattern", nargs="?", default="", help="tests to run, e.g. 'editor.*' (default: the whole suite)")
@@ -472,9 +507,9 @@ def main() -> int:
         return 0 if ok else 1
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = ap.parse_args(argv[:argv.index("--")] if "--" in argv else argv)
-    if args.cmd in ("doctor", "build", "test"):
+    if args.cmd in ("doctor", "build", "test", "docs"):
         ok, text = (doctor() if args.cmd == "doctor" else run_make(*args.what) if args.cmd == "build"
-                    else run_test(args.suite, args.pattern, args.roc))
+                    else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
     if args.cmd == "roundtrip":

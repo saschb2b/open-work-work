@@ -16,6 +16,7 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `test SUITE [PATTERN] [--roc]`: one suite of `make test-<suite>`, or only its tests matching PATTERN;
   - `linux [--reset] <make arguments>`: the same make in CI's Linux image (Docker), incremental in a volume of this
     checkout, for the suites that need Linux on a Windows machine;
+  - `docs`: CI's `mkdocs build --strict`, with mkdocs from `PATH` or in a Python container where it is not installed;
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;

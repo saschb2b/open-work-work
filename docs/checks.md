@@ -3,10 +3,10 @@
 The narrow check for each kind of change, what `make lint` holds back, and what CI runs. The commands themselves
 (`tools/oww.py`, make targets) are in `AGENTS.md`, "Build and verify".
 
-## Change → checks
+## Checks by change
 
-Run the narrow check for what you touched, and the reproducer test first (see Test discipline). CI runs everything
-on every push.
+Run the narrow check for what you touched, and the reproducer test first (the testing rules,
+`.claude/rules/testing.md`). CI runs everything on every push.
 
 | Change | Run | Look at |
 |---|---|---|
@@ -20,9 +20,9 @@ on every push.
 | Map loading, campaign flow | `make test-wc3-map-launch`, then `tools/oww.py shot Maps/Campaign/<map>.w3m` | log has no errors; picture in game |
 | Archives, MPQ, filesystem | `make test-mpq-compat test-commands` | |
 | Main loop, anything the server thread and the client share | `make test-renderer-frame test-commands test-server-net`; ThreadSanitizer run ([threads](architecture/threads.md)) | client paths into `server/` call `Com_ServerWorkerJoin` |
-| Build flags, Makefile, new files | `make clean && make WERROR=1 build`, then the same with `BUILD=release` (its `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
+| Build flags, Makefile, new files | `tools/oww.py build` (after `make clean` when a flag changed: make does not notice one), then `tools/oww.py build release` (CI's `-O2 -Werror` in `build/release/`; `-O2` adds warnings such as unchecked `fread`), `make lint` | no warnings; new files have doc/layout rows |
 | Tools (`tools/*.py`, `*.sh`) | `make lint` (Python compiles), `shellcheck --severity=warning <file>` | |
-| Docs only | `make lint` (doc-paths) | links resolve; no build needed |
+| Docs only | `make lint` (doc-paths, docs-links), then `tools/oww.py docs` when a page or a heading moved or `mkdocs.yml` changed (CI's `mkdocs build --strict`; it runs in a Python container where mkdocs is not installed) | links and anchors resolve; no build needed |
 | CI workflows | push; CI runs actionlint | |
 | Map browser, map site parsing, HTTPS client | `make test-mapsite test-update test-menu`; a changed screen or download gets the feed or live run in [docs/map-browser.md](map-browser.md#testing) | the screen's picture; `mapsite:` log lines say where maps went |
 | Updater, release packaging | `make test-update test-update-manifest test-linux-media-release test-menu`, `dist-scripts/<os>/package.sh` ([what a release holds](releasing.md#what-a-release-holds)); a changed download or install path also gets the local-feed run in [docs/updates.md](updates.md#testing) | the log reaches `is the newest release` on the new version |

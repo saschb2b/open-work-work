@@ -32,3 +32,7 @@ the recommended shape and the completion checklist.
 - **Links stay inside `docs/`.** A page links other pages relatively; a file outside `docs/` is named by its path in
   backticks or by its GitHub URL (`mkdocs build --strict` fails on a relative link that leaves `docs/`, and
   `make lint` says so first).
+- **After moving a page or renaming a heading, run `tools/oww.py docs`**: CI's strict build, which fails on a link
+  to a heading that is not there. Keep headings to letters, digits and spaces where they are linked: GitHub and
+  mkdocs make different anchors from a heading with an arrow or a slash in it (`## Change → checks` was
+  `#change--checks` on GitHub and `#change-checks` in the site).

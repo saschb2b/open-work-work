@@ -158,6 +158,7 @@ the git-ignored `.wc3data` (the one in the main checkout serves every git worktr
 | `tools/oww.py build release` | CI's release build (`BUILD=release FFMPEG=1 WERROR=1`) in `build/release/` |
 | `tools/oww.py build TARGET VAR=VALUE ...` | Any make arguments (`FFMPEG=1`, `MSAA=0/2/4/8`, `WERROR=1`); `make clean` after changing a flag in one tree |
 | `tools/oww.py linux TARGET ...` | The same make in CI's Linux image (Docker), for suites that need Linux on a Windows machine |
+| `tools/oww.py docs` | CI's strict docs build (`mkdocs build --strict`), after a page or a heading moved |
 | `tools/oww.py shot [START] [--roc] [--frame N]` | Hidden-window run with your data; captures one frame and prints the picture's path and the log lines that matter |
 | `tools/lan_pair.py --guest native\|wine\|ssh:USER@HOST` | A LAN game between this machine's host and the guests: browser join, map download, Start gate, spawn, a screenshot from each. `--rejoin` then kills the first guest mid-game (SIGKILL), restarts it and rejoins through the LAN list, and checks it controls its units again |
 | `make run`, `make run-roc`, `make run-map MAP=...` | Play with `WC3DATA` |
