@@ -197,17 +197,15 @@ uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     //handle_t target = jass_checkhandle(j, 4, "widget");
     return jass_pushboolean(j, 0);
 }
-/* JASS numbers players in the map's own layout (G_MapSlotPlayer). Slots 12-23 of a 1.29+ 24-slot map have no
- * engine player and give null, like an unused slot; they used to alias the neutrals, so the map's observer setup
- * rewired Neutral Hostile and Neutral Passive. */
+/* JASS numbers players in the map's own layout (G_MapSlotPlayer): 0-27 for a 1.29+ map, 0-15 for a classic one. A
+ * number past them gives null, and natives given null do nothing; Player(16-23) of a classic map used to give
+ * Neutral Passive. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
     uint32_t engine;
-    if (G_MapSlotPlayer((uint32_t)number, &engine))
+    if (number >= 0 && G_MapSlotPlayer((uint32_t)number, &engine))
         return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
-    if (MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS) return jass_pushnullhandle(j, "player");
-    /* TODO: a 12-slot map's Player(16-23) still gets G_GetPlayerByNumber's Neutral Passive (see GetBJMaxPlayers). */
-    return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
+    return jass_pushnullhandle(j, "player");
 }
 /* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
  * in the shared context the answer differs per player and the VM keeps one lane per player. */

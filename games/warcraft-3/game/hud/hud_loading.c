@@ -46,7 +46,7 @@ static cstring_t loading_text(mapInfo_t const *info, cstring_t text) { return te
  * player's loading progress and stays full once they are in (CS_LOADING_PROGRESS, UI_STAT_LOADING_PLAYER_PROGRESS).
  * Green team colour is the solid green the highlight was authored with. */
 static void loading_progress_bar(frameDef_t *bar, uint32_t player, bool computer) {
-    if (!bar || player >= 16) return;
+    if (!bar || player >= UI_LOADING_PLAYERS) return;
     /* A computer player has nothing to load: its row is ready from the start, as in the original. */
     bar->Type = computer ? FT_TEXTURE : FT_SIMPLESTATUSBAR;
     bar->Stat = computer ? 0 : UI_STAT_LOADING_PLAYER_PROGRESS + player;

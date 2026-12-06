@@ -199,7 +199,8 @@ EDITOR_DEPS    := $(EDITOR_SRCS) $(wildcard $(WC3_EDITOR_DIR)/*.h) client/editor
 WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c $(WC3_DIR)/common/w3_mapdoc.c $(WC3_DIR)/common/w3_pathing.c \
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
-                   $(WC3_DIR)/common/w3_models.c
+                   $(WC3_DIR)/common/w3_models.c $(WC3_DIR)/common/w3_newmap.c $(WC3_DIR)/common/w3_objects.c \
+                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -288,6 +289,10 @@ test-linux-media-release:
 .PHONY: test-changelog
 test-changelog:
 	python3 tests/test_changelog.py
+
+.PHONY: test-lan-pair
+test-lan-pair:
+	python3 tests/test_lan_pair.py
 
 .PHONY: test-update-manifest
 test-update-manifest:
@@ -391,13 +396,18 @@ test-client-camera: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 .PHONY: test-wc3-map-launch
 test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-lobby.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-lobby" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.lobby*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-random-race.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-random-race" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.random*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-direct.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-direct" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.direct*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-saved.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-saved" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.saved*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-script.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-script" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.script*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-props.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-props" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.props*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-scenario.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-scenario" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.scenario*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-regions.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-regions" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.regions*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-placed.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-placed" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.placed*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-units.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-units" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.units*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-newmap-roc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-newmap-roc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.newmap_roc*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-newmap-tft.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-newmap-tft" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.newmap_tft*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-objects.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-objects" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.objects*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-lobby-leave.xml" TEST_JUNIT_SUITE="test-wc3-host-lobby-leave" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_lobby*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-quit-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-quit-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.quit*'
@@ -437,7 +447,7 @@ TEST_BROWSER_SUITE := # test-browser
  test: $(SHARED_LIB) $(JASS_LIB) $(SHEET_LIB) | $(BIN_DIR) $(TEST_JUNIT_DIR)
 	@rm -f $(TEST_JUNIT_DIR)/*.xml
 	@# Run independent suites concurrently while preserving recursive-make failure propagation.
-	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-pr-merge test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
+	@$(MAKE) -j$(TEST_JOBS) test-core test-update test-mapsite test-update-manifest test-changelog test-lan-pair test-pr-merge test-wc3-map-audit test-eos-release test-linux-media-release test-windows-bundle test-menu-boundary test-game-abi-boundary test-assets test-gl-shader test-commands test-jass-build test-test-build test-server-net test-sound test-music-mp3 test-wc3-iso-import \
 		$(TEST_BROWSER_SUITE) \
 		test-renderer-model test-mdx-geoset test-mdx-ui test-mdx-texture test-renderer-view test-renderer-frame test-renderer-font test-ui-canvas \
 		test-menu test-wc3-engine test-wc3-map-launch test-client-camera test-wc3-hero-saveload-audit test-jass-rawcodes test-render-harness test-mpq-compression
@@ -611,6 +621,15 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		done; \
 		$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(EDITOR_DATA_DIR)/$$mpq.mpq pack "$$@" || exit 1; \
 	done
+	@# A map whose players and forces changed as the editor's Scenario dialog changes them (docs/editor/scenario.md): a
+	@# third player, a Computer, allied victory and Footman unavailable, war3map.j's World Editor parts rewritten.
+	@python3 tools/wc3fixturegen.py $(TESTS_RES_DIR)/LaunchMap-scenario scenario
+	@mkdir -p $(TESTS_RES_DIR)/LaunchMap-base && set --; for f in $(TESTS_RES_DIR)/LaunchMap-scenario/*; do \
+		set -- "$$@" "$$f" "$${f##*/}"; done; \
+	$(BIN_DIR)/mpqtool$(EXE_EXT) -mpq $(TESTS_RES_DIR)/LaunchMap-base/Launch-scenario.w3m pack "$$@"
+	@$(BIN_DIR)/maptool$(EXE_EXT) -scenario $(TESTS_RES_DIR)/LaunchMap-base/Launch-scenario.w3m \
+		-data $(EDITOR_DATA_DIR)/War3.mpq -data $(EDITOR_DATA_DIR)/War3Local.mpq -player 2,2,1 -force 0,3 \
+		-unavailable hfoo -save $(TESTS_RES_DIR)/Maps/Launch-scenario.w3m >/dev/null
 	@# Launch-placed's footman and gold mine with their owner and gold changed as the editor's Unit Properties dialog
 	@# changes them (docs/editor/object-properties.md), with World Editor's tables from the editor's data.
 	@$(BIN_DIR)/maptool$(EXE_EXT) -units $(TESTS_RES_DIR)/Maps/Launch-placed.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
@@ -620,6 +639,24 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/ScriptEdit script
 	@$(BIN_DIR)/maptool$(EXE_EXT) -script $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
 		-j $(EDITOR_DATA_DIR)/ScriptEdit/war3map.j -save $(TESTS_RES_DIR)/Maps/Launch-script.w3m >/dev/null
+	@# A map whose object data changed as the editor's Object Editor changes it (docs/editor/object-editor.md), with the
+	@# editor data's metadata: the Footman's hit points, a custom Footman of 555, each placed as the Unit palette does.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -objects $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-data $(EDITOR_DATA_DIR)/War3Local.mpq -obj hfoo.uhpm=777 -new hfoo -obj h000.uhpm=555 -place hfoo,0,0,0 -place h000,256,0,0 \
+		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
+	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
+	@# write back byte for byte through the map-file codecs, with the script test_editor_newmap.c pastes into them put
+	@# in by maptool -script: test-wc3-map-launch plays them.
+	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/NewMap newmap-script
+	@for ext in w3m w3x; do \
+		new=$(EDITOR_DATA_DIR)/NewMap/New.$$ext; set --; mpqs="War3 War3Local"; \
+		if [ $$ext = w3x ]; then mpqs="$$mpqs War3x War3xLocal"; fi; \
+		for mpq in $$mpqs; do set -- "$$@" -data $(EDITOR_DATA_DIR)/$$mpq.mpq; done; \
+		{ $(BIN_DIR)/maptool$(EXE_EXT) -newmap "$$@" -save $$new && $(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $$new && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -script $$new "$$@" -j $(EDITOR_DATA_DIR)/NewMap/war3map.j \
+			-save $(TESTS_RES_DIR)/Maps/Launch-newmap.$$ext; } > $(TESTS_DIR)/newmap.log 2>&1 || \
+		{ cat $(TESTS_DIR)/newmap.log; exit 1; }; \
+	done
 	@set --; \
 	for f in $$(find $(TESTS_RES_DIR) -type f | sort); do \
 		rel=$${f#$(TESTS_RES_DIR)/}; case "$$rel" in TransportMap/*|FixedMap/*|RampTerrain/*|LaunchMap-*/*|CodecMap-*/*|PathingMap-*/*) continue;; esac; set -- "$$@" "$$f" "$$rel"; \
@@ -751,4 +788,4 @@ test-test-build:
 	@python3 tests/test_test_build.py
 
 # maptool -roundtrip includes the map-file codecs (games/warcraft-3/common/w3_*.c) directly, as tools include mpq.c.
-$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc
+$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_jassgen.inc tools/maptool_objects.inc tools/maptool_props.inc

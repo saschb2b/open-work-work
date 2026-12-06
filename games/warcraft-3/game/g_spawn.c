@@ -146,7 +146,7 @@ void G_InitJassHost(void) {
         .ReadFile = Game_ReadFile,
         .natives = jass_funcs,
         .rawcodes = jass_rawcodes,
-        .GetPlayerByNumber = G_GetPlayerByNumber,
+        .GetPlayerByNumber = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
@@ -635,6 +635,18 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
     }
 }
 
+/* The race a player plays. A lobby slot left at Random (the setup screen's default) used to play race none:
+ * GetPlayerRace answered no race and Blizzard.j's MeleeStartingUnits gave it MeleeStartingUnitsUnknownRace's twelve
+ * sheep instead of a base. It now plays one of the four races, drawn at the start. The map player's playerRace stays
+ * Random, so the loading screen shows Random and G_RacePreference keeps RACE_PREF_RANDOM. Without a lobby (a
+ * campaign, a direct +map) the W3I race stands as it is. */
+static playerRace_t G_StartRace(mapPlayer_t const *player) {
+    bool const plays = player && (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
+    if (!player || player->playerRace != kPlayerRaceNone || !player->lobbyResolved || !plays)
+        return player ? player->playerRace : kPlayerRaceNone;
+    return (playerRace_t)(kPlayerRaceHuman + G_Rand() % (kPlayerRaceNightElf - kPlayerRaceHuman + 1));
+}
+
 /* The lobby slot's handicap and AI level, as the server resolved them into the map player. A player no slot names
  * (handicap 0: no lobby, a campaign, a direct +map) starts at 100% and Normal, GetPlayerHandicap's and
  * GetAIDifficulty's values in a game without a lobby. The native handicap is a multiplier: Blizzard.j's
@@ -668,7 +680,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     ps->team = G_MapPlayerTeam(mapinfo, playernum);
     ps->color = player ? player->color : playernum;
     if (playernum == PLAYER_NEUTRAL_PASSIVE) ps->color = WC3_PLAYER_COLOR_LIGHT_GRAY;
-    ps->race = player ? player->playerRace : kPlayerRaceNone;
+    ps->race = G_StartRace(player);
     ps->name = (string_t)name;
     ps->start_location = player ? (int32_t)playernum : -1;
     ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint16_t)MIN(MAX(0, game.constants.foodCeiling), USHRT_MAX);
@@ -697,7 +709,8 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     if (mapinfo) {
         FOR_LOOP(i, mapinfo->num_techAvailabilities) {
             mapTechAvailability_t const *tech = mapinfo->techAvailabilities + i;
-            if (tech->playerFlags & (1u << playernum)) {
+            /* The w3i's player bits are the map's slots: a classic map's neutrals are bits 12-15. */
+            if (tech->playerFlags & (1u << G_PlayerMapSlot(playernum))) {
                 G_SetPlayerTechMaxAllowed(clent->client, tech->techID, 0);
             }
         }
@@ -957,8 +970,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
 //            printf("%.4s", )
 //        }
         uint32_t owner;
-        /* Doodads default to Neutral Passive; 1.29+ placements name the neutrals 24-27, which used to fall back to
-         * Neutral Passive, so Neutral Hostile creeps spawned passive. */
+        /* Doodads default to Neutral Passive; placements name the neutrals 12-15 or 24-27 as their map numbers them.
+         * Only a classic map's slots 16-23, which no player holds, are skipped. */
         if (!G_MapSlotPlayer(doodad->player, &owner)) {
             skipped_slot_owned++;
             continue;
@@ -1060,8 +1073,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
                      map_path, spawn_count, spawned_entities, spawned_units, spawned_destructables,
                      spawned_static_scenery, skipped_script_owned);
     if (skipped_slot_owned)
-        fprintf(stderr, "WC3: skipped %u placements owned by slots %u-%u; the engine has 12 player slots\n",
-                skipped_slot_owned, PLAYER_NEUTRAL_AGGRESSIVE, MAP_WIDE_PLAYER_SLOTS - 1);
+        fprintf(stderr, "WC3: skipped %u placements owned by slots no player of this %u-player map holds\n",
+                skipped_slot_owned, MapInfo_NeutralSlot(level.mapinfo));
 }
  
 /* Spawn a unit at a point while allowing map-restoration paths to skip presentation-only birth. */
@@ -1306,7 +1319,12 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
  * native through CUnit.setPointAndCheckUnstuck(): test the requested point,
  * then walk a deterministic 64-world-unit square spiral for at most 300
  * candidates. Keep the requested point as the fallback when no candidate is
- * legal, matching Warsmash's outputX/outputY initialization. */
+ * legal, matching Warsmash's outputX/outputY initialization.
+ * TODO: 1.29.2's CreateUnit placement (0x6be040 -> 0x8bf620) tests the point, then up to 31 rings one pathing cell
+ * (32 units) wider each, about 1000 units of reach against this spiral's 544, with one of four ring scanners
+ * (0x8c01c0, 0x8c0520, 0x8c06e0, 0x8c0370) chosen by a mode whose origin is not yet read; port it once the scan order
+ * is known, since a different order picks a different free spot. Its failure path matches this one: the requested
+ * point is kept and the unit overlaps. */
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out) {
     int check_x = 0, check_y = 0;
 

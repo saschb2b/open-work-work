@@ -114,45 +114,80 @@ TEST(wc3_reforged, pause_ex_nests_and_keeps_pause_unit) {
     if (unit) T_EQ(unit->unit_state->pause_count, 1u);
 }
 
-/* Map numbering: classic maps keep neutrals at 12-15; a 1.29+ map has them at 24-27 and no engine player for 12-23.
- * Placement owners 24-27 are the neutrals in either layout. */
+/* The engine holds 1.29's layout: players 0-23 and the neutrals at 24-27. A 1.29+ map numbers its slots the same way;
+ * a classic map numbers its neutrals 12-15, which move to 24-27, and has no slots 16-23. Placement owners 24-27 are
+ * the neutrals in either layout. */
 TEST(wc3_reforged, map_slots_translate_both_layouts) {
     static mapInfo_t wide = { .fileFormat = 33 };
     uint32_t number;
     setup_test_world();
+    T_EQ(MAX_PLAYERS, 28);
+    T_EQ(PLAYER_NEUTRAL_AGGRESSIVE, 24);
     T_ASSERT(G_MapSlotPlayer(5, &number) && number == 5);
-    T_ASSERT(G_MapSlotPlayer(13, &number) && number == 13);
+    T_ASSERT(G_MapSlotPlayer(12, &number) && number == PLAYER_NEUTRAL_AGGRESSIVE);
+    T_ASSERT(G_MapSlotPlayer(13, &number) && number == PLAYER_NEUTRAL_VICTIM);
     T_ASSERT(G_MapSlotPlayer(27, &number) && number == PLAYER_NEUTRAL_PASSIVE);
-    T_ASSERT(!G_MapSlotPlayer(20, &number));
-    T_EQ(G_PlayerMapSlot(PLAYER_NEUTRAL_PASSIVE), (uint32_t)PLAYER_NEUTRAL_PASSIVE);
-    level.mapinfo = &wide;
-    T_ASSERT(G_MapSlotPlayer(11, &number) && number == 11);
-    T_ASSERT(!G_MapSlotPlayer(12, &number));
+    T_ASSERT(!G_MapSlotPlayer(16, &number));
     T_ASSERT(!G_MapSlotPlayer(23, &number));
+    T_EQ(G_PlayerMapSlot(PLAYER_NEUTRAL_PASSIVE), 15u);
+    T_EQ(G_PlayerMapSlot(11), 11u);
+    level.mapinfo = &wide;
+    T_ASSERT(G_MapSlotPlayer(12, &number) && number == 12);
+    T_ASSERT(G_MapSlotPlayer(23, &number) && number == 23);
     T_ASSERT(G_MapSlotPlayer(24, &number) && number == PLAYER_NEUTRAL_AGGRESSIVE);
+    T_ASSERT(!G_MapSlotPlayer(28, &number));
     T_EQ(G_PlayerMapSlot(PLAYER_NEUTRAL_PASSIVE), 27u);
-    T_EQ(G_PlayerMapSlot(3), 3u);
+    T_EQ(G_PlayerMapSlot(17), 17u);
 }
 
-/* JASS sees a 24-slot map's own numbering. Its observer slots are null players, and natives given one do nothing
- * instead of crashing or, for fog modifiers, revealing for Red. */
-TEST(wc3_reforged, jass_uses_24_slot_numbering_with_null_observer_slots) {
+/* A 1.29+ map plays all 24 slots: players 13-24 are real players who own units, join teams and make alliances. */
+TEST(wc3_reforged, jass_plays_all_24_slots_of_a_1_29_map) {
     static mapInfo_t wide = { .fileFormat = 33 };
+    edict_t *footman;
     setup_test_world();
     level.mapinfo = &wide;
     T_ASSERT(run_test_jass_reforged(
         "function main takes nothing returns nothing\n"
+        "  local unit u = CreateUnit(Player(20), 'hfoo', 0.0, 0.0, 0.0)\n"
         "  call BJassAssert(GetPlayerNeutralAggressive() == 24, \"neutral hostile slot\")\n"
         "  call BJassAssert(PLAYER_NEUTRAL_PASSIVE == 27, \"neutral passive constant\")\n"
         "  call BJassAssert(GetBJMaxPlayers() == 24 and GetBJMaxPlayerSlots() == 28, \"slot counts\")\n"
         "  call BJassAssert(GetPlayerId(Player(PLAYER_NEUTRAL_AGGRESSIVE)) == 24, \"neutral id round trip\")\n"
-        "  call BJassAssert(GetPlayerId(Player(7)) == 7, \"player id round trip\")\n"
-        "  call BJassAssert(Player(12) == null and Player(23) == null, \"observer slots have no player\")\n"
+        "  call BJassAssert(GetPlayerId(Player(12)) == 12 and GetPlayerId(Player(23)) == 23, \"players 13 to 24\")\n"
+        "  call BJassAssert(Player(12) != Player(PLAYER_NEUTRAL_AGGRESSIVE), \"player 13 is not Neutral Hostile\")\n"
+        "  call BJassAssert(Player(28) == null, \"no slot past the neutrals\")\n"
         "  call SetPlayerTeam(Player(13), 4)\n"
-        "  call BJassAssert(GetPlayerTeam(Player(13)) == 0, \"null player team\")\n"
-        "  call TriggerRegisterPlayerUnitEvent(CreateTrigger(), Player(14), EVENT_PLAYER_UNIT_DEATH, null)\n"
-        "  call BJassAssert(CreateFogModifierRect(Player(12), FOG_OF_WAR_VISIBLE, Rect(0.0, 0.0, 64.0, 64.0), true, false) == null, \"fog modifier for no player\")\n"
+        "  call BJassAssert(GetPlayerTeam(Player(13)) == 4, \"player 14 changes team\")\n"
+        "  call SetPlayerAlliance(Player(12), Player(23), ALLIANCE_PASSIVE, true)\n"
+        "  call BJassAssert(GetPlayerAlliance(Player(12), Player(23), ALLIANCE_PASSIVE), \"players 13 and 24 ally\")\n"
+        "  call BJassAssert(GetPlayerId(GetOwningPlayer(u)) == 20, \"player 21 owns the footman\")\n"
+        "  call SetPlayerColor(Player(20), ConvertPlayerColor(22))\n"
+        "  call BJassAssert(GetPlayerColor(Player(20)) == ConvertPlayerColor(22), \"player 21 takes colour 23\")\n"
         "endfunction\n"));
+    footman = reforged_find_unit(MAKEFOURCC('h','f','o','o'), 20);
+    T_NOT_NULL(footman);
+    if (footman) T_EQ(G_GetUnitTeamColor(footman), 22u); /* past TeamColor15, in the entity's 5-bit colour field */
+}
+
+/* A classic map keeps its 12-slot numbering: neutrals 12-15, 12 players for Blizzard.j's loops, no players 17-24.
+ * Its Neutral Hostile is the engine's player 24 (process_map_launch.direct* checks it takes TeamColor24). */
+TEST(wc3_reforged, jass_keeps_a_classic_maps_12_slot_numbering) {
+    edict_t *creep;
+    setup_test_world();
+    T_ASSERT(run_test_jass_reforged(
+        "function main takes nothing returns nothing\n"
+        "  call CreateUnit(Player(PLAYER_NEUTRAL_AGGRESSIVE), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "  call BJassAssert(PLAYER_NEUTRAL_AGGRESSIVE == 12 and PLAYER_NEUTRAL_PASSIVE == 15, \"classic neutrals\")\n"
+        "  call BJassAssert(GetBJMaxPlayers() == 12 and GetBJMaxPlayerSlots() == 16, \"classic slot counts\")\n"
+        "  call BJassAssert(GetPlayerId(Player(12)) == 12 and GetPlayerId(Player(15)) == 15, \"neutral id round trip\")\n"
+        "  call BJassAssert(Player(16) == null and Player(23) == null, \"no players 17 to 24\")\n"
+        "  call SetPlayerTeam(Player(17), 4)\n"
+        "  call BJassAssert(GetPlayerTeam(Player(17)) == 0, \"null player team\")\n"
+        "  call TriggerRegisterPlayerUnitEvent(CreateTrigger(), Player(18), EVENT_PLAYER_UNIT_DEATH, null)\n"
+        "  call BJassAssert(CreateFogModifierRect(Player(16), FOG_OF_WAR_VISIBLE, Rect(0.0, 0.0, 64.0, 64.0), true, false) == null, \"fog modifier for no player\")\n"
+        "endfunction\n"));
+    creep = reforged_find_unit(MAKEFOURCC('h','f','o','o'), PLAYER_NEUTRAL_AGGRESSIVE);
+    T_NOT_NULL(creep); /* the script's Player(12) owns it as the engine's 24 */
 }
 
 /* SetPlayerHandicapReviveTimeBJ takes a percentage; the native scales the owner's Hero revive time. */
@@ -256,6 +291,41 @@ TEST(wc3_reforged, restated_unit_and_pause_count_round_trip) {
     T_EQ(G_UnitLevel(unit), 9);
     T_FEQ(unit->runtime.attribute_gain[2], 3.5f, 0.0001f);
     T_EQ(unit->unit_state->pause_count, 2u);
+    remove(filename);
+}
+
+/* A 1.29 map's players 13-24 and its neutrals at 24-27 keep their gold, alliances, reveal and units over a save
+ * (version 168): every per-player table is MAX_PLAYERS 28 wide, and each number has its own game client. */
+TEST(wc3_save, players_past_twelve_and_the_neutrals_round_trip) {
+    static mapInfo_t wide = { .fileFormat = 33 };
+    cstring_t filename = Test_TempPath("wc3-24-player-save.bin");
+    edict_t *unit, *critter;
+    uint32_t index, critter_index;
+    reset_entities();
+    setup_test_world();
+    level.mapinfo = &wide;
+    unit = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 64, 64);
+    critter = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 128, 64);
+    unit->s.player = 23, critter->s.player = PLAYER_NEUTRAL_PASSIVE;
+    index = (uint32_t)(unit - g_edicts), critter_index = (uint32_t)(critter - g_edicts);
+    PLAYER_CLIENT(G_GetPlayerByNumber(23))->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 2323;
+    PLAYER_CLIENT(G_GetPlayerByNumber(PLAYER_NEUTRAL_PASSIVE))->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 2727;
+    level.alliances[12][23] = level.alliances[23][12] = 0x5;
+    level.exposed[23] = 1u << 12;
+    T_ASSERT(WriteGame(filename));
+    PLAYER_CLIENT(G_GetPlayerByNumber(23))->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
+    PLAYER_CLIENT(G_GetPlayerByNumber(PLAYER_NEUTRAL_PASSIVE))->ps.stats[PLAYERSTATE_RESOURCE_GOLD] = 0;
+    level.alliances[12][23] = level.alliances[23][12] = 0;
+    level.exposed[23] = 0;
+    T_ASSERT(ReadGame(filename));
+    T_EQ(PLAYER_CLIENT(G_GetPlayerByNumber(23))->ps.number, 23u);
+    T_EQ(PLAYER_CLIENT(G_GetPlayerByNumber(23))->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 2323);
+    T_EQ(PLAYER_CLIENT(G_GetPlayerByNumber(PLAYER_NEUTRAL_PASSIVE))->ps.stats[PLAYERSTATE_RESOURCE_GOLD], 2727);
+    T_EQ(level.alliances[12][23], 0x5);
+    T_EQ(level.alliances[23][12], 0x5);
+    T_EQ(level.exposed[23], 1u << 12);
+    T_EQ(g_edicts[index].s.player, 23u);
+    T_EQ(g_edicts[critter_index].s.player, (uint32_t)PLAYER_NEUTRAL_PASSIVE);
     remove(filename);
 }
 
