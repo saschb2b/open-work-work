@@ -75,7 +75,7 @@ movement arithmetic, avoiding double application during the migration.
 
 The serialized modifier descriptors advance save format 80 to 81.
 
-## Held item and ability modifiers (save v168)
+## Held item and ability modifiers (save v169)
 
 A bonus that belongs to something the unit holds, not to a buff, is a passive modifier: an entry in
 `unitState_t.passive` (`unitPassiveModifier_t`: the alias rawcode that added it plus a `wc3_status_modifier_t`).
@@ -87,7 +87,7 @@ policies, so a strongest-only family competes across items and buffs alike.
 | Item Attack Speed Bonus (`AIas`) | `AIsx` Gloves of Haste 0.15, `AIs2` 0.2 | `ATTACK_SPEED_PERCENT` | add: copies add up | `attack_speed_divisor` in `s_attack.c` |
 | Item Move Speed Bonus (`AIms`) | `AIms` Boots of Speed 60 | `MOVE_SPEED_FLAT` | strongest per code | `unit_effective_speed` in `s_move.c`, added to the base before percentages |
 | Item Life Steal (`AIva`) | `AIva` Mask of Death 0.5, `SCva` | `LIFE_STEAL_PERCENT` | strongest whose `targs` allow the target | `S_ItemLifeSteal` after a landed hit, melee or ranged, times the damage really dealt |
-| Item Sight Range Bonus (`AIsi`, save v169) | `AIsi` 500 (no stock item; BattleShips' spyglass `A01W` 1000) | `SIGHT_RANGE_FLAT` | add: copies add up, as `AIas` (two copies not checked against retail) | `G_FowEntitySightRadius` in `g_fow.c`, added to day and night sight |
+| Item Sight Range Bonus (`AIsi`, save v170) | `AIsi` 500 (no stock item; BattleShips' spyglass `A01W` 1000) | `SIGHT_RANGE_FLAT` | add: copies add up, as `AIas` (two copies not checked against retail) | `G_FowEntitySightRadius` in `g_fow.c`, added to day and night sight |
 
 - `BZ_ITEM_PASSIVE_PROC` in `skills/s_item_stats.c` makes each procedure: DataA of the actual alias is the value,
   `G_AbilityCode(alias)` the family, so a map's custom Boots (`A0xx`, code `AIms`) compete with stock Boots.

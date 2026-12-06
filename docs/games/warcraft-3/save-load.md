@@ -69,15 +69,21 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
-Version 169 (browser 29) adds the sight-range passive modifier (`WC3_STATUS_MOD_SIGHT_RANGE_FLAT`, Item Sight
+Version 170 (browser 30) adds the sight-range passive modifier (`WC3_STATUS_MOD_SIGHT_RANGE_FLAT`, Item Sight
 Range Bonus `AIsi`) and gives `reincarnation_think` a second kind of thinker: one whose `class_id` is an Item
 Reincarnation (`AIrc`) alias restores that alias's DataB life and DataC mana instead of the Hero revive factors. The
 Ankh's charge is spent at death, so a load between death and return finds the item gone and the thinker running.
 `retail_item_effect.ankh_brings_the_hero_back_once_with_authored_life_and_mana` and
 `retail_item_effect.sight_bonus_item_extends_fog_sight_while_held` save and load in the middle.
 
-Version 168 (browser 28) adds `unitState_t.passive`, held item bonuses (attack speed, movement, life steal) as
+Version 169 (browser 29) adds `unitState_t.passive`, held item bonuses (attack speed, movement, life steal) as
 modifiers the status resolver folds in. `wc3_save.held_item_passive_modifiers_round_trip` covers it.
+
+Version 168 (browser 28) stores the pathing cells a script edited with `SetTerrainPathable` (`level.terrain_paths`,
+a count and that many `terrainPathEdit_t` records) after the blight state. A load reads `war3map.wpm` again, so
+`G_SetTerrainPathEdits` lays the saved edits over it before `LoadGame` rebakes static obstacles; before, Castle
+Fight's lane walls were gone after a load. `wc3_save.terrain_pathing_edits_round_trip` covers a blocked cell and a
+cell the script opened over an authored wall.
 
 Version 167 (browser 27) adds `event_t.limit_seen`, the state a `TriggerRegisterPlayerStateEvent` subscription last
 saw: the event fires when the state enters its limit, so a change made just before a save must still fire after the
