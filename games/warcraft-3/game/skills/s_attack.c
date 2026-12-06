@@ -840,6 +840,8 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
             S_UnitStatusAbilityEvent(target, A_MELEE_ATTACKED, &MAKE(abilityCall_t, .entity = attacker));
         }
     }
+    /* A held life steal (Mask of Death) works for ranged attacks too and heals by the damage the hit really did. */
+    G_AddHealth(attacker, MAX(0.0f, initial_health - target->health.value) * S_ItemLifeSteal(attacker, target));
     if (target->inuse && attacker->inuse && !M_IsDead(attacker) &&
         S_SpellIsEnemy(target, attacker)) {
         /* Damage returned by a normal melee attack is a secondary damage

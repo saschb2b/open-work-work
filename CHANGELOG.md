@@ -7,6 +7,20 @@ under `## Unreleased`, into a new `## X.Y.Z (YYYY-MM-DD)` (`python3 tools/change
 
 ## Unreleased
 
+- **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
+  carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
+  damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
+  way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+- **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
+  (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
+  name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)
+  takes its bonuses away and offers it again at its price. Before, the map's start-up stopped at the first of these.
+  Saves from earlier versions don't load.
+- **The map editor can be driven by a script.** A command file clicks, types, presses keys, pastes a whole file into a
+  field and paints strokes at map coordinates, and `ed_state` reports what the editor shows, so tools and agents can
+  work in the editor without a screen ([how](docs/editor/scripted-control.md)). Pasting text with accented letters
+  into the editor's fields no longer garbles it, and the Trigger Editor shows a newly opened map's script from its
+  first line.
 - **Everyone reads who was defeated.** When a custom map defeats a player, every player now reads "Name has been
   defeated." in their own language, where before only the defeated player saw it, with "%s" in place of the name.
 - **Intros and cinematics started from a timer reach every player.** A map that hides the interface, takes control

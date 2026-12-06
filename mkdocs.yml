@@ -46,6 +46,7 @@ nav:
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
     - 'M5: the map script': editor/script.md
+    - Scripted control: editor/scripted-control.md
   - Games:
     - Warcraft III:
       - Overview: games/warcraft-3/readme.md
