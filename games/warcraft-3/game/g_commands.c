@@ -2316,6 +2316,22 @@ CLIENTCOMMAND(Units) {
     G_CheatPrintf(clent, "UNITS %u", (unsigned)count);
 }
 
+/* Lists every map player's gold, lumber and food, one line each, so a scripted run can check bounty, costs and
+ * refunds. It reveals other players' resources, so it is a cheat. */
+CLIENTCOMMAND(Players) {
+    if (!G_CheatsEnabled()) {
+        G_CheatPrintf(clent, "WC3: cheats are disabled; set sv_cheats 1");
+        return;
+    }
+    FOR_LOOP(i, game.max_clients) {
+        gameClient_t const *c = &game.clients[i];
+        if (!c->mapplayer) continue;
+        G_CheatPrintf(clent, "PLAYER %u gold=%u lumber=%u food=%u/%u", (unsigned)c->ps.number,
+                      (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_GOLD], (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_LUMBER],
+                      (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_FOOD_USED], (unsigned)c->ps.stats[PLAYERSTATE_RESOURCE_FOOD_CAP]);
+    }
+}
+
 CLIENTCOMMAND(Log) {
     UI_ShowLog(clent);
 }
@@ -3534,6 +3550,7 @@ clientCommand_t clientCommands[] = {
     { "cinematic", CMD_Cinematic },
     { "jass", CMD_Jass },
     { "units", CMD_Units },
+    { "players", CMD_Players },
     { "log", CMD_Log },
     { "hidegameresult", CMD_HideGameResult },
     { "music_finished", CMD_MusicFinished },

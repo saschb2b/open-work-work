@@ -293,6 +293,7 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     cstring_t ubertip;
     cstring_t hotkey;
     ability_t const *ability;
+    UnitProfile_t const *unit = NULL;
     abilityitem_t item;
     uint32_t ability_code = 0;
     uint32_t text_level = level;
@@ -332,6 +333,11 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
             art_code = item_art_code;
         }
     }
+    /* A unit's button (build, train, sell) shows its profile: the stock unit text with the map's edits (uico, utip,
+     * utub, uhot). A custom unit has no section of its own in the stock text, so reading Art from there dropped
+     * every custom tower and trainee from the card, and a map's new icon for a stock unit never showed. */
+    if (!ability && !research && strlen(code) == 4 && G_UnitProfile(ability_code)->id == ability_code)
+        unit = G_UnitProfile(ability_code);
     item = MAKE(abilityitem_t, .code = ability_code, .ability = ability);
     toggle_on = G_CommandButtonToggleOn(ent, &item, research, toggle_state);
 #if BZ_COMPAT_WORKAROUNDS
@@ -398,6 +404,12 @@ static bool G_BuildCommandButtonState(edict_t *ent, cstring_t code, bool researc
     hotkey = G_CommandButtonValue(
         FindConfigValue(art_code, G_ResearchField(STR_HOTKEY, research && !upgrade_research)),
         toggle_on ? FindConfigValue(art_code, STR_UNHOTKEY) : NULL, toggle_on);
+    if (unit) {
+        art = unit->art && *unit->art ? unit->art : art;
+        tip = unit->tip && *unit->tip ? unit->tip : tip;
+        ubertip = unit->uberTip && *unit->uberTip ? unit->uberTip : ubertip;
+        hotkey = unit->hotkey && *unit->hotkey ? unit->hotkey : hotkey;
+    }
     UI_CopyString(art_level, sizeof(art_level), research ? G_StringForLevel(art, level) : art);
     art_path = G_UIArtPath(art_level);
 
