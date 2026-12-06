@@ -635,6 +635,18 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
     }
 }
 
+/* The race a player plays. A lobby slot left at Random (the setup screen's default) used to play race none:
+ * GetPlayerRace answered no race and Blizzard.j's MeleeStartingUnits gave it MeleeStartingUnitsUnknownRace's twelve
+ * sheep instead of a base. It now plays one of the four races, drawn at the start. The map player's playerRace stays
+ * Random, so the loading screen shows Random and G_RacePreference keeps RACE_PREF_RANDOM. Without a lobby (a
+ * campaign, a direct +map) the W3I race stands as it is. */
+static playerRace_t G_StartRace(mapPlayer_t const *player) {
+    bool const plays = player && (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
+    if (!player || player->playerRace != kPlayerRaceNone || !player->lobbyResolved || !plays)
+        return player ? player->playerRace : kPlayerRaceNone;
+    return (playerRace_t)(kPlayerRaceHuman + G_Rand() % (kPlayerRaceNightElf - kPlayerRaceHuman + 1));
+}
+
 /* The lobby slot's handicap and AI level, as the server resolved them into the map player. A player no slot names
  * (handicap 0: no lobby, a campaign, a direct +map) starts at 100% and Normal, GetPlayerHandicap's and
  * GetAIDifficulty's values in a game without a lobby. The native handicap is a multiplier: Blizzard.j's
@@ -668,7 +680,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     ps->team = G_MapPlayerTeam(mapinfo, playernum);
     ps->color = player ? player->color : playernum;
     if (playernum == PLAYER_NEUTRAL_PASSIVE) ps->color = WC3_PLAYER_COLOR_LIGHT_GRAY;
-    ps->race = player ? player->playerRace : kPlayerRaceNone;
+    ps->race = G_StartRace(player);
     ps->name = (string_t)name;
     ps->start_location = player ? (int32_t)playernum : -1;
     ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint16_t)MIN(MAX(0, game.constants.foodCeiling), USHRT_MAX);
