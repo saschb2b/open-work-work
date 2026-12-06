@@ -945,6 +945,13 @@ void CM_ReadBuffs(handle_t archive) {
                       &world.info.num_userCreatedBuffs, &world.info.userCreatedBuffs);
 }
 
+/* war3map.w3q carries level and data-pointer words in every version, as war3map.w3a does. */
+void CM_ReadUpgrades(handle_t archive) {
+    CM_ReadObjectData(archive, "war3map.w3q", CM_OBJECT_EXTENDED,
+                      &world.info.num_originalUpgrades, &world.info.originalUpgrades,
+                      &world.info.num_userCreatedUpgrades, &world.info.userCreatedUpgrades);
+}
+
 void CM_ReadDestructables(handle_t archive) {
     CM_ReadObjectData(archive, "war3map.w3b", CM_OBJECT_SIMPLE,
                       &world.info.num_originalDestructables, &world.info.originalDestructables,

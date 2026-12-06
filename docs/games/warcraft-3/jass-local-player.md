@@ -11,13 +11,18 @@ makes a single run behave like every machine's run where the script asks who the
   `GetLocalPlayer()` test every player passes). Natives that present to one machine route on it: one client in a
   player's context, every client in the shared one (see [shared-context presentation](#shared-context-presentation)).
 - `GetLocalPlayer()` (`api_player.h`) answers `currentplayer` in a player's context. In the shared context it returns
-  a **per-player value**: one lane per player number (`BZ_JASS_LANES` = `MAX_PLAYERS`), lane k holding player k
+  a **per-player value**: one lane per player number (`BZ_JASS_LANES` = `MAX_PLAYERS`, 28), lane k holding player k
   (`jass_pushlocalplayer`).
 - A per-player value is a `jassVar_t` with `lanes` set (an owned array of `BZ_JASS_LANES` values) and `value` NULL.
   Shared values have no lanes; the only cost for them is a pointer test in `jass_copy`, `jass_pushvalue`,
   `jass_setnull` and the native-call argument scan.
 - Lanes collapse back to one shared value whenever every lane holds the same value (`jass_collapse`), so
   `GetLocalPlayer() == p` with a per-player `p` stored from `GetLocalPlayer()` is plainly `true`.
+- A lane runs only for one of the map's players. The host's `GetPlayerByNumber` is `G_GetLanePlayer`, NULL for a
+  number the map has no player for (a classic map's engine players 12-23; [player slots](reforged-maps.md#player-slots)).
+  Such a lane runs no per-player code (`jass_enterlane`), holds null, and agrees with every value in `jass_collapse`
+  and `jass_truthmask`. Without it a classic map's script saw ids 16-23 and a second 12-15 beside its neutrals
+  (`wc3_custom_maps.local_player_lanes_are_the_maps_players`).
 
 | Construct | Shared context | A player's context |
 | --- | --- | --- |
@@ -70,7 +75,8 @@ script's camera, `CLIENT_UI_CINEMATIC` state and `no_control` when it begins.
 
 The JASS snapshot (`jass_writesnapshot`, since `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
 `present` tag `BZ_JASS_SNAPSHOT_PERPLAYER` (2) followed by one value per lane. Globals and the locals of sleeping
-coroutines keep their lanes across a save. Version 11 snapshots are rejected. The main save version is unchanged.
+coroutines keep their lanes across a save. Version 14 widened the lanes from 16 to 28 player numbers; snapshots before
+it are rejected, and the main save version moved to 174 with it ([save/load](save-load.md)).
 
 ## Accepted limits
 
@@ -105,12 +111,13 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 - `local_player_if_takes_its_elseif_and_else`: coroutine statements and a function called from an expression.
 - `nested_local_player_if_keeps_the_players_context`, `wait_inside_local_player_branch_ends_the_branch`.
 - `per_player_values_survive_a_save_across_a_wait`, `jass_snapshot_before_per_player_values_is_rejected`.
+- `local_player_lanes_are_the_maps_players`: a classic map runs no lane for its absent players 12-23, a 1.29 map all 28.
 - `shared_object_given_per_player_value_keeps_the_last_players` pins the multiboard limit.
 
 `games/warcraft-3/game/tests/t_shared_presentation.c` (KGS TD's intro shape, non-stock coordinates):
 
 - `camera_and_interface_from_timers_reach_every_player`: a 0.00 s timer trigger and a periodic timer hide the
-  interface, lock control, pan and set camera fields and noise for all 16 players, then restore them.
+  interface, lock control, pan and set camera fields and noise for every player of the map, then restore them.
 - `local_player_branch_presents_to_that_player_alone`: `GetLocalPlayer() == Player(1)` reaches player 1 only.
 - `queries_answer_each_player_its_own_value`: `GetCameraTargetPositionX`, `GetCameraField` and
   `IsLeaderboardDisplayed` answer each player its own value.

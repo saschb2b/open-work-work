@@ -1,6 +1,6 @@
 # Map Properties
 
-Part of the [map editor](../editor.md), milestone M4: map properties (begun).
+Part of the [map editor](../editor.md), milestone M4: map properties and object data (begun).
 
 The Scenario menu (`WESTRING_MENU_SCENARIO`, between Layer and Advanced) opens World Editor 1.29.2's Map Properties
 dialog (`WESTRING_MAPPROPS`) on one of its pages: Map Description, Map Options, Map Size and Camera Bounds, Map Loading
@@ -69,7 +69,7 @@ Read off the 187 maps of the 1.29.2 install (`maptool -props`):
 | `games/warcraft-3/editor/ed_props.c`, `ed_props.h` | The dialog: its pages, the copies, OK's edit (`CMD_PROPS`, `Ed_PropsApply`, `Ed_PropsFree`) |
 | `games/warcraft-3/editor/ed_props_data.c` | What World Editor's data gives it (`edp`): the parts with their origins, the strings, screens, sizes, weather, sound environments, colours |
 | `ed_ui.c`, `ed_doc.c`, `ed_we.c` | The Scenario menu; the edit's undo and redo; the data read with the strings. `Ed_Grey` also greys checkboxes, radio buttons and drop-downs |
-| `tools/maptool.c` | `-props`: the bounds against the margins and the texts' count; `-set FIELD=TEXT` and `-margins L,R,B,T` change them as the dialog does, `-save` writes the map |
+| `tools/maptool_props.inc` | `maptool -props`: the bounds against the margins and the texts' count; `-set FIELD=TEXT` and `-margins L,R,B,T` change them as the dialog does, `-save` writes the map |
 
 ```bash
 build/bin/maptool -props "Maps/(4)LostTemple.w3m"   # bounds fit, texts: 4 references ...
@@ -92,6 +92,9 @@ build/bin/maptool -props Launch-direct.w3m -set "name=Launch props" -margins 3,5
   `Launch-direct.w3m` the arrows grey until Modify Camera Bounds, then move the margins with the playable area, the
   size name and the camera bounds after them. `process_map_launch.props_map_plays_like_the_direct_launch` (`make
   test-wc3-map-launch`) plays `Launch-props.w3m`, made by `maptool -props -set -margins -save` at fixture time.
-- **Not yet.** Resizing the map (Modify Map Bounds), the colour choosers, Reset, the Preferences page; the Scenario
-  menu's Player Properties, Force Properties, Tech Tree, Ability and Upgrade settings (`ScenarioDialog`); the Object
-  Editor.
+- **The script follows.** OK also rewrites the parts of `war3map.j` World Editor writes from `war3map.w3i` (the
+  name, description, camera bounds, fog, weather and environment lines), in the same edit ([the map
+  script](scenario.md#the-map-script)).
+- **Not yet.** Resizing the map (Modify Map Bounds), the colour choosers, Reset, the Preferences page. The
+  Scenario menu's other items are the [Scenario dialog](scenario.md); the Object Editor has [its own
+  page](object-editor.md).

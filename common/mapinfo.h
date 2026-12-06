@@ -6,10 +6,11 @@
 #define TILE_SIZE 128
 #define SEGMENT_SIZE 32
 //#define AREA_SIZE (TILE_SIZE * SEGMENT_SIZE)
-#define PLAYER_NEUTRAL_AGGRESSIVE 12 // player slot; Warcraft III hostile neutral owner
-#define PLAYER_NEUTRAL_VICTIM 13 // player slot; Warcraft III neutral victim owner
-#define PLAYER_NEUTRAL_EXTRA 14 // player slot; Warcraft III extra neutral owner
-#define PLAYER_NEUTRAL_PASSIVE 15 // player slot; Warcraft III passive neutral owner
+#define PLAYER_NEUTRAL_AGGRESSIVE 24 // player number; Neutral Hostile, after 1.29's 24 players (was 12 before 1.29)
+#define PLAYER_NEUTRAL_VICTIM 25 // player number; Warcraft III neutral victim owner
+#define PLAYER_NEUTRAL_EXTRA 26 // player number; Warcraft III extra neutral owner
+#define PLAYER_NEUTRAL_PASSIVE 27 // player number; Warcraft III passive neutral owner
+#define MAP_CLASSIC_PLAYER_SLOTS 12 // playable slots of a map saved before 1.29; its neutrals follow at 12-15
 #define MAP_WIDE_PLAYER_SLOTS 24 // playable slots of a map saved by 1.29+; its neutrals follow at 24-27, not 12-15
 #define MAP_WIDE_INFO_FORMAT 28 // first w3i format (1.31) whose maps always use the 24-slot layout
 
@@ -47,6 +48,8 @@ enum mapInfoFlags_t {
 
 enum playerFlags_t {
     fixed_start_position = 0x0001,
+    race_selectable = 0x0002, /* with fixed player settings: the 49 players of the 1.29.2 maps holding it are the ones
+                               * whose war3map.j makes the race selectable (maptool -script) */
 };
 
 typedef enum {
@@ -60,7 +63,8 @@ typedef enum {
 typedef enum {
     allied_force_1 = 0x0001,
     allied_victory = 0x0002,
-    share_vision = 0x0004,
+    share_vision = 0x0008, /* the 35 forces of the 1.29.2 maps holding it are the ones whose war3map.j shares vision
+                            * (maptool -script); TODO: 0x4 is in no map's force, its meaning not read off one */
     share_unit_control = 0x0010,
     share_advanced_unit_control = 0x0020,
 } forceFlags_t;
@@ -92,7 +96,7 @@ typedef struct {
 
 typedef enum {
     upgrade_unavailable,
-    upgrace_available,
+    upgrade_available,
     upgrade_researched
 } upgradeAvailability_t;
 
@@ -270,6 +274,8 @@ struct mapInfo_s {
     uint32_t num_userCreatedDoodads;
     uint32_t num_originalBuffs;
     uint32_t num_userCreatedBuffs;
+    uint32_t num_originalUpgrades;
+    uint32_t num_userCreatedUpgrades;
     uint32_t num_weatherRegions;
     mapPlayer_t players[MAX_PLAYERS];
     mapTeam_t *teams;
@@ -292,22 +298,23 @@ struct mapInfo_s {
     unitData_t *userCreatedDoodads;
     unitData_t *originalBuffs; /* war3map.w3h: simple layout, like w3u */
     unitData_t *userCreatedBuffs;
+    unitData_t *originalUpgrades; /* war3map.w3q: a modification's level is 0, or 1 on for a value per level */
+    unitData_t *userCreatedUpgrades;
     mapWeatherRegion_t *weatherRegions;
     string_t mapscript;
 };
 
-/* 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27); the engine keeps 16 slots in
- * the old layout. The first neutral slot in the map's own numbering, which its JASS and placements use. */
+/* 1.29 raised a map's playable slots from 12 (neutrals 12-15) to 24 (neutrals 24-27). The engine numbers players the
+ * 1.29 way; a map keeps its own numbering, which its JASS and placements use. The first neutral slot in that numbering. */
 static inline uint32_t MapInfo_NeutralSlot(mapInfo_t const *info) {
     return info && (info->fileFormat >= MAP_WIDE_INFO_FORMAT || info->wideSlots) ? MAP_WIDE_PLAYER_SLOTS
-                                                                                  : PLAYER_NEUTRAL_AGGRESSIVE;
+                                                                                  : MAP_CLASSIC_PLAYER_SLOTS;
 }
 
-/* W3I lists only playable slots, so a number past 11 is the 24-slot layout. Slots 12-23 have no engine player;
- * storing them in players[12-15] turned a 24-slot map's observer slots into the neutral players. */
+/* W3I lists only playable slots, so a number past 11 is the 24-slot layout; its slots 12-23 are players like 0-11. */
 static inline mapPlayer_t *MapInfo_W3IPlayer(mapInfo_t *info, uint32_t number, mapPlayer_t *scratch) {
-    if (number >= PLAYER_NEUTRAL_AGGRESSIVE) info->wideSlots = true;
-    return number < PLAYER_NEUTRAL_AGGRESSIVE ? info->players + number : scratch;
+    if (number >= MAP_CLASSIC_PLAYER_SLOTS) info->wideSlots = true;
+    return number < MAP_WIDE_PLAYER_SLOTS ? info->players + number : scratch;
 }
 
 #endif

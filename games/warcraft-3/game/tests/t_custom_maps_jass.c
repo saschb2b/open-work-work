@@ -286,6 +286,31 @@ TEST(wc3_custom_maps, stored_local_player_values_differ_per_player) {
     T_NULL(currentplayer);
 }
 
+/* GetLocalPlayer() has a lane only for the map's own players. A classic map's engine players 12-23 have no machine, so
+ * no per-player code runs for them: its script never sees ids 16-23, nor a second 12-15 beside its neutrals (engine
+ * 24-27, whose ids it reads as 12-15). On a 1.29 map all 28 lanes run. */
+TEST(wc3_custom_maps, local_player_lanes_are_the_maps_players) {
+    static mapInfo_t wide = { .fileFormat = 33 };
+    cstring_t const script =
+        "function main takes nothing returns nothing\n"
+        "    call DisplayTextToPlayer(GetLocalPlayer(), 0, 0, \"id \" + I2S(GetPlayerId(GetLocalPlayer())))\n"
+        "endfunction\n";
+    T_ASSERT(run_test_jass(script));
+    T_STREQ(player_messages(11), "id 11");
+    T_STREQ(player_messages(12), "");
+    T_STREQ(player_messages(23), "");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_AGGRESSIVE), "id 12");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_PASSIVE), "id 15");
+    T_NULL(currentplayer);
+
+    FOR_LOOP(i, MAX_PLAYERS) game.clients[i].message_log.count = 0;
+    level.mapinfo = &wide;
+    T_ASSERT(run_test_jass(script));
+    T_STREQ(player_messages(12), "id 12");
+    T_STREQ(player_messages(23), "id 23");
+    T_STREQ(player_messages(PLAYER_NEUTRAL_AGGRESSIVE), "id 24");
+}
+
 /* DotA 6.61c picks a colour with `elseif GetLocalPlayer()==NF0 or GetLocalPlayer()==NG0`, Legion TD and Island Defense
  * end their local-player ifs with an else. The players a condition rejects must take the next branch, in the
  * coroutine's statements and in a function called from an expression alike. */
@@ -443,8 +468,8 @@ static bool memory_snapshot_read(void *context, void *data, uint32_t size) {
     return true;
 }
 
-/* Snapshot version 12 stores per-player values and 13 the return-bug handle table; a version 11 snapshot has neither
- * and a version 12 snapshot no table, so both are rejected. */
+/* Snapshot version 12 stores per-player values, 13 the return-bug handle table and 14 28 lanes per per-player value; a
+ * version 11 snapshot has none of them, 12 no table and 13 only 16 lanes, so all three are rejected. */
 TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     static memorySnapshot_t m;
     uint32_t version;
@@ -458,9 +483,9 @@ TEST(wc3_custom_maps, jass_snapshot_before_per_player_values_is_rejected) {
     m.size = m.offset = 0;
     T_ASSERT(jass_writesnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_write }));
     memcpy(&version, m.data + sizeof(uint32_t), sizeof(version));
-    T_EQ(version, 13);
+    T_EQ(version, 14);
     T_ASSERT(jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
-    for (version = 11; version <= 12; version++) {
+    for (version = 11; version <= 13; version++) {
         memcpy(m.data + sizeof(uint32_t), &version, sizeof(version));
         m.offset = 0;
         T_ASSERT(!jass_readsnapshot(level.vm, &(jassSnapshot_t){ &m, memory_snapshot_read }));
@@ -476,5 +501,64 @@ TEST(wc3_custom_maps, shared_object_given_per_player_value_keeps_the_last_player
         "    call MultiboardSetTitleText(mb, \"player \" + I2S(GetPlayerId(GetLocalPlayer())))\n"
         "    call BJassAssert(MultiboardGetTitleText(mb) == \"player 15\", \"the last player's title stays\")\n"
         "endfunction\n"));
+}
+
+/* The unit of a type nearest to x on the line y = 0: the tests below place their units 64 apart. */
+static edict_t *unit_at(uint32_t class_id, float x) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = g_edicts + i;
+        if (ent->inuse && ent->class_id == class_id && fabsf(ent->s.origin2.x - x) < 1.0f) return ent;
+    }
+    return NULL;
+}
+
+/* X Hero Siege 3.45's -nofood command calls SetUnitUseFood; the unit leaves its owner's food used and comes back. */
+TEST(wc3_custom_maps, set_unit_use_food_takes_a_unit_out_of_its_owners_food) {
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    local integer base = GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_FOOD_USED)\n"
+        "    local unit u = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "    local integer used = GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_FOOD_USED) - base\n"
+        "    call BJassAssert(used > 0, \"a footman uses food\")\n"
+        "    call SetUnitUseFood(u, false)\n"
+        "    call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_FOOD_USED) == base, \"off\")\n"
+        "    call SetUnitUseFood(u, true)\n"
+        "    call BJassAssert(GetPlayerState(Player(0), PLAYER_STATE_RESOURCE_FOOD_USED) == base + used, \"on\")\n"
+        "endfunction\n"));
+}
+
+/* X Hero Siege F-Day staggers its golems' Thunder Clap with BlzSetUnitAbilityCooldown (0-based level); the fixture's
+ * Holy Light stands in. The value belongs to that unit's ability: the next cast's cooldown and the getter, not
+ * another unit's copy or the type's data; removing the ability forgets it. */
+TEST(wc3_custom_maps, unit_ability_cooldown_is_set_per_unit_and_level) {
+    edict_t *first, *second;
+    uint32_t const light = MAKEFOURCC('A','H','h','b');
+    T_ASSERT(run_test_jass(
+        "function main takes nothing returns nothing\n"
+        "    local unit a = CreateUnit(Player(0), 'hfoo', 0.0, 0.0, 0.0)\n"
+        "    local unit b = CreateUnit(Player(0), 'hfoo', 64.0, 0.0, 0.0)\n"
+        "    local real stock = BlzGetAbilityCooldown('AHhb', 0)\n"
+        "    call UnitAddAbility(a, 'AHhb')\n"
+        "    call UnitAddAbility(b, 'AHhb')\n"
+        "    call BlzSetUnitAbilityCooldown(a, 'AHhb', 0, 11.5)\n"
+        "    call BJassAssert(BlzGetUnitAbilityCooldown(a, 'AHhb', 0) == 11.5, \"set\")\n"
+        "    call BJassAssert(BlzGetUnitAbilityCooldown(a, 'AHhb', 1) == BlzGetAbilityCooldown('AHhb', 1), \"lvl 2\")\n"
+        "    call BJassAssert(BlzGetUnitAbilityCooldown(b, 'AHhb', 0) == stock, \"other unit\")\n"
+        "    call BJassAssert(BlzGetAbilityCooldown('AHhb', 0) == stock, \"type data\")\n"
+        "endfunction\n"));
+    first = unit_at(MAKEFOURCC('h','f','o','o'), 0.0f);
+    second = unit_at(MAKEFOURCC('h','f','o','o'), 64.0f);
+    T_NOT_NULL(first);
+    T_NOT_NULL(second);
+    if (!first || !second) return;
+    S_SpellStartCooldown(first, light, 1); /* the cast commit's call */
+    T_FEQ(S_SpellCooldownRemaining(first, light), 11.5f, 0.01f);
+    S_SpellStartCooldown(second, light, 1);
+    T_FEQ(S_SpellCooldownRemaining(second, light), G_AbilityLevel(light, 1)->cool, 0.01f);
+    T_ASSERT(G_ActorRemoveSkill(first, light));
+    T_ASSERT(G_ActorAddSkill(first, light));
+    S_SpellEndCooldown(first, light);
+    S_SpellStartCooldown(first, light, 1);
+    T_FEQ(S_SpellCooldownRemaining(first, light), G_AbilityLevel(light, 1)->cool, 0.01f);
 }
 #endif

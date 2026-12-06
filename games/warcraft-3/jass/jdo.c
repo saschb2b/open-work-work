@@ -21,7 +21,8 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
                                        iteration costs at least one, so no loop that works there runs longer */
-#define BZ_JASS_SNAPSHOT_VERSION 13 // format version; v12 per-player values (lanes), v13 the return-bug handle id table
+#define BZ_JASS_SNAPSHOT_VERSION 14 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+                                    // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
@@ -221,6 +222,14 @@ static uint32_t jass_gettime(void) {
 static player_t *jass_getplayerbyindex(uint32_t number) {
     return jass_host.GetPlayerByNumber ? jass_host.GetPlayerByNumber(number) : NULL;
 }
+
+/* Enter lane k's context. False for a lane the host gives no player (a classic map's engine players 12-23 have no
+ * machine): it runs no per-player code and agrees with every value. Without a host every lane counts. */
+static bool jass_enterlane(uint32_t k) {
+    return (currentplayer = jass_getplayerbyindex(k)) || !jass_host.GetPlayerByNumber;
+}
+
+static bool jass_lanelive(uint32_t k) { return !jass_host.GetPlayerByNumber || jass_getplayerbyindex(k); }
 
 /* Lane of the player whose context runs (currentplayer), or -1 in the shared context. */
 static int32_t jass_currentlane(void) {
@@ -1912,12 +1921,17 @@ static bool jass_truth(jassVar_t const *var) {
     }
 }
 
-/* Players (bit k = lane k) for whom the value is true; a shared value is true for all or none. */
+/* Players (bit k = lane k) for whom the value is true; a shared value is true for all or none. Lanes with no player
+ * (jass_lanelive) count as agreeing: true for every live lane is every lane. */
 static uint32_t jass_truthmask(jassVar_t const *var) {
-    uint32_t mask = 0;
+    uint32_t mask = 0, live = 0;
     if (!var->lanes) return jass_truth(var) ? BZ_JASS_ALL_LANES : 0;
-    FOR_LOOP(k, BZ_JASS_LANES) if (jass_truth(&var->lanes[k])) mask |= 1u << k;
-    return mask;
+    FOR_LOOP(k, BZ_JASS_LANES) {
+        if (!jass_lanelive(k)) continue;
+        live |= 1u << k;
+        if (jass_truth(&var->lanes[k])) mask |= 1u << k;
+    }
+    return live && mask == live ? BZ_JASS_ALL_LANES : mask;
 }
 
 /* Callers with one answer for every player (exitwhen, a filter the engine evaluates) get "true when any player's
@@ -2014,15 +2028,20 @@ static bool jass_samevalue(jassVar_t const *a, jassVar_t const *b) {
     }
 }
 
-/* Lanes that all hold one value become that shared value again, so per-player values do not spread needlessly. */
+/* Lanes that all hold one value become that shared value again, so per-player values do not spread needlessly.
+ * Lanes with no player (jass_lanelive) hold whatever they were left and do not count. */
 static void jass_collapse(jassVar_t *var) {
-    jassVar_t *lanes = var->lanes;
+    jassVar_t *lanes = var->lanes, *first = NULL;
     if (!lanes) return;
-    for (uint32_t k = 1; k < BZ_JASS_LANES; k++)
-        if (!jass_samevalue(&lanes[0], &lanes[k])) return;
+    FOR_LOOP(k, BZ_JASS_LANES) {
+        if (!jass_lanelive(k)) continue;
+        if (!first) first = &lanes[k];
+        else if (!jass_samevalue(first, &lanes[k])) return;
+    }
+    if (!first) return;
     var->lanes = NULL;
-    var->value = lanes[0].value, var->ref = lanes[0].ref;
-    lanes[0].value = NULL, lanes[0].ref = NULL;
+    var->value = first->value, var->ref = first->ref;
+    first->value = NULL, first->ref = NULL;
     FOR_LOOP(k, BZ_JASS_LANES) jass_setnull(&lanes[k]);
     jass_free(lanes);
 }
@@ -2049,6 +2068,9 @@ static uint32_t jass_pushlanes(jass_t *j, jassVar_t *built) {
     *var = *built;
     memset(built, 0, sizeof(*built));
     if (!var->type) var->type = &jass_types[jasstype_handle];
+    /* A lane nothing ran for (no player, or a native that answered nothing there) is a null of the value's type, so a
+     * snapshot can write it. */
+    FOR_LOOP(k, var->lanes ? BZ_JASS_LANES : 0) if (!var->lanes[k].type) var->lanes[k].type = var->type;
     jass_collapse(var);
     return 1;
 }
@@ -2068,7 +2090,7 @@ static uint32_t jass_evalperplayer(jass_t *j, token_t const *token, uint32_t (*e
     player_t *const previous = currentplayer;
     jassVar_t built = { 0 };
     FOR_LOOP(k, BZ_JASS_LANES) {
-        currentplayer = jass_getplayerbyindex(k);
+        if (!jass_enterlane(k)) continue;
         uint32_t const count = eval(j, token);
         if (!count) jass_pushnull(j);
         jass_poplane(j, &built, k);
@@ -2137,7 +2159,7 @@ static uint32_t jass_callperplayer(jass_t *j, uint32_t args, cstring_t name) {
         if (arg->lanes && arg->type && !strcmp(arg->type->name, "player")) addressed = true;
     }
     FOR_LOOP(k, BZ_JASS_LANES) {
-        currentplayer = jass_getplayerbyindex(k);
+        if (!jass_enterlane(k)) continue;
         FOR_LOOP(i, args + 1) jass_pushvalue(j, &j->stack[base + i]);
         uint32_t const count = jass_call(j, args);
         if (!count) continue;
@@ -2179,7 +2201,7 @@ static void jass_runperplayerif(jass_t *j, token_t const *branch, uint32_t mask)
     FOR_LOOP(k, BZ_JASS_LANES) {
         token_t const *taken = branch;
         bool take = mask >> k & 1;
-        currentplayer = jass_getplayerbyindex(k);
+        if (!jass_enterlane(k)) continue;
         while (!take && (taken = taken->elseblock))
             take = !taken->condition || (jass_dotoken(j, taken->condition) && jass_popboolean(j));
         if (take && taken->body) eval_TOKENS(j, taken->body);
@@ -2479,10 +2501,7 @@ static void jass_set_array_value(jass_t *j, token_t const *token, jassAssign_t c
         jassAssign_t lane = *a;
         lane.lanewrite = true;
         jass_discard(j, 1);
-        FOR_LOOP(k, BZ_JASS_LANES) {
-            currentplayer = jass_getplayerbyindex(k);
-            jass_set_array_value(j, token, &lane);
-        }
+        FOR_LOOP(k, BZ_JASS_LANES) if (jass_enterlane(k)) jass_set_array_value(j, token, &lane);
         currentplayer = previous;
         return;
     }

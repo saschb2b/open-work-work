@@ -6,6 +6,8 @@ The Module menu (`WESTRING_MENU_MODULE`, after Advanced) shows the map's `war3ma
 Trigger Editor's window: Trigger Editor (`WESTRING_MENU_MODULE_SCRIPTS`, F4) opens it between the toolbar and the
 status bar, titled `WESTRING_MODULE_SCRIPTS`, with the label `WESTRING_CUSTOMSCRIPT_TEXT` over the text and the line
 numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box shut it, and closing the map does too.
+A map without a script, as [New Map](new-map.md) makes it, gets an empty `war3map.j` when the window opens; the map
+stays unchanged until something is typed or pasted in.
 While the caret is in the text, plain keys (Delete, the layers' letters, F4) are the text's; Ctrl shortcuts stay the
 editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
 
@@ -23,8 +25,10 @@ over the map's custom script code.
   and their replacement, after the common start and end), which grows while the caret moves only with the typing. A
   caret moved by mouse or arrow key, Undo or Redo, a save, test-play, Validate, closing the window or the map ends it.
   The Edit menu names it `WESTRING_UNDO_MODIFY_TRIGGER` (**TODO:** not compared with World Editor's Undo). Whatever
-  else changes `war3map.j` (as the Scenario dialogs will, for World Editor's generated functions) calls `Ed_ScriptReload` after its edit and its
-  Undo and Redo, so the window and the document never hold two copies.
+  else changes `war3map.j` (Map Properties and the Scenario dialog, for World Editor's generated parts: `CMD_PROPS`)
+  calls `Ed_ScriptReload` after its edit and its Undo and Redo, so the window and the document never hold two copies:
+  without it, the window's old text read as typing and put the old script back. A map opened or closed shows its
+  script from the top (the scroll is reset with the window).
 - **The check** is `jass_check` (`games/warcraft-3/jass/jcheck.c`): the VM's own parser over `Scripts\common.j`, then
   `Scripts\Blizzard.j`, then the map's script, each against the declarations of those before it, without running it.
   The bases are the map's own when it imports them, else the edition's archives' (The Frozen Throne finds

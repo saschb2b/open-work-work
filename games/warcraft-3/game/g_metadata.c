@@ -819,6 +819,7 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
     uint32_t mask = 0;
     cstring_t p = text;
     char *end = NULL;
+    bool authored = false;
 
     while (p && (*p == ' ' || *p == '\t')) p++;
     if (p && *p >= '0' && *p <= '9') {
@@ -845,10 +846,15 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
         else if (!strcasecmp(token, "debris"))     mask |= WC3_TARGET_FLAG_DEBRIS;
         else if (!strcasecmp(token, "decoration")) mask |= WC3_TARGET_FLAG_DECORATION;
         else if (!strcasecmp(token, "bridge"))     mask |= WC3_TARGET_FLAG_BRIDGE;
+        authored |= G_GetTargetType(token) != TARG_NONE;
         while (*p && *p != ',') p++;
         if (*p == ',') p++;
     }
-    return mask;
+    /* A list that authors targets ("enemies", "enemies,vulnerable") but names no type admits every unit type, as the
+     * spell target rule does (Warsmash canBeTargetedBy). Legion TD's King and creeps author exactly that; reading it
+     * as "attacks nothing" left leaked creeps standing at the King. An empty list ("_") or "none" attacks nothing. */
+    return authored && !mask ? WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE |
+                               WC3_TARGET_FLAG_WARD : mask;
 }
 
 static void NormalizeWeaponTargetMasks(UnitWeapons_t *rows, uint32_t count) {
@@ -2177,7 +2183,15 @@ UnitBalance_t const *G_UnitBalance(uint32_t id) {
     row = FS_SLKLookup(&balance_idx, ResolveUnitID(id));
     return row ? row : &zero;
 }
-UpgradeData_t const *G_UpgradeData(uint32_t id) { static UpgradeData_t zero; UpgradeData_t *row = FS_SLKLookup(&upgrade_idx, id); return row ? row : &zero; }
+/* A map's own upgrade (war3map.w3q, g_upgrade_map.c) before the table's: a custom one, or a standard one it changes. */
+UpgradeData_t const *G_UpgradeData(uint32_t id) {
+    static UpgradeData_t zero;
+    UpgradeData_t const *row = G_MapUpgradeData(id);
+    if (!row) row = FS_SLKLookup(&upgrade_idx, id);
+    return row ? row : &zero;
+}
+
+UpgradeData_t const *G_StandardUpgradeData(uint32_t id) { return FS_SLKLookup(&upgrade_idx, id); }
 UnitProfile_t const *G_UnitProfile(uint32_t id) {
     static UnitProfile_t zero;
     static UnitProfile_t temple_profile;
@@ -2716,6 +2730,7 @@ uint32_t G_AbilityDataGeneration(void) { return ability_data_generation; }
 void ShutdownUnitData(void) {
     G_SetMapUnitOverrides(NULL);
     G_SetMapAbilityOverrides(NULL);
+    G_SetMapUpgradeOverrides(NULL);
     FS_SLKFreeIndex(&profile_idx);
     FS_SLKFreeRows(profile_schema, g_UnitProfile, g_UnitProfileCount, sizeof(*g_UnitProfile));
     g_UnitProfile = NULL; g_UnitProfileCount = 0;
@@ -2845,6 +2860,7 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
     uint32_t buff_parent = 0;
 
     if ((value = G_MapItemText(category, field))) return value;
+    if ((value = G_MapUpgradeText(category, field))) return value;
     if ((value = MapBuffText(category, field, &buff_parent))) return value;
     if (buff_parent) {
         char parent[5] = { 0 };
@@ -2873,7 +2889,14 @@ cstring_t FindConfigValue(cstring_t category, cstring_t field) {
             return value;
         }
     }
-    return NULL;
+    /* A map's custom item reads what its record leaves unset from its base item, as World Editor copies the base.
+     * This used to look for [I01W] in ItemFunc.txt and find nothing, so BattleShips' copies of the Goblin Night Scope
+     * and the Ankh showed white inventory buttons. Own buffer: the category is often GetClassName's static one. */
+    uint32_t id, base;
+    char parent[5] = { 0 };
+    if (strlen(category) != 4 || (memcpy(&id, category, 4), base = G_ItemBaseID(id)) == id) return NULL;
+    memcpy(parent, &base, 4);
+    return FindConfigValue(parent, field);
 }
 
 #ifdef BZ_TESTS

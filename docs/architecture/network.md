@@ -496,6 +496,14 @@ Insane) and `handicap` the percent of hit points the player's units get; `SV_Lob
 copies them into the map player, where the game reads them at spawn (`G_InitMapPlayerSlot`); a player no slot names
 keeps 0, which the game reads as its defaults (100%, Normal).
 
+`race` is `playerRace_t`: 0 Random (the setup screen's default unless the W3I fixes the settings), 1 Human, 2 Orc,
+3 Undead, 4 Night Elf. The map player keeps the slot's race, so the loading screen shows Random and
+`IsPlayerRacePrefSet(RACE_PREF_RANDOM)` holds. A playing slot left at Random plays a race drawn at the start
+(`G_StartRace` in `g_spawn.c` sets `player_t.race`, which `GetPlayerRace` answers). Before that, such a player
+played no race, and melee maps gave it Blizzard.j's `MeleeStartingUnitsUnknownRace`: twelve sheep and no base.
+`process_map_launch.random_race_becomes_a_race_at_start` (`make test-wc3-map-launch`) launches through the lobby
+with a Random human slot and a fixed Orc computer slot.
+
 Single-player Start uses `lobby_start_local` before publishing slot settings and issuing `map`. This starts
 a fresh loopback lobby even if the previous LAN lobby used the same map. It drops remote clients and closes
 the server UDP socket. Ordinary LAN starts still reuse same-map lobbies and carry connected clients into the map.
@@ -588,6 +596,15 @@ handing every datagram to the other side's real entry point: `server_net.lan_map
 (134 MB, byte for byte, then `mapready` for a path with a space through `SV_ParseClientMessage`) and
 `server_net.lan_map_transfer_refuses_a_size_no_map_has`. `user_maps.*` in `test-commands` cover the `.part` file and
 `FS_OpenStream` on a loose file and on an archive member.
+
+## Player numbers (protocol 32)
+
+`MAX_PLAYERS` is 28, 1.29's layout: players 0-23, the neutrals 24-27 (`common/mapinfo.h`). `MAX_CLIENTS` equals it
+(it was 24 beside 16 players), so every player number has a game client. What moved on the wire: `CS_PLAYERSKINS`
+holds 28 entries, so `CS_GENERAL` and every configstring after it start four places later and `MAX_GENERAL` is 56;
+`svc_lobby_setup` can carry 24 slots and colours 0-23; the loading screen's per-player progress rows
+(`UI_STAT_LOADING_PLAYER_PROGRESS`) are 223-246 for players 0-23 (`UI_LOADING_PLAYERS`), where they were 231-246. Map numbering and the classic 12-slot translation are in
+[Reforged-era maps](../games/warcraft-3/reforged-maps.md#player-slots).
 
 ## Entity numbers and entity sounds (protocol 30)
 

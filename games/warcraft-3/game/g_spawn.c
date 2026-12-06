@@ -5,6 +5,8 @@
 
 #define MAX_SPAWN_ITERATIONS 10
 #define MAX_REPOSITION_BLOCKERS 256 // entities; bounded broad-phase results, any hit rejects the point
+#define UNSTUCK_CELL 32.0f // world units; one pathing cell, the ring step of 1.29.2's free-spot search (0x8bf620)
+#define UNSTUCK_RINGS 31 // rings; 0x7fce70 allows 32 tries and the point itself is the first, 992 units of reach
 
 extern jassModule_t jass_funcs[];
 extern jassRawcode_t jass_rawcodes[];
@@ -146,7 +148,7 @@ void G_InitJassHost(void) {
         .ReadFile = Game_ReadFile,
         .natives = jass_funcs,
         .rawcodes = jass_rawcodes,
-        .GetPlayerByNumber = G_GetPlayerByNumber,
+        .GetPlayerByNumber = G_GetLanePlayer,
         .TimerCoroutineValid = G_TimerCoroutineValid,
         .SaveHandle = G_SaveJassHandle,
         .LoadHandle = G_LoadJassHandle,
@@ -635,6 +637,18 @@ static uint32_t G_RacePreference(mapPlayer_t const *player) {
     }
 }
 
+/* The race a player plays. A lobby slot left at Random (the setup screen's default) used to play race none:
+ * GetPlayerRace answered no race and Blizzard.j's MeleeStartingUnits gave it MeleeStartingUnitsUnknownRace's twelve
+ * sheep instead of a base. It now plays one of the four races, drawn at the start. The map player's playerRace stays
+ * Random, so the loading screen shows Random and G_RacePreference keeps RACE_PREF_RANDOM. Without a lobby (a
+ * campaign, a direct +map) the W3I race stands as it is. */
+static playerRace_t G_StartRace(mapPlayer_t const *player) {
+    bool const plays = player && (player->playerType == kPlayerTypeHuman || player->playerType == kPlayerTypeComputer);
+    if (!player || player->playerRace != kPlayerRaceNone || !player->lobbyResolved || !plays)
+        return player ? player->playerRace : kPlayerRaceNone;
+    return (playerRace_t)(kPlayerRaceHuman + G_Rand() % (kPlayerRaceNightElf - kPlayerRaceHuman + 1));
+}
+
 /* The lobby slot's handicap and AI level, as the server resolved them into the map player. A player no slot names
  * (handicap 0: no lobby, a campaign, a direct +map) starts at 100% and Normal, GetPlayerHandicap's and
  * GetAIDifficulty's values in a game without a lobby. The native handicap is a multiplier: Blizzard.j's
@@ -668,7 +682,7 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     ps->team = G_MapPlayerTeam(mapinfo, playernum);
     ps->color = player ? player->color : playernum;
     if (playernum == PLAYER_NEUTRAL_PASSIVE) ps->color = WC3_PLAYER_COLOR_LIGHT_GRAY;
-    ps->race = player ? player->playerRace : kPlayerRaceNone;
+    ps->race = G_StartRace(player);
     ps->name = (string_t)name;
     ps->start_location = player ? (int32_t)playernum : -1;
     ps->stats[PLAYERSTATE_FOOD_CAP_CEILING] = (uint16_t)MIN(MAX(0, game.constants.foodCeiling), USHRT_MAX);
@@ -697,7 +711,8 @@ static void G_InitMapPlayer(edict_t *clent, mapInfo_t const *mapinfo, uint32_t p
     if (mapinfo) {
         FOR_LOOP(i, mapinfo->num_techAvailabilities) {
             mapTechAvailability_t const *tech = mapinfo->techAvailabilities + i;
-            if (tech->playerFlags & (1u << playernum)) {
+            /* The w3i's player bits are the map's slots: a classic map's neutrals are bits 12-15. */
+            if (tech->playerFlags & (1u << G_PlayerMapSlot(playernum))) {
                 G_SetPlayerTechMaxAllowed(clent->client, tech->techID, 0);
             }
         }
@@ -957,8 +972,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
 //            printf("%.4s", )
 //        }
         uint32_t owner;
-        /* Doodads default to Neutral Passive; 1.29+ placements name the neutrals 24-27, which used to fall back to
-         * Neutral Passive, so Neutral Hostile creeps spawned passive. */
+        /* Doodads default to Neutral Passive; placements name the neutrals 12-15 or 24-27 as their map numbers them.
+         * Only a classic map's slots 16-23, which no player holds, are skipped. */
         if (!G_MapSlotPlayer(doodad->player, &owner)) {
             skipped_slot_owned++;
             continue;
@@ -1060,8 +1075,8 @@ void G_SpawnEntities(cstring_t map_path, mapLoadYield_t yield) {
                      map_path, spawn_count, spawned_entities, spawned_units, spawned_destructables,
                      spawned_static_scenery, skipped_script_owned);
     if (skipped_slot_owned)
-        fprintf(stderr, "WC3: skipped %u placements owned by slots %u-%u; the engine has 12 player slots\n",
-                skipped_slot_owned, PLAYER_NEUTRAL_AGGRESSIVE, MAP_WIDE_PLAYER_SLOTS - 1);
+        fprintf(stderr, "WC3: skipped %u placements owned by slots no player of this %u-player map holds\n",
+                skipped_slot_owned, MapInfo_NeutralSlot(level.mapinfo));
 }
  
 /* Spawn a unit at a point while allowing map-restoration paths to skip presentation-only birth. */
@@ -1302,37 +1317,32 @@ static bool G_CanRepositionUnitAt(edict_t *unit, vec2_t const *point) {
     return gi.BoxEdicts(&area, blockers, MAX_REPOSITION_BLOCKERS, G_RepositionBlocker) == 0;
 }
 
-/* Warcraft III SetUnitPosition is not the raw X/Y setter. Warsmash models the
- * native through CUnit.setPointAndCheckUnstuck(): test the requested point,
- * then walk a deterministic 64-world-unit square spiral for at most 300
- * candidates. Keep the requested point as the fallback when no candidate is
- * legal, matching Warsmash's outputX/outputY initialization. */
+/* The free-spot search of 1.29.2's CreateUnit and SetUnitPosition, which share it: CreateUnit through
+ * 0x687ca0 and SetUnitPosition through unit vtable 0x180 (0x66bef0 -> 0x6bdf50) both reach unit vtable 0xdc
+ * (0x66c240 -> 0x6be040 -> 0x7fce70 -> 0x8bf620). A free requested point is kept exactly. Otherwise up to 31 rings of
+ * pathing cells around the point's cell, counted from the map minimum, are walked in mode 2 (scanner 0x8c06e0):
+ * from the ring's south-west corner east along its south row, north up its east column, west along its north row
+ * and south down its west column, testing each cell after its step and placing the unit on the first free cell's
+ * center (an ordinary unit's vtable 0xac, 0x66e120, asks for centers). Without a free cell the requested point is
+ * kept and the unit is created overlapping. This replaced a Warsmash 300-point, 64-unit spiral that reached about
+ * 544 units and picked other spots than retail. */
 bool G_FindUnitUnstuckPosition(edict_t *unit, vec2_t const *requested, vec2_t *out) {
-    int check_x = 0, check_y = 0;
-
-    if (!unit || !requested || !out) {
-        return false;
-    }
+    static int const step[4][2] = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } };
+    vec2_t const min = CM_GetWorldBounds().min;
+    if (!unit || !requested || !out) return false;
     *out = *requested;
-    for (int i = 0; i < 300; i++) {
-        vec2_t const candidate = {
-            requested->x + check_x * 64.0f,
-            requested->y + check_y * 64.0f,
-        };
-        int const phase = ((int)floor(sqrt((double)(4 * i + 1)))) % 4;
-
-        if (G_CanRepositionUnitAt(unit, &candidate)) {
-            *out = candidate;
-            return true;
-        }
-
-        /* Equivalent to Warsmash's cardinal cos/sin update, without relying
-         * on floating-point truncation around PI/2 and 3*PI/2. */
-        switch (phase) {
-        case 0: check_x--; break;
-        case 1: check_y--; break;
-        case 2: check_x++; break;
-        default: check_y++; break;
+    if (G_CanRepositionUnitAt(unit, requested)) return true;
+    for (int ring = 1; ring <= UNSTUCK_RINGS; ring++) {
+        int x = (int)floorf((requested->x - min.x) / UNSTUCK_CELL) - ring;
+        int y = (int)floorf((requested->y - min.y) / UNSTUCK_CELL) - ring;
+        FOR_LOOP(side, 4) FOR_LOOP(i, 2 * ring) {
+            vec2_t cell;
+            x += step[side][0], y += step[side][1];
+            cell = MAKE(vec2_t, min.x + (x + 0.5f) * UNSTUCK_CELL, min.y + (y + 0.5f) * UNSTUCK_CELL);
+            if (G_CanRepositionUnitAt(unit, &cell)) {
+                *out = cell;
+                return true;
+            }
         }
     }
     return false;

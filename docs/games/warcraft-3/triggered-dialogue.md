@@ -218,7 +218,7 @@ The following transmission limitations remain:
   transports RGB/`extraEffects` but the overlay does not yet apply those extended
   visual parameters. See [alerts-and-minimap-pings.md](alerts-and-minimap-pings.md).
 - `AddIndicator` and `UnitAddIndicator` now emit a temporary selection-circle-style indicator. The supplied
-  RGBA tint flashes twice using a fixed one-second client lifetime, follows the widget while it is rendered, and
+  RGBA tint flashes twice over the 1.29.2 lifetime of 1.1 s (300 ms on, 300 ms off), follows the widget while it is rendered, and
   does not change authoritative selection membership. Blizzard.j's `UnitAddIndicatorBJ` calls `AddIndicator`, so
   both native entry points share this path. Hidden/fogged widgets do not gain visibility merely from an indicator.
 - `SetCinematicScene` now applies player colors supported by the renderer to both gameplay and full-cinematic portraits. The wire frame carries the color through `uiFrame_t.stat`, and `SCR_LayoutDrawPortrait` assigns it to the portrait render entity. The renderer still has 16 replaceable team-color textures; extended common.j colors are deliberately normalized to color slot 0 instead of wrapping through the renderer mask.

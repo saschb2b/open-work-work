@@ -122,6 +122,7 @@ static void UI_MenuProfileSelect_f(void);
 static void UI_MenuMissionSelect_f(void);
 static void UI_MenuDifficulty_f(void);
 static void UI_MenuLANSelect_f(void);
+static void UI_MenuLANPick_f(void);
 static void UI_MenuSlotTeam_f(void);
 static void UI_MenuSlotColor_f(void);
 static void UI_MenuSlotType_f(void);
@@ -187,6 +188,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
     { "menu_single_player_difficulty", UI_MenuDifficulty_f },
     { "menu_lan_select", UI_MenuLANSelect_f },
+    { "menu_lan_pick", UI_MenuLANPick_f },
     { "menu_game_setup_slot_team_next", UI_MenuSlotTeam_f },
     { "menu_game_setup_slot_color_next", UI_MenuSlotColor_f },
     { "menu_game_setup_slot_type", UI_MenuSlotType_f },
@@ -801,6 +803,16 @@ static void UI_MenuSetupMap_f(void) {
         return;
     }
     if (UI_RequestGameSetup()) GameSetup_LoadMap(mi.Cmd_Argv(1));
+}
+
+/* The next map list load (opening the screen, menu_lan_refresh) opens this map's folder and selects it, as the map
+ * browser does for a download; scripts name a map by path instead of a row that depends on the other folders. */
+static void UI_MenuLANPick_f(void) {
+    if (mi.Cmd_Argc() != 2 || !*mi.Cmd_Argv(1)) {
+        fprintf(stderr, "UI: %s expects a map path\n", mi.Cmd_Argv(0));
+        return;
+    }
+    LAN_PickMap(mi.Cmd_Argv(1));
 }
 
 /* Chat retains the optional legacy numeric ownership prefix and the complete message. */

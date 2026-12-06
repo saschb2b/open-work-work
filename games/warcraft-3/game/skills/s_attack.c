@@ -723,6 +723,11 @@ static bool T_DamageInternal(edict_t *target, edict_t *attacker, int damage, boo
                    ((target->svflags & SVF_MONSTER) ||
                     (G_IsDestructable(target) && G_DestructableCanBeAttackedBy(attacker, target))) &&
                    G_PlayerInstantKill(attacker->s.player);
+    /* An illusion's damage dealt factor scales all it deals (primary hit, splash, bonuses included) rather than
+     * adding to the percent auras; stock 0 deals nothing, so no on-hit effect follows either. */
+    if (attacker && !instant_kill)
+        damage = (int)((float)damage * MAX(0.0f, 1.0f + unit_status_modifier_total(attacker, WC3_STATUS_MOD_DAMAGE_DEALT_PERCENT)));
+    if (damage <= 0) return false;
     damage = S_ManaShieldDamage(target, damage);
     if (instant_kill) damage = MAX(damage, (int)ceilf(target->health.value));
     if (damage <= 0) return false;

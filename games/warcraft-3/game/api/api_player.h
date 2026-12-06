@@ -155,17 +155,18 @@ static cstring_t PlayerName(player_t *player) {
     return player && player->name ? player->name : "";
 }
 uint32_t GetPlayerName(jass_t *j) { return jass_pushstring(j, PlayerName(jass_checkhandle(j, 1, "player"))); }
+/* forWhichPlayer buys unitToBuild (a unit or an item) from a neutral shop, through a customer of theirs in the
+ * shop's range, as with the shop's button (G_ShopSell). The point and target forms stay unimplemented below. */
+static bool NeutralSale(jass_t *j, uint32_t id) {
+    player_t *player = jass_checkhandle(j, 1, "player");
+    edict_t *shop = jass_checkhandle(j, 2, "unit");
+    return player && shop && G_ShopSell(PLAYER_ENT(player), shop, id);
+}
 uint32_t IssueNeutralImmediateOrder(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //cstring_t unitToBuild = jass_checkstring(j, 3);
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, NeutralSale(j, G_StringOrderId(jass_checkstring(j, 3))));
 }
 uint32_t IssueNeutralImmediateOrderById(jass_t *j) {
-    //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
-    //handle_t neutralStructure = jass_checkhandle(j, 2, "unit");
-    //int32_t unitId = jass_checkinteger(j, 3);
-    return jass_pushboolean(j, 0);
+    return jass_pushboolean(j, NeutralSale(j, (uint32_t)jass_checkinteger(j, 3)));
 }
 uint32_t IssueNeutralPointOrder(jass_t *j) {
     //handle_t forWhichPlayer = jass_checkhandle(j, 1, "player");
@@ -197,17 +198,15 @@ uint32_t IssueNeutralTargetOrderById(jass_t *j) {
     //handle_t target = jass_checkhandle(j, 4, "widget");
     return jass_pushboolean(j, 0);
 }
-/* JASS numbers players in the map's own layout (G_MapSlotPlayer). Slots 12-23 of a 1.29+ 24-slot map have no
- * engine player and give null, like an unused slot; they used to alias the neutrals, so the map's observer setup
- * rewired Neutral Hostile and Neutral Passive. */
+/* JASS numbers players in the map's own layout (G_MapSlotPlayer): 0-27 for a 1.29+ map, 0-15 for a classic one. A
+ * number past them gives null, and natives given null do nothing; Player(16-23) of a classic map used to give
+ * Neutral Passive. */
 uint32_t Player(jass_t *j) {
     int32_t number = jass_checkinteger(j, 1);
     uint32_t engine;
-    if (G_MapSlotPlayer((uint32_t)number, &engine))
+    if (number >= 0 && G_MapSlotPlayer((uint32_t)number, &engine))
         return jass_pushlighthandle(j, G_GetPlayerByNumber(engine), "player");
-    if (MapInfo_NeutralSlot(level.mapinfo) == MAP_WIDE_PLAYER_SLOTS) return jass_pushnullhandle(j, "player");
-    /* TODO: a 12-slot map's Player(16-23) still gets G_GetPlayerByNumber's Neutral Passive (see GetBJMaxPlayers). */
-    return jass_pushlighthandle(j, G_GetPlayerByNumber((uint32_t)number), "player");
+    return jass_pushnullhandle(j, "player");
 }
 /* Each retail machine answers its own player. In one player's context (a local-player branch) that is the player;
  * in the shared context the answer differs per player and the VM keeps one lane per player. */

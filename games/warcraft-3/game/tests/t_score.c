@@ -174,7 +174,9 @@ TEST(wc3_score, score_log_runtime_cvar_controls_output) {
     }
 
     fflush(stderr);
-    redirected = dup2(fileno(capture), STDERR_FILENO) == STDERR_FILENO;
+    /* dup2 returns the new descriptor on POSIX but 0 on Windows' CRT; -1 is the failure both agree on. Comparing
+     * with STDERR_FILENO failed on Windows although stderr was redirected. */
+    redirected = dup2(fileno(capture), STDERR_FILENO) != -1;
     if (redirected) {
         gi.CvarString = score_debug_test_cvar_disabled;
         BZ_WC3_SCORE_LOG("score gate marker=disabled");
@@ -191,7 +193,7 @@ TEST(wc3_score, score_log_runtime_cvar_controls_output) {
     }
     fclose(capture);
     T_ASSERT(redirected);
-    T_EQ(restored, STDERR_FILENO);
+    T_ASSERT(restored != -1);
     T_ASSERT(strstr(diagnostic, "marker=disabled") == NULL);
 #ifdef BZ_WC3_DEBUG_SCORE
     T_ASSERT(strstr(diagnostic, "WC3_RESULT score gate marker=enabled") != NULL);

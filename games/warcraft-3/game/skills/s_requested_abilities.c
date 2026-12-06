@@ -669,17 +669,31 @@ static edict_t *reincarnation_item(edict_t const *unit, uint32_t *code) {
     return NULL;
 }
 
-/* The unit's own Reincarnation goes first; a carried Ankh only when that is absent or cooling down. The Ankh's charge
- * is used at death, so a perishable one leaves the inventory before the unit comes back. */
-void S_ReincarnationOnDeath(edict_t *unit) {
+/* The reincarnation a dying unit has ready: its own Reincarnation first, a carried Ankh only when that is absent or
+ * cooling down. Returns its rawcode, 0 for none, with its level and the Ankh (NULL for the unit's own). Reads only,
+ * so the death path can ask before it publishes the death and act after. */
+static uint32_t reincarnation_pick(edict_t const *unit, uint32_t *level, edict_t **item) {
     static uint32_t const codes[] = { MAKEFOURCC('A','O','r','e'), MAKEFOURCC('A','C','r','n'), MAKEFOURCC('A','N','r','n') };
-    uint32_t code = 0, level = 0;
-    edict_t *thinker, *item = NULL;
-    FOR_LOOP(i, sizeof(codes) / sizeof(*codes)) if ((level = G_UnitAbilityLevel(unit, codes[i]))) { code = codes[i]; break; }
-    if (!level || !S_SpellCooldownReady(unit, code)) {
-        if (!(item = reincarnation_item(unit, &code))) return;
-        level = 1;
-    }
+    uint32_t code = 0;
+    *level = 0, *item = NULL;
+    FOR_LOOP(i, sizeof(codes) / sizeof(*codes)) if ((*level = G_UnitAbilityLevel(unit, codes[i]))) { code = codes[i]; break; }
+    if (*level && S_SpellCooldownReady((edict_t *)unit, code)) return code;
+    *level = 1;
+    return (*item = reincarnation_item(unit, &code)) ? code : 0;
+}
+
+bool S_UnitWillReincarnate(edict_t const *unit) {
+    uint32_t level;
+    edict_t *item;
+    return reincarnation_pick(unit, &level, &item) != 0;
+}
+
+/* The Ankh's charge is used at death, so a perishable one leaves the inventory before the unit comes back. */
+void S_ReincarnationOnDeath(edict_t *unit) {
+    uint32_t level;
+    edict_t *thinker, *item;
+    uint32_t const code = reincarnation_pick(unit, &level, &item);
+    if (!code) return;
     thinker = G_Spawn(); thinker->owner = unit; thinker->class_id = code; thinker->s.origin2 = unit->s.origin2;
     thinker->goalentity = reincarnation_spawn_tombstone(&unit->s.origin2);
     G_AddChannel(thinker);

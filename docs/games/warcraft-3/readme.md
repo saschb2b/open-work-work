@@ -126,6 +126,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Ability And Item Effects](ability-and-item-effects.md)
 - [Eight Item Retail Behavior](eight-item-retail-behavior.md): invulnerability potion, item Immolation, Lion Horn aura, chain dispel, runes, and quest item caveats.
 - [Cyclone](cyclone.md): organic-enemy action lock, ROC BuffID fallback, TFT `organic` targs.
+- [Illusions](illusions.md): Mirror Image and Wand of Illusion; damage dealt/taken factors on the illusion's buff, timed life, dispel death.
 - [Entangling Roots](entangling-roots.md): BEer root/disarm, channel interruption, authored Eer1 DPS, dispel/save lifecycle.
 - [Volcano](volcano.md): channeled molten-rock waves; Dur is stun length, DataB×DataC is channel length.
 - [Pocket Factory](pocket-factory.md): timed factory producer; DataB is Clockwerk unitCode via `S_SpellDataId`.
@@ -152,6 +153,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Score Debug Build](score-debug-build.md): `WC3_DEBUG_SCORE=1` plus runtime cvar, compiled-out logging and regression coverage.
 - [Retail Score Experiments](retail-score-experiments.md): repeatable retail map extraction, passive score tracing, safe repacking, Wine capture, and UnitBalance comparison.
 - [Custom-Map Compatibility Sweep](custom-map-compatibility.md): running popular custom maps in bulk, the fixes it led to, and the open gaps.
+- [Hero Siege Maps](hero-siege.md): X Hero Siege from hero pick to the last boss, the castle's damage, 3.12's chain to victory, per-version status and a scripted run.
 - [DotA Custom-Map Playability](dota-map-playability.md): protected-MPQ load, hashtable demand, and map-imported object data for DotA 6.83d.
 - [Reforged-Era Maps](reforged-maps.md): w3i 33, 1.32 placement skins, object data v3, 24-slot player numbering, Reforged declarations and natives, and what 1.29.2 data cannot provide.
 - [Custom-Map Script and Object-Data Contracts](custom-map-script-contracts.md): Channel spells, script-added item bonuses, buff rawcodes in JASS, `war3map.w3h`, Misc hero constants

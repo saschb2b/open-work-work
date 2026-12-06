@@ -1,0 +1,61 @@
+ID;PWXL;N;E
+B;X10;Y6;D0
+C;Y1;X1;K"ID"
+C;Y1;X2;K"effectID"
+C;Y1;X3;K"comment"
+C;Y1;X4;K"dataType"
+C;Y1;X5;K"displayName"
+C;Y1;X6;K"type"
+C;Y1;X7;K"minVal"
+C;Y1;X8;K"maxVal"
+C;Y1;X9;K"forceNonNeg"
+C;Y1;X10;K"version"
+C;Y2;X1;K"hpxb"
+C;Y2;X2;K"rhpx"
+C;Y2;X3;K"Hit Points"
+C;Y2;X4;K"Base"
+C;Y2;X5;K"WESTRING_EEVAL_HPXB"
+C;Y2;X6;K"int"
+C;Y2;X7;K-654
+C;Y2;X8;K654
+C;Y2;X9;K0
+C;Y2;X10;K1
+C;Y3;X1;K"hpxm"
+C;Y3;X2;K"rhpx"
+C;Y3;X3;K"Hit Points"
+C;Y3;X4;K"Mod"
+C;Y3;X5;K"WESTRING_EEVAL_HPXM"
+C;Y3;X6;K"int"
+C;Y3;X7;K-654
+C;Y3;X8;K654
+C;Y3;X9;K0
+C;Y3;X10;K1
+C;Y4;X1;K"levb"
+C;Y4;X2;K"rlev"
+C;Y4;X3;K"Spell Level"
+C;Y4;X4;K"Base"
+C;Y4;X5;K"WESTRING_EEVAL_LEVB"
+C;Y4;X6;K"int"
+C;Y4;X7;K-9
+C;Y4;X8;K9
+C;Y4;X9;K0
+C;Y4;X10;K1
+C;Y5;X1;K"levm"
+C;Y5;X2;K"rlev"
+C;Y5;X3;K"Spell Level"
+C;Y5;X4;K"Mod"
+C;Y5;X5;K"WESTRING_EEVAL_LEVM"
+C;Y5;X6;K"int"
+C;Y5;X7;K-9
+C;Y5;X8;K9
+C;Y5;X9;K0
+C;Y5;X10;K1
+C;Y6;X1;K"levc"
+C;Y6;X2;K"rlev"
+C;Y6;X3;K"Spell Level"
+C;Y6;X4;K"Code"
+C;Y6;X5;K"WESTRING_EEVAL_LEVC"
+C;Y6;X6;K"abilCode"
+C;Y6;X9;K0
+C;Y6;X10;K1
+E

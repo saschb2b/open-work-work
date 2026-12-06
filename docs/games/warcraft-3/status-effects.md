@@ -109,8 +109,8 @@ policies, so a strongest-only family competes across items and buffs alike.
   `health_regen_bonus` ledger (`CAbilityLifeRegenBonus`, `BZ_ITEM_BONUS_PROC`). The Healing Salve family (`AIrl` and
   every alias of code `AIrg`) is a timed buff (`CAbilityItemRegeneration`), not a held bonus.
 - Not modelled: retail's rule that only one orb effect applies does not cover Mask of Death against other orbs.
-- Item Illusions (`AIil`, Wand of Illusion) is still a TODO: Mirror Image's illusions (`s_mirror_image.c`) do not
-  scale damage dealt and taken (DataA/DataB), which the wand's copy needs first.
+- Item Illusions (`AIil`, Wand of Illusion) is not a held bonus: it makes an illusion whose buff carries its damage
+  factors ([illusions](illusions.md)).
 
 Tests: `retail_item_effect.gloves_of_haste_*`, `boots_of_speed_*`, `mask_of_death_*`, `held_speed_bonuses_*` and
 `sobi_mask_*` in

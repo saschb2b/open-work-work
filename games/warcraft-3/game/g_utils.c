@@ -25,12 +25,13 @@ bool G_UnitIsWorldActive(edict_t const *ent) {
 }
 
 /* Drop a queued removal when another lifecycle path frees the same edict first. */
+/* The count shrinks inside the loop, so the bound is read on every pass: FOR_LOOP kept the old count, and when the
+ * freed unit was the last entry its stale copy past the new end matched again, dropping the other entries until the
+ * count wrapped and the swap read far outside the array (Legion TD crashed in G_FreeEdict). */
 static void G_CancelDeferredFree(edict_t *ent) {
-    FOR_LOOP(i, deferred_free_count) {
-        if (deferred_frees[i].ent != ent) continue;
-        deferred_frees[i] = deferred_frees[--deferred_free_count];
-        i--;
-    }
+    for (uint32_t i = 0; i < deferred_free_count;)
+        if (deferred_frees[i].ent == ent) deferred_frees[i] = deferred_frees[--deferred_free_count];
+        else i++;
 }
 
 /* Identify hidden-but-live edicts whose JASS handles must already behave as null. */

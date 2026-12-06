@@ -254,6 +254,13 @@ teText_t const *TE_Find(cstring_t text) {
     return NULL;
 }
 
+cstring_t TE_Tagged(cstring_t text, char tag, char *out, size_t size) {
+    char *at = out;
+    snprintf(out, size, "%s", text);
+    while ((at = strchr(at, '#'))) *at = tag;
+    return out;
+}
+
 bool TE_Drawn(cstring_t part) {
     FOR_LOOP(i, te.num_texts) if (strstr(te.texts[i].text, part)) return true;
     return false;
@@ -900,12 +907,13 @@ edCmd_t const *TE_Stroke(float x, float y) {
     return cmd;
 }
 
-/* The toolbar has World Editor's icons from its archives, loaded before the terrain palette's; the Edit menu names the edit Undo would take back and
- * writes keys as World Editor does; a toolbar button shows its string while the pointer rests on it and runs the
- * menu item's action. */
+/* The toolbar has World Editor's icons as its archives' [WorldEditArt] names them (New Map's no retail file's),
+ * loaded before the terrain palette's; the Edit menu names the edit Undo would take back and writes keys as World
+ * Editor does; a toolbar button shows its string while the pointer rests on it and runs the menu item's action. */
 static void TE_StepToolbar(void) {
-    static cstring_t const icons[] = { "Editor-Toolbar-OpenMap.blp", "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp",
-                                       "Editor-Toolbar-Redo.blp", "Editor-TestMap.blp" };
+    static cstring_t const icons[] = { "Editor-Toolbar-NewMap-R.blp", "Editor-Toolbar-OpenMap.blp",
+                                       "Editor-Toolbar-SaveMap.blp", "Editor-Toolbar-Undo.blp", "Editor-Toolbar-Redo.blp",
+                                       "Editor-TestMap.blp" };
     struct nk_vec2 p;
     float x, y;
     switch (te.stage) {
@@ -916,8 +924,8 @@ static void TE_StepToolbar(void) {
         /* and the terrain palette's: brushes, shapes, both shapes' sizes, Apply Cliff's eight, the map's two tiles,
          * Blight, Boundary and Remove Boundary; its one cliff type lays Ldrt, whose texture the tiles loaded; the
          * Region palette's Add; then the Doodad palette's three categories and RegionPropsDialog's RegionIcon */
-        T_EQ(te.num_textures, 5u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
-        T_EQ(te.num_images, 5u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
+        T_EQ(te.num_textures, 6u + 5 + 2 + 4 + 3 + 8 + 5 + 1 + 3 + 1);
+        T_EQ(te.num_images, 6u + 3 + 8 + 1 + 5 + 2 + 6); /* the palette shows the circle's sizes */
         FOR_LOOP(i, sizeof(icons) / sizeof(*icons)) {
             char path[MAX_PATHLEN];
             snprintf(path, sizeof(path), "ReplaceableTextures\\WorldEditUI\\%s", icons[i]);

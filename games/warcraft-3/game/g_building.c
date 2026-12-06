@@ -98,6 +98,7 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_MOVE_SPEED    MAKEFOURCC('r', 'm', 'v', 'x')
 #define ID_UPGRADE_EFFECT_MOVE_PERCENT  MAKEFOURCC('r', 'm', 'o', 'v')
 #define ID_UPGRADE_EFFECT_HIT_POINTS    MAKEFOURCC('r', 'h', 'p', 'x')
+#define ID_UPGRADE_EFFECT_HIT_POINT_PERCENT MAKEFOURCC('r', 'h', 'p', 'o') // fourcc; CUpgradeHitPoints, a share of HP
 #define ID_UPGRADE_EFFECT_HEALTH_REGEN  MAKEFOURCC('r', 'h', 'p', 'r')
 #define ID_UPGRADE_EFFECT_UNIT_TRANSFORM MAKEFOURCC('r', 't', 'm', 'a')
 #define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
@@ -694,9 +695,13 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
                 unit->unitinfo.MoveSpeed += new_value - old_value;
                 changed = true;
             }
-        } else if (effect == ID_UPGRADE_EFFECT_HIT_POINTS) {
-            float const delta = G_UpgradeEffectValue(upgrade, i, new_level) -
-                                G_UpgradeEffectValue(upgrade, i, old_level);
+        } else if (effect == ID_UPGRADE_EFFECT_HIT_POINTS || effect == ID_UPGRADE_EFFECT_HIT_POINT_PERCENT) {
+            /* rhpo (Imbued Masonry, Glyph of Fortification) is a share of the type's own hit points, as rmov is of
+             * its speed; it was ignored before, so X Hero Siege's castle kept 10000 of its 19000.
+             * TODO: whether retail rounds a fractional share (an Arcane Vault's 485 * 0.1) has not been measured. */
+            float const scale = effect == ID_UPGRADE_EFFECT_HIT_POINT_PERCENT ? unit->data.UnitBalance->maxHealth : 1.0f;
+            float const delta = scale * (G_UpgradeEffectValue(upgrade, i, new_level) -
+                                         G_UpgradeEffectValue(upgrade, i, old_level));
             if (delta != 0.0f) {
                 G_ApplyPermanentMaxHealthBonus(unit, delta);
                 changed = true;

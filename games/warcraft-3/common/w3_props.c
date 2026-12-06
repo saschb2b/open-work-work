@@ -26,15 +26,22 @@ w3PropField_t const w3_prop_texts[W3P_COUNT] = {
     [W3P_PROL_TEXT] = { "prolText", offsetof(w3iFile_t, prolText) },
 };
 
-/* The camera bounds' eight numbers for the playable area's edges: lower left, upper right, upper left, lower right. */
-static void W3_Bounds(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]) {
-    float const l = w3e->center[0] + TILE_SIZE * (float)w3i->margins[0] + W3_CAMERA_SIDE;
-    float const r = w3e->center[0] + TILE_SIZE * (float)((int32_t)w3e->width - 1 - w3i->margins[1]) - W3_CAMERA_SIDE;
-    float const b = w3e->center[1] + TILE_SIZE * (float)w3i->margins[2] + W3_CAMERA_END;
-    float const t = w3e->center[1] + TILE_SIZE * (float)((int32_t)w3e->height - 1 - w3i->margins[3]) - W3_CAMERA_END;
+/* Eight numbers for the playable area's edges moved in by side and end: lower left, upper right, upper left, lower
+ * right. The camera bounds lie W3_CAMERA_SIDE and W3_CAMERA_END in; main's SetCameraBounds takes the edges. */
+static void W3_Inset(w3iFile_t const *w3i, w3eFile_t const *w3e, float side, float end, float out[8]) {
+    float const l = w3e->center[0] + TILE_SIZE * (float)w3i->margins[0] + side;
+    float const r = w3e->center[0] + TILE_SIZE * (float)((int32_t)w3e->width - 1 - w3i->margins[1]) - side;
+    float const b = w3e->center[1] + TILE_SIZE * (float)w3i->margins[2] + end;
+    float const t = w3e->center[1] + TILE_SIZE * (float)((int32_t)w3e->height - 1 - w3i->margins[3]) - end;
     float const bounds[8] = { l, b, r, t, l, t, r, b };
     memcpy(out, bounds, sizeof(bounds));
 }
+
+static void W3_Bounds(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]) {
+    W3_Inset(w3i, w3e, W3_CAMERA_SIDE, W3_CAMERA_END, out);
+}
+
+void W3_PlayableEdges(w3iFile_t const *w3i, w3eFile_t const *w3e, float out[8]) { W3_Inset(w3i, w3e, 0, 0, out); }
 
 /* Tiles between two margins of a side of vertices. */
 static uint32_t W3_Playable(uint32_t verts, int32_t lo, int32_t hi) { return (uint32_t)((int32_t)verts - 1 - lo - hi); }
@@ -75,10 +82,12 @@ static bool W3_Replace(char **at, cstring_t text) {
 }
 
 /* A new last entry of war3map.wts holding text, numbered one past the highest, in the file's newlines (CRLF unless
- * its last entry closes with LF alone); the field becomes its reference. */
+ * its last entry closes with LF alone); the field becomes its reference. An empty file's first entry is 1, as 117 of
+ * the 142 Frozen Throne maps number their first entry (21 begin at 0, as most Reign of Chaos maps do; maptool -newmap
+ * -v). */
 static bool W3_NewString(char **field, wtsFile_t *wts, cstring_t text) {
     uint32_t const n = ARRAY_COUNT(wts->strings);
-    uint32_t id = 0;
+    uint32_t id = 1;
     FOR_EACH_ARRAY(wtsString_t, s, wts->strings) id = MAX(id, s->id + 1);
     cstring_t const nl = n && wts->strings[n - 1].close && wts->strings[n - 1].close[0] == '\n' ? "\n" : "\r\n";
     char lead[W3_WTS_LEAD], ref[W3_WTS_LEAD];

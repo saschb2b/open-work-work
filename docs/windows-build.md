@@ -88,6 +88,15 @@ Tests run in source order, as on Linux. MinGW calls a module's constructors in
 reverse, so `Test_Register` (`shared/test.c`) undoes that per module; see
 [Test Framework](https://github.com/saschb2b/open-work-work/blob/dev/CONTRIBUTING.md#test-framework).
 
+Two C runtime differences have failed Windows-only before; code and tests must not rely on the POSIX behaviour:
+
+- `rename(temporary, target)` does not replace an existing `target`. Remove the target first (`client/cl_rejoin.c`,
+  `client/cl_control_groups.c`) or use `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING` (`g_save.c`). Saving control
+  groups to a slot a second time once kept the first save's groups
+  (`server_session.committed_control_groups_are_visible_to_the_next_command`).
+- `dup2` returns 0 on success, not the new descriptor; test it against `-1`
+  (`wc3_score.score_log_runtime_cvar_controls_output`).
+
 The rest of `make test` does not pass on Windows yet (checked on MINGW64,
 GCC 16):
 

@@ -29,6 +29,7 @@ void Ed_ScriptReset(void);
  * after its Undo and Redo: the window shows the document's script again and the check runs again. */
 void Ed_ScriptReload(void);
 bool Ed_HasScript(void);
+bool Ed_ScriptMissing(void);
 bool Ed_ScriptShown(void);
 bool Ed_ScriptTyping(void);
 void Ed_CmdScripts(void);

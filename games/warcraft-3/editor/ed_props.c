@@ -4,13 +4,14 @@
  * UI\WorldEditLayout.txt's [MapPropsDialog], [MP_Description], [MP_Options], [FogControls], [MP_Size],
  * [MP_LoadScreen] and [MP_Prologue] place its pages, UI\WorldEditStrings.txt gives their texts, UI\WorldEditData.txt
  * their choices ([LoadingScreens], [PrologueScreens], [MapSizes], [SoundEnvironment], [TileSets], [WorldEditColors])
- * with TerrainArt\Weather.slk and UI\SoundInfo\EnvironmentSounds.slk. The dialog works on copies of war3map.w3i and
- * war3map.wts that Cancel drops; OK makes one edit of the files' bytes before and after (CMD_PROPS), and none when
- * nothing changed. A text the map keeps in war3map.wts behind a TRIGSTR_ reference is edited there (w3_props.c). The
- * Frozen Throne's fields (fog, weather, sound and light environments, water tint, game data set, an imported loading
- * screen, the prologue screen) show for war3map.w3i format 25 and later, which holds them.
+ * with TerrainArt\Weather.slk and UI\SoundInfo\EnvironmentSounds.slk. The dialog works on copies of the map's files
+ * that Cancel drops; OK rewrites war3map.j's World Editor parts and makes one edit of the files' bytes before and
+ * after (CMD_PROPS, which the Scenario dialog makes too), and none when nothing changed. A text the map keeps in
+ * war3map.wts behind a TRIGSTR_ reference is edited there (w3_props.c). The Frozen Throne's fields (fog, weather,
+ * sound and light environments, water tint, game data set, an imported loading screen, the prologue screen) show for
+ * war3map.w3i format 25 and later, which holds them.
  */
-#include "ed_props.h"
+#include "ed_scen.h"
 #include "common/mapinfo.h"
 
 #define ED_PROPS_TEXT 2048  // bytes; a text field's buffer: the longest text of the 187 1.29.2 maps is 426 (Blizzard
@@ -60,13 +61,16 @@ static struct {
     { P_FLAG_ITEMCLASS, W3I_ITEM_CLASSES },
 };
 
-/* The two files the dialog edits, in struct edProps' order. */
+/* The files a properties edit holds, in edCopies_t's order, and their structs' sizes. */
 static struct {
     cstring_t name;
     w3FileKind_t kind;
+    size_t size;
 } const ed_mp_files[ED_PROPS_FILES] = {
-    { "war3map.w3i", W3F_W3I },
-    { "war3map.wts", W3F_WTS },
+    { "war3map.w3i", W3F_W3I, sizeof(w3iFile_t) },
+    { "war3map.wts", W3F_WTS, sizeof(wtsFile_t) },
+    [ED_PROPS_J] = { "war3map.j", W3F_J, sizeof(blobFile_t) },
+    { "war3mapUnits.doo", W3F_UNITS, sizeof(unitsFile_t) },
 };
 
 /* The Size page's arrows by war3map.w3i margin (left, right, bottom, top): the symbol of the one that moves the camera
@@ -80,13 +84,11 @@ static struct {
     { NK_SYMBOL_TRIANGLE_UP, NK_SYMBOL_TRIANGLE_DOWN },
 };
 
-/* The dialog while it is up: the copies OK makes its edit of, their bytes as it opened, the text fields as edited and
+/* The dialog while it is up: the copies OK makes its edit of, the text fields as edited and
  * as they opened (a field is written only when they differ), and the page's own choices. */
 static struct {
     edPropPage_t page;
-    w3iFile_t *w3i;
-    wtsFile_t *wts;
-    edBytes_t before[ED_PROPS_FILES];
+    edCopies_t work;
     char text[W3P_COUNT][ED_PROPS_TEXT], shown[W3P_COUNT][ED_PROPS_TEXT];
     bool fixed[W3P_COUNT];    /* read-only: a reference war3map.wts lacks, or a text past ED_PROPS_TEXT */
     char fog[ED_FOG_NUMBERS][ED_PROPS_NUMBER], fog_shown[ED_FOG_NUMBERS][ED_PROPS_NUMBER];
@@ -106,12 +108,14 @@ static void *Ed_DocFile(uint32_t f) {
 
 /* doc takes work's contents and work the old ones, which are freed: whoever holds doc's pointer sees the new file. */
 static void Ed_Take(uint32_t f, void *doc, void *work) {
-    union { w3iFile_t w3i; wtsFile_t wts; } old;
-    size_t const size = f ? sizeof(wtsFile_t) : sizeof(w3iFile_t);
+    union { w3iFile_t w3i; wtsFile_t wts; blobFile_t j; unitsFile_t units; } old;
+    size_t const size = ed_mp_files[f].size;
     memcpy(&old, doc, size), memcpy(doc, work, size), memcpy(work, &old, size);
     W3_FreeFile(ed_mp_files[f].kind, work);
 }
 
+/* The files as an edit left them; the Scenario dialog's change the players the Unit palette offers and may add or
+ * take start locations, which drops the selection. */
 void Ed_PropsApply(struct edProps const *p, bool forward) {
     FOR_LOOP(f, ED_PROPS_FILES) {
         char err[160] = "";
@@ -121,8 +125,10 @@ void Ed_PropsApply(struct edProps const *p, bool forward) {
         file = W3_DecodeFile(ed_mp_files[f].kind, bytes, ARRAY_COUNT(p->file[f][forward].bytes), &ed.doc.map.ctx, err,
                              sizeof(err));
         if (file) Ed_Take(f, doc, file);
-        else fprintf(stderr, "editor: %s as Map Properties wrote it does not read: %s\n", ed_mp_files[f].name, err);
+        else fprintf(stderr, "editor: %s as %s wrote it does not read: %s\n", ed_mp_files[f].name, Ed_Text(p->name), err);
     }
+    if (p->name == S_SCENARIOPROPS) Ed_UnitOpen(), ed.sel.index = -1;
+    if (!IS_ARRAY_EMPTY(p->file[ED_PROPS_J][forward].bytes)) Ed_ScriptReload();
 }
 
 void Ed_PropsFree(struct edProps *p) {
@@ -131,12 +137,96 @@ void Ed_PropsFree(struct edProps *p) {
     free(p);
 }
 
+void Ed_WorkClose(edCopies_t *w) {
+    FOR_LOOP(f, ED_PROPS_FILES) W3_FreeFile(ed_mp_files[f].kind, w->file[f]), free(w->before[f].bytes);
+    memset(w, 0, sizeof(*w));
+}
+
+/* A copy of a file of the document through its bytes, which w keeps as before; NULL, logged, when it does not write
+ * or read back. */
+static void *Ed_Copy(edCopies_t *w, uint32_t f, void const *doc) {
+    char err[160] = "";
+    uint8_t *bytes;
+    uint32_t size;
+    if (!W3_EncodeFile(ed_mp_files[f].kind, doc, &bytes, &size, err, sizeof(err)))
+        return Ed_Fail(S_ERROR_SYSTEM, ed_mp_files[f].name, "%s", err), NULL;
+    w->before[f].bytes = bytes, ARRAY_COUNT(w->before[f].bytes) = size;
+    void *copy = W3_DecodeFile(ed_mp_files[f].kind, bytes, size, &ed.doc.map.ctx, err, sizeof(err));
+    if (!copy) Ed_Fail(S_ERROR_SYSTEM, ed_mp_files[f].name, "%s", err);
+    return copy;
+}
+
+bool Ed_WorkOpen(edCopies_t *w) {
+    memset(w, 0, sizeof(*w));
+    FOR_LOOP(f, ED_PROPS_FILES) {
+        void const *doc = Ed_DocFile(f);
+        if (doc && !(w->file[f] = Ed_Copy(w, f, doc))) return Ed_WorkClose(w), false;
+    }
+    return true;
+}
+
+/* war3map.j's World Editor parts from the copy of war3map.w3i (w3_jassgen.c), main's environment from
+ * UI\WorldEditData.txt. A script in another form stays as it is, logged; the status bar says so once a map. TODO:
+ * World Editor 1.29.2 writes the whole script on every save and has no string for one it did not write: the status
+ * bar shows WESTRING_CUSTOMSCRIPT with war3map.j. */
+static void Ed_WorkScript(edCopies_t *w) {
+    static PATHSTR told;
+    stbIniCache_t ini = { 0 };
+    w3Text_t out = { 0 };
+    if (!w->j) return (void)fprintf(stderr, "editor: %s has no war3map.j the codecs read; it was not updated\n", ed.doc.path);
+    char *text = Ed_ReadText("UI\\WorldEditData.txt");
+    if (!text || !Stb_IniCacheLoadBuffer(&ini, text)) return free(text);
+    w3JassIn_t in = { .w3i = w->w3i, .w3e = ed.doc.w3e, .ability = Ed_IsAbility };
+    W3_JassEnv(&ini, w->w3i, &in.env);
+    w3JassResult_t const r = W3_JassRewrite(&in, (char const *)w->j->bytes, ARRAY_COUNT(w->j->bytes), &out);
+    free(w->j->bytes), w->j->bytes = (uint8_t *)out.text, ARRAY_COUNT(w->j->bytes) = out.len;
+    if (r.foreign && strcmp(told, ed.doc.path)) {
+        snprintf(told, sizeof(told), "%s", ed.doc.path);
+        Ed_Fail(S_CUSTOMSCRIPT, "war3map.j", "parts 0x%X are not World Editor's; the script was left as it was", r.foreign);
+    }
+    Stb_IniCacheFree(&ini), free(text);
+}
+
+bool Ed_WorkOK(edCopies_t *w, edString_t name) {
+    edBytes_t after[ED_PROPS_FILES] = { 0 };
+    struct edProps *p = calloc(1, sizeof(*p));
+    bool same = true;
+    if (!p) return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for an edit"), false;
+    if (w->w3i && ed.doc.w3e) Ed_WorkScript(w);
+    FOR_LOOP(f, ED_PROPS_FILES) {
+        char err[160] = "";
+        if (!w->file[f] ||
+            W3_EncodeFile(ed_mp_files[f].kind, w->file[f], &after[f].bytes, &ARRAY_COUNT(after[f].bytes), err, sizeof(err)))
+            continue;
+        Ed_Fail(S_ERROR_SYSTEM, ed_mp_files[f].name, "%s", err);
+        FOR_LOOP(k, f) free(after[k].bytes);
+        return free(p), false;
+    }
+    p->name = name;
+    FOR_LOOP(f, ED_PROPS_FILES) {
+        uint32_t const n = ARRAY_COUNT(after[f].bytes);
+        if (!w->file[f] || (n == ARRAY_COUNT(w->before[f].bytes) && (!n || !memcmp(after[f].bytes, w->before[f].bytes, n)))) {
+            free(after[f].bytes);
+            continue;
+        }
+        p->file[f][0] = w->before[f], p->file[f][1] = after[f], w->before[f] = (edBytes_t){ 0 }, same = false;
+    }
+    if (same) return Ed_PropsFree(p), Ed_WorkClose(w), true;
+    FOR_LOOP(f, ED_PROPS_FILES)
+        if (!IS_ARRAY_EMPTY(p->file[f][1].bytes)) Ed_Take(f, Ed_DocFile(f), w->file[f]), w->file[f] = NULL;
+    Ed_WorkClose(w);
+    Ed_Push(&(edCmd_t){ .kind = CMD_PROPS, .rec.props = p });
+    if (name == S_SCENARIOPROPS) Ed_UnitOpen(), ed.sel.index = -1;
+    /* The script window shows the rewritten war3map.j: without it, its old text read as typing put the old script back
+     * as an edit of its own (ed_script.c's Ed_ScriptSync). */
+    if (!IS_ARRAY_EMPTY(p->file[ED_PROPS_J][1].bytes)) Ed_ScriptReload();
+    return true;
+}
+
 /* The dialog goes down; its copies go with it. */
 static void Ed_PropsClose(void) {
-    W3_FreeFile(W3F_W3I, ed_mp.w3i), W3_FreeFile(W3F_WTS, ed_mp.wts);
-    FOR_LOOP(f, ED_PROPS_FILES) free(ed_mp.before[f].bytes);
-    memset(ed_mp.before, 0, sizeof(ed_mp.before));
-    ed_mp.w3i = NULL, ed_mp.wts = NULL, ed.dialog = DLG_NONE;
+    Ed_WorkClose(&ed_mp.work);
+    ed.dialog = DLG_NONE;
 }
 
 bool Ed_HasProps(void) { return ed.doc.open && ed.doc.w3i && ed.doc.w3e; }
@@ -165,7 +255,7 @@ static void Ed_Kept(char *out, size_t size, cstring_t text) {
  * Editor 1.29.2 lists models only is not compared. */
 static void Ed_ListImports(void) {
     impFile_t const *imp = W3Map_Find(&ed.doc.map, "war3map.imp") ? W3Map_Find(&ed.doc.map, "war3map.imp")->data : NULL;
-    cstring_t const model = ed_mp.w3i->loadModel;
+    cstring_t const model = ed_mp.work.w3i->loadModel;
     ed_mp.num_imports = 0;
     if (model && *model) snprintf(ed_mp.imports[ed_mp.num_imports++], sizeof(PATHSTR), "%s", model);
     FOR_LOOP(i, imp ? ARRAY_COUNT(imp->files) : 0) {
@@ -180,33 +270,18 @@ static void Ed_ListImports(void) {
     }
 }
 
-/* A copy of a file of the document through its bytes, which are kept as before; NULL, logged, when it does not write
- * or read back. */
-static void *Ed_Copy(uint32_t f, void const *doc) {
-    char err[160] = "";
-    uint8_t *bytes;
-    uint32_t size;
-    if (!W3_EncodeFile(ed_mp_files[f].kind, doc, &bytes, &size, err, sizeof(err)))
-        return Ed_Fail(S_ERROR_SYSTEM, ed_mp_files[f].name, "%s", err), NULL;
-    ed_mp.before[f].bytes = bytes, ARRAY_COUNT(ed_mp.before[f].bytes) = size;
-    void *copy = W3_DecodeFile(ed_mp_files[f].kind, bytes, size, &ed.doc.map.ctx, err, sizeof(err));
-    if (!copy) Ed_Fail(S_ERROR_SYSTEM, ed_mp_files[f].name, "%s", err);
-    return copy;
-}
-
-/* The dialog on a page, with copies of war3map.w3i and war3map.wts; each text field as the map shows it, read-only when
+/* The dialog on a page, with copies of the map's files; each text field as the map shows it, read-only when
  * it names a war3map.wts entry the file lacks (the reference is kept) or does not fit its field (both logged). */
 static void Ed_PropsOpen(edPropPage_t page) {
-    void const *wts = Ed_DocFile(1);
     memset(&ed_mp, 0, sizeof(ed_mp));
     ed_mp.page = page;
-    if (!(ed_mp.w3i = Ed_Copy(0, ed.doc.w3i)) || (wts && !(ed_mp.wts = Ed_Copy(1, wts)))) return Ed_PropsClose();
-    if (ed_mp.wts)
-        FOR_EACH_ARRAY(wtsString_t, s, ed_mp.wts->strings) ed_mp.crlf |= s->close && *s->close == '\r';
+    if (!Ed_WorkOpen(&ed_mp.work) || !ed_mp.work.w3i) return Ed_PropsClose();
+    if (ed_mp.work.wts)
+        FOR_EACH_ARRAY(wtsString_t, s, ed_mp.work.wts->strings) ed_mp.crlf |= s->close && *s->close == '\r';
     FOR_LOOP(t, W3P_COUNT) {
-        cstring_t const value = *W3_PropText(ed_mp.w3i, t);
-        bool const lost = value && !strncmp(value, "TRIGSTR_", 8) && W3_TrigStr(ed_mp.wts, value) < 0;
-        bool const fits = Ed_Shown(ed_mp.shown[t], W3_TextOf(ed_mp.wts, value));
+        cstring_t const value = *W3_PropText(ed_mp.work.w3i, t);
+        bool const lost = value && !strncmp(value, "TRIGSTR_", 8) && W3_TrigStr(ed_mp.work.wts, value) < 0;
+        bool const fits = Ed_Shown(ed_mp.shown[t], W3_TextOf(ed_mp.work.wts, value));
         ed_mp.fixed[t] = lost || !fits;
         if (lost) fprintf(stderr, "editor: %s's %s is %s, which its war3map.wts lacks\n", ed.doc.path,
                           w3_prop_texts[t].key, value);
@@ -214,7 +289,7 @@ static void Ed_PropsOpen(edPropPage_t page) {
                            w3_prop_texts[t].key);
         memcpy(ed_mp.text[t], ed_mp.shown[t], sizeof(ed_mp.text[t]));
     }
-    float const *fog[ED_FOG_NUMBERS] = { &ed_mp.w3i->fogStart, &ed_mp.w3i->fogEnd, &ed_mp.w3i->fogDense };
+    float const *fog[ED_FOG_NUMBERS] = { &ed_mp.work.w3i->fogStart, &ed_mp.work.w3i->fogEnd, &ed_mp.work.w3i->fogDense };
     FOR_LOOP(i, ED_FOG_NUMBERS) snprintf(ed_mp.fog_shown[i], ED_PROPS_NUMBER, "%g", *fog[i]);
     memcpy(ed_mp.fog, ed_mp.fog_shown, sizeof(ed_mp.fog));
     Ed_ListImports();
@@ -231,47 +306,23 @@ void Ed_CmdPrologue(void) { Ed_PropsOpen(PAGE_PROLOGUE); }
  * that was empty), each fog number that changed. False, logged, when memory ran out. */
 static bool Ed_PropsWrite(void) {
     bool ok = true;
-    float *fog[ED_FOG_NUMBERS] = { &ed_mp.w3i->fogStart, &ed_mp.w3i->fogEnd, &ed_mp.w3i->fogDense };
+    float *fog[ED_FOG_NUMBERS] = { &ed_mp.work.w3i->fogStart, &ed_mp.work.w3i->fogEnd, &ed_mp.work.w3i->fogDense };
     FOR_LOOP(t, W3P_COUNT) {
         static char kept[2 * ED_PROPS_TEXT];
         if (ed_mp.fixed[t] || !strcmp(ed_mp.text[t], ed_mp.shown[t])) continue;
         Ed_Kept(kept, sizeof(kept), ed_mp.text[t]);
-        ok &= W3_SetText(W3_PropText(ed_mp.w3i, t), ed_mp.wts, kept);
+        ok &= W3_SetText(W3_PropText(ed_mp.work.w3i, t), ed_mp.work.wts, kept);
     }
     FOR_LOOP(i, ED_FOG_NUMBERS) if (strcmp(ed_mp.fog[i], ed_mp.fog_shown[i])) *fog[i] = strtof(ed_mp.fog[i], NULL);
     if (!ok) Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for the map's texts");
     return ok;
 }
 
-/* OK: the fields go into the copies, war3map.w3i says its properties were opened, and what differs from the files as
- * the dialog opened becomes one edit that the document takes; nothing that differs, no edit. */
+/* OK: the fields go into the copies, war3map.w3i says its properties were opened, and the copies make the edit. */
 static void Ed_PropsOK(void) {
-    struct edProps *p = calloc(1, sizeof(*p));
-    void *work[ED_PROPS_FILES] = { ed_mp.w3i, ed_mp.wts };
-    bool same = true, ok = p && Ed_PropsWrite();
-    ed_mp.w3i->flags |= map_properties_menu_opened_at_least_once_since_map_creation;
-    FOR_LOOP(f, ok ? ED_PROPS_FILES : 0) {
-        char err[160] = "";
-        uint8_t *bytes = NULL;
-        uint32_t size = 0;
-        if (!work[f]) continue;
-        if (!W3_EncodeFile(ed_mp_files[f].kind, work[f], &bytes, &size, err, sizeof(err))) {
-            Ed_Fail(S_ERROR_SYSTEM, ed_mp_files[f].name, "%s", err), ok = false;
-            break;
-        }
-        p->file[f][0] = ed_mp.before[f], p->file[f][1].bytes = bytes, ARRAY_COUNT(p->file[f][1].bytes) = size;
-        same &= size == ARRAY_COUNT(ed_mp.before[f].bytes) && !memcmp(bytes, ed_mp.before[f].bytes, size);
-        ed_mp.before[f].bytes = NULL, ARRAY_COUNT(ed_mp.before[f].bytes) = 0;
-    }
-    if (!ok || same) {
-        Ed_PropsFree(p);
-        if (ok) Ed_PropsClose();
-        return;
-    }
-    FOR_LOOP(f, ED_PROPS_FILES) if (work[f]) Ed_Take(f, Ed_DocFile(f), work[f]);
-    ed_mp.w3i = NULL, ed_mp.wts = NULL;
-    Ed_PropsClose();
-    Ed_Push(&(edCmd_t){ .kind = CMD_PROPS, .rec.props = p });
+    if (!Ed_PropsWrite()) return;
+    ed_mp.work.w3i->flags |= map_properties_menu_opened_at_least_once_since_map_creation;
+    if (Ed_WorkOK(&ed_mp.work, S_MAPPROPS)) Ed_PropsClose();
 }
 
 /* ------------------------------------------------------------------------------------------------ the dialog */
@@ -517,7 +568,7 @@ static void Ed_SizeSides(w3iFile_t *w, struct nk_rect I) {
 
 /* The [MapSizes] name of a playable area: the first row whose area is at least as large. TODO: whether World Editor
  * counts tiles or vertices, and its name past the last row, are not compared. */
-static cstring_t Ed_SizeName(uint32_t area) {
+cstring_t Ed_SizeName(uint32_t area) {
     FOR_LOOP(i, edp.num_sizes) if (area <= edp.sizes[i].value) return edp.sizes[i].name;
     return edp.num_sizes ? edp.sizes[edp.num_sizes - 1].name : "";
 }
@@ -632,7 +683,7 @@ static void Ed_Tabs(void) {
 void Ed_PropsFrame(void) {
     edRect_t const *dlg = &edp.parts[MP_DLG];
     float const w = (float)dlg->w, h = (float)dlg->h;
-    w3iFile_t *mp = ed_mp.w3i;
+    w3iFile_t *mp = ed_mp.work.w3i;
     bool const shown = Ed_DialogBegin("mapprops", Ed_Text(S_MAPPROPS), w, h);
     if (shown) {
         Ed_Tabs();

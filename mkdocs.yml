@@ -34,6 +34,7 @@ nav:
     - Plan and design: editor.md
     - 'M0: map-file codecs': editor/codecs.md
     - 'M1: the editor shell': editor/shell.md
+    - New Map: editor/new-map.md
     - 'M2: terrain': editor/terrain.md
     - Modify Tileset: editor/tileset.md
     - Pathing: editor/pathing.md
@@ -45,6 +46,9 @@ nav:
     - Regions and cameras: editor/regions-and-cameras.md
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
+    - Scenario: editor/scenario.md
+    - Object Editor: editor/object-editor.md
+    - Upgrades: editor/upgrades.md
     - 'M5: the map script': editor/script.md
     - Scripted control: editor/scripted-control.md
   - Games:

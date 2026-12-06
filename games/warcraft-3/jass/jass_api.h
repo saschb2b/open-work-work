@@ -57,6 +57,7 @@ typedef struct {
     handle_t (*ReadFile)(cstring_t filename, uint32_t *size);
     jassModule_t const *natives;
     jassRawcode_t const *rawcodes; /* terminated by a NULL name */
+    /* Lane `number`'s player; NULL for a number the map has no player for, whose lane then runs nothing. */
     struct playerState_s *(*GetPlayerByNumber)(uint32_t number);
     void (*RuntimeError)(cstring_t message);
     bool (*SaveHandle)(cstring_t type, handle_t value, uint32_t *id);

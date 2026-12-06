@@ -13,19 +13,54 @@ The generic temporary-event IDs append `TE_ATTACK_CONFIRMATION` after the pre-ex
 
 ## Entity-target Smart confirmation
 
-Retail Warcraft III briefly flashes the normal selection-circle ring on a unit/building widget after a successful Smart/right-click target order. This is not `TargetPointConfirm`: Open Work Work reuses the existing `TE_ENTITY_INDICATOR` path already used by JASS `AddIndicator`, so the marker follows the target and owns no simulation state. The current client timing is the existing one-second, two-flash indicator lifetime; the two-flash behavior is established, while the exact 250 ms on/off duty cycle remains an Open Work Work approximation rather than a measured 1.29.2 constant.
+Retail Warcraft III briefly flashes the selection-circle ring on the widget a successful Smart/right-click target order names: a unit, a building, a tree or another destructable, or an item. This is not `TargetPointConfirm`: Open Work Work reuses the existing `TE_ENTITY_INDICATOR` path already used by JASS `AddIndicator`, so the marker follows the target and owns no simulation state. A worker sent to a tree or a gold mine therefore blinks that tree or mine twice; nothing stays lit while it harvests.
 
-The issuing player's relationship selects the ring colour. `G_SmartTargetIndicatorColor` reads `[SelectionCircle]` from the already-loaded `UI\MiscData.txt` cache. Warcraft stores these fields as `A,R,G,B`:
+The client owns the ring's timing (`client/cl_tent.c`): it lives 1.1 s and alternates 300 ms on, 300 ms off, starting on, so it shows at 0-300 ms and 600-900 ms. Those are the 1.29.2 constants (below), shared as `ENTITY_INDICATOR_LIFETIME`, `_PERIOD` and `_ON_TIME` in `common/shared.h`.
 
-| Relationship | MiscData key | Stock 1.29 colour |
+A tree's ring sits on the ground under its canopy and hardly shows. Retail therefore also tints a targeted destructable's model with `[TargetingColors] SelTargetColor` (stock `255,240,200,0`, A,R,G,B) during the same lit phases, with alpha forced to 255. Between phases it re-applies the destructable's own colour. The colour multiplies the model like `SetUnitVertexColor`, so a green tree turns a darker, yellower green rather than gold. In Open Work Work the Smart command records `{entity, start}` per issuing player in `level.target_tints` (`G_AddTargetTint`, 8 per player as in retail). `G_WriteClientDatagram` then puts `G_TargetTintColor` into that player's per-recipient tint snapshot (`BZ_GAME_DATAGRAM_ENTITY_TINTS`) on lit server ticks. The 300 ms phases fall on 100 ms ticks, and the ring and tint start in the same server frame. The entries are transient presentation: they are not in `level_fields`, so a save or a new map drops them. Units and items get no model tint.
+
+`G_SmartTargetIndicatorColor` reads `[SelectionCircle]` from the already-loaded `UI\MiscData.txt` cache. Warcraft stores these fields as `A,R,G,B`:
+
+| Target | MiscData key | Stock 1.29 colour sent |
 |---|---|---|
-| own / shared control | `ColorFriend` | `255,0,255,0` -> green `(0,255,0,255)` |
-| passive ally without shared control | `ColorNeutral` | `255,255,255,0` -> yellow `(255,255,0,255)` |
-| hostile | `ColorEnemy` | `255,255,0,0` -> red `(255,0,0,255)` |
+| unit, own / shared control | `ColorFriend` | `255,0,255,0` -> green, alpha forced to 240 |
+| unit, passive ally without shared control | `ColorNeutral` | `255,255,255,0` -> yellow, alpha forced to 240 |
+| unit, hostile | `ColorEnemy` | `255,255,0,0` -> red, alpha forced to 240 |
+| destructable or item, whoever owns it | `ColorNeutral` | `255,255,255,0` -> yellow `(255,255,0,255)`, authored alpha |
 
-Minimal/test data sets that omit the section use those stock values as the explicit hardcoded fallback. Relationship classification stays centralized in `G_SelectionRelation`; Smart feedback must not maintain a second alliance policy.
+Minimal/test data sets that omit the section use those stock values as the explicit hardcoded fallback. Unit relationship classification stays centralized in `G_SelectionRelation`; Smart feedback must not maintain a second alliance policy.
 
-The acknowledgement is emitted once per accepted player click, even when several selected units consume the same Smart command or the command is Shift-queued. Rejected Smart target orders emit no indicator. The current implementation deliberately limits automatic Smart confirmation to `SVF_MONSTER` targets (units and buildings). Retail colours/semantics for items and destructables have not been established strongly enough to invent them here; their existing behavior is unchanged.
+The acknowledgement is emitted once per accepted player click, only to the issuing player, even when several selected units consume the same Smart command or the command is Shift-queued. Rejected Smart target orders emit no indicator. A click on a walkable destructable (a bridge) whose entity order every selected unit rejects falls back to a ground move at the clicked point; that fallback flashes nothing on the bridge, because no order names it.
+
+### Retail evidence (1.29.2)
+
+Read from `Warcraft III.exe` 1.29.2 (Legacy) by disassembly; RTTI names the indicator record `TargetIndicator`. Warsmash (`War3MapViewer.java`, `MeleeUI.java`) implements neither this flash nor a persistent target ring, so it is no reference here.
+
+| Address | What it does |
+|---|---|
+| `0x60d5d0` | Adds a widget indicator. An explicit colour argument wins. Otherwise a unit (`+w3u`, type check `0x691440`) takes the relationship colour from `0x5bfcd0` and its alpha byte is overwritten with `0xF0`; an item (`0x6c5350`) or destructable (`0x6d1730`) takes `ColorNeutral` from the world UI's colour block (`+0x454`) unchanged. |
+| world UI `+0x420`/`+0x424`, cursor `+0x42c` | An 8-entry ring buffer of live indicators; a ninth replaces the oldest. |
+| `0xe8dfd0`, `0xe94568` | Float constants 1.1 (lifetime, s) and 0.3 (blink phase, s). |
+| `0x5fbb90` (unit), `0x5fd53d` (other widgets) | The accepted Smart order calls `0x60d5d0` with the target. |
+| `0x617570` | Queued waypoint orders also flash their target. |
+| `0x627cd0`, `0x627d80` | Order-confirm paths that flash a target (called from `0x63d3e0`, `0x641a90`, `0x643700`, `0x644000`; not all callers attributed). |
+| `0x4894d0`, `0x4ae960` | JASS `AddIndicator` and `UnitAddIndicator`. |
+| `0x46cdd0`, `0x485b20` | Unit and item casts in `0x60d5d0`; a widget that is neither (a destructable) goes on to `0x60cb10`. |
+| `0x60cb10` | Destructables only: takes a ring-buffer slot marked as a tint, saves the model's current colour, sets the model colour to `SelTargetColor` (read by `0x615e90`) with alpha `0xff`, and calls `0x6d2190(1)`. |
+| `0x6a2a20` | A destructable's model sprite, `[widget+0x28]`. `SetUnitVertexColor` (`0x4abd10`, applied by `0x66dca0`) writes the same sprite through the same setters, `0x9678d0` (RGB) and `0x967890` (alpha), which shows the tint is the model's vertex colour. |
+| `0x619d6e` | Per-frame update of a tint slot: lit phase sets `SelTargetColor` again, unlit phase calls `0x6d2190(0)` and the widget's own colour apply (vtable `+0xb4`). |
+| `0x6d2190` | Adds the destructable to, or removes it from, a list at `0x113f2b8` and applies (`0x9667a0(sprite, x, 3, 3, y, 2)`) or removes (`0x9666a0`) a sprite effect looked up by destructable type (`0x6d25f0` on `0x113f2c8`, field `+0x5c`). Items have the same pair in `0x6f6230`. |
+
+Selection does not call `0x60d5d0`, and no code path keeps an order target lit for the length of the order. The ring the owner's retail capture shows around a Town Hall is the hover highlight under the Select cursor, not order feedback.
+
+`UI\MiscData.txt [TargetingColors]` is identical in ROC and TFT: `TargetLightColor=180,0,255,0` colours a spell's area-of-effect target (getter `0x46b1d0`), and `SelTargetColor=255,240,200,0` is the destructable tint above.
+
+### Gaps
+
+- The sprite effect `0x6d2190` (destructables) and `0x6f6230` (items) switch on and off with the lit phases is not reproduced: what `0x9667a0` does with the per-type value and the arguments `3, 3, 2` is not established, so its look is unknown. It may be the more visible part of retail's tree feedback, since the multiplied tint alone only darkens a green tree.
+- JASS `AddIndicator` on a destructable would tint it with the explicit colour in retail (`0x60d5d0` passes it to `0x60cb10`); only Smart records a tint here.
+- Only Smart flashes its target. Targeted command-card orders (Attack, Repair, Harvest, Follow and targeted spells) that retail may flash through `0x627cd0`/`0x627d80`, and queued waypoint flashes (`0x617570`), are not attributed well enough to wire up.
+- A unit flag (`[unit+0x168] & 1`) makes retail use `ColorNeutral` for a non-friendly unit; its meaning is unknown and it is not reproduced.
 
 ## Persistent command-state markers
 
@@ -46,6 +81,28 @@ When validating manually:
 7. A successful Smart right-click on a hostile unit should blink red twice.
 8. Rejected Smart target orders should show no unit indicator.
 9. Unit-target feedback should follow the target and must not spawn `Confirmation.mdx` at a fixed point.
-10. Item/destructable Smart clicks retain their existing behavior until their retail indicator rules are verified.
+10. A worker right-clicked onto a tree or an item should blink its ring yellow twice, whoever owns it; a Neutral Passive gold mine is a unit and blinks yellow by relationship.
+11. The right-clicked tree's model should darken towards yellow-green at 0-300 ms and 600-900 ms, for the issuing player only.
 
-Focused WC3 API and movement tests cover the relationship palette, fallback colors, accepted Smart target indicators, and rejected target orders.
+Coverage:
+
+- `wc3_api.smart_target_indicator_*`: the relationship palette with alpha 240 for units, `ColorNeutral` for an own tree and an enemy item, and the stock fallbacks.
+- `wc3_api.target_tint_marks_only_destructables_for_their_player`: no tint for a unit, the tint only for the player who issued it, the authored and the stock `SelTargetColor`, alpha forced to 255.
+- `wc3_movement.smart_unit_target_sends_classic_relationship_indicator`, `smart_tree_target_flashes_neutral_ring_for_issuing_player_only` (the real `smart` client command on a Harvest worker; one unicast to the issuer) and `smart_walkable_bridge_falls_back_to_clicked_ground_point` (no flash on the fallback).
+- `wc3_movement.smart_tree_target_tints_tree_while_ring_is_lit`: the `smart` command, then `globals.RunFrame` and `globals.WriteClientDatagram` tick by tick: the tree's tint is in the issuer's snapshot at 0-200 and 600-800 ms only, never in another player's, never on the worker.
+- `client_tent.indicator_lookup_preserves_flash_events_and_hash_collisions`: the 300 ms phases and the 1.1 s lifetime.
+
+```
+build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_movement.smart_*'
+build/bin/openwarcraft3-tests -data build/tests -tft +dedicated 1 +test 'wc3_api.smart_target_indicator*'
+build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_api.target_tint*'
+```
+
+### Diagnosing it in a running game
+
+`units` lists units only, so a scripted run needs a tree's entity number another way. On LostTemple (TFT, `+map
+'Maps/(4)LostTemple.w3m'`), player 0's peasants are 6517-6521 and tree 1084 (`LTlt` at 896,-7360) stands left of the
+Town Hall in the start view. `select 6517`, `smart 1084`, then `screenshot 1` on each of the next frames
+([scripted play](../../diagnostic-tools.md#scripted-play)). Frame rate varies with machine load, so a single
+`screenshot N` easily misses the 300 ms phases. Compare the tree's pixels between frames: the change is a slight
+darkening, not a gold glow.

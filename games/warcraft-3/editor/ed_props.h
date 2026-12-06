@@ -1,16 +1,20 @@
 /*
  * ed_props.h - the Map Properties dialog (ed_props.c, docs/editor/map-properties.md): the Scenario menu's items that
- * open it on a page, its one edit (CMD_PROPS) and the data World Editor's files give it. ed_ui.c draws it and puts its
- * items in the menu, ed_doc.c runs its edit, ed_we.c has it read its data with the strings (ed_props_data.c).
+ * open it on a page, the data World Editor's files give it, and the edit it and the Scenario dialog (ed_scen.h) make
+ * (CMD_PROPS): copies of the map's files that OK compares and the document takes, war3map.j's World Editor parts
+ * rewritten from war3map.w3i (w3_jassgen.c). ed_ui.c draws it and puts its items in the menu, ed_doc.c runs its edit,
+ * ed_we.c has it read its data with the strings (ed_props_data.c).
  */
 #ifndef ed_props_h
 #define ed_props_h
 
 #include "ed_local.h"
 #include "games/warcraft-3/common/w3_props.h"
+#include "games/warcraft-3/common/w3_jassgen.h"
 #include "common/stb_slk.h"
 
-#define ED_PROPS_FILES 2 // the files CMD_PROPS holds: war3map.w3i and war3map.wts
+#define ED_PROPS_FILES 4 // the files CMD_PROPS holds: war3map.w3i, war3map.wts, war3map.j and war3mapUnits.doo
+#define ED_PROPS_J 2     // war3map.j's index of them: a change of it reloads the script window (ed_script.c)
 #define ED_MAX_SCREENS 128  // [LoadingScreens] rows read: 1.29.2 has 98; one past this many is logged, left out
 #define ED_MAX_CHOICES 48   // rows read of [MapSizes], [PrologueScreens], [SoundEnvironment], Weather.slk and
                             // EnvironmentSounds.slk, and imported models listed: 1.29.2's longest is Weather.slk's 21
@@ -87,13 +91,25 @@ typedef struct {
 extern edPropsData_t edp;
 
 
-/* CMD_PROPS: each file's bytes before OK and after, which undo and redo decode into the document's struct. A map whose
- * war3map.wts the codecs do not read holds none for it. The command owns them. */
+/* CMD_PROPS: each file's bytes before OK and after, which undo and redo decode into the document's struct, and the
+ * dialog's title the Edit menu names it by. A file the map lacks or keeps as read, or one OK left as it was, holds
+ * none. The command owns them. */
 typedef struct { ARRAY(uint8_t, bytes); } edBytes_t;
 
 struct edProps {
     edBytes_t file[ED_PROPS_FILES][2];
+    edString_t name;
 };
+
+/* What a properties dialog works on while it is up: copies of the files (NULL for one the map lacks or keeps as read),
+ * which Cancel drops, and their bytes as it opened, which OK compares. */
+typedef struct {
+    union {
+        void *file[ED_PROPS_FILES];
+        struct { w3iFile_t *w3i; wtsFile_t *wts; blobFile_t *j; unitsFile_t *units; };
+    };
+    edBytes_t before[ED_PROPS_FILES];
+} edCopies_t;
 
 /* ed_props_data.c */
 void Ed_LoadProps(stbIniCache_t const *strings);
@@ -107,11 +123,23 @@ void Ed_CmdPrologue(void);
 void Ed_PropsFrame(void);
 void Ed_PropsApply(struct edProps const *p, bool forward);
 void Ed_PropsFree(struct edProps *p);
+/* Copies of the open map's files; false, logged, when one does not write or read back (none is then held). */
+bool Ed_WorkOpen(edCopies_t *w);
+void Ed_WorkClose(edCopies_t *w);
+/* OK: war3map.j's World Editor parts rewritten from the copy of war3map.w3i (a script not in World Editor's form is
+ * left as it is, which the status bar says once a map), then what differs from the files as they opened becomes one
+ * edit named name, which the document takes, and the copies go; nothing that differs, no edit. False, logged, when a
+ * file does not write: the copies stay for the dialog. */
+bool Ed_WorkOK(edCopies_t *w, edString_t name);
 
 /* ed_we.c: a text file of the data as one string; NULL, logged, when the data has no such file; the rows of a table of
- * the data through its schema, 0, logged, when it has none */
+ * the data through its schema, 0, logged, when it has none; a dialog part, a WorldEditLayout.txt section's key with
+ * _Pos and _Size after it, 0, logged, where the section has neither */
 char *Ed_ReadText(cstring_t name);
 uint32_t Ed_LoadSlk(cstring_t name, slkField_t const *schema, void **rows, size_t size);
+void Ed_ReadPart(stbIniCache_t const *ini, cstring_t section, cstring_t key, edRect_t *r);
+/* ed_props.c: the [MapSizes] name of a playable area of that many tiles (New Map shows it too) */
+cstring_t Ed_SizeName(uint32_t area);
 /* ed_tileset.c: a drop-down at r showing names[chosen], the names while it is open; the one picked, else -1 */
 int32_t Ed_Combo(struct nk_rect r, cstring_t const *names, uint32_t count, uint32_t chosen);
 
