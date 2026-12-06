@@ -9,6 +9,7 @@
 #include "ed_models.h"
 #include "ed_control.h"
 #include "ed_region.h"
+#include "ed_select.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
 
@@ -228,6 +229,7 @@ static void Ed_DrawOverlays(void) {
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
+        Ed_DrawSelection(out);
         Ed_DrawBrush(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }

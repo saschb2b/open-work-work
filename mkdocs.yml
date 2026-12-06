@@ -42,6 +42,7 @@ nav:
     - Shadows: editor/shadows.md
     - Minimap: editor/minimap.md
     - 'M3: placement': editor/placement.md
+    - Selection: editor/selection.md
     - Units and items: editor/units-and-items.md
     - Exact positions: editor/exact-placement.md
     - Models in the viewport: editor/models.md
