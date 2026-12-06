@@ -4,7 +4,7 @@
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
 #include "ed_doodad.h"
-#include "ed_props.h"
+#include "ed_resize.h"
 #include "ed_object.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
@@ -47,6 +47,7 @@ static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
+    else if (cmd->kind == CMD_RESIZE) Ed_ResizeFree(cmd->rec.resize);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
     else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
@@ -255,6 +256,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
+    if (cmd->kind == CMD_RESIZE) return Ed_ResizeApply(cmd->rec.resize, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;

@@ -44,10 +44,12 @@ nav:
     - 'M3: placement': editor/placement.md
     - Units and items: editor/units-and-items.md
     - Exact positions: editor/exact-placement.md
+    - Choosing by id and placing with a facing: editor/choose-by-id.md
     - Models in the viewport: editor/models.md
     - Regions and cameras: editor/regions-and-cameras.md
     - Object properties: editor/object-properties.md
     - 'M4: Map Properties': editor/map-properties.md
+    - Map size: editor/map-size.md
     - Scenario: editor/scenario.md
     - Object Editor: editor/object-editor.md
     - 'Object Editor: raw data and Find': editor/object-find.md

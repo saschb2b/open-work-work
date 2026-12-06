@@ -200,6 +200,24 @@ static bool Ed_Paint(edBrush_t tool, uint32_t x, uint32_t y) {
     return g != was || *detail != dwas;
 }
 
+/* Advanced > Reset Texture Variations (WESTRING_MENU_RESETTEXVAR): every vertex draws its ground variation anew from
+ * [TerrainCellRarity], as a painted one does; its tile, flags and cliff variation stay. One terrain edit, none when
+ * the data has no weights (logged when it was read) or the draw left every vertex as it was.
+ * TODO: World Editor 1.29.2 is not compared for whether it draws by the same weights or leaves some vertices alone. */
+void Ed_CmdResetVariations(void) {
+    uint8_t *before = ed.rarity_sum ? malloc(Ed_VertBytes()) : NULL;
+    size_t const detail = ed_bits[Ed_IsV12()].detail;
+    uint8_t const shift = ed_bits[Ed_IsV12()].shift;
+    if (!before) return;
+    memcpy(before, Ed_Verts(), Ed_VertBytes());
+    FOR_LOOP(y, ed.doc.w3e->height) FOR_LOOP(x, ed.doc.w3e->width) {
+        uint8_t *d = Ed_Vert(Ed_Verts(), x, y) + detail;
+        *d = (uint8_t)((*d & ~(ED_VARIATION << shift)) | Ed_Cell() << shift);
+    }
+    Ed_TerrainPush(&(edCmd_t){ .kind = CMD_TERRAIN }, before);
+    Ed_Redraw();
+}
+
 /* The water level whose surface is the ground of a cliff layer, as the 1.29.2 maps' water levels all are: 0x2000 for
  * layer 2 (ground zero), 0x200 more for each layer up. */
 static uint16_t Ed_LayerWater(int32_t layer) {

@@ -27,9 +27,12 @@ static inline vec2_t wc3_minimap_marker_size(wc3MinimapContact_t contact) {
     return MAKE(vec2_t, size, size);
 }
 
+static inline rect_t wc3_minimap_marker_rect_sized(vec2_t const *point, float size) {
+    return point ? MAKE(rect_t, point->x - size * 0.5f, point->y - size * 0.5f, size, size) : (rect_t){ 0 };
+}
+
 static inline rect_t wc3_minimap_marker_rect(vec2_t const *point, wc3MinimapContact_t contact) {
-    vec2_t const size = wc3_minimap_marker_size(contact);
-    return point ? MAKE(rect_t, point->x - size.x * 0.5f, point->y - size.y * 0.5f, size.x, size.y) : (rect_t){ 0 };
+    return wc3_minimap_marker_rect_sized(point, wc3_minimap_contact_size(contact));
 }
 
 typedef enum {

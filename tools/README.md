@@ -332,9 +332,11 @@ or a table cannot be read. See [the editor's models](../docs/editor/models.md).
 the playable area and camera bounds follow the camera margins, and how many of its ten texts are `war3map.wts`
 references, literal, empty or unresolved. `-set FIELD=TEXT` (`name`, `players`, `desc`, `author`, `loadTitle`,
 `loadSub`, `loadText`, `prolTitle`, `prolSub`, `prolText`) and `-margins L,R,B,T` change them as the editor's Map
-Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` this way). It exits 0
-only when the bounds follow the margins and every reference resolves. See
-[the editor's Map Properties](../docs/editor/map-properties.md).
+Properties dialog does, `-resize L,R,B,T` adds tiles at the map's sides (negative: takes them) with every file
+after it as the dialog's Modify Map Bounds does (`w3_resize.c`; `-data` gives the tables the added pathing and shadows
+are built from), and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` and `Maps/Launch-resized.w3m`
+this way). It exits 0 only when the bounds follow the margins and every reference resolves. See
+[the editor's Map Properties](../docs/editor/map-properties.md) and [map size](../docs/editor/map-size.md).
 
 `-regions` checks every region of a map's `war3map.w3r` against what World Editor 1.29.2 gives a new one
 (`games/warcraft-3/common/w3_regions.c`): edges on the 32-unit grid, at least a step wide and high, the colour's end

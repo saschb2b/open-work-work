@@ -154,10 +154,11 @@ for it, brushed by the editor's own code, saved and opened with `-editor`; it st
   `re.UpdateMapFilePart` with the rectangle of vertices that can have changed (`Ed_BrushApply`, `Ed_TerrainApply`): a
   height or texture brush's footprint, the vertices beside it for Ramp, `ED_SETTLE_REACH` (8) vertices around it for a
   cliff or water brush, whose layers settle that far; an edit's own rectangle for undo and redo. Modify Tileset,
-  Replace Tiles and Replace Cliff Type hand the whole file to `re.UpdateMapFile`. The renderer refuses a file whose
-  version, size or corner differs, a rectangle off the map (both logged), or a map whose sides
-  are not whole 32-cell segments (every World Editor map size is); new tile lists build the whole terrain again
-  ([Modify Tileset](tileset.md)); otherwise it decodes the rectangle's vertices in place (`R_W3ReadVertices`; the
+  Replace Tiles, Replace Cliff Type, Reset Texture Variations and Map Size hand the whole file to `re.UpdateMapFile`.
+  The renderer refuses a file whose version differs, a rectangle off the map (both logged), or a map whose sides
+  are not whole 32-cell segments (every World Editor map size is); new tile lists, another size or another corner
+  build the whole terrain again, whatever rectangle was named ([Modify Tileset](tileset.md),
+  [Map Size](map-size.md)); otherwise it decodes the rectangle's vertices in place (`R_W3ReadVertices`; the
   whole map's for a whole file), marks ramp midpoints in the rectangle and the ring of vertices around it as a map load
   does (a ramp's low end follows its neighbours),
   compares each of those with the one it had and marks the changed ones' segments dirty, so only those rebuild
