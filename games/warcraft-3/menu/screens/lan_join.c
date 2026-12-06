@@ -24,6 +24,7 @@
 #define LAN_KEY_END 147
 #define LAN_KEY_ESCAPE 27
 #include "../menu_screen.h"
+#include "../menu_dialog.h"
 #include "../generated/local_multiplayer_join.h"
 #include "../generated/local_multiplayer_create.h"
 #include "../generated/map_list_box.h"
@@ -80,6 +81,9 @@ static cstring_t const lan_left[] = {
 };
 
 static lan_join_state_t lan;
+/* The box a LAN guest finds on the game list after its lobby closed (LAN_ShowLobbyClosed). DialogWar3.fdf's frame
+ * exists once; the main menu takes it back when it is shown. */
+static uiDialogWar3_t lan_dialog;
 
 /* The single-player custom-game screen shows five map rows, like the original client. */
 #define LAN_VISIBLE_SKIRMISH_MAPS 5
@@ -914,6 +918,7 @@ static void LAN_BuildFrames(lanMode_t mode) {
 
 static void LANJoin_Init(void) {
     mi.Printf("LANJoin_Init\n");
+    UI_DialogWar3Hide(&lan_dialog);
     lan.preview_map[0] = '\0'; /* a game's map may have been downloaded since */
     LAN_BuildFrames(lan.mode);
     if (!lan.ready) {
@@ -963,6 +968,8 @@ static void LANJoin_Refresh(int msec) {
 }
 
 static void LANJoin_Draw(void) {
+    frameDef_t const *roots[] = { lan.root, lan_dialog.modal };
+
     if (!lan.ready) {
         return;
     }
@@ -970,7 +977,7 @@ static void LANJoin_Draw(void) {
     if (lan.mode != LAN_MODE_BROWSER) {
         LAN_UpdateGameSpeed();
     }
-    UI_DrawFrame(lan.root);
+    UI_DrawFrames(roots, UI_DialogWar3Visible(&lan_dialog) ? 2 : 1);
 }
 
 static void LANJoin_KeyEvent(int key, bool down) {
@@ -1175,6 +1182,22 @@ static void LAN_ShowMode(lanMode_t mode) {
 
 void LAN_ShowBrowser(void) {
     LAN_ShowMode(LAN_MODE_BROWSER);
+}
+
+/* A LAN guest whose lobby closed (its host left it, or can no longer be reached) is back on the game list with a box
+ * that says so. Retail's strings have no text for it; the wording follows NETERROR_JOINGAMENOTFOUND's "the game
+ * creator may have canceled the game". OK shows the list afresh (menu_multiplayer), without the box. */
+void LAN_ShowLobbyClosed(void) {
+    uiDialogWar3Init_t const init = { .modal_name = "LanLobbyClosedModal", .template_name = "DialogWar3" };
+    uiDialogWar3Config_t const config = {
+        .message = "The game creator has canceled the game, or the connection to it was lost.",
+        .icon = UI_DIALOG_WAR3_ICON_MESSAGE,
+        .buttons = UI_DIALOG_WAR3_BUTTONS_OK,
+        .ok_command = "menu_multiplayer",
+    };
+
+    LAN_ShowBrowser();
+    if (lan.ready && UI_DialogWar3Init(&lan_dialog, lan.root, &init)) UI_DialogWar3Show(&lan_dialog, &config);
 }
 
 void LAN_ShowCreate(void) {
