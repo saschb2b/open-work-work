@@ -48,7 +48,7 @@ their own. The frames stay in the 4:3 area like the minimap; they do not extend 
 | Signal | `MiniMapSignalButton` | `signal`: the minimap signal overlay, as Alt-G ([alerts and pings](alerts-and-minimap-pings.md)) |
 | Terrain | `MiniMapTerrainButtonActive`, disabled | none: the minimap always draws terrain; there is no toggle yet |
 | Ally Color Mode | by `WC3_PLAYERSTAT_MINIMAP_ALLY_COLOR` | `allycolors`, also Alt-A: players, minimap, world, players |
-| Creep Display | `MiniMapCreepButtonActive`, disabled | none: there is no per-player creep-camp filter yet |
+| Creep Display | `MiniMapCreepButtonActive` while camps show, `MiniMapCreepButtonInactive` while hidden | `creepcamps`, also Alt-R: hides or shows this player's [creep camp markers](minimap-markers.md) |
 | Formation | `MiniMapFormationOnButton`, disabled | none: group moves always keep formation; there is no preference yet |
 
 The ally filter's art: player colours (mode 0) is `MiniMapAllyButtonInactive`, minimap ally colours (1) is
@@ -62,9 +62,13 @@ native `SetAllyColorFilterState` both go through it. It drops the console cache 
 next `G_UpdateClientResourceBars` pass re-sends the console layer with the new icon; the command re-sends it at
 once. Nothing new is saved: the filter is a `playerState_t` stat that was already part of the client record.
 
-Terrain, Creep Display and Formation carry `/* TODO: */` notes in `UI_WriteMinimapButtons`; each becomes a command
-and a pair of states (`Active`/`Inactive`, `On`/`Off`) when the feature behind it exists, with its retail hotkey
-(Alt-T, Alt-R, Alt-F) bound in `share/config.cfg` next to Alt-G and Alt-A.
+The camp switch is `G_SetCreepCampMarkersShown` (game/g_minimap_markers.c), written by the `creepcamps` command and
+by the JASS native `SetCreepCampFilterState`. Like the ally filter it drops the affected consoles' cache, so a script
+change re-sends the button's art on the next frame.
+
+Terrain and Formation carry `/* TODO: */` notes in `UI_WriteMinimapButtons`; each becomes a command and a pair of
+states (`Active`/`Inactive`, `On`/`Off`) when the feature behind it exists, with its retail hotkey (Alt-T, Alt-F)
+bound in `share/config.cfg` next to Alt-G, Alt-A and Alt-R.
 
 ## Tests
 

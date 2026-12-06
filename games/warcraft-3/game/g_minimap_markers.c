@@ -94,12 +94,12 @@ bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     return !G_FowPlayerCanSeeEntity(player, marker->source);
 }
 
+/* The Creep Display button rides the console layer and shows this state, so a change drops the affected consoles'
+ * cache (gold -1) and the next resource-bar pass re-sends the button with its new art. */
 void G_SetCreepCampMarkersShown(int32_t player, bool shown) {
-    if (player < 0) {
-        FOR_LOOP(i, MAX_PLAYERS) mm_camps_hidden[i] = !shown;
-        return;
-    }
-    if ((uint32_t)player < MAX_PLAYERS) mm_camps_hidden[player] = !shown;
+    FOR_LOOP(i, MAX_PLAYERS) if (player < 0 || (uint32_t)player == i) mm_camps_hidden[i] = !shown;
+    FOR_LOOP(i, game.max_clients) if (player < 0 || game.clients[i].ps.number == (uint32_t)player)
+        game.clients[i].resourcebar.gold = -1;
 }
 
 bool G_CreepCampMarkersShown(uint32_t player) {

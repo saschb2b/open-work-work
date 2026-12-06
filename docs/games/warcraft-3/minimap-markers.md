@@ -303,7 +303,6 @@ verified systems separate:
 - the camp markers do not pulse: the models' alpha keys and `MinimapCampPulseScale` are not drawn;
 - camp grouping (chained distance between guard positions) and the `>=` thresholds are guesses checked against
   one retail capture, not recovered from retail code;
-- the creep-camp filter button is not built; only the game-side switch exists;
 - `CreateMinimapIcon*`, `DestroyMinimapIcon`, visibility/orphan lifetime,
   `SetAltMinimapIcon`, and `UnitSetUsesAltIcon` are not implemented as live
   minimap objects;

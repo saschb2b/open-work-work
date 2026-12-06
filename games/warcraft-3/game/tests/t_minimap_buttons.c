@@ -5,6 +5,7 @@
 #include "shared/test.h"
 #include "../g_local.h"
 #include "../hud/hud_local.h"
+#include "../g_minimap_markers.h"
 
 bool run_test_jass(cstring_t src);
 
@@ -79,11 +80,13 @@ static void mm_setup(void) {
     gi.Write = mm_write; gi.unicast = mm_unicast; game_test_media.ImageIndex = mm_image_index;
     memset(&game.config.theme, 0, sizeof(game.config.theme));
     T_ASSERT(Stb_IniCacheLoad(&game.config.theme, "UI\\war3skins.txt"));
+    G_SetCreepCampMarkersShown(-1, true); /* the camp switch is per-process state other tests may leave off */
     UI_ResetHud();
     UI_LoadHudConsole();
 }
 
 static void mm_teardown(void) {
+    G_SetCreepCampMarkersShown(-1, true);
     UI_ResetHud();
     Stb_IniCacheFree(&game.config.theme);
     game.config.theme = mm.saved_theme;
@@ -126,11 +129,12 @@ TEST(wc3_minimap_buttons, console_write_authors_five_buttons_with_race_skin_art)
     T_ASSERT(mm_art(mm.buttons[0].pushed, "minimap-signal-down.blp"));
     T_ASSERT(mm_art(mm.buttons[0].disabled, "minimap-signal-disabled.blp"));
     T_STREQ(mm.buttons[0].onclick, "signal");
-    /* Terrain, creep camps and formation have no toggle yet: their current state, drawn disabled. */
+    /* Terrain and formation have no toggle yet: their current state, drawn disabled. */
     T_ASSERT(mm_art(mm.buttons[1].disabled, "minimap-terrain-active-disabled.blp"));
     T_STREQ(mm.buttons[1].onclick, "");
-    T_ASSERT(mm_art(mm.buttons[3].disabled, "minimap-creep-active-disabled.blp"));
-    T_STREQ(mm.buttons[3].onclick, "");
+    /* Creep camps are shown by default: the Active art, live. */
+    T_ASSERT(mm_art(mm.buttons[3].normal, "minimap-creep-active.blp"));
+    T_STREQ(mm.buttons[3].onclick, "creepcamps");
     T_ASSERT(mm_art(mm.buttons[4].normal, "formation-on.blp"));
     T_ASSERT(mm_art(mm.buttons[4].pushed, "formation-on-down.blp"));
     T_ASSERT(mm_art(mm.buttons[4].disabled, "formation-on-disabled.blp"));
@@ -186,6 +190,46 @@ TEST(wc3_minimap_buttons, script_filter_change_rewrites_button_art_on_next_frame
     T_EQ(mm.console_layouts, 1);
     mm_assert_rects();
     T_ASSERT(mm_art(mm.buttons[2].normal, "minimap-ally-off.blp"));
+    mm_teardown();
+}
+
+/* Alt-R and the Creep Display button turn this player's creep-camp markers off and on, and the button's art follows:
+ * Active while the camps show, Inactive while they are hidden. */
+TEST(wc3_minimap_buttons, creep_camps_command_toggles_markers_and_button_art) {
+    edict_t *ent = &g_edicts[0];
+    gameClient_t *client = ent->client;
+    uint32_t const player = client->ps.number;
+    cstring_t const art[] = { "minimap-creep-inactive.blp", "minimap-creep-active.blp" };
+    mm_setup();
+    client->connected = true;
+    FOR_LOOP(i, 2) {
+        mm.console_layouts = 0;
+        G_ClientCommand(ent, 1, (cstring_t[]){ "creepcamps" });
+        T_EQ(G_CreepCampMarkersShown(player), i == 1);
+        T_EQ(mm.console_layouts, 1);
+        mm_assert_rects();
+        T_ASSERT(mm_art(mm.buttons[3].normal, art[i]));
+        T_STREQ(mm.buttons[3].onclick, "creepcamps");
+    }
+    mm_teardown();
+}
+
+TEST(wc3_minimap_buttons, script_creep_camp_filter_rewrites_button_art_on_next_frame) {
+    edict_t *ent = &g_edicts[0];
+    gameClient_t *client = ent->client;
+    mm_setup();
+    client->connected = true;
+    T_ASSERT(run_test_jass("function main takes nothing returns nothing\nendfunction\n"));
+    level.started = level.scriptsStarted = true;
+    globals.RunFrame();
+    T_ASSERT(run_test_jass("function main takes nothing returns nothing\n"
+                           "  call SetCreepCampFilterState(false)\nendfunction\n"));
+    level.started = level.scriptsStarted = true;
+    mm.console_layouts = 0;
+    globals.RunFrame();
+    T_EQ(mm.console_layouts, 1);
+    mm_assert_rects();
+    T_ASSERT(mm_art(mm.buttons[3].normal, "minimap-creep-inactive.blp"));
     mm_teardown();
 }
 #endif

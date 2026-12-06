@@ -8,6 +8,7 @@
  * (docs/games/warcraft-3/minimap-buttons.md).
  */
 #include "hud_local.h"
+#include "../g_minimap_markers.h"
 
 #define MINIMAP_BUTTON_COUNT 5 // buttons; Signal, Terrain, Ally Color Mode, Creep Display, Formation, top to bottom
 #define MINIMAP_TOOLTIP_SIZE 1024 // bytes; the longest retail tip plus its _UBER body (Ally Color Mode, ~400)
@@ -87,9 +88,8 @@ void UI_WriteMinimapButtons(gameClient_t *client) {
          * disabled. */
         { "MiniMapTerrainButtonActive", "Pushed", NULL },
         { minimap_ally_stem[mode], "Pushed", "allycolors" },
-        /* TODO: no creep-camp display toggle yet (Alt-R); retail's default, shown, is drawn disabled until the
-         * minimap creep-camp markers and a per-player filter exist. */
-        { "MiniMapCreepButtonActive", "Pushed", NULL },
+        { G_CreepCampMarkersShown(client->ps.number) ? "MiniMapCreepButtonActive" : "MiniMapCreepButtonInactive",
+          "Pushed", "creepcamps" },
         /* TODO: no formation-movement preference yet (Alt-F); group moves always keep formation, so that state is
          * drawn disabled. */
         { "MiniMapFormationOnButton", "EnabledPushed", NULL },
