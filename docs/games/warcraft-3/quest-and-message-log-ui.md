@@ -333,6 +333,15 @@ The `menu` and `allies` command routes are present for mouse/key parity. The
 Menu route opens the separate modal Esc-menu window documented in
 [in-game-menu.md](in-game-menu.md); Allies rendering is implemented separately.
 
+The buttons' states follow retail 1.29.2. Quests is disabled (an empty `OnClick`, drawn with the FDF's
+`DisabledText` colour) while the quest log holds no quest, and lights up when the first one is created:
+`G_UpdateClientResourceBars` notices `UI_QuestsAvailable()` change and rewrites every console. Allies is disabled in
+a single-player game (`G_IsSinglePlayer`), and F12 reads Log (`KEY_LOG`) there instead of Chat (`KEY_CHAT`).
+
+These labels are three-component `FontColor`s in the FDF. `FDF_ParseFloatList` used to store `strtof`'s 0 for the
+missing alpha, so every such colour was transparent and the disabled grey and hover yellow fell back to white; it
+now keeps the default alpha of 1 for a component the text leaves out.
+
 ## Known Gaps
 
 - The fourth upper button is wired to the single-player `log` command. Runtime

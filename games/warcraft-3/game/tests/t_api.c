@@ -4535,11 +4535,11 @@ TEST(wc3_api, command_error_uses_dedicated_replacing_hud_layer) {
     T_EQ(command_error_frames[0].points.x[FPP_MIN].offset,
          (int16_t)((WC3_HUD_PORTRAIT_X + 0.001f) * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[0].points.y[FPP_MIN].offset,
-         (int16_t)(-(WC3_HUD_IDLE_WORKER_Y + 0.001f) * UI_FRAMEPOINT_SCALE));
+         (int16_t)(-(WC3_HUD_COMMAND_ERROR_Y + 0.001f) * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[1].points.x[FPP_MIN].offset,
          (int16_t)(WC3_HUD_PORTRAIT_X * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_frames[1].points.y[FPP_MIN].offset,
-         (int16_t)(-WC3_HUD_IDLE_WORKER_Y * UI_FRAMEPOINT_SCALE));
+         (int16_t)(-WC3_HUD_COMMAND_ERROR_Y * UI_FRAMEPOINT_SCALE));
     T_EQ(command_error_label_count, 2);
     T_EQ(command_error_recipient, ent);
 
@@ -5892,9 +5892,11 @@ TEST(wc3_api, customize_entity_publishes_automatic_minimap_contacts) {
     globals.CustomizeEntity(3, &ent, &state);
     T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
 
+    /* A structure stays an ordinary contact; its EF_BUILDING is what gives it the building size. */
     state.flags = EF_BUILDING;
     globals.CustomizeEntity(3, &ent, &state);
-    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_BUILDING);
+    T_EQ(wc3_minimap_contact_get(state.effect_flags), WC3_MINIMAP_CONTACT_UNIT);
+    T_ASSERT(state.flags & EF_BUILDING);
 
     ui.hideOnMinimap = true;
     T_ASSERT(!globals.IsSnapshotPriorityEntity(3, &ent));

@@ -25,6 +25,7 @@
  */
 #include "common/common.h"
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include "skills/s_skills.h"
 #ifdef WC3_SC2API
 #include "sc2api/sc2api_server.h"
@@ -811,6 +812,8 @@ static bool G_LoadMap(cstring_t mapFilename, mapLoadYield_t yield) {
     yield();
     G_MusicResetState();
     G_ResetAttackAlerts();
+    G_MinimapMarkersReset();
+    G_SetCreepCampMarkersShown(-1, true); /* each map starts with the creep camps shown, as retail's does */
     G_SetMapUnitOverrides(CM_GetMapInfo());
     G_SetMapAbilityOverrides(CM_GetMapInfo());
     G_SetMapUpgradeOverrides(CM_GetMapInfo());
@@ -1945,6 +1948,7 @@ static void G_RunFrame(void) {
     G_PerfMark(G_PERF_FREES);
     G_RunDeferredFrees();
     G_RunConsumedItemFrees();
+    G_RunMinimapMarkers();
     G_PerfMark(G_PERF_FOW);
     G_FowUpdate();
     G_PerfMark(G_PERF_SELECT);
@@ -2512,7 +2516,10 @@ static uint32_t G_HoverResourceValue(edict_t const *ent) {
  * while uhom can suppress that fallback. */
 wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState_t const *state) {
     UnitUI_t const *ui;
+    wc3MinimapContact_t const marker = G_MinimapMarkerContact(ent);
 
+    /* A mine, neutral building or camp marker is a contact and nothing else; it is hidden from the world. */
+    if (marker != WC3_MINIMAP_CONTACT_NONE) return marker;
     if (!ent || !state || !(ent->svflags & SVF_MONSTER) ||
         (ent->svflags & SVF_DEADMONSTER) || ent->health.value <= 0.0f ||
         (state->renderfx & RF_HIDDEN)) {
@@ -2539,8 +2546,7 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
     if (ui && ui->neutralBuildingMinimapIcon)
         return WC3_MINIMAP_CONTACT_NEUTRAL_BUILDING;
 
-    if (G_UnitIsStructure(ent) || (state->flags & EF_BUILDING))
-        return WC3_MINIMAP_CONTACT_BUILDING;
+    /* A structure is an ordinary contact too: its snapshot's EF_BUILDING gives the renderer the building size. */
     return WC3_MINIMAP_CONTACT_UNIT;
 }
 
@@ -3668,7 +3674,7 @@ struct game_export *GetGameAPI(struct game_import *import) {
     globals.ClientBegin = G_ClientBegin;
     globals.ClientDisconnect = G_ClientDisconnect;
     globals.PlayerConnection = G_PlayerConnection;
-    globals.CanSeeEntity = G_FowPlayerCanSeeEntity;
+    globals.CanSeeEntity = G_SnapshotCanSeeEntity;
     globals.IsSnapshotPriorityEntity = G_IsSnapshotPriorityEntity;
     globals.CustomizeEntity = G_CustomizeEntity;
     globals.WriteClientDatagram = G_WriteClientDatagram;

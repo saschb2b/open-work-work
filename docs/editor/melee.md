@@ -74,17 +74,20 @@ maps, 175 with the melee flag, 0 the rule does not predict.**
 - **The status bar** shows `WESTRING_STAT_MELEE` with Yes or No after the doodad and unit counts. An edit that ends
   the melee map puts `WESTRING_WARNING_NOLONGERMELEE` and the first reason on the status bar (after what the edit
   itself said there) and every reason in the log; `ed_state`'s `status` has it for a script.
-- **A new map** has no `war3map.wtg` and no script ([New Map](new-map.md)), which counts as the default triggers. Once
-  a script is typed or pasted into the script window ([script](script.md)), the map has triggers of its own and is
-  no melee map; an empty script is none.
+- **A new map** holds the default triggers in `war3map.wtg` ([New Map](new-map.md), written by `w3_triggers.c` from
+  the same reading of `UI\TriggerData.txt`, `W3_LoadDefaultTriggers`), and the script its first save writes is theirs
+  ([the generated script](map-script.md)): it stays a melee map. A map without `war3map.wtg` is judged by its
+  script: once one is typed or pasted into the script window ([script](script.md)), it has triggers of its own and
+  is no melee map; an empty script is none.
 
 **TODO**
 
 - World Editor shows the warning in a message box listing every reason; the editor has no message box that a script
   would not have to answer, and uses the status bar.
 - `INVALIDSTARTLOCS` is never set (above).
-- Triggers are judged by `war3map.wtg` alone once the GUI Trigger Editor (M6) writes it; until then a map without
-  one is judged by whether it has a script. A default trigger function with parameters would need
+- A map with `war3map.wtg` is judged by it alone, so a script pasted over a new map's generated one does not end
+  the melee map until the GUI Trigger Editor (M6) keeps the two together; a map without one is judged by whether it
+  has a script. A default trigger function with parameters would need
   `TriggerData.txt`'s parameter lists (M6); 1.29.2's nine have none.
 - Whether World Editor writes the flag on save from the same verdict it shows is not observable in the files; the
   install's maps agree with it.
@@ -107,7 +110,7 @@ maps, 175 with the melee flag, 0 the rule does not predict.**
   save give the map's bytes back. `editor.melee_rule_reads_each_reason_off_the_map` sets each reason on a new map
   (flags, the data set, a fixed start, a player's and a neutral's unit, a default and a changed `war3map.wtg`,
   constants, an interface file, a typed script). `editor.melee_default_triggers_follow_the_edition` reads each
-  edition's fixture `TriggerData.txt` (functions no retail file has; two categories and two triggers in The Frozen
-  Throne) and checks `war3map.wtg` files of both versions against them. `make test-assets` runs `maptool -melee` on
+  edition's fixture `TriggerData.txt` (not retail's eight actions; two categories and two triggers in The Frozen
+  Throne; a trigger with a condition from a text of the test's own) and checks `war3map.wtg` files of both versions against them. `make test-assets` runs `maptool -melee` on
   the maps `maptool -newmap` makes. The game's side is `wc3_slk.map_game_data_set_matches_w3i_and_melee_fallback`
   (`make test-wc3-engine`): without the flag the default data set is Custom.

@@ -11,15 +11,14 @@
  *   - war3map.w3i has one player and one force with every player, the flags, fog and water tint most Frozen Throne maps
  *     keep, and its texts in war3map.wts; the placement, region and camera files are empty at the Frozen Throne maps'
  *     versions. The pathing, shadows and minimap are built from the terrain as a save builds them.
- * TODO: war3map.j, war3map.wtg and war3map.wct are not written: a new map has no script, so the game starts it only once
- * one is pasted into the editor's Trigger Editor window (ed_script.c) or put in by maptool -script -j. World Editor
- * writes the script itself: its skeleton (globals, InitGlobals, the Melee Initialization trigger, main, config) around
- * the parts W3_JassRewrite writes from war3map.w3i (w3_jassgen.c, PR #88), once #88 is merged; the trigger files
- * come with M6's GUI Trigger Editor (docs/editor/new-map.md).
+ *   - war3map.wtg and war3map.wct hold the triggers World Editor gives a new map (w3_triggers.c: UI\TriggerData.txt's
+ *     [DefaultTriggers], Melee Initialization). war3map.j is not written here: the editor writes the whole script
+ *     from the map's files when it saves (w3_jassgen_whole.c, docs/editor/map-script.md).
  */
 #include "games/warcraft-3/common/w3_newmap.h"
 #include "games/warcraft-3/common/w3_placing.h"
 #include "games/warcraft-3/common/w3_props.h"
+#include "games/warcraft-3/common/w3_resize.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
 #include "common/mapinfo.h"
 #include <stdlib.h>
@@ -38,7 +37,6 @@
 #define W3_PLAYER_USER 1       // war3map.w3i player type: a user's slot, as player 1 is in every 1.29.2 map
 #define W3_PLAYER_RACE 1       // war3map.w3i race: Human. TODO: the 1.29.2 maps name every race; not compared
 #define W3_ALL_PLAYERS 0xFFFFFFFFu // a force's players: all bits, as in every one of the 159 maps with one force
-#define W3E_MAP_EDGE 0x4000    // war3map.w3e water word: the vertex is a tile's lower left outside the playable area
 #define W3E_WATER 0x40         // war3map.w3e version 11 ground byte: the vertex is under water
 #define W3E_CLIFF_SHIFT 5      // war3map.w3e version 11 detail byte: the cliff variation above the ground variation
 #define W3E_GROUNDS 16         // ground tiles a version 11 vertex names: its ground byte's low nibble
@@ -53,8 +51,7 @@ uint16_t W3_NewWater(w3Water_t water, uint32_t layer) {
     return (uint16_t)(W3_NEW_HEIGHT + ((int32_t)layer - 2 + (int32_t)water) * W3_LAYER_WATER);
 }
 
-/* A cell id drawn by the weights, 0 without any. */
-static uint8_t W3_NewCell(uint32_t const *rarity, uint32_t *seed) {
+uint8_t W3_NewCell(uint32_t const *rarity, uint32_t *seed) {
     uint32_t sum = 0, id = 0;
     FOR_LOOP(i, W3_CELL_IDS) sum += rarity[i];
     if (!sum) return 0;
@@ -88,7 +85,6 @@ static bool W3_RandomHeights(w3eFile_t *w3e, uint32_t *seed) {
 /* war3map.w3e: the vertices of a width by height tile map, as the header comment says. */
 static w3eFile_t *W3_NewTerrain(w3NewMap_t const *in, uint32_t *seed) {
     uint32_t const W = in->width, H = in->height, vw = W + 1, n = vw * (H + 1);
-    int32_t const *m = in->margins;
     w3eFile_t *w3e = calloc(1, sizeof(*w3e));
     if (!w3e) return NULL;
     *w3e = (w3eFile_t){ .magic = W3E_MAGIC, .version = W3_NEW_W3E, .tileset = in->tileset, .width = vw,
@@ -104,13 +100,12 @@ static w3eFile_t *W3_NewTerrain(w3NewMap_t const *in, uint32_t *seed) {
     uint16_t const water = W3_NewWater(in->water, in->layer);
     uint8_t const ground = (uint8_t)(in->tile | (in->water != W3_WATER_NONE ? W3E_WATER : 0));
     FOR_LOOP(y, H + 1) FOR_LOOP(x, vw) {
-        int32_t const X = (int32_t)x, Y = (int32_t)y;
-        bool const edge = x < W && y < H && (X < m[0] || X >= (int32_t)W - m[1] || Y < m[2] || Y >= (int32_t)H - m[3]);
         uint8_t const cell = W3_NewCell(in->rarity, seed), cv = (uint8_t)(W3_Rand(seed) % W3_NEW_CLIFF_VARS);
-        w3e->verts[y * vw + x] = (w3eVertex_t){ .height = W3_NEW_HEIGHT, .water = water | (edge ? W3E_MAP_EDGE : 0),
-                                                .ground = ground, .detail = (uint8_t)(cell | cv << W3E_CLIFF_SHIFT),
+        w3e->verts[y * vw + x] = (w3eVertex_t){ .height = W3_NEW_HEIGHT, .water = water, .ground = ground,
+                                                .detail = (uint8_t)(cell | cv << W3E_CLIFF_SHIFT),
                                                 .cliff = (uint8_t)(in->cliff << 4 | in->layer) };
     }
+    W3_MarkEdge(w3e, in->margins);
     /* TODO: the water flag stays on every vertex the random heights lift; World Editor's rule is not compared. */
     if (in->random && !W3_RandomHeights(w3e, seed)) return W3_FreeFile(W3F_W3E, w3e), NULL;
     return w3e;
@@ -246,6 +241,14 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
     FOR_LOOP(i, sizeof(files) / sizeof(*files)) {
         if (ok) ok = W3Map_Add(doc, &files[i], err, errsz);
         else W3_FreeFile(files[i].kind, files[i].data);
+    }
+    if (ok && in->triggers) {
+        w3Bytes_t wtg = { 0 }, wct = { 0 };
+        if (!W3_WriteTriggers(in->triggers, &wtg, &wct)) ok = (snprintf(err, errsz, "out of memory for its triggers"), false);
+        w3MapFile_t tg = { .name = "war3map.wtg", .kind = W3F_RAW, .bytes = wtg.bytes }, ct = { .name = "war3map.wct", .kind = W3F_RAW, .bytes = wct.bytes };
+        ARRAY_COUNT(tg.bytes) = ARRAY_COUNT(wtg.bytes), ARRAY_COUNT(ct.bytes) = ARRAY_COUNT(wct.bytes);
+        if (ok && !(ok = W3Map_Add(doc, &tg, err, errsz))) free(wct.bytes);
+        else if (ok) ok = W3Map_Add(doc, &ct, err, errsz);
     }
     if (ok) ok = W3_NewDerived(in, doc, err, errsz);
     if (!ok) W3Map_Free(doc);

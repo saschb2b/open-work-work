@@ -84,6 +84,7 @@ WESTRING_MENU_ADVANCED=&Erweitert-X
 WESTRING_MENU_MODTILESET=Grafikset &modifizieren-X ...
 WESTRING_MENU_REPLACETILES=Felder er&setzen-X ...
 WESTRING_MENU_REPLACECLIFFTYPE=Klippent&yp ersetzen-X ...
+WESTRING_MENU_RESETTEXVAR=Textur-Variationen neu-X
 WESTRING_MODIFYTEXTURES=Grafikset modifizieren-X
 WESTRING_MODTEX_BASETILESET=Basis-Grafikset-X
 WESTRING_MODTEX_SHIFTLEFT=&Links-X
@@ -201,6 +202,8 @@ WESTRING_MAPTAB_SIZE_RESET=Kameragrenzen auf Vorgabe zu&rücksetzen-X
 WESTRING_MAPVERSION=Karten-Version-X
 WESTRING_MODIFYCAMERABOUNDS=&Kameragrenzen modifizieren-X
 WESTRING_MODIFYMAPBOUNDS=Kartengrenzen &modifizieren-X
+WESTRING_ERROR_MAPSIZENOTMULTIPLE=Vielfaches von %d fehlt-X
+WESTRING_WARNING_INVALIDMAPSIZE=Nur %d bis %d je Seite-X
 WESTRING_NAME=&Name-X
 WESTRING_PLAYABLE=Spielbar-X
 WESTRING_PROLOGUE_GRAPHIC=Prolog-Bildschirm-Grafik-X
@@ -628,6 +631,10 @@ WESTRING_UE_UNITRACE_HUMAN=Menschen-X
 WESTRING_UE_UNITRACE_ORC=Orcs-X
 WESTRING_UE_UNITRACE_UNDEAD=Untote-X
 WESTRING_UE_UNITRACE_OTHER=Andere-X
+WESTRING_INITIALIZATION=Initialisierung-X
+WESTRING_MELEEINITIALIZATION=Nahkampf-Initialisierung-X
+WESTRING_MELEEINITIALIZATION_COMMENT=Standard-Nahkampf-Initialisierung-X
+WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-X
 
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition

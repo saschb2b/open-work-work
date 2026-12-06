@@ -47,9 +47,12 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define WC3_HUD_PORTRAIT_Y        0.4865f
 #define WC3_HUD_PORTRAIT_WIDTH    0.0835f
 #define WC3_HUD_PORTRAIT_HEIGHT   0.0850f
-#define WC3_HUD_IDLE_WORKER_X     0.0080f
-#define WC3_HUD_IDLE_WORKER_Y     0.4145f
-#define WC3_HUD_IDLE_WORKER_SIZE  0.0340f
+/* A 1.29.2 capture at 2560x1440 puts the idle-worker button's outer edge at x 12..102, y 942..1031 px (2400 px per
+ * unit), clear of the console wall; 0.008, 0.4145 and 0.034 sat lower and smaller, over the wall. */
+#define WC3_HUD_IDLE_WORKER_X     0.0050f
+#define WC3_HUD_IDLE_WORKER_Y     0.3925f
+#define WC3_HUD_IDLE_WORKER_SIZE  0.0375f
+#define WC3_HUD_COMMAND_ERROR_Y   0.4145f // UI units from the top; the error line's row, once shared with the old idle-worker top
 #define BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP 0.0040f // normalized UI units; separates a leaderboard from a visible timer
 #define WC3_MESSAGE_LOG_TEXT_SIZE \
     (WC3_MESSAGE_LOG_MAX_ENTRIES * (WC3_MESSAGE_LOG_ENTRY_SIZE + 4) + 1)
@@ -209,6 +212,10 @@ float Theme_Float(cstring_t key, cstring_t def);
 void UI_WriteConsoleBackdrop(gameClient_t *, int32_t, int32_t);
 void UI_WriteMinimapFrame(void);
 
+/* Minimap buttons (hud_minimap_buttons.c) */
+void UI_LoadMinimapButtons(void);
+void UI_WriteMinimapButtons(gameClient_t *client);
+
 /* World hover (hud_hover.c) */
 void UI_WriteHoverLayout(edict_t *ent);
 
@@ -240,6 +247,7 @@ void UI_TestWriteHeroLevelBar(frameDef_t *bar, edict_t *ent);
 
 /* Quests (hud_quests.c) */
 uint32_t UI_QuestIndex(quest_t const *quest);
+bool UI_QuestsAvailable(void);
 void UI_ShowQuest(edict_t *ent, quest_t const *quest);
 void UI_ShowQuests(edict_t *ent);
 

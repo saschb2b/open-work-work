@@ -4,11 +4,12 @@
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
 #include "ed_doodad.h"
-#include "ed_props.h"
+#include "ed_resize.h"
 #include "ed_object.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
 #include "ed_models.h"
+#include "ed_mapscript.h"
 #include "ed_melee.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +47,7 @@ static void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
     if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
+    else if (cmd->kind == CMD_RESIZE) Ed_ResizeFree(cmd->rec.resize);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
     else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
@@ -60,7 +62,7 @@ void Ed_Close(void) {
     free(doc->orig);
     free(ed.brush.before);
     Ed_TerrainClose();
-    Ed_ScriptReset();
+    Ed_ScriptReset(), Ed_MapScriptReset();
     Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
@@ -174,12 +176,10 @@ static bool Ed_Rebase(cstring_t disk) {
 static bool Ed_Write(cstring_t disk) {
     char err[256] = "";
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
-    /* A map New Map made has no script until one is pasted in (w3_newmap.c's TODO): it saves and test-play starts it,
-     * but the game runs no config() or main() for it and retail's does not start it. Said once per write: save, Save
-     * As, test-play's copy. */
-    if (Ed_ScriptMissing())
-        fprintf(stderr, "editor: %s has no war3map.j: the game runs no script for it and Warcraft III 1.29.2 does not "
-                "start it until one is pasted into Module > Trigger Editor\n", ed.doc.path);
+    ed.status[0] = '\0'; /* before the script is written: what that says stays on the status bar after the save */
+    /* World Editor writes the script on every save: a changed map's generated parts follow its files, and a map
+     * without a script (New Map's) gets the whole one (ed_mapscript.c) */
+    if (!Ed_Unchanged() || Ed_ScriptMissing()) Ed_MapScriptSave();
     if (Ed_Unchanged()) {
         FILE *f = fopen(disk, "wb");
         bool ok = f && fwrite(ed.doc.orig, 1, ARRAY_COUNT(ed.doc.orig), f) == ARRAY_COUNT(ed.doc.orig);
@@ -196,7 +196,7 @@ static bool Ed_Write(cstring_t disk) {
 
 bool Ed_Save(void) {
     if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk)) return false;
-    ed.doc.saved = (int32_t)ed.doc.done, ed.status[0] = '\0';
+    ed.doc.saved = (int32_t)ed.doc.done;
     return true;
 }
 
@@ -209,7 +209,7 @@ bool Ed_SaveAs(cstring_t path) {
     if (!Ed_Write(disk)) return false;
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
-    ed.doc.saved = (int32_t)ed.doc.done, ed.status[0] = '\0';
+    ed.doc.saved = (int32_t)ed.doc.done;
     return true;
 }
 
@@ -256,6 +256,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
+    if (cmd->kind == CMD_RESIZE) return Ed_ResizeApply(cmd->rec.resize, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;

@@ -83,6 +83,7 @@ WESTRING_MENU_ADVANCED=&Erweitert-R
 WESTRING_MENU_MODTILESET=Grafikset &modifizieren-R ...
 WESTRING_MENU_REPLACETILES=Felder er&setzen-R ...
 WESTRING_MENU_REPLACECLIFFTYPE=Klippent&yp ersetzen-R ...
+WESTRING_MENU_RESETTEXVAR=Textur-Variationen neu-R
 WESTRING_MODIFYTEXTURES=Grafikset modifizieren-R
 WESTRING_MODTEX_BASETILESET=Basis-Grafikset-R
 WESTRING_MODTEX_SHIFTLEFT=&Links-R
@@ -198,6 +199,8 @@ WESTRING_MAPTAB_SIZE_RESET=Kameragrenzen auf Vorgabe zu&rücksetzen-R
 WESTRING_MAPVERSION=Karten-Version-R
 WESTRING_MODIFYCAMERABOUNDS=&Kameragrenzen modifizieren-R
 WESTRING_MODIFYMAPBOUNDS=Kartengrenzen &modifizieren-R
+WESTRING_ERROR_MAPSIZENOTMULTIPLE=Kein Vielfaches von %d-R
+WESTRING_WARNING_INVALIDMAPSIZE=Seite zwischen %d und %d-R
 WESTRING_NAME=&Name-R
 WESTRING_PLAYABLE=Spielbar-R
 WESTRING_PROLOGUE_GRAPHIC=Prolog-Bildschirm-Grafik-R
@@ -627,6 +630,10 @@ WESTRING_GE_UPGRADEEFFECT_SPELLLEVEL=Zauberstufen-Bonus-R
 WESTRING_UE_UNITRACE_HUMAN=Menschen-R
 WESTRING_UE_UNITRACE_ORC=Orcs-R
 WESTRING_UE_UNITRACE_OTHER=Andere-R
+WESTRING_INITIALIZATION=Initialisierung-R
+WESTRING_MELEEINITIALIZATION=Nahkampf-Initialisierung-R
+WESTRING_MELEEINITIALIZATION_COMMENT=Standard-Nahkampf-Initialisierung-R
+WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-R
 
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition; Reign of Chaos leaves the game interface's reason out, so it shows as its key

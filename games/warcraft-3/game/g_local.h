@@ -4270,6 +4270,7 @@ void G_QueueReadySound(edict_t *);
 void G_QueueOwnerSoundAlias(edict_t *, cstring_t);
 void G_QueueOwnerUISound(edict_t *, cstring_t);
 void G_SendMinimapPing(gameClient_t *, vec2_t const *, float, color32_t, uint32_t);
+void G_SetMinimapAllyColor(gameClient_t *client, uint32_t mode);
 wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *, entityState_t const *);
 void G_SendOwnerMinimapAlert(edict_t *);
 void G_ResetAttackAlerts(void);

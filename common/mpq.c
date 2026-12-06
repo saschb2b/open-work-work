@@ -2041,6 +2041,23 @@ static bool Mpq_ReadSingleUnit(mpqRead_t const *r, uint32_t *bytesRead)
 }
 
 /* A compressed file in sectors: read through the sector offset table, one sector cached per file. */
+/* One sector of a sector-compressed file as the file's bytes (dec->out_size of them). A sector at its full size is
+ * stored, not compressed: the archive compresses a sector only when that makes it smaller. Trying to inflate it first
+ * gave a stored sector that begins like a zlib stream (a map's inner archive falling on a sector's start) back as
+ * that stream's few bytes, and the file short. */
+static bool Mpq_UnpackSector(mpqDecompress_t *dec)
+{
+    if (dec->src_size != dec->dst_size && TryInflateSector(dec->src, dec->src_size, dec->dst_size, dec->dst, &dec->out_size))
+        return true;
+    if (dec->src_size != dec->dst_size && Mpq_DecompressSector(dec))
+        return true;
+    if (dec->src_size < dec->dst_size)
+        return false;
+    memcpy(dec->dst, dec->src, dec->dst_size);
+    dec->out_size = dec->dst_size;
+    return true;
+}
+
 static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
 {
     mpqFile_t *mpqfile = r->file;
@@ -2115,19 +2132,12 @@ static bool Mpq_ReadSectors(mpqRead_t const *r, uint32_t *bytesRead)
 
         if (mpqfile->flags & MPQ_FILE_ENCRYPTED)
             DecryptBlock(compressed, sector_compressed_size, mpqfile->file_key + sector_start);
-        if (!TryInflateSector(compressed, sector_compressed_size, sector_uncompressed_size, mpq->sector_buffer, &bytes_in_sector)) {
-            mpqDecompress_t dec = { compressed, sector_compressed_size, mpq->sector_buffer,
-                                    sector_uncompressed_size, 0 };
-            if (Mpq_DecompressSector(&dec)) {
-                bytes_in_sector = dec.out_size;
-            } else if (sector_compressed_size >= sector_uncompressed_size) {
-                memcpy(mpq->sector_buffer, compressed, sector_uncompressed_size);
-                bytes_in_sector = sector_uncompressed_size;
-            } else {
-                free(compressed);
-                break;
-            }
+        mpqDecompress_t dec = { compressed, sector_compressed_size, mpq->sector_buffer, sector_uncompressed_size, 0 };
+        if (!Mpq_UnpackSector(&dec)) {
+            free(compressed);
+            break;
         }
+        bytes_in_sector = dec.out_size;
         free(compressed);
 
         if (!mpqfile->cache_data) {

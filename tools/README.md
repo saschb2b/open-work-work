@@ -332,9 +332,11 @@ or a table cannot be read. See [the editor's models](../docs/editor/models.md).
 the playable area and camera bounds follow the camera margins, and how many of its ten texts are `war3map.wts`
 references, literal, empty or unresolved. `-set FIELD=TEXT` (`name`, `players`, `desc`, `author`, `loadTitle`,
 `loadSub`, `loadText`, `prolTitle`, `prolSub`, `prolText`) and `-margins L,R,B,T` change them as the editor's Map
-Properties dialog does, and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` this way). It exits 0
-only when the bounds follow the margins and every reference resolves. See
-[the editor's Map Properties](../docs/editor/map-properties.md).
+Properties dialog does, `-resize L,R,B,T` adds tiles at the map's sides (negative: takes them) with every file
+after it as the dialog's Modify Map Bounds does (`w3_resize.c`; `-data` gives the tables the added pathing and shadows
+are built from), and `-save` writes the map (test-assets makes `Maps/Launch-props.w3m` and `Maps/Launch-resized.w3m`
+this way). It exits 0 only when the bounds follow the margins and every reference resolves. See
+[the editor's Map Properties](../docs/editor/map-properties.md) and [map size](../docs/editor/map-size.md).
 
 `-regions` checks every region of a map's `war3map.w3r` against what World Editor 1.29.2 gives a new one
 (`games/warcraft-3/common/w3_regions.c`): edges on the 32-unit grid, at least a step wide and high, the colour's end
@@ -360,16 +362,22 @@ by vertex, the playable area and the camera bounds, what a map keeps from New Ma
 prints what else New Map decides as the map holds it: the most common value of each field of the map edge's
 vertices, the dry water level, `war3map.w3i`'s versions, flags, fog, players and forces, and where `war3map.wts`
 numbers its texts from. It exits 0 when all four agree. Without a map, `-save` writes the map New Map makes from the
-`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, a `.w3x` in The Frozen Throne's format
+`-data` archives' World Editor files at `[WorldEditMisc]`'s size and tileset, with the default triggers of `UI\TriggerData.txt` in `war3map.wtg` and
+`war3map.wct`, a `.w3x` in The Frozen Throne's format
 (test-assets makes `Maps/Launch-newmap.w3m` and `.w3x` from the editor's fixture data). See
 [the editor's New Map](../docs/editor/new-map.md).
 
-`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from `war3map.w3i` (config, the player,
-team and ally-priority functions, the upgrade and tech tree sections, main's environment lines;
-`games/warcraft-3/common/w3_jassgen.c`), compares each with the map's own (same, differs, absent, or in another form
-and left alone; `-v` prints the first differing line), then rewrites the whole script and checks it comes back byte
-for byte. It needs the `-data` archives for `UI\WorldEditData.txt` and `Units\AbilityData.slk`, and exits 0 only when
-the rewrite leaves the script as it is. See [the map script](../docs/editor/scenario.md#the-map-script).
+`-jassgen` regenerates the parts of `war3map.j` World Editor 1.29.2 writes from the map's own files (the globals, the
+Sounds, Regions, Cameras, Unit Creation, Items, Destructable Objects, item table and random group sections, config,
+the player, team and ally-priority functions, the upgrade and tech tree sections, main;
+`games/warcraft-3/common/w3_jassgen*.c`), compares each with the map's own (same, differs, absent, or in another form
+and left alone; `-v` prints the first differing line), rewrites the script and checks it comes back byte for byte,
+then writes the whole script from the map's `war3map.wtg` and `war3map.wct` and compares that too (or says why it
+makes none: variables, parameters, custom text). It needs the `-data` archives for `UI\WorldEditData.txt`,
+`UI\TriggerData.txt`, the unit, item and ability tables and the sound files, and exits 0 only when the rewrite leaves
+the script as it is. With `-save` it writes the map as the editor's save does, the whole script for a map without
+one, else its parts rewritten (test-assets makes `Maps/Launch-generated.w3m` and `.w3x` this way from a `-newmap`
+map with a unit, a region and a camera added). See [the generated script](../docs/editor/map-script.md).
 
 `-melee` lists the reasons a map is no melee map as World Editor 1.29.2 decides it
 (`games/warcraft-3/common/w3_melee.c`: its `WESTRING_NOTMELEE_*` list, with the default triggers from the `-data`

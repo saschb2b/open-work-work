@@ -4,8 +4,8 @@
  * Properties and the saves through command files alone, as an agent does (docs/editor/scripted-control.md): pixels
  * come from what the last frame drew. The fixture data (resources-src/EditorData) gives each edition default triggers
  * of its own (UI\TriggerData.txt: one trigger of three functions in Reign of Chaos, two categories and two triggers in
- * The Frozen Throne) and tags the strings with the edition (-R, -X); Reign of Chaos has no string for the game
- * interface's reason.
+ * The Frozen Throne, the functions those the map script's tests call, docs/editor/map-script.md) and tags the
+ * strings with the edition (-R, -X); Reign of Chaos has no string for the game interface's reason.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -95,11 +95,14 @@ static bool TM_Saved(cstring_t path, uint32_t *flags, uint32_t *dataset) {
  * with World Editor's warning and reason on the status bar and "No" beside the status bar's melee word; Undo and Redo
  * carry the flag with the edit; the map saved then has no melee flag, custom forces and the default game data set. */
 static void TM_StepForces(void) {
-    char state[1024], warning[2 * ED_MAX_STRING];
+    char state[1024], warning[2 * ED_MAX_STRING], told[3 * ED_MAX_STRING];
     uint32_t flags = 0, dataset = 99;
     w3iFile_t const *w = ed.doc.w3i;
     if (Cvar_Integer("te_done", 0) != (int)te.stage) return; /* the last stage's script is still running */
     snprintf(warning, sizeof(warning), "%s %s", TM_T("Diese Karte wird nicht mehr als Nahkampf-Karte behandelt. Grund-#:"), TM_T("Eigene Streitkräfte wurden eingerichtet-# ..."));
+    /* the saved map has the script the save wrote, whose config OK rewrites with the forces: the status bar says so
+     * before the warning (docs/editor/map-script.md) */
+    snprintf(told, sizeof(told), "%s   %s", TM_T("Eigener Skript-Code-# (war3map.j: config)"), warning);
     switch (te.stage) {
     case 0: if (!ed.doc.open && ed.dialog == DLG_NONE) TM_Script("ed_key ctrl+n"); break;
     case 1: if (TE_Find(TM_T("Neue Karte erzeugen-#"))) TM_ClickScript(TM_T("OK-#"), NULL); break;
@@ -125,8 +128,10 @@ static void TM_StepForces(void) {
         T_EQ(ed.dialog, DLG_NONE);
         T_ASSERT(ed.doc.count == 1 && cmd && cmd->kind == CMD_PROPS && cmd->melee); /* one edit, the flag with it */
         T_ASSERT(w->flags & use_custom_forces && !(w->flags & melee_map));
-        T_STREQ(ed.status, warning);
-        T_ASSERT(TE_Drawn(TM_T("Nahkampf-Karte-#: Nein-#")) && TE_Drawn(warning));
+        T_STREQ(ed.status, told);
+        char seen[80]; /* the notice and the warning's first words: the status bar cuts the text at its width */
+        snprintf(seen, sizeof(seen), "%.*s", (int)sizeof(seen) - 1, told); /* a cut on purpose: precision says so */
+        T_ASSERT(TE_Drawn(TM_T("Nahkampf-Karte-#: Nein-#")) && TE_Drawn(seen));
         Ed_StateLine(state, sizeof(state));
         T_ASSERT(strstr(state, warning) != NULL);
         TM_Script("ed_key ctrl+z");
@@ -285,11 +290,13 @@ TEST(editor, melee_default_triggers_follow_the_edition) {
     }
     Cvar_Set("fs_expansion", "0");
     T_ASSERT(defs[0].categories == 1 && defs[0].num == 1 && defs[0].triggers[0].num == 3);
-    T_STREQ(defs[0].triggers[0].funcs[0].name, "FixtureInitEventR");
+    T_STREQ(defs[0].triggers[0].funcs[0].name, "MapInitializationEvent");
+    T_STREQ(defs[0].triggers[0].funcs[2].name, "TestVictory");
     T_ASSERT(defs[0].triggers[0].funcs[0].kind == 0 && defs[0].triggers[0].funcs[2].kind == 2);
-    T_ASSERT(defs[1].categories == 2 && defs[1].num == 2 && defs[1].triggers[0].num == 5 && defs[1].triggers[1].num == 1);
-    T_ASSERT(defs[1].triggers[0].funcs[1].kind == 1 && defs[1].triggers[1].category == 1);
-    T_STREQ(defs[1].triggers[1].funcs[0].name, "FixtureSecondX");
+    T_ASSERT(defs[1].categories == 2 && defs[1].num == 2 && defs[1].triggers[0].num == 4 && defs[1].triggers[1].num == 1);
+    T_ASSERT(defs[1].triggers[0].funcs[1].kind == 2 && defs[1].triggers[1].category == 1);
+    T_STREQ(defs[1].triggers[0].funcs[1].name, "TestVictory");
+    T_STREQ(defs[1].triggers[1].funcs[0].name, "DoNothing");
     FOR_LOOP(e, 2) FOR_LOOP(v, 2) {
         uint32_t const ver = v ? 7 : 4;
         tmWtg_t w = TM_Wtg(ver, &defs[e], "Melee Initialization", NULL, false);
@@ -307,6 +314,21 @@ TEST(editor, melee_default_triggers_follow_the_edition) {
     }
     T_ASSERT(Stb_IniCacheLoadBuffer(&empty, text) && !W3_LoadDefaultTriggers(&empty, &none));
     Stb_IniCacheFree(&empty);
+    /* a default trigger with a condition, which the fixtures' triggers do not hold (the script generator has no form
+     * for one, docs/editor/map-script.md): read as its kind, and part of what makes a war3map.wtg the default one */
+    w3DefTriggers_t cond;
+    stbIniCache_t held = { 0 };
+    char with[] = "[DefaultTriggerCategories]\nNumCategories=1\n[DefaultTriggers]\nNumTriggers=1\nTrigger01Category=1\n"
+                  "Trigger01Events=1\nTrigger01Event01=FixtureEvent\nTrigger01Conditions=1\n"
+                  "Trigger01Condition01=FixtureCondition\nTrigger01Actions=1\nTrigger01Action01=FixtureAction\n";
+    T_ASSERT(Stb_IniCacheLoadBuffer(&held, with) && W3_LoadDefaultTriggers(&held, &cond));
+    T_ASSERT(cond.triggers[0].num == 3 && cond.triggers[0].funcs[1].kind == 1);
+    T_STREQ(cond.triggers[0].funcs[1].name, "FixtureCondition");
+    tmWtg_t w = TM_Wtg(7, &cond, "Melee Initialization", NULL, false);
+    T_ASSERT(W3_IsDefaultWtg(w.bytes, w.size, &cond) && !W3_IsDefaultWtg(w.bytes, w.size, &defs[0]));
+    cond.triggers[0].funcs[1].kind = 2; /* the same function as an action is another trigger */
+    T_ASSERT(!W3_IsDefaultWtg(w.bytes, w.size, &cond));
+    Stb_IniCacheFree(&held);
 }
 
 /* A raw file of the open map: bytes for the rule to find. */
@@ -365,6 +387,9 @@ static void TM_StepReasons(void) {
         Ed_Undo();
         T_ASSERT(w->flags & melee_map);
         T_EQ(W3_NotMelee(&ed.doc.map, &def), 0u);
+        /* New Map's own war3map.wtg is the default one (w3_triggers.c wrote it); then one built here in its place */
+        T_ASSERT(W3Map_Find(&ed.doc.map, "war3map.wtg") != NULL);
+        W3Map_Remove(&ed.doc.map, W3Map_Find(&ed.doc.map, "war3map.wtg"));
         tmWtg_t wtg = TM_Wtg(tm_ed ? 7 : 4, &def, "Melee Initialization", NULL, false);
         T_ASSERT(TM_AddRaw("war3map.wtg", wtg.bytes, wtg.size));
         T_EQ(W3_NotMelee(&ed.doc.map, &def), 0u);

@@ -3,6 +3,7 @@ Cursor=TestUI\Models\anim_pulse.mdx
 QuestChangedParticles=UI\Feedback\QuestButton\UI-QuestButtonOn.mdl
 CommandButtonAutocast=UI\Feedback\Autocast\UI-ModalButtonOn.mdl
 CommandButtonDisabledArtPath=ReplaceableTextures\CommandButtonsDisabled\
+CommandButtonNumberOverlay=TestUI\Textures\panel_border_32x32.blp
 LoadingProgressBar=UI\Glues\Loading\LoadBar\LoadBar.mdl
 LoadingMeleeBackground=UI\Glues\Loading\Multiplayer\Load-Multiplayer-Random.mdl
 TargetPointConfirm=UI\Feedback\Confirmation\Confirmation.mdl
@@ -39,6 +40,30 @@ ConsoleTexture03=TestUI\Textures\human-tile03.blp
 ConsoleTexture04=TestUI\Textures\human-tile04.blp
 ConsoleTexture05=TestUI\Textures\human-tile05.blp
 ConsoleTexture06=TestUI\Textures\human-tile06.blp
+MiniMapSignalButtonEnabled=TestUI\Textures\minimap-signal.blp
+MiniMapSignalButtonPushed=TestUI\Textures\minimap-signal-down.blp
+MiniMapSignalButtonDisabled=TestUI\Textures\minimap-signal-disabled.blp
+MiniMapTerrainButtonActiveEnabled=TestUI\Textures\minimap-terrain-active.blp
+MiniMapTerrainButtonActivePushed=TestUI\Textures\minimap-terrain-active-down.blp
+MiniMapTerrainButtonActiveDisabled=TestUI\Textures\minimap-terrain-active-disabled.blp
+MiniMapAllyButtonActiveEnabled=TestUI\Textures\minimap-ally-active.blp
+MiniMapAllyButtonActivePushed=TestUI\Textures\minimap-ally-active-down.blp
+MiniMapAllyButtonActiveDisabled=TestUI\Textures\minimap-ally-active-disabled.blp
+MiniMapAllyButtonInactiveEnabled=TestUI\Textures\minimap-ally-inactive.blp
+MiniMapAllyButtonInactivePushed=TestUI\Textures\minimap-ally-inactive-down.blp
+MiniMapAllyButtonInactiveDisabled=TestUI\Textures\minimap-ally-inactive-disabled.blp
+MiniMapAllyButtonOffEnabled=TestUI\Textures\minimap-ally-off.blp
+MiniMapAllyButtonOffPushed=TestUI\Textures\minimap-ally-off-down.blp
+MiniMapAllyButtonOffDisabled=TestUI\Textures\minimap-ally-off-disabled.blp
+MiniMapCreepButtonActiveEnabled=TestUI\Textures\minimap-creep-active.blp
+MiniMapCreepButtonActivePushed=TestUI\Textures\minimap-creep-active-down.blp
+MiniMapCreepButtonActiveDisabled=TestUI\Textures\minimap-creep-active-disabled.blp
+MiniMapCreepButtonInactiveEnabled=TestUI\Textures\minimap-creep-inactive.blp
+MiniMapCreepButtonInactivePushed=TestUI\Textures\minimap-creep-inactive-down.blp
+MiniMapCreepButtonInactiveDisabled=TestUI\Textures\minimap-creep-inactive-disabled.blp
+MiniMapFormationOnButtonEnabled=TestUI\Textures\formation-on.blp
+MiniMapFormationOnButtonEnabledPushed=TestUI\Textures\formation-on-down.blp
+MiniMapFormationOnButtonDisabled=TestUI\Textures\formation-on-disabled.blp
 
 [Human]
 ConsoleInventoryCoverTexture=TestUI\Textures\human-inventory-cover.blp
@@ -53,6 +78,7 @@ ConsoleTexture04=TestUI\Textures\orc-tile04.blp
 ConsoleTexture05=TestUI\Textures\orc-tile05.blp
 ConsoleTexture06=TestUI\Textures\orc-tile06.blp
 ConsoleInventoryNoCapacity=TestUI\Textures\orc-inventory-no-capacity.blp
+MiniMapSignalButtonEnabled=TestUI\Textures\orc-minimap-signal.blp
 
 [NightElf]
 ConsoleInventoryCoverTexture=TestUI\Textures\nightelf-inventory-cover.blp

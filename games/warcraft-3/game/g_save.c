@@ -1,4 +1,5 @@
 #include "g_local.h"
+#include "g_minimap_markers.h"
 #include <stdint.h>
 #ifdef _WIN32
 #include <io.h>
@@ -2858,7 +2859,9 @@ bool WriteGame(cstring_t filename) {
         if (!WriteClient(f, game.clients + i)) { fprintf(stderr, "WC3 SaveGame: failed at client %d\n", i); goto done; }
     }
     FOR_LOOP(i, globals.num_edicts) {
-        bool used = g_edicts[i].inuse;
+        /* Minimap markers are derived from the units each frame: the save stores the slot as free and the first
+         * frame after the load builds them again. */
+        bool used = g_edicts[i].inuse && G_MinimapMarkerContact(g_edicts + i) == WC3_MINIMAP_CONTACT_NONE;
         if (!SaveBytes(f, &used, sizeof(used))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d inuse\n", i); goto done; }
         if (used && !SaveBytes(f, &i, sizeof(i))) { fprintf(stderr, "WC3 SaveGame: failed at edict %d index\n", i); goto done; }
         if (used && !WriteEdict(f, g_edicts + i)) {
@@ -3077,6 +3080,8 @@ bool ReadGame(cstring_t filename) {
      * a gate opened before saving). Rebuild once after every saved entity has
      * been rebound, rather than retaining the pre-load blocking cells. */
     CM_BakeStaticObstacles();
+    /* The restored edicts replaced whatever markers the reloaded map had made; the next frame makes them anew. */
+    G_MinimapMarkersReset();
     fclose(f);
     /* Cinefilters are transient client presentation, not part of the save
      * contract. Map reload can leave its baseline black filter displayed;
