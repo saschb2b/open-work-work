@@ -1,8 +1,9 @@
 # Changelog
 
 Open Work Work's releases, newest first. Bugs and ideas go to
-[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry under
-`## Unreleased`; a release renames that heading to `## X.Y.Z (YYYY-MM-DD)`.
+[GitHub's issues](https://github.com/saschb2b/open-work-work/issues). Every pull request adds its entry as its own
+file in [changelog.d/](changelog.d/README.md); a release folds those files, and what is still under `## Unreleased`,
+into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
@@ -10,6 +11,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
   now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
   keep both.
+- **Heroes and units keep the life, mana and armor a map gives them.** A map's own Hit Points and Mana for a hero, and
+  its Armor for a unit, were read from the wrong column: BattleShips' ships sailed with 100 life instead of 200, and
+  custom units kept the armor of the unit they were copied from.
 - **Gloves of Haste, Boots of Speed and Mask of Death work.** Gloves make a hero attack faster and add up when
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
