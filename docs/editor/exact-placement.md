@@ -32,7 +32,8 @@ and from the `war3mapUnits.doo` of the install's maps.
   compare its position in the two `war3mapUnits.doo`.
 
 So World Editor 1.29.2 has no way to type a position or to reach a chosen non-grid point: a maker zooms in and
-drags. Fields for X and Y in the properties dialog would be an addition to World Editor (owner's decision, open).
+drags. Fields for X and Y in the properties dialogs would be an addition to World Editor and stay out (owner, 2026-12-06:
+the editor is World Editor 1.29.2 from its own data).
 
 ## A script places exactly: `ed_place`
 
