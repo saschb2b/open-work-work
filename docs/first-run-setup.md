@@ -31,40 +31,47 @@ on into the main menu in the same window, with the renderer the launcher started
 
 ## The page
 
-- **The install in use**: its description ("Reign of Chaos + The Frozen Throne (1.29.2)") and path. **Change** opens
-  the chooser over the page; **Back** there returns without changing anything. A folder dropped on the window, or a
+- **The install in use**: its description ("Reign of Chaos + The Frozen Throne (1.29.2)") and path, right of the
+  pills at the top of the page. **Change Folder** opens the chooser over the page; **Back** there returns without changing anything. A folder dropped on the window, or a
   file inside it such as `War3.mpq`, replaces the install at once, or is explained and refused ("There is no
   War3.mpq in …"). A folder stands only for itself: `Maps` dropped from inside an install is refused, not taken as
   the install.
-- **Edition**: Reign of Chaos or The Frozen Throne, a pushed button each. The Frozen Throne is off for an install
+- **Edition**: Reign of Chaos or The Frozen Throne, two rows of one choice in the art column (the chosen one lit, with
+  a blue bar). The Frozen Throne is off for an install
   without `War3x.mpq`. The choice is the archived `cl_launcher_expansion` (1 = The Frozen Throne when the install has
   it), and the main-menu scene behind the page follows it (`MainMenu3D_exp` or `MainMenu3D`).
-- **Play** sets `data` and `fs_expansion` and goes on into the main menu. Settings that changed are written at once
+- **Play** (the large blue button; the lighter square attached to it opens **Settings**) sets `data` and
+  `fs_expansion` and goes on into the main menu. Settings that changed are written at once
   (`writeconfig`), so a crash in the first game does not lose them.
-- **Update**: one line and one button from the updater's state (`CL_UpdateStatus`, [updates.md](updates.md)).
+- **Update**: one line under Play, and a button beside it only while the updater has something to do, from the
+  updater's state (`CL_UpdateStatus`, [updates.md](updates.md)); a dead button read as a broken one.
 
   | Updater | Line | Button |
   |---|---|---|
-  | Looking | Looking for a newer release... | Check Now, off |
+  | Looking | Looking for a newer release... | — |
   | Newest | Open Work Work X.Y.Z is the newest release. | Check Now |
   | Newer, installable | Open Work Work X.Y.Z is out (": LAN games need it" when the protocol differs). | Update |
   | Newer, not installable | … This copy cannot update itself (Flatpak updates it, …). | Releases |
-  | Downloading | Downloading Open Work Work X.Y.Z: N% (with a bar) | Update, off |
+  | Downloading | Downloading Open Work Work X.Y.Z: N% (with a bar) | — |
   | Ready | Open Work Work X.Y.Z is ready: restart to finish the update. | Restart |
   | Failed | The update failed: … | Try Again, or Releases when it cannot retry |
   | Development build | A development build: it does not update itself. | — |
   | Check skipped | No update check: … | Check Now |
 
   Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
-- **What's New**: the newest release's title and entries from `update.json` (`title`, `entries`; see
-  [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the release notes". **Release
-  Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
+- **What's New**: a card as tall as its content, with the newest release's title and entries from `update.json`
+  (`title`, `entries`; see [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the
+  release notes". **Release Notes**, a pill under them, opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
   Releases** and opens the releases page.
-- **Editor**, **Settings** and **Quit**: small buttons at the top right. Editor shows only when the editor's module
-  is there: `libeditor.dll`/`.so`/`.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI`
-  ([editor.md](editor.md)). It opens the editor in this window once the data is mounted. Development builds and
-  releases (as a preview) have the module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is left
-  of Settings; without it, left from Settings goes on to Reign of Chaos.
+- **Editor**: a pill left of Change Folder, shown only when the editor's module is there: `libeditor.dll`/`.so`/
+  `.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It
+  opens the editor in this window once the data is mounted. Development builds and releases (as a preview) have the
+  module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is right of Reign of Chaos; without it,
+  right from Reign of Chaos goes on to Change Folder.
+- **The title bar** is the launcher's own: the window has no system frame (`re.SetWindowChrome`), the bar left of
+  the controls moves the window, its edges resize it, and minimise, maximise (restore) and close sit at its right
+  (`re.SetWindowState`). Close quits, as Escape and the controller's B do. The system's frame comes back when the
+  launcher ends, for the game and the editor.
 
 ![The settings dialog](images/launcher-settings.jpg)
 
@@ -78,8 +85,10 @@ written when the launcher closes:
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
 
 Input: mouse (hover and click); keyboard (arrows, Tab, Enter or Space, Escape quits); controller (D-pad, A select,
-Start plays, X Change, Y Settings, B quits; in Settings A changes and B closes). The footer shows the controller's
-buttons once one is used. Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
+Start plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). Keys and focus follow the
+page: up and down along the art column's foot (the editions, Play, the updater's button), right to the page's pills
+and the news's button; a move onto a control that is not there goes one step further, or stays. There are no input
+hints on the page. Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
 
 ## The chooser
 
@@ -114,26 +123,39 @@ containing `gamescope`, `SteamGamepadUI` or `GAMESCOPE_WAYLAND_DISPLAY`.
 
 ## How it looks
 
-The launcher and the chooser look like Warcraft III's own menus because they are drawn with their art. The install
-in use lends it (on a first start, the best one the search found): `War3.mpq` (plus `War3x.mpq` and `War3Patch.mpq`
-when present) is opened with `FS_AddArchive` for the launcher only. From those come the animated main-menu scene
-behind the page (`MainMenu3D_exp` for The Frozen Throne, `MainMenu3D` otherwise, rendered like
-`menu_glue_scene.c` does), the Battle.net dialog box (`DialogWar3.fdf`), the list-box frame (`ListBoxWar3.fdf`), the
-glue buttons with their keyboard and mouse-over highlights (`StandardTemplates.fdf`), Friz Quadrata
-(`Fonts\FRIZQT__.TTF`) and the template text colours. `fs_expansion` follows the page's edition, because the file
-system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed again (`FS_RemoveArchive`) and
-`fs_expansion` is set for the game, so the chosen folder is mounted normally by `FS_AddDataDirectory`. The page
-itself carries no Blizzard logo or branding: the title is "Open Work Work" and its version.
+The launcher is laid out after a modern game launcher, Blizzard's own app the owner's model (owner decision,
+2026-12-06): a dark charcoal window with its own title bar, the game's art and name in a full-height column on the
+left, Play as a large blue button with its settings attached, pills for the other actions and a plain card for the
+news. It carries no Blizzard logo or name: the title bar says "Open Work Work", the column the game's name.
+
+| Part | Look |
+|---|---|
+| Title bar | 40 px, `#0E0F12`; "Open Work Work" in 14 px bold grey; window controls 46 x 40, close red under the mouse |
+| Art column | 320 px; the edition's animated main-menu scene, clear at its head, shaded into `#0E0F12` from y 240 (0%) to 400 (70%) and 470 (94%), solid dark under the controls; "WARCRAFT III" in the install's Friz Quadrata (40 px, white) and the edition under it |
+| Edition | Two 40 px rows, `#1C1E23`, the chosen one `#262931` with a 3 px blue bar |
+| Play | 56 px, `#1666D8` (hover `#1F75EA`), 20 px bold white; settings a 56 px square in `#2584F5` joined to it |
+| Pills | 36 px, `#2A2D34` (hover `#343843`), 14 px bold, 16 px each side of the label |
+| Page and card | Page `#16171B`; news card `#1E2026`, no border, as tall as its content (200 px at least) |
+| Text | White `#F2F4F7`, secondary `#8B9099`, labels in 12 px bold capitals |
+| Focus | A 2 px `#BFDCFF` ring just inside the control, on Play from the start |
+
+The art comes from the install in use (on a first start, the best one the search found): `War3.mpq` (plus
+`War3x.mpq` and `War3Patch.mpq` when present) is opened with `FS_AddArchive` for the launcher only. From it come the
+animated main-menu scene (`MainMenu3D_exp` for The Frozen Throne, `MainMenu3D` otherwise, rendered like
+`menu_glue_scene.c` does) and Friz Quadrata (`Fonts\FRIZQT__.TTF`) for the game's name. `fs_expansion` follows the
+page's edition, because the file system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed
+again (`FS_RemoveArchive`) and `fs_expansion` is set for the game, so the chosen folder is mounted normally by
+`FS_AddDataDirectory`. Everything else is drawn with rectangles and the bundled Noto Sans
+(`share/fonts/NotoSans-*.ttf`, OFL, see `share/fonts/OFL.txt`); without an install the column is plain dark.
 
 ![Nothing found](images/first-run-setup-empty.jpg)
 
-With nothing found there is no art to borrow. The same layout is then drawn in plain dark-and-yellow shapes with the
-bundled Noto Sans (`share/fonts/NotoSans-*.ttf`, OFL, see `share/fonts/OFL.txt`).
-
-Layout is in FDF units (screen height 0.6). The page spans the window's width (the edition's panel bottom left, What's
-New on the right); dialogs sit on a centred 0.8-wide canvas, like the game's menus. Shapes are drawn in that scene,
-so the 9-slice borders tile exactly as in game. Text switches to a scene of one unit per 2000 window pixels, where
-glyphs bake at their on-screen size and stay sharp from 720p to 4K. A dialog dims the page under it.
+Layout is in FDF units (screen height 0.6) on a 720-pixel reference grid (`SETUP_PX(n)`, `client/cl_launcher.h`),
+so the page scales with the window. Dialogs (the chooser, Settings) are bordered cards on a centred 0.8-wide canvas;
+a dialog dims the page under it, the title bar stays lit. Text switches to a scene of one unit per 2000 window
+pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. **TODO:** lay out in screen pixels
+at the desktop's scale, as the editor does ([UI scale](editor/ui-scale.md)), so the page reflows instead of growing
+with the window.
 
 ### The renderer it starts
 

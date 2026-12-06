@@ -42,6 +42,14 @@ static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE web_gl_context;
 
 static bool renderer_shutdown = false;
 static bool drawable_dirty;
+static windowChrome_t r_chrome;  /* the launcher's title bar while the window has no system frame */
+static bool r_framed = true;     /* the window has the system's frame (R_SetWindowChrome) */
+/* SDL's resize edges by row (top, middle, bottom) and column (left, middle, right) of a press near the border. */
+static SDL_HitTestResult const r_window_edges[3][3] = {
+    { SDL_HITTEST_RESIZE_TOPLEFT, SDL_HITTEST_RESIZE_TOP, SDL_HITTEST_RESIZE_TOPRIGHT },
+    { SDL_HITTEST_RESIZE_LEFT, SDL_HITTEST_NORMAL, SDL_HITTEST_RESIZE_RIGHT },
+    { SDL_HITTEST_RESIZE_BOTTOMLEFT, SDL_HITTEST_RESIZE_BOTTOM, SDL_HITTEST_RESIZE_BOTTOMRIGHT },
+};
 
 #ifdef __EMSCRIPTEN__
 /* The fullscreen button changes CSS on the DOM thread, not SDL's logical
@@ -1267,13 +1275,53 @@ void R_SetWindowSize(uint32_t width, uint32_t height) {
             (unsigned)tr.drawableSize.height);
 }
 
-/* refExport_t.MaximizeWindow: the editor works in a desktop window, whatever size the launcher's video mode gave the
- * window it inherits. A hidden window keeps its size: scripted shots stay the size they ask for. */
-static void R_MaximizeWindow(void) {
+/* refExport_t.SetWindowState: the editor works in a maximised desktop window, whatever size the launcher's video mode
+ * gave the window it inherits, and the launcher's own controls minimise, maximise and restore it. */
+static void R_SetWindowState(windowState_t state) {
     if (!window || R_VideoHidden()) return;
-    if (SDL_SetWindowFullscreen(window, 0))
+    if (state == WINDOW_MAXIMIZED && SDL_SetWindowFullscreen(window, 0))
         fprintf(stderr, "Video: could not leave fullscreen mode: %s\n", SDL_GetError());
-    SDL_MaximizeWindow(window), drawable_dirty = true;
+    if (state == WINDOW_MAXIMIZED) SDL_MaximizeWindow(window);
+    else if (state == WINDOW_MINIMIZED) SDL_MinimizeWindow(window);
+    else SDL_RestoreWindow(window);
+    drawable_dirty = true;
+}
+
+static windowState_t R_GetWindowState(void) {
+    Uint32 const flags = window ? SDL_GetWindowFlags(window) : 0;
+    return flags & SDL_WINDOW_MINIMIZED ? WINDOW_MINIMIZED : flags & SDL_WINDOW_MAXIMIZED ? WINDOW_MAXIMIZED
+                                                                                          : WINDOW_NORMAL;
+}
+
+/* SDL's hit test for a window without the system's frame: its edges resize it (not while maximised or fullscreen),
+ * the title bar's drag areas move it, the rest is the page's. */
+static SDL_HitTestResult R_WindowHit(SDL_Window *win, SDL_Point const *p, void *data) {
+    int w, h, b = (int)r_chrome.border;
+    SDL_GetWindowSize(win, &w, &h);
+    if (b > 0 && !(SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN))) {
+        int const row = p->y < b ? 0 : p->y >= h - b ? 2 : 1, col = p->x < b ? 0 : p->x >= w - b ? 2 : 1;
+        SDL_HitTestResult const edge = r_window_edges[row][col];
+        if (edge != SDL_HITTEST_NORMAL) return edge;
+    }
+    for (uint32_t i = 0; i < r_chrome.num_drag; i++) {
+        rect_t const *r = &r_chrome.drag[i];
+        if (p->x >= r->x && p->y >= r->y && p->x < r->x + r->w && p->y < r->y + r->h) return SDL_HITTEST_DRAGGABLE;
+    }
+    (void)data;
+    return SDL_HITTEST_NORMAL;
+}
+
+/* refExport_t.SetWindowChrome: the frame goes and SDL asks R_WindowHit where a press lands; NULL brings the frame
+ * back. The frame and the hit test change only when the window goes from one to the other. */
+static void R_SetWindowChrome(windowChrome_t const *chrome) {
+    if (!window) return;
+    r_chrome = chrome ? *chrome : (windowChrome_t){ 0 };
+    r_chrome.num_drag = MIN(r_chrome.num_drag, WINDOW_MAX_DRAG);
+    if (!chrome == r_framed) return;
+    r_framed = !chrome;
+    SDL_SetWindowBordered(window, r_framed ? SDL_TRUE : SDL_FALSE);
+    if (SDL_SetWindowHitTest(window, r_framed ? NULL : R_WindowHit, NULL))
+        fprintf(stderr, "Video: no hit test for the window's own title bar: %s\n", SDL_GetError());
 }
 
 static uint32_t R_GetTextureGLName(texture_t const *texture) { return texture->texid; }
@@ -1342,7 +1390,9 @@ refExport_t R_GetAPI(refImport_t imp) {
         .LoadAssets = R_LoadAssets,
         .GetDrawCalls = R_GetFrameDrawCalls,
         .SetWindowSize = R_SetWindowSize,
-        .MaximizeWindow = R_MaximizeWindow,
+        .SetWindowState = R_SetWindowState,
+        .GetWindowState = R_GetWindowState,
+        .SetWindowChrome = R_SetWindowChrome,
         .WindowChanged = R_WindowChanged,
         .GetTextureSize = R_GetTextureSize,
         .DrawSprite = R_DrawSprite,

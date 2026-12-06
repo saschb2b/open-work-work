@@ -162,7 +162,7 @@ static bool TE_TraceEntity(viewDef_t const *view, float x, float y, uint32_t *nu
 }
 static void TE_Screenshot(void) {}
 static void TE_WindowChanged(void) {}
-static void TE_MaximizeWindow(void) { te.maximized++; }
+static void TE_SetWindowState(windowState_t state) { te.maximized += state == WINDOW_MAXIMIZED; }
 
 /* Textures are names only: texture i is the address i + 1 bytes into a stand-in block, its GL name i + 1. */
 static char te_texture_block[TE_MAX_TEXTURES + 1];
@@ -429,7 +429,7 @@ void TE_Begin(teStep_t step) {
                         .GetTextureSize = TE_GetTextureSize, .LoadModel = TE_LoadModel,
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
-                        .UpdateMapFile = TE_UpdateMapFile, .MaximizeWindow = TE_MaximizeWindow };
+                        .UpdateMapFile = TE_UpdateMapFile, .SetWindowState = TE_SetWindowState };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.desktop = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;

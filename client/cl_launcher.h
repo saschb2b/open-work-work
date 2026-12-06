@@ -13,9 +13,10 @@
 #include "common/wc3data.h"
 
 /* The window's measures and fonts, set from the window each frame by CL_SetupLayout. Sizes are FDF units (screen
- * height 0.6), as in the game's own menus. */
+ * height 0.6), as in the game's own menus. big is the game's name (Friz Quadrata when an install lends it), title a
+ * headline and Play's label, heading a bold line, body and small the text, label the 12-pixel capital labels. */
 typedef struct {
-    font_t *big, *title, *heading, *body, *small;
+    font_t *big, *title, *heading, *body, *small, *label;
     uint32_t font_height; /* window height the fonts were made for */
     float px;             /* FDF units per window pixel */
     float k;              /* text-scene units per FDF unit */
@@ -23,11 +24,17 @@ typedef struct {
     bool have_controller; /* a controller is connected or was used: the footer names its buttons */
 } launcherLook_t;
 
-/* The glue panels CL_SetupPanel draws (DialogWar3.fdf, ListBoxWar3.fdf, StandardTemplates.fdf). */
-enum { PANEL_DIALOG, PANEL_BOX, PANEL_BUTTON, PANEL_BUTTON_OFF, PANEL_BUTTON_DOWN, NUM_PANELS };
-/* CL_SetupButton's state: SB_ON enabled, SB_FOCUS keyboard/controller focus, SB_HOVER mouse-over, SB_DOWN chosen
- * (an edition), SB_BIG the large label of Play. */
-enum { SB_ON = 1 << 0, SB_FOCUS = 1 << 1, SB_HOVER = 1 << 2, SB_DOWN = 1 << 3, SB_BIG = 1 << 4 };
+/* The FDF units of n pixels of the launcher's reference layout, 720 pixels high: the page is laid out on its grid
+ * (32-pixel margins) and scales with the window. */
+#define SETUP_PX(n) ((n) * (0.6f / 720.0f)) // FDF units; the reference layout's pixel at a 720-pixel-high window
+
+/* The surfaces CL_SetupPanel draws: a dialog, a well inside one (lists), a plain card on the page (the news). */
+enum { PANEL_DIALOG, PANEL_BOX, PANEL_CARD };
+/* CL_SetupButton's tier and state: SB_ON enabled, SB_FOCUS keyboard/controller focus, SB_HOVER mouse-over, SB_DOWN
+ * chosen (an edition); SB_BIG the primary button (Play; SB_DARK: the lighter part attached to it), SB_GHOST a text-only
+ * button, SB_SEGMENT a row of a one-of choice (the edition); none of the three: a secondary pill. */
+enum { SB_ON = 1 << 0, SB_FOCUS = 1 << 1, SB_HOVER = 1 << 2, SB_DOWN = 1 << 3, SB_BIG = 1 << 4, SB_GHOST = 1 << 5,
+       SB_SEGMENT = 1 << 6, SB_DARK = 1 << 7 };
 
 /* What the install chooser has to say to the launcher (CL_SetupState). */
 typedef enum {
@@ -57,7 +64,7 @@ typedef struct {
 } setupText_t;
 
 extern launcherLook_t look;
-extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED;
+extern color32_t const SETUP_YELLOW, SETUP_WHITE, SETUP_GREY, SETUP_OFF, SETUP_RED, SETUP_BAR, SETUP_PAGE;
 
 /* cl_setup.c: the look */
 bool CL_SetupLayout(size2_t window);
@@ -68,13 +75,15 @@ void CL_SkinEdition(bool tft);
 void CL_SkinUnload(void);
 float CL_SetupText(setupText_t const *text);
 float CL_SetupMeasure(font_t const *font, cstring_t text, float w);
+float CL_SetupWidth(font_t const *font, cstring_t text);
 cstring_t CL_SetupFit(font_t const *font, cstring_t text, float w, string_t out, size_t out_size);
 void CL_SetupFill(float x, float y, float w, float h, color32_t color);
 void CL_SetupPanel(rect_t const *r, int panel);
 void CL_SetupHighlight(rect_t const *r, bool focus);
 void CL_SetupButton(rect_t const *r, cstring_t label, uint32_t state);
 bool CL_SetupInside(rect_t const *r, float x, float y);
-void CL_SetupFooter(float W, cstring_t controller, cstring_t keyboard);
+void CL_SetupShade(rect_t const *r, color32_t color, float a0, float a1);
+void CL_SetupFrame(rect_t const *r, float t, color32_t color);
 bool CL_SetupGameMode(void);
 
 /* cl_setup.c: the install chooser */

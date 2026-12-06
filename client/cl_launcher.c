@@ -17,7 +17,7 @@
 
 /* The launcher page's controls, in Tab order. */
 typedef enum {
-    LN_ROC, LN_TFT, LN_PLAY, LN_CHANGE, LN_UPDATE, LN_NOTES, LN_EDITOR, LN_SETTINGS, LN_QUIT, NUM_LN
+    LN_ROC, LN_TFT, LN_PLAY, LN_SETTINGS, LN_UPDATE, LN_EDITOR, LN_CHANGE, LN_NOTES, NUM_LN
 } launcherItem_t;
 /* The settings dialog's rows. */
 typedef enum { LS_MODE, LS_FULLSCREEN, LS_DIRECT, LS_DONE, NUM_LS } launcherSetting_t;
@@ -33,19 +33,23 @@ typedef struct {
     bool direct;   /* an argument that starts the game directly (launcher_direct) */
 } launcherArgs_t;
 
-/* Where the D-pad and arrow keys go from each control: up, down, left, right. Editor without its module is not
- * there: a move onto it goes on in the same direction (Settings, left, reaches Reign of Chaos). */
+/* Where the D-pad and arrow keys go from each control: up, down, left, right, as the page places them: the art
+ * column's foot top to bottom (the editions, Play with its settings beside it, the updater's button), the pills and
+ * the news's button on the right. A move onto a control that is not there (Editor without its module, the updater's
+ * button while it has nothing to do) goes on one more step the same way, or stays put (CL_LauncherMove). */
 static launcherItem_t const launcher_moves[NUM_LN][4] = {
-    [LN_ROC] = { LN_SETTINGS, LN_PLAY, LN_ROC, LN_TFT },
-    [LN_TFT] = { LN_SETTINGS, LN_PLAY, LN_ROC, LN_NOTES },
-    [LN_PLAY] = { LN_ROC, LN_CHANGE, LN_PLAY, LN_NOTES },
-    [LN_CHANGE] = { LN_PLAY, LN_UPDATE, LN_CHANGE, LN_NOTES },
-    [LN_UPDATE] = { LN_CHANGE, LN_UPDATE, LN_UPDATE, LN_NOTES },
-    [LN_NOTES] = { LN_QUIT, LN_NOTES, LN_UPDATE, LN_NOTES },
-    [LN_EDITOR] = { LN_EDITOR, LN_NOTES, LN_ROC, LN_SETTINGS },
-    [LN_SETTINGS] = { LN_SETTINGS, LN_NOTES, LN_EDITOR, LN_QUIT },
-    [LN_QUIT] = { LN_QUIT, LN_NOTES, LN_SETTINGS, LN_QUIT },
+    [LN_ROC] = { LN_ROC, LN_TFT, LN_ROC, LN_EDITOR },
+    [LN_TFT] = { LN_ROC, LN_PLAY, LN_TFT, LN_NOTES },
+    [LN_PLAY] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_SETTINGS },
+    [LN_SETTINGS] = { LN_TFT, LN_UPDATE, LN_PLAY, LN_NOTES },
+    [LN_UPDATE] = { LN_PLAY, LN_UPDATE, LN_UPDATE, LN_NOTES },
+    [LN_EDITOR] = { LN_EDITOR, LN_NOTES, LN_ROC, LN_CHANGE },
+    [LN_CHANGE] = { LN_CHANGE, LN_NOTES, LN_EDITOR, LN_CHANGE },
+    [LN_NOTES] = { LN_CHANGE, LN_NOTES, LN_PLAY, LN_NOTES },
 };
+
+/* The window's own controls in the title bar, right to left: close, maximise (restore while maximised), minimise. */
+typedef enum { WC_CLOSE, WC_MAXIMIZE, WC_MINIMIZE, NUM_WC } windowControl_t;
 
 /* Start arguments that go straight into the game, past the launcher; a trailing '*' takes any argument it begins. */
 static cstring_t const launcher_direct[] = {
@@ -71,6 +75,7 @@ static struct {
     wc3Data_t install;      /* the install in use; install.roc is false while there is none */
     bool tft;               /* the edition: The Frozen Throne */
     bool editor;            /* a libeditor module is here (docs/editor.md) */
+    bool update;            /* the updater's button is up: it has something to do (CL_LauncherDrawUpdate) */
     bool done;
     launchResult_t result;
     bool page;              /* the page has the input: no chooser or settings dialog on top */
@@ -80,7 +85,8 @@ static struct {
     int sfocus, shover;     /* settings rows (launcherSetting_t) */
     char notice[320];
     bool dirty;             /* a choice config.cfg keeps */
-    rect_t rects[NUM_LN], srects[NUM_LS];
+    rect_t rects[NUM_LN], srects[NUM_LS], wrects[NUM_WC];
+    int whover;             /* the window control under the mouse (windowControl_t); -1: none */
 } ln;
 
 static bool launcher_active;   /* the launcher loop runs: its commands answer */
@@ -107,7 +113,7 @@ static void CL_LauncherFinish(launchResult_t result) {
     ln.done = true;
 }
 
-static bool CL_LauncherShown(int item) { return item != LN_EDITOR || ln.editor; }
+static bool CL_LauncherShown(int item) { return (item != LN_EDITOR || ln.editor) && (item != LN_UPDATE || ln.update); }
 
 /* The install in use: its art, and the edition the launcher remembers when it has The Frozen Throne. */
 static void CL_LauncherSetInstall(wc3Data_t const *data) {
@@ -248,13 +254,20 @@ static void CL_LauncherActivate(int item) {
     case LN_UPDATE: CL_LauncherUpdateAction(); break;
     case LN_NOTES: CL_LauncherOpenNotes(); break;
     case LN_SETTINGS: ln.settings = true, ln.sfocus = LS_MODE, ln.shover = -1; break;
-    case LN_QUIT: CL_LauncherFinish(LAUNCH_QUIT); break;
     }
 }
 
 /* ------------------------------------------------------------------------------------------------ page */
-/* Laid out like a game launcher: the edition's main-menu scene fills the window, the game's panel with a large Play
- * sits bottom left, the news on the right, Settings and Quit at the top right. FDF units, window height 0.6. */
+/* Laid out after a modern game launcher on the 720-pixel reference grid (SETUP_PX): a 40-pixel title bar with the
+ * window's own controls; the game's art column on the left (x 0 to 320) with the game's name at its head and, at its
+ * foot on solid dark, the edition, Play with its settings and the updater; the page beside it with the pills (Editor,
+ * Change Folder) and the install they act on, and the news card under them, as tall as its content. */
+
+#define LN_BAR_H SETUP_PX(40)  // FDF units; the title bar's height: the window controls are 46 by 40
+#define LN_ART_W SETUP_PX(320) // FDF units; the art column's width: Play, its settings and 32-pixel margins
+#define LN_M SETUP_PX(32)      // FDF units; the margin inside the column and around the page
+#define LN_WC_W SETUP_PX(46)   // FDF units; a window control's width, as the system's own
+#define LN_NEWS_TEXT ((color32_t){ 180, 185, 193, 255 }) // the news's body text: a step under the headline's white
 
 /* A control of the page in its rect (ln.rects[item], set by the caller), with the page's focus and mouse-over. */
 static void CL_LauncherButton(int item, cstring_t label, uint32_t state) {
@@ -263,112 +276,190 @@ static void CL_LauncherButton(int item, cstring_t label, uint32_t state) {
     CL_SetupButton(&ln.rects[item], label, state);
 }
 
-static void CL_LauncherDrawTop(float W) {
-    float const m = 0.035f, bw = 0.085f, bh = 0.028f;
-    updVersion_t v;
-    char line[64];
-    float const h = CL_SetupText(&(setupText_t){ look.big, "Open Work Work", m, 0.03f, 0.5f, SETUP_YELLOW,
-                                                 FONT_JUSTIFYLEFT });
-    if (UPD_ParseVersion(BZ_VERSION, &v)) snprintf(line, sizeof(line), "Version %s", BZ_VERSION);
-    else snprintf(line, sizeof(line), "Development build");
-    CL_SetupText(&(setupText_t){ look.small, line, m + 0.002f, 0.034f + h, 0.5f, SETUP_GREY, FONT_JUSTIFYLEFT });
-    ln.rects[LN_EDITOR] = ln.editor ? (rect_t){ W - m - 3 * bw - 0.016f, 0.03f, bw, bh } : (rect_t){ 0 };
-    ln.rects[LN_SETTINGS] = (rect_t){ W - m - 2 * bw - 0.008f, 0.03f, bw, bh };
-    ln.rects[LN_QUIT] = (rect_t){ W - m - bw, 0.03f, bw, bh };
-    if (ln.editor) CL_LauncherButton(LN_EDITOR, "Editor", ln.install.roc ? SB_ON : 0);
-    CL_LauncherButton(LN_SETTINGS, "Settings", SB_ON);
-    CL_LauncherButton(LN_QUIT, "Quit", SB_ON);
+/* A 12-pixel label in capitals; returns the y under it. */
+static float CL_LauncherLabel(cstring_t text, float x, float y, float w) {
+    return y + CL_SetupText(&(setupText_t){ look.label, text, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT }) + SETUP_PX(8);
 }
 
-/* The updater's line, its progress while downloading, and its one button. */
+/* One window control's mark, drawn with fills: a bar, a box (two for restore), a cross of small squares. */
+static void CL_LauncherControlMark(windowControl_t wc, rect_t const *r, color32_t color) {
+    float const s = SETUP_PX(10), t = SETUP_PX(1), cx = r->x + r->w / 2, cy = r->y + r->h / 2;
+    if (wc == WC_MINIMIZE) CL_SetupFill(cx - s / 2, cy, s, t, color);
+    else if (wc == WC_MAXIMIZE && re.GetWindowState() == WINDOW_MAXIMIZED) {
+        CL_SetupFill(cx - s / 2 + 2 * t, cy - s / 2 - 2 * t, s - 2 * t, t, color);
+        CL_SetupFill(cx + s / 2, cy - s / 2 - 2 * t, t, s - 2 * t, color);
+        CL_SetupFrame(&(rect_t){ cx - s / 2, cy - s / 2 + t, s - 2 * t, s - 2 * t }, t, color);
+    } else if (wc == WC_MAXIMIZE) CL_SetupFrame(&(rect_t){ cx - s / 2, cy - s / 2, s, s }, t, color);
+    else
+        for (int i = 0; i < 10; i++) {
+            float const d = s * i / 9.0f - s / 2;
+            CL_SetupFill(cx + d - t * 0.6f, cy + d - t * 0.6f, 1.2f * t, 1.2f * t, color);
+            CL_SetupFill(cx - d - t * 0.6f, cy + d - t * 0.6f, 1.2f * t, 1.2f * t, color);
+        }
+}
+
+/* The title bar: the app's name and the window's own controls, and the rest of it as the handle that moves the
+ * window. The renderer takes the window's frame away and asks for the handle in window pixels (re.SetWindowChrome). */
+static void CL_LauncherDrawBar(float W) {
+    float const k = 1.0f / look.px;
+    CL_SetupFill(0, 0, W, LN_BAR_H, SETUP_BAR);
+    CL_SetupText(&(setupText_t){ look.heading, "Open Work Work", SETUP_PX(16), SETUP_PX(10), SETUP_PX(300), SETUP_GREY,
+                                 FONT_JUSTIFYLEFT });
+    for (int wc = 0; wc < NUM_WC; wc++) {
+        rect_t const r = ln.wrects[wc] = (rect_t){ W - (wc + 1) * LN_WC_W, 0, LN_WC_W, LN_BAR_H };
+        bool const hover = ln.whover == wc;
+        if (hover) CL_SetupFill(r.x, r.y, r.w, r.h, wc == WC_CLOSE ? (color32_t){ 220, 38, 38, 255 }
+                                                                   : (color32_t){ 255, 255, 255, 24 });
+        CL_LauncherControlMark(wc, &r, hover ? SETUP_WHITE : SETUP_GREY);
+    }
+    re.SetWindowChrome(&(windowChrome_t){ .drag = { { 0, 0, (W - NUM_WC * LN_WC_W) * k, LN_BAR_H * k } }, .num_drag = 1,
+                                          .border = 6 });
+}
+
+/* The updater at the column's foot: its line, the download's progress, and its button only while it has something
+ * to do. */
 static void CL_LauncherDrawUpdate(float x, float y, float w) {
     updateStatus_t status;
     launcherUpdateView_t view;
-    float const tw = w - 0.115f;
+    float const bw = SETUP_PX(96);
     CL_UpdateStatus(&status);
     CL_LauncherUpdateView(&status, &view);
-    CL_SetupFill(x, y - 0.008f, w, look.px, (color32_t){ 104, 86, 48, 255 });
-    CL_SetupText(&(setupText_t){ look.small, view.text, x, y + 0.002f, tw,
+    bool const button = ln.update = view.action != LU_NONE;
+    float const tw = button ? w - bw - SETUP_PX(8) : w;
+    if (view.progress >= 0) {
+        CL_SetupFill(x, y - SETUP_PX(10), w, SETUP_PX(4), (color32_t){ 46, 50, 60, 255 });
+        CL_SetupFill(x, y - SETUP_PX(10), w * view.progress, SETUP_PX(4), (color32_t){ 20, 136, 245, 255 });
+    }
+    CL_SetupText(&(setupText_t){ look.small, view.text, x, y + SETUP_PX(6), tw,
                                  status.state == UPDATE_FAILED ? SETUP_RED
                                  : status.state == UPDATE_NONE ? SETUP_GREY : SETUP_YELLOW, FONT_JUSTIFYLEFT, true });
-    if (view.progress >= 0) {
-        CL_SetupFill(x, y + 0.026f, tw, 0.005f, (color32_t){ 30, 22, 12, 255 });
-        CL_SetupFill(x, y + 0.026f, tw * view.progress, 0.005f, SETUP_YELLOW);
-    }
-    ln.rects[LN_UPDATE] = (rect_t){ x + w - 0.105f, y, 0.105f, 0.028f };
-    CL_LauncherButton(LN_UPDATE, view.button, view.action != LU_NONE ? SB_ON : 0);
+    /* No button while the updater has nothing to do (a development build, a check under way): a dead button reads as
+     * a broken one. A move onto it then stays on Play (launcher_moves). */
+    ln.rects[LN_UPDATE] = button ? (rect_t){ x + w - bw, y, bw, SETUP_PX(28) } : (rect_t){ 0 };
+    if (button) CL_LauncherButton(LN_UPDATE, view.button, SB_ON);
 }
 
-/* The game's panel: the edition, Play, the install in use with Change, and the updater. */
-static void CL_LauncherDrawGame(float gw) {
-    float const m = 0.035f, pad = 0.014f, gap = 0.008f, x = m + pad, iw = gw - 2 * pad, top = 0.31f;
-    float const ew = (iw - gap) / 2, tw = iw - 0.095f;
+/* The art column: the edition's scene, clear around the game's name at its head and shaded into the title bar's
+ * colour from the middle down, so the edition, Play with its settings and the updater sit on solid dark at its foot,
+ * laid out from the bottom up. */
+static void CL_LauncherDrawGame(void) {
+    float const x = LN_M, w = LN_ART_W - 2 * LN_M, rh = SETUP_PX(40), ph = SETUP_PX(56), H = 0.6f;
     bool const have = ln.install.roc;
-    char line[256], path[MAX_PATHLEN];
-    rect_t const block = { m, top, gw, 0.235f };
+    float const upd = H - LN_M - SETUP_PX(28), play = upd - SETUP_PX(20) - ph;
+    float const edit = play - SETUP_PX(24) - 2 * rh - SETUP_PX(2), label = edit - SETUP_PX(24);
+    float y;
+
+    CL_SetupShade(&(rect_t){ 0, LN_BAR_H, LN_ART_W, SETUP_PX(130) }, SETUP_BAR, 0.65f, 0.0f);
+    CL_SetupShade(&(rect_t){ 0, SETUP_PX(240), LN_ART_W, SETUP_PX(160) }, SETUP_BAR, 0.0f, 0.7f);
+    CL_SetupShade(&(rect_t){ 0, SETUP_PX(400), LN_ART_W, SETUP_PX(70) }, SETUP_BAR, 0.7f, 0.94f);
+    CL_SetupFill(0, SETUP_PX(470), LN_ART_W, H - SETUP_PX(470), (color32_t){ 14, 15, 18, 240 });
+    y = LN_BAR_H + SETUP_PX(36);
+    y += CL_SetupText(&(setupText_t){ look.big, "WARCRAFT III", x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT });
+    CL_SetupText(&(setupText_t){ look.label, ln.tft ? "THE FROZEN THRONE" : "REIGN OF CHAOS", x + SETUP_PX(2), y, w,
+                                 SETUP_WHITE, FONT_JUSTIFYLEFT });
 
     if (ln.notice[0])
-        CL_SetupText(&(setupText_t){ look.small, ln.notice, m, top - 0.01f - CL_SetupMeasure(look.small, ln.notice, gw),
-                                     gw, SETUP_RED, FONT_JUSTIFYLEFT, true });
-    CL_SetupPanel(&block, PANEL_BOX);
-    ln.rects[LN_ROC] = (rect_t){ x, top + pad, ew, 0.03f };
-    ln.rects[LN_TFT] = (rect_t){ x + ew + gap, top + pad, ew, 0.03f };
-    CL_LauncherButton(LN_ROC, "Reign of Chaos", (have ? SB_ON : 0) | (have && !ln.tft ? SB_DOWN : 0));
-    CL_LauncherButton(LN_TFT, "The Frozen Throne", (ln.install.tft ? SB_ON : 0) | (ln.tft ? SB_DOWN : 0));
-    ln.rects[LN_PLAY] = (rect_t){ x, top + 0.052f, iw, 0.058f };
+        CL_SetupText(&(setupText_t){ look.small, ln.notice, x, label - SETUP_PX(12) - CL_SetupMeasure(look.small,
+                                     ln.notice, w), w, SETUP_RED, FONT_JUSTIFYLEFT, true });
+    CL_LauncherLabel("EDITION", x, label, w);
+    ln.rects[LN_ROC] = (rect_t){ x, edit, w, rh };
+    ln.rects[LN_TFT] = (rect_t){ x, edit + rh + SETUP_PX(2), w, rh };
+    CL_LauncherButton(LN_ROC, "Reign of Chaos", SB_SEGMENT | (have ? SB_ON : 0) | (have && !ln.tft ? SB_DOWN : 0));
+    CL_LauncherButton(LN_TFT, "The Frozen Throne", SB_SEGMENT | (ln.install.tft ? SB_ON : 0) | (ln.tft ? SB_DOWN : 0));
+
+    ln.rects[LN_PLAY] = (rect_t){ x, play, w - ph, ph };
+    ln.rects[LN_SETTINGS] = (rect_t){ x + w - ph, play, ph, ph };
     CL_LauncherButton(LN_PLAY, "Play", (have ? SB_ON : 0) | SB_BIG);
-    if (have) WC3Data_Describe(&ln.install, line, sizeof(line));
-    CL_SetupText(&(setupText_t){ look.body, have ? line : "No Warcraft III folder chosen", x, top + 0.122f, tw,
-                                 have ? SETUP_WHITE : SETUP_RED, FONT_JUSTIFYLEFT });
-    if (have)
-        CL_SetupText(&(setupText_t){ look.small, CL_SetupFit(look.small, ln.install.path, tw, path, sizeof(path)), x,
-                                     top + 0.141f, tw, SETUP_GREY, FONT_JUSTIFYLEFT });
-    ln.rects[LN_CHANGE] = (rect_t){ x + iw - 0.085f, top + 0.125f, 0.085f, 0.028f };
-    CL_LauncherButton(LN_CHANGE, "Change", SB_ON);
-    CL_LauncherDrawUpdate(x, top + 0.175f, iw);
+    CL_LauncherButton(LN_SETTINGS, "", SB_ON | SB_BIG | SB_DARK);
+    for (int i = -1; i <= 1; i++) /* the settings' mark: three 18-by-2 bars, 4 apart */
+        CL_SetupFill(x + w - ph / 2 - SETUP_PX(9), play + ph / 2 + i * SETUP_PX(6) - SETUP_PX(1), SETUP_PX(18),
+                     SETUP_PX(2), SETUP_WHITE);
+    CL_LauncherDrawUpdate(x, upd, w);
 }
 
-/* What's New: the newest release's title and entries from update.json (docs/releases/<tag>.md), as many as fit. */
-static void CL_LauncherDrawNews(float W, float nw) {
-    rect_t const panel = { W - 0.035f - nw, 0.085f, nw, 0.46f };
-    float const pad = 0.03f, x = panel.x + pad, w = nw - 2 * pad, end = panel.y + panel.h - pad - 0.042f;
-    float y = panel.y + pad;
+/* A pill of the page, as wide as its label with 16 pixels each side; returns its right edge. */
+static float CL_LauncherPill(int item, cstring_t label, float x, float y, uint32_t state) {
+    float const w = CL_SetupWidth(look.heading, label) + SETUP_PX(32);
+    ln.rects[item] = (rect_t){ x, y, w, SETUP_PX(36) };
+    CL_LauncherButton(item, label, state);
+    return x + w;
+}
+
+/* The page beside the art: the pills (Editor when its module is here, Change Folder) on the news card's left edge,
+ * and on the right the install they act on: what it is, and where. */
+static void CL_LauncherDrawPage(float W) {
+    float const x = LN_ART_W + LN_M, y = LN_BAR_H + SETUP_PX(24), right = W - LN_M;
+    bool const have = ln.install.roc;
+    char line[256], path[MAX_PATHLEN];
+    float end = x;
+    CL_SetupFill(LN_ART_W, LN_BAR_H, W - LN_ART_W, 0.6f - LN_BAR_H, SETUP_PAGE);
+    if (ln.editor) end = CL_LauncherPill(LN_EDITOR, "Editor", x, y, ln.install.roc ? SB_ON : 0) + SETUP_PX(8);
+    else ln.rects[LN_EDITOR] = (rect_t){ 0 };
+    end = CL_LauncherPill(LN_CHANGE, "Change Folder", end, y, SB_ON) + SETUP_PX(24);
+    if (have) WC3Data_Describe(&ln.install, line, sizeof(line));
+    CL_SetupText(&(setupText_t){ look.body, have ? line : "No Warcraft III folder chosen", end, y, right - end,
+                                 have ? SETUP_WHITE : SETUP_RED, FONT_JUSTIFYRIGHT });
+    if (have)
+        CL_SetupText(&(setupText_t){ look.small, CL_SetupFit(look.small, ln.install.path, right - end, path, sizeof(path)),
+                                     end, y + SETUP_PX(19), right - end, SETUP_GREY, FONT_JUSTIFYRIGHT });
+}
+
+/* A text drawn, or only measured when the news card is laid out before it is drawn; its height either way. */
+static float CL_LauncherPut(bool draw, setupText_t const *t) {
+    return draw ? CL_SetupText(t) : CL_SetupMeasure(t->font, t->text, t->w);
+}
+
+/* What's New: a card as tall as its content (200 pixels at least): the newest release's name, title and entries from
+ * update.json (docs/releases/<tag>.md), as many as fit above the page's foot, and Release Notes (All Releases without
+ * news) as a pill under them. Laid out once to measure, then drawn: the card goes under its text. */
+static float CL_LauncherNews(float x, float y, float w, float end, bool draw) {
     updNews_t news;
     updateStatus_t status;
     char line[256];
-
-    CL_SetupPanel(&panel, PANEL_DIALOG);
-    y += CL_SetupText(&(setupText_t){ look.title, "What's New", x, y, w, SETUP_YELLOW, FONT_JUSTIFYLEFT }) + 0.01f;
-    if (CL_UpdateNews(&news)) {
-        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
-        snprintf(line, sizeof(line), "Open Work Work %.30s", news.tag + 1);
-        y += CL_SetupText(&(setupText_t){ look.heading, line, x, y, w, SETUP_WHITE, FONT_JUSTIFYLEFT }) + 0.005f;
-        if (news.title[0])
-            y += CL_SetupText(&(setupText_t){ look.body, news.title, x, y, w, SETUP_YELLOW, FONT_JUSTIFYLEFT, true }) + 0.014f;
-        else if (!news.num_entries) /* update.json from before 0.3.0 carries no news */
-            CL_SetupText(&(setupText_t){ look.body, "This release's notes are on GitHub.", x, y, w, SETUP_GREY,
-                                         FONT_JUSTIFYLEFT, true });
-        for (uint32_t i = 0; i < news.num_entries; i++) {
-            float const h = CL_SetupMeasure(look.small, news.entries[i], w - 0.014f);
-            if (y + h > end - (i + 1 < news.num_entries ? 0.02f : 0)) { /* keep a line for what did not fit */
-                snprintf(line, sizeof(line), "and %u more in the release notes", (unsigned)(news.num_entries - i));
-                CL_SetupText(&(setupText_t){ look.small, line, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT });
-                break;
-            }
-            CL_SetupFill(x + 0.002f, y + 0.0045f, 0.0045f, 0.0045f, SETUP_YELLOW);
-            y += CL_SetupText(&(setupText_t){ look.small, news.entries[i], x + 0.014f, y, w - 0.014f, SETUP_WHITE,
-                                              FONT_JUSTIFYLEFT, true }) + 0.006f;
-        }
-    } else {
+    float const top = y, bw = w - SETUP_PX(16);
+    bool const have = CL_UpdateNews(&news);
+    if (!have) {
         CL_UpdateStatus(&status);
         if (status.looking) snprintf(line, sizeof(line), "Looking for the newest release...");
         else if (status.skipped[0]) snprintf(line, sizeof(line), "No look for releases at this start: %s. Every "
                                                                  "release's notes are on GitHub.", status.skipped);
         else snprintf(line, sizeof(line), "The newest release could not be read. Every release's notes are on GitHub.");
-        CL_SetupText(&(setupText_t){ look.body, line, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT, true });
+        y += SETUP_PX(8) + CL_LauncherPut(draw, &(setupText_t){ look.label, "WHAT'S NEW", x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT });
+        y += CL_LauncherPut(draw, &(setupText_t){ look.body, line, x, y, w, LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
+    } else {
+        /* %.30s: tag is char[32] with its 'v' skipped; -O2's fortify cannot bound tag + 1 by itself */
+        snprintf(line, sizeof(line), "OPEN WORK WORK %.30s", news.tag + 1);
+        y += SETUP_PX(8) + CL_LauncherPut(draw, &(setupText_t){ look.label, line, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT });
+        if (news.title[0])
+            y += SETUP_PX(12) + CL_LauncherPut(draw, &(setupText_t){ look.title, news.title, x, y, w, SETUP_WHITE,
+                                                                     FONT_JUSTIFYLEFT, true });
+        else if (!news.num_entries) /* update.json from before 0.3.0 carries no news */
+            y += CL_LauncherPut(draw, &(setupText_t){ look.body, "This release's notes are on GitHub.", x, y, w,
+                                                      LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
+        for (uint32_t i = 0; i < news.num_entries; i++) {
+            float const h = CL_SetupMeasure(look.body, news.entries[i], bw);
+            if (y + h > end - (i + 1 < news.num_entries ? SETUP_PX(24) : 0)) { /* keep a line for what did not fit */
+                snprintf(line, sizeof(line), "and %u more in the release notes", (unsigned)(news.num_entries - i));
+                y += SETUP_PX(8) + CL_LauncherPut(draw, &(setupText_t){ look.small, line, x, y, w, SETUP_GREY, FONT_JUSTIFYLEFT });
+                break;
+            }
+            if (draw) CL_SetupFill(x + SETUP_PX(2), y + SETUP_PX(8), SETUP_PX(4), SETUP_PX(4), SETUP_GREY);
+            y += SETUP_PX(8) + CL_LauncherPut(draw, &(setupText_t){ look.body, news.entries[i], x + SETUP_PX(16), y, bw,
+                                                                    LN_NEWS_TEXT, FONT_JUSTIFYLEFT, true });
+        }
     }
-    ln.rects[LN_NOTES] = (rect_t){ x, panel.y + panel.h - pad - 0.03f, w, 0.03f };
-    CL_LauncherButton(LN_NOTES, CL_UpdateNews(&news) ? "Release Notes" : "All Releases", SB_ON);
+    y += SETUP_PX(24);
+    if (draw) CL_LauncherPill(LN_NOTES, have ? "Release Notes" : "All Releases", x, y, SB_ON);
+    return y + SETUP_PX(36) - top;
+}
+
+static void CL_LauncherDrawNews(float W) {
+    float const x = LN_ART_W + LN_M, y = LN_BAR_H + SETUP_PX(76), cw = W - LN_ART_W - 2 * LN_M, pad = SETUP_PX(28);
+    float const w = MIN(cw - 2 * pad, SETUP_PX(640)), end = 0.6f - LN_M - pad - SETUP_PX(60);
+    float const content = CL_LauncherNews(x + pad, y + pad, w, end, false) + 2 * pad;
+    float const h = MIN(0.6f - LN_M - y, MAX(SETUP_PX(200), content));
+    CL_SetupPanel(&(rect_t){ x, y, cw, h }, PANEL_CARD);
+    CL_LauncherNews(x + pad, y + pad, w, end, true);
 }
 
 static void CL_LauncherDrawSettings(float W) {
@@ -378,7 +469,7 @@ static void CL_LauncherDrawSettings(float W) {
     char value[64];
 
     CL_SetupPanel(&dialog, PANEL_DIALOG);
-    y += CL_SetupText(&(setupText_t){ look.title, "Settings", dialog.x, y, dialog.w, SETUP_YELLOW, FONT_JUSTIFYCENTER }) +
+    y += CL_SetupText(&(setupText_t){ look.title, "Settings", dialog.x, y, dialog.w, SETUP_WHITE, FONT_JUSTIFYCENTER }) +
          0.02f;
     for (int r = 0; r < LS_DONE; r++) {
         rect_t const rect = { x, y + r * row_h, w, row_h - 0.004f };
@@ -387,8 +478,8 @@ static void CL_LauncherDrawSettings(float W) {
         if (ln.sfocus == r) CL_SetupHighlight(&rect, true);
         CL_LauncherSettingValue(r, value, sizeof(value));
         CL_SetupText(&(setupText_t){ look.body, launcher_setting_names[r], rect.x + 0.01f, rect.y + 0.009f,
-                                     rect.w * 0.6f, SETUP_WHITE, FONT_JUSTIFYLEFT });
-        CL_SetupText(&(setupText_t){ look.body, value, rect.x, rect.y + 0.009f, rect.w - 0.01f, SETUP_YELLOW,
+                                     rect.w * 0.6f, SETUP_GREY, FONT_JUSTIFYLEFT });
+        CL_SetupText(&(setupText_t){ look.body, value, rect.x, rect.y + 0.009f, rect.w - 0.01f, SETUP_WHITE,
                                      FONT_JUSTIFYRIGHT });
     }
     CL_SetupText(&(setupText_t){ look.small, "With Start the game directly on, the next start opens the main menu at "
@@ -400,26 +491,17 @@ static void CL_LauncherDrawSettings(float W) {
 }
 
 static void CL_LauncherDraw(void) {
-    float W, nw, gw;
+    float W;
     if (!CL_SetupLayout(re.GetWindowSize())) return;
     W = look.wf;
-    nw = MAX(0.3f, MIN(0.42f, W * 0.36f));
-    gw = MIN(0.42f, W - nw - 0.105f);
     ln.page = !ln.chooser && !ln.settings;
     CL_SetupBackground(W, 0.6f);
-    CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 0, 0, 0, 50 });
-    CL_LauncherDrawTop(W);
-    CL_LauncherDrawGame(gw);
-    CL_LauncherDrawNews(W, nw);
+    CL_LauncherDrawGame();
+    CL_LauncherDrawPage(W);
+    CL_LauncherDrawNews(W);
     if (!ln.page) CL_SetupFill(0, 0, W, 0.6f, (color32_t){ 0, 0, 0, 150 }); /* the dialog on top is all that is lit */
-    if (CL_SetupDrawPage(W)) return;
-    if (ln.settings) {
-        CL_LauncherDrawSettings(W);
-        CL_SetupFooter(W, "(A) Change     (B) Done", "Enter  Change     Left, Right  Change     Escape  Done");
-        return;
-    }
-    CL_SetupFooter(W, "(A) Select     (Start) Play     (X) Change     (Y) Settings     (B) Quit",
-                   "Enter  Select     Arrows  Move     Drop a Warcraft III folder on this window to use it");
+    if (!CL_SetupDrawPage(W) && ln.settings) CL_LauncherDrawSettings(W);
+    CL_LauncherDrawBar(W); /* last: the title bar stays lit over a dialog's dimming */
 }
 
 /* ------------------------------------------------------------------------------------------------ input */
@@ -431,8 +513,8 @@ static int CL_LauncherHit(rect_t const *rects, int count, float x, float y) {
 }
 
 static void CL_LauncherMove(int dir) {
-    int const item = launcher_moves[ln.focus][dir];
-    ln.focus = CL_LauncherShown(item) ? item : launcher_moves[item][dir];
+    int const item = launcher_moves[ln.focus][dir], next = launcher_moves[item][dir];
+    ln.focus = CL_LauncherShown(item) ? item : CL_LauncherShown(next) ? next : ln.focus;
 }
 
 static void CL_LauncherTab(int dir) {
@@ -541,6 +623,20 @@ void CL_LauncherEvent(SDL_Event const *event) {
     case SDL_CONTROLLERBUTTONDOWN:
         look.have_controller = true;
         break;
+    case SDL_MOUSEMOTION:
+        ln.whover = CL_LauncherHit(ln.wrects, NUM_WC, event->motion.x * look.px, event->motion.y * look.px);
+        break;
+    case SDL_MOUSEBUTTONDOWN: /* the window's own controls answer over any dialog */
+        switch (event->button.button == SDL_BUTTON_LEFT ? CL_LauncherHit(ln.wrects, NUM_WC, event->button.x * look.px,
+                                                                         event->button.y * look.px) : -1) {
+        case WC_CLOSE: CL_LauncherFinish(LAUNCH_QUIT); return;
+        case WC_MAXIMIZE:
+            re.SetWindowState(re.GetWindowState() == WINDOW_MAXIMIZED ? WINDOW_NORMAL : WINDOW_MAXIMIZED);
+            return;
+        case WC_MINIMIZE: re.SetWindowState(WINDOW_MINIMIZED); return;
+        default: break;
+        }
+        break;
     default:
         break;
     }
@@ -604,7 +700,7 @@ static void CL_LauncherBegin(wc3Data_t const *install, cstring_t problem, launch
         if (!Cmd_Exists(commands[i].name)) Cmd_AddCommand(commands[i].name, commands[i].func);
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     launcher_active = launcher_renderer = true;
-    ln.focus = LN_PLAY, ln.hover = ln.shover = -1;
+    ln.focus = LN_PLAY, ln.hover = ln.shover = ln.whover = -1;
     CL_InitRenderer();
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
     SDL_EventState(SDL_DROPFILE, SDL_ENABLE);
@@ -643,6 +739,7 @@ static launchResult_t CL_LauncherEnd(void) {
     static cstring_t const names[] = { "play", "editor", "quit" };
     bool const moved = ln.install.roc && strcmp(Cvar_String("data", ""), ln.install.path);
     launcher_active = false;
+    if (launcher_renderer) re.SetWindowChrome(NULL); /* the game and the editor have the system's frame */
     CL_SetupClose();
     CL_SkinUnload(); /* the chosen folder is mounted properly next, by FS_AddDataDirectory */
     if (ln.install.roc) Cvar_Set("data", ln.install.path);

@@ -55,6 +55,9 @@ static struct {
     uint32_t load_assets;
     uint32_t window_sets;
     size2_t window;          /* the last re.SetWindowSize */
+    windowChrome_t chrome;   /* the last re.SetWindowChrome's title bar */
+    bool framed;             /* the window has the system's frame: re.SetWindowChrome(NULL), or none yet */
+    windowState_t state;     /* re.SetWindowState's last, which re.GetWindowState answers */
     bool timed_out;
     bool editor;             /* CL_EditorPresent's answer: a libeditor module is beside the program */
     ltStep_t step;
@@ -93,6 +96,11 @@ static void LT_EndFrame(void) {
 static void LT_Screenshot(void) {}
 static void LT_WindowChanged(void) {}
 static void LT_SetWindowSize(uint32_t w, uint32_t h) { lt.window = (size2_t){ w, h }, lt.window_sets++; }
+static void LT_SetWindowChrome(windowChrome_t const *chrome) {
+    lt.chrome = chrome ? *chrome : (windowChrome_t){ 0 }, lt.framed = !chrome;
+}
+static void LT_SetWindowState(windowState_t state) { lt.state = state; }
+static windowState_t LT_GetWindowState(void) { return lt.state; }
 static void LT_LoadAssets(void) { lt.load_assets++; }
 
 /* Text LT_CHAR_W per character and LT_LINE_H per line, wrapped where the launcher asks for it. */
@@ -204,9 +212,11 @@ static void LT_Begin(ltStep_t step) {
                         .RenderFrame = LT_RenderFrame, .SetEntityAnimFrame = LT_SetEntityAnimFrame,
                         .BeginFrame = LT_BeginFrame, .EndFrame = LT_EndFrame, .Screenshot = LT_Screenshot,
                         .WindowChanged = LT_WindowChanged, .SetWindowSize = LT_SetWindowSize,
+                        .SetWindowChrome = LT_SetWindowChrome, .SetWindowState = LT_SetWindowState,
+                        .GetWindowState = LT_GetWindowState,
                         .LoadAssets = LT_LoadAssets, .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
     lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.load_assets = lt.window_sets = 0;
-    lt.timed_out = false, lt.step = step, lt.url[0] = '\0';
+    lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");
@@ -315,12 +325,12 @@ TEST(launcher, closing_the_window_closes_the_chooser) {
     T_EQ(lt.stage, 2u);
 }
 
-/* Keyboard from Play's focus: up to Reign of Chaos, right to The Frozen Throne, Enter; down lands on Play (Editor is
- * not there without its module), Enter. */
+/* Keyboard from Play's focus: up to The Frozen Throne, Enter; down to Play, Enter. Editor is not there without its
+ * module. */
 static void LT_StepKeys(void) {
     if (lt.stage != 0 || !LT_Find("Play")) return;
     T_ASSERT(!LT_Find("Editor"));
-    LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_RETURN), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+    LT_Key(SDLK_UP), LT_Key(SDLK_RETURN), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
@@ -459,7 +469,7 @@ static void LT_StepSettings(void) {
         break;
     case 5:
         if (LT_Find("Start the game directly")) return;
-        T_ASSERT(LT_DrawnPart("(Start) Play"));
+        T_ASSERT(LT_Find("Play")); /* the page again, the dialog closed */
         LT_Key(SDLK_ESCAPE); /* quits */
         lt.stage++;
         break;
@@ -502,7 +512,7 @@ static void LT_StepNews(void) {
     switch (lt.stage) {
     case 0:
         if (!LT_Find("One file to start")) return;
-        T_ASSERT(LT_Find("Open Work Work 0.2.0"));
+        T_ASSERT(LT_Find("OPEN WORK WORK 0.2.0"));
         T_ASSERT(LT_Find("First entry") && LT_Find("Second entry"));
         T_ASSERT(LT_Click("Release Notes"));
         lt.stage++;
@@ -516,7 +526,7 @@ static void LT_StepNews(void) {
         break;
     case 2:
         if (!LT_Find("Second release")) return;
-        T_ASSERT(LT_Find("Open Work Work 0.3.0"));
+        T_ASSERT(LT_Find("OPEN WORK WORK 0.3.0"));
         Cmd_ExecuteString("launcher_quit");
         lt.stage++;
         break;
@@ -535,13 +545,15 @@ TEST(launcher, whats_new_comes_from_update_json) {
     LT_Feed("v0.2.0", "One file to start");
 }
 
-/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. Left from Settings
- * passes the missing button and reaches Reign of Chaos: right, down and Enter then play. */
+/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. Right from Reign of
+ * Chaos passes the missing button and reaches Change Folder, left from there passes it back to Reign of Chaos; down
+ * twice and Enter then play. */
 static void LT_StepEditor(void) {
     if (lt.stage != 0 || !LT_Find("Play")) return;
     T_ASSERT(!LT_Find("Editor"));
     T_ASSERT(LT_DrawnPart("has no editor"));
-    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_LEFT), LT_Key(SDLK_RIGHT), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_LEFT), LT_Key(SDLK_DOWN), LT_Key(SDLK_DOWN);
+    LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
@@ -555,22 +567,22 @@ TEST(launcher, editor_waits_for_its_module) {
     T_EQ(lt.stage, 1u);
 }
 
-/* With the editor's module: the small Editor button in the top row, beside Settings, opens the editor by mouse and by
- * keyboard (up twice to Settings, left), and -editor goes straight to it with the edition the launcher remembers, as
- * -play goes to the game. Play keeps its row to itself. */
+/* With the editor's module: the Editor pill beside Change Folder, right of the art column's Play, opens the editor by
+ * mouse and by keyboard (up twice to Reign of Chaos, right), and -editor goes straight to it with the edition the
+ * launcher remembers, as -play goes to the game. */
 static void LT_StepEditorButton(void) {
-    ltText_t const *ed = LT_Find("Editor"), *set = LT_Find("Settings"), *play = LT_Find("Play");
-    if (lt.stage != 0 || !ed || !set || !play) return;
-    T_ASSERT(ed->rect.y == set->rect.y);
-    T_ASSERT(ed->rect.x < set->rect.x);
-    T_ASSERT(play->rect.y > ed->rect.y);
+    ltText_t const *ed = LT_Find("Editor"), *change = LT_Find("Change Folder"), *play = LT_Find("Play");
+    if (lt.stage != 0 || !ed || !change || !play) return;
+    T_ASSERT(ed->rect.y == change->rect.y);
+    T_ASSERT(ed->rect.x < change->rect.x);
+    T_ASSERT(ed->rect.x > play->rect.x + play->rect.w);
     T_ASSERT(LT_Click("Editor"));
     lt.stage++;
 }
 
 static void LT_StepEditorKeys(void) {
     if (lt.stage != 0 || !LT_Find("Editor")) return;
-    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_LEFT), LT_Key(SDLK_RETURN);
+    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
@@ -598,6 +610,44 @@ TEST(launcher, editor_button_opens_the_editor) {
     cstring_t map;
     T_ASSERT(CL_EditorArgs(3, editor, &map));
     T_STREQ(map, "Maps\\Codec\\RoC.w3m");
+}
+
+/* A left click at a window pixel, through SDL's queue: the title bar's controls have marks, not texts. */
+static void LT_ClickAt(int x, int y) {
+    SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } });
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
+                                            .state = SDL_PRESSED, .x = x, .y = y } });
+}
+
+/* The window's own title bar: the system's frame goes, the bar left of the three controls (46 pixels each at 720
+ * high) moves the window and its edges resize it; maximise toggles, minimise minimises, close quits, and the frame
+ * comes back when the launcher ends. */
+static void LT_StepTitleBar(void) {
+    int const y = 20, close = LT_WINDOW_W - 23, max = close - 46, min = max - 46;
+    if (!LT_Find("Play")) return;
+    switch (lt.stage) {
+    case 0:
+        T_ASSERT(!lt.framed);
+        T_EQ(lt.chrome.num_drag, 1u);
+        T_ASSERT(lt.chrome.drag[0].x == 0 && lt.chrome.drag[0].h > 30 && lt.chrome.drag[0].h < 50);
+        T_ASSERT(lt.chrome.drag[0].w > LT_WINDOW_W - 3 * 46 - 2 && lt.chrome.drag[0].w < LT_WINDOW_W - 3 * 46 + 2);
+        T_ASSERT(lt.chrome.border > 0);
+        LT_ClickAt(max, y), lt.stage++;
+        break;
+    case 1: if (lt.state == WINDOW_MAXIMIZED) LT_ClickAt(max, y), lt.stage++; break;
+    case 2: if (lt.state == WINDOW_NORMAL) LT_ClickAt(min, y), lt.stage++; break;
+    case 3: if (lt.state == WINDOW_MINIMIZED) LT_ClickAt(close, y), lt.stage++; break;
+    }
+}
+
+TEST(launcher, title_bar_moves_sizes_and_closes_the_window) {
+    PATHSTR dir;
+    LT_Begin(LT_StepTitleBar);
+    LT_Install("launcher-title-bar", true, dir);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 4u);
+    T_ASSERT(lt.framed);
 }
 
 /* The update row for each updater state: its line, its button and what the button does. */

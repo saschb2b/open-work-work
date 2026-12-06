@@ -140,7 +140,7 @@ settings, news), never Blizzard's app or its branding.
 - **One window, one renderer.** The launcher brings up the renderer once; Play keeps it (and reloads its start-up
   assets once the data is mounted, `CL_LauncherMounted`), so the game starts no second window and loads no art twice.
   Editor does the same: the editor draws in that window with that renderer, and maximises it first
-  (`re.MaximizeWindow`), since the launcher sized it for the game's video mode (1280x720 by default).
+  (`re.SetWindowState(WINDOW_MAXIMIZED)`), since the launcher sized it for the game's video mode (1280x720 by default).
 - **Boundary.** The launcher is engine code and names no game rule; it shows what the editor module and the updater
   report through their function tables.
 
@@ -223,7 +223,7 @@ Decided by the owner on 2026-12-02:
 4. **The editor ships as a preview** (changed by the owner on 2026-12-06; first decided as "ships from version 1"):
    `libeditor` goes into the Windows installer and zip, the Linux AppImage and archive and the Flatpak
    (`dist-scripts/*/package.sh`, whose check fails a release without it, and the Flatpak manifest), and the launcher
-   shows it as a small Editor button beside Settings. Play stays the page's one large button.
+   shows it as an Editor pill beside Change Folder. Play stays the page's one large button.
 
 Decided by the owner on 2026-12-03:
 

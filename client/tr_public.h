@@ -273,6 +273,19 @@ typedef struct {
     bool hover; /* A live, selectable world target is under the pointer. */
 } drawCursor_t;
 
+/* The window's state, as the editor (maximised on start) and the launcher's own window controls set it
+ * (refExport_t.SetWindowState, GetWindowState). */
+typedef enum { WINDOW_NORMAL, WINDOW_MAXIMIZED, WINDOW_MINIMIZED } windowState_t;
+
+/* A window without the system's frame draws its own title bar (the launcher, client/cl_launcher.c): where a press
+ * moves the window and how wide its edges resize it, in window pixels (refExport_t.SetWindowChrome). */
+#define WINDOW_MAX_DRAG 4 // rectangles; a title bar split around its buttons needs three
+typedef struct {
+    rect_t drag[WINDOW_MAX_DRAG];
+    uint32_t num_drag;
+    float border;
+} windowChrome_t;
+
 typedef struct {
     void (*Init)(uint32_t width, uint32_t height);
     /* Load the start-up assets again: the first-run setup starts the renderer before any game data is mounted. */
@@ -292,9 +305,12 @@ typedef struct {
     void (*SetUIScene)(rect_t const *scene);
     uint32_t (*GetDrawCalls)(void);
     void (*SetWindowSize)(uint32_t width, uint32_t height);
-    /* A desktop tool's window (the editor, client/cl_editor.c): out of fullscreen and maximised on its display, not
-     * the game's video mode. A hidden window (vid_hidden) keeps its size. */
-    void (*MaximizeWindow)(void);
+    /* Minimise, maximise (out of fullscreen first) or restore the window; a hidden window (vid_hidden) keeps its
+     * size and state, so scripted shots stay the size they ask for. */
+    void (*SetWindowState)(windowState_t state);
+    windowState_t (*GetWindowState)(void);
+    /* Without the system's frame, with the title bar's drag areas and resize edges; NULL: the system's frame again. */
+    void (*SetWindowChrome)(windowChrome_t const *chrome);
     void (*WindowChanged)(void);
     size2_t (*GetTextureSize)(texture_t const *texture);
     void (*ReleaseTexture)(texture_t *texture);
