@@ -227,7 +227,8 @@ void Ed_DrawModels(void) {
 /* The placement whose model is under the pointer in the last frame, nearest the camera. */
 bool Ed_PickModel(float x, float y, edPick_t *pick) {
     uint32_t number;
-    if (!ed.view.num_entities || !ed.re->TraceEntity(&ed.view, x, y, &number) || !number) return false;
+    if (!ed.view.num_entities || !ed.re->TraceEntity(&ed.view, x * ed.scale, y * ed.scale, &number) || !number)
+        return false;
     if (number > ed.view.num_entities) return false;
     *pick = edm.picks[number - 1];
     return true;

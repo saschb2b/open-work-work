@@ -38,11 +38,11 @@ modules:
     buildsystem: simple
     build-commands:
       - make clean
-      - make -j${FLATPAK_BUILDER_N_JOBS} BUILD=release GL_BACKEND=gl MSAA=0 EOS=${EOS:-0} EOS_CONFIG_FILE="${EOS_CONFIG_FILE:-}" openwarcraft3
+      - make -j${FLATPAK_BUILDER_N_JOBS} BUILD=release GL_BACKEND=gl MSAA=0 EOS=${EOS:-0} EOS_CONFIG_FILE="${EOS_CONFIG_FILE:-}" openwarcraft3 editor
 
       - install -d /app/bin /app/lib /app/share/open-work-work
       - install -Dm755 build/bin/openwarcraft3 /app/bin/openwarcraft3
-      - install -m755 build/lib/libshared.so build/lib/libjass.so build/lib/libsheet.so build/lib/librenderer.so build/lib/libgame.so build/lib/libmenu.so /app/lib/
+      - install -m755 build/lib/libshared.so build/lib/libjass.so build/lib/libsheet.so build/lib/librenderer.so build/lib/libgame.so build/lib/libmenu.so build/lib/libeditor.so /app/lib/
       - cp -a build/share/. /app/share/
       # Local/Flathub builds stay SDK-free. The release manifest explicitly sets EOS=1.
       - |

@@ -34,7 +34,7 @@ The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Wo
 | CPU use | One core | The host runs the simulation and the drawing on separate cores ([threads](docs/architecture/threads.md)) |
 | Internet play | Battle.net | Not in the releases; LAN only |
 | Updates | Battle.net patcher | The launcher offers new releases and checks them against their SHA-256 ([updates](docs/updates.md)) |
-| Map editor | World Editor | None; maps made with Blizzard's World Editor play |
+| Map editor | World Editor | A preview of its own, from the launcher's Editor button: open, edit and save maps, test-play them ([the editor](docs/editor.md)); maps made with Blizzard's World Editor play too |
 
 ## What you need
 

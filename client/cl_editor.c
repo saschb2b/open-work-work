@@ -132,6 +132,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
     if (!Cmd_Exists("screenshot")) Cmd_AddCommand("screenshot", CL_Screenshot_f);
     CL_EditorInputInit();
     CL_InitRenderer(); /* already up when the launcher showed */
+    re.MaximizeWindow(); /* the launcher's window had the game's video mode: 1280x720 left the editor a small window */
     SDL_StartTextInput(); /* the editor's fields read typed text (SDL_TEXTINPUT), which SDL sends only while on */
     editorExport_t const ed = get(&import);
     if (ed.version != EDITOR_API_VERSION) {

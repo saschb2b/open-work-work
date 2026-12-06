@@ -104,7 +104,7 @@ bool Ed_PlaceAt(float x, float y) { return Ed_PlaceTurned(x, y, NULL); }
 bool Ed_Placing(dooDoodad_t *d) {
     vec3_t hit;
     if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return false;
+    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
     *d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
