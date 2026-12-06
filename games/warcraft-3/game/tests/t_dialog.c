@@ -554,53 +554,107 @@ TEST(wc3_dialog, load_restores_visible_dialog_once_on_client_begin) {
     remove(filename);
 }
 
-static float dialog_root_height;
-static void dialog_test_capture_root(pfWriteType_t type, void const *data) {
+/* Every svc_window frame one UI_JassDialogShow writes, with each text frame's label payload. */
+static uiFrame_t dialog_wire[64];
+static uiLabel_t dialog_wire_label[64];
+static uint32_t dialog_wire_count;
+static void dialog_test_capture_frames(pfWriteType_t type, void const *data) {
     uiFrame_t const *frame = data;
-    if (type == PF_UIWINDOWFRAME && frame->number == 1) dialog_root_height = frame->size.height;
+    if (type != PF_UIWINDOWFRAME || dialog_wire_count >= 64) return;
+    if (frame->flags.type == FT_TEXT && frame->buffer.size >= sizeof(uiLabel_t))
+        memcpy(dialog_wire_label + dialog_wire_count, frame->buffer.data, sizeof(uiLabel_t));
+    dialog_wire[dialog_wire_count++] = *frame;
 }
 
-static float dialog_test_show_height(cstring_t message) {
-    jassDialog_t *dialog = G_JassDialogCreate();
-    if (!dialog || !G_JassDialogAddButton(dialog, "Restart", NULL)) return -1.0f;
-    snprintf(dialog->message, sizeof(dialog->message), "%s", message);
-    dialog_root_height = 0.0f;
-    UI_JassDialogShow(g_edicts, dialog);
-    G_JassDialogDestroy(dialog);
-    return dialog_root_height;
+/* The first written frame of a type under the given parent frame number. */
+static uiFrame_t const *dialog_wire_child(uint32_t parent, FRAMETYPE type, uiLabel_t const **label) {
+    FOR_LOOP(i, dialog_wire_count) if (dialog_wire[i].parent == parent && dialog_wire[i].flags.type == type) {
+        if (label) *label = dialog_wire_label + i;
+        return dialog_wire + i;
+    }
+    return NULL;
 }
 
-TEST(wc3_dialog, long_message_grows_dialog_below_its_rows) {
+static cstring_t dialog_expansion;
+static cstring_t dialog_test_expansion_cvar(cstring_t name, cstring_t fallback) {
+    return !strcmp(name, "fs_expansion") ? dialog_expansion : fallback;
+}
+
+/* Only the client has font metrics, so the game authors the title as a one-line box with a wrap width and the dialog
+ * at its one-line height, both UIFLAG_SIZE_TO_CONTENT: the client adds each |n or wrapped line and grows the dialog
+ * (tests/test_net.c covers that layout). The authored geometry is therefore the one-line geometry for every title.
+ * Previously the game guessed lines from '\n' and a character count, so a |n title's second line hid behind the
+ * first button. */
+TEST(wc3_dialog, title_lines_are_measured_by_the_client_from_a_one_line_box) {
     void (*old_write)(pfWriteType_t, void const *) = gi.Write;
     void (*old_unicast)(edict_t *) = gi.unicast;
+    cstring_t (*old_cvar)(cstring_t, cstring_t) = gi.CvarString;
     int (*old_font)(cstring_t, uint32_t) = game_test_media.FontIndex;
     int (*old_image)(cstring_t) = game_test_media.ImageIndex;
     stbIniCache_t old_theme = game.config.theme, theme = { 0 };
     cstring_t theme_text = "[Default]\nEscMenuBackground=DialogBackground.blp\nEscMenuBorder=DialogBorder.blp\n";
-    float short_height, tall_height;
+    cstring_t const titles[] = {
+        "Choose a route",
+        "Line one|nLine two|nLine three",
+        "This is a long single line dialog title without any line break, written to see where the title wraps",
+    };
 
     setup_test_world();
-    UI_ClearTemplates();
     game.clients[0].ps.number = 0;
     game.clients[0].connected = true;
     g_edicts[0].client = game.clients;
     T_ASSERT(Stb_IniCacheLoadBuffer(&theme, theme_text));
     game.config.theme = theme;
-    gi.Write = dialog_test_capture_root;
+    gi.Write = dialog_test_capture_frames;
     gi.unicast = dialog_test_unicast;
+    gi.CvarString = dialog_test_expansion_cvar;
     game_test_media.FontIndex = dialog_test_font;
     game_test_media.ImageIndex = dialog_test_image;
 
-    short_height = dialog_test_show_height("Defeat");
-    tall_height = dialog_test_show_height("Defeat\n1\n2\n3\n4\n5\n6\n7");
+    FOR_LOOP(variant, 2) FOR_LOOP(t, sizeof(titles) / sizeof(*titles)) {
+        jassDialog_t *dialog;
+        uiFrame_t const *root, *backdrop, *title, *row;
+        uiLabel_t const *label = NULL;
+        dialog_expansion = variant ? "1" : "0";
+        UI_ClearTemplates();
+        dialog = G_JassDialogCreate();
+        T_NOT_NULL(dialog);
+        FOR_LOOP(b, 3) T_NOT_NULL(G_JassDialogAddButton(dialog, "Choice", NULL));
+        snprintf(dialog->message, sizeof(dialog->message), "%s", titles[t]);
+        dialog_wire_count = 0;
+        UI_JassDialogShow(g_edicts, dialog);
+        G_JassDialogDestroy(dialog);
 
-    /* ScriptDialog fixture: title TOP at -0.03, 0.013 title font, 0.031 rows, 0.112 minimum height. */
-    T_ASSERT(short_height > 0.0f);
-    T_ASSERT(short_height <= 0.112f + 0.0005f);
-    T_ASSERT(tall_height >= 0.03f + 8 * 0.013f + 0.016f + 0.031f + 0.012f - 0.0005f);
+        root = dialog_wire;
+        backdrop = dialog_wire_child(1, FT_BACKDROP, NULL);
+        title = dialog_wire_child(1, FT_TEXT, &label);
+        row = dialog_wire_child(1, FT_GLUETEXTBUTTON, NULL);
+        T_ASSERT(dialog_wire_count > 0 && root->number == 1);
+        T_NOT_NULL(backdrop); T_NOT_NULL(title); T_NOT_NULL(row);
+        /* ScriptDialog fixture: 0.288 x 0.112, title TOP -0.03 with a 0.013 font, 0.031 rows 0.004 apart. Three rows
+         * give the one-line height of today: title box, 0.016 to the first row, the rows, 0.016 bottom padding. */
+        T_ASSERT(root->flagsvalue & UIFLAG_SIZE_TO_CONTENT);
+        T_FEQ(root->value, 0.016f, 0.0001f);
+        T_FEQ(root->size.height, 0.03f + 0.013f + 0.016f + 3 * 0.031f + 2 * 0.004f + 0.016f, 0.0005f);
+        /* The backdrop follows the dialog's bottom, so the client does not count it as content. */
+        T_ASSERT(backdrop->points.y[FPP_MAX].used && backdrop->points.y[FPP_MAX].targetPos == FPP_MAX);
+        T_EQ(backdrop->points.y[FPP_MAX].relativeTo, 1u);
+        /* TODO in g_dialog.c: retail's wrap width is unverified; the title wraps at the width less 0.03 a side. */
+        T_ASSERT(title->flagsvalue & UIFLAG_SIZE_TO_CONTENT);
+        T_FEQ(title->size.width, 0.288f - 2 * 0.03f, 0.0005f);
+        T_FEQ(title->size.height, 0.013f, 0.0001f);
+        T_EQ(label->textalignx, FONT_JUSTIFYCENTER);
+        T_EQ(title->points.y[FPP_MIN].relativeTo, 1u);
+        T_EQ(title->points.y[FPP_MIN].targetPos, FPP_MIN);
+        /* The first row hangs 0.016 below the title's bottom, wherever the client's line count puts it. */
+        T_EQ(row->points.y[FPP_MIN].relativeTo, title->number);
+        T_EQ(row->points.y[FPP_MIN].targetPos, FPP_MAX);
+        T_EQ(row->points.y[FPP_MIN].offset, (int16_t)(-0.016f * UI_FRAMEPOINT_SCALE));
+    }
 
     gi.Write = old_write;
     gi.unicast = old_unicast;
+    gi.CvarString = old_cvar;
     game_test_media.FontIndex = old_font;
     game_test_media.ImageIndex = old_image;
     UI_ClearTemplates();

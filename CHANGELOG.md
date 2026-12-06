@@ -10,6 +10,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
   a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
   now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
   keep both.
+- **Script dialogs show their whole title.** A dialog whose title has several lines (`|n`, as in KGS TD's shop, meta
+  research and lane vote) or is long enough to wrap now shows every line above its first button and grows to fit,
+  instead of hiding the second line behind the first button.
 - **UltiFootsSE's kill board fills in.** Maps that set every cell of a multiboard at once (value, colour or icon)
   no longer stop their script there.
 - **DotA Allstars 6.61c and JDay keep their pre-1.24 tricks.** Maps made before patch 1.24 that turn a unit or
