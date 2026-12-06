@@ -39,8 +39,10 @@ OpenWarcraft compiles the dependencies below from checked-in sources, matching Q
 - The editor's UI toolkit ([editor](editor.md)), compiled only into `libeditor`: `games/warcraft-3/editor/ed_nuklear.c`
   includes `src/` in the order upstream's `paq.sh` joins it (the joined single header is over the 1 MiB file limit),
   `ed_gl.c` the backend. Its stb_truetype and stb_rect_pack are static there and never meet the renderer's own.
-- Local change: the backend defines `NK_SHADER_VERSION` only when the includer has not, so the editor asks for GLSL 140
-  in the renderer's GL 3.1 context. Keep it when updating; details in
+- Local changes: the backend defines `NK_SHADER_VERSION` only when the includer has not, so the editor asks for GLSL
+  140 in the renderer's GL 3.1 context; and `nk_sdl_render` asks `NK_SDL_WINDOW_SIZE` for the window's size, which the
+  editor gives in its own pixels for its UI scale ([UI scale](editor/ui-scale.md)). Keep both when updating;
+  details in
   [vendor/nuklear/README.md](https://github.com/saschb2b/open-work-work/blob/dev/vendor/nuklear/README.md).
 - `make test-commands` runs the editor's tests (`editor.*`), which use everything but the GL backend.
 

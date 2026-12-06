@@ -46,8 +46,9 @@ typedef struct {
 
 extern edMisc_t edmi;
 
-/* CMD_MISC: the kind's file and war3map.wts as bytes before and after OK, which undo and redo put into the document;
- * has: the map held the kind's file then. The command owns the bytes. */
+/* CMD_MISC, Gameplay Constants' or Game Interface's edit: the kind's file and war3map.wts as bytes before and after
+ * OK, which undo and redo put into the document; has: the map held the kind's file then. The command's layer is the
+ * kind too, which names it in the Edit menu. The command owns the bytes. */
 struct edMiscCmd {
     w3MiscKind_t kind;
     edBytes_t file[2][2];

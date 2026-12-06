@@ -304,6 +304,9 @@ typedef struct {
     void (*SetUIScene)(rect_t const *scene);
     uint32_t (*GetDrawCalls)(void);
     void (*SetWindowSize)(uint32_t width, uint32_t height);
+    /* A desktop tool's window (the editor, client/cl_editor.c): out of fullscreen and maximised on its display, not
+     * the game's video mode. A hidden window (vid_hidden) keeps its size. */
+    void (*MaximizeWindow)(void);
     void (*WindowChanged)(void);
     size2_t (*GetTextureSize)(texture_t const *texture);
     void (*ReleaseTexture)(texture_t *texture);

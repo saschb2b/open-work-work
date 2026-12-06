@@ -207,9 +207,8 @@ typedef struct {
     edLayer_t layer;
     uint32_t index;
     float from[2], to[2]; /* CMD_MOVE: x and y before and after */
-    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
-     * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h); CMD_RESIZE (ed_resize.h);
-     * CMD_MISC: Gameplay Constants' or Game Interface's (ed_misc.h), layer its w3MiscKind_t */
+    /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or Scenario's
+     * files (ed_props.h); CMD_OBJECTS (ed_object.h); CMD_RESIZE (ed_resize.h); CMD_MISC (ed_misc.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
             struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; struct edCmdGroup *group;
             struct edResize *resize; struct edMiscCmd *misc; } rec;
@@ -276,7 +275,8 @@ typedef struct {
     edDoc_t doc;
     struct { vec2_t pos; vec3_t angles; float dist, fov; } cam;
     viewDef_t view;           /* the frame's view, for picking until the next one */
-    size2_t window;
+    size2_t window;           /* the window in editor pixels: its pixels divided by scale */
+    float scale;              /* window pixels per editor pixel: ed_scale, or the desktop's (EdGL_Scale) */
     bool layers[LAYER_COUNT];
     edPick_t sel;
     edDrag_t drag;

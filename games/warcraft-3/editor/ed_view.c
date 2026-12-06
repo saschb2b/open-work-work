@@ -110,6 +110,8 @@ static void Ed_BuildView(uint32_t msec) {
 }
 
 /* A world point in window pixels; false when it is behind the camera. */
+bool Ed_Trace(float x, float y, vec3_t *hit) { return ed.re->TraceLocation(&ed.view, x * ed.scale, y * ed.scale, hit); }
+
 bool Ed_Project(float x, float y, float z, struct nk_vec2 *out) {
     mat4_t const *m = &ed.view.viewProjectionMatrix;
     if (m->v[3] * x + m->v[7] * y + m->v[11] * z + m->v[15] <= 0) return false;
@@ -330,12 +332,12 @@ void Ed_ViewEvent(SDL_Event const *e) {
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
-            bool const on = ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit);
+            bool const on = Ed_Trace(e->button.x, e->button.y, &hit);
             ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
             break;
         }
         if (e->button.button == SDL_BUTTON_LEFT && (edd.object >= 0 || edu.object >= 0)) {
-            if (!ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit)) break;
+            if (!Ed_Trace(e->button.x, e->button.y, &hit)) break;
             if (edd.object >= 0) Ed_PlaceAt(hit.x, hit.y);
             else Ed_UnitPlaceAt(hit.x, hit.y);
             break;
@@ -345,10 +347,10 @@ void Ed_ViewEvent(SDL_Event const *e) {
         break;
     case SDL_MOUSEMOTION:
         ed.pointer = nk_vec2((float)e->motion.x, (float)e->motion.y), ed.over_map = true;
-        if (ed.drag == DRAG_BRUSH && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
+        if (ed.drag == DRAG_BRUSH && Ed_Trace(e->motion.x, e->motion.y, &hit))
             Ed_BrushMove(hit.x, hit.y);
         else if (ed.drag == DRAG_PAN) Ed_PanTo(e->motion.x, e->motion.y);
-        else if (ed.drag == DRAG_MOVE && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
+        else if (ed.drag == DRAG_MOVE && Ed_Trace(e->motion.x, e->motion.y, &hit))
             Ed_SelDragTo(hit.x, hit.y);
         break;
     case SDL_MOUSEBUTTONUP:
