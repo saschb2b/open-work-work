@@ -441,6 +441,19 @@ uint32_t DestroyForce(jass_t *j) {
     if (whichForce) *whichForce = 0;
     return 0;
 }
+/* PLAYER_SLOT_STATE_EMPTY, _PLAYING or _LEFT: a slot plays when the map or the lobby gave it a human or a computer. */
+static int32_t G_PlayerSlotState(gameClient_t const *client) {
+    if (client && (client->jass.removed || client->jass.left)) return 2;
+    return client && client->mapplayer && (client->mapplayer->playerType == kPlayerTypeHuman ||
+                                           client->mapplayer->playerType == kPlayerTypeComputer);
+}
+/* 1.29.2 ForceEnumPlayers (0x490840 -> 0x5019d0) walks players 0-23, never the neutrals, and skips a player whose slot
+ * state (the player's +0x2d0, which GetPlayerSlotState at 0x494980 returns) is EMPTY; a player who left stays in.
+ * GetPlayersAll() is that force. It took all sixteen players before, so Footmen Frenzy 5.4 gave the empty slots and
+ * the neutrals spawning barracks, and 9.0's leave check killed Neutral Passive's taverns every five seconds. */
+static bool G_ForcePlayerExists(gameClient_t const *client) {
+    return client->ps.number < PLAYER_NEUTRAL_AGGRESSIVE && G_PlayerSlotState(client);
+}
 /* Force filters bind each candidate as GetFilterPlayer(); limits count accepted
  * players, matching group enumeration rather than limiting candidates tested. */
 uint32_t ForceEnumPlayers(jass_t *j) {
@@ -448,7 +461,8 @@ uint32_t ForceEnumPlayers(jass_t *j) {
     jassFunc_t const *filter = jass_checkhandle(j, 2, "boolexpr");
     if (!whichForce) return 0;
     FOR_LOOP(i, game.max_clients)
-        if (jass_evaluateplayerexpr(j, filter, &game.clients[i].ps)) *whichForce |= 1 << game.clients[i].ps.number;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, &game.clients[i].ps))
+            *whichForce |= 1 << game.clients[i].ps.number;
     return 0;
 }
 uint32_t ForceEnumPlayersCounted(jass_t *j) {
@@ -458,7 +472,8 @@ uint32_t ForceEnumPlayersCounted(jass_t *j) {
     if (!whichForce || countLimit <= 0) return 0;
     FOR_LOOP(i, game.max_clients) {
         player_t *player = &game.clients[i].ps;
-        if (jass_evaluateplayerexpr(j, filter, player)) *whichForce |= 1 << player->number, countLimit--;
+        if (G_ForcePlayerExists(game.clients + i) && jass_evaluateplayerexpr(j, filter, player))
+            *whichForce |= 1 << player->number, countLimit--;
         if (!countLimit) break;
     }
     return 0;
