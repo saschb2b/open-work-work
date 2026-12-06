@@ -71,7 +71,8 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), or in the suite
+Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`, or a genre's own
+`t_custom_maps_*.c` such as `t_custom_maps_towers.c`), or in the suite
 the test name gives, that recreates the construct without the map.
 
 | Symptom (map) | Cause | Fix | Test |
@@ -96,6 +97,7 @@ the test name gives, that recreates the construct without the map.
 | `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 | Line Tower Wars 7 1.1 (95): towers built from the Farm never fire, and creeps with their attack turned off attack and break the maze | Map edits to a unit's weapons (`uaen`, `ua1b`, `ua1g`, `ua1r`, `ua1c`, ...) were never applied: the weapons table was the one unit table without a map override, and `G_UnitWeapons` read the base unit's row. Target lists (`ua1g`, `ua2g`) arrive as text, like `targs1` in the SLK, but were mapped to the number. | `AddMapUnitWeaponsOverride` builds the weapons row like the other unit tables, and `G_UnitWeapons` reads it first; `ua1g`/`ua2g` go to the text and get the same mask as the SLK. The rows are rebuilt from the map, not saved. | `map_weapon_edits_give_and_take_attacks` |
 | No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
+| Selling a tower removes the Sell unit and leaves the tower (Line Tower War 25.1, 18276) | The map sells by training its Sell unit in the tower; its `EVENT_PLAYER_UNIT_TRAIN_FINISH` trigger removes `GetTriggerUnit()` and `GetTrainedUnit()` and refunds the trigger unit's point value. The finish event named the new unit as the triggering unit, as if it had trained itself, and the producer's own `EVENT_UNIT_TRAIN_FINISH` was never sent. | `s_train.c` publishes both finish events on the producer with the new unit as source, as it already did for the start events, so `GetTriggerUnit` is the tower and `GetTrainedUnit` the Sell unit. | `train_finish_names_the_trainer` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -193,11 +195,55 @@ Phoenix Fire (`Apxf`) aliases on items: 32 to 145 aliases per map. Crossfire lis
 | --- | --- | --- |
 | Ships are heroes (`Hpal` based, `umvt float`) and sail deep and shallow water | `float` routing, sea collision ([naval movement](naval-movement.md)) | Covered by the naval movement tests |
 | Cannons fire at enemies in range | item-owned `Apxf` instances, each on its own clock | Fixed: none fired before (`every_carried_phoenix_fire_item_fires_on_its_own_cooldown`) |
-| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Depends on the compat-linetowerwars fix: map weapon fields are ignored today |
+| Ships have no ordinary attack against units (`ua1g=item`) | map overrides of unit weapons | Works since the weapons fix in the table above (`map_weapon_edits_give_and_take_attacks`) |
 
 Rerun the bounded check of all five with a hidden-window client (it also catches client-side errors):
 
 ```
 build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
   +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
+```
+
+### Line Tower Wars
+
+Each player has a lane. Builders build towers in it, usually from a Farm, to make a maze; players buy creeps at a shop
+and send them into the next player's lane, which raises their income; every income tick pays it out. A creep that
+reaches the end of a lane costs its owner a life, and the last player with lives wins. Towers are upgraded (`uupt`)
+and sold, either by training a Sell unit in them or by a chat command.
+
+Maps checked, by epicwar map ID: Line Tower Wars 7 1.1 (95, ROC), Line Tower War 25.1 (18276, TFT), Line Tower War
+vGold 2 (277115, ROC) and Burbenog TD hybrid (164, TFT). 95 and 18276 were played with a script injected into a
+local copy of `war3map.j` that builds, upgrades, sells and lets creeps leak; 277115 and 164 had bounded runs, which
+end without errors.
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| Builders build towers in the lane | build orders, Farm-based towers | Works (95, 18276) |
+| Towers fire, and creeps walk the maze without attacking it | map edits to the weapons table (`uaen`, `ua1g`, `ua1b`, ...), routing around buildings | Fixed: no tower fired, and creeps whose attack the map turns off broke the maze (`map_weapon_edits_give_and_take_attacks`) |
+| Creeps spawn on the income timer and income pays out | periodic timers, player state | Works (95) |
+| Creeps reach the next lane | enter-region events, `SetUnitPosition` | Works (95) |
+| Players send creeps from the shop | shop purchase (`G_ShopPurchaseUnit`) | Works through the command button (95). A script's `IssueImmediateOrderById(shop, 'hfoo')` returns false; none of the four maps calls it |
+| A leak costs a life, and the last player wins | death and enter-region events, `RemovePlayer`, victory | Works (95: "stole a life", lives 3 to 0, the player removed, "won the game!") |
+| Spawn and region triggers check `UNIT_TYPE_SAPPER` (95) | `IsUnitType` classification | Works since the Footmen Frenzy fix in the table above |
+| Towers upgrade | `uupt` upgrades, `EVENT_PLAYER_UNIT_UPGRADE_FINISH` (164 has 52 such triggers) | Works (95: Farm tower to h004, 30 gold, at once; 18276) |
+| Towers sell for their point value | `EVENT_PLAYER_UNIT_TRAIN_FINISH`, `GetUnitPointValue` | Fixed: the tower stayed (`train_finish_names_the_trainer`) |
+| Items (164's shops) | item abilities | Orbs, stat rings, claws, Crown of Kings, Wand of Negation, mines, Gem of True Seeing and spell immunity have registry rows. Boots of Speed (`AIms`), Gloves of Haste (`AIsx`, code `AIas`) and Sobi Mask (`AIrm`) wait for compat-herosiege; Ankh of Reincarnation (`AIrc`) for compat-battleships |
+
+None of the four maps deals triggered damage (`UnitDamageTarget`) or reads terrain pathability by script.
+
+Open gaps:
+
+- **Train cancel names the cancelled trainee.** `s_train.c` publishes `EVENT_PLAYER_UNIT_TRAIN_CANCEL` and
+  `EVENT_UNIT_TRAIN_CANCEL` on the queued unit, which is freed right after, so `GetTriggerUnit()` is not the
+  producer. None of the four maps registers it.
+- **A script's order to buy from a shop.** `IssueImmediateOrderById(shop, unitId)` returns false for a unit the
+  shop sells; only the command button buys.
+- **Anti-wall.** In 95 a creep (`Player(11)`) whose path is walled off attacks the wall; two seconds after each
+  attack the map's `EVENT_PLAYER_UNIT_ATTACKED` trigger orders it on to the lane's end. Not tested.
+
+Rerun a bounded check of one map (the others are under the same folder):
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +map 'Maps/Download/linetowerwars/18276/Linetowerwar25.1NEW-k.w3x' +com_frame_limit 3000
 ```

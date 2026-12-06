@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Line Tower Wars sells towers.** Selling a tower in Line Tower War 25.1 removes the tower and refunds its
+  price, instead of removing only the Sell button's unit. Maps that react when a building finishes training a unit
+  now see the building as the unit that triggered it, as in Warcraft III.
 - **The map editor edits what is placed.** Double-click a unit, building, item, doodad or destructable, or use
   Edit > Edit Properties, and World Editor's Unit or Doodad Properties opens with its owner, facing, hit points,
   mana, hero level and attributes, gold, waygate, colour, variation and scale, laid out and worded from your
