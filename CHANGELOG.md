@@ -6,6 +6,9 @@ Open Work Work's releases, newest first. Bugs and ideas go to
 
 ## Unreleased
 
+- **Ramps meet cliffs as in 1.29.2.** The terrain picks each ramp's side piece by Warcraft III's own rule, so a ramp
+  that runs beside a deeper drop draws a cliff instead of a black hole: BattleShips Allstars had one next to a
+  player's ship. The stock maps' ramps look as before.
 - **The map editor draws and edits regions and cameras.** Layer > Regions (R) and Cameras (C) open World Editor's
   Region and Camera palettes: drag out a region, move it, pull its sides, give it a name, colour, weather and ambient
   sound; make a camera from the view, drag it, or set its values with a live preview. Each change is one Ctrl+Z, and

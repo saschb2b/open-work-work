@@ -711,9 +711,11 @@ Editor's strings name its two stages, "Computing Heights" and "Adding Object Sha
   ground between the tile's four vertices (height, layer, `HEIGHT_COR`), a ramp's low end lifted half a layer as the
   renderer draws it (`W3_GroundVertex`). The cliff model is the one the renderer's `R_MakeCliff` picks and places:
   `Doodads\Terrain\<dir>\<dir><cfg><n>.mdx`, `<dir>` the `TerrainArt\CliffTypes.slk` `cliffModelDir` of the tile's
-  cliff type (`rampModelDir` on a ramp), `<cfg>` its corners' layers over the lowest (north-west, north-east,
-  south-east, south-west; `A B C`, or `L H X` on a ramp's corners), turned -90 degrees, a ramp moved a tile toward its
-  low side, its vertices on the lowest layer over the ground beneath them. `<n>` is the cliff variation of the tile's
+  cliff type (`rampModelDir` on a ramp transition), `<cfg>` its corners' layers over the lowest (north-west,
+  north-east, south-east, south-west; `A B C`), or on a ramp transition the letters of 1.29.2's ramp rule
+  (`W3E_ClassifyCell`, [cliff-transition classification](games/warcraft-3/loading-and-assets.md#cliff-transition-classification)),
+  turned -90 degrees, a transition moved by its table offset, its vertices on the lowest layer over the ground beneath
+  them. `<n>` is the cliff variation of the tile's
   south-west vertex, 0 where that file is missing: it took `(4)LostTemple` from 98.733% to 98.898% of its cells and
   `(4)TwistedMeadows` from 98.592% to 98.971%.
 - **Terrain shadows.** From a cell's height a ray rises towards the sun, sampled every `W3_SHADOW_STEP` (8 world units
