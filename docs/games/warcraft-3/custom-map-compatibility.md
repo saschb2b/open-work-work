@@ -41,7 +41,7 @@ Read the counted lines from the top:
 - `MultiboardGetItem: cell out of range`: the script asked for a cell outside the size it gave the board; boards
   have no size limit of their own ([multiboards](multiboard-and-texttag.md#size-and-storage)).
 - A crash (`rc=3221225477` on Windows, signal 11 on Linux): run the map alone under `gdb`, then reproduce the
-  construct in `games/warcraft-3/game/tests/t_custom_maps.c` before fixing anything.
+  construct in a `wc3_custom_maps` test (the [Fixed](#fixed) section names their files) before fixing anything.
 - `unknown keyword 'X' at line N`: the script parser stopped; the map runs no triggers at all.
 
 The audit runs `+dedicated 1`, which never decodes a sound, so it cannot show audio failures. Those need a
@@ -55,6 +55,32 @@ build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 
 
 To see what a map's audio file really is, `mpqtool -mpq <map> cat <file> | head -c 64 | xxd` shows its header:
 `RIFF....WAVEfmt ` with the fmt tag at byte 20, `ID3`, or an MPEG frame sync `ff fb`/`ff f3`.
+
+## Profiling a slow map
+
+When a map times out, profile it before guessing. `perf` needs Linux; on Windows, run the CI image privileged with
+the data folder mounted read-only, and build with frame pointers so call chains resolve:
+
+```
+docker run -d --privileged --name oww-prof -v "$WC3DATA:/data:ro" open-work-work-ci sleep infinity
+git ls-files -z --cached --others --exclude-standard | tar --null -T - -cf - | docker exec -i oww-prof bash -c \
+  "mkdir -p /w && cd /w && tar -xf - && sed -i 's/^\tCFLAGS += -O2$/\tCFLAGS += -O2 -g -fno-omit-frame-pointer/' \
+   Makefile && make -j12 BUILD=release build"
+docker exec oww-prof bash -c 'cd /w && P=$(ls /usr/lib/linux-tools/*/perf | head -1) && \
+  LD_LIBRARY_PATH=build/lib timeout 600 $P record -F 499 -g -o map.data -- build/bin/openwarcraft3 -data /data \
+  -tft +dedicated 1 +set com_fast_forward 1 +set skip_cutscene 1 +map "Maps/Download/compat/<map>.w3x" \
+  +com_frame_limit 1200 && $P report -i map.data --no-children --stdio --sort dso,symbol -g caller,0.5,callee'
+```
+
+The image is `tools/ci/Dockerfile` (`docker build -t open-work-work-ci tools/ci`); install `linux-tools-generic` in
+it for `perf`. What the 2026-12 profiles found is in the Fixed table: a cubic Hero XP sum, a thread list walked per
+queued action, an uncached ability-override scan and Legend of the Dragon's Hero levels running past its XP table,
+none of them in the interpreter itself. The same five-map audit (3000 frames, 300 s limit, five at once) before and
+after: Legend of the Dragon over 300 s to 63 s, Dark Deeds 60 to 32 s, JDay 54 to 26 s, Gaias Retaliation 164 to
+131 s, with no dropped event; with the return bug supported as well, DotA 6.61c goes from over 300 s (126
+threads ended at the loop limit) to 42 s with none. What is left in DotA's profile is the interpreter: unresolved
+`libc.so.6` addresses under `VM_EvalCall`, `eval_IF` and `jass_set_value`, string compares from looking functions
+and variables up by name on every call.
 
 ## Maps in the 2026-12 sweep
 
@@ -71,9 +97,9 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`, its local-player
-and naval tests in `t_custom_maps_local_player.c` and `t_custom_maps_naval.c`), or in the suite
-the test name gives, that recreates the construct without the map.
+Each fix has a regression test in `wc3_custom_maps`, or in the suite the test name gives, that recreates the construct
+without the map: `games/warcraft-3/game/tests/t_custom_maps.c`, with how scripts run and their per-player values in
+`t_custom_maps_jass.c`, unit data in `t_custom_maps_units.c` and the naval maps in `t_custom_maps_naval.c`.
 
 | Symptom (map) | Cause | Fix | Test |
 | --- | --- | --- | --- |
@@ -96,8 +122,16 @@ the test name gives, that recreates the construct without the map.
 | Computer players never attack (Footmen Frenzy 9.0 AI, Footman Frenzy 5.0 AI, and the AI of any map without gold mines) | `common.ai` finds enemy bases and its own towns through `GetEnemyBase`/`GetTownUnitCount`, which the engine counted as units with a gold drop-off. FF's town is a barracks typed `TownHall` with no drop-off, so the AI found no enemy base and kept its army home. 1.29.2's data agrees with the classification: every race's hall is `TownHall` in `UnitBalance.slk`, the Necropolis and Tree of Life return no gold, and `common.ai` asks `TownHasHall` and `TownHasMine` separately. | `G_BotTown` counts living, finished units with the `TownHall` classification; gold-mine ownership still goes by the nearest drop-off. See [player AI](player-ai.md#towns-are-town-halls). | `wc3_bot.enemy_base_is_a_town_hall_without_resource_return` |
 | `MultiboardGetItem: cell out of range` 302x in 3000 frames (DotA 6.78c), Warlock 0.99c's 31-column board | Boards held at most 24 rows x 12 columns inline. DotA's stats board is `21+max(K2O,K3O)+1` (+2) rows by `1+(K2O+K3O)*2` columns, up to 29 x 21; Warlock's is 31 columns by players+1 rows. Retail documents no limit: the 1.29.2 World Editor GUI stops at 32 rows and 28 columns (`TriggerData.txt`), and JASS goes past it. | Each board owns one block of exactly rows x cols cells (`G_ResizeMultiboard`, which keeps the cells both sizes share); the HUD strides by the board's own column count, empty cells write no frame, and a board too big for one layout layer draws its first cells and says so once. Save version 163. | `multiboard_takes_the_sizes_maps_ask_for`, `wc3_multiboard.large_board_reaches_the_client_within_the_layer`, `wc3_multiboard.board_beyond_the_layer_budget_keeps_frames_inside_the_table`, `wc3_save.large_multiboard_round_trips` |
 | Line Tower Wars 7 1.1 (95): towers built from the Farm never fire, and creeps with their attack turned off attack and break the maze | Map edits to a unit's weapons (`uaen`, `ua1b`, `ua1g`, `ua1r`, `ua1c`, ...) were never applied: the weapons table was the one unit table without a map override, and `G_UnitWeapons` read the base unit's row. Target lists (`ua1g`, `ua2g`) arrive as text, like `targs1` in the SLK, but were mapped to the number. | `AddMapUnitWeaponsOverride` builds the weapons row like the other unit tables, and `G_UnitWeapons` reads it first; `ua1g`/`ua2g` go to the text and get the same mask as the SLK. The rows are rebuilt from the map, not saved. | `map_weapon_edits_give_and_take_attacks` |
+| `unknown function: MultiboardSetItemsValue` (UltiFootsSE .66b): the script stopped there, so the kill board stayed empty | `MultiboardSetItemsValue`, `MultiboardSetItemsValueColor` and `MultiboardSetItemsIcon` were not registered (their sisters `...Style` and `...Width` were). | Each sets every cell of the board, like its one-item form. | `multiboard_sets_every_item_at_once` |
 | No level ever starts (Wintermaul DV 4): after the difficulty choice no wave spawns and no level timer appears | Wintermaul starts each level when the creep player's food used "becomes Less than or equal to 0": it kills a 10-food placeholder unit two seconds in, and later the last creep of a wave dying or leaking does the same. `TriggerRegisterPlayerStateEvent` was a stub that registered nothing, and `GetEventPlayerState` returned null. | The event fires when the state enters the limit (retail `TriggerStrings.txt`: "becomes"), checked at the start of every frame against the state the subscription last saw (`event_t.limit_seen`, from registration on). Save version 167. See [trigger context](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#trigger-context-contract). | `player_state_event_fires_when_the_state_becomes_the_limit`, `wc3_save.player_state_event_baseline_round_trips` |
 | Castle Fight v1.12's lane walls are not built; DotA 6.78c takes every point for unwalkable | `SetTerrainPathable` did nothing and `IsTerrainPathable` answered true everywhere. | `SetTerrainPathable` sets or clears the type's bit in the map's own 32-unit pathing cell and rebakes movement; `IsTerrainPathable` answers true where the type may not pass, as retail does ([terrain pathing](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#terrain-pathing)). The edits are saved (save version 168). | `terrain_pathable_edits_the_cell_and_answers_true_where_blocked`, `wc3_save.terrain_pathing_edits_round_trip` |
+| Empty slots and the neutral players get barracks that spawn footmen (Footmen Frenzy 5.4); the hero taverns die five seconds in (Footmen Frenzy 9.0's leave check kills the units of every player in `GetPlayersAll()` whose slot is not playing) | `ForceEnumPlayers`, which fills `GetPlayersAll()`, took all sixteen players. 1.29.2's (`0x490840`, enumerator `0x5019d0`) walks players 0-23 and skips a player whose slot state (the player's `+0x2d0`, which `GetPlayerSlotState` at `0x494980` returns) is empty, so neutrals and empty slots are out and a player who left stays in. | `ForceEnumPlayers` and `ForceEnumPlayersCounted` take the playable players whose slot is not empty (`G_ForcePlayerExists` in `api_misc.h`). | `force_enum_players_takes_the_players_in_the_game` |
+| `WC3 event queue overflow` 16782x per event type (Legend of the Dragon), 4953x (Dark Deeds 6), 2384x (JDay 1.99b) | Retail runs a trigger inside the call that caused its event. Here events wait in a ring drained once per frame, and bursts of thousands (Heroes raised to level 2900, 4400 units made in one frame, stacked unit-in-range pairs) passed its 4096 entries. | The ring grows (`G_ReserveEventQueue`); the save layout is unchanged. See [the event queue grows](trigger-events.md#the-event-queue-grows). | `event_burst_past_the_queue_size_reaches_every_trigger`, `wc3_game.event_queue_grows_without_overwriting_pending_events` |
+| Legend of the Dragon never left map init in 600 s | It raises `MaxHeroLevel` and sets Heroes to level 2900 at init. Hero XP was summed by replaying `NeedHeroXP`'s formula for every index and every level, cubic in the level (24 s for one Hero). Then each queued trigger action appended its thread by walking every live thread. | `G_HeroWalkXP` sums the table in one walk; the VM keeps the thread list's tail (`coroutine_tail`). | `hero_raised_to_level_2900_gets_the_formula_xp_at_once`, `threads_queued_behind_a_sleeping_thread_all_run` |
+| Legend of the Dragon logged `CreateTextTag: texttag registry is full` 22818x and stayed slow after the two fixes above | Its `war3mapMisc.txt` sets `MaxHeroLevel=9000` and `NeedHeroXP=120` on the stock formula, so the cumulative XP passes `UINT32_MAX` near level 630. Every later level then needs the same saturated XP, and the level read back from it was 9000: each `SetHeroLevel(u, 2000..2900)` at init made 18,000 level events, and the `E00Q` Hero's victory trigger (`GetHeroLevel >= 4000`, which floats a text tag for 5 s) fired for thousands of them. | `G_HeroSetLevel` gives the Hero the level the script asked for (up to `MaxHeroLevel`), also when its XP can no longer grow; XP alone still reads its level from the table. | `set_hero_level_past_the_xp_range_sets_that_level` |
+| A quarter of DotA 6.61c's frame time in `G_AbilityData` | The scan over the map's W3A overrides (hundreds in DotA) ran before the rawcode cache on every call. | The cache holds the override with the row (`AbilityDataEntry`) and has 1024 entries; adding an override bumps its generation. | `wc3_slk.map_w3a_applies_levels_and_data_a` |
+| DotA Allstars 6.61c ended 103 threads at the loop iteration limit and stopped before frame 3000 in 300 s; `I2S` got a handle (`invalid native argument: expected jasstype_integer (I2S in D11)`) | The map predates patch 1.24 and uses the return bug: `H2I` (`returns integer`, `return h`) gives a handle's id, and `I2G`-style functions give the handle back. The VM returned the handle unchanged, so arithmetic read 0, `ReleaseGroup` never found its group, the 120-group pool ran dry and its taker spun past the limit on every call. Not a different op count: the limit counts loop iterations and is more lenient than retail's 300,000 operations per thread. | `jass_doreturn` turns a returned handle into its `GetHandleId` id and an id back into its handle, a deliberate superset of 1.29.2, which refuses such scripts (owner decision, 2026-12-06), so DotA 6.61c and JDay 1.99b play; the loop-limit error names its function. JASS snapshot version 13, save version 169. See [the JASS contracts](custom-map-script-contracts.md#jass). | `return_bug_turns_a_handle_into_its_id`, `wc3_save.return_bug_handle_ids_round_trip`, `wc3_jass_map.endless_loop_ends_the_thread_with_a_runtime_error` |
+| No hero can be picked (X Hero Siege 3.12 to 10.0.2, F-Day): double-clicking a hero does nothing | The heroes belong to Player 9 and each player's `TriggerRegisterPlayerSelectionEventBJ` trigger waits for two selections of the same hero within 0.3 s ("Double click a hero to select him"). Player-unit selection events matched the selected unit's owner, so Player 1's trigger never fired, and a click on the already-selected hero published nothing. | Selection events carry the selecting player (`gameEvent_t.player`, which the dispatcher matches and `GetTriggerPlayer()` returns), and a click on a selected unit selects it again. See [selection events](selection-and-control.md#jass-selection-events). | `double_click_picks_a_hero_another_player_owns`, `wc3_api.client_selection_publishes_selection_events_once_per_delta` |
 
 Not engine bugs: `R_LoadTexture: not found: LoadingScreenTL.tga` (and `TR`, `BL`, `BR`; Pyramid Escape) and
 `not found: FullScreen.blp` (GREEN TD MegaPro). The loading-screen models these maps name in their `w3i` load from
@@ -150,9 +184,14 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
   keeps one title per machine; the one board here keeps the last player's (logged once, `JASS: MultiboardSetTitleText
   got a per-player argument`). Multiboard titles and cells, leaderboard labels and texttag text need per-player
   storage; see the limits in [jass-local-player.md](jass-local-player.md#accepted-limits).
-- **Long scripts time out.** DotA Allstars 6.61c and Legend of the Dragon do not reach 3000 frames in 300 s; DotA
-  6.61c also ends 116 threads at the loop iteration limit. Dark Deeds, JDay, Legend of the Dragon and Gaias
-  Retaliation overflow the 4096-entry event queue.
+- **Events wait for the frame.** Retail runs a trigger inside the call that caused its event; here it runs from the
+  queue later in the frame, so a condition reads the state after the whole call (a Hero's final level after
+  `SetHeroLevel`, not the level of that event). See [the event queue grows](trigger-events.md#the-event-queue-grows).
+- **The interpreter looks names up by string.** After the fixes above, string compares under `VM_EvalCall`,
+  `eval_IF` and `jass_set_value` are the largest share of DotA 6.61c's profile; resolving functions and variables
+  once at parse time is the next speed-up.
+- **The return bug for strings.** A function `returns integer` that returns a string (some maps' debug helpers) is
+  not turned into a string id.
 - **Audio files no archive holds.** After the codec fix, a 600-frame client run of all 37 maps logs only `failed to
   read audio file`, 171 lines, for paths no archive holds. Most are files the map names but does not contain, so
   retail cannot play them either: 154 `OnePiece\...`, `Bleach\...` and `Special\...` MP3s in Bleach vs One Piece,
@@ -180,6 +219,47 @@ Seen in the sweep and not yet fixed. Each line names the map that shows it.
 A clean bounded run proves only that a map's script loads. Each genre below lists the maps checked, the steps a
 player goes through from the first minute to a finished game, and each step's status.
 
+### Tower defense
+
+Players build towers along a path or a maze; creeps spawn in waves, walk to an exit and cost a life each when they
+get there. Three styles: maze TD (players wall the creeps' way with towers: Wintermaul), fixed-lane TD (the path is
+fixed and towers line it: GREEN TD, Element TD, Burbenog TD, Green Circle TD) and fighter TD (players buy fighters
+that meet each wave in their lane: Legion TD).
+
+Maps checked, by epicwar map ID: Wintermaul DV 4 (1), Wintermaul Wars XII (72), GREEN TD MegaPro 11.6 (12211),
+Element TD 3.0 (7519), Burbenog TD hybrid 2.27 (164), Green Circle TD Mega 10.5 (179039), Tower Survival 2.0d (58750)
+and Legion TD Mega 3.44 (202849).
+
+| Step | Engine features | Status |
+| --- | --- | --- |
+| The host picks a mode or difficulty | dialogs (`DialogDisplay`, `TriggerRegisterDialogButtonEvent`), chat votes, timers | Works: Element TD runs on after a click on "Allow Players To Vote"; Green Circle TD and Tower Survival wait for the host's dialog, as on retail |
+| Each level starts when the last wave is gone, or on a timer | `TriggerRegisterPlayerStateEvent` (food used of the creep player becomes 0), timers | Fixed in #83: no Wintermaul DV 4 level ever started (`player_state_event_fires_when_the_state_becomes_the_limit`). Legion TD, GREEN TD, Burbenog and Element TD start level 1 on a timer |
+| Waves spawn and walk the path | `CreateUnit` in rects, `TriggerRegisterEnterRectSimple`, `IssuePointOrder` move and attack-move chains | Works: creeps reach the exit in Wintermaul DV 4, GREEN TD, Burbenog and Element TD; Legion TD orders every lane |
+| A leak costs a life; the board shows lives and rounds | `SetPlayerState`, multiboards and leaderboards, timed text | Works: Wintermaul's multiboard counts rounds, Burbenog counts 25 lives down, GREEN TD its 60 chances |
+| Losing ends the game for that player | `CustomDefeatBJ`, `DisplayTimedTextFromPlayer` | Works; the announcement ("%s wurde besiegt.", to the loser alone) is fixed in #89 (`text_from_player_shows_everyone_the_players_name`) |
+| Towers attack, splash and slow | map weapon fields (`ua1b`, `ua1c`, `ua1r`, `ua1w msplash`, `ua1z`, `uaen`) on custom buildings | Map weapon edits apply since #80 (every Wintermaul tower sets its weapon in `war3map.w3u`). Tower combat, bounty and orbs on these maps are not yet run with towers built |
+| The next Legion TD level comes once the lanes are clear | fighters and the King kill the wave | Not reached: no level 2 in 1010 s of a headless run, with or without #80. The level ends only from its "End Level Handler" (`TriggerExecute` of the trigger that starts the 30 s timer), which never ran; it may wait for players the headless run does not have. Cause not found |
+| Unit classes in spawn and attack filters | `IsUnitType` with `ANCIENT`, `GIANT`, `MECHANICAL`, `PEON` (Element TD's spawn setup, Burbenog's attack triggers, Legion TD) | Depends on the compat-footmenfrenzy `IsUnitType` fix |
+| Towers and spells that deal damage by script | `UnitDamageTarget` with attack and damage types (Legion TD 11 calls, Element TD 4, Green Circle TD 3, Tower Survival 1) | Depends on the compat-footmenfrenzy fix of triggered attack and damage types |
+| Towers are built on the grid; a blocked maze is handled | builders, `ubld`, pathing textures, build placement | Not run with input. Placement is covered by `wc3_building.*`; what creeps do in a fully blocked Wintermaul maze is unverified |
+| Upgrade a tower; sell it | `uupt` upgrades; sell by training a dummy (`utra nC57`/`ncop`) whose `EVENT_PLAYER_UNIT_TRAIN_FINISH` pays `GetUnitPointValue` (`upoi`) and removes both | The data paths exist (`upoi` is in the metadata table, train-finish events are tested); not run with input |
+| Script walls | `SetTerrainPathable`, `IsTerrainPathable` | Fixed in #84 (Castle Fight; none of these TD maps call them) |
+
+Rerun a bounded check with a hidden-window client. A dialog the host must click is clicked through `com_cmdfile`,
+which runs a file's lines once and deletes it ([diagnostic tools](../../diagnostic-tools.md)): write the line once
+the dialog shows, with the ids `+set wc3_dialog_debug 1` logs. The game command goes as `cmd jassdialog <dialog>
+<button>`; the bare `jassdialog` is unknown on the client.
+
+```
+build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
+  +set skip_cutscene 1 +set wc3_dialog_debug 1 +set com_cmdfile "$PWD/build/td-cmd" \
+  +map 'Maps/Download/compat/Element TD 3.0.w3x' +com_frame_limit 25000 > build/td.log 2>&1 &
+sleep 15; echo 'cmd jassdialog 65537 65537' > build/td-cmd
+```
+
+The texts a map shows (level names, lives, defeat) are logged with a `WC3_DEBUG_TUTORIAL_FLOW=1` build and
+`+set wc3_quest_debug 1` (`WC3_TUTORIAL_TEXT ... resolved="..."`).
+
 ### BattleShips
 
 Team naval arena: two empires (players 1 and 2, usually empty or computer slots) and up to ten captains. Each captain
@@ -203,3 +283,63 @@ Rerun the bounded check of all five with a hidden-window client (it also catches
 build/bin/openwarcraft3 -data "$WC3DATA" -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 \
   +set skip_cutscene 1 +map 'Maps/Download/battleships/944/BattleShipsAllstars2.90F.w3x' +com_frame_limit 20000
 ```
+
+### Footmen Frenzy
+
+Checked 2026-12-05 in TFT with lobby runs of 12 slots (player 0 human, the rest Normal computers), 6000 frames with
+`-com_fast_forward` and 1800-4200 frames in real time for pictures.
+
+| Map | Version | epicwar | Players, AI |
+| --- | --- | --- | --- |
+| Footmen Frenzy | 9.0 AI | 15434 | 4 teams of 3; World Editor AI script (`StartMeleeAI`) per computer |
+| Footman Frenzy | v5.0 AI | 6171 | 4 teams of 3; World Editor AI script per computer |
+| Footmen Frenzy | 5.4 unprot | 189580 | 4 teams of 3; no AI: computers stay home, as on retail |
+| Ultimate Footmen Frenzy | | 35021 | 4 teams of 3; no AI |
+| UltiFootsSE | .66b | 115276 | up to 10; no AI; the host picks the team setup in a dialog |
+| Footmen vs Grunts | v4.35 | 295 | 2 teams; no AI, players buy and send units |
+| Footman War | 4.9 (ROC `.w3m`) | 136 | 8 players; melee AI scripts started by the map |
+
+The core loop: each player gets a barracks (placed, or created for every player of `GetPlayersAll()`) that is the
+player's town hall; periodic triggers spawn footmen at it and "Units Move to Rally Point" orders each new unit to
+attack-move to the rally of its owner's `TOWNHALL` units. Heroes are bought at Neutral Passive taverns, upgrades are
+researched at the barracks (the AI versions also grant them with `SetPlayerTechResearched`), items come from shops.
+A player whose barracks dies is removed from `GetPlayersAll()`; a periodic trigger declares the last team standing
+the winner with `CustomVictoryBJ`.
+
+| Step | Status |
+| --- | --- |
+| Periodic spawns | Work on every map. |
+| Rally and attack-move | Fixed: `IsUnitType` ignored the `townhall` classification, so nothing moved ([#77](https://github.com/saschb2b/open-work-work/pull/77)). |
+| Barracks per player, hero taverns | Fixed: `GetPlayersAll()` held the neutrals and empty slots, so 5.4 built them spawning barracks and 9.0's leave check killed the taverns every five seconds ([#85](https://github.com/saschb2b/open-work-work/pull/85)). |
+| Computer players | Fixed: towns were gold drop-offs, so the FF AIs found no enemy base and never attacked (#77). After it, 9.0 AI's armies meet in the centre, heroes revive, upgrades are researched. |
+| Leaderboard and multiboard | UltiFootsSE's kill multiboard fills in after the fix above. Ultimate Footmen Frenzy's leaderboard (`LeaderboardSetPlayerItemValueBJ` on kills) was not watched. |
+| Item shops | Items are sold and carried. The stock item abilities Gloves of Haste (`AIas`), Boots of Speed (`AIms`), Mask of Death (`AIva`) and permanent damage (`AIaa`) are still TODO; compat-herosiege owns them. |
+| Combat | Depended on map overrides of `UnitWeapons` (#80, now on dev); not rechecked against retail damage numbers since. |
+| End of game | Not reached: no team was eliminated within 6000 frames. The win trigger is plain JASS on `GetPlayersAll()` and `CustomVictoryBJ`. |
+
+Open gaps:
+
+- **`UnitDamagePoint` is not registered.** Ultimate Footmen Frenzy's ultimate (`A08B`) calls `UnitDamagePointLoc`
+  with delay 0 and 1,000,000 damage after making every base and the caster invulnerable, so the area damage hits
+  allies too. In 1.29.2 (`0x4aeea0`) a delay up to a constant at `0x112d88c` damages at once through `0x48f0a0`
+  and returns true; a longer delay takes a separate path (`0x4aef3d`). Which widgets `0x48f0a0` hits is not read
+  yet.
+- **`UnitDamageTarget` ignores the attack and damage types** (`api_unit.h`), so map-scripted damage skips armor.
+- **`CreateUnit: no legal spawn point`** floods the log when a base that nobody empties fills up (Footmen Frenzy 5.4
+  with idle computers: 3474 units in 6000 frames). Retail places such units further out; not compared.
+- **Footman War 4.9's computers do not move** in 6000 frames although the map starts the melee AI scripts; not
+  investigated.
+
+Rerun (the scripts live in `build/`, outside the repository; the lobby is a cfg run with `+exec` because the
+command line holds too few arguments):
+
+```
+lobby_start_local "Maps/Download/footmenfrenzy/15434/<map>.w3x"
+lobby_config 0 12 "ff"
+lobby_slot 0 1 0 1 1 0 0 1 100 "Me"
+lobby_slot 1 1 1 2 2 0 1 1 100 "Computer"    # ... one line per slot: visible map_player type race team color difficulty handicap
+map "Maps/Download/footmenfrenzy/15434/<map>.w3x"
+```
+
+`build/bin/openwarcraft3 -data <WC3> -tft -com_fast_forward +set vid_hidden 1 +set cl_camera_edge_scroll 0 +exec
+<that>.cfg +com_frame_limit 6000`, then compare the `WC3 pool peak movement=` lines and the screenshot.

@@ -145,6 +145,20 @@ TEST(process_map_launch, props_map_plays_like_the_direct_launch) {
     expect_launched_player(4, LAUNCH_CREEP, false);
 }
 
+/* Launch-regions is Launch-direct with a region and a camera added as the editor's Region and Camera palettes add
+ * them (maptool -add -save at fixture time, docs/editor.md#regions-and-cameras): the game reads its war3map.w3r and
+ * plays the map as the original. */
+TEST(process_map_launch, regions_map_plays_like_the_direct_launch) {
+    cstring_t map = "Maps/Launch-regions.w3m";
+
+    T_ASSERT(!svs.lobby.active);
+    SV_Map(map);
+
+    T_EQ(sv.state, ss_game);
+    for (uint32_t i = 0; i < 4; i++) expect_launched_player(i, LAUNCH_USER, false);
+    expect_launched_player(4, LAUNCH_CREEP, false);
+}
+
 /* A footman and a gold mine as World Editor places them (wc3fixturegen.py placed): player 0's and Neutral Passive's
  * (27 in the map's 1.29 numbering), the mine with 12500 gold. The map's script creates no units, so the launch spawns
  * them from war3mapUnits.doo (wc3_load_units_from_map_data 1, which a World Editor map, whose script creates its

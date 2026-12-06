@@ -21,9 +21,8 @@
 #define JASS_OPERATOR(NAME) { #NAME, NAME }
 #define INF_LOOP_PROTECTION 300000  /* iterations; was 1000000. Retail ends a thread after 300,000 operations and every
                                        iteration costs at least one, so no loop that works there runs longer */
-#define JASS_LOOP_LIMIT_ERROR "loop iteration limit reached; thread ended like retail's op limit"
-#define BZ_JASS_SNAPSHOT_VERSION 13 // format version; v11 big-endian rawcodes, v12 per-player values (lanes), v13 28
-                                    // lanes (MAX_PLAYERS of 1.29's layout, was 16)
+#define BZ_JASS_SNAPSHOT_VERSION 14 // format version; v12 per-player values (lanes), v13 the return-bug handle id table,
+                                    // v14 28 lanes (MAX_PLAYERS of 1.29's layout, was 16)
 #define BZ_JASS_LANES MAX_PLAYERS // lanes; one per player number whose machine runs the script (jass_getplayerbyindex)
 #define BZ_JASS_ALL_LANES ((1u << BZ_JASS_LANES) - 1) // lane mask; every player's condition true
 #define BZ_JASS_SNAPSHOT_PERPLAYER 2 // tag; writevar "present" of a per-player value, one value per lane follows
@@ -69,6 +68,14 @@ typedef struct {
                                                                        : jass_currentfunctionname(j)); \
         jass_rterror(j, assert_message); \
     } \
+} while (0)
+/* Name the innermost script function like assert_type: a map's spinning loop is otherwise untraceable. */
+#define jass_looplimit(j) do { \
+    char loop_message[200]; \
+    jass_t *const loop_root = jass_root(j); \
+    snprintf(loop_message, sizeof(loop_message), "loop iteration limit reached in %s; thread ended like retail's op limit", \
+             loop_root->calling_function ? jass_functionname(loop_root->calling_function) : jass_currentfunctionname(j)); \
+    jass_rterror(j, loop_message); \
 } while (0)
 #define JASSALLOC(type) jass_alloc(sizeof(type))
 #define BZ_JASS_REQUIRE_STACK(j) if (j->num_stack >= MAX_JASS_STACK) jass_rterror(j, "stack overflow")
@@ -173,6 +180,7 @@ static void eval_VARDECL(jass_t *j, token_t const *token);
 void eval_TOKENS(jass_t *j, token_t const *token);
 static void jass_copy(jass_t *j, jassVar_t *var, jassVar_t const *other);
 void jass_setreturn(jass_t *j);
+static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func);
 bool jass_mustreturn(jass_t *j);
 static void jass_setnull(jassVar_t *var);
 static uint32_t jass_popmask(jass_t *j);
@@ -610,7 +618,7 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
         co_state->context.region = jass_getcontext(j)->region;
     }
     co_state->root = root;
-    co_state->coroutines = NULL;
+    co_state->coroutines = co_state->coroutine_tail = NULL;
     co_state->current_coroutine = NULL;
 
     jasscoroutine_t *co = JASSALLOC(jasscoroutine_t);
@@ -630,7 +638,11 @@ jasscoroutine_t *jass_startcoroutine(jass_t *j, jassContext_t const *context) {
                                  NULL);
     }
 
-    PUSH_BACK(jasscoroutine_t, co, root->coroutines);
+    /* Fix: PUSH_BACK walked the whole list, and Legend of the Dragon keeps thousands of threads asleep while its
+     * events queue thousands of actions; that walk was most of its run time. */
+    if (root->coroutine_tail) root->coroutine_tail->next = co;
+    else root->coroutines = co;
+    root->coroutine_tail = co;
     return co;
 }
 
@@ -973,7 +985,7 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
                 frame->pc = frame->body;
                 /* Retail ends a thread that runs past its op limit and the map plays on; Footmen Frenzy's name
                  * parser never leaves its loop otherwise. An assert here aborted the whole game. */
-                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
+                if (++frame->loop_count > INF_LOOP_PROTECTION) jass_looplimit(j);
             } else {
                 jass_coroutine_popframe(co);
             }
@@ -1021,7 +1033,8 @@ static void jass_resumecoroutine(jasscoroutine_t *co) {
             case TT_RETURN:
                 frame->pc = NULL;
                 if (token->body) {
-                    jass_dotoken(j, token->body);
+                    jassCoroutineframe_t const *fn_frame = jass_coroutine_functionframe(co);
+                    jass_doreturn(j, token->body, fn_frame ? fn_frame->func : NULL);
                 }
                 if (frame->type == JASS_FRAME_FUNCTION && frame->func &&
                     !strcmp(jass_functionname(frame->func), "PrepSuicideOnPlayer") &&
@@ -1165,6 +1178,7 @@ void jass_runevents(jass_t *j) {
             } else {
                 root->coroutines = next;
             }
+            if (root->coroutine_tail == co) root->coroutine_tail = prev;
             jass_free_coroutine(co);
         } else {
             prev = co;
@@ -1413,8 +1427,8 @@ bool jass_calltriggerevent(jass_t *j, trigger_t *trigger, gameEvent_t const *eve
         .trigger = trigger, .unit = event->edict, .source = event->source, .value = event->value,
         .event_type = (int32_t)event->type,
         .dialog_id = event->dialog_id, .dialog_button_id = event->button_id,
-        .event_player = event->dialog_player
-            ? jass_getplayerbyindex(event->dialog_player - 1) : NULL,
+        .event_player = event->player
+            ? jass_getplayerbyindex(event->player - 1) : NULL,
         .point = event->has_point ? &event->point : NULL, .has_point = event->has_point,
         .sold_unit = event->sold_unit, .sold_unit_spawn_time = event->sold_unit_spawn_time,
         .region = event->responseTo && (event->type == EVENT_GAME_ENTER_REGION || event->type == EVENT_GAME_LEAVE_REGION)
@@ -1736,7 +1750,7 @@ uint32_t jass_pushhandle(jass_t *j, handle_t value, cstring_t type) {
     if (value) {
         var->value = value;
         var->ref = jass_alloc(sizeof(*var->ref));
-        *var->ref = (jassref_t){ 0 };
+        *var->ref = (jassref_t){ .type = var->type };
     }
     return 1;
 }
@@ -1762,7 +1776,7 @@ uint32_t jass_pushlighthandle(jass_t *j, handle_t value, cstring_t type) {
     var->type = find_type(j, type);
     var->value = value;
     var->ref = jass_alloc(sizeof(*var->ref));
-    *var->ref = (jassref_t){ .refs = 1 };
+    *var->ref = (jassref_t){ .refs = 1, .type = var->type };
     return 1;
 }
 
@@ -1818,6 +1832,49 @@ uint32_t jass_pushvalue(jass_t *j, jassVar_t const *other) {
     var->type = type;
     jass_copy(j, var, other);
     return 1;
+}
+
+/* The return-bug table: H2I records each handle it turns into an id, and I2H reads the handle back by that id. */
+static jassVar_t *jass_handlebucket(jass_t *root, int32_t id) {
+    if (!root->handle_ids) {
+        root->handle_ids = jass_alloc(BZ_JASS_HANDLE_ID_BUCKETS * sizeof(*root->handle_ids));
+        FOR_LOOP(i, BZ_JASS_HANDLE_ID_BUCKETS)
+            root->handle_ids[i] = (jassVar_t){ .type = &jass_types[jasstype_handle], .array = true };
+    }
+    return &root->handle_ids[(uint32_t)id % BZ_JASS_HANDLE_ID_BUCKETS];
+}
+
+/* Evaluate a return value. Before patch 1.24 the type checker read only a function's last return statement, so
+ * `return h` / `return 0` in a function returning integer handed back the handle's id (H2I), and `return i` /
+ * `return null` in a function returning a handle type handed back the handle with that id (I2H). Patch 1.24 closed
+ * it and 1.29.2 refuses such scripts; maps built before it (DotA 6.61c, JDay 1.99b) index handle pools and game
+ * cache records by it. The VM ignored the declared type: H2I gave the handle, arithmetic read it as 0, and DotA's
+ * group pool never got a group back. The id is the one GetHandleId gives. */
+static void jass_doreturn(jass_t *j, token_t const *body, jassFunc_t const *func) {
+    jass_t *const root = jass_root(j);
+    jassType_t const *want;
+    jassVar_t *top, *slot;
+    int32_t id;
+    if (jass_dotoken(j, body) != 1 || !func || !func->returns) return;
+    want = get_base_type(func->returns), top = jass_topvalue(j);
+    if (want == &jass_types[jasstype_integer] && jass_getvarbasetype(top) == jasstype_handle) {
+        id = top->value ? jass_host.HandleId(top->value) : 0;
+        if (id) {
+            slot = ensure_array_value(j, jass_handlebucket(root, id), (uint32_t)id);
+            slot->type = top->type;
+            jass_copy(j, slot, top);
+            if (top->ref && top->ref->type) slot->type = top->ref->type; /* `takes handle h` dropped it; saves need it */
+        }
+        jass_discard(j, 1);
+        jass_pushinteger(j, id);
+    } else if (want == &jass_types[jasstype_handle] && jass_getvarbasetype(top) == jasstype_integer) {
+        id = top->value ? *(int32_t const *)top->value : 0;
+        slot = id ? (jassVar_t *)find_array_value(jass_handlebucket(root, id), (uint32_t)id) : NULL;
+        if (id && !slot) fprintf(stderr, "JASS return bug: no handle has id %d (%s)\n", (int)id, func->name);
+        jass_discard(j, 1);
+        if (slot) jass_pushvalue(j, slot);
+        else jass_pushnull(j);
+    }
 }
 
 int32_t jass_checkinteger(jass_t *j, int index) {
@@ -2555,7 +2612,7 @@ TOKENFUNC(LOOP) {
             }
             if (tok->type == TT_RETURN) {
                 jass_setreturn(j);
-                jass_dotoken(j, tok->body);
+                jass_doreturn(j, tok->body, jass_root(j)->calling_function);
                 return;
             } else if (tok->type == TT_EXITWHEN) {
                 jass_dotoken(j, tok->condition);
@@ -2575,7 +2632,7 @@ TOKENFUNC(LOOP) {
             }
         }
         if (i >= INF_LOOP_PROTECTION) {
-            jass_rterror(j, JASS_LOOP_LIMIT_ERROR);
+            jass_looplimit(j);
             return;
         }
     }
@@ -2615,7 +2672,7 @@ TOKENFUNC(TOKENS) {
             return;
         } else if (tok->type == TT_RETURN) {
             jass_setreturn(j);
-            jass_dotoken(j, tok->body);
+            jass_doreturn(j, tok->body, jass_root(j)->calling_function);
         } else if (tok->type == TT_EXITWHEN) {
             /* exitwhen inside a nested block: if true, signal the enclosing loop to exit. */
             jass_dotoken(j, tok->condition);
@@ -2961,7 +3018,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
             !jass_snapshot_io(snapshot, var->value, sizeof(uint32_t))) return false;
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
-        *var->ref = (jassref_t){ .size = sizeof(uint32_t) };
+        *var->ref = (jassref_t){ .size = sizeof(uint32_t), .type = var->type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_HOST) {
@@ -2972,7 +3029,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         }
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
-        var->value = value; *var->ref = (jassref_t){ .refs = 1 };
+        var->value = value; *var->ref = (jassref_t){ .refs = 1, .type = var->type };
         return true;
     }
     if (encoding == JASS_SNAPSHOT_HANDLE_FUNCTION) {
@@ -2981,7 +3038,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         SAFE_DELETE(name, jass_free);
         var->ref = jass_alloc(sizeof(*var->ref));
         if (!var->ref) return false;
-        *var->ref = (jassref_t){ .refs = 1 };
+        *var->ref = (jassref_t){ .refs = 1, .type = var->type };
         return true;
     }
     if (encoding != JASS_SNAPSHOT_HANDLE_OWNED || !jass_snapshot_ownedhandle(var->type->name) ||
@@ -3001,7 +3058,7 @@ static bool jass_snapshot_readhandle(jass_t *j, jassSnapshot_t *snapshot, jassVa
         return false;
     }
     item->id = id; item->size = size; item->type = var->type->name;
-    *item->ref = (jassref_t){ .size = size, .id = id };
+    *item->ref = (jassref_t){ .size = size, .id = id, .type = var->type };
     ADD_TO_LIST(item, snapshot->handles);
     var->value = item->value; var->ref = item->ref;
     jass_root(j)->next_handle_id = MAX(jass_root(j)->next_handle_id, id);
@@ -3280,7 +3337,7 @@ static bool jass_snapshot_readcoroutines(jass_t *j, jassSnapshot_t *snapshot, ja
         memset(state->stack, 0, sizeof(state->stack));
         memset(&state->context, 0, sizeof(state->context));
         state->stack_pointer = state->stack; state->num_stack = 0; state->root = j;
-        state->coroutines = NULL; state->current_coroutine = NULL;
+        state->coroutines = state->coroutine_tail = NULL; state->current_coroutine = NULL;
         co->state = state; co->wake_time = now; co->yielded = true;
         if (!jass_snapshot_readcontext(j, snapshot, &state->context) ||
             !jass_snapshot_io(snapshot, &remaining, sizeof(remaining)) ||
@@ -3330,6 +3387,13 @@ bool jass_writesnapshot(jass_t *j, jassSnapshot_t *snapshot) {
             fprintf(stderr, "JASS snapshot: global '%s' could not be saved\n", item->key);
             return false;
         }
+    if (!jass_snapshot_io(snapshot, &(uint32_t){ root->handle_ids ? BZ_JASS_HANDLE_ID_BUCKETS : 0 }, sizeof(uint32_t)))
+        return false;
+    if (root->handle_ids) FOR_LOOP(i, BZ_JASS_HANDLE_ID_BUCKETS)
+        if (!jass_snapshot_writevar(root, snapshot, root->handle_ids + i)) {
+            fprintf(stderr, "JASS snapshot: return-bug handle table could not be saved\n");
+            return false;
+        }
     return jass_snapshot_writecoroutines(root, snapshot);
 }
 
@@ -3338,6 +3402,8 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
     jassSnapshotHeader_t header;
     jassdict_t *staged = NULL;
     jasscoroutine_t *coroutines = NULL;
+    jassVar_t *handle_ids = NULL;
+    uint32_t buckets = 0;
     bool ok = false;
     if (root->current_coroutine || root->sync_rterror_jmp_set || !jass_snapshot_io(snapshot, &header, sizeof(header)) ||
         header.magic != jass_snapshot_magic || header.version != BZ_JASS_SNAPSHOT_VERSION ||
@@ -3354,6 +3420,14 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
         if (!jass_snapshot_readvar(root, snapshot, &item->value)) { jass_deletedict(item); goto done; }
         ADD_TO_LIST(item, staged);
     }
+    if (!jass_snapshot_io(snapshot, &buckets, sizeof(buckets)) || (buckets && buckets != BZ_JASS_HANDLE_ID_BUCKETS)) {
+        buckets = 0; goto done;
+    }
+    if (buckets) {
+        handle_ids = jass_alloc(buckets * sizeof(*handle_ids));
+        memset(handle_ids, 0, buckets * sizeof(*handle_ids));
+        FOR_LOOP(i, buckets) if (!jass_snapshot_readvar(root, snapshot, handle_ids + i)) goto done;
+    }
     if (!jass_snapshot_readcoroutines(root, snapshot, &coroutines) ||
         header.coroutines != jass_snapshot_coroutinecount(&(jass_t){ .coroutines = coroutines })) goto done;
     FOR_EACH_LIST(jassdict_t, item, staged) {
@@ -3366,8 +3440,15 @@ bool jass_readsnapshot(jass_t *j, jassSnapshot_t *snapshot) {
         jass_free_coroutine(root->coroutines); root->coroutines = next;
     }
     root->coroutines = coroutines; coroutines = NULL;
+    for (root->coroutine_tail = root->coroutines; root->coroutine_tail && root->coroutine_tail->next;)
+        root->coroutine_tail = root->coroutine_tail->next;
+    if (root->handle_ids) FOR_LOOP(i, BZ_JASS_HANDLE_ID_BUCKETS) jass_setnull(root->handle_ids + i);
+    SAFE_DELETE(root->handle_ids, jass_free);
+    root->handle_ids = handle_ids, handle_ids = NULL;
     ok = true;
 done:
+    if (handle_ids) FOR_LOOP(i, buckets) jass_setnull(handle_ids + i);
+    SAFE_DELETE(handle_ids, jass_free);
     SAFE_DELETE(staged, jass_deletedict);
     while (coroutines) { jasscoroutine_t *next = coroutines->next; jass_free_coroutine(coroutines); coroutines = next; }
     jass_snapshot_freehandles(snapshot);
@@ -3391,6 +3472,8 @@ void jass_close(jass_t *j) {
     }
     FOR_LOOP(i, root->num_stack) jass_setnull(root->stack + i);
     SAFE_DELETE(root->globals, jass_deletedict);
+    if (root->handle_ids) FOR_LOOP(i, BZ_JASS_HANDLE_ID_BUCKETS) jass_setnull(root->handle_ids + i);
+    SAFE_DELETE(root->handle_ids, jass_free);
     DELETE_LIST(jassmissing_t, root->missing, jass_free);
     while (root->functions) {
         jassFunc_t *func = root->functions, *next = func->next;

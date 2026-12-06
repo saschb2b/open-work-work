@@ -4,7 +4,7 @@ player_t *NAME = NAME##Context && NAME##Context->unit ? G_GetPlayerByNumber(NAME
 
 extern player_t *currentplayer;
 
-#define WC3_CAMERA_ASPECT 1.66f /* Warcraft camera horizontal/vertical FOV conversion aspect */
+#include "games/warcraft-3/common/w3_regions.h"
 
 static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     (void)func;
@@ -14,15 +14,10 @@ static gameClient_t *G_CurrentCameraClient(cstring_t func) {
     return G_GetPlayerClientByNumber(PLAYER_NUM(currentplayer));
 }
 
-static float G_CameraHorizontalToVerticalFov(float horizontal) {
-    float const hfov_rad = horizontal * (float)M_PI / 180.0f;
-    return 2.0f * atanf(tanf(hfov_rad / 2.0f) / WC3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
-
-static float G_CameraVerticalToHorizontalFov(float vertical) {
-    float const vfov_rad = vertical * (float)M_PI / 180.0f;
-    return 2.0f * atanf(tanf(vfov_rad / 2.0f) * WC3_CAMERA_ASPECT) * 180.0f / (float)M_PI;
-}
+/* The camera natives' field of view is war3map.w3c's, horizontal; the view's is vertical (w3_regions.h, which the
+ * map editor shares). */
+static float G_CameraHorizontalToVerticalFov(float horizontal) { return W3_CameraVerticalFov(horizontal); }
+static float G_CameraVerticalToHorizontalFov(float vertical) { return W3_CameraHorizontalFov(vertical); }
 
 static float G_CameraDegreesToRadians(float value) { return value * (float)M_PI / 180.0f; }
 

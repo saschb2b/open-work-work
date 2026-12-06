@@ -111,9 +111,12 @@ regression is covered by
 
 Interactive selection uses `G_SelectEntity()` / `G_DeselectEntity()` and emits
 `EVENT_PLAYER_UNIT_SELECTED` / `DESELECTED` plus the unit-specific equivalent
-only on an actual membership transition. `GAMEEVENT` does not currently carry a
-separate selecting-player field; response code that needs that distinction must
-not infer support from the event payload.
+on a membership transition, and `SELECTED` again for a clicked unit that was
+already selected. The player-unit event carries the selecting player in
+`gameEvent_t.player`: it fires a trigger registered for that player, whoever owns
+the unit, and `GetTriggerPlayer()` returns that player (hero-pick maps select
+heroes a neutral slot owns). See
+[selection events](selection-and-control.md#jass-selection-events).
 
 `SelectUnit` / `ClearSelection` are local-presentation natives. A synchronized
 call applies to every **connected local client view**, not to unused map-player
@@ -220,6 +223,33 @@ serialized handlers. The
 test checks reconstruction alongside a queued registration reference. When
 changing handler creation, retirement, or restoration, update these indexes as
 one lifecycle and preserve registration-slot dispatch order.
+
+## The event queue grows
+
+Retail runs a trigger inside the call that caused its event. Here
+`G_PublishEventWithValue` appends the event to `level.events.queue`, a ring
+drained by `G_RunEvents` in the same server frame, so a burst waits in the
+ring. Custom maps make bursts of thousands: Dark Deeds creates about 4400
+units in its first frame, JDay stacks circles of power so unit-in-range pairs
+multiply, and Legend of the Dragon raises Heroes to level 2900 at init (two
+Hero-level events per level). A fixed 4096-entry ring dropped the rest.
+
+The ring now lives on the heap: `G_ReserveEventQueue` starts it at
+`EVENT_QUEUE_MIN` (4096) and doubles it when a publish would overflow, copying
+pending events to their slots under the new mask. Always reach a slot through
+`G_QueuedEvent(ordinal)`: growth moves slots, so `G_RunEvents` executes a copy
+and writes it back. A publish fails, with a `WC3 event queue: out of memory`
+line, only when the allocation fails or the ring would pass
+`EVENT_QUEUE_LOAD_MAX`. The save stores the pending count and entries (the
+layout is unchanged); `ReadGame` reserves the ring before reading them. Map
+replacement and shutdown free it (`G_FreeEventQueue`). Tests:
+`wc3_game.event_queue_grows_without_overwriting_pending_events`,
+`wc3_combat.publish_event_full_queue_grows_for_new_event`,
+`wc3_custom_maps.event_burst_past_the_queue_size_reaches_every_trigger`.
+
+Queued dispatch still differs from retail in order: a trigger that reads state
+changed later in the same call (for example a unit's level after
+`SetHeroLevel` returns) sees the final state, not the state at its event.
 
 ## Diagnostics
 

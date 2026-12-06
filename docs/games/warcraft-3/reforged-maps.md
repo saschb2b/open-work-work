@@ -56,7 +56,7 @@ classic map keeps its own 12-slot numbers, translated where map data and JASS me
 - The lobby builds 24 slot rows. TeamSetupContainer shows 15 (its 0.39 over PlayerSlot's 0.025) and the wheel over the
   rows scrolls the rest (`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours`).
 - The loading screen's `UI_STAT_LOADING_PLAYER_PROGRESS` rows cover players 0-23 (`UI_LOADING_PLAYERS`).
-- Versions: protocol 32, save 169 (browser 29), JASS snapshot 13 (28 lanes).
+- Versions: protocol 32, save 170 (browser 30), JASS snapshot 14 (28 lanes).
 - Not yet: retail's `TeamSetupScrollBar` (TeamSetup.fdf) is not drawn, because the menu library has no SCROLLBAR
   control and adding one changes the chat and map-list screens too; the allies dialog fits 11 other players
   (`hud_allies.c` TODO); the score screen's bar models carry twelve colour sequences

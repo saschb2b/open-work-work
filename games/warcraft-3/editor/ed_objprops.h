@@ -2,7 +2,7 @@
  * ed_objprops.h - the properties dialogs of placed objects (ed_objprops.c, docs/editor.md#object-properties): World
  * Editor's Unit Properties for a unit, building, hero, item or start location of war3mapUnits.doo and its Doodad
  * Properties for a doodad or destructable of war3map.doo. A double-click on a placed object or the Edit menu's Edit
- * Properties opens the one for the selection; its OK is one edit (CMD_OBJECT, ed_doc.c's Ed_Modify). Its parts come
+ * Properties opens the one for the selection; its OK is one edit (CMD_MODIFY, ed_doc.c's Ed_Modify). Its parts come
  * from UI\WorldEditLayout.txt's [UnitPropertiesDialog] and [DoodadPropsDialog], its texts from UI\WorldEditStrings.txt
  * (ed_objprops_data.c, read with the strings in ed_we.c).
  */

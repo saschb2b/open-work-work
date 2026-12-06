@@ -75,7 +75,7 @@ void Ed_PathPlace(edCmd_t *cmd) {
     if (cmd->layer != LAYER_DOODADS) return;
     dooDoodad_t const *list = (dooDoodad_t const *)Ed_List(LAYER_DOODADS)->recs;
     dooDoodad_t at[2] = { cmd->kind == CMD_PLACE ? cmd->rec.doodad : list[cmd->index], cmd->rec.doodad };
-    uint32_t const n = cmd->kind == CMD_MOVE || cmd->kind == CMD_OBJECT ? 2 : 1;
+    uint32_t const n = cmd->kind == CMD_MOVE || cmd->kind == CMD_MODIFY ? 2 : 1;
     if (cmd->kind == CMD_MOVE) {
         at[1] = at[0];
         memcpy(at[0].pos, cmd->from, sizeof(cmd->from)), memcpy(at[1].pos, cmd->to, sizeof(cmd->to));

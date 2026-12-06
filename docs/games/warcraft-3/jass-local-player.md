@@ -43,10 +43,10 @@ context in the middle of the outer branch.
 
 ## Saves
 
-The JASS snapshot (`jass_writesnapshot`, version `BZ_JASS_SNAPSHOT_VERSION` 13) writes a per-player value with the
+The JASS snapshot (`jass_writesnapshot`, since `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
 `present` tag `BZ_JASS_SNAPSHOT_PERPLAYER` (2) followed by one value per lane. Globals and the locals of sleeping
-coroutines keep their lanes across a save. Version 13 widened the lanes from 16 to 28 player numbers; version 11 and
-12 snapshots are rejected, and the main save version moved to 169 with it ([save/load](save-load.md)).
+coroutines keep their lanes across a save. Version 14 widened the lanes from 16 to 28 player numbers; snapshots before
+it are rejected, and the main save version moved to 170 with it ([save/load](save-load.md)).
 
 ## Accepted limits
 
@@ -69,13 +69,14 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 
 ## Verification
 
-`games/warcraft-3/game/tests/t_custom_maps_local_player.c` (suite `wc3_custom_maps`):
+`games/warcraft-3/game/tests/t_custom_maps_jass.c`:
 
 - `stored_local_player_values_differ_per_player`: Vampirism Fire's stored local player and id, DotA's stored id read
   later from another thread.
 - `local_player_if_takes_its_elseif_and_else`: coroutine statements and a function called from an expression.
 - `nested_local_player_if_keeps_the_players_context`, `wait_inside_local_player_branch_ends_the_branch`.
 - `per_player_values_survive_a_save_across_a_wait`, `jass_snapshot_before_per_player_values_is_rejected`.
+- `local_player_lanes_are_the_maps_players`: a classic map runs no lane for its absent players 12-23, a 1.29 map all 28.
 - `shared_object_given_per_player_value_keeps_the_last_players` pins the multiboard limit.
 
 Run `build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_custom_maps.*'`.
