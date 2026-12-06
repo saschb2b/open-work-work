@@ -60,7 +60,7 @@ unit tables (`InitUnitData`) that `UnitId` and `UnitId2String` read. The in-engi
 
 ## Baseline
 
-The registry currently contains 919 callbacks. The last conservative source
+The registry currently contains 1406 callbacks. The last conservative source
 audit snapshot now classifies 502 as implemented and 334 as clear placeholders
 across 836 callbacks (60.0% overall at that snapshot). Newer registrations,
 including `GetUnitAbilityLevel`, are not folded into the implementation split
@@ -366,7 +366,7 @@ Automatic melee start assignment using these priorities remains unimplemented.
 - `SetPlayerHandicap` and `SetPlayerHandicapXP` take multipliers (1.0 = 100%), as Blizzard.j's `*BJ` wrappers show
   (`percent * 0.01` in, `* 100` out); the getters return the stored value. `SetPlayerHandicap` also rescales the
   player's units' hit points ([player handicap](../../docs/games/warcraft-3/game-difficulty.md#player-handicap)).
-- Tech maximums and researched levels use the keyed `game.clients[].tech` table rather than `ps.stats[]`. `SetPlayerTechMaxAllowed`, `GetPlayerTechMaxAllowed`, `AddPlayerTechResearched`, `SetPlayerTechResearched`, `GetPlayerTechResearched`, and `GetPlayerTechCount` round-trip through that state. `-1` is preserved as the unlimited maximum sentinel; non-negative values are exact maxima. W3I technology-unavailability entries seed a maximum of zero before map scripts may override it. Build and train command availability consume the same state, and mutations invalidate the owning player's command card for deferred refresh after simulation. The table is bounded by `MAX_PLAYER_TECH_STATE` and reports exhaustion rather than silently overwriting state. The bundled `game/common.txt` declares `GetPlayerTechResearched` as `boolean`, so it reports whether the exact rawcode has a researched level above zero; `GetPlayerTechCount` returns the exact-rawcode count/level. Both currently ignore technology-equivalence expansion when `specificonly` is false because equivalence groups are not represented yet. Ability availability remains separate work.
+- Tech maximums and researched levels use the keyed `game.clients[].tech` table rather than `ps.stats[]`. `SetPlayerTechMaxAllowed`, `GetPlayerTechMaxAllowed`, `AddPlayerTechResearched`, `SetPlayerTechResearched`, `BlzDecPlayerTechResearched`, `GetPlayerTechResearched`, and `GetPlayerTechCount` round-trip through that state. `BlzDecPlayerTechResearched(p, techid, n)` is `G_AddPlayerTechResearched(client, techid, -n)`: the level falls by `n`, never below 0, and the same level change that completion and `AddPlayerTechResearched` apply takes the upgrade's unit effects back ([lowering research](../../docs/games/warcraft-3/research-and-upgrades.md#lowering-research)). `-1` is preserved as the unlimited maximum sentinel; non-negative values are exact maxima. W3I technology-unavailability entries seed a maximum of zero before map scripts may override it. Build and train command availability consume the same state, and mutations invalidate the owning player's command card for deferred refresh after simulation. The table is bounded by `MAX_PLAYER_TECH_STATE` and reports exhaustion rather than silently overwriting state. The bundled `game/common.txt` declares `GetPlayerTechResearched` as `boolean`, so it reports whether the exact rawcode has a researched level above zero; `GetPlayerTechCount` returns the exact-rawcode count/level. Both currently ignore technology-equivalence expansion when `specificonly` is false because equivalence groups are not represented yet. Ability availability remains separate work.
 - Research queue lifecycle now publishes `EVENT_PLAYER_UNIT_RESEARCH_START/CANCEL/FINISH` and the corresponding unit-scoped events. `GetResearchingUnit()` resolves to the producer building and `GetResearched()` resolves to the exact upgrade rawcode. The rawcode is carried as scalar event context rather than inferred from the producer's mutable queue, because cancel/finish may free the queue item before deferred JASS callbacks execute. Prologue02's War Mill upgrade tutorial (`Trig_U2_ClickUpgrade_Done`) relies on the player-unit research-start event.
 - Unit-type structure upgrading (`UnitProfile.Upgrade` / `uupt`, for example Town Hall -> Keep) now publishes `EVENT_PLAYER_UNIT_UPGRADE_START/CANCEL/FINISH` and the corresponding unit-scoped events on the same building edict. Completion performs the in-place type rebind before the finish event is queued, so the lifecycle preserves the original unit handle/edict identity instead of substituting a newly spawned structure. This lifecycle is separate from `UpgradeData.slk` research events. See [building-construction.md](../../docs/games/warcraft-3/building-construction.md#in-place-structure-upgrades-uupt).
 - `GetPlayerStructureCount` scans live owned unit edicts classified by `G_UnitIsBuilding`. `includeIncomplete=false` excludes `construction.active` structures; dead/zero-life structures never count. Campaign defeat conditions may query this native from an ordinary unit-death trigger, so the result is derived from all surviving structures rather than from the triggering unit.
@@ -423,6 +423,28 @@ Still open:
 - `IssueNeutral*Order(player, building, string, ...)` read the string as an order first (`0x00477030`, the table
   `OrderId` reads), then as a unit name, then jump into the `...ById` native, which issues that player's purchase
   order on the neutral building. The `...ById` natives are placeholders here, so the string forms stay placeholders.
+
+## Unit and Hero Names
+
+A unit's own name and a Hero's proper name are per-unit state on `unitState_t` (`name`, `proper_name`), interned
+text that saves write as text (save version 170). `G_UnitDisplayName` and `G_HeroDisplayName` in `g_main.c` are the
+one read path for the info panel title and "Level N <type>" line, the world hover name, the building and cargo
+tooltips and the Hero bar tooltip, so a script rename reaches them all; `G_RenameUnit` dirties the selected info
+panels and the owner's Hero bar (the hover reads the name every snapshot). `wc3_unit_rename.*` in
+`games/warcraft-3/game/tests/t_unit_rename.c` covers it in both engine shards.
+
+| Native | Behavior |
+|---|---|
+| `BlzSetUnitName(unit, name)` | Names this one unit; other units of its type keep the type's `Name`. A Hero's unit name is not its proper name |
+| `GetUnitName(unit)` | The unit's own name, else the type's `Name` (map WTS strings resolved) |
+| `BlzSetHeroProperName(hero, name)` | Sets the Hero's proper name (its title); does nothing on a unit that is no Hero |
+| `GetHeroProperName(hero)` | The proper name: the `Propernames` pick made at spawn, or the script's; `""` for a non-Hero |
+
+- **Text.** Names are bytes as the script holds them (UTF-8 in 1.29.2 maps, "Frau Räger die Herzliche"). The world
+  hover pool keeps 31 bytes per name (`ENT_NAME_SLOT_SIZE`), so a longer name is cut there, possibly inside a
+  multi-byte character; the info panel and the natives keep it whole.
+- **Empty.** `""` (and a null string, which `jass_checkstring` reads as `""`) shows the type's name again: an unset
+  name and `""` are the same after a load. TODO: whether retail then shows an empty title is unverified.
 
 ## Order Strings
 
