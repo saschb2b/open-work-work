@@ -327,6 +327,22 @@ While any structure is under construction, `move_has_active_construction()` keep
 
 Ordinary destination fields remain incremental and frame-budgeted. The mover-component flood is synchronous only after a completed destination field proves the click unreachable, so this exceptional recovery does not add input-time work to reachable orders.
 
+The corrected point is often far away: on (4)TranquilPaths a Peasant clicked from the north-west base onto the ramp
+at (-5568,6080) finds the ramp's plateau closed by trees (a 4206-cell component), and the closest point it can reach is
+the tree line at (-5456,4944), about 1200 units off and round a corner. `move_fallback_steer` walks a straight line
+when there is one, then the bounded accelerator (`PATH_ACCEL_MAX_DISTANCE`, 48 cells per axis), and beyond that a
+route field rooted at the bare point (`CM_RequestHeatmapForPointFlags`, the same cache and FIFO as entity goals). It
+stores that field's generation in `flow_generation`: `ai_move_walk` holds a unit with no direct line, no path and no
+field as "route still building". Before, it set `MOVE_NAV_WAITING` and the Peasant never left its base.
+`wc3_route_fallback.unreachable_far_click_walks_to_the_closest_reachable_point` covers it.
+
+The synchronous flood and the frame-budgeted job share one scratch (`pathmap.heatmap` prices and `pathmap.queue`).
+`CM_ClosestReachablePointForRadiusFlags` therefore restarts a job it interrupts (`heatmap_job.started = false`): a job
+that resumed on the overwritten scratch published a field rooted at the flooding mover instead of its own goal, and
+every unit routed to that goal followed it the wrong way.
+`wc3_route_fallback.closest_reachable_flood_keeps_a_half_built_field_for_its_goal` covers it. Any new synchronous
+flood over that scratch must do the same.
+
 The current router is now deliberately hybrid. Direct collision-sized lines handle open ground, bounded per-mover A* handles nearby static detours, destination-cached integration fields amortize long routes shared by groups, and local avoidance handles live units. This is closer to retail's split between mover-owned route state and a global pathing system without claiming its unrecovered accelerator implementation.
 
 ### Route-wait diagnostics
