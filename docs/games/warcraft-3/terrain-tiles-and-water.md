@@ -61,6 +61,14 @@ Renderer code: `r_war3map_water.c`, `R_WaterCornerColor` in `r_war3map_utils.c`,
 - **Edge fade.** A tile draws when any corner has the water flag, so the outer edge of every water region has only dry
   corners. Those corners get alpha 0. At `Smin_A` (10 in stock data) they left a faint grid-aligned line in the shallows.
   Only 27 of Human03's dry corners on mixed tiles are below the surface, so this is a seam fix and not a depth change.
+- **Underwater ground tint.** Ground tiles (`R_MakeTile`) and cliff meshes (`R_BakeCliffVertex`) darken submerged
+  ground by its depth below the surface: `GetTileDepth` = `1 - min(0.95, depth / 250)` in red, moved a quarter and a
+  half of the way back to 1 in green and blue. Both measure depth from `GetWar3MapVertexWaterLevel`, the same
+  `W3_WaterSurfaceHeight` decode the water tiles and shore waves use; the cliff baker interpolates it between grid
+  corners (`GetAccurateWaterLevelAtPoint`). The baker used to decode the raw W3E level without the `Water.slk` height,
+  so every submerged cliff tile tinted 0.7 tiles (89.6 units) deeper than the ground tiles beside it. On
+  (4)LostTemple's shallow cliff shores, 38 units deep, that was 0.49 against 0.85: hard-edged dark squares along the
+  cliff, plainest in the fog of war because the fog darkens everything around them. The fog shader was not involved.
 - **Shore waves.** `war3map.w3i` flags `0x0800` (cliff shores) and `0x1000` (rolling shores) enable them. `Water.slk`
   `shoreDir` with `shoreSFile`/`shoreOCFile`/`shoreICFile` names `<dir>\<file>\<file>0.mdx`. A wet corner is deep when it
   is more than 25/128 tiles below the surface (`WavesDepth` in `Game.dll`; value and rotations follow Warsmash's
@@ -78,9 +86,13 @@ Capture a shore without a cutscene (`cinematic stop` leaves Human03 frozen, so `
 build/bin/openwarcraft3 -data 'data/Warcraft III' -roc +map 'Maps/(2)PlunderIsle.w3m' +vid_hidden 1 +screenshot 320 +com_frame_limit 380
 ```
 
+The LostTemple cliff shore, explored and then fogged: once `G_ClientBegin` is logged, feed a `com_cmdfile` (with
+`sv_cheats 1`) the lines `give unit hgyr 3200 -6000`, 180 `wait`s, `kill`, `camera move 3300 -6000`, `zoomkey 700`,
+300 `wait`s, `screenshot 1` on `-tft +map 'Maps/(4)LostTemple.w3m'`; the shore is the right third of the frame.
+
 Tests: `renderer_terrain.water_tiles_continue_through_the_map_edge_margin`, `water_fades_to_nothing_only_at_dry_corners`,
-`shore_wave_model_and_rotation_follow_deep_corners`, `map_info_flags_are_read_past_the_authored_strings`,
-`shore_waves_cycle_stands_so_the_emitter_pulse_is_reached`, `shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass`.
+`cliff_tint_measures_depth_from_the_water_slk_surface_like_ground_tiles`, `shore_wave_model_and_rotation_follow_deep_corners`,
+`map_info_flags_are_read_past_the_authored_strings`, `shore_waves_cycle_stands_so_the_emitter_pulse_is_reached`, `shore_waves_follow_map_flags_and_draw_only_in_the_solid_pass`.
 
 ## Special terrain doodad geometry (#630)
 
