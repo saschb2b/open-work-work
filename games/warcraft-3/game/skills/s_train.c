@@ -208,10 +208,12 @@ static bool CancelTrainingQueueItem(edict_t *producer, uint32_t index, bool refu
         G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_RESEARCH_CANCEL, NULL, (int32_t)upgrade_id);
         G_PublishEventWithValue(producer, EVENT_UNIT_RESEARCH_CANCEL, NULL, (int32_t)upgrade_id);
     } else {
-        /* Publish while the cancelled queue entity still carries its unit and
-         * owner metadata; clearing it first made train-cancel triggers impossible. */
-        G_PublishEvent(item, EVENT_PLAYER_UNIT_TRAIN_CANCEL);
-        G_PublishEvent(item, EVENT_UNIT_TRAIN_CANCEL);
+        /* The producer is the triggering unit and the cancelled rawcode the event
+         * value (retail's GetTrainedUnitType; GetTrainedUnit is a finish-only
+         * native). Publishing on the queue entity, freed just below, made the
+         * event queue drop both events, so no train-cancel trigger ever ran. */
+        G_PublishEventWithValue(producer, EVENT_PLAYER_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
+        G_PublishEventWithValue(producer, EVENT_UNIT_TRAIN_CANCEL, NULL, (int32_t)item->class_id);
         if (refund) RefundTrainingCost(item);
         G_ClearUnitFood(item);
     }

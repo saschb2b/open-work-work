@@ -694,10 +694,11 @@ uint32_t GetResearchingUnit(jass_t *j) {
 uint32_t GetResearched(jass_t *j) {
     return jass_pushinteger(j, jass_getcontext(j)->eventValue);
 }
+/* Train start and finish carry the trainee as the event source; a cancel has freed its trainee and carries the
+ * rawcode as the event value (s_train.c). The triggering unit is the producer, never the trained type. */
 uint32_t GetTrainedUnitType(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
-    edict_t *trained = context->source ? context->source : context->unit;
-    return jass_pushinteger(j, trained ? (int32_t)trained->class_id : 0);
+    return jass_pushinteger(j, context->source ? (int32_t)context->source->class_id : context->eventValue);
 }
 uint32_t GetTrainedUnit(jass_t *j) {
     jassContext_t const *context = jass_getcontext(j);
