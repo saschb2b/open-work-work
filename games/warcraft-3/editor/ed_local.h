@@ -211,6 +211,7 @@ typedef struct {
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
             struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
+    bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
 } edCmd_t;
 
 /* The open map. orig is the archive as last read or written: a save with no file changed writes it back as it was. */

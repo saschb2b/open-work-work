@@ -170,7 +170,9 @@ static void TP_StepEdit(void) {
         T_STREQ(TP_Entry(wts, 2), TP_T("Neu-#"));
         T_STREQ(w->prolTitle, "TRIGSTR_013");
         T_STREQ(TP_Entry(wts, 13), TP_T("Prolog-Titel-#"));
-        T_ASSERT(w->flags == (0x8C04 | hide_minimap_in_preview_screens) && w->background == ~0u);
+        /* a hidden minimap ends the melee map: the edit takes the melee flag with it (ed_melee.c), Undo gives it back */
+        T_ASSERT(w->flags == ((0x8C04 & ~melee_map) | hide_minimap_in_preview_screens) && w->background == ~0u);
+        T_ASSERT(cmd->melee);
         T_ASSERT(!tp_ed || !strcmp(w->loadModel, ""));
         if (TE_Click(TP_T("Bearbeiten-#"))) te.stage++;
         break;

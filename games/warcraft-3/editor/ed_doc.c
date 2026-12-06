@@ -9,6 +9,7 @@
 #include "ed_unit.h"
 #include "ed_minimap.h"
 #include "ed_models.h"
+#include "ed_melee.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -288,6 +289,7 @@ void Ed_Push(edCmd_t const *cmd) {
     }
     doc->history[doc->count++] = *cmd;
     doc->done = doc->count;
+    Ed_MeleeSync();
 }
 
 /* An edit in the middle of a drag ends the drag first, so the move joins the history before it. */
@@ -295,6 +297,7 @@ void Ed_Undo(void) {
     Ed_EndDrag();
     if (!Ed_CanUndo()) return;
     edCmd_t *cmd = &ed.doc.history[--ed.doc.done];
+    if (cmd->melee) Ed_MeleeToggle(); /* before the edit goes: Map Properties' Undo puts its own war3map.w3i back */
     Ed_Apply(cmd, false), Ed_PathApply(cmd, false);
 }
 
@@ -303,6 +306,7 @@ void Ed_Redo(void) {
     if (!Ed_CanRedo()) return;
     edCmd_t *cmd = &ed.doc.history[ed.doc.done++];
     Ed_Apply(cmd, true), Ed_PathApply(cmd, true);
+    if (cmd->melee) Ed_MeleeToggle();
 }
 
 /* A drag ended: the record is at to already; the history learns where it came from. The pathing under a doodad's

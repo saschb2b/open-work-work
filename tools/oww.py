@@ -9,6 +9,7 @@
   tools/oww.py docs                                 CI's strict docs build (mkdocs, or a Python container without it)
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
+  tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -39,6 +40,9 @@ saves a copy (docs/editor.md). Without MAP it takes every map of the data folder
 the .w3m/.w3x files under Maps/ and the maps inside War3.mpq, War3x.mpq,
 War3Local.mpq and War3xLocal.mpq (a Battle.net install keeps the campaigns in the
 Local archives). It prints the report of each map that does not round-trip.
+
+`melee` asks of the same maps whether World Editor's melee rule (docs/editor/melee.md) predicts war3map.w3i's
+melee flag, and prints each map it does not.
 
 Retail data is never in the repository. The data directory comes from $WC3DATA, else the first line of the
 git-ignored file `.wc3data` at the root of this checkout, else the same file in the repository's main checkout
@@ -505,6 +509,24 @@ def roundtrip(maps: list[str] | None = None) -> tuple[bool, str]:
     return not failed, "\n".join([head, *failed])
 
 
+def melee(maps: list[str] | None = None) -> tuple[bool, str]:
+    if not MAPTOOL.exists() and not MAPTOOL.with_suffix(".exe").exists():
+        ok, text = run_make("build")
+        if not ok:
+            return False, text
+    tables = [arg for name in ("War3.mpq", "War3x.mpq") for arg in ("-data", str(data_dir() / name))]
+    jobs = [[m] for m in maps] if maps else data_maps()
+    failed, flagged = [], 0
+    for job in jobs:
+        proc = subprocess.run([str(MAPTOOL), "-melee", *job, *tables], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=tool_env())
+        flagged += ": flag melee" in proc.stdout
+        if proc.returncode:
+            failed.append((proc.stdout + proc.stderr).strip() or f"melee {' '.join(job)}: exit {proc.returncode}")
+    head = f"melee: {len(jobs)} maps, {flagged} with the melee flag, {len(failed)} the rule does not predict"
+    return not failed, "\n".join([head, *failed])
+
+
 def main() -> int:
     add_tool_dirs()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -529,6 +551,8 @@ def main() -> int:
     s.add_argument("--home", help="scratch user folder: the game reads and writes HOME/warcraft-3, not yours")
     r = sub.add_parser("roundtrip", help="read and write maps through the map-file codecs")
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
+    m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
+    m.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
@@ -542,8 +566,8 @@ def main() -> int:
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
-    if args.cmd == "roundtrip":
-        ok, text = roundtrip(args.maps)
+    if args.cmd in ("roundtrip", "melee"):
+        ok, text = roundtrip(args.maps) if args.cmd == "roundtrip" else melee(args.maps)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
