@@ -69,7 +69,7 @@ per native (`jass_perplayerlimit`, stderr `JASS: <native> ...`).
 
 ## Verification
 
-`games/warcraft-3/game/tests/t_custom_maps.c`:
+`games/warcraft-3/game/tests/t_custom_maps_local_player.c` (suite `wc3_custom_maps`):
 
 - `stored_local_player_values_differ_per_player`: Vampirism Fire's stored local player and id, DotA's stored id read
   later from another thread.

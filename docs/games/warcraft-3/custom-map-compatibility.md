@@ -71,7 +71,8 @@ BattleShips Allstars 2.90F (944), Line Tower Wars 7 1.1 (95).
 
 ## Fixed
 
-Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`), or in the suite
+Each fix has a regression test in `wc3_custom_maps` (`games/warcraft-3/game/tests/t_custom_maps.c`, its local-player
+and naval tests in `t_custom_maps_local_player.c` and `t_custom_maps_naval.c`), or in the suite
 the test name gives, that recreates the construct without the map.
 
 | Symptom (map) | Cause | Fix | Test |
