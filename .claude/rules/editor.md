@@ -43,8 +43,10 @@ them); open only the page of the feature at hand.
   file.
 - Tests: a new `games/warcraft-3/tests/test_editor_<feature>.c`, found by name. Run it alone with
   `tools/oww.py test commands 'editor_<feature>.*'`.
-- Docs: a page of its own, `docs/editor/<feature>.md`, with a row in the Pages table of `docs/editor.md` and in
-  `mkdocs.yml`; not a new section in a page every other editor change also edits.
+- Docs: a page of its own, `docs/editor/<feature>.md`, with a row in the Pages table of `docs/editor.md`, under its
+  milestone rather than at the end. That row is also the site's menu entry (`tools/mkdocs_editor_nav.py`): no line
+  in `mkdocs.yml` and none in `docs/reading-map.md`. Not a new section in a page every other editor change also
+  edits.
 - When `make lint` reports a file or a function over its size, move code to a new file or split the function.
   Never pack lines, drop comments or join statements to fit.
 
