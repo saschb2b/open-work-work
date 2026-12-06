@@ -384,6 +384,7 @@ def codec_files(m, name):
         "war3map.wtg": bytes(range(64)),
         "war3map.wct": bytes(range(64, 96)),
         "war3mapMisc.txt": b"[Misc]\r\nGoldMineMaxGold=12500\r\n",
+        "war3mapSkin.txt": b"[FrameDef]\r\nGOLD=TRIGSTR_012\r\n",
     }
     files.update({file: codec_object(m, ext, ("TRIGSTR_012" if file == "war3map.w3q" else "TRIGSTR_010", "Knight"),
                                      file == "war3map.w3q")
@@ -446,6 +447,7 @@ def generate_pathing(directory, name):
     cells = (PATHING_SIDE - 1) * 4
     m, tag = CODEC_MAPS[name], "R" if name == "RoC" else "X"
     files = codec_files(m, "Pathing fixture")
+    del files["war3mapSkin.txt"]  # no game interface of its own: the editor's tests give it one
     guard = [("unam", 3, f"Wache-{tag}"), ("uico", 3, f"ReplaceableTextures\\CommandButtons\\BTNWache-{tag}.blp")]
     files["war3map.w3u"] = codec_object(m, False, ("TRIGSTR_010", "Knight"), last=("hXft", [(0, guard)]))
     # The Abilities and Buffs/Effects tabs' data (docs/editor/abilities.md), each modification with its level and its

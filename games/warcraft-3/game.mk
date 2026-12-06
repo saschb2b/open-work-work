@@ -208,7 +208,7 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_jassdata.c \
                    $(WC3_DIR)/common/w3_jassgen_places.c $(WC3_DIR)/common/w3_jassgen_units.c \
                    $(WC3_DIR)/common/w3_jassgen_tables.c $(WC3_DIR)/common/w3_jassgen_whole.c \
-                   $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_resize.c \
+                   $(WC3_DIR)/common/w3_triggers.c $(WC3_DIR)/common/w3_resize.c $(WC3_DIR)/common/w3_misc.c \
                    $(WC3_DIR)/common/w3_imports.c $(WC3_DIR)/common/w3_sounds.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
@@ -426,6 +426,7 @@ test-wc3-map-launch: $(WC3_TEST_BINARY) test-assets | $(TEST_JUNIT_DIR)
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-generated-tft.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-generated-tft" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.generated_tft*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-sound.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-sound" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.sound*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-objects.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-objects" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.objects*'
+	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-map-launch-misc.xml" TEST_JUNIT_SUITE="test-wc3-map-launch-misc" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_map_launch.misc*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-host-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_disconnect*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-host-lobby-leave.xml" TEST_JUNIT_SUITE="test-wc3-host-lobby-leave" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.host_lobby*'
 	TEST_JUNIT="$(TEST_JUNIT_DIR)/test-wc3-quit-disconnect.xml" TEST_JUNIT_SUITE="test-wc3-quit-disconnect" $(WC3_TEST_BINARY) -data $(TESTS_DIR) +dedicated 1 +test 'process_client_session.quit*'
@@ -677,6 +678,11 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
 		-new AHhb -obj A000.alev=5 -obj A000.Hhb1:5=777 -obj A000.amcs:5=20 -obj AHhb.Hhb1:2=123 \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
+	@# A map given a decay time and a gold icon of its own as the editor's Gameplay Constants and Game Interface give
+	@# them (docs/editor/gameplay-constants.md), with the editor data's metadata: war3mapMisc.txt and war3mapSkin.txt.
+	@$(BIN_DIR)/maptool$(EXE_EXT) -misc $(TESTS_RES_DIR)/Maps/Launch-direct.w3m -data $(EDITOR_DATA_DIR)/War3.mpq \
+		-data $(EDITOR_DATA_DIR)/War3Local.mpq -set Misc.DecayTime=123.5 -set 'CustomSkin.GoldIcon=UI\Test\Gold.blp' \
+		-save $(TESTS_RES_DIR)/Maps/Launch-misc.w3m >/dev/null
 	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
 	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with the script test_editor_newmap.c pastes into them put
 	@# in by maptool -script: test-wc3-map-launch plays them. Launch-generated is the new map with a Footman, a region
@@ -837,4 +843,4 @@ test-test-build:
 	@python3 tests/test_test_build.py
 
 # maptool -roundtrip includes the map-file codecs (games/warcraft-3/common/w3_*.c) directly, as tools include mpq.c.
-$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_mapscript.inc tools/maptool_jassgen.inc tools/maptool_objects.inc tools/maptool_props.inc tools/maptool_imports.inc tools/maptool_usage.inc
+$(BIN_DIR)/maptool$(EXE_EXT): $(wildcard $(WC3_DIR)/common/w3_*.[ch]) tools/maptool_minimap.inc tools/maptool_models.inc tools/maptool_script.inc tools/maptool_regions.inc tools/maptool_newmap.inc tools/maptool_mapscript.inc tools/maptool_jassgen.inc tools/maptool_objects.inc tools/maptool_props.inc tools/maptool_imports.inc tools/maptool_misc.inc tools/maptool_usage.inc

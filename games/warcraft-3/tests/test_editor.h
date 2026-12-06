@@ -10,7 +10,8 @@
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
  * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab,
- * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor.
+ * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor, test_editor_misc.c the Advanced
+ * menu's Gameplay Constants and Game Interface.
  */
 #ifndef test_editor_h
 #define test_editor_h

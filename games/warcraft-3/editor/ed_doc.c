@@ -5,6 +5,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_resize.h"
+#include "ed_misc.h"
 #include "ed_object.h"
 #include "ed_unit.h"
 #include "ed_minimap.h"
@@ -58,6 +59,7 @@ void Ed_Drop(edCmd_t *cmd, bool done) {
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
     else if (cmd->kind == CMD_FILES) Ed_FilesFree(cmd->rec.files);
     else if (cmd->kind == CMD_RESIZE) Ed_ResizeFree(cmd->rec.resize);
+    else if (cmd->kind == CMD_MISC) Ed_MiscFree(cmd->rec.misc);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
     else if (cmd->kind == CMD_MODIFY || (cmd->kind == CMD_DELETE && done) || (cmd->kind == CMD_PLACE && !done))
@@ -159,8 +161,11 @@ bool Ed_OpenFile(cstring_t path, cstring_t disk) {
     return Ed_OpenArchive(path, orig, size);
 }
 
-/* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
+/* Every decoded file writes the bytes it was read (or last written) as, and none was taken out (Gameplay Constants
+ * without its custom data takes war3mapMisc.txt out, ed_misc.c): orig still holds the document. */
 static bool Ed_Unchanged(void) {
+    w3MapDoc_t const *map = &ed.doc.map;
+    if (ARRAY_COUNT(map->files) + map->dropped + ed.doc.unnamed < map->held) return false;
     if (Ed_FilesTouched()) return false; /* a file joined or left the archive, or a raw one changed (ed_filecmd.c) */
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) if (W3Map_Changed(file)) return false;
     return true;
@@ -182,6 +187,7 @@ static bool Ed_Rebase(cstring_t disk) {
         free(file->bytes);
         file->bytes = out, ARRAY_COUNT(file->bytes) = len;
     }
+    ed.doc.map.held = ARRAY_COUNT(ed.doc.map.files) + ed.doc.map.dropped + ed.doc.unnamed; /* what orig holds now */
     return true;
 }
 
@@ -274,6 +280,7 @@ bool Ed_Apply(edCmd_t *cmd, bool forward) {
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
     if (cmd->kind == CMD_FILES) return Ed_FilesApply(cmd->rec.files, forward), Ed_ImportReset(), Ed_SoundReset(), true;
     if (cmd->kind == CMD_RESIZE) return Ed_ResizeApply(cmd->rec.resize, forward), true;
+    if (cmd->kind == CMD_MISC) return Ed_MiscApply(cmd->rec.misc, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
         return true;

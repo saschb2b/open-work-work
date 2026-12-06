@@ -19,8 +19,6 @@
 #define ED_OBJ_MAX_ROWS 4096   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
                                // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels; an
                                // ability of 100 levels has 14 leveled fields of every ability and up to 9 of its own
-#define ED_OBJ_CHANGED_R 192   // a changed value's colour, red
-#define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 #define ED_OBJ_MAX_CHOICES 256 // choices a value dialog offers: 1.29.2's longest type, upgradeEffect, has 33
 
 /* An item of the Object Editor's menus: its string (a tab's when kind, else shared), its key and the modifiers held
