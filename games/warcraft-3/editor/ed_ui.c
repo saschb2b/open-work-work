@@ -9,6 +9,7 @@
 #include "ed_doodad.h"
 #include "ed_escape.h"
 #include "ed_objprops.h"
+#include "ed_openlist.h"
 #include "ed_overwrite.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
@@ -695,22 +696,25 @@ static void Ed_OpenDialog(void) {
     if (shown) {
         Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
         nk_label(nk, Ed_Text(S_FILTER), NK_TEXT_LEFT);
+        Ed_OpenListKeys(ed.name);
         bool open = Ed_NameField((float)s->msg_inc);
         Ed_Put((float)s->edit_pos[0], top, (float)s->edit_size[0], ED_LIST_H);
         if (nk_group_begin(nk, "maps", NK_WINDOW_BORDER)) {
             nk_layout_row_dynamic(nk, (float)ed.lay[LAY_LABEL].height, 1);
             FOR_LOOP(i, ed.num_maps) {
                 if (!Ed_Matches(ed.maps[i], ed.name)) continue;
-                bool const sel = !strcasecmp(ed.maps[i], ed.name);
-                open |= sel && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, nk_widget_bounds(nk));
-                if (nk_select_label(nk, ed.maps[i], NK_TEXT_LEFT, sel) && !sel)
+                bool const exact = !strcasecmp(ed.maps[i], ed.name), sel = Ed_OpenListRow(ed.maps[i], exact);
+                open |= exact && nk_input_is_mouse_click_in_rect(&nk->input, NK_BUTTON_DOUBLE, nk_widget_bounds(nk));
+                if (nk_select_label(nk, ed.maps[i], NK_TEXT_LEFT, sel) != sel && !exact)
                     snprintf(ed.name, sizeof(ed.name), "%s", ed.maps[i]);
             }
             nk_group_end(nk);
+            Ed_OpenListEnd("maps", ED_LIST_H);
         }
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
+        cstring_t const pick = Ed_OpenListPick(ed.name); /* the chosen row, not the filter's text (ed_openlist.c) */
         if (hit == 1) ed.dialog = DLG_NONE;
-        if ((open || hit == 0) && ed.name[0]) Ed_OpenMap(ed.name);
+        if ((open || hit == 0) && pick[0]) Ed_OpenMap(pick);
     }
     Ed_DialogEnd(shown);
 }
