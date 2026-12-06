@@ -240,7 +240,8 @@ static uint32_t const save_version = 31;
  * war3map.wpm again, and the walls Castle Fight builds that way were gone. */
 /* Version 169 saves the JASS VM's return-bug table (snapshot version 13): pre-1.24 maps read handles back by id. */
 /* Version 170 adds unitState_t.name: a unit's BlzSetUnitName text, written as text like the Hero's proper name. */
-/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal) as modifiers. */
+/* Version 171 adds unitState_t.passive: held item bonuses (attack speed, movement, life steal, mana regeneration)
+ * as modifiers. */
 static uint32_t const save_version = 171;
 
 #endif

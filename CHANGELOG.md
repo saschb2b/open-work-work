@@ -7,6 +7,8 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
+- **Sobi Mask works.** Carrying one makes a hero's mana come back half again as fast, and a second mask adds as
+  much again. Maps' own versions of the mask (Burbenog TD sells one) work the same way. Before, it did nothing.
 - **A worker's tree chop is no longer shown as a second attack.** A selected Peasant, Peon, Ghoul or other worker showed
   a second "Damage: 1 - 1" beside its attack, and siege units a copy of their attack against buildings; the info panel
   now shows their one attack as Warcraft III does. Gryphon Riders, dragons and other units with a real second attack
@@ -25,6 +27,7 @@ into `## X.Y.Z (YYYY-MM-DD)`.
   carried twice; Boots add 60 movement speed once, however many pairs you carry; Mask of Death heals by half the
   damage a hit does, ranged or melee. Map shops' versions of these items (X Hero Siege sells several) work the same
   way, and books of permanent damage add to a hero's damage. Before, all of them did nothing.
+
 - **Maps can rename units and Heroes, and take research back.** A map's script that names a boss or its Heroes
   (`BlzSetUnitName`, `BlzSetHeroProperName`, umlauts included) now shows those names in the info panel, the hover
   name and the Hero bar, for that one unit only. A round reset that lowers research (`BlzDecPlayerTechResearched`)

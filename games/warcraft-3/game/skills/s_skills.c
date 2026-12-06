@@ -349,7 +349,7 @@ static ability_t abilitylist[] = {
     // TODO: AIre a_item_restore  /* Item Heal/Mana Regain */
     { "AIra", CAbilityItemRestoreAoe, AB_ITEM | AB_POWERUP }, /* Item Area Heal/Mana Regain */
     { "AIta", CAbilityItemDetectAoe, AB_SPELL, SPELL_TARGET_POINT },  /* Crystal Ball */
-    // TODO: AIrm a_item_regen_mana  /* Item Mana Regeneration */
+    { "AIrm", CAbilityItemRegenMana, 0 },  /* Item Mana Regeneration / Sobi Mask */
     // TODO: AIil a_item_illusion  /* Item Illusions */
     { "AIdi", CAbilityItemDispelAoe, AB_ITEM | AB_POWERUP },  /* Item Area Dispel / Rune of Dispel Magic */
     { "AIfb", CAbilityAttackBonus, 0 },  /* Item Attack Fire Bonus (orb) */
@@ -370,7 +370,6 @@ static ability_t abilitylist[] = {
     { "AIad", CAbilityAuraDevotion, AB_PASSIVE },  /* Lion Horn item aura (code=aura) */
     { "AIcf", CAbilityItemImmolation, AB_PASSIVE | AB_UPDATE },  /* Held-item Immolation */
     { "AIzb", CAbilityAttackBonus, 0 },  /* Item Freeze Damage Bonus (orb) */
-    // TODO: Arel a_aura_regen_life  /* Item Life Regeneration */
     { "Aami", CAbilityAntiMagicShellInstant, AB_SPELL, SPELL_TARGET_UNIT },  /* Item Anti-Magic Shell Instant */
     // TODO: AIan a_simple_spell  /* Item Animate Dead */
     { "AIrs", CAbilityItemResurrection, AB_ITEM }, /* Scroll of Resurrection */
