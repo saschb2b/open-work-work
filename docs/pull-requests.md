@@ -120,7 +120,9 @@ the first and settle the second once per pull request.
   claude.ai/code/routines; at minute 7 of every hour), arms every open pull request into `dev` that is not armed,
   and merges `origin/dev` into each conflicting one, resolves the conflict and pushes. It skips drafts, releases,
   forks and an open "Decision for the owner"; a conflict it cannot resolve with confidence gets one comment naming
-  the files. It never force-pushes, rebases or merges without `--auto`. Its rules are its prompt on the routine; a
+  the files. It never force-pushes, rebases or merges without `--auto`. In Claude Code's cloud, GitHub's GraphQL
+  API is blocked, so `gh pr ...` and `pr_merge.py` fail there; a cloud session arms a pull request through REST,
+  `gh api -X PUT repos/saschb2b/open-work-work/pulls/N/ccr/auto_merge -f merge_method=merge`. Its rules are its prompt on the routine; a
   rule here that changes how conflicts are resolved goes into that prompt too.
 - **A red `dev`.** Auto-merge does not look at `dev`'s own run. Whoever's merge turned it red fixes forward at
   once (`gh run list --branch dev --workflow CI --limit 1`); a pull request that depends on another is armed only
