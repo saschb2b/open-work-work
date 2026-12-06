@@ -67,9 +67,9 @@ static bool TW_CameraOn(float px, float py) {
  * the picture once more, into the same texture. */
 static void TW_Step(void) {
     static float const from[2] = { 0, 0 }, to[2] = { 64, 64 };
-    struct nk_rect at;
+    struct nk_rect at = { 0 };
     struct nk_vec2 p;
-    float pts[8], mid[2];
+    float pts[8], mid[2], target[2] = { ed.cam.pos.x, ed.cam.pos.y };
     switch (te.stage) {
     case 0:
         if (!ed.doc.open || !te.renders || !TW_Picture(&at)) break;
@@ -80,7 +80,7 @@ static void TW_Step(void) {
         break;
     case 1:
         T_EQ(Ed_MiniBuilds(), tw.base);
-        T_ASSERT(Ed_MiniView(pts) && W3_MinimapPoint(ed.doc.w3e, ed.doc.w3i, &ed.cam.pos.x, mid));
+        T_ASSERT(Ed_MiniView(pts) && W3_MinimapPoint(ed.doc.w3e, ed.doc.w3i, target, mid));
         T_ASSERT(MIN(pts[0], pts[6]) < mid[0] && mid[0] < MAX(pts[2], pts[4]));
         T_ASSERT(MIN(pts[1], pts[3]) < mid[1] && mid[1] < MAX(pts[5], pts[7]));
         T_ASSERT(pts[2] - pts[0] > pts[4] - pts[6]); /* the far side of the view is the wider one */
