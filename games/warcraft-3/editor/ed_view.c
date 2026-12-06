@@ -8,6 +8,7 @@
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
+#include "ed_grid.h"
 #include "ed_region.h"
 #include "ed_select.h"
 #include "ed_pan.h"
@@ -157,7 +158,7 @@ bool Ed_GroundRect(float const rect[4], float pts[8]) {
 }
 
 /* A tinted rectangle on the ground; false when it is behind the camera or off the window. */
-static bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
+bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
     float pts[8], lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
     if (!Ed_GroundRect(rect, pts)) return false;
     FOR_LOOP(i, 4) lo[0] = MIN(lo[0], pts[i * 2]), lo[1] = MIN(lo[1], pts[i * 2 + 1]),
@@ -237,6 +238,7 @@ static void Ed_DrawOverlays(void) {
     if (nk_begin(nk, "overlay", nk_rect(0, 0, (float)ed.window.width, (float)ed.window.height),
                  NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
         struct nk_command_buffer *out = nk_window_get_canvas(nk);
+        Ed_DrawGrid(out);
         Ed_DrawPathing(out);
         Ed_DrawRegions(out);
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);

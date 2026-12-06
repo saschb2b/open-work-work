@@ -17,6 +17,7 @@
 #include "client/client.h"
 #include "client/cl_editor.h"
 #include "games/warcraft-3/editor/ed_local.h"
+#include "games/warcraft-3/editor/ed_grid.h"
 #include "test.h"
 
 #define TE_WINDOW_W 1280   // pixels; the stand-in's window, as the launcher tests'
