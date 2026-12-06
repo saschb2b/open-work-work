@@ -460,6 +460,15 @@ uint32_t SetPlayerTechResearched(jass_t *j) {
     if (whichPlayer) G_SetPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, setToLevel);
     return 0;
 }
+/* The inverse of AddPlayerTechResearched: the same level change, clamped at 0, takes back the upgrade's unit
+ * effects and offers the next level on the command card again at that level's cost. */
+uint32_t BlzDecPlayerTechResearched(jass_t *j) {
+    player_t *whichPlayer = jass_checkhandle(j, 1, "player");
+    int32_t techid = jass_checkinteger(j, 2);
+    int32_t levels = jass_checkinteger(j, 3);
+    if (whichPlayer) G_AddPlayerTechResearched(PLAYER_CLIENT(whichPlayer), (uint32_t)techid, -levels);
+    return 0;
+}
 uint32_t GetPlayerTechResearched(jass_t *j) {
     player_t *whichPlayer = jass_checkhandle(j, 1, "player");
     int32_t techid = jass_checkinteger(j, 2);

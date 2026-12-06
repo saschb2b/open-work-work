@@ -62,9 +62,12 @@ Natives whose shared-context branch already means everyone keep it and do not us
 timer-dialog display setters.
 
 Why it matters: `IsPlayerInForce(GetLocalPlayer(), GetPlayersAll())` (`CinematicModeBJ`,
-`TransmissionFromUnitWithNameBJ` and every `GetPlayersAll()` force test) is true in every lane, collapses to a
-shared `true`, and its branch runs in the shared context. Before the helper (since per-player values, PR #70) those
-natives returned without acting there, so a timer-driven intro (KGS TD) or a campaign cinematic left the interface,
+`TransmissionFromUnitWithNameBJ` and every `GetPlayersAll()` force test) is true in the lane of every player in the
+game. `ForceEnumPlayers` leaves out the neutrals and empty slots (PR #85), so those lanes are false, the value does not
+collapse, and the branch runs once in each player's context, reaching that player's client. A test of this needs its
+players in occupied slots (`t_shared_presentation.c` `seat_players`); with every slot empty the force is empty and
+nothing is presented. Before the helper (since per-player values, PR #70) these natives returned without acting in
+the shared context, where the force test then collapsed, so a timer-driven intro (KGS TD) or a campaign cinematic left the interface,
 the user control and the camera untouched. A 0.00 s timer trigger fires before `G_ClientBegin`; the client keeps the
 script's camera, `CLIENT_UI_CINEMATIC` state and `no_control` when it begins.
 
@@ -73,7 +76,7 @@ script's camera, `CLIENT_UI_CINEMATIC` state and `no_control` when it begins.
 The JASS snapshot (`jass_writesnapshot`, since `BZ_JASS_SNAPSHOT_VERSION` 12) writes a per-player value with the
 `present` tag `BZ_JASS_SNAPSHOT_PERPLAYER` (2) followed by one value per lane. Globals and the locals of sleeping
 coroutines keep their lanes across a save. Version 14 widened the lanes from 16 to 28 player numbers; snapshots before
-it are rejected, and the main save version moved to 170 with it ([save/load](save-load.md)).
+it are rejected, and the main save version moved to 174 with it ([save/load](save-load.md)).
 
 ## Accepted limits
 

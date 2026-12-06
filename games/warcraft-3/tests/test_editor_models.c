@@ -1,6 +1,6 @@
 /*
  * test_editor_models.c - the placements drawn as their models and the shadows redrawn after an edit
- * (games/warcraft-3/editor/ed_models.c, games/warcraft-3/common/w3_models.c, docs/editor.md#models-in-the-viewport),
+ * (games/warcraft-3/editor/ed_models.c, games/warcraft-3/common/w3_models.c, docs/editor/models.md),
  * with test_editor.h's hand, on the pathing maps Maps\Editor\Pathing.w3m and .w3x (test_editor_pathing.c describes
  * them): doodads XTst (Wall0.mdx), XBrg (Bridge.mdx), XBar and XNon (no model in the data), Zzzz (no table row), each
  * at z 0 facing 270 degrees at scale 1; and the codec units Hpal (player 0, colour 2), hfoo (0), nfod (12, no model),

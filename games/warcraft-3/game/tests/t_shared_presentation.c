@@ -12,8 +12,9 @@ void setup_test_world(void);
 
 /* KGS TD's intro: a 0.00 s timer trigger turns cinematic mode on for every player, places and pans the camera, and a
  * 4 s periodic timer pans on, rotates, shakes and finally ends the intro. CinematicMode is CinematicModeExBJ's local
- * block from Blizzard.j: with every player in the force, IsPlayerInForce(GetLocalPlayer(), f) is true for each, the
- * per-player value collapses to a shared true, and the branch runs in the shared context. */
+ * block from Blizzard.j: ForceEnumPlayers puts every player in the game in the force (not the neutrals or empty
+ * slots), so IsPlayerInForce(GetLocalPlayer(), f) is true in each seated player's lane and the branch runs in each of
+ * their contexts. */
 static cstring_t const intro_script =
     "globals\n"
     "    force everyone = null\n"
@@ -56,6 +57,13 @@ static cstring_t const intro_script =
     "    call TriggerAddAction(t, function GameStart)\n"
     "endfunction\n";
 
+static mapPlayer_t const human_slot = { .used = true, .playerType = kPlayerTypeHuman };
+
+/* The intro's players sit in Human slots. ForceEnumPlayers skips empty slots and the neutrals (PR #85, 1.29.2), so
+ * with no slot taken the intro's force was empty and nobody got cinematic mode; these tests predate that and broke on
+ * dev when both merged. Pass NULL to empty the slots again. */
+static void seat_players(mapPlayer_t const *slot) { FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) game.clients[k].mapplayer = slot; }
+
 /* Advance the real scheduler (G_RunFrame: timers, trigger events, clients) in 100 ms ticks until ms. */
 static void run_frames_until(uint32_t ms) {
     level.started = level.scriptsStarted = true;
@@ -79,10 +87,11 @@ static cstring_t presentation_messages(uint32_t number) {
 
 TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_player) {
     setup_test_world();
+    seat_players(&human_slot);
     T_ASSERT(run_test_jass(intro_script));
     run_frames_until(100);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    FOR_LOOP(k, MAX_PLAYERS) {
+    FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t const *gc = &game.clients[k];
         if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_EQ(gc->ps.client_ui_state, CLIENT_UI_CINEMATIC);
@@ -100,7 +109,7 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
 
     /* The periodic timer's first step pans on, starts a half-second rotation and shakes the camera source. */
     run_frames_until(4100);
-    FOR_LOOP(k, MAX_PLAYERS) {
+    FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t const *gc = &game.clients[k];
         if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_ASSERT(gc->camera.pan.active);
@@ -114,7 +123,7 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
     /* The second step ends the intro: the inverse gives every player its interface, control and a still camera. */
     run_frames_until(8100);
     T_ASSERT(!jass_rterror_pending(level.vm));
-    FOR_LOOP(k, MAX_PLAYERS) {
+    FOR_LOOP(k, PLAYER_NEUTRAL_AGGRESSIVE) {
         gameClient_t const *gc = &game.clients[k];
         if (!G_PlayerInMap(k)) continue; /* the classic test map's players 12-23 have no machine */
         T_EQ(gc->ps.client_ui_state, CLIENT_UI_GAME);
@@ -125,6 +134,7 @@ TEST(wc3_shared_presentation, camera_and_interface_from_timers_reach_every_playe
         T_FEQ(gc->camera.noise[CAMERA_NOISE_SOURCE].magnitude, 0.0f, 0.001f);
     }
     T_NULL(currentplayer);
+    seat_players(NULL);
 }
 
 /* A call inside `if GetLocalPlayer() == Player(1)` runs on player 1's machine alone and reaches player 1 only. */
@@ -191,6 +201,7 @@ TEST(wc3_shared_presentation, queries_answer_each_player_its_own_value) {
 TEST(wc3_shared_presentation, client_beginning_after_the_intro_started_keeps_it) {
     gameClient_t *gc = &game.clients[0];
     setup_test_world();
+    seat_players(&human_slot);
     T_ASSERT(run_test_jass(intro_script));
     T_ASSERT(!gc->connected);
     run_frames_until(100);
@@ -201,6 +212,7 @@ TEST(wc3_shared_presentation, client_beginning_after_the_intro_started_keeps_it)
     T_ASSERT(gc->camera.pan.active);
     T_FEQ(gc->camera.pan.destination.x, 432.0f, 0.001f); T_FEQ(gc->camera.pan.destination.y, -765.0f, 0.001f);
     T_FEQ(gc->camera.state.target_distance, 2345.0f, 0.001f);
+    seat_players(NULL);
 }
 
 #endif

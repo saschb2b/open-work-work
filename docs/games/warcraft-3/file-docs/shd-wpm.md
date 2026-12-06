@@ -17,7 +17,7 @@ Rows run south to north like the other map grids (row 0 is the bottom edge). The
 shadows into it for the sun of `UI\MiscData.txt` `[Light] Direction` (in 1.29.2 they fall north-east). The game draws
 it at half opacity in Classic shadows only; see [map renderer](../architecture/map-renderer.md#shadows). How the bake
 works (cliff models, doodads whose `Doodads.slk` `shadow` is 1, no destructables) and how close the editor's comes to
-the 1.29.2 maps is in the [editor's notes](../../../editor.md#shadows).
+the 1.29.2 maps is in the [editor's notes](../../../editor/shadows.md).
 
 ---
 
@@ -115,4 +115,4 @@ int      height             map_height * 4
 | `0xCE` | Map boundary edges |
 
 How World Editor 1.29.2 builds every cell from the terrain, the doodads and the game's tables, and how close the map
-editor's rebuild comes on the retail maps: [the editor's pathing](../../../editor.md#pathing).
+editor's rebuild comes on the retail maps: [the editor's pathing](../../../editor/pathing.md).

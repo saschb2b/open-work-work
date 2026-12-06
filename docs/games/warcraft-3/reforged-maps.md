@@ -56,7 +56,7 @@ classic map keeps its own 12-slot numbers, translated where map data and JASS me
 - The lobby builds 24 slot rows. TeamSetupContainer shows 15 (its 0.39 over PlayerSlot's 0.025) and the wheel over the
   rows scrolls the rest (`menu_fdf.lan_lobby_scrolls_24_slots_and_cycles_24_colours`).
 - The loading screen's `UI_STAT_LOADING_PLAYER_PROGRESS` rows cover players 0-23 (`UI_LOADING_PLAYERS`).
-- Versions: protocol 32, save 170 (browser 30), JASS snapshot 14 (28 lanes).
+- Versions: protocol 32, save 174 (browser 34), JASS snapshot 14 (28 lanes).
 - Not yet: retail's `TeamSetupScrollBar` (TeamSetup.fdf) is not drawn, because the menu library has no SCROLLBAR
   control and adding one changes the chat and map-list screens too; the allies dialog fits 11 other players
   (`hud_allies.c` TODO); the score screen's bar models carry twelve colour sequences
@@ -98,6 +98,7 @@ Registered in `api_module.c`; the Reforged block is at the end of `jass_funcs`.
 | Group | Natives | State |
 |---|---|---|
 | 1.29 unit stats | `BlzSet/GetUnitMaxHP`, `MaxMana`, `Armor`, `BaseDamage`, `DiceNumber`, `DiceSides`, `AttackCooldown`; `BlzGetUnitCollisionSize`, `BlzIsUnitInvulnerable`, `BlzSetUnitFacingEx`, `BlzPauseUnitEx` | implemented (`api_unitfield.h`) |
+| 1.29 names, research | `BlzSetUnitName`, `BlzSetHeroProperName`, `BlzDecPlayerTechResearched` | implemented: per-unit names ([coverage](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/jass-native-coverage.md#unit-and-hero-names)), [lowering research](research-and-upgrades.md#lowering-research) |
 | Unit fields | `BlzGet/SetUnitIntegerField`, `RealField`, `WeaponIntegerField`, `WeaponRealField` | implemented for the fields below |
 | Ability data | `BlzGetAbilityCooldown`, `BlzGetUnitAbilityCooldown`, `BlzGetUnitAbilityManaCost`, `BlzGetUnitAbility`, `BlzGetAbilityRealLevelField` | implemented (read the shared ability data) |
 | Effects | `BlzSetSpecialEffectPosition/X/Y/Z/Height/Scale/Yaw/Orientation/TimeScale/Color/Alpha/ColorByPlayer`, `BlzGetLocalSpecialEffectX/Y/Z`, `BlzPlaySpecialEffect` | implemented (`api_effect.h`); pitch and roll are dropped |

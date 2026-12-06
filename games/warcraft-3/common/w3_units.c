@@ -1,6 +1,6 @@
 /*
  * w3_units.c - a unit, building, hero, item or start location as World Editor 1.29.2 places it
- * (docs/editor.md#units-and-items). The rules were read off the 30,516 placements of war3mapUnits.doo in the 187 maps
+ * (docs/editor/units-and-items.md). The rules were read off the 30,516 placements of war3mapUnits.doo in the 187 maps
  * the 1.29.2 install ships; maptool -units counts how many keep each:
  *   - variation 0 and scale 1 on every axis;
  *   - facing: buildings, items and start locations Units\MiscData.txt's BuildingAngle (270 degrees), units and heroes

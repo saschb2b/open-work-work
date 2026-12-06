@@ -1,6 +1,6 @@
 /*
  * test_shadows.c - war3map.shd as World Editor 1.29.2 bakes it (games/warcraft-3/common/w3_shadow.c,
- * docs/editor.md#shadows), on a terrain built here: 9 by 9 vertices, 8 by 8 tiles, 32 by 32 cells, its south-west
+ * docs/editor/shadows.md), on a terrain built here: 9 by 9 vertices, 8 by 8 tiles, 32 by 32 cells, its south-west
  * corner at the world's origin, flat ground at height zero on layer 2. The sun is ts_light, not the stock (0.3, 0.3,
  * -0.25), and the models are the test's own: a box doodad TS_BOX wide and TS_BOX_TOP high that its table scale
  * TS_SCALE doubles, and a cliff model that is its tile's quad a layer up, so no rule can pass on a retail constant.

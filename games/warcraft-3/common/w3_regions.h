@@ -6,7 +6,7 @@
 
 /* A region (war3map.w3r) and a camera (war3map.w3c) as World Editor 1.29.2 makes them: where a drawn region's edges
  * go, the name, index and colour a new one takes, and what a new camera keeps of the view it is made from
- * (w3_regions.c, docs/editor.md#regions-and-cameras). The editor makes them with these; maptool -regions and -cameras
+ * (w3_regions.c, docs/editor/regions-and-cameras.md). The editor makes them with these; maptool -regions and -cameras
  * compare a map's with them. */
 
 #define W3_REGION_GRID 32.0f    // world units; the grid every edge of the 13,712 regions of the 284 1.29.2 maps lies

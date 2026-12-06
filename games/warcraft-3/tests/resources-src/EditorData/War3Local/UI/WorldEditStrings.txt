@@ -253,7 +253,7 @@ WESTRING_PLAYER_04="Spieler 5-R"
 WESTRING_PLAYER_05="Spieler 6-R"
 WESTRING_PLAYER_NA="Spieler NF-R"
 WESTRING_PLAYER_NP="Spieler NP-R"
-// The Region and Camera palettes, their dialogs and edits (docs/editor.md#regions-and-cameras).
+// The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-R
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-R
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-R
@@ -310,7 +310,7 @@ WESTRING_COLOR_GREEN=Grün-R
 WESTRING_COLOR_BLUE=Blau-R
 WESTRING_ADD=Hinzufügen-R
 
-// The properties dialogs of placed objects (docs/editor.md#object-properties).
+// The properties dialogs of placed objects (docs/editor/object-properties.md).
 WESTRING_MENU_EDITPROPS=E&igenschaften bearbeiten-R ...
 WESTRING_UNDO_MODIFY_DOODAD=Doodads modifizieren-R
 WESTRING_UNDO_MODIFY_UNIT=Einheiten modifizieren-R

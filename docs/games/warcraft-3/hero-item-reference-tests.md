@@ -58,14 +58,19 @@ CSV are not object-data verification.
 - **Clarity / Healing Salve / Rejuvenation potions / Scroll of Regeneration**
   need real simulation ticks *and* interruption from ordinary weapon damage and
   damaging spells; each affected unit stops its own periodic recovery.
-- **Ankh of Reincarnation** must revive the actual hero **7 seconds** after
-  death with **500 HP** (when consistent with the inspected archive data),
-  consume the item once, and avoid duplicating the hero/corpse.
+- **Ankh of Reincarnation** (`ankh`, `AIrc`) revives the actual hero after
+  DataA (**7**) seconds with DataB (**500**) life and DataC mana, where **-1**
+  keeps the mana it died with (WorldEditStrings `WESTRING_AEVAL_IRC3`, "Restored
+  Mana (-1 for current)"). The charge is spent at death, so the perishable Ankh
+  is gone before the hero returns. The hero's own Reincarnation (`AOre`, `ACrn`,
+  `ANrn`) goes first; the Ankh is used only when that is absent or cooling down.
+  `S_ReincarnationOnDeath` (`skills/s_requested_abilities.c`) owns both.
 - **Boots of Speed** give **one +60 movement-speed benefit even if two pairs
   are held**. Add/drop the second pair independently, perform a real movement
   order, and compare distance per simulation tick; don't compare only a tooltip.
-  `AIms` is currently a TODO in `s_skills.c` — preserve a failing behavioral
-  check instead of replacing it with an item-list validation.
+  `retail_item_effect.boots_of_speed_take_the_strongest_copy_and_add_to_base_speed`
+  covers it through `unit_movedistance`; see
+  [held item modifiers](status-effects.md#held-item-and-ability-modifiers-save-v171).
 - **Artifact Orb of Frost, Mask of Death and other Orbs:** extra damage from
   multiple orbs stacks but only one on-hit orb effect applies; inventory order
   and manually activated vs autocast attack modifiers choose the effect.
@@ -128,6 +133,17 @@ The latest full suite checkpoint passed these listed tests in both classic and T
     inventory, enters unit-target mode, selects a visible enemy, and verifies
     the charge is consumed, the target receives owner-marked temporary vision,
     the status follows it beyond the caster's sight, and the sight expires.
+
+13. `sight_bonus_item_extends_fog_sight_while_held`: Item Sight Range Bonus
+    (`AIsi`, stock DataA 500, and BattleShips' `A01W` with 1000) adds DataA to
+    the holder's day and night sight in the fog rasterizer through the
+    `WC3_STATUS_MOD_SIGHT_RANGE_FLAT` passive modifier; held copies add up like
+    Gloves of Haste (not checked against retail with two copies). Drop and sale
+    take it away, death keeps it, a save keeps it.
+14. `ankh_brings_the_hero_back_once_with_authored_life_and_mana`: the stock Ankh
+    (7 s, 500 life, mana kept) and BattleShips' `A06W` (3 s, 250 life, no mana)
+    through death, the scheduler and a save in the middle; dropped or sold
+    Ankhs do nothing and the next death is final.
 
 `wc3_ability_lifecycle.staff_of_sanctuary_teleports_stuns_and_heals_until_full`
 also exercises the installed `ANsa` contract with non-stock `DataA=7`: the

@@ -154,6 +154,9 @@ Relevant fields:
 - `AgiDefenseBonus`
 - `AgiAttackSpeedBonus`
 - `DefendDeflection`
+- `EtherealDamageBonus` (columns Normal, Pierce, Siege, Magic, Chaos, Spells, Hero; stock `0,0,0,1.66,0,1.66,0`)
+- `EtherealDamageBonusAlly` (stock 0: an ally's damage to an ethereal unit skips that multiplier)
+- `MagicImmunesResistDamage` (stock 1: script damage types pick what spell immunity blocks; see below)
 
 The defense-column order is:
 
@@ -323,6 +326,34 @@ attacking every selectable destructable merely because it has life.
 
 Relevant coverage is in `games/warcraft-3/game/tests/t_destructable.c`.
 
+## Script damage (`UnitDamageTarget`)
+
+`G_ScriptDamageAmount` (`s_attack.c`) is what a trigger's damage takes from a unit. It follows 1.29.2's unit damage
+method (`CUnit` vtable `+0x120`, `0x6677c0`; the native is `0x4aef70`). The native refuses an attack type above 7
+and returns true otherwise, even when the hit does nothing. A null `attacktype`/`damagetype` handle reads as 0.
+
+common.j's attack types are not `attackType_t`: `ATTACK_TYPE_NORMAL` (0) is the spells row, `MELEE` (1) the
+ordinary weapon one, then `PIERCE`, `SIEGE`, `MAGIC`, `CHAOS`, `HERO`; 7 has no name and uses the None row.
+
+1. Class, with `MagicImmunesResistDamage=1`: magical when the attack type is `MAGIC` or the damage type is one of
+   FIRE, COLD, LIGHTNING, DIVINE, MAGIC, SONIC, FORCE, DEATH, MIND, PLANT, DEFENSIVE, SPIRIT_LINK, SHADOW_STRIKE;
+   otherwise physical when the attack type is `MELEE`, `PIERCE`, `SIEGE`, `CHAOS` or `HERO`, or the damage type is
+   NORMAL, ENHANCED, POISON, DISEASE, ACID, DEMOLITION, SLOW_POISON. `ATTACK_TYPE_NORMAL` with UNKNOWN or UNIVERSAL is
+   neither. With the flag at 0, everything but NORMAL, ENHANCED, DEMOLITION and UNIVERSAL is magical and nothing is
+   physical.
+2. A magical hit does nothing to a spell-immune unit (`S_UnitSpellImmune`), a physical one nothing to an ethereal unit.
+3. Numeric armor reduces `DAMAGE_TYPE_NORMAL` only; ENHANCED and every other type skip it.
+4. Every hit takes the `DamageBonus` cell of its attack type and the target's defense type.
+5. An ethereal target multiplies by `EtherealDamageBonus` of the attack type, unless the source is an ally and
+   `EtherealDamageBonusAlly` is 0. So `MELEE` + UNIVERSAL on a banished unit does nothing (physical by attack type).
+6. A hit that gets through never falls below `min(amount, 1)`.
+
+Not modeled yet (`TODO`/`HACK` at the code): a negative amount with `ATTACK_TYPE_NORMAL` heals in retail and does
+nothing here; retail reads a unit in one flag state (seemingly under construction) as defense type normal without
+armor; destructables and items take the amount as given; the `attack`/`ranged` flags and the weapon type (impact
+sound) are unused. `wc3_script_damage.*` (`games/warcraft-3/game/tests/t_script_damage.c`) covers the rules with
+stock values and with non-stock Misc values, in ROC and TFT.
+
 ## Known Gaps
 
 The current implementation intentionally does not invent the larger Warsmash combat-listener architecture. Remaining work includes:
@@ -330,7 +361,7 @@ The current implementation intentionally does not invent the larger Warsmash com
 - attacker pre-damage listeners (critical strike, bash, Wind Walk, attack replacement/orbs);
 - low-ground miss and target evasion;
 - target damage-taken and final-damage listeners;
-- generic distinction between attack type and damage type / numeric-armor bypass;
+- generic distinction between attack type and damage type / numeric-armor bypass for abilities (script damage has it; see above);
 - `MSPLASH`, `MBOUNCE`, `MLINE`/`ALINE` damage behavior; `ARTILLERY` now has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay. `ALINE` still needs its distinct line-damage implementation before sharing the Attack Ground command;
 - both Attack 1 and Attack 2 target masks participate in ordinary unit target validation; the selected compatible profile drives the shared attack path. Full retail weapon-selection priorities and special weapon classes remain separate gaps;
 - separate Hero base-vs-bonus attributes for Warsmash-exact green primary-stat damage;
