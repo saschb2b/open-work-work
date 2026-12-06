@@ -335,6 +335,7 @@ WESTRING_UPGRADE_RESEARCHED=Erforscht-R
 // The Region and Camera palettes, their dialogs and edits (docs/editor/regions-and-cameras.md).
 WESTRING_MENU_CAMERAS=Ka&meras-R
 WESTRING_MENU_GAMECAMERASNAP=Zur &Spielkamera-R
+WESTRING_MENU_MINIMAP=&Minikarte-R
 WESTRING_PALETTE_REGIONS=Gebiet-Palette-R
 WESTRING_PALETTE_CAMERAS=Kamera-Palette-R
 WESTRING_UNDO_ADD_REGION=Gebiet hinzufügen-R
