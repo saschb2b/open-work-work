@@ -15,8 +15,9 @@
 #define ED_OBJ_TREE 0.38f      // the tree's share of the window's width
 #define ED_OBJ_TAB_PAD 8.0f    // pixels; room each side of a tab's text
 #define ED_OBJ_MENU_PAD 24.0f  // pixels; room in the Edit menu beside its longest item and keys
-#define ED_OBJ_MAX_ROWS 2048   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
-                               // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels
+#define ED_OBJ_MAX_ROWS 4096   // field list rows: 1.29.2's UnitMetaData.slk has 267 rows, DoodadMetaData.slk's 35
+                               // repeat at most 10 times, 8 of UpgradeMetaData.slk's 37 for at most 100 levels; an
+                               // ability of 100 levels has 14 leveled fields of every ability and up to 9 of its own
 #define ED_OBJ_CHANGED_R 192   // a changed value's colour, red
 #define ED_OBJ_CHANGED_B 192   // and blue: a purple apart from the list's text
 #define ED_OBJ_MAX_CHOICES 256 // choices a value dialog offers: 1.29.2's longest type, upgradeEffect, has 33

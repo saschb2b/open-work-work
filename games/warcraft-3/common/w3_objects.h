@@ -9,8 +9,8 @@
  * its *MetaData.slk (the field's modification id, the table and column a standard object's value comes from, its
  * category, display name, sort key, type and limits), the choices of each field type from UI\UnitEditorData.txt, a
  * standard object's value from the tables and profile files the metadata names, and the edits World Editor makes to
- * a map's object data (war3map.w3u, w3t, w3b, w3d, w3q): a field changed or reset, a custom object made with World
- * Editor's new id, copied or deleted. Data only, shared by the editor's Object Editor (games/warcraft-3/editor/
+ * a map's object data (war3map.w3u, w3t, w3b, w3d, w3a, w3h, w3q): a field changed or reset, a custom object made
+ * with World Editor's new id, copied or deleted. Data only, shared by the editor's Object Editor (games/warcraft-3/editor/
  * ed_object.c) and maptool -objects. */
 
 #define W3O_MAX_TABLES 8  // base tables one kind reads: the units' UnitData, UnitBalance, UnitUI, UnitWeapons,
@@ -19,9 +19,10 @@
 #define W3O_ID_BASE 36    // the number's digits 0-9 then A-Z, as I009 is followed by I00A in the 1.29.2 maps
 #define W3O_MAX_VALUE 1024 // bytes of one value as text: the longest 1.29.2 profile tooltip is about 600
 
-/* The kinds of object the Object Editor edits, in its tabs' order as far as the editor has them. TODO: World Editor
- * 1.29.2 has Abilities and Buffs/Effects (war3map.w3a, w3h) between Doodads and Upgrades. */
-typedef enum { W3O_UNITS, W3O_ITEMS, W3O_DESTS, W3O_DOODADS, W3O_UPGRADES, W3O_KINDS } w3ObjKind_t;
+/* The kinds of object the Object Editor edits, in its tabs' order. */
+typedef enum {
+    W3O_UNITS, W3O_ITEMS, W3O_DESTS, W3O_DOODADS, W3O_ABILITIES, W3O_BUFFS, W3O_UPGRADES, W3O_KINDS
+} w3ObjKind_t;
 
 /* Which objects a field applies to: the metadata's useUnit, useBuilding, useHero and useItem. */
 enum { W3O_USE_UNIT = 1, W3O_USE_BUILDING = 2, W3O_USE_HERO = 4, W3O_USE_ITEM = 8 };
@@ -37,10 +38,15 @@ typedef struct {
     uint32_t use;       /* W3O_USE_*: units and items share UnitMetaData.slk */
     cstring_t const *profiles; /* the files of the metadata's "Profile" table; NULL ends the list */
     bool ext;           /* a new file's modifications carry level and data-pointer words (W3L_EXT) */
-    uint32_t levels;    /* the field that holds how many levels an object has (an upgrade's glvl): a field with repeat
-                         * then has one value per level, numbered from 1. 0: a field with repeat has that many numbered
-                         * columns (a doodad's variations) */
+    uint32_t levels;    /* the field that holds how many levels an object has (an upgrade's glvl, an ability's alev): a
+                         * field with repeat then has one value per level, numbered from 1. 0: a field with repeat has
+                         * that many numbered columns (a doodad's variations) */
     cstring_t list;     /* the table whose rows are the kind's standard objects, for a kind no palette lists */
+    cstring_t code;     /* the list table's column of the code an object runs (AbilityData.slk's code beside its alias):
+                         * a field of one code's objects alone names it (w3ObjField_t.specific) */
+    cstring_t shown;    /* the list table's column that is 0 for an object World Editor does not list (useInEditor) */
+    cstring_t sort;     /* the list table's column the Object Editor's tree groups by below the race (sort: unit, hero
+                         * or item) */
     cstring_t effects;  /* Units\UpgradeEffectMetaData.slk: what an effect's values are (w3ObjEffect_t) */
 } w3ObjKindInfo_t;
 
@@ -59,7 +65,13 @@ typedef struct {
     char *minv, *maxv;       /* limits; empty: none; TTName, TTDesc, TTUber: World Editor's own lengths */
     int32_t index;           /* -1 or 0: the whole cell; else the element of a list the field and its siblings split */
     uint32_t repeat;         /* DoodadMetaData: the field has numbered columns vertR01 ... and as many levels;
-                              * UpgradeMetaData: not 0 when the field has a value per level (w3ObjKindInfo_t.levels) */
+                              * UpgradeMetaData, AbilityMetaData: not 0 when the field has a value per level
+                              * (w3ObjKindInfo_t.levels), and for a table's field the numbered columns it has (Cast1 to
+                              * Cast4) */
+    uint32_t data;           /* AbilityMetaData: 1 to 9 for a field that is one of an ability's Data A to Data I cells
+                              * (its columns DataA1 ...), which a modification names in its data pointer; else 0 */
+    char *specific, *exclude; /* useSpecific: the objects, by id or code, that alone have the field (what Data A means
+                              * depends on the ability); notSpecific: the objects that lack a field every other has */
     uint32_t append;         /* appendIndex 1: a level past the first has a profile key of its own, the field's name
                               * and the level less one (Requires, Requires1 ...); else one key's comma list */
     char *effect;            /* effectType: EffectID for the field that names an upgrade's effect, Base, Mod or Code
@@ -120,6 +132,8 @@ typedef struct {
     char *names;             /* the repeated fields' numbered column names the schema points to */
     uint32_t cells;
     int32_t version;         /* the cell of the list table's version column (1: The Frozen Throne's object); else -1 */
+    int32_t code, shown, sort; /* the cells of the list table's code, shown and sort columns (w3ObjKindInfo_t);
+                              * else -1 */
     void *rows;
     uint32_t count;
     size_t stride;
@@ -161,19 +175,30 @@ void W3_FreeObjData(w3ObjData_t *d);
 w3ObjField_t const *W3_ObjField(w3ObjData_t const *d, uint32_t id);
 /* Whether a field shows for an object of a W3O_USE_* class (0: a kind without use* columns, every field). */
 bool W3_ObjFieldFor(w3ObjField_t const *f, uint32_t use);
-/* How many numbered columns a field has in its table: a doodad's repeat, 1 for a field of a kind with levels. */
+/* How many numbered columns a field has in its table: a doodad's repeat, an ability's leveled table field's (Cast1 to
+ * Cast4); 1 for any other, a profile field of a kind with levels among them (one key holds every level). */
 uint32_t W3_ObjColumns(w3ObjData_t const *d, w3ObjField_t const *f);
 /* Whether a field has a value per level of its object: a field with repeat of a kind with levels. */
 bool W3_ObjLeveled(w3ObjData_t const *d, w3ObjField_t const *f);
 /* A standard object's value of a field at level (a repeated field's 1 on, else 0) copied to out, its quotes taken
- * off: a numbered column, or for a kind with levels the level's element of the profile's comma list (the last when it
- * has fewer; a comma inside quotes is the element's own) or the level's own key (append). False, out empty, when
- * the tables have no such object or cell. */
+ * off: a numbered column (the last for a level past them), or for a kind with levels the level's element of the
+ * profile's comma list (the last when it has fewer; a comma inside quotes is the element's own) or the level's own
+ * key (append). False, out empty, when the tables have no such object or cell. */
 bool W3_ObjBase(w3ObjData_t const *d, uint32_t id, w3ObjField_t const *f, uint32_t level, char *out, size_t size);
 /* Whether the tables list a standard object. */
 bool W3_ObjStandard(w3ObjData_t const *d, uint32_t id);
-/* The ith standard object of a kind with a list table, tft set when its row's version is 1; 0 past the last. */
-uint32_t W3_ObjListed(w3ObjData_t const *d, uint32_t i, bool *tft);
+/* The ith standard object of a kind with a list table, tft set when its row's version is 1, hidden when its shown
+ * column is 0 (World Editor does not list it); 0 past the last. */
+uint32_t W3_ObjListed(w3ObjData_t const *d, uint32_t i, bool *tft, bool *hidden);
+/* The code a standard object runs, its list table's code column (an ability's alias ACbz runs AHbz); 0 when the
+ * kind has no such column or the tables no such object. */
+uint32_t W3_ObjCode(w3ObjData_t const *d, uint32_t id);
+/* A standard object's value of its list table's sort column; NULL when the kind or the object has none. */
+cstring_t W3_ObjSort(w3ObjData_t const *d, uint32_t id);
+/* Whether an object of base has a field: one with useSpecific when the list names base or the code base runs, any
+ * other unless notSpecific does. TODO: World Editor 1.29.2's rule is its code's; by id or by code is what places the
+ * modifications of the 1.29.2 maps' abilities (docs/editor/abilities.md), not compared with it running. */
+bool W3_ObjFieldOf(w3ObjData_t const *d, w3ObjField_t const *f, uint32_t base);
 /* The field that names the effect a value field (Base, Mod, Code) belongs to; NULL for any other field. */
 w3ObjField_t const *W3_ObjEffectField(w3ObjData_t const *d, w3ObjField_t const *f);
 /* What a value field holds for an object whose effect of the field's slot is effect; NULL when the effect has no such
@@ -189,7 +214,7 @@ void W3_ObjFormat(w3ObjValue_t const *v, char *out, size_t size);
 objRecord_t *W3_ObjRecord(objFile_t const *f, uint32_t id);
 objMod_t *W3_ObjMod(objRecord_t const *r, uint32_t field, uint32_t level);
 /* A field of an object set as World Editor sets it: the modification replaced or added (a standard object's record
- * made when it has none); level as W3_ObjBase. A string value is copied. False, nothing changed, when memory runs
+ * made when it has none) with the field's data pointer; level as W3_ObjBase. A string value is copied. False, nothing changed, when memory runs
  * out or the object is neither standard nor custom. */
 bool W3_ObjSet(objFile_t *f, w3ObjData_t const *d, uint32_t id, w3ObjField_t const *field, uint32_t level,
                w3ObjValue_t const *v);
@@ -210,7 +235,8 @@ uint32_t W3_ObjNewId(objFile_t const *f, w3ObjData_t const *d, uint32_t base);
 bool W3_ObjAdd(objFile_t *f, uint32_t base, uint32_t id, objRecord_t const *copy);
 /* A custom object removed, or a standard object's modifications; false when the file has no such record. */
 bool W3_ObjRemove(objFile_t *f, uint32_t id);
-/* A new object file as World Editor 1.29.2 writes one: version 2, w3d and w3q with level and data-pointer words. */
+/* A new object file as World Editor 1.29.2 writes one: version 2, w3d, w3a and w3q with level and data-pointer
+ * words. */
 objFile_t *W3_ObjNewFile(w3ObjKind_t kind);
 
 #endif
