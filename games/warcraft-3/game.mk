@@ -200,7 +200,7 @@ WC3_MAPDOC_SRCS := $(WC3_DIR)/common/w3_codec.c $(WC3_DIR)/common/w3_mapfiles.c 
                    $(WC3_DIR)/common/w3_placing.c $(WC3_DIR)/common/w3_props.c $(WC3_DIR)/common/w3_units.c \
                    $(WC3_DIR)/common/w3_regions.c $(WC3_DIR)/common/w3_shadow.c $(WC3_DIR)/common/w3_blp.c $(WC3_DIR)/common/w3_minimap.c \
                    $(WC3_DIR)/common/w3_models.c $(WC3_DIR)/common/w3_newmap.c $(WC3_DIR)/common/w3_objects.c \
-                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c
+                   $(WC3_DIR)/common/w3_jassgen.c $(WC3_DIR)/common/w3_scenario.c $(WC3_DIR)/common/w3_melee.c
 WC3_EDITOR_TARGET := $(if $(filter gles3,$(GL_BACKEND)),,editor)
 BINARY       := $(BIN_DIR)/openwarcraft3$(EXE_EXT)
 MPQ_TEST     := $(BIN_DIR)/test_mpq_compat$(EXE_EXT)
@@ -647,7 +647,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		-new Rhme -obj R000.glvl=5 -obj R000.gglb=110 -obj R000.gglm=30 -obj R000.gnam:1=Erste -obj R000.gnam:4=Vierte \
 		-save $(TESTS_RES_DIR)/Maps/Launch-objects.w3m >/dev/null
 	@# The maps File > New Map makes from the editor's data in each edition (docs/editor/new-map.md), which read and
-	@# write back byte for byte through the map-file codecs, with the script test_editor_newmap.c pastes into them put
+	@# write back byte for byte through the map-file codecs and are melee maps (maptool -melee), with the script test_editor_newmap.c pastes into them put
 	@# in by maptool -script: test-wc3-map-launch plays them.
 	@python3 tools/wc3fixturegen.py $(EDITOR_DATA_DIR)/NewMap newmap-script
 	@for ext in w3m w3x; do \
@@ -655,6 +655,7 @@ $(TESTS_MPQ): | $(TESTS_DIR)
 		if [ $$ext = w3x ]; then mpqs="$$mpqs War3x War3xLocal"; fi; \
 		for mpq in $$mpqs; do set -- "$$@" -data $(EDITOR_DATA_DIR)/$$mpq.mpq; done; \
 		{ $(BIN_DIR)/maptool$(EXE_EXT) -newmap "$$@" -save $$new && $(BIN_DIR)/maptool$(EXE_EXT) -roundtrip $$new && \
+		  $(BIN_DIR)/maptool$(EXE_EXT) -melee $$new "$$@" && \
 		  $(BIN_DIR)/maptool$(EXE_EXT) -script $$new "$$@" -j $(EDITOR_DATA_DIR)/NewMap/war3map.j \
 			-save $(TESTS_RES_DIR)/Maps/Launch-newmap.$$ext; } > $(TESTS_DIR)/newmap.log 2>&1 || \
 		{ cat $(TESTS_DIR)/newmap.log; exit 1; }; \
