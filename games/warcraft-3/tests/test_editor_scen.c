@@ -144,7 +144,7 @@ TEST(editor, scenario_data_follows_the_edition) {
     T_STREQ(eds.text[C_RESET], "%s auf Vorgabe zurücksetzen-R");
     T_STREQ(Ed_Text(S_SCENARIOPROPS), "Szenario-Eigenschaften-R");
     T_STREQ(Ed_Text(S_MENU_PLAYERPROPS), "Spieler-Eigenschaften-R ...");
-    T_EQ(ARRAY_COUNT(eds.abilities), 6u);
+    T_EQ(ARRAY_COUNT(eds.abilities), 7u); /* the table's last is AHhb, the game fixtures' Holy Light */
     edTechRow_t const *a = eds.abilities;
     T_ASSERT(a[0].b.value == MAKEFOURCC('A', 'X', 'h', 'b') && !strcmp(a[0].b.text, "Heilen-R") && a[0].shown);
     T_STREQ(a[0].b.icon, "ReplaceableTextures\\CommandButtons\\BTNTestAXhb-R.blp");
@@ -163,7 +163,7 @@ TEST(editor, scenario_data_follows_the_edition) {
     T_ASSERT(ex.Init(NULL));
     T_ASSERT(eds.parts[SC_DLG].w == 498 && eds.parts[SC_PANE].x == 9 && eds.values[SCV_SLOT_H] == 20);
     T_STREQ(eds.text[C_TAB_FORCES], "Streitmächte-X");
-    T_ASSERT(ARRAY_COUNT(eds.abilities) == 7 && eds.abilities[6].tft && !strcmp(eds.abilities[6].b.text, "Mondlicht-X"));
+    T_ASSERT(ARRAY_COUNT(eds.abilities) == 8 && eds.abilities[6].tft && !strcmp(eds.abilities[6].b.text, "Mondlicht-X"));
     T_ASSERT(ARRAY_COUNT(eds.upgrades) == 4 && !eds.upgrades[2].tft);
     T_ASSERT(eds.upgrades[3].tft && eds.upgrades[3].levels == 2); /* RXtf, after Rhme */
     ex.Shutdown();

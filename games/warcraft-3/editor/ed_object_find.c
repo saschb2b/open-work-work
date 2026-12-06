@@ -18,6 +18,8 @@ static cstring_t const ed_obj_tabs[W3O_KINDS] = {
     [W3O_ITEMS] = "items",
     [W3O_DESTS] = "destructables",
     [W3O_DOODADS] = "doodads",
+    [W3O_ABILITIES] = "abilities",
+    [W3O_BUFFS] = "buffs",
     [W3O_UPGRADES] = "upgrades",
 };
 

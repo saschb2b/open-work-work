@@ -74,7 +74,7 @@
 typedef enum {
     S_APPNAME,
     S_MENU_FILE, S_MENU_EDIT, S_MENU_VIEW, S_MENU_OPEN, S_MENU_SAVE, S_MENU_SAVEAS, S_MENU_TESTMAP, S_MENU_EXIT,
-    S_MENU_NEW, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR,
+    S_MENU_NEW, S_MENU_UNDO, S_MENU_REDO, S_MENU_CLEAR, S_MENU_VIEWSELECTION, S_HOTKEY_HOME,
     S_UNDO_TRANSLATE_DOODAD, S_UNDO_TRANSLATE_UNIT, S_UNDO_DELETE_DOODAD, S_UNDO_DELETE_UNIT,
     S_MENU_DOODADS, S_MENU_UNITS, S_MENU_PATHING, S_MENU_REGIONS,
     S_TOOLBAR_NEW, S_TOOLBAR_OPEN, S_TOOLBAR_SAVE, S_TOOLBAR_UNDO, S_TOOLBAR_REDO, S_TOOLBAR_TESTMAP,
@@ -205,7 +205,7 @@ typedef struct {
     edCmdKind_t kind;
     edLayer_t layer;
     uint32_t index;
-    float from[2], to[2]; /* CMD_MOVE: x and y before and after */
+    float from[2], to[2], z[2]; /* CMD_MOVE: x and y before and after, and z (ed_height.c) */
     /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or
      * Scenario's files (ed_props.h); CMD_OBJECTS: the Object Editor's (ed_object.h); CMD_RESIZE (ed_resize.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
@@ -276,7 +276,7 @@ typedef struct {
     bool layers[LAYER_COUNT];
     edPick_t sel;
     edDrag_t drag;
-    float drag_from[2];
+    float drag_from[3];
     edDialog_t dialog;
     edAfter_t after;
     PATHSTR pending;          /* the map Open chose while the discard question is up */
@@ -391,6 +391,7 @@ void Ed_DialogEnd(bool shown);
 void Ed_Put(float x, float y, float w, float h);
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count);
 bool Ed_PalButton(edButton_t const *b, bool chosen);
+bool Ed_MenuRow(cstring_t label, cstring_t keys, bool can);
 float Ed_TextWidth(cstring_t text);
 cstring_t Ed_Title(edString_t s, char *out, size_t size);
 

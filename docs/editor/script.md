@@ -9,8 +9,17 @@ numbers beside it; Close Module (`WESTRING_MENU_CLOSEMODULE`) or its close box s
 A map without a script, as [New Map](new-map.md) makes it before its first save, gets an empty `war3map.j` when the
 window opens; the map stays unchanged until something is typed or pasted in, and a save writes
 [the generated script](map-script.md) into a script still empty.
-While the caret is in the text, plain keys (Delete, the layers' letters, F4) are the text's; Ctrl shortcuts stay the
-editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
+While the caret is in the text, the plain keys that type or edit (Delete, the layers' letters) are the text's; Ctrl
+shortcuts stay the editor's, so Ctrl+Z is the editor's Undo, never Nuklear's.
+
+**Closing it by key** (beyond World Editor, whose Trigger Editor is a window of its own beside the main one; this one
+covers the whole view): Escape closes the window when no menu and no dialog is up, with the caret in the text or not
+(`Ed_ScriptEscape`, asked by `Ed_Shortcut` before the viewport's own Escape, so a selection or a chosen brush stays),
+and F4, like the Module menu's item, closes the window it opened (`Ed_CmdScriptsToggle`). A function key is no
+text, so F4 and F6 work with the caret in the text too. Nothing is lost: the text is the document's script from the
+frame it is typed. Escape keeps its order: a menu or drop-down first, then a dialog's Cancel
+([Escape](escape.md)), then the script window
+(`editor.escape_and_f4_close_the_script_window`, `test_editor_scriptkeys.c`).
 
 **TODO, what this window stands in for:** World Editor 1.29.2 never shows `war3map.j`. Its Trigger Editor lists the GUI
 triggers of `war3map.wtg` and the custom script code of `war3map.wct`, and writes `war3map.j` from them at every save.
@@ -46,6 +55,20 @@ over the map's custom script code.
   | `REDEFINITION` | a type, global, native or function declared twice |
   | `ARG_COUNT` | a call with more or fewer arguments than the function takes |
   | `UNKNOWN` | the check could not run |
+
+  A reserved word of JASS (`code`, `handle`, `integer`, `real`, `boolean`, `string`, `nothing` and the grammar's
+  words such as `set`, `loop`, `null`) as the name of a parameter, local or global is `EXP_VAR_NAME`, as a function's
+  name `EXP_FUNC_NAME`; a base type still names a type. The parser used to take them, so the map KGS TD, whose script
+  named a parameter and a local `code`, passed the check and played here, while Warcraft III 1.29.2 did not compile
+  its script and showed its lobby without player slots. The game's own VM parses with the same rule, so such a map
+  fails here as it does in retail (`test_editor_script_keywords.c`). To compare a script with retail's stricter
+  compiler, `pjass.exe` ships with Reforged in `_retail_/x86_64/JassHelper/` and runs under Wine:
+  `wine pjass.exe common.j Blizzard.j war3map.j` (it also checks types, which `jass_check` does not). Retail itself
+  answers too: `Warcraft III.exe -window -loadfile "Maps\Sub\x.w3x"` (a path under the install) under Proton's
+  `files/bin/wine` on a hidden `Xvfb` server, with frames grabbed by `ffmpeg -f x11grab`, shows such a script as an
+  empty error box and a good one in game. Outside Proton's launcher, its `d3d9.dll` needs the `libvkd3d*.dll` from
+  `files/share/default_pfx/drive_c/windows/{system32,syswow64}` copied into the prefix, else the game reports it
+  cannot initialize DirectX (`-opengl` does not avoid that).
 
   It runs on File > Validate Map Triggers (`WESTRING_MENU_VALIDATE_MAP_TRIGGERS`; **TODO:** where World Editor puts it
   is its code's), before Save and Save As when `war3map.j` changed, and before Test Map (Ctrl+F9); once per change of

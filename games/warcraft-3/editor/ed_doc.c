@@ -4,6 +4,8 @@
  * otherwise W3Map_Save packs a new one (docs/editor.md).
  */
 #include "ed_doodad.h"
+#include "ed_height.h"
+#include "ed_props.h"
 #include "ed_resize.h"
 #include "ed_object.h"
 #include "ed_unit.h"
@@ -11,6 +13,7 @@
 #include "ed_models.h"
 #include "ed_mapscript.h"
 #include "ed_melee.h"
+#include "ed_backup.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -172,11 +175,13 @@ static bool Ed_Rebase(cstring_t disk) {
     return true;
 }
 
-/* Write the document to a disk file: the archive as it was when no file changed, else a new one. */
-static bool Ed_Write(cstring_t disk) {
+/* Write the document to a disk file: the archive as it was when no file changed, else a new one. A save (backup)
+ * first keeps the file it replaces as its backup (ed_backup.c); test-play's copy has none. */
+static bool Ed_Write(cstring_t disk, bool backup) {
     char err[256] = "";
     if (!Ed_ScriptReady(false)) return false; /* a changed script with errors is not written, as World Editor's */
     ed.status[0] = '\0'; /* before the script is written: what that says stays on the status bar after the save */
+    if (backup && !Ed_Backup(disk)) return false;
     /* World Editor writes the script on every save: a changed map's generated parts follow its files, and a map
      * without a script (New Map's) gets the whole one (ed_mapscript.c) */
     if (!Ed_Unchanged() || Ed_ScriptMissing()) Ed_MapScriptSave();
@@ -195,7 +200,7 @@ static bool Ed_Write(cstring_t disk) {
 }
 
 bool Ed_Save(void) {
-    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk)) return false;
+    if (!ed.doc.open || !ed.doc.disk[0] || !Ed_Write(ed.doc.disk, true)) return false;
     ed.doc.saved = (int32_t)ed.doc.done;
     return true;
 }
@@ -206,7 +211,7 @@ bool Ed_SaveAs(cstring_t path) {
     if (!ed.doc.open) return false;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps, such as Maps\\MyMap.w3x"), false;
-    if (!Ed_Write(disk)) return false;
+    if (!Ed_Write(disk, true)) return false;
     snprintf(ed.doc.path, sizeof(ed.doc.path), "%s", path);
     snprintf(ed.doc.disk, sizeof(ed.doc.disk), "%s", disk);
     ed.doc.saved = (int32_t)ed.doc.done;
@@ -218,7 +223,7 @@ bool Ed_WriteCopy(cstring_t path) {
     PATHSTR disk;
     if (!ed.ei.FS_UserMapPath(path, disk, sizeof(disk)))
         return Ed_Fail(S_ERROR_CANTSAVE, path, "not a map path below Maps"), false;
-    return Ed_Write(disk);
+    return Ed_Write(disk, false);
 }
 
 bool Ed_Dirty(void) { return ed.doc.open && ed.doc.saved != (int32_t)ed.doc.done; }
@@ -267,7 +272,10 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     size_t const size = ed_places[cmd->layer].size;
     uint8_t swap[sizeof(cmd->rec)];
     uint8_t *at = cmd->kind == CMD_MODIFY ? Ed_List(cmd->layer)->recs + cmd->index * size : NULL;
-    if (cmd->kind == CMD_MOVE) memcpy(Ed_Pos(cmd->layer, cmd->index), forward ? cmd->to : cmd->from, sizeof(cmd->to));
+    if (cmd->kind == CMD_MOVE) {
+        float *pos = Ed_Pos(cmd->layer, cmd->index);
+        memcpy(pos, forward ? cmd->to : cmd->from, sizeof(cmd->to)), pos[2] = cmd->z[forward];
+    }
     else if (at) memcpy(swap, at, size), memcpy(at, &cmd->rec, size), memcpy(&cmd->rec, swap, size);
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
@@ -311,10 +319,13 @@ void Ed_Redo(void) {
 }
 
 /* A drag ended: the record is at to already; the history learns where it came from. The pathing under a doodad's
- * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. */
+ * footprint, which stayed where it stood during the drag, is rebuilt where it stood and where it stands. The record
+ * still has the z it had at from: at to it stands on the ground there, as high over it as it was (ed_height.c). It
+ * kept its z before, so one dragged up a hill sank into it. */
 void Ed_Move(edLayer_t layer, uint32_t index, float const from[2], float const to[2]) {
+    float const z = Ed_Pos(layer, index)[2];
     edCmd_t cmd = { .kind = CMD_MOVE, .layer = layer, .index = index, .from = { from[0], from[1] },
-                    .to = { to[0], to[1] } };
+                    .to = { to[0], to[1] }, .z = { z, Ed_MovedZ(layer, index, (float[]){ from[0], from[1], z }, to) } };
     Ed_PathPlace(&cmd);
     Ed_Apply(&cmd, true);
     Ed_PathEnd(&cmd);

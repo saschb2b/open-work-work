@@ -1,7 +1,27 @@
 // Test fixture for the map editor (docs/editor/scenario.md): the Scenario dialog's ability names (The Frozen Throne).
+// Abilities and buffs for the Object Editor's tabs (docs/editor/abilities.md): AXhb has a tooltip for each level,
+// its Ubertip quoted with a comma of its own, its Tip one value short of its levels; a buff is named by its
+// EditorName, one without by its Bufftip.
 [AXhb]
 Name=Heilen-X
+Tip=Heilen [Stufe 1]-X,Heilen [Stufe 2]-X
+Ubertip="Heilt, ein wenig-X","Heilt mehr-X","Heilt am meisten-X"
+Hotkey=E
 [AXhh]
 Name=Heiliges Licht-X
+Researchtip=Heiliges Licht erlernen-X
+Tip=Licht 1-X,Licht 2-X,Licht 3-X
 [AXhx]
 Name=Versteckt-X
+[AHhb]
+Name=Heiliges Licht des Spiels-X
+[BXhb]
+Bufftip=Geheilt-X
+Buffubertip="Diese Einheit wird geheilt, langsam-X"
+[BXhh]
+EditorName=Licht (Zaubernder)-X
+Bufftip=Licht-X
+[XXhb]
+EditorName=Heilen (Effekt)-X
+[BXhx]
+Bufftip=Versteckt-X
