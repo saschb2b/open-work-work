@@ -15,7 +15,7 @@ float Ed_Scale(void) {
 }
 
 /* A pointer event's place in editor pixels: SDL gives window pixels. xrel and yrel stay window pixels, so a slow drag
- * at 200% does not round to nothing; the pan (ed_view.c) is per window pixel. */
+ * at 200% does not round to nothing; the pan (ed_pan.c) follows the pointer's place, not them. */
 SDL_Event Ed_Scaled(SDL_Event const *in) {
     SDL_Event e = *in;
     if (e.type == SDL_MOUSEMOTION)

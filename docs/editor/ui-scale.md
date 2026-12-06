@@ -13,8 +13,8 @@ size and the map keeps the window's full resolution.
 | Where | In |
 |---|---|
 | `ed.window`, Nuklear's layout and input, overlays, `Ed_Project` | editor pixels: the window's size divided by `ed.scale` (`Ed_Frame`) |
-| SDL's pointer events | window pixels, divided on the way in (`Ed_Scaled`: `x` and `y`; `xrel` and `yrel` stay window pixels, so a slow drag at 200% does not round to nothing and the pan stays per window pixel) |
-| `re.TraceLocation`, `re.TraceEntity` | window pixels: `Ed_Trace` and `Ed_PickModel` multiply on the way out |
+| SDL's pointer events | window pixels, divided on the way in (`Ed_Scaled`: `x` and `y`; `xrel` and `yrel` stay window pixels, so a slow drag at 200% does not round to nothing; the pan, `ed_pan.c`, follows the pointer's place) |
+| `re.TraceLocation`, `re.TraceEntity` | window pixels: `Ed_Trace` (also the pan's grab, `ed_pan.c`) and `Ed_PickModel` multiply on the way out |
 | Nuklear's projection and scissor | the drawable: the backend asks `NK_SDL_WINDOW_SIZE` for the window's size, and the editor answers with `ed.window` (a local change to the vendored backend, [vendored dependencies](../vendored-dependencies.md)) |
 | Scripted control | window pixels: `ed_move` and `ed_click` take them, `ed_state` reports `window=`, `scale=` and `pointer=` in them ([scripted control](scripted-control.md)) |
 
