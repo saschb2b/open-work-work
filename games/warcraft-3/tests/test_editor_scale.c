@@ -11,9 +11,6 @@
 #define TS_MAP "Maps\\Codec\\RoC.w3m"
 #define TS_STATUS "Maps\\Codec\\RoC.w3m   Doodads-R: 3" // the status bar's start once the map is open
 
-/* ed_gl.c's EdGL_Scale in the test build: the desktop's scale the test sets, 1 when it sets none. */
-float EdGL_Scale(void) { return te.desktop > 0 ? te.desktop : 1.0f; }
-
 /* The text drawn that starts with prefix. */
 static teText_t const *TS_Starts(cstring_t prefix) {
     FOR_LOOP(i, te.num_texts) if (!strncmp(te.texts[i].text, prefix, strlen(prefix))) return &te.texts[i];

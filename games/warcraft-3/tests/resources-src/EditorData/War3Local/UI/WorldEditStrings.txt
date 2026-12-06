@@ -707,6 +707,10 @@ WESTRING_CUSTOMSCRIPTCODE_DEFAULTCOMMENT=Eigener Code hier-R
 // Whether the map is a melee map (ed_melee.c): the status bar's word, the warning and its reasons, each tagged
 // with its edition; Reign of Chaos leaves the game interface's reason out, so it shows as its key
 WESTRING_STAT_MELEE=Nahkampf-Karte-R
+WESTRING_POINT=Punkt-R
+WESTRING_CLIFFLEVEL=Klippenebene-R
+WESTRING_BRUSH=Pinsel-R
+WESTRING_SELECTION=Auswahl-R
 WESTRING_WARNING_NOLONGERMELEE=Diese Karte wird nicht mehr als Nahkampf-Karte behandelt. Grund-R:
 WESTRING_NOTMELEE_CUSTOMTRIGGERS=Eigene Auslöser wurden eingerichtet-R ...
 WESTRING_NOTMELEE_PLAYERUNITS=Spielereigene Einheiten wurden platziert-R ...
