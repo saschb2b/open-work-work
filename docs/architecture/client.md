@@ -67,6 +67,13 @@ and W3I force-zoom flags. Scripted camera state remains game/server owned. See [
 
 SDL window events remain client-owned. Events that can change the OpenGL drawable (`MOVED`, `RESIZED`, `SIZE_CHANGED`, and `DISPLAY_CHANGED` on SDL versions that provide it) call the mandatory renderer `WindowChanged` export. The renderer only marks drawable state dirty at that point; the next `R_BeginFrame` re-queries the drawable once after event pumping has completed. This preserves the client/renderer boundary and avoids steady-state drawable polling.
 
+Quitting comes in three ways, and all of them run `quit` (`CL_Quit_f`, which tells a LAN host before `Com_Quit`):
+the window's close button (`SDL_WINDOWEVENT_CLOSE`), the console or a binding, and `SDL_QUIT`. SDL's own signal
+handler turns SIGTERM and SIGINT (a desktop logout, `kill`, Ctrl+C in a terminal) into `SDL_QUIT`; until 0.3.0 the
+game's loop dropped it, so a logout or `kill` left the game running until SIGKILL. `CL_InputEvents` handles it
+first, ahead of the loading screen and movie filters (test `client_input.sdl_quit_runs_quit`). The launcher
+(`CL_LauncherEvent`) and the editor (`ed_main.c`) handle `SDL_QUIT` in their own loops.
+
 ### 3. CL_SendCommand
 
 Input writes `clc_input` to the netchannel message buffer. `CL_SendCommand` flushes queued commands through
