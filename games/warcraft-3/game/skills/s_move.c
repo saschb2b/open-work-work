@@ -2126,11 +2126,12 @@ static float unit_clamp_speed(edict_t const *ent, float speed) {
 static float unit_effective_speed(edict_t *ent) {
     float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
     float speed = base;
-    if (S_ItemSpeedActive(ent)) return game.constants.maxUnitSpeed;
     /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
     speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
-    uint32_t level = G_UnitStatusLevel(ent, MAKEFOURCC('B', 'O', 'w', 'k'));
-    if (level) speed *= 1.0f + G_AbilityLevel(MAKEFOURCC('A', 'O', 'w', 'k'), level)->data[0].number * 0.01f;
+    /* Wind Walk's DataB and a speed item's DataA are percentages: Wind Walk read DataA (a time) times 0.01, and a speed
+     * item returned MaxUnitSpeed here whatever the unit's other modifiers. */
+    speed *= 1.0f + S_WindWalkMoveBonus(ent);
+    speed *= 1.0f + S_ItemSpeedBonus(ent);
     speed *= 1.0f + S_TinkerEngineeringMoveBonus(ent);
     speed *= 1.0f + S_UnholyMoveBonus(ent);
     /* Status-owned movement contributions are resolved once, not per spell. */

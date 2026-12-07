@@ -998,10 +998,10 @@ BZ_ABILITY_PROC(CAbilityMechanicalCritter) {
 }
 
 /* Item Temporary Speed Bonus / Scroll of Haste / Rune Speed AOE.
- * The authored ability supplies duration, area, target mask and BuffID.  WC3
- * treats the active speed status as maximum movement speed rather than as a
- * normal multiplicative haste bonus.  Like Area Healing, a use with valid data
- * succeeds even when no unit qualifies. */
+ * The authored ability supplies duration, area, target mask and BuffID; DataA is
+ * the percentage bonus S_ItemSpeedBonus reads (the Scroll's 200% is what takes
+ * a unit to the maximum).  Like Area Healing, a use with valid data succeeds
+ * even when no unit qualifies. */
 static bool item_speed_apply(edict_t *caster, uint32_t code, bool area_effect) {
     abilityLevel_t const *row = G_AbilityLevel(code, 1);
     cstring_t buff = row ? row->buffID : NULL;
@@ -1333,14 +1333,24 @@ BZ_ABILITY_PROC(CAbilityItemSpeedAoe) {
     return item_speed_apply(item_use_caster(ent, call), call->item->code, true);
 }
 
-bool S_ItemSpeedActive(edict_t const *unit) {
-    if (!unit) return false;
-    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
+/* The status a speed item (AIsp, AIsa, APsa or a map's alias of them) left on the unit; data is the item's rawcode. */
+static heroabilitystatus_t const *item_speed_status(edict_t const *unit) {
+    FOR_LOOP(i, unit && unit->unit_state ? MAX_UNIT_STATUSES : 0) {
         heroabilitystatus_t const *status = unit->unit_state->statuses + i;
         ability_t const *ability = status->level && status->data ? S_AbilityItem(status->data).ability : NULL;
-        if (ability && (ability->proc == CAbilityItemSpeed || ability->proc == CAbilityItemSpeedAoe)) return true;
+        if (ability && (ability->proc == CAbilityItemSpeed || ability->proc == CAbilityItemSpeedAoe)) return status;
     }
-    return false;
+    return NULL;
+}
+
+bool S_ItemSpeedActive(edict_t const *unit) { return item_speed_status(unit) != NULL; }
+
+/* DataA ("Movement Speed Increase") of the item that applied the status, as a fraction: Potion of Speed 0.6, Scroll
+ * and Rune of Speed 2. unit_effective_speed used to return MaxUnitSpeed outright while the status lasted; the bonus
+ * now goes into the product like any other, so a Peasant with a potion runs at 304 and the limits cap the rest. */
+float S_ItemSpeedBonus(edict_t const *unit) {
+    heroabilitystatus_t const *status = item_speed_status(unit);
+    return status ? S_SpellData(status->data, 1, 1) : 0.0f;
 }
 
 /* Rune of Rebirth does not charm an arbitrary nearby monster.  WC3's

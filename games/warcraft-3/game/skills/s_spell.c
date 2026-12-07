@@ -1942,9 +1942,11 @@ static void status_apply_authored_modifiers(heroabilitystatus_t *slot, uint32_t 
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, -S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','f','z','y'):
+        /* Afzy DataB is movement speed (0.25; the tooltip's "movement speed by <Afzy,DataB1,%>%"); it was taken off
+         * the armor as a flat reduction. */
         ability = MAKEFOURCC('A','f','z','y');
         status_authored_modifier(slot, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT, S_SpellData(ability, rank, 1));
-        status_authored_modifier(slot, WC3_STATUS_MOD_ARMOR_FLAT, -S_SpellData(ability, rank, 2));
+        status_authored_modifier(slot, WC3_STATUS_MOD_MOVE_SPEED_PERCENT, S_SpellData(ability, rank, 2));
         break;
     case MAKEFOURCC('B','U','h','f'):
     case MAKEFOURCC('B','u','h','f'):
