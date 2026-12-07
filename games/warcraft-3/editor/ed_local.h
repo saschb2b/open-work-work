@@ -197,7 +197,7 @@ typedef struct {
     edCmdKind_t kind;
     edLayer_t layer;
     uint32_t index;
-    float from[2], to[2]; /* CMD_MOVE: x and y before and after */
+    float from[2], to[2], z[2]; /* CMD_MOVE: x and y before and after, and z (ed_height.c) */
     /* CMD_DELETE, CMD_PLACE and CMD_MODIFY; CMD_SCRIPT; from CMD_TERRAIN on; CMD_PROPS: Map Properties' or Scenario's
      * files (ed_props.h); CMD_OBJECTS (ed_object.h); CMD_RESIZE (ed_resize.h); CMD_MISC (ed_misc.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;

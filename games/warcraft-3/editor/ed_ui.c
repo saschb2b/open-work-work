@@ -6,6 +6,7 @@
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
+#include "ed_dialog.h"
 #include "ed_doodad.h"
 #include "ed_escape.h"
 #include "ed_folder.h"
@@ -657,13 +658,14 @@ cstring_t Ed_Title(edString_t s, char *out, size_t size) {
     return out;
 }
 
-/* A dialog with a client area of w by h pixels, as WorldEditLayout.txt sizes it, in the middle of the window and in
- * front; Ed_Put places its parts from the client area's top left. False when it is not shown this frame. */
+/* A dialog with a client area of w by h pixels, as WorldEditLayout.txt sizes it, in front, in the middle of the window
+ * until its title bar is dragged (ed_dialog.c); Ed_Put places its parts from the client area's top left. False when it
+ * is not shown this frame. */
 bool Ed_DialogBegin(cstring_t id, cstring_t title, float w, float h) {
     struct nk_context *nk = ed.nk;
     struct nk_style_window *s = &nk->style.window;
-    float const ww = w + 2 * s->border, wh = h + Ed_TitleH() + 2 * s->border;
-    struct nk_rect const r = nk_rect((ed.window.width - ww) * 0.5f, (ed.window.height - wh) * 0.5f, ww, wh);
+    struct nk_rect r;
+    Ed_DialogPlace(id, w + 2 * s->border, h + Ed_TitleH() + 2 * s->border, &r);
     nk_style_push_vec2(nk, &s->padding, nk_vec2(0, 0));
     nk_style_push_vec2(nk, &s->spacing, nk_vec2(0, 0));
     bool const shown = nk_begin_titled(nk, id, title, r, NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_NO_SCROLLBAR);
