@@ -101,6 +101,8 @@ DefaultMapSize=64,32
 MinimumMapSize=32
 MaximumMapSize=128
 DefaultTileset=L
+// The Doodad palette opens on Seetang, the second category; retail names D, the destructables' first.
+DefaultDoodadCategory=K
 
 // The Doodad palette's categories in file order, letters no retail table uses; QQ is no letter (skipped, logged).
 [DoodadCategories]

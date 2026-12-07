@@ -41,7 +41,7 @@ Attack 1/2 profile. The transformed unit's own `Missileart`, `Missilespeed`,
 and launch offset select projectile appearance, speed, and origin rather than
 hardcoded Demon Hunter asset names; stock Demon Hunter missile art resolves to
 `Abilities\Weapons\DemonHunterMissile\DemonHunterMissile.mdx`. Secondary
-victims must be enemies and have a matching splash target flag. The primary
+victims are those the weapon's [splash target list](#splash-target-lists) admits. The primary
 victim uses the normal attack-hit pipeline exactly once; if it is excluded from
 the splash enumeration it still takes one ordinary primary hit. Artillery keeps
 its existing fixed-point policy, and only artillery supports Attack Ground.
@@ -51,6 +51,40 @@ and uses straight-line 3D motion: authored `MissileHoming=false` and visual
 variants (bounce, line) remain separate work.
 
 `T_Damage()` ignores targets whose life is already zero, and `unit_die()` is a one-shot transition once `SVF_DEADMONSTER` is set. This matters for simultaneous or near-simultaneous missile impacts: only the first lethal hit may publish WC3 death events, so map-authored death/loot triggers cannot run twice for the same corpse.
+
+### Splash target lists
+
+`UnitWeapons.slk` `splashTargs1`/`splashTargs2` (object data `ua1p`/`ua2p`) say who a weapon's splash reaches. The
+cell is target-list text like `targsN`, not a number, and it differs from `targsN` on most splash weapons:
+
+| Unit | `targsN` | `splashTargsN` | Result |
+|---|---|---|---|
+| Mortar Team, Demolisher, Meat Wagon (`hmtm`, `ocat`, `umtw`) | `ground,debris,tree,wall,item,ward` | `ground,structure,debris,tree,wall` | cannot aim at a building, but the shell hurts the one beside the impact |
+| Cannon Tower (`hctw`) | same | `ground,structure,debris,tree,wall,notself` | as above |
+| Chimaera attack 2 (`echm`) | `ground,item,ward,structure,debris` | `ground,debris` | aims at buildings, splash hurts only ground units |
+| Frost Wyrm (`ufro`) | `ground,structure,debris,item,ward` | `ground,air,structure,debris,enemy` | the ground attack's splash reaches air units, enemies only |
+| Red Dragon (`nrwm`) | `ground,structure,debris,item,ward` | `ground,structure,debris` | names no side: its own units beside the target burn too |
+
+`NormalizeWeaponTargetMasks` (`g_metadata.c`) parses the text into `UnitWeapon_t.areaTargets`: unit types as the
+common.j `WC3_TARGET_FLAG_*` bits, the sides (`enemy`, `neutral`, `friend`, `allies`, `player`) as `WC3_SPLASH_FLAG_*`
+above them. The projectile carries that mask in `artillery_t.area_targets`, and `artillery_splash_target_allowed`
+(`s_attack.c`) is the one filter of both the artillery and the missile-splash ring and of the Impaling Bolt line:
+
+- A victim needs a type the list names. A list with a side token needs one of its sides to fit; a list naming no side
+  reaches every side, the attacker's own included (the siege weapons, the Chimaera, the dragons). Sides are the
+  spell rule's (`S_SpellIsEnemy`, `S_SpellIsFriend`, a `kPlayerTypeNeutral` owner). Destructables have no side.
+- The unit the attack was aimed at needs only a type from `targsN` or the list, whatever its side: a Mortar Team may
+  attack a ward, which its splash list leaves out.
+- The attacker never takes its own splash, so `notself` adds nothing. Whether retail lets a list without `notself`
+  hurt the attacker (a Doom Guard `nbal` splashing at melee distance has `ground,structure,debris,air`) is not
+  established; Warsmash's `CUnitAttackMissileSplash` excludes the source outright.
+- A weapon with rings and no list (`_`: only the Hydra `nehy` among stock rows, and profiles built in code) keeps the
+  earlier rule: its own `targsN` types, and enemies only around a homing missile. What retail does there is not
+  established either.
+
+Until this was parsed the column was read as an integer, every stock row came out 0 and fell into that last rule.
+Tests that set `.areaTargets` numerically could not show it; `t_splash_targs.c` parses stock-shaped rows. To read
+the retail column: `build/bin/mpqtool -data "<Warcraft III folder>" cat 'Units\UnitWeapons.slk'`.
 
 ### Defend projectile reaction
 
@@ -90,6 +124,8 @@ For each `unitAttack_t`:
 
 Direct Attack continues to use the compatible runtime Attack 1/Attack 2 profile selected for the current target. The weapon cooldown starts with the swing; while it remains active, that selected profile's `RngBuff1`/`RngBuff2` runtime copy (`rangeBuffer`) extends only the range at which the attacker may remain stationary while moving or recovering. The windup still rechecks true range at damage point before it commits a hit/projectile. Cooldown state and its remaining timer survive a chase transition, including a canceled windup; the attacker can stop again inside buffered range, and when cooldown expires it rechecks unbuffered range before beginning another swing. The later attack-animation end callback preserves the swing-start deadline instead of restarting `cooldown - damagePoint`, so a long animation tail does not extend either the cooldown or its range buffer. Thus `RngBuff` cannot become extra firing range. Ensnare's forced melee-range rule remains authoritative and does not receive the normal range buffer.
 
+A swing starts only once the attacker faces its target within `Units\MiscData.txt` `AttackHalfAngle` (0.5 radians in 1.29.2); until then it turns on the spot at its `turnRate` while the cooldown keeps running. Structures and rows without `turnRate` (wards) attack in any direction. [The facing gate](group-attack-chase-gaps.md#attack-facing-gate-and-turn-animation) has the transitions.
+
 Before melee damage or a projectile is committed at damage point, the target is rechecked against the **true**, unbuffered weapon range and minimum range. A target that escapes during windup cancels the pending launch and returns the attacker to chase; a projectile already launched remains owned by the projectile system.
 
 Runtime attacks now retain the authored `backSw1`/`backSw2` value as `backswingPoint`. Direct Attack and Attack Ground post-damage recovery wait for whichever gate is longer: remaining weapon cooldown (`cooldown - damagePoint`) or authored backswing. This prevents custom data with backswing longer than the remaining cooldown from starting the next swing early. Animation presentation is still driven by the existing model-sequence state machine; this change does not introduce a separate global surround or combat-animation scheduler. Attack profile timing/range fields and the active cooldown marker and timer are included in game saves.
@@ -119,8 +155,8 @@ Open Work Work still uses the process C `rand()` stream. It does not yet have Wa
 
 ### Hit resolution order
 
-`S_ResolveAttackHit` runs Evasion first, then Curse miss, damage bonuses, and
-Bash. Evasion (`S_EvasionRoll`) and Bash resolve the owned alias plus rank
+`S_ResolveAttackHit` runs Evasion first, then Curse miss, the [high-ground miss](#high-ground-miss) (each showing
+the [miss text](#miss-text)), damage bonuses, and Bash. Evasion (`S_EvasionRoll`) and Bash resolve the owned alias plus rank
 through `S_ResolveAbilityAlias` (native `abilList`, runtime-added honoring
 removals, ranked hero slots, authored `code=` mapping) and read chance/bonus
 from the alias row — so creep `ACes`/`ACev` (100% evade) and `ACbh` work
@@ -135,6 +171,107 @@ so calling `G_AttackDamage` again would apply armor/type scaling twice. Keep the
 direct/scripted damage. Artillery splash already resolves each victim through `attack_damage_type` with its snapshotted attack type.
 `wc3_spell.ethereal_secondary_targets_reject_physical_attacks` covers all three secondary paths, status removal restoring physical
 damage, and a magic primary weapon accepting Ethereal victims. It runs with both Classic and TFT fixtures.
+
+### High-ground miss
+
+After Evasion, Drunken Haze and Curse (each an independent roll that cancels the hit), `S_ResolveAttackHitWithArrow`
+rolls the high-ground miss (`attack_misses`, `attack_high_ground_miss`) with the game's seeded `G_Rand`.
+
+| Part | Source |
+|---|---|
+| The chance, `ChanceToMiss=0.25` | Data: `Units\MiscData.txt`, commented "missile chance to miss if target is moving or on high ground"; World Editor's "Combat - Chance to Miss (moving or high ground)" |
+| The damage factor, `MissDamageReduction=0.5` | Data: `Units\MiscData.txt` and `Units\MiscGame.txt`; World Editor's "Combat - Missed Attacks Damage Factor" |
+| Only the high-ground half is active; a moving target is not harder to hit | Established retail behavior |
+| High ground is the terrain's cliff level (`CM_GetCliffLevelAtPoint`), the target's above the attacker's; a hill raised without a cliff gives none | Established retail behavior |
+| Only ranged weapons roll: anything `S_AttackProfileIsMelee` does not call melee, so missiles and the Rifleman's ranged `instant` | Established retail behavior |
+| A flying unit on either side (`TARG_AIR`) counts as level ground | Established retail behavior |
+| A miss deals nothing; an area weapon lands anyway and deals the factor's share ([Missed area attacks](#missed-area-attacks)) | Established retail behavior |
+
+`G_InitMissConstants` (`g_main.c`) loads both keys into `game.constants.missChance` and `missFactor`, held to 0..1,
+and a map's `war3mapMisc.txt` overrides them. A data set without `ChanceToMiss` has no miss; no stock value stands in.
+The roll is made only when the conditions hold, so level ground draws no random number.
+
+Open Work Work's own choices, not retail evidence:
+
+- Both positions are read when the hit resolves. A missile's attacker may have moved since the launch.
+- Buildings and destructables on higher ground are missed like units.
+- Only the hit the resolver is called for rolls. Moon Glaive bounces, Cleave and Human weapon splash follow a landed
+  hit inside the resolver, so a missed hit has none of them.
+
+`wc3_high_ground_miss.*` (`games/warcraft-3/game/tests/t_high_ground_miss.c`) covers it on a two-level test map with
+Misc tables of its own: chance 1 uphill, level and downhill, a ranged instant weapon, melee, a flying attacker and
+target, a missed artillery hit at factor 0.5 and 0.3, absent keys, and 2000 seeded shots at the stock 0.25.
+
+### Missed area attacks
+
+Every miss source, Evasion and Drunken Brawler, Drunken Haze, Curse and the high ground, resolves the same way in
+`attack_hit_share` (`s_attack.c`), which answers the share of the damage the attack keeps: 1 when it lands, 0 when a
+single-target weapon misses, and `game.constants.missFactor` when an area weapon misses, whose attack lands anyway.
+The splash resolver (`resolve_splash_point_hit`: every projectile that carries an `artillery_t`, so `artillery`,
+`aline`, `msplash`, an `mline` with a spill distance such as Storm Hammers, and the Destroyer's Orb of Annihilation
+splash) rolls once,
+against the unit the attack was aimed at, before any victim is damaged, and multiplies every victim's damage by that
+share: the aimed unit, everyone in the rings, and the band behind a line weapon's target. The aimed unit then takes
+the rest of the hit (`attack_hit_lands`: critical strike, bonuses, Bash, on-hit effects) without a second roll. A hit
+on a unit that reaches `S_ResolveAttackHitWithArrow` directly rolls there and counts as an area hit when its weapon is
+`artillery`, `aline` or `msplash`. At a share of 0 (`MissDamageReduction=0` from a map's Misc) the shell lands and
+nobody takes damage or an on-hit effect.
+
+| Part | Source |
+|---|---|
+| The factor, `MissDamageReduction=0.5`, for any missed attack, not only the high ground's | Data: `Units\MiscData.txt`; World Editor's "Combat - Missed Attacks Damage Factor" (`WESTRING_MISCVAL_MDRE`), which names no source of the miss |
+| A single-target weapon that misses deals nothing | Established retail behavior |
+| An area weapon that misses through Evasion, Drunken Brawler, Drunken Haze or Curse lands at the factor | Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml), "Misses": splash units that get a "Miss!" from them "deal 1/2 damage to targets". This guide is the only evidence; the game's strings do not say it |
+| The factor applies to the rings as to the aimed unit | The same guide: the 1/2 is "to targets", plural |
+
+Open Work Work's own choices, not retail evidence:
+
+- The roll is made against the aimed unit wherever it now stands, also when an artillery shell lands at a point it
+  has left and its rings reach only others. A dead aimed unit makes no roll, and the shell lands whole.
+- Attack Ground never rolls. `ChanceToMiss`'s comment ("missile chance to miss if target is moving or on high ground")
+  and its World Editor label ("Combat - Chance to Miss (moving or high ground)") speak of a target only, and nothing
+  establishes a roll at a point without a unit.
+
+`wc3_area_miss.*` (`games/warcraft-3/game/tests/t_area_miss.c`) covers it through the real splash resolver with a
+ring factor of its own: an artillery shell evaded and one fired uphill deal half to the aimed unit and half the ring's
+share to a unit in the medium ring, a missile splash evaded the same, a landed shell everything, an Archer's arrow
+evaded or fired uphill nothing, `MissDamageReduction=0` nothing to anyone, and Attack Ground up the cliff everything.
+
+### Miss text
+
+Every miss the hit resolver has shows a floating "miss" over the attacker: the target's Evasion and Drunken Brawler
+(`S_EvasionRoll`), Drunken Haze on the attacker (`S_BrewmasterHazeMiss`), Curse and the
+[high-ground miss](#high-ground-miss) (`attack_misses`). `attack_hit_share` (`s_attack.c`) is the one place a hit
+rolls, and it calls `G_AttackMissEvent` (`hud/hud_miss_text.c`) once for each miss, also for an area weapon's attack
+that lands at the miss factor ([Missed area attacks](#missed-area-attacks)).
+
+| Part | Source |
+|---|---|
+| The word, `MISS "miss"` | Data: `UI\FrameDef\GlobalStrings.fdf`, read with `UI_GetString("MISS")`, so a localized install shows its own word |
+| The color, `MissTextColor=255,255,0,0` (alpha, red, green, blue: opaque red) | Data: `UI\MiscData.txt`, "missile 'miss' text tag data" |
+| The lifetime and the fade, `MissTextLifetime=3`, `MissTextFadeStart=1` (seconds) | Data: `UI\MiscData.txt` |
+| The text is over the unit that attacked, not over the unit it missed | Established behavior, not data: Warsmash's `CUnitAttack.runPreDamageListeners` spawns the tag on the attacker |
+| Every player who sees the attacker sees the text, its owner or not | Established behavior, not data |
+| An area weapon that lands at the damage factor shows it too | Established behavior: Blizzard's [combat guide](https://classic.battle.net/war3/basics/combat.shtml) says splash units that get a "Miss!" deal 1/2 damage |
+
+Nothing here is new on the wire: the text is the `TE_FLOATING_TEXT` of
+[resource-gain text](resource-gain-text.md), written by the same `G_MiscFloatingText` (`hud/hud_resource_text.c`)
+with the `Miss` key prefix. A data set without `MissTextColor`, `MissTextLifetime` or `MissTextFadeStart` shows no
+text; no stock value stands in. A string table without `MISS` shows the key, as every `UI_GetString` lookup does.
+
+Open Work Work's own choices, not retail evidence:
+
+- "Sees the attacker" is `G_FowPlayerCanSeeEntity` when the hit resolves, for each connected player; the text is
+  sent to those players only, so a player in the fog is not told where the unit stands. Observers see every one.
+- The rise is the gold text's 60 pixels a second and the size its 0.024 UI units: `MissTextVelocity=0,0.03,100` is
+  the same triple as `GoldTextVelocity`, which the shared writer does not read either, and the data has no
+  `MissTextHeight`.
+- The text stays where the attacker stood, like the gold text; it does not follow the unit.
+
+`wc3_miss_text.*` (`games/warcraft-3/game/tests/t_miss_text.c`) captures the network writes around the real resolver,
+with a Misc table and a `MISS` string of its own and then the stock block: each of the five sources and the artillery
+case send one message to each of two players at the attacker's place; a landed hit, a table without the keys, a player
+who cannot see the attacker under fog and a disconnected player get none.
 
 ## Gameplay Constants
 
@@ -156,7 +293,10 @@ Relevant fields:
 - `DefendDeflection`
 - `EtherealDamageBonus` (columns Normal, Pierce, Siege, Magic, Chaos, Spells, Hero; stock `0,0,0,1.66,0,1.66,0`)
 - `EtherealDamageBonusAlly` (stock 0: an ally's damage to an ethereal unit skips that multiplier)
-- `MagicImmunesResistDamage` (stock 1: script damage types pick what spell immunity blocks; see below)
+- `MagicImmunesResistDamage` (stock 1: script damage types pick what spell immunity blocks, and a Magic weapon does
+  nothing to a spell-immune unit; see below)
+- `ChanceToMiss` and `MissDamageReduction` (stock 0.25 and 0.5; loaded by `G_InitMissConstants`, see
+  [High-ground miss](#high-ground-miss))
 
 The defense-column order is:
 
@@ -255,6 +395,51 @@ This is important for Warcraft missile MDX files whose visible geosets/emitters 
 
 The current implementation still moves the simulation entity on a straight three-dimensional line toward the target. Authored projectile arc/pitch and a post-impact `Death` presentation are separate fidelity gaps; they are not approximated here because the current `entityState_t` Warcraft path has only yaw orientation and frees basic attack missiles immediately when damage resolves.
 
+## Line weapons
+
+`UnitWeapons.slk` has two weapon types whose damage goes on behind the unit it hit. 1.29.2 has one user of each, the
+same rows in Reign of Chaos and The Frozen Throne:
+
+| Unit | `weapTp` | Attack | Rings | `spillDist` | `spillRadius` | `damageLoss` | `splashTargs` |
+|---|---|---|---|---|---|---|---|
+| Gryphon Rider `hgry`, attack 1 | `mline` | Magic, range 450, damage point 0.8 | none | 0 | 50 | 0.2 | `ground,structure,enemy,debris` |
+| Glaive Thrower `ebal`, attacks 1 and 2 | `aline` | Siege, range 1150, minimum 250 | 25 / 50 / 150 | 0 | 50 | 0.2 | `ground,structure,debris,wall` (attack 2 adds `tree`) |
+
+The World Editor labels the three columns "Damage Spill Distance", "Damage Spill Radius" and "Damage Loss Factor".
+Both stock rows have a spill distance of 0: the distance comes from the research effect `rasd`, "Attack Spill
+Distance Bonus", 200 for Storm Hammers (`Rhhb`) and for Impaling Bolt (`Repb`)
+([`rasd`](research-and-upgrades.md#rasd-attack-spill-distance)).
+
+How the engine reads them (`skills/s_attack.c`):
+
+- **Both fly.** `aline` is artillery: the projectile goes to the point where the target stood at the damage point
+  and its rings resolve there. `mline` is a homing missile like `missile`; before, it was missing from the ranged
+  weapon list in `ai_attack_walk`, so the hammer was a melee swing that landed from 450 away at the damage point.
+  `SP_SpawnUnit` and a load give both their launch offset, missile art and speed from the unit profile.
+- **The distance** is `attack_spill_distance()`: the row's `spillDistN` plus the owner's researched `rasd`, read when
+  the projectile launches. Above 0, and with a unit as the target, `fire_rocket` snapshots distance, radius, loss,
+  the launch point, the attack type and the splash list into the projectile's `artillery_t`; an `mline` missile gets
+  that component only then, with no rings. A projectile in flight keeps what it launched with.
+- **The band** (`resolve_splash_point_hit`) starts at the impact and runs along the direction from the launch point
+  to the impact, `spill_distance` long and `spill_radius` to either side; a victim is in it when its collision
+  circle reaches it. A unit the rings already hit is not hit again, and the band never damages trees.
+- **Who is in it** is the weapon's splash list ([Splash target lists](#splash-target-lists)): the Gryphon Rider's
+  names `enemy`; the Glaive Thrower's names no side, so the bolt goes through the player's own units as its rings do.
+- **The damage** falls by `damageLoss` per unit pierced, nearest first: 0.8, 0.64, 0.512 of the roll for the stock
+  rows, each with the victim's own armor and defense type. A victim the damage does nothing to (a spell-immune unit
+  against the Gryphon Rider's Magic attack) is skipped and costs the projectile nothing.
+
+Not measured against retail, chosen as the simplest reading of the three labels: that the band starts at the
+target's centre and not at its far edge, that the loss compounds per victim (the same column does per Moon Glaive
+bounce) and is not one flat factor for every victim behind the first, that a victim taking no damage does not count,
+and that the direction is the launch-to-impact line and not the missile's last heading.
+
+`wc3_line_weapons.*` (`games/warcraft-3/game/tests/t_line_weapons.c`) spawns units from the stock-shaped `hgry` and
+`ebal` rows and from non-stock ones (another radius and loss, a spill distance of the row's own, a two-level `rasd`
+in the second effect slot), attacks through the order and the scheduler, and covers the missile in flight, both
+researches, the splash list's side, a spell-immune victim, the other player's research, lowering the level and a
+saved game with a hammer in flight.
+
 ## Night Elf Impaling Bolt / Vorpal Blades (`Repb`)
 
 ROC Ballistae use the `aline` (Artillery Line) weapon type. These are
@@ -269,20 +454,22 @@ Vorpal Blades; its player-tech rawcode and effect contract are shared.
 - Eligible units are determined from `UnitBalance.upgrades` (Upgrades Used).
   Research is read from the **current** owner on each new attack; changing
   player ownership or setting tech by JASS does not require cached unit state.
-- A penetrating projectile snapshots the weapon's `spillDistance` and
-  `spillRadius` fields, the launch point, attack type and splash target mask
-  at launch. An in-flight bolt (including a targeted tree attack) is unaffected
-  by research revocation.
+- A penetrating projectile snapshots its spill distance (the row's
+  `spillDistance` plus the researched `rasd`: `Repb` is the whole 200, see
+  [Line weapons](#line-weapons)), the `spillRadius` and `damageLoss` fields,
+  the launch point, attack type and splash target mask at launch. An in-flight
+  bolt (including a targeted tree attack) is unaffected by research revocation.
 - A primary hit and nearby full/medium/small splash are resolved once.
-  Further valid units in the cylinder behind the impact receive physical
-  damage of the same attack type, with target armor/defense applied at impact.
+  Further valid units in the band behind the impact receive physical
+  damage of the same attack type, `damageLoss` less per unit pierced, with
+  target armor/defense applied at impact.
   No secondary target is hit twice, and penetration does **not** damage trees.
 - Tree attacks damage the selected tree directly; the normal splash mask may
   omit `tree`, but `Repb` authorizes the selected tree itself.
 - `Attack Ground` is supported for `aline` siege weapons but never inherits
   Impaling Bolt penetration, matching Blizzard's documented post-1.04 rule.
 - The line profile is serialized with the existing artillery component;
-  save format 119 adds its spill geometry and launch point.
+  save format 119 adds its spill geometry and launch point, 179 its damage loss.
 
 The current penetration is applied at the original missile's impact rather
 than animating an additional travelling follow-through missile. Unusual map
@@ -304,7 +491,53 @@ Automatic acquisition adds one policy on top through `S_AttackCanAutoAcquire()`:
 
 This is important for defensive buildings whose acquisition range may exceed weapon range: an idle tower must not enter an attack behavior for a target it cannot approach. If an explicit or previously valid attack target is out of range while `AI_IMMOBILE`, `ai_attack_walk()` finishes that attack behavior instead of leaving the structure stuck in a non-moving walk state. This matches Warsmash's movement-disabled ranged behavior, which drops an out-of-range attack when no move behavior exists.
 
+A hit also calls the victim's idle neighbours of the same player within `[Misc] CallForHelp`, who then attack the
+attacker under the same acquisition checks: see
+[call for help between a player's units](guard-position.md#call-for-help-between-a-players-units).
+
 Relevant regression coverage is in `games/warcraft-3/game/tests/t_combat.c`: ground/air mask rejection, nearest-target filtering, structure acquisition, immobile out-of-range acquisition, explicit immobile out-of-range attack cancellation, artillery ranged-state selection, minimum-range retreat, authored three-band artillery splash, target-position snapshotting at the damage point, and explicit Attack Ground launch.
+
+### Magic attacks and spell immunity
+
+A weapon of attack type Magic does nothing to a spell-immune unit, and its owner does not attack one.
+`attack_type_immune()` (`skills/s_attack.c`) is the one predicate; it is asked per weapon slot, beside the Ethereal
+rule:
+
+| Where | Effect |
+|---|---|
+| `attack_can_target_mask()` | A Magic slot does not make an immune target legal: an Attack order is refused, idle acquisition (`S_AttackCanAutoAcquire`) and retaliation skip it, and an attack already running ends at its next recheck (Anti-magic Shell or Avatar landing mid-fight). |
+| `attack_profile()` | A unit with a second, non-magic slot allowed on the target uses that slot; with none, callers reject the target. |
+| `attack_damage_type()` | A hit that resolves anyway deals 0: splash rings, the band behind a line weapon's target (Storm Hammers passing through), and a missile launched before the immunity (the missile carries the attack type of its launch). |
+| `S_AttackHitAllowed()` | Secondary victims of the primary weapon (cleave, bounce) are skipped. |
+
+What immunity is comes from `S_UnitSpellImmune()`: the passives `Amim`, `ACmi`, `ACm2`, `ACm3`, a carried `AImx`
+item (Spell Immunity), the buffs `BHav` (Avatar), `Bams` (Anti-magic Shell) and `Buns` (a building being
+unsummoned), and a Possession target whose `DataD` grants immunity during the channel. The absorbing Anti-magic
+Shell `Bam2` is not immunity. Everything that function calls immune stops Magic weapons too: there is one list.
+
+Where the rule comes from:
+
+- **Data, the damage.** `Units\MiscGame.txt` has `MagicImmunesResistDamage=1` (ROC and TFT), and 1.29.2's damage
+  method ([Script damage](#script-damage-unitdamagetarget-unitdamagepoint), step 1 and 2) classes attack type Magic
+  as magical, which a spell-immune unit ignores. A weapon's damage type is NORMAL, so with the flag at 0 (a map's
+  `war3mapMisc.txt`) the Magic attack passes immunity; `attack_type_immune()` reads the same flag.
+- **Established behavior, the targeting.** That a magic attacker neither accepts an Attack order on an immune unit nor
+  acquires one is the long-known retail rule (Priests cannot attack Spell Breakers, Destroyers cannot attack each
+  other); the function that refuses the order was not traced in the 1.29.2 binary. Tying the refusal to the same
+  Misc flag as the damage is this engine's reading.
+
+Stock rows (`Units\UnitWeapons.slk`, `Units\UnitAbilities.slk`, same in ROC and TFT):
+
+- `atkType1=magic`: `hmpr`, `hsor`, `hphx`, `odoc`, `oshm`, `ospw`, `edot`, `edtm`, `uban`, `unec`, `uobs`, `ubsp`,
+  the creep casters; both slots Magic on `hgry` and `ufro`. `echm` has Siege (structures) in slot 1 and Magic in
+  slot 2, `weapsOn=2`.
+- Immune: `Amim` on `hspt`, `edry`, `efdr`, `nbel`; `ACmi` on `ubsp`, `hphx`, `espv`, `ugrm`, `osp1`..`osp4`,
+  `ninf`, the dragons and golems among the creeps.
+
+No stock unit has one Magic and one non-magic slot allowed on the same unit target, so the two-slot rule shows on
+custom units only. `wc3_magic_attack_immune.*` (`games/warcraft-3/game/tests/t_magic_attack_immune.c`) covers the
+zero hit, the refused order and acquisition, Anti-magic Shell ending a running attack, the second slot, and the
+flag at 0.
 
 ## Destructable Attack Targeting
 
@@ -370,10 +603,12 @@ stock values and with non-stock Misc values, in ROC and TFT.
 The current implementation intentionally does not invent the larger Warsmash combat-listener architecture. Remaining work includes:
 
 - attacker pre-damage listeners (critical strike, bash, Wind Walk, attack replacement/orbs);
-- low-ground miss and target evasion;
+- a miss roll for Attack Ground, which has no aimed unit ([Missed area attacks](#missed-area-attacks));
+- the other text tags of `UI\MiscData.txt` (`CriticalStrike`, `ShadowStrike`, `ManaBurn`, `Bash`): only `Miss`,
+  `Gold`, `Lumber` and `Bounty` are shown;
 - target damage-taken and final-damage listeners;
 - generic distinction between attack type and damage type / numeric-armor bypass for abilities (script damage has it; see above);
-- `MSPLASH`, `MBOUNCE`, `MLINE`/`ALINE` damage behavior; `ARTILLERY` now has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay. `ALINE` still needs its distinct line-damage implementation before sharing the Attack Ground command;
+- `MSPLASH` and `MBOUNCE` damage behavior; `ARTILLERY` has projectile/min-range/three-band splash, damage-point target snapshotting, and Attack Ground gameplay, and `MLINE`/`ALINE` their band behind the target ([Line weapons](#line-weapons)), whose geometry is not measured against retail;
 - both Attack 1 and Attack 2 target masks participate in ordinary unit target validation; the selected compatible profile drives the shared attack path. Full retail weapon-selection priorities and special weapon classes remain separate gaps;
 - separate Hero base-vs-bonus attributes for Warsmash-exact green primary-stat damage;
 - seeded combat RNG independent from unrelated `rand()` consumers;
@@ -391,6 +626,7 @@ Relevant source/tests:
 - `games/warcraft-3/game/g_building.c`
 - `games/warcraft-3/game/skills/s_item_stats.c`
 - `games/warcraft-3/game/tests/t_combat.c`
+- `games/warcraft-3/game/tests/t_line_weapons.c`
 - `games/warcraft-3/game/tests/t_building.c`
 
 The combat tests cover representative type multipliers, Divine, data-driven constants, positive/negative armor, Hero modifier preservation, and the attack-speed cap. Research tests cover `ratx` level-delta semantics.

@@ -103,7 +103,7 @@ static bool bloodlust_autocast_acquire(edict_t *caster, uint32_t code) {
         if (!target->currentmove || target->currentmove->proc != CAbilityAttack ||
             !enemy || !enemy->inuse || !S_SpellIsAliveTarget(enemy) ||
             !S_SpellIsEnemy(target, enemy) || !S_SpellIsFriend(caster, target) ||
-            S_UnitHasStatus(target, MAKEFOURCC('B','b','l','o')) ||
+            S_SpellTargetHasOwnBuff(target, code) || /* was Bblo only: a map's Bloodlust buff went on again */
             !S_SpellAllowsTarget(code, caster, target)) continue;
         distance = Vector2_distance(&target->s.origin2, &caster->s.origin2);
         if (distance > range || distance >= best_distance) continue;
@@ -261,7 +261,7 @@ float S_RejuvHealRate(edict_t const *unit) {
 }
 
 /* Name=Frenzy
- * Ubertip="Increases a unit's attack rate by <Afzy,DataA1,%>% but reduces its armor by <Afzy,DataB1>. |nLasts <Afzy,Dur1> seconds."
+ * Ubertip="Increases the unit's attack rate by <Afzy,DataA1,%>% and movement speed by <Afzy,DataB1,%>% for <Afzy,Dur1> seconds."
  * Untip="|cffc3dbffRight-click to activate auto-casting.|r"
  * Unubertip="|cffc3dbffRight-click to deactivate auto-casting.|r"
  */
@@ -296,7 +296,7 @@ BZ_ABILITY_PROC(CAbilityFrenzy) {
     }
 }
 
-/* DataA owns the attack-rate bonus as a fraction; DataB owns the armor reduction (flat). */
+/* DataA owns the attack-rate bonus as a fraction; DataB the movement-speed bonus as a fraction. */
 float S_FrenzyAttackBonus(edict_t const *unit) {
     (void)unit;
     return 0.0f; /* Consumed through WC3_STATUS_MOD_ATTACK_SPEED_PERCENT. */
@@ -304,7 +304,7 @@ float S_FrenzyAttackBonus(edict_t const *unit) {
 
 float S_FrenzyArmorDelta(edict_t const *unit) {
     (void)unit;
-    return 0.0f; /* Consumed through WC3_STATUS_MOD_ARMOR_FLAT. */
+    return 0.0f; /* Afzy authors no armor change: its DataB is movement speed. */
 }
 
 /* Name=Unholy Frenzy

@@ -15,6 +15,15 @@ static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff",
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
+/* Abilities that start with autocast on for a unit whose UnitAbilities.slk `auto` cell is blank, by AbilityData
+ * `code`, so the creep alias ACrd and a map's own aliases are covered. Warcraft III 1.29.2 does this in its ability
+ * classes: `auto=_` for the Necromancer (unec, uktn) and the Moon Well (emow, ncmw), and neither AbilityData.slk,
+ * AbilityMetaData.slk nor the abilities' Func profiles have a field for it, yet both cast from the start. Read by
+ * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
+static uint32_t const autocast_on_codes[] = {
+    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
+    MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
+};
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
@@ -52,14 +61,14 @@ static ability_t abilitylist[] = {
     { "ACs8", CAbilitySpiritBeast, AB_SPELL },  /* Spirit Beast */
     { "ANr2", CAbilityReincarnationCampaign, AB_SPELL },  /* Reincarnation */
     { "Afbb", CAbilityFeedbackCampaign, AB_SPELL | AB_TOGGLE },  /* Feedback (campaign toggle) */
-    { "Andm", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic */
+    { "Andm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Asb1", CAbilitySubmergeMyrmidon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "Asb2", CAbilitySubmergeRoyalGuard, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "Asb3", CAbilitySubmergeSnapDragon, AB_SPELL | AB_TOGGLE, SPELL_TARGET_NONE, submerge_orders },  /* Submerge */
     { "ANha", CAbilityHarvest, AB_COMMAND },  /* Harvest */
     { "ANen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare */
-    { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
-    { "ANpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Parasite */
+    { "ACfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor */
+    { "ANpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite */
     { "Acny", CAbilityCyclone, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Cyclone (naga; code=Acyc) */
     { "Ahnl", CAbilitySummoningRitual, AB_SPELL },  /* Summoning Ritual */
     { "ANcl", CAbilityChannel, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT_OR_POINT },  /* Channel: DataB picks the target */
@@ -316,14 +325,14 @@ static ability_t abilitylist[] = {
     { "AUav", CAbilityCreepAura, AB_PASSIVE },  /* Vampiric Aura */
     { "AUfn", CAbilityFrostNova, AB_SPELL, SPELL_TARGET_UNIT },  /* Frost Nova */
     { "AUfa", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
-    { "AUfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Frost Armor */
+    { "AUfu", CAbilityFrostArmor, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Frost Armor (Autocast) */
     { "AUdr", CAbilityDarkRitual, AB_SPELL, SPELL_TARGET_UNIT },  /* Dark Ritual */
     { "AUdd", CAbilityDeathAndDecay, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Death And Decay */
     { "Arst", CAbilityRepairGeneric, AB_COMMAND | AB_AUTOCAST },  /* Restore */
     { "AUin", CAbilityDreadLordInferno, AB_SPELL, SPELL_TARGET_POINT },  /* Inferno */
 
     /* No AbilityStrings source file */
-    { "Acoi", CAbilityCoupleInstant, AB_COMMAND },  /* Couple Instant */
+    { "Acoi", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },  /* Couple Instant */
 
     /* Concrete AbilityData entries without a generated AbilityStrings entry. */
     { "AAns", CAbilityPassive, AB_PASSIVE },  /* AAns */
@@ -504,7 +513,7 @@ static ability_t abilitylist[] = {
     { "Adtn", CAbilityDetonate, AB_SPELL, SPELL_TARGET_POINT },  /* Detonate */
     { "Abrf", CAbilityMetamorphosis, AB_SPELL },  /* Bear Form */
 
-    { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_POINT },  /* Abolish Magic */
+    { "Aadm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic */
     { "Amim", CAbilityPassive, AB_PASSIVE },  /* Spell Immunity */
     { "Ault", CAbilityPassive, AB_PASSIVE },  /* Ultravision */
     { "Acoa", CAbilityCoupleArcher, AB_SPELL, SPELL_TARGET_UNIT },  /* Mount Hippogryph */
@@ -619,10 +628,10 @@ static ability_t abilitylist[] = {
     { "ACcs", CAbilityCurse, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Curse (creep) */
     { "ACct", CAbilityCreepAura, AB_PASSIVE },  /* Critical Strike (creep) */
     { "ACcw", CAbilityColdArrows, AB_SPELL | AB_TOGGLE | AB_AUTOCAST },  /* Cold Arrows (creep) */
-    { "ACd2", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic (Creep, 1,2 pos) */
+    { "ACd2", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep, 1,2 pos) */
     { "ACdc", CAbilityDeathCoil, AB_SPELL, SPELL_TARGET_UNIT },  /* Death Coil (creep) */
     { "ACde", CAbilityDispelMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Devour Magic (creep) */
-    { "ACdm", CAbilityAbolishMagic, AB_SPELL, SPELL_TARGET_POINT },  /* Abolish Magic (Creep) */
+    { "ACdm", CAbilityAbolishMagic, AB_SPELL | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Abolish Magic (Creep) */
     { "ACdr", CAbilityDrainNeutral, AB_SPELL | AB_CHANNEL, SPELL_TARGET_UNIT },  /* Drain Life (Creep) */
     { "ACds", CAbilityDivineShield, AB_SPELL },  /* Divine Shield (creep) */
     { "ACen", CAbilityEnsnare, AB_SPELL | AB_UPDATE, SPELL_TARGET_UNIT },  /* Ensnare (Creep) */
@@ -650,7 +659,7 @@ static ability_t abilitylist[] = {
     { "ACmo", CAbilityMonsoon, AB_SPELL | AB_CHANNEL, SPELL_TARGET_POINT },  /* Monsoon (creep) */
     { "ACmp", CAbilityImpale, AB_SPELL, SPELL_TARGET_POINT },  /* Impale (Creep) */
     { "ACnr", CAbilityAuraRegenLife, AB_PASSIVE },  /* Neutral Regen (health only) */
-    { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
+    { "ACpa", CAbilityParasiteCampaign, AB_SPELL | AB_STATUS_EVENTS | AB_AUTOCAST, SPELL_TARGET_UNIT },  /* Parasite (eredar) */
     { "ACpu", CAbilityPurge, AB_SPELL, SPELL_TARGET_UNIT },  /* Purge (Creep) */
     { "ACpv", CAbilityPulverize, AB_PASSIVE },  /* Pulverize (Sea Giant) */
     { "ACr1", CAbilityRoar, AB_SPELL },  /* Roar (Skeletal Orc) */
@@ -1235,7 +1244,10 @@ BZ_ABILITY_PROC(S_AbilityMessage) {
     if (activating && ability && (ability->flags & (AB_COMMAND | AB_SPELL | AB_AUTOCAST | AB_ITEM))) {
         uint32_t const code = call && call->item ? call->item->code : 0;
         if (S_ManaFlareActive(ent) && code != MAKEFOURCC('A', 'm', 'f', 'l')) return false;
-        if ((ability->flags & AB_SPELL) && code &&
+        /* Selecting an autocast is not casting it: the selection may be made while the research is pending (a
+         * Shaman's default Bloodlust before Master Training) and takes effect once it completes. This used to
+         * refuse the selection too, so such a default was dropped at spawn and never came back. */
+        if ((ability->flags & AB_SPELL) && code && msg != A_AUTOCAST_SET &&
             !G_UnitAbilityResearchAvailable(ent, code)) return false;
         /* Autocast acquisition runs independently of the normal cast pipeline.
          * Keep spell autocasts from repeatedly selecting targets while their
@@ -1310,12 +1322,26 @@ void S_RefreshAbilityLevel(edict_t *ent, ability_t const *ability) {
     S_AbilityMessage(ent, A_LEVEL_CHANGED, &changed);
 }
 
-/* The selected rawcode is shared state; each procedure owns its autocast policy and side effects. */
+/* The selected rawcode is shared state; each procedure owns its autocast policy and side effects. A selection whose
+ * research is pending is not on yet: the button is hidden and nothing is cast until the research completes. */
 bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code) {
     abilityitem_t item = S_AbilityItem(code);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     return ent && ent->unit_state && code && ent->unit_state->autocast == code && item.ability && (item.ability->flags & AB_AUTOCAST) &&
-        G_UnitAbilityLevel(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
+        G_UnitAbilityLevel(ent, code) && G_UnitAbilityResearchAvailable(ent, code) && S_AbilityMessage(ent, A_AUTOCAST_ON, &call);
+}
+
+/* UnitAbilities.slk `auto` (object field `udaa`) names the base rawcode even where abilList carries an alias of it
+ * with the same AbilityData `code`: Kobold Geomancer has `auto=Aslo` and carries ACsw. Select the ability the unit
+ * actually has, so the alias's own cost, range and data are what the autocast uses. */
+void G_ApplyDefaultAutocast(edict_t *ent) {
+    uint32_t code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
+    if (code && !G_UnitAbilityLevel(ent, code)) code = S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
+    /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
+     * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
+    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
+        if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
+    if (code) G_SetUnitAutocast(ent, code, true);
 }
 
 /* Keeping the alias through the UI and scheduler preserves authored cost, range and effect data. */
@@ -1353,6 +1379,23 @@ bool G_TryUnitAutocast(edict_t *ent) {
     abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
     abilityCall_t call = MAKE(abilityCall_t, .item = &item);
     return G_UnitAutocastIsOn(ent, item.code) && S_AbilityMessage(ent, A_AUTOCAST_ACQUIRE, &call);
+}
+
+/* The autocast turn of a unit that is attacking or attack-moving, at ai_stand's staggered acquisition cadence.
+ * Autocast used to be tried only from ai_stand, so a caster that had acquired a target cast nothing until it died,
+ * and an army travelling by attack-move never did. Only abilities on the shared cast processor take this turn:
+ * they cast from where the unit stands and leave its move and goal alone, so the attack or the attack-move goes on
+ * by itself. Repair and Get Corpse answer with an order of their own, which would replace the attack, and keep to
+ * the idle turn. True when a cast was made; the caller then ends its tick, as the cast may have ended the unit.
+ * The same turn then goes to the spells without an autocast of a computer player's or a creep's unit
+ * (S_TryUnitAICast): they were never cast by anyone. */
+bool G_TryUnitCombatAutocast(edict_t *ent) {
+    if (!ent || !G_ShouldAcquireThisFrame(ent)) return false;
+    if (ent->aiflags & AI_AUTOCAST_ACTIVE) {
+        abilityitem_t item = S_AbilityItem(ent->unit_state->autocast);
+        if (item.ability && (item.ability->flags & AB_SPELL) && G_TryUnitAutocast(ent)) return true;
+    }
+    return S_TryUnitAICast(ent);
 }
 
 uint32_t FindAbilityIndex(cstring_t classname) {

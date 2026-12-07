@@ -318,6 +318,7 @@ void S_PlaySound(uint32_t kit_id);
 void S_PlaySoundByName(cstring_t name);
 void S_StopAllSounds(void);
 void S_SetUserVolume(float volume);
+void S_MuteSounds(uint16_t flags); /* policy flags (SOUND_RESPONSE) whose sounds S_PlaySoundPolicy refuses */
 void S_BeginRegistration(void);
 void S_EndRegistration(void);
 void CL_Connect(cstring_t host, unsigned short port);

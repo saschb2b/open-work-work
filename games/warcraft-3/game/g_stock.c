@@ -113,7 +113,7 @@ bool G_ShopItemRequirementsSatisfied(gameClient_t *client, uint32_t item_id,
 }
 
 static bool shop_warned_activation_fallback, shop_warned_interaction_missing;
-static bool shop_warned_pawn_rate, shop_warned_give_range;
+static bool shop_warned_pawn_rate;
 
 static void G_ResetItemStock(edict_t *unit) {
     stock_t *wares = G_GetStock(unit);
@@ -844,7 +844,7 @@ bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id) {
         G_ShopSellsUnit(shop, id) && G_ShopPurchaseUnit(clent, shop, id);
 }
 
-static void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
+void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
     size_t used;
 
     if (!button) return;
@@ -967,9 +967,11 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
                         (float)(wares->units[i].delay_end - wares->units[i].delay_start);
                 }
             }
-        } else if (unit && client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, unit->goldCost)) {
+        } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
+                   client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, unit->goldCost)) {
             G_DisableShopButton(button, "Not enough gold.");
-        } else if (unit && client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, unit->lumberCost)) {
+        } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
+                   client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, unit->lumberCost)) {
             G_DisableShopButton(button, "Not enough lumber.");
         } else if (unit && !G_PlayerHasFoodFor(client, MAX(0, unit->foodUsed))) {
             G_DisableShopButton(button, "Not enough food.");
@@ -1008,6 +1010,15 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
             params->buttons[count].y = count / 4;
             count++;
         }
+    }
+    /* A Tavern's dead Heroes follow its merchandise (Awaken, s_awaken.c); they were not on the card at all. */
+    sub.buttons = params->buttons + count;
+    sub.max_buttons = (uint8_t)(params->max_buttons - count);
+    added = G_GetAwakenButtons(&sub);
+    FOR_LOOP(i, added) {
+        params->buttons[count].x = count % 4;
+        params->buttons[count].y = count / 4;
+        count++;
     }
     return count;
 }
@@ -1079,6 +1090,7 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     eventsolditem = item_ent;
     G_PublishEventWithSource(shop, EVENT_UNIT_SELL_ITEM, patron);
     G_PublishEventWithSource(shop, EVENT_PLAYER_UNIT_SELL_ITEM, patron);
+    G_CreepGuardSale(shop, patron, CREEP_SALE_ITEM); /* silent with stock data: ItemSaleAggroRange is 0 */
     return true;
 }
 
@@ -1092,6 +1104,7 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     int32_t stock_index;
     uint32_t gold;
     uint32_t lumber;
+    bool token;
     vec2_t exit_origin;
     float exit_angle;
 
@@ -1120,8 +1133,10 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
         return false;
     }
 
-    gold = (uint32_t)MAX(0, unit->goldCost);
-    lumber = (uint32_t)MAX(0, unit->lumberCost);
+    /* A hero token hires a Tavern hero as it trains one at an altar: no gold, no lumber, the token is spent. */
+    token = G_HeroTokenPays(&client->ps, unit_id);
+    gold = token ? 0 : (uint32_t)MAX(0, unit->goldCost);
+    lumber = token ? 0 : (uint32_t)MAX(0, unit->lumberCost);
     if (client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < gold) {
         G_ShowCommandErrorKey(clent, "Nogold", NULL);
         return false;
@@ -1157,6 +1172,7 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
 
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
+    client->ps.stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] -= token;
     G_RefreshResourceBar(clent);
     wares->units[stock_index].current--;
     G_StartUnitRestock(shop, (uint32_t)stock_index);
@@ -1170,6 +1186,8 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
       if (evt) { evt->sold_unit = unit_ent; evt->sold_unit_spawn_time = unit_ent->spawn_time; } }
     { gameEvent_t *evt = G_PublishEventWithSource(shop, EVENT_PLAYER_UNIT_SELL, patron);
       if (evt) { evt->sold_unit = unit_ent; evt->sold_unit_spawn_time = unit_ent->spawn_time; } }
+    /* A hire used to go unnoticed beside a guarded camp: the guards within UnitSaleAggroRange now turn on the buyer. */
+    G_CreepGuardSale(shop, patron, CREEP_SALE_UNIT);
     return true;
 }
 
@@ -1254,18 +1272,25 @@ static float G_ShopPawnRate(void) {
     return MAX(0.0f, rate);
 }
 
-static float G_ShopGiveItemRange(void) {
-    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", "GiveItemRange");
-    float range;
+/* How far apart carrier and shop may stand for a sale: PawnItemRange (300 in 1.29.2) plus both collision radii, as
+ * a handoff adds them to GiveItemRange. The sale used to borrow GiveItemRange (150) and refused half of the reach. */
+float G_ShopPawnReach(edict_t const *carrier, edict_t const *shop) {
+    return G_ItemReach(ITEM_REACH_PAWN) + MAX(0.0f, carrier->collision) + MAX(0.0f, shop->collision);
+}
 
-    if (!value) {
-        if (!shop_warned_give_range) {
-            fprintf(stderr, "WC3 shop: missing Misc.GiveItemRange; using %.0f\n", ITEM_DROP_RANGE);
-            shop_warned_give_range = true;
-        }
-        range = ITEM_DROP_RANGE;
-    } else range = atof(value);
-    return MAX(0.0f, range);
+/* Everything a sale needs but the distance: shop authority, the Apit marker, ownership and a pawnable carried
+ * item. The walk to the shop asks this every frame and G_ShopPawnItem once more on arrival. */
+bool G_ShopCanPawnItem(shopPawnItemParams_t const *params) {
+    edict_t *shop = params->shop, *carrier = params->carrier, *item = params->item;
+    item_t *rec = G_ItemState(item);
+    gameClient_t *client = params->clent ? params->clent->client : NULL;
+    ItemData_t const *data;
+
+    if (!G_CanUseItemShop(client, shop) || !G_ActorHasSkill(shop, "Apit") ||
+        !carrier || carrier->s.player != client->ps.number || !rec ||
+        rec->carrier != carrier || rec->in_world) return false;
+    data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
+    return data && (rec->pawnable_set ? rec->pawnable : data->pawnable);
 }
 
 /* Sells a carried pawnable item only after validating shop authority and authored range. */
@@ -1274,26 +1299,15 @@ bool G_ShopPawnItem(shopPawnItemParams_t *params) {
     edict_t *shop = params ? params->shop : NULL;
     edict_t *carrier = params ? params->carrier : NULL;
     edict_t *item = params ? params->item : NULL;
-    item_t *rec = G_ItemState(item);
     gameClient_t *client = clent ? clent->client : NULL;
     ItemData_t const *data;
-    float distance;
-    float reach;
     float rate;
     uint32_t gold;
     uint32_t lumber;
 
-    if (!G_CanUseItemShop(client, shop) || !G_ActorHasSkill(shop, "Apit") ||
-        !carrier || carrier->s.player != client->ps.number || !rec ||
-        rec->carrier != carrier || rec->in_world) return false;
+    if (!params || !G_ShopCanPawnItem(params) ||
+        Vector2_distance(&carrier->s.origin2, &shop->s.origin2) > G_ShopPawnReach(carrier, shop)) return false;
     data = item->data.ItemData ? item->data.ItemData : G_ItemData(item->class_id);
-    if (!data) return false;
-    if (rec->pawnable_set) { if (!rec->pawnable) return false; }
-    else if (!data->pawnable) return false;
-
-    distance = Vector2_distance(&carrier->s.origin2, &shop->s.origin2);
-    reach = G_ShopGiveItemRange() + MAX(0.0f, carrier->collision) + MAX(0.0f, shop->collision);
-    if (distance > reach) return false;
 
     rate = G_ShopPawnRate();
     gold = (uint32_t)ceilf((float)MAX(0, data->goldcost) * rate);

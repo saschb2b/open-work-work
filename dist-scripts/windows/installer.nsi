@@ -2,8 +2,8 @@
 ;
 ; Installs for the current user without an administrator prompt into %LOCALAPPDATA%\Programs\Open Work Work, where the
 ; game's own updater can replace its files (docs/updates.md); adds Start menu and desktop shortcuts and an entry in
-; Settings > Apps with an uninstaller. It starts installing when opened and offers to start the game when done; /S
-; installs silently and /D=<folder> (last argument) picks another folder.
+; Settings > Apps with an uninstaller. It shows the end-user license (EULA.txt), installs once that is accepted and offers
+; to start the game when done; /S installs silently and /D=<folder> (last argument) picks another folder.
 ; dist-scripts/windows/package.sh runs it: makensis -DVERSION=0.2.0 -DVERSION_NUMS=0.2.0.0 -DSOURCE=<release tree>
 ; -DOUTFILE=<setup.exe> installer.nsi
 
@@ -39,6 +39,8 @@ VIAddVersionKey "LegalCopyright" "MIT License"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_LINK "github.com/saschb2b/open-work-work"
 !define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/saschb2b/open-work-work"
+; The end-user license first: Epic's EOS agreement (3.1c) lets its runtime reach only players bound by one (EULA.txt).
+!insertmacro MUI_PAGE_LICENSE "${SOURCE}\licenses\EULA.txt"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM

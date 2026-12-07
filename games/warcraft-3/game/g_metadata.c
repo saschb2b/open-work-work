@@ -381,7 +381,7 @@ static slkField_t const weapons_schema[] = {
     { "Qfact1",        offsetof(UnitWeapons_t, attack1.factorSmall), STB_SLK_FLOAT },
     { "spillDist1",    offsetof(UnitWeapons_t, attack1.spillDistance), STB_SLK_FLOAT },
     { "spillRadius1",  offsetof(UnitWeapons_t, attack1.spillRadius), STB_SLK_FLOAT },
-    { "splashTargs1",  offsetof(UnitWeapons_t, attack1.areaTargets), STB_SLK_INT   },
+    { "splashTargs1",  offsetof(UnitWeapons_t, attack1.areaTargetsText), STB_SLK_STR   },
     { "targCount1",    offsetof(UnitWeapons_t, attack1.maxTargets), STB_SLK_INT   },
     { "targs1",        offsetof(UnitWeapons_t, attack1.targetsAllowedText), STB_SLK_STR   },
     { "weapTp1",       offsetof(UnitWeapons_t, attack1.weaponType), STB_SLK_STR   },
@@ -410,7 +410,7 @@ static slkField_t const weapons_schema[] = {
     { "Qfact2",        offsetof(UnitWeapons_t, attack2.factorSmall), STB_SLK_FLOAT },
     { "spillDist2",    offsetof(UnitWeapons_t, attack2.spillDistance), STB_SLK_FLOAT },
     { "spillRadius2",  offsetof(UnitWeapons_t, attack2.spillRadius), STB_SLK_FLOAT },
-    { "splashTargs2",  offsetof(UnitWeapons_t, attack2.areaTargets), STB_SLK_INT   },
+    { "splashTargs2",  offsetof(UnitWeapons_t, attack2.areaTargetsText), STB_SLK_STR   },
     { "targCount2",    offsetof(UnitWeapons_t, attack2.maxTargets), STB_SLK_INT   },
     { "targs2",        offsetof(UnitWeapons_t, attack2.targetsAllowedText), STB_SLK_STR   },
     { "weapTp2",       offsetof(UnitWeapons_t, attack2.weaponType), STB_SLK_STR   },
@@ -815,8 +815,23 @@ static slkField_t const upgrade_schema[] = {
 };
 
 
-static uint32_t ParseWeaponTargetMask(cstring_t text) {
-    uint32_t mask = 0;
+/* The side a splash list token names (WC3_SPLASH_FLAG_*), or 0 for a unit type or a token the lists do not use. */
+static uint32_t SplashSideFlag(TARGTYPE type) {
+    switch (type) {
+    case TARG_ENEMIES:     return WC3_SPLASH_FLAG_ENEMY;
+    case TARG_NEUTRAL:     return WC3_SPLASH_FLAG_NEUTRAL;
+    case TARG_FRIEND:      return WC3_SPLASH_FLAG_FRIEND;
+    case TARG_ALLIES:      return WC3_SPLASH_FLAG_ALLIES;
+    case TARG_PLAYERUNITS: return WC3_SPLASH_FLAG_PLAYER;
+    default:               return 0u;
+    }
+}
+
+/* A weapon's target list as its mask of unit types. `splash` reads splashTargsN, whose sides (enemy, neutral, ...)
+ * decide who the splash reaches and ride above the type bits; targsN keeps types only, because the attack's own
+ * target rule takes the side from the order. */
+static uint32_t ParseWeaponTargetMask(cstring_t text, bool splash) {
+    uint32_t mask = 0, sides = 0;
     cstring_t p = text;
     char *end = NULL;
     bool authored = false;
@@ -846,22 +861,30 @@ static uint32_t ParseWeaponTargetMask(cstring_t text) {
         else if (!strcasecmp(token, "debris"))     mask |= WC3_TARGET_FLAG_DEBRIS;
         else if (!strcasecmp(token, "decoration")) mask |= WC3_TARGET_FLAG_DECORATION;
         else if (!strcasecmp(token, "bridge"))     mask |= WC3_TARGET_FLAG_BRIDGE;
-        authored |= G_GetTargetType(token) != TARG_NONE;
+        TARGTYPE const type = G_GetTargetType(token);
+        authored |= type != TARG_NONE;
+        if (splash) sides |= SplashSideFlag(type);
         while (*p && *p != ',') p++;
         if (*p == ',') p++;
     }
     /* A list that authors targets ("enemies", "enemies,vulnerable") but names no type admits every unit type, as the
      * spell target rule does (Warsmash canBeTargetedBy). Legion TD's King and creeps author exactly that; reading it
      * as "attacks nothing" left leaked creeps standing at the King. An empty list ("_") or "none" attacks nothing. */
-    return authored && !mask ? WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE |
-                               WC3_TARGET_FLAG_WARD : mask;
+    return sides | (authored && !mask ? WC3_TARGET_FLAG_GROUND | WC3_TARGET_FLAG_AIR | WC3_TARGET_FLAG_STRUCTURE |
+                                        WC3_TARGET_FLAG_WARD : mask);
 }
 
 static void NormalizeWeaponTargetMasks(UnitWeapons_t *rows, uint32_t count) {
     if (!rows) return;
     FOR_LOOP(i, count) {
-        rows[i].attack1.targetsAllowed = (int32_t)ParseWeaponTargetMask(rows[i].attack1.targetsAllowedText);
-        rows[i].attack2.targetsAllowed = (int32_t)ParseWeaponTargetMask(rows[i].attack2.targetsAllowedText);
+        UnitWeapon_t *both[] = { &rows[i].attack1, &rows[i].attack2 };
+        FOR_LOOP(n, 2) {
+            both[n]->targetsAllowed = (int32_t)ParseWeaponTargetMask(both[n]->targetsAllowedText, false);
+            /* splashTargsN is such a list too. Read as a number it was 0 for every stock row, and splash fell back
+             * to targsN. A row built in code (tests) has no text and keeps the mask it set. */
+            if (both[n]->areaTargetsText)
+                both[n]->areaTargets = (int32_t)ParseWeaponTargetMask(both[n]->areaTargetsText, true);
+        }
     }
 }
 
@@ -1369,8 +1392,8 @@ unitMeta_t const UnitsMetaData[] = {
     M("usd2",UnitWeapons,attack2.spillDistance,BZ_FIELD_FLOAT),
     M("usr1",UnitWeapons,attack1.spillRadius,BZ_FIELD_FLOAT),
     M("usr2",UnitWeapons,attack2.spillRadius,BZ_FIELD_FLOAT),
-    M("ua1p",UnitWeapons,attack1.areaTargets,BZ_FIELD_U32),
-    M("ua2p",UnitWeapons,attack2.areaTargets,BZ_FIELD_U32),
+    M("ua1p",UnitWeapons,attack1.areaTargetsText,BZ_FIELD_CSTR),
+    M("ua2p",UnitWeapons,attack2.areaTargetsText,BZ_FIELD_CSTR),
     M("utc1",UnitWeapons,attack1.maxTargets,BZ_FIELD_U32),
     M("utc2",UnitWeapons,attack2.maxTargets,BZ_FIELD_U32),
     M("ua1g",UnitWeapons,attack1.targetsAllowedText,BZ_FIELD_CSTR),

@@ -54,6 +54,8 @@ typedef struct { uiGluePanel_t panel; int tab, page, right; } glueDest_t;
 /* Single Player glue tabs past Custom Game (tab 1). ProfilePanel sits on RealmSelection's left frame (retail 1.29.2
  * shows the same chained panel there); with no profile chosen the right shows MainCancelPanel, the cancel panel only. */
 enum { UI_GLUE_SP_PROFILE = 2, UI_GLUE_SP_CANCEL_ONLY = 3 };
+/* Options' right side: MainMenu's taller box, which holds the four page buttons (Options' own holds three). */
+enum { UI_GLUE_OPTIONS_TALL = 2 };
 
 
 

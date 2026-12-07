@@ -2,7 +2,7 @@
 
 ## Scope
 
-Open Work Work has a small generic autocast contract in `ability_t` and uses it for the Repair family (`Arep`, `Aren`, `Arst`) and Human support spells. The scheduler owns *when* an idle unit gets an automatic acquisition opportunity; the ability owns toggle state, target selection, and issuance of its ordinary order.
+Open Work Work has a small generic autocast contract in `ability_t` and uses it for the Repair family (`Arep`, `Aren`, `Arst`) and Human support spells. The scheduler owns *when* a unit gets an automatic acquisition opportunity, idle ([Acquisition ordering](#acquisition-ordering)) or fighting ([In an attack and on attack-move](#in-an-attack-and-on-attack-move)); the ability owns toggle state, target selection, and issuance of its ordinary order.
 
 The implementation intentionally does not turn the existing `AB_AUTOCAST` metadata flag into behavior for every spell. Cold Arrows and other autocast abilities still need their own targeting/execution rules.
 
@@ -35,10 +35,118 @@ alias, switching, removal and crash regression coverage.
 
 `UnitAbilities.slk:auto` and unit object field `udaa` are Warcraft's Default
 Active Ability. The value is an ability rawcode, not a boolean. After ordinary
-unit initialization, spawn passes a nonzero authored value through
+unit initialization, spawn calls `G_ApplyDefaultAutocast(unit)`, which passes
+the ability the unit carries for that value through
 `G_SetUnitAutocast(unit, rawcode, true)`. This keeps `edict.autocast_code`,
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
-glow synchronized.
+glow synchronized. A morph runs the same spawn, so the new form's default
+applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`).
+
+### The default names the base rawcode
+
+In 1.29.2's `UnitAbilities.slk`, 55 of the 74 units with an `auto` cell do not
+carry that rawcode: their `abilList` holds an alias with the same
+`AbilityData.slk` `code`. 50 of them are creeps.
+
+| Unit | `auto` | Carried in `abilList` |
+| --- | --- | --- |
+| Kobold Geomancer `nkog` | `Aslo` | `ACsw` |
+| Ogre Magi `nomg` | `Ablo` | `ACbb` |
+| Dark Troll Shadow Priest `ndtp` | `Anhe` | `Anh1` |
+| Heretic `nhhr` | `Arai` | `ACrd` |
+| Harpy Witch `nhrw` | `Afae` | `ACff` |
+| Storm Crow `edtm` | `Afae` | `Afa2` |
+
+`G_ApplyDefaultAutocast` therefore keeps the exact rawcode when the unit has it
+and otherwise asks `S_ResolveAbilityAlias(unit, G_AbilityCode(auto))` for the
+owned ability of the same `code` ([creep ability aliases](creep-ability-aliases.md)).
+The selection is the alias, so its own cost, range and data are what the
+autocast casts with. A map's own alias resolves the same way; no rawcode table
+is involved.
+
+### On without an `auto` cell
+
+Two abilities start with autocast on although the unit's `auto` cell is blank:
+
+| Ability | `code` | Stock units, all with `auto=_` |
+| --- | --- | --- |
+| Raise Dead | `Arai` | Necromancer `unec`, Kel'Thuzad (Necromancer) `uktn` |
+| Replenish Mana and Life | `Ambt` | Moon Well `emow`, Corrupted Moon Well `ncmw` |
+
+1.29.2's data does not say so anywhere. `AbilityMetaData.slk` has no field for
+a default autocast state (its fields without a level are names, art, button
+positions, orders, `checkDep`, `priority`, `levels`, `targs` and the cast
+numbers); the `AbilityData.slk` rows of `Arai` and `Ambt` have the same columns
+as Heal `Ahea`, which is off unless `auto` names it; and the Func profile of
+`Arai` has the same `Order`/`Orderon`/`Orderoff` triple as Heal, while `Ambt`
+has only `Order=recharge`. The game does it in its ability classes, so here it
+is a table too: `autocast_on_codes` in `s_skills.c`, by AbilityData `code`.
+
+`G_ApplyDefaultAutocast` reads it after `auto`:
+
+1. `auto`, resolved to the ability the unit carries, takes the unit's one
+   autocast slot (the Heretic: `auto=Arai`, carried as `ACrd`).
+2. Only if that names nothing the unit carries, the first table entry the unit
+   carries is selected, through `S_ResolveAbilityAlias`, so the creep alias
+   `ACrd` and a map's own alias of either `code` are covered.
+
+Everything after the selection is the ordinary contract: the player's toggle
+clears it and nothing brings it back, a morph or an illusion goes through the
+same spawn ([Illusions](#illusions)), and a hero that learns such an ability
+later is not switched on, because the default is applied at spawn only.
+
+Not in the table, and still off until the player switches them on: Carrion
+Beetles `AUcb` ([Carrion Beetles](carrion-beetles.md)), Essence of Blight `Arpl`
+and Spirit Touch `Arpm` on the Obsidian Statue, and the workers' Repair, Renew
+and Restore. The data is as silent about them as about the two above, so each
+needs a measurement in retail before it is added.
+
+`games/warcraft-3/game/tests/t_autocast_default_on.c` spawns a Necromancer and
+a Moon Well from stock-shaped rows and lets the ordinary thinker run: one
+corpse is raised at the row's count and cost, a wounded friend inside `Area` is
+restored at `DataB` well mana per life point, either one switched off does
+nothing more, the alias and `auto` precedence hold, a Crypt Lord's Carrion
+Beetles stay off, and an illusion follows `IllusionsGetAutocast`.
+
+### A default whose research is pending
+
+Selecting an autocast and casting it are separate. `A_AUTOCAST_SET` is not
+gated by research, so a Shaman (`auto=Ablo`, `[Ablo] Requires=Rost`,
+`Requiresamount=2`) trained before Shaman Master Training keeps `Ablo` as its
+selection (`unit_state.autocast`, `AI_AUTOCAST_ACTIVE`). Until the research
+completes:
+
+- `G_UnitAutocastIsOn` answers false, so the command card shows no glow and
+  `G_TryUnitAutocast` does nothing;
+- `A_AUTOCAST_ACQUIRE` stays gated by `G_UnitAbilityResearchAvailable` in
+  `S_AbilityMessage`.
+
+When the research completes, the same selection is on, for units that already
+exist and for later ones, with no hook on the research and no extra saved
+state. The selection is the only memory of the default: a toggle (command card,
+order or script) replaces or clears it, and a cleared one does not come back
+with the research.
+
+### Illusions
+
+`MiscGame.txt` `[Misc] IllusionsGetAutocast` is 0 in both the Reign of Chaos
+and The Frozen Throne sections. An illusion spawns through the ordinary unit
+spawn, which applies its type's default; `illusion_spawn` (`s_mirror_image.c`)
+clears the selection again unless the constant is nonzero. A table without the
+key reads as 0.
+
+### Which defaults are on
+
+Measured by spawning every stock unit with an `auto` cell against 1.29.2 data,
+before Abolish Magic, Frost Armor and Parasite had autocast handlers: 62 of 74
+had their default selected and on (47 of them through an alias), the Shaman
+and the Storm Crow selected theirs pending research (`Rost` level 2, `Reec`),
+and 10 selected nothing: `edry`, `ners`, `nwgs` (Abolish Magic), `nfps`,
+`nlrv`, `nvdg`, `nwzr` (Frost Armor) and `nnsu`, `nnsw`, `nerd` (Parasite).
+Those ten select theirs now ([the handlers](#abolish-magic-frost-armor-parasite-and-frenzy)),
+seven through the alias they carry and the Dryad pending `Resi`;
+`t_autocast_handlers.c` spawns one unit of each ability list. The full spawn
+of all 74 was not repeated.
 
 There is no worker-specific hidden Auto Repair state. If the unit's authored
 default-active rawcode names a supported Repair ability, Repair starts enabled
@@ -79,7 +187,100 @@ try normal automatic attack acquisition
 
 This lets a worker with an attack prefer a valid Auto Repair target over an enemy when both are available. Units with no attack can still autocast because the autocast pass occurs before the attack-capability early return.
 
-The current implementation only integrates generic autocast with ordinary idle/default stand. Hold Position now has stable persistent no-chase state, channel interruption, queue replay, and command-card engagement, but it still does **not** call generic autocast: the current `A_AUTOCAST_ACQUIRE` contract has no movement-policy input and several ability implementations own their own approach/order behavior. Hold-safe autocast therefore remains deliberate follow-up work; it must permit casts that can start from the held location without allowing automatic approach movement. Attack-Move, Patrol, Follow, and other behaviors likewise need explicit resume/movement semantics before they should call generic autocast.
+Hold Position has stable persistent no-chase state, channel interruption, queue replay, and command-card engagement, but its own stand still does **not** call generic autocast: the `A_AUTOCAST_ACQUIRE` contract has no movement-policy input and several ability implementations own their own approach/order behavior. The walk thinkers of Patrol and Follow do not call it either. What every one of them shares is the attack loop, which has the combat turn below.
+
+## In an attack and on attack-move
+
+A unit that is fighting gets the same opportunity as an idle one. Until this was added, a caster that had acquired a target attacked until the target died and only then had one autocast turn, and an army that travelled by attack-move, as every computer army does (`g_bot.c`), cast nothing on the way.
+
+`G_TryUnitCombatAutocast(unit)` (`s_skills.c`) is that turn. It runs at `ai_stand`'s cadence (`G_ShouldAcquireThisFrame`: every 300 ms, staggered by entity) and is called from three thinkers in `s_attack.c`:
+
+| Thinker | When | After a cast |
+| --- | --- | --- |
+| `ai_melee_cooldown`, `ai_ranged_cooldown` | between two swings or shots, whatever started the attack: acquisition, retaliation, attack-move, Patrol, Follow, Hold Position or the player's Attack order | the tick ends; the target, the weapon cooldown and the retained attack-move, Patrol or Follow are untouched, and the next swing follows |
+| `ai_attackmove_walk` | while walking, before the enemy scan, as `ai_stand` orders it | the tick ends; the unit walks on, and the next acquisition slot scans for enemies |
+
+Only abilities on the shared cast processor (`AB_SPELL`) take the combat turn. `S_CastUnitTargetSpell`, `S_CastNoTargetSpell` and `S_CastPointTargetSpell` validate cooldown, mana, cast range and the target list as for a player's cast and then resolve it where the caster stands: no approach, no change of `currentmove` or `goalentity`. That is why nothing has to be resumed, why the player's own Attack order keeps its target through a cast, why a held unit never leaves its place, and why a creep stays in `CREEP_GUARD_COMBAT`: its guard phase only changes when its attack ends. A caster only casts on what is already inside the spell's cast range; it does not walk to a target.
+
+The four autocast rows without `AB_SPELL` (Repair `Arep`, `Aren`, `Arst` and Get Corpse `Amel`) answer `A_AUTOCAST_ACQUIRE` with an order of their own, which would replace the attack. They keep to the idle turn: a worker that is fighting keeps fighting beside a damaged building and repairs it when it is idle again.
+
+Attack modifiers (Searing Arrows and its relatives) are not part of this: they apply inside the attack itself (`throw_missile`, `S_ResolveAttackHitWithArrow`) and never went through the scheduler.
+
+After the autocast, the same turn goes to `S_TryUnitAICast`: a computer player's or a creep's unit that is attacking uses its spells that have no autocast ([spells cast by computer players and creeps](ai-spell-casting.md)). `G_TryUnitCombatAutocast` therefore no longer returns early for a unit without a selected autocast.
+
+Not covered yet:
+
+- A unit chasing its target (`ai_attack_walk`) has no turn until its first swing.
+
+A buff is not cast again on a unit that carries it ([Not on a unit that has the buff](#not-on-a-unit-that-has-the-buff)), so a Sorceress in a fight slows each enemy once and moves on.
+
+## The shared acquisition
+
+`s_spell.c` has one acquisition for unit-target autocast spells, `autocast_acquire`, with two entries. Both take the spell's own target list (`targs`), range, mana cost and cooldown, run the ability's ordinary `A_VALIDATE`, pick the nearest unit that passes and cast through `S_CastUnitTargetSpell`, so an autocast can do nothing a player's cast could not.
+
+| Entry | Which units | Used by |
+| --- | --- | --- |
+| `S_AutocastAcquireUnit(caster, code, friendly, wounded, fallback)` | one side, optionally only wounded units | Heal, Inner Fire, Slow, Spell Steal, Faerie Fire, Curse, Frenzy, Replenish, Web |
+| `S_AutocastAcquireSensed(caster, code, sense)` | the units the ability's `sense(caster, code, target)` accepts | Abolish Magic, Frost Armor, Parasite |
+
+A sense is the ability's reason to cast by itself, and only autocast asks it: "a unit with something to dispel", "a friendly unit". A player's cast is not held to it.
+
+### Not on a unit that has the buff
+
+In retail an autocast buff is not cast on a unit that already has it: a Sorceress slows each attacker once and turns to the next unslowed one, Priests do not stack Inner Fire, Banshees do not re-Curse. Both entries pass over such a unit before the ability's own validation, which accepts it because a player's cast may refresh a buff. Without this the nearest unit was cast on again after every cooldown while it stayed in range: a Sorceress on attack-move slowed one flyer ten times and reached the next enemy with no mana.
+
+"Has it" comes from the data: `S_SpellTargetHasOwnBuff(target, code)` is true when the unit carries the first `BuffID` token of any level of the ability's `AbilityData.slk` row. So a creep alias (`ACsw`, `ACcs`, `ACff`, `ACif`, `ACf2`, `ACpa`, `ACwb`) and a map's own alias with a buff of its own work without a table, and a caster at level 1 passes over a unit carrying level 2's buff.
+
+- Only the first token counts. Later ones name what lands on other units: Frost Armor's `BUfa,Bfro` slows the attacker with `Bfro`, Parasite's `BNpa,BNpm` marks the minion, Web's `Bwea,Bweb` is the air and the ground bind and Web only reaches flyers. A friend slowed by an enemy's Frost Armor still gets Frost Armor.
+- Only the ability's own buff counts: a map's Slow that applies its own buff still goes on a unit slowed by a stock Sorceress.
+- A row without `BuffID` has nothing to ask. In 1.29.2 every autocast buff row has one in both the Reign of Chaos and The Frozen Throne tables (checked with `mpqtool cat 'Units\AbilityData.slk'`); the per-file fallbacks for older data where it is blank (`human_buff`, `melee_buff`, `frost_armor_buff`) are not consulted here.
+- Heal's row names `Bhea`, but Heal applies no status, so it keeps going on a wounded unit; the `wounded` filter keeps it off a unit at full life.
+- A buff about to run out is never refreshed by autocast. Retail may refresh one shortly before it expires; when is not known (`BZ_COMPAT_GUESS` at the check in `autocast_acquire`).
+
+The abilities with their own acquisition follow the same rule: Bloodlust asks `S_SpellTargetHasOwnBuff` among its attacking friends (it knew only the stock `Bblo` before), Barkskin still checks `Bbar` itself. Web used its own pick of the first enemy flyer in entity order, webbed or not, and now goes through `S_AutocastAcquireUnit`. Frost Armor's and Parasite's senses asked the same question through `S_SpellStatusIsNew`, which is gone; they keep only the side.
+
+Unholy Frenzy, Cripple and Rejuvenation have no autocast in 1.29.2 (no `AB_AUTOCAST` row, no `Orderon`), so the rule does not concern them.
+
+The computer players' spell policy ([spells cast by computer players and creeps](ai-spell-casting.md)) keeps its own `ai_cast_wasted`: it asks every BuffID token of the current level, which is right for its stuns and area spells. Its friendly buffs (Anti-magic Shell) are spells without autocast; an autocast buff is left to the scheduler and this rule.
+
+### `self` in a target list
+
+`self` is a side of its own, beside `friend`, `player`, `ally`, `enemy` and `neutral`. `S_SpellAllowsAreaTarget` reads it: the caster passes a list that names it, and a list that names it and no other side reaches the caster alone. In 1.29.2 three rows are like that: Frenzy `Afzy` (`air,ground,self`), Mana Shield `ANms` and Chemical Rage `ANcr` (`self`). A player cannot cast Frenzy on another unit.
+
+The acquisition skipped the caster whatever the list said. It now takes it:
+
+- where the list names `self` alone, for both entries: a Quilbeast (`auto=Afzy`) puts Frenzy on itself;
+- where the list names `self` beside other sides, for a sensed ability: a Lich or a creep shaman armors itself too.
+
+The side filter of `S_AutocastAcquireUnit` still skips the caster in the second case, as it did before, though Heal's and Inner Fire's lists name `self`: whether a retail Priest heals or inner-fires itself by autocast is not in the data and was not measured.
+
+## Abolish Magic, Frost Armor, Parasite and Frenzy
+
+These are the default of eleven stock units and could not be switched on: their registry rows had no `AB_AUTOCAST`, or the procedure passed the autocast messages to `CAbilitySimpleSpell`, which refuses them. Each procedure now answers `A_AUTOCAST_ACQUIRE` itself and hands the selection messages to `CAbilityModalSpell`.
+
+| Ability | Rows | Default of | Autocast goes on |
+| --- | --- | --- | --- |
+| Abolish Magic | `Aadm`, `ACdm`, `ACd2`, `Andm` | Dryad `edry`, `ners` (`ACdm`), `nwgs` (`Andm`) | an ally with a negative buff, an enemy with a positive buff, an enemy summon |
+| Frost Armor | `AUfu`, `ACfu`, `ACf2` | `nfps`, `nlrv`, `nvdg`, `nwzr` (all `ACf2`); the Lich learns `AUfu` (`undead.ai`, levels 2, 7 and 9) | a friendly unit, the caster included, without Frost Armor |
+| Parasite | `ANpa`, `ACpa` | `nnsu`, `nnsw`, `nerd` (`ACpa`) | an enemy without the parasite |
+| Frenzy | `Afzy` | Quilbeasts `nqb2`, `nqb3`, `nqb4` | the Quilbeast itself |
+
+`AUfa` and `ACfa`, the Frost Armor rows without "(Autocast)" in their name, stay manual.
+
+Which unit goes first where several qualify is not in the data: the nearest does, as for the other autocast spells (`BZ_COMPAT_GUESS` in the three senses). Nothing in the rows or tooltips prefers a hero or a unit under attack, so an idle camp's shaman armors its camp mates before a fight starts.
+
+### Abolish Magic is cast on one unit
+
+The rows have `Rng1=500` and no `Area1`, and `DataA` is Mana Loss (0 in every stock row), `DataB` Summoned Unit Damage. The registry rows were point-target and the effect searched `Area1` around the point and read `DataA` as a target count, so with stock data it reached only a unit standing exactly on the point. The rows are `SPELL_TARGET_UNIT` now and the effect is applied to the target: a friendly unit loses its negative buffs, any other its positive ones, and a summoned unit of another side takes `DataB`. `DataA` is not applied.
+
+Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (300 ms) while a unit qualifies, which is what wears a summon down, and not at all when none does.
+
+What it removes depends on each buff's side, which is not a column of `AbilityBuffData.slk`: a status has the side its producer set, else its buff's side from the target lists of the abilities that apply it ([Buff sides](dispel-magic.md#buff-sides)). A buff with neither, such as the engine's stun `Bstu`, is left alone by Abolish Magic, by hand or by autocast.
+
+### Not covered
+
+- The `...on` and `...off` order strings (`autodispelon`, `frostarmoron`, `parasiteon`, `frenzyon`) are in the order table but, as for `healon`, no procedure answers them; the command card and `G_SetUnitAutocast` are the ways in.
+- Frenzy's `DataB` is Movement Speed Increase in the data; `status_apply_authored_modifiers` applies it as an armor reduction.
 
 ## Auto Repair target policy
 
@@ -148,6 +349,31 @@ Focused coverage lives primarily in `games/warcraft-3/game/tests/t_building.c` a
 - Shift-queued Repair;
 - moving away while repairing without losing the replacement goal;
 - normal Repair cleanup still clearing a Repair-owned goal.
+
+`games/warcraft-3/game/tests/t_autocast_default.c` covers the default itself:
+a creep alias and a map's own alias of `auto` selected at spawn, a default that
+waits for its research and comes on when it completes, a toggle winning over
+the default, and an illusion with and without `IllusionsGetAutocast`.
+
+`games/warcraft-3/game/tests/t_autocast_combat.c` covers the combat turn through the ordinary thinkers, never by
+calling the scheduler: a Priest that acquired an enemy heals an ally wounded during the fight and lands its next
+hit, with a missile and with a melee weapon and on the player's Attack order; a Sorceress on attack-move slows a
+flyer she cannot attack and walks on, then slows and attacks a ground unit with the attack-move retained; a creep
+caster heals its camp mate and stays in `CREEP_GUARD_COMBAT`; with the autocast off nobody casts; and a worker
+with Auto Repair stays in its attack beside a damaged building.
+
+`games/warcraft-3/game/tests/t_autocast_handlers.c` covers the four abilities above, each cast by the idle thinker
+in simulation frames: the stock units' defaults on at spawn through the alias they carry; a Dryad taking a
+Sorceress's Slow off an ally and not casting again; an enemy's buff and an enemy summon; Abolish Magic refusing a
+point and reaching one unit; a creep shaman's Frost Armor on itself and an ally, once each; a Lich with two points
+in `AUfu`; Parasite on each enemy once; and a Quilbeast's Frenzy on itself, which a player cannot put on its
+neighbour.
+
+`games/warcraft-3/game/tests/t_autocast_no_rebuff.c` covers the buff rule with stock-shaped rows, one case per
+autocast buff class and its creep alias (Slow, Inner Fire, Curse, Faerie Fire, Web, Frost Armor, Parasite and a
+map's Slow): the nearer of two targets carrying the buff, the farther one gets it and the nearer one's buff is not
+refreshed; every target carrying it, nothing is cast. It also covers a map's own buff id against a stock one, the
+buff of another level, a frenzied Quilbeast, Heal passing over a unit at full life and a map's Bloodlust.
 
 ## Mixed selected-subgroup state
 

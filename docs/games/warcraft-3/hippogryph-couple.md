@@ -48,14 +48,51 @@ unit whose `class_id` equals authored `DataA` (via `S_SpellDataId`).
 
 `Aco2`/`Aco3` share `code=Acoi` (`CAbilityCoupleInstant`, parent `AAcs`):
 area auto-find, `DataB` move-to-partner flag, and large area. Their command
-buttons now select the nearest valid partner within authored `Area` without
-opening target mode. If the partner is farther than interaction distance, the
-caster walks to it and only creates the rider when close; replacing the Move
-order cancels the pending pickup. `Aco2` is the Archer button and searches for
-`DataA=ehip`; `Aco3` is the Hippogryph button and searches for `DataA=earc`.
-Both create the authored `UnitID=ehpr` rider. Keep them distinct from the
-targeted `Acoa`/`Acoh` abilities: the instant rows use `code=Acoi` and retain
-their own `DataA`.
+buttons select the nearest valid partner within authored `Area` without
+opening target mode. If the partner is farther than interaction distance, one
+of the two walks to the other and the rider is created only when they are
+close; replacing the walker's Move order cancels the pending pickup. `Aco2` is
+the Archer button and searches for `DataA=ehip`; `Aco3` is the Hippogryph
+button and searches for `DataA=earc`. Both create the authored `UnitID=ehpr`
+rider at the caster's position. Keep them distinct from the targeted
+`Acoa`/`Acoh` abilities: the instant rows use `code=Acoi` and retain their own
+`DataA`.
+
+1.29.2 `AbilityData` (both archives), with the `AbilityMetaData` field names
+read through `UI\WorldEditStrings.txt`:
+
+| Rawcode | code | DataA "Partner Unit Type" (`coa1`) | DataB "Move To Partner" (`coa2`, bool) | UnitID "Resulting Unit Type" (`coau`) | Area | Rng | Cool | targs |
+| --- | --- | --- | ---: | --- | ---: | ---: | ---: | --- |
+| `Aco2` | `Acoi` | `ehip` | 0 | `ehpr` | 900 | 99999 | 30 | `vuln,invu` |
+| `Aco3` | `Acoi` | `earc` | 1 | `ehpr` | 900 | — | 30 | `vuln,invu` |
+
+**Who walks** is the casting row's `DataB`: set, the caster walks to its
+partner; clear, the partner comes to the caster (`couple_instant_walker`). With
+the stock rows the Hippogryph goes whichever of the pair is ordered: the
+Archer's `Aco2` sends its Hippogryph to it, the Hippogryph's `Aco3` sends the
+Hippogryph itself. The approach thinker keeps the caster as its owner (level,
+research, cooldown) and re-reads `DataB` each frame, so nothing about the walker
+is saved. Before 2026-12-07 the caster always walked.
+
+**Base class, not rawcode.** Every couple procedure is reached by AbilityData
+`code`, so a map's own copy (any alias with `code=Acoi`, `Acoa`, `Acoh` or
+`Adec`) is cast from the command card with the unit types its own row names.
+The `Acoi` registry row must be `AB_SPELL, SPELL_TARGET_NONE`: an alias resolves
+to the row of its `code` (`FindAbilityForCommand`), and `S_SpellAbilityForCode`,
+which the command card's `spell_cmd` uses, refuses a row without `AB_SPELL`.
+`couple_instant_validate` and `S_CastNearestCouplePartner` used to accept only
+`Aco2`/`Aco3` and `Acoa`/`Acoh`; they now test the procedure. `Adec` had no
+such restriction.
+
+`S_CastCoupleWith(caster, code, partner)` is the same order onto a partner the
+caller names instead of the nearest one, as the `Order=coupletarget` that
+1.29.2 authors for `Aco2` carries its target. The AI's `MergeUnits` uses it to
+form distinct pairs ([Unit Merging](player-ai.md#unit-merging)); research,
+ability availability, cooldown, cost and `Area` are checked as for the button,
+and for `Acoa`/`Acoh` it is the ordinary targeted cast. `S_CoupleApproach(unit)`
+returns the approach a unit is part of, as the walker or as the partner.
+`MergeUnits` lets the unit whose row authors `DataB` cast when both carry a
+couple ability; who walks then follows that row as for a player.
 
 ## Data Flow
 
@@ -70,9 +107,10 @@ Adec AbilityData
   -> DataA/DataB companion fourccs
 CAbilityDecouple
   -> A_EXECUTE: spawn DataB at rider origin, place DataA nearby, G_FreeEdict rider
-Aco2/Aco3 AbilityData (code=Acoi)
-  -> Aco2/Aco3 command: nearest valid DataA partner within authored Area
-  -> Move to partner, revalidate target, then spawn authored UnitID rider at interaction distance
+Aco2/Aco3 or any alias with code=Acoi
+  -> command: nearest valid DataA partner within authored Area
+  -> DataB set: caster moves to partner; clear: partner moves to caster
+  -> revalidate target, then spawn authored UnitID rider at the caster at interaction distance
 ```
 
 Merge consumes **two edicts** and creates a **third** (Warsmash CoupleInstant /
@@ -86,6 +124,9 @@ contract.
 { "Acoa", CAbilityCoupleArcher, AB_SPELL, SPELL_TARGET_UNIT },
 { "Acoh", CAbilityCoupleHippogryph, AB_SPELL, SPELL_TARGET_UNIT },
 { "Adec", CAbilityDecouple, AB_SPELL, SPELL_TARGET_NONE },
+{ "Acoi", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },  /* base class of custom copies */
+{ "Aco2", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },
+{ "Aco3", CAbilityCoupleInstant, AB_SPELL, SPELL_TARGET_NONE },
 ```
 
 ## Diagnostic Workflow
@@ -100,7 +141,12 @@ build/bin/ability_audit -data 'data/Warcraft III' -raw Adec
 
 ```sh
 make test-wc3-engine WC3_PATTERN='wc3_spell.hippogryph_couple*'
+tools/oww.py test wc3-engine 'wc3_couple_custom.*'
 ```
+
+`t_couple_custom.c` covers custom copies of `Acoi`, `Acoa` and `Adec` cast from
+the command card, who walks for `Aco2` and `Aco3`, and the AI's `MergeUnits`
+with a custom copy.
 
 Focused tests cover procedure registration, authored DataA/UnitID/DataB
 mapping with non-stock fourccs, targeted mount, nearest-partner Acoa/Acoh and

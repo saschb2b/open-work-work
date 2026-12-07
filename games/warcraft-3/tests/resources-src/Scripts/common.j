@@ -518,6 +518,7 @@ globals
     constant playerstate PLAYER_STATE_GAME_RESULT = ConvertPlayerState(0)
     constant playerstate PLAYER_STATE_RESOURCE_GOLD = ConvertPlayerState(1)
     constant playerstate PLAYER_STATE_RESOURCE_LUMBER = ConvertPlayerState(2)
+    constant playerstate PLAYER_STATE_RESOURCE_HERO_TOKENS = ConvertPlayerState(3)
     constant playerstate PLAYER_STATE_RESOURCE_FOOD_CAP = ConvertPlayerState(4)
     constant playerstate PLAYER_STATE_RESOURCE_FOOD_USED = ConvertPlayerState(5)
     constant playerstate PLAYER_STATE_ALLIED_VICTORY = ConvertPlayerState(8)

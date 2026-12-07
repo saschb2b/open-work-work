@@ -941,6 +941,10 @@ static float G_FowEntitySightRadius(edict_t const *ent, bool is_night) {
     /* Held sight items (AIsi) widen day and night sight alike; the resolver drops them with the item. */
     bonus = unit_status_modifier_total(ent, WC3_STATUS_MOD_SIGHT_RANGE_FLAT);
     day += bonus; night += bonus;
+    /* rauv "Add Ultravision" (Glyph of Ultravision, Rguv) has no number: every unit listing a researched upgrade with
+     * it sees as far at night as by day. It went unread before, and the Glyph completed and changed nothing. */
+    if (is_night && day > night && ent->s.player < MAX_PLAYERS &&
+        G_UnitHasUpgradeEffect(ent, ID_UPGRADE_EFFECT_ULTRAVISION)) return day;
     if (is_night && day > night && ent->s.player < MAX_PLAYERS &&
         !G_UnitIsBuilding(ent->class_id) &&
         !(ent->runtime.flags & UNIT_BALANCE_BUILDING) &&

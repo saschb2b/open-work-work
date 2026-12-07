@@ -3,7 +3,6 @@ client/keys.h: does not compile on its own
 common/cmodel.h: does not compile on its own
 common/online.h: does not compile on its own
 common/online_packet.h: does not compile on its own
-games/warcraft-3/common/ui_constants.h: does not compile on its own
 games/warcraft-3/game/api/api_ai.h: does not compile on its own
 games/warcraft-3/game/api/api_camera.h: does not compile on its own
 games/warcraft-3/game/api/api_cinefilter.h: does not compile on its own

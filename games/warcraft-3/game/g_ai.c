@@ -379,6 +379,20 @@ void G_CreepGuardDamaged(edict_t *unit) {
         unit->orders->creep_guard_last_hit_ms = level.time;
 }
 
+/* One provoked guard, in the order every camp notice shares (call for help, sale, construction): spell sleep keeps it
+ * down, natural sleep is woken before the abilities are asked, because natural sleep itself answers A_NO_ACQUIRE,
+ * then it attacks `target`. Fix: the construction notice asked first, so a camp asleep at night ignored a building
+ * started beside it; and Sleep cast as a spell (BUsl, a disable only damage ends) took the attack order. */
+static void creep_guard_provoke(edict_t *creep, edict_t *target) {
+    if (unit_hasstatusstate(creep, WC3_STATUS_STATE_SLEEPING)) return;
+    if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
+    if (S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) return;
+    S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
+    order_attack(creep, target);
+    if (creep->goalentity == target && creep->currentmove && creep->currentmove->proc == CAbilityAttack)
+        G_CreepGuardAutoCombat(creep);
+}
+
 /* Stage B: assistance is triggered by a concrete surviving unit's damage, not
  * by each AI think. Compare permanent guard anchors so pursuing creeps cannot
  * merge adjacent camps into an unbounded alert chain. The exact retail camp
@@ -408,16 +422,69 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
             Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
             !S_SpellIsEnemy(ally, attacker) ||
             !S_AttackCanTarget(ally, attacker)) continue;
-        /* Wake only natural ACsp sleepers. Dreadlord Sleep and other disabling
-         * effects remain governed by their own attack eligibility checks. */
-        if (G_UnitIsSleeping(ally)) G_UnitWakeUp(ally);
-        if (S_UnitAbilityEvent(ally, A_NO_RETALIATE) ||
-            S_UnitAbilityEvent(ally, A_NO_ACQUIRE)) continue;
+        creep_guard_provoke(ally, attacker);
+    }
+}
+
+/* The players' call for help: Units\MiscGame.txt has CallForHelp ("Combat - Call For Help Range", 600 in 1.29.2)
+ * beside the creeps' CreepCallForHelp. Fix: nothing read it, so a unit shot from beyond its neighbours' acquisition
+ * range fought alone while they stood idle beside it. A hit by an enemy on a unit of a non-neutral player now gives
+ * that player's idle units within the radius the attack their own idle scan would give them, Stop guard return
+ * included. Standing under ai_stand is what idle means: Hold Position, any running or queued order, a fight and a
+ * gathering or building worker all have another move and are left alone, and so is a unit whose acquisition range
+ * is 0 (a script's SetUnitAcquireRange), which never attacks by itself. One fan-out per hit, never recursive.
+ * The data gives only the radius; that allies' units do not answer is this engine's limit, not established retail
+ * behavior (docs/games/warcraft-3/guard-position.md). */
+void G_UnitCallForHelp(edict_t *victim, edict_t *attacker) {
+    float radius;
+    if (!victim || !attacker || !attacker->inuse || M_IsDead(attacker) || M_IsDead(victim) ||
+        !(victim->svflags & SVF_MONSTER) || victim->s.player >= MAX_PLAYERS ||
+        level.mapinfo->players[victim->s.player].playerType == kPlayerTypeNeutral ||
+        !S_SpellIsEnemy(victim, attacker)) return;
+    radius = creep_guard_misc("CallForHelp", 600.0f);
+    if (radius <= 0.0f) return;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ally = g_edicts + i;
+        if (ally == victim || !ally->inuse || ally->s.player != victim->s.player || !ally->currentmove ||
+            ally->currentmove->think != ai_stand || !(ally->svflags & SVF_MONSTER) || M_IsDead(ally) ||
+            (ally->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(ally) || !unit_has_attack(ally) ||
+            G_AcquisitionRange(ally) <= 0.0f || Vector2_distance(&ally->s.origin2, &victim->s.origin2) > radius ||
+            S_UnitAbilityEvent(ally, A_NO_ACQUIRE) || S_UnitAbilityEvent(ally, A_NO_RETALIATE)) continue;
+        /* The attacker must be a target this unit's own idle scan would take: filter_sight asks for `ally`. */
+        ai_current_entity = ally;
+        if (!filter_sight(attacker)) continue;
         S_UnitAbilityEvent(ally, A_AUTO_COMBAT_START);
         order_attack(ally, attacker);
-        if (ally->goalentity == attacker && ally->currentmove &&
-            ally->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(ally);
+    }
+}
+
+/* A sale at a neutral building provokes the creeps guarding it: Units\MiscGame.txt gives one radius per kind of sale
+ * ("Gameplay - Unit Sale Creep Aggro Range"), measured here from the shop to the creep's anchor and position. The
+ * fallbacks are 1.29.2's stock values, so only a unit sale provokes unless the map says otherwise. The data does not
+ * say whom the guards attack; they take the buyer (docs/games/warcraft-3/neutral-creep-guard.md). */
+void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind) {
+    static struct { cstring_t key; float stock; } const ranges[] = {
+        [CREEP_SALE_ITEM] = { "ItemSaleAggroRange", 0.0f },
+        [CREEP_SALE_UNIT] = { "UnitSaleAggroRange", 600.0f },
+        [CREEP_SALE_ABILITY] = { "AbilSaleAggroRange", 0.0f },
+    };
+    float radius;
+    if (!shop || !shop->inuse || !buyer || !buyer->inuse || M_IsDead(buyer)) return;
+    radius = creep_guard_misc(ranges[kind].key, ranges[kind].stock);
+    if (radius <= 0.0f) return;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *creep = g_edicts + i;
+        if (!creep->inuse || !creep->orders || !creep->orders->creep_guard_enabled ||
+            creep->s.player != PLAYER_NEUTRAL_AGGRESSIVE || M_IsDead(creep) ||
+            (creep->aiflags & AI_IMMOBILE) ||
+            creep->orders->creep_guard_phase == CREEP_GUARD_RETURNING || G_UnitQueuedOrderCount(creep) ||
+            !creep->currentmove ||
+            (creep->currentmove->think != ai_stand && !G_UnitIsSleeping(creep)) ||
+            !unit_has_attack(creep) ||
+            Vector2_distance(&creep->orders->creep_guard_origin, &shop->s.origin2) > radius ||
+            Vector2_distance(&creep->s.origin2, &shop->s.origin2) > radius ||
+            !S_SpellIsEnemy(creep, buyer) || !S_AttackCanTarget(creep, buyer)) continue;
+        creep_guard_provoke(creep, buyer);
     }
 }
 
@@ -443,26 +510,17 @@ void G_CreepGuardConstructionStarted(edict_t *building) {
             Vector2_distance(&creep->orders->creep_guard_origin, &building->s.origin2) > radius ||
             Vector2_distance(&creep->s.origin2, &building->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, building) ||
-            !S_AttackCanTarget(creep, building) ||
-            S_UnitAbilityEvent(creep, A_NO_RETALIATE) ||
-            S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
-        if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
-        S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
-        order_attack(creep, building);
-        if (creep->goalentity == building && creep->currentmove &&
-            creep->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(creep);
+            !S_AttackCanTarget(creep, building)) continue;
+        creep_guard_provoke(creep, building);
     }
 }
 
-/* A Monster Lure is an explicit point placement that draws nearby neutral
- * hostile camps into combat with the summoned ward. Keep ordinary script and
- * queued orders authoritative, as with camp assistance. */
-void G_CreepGuardLurePlaced(edict_t *lure) {
-    float radius;
-    if (!lure || !lure->inuse || M_IsDead(lure)) return;
-    radius = creep_guard_misc("CreepLureRadius", 600.0f);
-    if (radius <= 0.0f) return;
+/* A Monster Lure ward that has gone off draws the idle Neutral Hostile guards within `radius` of it into combat
+ * with the ward. The radius is the ability's Area (1750 in the stock AImo row), passed by the ability; it used to
+ * be read from [Misc] CreepLureRadius, a key no Warcraft III archive has, so it was always the 600 fallback. Keep
+ * ordinary script and queued orders authoritative, as with camp assistance. */
+void G_CreepGuardLure(edict_t *lure, float radius) {
+    if (!lure || !lure->inuse || M_IsDead(lure) || radius <= 0.0f) return;
     FOR_LOOP(i, globals.num_edicts) {
         edict_t *creep = g_edicts + i;
         if (!creep->inuse || !creep->orders || !creep->orders->creep_guard_enabled ||
@@ -472,7 +530,6 @@ void G_CreepGuardLurePlaced(edict_t *lure) {
             !creep->currentmove ||
             (creep->currentmove->think != ai_stand && !G_UnitIsSleeping(creep)) ||
             !unit_has_attack(creep) ||
-            Vector2_distance(&creep->orders->creep_guard_origin, &lure->s.origin2) > radius ||
             Vector2_distance(&creep->s.origin2, &lure->s.origin2) > radius ||
             !S_SpellIsEnemy(creep, lure) || !S_AttackCanTarget(creep, lure) ||
             S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
@@ -483,6 +540,14 @@ void G_CreepGuardLurePlaced(edict_t *lure) {
             creep->currentmove->proc == CAbilityAttack)
             G_CreepGuardAutoCombat(creep);
     }
+}
+
+/* True while the unit's attack target is a living Monster Lure ward. The ward is what drew the creep out of its
+ * camp, from up to the ability's Area away, so the camp leash must not undo the pull while the ward stands. */
+static bool creep_guard_lured(edict_t const *unit) {
+    edict_t const *lure = unit->goalentity;
+    ability_t const *made = lure && lure->inuse && !M_IsDead(lure) ? S_AbilityItem(lure->summon_ability).ability : NULL;
+    return made && made->proc == CAbilityMonsterLure;
 }
 
 void G_CreepGuardExplicitOrder(edict_t *unit) {
@@ -522,10 +587,80 @@ static bool creep_guard_begin_return(edict_t *unit) {
     return true;
 }
 
+/* Is `ent` an enemy with a live Attack order on `unit` or on a member of its camp? The camp is the call-for-help
+ * group: same owner, anchors and positions both within [Misc] CreepCallForHelp. */
+static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent, float radius) {
+    edict_t const *victim = ent->goalentity;
+    if (!ent->inuse || M_IsDead((edict_t *)ent) || !victim || !ent->currentmove ||
+        ent->currentmove->proc != CAbilityAttack) return false;
+    if (victim != unit && (!victim->inuse || M_IsDead((edict_t *)victim) || victim->s.player != unit->s.player ||
+        !victim->orders || !victim->orders->creep_guard_enabled ||
+        Vector2_distance(&victim->orders->creep_guard_origin, &unit->orders->creep_guard_origin) > radius ||
+        Vector2_distance(&victim->s.origin2, &unit->s.origin2) > radius)) return false;
+    return S_SpellIsEnemy((edict_t *)unit, (edict_t *)ent) && S_AttackCanTarget(unit, ent);
+}
+
+/* The end of one attack is not the end of the fight. Retail sends a creep home for distance and time only ([Misc]
+ * GuardDistance, MaxGuardDistance, GuardReturnTime: it returns after chasing "without getting attacked by anyone"),
+ * so a creep whose target died or was lost first takes the next enemy: the nearest one its own acquisition scan
+ * finds, else the nearest enemy still attacking it or its camp. The second group is who retaliation and the call
+ * for help would send it against at the next hit; neither reaches a creep that is already walking home. An idle
+ * enemy beyond the acquisition range stays ignored, and the leash timers are not reset, so the tick still ends a
+ * chase. Immobile creeps keep the throttled idle scan: an out-of-reach target would restart their attack each tick. */
+static bool creep_guard_reacquire(edict_t *unit) {
+    float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
+    float dist, best_dist = FLT_MAX;
+    edict_t *best;
+    if ((unit->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(unit) || !unit_has_attack(unit) ||
+        S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return false;
+    best = G_FindNearestEnemy(unit, G_AcquisitionRange(unit));
+    FOR_LOOP(i, best || S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
+        if (!creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
+        dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
+        if (dist >= best_dist) continue;
+        best_dist = dist;
+        best = g_edicts + i;
+    }
+    if (best) order_attack(unit, best);
+    return best && unit->goalentity == best && unit->currentmove && unit->currentmove->proc == CAbilityAttack;
+}
+
+/* Fix: a creep's automatic attack only ever chased its first target (retaliation never retargets a unit that is
+ * already attacking), so one unit kept out of reach held a melee creep while the rest of the army hit it. Pulling a
+ * unit back makes a retail creep take the next one; [Misc] says only when it gives up and goes home. On its
+ * acquisition interval a creep chasing a target out of its reach now takes, from the groups creep_guard_reacquire
+ * uses, the nearest enemy attacking it or its camp, else the nearest one its acquisition scan finds, if that enemy
+ * is clearly closer than the target. Never mid-swing (only the chase move travels), never for a lure or a queued
+ * order; an explicit order leaves the combat phase, so the tick never gets here. The leash timers stay as they are.
+ * BZ_COMPAT_GUESS: the rule and its margin are not in any data file; they keep two enemies at about the same
+ * distance from swapping the chase on every acquisition interval. */
+#define CREEP_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be
+static void creep_guard_retarget(edict_t *unit) {
+    float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
+    edict_t *cur = unit->goalentity, *best = NULL;
+    float dist, limit;
+    if (!cur || !unit->currentmove->travel || !G_ShouldAcquireThisFrame(unit) || (unit->aiflags & AI_IMMOBILE) ||
+        G_UnitQueuedOrderCount(unit) || creep_guard_lured(unit) || !S_AttackTargetOutOfRange(unit) ||
+        S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return;
+    limit = Vector2_distance(&cur->s.origin2, &unit->s.origin2) - CREEP_RETARGET_MARGIN;
+    FOR_LOOP(i, S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
+        if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
+        dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
+        if (dist >= limit) continue;
+        limit = dist;
+        best = g_edicts + i;
+    }
+    if (!best && limit > 0.0f) best = G_FindNearestEnemy(unit, MIN(G_AcquisitionRange(unit), limit));
+    if (best) order_attack(unit, best);
+}
+
 bool G_CreepGuardCombatEnd(edict_t *unit) {
     if (!unit || (!unit->orders || !unit->orders->creep_guard_enabled) ||
         unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT ||
         unit->s.player != PLAYER_NEUTRAL_AGGRESSIVE) return false;
+    /* Fix: every kill or lost target used to start the walk home, during which the creep ignores the enemies
+     * still in range and hitting it. It now returns only when nobody is left to fight. */
+    if (creep_guard_reacquire(unit)) return true;
     if (Vector2_distance(&unit->s.origin2, &unit->orders->creep_guard_origin) <= move_settle_distance(unit)) {
         unit->orders->creep_guard_phase = CREEP_GUARD_IDLE;
         return false;
@@ -588,7 +723,9 @@ void G_CreepGuardTick(edict_t *unit) {
         if (point) order_move(unit, point);
         return;
     }
-    if (unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT) return;
+    /* A creep channelling its Blizzard stands, but its fight goes on: ending the combat here walked it home and broke
+     * the channel. The leash waits for the channel, which ends by itself. */
+    if (unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT || S_SpellIsChanneling(unit)) return;
     /* An automatically acquired attack can be terminated by an ability or
      * target removal without passing the normal attack-end callback. Recover
      * from an idle transition, but never override another active movement. */
@@ -597,8 +734,15 @@ void G_CreepGuardTick(edict_t *unit) {
         return;
     }
     if (unit->currentmove->proc != CAbilityAttack) return;
+    creep_guard_retarget(unit);
     now = level.time;
     if (distance <= game.constants.guardDistance) {
+        unit->orders->creep_guard_outside_ms = 0;
+        return;
+    }
+    /* A lured creep is past MaxGuardDistance before it reaches the ward and nothing hits it on the way: both
+     * leashes below sent it straight home. They wait while the ward is its target. */
+    if (creep_guard_lured(unit)) {
         unit->orders->creep_guard_outside_ms = 0;
         return;
     }
