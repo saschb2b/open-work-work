@@ -13,6 +13,12 @@
 #include "ed_models.h"
 #include "ed_mapscript.h"
 #include "ed_melee.h"
+#include "ed_filecmd.h"
+#include "ed_import.h"
+#include "ed_sound.h"
+#include "ed_group.h"
+#include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_backup.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,10 +52,12 @@ static void *Ed_Decoded(cstring_t name) {
 /* A command leaves the history. A delete that is done, a placement that is undone and a modify hold a record, which
  * goes with it; a terrain or tileset edit always holds its vertices (and Modify Tileset its tile lists), Map Properties
  * its files, the Object Editor its object file and war3map.wts, and any edit the pathing cells it rebuilt. */
-static void Ed_Drop(edCmd_t *cmd, bool done) {
+void Ed_Drop(edCmd_t *cmd, bool done) {
     Ed_PathFree(cmd);
-    if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
+    if (cmd->kind == CMD_GROUP) Ed_GroupFree(cmd, done);
+    else if (cmd->kind == CMD_PROPS) Ed_PropsFree(cmd->rec.props);
     else if (cmd->kind == CMD_OBJECTS) Ed_ObjFree(cmd->rec.objs);
+    else if (cmd->kind == CMD_FILES) Ed_FilesFree(cmd->rec.files);
     else if (cmd->kind == CMD_RESIZE) Ed_ResizeFree(cmd->rec.resize);
     else if (cmd->kind >= CMD_TERRAIN) Ed_TerrainFree(cmd);
     else if (cmd->kind == CMD_SCRIPT) Ed_ScriptFree(&cmd->rec.script);
@@ -61,15 +69,17 @@ void Ed_Close(void) {
     edDoc_t *doc = &ed.doc;
     if (!doc->open) return;
     FOR_LOOP(i, doc->count) Ed_Drop(&doc->history[i], i < doc->done);
+    Ed_ClipClose(); /* its records are of this map's file versions */
     W3Map_Free(&doc->map);
     free(doc->orig);
     free(ed.brush.before);
     Ed_TerrainClose();
-    Ed_ScriptReset(), Ed_MapScriptReset();
+    Ed_ScriptReset(), Ed_MapScriptReset(), Ed_FilesSaved(), Ed_ImportReset(), Ed_SoundReset();
     Ed_ModelsClose();
     ed.re->RegisterMap(NULL);
     memset(doc, 0, sizeof(*doc));
     ed.sel.index = -1, ed.drag = DRAG_NONE, ed.brush.before = NULL, edoe.copied = 0;
+    Ed_SelStale();
     Ed_ObjList();
 }
 
@@ -152,6 +162,7 @@ bool Ed_OpenFile(cstring_t path, cstring_t disk) {
 
 /* Every decoded file writes the bytes it was read (or last written) as: orig still holds the document. */
 static bool Ed_Unchanged(void) {
+    if (Ed_FilesTouched()) return false; /* a file joined or left the archive, or a raw one changed (ed_filecmd.c) */
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) if (W3Map_Changed(file)) return false;
     return true;
 }
@@ -163,7 +174,7 @@ static bool Ed_Rebase(cstring_t disk) {
     uint8_t *data = Ed_ReadDisk(disk, &size);
     if (!data) return Ed_Fail(S_ERROR_CANTOPEN, disk, "the saved map does not read back"), false;
     free(ed.doc.orig);
-    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = size;
+    ed.doc.orig = data, ARRAY_COUNT(ed.doc.orig) = size, Ed_FilesSaved();
     FOR_EACH_ARRAY(w3MapFile_t, file, ed.doc.map.files) {
         uint8_t *out;
         uint32_t len;
@@ -257,10 +268,12 @@ static bool Ed_Insert(edLayer_t layer, uint32_t index, void const *rec) {
  * tileset, Map Properties or Object Editor edit leaves the selection as it is. A delete takes its record out forward,
  * a placement back; a modify swaps the list's record with its own either way. False when a record could not be put
  * in. */
-static bool Ed_Apply(edCmd_t *cmd, bool forward) {
+bool Ed_Apply(edCmd_t *cmd, bool forward) {
     bool ok = true;
+    if (cmd->kind == CMD_GROUP) return Ed_GroupApply(cmd, forward);
     if (cmd->kind == CMD_PROPS) return Ed_PropsApply(cmd->rec.props, forward), true;
     if (cmd->kind == CMD_OBJECTS) return Ed_ObjApply(cmd->rec.objs, forward), true;
+    if (cmd->kind == CMD_FILES) return Ed_FilesApply(cmd->rec.files, forward), Ed_ImportReset(), Ed_SoundReset(), true;
     if (cmd->kind == CMD_RESIZE) return Ed_ResizeApply(cmd->rec.resize, forward), true;
     if (cmd->kind >= CMD_TERRAIN) {
         Ed_TerrainApply(cmd, forward);
@@ -280,6 +293,7 @@ static bool Ed_Apply(edCmd_t *cmd, bool forward) {
     else if (out) Ed_Remove(cmd->layer, cmd->index, &cmd->rec);
     else ok = Ed_Insert(cmd->layer, cmd->index, &cmd->rec);
     ed.sel = (edPick_t){ cmd->layer, !kept && (out || !ok) ? -1 : (int32_t)cmd->index };
+    Ed_SelStale(); /* the set of several (ed_select.c) names records by index: it is this record alone again */
     if (ok) Ed_StartApply(cmd, forward);
     return ok;
 }

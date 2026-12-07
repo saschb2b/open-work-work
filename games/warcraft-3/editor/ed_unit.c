@@ -358,10 +358,17 @@ bool Ed_UnitPlaceAt(float x, float y) { return Ed_UnitPlaceTurned(x, y, NULL); }
 bool Ed_UnitPlacing(dooUnit_t *u) {
     vec3_t hit;
     if (edu.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return false;
+    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edu.rng; /* the draws the click will make, without making them */
     w3UnitSite_t const site = Ed_UnitSite(&edu.objects[edu.object]);
     *u = W3_NewUnit(&site, (float[]){ hit.x, hit.y }, &seed);
+    return true;
+}
+
+/* The chosen object's site, which the placement ghost checks (ed_ghost.c); false while none is chosen. */
+bool Ed_ChosenSite(w3UnitSite_t *site) {
+    if (edu.object < 0) return false;
+    *site = Ed_UnitSite(&edu.objects[edu.object]);
     return true;
 }
 

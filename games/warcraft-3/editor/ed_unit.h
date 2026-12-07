@@ -86,6 +86,7 @@ bool Ed_UnitPlaceTurned(float x, float y, float const *turn);
 bool Ed_UnitChoose(uint32_t id, uint32_t owner);
 void Ed_UnitPalette(float min_w);
 bool Ed_UnitPlacing(dooUnit_t *u);
+bool Ed_ChosenSite(w3UnitSite_t *site);
 void Ed_DrawUnitPlacing(struct nk_command_buffer *out);
 void Ed_StartApply(edCmd_t *cmd, bool forward);
 
