@@ -37,7 +37,8 @@ typedef enum {
 /* One behaviour class whose effect is an area that harms enemies, read by ai_cast_enemy_area. AbilityData cannot
  * say this: War Stomp's target list is `ground`, Blizzard's is empty like Far Sight's, and Flame Strike names
  * `friend` and `self` because it burns them too. The registered procedure can, and every alias of a class, a
- * map's own included, is cast with it. Channelled classes (Blizzard, Starfall) are not listed: see the doc. */
+ * map's own included, is cast with it. Channelled classes (Blizzard, Starfall) hold for their duration: see
+ * ai_cast_usable. */
 typedef struct {
     abilityProc_t proc;
     aiAreaShape_t shape;
@@ -50,6 +51,16 @@ typedef struct {
     vec2_t from, dir;
     float len, radius;
 } aiArea_t;
+
+/* One behaviour class of unit-target spell whose row names no side although its effect is hostile, read by
+ * ai_cast_enemy_unit. 1.29.2's Purge, Finger of Death, Banish and Drain Life name only kinds of unit
+ * (`air,ground,ward,vuln,invu,tree`, `air,ground,organic`), the shape of Anti-magic Shell's row. The procedure says
+ * what the spell does: Finger of Death and Drain damage, Banish leaves its negative buff, Purge strips positive buffs
+ * from enemies and slows them. `worth`, when set, is a further rule for the target. */
+typedef struct {
+    abilityProc_t proc;
+    bool (*worth)(edict_t *caster, uint32_t code, edict_t *target);
+} aiHostileClass_t;
 
 /* One behaviour class of supporting spell, read by ai_cast_support: the registered procedure, the target shape its
  * rule casts with and the rule, which picks a target (a friend in need, the caster, nothing) and casts. */
@@ -81,6 +92,23 @@ static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityBreathOfFire, AI_AREA_LINE },
     { CAbilityBreathOfFireCampaign, AI_AREA_LINE },
     { CAbilityImpale, AI_AREA_LINE },
+    { CAbilityStarfall, AI_AREA_CASTER },
+    { CAbilityBlizzard, AI_AREA_POINT },
+    { CAbilityRainOfFire, AI_AREA_POINT },
+    { CAbilityDeathAndDecay, AI_AREA_POINT },
+    { CAbilityEarthquake, AI_AREA_POINT },
+    { CAbilityMonsoon, AI_AREA_POINT },
+    { CAbilityVolcano, AI_AREA_POINT },
+};
+
+/* Purge is cast on an enemy only when it would strip something from it, the sense Dispel Magic's rule asks
+ * (S_DispelSense); its slow comes with it. */
+static aiHostileClass_t const ai_hostile_classes[] = {
+    { CAbilityPurge, S_DispelSense },
+    { CAbilityFingerOfDeath, NULL },
+    { CAbilityBanish, NULL },
+    { CAbilityDrain, NULL },
+    { CAbilityDrainNeutral, NULL },
 };
 
 /* The enemy unit `unit` is attacking now, or NULL: an attack-move's waypoint and a stale goal are no target. */
@@ -119,8 +147,31 @@ static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uin
         !ai_cast_wasted(item->code, level, target);
 }
 
+/* Does a target list name a side? Holy Light's and Death Coil's (`notself`) name none: they are for both. */
+static bool ai_targs_name_side(cstring_t targs) {
+    static cstring_t const sides[] = { "friend", "self", "player", "ally", "enemy", "neutral" };
+    FOR_LOOP(i, targs ? sizeof(sides) / sizeof(*sides) : 0)
+        if (S_SpellTargetHasToken(targs, sides[i], NULL)) return true;
+    return false;
+}
+
+/* The hostile class of a side-less unit spell, or NULL. */
+static aiHostileClass_t const *ai_hostile_class(abilityProc_t proc) {
+    FOR_LOOP(i, sizeof(ai_hostile_classes) / sizeof(*ai_hostile_classes))
+        if (ai_hostile_classes[i].proc == proc) return ai_hostile_classes + i;
+    return NULL;
+}
+
+/* An enemy the spell can be cast on now, and for a hostile class one its rule finds worth it. */
+static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target,
+                                aiHostileClass_t const *hostile) {
+    return ai_cast_target_valid(caster, item, level, target, true) &&
+        (!hostile || !hostile->worth || hostile->worth(caster, item->code, target));
+}
+
 /* Spells that target one enemy unit: the registry row takes a unit target and the row's target list names
- * `enemy` and no friendly relation (Storm Bolt, Hex, Ensnare, Mana Burn, Devour).
+ * `enemy` and no friendly relation (Storm Bolt, Hex, Ensnare, Mana Burn, Devour, the channelled Aerial Shackles), or
+ * names no side and its procedure is a row of ai_hostile_classes (Purge, Finger of Death, Banish, Drain Life).
  *
  * BZ_COMPAT_GUESS: which unit retail picks, and when, is not known; no data or script states it. The rule here is
  * the simplest that fits what is seen in play: the unit the caster is attacking, or, when the spell cannot be
@@ -128,16 +179,17 @@ static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uin
  * to a target. */
 static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint32_t level) {
     cstring_t const targs = G_AbilityLevel(item->code, level)->targs;
+    aiHostileClass_t const *hostile = ai_hostile_class(item->ability->proc);
     edict_t *best = ai_cast_attack_target(caster);
     float best_dist = FLT_MAX;
 
-    if (S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_UNIT || !targs ||
-        !S_SpellTargetHasToken(targs, "enemy", NULL) || S_SpellTargetHasToken(targs, "friend", NULL) ||
-        S_SpellTargetHasToken(targs, "self", NULL) || S_SpellTargetHasToken(targs, "player", NULL) ||
-        S_SpellTargetHasToken(targs, "ally", NULL)) return false;
-    if (!ai_cast_target_valid(caster, item, level, best, true)) {
+    if (S_SpellTargetTypeForCode(item->ability, item->code) != SPELL_TARGET_UNIT || !targs) return false;
+    if (!(hostile && !ai_targs_name_side(targs)) && (!S_SpellTargetHasToken(targs, "enemy", NULL) ||
+        S_SpellTargetHasToken(targs, "friend", NULL) || S_SpellTargetHasToken(targs, "self", NULL) ||
+        S_SpellTargetHasToken(targs, "player", NULL) || S_SpellTargetHasToken(targs, "ally", NULL))) return false;
+    if (!ai_cast_enemy_valid(caster, item, level, best, hostile)) {
         best = NULL;
-        FILTER_EDICTS(target, ai_cast_target_valid(caster, item, level, target, true)) {
+        FILTER_EDICTS(target, ai_cast_enemy_valid(caster, item, level, target, hostile)) {
             float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
             if (dist < best_dist) best = target, best_dist = dist;
         }
@@ -210,14 +262,6 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
 
 static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f; }
 
-/* Does a target list name a side? Holy Light's and Death Coil's (`notself`) name none: they are for both. */
-static bool ai_targs_name_side(cstring_t targs) {
-    static cstring_t const sides[] = { "friend", "self", "player", "ally", "enemy", "neutral" };
-    FOR_LOOP(i, targs ? sizeof(sides) / sizeof(*sides) : 0)
-        if (S_SpellTargetHasToken(targs, sides[i], NULL)) return true;
-    return false;
-}
-
 /* Heals: the friend, the caster too where the row allows it, that has lost AI_CAST_HEAL_MISSING of its life and has
  * the least left. A row that names no side is for enemies too, and the ability's own validation says which (Holy
  * Light hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it
@@ -266,11 +310,56 @@ static bool ai_summon_of(edict_t *caster, uint32_t code, uint32_t level, edict_t
     return false;
 }
 
+/* Is one of the caster's summons or wards from `code` alive? */
+static bool ai_summon_out(edict_t *caster, uint32_t code, uint32_t level) {
+    FILTER_EDICTS(unit, ai_summon_of(caster, code, level, unit)) return true;
+    return false;
+}
+
 /* Summons: in a fight, when none of the caster's summons from this ability is out. Most of them replace the last
  * cast's summons, so a second cast would only buy them new timed life. */
 static bool ai_cast_summon(edict_t *caster, abilityitem_t const *item, uint32_t level) {
-    FILTER_EDICTS(unit, ai_summon_of(caster, item->code, level, unit)) return false;
-    return S_CastNoTargetSpell(caster, item->code);
+    return !ai_summon_out(caster, item->code, level) && S_CastNoTargetSpell(caster, item->code);
+}
+
+/* A unit of the caster's side, the caster too, that has lost AI_CAST_HEAL_MISSING of its life. */
+static bool ai_wounded_friend(edict_t *caster, edict_t *unit) {
+    return S_SpellIsAliveTarget(unit) && (unit == caster || S_SpellIsFriend(caster, unit)) &&
+        !G_UnitIsStructure(unit) && ai_life(unit) <= 1.0f - AI_CAST_HEAL_MISSING;
+}
+
+/* Wards that heal (Healing Ward): placed on the wounded friend in cast range that has the least life left, while
+ * none of the caster's wards from this ability lives. The row has no cooldown in 1.29.2, so only the live ward
+ * holds a second one back. BZ_COMPAT_GUESS: retail's point is not known; the ward's aura reaches the units around
+ * the one that needs it most. */
+static bool ai_cast_heal_ward(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *best = NULL;
+    float const range = S_SpellRange(item->code, level);
+    if (ai_summon_out(caster, item->code, level)) return false;
+    FILTER_EDICTS(unit, ai_wounded_friend(caster, unit) &&
+                  Vector2_distance(&unit->s.origin2, &caster->s.origin2) <= range)
+        if (!best || ai_life(unit) < ai_life(best)) best = unit;
+    return best && S_CastPointTargetSpell(caster, item->code, &best->s.origin2);
+}
+
+/* Wards and traps against enemies (Serpent Ward, Stasis Trap): on the unit the caster is attacking, when it stands
+ * inside cast range (the cast's own check), while none of the caster's wards from this ability lives. Stasis Trap
+ * has no cooldown and a 150 s ward, so the live ward is what spaces the casts. BZ_COMPAT_GUESS: retail's point and
+ * count are not known. */
+static bool ai_cast_enemy_ward(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *goal = ai_cast_attack_target(caster);
+    return goal && !ai_summon_out(caster, item->code, level) &&
+        S_CastPointTargetSpell(caster, item->code, &goal->s.origin2);
+}
+
+/* Channelled heals around the caster (Tranquility): when AI_CAST_AREA_UNITS units of its side inside Area, the
+ * caster included, have lost AI_CAST_HEAL_MISSING of their life. BZ_COMPAT_GUESS: the count is the area class's. */
+static bool ai_cast_heal_area(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    float const area = S_SpellNumber(item->code, ABILITY_NUMBER_AREA, level);
+    uint32_t count = 0;
+    FILTER_EDICTS(unit, ai_wounded_friend(caster, unit) && S_SpellAllowsAreaTarget(item->code, caster, unit) &&
+                  Vector2_distance(&unit->s.origin2, &caster->s.origin2) <= area) count++;
+    return count >= AI_CAST_AREA_UNITS && S_CastNoTargetSpell(caster, item->code);
 }
 
 /* Dispels on an area (Dispel Magic, Disenchant, Devour Magic): on the nearest unit in cast range the area could
@@ -315,6 +404,10 @@ static aiSupportClass_t const ai_support_classes[] = {
     { CAbilitySpiritOfVengeance, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilityMirrorImage, SPELL_TARGET_NONE, ai_cast_summon },
     { CAbilityDispelMagic, SPELL_TARGET_POINT, ai_cast_dispel },
+    { CAbilityHealingWard, SPELL_TARGET_POINT, ai_cast_heal_ward },
+    { CAbilitySerpentWard, SPELL_TARGET_POINT, ai_cast_enemy_ward },
+    { CAbilityStasisTrap, SPELL_TARGET_POINT, ai_cast_enemy_ward },
+    { CAbilityTranquility, SPELL_TARGET_NONE, ai_cast_heal_area },
 };
 
 /* Spells that support the caster's side: heals, buffs, summons, dispels and self-preservation. The registered
@@ -336,11 +429,13 @@ static aiCastClass_t const ai_cast_classes[] = {
 
 /* Can `unit` use `code` by itself now? A spell on the shared cast processor that it owns at a level, has the
  * research for and can pay, and that is neither the autocast scheduler's (AB_AUTOCAST: its switch is the
- * player's or the unit's default) nor a toggle, nor a channel. A channel puts its caster to stand
- * (spell_begin_channel), which ends the fight this turn belongs to; channelled spells need their own rules. */
+ * player's or the unit's default) nor a toggle. A channel puts its caster to stand (spell_begin_channel); while it
+ * lasts the unit neither acquires (G_ShouldAcquireThisFrame), strikes back nor answers a call for help
+ * (order_attack_internal), nor is it re-tasked by its computer's army (G_BotAttackMove) or its creep camp's leash
+ * (G_CreepGuardTick), and it fights again from its stand once the channel ends. */
 static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t level) {
     return level && item->ability && (item->ability->flags & AB_SPELL) && item->ability->proc &&
-        !(item->ability->flags & (AB_AUTOCAST | AB_TOGGLE | AB_CHANNEL | AB_PASSIVE)) &&
+        !(item->ability->flags & (AB_AUTOCAST | AB_TOGGLE | AB_PASSIVE)) &&
         G_UnitAbilityResearchAvailable(unit, item->code) && S_SpellCanActivate(unit, item->code, level, false);
 }
 

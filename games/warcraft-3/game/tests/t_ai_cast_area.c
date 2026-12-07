@@ -268,19 +268,18 @@ TEST(wc3_ai_cast_area, silence_covers_the_attack_target_and_is_not_repeated_whil
     aa_end(w);
 }
 
-/* Channelled area spells are not cast yet: beginning a channel puts the caster to stand, which ends its attack,
- * and the first hit it takes starts a retaliation under the running channel. The creep's Blizzard stays unused
- * until a channel can be held for its duration. */
-TEST(wc3_ai_cast_area, channelled_blizzard_is_left_alone) {
+/* A creep's channelled Blizzard is cast on the unit it fights and its neighbour, and the channel holds instead of
+ * the attack: t_ai_cast_channel.c follows the channel to its end. */
+TEST(wc3_ai_cast_area, channelled_blizzard_is_cast_and_held) {
     aaWorld_t w = aa_begin();
     edict_t *caster = aa_khan_of(PLAYER_NEUTRAL_AGGRESSIVE, &aa_snow), *one = aa_foe(90, 0), *two = aa_foe(60, 120);
 
     (void)two;
     T_ASSERT(aa_first_hit(caster, one));
-    aa_run(AA_FIGHT);
-    T_FEQ(caster->mana.value, AA_MANA, 0.001f);
-    T_ASSERT(!S_SpellIsChanneling(caster));
-    T_ASSERT(aa_attacks(caster, one));
+    aa_run(AA_WAIT);
+    T_FEQ(caster->mana.value, AA_MANA - AA_SNOW_COST, 0.5f);
+    T_ASSERT(S_SpellIsChanneling(caster));
+    T_ASSERT(!aa_attacks(caster, one));
     aa_end(w);
 }
 

@@ -731,7 +731,9 @@ void G_CreepGuardTick(edict_t *unit) {
         if (point) order_move(unit, point);
         return;
     }
-    if (unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT) return;
+    /* A creep channelling its Blizzard stands, but its fight goes on: ending the combat here walked it home and broke
+     * the channel. The leash waits for the channel, which ends by itself. */
+    if (unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT || S_SpellIsChanneling(unit)) return;
     /* An automatically acquired attack can be terminated by an ability or
      * target removal without passing the normal attack-end callback. Recover
      * from an idle transition, but never override another active movement. */
