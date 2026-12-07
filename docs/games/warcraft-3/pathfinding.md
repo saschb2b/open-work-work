@@ -253,7 +253,10 @@ before it can complete or start a Shift successor.
 `CM_BakeStaticObstacles()` reconstructs pathing from immutable WPM terrain:
 walkable surfaces are applied first, then ordinary solid building and
 non-monster destructable footprints. This keeps path-texture channels and
-underlying terrain intact when overlapping blockers disappear. The router
+underlying terrain intact when overlapping blockers disappear. A path texture
+stamps all three of its channels: red no-walk, green no-fly and blue
+unbuildable, the last only for placement, never for routing
+([unbuildable footprint texels](building-construction.md#unbuildable-footprint-texels)). The router
 advances `CM_GetPathRevision()` and discards old flow fields, queued field
 requests and retained mover routes through the existing revision checks.
 

@@ -606,6 +606,10 @@ static void stamp_entity_obstacle(edict_t const *ent, pathMapCell_t *target) {
                         cell->nowater |= blocked;
                     }
                     cell->nofly |= blocks_fly;
+                    /* COLOR32.r is the file's blue channel, the footprint's unbuildable bit. It was never stamped,
+                     * so a walkable, unbuildable ring (two texels round a Town Hall's centre) took a building
+                     * flush against the centre; 1.29.2 refuses that placement (pathfinding.md). */
+                    cell->nobuild |= pt->map[x + y * pt->width].r != 0;
                 }
             }
         }

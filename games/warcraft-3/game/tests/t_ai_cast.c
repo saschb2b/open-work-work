@@ -348,8 +348,9 @@ TEST(wc3_ai_cast, mana_burn_only_on_a_unit_with_mana) {
     ca_end(w);
 }
 
-/* A spell for friends and a spell whose target list names no side are not this policy's: the enemy in the fight
- * is made neither invisible nor magic-proof. */
+/* A spell for friends and a spell whose target list names no side are not this class's: the enemy in the fight
+ * is made neither invisible nor magic-proof. Anti-magic Shell is a buff for the caster's side
+ * (t_ai_cast_support.c): it goes on the fighting caster itself, once, and Invisibility on nobody. */
 TEST(wc3_ai_cast, spells_not_meant_for_an_enemy_are_left_alone) {
     caWorld_t w = ca_begin(true);
     edict_t *caster = ca_unit(CA('h', 'f', 'o', 'o'), 0, CA_BOT, true, &ca_helper);
@@ -357,7 +358,9 @@ TEST(wc3_ai_cast, spells_not_meant_for_an_enemy_are_left_alone) {
 
     T_ASSERT(ca_first_hit(caster, enemy));
     ca_run(CA_FIGHT);
-    T_FEQ(caster->mana.value, CA_MANA, 0.001f);
+    T_FEQ(caster->mana.value, CA_MANA - 50.0f, 0.5f);
+    T_NOT_NULL(unit_findstatus(caster, CA('B', 'a', 'm', 's')));
+    T_NULL(unit_findstatus(caster, CA('B', 'i', 'n', 'v')));
     T_NULL(unit_findstatus(enemy, CA('B', 'i', 'n', 'v')));
     T_NULL(unit_findstatus(enemy, CA('B', 'a', 'm', 's')));
     ca_end(w);
