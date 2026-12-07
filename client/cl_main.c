@@ -494,6 +494,14 @@ static void CL_LANConnectServer(uint32_t index) {
     CL_Connect(game->address, port);
 }
 
+/* onlineMap_t's verdicts as the menu's menuGameMap_t, whose 0 is "not checked" for LAN rows. */
+static uint8_t const cl_online_maps[] = {
+    [ONLINE_MAP_SAME] = MENU_GAME_MAP_SAME,
+    [ONLINE_MAP_MISSING] = MENU_GAME_MAP_MISSING,
+    [ONLINE_MAP_DIFFERENT] = MENU_GAME_MAP_DIFFERENT,
+    [ONLINE_MAP_UNSAFE] = MENU_GAME_MAP_UNSAFE,
+};
+
 static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     onlineGame_t game;
     if (!out || !Online_Game(index, &game)) return false;
@@ -501,8 +509,11 @@ static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     snprintf(out->address, sizeof(out->address), "%s", game.address);
     snprintf(out->hostname, sizeof(out->hostname), "%s", game.hostname);
     snprintf(out->mapname, sizeof(out->mapname), "%s", game.mapname);
+    snprintf(out->host, sizeof(out->host), "%s", game.host);
     out->players = game.players; out->maxPlayers = game.maxPlayers;
     out->speed = game.speed; out->slots = game.slots;
+    out->created = game.created; out->map = cl_online_maps[game.map];
+    out->game[0] = '\0'; out->rejoin = false;
     return true;
 }
 
@@ -699,7 +710,7 @@ static void CL_RebuildMenu(cstring_t target) {
     Cvar_Set("map", "");
     CL_SuspendMenu();
     re.RegisterMap(NULL);
-    /* An edition switch changes which archives are visible, and with them the authored widescreen chrome. */
+    /* An edition switch changes which archives are visible, which the game's canvas policy may read. */
     CL_CanvasResolvePolicy();
     CL_ResumeMenu();
 
@@ -2171,13 +2182,14 @@ void CL_FramePrepare(uint32_t msec) {
     CL_MapTransferFrame();
     CL_ProcessSessionRequest();
     CL_Input();
-    CL_CanvasFrame(cl_realtime);
+    CL_CanvasWindowChanged();
     CL_MovieUpdate();
     CL_ReadPackets();
     CL_ResendConnect();
     CL_MusicUpdate();
     S_SetUserVolume(Cvar_Integer("s_sound", 1)
         ? Cvar_Value("s_volume", 1.0f) : 0.0f);
+    S_MuteSounds(Cvar_Integer("s_responses", 1) ? 0 : SOUND_RESPONSE);
     CL_SendSoundEvents();
     CL_CheckTimeout();
     CL_SendCommand();

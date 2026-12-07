@@ -6,10 +6,11 @@
  * 28 by The Frozen Throne's, creation numbers 0-4). The fixture tables (resources-src/EditorData) differ per edition
  * and from retail:
  *   - Doodads.slk: XTst (Q, L) random facing and scale, 4 by 4 wall; XFix (Q, A and L) fixedRot 90, defScale 1.3 (TFT
- *     180, 1.4), XOdd.tga 2 by 6; XRoc (Q, A only); XNon (K, *) floats, no pathing texture; TFT's XTft (K, version 1);
+ *     180, 1.4), XOdd.tga 2 by 6; XRoc (Q, A and N); XNon (K, *) floats, no pathing texture; TFT's XTft (K, version 1);
  *   - DestructableData.slk: XBrg (T, *) a bridge with an EditorSuffix; XBar (T, L); their names, and XNon's, in
  *     WorldEditGameStrings.txt;
- *   - [DoodadCategories] Q, QQ (no letter), K and [DestructibleCategories] T; TFT K, Q and T, B.
+ *   - [DoodadCategories] Q, QQ (no letter), K and [DestructibleCategories] T; TFT K, Q and T, B; the palette opens
+ *     on [WorldEditMisc]'s DefaultDoodadCategory, K and in TFT T (test_editor_doodadset.c).
  */
 #include <math.h>
 #include <stdlib.h>
@@ -293,15 +294,14 @@ static void TD_StepPlace(void) {
     switch (te.stage) {
     case 0: if (list && TE_Click(TD_S("Ebene-?"))) te.stage++; break;
     case 1: if (TE_Click(TD_S("Doodads-?"))) te.stage++; break;
-    case 2: { /* the first category: Steinbruch's wall and post in RoC, Seetang's flower in TFT */
-        cstring_t const first = td_e->letter == 'R' ? "Steinbruch-?" : "Seetang-?";
+    case 2: { /* the default category: Seetang's flower in RoC, Holz's barrel and bridge in TFT */
+        cstring_t const first = td_e->letter == 'R' ? "Seetang-?" : "Holz-?";
         if (!TE_Find(TD_S("Doodad-Palette-?")) || !TE_Find(TD_S(first))) break;
         T_EQ(edd.palette, PALETTE_DOODADS);
-        T_ASSERT(TE_Icon(TD_S(td_e->letter == 'R' ? "TestDoodQ-?" : "TestDoodK-?"), &x, &y) > 0);
-        T_ASSERT((TE_Find(TD_S("Mauer-?")) != NULL) == (td_e->letter == 'R'));
-        T_ASSERT((TE_Find(TD_S("Blume-?")) != NULL) == (td_e->letter == 'X'));
-        T_ASSERT((TE_Find("Frost-X") != NULL) == (td_e->letter == 'X'));
-        T_ASSERT(!TE_Find(TD_S("Fass-?")));
+        T_ASSERT(TE_Icon(TD_S(td_e->letter == 'R' ? "TestDoodK-?" : "TestDestT-?"), &x, &y) > 0);
+        T_ASSERT((TE_Find(TD_S("Blume-?")) != NULL) == (td_e->letter == 'R'));
+        T_ASSERT((TE_Find(TD_S("Fass-?")) != NULL) == (td_e->letter == 'X'));
+        T_ASSERT(!TE_Find(TD_S("Mauer-?")) && !TE_Find("Frost-X"));
         if (TE_Click(TD_S(first))) te.stage++;
         break;
     }

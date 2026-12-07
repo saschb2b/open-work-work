@@ -1493,12 +1493,12 @@ TEST(wc3_items, shielding_rune_intercepts_hostile_unit_spells_only) {
 
 TEST(wc3_items, speed_powerup_applies_authored_status_and_movement_cap) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y3;X8\n"
+        "ID;PWXL;N;EBB;Y3;X10\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
         "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"targs1\"\n"
-        "C;Y1;X8;K\"Area1\"\nC;Y1;X9;K\"TargetArt\"\n"
+        "C;Y1;X8;K\"Area1\"\nC;Y1;X9;K\"TargetArt\"\nC;Y1;X10;K\"DataA1\"\n"
         "C;Y2;X1;K\"AIsp\"\nC;Y2;X2;K\"AIsp\"\nC;Y2;X3;K\"1\"\n"
-        "C;Y2;X4;K\"4.25\"\nC;Y2;X5;K\"9.5\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\n"
+        "C;Y2;X4;K\"4.25\"\nC;Y2;X5;K\"9.5\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\nC;Y2;X10;K\"0.2\"\n"
         "C;Y3;X1;K\"APsa\"\nC;Y3;X2;K\"APsa\"\nC;Y3;X3;K\"1\"\n"
         "C;Y3;X4;K\"3.5\"\nC;Y3;X5;K\"7.5\"\nC;Y3;X6;K\"Bspx\"\nC;Y3;X7;K\"hero,ground\"\nC;Y3;X8;K\"90\"\n"
         "E\n";
@@ -1535,7 +1535,8 @@ TEST(wc3_items, speed_powerup_applies_authored_status_and_movement_cap) {
         T_EQ(status->duration_ms, 9500);
         T_EQ(status->data, MAKEFOURCC('A','I','s','p'));
         T_ASSERT(S_ItemSpeedActive(unit));
-        T_FEQ(unit_movedistance(unit), 10.0f * 431.0f / (float)FRAMETIME, 0.01f);
+        /* DataA is a percentage bonus (270 * 1.2), not the maximum speed. */
+        T_FEQ(unit_movedistance(unit), 10.0f * 324.0f / (float)FRAMETIME, 0.01f);
         level.time = status->timestamp;
         unit_updatestatuses(unit);
         T_ASSERT(!S_ItemSpeedActive(unit));
@@ -1597,11 +1598,11 @@ TEST(wc3_items, speed_powerup_without_valid_recipient_is_consumed) {
 
 TEST(wc3_items, custom_speed_powerup_rawcode_gets_movement_cap) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y2;X7\n"
+        "ID;PWXL;N;EBB;Y2;X8\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
-        "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"targs1\"\n"
+        "C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"BuffID1\"\nC;Y1;X7;K\"targs1\"\nC;Y1;X8;K\"DataA1\"\n"
         "C;Y2;X1;K\"A0sp\"\nC;Y2;X2;K\"AIsp\"\nC;Y2;X3;K\"1\"\n"
-        "C;Y2;X4;K\"6\"\nC;Y2;X5;K\"6\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\nE\n";
+        "C;Y2;X4;K\"6\"\nC;Y2;X5;K\"6\"\nC;Y2;X6;K\"Bspx\"\nC;Y2;X7;K\"hero,ground\"\nC;Y2;X8;K\"2\"\nE\n";
     static ItemData_t speed_data = { .abilList = "A0sp", .powerup = true, .usable = true, .perishable = true };
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
     edict_t *unit, *item;

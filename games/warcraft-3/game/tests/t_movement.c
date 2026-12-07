@@ -4536,6 +4536,7 @@ TEST(wc3_movement, propwin_turns_in_place_until_inside_authored_window) {
     data.propWin = 10.0f;
     unit->data.UnitData = &data;
     unit->unitinfo.PropWindow = DEG2RAD(data.propWin);
+    unit->unitinfo.TurnSpeed = data.turnRate;
     unit->unitinfo.MoveSpeed = 100.0f;
     unit->s.angle = 0.0f;
 
@@ -4744,6 +4745,7 @@ TEST(wc3_movement, group_move_travels_at_slowest_member_speed) {
 
     edict_t *fast = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 0.0f, 0.0f);
     edict_t *slow = alloc_test_unit(MAKEFOURCC('h','p','e','a'), 20.0f, 0.0f);
+    game.constants.minUnitSpeed = 25.0f; /* these speeds are under the stock 150: t_unit_speed_clamp.c */
     fast->unitinfo.MoveSpeed = 300.0f;
     slow->unitinfo.MoveSpeed = 100.0f;
     edict_t *units[] = { fast, slow };
@@ -4896,6 +4898,7 @@ TEST(wc3_movement, group_speed_refreshes_for_modifiers_and_leavers) {
         members[i]->stand = unit_stand;
         unit_stand(members[i]);
     }
+    game.constants.minUnitSpeed = 25.0f; /* these speeds are under the stock 150: t_unit_speed_clamp.c */
     fast->unitinfo.MoveSpeed = 300;
     slow->unitinfo.MoveSpeed = 100;
     vec2_t destination = { 480, 32 };
@@ -4940,6 +4943,7 @@ TEST(wc3_movement, group_speed_changes_without_waiting_for_refresh_window) {
         members[i]->stand = unit_stand;
         unit_stand(members[i]);
     }
+    game.constants.minUnitSpeed = 25.0f; /* these speeds are under the stock 150: t_unit_speed_clamp.c */
     fast->unitinfo.MoveSpeed = 300.0f;
     slow->unitinfo.MoveSpeed = 150.0f;
     vec2_t dest = {480, 64};

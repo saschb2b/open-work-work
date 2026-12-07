@@ -40,6 +40,7 @@ static void R_EmitParticles(float rate, float *accum, uint32_t delta_ms,
 	uint32_t emitted = 0;
 	static bool warned_invalid, warned_budget;
 	double pending;
+	rate *= 1.0f - tr.particle_cut; /* r_particles: low and medium keep a quarter and half of the emissions */
 	if (rate <= 0.0f || delta_ms == 0 || !accum || !spawn) return;
 	if (!isfinite(rate) || !isfinite(*accum) || *accum < 0.0f) {
 		if (!warned_invalid) fprintf(stderr, "Renderer: invalid particle emission rate/accumulator (%g, %g)\n", rate, *accum);
@@ -69,6 +70,7 @@ static void R_EmitParticlesAtTime(float rate, uint32_t now_ms, uint32_t delta_ms
                                   void (*spawn)(void *), void *ctx) {
 	uint32_t last_ms, start_ms;
 	float interval_ms;
+	rate *= 1.0f - tr.particle_cut; /* r_particles, as in R_EmitParticles */
 	if (rate <= 0.0f || delta_ms == 0) return;
 	interval_ms = 1000.0f / rate;
 	last_ms = now_ms - delta_ms;

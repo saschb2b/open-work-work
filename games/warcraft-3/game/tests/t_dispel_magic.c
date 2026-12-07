@@ -162,8 +162,9 @@ TEST(wc3_spell, dispel_preserves_timed_life_status) {
 	dispel_done(fix);
 }
 
-/* Abolish Magic clears a hostile buff and an allied debuff in its area, hurts
- * hostile summons, and leaves the Dryad's own buffs intact. */
+/* Abolish Magic clears a hostile buff and an allied debuff, hurts a hostile
+ * summon, and leaves the Dryad's own buffs intact. It is cast on one unit
+ * (the stock rows have Rng1 and no Area1), so each unit takes a cast. */
 TEST(wc3_spell, dryad_abolish_magic_dispels_buffs_and_debuffs_and_damages_summons) {
 	static cstring_t slk =
 		"ID;PWXL;N;EBB;Y2;X12\n"
@@ -178,7 +179,7 @@ TEST(wc3_spell, dryad_abolish_magic_dispels_buffs_and_debuffs_and_damages_summon
 	dispelFix_t fix = dispel_setup(BZ_AADM);
 	slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
 	edict_t *ally = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 32, 0);
-	vec2_t point = fix.caster->s.origin2;
+	edict_t *targets[] = { fix.enemy, ally, fix.summon, fix.caster };
 	heroabilitystatus_t *status;
 	ally->s.player = 0;
 	ally->svflags |= SVF_MONSTER;
@@ -200,7 +201,8 @@ TEST(wc3_spell, dryad_abolish_magic_dispels_buffs_and_debuffs_and_damages_summon
 	status = unit_findstatus(fix.caster, MAKEFOURCC('B','i','n','f'));
 	status->buff_flags |= WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_POSITIVE;
 
-	T_ASSERT(S_CastPointTargetSpell(fix.caster, BZ_AADM, &point));
+	T_ASSERT(!S_CastPointTargetSpell(fix.caster, BZ_AADM, &fix.enemy->s.origin2));
+	FOR_LOOP(i, 4) T_ASSERT(S_CastUnitTargetSpell(fix.caster, BZ_AADM, targets[i]));
 	T_ASSERT(!S_UnitHasStatus(fix.enemy, BZ_BINF));
 	T_ASSERT(S_UnitHasStatus(fix.enemy, BZ_BSLO));
 	T_ASSERT(S_UnitHasStatus(fix.caster, BZ_BINF));

@@ -50,14 +50,14 @@ static void TT_Step(void) {
         else if (TE_Click(TT_T(walk[tt_click]))) tt_click++;
         break;
     case 1: TE_Key(SDLK_RETURN, 0), te.stage++; break;
-    case 2:
-        if (ed.dialog != DLG_OBJECT) break;
+    case 2: if (ed.dialog == DLG_OBJECT) TE_Key(SDLK_END, 0), te.stage++; break; /* the old name, selected, unselected */
+    case 3:
         T_ASSERT(!TT_Word(TT_T("Fußvolk-#"), 255, 255, 255)); /* no code: no preview */
         TE_Key(SDLK_a, KMOD_LCTRL), te.stage++;
         break;
-    case 3: tt_typing = TT_TEXT, te.stage++; break;
-    case 4: te.stage += TE_TypeLines(&tt_typing); break;
-    case 5: {
+    case 4: tt_typing = TT_TEXT, te.stage++; break;
+    case 5: te.stage += TE_TypeLines(&tt_typing); break;
+    case 6: {
         teText_t const *gold = TT_Word("Gold", 255, 128, 0), *and = TT_Word("and ", 255, 255, 255);
         teText_t const *blue = TT_Word("blue", 0, 0, 255), *next = TT_Word("next ", 255, 255, 255);
         T_ASSERT(gold && and && blue && next && TT_Word("|cff12", 255, 255, 255));
@@ -67,7 +67,7 @@ static void TT_Step(void) {
         TE_Key(SDLK_RETURN, 0), te.stage++;
         break;
     }
-    case 6: {
+    case 7: {
         if (ed.dialog != DLG_NONE) break;
         w3MapFile_t const *f = W3Map_Find(&ed.doc.map, "war3map.w3u"), *t = W3Map_Find(&ed.doc.map, "war3map.wts");
         objMod_t const *m = f && f->data ? W3_ObjMod(W3_ObjRecord(f->data, TT_HXFT), TT_UNAM, 0) : NULL;
@@ -77,14 +77,14 @@ static void TT_Step(void) {
         if (TE_Click(TT_T("Werte-# - Trefferpunkte-#"))) te.stage++;
         break;
     }
-    case 7: TE_Key(SDLK_RETURN, 0), te.stage++; break;
-    case 8: if (ed.dialog == DLG_OBJECT) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
-    case 9: TE_Type("|cffff0000No"), te.stage++; break;
-    case 10:
+    case 8: TE_Key(SDLK_RETURN, 0), te.stage++; break;
+    case 9: if (ed.dialog == DLG_OBJECT) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
+    case 10: TE_Type("|cffff0000No"), te.stage++; break;
+    case 11:
         T_ASSERT(!TT_Word("No", 255, 0, 0)); /* a number is no text */
         TE_Key(SDLK_ESCAPE, 0), te.stage++;
         break;
-    case 11:
+    case 12:
         if (ed.doc.done) {
             Ed_Undo();
             break;
@@ -100,7 +100,7 @@ TEST(editor, object_editor_previews_a_text_with_colour_codes) {
         Cvar_Set("fs_expansion", tt_editions[e].expansion);
         tt_ed = e, tt_click = 0;
         TE_Run(tt_editions[e].map);
-        T_EQ(te.stage, 12u);
+        T_EQ(te.stage, 13u);
     }
     Cvar_Set("fs_expansion", "0");
 }

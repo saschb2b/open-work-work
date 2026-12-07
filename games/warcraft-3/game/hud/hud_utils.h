@@ -23,12 +23,14 @@ static uint32_t UI_NextProxyFrameNumber(uint32_t next, uint32_t written) { retur
  * that is attack 1 reaching one more target class: same attack type, and only trees (the workers', Ghoul's and
  * Shredder's chop) or only structures with attack 1's damage (Mortar Team, Meat Wagon, Demolisher, Cannon Tower).
  * Their rows set showUI2 1, and this showed the Peasant's chop as "Damage: 1 - 1"; a 1.29.2 capture shows one damage
- * block. Warsmash's CUnitData applies the same rule. */
-static bool UI_HasSecondAttack(UnitWeapons_t const *weapons) {
+ * block. Warsmash's CUnitData applies the same rule. `enabled` is the unit's weapsOn now (S_UnitWeaponsOn), not the
+ * row's: research replaces it, and with attack 1 off there is no block for attack 2 to repeat. */
+static bool UI_HasSecondAttack(UnitWeapons_t const *weapons, uint32_t enabled) {
     UnitWeapon_t const *one, *two;
-    if (!weapons || !(weapons->attacksEnabled & 0x2)) return false;
+    if (!weapons || !(enabled & 0x2)) return false;
     one = &weapons->attack1, two = &weapons->attack2;
     if (two->damageDice <= 0 || !two->showUI) return false;
+    if (!(enabled & 0x1)) return true;
     if (strcasecmp(one->attackType ? one->attackType : "", two->attackType ? two->attackType : "")) return true;
     return two->targetsAllowed != WC3_TARGET_FLAG_TREE && (two->targetsAllowed != WC3_TARGET_FLAG_STRUCTURE
         || one->damageBase != two->damageBase || one->damageDice != two->damageDice

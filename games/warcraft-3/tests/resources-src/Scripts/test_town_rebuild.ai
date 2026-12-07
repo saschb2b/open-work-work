@@ -1,0 +1,25 @@
+function main takes nothing returns nothing
+    if not TownHasHall(0) or not TownHasMine(0) or TownWithMine() != 0 or GetMinesOwned() != 1 then
+        call MissingAIAction()
+    endif
+    // The test destroys the hall while the script sleeps.
+    call Sleep(2)
+    // The town is still town 0 and still has its mine; only the hall is gone.
+    if TownHasHall(0) or not TownHasMine(0) or TownWithMine() != 0 or GetMinesOwned() != 1 then
+        call MissingAIAction()
+    endif
+    if GetTownUnitCount('htow', 0, false) != 0 then
+        call MissingAIAction()
+    endif
+    // common.ai's MeleeTownHall(0, TOWN_HALL), whose SecondaryTown ends in SetProduce(1, hall, town).
+    if TownHasMine(0) and not TownHasHall(0) then
+        if not SetProduce(1, 'htow', 0) then
+            call MissingAIAction()
+        endif
+    endif
+    // StartUnit must see the ordered hall at its town, or it would ask for another; the hall is not there yet.
+    if GetTownUnitCount('htow', 0, false) < 1 or TownHasHall(0) then
+        call MissingAIAction()
+    endif
+    call Sleep(1000.0)
+endfunction

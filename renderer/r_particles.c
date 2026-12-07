@@ -453,7 +453,7 @@ void R_DrawParticles(void) {
     particleVertex_t *pv = particles_resources.vertices;
     particlePerf_t stats = {0};
 
-    if (!R_CvarEnabled("r_particles", "1") || !active_particles) return;
+    if (!active_particles) return;
     R_UpdateParticles();
     if (!active_particles) return;
     Matrix4_identity(&matrix);

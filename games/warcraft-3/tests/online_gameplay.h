@@ -74,11 +74,11 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
             EOS_ProductUserId_FromString(owner.peer) == online.user) return false;
         /* Exercise the production admission check against a mismatching CRC
          * before restoring the actual public map metadata and joining. */
-        online.games[index].crc ^= 1;
+        online.games[index].game.crc ^= 1;
         Online_Join(index);
         bool rejected = !online.operation_pending && !online.lobby[0] &&
             !strcmp(Online_Status(), "The installed map differs from the host's map.");
-        online.games[index].crc ^= 1;
+        online.games[index].game.crc ^= 1;
         if (!rejected) return false;
         fprintf(stderr, "EOS gameplay: incompatible discovery bucket and mismatching map CRC rejected\n");
         Online_Join(index);

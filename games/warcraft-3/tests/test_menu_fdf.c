@@ -2535,6 +2535,150 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
     mi = saved;
 }
 
+/* True when a vertical anchor of `frame` is on `above`. */
+static bool test_hangs_below(frameDef_t const *frame, frameDef_t const *above) {
+    FOR_LOOP(i, FPP_COUNT) if (frame->Points.y[i].used && frame->Points.y[i].relativeTo == above) return true;
+    return false;
+}
+
+/* Options, Video's rows below Display carry the display settings and the Graphics page (a copy of the Video panel
+ * behind a fourth tab between Video and Sound) the image settings; retail's dead rows are gone, the copy's frames
+ * have names of their own, and the gamma slider's notch is r_gamma 1. */
+TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
+    };
+    menuImport_t saved = mi;
+    frameDef_t *frame_menu, *particles, *panel, *gamma, *sound, *tab;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.Cvar_String = test_cvar_string;
+    mi.Cvar_Set = test_cvar_set;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+
+    T_ASSERT(optionsMenuScreen.load());
+    optionsMenuScreen.init();
+    frame_menu = UI_FindChildFrame(UI_FindFrame("VideoPanel"), "ModelDetailPopupMenuMenu");
+    particles = UI_FindFrame("GraphicsModelDetailPopupMenuMenu");
+    panel = UI_FindFrame("GraphicsPanel");
+    gamma = UI_FindFrame("GammaSlider");
+    sound = UI_FindFrame("SoundBackdrop");
+    tab = UI_FindFrame("GraphicsBackdrop");
+    if (!require_not_null(frame_menu) || !require_not_null(particles) || !require_not_null(panel) ||
+        !require_not_null(gamma) || !require_not_null(sound) || !require_not_null(tab)) {
+        mi = saved;
+        return;
+    }
+    /* Video: FPS Limit in the first slot, Unlimited its last entry; the slots past Upscaling hidden. */
+    T_STREQ(UI_FindFrame("ModelDetailLabel")->Text, "FPS Limit:");
+    T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
+    T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
+    T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);
+    /* Graphics: Particles in its first slot, Sharpening the last row, the two slots after it hidden. */
+    T_STREQ(particles->OnClick, "seta r_particles %u");
+    T_EQ(particles->Menu.ItemCount, 3);
+    T_STREQ(UI_FindFrame("GraphicsLightsPopupMenuMenu")->OnClick, "seta r_sharpen %u");
+    T_ASSERT(UI_FindFrame("GraphicsShadowsBackdrop")->hidden && UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
+    T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
+    /* The tab sits where Sound was; Sound hangs one step below it. */
+    T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));
+    T_ASSERT(test_hangs_below(sound, tab));
+    T_STREQ(UI_FindFrame("GraphicsButton")->OnClick, "menu_options_graphics");
+    OptionsMenu_ShowGraphics();
+    T_ASSERT(!panel->hidden && UI_FindFrame("VideoPanel")->hidden);
+    /* Gamma: r_gamma 1 puts the thumb on the notch, a fifth of the way; the Bright end is 2.2. */
+    T_FEQ(gamma->Slider.InitialValue, 100.0f * 0.06f / 0.287f, 0.01f);
+    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+    gamma->Slider.InitialValue = gamma->Slider.MaxValue;
+    optionsMenuScreen.refresh(0);
+    T_STREQ(captured_cvar_name, "r_gamma");
+    T_STREQ(captured_cvar_value, "2.20");
+
+    mi = saved;
+}
+
+/* Options, Gameplay and Sound: each row left sets its cvar, the dead retail rows are hidden, and the rows below them
+ * take their FDF slots (docs/gameplay-and-sound-options.md). */
+TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
+    };
+    static cstring_t const dead[] = {
+        "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
+        "AutosaveReplayCheckBox", "ChatSupportLabel", "ChatSupportBackdrop", "AmbientCheckBox", "MovementCheckBox",
+        "ProviderLabel", "ProviderBackdrop", "EnviroCheckBox", "PositionalCheckBox",
+    };
+    static struct { cstring_t frame, cvar, value; } const live[] = {
+        { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
+        { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
+        { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
+        { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
+        { "SubtitlesCheckBox", "cl_subtitles", "0" },
+        { "UnitCheckBox", "s_responses", "0" },
+    };
+    menuImport_t saved = mi;
+    frameDef_t *health, *subs;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.Cvar_String = test_cvar_string;
+    mi.Cvar_Set = test_cvar_set;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+
+    T_ASSERT(optionsMenuScreen.load());
+    optionsMenuScreen.init();
+    health = UI_FindFrame("HealthBarsCheckBox");
+    subs = UI_FindFrame("SubtitlesCheckBox");
+    if (!require_not_null(health) || !require_not_null(subs)) {
+        mi = saved;
+        return;
+    }
+    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) {
+        frameDef_t const *frame = UI_FindFrame(dead[i]);
+        T_ASSERT(frame && frame->hidden);
+    }
+    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it; Subtitles takes
+     * Ambient Sounds' slot below Music, with Unit Responses beside it. */
+    T_ASSERT(test_hangs_below(health, UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), health));
+    T_ASSERT(test_hangs_below(subs, UI_FindFrame("MusicCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
+    T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
+    /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */
+    T_FEQ(UI_FindFrame("MouseScrollSlider")->Slider.InitialValue, 50.0f, 0.01f);
+    T_ASSERT(!(UI_FindFrame("MouseScrollDisableCheckBox")->ui_flags & UIFLAG_CHECKED));
+    T_ASSERT(UI_FindFrame("UnitCheckBox")->ui_flags & UIFLAG_CHECKED);
+    FOR_LOOP(i, sizeof(live) / sizeof(*live)) {
+        frameDef_t *frame = UI_FindFrame(live[i].frame);
+        captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+        if (frame->Type == FT_SLIDER) frame->Slider.InitialValue = frame->Slider.MaxValue;
+        else frame->ui_flags ^= UIFLAG_CHECKED;
+        optionsMenuScreen.refresh(0);
+        T_STREQ(captured_cvar_name, live[i].cvar);
+        T_STREQ(captured_cvar_value, live[i].value);
+    }
+    captured_cvar_name[0] = '\0';
+    optionsMenuScreen.refresh(0);
+    T_STREQ(captured_cvar_name, "");
+
+    mi = saved;
+}
+
 TEST(menu_fdf, options_game_port_enter_applies_and_blurs) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",
@@ -3617,7 +3761,7 @@ TEST(menu_fdf, glue_options_tabs_keep_right_controls_and_defer_left_content) {
     Cmd_ExecuteString("menu_video");
     test_glue_tick(0);
     T_STREQ(captured_sprite_anim[0], "Options Morph Alternate@0.0000");
-    T_STREQ(captured_sprite_anim[1], "Options Stand");
+    T_STREQ(captured_sprite_anim[1], "MainMenu Stand"); /* the right box tall enough for four page buttons */
     T_ASSERT(!old->hidden && next->hidden); // Selection still belongs to the outgoing tab.
     T_FEQ(UI_ScreenFrameOffset(old), 0, 0.00001f);
     T_FEQ(UI_ScreenFrameOffset(edit), UI_ScreenFrameOffset(old), 0.00001f);
@@ -5997,6 +6141,39 @@ TEST(menu_fdf, only_a_lan_lobby_ends_its_session_when_left) {
     mi = saved;
 }
 
+/* Without the Internet service the room shows its status over the game list and disables Create Game. It used to do
+ * that on the LAN list's own frames, which kept both: one visit to Battle.net showed its error on the LAN list and
+ * left Create Game dead until a restart. The room now has frames of its own (OnlineBrowser, a clone). */
+TEST(menu_fdf, lan_list_keeps_its_label_and_create_after_the_internet_room) {
+    menuImport_t saved = mi;
+    frameDef_t *online, *lan;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Online_Status = NULL, mi.Online_Ready = NULL; /* no service */
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &onlineBrowserScreen);
+    online = UI_FindFrame("OnlineBrowser");
+    T_NOT_NULL(online);
+    if (!online) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(online, "GameListLabel")->Text, "Internet play is not available.");
+    T_ASSERT(UI_FindChildFrame(online, "CreateButton")->disabled);
+
+    Cmd_ExecuteString("menu_multiplayer");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &lanJoinScreen);
+    lan = UI_FindFrame("LocalMultiplayerJoin");
+    T_ASSERT(lan && lan != online);
+    if (!lan) { mi = saved; return; }
+    T_STREQ(UI_FindChildFrame(lan, "GameListLabel")->Text, UI_GetString("COLON_GAMES"));
+    T_ASSERT(!UI_FindChildFrame(lan, "CreateButton")->disabled);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
 /* A LAN guest whose lobby closes under it (the host left, or can no longer be reached: the client runs
  * menu_disconnected) is dropped to the game list, as the original drops a leaving host's guests, with a box that says
  * so; it blocks the list until OK shows the list afresh. It used to land on the main menu. A host still gets the main
@@ -6786,4 +6963,113 @@ TEST(menu_fdf, click_command_is_enabled_only_by_the_exact_environment_value) {
     T_ASSERT(!UI_ClickEnabledByEnvironment("0"));
     T_ASSERT(!UI_ClickEnabledByEnvironment("true"));
     T_ASSERT(!UI_ClickEnabledByEnvironment("11"));
+}
+
+/* The Internet game list (screens/online_browser.c) through its real commands: the service's rooms from fake
+ * mi.Online_* imports, the open-slot and map filters, a column click, the search box, the refresh timer and Join. */
+static menuLanGame_t const test_online_rooms[] = {
+    { .address = "eos:a", .hostname = "Twisted Meadows", .mapname = "Maps\\Melee\\TwinRivers.w3m", .host = "Grubby",
+      .players = 4, .slots = 4, .map = MENU_GAME_MAP_SAME },
+    { .address = "eos:b", .hostname = "DotA Allstars", .mapname = "Maps\\Download\\DotA.w3x", .host = "moon",
+      .players = 3, .slots = 10, .map = MENU_GAME_MAP_MISSING },
+    { .address = "eos:c", .hostname = "Footmen Frenzy", .mapname = "Maps\\Melee\\TwinRivers.w3m", .host = "Ashley",
+      .players = 1, .slots = 8, .map = MENU_GAME_MAP_SAME },
+};
+static uint32_t test_online_refreshes, test_online_joined;
+static bool test_online_full;
+static bool test_online_true(void) { return true; }
+static void test_online_void(void) {}
+static cstring_t test_online_status(void) { return "3 Internet games found."; }
+static void test_online_refresh(bool full, bool rescan) { (void)rescan; test_online_refreshes++, test_online_full = full; }
+static uint32_t test_online_count(void) { return sizeof(test_online_rooms) / sizeof(test_online_rooms[0]); }
+static void test_online_join(uint32_t index) { test_online_joined = index; }
+static bool test_online_game(uint32_t index, menuLanGame_t *out) {
+    if (index >= test_online_count()) return false;
+    *out = test_online_rooms[index];
+    return true;
+}
+
+/* Row 0 joined: which of the service's rooms it is (its index), UINT32_MAX for an empty list. */
+static uint32_t test_online_first_row(void) {
+    test_online_joined = UINT32_MAX;
+    Cmd_ExecuteString("menu_online_select 0");
+    Cmd_ExecuteString("menu_online_join");
+    return test_online_joined;
+}
+
+TEST(menu_fdf, internet_list_filters_sorts_searches_and_joins_by_service_index) {
+    menuImport_t saved = mi;
+    frameDef_t *root, *search;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Online_Begin = test_online_true, mi.Online_Ready = test_online_true, mi.Online_Leave = test_online_void;
+    mi.Online_Status = test_online_status, mi.Online_Refresh = test_online_refresh, mi.Online_Join = test_online_join;
+    mi.Online_NumGames = test_online_count, mi.Online_Game = test_online_game;
+    test_online_refreshes = 0;
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &onlineBrowserScreen);
+    T_ASSERT(test_online_refreshes >= 1); /* signed in: the first search, for open rooms */
+    T_ASSERT(!test_online_full);
+    test_online_refreshes = 0;
+    T_EQ(test_online_first_row(), 1u); /* most players first; the full room is hidden */
+    Cmd_ExecuteString("menu_online_sort 1"); /* Game, A to Z */
+    T_EQ(test_online_first_row(), 1u);
+    Cmd_ExecuteString("menu_online_sort 1"); /* again: Z to A */
+    T_EQ(test_online_first_row(), 2u);
+    Cmd_ExecuteString("menu_online_slots 1"); /* All Games: a new search that lists full rooms */
+    T_EQ(test_online_refreshes, 1u);
+    T_ASSERT(test_online_full);
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 0u); /* Twisted Meadows, now listed */
+    Cmd_ExecuteString("menu_online_maps 1"); /* Maps I Have */
+    Cmd_ExecuteString("menu_online_sort 2"); /* Host, A to Z: Ashley before Grubby, moon's game hidden */
+    T_EQ(test_online_first_row(), 2u);
+    root = UI_FindFrame("OnlineBrowser");
+    search = root ? UI_FindChildFrame(root, "PlayerNameEditBox") : NULL;
+    T_NOT_NULL(search);
+    if (search) UI_SetEditValue(search, "TWISTED");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 0u);
+    if (search) UI_SetEditValue(search, "nothing like it");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), UINT32_MAX);
+    test_online_refreshes = 0;
+    test_glue_tick(15000); /* the list searches again by itself */
+    T_EQ(test_online_refreshes, 1u);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}
+
+/* The map browser (screens/map_browser.c) clones LocalMultiplayerJoin once, but the menu clears every frame when a game
+ * starts (CL_SuspendMenu: M_Shutdown, UI_ClearTemplates): back from the game (M_Init), the browser must be made again,
+ * its list bound and its popups keeping the order and player count chosen before. It kept the cleared frames. */
+TEST(menu_fdf, map_browser_is_made_again_after_a_game_cleared_the_frames) {
+    menuImport_t saved = mi;
+    frameDef_t *list;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    FOR_LOOP(visit, 2) {
+        M_Init();
+        test_skip_menu_transitions = true;
+        Cmd_ExecuteString("menu_map_browser");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &mapBrowserScreen);
+        list = UI_FindChildFrame(UI_FindFrame("MapBrowser"), "MapListBox");
+        T_NOT_NULL(list);
+        T_ASSERT(list && list->MapListControl.State);
+        T_ASSERT(test_frame_drawn("MapBrowser", "LoadButton"));
+        T_NOT_NULL(UI_FindFrame("MapBrowserSortMenu"));
+        if (!visit) Cmd_ExecuteString("menu_mapsite_sort 1"), Cmd_ExecuteString("menu_mapsite_players 2");
+        Cmd_ExecuteString("menu_mapsite_search");
+        T_STREQ(captured_command, "mapsite_search -sort downloads -players 4 \n");
+        M_Shutdown(); /* a game starts */
+    }
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
 }

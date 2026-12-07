@@ -82,9 +82,7 @@ static bool Online_LiveFind(cstring_t room, bool present) {
         Online_Search();
         while (online.operation_pending) if (!Online_LivePump()) return false;
         /* A failed request cannot prove directory cleanup. */
-        char expected[64];
-        snprintf(expected, sizeof(expected), "%u Internet games found.", online.num_games);
-        if (strcmp(Online_Status(), expected)) return false;
+        if (!online.searched) return false;
         bool found = false;
         for (uint32_t i = 0; i < online.num_games; i++)
             if (!strcmp(online.games[i].game.hostname, room)) found = true;

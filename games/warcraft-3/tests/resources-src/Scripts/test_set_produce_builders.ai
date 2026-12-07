@@ -1,0 +1,20 @@
+function main takes nothing returns nothing
+    // human.ai's opening asks for the Altar and then a Farm in one pass of common.ai's OneBuildLoop.
+    if not SetProduce(1, 'halt', -1) then
+        call MissingAIAction()
+    endif
+    // The Altar's footprint is still pending, so no second worker is sent: the Farm waits, and the pass goes on.
+    if not SetProduce(1, 'hhou', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('hhou') != 0 then
+        call MissingAIAction()
+    endif
+    if not SetProduce(1, 'hpea', -1) then
+        call MissingAIAction()
+    endif
+    if GetUnitCount('hpea') != 3 then
+        call MissingAIAction()
+    endif
+    call Sleep(1000.0)
+endfunction
