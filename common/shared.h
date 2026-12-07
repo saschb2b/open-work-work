@@ -796,6 +796,7 @@ typedef struct entityState_s {
     uint16_t name;        /* packed name/socket: 0=none; see ENT_NAME_SLOT_SIZE/ENT_NAMES_PER_CS */
     uint32_t hover_value;   /* hover detail or named-attachment parent+1 when EF_NAMED_ATTACHMENT is set */
     uint16_t sound;
+    uint8_t sound_damp; /* the looping sound plays at (255 - sound_damp) / 255 of full volume; 0, unset, is full */
     uint32_t frame;
     uint8_t event;
     uint32_t flags;

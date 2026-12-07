@@ -72,8 +72,8 @@ gone: a slider at zero is the off switch.
 
 ## Ambient and movement sounds
 
-The game authors every loop as an entity's `s.sound` (the client loops it while the entity is in the snapshot) and
-every one-shot's bus as a policy flag; nothing here changes the wire format.
+The game authors every loop as an entity's `s.sound` (the client loops it while the entity is in the snapshot), its
+volume as `s.sound_damp` (protocol 36), and every one-shot's bus as a policy flag.
 
 - **Day and night ambience.** Retail plays it from `Blizzard.j`, not the engine: World Editor's `main` calls
   `SetAmbientDaySound`/`SetAmbientNightSound` with the tileset's labels from `UI\WorldEditData.txt`
@@ -105,11 +105,12 @@ every one-shot's bus as a policy flag; nothing here changes the wire format.
   of the file plus `SetSoundParamsFromLabel(label)`, so that native (and `CreateSoundFilenameWithLabel`) gives the
   file's sound index its row's policy (`G_SoundIndexTakeLabel`). A custom map's imported speech without a
   DialogSounds label stays on the effects bus.
-- **Volume.** A loop is sent without a volume: the authored `Volume` of the loop's row (AmbientMusic's 5,
-  HumanKnightMovement's 55) is in `G_SoundIndexVolume` but the client plays loops at 1.0. The ambience files are
-  mastered as loud as effects (`AshenvaleDay.wav`: peak full scale, RMS about -20 dBFS), so at 1.0 they play far
-  louder than retail's 5/127. Sending a loop's volume needs a field the client reads (`entityState_t` or the
-  meaning of `s.sound`'s six spare bits above `MAX_SOUNDS`), a network-contract change.
+- **Volume.** A loop plays at its row's authored `Volume` (0..127, linear as one-shots use it: AmbientMusic's 5,
+  HumanKnightMovement's 55). `G_UpdateLoopVolumes` (`g_sound.c`, every frame after `G_RunEntities`) sets each
+  entity's `s.sound_damp` from `G_SoundIndexVolume(s.sound)`, whoever set the loop; the client plays it at
+  `(255 - sound_damp) / 255` (`CL_AddEntities`). The field is "damp" so that an unset 0 is full volume. It needed
+  protocol 36. The ambience files are mastered as loud as effects (`AshenvaleDay.wav`: peak full scale, RMS about
+  -20 dBFS), which is why the row's level matters. Test: `t_loop_volume.c`; on the wire `tests/test_net_loop_volume.c`.
 
 ## Removed retail rows
 

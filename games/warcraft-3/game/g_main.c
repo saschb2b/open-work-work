@@ -1944,6 +1944,7 @@ static void G_RunFrame(void) {
 
     G_PerfMark(G_PERF_ENTITIES);
     G_RunEntities();
+    G_UpdateLoopVolumes();
 
     /* The client needs only this recipient-safe activity bit for the gamepad
      * bulk-select filter; do not replicate a unit's target or order details. */

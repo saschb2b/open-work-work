@@ -40,6 +40,15 @@ float G_SoundIndexVolume(int sound_index) {
     return 1.0f;
 }
 
+/* Every frame, after the entities ran: each loop's s.sound_damp from its sound row's Volume, whoever set s.sound, so
+ * the client plays ambience, doodad, movement and spell loops at their authored level (a sound with no row at full). */
+void G_UpdateLoopVolumes(void) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = g_edicts + i;
+        if (ent->inuse) ent->s.sound_damp = ent->s.sound ? (uint8_t)(255 - lrintf(G_SoundIndexVolume(ent->s.sound) * 255)) : 0;
+    }
+}
+
 uint32_t G_SoundIndexDuration(int sound_index) {
     if (sound_index > 0 && sound_index < MAX_SOUNDS && sound_index_duration_valid[sound_index])
         return sound_index_duration[sound_index];
