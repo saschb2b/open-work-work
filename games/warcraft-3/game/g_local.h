@@ -890,6 +890,14 @@ typedef enum {
     CREEP_GUARD_RETURNING
 } creepGuardPhase_t;
 
+/* What a neutral building sold, for G_CreepGuardSale (g_ai.c): each kind has its own creep aggro range in
+ * Units\MiscGame.txt. g_stock.c reports item and unit sales; the engine has no ability sale yet. */
+typedef enum {
+    CREEP_SALE_ITEM,
+    CREEP_SALE_UNIT,
+    CREEP_SALE_ABILITY
+} creepSale_t;
+
 /* Independent policies consumed by ability command and cast dispatch. */
 #define AB_PASSIVE      (1u << 0)  // bit 0; passive command policy; used in ability flags
 #define AB_TOGGLE       (1u << 1)  // bit 1; reversible on/off action; used in ability flags
@@ -4546,6 +4554,7 @@ void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
 void G_CreepGuardDamaged(edict_t *);
 void G_CreepGuardCallForHelp(edict_t *, edict_t *);
+void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind);
 void G_CreepGuardConstructionStarted(edict_t *);
 void G_CreepGuardLurePlaced(edict_t *);
 void G_CreepGuardTick(edict_t *);

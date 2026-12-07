@@ -421,6 +421,42 @@ void G_CreepGuardCallForHelp(edict_t *victim, edict_t *attacker) {
     }
 }
 
+/* A sale at a neutral building provokes the creeps guarding it: Units\MiscGame.txt gives one radius per kind of sale
+ * ("Gameplay - Unit Sale Creep Aggro Range"), measured here from the shop to the creep's anchor and position. The
+ * fallbacks are 1.29.2's stock values, so only a unit sale provokes unless the map says otherwise. The data does not
+ * say whom the guards attack; they take the buyer (docs/games/warcraft-3/neutral-creep-guard.md). */
+void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind) {
+    static struct { cstring_t key; float stock; } const ranges[] = {
+        [CREEP_SALE_ITEM] = { "ItemSaleAggroRange", 0.0f },
+        [CREEP_SALE_UNIT] = { "UnitSaleAggroRange", 600.0f },
+        [CREEP_SALE_ABILITY] = { "AbilSaleAggroRange", 0.0f },
+    };
+    float radius;
+    if (!shop || !shop->inuse || !buyer || !buyer->inuse || M_IsDead(buyer)) return;
+    radius = creep_guard_misc(ranges[kind].key, ranges[kind].stock);
+    if (radius <= 0.0f) return;
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *creep = g_edicts + i;
+        if (!creep->inuse || !creep->orders || !creep->orders->creep_guard_enabled ||
+            creep->s.player != PLAYER_NEUTRAL_AGGRESSIVE || M_IsDead(creep) ||
+            (creep->aiflags & AI_IMMOBILE) ||
+            creep->orders->creep_guard_phase == CREEP_GUARD_RETURNING || G_UnitQueuedOrderCount(creep) ||
+            !creep->currentmove ||
+            (creep->currentmove->think != ai_stand && !G_UnitIsSleeping(creep)) ||
+            !unit_has_attack(creep) ||
+            Vector2_distance(&creep->orders->creep_guard_origin, &shop->s.origin2) > radius ||
+            Vector2_distance(&creep->s.origin2, &shop->s.origin2) > radius ||
+            !S_SpellIsEnemy(creep, buyer) || !S_AttackCanTarget(creep, buyer)) continue;
+        /* Wake before asking the abilities, as the call for help does: natural sleep itself answers A_NO_ACQUIRE. */
+        if (G_UnitIsSleeping(creep)) G_UnitWakeUp(creep);
+        if (S_UnitAbilityEvent(creep, A_NO_RETALIATE) || S_UnitAbilityEvent(creep, A_NO_ACQUIRE)) continue;
+        S_UnitAbilityEvent(creep, A_AUTO_COMBAT_START);
+        order_attack(creep, buyer);
+        if (creep->goalentity == buyer && creep->currentmove && creep->currentmove->proc == CAbilityAttack)
+            G_CreepGuardAutoCombat(creep);
+    }
+}
+
 /* Construction is a discrete provocation, not a perpetual building
  * acquisition target. Only actual starts (never placement previews or progress
  * ticks) notify guarding creeps. Keep the anchored camp bounded and do not

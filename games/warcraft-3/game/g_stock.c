@@ -1081,6 +1081,7 @@ bool G_ShopPurchaseItem(edict_t *clent, edict_t *shop, uint32_t item_id) {
     eventsolditem = item_ent;
     G_PublishEventWithSource(shop, EVENT_UNIT_SELL_ITEM, patron);
     G_PublishEventWithSource(shop, EVENT_PLAYER_UNIT_SELL_ITEM, patron);
+    G_CreepGuardSale(shop, patron, CREEP_SALE_ITEM); /* silent with stock data: ItemSaleAggroRange is 0 */
     return true;
 }
 
@@ -1176,6 +1177,8 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
       if (evt) { evt->sold_unit = unit_ent; evt->sold_unit_spawn_time = unit_ent->spawn_time; } }
     { gameEvent_t *evt = G_PublishEventWithSource(shop, EVENT_PLAYER_UNIT_SELL, patron);
       if (evt) { evt->sold_unit = unit_ent; evt->sold_unit_spawn_time = unit_ent->spawn_time; } }
+    /* A hire used to go unnoticed beside a guarded camp: the guards within UnitSaleAggroRange now turn on the buyer. */
+    G_CreepGuardSale(shop, patron, CREEP_SALE_UNIT);
     return true;
 }
 
