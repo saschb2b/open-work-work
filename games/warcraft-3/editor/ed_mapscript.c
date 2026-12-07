@@ -125,16 +125,15 @@ bool Ed_MapScriptTriggers(bool tft, w3Triggers_t *out) {
 /* The whole script of the open map, which has none. False with the reason in err when the editor does not read the
  * map's triggers or the data lacks a table. */
 static bool Ed_MsWhole(w3Text_t *out, char *err, size_t errsz) {
-    w3MapFile_t const *wtg = W3Map_Find(&ed.doc.map, "war3map.wtg"), *wct = W3Map_Find(&ed.doc.map, "war3map.wct");
     time_t const now = time(NULL);
     char date[ED_MS_DATE] = "", *text;
     stbIniCache_t trig;
     w3Triggers_t t;
     edScriptData_t d;
     w3JassIn_t in;
-    if (!wtg || !wct) return snprintf(err, errsz, "it has no war3map.wtg and war3map.wct"), false;
     if (!Ed_MsTriggerData(&trig, &text)) return snprintf(err, errsz, "the data has no UI\\TriggerData.txt"), false;
-    bool ok = W3_ReadTriggers((w3Bytes_t){ wtg->bytes, ARRAY_COUNT(wtg->bytes) }, (w3Bytes_t){ wct->bytes, ARRAY_COUNT(wct->bytes) }, &trig, &t, err, errsz);
+    bool ok = W3Map_ReadTriggers(&ed.doc.map, &trig, &t, err, errsz);
+    if (ok && !(ok = W3_JassTriggersFit(&t, &trig, err, errsz))) W3_FreeTriggers(&t);
     if (ok && !(ok = Ed_MsIn(ed.doc.w3i, &in, &d))) W3_FreeTriggers(&t), snprintf(err, errsz, "the data has no UI\\WorldEditData.txt");
     if (ok) {
         strftime(date, sizeof(date), "%a %b %d %H:%M:%S %Y", localtime(&now));
@@ -151,7 +150,18 @@ bool Ed_MapScriptSave(void) {
     w3Text_t out = { 0 };
     if (!ed.doc.w3i || !ed.doc.w3e || (file && !blob)) return false; /* a map kept as read: said when it was opened */
     if (!file && W3Map_Find(&ed.doc.map, "scripts\\war3map.j")) return false; /* TODO: a script in the old folder is not rewritten */
-    if (blob && ARRAY_COUNT(blob->bytes)) {
+    /* Triggers changed in the Trigger Editor write the whole script again, as World Editor's every save does, when
+     * the generator has a form for each of them (w3_jassgen_trig.c); else the script the map has stays, said here. */
+    bool const have = blob && ARRAY_COUNT(blob->bytes), whole = Ed_TrigStale() && Ed_MsWhole(&out, err, sizeof(err));
+    if (Ed_TrigStale() && !whole) {
+        fprintf(stderr, "editor: %s: war3map.j is not written again from the changed triggers: %s. It stays as it is; "
+                "World Editor 1.29.2 would write it from them\n", ed.doc.path, err);
+        W3_TextFree(&out), out = (w3Text_t){ 0 };
+    }
+    Ed_TrigWritten();
+    if (whole) {
+        fprintf(stderr, "editor: %s: war3map.j written from the map's triggers, %u bytes\n", ed.doc.path, out.len);
+    } else if (have) {
         w3JassResult_t const r = Ed_MapScriptParts(ed.doc.w3i, blob->bytes, ARRAY_COUNT(blob->bytes), &out);
         Ed_MapScriptTell(r);
         if (!r.changed) return W3_TextFree(&out), false;

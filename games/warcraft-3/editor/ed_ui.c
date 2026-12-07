@@ -359,7 +359,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_TrigShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
@@ -403,13 +403,18 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
     return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
 }
 
+/* The name as text: a Trigger Editor edit's is one of that module's own strings. */
+static cstring_t Ed_CmdText(edCmd_t const *cmd) {
+    return cmd->kind == CMD_TRIGGERS ? Ed_TrigCmdName(cmd->rec.trig) : Ed_Text(Ed_CmdName(cmd));
+}
+
 /* An item as the menu shows it: its string, then the edit Undo or Redo would apply; its keys as World Editor writes
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
     cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE)
                         : it->key == SDLK_HOME ? Ed_Text(S_HOTKEY_HOME) : SDL_GetKeyName(it->key);
-    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(Ed_CmdName(cmd)));
+    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_CmdText(cmd));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
     else snprintf(keys, ksize, "%s%s", it->plain ? "" : Ed_Text(S_HOTKEY_CTRL), key);

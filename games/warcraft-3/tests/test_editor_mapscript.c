@@ -245,8 +245,9 @@ static bool TM_RoundTrip(w3Triggers_t const *t, stbIniCache_t const *data, w3Tri
 }
 
 /* The default triggers of UI\TriggerData.txt in each edition's file version, written and read back the same; and
- * what the editor does not read yet is refused with its reason: a variable, a function with parameters or one the
- * data does not list, a condition, another event than map initialization, a disabled or initially-off trigger. */
+ * what the files hold besides: a function the data does not list is refused with its reason, a condition and a
+ * function with parameters read and write but have no script form yet, a disabled, initially-off or custom-text
+ * trigger reads, writes and has one (w3_jassgen_trig.c). */
 TEST(editor, mapscript_reads_and_writes_the_default_triggers) {
     char *text = strdup(tm_trigdata), err[160];
     stbIniCache_t data = { 0 };
@@ -271,27 +272,36 @@ TEST(editor, mapscript_reads_and_writes_the_default_triggers) {
         T_ASSERT(back.triggers[0].funcs[0].kind == WTG_EVENT && back.triggers[0].funcs[2].kind == WTG_ACTION);
         W3_FreeTriggers(&back);
 
-        static struct { cstring_t func; uint32_t kind; cstring_t why; } const refused[] = {
-            { "Tell", WTG_ACTION, "takes parameters" },
-            { "Unlisted", WTG_ACTION, "is not in UI\\TriggerData.txt" },
-            { "IsTrue", WTG_CONDITION, "is a condition" },
-        };
+        /* a function the data does not list is refused by the reader with its reason; a condition and a function
+         * with parameters read and write, and the script generator says it has no form for them */
+        wtgParam_t held[2] = { { .type = WTG_STRING, .value = (char *)"all" }, { .type = WTG_STRING, .value = (char *)"text" } };
         wtgFunc_t *f = &t.triggers[0].funcs[2];
         char *const name = f->name;
-        FOR_LOOP(k, sizeof(refused) / sizeof(*refused)) {
-            f->name = (char *)refused[k].func, f->kind = refused[k].kind;
-            T_ASSERT(!TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && strstr(err, refused[k].why));
-        }
-        f->name = name, f->kind = WTG_ACTION;
-        static struct { size_t at; uint32_t value; cstring_t why; } const flags[] = {
-            { offsetof(wtgTrigger_t, enabled), 0, "is disabled" },
-            { offsetof(wtgTrigger_t, off), 1, "is initially off" },
-            { offsetof(wtgTrigger_t, custom), 1, "is custom text" },
+        f->name = (char *)"Unlisted";
+        T_ASSERT(!TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && strstr(err, "is not in UI\\TriggerData.txt"));
+        f->name = (char *)"IsTrue", f->kind = WTG_CONDITION;
+        T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && back.triggers[0].funcs[2].kind == WTG_CONDITION);
+        T_ASSERT(!W3_JassTriggersFit(&back, &data, err, sizeof(err)) && strstr(err, "is a condition"));
+        W3_FreeTriggers(&back);
+        f->name = (char *)"Tell", f->kind = WTG_ACTION, f->params = held, ARRAY_COUNT(f->params) = 2;
+        T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && ARRAY_COUNT(back.triggers[0].funcs[2].params) == 2);
+        T_STREQ(back.triggers[0].funcs[2].params[1].value, "text");
+        T_ASSERT(!W3_JassTriggersFit(&back, &data, err, sizeof(err)) && strstr(err, "takes parameters"));
+        W3_FreeTriggers(&back);
+        f->name = name, f->params = NULL, ARRAY_COUNT(f->params) = 0;
+        /* a disabled, an initially-off and a custom-text trigger read and write, and the generator writes them */
+        static struct { size_t at; uint32_t value; } const flags[] = {
+            { offsetof(wtgTrigger_t, enabled), 0 },
+            { offsetof(wtgTrigger_t, off), 1 },
+            { offsetof(wtgTrigger_t, custom), 1 },
         };
         FOR_LOOP(k, sizeof(flags) / sizeof(*flags)) {
             uint32_t *flag = (uint32_t *)((char *)&t.triggers[0] + flags[k].at), old = *flag;
             *flag = flags[k].value;
-            T_ASSERT(!TM_RoundTrip(&t, &data, &back, err, sizeof(err)) && strstr(err, flags[k].why));
+            T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err)));
+            T_EQ(*(uint32_t *)((char *)&back.triggers[0] + flags[k].at), flags[k].value);
+            T_ASSERT(W3_JassTriggersFit(&back, &data, err, sizeof(err)));
+            W3_FreeTriggers(&back);
             *flag = old;
         }
         T_ASSERT(TM_RoundTrip(&t, &data, &back, err, sizeof(err))); /* put back, it reads again */

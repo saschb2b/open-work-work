@@ -66,3 +66,32 @@ native NewSoundEnvironment             takes string environmentName returns noth
 native SetMapMusic                     takes string musicName, boolean random, integer index returns nothing
 native TriggerEvaluate                 takes trigger whichTrigger returns boolean
 native TriggerExecute                  takes trigger whichTrigger returns nothing
+
+// What the whole script the editor writes from a map's triggers calls for the Footman, the region and the camera of
+// Maps/Launch-generated and for a timer variable (docs/editor/triggers.md): a save checks that script.
+type unit               extends agent
+type timer              extends agent
+type rect               extends agent
+type camerasetup        extends handle
+type weathereffect      extends handle
+type camerafield        extends handle
+
+constant native ConvertCameraField      takes integer i returns camerafield
+
+globals
+    constant camerafield        CAMERA_FIELD_TARGET_DISTANCE = ConvertCameraField(0)
+    constant camerafield        CAMERA_FIELD_FARZ           = ConvertCameraField(1)
+    constant camerafield        CAMERA_FIELD_ANGLE_OF_ATTACK = ConvertCameraField(2)
+    constant camerafield        CAMERA_FIELD_FIELD_OF_VIEW  = ConvertCameraField(3)
+    constant camerafield        CAMERA_FIELD_ROLL           = ConvertCameraField(4)
+    constant camerafield        CAMERA_FIELD_ROTATION       = ConvertCameraField(5)
+    constant camerafield        CAMERA_FIELD_ZOFFSET        = ConvertCameraField(6)
+endglobals
+
+native CreateTimer                     takes nothing returns timer
+native Rect                            takes real minx, real miny, real maxx, real maxy returns rect
+native CreateCameraSetup               takes nothing returns camerasetup
+native CameraSetupSetField             takes camerasetup whichSetup, camerafield whichField, real value, real duration returns nothing
+native CameraSetupSetDestPosition      takes camerasetup whichSetup, real x, real y, real duration returns nothing
+native CreateUnit                      takes player id, integer unitid, real x, real y, real face returns unit
+native SetUnitColor                    takes unit whichUnit, playercolor whichColor returns nothing

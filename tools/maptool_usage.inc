@@ -101,7 +101,7 @@ static void usage(void) {
     fprintf(stderr,
         "Usage:\n"
         "  maptool -mpq <archive.mpq> -map <file.w3m>\n"
-        "  maptool -roundtrip <file.w3m> [-mpq <archive.mpq>] [-save <out.w3m>] [-v]\n"
+        "  maptool -roundtrip <file.w3m> [-mpq <archive.mpq>] [-data <archive.mpq> ...] [-save <out.w3m>] [-v]\n"
         "  maptool -pathing <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -tileset <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
         "  maptool -doodads <file.w3m> [-mpq <archive.mpq>] -data <War3.mpq> [-data <War3x.mpq>] [-v]\n"
