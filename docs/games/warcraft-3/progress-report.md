@@ -25,8 +25,11 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 - The AI runs Blizzard's own `.ai` scripts unchanged, so build orders, army size and attack timing are Blizzard's.
   The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
-  which items heroes pick up or buy, and when the AI helps an ally. They are marked `BZ_COMPAT_GUESS` in
-  `games/warcraft-3/game/g_bot.c`.
+  which items heroes pick up or buy, when a hero uses one, and when the AI helps an ally. They are marked
+  `BZ_COMPAT_GUESS` in `games/warcraft-3/game/g_bot.c`.
+- A computer hero drinks its healing potion below half its life and its mana potion below a quarter of its mana, and
+  reads its Scroll of Town Portal when it flees far from home. It uses nothing else it carries: no Healing Salve or
+  Clarity Potion, no area scroll, no wand or other offensive item.
 - How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
 
 ### Movement and combat

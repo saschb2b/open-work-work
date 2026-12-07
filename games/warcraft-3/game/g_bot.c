@@ -24,6 +24,14 @@
 #define BOT_HERO_ITEM_SCAN_MS 1000u // BZ_COMPAT_GUESS: retail pickup cadence is unknown
 #define BOT_HERO_ITEM_RADIUS 600.0f // BZ_COMPAT_GUESS: retail ground-item radius is unknown
 #define BOT_HERO_BUY_SCAN_MS 2000u // BZ_COMPAT_GUESS: retail shop-purchase cadence is unknown
+/* BZ_COMPAT_GUESS, all three: retail's computer heroes use their items, but when is in no data file or script.
+ * Below half its life a hero wastes little of a stock potion and is still above the 30% it flees at; below a
+ * quarter of its mana most heroes cannot pay for a spell; within the base radius IsTowered uses here a fleeing
+ * hero is home already and walks instead of spending its Town Portal. */
+#define BOT_HERO_HEAL_ITEM_FRACTION 0.5f // fraction of maximum life under which a hero uses a healing item
+#define BOT_HERO_MANA_ITEM_FRACTION 0.25f // fraction of maximum mana under which a hero uses a mana item
+#define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a fleeing hero portals
+#define BOT_ITEM_TOWN_PORTAL MAKEFOURCC('A','I','t','p') // AbilityData class of Scroll of Town Portal's ability
 #define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
 #ifdef WC3_TRACE_AI
@@ -58,6 +66,20 @@ typedef enum {
     BOT_HERO_REVIVED, /* the player's dead Hero of the type entered an Altar's revive queue */
     BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
 } botHeroRequest_t;
+
+/* An AbilityData class (the `code` column) whose item a computer hero uses on itself, with the Data field of the
+ * item's own row (1 = DataA) that holds the hit points and the mana one use restores, 0 for none. Rows of
+ * bot_restore_classes, owned by the hero item policy and read by G_BotRestoreValue. */
+typedef struct {
+    uint32_t code;
+    uint8_t life, mana;
+} botRestoreClass_t;
+
+static botRestoreClass_t const bot_restore_classes[] = {
+    { MAKEFOURCC('A','I','h','e'), 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
+    { MAKEFOURCC('A','I','m','a'), 0, 1 }, /* ItemManaRestore: Potion of Mana, Mana Stone */
+    { MAKEFOURCC('A','I','r','e'), 1, 2 }, /* ItemRestore: Potion of Restoration */
+};
 
 static bot_t *G_BotState(uint32_t player) {
     return player < MAX_PLAYERS ? &level.bots[player] : NULL;
@@ -2299,6 +2321,60 @@ static bool G_BotHostileNear(player_t *player, edict_t *unit) {
     return false;
 }
 
+/* The rawcode of the ability G_UseItem runs for a carried item: the first of its abilList the inventory can use.
+ * 0 for an item with nothing to use. */
+static uint32_t G_BotItemUseCode(edict_t const *item) {
+    cstring_t const list = item && item->data.ItemData && item->data.ItemData->usable ? G_ItemAbilityList(item) : NULL;
+    if (!list) return 0;
+    PARSE_LIST(list, name, parse_segment) {
+        ability_t const *ability = FindAbilityForCommand(name);
+        if (ability && ((ability->flags & AB_ITEM) || S_AbilityHasCommand(ability))) return FS_SLKKey(name);
+    }
+    return 0;
+}
+
+/* Uses the item in `slot` through the inventory's own path (G_UseItem), so cooldown groups, charges, target rules
+ * and the use events are the ones a player's click gets. That path takes the caster from the command client's
+ * selection: a computer player's client has nobody selecting for it, so the hero is selected alone for the use and
+ * the selection is put back. `target` answers the target prompt of a unit-target item, NULL for a self-use. True
+ * when the use took a charge or the item. */
+static bool G_BotUseItem(edict_t *hero, uint32_t slot, edict_t *target) {
+    edict_t *clent = G_GetPlayerEntityByNumber(hero->s.player), *item = G_InventoryItem(hero, slot);
+    edict_t *old[WC3_SELECTION_MAX];
+    uint32_t const charges = G_ItemCharges(item);
+    uint32_t count;
+    if (!clent || !clent->client) return false;
+    count = G_GetOrderedSelectedUnits(clent->client, old, WC3_SELECTION_MAX);
+    FOR_LOOP(i, count) G_DeselectEntity(clent->client, old[i]);
+    G_SelectEntity(clent->client, hero);
+    if (G_GetMainSelectedUnit(clent->client) == hero) {
+        G_UseItem(hero, slot);
+        if (target && clent->client->menu.on_entity_selected) S_SpellEntityTarget(clent, target);
+        G_CancelTargetMode(clent); /* a prompt nobody answered, or one answered: the client is done with it */
+    }
+    G_DeselectEntity(clent->client, hero);
+    FOR_LOOP(i, count) G_SelectEntity(clent->client, old[i]);
+    return G_InventoryItem(hero, slot) != item || G_ItemCharges(item) != charges;
+}
+
+/* Is the unit inside Town Portal's cast? Neither the flee order nor an item order may break it. */
+static bool G_BotReadingPortal(edict_t const *unit) {
+    channel_t const *cast = G_GetChannel(unit);
+    return cast && cast->code && G_AbilityCode(cast->code) == BOT_ITEM_TOWN_PORTAL;
+}
+
+/* A fleeing hero with an item of Town Portal's class reads it at its primary hall instead of walking there.
+ * BZ_COMPAT_GUESS: that retail's computer heroes portal home when badly hurt is seen in play; when exactly is in no
+ * data file or script. Here it is the moment the hero-flee policy would send the hero home, unless the hall is
+ * within BOT_HERO_PORTAL_MIN_DISTANCE. */
+static bool G_BotReadPortal(edict_t *hero, edict_t *home) {
+    if (Vector2_distance(&hero->s.origin2, &home->s.origin2) <= BOT_HERO_PORTAL_MIN_DISTANCE) return false;
+    FOR_LOOP(slot, G_InventoryCapacity(hero))
+        if (G_AbilityCode(G_BotItemUseCode(G_InventoryItem(hero, slot))) == BOT_ITEM_TOWN_PORTAL)
+            return G_BotUseItem(hero, slot, home);
+    return false;
+}
+
 void G_BotUpdateIndividualFlee(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     edict_t *home;
@@ -2317,21 +2393,59 @@ void G_BotUpdateIndividualFlee(player_t *player) {
         if (unit->currentmove && unit->currentmove->proc == CAbilityMove && unit->goalentity &&
             unit->goalentity->inuse &&
             Vector2_distance(&unit->goalentity->s.origin2, &home->s.origin2) <= 1.0f) continue;
+        /* Fix: a hero with a Town Portal scroll walked home through the enemy with it. It reads the scroll now,
+         * and the walk order no longer breaks a cast already begun. */
+        if (G_BotReadingPortal(unit) || (G_UnitIsHero(unit) && G_BotReadPortal(unit, home))) continue;
         unit_leavecombat(unit);
         order_move(unit, Waypoint_add(&home->s.origin2));
     }
+}
+
+/* What one use of `item` gives back of the `life` and `mana` the hero is short of and wants now. 0 for an item
+ * of no restore class, one whose cooldown group is running, and one that restores nothing wanted. */
+static float G_BotRestoreValue(edict_t *hero, edict_t const *item, float life, float mana) {
+    uint32_t const code = G_BotItemUseCode(item), group = G_ItemCooldownCode(item, code);
+    if (!code || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
+    FOR_LOOP(i, sizeof(bot_restore_classes) / sizeof(*bot_restore_classes)) {
+        botRestoreClass_t const *row = bot_restore_classes + i;
+        if (row->code != G_AbilityCode(code)) continue;
+        return (row->life ? MIN(life, S_SpellData(code, 1, row->life)) : 0.0f) +
+               (row->mana ? MIN(mana, S_SpellData(code, 1, row->mana)) : 0.0f);
+    }
+    return 0.0f;
+}
+
+/* A hero below BOT_HERO_HEAL_ITEM_FRACTION of its life or BOT_HERO_MANA_ITEM_FRACTION of its mana uses the
+ * carried restore item that gives back the most of what it is short of; the lower slot wins a tie. One item a
+ * scan. BZ_COMPAT_GUESS: retail's computer heroes drink their potions, but neither a data file nor an AI script
+ * says when; these two fractions are this engine's rule. */
+static bool G_BotUseRestoreItem(edict_t *hero) {
+    edictStat_t const *hp = &hero->health, *mp = &hero->mana;
+    float const life = hp->value < hp->max_value * BOT_HERO_HEAL_ITEM_FRACTION ? hp->max_value - hp->value : 0.0f;
+    float const mana = mp->value < mp->max_value * BOT_HERO_MANA_ITEM_FRACTION ? mp->max_value - mp->value : 0.0f;
+    float best = 0.0f;
+    uint32_t slot = 0;
+    FOR_LOOP(i, life > 0.0f || mana > 0.0f ? G_InventoryCapacity(hero) : 0) {
+        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), life, mana);
+        if (value > best) best = value, slot = i;
+    }
+    return best > 0.0f && G_BotUseItem(hero, slot, NULL);
 }
 
 static edict_t *G_BotNearestGroundItem(edict_t *hero) {
     edict_t *best = NULL;
     int32_t best_priority = INT32_MIN;
     float best_distance = 0.0f;
+    bool const full = G_FindFreeInventorySlot(hero) < 0;
     FILTER_EDICTS(item, item->inuse) {
         item_t const *rec = G_ItemState(item);
         if (!rec || !rec->in_world) continue;
         ItemData_t const *data = G_ItemData(item->class_id);
         float distance = Vector2_distance(&hero->s.origin2, &item->s.origin2);
         if (!data || distance > BOT_HERO_ITEM_RADIUS || !G_CanPickupItem(hero, item)) continue;
+        /* Fix: a full inventory kept the hero from every item. A tome or rune is used up where it is picked up
+         * and needs no slot; only an item that would be carried does. */
+        if (full && !G_ItemTypeUsedOnAcquire(hero, item->class_id, item->data.ItemData)) continue;
         if (!best || data->prio > best_priority ||
             (data->prio == best_priority && distance < best_distance) ||
             (data->prio == best_priority && distance == best_distance && item->s.number < best->s.number)) {
@@ -2377,13 +2491,14 @@ static bool G_BotBuyBestShopItem(player_t *player, edict_t *hero) {
     return best_shop && best_item && G_ShopPurchaseItem(clent, best_shop, best_item);
 }
 
-/* Item policies do not interrupt combat. BZ_COMPAT_GUESS: scans use 600 world units for
- * ground items and two seconds for purchases; ItemData.prio ranks candidates. */
+/* A hero uses a restore item whenever it needs one, in a fight above all; taking and buying do not interrupt
+ * combat. BZ_COMPAT_GUESS: scans use 600 world units for ground items and two seconds for purchases;
+ * ItemData.prio ranks candidates. */
 void G_BotUpdateHeroItems(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     uint32_t now;
     bool buy_due;
-    if (!bot || !(bot->flags & (BOT_HEROES_TAKE_ITEM | BOT_HEROES_BUY_ITEMS))) return;
+    if (!bot) return;
     now = G_Time();
     if ((uint32_t)(now - bot->item_policy_last_scan) < BOT_HERO_ITEM_SCAN_MS) return;
     bot->item_policy_last_scan = now;
@@ -2391,9 +2506,11 @@ void G_BotUpdateHeroItems(player_t *player) {
         (uint32_t)(now - bot->hero_buy_last_scan) >= BOT_HERO_BUY_SCAN_MS;
     FILTER_EDICTS(hero, G_BotUnitAlive(hero) && hero->s.player == PLAYER_NUM(player) && G_UnitIsHero(hero)) {
         edict_t *item;
-        if (unit_affectingcombat(hero)) continue;
-        if ((bot->flags & BOT_HEROES_TAKE_ITEM) && G_FindFreeInventorySlot(hero) >= 0 &&
-            (item = G_BotNearestGroundItem(hero))) {
+        /* Fix: a computer hero only took and bought items and died with its potions unused. Using one is no
+         * script setting (common.ai has no call for it), so it runs whatever SetHeroesTakeItems and
+         * SetHeroesBuyItems say. */
+        if (G_BotReadingPortal(hero) || G_BotUseRestoreItem(hero) || unit_affectingcombat(hero)) continue;
+        if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
                 continue;
             if (G_OrderPickupItem(hero, item)) continue;
