@@ -138,13 +138,13 @@ static void BotTraceAssaultSupply(jass_t *j, player_t *player, uint32_t unitid,
     FILTER_EDICTS(builder, G_BotUnitAlive(builder) && builder->s.player == playernum &&
                           (builder->orders ? builder->orders->build_project : 0) == unitid) producing++;
     if (state->seen && state->unitid == unitid && state->owned == owned &&
-        state->complete == complete && G_UnitHasFlag(state, UNIT_FLAG_TRAINING) == training &&
+        state->complete == complete && state->training == training &&
         state->constructing == constructing && state->producing == producing &&
         state->assigned == assigned) return;
     state->unitid = unitid;
     state->owned = owned;
     state->complete = complete;
-    G_SetUnitFlag(state, UNIT_FLAG_TRAINING, training);
+    state->training = training;
     state->constructing = constructing;
     state->producing = producing;
     state->assigned = assigned;
@@ -258,11 +258,16 @@ uint32_t SetProduce(jass_t *j) {
     player_t *player = jass_getcontext(j)->playerState;
     int32_t qty = jass_checkinteger(j, 1), town = jass_checkinteger(j, 3);
     uint32_t class_id = (uint32_t)jass_checkinteger(j, 2);
-    bool accepted = G_BotProduce(player, qty, class_id, town);
-    if (accepted)
+    bool started = G_BotProduce(player, qty, class_id, town);
+    if (started)
         G_BOT_TRACE(player ? PLAYER_NUM(player) : MAX_PLAYERS, j, "production_requested",
                    "qty=%d unit=%.4s town=%d accepted=1", qty, (cstring_t)&class_id, town);
-    return jass_pushboolean(j, accepted);
+    /* Fix: the answer was "something started now", so a Hero waiting for its Altar, a full queue or a pending
+     * footprint ended the pass of common.ai's OneBuildLoop ("if not StartUnit(...) then return") and every later
+     * entry was skipped. StartUnit's own comment on this call: "it may not be able to right now but that doesn't
+     * stop us from trying other units after this". Its false is "pause build orders"; only a request that names
+     * no unit gets it here. What exists stays the business of GetUnitCount, which no accepted request changes. */
+    return jass_pushboolean(j, started || (player && qty > 0 && G_UnitBalance(class_id)->id));
 }
 
 uint32_t SetUpgrade(jass_t *j) {

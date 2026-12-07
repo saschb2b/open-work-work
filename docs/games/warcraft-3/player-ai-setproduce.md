@@ -1,0 +1,123 @@
+# What SetProduce Answers
+
+`SetProduce(qty, id, town)` is the one native Blizzard's build loop makes units and buildings with. Its boolean
+decides whether the loop goes on to the next entry of the build order, so what "true" means matters more than it
+looks. Here it means: the request names a unit and stands. It does not mean that anything started.
+
+## Evidence (1.29.2)
+
+Read the scripts with `build/bin/mpqtool -mpq "<data>/War3x.mpq" cat 'Scripts\common.ai'` (through `-data` the file
+prints once per archive).
+
+- `common.ai`, `StartUnit` (line 1219): returns `true` when `TownCount(unitid) >= ask_qty`; returns `false` with the
+  comment `// if we're waiting on gold/wood; pause build orders` when not even one is affordable out of
+  `total_gold`/`total_wood`; otherwise deducts `cost * need_qty` from those two running totals ("whether we make
+  right now what we're requesting or not, assume we will and deduct the cost of the units from our fake gold total
+  right away") and ends with
+
+  ```
+  // give the AI a chance to make the units (it may not be able to right now
+  // but that doesn't stop us from trying other units after this as long
+  // as we have enough money to make this AND the needed, unbuilt ones)
+  //
+  return SetProduce(afford_qty,unitid,town)
+  ```
+
+- `common.ai`, `OneBuildLoop` (line 1343): `if not StartUnit(qty,id,build_town[index]) then return`. A false ends
+  the pass; the next one starts two seconds later from the first entry. `BuildAttackers` (campaign scripts' attack
+  waves) leaves its loop the same way.
+- So Blizzard has two meanings apart: **false is "stop here and save up"**, and it is `StartUnit` that says it, from
+  the prices. A request that is affordable but cannot start now (no free producer, no builder, a requirement still
+  being built) is reserved in the running totals and the loop goes on with what is left. The reservation is what
+  keeps a later entry from spending the money of an earlier one; it only works if the native does not also end the
+  pass.
+- `StartUnit` never looks at food, a producer or a requirement, and no script tests for them before asking. The
+  build orders rely on that: `human.ai` has `SetBuildUnit( 1, hero_id )` ahead of the Peasants, Footmen and Farms
+  of the opening while the Altar is still being built, and `SetBuildUnit( 1, KEEP )` among requests for Peasants
+  that the same hall trains.
+- The other callers ignore the result: `u05x02.ai`, `u05x03.ai` (`call SetProduce(count,GUARD_TOWER,-1)`),
+  `u05x07.ai`, `u05x11.ai` (`ZIGGURAT_2`), `h05xD.ai` (`call SetProduce(1,unitid,-1)`), `ConvertNeeds` and
+  `CampaignBasicsA` (through `StartUnit`). `demo.ai` carries the same comment above its own two-argument call.
+- What the retail native answers for a request it can never serve is not visible in any script: every shipped
+  request names a real unit. `o05_darkgreen.ai` asks for `HIPPO_RIDER`, which no building trains, ahead of
+  `CHIMAERA` in one wave (`CampaignAttackerEx( 2,2,2, HIPPO_RIDER )`, then `CHIMAERA`); with a false for it the
+  Chimaeras would wait until every rider had been merged from an Archer and a Hippogryph.
+
+## What the engine does
+
+- `SetProduce` (`games/warcraft-3/game/api/api_ai.h`) answers true when `G_BotProduce` started something, and also
+  when it started nothing but `qty > 0` and the id is a unit the data knows (`G_UnitBalance(id)->id`). It answers
+  false for an id that names no unit and for a quantity below one.
+- `G_BotProduce` (`games/warcraft-3/game/g_bot.c`) is unchanged and still answers "something started": the engine's
+  own caller needs that (`G_BotFillGuardPosts` spends a guard post's replacement only on a unit that entered a
+  queue). What it queues and when it stops is as before: no eligible producer or a full queue, a refused train
+  command, no worker or build site, another worker's footprint still pending, a dead Hero no Altar can take, a new
+  Hero while `SetNewHeroes` is off.
+- An accepted request creates nothing the script can count. `GetUnitCount`, `GetUnitCountDone` and
+  `GetTownUnitCount` see queued trainees, constructions and builders' `build_project` orders only, so `StartUnit`
+  asks again on the next pass until something really started.
+- Before, the native answered `made > 0`. Every entry behind the first one that could not start at that instant was
+  skipped for the pass: the second building of a pass (placement is one footprint at a time), everything behind a
+  Hero whose Altar was unfinished or busy, everything behind a Keep whose hall was training, everything behind a
+  unit whose producer's queue was full.
+
+## Tests And Checks
+
+- `python3 tools/oww.py test wc3-engine 'wc3_ai_setproduce.*'` (`games/warcraft-3/game/tests/t_ai_setproduce.c`,
+  scripts `Scripts/test_set_produce_waiting.ai` and `test_set_produce_builders.ai`): a Paladin asked for while the
+  Altar is under construction is accepted, counts as nothing and the Peasant behind it is queued; an unknown id and
+  a quantity of zero are refused; a Farm asked for behind a pending Altar is accepted and orders no second worker.
+- The scripts of the building-upgrade and hero-revival tests assert the same for a busy hall, a tower already
+  upgrading, a Hero already in the revive queue and a new Hero with `SetNewHeroes(false)`: accepted, and the counts
+  do not move.
+- A whole game: `human.ai` on `Maps/(2)PlunderIsle.w3m` against an idle human player, fast-forwarded, with `players`
+  and `units` at fixed ticks ([scripted play](../../diagnostic-tools.md#scripted-play); the `+exec` file is the one
+  of [gathering](player-ai-gathering.md#tests-and-checks) with the map and a Human computer in slot 1). A trace
+  build (`WC3_DEBUG_AI=1 WC3_TRACE_AI=1 BIN_DIR=build/trace/bin LIB_DIR=build/trace/lib`, a tree of its own) prints
+  `WC3_DEBUG_AI produce request ...` and `produce result id=... made=N` for every call, a
+  `production_shortfall ... stop=<reason>` line for each request that started less than asked, and
+  `WC3_DEBUG_AI count id=... gold=... lumber=...` lines that give the computer's gold second by second.
+
+## A Whole Game, Measured
+
+`human.ai` (Normal) on `(2)PlunderIsle`, 1.29.2 data, The Frozen Throne, the other player idle; what the computer
+owns at tick 3200 (320 s), six runs before the change and six after. Runs differ: the Hero is drawn at random and
+`peon_assignment` sleeps `GetRandomInt(1,3)` seconds.
+
+| At tick 3200 | Before | After |
+|---|---|---|
+| Blacksmith built | 2 of 6 runs | 6 of 6 |
+| Footmen | 3, 3, 6, 6, 6, 6 | 6, 6, 6, 7, 7, 8 |
+| Farms | 4, 4, 4, 4, 4, 5 | 4, 4, 5, 5, 5, 5 |
+| Peasants | 15, 15, 16, 16, 16, 16 | 16 in every run |
+| Runs with no gold income left | 2 of 6 | 0 of 6 |
+
+The first passes show the difference directly. At 2.2 s the Farm cannot be placed while the Altar's footprint is
+pending; before, the pass ended there and the Barracks and the next Peasant were asked for two seconds later, now
+the same pass asks for the Barracks (also waiting) and queues the Peasant.
+
+**A measurement ends when the idle player dies.** The computer destroys an idle opponent about 370 to 410 s in.
+Blizzard.j then gives it its result with `RemovePlayer`, and a player with a result has its script stopped
+(`G_BotRequestStop` in `games/warcraft-3/game/g_events.c`); the units keep doing what they were doing. Anything
+sampled after that tick is no AI behavior: the computer's gold climbs by its miners' income for the rest of the run
+and nothing is built. Putting both slots on one team in `lobby_slot` did not keep the idle player alive.
+
+## Found, Not Fixed: Farms That Wall In The Miners
+
+A computer whose gold stops for good a few minutes in (gold stuck at 7 or 8, 15 Peasants, lumber still rising) is
+not this native. Seen in 6 of 15 runs before the change and in none of 10 after it, which is a matter of where the
+Farms happen to land, not a cure.
+
+- **What happens.** On PlunderIsle's south-west start the hall stands at (-3520, -5632) and its mine at
+  (-4160, -6080). `G_BotBuildNearTown` (`games/warcraft-3/game/g_bot.c`) searches rings of 64-unit cells around the
+  hall and takes the first cell the worker reaches in a straight line. In the stalled runs the four Farms came to
+  (-3776, -5888), (-3648, -5888) or (-3648, -5952), (-3456, -6016) and (-3328, -5888): a row along the hall's south
+  side that closes when the fourth one starts (gold income ends within a second of its `building_started`, 223 s
+  in). After that every gold miner and most lumber carriers walk in place just south of the row, around
+  (-3570, -6010) and (-3330, -6010), with the hall as goal and their load on them (`walk`, `CAbilityGoldMine` or
+  `CAbilityHarvest`, `goalentity` the hall), and never arrive.
+- **Not known.** Whether the row leaves no way through at all or the 64-unit gap between two Farms is one the
+  route finder should take; and how 1.29.2 keeps its computer from building between a hall and its mine (nothing in
+  `common.ai` says).
+- **How to see it.** The run above with samples from tick 2000; a stalled run shows `PLAYER 1 gold=8` at every
+  sample, and `units hhou` gives the Farm positions.
