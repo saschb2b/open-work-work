@@ -4,6 +4,8 @@
 #define WC3_BUILD_GRID_SIZE 64.0f
 #define WC3_BUILD_START_LIFE 0.10f
 #define WC3_BUILD_CANCEL_REFUND_PERCENT 75 // percent; base construction-cancel refund
+#define WC3_UPGRADE_REFUND_RATE 0.75 // fraction; MiscGame.txt 1.29.2's UpgradeRefundRate; used when the data has no key
+#define WC3_REFUND_EPSILON 0.0001 // resources; lifts 0.29 * 100 = 28.999... back to 29 before a refund is rounded down
 #define WC3_BUILD_DISPLACE_MARGIN_CELLS 4.0f /* retail clears the four-cell construction approach lane */
 #define WC3_BUILD_SITE_INDICATOR_ALPHA 128
 #define WC3_PLAYER_HERO_LIMIT 3 // heroes; standard melee limit shared by Altar and Tavern recruitment
@@ -1565,6 +1567,15 @@ bool G_StartBuildingUpgrade(edict_t *building, uint32_t unit_id) {
     return true;
 }
 
+/* What a cancelled in-place upgrade gives back of one charged resource: Misc.UpgradeRefundRate of it (0.75 in
+ * 1.29.2; a map's war3mapMisc.txt overrides the key), rounded down like the construction refund. */
+static int32_t G_UpgradeCancelRefund(int32_t paid) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", "UpgradeRefundRate");
+    /* BZ_HARDCODED_DATA_FALLBACK: the stock rate, only when the active data set leaves the key out. */
+    double rate = value && *value ? atof(value) : WC3_UPGRADE_REFUND_RATE;
+    return paid > 0 && rate > 0.0 ? (int32_t)((double)paid * rate + WC3_REFUND_EPSILON) : 0;
+}
+
 void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     research_t *study = G_GetResearch(building);
     gameClient_t *client;
@@ -1575,8 +1586,10 @@ void G_StopBuildingUpgrade(edict_t *building, bool refund) {
     client = G_GetPlayerClientByNumber(building->s.player);
     if (client && client->ps.number == building->s.player) {
         if (refund) {
-            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, study->gold));
-            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, study->lumber));
+            /* The whole charge came back before, so starting an upgrade banked resources for free; retail keeps
+             * a quarter (Units\MiscGame.txt: "UpgradeRefundRate=0.75 // for a cancelled structure upgrade"). */
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, G_UpgradeCancelRefund(study->gold));
+            G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, G_UpgradeCancelRefund(study->lumber));
         }
         G_AddPlayerTechInProgress(client, unit_id, -1);
     }
