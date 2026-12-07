@@ -82,7 +82,7 @@ view-dependent costs without changing asset loading or simulation:
 |---|---:|---|
 | `r_entities` | 1 | Snapshot entities |
 | `r_mdx_instancing` | 1 | Instanced unit batches (`0` draws every unit one layer at a time, for comparisons) |
-| `r_particles` | 2 | Particle batches (`0` disables) |
+| `r_particles` | 2 | Rate emitters' share: `0` a quarter, `1` half, `2` all ([options](video-and-graphics-options.md#texture-filtering-and-particles)) |
 | `r_fogofwar` | 1 | Fog-of-war passes |
 | `r_vsync` | 0 | SDL/OpenGL presentation interval (`0` uncapped request, `1` display synchronized) |
 

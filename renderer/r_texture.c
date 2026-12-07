@@ -106,8 +106,18 @@ static uint32_t R_TextureIdBucket(uint32_t textureID) {
 }
 static GLenum r_bgra_internal;
 
+#define BZ_GL_TEXTURE_MAX_ANISOTROPY 0x84FE // GLenum; GL_EXT/ARB_texture_filter_anisotropic's texture parameter
+#define BZ_GL_MAX_TEXTURE_MAX_ANISOTROPY 0x84FF // GLenum; the largest value the driver accepts for it
+
+static float r_aniso_max, r_aniso = 1.0f; /* the driver's largest anisotropy (0: no extension); the one textures carry */
+
 /* Source bytes determine channel order; context capabilities only determine whether conversion is necessary. */
 void R_InitTextureFormats(void) {
+    r_aniso_max = 0.0f, r_aniso = 1.0f;
+    if (SDL_GL_ExtensionSupported("GL_EXT_texture_filter_anisotropic") ||
+        SDL_GL_ExtensionSupported("GL_ARB_texture_filter_anisotropic"))
+        R_Call(glGetFloatv, BZ_GL_MAX_TEXTURE_MAX_ANISOTROPY, &r_aniso_max);
+    fprintf(stderr, "OpenGL: anisotropic filtering up to %gx\n", r_aniso_max ? r_aniso_max : 1.0f);
     if (strncmp((cstring_t)glGetString(GL_VERSION), "OpenGL ES", 9))
         r_bgra_internal = GL_RGBA;
     else if (SDL_GL_ExtensionSupported("GL_EXT_texture_format_BGRA8888"))
@@ -117,6 +127,11 @@ void R_InitTextureFormats(void) {
     else
         r_bgra_internal = 0;
     fprintf(stderr, "OpenGL: texture uploads RGBA=direct BGRA=%s (internal=0x%x)\n", r_bgra_internal ? "direct" : "CPU conversion to RGBA", r_bgra_internal);
+}
+
+/* The bound mipmapped texture takes the current r_anisotropy; every mipmap upload ends with this. */
+void R_SetBoundAnisotropy(void) {
+    if (r_aniso > 1.0f) R_Call(glTexParameterf, GL_TEXTURE_2D, BZ_GL_TEXTURE_MAX_ANISOTROPY, r_aniso);
 }
 
 #define BZ_IMAGE_CACHE_BUCKETS 2048u // buckets; keeps thousands of resident world textures near O(1) lookup
@@ -203,6 +218,22 @@ void R_CacheLoadedTexture(cstring_t name, texture_t *texture) {
     r_image_cache = entry;
     r_image_hash[hash] = entry;
     R_MarkEntryUse(entry);
+}
+
+/* r_anisotropy (1 = off, up to the driver's maximum) on the cached textures: an upload takes the current value
+ * (R_LoadTextureMipLevel) and a change re-applies it to every cached texture, so the setting needs no reload.
+ * Textures without mipmaps carry it too; it only changes minified, mipmapped sampling. */
+void R_UpdateAnisotropy(void) {
+    float want = r_aniso_max && ri.CvarString ? (float)atof(ri.CvarString("r_anisotropy", "1")) : 1.0f;
+    want = MAX(1.0f, MIN(MAX(r_aniso_max, 1.0f), want));
+    if (want == r_aniso) return;
+    r_aniso = want;
+    for (rImageCacheEntry_t *entry = r_image_cache; entry; entry = entry->next) {
+        if (!entry->owns_texture) continue;
+        R_BindGLTexture(GL_TEXTURE_2D, entry->texture->texid);
+        R_Call(glTexParameterf, GL_TEXTURE_2D, BZ_GL_TEXTURE_MAX_ANISOTROPY, r_aniso);
+    }
+    fprintf(stderr, "OpenGL: anisotropic filtering %gx\n", r_aniso);
 }
 
 void R_ShutdownTextureCache(void) {
@@ -400,6 +431,7 @@ void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip) {
     if (mip->level > 0) {
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, mip->level);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        R_SetBoundAnisotropy();
     } else {
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         R_Call(glTexParameteri, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);

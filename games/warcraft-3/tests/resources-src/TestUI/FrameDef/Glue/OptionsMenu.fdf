@@ -35,7 +35,19 @@ Frame "FRAME" "OptionsMenu" {
 			}
 		}
 
+		Frame "BACKDROP" "SoundBackdrop" INHERITS "StandardMenuButtonBaseBackdrop" {
+			SetPoint TOPRIGHT,"VideoBackdrop",BOTTOMRIGHT,0, 0.005,
 
+			Frame "GLUETEXTBUTTON" "SoundButton" INHERITS WITHCHILDREN "StandardButtonTemplate" {
+				SetPoint TOPRIGHT,"SoundBackdrop",TOPRIGHT, -0.012, -0.0165,
+				ControlShortcutKey "S",
+
+				ButtonText "SoundButtonText",
+				Frame "TEXT" "SoundButtonText" INHERITS "StandardButtonTextTemplate" {
+					Text "KEY_SOUND",
+				}
+			}
+		}
 
         Frame "FRAME" "GameplayPanel" {
             SetAllPoints,
@@ -53,7 +65,37 @@ Frame "FRAME" "OptionsMenu" {
         }
 
         Frame "FRAME" "VideoPanel" {
+            Frame "TEXT" "VideoOptionsTitle" {
+                SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.085,
+                Text "Video Options",
+            }
+            Frame "TEXT" "GammaLabel" {
+                SetPoint TOPLEFT, "VideoOptionsTitle", BOTTOMLEFT, 0.0, -0.005,
+                Text "Gamma:",
+            }
+            Frame "SLIDER" "GammaSlider" {
+                Width 0.287,
+                Height 0.012,
+                SetPoint TOPLEFT, "GammaLabel", BOTTOMLEFT, 0.014, -0.005,
+                SliderMinValue 0,
+                SliderMaxValue 100,
+                SliderInitialValue 0,
+                SliderStepSize 1,
+                SliderLayoutHorizontal,
+            }
+            Frame "BACKDROP" "GammaNotch" {
+                SetPoint BOTTOMLEFT, "GammaSlider", TOPLEFT, 0.06, 0.005,
+                Width 0.007,
+                Height 0.007,
+            }
+            Frame "TEXT" "ResolutionLabel" {
+                SetPoint TOPLEFT, "GammaLabel", BOTTOMLEFT, 0.0, -0.04,
+                Text "Resolution:",
+            }
             Frame "BACKDROP" "ResolutionBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint LEFT,"ResolutionLabel",RIGHT, 0.0675, -0.00125,
                 Frame "POPUPMENU" "ResolutionMenu" {
                     PopupTitleFrame "ResolutionPopupMenuTitle",
                     PopupMenuFrame "ResolutionPopupMenuMenu",
@@ -64,7 +106,14 @@ Frame "FRAME" "OptionsMenu" {
                     Frame "MENU" "ResolutionPopupMenuMenu" {}
                 }
             }
+            Frame "TEXT" "ModelDetailLabel" {
+                SetPoint TOPLEFT, "ResolutionLabel", BOTTOMLEFT, 0.0, -0.042,
+                Text "ModelDetail",
+            }
             Frame "BACKDROP" "ModelDetailBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"ResolutionBackdrop",BOTTOMLEFT, 0.0, -0.002,
                 Frame "POPUPMENU" "ModelDetailMenu" {
                     PopupTitleFrame "ModelDetailPopupMenuTitle",
                     PopupMenuFrame "ModelDetailPopupMenuMenu",
@@ -73,6 +122,114 @@ Frame "FRAME" "OptionsMenu" {
                         Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
                     }
                     Frame "MENU" "ModelDetailPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "AnimQualityLabel" {
+                SetPoint TOPLEFT, "ModelDetailLabel", BOTTOMLEFT, 0.0, -0.02625,
+                Text "AnimQuality",
+            }
+            Frame "BACKDROP" "AnimQualityBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"ModelDetailBackdrop",BOTTOMLEFT, 0.0, 0.01375,
+                Frame "POPUPMENU" "AnimQualityMenu" {
+                    PopupTitleFrame "AnimQualityPopupMenuTitle",
+                    PopupMenuFrame "AnimQualityPopupMenuMenu",
+
+                    Frame "TEXT" "AnimQualityPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "AnimQualityPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "TextureQualityLabel" {
+                SetPoint TOPLEFT, "AnimQualityLabel", BOTTOMLEFT, 0.0, -0.02625,
+                Text "TextureQuality",
+            }
+            Frame "BACKDROP" "TextureQualityBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"AnimQualityBackdrop",BOTTOMLEFT, 0.0, 0.01375,
+                Frame "POPUPMENU" "TextureQualityMenu" {
+                    PopupTitleFrame "TextureQualityPopupMenuTitle",
+                    PopupMenuFrame "TextureQualityPopupMenuMenu",
+
+                    Frame "TEXT" "TextureQualityPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "TextureQualityPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "ParticlesLabel" {
+                SetPoint TOPLEFT, "TextureQualityLabel", BOTTOMLEFT, 0.0, -0.02625,
+                Text "Particles",
+            }
+            Frame "BACKDROP" "ParticlesBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"TextureQualityBackdrop",BOTTOMLEFT, 0.0, 0.01375,
+                Frame "POPUPMENU" "ParticlesMenu" {
+                    PopupTitleFrame "ParticlesPopupMenuTitle",
+                    PopupMenuFrame "ParticlesPopupMenuMenu",
+
+                    Frame "TEXT" "ParticlesPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "ParticlesPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "LightsLabel" {
+                SetPoint TOPLEFT, "ParticlesLabel", BOTTOMLEFT, 0.0, -0.02625,
+                Text "Lights",
+            }
+            Frame "BACKDROP" "LightsBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"ParticlesBackdrop",BOTTOMLEFT, 0.0, 0.01375,
+                Frame "POPUPMENU" "LightsMenu" {
+                    PopupTitleFrame "LightsPopupMenuTitle",
+                    PopupMenuFrame "LightsPopupMenuMenu",
+
+                    Frame "TEXT" "LightsPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "LightsPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "ShadowsLabel" {
+                SetPoint TOPLEFT, "LightsLabel", BOTTOMLEFT, 0.0, -0.02625,
+                Text "Shadows",
+            }
+            Frame "BACKDROP" "ShadowsBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"LightsBackdrop",BOTTOMLEFT, 0.0, 0.01375,
+                Frame "POPUPMENU" "ShadowsMenu" {
+                    PopupTitleFrame "ShadowsPopupMenuTitle",
+                    PopupMenuFrame "ShadowsPopupMenuMenu",
+
+                    Frame "TEXT" "ShadowsPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "ShadowsPopupMenuMenu" {}
+                }
+            }
+            Frame "TEXT" "OcclusionLabel" {
+                SetPoint TOPLEFT, "ShadowsLabel", BOTTOMLEFT, 0.0, -0.02625,
+                Text "Occlusion",
+            }
+            Frame "BACKDROP" "OcclusionBackdrop" {
+                Width 0.256,
+                Height 0.053,
+                SetPoint TOPLEFT,"ShadowsBackdrop",BOTTOMLEFT, 0.0, 0.01375,
+                Frame "POPUPMENU" "OcclusionMenu" {
+                    PopupTitleFrame "OcclusionPopupMenuTitle",
+                    PopupMenuFrame "OcclusionPopupMenuMenu",
+
+                    Frame "TEXT" "OcclusionPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "OcclusionPopupMenuMenu" {}
                 }
             }
         }

@@ -415,11 +415,9 @@ leaving a render pass matters. Actual savings still require a same-device measur
 
 ### Controls that currently do less than their labels suggest
 
-`r_model_detail`, `r_anim_quality`, `r_texture_quality` and `r_lights` are registered and
-editable in the options UI, but have no renderer consumers in this checkout. Lowering them
-does not implement LOD, cheaper animation, a texture mip limit or fewer lights.
-`r_particles` is only a boolean check in `R_DrawParticles`: 1 and 2 take the same path;
-0 skips particle update/draw there but does not stop emitter work elsewhere.
+`r_particles` thins rate emitters (0 keeps a quarter, 1 half, 2 all); it no longer turns particles
+off. The retail Model Detail, Animation Quality, Texture Quality, Lights and Occlusion rows are gone
+from Options: they had no renderer consumer ([options rows](video-and-graphics-options.md#options-rows)).
 `r_entities 0` skips `R_DrawEntities`, including solid models and blob shadows, but the
 WC3 alpha-model loop in `R_DrawAlphaSurfaces` still runs. Treat it as a partial diagnostic.
 `r_fogofwar 0` does not stop server fog simulation or the initial client data update.
@@ -432,7 +430,7 @@ runs so changing campaign content or thermal drift cannot masquerade as an optim
 Request `com_maxfps 0`, `r_vsync 0` and `r_stats 1` for measurement. Compare
 `set r_render_scale 100`, `67` and `50` separately (50 is accepted by the renderer but
 is not a popup choice). Restore each setting before testing the next variable.
-`r_unit_shadows 0` and `r_particles 0` can isolate parts of the rendering work briefly.
+`r_unit_shadows 0` and `r_particles 0` (a quarter of the emissions) can isolate parts of the rendering work briefly.
 `r_norefresh 1` with `r_stats 1` prints `[R_NOREFRESH] loops=...` while simulation/client
 processing continues; this is a main-loop throughput diagnostic, not rendered FPS.
 
