@@ -2467,40 +2467,13 @@ static bool G_BotHostileNear(player_t *player, edict_t *unit) {
     return false;
 }
 
-/* The rawcode of the ability G_UseItem runs for a carried item: the first of its abilList the inventory can use.
- * 0 for an item with nothing to use. */
-static uint32_t G_BotItemUseCode(edict_t const *item) {
-    cstring_t const list = item && item->data.ItemData && item->data.ItemData->usable ? G_ItemAbilityList(item) : NULL;
-    if (!list) return 0;
-    PARSE_LIST(list, name, parse_segment) {
-        ability_t const *ability = FindAbilityForCommand(name);
-        if (ability && ((ability->flags & AB_ITEM) || S_AbilityHasCommand(ability))) return FS_SLKKey(name);
-    }
-    return 0;
-}
-
-/* Uses the item in `slot` through the inventory's own path (G_UseItem), so cooldown groups, charges, target rules
- * and the use events are the ones a player's click gets. That path takes the caster from the command client's
- * selection: a computer player's client has nobody selecting for it, so the hero is selected alone for the use and
- * the selection is put back. `target` answers the target prompt of a unit-target item, NULL for a self-use. True
- * when the use took a charge or the item. */
+/* Uses the item in `slot` as a click on that slot does (G_OrderUseItem, the path of the script natives), so cooldown
+ * groups, charges, target rules and the use events are a player's. `target` is a unit-target item's unit, NULL for a
+ * self-use. True when the use was taken. */
 static bool G_BotUseItem(edict_t *hero, uint32_t slot, edict_t *target) {
-    edict_t *clent = G_GetPlayerEntityByNumber(hero->s.player), *item = G_InventoryItem(hero, slot);
-    edict_t *old[WC3_SELECTION_MAX];
-    uint32_t const charges = G_ItemCharges(item);
-    uint32_t count;
-    if (!clent || !clent->client) return false;
-    count = G_GetOrderedSelectedUnits(clent->client, old, WC3_SELECTION_MAX);
-    FOR_LOOP(i, count) G_DeselectEntity(clent->client, old[i]);
-    G_SelectEntity(clent->client, hero);
-    if (G_GetMainSelectedUnit(clent->client) == hero) {
-        G_UseItem(hero, slot);
-        if (target && clent->client->menu.on_entity_selected) S_SpellEntityTarget(clent, target);
-        G_CancelTargetMode(clent); /* a prompt nobody answered, or one answered: the client is done with it */
-    }
-    G_DeselectEntity(clent->client, hero);
-    FOR_LOOP(i, count) G_SelectEntity(clent->client, old[i]);
-    return G_InventoryItem(hero, slot) != item || G_ItemCharges(item) != charges;
+    spellTarget_t const aim = target ? MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target) :
+        MAKE(spellTarget_t, .type = SPELL_TARGET_NONE);
+    return G_OrderUseItem(hero, G_InventoryItem(hero, slot), &aim);
 }
 
 /* Is the unit inside Town Portal's cast? Neither the flee order nor an item order may break it. */
@@ -2516,7 +2489,7 @@ static bool G_BotReadingPortal(edict_t const *unit) {
 static bool G_BotReadPortal(edict_t *hero, edict_t *home) {
     if (Vector2_distance(&hero->s.origin2, &home->s.origin2) <= BOT_HERO_PORTAL_MIN_DISTANCE) return false;
     FOR_LOOP(slot, G_InventoryCapacity(hero))
-        if (G_AbilityCode(G_BotItemUseCode(G_InventoryItem(hero, slot))) == BOT_ITEM_TOWN_PORTAL)
+        if (G_AbilityCode(G_ItemUseCode(G_InventoryItem(hero, slot))) == BOT_ITEM_TOWN_PORTAL)
             return G_BotUseItem(hero, slot, home);
     return false;
 }
@@ -2550,7 +2523,7 @@ void G_BotUpdateIndividualFlee(player_t *player) {
 /* What one use of `item` gives back of the `life` and `mana` the hero is short of and wants now. 0 for an item
  * of no restore class, one whose cooldown group is running, and one that restores nothing wanted. */
 static float G_BotRestoreValue(edict_t *hero, edict_t const *item, float life, float mana) {
-    uint32_t const code = G_BotItemUseCode(item), group = G_ItemCooldownCode(item, code);
+    uint32_t const code = G_ItemUseCode(item), group = G_ItemCooldownCode(item, code);
     if (!code || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
     FOR_LOOP(i, sizeof(bot_restore_classes) / sizeof(*bot_restore_classes)) {
         botRestoreClass_t const *row = bot_restore_classes + i;

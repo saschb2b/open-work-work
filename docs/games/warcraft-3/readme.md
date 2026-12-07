@@ -117,6 +117,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Naval Movement And Water Pathing](naval-movement.md): `float`/`amph` routing, water pathing, collision domains, and bridge semantics.
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
+- [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
 - [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, accepted desync limits.
