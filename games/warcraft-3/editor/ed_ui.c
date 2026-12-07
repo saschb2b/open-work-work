@@ -6,6 +6,7 @@
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
+#include "ed_dialogkeys.h"
 #include "ed_dialog.h"
 #include "ed_doodad.h"
 #include "ed_escape.h"
@@ -708,10 +709,12 @@ void Ed_Put(float x, float y, float w, float h) { nk_layout_space_push(ed.nk, nk
 /* The buttons along a dialog's lower right, labels from left to right, as [OKCancelButtons] places them: Right_Pos
  * and Left_Pos count from the corner, and a third button goes as far again to the left. The one pressed, else -1.
  * Escape presses Cancel, or the only button of a dialog with one, as in a Windows dialog (ed_escape.c); a question
- * with Yes and No alone does not take it. */
+ * with Yes and No alone does not take it. Return presses the first button where that is OK or the last is Cancel, and
+ * Tab walks the fields (ed_dialogkeys.c). */
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
     edLayout_t const *b = &ed.lay[LAY_BUTTONS];
-    int hit = -1;
+    bool const enter = Ed_DialogKeys() && count && (labels[0] == S_OK || labels[count - 1] == S_CANCEL);
+    int hit = enter ? 0 : -1;
     FOR_LOOP(i, count) {
         uint32_t const j = count - 1 - i;
         float const x = w - (float)b->right[0] - (float)j * (float)(b->left[0] - b->right[0]);
@@ -838,6 +841,7 @@ static void Ed_DiscardDialog(void) {
 }
 
 void Ed_UIFrame(void) {
+    Ed_DialogKeysFrame();
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
