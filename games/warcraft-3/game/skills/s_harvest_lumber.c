@@ -1298,6 +1298,29 @@ BZ_ABILITY_PROC(CAbilityWispHarvest) {
     }
 }
 
+/* Whether the unit's own abilities gather the resource: Harvest (Ahar, and Ahrl for lumber), the Acolyte's Aaha at a
+ * Haunted Mine, and the Wisp's Awha, which boards an Entangled Mine for gold and attaches to a tree for lumber. It
+ * goes by ability class, so a map's own worker counts; the computer player's harvest natives pick workers by it. */
+bool S_HarvestGathers(edict_t const *unit, returnResource_t resource) {
+    if (resource == RETURN_RESOURCE_LUMBER) return S_HarvestCanLumber(unit) || S_WispHarvestCanLumber(unit);
+    return S_HarvestCanGold(unit) || wisp_harvest_alias(unit) ||
+           harvest_actor_ability_alias(unit, MAKEFOURCC('A','a','h','a'));
+}
+
+/* Send a worker to a tree or a mine the way its own ability gathers there, as the player's Gather order does.
+ * False when no ability of the worker takes the target: an Acolyte at a Gold Mine nobody has haunted yet. */
+bool S_HarvestGather(edict_t *worker, edict_t *target) {
+    if (!worker || !target) return false;
+    if (target->targtype == TARG_TREE) {
+        if (S_WispHarvestCanLumber(worker)) wisp_harvest_start(worker, target);
+        else if (S_HarvestCanLumber(worker)) harvest_start(worker, target);
+        else return false;
+        return true;
+    }
+    if (!S_GoldMineIsOverlay(target)) return S_HarvestCanGold(worker) && harvest_gold_order(worker, target);
+    return S_AcolyteHarvestOrder(worker, target) || (wisp_harvest_alias(worker) && S_CargoOrderBoard(worker, target));
+}
+
 /* ---- Acolyte harvest: target blighted gold mine ------------------------- */
 static bool acolyte_harvest_selecttarget(edict_t *clent, edict_t *target) {
     bool issued = false;
