@@ -12,6 +12,7 @@
 #include "ed_props.h"
 #include "ed_minimap.h"
 #include "ed_mapscript.h"
+#include "ed_unit.h"
 #include <stdlib.h>
 
 #define ED_NM_SIZES 32  // entries a size menu holds at most: 1.29.2's 32 to 480 by 32 are 15
@@ -181,6 +182,9 @@ static void Ed_NewMapOK(edWork_t const *list) {
     memcpy(in.margins, w3_new_margins, sizeof(in.margins));
     w3Triggers_t triggers; /* World Editor's default triggers; without its data the map gets none, logged */
     if (Ed_MapScriptTriggers(tft, &triggers)) in.triggers = &triggers;
+    w3UnitSite_t site = { 0 }; /* player 1's start location; without its data the map has none, logged */
+    if (W3_UnitSiteOf(&edu.tables, W3_START_LOCATION, &site)) in.start = &site;
+    else fprintf(stderr, "editor: the unit tables lack the start location; the new map's player 1 gets none\n");
     bool const made = W3_NewMap(&in, &map, err, sizeof(err));
     W3_FreeTriggers(&triggers);
     if (!made) {
