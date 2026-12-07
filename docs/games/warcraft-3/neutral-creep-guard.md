@@ -57,6 +57,25 @@ the selected point. Eligible nearby camp guards within `[Misc] CreepLureRadius`
 (600 fallback) wake and attack that ward through ordinary combat orders. Queued,
 scripted, returning and immobile creeps keep their existing ownership rules.
 
+## Acquisition range
+
+A unit scans for targets within `runtime.acquisition_range` (`G_AcquisitionRange`). It is seeded at spawn from
+`UnitWeapons.acquire` (half the day sight radius when the cell is 0, and never more than the day sight radius) and
+is kept by the save as a plain value in `edict_t.runtime`.
+
+The acquire cell is not what a melee camp uses. The World Editor writes each placed unit's acquisition range into
+`war3map.j`, and every retail melee map sets its creeps to the "Camp" value:
+`call SetUnitAcquireRange( u, 200.0 )` (all 64 creeps of `(2)EchoIsles.w3x`), against a cell of 500 for
+`nomg`/`nogr`/`ngnb`/`nmrl` and 600 for `ngna`/`nhar`/`nrdk`. A camp therefore wakes and attacks at 200.
+
+`SetUnitAcquireRange` and `GetUnitAcquireRange` write and read `runtime.acquisition_range`, the same value the
+Reforged unit field `uacq` reaches. `GetUnitDefaultAcquireRange` returns the unit type's `UnitWeapons.acquire`,
+whatever the setter stored. The setter stores the script's value as given, without the spawn-time sight clamp.
+
+The range limits only what an idle creep picks by itself. Retaliation (`T_Damage`), the camp's call for help, a
+started construction and Monster Lure do not go through acquisition, so a creep hit from 300 away answers although
+it acquires at 200.
+
 ## JASS and computer AI
 
 `SetUnitCreepGuard` controls the Neutral Hostile guard policy.
