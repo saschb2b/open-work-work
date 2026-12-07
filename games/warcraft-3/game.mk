@@ -290,6 +290,7 @@ test-render-harness: fdfbindgen mpqtool
 test-eos-release:
 	python3 tests/test_eos_acceptance_runner.py
 	python3 tests/test_eos_release.py
+	python3 tests/test_eos_bundle.py
 
 .PHONY: test-linux-media-release
 test-linux-media-release:

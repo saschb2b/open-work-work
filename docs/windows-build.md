@@ -170,7 +170,8 @@ with `zip`, `unzip` and `mingw-w64-x86_64-nsis` installed, makes both Windows fi
 
 - installs for the current user into `%LOCALAPPDATA%\Programs\Open Work Work`, with no administrator prompt, so the
   game's own updater can replace its files there;
-- starts installing when opened, then offers **Run Open Work Work** (checked) on its last page. Its pages follow the
+- shows the end-user license (`EULA.txt`, [why](architecture/epic-online-services.md#licensing-of-an-eos-release))
+  and installs once it is accepted, then offers **Run Open Work Work** (checked) on its last page. Its pages follow the
   Windows display language among Warcraft III's locales (English as the fallback);
 - adds `Open Work Work` shortcuts to the Start menu and the desktop, and an entry in Settings > Apps (`HKCU\...\
   Uninstall\OpenWorkWork`: name, icon, publisher, location, uninstaller). There is no `DisplayVersion`: the game

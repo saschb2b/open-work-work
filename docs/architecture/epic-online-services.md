@@ -17,11 +17,12 @@ for this adapter to connect.
 
 Downloaded and built against C SDK **1.19.2.1-CL58105819** on macOS arm64.
 The SDK lives under ignored `data/eos/SDK`; its headers, binaries and archive
-are not committed to the game repository. The restricted release player client
-and Live deployment are configured, with credentials stored in Actions secrets
-and ignored private local configuration. A compact SDK archive is stored in a
-separate private mirror. Trusted GitHub CI runs paired gameplay, forced relay
-and host/guest process-crash acceptance in separate guest installations.
+are not committed to the game repository. The Epic product, player client,
+Live deployment, private SDK mirror and live CI acceptance described below were
+upstream OpenRealm's and do not carry over to this fork: on 2026-12-07
+`saschb2b/open-work-work` had no Actions secrets or variables. The release
+workflow ships EOS once the owner has set up the inputs in
+[GitHub release builds](#github-release-builds).
 
 Internet play supports guest login, public discovery and server-authored gameplay. `online_force_relay=1` now selects EOS's forced-relay policy before the
 platform is first created; connection notifications report the actual direct
@@ -90,53 +91,158 @@ a local build. Do not upload the private config as a public CI debug artifact.
 
 ## GitHub release builds
 
-Open Work Work's `.github/workflows/release.yml` builds without EOS (`EOS=0`); it needs no SDK
-or secrets. The rest of this section records upstream OpenRealm's EOS release setup, for when EOS
-builds are wanted again. Upstream's release workflow downloaded the C SDK for Linux x64, macOS x64,
-Windows x64 and Flatpak releases from a private GitHub mirror, with this Actions configuration:
+`.github/workflows/release.yml` builds the Linux and Windows releases with EOS
+when the repository variable `EOS_SDK_REPOSITORY` is set, and without it (with
+a "No internet play" warning in the run) when it is not.
+[Internet play](../releasing.md#internet-play) says what each case ships. The
+jobs read this Actions configuration (Settings, Secrets and variables, Actions):
 
 | Name | Kind | Value |
 | --- | --- | --- |
-| `EOS_SDK_REPOSITORY` | Variable | `corepunch/open-realm-eos-sdk` (private) |
-| `EOS_SDK_REF` | Variable | Pinned mirror commit `7306233848a55de428d0bb600c1effd4325f476c` |
+| `EOS_SDK_REPOSITORY` | Variable | The private SDK mirror, `owner/name` |
+| `EOS_SDK_REF` | Variable | The mirror commit to build from, as a full SHA |
 | `EOS_SDK_DEPLOY_KEY` | Secret | SSH private key whose public key is a read-only deploy key on the mirror |
 | `OWW_EOS_PRODUCT_ID` | Secret | Product ID |
 | `OWW_EOS_SANDBOX_ID` | Secret | Sandbox ID |
-| `OWW_EOS_DEPLOYMENT_ID` | Secret | Official Live deployment ID |
-| `OWW_EOS_CLIENT_ID` | Secret | `OpenRealm release player` client ID |
-| `OWW_EOS_CLIENT_SECRET` | Secret | Restricted player client secret |
+| `OWW_EOS_DEPLOYMENT_ID` | Secret | Live deployment ID |
+| `OWW_EOS_CLIENT_ID` | Secret | Release player client ID |
+| `OWW_EOS_CLIENT_SECRET` | Secret | Release player client secret |
 
-Epic's portal issues signed archive URLs containing `Expires`, `Key-Pair-Id` and
-`Signature`. The recorded download URL had expired and returned HTTP 403 when
-tested without browser authentication. It is unsuitable as a durable CI input.
-The mirror instead contains a 37,438,691-byte SDK-only ZIP derived from the
-checksum-verified official archive: C headers, the three desktop runtimes and
-third-party notices. Its README records original/derived checksums and licensing.
-Keep the mirror private. It contains no player credentials.
+With the variable set, each job checks out the mirror into `build/eos-sdk-mirror`
+(`persist-credentials: false`), runs
+`prepare_release.py --platform Linux|Windows --archive build/eos-sdk-mirror/*.zip`
+(the mirror holds exactly one zip at its root), builds with
+`EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg`, and `package.sh` calls
+`dist-scripts/eos/bundle.sh`, which puts the runtime, `share/warcraft-3/eos.cfg`
+and `licenses/EOS/ThirdPartySoftwareNotice.txt` into the archives and fails when
+one is missing. `tests/test_eos_bundle.py` (in `make test-eos-release`) covers
+it. A missing secret, an unreadable mirror or a checksum mismatch fails the job.
 
-The deploy key grants read access only to that SDK repository. It cannot write
-the mirror or access the rest of the GitHub account. `actions/checkout` pins the
-mirror commit, and `persist-credentials: false` removes its authentication after
+### What the owner sets up
+
+Upstream OpenRealm's product and mirror are its own. Each step needs the
+owner's Epic or GitHub account. Steps 1 to 4 were done on 2026-12-07.
+
+1. Sign in at the [Epic Developer Portal](https://dev.epicgames.com/portal)
+   and accept the EOS Developer Agreement and its Standard Services addendum
+   (EOS is free). Done for the organization `saschb2b`.
+2. Write the end-user license section 3.1(c) asks for: `EULA.txt`
+   ([Licensing of an EOS release](#licensing-of-an-eos-release)).
+3. Create a product: "Open Work Work" (portal path `products/openworkwork`).
+   Product Settings, SDK Download & Credentials gives the product ID, the Live
+   sandbox ID and the Live deployment ID.
+4. Product Settings, Clients: the client policy "Open Work Work player
+   (lobbies only)" (Custom, User required, allowing only Lobbies `connect`,
+   `readLobby` and `findLobbies`; every other service off) and the client
+   "Open Work Work release player" with it. Its client ID and secret are on
+   the same page.
+5. Download C SDK 1.19.2.1-CL58105819 and check it:
+   `sha256sum EOS-SDK-58105819-Release-v1.19.2.1.zip` must print
+   `56a3bd80...b582fb` (the full hash is below). If the portal no longer offers
+   that version, an [SDK upgrade](#sdk-upgrades) comes first.
+6. Create the private repository `saschb2b/open-work-work-eos-sdk` with one
+   zip at its root. The official zip (587,617,718 bytes) is over GitHub's
+   100 MB file limit, so the mirror holds the compact archive (37,635,901
+   bytes, 87 files), whose hash `SDK_RELEASE_SHA256` in `prepare_release.py`
+   pins. The recipe is reproducible (fixed times, sorted names), so a rebuild
+   from the same official zip gives the same hash:
+
+    ```sh
+    mkdir compact && cd compact
+    unzip -q ../EOS-SDK-58105819-Release-v1.19.2.1.zip 'SDK/Include/*' \
+        SDK/Bin/libEOSSDK-Linux-Shipping.so SDK/Bin/EOSSDK-Win64-Shipping.dll \
+        SDK/Bin/libEOSSDK-Mac-Shipping.dylib ThirdPartyNotices/ThirdPartySoftwareNotice.txt
+    find . -exec touch -h -d '2020-01-01 00:00:00 UTC' {} +
+    find SDK ThirdPartyNotices -type f | LC_ALL=C sort | TZ=UTC zip -qX -@ ../EOS-SDK-1.19.2.1-CL58105819-runtime.zip
+    sha256sum ../EOS-SDK-1.19.2.1-CL58105819-runtime.zip
+    ```
+
+7. Make a deploy key, `ssh-keygen -t ed25519 -N '' -C oww-release -f eos-sdk-deploy`,
+   and add `eos-sdk-deploy.pub` under the mirror's Settings, Deploy keys, with
+   write access off.
+8. Set the configuration on `saschb2b/open-work-work` (`gh secret set NAME`
+   prompts for the value, which then never appears in shell history):
+
+    ```sh
+    gh variable set EOS_SDK_REPOSITORY --body saschb2b/open-work-work-eos-sdk
+    gh variable set EOS_SDK_REF --body <full mirror commit SHA>
+    gh secret set EOS_SDK_DEPLOY_KEY < eos-sdk-deploy
+    gh secret set OWW_EOS_PRODUCT_ID
+    gh secret set OWW_EOS_SANDBOX_ID
+    gh secret set OWW_EOS_DEPLOYMENT_ID
+    gh secret set OWW_EOS_CLIENT_ID
+    gh secret set OWW_EOS_CLIENT_SECRET
+    ```
+
+9. Check the inputs before a release with a build of an existing tag that
+   publishes nothing: `gh workflow run release.yml --ref dev -f tag=vX.Y.Z -f publish=false`.
+   The run uses `dev`'s workflow and the tag's code, so it proves the mirror,
+   the checksum, the secrets and the EOS build; the packages are complete only
+   for a tag that already has `dist-scripts/eos/bundle.sh`.
+10. After the first EOS release, play once between two machines: Battle.net,
+    Create Game on one, the game in the list and Join on the other.
+
+### Licensing of an EOS release
+
+From the [EOS Developer Agreement](https://onlineservices.epicgames.com/services/terms/agreements)
+(last updated 15 February 2024; the page needs an Epic sign-in), read on
+2026-12-07:
+
+- **3.1(c):** the SDK's distributable runtime may ship only in object code, as
+  an inseparable part of the game, to end users "subject to an end user license
+  agreement" that explicitly disclaims all representations, warranties,
+  conditions and liabilities related to the Epic Materials. That is `EULA.txt`
+  at the repository's root (written 2026-12-07; section 3 is the Epic
+  disclaimer, section 4 what EOS processes). Both `package.sh` copy it to
+  `licenses/EULA.txt`, and the Windows installer shows it as a license page
+  that must be accepted before it installs. The AppImage and the archives have
+  no install step; for them the file in `licenses/` is the agreement.
+- **4.1(c):** the SDK may not be combined or distributed with code under a
+  license that would require any part of the SDK to be governed by other terms.
+  The game's MIT license does not; GPL code does.
+- **3.3.2:** credentials may be shared only with Licensed EOS Developers. The
+  player client secret in a shipped `eos.cfg` is readable by anyone, so its
+  client policy must stay harmless when known
+  ([Credentials and open source](#credentials-and-open-source)).
+- **6.3.1, 6.5:** keep Epic's notices; the third-party terms are in the SDK's
+  `ThirdPartyNotices` folder. `ThirdPartySoftwareNotice.txt` ships in
+  `licenses/EOS/`.
+
+**FFmpeg:** Ubuntu's and MSYS2's FFmpeg packages are GPL builds
+(`--enable-gpl`; `avcodec_license()` "GPL version 2 or later"), and one
+executable linking GPL FFmpeg and the EOS SDK breaks both the GPL and section
+4.1(c). The owner chose an LGPL-only FFmpeg for releases on 2026-12-07:
+`dist-scripts/ffmpeg/build.sh` ([FFmpeg](../releasing.md#ffmpeg)), whose
+packages refuse any FFmpeg library that does not report LGPL. An EOS release
+needs a tag that already has it.
+
+### How the inputs are checked
+
+The SDK comes from a private mirror because Epic's portal issues signed archive
+URLs containing `Expires`, `Key-Pair-Id` and `Signature`, which expire (upstream's
+returned HTTP 403). Keep the mirror private; it holds no player credentials. The
+deploy key reads only that repository; `actions/checkout` pins the mirror
+commit, and `persist-credentials: false` removes its authentication after
 checkout. No Epic developer password or account-wide GitHub token is stored in
-Actions. The five player credentials are separate secrets in `open-realm`.
+Actions.
 
 `dist-scripts/eos/prepare_release.py` accepts only these pinned archive hashes:
 
 ```text
 # Official C SDK 1.19.2.1-CL58105819
 56a3bd805df426606946d74ba662f25223ffe24159e7884a625225ba80b582fb
-# Compact archive EOS-SDK-1.19.2.1-CL58105819-runtime.zip in the private mirror
-7fdb37c88c9dbb0dc321306cd1475e94f542d623259f7099dc85ebd6f29bb342
+# Compact archive EOS-SDK-1.19.2.1-CL58105819-runtime.zip in saschb2b/open-work-work-eos-sdk
+758586059c3ff9694cc80f1c504a368b4c2c46aa60d4b297d672b29330bb7595
 ```
 
 Tools and samples are excluded. Missing configuration, invalid ZIP contents,
 unsafe paths, checkout failures or checksum mismatches fail the release job
 explicitly. URLs and configuration values are omitted from downloader errors.
-The helper creates ignored `data/eos/eos.cfg` with private file permissions and
-the build passes `BUILD=release EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg`.
-The workflow passes `--archive` for the checked-out compact ZIP. The helper also
-supports an HTTPS download via `EOS_SDK_DOWNLOAD_URL` for manual preparation;
-that variable is not required by release CI.
+The helper creates ignored `data/eos/eos.cfg` with private file permissions.
+It also supports an HTTPS download via `EOS_SDK_DOWNLOAD_URL` for manual
+preparation; release CI does not use it.
+
+### SDK upgrades
 
 SDK upgrades require validating the official ZIP, creating the compact archive,
 updating the helper's version/checksums, publishing a new private mirror commit
@@ -144,17 +250,18 @@ and updating `EOS_SDK_REF`. Changing the mirror variable alone cannot introduce
 different SDK bytes. To rotate CI access, add a new read-only mirror deploy key,
 replace `EOS_SDK_DEPLOY_KEY`, verify checkout, then remove the old public key.
 
-Unix archives preserve `bin/`, `lib/` and `share/` so the executable's runtime
-lookup paths work after extraction; run `bin/openwarcraft3`. macOS x64 uses an
-Intel runner and explicit `ARCH=x86_64`. Windows packages the EOS DLL beside
-`openwarcraft3.exe` and includes it in dependency validation. Portable archives
-include EOS notices under `licenses/EOS/`.
+The Linux tarball and AppImage keep the runtime in `lib/`, which the
+executable's `$ORIGIN/../lib` run path finds. The Windows packages put
+`EOSSDK-Win64-Shipping.dll` beside `openwarcraft3.exe` before
+`bundle_mingw_dlls.sh` runs, so its dependency check resolves it there: `game.mk`
+copies the DLL to `build/bin`, not `build/lib`, so the module loop alone would
+miss it. Check that script's `ldd` lines in the first EOS run for a dependency a
+clean Windows lacks.
 
-The ordinary Flatpak manifest defaults to `EOS=0`. The release job creates an
-adjacent ignored manifest setting `EOS=1` and `EOS_CONFIG_FILE`, installs the
-runtime under `/app/lib` and notices under `/app/share/licenses/EOS`, then
-publishes the final bundle only. Flatpak source/build caches are disabled so
-SDK files and private configuration are not saved as cache artifacts.
+The Flatpak manifest (`dist-scripts/flathub/`) defaults to `EOS=0` and has no
+release job here; upstream's release generated an ignored manifest with `EOS=1`
+that installed the runtime under `/app/lib` and the notices under
+`/app/share/licenses/EOS`.
 
 Validate release preparation without any SDK or service access using
 `make test-eos-release` (also included in `make test`). To check a downloaded
@@ -167,8 +274,8 @@ python3 dist-scripts/eos/prepare_release.py --platform macOS \
     --output /private/path/eos-release-inputs
 ```
 
-The actual official archive passed checksum/extraction checks for all three
-platforms locally. The compact mirror archive passed the same three-platform
+Upstream's own checks, recorded before the fork: the actual official archive
+passed checksum/extraction checks for all three platforms locally. The compact mirror archive passed the same three-platform
 checks, and the approved deploy key fetched the pinned mirror commit over SSH.
 The SDK-free macOS build passed with a nonexistent SDK root
 and its dependency list contains no EOS library. Nine preparation regressions
@@ -323,7 +430,9 @@ code/fixture behavior, not the live acceptance rows below.
 
 ### GitHub EOS checks
 
-The `CI` workflow adds an EOS job on main/tag pushes and same-repository PRs.
+This fork's `.github/workflows/ci.yml` has no EOS job (2026-12-07); this
+section records upstream OpenRealm's, which the same Actions configuration
+would serve. Upstream's `CI` workflow added an EOS job on main/tag pushes and same-repository PRs.
 It fetches the same pinned private SDK and restricted player secrets as release
 builds, then runs `make EOS=1 TEST_JOBS=4 test` in the published Linux CI image.
 Fork PRs retain the SDK-free jobs; they cannot access these secrets. This job
