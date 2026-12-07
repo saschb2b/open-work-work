@@ -53,7 +53,9 @@ ability is cast like the stock one it is made from. There is one class so far.
 In 1.29.2's `Units\AbilityData.slk` that is 53 unit and hero abilities, among them Storm Bolt and Hurl Boulder
 (`AHtb`, `ACtb`, `ACcb`), Firebolt, Chain and Forked Lightning, Frost Nova, Entangling Roots, Mana Burn, Shadow
 Strike, Hex, Polymorph, Sleep, Cripple, Cyclone, Ensnare, Devour, Control Magic, Charm, Possession (`ACps`), Acid
-Bomb, Soul Burn, Drunken Haze, Transmute and Parasite's rows without autocast.
+Bomb, Soul Burn, Drunken Haze and Transmute. The 53 were counted with Parasite's two rows (`ANpa`, `ACpa`); those
+are autocast rows now and belong to the autocast scheduler, on by default for the units that carry them
+([autocast](autocast.md#abolish-magic-frost-armor-parasite-and-frenzy)).
 
 Target, in this order:
 

@@ -216,8 +216,9 @@ static void contract_abolish_variants(creepCase_t const *c) {
     char slk[2048]; creepContractFix_t f;
     cstring_t alias = contract_alias(c, "Aadm");
     /* Verified ACdm/ACd2: summon damage is DataB=300, DataC=1,
-     * mana cost is 75, NOT summon damage. Fixture DataA=10 is an
-     * artificial target cap; unverified rows exercise DataB=137. */
+     * mana cost is 75, NOT summon damage. DataA is Mana Loss (0 in the
+     * stock rows) and is not applied; unverified rows exercise DataB=137.
+     * The rows have Rng1 and no Area1: one unit a cast. */
     contract_ability_slk(slk, sizeof(slk), alias, "Aadm", "air,ground,friend,enemy", "", 10, 0, 250, c->magnitude, 1);
     contract_setup(&f, alias, slk);
     T_ASSERT(unit_addtimedstatus(f.enemy, "Binf", 1, 30));
@@ -229,8 +230,8 @@ static void contract_abolish_variants(creepCase_t const *c) {
     T_NOT_NULL(s); if (s) s->buff_flags |= WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_NEGATIVE;
     s = unit_findstatus(f.ally, FS_SLKKey("Binf"));
     T_NOT_NULL(s); if (s) s->buff_flags |= WC3_STATUS_BUFF_MAGICAL | WC3_STATUS_BUFF_POSITIVE;
-    vec2_t point = f.caster->s.origin2;
-    T_ASSERT(S_CastPointTargetSpell(f.caster, FS_SLKKey(alias), &point));
+    edict_t *targets[] = { f.enemy, f.ally, f.summon };
+    FOR_LOOP(i, 3) T_ASSERT(S_CastUnitTargetSpell(f.caster, FS_SLKKey(alias), targets[i]));
     T_ASSERT(!S_UnitHasStatus(f.enemy, FS_SLKKey("Binf")));
     T_ASSERT(!S_UnitHasStatus(f.ally, FS_SLKKey("Bslo")));
     T_ASSERT(S_UnitHasStatus(f.ally, FS_SLKKey("Binf")));

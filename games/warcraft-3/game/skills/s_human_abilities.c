@@ -69,6 +69,10 @@ static heroabilitystatus_t *human_status_execute(edict_t *caster, spellTarget_t 
         status->rank = level;
         G_SpawnStatusEffectTarget(status->code, st.entity, "overhead");
     }
+    /* Slow is a negative magical buff. It was unclassified, so Abolish Magic, which goes by the side a buff is
+     * for, left it on an ally. */
+    else if (status && status->code == MAKEFOURCC('B','s','l','o'))
+        status->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
     return status;
 }
 
