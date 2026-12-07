@@ -674,21 +674,32 @@ static edict_t *G_BotMineOwner(player_t *player, edict_t *mine) {
     edict_t probe = {0};
     if (!player || !mine) return NULL;
     probe.s.player = PLAYER_NUM(player);
-    FILTER_EDICTS(town, S_CanReturnResourceAt(&probe, town, RETURN_RESOURCE_GOLD)) {
+    /* A town owns a mine as a gold drop-off does (the test G_BotTown makes). Only drop-offs did before, so the
+     * Necropolis and the Tree of Life, which take lumber alone, owned no mine: TownHasMine was false, TownWithMine
+     * -1 and GetMinesOwned 0 for an Undead or Night Elf computer, and undead.ai never called HarvestGold. */
+    FILTER_EDICTS(town, S_CanReturnResourceAt(&probe, town, RETURN_RESOURCE_GOLD) ||
+        (G_BotUnitAlive(town) && town->s.player == PLAYER_NUM(player) && !G_GetConstruction(town) &&
+         G_UnitHasClassification(town, WC3_UNIT_TYPE_TOWNHALL))) {
         float dist = Vector2_distance(&town->s.origin2, &mine->s.origin2);
         if (!best || dist < best_dist) { best = town; best_dist = dist; }
     }
     return best;
 }
 
+/* A town's mine is the Haunted or Entangled mine the player owns there before any free Gold Mine, however near:
+ * Acolytes and Wisps can gather at no other. S_GoldMineCanHarvest left those overlays out and passed the Gold Mine
+ * hidden under one, another player's too. */
 static edict_t *G_BotHarvestTarget(player_t *player, edict_t *town, returnResource_t resource) {
     edict_t *best = NULL;
     float best_dist = 0;
-    FILTER_EDICTS(ent, resource == RETURN_RESOURCE_GOLD ? S_GoldMineCanHarvest(ent) :
+    bool best_own = false;
+    FILTER_EDICTS(ent, resource == RETURN_RESOURCE_GOLD ? S_GoldMineGoldFor(PLAYER_NUM(player), ent) > 0 :
         ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) {
         float dist = Vector2_distance(&town->s.origin2, &ent->s.origin2);
+        bool own = resource == RETURN_RESOURCE_GOLD && S_GoldMineIsOverlay(ent);
         if (resource == RETURN_RESOURCE_GOLD && G_BotMineOwner(player, ent) != town) continue;
-        if (!best || dist < best_dist) { best = ent; best_dist = dist; }
+        if (best && (own < best_own || (own == best_own && dist >= best_dist))) continue;
+        best = ent; best_dist = dist; best_own = own;
     }
     return best;
 }
@@ -858,7 +869,7 @@ uint32_t G_BotGoldOwned(player_t *player) {
     uint32_t gold = 0;
     for (int32_t town = 0; G_BotTown(player, town); town++) {
         edict_t *mine = G_BotTownMine(player, town);
-        if (mine) gold += mine->resources;
+        gold += S_GoldMineGoldFor(PLAYER_NUM(player), mine); /* a Haunted or Entangled mine holds none of its own */
     }
     return gold;
 }
@@ -1020,9 +1031,18 @@ bool G_BotUpgrade(player_t *player, uint32_t upgrade_id) {
     return false;
 }
 
+static bool G_BotCaptainHasUnit(bot_t *, edict_t *);
+
+/* At work on the resource now. For gold that is also an Acolyte at its Haunted Mine and a Wisp inside its Entangled
+ * Mine or walking to board it; for lumber also a Wisp at its tree. Only Harvest's own two moves counted before. */
 static bool G_BotHarvesting(edict_t *unit, returnResource_t resource) {
-    abilityProc_t proc = resource == RETURN_RESOURCE_GOLD ? CAbilityGoldMine : CAbilityHarvest;
-    return unit->currentmove && unit->currentmove->proc == proc;
+    abilityProc_t proc = unit->currentmove ? unit->currentmove->proc : NULL;
+    edict_t *mine;
+    if (resource != RETURN_RESOURCE_GOLD) return proc == CAbilityHarvest || proc == CAbilityWispHarvest;
+    if (proc == CAbilityGoldMine || proc == CAbilityAcolyteHarvest) return true;
+    if (proc == CAbilityBattlestations) mine = unit->orders ? unit->orders->resource_goal : NULL;
+    else mine = unit->s.renderfx & RF_HIDDEN ? S_CargoTransportForUnit(unit) : NULL; /* cargo is hidden: scan then */
+    return mine && S_GoldMineIsOverlay(mine);
 }
 
 /* A ClearHarvestAI pass preserves active jobs, then assigns each remaining worker once. */
@@ -1033,18 +1053,21 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     if (!bot || peons <= 0 || !(town = G_BotTown(player, town_id)) ||
         !(target = G_BotHarvestTarget(player, town, resource))) return;
     FILTER_EDICTS(unit, peons > 0 && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        G_BotHarvesting(unit, resource) && !G_BotHarvesterReserved(bot, unit)) {
+        G_BotHarvesting(unit, resource) && !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
         G_BotReserveHarvester(bot, unit); peons--;
     }
     while (peons-- > 0) {
         edict_t *best = NULL;
         float best_dist = 0;
-        /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints. */
+        /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints.
+         * A worker is any unit whose abilities gather this resource (S_HarvestGathers), where it was a unit with
+         * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. A captain's units stay with the captain,
+         * as undead.ai splits its Ghouls into those of the attack wave and those on wood. */
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
-            (!unit->currentmove || (unit->currentmove->proc != CAbilityGoldMine &&
-             unit->currentmove->proc != CAbilityHarvest && unit->currentmove->proc != CAbilityRepair)) && unit->data.UnitAbilities &&
-            G_ActorHasSkill(unit, "Ahar") && !G_BotHarvesterReserved(bot, unit)) {
+            !G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) && !G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER) &&
+            (!unit->currentmove || unit->currentmove->proc != CAbilityRepair) && S_HarvestGathers(unit, resource) &&
+            !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
             float dist = Vector2_distance(&town->s.origin2, &unit->s.origin2);
             if (!best || dist < best_dist) { best = unit; best_dist = dist; }
         }
@@ -1052,8 +1075,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         G_BotReserveHarvester(bot, best);
         if ((best->harvest ? best->harvest->gold : 0)) harvest_gold_return_to(best, town);
         else if ((best->harvest ? best->harvest->lumber : 0)) harvest_lumber_return_to(best, town);
-        else if (resource == RETURN_RESOURCE_GOLD) harvest_gold_start(best, target);
-        else harvest_start(best, target);
+        else S_HarvestGather(best, target);
     }
 }
 

@@ -279,7 +279,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
-`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned `Ahar` worker at most once across that pass. Town IDs enumerate the player's completed town halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) in stable edict order. Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
+`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs enumerate the player's completed town halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) in stable edict order. Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 
@@ -509,7 +509,8 @@ have no Return Resources ability; `common.ai` asks `TownHasHall` and `TownHasMin
 and 5.0 give each player a barracks with `utyp` `mechanical,townhall` and no return ability, and run World Editor AI
 scripts whose attack loop needs `GetEnemyBase`: the search found nothing and the computer players never attacked.
 `wc3_bot.enemy_base_is_a_town_hall_without_resource_return` covers both; `UnitRemoveType(u, UNIT_TYPE_TOWNHALL)`
-takes a unit out of the towns. Mine ownership (`G_BotMineOwner`) still goes by the nearest gold drop-off.
+takes a unit out of the towns. A mine belongs to the nearest gold drop-off or town (`G_BotMineOwner`), and a town's
+mine may be its Haunted or Entangled mine ([gathering](player-ai-gathering.md#towns-and-mines)).
 
 ### Enemy Base Discovery
 
@@ -609,7 +610,7 @@ Rivercross proved the following runtime contracts:
   neutral passive. `IsUnitType(unit, UNIT_TYPE_STRUCTURE)` must classify buildings through `G_UnitIsBuilding`; otherwise
   Blizzard's `MeleeClearExcessUnit` removes both mines during map initialization.
 - Town IDs enumerate completed owned town halls (TownHall classification) in stable edict order. A mine belongs to the
-  nearest owned gold drop-off, and a town has that mine when the drop-off is the town's hall.
+  nearest owned gold drop-off or town, and a town has that mine when that building is the town's hall.
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
 - `SetProduce` uses `SP_TrainUnit` and `G_IssueBuildOrder`. Non-done counts include accepted `build_project` orders and
   queued/constructing entities so `common.ai` does not duplicate requests; done counts exclude training and construction.
