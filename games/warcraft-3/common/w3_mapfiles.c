@@ -446,6 +446,8 @@ static struct {
     { W3F_MMP, "mmp", "war3map.mmp", NULL, mmp_file, sizeof(mmpFile_t) },
     { W3F_WTG, "wtg", "war3map.wtg", NULL, blob_file, sizeof(blobFile_t) },
     { W3F_WCT, "wct", "war3map.wct", NULL, blob_file, sizeof(blobFile_t) },
+    { W3F_MISC, "misc", "war3mapMisc.txt", NULL, blob_file, sizeof(blobFile_t) },
+    { W3F_SKIN, "skin", "war3mapSkin.txt", NULL, blob_file, sizeof(blobFile_t) },
 };
 
 #define W3_NUM_CODECS (sizeof(w3_codecs) / sizeof(w3_codecs[0]))

@@ -11,6 +11,7 @@
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
   tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
+  tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
 finds MSYS2 by itself ($MSYS2_ROOT, else C:/msys64), runs make in its MINGW64 environment and starts the built
@@ -48,6 +49,9 @@ melee flag, and prints each map it does not.
 `jassgen` writes each part of war3map.j from the same maps' files and triggers and counts the parts that stand in
 the map's own script as generated (docs/editor/map-script.md, docs/editor/triggers.md); every line is in
 build/logs/jassgen.log.
+
+`misc` reads the same maps' war3mapMisc.txt and war3mapSkin.txt with World Editor's metadata
+(docs/editor/gameplay-constants.md), sums their keys and prints each map with a key the editor's text edit would lose.
 
 Retail data is never in the repository. The data directory comes from $WC3DATA, else the first line of the
 git-ignored file `.wc3data` at the root of this checkout, else the same file in the repository's main checkout
@@ -570,6 +574,32 @@ def jassgen(maps: list[str] | None = None) -> tuple[bool, str]:
     return True, head
 
 
+MISC_LINE = re.compile(r"misc .*: (war3map\w+\.txt) \d+ bytes, (\d+) keys, (\d+) of no field, (\d+) of no value")
+
+
+def misc(maps: list[str] | None = None) -> tuple[bool, str]:
+    if not MAPTOOL.exists() and not MAPTOOL.with_suffix(".exe").exists():
+        ok, text = run_make("build")
+        if not ok:
+            return False, text
+    tables = [arg for name in MAP_ARCHIVES if (data_dir() / name).exists() for arg in ("-data", str(data_dir() / name))]
+    jobs = [[m] for m in maps] if maps else data_maps()
+    failed, totals = [], {}
+    for job in jobs:
+        proc = subprocess.run([str(MAPTOOL), "-misc", *job, *tables], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=tool_env())
+        for found in MISC_LINE.finditer(proc.stdout):
+            sums = totals.setdefault(found.group(1), [0, 0, 0, 0])
+            for i, add in enumerate((1, *map(int, found.groups()[1:]))):
+                sums[i] += add
+        if proc.returncode:
+            failed.append((proc.stdout + proc.stderr).strip() or f"misc {' '.join(job)}: exit {proc.returncode}")
+    head = [f"misc: {len(jobs)} maps, {len(failed)} with a key the text edit loses or an unresolved reference"]
+    head += [f"  {name}: {n} files, {keys} keys, {unknown} of no field, {invalid} outside their field's limits"
+             for name, (n, keys, unknown, invalid) in sorted(totals.items())]
+    return not failed, "\n".join([*head, *failed])
+
+
 def main() -> int:
     add_tool_dirs()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -598,6 +628,8 @@ def main() -> int:
     m.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     j = sub.add_parser("jassgen", help="the generated script parts against the maps' own scripts")
     j.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
+    c = sub.add_parser("misc", help="the maps' war3mapMisc.txt and war3mapSkin.txt against World Editor's metadata")
+    c.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
     if argv[:1] in (["build"], ["linux"]) and not {"-h", "--help"} & set(argv):  # make's flags (-n, -k, -B) pass through
         more = [arg for arg in argv[1:] if arg != "--reset"] or ["build"]
@@ -611,8 +643,8 @@ def main() -> int:
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
-    if args.cmd in ("roundtrip", "melee", "jassgen"):
-        ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen}[args.cmd](args.maps)
+    if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
+        ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)

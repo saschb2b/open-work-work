@@ -365,6 +365,13 @@ bool Ed_UnitPlacing(dooUnit_t *u) {
     return true;
 }
 
+/* The chosen object's site, which the placement ghost checks (ed_ghost.c); false while none is chosen. */
+bool Ed_ChosenSite(w3UnitSite_t *site) {
+    if (edu.object < 0) return false;
+    *site = Ed_UnitSite(&edu.objects[edu.object]);
+    return true;
+}
+
 /* Where a click would place the chosen object: an outline at the spot, put on the grid as the placement would be. */
 void Ed_DrawUnitPlacing(struct nk_command_buffer *out) {
     dooUnit_t u;

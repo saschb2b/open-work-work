@@ -2,8 +2,8 @@
 
 Part of the [map editor](../editor.md).
 
-`openwarcraft3 -editor [map]`, or the launcher's Editor button, opens the editor in the launcher's window, maximised
-(`re.MaximizeWindow`: out of fullscreen, then maximised on its display; a `vid_hidden` window keeps its size for
+`openwarcraft3 -editor [map]`, or the launcher's Editor button, opens the editor in a window of its own (the launcher's Editor starts this program with `-editor`), maximised
+(`re.SetWindowState(WINDOW_MAXIMIZED)`: out of fullscreen, then maximised on its display; a `vid_hidden` window keeps its size for
 scripted shots, and `test_editor_window.c` checks it): World Editor's menu bar (File, Edit, View) and toolbar, the map through the game's renderer with overlays over it, and a
 status bar. Every text, icon and dialog size comes from [World Editor's own data](../editor.md#world-editors-own-data) in the
 player's archives, so a German install shows a German editor; the shell is drawn in the colours of a Windows dialog.

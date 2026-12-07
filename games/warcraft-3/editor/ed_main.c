@@ -6,6 +6,7 @@
 #include "ed_control.h"
 #include "ed_escape.h"
 #include "ed_keypan.h"
+#include "ed_recent.h"
 #include "ed_minimap.h"
 #include "ed_scale.h"
 #include "ed_newmap.h"
@@ -268,6 +269,7 @@ static bool Ed_Init(cstring_t map) {
     Ed_LoadWorldEdit();
     Ed_UIInit();
     Ed_ControlInit();
+    Ed_RecentLoad();
     if (map) Ed_Open(map);
     else Ed_NewMapStart();
     return true;

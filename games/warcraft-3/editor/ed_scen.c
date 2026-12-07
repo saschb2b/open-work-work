@@ -216,25 +216,40 @@ static void Ed_SCForceClick(w3iFile_t *w, uint32_t f) {
     ed_sc.force = (int32_t)f;
 }
 
-/* The tree: each force, its players under it; a click on a player chooses it, a click on a force then moves it there.
- * TODO: World Editor drags the players between forces; the editor moves them by two clicks. */
+/* Whether the button went up over a row of the tree (its place, taken before the row was drawn) while a player is
+ * chosen: the end of a drag that began with the press that chose the player. */
+static bool Ed_SCDropped(struct nk_rect row) {
+    struct nk_input const *in = &ed.nk->input;
+    return ed_sc.moving >= 0 && nk_input_is_mouse_released(in, NK_BUTTON_LEFT) && nk_window_is_hovered(ed.nk) && nk_input_is_mouse_hovering_rect(in, row);
+}
+
+/* The tree: each force, its players under it. A player is dragged into a force as in World Editor: pressed, and let
+ * go over the force's row or over a row of one of its players. By clicks too: one on a player chooses it, one on a
+ * force then moves it there. The move is made after the rows are drawn: it changes which rows there are. */
 static void Ed_SCTree(w3iFile_t *w, bool custom) {
+    int32_t drop = -1;
     Ed_SCPut(Ed_SC(SC_FO_TREE));
     if (!nk_group_begin(ed.nk, "forcetree", NK_WINDOW_BORDER)) return;
     nk_layout_row_dynamic(ed.nk, (float)ed.lay[LAY_LABEL].height, 1);
     FOR_LOOP(f, ARRAY_COUNT(w->forces)) {
         cstring_t const name = ed_sc.renaming == (int32_t)f ? ed_sc.force_name : W3_TextOf(ed_sc.work.wts, w->forces[f].name);
         bool const sel = ed_sc.force == (int32_t)f; /* a click toggles the row: what it answers differs */
+        struct nk_rect row = nk_widget_bounds(ed.nk);
         if (nk_select_label(ed.nk, Ed_SCRow(name), NK_TEXT_LEFT, sel) != sel && custom) Ed_SCForceClick(w, f);
+        if (custom && Ed_SCDropped(row)) drop = (int32_t)f;
         FOR_EACH_ARRAY(w3iPlayer_t, p, w->playerList) {
             char line[ED_MAX_STRING + sizeof(ED_SC_INDENT)];
             if (!((w->forces[f].players >> p->number) & 1) || p->number >= MAP_WIDE_PLAYER_SLOTS) continue;
             snprintf(line, sizeof(line), ED_SC_INDENT "%s", ed_sc.names[p->number]);
+            row = nk_widget_bounds(ed.nk);
             if (nk_select_label(ed.nk, line, NK_TEXT_LEFT, ed_sc.moving == (int32_t)p->number) && custom)
                 ed_sc.moving = (int32_t)p->number;
+            /* let go on its own row, the player stays chosen: that was a click */
+            if (custom && ed_sc.moving != (int32_t)p->number && Ed_SCDropped(row)) drop = (int32_t)f;
         }
     }
     nk_group_end(ed.nk);
+    if (drop >= 0) Ed_SCForceClick(w, (uint32_t)drop);
 }
 
 /* Forces: Use Custom Forces and Fixed Player Settings, the tree, Add, Remove (an empty force, while another stays:

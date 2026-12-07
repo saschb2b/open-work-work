@@ -335,6 +335,8 @@ typedef enum {
     W3F_MMP,
     W3F_WTG, /* war3map.wtg and war3map.wct are held as their bytes: w3_triggers.c reads both as one */
     W3F_WCT,
+    W3F_MISC, /* war3mapMisc.txt and war3mapSkin.txt: text, edited a key at a time (w3_misc.h) */
+    W3F_SKIN,
     W3F_COUNT
 } w3FileKind_t;
 

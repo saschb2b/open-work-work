@@ -24,7 +24,7 @@ typedef struct {
 } edScriptData_t;
 
 static PATHSTR ed_ms_told[2]; /* the map last told of rewritten parts, and of a script in another form */
-static void *ed_ms_own; /* the bytes Ed_MsRead copied out of the map, which free() releases */
+static void *ed_ms_own; /* the bytes Ed_MapRead copied out of the map, which free() releases */
 
 static void *Ed_MsFile(cstring_t name) {
     w3MapFile_t const *f = W3Map_Find(&ed.doc.map, name);
@@ -32,19 +32,26 @@ static void *Ed_MsFile(cstring_t name) {
 }
 
 /* A file as the game finds it for the map: the map's own (an imported sound) before the data's. */
-static int Ed_MsRead(cstring_t name, void **buf) {
+int Ed_MapRead(cstring_t name, void **buf) {
     w3MapFile_t const *own = W3Map_Find(&ed.doc.map, name);
     if (!own || own->data) return ed.ei.FS_ReadFile(name, buf);
     if (!(*buf = ed_ms_own = malloc(MAX(ARRAY_COUNT(own->bytes), 1u)))) return -1;
     return memcpy(*buf, own->bytes, ARRAY_COUNT(own->bytes)), (int)ARRAY_COUNT(own->bytes);
 }
 
-static void Ed_MsRelease(void *buf) {
+void Ed_MapRelease(void *buf) {
     if (buf == ed_ms_own) free(buf), ed_ms_own = NULL;
     else ed.ei.FS_FreeFile(buf);
 }
 
-static w3JassData_t ed_ms_data = { .read = Ed_MsRead, .release = Ed_MsRelease };
+static w3JassData_t ed_ms_data = { .read = Ed_MapRead, .release = Ed_MapRelease };
+
+/* The sound tables are read for the call and freed after it, as the generator's. */
+bool Ed_MapNewSound(w3sFile_t const *w3s, cstring_t path, bool music, w3sSound_t *out) {
+    bool const ok = W3_NewSound(w3s, path, music, music ? NULL : W3_SoundRow(&ed_ms_data, path), out);
+    W3_FreeJassData(&ed_ms_data);
+    return ok;
+}
 
 /* The generator's inputs for the open map. False, logged by Ed_ReadText, without UI\WorldEditData.txt. */
 static bool Ed_MsIn(w3iFile_t const *w3i, w3JassIn_t *in, edScriptData_t *d) {

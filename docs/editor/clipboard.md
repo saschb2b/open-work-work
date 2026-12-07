@@ -1,0 +1,87 @@
+# Cut, copy and paste
+
+Part of the [map editor](../editor.md).
+
+Edit > Cut, Copy and Paste for placed doodads, destructables, units and items: what the clipboard holds, how a paste
+is put down, and what of it is World Editor's data and what is not measured. It works on the
+[selection](selection.md) and makes its edits with that page's `CMD_GROUP`.
+
+![Eighteen trees pasted beside the forest they were copied from, the pointer carrying the next copy](../images/editor-paste.jpg)
+
+## What a map maker does
+
+| Input | What it does |
+|---|---|
+| Edit > Copy (`WESTRING_MENU_COPY`), Ctrl+C, the toolbar's Copy | The selected doodads and units go to the clipboard. No edit; the selection stays |
+| Edit > Cut (`WESTRING_MENU_CUT`), Ctrl+X, the toolbar's Cut | Copy, then Delete of the selection as one edit ([selection](selection.md#moving-and-deleting-several)) |
+| Edit > Paste (`WESTRING_MENU_PASTE`), Ctrl+V, the toolbar's Paste | The pointer carries the clipboard: an outline shows where each object would stand, and the status bar says `WESTRING_PASTEMODE` ("Pasting Objects") |
+| A left click on the map while pasting | Puts the objects down there as **one edit**, selected. The pointer keeps carrying them: every further click is another copy and another edit |
+| Escape | Ends the pasting (and, as always, selects nothing) |
+
+- **Where they land.** The selection's main object (the last one clicked) lands on the ground point under the
+  pointer; the others keep their place around it, as in a drag of the selection. Each stands as high over the
+  ground at its new place as it stood over the ground where it was copied (a doodad raised 50 units stays raised
+  50 units; one on the ground lands on the ground).
+- **What a pasted object is.** A copy of the whole record (`W3_CopyRecord`): type, variation, facing, scale, life,
+  owner, item drops, inventory, abilities. Only where it stands and its creation number are new: the number is the
+  highest of its list and one more, counting up through the paste, so no two objects share one.
+- **A start location** is pasted only while its player has none on the map (after a cut, that is); a second one
+  for the same player is left out and logged, as a player has one start.
+- **Undo** takes a whole paste back in one step and names it `WESTRING_UNDO_PASTE_DOODAD` ("Paste Doodads"), or
+  `WESTRING_UNDO_PASTE_UNIT` when the clipboard holds only units. Cut's edit is a delete and is named as one: World
+  Editor's strings have no undo name for a cut.
+- **When they can run.** Cut and Copy with at least one doodad or unit selected, Paste with something on the
+  clipboard; none of them while the Trigger Editor is shown (there Ctrl+C, Ctrl+X and Ctrl+V are the text's). An item
+  that cannot run is greyed in the menu and faded in the toolbar.
+- **Pasting ends** with Escape, with a brush or a palette object chosen, and when the map closes. The clipboard is
+  emptied when the map closes: its records are in the map's file version.
+
+## World Editor
+
+From its data:
+
+- The Edit menu's order (`UI\WorldEditStrings.txt`'s `WESTRING_MENU_*`): Undo, Redo, **Cut, Copy**, Copy As Text,
+  **Paste**, Mirror Paste Horizontally and Vertically, Rotate Paste 90 CW and CCW, Clear, Select All, Select All
+  Special, Edit Properties. The bold ones are built.
+- The toolbar's order (`WESTRING_TOOLBAR_*`, and `[WorldEditArt]`'s `ToolBarIcon_*` in `UI\WorldEditData.txt`): New,
+  Open, Save, **Cut, Copy, Paste**, Undo, Redo. The icons are `ToolBarIcon_Cut`, `ToolBarIcon_Copy` and
+  `ToolBarIcon_Paste`, the tooltips `WESTRING_TOOLBAR_CUT`, `_COPY` and `_PASTE`.
+- The undo names `WESTRING_UNDO_PASTE_DOODAD`, `_UNIT`, `_REGION`, `_CAMERA` and `_TERRAIN`, and
+  `WESTRING_PASTEMODE`.
+- `WESTRING_WECOMMAND_*` names a bindable command "Other - Cancel Paste": World Editor has a paste mode that is
+  cancelled.
+
+**TODO**, from memory of World Editor 1.29.2 and not measured on the retail editor: Ctrl+X, Ctrl+C and Ctrl+V (its
+keys are in its accelerator table, not in its data); that the pointer carries the objects and a click puts them
+down; that the pasting goes on after a click; that Escape is its Cancel Paste; where it shows `WESTRING_PASTEMODE`
+(here: the status bar); how it previews the objects (here: an outline each, the first 256, as the palettes' placing
+preview is); which object it puts under the pointer (here: the selection's main one).
+
+Not built: Copy As Text, the mirrored and rotated pastes, regions and cameras (`WESTRING_UNDO_PASTE_REGION`,
+`_CAMERA`) and terrain (`WESTRING_UNDO_PASTE_TERRAIN`), pasting into another map, and the system clipboard. A paste
+is not put on the placement grid and its places are not checked against the pathing, as a drag of the selection is
+not.
+
+## Scripts
+
+`ed_state` has `clipboard=N`, the objects on the clipboard, and `paste=1` while the pointer carries them
+([scripted control](scripted-control.md)). A copy and a paste by script: select (`ed_click`, or a rectangle), `ed_key
+ctrl+c`, `ed_key ctrl+v`, `ed_click x y`, `ed_key Escape`.
+
+| Code | What it holds |
+|---|---|
+| `games/warcraft-3/editor/ed_clip.c`, `ed_clip.h` | The clipboard (deep copies of the records, each with its offset from the main object and its height over the ground), `Ed_CmdCopy`, `Ed_CmdCut`, `Ed_CmdPaste`, the click that pastes (`Ed_ClipPress`), the outlines (`Ed_DrawPasting`) |
+| `ed_group.c` | `Ed_GroupRun` with a name: the paste's `CMD_PLACE` edits as one |
+| `ed_ui.c` | The three menu items and toolbar buttons; Escape; the status bar's `WESTRING_PASTEMODE` |
+| `ed_view.c` | A left press goes to `Ed_ClipPress` first; `Ed_DrawPasting` after the selection's boxes |
+
+- **Checks** (`make test-commands`; alone: `tools/oww.py test commands 'editor_clip.*'`).
+  `editor_clip.copy_cut_and_paste_put_objects_down_at_the_pointer_as_one_edit` (`test_editor_clip.c`), by mouse and
+  keys on the pathing map of each edition: the three toolbar icons (the edition's `[WorldEditArt]` files) are faded
+  until there is a selection or a clipboard; Ctrl+C of a doodad and a unit is no edit; Ctrl+V shows the edition's
+  `WESTRING_PASTEMODE` and an outline under the pointer; a click puts both down as far apart as they were, the main
+  one under the pointer, with the copied type, variation, facing, scale, life and owner and the next creation
+  numbers, as one edit the Edit menu names with the edition's `WESTRING_UNDO_PASTE_DOODAD`; one Undo takes both out,
+  Redo puts them back; a second click is a second copy; Escape ends it; Ctrl+X removes a unit as one edit and the
+  toolbar's Paste brings it back at the pointer; the menu greys Cut and Copy with nothing selected; the saved map
+  read through the game's readers has every pasted record.
