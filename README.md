@@ -1,68 +1,138 @@
 # Open Work Work
 
-Open Work Work is an open-source reimplementation of the Warcraft III engine in C. It plays **Reign of Chaos** and
-**The Frozen Throne** (campaigns, skirmish, custom maps and LAN) from your own copy of the game, on Linux, Windows,
-the Steam Deck and other handhelds.
+Warcraft III, Reign of Chaos and The Frozen Throne, on an open-source engine. It runs on Linux, Windows and the
+Steam Deck, plays the campaigns, skirmish, custom maps, LAN and internet games from your own copy of the game, and
+stays fast with thousands of units on screen.
 
 [![CI](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/saschb2b/open-work-work/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/saschb2b/open-work-work)](https://github.com/saschb2b/open-work-work/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 <p align="center">
-  <img src="docs/images/oww-tft-main-menu.jpg" width="49%" alt="The Frozen Throne main menu" />
-  <img src="docs/images/oww-lost-temple.jpg" width="49%" alt="A skirmish on Lost Temple" />
+  <img src="docs/images/oww-tft-main-menu.jpg" width="49%" alt="The Frozen Throne's main menu" />
+  <img src="docs/images/v0.4.0/pr-215-roc-melee-start-after.jpg" width="49%" alt="A Human melee start with a Town Hall, five Peasants and a Gold Mine" />
 </p>
 
-No game data ships with it: the engine reads the original MPQ archives from a Warcraft III installation you own.
-Open Work Work is not affiliated with Blizzard Entertainment. It is a Warcraft III–only fork of
-[OpenRealm](https://github.com/corepunch/open-realm), whose authors wrote the engine.
+Open Work Work ships no game data: it reads the archives of a Warcraft III you own. It is not affiliated with
+Blizzard Entertainment. It started as a fork of [OpenRealm](https://github.com/corepunch/open-realm).
 
-## Compared with the original
+<p align="center"><sub>
+Free, and it stays free. If you like it, a ★ on this repository helps other Warcraft III players find it,
+and <a href="https://buymeacoffee.com/saschb2b">a coffee</a> supports the work on it.
+</sub></p>
 
-The reference is Warcraft III 1.29.2, the last classic patch. Where Open Work Work does less, the table says so.
+## Start playing
 
-| | Warcraft III 1.29.2 | Open Work Work |
+1. **Have Warcraft III.** The reference is the 1.29.2 Legacy version from Battle.net; the original CDs work too.
+   The folder needs `War3.mpq` and `War3Local.mpq`, and `War3x.mpq` and `War3xLocal.mpq` for The Frozen
+   Throne.
+2. **Download Open Work Work** from the [latest release](https://github.com/saschb2b/open-work-work/releases/latest).
+   - **Windows:** `Open-Work-Work-Setup.exe` installs for your user without an administrator prompt and adds Start
+     menu and desktop shortcuts. If Windows says it protected your PC, choose **More info**, then **Run anyway**.
+   - **Linux and Steam Deck:** `Open-Work-Work-x86_64.AppImage`. Make it executable (Properties > Permissions, or
+     `chmod +x`) and start it. On the Deck, add it to Steam as a non-Steam game to play in Game Mode.
+3. **Start it and press Play.** The launcher finds your Warcraft III folder by itself, also in Wine and Proton
+   prefixes and on SD cards. If it does not, press **Change Folder** and pick it. Choose Reign of Chaos or The Frozen
+   Throne, then **Play**.
+
+<p align="center">
+  <img src="docs/images/v0.3.0/launcher-after.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, and the Editor and Change Folder buttons" />
+</p>
+
+The launcher also offers each new release when it is out and checks the download against its SHA-256. Everyone in a
+LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or OpenGL ES 3.0 on Linux handhelds.
+
+## Add custom maps
+
+- **Download them in the game.** Single Player > Custom Game (below Game Settings) and Local Area Network > Create
+  Game (above the map list) have an **Online Maps** button. It searches [epicwar.com](https://www.epicwar.com/),
+  downloads a map with one click and selects it for your game ([the map browser](docs/map-browser.md)).
+- **Copy the file yourself.** Put the `.w3x` or `.w3m` file into the `Maps` folder of your Open Work Work folder:
+  `~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on Windows. Create the
+  folder if it is not there; subfolders show as folders in the map list. Maps in your Warcraft III folder's `Maps`
+  are listed too.
+- **Join a game that uses it.** In LAN and internet games a map you do not have downloads from the host before the
+  game starts.
+
+## What is different from Warcraft III 1.29.2
+
+### Built for big games
+
+<p align="center">
+  <img src="docs/images/bench-2000-units.jpg" width="640" alt="The 2,000-unit test: a plaza packed with units, drawn at 157 frames per second on a laptop" />
+</p>
+
+Spawn maps, tower defenses and huge battles are where Warcraft III games slow down and stop. Open Work Work was
+rebuilt to keep them fast:
+
+| | Before | Now |
 |---|---|---|
-| Platforms | Windows, macOS | Linux, Windows, Steam Deck and other Linux handhelds |
-| First start | Installer | Finds your Warcraft III files by itself (Battle.net, Wine and Proton prefixes, SD cards); a launcher with Warcraft III's art, music and sounds opens every start with the edition, Play, the Editor, updates and the latest release's news ([the launcher](docs/first-run-setup.md)) |
-| Input | Mouse and keyboard | Mouse, keyboard or controller; Steam Deck Game Mode needs no keyboard |
-| Campaigns and skirmish | Complete | Both campaigns load and play. Computer AI, pathfinding, some abilities and effects behave differently ([what differs](docs/games/warcraft-3/progress-report.md)) |
-| Custom maps | Maps up to 1.29 | The same, plus maps saved by the Reforged World Editor, played on 1.29.2 data. Reforged-only units, abilities and frame UI are missing ([Reforged maps](docs/games/warcraft-3/reforged-maps.md)) |
-| LAN | Windows and macOS on the same patch, map download in the lobby | Linux, Windows and Steam Deck in one game, map download in the lobby, Start waits until everyone has the map |
-| Game start | Everyone starts together | The same; each player's row on the loading screen fills as that player loads |
-| A player's game crashes | That player is out | The host holds the slot for 10 minutes; the player restarts and rejoins into their own slot with units, gold and buildings ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)) |
-| Long spawn maps (Footmen Frenzy, Line Tower Wars) | Slow down over the game as leaks and units pile up | The limits that stopped long games (record pools, timers, triggers, leaked effects) are gone; thousands of units stay playable ([long spawn games](docs/games/warcraft-3/long-spawn-games.md)) |
-| CPU use | One core | The host runs the simulation and the drawing on separate cores ([threads](docs/architecture/threads.md)) |
-| Internet play | Battle.net | Not in the releases; LAN only |
-| Updates | Battle.net patcher | The launcher offers new releases and checks them against their SHA-256 ([updates](docs/updates.md)) |
-| Map editor | World Editor | A preview of its own, from the launcher's Editor button: open, edit and save maps, test-play them ([the editor](docs/editor.md)); maps made with Blizzard's World Editor play too |
+| 2,000 units on screen, laptop with integrated graphics | 36 FPS | 158 FPS, 147 while they all walk |
+| Hosting a game with 2,000 units | 116 FPS, a 120 FPS cap dropped to 68 | 277 FPS, the 120 cap holds |
+| Units in one game | Stopped at about 2,000 | No fixed limit below 32,768 entities, doodads included |
+| Timers, waits and triggers | Ran out at 4,096 | No longer run out |
+| Effects a map never cleans up | After about 10,000 deaths no unit spawned any more | Freed by themselves |
+| A LAN guest in a game with hundreds of units | Froze on updates too large to send | Gets them in small pieces |
 
-## What you need
+Units of one kind are drawn together, a crowd that moves in step is animated once, and the simulation runs on its
+own CPU core beside the drawing. The figures are this engine's own, before and after that work
+([long spawn games](docs/games/warcraft-3/long-spawn-games.md)).
 
-- Warcraft III data: the **1.29.2 Legacy** install from Battle.net (the reference version) or the original CDs.
-  The folder needs `War3.mpq` and `War3Local.mpq`, plus `War3x.mpq` and `War3xLocal.mpq` for The Frozen Throne.
-- A graphics driver with OpenGL 3.1 (or OpenGL ES 3.0 on Linux handhelds).
+### At a glance
 
-## Get it
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.4.0/pr-213-list-after.jpg" alt="The Internet Games list with Players, Game, Host and Age columns and the selected game's map" /><br>
+      <b>Internet play without an account.</b> List, host and join internet games; a missing map downloads from the
+      host.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/images/v0.4.0/pr-235-orc03-16x9-after.jpg" alt="A 16:9 screen with the 4:3 console in the middle and the map beside it" /><br>
+      <b>Wide screens.</b> On 16:9, 21:9 and 32:9 the map fills the screen beside the console, which is never
+      stretched.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/images/v0.4.0/pr-290-water-after.jpg" alt="Enhanced water on a coast, mirroring the sky and foaming at the beach" /><br>
+      <b>Enhanced lighting, water and sound.</b> Optional per-pixel lighting and reflective water, FPS limit, FSR 1
+      upscaling, FXAA and sharpening, and separate volumes for music, effects, voice and ambience.
+    </td>
+    <td valign="top">
+      <img src="docs/images/v0.4.0/pr-200-toolbar-after.jpg" alt="The map editor on Meadows with its toolbar and terrain palette" /><br>
+      <b>A map editor of its own (preview).</b> World Editor's palettes, brushes, Object Editor and dialogs, read from
+      your game files. Open, edit, save and test-play maps.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <img src="docs/images/v0.3.0/pr-104-lobby-after.jpg" alt="The lobby of Footman Frenzy 8v8 with sixteen player slots" /><br>
+      <b>Big custom games.</b> 24 players as in 1.29, and spawn maps such as Footmen Frenzy and Line Tower Wars run to
+      the end.
+    </td>
+    <td valign="top">
+      <img src="docs/images/v0.4.0/pr-213-download-after.jpg" alt="The Internet Games list showing that DotA Allstars downloads from the host on join" /><br>
+      <b>Old and new maps.</b> Maps up to 1.29 play, pre-1.24 maps such as DotA Allstars 6.61c too, and maps saved by
+      the Reforged World Editor play on 1.29.2 data.
+    </td>
+  </tr>
+</table>
 
-Download one file from the [releases page](https://github.com/saschb2b/open-work-work/releases) and start it:
+It also does what the original never did:
 
-- **Windows:** `Open-Work-Work-Setup.exe`. It installs for you alone, without an administrator prompt, puts Open Work
-  Work in the Start menu and on the desktop, and starts it. Windows may first say it protected your PC: choose
-  **More info**, then **Run anyway**. Uninstall it in Settings > Apps.
-- **Linux and the Steam Deck:** `Open-Work-Work-x86_64.AppImage`. Make it executable (Properties > Permissions, or
-  `chmod +x`) and start it; everything it needs is inside. On the Deck, add it to Steam as a non-Steam game to play
-  in Game Mode.
+- Linux, Windows and Steam Deck players join the same LAN game.
+- A player whose game crashes restarts and rejoins into their own slot, with their units, gold and buildings. The
+  host holds the slot for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)).
+- It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
 
-Both update themselves when a new release is out. Each file's SHA-256 is in `SHA256SUMS.txt`; the `.zip` and
-`.tar.gz` are the same game for copies unpacked from them.
+Not everything matches the original yet. Computer players, pathfinding and some abilities behave differently, and
+Reforged-only units and UI are missing. [What plays and what differs](docs/games/warcraft-3/progress-report.md) keeps
+the current list.
 
-Every start opens the launcher: your Warcraft III files (found by itself on the first start, **Change** for another
-folder), Reign of Chaos or The Frozen Throne, **Play**, updates and what the newest release brings. Its settings can
-start the game directly instead; `-play` does the same once, and `-launcher` brings the page back.
+## Build from source
 
-## Build it
-
-Linux (Ubuntu or Debian; the full package list is [tools/ci/apt-packages.txt](tools/ci/apt-packages.txt)):
+On Ubuntu or Debian (the full package list is [tools/ci/apt-packages.txt](tools/ci/apt-packages.txt)):
 
 ```bash
 sudo apt-get install build-essential pkg-config libsdl2-dev \
@@ -73,21 +143,28 @@ make -j BUILD=release FFMPEG=1 build
 build/bin/openwarcraft3
 ```
 
-`FFMPEG=1` adds the cinematics and music. Windows builds use MSYS2: see [docs/windows-build.md](docs/windows-build.md).
-
-## Playing
-
-Settings live in `~/.local/share/warcraft-3/` (`%APPDATA%\warcraft-3\` on Windows), and maps you add go in its `Maps`
-folder. LAN games need every player on the same release; the launcher says when yours cannot play with theirs.
-Command-line options and cvars are listed in [docs/architecture/runtime.md](docs/architecture/runtime.md).
+`FFMPEG=1` adds the cinematics and music. Windows builds use MSYS2 ([docs/windows-build.md](docs/windows-build.md)).
+Command-line options and settings are in [docs/architecture/runtime.md](docs/architecture/runtime.md).
 
 ## Contributing
 
-Bug reports and feature ideas are welcome: the [issue forms](https://github.com/saschb2b/open-work-work/issues/new/choose)
-ask for what helps. Please never attach game files. Pull requests go against `dev`.
-[AGENTS.md](AGENTS.md) has the rules, the build and test commands, and a map of the documentation.
+Report bugs and ideas through the [issue forms](https://github.com/saschb2b/open-work-work/issues/new/choose), and
+never attach game files. Pull requests go against `dev`; [AGENTS.md](AGENTS.md) has the rules, the build and test
+commands and a map of the documentation.
 
 ## License
 
 MIT, see [LICENSE](LICENSE). Vendored libraries keep their own licenses
 ([docs/vendored-dependencies.md](docs/vendored-dependencies.md)).
+
+<p align="center">
+<a href="https://github.com/saschb2b/open-work-work/releases/latest">Download</a>
+&nbsp;·&nbsp;
+<a href="CHANGELOG.md">Changelog</a>
+&nbsp;·&nbsp;
+<a href="https://github.com/saschb2b/open-work-work/issues/new/choose">Report a bug</a>
+&nbsp;·&nbsp;
+<a href="AGENTS.md">For developers</a>
+&nbsp;·&nbsp;
+<a href="https://buymeacoffee.com/saschb2b">Buy me a coffee</a>
+</p>
