@@ -50,6 +50,30 @@ LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or 
 
 ## What is different from Warcraft III 1.29.2
 
+### Built for big games
+
+<p align="center">
+  <img src="docs/images/bench-2000-units.jpg" width="640" alt="The 2,000-unit test: a plaza packed with units, drawn at 157 frames per second on a laptop" />
+</p>
+
+Spawn maps, tower defenses and huge battles are where Warcraft III games slow down and stop. Open Work Work was
+rebuilt to keep them fast:
+
+| | Before | Now |
+|---|---|---|
+| 2,000 units on screen, laptop with integrated graphics | 36 FPS | 158 FPS, 147 while they all walk |
+| Hosting a game with 2,000 units | 116 FPS, a 120 FPS cap dropped to 68 | 277 FPS, the 120 cap holds |
+| Units in one game | Stopped at about 2,000 | No fixed limit below 32,768 entities, doodads included |
+| Timers, waits and triggers | Ran out at 4,096 | No longer run out |
+| Effects a map never cleans up | After about 10,000 deaths no unit spawned any more | Freed by themselves |
+| A LAN guest in a game with hundreds of units | Froze on updates too large to send | Gets them in small pieces |
+
+Units of one kind are drawn together, a crowd that moves in step is animated once, and the simulation runs on its
+own CPU core beside the drawing. The figures are this engine's own, before and after that work
+([long spawn games](docs/games/warcraft-3/long-spawn-games.md)).
+
+### At a glance
+
 <table>
   <tr>
     <td width="50%" valign="top">
@@ -78,8 +102,8 @@ LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or 
   <tr>
     <td valign="top">
       <img src="docs/images/v0.3.0/pr-104-lobby-after.jpg" alt="The lobby of Footman Frenzy 8v8 with sixteen player slots" /><br>
-      <b>Big custom games.</b> 24 players as in 1.29, and long spawn maps such as Footmen Frenzy and Line Tower Wars
-      stay playable with thousands of units.
+      <b>Big custom games.</b> 24 players as in 1.29, and spawn maps such as Footmen Frenzy and Line Tower Wars run to
+      the end.
     </td>
     <td valign="top">
       <img src="docs/images/v0.4.0/pr-213-download-after.jpg" alt="The Internet Games list showing that DotA Allstars downloads from the host on join" /><br>
@@ -95,7 +119,6 @@ It also does what the original never did:
 - A player whose game crashes restarts and rejoins into their own slot, with their units, gold and buildings. The
   host holds the slot for ten minutes ([LAN rejoin](docs/architecture/network.md#lan-rejoin-protocol-29)).
 - It plays with mouse and keyboard or a controller; on the Steam Deck in Game Mode no keyboard is needed.
-- The simulation and the drawing run on separate cores.
 
 Not everything matches the original yet. Computer players, pathfinding and some abilities behave differently, and
 Reforged-only units and UI are missing. [What plays and what differs](docs/games/warcraft-3/progress-report.md) keeps
