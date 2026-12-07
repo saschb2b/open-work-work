@@ -445,7 +445,9 @@ static void contract_extended(creepExtendedCase_t const *c) {
             f.caster->health.value = 200;
             f.caster->mana.value = 200;
         }
-        T_ASSERT(S_CastPointTargetSpell(f.caster, id, &point));
+        /* Andm is Abolish Magic, cast on one unit (Rng1, no Area1); the others dispel around a point. */
+        if (id == FS_SLKKey("Andm")) T_ASSERT(S_CastUnitTargetSpell(f.caster, id, f.enemy));
+        else T_ASSERT(S_CastPointTargetSpell(f.caster, id, &point));
         contract_ext_tick(1500, f.caster); /* Devour Magic's authored missile may delay impact. */
         T_ASSERT(!S_UnitHasStatus(f.enemy, FS_SLKKey("Binf")));
         if (k == CE_POINT_DISPEL_DRAIN)

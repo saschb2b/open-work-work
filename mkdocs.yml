@@ -59,6 +59,7 @@ nav:
         - Pathfinding And Harvest Reachability: games/warcraft-3/pathfinding.md
         - Long Spawn Games: games/warcraft-3/long-spawn-games.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
+        - Using An Item From A Script: games/warcraft-3/script-item-use.md
         - Breakable Destructables: games/warcraft-3/breakable-destructables.md
         - UI System: games/warcraft-3/architecture/ui.md
         - UI Flow: games/warcraft-3/architecture/ui-flow.md
@@ -84,6 +85,7 @@ nav:
     - GitHub Releases: releasing.md
     - Release Notes:
       - How They Are Written: releases/overview.md
+      - Open Work Work 0.3.0: releases/v0.3.0.md
       - Open Work Work 0.2.0: releases/v0.2.0.md
       - Open Work Work 0.1.0: releases/v0.1.0.md
     - The Game's Own Updates: updates.md

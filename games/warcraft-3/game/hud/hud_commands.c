@@ -27,6 +27,9 @@ static void UI_FormatTooltipLevel(cstring_t code, cstring_t tip, cstring_t ubert
     uint32_t lumber_cost = balance ? (uint32_t)MAX(0, balance->lumberCost) : 0;
     uint32_t food_cost = balance ? (uint32_t)MAX(0, balance->foodUsed) : 0;
 
+    /* The card shows what the purchase charges: while a hero token pays for this hero, only its food. */
+    if (ui_current_client && G_HeroTokenPays(&ui_current_client->ps, class_id)) gold_cost = lumber_cost = 0;
+
     /* Morph abilities are priced by the positive difference between their
      * authored source and destination unit rows. Resolve that from AbilityData
      * so the tooltip follows map overrides and custom morph forms. */
@@ -65,6 +68,9 @@ static void UI_FormatTooltipLevel(cstring_t code, cstring_t tip, cstring_t ubert
         lumber_cost = (uint32_t)G_UpgradeLumberCost(class_id, level_value);
         food_cost = 0;
     }
+    /* A revival is priced by the Hero its button names and by its building's factors (an Altar's or a Tavern's), not
+     * by a unit type, so its tooltip showed no price at all. */
+    if (G_HeroReturnCommandCost(code, &gold_cost, &lumber_cost)) food_cost = 0;
     uint32_t mana_cost = (uint32_t)(manacost + 0.5f);
     uint32_t gold_icon = 0;
     uint32_t lumber_icon = 0;

@@ -23,9 +23,18 @@ for dll in build/lib/*.dll; do
 done
 [[ -f "$tree/libeditor.dll" ]] || { echo "package.sh: build/lib/libeditor.dll is missing" >&2; exit 1; }
 cp -r build/share "$tree/"
+# The end-user license (EULA.txt), which installer.nsi also shows before it installs.
+mkdir -p "$tree/licenses"
+cp EULA.txt "$tree/licenses/"
+# Internet play when the build had EOS=1: game.mk puts the SDK runtime in build/bin, and it goes beside the exe.
+bash "$here/../eos/bundle.sh" "$tree" build/bin/EOSSDK-Win64-Shipping.dll "$tree"
 # A clean Windows install has no MSYS2: bundle the MinGW runtime closure beside the exe.
 bash "$here/bundle_mingw_dlls.sh" "$tree" build/bin/openwarcraft3.exe build/lib/*.dll
 ls "$tree"/avcodec-*.dll "$tree"/avformat-*.dll >/dev/null # a release plays movies and music (FFMPEG=1)
+# The LGPL FFmpeg from dist-scripts/ffmpeg/build.sh: its licence and source note, and nothing else may ship.
+mkdir -p "$tree/licenses"
+cp -r build/ffmpeg/licenses/. "$tree/licenses/"
+python3 "$here/../ffmpeg/check_license.py" "$tree"
 
 zip="$(cd "$out" && pwd)/open-work-work-windows-x64.zip"
 rm -f "$zip"

@@ -736,16 +736,51 @@ BZ_ABILITY_PROC(CAbilityItemWatcherWard) {
     return true;
 }
 
-/* Monster Lure places the authored nlur ward at the selected point. Neutral
- * hostile camps in range acquire it through their normal guarded attack path. */
-BZ_SIMPLE_SPELL_PROC(AbilityMonsterLure) {
+/* The ward's buff has reached its tick: the lure goes off, once, over the row's Area. Parking the tick at the
+ * buff's own end (or at the end of time for a ward without a duration) keeps the scheduler from calling again. */
+static void monster_lure_tick(edict_t *lure, heroabilitystatus_t *slot) {
+    if ((int32_t)(G_Time() - slot->next_tick) < 0) return;
+    slot->next_tick = slot->timestamp ? slot->timestamp : UINT32_MAX;
+    G_CreepGuardLure(lure, S_SpellNumber(slot->source_ability, ABILITY_NUMBER_AREA, slot->rank));
+}
+
+/* Monster Lure (AImo) places the authored ward (UnitID, stock nlur) at the selected point for Dur seconds. The ward
+ * carries the row's buff (BuffID, stock BImo), which is the saved owner of the activation delay: DataB seconds
+ * after placement its tick draws the Neutral Hostile camps within Area to the ward. The pull used to happen at
+ * placement, over a radius from a [Misc] key no Warcraft III archive has.
+ * TODO: DataA "Number of Lures" and DataC "Lure Interval (seconds)" are not read; what they repeat is not settled
+ * by the data (docs/games/warcraft-3/neutral-creep-guard.md). */
+BZ_ABILITY_PROC(CAbilityMonsterLure) {
+    abilityitem_t const *spell = call ? call->item : NULL;
     uint32_t level, unit_id;
+    heroabilitystatus_t *slot;
     edict_t *lure;
-    if (!caster || !spell || st.type != SPELL_TARGET_POINT) return;
-    level = S_SpellLevel(caster, spell->code);
+    float life;
+    if (msg == A_STATUS_TICK && call && call->status.slot) {
+        monster_lure_tick(ent, call->status.slot);
+        return true;
+    }
+    if (msg != A_EXECUTE) return CAbilitySimpleSpell(ent, msg, call);
+    if (!ent || !spell || !call->target || call->target->type != SPELL_TARGET_POINT) return true;
+    level = S_SpellLevel(ent, spell->code);
     unit_id = S_SpellUnitId(spell->code, level);
-    if (!unit_id) return;
-    lure = S_SummonAbilityAt(caster, spell->code, unit_id, &st.point,
-                             S_SpellDuration(spell->code, level, false));
-    if (lure) G_CreepGuardLurePlaced(lure);
+    if (!unit_id) {
+        fprintf(stderr, "WC3 Monster Lure: missing UnitID for %.4s\n", (cstring_t)&spell->code);
+        return true;
+    }
+    life = S_SpellDuration(spell->code, level, false);
+    lure = S_SummonAbilityAt(ent, spell->code, unit_id, &call->target->point, life);
+    if (!lure) return true;
+    slot = S_SpellApplyTimedStatusFromAbility(lure, spell->code, level, S_SpellBuffId(spell->code, level), life);
+    if (!slot) {
+        /* Without a buff nothing saved can hold the delay: say so and let the lure go off now. */
+        fprintf(stderr, "WC3 Monster Lure: no BuffID status for %.4s, its activation delay is skipped\n", (cstring_t)&spell->code);
+        G_CreepGuardLure(lure, S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level));
+        return true;
+    }
+    slot->source = lure;
+    slot->source_spawn_time = lure->spawn_time;
+    slot->next_tick = G_Time() + (uint32_t)(MAX(0.0f, S_SpellData(spell->code, level, 2)) * 1000.0f);
+    unit_status_invalidate_update_mask(lure); /* a ward without a duration is tracked for its tick alone */
+    return true;
 }

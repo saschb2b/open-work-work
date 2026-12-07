@@ -28,8 +28,9 @@ The pages:
   locations, its bit in every force and in the other players' ally priorities. The Unit palette's owners follow on OK.
 - **Forces**: Use Custom Forces (`0x40`) and Fixed Player Settings (`0x20`); the tree of forces and their players;
   Add (a force named `WESTRING_ICON_FORCE` and its number, no flags), Remove (an empty force only;
-  `WESTRING_ERROR_CANTREMOVEFORCE` otherwise), Rename (the force's name field, into `war3map.wts` on OK); a click on
-  a player and then on a force moves it there (`W3_SetForce`); the four flags per force (allied, allied victory,
+  `WESTRING_ERROR_CANTREMOVEFORCE` otherwise), Rename (the force's name field, into `war3map.wts` on OK); a player
+  dragged onto a force, or a click on a player and then on a force, moves it there (`W3_SetForce`,
+  [dragging](force-drag.md)); the four flags per force (allied, allied victory,
   shared vision, shared unit control, shared advanced unit control).
 - **Techtree** and **Abilities**: Use Custom Techtree (`0x80`) or Custom Abilities (`0x100`); the players to apply
   to; race, type and (Techtree) Melee or Campaign; a check per object: unchecked is an entry of `war3map.w3i`'s tech
@@ -50,8 +51,8 @@ holding every player (`0xFFFFFFFF`, which removing a player leaves as it is); a 
   menu (the map's own `war3map.w3a` abilities are not listed), each upgrade level's own icon (the first is shown for
   all), the names of levels a profile does not name, the warnings before a custom flag is turned off
   (`WESTRING_WARNING_REVERTINGTECHTREE`, `_REVERTINGALLYPRI`), Reset's defaults (greyed), and the colour box (World
-  Editor draws the TeamColor texture; the editor fills the player's colour). Players move between forces by two
-  clicks where World Editor drags them.
+  Editor draws the TeamColor texture; the editor fills the player's colour). A player dragged between forces
+  shows no drag picture under the pointer ([dragging](force-drag.md)'s TODO).
 
 | File | What it does |
 |---|---|

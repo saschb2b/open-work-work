@@ -74,6 +74,8 @@ static float get_unit_collision(pathTex_t const *pathtex) {
 bool player_pay(player_t *ps, uint32_t project) {
     UnitBalance_t const *b;
     if (!ps) return false;
+    /* A hero token pays for a hero in place of its gold and lumber; the token was never spent before. */
+    if (G_HeroTokenPays(ps, project)) return ps->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS]--, true;
     b = G_UnitBalance(project);
     if (b->goldCost > ps->stats[PLAYERSTATE_RESOURCE_GOLD]) return false;
     if (b->lumberCost > ps->stats[PLAYERSTATE_RESOURCE_LUMBER]) return false;
@@ -467,6 +469,9 @@ void SP_SpawnUnit(edict_t *self) {
     G_ApplyUnitAbilityTraits(self);
     self->unitinfo.MoveSpeed = b->speed;
     self->unitinfo.PropWindow = DEG2RAD(d->propWin);
+    /* Retail creation hands turnRate unscaled to the turn speed SetUnitTurnSpeed writes (Warcraft III.exe 0xb89d93);
+     * it was never set, and the turning code read the row instead, so the native changed nothing. */
+    self->unitinfo.TurnSpeed = d->turnRate;
     /* Warcraft object data owns model altitude.  Keep the mutable current
      * height separate from terrain support so SetUnitFlyHeight can change it
      * without losing the unit type's authored moveHeight/default. */
@@ -572,7 +577,7 @@ void SP_SpawnUnit(edict_t *self) {
 
     if (self->unit_state->attack1.weapon == WPN_MISSILE || self->unit_state->attack1.weapon == WPN_ARTILLERY ||
         self->unit_state->attack1.weapon == WPN_MSPLASH || self->unit_state->attack1.weapon == WPN_MBOUNCE ||
-        self->unit_state->attack1.weapon == WPN_ALINE) {
+        self->unit_state->attack1.weapon == WPN_ALINE || self->unit_state->attack1.weapon == WPN_MLINE) {
         self->unit_state->attack1.origin.x = G_UnitAttack1LaunchX(self->class_id);
         self->unit_state->attack1.origin.y = G_UnitAttack1LaunchY(self->class_id);
         self->unit_state->attack1.origin.z = G_UnitAttack1LaunchZ(self->class_id);
@@ -582,7 +587,7 @@ void SP_SpawnUnit(edict_t *self) {
     }
     if (self->unit_state->attack2.weapon == WPN_MISSILE || self->unit_state->attack2.weapon == WPN_ARTILLERY ||
         self->unit_state->attack2.weapon == WPN_MSPLASH || self->unit_state->attack2.weapon == WPN_MBOUNCE ||
-        self->unit_state->attack2.weapon == WPN_ALINE) {
+        self->unit_state->attack2.weapon == WPN_ALINE || self->unit_state->attack2.weapon == WPN_MLINE) {
         self->unit_state->attack2.origin.x = G_UnitAttack1LaunchX(self->class_id);
         self->unit_state->attack2.origin.y = G_UnitAttack1LaunchY(self->class_id);
         self->unit_state->attack2.origin.z = G_UnitAttack1LaunchZ(self->class_id);
@@ -612,8 +617,7 @@ void SP_SpawnUnit(edict_t *self) {
     /* `auto` / `udaa` is Warcraft's Default Active Ability rawcode.  Feed it
      * through the ordinary toggle path so ability policy, scheduler state,
      * and command-card presentation all start from the same state. */
-    if (self->data.UnitAbilities && self->data.UnitAbilities->defaultActiveAbility)
-        G_SetUnitAutocast(self, self->data.UnitAbilities->defaultActiveAbility, true);
+    G_ApplyDefaultAutocast(self);
 }
 
 /* Walkable destructables are sparse, so keep a level list instead of scanning every map edict per unit tick. */

@@ -841,6 +841,18 @@ void S_GoldMineSetResourceAmount(edict_t *mine, uint32_t amount) {
     else if (mine) mine->resources = amount;
 }
 
+/* The gold a player can gather at this unit, which is how the computer player's town and harvest natives see mines:
+ * a free Gold Mine's own gold, and for a Haunted or Entangled mine the player owns the gold of the mine under it.
+ * Zero for another player's overlay and for the Gold Mine hidden under any overlay, which S_GoldMineCanHarvest
+ * passes because it still holds the gold. */
+uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine) {
+    edict_t *parent;
+    if (!mine || !mine->inuse || M_IsDead(mine)) return 0;
+    if (!goldmine_is_overlay_type(mine))
+        return S_GoldMineCanHarvest(mine) && !mineoverlay_parent_in_use(mine, NULL) ? mine->resources : 0;
+    return mine->s.player == player && (parent = mineoverlay_parent(mine)) ? parent->resources : 0;
+}
+
 bool S_AcolyteHarvestIsActive(edict_t const *worker) {
     acolyteMine_t *amine = G_GetAcolyteMine(worker);
     edict_t const *mine;

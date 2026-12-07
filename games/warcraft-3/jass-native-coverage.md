@@ -801,8 +801,8 @@ allocates that typed handle; it is not an integer argument. Retail TFT `common.a
 assertion. Both natives now consume `jass_checkhandle(..., "version")`.
 
 `wc3_api.version_queries_accept_typed_handles` exercises both converted versions through both native callbacks.
-This correction preserves the existing RoC-only version-reporting policy (`VersionGet` returns 0); expansion-aware
-version reporting remains a separate conformance gap.
+The natives answer for the edition being played (`fs_expansion`); `wc3_version.*` covers both editions and
+[the JASS contracts](../../docs/games/warcraft-3/custom-map-script-contracts.md#jass) hold the rule.
 
 After the handle correction, the bounded Twisted Meadows lobby reached gameplay. `MeleeDifficulty` is now registered
 for the AI VM and returns the AI's own player's lobby slot level on `common.ai`'s scale (`MELEE_NORMAL` = `2` without a

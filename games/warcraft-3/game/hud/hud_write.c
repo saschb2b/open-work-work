@@ -295,9 +295,10 @@ cstring_t UI_FormatMessageText(cstring_t text) {
     return out;
 }
 
-/* Widescreen console tiles are written for wide clients only (docs/architecture/ui-canvas.md).  Registering
- * their keys while ConsoleUI.fdf is parsed would put the art in CS_IMAGES for every session, so these keys
- * get a deferred handle instead and reach game_test_media.ImageIndex the first time a wide client's console is written. */
+/* Widescreen console tiles are hidden at load and never written (docs/architecture/ui-canvas.md).  Registering
+ * their keys while ConsoleUI.fdf is parsed would put art nobody sees in CS_IMAGES, so these keys get a deferred
+ * handle instead, which only a write would resolve; the handle also names the frames UI_HideConsoleWideChrome
+ * hides. */
 static cstring_t const hud_wide_chrome_keys[] = { "ConsoleTexture05", "ConsoleTexture06", NULL };
 
 /* The stock Default skin maps EscMenuBackground and EscMenuButtonBackground to the same Human texture.

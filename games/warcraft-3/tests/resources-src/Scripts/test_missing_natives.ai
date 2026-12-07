@@ -1,0 +1,22 @@
+// Calls every common.ai native that t_ai_missing_natives.c covers, in a world with no units.
+// MissingAIAction is the fixture's unregistered native: reaching it stops the script with a runtime error.
+function main takes nothing returns nothing
+    call DebugS("debug")
+    call DebugFI("value %d", 1)
+    call DebugUnitID("unit", 'hfoo')
+    if DoAiScriptDebug() then
+        call MissingAIAction()
+    endif
+    if CreepsOnMap() then
+        call MissingAIAction()
+    endif
+    if GetBuilding(Player(2)) != null then
+        call MissingAIAction()
+    endif
+    call Unsummon(null)
+    call AttackMoveXY(512, 256)
+    if SuicidePlayerUnits(Player(1), false) then
+        call MissingAIAction()
+    endif
+    call Sleep(1000.0)
+endfunction

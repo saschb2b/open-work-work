@@ -91,8 +91,22 @@ uint32_t GetUnitFlyHeight(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
     return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
 }
-UNITINFO_ACCESS(TurnSpeed);
-UNITINFO_ACCESS(AcquireRange);
+/* The turn speed unit_turn_toward reads, in UnitData turnRate's radians per 0.03 s. Retail's setter (Warcraft III.exe
+ * 0x8009d0, 0x803990) keeps the value modulo 2 pi with a floor of 0.001. The natives wrote a field nothing read. */
+uint32_t SetUnitTurnSpeed(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    float const speed = fmodf((float)jass_checknumber(j, 2), 2.0f * (float)M_PI);
+    if (whichUnit) whichUnit->unitinfo.TurnSpeed = MAX(speed, 0.001f);
+    return 0;
+}
+uint32_t GetUnitTurnSpeed(jass_t *j) {
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
+    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.TurnSpeed : 0);
+}
+/* The range the idle scan acquires with (G_AcquisitionRange). The natives used to write and read
+ * unitinfo.AcquireRange, which nothing consumed, so a melee map's SetUnitAcquireRange(u, 200.0) on each creep
+ * did nothing and camps attacked from their UnitWeapons acquire of 500 or 600. */
+UNIT_ACCESS(AcquireRange, runtime.acquisition_range);
 
 /* UnitData.uprw is authored in degrees, while the native setter/getter use
  * radians. Keep the runtime value in native units for movement and JASS. */
@@ -264,11 +278,13 @@ uint32_t SetUnitPosition(jass_t *j) {
 }
 uint32_t GetUnitDefaultAcquireRange(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.AcquireRange : 0);
+    /* The unit type's authored UnitWeapons acquire, whatever SetUnitAcquireRange stored; it returned 0. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitWeapons ? whichUnit->data.UnitWeapons->acquisitionRange : 0);
 }
 uint32_t GetUnitDefaultTurnSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.TurnSpeed : 0);
+    /* The type's turnRate (Warcraft III.exe 0x497570), whatever SetUnitTurnSpeed stored; it returned the stored value. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitData ? whichUnit->data.UnitData->turnRate : 0);
 }
 uint32_t GetUnitDefaultPropWindow(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -927,23 +943,22 @@ uint32_t UnitItemInSlot(jass_t *j) {
     if (!item) return jass_pushnullhandle(j, "item");
     return jass_pushlighthandle(j, item, "item");
 }
+/* The three use natives order the unit to use an item it carries as a click on that item's slot does
+ * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken; they were
+ * stubs that returned false, so Monolith's computer ally never used its shard. */
 uint32_t UnitUseItem(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE)));
 }
 uint32_t UnitUseItemPoint(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    spellTarget_t const aim = { .type = SPELL_TARGET_POINT, .point = { jass_checknumber(j, 3), jass_checknumber(j, 4) } };
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &aim));
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    //handle_t target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    edict_t *target = jass_checkhandle(j, 3, "widget");
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
@@ -988,7 +1003,9 @@ uint32_t GetUnitLoc(jass_t *j) {
 }
 uint32_t GetUnitDefaultMoveSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.MoveSpeed : 0);
+    /* The type's UnitBalance spd; it returned the current base speed, so after SetUnitMoveSpeed a script's
+     * "reset to default" kept the set speed. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitBalance ? whichUnit->data.UnitBalance->speed : 0);
 }
 uint32_t GetOwningPlayer(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

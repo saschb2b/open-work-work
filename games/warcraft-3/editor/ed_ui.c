@@ -37,6 +37,7 @@
 #include "ed_sound.h"
 #include "ed_misc.h"
 #include "ed_status.h"
+#include "ed_fit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -360,8 +361,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e)) return;
-    if (Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
@@ -457,7 +457,8 @@ static void Ed_MenuBar(void) {
         nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
-            uint32_t const rows = ed_menus[m].count + ed_menus[m].rows + (m ? 0 : Ed_RecentCount()); /* File: recent */
+            /* a feature's rows after the items, and File ends with the recent maps */
+            uint32_t const rows = ed_menus[m].count + ed_menus[m].rows + (m ? 0 : Ed_RecentCount());
             float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
             if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
@@ -481,7 +482,7 @@ bool Ed_ToolButton(uint32_t gl, cstring_t tip, bool can) {
     struct nk_image const img = nk_image_id((int)gl);
     float const m = ed_tool.padding.x;
     struct nk_rect r;
-    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, tip);
+    if (nk_widget_is_hovered(ed.nk)) Ed_Tooltip(tip);
     if (can) return nk_button_image_styled(ed.nk, &ed_tool, img);
     if (nk_widget(&r, ed.nk)) {
         struct nk_rect const icon = nk_rect(r.x + m, r.y + m, r.w - 2 * m, r.h - 2 * m);
@@ -568,7 +569,7 @@ bool Ed_PalButton(edButton_t const *b, bool chosen) {
     struct nk_image const img = b->atlas.width ? nk_subimage_id((int)b->gl, (nk_ushort)b->atlas.width,
                                                                  (nk_ushort)b->atlas.height, nk_rect(0, 0, cell, cell))
                                                : nk_image_id((int)b->gl);
-    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, b->text);
+    if (nk_widget_is_hovered(ed.nk)) Ed_Tooltip(b->text);
     bool const hit = nk_button_image_styled(ed.nk, &ed_pal_button, img);
     if (chosen) nk_fill_rect(nk_window_get_canvas(ed.nk), r, 0, ed.picked);
     return hit;

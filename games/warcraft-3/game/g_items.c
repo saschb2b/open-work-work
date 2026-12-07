@@ -12,6 +12,25 @@ uint32_t G_ItemTypeFromClass(cstring_t cls) {
     return 7; /* ITEM_TYPE_UNKNOWN */
 }
 
+/* Misc key and stock 1.29.2 value of each itemReach_t; `warned` logs a missing key once, not every frame. */
+static struct { cstring_t key; float stock; bool warned; } item_reaches[ITEM_REACH_COUNT] = {
+    [ITEM_REACH_DROP] = { "DropItemRange", ITEM_DROP_RANGE },
+    [ITEM_REACH_GIVE] = { "GiveItemRange", ITEM_GIVE_RANGE },
+    [ITEM_REACH_PICKUP] = { "PickupItemRange", ITEM_PICKUP_RANGE },
+    [ITEM_REACH_PAWN] = { "PawnItemRange", ITEM_PAWN_RANGE },
+};
+
+/* One reader for the four item reaches, so each use names its own key and a map's war3mapMisc.txt can move it.
+ * Drop and pawn used to borrow a hardcoded 150 and GiveItemRange. */
+float G_ItemReach(itemReach_t which) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", item_reaches[which].key);
+    if (value) return MAX(0.0f, atof(value));
+    if (!item_reaches[which].warned)
+        fprintf(stderr, "WC3 items: missing Misc.%s; using %.0f\n", item_reaches[which].key, item_reaches[which].stock);
+    item_reaches[which].warned = true;
+    return item_reaches[which].stock;
+}
+
 static float G_MiscVectorValue(cstring_t name, uint32_t index) {
     cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", name);
     if (!value) {
@@ -701,7 +720,7 @@ static void G_PickupItemThink(edict_t *unit) {
     }
 
     distance = M_DistanceToGoal(unit);
-    if (distance <= ITEM_PICKUP_RANGE) {
+    if (distance <= G_ItemReach(ITEM_REACH_PICKUP)) {
         if (!G_PickupItem(unit, item) && G_FindFreeInventorySlot(unit) < 0 &&
             !G_CanConsumePickupPowerup(unit, item)) {
             G_ShowInventoryFull(unit);
@@ -872,7 +891,8 @@ static void G_DropItemThink(edict_t *unit) {
     }
 
     distance = M_DistanceToGoal(unit);
-    if (distance <= ITEM_DROP_RANGE) {
+    /* Retail releases the item from DropItemRange (100), not from the 150 of a pickup or a handoff. */
+    if (distance <= G_ItemReach(ITEM_REACH_DROP)) {
         vec2_t const position = destination->s.origin2;
         G_DropItemAt(unit, (uint32_t)slot, &position);
         G_StopDropItemOrder(unit);
@@ -895,9 +915,7 @@ static umove_t item_move_drop = {
 /* Use the authored GiveItemRange for unit-target handoff (separate from
  * DropItemRange). The two collision radii are included in unit reach. */
 static float G_GiveItemReach(edict_t const *source, edict_t const *recipient) {
-    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", "GiveItemRange");
-    float range = value ? atof(value) : ITEM_DROP_RANGE;
-    return MAX(0.0f, range) + MAX(0.0f, source->collision) + MAX(0.0f, recipient->collision);
+    return G_ItemReach(ITEM_REACH_GIVE) + MAX(0.0f, source->collision) + MAX(0.0f, recipient->collision);
 }
 
 static bool G_CanGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient) {
@@ -971,6 +989,62 @@ bool G_OrderGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient) {
     }
     move_reset_progress(source);
     unit_setmove(source, &item_move_give);
+    /* unit_setmove clears a pending item_drop when replacing an old order. */
+    source->orders->item_drop = item;
+    unit_setanimation(source, "stand");
+    return true;
+}
+
+/* Whether `source` may still sell `item` to `shop`, wherever it stands; fills the sale for its owner's client. */
+static bool G_PawnOrderValid(edict_t *source, edict_t *item, edict_t *shop, shopPawnItemParams_t *sale) {
+    if (!source || !shop || !G_UnitIsWorldActive(source) || M_IsDead(source) || !G_UnitIsWorldActive(shop) ||
+        M_IsDead(shop) || !G_InventoryCanDropItems(source)) return false;
+    *sale = MAKE(shopPawnItemParams_t, .clent = G_GetPlayerEntityByNumber(source->s.player), .shop = shop, .carrier = source, .item = item);
+    return G_ShopCanPawnItem(sale);
+}
+
+/* The approach of a sale: walk to the shop as a give walks to its recipient, and sell on entering PawnItemRange.
+ * The sale is decided here, on arrival, so an item or a shop that changed on the way is refused. */
+static void G_PawnItemThink(edict_t *source) {
+    edict_t *item = source->orders ? source->orders->item_drop : NULL;
+    shopPawnItemParams_t sale;
+    float distance, move_distance;
+
+    if (!G_PawnOrderValid(source, item, source->goalentity, &sale)) {
+        G_StopDropItemOrder(source);
+        return;
+    }
+    distance = M_DistanceToGoal(source);
+    if (distance <= G_ShopPawnReach(source, sale.shop)) {
+        G_ShopPawnItem(&sale);
+        G_StopDropItemOrder(source);
+        return;
+    }
+    move_distance = unit_movedistance(source);
+    if (move_is_blocked(source, distance, move_distance)) {
+        G_StopDropItemOrder(source);
+        return;
+    }
+    unit_changeangle(source);
+    unit_moveindirection(source);
+}
+
+static umove_t item_move_pawn = {
+    .animation = "walk", .think = G_PawnItemThink, .endfunc = NULL, .proc = CAbilityInventory, .travel = true
+};
+
+/* Sells a carried item to a shop: at once from within PawnItemRange, as before, and otherwise by walking there
+ * first. The order used to fail from outside the range, which retail answers by sending the Hero over. */
+bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop) {
+    shopPawnItemParams_t sale;
+
+    if (!G_PawnOrderValid(source, item, shop, &sale)) return false;
+    if (Vector2_distance(&source->s.origin2, &shop->s.origin2) <= G_ShopPawnReach(source, shop))
+        return G_ShopPawnItem(&sale);
+    if (source->aiflags & AI_IMMOBILE) return false;
+    source->goalentity = shop;
+    move_reset_progress(source);
+    unit_setmove(source, &item_move_pawn);
     /* unit_setmove clears a pending item_drop when replacing an old order. */
     source->orders->item_drop = item;
     unit_setanimation(source, "stand");

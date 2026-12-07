@@ -1,5 +1,37 @@
 #include "s_skills.h"
 
+#define WC3_TRAIN_REFUND_RATE 1.0 // fraction; 1.29.2's Misc TrainRefundRate; used when the data has no key
+#define WC3_RESEARCH_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ResearchRefundRate; used when the data has no key
+#define WC3_REVIVE_REFUND_RATE 1.0 // fraction; 1.29.2's Misc ReviveRefundRate; used when the data has no key
+#define WC3_MAX_REVIVE_GOLD 700 // gold; 1.29.2's Misc HeroMaxReviveCostGold; used when the data has no key
+#define WC3_MAX_REVIVE_LUMBER 0 // lumber; 1.29.2's Misc HeroMaxReviveCostLumber; used when the data has no key
+#define WC3_MAX_REVIVE_TIME 150 // seconds; 1.29.2's Misc HeroMaxReviveTime; used when the data has no key
+
+/* The Misc (MiscGame.txt) keys that price a dead Hero's return, one row per heroReturn_t. Gold and lumber each have
+ * a base and a per-level factor under one shared maximum factor; the Tavern's absolute caps are read as these keys,
+ * the Altar's (which have stock defaults) by HeroReviveCap, and only the Altar's Revive takes time. Read by
+ * HeroReviveValues. */
+typedef struct {
+    cstring_t base, level, lumberBase, lumberLevel, maxFactor, maxGold, maxLumber;
+} heroCostKeys_t;
+
+static heroCostKeys_t const hero_cost_keys[HERO_RETURN_COUNT] = {
+    [HERO_RETURN_REVIVE] = {
+        .base = "ReviveBaseFactor", .level = "ReviveLevelFactor",
+        .lumberBase = "ReviveBaseLumberFactor", .lumberLevel = "ReviveLumberLevelFactor",
+        .maxFactor = "ReviveMaxFactor" },
+    [HERO_RETURN_AWAKEN] = {
+        .base = "AwakenBaseFactor", .level = "AwakenLevelFactor",
+        .lumberBase = "AwakenBaseLumberFactor", .lumberLevel = "AwakenLumberLevelFactor",
+        .maxFactor = "AwakenMaxFactor", .maxGold = "HeroMaxAwakenCostGold", .maxLumber = "HeroMaxAwakenCostLumber" },
+};
+
+/* HeroReviveValues' answer: what the return charges, and the seconds an Altar's queue takes (0 at a Tavern). */
+typedef struct {
+    uint32_t gold, lumber;
+    float seconds;
+} heroCost_t;
+
 static void RefreshTrainingQueue(edict_t *producer) {
     gameClient_t *client;
     edict_t *clent;
@@ -76,9 +108,18 @@ static void RefundTrainingCost(edict_t *item) {
     if (!item || !item->data.UnitBalance) return;
     player = G_GetPlayerByNumber(item->s.player);
     if (!player) return;
+    /* A hero bought with a token gives the token back, not the gold and lumber it never cost. */
+    if (G_UnitHasFlag(item, UNIT_FLAG_TRAINING_TOKEN)) {
+        player->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS]++;
+        return;
+    }
     balance = item->data.UnitBalance;
-    gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] + MAX(0, balance->goldCost);
-    lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] + MAX(0, balance->lumberCost);
+    /* All of the cost came back whatever Misc said; TrainRefundRate ("currently applied regardless of location in
+     * queue") sets the share. */
+    gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] +
+        G_CancelRefund("TrainRefundRate", WC3_TRAIN_REFUND_RATE, balance->goldCost);
+    lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] +
+        G_CancelRefund("TrainRefundRate", WC3_TRAIN_REFUND_RATE, balance->lumberCost);
     player->stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
     player->stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
 }
@@ -140,8 +181,11 @@ static void RefundResearchCost(edict_t *item) {
     if (!item || !(study && study->upgrade)) return;
     player = G_GetPlayerByNumber(item->s.player);
     if (!player) return;
-    gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] + MAX(0, study->gold);
-    lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] + MAX(0, study->lumber);
+    /* All of the charge came back whatever Misc said; ResearchRefundRate sets the share. */
+    gold = (int32_t)player->stats[PLAYERSTATE_RESOURCE_GOLD] +
+        G_CancelRefund("ResearchRefundRate", WC3_RESEARCH_REFUND_RATE, study->gold);
+    lumber = (int32_t)player->stats[PLAYERSTATE_RESOURCE_LUMBER] +
+        G_CancelRefund("ResearchRefundRate", WC3_RESEARCH_REFUND_RATE, study->lumber);
     player->stats[PLAYERSTATE_RESOURCE_GOLD] = G_ClampResource(gold);
     player->stats[PLAYERSTATE_RESOURCE_LUMBER] = G_ClampResource(lumber);
 }
@@ -244,6 +288,15 @@ void G_CancelTrainingQueue(edict_t *producer, bool refund) {
     }
 }
 
+/* An Altar's absolute cap ("// Max revival cost of a hero": HeroMaxReviveCostGold, HeroMaxReviveCostLumber,
+ * HeroMaxReviveTime). Unlike the factors these have a stock value to fall back on, so data without them is capped as
+ * 1.29.2 is rather than left uncapped. */
+static float HeroReviveCap(cstring_t key, float stock) {
+    cstring_t value = Stb_IniCacheFind(&game.config.misc, "Misc", key);
+    /* BZ_HARDCODED_DATA_FALLBACK: the stock cap, only when the active data set leaves the key out. */
+    return value && *value ? (float)atof(value) : stock;
+}
+
 static bool HeroReviveMisc(cstring_t key, float *out) {
     cstring_t value;
     if (!key || !out) return false;
@@ -278,55 +331,116 @@ bool G_HeroCanBeRevivedAt(edict_t const *altar, edict_t const *hero) {
         G_HeroAwaitsRevival(hero) && !G_HeroIsReviving(hero);
 }
 
-static bool HeroReviveValues(edict_t const *hero, uint32_t *gold, uint32_t *lumber, float *seconds) {
-    float goldBase, goldLevel, lumberBase, lumberLevel, maxFactor;
-    float timeFactor, maxTimeFactor, factor;
+/* What bringing this Hero back costs, and for an Altar how long it takes. The Altar and the Tavern share the formula
+ * in MiscGame.txt's comments, cost * (base + perLevel * (level - 1)) held at cost * maxFactor, with their own keys;
+ * the Tavern's price is also held at HeroMaxAwakenCostGold/Lumber, and its revival takes no time. */
+static bool HeroReviveValues(edict_t const *hero, heroReturn_t kind, heroCost_t *out) {
+    heroCostKeys_t const *keys = &hero_cost_keys[kind];
+    float goldBase, goldLevel, lumberBase, lumberLevel, maxFactor, maxGold = 0, maxLumber = 0;
+    float timeFactor = 0, maxTimeFactor = 0, maxTime = 0, factor, cost;
     uint32_t level;
+    bool capped = keys->maxGold != NULL;
+    *out = (heroCost_t){0};
     if (!hero || !hero->data.UnitBalance || !G_UnitIsHero(hero)) return false;
-    if (!HeroReviveMisc("ReviveBaseFactor", &goldBase) ||
-        !HeroReviveMisc("ReviveLevelFactor", &goldLevel) ||
-        !HeroReviveMisc("ReviveBaseLumberFactor", &lumberBase) ||
-        !HeroReviveMisc("ReviveLumberLevelFactor", &lumberLevel) ||
-        !HeroReviveMisc("ReviveMaxFactor", &maxFactor) ||
-        !HeroReviveMisc("ReviveTimeFactor", &timeFactor) ||
-        !HeroReviveMisc("ReviveMaxTimeFactor", &maxTimeFactor)) return false;
+    if (!HeroReviveMisc(keys->base, &goldBase) ||
+        !HeroReviveMisc(keys->level, &goldLevel) ||
+        !HeroReviveMisc(keys->lumberBase, &lumberBase) ||
+        !HeroReviveMisc(keys->lumberLevel, &lumberLevel) ||
+        !HeroReviveMisc(keys->maxFactor, &maxFactor)) return false;
+    if (keys->maxGold &&
+        (!HeroReviveMisc(keys->maxGold, &maxGold) || !HeroReviveMisc(keys->maxLumber, &maxLumber))) return false;
+    if (kind == HERO_RETURN_REVIVE &&
+        (!HeroReviveMisc("ReviveTimeFactor", &timeFactor) ||
+         !HeroReviveMisc("ReviveMaxTimeFactor", &maxTimeFactor))) return false;
+    /* The Altar's caps were not read, so a map's expensive or slow hero revived for its full formula price. The
+     * lumber cap is literal: 1.29.2's 0 holds a revival's lumber at none, as its zero lumber factors already do. */
+    if (kind == HERO_RETURN_REVIVE) {
+        maxGold = HeroReviveCap("HeroMaxReviveCostGold", WC3_MAX_REVIVE_GOLD);
+        maxLumber = HeroReviveCap("HeroMaxReviveCostLumber", WC3_MAX_REVIVE_LUMBER);
+        maxTime = HeroReviveCap("HeroMaxReviveTime", WC3_MAX_REVIVE_TIME);
+        capped = true;
+    }
 
     level = MAX(1, hero->unit_state->hero.level);
     factor = goldBase + goldLevel * (float)(level - 1);
     if (maxFactor > 0.0f) factor = MIN(factor, maxFactor);
-    if (gold) *gold = (uint32_t)MAX(0.0f, (float)MAX(0, hero->data.UnitBalance->goldCost) * factor);
+    cost = MAX(0.0f, (float)MAX(0, hero->data.UnitBalance->goldCost) * factor);
+    out->gold = (uint32_t)(capped ? MIN(cost, MAX(0.0f, maxGold)) : cost);
 
     factor = lumberBase + lumberLevel * (float)(level - 1);
     if (maxFactor > 0.0f) factor = MIN(factor, maxFactor);
-    if (lumber) *lumber = (uint32_t)MAX(0.0f, (float)MAX(0, hero->data.UnitBalance->lumberCost) * factor);
+    cost = MAX(0.0f, (float)MAX(0, hero->data.UnitBalance->lumberCost) * factor);
+    out->lumber = (uint32_t)(capped ? MIN(cost, MAX(0.0f, maxLumber)) : cost);
 
     factor = (float)MAX(0, hero->data.UnitBalance->buildTime) * (float)level * timeFactor;
     if (maxTimeFactor > 0.0f) {
         float const maximum = (float)MAX(0, hero->data.UnitBalance->buildTime) * maxTimeFactor;
         factor = MIN(factor, maximum);
     }
+    if (kind == HERO_RETURN_REVIVE) factor = MIN(factor, MAX(0.0f, maxTime));
     /* SetPlayerHandicapReviveTime scales the owner's revive times. */
     if (hero->s.player < MAX_PLAYERS) factor *= game.clients[hero->s.player].jass.handicap_revive;
-    if (seconds) *seconds = MAX(0.0f, factor);
+    out->seconds = MAX(0.0f, factor);
     return true;
 }
 
 uint32_t G_HeroReviveGoldCost(edict_t const *hero) {
-    uint32_t value = 0;
-    HeroReviveValues(hero, &value, NULL, NULL);
-    return value;
+    heroCost_t cost;
+    HeroReviveValues(hero, HERO_RETURN_REVIVE, &cost);
+    return cost.gold;
 }
 
 uint32_t G_HeroReviveLumberCost(edict_t const *hero) {
-    uint32_t value = 0;
-    HeroReviveValues(hero, NULL, &value, NULL);
-    return value;
+    heroCost_t cost;
+    HeroReviveValues(hero, HERO_RETURN_REVIVE, &cost);
+    return cost.lumber;
 }
 
 float G_HeroReviveTime(edict_t const *hero) {
-    float value = 0.0f;
-    HeroReviveValues(hero, NULL, NULL, &value);
-    return value;
+    heroCost_t cost;
+    HeroReviveValues(hero, HERO_RETURN_REVIVE, &cost);
+    return cost.seconds;
+}
+
+/* The Tavern's price for this Hero (s_awaken.c charges it); false when Misc lacks an Awaken key, which is logged. */
+bool G_HeroAwakenCost(edict_t const *hero, uint32_t *gold, uint32_t *lumber) {
+    heroCost_t cost;
+    bool const priced = HeroReviveValues(hero, HERO_RETURN_AWAKEN, &cost);
+    *gold = cost.gold;
+    *lumber = cost.lumber;
+    return priced;
+}
+
+/* The Hero a "revive:<entity>" (Altar) or "awaken:<entity>" (Tavern) command button names, and which of the two it
+ * is. The entity number is the button's identity, so two dead Heroes of one type stay apart; NULL for any other
+ * command and for a number that is no entity in use. */
+edict_t *G_HeroReturnCommand(cstring_t command, heroReturn_t *kind) {
+    static cstring_t const prefix[HERO_RETURN_COUNT] = {
+        [HERO_RETURN_REVIVE] = "revive:",
+        [HERO_RETURN_AWAKEN] = "awaken:",
+    };
+    FOR_LOOP(i, HERO_RETURN_COUNT) {
+        size_t const skip = strlen(prefix[i]);
+        char *end = NULL;
+        unsigned long number;
+        if (!command || strncmp(command, prefix[i], skip)) continue;
+        number = strtoul(command + skip, &end, 10);
+        if (end == command + skip || *end || number >= (unsigned long)globals.num_edicts) return NULL;
+        if (kind) *kind = (heroReturn_t)i;
+        return globals.edicts[number].inuse ? &globals.edicts[number] : NULL;
+    }
+    return NULL;
+}
+
+/* The price such a button shows in its tooltip: the Hero's, by the building's factors, never a unit type's. */
+bool G_HeroReturnCommandCost(cstring_t command, uint32_t *gold, uint32_t *lumber) {
+    heroReturn_t kind;
+    heroCost_t cost;
+    edict_t const *hero = G_HeroReturnCommand(command, &kind);
+    if (!hero || !HeroReviveValues(hero, kind, &cost)) return false;
+    *gold = cost.gold;
+    *lumber = cost.lumber;
+    return true;
 }
 
 uint32_t G_ProductionQueueCount(edict_t *producer) {
@@ -377,8 +491,9 @@ static void RefundHeroRevive(edict_t *altar, edict_t *hero) {
     if (!altar || !revival) return;
     client = G_GetPlayerClientByNumber(revival->player);
     if (!client || client->ps.number != revival->player) return;
-    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, MAX(0, revival->gold));
-    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, MAX(0, revival->lumber));
+    /* All of the charge came back whatever Misc said; ReviveRefundRate sets the share. */
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_GOLD, G_CancelRefund("ReviveRefundRate", WC3_REVIVE_REFUND_RATE, revival->gold));
+    G_AddResource(&client->ps, PLAYERSTATE_RESOURCE_LUMBER, G_CancelRefund("ReviveRefundRate", WC3_REVIVE_REFUND_RATE, revival->lumber));
 }
 
 static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
@@ -392,6 +507,7 @@ static bool ShowTrainedUnit(edict_t *townhall, edict_t *unit) {
     unit->s.angle = angle;
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING, false);
     G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_FOOD_WAIT_NOTIFIED, false);
+    G_SetUnitFlag(unit, UNIT_FLAG_TRAINING_TOKEN, false);
     unit->s.renderfx &= ~RF_HIDDEN;
     /* Food Used was already reserved on this queue entity. Completion only
      * activates Food Made; it must not charge Food Used a second time. */
@@ -589,13 +705,14 @@ void unit_add_build_queue(edict_t *self, edict_t *item) {
 bool G_QueueHeroRevive(edict_t *altar, edict_t *hero) {
     gameClient_t *client;
     uint32_t gold, lumber;
-    float seconds;
+    heroCost_t cost;
 
     if (!G_HeroCanBeRevivedAt(altar, hero) || G_ProductionQueueCount(altar) >= MAX_BUILD_QUEUE) return false;
     client = G_GetPlayerClientByNumber(altar->s.player);
     if (!client || client->ps.number != altar->s.player ||
-        !HeroReviveValues(hero, &gold, &lumber, &seconds) || seconds <= 0.0f) return false;
-    if (gold > client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] ||
+        !HeroReviveValues(hero, HERO_RETURN_REVIVE, &cost) || cost.seconds <= 0.0f) return false;
+    gold = cost.gold, lumber = cost.lumber;
+    if (gold >client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] ||
         lumber > client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER]) return false;
 
     revival_t *revival = G_AddRevival(hero);
@@ -758,9 +875,10 @@ bool G_QueueResearch(edict_t *producer, uint32_t upgrade_id) {
 
 bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
     gameClient_t *client;
-    edict_t *clent;
+    edict_t *clent, *item;
     player_t *player;
     buildCommandState_t state;
+    bool token;
     char reason[128];
 
     if (!townhall || !class_id) return false;
@@ -773,8 +891,12 @@ bool SP_TrainUnit(edict_t *townhall, uint32_t class_id) {
         return false;
     }
     player = G_GetPlayerByNumber(townhall->s.player);
+    token = G_HeroTokenPays(player, class_id);
     if (player_pay(player, class_id)) {
         unit_build(townhall, class_id);
+        /* unit_build appends, so the queue's tail is the new trainee: remember what paid for it for a cancel. */
+        for (item = townhall->build; ProductionNext(item); item = ProductionNext(item));
+        G_SetUnitFlag(item, UNIT_FLAG_TRAINING_TOKEN, token);
         if (clent) {
             Get_Portrait_f(clent);
             Get_Commands_f(clent);

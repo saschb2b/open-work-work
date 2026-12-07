@@ -177,9 +177,6 @@ static void CL_SendBegin(void) {
             (unsigned)cl.playerstate.race,
             (unsigned)cl.playerstate.color);
     CL_SendCameraPreference();
-    /* The presentation class precedes begin on the same reliable channel, so ClientBegin authors the
-     * console for the window this client actually has instead of re-sending it a frame later. */
-    CL_CanvasWriteChrome();
     MSG_WriteByte(&cls.netchan.message, clc_stringcmd);
     MSG_WriteString(&cls.netchan.message, "begin");
 }
@@ -802,8 +799,10 @@ void V_RenderView(void) {
          * Use that rectangle as the real projection viewport rather than drawing a
          * full-window camera and merely clipping it afterwards. */
         cl.viewDef.viewport = (rect_t) { 0, 0.22, 1, 0.76 };
-        cl.viewDef.scissor = cl.viewDef.viewport;
-        cl.viewDef.rdflags = cl.playerstate.rdflags;
+        /* The world still fills the whole window with that framing, so a window wider than the HUD root shows the
+         * map beside the console; SCR_DrawWorldMask keeps the HUD root's own bands black. */
+        cl.viewDef.scissor = (rect_t) { 0, 0, 1, 1 };
+        cl.viewDef.rdflags = cl.playerstate.rdflags | RDF_FILL_SCISSOR;
         cl.viewDef.player = cl.playerstate.number;
         cl.viewDef.hover_entity = cl.hover_entity;
     

@@ -87,6 +87,11 @@ void reset_entities(void) {
      * fixture wipes the edict array so the next Waypoint_add reserves live
      * slots instead of reusing zeroed, non-inuse records. */
     memset(&level.waypoints, 0, sizeof(level.waypoints));
+    /* AI towns outlive their halls, so the towns of the wiped world must not carry into the next fixture. */
+    FOR_LOOP(i, MAX_PLAYERS) {
+        if (level.bots[i].towns) gi.MemFree(level.bots[i].towns);
+        level.bots[i].towns = NULL; ARRAY_COUNT(level.bots[i].towns) = 0;
+    }
     globals.max_edicts = MAX_ENTITIES;
     globals.num_edicts = game.max_clients;
     globals.edicts = g_edicts;
@@ -185,6 +190,10 @@ static void reset_test_state(void) {
     game.constants.duskTimeGameHours = 18.0f;
     game.constants.gameDayHours = 24.0f;
     game.constants.gameDayLength = 480.0f;
+    /* MiscGame.txt's speed limits, so a test that changed one (the speed rune tests do) leaves no trace. */
+    game.constants.minUnitSpeed = 150.0f;
+    game.constants.maxUnitSpeed = game.constants.maxBldgSpeed = 400.0f;
+    game.constants.minBldgSpeed = 25.0f;
     game.constants.foodCeiling = 100;
     game.constants.guardDistance = 600.0f;
     game.constants.maxGuardDistance = 1000.0f;

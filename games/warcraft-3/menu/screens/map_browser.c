@@ -167,10 +167,17 @@ static void MapBrowser_AddPopup(mbPopup_t *p, cstring_t name, mbItem_t const *it
     MapBrowser_PopupTitle(p);
 }
 
-/* Clone LocalMultiplayerJoin once and give its frames the browser's words and commands. */
+/* Clone LocalMultiplayerJoin once and give its frames the browser's words and commands. M_Shutdown clears every
+ * frame (UI_ClearTemplates) when a game starts, so the clone is made again when its root no longer holds it: the
+ * browser used to keep the cleared frames and crash on its next visit. */
 static bool MapBrowser_Build(void) {
+    uint32_t const sort = mb.sort.chosen, players = mb.players.chosen;
     frameDef_t *root;
-    if (mb.built) return true;
+    if (mb.built && mb.f.LocalMultiplayerJoin && !strcmp(mb.f.LocalMultiplayerJoin->Name, "MapBrowser")) return true;
+    mb.built = false;
+    memset(&mb.f, 0, sizeof(mb.f)), memset(&mb.list_box, 0, sizeof(mb.list_box)), memset(&mb.pane, 0, sizeof(mb.pane));
+    memset(mb.label, 0, sizeof(mb.label)), memset(mb.value, 0, sizeof(mb.value));
+    mb.desc_label = mb.desc = NULL;
     if (!mb.join.LocalMultiplayerJoin || !(root = UI_CloneFrameTree(mb.join.LocalMultiplayerJoin, NULL)) ||
         !LocalMultiplayerJoin_Bind(&mb.f, root)) {
         mi.Printf("MapBrowser: LocalMultiplayerJoin could not be cloned\n");
@@ -194,6 +201,8 @@ static bool MapBrowser_Build(void) {
     }
     MapBrowser_AddPopup(&mb.players, "Players", mb_players, sizeof(mb_players) / sizeof(*mb_players), "menu_mapsite_players");
     MapBrowser_AddPopup(&mb.sort, "Sort", mb_sorts, sizeof(mb_sorts) / sizeof(*mb_sorts), "menu_mapsite_sort");
+    mb.players.chosen = players, mb.sort.chosen = sort; /* a rebuilt screen shows the choices made before the game */
+    MapBrowser_PopupTitle(&mb.players), MapBrowser_PopupTitle(&mb.sort);
     if (mb.players.popup) UI_SetPoint(mb.players.popup, FRAMEPOINT_BOTTOMRIGHT, mb.f.GameListContainer, FRAMEPOINT_TOPRIGHT, 0.0f, 0.004f);
     if (mb.sort.popup && mb.players.popup) UI_SetPoint(mb.sort.popup, FRAMEPOINT_RIGHT, mb.players.popup, FRAMEPOINT_LEFT, -0.004f, 0.0f);
     UI_SetHidden(mb.f.AdvancedOptionsContainer, true);

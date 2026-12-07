@@ -195,12 +195,31 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     if (viewDef->rdflags & RDF_NOWORLDMODEL) tr.viewDef = saved;
 }
 
+/* RDF_FILL_SCISSOR: draw into the whole scissor rect with the viewport's framing.  The clip-space remap maps the
+ * viewport's NDC onto the scissor's, so a world point lands on the same pixel as with the plain view, and the
+ * pair (viewport = scissor, remapped projection) keeps every renderer trace and frustum consistent. */
+static void R_FillScissor(viewDef_t *view) {
+    rect_t const f = view->viewport, r = view->scissor;
+    mat4_t remap, vp = view->viewProjectionMatrix;
+    if (r.w <= 0.0f || r.h <= 0.0f || f.w <= 0.0f || f.h <= 0.0f) return;
+    Matrix4_identity(&remap);
+    remap.v[0] = f.w / r.w;
+    remap.v[5] = f.h / r.h;
+    remap.v[12] = (2.0f * (f.x - r.x) + f.w - r.w) / r.w;
+    remap.v[13] = (2.0f * (f.y - r.y) + f.h - r.h) / r.h;
+    Matrix4_multiply(&remap, &vp, &view->viewProjectionMatrix);
+    view->viewport = r;
+}
+
 void R_RenderFrame(viewDef_t const *viewDef) {
+    viewDef_t view = *viewDef;
+    if (!(view.rdflags & RDF_NOWORLDMODEL)) tr.view_image = view.viewport;
+    if (view.rdflags & RDF_FILL_SCISSOR) R_FillScissor(&view);
     R_ProfileStage(RP_SCALE);
-    bool scaled = R_BeginScaledView(viewDef);
+    bool scaled = R_BeginScaledView(&view);
     R_ProfileStage(RP_WORLD);
-    R_RenderFrameNative(viewDef);
+    R_RenderFrameNative(&view);
     R_ProfileStage(RP_SCALE);
-    if (scaled) R_EndScaledView(viewDef);
+    if (scaled) R_EndScaledView(&view);
     R_ProfileStage(RP_UI);
 }
