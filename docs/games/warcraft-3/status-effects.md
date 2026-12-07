@@ -144,6 +144,16 @@ undispellable, and transferable status semantics. Zero flags preserve the
 existing timed-status dispel rules, including Timed Life and authored Cyclone
 exceptions. Purge and Dispel Magic share `unit_status_can_dispel()`.
 
+A status's side is `unit_status_side()` (`g_buff_side.c`): the positive or
+negative bit its producer set, else the buff's own side, `G_BuffSide(code)`,
+read from the target lists of the AbilityData rows that apply the buff, with a
+short table for caster buffs. Abolish Magic and its autocast and AI sense read
+it; the rule, the table and what has no side are in
+[Buff sides](dispel-magic.md#buff-sides). The side is computed when it is
+read, so nothing is saved and producers need not set it. Spell Steal still
+needs an explicit side plus `WC3_STATUS_BUFF_TRANSFERABLE`, and
+`UnitRemoveBuffs[Ex]` still reads only explicit flags.
+
 Spell Steal transfers only statuses explicitly marked positive or negative
 and transferable, with direction checked against the source unit's relation
 to the caster. Supported families are Inner Fire, Bloodlust, and Faerie Fire;

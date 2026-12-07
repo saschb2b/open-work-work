@@ -737,8 +737,8 @@ script are never touched.
   fight (`unit_affectingcombat`) and no enemy stands within the flee policy's danger radius (`G_BotHostileNear`,
   800). Out of combat these are tried first, with the same two fractions as the potions; while one runs on the Hero
   (a status whose `source_ability` is of a dispel class, `G_BotRegenerating`) neither a second one nor a potion is
-  used for it. In a fight they stay in the pack. Healing Salve is a unit-target item: the Hero answers its own
-  prompt.
+  used for it. In a fight they stay in the pack. Healing Salve is a unit-target item: `G_OrderUseItem` refuses
+  a shape the item does not take before doing anything, so the use is tried without a target, then on the Hero.
 - **Area items.** An item whose ability row has an `Area` (Scroll of Healing, Scroll of Mana, the Replenishment and
   Regeneration scrolls) restores every friend inside it, so it is worth the sum of what those friends want by the
   same fractions, and only when `BOT_HERO_AREA_ITEM_UNITS` (3, the Hero included) of them want it. Scroll of Healing
@@ -750,11 +750,12 @@ script are never touched.
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
-- **How an item is used.** `G_BotUseItem` calls `G_UseItem`, the path of a player's inventory click, so charges,
+- **How an item is used.** `G_BotUseItem` calls `G_OrderUseItem` (`g_item_order.c`), which the script natives
+  `UnitUseItem*` use too ([script item use](script-item-use.md)): the path of a player's inventory click, so charges,
   cooldown groups, target rules and the use events are the same. That path takes the caster from the command
   client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
-  (`S_SpellEntityTarget`), the prompt is closed (`G_CancelTargetMode`) and the selection is put back.
+  (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used yet.** Everything else a Hero can carry stays in its pack: area scrolls of other classes (Restoration,
   Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of
   Teleportation, wands, summoning items and every offensive item. Units other than Heroes use no items.
