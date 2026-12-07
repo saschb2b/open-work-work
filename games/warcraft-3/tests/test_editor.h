@@ -10,7 +10,8 @@
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
  * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab,
- * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor.
+ * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor, test_editor_misc.c the Advanced
+ * menu's Gameplay Constants and Game Interface.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -77,7 +78,7 @@ typedef struct {
     struct nk_vec2 tris[TE_MAX_TRIS]; /* filled triangles' centres: symbol buttons' arrows */
     uint32_t num_tris;
     uint32_t frames, stage, renders;
-    uint32_t maximized;       /* re.MaximizeWindow calls */
+    uint32_t maximized;       /* re.SetWindowState(WINDOW_MAXIMIZED) calls */
     float desktop;            /* EdGL_Scale's answer, the desktop's UI scale; 0 is 1 */
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
     uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
@@ -149,8 +150,8 @@ uint8_t TE_Cell(uint32_t x, uint32_t y);
 uint32_t TE_Rebuilt(uint32_t const r[4]);
 edCmd_t const *TE_Stroke(float x, float y);
 void TE_Begin(teStep_t step);
-/* re.MaximizeWindow's stand-in (test_editor_window.c): counts the maximisations. */
-void TE_MaximizeWindow(void);
+/* re.SetWindowState's stand-in (test_editor_window.c): counts the maximisations. */
+void TE_SetWindowState(windowState_t state);
 void TE_Run(cstring_t map);
 
 #endif

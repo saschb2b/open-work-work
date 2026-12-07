@@ -76,6 +76,11 @@ void W3_FreeMinimapTables(w3MinimapTables_t *t);
 void W3_MinimapFor(w3MinimapTables_t *t, w3Minimap_t *in, cstring_t map);
 /* The minimap picture, W3_MINIMAP_SIZE square, malloc'ed; NULL (logged) when the terrain or the margins are empty. */
 w3Image_t *W3_BuildMinimap(w3Minimap_t const *in);
+/* A world position's place in that picture, in pixels from its top-left corner, and the world position a pixel of
+ * it shows: the map editor's minimap window draws the view's outline with the one and moves the camera with the
+ * other. False when the playable area is empty. */
+bool W3_MinimapPoint(w3eFile_t const *w3e, w3iFile_t const *w3i, float const pos[2], float out[2]);
+bool W3_MinimapWorld(w3eFile_t const *w3e, w3iFile_t const *w3i, float const pixel[2], float out[2]);
 /* The minimap icons of the placed units: gold mines and neutral buildings, then start locations, each in
  * war3mapUnits.doo's order; out's icons are malloc'ed, its version 0. */
 bool W3_BuildMinimapIcons(w3Minimap_t const *in, mmpFile_t *out);

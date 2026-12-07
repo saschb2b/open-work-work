@@ -25,6 +25,8 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data.
   - `melee [map ...]`: `maptool -melee` over the same maps; prints the ones whose melee flag World Editor's rule does
     not predict.
+  - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
+    `war3mapSkin.txt` and prints the maps with a key the editor's text edit would lose.
 - `winenv.py`: where the toolchain is on Windows (`add_tool_dirs()`), for `oww.py`, `lint.py` and any script that
   starts `gcc`, `make` or `git`.
 - `oww_mcp.py`: `doctor`, `build`, `test` and `shot` as MCP tools, registered in `.mcp.json`.
@@ -393,6 +395,14 @@ sound, and `-save` writes the map (test-assets makes `Maps/Launch-sound.w3m` and
 -save`). It exits 0 when every listed file is in the archive and every `-set` worked. See
 [the Import Manager](../docs/editor/import-manager.md) and [the Sound Editor](../docs/editor/sound-editor.md). The
 usage text of every mode is `tools/maptool_usage.inc`.
+
+`-misc` reads a map's `war3mapMisc.txt` and `war3mapSkin.txt` with the `-data` archives' `Units\MiscMetaData.slk`
+and `UI\SkinMetaData.slk` (`games/warcraft-3/common/w3_misc.c`): the keys, the ones no field names or whose value its
+field does not take (`-v` names them), the `war3map.wts` references, and the keys the editor's text edit does not
+find again; it exits 0 when there is none of the last and every reference resolves. `-set SECTION.KEY=VALUE` sets a
+key as the Gameplay Constants and Game Interface dialogs do, `-set SECTION.KEY` takes it out, `-save` writes the map
+(test-assets makes `Maps/Launch-misc.w3m` this way). See
+[Gameplay Constants and Game Interface](../docs/editor/gameplay-constants.md).
 
 `-scenario` prints `war3map.w3i`'s players (with their names and start locations), forces and scenario flags.
 `-player N,TYPE,RACE` adds a player (controller and race as `war3map.w3i` numbers them), `-force I,FLAGS` sets a

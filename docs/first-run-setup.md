@@ -3,8 +3,10 @@
 Open Work Work plays the player's own copy of Warcraft III, and nobody should need a terminal to tell the game where
 those files are. Every start opens the launcher (`client/cl_launcher.c`): one page with the install in use and its
 edition, Play, the updater, the latest release's news and the start-up settings. When no usable Warcraft III folder
-is remembered, the install chooser (`client/cl_setup.c`) opens over it first. Play mounts the chosen folder and goes
-on into the main menu in the same window, with the renderer the launcher started.
+is remembered, the install chooser (`client/cl_setup.c`) opens over it first. The launcher is a program of its own,
+as a game launcher is: Play starts the game and Editor the editor, each in a process and window of their own
+(`openwarcraft3 -play` or `-editor` with the install and the edition, `CL_StartSelf` in `client/cl_process.c`), and
+the launcher stays open until its window is closed.
 
 ![The launcher](images/launcher.jpg)
 
@@ -20,66 +22,87 @@ on into the main menu in the same window, with the renderer the launcher started
 | **Start the game directly** on (`cl_launcher 0`) | Straight into the game |
 | `-launcher` | The launcher, even with `cl_launcher 0` or a direct start |
 | `-setup` | The launcher with the chooser open, to choose another folder |
-| `-editor [map]` | Straight into the editor ([editor.md](editor.md)) in the launcher's window, with the map when one follows; without its module the launcher opens and says so |
+| `-editor [map]` | Straight into the editor ([editor.md](editor.md)), with the map when one follows; without its module the launcher opens and says so |
 | Dedicated server (`+set dedicated 1`) | Never |
 | Web, iOS, Android | Not used; those ports have their own data flow |
 
 `CL_Launcher` (called from `common/main.c` before the file system is mounted) decides this and returns
-`LAUNCH_PLAY`, `LAUNCH_EDITOR` or `LAUNCH_QUIT`. The direct-start arguments are the `launcher_direct` table in
+`LAUNCH_PLAY` or `LAUNCH_EDITOR` for a start past it, and `LAUNCH_QUIT` once its window closes: what its own Play and
+Editor start goes on in other processes. The direct-start arguments are the `launcher_direct` table in
 `cl_launcher.c`. On Windows an executable inside or next to a Warcraft III folder still finds it silently
 (`Sys_DiscoverWarcraftDataDirectory`) and remembers it, so the page shows it.
 
 ## The page
 
-- **The install in use**: its description ("Reign of Chaos + The Frozen Throne (1.29.2)") and path. **Change** opens
-  the chooser over the page; **Back** there returns without changing anything. A folder dropped on the window, or a
+- **The install in use**: its description ("Reign of Chaos + The Frozen Throne (1.29.2)") and path, right of the
+  pills at the top of the page. **Change Folder** opens the chooser over the page; **Back** there returns without changing anything. A folder dropped on the window, or a
   file inside it such as `War3.mpq`, replaces the install at once, or is explained and refused ("There is no
   War3.mpq in …"). A folder stands only for itself: `Maps` dropped from inside an install is refused, not taken as
   the install.
-- **Edition**: Reign of Chaos or The Frozen Throne, a pushed button each. The Frozen Throne is off for an install
+- **Edition**: Reign of Chaos or The Frozen Throne, two rows of one choice in the art column (the chosen one lit, with
+  a blue bar). The Frozen Throne is off for an install
   without `War3x.mpq`. The choice is the archived `cl_launcher_expansion` (1 = The Frozen Throne when the install has
   it), and the main-menu scene behind the page follows it (`MainMenu3D_exp` or `MainMenu3D`).
-- **Play** sets `data` and `fs_expansion` and goes on into the main menu. Settings that changed are written at once
-  (`writeconfig`), so a crash in the first game does not lose them.
-- **Update**: one line and one button from the updater's state (`CL_UpdateStatus`, [updates.md](updates.md)).
+- **Play** (the large blue button; the lighter square attached to it opens **Settings**) starts the game:
+  `openwarcraft3 -play -data <install> -tft|-roc`, in a process and window of its own. The launcher stays open. For
+  8 seconds (`LN_START_SHOW`) Play reads **Starting...** and the line under it says the game is starting in its own
+  window, since the game takes a moment to show; a second press within 1.5 seconds (`LN_START_HOLD`, a double click)
+  starts nothing, a later one a second game (two players on one machine for LAN). Editor does the same for the
+  editor. Settings that changed are written at once (`writeconfig`), so a crash in the first game does not lose them.
+- **Update**: one line under Play, and a button beside it only while the updater has something to do, from the
+  updater's state (`CL_UpdateStatus`, [updates.md](updates.md)); a dead button read as a broken one.
 
   | Updater | Line | Button |
   |---|---|---|
-  | Looking | Looking for a newer release... | Check Now, off |
+  | Looking | Looking for a newer release... | — |
   | Newest | Open Work Work X.Y.Z is the newest release. | Check Now |
   | Newer, installable | Open Work Work X.Y.Z is out (": LAN games need it" when the protocol differs). | Update |
   | Newer, not installable | … This copy cannot update itself (Flatpak updates it, …). | Releases |
-  | Downloading | Downloading Open Work Work X.Y.Z: N% (with a bar) | Update, off |
+  | Downloading | Downloading Open Work Work X.Y.Z: N% (with a bar) | — |
   | Ready | Open Work Work X.Y.Z is ready: restart to finish the update. | Restart |
   | Failed | The update failed: … | Try Again, or Releases when it cannot retry |
   | Development build | A development build: it does not update itself. | — |
   | Check skipped | No update check: … | Check Now |
 
   Restart quits and starts the updated copy (`CL_UpdateRestart`). The main menu no longer shows an update box.
-- **What's New**: the newest release's title and entries from `update.json` (`title`, `entries`; see
-  [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the release notes". **Release
-  Notes** opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
+- **What's New**: a card as tall as its content, with the newest release's title and entries from `update.json`
+  (`title`, `entries`; see [updates.md](updates.md#whats-new)), as many entries as fit, then "and N more in the
+  release notes". **Release Notes**, a pill under them, opens `https://github.com/saschb2b/open-work-work/releases/tag/<tag>`; without news it reads **All
   Releases** and opens the releases page.
-- **Editor**, **Settings** and **Quit**: small buttons at the top right. Editor shows only when the editor's module
-  is there: `libeditor.dll`/`.so`/`.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI`
-  ([editor.md](editor.md)). It opens the editor in this window once the data is mounted. Development builds and
-  releases (as a preview) have the module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is left
-  of Settings; without it, left from Settings goes on to Reign of Chaos.
+- **Editor**: a pill left of Change Folder, shown only when the editor's module is there: `libeditor.dll`/`.so`/
+  `.dylib` beside the program loads with `SDL_LoadObject` and exports `GetEditorAPI` ([editor.md](editor.md)). It
+  opens the editor in this window once the data is mounted. Development builds and releases (as a preview) have the
+  module; Steam Deck Game Mode never shows it. From the keyboard or D-pad it is right of Reign of Chaos; without it,
+  right from Reign of Chaos goes on to Change Folder.
+- **The title bar** is the launcher's own: the window has no system frame (`re.SetWindowChrome`), the bar left of
+  the controls moves the window, its edges resize it, and minimise, maximise (restore) and close sit at its right
+  (`re.SetWindowState`), each named by a tooltip under the mouse. Close quits, as the controller's B does; the game
+  and the editor it started keep running. The renderer keeps the frame off after every video-mode change (`R_ApplyVideoMode`): SDL ignores the
+  change while the window is fullscreen, and leaving fullscreen brought the system's frame back, two title bars.
 
 ![The settings dialog](images/launcher-settings.jpg)
 
-**Settings** holds what the game needs before it starts. Each row applies at once (`re.SetWindowSize`) and is
-written when the launcher closes:
+**Settings** holds the launcher's own choice, written when a game starts or the launcher closes:
 
 | Row | Cvar | Values |
 |---|---|---|
-| Resolution | `vid_mode`, `vid_native` | The fixed video modes, then **Desktop** (`vid_native 1`) |
-| Fullscreen | `vid_fullscreen` | On, Off |
 | Start the game directly | `cl_launcher` | On (`0`): the next start opens the main menu; `-launcher` shows the page again |
 
-Input: mouse (hover and click); keyboard (arrows, Tab, Enter or Space, Escape quits); controller (D-pad, A select,
-Start plays, X Change, Y Settings, B quits; in Settings A changes and B closes). The footer shows the controller's
-buttons once one is used. Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
+The display is the game's, not the launcher's (owner decision, 2026-12-07): the game's own Options, Video, Display
+sets a window of a fixed size or **Borderless** ([build and renderer platforms](build-and-renderer-platforms.md)).
+The launcher and the editor are desktop programs and come up in a plain window whatever it says
+(`CL_InitRendererWindowed`): the launcher 16:9 at three quarters of the desktop's height (`CL_LauncherWindow`), the
+editor maximised.
+
+Input: mouse (hover and click, the hand over a control, a tooltip naming the square beside Play); keyboard (arrows,
+Tab, Enter or Space; Escape backs out of a dialog and leaves the page as it is); controller (D-pad, A select, Start
+plays, X Change Folder, Y Settings, B quits; in Settings A changes and B closes). The focus ring shows once a key or a
+controller moves the focus, not for the mouse, which a ring on Play only confused. Keys and focus follow the page: up and down along the art column's foot (the editions, Play, the updater's button), right to the page's pills
+and the news's button; a move onto a control that is not there goes one step further, or stays. There are no input
+hints on the page. Steam Input on the Deck presents a game controller, so Game Mode needs no keyboard.
+
+While another window has the focus (the game it started) the launcher draws 10 frames a second instead of 60
+(`LN_IDLE_MS`), and none while minimised, so it takes no frames from the game.
 
 ## The chooser
 
@@ -114,34 +137,66 @@ containing `gamescope`, `SteamGamepadUI` or `GAMESCOPE_WAYLAND_DISPLAY`.
 
 ## How it looks
 
-The launcher and the chooser look like Warcraft III's own menus because they are drawn with their art. The install
-in use lends it (on a first start, the best one the search found): `War3.mpq` (plus `War3x.mpq` and `War3Patch.mpq`
-when present) is opened with `FS_AddArchive` for the launcher only. From those come the animated main-menu scene
-behind the page (`MainMenu3D_exp` for The Frozen Throne, `MainMenu3D` otherwise, rendered like
-`menu_glue_scene.c` does), the Battle.net dialog box (`DialogWar3.fdf`), the list-box frame (`ListBoxWar3.fdf`), the
-glue buttons with their keyboard and mouse-over highlights (`StandardTemplates.fdf`), Friz Quadrata
-(`Fonts\FRIZQT__.TTF`) and the template text colours. `fs_expansion` follows the page's edition, because the file
-system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed again (`FS_RemoveArchive`) and
-`fs_expansion` is set for the game, so the chosen folder is mounted normally by `FS_AddDataDirectory`. The page
-itself carries no Blizzard logo or branding: the title is "Open Work Work" and its version.
+The launcher is laid out after a modern game launcher, Blizzard's own app the owner's model (owner decision,
+2026-12-06): a dark charcoal window with its own title bar, the game's art in a full-height column on the left, Play as
+a large button with its settings attached, pills for the other actions and a card for the news. What makes it
+Warcraft III comes from the install in use (owner decision, 2026-12-07): the edition's animated main-menu scene and
+logo, its music, Friz Quadrata, a loading-screen painting over the news, the game's menu cursor and click, an accent
+per edition, and the peon's "Work, work." when the launcher starts (Open Work Work). No Blizzard logo or name of the
+launcher's own: the title bar says "Open Work Work".
+
+**The skin.** `client/cl_launcher_skin.c` names no game file. The game says what to take in its
+`games/warcraft-3/share/config.cfg`, as `cl_launcher_skin_<name>` cvars, one edition's value under
+`cl_launcher_skin_<name>_v0` (Reign of Chaos) or `_v1` (The Frozen Throne). A value `@Key` is a key of the theme file
+(`cl_launcher_theme`, `UI\war3skins.txt`, section `cl_launcher_theme_section`, `Default`), looked up as `Key_V0` or
+`Key_V1` and then as `Key`, so the logo, the music and the font are the ones the game's own menus use:
+
+| Name | Warcraft III's | Used for |
+|---|---|---|
+| `logo` | `@MainMenuLogo`: `WarCraftIIILogo.mdl`, `WarCraftIIILogo_exp.mdl` | The animated logo at the column's head, a sprite (`re.DrawSprite`); the name in Friz without it |
+| `music`, `music_volume` | `@GlueMusic`: `Mainscreen.mp3`, `War3XMainScreen.mp3`; `0.4` | The menu music at 0.4 of the player's music volume, only while the launcher has the focus (behind the game it started it stops); Settings, Music turns it off (`cl_launcher_music`) |
+| `font` | `@MasterFont`: Friz Quadrata | The logo's fallback, Play, headings, labels and pills; text stays Noto Sans |
+| `scene` | `MainMenu3D.mdx`, `MainMenu3D_exp.mdx` | The animated scene behind the art column |
+| `art`, `art_view` | The loading screens `Generic-Loading` (the world map) and the multiplayer Undead one (the Lich King), four tiles each | The band over the news; the view, "left top width" in fractions of the picture, picks its part |
+| `accent` | `168 112 32` (Lordaeron's gold), `36 110 176` (Northrend's ice) | Play, its settings, the chosen edition's bar, the column's edge and the band's trim |
+| `click` | `GlueScreenClick` (`UISounds.slk`) | Every press |
+| `start_sound` | `Units\Orc\Peon\PeonYes3.wav` | Played once, 0.4 s after the launcher opens: "Work, work." |
+
+The menu cursor is the renderer's own (`re.DrawCursor`, the theme's `Cursor`), drawn over everything; the system's
+pointer shows where it has none. The archives are opened with `FS_AddArchive` for the launcher only (`War3.mpq`, and
+`War3x.mpq` and `War3Patch.mpq` when present), the sound device with them (`S_Init`); `fs_expansion` follows the
+page's edition, because the file system hides `War3x.mpq` otherwise. When the launcher ends, the archives are closed
+again and `fs_expansion` is set as it was. Without an install the column is plain dark, the name written in Noto Sans,
+the accent blue, and nothing plays.
+
+| Part | Look |
+|---|---|
+| Title bar | 40 px, `#0E0F12`; "Open Work Work" in the display font, grey; window controls 46 x 40, close red under the mouse |
+| Art column | 320 px; the scene, clear at its head, shaded into `#0E0F12` from y 240 (0%) to 400 (70%) and 470 (94%), solid dark under the controls; a one-pixel trim of the accent along its edge |
+| Edition | Two 40 px rows, `#1C1E23`, the chosen one lighter with a 3 px bar of the accent |
+| Play | 56 px in the accent (lighter under the mouse), 20 px display font; settings a 56 px square joined to it, lighter again |
+| Pills | 36 px, `#2A2D34` (hover `#343843`), the display font |
+| Page and card | Page `#16171B`; news card `#1E2026`, no border, the painting's 150 px band at its head over a 2 px trim, as tall as its content |
+| Text | White `#F2F4F7`, secondary `#8B9099`, labels in 12 px capitals |
+| Focus | A 2 px `#BFDCFF` ring just inside the control, once a key or a controller moves the focus |
 
 ![Nothing found](images/first-run-setup-empty.jpg)
 
-With nothing found there is no art to borrow. The same layout is then drawn in plain dark-and-yellow shapes with the
-bundled Noto Sans (`share/fonts/NotoSans-*.ttf`, OFL, see `share/fonts/OFL.txt`).
+Layout is in FDF units (screen height 0.6) on a 720-pixel reference grid (`SETUP_PX(n)`, `client/cl_launcher.h`),
+so the page scales with the window. Dialogs (the chooser, Settings) are bordered cards on a centred 0.8-wide canvas;
+a dialog dims the page under it, the title bar stays lit. Text switches to a scene of one unit per 2000 window
+pixels, where glyphs bake at their on-screen size and stay sharp from 720p to 4K. **TODO:** lay out in screen pixels
+at the desktop's scale, as the editor does ([UI scale](editor/ui-scale.md)), so the page reflows instead of growing
+with the window.
 
-Layout is in FDF units (screen height 0.6). The page spans the window's width (the edition's panel bottom left, What's
-New on the right); dialogs sit on a centred 0.8-wide canvas, like the game's menus. Shapes are drawn in that scene,
-so the 9-slice borders tile exactly as in game. Text switches to a scene of one unit per 2000 window pixels, where
-glyphs bake at their on-screen size and stay sharp from 720p to 4K. A dialog dims the page under it.
+### Its own program
 
-### The renderer it starts
-
-The renderer the launcher brings up is the one the game keeps: `CL_InitRenderer` runs once, from the launcher or
-from `CL_Init`. Because it starts before any game data is mounted, its start-up assets (`TerrainArt\Terrain.slk`,
-`CliffTypes.slk`, the splat tables, selection circles, team colours and glows) find nothing. Those misses are not
-cached, so `CL_LauncherMounted` calls `re.LoadAssets` again right after `FS_AddDataDirectory`. Without it, units
-would lose their team colours after a start through the launcher.
+The launcher's process only shows the launcher: it brings the renderer up for its own window (no game data is
+mounted; the install's MPQs are opened for its art alone) and ends when the window closes. Play and Editor start
+this program again past it (`-play`, `-editor`) with `-data` and `-tft`/`-roc`, after `writeconfig`, so the started
+program reads every choice made here; `CL_ReapProcesses` collects them when they end. Phones, tablets and the browser
+start no second process and show no launcher. Before 2026-12-06 Play went on into the game in the launcher's own
+window; the owner decided against that: a launcher starts separate applications.
 
 ## Where it looks
 
