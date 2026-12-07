@@ -405,11 +405,16 @@ void Ed_ObjClose(void) { edoe.dialog = OD_NONE, ed.dialog = DLG_NONE; }
 
 /* A dialog's text field at x, y, focused when the dialog opens (not in a frame with a mouse press: Nuklear would give
  * the focus to the press; nor with Enter pressed: the Enter that opened the dialog would close it); true when Enter
- * was pressed in it. */
+ * was pressed in it. The focus comes with the whole text selected, as a Windows dialog's first field has it, so
+ * typing replaces the old value: the caret stood before it, and a typed 300 made 300270 of 270. */
 bool Ed_ObjTextField(float x, float y, float w, float h) {
     struct nk_mouse_button const *left = &ed.nk->input.mouse.buttons[NK_BUTTON_LEFT];
+    struct nk_window *win = ed.nk->current;
     bool const enter = nk_input_is_key_pressed(&ed.nk->input, NK_KEY_ENTER);
-    if (edoe.focus && !(left->clicked && left->down) && !enter) nk_edit_focus(ed.nk, NK_EDIT_FIELD), edoe.focus = false;
+    if (edoe.focus && !(left->clicked && left->down) && !enter) {
+        nk_edit_focus(ed.nk, NK_EDIT_FIELD), edoe.focus = false;
+        win->edit.sel_start = 0, win->edit.sel_end = win->edit.cursor = nk_utf_len(edoe.value, (int)strlen(edoe.value));
+    }
     nk_flags const sig = NK_EDIT_FIELD | NK_EDIT_SIG_ENTER;
     Ed_Put(x, y, w, h);
     return nk_edit_string_zero_terminated(ed.nk, sig, edoe.value, sizeof(edoe.value), NULL) & NK_EDIT_COMMITED;
@@ -469,9 +474,10 @@ static void Ed_ObjFieldDialog(void) {
     Ed_ObjLabel((uint32_t)edoe.field, edoe.level, label, sizeof(label));
     Ed_ObjFill(title, sizeof(title), edoe.text[edoe.tab][OK_EDITVALUE], label);
     bool const shown = Ed_DialogBegin("objvalue", title, w, h);
-    bool enter = false;
+    bool enter = false, number = false; /* Enter in the text field; the field is a typed number */
+    char cut[ED_OBJ_NUM];
     if (shown) {
-        float const x = (float)s->edit_pos[0], y = (float)s->edit_pos[1], fw = (float)s->edit_size[0];
+        float const x = (float)s->edit_pos[0], y = (float)s->edit_pos[1] + inc, fw = (float)s->edit_size[0];
         if (flag) {
             nk_bool on = atoi(edoe.value) != 0;
             Ed_Put(x, y, fw, (float)s->edit_size[1]);
@@ -502,11 +508,17 @@ static void Ed_ObjFieldDialog(void) {
             Ed_ObjLimitLabel(Ed_ObjSel(), f, edoe.free, label, sizeof(label));
             Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
             nk_label(nk, label, NK_TEXT_RIGHT); /* the limits, at the right end of the message's own line */
-            enter = Ed_ObjTextField(x, y + inc, fw, (float)s->edit_size[1]);
+            enter = Ed_ObjTextField(x, y, fw, (float)s->edit_size[1]);
+            number = f->store != OBJ_STRING;
         }
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
         Ed_ObjEdited(was, sizeof(was));
-        if (hit == 0 || enter) {
+        /* A typed number past a limit is not taken at once: the limit goes into the field, selected, and the dialog
+         * stays, so the correction is seen and OK again takes it. It was cut after the dialog had closed. The edit
+         * without limits (edoe.free) takes the number as typed. */
+        if ((hit == 0 || enter) && number && Ed_ObjWithin(Ed_ObjSel(), f, edoe.value, edoe.free, cut) == FIT_CUT)
+            snprintf(edoe.value, sizeof(edoe.value), "%s", cut), edoe.focus = true;
+        else if (hit == 0 || enter) {
             if (strcmp(was, edoe.value)) Ed_ObjSet(Ed_ObjSel(), f, edoe.level, edoe.value, edoe.free);
             Ed_ObjClose();
         } else if (hit == 1) Ed_ObjClose();

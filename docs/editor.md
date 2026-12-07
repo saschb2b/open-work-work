@@ -217,6 +217,7 @@ at the same place conflict.
 | [M4: Scenario](editor/scenario.md) | The Scenario dialog's players, forces, techtree, abilities, upgrades and ally priorities; `war3map.j`'s World Editor parts rewritten on OK |
 | [Dragging a player into a force](editor/force-drag.md) | The Scenario dialog's Forces page: a player's row dragged onto a force, beside the two clicks |
 | [Object Editor](editor/object-editor.md) | The Module menu's Object Editor: units, items, destructables and doodads over `w3u`, `w3t`, `w3b`, `w3d`; `maptool -objects` |
+| [Object Editor: a typed value](editor/object-value.md) | The value dialog for a number or a text: the old value selected, a number's limits shown, a number past them corrected before OK |
 | [Object Editor: what a changed field costs](editor/object-edit-cost.md) | The pause after a value changed, measured, and what an edit builds again: models, the tree, the Unit palette |
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
 | [Object Editor: limits and the edit without them](editor/object-limits.md) | A number field's `minVal` and `maxVal` named in the value dialog; Shift+Enter and Modify Field Without Limits; the editor's own strings file |

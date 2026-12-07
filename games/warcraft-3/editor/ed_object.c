@@ -763,7 +763,7 @@ static bool Ed_ObjOpDelete(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
  * is World Editor's own length and not applied; an upgrade effect's value within the effect's own limits, as
  * UpgradeEffectMetaData gives them), a bool 0 or 1, any other the text. False when a number field's text
  * is no number (logged). TODO: whether World Editor 1.29.2 clamps or refuses a number past a limit is not compared;
- * the editor clamps. */
+ * the editor clamps, and its value dialog shows the clamped number first. */
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text) {
     return Ed_ObjSet(o, f, level, text, false);
 }
@@ -782,25 +782,34 @@ bool Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]) {
     return lim[0] || lim[1];
 }
 
+/* A number field's text as the number the field takes into out: within its limits, or as typed with free; whether it
+ * was a number at all and whether a limit cut it. The value dialog shows a cut number before it is taken
+ * (ed_object_ui.c). */
+edObjFit_t Ed_ObjWithin(edObj_t const *o, w3ObjField_t const *f, cstring_t text, bool free, char out[ED_OBJ_NUM]) {
+    w3ObjValue_t v;
+    cstring_t lim[2];
+    if (!W3_ObjParse(f->store, text, &v)) return FIT_NAN;
+    double const typed = f->store == OBJ_INT ? v.v.i : (double)v.v.f;
+    double x = typed;
+    Ed_ObjLimits(o, f, lim);
+    if (!free && lim[0]) x = MAX(x, strtod(lim[0], NULL));
+    if (!free && lim[1]) x = MIN(x, strtod(lim[1], NULL));
+    if (f->store == OBJ_INT) snprintf(out, ED_OBJ_NUM, "%d", (int32_t)x);
+    else snprintf(out, ED_OBJ_NUM, "%.9g", x);
+    return x != typed ? FIT_CUT : FIT_OK;
+}
+
 /* Ed_ObjSetField, or with free the unbounded edit World Editor makes with Shift held: the number as typed, past the
  * limits and below zero. TODO: World Editor 1.29.2 takes a negative real only with its Preferences' "Allow negative
  * real values in the Object Editor" set; the editor has no Preferences dialog yet, and its unbounded edit takes one. */
 bool Ed_ObjSet(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text, bool free) {
-    char num[64];
-    w3ObjValue_t v;
-    cstring_t lim[2];
+    char num[ED_OBJ_NUM];
     edObjOp_t op = { .o = o, .f = f, .level = level, .text = text };
     if (f->store != OBJ_STRING) {
-        if (!W3_ObjParse(f->store, text, &v)) {
+        if (Ed_ObjWithin(o, f, text, free, num) == FIT_NAN) {
             fprintf(stderr, "editor: %.4s takes a number, not %s\n", (char const *)&f->id, text);
             return false;
         }
-        double x = f->store == OBJ_INT ? v.v.i : (double)v.v.f;
-        Ed_ObjLimits(o, f, lim);
-        if (!free && lim[0]) x = MAX(x, strtod(lim[0], NULL));
-        if (!free && lim[1]) x = MIN(x, strtod(lim[1], NULL));
-        if (f->store == OBJ_INT) snprintf(num, sizeof(num), "%d", (int32_t)x);
-        else snprintf(num, sizeof(num), "%.9g", x);
         op.text = num;
     }
     return Ed_ObjEdit(Ed_ObjOpSet, &op);
