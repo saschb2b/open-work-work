@@ -736,11 +736,12 @@ script are never touched.
 - **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
   is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
   would have to carry stays.
-- **How an item is used.** `G_BotUseItem` calls `G_UseItem`, the path of a player's inventory click, so charges,
+- **How an item is used.** `G_BotUseItem` calls `G_OrderUseItem` (`g_item_order.c`), which the script natives
+  `UnitUseItem*` use too ([script item use](script-item-use.md)): the path of a player's inventory click, so charges,
   cooldown groups, target rules and the use events are the same. That path takes the caster from the command
   client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
-  (`S_SpellEntityTarget`), the prompt is closed (`G_CancelTargetMode`) and the selection is put back.
+  (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
 - **Not used yet.** Everything else a Hero can carry stays in its pack: the regeneration items of class `AIrg`
   (Healing Salve, Clarity Potion, the Replenishment potions and scrolls, which a hit ends), area scrolls (Healing,
   Mana, Restoration, Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of

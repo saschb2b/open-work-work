@@ -1,0 +1,88 @@
+/*
+ * g_item_order.c — a unit's order to use an item it carries, given without a click: by a script (common.j's
+ * UnitUseItem, UnitUseItemPoint and UnitUseItemTarget) or by a computer player's hero.
+ *
+ * The use runs the click path of the item's slot (G_UseItemWithController), so the item's ability decides its target
+ * type, range, cooldown group, charges and legality, and a target out of range is walked to. That path takes the
+ * caster from the selection of the owner's command client and arms a target prompt on that client. The order selects
+ * the unit alone for the call, answers the prompt with its own target, and puts back the selection, the focus and the
+ * target mode the client had. docs/games/warcraft-3/script-item-use.md.
+ */
+#include "g_local.h"
+#include "skills/s_skills.h"
+
+/* The ability a click on the item's slot runs: the first of its abilList that is an item use or a command, as in
+ * G_UseItemWithController. NULL for an item that is not usable or has nothing to use. */
+static ability_t const *G_ItemUseAbility(edict_t const *item, uint32_t *code) {
+    cstring_t const list = item && item->data.ItemData && item->data.ItemData->usable ? G_ItemAbilityList(item) : NULL;
+    if (!list) return NULL;
+    PARSE_LIST(list, name, parse_segment) {
+        ability_t const *ability = FindAbilityForCommand(name);
+        if (!ability || !((ability->flags & AB_ITEM) || S_AbilityHasCommand(ability))) continue;
+        *code = FS_SLKKey(name);
+        return ability;
+    }
+    return NULL;
+}
+
+uint32_t G_ItemUseCode(edict_t const *item) {
+    uint32_t code = 0;
+    return G_ItemUseAbility(item, &code) ? code : 0;
+}
+
+/* Does the order's aim fit what the ability takes? An item ability (a potion) takes nothing; a cast takes its row's
+ * target type, and a unit-or-point cast either. */
+static bool G_ItemUseFits(ability_t const *ability, uint32_t code, spellTargetType_t aim) {
+    spellTargetType_t const type = ability->flags & AB_ITEM ? SPELL_TARGET_NONE : S_SpellTargetTypeForCode(ability, code);
+    return type == aim || (type == SPELL_TARGET_UNIT_OR_POINT && aim != SPELL_TARGET_NONE);
+}
+
+/* Runs the click and answers its prompt with `aim` while `unit` is the client's only selected unit. A prompt-less
+ * use was taken when it spent the item, a charge, or started the item's cooldown group. */
+static bool G_UseItemSelected(edict_t *clent, edict_t *unit, edict_t *item, spellTarget_t const *aim, uint32_t code) {
+    gameClient_t *client = clent->client;
+    int32_t const slot = G_ItemState(item)->inventory_slot;
+    uint32_t const charges = G_ItemCharges(item), group = G_ItemCooldownCode(item, code);
+    bool const ready = !group || S_SpellCooldownReady(unit, group);
+    G_UseItemWithController(unit, (uint32_t)slot, clent);
+    if (!client->menu.on_entity_selected && !client->menu.on_location_selected)
+        return G_InventoryItem(unit, slot) != item || G_ItemCharges(item) != charges ||
+               (ready && group && !S_SpellCooldownReady(unit, group));
+    bool const taken = aim->type == SPELL_TARGET_UNIT ? S_SpellEntityTarget(clent, aim->entity) :
+        aim->type == SPELL_TARGET_POINT && client->menu.on_location_selected &&
+        client->menu.on_location_selected(clent, &aim->point);
+    /* an answered prompt may stay armed for a Shift chain; nobody is holding Shift here */
+    if (client->menu.on_entity_selected || client->menu.on_location_selected) G_CancelTargetMode(clent);
+    return taken;
+}
+
+/* True when `unit` took the order to use `item`, which it must carry in a slot, at `aim`: SPELL_TARGET_NONE, a
+ * unit (entity) or a point. False for an item it does not carry, an item with nothing to use, an aim the item's
+ * ability does not take, or a use the ability refuses (cooldown, an illegal target, the unit cannot act). */
+bool G_OrderUseItem(edict_t *unit, edict_t *item, spellTarget_t const *aim) {
+    item_t const *rec = G_ItemState(item);
+    edict_t *clent = unit && unit->s.player < MAX_PLAYERS ? G_GetPlayerEntityByNumber(unit->s.player) : NULL;
+    gameClient_t *client = clent ? clent->client : NULL;
+    edict_t *old[WC3_SELECTION_MAX], *main;
+    ability_t const *ability;
+    uint32_t code = 0, count;
+    menu_t menu;
+    bool taken = false;
+    if (!client || !rec || !aim || rec->carrier != unit || rec->in_world || rec->inventory_slot < 0 ||
+        G_InventoryItem(unit, rec->inventory_slot) != item || (aim->type == SPELL_TARGET_UNIT && !aim->entity) ||
+        !(ability = G_ItemUseAbility(item, &code)) || !G_ItemUseFits(ability, code, aim->type)) return false;
+    main = G_GetMainSelectedUnit(client);
+    count = G_GetOrderedSelectedUnits(client, old, WC3_SELECTION_MAX);
+    menu = client->menu;
+    memset(&client->menu, 0, sizeof(client->menu));
+    FOR_LOOP(i, count) G_DeselectEntity(client, old[i]);
+    G_SelectEntity(client, unit);
+    /* TODO: a unit no player can select (Locust, hidden) cannot be the caster of this path; such a use is refused. */
+    if (G_GetMainSelectedUnit(client) == unit) taken = G_UseItemSelected(clent, unit, item, aim, code);
+    G_DeselectEntity(client, unit);
+    FOR_LOOP(i, count) G_SelectEntity(client, old[i]);
+    if (main) G_FocusSelectedUnit(client, main);
+    client->menu = menu;
+    G_InvalidateCommands(client);
+    return taken;
+}
