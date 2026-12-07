@@ -2020,6 +2020,35 @@ TEST(net, window_cvar_slider_drags_normalized_value_and_releases) {
     CL_WindowClear();
 }
 
+/* Authored values: a popup row stores its value, not its index, and shows the row holding the cvar's value; a slider
+ * maps its travel through "position:value" stops, both ways (the in-game FPS Limit and Gamma controls). */
+TEST(net, window_cvar_controls_store_authored_values) {
+    test_client_stubs_init(); CL_WindowClear(); test_client_stubs_clear_cvars();
+    test_ui_cvar("test_fps", "60");
+    test_send_popup_window(64, UI_WINDOW_CVAR_POPUP_PREFIX "test_fps 30 60 0");
+    test_click(128, 582); /* closed: lays the window out only */
+    T_STREQ(SCR_Frame(2)->text, "Classic");
+    test_click(128, 256);
+    test_click(128, 582);
+    T_STREQ(Cvar_String("test_fps", ""), "0");
+    T_STREQ(SCR_Frame(2)->text, "Real-time");
+    CL_WindowClear();
+
+    test_ui_cvar("test_gamma", "1");
+    test_send_slider_window(65, UI_WINDOW_CVAR_SLIDER_PREFIX "test_gamma 0:0.5 0.25:1 1:2.2");
+    CL_WindowMouseOver(128, 256);
+    T_FEQ(SCR_Frame(1)->value, 0.25f, 0.0001f);
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_DOWN, 256, 256, 1));
+    T_STREQ(Cvar_String("test_gamma", ""), "1.800");
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_MOVE, 64, 256, 0));
+    T_STREQ(Cvar_String("test_gamma", ""), "0.500");
+    T_ASSERT(CL_WindowMouseEvent(MENU_MOUSE_UP, 64, 256, 1));
+    test_client_stubs_set_cvar("test_gamma", "2.2");
+    CL_WindowMouseOver(128, 256);
+    T_FEQ(SCR_Frame(1)->value, 1.0f, 0.0001f);
+    CL_WindowClear();
+}
+
 TEST(net, window_without_frame_terminator_is_rejected) {
     uint8_t buf[64];
     sizeBuf_t sb = make_msg_buf(buf, sizeof(buf));

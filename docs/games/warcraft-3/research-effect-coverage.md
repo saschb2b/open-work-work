@@ -31,7 +31,9 @@ hands, a morph, a loaded game and `SetPlayerTechResearched` lowering the level, 
 swing in progress keeps the cooldown it started with.
 
 Not changed: the info panel's attack-speed word ("Fast", "Average") is worked out from the weapon's own cooldown and
-does not follow any attack-speed bonus, this one included.
+does not follow any attack-speed bonus, this one included. No 1.29.2 capture or data says whether retail's word
+follows such bonuses, so it is left until one does
+([the selected-unit panel](economy-and-unit-presentation.md#selected-unit-damage-blocks)).
 
 ## `rart` armor type
 

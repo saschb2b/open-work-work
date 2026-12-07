@@ -388,9 +388,15 @@ with the other research-owned state before the new type's upgrades apply. It is 
 178). With two `renw` upgrades on one unit the last one applied wins and lowering either clears the mask; no stock
 unit has two.
 
-Not done: `UI_HasSecondAttack` (`hud/hud_utils.h`) still reads the type's `weapsOn`, so the info panel shows a
-Flying Machine one damage line after Bombs where 1.29.2 shows two, and a Chimaera's line stays attack 1's.
-`G_StructureGrantsKillXP` and the SC2API unit data read the type's mask too.
+The mask itself is `S_UnitWeaponsOn` (`skills/s_attack.c`): the type's `weapsOn`, replaced by the research, by War
+Club or by an Ancient's form. `S_UnitAttackSlotEnabled` is that mask less the passing gates (Cloud, an Ancient
+rooting or uprooting), and the selected-unit info panel reads the same mask, so the panel shows one damage block per
+attack combat can use: a Flying Machine shows one block before Bombs and two after (the second with attack 2's
+damage, range and speed), and a Chimaera shows only its breath (attack 2) in the first block until Corrosive Breath
+puts the siege attack before it. Details are in
+[the selected-unit panel](economy-and-unit-presentation.md#selected-unit-damage-blocks).
+
+`G_StructureGrantsKillXP` and the SC2API unit data still read the type's mask.
 
 `wc3_upgrade_enable_weapons.*` in `games/warcraft-3/game/tests/t_upgrade_enable_weapons.c` spawns units from
 stock-shaped `hgyr`, `echm` and `ebal` rows and researches the three upgrades, plus a non-stock mask of 1 in the
@@ -640,8 +646,8 @@ The following compatibility work also remains:
   research state;
 - Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, and combat
   picks the enabled attack whose targets fit (attack 1 first, `attack_profile`
-  in `skills/s_attack.c`); the unit info panel does not follow a researched
-  `renw` mask yet ([enabled attacks](#renw-enabled-attacks));
+  in `skills/s_attack.c`); the unit info panel shows the attacks of the same
+  mask ([enabled attacks](#renw-enabled-attacks));
 - transfer of researched technology itself through UpgradeData `inherit`
   remains unresolved; captured units already rebase their own modifiers to
   the new owner's existing tech level;
