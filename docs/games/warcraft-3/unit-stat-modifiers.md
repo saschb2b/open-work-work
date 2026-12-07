@@ -133,8 +133,11 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
   `MOVESPEEDVERYSLOW` to `MOVESPEEDVERYFAST`. A Slowed Footman reads "Very Slow" (150), one under level 1 Endurance
   Aura "Fast" (297); the word used to come from `unitinfo.MoveSpeed`, the base, and read "Average" in both. JASS
   `GetUnitMoveSpeed` deliberately stays the base: see
-  [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member still steers with the base
-  (`locust_steer`). `wc3_move_speed_readout.*` (`t_move_speed_readout.c`) covers both readouts.
+  [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member steers with the base
+  (`locust_steer`), which is its effective speed too: the locust `uloc` has `spd=400`, the stock `MaxUnitSpeed`,
+  and carries Locust (`Aloc`), so no aura, buff or item reaches it. Only a map that lowers `MaxUnitSpeed` below 400
+  or a script's `SetUnitMoveSpeed` on a locust would tell the two apart, and the data does not say what retail does
+  there. `wc3_move_speed_readout.*` (`t_move_speed_readout.c`) covers both readouts.
 
 `wc3_unit_speed_clamp.*` (`t_unit_speed_clamp.c`) covers each row of the table, the zero cases and the Misc override.
 No save or wire layout changes: the limits are constants and the speed is derived on every read.
