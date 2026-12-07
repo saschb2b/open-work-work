@@ -31,6 +31,9 @@
 #define BOT_HERO_HEAL_ITEM_FRACTION 0.5f // fraction of maximum life under which a hero uses a healing item
 #define BOT_HERO_MANA_ITEM_FRACTION 0.25f // fraction of maximum mana under which a hero uses a mana item
 #define BOT_HERO_PORTAL_MIN_DISTANCE 1024.0f // world units from the hall beyond which a fleeing hero portals
+/* BZ_COMPAT_GUESS: how many wounded friends retail's computer hero wants inside an area restore item's reach is in
+ * no data file or script; three is the smallest group the area spells' own rule (AI_CAST_AREA_UNITS) beats. */
+#define BOT_HERO_AREA_ITEM_UNITS 3 // units, the hero included, short of what an area item restores before it is read
 #define BOT_ITEM_TOWN_PORTAL MAKEFOURCC('A','I','t','p') // AbilityData class of Scroll of Town Portal's ability
 #define BOT_DEFEND_PLAYER_SCAN_MS 500u // BZ_COMPAT_GUESS: retail defense response cadence is unknown
 
@@ -67,18 +70,22 @@ typedef enum {
     BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
 } botHeroRequest_t;
 
-/* An AbilityData class (the `code` column) whose item a computer hero uses on itself, with the Data field of the
- * item's own row (1 = DataA) that holds the hit points and the mana one use restores, 0 for none. Rows of
- * bot_restore_classes, owned by the hero item policy and read by G_BotRestoreValue. */
+/* An AbilityData class (the `code` column) whose item a computer hero uses, with the Data fields of the item's own
+ * row (1 = DataA) that hold the hit points and the mana one use restores and the one that says a hit ends the
+ * effect (AIrg's Dispel On Attack), 0 for none. An item whose row has an Area restores every friend inside it.
+ * Rows of bot_restore_classes, owned by the hero item policy and read by G_BotRestoreValue. */
 typedef struct {
     uint32_t code;
-    uint8_t life, mana;
+    uint8_t life, mana, dispel;
 } botRestoreClass_t;
 
 static botRestoreClass_t const bot_restore_classes[] = {
     { MAKEFOURCC('A','I','h','e'), 1, 0 }, /* ItemHeal: Potion of Healing, Health Stone */
     { MAKEFOURCC('A','I','m','a'), 0, 1 }, /* ItemManaRestore: Potion of Mana, Mana Stone */
     { MAKEFOURCC('A','I','r','e'), 1, 2 }, /* ItemRestore: Potion of Restoration */
+    { MAKEFOURCC('A','I','r','g'), 1, 2, 5 }, /* ItemRegenerate: Healing Salve, Clarity, Replenishment, Regeneration */
+    { MAKEFOURCC('A','I','h','a'), 1, 0 }, /* ItemAreaHeal: Scroll of Healing */
+    { MAKEFOURCC('A','I','m','r'), 0, 1 }, /* ItemAreaMana: Scroll of Mana */
 };
 
 static bot_t *G_BotState(uint32_t player) {
@@ -2554,35 +2561,70 @@ void G_BotUpdateIndividualFlee(player_t *player) {
     }
 }
 
-/* What one use of `item` gives back of the `life` and `mana` the hero is short of and wants now. 0 for an item
- * of no restore class, one whose cooldown group is running, and one that restores nothing wanted. */
-static float G_BotRestoreValue(edict_t *hero, edict_t const *item, float life, float mana) {
-    uint32_t const code = G_BotItemUseCode(item), group = G_ItemCooldownCode(item, code);
-    if (!code || (group && !S_SpellCooldownReady(hero, group))) return 0.0f;
-    FOR_LOOP(i, sizeof(bot_restore_classes) / sizeof(*bot_restore_classes)) {
-        botRestoreClass_t const *row = bot_restore_classes + i;
-        if (row->code != G_AbilityCode(code)) continue;
-        return (row->life ? MIN(life, S_SpellData(code, 1, row->life)) : 0.0f) +
-               (row->mana ? MIN(mana, S_SpellData(code, 1, row->mana)) : 0.0f);
-    }
-    return 0.0f;
+/* The restore class of an item ability's rawcode, or NULL. */
+static botRestoreClass_t const *G_BotRestoreClass(uint32_t code) {
+    FOR_LOOP(i, code ? sizeof(bot_restore_classes) / sizeof(*bot_restore_classes) : 0)
+        if (bot_restore_classes[i].code == G_AbilityCode(code)) return bot_restore_classes + i;
+    return NULL;
 }
 
-/* A hero below BOT_HERO_HEAL_ITEM_FRACTION of its life or BOT_HERO_MANA_ITEM_FRACTION of its mana uses the
- * carried restore item that gives back the most of what it is short of; the lower slot wins a tie. One item a
- * scan. BZ_COMPAT_GUESS: retail's computer heroes drink their potions, but neither a data file nor an AI script
- * says when; these two fractions are this engine's rule. */
-static bool G_BotUseRestoreItem(edict_t *hero) {
-    edictStat_t const *hp = &hero->health, *mp = &hero->mana;
+/* Is a regeneration item's effect still running on `unit`? A unit carrying one waits for it to run out instead of
+ * being given a second item; a hit ends it anyway. */
+static bool G_BotRegenerating(edict_t const *unit) {
+    FOR_LOOP(i, unit->unit_state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t const *status = unit->unit_state->statuses + i;
+        botRestoreClass_t const *row = status->level ? G_BotRestoreClass(status->source_ability) : NULL;
+        if (row && row->dispel) return true;
+    }
+    return false;
+}
+
+/* What one use of the `row` item ability `code` gives back to `unit`: what it is short of below
+ * BOT_HERO_HEAL_ITEM_FRACTION of its life or BOT_HERO_MANA_ITEM_FRACTION of its mana, up to the row's amounts. */
+static float G_BotRestoreGain(edict_t const *unit, botRestoreClass_t const *row, uint32_t code) {
+    edictStat_t const *hp = &unit->health, *mp = &unit->mana;
     float const life = hp->value < hp->max_value * BOT_HERO_HEAL_ITEM_FRACTION ? hp->max_value - hp->value : 0.0f;
     float const mana = mp->value < mp->max_value * BOT_HERO_MANA_ITEM_FRACTION ? mp->max_value - mp->value : 0.0f;
+    if (G_BotRegenerating(unit)) return 0.0f;
+    return (row->life ? MIN(life, S_SpellData(code, 1, row->life)) : 0.0f) +
+           (row->mana ? MIN(mana, S_SpellData(code, 1, row->mana)) : 0.0f);
+}
+
+/* What one use of `item` gives back, 0 for an item of no restore class, one whose cooldown group is running and one
+ * that restores nothing wanted. `rest` asks for the items a hit interrupts (the row's dispel field is set: Healing
+ * Salve, Clarity Potion, the Replenishment potions and scrolls), the others for the rest. An item with an Area
+ * restores the friends inside it, the hero included, and is worth something only when BOT_HERO_AREA_ITEM_UNITS
+ * of them want it. */
+static float G_BotRestoreValue(edict_t *hero, edict_t const *item, bool rest) {
+    uint32_t const code = G_BotItemUseCode(item), group = G_ItemCooldownCode(item, code);
+    botRestoreClass_t const *row = G_BotRestoreClass(code);
+    float const area = row ? S_SpellNumber(code, ABILITY_NUMBER_AREA, 1) : 0.0f;
+    float sum = 0.0f;
+    uint32_t count = 0;
+    if (!row || (group && !S_SpellCooldownReady(hero, group)) ||
+        (row->dispel && S_SpellData(code, 1, row->dispel) != 0.0f) != rest) return 0.0f;
+    if (!(area > 0.0f)) return G_BotRestoreGain(hero, row, code);
+    FILTER_EDICTS(unit, S_SpellIsAliveTarget(unit) && (unit == hero || S_SpellIsFriend(hero, unit)) &&
+                  Vector2_distance(&unit->s.origin2, &hero->s.origin2) <= area &&
+                  S_SpellAllowsAreaTarget(code, hero, unit)) {
+        float const gain = G_BotRestoreGain(unit, row, code);
+        if (gain > 0.0f) sum += gain, count++;
+    }
+    return count >= BOT_HERO_AREA_ITEM_UNITS ? sum : 0.0f;
+}
+
+/* The hero uses the carried restore item of the `rest` kind that gives back the most; the lower slot wins a tie.
+ * One item a scan. BZ_COMPAT_GUESS: retail's computer heroes drink their potions, but neither a data file nor an
+ * AI script says when; the fractions in G_BotRestoreGain are this engine's rule. A self item is given the hero as
+ * its target, which answers Healing Salve's unit prompt. */
+static bool G_BotUseRestoreItem(edict_t *hero, bool rest) {
     float best = 0.0f;
     uint32_t slot = 0;
-    FOR_LOOP(i, life > 0.0f || mana > 0.0f ? G_InventoryCapacity(hero) : 0) {
-        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), life, mana);
+    FOR_LOOP(i, G_InventoryCapacity(hero)) {
+        float const value = G_BotRestoreValue(hero, G_InventoryItem(hero, i), rest);
         if (value > best) best = value, slot = i;
     }
-    return best > 0.0f && G_BotUseItem(hero, slot, NULL);
+    return best > 0.0f && G_BotUseItem(hero, slot, hero);
 }
 
 static edict_t *G_BotNearestGroundItem(edict_t *hero) {
@@ -2659,10 +2701,16 @@ void G_BotUpdateHeroItems(player_t *player) {
         (uint32_t)(now - bot->hero_buy_last_scan) >= BOT_HERO_BUY_SCAN_MS;
     FILTER_EDICTS(hero, G_BotUnitAlive(hero) && hero->s.player == PLAYER_NUM(player) && G_UnitIsHero(hero)) {
         edict_t *item;
+        bool quiet;
         /* Fix: a computer hero only took and bought items and died with its potions unused. Using one is no
          * script setting (common.ai has no call for it), so it runs whatever SetHeroesTakeItems and
          * SetHeroesBuyItems say. */
-        if (G_BotReadingPortal(hero) || G_BotUseRestoreItem(hero) || unit_affectingcombat(hero)) continue;
+        /* Fix: the regeneration items, which a hit interrupts, were never used. Out of combat (no fight, no enemy
+         * in the flee policy's danger radius) a hero uses them first: they are meant for the quiet between fights,
+         * and while one runs (G_BotRegenerating) no potion is spent on top of it. */
+        quiet = !unit_affectingcombat(hero) && !G_BotHostileNear(player, hero);
+        if (G_BotReadingPortal(hero) || (quiet && G_BotUseRestoreItem(hero, true)) ||
+            G_BotUseRestoreItem(hero, false) || unit_affectingcombat(hero)) continue;
         if ((bot->flags & BOT_HEROES_TAKE_ITEM) && (item = G_BotNearestGroundItem(hero))) {
             if (hero->currentmove && hero->currentmove->proc == CAbilityInventory && hero->goalentity == item)
                 continue;

@@ -694,6 +694,7 @@ bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sen
 bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
+bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);

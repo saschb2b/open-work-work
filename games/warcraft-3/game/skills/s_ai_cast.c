@@ -439,10 +439,23 @@ static bool ai_cast_usable(edict_t *unit, abilityitem_t const *item, uint32_t le
         G_UnitAbilityResearchAvailable(unit, item->code) && S_SpellCanActivate(unit, item->code, level, false);
 }
 
-static bool ai_cast_code(edict_t *unit, uint32_t code) {
+/* Is the ability's support class one that heals (a friend, through a ward's aura, around a channelling caster)?
+ * The only spells an idle unit casts (S_TryUnitAIIdleCast). */
+static bool ai_cast_heals(ability_t const *ability) {
+    FOR_LOOP(i, ability ? sizeof(ai_support_classes) / sizeof(*ai_support_classes) : 0) {
+        bool (*cast)(edict_t *, abilityitem_t const *, uint32_t) = ai_support_classes[i].cast;
+        if (ai_support_classes[i].proc == ability->proc)
+            return cast == ai_cast_heal || cast == ai_cast_heal_ward || cast == ai_cast_heal_area;
+    }
+    return false;
+}
+
+/* One spell's turn: every class in a fight, the healing support classes only for an `idle` unit. */
+static bool ai_cast_code(edict_t *unit, uint32_t code, bool idle) {
     abilityitem_t const item = S_AbilityItem(code);
     uint32_t const level = G_UnitAbilityLevel(unit, code);
-    if (!ai_cast_usable(unit, &item, level)) return false;
+    if ((idle && !ai_cast_heals(item.ability)) || !ai_cast_usable(unit, &item, level)) return false;
+    if (idle) return ai_cast_support(unit, &item, level);
     FOR_LOOP(i, sizeof(ai_cast_classes) / sizeof(*ai_cast_classes))
         if (ai_cast_classes[i].cast(unit, &item, level)) return true;
     return false;
@@ -450,7 +463,7 @@ static bool ai_cast_code(edict_t *unit, uint32_t code) {
 
 /* The unit's spells in the order it carries them: the unit type's list, abilities added at run time, then a
  * hero's learned skills. */
-static bool ai_cast_any(edict_t *unit) {
+static bool ai_cast_any(edict_t *unit, bool idle) {
     uint32_t codes[MAX_ABILITIES * 2 + MAX_HERO_ABILITIES], count = 0;
     uint32_t const capacity = sizeof(codes) / sizeof(*codes), *added = unit->unit_state->overrides.added;
 
@@ -463,25 +476,36 @@ static bool ai_cast_any(edict_t *unit) {
     FOR_LOOP(i, MAX_HERO_ABILITIES)
         if (unit->unit_state->ranks[i].level && count < capacity) codes[count++] = unit->unit_state->ranks[i].code;
     FOR_LOOP(i, count)
-        if (ai_cast_code(unit, codes[i])) return true;
+        if (ai_cast_code(unit, codes[i], idle)) return true;
     return false;
 }
 
-/* The cast turn of a fighting unit that no player micro-manages: a unit of a computer player whose AI script
- * runs, or of Neutral Hostile. Called from G_TryUnitCombatAutocast, so at the autocast cadence, between two
- * swings or shots of an attack. A human player's units are never touched, and neither are a computer slot's
- * without a running script (a campaign's scripted army, a custom map's triggered units). An illusion casts
- * nothing: it is a copy that only attacks. True when a cast was made; the caller ends its tick. */
+/* Is `unit` one no player micro-manages: a unit of a computer player whose AI script runs, or of Neutral Hostile?
+ * A human player's units never are, and neither are a computer slot's without a running script (a campaign's
+ * scripted army, a custom map's triggered units). An illusion casts nothing: it is a copy that only attacks. */
+static bool ai_cast_policy_unit(edict_t const *unit) {
+    return unit && unit->unit_state && unit->s.player < MAX_PLAYERS && !(unit->aiflags & AI_ILLUSION) &&
+        (unit->s.player == PLAYER_NEUTRAL_AGGRESSIVE || level.bots[unit->s.player].vm);
+}
+
+/* The idle turn of such a unit: the healing classes only, so after a fight its healers top the army or the creep
+ * camp up with the same choice of target and the same "wounded enough" rule as in the fight. Called from ai_stand
+ * at its acquisition cadence when there is no enemy to engage, so only a unit that stands idle gets it: one under an
+ * order, on a script's move, on Hold Position, asleep or walking back to its camp does not. Fix: healing ran only
+ * in a fight, and a computer's Paladin stood beside wounded allies once it was over. True when a cast was made. */
+bool S_TryUnitAIIdleCast(edict_t *unit) { return ai_cast_policy_unit(unit) && ai_cast_any(unit, true); }
+
+/* The cast turn of a fighting unit that no player micro-manages (ai_cast_policy_unit). Called from
+ * G_TryUnitCombatAutocast, so at the autocast cadence, between two swings or shots of an attack. True when a cast
+ * was made; the caller ends its tick. */
 bool S_TryUnitAICast(edict_t *unit) {
     umove_t *move;
     edict_t *goal;
     animation_t const *anim;
 
-    if (!unit || !unit->unit_state || unit->s.player >= MAX_PLAYERS || (unit->aiflags & AI_ILLUSION) ||
-        (unit->s.player != PLAYER_NEUTRAL_AGGRESSIVE && !level.bots[unit->s.player].vm) ||
-        !ai_cast_attack_target(unit)) return false;
+    if (!ai_cast_policy_unit(unit) || !ai_cast_attack_target(unit)) return false;
     move = unit->currentmove, goal = unit->goalentity;
-    if (!ai_cast_any(unit)) return false;
+    if (!ai_cast_any(unit, false)) return false;
     if (!unit->inuse || M_IsDead(unit) || !unit->currentmove || unit->currentmove == move) return true;
     /* Most spells resolve where the caster stands and leave its move alone. A few put the caster into a cast pose, a
      * move that only idles: Thunder Bolt's family with no end, Holy Light's with an end that only stands the caster.
