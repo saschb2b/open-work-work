@@ -2,8 +2,9 @@
 
 Part of the [map editor](../editor.md).
 
-`openwarcraft3 -editor [map]`, or the launcher's Editor button, opens the editor in the launcher's window: World
-Editor's menu bar (File, Edit, View) and toolbar, the map through the game's renderer with overlays over it, and a
+`openwarcraft3 -editor [map]`, or the launcher's Editor button, opens the editor in a window of its own (the launcher's Editor starts this program with `-editor`), maximised
+(`re.SetWindowState(WINDOW_MAXIMIZED)`: out of fullscreen, then maximised on its display; a `vid_hidden` window keeps its size for
+scripted shots, and `test_editor_window.c` checks it): World Editor's menu bar (File, Edit, View) and toolbar, the map through the game's renderer with overlays over it, and a
 status bar. Every text, icon and dialog size comes from [World Editor's own data](../editor.md#world-editors-own-data) in the
 player's archives, so a German install shows a German editor; the shell is drawn in the colours of a Windows dialog.
 
@@ -72,7 +73,17 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **The status bar** shows on the left what went wrong last as World Editor's error and the path ("Datei kann nicht
   geöffnet werden. (Maps\X.w3x)"), with the detail in the log (`Ed_Fail`); an open or save that works clears it. On
   the right: the map's path, `*` when changed, its doodads and units (`WESTRING_DOODADS`, `WESTRING_UNITS`), and whether it is a
-  [melee map](melee.md) (`WESTRING_STAT_MELEE`).
+  [melee map](melee.md) (`WESTRING_STAT_MELEE`), that part as wide as its text. Left of the error, in a third of
+  the bar (`ED_STATUS_INFO`, a fixed share so the error does not move with the pointer's numbers), `ed_status.c`
+  says where the pointer is and what a click does: `WESTRING_POINT` with the ground point under the pointer in world
+  units and `WESTRING_CLIFFLEVEL` with the cliff layer of the vertex nearest it (the file's number: a new map's
+  ground is 2) while the pointer is over the map; `WESTRING_BRUSH` with the chosen brush, ground tile or the object
+  the Doodad or Unit palette places, by its button's text; `WESTRING_SELECTION` with the selected object's name as
+  its palette lists it (a region's or a camera's own). "Punkt: (300, -400)   Klippenstufe: 2   Pinsel: Flagge,
+  Menschen" on a German install. **TODO:** World Editor 1.29.2's status bar is its code's: that it shows the point, the cliff level, the
+  brush and the selection is from memory of it, and its order, form and words are not compared; the four strings
+  are in its data without saying where it uses them. `editor.status_bar_names_the_point_the_brush_and_the_selection`
+  (`test_editor_status.c`) covers each part in both editions.
 - **Edits and the history.** An edit is a command (`edCmd_t`): a move with its old and new position, or a delete that
   holds the record while it is out of the file. The history keeps `ED_MAX_HISTORY` (256) of them: undo and redo walk
   it, a new edit ends the redo branch, the oldest is forgotten when it is full. The document remembers where in the
@@ -98,9 +109,10 @@ player's archives, so a German install shows a German editor; the shell is drawn
 - **Keys.** Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+F9, Ctrl+Q (Exit), Ctrl+Z, Ctrl+Y, Delete; the arrows pan
   ([arrow keys](viewport-keys.md)); Escape closes an open menu, cancels a dialog, and with neither deselects ([Escape](escape.md)). **TODO:** World
   Editor's accelerator table is in its code, not its data; Ctrl+N is not compared.
+- **UI scale.** On a high-density screen the shell is drawn at the desktop's scale: [UI scale](ui-scale.md).
 - **Builds.** `make build` makes `build/lib/libeditor.dll`/`.so`, except with `GL_BACKEND=gles3`: the backend draws
-  with desktop GL calls GLES lacks. A development build has the module, so its launcher shows Editor; releases leave it
-  out until version 1 (decision 4; `dist-scripts/*/package.sh`, and the Flatpak lists its modules by name).
+  with desktop GL calls GLES lacks. Development builds and releases have the module, so their launcher shows Editor
+  (decision 4; `dist-scripts/*/package.sh` fails without it, and the Flatpak builds and installs it by name).
 - **Checks.** `editor.*` in `make test-commands` runs the editor through `CL_EditorRun` with the module linked in. A
   step pushes clicks and keys through SDL's queue between frames; typed text goes to the module's `Event` directly,
   since sdl2-compat crashed on a queued `SDL_TEXTINPUT`. A stand-in for `ed_gl.c` keeps each frame's texts, marker

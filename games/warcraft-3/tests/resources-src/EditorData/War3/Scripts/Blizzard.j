@@ -2,6 +2,16 @@
 // War3.mpq holds it, cut to the functions the fixture maps' scripts and the
 // script the editor writes for a new map call. Retail's War3x.mpq holds the same file,
 // so The Frozen Throne reads this one too.
+// The game's camera, which Snap to Game Camera reads (docs/editor/game-camera.md): no value is retail's
+// (1650, 5000, 304, 70, 0, 90).
+globals
+    constant integer   bj_CAMERA_DEFAULT_DISTANCE       = 1500
+    constant integer   bj_CAMERA_DEFAULT_FARZ           = 4000
+    constant integer   bj_CAMERA_DEFAULT_AOA            = 310
+    constant integer   bj_CAMERA_DEFAULT_FOV            = 60
+    constant integer   bj_CAMERA_DEFAULT_ROLL           = 5
+    constant integer   bj_CAMERA_DEFAULT_ROTATION       = 80
+endglobals
 function MeleeStartingAI takes nothing returns nothing
 endfunction
 function MeleeInitVictoryDefeat takes nothing returns nothing

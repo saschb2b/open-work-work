@@ -10,6 +10,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_variation.h"
 #include <stdlib.h>
 
 #define ED_PREVIEW 6.0f   // pixels; half the side of the outline where a click would place the chosen object
@@ -92,6 +93,7 @@ bool Ed_PlaceTurned(float x, float y, float const *turn) {
     w3Site_t site = Ed_Site(&edd.objects[edd.object]);
     site.turn = turn;
     dooDoodad_t d = W3_NewPlacement(&site, (float[]){ x, y }, &edd.rng);
+    Ed_VariationApply(site.row, &d);
     dooDoodad_t const *recs = (dooDoodad_t const *)list->recs;
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) d.editorId = MAX(d.editorId, recs[i].editorId + 1);
     return Ed_Place(LAYER_DOODADS, &d);
@@ -104,10 +106,11 @@ bool Ed_PlaceAt(float x, float y) { return Ed_PlaceTurned(x, y, NULL); }
 bool Ed_Placing(dooDoodad_t *d) {
     vec3_t hit;
     if (edd.object < 0 || !ed.over_map || ed.drag != DRAG_NONE) return false;
-    if (!ed.re->TraceLocation(&ed.view, ed.pointer.x, ed.pointer.y, &hit)) return false;
+    if (!Ed_Trace(ed.pointer.x, ed.pointer.y, &hit)) return false;
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
     *d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
+    Ed_VariationApply(site.row, d);
     return true;
 }
 
@@ -165,7 +168,7 @@ void Ed_DoodadPalette(float min_w) {
     float const inner = edd.width + 2 * (s->group_padding.x + s->group_border) + s->scrollbar_size.x +
                         2 * nk->style.selectable.padding.x;
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
-    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y;
+    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight();
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
@@ -190,6 +193,7 @@ void Ed_DoodadPalette(float min_w) {
             }
             nk_group_end(nk);
         }
+        Ed_VariationRows(edd.object >= 0 ? edd.objects[edd.object].row : NULL);
     }
     nk_end(nk);
 }

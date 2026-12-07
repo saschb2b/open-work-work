@@ -16,6 +16,8 @@ bool CL_EditorArgs(int argc, cstring_t const *argv, cstring_t *map);
 int CL_Editor(cstring_t map);
 /* The loop CL_Editor runs, for a module entry point already at hand (tests link the editor in). */
 int CL_EditorRun(getEditorAPI_t get, cstring_t map);
+/* editorImport_t.FS_FindFiles: every path of the mounted data a mask finds, once, sorted; how many. */
+uint32_t CL_EditorFindFiles(cstring_t mask, void (*callback)(cstring_t path, void *user), void *user);
 /* Scripted input (cl_editor_input.c, docs/editor/scripted-control.md): Init adds ed_move, ed_click, ed_key, ed_type,
  * ed_paste and the rest and forgets what an earlier run queued; Frame hands the editor what the frame's commands
  * queued, in order, after the window's own events. */

@@ -8,7 +8,11 @@
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_control.h"
+#include "ed_grid.h"
 #include "ed_region.h"
+#include "ed_ghost.h"
+#include "ed_select.h"
+#include "ed_clip.h"
 #include "ed_pan.h"
 #include <math.h>
 #include "games/warcraft-3/common/terrain.h"
@@ -109,6 +113,8 @@ static void Ed_BuildView(uint32_t msec) {
 }
 
 /* A world point in window pixels; false when it is behind the camera. */
+bool Ed_Trace(float x, float y, vec3_t *hit) { return ed.re->TraceLocation(&ed.view, x * ed.scale, y * ed.scale, hit); }
+
 bool Ed_Project(float x, float y, float z, struct nk_vec2 *out) {
     mat4_t const *m = &ed.view.viewProjectionMatrix;
     if (m->v[3] * x + m->v[7] * y + m->v[11] * z + m->v[15] <= 0) return false;
@@ -128,7 +134,7 @@ static void Ed_DrawMarkers(struct nk_command_buffer *out, edLayer_t layer, uint3
     if (!list || !ed.layers[layer]) return;
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) {
         float const *pos = Ed_Pos(layer, i);
-        bool const sel = ed.sel.layer == layer && ed.sel.index == (int32_t)i;
+        bool const sel = Ed_Selected(layer, i);
         float const half = sel ? ED_MARKER * 1.5f : ED_MARKER;
         edModel_t const *m = Ed_RecordModel(layer, i);
         struct nk_vec2 p;
@@ -156,7 +162,7 @@ bool Ed_GroundRect(float const rect[4], float pts[8]) {
 }
 
 /* A tinted rectangle on the ground; false when it is behind the camera or off the window. */
-static bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
+bool Ed_GroundQuad(struct nk_command_buffer *out, float const rect[4], struct nk_color color) {
     float pts[8], lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
     if (!Ed_GroundRect(rect, pts)) return false;
     FOR_LOOP(i, 4) lo[0] = MIN(lo[0], pts[i * 2]), lo[1] = MIN(lo[1], pts[i * 2 + 1]),
@@ -236,13 +242,17 @@ static void Ed_DrawOverlays(void) {
     if (nk_begin(nk, "overlay", nk_rect(0, 0, (float)ed.window.width, (float)ed.window.height),
                  NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT | NK_WINDOW_NO_SCROLLBAR)) {
         struct nk_command_buffer *out = nk_window_get_canvas(nk);
+        Ed_DrawGrid(out);
         Ed_DrawPathing(out);
         Ed_DrawRegions(out);
         Ed_DrawMarkers(out, LAYER_DOODADS, &budget);
         Ed_DrawMarkers(out, LAYER_UNITS, &budget);
         Ed_DrawMarkers(out, LAYER_CAMERAS, &budget);
         Ed_DrawObjects(out);
+        Ed_DrawSelection(out);
+        Ed_DrawPasting(out);
         Ed_DrawBrush(out);
+        Ed_DrawGhost(out);
         Ed_DrawPlacing(out), Ed_DrawUnitPlacing(out);
     }
     nk_end(nk);
@@ -280,7 +290,7 @@ edPick_t Ed_PickMarker(float x, float y, edLayer_t first, edLayer_t last) {
 }
 
 /* The placement whose model is under the pointer, else the doodad or unit marker nearest it; units win a tie. */
-static edPick_t Ed_Pick(float x, float y) {
+edPick_t Ed_Pick(float x, float y) {
     edPick_t best;
     return Ed_PickModel(x, y, &best) ? best : Ed_PickMarker(x, y, LAYER_DOODADS, LAYER_UNITS);
 }
@@ -305,22 +315,20 @@ void Ed_SetView(w3cCamera_t const *c) {
     ed.cam.dist = c->distance, ed.cam.fov = W3_CameraVerticalFov(c->fov);
 }
 
-/* A drag ends: a marker that moved becomes one move in the history, a brush stroke one terrain edit. */
+/* A drag ends: a brush stroke becomes one terrain edit, what a drag moved one edit, a rectangle the selection. */
 void Ed_EndDrag(void) {
     edDrag_t const drag = ed.drag;
     ed.drag = DRAG_NONE;
     if (drag == DRAG_BRUSH) Ed_BrushEnd();
     if (drag == DRAG_OBJECT) Ed_ObjectEnd();
-    if (drag != DRAG_MOVE) return;
-    float const *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
-    if (pos[0] != ed.drag_from[0] || pos[1] != ed.drag_from[1]) Ed_Move(ed.sel.layer, ed.sel.index, ed.drag_from, pos);
+    Ed_SelRelease(drag);
 }
 
 /* The mouse on the map: the Region and Camera palettes take it first while shown (Ed_ObjectEvent). With a height brush
  * chosen a left press starts a stroke (one terrain edit when it is let go); with an object of the Doodad or Unit
- * palette chosen it places one (one edit); without either a left press on a marker selects it and drags it (one move
- * in the history when it is let go), a double-click opens its properties dialog (ed_objprops.c); any other press
- * pans (ed_pan.c), the wheel zooms.
+ * palette chosen it places one (one edit); without either the left button selects, draws the selection rectangle and
+ * drags what is selected (ed_select.c), a double-click opens a marker's properties dialog (ed_objprops.c); any other
+ * press pans (ed_pan.c), the wheel zooms.
  * TODO: World Editor 1.29.2 may place again while a held button moves on; not compared, a click places one. */
 void Ed_ViewEvent(SDL_Event const *e) {
     vec3_t hit;
@@ -329,34 +337,31 @@ void Ed_ViewEvent(SDL_Event const *e) {
     if (Ed_ObjectEvent(e)) return;
     switch (e->type) {
     case SDL_MOUSEBUTTONDOWN:
+        if (Ed_ClipPress(e)) break; /* the pointer carries the clipboard: the click puts it down */
         if (e->button.button == SDL_BUTTON_LEFT && ed.brush.tool >= 0) {
-            bool const on = ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit);
+            bool const on = Ed_Trace(e->button.x, e->button.y, &hit);
             ed.drag = on && Ed_BrushBegin(hit.x, hit.y) ? DRAG_BRUSH : DRAG_NONE;
             break;
         }
         if (e->button.button == SDL_BUTTON_LEFT && (edd.object >= 0 || edu.object >= 0)) {
-            if (!ed.re->TraceLocation(&ed.view, e->button.x, e->button.y, &hit)) break;
+            if (!Ed_Trace(e->button.x, e->button.y, &hit)) break;
+            /* The ghost's check, at the press: a placement the pathing refuses is not made unless Shift is held. */
+            ed.pointer = nk_vec2((float)e->button.x, (float)e->button.y), ed.over_map = true;
+            if (Ed_PlacingBlocked() && !(SDL_GetModState() & KMOD_SHIFT)) break;
             if (edd.object >= 0) Ed_PlaceAt(hit.x, hit.y);
             else Ed_UnitPlaceAt(hit.x, hit.y);
             break;
         }
-        ed.sel = e->button.button == SDL_BUTTON_LEFT ? Ed_Pick(e->button.x, e->button.y) : ed.sel;
-        if (e->button.button == SDL_BUTTON_LEFT && e->button.clicks >= 2 && ed.sel.index >= 0) {
-            Ed_CmdObjectProps();
-            break;
-        }
-        ed.drag = e->button.button == SDL_BUTTON_LEFT && ed.sel.index >= 0 ? DRAG_MOVE : DRAG_PAN;
-        if (ed.drag == DRAG_MOVE) memcpy(ed.drag_from, Ed_Pos(ed.sel.layer, ed.sel.index), sizeof(ed.drag_from));
+        if (e->button.button == SDL_BUTTON_LEFT) Ed_SelPress(e);
+        else ed.drag = DRAG_PAN;
         break;
     case SDL_MOUSEMOTION:
         ed.pointer = nk_vec2((float)e->motion.x, (float)e->motion.y), ed.over_map = true;
-        if (ed.drag == DRAG_BRUSH && ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit))
+        if (ed.drag == DRAG_BRUSH && Ed_Trace(e->motion.x, e->motion.y, &hit))
             Ed_BrushMove(hit.x, hit.y);
         else if (ed.drag == DRAG_PAN) Ed_PanTo(e->motion.x, e->motion.y);
-        else if (ed.drag == DRAG_MOVE) {
-            float *pos = Ed_Pos(ed.sel.layer, ed.sel.index);
-            if (ed.re->TraceLocation(&ed.view, e->motion.x, e->motion.y, &hit)) pos[0] = hit.x, pos[1] = hit.y;
-        }
+        else if (ed.drag == DRAG_MOVE && Ed_Trace(e->motion.x, e->motion.y, &hit))
+            Ed_SelDragTo(hit.x, hit.y);
         break;
     case SDL_MOUSEBUTTONUP:
         Ed_EndDrag();

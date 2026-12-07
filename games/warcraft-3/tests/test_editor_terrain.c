@@ -268,9 +268,10 @@ TEST(editor, a_terrain_stroke_is_one_edit_with_what_stands_on_it) {
 }
 
 /* By mouse: the Raise button of the palette (its tooltip its string, SelectedButtonOverlay over it once chosen), the
- * vertex under the pointer marked, a held press raising it tick by tick, the Edit menu naming the stroke as World Editor
+ * vertex under the pointer outlined, a held press raising it tick by tick, the Edit menu naming the stroke as World Editor
  * does and taking it back; Escape puts the brush down; the square shape shows its own sizes. */
 static uint16_t te_centre;
+static uint32_t te_plain; /* outlined polygons a frame with the pointer off the map: none of a brush */
 
 static void TE_StepStroke(void) {
     struct nk_vec2 p;
@@ -286,10 +287,11 @@ static void TE_StepStroke(void) {
     case 2:
         if (ed.brush.tool != BRUSH_RAISE || !Ed_Project(0, 0, 0, &p)) break;
         T_ASSERT(TT_Picked(te.mx, te.my));
+        te_plain = te.strokes;
         TE_Move(p.x, p.y), te.stage++;
         break;
     case 3:
-        T_EQ(te.circles, 1u); /* eins-R: one vertex */
+        T_EQ(te.strokes, te_plain + 2); /* eins-R: the cell around one vertex outlined, dark under light */
         TE_Down(te.mx, te.my), te.stage++;
         break;
     case 4:
@@ -311,7 +313,7 @@ static void TE_StepStroke(void) {
         break;
     case 8:
         T_EQ(ed.brush.tool, -1);
-        T_EQ(te.circles, 0u);
+        T_EQ(te.strokes, te_plain);
         if (TE_Icon("TestSquare-R", &x, &y)) TE_Down(x, y), te.release = true, te.stage++;
         break;
     case 9:

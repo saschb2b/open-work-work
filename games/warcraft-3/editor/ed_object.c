@@ -636,11 +636,18 @@ static void Ed_ObjTake(cstring_t name, w3FileKind_t kind, void *work) {
         Ed_Fail(S_ERROR_SYSTEM, name, "out of memory for a new file"), W3_FreeFile(kind, work);
 }
 
-/* After the object data changed: the models resolve again, the Unit palette lists the custom objects, the tree too. */
-static void Ed_ObjChanged(void) {
-    Ed_ModelsClose();
+/* After the object data changed: the models resolve again, the Unit palette lists the custom objects, the tree too.
+ * f: the one field whose value was set or reset (NULL: anything, an undo or redo, a new or deleted object). Only the
+ * kind's model field changes a model (W3_MapModelRow) and only the name and suffix fields the tree's rows, so any
+ * other field keeps both: measured on Twisted Meadows and a map with 400 custom units (debug build), every edit took
+ * 20 to 37 ms for the list and then one frame of 70 to 127 ms loading the viewport's models again, a hitch at each
+ * value changed (docs/editor/object-edit-cost.md). */
+static void Ed_ObjChanged(w3ObjField_t const *f) {
+    bool named = !f || Ed_ObjNamed(edoe.tab, ED_OBJ_SUFFIX) == f;
+    FOR_LOOP(i, ED_OBJ_NAMES) named |= ed_obj_names[edoe.tab][i] && Ed_ObjNamed(edoe.tab, ed_obj_names[edoe.tab][i]) == f;
+    if (!f || W3_ModelMod(f->id)) Ed_ModelsClose();
     Ed_UnitCustoms();
-    Ed_ObjList();
+    if (named) Ed_ObjList();
 }
 
 /* One edit of the tab's object file and war3map.wts: fn changes copies of them, decoded from their bytes; when the
@@ -674,7 +681,7 @@ static bool Ed_ObjEdit(edObjFn_t fn, edObjOp_t *op) {
     if (work[1]) Ed_ObjTake("war3map.wts", W3F_WTS, work[1]);
     Ed_ObjTake(k->file, k->codec, work[0]);
     Ed_Push(&(edCmd_t){ .kind = CMD_OBJECTS, .rec.objs = c });
-    Ed_ObjChanged();
+    Ed_ObjChanged(op->f);
     return true;
 }
 
@@ -689,7 +696,7 @@ void Ed_ObjApply(struct edObjCmd const *c, bool forward) {
         if (IS_ARRAY_EMPTY(b->bytes) && doc && !i) W3Map_Remove(&ed.doc.map, doc);
         else if (!IS_ARRAY_EMPTY(b->bytes) && (file = Ed_ObjDecode(kind, b))) Ed_ObjTake(name, kind, file);
     }
-    Ed_ObjChanged();
+    Ed_ObjChanged(NULL);
 }
 
 void Ed_ObjFree(struct edObjCmd *c) {
