@@ -2233,6 +2233,12 @@ static void CL_InputEvents(int (*poll_event)(SDL_Event *)) {
     mouse.event = UI_EVENT_NONE;
     mouse.wheel = 0;
     while(poll_event(&event)) {
+        /* SDL turns SIGTERM and SIGINT (a logout, `kill`, Ctrl+C) into SDL_QUIT. Nothing here handled it, so the game
+         * ran on until SIGKILL; it quits now as the window's close button and Alt+F4 do, telling a LAN host first. */
+        if (event.type == SDL_QUIT) {
+            Cmd_ExecuteString("quit");
+            return;
+        }
         if (CL_GamepadEvent(&event)) continue;
         CL_GamepadHandleARelease(&event);
         /* Y owns the radial-menu interaction. Ignore physical mouse movement
@@ -3740,6 +3746,32 @@ TEST(client_input, menu_sdl_input_is_exclusive_with_world_presentation) {
     SDL_QuitSubSystem(SDL_INIT_EVENTS);
     Key_SetBinding(K_MOUSE1, 0, click_bind); Key_SetBinding(K_F12, 0, key_bind); mouse = old_mouse;
     memcpy(&cl, old, sizeof(cl)); MemFree(old); cls = old_cls; menu = old_menu; re = old_re; input = old_input;
+}
+
+/* SIGTERM and SIGINT reach the game as SDL_QUIT (SDL's own signal handler): a logout or `kill` has to end it as the
+ * window's close button does, on the main menu as in a game or while a map loads. */
+static uint32_t test_quits, test_quit_events;
+static void CL_TestQuit_f(void) { test_quits++; }
+/* One SDL_QUIT per call of the test: SDL's queue keeps a second quit pushed right after the first pending. */
+static int CL_TestPollQuit(SDL_Event *event) {
+    if (!test_quit_events) return 0;
+    return test_quit_events--, *event = (SDL_Event){ .quit = { .type = SDL_QUIT } }, 1;
+}
+TEST(client_input, sdl_quit_runs_quit) {
+    struct client_static old_cls = cls;
+    bool const had = Cmd_Exists("quit");
+    Cmd_RemoveCommand("quit"); Cmd_AddCommand("quit", CL_TestQuit_f);
+    test_quits = 0;
+    FOR_LOOP(loading, 2) {
+        cls.state = ca_disconnected, cls.key_dest = key_menu, cl.loading_waiting = loading, test_quit_events = 1;
+        CL_InputEvents(CL_TestPollQuit);
+        T_EQ(test_quits, loading + 1);
+    }
+    cl.loading_waiting = false, cls = old_cls;
+    /* The client's own "quit" (CL_Quit_f, static in cl_main.c) is CL_Shutdown and Com_Quit, and Com_Quit shuts the
+     * client down itself: put back the same ending for the tests that run after this one. */
+    Cmd_RemoveCommand("quit");
+    if (had) Cmd_AddCommand("quit", Com_Quit);
 }
 
 TEST(client_input, gamepad_dpad_moves_pointer_through_start_menu_controls) {

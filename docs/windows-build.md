@@ -38,7 +38,9 @@ checkout: two would build in the same tree.
 
 ## Fresh machine, as CI builds it
 
-CI and the release use MINGW64 with FFmpeg (movies and music). A fresh Windows 11 may have no `winget` (App
+CI and the release use MINGW64 with FFmpeg (movies and music), built from source by `dist-scripts/ffmpeg/build.sh`
+because MSYS2's `mingw-w64-x86_64-ffmpeg` is a GPL build ([FFmpeg](releasing.md#ffmpeg)); for a local build that
+ships nothing, that package works too. A fresh Windows 11 may have no `winget` (App
 Installer not yet installed); MSYS2's self-extracting base archive needs nothing else. From PowerShell:
 
 ```powershell
@@ -46,8 +48,9 @@ gh release download 2026-11-20 -R msys2/msys2-installer -p 'msys2-base-x86_64-*.
 .\msys2-base-x86_64-20261120.sfx.exe -y -oC:\                                              # makes C:\msys64
 $env:MSYSTEM='MINGW64'; $env:CHERE_INVOKING='1'
 C:\msys64\usr\bin\bash.exe -lc 'pacman -Syu --noconfirm'                                   # twice: core first
-C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-{gcc,SDL2,libepoxy,zlib,ffmpeg,pkgconf,python}'
-C:\msys64\usr\bin\bash.exe -lc 'make -j$(nproc) BUILD=release FFMPEG=1 WERROR=1 build'    # from the checkout
+C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm make diffutils mingw-w64-x86_64-{gcc,SDL2,libepoxy,zlib,pkgconf,python}'
+C:\msys64\usr\bin\bash.exe -lc 'bash dist-scripts/ffmpeg/build.sh'                         # the release's LGPL FFmpeg
+C:\msys64\usr\bin\bash.exe -lc 'PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig make -j$(nproc) BUILD=release FFMPEG=1 WERROR=1 build'
 C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm zip unzip mingw-w64-x86_64-nsis'  # to package
 ```
 
