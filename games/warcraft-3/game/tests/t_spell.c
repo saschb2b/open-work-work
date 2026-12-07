@@ -10005,7 +10005,7 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 		"C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"DataA1\"\nC;Y1;X7;K\"DataB1\"\nC;Y1;X8;K\"BuffID1\"\n"
 		"C;Y1;X9;K\"Area1\"\nC;Y1;X10;K\"targs\"\n"
 		"C;Y2;X1;K\"Afzy\"\nC;Y2;X2;K\"Afzy\"\nC;Y2;X4;K\"20\"\nC;Y2;X5;K\"20\"\n"
-		"C;Y2;X6;K\"0.5\"\nC;Y2;X7;K\"3\"\nC;Y2;X8;K\"Bfzy\"\n"
+		"C;Y2;X6;K\"0.5\"\nC;Y2;X7;K\"0.3\"\nC;Y2;X8;K\"Bfzy\"\n"
 		"C;Y3;X1;K\"Auhf\"\nC;Y3;X2;K\"Auhf\"\nC;Y3;X4;K\"15\"\nC;Y3;X5;K\"15\"\n"
 		"C;Y3;X6;K\"0.5\"\nC;Y3;X7;K\"2\"\nC;Y3;X8;K\"Buhf\"\n"
 		"C;Y4;X1;K\"Acrs\"\nC;Y4;X2;K\"Acrs\"\nC;Y4;X4;K\"60\"\nC;Y4;X5;K\"60\"\n"
@@ -10028,8 +10028,9 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 	test_execute_code(caster, "Afzy", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
 	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','f','z','y')));
 	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.5f, 0.001f);
-	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ARMOR_FLAT), -3.0f, 0.001f);
-	T_FEQ(G_UnitArmorValue(ally), 5.0f - 3.0f, 0.001f);
+	/* Afzy DataB is movement speed, not an armor reduction. */
+	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_MOVE_SPEED_PERCENT), 0.3f, 0.001f);
+	T_FEQ(G_UnitArmorValue(ally), 5.0f, 0.001f);
 	test_execute_code(caster, "Auhf", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
 	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','u','h','f')));
 	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 1.0f, 0.001f);

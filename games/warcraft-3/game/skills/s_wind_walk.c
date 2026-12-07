@@ -14,6 +14,13 @@ static heroabilitystatus_t *wind_walk_status(edict_t *unit) {
     return NULL;
 }
 
+/* DataB ("Movement Speed Increase (%)", 0.1/0.4/0.7) of the alias that applied BOwk, at its level. The speed used to
+ * read the stock AOwk row's DataA (0.6, the transition time) times 0.01, a 0.6% bonus at every level. */
+float S_WindWalkMoveBonus(edict_t *unit) {
+    heroabilitystatus_t const *status = wind_walk_status(unit);
+    return status && status->data ? S_SpellData(status->data, status->level, 2) : 0.0f;
+}
+
 static bool wind_walk_event_status(abilityCall_t const *call) {
     return call && call->status.slot && call->status.slot->level &&
            call->status.slot->code == WW_ID_BOWK;
