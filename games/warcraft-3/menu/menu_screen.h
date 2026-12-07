@@ -35,6 +35,7 @@ extern uiScreen_t lanCreateScreen;
 extern uiScreen_t gameSetupScreen;
 extern uiScreen_t quitConfirmScreen;
 extern uiScreen_t mapBrowserScreen;
+extern uiScreen_t onlineBrowserScreen;
 
 cstring_t LAN_SelectedMapPath(void);
 cstring_t LAN_SelectedMapName(void);
@@ -99,6 +100,14 @@ void LAN_JoinSelectedGame(void);
 void LAN_ApplyPlayerName(void);
 bool LAN_IsSinglePlayerCreate(void);
 void LAN_PickMap(cstring_t map_path);
+bool LAN_ParseMapInfo(uiMapListItem_t *item);
+
+void OnlineBrowser_Select(uint32_t index);
+void OnlineBrowser_Sort(uint32_t column);
+void OnlineBrowser_SetSlots(uint32_t index);
+void OnlineBrowser_SetMaps(uint32_t index);
+void OnlineBrowser_RefreshNow(void);
+void OnlineBrowser_Join(void);
 
 void MapBrowser_Prepare(void);
 void MapBrowser_Search(void);

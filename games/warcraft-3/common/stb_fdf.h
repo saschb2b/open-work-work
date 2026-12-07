@@ -28,6 +28,7 @@
 #endif
 #include "ui_constants.h"
 #define UI_MAX_MAP_LIST_ITEMS 1024
+#define UI_MAP_LIST_COLUMNS 6 // cells per row of a list with columns (uiMapListControl_t.Columns); the browser uses 4
 #define UI_MAX_MENU_ITEMS 32
 
 /* -------------------------------------------------------------------------- */
@@ -147,6 +148,13 @@ typedef struct {
     float FontSize;
     color32_t TextColor;
     color32_t SelectedTextColor;
+    /* A list with columns (the Internet game browser): each row's name holds its cells separated by tabs, drawn at
+     * these left edges (fractions of the row's width; unused entries 0). Header, when set, is one more row of
+     * tab-separated titles above the entries; a click on a title runs HeaderCommand with the column's index. */
+    float Columns[UI_MAP_LIST_COLUMNS];
+    UINAME Header;
+    UINAME HeaderCommand;
+    UINAME ActivateCommand; /* a double click on a row runs it; "" leaves the map list's own folder/map handling */
 } uiMapListControl_t;
 
 /* -------------------------------------------------------------------------- */
