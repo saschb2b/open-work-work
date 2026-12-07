@@ -237,6 +237,8 @@ enum {
     FLAG(EF_OVERLAY_B, 24), /* game-authored entity overlay category B */
     FLAG(EF_OVERLAY_C, 25), /* game-authored entity overlay category C */
     FLAG(EF_OVERLAY_MANA, 26), /* entity overlay may display the authored mana value */
+    FLAG(EF_SOUND_AMBIENT, 27), /* the entity's looping sound plays on the mixer's ambient bus (s_ambientvolume) */
+    FLAG(EF_SOUND_EVERYWHERE, 28), /* the entity's looping sound is heard at full volume wherever the listener is */
 };
 
 enum {
@@ -428,7 +430,10 @@ enum {
     SOUND_NO_DUPLICATES = 64, SOUND_DUPLICATE_PREEMPT = 128,
     SOUND_NO_DUPLICATE_USERS = 1024, SOUND_USER_PREEMPT = 2048,
     SOUND_IGNORE_USER = 32768,
-    SOUND_RESPONSE = 16384 /* a spoken reply to the player's own input; the client refuses it while s_responses is 0 */
+    SOUND_RESPONSE = 16384, /* a spoken reply to the player's own input; the client refuses it while s_responses is 0.
+                             * It plays on the voice bus. */
+    SOUND_VOICE = 4096, /* speech (dialogue, transmissions): plays on the mixer's voice bus (s_voicevolume) */
+    SOUND_INTERFACE = 8192, /* an interface sound (clicks, alerts): plays on the interface bus (s_uivolume) */
 };
 typedef struct {
     uint32_t priority, user, request;
