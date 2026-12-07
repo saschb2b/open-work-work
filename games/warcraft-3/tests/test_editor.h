@@ -10,7 +10,8 @@
  * test_editor_regions.c the Region and Camera palettes, test_editor_objprops.c the properties dialogs of placed
  * objects, test_editor_script.c the script window, its check and ScriptErrorDialog, test_editor_control.c scripted
  * control through com_cmdfile, test_editor_objects.c the Object Editor, test_editor_upgrades.c its Upgrades tab,
- * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor.
+ * test_editor_import.c the Import Manager, test_editor_sound.c the Sound Editor, test_editor_misc.c the Advanced
+ * menu's Gameplay Constants and Game Interface.
  */
 #ifndef test_editor_h
 #define test_editor_h
@@ -18,6 +19,7 @@
 #include "client/client.h"
 #include "client/cl_editor.h"
 #include "games/warcraft-3/editor/ed_local.h"
+#include "games/warcraft-3/editor/ed_grid.h"
 #include "test.h"
 
 #define TE_WINDOW_W 1280   // pixels; the stand-in's window, as the launcher tests'
@@ -29,8 +31,8 @@
 #define TE_MAX_TRIS 16     // filled triangles kept from one frame: Map Size's 8 arrows and a few drop-downs'
 #define TE_MAX_ARGS 8      // StartGame arguments kept; test-play passes 5
 #define TE_TYPE_CHUNK 15   // bytes TE_TypeLines types a step: Nuklear keeps NK_INPUT_MAX (16) less its terminator
-#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 6 icons and the terrain palette's, about 30
-#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 6 icons and the palettes', about 40
+#define TE_MAX_IMAGES 48   // images kept from one frame: the toolbar's 9 icons and the terrain palette's, about 30
+#define TE_MAX_TEXTURES 64 // textures the stand-in renderer loads: the toolbar's 9 icons and the palettes', about 40
 #define TE_SLOP 1.5f       // pixels; how far a marker's centre may sit from its record's projection (Nuklear's shorts)
 #define TE_ATLAS_W 512     // pixels; a terrain texture's width in the stand-in renderer: an extended tile texture
 #define TE_ATLAS_H 256     // pixels; its height, 64-pixel cells; Blight's side, so its cells are 64 too
@@ -71,12 +73,12 @@ typedef struct {
     uint32_t num_images;
     PATHSTR textures[TE_MAX_TEXTURES]; /* LoadTexture's names; texture i has the GL name i + 1 */
     uint32_t num_textures;
-    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs and regions */
-    uint32_t circles;         /* filled circles of the last frame: the vertices under a height brush */
+    uint32_t fills, strokes;  /* filled and outlined polygons of the last frame: pathing runs, regions, a brush */
+    uint32_t circles;         /* filled circles of the last frame: none since a brush is outlined */
     struct nk_vec2 tris[TE_MAX_TRIS]; /* filled triangles' centres: symbol buttons' arrows */
     uint32_t num_tris;
     uint32_t frames, stage, renders;
-    uint32_t maximized;       /* re.MaximizeWindow calls */
+    uint32_t maximized;       /* re.SetWindowState(WINDOW_MAXIMIZED) calls */
     float desktop;            /* EdGL_Scale's answer, the desktop's UI scale; 0 is 1 */
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
     uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
@@ -148,8 +150,8 @@ uint8_t TE_Cell(uint32_t x, uint32_t y);
 uint32_t TE_Rebuilt(uint32_t const r[4]);
 edCmd_t const *TE_Stroke(float x, float y);
 void TE_Begin(teStep_t step);
-/* re.MaximizeWindow's stand-in (test_editor_window.c): counts the maximisations. */
-void TE_MaximizeWindow(void);
+/* re.SetWindowState's stand-in (test_editor_window.c): counts the maximisations. */
+void TE_SetWindowState(windowState_t state);
 void TE_Run(cstring_t map);
 
 #endif

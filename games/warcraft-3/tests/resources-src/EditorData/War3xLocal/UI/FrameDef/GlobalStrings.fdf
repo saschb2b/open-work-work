@@ -1,0 +1,6 @@
+// Test fixture for the map editor (docs/editor/gameplay-constants.md): Game Interface's standard texts, the
+// [FrameDef] fields of UI\SkinMetaData.slk read from the game's string list.
+StringList {
+	GOLD "Gold-X",
+	LUMBER "Holz-X",
+}
