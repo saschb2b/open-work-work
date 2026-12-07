@@ -1430,7 +1430,9 @@ static bool entangle_goldmine_start(edict_t *caster, edict_t *target, bool insta
         entangle_error(clent, "Mustbeclosertomine", "Must be closer to the Gold Mine.");
         return false;
     }
-    entangled = SP_SpawnAtLocation(resulting_type, caster->s.player, &target->s.origin2);
+    /* entangleinstant (the melee start) has no construction, so its mine is finished at once: spawning it with Birth
+     * played egol's 60 s Birth, the plain Gold Mine growing its roots, and the start's mine looked unentangled. */
+    entangled = (instant ? SP_SpawnAtLocationNoBirth : SP_SpawnAtLocation)(resulting_type, caster->s.player, &target->s.origin2);
     if (!entangled) return false;
     bound = S_MineOverlayBind(entangled, target);
     started = bound && (instant || G_StartNightElfOverlayConstruction(caster, entangled));
