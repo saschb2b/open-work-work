@@ -32,6 +32,7 @@
 #include "ed_sound.h"
 #include "ed_misc.h"
 #include "ed_status.h"
+#include "ed_fit.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
 #include <limits.h>
@@ -469,7 +470,7 @@ static void Ed_Tool(uint32_t slot, bool modal) {
     struct nk_image const img = nk_image_id((int)ed.icons[slot]);
     float const m = ed_tool.padding.x;
     struct nk_rect r;
-    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, Ed_Text(ed_tools[slot].tip));
+    if (nk_widget_is_hovered(ed.nk)) Ed_Tooltip(Ed_Text(ed_tools[slot].tip));
     if (!modal && (!it->can || it->can())) {
         if (nk_button_image_styled(ed.nk, &ed_tool, img)) it->run();
     } else if (nk_widget(&r, ed.nk)) {
@@ -548,7 +549,7 @@ bool Ed_PalButton(edButton_t const *b, bool chosen) {
     struct nk_image const img = b->atlas.width ? nk_subimage_id((int)b->gl, (nk_ushort)b->atlas.width,
                                                                  (nk_ushort)b->atlas.height, nk_rect(0, 0, cell, cell))
                                                : nk_image_id((int)b->gl);
-    if (nk_widget_is_hovered(ed.nk)) nk_tooltip(ed.nk, b->text);
+    if (nk_widget_is_hovered(ed.nk)) Ed_Tooltip(b->text);
     bool const hit = nk_button_image_styled(ed.nk, &ed_pal_button, img);
     if (chosen) nk_fill_rect(nk_window_get_canvas(ed.nk), r, 0, ed.picked);
     return hit;
