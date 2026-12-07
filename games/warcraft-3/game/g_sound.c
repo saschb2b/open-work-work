@@ -206,6 +206,7 @@ void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, flo
          * process-independent equivalent on our wire. Spatial origin is separate. */
         policy.user = ent ? ent->s.number : 0;
         if (ent && (channel & CHAN_OWNER) && (channel & 7) == CHAN_VOICE) policy.cooldown_ms = 250;
+        if (request) policy.flags |= SOUND_RESPONSE; /* Options, Sound, Unit Responses lets its player mute it */
         GI_EmitSound(&gi, origin, ent, channel, index, volume, attenuation, timeofs, &policy);
     } else GI_EmitSound(&gi, origin, ent, channel, index, volume, attenuation, timeofs, NULL);
 }

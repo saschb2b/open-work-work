@@ -36,6 +36,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | Vendored third-party code and its licenses | [docs/vendored-dependencies.md](vendored-dependencies.md) |
 | UI screen authoring, FDF conventions, ConsoleUI, stb_fdf.h, `uidump`/`click`/`type` console diagnostics | [docs/ui-authoring.md](ui-authoring.md) |
 | Options Video and Graphics pages, their cvars, FSR 1/FXAA/gamma post-processing, anisotropic filtering, particle levels | [docs/video-and-graphics-options.md](video-and-graphics-options.md) |
+| Options Gameplay and Sound pages, their cvars (scroll speeds, subtitles, unit responses), the retail rows removed | [docs/gameplay-and-sound-options.md](gameplay-and-sound-options.md) |
 | Test-suite performance measurement and parallel execution | [docs/test-performance.md](test-performance.md) |
 | WC3 ground-shadow cutoffs, cliff receivers, transparent borders and framebuffer tests | [docs/games/warcraft-3/shadow-borders.md](games/warcraft-3/shadow-borders.md) |
 | Entity sound architecture | [architecture/sound.md](https://github.com/saschb2b/open-work-work/blob/dev/architecture/sound.md) |

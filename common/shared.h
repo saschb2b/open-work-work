@@ -424,7 +424,8 @@ enum {
     SOUND_LIST_PREEMPT = 16, SOUND_LIST_OLDEST = 32,
     SOUND_NO_DUPLICATES = 64, SOUND_DUPLICATE_PREEMPT = 128,
     SOUND_NO_DUPLICATE_USERS = 1024, SOUND_USER_PREEMPT = 2048,
-    SOUND_IGNORE_USER = 32768
+    SOUND_IGNORE_USER = 32768,
+    SOUND_RESPONSE = 16384 /* a spoken reply to the player's own input; the client refuses it while s_responses is 0 */
 };
 typedef struct {
     uint32_t priority, user, request;

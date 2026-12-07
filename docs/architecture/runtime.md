@@ -244,8 +244,12 @@ All cvars registered in `Cvar_Init()`:
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |
-| `ui_chat_support` | `"0"` | CVAR_ARCHIVE | Chat UI support |
-| `s_provider` | `"1"` | CVAR_ARCHIVE | Sound provider |
+| `s_responses` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Play unit responses; `0` makes the mixer refuse sounds flagged `SOUND_RESPONSE` ([Gameplay and Sound options](../gameplay-and-sound-options.md)) |
+| `cl_subtitles` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Show cinematic dialogue text (`PLAYERTEXT_DIALOGUE`); `0` leaves it blank |
+
+The client registers `cl_camera_mouse_scroll_speed` (`"1400"`, CVAR_ARCHIVE) beside `cl_camera_scroll_speed` in
+`CL_RegisterCameraControls`: the screen edge's scroll speed, while the arrows and the stick keep
+`cl_camera_scroll_speed`.
 
 The client registers the updater's cvar in `CL_UpdateInit` ([The game's own updates](../updates.md)) and the
 launcher's in `CL_Launcher` ([the launcher](../first-run-setup.md)):

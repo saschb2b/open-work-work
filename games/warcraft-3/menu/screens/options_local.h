@@ -21,5 +21,8 @@ uint32_t OptionsMenu_ItemOf(cstring_t name, optionsMenuItem_t const *items, uint
 void OptionsMenu_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to);
 void OptionsMenu_InitRows(OptionsMenu_t const *menu);
 void OptionsMenu_RefreshGamma(OptionsMenu_t const *menu);
+void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked);
+void OptionsMenu_InitPages(OptionsMenu_t const *menu);
+void OptionsMenu_RefreshPages(OptionsMenu_t const *menu);
 
 #endif

@@ -2178,6 +2178,7 @@ void CL_FramePrepare(uint32_t msec) {
     CL_MusicUpdate();
     S_SetUserVolume(Cvar_Integer("s_sound", 1)
         ? Cvar_Value("s_volume", 1.0f) : 0.0f);
+    S_MuteSounds(Cvar_Integer("s_responses", 1) ? 0 : SOUND_RESPONSE);
     CL_SendSoundEvents();
     CL_CheckTimeout();
     CL_SendCommand();
