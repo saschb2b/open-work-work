@@ -18,6 +18,7 @@
 #include "ed_overwrite.h"
 #include "ed_props.h"
 #include "ed_newmap.h"
+#include "ed_nudge.h"
 #include "ed_object.h"
 #include "ed_recent.h"
 #include "ed_region.h"
@@ -149,9 +150,11 @@ static struct {
     edString_t title;
     edItem_t const *items; /* NULL: the View menu, a toggle per overlay */
     uint32_t count;
+    void (*more)(void);    /* rows a feature draws after the items (Ed_MenuRow), NULL for none */
+    uint32_t rows;         /* how many */
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
-    { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items) },
+    { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items), Ed_NudgeMenu, ED_NUDGE_ROWS },
     { S_MENU_VIEW, NULL, LAYER_COUNT + 1 + ED_GRID_ROWS }, /* and Snap to Game Camera (ed_gamecam.c), the grid's */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
@@ -355,7 +358,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
@@ -411,17 +414,21 @@ static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys
     else snprintf(keys, ksize, "%s%s", it->plain ? "" : Ed_Text(S_HOTKEY_CTRL), key);
 }
 
+/* One row of an open menu: its text, its keys at the right, greyed while it cannot run. True when it was clicked. */
+bool Ed_MenuRow(cstring_t label, cstring_t keys, bool can) {
+    nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f });
+    if (!can) Ed_Grey(true);
+    bool const hit = nk_menu_item_label(ed.nk, label, NK_TEXT_LEFT);
+    nk_label(ed.nk, keys, NK_TEXT_RIGHT);
+    if (!can) Ed_Grey(false);
+    return hit;
+}
+
 static void Ed_Menu(edItem_t const *items, uint32_t count) {
     FOR_LOOP(i, count) {
         char label[2 * ED_MAX_STRING], keys[2 * ED_MAX_STRING]; /* the item and its edit; Ctrl+ and the key */
-        bool const can = !items[i].can || items[i].can();
         Ed_ItemText(&items[i], label, sizeof(label), keys, sizeof(keys));
-        nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f });
-        if (!can) Ed_Grey(true);
-        bool const hit = nk_menu_item_label(ed.nk, label, NK_TEXT_LEFT);
-        nk_label(ed.nk, keys, NK_TEXT_RIGHT);
-        if (!can) Ed_Grey(false);
-        if (hit) items[i].run();
+        if (Ed_MenuRow(label, keys, !items[i].can || items[i].can())) items[i].run();
     }
 }
 
@@ -446,13 +453,15 @@ static void Ed_MenuBar(void) {
         nk_layout_row_begin(nk, NK_STATIC, ED_MENU_H - 2 * nk->style.window.padding.y, ED_MENUS);
         FOR_LOOP(m, ED_MENUS) {
             cstring_t const title = Ed_Text(ed_menus[m].title);
-            uint32_t const rows = ed_menus[m].count + (m ? 0 : Ed_RecentCount()); /* File ends with the recent maps */
+            /* a feature's rows after the items, and File ends with the recent maps */
+            uint32_t const rows = ed_menus[m].count + ed_menus[m].rows + (m ? 0 : Ed_RecentCount());
             float const h = rows * (ED_ITEM_H + ED_PAD) + 3 * ED_PAD;
             nk_layout_row_push(nk, Ed_TextWidth(title) + ED_TITLE_PAD);
             if (!nk_menu_begin_label(nk, title, NK_TEXT_CENTERED, nk_vec2(ED_POPUP_W, h))) continue;
             Ed_EscapePopup();
             if (ed_menus[m].items) Ed_Menu(ed_menus[m].items, ed_menus[m].count);
             else Ed_ViewMenu();
+            if (ed_menus[m].more) ed_menus[m].more();
             if (!m) Ed_RecentMenu(ED_ITEM_H);
             nk_menu_end(nk);
         }

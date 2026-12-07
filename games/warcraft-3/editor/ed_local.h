@@ -385,6 +385,7 @@ void Ed_DialogEnd(bool shown);
 void Ed_Put(float x, float y, float w, float h);
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count);
 bool Ed_PalButton(edButton_t const *b, bool chosen);
+bool Ed_MenuRow(cstring_t label, cstring_t keys, bool can);
 float Ed_TextWidth(cstring_t text);
 cstring_t Ed_Title(edString_t s, char *out, size_t size);
 
