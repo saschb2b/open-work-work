@@ -34,12 +34,12 @@ static struct {
 };
 
 static uint32_t ts_ed, ts_stops;
-static PATHSTR ts_played; /* the stand-in mixer's last file */
+PATHSTR test_sound_played; /* the stand-in mixer's last file; the launcher's tests read it too */
 
 /* The mixer's stand-ins: test_commands links no sound library. */
 bool S_Init(void) { return true; }
 void S_Shutdown(void) {}
-void S_PlaySoundFile(cstring_t path) { snprintf(ts_played, sizeof(ts_played), "%s", path); }
+void S_PlaySoundFile(cstring_t path) { snprintf(test_sound_played, sizeof(test_sound_played), "%s", path); }
 void S_StopAllSounds(void) { ts_stops++; }
 
 static cstring_t TS_T(cstring_t text) {
@@ -114,7 +114,7 @@ static void TS_Step(void) {
         TS_Menu("Bearbeiten-#", "Klang spielen-#", 9);
         break;
     case 11:
-        T_STREQ(ts_played, TS_HORN);
+        T_STREQ(test_sound_played, TS_HORN);
         free(TS_Region()->sound), TS_Region()->sound = strdup("gg_snd_Horn"); /* the region plays the sound */
         TE_Key(SDLK_RETURN, 0), te.stage++;
         break;
@@ -186,7 +186,7 @@ static void TS_Step(void) {
 
 TEST(editor, sound_editor_makes_plays_edits_and_deletes_a_sound) {
     FOR_LOOP(e, sizeof(ts_editions) / sizeof(*ts_editions)) {
-        ts_ed = e, ts_stops = 0, ts_played[0] = '\0';
+        ts_ed = e, ts_stops = 0, test_sound_played[0] = '\0';
         TE_Begin(TS_Step);
         Cvar_Set("fs_expansion", ts_editions[e].expansion);
         TE_Run(ts_editions[e].map);

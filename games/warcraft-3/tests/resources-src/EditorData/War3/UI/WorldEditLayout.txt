@@ -735,6 +735,16 @@ WaterName_Size=90,17
 WaterPal_Pos=203,168
 RandHeight_Pos=203,210
 
+// Gameplay Constants and Game Interface (ed_misc.c, docs/editor/gameplay-constants.md); retail's is 400 by 300.
+[MiscDataDialog]
+Dlg_Size=470,330
+UseCustomCheck_Pos=7,6
+RawDataCheck_Pos=7,22 // relative to bottom-left
+Border=7
+ValueListY=27
+ButtonH=21
+BottomH=68
+
 // The Object Editor (ed_object_ui.c) and its new object dialog, larger than retail's so every fixture field shows.
 [ObjectEditor]
 Dlg_Size=760,540

@@ -11,6 +11,7 @@
 #include "ed_folder.h"
 #include "ed_gamecam.h"
 #include "ed_grid.h"
+#include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_openlist.h"
 #include "ed_overwrite.h"
@@ -30,6 +31,7 @@
 #include "ed_filecmd.h"
 #include "ed_import.h"
 #include "ed_sound.h"
+#include "ed_misc.h"
 #include "ed_status.h"
 #include "games/warcraft-3/common/terrain.h"
 #include <ctype.h>
@@ -127,6 +129,8 @@ static edItem_t const ed_advanced_items[] = {
     { S_MENU_ITEMTABLES, 0, Ed_CmdItemTables, Ed_CanItemTables },
     { S_MENU_REPLACETILES, 0, Ed_CmdReplaceTiles, Ed_HasMap },
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
+    { S_MENU_GAMECONSTANTS, 0, Ed_CmdGameConstants, Ed_HasMap },
+    { S_MENU_GAMEINTERFACE, 0, Ed_CmdGameInterface, Ed_HasMap },
     { S_MENU_RESETTEXVAR, 0, Ed_CmdResetVariations, Ed_HasMap },
 };
 
@@ -203,6 +207,7 @@ static edString_t const ed_cmd_names[CMD_COUNT][LAYER_COUNT] = {
                     [LAYER_REGIONS] = S_UNDO_ADD_REGION, [LAYER_CAMERAS] = S_UNDO_ADD_CAMERA },
     [CMD_SCRIPT] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TRIGGER }, /* TODO: not compared with World Editor's Undo */
     [CMD_RESIZE] = { [LAYER_DOODADS] = S_MAPPROPS }, /* TODO: World Editor has no undo name for it */
+    [CMD_MISC] = { S_MISCDATA, S_SKINDATA }, /* by w3MiscKind_t; TODO: World Editor has no undo name for them */
     [CMD_TERRAIN] = { [LAYER_DOODADS] = S_UNDO_TERRAIN_BRUSH },
     [CMD_TILESET] = { [LAYER_DOODADS] = S_UNDO_MODIFY_TILESET },
     [CMD_REPLACE_TILES] = { [LAYER_DOODADS] = S_UNDO_REPLACE_TILES },
@@ -815,6 +820,7 @@ void Ed_UIFrame(void) {
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();
+    Ed_MiniWindow();
     Ed_ObjFrame();
     Ed_ImportFrame(), Ed_SoundFrame();
     Ed_ScriptFrame();
@@ -826,6 +832,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_MAPPROPS) Ed_PropsFrame();
     else if (ed.dialog == DLG_NEWMAP) Ed_NewMapFrame();
     else if (ed.dialog == DLG_OBJECT) Ed_ObjDialogFrame();
+    else if (ed.dialog == DLG_MISC) Ed_MiscFrame();
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
     else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();

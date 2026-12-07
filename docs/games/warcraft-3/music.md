@@ -24,9 +24,9 @@ Do not route background music through `svc_sound`, `S_PlaySoundFile`, unit chann
 
 ## Build Modes
 
-The default build keeps FFmpeg optional. Without FFmpeg or the opt-in `BZ_MUSIC_MP3`
-backend, music commands and state still exist but compressed playback remains silent.
-Android enables `BZ_MUSIC_MP3`: the vendored minimp3 decoder retains compressed VFS bytes,
+The default build keeps FFmpeg optional. A build without FFmpeg (`FFMPEG=0`, the default on Linux, and the Flatpak)
+defines `BZ_MUSIC_MP3` (`games/warcraft-3/game.mk`), as Android does, so the menus' and the launcher's MP3 music
+plays either way; only other compressed formats and movies need FFmpeg. With `BZ_MUSIC_MP3` the vendored minimp3 decoder retains compressed VFS bytes,
 decodes one frame at a time and resamples stereo PCM into the existing 44.1-kHz music ring.
 It supports mono/stereo MP3, seek by decoding/discarding from the start, pause, fades and
 playlist EOF handling. Other compressed formats still require FFmpeg. It does not enable
@@ -347,7 +347,7 @@ The remaining unresolved areas are:
 - codec seeking is millisecond/stream-time based rather than sample-exact; the consumed-frame snapshot identifies what the mixer heard, but FFmpeg may decode from an earlier seek boundary.
 - the continuously advancing ordinary playback head is reported when tracks are selected and when thematic music snapshots it, not every frame; a save taken during ordinary music can therefore resume from the last reported start/seek rather than the exact current millisecond. A synchronous save-time client query would require an explicit prepare/acknowledge phase and is intentionally not faked.
 - the in-game F10 Options Sound page now reuses the archived local music/SFX preferences; Ambient/Movement/Unit/Subtitles/environment/positional category controls remain disabled until their underlying routing is implemented.
-- builds without `FFMPEG=1` or `BZ_MUSIC_MP3` have no compressed **playback** decoder. `GetSoundFileDuration` does not share that limitation because it reads metadata in the game module.
+- builds play MP3 music through FFmpeg or, without it, minimp3 (`BZ_MUSIC_MP3`); other compressed formats need FFmpeg. `GetSoundFileDuration` does not share that limitation because it reads metadata in the game module.
 
 ## Verification
 
