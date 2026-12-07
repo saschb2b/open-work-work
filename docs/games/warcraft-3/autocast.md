@@ -241,7 +241,7 @@ The abilities with their own acquisition follow the same rule: Bloodlust asks `S
 
 Unholy Frenzy, Cripple and Rejuvenation have no autocast in 1.29.2 (no `AB_AUTOCAST` row, no `Orderon`), so the rule does not concern them.
 
-The computer players' spell policy ([spells cast by computer players and creeps](ai-spell-casting.md)) keeps its own `ai_cast_wasted`: it asks every BuffID token of the current level, which is right for its stuns and area spells, and casts no friendly buffs yet.
+The computer players' spell policy ([spells cast by computer players and creeps](ai-spell-casting.md)) keeps its own `ai_cast_wasted`: it asks every BuffID token of the current level, which is right for its stuns and area spells. Its friendly buffs (Anti-magic Shell) are spells without autocast; an autocast buff is left to the scheduler and this rule.
 
 ### `self` in a target list
 

@@ -54,6 +54,28 @@ Shift-queued order still outranks the next target. An immobile creep (`AI_IMMOBI
 idle scan: a target in acquisition range but out of weapon reach would otherwise restart its attack every tick.
 What a creep does once it is returning is unchanged: it ignores enemies until it is home.
 
+### When the target runs out of reach
+
+Pulling a hurt unit back from a creep makes a retail creep take the next unit it can hit; the guard keys in
+`[Misc]` describe only when it gives up and goes home. The engine's creep used to chase its first target for as
+long as the leash allowed, because retaliation (`T_Damage`) never retargets a unit that is already attacking, so one
+unit running circles inside `MaxGuardDistance` held a melee creep while the rest of the army hit it.
+
+`G_CreepGuardTick` now calls `creep_guard_retarget` for a creep in `CREEP_GUARD_COMBAT`. On its acquisition interval
+(`G_ShouldAcquireThisFrame`, 300 ms), while the creep is in the attack's chase move and its target is beyond its
+weapon's reach (`S_AttackTargetOutOfRange`, range buffer included), it takes a new target from the two groups of
+`creep_guard_reacquire`:
+
+1. the nearest enemy with a live Attack order on the creep or its camp;
+2. else the nearest enemy its own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`).
+
+Either must be at least `CREEP_RETARGET_MARGIN` (100) closer than the current target. The rule and the margin are a
+guess (`BZ_COMPAT_GUESS`): no data file states them, and the margin only keeps two enemies at about the same
+distance from swapping the chase every interval. A creep mid-swing, an immobile creep, one with a queued order and
+a lured creep keep their target. An explicit or scripted Attack puts the creep out of the combat phase, so it never
+switches; a player's unit never runs the creep guard. The leash timers are not reset by the new target, so with
+nobody else to take the creep chases until the leash sends it home.
+
 A returning creep ignores enemies: `ai_stand` skips acquisition, `T_Damage`
 skips retaliation, and camp alerts skip it. Home is the Move's own near-goal
 band (`move_settle_distance`: one step plus collision plus the slot margin), so
@@ -189,7 +211,9 @@ anchor independence, enabled/disabled policy, and state round-trips.
 Added integration tests exercise a real return `CAbilityMove`/waypoint through
 `WriteGame`/`ReadGame`, and drive retry recovery through `G_RunEntities`.
 `t_creep_reacquire.c` covers the next target after a kill and after a lost target, and the inverse cases (nobody
-left, an idle enemy beyond the acquisition range, an attacker of another camp).
+left, an idle enemy beyond the acquisition range, an attacker of another camp). `t_creep_retarget.c` covers a
+creep leaving a fleeing target for the footman attacking it, chasing alone until the leash, and an explicit Attack
+(a player's footman, a creep a script ordered) keeping its target.
 
 Known gaps: complete JASS VM dispatch tests for guard natives, inverse tests
 for sleeping/construction/ownership changes, retail camp membership, missed/absorbed hit leash refresh, exact high-level

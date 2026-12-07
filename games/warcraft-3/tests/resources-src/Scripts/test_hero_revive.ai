@@ -10,8 +10,9 @@ function main takes nothing returns nothing
     if GetUnitCount('Hpal') != 1 or GetUnitCountDone('Hpal') != 0 then
         call MissingAIAction()
     endif
-    // Asked again in the same pass, there is no dead Paladin left to queue and none is trained.
-    if SetProduce(1, 'Hpal', -1) then
+    // Asked again in the same pass, there is no dead Paladin left to queue and none is trained; the request itself
+    // is accepted, as every request for a unit that exists is.
+    if not SetProduce(1, 'Hpal', -1) then
         call MissingAIAction()
     endif
     if GetUnitCount('Hpal') != 1 then

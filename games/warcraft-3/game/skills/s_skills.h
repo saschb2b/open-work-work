@@ -689,6 +689,7 @@ bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool w
 /* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
 bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sense);
+bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);

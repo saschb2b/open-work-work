@@ -675,8 +675,9 @@ revival as the only thing a Hero request does.
   its revival: `G_BotReviveHero` offers it to each finished, living Altar at the requested town through
   `G_QueueHeroRevive`, the player's own command ([hero revival](hero-revival.md)), which checks that the Hero has
   dissipated and is in no queue, the revival price, and the queue's free slot, and charges. A hero token pays for no
-  revival. While no Altar takes it (none built, corpse still dissipating, price missing, queue full) the request
-  fails and nothing is trained instead, with or without the type limit. With no dead Hero of the type, a Hero type is
+  revival. While no Altar takes it (none built, corpse still dissipating, price missing, queue full) nothing is
+  queued and nothing is trained instead, with or without the type limit; the native still answers true, so the
+  build order goes on behind the Hero ([What SetProduce Answers](player-ai-setproduce.md)). With no dead Hero of the type, a Hero type is
   trained only while `BOT_NEW_HEROES` is set; `G_BotStart` sets it.
 - **Counts.** A Hero in a revive queue is `GetUnitCount == 1` and `GetUnitCountDone == 0` (`BotUnitCount` in
   `games/warcraft-3/game/api/api_ai.h`), as a queued trainee is: `StartUnit` computes `have_qty` from `TownCount`,
@@ -851,7 +852,8 @@ Rivercross proved the following runtime contracts:
   town has that mine when its site is the nearest.
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
 - `SetProduce` uses `SP_TrainUnit`, `G_IssueBuildOrder` and, for an id a building upgrades into,
-  `G_StartBuildingUpgrade` ([Buildings That Upgrade In Place](#buildings-that-upgrade-in-place)). Non-done counts include accepted `build_project` orders and
+  `G_StartBuildingUpgrade` ([Buildings That Upgrade In Place](#buildings-that-upgrade-in-place)). Its result is
+  "the request stands", not "something started" ([What SetProduce Answers](player-ai-setproduce.md)). Non-done counts include accepted `build_project` orders and
   queued/constructing entities so `common.ai` does not duplicate requests; done counts exclude training and construction.
 - A `ClearHarvestAI` pass must reserve active matching harvesters before assigning idle workers. Restarting a worker's
   `a_goldmine` move while it is hidden inside the mine resets its mining timer and stalls income. Pending builders,

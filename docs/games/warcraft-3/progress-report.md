@@ -34,8 +34,14 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
   are not known. Here their units cast spells that target one enemy unit (Storm Bolt, Hurl Boulder, Hex, Ensnare,
   Mana Burn and the like) on the unit they are attacking, as soon as mana and cooldown allow, and area spells (War
   Stomp, Thunder Clap, Shockwave, Carrion Swarm, Flame Strike and the like) when two enemies or one hero are in
-  reach. They do not yet cast heals, buffs, summons, wards, channelled spells such as Blizzard, or Purge and Finger
-  of Death, and heroes do not use spells on the way into a fight
+  reach. While they fight they also heal a friend that has lost a quarter of its life (Holy Light, Death Coil,
+  Healing Wave, Rejuvenation), put Anti-magic Shell, Berserk, Roar and Avatar on themselves or a fighting friend,
+  summon (Water Elemental, Feral Spirit, Mirror Image, Phoenix and the like) when none of those summons is out,
+  dispel where an enemy carries a positive buff or a friend a negative one, and raise Divine Shield or Wind Walk at
+  a quarter of their life; all those thresholds are guesses. They do not yet cast wards, channelled spells such as
+  Blizzard and Tranquility, transforms, toggles such as Immolation and Mana Shield, Resurrection, Animate Dead,
+  Invisibility, Lightning Shield, Unholy Frenzy, or Purge and Finger of Death, heal nobody while they are not
+  fighting, and heroes do not use spells on the way into a fight
   ([spells cast by computer players and creeps](ai-spell-casting.md)).
 - How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
 

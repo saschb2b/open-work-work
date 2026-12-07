@@ -633,6 +633,35 @@ static bool creep_guard_reacquire(edict_t *unit) {
     return best && unit->goalentity == best && unit->currentmove && unit->currentmove->proc == CAbilityAttack;
 }
 
+/* Fix: a creep's automatic attack only ever chased its first target (retaliation never retargets a unit that is
+ * already attacking), so one unit kept out of reach held a melee creep while the rest of the army hit it. Pulling a
+ * unit back makes a retail creep take the next one; [Misc] says only when it gives up and goes home. On its
+ * acquisition interval a creep chasing a target out of its reach now takes, from the groups creep_guard_reacquire
+ * uses, the nearest enemy attacking it or its camp, else the nearest one its acquisition scan finds, if that enemy
+ * is clearly closer than the target. Never mid-swing (only the chase move travels), never for a lure or a queued
+ * order; an explicit order leaves the combat phase, so the tick never gets here. The leash timers stay as they are.
+ * BZ_COMPAT_GUESS: the rule and its margin are not in any data file; they keep two enemies at about the same
+ * distance from swapping the chase on every acquisition interval. */
+#define CREEP_RETARGET_MARGIN 100.0f // world units; BZ_COMPAT_GUESS: how much closer a new target must be
+static void creep_guard_retarget(edict_t *unit) {
+    float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
+    edict_t *cur = unit->goalentity, *best = NULL;
+    float dist, limit;
+    if (!cur || !unit->currentmove->travel || !G_ShouldAcquireThisFrame(unit) || (unit->aiflags & AI_IMMOBILE) ||
+        G_UnitQueuedOrderCount(unit) || creep_guard_lured(unit) || !S_AttackTargetOutOfRange(unit) ||
+        S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return;
+    limit = Vector2_distance(&cur->s.origin2, &unit->s.origin2) - CREEP_RETARGET_MARGIN;
+    FOR_LOOP(i, S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
+        if (g_edicts + i == cur || !creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
+        dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
+        if (dist >= limit) continue;
+        limit = dist;
+        best = g_edicts + i;
+    }
+    if (!best && limit > 0.0f) best = G_FindNearestEnemy(unit, MIN(G_AcquisitionRange(unit), limit));
+    if (best) order_attack(unit, best);
+}
+
 bool G_CreepGuardCombatEnd(edict_t *unit) {
     if (!unit || (!unit->orders || !unit->orders->creep_guard_enabled) ||
         unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT ||
@@ -711,6 +740,7 @@ void G_CreepGuardTick(edict_t *unit) {
         return;
     }
     if (unit->currentmove->proc != CAbilityAttack) return;
+    creep_guard_retarget(unit);
     now = level.time;
     if (distance <= game.constants.guardDistance) {
         unit->orders->creep_guard_outside_ms = 0;
