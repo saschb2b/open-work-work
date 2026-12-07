@@ -93,6 +93,23 @@ static void SCR_ApplyFrameRowsScroll(uiFrame_t const *frame, rect_t *rect) {
  * point and UIFLAG_EXTEND_WIDESCREEN_X frames reach the full scene regardless of the root. */
 rect_t SCR_LayoutSceneRect(void) { return CL_Canvas()->root; }
 
+/* UIFLAG_REPEAT_WIDESCREEN_X side: a frame left of the root's centre repeats leftward, any other rightward. */
+bool SCR_LayoutRepeatsLeft(rect_t const *rect) {
+    rect_t const root = SCR_LayoutSceneRect();
+    return rect->x + rect->w * 0.5f < root.x + root.w * 0.5f;
+}
+
+/* Widen a UIFLAG_REPEAT_WIDESCREEN_X frame from its inner edge to the scene edge it faces; a frame that already
+ * reaches past that edge keeps its authored rect, so a narrower window crops the art as before. */
+static void SCR_LayoutRepeatOutward(rect_t *rect) {
+    float const right = rect->x + rect->w, edge = SCR_UICanvasWidth();
+    if (SCR_LayoutRepeatsLeft(rect)) {
+        if (rect->x > 0.0f)
+            rect->w = right, rect->x = 0.0f;
+    } else if (right < edge)
+        rect->w = edge - rect->x;
+}
+
 vec2_t get_x(rect_t const *rect) {
     return (vec2_t) { rect->x, rect->x + rect->w };
 }
@@ -612,6 +629,7 @@ rect_t const *SCR_LayoutRect(uiFrame_t const *frame) {
         runtimes[frame->number].rect.x = 0.0f;
         runtimes[frame->number].rect.w = SCR_UICanvasWidth();
     }
+    if (frame->flagsvalue & UIFLAG_REPEAT_WIDESCREEN_X) SCR_LayoutRepeatOutward(&runtimes[frame->number].rect);
     SCR_ApplyFrameRowsScroll(frame, &runtimes[frame->number].rect);
     return &runtimes[frame->number].rect;
 }

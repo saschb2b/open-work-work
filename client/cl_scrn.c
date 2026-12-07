@@ -13,6 +13,7 @@ static void SCR_GamepadDrawOverlay(void);
 #define SCR_FPS_BOTTOM_MARGIN 4
 #define SCR_ALERT_PULSE_HALF_MS 250 // milliseconds; triangle-wave half period for transient command-button alert tint
 #define SCR_ALERT_PULSE_MIN_GB 80 // color channel value; preserves portrait detail at the red peak of a transient alert
+#define UI_REPEAT_EPSILON 0.0001f // UI scene units; float slack so a rect of whole periods draws no sliver copy
 
 float SCR_UICanvasWidth(void) { return CL_Canvas()->scene.w; }
 
@@ -902,6 +903,26 @@ void SCR_LayoutDrawStatusbar(uiFrame_t const *frame, rect_t const *screen) {
     }
 }
 
+/* UIFLAG_REPEAT_WIDESCREEN_X: copies of the authored image, `period` wide each, laid from the inner edge out to the
+ * widened rect's outer edge.  Only the outermost copy is cut, and it keeps the part next to its inner neighbour,
+ * so seamless art continues without being stretched. */
+static void SCR_DrawRepeatedOutward(drawImage_t const *image, float period) {
+    rect_t const full = image->screen;
+    bool const left = SCR_LayoutRepeatsLeft(&full);
+    if (period <= 0.0f) {
+        re.DrawImageEx(image);
+        return;
+    }
+    for (float done = 0.0f; done < full.w - UI_REPEAT_EPSILON; done += period) {
+        drawImage_t copy = *image;
+        copy.screen.w = MIN(period, full.w - done);
+        copy.screen.x = left ? full.x + full.w - done - copy.screen.w : full.x + done;
+        copy.uv.w = image->uv.w * copy.screen.w / period;
+        copy.uv.x += left ? image->uv.w - copy.uv.w : 0.0f;
+        re.DrawImageEx(&copy);
+    }
+}
+
 void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
     float value = 0;
     bool const has = SCR_LayoutContextValue(frame->stat, &value);
@@ -917,21 +938,23 @@ void SCR_LayoutDrawTexture(uiFrame_t const *frame, rect_t const *screen) {
         texture_t const *dyn = SCR_LayoutGetDynamicTexture(resource);
         if (dyn) tex = dyn;
     }
-    if (frame->buffer.data && frame->buffer.size >= sizeof(uiTextureUV_t)) {
+    bool const ex = frame->buffer.data && frame->buffer.size >= sizeof(uiTextureUV_t);
+    drawImage_t image = { .texture = tex, .shader = SHADER_UI, .screen = *screen, .color = frame->color };
+    if (ex) {
         uiTextureUV_t const *uv = frame->buffer.data;
-        color32_t color = uv->color.a ? uv->color : frame->color;
-        re.DrawImageEx(&MAKE(drawImage_t,
-                             .texture = tex,
-                             .shader = SHADER_UI,
-                             .alphamode = uv->alphamode,
-                             .screen = *screen,
-                             .uv = MAKE(rect_t, uv->l, uv->t, uv->r - uv->l, uv->b - uv->t),
-                             .color = color));
+        image.color = uv->color.a ? uv->color : frame->color;
+        image.alphamode = uv->alphamode;
+        image.uv = MAKE(rect_t, uv->l, uv->t, uv->r - uv->l, uv->b - uv->t);
     } else {
         rect_t const uv = get_uvrect(frame->tex.coord);
-        rect_t const suv = Rect_div(&uv, 0xff);
-        re.DrawImage(tex, screen, &suv, frame->color);
+        image.uv = Rect_div(&uv, 0xff);
     }
+    if (frame->flagsvalue & UIFLAG_REPEAT_WIDESCREEN_X)
+        SCR_DrawRepeatedOutward(&image, frame->size.width);
+    else if (ex)
+        re.DrawImageEx(&image);
+    else
+        re.DrawImage(tex, screen, &image.uv, frame->color);
 }
 
 static void SCR_LayoutDrawHighlightData(uiHighlight_t const *h, rect_t const *screen) {

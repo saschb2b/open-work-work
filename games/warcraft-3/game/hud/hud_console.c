@@ -29,6 +29,16 @@ typedef struct {
 
 static resourceTooltipText_t resource_tooltips[4];
 static char time_of_day_tooltip[TIME_OF_DAY_TOOLTIP_SIZE];
+/* Classic (1.2x) ConsoleUI.fdf authors no side tiles, and its art has no seamless wall: ConsoleTexture01 is the
+ * minimap frame, then one pillar (stone, wood, trunk; texels 356..420 of 512) before the arch.  That pillar repeated
+ * outward fills the sides below, one resource-bar slot of the same tile's top strip (texels 0..170) the sides
+ * above; the right side is mirrored.  Sizes keep ConsoleUI.fdf's 0.256 per 512 texels and its strip heights. */
+static struct { UIFRAMEPOINT point, rel; box2_t uv; float w, h; } const classic_sides[] = {
+    { FRAMEPOINT_TOPRIGHT, FRAMEPOINT_TOPLEFT, { { 0.0f, 0.0f }, { 0.3333333f, 0.125f } }, 0.0853333f, 0.032f },
+    { FRAMEPOINT_TOPLEFT, FRAMEPOINT_TOPRIGHT, { { 0.3333333f, 0.0f }, { 0.0f, 0.125f } }, 0.0853333f, 0.032f },
+    { FRAMEPOINT_BOTTOMRIGHT, FRAMEPOINT_BOTTOMLEFT, { { 0.6953125f, 0.3125f }, { 0.8203125f, 1.0f } }, 0.032f, 0.176f },
+    { FRAMEPOINT_BOTTOMLEFT, FRAMEPOINT_BOTTOMRIGHT, { { 0.8203125f, 0.3125f }, { 0.6953125f, 1.0f } }, 0.032f, 0.176f },
+};
 
 static cstring_t UI_OptionalGlobalString(cstring_t key) {
     cstring_t value;
@@ -237,8 +247,38 @@ static void UI_SetUpkeepTooltip(frameDef_t *frame, resourceTooltipText_t *storag
     frame->Ubertip = storage->ubertip[0] ? storage->ubertip : NULL;
 }
 
+/* Classic data: build the side tiles from ConsoleTexture01 so a wide window still shows the console's own art
+ * beside the centred 4:3 HUD instead of a gap, and nothing is stretched. */
+static void UI_SpawnClassicConsoleSides(void) {
+    frameDef_t const *tile = NULL;
+    FOR_LOOP(i, MAX_UI_CLASSES) {
+        frameDef_t const *it = frames + i;
+        if (it->inuse && it->Parent == hud.console.ConsoleUI && it->Type == FT_TEXTURE &&
+            !strcmp(UI_ImageKey(it->Texture.Image), "ConsoleTexture01")) {
+            tile = it;
+            break;
+        }
+    }
+    if (!tile) {
+        fprintf(stderr, "WC3 HUD: ConsoleUI.fdf has neither side tiles nor ConsoleTexture01; wide windows show no side art\n");
+        return;
+    }
+    FOR_LOOP(i, sizeof(classic_sides) / sizeof(*classic_sides)) {
+        frameDef_t *side = UI_Spawn(FT_TEXTURE, hud.console.ConsoleUI);
+        if (!side) return;
+        side->Texture.Image = tile->Texture.Image;
+        side->Texture.TexCoord = classic_sides[i].uv;
+        side->AlphaMode = tile->AlphaMode;
+        side->ui_flags |= UIFLAG_REPEAT_WIDESCREEN_X;
+        UI_SetSize(side, classic_sides[i].w, classic_sides[i].h);
+        UI_SetPoint(side, classic_sides[i].point, hud.console.ConsoleUI, classic_sides[i].rel, 0.0f, 0.0f);
+        hud.console_wide[hud.console_wide_count++] = side;
+    }
+}
+
 /* Retail 1.30+ ConsoleUI.fdf hangs ConsoleTexture05/06 tiles 0.256 outside the authored 4:3 root; classic
- * archives author none.  Collect them once so each console write can gate them on the recipient's class. */
+ * archives author none, so they get sides built from their own art.  Collect them once so each console write can
+ * gate them on the recipient's class. */
 static void UI_CollectConsoleWideChrome(void) {
     hud.console_wide_count = 0;
     FOR_LOOP(i, MAX_UI_CLASSES) {
@@ -250,8 +290,11 @@ static void UI_CollectConsoleWideChrome(void) {
                     (unsigned)HUD_CONSOLE_WIDE_MAX);
             return;
         }
+        /* The retail tiles are seamless, so a wider window repeats them out to its edges. */
+        it->ui_flags |= UIFLAG_REPEAT_WIDESCREEN_X;
         hud.console_wide[hud.console_wide_count++] = it;
     }
+    if (!hud.console_wide_count) UI_SpawnClassicConsoleSides();
 }
 
 void UI_LoadHudConsole(void) {
