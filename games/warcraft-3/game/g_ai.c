@@ -291,17 +291,18 @@ void ai_stand(edict_t *self) {
 
     /* Idle units auto-engage the nearest enemy within acquisition range — for
      * the player's own units too. Units with no attack (workers/critters) and
-     * units already chasing/attacking stay as they are. */
-    if (!unit_has_attack(self))
+     * units already chasing/attacking stay as they are. With nobody to engage,
+     * a computer's or creep's healer heals its side (S_TryUnitAIIdleCast): the
+     * quiet after a fight, which used to heal nobody. */
+    edict_t *best = unit_has_attack(self) ? G_FindNearestEnemy(self, G_AcquisitionRange(self)) : NULL;
+    if (!best) {
+        S_TryUnitAIIdleCast(self);
         return;
-
-    edict_t *best = G_FindNearestEnemy(self, G_AcquisitionRange(self));
-    if (best) {
-        S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
-        order_attack(self, best);
-        if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack)
-            G_CreepGuardAutoCombat(self);
     }
+    S_UnitAbilityEvent(self, A_AUTO_COMBAT_START);
+    order_attack(self, best);
+    if (self->goalentity == best && self->currentmove && self->currentmove->proc == CAbilityAttack)
+        G_CreepGuardAutoCombat(self);
 }
 
 void ai_birth(edict_t *self) {
