@@ -439,6 +439,49 @@ units already exist. Open Work Work's generic `CAbilityMetamorphosis` path does 
 gold/lumber/food delta, so that resource-cost parity remains separate ability work rather than special-cased AI-native
 accounting.
 
+### Unit Merging
+
+`MergeUnits(qty, a, b, make)` is how a computer player gets Hippogryph Riders, which no building trains. Its one caller
+in 1.29.2 is `common.ai`'s `Conversions(desire, unitid)`:
+
+```jass
+if unitid == HIPPO_RIDER then
+    call ConvertNeeds(ARCHER)   // StartUnit(1, ARCHER) when the player has none
+    call ConvertNeeds(HIPPO)
+    call MergeUnits(desire,ARCHER,HIPPO,HIPPO_RIDER)
+```
+
+`Conversions` returns early once `GetUnitCount(unitid) >= desire`, runs from `SetAssaultGroup`, from every pass of
+`FormGroup` (each `SuicideSleep`) and from `BuildDefenders` and `CampaignDefender`, and ignores the native's result.
+So `qty` is the rider count that should stand, the script supplies one Archer and one Hippogryph at a time, and the
+native is called again every few seconds until the count is reached. The campaign scripts that ask for riders as
+defenders and attackers (`o04_teal.ai`, `o05_darkgreen.ai`) research `UPG_HIPPO_TAME` themselves; `elf.ai` only adds
+riders that already exist to its melee waves and never researches it, so a melee Night Elf computer makes none.
+
+`G_BotMergeUnits` therefore:
+
+- counts the player's live, finished `make` units, and the pairs already walking to each other
+  (`S_CoupleApproach`); the shortfall to `qty` is how many pairs it may still order;
+- takes each free `a` unit with its nearest free `b` unit. Free means live, finished, not fighting, not already under a
+  couple order, and not a member of an attack wave that has left (captain `ACTIVE` or `RETREATING`); a wave still
+  forming at home and the defense captain's units may mount, which is what makes a defender rider out of the
+  defender Archer and Hippogryph;
+- finds the couple ability from the units themselves (`G_BotFindAbility` over the type's `abilList`, added abilities
+  and hero ranks): any Couple procedure whose `DataA` is the partner type and whose `UnitID` is `make`. That is `Aco2`
+  on a stock Archer and `Aco3` on a stock Hippogryph, and a map's own unit types or ability copies work the same way;
+- orders the pair with `S_CastCoupleWith`, the couple button's own order onto a named partner
+  ([Hippogryph Couple](hippogryph-couple.md#couple-instant)). Research (`Requires=Reht`), cooldown, cost and the
+  authored `Area` hold as for a player. The unit whose row authors `DataB` (World Editor "Move To Partner": `1` on
+  `Aco3`, `0` on `Aco2`) is the one that goes, so the Hippogryph flies to the Archer; when only one of the two carries
+  a couple ability, that one walks;
+- returns whether `qty` units of `make` stand.
+
+The targeted `Acoa`/`Acoh` shape has no approach: such a pair merges only when already inside the ability's `Rng`.
+`ConvertUnits` shares `G_BotFindAbility` for its metamorphosis lookup.
+
+`BZ_COMPAT_GUESS`: which units retail's native picks among several candidates (nearest pairs here) and whether it
+leaves fighting units alone are not visible in the scripts.
+
 ### Threatened Town Query
 
 `TownThreatened()` reports whether any live unit or building owned by the invoking AI is currently the target of a live

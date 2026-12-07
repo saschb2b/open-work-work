@@ -2128,59 +2128,120 @@ void G_BotCaptainVsUnits(player_t *player, player_t *enemy) {
     G_BotCaptainVsTarget(player, enemy, true);
 }
 
-/* MergeUnits reports whether the requested fused count already stands as live,
- * completed, owned units. Automatic a+b->make merge orders are not implemented
- * yet, so a shortfall returns false and production (SetBuildUnit/Conversions)
- * remains responsible for supplying the fused type. */
-bool G_BotMergeUnits(player_t *player, int32_t qty, uint32_t a, uint32_t b, uint32_t make) {
-    int32_t have = 0;
-    (void)a; (void)b;
-    if (!player || qty <= 0 || !make) return qty <= 0;
-    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
-        ent->class_id == make && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) have++;
-    return have >= qty;
-}
+/* What MergeUnits and ConvertUnits ask of one ability rawcode a unit carries; arg is the caller's own request. */
+typedef bool (*botAbilityTest_t)(edict_t *unit, uint32_t code, void const *arg);
 
-/* Find the no-target morph ability that turns this source unit into its authored
- * alternate unit. Stock common.ai uses ConvertUnits for Obsidian Statue ->
- * Destroyer, whose Aave ability is represented by the shared metamorphosis
- * handler. Keep lookup data-driven so custom source units can use the same AI
- * primitive without hard-coding uobs/Aave. */
-static uint32_t G_BotConversionAbility(edict_t *unit, uint32_t *target_type) {
-    if (target_type) *target_type = 0;
+/* What MergeUnits needs a couple ability to author: the partner unit type it takes and the unit type it makes. */
+typedef struct {
+    uint32_t partner, make;
+} botMerge_t;
+
+/* The first ability the unit carries that passes the test. A unit's rawcodes come from three places (its type's
+ * abilList, abilities added at run time, hero ranks), and the AI's merge and conversion natives find theirs by what
+ * the ability's data says, so custom unit types and ability copies work like the stock ones. */
+static uint32_t G_BotFindAbility(edict_t *unit, botAbilityTest_t test, void const *arg) {
     if (!unit) return 0;
-
-/* Keep the macro temporary distinct from caller aliases; alias = alias self-initialized it. */
-#define TRY_CONVERSION_ABILITY(alias_) do { \
-        uint32_t const code = (alias_); \
-        abilityitem_t const item = S_AbilityItem(code); \
-        uint32_t const level = G_UnitAbilityLevel(unit, code); \
-        uint32_t const target = level ? S_SpellUnitId(code, level) : 0; \
-        if (level && item.ability && item.ability->proc == CAbilityMetamorphosis && \
-            item.ability->target_type == SPELL_TARGET_NONE && target && target != unit->class_id) { \
-            if (target_type) *target_type = target; \
-            return code; \
-        } \
-    } while (0)
-
     if (unit->data.UnitAbilities && unit->data.UnitAbilities->abilList) {
         PARSE_LIST(unit->data.UnitAbilities->abilList, token, parse_segment) {
-            uint32_t alias = 0;
+            uint32_t code = 0;
             if (strlen(token) != 4) continue;
-            memcpy(&alias, token, 4);
-            TRY_CONVERSION_ABILITY(alias);
+            memcpy(&code, token, 4);
+            if (test(unit, code, arg)) return code;
         }
     }
     FOR_LOOP(i, (unit->unit_state ? ARRAY_COUNT(unit->unit_state->overrides.added) : 0)) {
-        uint32_t const alias = unit->unit_state->overrides.added[i];
-        if (alias) TRY_CONVERSION_ABILITY(alias);
+        uint32_t const code = unit->unit_state->overrides.added[i];
+        if (code && test(unit, code, arg)) return code;
     }
     FOR_LOOP(i, unit->unit_state ? MAX_HERO_ABILITIES : 0) {
-        uint32_t const alias = unit->unit_state->ranks[i].code;
-        if (alias) TRY_CONVERSION_ABILITY(alias);
+        uint32_t const code = unit->unit_state->ranks[i].code;
+        if (code && test(unit, code, arg)) return code;
     }
-#undef TRY_CONVERSION_ABILITY
     return 0;
+}
+
+/* A couple ability (Aco2 on a stock Archer, Aco3 on a Hippogryph, the older targeted Acoa and Acoh) whose DataA is
+ * the partner type and whose UnitID is the merged type. */
+static bool G_BotIsMergeAbility(edict_t *unit, uint32_t code, void const *arg) {
+    botMerge_t const *merge = arg;
+    abilityitem_t const item = S_AbilityItem(code);
+    abilityProc_t const proc = item.ability ? item.ability->proc : NULL;
+    uint32_t const level = G_UnitAbilityLevel(unit, code);
+    if (proc != CAbilityCoupleInstant && proc != CAbilityCoupleArcher && proc != CAbilityCoupleHippogryph) return false;
+    return level && S_SpellDataId(code, level, 1) == merge->partner && S_SpellUnitId(code, level) == merge->make;
+}
+
+/* A unit MergeUnits may take: a live, finished unit of the type that is not fighting, not already under a couple
+ * order, and not in an attack wave that has left the base (a wave still forming at home may mount). */
+static bool G_BotMergeFree(player_t *player, edict_t *unit, uint32_t type) {
+    botCaptain_t const *wave = G_BotState(PLAYER_NUM(player))->captains + BOT_CAPTAIN_ATTACK;
+    if (!G_BotUnitAlive(unit) || unit->s.player != PLAYER_NUM(player) || unit->class_id != type ||
+        G_GetConstruction(unit) || G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) || unit_affectingcombat(unit) ||
+        S_CoupleApproach(unit)) return false;
+    if (wave->state != BOT_CAPTAIN_ACTIVE && wave->state != BOT_CAPTAIN_RETREATING) return true;
+    FOR_EACH_ARRAY(edict_t *, member, wave->units)
+        if (*member == unit) return false;
+    return true;
+}
+
+/* MergeUnits(qty, a, b, make) is how common.ai's Conversions fills a Hippogryph Rider request: it asks for qty riders
+ * to stand and calls again on every pass of FormGroup and BuildDefenders, ignoring the result. The native only
+ * counted riders, so a computer player never made one: its rider waves left without them after the form-group
+ * timeout. Each free a unit is now paired with its nearest free b unit and given the couple order a player's Mount
+ * Hippogryph gives (S_CastCoupleWith), until the riders standing plus the pairs already on their way reach qty.
+ * The unit whose ability authors DataB ("Move To Partner", set on the Hippogryph's Aco3 only) is the one that goes;
+ * otherwise the a unit. Returns whether qty units of the merged type stand. */
+bool G_BotMergeUnits(player_t *player, int32_t qty, uint32_t a, uint32_t b, uint32_t make) {
+    botMerge_t const from_a = { b, make }, from_b = { a, make };
+    int32_t have = 0, need;
+    uint32_t owner;
+    if (!player || qty <= 0 || !make) return qty <= 0;
+    owner = PLAYER_NUM(player);
+    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == owner &&
+        ent->class_id == make && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)) have++;
+    need = qty - have;
+    FILTER_EDICTS(ent, need > 0 && G_BotUnitAlive(ent) && ent->s.player == owner && ent->class_id == a) {
+        edict_t const *approach = S_CoupleApproach(ent);
+        edict_t *walker = approach ? S_SpellChannelOwner(approach) : NULL;
+        if (walker && S_SpellUnitId(approach->class_id, S_SpellLevel(walker, approach->class_id)) == make) need--;
+    }
+    FILTER_EDICTS(first, need > 0 && G_BotMergeFree(player, first, a)) {
+        uint32_t const code_a = G_BotFindAbility(first, G_BotIsMergeAbility, &from_a);
+        uint32_t code_b = 0;
+        edict_t *best = NULL;
+        float best_dist = FLT_MAX;
+        FILTER_EDICTS(second, second != first && G_BotMergeFree(player, second, b)) {
+            float const dist = Vector2_distance(&first->s.origin2, &second->s.origin2);
+            uint32_t const code = dist < best_dist ? G_BotFindAbility(second, G_BotIsMergeAbility, &from_b) : 0;
+            if (dist >= best_dist || (!code_a && !code)) continue;
+            best = second; best_dist = dist; code_b = code;
+        }
+        if (!best) continue;
+        if (code_b && (!code_a || S_SpellData(code_b, S_SpellLevel(best, code_b), 2))) {
+            if (!S_CastCoupleWith(best, code_b, first)) continue;
+        } else if (!S_CastCoupleWith(first, code_a, best)) continue;
+        need--;
+        if (!first->inuse) have++; /* the two already touched: the merged unit stands now */
+    }
+    return have >= qty;
+}
+
+/* The no-target morph ability that turns this source unit into its authored alternate unit. Stock common.ai uses
+ * ConvertUnits for Obsidian Statue -> Destroyer, whose Aave ability is represented by the shared metamorphosis
+ * handler. */
+static bool G_BotIsConversionAbility(edict_t *unit, uint32_t code, void const *arg) {
+    abilityitem_t const item = S_AbilityItem(code);
+    uint32_t const level = G_UnitAbilityLevel(unit, code);
+    uint32_t const target = level ? S_SpellUnitId(code, level) : 0;
+    (void)arg;
+    return level && item.ability && item.ability->proc == CAbilityMetamorphosis &&
+        item.ability->target_type == SPELL_TARGET_NONE && target && target != unit->class_id;
+}
+
+static uint32_t G_BotConversionAbility(edict_t *unit, uint32_t *target_type) {
+    uint32_t const code = G_BotFindAbility(unit, G_BotIsConversionAbility, NULL);
+    if (target_type) *target_type = code ? S_SpellUnitId(code, G_UnitAbilityLevel(unit, code)) : 0;
+    return code;
 }
 
 /* Stock common.ai calls ConvertUnits(desire, OBS_STATUE) while satisfying a
