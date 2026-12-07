@@ -64,6 +64,50 @@ The selection is the alias, so its own cost, range and data are what the
 autocast casts with. A map's own alias resolves the same way; no rawcode table
 is involved.
 
+### On without an `auto` cell
+
+Two abilities start with autocast on although the unit's `auto` cell is blank:
+
+| Ability | `code` | Stock units, all with `auto=_` |
+| --- | --- | --- |
+| Raise Dead | `Arai` | Necromancer `unec`, Kel'Thuzad (Necromancer) `uktn` |
+| Replenish Mana and Life | `Ambt` | Moon Well `emow`, Corrupted Moon Well `ncmw` |
+
+1.29.2's data does not say so anywhere. `AbilityMetaData.slk` has no field for
+a default autocast state (its fields without a level are names, art, button
+positions, orders, `checkDep`, `priority`, `levels`, `targs` and the cast
+numbers); the `AbilityData.slk` rows of `Arai` and `Ambt` have the same columns
+as Heal `Ahea`, which is off unless `auto` names it; and the Func profile of
+`Arai` has the same `Order`/`Orderon`/`Orderoff` triple as Heal, while `Ambt`
+has only `Order=recharge`. The game does it in its ability classes, so here it
+is a table too: `autocast_on_codes` in `s_skills.c`, by AbilityData `code`.
+
+`G_ApplyDefaultAutocast` reads it after `auto`:
+
+1. `auto`, resolved to the ability the unit carries, takes the unit's one
+   autocast slot (the Heretic: `auto=Arai`, carried as `ACrd`).
+2. Only if that names nothing the unit carries, the first table entry the unit
+   carries is selected, through `S_ResolveAbilityAlias`, so the creep alias
+   `ACrd` and a map's own alias of either `code` are covered.
+
+Everything after the selection is the ordinary contract: the player's toggle
+clears it and nothing brings it back, a morph or an illusion goes through the
+same spawn ([Illusions](#illusions)), and a hero that learns such an ability
+later is not switched on, because the default is applied at spawn only.
+
+Not in the table, and still off until the player switches them on: Carrion
+Beetles `AUcb` ([Carrion Beetles](carrion-beetles.md)), Essence of Blight `Arpl`
+and Spirit Touch `Arpm` on the Obsidian Statue, and the workers' Repair, Renew
+and Restore. The data is as silent about them as about the two above, so each
+needs a measurement in retail before it is added.
+
+`games/warcraft-3/game/tests/t_autocast_default_on.c` spawns a Necromancer and
+a Moon Well from stock-shaped rows and lets the ordinary thinker run: one
+corpse is raised at the row's count and cost, a wounded friend inside `Area` is
+restored at `DataB` well mana per life point, either one switched off does
+nothing more, the alias and `auto` precedence hold, a Crypt Lord's Carrion
+Beetles stay off, and an illusion follows `IllusionsGetAutocast`.
+
 ### A default whose research is pending
 
 Selecting an autocast and casting it are separate. `A_AUTOCAST_SET` is not
