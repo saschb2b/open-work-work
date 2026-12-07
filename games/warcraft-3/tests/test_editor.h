@@ -83,6 +83,7 @@ typedef struct {
     uint32_t fogless;         /* renders whose view turned the fog of war off (RDF_NOFOG) */
     uint32_t blighted;        /* the last render's view: cells of its terrain mask that are set */
     terrainMask_t mask;       /* the last render's terrain mask, its cells the editor's */
+    vec4_t water;             /* the last render's water tint (viewDef_t.waterBaseColor) */
     uint32_t wait;            /* frames the step skips: input changes what the frame after next draws */
     bool release;             /* a click's button goes up after the next frame */
     uint8_t button, clicks;   /* the button the last press pushed down and its clicks, which the release repeats */
