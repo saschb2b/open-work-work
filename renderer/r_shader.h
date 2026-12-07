@@ -13,7 +13,8 @@
 
 /* lightingMode_t and surfaceKind_t in GLSL; C enums cannot be stringified, so the values are checked in r_shader.c. */
 #define BZ_LIGHTING_MODES_GLSL "const int LIGHTING_ENHANCED = 1;\n"
-#define BZ_SURFACES_GLSL "const int SURFACE_PLAIN = 0;\nconst int SURFACE_RELIEF = 1;\nconst int SURFACE_WATER = 2;\n"
+#define BZ_SURFACES_GLSL "const int SURFACE_PLAIN = 0;\nconst int SURFACE_RELIEF = 1;\nconst int SURFACE_WATER = 2;\n" \
+    "const int WATER_ENHANCED = 1;\n"
 
 #include "renderer/r_enhanced.h"
 

@@ -2,8 +2,8 @@
 #include "r_shader.h"
 
 _Static_assert(LIGHTING_ENHANCED == 1, "BZ_LIGHTING_MODES_GLSL writes lightingMode_t's values into GLSL");
-_Static_assert(SURFACE_PLAIN == 0 && SURFACE_RELIEF == 1 && SURFACE_WATER == 2,
-               "BZ_SURFACES_GLSL writes surfaceKind_t's values into GLSL");
+_Static_assert(SURFACE_PLAIN == 0 && SURFACE_RELIEF == 1 && SURFACE_WATER == 2 && WATER_ENHANCED == 1,
+               "BZ_SURFACES_GLSL writes surfaceKind_t's and waterMode_t's values into GLSL");
 
 /* -----------------------------------------------------------------------
  * Built-in renderer programs, described entirely as shader_desc_t.  Bodies
@@ -263,6 +263,7 @@ const shader_desc_t sd_default = {
         UNIFORM(baseColor,      UT_FLOAT_VEC4, PRECISION_LOW),
         UNIFORM(shadowMode,     UT_INT,        PRECISION_LOW),
         UNIFORM(surface,        UT_INT,        PRECISION_LOW),
+        UNIFORM_AT(scene.water, waterMode, UT_INT, PRECISION_LOW),
         BZ_SCENE_UNIFORMS,
     },
     .Attributes = {
@@ -355,16 +356,19 @@ const shader_desc_t sd_default = {
         "vec4 frag() {\n"
         "  vec4 texel = texture(u_texture, v_texcoord);\n"
         "  vec4 col = texel * v_color * u_baseColor;\n"
-        "  if (u_lightMode == LIGHTING_ENHANCED && u_lightCount > 0) {\n"
+        /* r_water is its own setting: Enhanced water also runs under Classic lighting, and Classic water under
+         * Enhanced lighting is the plain surface lit like the rest. */
+        "  bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;\n"
+        "  if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {\n"
         "    vec3 n = normalize(v_normal), view = normalize(v_worldPos - u_eye), toSun, sunColor;\n"
         "    float shadow = get_shadow();\n"
         "    enh_key(toSun, sunColor);\n"
         /* Ground tiles keep the geometric normal: the relief's taps would read the next atlas tile at cell edges. */
-        "    float relief = u_surface == SURFACE_PLAIN ? 0.0 : u_surface == SURFACE_WATER ? ENH_WATER_RELIEF : 1.0;\n"
+        "    float relief = water ? ENH_WATER_RELIEF : u_surface == SURFACE_RELIEF ? 1.0 : 0.0;\n"
         "    float height = enh_height(texture(u_texture, v_texcoord, ENH_RELIEF_BIAS));\n"
         "    vec3 bump = enh_relief(n, v_worldPos, height, relief);\n"
         "    vec3 light = enh_lighting(bump, v_worldPos, shadow);\n"
-        "    if (u_surface == SURFACE_WATER) {\n"
+        "    if (water) {\n"
         /* v_color.a is the Water.slk depth tint's alpha: 0 at the dry rim, rising with depth. */
         "      float mean = enh_height(texture(u_texture, v_texcoord, ENH_WATER_MEAN_BIAS));\n"
         "      col = enh_water(col, texel, mean, v_color.a, n, bump, view, toSun, sunColor, light, shadow);\n"

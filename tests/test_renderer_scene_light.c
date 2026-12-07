@@ -6,9 +6,9 @@
 #include "renderer/r_local.h"
 #include "renderer/r_shader.h"
 
-static char scene_light_cvar[8];
+static char scene_light_cvar[8], scene_water_cvar[8];
 static cstring_t scene_light_cvar_string(cstring_t name, cstring_t fallback) {
-    return !strcmp(name, "r_lighting") ? scene_light_cvar : fallback;
+    return !strcmp(name, "r_lighting") ? scene_light_cvar : !strcmp(name, "r_water") ? scene_water_cvar : fallback;
 }
 
 /* A world view of a camera at `eye`, as the client builds one: perspective times look-at. */
@@ -69,5 +69,27 @@ TEST(renderer_scene_light, classic_unless_asked_and_no_sun_without_a_directional
     R_RenderFrame(&view);
     T_EQ(tr.scene.mode, LIGHTING_ENHANCED);
     T_FEQ(Vector3_len(&tr.scene.toSun), 0.0f, 0.0f);
+    ri.CvarString = saved;
+}
+
+/* Water is its own setting: Enhanced water under Classic lighting and the reverse, Classic for any other value. */
+TEST(renderer_scene_light, water_is_set_apart_from_lighting) {
+    cstring_t (*saved)(cstring_t, cstring_t) = ri.CvarString;
+    viewDef_t view = scene_light_view((vec3_t){ 0.0f, 0.0f, 1000.0f }, (environLight_t){ 0 });
+    ri.CvarString = scene_light_cvar_string;
+    snprintf(scene_light_cvar, sizeof(scene_light_cvar), "0");
+    snprintf(scene_water_cvar, sizeof(scene_water_cvar), "1");
+    R_RenderFrame(&view);
+    T_EQ(tr.scene.mode, LIGHTING_CLASSIC);
+    T_EQ(tr.scene.water, WATER_ENHANCED);
+    T_EQ(tr.shader_default.state.scene.water, WATER_ENHANCED);
+    snprintf(scene_light_cvar, sizeof(scene_light_cvar), "1");
+    snprintf(scene_water_cvar, sizeof(scene_water_cvar), "0");
+    R_RenderFrame(&view);
+    T_EQ(tr.scene.mode, LIGHTING_ENHANCED);
+    T_EQ(tr.scene.water, WATER_CLASSIC);
+    snprintf(scene_water_cvar, sizeof(scene_water_cvar), "5");
+    R_RenderFrame(&view);
+    T_EQ(tr.scene.water, WATER_CLASSIC);
     ri.CvarString = saved;
 }

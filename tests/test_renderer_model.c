@@ -6708,6 +6708,9 @@ TEST(renderer_shader, shadow_receiver_contract) {
     test_shader_source(1, &sd_default, false, NULL);
     T_NOT_NULL(strstr(shader_src, "u_shadowMode == SHADOW_RECEIVE ? shadow_visibility(u_shadowmap, v_shadow) : 1.0"));
     T_NOT_NULL(strstr(shader_src, "if (u_shadowMode == SHADOW_BAKED) col.rgb *= 1.0 - texture(u_shadowmap, v_texcoord2).a;"));
+    /* r_water switches the water response by itself, under either lighting mode. */
+    T_NOT_NULL(strstr(shader_src, "bool water = u_surface == SURFACE_WATER && u_waterMode == WATER_ENHANCED;"));
+    T_NOT_NULL(strstr(shader_src, "if ((u_lightMode == LIGHTING_ENHANCED || water) && u_lightCount > 0) {"));
 }
 
 /* -----------------------------------------------------------------------

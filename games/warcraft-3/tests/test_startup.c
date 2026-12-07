@@ -118,7 +118,7 @@ TEST(commands, renderer_profile_is_registered_and_not_archived) {
 TEST(commands, video_and_graphics_options_cvars_are_offered_to_ui) {
     static cstring_t const names[] = {
         "r_gamma", "com_maxfps", "r_vsync", "r_render_scale", "r_upscale",
-        "r_particles", "r_unit_shadows", "r_lighting", "r_fxaa", "r_anisotropy", "r_sharpen",
+        "r_particles", "r_unit_shadows", "r_lighting", "r_water", "r_fxaa", "r_anisotropy", "r_sharpen",
     };
     test_commands_setup();
     Cvar_Init();

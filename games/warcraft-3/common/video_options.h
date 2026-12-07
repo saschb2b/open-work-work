@@ -62,7 +62,7 @@ static optionsMenuItem_t const opt_shadows[] = { /* r_unit_shadows: the renderer
     { "Classic", 1 },
     { "Real-time", 2 },
 };
-static optionsMenuItem_t const opt_lighting[] = { /* r_lighting: the renderer's lightingMode_t */
+static optionsMenuItem_t const opt_lighting[] = { /* r_lighting and r_water: lightingMode_t, waterMode_t */
     { "Classic", 0 },
     { "Enhanced", 1 },
 };
@@ -101,6 +101,7 @@ static optionsRow_t const graphics_rows[] = {
     OPT_ROW("Particles:", "r_particles", opt_quality, 2),
     OPT_ROW("Unit Shadows:", "r_unit_shadows", opt_shadows, 1),
     OPT_ROW("Lighting:", "r_lighting", opt_lighting, 0),
+    OPT_ROW("Water:", "r_water", opt_lighting, 0), /* r_water: the renderer's waterMode_t, the same two choices */
     OPT_ROW("Anti-aliasing:", "r_fxaa", opt_aa, 0),
     OPT_ROW("Texture Filter:", "r_anisotropy", opt_aniso, 0), /* longer ran into the in-game popup column */
     OPT_ROW("Sharpening:", "r_sharpen", opt_sharpen, 0),

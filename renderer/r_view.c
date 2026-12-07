@@ -90,15 +90,17 @@ void R_ReleaseEntityCameraEvents(uintptr_t instance_id) {
     R_ReleaseGameEntityCameraEvents(instance_id);
 }
 
-/* r_lighting and what Enhanced lighting reads of the view in tr.viewDef, into tr.scene and the renderer's own lit
+/* r_lighting, r_water and what Enhanced lighting reads of the view in tr.viewDef, into tr.scene and the renderer's lit
  * programs (models copy it in MDLX_SetViewState). The eye is where every camera ray meets: the clip-space point
  * (0, 0, 1, 0) taken back through inverse(viewProjection), column 2 of the inverse; an orthographic view has no such
  * point and keeps the origin. The sun is the terrain light when it is directional (its dir points at the light). */
 static void R_SetSceneLight(void) {
     environLight_t const *sun = &tr.viewDef.terrainLight;
     int const mode = ri.CvarString ? atoi(ri.CvarString("r_lighting", "0")) : LIGHTING_CLASSIC;
+    int const water = ri.CvarString ? atoi(ri.CvarString("r_water", "0")) : WATER_CLASSIC;
     mat4_t inv;
-    tr.scene = (sceneLight_t){ .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC };
+    tr.scene = (sceneLight_t){ .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC,
+        .water = water > WATER_CLASSIC && water < WATER_COUNT ? water : WATER_CLASSIC };
     Matrix4_inverse(&tr.viewDef.viewProjectionMatrix, &inv);
     if (fabsf(inv.v[11]) > 1e-6f)
         tr.scene.eye = (vec3_t){ inv.v[8] / inv.v[11], inv.v[9] / inv.v[11], inv.v[10] / inv.v[11] };

@@ -2582,12 +2582,13 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
     T_STREQ(frame_menu->OnClick, "seta com_maxfps %u");
     T_EQ(frame_menu->Menu.Items[frame_menu->Menu.ItemCount - 1].value, 0);
     T_ASSERT(UI_FindFrame("LightsBackdrop")->hidden);
-    /* Graphics: Particles in its first slot, Lighting the third, Sharpening the last row, the slot after it hidden. */
+    /* Graphics: Particles in its first slot, Lighting the third, Water the fourth, Sharpening the last of all seven. */
     T_STREQ(particles->OnClick, "seta r_particles %u");
     T_EQ(particles->Menu.ItemCount, 3);
     T_STREQ(UI_FindFrame("GraphicsTextureQualityPopupMenuMenu")->OnClick, "seta r_lighting %u");
-    T_STREQ(UI_FindFrame("GraphicsShadowsPopupMenuMenu")->OnClick, "seta r_sharpen %u");
-    T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
+    T_STREQ(UI_FindFrame("GraphicsParticlesPopupMenuMenu")->OnClick, "seta r_water %u");
+    T_STREQ(UI_FindFrame("GraphicsOcclusionPopupMenuMenu")->OnClick, "seta r_sharpen %u");
+    T_ASSERT(!UI_FindFrame("GraphicsShadowsBackdrop")->hidden && !UI_FindFrame("GraphicsOcclusionBackdrop")->hidden);
     T_ASSERT(UI_FindFrame("GraphicsGammaSlider")->hidden);
     /* The tab sits where Sound was; Sound hangs one step below it. */
     T_ASSERT(test_hangs_below(tab, UI_FindFrame("VideoBackdrop")));

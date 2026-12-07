@@ -17,6 +17,7 @@ offers the same rows except Display ([In-game Options](#in-game-options)). The G
 | Graphics | Particles | `r_particles` | Low (0), Medium (1), High (2) |
 | Graphics | Unit Shadows | `r_unit_shadows` | Off, Classic, Real-time |
 | Graphics | Lighting | `r_lighting` | Classic (0), Enhanced (1) |
+| Graphics | Water | `r_water` | Classic (0), Enhanced (1) |
 | Graphics | Anti-aliasing | `r_fxaa` | Off, FXAA |
 | Graphics | Texture Filter | `r_anisotropy` | Off (1), 2x, 4x, 8x, 16x |
 | Graphics | Sharpening | `r_sharpen` | Off (0), Low (25), Medium (50), High (100) |
@@ -24,7 +25,7 @@ offers the same rows except Display ([In-game Options](#in-game-options)). The G
 The row tables are `video_rows` and `graphics_rows` in `games/warcraft-3/common/video_options.h`, shared by the main
 menu (`options_graphics.c`) and the in-game dialog (`hud_menu_video.c`); a new setting is one `OPT_ROW` line there and
 needs `CVAR_UI` where its cvar is registered (`common/cvar.c`) for the in-game dialog to set it. The main menu's pages
-have seven popup slots; the in-game Video page has four and Graphics six (`ESC_ROWS`).
+have seven popup slots, all of them used by Graphics; the in-game Video page has four and Graphics seven (`ESC_ROWS`).
 
 ## Removed retail rows
 
@@ -134,7 +135,10 @@ shadow splats (`sd_shadow_splat`, `wc3_shadow_splat`) read it; UI and unshaded l
   flicker when the camera pans. Models get relief everywhere; terrain only where `u_surface` (`surfaceKind_t`, set
   per layer in `R_DrawTerrainSegment`) says cliff, since on ground tiles the taps would read the neighbouring atlas
   tile at cell edges.
-- **Water** (`enh_water`, `BZ_ENHANCED_WATER_GLSL`, `u_surface` water), stylised to read at the RTS camera. A
+- **Water** (`r_water`, its own Graphics row; `enh_water`, `BZ_ENHANCED_WATER_GLSL`, `u_surface` water and
+  `u_waterMode`). It is independent of Lighting: Enhanced water runs under Classic lighting too (the water surface
+  alone goes through the Enhanced light), and Classic water under Enhanced lighting is the plain textured surface lit
+  by `enh_material` like the ground. Stylised to read at the RTS camera. A
   physical version (Fresnel toward the fog colour, a mirror-angle glint) measured only 6 % darker than Classic on
   Plunder Isle: from 56° down the Fresnel share is ~7 %, the fog is close to the water's colour, and the day/night sun
   above and behind the camera is never at the mirror angle. Now:
@@ -196,8 +200,8 @@ sets carries `CVAR_UI`.
   `GammaNotch`'s offset over `GammaSlider`'s width (`OptionsGammaNotch`, 0.027125 / 0.125 in the TFT FDF).
 - **Popups.** `local_cvar_popup <cvar> <value per row>`, e.g. `local_cvar_popup com_maxfps 30 60 64 120 144 165 240 0`.
 - **Graphics page.** A copy of `VideoPanel` named `GraphicsPanel`, with the slider hidden, its rows in the Video
-  page's places, and a fifth and sixth row copied from Occlusion, each placed below the one before
-  (`UI_TakePlace(copy, Occlusion, Shadows, <row above>)`). The six rows end well above OK and Cancel. `GammaLabel`
+  page's places, and a fifth, sixth and seventh row copied from Occlusion, each placed below the one before
+  (`UI_TakePlace(copy, Occlusion, Shadows, <row above>)`). The seven rows end above OK and Cancel. `GammaLabel`
   stays shown with no text: the first row hangs from it, and a hidden frame is not written, so the anchor would fall
   back to the panel. In Gamma's own place the first popup touched the title.
   `UI_SetGameMenuOptionsPage` shows it for `MENU_OPTIONS_GRAPHICS`; the command is `wc3_menu_options_graphics`.

@@ -4,7 +4,7 @@
  *
  * EscMenuOptionsPanel.fdf's VideoPanel has the Gamma slider, four popup rows (Particles to Occlusion) and five
  * read-only text rows. Video keeps Gamma and puts video_rows in the popups; Graphics is a copy of VideoPanel with
- * graphics_rows in the same places and two more rows copied from Occlusion, each one step below the last.
+ * graphics_rows in the same places and three more rows copied from Occlusion, each one step below the last.
  * The tab is a copy of VideoButton where Sound was, Sound one step down. Every position comes from the FDF's anchors
  * (UI_TakePlace).
  * The client sets each cvar (local_cvar_popup / local_cvar_slider, docs/architecture/client-windows.md).
@@ -13,7 +13,7 @@
 #include "common/video_options.h"
 
 #define ESC_GRAPHICS_PANEL "GraphicsPanel" // frame name; the copy of VideoPanel that UI_SetGameMenuOptionsPage shows
-#define ESC_ROWS 6 // popup rows on a page; VideoPanel's four and the Graphics page's copied fifth and sixth
+#define ESC_ROWS 7 // popup rows on a page; VideoPanel's four and the Graphics page's three copies below them
 
 typedef struct { frameDef_t *label, *popup; } escRow_t; /* one popup row: its label and POPUPMENU */
 
@@ -27,7 +27,7 @@ static cstring_t const esc_gamma[] = { "GammaSlider", "GammaNotch", "GammaDarkLa
 
 #define ESC_SLOTS (sizeof(esc_slots) / sizeof(*esc_slots))
 _Static_assert(VIDEO_ROW_COUNT <= ESC_SLOTS, "the Video page has four popup rows");
-_Static_assert(GRAPHICS_ROW_COUNT <= ESC_ROWS, "the Graphics page has four popup rows and copied fifth and sixth");
+_Static_assert(GRAPHICS_ROW_COUNT <= ESC_ROWS, "the Graphics page has four popup rows and three copied below them");
 
 static frameDef_t *EscFind(frameDef_t *root, cstring_t prefix, cstring_t name, cstring_t suffix) {
     char text[sizeof(((frameDef_t *)0)->Name)];

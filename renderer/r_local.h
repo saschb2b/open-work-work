@@ -165,6 +165,15 @@ typedef enum {
     LIGHTING_COUNT,
 } lightingMode_t;
 
+/* r_water: the Graphics page's Water row, independent of Lighting. Classic water is the textured, depth-tinted surface
+ * lit like the rest of the scene; Enhanced adds the stylised sky reflection, sparkle, depth shading and shore foam
+ * (enh_water), under either lighting mode. Values are the archived cvar's. */
+typedef enum {
+    WATER_CLASSIC,
+    WATER_ENHANCED,
+    WATER_COUNT,
+} waterMode_t;
+
 /* u_surface of the default program: what Enhanced lighting makes of the surface drawn. Plain is ground tiles and
  * splats (no painted relief: its taps would cross atlas tiles), relief is rock (cliffs) and water gets the water
  * response. Set per layer by the game renderer; Classic ignores it. */
@@ -178,6 +187,7 @@ typedef enum {
  * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat. */
 typedef struct {
     int mode;        /* lightingMode_t */
+    int water;       /* waterMode_t; read by the default program only */
     vec3_t eye;      /* world camera position: the fog's view direction */
     vec3_t toSun;    /* unit vector toward the scene's directional light; zero without one */
     vec3_t sunColor; /* its colour times intensity; zero without one */
