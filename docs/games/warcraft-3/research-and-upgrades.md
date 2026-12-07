@@ -203,7 +203,8 @@ supported by the verified Warsmash effect implementations. Effects remain driven
 research such as Long Rifles and Animal War Training does not use unit-rawcode
 special cases.
 
-`rats` (attack speed, Ghoul Frenzy) and `rart` (armor type, Reinforced Defenses) are on a page of their own with the
+`rats` (attack speed, Ghoul Frenzy), `rart` (armor type, Reinforced Defenses), `raud` (Upgraded War Drums), `rauv`
+(Glyph of Ultravision) and `rlum` (Improved and Advanced Lumber Harvesting) are on a page of their own with the
 table of every effect code: [Research effects](research-effect-coverage.md).
 
 ### `ratx` — flat attack damage
@@ -634,9 +635,9 @@ standard one, and standard ones the map changes.
 ## Intentionally unresolved
 
 [Research effects](research-effect-coverage.md#every-effect-code-of-1292) lists every effect code of 1.29.2's
-`UpgradeData.slk` and whether it is applied. Three stock researches still complete and change nothing: Upgraded War
-Drums (`raud`), Glyph of Ultravision (`rauv`) and Improved Lumber Harvesting (`rlum`). An effect is added only from
-its retail row and tooltip, never guessed.
+`UpgradeData.slk` and whether it is applied. Every stock research now changes what its row says; `ratc` (Upgraded
+Moon Glaive) and `rspi` (Spiked Barricades) still work through their upgrade ids, not their effect codes, so a map's
+own upgrade with either effect does nothing. An effect is added only from its retail row and tooltip, never guessed.
 
 The following compatibility work also remains:
 
