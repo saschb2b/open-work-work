@@ -3716,6 +3716,7 @@ uint32_t G_ProductionQueueCount(edict_t *);
 bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, float *progress);
 bool player_pay(player_t *, uint32_t);
 
+void G_InitFoodConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
 int32_t G_GetEffectiveFoodCap(gameClient_t *client);
