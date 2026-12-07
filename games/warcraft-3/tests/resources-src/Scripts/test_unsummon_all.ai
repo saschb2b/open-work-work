@@ -1,0 +1,12 @@
+// common.ai's UnsummonAll loop as n07_rainbow.ai runs it; the stage point marks that the loop ended.
+function main takes nothing returns nothing
+    local unit bldg
+    loop
+        set bldg = GetBuilding(Player(2))
+        exitwhen bldg == null
+        call Unsummon(bldg)
+        call Sleep(2)
+    endloop
+    call SetStagePoint(7.0, 9.0)
+    call Sleep(1000.0)
+endfunction

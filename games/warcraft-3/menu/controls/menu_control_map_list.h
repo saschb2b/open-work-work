@@ -7,6 +7,40 @@ typedef struct {
     rect_t up, down, track, thumb;
 } mapListScrollbar_t;
 
+/* The header row above a list with column titles takes one row's height; the entries and the scrollbar start
+ * below it. */
+static float UI_MapListHeaderHeight(uiMapListControl_t const *control) {
+    return control->Header[0] ? (control->RowHeight > 0 ? control->RowHeight : 0.019f) : 0.0f;
+}
+
+/* The column a point at x falls in, for a header click. */
+static uint32_t UI_MapListColumnAt(uiMapListControl_t const *control, float x, float row_x, float row_w) {
+    uint32_t column = 0;
+    for (uint32_t i = 1; i < UI_MAP_LIST_COLUMNS && control->Columns[i] > 0.0f; i++)
+        if (x >= row_x + control->Columns[i] * row_w) column = i;
+    return column;
+}
+
+/* Draw a row's tab-separated cells at the control's column edges, each clipped to its own column so a long game
+ * name cannot run under the next cell. */
+static void UI_DrawMapListCells(refExport_t *renderer, uiMapListControl_t const *control, font_t const *font,
+                                cstring_t text, rect_t const *row, rect_t const *clip, color32_t color) {
+    char cell[256];
+    for (uint32_t i = 0; i < UI_MAP_LIST_COLUMNS && text; i++) {
+        cstring_t const tab = strchr(text, '\t');
+        float const left = row->x + control->Columns[i] * row->w;
+        float const right = i + 1 < UI_MAP_LIST_COLUMNS && control->Columns[i + 1] > 0.0f ? row->x + control->Columns[i + 1] * row->w : row->x + row->w;
+        rect_t const cell_rect = MAKE(rect_t, left + 0.004f, row->y, right - left - 0.008f, row->h);
+        rect_t cell_clip = cell_rect;
+        snprintf(cell, sizeof(cell), "%.*s", tab ? (int)(tab - text) : (int)strlen(text), text);
+        cell_clip.y = MAX(cell_rect.y, clip->y);
+        cell_clip.h = MIN(cell_rect.y + cell_rect.h, clip->y + clip->h) - cell_clip.y;
+        renderer->DrawText(&MAKE(drawText_t, .font = font, .text = cell, .rect = cell_rect, .color = color, .textWidth = cell_rect.w,
+                                 .lineHeight = 1.0f, .flags = DRAW_CLIP, .halign = FONT_JUSTIFYLEFT, .valign = FONT_JUSTIFYMIDDLE, .clip = cell_clip));
+        text = tab ? tab + 1 : NULL;
+    }
+}
+
 static uint32_t UI_MapListVisibleRows(uiMapListControl_t const *control, rect_t const *rect) {
     float const row_height = control->RowHeight > 0 ? control->RowHeight : 0.019f;
 
@@ -27,7 +61,7 @@ static bool UI_MapListScrollbar(uiMapListControl_t const *control, rect_t const 
         return false;
     }
     x = rect->x + rect->w - control->InsetX - width;
-    y = rect->y + control->InsetY;
+    y = rect->y + control->InsetY + UI_MapListHeaderHeight(control);
     bar->track = MAKE(rect_t, x, y, width, height);
     bar->up = MAKE(rect_t, x, y, width, width);
     bar->down = MAKE(rect_t, x, y + height - width, width, width);
@@ -66,7 +100,7 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
     visible_rows = control->VisibleRows ? control->VisibleRows : (uint32_t)((rect->h - control->InsetY * 2.0f) / row_height);
     content = MAKE(rect_t,
                    rect->x + control->InsetX,
-                   rect->y + control->InsetY,
+                   rect->y + control->InsetY + UI_MapListHeaderHeight(control),
                    rect->w - control->InsetX * 2.0f,
                    row_height);
     has_bar = UI_MapListScrollbar(control, rect, &bar);
@@ -82,6 +116,12 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
     font = renderer->LoadFont(UI_FontFile(control->FontName), UI_FontPixelSize(control->FontSize));
     if (!font) {
         return;
+    }
+    if (control->Header[0]) {
+        rect_t header = content, header_clip;
+        header.y -= row_height;
+        header_clip = header;
+        UI_DrawMapListCells(renderer, control, font, control->Header, &header, &header_clip, Theme_ListBoxIconTextColor());
     }
 
     visual_scroll = state->visualScroll;
@@ -172,6 +212,10 @@ static void UI_DrawMapListControl(frameDef_t const *frame, rect_t const *rect) {
                                           .valign = FONT_JUSTIFYMIDDLE,
                                           .clip = clip));
             }
+        }
+        if (control->Columns[1] > 0.0f) {
+            UI_DrawMapListCells(renderer, control, font, text, &row_rect, &clip, selected ? control->SelectedTextColor : control->TextColor);
+            continue;
         }
         text_rect = row_rect;
         /* A bare name starts where a file row's icon does; retail's profile rows carry no icon. */

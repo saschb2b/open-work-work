@@ -216,6 +216,17 @@ void SCR_SetupViewBlend(viewDef_t *view, player_t const *ps, texture_t const *co
     }
 }
 
+/* A RDF_FILL_SCISSOR world covers the whole window so the map shows beside a centred HUD root, but inside the root
+ * only the camera image shows, as before: the bands above and below it stay black, so the console's transparent
+ * holes never show terrain.  At 4:3 the root is the whole scene and the window looks as it always did. */
+void SCR_DrawWorldMask(void) {
+    rect_t const root = SCR_LayoutSceneRect(), view = cl.viewDef.viewport;
+    float const top = (1.0f - view.y - view.h) * UI_BASE_HEIGHT, bottom = (1.0f - view.y) * UI_BASE_HEIGHT;
+    if (!(cl.viewDef.rdflags & RDF_FILL_SCISSOR)) return;
+    re.DrawFill(&MAKE(rect_t, root.x, 0.0f, root.w, top), COLOR32_BLACK);
+    re.DrawFill(&MAKE(rect_t, root.x, bottom, root.w, UI_BASE_HEIGHT - bottom), COLOR32_BLACK);
+}
+
 void SCR_DrawScreenField(uint32_t msec) {
     SCR_GamepadBeginUIFrame();
     re.BeginFrame();
@@ -251,6 +262,7 @@ void SCR_DrawScreenField(uint32_t msec) {
             CL_WindowDraw();
         } else {
             V_RenderView();
+            SCR_DrawWorldMask();
             if (Cvar_Integer("r_hud", 1)) SCR_DrawLayout();
 #ifndef BZ_TESTS
             /* Games without an authored editor layout retain the generic fallback. */
@@ -2775,8 +2787,10 @@ static bool SCR_RangesOverlap(float a0, float a1, float b0, float b1) {
  * the world, so constrain its moving corner against visible bottom-console
  * frames before the renderer sees the marquee.  This keeps selection geometry
  * and selection hit-testing out of authored HUD regions instead of relying on
- * transparent console art to hide the line.  Full-screen world games have a
- * scissor bottom at UI_BASE_HEIGHT, making this a no-op. */
+ * transparent console art to hide the line.  The camera image's bottom (the
+ * viewport, not the scissor RDF_FILL_SCISSOR widens) is the line; full-screen
+ * world games have it at UI_BASE_HEIGHT, making this a no-op.  Only frames in
+ * the marquee's columns clamp, so beside a centred console it runs freely. */
 void SCR_LayoutClampSelectionRect(rect_t *rect) {
     vec2_t start, finish, clamped;
     float world_bottom;
@@ -2787,14 +2801,14 @@ void SCR_LayoutClampSelectionRect(rect_t *rect) {
         return;
     }
     window = re.GetWindowSize();
-    if (window.width <= 0 || window.height <= 0 || cl.viewDef.scissor.y <= 0.0f) {
+    if (window.width <= 0 || window.height <= 0 || cl.viewDef.viewport.y <= 0.0f) {
         return;
     }
 
     start = SCR_ScreenToUI((int)rect->x, (int)rect->y);
     finish = SCR_ScreenToUI((int)(rect->x + rect->w), (int)(rect->y + rect->h));
     clamped = finish;
-    world_bottom = (1.0f - cl.viewDef.scissor.y) * UI_BASE_HEIGHT;
+    world_bottom = (1.0f - cl.viewDef.viewport.y) * UI_BASE_HEIGHT;
     xmin = MIN(start.x, finish.x);
     xmax = MAX(start.x, finish.x);
 

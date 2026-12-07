@@ -306,6 +306,8 @@ struct render_globals {
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
     bool shadow_ready;              /* RT_DEPTHMAP holds this world view's casters: receivers sample it until the
                                      * view ends (R_RenderFrameNative clears it; portraits and UI never see it) */
+    rect_t view_image;              /* the last world view's camera image (its viewport before RDF_FILL_SCISSOR
+                                     * widened it): the minimap outlines this, not the whole drawn rect */
     war3map_t const *world;
     texture_t *texture[TEX_COUNT];
     spriteProg_t  shader_ui;
@@ -322,6 +324,8 @@ struct render_globals {
     size2_t drawableSize;
     rect_t uiScene;       /* client-resolved UI scene (re.SetUIScene); R_UISceneRect projects it onto the drawable */
     int msaa_samples;
+    float particle_cut;   /* share of rate emissions r_particles drops this frame (R_BeginFrame): 0 high, 1/2 medium,
+                           * 3/4 low; zero-initialized it keeps every emission, as renderer-less tests expect */
     texture_t *minimap;
     rect_t minimapRect;   /* UI-space world-content rect used for minimap projection */
     bool hasMinimap;
@@ -365,6 +369,8 @@ typedef struct {
 
 
 void R_InitTextureFormats(void);
+void R_SetBoundAnisotropy(void);
+void R_UpdateAnisotropy(void);
 void R_LoadTextureMipLevel(texture_t *texture, texMip_t const *mip);
 void R_BindTexture(texture_t const *texture, uint32_t unit);
 void R_ActiveTexture(GLenum texture);

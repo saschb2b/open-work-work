@@ -1,7 +1,8 @@
 # Hero revival
 
 Open Work Work models Altar-style Hero revival as production of an existing Hero
-entity, not as training a replacement unit.
+entity, not as training a replacement unit. A Tavern brings the same entity back at
+once for a higher price ([Tavern awakening](#tavern-awakening)).
 
 ## Capability
 
@@ -55,6 +56,9 @@ factors grow by Hero level and are capped by `ReviveMaxFactor`. Revival time is
 the Hero's normal `buildTime * level * ReviveTimeFactor`, capped by
 `ReviveMaxTimeFactor`.
 
+A [hero token](hero-tokens.md) pays for training or hiring a Hero, never for
+reviving one.
+
 Gold and lumber are charged when the Hero is inserted into the producer's
 existing linked production queue. The Hero itself is the queue identity; a
 separate `revival.queue_next` pointer avoids reusing its normal `build` field.
@@ -88,11 +92,75 @@ production chain and then cancels ordinary trainees. Removing a queued Hero,
 scripted revival, and ownership transfer detach it through the same cancellation
 path before the edict or owner state changes.
 
+## Tavern awakening
+
+Awaken (`Aawa`, "Revive Hero Instantly") is the Tavern's revival: `Units\UnitAbilities.slk` gives `ntav`
+`Ane2,Avul,Aawa`. It lives in `games/warcraft-3/game/skills/s_awaken.c` and differs from the Altar in three ways:
+it is bought, not queued; it has its own price; the Hero returns weaker. No building rawcode is special-cased: any
+building the shop card serves that carries `Aawa` offers it.
+
+| What | Altar (`Revive=1`) | Tavern (`Aawa`) |
+| --- | --- | --- |
+| Command button | `revive:<entity>`, the Hero's `Revivetip` | `awaken:<entity>`, the Hero's `Awakentip` |
+| Price factors | `ReviveBaseFactor`, `ReviveLevelFactor`, `ReviveBaseLumberFactor`, `ReviveLumberLevelFactor`, `ReviveMaxFactor` | `AwakenBaseFactor`, `AwakenLevelFactor`, `AwakenBaseLumberFactor`, `AwakenLumberLevelFactor`, `AwakenMaxFactor` |
+| Price caps | none read (see Remaining gaps) | `HeroMaxAwakenCostGold`, `HeroMaxAwakenCostLumber` |
+| Time | `ReviveTimeFactor`, `ReviveMaxTimeFactor` | none: alive in the same frame |
+| Returning life and mana | `HeroReviveLifeFactor`, `HeroReviveManaFactor`, `HeroReviveManaStart` | `HeroAwakenLifeFactor`, `HeroAwakenManaFactor`, `HeroAwakenManaStart` |
+
+Both prices come from one helper, `HeroReviveValues` in `s_train.c`, indexed by `heroReturn_t`
+(`HERO_RETURN_REVIVE`, `HERO_RETURN_AWAKEN`): `cost * (base + perLevel * (level - 1))`, the factor held at the
+maximum factor, as the comment block above `ReviveBaseFactor` in `Units\MiscGame.txt` gives it. The Awaken price is
+then held at the two `HeroMaxAwakenCost*` keys. With 1.29.2's values (`.80`, `.20` for gold and for lumber, `8.0`,
+`1400`, `350`) a level 5 Paladin (425 gold, 100 lumber) costs `425 * 1.6 = 680` gold and `160` lumber; the Altar
+asks `425 * 0.8 = 340` gold and no lumber. A missing Awaken key is logged (`Hero revival: missing Misc.<key>`) and
+the Hero is not offered. `G_ReviveHeroAs(hero, x, y, kind)` restores the same edict as `G_ReviveHero` with the
+life and mana keys of its kind: 1.29.2's `HeroAwakenLifeFactor=0.5`, `HeroAwakenManaStart=0` and
+`HeroAwakenManaFactor=0.0` give half life and no mana.
+
+`G_GetAwakenButtons` adds one button per offered Hero to the shop card, after the merchandise
+(`G_GetShopButtons`); the client's `button awaken:<entity>` reaches `G_AwakenHero` before the control gate in
+`CLIENTCOMMAND(Button)`, because the Tavern is not the player's. `G_AwakenHero` checks everything again, finds the
+Hero a place with the producer exit search (`SP_FindUnitExitPosition`), revives it, takes the gold and lumber, and
+plays `Aawa`'s `Targetart` (`Units\CommonAbilityFunc.txt`) on it. Nothing is queued, so nothing can be cancelled or
+refunded, and no save state was added. `UI_FormatTooltipLevel` prices a `revive:` or `awaken:` button through
+`G_HeroReturnCommandCost`, so both cards now show the gold and lumber in the tooltip.
+
+Which Heroes are offered, and to whom (`G_HeroCanBeAwakenedAt`): a Hero of the asking player that is dead, has
+finished dissipating (`revival.awaiting`) and is not in an Altar's queue.
+
+Choices the data does not settle:
+
+- **A customer is required**, as for hiring: a unit of the player inside `Ane2`'s radius
+  (`G_FindUnitShopPatron`). Without one the button is greyed with "No eligible purchaser is nearby." Whether retail
+  asks for one is not in the data; the Tavern's whole card is a neutral-building card, so it follows the card's rule.
+- **A Hero an Altar is reviving is not offered.** Queueing at an Altar already takes the Hero off every other
+  Altar's card; the Tavern follows that rule. Cancel the Altar's revival (full refund) to awaken instead.
+- **Events:** `EVENT_PLAYER_HERO_REVIVE_START` and `..._FINISH` (and the unit forms) are both published, the
+  Tavern as source, with the Hero already alive, so a script that counts revivals in progress stays balanced. No
+  sale event is published: no unit is sold.
+- **A cap of 0 means free**, read as written ("Max awaken (tavern) cost of a hero").
+
+Not done: the `awaken` order (`852466`) for scripts (`IssueNeutralTargetOrder`), computer players (their scripts
+ask an Altar, see below), and a building that carries `Aawa` but sells no units: the customer rule is the unit
+shop's, so such a building offers nothing.
+
+Tests: `games/warcraft-3/game/tests/t_tavern_awaken.c` (`tools/oww.py test wc3-engine 'wc3_tavern_awaken.*'`).
+
+## Computer players
+
+A computer player's script has no revive call. Its request for a Hero type (`SetProduce`) of which the player owns a
+dead Hero is the revival: `G_BotProduce` passes that Hero to `G_QueueHeroRevive` at one of the player's finished
+Altars, so price, queue and refund are the ones above, and no second Hero of the type is trained while the first
+waits. See [Hero Revival And New Heroes](player-ai.md#hero-revival-and-new-heroes) for the retail evidence and the
+counts the scripts read.
+
 ## Remaining gaps
 
 - Exact proper-Hero-name formatting and a Hero-level number overlay are not yet
   represented by the current command-button wire format.
-- Revival tooltip resource icons/cost fields are not represented separately by
-  `gameCommandButton_t`; authoritative charging is implemented server-side.
+- `gameCommandButton_t` has no cost fields: the tooltip's gold and lumber are formatted from the button's command
+  (`G_HeroReturnCommandCost`), as for every other command button.
 - Altar Rally is applied after revive-finish events through the shared producer `G_ApplyRallyOrder`; see [rally-points.md](rally-points.md).
-- Tavern/instant Hero awakening remains a separate future mechanic.
+- The Altar's absolute caps `HeroMaxReviveCostGold=700`, `HeroMaxReviveCostLumber=0` and `HeroMaxReviveTime=150`
+  (`Units\MiscGame.txt`) are not read. No stock Hero reaches them (a level 10 Paladin costs 552 gold and takes 110
+  seconds), so only a map with dearer or slower Heroes differs.

@@ -1,0 +1,9 @@
+function main takes nothing returns nothing
+    local integer T = TownWithMine()
+    call ClearHarvestAI()
+    if TownHasMine(T) then
+        call HarvestGold(T, 4)
+    endif
+    call HarvestWood(0, 2)
+    call Sleep(1000.0)
+endfunction

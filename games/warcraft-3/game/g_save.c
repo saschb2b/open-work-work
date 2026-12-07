@@ -208,7 +208,11 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
 /* Browser version 36: playerState_t.stats is 32-bit, gold and lumber up to 9999999 (native 176). */
 /* Browser version 37: gameClient_t.message is a stack of game messages (native 177). */
-static uint32_t const save_version = 37;
+/* Browser version 38: unitState_t.weaps_on, a researched renw attack mask (native 178). */
+/* Browser version 39: artillery_t.damage_loss, a line projectile's loss per unit pierced (native 179). */
+/* Browser version 40: gameClient_t and its resource-bar cache lose the window class (native 180). */
+/* Browser version 41: unitInfo_t.TurnSpeed is the unit's live turn speed (native 181). */
+static uint32_t const save_version = 41;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -259,7 +263,15 @@ static uint32_t const save_version = 37;
 /* Version 176 widens playerState_t.stats to 32 bits, so the game client's raw record grows: gold and lumber reach the
  * retail cap of 9999999 (RESOURCE_MAX). */
 /* Version 177 turns gameClient_t.message into a stack of WC3_MESSAGE_LINES game messages, each with its own end. */
-static uint32_t const save_version = 177;
+/* Version 178 adds unitState_t.weaps_on, the attack mask a researched renw upgrade gives a unit (Flying Machine
+ * Bombs, Corrosive Breath, Impaling Bolt). */
+/* Version 179 adds artillery_t.damage_loss, the share of its damage a line projectile (Storm Hammers, Impaling Bolt)
+ * loses per unit pierced, and gives a flying mline missile its artillery component. */
+/* Version 180 drops gameClient_t.canvas and resourceBarCache_t.canvas, the window class the ui_canvas command
+ * reported; the console no longer depends on it, so the serialized client is shorter. */
+/* Version 181 gives unitInfo_t.TurnSpeed a meaning: the turn speed the unit turns at, set from UnitData turnRate at
+ * spawn and by SetUnitTurnSpeed. Older saves hold 0 there, which would turn every unit at the rowless fallback. */
+static uint32_t const save_version = 181;
 
 #endif
 
@@ -793,6 +805,7 @@ static field_t const artillery_fields[] = {
     TF(artillery_t, area_small, F_FLOAT), TF(artillery_t, factor_medium, F_FLOAT),
     TF(artillery_t, factor_small, F_FLOAT),
     TF(artillery_t, spill_distance, F_FLOAT), TF(artillery_t, spill_radius, F_FLOAT),
+    TF(artillery_t, damage_loss, F_FLOAT),
     TF(artillery_t, line_origin, F_VECTOR),
     TF(artillery_t, tree_attack_allowed, F_INT), { NULL, 0, 0, 0, 0, 0 }
 };
@@ -1249,6 +1262,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, war_club_ability, F_INT),
     TF(unitState_t, war_club_attacks_remaining, F_INT),
     TF(unitState_t, war_club_previous_image, F_INT),
+    TF(unitState_t, weaps_on, F_INT),
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),
@@ -1359,8 +1373,6 @@ static field_t const client_fields[] = {
     F(client_s, modal_flags, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, quest_dialog_open, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, quest_until, F_IGNORE, 0, FIELD_RUNTIME),
-    /* The window class belongs to the connecting client, which re-reports it before begin. */
-    F(client_s, canvas, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, jass.disabled_abilities, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, jass.disabled_ability_capacity, F_IGNORE, 0, FIELD_RUNTIME),
     F(client_s, menu, F_STRUCT, 1, client_menu_fields),
@@ -2916,11 +2928,11 @@ static void RebindEntityModels(edict_t *ent) {
     if (!ent->unit_state) return;
     if (ent->unit_state->attack1.weapon == WPN_MISSILE || ent->unit_state->attack1.weapon == WPN_ARTILLERY ||
         ent->unit_state->attack1.weapon == WPN_MSPLASH || ent->unit_state->attack1.weapon == WPN_MBOUNCE ||
-        ent->unit_state->attack1.weapon == WPN_ALINE)
+        ent->unit_state->attack1.weapon == WPN_ALINE || ent->unit_state->attack1.weapon == WPN_MLINE)
         ent->unit_state->attack1.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[0].art);
     if (ent->unit_state->attack2.weapon == WPN_MISSILE || ent->unit_state->attack2.weapon == WPN_ARTILLERY ||
         ent->unit_state->attack2.weapon == WPN_MSPLASH || ent->unit_state->attack2.weapon == WPN_MBOUNCE ||
-        ent->unit_state->attack2.weapon == WPN_ALINE)
+        ent->unit_state->attack2.weapon == WPN_ALINE || ent->unit_state->attack2.weapon == WPN_MLINE)
         ent->unit_state->attack2.projectile.model = G_RegisterModel(ent->data.UnitProfile->attack[1].art);
 }
 

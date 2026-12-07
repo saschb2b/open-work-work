@@ -193,7 +193,7 @@ as gameplay instead of returning to `sheetRow_t`. Add fields to the owning row a
 | Macro | Code | Notes |
 |---|---|---|
 | `UNIT_SPEED` | `umvs` | movement speed |
-| `UNIT_TURN_RATE` | `umvr` | radians/sec turn rate |
+| `UNIT_TURN_RATE` | `umvr` | turn rate in radians per 0.03 s, retail's movement update ([turn speed](games/warcraft-3/group-attack-chase-gaps.md#turn-speed)) |
 | `UNIT_COLLISION` | `ucol` | collision radius for unit-vs-unit separation (e.g. Peasant=16). TFT stores it in `UnitBalance.slk`; ROC stores it in `UnitData.slk`. Buildings use pathing texture footprint instead (their collisionSize is ~0) |
 | `UNIT_MOVE_TYPE_NAME` | `umvt` | **string** enum: `"foot"/"fly"/"hover"/"float"/"amph"/"horse"` — use `_NAME` variant |
 | `UNIT_MOVE_HEIGHT` | `umvh` | authored default fly/model-origin height above the selected support surface; copied to mutable `unitinfo.FlyHeight` at spawn |
@@ -306,6 +306,7 @@ Key constants (stock TFT-style defaults):
 - `GrantNormalXP` plus `GrantNormalXPFormulaA/B/C` define ordinary-victim XP by victim level. The recurrence is `f(level) = A*f(level-1) + B*level + C`; stock TFT begins 25,40,60,85,115,150,... .
 - `GrantHeroXP` plus `GrantHeroXPFormulaA/B/C` define enemy-Hero XP by victim Hero level. Stock values begin 100,120,160,220,300 and continue 400,500,... .
 - `HeroFactorXP` is the neutral-creep reduction table indexed by the **receiving Hero's level**. It is not indexed by Hero-victim level difference and is not applied to enemy player-controlled units.
+- `XPFactor` in `Units\ItemFunc.txt`'s `[TWN1]`..`[TWN9]` is the bonus for a player with few heroes, by hall tier and indexed by the player's hero count less one (`0.15,0` and `0.30,0` for tiers 2 and 3). See [the hall tier bonus](games/warcraft-3/hero-abilities.md#the-hall-tier-bonus).
 - `BuildingKillsGiveExp` = 0 controls whether a **building making the killing blow** generates Hero XP. Separately, enemy structures only grant victim XP when they have an authored attack.
 - `SummonedKillFactor` = 0.50 scales XP from summoned victims.
 - `MaxLevelHeroesDrainExp` = 1 keeps max-level Heroes in the sharing divisor; setting it to 0 excludes them.

@@ -2,9 +2,8 @@
 #define UI_CONSTANTS_H
 
 
-/* Classic archives author no widescreen console chrome; CL_GameCanvasPolicy selects EXPAND_CENTER when
- * ConsoleUI.fdf does. */
-#define UI_CANVAS_POLICY UI_CANVAS_STRETCH // UICANVASPOLICY; default for the mounted data
+/* The 4:3 HUD stays undistorted at every aspect: centred, with side chrome beside it (docs/architecture/ui-canvas.md). */
+#define UI_CANVAS_POLICY UI_CANVAS_EXPAND_CENTER // UICANVASPOLICY; for retail 1.29+ and classic data alike
 
 #define UI_BASE_WIDTH  0.8f // FDF units; retail WC3 virtual-canvas width; used by all horizontal UI geometry
 #define UI_BASE_HEIGHT 0.6f // FDF units; retail WC3 virtual-canvas height; used by all vertical UI geometry
@@ -29,27 +28,5 @@
 #define WC3_CAMERA_DEFAULT_YAW 0.0f // Euler degrees; JASS rotation 90 stores as 90-rotation; spawn, ResetToGameCamera
 #define WC3_CAMERA_DEFAULT_NEAR_Z 100.0f // world units; retail default near clip; spawn, ResetToGameCamera, CameraSetupCreate
 #define WC3_CAMERA_DEFAULT_FAR_Z 5000.0f // world units; retail default far clip; spawn, ResetToGameCamera, CameraSetupCreate
-
-#include <ctype.h>
-#include <string.h>
-#include <strings.h>
-
-/* True when FDF text authors `File "<name>"` outside `//` and block comments.  DecorateFileNames keys are
- * compared like war3skins lookups (case-insensitive); the token must be the bare File property, so
- * BackdropEdgeFile/HighlightAlphaFile never match.  CL_GameCanvasPolicy uses it to detect the widescreen
- * console tiles that retail 1.30+ ConsoleUI.fdf authors and classic archives do not. */
-static inline bool W3_FdfReferencesFile(cstring_t text, cstring_t file) {
-    size_t len = file ? strlen(file) : 0;
-    if (!text || !len) return false;
-    for (cstring_t p = text; *p; p++) {
-        if (p[0] == '/' && p[1] == '/') { while (*p && *p != '\n') p++; if (!*p) break; continue; }
-        if (p[0] == '/' && p[1] == '*') { cstring_t end = strstr(p + 2, "*/"); if (!end) break; p = end + 1; continue; }
-        if (strncmp(p, "File", 4) || (p > text && (isalnum((unsigned char)p[-1]) || p[-1] == '_'))) continue;
-        cstring_t q = p + 4;
-        while (*q == ' ' || *q == '\t') q++;
-        if (*q == '"' && !strncasecmp(q + 1, file, len) && q[1 + len] == '"') return true;
-    }
-    return false;
-}
 
 #endif

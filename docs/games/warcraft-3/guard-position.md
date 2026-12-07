@@ -44,6 +44,49 @@ The player Stop guard point is deliberately conservative: an explicit point/targ
 
 This prevents an old Stop location from unexpectedly taking control after a later explicit Move or Attack completes.
 
+## Call for help between a player's units
+
+`Units\MiscGame.txt` has two call-for-help radii, both 600 in 1.29.2 (same value in the Reign of Chaos and Frozen
+Throne copies), which `UI\WorldEditStrings.txt` labels:
+
+| Key | Label | Read by |
+|---|---|---|
+| `CallForHelp` | Combat - Call For Help Range | `G_UnitCallForHelp` (`g_ai.c`) |
+| `CreepCallForHelp` | Combat - Call For Help Range, Creeps | `G_CreepGuardCallForHelp` ([below](#neutral-hostile-camp-assistance-stage-b)) |
+
+Both run from the damage path (`T_DamageInternal` in `skills/s_attack.c`), once per accepted positive hit, before
+the death check, so a killing blow calls too. Both read the live `[Misc]` table, so a map's `war3mapMisc.txt`
+changes the radius and 0 turns the call off.
+
+`G_UnitCallForHelp(victim, attacker)`: when a unit of a non-neutral player (human or computer) is hit by an enemy,
+every unit of **the same player** within `CallForHelp` of the victim that is idle gets the attack its own idle scan
+(`ai_stand`) would give it: `A_AUTO_COMBAT_START`, then `order_attack`. A unit that stands under a Stop guard point
+therefore fights as a guard detour and walks back afterwards, exactly as after an ordinary acquisition; a unit
+without a Stop point stays where the fight ends, also as after an ordinary acquisition.
+
+Who answers:
+
+- **Idle only**: the unit's current move thinks with `ai_stand`. Hold Position (its own stand move), a running or
+  Shift-queued order, a unit already attacking, a Stop guard return in progress and a worker that is gathering,
+  returning resources or building all have another move and are never overridden.
+- **Able to attack by itself**: an enabled weapon (`unit_has_attack`, so the `renw` weapon mask and transports
+  count), not `AI_IMMOBILE` (a tower acquires what is in its range by itself), an acquisition range above 0 (a
+  script's `SetUnitAcquireRange(u, 0)` stays passive), and no ability vetoing with `A_NO_ACQUIRE` or
+  `A_NO_RETALIATE` (Shadowmeld, Wander).
+- **The attacker is a target its idle scan would take**: `filter_sight`, the same filter `G_FindNearestEnemy` uses:
+  an enemy of the unit's player, visible to it, not invulnerable, and legal for its weapons
+  (`S_AttackCanAutoAcquire`: target flags, the Magic-attack and spell-immunity rule of
+  [attack damage](attack-damage.md)).
+
+The call is one fan-out per hit and never recursive: a helper is not a victim, so the radius is measured from the
+unit that was hit only. The scan is one pass over the edicts whose first tests are the owner and the idle move, so
+a hit on a unit in the middle of a battle (everyone already fighting) costs two comparisons per edict.
+
+**Not established:** the data gives only the radius. That allies' units do not answer, that an idle armed worker
+answers like any other idle unit (the engine's idle scan lets workers acquire too), and that the call is not
+limited by the helper's own acquisition range are this engine's reading, not verified retail behavior. Regression
+coverage: `games/warcraft-3/game/tests/t_player_call_for_help.c`.
+
 ## Retail guard-system follow-up
 
 Warcraft also exposes a broader AI/creep guard-position system and neutral-creep
@@ -78,7 +121,7 @@ world scan is added: only a confirmed surviving positive-damage event broadcasts
 - Autonomous Neutral Hostile guard scans omit airborne flyovers and finished buildings; explicit attacks, retaliation and provoked construction attacks still use the normal legal-target checks. A ground-bound flyer is not filtered by the flyover exception.
 - Level 7+ guard scans rank wounded Heroes first, then wounded units or Heroes, then other eligible targets, using distance as a tie-breaker. This is a documented approximation of retail preference, **not** a verified exact retail scoring algorithm.
 - Real building construction start invokes a one-shot guard-anchor-bounded notification using the map-overridable `BuildingPlacementNotifyRadius` Misc key (600 fallback). The notification does not occur for previews, progress ticks or pre-existing buildings.
-- Neutral building usage/item-sale notification remains deferred: retail sale-specific radii and eligibility are not yet verified. Do not convert proximity or purchase UI clicks into blanket creep aggression.
+- A completed sale at a neutral building notifies the guards within that kind of sale's `[Misc]` range of the shop (`UnitSaleAggroRange` 600, `ItemSaleAggroRange` 0, `AbilSaleAggroRange` 0 in 1.29.2), and they attack the buyer: hiring a unit provokes a camp, buying an item does not. `NeutralUseNotifyRadius` (900) stays unread, since nothing in the data says what uses it. See [Neutral building sales](neutral-creep-guard.md#neutral-building-sales). Do not convert proximity or purchase UI clicks into blanket creep aggression.
 - Test manually with flying scout, Ensnare/Web grounded flyer, nearby completed building versus newly started construction, low-level and level-7 mixed targets, and campaign script-ordered creeps. No automatic compilation or runtime validation has been performed.
 
 ### Guard lifecycle audit corrections (Stage E follow-up)

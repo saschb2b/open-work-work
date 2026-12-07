@@ -56,7 +56,8 @@ packing lines: put the new code in a new file, or split the function.
 
 [`.github/workflows/ci.yml`](https://github.com/saschb2b/open-work-work/blob/dev/.github/workflows/ci.yml) runs on every push to `main` and `dev` and on every pull
 request, as parallel jobs: shellcheck and actionlint, `make lint`, a strict docs build (`mkdocs build --strict`), a
-`WERROR=1` Linux debug build with `make test`, a `WERROR=1` Linux release build, and a `WERROR=1` Windows (MSYS2)
+`WERROR=1` Linux debug build with `make test` (and a front-end-only `check-game check-jass` with the AI trace flags,
+[Diagnostic Commands](games/warcraft-3/player-ai.md#diagnostic-commands)), a `WERROR=1` Linux release build, and a `WERROR=1` Windows (MSYS2)
 release build with its DLLs bundled, then `make test-windows` ([the suites that pass there](windows-build.md#tests-on-windows)). CI's compilers (Ubuntu 24.04's GCC 13, MinGW) warn in places a newer local GCC
 doesn't, so a green local build can still fail there: read the job log and fix the warning, never silence it with a
 flag. Apt packages come from the Actions cache (`.github/actions/linux-deps`) and MSYS2 packages from setup-msys2's

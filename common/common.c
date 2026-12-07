@@ -2030,6 +2030,10 @@ void Com_Init(int argc, cstring_t *argv) {
 #if defined(BZ_EOS) && defined(BZ_TESTS)
     Cmd_AddCommand("online_acceptance", Online_Acceptance_f);
 #endif
+#ifdef BZ_EOS
+    /* the Internet list with canned rooms, for pictures and UI automation (OWW_UI_TEST, as click and type) */
+    if (getenv("OWW_UI_TEST") && !strcmp(getenv("OWW_UI_TEST"), "1")) Cmd_AddCommand("online_fixture", Online_Fixture_f);
+#endif
     Cvar_ApplyConfigCommandLine(argc, argv);
     Cbuf_AddEarlyCommands(false);
     Cbuf_Execute();

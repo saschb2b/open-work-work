@@ -80,6 +80,12 @@ as the equal-rank tie-breaker. This intentionally differs from current Warsmash,
 selects the nearest corpse. `Arai` retains autocast; `AIrd` uses the same implementation
 for the item alias.
 
+Autocast is on from the start for a unit that carries `Arai` or an alias of it such as
+`ACrd`, although `UnitAbilities.slk` leaves `auto` blank for the Necromancer: a trained
+Necromancer, a computer player's included, raises the corpses in its acquisition range
+without being told to ([On without an `auto` cell](autocast.md#on-without-an-auto-cell)).
+The item alias `AIrd` has a `code` of its own and is cast by hand.
+
 On resolution, the ability reads the two stock Object Editor summon groups directly:
 
 ```text

@@ -199,7 +199,7 @@ Use explicit diagnostics for every unresolved native or unsupported semantic. A 
 
 Exit: `CampaignAI` starts both periodic threads, defender requests persist, attack requests fill through ordinary production queues, and the first assault completes through script control flow.
 
-Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include live queued/constructing units because `common.ai` compares them against desired totals; `GetUnitCountDone` excludes training and active construction. All three exclude dead entities. `GetUnitGoldCost`, `GetUnitWoodCost`, and `GetUnitBuildTime` read typed `UnitBalance.slk`; `GetUpgradeLevel` and `UnitAlive` read authoritative tech and entity lifecycle state. `GetHeroId` and `GetHeroLevelAI` expose the temporary Hero rawcode/level context while a `SetHeroLevels` callback executes. The callback is evaluated synchronously in an isolated JASS scratch state and its returned ability rawcode is passed through ordinary `G_HeroLearnSkill`, so candidate-skill, required-level, max-rank, and skill-point rules remain shared with human Heroes. Newly trained and immediately JASS-created AI Heroes receive the callback when ready, and each subsequent level transition invokes it after the new skill point is awarded. `SetPeonsRepair` is reconciled for existing owned units when its policy changes, for units that finish training, and for immediately usable units created through JASS `CreateUnit`. `UpgradeData.slk` provides authoritative base/increment research costs and times. `GetUpgradeGoldCost`/`GetUpgradeWoodCost` expose the next researched level, and `SetUpgrade` now selects a legal owned producer and enters the normal `G_QueueResearch` path, so requirements, payment, queueing, in-progress locking, events, cancellation, and completion stay shared with human research. Expansion planning remains unresolved.
+Implemented query subset: `GetUnitCount` and `GetPlayerUnitTypeCount` include live queued/constructing units because `common.ai` compares them against desired totals; `GetUnitCountDone` excludes training and active construction. All three exclude dead entities, except that a Hero in an Altar's revive queue counts as a unit in production ([Hero Revival And New Heroes](#hero-revival-and-new-heroes)). `GetUnitGoldCost`, `GetUnitWoodCost`, and `GetUnitBuildTime` read typed `UnitBalance.slk`; `GetUpgradeLevel` and `UnitAlive` read authoritative tech and entity lifecycle state. `GetHeroId` and `GetHeroLevelAI` expose the temporary Hero rawcode/level context while a `SetHeroLevels` callback executes. The callback is evaluated synchronously in an isolated JASS scratch state and its returned ability rawcode is passed through ordinary `G_HeroLearnSkill`, so candidate-skill, required-level, max-rank, and skill-point rules remain shared with human Heroes. Newly trained and immediately JASS-created AI Heroes receive the callback when ready, and each subsequent level transition invokes it after the new skill point is awarded. `SetPeonsRepair` is reconciled for existing owned units when its policy changes, for units that finish training, and for immediately usable units created through JASS `CreateUnit`. `UpgradeData.slk` provides authoritative base/increment research costs and times. `GetUpgradeGoldCost`/`GetUpgradeWoodCost` expose the next researched level, and `SetUpgrade` now selects a legal owned producer and enters the normal `G_QueueResearch` path, so requirements, payment, queueing, in-progress locking, events, cancellation, and completion stay shared with human research. Expansion planning remains unresolved.
 
 `StopGathering` stops only the invoking bot's units whose active movement belongs to lumber, gold, or wisp harvesting. It releases workers hidden inside gold mines through the ordinary mine-membership lifecycle, preserves carried resources, and leaves unrelated orders and other players untouched. A bounded ROC Human02 run now passes this call and reports `CreateCaptains` as the next unresolved native.
 
@@ -279,7 +279,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
-`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned `Ahar` worker at most once across that pass. Town IDs enumerate the player's completed town halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) in stable edict order. Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
+`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs are the player's towns in the order their halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) were first seen finished, and a town keeps its ID when its hall is lost ([Towns Outlive Their Halls](#towns-outlive-their-halls)). Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 
@@ -338,6 +338,13 @@ the callback is retained as VM-owned bot policy rather than eagerly called durin
 Hero gains a level, the callback is evaluated synchronously once per crossed level with `GetHeroId()` and
 `GetHeroLevelAI()` set for that Hero/level; its returned ability rawcode enters ordinary `G_HeroLearnSkill` validation.
 
+Which heroes a melee computer trains is `common.ai`'s `PickMeleeHero`: it draws among four heroes per race when
+`VersionCompatible(VERSION_FROZEN_THRONE)` and among the first three otherwise, so the Blood Mage, Shadow Hunter,
+Warden and Crypt Lord appear only in The Frozen Throne. The edition also sets the melee start in `Blizzard.j`
+(`VersionGet() == VERSION_REIGN_OF_CHAOS`: 750 gold and 200 lumber against 500 and 150, the random hero roll, the
+twinked-hero limit). The natives answer from `fs_expansion`
+([the JASS contracts](custom-map-script-contracts.md#jass), `wc3_version.*`).
+
 TFT melee initialization adds `Amic` to each starting town hall and marks it permanent before race AI starts.
 `UnitAddAbility` and `UnitRemoveAbility` therefore maintain per-unit runtime additions and suppressions over immutable
 `UnitAbilities.slk` rows; `UnitMakeAbilityPermanent` records which present abilities survive later unit-type changes.
@@ -371,7 +378,8 @@ applies the policy to newly trained or created workers.
 `SetHeroesFlee` and `SetUnitsFlee` return qualifying low-health combat units toward the primary town when a hostile is
 nearby. `SetHeroesTakeItems` uses the ordinary pickup order for non-combat Heroes, ranking nearby legal items by
 `ItemData.prio`; `SetHeroesBuyItems` attempts the highest-priority affordable, stocked item only when its Hero is already
-within an accessible shop's activation range. `SetDefendPlayer` redirects only the defense captain to an actively
+within an accessible shop's activation range. A Hero uses the potions and the Town Portal scroll it carries whatever
+these two settings say ([Heroes Use Their Items](#heroes-use-their-items)). `SetDefendPlayer` redirects only the defense captain to an actively
 attacked, mutually allied player's position and returns it to its authored home after the threat ends. `BZ_COMPAT_GUESS`:
 flee threshold/radius/cadence, primary-town retreat destination, item scan radius/cadence and `ItemData.prio` ranking,
 purchase cadence/ranking, allied-defense scan cadence, and first-threat selection are isolated in `g_bot.c`; retail engine
@@ -396,6 +404,10 @@ is not declared in `common.ai`.
 
 The same 72 `common.ai` native names are reachable for each race. The race libraries vary their calls to common helper
 functions, but their reachable native surface is the same. All 72 names are registered in Open Work Work's JASS module.
+
+Campaign scripts reach natives outside this set (`SuicidePlayerUnits`, `AttackMoveXY`, `GetBuilding`, `Unsummon`,
+`CreepsOnMap`). Those, the debug natives and the two that stay unregistered (`LoadZepWave`, `GetEnemyPower`) are in
+[the natives beyond the melee set](player-ai-campaign-natives.md).
 
 ### Alliance Assault Target
 
@@ -427,6 +439,49 @@ count comes from the surrounding stock `Conversions(desire, unitid)` helper and 
 units already exist. Open Work Work's generic `CAbilityMetamorphosis` path does not yet model Destroyer Form's retail
 gold/lumber/food delta, so that resource-cost parity remains separate ability work rather than special-cased AI-native
 accounting.
+
+### Unit Merging
+
+`MergeUnits(qty, a, b, make)` is how a computer player gets Hippogryph Riders, which no building trains. Its one caller
+in 1.29.2 is `common.ai`'s `Conversions(desire, unitid)`:
+
+```jass
+if unitid == HIPPO_RIDER then
+    call ConvertNeeds(ARCHER)   // StartUnit(1, ARCHER) when the player has none
+    call ConvertNeeds(HIPPO)
+    call MergeUnits(desire,ARCHER,HIPPO,HIPPO_RIDER)
+```
+
+`Conversions` returns early once `GetUnitCount(unitid) >= desire`, runs from `SetAssaultGroup`, from every pass of
+`FormGroup` (each `SuicideSleep`) and from `BuildDefenders` and `CampaignDefender`, and ignores the native's result.
+So `qty` is the rider count that should stand, the script supplies one Archer and one Hippogryph at a time, and the
+native is called again every few seconds until the count is reached. The campaign scripts that ask for riders as
+defenders and attackers (`o04_teal.ai`, `o05_darkgreen.ai`) research `UPG_HIPPO_TAME` themselves; `elf.ai` only adds
+riders that already exist to its melee waves and never researches it, so a melee Night Elf computer makes none.
+
+`G_BotMergeUnits` therefore:
+
+- counts the player's live, finished `make` units, and the pairs already walking to each other
+  (`S_CoupleApproach`); the shortfall to `qty` is how many pairs it may still order;
+- takes each free `a` unit with its nearest free `b` unit. Free means live, finished, not fighting, not already under a
+  couple order, and not a member of an attack wave that has left (captain `ACTIVE` or `RETREATING`); a wave still
+  forming at home and the defense captain's units may mount, which is what makes a defender rider out of the
+  defender Archer and Hippogryph;
+- finds the couple ability from the units themselves (`G_BotFindAbility` over the type's `abilList`, added abilities
+  and hero ranks): any Couple procedure whose `DataA` is the partner type and whose `UnitID` is `make`. That is `Aco2`
+  on a stock Archer and `Aco3` on a stock Hippogryph, and a map's own unit types or ability copies work the same way;
+- orders the pair with `S_CastCoupleWith`, the couple button's own order onto a named partner
+  ([Hippogryph Couple](hippogryph-couple.md#couple-instant)). Research (`Requires=Reht`), cooldown, cost and the
+  authored `Area` hold as for a player. The unit whose row authors `DataB` (World Editor "Move To Partner": `1` on
+  `Aco3`, `0` on `Aco2`) is the one that goes, so the Hippogryph flies to the Archer; when only one of the two carries
+  a couple ability, that one walks;
+- returns whether `qty` units of `make` stand.
+
+The targeted `Acoa`/`Acoh` shape has no approach: such a pair merges only when already inside the ability's `Rng`.
+`ConvertUnits` shares `G_BotFindAbility` for its metamorphosis lookup.
+
+`BZ_COMPAT_GUESS`: which units retail's native picks among several candidates (nearest pairs here) and whether it
+leaves fighting units alone are not visible in the scripts.
 
 ### Threatened Town Query
 
@@ -509,7 +564,192 @@ have no Return Resources ability; `common.ai` asks `TownHasHall` and `TownHasMin
 and 5.0 give each player a barracks with `utyp` `mechanical,townhall` and no return ability, and run World Editor AI
 scripts whose attack loop needs `GetEnemyBase`: the search found nothing and the computer players never attacked.
 `wc3_bot.enemy_base_is_a_town_hall_without_resource_return` covers both; `UnitRemoveType(u, UNIT_TYPE_TOWNHALL)`
-takes a unit out of the towns. Mine ownership (`G_BotMineOwner`) still goes by the nearest gold drop-off.
+takes a unit out of the towns. A mine belongs to the nearest gold drop-off or town (`G_BotMineOwner`), and a town's
+mine may be its Haunted or Entangled mine ([gathering](player-ai-gathering.md#towns-and-mines)).
+
+### Towns Outlive Their Halls
+
+A town is a place, and its hall is what stands there. 1.29.2's scripts say so:
+
+- `common.ai`: `MeleeTownHall(townid, unitid)` is `if TownHasMine(townid) and not TownHasHall(townid) then call
+  SecondaryTown(townid, 1, unitid)`, and `GuardSecondary` asks `TownHasHall(townid) and TownHasMine(townid)`: the two
+  are separate facts about one town. `SecondaryTown` ends in `StartUnit(1, unitid, townid)`, which compares
+  `GetTownUnitCount(unitid, townid, false)` with the quantity and calls `SetProduce(1, unitid, townid)`.
+- `human.ai`: "need a hall or we can't resource and make more peasants", `if c_hall < 1 and c_peasant_done >= 1 then`
+  `MeleeTownHall(0, TOWN_HALL)`, also for towns 1 and 2; every opening build order starts with the same calls, and
+  `orc.ai`, `undead.ai` and `elf.ai` have them for their halls.
+- `undead.ai`: `harvest_gold(townid)` is `if TownHasMine(townid) then call HarvestGold(townid, 5)` for towns 0 to 3,
+  with no look at the hall, and `BasicExpansion(c_mines < 2, UNDEAD_MINE)` stands before `MeleeTownHall(1,
+  NECROPOLIS_1)`: a town with a mine and no hall is gathered at and counts in `GetMinesOwned`.
+
+Towns were the standing halls themselves, so a town vanished with its hall and the next one took its ID.
+`TownHasMine` was false exactly when the hall had to be rebuilt, `SetProduce` had no town to build at, and a computer
+that lost its last hall kept its workers and gold and built nothing for the rest of the game.
+
+`bot_t.towns` (`botTown_t`, `g_local.h`) now holds each player's towns by ID: the hall while it stands, and the
+hall's position, which stays when the hall is gone. Every town query brings the list up to date first (`G_BotTowns`,
+`g_bot.c`); nothing runs per frame, and the list is kept for human players too, because scripts ask about their
+enemies' towns.
+
+- **A lost hall leaves its town.** `TownHasHall` is false (`G_BotTown` returns NULL), the other towns keep their IDs.
+- **The site keeps what the town had.** Its mine (`G_BotMineOwner` ranks towns by their sites, so `TownHasMine`,
+  `TownWithMine`, `GetMinesOwned` and `GetGoldOwned` go on counting it), its units (`G_BotUnitAtTown`, so
+  `GetTownUnitCount` and the town argument of `SetProduce` still pick the barracks beside the ruin) and the centre of
+  the build search (`G_BotBuildNearTown`). A request that names no town (`SetBuildUnit`, town `-1`) builds at town 0's
+  site, hall or none.
+- **`HarvestGold` and `HarvestWood` work at a town without a hall.** The workers nearest the site gather at its mine
+  and trees and carry to the drop-off their own ability finds; with no drop-off left a worker stands with its load, as
+  after a player's own Gather order.
+- **A finished hall that no town knows takes over the nearest town without a hall** whose site is within the build
+  search's reach of it (`BOT_BUILD_SEARCH_RINGS` cells of `BOT_BUILD_GRID`, 1024 units on either axis), which is
+  where `SetProduce(1, hall, town)` put it; any other new hall is a new town with the next ID. `BZ_COMPAT_GUESS`: how
+  near a new hall must stand to be the old town's hall in 1.29.2 is unknown.
+- **A Construction Site Indicator is no hall.** The translucent hall a build order leaves at the site is a spawned
+  unit of the hall's type; `G_BotIsHall` leaves it out by `SVF_OWNER_ONLY`. It passed for a finished hall while the
+  worker walked there.
+- **The engine's own searches use the first town that has a hall** (`G_BotMainHall`: home for fleeing and injured
+  units, the origin of the enemy-base, creep and expansion rankings, the hall `GetMegaTarget` looks at). That is
+  town 0's hall until town 0 loses it.
+
+What is not kept: towns are bot state, and no bot state is saved, so a loaded game lists the standing halls afresh
+and a town that had no hall at the save is gone; a script that restarts (`G_BotStart`) starts with a fresh list as
+well. Still open: an Undead expansion begins as a Haunted Mine without a hall (`BasicExpansion(.., UNDEAD_MINE)`),
+which would have to found a town by itself; here only a hall founds one. `wc3_bot_town_rebuild.*`
+(`games/warcraft-3/game/tests/t_bot_town_rebuild.c`) covers the list, the mine, the counts, the rebuild order through
+`SetProduce` and through a script, gathering without a hall and the take-over.
+
+### Buildings That Upgrade In Place
+
+`SetProduce` is asked for a Keep with the same call as for a Barracks, and the building branch of `G_BotProduce`
+tries an upgrade before it looks for a worker.
+
+- **Evidence (1.29.2).** `human.ai` calls `SetBuildUnit( 1, KEEP )`, `SetBuildUnit( 1, CASTLE )` and
+  `SetBuildUnit( c_watch_done - c_arcane, GUARD_TOWER )`; `orc.ai` asks for `STRONGHOLD` and `FORTRESS`, `elf.ai` for
+  `TREE_AGES` and `TREE_ETERNITY`, `undead.ai` for `NECROPOLIS_2` and `ZIGGURAT_2`; `common.ai`'s `UpgradeAll` is
+  `SetBuildUnit( TownCountDone(baseid), newid )`. All end in `StartUnit` and `SetProduce(qty, id, town)`.
+  `Units\HumanUnitFunc.txt` has `[htow] Upgrade=hkee`, `[hkee] Upgrade=hcas`, `[hwtw] Upgrade=hgtw,hctw,hatw`, and
+  `[hpea] Builds=` names none of those targets. Read them with
+  `build/bin/mpqtool -data "<data>" cat 'Scripts\human.ai'` and `cat 'Units\HumanUnitFunc.txt'`.
+- **What the engine does.** `G_BotUpgradeBuilding` takes the first owned building at the requested town
+  (`G_BotUnitAtTown`, as training does; `-1` is any) whose `Upgrade` names the id (`G_ProducerCanUpgrade`) and whose
+  `G_GetBuildingUpgradeCommandState` is `BUILD_COMMAND_AVAILABLE`, and calls `G_StartBuildingUpgrade`: the player's
+  own command path, so the relative cost, the requirements, the tech limit and a busy building (under construction,
+  training, researching, already upgrading) refuse it. `qty` upgrades may start in one request, since no footprint
+  is pending; a worker's build stays one per request. With no such building the id goes to a worker as before.
+- **Counts.** A building keeps its `class_id` until the upgrade completes, but the AI's counts see it as an
+  unfinished unit of the target type from the start (`G_BotUnitCountsAs`, used by `GetUnitCount`,
+  `GetUnitCountDone`, `GetPlayerUnitTypeCount` and `GetTownUnitCount`): an upgrading Town Hall is
+  `GetUnitCount('hkee') == 1`, `GetUnitCountDone('hkee') == 0` and no `htow`. The scripts need exactly that:
+  `TownCountEx(TOWN_HALL, only_done)` adds `GetUnitCountEx(KEEP, false)`, so the hall count survives the upgrade;
+  `StartUnit` compares `TownCount(KEEP)` with the asked quantity, so a Keep it could not see would be asked for
+  again and a second hall would upgrade; `undead.ai` upgrades one Ziggurat at a time with
+  `SetBuildNext( Min(c_zig_done, c_spirit_done+1), ZIGGURAT_2 )`, which only holds if the one in progress counts.
+  The hall stays an AI town throughout (`G_BotTown` goes by the classification, not the id).
+- **Tests.** `wc3_bot_building_upgrade.*` (`games/warcraft-3/game/tests/t_bot_building_upgrade.c`, script
+  `Scripts/test_building_upgrade.ai`): `python3 tools/oww.py test wc3-engine 'wc3_bot_building_upgrade.*'`.
+
+### Hero Revival And New Heroes
+
+A computer player revives a dead Hero through the same `SetProduce` that trained it; `SetNewHeroes(false)` leaves
+revival as the only thing a Hero request does.
+
+- **Evidence (1.29.2).** `common.ai` declares no revive native (the word does not occur in the file). The melee
+  scripts ask for a Hero only with `SetBuildUnit( 1, hero_id )` (`human.ai`, `orc.ai`, `undead.ai`, `elf.ai`), which
+  the build loop repeats on every pass and which ends in `StartUnit` and `SetProduce(qty, id, town)`; `Blizzard.j`
+  limits each type to one (`ReducePlayerTechMaxAllowed(Player(index), 'Hpal', bj_MELEE_HERO_TYPE_LIMIT)`), so after
+  the Hero died that request can only mean its revival. `n03_purple.ai` says so: its `rebuild_town` has the comment
+  `// revive Tichondrius as first priority` above `if GetUnitCountDone(UNDEAD_ALTAR)>0 then call SetBuildUnit( 1,
+  TICHONDRIUS )`, and no Altar trains `Utic` (`Units\UndeadUnitFunc.txt`, `[uaod] Trains=Udea,Ulic,Udre,Ucrl`,
+  `Revive=1`). What the retail engine does inside the native is not visible; that it revives is read from these
+  scripts.
+- **`SetNewHeroes`.** Its only caller is `CampaignAI` (`call SetNewHeroes(false)`); `StandardAI` never calls it and
+  every melee script trains Heroes, so the state is on until a script turns it off. Every campaign script in use
+  that asks for a Hero has that Hero placed by its map for that player and asks for an Altar first: `h05_green.ai`
+  and `h05_purple.ai` (`SetBuildUnit( 1, LICH )`, started for players 6 and 3 of `Maps\Campaign\Human05.w3m`, each
+  with a placed `Ulic`), `n03_purple.ai` (player 3 of `NightElf03.w3m`, a placed `Utic`). So with new Heroes off a
+  request trains no Hero the player does not own, and still revives one it does. `orc03blue.ai`, `orc03teal.ai` and
+  `orc03warsong.ai` are not evidence: no map starts them and they call `CampaignAI` with one argument.
+- **What the engine does.** The non-building branch of `G_BotProduce` (`games/warcraft-3/game/g_bot.c`) asks
+  `G_BotHeroRequest` before it looks for a producer (`BOT_HERO_TRAIN`, `BOT_HERO_REVIVED` or `BOT_HERO_REFUSED`).
+  `G_BotDeadHero` looks for a dead Hero of the requested type owned by the player. If there is one, the request is
+  its revival: `G_BotReviveHero` offers it to each finished, living Altar at the requested town through
+  `G_QueueHeroRevive`, the player's own command ([hero revival](hero-revival.md)), which checks that the Hero has
+  dissipated and is in no queue, the revival price, and the queue's free slot, and charges. A hero token pays for no
+  revival. While no Altar takes it (none built, corpse still dissipating, price missing, queue full) nothing is
+  queued and nothing is trained instead, with or without the type limit; the native still answers true, so the
+  build order goes on behind the Hero ([What SetProduce Answers](player-ai-setproduce.md)). With no dead Hero of the type, a Hero type is
+  trained only while `BOT_NEW_HEROES` is set; `G_BotStart` sets it.
+- **Counts.** A Hero in a revive queue is `GetUnitCount == 1` and `GetUnitCountDone == 0` (`BotUnitCount` in
+  `games/warcraft-3/game/api/api_ai.h`), as a queued trainee is: `StartUnit` computes `have_qty` from `TownCount`,
+  which is `GetUnitCount`, and would ask again on every pass otherwise; the melee scripts' `c_hero1_done =
+  GetUnitCountDone(hero_id)` stays 0 until the Hero is back. A dead Hero in no queue counts as nothing, which is what
+  makes the script ask. `GetTownUnitCount` does not see a reviving Hero; no script asks for a Hero by town.
+- **Open.** `StartUnit` holds a Hero request back until the player has `GetUnitGoldCost(hero)`, the training price
+  (425), although a revival costs `goldCost * (ReviveBaseFactor + ReviveLevelFactor * (level - 1))`, less than that
+  up to level 6. What retail's `GetUnitGoldCost` answers for a dead Hero is not settled by its data, so a low-level
+  Hero is revived a little later than it could be ([What A Computer Pays For Its Hero](player-ai-hero-cost.md), with
+  the same question for the free first Hero and a measured game). Revival also needs no free food here; whether retail's does is not
+  measured either.
+- **Reading the evidence.** `build/bin/mpqtool -data "<data>" cat 'Scripts\n03_purple.ai'`; a campaign map comes
+  out of the archives with `cat 'Maps\Campaign\Human05.w3m' > build/x.w3m` (through `-data`, not `-mpq War3.mpq`),
+  then `build/bin/mpqtool -mpq build/x.w3m cat war3map.j` shows the `StartCampaignAI` calls and
+  `cat war3mapUnits.doo` holds the placed units (the owner is the `uint32` 37 bytes after a unit's id).
+- **Tests.** `wc3_bot_hero_revive.*` (`games/warcraft-3/game/tests/t_bot_hero_revive.c`, scripts
+  `Scripts/test_hero_revive.ai`, `test_hero_revive_idle.ai` and `test_hero_revive_campaign.ai`):
+  `python3 tools/oww.py test wc3-engine 'wc3_bot_hero_revive.*'`.
+
+### Heroes Use Their Items
+
+A Hero of a computer player whose script runs drinks its healing and mana potions, reads its Scroll of Town Portal
+when it flees, and takes a tome with a full inventory. The policy is in the hero item functions of
+`games/warcraft-3/game/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
+script are never touched.
+
+- **Evidence (1.29.2).** `Scripts\common.ai` declares no native that uses an item, and no race or campaign script
+  calls one. What the scripts do is make Heroes own items: `StandardAI` calls `SetHeroesBuyItems(not isNewbie)` and
+  `SetHeroesTakeItems(true)`, and `common.ai` keeps `gold_buffer = 0 // usually for potion money`.
+  `Units\ItemData.slk` ranks the consumables high in `prio`, the column the take and buy policies rank by (Scroll of
+  Town Portal `stwp` 123, Potion of Greater Healing `pghe` 121, Potion of Healing `phea` 74, Potion of Mana `pman`
+  66), all `usable=1`. So using them is the engine's part. **When** retail uses one is in no data file or script:
+  every threshold below is `BZ_COMPAT_GUESS`, defined beside the other guesses at the top of `g_bot.c`.
+- **Which items.** An item is known by what its ability does in data, never by its rawcode, so a map's own potion
+  is used like the stock one. `G_BotItemUseCode` takes the ability `G_UseItem` would run (the first of
+  `ItemData.abilList` that the inventory can use) and looks at its class, the `code` column of
+  `Units\AbilityData.slk`:
+
+  | Class | Stock items | Read from the item's own row |
+  |---|---|---|
+  | `AIhe` ItemHeal | Potion of Healing, Potion of Greater Healing, Health Stone | `DataA`: hit points |
+  | `AIma` ItemManaRestore | Potion of Mana, Potion of Greater Mana, Mana Stone | `DataA`: mana |
+  | `AIre` ItemRestore | Potion of Restoration | `DataA`: hit points, `DataB`: mana |
+  | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
+
+- **Potions.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero below half its life
+  (`BOT_HERO_HEAL_ITEM_FRACTION`) wants life, and one below a quarter of its mana (`BOT_HERO_MANA_ITEM_FRACTION`)
+  wants mana. It uses the carried restore item that gives back the most of what it wants and is short of, the lower
+  slot on a tie, and one item a scan. An item whose cooldown group runs is passed over, so two healing potions are
+  20 seconds apart as for a player. This runs in a fight; taking and buying still wait for the fight to end.
+- **Town Portal.** `SetHeroesFlee` sends a Hero below 30% life with an enemy near to the primary town
+  (`G_BotUpdateIndividualFlee`). A Hero that carries an item of class `AItp` and is farther than 1024 from that hall
+  (`BOT_HERO_PORTAL_MIN_DISTANCE`) reads it at the hall instead of walking; when the cast is refused (a silenced
+  Hero, a hall that is no town hall in `UnitData.buffType`) it walks as before. Neither the flee order nor an item order breaks a cast that has begun.
+- **Tomes with a full inventory.** `G_BotNearestGroundItem` used to be asked only with a free slot. A tome or rune
+  is used up where it is picked up (`G_ItemTypeUsedOnAcquire`), so a Hero with six items still takes one; an item it
+  would have to carry stays.
+- **How an item is used.** `G_BotUseItem` calls `G_UseItem`, the path of a player's inventory click, so charges,
+  cooldown groups, target rules and the use events are the same. That path takes the caster from the command
+  client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
+  nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
+  (`S_SpellEntityTarget`), the prompt is closed (`G_CancelTargetMode`) and the selection is put back.
+- **Not used yet.** Everything else a Hero can carry stays in its pack: the regeneration items of class `AIrg`
+  (Healing Salve, Clarity Potion, the Replenishment potions and scrolls, which a hit ends), area scrolls (Healing,
+  Mana, Restoration, Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of
+  Teleportation, wands, summoning items and every offensive item. Units other than Heroes use no items.
+- **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
+  not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
+  click either.
+- **Tests.** `wc3_bot_items.*` (`games/warcraft-3/game/tests/t_bot_items.c`), with potions of non-stock amounts:
+  `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`.
 
 ### Enemy Base Discovery
 
@@ -540,16 +780,16 @@ enemy-base discovery state.
 
 `BZ_COMPAT_GUESS`: Blizzard does not publish how this native chooses among several valid enemy expansions. Open Work Work
 selects the hostile expansion nearest the invoking AI's primary town, with entity order as a stable tie-break. If the
-caller has no primary town, stable player/town enumeration wins. Because town IDs currently enumerate live owned town
-halls in spawn order, destroying an enemy primary hall can cause a former expansion to become town `0` and no longer
-be classified as an expansion. Stable historical town identity remains separate AI-town parity work.
+caller has no primary town, stable player/town enumeration wins. Town IDs are kept when a hall is lost
+([Towns Outlive Their Halls](#towns-outlive-their-halls)), so an expansion stays an expansion after its player's
+first hall is destroyed; `GetEnemyBase` then finds the same hall, since it looks at every hostile hall.
 
 ### Mega Target Query
 
 `GetMegaTarget()` participates only when `SetWatchMegaTargets(true)` has enabled the bot's `BOT_WATCH_MEGA` policy. Stock
 melee AI gives this query priority over ordinary enemy-expansion/base discovery, and contemporary analysis describes the
 mega target as an enemy main base left vulnerable while its defending army is elsewhere. Open Work Work therefore considers
-only each hostile player's primary town hall (`G_BotTown(enemy, 0)`), never an arbitrary unit or expansion.
+only each hostile player's primary town hall (`G_BotMainHall(enemy)`, the hall of its first town that has one), never an arbitrary unit.
 
 A main hall is eligible only when it is live, hostile, not `IsTowered`, and has no nearby live non-worker combat unit owned
 by that player. Workers carrying the stock/custom `Ahar` harvest command do not by themselves disqualify a vulnerable main.
@@ -574,8 +814,8 @@ Expansion support follows Blizzard's `common.ai` sequence: `GetNextExpansion` se
 
 `GetTownUnitCount` is now implemented using the existing stable town IDs and nearest-town ownership rule. It counts
 live owned units of the requested rawcode at that town; `dn == false` includes queued training, active construction, and
-accepted builder projects, while `dn == true` counts completed units only. Invalid town IDs return zero. The nearby
-town assignment uses nearest owned gold drop-off by distance, matching `SetProduce` town selection.
+accepted builder projects, while `dn == true` counts completed units only. Invalid town IDs return zero. A unit is
+at the town whose site is nearest, a town without a hall included, matching `SetProduce` town selection.
 
 `UnitInvis(unit)` reports the unit's intrinsic active invisibility through `S_UnitHasInvisibilityState()`. It is
 independent of which player can see or detect the unit. Stock `common.ai` checks `UnitInvis(target)` separately from
@@ -608,10 +848,13 @@ Rivercross proved the following runtime contracts:
 - Canonical neutral slots are hostile `12`, victim `13`, extra `14`, and passive `15`. Its two `ngol` mines are owned by
   neutral passive. `IsUnitType(unit, UNIT_TYPE_STRUCTURE)` must classify buildings through `G_UnitIsBuilding`; otherwise
   Blizzard's `MeleeClearExcessUnit` removes both mines during map initialization.
-- Town IDs enumerate completed owned town halls (TownHall classification) in stable edict order. A mine belongs to the
-  nearest owned gold drop-off, and a town has that mine when the drop-off is the town's hall.
+- Town IDs are the player's towns in the order their finished halls (TownHall classification) were first seen, and
+  stay with the site when the hall is lost. A mine belongs to the nearest owned gold drop-off or town site, and a
+  town has that mine when its site is the nearest.
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
-- `SetProduce` uses `SP_TrainUnit` and `G_IssueBuildOrder`. Non-done counts include accepted `build_project` orders and
+- `SetProduce` uses `SP_TrainUnit`, `G_IssueBuildOrder` and, for an id a building upgrades into,
+  `G_StartBuildingUpgrade` ([Buildings That Upgrade In Place](#buildings-that-upgrade-in-place)). Its result is
+  "the request stands", not "something started" ([What SetProduce Answers](player-ai-setproduce.md)). Non-done counts include accepted `build_project` orders and
   queued/constructing entities so `common.ai` does not duplicate requests; done counts exclude training and construction.
 - A `ClearHarvestAI` pass must reserve active matching harvesters before assigning idle workers. Restarting a worker's
   `a_goldmine` move while it is hidden inside the mine resets its mining timer and stalls income. Pending builders,
@@ -748,6 +991,15 @@ build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat Scripts/h02_red.ai
 build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat Scripts/common.ai | sed -n '1210,1420p;1770,1900p'
 /usr/bin/grep -nE 'BotAIStartFrame|BotScheduleBotThink|BotAISetupClient|BotAIShutdownClient' \
   data/Quake-III-Arena-master/code/game/ai_main.c
+# The AI trace build (WC3_TRACE_AI, WC3_DEBUG_AI or both), in a tree of its own so the debug tree stays as it is.
+make -j build WC3_DEBUG_AI=1 WC3_TRACE_AI=1 BIN_DIR=build/trace/bin LIB_DIR=build/trace/lib
+# What CI runs on every push to keep the trace code compiling: the front end only, in seconds, writing nothing.
+make -j check-game check-jass WERROR=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1
 ```
+
+`WC3_TRACE_AI` and `WC3_DEBUG_AI` only add code under their `#ifdef`s (one `#ifndef WC3_TRACE_AI` in `g_bot.c` marks
+trace-only locals as used), so the default build covers the other side and one check with both flags covers every
+trace line. A trace that reads a field of a unit goes through the unit's own accessors; the per-player trace records
+(`botAssaultSupplyTrace_t` in `api/api_ai.h`) are plain structs with their own fields, not units.
 
 The archive script and active game data are authoritative when ROC and TFT differ.

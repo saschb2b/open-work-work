@@ -44,25 +44,81 @@ archives are what copies update themselves from, and stay for copies unpacked fr
 | --- | --- |
 | `Open-Work-Work-x86_64.AppImage` | **Linux and Steam Deck download.** One executable file: the tarball's files plus SDL2, `AppRun`, the menu entry and icon, in a zstd SquashFS behind the pinned [type2 runtime](https://github.com/AppImage/type2-runtime) (no FUSE library needed). Updates itself by replacing the file ([AppImage](updates.md#an-appimage)) |
 | `Open-Work-Work-Setup.exe` | **Windows download.** Installs for the current user without an administrator prompt, with Start menu and desktop shortcuts and an uninstaller in Settings > Apps ([installer](windows-build.md#installer)) |
-| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/`, `share/`, the bundled FFmpeg media libraries and their notices in `licenses/`. ustar format, which the game's updater unpacks |
+| `open-work-work-linux-x86_64.tar.gz` | `bin/`, `lib/` with [the release's FFmpeg](#ffmpeg), `share/`, and `licenses/` (the end-user license `EULA.txt`, FFmpeg's LGPL and source note); with [internet play](#internet-play) also the EOS runtime, `eos.cfg` and `licenses/EOS/`. ustar format, which the game's updater unpacks |
 | `open-work-work-windows-x64.zip` | Executable, game modules, MinGW runtime closure and share tree: what every Windows copy, installed or unzipped, updates from |
+| `ffmpeg-X.Y.Z.tar.xz` | The exact FFmpeg source the bundled libraries were built from, as the LGPL asks ([FFmpeg](#ffmpeg)) |
 | `update.json` | The version, tag, network protocol, each update file's name, size and SHA-256, and the launcher's What's New from the notes page ([format](updates.md#the-releases-updatejson)) |
-| `SHA256SUMS.txt` | `sha256sum` lines for the four files above and `update.json`, for `sha256sum -c` |
+| `SHA256SUMS.txt` | `sha256sum` lines for the five files above and `update.json`, for `sha256sum -c` |
 
 The archives' names follow Cyberworld Endless's `<project>-<os>-<arch>` scheme; the downloads are named for players.
 The executable inside keeps its name `openwarcraft3`.
 
 `dist-scripts/linux/package.sh <version> <out>` and `dist-scripts/windows/package.sh <version> <out>` make them from a
-`BUILD=release FFMPEG=1` build, on Ubuntu with `tools/ci/apt-packages.txt` and in MSYS2 MINGW64 with `zip`, `unzip`
+`BUILD=release FFMPEG=1` build against [the release's FFmpeg](#ffmpeg), on Ubuntu with `tools/ci/apt-packages.txt` and in MSYS2 MINGW64 with `zip`, `unzip`
 and `mingw-w64-x86_64-nsis`. They copy every module in `build/lib` except the test libraries, the map editor's `libeditor` included
 ([editor](editor.md), decision 4), and stop when `libeditor` is missing. Each archive is checked against the entries the updater accepts (`UPD_SafeEntry`): the
 0.1.0 Windows zip carried the build stamp `.wc3-sc2api-build-config` at its top level, which every copy's updater
 refuses, so the next release built the old way could not have updated any Windows copy.
 
+## FFmpeg
+
+The release's movies (AVI with MPEG-4 Part 2 video and MP3 audio, [movies](games/warcraft-3/pre-rendered-movies.md)),
+music and map-browser previews decode through FFmpeg. Ubuntu's and MSYS2's FFmpeg packages are GPL builds
+(`--enable-gpl`, `avcodec_license()` "GPL version 2 or later"), and a GPL library may not ship beside the proprietary
+EOS SDK ([EOS licensing](architecture/epic-online-services.md#github-release-builds)). So both release jobs, and CI's
+`release build` jobs that package the same way, build their own before `make`:
+
+```sh
+bash dist-scripts/ffmpeg/build.sh   # build/ffmpeg, runtime libraries into build/lib, ~30 s
+PKG_CONFIG_PATH=$PWD/build/ffmpeg/lib/pkgconfig make -j BUILD=release FFMPEG=1 build
+```
+
+- **Source:** the upstream tarball, pinned by version and SHA-256 in the script, kept in `build/ffmpeg-src/`.
+  `release.yml` attaches it to the release, which is how the LGPL's offer of the source is met.
+- **Contents:** `--disable-everything --disable-autodetect` plus only the AVI, MP3 and WAV demuxers, the MPEG-4, MP3,
+  PCM/ADPCM WAV, WebP and MJPEG decoders and their parsers; no assembly (no `nasm`) and no threads. The script stops
+  unless `config.h` says "LGPL version 2.1 or later". The libraries get `$ORIGIN` as their run path, so one never
+  loads a distribution FFmpeg of the same soname.
+- **Licence:** `build/ffmpeg/licenses/ffmpeg/` (`COPYING.LGPLv2.1`, `SOURCE.txt` with the configure line) goes into
+  every package's `licenses/ffmpeg/`, and both `package.sh` run `dist-scripts/ffmpeg/check_license.py`, which loads
+  each packaged library and stops unless it reports LGPL (`tests/test_ffmpeg_license.py`).
+- **Size:** the Linux tarball fell from 69 MB (0.3.0, Ubuntu's FFmpeg and its codec closure) to 5.6 MB, the
+  AppImage from 69 MB to 15 MB.
+
+Each workflow puts `PKG_CONFIG_PATH="$PWD/build/ffmpeg/lib/pkgconfig"` on the `make` command line itself. Through
+`GITHUB_ENV` it never reached the Windows jobs: they run MSYS2's login shell, whose `/etc/profile` resets
+`PKG_CONFIG_PATH` to `/mingw64`'s, so make stopped with "FFMPEG=1 requires pkg-config packages" although FFmpeg had
+built. On MSYS2 the install prefix is a `C:/...` path, which the native gcc reads in the `.pc` files; the
+`PKG_CONFIG_PATH` itself stays in `/c/...` form, as MSYS2 converts such lists for native programs.
+
+Raising the version means a new tarball and hash in `build.sh`; a format the game starts to play means its demuxer
+or decoder in the script's list. CI's `build and test (Linux)` job keeps the distribution's FFmpeg: it ships nothing.
+
 Only platforms CI really builds are released. The Flatpak (`dist-scripts/flathub/`), the PortMaster port
-(`dist-scripts/portmaster/`), macOS, Android, iPad and EOS-enabled builds have no CI job; see
-[Flatpak packaging](flatpak-steam-deck.md) and [EOS packaging](architecture/epic-online-services.md#github-release-builds).
+(`dist-scripts/portmaster/`), macOS, Android and iPad have no CI job; see [Flatpak packaging](flatpak-steam-deck.md).
 Retail game assets must never be packaged.
+
+## Internet play
+
+The main menu's Battle.net button plays over Epic Online Services (EOS) only in a build linked against Epic's
+proprietary C SDK (`EOS=1`). Both release jobs build with it when the repository has the EOS inputs, and without it
+otherwise:
+
+- **Not set up** (no `EOS_SDK_REPOSITORY` variable): the jobs build `EOS=0`, the run shows the warning "No internet
+  play", and the release's Battle.net button says "Internet play requires an EOS-enabled build."
+- **Set up**: each job checks out the private SDK mirror with a read-only deploy key, runs
+  `dist-scripts/eos/prepare_release.py`, which accepts only the pinned SDK archive and writes the player config
+  `data/eos/eos.cfg` from the five `OWW_EOS_*` secrets, and builds with `EOS=1 EOS_CONFIG_FILE=data/eos/eos.cfg`.
+  `package.sh` calls `dist-scripts/eos/bundle.sh`, which adds the SDK runtime (`lib/libEOSSDK-Linux-Shipping.so`,
+  `EOSSDK-Win64-Shipping.dll` beside the exe), `share/warcraft-3/eos.cfg` and Epic's notices in `licenses/EOS/` to
+  every archive, the AppImage and the installer, and fails if one of them is missing. All of them are entries the
+  updater accepts, so existing copies get internet play with their next update. A missing secret, a wrong archive
+  or a mirror that cannot be read fails the job; it never quietly releases without EOS.
+
+What the owner sets up once, and the names of the variables and secrets, are in
+[EOS packaging](architecture/epic-online-services.md#github-release-builds). `bundle.sh` also refuses an `EOS=0`
+package whose `build/` still holds a runtime or `eos.cfg` from an earlier EOS build, so a developer's credentials
+never ship by accident.
 
 The Linux job installs its packages with `apt-get` rather than `.github/actions/linux-deps`: that action's cache
 restores files without registering their packages, and `dist-scripts/linux/bundle_media.py` asks dpkg for each
@@ -79,7 +135,7 @@ gh release download vX.Y.Z --repo saschb2b/open-work-work --dir DIR
 curl -sL https://github.com/saschb2b/open-work-work/releases/latest/download/update.json
 ```
 
-Check that all six assets are listed with nonzero sizes and their checksums pass, and that the latest `update.json`
+Check that all seven assets are listed with nonzero sizes and their checksums pass, and that the latest `update.json`
 names the new version. Check `./Open-Work-Work-x86_64.AppImage -version`, and start it once against your own data
 with a bounded `+com_frame_limit` run; install `Open-Work-Work-Setup.exe` on Windows and start it from the Start
 menu. A copy of the previous release started without

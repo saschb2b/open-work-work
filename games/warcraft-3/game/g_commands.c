@@ -1264,6 +1264,13 @@ CLIENTCOMMAND(Button) {
             return;
         }
     }
+    /* Awaken is bought at a building that is not the player's, like its merchandise, so it is routed before the
+     * control gate; the Tavern checks the Hero, the customer and the price itself. */
+    if (!strncmp(classname, "awaken:", 7)) {
+        if (G_AwakenHero(clent, producer, G_HeroReturnCommand(classname, NULL))) Get_Portrait_f(clent);
+        Get_Commands_f(clent);
+        return;
+    }
     if (!G_UnitCanControl(client, producer)) return;
     if (!strncmp(classname, "revive:", 7)) {
         if (!G_UnitCanSpendResources(client, producer)) return;
@@ -2176,8 +2183,7 @@ static bool G_ItemDragSelectEntity(edict_t *clent, edict_t *target) {
     edict_t *carrier = rec ? rec->carrier : NULL;
 
     if (client && G_CanUseItemShop(client, target) && G_UnitCanControl(client, carrier) &&
-        G_InventoryCanDropItems(carrier) && G_ShopPawnItem(&(shopPawnItemParams_t){
-            .clent = clent, .shop = target, .carrier = carrier, .item = item })) {
+        G_InventoryCanDropItems(carrier) && G_OrderPawnItem(carrier, item, target)) {
         G_RefreshResourceBar(clent);
         Get_Portrait_f(clent);
         return true;
@@ -2464,6 +2470,11 @@ CLIENTCOMMAND(MenuOptions) {
 CLIENTCOMMAND(MenuOptionsVideo) {
     (void)argc; (void)argv;
     UI_ShowGameMenuOptionsVideo(clent);
+}
+
+CLIENTCOMMAND(MenuOptionsGraphics) {
+    (void)argc; (void)argv;
+    UI_ShowGameMenuOptionsGraphics(clent);
 }
 
 CLIENTCOMMAND(MenuOptionsSound) {
@@ -3428,18 +3439,6 @@ static void CMD_MusicSnapshot(edict_t *ent, uint32_t argc, cstring_t argv[]) {
                             index, position_ms, played_mask);
 }
 
-/* The client reports the presentation class its window settled on (docs/architecture/ui-canvas.md).  Nothing
- * is authored here: the next resource-bar refresh re-sends LAYER_CONSOLE with or without extension chrome. */
-static void CMD_UICanvas(edict_t *ent, uint32_t argc, cstring_t argv[]) {
-    char *end = NULL;
-    long value = argc > 1 && argv[1][0] ? strtol(argv[1], &end, 10) : -1;
-    if (value < 0 || value >= UI_CANVAS_CLASS_COUNT || (end && *end)) {
-        fprintf(stderr, "ui_canvas: rejected class \"%s\"\n", argc > 1 ? argv[1] : "");
-        return;
-    }
-    ent->client->canvas = (UICANVASCLASS)value;
-}
-
 /* MultiboardMinimizeButton's click folds the board the clicker sees to its title strip, or unfolds it, for that player
  * only (the button is local UI); the state is the one MultiboardMinimize sets. With no map board it folds Team
  * Resources. */
@@ -3595,6 +3594,7 @@ clientCommand_t clientCommands[] = {
     { "menu", CMD_Menu },
     { "wc3_menu_options", CMD_MenuOptions },
     { "wc3_menu_options_video", CMD_MenuOptionsVideo },
+    { "wc3_menu_options_graphics", CMD_MenuOptionsGraphics },
     { "wc3_menu_options_sound", CMD_MenuOptionsSound },
     { "menu_endgame", CMD_MenuEndGame },
     { "menu_restart", CMD_MenuRestart },
@@ -3609,7 +3609,6 @@ clientCommand_t clientCommands[] = {
     { "menu_load_quick", CMD_MenuLoadQuick },
     { "resume", CMD_Resume },
     { "pause", CMD_Pause },
-    { "ui_canvas", CMD_UICanvas },
     { "multiboard_minimize", CMD_MultiboardMinimize },
     { "allies", CMD_Allies },
     { "allies_toggle", CMD_AlliesToggle },

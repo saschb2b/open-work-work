@@ -102,7 +102,9 @@ The upgrade state is owned by the **existing building edict**, not a hidden trai
 
 While upgrading, the command card exposes only `CmdCancelBuild`, ordinary target/point/immediate orders and idle auto-acquisition are rejected, and the normal build-queue panel shows the target icon with the `UPGRADING` progress label. The source structure remains attackable and retains its current health rather than receiving construction health gain. The source footprint remains authoritative until completion.
 
-Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds the **exact full amount charged**. Ownership transfer first cancels/refunds the upgrade while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
+Player cancellation publishes `EVENT_PLAYER_UNIT_UPGRADE_CANCEL` / `EVENT_UNIT_UPGRADE_CANCEL`, restores the source Food Used value, removes the target in-progress reservation, and refunds `Misc.UpgradeRefundRate` of the gold and of the lumber charged (`G_UpgradeCancelRefund`). 1.29.2's `Units\MiscGame.txt` sets `UpgradeRefundRate=0.75 // for a cancelled structure upgrade`, so cancelling Town Hall -> Keep (320 gold, 210 lumber) returns 240 and 157; a map's `war3mapMisc.txt` overrides the key, and data without it gets 0.75. Each resource is rounded down, as the construction refund is; retail's rounding of a fractional refund (157.5 here) is not measured. `UpgradeDamageRefundPenalty=0` in the same file says damage to the building does not lower this refund, which is what the engine does; the key is not read. Ownership transfer first cancels the upgrade with the same refund while the original owner is still authoritative, preventing resource and techtree reservations from crossing players. Destruction or forced `RemoveUnit` tears down the same transient state without a refund. Tests: `wc3_upgrade_refund.*` (`t_upgrade_refund.c`). This is intentionally separate from spawned-building cancellation, whose construction refund/death policy remains unchanged.
+
+The other refund rates of that file are not read either and match what the engine hardcodes for stock data: `ConstructionRefundRate=0.75` (`WC3_BUILD_CANCEL_REFUND_PERCENT`), and `TrainRefundRate`, `ResearchRefundRate` and `ReviveRefundRate` at 1.0 (`skills/s_train.c` returns the whole charge). A map that overrides one of those four is not honored yet.
 
 Completion generalizes `G_TransformUnitType()` from mobile->mobile morphs to same-family building->building morphs. Cross-family unit<->building transforms remain rejected. For buildings the helper releases the old pathing texture, binds and spawns the target unit data on the same edict, preserves health/mana ratios and temporary combat modifiers, reapplies food, links the entity, and rebuilds static obstacles so the target footprint becomes authoritative. After the transform, mobile units overlapped by the new footprint are moved to distinct legal exits in entity order, using the same sequential placement policy as construction start/completion. Selection/JASS references keep the same edict identity; no destroy-and-respawn substitution is used.
 
@@ -225,6 +227,59 @@ The placement cursor carries its authored pathing-texture width/height in dedica
 - exact build-on-target presence when `isBuildOn` requires a `canBuildOn` structure.
 
 The common collision-model contract exposes `CM_GetPathingFlagsAt()` so the generic client can sample immutable terrain + baked-static pathing without reaching into WC3 routing internals or mutating movement's dynamic path map. WC3 implements the byte-mask query in `server/sv_routing.c`; game backends without this style of pathing grid return `false`, which suppresses cell classification rather than leaving a cross-game unresolved symbol.
+
+### Unbuildable footprint texels
+
+A path texture's channels are three pathing bits per texel: red no-walk, green no-fly, blue unbuildable
+(`LoadTGA` keeps the file's BGRA order, so `color32_t.b` is red and `.r` is blue). `stamp_entity_obstacle()` in
+`server/sv_routing.c` stamps all three into `pathmap.original`, and `G_EvaluateBuildPlacement()` refuses a building
+whose sampled cells meet `UNBUILDABLE` there, so another building's blue texels block placement like terrain does.
+Blue-only texels stay walkable and flyable. Until December 2026 the blue channel was never stamped and a Farm could
+stand flush against a Town Hall; on `(2)PlunderIsle` a computer Human walled its hall's south side that way
+([Farms That Wall In The Miners](player-ai-setproduce.md)).
+
+The retail textures (`War3.mpq`, read with `mpqtool -mpq War3.mpq cat PathTextures\16x16Simple.tga`):
+
+| Texture | Used by | Shape |
+|---|---|---|
+| `16x16Simple.tga` | Town Hall, Keep, Castle, Great Hall, Stronghold, Fortress (`htow` `hkee` `hcas` `ogre` `ostr` `ofrt`) | 12x12 red and blue centre, 2-texel (64-unit) blue-only ring |
+| `12x12Simple.tga` | Barracks, Arcane Sanctum, Arcane Vault, Graveyard, Altars and more (`hbar` `hars` `hvlt` `ugrv` ...) | 8x8 red and blue centre, 2-texel blue-only ring |
+| `16x16Goldmine.tga` | Gold Mine, Entangled and Haunted Gold Mine (`ngol` `egol` `ugol`) | 8x8 red and blue centre, 4-texel (128-unit) blue-only ring |
+| `4x4SimpleSolid.tga`, `8x8SimpleSolid.tga` | Farm, towers; Blacksmith, Gryphon Aviary (`hhou` `hgtw`; `hbla` `hgra` ...) | red and blue throughout, no ring |
+
+(From `Units\UnitData.slk`'s `pathTex` column in `War3x.mpq`.)
+
+**Evidence (1.29.2 Legacy under Wine, December 2026).** A probe map (PlunderIsle's script plus a function run one
+second in) created a Town Hall on open, buildable ground and issued Peasant build orders, reading
+`IssueBuildOrderById`'s result and the Farms standing 20 s later (written out with `PreloadGenEnd`):
+
+| Farm centre from the hall's centre | Footprint against the hall | Order | Farm built |
+|---|---|---|---|
+| (0, -256), (-256, 0) | flush against the no-walk centre, over the 64-unit ring | `false` | no |
+| (0, 320) | flush against the outside of the ring | `true` | at (0, 320) |
+| (288, 0) | snaps outward | `true` | at (320, 0) |
+
+So a building may not cover another building's blue texels and a hall always keeps a 64-unit walkable ring.
+`IsTerrainPathable` reported neither no-walk nor unbuildable even inside the hall's centre: in 1.29.2 it reads
+terrain pathing only, not building footprints. The same probe showed retail snapping a 4x4 building's centre up to
+the next 64-unit line (ordered x 600 placed at 640, y -270 at -256), where `G_SnapBuildingPoint()` floors (600 to 576);
+that snap difference is not fixed here.
+
+**Reading, not checked.** World Editor's own pathing rebuild (`W3_ReadFootprint` in
+`games/warcraft-3/common/w3_pathing.c`, which `maptool -pathing` matches cell for cell against retail `war3map.wpm`)
+also turns blue texels into `UNBUILDABLE`, the same reading for doodads. `G_EvaluateBuildPlacement()` samples only the
+placed building's own red texels (`G_PathCellUsed`), so a Town Hall may still be placed with its ring over a Farm.
+Whether retail also checks the placed building's blue ring against what is already there is open: a second probe
+ordering Town Halls with their ring over and flush against a Farm refused both, but its site stood about 1100 units
+from another start's hall and mine, so the refusal may have another cause; the re-run on a more open site lost the
+GPU device under Wine (DXVK `VK_ERROR_DEVICE_LOST`) before writing its results. The probe scripts are plain JASS
+appended to a map's `war3map.j` and written with `maptool -script MAP -data War3.mpq -data War3x.mpq -j FILE -save
+OUT`; retail starts one with `"Warcraft III.exe" -window -loadfile 'Z:\path\to\OUT.w3m'`, and `PreloadGenEnd` writes
+to `Documents\Warcraft III\CustomMapData\` in the Wine prefix.
+
+`games/warcraft-3/game/tests/t_unbuildable_ring.c` serves the two retail textures, stamps a Town Hall and checks the
+ring's flags and walkability, and a Farm flush against each side of the centre (refused) and flush against each side
+of the ring's outside (placed).
 
 A declared pathing texture that fails to load is a placement failure. Do not silently degrade such a structure to a one-cell footprint; `M_LoadPathTex()` already reports the missing asset.
 

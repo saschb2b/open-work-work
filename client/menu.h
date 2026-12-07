@@ -44,7 +44,19 @@ typedef struct {
     uint32_t slots;
     char game[17];              /* a running game's id (LAN "game" key); empty for a lobby */
     bool rejoin;                /* running, and this player holds a token for it (client/cl_rejoin.c) */
+    char host[32];              /* the host player's name (Internet rows); "" when the host did not say */
+    uint32_t created;           /* Unix seconds the game was created (Internet rows); 0 when unknown */
+    uint8_t map;                /* menuGameMap_t: whether this player has the host's map */
 } menuLanGame_t;
+
+/* What joining a listed game does about its map (onlineMap_t in common/online.h, copied by client/cl_main.c). */
+typedef enum {
+    MENU_GAME_MAP_UNKNOWN,   /* not checked: LAN rows */
+    MENU_GAME_MAP_MISSING,   /* not installed: it downloads from the host after joining */
+    MENU_GAME_MAP_DIFFERENT, /* another version is installed: joining is refused */
+    MENU_GAME_MAP_SAME,
+    MENU_GAME_MAP_UNSAFE,    /* not installed, at a path the download would not store: joining is refused */
+} menuGameMap_t;
 
 /* One map of the map browser's list (client/cl_mapsite.c, docs/map-browser.md): the site's row, its own page once
  * fetched (detailed), and whether this exact file is on disk. */
@@ -131,7 +143,7 @@ typedef struct {
     cstring_t (*Online_Status)(void);
     bool (*Online_Ready)(void);
     bool (*Online_HostReady)(void);
-    void (*Online_Refresh)(void);
+    void (*Online_Refresh)(bool full, bool rescan); /* full rooms too; read the maps on disk again */
     uint32_t (*Online_NumGames)(void);
     bool (*Online_Game)(uint32_t index, menuLanGame_t *out);
     void (*Online_Join)(uint32_t index);

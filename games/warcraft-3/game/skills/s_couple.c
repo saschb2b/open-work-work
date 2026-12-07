@@ -80,7 +80,9 @@ static bool decouple_validate(edict_t *caster, spellTarget_t st, abilityitem_t c
 	return a && b;
 }
 
-static edict_t *couple_instant_nearest(edict_t *caster, abilityitem_t const *spell) {
+/* The nearest unit Couple Instant may pair the caster with, or, given `only`, that unit if it is such a partner:
+ * the button searches, the AI's MergeUnits names its partner, and both go through the same test. */
+static edict_t *couple_instant_nearest(edict_t *caster, abilityitem_t const *spell, edict_t const *only) {
 	edict_t *best = NULL;
 	float best_distance = FLT_MAX;
 	uint32_t level, partner;
@@ -93,7 +95,7 @@ static edict_t *couple_instant_nearest(edict_t *caster, abilityitem_t const *spe
 	if (!partner || radius <= 0.0f) {
 		return NULL;
 	}
-	FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && target != caster &&
+	FILTER_EDICTS(target, (!only || target == only) && S_SpellIsAliveTarget(target) && target != caster &&
 	              target->class_id == partner && S_SpellIsFriend(caster, target)) {
 		float const distance = Vector2_distance(&caster->s.origin2, &target->s.origin2);
 		if (distance > radius || distance >= best_distance ||
@@ -118,20 +120,17 @@ static bool couple_instant_validate(edict_t *caster, spellTarget_t st, abilityit
 	if (!G_UnitAbilityResearchAvailable(caster, spell->code)) {
 		return false;
 	}
-	return couple_instant_nearest(caster, spell) != NULL;
+	return couple_instant_nearest(caster, spell, NULL) != NULL;
 }
 
-static void couple_instant_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
-	edict_t *target;
+/* Couple Instant onto a chosen partner: the two merge at once when they touch, otherwise the caster walks there and
+ * S_CoupleInstantApproachThink merges on arrival. False when neither happened. */
+static bool couple_instant_begin(edict_t *caster, edict_t *target, abilityitem_t const *spell) {
 	spellTarget_t target_call;
-	float distance;
-	if (!couple_instant_validate(caster, st, spell)) return;
-	target = couple_instant_nearest(caster, spell);
-	if (!target) return;
-	distance = Vector2_distance(&caster->s.origin2, &target->s.origin2);
+	float distance = Vector2_distance(&caster->s.origin2, &target->s.origin2);
 	if (distance > couple_instant_interaction_range(caster, target)) {
 		edict_t *thinker = G_Spawn();
-		if (!thinker) return;
+		if (!thinker) return false;
 		/* Replacing an order cancels any older couple approach first. */
 		FILTER_EDICTS(other, other->inuse && other->think == S_CoupleInstantApproachThink &&
 		              other->owner == caster)
@@ -139,7 +138,7 @@ static void couple_instant_execute(edict_t *caster, spellTarget_t st, abilityite
 		order_move(caster, target);
 		if (caster->goalentity != target || !move_is_active_order_walk(caster)) {
 			G_FreeEdict(thinker);
-			return;
+			return false;
 		}
 		thinker->owner = caster;
 		thinker->goalentity = target;
@@ -148,10 +147,42 @@ static void couple_instant_execute(edict_t *caster, spellTarget_t st, abilityite
 		cast->owner_spawn_time = caster->spawn_time;
 		cast->target_spawn_time = target->spawn_time;
 		thinker->think = S_CoupleInstantApproachThink;
-		return;
+		return true;
 	}
 	target_call = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
 	couple_execute(caster, target_call, spell);
+	return !caster->inuse; /* the merge frees both units once the rider stands */
+}
+
+static void couple_instant_execute(edict_t *caster, spellTarget_t st, abilityitem_t const *spell) {
+	edict_t *target;
+	if (!couple_instant_validate(caster, st, spell)) return;
+	target = couple_instant_nearest(caster, spell, NULL);
+	if (target) couple_instant_begin(caster, target, spell);
+}
+
+/* The AI's MergeUnits chooses both units of a pair, as the coupletarget order 1.29.2 authors for Aco2 names its
+ * partner: this is the couple button's order onto that partner instead of the nearest one. Research, cooldown, cost
+ * and reach (Area, or Rng for the targeted Acoa/Acoh shape, which has no approach) hold as they do for the button. */
+bool S_CastCoupleWith(edict_t *caster, uint32_t code, edict_t *partner) {
+	abilityitem_t const spell = S_AbilityItem(code);
+	abilityProc_t const proc = spell.ability ? spell.ability->proc : NULL;
+	if (!caster || !partner || !G_UnitAbilityLevel(caster, code)) return false;
+	if (proc == CAbilityCoupleArcher || proc == CAbilityCoupleHippogryph)
+		return S_CastUnitTargetSpell(caster, code, partner);
+	if (proc != CAbilityCoupleInstant || !G_UnitAbilityResearchAvailable(caster, code) ||
+	    !G_IsUnitAbilityAvailable(caster, code) || couple_instant_nearest(caster, &spell, partner) != partner ||
+	    !S_SpellCanActivate(caster, code, S_SpellLevel(caster, code), false)) return false;
+	return couple_instant_begin(caster, partner, &spell);
+}
+
+/* The Couple Instant approach a unit is part of, as the one walking or the one walked to; NULL when it has none.
+ * MergeUnits reads it so a pair already on its way is counted and not ordered again. */
+edict_t *S_CoupleApproach(edict_t const *unit) {
+	FILTER_EDICTS(thinker, thinker->inuse && thinker->think == S_CoupleInstantApproachThink &&
+	              (S_SpellChannelOwner(thinker) == unit || S_SpellChannelTarget(thinker) == unit))
+		return thinker;
+	return NULL;
 }
 
 void S_CoupleInstantApproachThink(edict_t *thinker) {

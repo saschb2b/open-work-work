@@ -52,41 +52,70 @@ BZ_SIMPLE_SPELL_PROC(AbilityFeralSpiritCampaign) { S_SummonAbilityUnits(caster, 
 BZ_SIMPLE_SPELL_PROC(AbilitySpiritBeast) { S_SummonAbilityUnits(caster, spell->code, &st); }
 BZ_SIMPLE_SPELL_PROC(AbilityReincarnationCampaign) { campaign_toggle_execute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilityFeedbackCampaign) { campaign_toggle_execute(caster, st, spell); }
-BZ_SIMPLE_SPELL_PROC(AbilityAbolishMagic) {
-    uint32_t level = S_SpellLevel(caster, spell->code), count = 0;
-    float area = S_SpellNumber(spell->code, ABILITY_NUMBER_AREA, level);
-    float max_targets = MAX(1.0f, S_SpellData(spell->code, level, 1));
-    float summon_damage = S_SpellData(spell->code, level, 2);
-    FILTER_EDICTS(target, target != caster && count < (uint32_t)max_targets &&
-                  S_SpellIsAliveTarget(target) &&
-                  Vector2_distance(&target->s.origin2, &st.point) <= area) {
-        bool friendly = S_SpellIsFriend(caster, target), affected = false;
-        uint32_t removed = 0;
-        FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0) {
-            heroabilitystatus_t *status = target->unit_state->statuses + i;
-            uint32_t polarity = status->buff_flags & (WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE);
-            /* Abolish Magic removes hostile positive effects and allied
-             * negative effects. Preserve positive buffs on friendly units. */
-            bool should_dispel = (friendly && polarity == WC3_STATUS_BUFF_NEGATIVE) ||
-                                 (!friendly && polarity == WC3_STATUS_BUFF_POSITIVE);
-            if (should_dispel && unit_status_can_magic_dispel(status)) {
-                unit_removestatus_deferred(target, status, STATUS_REMOVE_DISPEL);
-                removed++;
-            }
-        }
-        if (removed) {
-            unit_refreshstatusflags(target);
-            G_InvalidateUnitInfoPanel(target);
-            affected = true;
-        }
-        if (!friendly && summon_damage > 0.0f && (target->owner || target->summon_ability ||
-            (target->aiflags & AI_ILLUSION)) && !S_SummonIsDispelImmune(target))
-            affected |= S_SpellDamage(target, caster, (int)summon_damage);
-        if (affected) {
-            G_SpawnAbilityEffectTarget(spell->code, WC3_EFFECT_TARGET, 0, target, NULL, true);
-            count++;
-        }
+/* Abolish Magic removes hostile positive effects and allied negative effects. Positive buffs on friendly units and
+ * unclassified statuses stay. */
+static bool abolish_removes(heroabilitystatus_t const *status, bool friendly) {
+    uint32_t polarity = status->buff_flags & (WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE);
+    return polarity == (friendly ? WC3_STATUS_BUFF_NEGATIVE : WC3_STATUS_BUFF_POSITIVE) &&
+        unit_status_can_magic_dispel(status);
+}
+
+/* DataB (Summoned Unit Damage) is dealt to a unit of another side that was summoned. */
+static bool abolish_hurts(edict_t *caster, uint32_t code, edict_t *target) {
+    return S_SpellData(code, S_SpellLevel(caster, code), 2) > 0.0f && !S_SpellIsFriend(caster, target) &&
+        (target->owner || target->summon_ability || (target->aiflags & AI_ILLUSION)) &&
+        !S_SummonIsDispelImmune(target);
+}
+
+/* Autocast's reason to cast: the unit is an ally or an enemy and the cast would do something to it. The Ubertip
+ * names the three effects ("Dispels positive buffs from enemy units, and negative buffs from friendly units.
+ * Deals <Aadm,DataB1> damage to summoned units."). BZ_COMPAT_GUESS: retail does not say which of several such
+ * units goes first; the nearest does, as for the other autocast spells. The computer's and the creeps' Dispel Magic
+ * (s_ai_cast.c) asks the same question of each unit its area would reach. */
+bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target) {
+    bool const friendly = S_SpellIsFriend(caster, target);
+    if (!friendly && !S_SpellIsEnemy(caster, target)) return false;
+    if (abolish_hurts(caster, code, target)) return true;
+    FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0)
+        if (abolish_removes(target->unit_state->statuses + i, friendly)) return true;
+    return false;
+}
+
+/* Abolish Magic (Aadm, the creeps' ACdm and ACd2, the Naga's Andm) is cast on one unit: the rows have a range
+ * (Rng1=500) and no area. It used to be a point spell that searched Area1 around the point, which is 0 in every
+ * stock row, and read DataA (Mana Loss) as a target count.
+ * TODO: DataA (Mana Loss, 0 in every stock row) is not applied. */
+static void abolish_execute(edict_t *caster, edict_t *target, uint32_t code) {
+    bool friendly, affected = false;
+    if (!target || !S_SpellIsAliveTarget(target)) return;
+    friendly = S_SpellIsFriend(caster, target);
+    FOR_LOOP(i, target->unit_state ? MAX_UNIT_STATUSES : 0) {
+        heroabilitystatus_t *status = target->unit_state->statuses + i;
+        if (!abolish_removes(status, friendly)) continue;
+        unit_removestatus_deferred(target, status, STATUS_REMOVE_DISPEL);
+        affected = true;
     }
+    if (affected) {
+        unit_refreshstatusflags(target);
+        G_InvalidateUnitInfoPanel(target);
+    }
+    if (abolish_hurts(caster, code, target))
+        affected |= S_SpellDamage(target, caster, (int)S_SpellData(code, S_SpellLevel(caster, code), 2));
+    if (affected) G_SpawnAbilityEffectTarget(code, WC3_EFFECT_TARGET, 0, target, NULL, true);
+}
+
+/* Name=Abolish Magic
+ * Untip="|cffc3dbffRight-click to activate auto-casting.|r"
+ * The default of the Dryad and of the creeps carrying ACdm or Andm (`auto=Aadm`); its procedure answered none of
+ * the autocast messages, so the button could not be switched on and nothing was ever dispelled by itself. */
+BZ_ABILITY_PROC(CAbilityAbolishMagic) {
+    if (msg == A_EXECUTE && call && call->item) {
+        abolish_execute(ent, call->target ? call->target->entity : NULL, call->item->code);
+        return true;
+    }
+    if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
+        return S_AutocastAcquireSensed(ent, call->item->code, S_DispelSense);
+    return CAbilityModalSpell(ent, msg, call);
 }
 cstring_t const submerge_orders[] = { "submerge", "unsubmerge", NULL };
 
@@ -476,11 +505,10 @@ BZ_ABILITY_PROC(CAbilityWeb) {
         return target && target != ent && target->targtype == TARG_AIR &&
             S_SpellIsAliveTarget(target) && S_SpellIsEnemy(ent, target);
     }
-    if (msg == A_AUTOCAST_ACQUIRE && call && call->item) {
-        FILTER_EDICTS(target, target->targtype == TARG_AIR && S_SpellIsEnemy(ent, target))
-            if (S_CastUnitTargetSpell(ent, call->item->code, target)) return true;
-        return false;
-    }
+    /* The shared acquisition: the nearest enemy flyer A_VALIDATE accepts that is not webbed yet. This took the
+     * first enemy flyer in entity order, webbed or not. */
+    if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
+        return S_AutocastAcquireUnit(ent, call->item->code, false, false, G_AcquisitionRange(ent));
     return CAbilityEnsnare(ent, msg, call);
 }
 
@@ -490,6 +518,14 @@ BZ_SIMPLE_SPELL_PROC(AbilityFrostArmorCampaign) { campaign_status_execute(caster
  * UnitID minion for the original caster. The victim's status keeps the source
  * generation, level and tick deadline, including across save/load. */
 #define PARASITE_TICK_MS 1000u
+/* Autocast's reason to cast (`auto=ANpa` on the Naga Sirens and, as ACpa, the Eredar Diabolist): an enemy. The
+ * shared acquisition passes over one that carries the parasite already (S_SpellTargetHasOwnBuff).
+ * BZ_COMPAT_GUESS: retail does not say which enemy goes first; the nearest does. */
+static bool parasite_sense(edict_t *caster, uint32_t code, edict_t *target) {
+    (void)code;
+    return S_SpellIsEnemy(caster, target);
+}
+
 BZ_ABILITY_PROC(CAbilityParasiteCampaign) {
     heroabilitystatus_t *slot;
     edict_t *source;
@@ -534,7 +570,10 @@ BZ_ABILITY_PROC(CAbilityParasiteCampaign) {
         slot->buff_flags |= WC3_STATUS_BUFF_NEGATIVE | WC3_STATUS_BUFF_MAGICAL;
         return true;
     }
-    return CAbilitySimpleSpell(ent, msg, call);
+    if (msg == A_AUTOCAST_ACQUIRE && call && call->item)
+        return S_AutocastAcquireSensed(ent, call->item->code, parasite_sense);
+    /* The parent answers the autocast selection, which this procedure refused before. */
+    return CAbilityModalSpell(ent, msg, call);
 }
 BZ_SIMPLE_SPELL_PROC(AbilityCycloneCampaign) { campaign_status_execute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilitySummoningRitual) { S_SummonAbilityUnits(caster, spell->code, &st); }

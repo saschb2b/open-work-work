@@ -28,6 +28,7 @@
 #endif
 #include "ui_constants.h"
 #define UI_MAX_MAP_LIST_ITEMS 1024
+#define UI_MAP_LIST_COLUMNS 6 // cells per row of a list with columns (uiMapListControl_t.Columns); the browser uses 4
 #define UI_MAX_MENU_ITEMS 32
 
 /* -------------------------------------------------------------------------- */
@@ -147,6 +148,13 @@ typedef struct {
     float FontSize;
     color32_t TextColor;
     color32_t SelectedTextColor;
+    /* A list with columns (the Internet game browser): each row's name holds its cells separated by tabs, drawn at
+     * these left edges (fractions of the row's width; unused entries 0). Header, when set, is one more row of
+     * tab-separated titles above the entries; a click on a title runs HeaderCommand with the column's index. */
+    float Columns[UI_MAP_LIST_COLUMNS];
+    UINAME Header;
+    UINAME HeaderCommand;
+    UINAME ActivateCommand; /* a double click on a row runs it; "" leaves the map list's own folder/map handling */
 } uiMapListControl_t;
 
 /* -------------------------------------------------------------------------- */
@@ -526,6 +534,7 @@ void UI_MenuClearItems(frameDef_t *frame);
 frameDef_t *UI_PopupMenuFrame(frameDef_t const *popup);
 frameDef_t *UI_PopupTitleTextFrame(frameDef_t const *popup);
 void UI_PlacePopupParts(frameDef_t *popup, float menu_height);
+void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to);
 void UI_MenuAddItem(frameDef_t *frame, cstring_t text, int32_t value);
 #endif /* !STB_FDF_IMPLEMENTATION */
 
@@ -1040,6 +1049,21 @@ void UI_PlacePopupParts(frameDef_t *popup, float menu_height) {
     if (!menu->AnyPointsSet) {
         UI_SetPoint(menu, FRAMEPOINT_TOPLEFT, popup, FRAMEPOINT_BOTTOMLEFT, 0.0f, 0.0f);
         UI_SetPoint(menu, FRAMEPOINT_TOPRIGHT, popup, FRAMEPOINT_BOTTOMRIGHT, 0.0f, 0.0f);
+    }
+}
+
+/* A row takes the place `slot` has in the FDF: its anchors, with those on `from` moved to `to`. A column of rows then
+ * closes up where rows were removed, or grows by a copied row, and keeps the FDF's spacing (both Options screens). */
+void UI_TakePlace(frameDef_t *row, frameDef_t const *slot, frameDef_t const *from, frameDef_t const *to) {
+    if (!row || !slot) {
+        fprintf(stderr, "UI_TakePlace: no %s to place %s in\n", slot ? "row" : "slot", row ? row->Name : slot->Name);
+        return;
+    }
+    row->Points = slot->Points;
+    row->AnyPointsSet = true;
+    FOR_LOOP(i, FPP_COUNT) {
+        if (row->Points.x[i].relativeTo == from) row->Points.x[i].relativeTo = to;
+        if (row->Points.y[i].relativeTo == from) row->Points.y[i].relativeTo = to;
     }
 }
 
