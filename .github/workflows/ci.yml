@@ -106,6 +106,10 @@ jobs:
       - uses: ./.github/actions/linux-deps
       - name: Build
         run: make -j"$(nproc)" WERROR=1 FFMPEG=1 build
+      # The AI diagnostics live behind #ifdefs no other build defines; the compiler's front end alone keeps them
+      # compiling (docs/games/warcraft-3/player-ai.md, Diagnostic Commands).
+      - name: AI trace code compiles (front end only)
+        run: make -j"$(nproc)" WERROR=1 FFMPEG=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1 check-game check-jass
       - name: Test
         run: make WERROR=1 FFMPEG=1 test
       - name: Upload test reports

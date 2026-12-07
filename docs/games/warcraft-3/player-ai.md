@@ -990,6 +990,15 @@ build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat Scripts/h02_red.ai
 build/bin/mpqtool -mpq 'data/Warcraft III/War3.mpq' cat Scripts/common.ai | sed -n '1210,1420p;1770,1900p'
 /usr/bin/grep -nE 'BotAIStartFrame|BotScheduleBotThink|BotAISetupClient|BotAIShutdownClient' \
   data/Quake-III-Arena-master/code/game/ai_main.c
+# The AI trace build (WC3_TRACE_AI, WC3_DEBUG_AI or both), in a tree of its own so the debug tree stays as it is.
+make -j build WC3_DEBUG_AI=1 WC3_TRACE_AI=1 BIN_DIR=build/trace/bin LIB_DIR=build/trace/lib
+# What CI runs on every push to keep the trace code compiling: the front end only, in seconds, writing nothing.
+make -j check-game check-jass WERROR=1 WC3_DEBUG_AI=1 WC3_TRACE_AI=1
 ```
+
+`WC3_TRACE_AI` and `WC3_DEBUG_AI` only add code under their `#ifdef`s (one `#ifndef WC3_TRACE_AI` in `g_bot.c` marks
+trace-only locals as used), so the default build covers the other side and one check with both flags covers every
+trace line. A trace that reads a field of a unit goes through the unit's own accessors; the per-player trace records
+(`botAssaultSupplyTrace_t` in `api/api_ai.h`) are plain structs with their own fields, not units.
 
 The archive script and active game data are authoritative when ROC and TFT differ.
