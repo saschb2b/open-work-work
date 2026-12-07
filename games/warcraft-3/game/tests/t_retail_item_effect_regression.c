@@ -2058,6 +2058,9 @@ TEST(retail_item_effect, ankh_brings_the_hero_back_once_with_authored_life_and_m
     T_Damage(f.hero, f.enemy, 100000);
     re_run_reincarnation(G_Time() + 60000);
     T_ASSERT(M_IsDead(f.hero));
+    /* Fix: the test left its ItemData and AbilityData rows installed, so a shop test sharing its shard found the
+     * stock item gone ("has no model") and refused every sale. */
+    re_done(&f);
 }
 
 /* Mana regenerated over one 100 ms server tick, through the real per-entity physics step. */
