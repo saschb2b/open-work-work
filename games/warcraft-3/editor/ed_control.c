@@ -301,6 +301,7 @@ void Ed_StateLine(char *out, size_t size) {
     Ed_Add(out, size, &n, " cameras=%u", cameras ? ARRAY_COUNT(cameras->recs) : 0);
     Ed_Add(out, size, &n, " history=%u/%u status=\"%s\"", ed.doc.done, ed.doc.count, ed.status);
     if (n < size) n += Ed_ObjState(out + n, size - n);
+    if (n < size) Ed_TrigState(out + n, size - n);
 }
 
 /* ed_state: the state on one log line. */

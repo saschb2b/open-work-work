@@ -613,8 +613,9 @@ enemies' towns.
 
 What is not kept: towns are bot state, and no bot state is saved, so a loaded game lists the standing halls afresh
 and a town that had no hall at the save is gone; a script that restarts (`G_BotStart`) starts with a fresh list as
-well. Still open: an Undead expansion begins as a Haunted Mine without a hall (`BasicExpansion(.., UNDEAD_MINE)`),
-which would have to found a town by itself; here only a hall founds one. `wc3_bot_town_rebuild.*`
+well. A finished Haunted or Entangled mine of the player with no town within that reach founds a town without a
+hall, as an Undead expansion begins (`BasicExpansion(.., UNDEAD_MINE)`; [expansion](player-ai-expansion.md)).
+`wc3_bot_town_rebuild.*`
 (`games/warcraft-3/game/tests/t_bot_town_rebuild.c`) covers the list, the mine, the counts, the rebuild order through
 `SetProduce` and through a script, gathering without a hall and the take-over.
 
@@ -700,8 +701,8 @@ revival as the only thing a Hero request does.
 
 ### Heroes Use Their Items
 
-A Hero of a computer player whose script runs drinks its healing and mana potions, reads its Scroll of Town Portal
-when it flees, and takes a tome with a full inventory. The policy is in the hero item functions of
+A Hero of a computer player whose script runs drinks its healing and mana potions, uses its regeneration items and
+area scrolls between fights, reads its Scroll of Town Portal when it flees, and takes a tome with a full inventory. The policy is in the hero item functions of
 `games/warcraft-3/game/g_bot.c` and runs from `G_BotRunFrame`, so a person's Heroes and a computer slot without a
 script are never touched.
 
@@ -723,12 +724,26 @@ script are never touched.
   | `AIma` ItemManaRestore | Potion of Mana, Potion of Greater Mana, Mana Stone | `DataA`: mana |
   | `AIre` ItemRestore | Potion of Restoration | `DataA`: hit points, `DataB`: mana |
   | `AItp` ItemTownPortal | Scroll of Town Portal | unit target: a friendly town hall |
+  | `AIrg` ItemRegenerate | Healing Salve (`AIrl`), Clarity Potion (`AIpr`), Lesser Clarity Potion (`AIpl`), the Replenishment potions (`AIp1`-`AIp4`), the Replenishment scrolls (`AIp5`, `AIp6`), Scroll of Regeneration (`AIsl`) | `DataA`: life over the duration, `DataB`: mana, `DataE`: Dispel On Attack, `Area`: the scrolls' reach |
+  | `AIha` ItemAreaHeal | Scroll of Healing | `DataA`: hit points to each friend in `Area` |
+  | `AImr` ItemAreaMana | Scroll of Mana | `DataA`: mana to each friend in `Area` |
 
 - **Potions.** Once a second (`BOT_HERO_ITEM_SCAN_MS`, the take policy's cadence) a Hero below half its life
   (`BOT_HERO_HEAL_ITEM_FRACTION`) wants life, and one below a quarter of its mana (`BOT_HERO_MANA_ITEM_FRACTION`)
   wants mana. It uses the carried restore item that gives back the most of what it wants and is short of, the lower
   slot on a tie, and one item a scan. An item whose cooldown group runs is passed over, so two healing potions are
   20 seconds apart as for a player. This runs in a fight; taking and buying still wait for the fight to end.
+- **Regeneration items, between fights.** An item whose row sets its dispel field (`AIrg`'s `DataE`, Dispel On
+  Attack: 1 for every stock regeneration item) is ended by a hit, so it is used only out of combat: the Hero is in no
+  fight (`unit_affectingcombat`) and no enemy stands within the flee policy's danger radius (`G_BotHostileNear`,
+  800). Out of combat these are tried first, with the same two fractions as the potions; while one runs on the Hero
+  (a status whose `source_ability` is of a dispel class, `G_BotRegenerating`) neither a second one nor a potion is
+  used for it. In a fight they stay in the pack. Healing Salve is a unit-target item: `G_OrderUseItem` refuses
+  a shape the item does not take before doing anything, so the use is tried without a target, then on the Hero.
+- **Area items.** An item whose ability row has an `Area` (Scroll of Healing, Scroll of Mana, the Replenishment and
+  Regeneration scrolls) restores every friend inside it, so it is worth the sum of what those friends want by the
+  same fractions, and only when `BOT_HERO_AREA_ITEM_UNITS` (3, the Hero included) of them want it. Scroll of Healing
+  and Scroll of Mana are not dispelled and are read in a fight as well; the regeneration scrolls only out of combat.
 - **Town Portal.** `SetHeroesFlee` sends a Hero below 30% life with an enemy near to the primary town
   (`G_BotUpdateIndividualFlee`). A Hero that carries an item of class `AItp` and is farther than 1024 from that hall
   (`BOT_HERO_PORTAL_MIN_DISTANCE`) reads it at the hall instead of walking; when the cast is refused (a silenced
@@ -742,15 +757,18 @@ script are never touched.
   client's selection and, for a targeted item, opens a target prompt on that client. A computer player's client has
   nobody selecting for it, so the Hero is selected alone for the call, the hall answers the prompt
   (`S_SpellEntityTarget`), a prompt left open is closed (`G_CancelTargetMode`) and the selection is put back.
-- **Not used yet.** Everything else a Hero can carry stays in its pack: the regeneration items of class `AIrg`
-  (Healing Salve, Clarity Potion, the Replenishment potions and scrolls, which a hit ends), area scrolls (Healing,
-  Mana, Restoration, Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of
+- **Not used yet.** Everything else a Hero can carry stays in its pack: area scrolls of other classes (Restoration,
+  Protection, Speed, the Beast), invulnerability, invisibility and anti-magic potions, Staff of
   Teleportation, wands, summoning items and every offensive item. Units other than Heroes use no items.
 - **Open.** The Scroll's wait before the jump is the row's `DataB` (1 second in 1.29.2) in `CAbilityMassTeleport`,
   not checked against retail here. The inventory path does not ask whether the Hero is stunned, for a player's
   click either.
 - **Tests.** `wc3_bot_items.*` (`games/warcraft-3/game/tests/t_bot_items.c`), with potions of non-stock amounts:
-  `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`.
+  `python3 tools/oww.py test wc3-engine 'wc3_bot_items.*'`. `wc3_ai_heal_idle.*`
+  (`games/warcraft-3/game/tests/t_ai_heal_idle.c`): a wounded computer Hero uses one Healing Salve charge out of
+  combat and waits for it to run; keeps it while an enemy is near and while in a fight, and uses it once both are
+  over; drinks Clarity low on mana; reads Scroll of Healing only once three friends nearby are wounded, each healed by
+  the row's amount; a person's Hero uses none of them.
 
 ### Enemy Base Discovery
 
@@ -811,7 +829,7 @@ siege when either authored attack slot uses `ATK_SIEGE`. This is data-driven and
 profile without baking race/unit rawcodes into AI code, but direct retail/native reverse engineering could reveal an
 additional unit-class or weapon-type test. Keep that classifier local to `G_BotRemoveSiege`.
 
-Expansion support follows Blizzard's `common.ai` sequence: `GetNextExpansion` selects and caches a viable unclaimed gold mine; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same selected site; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order near the selected mine. Accepted construction is paid and placed by the regular WC3 build path, and the resulting completed hall enters the existing town enumeration automatically. No hall is spawned directly. `GetNextExpansion` preserves a selected site while valid and retains it while an accepted hall build project is active; a completed or failed request allows selection to resume. `BZ_COMPAT_GUESS`: candidate ranking uses distance from the first owned town hall; hostile blockers use a 1200-unit radius and nearest-unit priority; hall placement searches deterministic 32-unit cells around the mine, starting just beyond the normal 512-unit resource-dropoff clearance; worker choice is the nearest available construction-capable harvesting worker.
+Expansion support follows Blizzard's `common.ai` sequence for all four races: `GetNextExpansion` selects and caches a free gold mine no town stands at; `GetExpansionX/Y`, `GetExpansionFoe`, and `GetExpansionPeon` query that same selected site; `SetExpansion(peon, hallId)` validates the worker and requested building then submits a normal build order at the selected mine. How a mine counts as taken, which worker is the peon, the Haunted Mine that founds an Undead town and the Night Elf entangle are in [expansion](player-ai-expansion.md).
 
 `GetTownUnitCount` is now implemented using the existing stable town IDs and nearest-town ownership rule. It counts
 live owned units of the requested rawcode at that town; `dn == false` includes queued training, active construction, and

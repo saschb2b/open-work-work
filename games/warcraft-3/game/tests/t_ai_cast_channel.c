@@ -27,7 +27,7 @@
 #define AK_CALM_COST 117.0f // mana; the fixture's Tranquility, not the stock 125
 #define AK_WAIT 24 // frames; eight 300 ms cast slots
 #define AK_FIGHT 40 // frames; two full 1.5 s weapon cooldowns
-#define AK_CHANNEL 150 // frames; more than Blizzard's six waves: 1 s Cast delay, then 0.8 s shard fall and 1 s each
+#define AK_CHANNEL 150 // frames; well past Blizzard's six waves, one per Cast of 1 s, a 6 s channel
 
 edict_t *alloc_test_unit(uint32_t class_id, float x, float y);
 void reset_entities(void);

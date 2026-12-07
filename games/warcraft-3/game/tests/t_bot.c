@@ -253,13 +253,18 @@ TEST(wc3_bot, expansion_natives_keep_one_viable_mine_and_order_hall_normally) {
     uint32_t const hall_id = MAKEFOURCC('h','h','o','u');
     UnitProfile_t worker_profile = { .builds = "hhou" };
     UnitAbilities_t mine_abilities = { .abilList = "Agld" };
-    edict_t *main_hall, *mine, *worker, *foe;
+    edict_t *main_hall, *home, *mine, *worker, *foe;
     vec2_t requested;
     vec2_t position;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
     main_hall = make_bot_harvest_unit(hall_id, 0, 0, 2, &bot_hall_abilities);
+    /* The main hall's own mine is nearer to it than the expansion and is no expansion; it used to be the only mine.
+     * Neutral Passive, as a map's mines are, so it is no foe of the expansion. */
+    home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
+    home->resources = 1000;
+    T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
     mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));
@@ -299,11 +304,14 @@ TEST(wc3_bot, expansion_native_sequence_runs_from_common_ai_context) {
     player_t *player = &game.clients[2].ps;
     UnitProfile_t worker_profile = { .builds = "hhou" };
     UnitAbilities_t mine_abilities = { .abilList = "Agld" };
-    edict_t *hall, *mine, *worker;
+    edict_t *hall, *home, *mine, *worker;
 
     reset_entities(); setup_test_world(); setup_test_pathmap(CELLS, CELLS, pathmap);
     CM_SetupTestWorldBounds(&MAKE(box2_t, .min = {-512.0f, -512.0f}, .max = {1536.0f, 1536.0f}));
     hall = make_bot_harvest_unit(MAKEFOURCC('h','t','o','w'), 0, 0, 2, &bot_hall_abilities);
+    home = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 0, 400, PLAYER_NEUTRAL_PASSIVE, &mine_abilities);
+    home->resources = 1000;
+    T_ASSERT(S_UnitAbilityEvent(home, A_UNIT_INIT));
     mine = make_bot_harvest_unit(MAKEFOURCC('n','g','o','l'), 700, 0, PLAYER_NEUTRAL_AGGRESSIVE, &mine_abilities);
     mine->resources = 1000;
     T_ASSERT(S_UnitAbilityEvent(mine, A_UNIT_INIT));

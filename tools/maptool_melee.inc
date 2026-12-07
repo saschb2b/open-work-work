@@ -30,7 +30,7 @@ static int MapTool_Melee(cstring_t mpq, cstring_t map, bool verbose) {
     FOR_LOOP(i, W3_NM_COUNT) if (why & 1u << i) printf(" %s", w3_notmelee_keys[i] + strlen("WESTRING_NOTMELEE_"));
     printf("\n");
     if (verbose)
-        printf("  w3i %u, flags 0x%X, data set %u, %u players, war3map.wtg %u bytes\n", w->format, w->flags, w->format >= 25 ? w->dataset : 0, ARRAY_COUNT(w->playerList), wtg ? ARRAY_COUNT(wtg->bytes) : 0);
+        printf("  w3i %u, flags 0x%X, data set %u, %u players, war3map.wtg %u bytes\n", w->format, w->flags, w->format >= 25 ? w->dataset : 0, ARRAY_COUNT(w->playerList), (W3Map_Blob(wtg, &size), size));
     Stb_IniCacheFree(&ini), free(text), W3Map_Free(&doc), free(data);
     return !fits;
 }

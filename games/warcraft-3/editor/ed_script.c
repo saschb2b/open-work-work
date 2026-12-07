@@ -121,14 +121,17 @@ bool Ed_ScriptMissing(void) {
     blobFile_t const *blob = file ? file->data : NULL;
     return !file || !(blob ? ARRAY_COUNT(blob->bytes) : ARRAY_COUNT(file->bytes));
 }
-bool Ed_ScriptShown(void) { return ed_scr.shown && Ed_HasScript(); }
+static bool Ed_ScriptUp(void) { return ed_scr.shown && Ed_HasScript(); }
+/* A module's window is up: this one, or the Trigger Editor's for a map whose triggers read (ed_trigger.c). */
+bool Ed_ScriptShown(void) { return Ed_ScriptUp() || Ed_TrigShown(); }
 /* Plain keys (Delete, the layers' letters, F4) are the text's while the caret is in it. */
-bool Ed_ScriptTyping(void) { return Ed_ScriptShown() && ed_scr.edit.active; }
+bool Ed_ScriptTyping(void) { return (Ed_ScriptUp() && ed_scr.edit.active) || Ed_TrigTyping(); }
 
 /* World Editor's strings for the window, the dialog and each error code; the editor's own warning from its own file. */
 void Ed_ScriptStrings(stbIniCache_t const *ini) {
     char key[ED_MAX_STRING], *own = Ed_ReadText("UI\\OpenWorkWorkEditStrings.txt");
     stbIniCache_t mine = { 0 };
+    Ed_TrigStrings(ini);
     FOR_LOOP(s, SCR_COUNT) Ed_Resolve(ini, ed_script_keys[s], ed_scr.text[s]);
     FOR_LOOP(c, JASS_ERR_COUNT) {
         snprintf(key, sizeof(key), "WESTRING_SCRIPTERR_%s", jass_checkname((jassCheckCode_t)c));
@@ -149,6 +152,7 @@ void Ed_ScriptStrings(stbIniCache_t const *ini) {
 void Ed_ScriptLayout(stbIniCache_t const *ini) {
     edScriptLay_t *rows = NULL;
     uint32_t const count = ini ? Stb_IniDecode(ini, ed_script_schema, (void **)&rows, sizeof(*rows)) : 0;
+    Ed_TrigLayout(ini);
     ed_scr.lay = (edScriptLay_t){ 0 };
     FOR_LOOP(i, count) if (rows[i].name && !strcmp(rows[i].name, "ScriptErrorDialog")) ed_scr.lay = rows[i];
     ed_scr.lay.name = NULL;
@@ -167,7 +171,7 @@ static void Ed_ScriptEnd(void) {
 /* A map opened or closed: its window closes with it (F4 shows the next map's script), its first edit may warn again,
  * no check stands. */
 void Ed_ScriptReset(void) {
-    Ed_CmdCloseModule();
+    Ed_CmdCloseModule(), Ed_TrigReset();
     ed_scr.loaded = ed_scr.warned = false, ed_scr.caret = 0, ed_scr.go = -1, ed_scr.gen++, ed_scr.count = 0;
     /* The next map's script shows from its first line: the scroll stayed where the last map's text was left, so after
      * the end of a long script a short one's window drew nothing until the wheel brought it back
@@ -308,7 +312,7 @@ void Ed_CmdValidate(void) {
  * bar World Editor's error (WESTRING_ERROR_CANTSAVE, or WESTRING_ERROR_TESTABORTED_SCRIPTERRS for test-play). */
 bool Ed_ScriptReady(bool test) {
     w3MapFile_t const *file = Ed_ScriptFile();
-    Ed_ScriptEnd();
+    Ed_ScriptEnd(), Ed_TrigEndRun();
     if (!file || !file->data || !W3Map_Changed(file) || !Ed_ScriptCheck()) return true;
     ed.dialog = DLG_SCRIPT_ERRORS;
     Ed_Fail(test ? S_ERROR_TESTABORTED : S_ERROR_CANTSAVE, ed.doc.path, "war3map.j has %u errors", ed_scr.count);
@@ -321,6 +325,7 @@ bool Ed_ScriptReady(bool test) {
 void Ed_CmdScripts(void) {
     char err[160] = "";
     w3MapFile_t const empty = { .name = "war3map.j", .kind = W3F_J, .data = calloc(1, sizeof(blobFile_t)) };
+    if (Ed_TrigOpen()) return free(empty.data); /* the map's triggers read: their window, not the script as text */
     if (!ed.doc.open || Ed_ScriptFile()) free(empty.data);
     else if (!empty.data || !W3Map_Add(&ed.doc.map, &empty, err, sizeof(err))) { /* W3Map_Add freed the blob */
         Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "no war3map.j to write: %s", empty.data ? err : "out of memory");
@@ -329,7 +334,7 @@ void Ed_CmdScripts(void) {
     ed_scr.shown = ed_scr.focus = true;
 }
 
-void Ed_CmdCloseModule(void) { ed_scr.shown = false, ed_scr.edit.active = false, Ed_ScriptEnd(); }
+void Ed_CmdCloseModule(void) { ed_scr.shown = false, ed_scr.edit.active = false, Ed_ScriptEnd(), Ed_TrigClose(); }
 
 /* The Module menu's item and F4: the window when it is not shown, and shut again when it is. Beyond World Editor,
  * whose Trigger Editor is a window of its own beside the main one: this one covers the whole view, so the key that
@@ -348,13 +353,13 @@ bool Ed_ScriptEscape(void) {
 }
 
 /* The line numbers beside the text, in the gutter g, row for row with the edit's text as Nuklear lays it out. */
-static void Ed_ScriptGutter(struct nk_rect g, uint32_t lines) {
+static void Ed_ScriptGutter(struct nk_rect g, uint32_t lines, float scroll) {
     struct nk_style_edit const *s = &ed.nk->style.edit;
     struct nk_user_font const *font = ed.nk->style.font;
     struct nk_command_buffer *out = nk_window_get_canvas(ed.nk);
     struct nk_rect const old = out->clip;
     float const row = font->height + s->row_padding, top = g.y + s->padding.y + s->border;
-    float const h = g.h - 2 * (s->padding.y + s->border), scroll = ed_scr.edit.scrollbar.y;
+    float const h = g.h - 2 * (s->padding.y + s->border);
     nk_push_scissor(out, nk_rect(g.x, top, g.w, h));
     for (uint32_t i = (uint32_t)(scroll / row); i < lines && (float)i * row - scroll < h; i++) {
         char num[16];
@@ -373,11 +378,30 @@ static uint32_t Ed_LineAt(uint8_t const *text, uint32_t len, uint32_t line) {
     return at;
 }
 
+void Ed_ScriptBox(struct nk_text_edit *e, float h) {
+    struct nk_context *nk = ed.nk;
+    struct nk_style const *s = &nk->style;
+    float const gw = Ed_TextWidth(ED_GUTTER) + 2 * s->edit.padding.x, w = nk_window_get_content_region(nk).w;
+    char const *text = nk_str_get_const(&e->string);
+    int const len = nk_str_len_char(&e->string);
+    uint32_t lines = 1;
+    FOR_LOOP(i, len) lines += text[i] == '\n';
+    nk_layout_row_begin(nk, NK_STATIC, h, 2);
+    nk_layout_row_push(nk, gw);
+    struct nk_rect const g = nk_widget_bounds(nk);
+    nk_spacing(nk, 1);
+    nk_layout_row_push(nk, w - gw - s->window.spacing.x);
+    nk_edit_buffer(nk, NK_EDIT_BOX, e, nk_filter_default);
+    nk_layout_row_end(nk);
+    Ed_ScriptGutter(g, lines, e->scrollbar.y);
+}
+
 /* The Trigger Editor's window between the toolbar and the status bar: the label, then the line numbers and the text.
  * Its close box closes the module, as Close Module does. */
 void Ed_ScriptFrame(void) {
     struct nk_context *nk = ed.nk;
     blobFile_t *blob = Ed_ScriptBlob();
+    Ed_TrigFrame();
     float const y = ED_MENU_H + ED_TOOLBAR_H, lab = (float)ed.lay[LAY_LABEL].height;
     struct nk_rect const r = nk_rect(0, y, (float)ed.window.width, (float)ed.window.height - y - ED_STATUS_H);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | NK_WINDOW_CLOSABLE | Ed_BarFlags();
@@ -389,24 +413,12 @@ void Ed_ScriptFrame(void) {
     if (nk_begin_titled(nk, "scripts", ed_scr.text[SCR_TITLE], r, flags)) {
         struct nk_style const *s = &nk->style;
         struct nk_rect const area = nk_window_get_content_region(nk);
-        float const gw = Ed_TextWidth(ED_GUTTER) + 2 * s->edit.padding.x;
         float const row = s->font->height + s->edit.row_padding;
-        char const *text = nk_str_get_const(&ed_scr.edit.string);
-        int const len = nk_str_len_char(&ed_scr.edit.string);
-        uint32_t lines = 1;
         if (ed_scr.go >= 0)
             ed_scr.edit.scrollbar.y = MAX(0.0f, (float)(ed_scr.go - 1 - ED_GO_ABOVE) * row), ed_scr.go = -1;
-        FOR_LOOP(i, len) lines += text[i] == '\n';
         nk_layout_row_dynamic(nk, lab, 1);
         nk_label(nk, ed_scr.text[SCR_CUSTOM], NK_TEXT_LEFT);
-        nk_layout_row_begin(nk, NK_STATIC, area.h - lab - s->window.spacing.y, 2);
-        nk_layout_row_push(nk, gw);
-        struct nk_rect const g = nk_widget_bounds(nk);
-        nk_spacing(nk, 1);
-        nk_layout_row_push(nk, area.w - gw - s->window.spacing.x);
-        nk_edit_buffer(nk, NK_EDIT_BOX, &ed_scr.edit, nk_filter_default);
-        nk_layout_row_end(nk);
-        Ed_ScriptGutter(g, lines);
+        Ed_ScriptBox(&ed_scr.edit, area.h - lab - s->window.spacing.y);
         Ed_ScriptSync(blob);
     }
     nk_end(nk);
@@ -518,6 +530,7 @@ static void Ed_GuiDialog(void) {
 }
 
 void Ed_ScriptDialog(void) {
+    if (ed.dialog == DLG_TRIGGER) return Ed_TrigDialog();
     if (ed.dialog == DLG_SCRIPT_ERRORS && ed_scr.count) Ed_ErrorDialog();
     else if (ed.dialog == DLG_SCRIPT_GUI) Ed_GuiDialog();
     else ed.dialog = DLG_NONE;

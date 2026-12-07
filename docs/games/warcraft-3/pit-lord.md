@@ -76,18 +76,21 @@ are added by Patch 1. Existing status and effect serialization applies.
 The stock MPQ report identifies `ANrf` levels 1–3 with `DataA` waves
 (6/8/10), `DataB` wave damage (25/30/35), `DataC` visual shard counts
 (6/7/10), `DataD` building multiplier (0.5), `DataE` burn DPS (5/10/15),
-and `DataF` aggregate damage per wave (125/150/175). `Dur` is the 3-second
-**total channel duration**, not the delay between waves. The Warcraft III
-Pit Lord guide explicitly states that Rain of Fire damages friendly units and
-that landed waves burn for three seconds. Creep aliases `ACrf` and `ACrg`
-use their own authored cells; with missing `Dur`, the implementation uses
-positive `Cast` as the wave interval, or a one-second conservative fallback.
+and `DataF` aggregate damage per wave (125/150/175). `Dur` 3 is each landed
+wave's **burn**, as the tooltip says ("`<ANrf,DataE1>` damage per second for
+`<ANrf,Dur1>` seconds"), and `Cast` 1 is the interval between waves, as for
+Blizzard, whose field family Rain of Fire shares
+([wave spell timing](wave-spell-timing.md)). The Warcraft III Pit Lord guide
+explicitly states that Rain of Fire damages friendly units and that landed
+waves burn for three seconds. Creep aliases `ACrf` and `ACrg` use their own
+authored cells; a row with no positive `Cast` keeps a one-second interval.
 
 Execution starts with one wave at cast time and schedules further waves at
-`Dur / DataA` intervals using an absolute `freetime` deadline. `resources`
+`Cast` intervals using an absolute `freetime` deadline (until December 2026
+it divided `Dur` by `DataA`: six waves 0.5 s apart). `resources`
 holds remaining waves, `variation` the cast rank, `damage` the wave damage,
 `velocity` the cap, and `wait` the interval. The last wave retains its
-channel until the authored duration elapses. Cancellation, stun, death or
+channel for one more interval, so the channel lasts `DataA` x `Cast`. Cancellation, stun, death or
 a different cast retires the wave thinker; a retired thinker cannot stop a
 new channel because the shared serial guard remains authoritative.
 

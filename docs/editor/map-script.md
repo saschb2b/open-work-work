@@ -5,8 +5,8 @@ Part of the [map editor](../editor.md), milestone M6 (begun).
 World Editor 1.29.2 writes `war3map.j` on every save: most of it from the map's own files, the Triggers section from
 `war3map.wtg` and `war3map.wct`. The editor does the same for the parts that come from the map's files, so a unit, a
 region or a camera placed in the editor is what the game creates, and a map made by File > New Map gets a script at
-all. The GUI Trigger Editor (the rest of M6) is not built: the editor reads the triggers of a new map and nothing
-more, and a map with other triggers keeps its Triggers section as it is.
+all. [The Trigger Editor](triggers.md) shows and edits the triggers; a map whose GUI triggers the generator has no
+form for yet keeps its Triggers section as it is.
 
 - **A map with a script** has its generated parts rewritten at every save and on OK of Map Properties and the
   Scenario dialog (`W3_JassRewrite`). Every other byte stays as it was, the file's line ends included.
@@ -66,7 +66,8 @@ Rules read off the install's scripts:
 
 ## The trigger files
 
-`war3map.wtg` and `war3map.wct` are read and written by `w3_triggers.c` as far as a new map needs them:
+`war3map.wtg` and `war3map.wct` are read and written whole by `w3_triggers.c`; [the Trigger Editor](triggers.md)
+has the full layout, parameters and nested functions included. In short:
 
 | File | Layout |
 |---|---|
@@ -75,10 +76,9 @@ Rules read off the install's scripts:
 
 A function's parameter list is not in the file: `UI\TriggerData.txt` lists each function (`[TriggerEvents]`,
 `[TriggerConditions]`, `[TriggerActions]`) as its lowest version and its parameters' types, `nothing` for none. The
-editor reads triggers whose functions take no parameter and refuses anything else with its reason: variables, a
-function with parameters or one the data lacks, custom script code, a trigger that is a comment, disabled, custom
-text or initially off, a condition, an event other than `MapInitializationEvent`. That is what New Map writes and
-what 175 of the install's 187 maps hold.
+reader refuses a file naming a function the data lacks. The script generator writes variables, custom script code,
+custom-text triggers and triggers whose functions are the map initialization event and actions without
+parameters, which is what New Map writes; for any other GUI trigger `W3_JassTriggersFit` gives the reason.
 
 New Map's triggers are `UI\TriggerData.txt`'s `[DefaultTriggerCategories]` (`NumCategories`, `CategoryNN`) and
 `[DefaultTriggers]` (`NumTriggers`, `TriggerNNName`, `Comment`, `Category`, `Events`, `EventNN`, `Conditions`,
@@ -96,8 +96,8 @@ Tables, Sounds, Destructable Objects, Items, Unit Creation, Regions, Cameras, Tr
 event, `RunInitializationTriggers` calling `ConditionalTriggerExecute`), Upgrades, TechTree, Players, Main
 Initialization, Map Configuration. Line ends are CR LF.
 
-A map whose trigger files hold more than the editor reads gets no whole script: the log names the reason
-(`editor: <map> gets no war3map.j: it holds 3 variables. ...`) and the map is saved without one, as before.
+A map whose triggers the generator has no form for gets no whole script: the log names the trigger and the reason,
+and the map is saved with the script it had, or without one.
 
 ## What the editor says
 

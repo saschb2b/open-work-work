@@ -112,9 +112,8 @@ build/bin/maptool -script New.w3m -data War3.mpq -j war3map.j -save New-scripted
   menus changing the playable area and its name, a tile, Deep Water, cliff level 3, the random height field, OK; the
   map untitled, unchanged, its history empty, the renderer on the copy below `Maps\Test`; Ctrl+S and Save As writing
   those files and the generated `war3map.j`); `editor.new_map_asks_to_save_changes_first` (Ctrl+N and the toolbar on a changed map: Cancel, No and
-  the dialog's Cancel keep it, No and OK replace it with World Editor's choices); `editor.new_map_takes_a_pasted_script`
-  (Ctrl+N, OK, F4 on a map without a script, a script typed in as one edit, Ctrl+S; the saved archive holds it as pasted, the Trigger Editor's warning for a map with GUI triggers answered
-  once). The
+  the dialog's Cancel keep it, No and OK replace it with World Editor's choices); `editor.new_map_takes_a_custom_text_trigger`
+  (Ctrl+N, OK, F4 showing the default triggers in [the Trigger Editor](triggers.md), a new trigger converted to custom text and a line typed into it, Ctrl+S; the saved archive's script is written from the triggers and holds the line). The
   fixture data gives Reign of Chaos `DefaultMapSize=64,32`, sizes 32 to 128 and tileset `L` (the second `[TileSets]`
   row), The Frozen Throne `32,64`, 32 to 96 and `N`, `[NewMapDialog]` numbers off retail's (`Dlg_Size=404,305` and
   `412,309`), `Editor-Toolbar-NewMap-R` and `-X`, and no `ShallowWater` in The Frozen Throne. test-assets writes

@@ -33,15 +33,13 @@ static bool MapTool_DefaultTriggers(stbIniCache_t const *strings, bool tft, w3Tr
 
 /* The whole script of a map that has none, dated now; false with the reason when its triggers are not read. */
 static bool MapTool_WholeScript(w3MapDoc_t *doc, w3JassIn_t const *in, w3Text_t *out, char *err, size_t errsz) {
-    w3MapFile_t const *wtg = W3Map_Find(doc, "war3map.wtg"), *wct = W3Map_Find(doc, "war3map.wct");
     stbIniCache_t const *trig = MapTool_TriggerData();
     time_t const now = time(NULL);
     char date[MAPTOOL_DATE] = "";
     w3Triggers_t t;
-    if (!wtg || !wct) return snprintf(err, errsz, "it has no war3map.wtg and war3map.wct"), false;
     if (!trig) return snprintf(err, errsz, "the -data archives have no UI\\TriggerData.txt"), false;
-    w3Bytes_t const g = { wtg->bytes, ARRAY_COUNT(wtg->bytes) }, c = { wct->bytes, ARRAY_COUNT(wct->bytes) };
-    if (!W3_ReadTriggers(g, c, trig, &t, err, errsz)) return false;
+    if (!W3Map_ReadTriggers(doc, trig, &t, err, errsz)) return false;
+    if (!W3_JassTriggersFit(&t, trig, err, errsz)) return W3_FreeTriggers(&t), false;
     strftime(date, sizeof(date), "%a %b %d %H:%M:%S %Y", localtime(&now));
     w3JassWhole_t const whole = { W3_TextOf(in->wts, in->w3i->name), W3_TextOf(in->wts, in->w3i->author), date, &t, trig };
     W3_JassWhole(in, &whole, "\r\n", out);

@@ -139,6 +139,19 @@ N=Default
 // World Editor's own models: Reign of Chaos's all load (the fixture's models, .mdl as retail names them)
 // and the start location's icon, not retail's.
 [WorldEditArt]
+// The Trigger Editor's icons (docs/editor/triggers.md); SEIcon_TriggerComment is left out, logged.
+SEIcon_TriggerCategory=ReplaceableTextures\WorldEditUI\Test-Category-R.blp
+SEIcon_TriggerCategoryOpen=ReplaceableTextures\WorldEditUI\Test-CategoryOpen-R.blp
+SEIcon_Trigger=ReplaceableTextures\WorldEditUI\Test-Trigger-R.blp
+SEIcon_TriggerUnused=ReplaceableTextures\WorldEditUI\Test-TriggerOff-R.blp
+SEIcon_TriggerDisabled=ReplaceableTextures\WorldEditUI\Test-TriggerDisabled-R.blp
+SEIcon_Event=ReplaceableTextures\WorldEditUI\Test-Event-R.blp
+SEIcon_Condition=ReplaceableTextures\WorldEditUI\Test-Condition-R.blp
+SEIcon_Action=ReplaceableTextures\WorldEditUI\Test-Action-R.blp
+ToolBarIcon_SE_Variables=ReplaceableTextures\WorldEditUI\Test-Variables-R.blp
+ToolBarIcon_SE_NewCategory=ReplaceableTextures\WorldEditUI\Test-NewCategory-R.blp
+ToolBarIcon_SE_NewTrigger=ReplaceableTextures\WorldEditUI\Test-NewTrigger-R.blp
+ToolBarIcon_SE_NewTriggerComment=ReplaceableTextures\WorldEditUI\Test-NewComment-R.blp
 RegionIcon=ReplaceableTextures\WorldEditUI\TestRegion-R.blp
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-R.blp
 StartLocation=Objects\Test\StartLocation.mdl

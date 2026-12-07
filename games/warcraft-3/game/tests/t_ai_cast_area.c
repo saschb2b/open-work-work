@@ -40,10 +40,10 @@ void free_slk_rows(slkTestData_t *rows);
  * left on its targets can hold a second cast back. War Stomp names no side at all and Shockwave only `ground` and
  * `structure`: the data alone does not say that these two are for enemies. */
 static char const aa_abilities[] =
-    "ID;PWXL;N;E\nB;X13;Y6;D0\n"
+    "ID;PWXL;N;E\nB;X14;Y6;D0\n"
     "C;X1;Y1;K\"alias\"\nC;X2;K\"code\"\nC;X3;K\"targs1\"\nC;X4;K\"Cost1\"\nC;X5;K\"Cool1\"\nC;X6;K\"Area1\"\n"
     "C;X7;K\"Rng1\"\nC;X8;K\"DataA1\"\nC;X9;K\"DataB1\"\nC;X10;K\"DataC1\"\nC;X11;K\"Dur1\"\nC;X12;K\"HeroDur1\"\n"
-    "C;X13;K\"BuffID1\"\n"
+    "C;X13;K\"BuffID1\"\nC;X14;K\"Cast1\"\n"
     "C;X1;Y2;K\"Awrs\"\nC;X2;K\"Awrs\"\nC;X3;K\"ground\"\n"
     "C;X4;K71\nC;X5;K6\nC;X6;K250\nC;X7;K0\nC;X8;K27\nC;X9;K-50\nC;X10;K0\nC;X11;K3\nC;X12;K2\nC;X13;K\"BPSE\"\n"
     "C;X1;Y3;K\"AOsh\"\nC;X2;K\"AOsh\"\nC;X3;K\"ground,structure\"\n"
@@ -53,7 +53,7 @@ static char const aa_abilities[] =
     "C;X1;Y5;K\"ACsi\"\nC;X2;K\"ACsi\"\nC;X3;K\"air,ground,enemy,organic,neutral\"\n"
     "C;X4;K57\nC;X5;K1\nC;X6;K300\nC;X7;K700\nC;X8;K8\nC;X9;K0\nC;X10;K0\nC;X11;K40\nC;X12;K8.5\nC;X13;K\"BNsi\"\n"
     "C;X1;Y6;K\"ACbz\"\nC;X2;K\"ACbz\"\nC;X3;K\"_\"\n"
-    "C;X4;K59\nC;X5;K12\nC;X6;K200\nC;X7;K800\nC;X8;K6\nC;X9;K15\nC;X10;K0\nC;X11;K0\nC;X12;K0\nC;X13;K\"BHbd,BHbz\"\n"
+    "C;X4;K59\nC;X5;K12\nC;X6;K200\nC;X7;K800\nC;X8;K6\nC;X9;K15\nC;X10;K0\nC;X11;K0\nC;X12;K0\nC;X13;K\"BHbd,BHbz\"\nC;X14;K1\n"
     "E\n";
 
 static UnitAbilities_t const aa_khan = { .abilList = "Awrs" }, aa_both = { .abilList = "Awrs,ACsh" };

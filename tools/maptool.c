@@ -29,6 +29,7 @@
 #include "games/warcraft-3/common/w3_jassgen_tables.c"
 #include "games/warcraft-3/common/w3_jassgen_whole.c"
 #include "games/warcraft-3/common/w3_triggers.c"
+#include "games/warcraft-3/common/w3_jassgen_trig.c"
 #include "games/warcraft-3/common/w3_jassgen_units.c"
 #include "games/warcraft-3/common/w3_scenario.c"
 #include "games/warcraft-3/jass/jass_api.h"
@@ -108,12 +109,6 @@ static void Tool_DrawString(refExport_t const *re, cstring_t string, int x, int 
 
 #include "tools/maptool_usage.inc"
 
-/* -roundtrip -v tags a decoded file with the layout bits (W3L_*) its codec chose. */
-static cstring_t const maptool_layouts[8] = {
-    "", "  [ext]", "  [skin]", "  [ext] [skin]",
-    "  [local]", "  [ext] [local]", "  [skin] [local]", "  [ext] [skin] [local]",
-};
-
 /* The map's bytes: a file inside -mpq when one is given, else a file on disk. */
 static uint8_t *MapTool_ReadMap(cstring_t mpq, cstring_t map, uint32_t *size) {
     uint8_t *data = NULL;
@@ -141,79 +136,6 @@ static uint8_t *MapTool_ReadMap(cstring_t mpq, cstring_t map, uint32_t *size) {
     fclose(fp);
     *size = data ? (uint32_t)length : 0;
     return data;
-}
-
-/* Every file of the saved copy against the original: same names, same bytes. Returns the files that differ. */
-static uint32_t MapTool_CompareSaved(w3MapDoc_t *doc, cstring_t path, bool verbose) {
-    uint32_t size, bad = 0;
-    char err[160] = "";
-    w3MapDoc_t saved;
-    uint8_t *data = MapTool_ReadMap(NULL, path, &size);
-    if (!data || !W3Map_Open(&saved, data, size, err, sizeof(err))) {
-        printf("  saved copy %s does not open: %s\n", path, err);
-        free(data);
-        return ARRAY_COUNT(doc->files);
-    }
-    FOR_EACH_ARRAY(w3MapFile_t, file, doc->files) {
-        w3MapFile_t const *copy = W3Map_Find(&saved, file->name);
-        bool const same = copy && ARRAY_COUNT(copy->bytes) == ARRAY_COUNT(file->bytes) &&
-                          !memcmp(copy->bytes, file->bytes, ARRAY_COUNT(file->bytes));
-        if (!same || verbose)
-            printf("  saved %-6s %-40s %s\n", same ? "same" : "DIFFER", file->name, copy ? "" : "(missing)");
-        bad += !same;
-    }
-    uint32_t const head = ARRAY_COUNT(doc->prefix);
-    if (ARRAY_COUNT(saved.prefix) != head || memcmp(saved.prefix, doc->prefix, head))
-        printf("  saved copy's %u-byte header differs from the map's %u bytes\n", ARRAY_COUNT(saved.prefix), head), bad++;
-    W3Map_Free(&saved);
-    free(data);
-    return bad;
-}
-
-/* -roundtrip: read every file of a map through the codecs, write each back and compare, then repack the map and
- * compare the saved copy file by file. Exit status 0 only when every file came back byte for byte. */
-static int MapTool_RoundTrip(cstring_t mpq, cstring_t map, cstring_t save, bool verbose) {
-    uint32_t size, decoded = 0, raw = 0, unread = 0, differ = 0, tails = 0;
-    char err[160] = "", temp[1024];
-    w3MapDoc_t doc;
-    uint8_t *data = MapTool_ReadMap(mpq, map, &size);
-    if (!data) {
-        printf("roundtrip %s: cannot read the map\n", map);
-        return 1;
-    }
-    if (!W3Map_Open(&doc, data, size, err, sizeof(err))) {
-        printf("roundtrip %s: %s\n", map, err);
-        W3Map_Free(&doc);
-        free(data);
-        return 1;
-    }
-    W3Map_Decode(&doc);
-    FOR_EACH_ARRAY(w3MapFile_t, file, doc.files) {
-        w3FileHead_t const *head = file->data;
-        cstring_t const none = file->kind == W3F_RAW ? "raw" : "UNREAD";
-        cstring_t const state = !file->data ? none : W3Map_RoundTrips(file) ? "ok" : "DIFFER";
-        raw += file->kind == W3F_RAW, unread += *state == 'U', differ += *state == 'D', decoded += *state == 'o';
-        /* Text after a wts file's last "}" is its tail by design; any other file's tail is bytes no field read. */
-        bool const tail = head && ARRAY_COUNT(head->tail) && file->kind != W3F_WTS;
-        tails += tail;
-        if (verbose || *state == 'U' || *state == 'D' || tail)
-            printf("  %-6s %-6s %-40s %8u bytes%s%s%s%s\n", state, W3_FileKindName(file->kind), file->name, ARRAY_COUNT(file->bytes), file->note[0] ? "  " : "", file->note, tail ? "  (tail)" : "", head ? maptool_layouts[head->layout & 7] : "");
-    }
-    if (!save) {
-        cstring_t dir = getenv("TMPDIR") ? getenv("TMPDIR") : getenv("TEMP") ? getenv("TEMP") : ".";
-        snprintf(temp, sizeof(temp), "%s/maptool-roundtrip.w3x", dir);
-    }
-    uint32_t saved_bad = 0;
-    if (!W3Map_Save(&doc, save ? save : temp, err, sizeof(err))) printf("  save failed: %s\n", err), saved_bad = 1;
-    else saved_bad = MapTool_CompareSaved(&doc, save ? save : temp, verbose);
-    if (!save) remove(temp);
-    uint32_t const named = ARRAY_COUNT(doc.files) + doc.dropped, lost = doc.held > named ? doc.held - named : 0;
-    printf("roundtrip %s: w3i %u, %u files, %u decoded, %u raw, %u unread, %u differ, %u with a tail; ", map, doc.ctx.format, ARRAY_COUNT(doc.files), decoded, raw, unread, differ, tails);
-    printf("saved copy %s\n", saved_bad ? "DIFFERS" : "identical");
-    if (lost) printf("  %u of the archive's %u files have no known name and are not in the saved copy\n", lost, doc.held);
-    W3Map_Free(&doc);
-    free(data);
-    return unread || differ || saved_bad || lost;
 }
 
 /* -pathing, -tileset and -minimap read the game's tables through the tools' archive search. */
@@ -759,6 +681,7 @@ static int MapTool_View(char const *mpq, char const *mapPath) {
 #include "tools/maptool_newmap.inc"
 #include "tools/maptool_mapscript.inc"
 #include "tools/maptool_melee.inc"
+#include "tools/maptool_roundtrip.inc"
 #include "tools/maptool_imports.inc"
 #include "tools/maptool_misc.inc"
 
@@ -832,7 +755,7 @@ int main(int argc, char **argv) {
         }
     }
 
-    if (roundtrip && mapPath) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
+    if (roundtrip && mapPath && !num_data) return MapTool_RoundTrip(mpq, mapPath, save, verbose);
     if (newmap && mapPath) return MapTool_NewMapCompare(mpq, mapPath, verbose);
     if (props && mapPath && !num_data) return p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Props(&p);
     if (cameras && mapPath) return MapTool_Cameras(mpq, mapPath, verbose);
@@ -840,7 +763,7 @@ int main(int argc, char **argv) {
     if (add && mapPath && rected && aimed && save) return MapTool_Add(mpq, mapPath, rect, at, save);
     bool const making = newmap && !mapPath && save;
     if ((((pathing || tileset || doodads || units || shadows || minimap || models || regions || check || jassgen ||
-           scenario || objects || melee || misc || props) && mapPath) || making) && (num_data || scenario)) {
+           scenario || objects || melee || misc || props || roundtrip) && mapPath) || making) && (num_data || scenario)) {
         /* The tools' search takes the first archive that holds a file: the map's own (-models) first, then the last
          * -data. */
         if (models && !mpq && !Viewer_AddArchive(archives, sizeof(archives) / sizeof(archives[0]), mapPath))
@@ -852,6 +775,7 @@ int main(int argc, char **argv) {
         jass_sethost(&(jassHost_t){ .MemAlloc = Tool_MemAlloc, .MemFree = Tool_MemFree });
         int const status = making ? MapTool_NewMapSave(save) : objects ? MapTool_Objects(&o) :
                            melee ? MapTool_Melee(mpq, mapPath, verbose) :
+                           roundtrip ? MapTool_RoundTrip(mpq, mapPath, save, verbose) :
                            misc ? (p.mpq = mpq, p.map = mapPath, p.save = save, MapTool_Misc(&p, verbose)) :
                            check ? MapTool_Script(mpq, mapPath, script, save, verbose) :
                            pathing ? MapTool_Pathing(mpq, mapPath, verbose) :
