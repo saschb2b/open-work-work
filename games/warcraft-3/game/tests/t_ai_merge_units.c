@@ -87,7 +87,7 @@ static uint32_t mu_count(uint32_t class_id) {
     return n;
 }
 
-/* The couple orders under way: one approach per pair, owned by the unit that walks. */
+/* The couple orders under way: one approach per pair, owned by the unit that cast it. */
 static uint32_t mu_orders(void) {
     uint32_t n = 0;
     FILTER_EDICTS(ent, ent->inuse && ent->think == S_CoupleInstantApproachThink) n++;
@@ -158,15 +158,16 @@ TEST(wc3_ai_merge, standing_riders_count_toward_the_request) {
     mu_done();
 }
 
-/* Only the Archer carries a couple ability (a map that took Aco3 off its Hippogryph): the Archer walks. */
-TEST(wc3_ai_merge, archer_walks_when_only_it_has_the_ability) {
+/* Only the Archer carries a couple ability (a map that took Aco3 off its Hippogryph): the Archer casts, and as its
+ * Aco2 leaves "Move To Partner" clear, the Hippogryph comes to it. */
+TEST(wc3_ai_merge, hippogryph_comes_when_only_the_archer_has_the_ability) {
     edict_t *arch, *hipp;
     mu_setup();
     arch = mu_unit(MU_ARCH, 0, 0, &mu_arch_abil);
     hipp = mu_unit(MU_HIPP, 400, 0, NULL);
     T_ASSERT(!mu_merge(1));
     T_EQ(mu_orders(), 1);
-    T_ASSERT(move_is_active_order_walk(arch) && arch->goalentity == hipp);
+    T_ASSERT(move_is_active_order_walk(hipp) && hipp->goalentity == arch && !move_is_active_order_walk(arch));
     mu_run();
     T_ASSERT(mu_merge(1));
     mu_done();
