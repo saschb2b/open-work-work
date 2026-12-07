@@ -806,6 +806,10 @@ The 256-entry maximum is an Open Work Work implementation limit, not a verified
 Warcraft III retail limit. Weighted selection and invalid-weight handling still
 require retail comparison where exact edge-case compatibility matters.
 
+`ChooseRandomItem(level)` draws a `pickRandom` item by ItemData `oldLevel` ("Level
+(Unclassified)", 0 to 10), `ChooseRandomItemEx(type, level)` by `Level` (0 to 8) and
+class; the rules and the evidence are in [random item natives](random-item-natives.md).
+
 ## Custom-map item uniqueness and concurrent caps
 
 There is no universal item-type copy cap in the base item spawning path.

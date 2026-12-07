@@ -4,7 +4,8 @@
  *
  * Each live control sets one archived cvar the client reads every frame, so it applies at once. Retail rows that set
  * nothing the engine has are hidden, and the rows below them take their FDF slots (UI_TakePlace), so the
- * pages close up with the FDF's own spacing. The Sound and Music rows and the Game Port box stay in options_menu.c.
+ * pages close up with the FDF's own spacing. The Game Port box stays in options_menu.c; the Sound page's sliders,
+ * popups and placement are options_sound.c's.
  */
 #include <stddef.h>
 
@@ -36,6 +37,8 @@ static optionsControl_t const option_controls[] = {
     OPT_CONTROL(HealthBarsCheckBox, "cl_entity_overlay_default", OPT_CHECK, 0),
     OPT_CONTROL(SubtitlesCheckBox, "cl_subtitles", OPT_CHECK, 1),
     OPT_CONTROL(UnitCheckBox, "s_responses", OPT_CHECK, 1),
+    OPT_CONTROL(EnviroCheckBox, "s_mono", OPT_CHECK, 0),           /* relabelled Mono Audio (options_sound.c) */
+    OPT_CONTROL(PositionalCheckBox, "s_background", OPT_CHECK, 1), /* relabelled Sound in Background */
 };
 
 #define OPT_CONTROLS (sizeof(option_controls) / sizeof(*option_controls))
@@ -52,8 +55,13 @@ static size_t const option_dead[] = {
     offsetof(OptionsMenu_t, AmbientCheckBox), offsetof(OptionsMenu_t, AmbientLabel),
     offsetof(OptionsMenu_t, MovementCheckBox), offsetof(OptionsMenu_t, MovementLabel),
     offsetof(OptionsMenu_t, ProviderLabel), offsetof(OptionsMenu_t, ProviderBackdrop),
-    offsetof(OptionsMenu_t, EnviroCheckBox), offsetof(OptionsMenu_t, EnviroLabel),
-    offsetof(OptionsMenu_t, PositionalCheckBox), offsetof(OptionsMenu_t, PositionalLabel),
+    /* Retail's two volume rows: the Sound page's own sliders replace them (options_sound.c) */
+    offsetof(OptionsMenu_t, SoundCheckBox), offsetof(OptionsMenu_t, SoundVolumeLabel),
+    offsetof(OptionsMenu_t, SoundVolumeLowLabel), offsetof(OptionsMenu_t, SoundVolumeSlider),
+    offsetof(OptionsMenu_t, SoundVolumeHighLabel),
+    offsetof(OptionsMenu_t, MusicCheckBox), offsetof(OptionsMenu_t, MusicVolumeLabel),
+    offsetof(OptionsMenu_t, MusicVolumeLowLabel), offsetof(OptionsMenu_t, MusicVolumeSlider),
+    offsetof(OptionsMenu_t, MusicVolumeHighLabel),
 };
 
 static float option_shown[OPT_CONTROLS]; /* each control's value when last read from or written to its cvar */
@@ -92,13 +100,11 @@ static void OptionsPage_Write(frameDef_t const *frame, optionsControl_t const *r
     mi.Cvar_Set(row->cvar, text);
 }
 
-/* The rows below a hidden one take its slot: Health Bars goes where Enhanced Tooltips was, Game Port follows it;
- * Subtitles goes where Ambient Sounds was, with Unit Responses beside it as in the FDF. */
+/* The rows below a hidden one take its slot: Health Bars goes where Enhanced Tooltips was, Game Port follows it.
+ * The Sound page places its own rows (options_sound.c). */
 static void OptionsPage_CloseGaps(OptionsMenu_t const *m) {
     UI_TakePlace(m->HealthBarsCheckBox, m->TooltipsCheckBox, NULL, NULL);
     UI_TakePlace(m->GamePortLabel, m->GamePortLabel, m->AutosaveReplayCheckBox, m->HealthBarsCheckBox);
-    UI_TakePlace(m->SubtitlesCheckBox, m->AmbientCheckBox, NULL, NULL);
-    UI_TakePlace(m->UnitCheckBox, m->UnitCheckBox, m->AmbientCheckBox, m->SubtitlesCheckBox);
 }
 
 /* Each live control shows its cvar; dead rows are hidden. Placing again on a later visit changes nothing. */

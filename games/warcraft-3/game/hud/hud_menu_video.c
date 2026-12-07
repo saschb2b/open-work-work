@@ -4,15 +4,16 @@
  *
  * EscMenuOptionsPanel.fdf's VideoPanel has the Gamma slider, four popup rows (Particles to Occlusion) and five
  * read-only text rows. Video keeps Gamma and puts video_rows in the popups; Graphics is a copy of VideoPanel with
- * graphics_rows, its first row in Gamma's place and a fifth row copied from Occlusion one step below it. The tab is a
- * copy of VideoButton where Sound was, Sound one step down. Every position comes from the FDF's anchors (UI_TakePlace).
+ * graphics_rows in the same places and three more rows copied from Occlusion, each one step below the last.
+ * The tab is a copy of VideoButton where Sound was, Sound one step down. Every position comes from the FDF's anchors
+ * (UI_TakePlace).
  * The client sets each cvar (local_cvar_popup / local_cvar_slider, docs/architecture/client-windows.md).
  */
 #include "hud_local.h"
 #include "common/video_options.h"
 
 #define ESC_GRAPHICS_PANEL "GraphicsPanel" // frame name; the copy of VideoPanel that UI_SetGameMenuOptionsPage shows
-#define ESC_ROWS 5 // popup rows on a page; VideoPanel's four and the Graphics page's copied fifth
+#define ESC_ROWS 7 // popup rows on a page; VideoPanel's four and the Graphics page's three copies below them
 
 typedef struct { frameDef_t *label, *popup; } escRow_t; /* one popup row: its label and POPUPMENU */
 
@@ -20,12 +21,13 @@ typedef struct { frameDef_t *label, *popup; } escRow_t; /* one popup row: its la
 static cstring_t const esc_slots[] = { "Particles", "Lights", "Shadows", "Occlusion" };
 /* VideoPanel's read-only rows (<row>Label, <row>Value): retail showed restart-only settings there, none of which exist. */
 static cstring_t const esc_text_rows[] = { "Resolution", "ModelDetail", "AnimQuality", "TextureQuality", "SpellFilter" };
-/* The Gamma slider's frames, hidden on the Graphics page. */
-static cstring_t const esc_gamma[] = { "GammaLabel", "GammaSlider", "GammaNotch", "GammaDarkLabel", "GammaBrightLabel" };
+/* The Gamma slider's frames, hidden on the Graphics page. GammaLabel stays, empty: the first row hangs from it, and a
+ * hidden frame is not written to the window, so an anchor on it would fall back to the panel. */
+static cstring_t const esc_gamma[] = { "GammaSlider", "GammaNotch", "GammaDarkLabel", "GammaBrightLabel" };
 
 #define ESC_SLOTS (sizeof(esc_slots) / sizeof(*esc_slots))
 _Static_assert(VIDEO_ROW_COUNT <= ESC_SLOTS, "the Video page has four popup rows");
-_Static_assert(GRAPHICS_ROW_COUNT <= ESC_ROWS, "the Graphics page has four popup rows and a copied fifth");
+_Static_assert(GRAPHICS_ROW_COUNT <= ESC_ROWS, "the Graphics page has four popup rows and three copied below them");
 
 static frameDef_t *EscFind(frameDef_t *root, cstring_t prefix, cstring_t name, cstring_t suffix) {
     char text[sizeof(((frameDef_t *)0)->Name)];
@@ -72,8 +74,9 @@ static void EscConfigureVideo(EscMenuOptionsPanel_t *o) {
     }
 }
 
-/* The Graphics page: a copy of VideoPanel without Gamma or the text rows, its first row where Gamma's label was and a
- * fifth row, copied from Occlusion, placed below Occlusion as Occlusion is below Shadows. */
+/* The Graphics page: a copy of VideoPanel without Gamma or the text rows, its rows where the Video page has them and
+ * more rows, each copied from Occlusion and placed below the one before as Occlusion is below Shadows. The first row
+ * stays in its FDF place, not Gamma's: there its popup touched the title, and the rows of the two pages line up. */
 static frameDef_t *EscBuildGraphics(EscMenuOptionsPanel_t *o) {
     frameDef_t *panel = UI_CloneFrameTree(o->VideoPanel, (frameDef_t *)o->VideoPanel->Parent), *title;
     escRow_t rows[ESC_ROWS];
@@ -83,11 +86,13 @@ static frameDef_t *EscBuildGraphics(EscMenuOptionsPanel_t *o) {
     }
     snprintf(panel->Name, sizeof(panel->Name), ESC_GRAPHICS_PANEL);
     EscRows(panel, rows);
-    rows[4] = (escRow_t){ UI_CloneFrameTree(rows[3].label, panel), UI_CloneFrameTree(rows[3].popup, panel) };
-    UI_TakePlace(rows[4].label, rows[3].label, rows[2].label, rows[3].label);
-    UI_TakePlace(rows[4].popup, rows[3].popup, rows[2].popup, rows[3].popup);
-    UI_TakePlace(rows[0].label, EscFind(panel, "", "GammaLabel", ""), NULL, NULL);
+    for (uint32_t i = ESC_SLOTS; i < ESC_ROWS; i++) {
+        rows[i] = (escRow_t){ UI_CloneFrameTree(rows[3].label, panel), UI_CloneFrameTree(rows[3].popup, panel) };
+        UI_TakePlace(rows[i].label, rows[3].label, rows[2].label, rows[i - 1].label);
+        UI_TakePlace(rows[i].popup, rows[3].popup, rows[2].popup, rows[i - 1].popup);
+    }
     FOR_LOOP(i, sizeof(esc_gamma) / sizeof(*esc_gamma)) UI_SetHidden(EscFind(panel, "", esc_gamma[i], ""), true);
+    if ((title = EscFind(panel, "", "GammaLabel", ""))) UI_SetText(title, "%s", "");
     if ((title = EscFind(panel, "", "VideoTitleText", ""))) UI_SetText(title, "Graphics Options");
     FOR_LOOP(i, ESC_ROWS) {
         UI_SetHidden(rows[i].label, i >= GRAPHICS_ROW_COUNT), UI_SetHidden(rows[i].popup, i >= GRAPHICS_ROW_COUNT);

@@ -116,8 +116,9 @@ static void CL_MusicSendFinished(uint32_t session_id);
 static void CL_MusicSendSelected(uint32_t session_id, uint32_t index, int32_t position_ms);
 static void CL_MusicSendThematicSnapshot(uint32_t thematic_session_id);
 
+/* Music at zero volume pauses, as retail's Music checkbox did, so raising the slider resumes the same track. */
 static bool CL_MusicUserEnabled(void) {
-    return Cvar_Integer("s_music", 1) != 0;
+    return Cvar_Value("s_musicvolume", 1.0f) > 0;
 }
 
 static float CL_MusicUserVolume(void) {
@@ -737,7 +738,6 @@ static void CL_MusicSendThematicSnapshot(uint32_t thematic_session_id) {
 }
 
 void CL_MusicInit(void) {
-    Cvar_Get("s_music", "1", CVAR_ARCHIVE | CVAR_UI);
     Cvar_Get("s_musicvolume", "1", CVAR_ARCHIVE | CVAR_UI);
     memset(&cl_music, 0, sizeof(cl_music));
     cl_music.music_volume = 127;

@@ -21,6 +21,7 @@
 #include "ed_props.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_tables.h"
 #include "ed_unit.h"
 #include "ed_models.h"
 #include "ed_newmap.h"
@@ -146,6 +147,10 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_MENU_MODULE_SOUND] = "WESTRING_MENU_MODULE_SOUND",
     [S_MENU_IMPORTMANAGER] = "WESTRING_MENU_IMPORTMANAGER",
     [S_MENU_SELECTALL] = "WESTRING_MENU_SELECTALL",
+    [S_MENU_RANDOMGROUPS] = "WESTRING_MENU_RANDOMGROUPS",
+    [S_MENU_ITEMTABLES] = "WESTRING_MENU_ITEMTABLES",
+    [S_RANDOMGROUPS] = "WESTRING_RANDOMGROUPS",
+    [S_ITEMTABLES] = "WESTRING_ITEMTABLES",
     [S_MENU_CUT] = "WESTRING_MENU_CUT",
     [S_MENU_COPY] = "WESTRING_MENU_COPY",
     [S_MENU_PASTE] = "WESTRING_MENU_PASTE",
@@ -607,7 +612,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadCliffs(ini);
     Ed_ScriptStrings(ini);
     Ed_LoadProps(ini);
-    Ed_LoadScen(ini);
+    Ed_LoadScen(ini), Ed_LoadTables(ini);
     Ed_LoadRegions(ini);
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);

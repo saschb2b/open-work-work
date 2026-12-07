@@ -34,7 +34,7 @@ static bool Online_LiveGameRun(cstring_t role, cstring_t room) {
     /* Main-menu initialization intentionally leaves Internet play. Complete
      * that phase before enabling the online lobby, as the normal UI does. */
     Cvar_Set("online_mode", "0");
-    Cvar_Set("vid_hidden", "1"); Cvar_Set("s_sound", "0");
+    Cvar_Set("vid_hidden", "1"); Cvar_Set("s_mastervolume", "0");
     Cvar_Set("ui_skip_transitions", "1");
     Cvar_Set("cl_camera_edge_scroll", "0");
     Cvar_Set("name", host ? "Acceptance host" : "Acceptance guest");

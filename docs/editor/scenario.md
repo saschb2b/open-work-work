@@ -23,7 +23,7 @@ The pages:
   or format 28 on, `W3_NeutralSlot`): number, name (a `war3map.wts` entry), colour, race, controller and fixed start
   location. An empty slot shows None with its other fields greyed. A controller given to an empty slot adds the
   player (`W3_AddPlayer`): Human, named `WESTRING_PLAYER` and its number in a new `war3map.wts` entry, its start where
-  the map's start location for it stands or else a new start location at the playable area's centre, a member of
+  the map's start location for it stands or else a new start location beside the others ([start locations](start-locations.md)), a member of
   the first force when no force holds its bit. None takes the player out (`W3_RemovePlayer`) with its start
   locations, its bit in every force and in the other players' ally priorities. The Unit palette's owners follow on OK.
 - **Forces**: Use Custom Forces (`0x40`) and Fixed Player Settings (`0x20`); the tree of forces and their players;

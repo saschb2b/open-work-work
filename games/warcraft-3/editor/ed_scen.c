@@ -151,7 +151,7 @@ static void Ed_ScenOK(void) {
 /* A controller menu entry for a slot: an empty slot's controller becomes the player's, a user's, computer's, neutral
  * or rescuable one's changes, and None takes the player out (its name field empties). A new player is Human (TODO:
  * World Editor 1.29.2's race for one is not compared), named WESTRING_PLAYER and its number, a start location placed
- * at the playable area's centre where none stands for it. */
+ * beside the others where none stands for it (W3_PlaceStart). */
 static void Ed_SCControl(w3iFile_t *w, uint32_t number, uint32_t control) {
     w3iPlayer_t *p = Ed_SCPlayer(w, number);
     unitsFile_t *units = ed_sc.work.units;

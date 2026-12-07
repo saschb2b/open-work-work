@@ -36,6 +36,9 @@ void R_UploadShader(shaderProg_t *prog, void const *state);
     { offsetof(SHADER_TYPE, field), "u_" #field, type, prec, count, 0, false }
 #define BZ_UNIFORM_5(field, type, prec, count, count_field) \
     { offsetof(SHADER_TYPE, field), "u_" #field, type, prec, count, offsetof(SHADER_TYPE, count_field), true }
+/* A uniform whose value is a member of a nested state struct (scene.eye): GLSL names cannot hold the dot. */
+#define UNIFORM_AT(field, name, type, prec) \
+    { offsetof(SHADER_TYPE, field), "u_" #name, type, prec, 0, 0, false }
 #define BZ_UNIFORM_SELECT(_1, _2, _3, _4, _5, NAME, ...) NAME
 #define UNIFORM(...) BZ_UNIFORM_SELECT(__VA_ARGS__, BZ_UNIFORM_5, BZ_UNIFORM_4, BZ_UNIFORM_3)(__VA_ARGS__)
 #define ATTRIB(field, attrib_id, type) \

@@ -270,8 +270,10 @@ static void G_EnterScorePresentation(void) {
 
 #ifdef BZ_TESTS
 bool G_ScoreTransitionPending(void) { return score_transition.pending; }
-/* Test harness resets transient state between independent test cases. */
-void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); }
+/* Test harness resets transient state between independent test cases: the score transition and the level change a
+ * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
+static void G_ResetDifficultyTransition(void);
+void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
 #endif
 
 void G_FlushScoreTransition(void) {
@@ -1944,6 +1946,7 @@ static void G_RunFrame(void) {
 
     G_PerfMark(G_PERF_ENTITIES);
     G_RunEntities();
+    G_UpdateLoopVolumes();
 
     /* The client needs only this recipient-safe activity bit for the gamepad
      * bulk-select filter; do not replicate a unit's target or order details. */
@@ -2600,6 +2603,8 @@ wc3MinimapContact_t G_WC3_MinimapMarkerForEntity(edict_t const *ent, entityState
 static bool G_IsSnapshotPriorityEntity(uint32_t player, edict_t const *ent) {
     entityState_t state;
     if (!ent) return false;
+    /* The map's ambience is one entity off screen: it must outrank scenery when a snapshot is full. */
+    if (ent->s.flags & EF_SOUND_EVERYWHERE) return true;
     state = ent->s;
     if ((state.renderfx & RF_HIDDEN) && S_UnitUsesInvisibilityRenderFlag(ent) &&
         !S_UnitIsInvisibleToPlayer(ent, player))

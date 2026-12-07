@@ -141,7 +141,9 @@ for corpse decay. The movement regressions cover the real income scheduler, inco
 restoration.
 
 `Aent` has two distinct initiation paths. Normal `entangle`/`autoentangle` create the authored overlay and enter autonomous Night Elf
-construction. `entangleinstant`/`autoentangleinstant` bind the same overlay immediately without starting the construction clock; this
+construction. `entangleinstant`/`autoentangleinstant` bind the same overlay immediately without starting the construction clock
+and spawn it without Birth (`SP_SpawnAtLocationNoBirth`): `egol`'s Birth is 60 s of the plain Gold Mine growing its roots, so the
+start's mine looked unentangled for its first minute when the instant path played it; this
 is the path used by Blizzard's standard Night Elf melee-start script after it creates the Tree of Life near the starting Gold Mine.
 That script places the tree 650 units from the mine toward the start, clamped to 3.5 cells around the mine, and relies
 on `CreateUnitAtLoc` leaving it there: a rooted Ancient is a structure, which the free-spot search of CreateUnit does

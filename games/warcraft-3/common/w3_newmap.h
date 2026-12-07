@@ -5,6 +5,7 @@
 #include "games/warcraft-3/common/w3_minimap.h"
 #include "games/warcraft-3/common/w3_shadow.h"
 #include "games/warcraft-3/common/w3_triggers.h"
+#include "games/warcraft-3/common/w3_units.h"
 
 /* A new map as World Editor 1.29.2's File > New Map makes it (w3_newmap.c, docs/editor/new-map.md): the terrain of the
  * chosen size, tileset, tile, cliff level and water, war3map.w3i with one player and one force, their texts in
@@ -61,6 +62,7 @@ typedef struct {
     w3ShadowTables_t *shadows;
     w3MinimapTables_t *minimap;
     w3Triggers_t const *triggers; /* war3map.wtg and war3map.wct: World Editor's default triggers; NULL leaves both out */
+    w3UnitSite_t const *start;    /* the start location (its terrain is the new map's): player 1 gets one; NULL: none */
 } w3NewMap_t;
 
 extern int32_t const w3_new_margins[4]; /* the camera margins New Map gives: left, right, bottom, top */

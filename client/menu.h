@@ -159,6 +159,7 @@ typedef struct {
     /* Sound */
     void (*PlaySound)(uint32_t kit_id);
     void (*PlaySoundByName)(cstring_t name);
+    cstring_t (*AudioDevice)(uint32_t index); /* the index-th sound output device's name, NULL past the last */
     void (*PlayMusic)(cstring_t playlist);
     void (*StopMusic)(void);
 

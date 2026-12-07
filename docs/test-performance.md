@@ -172,6 +172,9 @@ HUD it asserts against. When adding tests, check order independence with a few s
 for i in 0 1 2 3 4 5 6; do TEST_SHARD=$i/7 build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'; done
 ```
 
+`TEST_ORDER=reverse` and `TEST_ORDER=shuffle[:seed]` catch more of them than shard counts do
+([order-independent tests](unit-testing-cookbook.md#order-independent-tests)).
+
 `TEST_SLOW_MS=<ms>` prints every test at or above that wall time and the run total:
 
 ```sh

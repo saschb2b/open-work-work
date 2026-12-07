@@ -351,6 +351,10 @@ void G_RegisterSelectSounds(edict_t *self, cstring_t label) {
  * missing — sounds simply won't fire for that unit. */
 static void G_RegisterUnitSounds(edict_t *self) {
     cstring_t label = self->data.UnitUI->soundLabel;
+    cstring_t move = self->data.UnitProfile ? self->data.UnitProfile->movementSoundLabel : NULL;
+    /* The walking loop (AmbienceSounds' HumanKnightMovement, ...) is independent of the unit's voice label. */
+    if (W3_AssetPath(move)) G_InitSounds(self), self->sound->movement = (uint16_t)G_SoundLabelIndex(move);
+    else if (self->sound) self->sound->movement = 0;
     if (!label || !label[0]) return;
     G_RegisterSelectSounds(self, label);
     /* Ordinary order and ready variants are cached per unit. YesAttack and

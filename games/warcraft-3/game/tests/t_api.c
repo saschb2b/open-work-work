@@ -5744,11 +5744,14 @@ TEST(wc3_api, jass_create_sound_filename_with_label_keeps_explicit_file_and_uses
     void (*old_sound)(edict_t *, int, int, float, float, float) = game_test_media.Sound;
     int (*old_soundindex)(cstring_t) = game_test_media.SoundIndex;
     __typeof__(game_test_media.SoundIndexAlias) old_sound_alias = game_test_media.SoundIndexAlias;
+    __typeof__(game_test_media.SoundPolicy) old_sound_policy = game_test_media.SoundPolicy;
 
     recipient->client = gc; gc->ps.number = 0; gc->connected = true; currentplayer = &gc->ps;
     ui_sound_calls = 0; ui_sound_value = 0; ui_sound_volume = 0.0f; ui_sound_path[0] = '\0';
     game_test_media.Sound = capture_ui_sound; game_test_media.SoundIndex = capture_ui_sound_index; game_test_media.SoundIndexAlias = capture_ui_sound_index_alias;
 
+    /* The label gives the file its row's playback policy, so the sound is sent with one. */
+    game_test_media.SoundPolicy = capture_ui_sound_policy;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local sound s = CreateSoundFilenameWithLabel(\"Sound\\\\Custom\\\\explicit.wav\", false, false, false, 0, 0, \"FootmanWarcry\")\n"
@@ -5760,6 +5763,7 @@ TEST(wc3_api, jass_create_sound_filename_with_label_keeps_explicit_file_and_uses
     T_FEQ(ui_sound_volume, 0.25f, 0.001f);
 
     game_test_media.SoundIndex = old_soundindex; game_test_media.SoundIndexAlias = old_sound_alias; game_test_media.Sound = old_sound; currentplayer = NULL;
+    game_test_media.SoundPolicy = old_sound_policy;
     G_SetSLKRows("UnitAckSounds", old_rows); free_slk_rows(rows);
 }
 
@@ -5783,11 +5787,14 @@ TEST(wc3_api, jass_set_sound_params_from_label_keeps_filename_and_uses_dialog_pa
     void (*old_sound)(edict_t *, int, int, float, float, float) = game_test_media.Sound;
     int (*old_soundindex)(cstring_t) = game_test_media.SoundIndex;
     __typeof__(game_test_media.SoundIndexAlias) old_sound_alias = game_test_media.SoundIndexAlias;
+    __typeof__(game_test_media.SoundPolicy) old_sound_policy = game_test_media.SoundPolicy;
 
     recipient->client = gc; gc->ps.number = 0; gc->connected = true; currentplayer = &gc->ps;
     ui_sound_calls = 0; ui_sound_value = 0; ui_sound_volume = 0.0f; ui_sound_path[0] = '\0';
     game_test_media.Sound = capture_ui_sound; game_test_media.SoundIndex = capture_ui_sound_index; game_test_media.SoundIndexAlias = capture_ui_sound_index_alias;
 
+    /* The label gives the file its row's playback policy, so the sound is sent with one. */
+    game_test_media.SoundPolicy = capture_ui_sound_policy;
     T_ASSERT(run_test_jass(
         "function main takes nothing returns nothing\n"
         "  local sound s = CreateSound(\"Sound\\\\Custom\\\\voice.wav\", false, false, false, 0, 0, \"DefaultEAXON\")\n"
@@ -5800,6 +5807,7 @@ TEST(wc3_api, jass_set_sound_params_from_label_keeps_filename_and_uses_dialog_pa
     T_FEQ(ui_sound_volume, 0.5f, 0.001f);
 
     game_test_media.SoundIndex = old_soundindex; game_test_media.SoundIndexAlias = old_sound_alias; game_test_media.Sound = old_sound; currentplayer = NULL;
+    game_test_media.SoundPolicy = old_sound_policy;
     G_SetSLKRows("DialogSounds", old_rows); free_slk_rows(rows);
 }
 
@@ -9784,6 +9792,7 @@ TEST(wc3_api, controller_input_preserves_scripted_ownership) {
 TEST(wc3_api, client_begin_applies_local_camera_default_before_map_scripts) {
     gameClient_t *gc = &game.clients[0];
     bool scripts_started = level.scriptsStarted;
+    mapInfo_t const saved_info = world.info; /* the zoom override below must not reach later tests' cameras */
     float old_target;
 
     /* Exercise the real ClientInput -> ClientBegin path used by signon. */
@@ -9819,6 +9828,7 @@ TEST(wc3_api, client_begin_applies_local_camera_default_before_map_scripts) {
 
     level.camera_preferences[0] = (clientCameraPreference_t){0};
     level.scriptsStarted = scripts_started;
+    world.info = saved_info;
 }
 
 /* Minimap focus must reach the server camera, clear unit tracking, and respect scripted control. */

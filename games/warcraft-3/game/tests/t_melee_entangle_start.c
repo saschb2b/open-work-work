@@ -163,6 +163,8 @@ TEST(wc3_melee_entangle_start, tree_of_life_stands_where_blizzard_j_puts_it_and_
     T_EQ(overlay->s.player, MES_PLAYER);
     T_EQ(G_GetMineOverlay(overlay)->parent, fix.mine);
     T_NULL(G_GetConstruction(overlay));
+    /* entangleinstant shows the finished mine at once: Birth (60 s of the plain mine growing roots) played before. */
+    T_ASSERT(!overlay->currentmove || strcmp(overlay->currentmove->animation, "birth"));
 
     /* A Wisp of the start boards the Entangled Gold Mine. */
     wisp = alloc_test_unit(MAKEFOURCC('e','w','s','p'), spot.x, spot.y + 160.0f);

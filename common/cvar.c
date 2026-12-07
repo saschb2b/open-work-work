@@ -677,11 +677,18 @@ void Cvar_Init(void) {
     Cvar_GetD("vid_native",       "0",                 CVAR_ARCHIVE, "use the current desktop resolution instead of vid_mode");
     Cvar_GetD("vid_fullscreen",   "0",                 CVAR_ARCHIVE, "window mode: 0=windowed, 1=fullscreen");
     Cvar_GetD("vid_modes",        "0",                 0,            "log SDL display modes during video initialization");
+    /* Registered here so the documented `+vid_hidden 1` is applied before the window opens: an unregistered name
+     * stayed a late command, ran after R_Init and was refused, and the "hidden" run showed its window. */
+    Cvar_GetD("vid_hidden",       "0",                 0,            "create the window hidden (scripted captures)");
     Cvar_GetD("r_particles",      "2",                 CVAR_ARCHIVE | CVAR_UI,
               "particle emitters: 0=low (a quarter of the emissions), 1=medium (half), 2=high (all)");
     Cvar_GetD("r_ground_cull",    "1",                 CVAR_ARCHIVE, "skip off-screen Warcraft III ground segments");
     Cvar_GetD("r_unit_shadows",   "1",                 CVAR_ARCHIVE | CVAR_UI,
               "shadows: 0=off, 1=classic (shadow textures and baked terrain shadows), 2=real-time shadow map");
+    Cvar_GetD("r_lighting",       "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "lighting: 0=classic (per-vertex, clipped, linear fog), 1=enhanced (per-pixel HDR, filmic tone curve, aerial fog)");
+    Cvar_GetD("r_water",          "0",                 CVAR_ARCHIVE | CVAR_UI,
+              "water: 0=classic (textured, depth-tinted), 1=enhanced (sky reflection, sparkle, depth shading, shore foam)");
     Cvar_GetD("r_anisotropy",     "1",                 CVAR_ARCHIVE | CVAR_UI,
               "anisotropic texture filtering: 1=off, 2, 4, 8 or 16 (up to the driver's maximum)");
     Cvar_GetD("r_vsync",          "0",                 CVAR_ARCHIVE | CVAR_UI, "vertical sync: 0=off (use for perf testing), 1=on");
@@ -703,8 +710,15 @@ void Cvar_Init(void) {
     Cvar_GetD("r_fxaa",           "0",                 CVAR_ARCHIVE | CVAR_UI, "FXAA on the 3D view: 0=off, 1=on");
     Cvar_GetD("r_gamma",          "1",                 CVAR_ARCHIVE | CVAR_UI,
               "display gamma over the whole frame: 1=unchanged, above 1 brighter, below darker");
-    Cvar_GetD("s_sound",          "1",                 CVAR_ARCHIVE | CVAR_UI, "enable game sound effects");
     Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");
     Cvar_GetD("s_responses",      "1",                 CVAR_ARCHIVE | CVAR_UI, "play unit responses (spoken replies)");
+    Cvar_GetD("s_mastervolume",   "1",                 CVAR_ARCHIVE | CVAR_UI, "volume of everything heard: 0.0..1.0");
+    Cvar_GetD("s_voicevolume",    "1",                 CVAR_ARCHIVE | CVAR_UI, "speech volume (dialogue, unit responses): 0.0..1.0");
+    Cvar_GetD("s_ambientvolume",  "1",                 CVAR_ARCHIVE | CVAR_UI, "ambience volume (day/night loops, doodads): 0.0..1.0");
+    Cvar_GetD("s_uivolume",       "1",                 CVAR_ARCHIVE | CVAR_UI, "interface sound volume (clicks, alerts): 0.0..1.0");
+    Cvar_GetD("s_dynamics",       "0",                 CVAR_ARCHIVE | CVAR_UI, "audio mode: 0=wide, 1=normal, 2=night (quiet listening)");
+    Cvar_GetD("s_mono",           "0",                 CVAR_ARCHIVE | CVAR_UI, "1=both ears hear the same mono mix");
+    Cvar_GetD("s_background",     "1",                 CVAR_ARCHIVE | CVAR_UI, "0=silence while the window is not focused");
+    Cvar_GetD("s_device",         "",                  CVAR_ARCHIVE,           "output device name; empty is the system's default");
     Cvar_GetD("cl_subtitles",     "1",                 CVAR_ARCHIVE | CVAR_UI, "show cinematic dialogue text");
 }

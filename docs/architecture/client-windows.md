@@ -128,7 +128,7 @@ Options-style pages are authored by the game module but edit preferences that li
 
 | Piece | Owner | Role |
 |-------|-------|------|
-| `CVAR_UI` flag | the subsystem that registers the cvar | Declares "server-authored UI may edit this". Set at `Cvar_Get` time, e.g. `s_sound`/`s_volume` in `common/cvar.c`, `s_music`/`s_musicvolume` in `CL_MusicInit`. |
+| `CVAR_UI` flag | the subsystem that registers the cvar | Declares "server-authored UI may edit this". Set at `Cvar_Get` time, e.g. `s_volume`/`s_mastervolume` in `common/cvar.c`, `s_musicvolume` in `CL_MusicInit`. |
 | Control table | the authoring game module | One `{ control, cvar, checkbox\|slider }` row per control. WC3 Sound page: `options_cvar_controls[]` in `games/warcraft-3/game/hud/hud_menu.c`. Each row becomes the control's `onclick`. The Video and Graphics pages' gamma slider and popups are set up by `games/warcraft-3/game/hud/hud_menu_video.c` from the rows both Options screens share (`games/warcraft-3/common/video_options.h`). |
 | Binding + transaction | `client/cl_window.c` | Decodes the action, checks the flag, applies the edit live, and logs previous values for Cancel. |
 

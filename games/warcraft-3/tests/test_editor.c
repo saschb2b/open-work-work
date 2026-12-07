@@ -28,7 +28,7 @@ static void TE_RenderFrame(viewDef_t const *view) {
     terrainMask_t const *m = &view->terrain_mask;
     te.renders++, te.fogless += !!(view->rdflags & RDF_NOFOG), te.blighted = 0;
     FOR_LOOP(i, m->cells ? m->width * m->height : 0) te.blighted += m->cells[i] != 0;
-    te.mask = *m;
+    te.mask = *m, te.water = view->waterBaseColor;
     te.num_ents = MIN(view->num_entities, TE_MAX_ENTITIES);
     if (te.num_ents) memcpy(te.ents, view->entities, te.num_ents * sizeof(*te.ents));
 }
