@@ -23,6 +23,8 @@ typedef struct {
 
 #define AI_CAST_AREA_UNITS 2 // units; BZ_COMPAT_GUESS, retail's count is unknown; enemies an area spell must reach
 #define AI_CAST_LINE_INSET 1.0f // world units; keeps a line spell's cast point inside Rng against float rounding
+#define AI_CAST_HEAL_MISSING 0.25f // fraction of max life; BZ_COMPAT_GUESS, retail's is unknown; a friend must have lost this much before a heal is spent on it
+#define AI_CAST_SAVE_LIFE 0.25f // fraction of max life; BZ_COMPAT_GUESS, retail's is unknown; at or under it a caster raises its self-preservation spell
 
 /* Where the hostile area of a behaviour class lies. Owned by the area class of this file: it decides the point
  * of the cast and which units a cast would reach. */
@@ -48,6 +50,14 @@ typedef struct {
     vec2_t from, dir;
     float len, radius;
 } aiArea_t;
+
+/* One behaviour class of supporting spell, read by ai_cast_support: the registered procedure, the target shape its
+ * rule casts with and the rule, which picks a target (a friend in need, the caster, nothing) and casts. */
+typedef struct {
+    abilityProc_t proc;
+    spellTargetType_t type;
+    bool (*cast)(edict_t *caster, abilityitem_t const *item, uint32_t level);
+} aiSupportClass_t;
 
 static aiAreaClass_t const ai_area_classes[] = {
     { CAbilityStomp, AI_AREA_CASTER },
@@ -95,12 +105,15 @@ static bool ai_cast_wasted(uint32_t code, uint32_t level, edict_t *target) {
     return false;
 }
 
-/* Everything the order itself checks for this target (relation, cast range, the row's target list with magic
- * immunity and visibility, the ability's own validation) plus the waste rule. */
-static bool ai_cast_enemy_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target) {
+/* Everything the order itself checks for this target (an enemy when `enemy`, else a friend or the caster itself;
+ * cast range, the row's target list with magic immunity and visibility, the ability's own validation) plus the
+ * waste rule. */
+static bool ai_cast_target_valid(edict_t *caster, abilityitem_t const *item, uint32_t level, edict_t *target,
+                                 bool enemy) {
     spellTarget_t st = MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target);
     abilityCall_t call = MAKE(abilityCall_t, .item = item, .target = &st);
-    return target != caster && S_SpellIsAliveTarget(target) && S_SpellIsEnemy(caster, target) &&
+    return S_SpellIsAliveTarget(target) &&
+        (enemy ? S_SpellIsEnemy(caster, target) : S_SpellIsFriend(caster, target)) &&
         S_SpellTargetInRange(caster, target, S_SpellRange(item->code, level)) &&
         S_SpellAllowsTarget(item->code, caster, target) && S_AbilityMessage(caster, A_VALIDATE, &call) &&
         !ai_cast_wasted(item->code, level, target);
@@ -122,9 +135,9 @@ static bool ai_cast_enemy_unit(edict_t *caster, abilityitem_t const *item, uint3
         !S_SpellTargetHasToken(targs, "enemy", NULL) || S_SpellTargetHasToken(targs, "friend", NULL) ||
         S_SpellTargetHasToken(targs, "self", NULL) || S_SpellTargetHasToken(targs, "player", NULL) ||
         S_SpellTargetHasToken(targs, "ally", NULL)) return false;
-    if (!ai_cast_enemy_valid(caster, item, level, best)) {
+    if (!ai_cast_target_valid(caster, item, level, best, true)) {
         best = NULL;
-        FILTER_EDICTS(target, ai_cast_enemy_valid(caster, item, level, target)) {
+        FILTER_EDICTS(target, ai_cast_target_valid(caster, item, level, target, true)) {
             float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
             if (dist < best_dist) best = target, best_dist = dist;
         }
@@ -195,10 +208,130 @@ static bool ai_cast_enemy_area(edict_t *caster, abilityitem_t const *item, uint3
     return ai_area_worth(caster, item, level, &area) && S_CastPointTargetSpell(caster, item->code, &point);
 }
 
-/* Add a class as a row: heals, buffs and summons are not written yet. */
+static float ai_life(edict_t const *unit) { return unit->health.max_value > 0.0f ? unit->health.value / unit->health.max_value : 1.0f; }
+
+/* Does a target list name a side? Holy Light's and Death Coil's (`notself`) name none: they are for both. */
+static bool ai_targs_name_side(cstring_t targs) {
+    static cstring_t const sides[] = { "friend", "self", "player", "ally", "enemy", "neutral" };
+    FOR_LOOP(i, targs ? sizeof(sides) / sizeof(*sides) : 0)
+        if (S_SpellTargetHasToken(targs, sides[i], NULL)) return true;
+    return false;
+}
+
+/* Heals: the friend, the caster too where the row allows it, that has lost AI_CAST_HEAL_MISSING of its life and has
+ * the least left. A row that names no side is for enemies too, and the ability's own validation says which (Holy
+ * Light hurts the undead, Death Coil all others): with no friend to heal, the unit the caster is attacking takes it
+ * when that validation lets it. BZ_COMPAT_GUESS: retail's threshold and choice are not known. */
+static bool ai_cast_heal(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *best = NULL, *goal = ai_cast_attack_target(caster);
+    FILTER_EDICTS(target, ai_life(target) <= 1.0f - AI_CAST_HEAL_MISSING &&
+                  ai_cast_target_valid(caster, item, level, target, false))
+        if (!best || ai_life(target) < ai_life(best)) best = target;
+    if (!best && !ai_targs_name_side(G_AbilityLevel(item->code, level)->targs) &&
+        ai_cast_target_valid(caster, item, level, goal, true)) best = goal;
+    return best && S_CastUnitTargetSpell(caster, item->code, best);
+}
+
+/* Buffs on a friend (Anti-magic Shell): the nearest of the caster and the friends that are fighting, that does not
+ * carry the buff yet. */
+static bool ai_cast_buff(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *best = NULL;
+    float best_dist = FLT_MAX;
+    FILTER_EDICTS(target, (target == caster || ai_cast_attack_target(target)) &&
+                  ai_cast_target_valid(caster, item, level, target, false)) {
+        float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
+        if (dist < best_dist) best = target, best_dist = dist;
+    }
+    return best && S_CastUnitTargetSpell(caster, item->code, best);
+}
+
+/* Buffs the caster casts around or on itself (Berserk, Roar, Avatar): while it does not carry the buff yet. A row
+ * without a BuffID (Avatar's) is held back by the ability's own validation while it lasts. */
+static bool ai_cast_self(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return !ai_cast_wasted(item->code, level, caster) && S_CastNoTargetSpell(caster, item->code);
+}
+
+/* Self-preservation (Divine Shield, Wind Walk): the same, only at or under AI_CAST_SAVE_LIFE of the caster's life. */
+static bool ai_cast_save(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    return ai_life(caster) <= AI_CAST_SAVE_LIFE && ai_cast_self(caster, item, level);
+}
+
+/* Is `unit` alive and made by the caster's `code`? A summon carries the ability that made it (summon_ability), a
+ * Phoenix is the row's UnitID with the caster as owner, and an illusion carries the buff of the ability. */
+static bool ai_summon_of(edict_t *caster, uint32_t code, uint32_t level, edict_t *unit) {
+    if (unit->owner != caster || !S_SpellIsAliveTarget(unit)) return false;
+    if (unit->summon_ability == code || unit->class_id == S_SpellUnitId(code, level)) return true;
+    FOR_LOOP(i, (unit->aiflags & AI_ILLUSION) && unit->unit_state ? MAX_UNIT_STATUSES : 0)
+        if (unit->unit_state->statuses[i].level && unit->unit_state->statuses[i].source_ability == code) return true;
+    return false;
+}
+
+/* Summons: in a fight, when none of the caster's summons from this ability is out. Most of them replace the last
+ * cast's summons, so a second cast would only buy them new timed life. */
+static bool ai_cast_summon(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    FILTER_EDICTS(unit, ai_summon_of(caster, item->code, level, unit)) return false;
+    return S_CastNoTargetSpell(caster, item->code);
+}
+
+/* Dispels on an area (Dispel Magic, Disenchant, Devour Magic): on the nearest unit in cast range the area could
+ * reach that carries what Abolish Magic's autocast would take off it (a positive buff on an enemy, a negative one on
+ * a friend) or is an enemy summon it hurts. BZ_COMPAT_GUESS: the area also strips the buffs of the caster's own
+ * units beside that unit; retail's weighing is not known. */
+static bool ai_cast_dispel(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    edict_t *best = NULL;
+    float best_dist = FLT_MAX, range = S_SpellRange(item->code, level);
+    FILTER_EDICTS(target, S_SpellIsAliveTarget(target) && S_SpellTargetInRange(caster, target, range) &&
+                  S_SpellAllowsAreaTarget(item->code, caster, target) &&
+                  !S_UnitIsInvisibleToPlayer(target, caster->s.player) && S_DispelSense(caster, item->code, target)) {
+        float const dist = Vector2_distance(&target->s.origin2, &caster->s.origin2);
+        if (dist < best_dist) best = target, best_dist = dist;
+    }
+    return best && S_CastPointTargetSpell(caster, item->code, &best->s.origin2);
+}
+
+/* The behaviour classes of supporting spells, read by ai_cast_support. AbilityData cannot name these either: Holy
+ * Light's target list is `notself` like Death Coil's, Water Elemental's and Berserk's are `_` like Far Sight's,
+ * Dispel Magic's names no side, and `friend` is Invisibility's as much as Rejuvenation's. `type` is the target shape
+ * the rule casts with; an alias of another shape is not cast. Left out, with the reasons, in the doc. */
+static aiSupportClass_t const ai_support_classes[] = {
+    { CAbilityHolyBolt, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityDeathCoil, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityHealingWave, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityRejuvination, SPELL_TARGET_UNIT, ai_cast_heal },
+    { CAbilityAntiMagicShell, SPELL_TARGET_UNIT, ai_cast_buff },
+    { CAbilityFrenzy, SPELL_TARGET_NONE, ai_cast_self },
+    { CAbilityRoar, SPELL_TARGET_NONE, ai_cast_self },
+    { CAbilityBattleRoar, SPELL_TARGET_NONE, ai_cast_self },
+    { CAbilityAvatar, SPELL_TARGET_NONE, ai_cast_self },
+    { CAbilityDivineShield, SPELL_TARGET_NONE, ai_cast_save },
+    { CAbilityWindWalk, SPELL_TARGET_NONE, ai_cast_save },
+    { CAbilityWaterElemental, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySpiritWolf, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySpiritBeast, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySummonGrizzly, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySummonQuillbeast, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySummonWarEagle, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySummonPhoenix, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilitySpiritOfVengeance, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilityMirrorImage, SPELL_TARGET_NONE, ai_cast_summon },
+    { CAbilityDispelMagic, SPELL_TARGET_POINT, ai_cast_dispel },
+};
+
+/* Spells that support the caster's side: heals, buffs, summons, dispels and self-preservation. The registered
+ * procedure is a row of ai_support_classes and the registry row's target type is the row's. */
+static bool ai_cast_support(edict_t *caster, abilityitem_t const *item, uint32_t level) {
+    FOR_LOOP(i, sizeof(ai_support_classes) / sizeof(*ai_support_classes))
+        if (ai_support_classes[i].proc == item->ability->proc)
+            return ai_support_classes[i].type == S_SpellTargetTypeForCode(item->ability, item->code) &&
+                ai_support_classes[i].cast(caster, item, level);
+    return false;
+}
+
+/* Add a class as a row. */
 static aiCastClass_t const ai_cast_classes[] = {
     { ai_cast_enemy_unit },
     { ai_cast_enemy_area },
+    { ai_cast_support },
 };
 
 /* Can `unit` use `code` by itself now? A spell on the shared cast processor that it owns at a level, has the
@@ -255,14 +388,15 @@ bool S_TryUnitAICast(edict_t *unit) {
     move = unit->currentmove, goal = unit->goalentity;
     if (!ai_cast_any(unit)) return false;
     if (!unit->inuse || M_IsDead(unit) || !unit->currentmove || unit->currentmove == move) return true;
-    /* Most spells resolve where the caster stands and leave its move alone. A few (Thunder Bolt's family) put the
-     * caster into a cast pose: a move that only idles and has no end, which would end the attack and with it a
-     * creep's guard combat. Put the attack back, with its target and cooldown as they were, so the next swing
-     * follows. A move that does something (Devour walking up to its victim) is the spell's own and is left alone.
+    /* Most spells resolve where the caster stands and leave its move alone. A few put the caster into a cast pose, a
+     * move that only idles: Thunder Bolt's family with no end, Holy Light's with an end that only stands the caster.
+     * Either would end the attack and with it a creep's guard combat. Put the attack back, with its target and
+     * cooldown as they were, so the next swing follows; Holy Light's end is not needed, the attack is where it
+     * would have led. A move that does something (Devour walking up to its victim) is the spell's own and stays.
      * HACK: the cast's animation is kept over the attack's cooldown move and repeats until the next swing,
      * because those cast poses have no end of their own; a cast point and backswing in the cast pipeline would
      * end them, for a player's cast as well. */
-    if (unit->currentmove->think != ai_idle || unit->currentmove->endfunc) return true;
+    if (unit->currentmove->think != ai_idle) return true;
     anim = unit->animation;
     unit_setmove(unit, move);
     unit->goalentity = goal;
