@@ -387,7 +387,10 @@ static abilityUpgradeRequirement_t G_GetAbilityUpgradeRequirement(
     return result;
 }
 
-float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
+/* The owner's researched value of one effect over the unit's Upgrades Used: Base plus Mod per further level, from any
+ * of the four slots. A nonzero code takes only the slots naming that rawcode (raud's ability); found is set when a
+ * researched slot holds the effect at all, for effects with no number (rauv). */
+static float G_UnitUpgradeEffectSum(edict_t const *unit, uint32_t effect, uint32_t code, bool *found) {
     gameClient_t *owner;
     char token[64];
     float bonus = 0.0f;
@@ -401,10 +404,26 @@ float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
         memcpy(&upgrade_id, token, sizeof(upgrade_id)); upgrade = G_UpgradeData(upgrade_id);
         level = G_GetPlayerTechResearchedLevel(owner, upgrade_id);
         if (!upgrade || upgrade->id != upgrade_id || level <= 0) continue;
-        FOR_LOOP(i, 4) if (upgrade->effect[i] == effect)
+        FOR_LOOP(i, 4) if (upgrade->effect[i] == effect && (!code || upgrade->effectCode[i] == code)) {
             bonus += G_UpgradeEffectValue(upgrade, i, level);
+            if (found) *found = true;
+        }
     }
     return bonus;
+}
+
+float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect) {
+    return G_UnitUpgradeEffectSum(unit, effect, 0, NULL);
+}
+
+float G_UnitUpgradeAbilityBonus(edict_t const *unit, uint32_t effect, uint32_t ability) {
+    return ability ? G_UnitUpgradeEffectSum(unit, effect, ability, NULL) : 0.0f;
+}
+
+bool G_UnitHasUpgradeEffect(edict_t const *unit, uint32_t effect) {
+    bool found = false;
+    G_UnitUpgradeEffectSum(unit, effect, 0, &found);
+    return found;
 }
 
 /* Command abilities such as Footman Defend are authored on the unit before

@@ -185,7 +185,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Building Damage Rendering](building-damage-rendering.md)
 - [Human Barracks Unit Abilities](human-barracks-unit-abilities.md)
 - [Research And Upgrades](research-and-upgrades.md)
-- [Research Effects: Attack Speed, Armor Type, Coverage](research-effect-coverage.md)
+- [Research Effects: Attack Speed, Armor Type, Auras, Ultravision, Lumber, Coverage](research-effect-coverage.md)
 
 - [Building construction](building-construction.md) — shared build/train tech availability, placement validation, Human construction, and power building.
 

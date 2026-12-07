@@ -4080,6 +4080,11 @@ int32_t G_SpikedBarricadesResearchLevel(edict_t const *unit);
 bool G_SpikedBarricadesModernEnabled(void);
 int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid);
 float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect);
+float G_UnitUpgradeAbilityBonus(edict_t const *unit, uint32_t effect, uint32_t ability);
+bool G_UnitHasUpgradeEffect(edict_t const *unit, uint32_t effect);
+#define ID_UPGRADE_EFFECT_AURA_DATA MAKEFOURCC('r', 'a', 'u', 'd') // fourcc; "Aura Data Bonus", added to the named aura's DataA
+#define ID_UPGRADE_EFFECT_ULTRAVISION MAKEFOURCC('r', 'a', 'u', 'v') // fourcc; "Add Ultravision", night sight = day sight
+#define ID_UPGRADE_EFFECT_LUMBER MAKEFOURCC('r', 'l', 'u', 'm') // fourcc; "Lumber Harvest Bonus", lumber per trip
 #define ID_UPGRADE_EFFECT_MAX_MANA MAKEFOURCC('r', 'm', 'n', 'x')
 #define ID_UPGRADE_EFFECT_SPILL_DISTANCE MAKEFOURCC('r', 'a', 's', 'd') // fourcc; "Attack Spill Distance", world units
 #define ID_UPGRADE_EFFECT_ATTACK_SPEED MAKEFOURCC('r', 'a', 't', 's') // fourcc; "Attack Speed", a fraction (0.25 = 25%)
