@@ -9,6 +9,7 @@
  * the next creation number, and the pathing under it is rebuilt (ed_path.c).
  */
 #include "ed_doodad.h"
+#include "ed_doodadset.h"
 #include "ed_escape.h"
 #include "ed_variation.h"
 #include <stdlib.h>
@@ -59,20 +60,23 @@ static int Ed_ByName(void const *a, void const *b) {
     return c ? c : (i > j) - (i < j);
 }
 
-/* The open map's objects by name: those of its tileset and edition, The Frozen Throne's where its war3map.doo is
- * version 8; again when Modify Tileset changes the tileset. Nothing is chosen. TODO: World Editor 1.29.2 sorts by the
- * names as its list control does; byte order ignoring ASCII case is not compared. */
-void Ed_DoodadOpen(void) {
+/* A tileset's objects by name for the open map: those of the tileset and the map's edition, The Frozen Throne's where
+ * its war3map.doo is version 8. Nothing is chosen. TODO: World Editor 1.29.2 sorts by the names as its list control
+ * does; byte order ignoring ASCII case is not compared. */
+void Ed_DoodadList(uint8_t tileset) {
     dooFile_t const *doo = ed.doc.place[LAYER_DOODADS];
     bool const tft = doo && doo->version >= 8;
     uint32_t *listed = ARRAY_COUNT(edd.objects) ? malloc(ARRAY_COUNT(edd.objects) * sizeof(*listed)) : NULL;
     free(edd.listed), edd.listed = listed, ARRAY_COUNT(edd.listed) = 0;
-    edd.object = -1, edd.width = 0, edd.rng = (ed.time * 2654435761u) | 1;
+    edd.object = -1, edd.width = 0, edd.tileset = tileset, edd.rng = (ed.time * 2654435761u) | 1;
     if (ARRAY_COUNT(edd.objects) && !listed) fprintf(stderr, "editor: out of memory for the Doodad palette's list\n");
     FOR_LOOP(i, listed ? ARRAY_COUNT(edd.objects) : 0)
-        if (W3_PlaceListed(edd.objects[i].row, ed.doc.w3e->tileset, tft)) listed[ARRAY_COUNT(edd.listed)++] = i;
+        if (W3_PlaceListed(edd.objects[i].row, (char)tileset, tft)) listed[ARRAY_COUNT(edd.listed)++] = i;
     if (listed) qsort(listed, ARRAY_COUNT(edd.listed), sizeof(*listed), Ed_ByName);
 }
+
+/* The open map's own objects listed: at its opening and again when Modify Tileset changes the tileset. */
+void Ed_DoodadOpen(void) { Ed_DoodadList(ed.doc.w3e->tileset); }
 
 /* Where the chosen object would go in the open map. */
 static w3Site_t Ed_Site(edObject_t const *o) {
@@ -81,6 +85,11 @@ static w3Site_t Ed_Site(edObject_t const *o) {
     return (w3Site_t){ .row = o->row, .table = o->table, .w3e = ed.doc.w3e,
                        .water = W3_TilesetWater(tables, ed.doc.w3e->tileset, NULL),
                        .foot = W3_PathTexture(tables, o->row->id), .version = doo ? doo->version : 0 };
+}
+
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site) {
+    FOR_EACH_ARRAY(edObject_t, o, edd.objects) if (o->row->id == id) return *site = Ed_Site(o), true;
+    return false;
 }
 
 /* The chosen object placed at x, y as one edit: World Editor's defaults, drawn from the palette's generator, and the
@@ -168,11 +177,13 @@ void Ed_DoodadPalette(float min_w) {
     float const inner = edd.width + 2 * (s->group_padding.x + s->group_border) + s->scrollbar_size.x +
                         2 * nk->style.selectable.padding.x;
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
-    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight();
+    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight() +
+                    Ed_DoodadSetHeight();
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
         struct nk_vec2 const drop = nk_vec2(w - 2 * s->padding.x, edd.num_cats * (b + s->spacing.y) + 2 * s->padding.y);
+        Ed_DoodadSetRow(drop.x);
         nk_layout_row_dynamic(nk, b, 1);
         if (nk_combo_begin_image_label(nk, cat ? cat->b.text : "", nk_image_id(cat ? (int)cat->b.gl : 0), drop)) {
             Ed_EscapePopup();

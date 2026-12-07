@@ -1,0 +1,54 @@
+OPEN WORK WORK - END USER LICENSE AGREEMENT
+
+Last updated: 7 December 2026
+
+This agreement is between you and the Open Work Work project (https://github.com/saschb2b/open-work-work). It covers
+the Open Work Work program and everything distributed with it (the "Software"). By installing, copying or running
+the Software you agree to it. If you do not agree, do not install or run the Software.
+
+1. THE OPEN WORK WORK PROGRAM
+
+The Open Work Work program is open-source software under the MIT License (the LICENSE file in the source repository).
+Nothing in this agreement limits the rights the MIT License gives you to the Open Work Work program's own code. The
+Software also contains third-party components under their own licenses, listed in the "licenses" folder beside the
+program.
+
+2. GAME DATA
+
+The Software contains no game data. It plays with your own copy of Warcraft III, which you must have obtained
+legally. Open Work Work is not made, endorsed or supported by Blizzard Entertainment. Warcraft is a trademark of
+Blizzard Entertainment, Inc.
+
+3. EPIC ONLINE SERVICES
+
+The Software may include the Epic Online Services SDK and use Epic Online Services for internet play. The SDK, the
+services and all other materials Epic Games provides for them are the "Epic Materials"; they are owned by Epic Games,
+Inc. and its licensors and are licensed, not sold. You may not separate the Epic Materials from the Software,
+reverse engineer them, or use them other than through the Software.
+
+THE EPIC MATERIALS ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITH ALL FAULTS. TO THE MAXIMUM EXTENT PERMITTED BY LAW,
+EPIC GAMES, INC., EPIC GAMES COMMERCE GMBH, THEIR AFFILIATES AND LICENSORS, AND THE OPEN WORK WORK PROJECT MAKE NO
+REPRESENTATIONS, WARRANTIES OR CONDITIONS OF ANY KIND ABOUT THE EPIC MATERIALS, EXPRESS, IMPLIED OR STATUTORY,
+INCLUDING ANY OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, NON-INFRINGEMENT, AVAILABILITY OR
+ACCURACY, AND DISCLAIM ALL LIABILITY FOR ANY LOSS OR DAMAGE ARISING FROM OR RELATED TO THE EPIC MATERIALS OR YOUR USE
+OF OR INABILITY TO USE THEM. Epic Games is a third-party beneficiary of this section and may enforce it.
+
+4. YOUR DATA
+
+Single-player and LAN games do not contact Epic. When you open the internet game list, the Software signs in to Epic
+Online Services with an anonymous identifier created on your computer; you do not need an Epic account. To list,
+host and join games, Epic processes that identifier, your IP address and the game's lobby details (game name, map,
+speed and open slots), and may relay game traffic through its servers. Epic's privacy policy applies to that
+processing: https://www.epicgames.com/site/privacypolicy. The Open Work Work project itself collects no personal
+data.
+
+5. NO WARRANTY AND LIMITATION OF LIABILITY
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. TO THE MAXIMUM EXTENT PERMITTED
+BY LAW, THE AUTHORS AND COPYRIGHT HOLDERS OF THE SOFTWARE ARE NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR ITS USE. Some jurisdictions do not allow these exclusions; there
+they apply as far as the law allows.
+
+6. CHANGES
+
+A newer version of the Software may come with a newer version of this agreement, which applies to that version.

@@ -6,6 +6,7 @@
 #include "games/warcraft-3/renderer/w3m/r_war3map.h"
 #include "games/warcraft-3/renderer/mdx/r_mdx.h"
 #include "renderer/r_shader.h"
+#include "renderer/r_post.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <setjmp.h>
@@ -467,6 +468,14 @@ static void test_bindtex(GLenum target, GLuint id) {
 static void test_texparam(GLenum target, GLenum name, GLint value) { (void)target; (void)name; (void)value; }
 static uint32_t texture_delete_count;
 static void test_deletetex(GLsizei n, GLuint const *ids) { (void)ids; texture_delete_count += n; }
+static float test_aniso_max, test_aniso_set; /* driver maximum the mock reports; last anisotropy a texture took */
+static uint32_t test_aniso_calls;
+static void test_getfloat(GLenum name, GLfloat *out) { (void)name; *out = test_aniso_max; }
+static void test_texparamf(GLenum target, GLenum name, GLfloat value) { (void)target; (void)name; test_aniso_set = value; test_aniso_calls++; }
+#undef glGetFloatv
+#undef glTexParameterf
+#define glGetFloatv test_getfloat
+#define glTexParameterf test_texparamf
 #undef glTexImage2D
 #undef glGenTextures
 #undef glBindTexture
@@ -3427,6 +3436,40 @@ TEST(renderer_model, frame_emission_keeps_finite_accumulator_at_float_max) {
     T_ASSERT(isfinite(accum)); T_ASSERT(accum >= 0 && accum < 1);
 }
 
+/* r_particles medium and low keep half and a quarter of a rate emitter's particles, on both emission clocks. */
+TEST(renderer_model, particle_quality_thins_rate_emissions) {
+    uint32_t count = 0;
+    float accum = 0.0f;
+
+    tr.particle_cut = 0.5f;
+    R_EmitParticles(20.0f, &accum, 100, test_spawn, &count);
+    T_EQ(count, 1);
+    tr.particle_cut = 0.75f, count = 0;
+    R_EmitParticlesAtTime(40.0f, 1100, 100, test_spawn, &count);
+    tr.particle_cut = 0.0f;
+    T_EQ(count, 1);
+}
+
+/* The 3D view's post chain: nothing when no setting applies; FXAA before the upscale, RCAS after it; a copy ends a
+ * chain that would otherwise leave the view at its render size; FSR only upscales a reduced render scale. */
+TEST(renderer_post, plan_orders_passes_and_ends_at_the_drawable_size) {
+    size2_t const half = { 960, 540 }, full = { 1920, 1080 };
+    postPass_t pass[R_POST_MAX_PASSES];
+    size2_t out[R_POST_MAX_PASSES];
+
+    T_EQ(R_PostPlan((postSettings_t){ 0 }, half, full, pass, out), 0);
+    T_EQ(R_PostPlan((postSettings_t){ .upscale = 1 }, full, full, pass, out), 0);
+    T_EQ(R_PostPlan((postSettings_t){ .fxaa = true, .upscale = 1, .sharpen = 50 }, half, full, pass, out), 3);
+    T_EQ(pass[0], R_POST_FXAA); T_EQ(out[0].width, 960);
+    T_EQ(pass[1], R_POST_EASU); T_EQ(out[1].width, 1920);
+    T_EQ(pass[2], R_POST_RCAS); T_EQ(out[2].height, 1080);
+    T_EQ(R_PostPlan((postSettings_t){ .fxaa = true }, half, full, pass, out), 2);
+    T_EQ(pass[1], R_POST_COPY); T_EQ(out[1].width, 1920);
+    T_EQ(R_PostPlan((postSettings_t){ .fxaa = true }, full, full, pass, out), 1);
+    T_EQ(R_PostPlan((postSettings_t){ .sharpen = 25 }, half, full, pass, out), 1);
+    T_EQ(pass[0], R_POST_RCAS);
+}
+
 TEST(renderer_model, frame_emission_rejects_nonfinite_rates) {
     uint32_t count = 0;
     float accum = 0.5f;
@@ -3732,6 +3775,42 @@ TEST(renderer_texture, rgba_upload_preserves_red_blue_and_alpha) {
     T_ASSERT(!memcmp(&tex.first_pixel, &pixel, sizeof(pixel)));
     R_LoadTextureMipLevel(&tex, &(texMip_t){ &pixel, 1, 1, 0, PIXEL_RGBA });
     T_EQ(upload_pixel.r, 241); T_EQ(upload_pixel.g, 37); T_EQ(upload_pixel.b, 9); T_EQ(upload_pixel.a, 123);
+}
+
+static cstring_t test_aniso_cvar_value;
+static cstring_t test_aniso_cvar(cstring_t name, cstring_t fallback) { return !strcmp(name, "r_anisotropy") ? test_aniso_cvar_value : fallback; }
+
+/* r_anisotropy reaches cached textures at once and new mipmaps at upload, clamped to the driver's maximum; without
+ * the extension nothing is set. */
+TEST(renderer_texture, anisotropy_follows_cvar_and_driver_limit) {
+    __typeof__(ri.CvarString) saved = ri.CvarString;
+    texture_t *tex;
+    color32_t pixel = { 1, 2, 3, 4 };
+    ri.MemAlloc = test_alloc; ri.MemFree = test_free;
+    tex = ri.MemAlloc(sizeof(texture_t));
+    *tex = (texture_t){ .texid = 77 };
+    ri.CvarString = test_aniso_cvar;
+    test_version = "3.1", test_extension = "GL_EXT_texture_filter_anisotropic", test_aniso_max = 16.0f;
+    R_InitTextureFormats();
+    R_CacheLoadedTexture("aniso.blp", tex);
+    test_aniso_calls = 0, test_aniso_cvar_value = "8";
+    R_UpdateAnisotropy();
+    T_EQ(test_aniso_calls, 1); T_FEQ(test_aniso_set, 8.0f, 0.001f);
+    R_UpdateAnisotropy(); /* unchanged: no texture touched again */
+    T_EQ(test_aniso_calls, 1);
+    test_aniso_cvar_value = "64";
+    R_UpdateAnisotropy();
+    T_FEQ(test_aniso_set, 16.0f, 0.001f);
+    test_aniso_calls = 0;
+    R_LoadTextureMipLevel(tex, &(texMip_t){ &pixel, 1, 1, 1, PIXEL_RGBA });
+    T_EQ(test_aniso_calls, 1);
+    test_extension = "", test_aniso_calls = 0;
+    R_InitTextureFormats();
+    R_UpdateAnisotropy();
+    R_LoadTextureMipLevel(tex, &(texMip_t){ &pixel, 1, 1, 1, PIXEL_RGBA });
+    T_EQ(test_aniso_calls, 0);
+    R_ShutdownTextureCache();
+    ri.CvarString = saved;
 }
 
 /* A solid level-zero image (retail team colours) is flagged; one different texel clears it. */

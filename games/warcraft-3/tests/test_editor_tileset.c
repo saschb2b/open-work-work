@@ -213,8 +213,8 @@ static void TS_StepBase(void) {
         T_STREQ(ed.pal[PAL_TEXTURE].rows[1].text, TS_T("Schnee-#"));
         T_EQ(ed.pal[PAL_CLIFFTYPE].count, 1u);
         T_STREQ(ed.pal[PAL_CLIFFTYPE].rows[0].text, TS_T("Frostklippe-#"));
-        T_EQ(ARRAY_COUNT(edd.listed), 2u); /* XNon and XBrg, of every tileset; not XTst, XFix, XBar of L */
-        if (ARRAY_COUNT(edd.listed) == 2) T_STREQ(edd.objects[edd.listed[0]].name, TS_T("Blume-#"));
+        T_EQ(ARRAY_COUNT(edd.listed), 3u); /* XRoc of N, XNon and XBrg of every tileset; not XTst, XFix, XBar of L */
+        if (ARRAY_COUNT(edd.listed) == 3) T_STREQ(edd.objects[edd.listed[1]].name, TS_T("Blume-#"));
         TE_RemoveSaved("Maps\\Doc\\Tileset.w3m");
         T_ASSERT(Ed_SaveAs("Maps\\Doc\\Tileset.w3m"));
         uint32_t size = 0;

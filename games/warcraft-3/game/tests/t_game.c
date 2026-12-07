@@ -2062,17 +2062,17 @@ TEST(wc3_game, hud_second_attack_requires_enabled_slot_and_showui) {
     weapons.attack2.damageDice = 2;
     weapons.attack2.showUI = true;
     weapons.attacksEnabled = 1;
-    T_ASSERT(!UI_HasSecondAttack(&weapons));
+    T_ASSERT(!UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 
     weapons.attacksEnabled = 3;
     weapons.attack2.showUI = false;
-    T_ASSERT(!UI_HasSecondAttack(&weapons));
+    T_ASSERT(!UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 
     weapons.attack2.showUI = true;
-    T_ASSERT(UI_HasSecondAttack(&weapons));
+    T_ASSERT(UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 
     weapons.attack2.damageDice = 0;
-    T_ASSERT(!UI_HasSecondAttack(&weapons));
+    T_ASSERT(!UI_HasSecondAttack(&weapons, weapons.attacksEnabled));
 }
 
 /* Retail 1.29.2 shows a selected Peasant's damage once although its row enables the tree chop (weapsOn 3, showUI2 1).
@@ -2119,7 +2119,7 @@ TEST(wc3_game, hud_second_attack_hides_attack1_reaching_trees_or_structures) {
     FOR_LOOP(i, sizeof(rows) / sizeof(*rows)) {
         UnitWeapons_t const *weapons = G_UnitWeapons(rows[i].id);
         T_ASSERT(weapons != NULL);
-        if (weapons) T_EQ(UI_HasSecondAttack(weapons), rows[i].shown);
+        if (weapons) T_EQ(UI_HasSecondAttack(weapons, weapons->attacksEnabled), rows[i].shown);
     }
     /* The selected-unit panel reads the row a spawned unit is bound to, beside its live attack-2 dice. */
     reset_entities(); setup_test_world();
@@ -2134,9 +2134,9 @@ TEST(wc3_game, hud_second_attack_hides_attack1_reaching_trees_or_structures) {
     if (peasant && gryphon) {
         T_EQ(peasant->unit_state->attack2.numberOfDice, 1);
         T_EQ(peasant->unit_state->attack2.targetsAllowed, WC3_TARGET_FLAG_TREE);
-        T_ASSERT(!UI_HasSecondAttack(peasant->data.UnitWeapons));
+        T_ASSERT(!UI_HasSecondAttack(peasant->data.UnitWeapons, S_UnitWeaponsOn(peasant)));
         T_EQ(gryphon->unit_state->attack2.numberOfDice, 1);
-        T_ASSERT(UI_HasSecondAttack(gryphon->data.UnitWeapons));
+        T_ASSERT(UI_HasSecondAttack(gryphon->data.UnitWeapons, S_UnitWeaponsOn(gryphon)));
     }
     cur = G_SetSLKRows("UnitWeapons", old);
     free_slk_rows(cur); free_slk_rows(parsed); free_slk_rows(old);
@@ -5295,7 +5295,6 @@ TEST(wc3_save, round_trip_edict_and_player_state) {
     game.clients[0].camera.noise[CAMERA_NOISE_SOURCE].vert_only = true;
     game.clients[0].modal_flags = WC3_MODAL_CLIENT | WC3_MODAL_QUEST;
     game.clients[0].quest_dialog_open = true;
-    game.clients[0].canvas = UI_CANVAS_WIDE;
     T_ASSERT(WriteGame(filename));
     level.multiboard_suppressed_clients = 0;
     level.team_resources_collapsed_clients = 0;
@@ -5449,8 +5448,6 @@ TEST(wc3_save, round_trip_edict_and_player_state) {
     T_FEQ(game.clients[0].camera.noise[CAMERA_NOISE_TARGET].magnitude, 0.0f, 0.001f);
     T_EQ(game.clients[0].modal_flags, 0);
     T_ASSERT(!game.clients[0].quest_dialog_open);
-    /* The window class belongs to the reconnecting client, which reports it again before begin. */
-    T_EQ(game.clients[0].canvas, UI_CANVAS_STANDARD);
     T_ASSERT(game.clients[0].rally_indicator == &g_edicts[indicator - g_edicts]);
     T_ASSERT(game.clients[0].ps.name == game.clients[0].jass.name);
     T_STREQ(game.clients[0].ps.name, "Jaina");

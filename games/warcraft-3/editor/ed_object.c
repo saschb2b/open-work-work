@@ -5,9 +5,10 @@
  * field's value as the map, the base object or the tables give it, and every change as one CMD_OBJECTS edit of the
  * kind's object file and war3map.wts. ed_object_ui.c draws the window.
  */
-#include "ed_object.h"
+#include "ed_object_limits.h"
 #include "ed_models.h"
 #include <stdlib.h>
+#include "ed_object_newid.h"
 
 #define ED_OBJ_NAME "Name"            /* the metadata field that names an object (unam, inam, bnam, dnam, gnam, anam) */
 #define ED_OBJ_NAMES 2                // fields that can name an object of one kind: a buff's EditorName, else its Bufftip
@@ -138,7 +139,7 @@ static cstring_t const ed_obj_keys[OT_COUNT] = {
 edObjects_t edoe;
 
 /* An edit's arguments: the object and field it changes, the text a field takes or a new object's name, the base of a
- * new object, the object a paste copies; id: the new object's id, set by the edit. */
+ * new object, the object a paste copies; id: the new object's id, the dialog's or (0) set by the edit. */
 typedef struct {
     edObj_t const *o;
     w3ObjField_t const *f;
@@ -238,6 +239,7 @@ void Ed_LoadObjEditor(stbIniCache_t const *strings) {
     FOR_EACH_ARRAY(w3ObjEnum_t, t, edoe.enums.types) FOR_EACH_ARRAY(w3ObjChoice_t, c, t->choices)
         if (edoe.choices) Ed_Resolve(strings, c->key, edoe.choices[edoe.num_choices++]);
     Stb_IniCacheFree(&data), free(text);
+    Ed_ObjLimitsLoad();
     edoe.loaded = true;
 }
 
@@ -726,7 +728,11 @@ static bool Ed_ObjOpNew(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
     objFile_t const *doc = Ed_ObjFile(edoe.tab);
     objRecord_t const *from = op->from && doc ? W3_ObjRecord(doc, op->from) : NULL;
     w3ObjField_t const *name = Ed_ObjNamed(edoe.tab, ed_obj_names[edoe.tab][0]);
-    if (!(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
+    cstring_t why;
+    /* An id the dialog chose (op->id set) is checked against the file the edit works on; else World Editor's next. */
+    if (op->id && !Ed_ObjNewIdFree(file, op->base, op->id, &why))
+        return Ed_Fail(S_ERROR_SYSTEM, "", "%.4s: %s", (char const *)&op->id, why), false;
+    if (!op->id && !(op->id = W3_ObjNewId(file, d, op->base))) return Ed_Fail(S_ERROR_SYSTEM, "", "no new id is free"), false;
     if (!W3_ObjAdd(file, op->base, op->id, from)) return false;
     objRecord_t *r = W3_ObjRecord(file, op->id);
     FOR_LOOP(i, from ? ARRAY_COUNT(r->sets[0].mods) : 0) {
@@ -753,42 +759,54 @@ static bool Ed_ObjOpDelete(objFile_t *file, wtsFile_t *wts, edObjOp_t *op) {
     return true;
 }
 
-/* A number field's lower and upper limit as the metadata's minVal and maxVal give them (an upgrade effect's value: the
- * effect's own, as UpgradeEffectMetaData gives them), each NULL where the field has none or it is no number: TTName,
- * World Editor's own length for a text, is not applied. */
-void Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]) {
+/* A field takes a text: a number within the metadata's minVal and maxVal (a limit that is no number, such as TTName,
+ * is World Editor's own length and not applied; an upgrade effect's value within the effect's own limits, as
+ * UpgradeEffectMetaData gives them), a bool 0 or 1, any other the text. False when a number field's text
+ * is no number (logged). TODO: whether World Editor 1.29.2 clamps or refuses a number past a limit is not compared;
+ * the editor clamps, and its value dialog shows the clamped number first. */
+bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text) {
+    return Ed_ObjSet(o, f, level, text, false);
+}
+
+/* A number field's limits as the metadata writes them, lim[0] its minVal and lim[1] its maxVal (an upgrade effect's
+ * value: the effect's own), NULL for one that is empty or no number. False for a text field and for a number without
+ * either. */
+bool Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]) {
     w3ObjEffect_t const *e = Ed_ObjEffectOf(edoe.tab, o, f);
     cstring_t const raw[2] = { e ? e->minv : f->minv, e ? e->maxv : f->maxv };
     FOR_LOOP(i, 2) {
         char *end = NULL;
-        lim[i] = f->store != OBJ_STRING && raw[i] && *raw[i] && (strtod(raw[i], &end), !*end) ? raw[i] : NULL;
+        if (raw[i] && *raw[i]) strtod(raw[i], &end);
+        lim[i] = f->store != OBJ_STRING && end && !*end ? raw[i] : NULL;
     }
+    return lim[0] || lim[1];
 }
 
-/* A number field's text as the number the field takes, within its limits, into out; whether it was a number at all
- * and whether a limit cut it. The value dialog shows a cut number before it is taken (ed_object_ui.c). */
-edObjFit_t Ed_ObjWithin(edObj_t const *o, w3ObjField_t const *f, cstring_t text, char out[ED_OBJ_NUM]) {
+/* A number field's text as the number the field takes into out: within its limits, or as typed with free; whether it
+ * was a number at all and whether a limit cut it. The value dialog shows a cut number before it is taken
+ * (ed_object_ui.c). */
+edObjFit_t Ed_ObjWithin(edObj_t const *o, w3ObjField_t const *f, cstring_t text, bool free, char out[ED_OBJ_NUM]) {
     w3ObjValue_t v;
     cstring_t lim[2];
     if (!W3_ObjParse(f->store, text, &v)) return FIT_NAN;
     double const typed = f->store == OBJ_INT ? v.v.i : (double)v.v.f;
     double x = typed;
     Ed_ObjLimits(o, f, lim);
-    if (lim[0]) x = MAX(x, strtod(lim[0], NULL));
-    if (lim[1]) x = MIN(x, strtod(lim[1], NULL));
+    if (!free && lim[0]) x = MAX(x, strtod(lim[0], NULL));
+    if (!free && lim[1]) x = MIN(x, strtod(lim[1], NULL));
     if (f->store == OBJ_INT) snprintf(out, ED_OBJ_NUM, "%d", (int32_t)x);
     else snprintf(out, ED_OBJ_NUM, "%.9g", x);
     return x != typed ? FIT_CUT : FIT_OK;
 }
 
-/* A field takes a text: a number within its limits (Ed_ObjWithin), a bool 0 or 1, any other the text. False when a
- * number field's text is no number (logged). TODO: whether World Editor 1.29.2 clamps or refuses a number past a
- * limit is not compared; the editor clamps, and its value dialog shows the clamped number first. */
-bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text) {
+/* Ed_ObjSetField, or with free the unbounded edit World Editor makes with Shift held: the number as typed, past the
+ * limits and below zero. TODO: World Editor 1.29.2 takes a negative real only with its Preferences' "Allow negative
+ * real values in the Object Editor" set; the editor has no Preferences dialog yet, and its unbounded edit takes one. */
+bool Ed_ObjSet(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text, bool free) {
     char num[ED_OBJ_NUM];
     edObjOp_t op = { .o = o, .f = f, .level = level, .text = text };
     if (f->store != OBJ_STRING) {
-        if (Ed_ObjWithin(o, f, text, num) == FIT_NAN) {
+        if (Ed_ObjWithin(o, f, text, free, num) == FIT_NAN) {
             fprintf(stderr, "editor: %.4s takes a number, not %s\n", (char const *)&f->id, text);
             return false;
         }
@@ -808,8 +826,8 @@ static bool Ed_ObjChoose(uint32_t id) {
     return true;
 }
 
-bool Ed_ObjNew(uint32_t base, cstring_t name) {
-    edObjOp_t op = { .base = base, .text = name };
+bool Ed_ObjNew(uint32_t base, cstring_t name, uint32_t id) {
+    edObjOp_t op = { .base = base, .text = name, .id = id };
     return Ed_ObjEdit(Ed_ObjOpNew, &op) && Ed_ObjChoose(op.id);
 }
 

@@ -8,7 +8,7 @@
 #include "common/video_modes.h"
 #include "../menu_local.h"
 #include "../menu_screen.h"
-#include "../generated/options_menu.h"
+#include "options_local.h"
 
 #ifndef SDLK_RETURN
 #define SDLK_RETURN 13
@@ -24,18 +24,15 @@
 typedef enum {
     OPTIONS_PANEL_GAMEPLAY,
     OPTIONS_PANEL_VIDEO,
+    OPTIONS_PANEL_GRAPHICS,
     OPTIONS_PANEL_SOUND,
 } optionsPanel_t;
-
-typedef struct {
-    cstring_t text;
-    int32_t value;
-} optionsMenuItem_t;
 
 static cstring_t const opts_lft[] = {
     "GameplayPanel",
     "VideoPanel",
     "SoundPanel",
+    "GraphicsPanel",
     NULL,
 };
 
@@ -126,11 +123,8 @@ static void OptionsMenu_SetPopupTitle(frameDef_t *popup, cstring_t text) {
     }
 }
 
-static void OptionsMenu_SetPopupItems(frameDef_t *popup,
-                                      frameDef_t *menu,
-                                      optionsMenuItem_t const *items,
-                                      uint32_t count,
-                                      uint32_t selected) {
+void OptionsMenu_SetPopupItems(frameDef_t *popup, frameDef_t *menu, optionsMenuItem_t const *items, uint32_t count,
+                               uint32_t selected) {
     if (!menu || !items || !count) {
         return;
     }
@@ -145,8 +139,6 @@ static void OptionsMenu_SetPopupItems(frameDef_t *popup,
     OptionsMenu_SetPopupTitle(popup, UI_GetString(items[selected].text));
 }
 
-static bool health_bars_value; /* Gameplay > Health Bars <-> cl_entity_overlay_default */
-
 static int OptionsMenu_CvarInteger(cstring_t name, int fallback) {
     cstring_t value = mi.Cvar_String(name, NULL);
 
@@ -159,7 +151,7 @@ static float OptionsMenu_CvarFloat(cstring_t name, float fallback) {
     return value && *value ? (float)atof(value) : fallback;
 }
 
-static void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked) {
+void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked) {
     if (!frame) return;
     frame->CheckBox.Checked = checked;
     if (checked) frame->ui_flags |= UIFLAG_CHECKED;
@@ -278,7 +270,14 @@ static uint32_t OptionsMenu_CvarSelection(cstring_t name, uint32_t fallback, uin
     return (uint32_t)value;
 }
 
-static void OptionsMenu_SetPopupCvar(frameDef_t *menu, cstring_t name) {
+/* The item whose value the cvar holds; `fallback` when it holds none of them (a value set from the console). */
+uint32_t OptionsMenu_ItemOf(cstring_t name, optionsMenuItem_t const *items, uint32_t count, uint32_t fallback) {
+    int const value = OptionsMenu_CvarInteger(name, items[fallback].value);
+    FOR_LOOP(i, count) if (items[i].value == value) return i;
+    return fallback;
+}
+
+void OptionsMenu_SetPopupCvar(frameDef_t *menu, cstring_t name) {
     if (menu) {
         UI_SetOnClick(menu, "seta %s %%u", name);
     }
@@ -309,15 +308,6 @@ static void OptionsMenu_ApplyGamePort(void) {
 }
 
 static void OptionsMenu_InitVideoMenus(void) {
-    static optionsMenuItem_t const quality_items[] = {
-        { "LOW", 0 },
-        { "MEDIUM", 1 },
-        { "HIGH", 2 },
-    };
-    static optionsMenuItem_t const toggle_items[] = {
-        { "OFF", 0 },
-        { "ON", 1 },
-    };
 #ifndef __ANDROID__
     uint32_t selected;
 #endif
@@ -366,99 +356,19 @@ static void OptionsMenu_InitVideoMenus(void) {
 #endif
     }
 
-    OptionsMenu_SetPopupItems(options_menu.ModelDetailMenu,
-                              options_menu.ModelDetailPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_model_detail", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ModelDetailPopupMenuMenu, "r_model_detail");
-    OptionsMenu_SetPopupItems(options_menu.AnimQualityMenu,
-                              options_menu.AnimQualityPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_anim_quality", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.AnimQualityPopupMenuMenu, "r_anim_quality");
-    OptionsMenu_SetPopupItems(options_menu.TextureQualityMenu,
-                              options_menu.TextureQualityPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_texture_quality", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.TextureQualityPopupMenuMenu, "r_texture_quality");
-    OptionsMenu_SetPopupItems(options_menu.ParticlesMenu,
-                              options_menu.ParticlesPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_particles", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ParticlesPopupMenuMenu, "r_particles");
-    OptionsMenu_SetPopupItems(options_menu.LightsMenu,
-                              options_menu.LightsPopupMenuMenu,
-                              quality_items,
-                              OPTIONS_ARRAY_COUNT(quality_items),
-                              OptionsMenu_CvarSelection("r_lights", 2, OPTIONS_ARRAY_COUNT(quality_items)));
-    OptionsMenu_SetPopupCvar(options_menu.LightsPopupMenuMenu, "r_lights");
-    OptionsMenu_SetPopupItems(options_menu.ShadowsMenu,
-                              options_menu.ShadowsPopupMenuMenu,
-                              toggle_items,
-                              OPTIONS_ARRAY_COUNT(toggle_items),
-                              OptionsMenu_CvarSelection("r_unit_shadows", 1, OPTIONS_ARRAY_COUNT(toggle_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ShadowsPopupMenuMenu, "r_unit_shadows");
-    OptionsMenu_SetPopupItems(options_menu.OcclusionMenu,
-                              options_menu.OcclusionPopupMenuMenu,
-                              toggle_items,
-                              OPTIONS_ARRAY_COUNT(toggle_items),
-                              OptionsMenu_CvarSelection("r_occlusion", 1, OPTIONS_ARRAY_COUNT(toggle_items)));
-    OptionsMenu_SetPopupCvar(options_menu.OcclusionPopupMenuMenu, "r_occlusion");
-}
-
-static void OptionsMenu_InitGameplayMenus(void) {
-    static optionsMenuItem_t const chat_support_items[] = {
-        { "Default", 0 },
-        { "English", 1 },
-        { "German", 2 },
-        { "English UK", 3 },
-        { "Spanish", 4 },
-        { "French", 5 },
-        { "Italian", 6 },
-        { "Korean", 7 },
-        { "Polish", 8 },
-        { "Russian", 9 },
-        { "PRC Chinese", 10 },
-        { "Taiwan Chinese", 11 },
-    };
-
-    OptionsMenu_InitGamePortEditBox();
-    health_bars_value = OptionsMenu_CvarInteger("cl_entity_overlay_default", 0) != 0;
-    OptionsMenu_SetCheckBox(options_menu.HealthBarsCheckBox, health_bars_value);
-    OptionsMenu_SetPopupItems(options_menu.ChatSupportMenu,
-                              options_menu.ChatSupportPopupMenuMenu,
-                              chat_support_items,
-                              OPTIONS_ARRAY_COUNT(chat_support_items),
-                              OptionsMenu_CvarSelection("ui_chat_support", 0, OPTIONS_ARRAY_COUNT(chat_support_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ChatSupportPopupMenuMenu, "ui_chat_support");
+    OptionsMenu_InitRows(&options_menu);
 }
 
 static void OptionsMenu_InitSoundMenus(void) {
-    static optionsMenuItem_t const provider_items[] = {
-        { "Miles Fast 2D Positional Audio", 0 },
-        { "Miles Emulated 3D", 1 },
-        { "Creative Labs EAX 2 (tm)", 2 },
-        { "Dolby Surround", 3 },
-    };
-
-    OptionsMenu_SetPopupItems(options_menu.ProviderMenu,
-                              options_menu.ProviderPopupMenuMenu,
-                              provider_items,
-                              OPTIONS_ARRAY_COUNT(provider_items),
-                              OptionsMenu_CvarSelection("s_provider", 1, OPTIONS_ARRAY_COUNT(provider_items)));
-    OptionsMenu_SetPopupCvar(options_menu.ProviderPopupMenuMenu, "s_provider");
     OptionsMenu_InitSoundEffectControls();
     OptionsMenu_InitMusicControls();
 }
 
 static void OptionsMenu_InitPopupMenus(void) {
-    OptionsMenu_InitGameplayMenus();
+    OptionsMenu_InitGamePortEditBox();
     OptionsMenu_InitVideoMenus();
     OptionsMenu_InitSoundMenus();
+    OptionsMenu_InitPages(&options_menu);
 }
 
 static void OptionsMenu_SetPanel(optionsPanel_t panel) {
@@ -467,6 +377,7 @@ static void OptionsMenu_SetPanel(optionsPanel_t panel) {
     OptionsMenu_SetHidden(options_menu.GameplayPanel, panel != OPTIONS_PANEL_GAMEPLAY);
     OptionsMenu_SetHidden(options_menu.VideoPanel, panel != OPTIONS_PANEL_VIDEO);
     OptionsMenu_SetHidden(options_menu.SoundPanel, panel != OPTIONS_PANEL_SOUND);
+    OptionsMenu_SetHidden(UI_FindFrame("GraphicsPanel"), panel != OPTIONS_PANEL_GRAPHICS);
 }
 
 static void OptionsMenu_Init(void) {
@@ -491,18 +402,12 @@ static void OptionsMenu_Init(void) {
 static void OptionsMenu_Shutdown(void) {
 }
 
-static void OptionsMenu_RefreshHealthBars(void) {
-    bool const checked = OptionsMenu_CheckBoxValue(options_menu.HealthBarsCheckBox, health_bars_value);
-    if (checked == health_bars_value) return;
-    health_bars_value = checked;
-    mi.Cvar_Set("cl_entity_overlay_default", checked ? "1" : "0");
-}
-
 static void OptionsMenu_Refresh(int msec) {
     (void)msec;
-    OptionsMenu_RefreshHealthBars();
+    OptionsMenu_RefreshPages(&options_menu);
     OptionsMenu_RefreshSoundEffectControls();
     OptionsMenu_RefreshMusicControls();
+    OptionsMenu_RefreshGamma(&options_menu);
 }
 
 static void OptionsMenu_Draw(void) {
@@ -534,6 +439,10 @@ void OptionsMenu_ShowSound(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_SOUND);
 }
 
+void OptionsMenu_ShowGraphics(void) {
+    OptionsMenu_SetPanel(OPTIONS_PANEL_GRAPHICS);
+}
+
 void OptionsMenu_ShowKeys(void) {
     OptionsMenu_SetPanel(OPTIONS_PANEL_GAMEPLAY);
 }
@@ -552,7 +461,7 @@ void OptionsMenu_Apply(void) {
 uiScreen_t optionsMenuScreen = {
     .name = "options",
     .left = opts_lft,
-    .glue = { .panel = UI_GLUE_OPTIONS, .tab = 1 },
+    .glue = { .panel = UI_GLUE_OPTIONS, .tab = 1, .right = UI_GLUE_OPTIONS_TALL },
     .load = OptionsMenu_LoadScreen,
     .init = OptionsMenu_Init,
     .shutdown = OptionsMenu_Shutdown,

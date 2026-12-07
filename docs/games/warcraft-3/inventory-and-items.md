@@ -178,7 +178,7 @@ in `UnitAbilities.slk`.
 
 The order keeps the item as its goal and checks it every simulation tick. It
 moves while the center-to-center distance is greater than
-`ITEM_PICKUP_RANGE` (150 world units), then attempts the authoritative
+`Misc.PickupItemRange` (150 world units in 1.29.2; see [item reaches](#item-reaches)), then attempts the authoritative
 inventory transition. The order stops if the item was removed, hidden, picked
 up by another unit, or otherwise left world state.
 
@@ -482,7 +482,7 @@ path for the main selected unit. Inventory buttons now also use the existing
 command-button secondary/right-click channel: right-clicking an occupied slot
 sends `itemdrag <slot>` and enters a server-owned point-target mode. The next
 left-click on terrain starts a real drop behavior for that exact item instance.
-If the requested point is farther than `ITEM_DROP_RANGE`, the carrier walks
+If the requested point is farther than `Misc.DropItemRange` (100 in 1.29.2, center to point), the carrier walks
 into range before releasing the item; the behavior revalidates the carried item
 on each tick. A successful point drop removes passive item effects, unhides and
 relinks the same item entity, and runs the requested point through the shared
@@ -620,7 +620,25 @@ An item dragged from inventory onto an allied inventory-capable unit uses the
 same server-side target order as the `UnitDropItemTarget(unit, item, widget)`
 JASS native. It applies to non-hero inventory containers (including stationary
 buildings), not only Heroes. An unsupported target leaves the client in target
-mode; neutral shop pawn handling remains on the existing shop path.
+mode. A neutral item shop as the target is a sale, not a handoff: `G_OrderPawnItem` sells at once from within
+`Misc.PawnItemRange` and otherwise walks the carrier there first, with the same approach move as a handoff
+(the Pawn section of [Neutral Shops And Mercenary Camps](neutral-shops.md)).
+
+### Item reaches
+
+`Units\MiscGame.txt` (and a map's `war3mapMisc.txt` over it) gives each inventory action its own reach in the block
+"Hero Inventory Items". `G_ItemReach` in `g_items.c` is the one reader; a missing key is logged once and falls back to
+the 1.29.2 value.
+
+| Key | 1.29.2 | Gates | Measured |
+| --- | --- | --- | --- |
+| `DropItemRange` | 100 | releasing an item at a point (`G_DropItemThink`) | carrier center to the point |
+| `GiveItemRange` | 150 | handing an item to a unit (`G_GiveItemThink`) | center to center, minus both collision radii |
+| `PickupItemRange` | 150 | picking an item up (`G_PickupItemThink`) | carrier center to item |
+| `PawnItemRange` | 300 | selling an item to a shop (`G_ShopPawnReach`) | center to center, minus both collision radii |
+
+Each order walks until its reach is met and acts on that tick, so a drop is released 100 from the point and a sale
+is made 300 from the shop's edge, not at the target.
 
 `G_OrderGiveItemTarget` validates an active, living allied recipient, the
 source's `inv5` permission, the item's droppable state and any item-ability

@@ -846,12 +846,15 @@ TEST(wc3_order_lifecycle, creep_guard_damage_refreshes_only_eligible_unit) {
     T_EQ(creep->orders->creep_guard_last_hit_ms, 2000u);
 }
 
-TEST(wc3_order_lifecycle, monster_lure_draws_nearby_guard_creeps_and_respects_queued_orders) {
+/* The pull reaches as far as the ability's Area, 1750 in the stock AImo row: a camp 1100 away comes too. (This test
+ * used to expect that creep to stay idle, from a 600 radius read out of a [Misc] key retail does not have; the
+ * creep beyond the Area that does stay idle is in t_monster_lure.c.) */
+TEST(wc3_order_lifecycle, monster_lure_draws_guard_creeps_in_its_area_and_respects_queued_orders) {
     ability_t const *ability = FindAbilityForCommand("AImo");
     setup_test_world();
     edict_t *creep = review_order_unit(-200, PLAYER_NEUTRAL_AGGRESSIVE);
     edict_t *queued_creep = review_order_unit(-100, PLAYER_NEUTRAL_AGGRESSIVE);
-    edict_t *distant_creep = review_order_unit(1200, PLAYER_NEUTRAL_AGGRESSIVE);
+    edict_t *distant_creep = review_order_unit(-1000, PLAYER_NEUTRAL_AGGRESSIVE);
     edict_t *queued_target = review_order_unit(80, 1);
     edict_t *lure = review_order_unit(100, 0);
     vec2_t queued_point = { -80, 300 };
@@ -867,15 +870,15 @@ TEST(wc3_order_lifecycle, monster_lure_draws_nearby_guard_creeps_and_respects_qu
     T_ASSERT(unit_issuetargetorder(queued_creep, "attack", queued_target));
     T_ASSERT(G_IssueUnitPointOrder(queued_creep, "move", &queued_point, true,
                                    queued_creep->s.player, 0.0f));
-    G_CreepGuardLurePlaced(lure);
+    G_CreepGuardLure(lure, 1750.0f);
 
     T_ASSERT(creep->goalentity == lure);
     T_ASSERT(creep->currentmove && creep->currentmove->proc == CAbilityAttack);
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_COMBAT);
     T_ASSERT(queued_creep->goalentity != lure);
     T_EQ(G_UnitQueuedOrderCount(queued_creep), 1u);
-    T_ASSERT(distant_creep->goalentity != lure);
-    T_EQ(distant_creep->orders->creep_guard_phase, CREEP_GUARD_IDLE);
+    T_ASSERT(distant_creep->goalentity == lure);
+    T_EQ(distant_creep->orders->creep_guard_phase, CREEP_GUARD_COMBAT);
 }
 
 TEST(wc3_order_lifecycle, creep_guard_return_retries_stop_after_bounded_failures) {
@@ -1104,11 +1107,13 @@ TEST(wc3_order_lifecycle, returning_creep_ignores_enemy_and_settles_beside_occup
 TEST(wc3_order_lifecycle, rooted_returning_creep_ignores_enemy_then_walks_home) {
     creep_guard_setup_frame_world();
     edict_t *creep = scheduled_creep(-800, 100, 0);
-    edict_t *enemy = review_order_unit_at(100, 300, 0);
+    edict_t *enemy;
     int frame;
     G_CreepGuardAutoCombat(creep);
     T_ASSERT(G_CreepGuardCombatEnd(creep));
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_RETURNING);
+    /* The enemy arrives once the return is under way: one in range at combat end would be the creep's next target. */
+    enemy = review_order_unit_at(100, 300, 0);
     T_ASSERT(unit_addtimedstatus(creep, "BEer", 1, 2.0f));
     for (frame = 0; frame < 10; frame++) {
         creep_guard_run_frames(1);

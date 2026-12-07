@@ -53,6 +53,49 @@ Kill XP first searches `HeroExpRange` for alive, non-illusion, XP-enabled Heroes
 
 Victim XP is data-driven from `GrantNormalXP` / `GrantHeroXP` and their A/B/C recurrence constants. Neutral-aggressive victims additionally use `HeroFactorXP[receivingHeroLevel-1]`; enemy player-controlled units and Heroes do not use the creep reduction, so level-5+ Heroes continue progressing from player units. Summoned victims apply `SummonedKillFactor`. `BuildingKillsGiveExp` checks the killing source, while passive enemy structures do not grant victim XP unless the structure has an authored attack. The final per-Hero award also applies that receiving player's XP handicap. The native `Get/SetPlayerHandicapXP` value is a multiplier (`1.0` means 100%); Blizzard's `Get/SetPlayerHandicapXPBJ` wrappers convert between that multiplier and percentage values.
 
+### The hall tier bonus
+
+A player with few heroes gains more experience per kill, by the tier of their town hall (`G_HeroTierXPBonus()` in
+`g_building.c`, applied in `G_GrantKillXP()`). The data is `XPFactor` in the `[TWN1]`..`[TWN9]` sections of
+`Units\ItemFunc.txt`, the same sections whose `DependencyOr` lists name each race's hall of that tier. 1.29.2 has
+`[TWN1] XPFactor=0`, `[TWN2] XPFactor=0.15,0` and `[TWN3] XPFactor=0.30,0`, in Reign of Chaos and The Frozen Throne
+alike: a lone hero gains 15% more beside a tier 2 hall and 30% more beside a tier 3 hall, and a player with two or
+more heroes gains nothing extra. A level 1 hero gets 48 experience from a level 3 creep (60 x 80%), 55 with a Keep
+and 62 with a Castle.
+
+What the data says by itself: `Units\MiscMetaData.slk` lists the rows `txp1`..`txp9` as `unrealList`s, World Editor
+labels them "Hero XP Gained - Tier N Bonus Factors", and their hint is "This table defines experience gain bonus
+based on the number of heroes the player has."
+
+The rest was measured in `Warcraft III.exe` 1.29.2, in the function that adds experience to a hero (file offset
+0x73d4c0, loaded at 0xb3e0c0; the list is read by the accessor at 0x5c7d80):
+
+- **Which kills.** The kill path (the call at 0x68df8d) always asks for the bonus; the creep reduction is the
+  separate flag it sets only for a victim of a neutral player. So the bonus applies to creeps, enemy units and enemy
+  heroes alike. The script natives' calls (0x4894c5, 0x4a8955, 0x4a8bb3) and the level changes do not ask for it.
+  One more caller does (0xbc3034): an ability effect that adds its integer data field as experience to its owner,
+  which fits the Tome of Experience (`AIem`). **TODO:** the ability was not identified beyond that, and experience
+  items get no bonus here.
+- **Where it multiplies.** The award is multiplied by the player's XP handicap, then by `1 + XPFactor`, then by the
+  creep reduction. Open Work Work multiplies the same three factors and rounds once, as it did before.
+- **Which list entry.** Entry `min(heroes, entries) - 1`: the first entry is for one hero, and the last entry serves
+  every larger count. The hero count is the one that picks a hero's requirement tier at the Altar (every count of
+  the `HERO` pseudo-unit in the executable uses the same mode); here that is `G_PlayerHeroCount()`, which counts
+  dead heroes and not illusions.
+- **Which tier.** Not "the highest hall the player owns" directly: the executable walks the receiving hero type's
+  own requirement tiers (`Requires`, `Requires1`, `Requires2`, ...) in order, stops at the first the player does not
+  meet, and lets each met tier N that has a list replace the bonus with `TWN<N+1>`'s entry. A tier index past the
+  last one the type uses repeats that last tier. The Paladin has `Requires1=hkee` and `Requires2=hcas`, the Tavern's
+  heroes `TWN2,TALT` and `TWN3,TALT`, so for the stock heroes this is the hall tier (a Castle counts as a Keep
+  through the Keep's `Upgrade`). Two consequences follow from the data: a Tavern hero loses the bonus with the
+  player's last Altar, and a hero type with no requirement tiers, as the campaign's heroes are, meets every tier and
+  gets the `TWN3` bonus whenever it is its player's only hero.
+
+Not measured: whether a hero still in training counts toward the hero count (here it does not, as for requirement
+tiers), and how the executable rounds the award. Two differences in the creep reduction were seen in the same
+function and are not changed here: retail applies it to victims of every neutral player, not only Neutral Hostile,
+and applies it level by level when one kill carries a hero across a level.
+
 For a focused kill-XP runtime trace, start the game with `+set wc3_kill_xp_debug 1`. Each enemy death logs victim/killer identities and levels, the selected XP table result and range, rejected Hero candidates and reasons, the eligible receiver count/policy, and each recipient's modifiers and before/after XP. This is off by default; disable it with `wc3_kill_xp_debug 0` after capturing the relevant kills.
 
 There is no separate “starting XP” subsystem. Preplaced units exist before the map's `war3map.j` `main()` runs, so an initialization action may call `AddHeroXP`, `SetHeroXP`, or `SetHeroLevel` on an existing Hero and use the ordinary progression path before normal interaction begins. Trigger registration order still matters: a Hero-level handler only observes transitions published after that handler is registered. Campaign `StoreUnit`/`RestoreUnit` is a separate persistence path and preserves the resulting Hero progression across maps.

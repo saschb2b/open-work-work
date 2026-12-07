@@ -11,6 +11,7 @@
 
 #include "common/shared.h"
 #include "../../../common/net.h"
+#include "../../../common/online_packet.h"
 #include "../../../client/client.h"
 #include "server/server.h"
 #include "common/server_api.h"
@@ -3874,7 +3875,7 @@ TEST(server_net, external_step_budget_uses_server_clock_and_stops_at_terminal_st
  * ========================================================================= */
 void test_client_stubs_set_fs_root(cstring_t root);
 
-#define XFER_SLOTS 64 // datagrams in flight; one burst of BZ_MAPXFER_BURST and the request that follows it
+#define XFER_SLOTS (BZ_MAPXFER_WINDOW_EOS / BZ_MAPXFER_CHUNK_EOS + 2) // datagrams in flight; the largest window (EOS) and the request after it
 #define XFER_DATAGRAM (4 + BZ_MAPXFER_HEADER + BZ_MAPXFER_CHUNK) // bytes; the out-of-band marker and a full mapdata
 #define XFER_BIG_MAP ((128u << 20) + 3 * BZ_MAPXFER_CHUNK + 7) // bytes; past the old 128 MiB limit; a short last piece
 #define XFER_BURST (BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK) // bytes one "getmap" request is answered with
@@ -3882,6 +3883,7 @@ void test_client_stubs_set_fs_root(cstring_t root);
 
 static struct {
     uint32_t head, count, delivered, other;   /* the queue; datagrams handed over; sequenced ones, not queued */
+    uint32_t packets;                         /* EOS P2P packets the datagrams took (online_packet.c fragments) */
     NETSOURCE src[XFER_SLOTS];
     uint32_t size[XFER_SLOTS];
     uint8_t data[XFER_SLOTS][XFER_DATAGRAM];
@@ -3901,6 +3903,23 @@ static void xfer_hook(NETSOURCE netsrc, int length, void const *data, netadr_t t
     xfer.src[i] = netsrc, xfer.size[i] = (uint32_t)length, memcpy(xfer.data[i], data, (size_t)length);
 }
 
+/* Over EOS a datagram travels as online_packet.c fragments of at most ONLINE_FRAGMENT_SIZE bytes, the P2P packet
+ * limit, and is reassembled on the other side, as Online_Send and Online_Receive do. */
+static void xfer_eos_carry(sizeBuf_t *msg, uint8_t const *data, uint32_t size) {
+    static uint32_t id;
+    onlineAssembly_t assembly = { 0 };
+    uint8_t fragment[ONLINE_FRAGMENT_SIZE];
+    int done = 0;
+    id++;
+    for (uint32_t at = 0, n; at < size && !done; at += n - ONLINE_FRAGMENT_HEADER, xfer.packets++) {
+        T_ASSERT((n = Online_WriteFragment(fragment, id, size, at, data)) > ONLINE_FRAGMENT_HEADER);
+        T_ASSERT((done = Online_ReadFragment(&assembly, fragment, n, msg)) >= 0);
+        if (n <= ONLINE_FRAGMENT_HEADER || done < 0) break;
+    }
+    T_EQ(done, (int)size);
+    Online_ClearAssembly(&assembly);
+}
+
 /* Hand every queued datagram to the other machine, in order, until none is left. */
 static void xfer_pump(void) {
     static uint8_t copy[XFER_DATAGRAM];
@@ -3908,7 +3927,8 @@ static void xfer_pump(void) {
         uint32_t const i = xfer.head;
         NETSOURCE const src = xfer.src[i];
         sizeBuf_t msg = { .data = copy, .maxsize = sizeof(copy), .cursize = xfer.size[i] };
-        memcpy(copy, xfer.data[i], xfer.size[i]);
+        if (xfer.host_adr.type == NA_EOS) xfer_eos_carry(&msg, xfer.data[i], xfer.size[i]);
+        else memcpy(copy, xfer.data[i], xfer.size[i]);
         xfer.head = (xfer.head + 1) % XFER_SLOTS, xfer.count--, xfer.delivered++;
         if (src == NS_CLIENT) test_client_stubs_set_fs_root(xfer.host), SV_ConnectionlessPacket(&xfer.joiner_adr, &msg);
         else test_client_stubs_set_fs_root(xfer.joiner), (void)CL_MapTransferPacket(&xfer.host_adr, &msg);
@@ -3938,9 +3958,10 @@ static uint32_t xfer_write_map(uint32_t size) {
     return crc;
 }
 
-/* A host lobby on XFER_MAP with the joiner connected through the real connect path; the hook is in place and each
- * machine has an empty Maps/Download. Returns the client_t the host keeps for the joiner. */
-static client_t *xfer_begin(void) {
+/* A host lobby on XFER_MAP with the joiner connected through the real connect path over a LAN (NA_IP) or an
+ * Internet game (NA_EOS, two Product User IDs); the hook is in place and each machine has an empty Maps/Download.
+ * Returns the client_t the host keeps for the joiner. */
+static client_t *xfer_begin(netadrtype_t transport) {
     lobbySlot_t slot = { .visible = true, .handicap = 100, .client = MAX_CLIENTS, .type = LOBBY_SLOT_HUMAN, .race = kPlayerRaceHuman };
     static mapInfo_t info;
     static char const connect[] = "\xff\xff\xff\xff" "connect " BZ_XSTR(BZ_PROTOCOL_VERSION);
@@ -3960,6 +3981,10 @@ static client_t *xfer_begin(void) {
     }
     xfer.host_adr = (netadr_t){ .type = NA_IP, .ip = { 192, 168, 1, 10 }, .port = htons(6112) };
     xfer.joiner_adr = (netadr_t){ .type = NA_IP, .ip = { 192, 168, 1, 11 }, .port = htons(6113) };
+    if (transport == NA_EOS) {
+        T_ASSERT(NET_StringToAdr("eos:0002aaaaaaaaaaaaaaaaaaaaaaaaaaaa", 0, &xfer.host_adr));
+        T_ASSERT(NET_StringToAdr("eos:0002bbbbbbbbbbbbbbbbbbbbbbbbbbbb", 0, &xfer.joiner_adr));
+    }
     NET_Shutdown();
     test_client_stubs_set_cvar("game_port", "28080");
     reset_server_state(4);
@@ -3988,6 +4013,7 @@ static void xfer_end(void) {
     PATHSTR path;
     test_client_stubs_set_fs_root(xfer.joiner);
     CL_MapTransferReset();
+    SV_MapTransferReset(); /* as SV_Shutdown does: the next test's host map has the same path and other bytes */
     NET_SetPacketHook(NULL);
     test_client_stubs_set_fs_root(NULL);
     test_client_stubs_clear_cvars();
@@ -4002,7 +4028,7 @@ static void xfer_end(void) {
  * and the host accepts its copy. Both sides used to refuse anything over 128 MiB ("SV_MapTransfer: cannot serve",
  * "the host cannot send"), which stopped a LAN game on a 177 MB map. */
 TEST(server_net, lan_map_transfer_sends_a_map_larger_than_128_mib) {
-    client_t *joiner = xfer_begin();
+    client_t *joiner = xfer_begin(NA_IP);
     PATHSTR part;
     fsStream_t got;
     uint32_t crc, got_crc = 0;
@@ -4039,7 +4065,7 @@ TEST(server_net, lan_map_transfer_sends_a_map_larger_than_128_mib) {
 /* A size no map has (past BZ_MAPXFER_MAX_SIZE) is garbage: the joiner stops before it writes a byte, and a piece
  * after that is not taken either. */
 TEST(server_net, lan_map_transfer_refuses_a_size_no_map_has) {
-    client_t *joiner = xfer_begin();
+    client_t *joiner = xfer_begin(NA_IP);
     uint8_t packet[XFER_DATAGRAM] = { 0xff, 0xff, 0xff, 0xff };
     uint8_t *in = packet + 4 + BZ_MAPXFER_TAG_SIZE;
     sizeBuf_t msg = { .data = packet, .maxsize = sizeof(packet), .cursize = 4 + BZ_MAPXFER_HEADER + 16 };
@@ -4059,5 +4085,42 @@ TEST(server_net, lan_map_transfer_refuses_a_size_no_map_has) {
     T_ASSERT(CL_MapTransferPacket(&xfer.host_adr, &msg));
     T_ASSERT(access(part, F_OK) != 0);
     T_EQ(cls.netchan.message.cursize, 0u); /* no "mapready" for a map that never came */
+    xfer_end();
+}
+
+/* An Internet guest without the lobby map gets it from the host over EOS P2P, as a LAN joiner does: the same
+ * "getmap" and "mapdata" datagrams, each through online_packet.c's fragments, every byte in order, and the host takes
+ * the copy. Each piece is cut to fit one 1170-byte P2P packet whole; LAN's 1200-byte pieces took two each. */
+TEST(server_net, eos_map_transfer_sends_the_map_one_p2p_packet_per_piece) {
+    client_t *joiner = xfer_begin(NA_EOS);
+    uint32_t const size = (1u << 20) + 7;
+    fsStream_t got;
+    uint32_t crc, got_crc = 0;
+
+    T_NOT_NULL(joiner);
+    if (!joiner) {
+        xfer_end();
+        return;
+    }
+    crc = xfer_write_map(size);
+    test_client_stubs_set_fs_root(xfer.host);
+    T_ASSERT(!SV_LobbyMapsReady()); /* the host's Start waits for the Internet guest too */
+    test_client_stubs_set_fs_root(xfer.joiner);
+    CL_MapTransferLobby(XFER_MAP);
+    xfer_pump();
+    T_EQ(xfer.packets, xfer.delivered); /* no datagram needed a second P2P packet */
+    T_EQ(xfer.delivered, 1 + (size + BZ_MAPXFER_CHUNK_EOS - 1) / BZ_MAPXFER_CHUNK_EOS +
+                         (size + BZ_MAPXFER_WINDOW_EOS - 1) / BZ_MAPXFER_WINDOW_EOS);
+    test_client_stubs_set_fs_root(xfer.joiner);
+    T_ASSERT(FS_OpenStream(XFER_MAP, &got));
+    T_EQ(got.size, size);
+    T_ASSERT(FS_CrcStream(&got, &got_crc));
+    T_EQ(got_crc, crc);
+    FS_CloseStream(&got);
+    test_client_stubs_set_fs_root(xfer.host);
+    cls.netchan.message.readcount = 0;
+    SV_ParseClientMessage(&cls.netchan.message, joiner);
+    T_STREQ(joiner->map_ready_path, XFER_MAP);
+    T_ASSERT(SV_LobbyMapsReady());
     xfer_end();
 }

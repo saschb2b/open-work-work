@@ -44,7 +44,8 @@ typedef struct {
     uint32_t cat;               /* the category shown, an index of cats */
     int32_t object;             /* the object a click places, an index of objects; -1: none, the pointer selects */
     uint32_t rng;               /* the placements' generator (W3_Rand) */
-    ARRAY(uint32_t, listed);    /* the objects the open map's palette lists (its tileset and edition), by name */
+    ARRAY(uint32_t, listed);    /* the objects the palette lists (the tileset's, the map's edition), by name */
+    uint8_t tileset;            /* the tileset listed: the open map's until the palette's drop-down names another */
     float width;                /* pixels; the widest listed name, 0 until the palette measures it */
 } edDoodads_t;
 
@@ -53,7 +54,10 @@ extern edDoodads_t edd;
 void Ed_LoadObjects(stbIniCache_t const *strings);
 void Ed_FreeObjects(void);
 void Ed_DoodadOpen(void);
+void Ed_DoodadList(uint8_t tileset);
 bool Ed_PlaceAt(float x, float y);
+/* Where an object of an id would go in the open map (Ed_PlaceAt's site); false when neither table lists the id. */
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site);
 bool Ed_PlaceTurned(float x, float y, float const *turn);
 bool Ed_DoodadChoose(uint32_t id);
 void Ed_DoodadPalette(float min_w);

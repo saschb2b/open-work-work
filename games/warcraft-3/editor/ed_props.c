@@ -14,6 +14,7 @@
 #include "ed_scen.h"
 #include "ed_resize.h"
 #include "ed_mapscript.h"
+#include "ed_fit.h"
 #include "common/mapinfo.h"
 
 #define ED_PROPS_TEXT 2048  // bytes; a text field's buffer: the longest text of the 187 1.29.2 maps is 426 (Blizzard
@@ -575,7 +576,7 @@ static void Ed_SizeSides(w3iFile_t *w, struct nk_rect I) {
             bool const hit = nk_button_symbol(ed.nk, k ? ed_mp_sides[i].shrink : ed_mp_sides[i].grow);
             if (!can) Ed_Grey(false);
             if (nk_input_is_mouse_hovering_rect(&ed.nk->input, nk_layout_space_rect_to_screen(ed.nk, r)))
-                nk_tooltip(ed.nk, edp.text[k ? P_ADJUST_SUB : P_ADJUST_ADD]);
+                Ed_Tooltip(edp.text[k ? P_ADJUST_SUB : P_ADJUST_ADD]);
             if (hit && can) Ed_MoveSide(w, i, d, true);
         }
         snprintf(margin, sizeof(margin), "%d", w->margins[i]);
@@ -679,20 +680,27 @@ static void Ed_PagePrologue(w3iFile_t *w) {
     Ed_MPFields(PAGE_PROLOGUE);
 }
 
-/* The page tabs along Tabs_Pos, each its text's width and ED_TAB_PAD each side wide, as high as the page starts below
- * them, and the frame of Tabs_Size around the page. Tabs wider together than Tabs_Size share it evenly, their texts
- * cut. TODO: World Editor's MS Sans Serif fits them; the editor's font is wider, and a Windows tab strip that overflows
- * scrolls or takes rows, which the page's fixed Pane_Pos leaves no room for. */
-static void Ed_Tabs(void) {
-    struct nk_rect const tabs = Ed_MP(MP_TABS), pane = Ed_MP(MP_PANE);
-    struct nk_rect const frame = nk_rect(tabs.x, pane.y, tabs.w, tabs.y + tabs.h - pane.y);
-    float x = tabs.x, total = 0;
+/* What the page tabs are wider than Tabs_Size, each its text's width and ED_TAB_PAD each side wide; 0 when they fit.
+ * World Editor's MS Sans Serif fits them. The editor's font is wider, and a Windows tab strip that overflows scrolls
+ * or takes rows, which the page's fixed Pane_Pos leaves no room for: the dialog is this much wider instead, with its
+ * frame and its OK and Cancel, so every tab shows its whole text. The pages stay where the layout puts them. */
+static float Ed_TabsGrow(void) {
+    float total = 0;
     FOR_LOOP(p, PAGE_COUNT) total += Ed_TextWidth(edp.text[P_TAB_DESC + p]) + 2 * ED_TAB_PAD;
+    return MAX(0, total - Ed_MP(MP_TABS).w);
+}
+
+/* The page tabs along Tabs_Pos, as high as the page starts below them, and the frame of Tabs_Size, wider by grow,
+ * around the page. */
+static void Ed_Tabs(float grow) {
+    struct nk_rect const tabs = Ed_MP(MP_TABS), pane = Ed_MP(MP_PANE);
+    struct nk_rect const frame = nk_rect(tabs.x, pane.y, tabs.w + grow, tabs.y + tabs.h - pane.y);
+    float x = tabs.x;
     nk_stroke_rect(nk_window_get_canvas(ed.nk), nk_layout_space_rect_to_screen(ed.nk, frame), 0, 1,
                    ed.nk->style.window.border_color);
     FOR_LOOP(p, PAGE_COUNT) {
         cstring_t const text = edp.text[P_TAB_DESC + p];
-        float const w = total > tabs.w ? tabs.w / PAGE_COUNT : Ed_TextWidth(text) + 2 * ED_TAB_PAD;
+        float const w = Ed_TextWidth(text) + 2 * ED_TAB_PAD;
         Ed_Put(x, tabs.y, w, pane.y - tabs.y);
         if (nk_select_label(ed.nk, text, NK_TEXT_CENTERED, ed_mp.page == p)) ed_mp.page = p;
         x += w;
@@ -703,11 +711,11 @@ static void Ed_Tabs(void) {
  * greyed), OK and Cancel. */
 void Ed_PropsFrame(void) {
     edRect_t const *dlg = &edp.parts[MP_DLG];
-    float const w = (float)dlg->w, h = (float)dlg->h;
+    float const grow = Ed_TabsGrow(), w = (float)dlg->w + grow, h = (float)dlg->h;
     w3iFile_t *mp = ed_mp.work.w3i;
     bool const shown = Ed_DialogBegin("mapprops", Ed_Text(S_MAPPROPS), w, h);
     if (shown) {
-        Ed_Tabs();
+        Ed_Tabs(grow);
         if (ed_mp.page == PAGE_DESC) Ed_PageDesc(mp);
         else if (ed_mp.page == PAGE_OPTIONS) Ed_PageOptions(mp);
         else if (ed_mp.page == PAGE_SIZE) Ed_PageSize(mp);

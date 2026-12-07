@@ -21,8 +21,8 @@ static struct {
     char tag;
     cstring_t map, limits, max;
 } const tv_editions[] = {
-    { "0", 'R', TE_PATHING, "1 - 90000", "90000" },
-    { "1", 'X', TE_PATHING_TFT, "1 - 80000", "80000" },
+    { "0", 'R', TE_PATHING, "(1 to 90000)", "90000" },
+    { "1", 'X', TE_PATHING_TFT, "(1 to 80000)", "80000" },
 };
 
 static cstring_t const tv_walk[] = { "Modul-#", "Objekt-Editor-#", "Standard-Einheiten-#", "Mensch-#", "Nahkampf-#",

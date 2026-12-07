@@ -1070,6 +1070,13 @@ void S_UpdateUnitPassiveEffects(edict_t *unit) {
 }
 
 /* Refresh all combat aura families together so one recipient scan serves every consumer. */
+/* What the source's research adds to one Data field of its aura. raud "Aura Data Bonus" adds the owner's research to
+ * DataA of the ability the upgrade's code names: Upgraded War Drums (Rwdm, 0.1 on Aakb) makes the Kodo's 0.1 a 0.2.
+ * It was not read before, and the research changed nothing. */
+static float aura_upgrade_bonus(edict_t const *source, uint32_t alias, uint32_t data) {
+    return data == 1 ? G_UnitUpgradeAbilityBonus(source, ID_UPGRADE_EFFECT_AURA_DATA, alias) : 0.0f;
+}
+
 static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
     uint32_t slot = sizeof(aura_cache_keys) / sizeof(*aura_cache_keys);
     uint32_t ability_generation;
@@ -1095,7 +1102,7 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
             row = G_AbilityLevel(ability.alias, ability.level);
             if (Vector2_distance(&aura->s.origin2, &unit->s.origin2) > row->area ||
                 !aura_allows_target(aura, unit, row->targs)) continue;
-            result = MAX(result, row->data[data - 1].number);
+            result = MAX(result, row->data[data - 1].number + aura_upgrade_bonus(aura, ability.alias, data));
         }
         return result;
     }
@@ -1135,7 +1142,8 @@ static float hero_aura_bonus(edict_t *unit, uint32_t code, uint32_t data) {
                 if (Vector2_distance(&aura->s.origin2, &unit->s.origin2) > row->area ||
                     !aura_allows_target(aura, unit, row->targs)) continue;
                 {
-                    float amount = row->data[aura_cache_keys[j].data - 1].number;
+                    uint32_t const field = aura_cache_keys[j].data;
+                    float amount = row->data[field - 1].number + aura_upgrade_bonus(aura, ability.alias, field);
                     /* ABILITY_BLF_PERCENT_BONUS_UAU3: when enabled, Unholy
                      * Aura's DataB is max-life regeneration per second. DataA
                      * remains the ordinary movement-speed fraction. */
@@ -1645,9 +1653,9 @@ float S_ThornsMeleeDamageReturn(edict_t const *target, float damage) {
     return target && damage > 0.0f ? damage * hero_aura_bonus((edict_t *)target, ID_THORNS_AURA, 1) : 0.0f;
 }
 
+/* Melee is the engine's one definition: a ranged instant weapon (Rifleman) used to count and took the return. */
 float S_ThornsDamageReturn(edict_t const *target, edict_t const *attacker, float damage) {
-    if (!target || !attacker || !attacker->unit_state ||
-        (attacker->unit_state->attack1.weapon != WPN_NORMAL && attacker->unit_state->attack1.weapon != WPN_INSTANT))
+    if (!target || !attacker || !attacker->unit_state || !S_AttackProfileIsMelee(&attacker->unit_state->attack1))
         return 0.0f;
     return S_ThornsMeleeDamageReturn(target, damage);
 }

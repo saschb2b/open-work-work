@@ -26,6 +26,8 @@
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
+#define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
+#define MOVE_TURN_STEP_MS 30.0f // milliseconds; retail's movement update period ("0.03" s, Warcraft III.exe 0x40d030), the time one turnRate of turning takes; converts turnRate to radians per simulation tick
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
 typedef struct {
@@ -872,8 +874,8 @@ bool unit_snap_to_point_ignore_units(edict_t *self, vec2_t const *point) {
     return true;
 }
 
-/* Turn the facing vector toward a target heading by at most the unit's turn
- * rate ('umvr', radians/tick; WC3 default 0.5).  Pure 2-D vector math (cross =
+/* Turn the facing vector toward a target heading by at most what the unit's
+ * turn rate ('umvr') allows in one simulation tick.  Pure 2-D vector math (cross =
  * signed sin of the angle to turn, dot = cos); atan2 only writes the canonical
  * s.angle the renderer/network consume. */
 static void unit_turn_toward(edict_t *self, float target) {
@@ -881,10 +883,17 @@ static void unit_turn_toward(edict_t *self, float target) {
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
-    float turn = self->data.UnitData->turnRate;
-    if (turn <= 0.0f) turn = 0.5f;
+    float turn = self->unitinfo.TurnSpeed;
+    /* The unit's turn speed: its UnitData turnRate from spawn, or what SetUnitTurnSpeed stored (it read the row,
+     * so the native changed nothing). It is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2:
+     * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at
+     * 0x4ee0c0). It was read as radians per 100 ms tick, which turned every unit 3.3 times slower than retail.
+     * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
+     * at all in retail was not read. */
+    turn = turn > 0.0f ? turn * FRAMETIME / MOVE_TURN_STEP_MS : 0.5f;
 
-    if (dot >= cosf(turn)) {
+    /* Past half a circle a tick every heading is in reach; cos() would stop saying so. */
+    if (turn >= (float)M_PI || dot >= cosf(turn)) {
         self->s.angle = target;  /* within one tick's turn: snap */
     } else {
         float const st = cross >= 0.0f ? sinf(turn) : -sinf(turn);
@@ -895,10 +904,15 @@ static void unit_turn_toward(edict_t *self, float target) {
     }
 }
 
+/* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's
+ * facing gate asks the same question, so a unit that cannot turn is never made to wait for a turn. */
+bool unit_canface(edict_t const *self) {
+    return !(self->aiflags & AI_IMMOBILE) || (S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning);
+}
+
 /* Stationary attacks/work can face their target without owning route scratch. */
 void unit_facegoal(edict_t *self) {
-    if (!self || !self->goalentity || ((self->aiflags & AI_IMMOBILE) &&
-        !(S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning))) return;
+    if (!self || !self->goalentity || !unit_canface(self)) return;
     vec2_t delta = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
     if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x));
 }
@@ -2092,14 +2106,32 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
     unit_setanimation(self, "walk");
 }
 
+/* Holds a speed to the limits retail holds it to: MiscGame's MinUnitSpeed..MaxUnitSpeed, MinBldgSpeed..MaxBldgSpeed
+ * for a building type (an uprooted Ancient walks at 40), and the unit type's own UnitBalance minSpd/maxSpd where it
+ * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt on its MinUnitSpeed: "Maps
+ * saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value since it wasn't
+ * increased to 150 until Frozen Throne"; the map's w3i format is what we take for that. */
+static float unit_clamp_speed(edict_t const *ent, float speed) {
+    UnitBalance_t const *row = ent->data.UnitBalance;
+    bool const bldg = row->isBuilding || (ent->data.UnitUI && ent->data.UnitUI->isBuilding);
+    float lo = bldg ? game.constants.minBldgSpeed : game.constants.minUnitSpeed;
+    float hi = bldg ? game.constants.maxBldgSpeed : game.constants.maxUnitSpeed;
+    if (!bldg && G_IsReignOfChaosMap(level.mapinfo)) lo = ROC_MAP_MIN_UNIT_SPEED;
+    if (row->minSpeed > 0) lo = row->minSpeed;
+    if (row->maxSpeed > 0) hi = row->maxSpeed;
+    return MAX(lo, MIN(hi, speed));
+}
+
 /* Effective current move speed of a unit (runtime override, else data table). */
 static float unit_effective_speed(edict_t *ent) {
-    float speed = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
-    if (S_ItemSpeedActive(ent)) return game.constants.maxUnitSpeed;
+    float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
+    float speed = base;
     /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
     speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
-    uint32_t level = G_UnitStatusLevel(ent, MAKEFOURCC('B', 'O', 'w', 'k'));
-    if (level) speed *= 1.0f + G_AbilityLevel(MAKEFOURCC('A', 'O', 'w', 'k'), level)->data[0].number * 0.01f;
+    /* Wind Walk's DataB and a speed item's DataA are percentages: Wind Walk read DataA (a time) times 0.01, and a speed
+     * item returned MaxUnitSpeed here whatever the unit's other modifiers. */
+    speed *= 1.0f + S_WindWalkMoveBonus(ent);
+    speed *= 1.0f + S_ItemSpeedBonus(ent);
     speed *= 1.0f + S_TinkerEngineeringMoveBonus(ent);
     speed *= 1.0f + S_UnholyMoveBonus(ent);
     /* Status-owned movement contributions are resolved once, not per spell. */
@@ -2111,7 +2143,11 @@ static float unit_effective_speed(edict_t *ent) {
     /* Retail Banish slows movement by 50%; other ethereal sources need not. */
     if (S_UnitHasStatus(ent, MAKEFOURCC('B','H','b','n'))) speed *= 0.5f;
     speed *= 1.0f + S_EnduranceMoveBonus(ent);
-    return speed;
+    /* The product used to be returned as it came: a Slowed Footman walked at 108 and a Blademaster under Endurance
+     * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
+     * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */
+    if (base <= 0 || (speed <= 0 && !S_UnitCanTranslate(ent))) return 0;
+    return unit_clamp_speed(ent, speed);
 }
 
 /* Slowest move speed across a group, so the whole group travels at it. */

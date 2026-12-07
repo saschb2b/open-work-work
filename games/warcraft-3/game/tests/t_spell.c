@@ -3059,6 +3059,8 @@ TEST(wc3_spell, thorns_aura_returns_authored_fraction_for_melee_hits) {
 	aura->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A', 'E', 'a', 'h'), .level = 1);
 	target->unit_state->attack1.weapon = WPN_NORMAL;
 	attacker->unit_state->attack1.weapon = WPN_NORMAL;
+	/* The fixture has no UnitWeapons rows; a melee attacker needs an attack type as well as a melee weapon. */
+	target->unit_state->attack1.type = attacker->unit_state->attack1.type = ATK_NORMAL;
 	T_FEQ(S_ThornsDamageReturn(target, target, 100.0f), 10.0f, 0.001f);
 	T_FEQ(S_ThornsDamageReturn(target, attacker, 100.0f), 10.0f, 0.001f);
 	attacker->unit_state->attack1.weapon = WPN_MISSILE;
@@ -5874,6 +5876,7 @@ TEST(wc3_spell, human_support_spells_use_authored_status_and_heal_values) {
 	T_FEQ(enemy->health.value, 290.0f, 0.001f);
 	enemy->unit_state->attack1.cooldown = 1.0f;
 	enemy->unit_state->attack1.damagePoint = 0.3f;
+	game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
 	enemy->unitinfo.MoveSpeed = 270.0f;
 	float const normal_move_distance = unit_movedistance(enemy);
 	attack_melee(enemy);
@@ -6003,6 +6006,7 @@ TEST(wc3_spell, human_support_aliases_preserve_authored_modifiers) {
         T_FEQ(enemy->health.value, 265.0f, 0.001f);
         enemy->unit_state->attack1.cooldown = 1.0f;
         enemy->unit_state->attack1.damagePoint = 0.3f;
+        game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
         enemy->unitinfo.MoveSpeed = 270.0f;
         float const normal_move_distance = unit_movedistance(enemy);
         T_ASSERT(test_execute_code(caster, "C002", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = enemy)));
@@ -8000,6 +8004,7 @@ TEST(wc3_spell, banish_matches_ethereal_combat_healing_and_movement_rules) {
 
     /* Movement step is halved for the duration of Banish. */
     unit_removestatus(banished, unit_findstatus(banished, MAKEFOURCC('B','H','b','n')), STATUS_REMOVE_SCRIPT);
+    game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
     normal_distance = unit_movedistance(banished);
     test_execute_code(caster, "AHbn", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = banished));
     T_FEQ(unit_movedistance(banished), normal_distance * 0.5f, 0.001f);
@@ -10000,7 +10005,7 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 		"C;Y1;X4;K\"Dur1\"\nC;Y1;X5;K\"HeroDur1\"\nC;Y1;X6;K\"DataA1\"\nC;Y1;X7;K\"DataB1\"\nC;Y1;X8;K\"BuffID1\"\n"
 		"C;Y1;X9;K\"Area1\"\nC;Y1;X10;K\"targs\"\n"
 		"C;Y2;X1;K\"Afzy\"\nC;Y2;X2;K\"Afzy\"\nC;Y2;X4;K\"20\"\nC;Y2;X5;K\"20\"\n"
-		"C;Y2;X6;K\"0.5\"\nC;Y2;X7;K\"3\"\nC;Y2;X8;K\"Bfzy\"\n"
+		"C;Y2;X6;K\"0.5\"\nC;Y2;X7;K\"0.3\"\nC;Y2;X8;K\"Bfzy\"\n"
 		"C;Y3;X1;K\"Auhf\"\nC;Y3;X2;K\"Auhf\"\nC;Y3;X4;K\"15\"\nC;Y3;X5;K\"15\"\n"
 		"C;Y3;X6;K\"0.5\"\nC;Y3;X7;K\"2\"\nC;Y3;X8;K\"Buhf\"\n"
 		"C;Y4;X1;K\"Acrs\"\nC;Y4;X2;K\"Acrs\"\nC;Y4;X4;K\"60\"\nC;Y4;X5;K\"60\"\n"
@@ -10023,8 +10028,9 @@ TEST(wc3_spell, frenzy_unholy_frenzy_curse_use_authored_status_and_bonus_values)
 	test_execute_code(caster, "Afzy", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
 	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','f','z','y')));
 	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 0.5f, 0.001f);
-	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ARMOR_FLAT), -3.0f, 0.001f);
-	T_FEQ(G_UnitArmorValue(ally), 5.0f - 3.0f, 0.001f);
+	/* Afzy DataB is movement speed, not an armor reduction. */
+	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_MOVE_SPEED_PERCENT), 0.3f, 0.001f);
+	T_FEQ(G_UnitArmorValue(ally), 5.0f, 0.001f);
 	test_execute_code(caster, "Auhf", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = ally));
 	T_ASSERT(S_UnitHasStatus(ally, MAKEFOURCC('B','u','h','f')));
 	T_FEQ(unit_status_modifier_total(ally, WC3_STATUS_MOD_ATTACK_SPEED_PERCENT), 1.0f, 0.001f);
@@ -10577,6 +10583,7 @@ TEST(wc3_spell, cripple_reduces_enemy_movement_attack_rate_and_damage_from_data)
 	caster->s.player = victim->s.player = 0; enemy->s.player = 1;
 	enemy->svflags |= SVF_MONSTER;
 	enemy->health.value = enemy->health.max_value = 500;
+	game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
 	enemy->unitinfo.MoveSpeed = 270.0f;
 	enemy->unit_state->attack1.type = ATK_NORMAL;
 	enemy->unit_state->attack1.cooldown = 1.0f;
@@ -11204,14 +11211,15 @@ TEST(wc3_spell, poison_dataa_ticks_through_entity_scheduler_and_preserves_same_s
 
 TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y4;X4\n"
+        "ID;PWXL;N;EBB;Y3;X4\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"Area1\"\n"
         "C;Y2;X1;K\"Amgl\"\nC;Y2;X2;K\"Amgl\"\nC;Y2;X3;K\"2\"\nC;Y2;X4;K\"200\"\n"
-        "C;Y3;X1;K\"ANca\"\nC;Y3;X2;K\"ANca\"\nC;Y3;X3;K\"0.4\"\nC;Y3;X4;K\"200\"\n"
-        "C;Y4;X1;K\"Asth\"\nC;Y4;X2;K\"Asth\"\nE\n";
+        "C;Y3;X1;K\"ANca\"\nC;Y3;X2;K\"ANca\"\nC;Y3;X3;K\"0.4\"\nC;Y3;X4;K\"200\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
-    uint32_t codes[] = { MAKEFOURCC('A','m','g','l'), MAKEFOURCC('A','N','c','a'), MAKEFOURCC('A','s','t','h') };
-    FOR_LOOP(i, 3) {
+    /* Storm Hammers (Asth) was a third case here, through a Qarea splash its stock row never had; its victims are
+     * the band behind a line weapon's target now: wc3_line_weapons.an_ethereal_unit_in_the_band_takes_magic_only. */
+    uint32_t codes[] = { MAKEFOURCC('A','m','g','l'), MAKEFOURCC('A','N','c','a') };
+    FOR_LOOP(i, 2) {
         edict_t *attacker = make_hero(MAKEFOURCC('e','h','u','n'), 300, 0, 0, 0);
         edict_t *primary = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 50, 0);
         edict_t *nearby = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 60, 0);
@@ -11241,12 +11249,12 @@ TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
         unit_expirestatus(nearby, slot);
         S_ResolveAttackHit(attacker, primary, 50);
         T_FEQ(primary->health.value, 400, 0.001f);
-        T_FEQ(nearby->health.value, i == 0 ? 475 : (i == 1 ? 480 : 450), 0.001f);
+        T_FEQ(nearby->health.value, i == 0 ? 475 : 480, 0.001f);
         T_NOT_NULL(S_SpellApplyTimedStatus(nearby, "BHbn", 1, 10));
         attacker->unit_state->attack1.type = ATK_MAGIC;
         S_ResolveAttackHit(attacker, primary, 50);
         T_FEQ(primary->health.value, 350, 0.001f);
-        T_FEQ(nearby->health.value, i == 0 ? 450 : (i == 1 ? 460 : 400), 0.001f);
+        T_FEQ(nearby->health.value, i == 0 ? 450 : 460, 0.001f);
     }
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }
@@ -12135,6 +12143,7 @@ TEST(wc3_spell, earthquake_waits_for_effect_delay_slows_ground_and_damages_struc
     T_EQ(G_UnitStatusLevel(ground, MAKEFOURCC('B','O','e','q')), 1);
     T_EQ(G_UnitStatusLevel(air, MAKEFOURCC('B','O','e','q')), 0);
     T_FEQ(S_EarthquakeMoveReduction(ground), 0.75f, 0.001f);
+    game.constants.minUnitSpeed = 25.0f; /* under the stock 150 Earthquake's own floor shows: t_unit_speed_clamp.c */
     T_FEQ(unit_movedistance(ground), 10.0f * 140.0f / (float)FRAMETIME, 0.001f);
 
     S_SpellCancelChannel(caster);
