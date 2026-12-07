@@ -26,6 +26,34 @@ other immobilizing conditions delay attempts without consuming that budget.
 No teleportation occurs. If the target is lost and automatic combat becomes
 idle, the unit can enter return policy even without an attack-end callback.
 
+### When the target dies or is lost
+
+The end of one attack is not the end of the fight. `[Misc]` describes going home only as the leash: the creep
+"begins thinking about heading back" beyond `GuardDistance`, turns around after `GuardReturnTime` of chasing
+"without getting attacked by anyone", and always returns beyond `MaxGuardDistance`. Nothing there sends it home
+because one target died. So `G_CreepGuardCombatEnd` (reached from the kill in `T_Damage`, from the attack move's
+target check when the target turns invisible or is loaded, and from the guard tick) first looks for the next
+target, in `creep_guard_reacquire`, and starts the return only when there is none:
+
+1. the nearest enemy the creep's own acquisition scan finds (`G_FindNearestEnemy` at `G_AcquisitionRange`, 200 on a
+   melee map), with the creep exceptions of that scan (no flyers, no finished structures);
+2. else the nearest enemy with a live Attack order on the creep or on a member of its camp, at any distance. The
+   camp is the call-for-help group: same owner, anchors and positions both within `[Misc] CreepCallForHelp`.
+
+Why two groups and not one wider radius: the acquisition range is what the map's script set for what a creep picks
+by itself, and a kill is no reason to widen it. Scanning at `GuardDistance` or `CreepCallForHelp` instead would
+send a camp after an idle worker 500 away once it has killed a scout. The enemies in the second group are the ones
+the creep answers anyway, at their next hit, through retaliation or the call for help; both skip a returning
+creep, which is why starting the return first made a camp jog home under fire. Taking them at combat end is that
+same answer, given before the return starts. They have no distance limit because retaliation has none; the leash
+bounds the chase, and its timers (`creep_guard_outside_ms`, `creep_guard_last_hit_ms`) are not reset by the new
+target.
+
+The phase stays `CREEP_GUARD_COMBAT` throughout, so no auto-combat end and start is dispatched in between. A
+Shift-queued order still outranks the next target. An immobile creep (`AI_IMMOBILE`) is left to the throttled
+idle scan: a target in acquisition range but out of weapon reach would otherwise restart its attack every tick.
+What a creep does once it is returning is unchanged: it ignores enemies until it is home.
+
 A returning creep ignores enemies: `ai_stand` skips acquisition, `T_Damage`
 skips retaliation, and camp alerts skip it. Home is the Move's own near-goal
 band (`move_settle_distance`: one step plus collision plus the slot margin), so
@@ -91,6 +119,8 @@ repository policy. Existing tests cover lethal assistance, retry bookkeeping,
 anchor independence, enabled/disabled policy, and state round-trips.
 Added integration tests exercise a real return `CAbilityMove`/waypoint through
 `WriteGame`/`ReadGame`, and drive retry recovery through `G_RunEntities`.
+`t_creep_reacquire.c` covers the next target after a kill and after a lost target, and the inverse cases (nobody
+left, an idle enemy beyond the acquisition range, an attacker of another camp).
 
 Known gaps: complete JASS VM dispatch tests for guard natives, inverse tests
 for sleeping/construction/ownership changes, retail camp membership and neutral

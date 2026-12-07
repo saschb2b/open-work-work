@@ -1104,11 +1104,13 @@ TEST(wc3_order_lifecycle, returning_creep_ignores_enemy_and_settles_beside_occup
 TEST(wc3_order_lifecycle, rooted_returning_creep_ignores_enemy_then_walks_home) {
     creep_guard_setup_frame_world();
     edict_t *creep = scheduled_creep(-800, 100, 0);
-    edict_t *enemy = review_order_unit_at(100, 300, 0);
+    edict_t *enemy;
     int frame;
     G_CreepGuardAutoCombat(creep);
     T_ASSERT(G_CreepGuardCombatEnd(creep));
     T_EQ(creep->orders->creep_guard_phase, CREEP_GUARD_RETURNING);
+    /* The enemy arrives once the return is under way: one in range at combat end would be the creep's next target. */
+    enemy = review_order_unit_at(100, 300, 0);
     T_ASSERT(unit_addtimedstatus(creep, "BEer", 1, 2.0f));
     for (frame = 0; frame < 10; frame++) {
         creep_guard_run_frames(1);
