@@ -1,9 +1,10 @@
 ID;PWXL;N;E
-B;X4;Y15;D0
+B;X5;Y15;D0
 C;Y1;X1;K"unitID"
 C;Y1;X2;K"race"
 C;Y1;X3;K"pathTex"
 C;Y1;X4;K"version"
+C;Y1;X5;K"movetp"
 C;Y2;X1;K"hXft"
 C;Y2;X2;K"human"
 C;Y2;X3;K"_"
@@ -20,6 +21,7 @@ C;Y5;X1;K"hXsp"
 C;Y5;X2;K"human"
 C;Y5;X3;K"_"
 C;Y5;X4;K0
+C;Y5;X5;K"fly"
 C;Y6;X1;K"hXca"
 C;Y6;X2;K"human"
 C;Y6;X3;K"_"

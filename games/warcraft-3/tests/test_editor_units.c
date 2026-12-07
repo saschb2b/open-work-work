@@ -373,17 +373,20 @@ static void TU_StepPlace(void) {
         T_EQ(edu.objects[edu.object].b.value, FS_SLKKey("hXbl"));
         TE_Move(p.x, p.y), te.stage++;
         break;
-    case 4: /* the outline where XOdd's 2 by 6 cells put the building */
+    case 4: /* the outline where XOdd's 2 by 6 cells put the building: on the barrel XBar, whose pathing texture
+             * refuses it (ed_ghost.c), so the click holds Shift, which places it all the same */
         if (!Ed_Project(-224, -288, 0, &p)) break;
         FOR_LOOP(i, te.num_outlines) {
             struct nk_rect const *r = &te.outlines[i];
             if (fabsf(r->x + r->w / 2 - p.x) > TE_SLOP || fabsf(r->y + r->h / 2 - p.y) > TE_SLOP) continue;
+            SDL_SetModState(KMOD_LSHIFT);
             TE_Down(te.mx, te.my), te.release = true, te.stage++;
             break;
         }
         break;
     case 5:
         if (count != TU_UNITS + 1) break;
+        SDL_SetModState(KMOD_NONE);
         T_ASSERT(TU_Rec(TU_UNITS)->id == FS_SLKKey("hXbl") && TU_Rec(TU_UNITS)->player == 0);
         T_ASSERT(TU_Rec(TU_UNITS)->pos[0] == -224 && TU_Rec(TU_UNITS)->pos[1] == -288);
         T_EQ(ed.doc.count, 1u);
