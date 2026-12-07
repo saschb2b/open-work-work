@@ -3715,6 +3715,8 @@ void unit_removebuffs(edict_t *, bool remove_positive, bool remove_negative,
                       bool magic, bool physical, bool timed_life, bool aura, bool auto_dispel);
 /* Magical dispels reject explicitly physical-only statuses; legacy unclassified buffs retain compatibility. */
 bool unit_status_can_magic_dispel(heroabilitystatus_t const *);
+/* g_buff_side.c: the side (WC3_STATUS_BUFF_POSITIVE/_NEGATIVE, or 0) its producer set, else the buff's. */
+uint32_t unit_status_side(heroabilitystatus_t const *);
 bool unit_status_can_steal(heroabilitystatus_t const *);
 heroabilitystatus_t *unit_findstatus(edict_t *, uint32_t);
 heroabilitystatus_t *unit_findstatussource(edict_t *, uint32_t, edict_t const *);
