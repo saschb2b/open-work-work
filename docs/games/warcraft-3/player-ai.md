@@ -473,8 +473,8 @@ riders that already exist to its melee waves and never researches it, so a melee
 - orders the pair with `S_CastCoupleWith`, the couple button's own order onto a named partner
   ([Hippogryph Couple](hippogryph-couple.md#couple-instant)). Research (`Requires=Reht`), cooldown, cost and the
   authored `Area` hold as for a player. The unit whose row authors `DataB` (World Editor "Move To Partner": `1` on
-  `Aco3`, `0` on `Aco2`) is the one that goes, so the Hippogryph flies to the Archer; when only one of the two carries
-  a couple ability, that one walks;
+  `Aco3`, `0` on `Aco2`) casts, otherwise the `a` unit; who walks is then the casting row's `DataB`, as for a player,
+  so with the stock rows the Hippogryph flies to the Archer even when only the Archer carries a couple ability;
 - returns whether `qty` units of `make` stand.
 
 The targeted `Acoa`/`Acoh` shape has no approach: such a pair merges only when already inside the ability's `Rng`.

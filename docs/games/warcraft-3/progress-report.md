@@ -69,8 +69,7 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 - Ghost (Visible) does nothing. Ghost works.
 - Haunted and Entangled Gold Mine income uses Warsmash's formula, which nobody has measured against the original;
   rates may differ slightly.
-- On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options, and Couple
-  Instant accepts only the stock Hippogryph rows (`Aco2`, `Aco3`).
+- On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options.
 
 The [ability coverage](architecture/ability-coverage.md) table lists every ability with its status.
 

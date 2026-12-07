@@ -2303,8 +2303,9 @@ static bool G_BotMergeFree(player_t *player, edict_t *unit, uint32_t type) {
  * counted riders, so a computer player never made one: its rider waves left without them after the form-group
  * timeout. Each free a unit is now paired with its nearest free b unit and given the couple order a player's Mount
  * Hippogryph gives (S_CastCoupleWith), until the riders standing plus the pairs already on their way reach qty.
- * The unit whose ability authors DataB ("Move To Partner", set on the Hippogryph's Aco3 only) is the one that goes;
- * otherwise the a unit. Returns whether qty units of the merged type stand. */
+ * The unit whose ability authors DataB ("Move To Partner", set on the Hippogryph's Aco3 only) casts, otherwise the a
+ * unit; the casting row's DataB then decides who walks (S_CastCoupleWith), as for a player. Returns whether qty units
+ * of the merged type stand. */
 bool G_BotMergeUnits(player_t *player, int32_t qty, uint32_t a, uint32_t b, uint32_t make) {
     botMerge_t const from_a = { b, make }, from_b = { a, make };
     int32_t have = 0, need;
