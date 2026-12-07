@@ -654,15 +654,23 @@ edict_t *G_BotTown(player_t *player, int32_t town) {
 
 static bool G_BotUnitAtTown(player_t *, edict_t *, int32_t);
 
+/* Whether the AI's unit counts see this unit as a class_id. A building upgrading in place is an unfinished unit of
+ * its target type from the moment the upgrade starts, as in 1.29.2: common.ai's TownCountEx adds the unfinished
+ * Keeps to the finished Town Halls, StartUnit would ask again for a Keep it could not see, and undead.ai upgrades
+ * one Ziggurat at a time by asking for one Spirit Tower more than are finished. */
+bool G_BotUnitCountsAs(edict_t const *ent, uint32_t class_id, bool done) {
+    bool const morph = G_BuildingUpgradeActive(ent);
+    return (morph ? G_GetResearch(ent)->upgrade : ent->class_id) == class_id &&
+        (!done || (!morph && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)));
+}
+
 int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id, bool done) {
     edict_t *town = G_BotTown(player, town_id);
     int32_t count = 0;
     if (!player || !town || !class_id) return 0;
-    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && ent->class_id == class_id &&
+    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && G_BotUnitCountsAs(ent, class_id, done) &&
                          ent->s.player == PLAYER_NUM(player) && !(ent->svflags & SVF_DEADMONSTER) &&
-                         G_BotUnitAtTown(player, ent, town_id)) {
-        if (!done || (!G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING))) count++;
-    }
+                         G_BotUnitAtTown(player, ent, town_id)) count++;
     if (!done) FILTER_EDICTS(builder, G_BotUnitAlive(builder) && builder->s.player == PLAYER_NUM(player) &&
                                       (builder->orders ? builder->orders->build_project : 0) == class_id && G_BotUnitAtTown(player, builder, town_id)) count++;
     return count;
@@ -906,6 +914,19 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     return false;
 }
 
+/* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
+ * owns, and 1.29.2's scripts ask for it with the same SetProduce as a Barracks. The command state is the player's
+ * own, so the cost, the requirements and a busy building (training, researching, upgrading) refuse it. */
+static bool G_BotUpgradeBuilding(player_t *player, uint32_t class_id, int32_t town_id) {
+    gameClient_t *client = G_GetPlayerClientByNumber(PLAYER_NUM(player));
+    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
+        G_ProducerCanUpgrade(ent, class_id) && G_BotUnitAtTown(player, ent, town_id) &&
+        G_GetBuildingUpgradeCommandState(&(buildingUpgradeCommandParams_t){
+            .client = client, .producer = ent, .unit_id = class_id }) == BUILD_COMMAND_AVAILABLE)
+        return G_StartBuildingUpgrade(ent, class_id);
+    return false;
+}
+
 /* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment. */
 bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town_id) {
     int32_t requested = qty;
@@ -918,6 +939,13 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
 #endif
     while (qty-- > 0) {
         if (G_UnitIsBuilding(class_id)) {
+            /* Fix: every building id went to a worker, so an upgrade-only id (hkee, hgtw, ostr, unp1, etoa) was
+             * refused all game and the computer stayed on tier 1. An owned building that upgrades into it does so
+             * in place; each owns its footprint, so qty of them may start in one request. */
+            if (G_BotUpgradeBuilding(player, class_id, town_id)) {
+                made++;
+                continue;
+            }
             if (!G_BotBuildNearTown(player, class_id, town_id)) {
                 stop_reason = "no_worker_or_build_site";
                 break;

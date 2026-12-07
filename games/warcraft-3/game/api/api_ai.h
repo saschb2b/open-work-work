@@ -70,9 +70,8 @@ static int32_t BotUnitCount(player_t *player, uint32_t unitid, bool done) {
     uint32_t const owner = player ? PLAYER_NUM(player) : MAX_PLAYERS;
     if (!player || !unitid) return 0;
     FILTER_EDICTS(ent, ent->inuse) {
-        if ((ent->svflags & SVF_MONSTER) && ent->class_id == unitid && ent->s.player == owner &&
-            !(ent->svflags & SVF_DEADMONSTER) &&
-            (!done || (!G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)))) count++;
+        if ((ent->svflags & SVF_MONSTER) && ent->s.player == owner && !(ent->svflags & SVF_DEADMONSTER) &&
+            G_BotUnitCountsAs(ent, unitid, done)) count++;
         if (!done && G_BotUnitAlive(ent) && ent->s.player == owner &&
             (ent->orders ? ent->orders->build_project : 0) == unitid) count++;
     }
