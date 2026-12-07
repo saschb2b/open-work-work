@@ -102,11 +102,12 @@ Blizzard.j then gives it its result with `RemovePlayer`, and a player with a res
 sampled after that tick is no AI behavior: the computer's gold climbs by its miners' income for the rest of the run
 and nothing is built. Putting both slots on one team in `lobby_slot` did not keep the idle player alive.
 
-## Found, Not Fixed: Farms That Wall In The Miners
+## Farms That Wall In The Miners
 
 A computer whose gold stops for good a few minutes in (gold stuck at 7 or 8, 15 Peasants, lumber still rising) is
 not this native. Seen in 6 of 15 runs before the change and in none of 10 after it, which is a matter of where the
-Farms happen to land, not a cure.
+Farms happen to land, not a cure. Fixed in the route finder: the Farms do not seal the hall, the miners were sent to
+the one side of it they could not reach.
 
 - **What happens.** On PlunderIsle's south-west start the hall stands at (-3520, -5632) and its mine at
   (-4160, -6080). `G_BotBuildNearTown` (`games/warcraft-3/game/g_bot.c`) searches rings of 64-unit cells around the
@@ -116,8 +117,28 @@ Farms happen to land, not a cure.
   in). After that every gold miner and most lumber carriers walk in place just south of the row, around
   (-3570, -6010) and (-3330, -6010), with the hall as goal and their load on them (`walk`, `CAbilityGoldMine` or
   `CAbilityHarvest`, `goalentity` the hall), and never arrive.
-- **Not known.** Whether the row leaves no way through at all or the 64-unit gap between two Farms is one the
-  route finder should take; and how 1.29.2 keeps its computer from building between a hall and its mine (nothing in
-  `common.ai` says).
+- **Why (measured).** The pathmap of a stalled game, read cell by cell at 300 s: the Farms at (-3776, -5888) and
+  (-3648, -5888) and the one at (-3328, -5888) stand flush against the hall's no-walk centre, and with the one at
+  (-3456, -6016) they leave a pocket under the hall's south face whose only way in is a lane two 32-unit cells wide.
+  A 16-unit Peasant routes only through cells with a free 3x3 block around them, so the lane is closed to it. The
+  hall's east and north faces stay open and a Peasant south of the row can reach them. Return Resources took the
+  nearest cell of the ring round the hall, which lay in the pocket, got a partial route that ends in the lane, and
+  walked in place there. So the row does not wall the hall in: the endpoint choice ignored what the worker can reach.
+- **Fix.** The footprint approach searches in `server/sv_routing.c` rank ring cells outside the worker's walkable
+  region below every reachable one ([pathfinding](pathfinding.md#a-return-endpoint-the-worker-can-reach)).
+  `games/warcraft-3/game/tests/t_return_walled_hall.c` rebuilds that pathmap; both stall positions now deliver.
+  Eight whole games of `dev` before PR 256 with the fix: four built exactly this row
+  ((-3776, -5888), (-3648, -5952), (-3456, -6016), (-3328, -5888)) and gold went on rising and falling in all eight
+  up to tick 3400 (in those four, 98 to 108 gold, 33 food, at the last sample; the same run without the fix sat at
+  `gold=7` from tick 2400 with nine Peasants walking in place). The miners now go round the Altar to the hall's
+  north face or round the fourth Farm to its east face, a longer walk than before the row closed.
+- **Placement, evidence and reading.** Nothing in `Scripts\common.ai`, `Units\MiscData.txt` or `MiscGame.txt`
+  says where a computer may build; `G_BotBuildNearTown` is the engine's own. The building pathing textures are
+  evidence: `PathTextures\16x16Simple.tga` (Town Hall) is a 12x12 no-walk centre with a 2-pixel border that is
+  unbuildable but walkable, `4x4SimpleSolid.tga` (Farm) has no border, `16x16Goldmine.tga` has a 4-pixel one. The
+  engine stamps no-walk and no-fly from these, never unbuildable, so a Farm can stand flush against a hall. Reading,
+  not checked in 1.29.2: retail refuses a building on another's unbuildable pixels, which would always leave a hall a
+  64-unit ring to walk round and would have prevented this row. That is a placement change for every player and is
+  not part of this fix.
 - **How to see it.** The run above with samples from tick 2000; a stalled run shows `PLAYER 1 gold=8` at every
   sample, and `units hhou` gives the Farm positions.
