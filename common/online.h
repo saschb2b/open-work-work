@@ -7,6 +7,13 @@ typedef struct {
     uint32_t players, maxPlayers, speed, slots;
 } onlineGame_t;
 
+/* A guest's installed copy of an Internet lobby's map (common/online_map.c), decided by Online_Join before it joins:
+ * the same CRC plays; a missing (or unreadable) map downloads from the host after joining, as on LAN; a different
+ * copy, or a path the map transfer would not store (FS_UserMapPathValid), is refused. */
+typedef enum { ONLINE_MAP_SAME, ONLINE_MAP_MISSING, ONLINE_MAP_DIFFERENT, ONLINE_MAP_UNSAFE } onlineMap_t;
+bool Online_MapCrc(cstring_t path, uint32_t *crc);
+onlineMap_t Online_CheckMap(cstring_t path, uint32_t host_crc);
+
 #ifdef BZ_EOS
 #ifdef BZ_TESTS
 void Online_Acceptance_f(void);
