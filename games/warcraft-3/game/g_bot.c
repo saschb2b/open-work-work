@@ -51,6 +51,14 @@ typedef struct botTraceWait_s {
 static botTraceWait_t *bot_trace_waits[MAX_PLAYERS];
 #endif
 
+/* What one unit of a SetProduce request is once the player's Heroes are looked at; G_BotProduce's training branch
+ * dispatches on it (G_BotHeroRequest decides). */
+typedef enum {
+    BOT_HERO_TRAIN, /* no Hero matter: train the unit at a producer */
+    BOT_HERO_REVIVED, /* the player's dead Hero of the type entered an Altar's revive queue */
+    BOT_HERO_REFUSED, /* a dead Hero no Altar can take now, or a new Hero while SetNewHeroes is off */
+} botHeroRequest_t;
+
 static bot_t *G_BotState(uint32_t player) {
     return player < MAX_PLAYERS ? &level.bots[player] : NULL;
 }
@@ -944,6 +952,41 @@ static bool G_BotUpgradeBuilding(player_t *player, uint32_t class_id, int32_t to
     return false;
 }
 
+/* 1.29.2's scripts have no revive native: common.ai's build loop asks SetProduce for a Hero the player owns dead
+ * (n03_purple.ai: "revive Tichondrius as first priority", a Hero no Altar trains). This is that Hero for a requested
+ * type: one an Altar can take now before one still dissipating or already in a queue, which only says that the
+ * request is no order for a new Hero. */
+static edict_t *G_BotDeadHero(player_t *player, uint32_t class_id) {
+    edict_t *dead = NULL;
+    FILTER_EDICTS(ent, ent->inuse && ent->s.player == PLAYER_NUM(player) && ent->class_id == class_id &&
+        (ent->svflags & SVF_DEADMONSTER) && G_UnitIsHero(ent) && !(ent->aiflags & AI_ILLUSION)) {
+        if (G_HeroAwaitsRevival(ent) && !G_HeroIsReviving(ent)) return ent;
+        dead = ent;
+    }
+    return dead;
+}
+
+/* The revival is the player's own command at a finished Altar of the requested town: G_QueueHeroRevive checks the
+ * Hero, the price (never a hero token) and the queue, charges, and owns the refund. */
+static bool G_BotReviveHero(player_t *player, edict_t *hero, int32_t town_id) {
+    FILTER_EDICTS(altar, G_BotUnitAlive(altar) && !G_GetConstruction(altar) && !G_BuildingIsUnsummoning(altar) &&
+        G_BotUnitAtTown(player, altar, town_id) && G_QueueHeroRevive(altar, hero)) return true;
+    return false;
+}
+
+/* Decides one unit of a SetProduce request before any producer is looked for; a refusal names its reason for the
+ * production trace. While no Altar can take a dead Hero nothing is trained in its place, with or without the type
+ * limit. CampaignAI's SetNewHeroes(false): the player's Heroes are the ones its map placed (every campaign script
+ * in use that asks for a Hero has it placed), so a request for one the player does not own trains none. */
+static botHeroRequest_t G_BotHeroRequest(player_t *player, uint32_t class_id, int32_t town_id, cstring_t *reason) {
+    edict_t *dead = G_BotDeadHero(player, class_id);
+    if (dead && G_BotReviveHero(player, dead, town_id)) return BOT_HERO_REVIVED;
+    if (!dead && ((G_BotState(PLAYER_NUM(player))->flags & BOT_NEW_HEROES) || !G_UnitTypeIsHero(class_id)))
+        return BOT_HERO_TRAIN;
+    *reason = dead ? "no_altar_can_revive_hero" : "new_heroes_off";
+    return BOT_HERO_REFUSED;
+}
+
 /* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment. */
 bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town_id) {
     int32_t requested = qty;
@@ -971,6 +1014,15 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
             stop_reason = "serialized_building_placement";
             break; /* common.ai retries deficits; one pending footprint at a time prevents overlapping reservations. */
         } else {
+            /* Fix: a request for a Hero the player owns dead went to training, which the type limit of a melee
+             * game refused for the rest of the game and a campaign answered with a second, level 1 Hero. It is
+             * the scripts' request to revive that Hero; while no Altar can take it, nothing is trained instead. */
+            botHeroRequest_t hero = G_BotHeroRequest(player, class_id, town_id, &stop_reason);
+            if (hero == BOT_HERO_REFUSED) break;
+            if (hero == BOT_HERO_REVIVED) {
+                made++;
+                continue;
+            }
             edict_t *producer = NULL;
             uint32_t producer_queue = MAX_BUILD_QUEUE;
             float producer_dist = 0.0f;
@@ -2516,6 +2568,7 @@ bool G_BotStart(player_t *player, cstring_t script, botMode_t mode) {
     bot->player = player;
     bot->mode = mode;
     bot->replacement_count = BOT_DEFAULT_REPLACEMENT_COUNT;
+    bot->flags = BOT_NEW_HEROES; /* on until a script says otherwise: no melee script calls SetNewHeroes and all train Heroes */
     strlcpy(bot->script, path, sizeof(bot->script));
     if (!jass_dofile(bot->vm, "Scripts\\common.j")) {
         fprintf(stderr, "WC3 AI: player %u could not load Scripts\\common.j\n", playernum);

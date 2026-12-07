@@ -1064,7 +1064,7 @@ static uint32_t G_PlayerHeroCount(gameClient_t *client) {
     return count;
 }
 
-static bool G_UnitTypeIsHero(uint32_t type_id) {
+bool G_UnitTypeIsHero(uint32_t type_id) {
     UnitBalance_t const *balance = G_UnitBalance(type_id);
     return balance && (balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0);
 }
