@@ -136,7 +136,8 @@ up, with `old > new`:
 
 - every effect in [Runtime stat effects](#runtime-stat-effects) on each owned unit listing the upgrade under
   Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpo`/`rhpr` hit points and
-  regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0);
+  regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0), `renw`
+  enabled attacks (back to the type's `weapsOn` at level 0);
 - the Backpack inventory refresh and the Magic Sentry presentation, which follow the player's tech;
 - requirements: per-level `Requires`, ability research gates and unit/building requirements all read the live
   level, and `G_InvalidateCommands` rebuilds the command card, so a research or ability the level had unlocked is
@@ -354,6 +355,43 @@ has not been measured; the engine keeps the fraction.
 and `Rgfo` on that castle, lowers them again and places a second castle later, and checks a non-stock `Rhp9` row
 against a maximum another bonus had already raised.
 
+### `renw` enabled attacks
+
+`renw` is "Enable Weapons" in `Units\UpgradeEffectMetaData.slk`: type `attackBits`, 0 to 3, the type of
+`UnitWeapons.weapsOn`, and the one effect with a Base row and no Mod row. The value is a `weapsOn` mask (1 = attack 1,
+2 = attack 2, 3 = both) that **replaces** the unit type's own while the upgrade is researched; it is not added to it
+and does not grow with the level. 1.29.2 has three users, the same rows in Reign of Chaos and The Frozen Throne:
+
+| Upgrade | Row | Unit (`weapsOn`) | Result |
+|---|---|---|---|
+| Flying Machine Bombs `Rhgb` | `effect1=renw base1=3` | Flying Machine `hgyr` (1): attack 1 `air`, attack 2 `ground,structure,debris,item,ward` | bombs ground units and buildings as well |
+| Corrosive Breath `Recb` | `effect1=renw base1=3` | Chimaera `echm` (2): attack 1 siege on `structure,debris` at 850, attack 2 the magic splash, which lists structures too | attack 1 is chosen against a building, attack 2 against the rest |
+| Impaling Bolt `Repb` | `effect2=renw base2=2` | Glaive Thrower `ebal` (1): two identical `aline` attacks, attack 2 with `tree` | attack 2 instead of attack 1 |
+
+`Repb` is why the value is read as the new mask: 2 on a unit with 1 would be 3 if the bits were added, and the two
+3s would not need to be 3. No stock row tells the two readings apart by what a player sees (the Glaive Thrower's
+attacks differ only in `tree`), so "replace" rests on the field's type and on how the rows are written.
+
+`G_ApplyUpgradeLevelDelta` stores the mask in `unitState_t.weaps_on` as `WC3_WEAPS_ON_SET | mask`; the marker bit
+keeps a researched mask of 0 (no attacks) apart from "not researched", which is 0. `S_UnitAttackSlotEnabled`, the one
+function every attack check, target choice, the AI and the HUD ask for an attack slot, reads it in place of
+`UnitWeapons.attacksEnabled`; War Club, Root and Cyclone still override it there as before. It goes through the
+ordinary delta path, so it holds for units that exist when the research completes, for units built later
+(`G_ApplyPlayerUpgradesToUnit` at spawn), for a unit changing hands (`G_RebasePlayerUpgradesOnUnit`) and for
+`SetPlayerTechResearched` lowering the level, which gives the type's own mask back. `G_TransformUnitType` clears it
+with the other research-owned state before the new type's upgrades apply. It is saved with the unit (save version
+178). With two `renw` upgrades on one unit the last one applied wins and lowering either clears the mask; no stock
+unit has two.
+
+Not done: `UI_HasSecondAttack` (`hud/hud_utils.h`) still reads the type's `weapsOn`, so the info panel shows a
+Flying Machine one damage line after Bombs where 1.29.2 shows two, and a Chimaera's line stays attack 1's.
+`G_StructureGrantsKillXP` and the SC2API unit data read the type's mask too.
+
+`wc3_upgrade_enable_weapons.*` in `games/warcraft-3/game/tests/t_upgrade_enable_weapons.c` spawns units from
+stock-shaped `hgyr`, `echm` and `ebal` rows and researches the three upgrades, plus a non-stock mask of 1 in the
+third effect slot on a unit with both attacks; it covers a unit built after the research, the other player's units,
+lowering the level, a save round trip, a change of owner and a morph.
+
 ### `rlev` — ability/spell level
 
 `rlev` uses the effect `code` as the affected ability rawcode. Matching
@@ -564,9 +602,10 @@ The following compatibility work also remains:
   family reads a map's effect values is covered only as far as the effects above are;
 - W3I upgrade-availability records are parsed but are not yet applied to the
   research state;
-- Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, but combat
-  order selection still attacks through Attack 1; full WC3 Attack 1/Attack 2
-  selection remains unresolved;
+- Attack 2 runtime stats are initialized and receive `ratx`/`ratd`, and combat
+  picks the enabled attack whose targets fit (attack 1 first, `attack_profile`
+  in `skills/s_attack.c`); the unit info panel does not follow a researched
+  `renw` mask yet ([enabled attacks](#renw-enabled-attacks));
 - transfer of researched technology itself through UpgradeData `inherit`
   remains unresolved; captured units already rebase their own modifiers to
   the new owner's existing tech level;

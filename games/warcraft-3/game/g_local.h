@@ -2467,6 +2467,9 @@ typedef struct edictData_s {
     DestructableData_t const *DestructableData;
 } entityData_t;
 
+/* unitState_t.weaps_on while a renw research holds, so a researched mask of 0 (no attacks) is not "not researched". */
+#define WC3_WEAPS_ON_SET 4u // bit; the one above weapsOn's two attack bits; marks weaps_on as a research override
+
 /* Unit combat, progression and ability state; effects and waypoints do not reserve these fixed buffers.
  * Retained after first use so status incarnation IDs and callback slot addresses remain stable. */
 typedef struct {
@@ -2475,6 +2478,7 @@ typedef struct {
     uint32_t war_club_ability; /* equipped War Club ability alias, zero when unequipped */
     uint32_t war_club_attacks_remaining; /* committed Attack 2 swings left */
     uint16_t war_club_previous_image; /* entity texture override to restore on unequip */
+    uint32_t weaps_on; /* renw research: WC3_WEAPS_ON_SET | weapsOn mask replacing UnitWeapons'; 0 = the type's own */
     unitAttack_t attack1;
     unitAttack_t attack2;
     uint32_t defense_type;   /* WC3 defType index: small/medium/large/fort/normal/hero/divine/none */

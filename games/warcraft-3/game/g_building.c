@@ -103,6 +103,7 @@ void G_ClearBuildPreview(edict_t *builder) {
 #define ID_UPGRADE_EFFECT_UNIT_TRANSFORM MAKEFOURCC('r', 't', 'm', 'a')
 #define ID_UPGRADE_EFFECT_SPELL_LEVEL   MAKEFOURCC('r', 'l', 'e', 'v')
 #define ID_UPGRADE_EFFECT_MANA_REGEN    MAKEFOURCC('r', 'm', 'n', 'r') // fourcc; mana-regeneration upgrade effect
+#define ID_UPGRADE_EFFECT_ENABLE_WEAPONS MAKEFOURCC('r', 'e', 'n', 'w') // fourcc; "Enable Weapons", a weapsOn mask
 
 static uint8_t G_PlacementFlags(cstring_t list) {
     uint8_t flags = 0;
@@ -629,6 +630,14 @@ bool G_UnitAbilityResearchRequirement(edict_t const *unit, uint32_t ability_id,
     return research_id && *research_id != 0;
 }
 
+/* renw ("Enable Weapons") was not read at all: Flying Machine Bombs (Rhgb) and Corrosive Breath (Recb) completed and
+ * the unit kept its type's weapsOn. The value is a weapsOn mask with a Base and no Mod (attackBits, 0..3) that
+ * replaces the type's own while researched; S_UnitAttackSlotEnabled reads it. A map's w3q may hold any number, so
+ * only the two attack bits are kept. */
+static void G_SetResearchedWeapons(edict_t *unit, float base, int32_t level) {
+    unit->unit_state->weaps_on = level > 0 ? WC3_WEAPS_ON_SET | ((uint32_t)(int32_t)base & 3u) : 0;
+}
+
 static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade,
                                      int32_t old_level, int32_t new_level) {
     bool changed = false;
@@ -741,6 +750,9 @@ static void G_ApplyUpgradeLevelDelta(edict_t *unit, UpgradeData_t const *upgrade
         } else if (effect == ID_UPGRADE_EFFECT_MANA_REGEN) {
             unit->unit_state->mana_regen_bonus += G_UpgradeEffectValue(upgrade, i, new_level) -
                                       G_UpgradeEffectValue(upgrade, i, old_level);
+            changed = true;
+        } else if (effect == ID_UPGRADE_EFFECT_ENABLE_WEAPONS) {
+            G_SetResearchedWeapons(unit, upgrade->effectBase[i], new_level);
             changed = true;
         }
     }

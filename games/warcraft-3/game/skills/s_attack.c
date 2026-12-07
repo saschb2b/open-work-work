@@ -193,6 +193,10 @@ bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
     if (!attacker || !attacker->unit_state || slot >= 2) return false;
     if (G_UnitStatusLevel(attacker, MAKEFOURCC('B','c','l','f'))) return false;
     enabled = attacker->data.UnitWeapons ? attacker->data.UnitWeapons->attacksEnabled : 0;
+    /* A researched renw upgrade (Flying Machine Bombs, Corrosive Breath) replaces the type's weapsOn for this unit;
+     * only the static row was read, so the research changed nothing. */
+    if (attacker->unit_state->weaps_on & WC3_WEAPS_ON_SET)
+        enabled = attacker->unit_state->weaps_on & 3u;
     /* War Club is a per-unit switch, never a mutation of UnitWeapons. The
      * alternate weapon is authored as Attack 2 even when the stock unit enables
      * only Attack 1 in its normal form. */
