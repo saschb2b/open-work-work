@@ -7,10 +7,11 @@ into `## X.Y.Z (YYYY-MM-DD)`.
 
 ## Unreleased
 
-## 0.4.0 (2026-12-07)
+## 0.4.0 (2026-12-08)
 
-Internet play, computer opponents that use their spells and their whole economy, and fights that turn, miss and
-call for help as in Warcraft III. Saves from 0.3.0 no longer load.
+Internet play, computer opponents that use their spells and their whole economy, fights that turn, miss and call
+for help as in Warcraft III, and enhanced lighting, water and sound. Every player in a LAN game needs this same
+release, and saves from 0.3.0 no longer load.
 
 - **Internet play in the released game.** The Linux and Windows downloads carry Epic Online Services, so the main
   menu's Battle.net button lists, hosts and joins internet games instead of saying that internet play needs an
@@ -120,6 +121,9 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **Creeps keep fighting after a kill.** A creep that killed one of your units, or lost it to invisibility or a
   transport, walked back to its camp and ignored everything hitting it on the way. It now turns on the next enemy
   near it or still attacking its camp, and goes home only when nobody is left or the fight has led it too far.
+- **Hitting a creep on its way back to camp turns it around, as in Warcraft III.** A creep that gave up a chase
+  ignored every attack until it was home, so each leash gave you free hits for the whole walk back. Now an attack
+  inside its 1000 leash brings it back into the fight, with its camp; beyond that it still goes home.
 - **A creep leaves a target it cannot reach for one it can, as in Warcraft III.** A creep chased the first unit it
   attacked for as long as its camp leash allowed, so pulling one hurt unit back held it while the rest of your army hit
   it unanswered. Now it turns on a unit attacking it, or a clearly closer enemy, when its target runs out of reach.
@@ -135,6 +139,15 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   Triggers and categories can be made, renamed, moved, deleted and switched on and off, all undoable, and a map's own
   code written into the custom script section or a custom-text trigger is in `war3map.j` after a save. Changing a
   trigger's events, conditions and actions comes next (docs/editor/triggers.md).
+- **The map editor has Random Groups and Item Tables in its Advanced menu.** Build the groups that placed "random"
+  units come from, with their positions, sets and chances, and the item tables that units and destructibles drop
+  from; the map's script is rewritten with them on OK, and one undo takes the whole change back
+  ([Random Groups and Item Tables](docs/editor/random-groups.md)).
+- **The map editor shows water.** Lakes, rivers and the sea were invisible in the editor, which showed the sea floor
+  and its shipwrecks where the minimap showed water; they now draw as in the game.
+- **Editor: every player's start location stands on a spot of its own.** A new map shows player 1's start location,
+  and a player turned on in Player Properties gets one beside the others instead of on top of player 1's, where a
+  test of the map built the town halls into one another ([start locations](docs/editor/start-locations.md)).
 - **The map editor's toolbar has the Selection Brush and the module buttons.** The Trigger Editor, Sound Editor,
   Object Editor and Import Manager open from the toolbar, the Selection Brush puts the brush down, the button of
   what is in use is marked, and P switches the pathing view ([toolbar](docs/editor/toolbar.md)).
@@ -157,6 +170,11 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   toggle, Custom Keyboard Shortcuts, Save Replays, Chat Support, Ambient and Movement sounds, Sound Provider,
   Environmental Effects, 3D Positional Audio) are gone and the pages close up
   ([gameplay and sound options](docs/gameplay-and-sound-options.md)).
+- **Modern Sound options.** Separate Master, Music, Sound Effects, Voice, Ambience and Interface volumes, an Audio Mode
+  for quiet listening (Night), a choice of output device, Mono Audio and Sound in Background replace retail's switches
+  for EAX, hardware 3D audio and the sound driver; loud moments bend instead of clipping harshly.
+- **Ambient, doodad and movement sounds play.** Maps play their day and night ambience, fires and waterfalls their
+  loops, and mounted and mechanical units their movement sounds.
 - **Ranged attacks up a cliff miss a quarter of the time.** An Archer, a Rifleman or a tower shooting at a unit on
   higher ground misses 25% of its shots, and a Mortar Team's shell that misses still lands for half damage on the
   unit it was aimed at, as in Warcraft III 1.29.2. Melee and flying units are not affected, and a map's gameplay
@@ -179,6 +197,9 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   the item as a click on its slot would, walking into range when needed; they did nothing before, so Monolith's
   computer ally never used its shard and the paladins of the Undead expansion's first mission never read their Town
   Portal scrolls.
+- **Class-less random item drops use the old item levels.** A map script's `ChooseRandomItem` now picks by the
+  item's unclassified (Reign of Chaos) level, so WarChasers' level 1 drops are the +1 tomes again and levels 9 and 10
+  drop items instead of nothing ([random item natives](docs/games/warcraft-3/random-item-natives.md)).
 - **Melee games follow the edition being played.** In The Frozen Throne the computer now also trains the Blood Mage,
   Shadow Hunter, Warden and Crypt Lord; in Reign of Chaos a melee game starts with 750 gold and 200 lumber instead of
   The Frozen Throne's 500 and 150, and a random hero is one of the edition's three.
@@ -282,6 +303,13 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   (Low Upkeep) and above 80 to 40% (High Upkeep), and farms no longer raise the food limit past 100; Reign of Chaos
   uses its own 40 and 70 food levels and a limit of 90. Before, an army of any size kept its full income and the
   limit grew with every farm.
+- **Enhanced lighting and water.** Options, Graphics has a Lighting row and a Water row; Classic keeps Warcraft III's
+  look. Enhanced lighting lights every pixel, with cool blue-grey shade, sun-facing roofs and slopes brighter and the
+  far sides of trees, buildings and units darker, so the scene reads as solid; sunlit grass loses its neon edge, pale
+  stone and metal catch a soft sheen, rock shows its painted relief, smoke, dust and blood take the time of day instead
+  of glowing at night, and distant fog turns into a smooth haze. Enhanced water mirrors the sky, sparkles in the sun,
+  turns turquoise in the shallows and foams at the shore. The in-game Graphics page no longer crowds its first row
+  against the title, and Texture Filter no longer runs into its menu.
 - **Options has a Graphics page, and every video setting now does something.** Video offers a frame-rate limit,
   vertical sync, render scale and AMD FSR 1 upscaling beside Display, and the Gamma slider works; Graphics offers
   particle quality, unit shadows, FXAA anti-aliasing, anisotropic texture filtering and FSR 1 sharpening. Retail's
@@ -297,6 +325,8 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **Workers no longer get stuck returning gold to a hall walled in on one side.** When Farms stood in a row against a
   Town Hall, miners could walk in place beside them with their gold for the rest of the game; they now walk round to
   an open side of the hall. This stopped a Human computer player's gold income on Plunder Isle.
+- **A Night Elf's starting Gold Mine looks entangled.** The Tree of Life's mine shows its roots from the first second
+  of a melee game; before, it looked like a plain Gold Mine for the first minute while the roots slowly grew in.
 - **A Night Elf start entangles its Gold Mine at every start location.** At Lost Temple's north start the Tree of
   Life was moved away from the mine at game start, the mine stayed a plain Gold Mine and a Night Elf computer there
   gathered lumber only; the tree now stands beside the mine as placed and the mine starts entangled.

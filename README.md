@@ -95,9 +95,9 @@ own CPU core beside the drawing. The figures are this engine's own, before and a
   </tr>
   <tr>
     <td valign="top">
-      <img src="docs/images/v0.4.0/pr-219-graphics-after.jpg" alt="Graphics Options with Particles, Unit Shadows, Anti-aliasing, Texture Filtering and Sharpening" /><br>
-      <b>Modern video settings.</b> Frame-rate limit, vertical sync, render scale with AMD FSR 1 upscaling, FXAA,
-      anisotropic filtering and sharpening.
+      <img src="docs/images/v0.4.0/pr-290-water-after.jpg" alt="Enhanced water on a coast, mirroring the sky and foaming at the beach" /><br>
+      <b>Enhanced lighting, water and sound.</b> Optional per-pixel lighting and reflective water, FPS limit, FSR 1
+      upscaling, FXAA and sharpening, and separate volumes for music, effects, voice and ambience.
     </td>
     <td valign="top">
       <img src="docs/images/v0.4.0/pr-200-toolbar-after.jpg" alt="The map editor on Meadows with its toolbar and terrain palette" /><br>
