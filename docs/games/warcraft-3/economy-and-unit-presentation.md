@@ -424,9 +424,35 @@ frame text. These labels remain data-driven rather than hardcoded English. Retai
 without requiring commas, so the parser consumes one quoted value token per key while still accepting an optional comma. The
 parser-owned registry is cleared with the FDF template lifecycle so stale strings cannot leak between UI loads.
 
-The right-hand second damage block is attack slot 2, not a status/buff icon. It is emitted only when `weapsOn` enables bit 1, the
-second weapon has damage dice, and `showUI2` is true. A populated dormant attack-2 row must not produce a second icon/value such as
-`2 - 8`. Attack 1 remains driven by the live runtime attack record.
+### Selected unit damage blocks
+
+The panel shows **one damage block per attack the unit can use now**, in attack order: `InfoPanelAttacks`
+(`hud/hud_infopanel.c`) lists them from `S_UnitWeaponsOn` (`skills/s_attack.c`), the same `weapsOn` mask combat reads
+through `S_UnitAttackSlotEnabled`: the type's `UnitWeapons.weapsOn`, replaced by a researched `renw`
+([enabled attacks](research-and-upgrades.md#renw-enabled-attacks)), by War Club's Attack 2 or by an Ancient's form.
+The passing gates of `S_UnitAttackSlotEnabled` (Cloud, an Ancient rooting or uprooting) do not hide a block. The first
+listed attack fills the left block (`SimpleInfoPanelIconDamage`), the second the right one (the cloned tree);
+each block's value, attack-type icon and tooltip (damage, range, speed) come from that attack's own slot
+(`unit_state->attackN`, `UnitWeapons.attackN.attackType`). So:
+
+| Unit | Blocks |
+|---|---|
+| Flying Machine `hgyr` (`weapsOn` 1) | attack 1 (air); after Flying Machine Bombs `Rhgb` also attack 2 (ground bombs) |
+| Chimaera `echm` (`weapsOn` 2) | attack 2 (the magic breath) in the left block; after Corrosive Breath `Recb` attack 1 (siege) left, the breath right |
+| Glaive Thrower `ebal` after Impaling Bolt `Repb` (mask 2) | attack 2 alone, in the left block |
+| Mountain Giant with War Club | the club's Attack 2 alone, in the left block |
+
+Before this the panel read the type's static `weapsOn`: a Flying Machine kept one block after Bombs, and a Chimaera
+showed its disabled siege attack beside the breath before Corrosive Breath. An attack with no damage dice shows no
+block, so a populated dormant row cannot produce a value such as `2 - 8`. The legacy `InfoPanelUnitDetail.fdf`
+fallback fills its two damage/range pairs from the same list. `wc3_info_panel_attacks.*`
+(`games/warcraft-3/game/tests/t_info_panel_attacks.c`) spawns the `SimpleInfoPanel` bindings, selects stock-shaped
+`hgyr`, `echm` and `otrb` and a non-stock unit, researches, and checks the texts the game writes to the client.
+
+The armor block's icon and tooltip type come from `unit_state->defense_type`, so a Burrow reads Heavy before
+Reinforced Defenses and Fortified after it ([`rart`](research-effect-coverage.md#rart-armor-type)). The tooltip's
+attack speed word ("Fast", "Average") is from the weapon's own cooldown and does not follow attack-speed bonuses such
+as Ghoul Frenzy's `rats`: whether 1.29.2's word follows them is not established, so it was left as it is.
 
 **Attack 2 that only extends attack 1 is not shown** (`UI_HasSecondAttack` in `hud/hud_utils.h`). `showUI2` is 1 on every 1.29.2
 row, yet retail draws one damage block for a Peasant. An attack 2 with attack 1's `atkType` whose `targs2` is only `tree`, or only
