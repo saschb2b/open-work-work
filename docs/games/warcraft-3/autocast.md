@@ -159,6 +159,8 @@ The four autocast rows without `AB_SPELL` (Repair `Arep`, `Aren`, `Arst` and Get
 
 Attack modifiers (Searing Arrows and its relatives) are not part of this: they apply inside the attack itself (`throw_missile`, `S_ResolveAttackHitWithArrow`) and never went through the scheduler.
 
+After the autocast, the same turn goes to `S_TryUnitAICast`: a computer player's or a creep's unit that is attacking uses its spells that have no autocast ([spells cast by computer players and creeps](ai-spell-casting.md)). `G_TryUnitCombatAutocast` therefore no longer returns early for a unit without a selected autocast.
+
 Not covered yet:
 
 - A unit chasing its target (`ai_attack_walk`) has no turn until its first swing.
