@@ -967,9 +967,11 @@ uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params) {
                         (float)(wares->units[i].delay_end - wares->units[i].delay_start);
                 }
             }
-        } else if (unit && client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, unit->goldCost)) {
+        } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
+                   client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < (uint32_t)MAX(0, unit->goldCost)) {
             G_DisableShopButton(button, "Not enough gold.");
-        } else if (unit && client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, unit->lumberCost)) {
+        } else if (unit && !G_HeroTokenPays(&client->ps, wares->units[i].id) &&
+                   client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] < (uint32_t)MAX(0, unit->lumberCost)) {
             G_DisableShopButton(button, "Not enough lumber.");
         } else if (unit && !G_PlayerHasFoodFor(client, MAX(0, unit->foodUsed))) {
             G_DisableShopButton(button, "Not enough food.");
@@ -1092,6 +1094,7 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
     int32_t stock_index;
     uint32_t gold;
     uint32_t lumber;
+    bool token;
     vec2_t exit_origin;
     float exit_angle;
 
@@ -1120,8 +1123,10 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
         return false;
     }
 
-    gold = (uint32_t)MAX(0, unit->goldCost);
-    lumber = (uint32_t)MAX(0, unit->lumberCost);
+    /* A hero token hires a Tavern hero as it trains one at an altar: no gold, no lumber, the token is spent. */
+    token = G_HeroTokenPays(&client->ps, unit_id);
+    gold = token ? 0 : (uint32_t)MAX(0, unit->goldCost);
+    lumber = token ? 0 : (uint32_t)MAX(0, unit->lumberCost);
     if (client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] < gold) {
         G_ShowCommandErrorKey(clent, "Nogold", NULL);
         return false;
@@ -1157,6 +1162,7 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id) {
 
     client->ps.stats[PLAYERSTATE_RESOURCE_GOLD] -= gold;
     client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER] -= lumber;
+    client->ps.stats[PLAYERSTATE_RESOURCE_HERO_TOKENS] -= token;
     G_RefreshResourceBar(clent);
     wares->units[stock_index].current--;
     G_StartUnitRestock(shop, (uint32_t)stock_index);

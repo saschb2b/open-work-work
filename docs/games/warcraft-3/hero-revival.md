@@ -55,6 +55,9 @@ factors grow by Hero level and are capped by `ReviveMaxFactor`. Revival time is
 the Hero's normal `buildTime * level * ReviveTimeFactor`, capped by
 `ReviveMaxTimeFactor`.
 
+A [hero token](hero-tokens.md) pays for training or hiring a Hero, never for
+reviving one.
+
 Gold and lumber are charged when the Hero is inserted into the producer's
 existing linked production queue. The Hero itself is the queue identity; a
 separate `revival.queue_next` pointer avoids reusing its normal `build` field.

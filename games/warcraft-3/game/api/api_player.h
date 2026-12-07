@@ -532,9 +532,11 @@ uint32_t SetPlayerState(jass_t *j) {
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED) {
         G_RecomputePlayerUpkeep(client);
     }
+    /* A hero token changes what a hero costs, so the card that shows the price is rebuilt with it. */
     if (*whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_USED ||
         *whichPlayerState == PLAYERSTATE_RESOURCE_FOOD_CAP ||
-        *whichPlayerState == PLAYERSTATE_FOOD_CAP_CEILING) {
+        *whichPlayerState == PLAYERSTATE_FOOD_CAP_CEILING ||
+        *whichPlayerState == PLAYERSTATE_RESOURCE_HERO_TOKENS) {
         G_InvalidateCommands(client);
     }
     return 0;
