@@ -2480,6 +2480,7 @@ typedef struct {
     int world_pending;                  /* unfiltered world one-shot queued for next snapshot */
     uint8_t world_pending_event;
     int death;
+    uint16_t movement; /* MovementSoundLabel loop, the unit's s.sound while it holds its Walk pose */
 } unitSounds_t;
 
 /* Process-owned table row views; spawn binds them and save/load reconstructs them by class identity. */
@@ -4305,6 +4306,7 @@ void G_ResetSoundPresentationState(void);
 soundPolicy_t const *G_SoundIndexPolicy(int index);
 void G_PlaySound(vec3_t const *origin, edict_t *ent, int channel, int index, float volume, float attenuation, float timeofs);
 float G_SoundIndexVolume(int);
+void G_UpdateLoopVolumes(void); /* g_sound.c: each loop's s.sound_damp from its row, once per frame */
 uint32_t G_SoundIndexDuration(int);
 int G_UISoundIndex(cstring_t);
 void G_PlayUISoundForPlayer(edict_t *, cstring_t);
@@ -4317,6 +4319,11 @@ int G_UnitCombatSoundVariantIndex(cstring_t key, uint32_t variant);
 bool G_SoundLabelDescriptor(cstring_t alias, string_t path, size_t path_size, int *sound_index, float *volume);
 void G_PlayCombatImpactSound(edict_t *attacker, edict_t *target);
 void G_SetConstructionLoopSound(edict_t *building, bool active);
+int G_SoundLabelIndex(cstring_t alias);
+void G_SoundIndexTakeLabel(int index, cstring_t alias);
+int G_AmbientMusicIndex(cstring_t label);
+void G_SetAmbientLoop(int index, bool play);
+void G_SetMovementLoopSound(edict_t *unit, bool walking);
 
 /* Resolved JASS sound playback state used by sound natives and presentation dispatch. */
 typedef struct {

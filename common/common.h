@@ -322,8 +322,21 @@ void S_Shutdown(void);
 void S_PlaySound(uint32_t kit_id);
 void S_PlaySoundByName(cstring_t name);
 void S_StopAllSounds(void);
-void S_SetUserVolume(float volume);
+/* The mixer's buses: each sound plays on one, scaled by its volume (docs/gameplay-and-sound-options.md). Streams
+ * (music, movies) carry their own volume; master scales everything. */
+typedef enum { S_BUS_EFFECTS, S_BUS_VOICE, S_BUS_AMBIENT, S_BUS_INTERFACE, S_BUS_COUNT } soundBus_t;
+/* Audio Mode: how much the mix's loud and quiet parts are brought together (s_dynamics). */
+typedef enum { S_RANGE_WIDE, S_RANGE_NORMAL, S_RANGE_NIGHT, S_RANGE_COUNT } soundRange_t;
+/* The player's mix, from the s_* cvars (client/cl_sound.c); the mixer applies it from its next block. */
+typedef struct {
+    float master, bus[S_BUS_COUNT]; /* 0..1 */
+    soundRange_t range;
+    bool mono;                      /* both ears hear the sum of left and right */
+} soundMix_t;
+void S_SetMix(soundMix_t const *mix);
 void S_MuteSounds(uint16_t flags); /* policy flags (SOUND_RESPONSE) whose sounds S_PlaySoundPolicy refuses */
+cstring_t S_DeviceName(uint32_t index); /* the index-th output device, NULL past the last */
+void S_SetDevice(cstring_t name);       /* reopen the output on the named device; "" is the system's default */
 void S_BeginRegistration(void);
 void S_EndRegistration(void);
 void CL_Connect(cstring_t host, unsigned short port);

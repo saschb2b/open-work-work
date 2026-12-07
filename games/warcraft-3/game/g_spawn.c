@@ -413,6 +413,7 @@ static bool SP_DoodadModelExists(cstring_t filename) {
 
 static void SP_SpawnDoodad(edict_t *edict) {
     Doodads_t const *row = edict->data.Doodads;
+    cstring_t loop;
     PATHSTR buffer;
 
     buffer[0] = '\0';
@@ -421,6 +422,11 @@ static void SP_SpawnDoodad(edict_t *edict) {
     edict->s.model = G_RegisterModel(buffer);
     edict->movetype = MOVETYPE_NONE;
     edict->svflags |= SVF_STATIC_SCENERY;
+    /* soundLoop (a waterfall, a cauldron) plays from the doodad on the ambient bus; the snapshot sends it with the
+     * doodad, to the players who explored it. */
+    loop = row && W3_AssetPath(row->soundLoop) ? row->soundLoop : NULL;
+    if (loop && (edict->s.sound = (uint16_t)G_SoundLabelIndex(loop))) edict->s.flags |= EF_SOUND_AMBIENT;
+    else if (loop) fprintf(stderr, "WC3 doodad %.4s: soundLoop '%s' names no sound\n", (char const *)&row->id, loop);
     /* Frame zero may show portrait-only geometry. Start the authored world sequence. */
     G_DoodadSetAnimation(edict, "stand", false);
 }

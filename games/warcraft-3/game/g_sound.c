@@ -40,6 +40,15 @@ float G_SoundIndexVolume(int sound_index) {
     return 1.0f;
 }
 
+/* Every frame, after the entities ran: each loop's s.sound_damp from its sound row's Volume, whoever set s.sound, so
+ * the client plays ambience, doodad, movement and spell loops at their authored level (a sound with no row at full). */
+void G_UpdateLoopVolumes(void) {
+    FOR_LOOP(i, globals.num_edicts) {
+        edict_t *ent = g_edicts + i;
+        if (ent->inuse) ent->s.sound_damp = ent->s.sound ? (uint8_t)(255 - lrintf(G_SoundIndexVolume(ent->s.sound) * 255)) : 0;
+    }
+}
+
 uint32_t G_SoundIndexDuration(int sound_index) {
     if (sound_index > 0 && sound_index < MAX_SOUNDS && sound_index_duration_valid[sound_index])
         return sound_index_duration[sound_index];
@@ -159,6 +168,13 @@ static bool G_SoundRowVariantPath(UnitAckSounds_t const *row, uint32_t variant,
     return true;
 }
 
+/* The Sound options' volume bus follows the row's catalog: DialogSounds.slk holds every campaign transmission and
+ * cinematic line (speech), UISounds.slk the interface's clicks, errors and alerts. Other rows play as effects. */
+static uint16_t G_SoundRowBus(UnitAckSounds_t const *row) {
+    if (row >= g_DialogSounds && row < g_DialogSounds + g_DialogSoundsCount) return SOUND_VOICE;
+    return row >= g_UISounds && row < g_UISounds + g_UISoundsCount ? SOUND_INTERFACE : 0;
+}
+
 /* Default channel budgets recovered at 6fab5ec8 (1.27.1.7085). These are
  * game policy, not mixer constants. SLK Channel is a numeric string. */
 static soundPolicy_t G_SoundRowPolicy(UnitAckSounds_t const *row, uint32_t variant) {
@@ -170,7 +186,8 @@ static soundPolicy_t G_SoundRowPolicy(UnitAckSounds_t const *row, uint32_t varia
         {"NODUPEUSERNAMES", SOUND_NO_DUPLICATE_USERS}, {"DUPUSERNAMEPREEMPT", SOUND_USER_PREEMPT},
         {"IGNOREUSERNAME", SOUND_IGNORE_USER}
     };
-    soundPolicy_t policy = { .priority = (uint32_t)MAX(0, row->Priority), .max_total = 24, .max_duplicates = 4 };
+    soundPolicy_t policy = { .priority = (uint32_t)MAX(0, row->Priority), .max_total = 24, .max_duplicates = 4,
+        .flags = G_SoundRowBus(row) };
     char *end;
     long channel = row->Channel && row->Channel[0] ? strtol(row->Channel, &end, 10) : 0;
     if (channel < 0 || channel >= sizeof(limits) || (row->Channel && row->Channel[0] && *end)) {
@@ -279,9 +296,53 @@ bool G_SoundLabelDescriptor(cstring_t alias, string_t path, size_t path_size,
     return true;
 }
 
-static int G_SoundLabelIndex(cstring_t alias) {
+int G_SoundLabelIndex(cstring_t alias) {
     UnitAckSounds_t const *row = G_KeyedSound(alias);
     return row ? G_RegisterSoundRowVariant(row, 0) : 0;
+}
+
+/* SetSoundParamsFromLabel gives a map's sound file (CreateSound) its label row's playback rules, bus included: World
+ * Editor writes every campaign line as CreateSound of the .mp3 and SetSoundParamsFromLabel of its DialogSounds row.
+ * A file another row already registered keeps that row's rules. */
+void G_SoundIndexTakeLabel(int index, cstring_t alias) {
+    UnitAckSounds_t const *row = G_KeyedSound(alias);
+    if (index <= 0 || index >= MAX_SOUNDS || !row || sound_index_policy[index].max_total) return;
+    sound_index_policy[index] = G_SoundRowPolicy(row, 0);
+}
+
+/* CreateMIDISound's label is an AmbientMusic.slk row (retail 1.29 plays its .wav, not MIDISounds.slk's .mid). */
+int G_AmbientMusicIndex(cstring_t label) {
+    UnitAckSounds_t const *row = G_AmbientMusic(label);
+    if (!row) fprintf(stderr, "WC3 sound: CreateMIDISound label '%s' is not in AmbientMusic.slk\n", label ? label : "");
+    return row ? G_RegisterSoundRowVariant(row, 0) : 0;
+}
+
+/* The map's day or night ambience (Blizzard.j's SetAmbientDaySound and DNC triggers start and stop CreateMIDISound
+ * sounds) is the loop of one model-less world entity, on the ambient bus and heard everywhere; the snapshot sends it to
+ * every player (G_SnapshotCanSeeEntity, G_IsSnapshotPriorityEntity). It is found by its flags, so a save needs no
+ * reference to it. Stopping a sound that is not the one playing leaves the loop alone: dusk stops the day, then
+ * starts the night, and SetAmbientDaySound stops an old day sound while the night plays. */
+void G_SetAmbientLoop(int index, bool play) {
+    edict_t *ent = NULL;
+    if (index <= 0 || index >= MAX_SOUNDS) return;
+    FILTER_EDICTS(e, e->inuse && (e->s.flags & EF_SOUND_EVERYWHERE)) { ent = e; break; }
+    if (!play) {
+        if (ent && ent->s.sound == index) ent->s.sound = 0;
+        return;
+    }
+    if (!ent && !(ent = G_Spawn())) return;
+    ent->s.flags |= EF_SOUND_AMBIENT | EF_SOUND_EVERYWHERE;
+    ent->s.sound = (uint16_t)index;
+}
+
+/* MovementSoundLabel's loop plays while the unit holds its Walk pose, which s_move.c gives only to a step it takes
+ * (G_SetUnitAnimation calls this on every pose). It never takes or clears a slot another loop holds: a building's
+ * construction loop, an Ancient's while it is built. */
+void G_SetMovementLoopSound(edict_t *unit, bool walking) {
+    uint16_t loop = unit && unit->sound ? unit->sound->movement : 0;
+    if (!loop) return;
+    if (walking && !unit->s.sound) unit->s.sound = loop;
+    else if (!walking && unit->s.sound == loop) unit->s.sound = 0;
 }
 
 void G_SetConstructionLoopSound(edict_t *building, bool active) {

@@ -63,6 +63,7 @@ typedef struct {
     int32_t attached_entity;
     uint32_t attached_spawn_time;
     bool has_position;
+    bool ambient; /* CreateMIDISound: StartSound and StopSound drive the map's ambient loop entity (g_sound.c) */
 } gsound_t;
 
 struct vm_program {

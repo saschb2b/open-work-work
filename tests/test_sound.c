@@ -94,7 +94,7 @@ static void sound_test_reset(void) {
     memset(&s, 0, sizeof(s));
     sound_test_reads = 0;
     s.initialized = true;
-    s.user_volume = 1.0f;
+    s.mix = S_MIX_DEFAULT, s.gain = 1;
 }
 
 TEST(sound, mp3_dialogue_loads_into_mono_cache) {
@@ -338,35 +338,37 @@ TEST(sound, sfx_table_grows_with_registered_paths) {
 }
 
 
-TEST(sound, user_volume_scales_effects_but_not_music_streams) {
+static void sound_test_effects(float volume) { S_SetMix(&(soundMix_t){ .master = 1, .bus = { volume, 1, 1, 1 } }); }
+
+TEST(sound, effects_volume_scales_effects_but_not_music_streams) {
     int16_t full[2] = {0}, half[2] = {0}, muted[2] = {0}, music[2] = {0};
     static int16_t music_samples[2] = { 12000, -8000 };
 
     sound_test_reset();
-    S_SetUserVolume(1.0f);
+    sound_test_effects(1.0f);
     S_PlaySoundPacket("stereo.wav", NULL, false, 0, 1.0f, 0.0f, 0.0f);
     S_TestMix(full, 1);
     T_ASSERT(full[0] != 0 || full[1] != 0);
 
     sound_test_reset();
-    S_SetUserVolume(0.5f);
+    sound_test_effects(0.5f);
     S_PlaySoundPacket("stereo.wav", NULL, false, 0, 1.0f, 0.0f, 0.0f);
     S_TestMix(half, 1);
     T_ASSERT(abs(full[0] - half[0] * 2) <= 1);
     T_ASSERT(abs(full[1] - half[1] * 2) <= 1);
 
     sound_test_reset();
-    S_SetUserVolume(-1.0f);
+    sound_test_effects(-1.0f);
     S_PlaySoundPacket("stereo.wav", NULL, false, 0, 1.0f, 0.0f, 0.0f);
     S_TestMix(muted, 1);
     T_EQ(muted[0], 0);
     T_EQ(muted[1], 0);
-    T_FEQ(s.user_volume, 0.0f, 0.001f);
-    S_SetUserVolume(2.0f);
-    T_FEQ(s.user_volume, 1.0f, 0.001f);
+    T_FEQ(s.mix.bus[S_BUS_EFFECTS], 0.0f, 0.001f);
+    sound_test_effects(2.0f);
+    T_FEQ(s.mix.bus[S_BUS_EFFECTS], 1.0f, 0.001f);
 
     sound_test_reset();
-    S_SetUserVolume(0.0f);
+    sound_test_effects(0.0f);
     s.streams[S_STREAM_MUSIC] = (sStreamState_t){
         .data = music_samples, .capacity = 1, .count = 1,
         .volume = 1.0f, .active = true,

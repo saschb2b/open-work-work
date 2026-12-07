@@ -116,6 +116,9 @@ static bool test_fs_file_time(cstring_t file_name, int64_t *mtime) { (void)file_
 
 static int test_font_index(cstring_t name, uint32_t size) { (void)name; (void)size; return 1; }
 
+/* Two output devices, as a machine with speakers and a headset has. */
+static cstring_t test_audio_device(uint32_t index) { return index < 2 ? (index ? "Headset" : "Speakers") : NULL; }
+
 /* Imports every menu test needs after zeroing mi. FontIndex is mandatory: any FDF that UI_EnsureFDF parses for the
  * first time inside a test (EscMenuTemplates.fdf from MainMenu_Load, say) resolves its FrameFont through it. */
 static void test_command_imports(void) {
@@ -130,6 +133,7 @@ static void test_command_imports(void) {
     mi.FS_RegisterArchiveMapSource = test_register_archive_map_source;
     mi.FS_FileTime = test_fs_file_time;
     mi.FontIndex = test_font_index;
+    mi.AudioDevice = test_audio_device;
     mi.version = "test";
 }
 
@@ -2468,11 +2472,16 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
         "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
         "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
     };
+    static struct { cstring_t label, cvar; } const volumes[] = {
+        { NULL, "s_mastervolume" },
+        { "SoundRowsModelDetailLabel", "s_musicvolume" },
+        { "SoundRowsAnimQualityLabel", "s_volume" },
+        { "SoundRowsTextureQualityLabel", "s_voicevolume" },
+        { "SoundRowsParticlesLabel", "s_ambientvolume" },
+        { "SoundRowsLightsLabel", "s_uivolume" },
+    };
     menuImport_t saved = mi;
-    frameDef_t *checkbox;
-    frameDef_t *slider;
-    frameDef_t *sound_checkbox;
-    frameDef_t *sound_slider;
+    frameDef_t *slider, *label, *menu;
 
     load_ui_files(files, sizeof(files) / sizeof(files[0]));
     memset(&mi, 0, sizeof(mi));
@@ -2487,50 +2496,42 @@ TEST(menu_fdf, options_sound_controls_update_archived_audio_cvars) {
 
     T_ASSERT(optionsMenuScreen.load());
     optionsMenuScreen.init();
-    sound_checkbox = UI_FindFrame("SoundCheckBox");
-    sound_slider = UI_FindFrame("SoundVolumeSlider");
-    checkbox = UI_FindFrame("MusicCheckBox");
-    slider = UI_FindFrame("MusicVolumeSlider");
-    if (!require_not_null(sound_checkbox) || !require_not_null(sound_slider) ||
-        !require_not_null(checkbox) || !require_not_null(slider)) {
-        mi = saved;
-        return;
+    /* Six sliders in the rows' popup column, top down, each at full volume while its cvar is unset; a slider at 40%
+     * of its FDF range (0..10 in steps of 0.5) sets 0.40. */
+    FOR_LOOP(i, sizeof(volumes) / sizeof(*volumes)) {
+        char name[32];
+        snprintf(name, sizeof(name), "SoundRowsSlider%u", (unsigned)i);
+        slider = UI_FindFrame(name);
+        label = UI_FindFrame(i ? volumes[i].label : "SoundRowsResolutionLabel");
+        if (!require_not_null(slider) || !require_not_null(label)) break;
+        T_ASSERT(!slider->hidden && !label->hidden);
+        if (!i) T_STREQ(label->Text, "Master:");
+        T_FEQ(slider->Slider.MaxValue, 10.0f, 0.001f);
+        T_FEQ(slider->Slider.InitialValue, slider->Slider.MaxValue, 0.001f);
+        captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+        slider->Slider.InitialValue = slider->Slider.MinValue + 0.4f * (slider->Slider.MaxValue - slider->Slider.MinValue);
+        optionsMenuScreen.refresh(0);
+        T_STREQ(captured_cvar_name, volumes[i].cvar);
+        T_STREQ(captured_cvar_value, "0.40");
     }
-    T_ASSERT((sound_checkbox->ui_flags & UIFLAG_CHECKED) != 0);
-    T_FEQ(sound_slider->Slider.InitialValue, sound_slider->Slider.MaxValue, 0.001f);
-
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    sound_checkbox->ui_flags &= ~UIFLAG_CHECKED;
-    sound_checkbox->CheckBox.Checked = false;
-    optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_sound");
-    T_STREQ(captured_cvar_value, "0");
-
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    sound_slider->Slider.InitialValue = sound_slider->Slider.MinValue +
-        0.4f * (sound_slider->Slider.MaxValue - sound_slider->Slider.MinValue);
-    optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_volume");
-    T_STREQ(captured_cvar_value, "0.40");
-
-    T_ASSERT((checkbox->ui_flags & UIFLAG_CHECKED) != 0);
-    T_FEQ(slider->Slider.MinValue, 0.0f, 0.001f);
-    T_FEQ(slider->Slider.MaxValue, 10.0f, 0.001f);
-    T_FEQ(slider->Slider.StepSize, 0.5f, 0.001f);
-    T_FEQ(slider->Slider.InitialValue, 10.0f, 0.001f);
-
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    checkbox->ui_flags &= ~UIFLAG_CHECKED;
-    checkbox->CheckBox.Checked = false;
-    optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_music");
-    T_STREQ(captured_cvar_value, "0");
-
-    captured_cvar_name[0] = captured_cvar_value[0] = '\0';
-    slider->Slider.InitialValue = 3.5f;
-    optionsMenuScreen.refresh(0);
-    T_STREQ(captured_cvar_name, "s_musicvolume");
-    T_STREQ(captured_cvar_value, "0.35");
+    /* Output Device lists the system's default and each device; a pick names the device in s_device. */
+    menu = UI_FindFrame("SoundRowsShadowsPopupMenuMenu");
+    if (require_not_null(menu)) {
+        T_EQ(menu->Menu.ItemCount, 3);
+        T_STREQ(menu->Menu.Items[2].text, "Headset");
+        T_STREQ(menu->OnClick, "menu_sound_device %u");
+    }
+    OptionsMenu_SoundDevice(2);
+    T_STREQ(captured_cvar_name, "s_device");
+    T_STREQ(captured_cvar_value, "Headset");
+    OptionsMenu_SoundDevice(0);
+    T_STREQ(captured_cvar_value, "");
+    /* Audio Mode's three ranges set s_dynamics. */
+    menu = UI_FindFrame("SoundRowsOcclusionPopupMenuMenu");
+    if (require_not_null(menu)) {
+        T_EQ(menu->Menu.ItemCount, 3);
+        T_STREQ(menu->OnClick, "seta s_dynamics %u");
+    }
 
     mi = saved;
 }
@@ -2616,7 +2617,7 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
     static cstring_t const dead[] = {
         "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
         "AutosaveReplayCheckBox", "ChatSupportLabel", "ChatSupportBackdrop", "AmbientCheckBox", "MovementCheckBox",
-        "ProviderLabel", "ProviderBackdrop", "EnviroCheckBox", "PositionalCheckBox",
+        "ProviderLabel", "ProviderBackdrop", "SoundCheckBox", "SoundVolumeSlider", "MusicCheckBox", "MusicVolumeSlider",
     };
     static struct { cstring_t frame, cvar, value; } const live[] = {
         { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
@@ -2625,6 +2626,8 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
         { "SubtitlesCheckBox", "cl_subtitles", "0" },
         { "UnitCheckBox", "s_responses", "0" },
+        { "EnviroCheckBox", "s_mono", "1" },
+        { "PositionalCheckBox", "s_background", "0" },
     };
     menuImport_t saved = mi;
     frameDef_t *health, *subs;
@@ -2652,11 +2655,12 @@ TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
         frameDef_t const *frame = UI_FindFrame(dead[i]);
         T_ASSERT(frame && frame->hidden);
     }
-    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it; Subtitles takes
-     * Ambient Sounds' slot below Music, with Unit Responses beside it. */
+    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it. On the Sound page
+     * Mono Audio follows the last row, Subtitles follows it, with Unit Responses beside it. */
     T_ASSERT(test_hangs_below(health, UI_FindFrame("KeyScrollLabel")));
     T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), health));
-    T_ASSERT(test_hangs_below(subs, UI_FindFrame("MusicCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("EnviroCheckBox"), UI_FindFrame("SoundRowsOcclusionLabel")));
+    T_ASSERT(test_hangs_below(subs, UI_FindFrame("EnviroCheckBox")));
     T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
     T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
     /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */

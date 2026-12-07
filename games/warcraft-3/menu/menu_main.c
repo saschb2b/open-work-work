@@ -112,6 +112,7 @@ static void UI_MenuOptionsSound_f(void);
 static void UI_MenuOptionsGraphics_f(void);
 static void UI_MenuOptionsApply_f(void);
 static void UI_MenuRenderScale_f(void);
+static void UI_MenuSoundDevice_f(void);
 static void UI_MenuSinglePlayerCampaign_f(void);
 static void UI_MenuGameSetupStart_f(void);
 static void UI_MenuCampaignHuman_f(void);
@@ -190,6 +191,7 @@ static const menucommand_t menu_commands[] = {
     { "menu_single_player_campaign_tutorial", UI_MenuCampaignTutorial_f },
     { "menu_video_mode", UI_MenuVideoMode_f },
     { "menu_render_scale", UI_MenuRenderScale_f },
+    { "menu_sound_device", UI_MenuSoundDevice_f },
     { "menu_single_player_campaign_select", UI_MenuCampaignSelect_f },
     { "menu_single_player_mission_select", UI_MenuMissionSelect_f },
     { "menu_single_player_difficulty", UI_MenuDifficulty_f },
@@ -797,6 +799,7 @@ static void UI_MenuRenderScale(uint32_t value) {
     mi.Cmd_ExecuteText(command);
 }
 static void UI_MenuRenderScale_f(void) { UI_MenuIndex(UI_MenuRenderScale); }
+static void UI_MenuSoundDevice_f(void) { UI_MenuIndex(OptionsMenu_SoundDevice); }
 static void UI_MenuCampaignSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_LaunchCampaignIndex); }
 static void UI_MenuSaveSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectSavedGame); }
 static void UI_MenuProfileSelect_f(void) { UI_MenuIndex(SinglePlayerMenu_SelectProfile); }

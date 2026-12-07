@@ -19,4 +19,13 @@ void OptionsMenu_SetCheckBox(frameDef_t *frame, bool checked);
 void OptionsMenu_InitPages(OptionsMenu_t const *menu);
 void OptionsMenu_RefreshPages(OptionsMenu_t const *menu);
 
+#define OPT_SLOTS 7 // rows; VideoPanel's popup rows below Display (opt_slots, options_graphics.c)
+extern cstring_t const opt_slots[OPT_SLOTS];
+frameDef_t *OptionsGfx_Find(frameDef_t *root, cstring_t prefix, cstring_t slot, cstring_t part);
+frameDef_t *OptionsGfx_CopyVideoPanel(OptionsMenu_t const *menu, cstring_t prefix, frameDef_t *parent);
+
+/* options_sound.c: the Sound page (docs/gameplay-and-sound-options.md). */
+void OptionsMenu_InitSound(OptionsMenu_t const *menu);
+void OptionsMenu_RefreshSound(OptionsMenu_t const *menu);
+
 #endif
