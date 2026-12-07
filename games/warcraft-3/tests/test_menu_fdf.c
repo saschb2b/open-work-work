@@ -6857,3 +6857,34 @@ TEST(menu_fdf, click_command_is_enabled_only_by_the_exact_environment_value) {
     T_ASSERT(!UI_ClickEnabledByEnvironment("true"));
     T_ASSERT(!UI_ClickEnabledByEnvironment("11"));
 }
+
+/* The map browser (screens/map_browser.c) clones LocalMultiplayerJoin once, but the menu clears every frame when a game
+ * starts (CL_SuspendMenu: M_Shutdown, UI_ClearTemplates): back from the game (M_Init), the browser must be made again,
+ * its list bound and its popups keeping the order and player count chosen before. It kept the cleared frames. */
+TEST(menu_fdf, map_browser_is_made_again_after_a_game_cleared_the_frames) {
+    menuImport_t saved = mi;
+    frameDef_t *list;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Cvar_Register = test_cvar_register;
+    FOR_LOOP(visit, 2) {
+        M_Init();
+        test_skip_menu_transitions = true;
+        Cmd_ExecuteString("menu_map_browser");
+        test_glue_tick(667);
+        test_glue_tick(1000);
+        T_ASSERT(UI_GetCurrentScreen() == &mapBrowserScreen);
+        list = UI_FindChildFrame(UI_FindFrame("MapBrowser"), "MapListBox");
+        T_NOT_NULL(list);
+        T_ASSERT(list && list->MapListControl.State);
+        T_ASSERT(test_frame_drawn("MapBrowser", "LoadButton"));
+        T_NOT_NULL(UI_FindFrame("MapBrowserSortMenu"));
+        if (!visit) Cmd_ExecuteString("menu_mapsite_sort 1"), Cmd_ExecuteString("menu_mapsite_players 2");
+        Cmd_ExecuteString("menu_mapsite_search");
+        T_STREQ(captured_command, "mapsite_search -sort downloads -players 4 \n");
+        M_Shutdown(); /* a game starts */
+    }
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}

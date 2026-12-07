@@ -138,6 +138,21 @@ void Netchan_OutOfBand(NETSOURCE netsrc, netadr_t adr, uint32_t length, uint8_t 
 #define BZ_MAPXFER_CHUNK    1200                 // bytes per packet; header included it stays under a 1400-byte LAN MTU
 #define BZ_MAPXFER_BURST    32                   // packets per request (about 38 KiB per round trip)
 #define BZ_MAPXFER_MAX_SIZE 0x7fffffffu          // bytes; 2 GiB - 1: larger is garbage; offsets fit Windows' long
+#define BZ_MAPXFER_RETRY    250                  // ms without a new piece before a UDP joiner asks again (a loss)
+/* An Internet game (NA_EOS) carries the same datagrams over EOS P2P, which is reliable and ordered but takes packets
+ * of at most 1170 bytes (1158 after online_packet.c's fragment header). Its pieces fit one packet whole, its window is
+ * larger (nothing is lost, and a relay's round trip is long), and only a long silence is worth asking again: each
+ * re-ask makes the host send the window again behind the one still in the P2P queue. */
+#define BZ_MAPXFER_CHUNK_EOS  1132                        // bytes per piece; 4 + 22 header + 1132 = 1158, one packet
+#define BZ_MAPXFER_WINDOW_EOS (128 * BZ_MAPXFER_CHUNK_EOS) // bytes per request (about 142 KiB per round trip)
+#define BZ_MAPXFER_RETRY_EOS  3000                        // ms without a new piece before an EOS guest asks again
+/* Map-transfer pacing of one transport: bytes per piece, bytes per request and ms of silence before a re-ask. The
+ * host (sv_lan.c) and the joiner (cl_mapxfer.c) both take it from the joiner's address type, so they agree on it. */
+typedef struct { uint32_t chunk, window, retry; } mapXferPace_t;
+static inline mapXferPace_t NET_MapXferPace(netadrtype_t type) {
+    return type == NA_EOS ? (mapXferPace_t){ BZ_MAPXFER_CHUNK_EOS, BZ_MAPXFER_WINDOW_EOS, BZ_MAPXFER_RETRY_EOS }
+                          : (mapXferPace_t){ BZ_MAPXFER_CHUNK, BZ_MAPXFER_BURST * BZ_MAPXFER_CHUNK, BZ_MAPXFER_RETRY };
+}
 void Netchan_OutOfBandPrint(NETSOURCE netsrc, netadr_t adr, cstring_t format, ...);
 
 /* LAN rejoin (docs/architecture/network.md, "LAN rejoin"). A remote player gets svc_rejoin when it begins; a connect
