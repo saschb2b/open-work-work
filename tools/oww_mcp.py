@@ -142,6 +142,7 @@ def answer(msg):
 
 def main():
     oww.add_tool_dirs()
+    oww.stop_on_signals()  # the agent's session closing stops a running shot or test with this server
     for line in sys.stdin:
         if not line.strip():
             continue

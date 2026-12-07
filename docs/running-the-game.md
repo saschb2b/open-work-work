@@ -22,6 +22,33 @@ over a second is enough). On Windows a built program finds its DLLs through `PAT
 server in [.mcp.json](https://github.com/saschb2b/open-work-work/blob/dev/.mcp.json) (`tools/oww_mcp.py`) offers `doctor`, `build`, `test` and `shot` as tools and returns the picture
 inline; prefer it to hand-rolled launches. Read the picture before saying a visual change works.
 
+## A script owns the games it starts
+
+A script that starts the game, the editor or `openwarcraft3-tests` ends them on every way out: a normal end, an
+exception, Ctrl-C, SIGTERM or SIGHUP. Prefer `tools/oww.py shot`; otherwise start the run through
+`oww.run_owned` (`tools/oww.py`), which stops the child and everything it started on each of those, and call
+`oww.stop_on_signals()` first so SIGTERM and SIGHUP unwind instead of killing Python on the spot. By hand:
+
+```python
+import subprocess, sys
+sys.path.insert(0, "tools")
+import oww
+
+oww.stop_on_signals()                       # SIGTERM/SIGHUP raise oww.Stopped: every finally below runs
+cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), "+set", "vid_hidden", "1",
+       "+menu_main", "+com_frame_limit", "600"]  # bounded: it ends by itself even if nothing else works
+done = oww.run_owned(cmd, timeout=300, env=oww.tool_env())  # a wall-clock bound too; the game is stopped on timeout
+```
+
+With `subprocess.Popen` of your own: `+set vid_hidden 1`, a bounded `+com_frame_limit`, a timeout on every wait,
+and `finally: proc.terminate(); proc.wait(5)`, then `proc.kill()` if it is still there. Never `&` a game into the
+background from a shell and leave.
+
+The engine backs this up: a hidden run (`vid_hidden 1`) and the test program quit by themselves within about a second
+when the process that started them is gone (`com_exit_with_parent`,
+[runtime](architecture/runtime.md#runs-that-end-with-their-parent)), so even a SIGKILLed script leaves nothing
+running. Set `+set com_exit_with_parent 0` only for a run meant to outlive its script.
+
 ## Command conventions
 
 - **Fast-forward bounded simulations explicitly.** `com_frame_limit` counts main-loop iterations, not 10 Hz server ticks. For AI and other long simulation diagnostics, pass `-com_fast_forward` (or `+set com_fast_forward 1`) together with `+com_frame_limit N`; each loop then advances one fixed `FRAMETIME` (100 ms) server tick without wall-clock pacing. Example: `build/bin/openwarcraft3 -data 'data/Warcraft III' -roc -com_fast_forward +map 'Maps/(2)Rivercross.w3m' +com_frame_limit 10000`. Do not use fast-forward for rendering, input, networking, or frame-pacing validation.
@@ -31,7 +58,7 @@ inline; prefer it to hand-rolled launches. Read the picture before saying a visu
 - **Launch UI scenes directly** with a `+menu_<scene>` late command — there is no `+ui` command. Scene names come from the `menu_*` commands registered via `Cmd_AddCommand` in `games/warcraft-3/menu/menu_main.c` (`menu_main`, `menu_options`, `menu_single_player_campaign`, ...). Example: `build/bin/openwarcraft3 -data 'data/Warcraft III' +menu_main`. See [docs/rendering-scene-workflow.md](rendering-scene-workflow.md).
 - **Use the engine screenshot command, not desktop capture.** `screenshot` writes `screenshots/shotNNNN.jpg` (JPEG, quality 90). `screenshot N` captures the Nth fully rendered frame after the command executes. From the command line, place it after the map selector and keep `com_frame_limit` larger than the delay:
   ```
-  build/bin/openwarcraft3 -data 'data/Warcraft III' -tft +map 'Maps/(4)LostTemple.w3m' +vid_hidden 1 +screenshot 600 +com_frame_limit 620
+  build/bin/openwarcraft3 -data 'data/Warcraft III' -tft +set vid_hidden 1 +map 'Maps/(4)LostTemple.w3m' +screenshot 600 +com_frame_limit 620
   tools/oww.py shot 'Maps/(4)LostTemple.w3m'   # the same, with your data from .wc3data
   ```
   Do **not** remove existing screenshots before running — just read the highest-numbered file after the run. Read the JPEG with the `Read` tool and compare it visually against the reference image before reporting the task done. A black or empty frame means the renderer did not reach the game loop; increase `com_frame_limit` or reduce `screenshot N`.

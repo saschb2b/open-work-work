@@ -123,11 +123,13 @@ int test_failures = 0;
 
 static test_t *test_head = NULL;
 static void (*test_before_each)(void);
+static int (*test_stop)(void);
 static const char *test_current_name = NULL;
 static FILE *test_junit_body = NULL;
 
 /* Modules with stateful in-engine tests register one reset hook for their binary. */
 void Test_SetBeforeEach(void (*fn)(void)) { test_before_each = fn; }
+void Test_SetStop(int (*fn)(void)) { test_stop = fn; }
 
 /* Tests run in source order on every platform: tests of one suite share engine state, and one that leaves a cvar or
  * an archive behind must not run before a test that reads the pristine value. ELF calls a module's constructors in
@@ -313,6 +315,11 @@ int Test_Run(const char *pattern) {
 
         if (!Test_NameMatches(t->name, pattern)) continue;
         if (matched++ % shard_count != shard_index) continue;
+        if (test_stop && test_stop()) {
+            fprintf(stderr, "=== run stopped before %s ===\n", t->name);
+            total_failures++;
+            break;
+        }
         test_failures = 0;
         test_asserts = 0;
         before = total_failures;

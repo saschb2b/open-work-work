@@ -5,6 +5,7 @@
 #include "common/wc3data.h"
 #include "../client/cl_editor.h"
 #include "../client/cl_update.h"
+#include "test.h" /* Test_SetStop: a +test run ends with its parent too */
 
 #include <SDL2/SDL.h>
 #ifdef __ANDROID__
@@ -657,10 +658,15 @@ static void Main_Frame(void *argument) {
     if (Cvar_Integer("com_frame_limit", 0) > 0 &&
         state->frame_count >= (uint32_t)Cvar_Integer("com_frame_limit", 0))
         Com_Quit();
+    if (Com_ParentGone(current_time)) Com_Quit(); /* a hidden or test run whose starter is gone (sys_parent.c) */
 }
+
+/* Between two tests of a `+test` run, which never reaches the main loop. */
+static int Com_TestParentGone(void) { return Com_ParentGone(SDL_GetTicks()); }
 
 int main(int argc, string_t argv[]) {
     bool data = 0, editor = false; /* the launcher chose the editor (docs/editor.md) */
+    Sys_ParentRemember(); /* first, so the parent has had the least time to end (common/sys_parent.c) */
 #ifdef __ANDROID__
     /* Native stdio is otherwise invisible after SDLActivity starts its thread; retain startup failures in app storage. */
     PATHSTR android_log;
@@ -695,6 +701,8 @@ int main(int argc, string_t argv[]) {
     Sys_ResolveHomeDirectory();
     CL_UpdateStartup(argv); /* a release downloaded last time goes in before anything is loaded (docs/updates.md) */
     Com_Init(argc, (cstring_t *)argv);
+    Com_ParentWatchInit();
+    Test_SetStop(Com_TestParentGone);
 
 #ifdef __EMSCRIPTEN__
     /* The browser launcher passes its validated OPFS generation as argv

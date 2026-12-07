@@ -75,7 +75,10 @@ class Instance:
                 shutil.copy(data_maps, home / "warcraft-3/Maps/Download" / data_maps.name)
             # tool_env: on Windows the engine's DLLs (build/lib) and MSYS2's are found through PATH only.
             env = {**oww.tool_env(), "XDG_DATA_HOME": str(home), "APPDATA": str(home), "OWW_UI_TEST": "1"}
-            cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), *engine, "+set", "com_cmdfile", str(self.dir / "cmd")]
+            # The run's games end with it, even if it dies with no chance to stop them; --keep leaves them running.
+            owned = [] if self.args.keep else ["+set", "com_exit_with_parent", "1"]
+            cmd = [str(oww.BINARY), "-data", str(oww.data_dir()), *engine, *owned,
+                   "+set", "com_cmdfile", str(self.dir / "cmd")]
             self.proc = subprocess.Popen(cmd, cwd=self.dir, env=env, stdout=open(self.dir / "log.txt", "w"),
                                          stderr=subprocess.STDOUT, start_new_session=True)
         elif self.kind == "wine":
@@ -131,6 +134,11 @@ class Instance:
             self.ssh(f"systemctl --user stop oww-lan-{self.name} 2>/dev/null; true")
         elif getattr(self, "proc", None) and self.proc.poll() is None:
             self.end(hard=False)
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:  # a game stuck in its shutdown still ends with the run
+                self.end(hard=True)
+                self.proc.wait(timeout=10)
         if self.kind == "wine":
             subprocess.run([str(Path(self.args.wine).with_name("wineserver")), "-k"],
                            env={**os.environ, "WINEPREFIX": str(Path(self.args.wine_prefix).expanduser())},
@@ -345,4 +353,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    oww.stop_on_signals()  # SIGTERM and SIGHUP unwind through main's finally, which stops every instance
+    try:
+        sys.exit(main())
+    except (KeyboardInterrupt, oww.Stopped):
+        print("stopped; the instances were stopped")
+        sys.exit(130)
