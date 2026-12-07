@@ -84,7 +84,8 @@ The [ability coverage](architecture/ability-coverage.md) table lists every abili
   rebound with `bind` in `config.cfg` ([unit shortcuts](unit-shortcuts.md)).
 - Some options: scroll speed and tooltips are missing, and in a game only the Sound page of Options works.
 - Retail save games (`.w3z`). Open Work Work has its own save format ([save and load](save-load.md)).
-- A map editor. Maps made with Blizzard's World Editor play.
+- All of World Editor. Open Work Work's own map editor ships as a preview ([the editor](../../editor.md)); it edits
+  a map's triggers only as JASS text and has no AI or campaign editor. Maps made with Blizzard's World Editor play.
 - The browser and Android builds inherited from OpenRealm are still in the source but are not part of the releases.
 
 ## Campaign status
