@@ -147,12 +147,12 @@ TEST(wc3_move_speed_readout, slowed_footman_reads_very_slow) {
  * 350 the same Footman reads "Very Fast", so the bound is the data's. */
 TEST(wc3_move_speed_readout, endurance_aura_reads_fast_by_the_data_bounds) {
     readoutFix_t fix;
-    edict_t *foot, *aura;
+    edict_t *foot;
 
     readout_begin(&fix);
     foot = readout_footman(0);
     T_ASSERT(readout_says(foot, "Average"));
-    aura = readout_aura(300);
+    T_NOT_NULL(readout_aura(300));
     T_FEQ(S_EnduranceMoveBonus(foot), 0.1f, 0.001f);
     T_FEQ(readout_speed(foot), 297.0f, 0.01f);
     T_ASSERT(readout_says(foot, "Fast"));
