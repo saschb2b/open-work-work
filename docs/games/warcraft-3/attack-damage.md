@@ -423,6 +423,10 @@ Automatic acquisition adds one policy on top through `S_AttackCanAutoAcquire()`:
 
 This is important for defensive buildings whose acquisition range may exceed weapon range: an idle tower must not enter an attack behavior for a target it cannot approach. If an explicit or previously valid attack target is out of range while `AI_IMMOBILE`, `ai_attack_walk()` finishes that attack behavior instead of leaving the structure stuck in a non-moving walk state. This matches Warsmash's movement-disabled ranged behavior, which drops an out-of-range attack when no move behavior exists.
 
+A hit also calls the victim's idle neighbours of the same player within `[Misc] CallForHelp`, who then attack the
+attacker under the same acquisition checks: see
+[call for help between a player's units](guard-position.md#call-for-help-between-a-players-units).
+
 Relevant regression coverage is in `games/warcraft-3/game/tests/t_combat.c`: ground/air mask rejection, nearest-target filtering, structure acquisition, immobile out-of-range acquisition, explicit immobile out-of-range attack cancellation, artillery ranged-state selection, minimum-range retreat, authored three-band artillery splash, target-position snapshotting at the damage point, and explicit Attack Ground launch.
 
 ### Magic attacks and spell immunity

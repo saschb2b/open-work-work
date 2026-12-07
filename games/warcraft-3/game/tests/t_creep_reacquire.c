@@ -121,12 +121,15 @@ TEST(wc3_creep_reacquire, kill_answers_an_attacker_beyond_acquisition_range) {
     rq_done();
 }
 
-/* The same enemy standing idle is nobody's attacker: the kill does not widen what the creep acquires. */
+/* The same enemy standing idle is nobody's attacker: the kill does not widen what the creep acquires. It holds
+ * position, since an idle unit 350 from the dying footman now answers his call for help ([Misc] CallForHelp, 600)
+ * and so becomes an attacker. */
 TEST(wc3_creep_reacquire, kill_ignores_an_idle_enemy_beyond_acquisition_range) {
     reacquireFix_t fix;
     edict_t *archer;
     rq_setup(&fix);
     archer = rq_unit(RQ_FAR, RQ_PLAYER, 500.0f);
+    T_ASSERT(S_HoldPosition(archer));
     rq_kill_first(&fix);
     T_ASSERT(!rq_attacks(fix.creep, archer));
     T_EQ(fix.creep->orders->creep_guard_phase, CREEP_GUARD_RETURNING);
