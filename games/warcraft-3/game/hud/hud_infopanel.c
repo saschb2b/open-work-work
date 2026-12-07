@@ -458,6 +458,14 @@ cstring_t UI_TestResolveTypedInfoPanelIcon(cstring_t prefix, cstring_t type, boo
 }
 #endif
 
+/* The armor icon showed the unit type's defType, so a Burrow kept the Heavy icon after Reinforced Defenses (rart) while
+ * its tooltip, which reads the unit, already said Fortified. Both read the unit's own defense type now. */
+static cstring_t InfoPanelArmorType(edict_t const *ent) { return defense_type[MIN(ent->unit_state->defense_type, 7u)]; }
+
+#ifdef BZ_TESTS
+cstring_t UI_TestInfoPanelArmorType(edict_t const *ent) { return InfoPanelArmorType(ent); }
+#endif
+
 static void SetTypedInfoPanelIcon(frameDef_t *frame, cstring_t prefix, cstring_t type, bool has_upgrade) {
     cstring_t texture;
 
@@ -1267,8 +1275,7 @@ static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *wea
         UI_WriteFrameWithChildren(hud.attack2_icon, &hud.attack2);
     }
 
-    SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", ent->data.UnitBalance->defenseType,
-                          armor_upgrade != 0);
+    SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", InfoPanelArmorType(ent), armor_upgrade != 0);
     SetArmorTooltip(hud.simple.InfoPanelIconBackdrop_2, ent,
                     ent->unit_state->defense_type, G_UnitArmorValue(ent),
                     ent->unitinfo.MoveSpeed, armor_upgrade);

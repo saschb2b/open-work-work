@@ -4082,6 +4082,8 @@ int32_t G_PlayerRequirementCount(gameClient_t *client, uint32_t techid);
 float G_UnitUpgradeEffectBonus(edict_t const *unit, uint32_t effect);
 #define ID_UPGRADE_EFFECT_MAX_MANA MAKEFOURCC('r', 'm', 'n', 'x')
 #define ID_UPGRADE_EFFECT_SPILL_DISTANCE MAKEFOURCC('r', 'a', 's', 'd') // fourcc; "Attack Spill Distance", world units
+#define ID_UPGRADE_EFFECT_ATTACK_SPEED MAKEFOURCC('r', 'a', 't', 's') // fourcc; "Attack Speed", a fraction (0.25 = 25%)
+extern cstring_t defense_type[]; /* g_monster.c: the defType names in unitState_t.defense_type order */
 int32_t G_GetPlayerTechInProgress(gameClient_t *client, uint32_t techid);
 void G_AddPlayerTechInProgress(gameClient_t *client, uint32_t techid, int32_t levels);
 int32_t G_GetPlayerTechCountValue(gameClient_t *client, uint32_t techid);
