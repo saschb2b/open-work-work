@@ -977,6 +977,18 @@ static void InitConstants(void) {
     game.constants.combatConstantsLoaded = true;
 
     G_InitFoodConstants();
+    G_InitMissConstants();
+}
+
+/* The high-ground miss (S_ResolveAttackHitWithArrow), from the Misc data InitConstants loaded: Units\MiscData.txt
+ * 1.29.2 has ChanceToMiss=0.25 and MissDamageReduction=0.5, and a map's war3mapMisc.txt may set either. A function of
+ * its own so a test can run it against a Misc cache it made. Neither key was read before. No stock value stands in
+ * for a data set without them: no chance is no miss. */
+void G_InitMissConstants(void) {
+    InitMiscValue("ChanceToMiss", &game.constants.missChance);
+    InitMiscValue("MissDamageReduction", &game.constants.missFactor);
+    game.constants.missChance = MIN(MAX(game.constants.missChance, 0.0f), 1.0f);
+    game.constants.missFactor = MIN(MAX(game.constants.missFactor, 0.0f), 1.0f);
 }
 
 /* The limits a unit's movement speed is held to (unit_effective_speed), from the Misc data InitConstants loaded. A
