@@ -157,7 +157,7 @@ bool W3_IsDefaultWtg(uint8_t const *wtg, uint32_t size, w3DefTriggers_t const *d
 static bool W3_MeleeHolds(w3MapFile_t const *file) {
     objFile_t const *obj = file->data;
     blobFile_t const *blob = file->data;
-    if (file->kind == W3F_J && blob) return ARRAY_COUNT(blob->bytes) > 0;
+    if ((file->kind == W3F_J || file->kind == W3F_MISC || file->kind == W3F_SKIN) && blob) return ARRAY_COUNT(blob->bytes) > 0;
     bool const objects = file->kind >= W3F_W3U && file->kind <= W3F_W3Q && obj;
     return objects ? ARRAY_COUNT(obj->original) || ARRAY_COUNT(obj->custom) : ARRAY_COUNT(file->bytes) > 0;
 }

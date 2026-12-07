@@ -4,7 +4,8 @@ Part of the [map editor](../editor.md), milestone [M2: terrain (begun)](terrain.
 
 World Editor's Advanced menu (`WESTRING_MENU_ADVANCED`) holds, as far as the editor has them and in their
 `WorldEditStrings.txt` order, `WESTRING_MENU_MODTILESET`, `WESTRING_MENU_REPLACETILES`,
-`WESTRING_MENU_REPLACECLIFFTYPE` and `WESTRING_MENU_RESETTEXVAR`. The first three change `war3map.w3e`'s tile lists (its base tileset letter, custom flag, ground
+`WESTRING_MENU_REPLACECLIFFTYPE`, `WESTRING_MENU_GAMECONSTANTS`, `WESTRING_MENU_GAMEINTERFACE`
+([their page](gameplay-constants.md)) and `WESTRING_MENU_RESETTEXVAR`. The first three change `war3map.w3e`'s tile lists (its base tileset letter, custom flag, ground
 tiles and cliff types) and the vertices that name them; `ed_tileset.c` holds them.
 
 ![Modify Tileset over Twisted Meadows in a German install: the base tileset's menu on Lordaeron Summer, the map's tiles with the cliff tiles outlined red, Use custom tileset on and Northrend's tiles under the additional textures, every part where UI\WorldEditLayout.txt's TilesetDialog puts it](../images/editor-m2-tileset.jpg)
@@ -29,8 +30,8 @@ tiles and cliff types) and the vertices that name them; `ed_tileset.c` holds the
 - **The Advanced menu's other entries.** Reset Height Field (`WESTRING_MENU_RESETHEIGHT`) and Adjust Cliff Levels
   (`WESTRING_MENU_ADJUSTCLIFFLEVELS`) open dialogs `WorldEditLayout.txt` has no section for (only their titles,
   `WESTRING_RESETHEIGHT` and `WESTRING_ADJUSTCLIFFLEVELS`, are data), so their fields are not known from the data.
-  Replace Doodads and Replace Units (`[ReplaceDoodadsDialog]`, `[ReplaceUnitsDialog]`), Gameplay Constants and Game
-  Interface (`[MiscDataDialog]`, over `war3mapMisc.txt` and `war3mapSkin.txt`, which have no codec yet), Random Groups
+  Gameplay Constants and Game Interface have [a page of their own](gameplay-constants.md). Replace Doodads and
+  Replace Units (`[ReplaceDoodadsDialog]`, `[ReplaceUnitsDialog]`), Random Groups
   and Item Tables (`[RandomGroupsDialog]`, `[ItemTablesDialog]`) have layout sections and are not built; View Entire
   Map, Enforce Water Height Limits, Enforce Camera Bounds and Reset Fixed Object Heights are toggles and a command of
   the viewport, not built either.

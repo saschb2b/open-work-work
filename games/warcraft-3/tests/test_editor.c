@@ -367,7 +367,7 @@ void TE_Begin(teStep_t step) {
                         .ReleaseModel = TE_ReleaseModel, .GetModelInfo = TE_GetModelInfo,
                         .SetEntityAnimFrame = TE_SetEntityAnimFrame, .TraceEntity = TE_TraceEntity,
                         .UpdateMapFile = TE_UpdateMapFile, .UpdateMapFilePart = TE_UpdateMapFilePart,
-                        .MaximizeWindow = TE_MaximizeWindow };
+                        .SetWindowState = TE_SetWindowState };
     te.num_texts = te.num_squares = te.num_images = te.num_textures = 0;
     te.desktop = 0;
     te.frames = te.stage = te.renders = te.maximized = te.fogless = te.wait = te.starts = te.num_args = te.updates = 0;
