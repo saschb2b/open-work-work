@@ -615,6 +615,9 @@ What is not kept: towns are bot state, and no bot state is saved, so a loaded ga
 and a town that had no hall at the save is gone; a script that restarts (`G_BotStart`) starts with a fresh list as
 well. A finished Haunted or Entangled mine of the player with no town within that reach founds a town without a
 hall, as an Undead expansion begins (`BasicExpansion(.., UNDEAD_MINE)`; [expansion](player-ai-expansion.md)).
+A site keeps its mine, so `TownWithMine()` still answers town 0 after its hall is lost: `human.ai` with an
+expansion standing goes on gathering at town 0's mine and carries to the expansion's hall until its build order asks
+for the first hall again. Whether 1.29.2's `TownWithMine` skips a town without a hall is not known.
 `wc3_bot_town_rebuild.*`
 (`games/warcraft-3/game/tests/t_bot_town_rebuild.c`) covers the list, the mine, the counts, the rebuild order through
 `SetProduce` and through a script, gathering without a hall and the take-over.
