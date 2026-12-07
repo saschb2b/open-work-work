@@ -220,6 +220,7 @@ static void order_sound_policy_capture(vec3_t const *origin, edict_t *ent, int c
                                        float volume, float attenuation, float offset, soundPolicy_t const *policy) {
     T_ASSERT(policy && policy->request);
     T_EQ(policy->request, G_UnitResponseRequest(ent, index));
+    T_ASSERT(policy->flags & SOUND_RESPONSE); /* Options, Sound, Unit Responses can mute it on its player's client */
     order_sound_capture(ent, channel, index, volume, attenuation, offset);
 }
 

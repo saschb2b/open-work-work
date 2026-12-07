@@ -1099,6 +1099,8 @@ void S_SetListener(vec2_t const *origin, vec2_t const *right) {
     S_Unlock();
 }
 
+void S_MuteSounds(uint16_t flags) { s.muted_flags = flags; }
+
 void S_SetUserVolume(float volume) {
     volume = MAX(0.0f, MIN(volume, 1.0f));
     if (!s.initialized || s.user_volume == volume) return;
@@ -1128,6 +1130,7 @@ bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, in
         fprintf(stderr, "S_PlaySoundPolicy: invalid admission limits for %s\n", path);
         goto rejected;
     }
+    if (policy->flags & s.muted_flags) goto rejected; /* a muted kind is refused, so its sender hears "rejected" */
     if (!(sfx = S_FindSfx(path, true))) goto rejected;
     sfx->registration_sequence = s.registration_sequence;
     if (S_StartSound(S_LoadSfx(sfx), volume, positioned ? &(vec2_t){ origin->x, origin->y } : NULL,

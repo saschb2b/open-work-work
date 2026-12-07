@@ -337,7 +337,9 @@ cstring_t SCR_GetStringValue(uiFrame_t const *frame) {
         }
         return name;
     } else if (frame->stat >= MAX_STATS && frame->stat < MAX_STATS + PLAYERTEXT_COUNT) {
-        if (cl.playerstate.texts[frame->stat - MAX_STATS]) {
+        /* cl_subtitles 0 (Options, Sound, Subtitles) leaves cinematic and transmission dialogue unwritten. */
+        if (cl.playerstate.texts[frame->stat - MAX_STATS] &&
+            (frame->stat != MAX_STATS + PLAYERTEXT_DIALOGUE || Cvar_Integer("cl_subtitles", 1))) {
             strlcpy(text, cl.playerstate.texts[frame->stat - MAX_STATS], sizeof(text));
         } else {
             memset(text, 0, sizeof(text));

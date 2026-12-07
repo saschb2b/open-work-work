@@ -2605,6 +2605,80 @@ TEST(menu_fdf, options_video_and_graphics_pages_set_live_cvars) {
     mi = saved;
 }
 
+/* Options, Gameplay and Sound: each row left sets its cvar, the dead retail rows are hidden, and the rows below them
+ * take their FDF slots (docs/gameplay-and-sound-options.md). */
+TEST(menu_fdf, options_gameplay_and_sound_rows_set_cvars_and_close_gaps) {
+    cstring_t files[] = {
+        "UI\\FrameDef\\GlobalStrings.fdf",
+        "UI\\FrameDef\\Glue\\StandardTemplates.fdf",
+        "UI\\FrameDef\\Glue\\OptionsMenu.fdf",
+    };
+    static cstring_t const dead[] = {
+        "TooltipsCheckBox", "TooltipsLabel", "SubgroupCheckBox", "FormationToggleCheckBox", "CustomKeysCheckBox",
+        "AutosaveReplayCheckBox", "ChatSupportLabel", "ChatSupportBackdrop", "AmbientCheckBox", "MovementCheckBox",
+        "ProviderLabel", "ProviderBackdrop", "EnviroCheckBox", "PositionalCheckBox",
+    };
+    static struct { cstring_t frame, cvar, value; } const live[] = {
+        { "MouseScrollSlider", "cl_camera_mouse_scroll_speed", "2600" },
+        { "MouseScrollDisableCheckBox", "cl_camera_edge_scroll", "0" },
+        { "KeyScrollSlider", "cl_camera_scroll_speed", "2600" },
+        { "HealthBarsCheckBox", "cl_entity_overlay_default", "1" },
+        { "SubtitlesCheckBox", "cl_subtitles", "0" },
+        { "UnitCheckBox", "s_responses", "0" },
+    };
+    menuImport_t saved = mi;
+    frameDef_t *health, *subs;
+
+    load_ui_files(files, sizeof(files) / sizeof(files[0]));
+    memset(&mi, 0, sizeof(mi));
+    mi.Printf = test_ui_printf;
+    test_command_imports();
+    mi.GetRenderer = test_get_renderer;
+    mi.Cmd_ExecuteText = test_cmd_execute_text;
+    mi.Cvar_String = test_cvar_string;
+    mi.Cvar_Set = test_cvar_set;
+    mi.MemAlloc = test_ui_mem_alloc;
+    mi.MemFree = test_ui_mem_free;
+
+    T_ASSERT(optionsMenuScreen.load());
+    optionsMenuScreen.init();
+    health = UI_FindFrame("HealthBarsCheckBox");
+    subs = UI_FindFrame("SubtitlesCheckBox");
+    if (!require_not_null(health) || !require_not_null(subs)) {
+        mi = saved;
+        return;
+    }
+    FOR_LOOP(i, sizeof(dead) / sizeof(*dead)) {
+        frameDef_t const *frame = UI_FindFrame(dead[i]);
+        T_ASSERT(frame && frame->hidden);
+    }
+    /* Health Bars takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it; Subtitles takes
+     * Ambient Sounds' slot below Music, with Unit Responses beside it. */
+    T_ASSERT(test_hangs_below(health, UI_FindFrame("KeyScrollLabel")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("GamePortLabel"), health));
+    T_ASSERT(test_hangs_below(subs, UI_FindFrame("MusicCheckBox")));
+    T_ASSERT(test_hangs_below(UI_FindFrame("UnitCheckBox"), subs));
+    T_ASSERT(!health->hidden && !subs->hidden && !UI_FindFrame("HealthBarsLabel")->hidden);
+    /* Unset cvars show their defaults: 1400 halfway along a scroll slider, edge scrolling on, responses on. */
+    T_FEQ(UI_FindFrame("MouseScrollSlider")->Slider.InitialValue, 50.0f, 0.01f);
+    T_ASSERT(!(UI_FindFrame("MouseScrollDisableCheckBox")->ui_flags & UIFLAG_CHECKED));
+    T_ASSERT(UI_FindFrame("UnitCheckBox")->ui_flags & UIFLAG_CHECKED);
+    FOR_LOOP(i, sizeof(live) / sizeof(*live)) {
+        frameDef_t *frame = UI_FindFrame(live[i].frame);
+        captured_cvar_name[0] = captured_cvar_value[0] = '\0';
+        if (frame->Type == FT_SLIDER) frame->Slider.InitialValue = frame->Slider.MaxValue;
+        else frame->ui_flags ^= UIFLAG_CHECKED;
+        optionsMenuScreen.refresh(0);
+        T_STREQ(captured_cvar_name, live[i].cvar);
+        T_STREQ(captured_cvar_value, live[i].value);
+    }
+    captured_cvar_name[0] = '\0';
+    optionsMenuScreen.refresh(0);
+    T_STREQ(captured_cvar_name, "");
+
+    mi = saved;
+}
+
 TEST(menu_fdf, options_game_port_enter_applies_and_blurs) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",

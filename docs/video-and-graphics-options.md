@@ -2,7 +2,8 @@
 
 The main menu's Options screen has four pages: Gameplay, Video, Graphics and Sound. Video holds the display settings,
 Graphics the image settings. Every row sets one archived cvar that applies at once: the renderer and the main loop read
-them every frame, so nothing needs a restart or `vid_apply` except Display.
+them every frame, so nothing needs a restart or `vid_apply` except Display. The Gameplay and Sound pages are in
+[Gameplay and Sound options](gameplay-and-sound-options.md).
 
 | Page | Row | Cvar | Values |
 |---|---|---|---|

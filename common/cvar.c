@@ -697,8 +697,8 @@ void Cvar_Init(void) {
     Cvar_GetD("r_sharpen",        "0",                 CVAR_ARCHIVE, "3D view sharpening (AMD FSR 1 RCAS): 0=off .. 100=strongest");
     Cvar_GetD("r_fxaa",           "0",                 CVAR_ARCHIVE, "FXAA on the 3D view: 0=off, 1=on");
     Cvar_GetD("r_gamma",          "1",                 CVAR_ARCHIVE, "display gamma over the whole frame: 1=unchanged, above 1 brighter, below darker");
-    Cvar_GetD("ui_chat_support",  "0",                 CVAR_ARCHIVE, "enable in-game chat UI panel");
     Cvar_GetD("s_sound",          "1",                 CVAR_ARCHIVE | CVAR_UI, "enable game sound effects");
     Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");
-    Cvar_GetD("s_provider",       "1",                 CVAR_ARCHIVE, "sound backend: 0=none, 1=OpenAL");
+    Cvar_GetD("s_responses",      "1",                 CVAR_ARCHIVE | CVAR_UI, "play unit responses (spoken replies)");
+    Cvar_GetD("cl_subtitles",     "1",                 CVAR_ARCHIVE | CVAR_UI, "show cinematic dialogue text");
 }

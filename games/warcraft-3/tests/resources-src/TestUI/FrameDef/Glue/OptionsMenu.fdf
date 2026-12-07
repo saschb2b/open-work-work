@@ -62,6 +62,64 @@ Frame "FRAME" "OptionsMenu" {
                     SetAllPoints,
                 }
             }
+            // Retail's rows and anchors from the title down, sizes left out; the dead rows stay so the page can hide
+            // them and close up.
+            Frame "TEXT" "MouseScrollLabel" {
+                SetPoint TOPLEFT, "OptionsMenu", TOPLEFT, 0.025, -0.1,
+            }
+            Frame "SLIDER" "MouseScrollSlider" {
+                SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.02, -0.005,
+                SliderMinValue 0,
+                SliderMaxValue 100,
+                SliderInitialValue 0,
+                SliderStepSize 1,
+            }
+            Frame "CHECKBOX" "MouseScrollDisableCheckBox" {
+                SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.0, -0.025,
+            }
+            Frame "TEXT" "KeyScrollLabel" {
+                SetPoint TOPLEFT, "MouseScrollLabel", BOTTOMLEFT, 0.0, -0.06,
+            }
+            Frame "SLIDER" "KeyScrollSlider" {
+                SetPoint TOPLEFT, "KeyScrollLabel", BOTTOMLEFT, 0.02, -0.005,
+                SliderMinValue 0,
+                SliderMaxValue 100,
+                SliderInitialValue 0,
+                SliderStepSize 1,
+            }
+            Frame "CHECKBOX" "TooltipsCheckBox" {
+                SetPoint TOPLEFT, "KeyScrollLabel", BOTTOMLEFT, 0.0, -0.03,
+            }
+            Frame "TEXT" "TooltipsLabel" {
+                SetPoint LEFT, "TooltipsCheckBox", RIGHT, 0.01, 0.0,
+            }
+            Frame "CHECKBOX" "SubgroupCheckBox" {
+                SetPoint TOPLEFT, "TooltipsCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "CHECKBOX" "FormationToggleCheckBox" {
+                SetPoint TOPLEFT, "SubgroupCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "CHECKBOX" "CustomKeysCheckBox" {
+                SetPoint TOPLEFT, "FormationToggleCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "CHECKBOX" "HealthBarsCheckBox" {
+                SetPoint TOPLEFT, "CustomKeysCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "TEXT" "HealthBarsLabel" {
+                SetPoint LEFT, "HealthBarsCheckBox", RIGHT, 0.01, 0.0,
+            }
+            Frame "CHECKBOX" "AutosaveReplayCheckBox" {
+                SetPoint TOPLEFT, "HealthBarsCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "TEXT" "GamePortLabel" {
+                SetPoint TOPLEFT, "AutosaveReplayCheckBox", BOTTOMLEFT, 0.0, -0.02,
+            }
+            Frame "TEXT" "ChatSupportLabel" {
+                SetPoint TOPLEFT, "GamePortLabel", BOTTOMLEFT, 0.0, -0.0375,
+            }
+            Frame "BACKDROP" "ChatSupportBackdrop" {
+                SetPoint LEFT, "ChatSupportLabel", RIGHT, 0.01, 0.0,
+            }
         }
 
         Frame "FRAME" "VideoPanel" {
@@ -252,6 +310,30 @@ Frame "FRAME" "OptionsMenu" {
                 SliderInitialValue 10,
                 SliderStepSize 0.5,
                 SliderLayoutHorizontal,
+            }
+            Frame "CHECKBOX" "AmbientCheckBox" {
+                SetPoint TOPLEFT, "MusicCheckBox", BOTTOMLEFT, 0.0, -0.05,
+            }
+            Frame "CHECKBOX" "MovementCheckBox" {
+                SetPoint TOPLEFT, "AmbientCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "CHECKBOX" "SubtitlesCheckBox" {
+                SetPoint TOPLEFT, "MovementCheckBox", BOTTOMLEFT, 0.0, -0.005,
+            }
+            Frame "CHECKBOX" "UnitCheckBox" {
+                SetPoint LEFT, "AmbientCheckBox", RIGHT, 0.17125, 0.0,
+            }
+            Frame "TEXT" "ProviderLabel" {
+                SetPoint TOPLEFT, "SubtitlesCheckBox", BOTTOMLEFT, 0.0, -0.03,
+            }
+            Frame "BACKDROP" "ProviderBackdrop" {
+                SetPoint LEFT, "ProviderLabel", RIGHT, 0.035, 0.0,
+            }
+            Frame "CHECKBOX" "EnviroCheckBox" {
+                SetPoint TOPLEFT, "ProviderLabel", BOTTOMLEFT, 0.0, -0.03,
+            }
+            Frame "CHECKBOX" "PositionalCheckBox" {
+                SetPoint LEFT, "EnviroCheckBox", RIGHT, 0.18, 0.0,
             }
         }
     }

@@ -119,6 +119,7 @@ typedef struct {
 
     SDL_AudioDeviceID device;
     float             user_volume;
+    uint16_t          muted_flags;    /* soundPolicy_t flags refused by S_PlaySoundPolicy (S_MuteSounds) */
     bool              initialized;
     void         *slk_rows;       /* UISounds.slk rows backing the named kits */
     uint32_t      slk_row_count;
