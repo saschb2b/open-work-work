@@ -16,6 +16,7 @@ static slkField_t const w3_model_doodads[] = {
     { "file", offsetof(w3ModelRow_t, file), STB_SLK_STR },
     { "numVar", offsetof(w3ModelRow_t, numVar), STB_SLK_INT },
     { "selSize", offsetof(w3ModelRow_t, sel), STB_SLK_FLOAT },
+    { "useClickHelper", offsetof(w3ModelRow_t, helper), STB_SLK_BOOL },
     { NULL, 0, 0 },
 };
 
@@ -27,6 +28,7 @@ static slkField_t const w3_model_destructs[] = {
     { "numVar", offsetof(w3ModelRow_t, numVar), STB_SLK_INT },
     { "selcircsize", offsetof(w3ModelRow_t, sel), STB_SLK_FLOAT },
     { "radius", offsetof(w3ModelRow_t, radius), STB_SLK_FLOAT },
+    { "useClickHelper", offsetof(w3ModelRow_t, helper), STB_SLK_BOOL },
     { NULL, 0, 0 },
 };
 
@@ -40,6 +42,7 @@ static slkField_t const w3_model_units[] = {
     { "red", offsetof(w3ModelRow_t, tint[0]), STB_SLK_INT, NULL, W3_DEFAULT_TINT },
     { "green", offsetof(w3ModelRow_t, tint[1]), STB_SLK_INT, NULL, W3_DEFAULT_TINT },
     { "blue", offsetof(w3ModelRow_t, tint[2]), STB_SLK_INT, NULL, W3_DEFAULT_TINT },
+    { "useClickHelper", offsetof(w3ModelRow_t, helper), STB_SLK_BOOL },
     { NULL, 0, 0 },
 };
 

@@ -8,6 +8,7 @@
  * with its start locations.
  */
 #include "ed_scen.h"
+#include "ed_dialogkeys.h"
 #include "common/mapinfo.h"
 #include "games/warcraft-3/common/player_colors.h"
 #include "games/warcraft-3/common/w3_scenario.h"
@@ -150,7 +151,7 @@ static void Ed_ScenOK(void) {
 /* A controller menu entry for a slot: an empty slot's controller becomes the player's, a user's, computer's, neutral
  * or rescuable one's changes, and None takes the player out (its name field empties). A new player is Human (TODO:
  * World Editor 1.29.2's race for one is not compared), named WESTRING_PLAYER and its number, a start location placed
- * at the playable area's centre where none stands for it. */
+ * beside the others where none stands for it (W3_PlaceStart). */
 static void Ed_SCControl(w3iFile_t *w, uint32_t number, uint32_t control) {
     w3iPlayer_t *p = Ed_SCPlayer(w, number);
     unitsFile_t *units = ed_sc.work.units;
@@ -191,7 +192,7 @@ static void Ed_PagePlayers(w3iFile_t *w) {
         Ed_Put(x[1], y + Ed_SCV(SCV_NAME_Y), Ed_SCV(SCV_NAME_W), Ed_SCV(SCV_NAME_H));
         if (!p) Ed_Grey(true);
         nk_edit_string_zero_terminated(ed.nk, p ? NK_EDIT_FIELD : NK_EDIT_READ_ONLY, ed_sc.names[n], ED_MAX_STRING, NULL);
-        if (!p) Ed_Grey(false);
+        if (!p) Ed_FieldMark(FIELD_READONLY), Ed_Grey(false);
         Ed_SCColor(nk_rect(x[2], y + Ed_SCV(SCV_COLOR_Y), Ed_SCV(SCV_COLOR_W), Ed_SCV(SCV_COLOR_H)), n);
         struct nk_rect const race = nk_rect(x[3], y + Ed_SCV(SCV_RACE_Y), Ed_SCV(SCV_RACE_W), Ed_SCV(SCV_RACE_H));
         int32_t hit = Ed_SCMenu(race, races, ED_PLAYER_RACES, p ? MIN(p->race, ED_PLAYER_RACES - 1) : 0, p != NULL);

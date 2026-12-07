@@ -11,6 +11,7 @@
 #include "ed_select.h"
 #include "ed_doodad.h"
 #include "ed_group.h"
+#include "ed_height.h"
 #include "ed_models.h"
 #include "ed_objprops.h"
 #include <math.h>
@@ -23,7 +24,7 @@ static struct nk_color const ed_sel_color = { 255, 255, 255, 255 }; /* the selec
 /* The set. on[layer][index] is 1 for a selected record; the flags hold while valid, the lists are as long as size and
  * ed.sel is one of them (or, a region, a camera or nothing, the set is empty). Code that only knows ed.sel keeps
  * working: once it names another object, or an edit changed a list (Ed_SelStale), the set is that one object again.
- * from: where each selected record stood when a drag began, x and y, in the set's order (doodads, then units). */
+ * from: where each selected record stood when a drag began, x, y and z, in the set's order (doodads, then units). */
 static struct {
     uint8_t *on[ED_SEL_LAYERS];
     uint32_t size[ED_SEL_LAYERS], count;
@@ -95,7 +96,7 @@ static void Ed_SelRemove(edPick_t pick) {
 
 /* Room for n drag origins. */
 static bool Ed_SelRoom(uint32_t n) {
-    float *from = realloc(eds.from, MAX(n, 1) * 2 * sizeof(*from));
+    float *from = realloc(eds.from, MAX(n, 1) * 3 * sizeof(*from));
     if (!from) return Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory to move %u objects", n), false;
     eds.from = from, ARRAY_COUNT(eds.from) = n;
     return true;
@@ -127,17 +128,20 @@ void Ed_SelPress(SDL_Event const *e) {
     }
     if (!Ed_SelRoom(Ed_SelCount())) return;
     FOR_LOOP(l, ED_SEL_LAYERS) FOR_LOOP(i, eds.size[l])
-        if (eds.on[l][i]) memcpy(&eds.from[2 * n++], Ed_Pos(l, i), 2 * sizeof(float));
+        if (eds.on[l][i]) memcpy(&eds.from[3 * n++], Ed_Pos(l, i), 3 * sizeof(float));
     ed.drag = DRAG_MOVE;
 }
 
 /* The pointer moved over a ground point during a drag: the main object goes there and the rest of the set keeps its
- * place around it. */
+ * place around it. Each stands on the ground under it while it moves, as high over it as it was picked up, which is
+ * where the move will leave it (Ed_MovedZ). */
 void Ed_SelDragTo(float x, float y) {
     float const *at = Ed_Pos(ed.sel.layer, ed.sel.index), dx = x - at[0], dy = y - at[1];
+    uint32_t k = 0;
     FOR_LOOP(l, ED_SEL_LAYERS) FOR_LOOP(i, eds.size[l]) {
         if (!eds.on[l][i]) continue;
-        Ed_Pos(l, i)[0] += dx, Ed_Pos(l, i)[1] += dy;
+        float *pos = Ed_Pos(l, i);
+        pos[0] += dx, pos[1] += dy, pos[2] = Ed_MovedZ(l, i, &eds.from[3 * k++], pos);
     }
 }
 
@@ -148,9 +152,11 @@ static void Ed_SelMoved(void) {
     if (!cmds) return (void)Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for the move's undo");
     FOR_LOOP(l, ED_SEL_LAYERS) FOR_LOOP(i, eds.size[l]) {
         if (!eds.on[l][i]) continue;
-        float const *from = &eds.from[2 * k++], *to = Ed_Pos(l, i);
+        float const *from = &eds.from[3 * k++];
+        float *to = Ed_Pos(l, i), z = Ed_MovedZ(l, i, from, to);
+        to[2] = from[2]; /* the z it was picked up with: the move works the new one out from it, as Ed_Move does */
         if (from[0] == to[0] && from[1] == to[1]) continue;
-        cmds[n++] = (edCmd_t){ .kind = CMD_MOVE, .layer = l, .index = i, .from = { from[0], from[1] }, .to = { to[0], to[1] } };
+        cmds[n++] = (edCmd_t){ .kind = CMD_MOVE, .layer = l, .index = i, .from = { from[0], from[1] }, .to = { to[0], to[1] }, .z = { from[2], z } };
     }
     if (n == 1) Ed_Move(cmds[0].layer, cmds[0].index, cmds[0].from, cmds[0].to);
     else if (n) Ed_GroupRun(cmds, n, S_COUNT);
