@@ -22,7 +22,13 @@ Warcraft III assets and game data, plus the repository's own checks.
   - `shot [menu|menu_<scene>|Maps/...]`: a frame with your own data (`.wc3data` or `WC3DATA`); `--home DIR` runs it
     with the user folder `DIR/warcraft-3` instead of yours, so a map a tool built
     (`maptool -save DIR/warcraft-3/Maps/x.w3m`) shows in Custom Game without landing in your own `Maps`;
-  - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data.
+  - `roundtrip [map ...]`: `maptool -roundtrip` over the given maps or every map of that data, with the data's
+    archives so `war3map.wtg` and `war3map.wct` decode; its last line counts the maps whose triggers came back byte
+    for byte and their variables, triggers, functions and parameters (`build/logs/roundtrip-triggers.log`).
+  - `jassgen [map ...]`: `maptool -jassgen` over the same maps; counts the scripts rewritten and written whole byte
+    for byte and, per piece World Editor writes from the triggers (variables, `InitGlobals`, custom script code,
+    `InitCustomTriggers`, `RunInitializationTriggers`, custom-text triggers), the maps whose own script holds it as
+    generated (`build/logs/jassgen.log`).
   - `melee [map ...]`: `maptool -melee` over the same maps; prints the ones whose melee flag World Editor's rule does
     not predict.
   - `misc [map ...]`: `maptool -misc` over the same maps; sums the keys of their `war3mapMisc.txt` and
@@ -275,7 +281,8 @@ Map viewer for Warcraft III world maps, and the round-trip check of the map-file
 Use it to open a map and inspect the world renderer with the current camera, or with `-roundtrip` to read every
 file of a map through the codecs (`games/warcraft-3/common/w3_mapfiles.c`), write each back and compare the bytes,
 then save the map as a new archive and compare that copy file by file. `-roundtrip` opens no window and exits 0 only
-when every file came back byte for byte. `-v` lists every file with its codec and layout; `-save` keeps the copy
+when every file came back byte for byte. With `-data` archives it also decodes `war3map.wtg` and `war3map.wct`
+(they need `UI\TriggerData.txt`), writes them back and prints their counts, or why they do not read. `-v` lists every file with its codec and layout; `-save` keeps the copy
 (test-assets makes `Maps/Launch-saved.w3m` this way). See
 [the editor's codecs](../docs/editor/codecs.md).
 
@@ -415,7 +422,7 @@ Syntax:
 
 ```bash
 build/bin/maptool -mpq "<archive.mpq>" -map "<file.w3m>"
-build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-save "<out.w3m>"] [-v]
+build/bin/maptool -roundtrip "<file.w3m>" [-mpq "<archive.mpq>"] [-data "<War3.mpq>"]... [-save "<out.w3m>"] [-v]
 build/bin/maptool -pathing "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -tileset "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -doodads "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
@@ -436,6 +443,7 @@ build/bin/maptool -newmap -data "<War3.mpq>" [-data "<War3Local.mpq>"]... -save 
 build/bin/maptool -melee "<file.w3m>" [-mpq "<archive.mpq>"] -data "<War3.mpq>" [-data "<War3x.mpq>"] [-v]
 build/bin/maptool -imports "<file.w3m>" [-set file=Horn.wav] [-set sound=1] [-set region=0] [-save "<out.w3m>"]
 tools/oww.py roundtrip            # every map of your .wc3data install
+tools/oww.py jassgen              # the generated script and its trigger pieces against every one of them
 tools/oww.py melee                # the melee rule against every one of them
 ```
 

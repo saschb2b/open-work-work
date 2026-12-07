@@ -67,23 +67,75 @@ static bool MapTool_JassIn(w3MapDoc_t *doc, w3JassIn_t *in, stbIniCache_t *ini, 
 static void MapTool_FirstDiff(char const *a, uint32_t na, char const *b, uint32_t nb);
 static stbIniCache_t const *MapTool_TriggerData(void); /* maptool_mapscript.inc */
 
+/* Whether the script holds text as it stands. */
+static bool MapTool_Holds(char const *script, uint32_t len, w3Text_t const *t) {
+    for (uint32_t i = 0; t->len && i + t->len <= len; i++) {
+        char const *at = memchr(script + i, t->text[0], len - t->len - i + 1);
+        if (!at) return false;
+        if (!memcmp(at, t->text, t->len)) return true;
+        i = (uint32_t)(at - script);
+    }
+    return false;
+}
+
+/* Whether the script holds a generated piece as it stands; with -v, a piece it does not hold is named and, where
+ * the script has the piece's line number anchor (0 a function's head, 1 a trigger's "// Trigger:" line), the first
+ * line the two part at is printed. */
+static bool MapTool_Piece(cstring_t name, w3Text_t const *t, uint32_t anchor, w3Text_t const *script, bool verbose) {
+    char const *line = t->text;
+    if (!t->len || MapTool_Holds(script->text, script->len, t)) return t->len != 0;
+    if (!verbose) return false;
+    FOR_LOOP(i, anchor) line = strchr(line, '\n') ? strchr(line, '\n') + 1 : line;
+    w3Text_t const key = { (char *)line, (uint32_t)strcspn(line, "\n") + 1, 0 };
+    uint32_t at = 0;
+    while (at + key.len <= script->len && memcmp(script->text + at, key.text, key.len)) at++;
+    printf("  %s is not in the script as generated\n", name);
+    if (at + key.len <= script->len) MapTool_FirstDiff(line, t->len - (uint32_t)(line - t->text), script->text + at, script->len - at);
+    return false;
+}
+
+/* What the triggers write into a script (w3_jassgen_trig.c), a piece each, against the map's own script: the piece
+ * stands in it as generated (ok), does not (DIFFER), or the triggers have none (none); then how many of the
+ * custom-text triggers' sections stand in it. */
+static void MapTool_JassTriggers(w3JassWhole_t const *w, cstring_t map, w3Text_t const *script, cstring_t eol, bool verbose) {
+    static cstring_t const names[JT_REFS] = { "variables", "InitGlobals", "custom script", "InitCustomTriggers", "RunInitializationTriggers" };
+    uint32_t custom = 0, held = 0, n = 0;
+    char sum[256] = "";
+    FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers) {
+        w3Text_t t = { 0 };
+        if (g->custom) W3_JassTrigger(w, g, eol, &t);
+        custom += t.len != 0, held += MapTool_Piece(g->name, &t, 1, script, verbose);
+        W3_TextFree(&t);
+    }
+    FOR_LOOP(part, JT_REFS) {
+        w3Text_t t = { 0 };
+        W3_JassTrigPart(w, part, eol, &t);
+        bool const ok = MapTool_Piece(names[part], &t, part == JT_CODE ? 2 : part >= JT_INIT, script, verbose);
+        n += (uint32_t)snprintf(sum + n, sizeof(sum) - n, " %s %s,", names[part], !t.len ? "none" : ok ? "ok" : "DIFFER");
+        W3_TextFree(&t);
+    }
+    printf("jassgen %s: triggers:%s custom text %u of %u\n", map, sum, held, custom);
+}
+
 /* The whole script made from the map's files (W3_JassWhole) against the map's own, with the date its header holds:
  * for a map whose war3map.wtg the editor reads. A map with more in its triggers says what. */
 static void MapTool_JassWhole(w3MapDoc_t *doc, w3JassIn_t const *in, cstring_t map, bool verbose) {
     static cstring_t const marks[3] = { "//   Date: ", "//   Map Author: ", "// " };
     stbIniCache_t const *trig = MapTool_TriggerData();
-    w3MapFile_t const *wtg = W3Map_Find(doc, "war3map.wtg"), *wct = W3Map_Find(doc, "war3map.wct");
     w3MapFile_t const *fj = W3Map_Find(doc, "war3map.j") ? W3Map_Find(doc, "war3map.j") : W3Map_Find(doc, "scripts\\war3map.j");
     char const *script = (char const *)fj->bytes;
     uint32_t const len = ARRAY_COUNT(fj->bytes);
     cstring_t const eol = memchr(script, '\r', MIN(len, 4096u)) ? "\r\n" : "\n";
-    char err[160] = "no war3map.wtg or war3map.wct", head[3][256] = { "", "", "" };
+    char err[160] = "", head[3][256] = { "", "", "" };
     w3Triggers_t t;
     w3Text_t out = { 0 };
     if (!trig)
         return (void)printf("jassgen %s: no UI\\TriggerData.txt in the -data archives\n", map);
-    if (!wtg || !wct || !W3_ReadTriggers((w3Bytes_t){ wtg->bytes, ARRAY_COUNT(wtg->bytes) }, (w3Bytes_t){ wct->bytes, ARRAY_COUNT(wct->bytes) }, trig, &t, err, sizeof(err)))
+    if (!W3Map_ReadTriggers(doc, trig, &t, err, sizeof(err)))
         return (void)printf("jassgen %s: whole script not made: %s\n", map, err);
+    MapTool_JassTriggers(&(w3JassWhole_t){ "", "", "", &t, trig }, map, &(w3Text_t){ (char *)script, len, 0 }, eol, verbose);
+    if (!W3_JassTriggersFit(&t, trig, err, sizeof(err)))
+        return W3_FreeTriggers(&t), (void)printf("jassgen %s: whole script not made: %s\n", map, err);
     /* the header's date, author and name are the script's own: the date is the save's, and a localised install's
      * war3map.wts names the map in its language where the script keeps the English name (its third line) */
     FOR_LOOP(k, 3) for (uint32_t i = 0, line = 0; i + strlen(marks[k]) < len && !head[k][0]; i++) {

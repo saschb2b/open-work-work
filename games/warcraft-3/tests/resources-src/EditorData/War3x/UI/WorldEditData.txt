@@ -130,6 +130,19 @@ N=Default
 // table lists is a marker
 // and the start location's icon, not retail's.
 [WorldEditArt]
+// The Trigger Editor's icons (docs/editor/triggers.md); SEIcon_TriggerComment is left out, logged.
+SEIcon_TriggerCategory=ReplaceableTextures\WorldEditUI\Test-Category-X.blp
+SEIcon_TriggerCategoryOpen=ReplaceableTextures\WorldEditUI\Test-CategoryOpen-X.blp
+SEIcon_Trigger=ReplaceableTextures\WorldEditUI\Test-Trigger-X.blp
+SEIcon_TriggerUnused=ReplaceableTextures\WorldEditUI\Test-TriggerOff-X.blp
+SEIcon_TriggerDisabled=ReplaceableTextures\WorldEditUI\Test-TriggerDisabled-X.blp
+SEIcon_Event=ReplaceableTextures\WorldEditUI\Test-Event-X.blp
+SEIcon_Condition=ReplaceableTextures\WorldEditUI\Test-Condition-X.blp
+SEIcon_Action=ReplaceableTextures\WorldEditUI\Test-Action-X.blp
+ToolBarIcon_SE_Variables=ReplaceableTextures\WorldEditUI\Test-Variables-X.blp
+ToolBarIcon_SE_NewCategory=ReplaceableTextures\WorldEditUI\Test-NewCategory-X.blp
+ToolBarIcon_SE_NewTrigger=ReplaceableTextures\WorldEditUI\Test-NewTrigger-X.blp
+ToolBarIcon_SE_NewTriggerComment=ReplaceableTextures\WorldEditUI\Test-NewComment-X.blp
 RegionIcon=ReplaceableTextures\WorldEditUI\TestRegion-X.blp
 StartLocationIcon=ReplaceableTextures\WorldEditUI\TestStart-X.blp
 StartLocation=Objects\Test\StartLocation.mdl

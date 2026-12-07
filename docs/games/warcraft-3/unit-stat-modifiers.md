@@ -126,8 +126,18 @@ before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without 
 - **Earthquake** keeps its own floor of 140 (`EARTHQUAKE_MIN_MOVE_SPEED`) inside the product; under the stock limits
   the unit minimum of 150 is what a player sees, and the 140 only shows on a Reign of Chaos map or for a unit type
   with a lower `minSpd`.
-- **Not behind the limits yet:** the info panel's Move Speed word and JASS `GetUnitMoveSpeed` read
-  `unitinfo.MoveSpeed`, the unmodified base, and a Locust Swarm member steers with it (`locust_steer`).
+- **The readouts.** The info panel's Move Speed word (the armor tooltip, `hud_infopanel.c`) reads the speed the unit
+  moves at, through `S_UnitMoveSpeed`, so it changes under Slow, an aura or Boots of Speed as retail's does. The word's
+  bounds are `UI\MiscData.txt` `[InfoPanel]` `SpeedVerySlow=175`, `SpeedSlow=220`, `SpeedAverage=280`,
+  `SpeedFast=350` (below the first is "Very Slow", from the last up "Very Fast") and its texts `GlobalStrings.fdf`
+  `MOVESPEEDVERYSLOW` to `MOVESPEEDVERYFAST`. A Slowed Footman reads "Very Slow" (150), one under level 1 Endurance
+  Aura "Fast" (297); the word used to come from `unitinfo.MoveSpeed`, the base, and read "Average" in both. JASS
+  `GetUnitMoveSpeed` deliberately stays the base: see
+  [the JASS contracts](custom-map-script-contracts.md#jass). A Locust Swarm member steers with the base
+  (`locust_steer`), which is its effective speed too: the locust `uloc` has `spd=400`, the stock `MaxUnitSpeed`,
+  and carries Locust (`Aloc`), so no aura, buff or item reaches it. Only a map that lowers `MaxUnitSpeed` below 400
+  or a script's `SetUnitMoveSpeed` on a locust would tell the two apart, and the data does not say what retail does
+  there. `wc3_move_speed_readout.*` (`t_move_speed_readout.c`) covers both readouts.
 
 `wc3_unit_speed_clamp.*` (`t_unit_speed_clamp.c`) covers each row of the table, the zero cases and the Misc override.
 No save or wire layout changes: the limits are constants and the speed is derived on every read.

@@ -39,6 +39,17 @@ walking into hammer range first. A spell that puts the caster into a cast pose r
 The unit's spells are tried in the order it carries them: `UnitAbilities.abilList`, abilities added at run time
 (`UnitAddAbility`), then a hero's learned skills. The first cast ends the turn.
 
+An idle unit gets a turn of its own for healing only. `ai_stand` (`g_ai.c`), at its staggered acquisition cadence,
+after the unit's autocast turn and when it finds no enemy to engage, calls `S_TryUnitAIIdleCast`, which holds for the same owners (rule 1,
+`ai_cast_policy_unit`) and tries only the healing rules of the supporting class (`ai_cast_heals`: `ai_cast_heal`,
+`ai_cast_heal_ward`, `ai_cast_heal_area`) with the same targets and the same "wounded enough" rule as in a fight.
+So after a fight a computer's Paladin lights the wounded, a Shadow Hunter sends his Healing Wave, a Keeper channels
+Tranquility and a creep camp's Furbolg Shaman rejuvenates the camp, until nobody near has lost a quarter of its life.
+A healer with an enemy in acquisition range engages it instead and heals from the fight's turn. Only a unit that
+stands idle under `ai_stand` gets the idle turn: a unit under an order or on a script's move, on Hold
+Position, asleep (`AI_SLEEPING`) or walking back to its camp (`CREEP_GUARD_RETURNING`) is never interrupted, and a
+caster does not walk to a wounded friend out of its cast range.
+
 ## Which spells
 
 A spell is usable (`ai_cast_usable`) when its registry row is on the shared cast processor (`AB_SPELL`) and is not
@@ -153,8 +164,8 @@ registry row has another target type is not cast.
 A ward is a summon (`S_SummonAbilityAt` sets `owner` and `summon_ability`), so `ai_summon_of` finds it as it finds a
 Water Elemental.
 
-The class casts only in a fight: the turn is the attack's, so a healer heals while it attacks and an explicit order
-(move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
+The class casts in a fight, where the turn is the attack's, so a healer heals while it attacks; its healing rules
+also cast from an idle stand (above). An explicit order (move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
 a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does not go berserk again.
 
 `BZ_COMPAT_GUESS`: retail's thresholds and choices are not known. `AI_CAST_HEAL_MISSING` and `AI_CAST_SAVE_LIFE` are
@@ -233,8 +244,6 @@ Known rough edges of the channels and wards:
 - Blizzard, Rain of Fire, Death and Decay and Volcano hurt the caster's own units too, and the caster's side is not
   counted: an Archmage puts his Blizzard on a melee fight, himself included when he fights in melee.
 - A channel is not broken off when its area empties: the caster keeps channelling over nobody until the spell ends.
-- In this engine a Blizzard wave lands 0.8 s after its shards and the next falls a full `Cast` later (`blizzard_think`,
-  `s_area_spell.c`), so six waves take about 12 s where the rows suggest 6.
 - Serpent Ward and Stasis Trap are placed one at a time; a retail Shadow Hunter keeps several wards up.
 
 Known rough edges of the area class:
@@ -251,8 +260,8 @@ Known rough edges of the area class:
 
 Known rough edges of the supporting class:
 
-- Nobody is healed outside a fight: a Priest standing behind the line, or a creep camp after the fight, does nothing
-  until it attacks again. `ai_stand` (`g_ai.c`) gives an idle unit only its autocast turn.
+- Out of a fight only the healing rules run; a buff, a summon or a dispel waits for the next attack. A healer that
+  stands idle out of cast range of the wounded does not walk to them.
 - Dispel Magic's area also strips the buffs of the caster's own units beside its target, and Anti-magic Shell
   dispels its bearer's own positive buffs before it shields; neither is weighed.
 - Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; the
@@ -280,8 +289,9 @@ an area of enemies is one row of `ai_area_classes`, and a new supporting procedu
 with the rule it follows (a new rule is a function beside `ai_cast_heal`). A unit spell whose row names no side but
 whose effect is hostile is one row of `ai_hostile_classes`. A channelled spell needs nothing more: its channel is
 held as [Holding a channel](#holding-a-channel) says. A spell whose execute replaces
-the caster's move is already put back into its attack by `S_TryUnitAICast`. A class for a unit that is not attacking
-(a healer behind the line) needs its own entry point: `ai_stand` (`g_ai.c`) calls `G_TryUnitAutocast` only.
+the caster's move is already put back into its attack by `S_TryUnitAICast`. A unit that is not attacking reaches the policy only through
+`S_TryUnitAIIdleCast` from `ai_stand`, which casts the rules `ai_cast_heals` names; a new idle rule is one more name
+there.
 
 No state is stored on the unit and nothing is saved; the save format is unchanged.
 
@@ -335,7 +345,7 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 `games/warcraft-3/game/tests/t_ai_cast_channel.c` covers channels, wards, the side-less class and the opening cast
 (`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_channel.*'`):
 
-- a computer's Archmage channels Blizzard over the Footman he fights and holds it for all six waves (about 12 s here)
+- a computer's Archmage channels Blizzard over the Footman he fights and holds it for all six waves (6 s, [wave spell timing](wave-spell-timing.md))
   while both Footmen hit him and his computer's `AttackMoveKill` is refreshed: he neither strikes back nor moves, the
   second Footman takes every wave, and after the storm he attacks again;
 - the same Blizzard on a Neutral Hostile caster keeps its guard in `CREEP_GUARD_COMBAT` through the channel;
@@ -348,6 +358,17 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
 
 The Blizzard test failed before this change on the retaliation (`order_attack_internal`) and on the army refresh
 (`G_BotAttackMove`), the creep test on the leash (`G_CreepGuardTick`).
+
+`games/warcraft-3/game/tests/t_ai_heal_idle.c` covers the idle turn
+(`python3 tools/oww.py test wc3-engine 'wc3_ai_heal_idle.*'`):
+
+- after a fight is won, a computer's Paladin lights the ally that came out of it wounded once, and spends nothing more
+  once that ally is above three quarters of its life;
+- the same Paladin on a move order walks on past a wounded ally, and a human player's Paladin heals nobody by himself;
+- an idle Neutral Hostile Furbolg Shaman rejuvenates the wounded Furbolg of its camp once, stays where it is, and casts
+  no second Rejuvenation after the first has healed it.
+
+The same file holds the computer heroes' regeneration items ([player AI](player-ai.md#heroes-use-their-items)).
 
 `wc3_ai_cast.spells_not_meant_for_an_enemy_are_left_alone` now also asserts that Anti-magic Shell goes on its
 fighting caster and Invisibility on nobody.

@@ -774,6 +774,11 @@ TextEdit_Pos=78,5
 TextEdit_Size=210,19
 CaseSensCheck_Pos=78,30
 
+// The Trigger Editor's Variables dialog (docs/editor/triggers.md): numbers no retail file has.
+[VariablesDialog]
+Dlg_Size=420,290
+Border=5
+BottomH=27
 // The Import Manager and its properties dialog (ed_import.c), larger than retail's and apart per edition.
 [ImportManager]
 Border=1

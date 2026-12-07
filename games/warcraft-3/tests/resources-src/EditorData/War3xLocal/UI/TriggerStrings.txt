@@ -1,0 +1,21 @@
+// Test fixture for the map editor's Trigger Editor (docs/editor/triggers.md): UI/TriggerStrings.txt as The Frozen Throne's War3xLocal.mpq
+// holds it, cut to the functions the tests' triggers name: each function's name, then its words under the same key.
+// DoNothing has no words: the editor shows its name. No text here is retail's.
+[TriggerEventStrings]
+MapInitializationEvent="Kartenstart"
+MapInitializationEvent="Beim Kartenstart-X"
+MapInitializationEventHint=
+TriggerRegisterTimerEventSingle="Zeit"
+TriggerRegisterTimerEventSingle="Nach ",~Time," Sekunden-X"
+
+[TriggerConditionStrings]
+OperatorCompareBoolean="Vergleich"
+OperatorCompareBoolean=~Value," ",~Operator," ",~Value
+
+[TriggerActionStrings]
+MeleeStartingAI="KI"
+MeleeStartingAI="Computergegner starten-X"
+TestVictory="Sieg"
+TestVictory="Siegbedingungen pruefen-X"
+DisplayTextToForce="Text"
+DisplayTextToForce="Zeige ",~Force," den Text ",~Text,"-X"

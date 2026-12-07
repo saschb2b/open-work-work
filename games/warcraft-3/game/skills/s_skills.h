@@ -639,6 +639,7 @@ void S_SetCarriedResource(edict_t *unit, returnResource_t resource, uint32_t amo
 bool S_HarvestGathers(edict_t const *unit, returnResource_t resource);
 bool S_HarvestGather(edict_t *worker, edict_t *target);
 uint32_t S_GoldMineGoldFor(uint32_t player, edict_t *mine);
+bool S_EntangleGoldMine(edict_t *caster, edict_t *mine);
 
 typedef enum {
 	ABILITY_NUMBER_CAST,
@@ -694,6 +695,7 @@ bool S_AutocastAcquireSensed(edict_t *caster, uint32_t code, autocastSense_t sen
 bool S_DispelSense(edict_t *caster, uint32_t code, edict_t *target);
 bool S_SpellTargetHasOwnBuff(edict_t const *target, uint32_t code);
 bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
+bool S_TryUnitAIIdleCast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's idle healer heals its side */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
@@ -726,6 +728,8 @@ bool S_UnitIsEnsnared(edict_t const *unit);
 bool S_UnitIsEntanglingRooted(edict_t const *unit);
 bool S_UnitIsDisarmed(edict_t const *unit);
 bool S_UnitCanTranslate(edict_t const *unit);
+/* The speed the unit moves at (s_move.c): base, bonuses and limits; what the info panel's Move Speed word reads. */
+float S_UnitMoveSpeed(edict_t *unit);
 float S_EnsnareMeleeRange(edict_t const *unit);
 bool S_SpellIsEnemy(edict_t *caster, edict_t *target);
 bool S_SpellIsFriend(edict_t *caster, edict_t *target);

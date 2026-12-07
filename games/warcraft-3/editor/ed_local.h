@@ -162,7 +162,7 @@ typedef struct { ARRAY(uint8_t, recs); } edList_t;
  * (which also holds the tile lists), Replace Tiles, Replace Cliff Type. */
 typedef enum {
     CMD_MOVE, CMD_DELETE, CMD_PLACE, CMD_MODIFY, CMD_PROPS, CMD_OBJECTS, CMD_SCRIPT, CMD_FILES, CMD_GROUP, CMD_RESIZE,
-    CMD_MISC, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
+    CMD_MISC, CMD_TRIGGERS, CMD_TERRAIN, CMD_TILESET, CMD_REPLACE_TILES, CMD_REPLACE_CLIFFS, CMD_COUNT
 } edCmdKind_t;
 
 /* A doodad or unit a terrain edit lifted with the ground under it: its z before and after. */
@@ -202,7 +202,8 @@ typedef struct {
      * files (ed_props.h); CMD_OBJECTS (ed_object.h); CMD_RESIZE (ed_resize.h); CMD_MISC (ed_misc.h) */
     union { dooDoodad_t doodad; dooUnit_t unit; w3rRegion_t region; w3cCamera_t camera; edTerrainCmd_t terrain;
             struct edProps *props; struct edObjCmd *objs; edScriptCmd_t script; struct edFiles *files;
-            struct edCmdGroup *group; struct edResize *resize; struct edMiscCmd *misc; } rec;
+            struct edCmdGroup *group; struct edResize *resize; struct edMiscCmd *misc;
+            struct edTrigCmd *trig; } rec;
     edPathCmd_t path, shade; /* war3map.wpm's cells, war3map.shd's */
     bool melee;              /* the edit changed war3map.w3i's melee flag (ed_melee.c): its Undo and Redo change it back */
 } edCmd_t;
@@ -251,7 +252,8 @@ typedef struct {
 typedef enum {
     DLG_NONE, DLG_OPEN, DLG_SAVE_AS, DLG_OVERWRITE, DLG_DISCARD, DLG_MAPPROPS, DLG_NEWMAP, DLG_OBJECT, DLG_MISC, DLG_REGION,
     DLG_CAMERA, DLG_COLOR, DLG_RENAME, DLG_TILESET, DLG_REPLACE_TILES, DLG_REPLACE_CLIFFS, DLG_SCENARIO, DLG_OBJPROPS,
-    DLG_MODULE, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI, DLG_TABLES /* DLG_MODULE: the Import Manager's and Sound Editor's */
+    DLG_MODULE, DLG_SCRIPT_ERRORS, DLG_SCRIPT_GUI, DLG_TRIGGER,
+    DLG_TABLES /* DLG_MODULE: the Import Manager's and Sound Editor's */
 } edDialog_t;
 typedef enum { AFTER_NONE, AFTER_OPEN, AFTER_NEW, AFTER_QUIT } edAfter_t; /* what waits for the discard question */
 

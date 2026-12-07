@@ -1,7 +1,7 @@
 /*
  * w3_jassgen_whole.c - war3map.j as World Editor 1.29.2 writes it for a map that has none (w3_jassgen.h,
  * docs/editor/map-script.md): the header comment, the globals, every generated section in its order, the Triggers
- * section from the map's triggers (w3_triggers.h: actions without parameters, as New Map's Melee Initialization), the
+ * section from the map's triggers (w3_jassgen_trig.c), the
  * players' functions, main and config. The parts are W3_JassPart's; this file writes what stands between them.
  */
 #include "games/warcraft-3/common/w3_jassgen_local.h"
@@ -23,79 +23,28 @@ static void W3_Top(w3JassWhole_t const *w, cstring_t eol, w3Text_t *t) {
     W3_Line(t, eol, 0, "");
 }
 
-/* One trigger: its comment, its actions' function and the function that creates it. */
-static void W3_Trigger(w3JassWhole_t const *w, wtgTrigger_t const *g, cstring_t eol, w3Text_t *t) {
-    char var[W3_JASS_NAME];
-    W3_VarName("", g->name, var, sizeof(var));
-    W3_Line(t, eol, 0, "%s", w3_line);
-    W3_Line(t, eol, 0, "// Trigger: %s", g->name);
-    if (g->desc && *g->desc) {
-        W3_Line(t, eol, 0, "//");
-        for (cstring_t p = g->desc; *p; p += strcspn(p, "\n"), p += *p == '\n')
-            W3_Line(t, eol, 0, "// %.*s", (int)strcspn(p, "\r\n"), p);
-    }
-    W3_Line(t, eol, 0, "%s", w3_line);
-    W3_Line(t, eol, 0, "function Trig_%s_Actions takes nothing returns nothing", var);
-    FOR_EACH_ARRAY(wtgFunc_t, f, g->funcs)
-        if (f->kind == WTG_ACTION) W3_Line(t, eol, 1, "call %s(  )", W3_TriggerScriptName(w->trigdata, f->name));
-    W3_Line(t, eol, 0, "endfunction");
-    W3_Line(t, eol, 0, "");
-    W3_Line(t, eol, 0, "%s", w3_line);
-    W3_Line(t, eol, 0, "function InitTrig_%s takes nothing returns nothing", var);
-    W3_Line(t, eol, 1, "set gg_trg_%s = CreateTrigger(  )", var);
-    W3_Line(t, eol, 1, "call TriggerAddAction( gg_trg_%s, function Trig_%s_Actions )", var, var);
-    W3_Line(t, eol, 0, "endfunction");
-    W3_Line(t, eol, 0, "");
-}
-
-/* The Triggers section: each trigger, InitCustomTriggers, which creates them all, and RunInitializationTriggers,
- * which runs those of the map initialization event; that function only when one has it. */
-static void W3_Triggers(w3JassWhole_t const *w, bool runinit, cstring_t eol, w3Text_t *t) {
-    char var[W3_JASS_NAME];
-    W3_Header("Triggers", eol, t);
-    FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers) W3_Trigger(w, g, eol, t);
-    W3_Line(t, eol, 0, "%s", w3_line);
-    W3_Line(t, eol, 0, "function InitCustomTriggers takes nothing returns nothing");
-    FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers)
-        W3_VarName("", g->name, var, sizeof(var)), W3_Line(t, eol, 1, "call InitTrig_%s(  )", var);
-    W3_Line(t, eol, 0, "endfunction");
-    W3_Line(t, eol, 0, "");
-    if (!runinit) return;
-    W3_Line(t, eol, 0, "%s", w3_line);
-    W3_Line(t, eol, 0, "function RunInitializationTriggers takes nothing returns nothing");
-    FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers) {
-        if (!W3_TriggerRunsAtInit(g)) continue;
-        W3_VarName("", g->name, var, sizeof(var)), W3_Line(t, eol, 1, "call ConditionalTriggerExecute( gg_trg_%s )", var);
-    }
-    W3_Line(t, eol, 0, "endfunction");
-    W3_Line(t, eol, 0, "");
-}
-
 void W3_JassWhole(w3JassIn_t const *in, w3JassWhole_t const *w, cstring_t eol, w3Text_t *out) {
     static w3JassPart_t const placed[] = { JG_GROUPS, JG_TABLES, JG_DROPS, JG_SOUNDS, JG_DESTS, JG_ITEMS, JG_UNITS,
                                            JG_REGIONS, JG_CAMERAS };
     static w3JassPart_t const rules[] = { JG_UPGRADES, JG_TECHTREE };
-    char var[W3_JASS_NAME];
     w3Text_t vars = { 0 };
     w3JassIn_t own = *in;
-    bool runinit = false;
     /* the triggers' variables, as a script's globals hold them, are what the generated parts refer to */
-    FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers) {
-        W3_VarName("gg_trg_", g->name, var, sizeof(var)), W3_Line(&vars, eol, 1, "%-23s %-26s = null", "trigger", var);
-        runinit |= W3_TriggerRunsAtInit(g);
-    }
+    bool const runinit = W3_JassTrigPart(w, JT_REFS, eol, &vars);
     own.refs = (w3JassRefs_t){ .globals = vars.text, .len = vars.len, .runinit = runinit };
     W3_Top(w, eol, out);
     W3_Header("Global Variables", eol, out);
     W3_Line(out, eol, 0, "globals");
+    W3_JassTrigPart(w, JT_VARS, eol, out);
     W3_JassPart(&own, JG_GLOBALS, eol, out);
     W3_Line(out, eol, 0, "endglobals");
     W3_Line(out, eol, 0, "");
-    W3_Line(out, eol, 0, "function InitGlobals takes nothing returns nothing");
-    W3_Line(out, eol, 0, "endfunction");
-    W3_Line(out, eol, 0, "");
+    W3_JassTrigPart(w, JT_INITGLOBALS, eol, out);
     FOR_LOOP(i, sizeof(placed) / sizeof(*placed)) W3_JassPart(&own, placed[i], eol, out);
-    W3_Triggers(w, runinit, eol, out);
+    W3_JassTrigPart(w, JT_CODE, eol, out);
+    W3_Header("Triggers", eol, out);
+    FOR_EACH_ARRAY(wtgTrigger_t, g, w->triggers->triggers) W3_JassTrigger(w, g, eol, out);
+    W3_JassTrigPart(w, JT_INIT, eol, out), W3_JassTrigPart(w, JT_RUNINIT, eol, out);
     FOR_LOOP(i, sizeof(rules) / sizeof(*rules)) W3_JassPart(&own, rules[i], eol, out);
     W3_Header("Players", eol, out);
     W3_JassPart(&own, JG_SLOTS, eol, out), W3_Line(out, eol, 0, "");
