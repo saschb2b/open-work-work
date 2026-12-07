@@ -87,6 +87,11 @@ void reset_entities(void) {
      * fixture wipes the edict array so the next Waypoint_add reserves live
      * slots instead of reusing zeroed, non-inuse records. */
     memset(&level.waypoints, 0, sizeof(level.waypoints));
+    /* AI towns outlive their halls, so the towns of the wiped world must not carry into the next fixture. */
+    FOR_LOOP(i, MAX_PLAYERS) {
+        if (level.bots[i].towns) gi.MemFree(level.bots[i].towns);
+        level.bots[i].towns = NULL; ARRAY_COUNT(level.bots[i].towns) = 0;
+    }
     globals.max_edicts = MAX_ENTITIES;
     globals.num_edicts = game.max_clients;
     globals.edicts = g_edicts;
