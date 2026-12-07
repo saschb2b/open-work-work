@@ -825,7 +825,8 @@ Inner Fire, Slow, and Spell Steal use the generic one-enabled-ability autocast s
 | point spell/thinker | Flare, Dispel Magic | `Area`, `Dur`, `DataB` |
 | toggle/status | Defend, Magic Defense | `DataA-F`, `Dur`, `HeroDur` |
 | timed transformation | Avatar | `BHav`, `DataA-C`, `Dur` |
-| attack resolution | Feedback, Flak Cannons, Fragmentation Shards, Barrage, Storm Hammers | `DataA-E`, `Area`, unit attack splash fields |
+| attack resolution | Feedback, Flak Cannons, Fragmentation Shards, Barrage | `DataA-E`, `Area` |
+| research-owned weapon effect | Storm Hammers (`Asth` is the icon; `Rhhb`'s `rasd` is the effect, see [line weapons](attack-damage.md#line-weapons)) | `UnitWeapons` spill fields, `UpgradeData` |
 | capability/presentation marker | Sphere, Phoenix Morphing, Flying Machine Bombs, True Sight, Magic Sentry | registry presence; no invented cast behavior |
 
 Central consumers apply Slow/Defend movement factors, Inner Fire armor, attack
