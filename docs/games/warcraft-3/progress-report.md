@@ -27,6 +27,11 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
   The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
   which items heroes pick up or buy, and when the AI helps an ally. They are marked `BZ_COMPAT_GUESS` in
   `games/warcraft-3/game/g_bot.c`.
+- Blizzard's scripts never order a spell; the original engine casts for computer players and creeps, and its rules
+  are not known. Here their units cast spells that target one enemy unit (Storm Bolt, Hurl Boulder, Hex, Ensnare,
+  Mana Burn and the like) on the unit they are attacking, as soon as mana and cooldown allow. They do not yet cast
+  area spells, heals, buffs, summons, channelled spells, or Purge and Finger of Death, and heroes do not use spells
+  on the way into a fight ([spells cast by computer players and creeps](ai-spell-casting.md)).
 - How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
 
 ### Movement and combat

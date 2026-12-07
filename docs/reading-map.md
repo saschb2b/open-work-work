@@ -153,6 +153,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | WC3 area-based JASS doodad animation, show/hide, looping and non-looping sequence lifecycle | [docs/games/warcraft-3/doodad-animation.md](games/warcraft-3/doodad-animation.md) |
 | WC3 Build/Repair blocked-footprint approach routing | [docs/games/warcraft-3/build-repair-routing.md](games/warcraft-3/build-repair-routing.md) |
 | WC3 generic autocast hooks, command-button right click, Auto Repair nearest-valid acquisition | [docs/games/warcraft-3/autocast.md](games/warcraft-3/autocast.md) |
+| WC3 spells without autocast cast by computer players' units and creeps: `S_TryUnitAICast`, spell classes by `targs`, target and waste rules, what is left out | [docs/games/warcraft-3/ai-spell-casting.md](games/warcraft-3/ai-spell-casting.md) |
 | WC3 player-wide ability availability, stock training gates, disable lifecycle, and persistence | [docs/games/warcraft-3/research-and-upgrades.md](games/warcraft-3/research-and-upgrades.md) |
 | WC3 food/supply ownership, training reservations, provider lifecycle, upkeep income | [docs/games/warcraft-3/food-and-upkeep.md](games/warcraft-3/food-and-upkeep.md) |
 | WC3 Hero death persistence, Altar revival lifecycle and the Tavern's instant revival (Awaken) | [docs/games/warcraft-3/hero-revival.md](games/warcraft-3/hero-revival.md) |

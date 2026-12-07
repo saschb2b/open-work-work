@@ -684,6 +684,7 @@ bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
 void S_CoupleInstantApproachThink(edict_t *thinker);
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
+bool S_TryUnitAICast(edict_t *unit); /* s_ai_cast.c: a computer's or creep's fighting unit uses a spell without autocast */
 edict_t *S_SpawnUnitTargetSpellMissile(edict_t *caster, uint32_t code, edict_t *target, float speed, umove_t *move);
 edict_t *S_SpellProjectileOwner(edict_t *missile);
 edict_t *S_SpellProjectileTarget(edict_t *missile);
