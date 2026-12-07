@@ -677,15 +677,11 @@ void Cvar_Init(void) {
     Cvar_GetD("vid_native",       "0",                 CVAR_ARCHIVE, "use the current desktop resolution instead of vid_mode");
     Cvar_GetD("vid_fullscreen",   "0",                 CVAR_ARCHIVE, "window mode: 0=windowed, 1=fullscreen");
     Cvar_GetD("vid_modes",        "0",                 0,            "log SDL display modes during video initialization");
-    Cvar_GetD("r_model_detail",   "2",                 CVAR_ARCHIVE, "model LOD quality: 0=low, 1=medium, 2=high");
-    Cvar_GetD("r_anim_quality",   "2",                 CVAR_ARCHIVE, "animation interpolation quality: 0=off, 2=full");
-    Cvar_GetD("r_texture_quality","2",                 CVAR_ARCHIVE, "texture mip level: 0=low, 1=medium, 2=full");
-    Cvar_GetD("r_particles",      "2",                 CVAR_ARCHIVE, "particle effect density: 0=off, 1=reduced, 2=full");
+    Cvar_GetD("r_particles",      "2",                 CVAR_ARCHIVE, "particle emitters: 0=low (a quarter of the emissions), 1=medium (half), 2=high (all)");
     Cvar_GetD("r_ground_cull",    "1",                 CVAR_ARCHIVE, "skip off-screen Warcraft III ground segments");
-    Cvar_GetD("r_lights",         "2",                 CVAR_ARCHIVE, "dynamic light count: 0=off, 1=minimal, 2=max");
     Cvar_GetD("r_unit_shadows",   "1",                 CVAR_ARCHIVE | CVAR_UI,
               "shadows: 0=off, 1=classic (shadow textures and baked terrain shadows), 2=real-time shadow map");
-    Cvar_GetD("r_occlusion",      "1",                 CVAR_ARCHIVE, "frustum-cull off-screen entities");
+    Cvar_GetD("r_anisotropy",     "1",                 CVAR_ARCHIVE, "anisotropic texture filtering: 1=off, 2, 4, 8 or 16 (up to the driver's maximum)");
     Cvar_GetD("r_vsync",          "0",                 CVAR_ARCHIVE, "vertical sync: 0=off (use for perf testing), 1=on");
     Cvar_GetD("r_cursor",         "0",                 CVAR_ARCHIVE, "cursor: 0=native SDL, 1=game-authored");
     Cvar_GetD("r_stats",          "0",                 0,            "print per-frame draw/world stats to console each second");
@@ -697,6 +693,10 @@ void Cvar_Init(void) {
     Cvar_GetD("r_entities",       "1",                 0,            "render game entities (units, buildings, etc.)");
     Cvar_GetD("r_fogofwar",       "1",                 0,            "render fog-of-war overlay");
     Cvar_GetD("r_render_scale",   "100",               CVAR_ARCHIVE, "3D render scale percentage; UI remains at native resolution");
+    Cvar_GetD("r_upscale",        "0",                 CVAR_ARCHIVE, "how a reduced r_render_scale reaches the screen: 0=bilinear, 1=AMD FSR 1 (EASU)");
+    Cvar_GetD("r_sharpen",        "0",                 CVAR_ARCHIVE, "3D view sharpening (AMD FSR 1 RCAS): 0=off .. 100=strongest");
+    Cvar_GetD("r_fxaa",           "0",                 CVAR_ARCHIVE, "FXAA on the 3D view: 0=off, 1=on");
+    Cvar_GetD("r_gamma",          "1",                 CVAR_ARCHIVE, "display gamma over the whole frame: 1=unchanged, above 1 brighter, below darker");
     Cvar_GetD("ui_chat_support",  "0",                 CVAR_ARCHIVE, "enable in-game chat UI panel");
     Cvar_GetD("s_sound",          "1",                 CVAR_ARCHIVE | CVAR_UI, "enable game sound effects");
     Cvar_GetD("s_volume",         "1",                 CVAR_ARCHIVE | CVAR_UI, "game sound effects volume: 0.0..1.0");

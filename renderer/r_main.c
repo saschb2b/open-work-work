@@ -115,6 +115,8 @@ static GLuint r_default_framebuffer;
 void R_BindDefaultFramebuffer(void) { R_Call(glBindFramebuffer, GL_FRAMEBUFFER, r_default_framebuffer); }
 
 #include "r_render_scale.h"
+#include "r_post.h"
+/* The offscreen 3D view: a colour texture (R_PostComposite samples it) and a depth buffer at the render scale. */
 static struct {
     GLuint framebuffer, color, depth, drawable;
     size2_t size, native;
@@ -122,7 +124,7 @@ static struct {
 
 void R_ShutdownRenderScale(void) {
     if (r_scale.framebuffer) glDeleteFramebuffers(1, &r_scale.framebuffer);
-    if (r_scale.color) glDeleteRenderbuffers(1, &r_scale.color);
+    if (r_scale.color) R_DeleteGLTextures(1, &r_scale.color);
     if (r_scale.depth) glDeleteRenderbuffers(1, &r_scale.depth);
     memset(&r_scale, 0, sizeof(r_scale));
 }
@@ -130,8 +132,9 @@ void R_ShutdownRenderScale(void) {
 bool R_BeginScaledView(viewDef_t const *view) {
     int percent = atoi(ri.CvarString("r_render_scale", "100"));
     size2_t size = R_RenderScaleSize(tr.drawableSize, percent);
-    /* Small UI portraits stay sharp. Multisampled drawables require a separate resolve. */
-    if (tr.msaa_samples || size.width == tr.drawableSize.width) {
+    /* Small UI portraits stay sharp. Multisampled drawables require a separate resolve. A full-size view still goes
+     * offscreen when a post effect (FXAA, sharpening) needs it as a texture. */
+    if (tr.msaa_samples || (size.width == tr.drawableSize.width && !R_PostWanted())) {
         R_ShutdownRenderScale();
         return false;
     }
@@ -140,10 +143,14 @@ bool R_BeginScaledView(viewDef_t const *view) {
         R_ShutdownRenderScale();
         glGenFramebuffers(1, &r_scale.framebuffer);
         glBindFramebuffer(GL_FRAMEBUFFER, r_scale.framebuffer);
-        glGenRenderbuffers(1, &r_scale.color);
-        glBindRenderbuffer(GL_RENDERBUFFER, r_scale.color);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, size.width, size.height);
-        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, r_scale.color);
+        glGenTextures(1, &r_scale.color);
+        R_BindGLTexture(GL_TEXTURE_2D, r_scale.color);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.width, size.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, r_scale.color, 0);
         glGenRenderbuffers(1, &r_scale.depth);
         glBindRenderbuffer(GL_RENDERBUFFER, r_scale.depth);
         glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size.width, size.height);
@@ -180,13 +187,16 @@ void R_EndScaledView(viewDef_t const *view) {
     float left = MAX(view->viewport.x, clip.x), bottom = MAX(view->viewport.y, clip.y);
     float right = MIN(view->viewport.x + view->viewport.w, clip.x + clip.w);
     float top = MIN(view->viewport.y + view->viewport.h, clip.y + clip.h);
+    rect_t const view_clip = { left, bottom, MAX(0, right - left), MAX(0, top - bottom) };
     tr.drawableSize = r_scale.native;
     r_default_framebuffer = r_scale.drawable;
-    R_SetupScissor(&(rect_t){left, bottom, MAX(0, right - left), MAX(0, top - bottom)});
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, r_scale.framebuffer);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, r_default_framebuffer);
-    glBlitFramebuffer(0, 0, r_scale.size.width, r_scale.size.height,
-                      0, 0, tr.drawableSize.width, tr.drawableSize.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    if (!R_PostComposite(&(postComposite_t){ r_scale.color, r_scale.size, r_default_framebuffer, r_scale.native, view_clip })) {
+        R_SetupScissor(&view_clip);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, r_scale.framebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, r_default_framebuffer);
+        glBlitFramebuffer(0, 0, r_scale.size.width, r_scale.size.height,
+                          0, 0, tr.drawableSize.width, tr.drawableSize.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    }
     R_BindDefaultFramebuffer();
     R_RevertSettings();
 }
@@ -1022,6 +1032,7 @@ void R_ShutdownRenderer(void) {
     R_ProfileShutdown();
     R_ClearEntityCameraParticleScenes();
     R_ShutdownRenderScale();
+    R_ShutdownPost();
     R_ShutdownModels();
     R_Shutdown();
     R_ShutdownModelShader();
@@ -1213,11 +1224,15 @@ static void R_FinishFrameStats(void) {
 }
 
 void R_BeginFrame(void) {
+    static float const particle_cut[] = { 0.75f, 0.5f, 0.0f }; /* r_particles low, medium, high */
+    int const particles = ri.CvarString ? atoi(ri.CvarString("r_particles", "2")) : 2;
 #ifdef __EMSCRIPTEN__
     R_WebSyncCanvasSize();
 #endif
+    tr.particle_cut = particle_cut[MAX(0, MIN(2, particles))];
     R_SetTextureBindingCacheEnabled(R_CvarEnabled("r_texture_bind_cache", "1"));
     R_InvalidateTextureBindingCache();
+    R_UpdateAnisotropy();
     R_ResetShaderBinding(R_CvarEnabled("r_program_cache", "1"));
     R_ProfileBeginFrame();
     if (drawable_dirty) {
@@ -1236,6 +1251,8 @@ void R_BeginFrame(void) {
 }
 
 void R_EndFrame(void) {
+    R_PostGamma(r_default_framebuffer, tr.drawableSize);
+    R_BindDefaultFramebuffer();
     R_FinishFrameStats();
     R_UpdateSwapInterval();
     R_ProfileStage(RP_SWAP);

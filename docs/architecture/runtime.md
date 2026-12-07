@@ -234,13 +234,14 @@ All cvars registered in `Cvar_Init()`:
 | `vid_mode` | `"0"` | CVAR_ARCHIVE | Fallback resolution-table index; mode 0 is 640x480 |
 | `vid_native` | `"0"` | CVAR_ARCHIVE | Use the current SDL desktop resolution instead of `vid_mode` |
 | `vid_fullscreen` | `"0"` | CVAR_ARCHIVE | Fullscreen policy; native + fullscreen uses fullscreen-desktop |
-| `r_model_detail` | `"2"` | CVAR_ARCHIVE | Model detail level |
-| `r_anim_quality` | `"2"` | CVAR_ARCHIVE | Animation quality |
-| `r_texture_quality` | `"2"` | CVAR_ARCHIVE | Texture quality |
-| `r_particles` | `"2"` | CVAR_ARCHIVE | Particle quality |
-| `r_lights` | `"2"` | CVAR_ARCHIVE | Light quality |
+| `r_particles` | `"2"` | CVAR_ARCHIVE | Rate emitters keep a quarter (`0` low), half (`1` medium) or all (`2` high) of their particles; burst (squirt) emitters always fire whole |
+| `r_anisotropy` | `"1"` | CVAR_ARCHIVE | Anisotropic texture filtering, `1` off up to `16` (the driver's maximum); applies at once to every cached texture |
+| `r_render_scale` | `"100"` | CVAR_ARCHIVE | 3D view resolution in percent (50 to 100); the UI stays at the drawable's size |
+| `r_upscale` | `"0"` | CVAR_ARCHIVE | How a reduced render scale reaches the screen: `0` bilinear, `1` AMD FSR 1 EASU ([post-processing](../video-and-graphics-options.md#post-processing)) |
+| `r_sharpen` | `"0"` | CVAR_ARCHIVE | FSR 1 RCAS sharpening of the 3D view, `0` off to `100` strongest |
+| `r_fxaa` | `"0"` | CVAR_ARCHIVE | FXAA on the 3D view |
+| `r_gamma` | `"1"` | CVAR_ARCHIVE | Display gamma over the whole frame, UI included; above 1 brighter (clamped to 0.5..3) |
 | `r_unit_shadows` | `"1"` | CVAR_ARCHIVE, CVAR_UI | Shadows: `0` off, `1` classic (shadow textures and baked terrain shadows), `2` real-time shadow map ([model shader](model-shader.md#real-time-shadows)) |
-| `r_occlusion` | `"1"` | CVAR_ARCHIVE | Occlusion culling |
 | `r_norefresh` | `"0"` | 0 | Skip all screen rendering while input, client networking, snapshots, and the server continue |
 | `r_stats` | `"0"` | 0 | Print renderer stats, or client/server loop rate while `r_norefresh=1` |
 | `ui_chat_support` | `"0"` | CVAR_ARCHIVE | Chat UI support |

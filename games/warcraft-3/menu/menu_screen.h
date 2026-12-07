@@ -57,6 +57,7 @@ void MainMenu_BeginEditionSwitch(void);
 void OptionsMenu_ShowGameplay(void);
 void OptionsMenu_ShowVideo(void);
 void OptionsMenu_ShowSound(void);
+void OptionsMenu_ShowGraphics(void);
 void OptionsMenu_ShowKeys(void);
 void OptionsMenu_Apply(void);
 
