@@ -45,9 +45,23 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   creep shamans rejuvenate their camp, Priests and creeps dispel buffs, and heroes raise Divine Shield or Wind Walk
   when their life runs low. Channelled spells, wards and transforms are not cast yet
   ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps channel their storms, place wards and open with a spell.** An enemy Archmage now
+  calls down Blizzard and keeps it up while he is hit, a Lich his Death and Decay, a Priestess of the Moon her
+  Starfall, a Keeper of the Grove Tranquility when his army is hurt; Witch Doctors drop a Healing Ward among the
+  wounded and a Stasis Trap at their target, Shadow Hunters a Serpent Ward, Shamans Purge an enemy's buffs, Blood
+  Mages Banish and creeps use Finger of Death and Drain Life. A Mountain King throws his Storm Bolt from cast range instead of walking up first.
+  Any channelling unit, a player's hero included, no longer strikes back at the first hit and loses its channel
+  ([spells cast by computer players and creeps](docs/games/warcraft-3/ai-spell-casting.md)).
+- **Computer players and creeps heal up between fights.** After a battle a computer's Paladin, Shadow Hunter and
+  Keeper heal their wounded army and a creep camp's healer rejuvenates its camp, where before they stood beside the
+  wounded until the next fight. Computer heroes also use their Healing Salves, Clarity Potions, Replenishment potions
+  and scrolls once no enemy is near, and read a Scroll of Healing or Mana over a wounded group.
 - **Undead and Night Elf computer players gather gold and lumber.** Their Acolytes now work the Haunted Gold Mine,
   Ghouls outside the attack wave chop wood, and Wisps enter the Entangled Gold Mine and attach to trees; before,
   these computers played on their starting resources.
+- **Computer players take a second gold mine.** An Undead computer now haunts a free mine with an Acolyte and builds
+  a Necropolis beside it, a Night Elf computer plants a Tree of Life by one and entangles it, and both send their
+  workers there. Before, no computer player expanded at all, the Human and Orc ones included.
 - **Computer heroes use their potions and Town Portal scrolls.** A computer player's hero now drinks its healing
   potion when it is badly hurt and its mana potion when it runs dry, and a hero that flees far from home reads its
   Scroll of Town Portal instead of walking back through the enemy; before, it picked up and bought items and died
@@ -92,6 +106,14 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   these units starts with it switched on as in Warcraft III. Abolish Magic is cast on one unit instead of a point,
   and Frenzy can only be cast on the Quilbeast itself
   ([autocast](docs/games/warcraft-3/autocast.md#abolish-magic-frost-armor-parasite-and-frenzy)).
+- **Autocast no longer casts a buff again on a unit that already has it.** A Sorceress slows each enemy once and
+  moves on to the next one instead of spending her mana on the nearest; Inner Fire, Curse, Faerie Fire, Web,
+  Frenzy and the creep versions do the same, and so do a map's own abilities with a buff of their own
+  ([autocast](docs/games/warcraft-3/autocast.md#not-on-a-unit-that-has-the-buff)).
+- **Abolish Magic dispels every buff of the wrong side, not only the few that were classified.** A Dryad, by hand or
+  by autocast, now takes Entangling Roots, Sleep, Drunken Haze and the other debuffs off your units and Frenzy,
+  Invisibility and the other buffs off the enemy; before, most buffs stayed on. Each buff's side comes from the
+  target lists of the abilities that apply it (`docs/games/warcraft-3/dispel-magic.md`).
 - **Creep camps attack from 200, as in Warcraft III.** A melee map sets each of its creeps to the camp range of 200,
   but that was ignored and camps attacked from 500 or 600: walking past at a distance pulled them. A camp now leaves
   you alone until you come close, and still answers when it is attacked from further away.
@@ -111,6 +133,9 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **The map editor's toolbar has the Selection Brush and the module buttons.** The Trigger Editor, Sound Editor,
   Object Editor and Import Manager open from the toolbar, the Selection Brush puts the brush down, the button of
   what is in use is marked, and P switches the pathing view ([toolbar](docs/editor/toolbar.md)).
+- **The Object Editor's value dialog replaces the old value as you type and shows a number's limits.** The old
+  value is selected when the dialog opens, the allowed range stands beside "Enter Number", and a number past it is
+  corrected in the field before OK takes it instead of being cut without a sign (docs/editor/object-value.md).
 - **The first hero of a melee game is free.** The game gave every player a hero token and never spent it, so the
   first hero cost 425 gold and 100 lumber, most of the starting gold, for you and for every computer player. A hero
   trained at an altar or hired at a Tavern now takes the token instead, its tooltip shows no price, and cancelling it
@@ -139,6 +164,10 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   returned 0, so cinematics that slow or speed up a unit's turning played at the normal speed and maps that tell
   buildings apart by their default turn speed (Skibi's Castle TD) never matched. `GetUnitDefaultMoveSpeed` now
   returns the unit type's speed instead of a speed a script had set.
+- **Map scripts can make units use their items.** `UnitUseItem`, `UnitUseItemPoint` and `UnitUseItemTarget` now use
+  the item as a click on its slot would, walking into range when needed; they did nothing before, so Monolith's
+  computer ally never used its shard and the paladins of the Undead expansion's first mission never read their Town
+  Portal scrolls.
 - **Melee games follow the edition being played.** In The Frozen Throne the computer now also trains the Blood Mage,
   Shadow Hunter, Warden and Crypt Lord; in Reign of Chaos a melee game starts with 750 gold and 200 lumber instead of
   The Frozen Throne's 500 and 150, and a random hero is one of the edition's three.
@@ -152,6 +181,11 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **A missed attack says "miss".** When an attack misses through Evasion, Drunken Brawler, Drunken Haze, Curse or
   the high ground, the red "miss" of Warcraft III rises over the attacker for every player who can see it, in the
   color and for the time the game's own data gives it.
+- **A missed splash attack lands at half damage on everyone it hits.** A Mortar Team, Glaive Thrower, splash missile
+  or Storm Hammers shot that misses through Evasion, Drunken Haze, Curse or high ground now deals half
+  damage to the unit it was aimed at and to every unit around it, as in Warcraft III; before, Evasion, Drunken Haze
+  and Curse cancelled the whole shot, and a high-ground miss halved only the aimed unit while the units around it took
+  everything. A map's `MissDamageReduction` sets the share.
 - **Monster Lure draws creeps from 1750, five seconds after it is placed, as in Warcraft III.** The lure only reached
   camps within 600 and pulled them the moment it landed, and a creep that had further to walk turned around on the
   way. It now uses the item's own area and activation delay, and lured creeps stay at the ward until it is gone.
@@ -166,6 +200,10 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **Cancelling a structure upgrade returns 75% of its cost.** Stopping a Town Hall's upgrade to a Keep gives back
   240 gold and 157 lumber of the 320 and 210 it cost, as the game files set it. Before, the whole cost came back,
   so starting an upgrade was a free way to hide resources. A map's gameplay constants change the rate.
+- **A map's cancel refund rates and Altar revival caps now apply.** Cancelling a building under construction, a unit
+  in training, a research or a hero's revival gives back the share the map's gameplay constants set, and an Altar
+  charges and takes no more than the map's maximum revive gold, lumber and time. Stock games refund as before: 75%
+  of a construction, all of the rest; a map's expensive hero now revives for at most 700 gold in 150 seconds.
 - **The Tavern revives dead heroes at once.** With a unit at a Tavern, each of your dead heroes is on its card: for
   twice an Altar's gold, and lumber on top (680 gold and 160 lumber for a level 5 Paladin), the hero is back
   immediately with half its life and no mana, as in Warcraft III; before, only an Altar could revive. The Altar's and
@@ -188,10 +226,19 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   heroes could be bought beside a sleeping or idle camp with no reaction. The creeps within 600 of the building now
   wake and attack the unit that bought, as the game's own data asks; buying an item still disturbs nobody
   ([docs/games/warcraft-3/neutral-creep-guard.md](docs/games/warcraft-3/neutral-creep-guard.md#neutral-building-sales)).
+- **Building beside a sleeping creep camp wakes it.** A camp asleep at night slept on while a building went up
+  next to it. The creeps within 600 of a newly started building now wake and attack it, by day or by night, while a
+  creep put to sleep by the Dreadlord's Sleep stays asleep
+  ([docs/games/warcraft-3/neutral-creep-guard.md](docs/games/warcraft-3/neutral-creep-guard.md#camp-assistance-and-target-eligibility)).
 - **Movement speed stops at the limits of the game files.** A slowed unit no longer drops below 150 (a Footman under
   Slow walked at 108) and no unit runs faster than 400 (a Blademaster with Endurance Aura and Boots of Speed ran at
   494). Uprooted Ancients, critters and the Naga Sea Witch keep their own limits, a map's gameplay constants change
   them, and maps in the Reign of Chaos format keep the old minimum of 25.
+- **Wind Walk, Potion and Scroll of Speed, and Frenzy give the speed the game files give.** A Blademaster in Wind
+  Walk moves 10, 40 or 70% faster by level instead of 0.6%; a Potion of Speed adds 60% (a Peasant runs at 304) and a
+  Scroll or Rune of Speed 200%, both stopping at the maximum speed, where they used to set the maximum outright
+  even on a Slowed unit; Frenzy speeds a unit up by 25% instead of taking armor away
+  ([movement speed bonuses](docs/games/warcraft-3/unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)).
 - **Ghoul Frenzy speeds up Ghouls' attacks, and Reinforced Defenses makes Burrows and Watch Towers Fortified.**
   Ghoul Frenzy gave Ghouls its movement speed but not the 25% attack rate, and Reinforced Defenses finished and left
   the buildings Heavy, so siege weapons dealt 1.00 times their damage instead of 1.50 and piercing attacks 1.00
@@ -199,6 +246,15 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
 - **Flying Machine Bombs, Corrosive Breath and Impaling Bolt switch on the attack they research.** Flying Machines
   bomb ground units and buildings after Flying Machine Bombs, and Chimaeras use their siege attack on buildings after
   Corrosive Breath; before, both researches finished and changed nothing.
+- **Upgraded War Drums, Glyph of Ultravision and Lumber Harvesting now do what they say.** Before, all three finished
+  and changed nothing. Now a Kodo Beast's War Drums gives +20% damage instead of +10% after the upgrade, units listed
+  for the Glyph see as far at night as by day, and Peasants carry 20 lumber per trip after Improved Lumber
+  Harvesting and 30 after Advanced, up from 10.
+- **The Hippogryph comes to the Archer, and custom maps' Mount Hippogryph copies work.** An Archer's Mount Hippogryph
+  now calls its Hippogryph over, as in Warcraft III, instead of walking to it; and a map's own copy of Mount
+  Hippogryph, Pick up Archer or Dismount, with its own unit types, can be used from the command card.
+- **The Upgrade line of the damage and armor tooltips names the upgrade once.** A Footman's armor tooltip reads
+  "Upgrade: Iron Plating - Level 0" instead of listing all three plating names.
 - **Upkeep and the food limit work with the retail game files.** Above 50 food your gold income drops to 70%
   (Low Upkeep) and above 80 to 40% (High Upkeep), and farms no longer raise the food limit past 100; Reign of Chaos
   uses its own 40 and 70 food levels and a limit of 90. Before, an army of any size kept its full income and the
@@ -208,6 +264,14 @@ call for help as in Warcraft III. Saves from 0.3.0 no longer load.
   particle quality, unit shadows, FXAA anti-aliasing, anisotropic texture filtering and FSR 1 sharpening. Retail's
   Model Detail, Animation Quality, Texture Quality, Lights and Occlusion, which changed nothing, are gone
   ([video and graphics options](docs/video-and-graphics-options.md)).
+- **The in-game Options dialog has the main menu's Video and Graphics settings.** Esc, Options now offers Gamma, FPS
+  Limit, Vertical Sync, Render Scale and Upscaling on Video and a new Graphics page with Particles, Unit Shadows,
+  Anti-aliasing, Texture Filtering and Sharpening, each applied at once; the retail Model Detail, Animation Quality,
+  Texture Quality, Lights and Occlusion rows, which changed nothing, are gone. The main menu's Frame Rate Limit row is
+  now called FPS Limit.
+- **Workers no longer get stuck returning gold to a hall walled in on one side.** When Farms stood in a row against a
+  Town Hall, miners could walk in place beside them with their gold for the rest of the game; they now walk round to
+  an open side of the hall. This stopped a Human computer player's gold income on Plunder Isle.
 - **A Night Elf start entangles its Gold Mine at every start location.** At Lost Temple's north start the Tree of
   Life was moved away from the mine at game start, the mine stayed a plain Gold Mine and a Night Elf computer there
   gathered lumber only; the tree now stands beside the mine as placed and the mine starts entangled.
