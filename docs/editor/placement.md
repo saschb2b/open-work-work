@@ -106,7 +106,7 @@ build/bin/maptool -doodads "Maps/FrozenThrone/(2)EchoIsles.w3x" -data War3.mpq -
   pathing map `Maps\Editor\Pathing.w3m` and its Frozen Throne twin `Pathing.w3x` (`tools/wc3fixturegen.py
   pathing-tft`: war3map.doo version 8). The fixture tables of each edition (`resources-src/EditorData/War3` and
   `War3x`) have rows no retail table has: `XTst` (random facing and scale, the 4 by 4 wall), `XFix` (`fixedRot` 90,
-  `defScale` 1.3; 180 and 1.4 in TFT, so its 2 by 6 `XOdd.tga` turns a quarter), `XRoc` (another tileset only),
+  `defScale` 1.3; 180 and 1.4 in TFT, so its 2 by 6 `XOdd.tga` turns a quarter), `XRoc` (other tilesets only: A and N),
   `XNon` (floats, no texture), The Frozen Throne's `XTft` (version 1), and the destructables `XBrg` (a bridge with
   an `EditorSuffix`) and `XBar`, their names in `WorldEditGameStrings.txt` with `XNon`'s, the suffix in
   `WorldEditStrings.txt`; Reign of Chaos's categories are `Q`, a key `QQ` (no letter, logged), `K` and `T`,
@@ -117,5 +117,5 @@ build/bin/maptool -doodads "Maps/FrozenThrone/(2)EchoIsles.w3x" -data War3.mpq -
   rule with each variation, and each rule broken by the change the maps' makers made; by mouse in both editions the
   Layer menu, the drop-down, a bridge chosen by its name, the outline, a click placing it with its pathing, the Edit
   menu's undo, Escape, then the redone bridge selected, dragged and deleted, and Terrain again. `editor.modify_tileset_changes_the_base_tileset`
-  (`test_editor_tileset.c`) checks the list follows the tileset: Northrend lists only `XNon` and `XBrg`, undo all five
+  (`test_editor_tileset.c`) checks the list follows the tileset: Northrend lists only `XRoc`, `XNon` and `XBrg`, undo all five
   of Lordaeron Summer's again.
