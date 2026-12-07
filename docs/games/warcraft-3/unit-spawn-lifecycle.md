@@ -37,6 +37,13 @@ everything else. `M_UnitMoveDisabled()` in `skills/s_move.c` is that class, and
 `G_CanRepositionUnitAt()` consults it, so `CreateUnit`, `SetUnitPosition` and
 `SetUnitPositionLoc` agree. A row with no `movetp` cell at all stays mobile.
 
+Structures keep the requested point too. A rooted Ancient (Tree of Life, Ancient of War, ...) authors `foot` for its
+uprooted walk, so it is no movement-disabled row, but while rooted it carries `EF_BUILDING`
+(`G_UnitIsStructure()`) and `G_CanRepositionUnitAt()` accepts it where it is asked to stand. Uproot clears the flag,
+so a walking Ancient is nudged like any unit. Before, the walking search moved a scripted Tree of Life: at Lost
+Temple's north start it went from the point `MeleeStartingUnitsNightElf` chose beside the mine to 929 units away,
+and the start-up `entangleinstant` failed ([race mechanics](race-mechanics.md)).
+
 Do not classify scenery from speed or weapons: an earlier heuristic (no movement
 type + zero speed + no enabled attack, `CreateUnit` only) left towers nudged,
 farms not, and `SetUnitPosition` inconsistent with `CreateUnit`.
@@ -60,6 +67,11 @@ override without moving.
 `wc3_api.movement_disabled_armed_unit_keeps_requested_position` verifies an
 armed `_` row with a non-zero speed cell through both `CreateUnit` and
 `SetUnitPosition`. All live in `games/warcraft-3/game/tests/t_api.c`.
+
+`wc3_melee_entangle_start.tree_of_life_stands_where_blizzard_j_puts_it_and_entangles` verifies a rooted Tree of
+Life keeps its scripted point on unwalkable ground and entangles the mine, and
+`wc3_melee_entangle_start.uprooted_ancient_is_still_moved_off_blocked_ground` that an uprooted one is still moved
+(`games/warcraft-3/game/tests/t_melee_entangle_start.c`).
 
 `wc3_api.createunit_starts_ready_without_birth_delay` separately verifies that
 the created unit enters `stand` with `wait == 0`, and
