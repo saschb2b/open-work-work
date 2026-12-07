@@ -52,10 +52,45 @@ started construction can provoke eligible nearby creeps using
 an approximate wounded-unit/Hero preference, with distance tie-breaks.
 This scoring is not yet proven retail-equivalent.
 
-The TFT Monster Lure (`lure`/`AImo`) creates the data-authored `nlur` ward at
-the selected point. Eligible nearby camp guards within `[Misc] CreepLureRadius`
-(600 fallback) wake and attack that ward through ordinary combat orders. Queued,
-scripted, returning and immobile creeps keep their existing ownership rules.
+## Monster Lure
+
+The TFT Monster Lure (item `lure`, ability `AImo`) is read from its row in `Units\AbilityData.slk`. In 1.29.2:
+
+| Cell | Value | World Editor label (`Units\AbilityMetaData.slk`, `UI\WorldEditStrings.txt`) | Used |
+|---|---|---|---|
+| `UnitID1` | `nlur` | Lure Unit Type | the ward placed at the target point |
+| `Dur1` | 60 | Duration | the ward's timed life |
+| `BuffID1` | `BImo` | Buffs | the ward's buff, "Monster Lure" |
+| `Area1` | 1750 | Area of Effect | how far from the ward creeps are drawn |
+| `DataB1` | 5 | Activation Delay | seconds from placement to the pull |
+| `DataA1` | 1 | Number of Lures | not read |
+| `DataC1` | 2 | Lure Interval (seconds) | not read |
+
+There is no `[Misc]` key for the lure: `CreepLureRadius` is in no file of any 1.29.2 archive
+(`mpqtool -data <dir> grep CreepLureRadius` finds nothing), so the radius is the row's Area.
+
+`CAbilityMonsterLure` (`skills/s_wards.c`) summons the ward and gives it the row's buff for the ward's duration.
+That buff is the saved owner of the delay: its `next_tick` is the activation time, so a save taken while the ward
+waits resumes the countdown without a thinker or a save field of its own. When the tick arrives
+(`A_STATUS_TICK`), `G_CreepGuardLure(lure, Area)` orders every eligible guard within Area of the ward to attack
+it; a sleeping creep is woken first. Eligible means idle at its camp: queued, scripted, returning, fighting and
+immobile creeps keep their orders, as with camp assistance. A row without a `BuffID` cannot hold the delay; the
+lure then pulls at placement and says so on `stderr`.
+
+A lured creep is further than `MaxGuardDistance` from its camp before it reaches the ward, and nothing hits it on
+the way, so both leashes would turn it around. `G_CreepGuardTick` skips them while the creep's attack target is a
+living lure ward. When the ward dies or expires the attack ends and the creep walks home as after any fight.
+
+Open, because the data does not settle it:
+
+- **Number of Lures and Lure Interval.** The labels allow two readings: one pull in total (the interval then has
+  no effect in the stock row), or a pull every 2 seconds that takes one creep or camp each time. The engine pulls
+  once, at activation, and takes every eligible creep in the area; a creep that becomes eligible later (it was
+  fighting, or returning) is not drawn.
+- **Other targets near the ward.** A lured creep that turns on a unit attacking it is leashed like any creep that
+  far from its camp, so it goes home. Whether retail keeps it at the ward is not known.
+- **What the creeps do at the ward.** Here they attack it (`nlur` is a 200 HP ward and creep weapons list `ward`
+  among their targets). That retail does the same, rather than moving the camp to the ward, is not confirmed.
 
 ## Acquisition range
 
