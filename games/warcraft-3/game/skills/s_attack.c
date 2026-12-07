@@ -188,10 +188,12 @@ typedef struct {
     bool allow_destroyer_orb;
 }  rocketDesc_t;
 
-bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
+/* The weapsOn mask a unit has now: its type's row, replaced by a researched renw, War Club's Attack 2 or an Ancient's
+ * form. Combat (S_UnitAttackSlotEnabled) and the info panel's damage blocks both read it, so they cannot disagree;
+ * the panel read the type's static row, so a Flying Machine showed one attack after Flying Machine Bombs. */
+uint32_t S_UnitWeaponsOn(edict_t const *attacker) {
     uint32_t enabled;
-    if (!attacker || !attacker->unit_state || slot >= 2) return false;
-    if (G_UnitStatusLevel(attacker, MAKEFOURCC('B','c','l','f'))) return false;
+    if (!attacker || !attacker->unit_state) return 0;
     enabled = attacker->data.UnitWeapons ? attacker->data.UnitWeapons->attacksEnabled : 0;
     /* A researched renw upgrade (Flying Machine Bombs, Corrosive Breath) replaces the type's weapsOn for this unit;
      * only the static row was read, so the research changed nothing. */
@@ -203,13 +205,18 @@ bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
     if (attacker->unit_state->war_club_attacks_remaining &&
         attacker->unit_state->attack2.type != ATK_NONE)
         enabled = 2u;
-    if (S_AncientHasRootAbility(attacker)) {
-        /* Root/Unroot transitions must not retain an attack order from the
-         * previous form. Stable forms use their authored AbilityData masks. */
-        if (S_AncientIsMorphing(attacker)) return false;
-        enabled = S_AncientAttackMask(attacker);
-    }
-    return (enabled & (1u << slot)) != 0;
+    /* Stable Ancient forms use their authored AbilityData masks. */
+    if (S_AncientHasRootAbility(attacker)) enabled = S_AncientAttackMask(attacker);
+    return enabled;
+}
+
+/* Whether combat may use an attack slot now: the unit's weapsOn, less Cloud and an Ancient's Root/Unroot transition,
+ * which must not retain an attack order from the previous form. */
+bool S_UnitAttackSlotEnabled(edict_t const *attacker, uint32_t slot) {
+    if (!attacker || !attacker->unit_state || slot >= 2) return false;
+    if (G_UnitStatusLevel(attacker, MAKEFOURCC('B','c','l','f'))) return false;
+    if (S_AncientHasRootAbility(attacker) && S_AncientIsMorphing(attacker)) return false;
+    return S_UnitWeaponsOn(attacker) & (1u << slot);
 }
 
 /* Whether spell immunity stops a weapon of this attack type. Misc.MagicImmunesResistDamage (stock 1) makes attack

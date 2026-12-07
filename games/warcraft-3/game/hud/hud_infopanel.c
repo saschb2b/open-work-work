@@ -14,6 +14,12 @@
 #define INVENTORY_CHARGE_FONT_SIZE 10
 #define DAMAGE_TOOLTIP_TIP_SIZE 256 // bytes; fits one localized label with color codes and NUL for tooltip formatting
 #define DAMAGE_TOOLTIP_BODY_SIZE 1536 // bytes; fits the expanded damage/armor paragraphs and markup before serialization
+
+/* One damage block of the selected-unit panel: the wrapper that places it, the FDF tree it sends and the frames it
+ * fills. WriteSelectedUnitStatusFrames fills the first with the first attack shown and the second with the next. */
+typedef struct {
+    frameDef_t *wrap, *root, *backdrop, *value, *level;
+} infoPanelAttackBlock_t;
 /* Warsmash anchors its 0.180 x 0.120 simple info panel at the bottom-centre
  * of the 0.800 x 0.600 UI. Cargo icons are TOPLEFT-relative to that panel at
  * y = -0.75 * frontQueueIconWidth. Convert that bottom-origin geometry to
@@ -294,24 +300,46 @@ static void FormatArmorValue(char *buffer, size_t buffer_size, edict_t const *en
     }
 }
 
-static void WriteLegacyUnitStats(edict_t *ent, UnitWeapons_t const *weapons,
-                                 bool has_attack2, int32_t min_damage, int32_t max_damage,
-                                 int32_t min_damage2, int32_t max_damage2, bool is_hero,
+/* An attack's damage as the panel shows it: base + dice to base + dice x sides, never below 0. */
+static void AttackDamageRange(unitAttack_t const *atk, int32_t range[2]) {
+    range[0] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice));
+    range[1] = MAX(0, (int32_t)(atk->damageBase + atk->numberOfDice * atk->sidesPerDie));
+}
+
+/* The attacks (0 = attack 1, 1 = attack 2) the panel shows, in block order: one per attack the unit can use now. It
+ * read the type's static weapsOn, so a Flying Machine kept one block after Flying Machine Bombs and a Chimaera showed
+ * its siege attack before Corrosive Breath turned it on; S_UnitWeaponsOn is the mask combat reads. Retail's hidden
+ * attack 2 (UI_HasSecondAttack) stays hidden; War Club's Attack 2 is the unit's weapon while it holds. */
+static uint32_t InfoPanelAttacks(edict_t const *ent, uint32_t slots[2]) {
+    uint32_t const on = S_UnitWeaponsOn(ent);
+    uint32_t count = 0;
+    if ((on & 1u) && ent->unit_state->attack1.numberOfDice > 0) slots[count++] = 0;
+    if (ent->unit_state->attack2.numberOfDice > 0 &&
+        (S_WarClubActive(ent) ? on & 2u : UI_HasSecondAttack(ent->data.UnitWeapons, on)))
+        slots[count++] = 1;
+    return count;
+}
+
+static void WriteLegacyUnitStats(edict_t *ent, uint32_t const slots[2], uint32_t count, bool is_hero,
                                  uint32_t level) {
+    frameDef_t *const blocks[2][4] = {
+        { hud.unit.AttackLabel1, hud.unit.AttackValue1, hud.unit.RangeTitle1, hud.unit.RangeValue1 },
+        { hud.unit.AttackLabel2, hud.unit.AttackValue2, hud.unit.RangeTitle2, hud.unit.RangeValue2 },
+    };
     char buffer[128];
 
-    UI_SetText(hud.unit.AttackLabel1, "Damage:");
-    FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, min_damage, max_damage,
-                            ent->unit_state->attack1.temporaryDamageBonus,
-                            ent->unit_state->attack1.damageBase);
-    UI_SetText(hud.unit.AttackValue1, "%s", buffer);
-    UI_SetText(hud.unit.AttackLabel2, "Damage:");
-    FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, min_damage2, max_damage2,
-                            ent->unit_state->attack2.temporaryDamageBonus,
-                            ent->unit_state->attack2.damageBase);
-    UI_SetText(hud.unit.AttackValue2, "%s", buffer);
-    UI_SetHidden(hud.unit.AttackLabel2, !has_attack2);
-    UI_SetHidden(hud.unit.AttackValue2, !has_attack2);
+    FOR_LOOP(i, 2) {
+        unitAttack_t const *atk = i < count && slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
+        int32_t dmg[2] = { 0, 0 };
+        if (i < count) AttackDamageRange(atk, dmg);
+        UI_SetText(blocks[i][0], "Damage:");
+        FormatAttackDamageWithStatus(buffer, sizeof(buffer), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        UI_SetText(blocks[i][1], "%s", buffer);
+        UI_SetText(blocks[i][2], "Range:");
+        UI_SetText(blocks[i][3], "%d", (int)(atk->range + 0.5f));
+        /* The first block always showed, as "0 - 0" for a unit with no attack; the second hid without attack 2. */
+        FOR_LOOP(f, 4) UI_SetHidden(blocks[i][f], i >= count);
+    }
     UI_SetText(hud.unit.DefenseLabel, "Armor:");
     if (S_UnitInvulnerable(ent)) UI_SetText(hud.unit.DefenseValue, "%s", "|cffff0000Invulnerable|r");
     else {
@@ -320,12 +348,6 @@ static void WriteLegacyUnitStats(edict_t *ent, UnitWeapons_t const *weapons,
     }
     UI_SetText(hud.unit.SpeedTitle, "Speed:");
     UI_SetText(hud.unit.SpeedValue, "%d", (int)(ent->unitinfo.MoveSpeed + 0.5f));
-    UI_SetText(hud.unit.RangeTitle1, "Range:");
-    UI_SetText(hud.unit.RangeValue1, "%d", (int)(ent->unit_state->attack1.range + 0.5f));
-    UI_SetText(hud.unit.RangeTitle2, "Range:");
-    UI_SetText(hud.unit.RangeValue2, "%d", (int)(ent->unit_state->attack2.range + 0.5f));
-    UI_SetHidden(hud.unit.RangeTitle2, !has_attack2);
-    UI_SetHidden(hud.unit.RangeValue2, !has_attack2);
 
     if (is_hero) {
         cstring_t const prim = ent->data.UnitBalance->primaryAttribute;
@@ -1222,57 +1244,43 @@ static void HeroAttributeText(frameDef_t *frame, uint32_t total, int32_t bonus) 
         UI_SetText(frame, "%lu", (unsigned long)total);
 }
 
+/* The selected unit's status icons: one damage block per attack InfoPanelAttacks lists (slots), in its order, so
+ * a unit whose only attack is attack 2 (a Chimaera before Corrosive Breath, War Club) shows it in the first block;
+ * then armor, caster rank, gold or food, Hero attributes and buffs. */
 static void WriteSelectedUnitStatusFrames(edict_t *ent, UnitWeapons_t const *weapons,
-                                          bool has_attack1, bool has_attack2,
-                                          int32_t min_damage, int32_t max_damage,
-                                          int32_t min_damage2, int32_t max_damage2,
-                                          bool is_hero) {
+                                          uint32_t const slots[2], uint32_t count, bool is_hero) {
     char value[64];
     uint32_t const weapon_upgrade = UnitWeaponUpgrade(ent);
     uint32_t const armor_upgrade = UnitArmorUpgrade(ent);
+    infoPanelAttackBlock_t const blocks[2] = {
+        { &hud.attack1, hud.simple.SimpleInfoPanelIconDamage, hud.simple.InfoPanelIconBackdrop,
+          hud.simple.InfoPanelIconValue, hud.simple.InfoPanelIconLevel },
+        { &hud.attack2, hud.attack2_icon, hud.attack2_icon_backdrop, hud.attack2_icon_value, hud.attack2_icon_level },
+    };
 
     if (!hud.simple.SimpleInfoPanelUnitDetail) return;
     RefreshSimpleInfoPanelStrings();
 
     UI_SetPoint(&hud.armor, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.0f, has_attack1 ? -0.0705f : -0.0400f);
+                FRAMEPOINT_TOPLEFT, 0.0f, count ? -0.0705f : -0.0400f);
     UI_SetPoint(&hud.rank, FRAMEPOINT_TOPLEFT, hud.simple.SimpleInfoPanelUnitDetail,
-                FRAMEPOINT_TOPLEFT, 0.100f, has_attack1 ? -0.0705f : -0.0400f);
+                FRAMEPOINT_TOPLEFT, 0.100f, count ? -0.0705f : -0.0400f);
     hud.simple.InfoPanelIconBackdrop->Tip = hud.simple.InfoPanelIconBackdrop->Ubertip = NULL;
     if (hud.attack2_icon_backdrop)
         hud.attack2_icon_backdrop->Tip = hud.attack2_icon_backdrop->Ubertip = NULL;
 
-    if (has_attack1) {
-        SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop, "Damage", weapons->attack1.attackType,
-                              weapon_upgrade != 0);
-        SetDamageTooltip(hud.simple.InfoPanelIconBackdrop, ent, ent->unit_state->attack1.type,
-                         min_damage, max_damage, ent->unit_state->attack1.range,
-                         ent->unit_state->attack1.cooldown, weapon_upgrade,
-                         ent->unit_state->attack1.temporaryDamageBonus,
-                         ent->unit_state->attack1.damageBase);
-        FormatAttackDamageWithStatus(value, sizeof(value), ent, min_damage, max_damage,
-                                ent->unit_state->attack1.temporaryDamageBonus,
-                                ent->unit_state->attack1.damageBase);
-        UI_SetText(hud.simple.InfoPanelIconValue, "%s", value);
-        SetUpgradeLevel(hud.simple.InfoPanelIconLevel, weapon_upgrade, ent);
-        UI_WriteFrame(&hud.attack1);
-        UI_WriteFrameWithChildren(hud.simple.SimpleInfoPanelIconDamage, &hud.attack1);
-    }
-    if (has_attack2) {
-        SetTypedInfoPanelIcon(hud.attack2_icon_backdrop, "Damage", weapons->attack2.attackType,
-                              weapon_upgrade != 0);
-        SetDamageTooltip(hud.attack2_icon_backdrop, ent, ent->unit_state->attack2.type,
-                         min_damage2, max_damage2, ent->unit_state->attack2.range,
-                         ent->unit_state->attack2.cooldown, weapon_upgrade,
-                         ent->unit_state->attack2.temporaryDamageBonus,
-                         ent->unit_state->attack2.damageBase);
-        FormatAttackDamageWithStatus(value, sizeof(value), ent, min_damage2, max_damage2,
-                                ent->unit_state->attack2.temporaryDamageBonus,
-                                ent->unit_state->attack2.damageBase);
-        UI_SetText(hud.attack2_icon_value, "%s", value);
-        SetUpgradeLevel(hud.attack2_icon_level, weapon_upgrade, ent);
-        UI_WriteFrame(&hud.attack2);
-        UI_WriteFrameWithChildren(hud.attack2_icon, &hud.attack2);
+    FOR_LOOP(i, count) {
+        unitAttack_t const *atk = slots[i] ? &ent->unit_state->attack2 : &ent->unit_state->attack1;
+        cstring_t const type = slots[i] ? weapons->attack2.attackType : weapons->attack1.attackType;
+        int32_t dmg[2];
+        AttackDamageRange(atk, dmg);
+        SetTypedInfoPanelIcon(blocks[i].backdrop, "Damage", type, weapon_upgrade != 0);
+        SetDamageTooltip(blocks[i].backdrop, ent, atk->type, dmg[0], dmg[1], atk->range, atk->cooldown, weapon_upgrade, atk->temporaryDamageBonus, atk->damageBase);
+        FormatAttackDamageWithStatus(value, sizeof(value), ent, dmg[0], dmg[1], atk->temporaryDamageBonus, atk->damageBase);
+        UI_SetText(blocks[i].value, "%s", value);
+        SetUpgradeLevel(blocks[i].level, weapon_upgrade, ent);
+        UI_WriteFrame(blocks[i].wrap);
+        UI_WriteFrameWithChildren(blocks[i].root, blocks[i].wrap);
     }
 
     SetTypedInfoPanelIcon(hud.simple.InfoPanelIconBackdrop_2, "Armor", InfoPanelArmorType(ent), armor_upgrade != 0);
@@ -1488,14 +1496,7 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
     bool const is_hero = balance->strength > 0 || balance->agility > 0 || balance->intelligence > 0;
     uint32_t level = is_hero && ent->unit_state->hero.level > 0 ? ent->unit_state->hero.level
                                                  : MAX(1, balance->level);
-    int32_t dice = ent->unit_state->attack1.numberOfDice;
-    bool has_attack1 = dice > 0 && (!S_WarClubActive(ent) || S_UnitAttackSlotEnabled(ent, 0));
-    int32_t min_damage = has_attack1 ? MAX(0, (int32_t)(ent->unit_state->attack1.damageBase + dice)) : 0;
-    int32_t max_damage = has_attack1 ? MAX(0, (int32_t)(ent->unit_state->attack1.damageBase + dice * ent->unit_state->attack1.sidesPerDie)) : 0;
-    int32_t dice2 = ent->unit_state->attack2.numberOfDice;
-    bool has_attack2 = dice2 > 0 && (S_WarClubActive(ent) ? S_UnitAttackSlotEnabled(ent, 1) : UI_HasSecondAttack(weapons));
-    int32_t min_damage2 = has_attack2 ? MAX(0, (int32_t)(ent->unit_state->attack2.damageBase + dice2)) : 0;
-    int32_t max_damage2 = has_attack2 ? MAX(0, (int32_t)(ent->unit_state->attack2.damageBase + dice2 * ent->unit_state->attack2.sidesPerDie)) : 0;
+    uint32_t slots[2], count = InfoPanelAttacks(ent, slots);
 
     if (hud.simple.SimpleInfoPanelUnitDetail) {
         /* SimpleNameValue owns the Warcraft title font/anchors. Ordinary units
@@ -1575,15 +1576,12 @@ void UI_WriteSingleInfo(edict_t *ent, gameClient_t *viewer) {
         UI_SetText(hud.unit.NameValue, "%s", name);
         snprintf(buffer, sizeof(buffer), "Level %lu %s", (unsigned long)level, unit_name ? unit_name : "");
         UI_SetText(hud.unit.ClassValue, "%s", buffer);
-        WriteLegacyUnitStats(ent, weapons, has_attack2, min_damage, max_damage,
-                             min_damage2, max_damage2, is_hero, level);
+        WriteLegacyUnitStats(ent, slots, count, is_hero, level);
         UI_WriteFrame(&hud.bottom);
         UI_WriteFrameWithChildren(hud.unit.InfoPanelUnitDetail, &hud.bottom);
     }
 
-    WriteSelectedUnitStatusFrames(ent, weapons, has_attack1, has_attack2,
-                                  min_damage, max_damage, min_damage2, max_damage2,
-                                  is_hero);
+    WriteSelectedUnitStatusFrames(ent, weapons, slots, count, is_hero);
 }
 
 #define WC3_MULTISELECT_CLASSIC_CAPACITY 12 // units; the original 6x2 icon grid, larger selections need the 8x3 compact grid
