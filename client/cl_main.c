@@ -501,10 +501,15 @@ static bool CL_OnlineGame(uint32_t index, menuLanGame_t *out) {
     snprintf(out->address, sizeof(out->address), "%s", game.address);
     snprintf(out->hostname, sizeof(out->hostname), "%s", game.hostname);
     snprintf(out->mapname, sizeof(out->mapname), "%s", game.mapname);
+    snprintf(out->host, sizeof(out->host), "%s", game.host);
     out->players = game.players; out->maxPlayers = game.maxPlayers;
     out->speed = game.speed; out->slots = game.slots;
+    out->created = game.created; out->map = (uint8_t)game.map;
+    out->game[0] = '\0'; out->rejoin = false;
     return true;
 }
+_Static_assert((int)ONLINE_MAP_SAME == (int)MENU_GAME_MAP_SAME && (int)ONLINE_MAP_MISSING == (int)MENU_GAME_MAP_MISSING &&
+               (int)ONLINE_MAP_DIFFERENT == (int)MENU_GAME_MAP_DIFFERENT, "menuGameMap_t mirrors onlineMap_t");
 
 static void CL_OnlineLeave(void) {
     bool const host = Online_IsHost();

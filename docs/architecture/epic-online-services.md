@@ -3,7 +3,9 @@
 ## Status and scope
 
 The optional EOS C SDK transport connects the retail Battle.net button to
-`menu_online`. It reuses the existing custom-game browser, map selection and
+`menu_online`, whose game list has a screen of its own
+([The Internet game list](../internet-game-list.md): search, filters, sortable
+columns, the selected game's details). It reuses the existing map selection and
 server-authored lobby for player names, chat, slots, teams, races, colors,
 game speed and map launch. The LAN button retains `menu_multiplayer` and UDP
 broadcast discovery. SDK-free builds show an explicit Internet status and
@@ -331,7 +333,8 @@ not a portable profile. The Epic overlay, lobby invites, host migration and RTC
 are disabled.
 
 A host first creates an unadvertised lobby, then publishes map path/CRC,
-name, speed and human slot capacity. Search uses game module, engine protocol
+name, speed, human slot capacity, its player's name and the lobby's creation
+time ([the attribute table](../internet-game-list.md#what-each-lobby-publishes)). Search uses game module, engine protocol
 and edition as the EOS bucket. Joining requires byte-identical installed map
 content. There is no map or retail archive download. Hosting rejects map paths
 that exceed the browser's 80-byte map field with a diagnostic. The Start button

@@ -6787,3 +6787,81 @@ TEST(menu_fdf, click_command_is_enabled_only_by_the_exact_environment_value) {
     T_ASSERT(!UI_ClickEnabledByEnvironment("true"));
     T_ASSERT(!UI_ClickEnabledByEnvironment("11"));
 }
+
+/* The Internet game list (screens/online_browser.c) through its real commands: the service's rooms from fake
+ * mi.Online_* imports, the open-slot and map filters, a column click, the search box, the refresh timer and Join. */
+static menuLanGame_t const test_online_rooms[] = {
+    { .address = "eos:a", .hostname = "Twisted Meadows", .mapname = "Maps\\Melee\\TwinRivers.w3m", .host = "Grubby",
+      .players = 4, .slots = 4, .map = MENU_GAME_MAP_SAME },
+    { .address = "eos:b", .hostname = "DotA Allstars", .mapname = "Maps\\Download\\DotA.w3x", .host = "moon",
+      .players = 3, .slots = 10, .map = MENU_GAME_MAP_MISSING },
+    { .address = "eos:c", .hostname = "Footmen Frenzy", .mapname = "Maps\\Melee\\TwinRivers.w3m", .host = "Ashley",
+      .players = 1, .slots = 8, .map = MENU_GAME_MAP_SAME },
+};
+static uint32_t test_online_refreshes, test_online_joined;
+static bool test_online_full;
+static bool test_online_true(void) { return true; }
+static void test_online_void(void) {}
+static cstring_t test_online_status(void) { return "3 Internet games found."; }
+static void test_online_refresh(bool full, bool rescan) { (void)rescan; test_online_refreshes++, test_online_full = full; }
+static uint32_t test_online_count(void) { return sizeof(test_online_rooms) / sizeof(test_online_rooms[0]); }
+static void test_online_join(uint32_t index) { test_online_joined = index; }
+static bool test_online_game(uint32_t index, menuLanGame_t *out) {
+    if (index >= test_online_count()) return false;
+    *out = test_online_rooms[index];
+    return true;
+}
+
+/* Row 0 joined: which of the service's rooms it is (its index), UINT32_MAX for an empty list. */
+static uint32_t test_online_first_row(void) {
+    test_online_joined = UINT32_MAX;
+    Cmd_ExecuteString("menu_online_select 0");
+    Cmd_ExecuteString("menu_online_join");
+    return test_online_joined;
+}
+
+TEST(menu_fdf, internet_list_filters_sorts_searches_and_joins_by_service_index) {
+    menuImport_t saved = mi;
+    frameDef_t *root, *search;
+
+    test_glue_setup();
+    mi.Cvar_Set = test_cvar_set;
+    mi.Online_Begin = test_online_true, mi.Online_Ready = test_online_true, mi.Online_Leave = test_online_void;
+    mi.Online_Status = test_online_status, mi.Online_Refresh = test_online_refresh, mi.Online_Join = test_online_join;
+    mi.Online_NumGames = test_online_count, mi.Online_Game = test_online_game;
+    test_online_refreshes = 0;
+    Cmd_ExecuteString("menu_online");
+    test_glue_tick(667);
+    test_glue_tick(1000);
+    T_ASSERT(UI_GetCurrentScreen() == &onlineBrowserScreen);
+    T_ASSERT(test_online_refreshes >= 1); /* signed in: the first search, for open rooms */
+    T_ASSERT(!test_online_full);
+    test_online_refreshes = 0;
+    T_EQ(test_online_first_row(), 1u); /* most players first; the full room is hidden */
+    Cmd_ExecuteString("menu_online_sort 1"); /* Game, A to Z */
+    T_EQ(test_online_first_row(), 1u);
+    Cmd_ExecuteString("menu_online_sort 1"); /* again: Z to A */
+    T_EQ(test_online_first_row(), 2u);
+    Cmd_ExecuteString("menu_online_slots 1"); /* All Games: a new search that lists full rooms */
+    T_EQ(test_online_refreshes, 1u);
+    T_ASSERT(test_online_full);
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 0u); /* Twisted Meadows, now listed */
+    Cmd_ExecuteString("menu_online_maps 1"); /* Maps I Have */
+    Cmd_ExecuteString("menu_online_sort 2"); /* Host, A to Z: Ashley before Grubby, moon's game hidden */
+    T_EQ(test_online_first_row(), 2u);
+    root = UI_FindFrame("OnlineBrowser");
+    search = root ? UI_FindChildFrame(root, "PlayerNameEditBox") : NULL;
+    T_NOT_NULL(search);
+    if (search) UI_SetEditValue(search, "TWISTED");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), 0u);
+    if (search) UI_SetEditValue(search, "nothing like it");
+    test_glue_tick(16);
+    T_EQ(test_online_first_row(), UINT32_MAX);
+    test_online_refreshes = 0;
+    test_glue_tick(15000); /* the list searches again by itself */
+    T_EQ(test_online_refreshes, 1u);
+    Cmd_ExecuteString("menu_ingame");
+    mi = saved;
+}

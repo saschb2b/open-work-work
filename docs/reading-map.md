@@ -30,6 +30,7 @@ Every agent-facing document, by topic. [AGENTS.md](https://github.com/saschb2b/o
 | The rules by path (C style, engine boundary, game module, UI, tests, editor, tools, docs), loaded by Claude Code when a matching file is opened | [.claude/rules/](https://github.com/saschb2b/open-work-work/blob/dev/.claude/rules) |
 | Changelog entries, one file per pull request, and the release's fold into `CHANGELOG.md` | [changelog.d/README.md](https://github.com/saschb2b/open-work-work/blob/dev/changelog.d/README.md) |
 | The map browser: epicwar.com search, sort and player filters, previews, downloads into `Maps/epicwar/<map>/`, `index.txt` and duplicate checks, how the site is reached, `OWW_MAPSITE_FEED` | [docs/map-browser.md](map-browser.md) |
+| The Internet game list: its search, filters, sortable columns and details, the lobby attributes each game publishes and which are required, the map-state cache, `online_fixture` for pictures | [docs/internet-game-list.md](internet-game-list.md) |
 | The game's own updates: the start's look, the main menu's box, download, SHA-256, staging and the swap at the next start, `cl_update_check`, `OWW_UPDATE_FEED`, `-version` | [docs/updates.md](updates.md) |
 | Agent documentation capture, placement, templates, and indexing | [docs/documentation-guide.md](documentation-guide.md) |
 | Diagnostic tools (mpqtool, mdxtool, ability_audit, profiler) | [docs/diagnostic-tools.md](diagnostic-tools.md) |

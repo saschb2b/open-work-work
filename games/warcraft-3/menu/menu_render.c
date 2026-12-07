@@ -1257,10 +1257,17 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
     uiMapListControl_t const *control = &frame->MapListControl;
     uiMapListState_t *state = control->State;
     float row_height = control->RowHeight > 0 ? control->RowHeight : 0.019f;
-    rect_t content = { rect->x + control->InsetX, rect->y + control->InsetY,
+    rect_t content = { rect->x + control->InsetX, rect->y + control->InsetY + UI_MapListHeaderHeight(control),
                      rect->w - control->InsetX * 2.0f, row_height };
     uint32_t visible_rows = control->VisibleRows ? control->VisibleRows :
         (uint32_t)((rect->h - control->InsetY * 2.0f) / row_height);
+    /* A click on a column title sorts by it (the Internet game browser), with or without entries listed. */
+    if (control->Header[0] && control->HeaderCommand[0] && fdf_y < content.y && fdf_y >= content.y - row_height) {
+        char command[128];
+        snprintf(command, sizeof(command), control->HeaderCommand, (unsigned)UI_MapListColumnAt(control, fdf_x, content.x, content.w));
+        UI_QueueCommand(command);
+        return;
+    }
     if (visible_rows == 0 || state->count == 0) {
         return;
     }
@@ -1294,6 +1301,8 @@ void UI_MapListSelectRow(frameDef_t const *frame, float fdf_x, float fdf_y) {
          * and accepts a map, as the original client does. */
         if (map_list && UI_MapListIsDoubleClick(state, index, M_Time())) {
             UI_QueueCommand(item->kind == UI_MAP_ITEM_MAP ? "menu_lan_activate" : "menu_lan_open");
+        } else if (control->ActivateCommand[0] && UI_MapListIsDoubleClick(state, index, M_Time())) {
+            UI_QueueCommand(control->ActivateCommand);
         }
     }
 }
