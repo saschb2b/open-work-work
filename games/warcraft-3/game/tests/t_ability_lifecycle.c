@@ -51,7 +51,7 @@ static void review_capture_sound_policy(vec3_t const *origin, edict_t *emitter, 
 }
 
 static char const review_slk[] =
-    "ID;PWXL;N;EBB;Y12;X18\n"
+    "ID;PWXL;N;EBB;Y12;X19\n"
     "C;Y1;X1;K\"alias\"\n"
     "C;Y1;X2;K\"code\"\n"
     "C;Y1;X3;K\"targs\"\n"
@@ -69,6 +69,7 @@ static char const review_slk[] =
     "C;Y1;X18;K\"DataI1\"\n"
     "C;Y1;X15;K\"UnitID1\"\n"
     "C;Y1;X17;K\"EfctID1\"\n"
+    "C;Y1;X19;K\"Cast1\"\n"
     "C;Y2;X1;K\"AHfs\"\n"
     "C;Y2;X2;K\"AHfs\"\n"
     "C;Y2;X3;K\"ground,enemy\"\n"
@@ -99,6 +100,7 @@ static char const review_slk[] =
     "C;Y3;X13;K\"0\"\n"
     "C;Y3;X14;K\"BHbd,BHbz\"\n"
     "C;Y3;X17;K\"Biml\"\n"
+    "C;Y3;X19;K\"1\"\n"
     "C;Y4;X1;K\"AHdr\"\n"
     "C;Y4;X2;K\"AHdr\"\n"
     "C;Y4;X3;K\"air,ground,enemy,friend\"\n"
@@ -640,22 +642,21 @@ TEST(wc3_ability_lifecycle, roc_starfall_resolves_rain_effect_object) {
 }
 
 /* Warsmash shows a Blizzard shard wave first and resolves that wave's damage
- * 0.8 seconds later; Cast owns the delay before the first shard wave. */
+ * 0.8 seconds later. The first shards fall as the channel begins; Cast is the
+ * interval from one wave's shards to the next's (t_wave_spell_timing.c). */
 TEST(wc3_ability_lifecycle, blizzard_shards_precede_damage_by_eight_tenths) {
     edict_t *caster = review_setup(), *enemy = review_unit(1, 100);
     slkTestData_t *rows = parse_slk_string(review_slk), *old = G_SetSLKRows("AbilityData", rows);
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AHbz"), &enemy->s.origin2));
     edict_t *thinker = review_thinker(caster);
     T_NOT_NULL(thinker); T_FEQ(enemy->health.value, 1000, .001f);
-    T_EQ(thinker->freetime, 2000);
+    T_EQ(thinker->freetime, 1800);
 
-    level.time = thinker->freetime; G_RunEntity(thinker);
+    level.time = 1799; G_RunEntity(thinker);
     T_FEQ(enemy->health.value, 1000, .001f);
-    T_EQ(thinker->freetime, 2800);
-    level.time = 2799; G_RunEntity(thinker);
-    T_FEQ(enemy->health.value, 1000, .001f);
-    level.time = 2800; G_RunEntity(thinker);
+    level.time = 1800; G_RunEntity(thinker);
     T_FEQ(enemy->health.value, 970, .001f);
+    T_EQ(thinker->freetime, 2000);
 
     S_SpellCancelChannel(caster);
     if (thinker->inuse) G_RunEntity(thinker);
@@ -670,8 +671,7 @@ TEST(wc3_ability_lifecycle, blizzard_damage_phase_survives_save_load) {
     edict_t *caster = review_setup(), *enemy = review_unit(1, 100);
     slkTestData_t *rows = parse_slk_string(review_slk), *old = G_SetSLKRows("AbilityData", rows);
     T_ASSERT(S_CastPointTargetSpell(caster, FS_SLKKey("AHbz"), &enemy->s.origin2));
-    edict_t *thinker = review_thinker(caster);
-    level.time = thinker->freetime; G_RunEntity(thinker); /* shards */
+    edict_t *thinker = review_thinker(caster); /* the cast itself dropped the first shards */
     T_FEQ(enemy->health.value, 1000, .001f);
     T_ASSERT(WriteGame(path));
     G_AddChannel(caster);
@@ -2342,18 +2342,18 @@ TEST(wc3_ability_lifecycle, jass_removebuffs_preserves_undispellable_and_mixed_r
 
 
 #ifdef BZ_TESTS
-/* The real Pit Lord's three-second channel must contain multiple waves, not
- * one wave every three seconds. Use deliberately nonstock DataA/B/E/F so
- * hardcoded stock values cannot satisfy the regression. */
+/* Rain of Fire's waves are Cast apart; Dur is each wave's burn. Use
+ * deliberately nonstock DataA/B/E/F and Cast so hardcoded stock values cannot
+ * satisfy the regression. */
 static char const rain_of_fire_slk[] =
-    "ID;PWXL;N;EBB;Y2;X14\n"
+    "ID;PWXL;N;EBB;Y2;X15\n"
     "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"levels\"\n"
     "C;Y1;X4;K\"targs\"\nC;Y1;X5;K\"Dur1\"\nC;Y1;X6;K\"Area1\"\n"
     "C;Y1;X7;K\"DataA1\"\nC;Y1;X8;K\"DataB1\"\n"
     "C;Y1;X9;K\"DataC1\"\nC;Y1;X10;K\"DataD1\"\n"
     "C;Y1;X11;K\"DataE1\"\nC;Y1;X12;K\"DataF1\"\nC;Y1;X13;K\"Cost1\"\n"
-    "C;Y1;X14;K\"EfctID1\"\n"
-    "C;Y2;X1;K\"ANrf\"\nC;Y2;X2;K\"ANrf\"\nC;Y2;X3;K1\n"
+    "C;Y1;X14;K\"EfctID1\"\nC;Y1;X15;K\"Cast1\"\n"
+    "C;Y2;X1;K\"ANrf\"\nC;Y2;X2;K\"ANrf\"\nC;Y2;X3;K1\nC;Y2;X15;K0.5\n"
     "C;Y2;X4;K\"air,ground,structure,enemy\"\n"
     "C;Y2;X5;K2\nC;Y2;X6;K130\nC;Y2;X7;K4\n"
     "C;Y2;X8;K25\nC;Y2;X9;K3\nC;Y2;X10;K0.5\n"
