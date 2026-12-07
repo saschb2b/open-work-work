@@ -270,8 +270,10 @@ static void G_EnterScorePresentation(void) {
 
 #ifdef BZ_TESTS
 bool G_ScoreTransitionPending(void) { return score_transition.pending; }
-/* Test harness resets transient state between independent test cases. */
-void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); }
+/* Test harness resets transient state between independent test cases: the score transition and the level change a
+ * ChangeLevel or Reduce Difficulty staged, which otherwise made a later test's gameresult_reduce_difficulty a no-op. */
+static void G_ResetDifficultyTransition(void);
+void G_TestResetScoreTransition(void) { G_ResetScoreTransition(); G_ResetDifficultyTransition(); }
 #endif
 
 void G_FlushScoreTransition(void) {

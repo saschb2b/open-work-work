@@ -9792,6 +9792,7 @@ TEST(wc3_api, controller_input_preserves_scripted_ownership) {
 TEST(wc3_api, client_begin_applies_local_camera_default_before_map_scripts) {
     gameClient_t *gc = &game.clients[0];
     bool scripts_started = level.scriptsStarted;
+    mapInfo_t const saved_info = world.info; /* the zoom override below must not reach later tests' cameras */
     float old_target;
 
     /* Exercise the real ClientInput -> ClientBegin path used by signon. */
@@ -9827,6 +9828,7 @@ TEST(wc3_api, client_begin_applies_local_camera_default_before_map_scripts) {
 
     level.camera_preferences[0] = (clientCameraPreference_t){0};
     level.scriptsStarted = scripts_started;
+    world.info = saved_info;
 }
 
 /* Minimap focus must reach the server camera, clear unit tracking, and respect scripted control. */

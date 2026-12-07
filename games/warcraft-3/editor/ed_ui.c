@@ -6,6 +6,7 @@
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
+#include "ed_clickhelp.h"
 #include "ed_dialogkeys.h"
 #include "ed_dialog.h"
 #include "ed_doodad.h"
@@ -25,6 +26,7 @@
 #include "ed_recent.h"
 #include "ed_region.h"
 #include "ed_scen.h"
+#include "ed_tables.h"
 #include "ed_select.h"
 #include "ed_clip.h"
 #include "ed_group.h"
@@ -127,6 +129,8 @@ static edItem_t const ed_scenario_items[] = {
 /* World Editor's Advanced menu, as far as the editor has its items, in its order (WorldEditStrings.txt's). */
 static edItem_t const ed_advanced_items[] = {
     { S_MENU_MODTILESET, 0, Ed_CmdModifyTileset, Ed_HasMap },
+    { S_MENU_RANDOMGROUPS, 0, Ed_CmdRandomGroups, Ed_HasProps },
+    { S_MENU_ITEMTABLES, 0, Ed_CmdItemTables, Ed_CanItemTables },
     { S_MENU_REPLACETILES, 0, Ed_CmdReplaceTiles, Ed_HasMap },
     { S_MENU_REPLACECLIFFTYPE, 0, Ed_CmdReplaceCliffs, Ed_HasMap },
     { S_MENU_GAMECONSTANTS, 0, Ed_CmdGameConstants, Ed_HasMap },
@@ -156,7 +160,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items), Ed_NudgeMenu, ED_NUDGE_ROWS },
-    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 + ED_GRID_ROWS }, /* and Snap to Game Camera (ed_gamecam.c), the grid's */
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 2 + ED_GRID_ROWS }, /* and the click helpers', Snap to Game Camera, the grid's */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -442,6 +446,7 @@ static void Ed_Menu(edItem_t const *items, uint32_t count) {
 static void Ed_ViewMenu(void) {
     nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f }); /* the toggle, its key */
     FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]), Ed_ToolsViewKey(i);
+    Ed_ClickHelpMenu(), nk_spacing(ed.nk, 1); /* a toggle in the layers' rows, without a key */
     Ed_GameCamMenu();
     Ed_GridMenu();
 }
@@ -860,6 +865,7 @@ void Ed_UIFrame(void) {
     else if (ed.dialog == DLG_MISC) Ed_MiscFrame();
     else if (ed.dialog < DLG_TILESET) Ed_ObjectFrame();
     else if (ed.dialog == DLG_SCENARIO) Ed_ScenFrame();
+    else if (ed.dialog == DLG_TABLES) Ed_TablesFrame();
     else if (ed.dialog == DLG_OBJPROPS) Ed_ObjPropsFrame();
     else if (ed.dialog == DLG_MODULE) ed.dialog = Ed_ImportDialog() || Ed_SoundDialog() ? ed.dialog : DLG_NONE;
     else if (ed.dialog >= DLG_SCRIPT_ERRORS) Ed_ScriptDialog();

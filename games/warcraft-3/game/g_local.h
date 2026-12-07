@@ -4641,6 +4641,7 @@ void G_CreepGuardInit(edict_t *);
 void G_CreepGuardAutoCombat(edict_t *);
 void G_CreepGuardSetEnabled(edict_t *, bool);
 void G_CreepGuardDamaged(edict_t *);
+bool G_CreepGuardReturnHit(edict_t const *unit, edict_t const *attacker);
 void G_CreepGuardCallForHelp(edict_t *, edict_t *);
 void G_UnitCallForHelp(edict_t *, edict_t *);
 void G_CreepGuardSale(edict_t *shop, edict_t *buyer, creepSale_t kind);

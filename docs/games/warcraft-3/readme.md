@@ -118,6 +118,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
+- [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
 - [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, accepted desync limits.
@@ -193,6 +194,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
+- [Player AI](player-ai.md): Blizzard's `.ai` scripts on the engine's natives, towns, expansion, hero items and revival, and its pages on [gathering](player-ai-gathering.md), [expansion](player-ai-expansion.md), [`SetProduce`](player-ai-setproduce.md), [hero cost](player-ai-hero-cost.md) and [campaign natives](player-ai-campaign-natives.md).
 - [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.

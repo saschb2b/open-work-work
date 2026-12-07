@@ -3,7 +3,7 @@
 Open Work Work plays Reign of Chaos and The Frozen Throne from the 1.29.2 Legacy data or the original CDs. It is a
 rewrite, not a decompilation of Blizzard's executable, so anything nobody has measured against the original can
 behave differently. This page lists the differences that are known. Each one was checked against the code on
-2 December 2026.
+7 December 2026.
 
 When you find another difference, open an [issue](https://github.com/saschb2b/open-work-work/issues). Name the
 campaign and mission or the map, your Warcraft III data version and your Open Work Work version.
@@ -24,44 +24,65 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 ### Computer players
 
 - The AI runs Blizzard's own `.ai` scripts unchanged, so build orders, army size and attack timing are Blizzard's.
-  The engine decides the rest with invented values: when units retreat (below 30% life with an enemy within 800),
-  which items heroes pick up or buy, when a hero uses one, and when the AI helps an ally. They are marked
-  `BZ_COMPAT_GUESS` in `games/warcraft-3/game/g_bot.c`.
-- A computer hero drinks its healing potion below half its life and its mana potion below a quarter of its mana, and
-  reads its Scroll of Town Portal when it flees far from home. It uses nothing else it carries: no Healing Salve or
-  Clarity Potion, no area scroll, no wand or other offensive item.
+  Computers of every race gather, expand to a second gold mine, upgrade their halls and towers, rebuild a lost hall
+  and revive their heroes. The engine decides the rest with values nobody has measured against the original: when a
+  unit or the whole army retreats, which items heroes pick up or buy and when they use them, when the AI helps an
+  ally, where an expansion goes and when a spell is worth casting ([player AI](player-ai.md)).
+- How well the AI plays has not been compared with a game of the original. In test games the Night Elf computer
+  stops building at 30 food with gold to spare and never plants a second Tree of Life
+  ([expansion](player-ai-expansion.md#tests-and-checks)).
+- A computer's free first hero comes about two minutes late: Blizzard's script waits until the computer could pay
+  the hero's full price, and what the original tells it while the hero is free is not known
+  ([what a computer pays for its hero](player-ai-hero-cost.md#open)). A dead hero of low level is revived later than
+  it could be for the same reason. Computers never use the Tavern's Awaken.
+- A computer hero drinks a healing potion below half its life and a mana potion below a quarter of its mana, uses
+  Healing Salve, Clarity Potion and the other regeneration items between fights, reads a Scroll of Healing or of Mana
+  when several units around it are hurt, and reads a Scroll of Town Portal when it flees far from home. It uses
+  nothing else it carries: no Scroll of Restoration, Protection or Speed, no invulnerability, invisibility or
+  anti-magic potion, no Staff of Teleportation, wand, summoning or offensive item. Units other than heroes use no
+  items ([heroes use their items](player-ai.md#heroes-use-their-items)).
 - Blizzard's scripts never order a spell; the original engine casts for computer players and creeps, and its rules
-  are not known. Here their units cast spells that target one enemy unit (Storm Bolt, Hurl Boulder, Hex, Ensnare,
-  Mana Burn and the like) on the unit they are attacking, as soon as mana and cooldown allow, and area spells (War
-  Stomp, Thunder Clap, Shockwave, Carrion Swarm, Flame Strike and the like) when two enemies or one hero are in
-  reach. While they fight they also heal a friend that has lost a quarter of its life (Holy Light, Death Coil,
-  Healing Wave, Rejuvenation), put Anti-magic Shell, Berserk, Roar and Avatar on themselves or a fighting friend,
-  summon (Water Elemental, Feral Spirit, Mirror Image, Phoenix and the like) when none of those summons is out,
-  dispel where an enemy carries a positive buff or a friend a negative one, and raise Divine Shield or Wind Walk at
-  a quarter of their life; all those thresholds are guesses. They channel Blizzard, Rain of Fire, Death and Decay,
-  Starfall, Earthquake and the like and hold the channel to its end, channel Tranquility when friends around are
-  hurt, place one Healing Ward among the wounded and one Serpent Ward or Stasis Trap at their target, Purge an
-  enemy's positive buff, use Finger of Death, Banish and Drain Life on enemies, and open a fight with a spell from
-  cast range instead of walking up first. They do not yet cast Big Bad Voodoo, Bladestorm, transforms, toggles such
-  as Immolation and Mana Shield, Resurrection, Animate Dead, Cannibalize, Invisibility, Lightning Shield or Unholy
-  Frenzy, and heal nobody while they are not fighting
-  ([spells cast by computer players and creeps](ai-spell-casting.md)).
-- How well the melee AI plays has not been compared with the original. See [player AI](player-ai.md).
+  are not known. Here their units cast spells on one enemy, area spells when two enemies or one hero are in reach,
+  heals on a friend that has lost a quarter of its life, buffs, summons and dispels, and Divine Shield or Wind Walk at
+  a quarter of their life; all those thresholds are guesses. They channel Blizzard, Starfall, Tranquility and the
+  like to the end, place wards, open a fight with a spell from cast range, and heal the wounded between fights. They
+  do not yet cast Big Bad Voodoo, Bladestorm, Stampede, Tornado, Healing Spray, Cannibalize, transforms, toggles such
+  as Immolation and Mana Shield, Resurrection, Animate Dead, Ancestral Spirit, Invisibility, Spirit Link, Lightning
+  Shield, Unholy Frenzy, Doom or Spell Steal ([spells cast by computer players and creeps](ai-spell-casting.md)).
+- When they choose where to cast Blizzard, Rain of Fire, Death and Decay or Flame Strike, computers and creeps count
+  only the enemies, so their own units in the area burn too. A channel goes on after its area has emptied, and a
+  healer does not walk to a wounded friend out of its cast range ([left out](ai-spell-casting.md#left-out)).
 
 ### Movement and combat
 
 - Pathfinding is Open Work Work's own, because Blizzard's router was never recovered from `Game.dll`. Routes, how a
   group spreads out and how units get around tight corners can differ ([pathfinding](pathfinding.md)).
-- Units turn at the original's speed, but in steps of a tenth of a second where the original uses 0.03 s, so the
-  turn a unit makes before it attacks a target behind it can end up to a tenth of a second later than there
+- Units turn to face their target before they attack, at the original's speed, but in steps of a tenth of a second
+  where the original uses 0.03 s, so a turn can end up to a tenth of a second later
   ([attack and chase gaps](group-attack-chase-gaps.md#turn-speed)).
 - Spells take effect as soon as the caster is in range. The cast point and backswing in the unit data are read but
-  not used, so a spell has no wind-up and the caster can act again at once. Attacks do use their timing.
+  not used, and the caster does not turn to its target first, so a spell has no wind-up and the caster can act again
+  at once. Attacks do use their timing.
+- After Storm Bolt, Thunder Bolt or Firebolt the hero stays in its cast pose until it gets its next order
+  ([after the cast](ai-spell-casting.md#after-the-cast)).
+- Bladestorm ends when the Blademaster moves; in the original he runs while he spins
+  ([left out](ai-spell-casting.md#left-out)).
+- Shockwave hurts everything in its path the moment it is cast and stops at the point you clicked instead of running
+  its full length. Thunder Clap also hits flying units
+  ([area spells](ai-spell-casting.md#an-area-of-enemies-ai_cast_enemy_area)).
+- Attack Ground never misses, not even up a cliff ([missed area attacks](attack-damage.md#missed-area-attacks)).
+- The only floating combat text is "miss", and it stays where the attacker stood. Critical Strike, Bash, Shadow
+  Strike and Mana Burn show no number ([miss text](attack-damage.md#miss-text)).
+- When one of your units is hit, your idle units nearby come to help, idle workers included, but your allies' units
+  do not; the original's rule for both is not established
+  ([call for help](guard-position.md#call-for-help-between-a-players-units)).
+- A unit that is chasing its target does not use its autocast spell until its first swing
+  ([autocast in an attack](autocast.md#in-an-attack-and-on-attack-move)).
 
 ### Abilities and items
 
-- Mirror Image: the images deal full damage and take normal damage, where the original's data gives them none and
-  double, and the real hero always stays in the middle instead of taking a random place among them.
+- Mirror Image: the real hero always stays in the middle instead of taking a random place among its images
+  ([illusions](illusions.md#not-modelled)).
 - Strength, Agility and Intelligence set by a map script (`SetHeroStr` and its siblings) or added by the Tinker's
   Robo-Goblin form are lost at the hero's next level-up. Tomes keep theirs.
 - Shop Sharing does nothing: allies cannot buy from your Arcane Vault, Voodoo Lounge, Tomb of Relics or Ancient of
@@ -70,8 +91,21 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 - Haunted and Entangled Gold Mine income uses Warsmash's formula, which nobody has measured against the original;
   rates may differ slightly.
 - On custom maps, Channel ignores its base order ID, "disable other abilities" and art duration options.
+- Monster Lure draws the creeps around it once, when it wakes, and leaves sleeping creeps where they are
+  ([Monster Lure](neutral-creep-guard.md#monster-lure)).
+- The Tornado's Slow Aura and the creeps' Slam slow nobody
+  ([movement speed](unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)).
+- Abolish Magic leaves buffs whose side the data does not give, such as Berserk and Banish
+  ([buff sides](dispel-magic.md#buff-sides)).
+- Heal and Inner Fire on autocast never pick the caster itself ([autocast](autocast.md#self-in-a-target-list)).
+  Necromancers on autocast raise corpses within 600 of themselves, not the 900 their data gives
+  ([autocast defaults](autocast.md#on-without-an-auto-cell)).
+- Reviving a hero does not check for free food; whether the original does has not been measured
+  ([known gaps](food-and-upkeep.md#known-gaps)).
+- Cancelling a damaged building under construction returns the same 75% as an undamaged one; the game data turns on
+  a penalty for damage, but not its size ([cancel refund rates](building-construction.md#cancel-refund-rates)).
 
-The [ability coverage](architecture/ability-coverage.md) table lists every ability with its status.
+The [ability coverage](architecture/ability-coverage.md) tables give the status of the abilities audited one by one.
 
 ### Effects and sound
 
@@ -83,9 +117,9 @@ The [ability coverage](architecture/ability-coverage.md) table lists every abili
 
 ### Lobby and multiplayer
 
-- Only the host sets race, team and colour; guests cannot pick their own. Maps with fixed player settings still let
-  the host change the race.
-- There is no observer or referee slot, and no Advanced Options (Hide Terrain, Map Explored, Always Visible).
+- Only the host sets race, team and colour; guests cannot pick their own.
+- There is no observer or referee slot. Advanced Options are shown but cannot be changed: teams stay unlocked and
+  the map's visibility is the default.
 - Handicap lowers the hit points of the player's units, but item, upgrade and ability bonuses stay whole; whether the
   original scales them too has not been measured.
 - The game speed setting has no effect: every game runs at the same speed.
@@ -95,16 +129,22 @@ The [ability coverage](architecture/ability-coverage.md) table lists every abili
 
 ### Not included
 
-- Internet play. The releases are LAN-only. An [Epic Online Services](../../architecture/epic-online-services.md)
-  build exists in the source (`EOS=1`), but it is not released and CI does not test it.
+- Internet play in 0.3.0 and earlier, which are LAN-only. The release workflow builds the next releases with
+  [Epic Online Services](../../architecture/epic-online-services.md) ([internet play](../../releasing.md#internet-play));
+  CI does not test it.
 - Replays: games cannot be recorded or watched.
 - Custom campaigns (`.w3n`).
 - `CustomKeys.txt`. Ability hotkeys come from the game data; the shortcut keys (F1 to F12, idle worker) can be
   rebound with `bind` in `config.cfg` ([unit shortcuts](unit-shortcuts.md)).
-- Some options: scroll speed and tooltips are missing, and in a game only the Sound page of Options works.
+- Some options: Enhanced Tooltips, custom keyboard shortcuts, and ambient and movement sounds are missing
+  ([Gameplay and Sound options](../../gameplay-and-sound-options.md#removed-retail-rows)). In a game, the Video and
+  Graphics pages and the sound volumes work; the Gameplay page and the Sound page's checkboxes cannot be changed
+  ([in-game Options](../../video-and-graphics-options.md#in-game-options)).
 - Retail save games (`.w3z`). Open Work Work has its own save format ([save and load](save-load.md)).
-- All of World Editor. Open Work Work's own map editor ships as a preview ([the editor](../../editor.md)); it edits
-  a map's triggers only as JASS text and has no AI or campaign editor. Maps made with Blizzard's World Editor play.
+- All of World Editor. Open Work Work's own map editor ships as a preview ([the editor](../../editor.md)). Its
+  Trigger Editor shows a map's GUI triggers but cannot change their events, conditions and actions, or the variables
+  ([triggers](../../editor/triggers.md#not-yet)); scripts are edited as JASS text. It has no AI or campaign editor.
+  Maps made with Blizzard's World Editor play.
 - The browser and Android builds inherited from OpenRealm are still in the source but are not part of the releases.
 
 ## Campaign status

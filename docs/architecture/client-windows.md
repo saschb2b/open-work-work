@@ -248,6 +248,18 @@ existing client-owned scrolling and are not forwarded. Warcraft III uses this
 for the dynamically authored score-table viewport; the client does not know
 about score rows, players, or Warcraft frame names.
 
+### Slider and scrollbar track art
+
+An `FT_SLIDER` or `FT_SCROLLBAR` record carries a `uiScrollBar_t`; the client draws its `background` as the track
+(`SCR_LayoutDrawScrollBar`). In Warcraft III's FDF the track is the control's `ControlBackdrop` child
+(`EscMenuSliderTemplate`'s `EscMenuScrollBarBackdropTemplate`, `EscMenuScrollBarTemplate`'s
+`EscMenuScrollBarBackdrop`): corner flags `UL|UR|BL|BR|T|L|B|R`, corner size 0.006, insets 0.0025 and the
+`EscMenuSliderBorder` edge. The slider frame itself has no backdrop. `MakeScrollBar` in
+`games/warcraft-3/game/hud/hud.c` therefore builds the track from that child, then puts the local skin's
+`EscMenuSliderBackground` and `EscMenuSliderBorder` art on it. Reading the slider's own backdrop drew the tiled
+background without its border: the Esc, Options Gamma and volume sliders showed a black bar.
+`tools/oww.py test wc3-engine 'wc3_slider_track.*'` checks it.
+
 ## See Also
 
 - [Shared client input and orbit camera](shared-input.md)

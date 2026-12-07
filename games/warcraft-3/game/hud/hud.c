@@ -364,11 +364,17 @@ static uiScrollBar_t MakeScrollBar(frameDef_t const *frame) {
     uint32_t down = GI_ImageIndex(&gi, UI_ResolveTextureAlias(
         "UI\\Widgets\\Glues\\GlueScreen-Scrollbar-DownArrow.blp"));
 
+    frameDef_t const *part;
+
     if (!frame) return result;
 
     /* Keep authored backdrop geometry when present, but make stock EscMenu art
-     * deterministic for cached FDF templates just like buttons/checkboxes. */
-    result.background = MakeBackdrop(frame);
+     * deterministic for cached FDF templates just like buttons/checkboxes.
+     * The track is the ControlBackdrop child (EscMenuSliderTemplate, EscMenuScrollBarTemplate), which holds the corner
+     * flags, insets and border. This read the slider's own backdrop, which is empty: the tiled background drew without
+     * its border, a black bar. A control without one keeps its own backdrop. */
+    part = UI_ButtonPart(frame, frame->Control.Backdrop.Normal);
+    result.background = MakeBackdrop(part && part->Type == FT_BACKDROP ? part : frame);
     if (track) result.background.Background = track;
     if (border) result.background.EdgeFile = border;
     if (!result.background.CornerSize) result.background.CornerSize = 0.006f;

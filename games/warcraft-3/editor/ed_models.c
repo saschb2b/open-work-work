@@ -8,6 +8,7 @@
  * it, and is released when the map closes.
  */
 #include "ed_models.h"
+#include "ed_clickhelp.h"
 #include "ed_unit.h"
 #include "ed_ghost.h"
 #include "ed_select.h"
@@ -52,6 +53,7 @@ void Ed_LoadModels(stbIniCache_t const *data) {
     Ed_FreeModels();
     edm.tables = (w3ModelTables_t){ .path = Ed_PathTables() };
     W3_LoadModelTables(&edm.tables);
+    Ed_LoadClickHelp(data);
     FOR_LOOP(i, ART_COUNT) {
         cstring_t const model = data ? Stb_IniCacheFind(data, "WorldEditArt", ed_art_keys[i].model) : NULL;
         cstring_t const scale = data && ed_art_keys[i].scale ? Stb_IniCacheFind(data, "WorldEditMisc",
@@ -76,6 +78,7 @@ void Ed_FreeModels(void) {
 void Ed_ModelsClose(void) {
     FOR_LOOP(i, ED_MODEL_SLOTS) if (edm.slots[i].model) ed.re->ReleaseModel(edm.slots[i].model);
     memset(edm.slots, 0, sizeof(edm.slots));
+    Ed_ClickHelpClose();
     edm.used = 0, edm.full = false;
     ed.view.entities = NULL, ed.view.num_entities = 0;
 }
@@ -128,7 +131,7 @@ static void Ed_ResolveModel(edModel_t *m) {
     m->unit = units && art != ART_START;
     m->scale = art >= 0 ? edm.art_scale[art] : table == W3_MODEL_UNITS || table == W3_MODEL_ITEMS ? row.scale : 0;
     m->radius = base ? W3_SelectionRadius(table, row.sel, row.radius) : W3_SEL_DEFAULT;
-    m->team = row.team, m->custom = row.custom;
+    m->team = row.team, m->custom = row.custom, m->helper = base && row.helper;
     if (table == W3_MODEL_UNITS && base) {
         m->tint = MAKE(color32_t, BZ_CLAMP_U8(row.tint[0]), BZ_CLAMP_U8(row.tint[1]), BZ_CLAMP_U8(row.tint[2]), 255);
         m->tinted = row.tint[0] != 255 || row.tint[1] != 255 || row.tint[2] != 255;
@@ -205,7 +208,7 @@ void Ed_DrawModels(void) {
     dooDoodad_t preview;
     dooUnit_t unit;
     ed.view.entities = NULL, ed.view.num_entities = 0;
-    if (!Ed_Room(nd + nu + 2)) return;
+    if (!Ed_Room(2 * (nd + nu) + 2)) return; /* each placement, its click helper, the two previews */
     FOR_LOOP(i, nd + nu) {
         edLayer_t const layer = i < nd ? LAYER_DOODADS : LAYER_UNITS;
         uint32_t const index = i < nd ? i : i - nd;
@@ -217,6 +220,9 @@ void Ed_DrawModels(void) {
         edm.ents[n].number = n + 1;
         if (Ed_Selected(layer, index)) edm.ents[n].flags |= RF_SELECTED;
         edm.picks[n++] = (edPick_t){ layer, (int32_t)index };
+        /* its click helper picks the same placement */
+        if (m->helper && n < MAX_GAME_ENTITIES - 1 && Ed_ClickHelper(&edm.ents[n - 1], &edm.ents[n]))
+            edm.ents[n].number = n + 1, edm.picks[n] = edm.picks[n - 1], n++;
     }
     uint32_t const placed = n;
     edModel_t const *m = Ed_Placing(&preview) ? Ed_ModelOf(LAYER_DOODADS, preview.id, preview.variation) : NULL;

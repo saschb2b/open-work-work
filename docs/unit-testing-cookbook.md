@@ -1,8 +1,70 @@
 # Unit testing cookbook
 
-Practical command-line recipes for spawning and inspecting units. All commands require `sv_cheats 1`.
+How to keep in-engine tests independent of their order, then practical command-line recipes for spawning and
+inspecting units; the in-game commands require `sv_cheats 1`.
 For full command reference see [cheat-commands.md](cheat-commands.md). For scene launch commands
 see [rendering-scene-workflow.md](rendering-scene-workflow.md).
+
+## Order-independent tests
+
+The in-engine tests of `build/bin/openwarcraft3-tests` share one game module: `g_edicts`, `level`, `game.constants`,
+the record pools, the registries and every `static` cache outlive a test. `reset_test_state` in
+`games/warcraft-3/game/tests/t_utils.c` runs before each test and returns that state to the fixture's starting point;
+`reset_entities` and `setup_test_world` do the same inside a test.
+
+**A test sets every piece of state its assertions depend on**: the weapon, attack and armor type, the constants, the
+SLK rows and the upgrade or ability levels it reads. The fixture archive has no `UnitWeapons.slk`, so a unit from
+`alloc_test_unit` has no authored attack type; a test that goes through a melee or ranged gate sets
+`unit_state->attack1` itself. A test that passes only because an earlier one left a value behind fails as soon as it
+runs alone, in another shard (`TEST_SHARD`) or after a new test is added before it. When the leak is global state that
+a reset should clear, fix the reset rather than the one test, so every test starts clean.
+
+Run one test alone, then the whole suite reversed and shuffled:
+
+```bash
+build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test 'wc3_spell.thorns_aura_returns_authored_fraction_for_melee_hits'
+TEST_ORDER=reverse build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'
+TEST_ORDER=shuffle build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'
+```
+
+`TEST_ORDER` works for every test program and `+test` pattern; a whole reordered run takes as long as a source-order
+one (about 45 s single-threaded). A shuffle prints its seed (`=== test order: TEST_ORDER=shuffle:1765112345 ===`); set
+`TEST_ORDER=shuffle:<seed>` to repeat that order. With `TEST_SHARD`, each shard takes its tests in source order first
+and then reorders them.
+
+When a test fails only in some order, find the test that breaks it with `TEST_ORDER=list:FILE`, which runs only the
+tests FILE names, one per line, in that order: put the failing test last and halve the tests that ran before it until
+one is left. Two of them suffice to confirm the pair:
+
+```bash
+printf '%s\n' wc3_pathfinding.heatmap_cache_miss_different_goal \
+  wc3_ai_natives.unsummon_all_loop_unsummons_every_building_and_ends > build/pair.txt
+TEST_ORDER=list:build/pair.txt build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'
+```
+
+When no single earlier test is enough, the leak builds up across tests (a cache filled at indices several tests
+handed out); find what the failing test reads under `gdb` instead. Every test alone takes about three minutes on 16
+cores, at about 0.1 s per process:
+
+```bash
+TEST_JUNIT=build/names.xml build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test '*'
+grep -o 'testcase name="[^"]*"' build/names.xml | cut -d'"' -f2 | xargs -P "$(nproc)" -I{} sh -c \
+  'build/bin/openwarcraft3-tests -data build/tests +dedicated 1 +test "{}" 2>&1 | grep -q "in 1 test(s) ===$" || echo "FAIL {}"'
+```
+
+State that outlived a test and broke another, and where it is reset now:
+
+| State | Broke | Reset |
+|---|---|---|
+| The HUD frame write list (`hud.c`), NULL until a layout was written | `wc3_game.hud_disabled_button_*` crashed alone | `reset_test_state` |
+| `currentplayer`, GetLocalPlayer's player | `GetLocalPlayer()` blocks ran for the wrong player | `reset_test_state` |
+| The pathing map, a 10x10 one from `wc3_pathfinding` | units outside it could not move | `reset_test_state` (no map, as at start) |
+| `g_models[]`, filenames cached at indices a `game_test_media.ModelIndex` stub handed out | a later model got another model's sequences | `reset_test_state` (`G_FreeModels`) |
+| `world.info`'s default zoom override | the next camera reset used 1800 instead of 1650 | the test that sets it restores it |
+| A staged difficulty transition (`ChangeLevel`) | a later `gameresult_reduce_difficulty` did nothing | `reset_test_state` (`G_TestResetScoreTransition`) |
+| A queued `menu_main` or `menu_disconnected` command | ran inside a later client test's key event | the client test that sends keys drops what is queued |
+| The client canvas (window size and policy) | pixel hit tests missed the HUD | the client tests that click resolve their own |
+| `gamepad_unready_reset`, spent by an earlier frame that was not ready | the release frame was skipped | the test that needs it sets it |
 
 ## Warcraft III
 
