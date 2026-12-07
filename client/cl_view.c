@@ -608,7 +608,9 @@ static void CL_AddEntities(void) {
         if (state->sound && !state->event && state->sound < MAX_SOUNDS &&
             cl.configstrings[CS_SOUNDS + state->sound][0])
             S_UpdateLoopingSound(state->number, cl.configstrings[CS_SOUNDS + state->sound],
-                                 &state->origin2, 1.0f, DEFAULT_SOUND_PACKET_ATTENUATION);
+                                 state->flags & EF_SOUND_EVERYWHERE ? NULL : &state->origin2, 1.0f,
+                                 DEFAULT_SOUND_PACKET_ATTENUATION,
+                                 state->flags & EF_SOUND_AMBIENT ? S_BUS_AMBIENT : S_BUS_EFFECTS);
         V_AddClientEntity(cent, debug_entities);
     }
     S_EndLoopingSounds();

@@ -573,11 +573,54 @@ static void S_EndChannel(int ch) {
     s.channels[ch].active = false;
 }
 
-static void SDLCALL S_MixAudio(void *userdata, Uint8 *stream, int len) {
-    (void)userdata;
-    memset(stream, 0, len);
-    Sint16 *out    = (Sint16 *)stream;
-    int     frames = len / (int)(2 * sizeof(Sint16));  /* stereo frames */
+/* Audio Mode's compressor per soundRange_t: above `thresh` dB of full scale the level rises 1/`ratio` as fast, then
+ * `makeup` dB lifts the whole mix back. Wide passes the mix through. Night is for low listening levels: a -40 dB
+ * whisper comes up about 12 dB and a -6 dB blast goes down about 7, so the two end up within about 15 dB. */
+static struct { float thresh, ratio, makeup; } const s_ranges[S_RANGE_COUNT] = {
+    [S_RANGE_WIDE] = { 0, 1, 0 },
+    [S_RANGE_NORMAL] = { -20, 2, 4 },
+    [S_RANGE_NIGHT] = { -32, 4, 12 },
+};
+
+#define S_RANGE_ATTACK 0.005f // seconds; the level follower's rise time, fast enough to catch an impact's first hit
+#define S_RANGE_RELEASE 0.15f // seconds; its fall time, slow enough that the gain does not pump within a sound
+#define S_KNEE 0.8f // share of full scale where the limiter starts to bend sums; below it the mix is untouched
+
+/* The limiter: a sum past S_KNEE bends smoothly toward full scale instead of clipping flat, so three loud sounds
+ * still play louder than two. */
+static float S_Limit(float x) {
+    float const mag = fabsf(x);
+    return mag <= S_KNEE ? x : copysignf(S_KNEE + (1 - S_KNEE) * tanhf((mag - S_KNEE) / (1 - S_KNEE)), x);
+}
+
+/* Mono, Audio Mode, the master's ramp from the last block's gain, and the limiter, onto the device's samples. The
+ * accumulator holds the sum of every stream and channel in sample units. */
+static void S_FinishMix(float *acc, Sint16 *out, int frames) {
+    float const att = expf(-1.0f / (S_RANGE_ATTACK * 44100)), rel = expf(-1.0f / (S_RANGE_RELEASE * 44100));
+    float const start = s.gain;
+    soundRange_t const range = s.mix.range;
+    for (int i = 0; i < frames; i++) {
+        float l = acc[i * 2] / 32768.0f, r = acc[i * 2 + 1] / 32768.0f;
+        float const gain = start + (s.mix.master - start) * (float)(i + 1) / (float)frames;
+        if (s.mix.mono) l = r = 0.5f * (l + r);
+        if (range != S_RANGE_WIDE) {
+            float const peak = MAX(fabsf(l), fabsf(r)), k = peak > s.envelope ? att : rel;
+            float const level = 20 * log10f(MAX(s.envelope = k * s.envelope + (1 - k) * peak, 1e-6f));
+            float const over = MAX(0, level - s_ranges[range].thresh);
+            float const comp = powf(10, (s_ranges[range].makeup - over * (1 - 1 / s_ranges[range].ratio)) / 20);
+            l *= comp, r *= comp;
+        }
+        out[i * 2] = (Sint16)lrintf(S_Limit(l * gain) * 32767);
+        out[i * 2 + 1] = (Sint16)lrintf(S_Limit(r * gain) * 32767);
+    }
+    s.gain = s.mix.master;
+}
+
+/* One block of at most S_MIX_BLOCK frames: streams and channels summed in floats, each channel scaled by its bus,
+ * then finished as a whole (S_FinishMix). */
+static void S_MixBlock(Sint16 *out, int frames) {
+    static float acc[S_MIX_BLOCK * 2];
+    memset(acc, 0, sizeof(float) * 2 * frames);
 
     FOR_LOOP(stream_id, S_STREAM_COUNT) {
         sStreamState_t *stream_state = &s.streams[stream_id];
@@ -585,12 +628,8 @@ static void SDLCALL S_MixAudio(void *userdata, Uint8 *stream, int len) {
         uint32_t take = MIN((uint32_t)frames, stream_state->count);
         for (uint32_t i = 0; i < take; i++) {
             uint32_t frame = stream_state->read_pos;
-            int l = (int)out[i * 2] + (int)(stream_state->data[frame * 2] * stream_state->volume);
-            int r = (int)out[i * 2 + 1] + (int)(stream_state->data[frame * 2 + 1] * stream_state->volume);
-            if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
-            if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
-            out[i * 2] = (Sint16)l;
-            out[i * 2 + 1] = (Sint16)r;
+            acc[i * 2] += stream_state->data[frame * 2] * stream_state->volume;
+            acc[i * 2 + 1] += stream_state->data[frame * 2 + 1] * stream_state->volume;
             stream_state->read_pos = (stream_state->read_pos + 1) % stream_state->capacity;
         }
         stream_state->count -= take;
@@ -601,8 +640,8 @@ static void SDLCALL S_MixAudio(void *userdata, Uint8 *stream, int len) {
         if (!s.channels[ch].active || !s.channels[ch].sc) continue;
         S_SpatializeChannel(ch);
         sfxcache_t *sc   = s.channels[ch].sc;
-        float       lvol = s.channels[ch].leftvol * s.user_volume;
-        float       rvol = s.channels[ch].rightvol * s.user_volume;
+        float       lvol = s.channels[ch].leftvol * s.mix.bus[s.channels[ch].bus];
+        float       rvol = s.channels[ch].rightvol * s.mix.bus[s.channels[ch].bus];
         int         pos  = s.channels[ch].pos;
         int         skip = MIN(frames, s.channels[ch].delay);
         s.channels[ch].delay -= skip;
@@ -621,17 +660,20 @@ static void SDLCALL S_MixAudio(void *userdata, Uint8 *stream, int len) {
                     break;
                 }
             }
-            int samp = (int)sc->data[pos++];
-            int l = (int)out[i * 2]     + (int)(samp * lvol);
-            int r = (int)out[i * 2 + 1] + (int)(samp * rvol);
-            if (l >  32767) l =  32767; else if (l < -32768) l = -32768;
-            if (r >  32767) r =  32767; else if (r < -32768) r = -32768;
-            out[i * 2]     = (Sint16)l;
-            out[i * 2 + 1] = (Sint16)r;
+            float const samp = sc->data[pos++];
+            acc[i * 2] += samp * lvol, acc[i * 2 + 1] += samp * rvol;
         }
         s.channels[ch].pos = pos;
         if (!s.channels[ch].looping && pos >= sc->length) S_EndChannel(ch);
     }
+    S_FinishMix(acc, out, frames);
+}
+
+static void SDLCALL S_MixAudio(void *userdata, Uint8 *stream, int len) {
+    Sint16 *out = (Sint16 *)stream;
+    (void)userdata;
+    for (int frames = len / (int)(2 * sizeof(Sint16)), n; frames > 0; frames -= n, out += 2 * n)
+        S_MixBlock(out, n = MIN(frames, S_MIX_BLOCK));
 }
 
 #ifdef BZ_TESTS
@@ -670,12 +712,24 @@ static int S_WebAudioProduce(void *arg) {
  * Init / Shutdown
  * ========================================================================= */
 
+#ifndef __EMSCRIPTEN__
+/* Open and start the output: 44.1 kHz stereo S16 in S_MIX_BLOCK-frame callbacks, SDL converting for a device that
+ * wants another format. NULL is the system's default device. */
+static SDL_AudioDeviceID S_OpenDevice(cstring_t name) {
+    SDL_AudioSpec have, want = { .freq = 44100, .format = AUDIO_S16SYS, .channels = 2, .samples = S_MIX_BLOCK,
+                                 .callback = S_MixAudio };
+    SDL_AudioDeviceID const device = SDL_OpenAudioDevice(name, 0, &want, &have, 0);
+    if (device) SDL_PauseAudioDevice(device, 0);
+    return device;
+}
+#endif
+
 bool S_Init(void) {
     memset(&s, 0, sizeof(s));
 #ifdef __EMSCRIPTEN__
     web_audio_mutex = SDL_CreateMutex();
     if (!web_audio_mutex) return false;
-    s.user_volume = 1.0f;
+    s.mix = S_MIX_DEFAULT, s.gain = 1;
     S_LoadSoundEntries();
     s.initialized = true;
     atomic_store(&web_audio_read, 0);
@@ -702,19 +756,12 @@ bool S_Init(void) {
         fprintf(stderr, "[sound] SDL_Init: %s\n", SDL_GetError());
         return false;
     }
-    SDL_AudioSpec want = {0}, have = {0};
-    want.freq     = 44100;
-    want.format   = AUDIO_S16SYS;
-    want.channels = 2;
-    want.samples  = 1024;
-    want.callback = S_MixAudio;
-    s.device = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    s.device = S_OpenDevice(NULL);
     if (s.device == 0) {
         fprintf(stderr, "[sound] SDL_OpenAudioDevice: %s\n", SDL_GetError());
         return false;
     }
-    s.user_volume = 1.0f;
-    SDL_PauseAudioDevice(s.device, 0);
+    s.mix = S_MIX_DEFAULT, s.gain = 1;
     S_LoadSoundEntries();
     s.initialized = true;
     return true;
@@ -809,7 +856,7 @@ static int S_AdmitSound(sfxcache_t *sc, soundPolicy_t const *p) {
 }
 
 static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, bool is_positional, int channel,
-                         float attenuation, float timeofs, soundPolicy_t const *policy) {
+                         float attenuation, float timeofs, soundPolicy_t const *policy, soundBus_t bus) {
     int selected = -1;
     unsigned priority = policy ? policy->priority : SOUND_PRIORITY(channel);
     if (!sc) return false;
@@ -844,6 +891,7 @@ static bool S_StartSound(sfxcache_t *sc, float volume, vec2_t const *origin, boo
         s.channels[ch].delay        = (int)(timeofs * 44100.0f);
         s.channels[ch].entity       = 0;
         s.channels[ch].loop_generation = 0;
+        s.channels[ch].bus          = bus;
         s.channels[ch].looping      = false;
         s.channels[ch].is_positional = is_positional;
         s.channels[ch].active       = true;
@@ -864,7 +912,7 @@ void S_PlaySound(uint32_t kit_id) {
     sSoundKit_t *k = &s.kits[kit_id];
     if (k->id != kit_id) return;
     k->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadKit(k), k->volume > 0.0f ? k->volume : 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL);
+    S_StartSound(S_LoadKit(k), k->volume > 0.0f ? k->volume : 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE);
 }
 
 void S_PlaySoundByName(cstring_t name) {
@@ -926,7 +974,7 @@ void S_PlaySoundFile(cstring_t path) {
     sfx_t *sfx = S_FindSfx(path, true);
     if (!sfx) return;
     sfx->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadSfx(sfx), 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL);
+    S_StartSound(S_LoadSfx(sfx), 1.0f, NULL, false, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_INTERFACE);
 }
 
 /* Play a positional sound at a 2D world origin (distance attenuation + stereo pan). */
@@ -935,7 +983,7 @@ void S_PlaySoundAt(cstring_t path, vec2_t const *origin) {
     sfx_t *sfx = S_FindSfx(path, true);
     if (!sfx) return;
     sfx->registration_sequence = s.registration_sequence;
-    S_StartSound(S_LoadSfx(sfx), 1.0f, origin, true, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL);
+    S_StartSound(S_LoadSfx(sfx), 1.0f, origin, true, 0, DEFAULT_SOUND_PACKET_ATTENUATION, 0, NULL, S_BUS_EFFECTS);
 }
 
 void S_PlaySoundPacket(cstring_t path, vec3_t const *origin, bool positioned, int channel, float volume,
@@ -946,7 +994,7 @@ void S_PlaySoundPacket(cstring_t path, vec3_t const *origin, bool positioned, in
     if (!sfx) return;
     sfx->registration_sequence = s.registration_sequence;
     S_StartSound(S_LoadSfx(sfx), volume, positioned ? &(vec2_t){ origin->x, origin->y } : NULL, positioned,
-                 channel, attenuation, timeofs, NULL);
+                 channel, attenuation, timeofs, NULL, S_BUS_EFFECTS);
 }
 
 void S_BeginLoopingSounds(void) {
@@ -954,7 +1002,8 @@ void S_BeginLoopingSounds(void) {
     if (++s.loop_generation == 0) ++s.loop_generation;
 }
 
-void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin, float volume, float attenuation) {
+void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin, float volume, float attenuation,
+                          soundBus_t bus) {
     sfx_t *sfx;
     sfxcache_t *sc;
     int free_channel = -1;
@@ -978,6 +1027,7 @@ void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin,
             s.channels[ch].attenuation = attenuation;
             s.channels[ch].is_positional = origin != NULL;
             s.channels[ch].loop_generation = s.loop_generation;
+            s.channels[ch].bus = bus;
             S_Unlock();
             return;
         }
@@ -994,6 +1044,7 @@ void S_UpdateLoopingSound(uint32_t entity, cstring_t path, vec2_t const *origin,
         s.channels[ch].entity = entity;
         s.channels[ch].loop_generation = s.loop_generation;
         s.channels[ch].looping = true;
+        s.channels[ch].bus = bus;
         s.channels[ch].is_positional = origin != NULL;
         s.channels[ch].active = true;
     }
@@ -1101,18 +1152,53 @@ void S_SetListener(vec2_t const *origin, vec2_t const *right) {
 
 void S_MuteSounds(uint16_t flags) { s.muted_flags = flags; }
 
-void S_SetUserVolume(float volume) {
-    volume = MAX(0.0f, MIN(volume, 1.0f));
-    if (!s.initialized || s.user_volume == volume) return;
+/* The bus a game-sent sound plays on, from its policy flags: speech (a unit's reply is speech too), interface,
+ * otherwise effects. */
+static soundBus_t S_PolicyBus(uint16_t flags) {
+    return flags & (SOUND_VOICE | SOUND_RESPONSE) ? S_BUS_VOICE : flags & SOUND_INTERFACE ? S_BUS_INTERFACE : S_BUS_EFFECTS;
+}
+
+static float S_Unit(float value) { return MAX(0.0f, MIN(value, 1.0f)); }
+
+void S_SetMix(soundMix_t const *mix) {
+    soundMix_t next = { .master = S_Unit(mix->master), .mono = mix->mono,
+                        .range = mix->range < S_RANGE_COUNT ? mix->range : S_RANGE_WIDE };
+    FOR_LOOP(i, S_BUS_COUNT) next.bus[i] = S_Unit(mix->bus[i]);
+    if (!s.initialized || !memcmp(&next, &s.mix, sizeof(next))) return;
 #ifndef __EMSCRIPTEN__
     if (!s.device) {
-        s.user_volume = volume;
+        s.mix = next;
         return;
     }
 #endif
     S_Lock();
-    s.user_volume = volume;
+    s.mix = next;
     S_Unlock();
+}
+
+cstring_t S_DeviceName(uint32_t index) {
+#ifdef __EMSCRIPTEN__
+    (void)index;
+    return NULL; /* the browser plays through its own output; the page has no device to choose */
+#else
+    return s.initialized && (int)index < SDL_GetNumAudioDevices(0) ? SDL_GetAudioDeviceName((int)index, 0) : NULL;
+#endif
+}
+
+/* Close the output and open it on the named device, the system's default for "" or when the named one will not
+ * open (unplugged since the setting was saved). Channels, streams and the mix carry over: only the device changes. */
+void S_SetDevice(cstring_t name) {
+#ifdef __EMSCRIPTEN__
+    (void)name;
+#else
+    if (!s.initialized || !s.device) return;
+    SDL_CloseAudioDevice(s.device);
+    if (!(s.device = S_OpenDevice(name && *name ? name : NULL)) && name && *name) {
+        fprintf(stderr, "[sound] output device '%s' did not open; using the system's default\n", name);
+        s.device = S_OpenDevice(NULL);
+    }
+    if (!s.device) fprintf(stderr, "[sound] no output device opened: %s\n", SDL_GetError());
+#endif
 }
 
 
@@ -1134,7 +1220,7 @@ bool S_PlaySoundPolicy(cstring_t path, vec3_t const *origin, bool positioned, in
     if (!(sfx = S_FindSfx(path, true))) goto rejected;
     sfx->registration_sequence = s.registration_sequence;
     if (S_StartSound(S_LoadSfx(sfx), volume, positioned ? &(vec2_t){ origin->x, origin->y } : NULL,
-                     positioned, channel, attenuation, timeofs, policy)) return true;
+                     positioned, channel, attenuation, timeofs, policy, S_PolicyBus(policy->flags))) return true;
 rejected:
     S_Lock();
     S_SoundEvent(policy, SOUND_REJECTED);
