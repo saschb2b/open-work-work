@@ -5,7 +5,9 @@
 #include "ed_local.h"
 #include "ed_control.h"
 #include "ed_escape.h"
+#include "ed_height.h"
 #include "ed_keypan.h"
+#include "ed_recent.h"
 #include "ed_minimap.h"
 #include "ed_scale.h"
 #include "ed_newmap.h"
@@ -185,7 +187,7 @@ static void Ed_Event(SDL_Event const *in) {
     }
     if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE && Ed_EscapeKey()) return;
     if (ed.dialog != DLG_NONE) return;
-    if (e->type == SDL_KEYDOWN) Ed_Shortcut(e);
+    if (e->type == SDL_KEYDOWN && !Ed_HeightShortcut(e)) Ed_Shortcut(e);
     else if (ed.drag != DRAG_NONE || !(Ed_OverUI() || Ed_DropDownTakes(e))) Ed_ViewEvent(e);
     else if (e->type == SDL_MOUSEMOTION) ed.over_map = false; /* no brush drawn under a window part */
 }
@@ -268,6 +270,7 @@ static bool Ed_Init(cstring_t map) {
     Ed_LoadWorldEdit();
     Ed_UIInit();
     Ed_ControlInit();
+    Ed_RecentLoad();
     if (map) Ed_Open(map);
     else Ed_NewMapStart();
     return true;

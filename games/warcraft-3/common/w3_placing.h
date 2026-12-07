@@ -86,6 +86,9 @@ float W3_Fraction(uint32_t *seed, bool closed);
 float W3_VertexZ(w3eFile_t const *w3e, uint8_t const *verts, size_t i);
 /* The ground at a world point, between its cell's four vertices; at the map's edge, the edge's. verts as above. */
 float W3_GroundZ(w3eFile_t const *w3e, uint8_t const *verts, float const pos[2]);
+/* Where a new object of site stands at pos: the ground, or for a doodad that floats over water at its nearest vertex
+ * the water surface when that is higher. */
+float W3_SiteZ(w3Site_t const *site, float const pos[2]);
 /* A facing in degrees as war3map.doo and war3mapUnits.doo keep it: radians from 0 up to 2 pi, a full turn taken off
  * or added first (-90 is 270). The one conversion of the properties dialogs, maptool -units -set and ed_place. */
 float W3_Radians(double degrees);

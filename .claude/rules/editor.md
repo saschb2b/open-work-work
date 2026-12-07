@@ -19,7 +19,7 @@ them); open only the page of the feature at hand.
   `*MetaData.slk` tables, icons from `ReplaceableTextures\WorldEditUI`. No geometry and no UI text in C. Nuklear
   only draws. `World Editor.exe` is not recompiled.
 - **One launcher, one executable** (2026-12-02): the editor is a module the game loads. Since 2026-12-06 releases
-  carry it as a preview, behind the launcher's small Editor button (docs/editor.md, decision 4).
+  carry it as a preview, behind the launcher's Editor pill (docs/editor.md, decision 4).
 - **The editor saves in place, as World Editor does** (2026-12-06): no refusal and no prompt over an install map.
 
 ## Boundaries

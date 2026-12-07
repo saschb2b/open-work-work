@@ -491,8 +491,8 @@ static cstring_t test_cvar_string(cstring_t name, cstring_t fallback) {
     if (name && !strcmp(name, "game_port")) {
         return "27910";
     }
-    if (name && !strcmp(name, "vid_native") && test_vid_native >= 0) {
-        return test_vid_native ? "1" : "0";
+    if (name && (!strcmp(name, "vid_native") || !strcmp(name, "vid_fullscreen")) && test_vid_native >= 0) {
+        return test_vid_native ? "1" : "0"; /* native and fullscreen together: borderless, as the default config */
     }
     if (name && !strcmp(name, "wc3_campaign_visibility") && test_campaign_visibility) {
         return test_campaign_visibility;
@@ -2394,8 +2394,8 @@ TEST(menu_fdf, options_video_mode_command_selects_fixed_or_native_mode) {
     T_STREQ(captured_command, "seta r_render_scale 75\n");
 
     captured_command[0] = '\0';
-    Cmd_ExecuteString("menu_video_mode 5");
-    T_STREQ(captured_command, "seta vid_native 0\nseta vid_mode 5\n");
+    Cmd_ExecuteString("menu_video_mode 5"); /* a window of fixed size 5: out of fullscreen too */
+    T_STREQ(captured_command, "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode 5\n");
 
     captured_command[0] = '\0';
     snprintf(command, sizeof(command), "menu_video_mode %u", (unsigned)video_mode_count());
@@ -2410,6 +2410,8 @@ TEST(menu_fdf, options_video_mode_command_selects_fixed_or_native_mode) {
     mi = saved;
 }
 
+/* Options, Video, Display: a window of each fixed size, then Borderless (borderless fullscreen at the desktop's size),
+ * which the title names when it is set. */
 TEST(menu_fdf, options_resolution_popup_appends_and_selects_native_mode) {
     cstring_t files[] = {
         "UI\\FrameDef\\GlobalStrings.fdf",
@@ -2450,9 +2452,10 @@ TEST(menu_fdf, options_resolution_popup_appends_and_selects_native_mode) {
     }
 
     T_EQ(menu->Menu.ItemCount, video_mode_count() + 1);
-    T_STREQ(menu->Menu.Items[video_mode_count()].text, "Native");
+    T_STREQ(menu->Menu.Items[video_mode_count()].text, "Borderless");
+    T_ASSERT(strstr(menu->Menu.Items[0].text, " window") != NULL);
     if (require_not_null(title)) {
-        T_STREQ(title->Text, "Native");
+        T_STREQ(title->Text, "Borderless");
     }
 
     test_vid_native = -1;
@@ -3461,7 +3464,7 @@ TEST(menu_fdf, console_commands_reject_malformed_numeric_arguments) {
         T_STREQ(forwarded_command, "");
     }
     Cmd_ExecuteString(" \tmenu_video_mode \"5\"  // console comment");
-    T_STREQ(captured_command, "seta vid_native 0\nseta vid_mode 5\n");
+    T_STREQ(captured_command, "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode 5\n");
     UI_ResetGlueSceneModels();
     mi = saved;
 }
