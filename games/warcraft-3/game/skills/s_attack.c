@@ -943,11 +943,11 @@ void S_ResolveAttackHitWithArrow(edict_t *attacker, edict_t *target, int damage,
     G_AddHealth(attacker, MAX(0.0f, initial_health - target->health.value) * S_ItemLifeSteal(attacker, target));
     if (target->inuse && attacker->inuse && !M_IsDead(attacker) &&
         S_SpellIsEnemy(target, attacker)) {
-        /* Damage returned by a normal melee attack is a secondary damage
-         * event, never another attack hit. Ranged attacks and spell impacts
-         * cannot trigger it even when they occur at point-blank range. */
-        unitAttack_t const *profile = attack_profile(attacker, target);
-        if (profile && (profile->weapon == WPN_NORMAL || profile->weapon == WPN_INSTANT)) {
+        /* Damage returned by a normal melee attack is a secondary damage event, never another attack hit. Ranged
+         * attacks and spell impacts cannot trigger it even when they occur at point-blank range. Every WPN_INSTANT
+         * weapon used to pass this gate, so Riflemen and Flying Machines (instant, range 400 and 500) were hurt by
+         * each shot; retail returns damage to melee attackers only. */
+        if (S_AttackProfileIsMelee(attack_profile(attacker, target))) {
             float const thorns = S_ThornsMeleeDamageReturn(target, damage);
             float const carapace = S_SpikedCarapaceDamageReturn(target, damage);
             float const barricades = S_SpikedBarricadesDamageReturn(target, damage);
