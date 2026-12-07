@@ -1,6 +1,8 @@
 // The map editor's own strings, for what it says that World Editor 1.29.2's data has no text for (docs/editor.md).
 // The editor reads them as it reads UI\WorldEditStrings.txt; a map's or a locale's archive can override this file.
 [OpenWorkWorkEditStrings]
+// The View menu's switch for World Editor's click helpers, which World Editor always shows.
+OWWSTRING_MENU_CLICKHELPERS=Click Helpers
 // Beside the placement ghost where the chosen object cannot go (docs/editor/placement-ghost.md).
 OWWSTRING_PLACE_SHIFT=Cannot be placed here. Hold Shift to place it anyway.
 // The Object Editor's edit without limits (World Editor's Shift): the Edit menu's item, and what follows World

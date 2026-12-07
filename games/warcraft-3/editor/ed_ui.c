@@ -6,6 +6,8 @@
  * Menu items are a table: each runs one action, its key runs the same action from the keyboard, and a toolbar button
  * runs it too.
  */
+#include "ed_clickhelp.h"
+#include "ed_dialogkeys.h"
 #include "ed_dialog.h"
 #include "ed_doodad.h"
 #include "ed_escape.h"
@@ -155,7 +157,7 @@ static struct {
 } const ed_menus[ED_MENUS] = {
     { S_MENU_FILE, ed_file_items, sizeof(ed_file_items) / sizeof(*ed_file_items) },
     { S_MENU_EDIT, ed_edit_items, sizeof(ed_edit_items) / sizeof(*ed_edit_items), Ed_NudgeMenu, ED_NUDGE_ROWS },
-    { S_MENU_VIEW, NULL, LAYER_COUNT + 1 + ED_GRID_ROWS }, /* and Snap to Game Camera (ed_gamecam.c), the grid's */
+    { S_MENU_VIEW, NULL, LAYER_COUNT + 2 + ED_GRID_ROWS }, /* and the click helpers', Snap to Game Camera, the grid's */
     { S_MENU_LAYER, ed_layer_items, sizeof(ed_layer_items) / sizeof(*ed_layer_items) },
     { S_MENU_SCENARIO, ed_scenario_items, sizeof(ed_scenario_items) / sizeof(*ed_scenario_items) },
     { S_MENU_ADVANCED, ed_advanced_items, sizeof(ed_advanced_items) / sizeof(*ed_advanced_items) },
@@ -359,7 +361,7 @@ void Ed_Ask(edAfter_t after) {
 
 void Ed_Shortcut(SDL_Event const *e) {
     bool const ctrl = e->key.keysym.mod & KMOD_CTRL;
-    if (Ed_ObjShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
+    if (Ed_ObjShortcut(e) || Ed_TrigShortcut(e) || Ed_ImportShortcut(e) || Ed_SoundShortcut(e) || Ed_GameCamKey(e) || Ed_NudgeShortcut(e) || Ed_ToolsKey(e)) return;
     if (e->key.keysym.sym == SDLK_ESCAPE && Ed_ScriptEscape()) return; /* the script window's: it closes */
     if (e->key.keysym.sym == SDLK_ESCAPE)
         ed.sel.index = -1, ed.brush.tool = -1, edd.object = edu.object = -1, edr.add = false, Ed_ClipCancel();
@@ -403,13 +405,18 @@ static edString_t Ed_CmdName(edCmd_t const *cmd) {
     return cmd->kind == CMD_PROPS ? cmd->rec.props->name : ed_cmd_names[cmd->kind][cmd->layer];
 }
 
+/* The name as text: a Trigger Editor edit's is one of that module's own strings. */
+static cstring_t Ed_CmdText(edCmd_t const *cmd) {
+    return cmd->kind == CMD_TRIGGERS ? Ed_TrigCmdName(cmd->rec.trig) : Ed_Text(Ed_CmdName(cmd));
+}
+
 /* An item as the menu shows it: its string, then the edit Undo or Redo would apply; its keys as World Editor writes
  * them (Ctrl+Z, Delete). */
 static void Ed_ItemText(edItem_t const *it, char *label, size_t size, char *keys, size_t ksize) {
     edCmd_t const *cmd = it->cmd ? it->cmd() : NULL;
     cstring_t const key = it->key == SDLK_DELETE ? Ed_Text(S_HOTKEY_DELETE)
                         : it->key == SDLK_HOME ? Ed_Text(S_HOTKEY_HOME) : SDL_GetKeyName(it->key);
-    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_Text(Ed_CmdName(cmd)));
+    if (cmd) snprintf(label, size, "%s %s", Ed_Text(it->label), Ed_CmdText(cmd));
     else snprintf(label, size, "%s", Ed_Text(it->label));
     if (!it->key) keys[0] = '\0';
     else snprintf(keys, ksize, "%s%s", it->plain ? "" : Ed_Text(S_HOTKEY_CTRL), key);
@@ -436,6 +443,7 @@ static void Ed_Menu(edItem_t const *items, uint32_t count) {
 static void Ed_ViewMenu(void) {
     nk_layout_row(ed.nk, NK_DYNAMIC, ED_ITEM_H, 2, (float[]){ 0.72f, 0.28f }); /* the toggle, its key */
     FOR_LOOP(i, LAYER_COUNT) nk_checkbox_label(ed.nk, Ed_Text(ed_places[i].name), &ed.layers[i]), Ed_ToolsViewKey(i);
+    Ed_ClickHelpMenu(), nk_spacing(ed.nk, 1); /* a toggle in the layers' rows, without a key */
     Ed_GameCamMenu();
     Ed_GridMenu();
 }
@@ -703,10 +711,12 @@ void Ed_Put(float x, float y, float w, float h) { nk_layout_space_push(ed.nk, nk
 /* The buttons along a dialog's lower right, labels from left to right, as [OKCancelButtons] places them: Right_Pos
  * and Left_Pos count from the corner, and a third button goes as far again to the left. The one pressed, else -1.
  * Escape presses Cancel, or the only button of a dialog with one, as in a Windows dialog (ed_escape.c); a question
- * with Yes and No alone does not take it. */
+ * with Yes and No alone does not take it. Return presses the first button where that is OK or the last is Cancel, and
+ * Tab walks the fields (ed_dialogkeys.c). */
 int Ed_Buttons(float w, float h, edString_t const *labels, uint32_t count) {
     edLayout_t const *b = &ed.lay[LAY_BUTTONS];
-    int hit = -1;
+    bool const enter = Ed_DialogKeys() && count && (labels[0] == S_OK || labels[count - 1] == S_CANCEL);
+    int hit = enter ? 0 : -1;
     FOR_LOOP(i, count) {
         uint32_t const j = count - 1 - i;
         float const x = w - (float)b->right[0] - (float)j * (float)(b->left[0] - b->right[0]);
@@ -833,6 +843,7 @@ static void Ed_DiscardDialog(void) {
 }
 
 void Ed_UIFrame(void) {
+    Ed_DialogKeysFrame();
     Ed_MenuBar();
     Ed_Toolbar();
     Ed_Palette();

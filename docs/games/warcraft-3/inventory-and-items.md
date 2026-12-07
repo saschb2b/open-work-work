@@ -236,6 +236,9 @@ replace `ItemData.slk` must include the `droppable` column and set it on rows
 whose scenario expects player drops; an omitted boolean parses as false and
 correctly blocks the manual drop path.
 
+A script's `UnitUseItem`, `UnitUseItemPoint` and `UnitUseItemTarget`, and a computer hero's potion or scroll, run
+this same slot path: [Using An Item From A Script](script-item-use.md).
+
 ## Soul Gem (`gsou` / `soul`, `AIso` / `Asou`)
 
 Soul Trap is owned by `CAbilitySoulTrap` in `skills/s_item.c`. `gsou` supplies
@@ -663,7 +666,10 @@ it can receive items. The player order checks the *giver's* `inv5` and item
 droppability. By contrast, scripted `UnitAddItem` may transfer an already-carried
 item through the same primitive without imposing player-order drop restrictions.
 It still honours special scripted item reattachment before general transfer.
-`UnitDropItemTarget` queues the normal handoff rather than teleporting the item.
+`UnitDropItemTarget` queues the normal handoff rather than teleporting the item. Onto a shop it still only tries
+the handoff and does not sell as a player's drag does: no 1.29.2 map, campaign map or `Blizzard.j` function gives an
+item to a shop by script (`UnitDropItemTargetBJ`, World Editor's "Issue Give Item Order", is the only wrapper and no
+retail map calls it), so there is no call pattern to follow.
 
 These behaviours are exercised by `wc3_items.carried_item_transfer*`,
 `wc3_items.targeted_give*`,

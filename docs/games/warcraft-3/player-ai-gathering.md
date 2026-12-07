@@ -73,11 +73,8 @@ A unit in a captain's roster is never taken for harvesting and never counted as 
 
 ## Not Done
 
-- **Expansion is still Human and Orc only.** `G_BotNextExpansion`, `G_BotNearestTownToMine` and
-  `G_BotExpansionPeon`/`G_BotSetExpansion` go by gold drop-offs and `Ahar` workers, and `undead.ai` expands with
-  `BasicExpansion(c_mines < 2, UNDEAD_MINE)`, that is by haunting the mine first.
-- **`MeleeTownHall(townid, hall)` builds a hall where `TownHasMine(townid) and not TownHasHall(townid)`**, a town
-  that has a mine and no hall. Towns here are halls, so that condition is never true.
+- Expansion for all four races, a town founded by a Haunted Mine and the Night Elf expansion's entangle are in
+  [expansion](player-ai-expansion.md).
 - **`StopGathering` does not stop Acolytes or Wisps inside a mine**; it names the three Harvest moves.
 
 ## Tests And Checks

@@ -136,6 +136,13 @@ bool W3Map_EncodeFile(w3MapFile_t const *file, uint8_t **out, uint32_t *size, ch
     return true;
 }
 
+uint8_t const *W3Map_Blob(w3MapFile_t const *file, uint32_t *size) {
+    blobFile_t const *blob = file ? file->data : NULL;
+    bool const held = blob && (file->kind == W3F_J || file->kind == W3F_SHD || file->kind == W3F_WTG || file->kind == W3F_WCT);
+    *size = held ? ARRAY_COUNT(blob->bytes) : file ? ARRAY_COUNT(file->bytes) : 0;
+    return held ? blob->bytes : file ? file->bytes : NULL;
+}
+
 bool W3Map_RoundTrips(w3MapFile_t *file) {
     uint8_t *out;
     uint32_t size;

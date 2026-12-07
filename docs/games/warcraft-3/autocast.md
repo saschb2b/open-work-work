@@ -95,6 +95,10 @@ clears it and nothing brings it back, a morph or an illusion goes through the
 same spawn ([Illusions](#illusions)), and a hero that learns such an ability
 later is not switched on, because the default is applied at spawn only.
 
+Raise Dead's autocast looks for corpses within the caster's acquisition range (`raise_dead_search_range` in
+`s_undead_abilities.c`: 600 for the Necromancer), not within the row's `Area1` (900). Whether 1.29.2 searches the
+one or the other is not measured.
+
 Not in the table, and still off until the player switches them on: Carrion
 Beetles `AUcb` ([Carrion Beetles](carrion-beetles.md)), Essence of Blight `Arpl`
 and Spirit Touch `Arpm` on the Obsidian Statue, and the workers' Repair, Renew
@@ -275,12 +279,12 @@ The rows have `Rng1=500` and no `Area1`, and `DataA` is Mana Loss (0 in every st
 
 Abolish Magic has no cooldown (`Cool1=0`), so a Dryad with mana casts it at every acquisition slot (300 ms) while a unit qualifies, which is what wears a summon down, and not at all when none does.
 
-What it removes depends on each buff's side, and that is not in `AbilityBuffData.slk`: the producer of a status sets `WC3_STATUS_BUFF_POSITIVE` or `WC3_STATUS_BUFF_NEGATIVE` ([status effects](status-effects.md)). Slow (`Bslo`) and Frost Armor (`BUfa`) are classified with this change. A status whose producer sets neither is left alone by Abolish Magic, by hand or by autocast; those producers are still to be classified one by one.
+What it removes depends on each buff's side, which is not a column of `AbilityBuffData.slk`: a status has the side its producer set, else its buff's side from the target lists of the abilities that apply it ([Buff sides](dispel-magic.md#buff-sides)). A buff with neither, such as the engine's stun `Bstu`, is left alone by Abolish Magic, by hand or by autocast.
 
 ### Not covered
 
 - The `...on` and `...off` order strings (`autodispelon`, `frostarmoron`, `parasiteon`, `frenzyon`) are in the order table but, as for `healon`, no procedure answers them; the command card and `G_SetUnitAutocast` are the ways in.
-- Frenzy's `DataB` is Movement Speed Increase in the data; `status_apply_authored_modifiers` applies it as an armor reduction.
+- Frenzy's `DataB` (Movement Speed Increase) is applied as movement speed by `status_apply_authored_modifiers` ([Which field holds a movement-speed bonus](unit-stat-modifiers.md#which-field-holds-a-movement-speed-bonus)); `S_FrenzyArmorDelta` returns 0.
 
 ## Auto Repair target policy
 

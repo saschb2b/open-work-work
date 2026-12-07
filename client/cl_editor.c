@@ -148,6 +148,7 @@ int CL_EditorRun(getEditorAPI_t get, cstring_t map) {
         last = now;
         int const limit = Cvar_Integer("com_frame_limit", 0);
         if (limit > 0 && ++frames >= (uint32_t)limit) open = false;
+        if (Com_ParentGone(now)) open = false; /* a hidden, scripted editor whose script is gone (sys_parent.c) */
         CL_ReapProcesses(); /* a test-play game that ended */
         uint32_t const spent = SDL_GetTicks() - now;
         if (open && spent < EDITOR_FRAME_MS) SDL_Delay(EDITOR_FRAME_MS - spent);

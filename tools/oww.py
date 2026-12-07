@@ -10,6 +10,7 @@
   tools/oww.py shot [START] [--roc] [--frame N] [--size WxH] [-- extra engine args]
   tools/oww.py roundtrip [MAP ...]                  maptool -roundtrip over maps; print the ones that fail
   tools/oww.py melee [MAP ...]                      maptool -melee over maps; print the ones its rule does not predict
+  tools/oww.py jassgen [MAP ...]                    maptool -jassgen over maps; count what the generated script parts match
   tools/oww.py misc [MAP ...]                       maptool -misc over maps; sum their gameplay constants and interface
 
 It runs from any shell on any platform (`python tools/oww.py ...` where there is no `python3`). On Windows it
@@ -45,6 +46,10 @@ Local archives). It prints the report of each map that does not round-trip.
 `melee` asks of the same maps whether World Editor's melee rule (docs/editor/melee.md) predicts war3map.w3i's
 melee flag, and prints each map it does not.
 
+`jassgen` writes each part of war3map.j from the same maps' files and triggers and counts the parts that stand in
+the map's own script as generated (docs/editor/map-script.md, docs/editor/triggers.md); every line is in
+build/logs/jassgen.log.
+
 `misc` reads the same maps' war3mapMisc.txt and war3mapSkin.txt with World Editor's metadata
 (docs/editor/gameplay-constants.md), sums their keys and prints each map with a key the editor's text edit would lose.
 
@@ -64,6 +69,7 @@ import io
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -187,6 +193,54 @@ def tool_env() -> dict[str, str]:
     return {**os.environ, "PATH": os.pathsep.join([*dirs, os.environ.get("PATH", "")])}
 
 
+class Stopped(BaseException):
+    """SIGTERM or SIGHUP reached the tool (a closed terminal or agent session, a killed `timeout`). It unwinds like
+    Ctrl-C, so run_owned stops the tool's children on the way out; MCP's tool errors (SystemExit) do not catch it."""
+
+
+def stop_on_signals() -> None:
+    """Without this, SIGTERM and SIGHUP end Python at once: no `finally` runs and the children run on."""
+    def stop(signum, _frame):
+        raise Stopped(signum)
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):  # Windows has no SIGHUP
+            signal.signal(getattr(signal, name), stop)
+
+
+def stop_child(proc: subprocess.Popen, grace: float = 5.0) -> None:
+    """End a child and what it started: its process group on POSIX (run_owned starts it in one of its own: make's
+    test programs, the game), the process tree on Windows. SIGTERM first, so a game shuts down; SIGKILL after grace."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+        proc.wait(timeout=grace)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+    except ProcessLookupError:  # it ended between the poll and the signal
+        pass
+    proc.kill()  # a no-op for an ended child; Windows, when taskkill could not end it
+    proc.wait()
+
+
+def run_owned(cmd: list[str], timeout: float | None = None, **kwargs) -> subprocess.CompletedProcess:
+    """subprocess.run for a child this tool owns, its output captured as text: on every way out of the tool (a
+    timeout, an exception, Ctrl-C, Stopped) the child and everything it started are stopped, so no game or test
+    program outlives the tool. See .claude/rules/tools.md."""
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                          errors="replace", start_new_session=os.name != "nt", **kwargs) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except BaseException:
+            stop_child(proc)
+            raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def keep_log(name: str, text: str) -> Path:
     LOGS.mkdir(parents=True, exist_ok=True)
     path = LOGS / f"{name}.log"
@@ -213,7 +267,7 @@ def run_make(kind: str = "build", *more: str) -> tuple[bool, str]:
     jobs = [] if kind == "test" else [f"-j{os.cpu_count() or 4}"]
     cmd, env = make_command([*jobs, *args])
     started = time.time()
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    proc = run_owned(cmd, cwd=ROOT, env=env)
     out = proc.stdout + proc.stderr
     log = keep_log("make-" + re.sub(r"[^A-Za-z0-9_.=-]+", "_", "_".join(args)).strip("_")[:80], out)
     head = f"make {' '.join(args)}: {'ok' if proc.returncode == 0 else f'exit {proc.returncode}'} " \
@@ -248,8 +302,7 @@ def run_test(suite: str, pattern: str = "", roc: bool = False) -> tuple[bool, st
     if program == ENGINE_TESTS:
         cmd = [str(ROOT / binary), "-data", "build/tests", *([] if roc else ["-tft"]), "+dedicated", "1", "+test", pattern]
     started = time.time()
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          env=tool_env())
+    proc = run_owned(cmd, cwd=ROOT, env=tool_env())
     lines = (proc.stdout + proc.stderr).splitlines()
     log = keep_log(f"test-{suite}", "\n".join(lines) + "\n")
     found = complaints_of(lines)
@@ -474,7 +527,7 @@ def shot(start: str = "menu", roc: bool = False, frame: int = 0, size: str = "19
     # --home: the game's user folder is <home>/warcraft-3 (maps in its Maps/), not the player's own.
     root = str(Path(home).resolve()) if home else ""
     env = {**tool_env(), **({"XDG_DATA_HOME": root, "APPDATA": root} if home else {})}
-    proc = subprocess.run(cmd, cwd=out_dir, capture_output=True, text=True, timeout=600, env=env)
+    proc = run_owned(cmd, timeout=600, cwd=out_dir, env=env)
     log = (proc.stdout + proc.stderr).splitlines()
     (out_dir / "log.txt").write_text("\n".join(log) + "\n")
     shots = sorted((out_dir / "screenshots").glob("shot*.jpg"))
@@ -504,12 +557,23 @@ def roundtrip(maps: list[str] | None = None) -> tuple[bool, str]:
         if not ok:
             return False, text
     jobs = [[m] for m in maps] if maps else data_maps()
-    failed = []
+    failed, lines = [], []
     for job in jobs:
-        proc = subprocess.run([str(MAPTOOL), "-roundtrip", *job], capture_output=True, text=True, env=tool_env())
+        # UI\TriggerData.txt of the map's edition reads its war3map.wtg and war3map.wct as triggers
+        tft = job[0].lower().endswith(".w3x")
+        tables = [arg for name in ("War3.mpq", "War3x.mpq")[:2 if tft else 1] for arg in ("-data", str(data_dir() / name))]
+        proc = subprocess.run([str(MAPTOOL), "-roundtrip", *job, *tables], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=tool_env())
+        lines += [line for line in proc.stdout.splitlines() if ": triggers " in line]
         if proc.returncode:
             failed.append((proc.stdout + proc.stderr).strip() or f"roundtrip {' '.join(job)}: exit {proc.returncode}")
-    head = f"roundtrip: {len(jobs)} maps, {len(failed)} do not round-trip"
+    keep_log("roundtrip-triggers", "\n".join(lines) + "\n")
+    total = {key: sum(int(n) for line in lines for n in re.findall(rf"(\d+) {key}", line))
+             for key in ("variables", "triggers", "functions", "parameters")}
+    held = sum(": triggers ok" in line for line in lines)
+    head = (f"roundtrip: {len(jobs)} maps, {len(failed)} do not round-trip; triggers of {held} maps read and written "
+            f"back byte for byte, {sum(': triggers none' in line for line in lines)} maps without: "
+            + ", ".join(f"{n} {key}" for key, n in total.items()))
     return not failed, "\n".join([head, *failed])
 
 
@@ -529,6 +593,33 @@ def melee(maps: list[str] | None = None) -> tuple[bool, str]:
             failed.append((proc.stdout + proc.stderr).strip() or f"melee {' '.join(job)}: exit {proc.returncode}")
     head = f"melee: {len(jobs)} maps, {flagged} with the melee flag, {len(failed)} the rule does not predict"
     return not failed, "\n".join([head, *failed])
+
+
+def jassgen(maps: list[str] | None = None) -> tuple[bool, str]:
+    if not MAPTOOL.exists() and not MAPTOOL.with_suffix(".exe").exists():
+        ok, text = run_make("build")
+        if not ok:
+            return False, text
+    jobs = [[m] for m in maps] if maps else data_maps()
+    lines = []
+    for job in jobs:
+        tft = job[0].lower().endswith(".w3x")
+        names = ("War3.mpq", "War3Local.mpq", "War3x.mpq", "War3xLocal.mpq")[:4 if tft else 2]
+        tables = [arg for name in names if (data_dir() / name).exists() for arg in ("-data", str(data_dir() / name))]
+        proc = subprocess.run([str(MAPTOOL), "-jassgen", *job, *tables, "-v"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=tool_env())
+        lines += proc.stdout.splitlines()
+    keep_log("jassgen", "\n".join(lines) + "\n")
+    trig = [line.split(": triggers:", 1)[1] for line in lines if ": triggers:" in line]
+    pieces = ("variables", "InitGlobals", "custom script", "InitCustomTriggers", "RunInitializationTriggers")
+    parts = [f"{key} {sum(f' {key} ok,' in t for t in trig)} of {sum(f' {key} none,' not in t for t in trig)}"
+             for key in pieces]
+    custom = [re.search(r"custom text (\d+) of (\d+)", t) for t in trig]
+    parts.append(f"custom-text triggers {sum(int(m[1]) for m in custom if m)} of {sum(int(m[2]) for m in custom if m)}")
+    head = (f"jassgen: {len(jobs)} maps, {sum('rewrite byte-identical' in line for line in lines)} rewritten byte for "
+            f"byte, {sum('whole script byte-identical' in line for line in lines)} whole scripts byte for byte; "
+            f"triggers of {len(trig)} maps, pieces in the map's script as generated: " + ", ".join(parts))
+    return True, head
 
 
 MISC_LINE = re.compile(r"misc .*: (war3map\w+\.txt) \d+ bytes, (\d+) keys, (\d+) of no field, (\d+) of no value")
@@ -583,6 +674,8 @@ def main() -> int:
     r.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     m = sub.add_parser("melee", help="World Editor's melee rule against the maps' melee flag")
     m.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
+    j = sub.add_parser("jassgen", help="the generated script parts against the maps' own scripts")
+    j.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     c = sub.add_parser("misc", help="the maps' war3mapMisc.txt and war3mapSkin.txt against World Editor's metadata")
     c.add_argument("maps", nargs="*", help="map files; default every map of the data folder")
     argv = sys.argv[1:]
@@ -598,8 +691,8 @@ def main() -> int:
                     else run_docs() if args.cmd == "docs" else run_test(args.suite, args.pattern, args.roc))
         print(text)
         return 0 if ok else 1
-    if args.cmd in ("roundtrip", "melee", "misc"):
-        ok, text = {"roundtrip": roundtrip, "melee": melee, "misc": misc}[args.cmd](args.maps)
+    if args.cmd in ("roundtrip", "melee", "jassgen", "misc"):
+        ok, text = {"roundtrip": roundtrip, "melee": melee, "jassgen": jassgen, "misc": misc}[args.cmd](args.maps)
         print(text)
         return 0 if ok else 1
     picture, text = shot(args.start, args.roc, args.frame, args.size, extra, args.hidden, args.home)
@@ -608,4 +701,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    stop_on_signals()
+    try:
+        sys.exit(main())
+    except (KeyboardInterrupt, Stopped) as stop:  # the children were stopped on the way here (run_owned)
+        print(f"stopped by {'Ctrl-C' if isinstance(stop, KeyboardInterrupt) else signal.Signals(stop.args[0]).name}")
+        sys.exit(130 if isinstance(stop, KeyboardInterrupt) else 128 + stop.args[0])

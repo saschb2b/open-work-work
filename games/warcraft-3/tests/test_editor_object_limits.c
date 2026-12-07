@@ -61,10 +61,10 @@ static bool TL_Dialog(cstring_t limits) {
     return true;
 }
 
-/* On hXft's Hit Points in each edition: Enter's dialog names the metadata's limits and a value past them is set to
- * the limit; Shift+Enter's names none and keeps what was typed; the window's Edit menu has the edit without limits
- * as an item with its key, which takes a negative number; a Shift double click opens it too. On the name, a text, the
- * item is grey and Shift+Enter opens nothing. */
+/* On hXft's Hit Points in each edition: Enter's dialog names the metadata's limits and a value past them is put to
+ * the limit in the field, which a second Enter takes; Shift+Enter's names none and keeps what was typed; the window's
+ * Edit menu has the edit without limits as an item with its key, which takes a negative number; a Shift double click
+ * opens it too. On the name, a text, the item is grey and Shift+Enter opens nothing. */
 static void TL_Step(void) {
     static cstring_t const walk[] = { "Modul-#", "Objekt-Editor-#", "Standard-Einheiten-#", "Mensch-#", "Nahkampf-#",
                                       "Einheiten-#", "Fußvolk-#", "Werte-# - Trefferpunkte-#", NULL };
@@ -78,29 +78,35 @@ static void TL_Step(void) {
     case 2: if (TL_Dialog(tl_editions[tl_ed].limits)) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
     case 3: TE_Type("999999"), te.stage++; break;
     case 4: TE_Key(SDLK_RETURN, 0), te.stage++; break;
-    case 5:
+    case 5: /* past the limit: the limit goes into the field first, nothing is set, and Return again takes it */
+        if (ed.dialog != DLG_OBJECT || strcmp(edoe.value, tl_editions[tl_ed].max)) break;
+        T_EQ(TL_Stored(), 0);
+        SDL_PushEvent(&(SDL_Event){ .key = { .type = SDL_KEYUP, .state = SDL_RELEASED, .keysym = { .sym = SDLK_RETURN } } });
+        TE_Key(SDLK_RETURN, 0), te.stage++;
+        break;
+    case 6:
         if (ed.dialog != DLG_NONE || !TL_Hp(tl_editions[tl_ed].max)) break;
         T_EQ(TL_Stored(), atoi(tl_editions[tl_ed].max)); /* past the limit: the limit */
         TE_Key(SDLK_RETURN, KMOD_LSHIFT), te.stage++;
         break;
-    case 6: if (TL_Dialog("(no limits)")) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
-    case 7: TE_Type("999999"), te.stage++; break;
-    case 8: TE_Key(SDLK_RETURN, 0), te.stage++; break;
-    case 9:
+    case 7: if (TL_Dialog("(no limits)")) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
+    case 8: TE_Type("999999"), te.stage++; break;
+    case 9: TE_Key(SDLK_RETURN, 0), te.stage++; break;
+    case 10:
         if (ed.dialog != DLG_NONE || !TL_Hp("999999")) break;
         T_EQ(TL_Stored(), 999999);
         if (TE_Click(TL_T("Bearbeiten-#"))) te.stage++;
         break;
-    case 10:
+    case 11:
         if (!TE_Find(TL_FREE)) break;
         snprintf(key, sizeof(key), "%s", TL_T("UMSCH-#+"));
         T_ASSERT(TE_Drawn(key) && !TE_Grey(TL_FREE)); /* its key beside it: World Editor's name of Shift */
         if (TE_Click(TL_FREE)) te.stage++;
         break;
-    case 11: if (TL_Dialog("(no limits)")) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
-    case 12: TE_Type("-5"), te.stage++; break;
-    case 13: TE_Key(SDLK_RETURN, 0), te.stage++; break;
-    case 14: {
+    case 12: if (TL_Dialog("(no limits)")) TE_Key(SDLK_a, KMOD_LCTRL), te.stage++; break;
+    case 13: TE_Type("-5"), te.stage++; break;
+    case 14: TE_Key(SDLK_RETURN, 0), te.stage++; break;
+    case 15: {
         if (ed.dialog != DLG_NONE || !TL_Hp("-5")) break;
         T_EQ(TL_Stored(), -5);
         teText_t const *t = TE_Find(TL_T("Werte-# - Trefferpunkte-#"));
@@ -109,23 +115,23 @@ static void TL_Step(void) {
         te.release = true, te.stage++;
         break;
     }
-    case 15:
+    case 16:
         if (!TL_Dialog("(no limits)")) break;
         SDL_SetModState(KMOD_NONE);
         TE_Key(SDLK_ESCAPE, 0), te.stage++;
         break;
-    case 16: if (ed.dialog == DLG_NONE && TE_Click(TL_T("Text-# - Name-#"))) te.stage++; break;
-    case 17: TE_Key(SDLK_RETURN, KMOD_LSHIFT), te.stage++; break;
-    case 18:
+    case 17: if (ed.dialog == DLG_NONE && TE_Click(TL_T("Text-# - Name-#"))) te.stage++; break;
+    case 18: TE_Key(SDLK_RETURN, KMOD_LSHIFT), te.stage++; break;
+    case 19:
         T_ASSERT(ed.dialog == DLG_NONE); /* a text has no limits to lift */
         if (TE_Click(TL_T("Bearbeiten-#"))) te.stage++;
         break;
-    case 19:
+    case 20:
         if (!TE_Find(TL_FREE)) break;
         T_ASSERT(TE_Grey(TL_FREE));
         TE_Key(SDLK_ESCAPE, 0), te.stage++;
         break;
-    case 20:
+    case 21:
         if (ed.doc.done) {
             Ed_Undo();
             break;
@@ -142,7 +148,7 @@ TEST(editor, object_editor_names_a_fields_limits_and_edits_without_them) {
         Cvar_Set("fs_expansion", tl_editions[e].expansion);
         tl_ed = e, tl_click = 0;
         TE_Run(tl_editions[e].map);
-        T_EQ(te.stage, 21u);
+        T_EQ(te.stage, 22u);
     }
     Cvar_Set("fs_expansion", "0");
 }

@@ -53,10 +53,10 @@ BZ_SIMPLE_SPELL_PROC(AbilitySpiritBeast) { S_SummonAbilityUnits(caster, spell->c
 BZ_SIMPLE_SPELL_PROC(AbilityReincarnationCampaign) { campaign_toggle_execute(caster, st, spell); }
 BZ_SIMPLE_SPELL_PROC(AbilityFeedbackCampaign) { campaign_toggle_execute(caster, st, spell); }
 /* Abolish Magic removes hostile positive effects and allied negative effects. Positive buffs on friendly units and
- * unclassified statuses stay. */
+ * statuses with no side stay. The side used to be only what the producer set, which most do not; the buff's own side
+ * (g_buff_side.c) now covers the rest. */
 static bool abolish_removes(heroabilitystatus_t const *status, bool friendly) {
-    uint32_t polarity = status->buff_flags & (WC3_STATUS_BUFF_POSITIVE | WC3_STATUS_BUFF_NEGATIVE);
-    return polarity == (friendly ? WC3_STATUS_BUFF_NEGATIVE : WC3_STATUS_BUFF_POSITIVE) &&
+    return unit_status_side(status) == (friendly ? WC3_STATUS_BUFF_NEGATIVE : WC3_STATUS_BUFF_POSITIVE) &&
         unit_status_can_magic_dispel(status);
 }
 

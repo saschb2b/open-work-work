@@ -496,6 +496,8 @@ uint32_t G_AbilityDataGeneration(void);
 AbilityData_t const *G_AbilityDataName(cstring_t name);
 abilityLevel_t const *G_AbilityLevel(uint32_t id, uint32_t level);
 AbilityBuffData_t const *G_AbilityBuffData(uint32_t id);
+/* g_buff_side.c: the buff's side from the target lists of the abilities that apply it, 0 when they give none. */
+uint32_t G_BuffSide(uint32_t buff);
 uint32_t G_AbilityCode(uint32_t id);
 uint32_t G_AbilityCodeName(cstring_t name);
 bool G_AbilityHasUnitIdOverride(uint32_t id);

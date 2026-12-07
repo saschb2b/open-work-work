@@ -9,7 +9,7 @@
  * with it. */
 
 /* A new player as the 1.29.2 maps hold one: its controller and race, no flags and no ally priorities, its start where
- * the map's start location for it stands or else the playable area's centre, its name "<WESTRING_PLAYER> n" in
+ * the map's start location for it stands, or where W3_PlaceStart puts a new one, or else the playable area's centre, its name "<WESTRING_PLAYER> n" in
  * war3map.wts (the 1.29.2 maps' "Spieler 1", "Player 1"), a member of the first force when no force holds it. */
 typedef struct {
     uint32_t number, type, race;
@@ -20,6 +20,10 @@ typedef struct {
 /* Adds the player in war3map.w3i's number order; false, logged, when it is there already, past the map's player
  * slots, or memory ran out. units may be NULL. */
 bool W3_AddPlayer(w3iFile_t *w3i, wtsFile_t *wts, unitsFile_t *units, w3NewPlayer_t const *p);
+/* A start location for one of the map's players, on the free spot nearest the camera bounds' centre (a start
+ * location's side from every other player's start), and the player's start in war3map.w3i with it; false, logged,
+ * when the map has no such player or memory ran out. The Scenario dialog's new players and New Map's player 1. */
+bool W3_PlaceStart(w3iFile_t *w3i, unitsFile_t *units, uint32_t number, w3UnitSite_t const *start);
 /* Takes the player out of war3map.w3i, the forces' and the other players' ally masks, and its start locations out of
  * war3mapUnits.doo (units may be NULL); false when the map has no such player. */
 bool W3_RemovePlayer(w3iFile_t *w3i, unitsFile_t *units, uint32_t number);

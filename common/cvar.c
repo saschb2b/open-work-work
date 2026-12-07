@@ -677,6 +677,9 @@ void Cvar_Init(void) {
     Cvar_GetD("vid_native",       "0",                 CVAR_ARCHIVE, "use the current desktop resolution instead of vid_mode");
     Cvar_GetD("vid_fullscreen",   "0",                 CVAR_ARCHIVE, "window mode: 0=windowed, 1=fullscreen");
     Cvar_GetD("vid_modes",        "0",                 0,            "log SDL display modes during video initialization");
+    /* Registered here so the documented `+vid_hidden 1` is applied before the window opens: an unregistered name
+     * stayed a late command, ran after R_Init and was refused, and the "hidden" run showed its window. */
+    Cvar_GetD("vid_hidden",       "0",                 0,            "create the window hidden (scripted captures)");
     Cvar_GetD("r_particles",      "2",                 CVAR_ARCHIVE | CVAR_UI,
               "particle emitters: 0=low (a quarter of the emissions), 1=medium (half), 2=high (all)");
     Cvar_GetD("r_ground_cull",    "1",                 CVAR_ARCHIVE, "skip off-screen Warcraft III ground segments");

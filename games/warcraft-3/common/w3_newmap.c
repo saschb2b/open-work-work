@@ -19,6 +19,7 @@
 #include "games/warcraft-3/common/w3_placing.h"
 #include "games/warcraft-3/common/w3_props.h"
 #include "games/warcraft-3/common/w3_resize.h"
+#include "games/warcraft-3/common/w3_scenario.h"
 #include "games/warcraft-3/common/war3map_vertices.h"
 #include "common/mapinfo.h"
 #include <stdlib.h>
@@ -124,7 +125,8 @@ static bool W3_NewInfo(w3NewMap_t const *in, w3eFile_t const *w3e, w3iFile_t *w,
     w->playerList = calloc(1, sizeof(w3iPlayer_t)), w->forces = calloc(1, sizeof(w3iForce_t));
     if (!w->playerList || !w->forces) return false;
     ARRAY_COUNT(w->playerList) = ARRAY_COUNT(w->forces) = 1;
-    /* TODO: where World Editor 1.29.2 puts a new map's player 1 (here the map's middle, the world's origin) */
+    /* TODO: where World Editor 1.29.2 puts a new map's player 1 (here the map's middle, the world's origin, with a
+     * start location on it when W3_NewMap is given one) */
     w->playerList[0] = (w3iPlayer_t){ .type = W3_PLAYER_USER, .race = W3_PLAYER_RACE };
     w->forces[0] = (w3iForce_t){ .players = W3_ALL_PLAYERS };
     snprintf(player, sizeof(player), "%s 1", in->texts[W3N_PLAYER]);
@@ -229,6 +231,11 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
         w3r->version = W3_NEW_W3R;
         ok = W3_NewHeader(doc, in->texts[W3N_NAME], w3i) || (snprintf(err, errsz, "out of memory"), false);
     }
+    if (ok && in->start) { /* player 1's start as a start location, so it shows and the next player's goes beside it */
+        w3UnitSite_t site = *in->start;
+        site.w3e = w3e, site.subver = units->subver;
+        ok = W3_PlaceStart(w3i, units, 0, &site) || (snprintf(err, errsz, "out of memory for its start location"), false);
+    }
     w3MapFile_t const files[] = {
         { .name = "war3map.w3e", .kind = W3F_W3E, .data = w3e },
         { .name = "war3map.w3i", .kind = W3F_W3I, .data = w3i },
@@ -242,14 +249,7 @@ bool W3_NewMap(w3NewMap_t const *in, w3MapDoc_t *doc, char *err, size_t errsz) {
         if (ok) ok = W3Map_Add(doc, &files[i], err, errsz);
         else W3_FreeFile(files[i].kind, files[i].data);
     }
-    if (ok && in->triggers) {
-        w3Bytes_t wtg = { 0 }, wct = { 0 };
-        if (!W3_WriteTriggers(in->triggers, &wtg, &wct)) ok = (snprintf(err, errsz, "out of memory for its triggers"), false);
-        w3MapFile_t tg = { .name = "war3map.wtg", .kind = W3F_RAW, .bytes = wtg.bytes }, ct = { .name = "war3map.wct", .kind = W3F_RAW, .bytes = wct.bytes };
-        ARRAY_COUNT(tg.bytes) = ARRAY_COUNT(wtg.bytes), ARRAY_COUNT(ct.bytes) = ARRAY_COUNT(wct.bytes);
-        if (ok && !(ok = W3Map_Add(doc, &tg, err, errsz))) free(wct.bytes);
-        else if (ok) ok = W3Map_Add(doc, &ct, err, errsz);
-    }
+    if (ok && in->triggers) ok = W3Map_WriteTriggers(doc, in->triggers, err, errsz);
     if (ok) ok = W3_NewDerived(in, doc, err, errsz);
     if (!ok) W3Map_Free(doc);
     return ok;

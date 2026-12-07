@@ -11,6 +11,7 @@ OperatorCompareBoolean=0,boolexpr,EqualNotEqualOperator,boolexpr
 
 [TriggerActions]
 MeleeStartingAI=0,nothing
+_MeleeStartingAI_Category=TC_TEST
 TestVictory=0,nothing
 _TestVictory_ScriptName=MeleeInitVictoryDefeat
 DoNothing=0,nothing
@@ -31,3 +32,22 @@ Trigger01Conditions=0
 Trigger01Actions=2
 Trigger01Action01=MeleeStartingAI
 Trigger01Action02=TestVictory
+
+// The Trigger Editor (docs/editor/triggers.md): a function category with its icon, variable types, their defaults
+// (retail's integer starts at 0, not 7) and a preset, with values no retail file has.
+[TriggerCategories]
+TC_TEST=WESTRING_TRIGCAT_TEST,ReplaceableTextures\WorldEditUI\Test-Actions-R
+
+[TriggerTypes]
+integer=0,1,1,WESTRING_TRIGTYPE_integer
+timer=0,1,0,WESTRING_TRIGTYPE_timer
+unitcode=0,1,1,WESTRING_TRIGTYPE_unitcode,integer
+string=0,1,1,WESTRING_TRIGTYPE_string
+player=0,1,1,WESTRING_TRIGTYPE_player
+
+[TriggerTypeDefaults]
+integer=7
+timer=CreateTimer(),WESTRING_TRIGDEFAULT_TIMER
+
+[TriggerParams]
+PlayerTest=0,player,Player(3),WESTRING_PLAYER_TEST

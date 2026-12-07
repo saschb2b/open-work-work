@@ -943,23 +943,22 @@ uint32_t UnitItemInSlot(jass_t *j) {
     if (!item) return jass_pushnullhandle(j, "item");
     return jass_pushlighthandle(j, item, "item");
 }
+/* The three use natives order the unit to use an item it carries as a click on that item's slot does
+ * (G_OrderUseItem): with no target, at a point, or on a widget. They return whether the order was taken; they were
+ * stubs that returned false, so Monolith's computer ally never used its shard. */
 uint32_t UnitUseItem(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_NONE)));
 }
 uint32_t UnitUseItemPoint(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    //float x = jass_checknumber(j, 3);
-    //float y = jass_checknumber(j, 4);
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    spellTarget_t const aim = { .type = SPELL_TARGET_POINT, .point = { jass_checknumber(j, 3), jass_checknumber(j, 4) } };
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &aim));
 }
 uint32_t UnitUseItemTarget(jass_t *j) {
-    //edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    //handle_t whichItem = jass_checkhandle(j, 2, "item");
-    //handle_t target = jass_checkhandle(j, 3, "widget");
-    return jass_pushboolean(j, 0);
+    edict_t *whichUnit = jass_checkhandle(j, 1, "unit"), *whichItem = jass_checkhandle(j, 2, "item");
+    edict_t *target = jass_checkhandle(j, 3, "widget");
+    return jass_pushboolean(j, G_OrderUseItem(whichUnit, whichItem, &MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = target)));
 }
 uint32_t GetUnitRallyPoint(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
