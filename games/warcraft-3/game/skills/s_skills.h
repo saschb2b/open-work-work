@@ -683,6 +683,8 @@ bool S_CastPointTargetSpell(edict_t *caster, uint32_t code, vec2_t const *point)
 bool S_CastUnitTargetSpell(edict_t *caster, uint32_t code, edict_t *target);
 bool S_CastNearestCouplePartner(edict_t *caster, uint32_t code);
 void S_CoupleInstantApproachThink(edict_t *thinker);
+bool S_CastCoupleWith(edict_t *caster, uint32_t code, edict_t *partner);
+edict_t *S_CoupleApproach(edict_t const *unit);
 bool S_AutocastAcquireUnit(edict_t *caster, uint32_t code, bool friendly, bool wounded, float fallback_range);
 /* An ability's own reason to autocast on `target`; s_spell.c's acquisition asks it before the ordinary validation. */
 typedef bool (*autocastSense_t)(edict_t *caster, uint32_t code, edict_t *target);
