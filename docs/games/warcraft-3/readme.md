@@ -118,6 +118,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Way Gates](way-gates.md)
 - [Inventory And World Items](inventory-and-items.md)
 - [Using An Item From A Script](script-item-use.md): `UnitUseItem`, `UnitUseItemPoint`, `UnitUseItemTarget` on a click's path.
+- [Random Item Natives](random-item-natives.md): `ChooseRandomItem` by `oldLevel`, `ChooseRandomItemEx` by `Level` and class, and the evidence.
 - [Map Trigger Strings in Authored Names](trigger-strings.md)
 - [Trigger Event Dispatch And Response Context](trigger-events.md): queued event actions, immediate `TriggerExecute`, and nested coroutine context.
 - [JASS Local Player And Per-Player Values](jass-local-player.md): `GetLocalPlayer()` stored in variables, per-player lanes, local-player `if` chains, accepted desync limits.

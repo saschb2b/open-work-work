@@ -60,6 +60,7 @@ nav:
         - Long Spawn Games: games/warcraft-3/long-spawn-games.md
         - Inventory And World Items: games/warcraft-3/inventory-and-items.md
         - Using An Item From A Script: games/warcraft-3/script-item-use.md
+        - Random Item Natives: games/warcraft-3/random-item-natives.md
         - Breakable Destructables: games/warcraft-3/breakable-destructables.md
         - UI System: games/warcraft-3/architecture/ui.md
         - UI Flow: games/warcraft-3/architecture/ui-flow.md

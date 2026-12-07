@@ -1554,12 +1554,16 @@ uint32_t RemoveUnitFromAllStock(jass_t *j) {
     return 0;
 }
 
-static bool JassRandomItemEligible(ItemData_t const *row, int32_t level, uint32_t type) {
-    if (!row->pickRandom || row->level != level) return false;
+/* `old` is ChooseRandomItem, the Reign of Chaos native: any class, matched on oldLevel ("Level (Unclassified)"), the
+ * levels 0 to 10 The Frozen Throne kept when it reclassified Level to 0 to 8; ChooseRandomItemEx matches Level and
+ * class. Fix: ChooseRandomItem matched Level like the Ex native, so level 1 also drew the Level 1 permanents (clsd,
+ * rag1, rin1, rst1) beside the four oldLevel 1 tomes, and levels 9 and 10 drew nothing. */
+static bool JassRandomItemEligible(ItemData_t const *row, int32_t level, uint32_t type, bool old) {
+    if (!row->pickRandom || (old ? row->oldLevel : row->level) != level) return false;
     return type == 8 || G_ItemTypeFromClass(row->itemClass) == type;
 }
 
-static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested_type) {
+static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested_type, bool old) {
     uint32_t item_count, count = 0;
     ItemData_t const *items = G_ItemDataRows(&item_count);
     uint32_t selected_index;
@@ -1574,7 +1578,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
      * values so SetRandomSeed() remains predictable.
      */
     FOR_LOOP(i, item_count)
-        if (JassRandomItemEligible(items + i, requested_level, requested_type)) count++;
+        if (JassRandomItemEligible(items + i, requested_level, requested_type, old)) count++;
 
     if (!count) return 0;
 
@@ -1584,7 +1588,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
      * Second pass returns the selected candidate.
      */
     FOR_LOOP(i, item_count) {
-        if (!JassRandomItemEligible(items + i, requested_level, requested_type)) continue;
+        if (!JassRandomItemEligible(items + i, requested_level, requested_type, old)) continue;
         if (selected_index--) continue;
         return items[i].id;
     }
@@ -1595,7 +1599,7 @@ static uint32_t JassChooseRandomItem(int32_t requested_level, uint32_t requested
 
 uint32_t ChooseRandomItem(jass_t *j) {
     int32_t level = jass_checkinteger(j, 1);
-    uint32_t item_id = JassChooseRandomItem(level, 8);
+    uint32_t item_id = JassChooseRandomItem(level, 8, true);
 
     return jass_pushinteger(j, (int32_t)item_id);
 }
@@ -1604,7 +1608,7 @@ uint32_t ChooseRandomItemEx(jass_t *j) {
     uint32_t *whichType = jass_checkhandle(j, 1, "itemtype");
     int32_t level = jass_checkinteger(j, 2);
     uint32_t type = whichType ? *whichType : 8;
-    uint32_t item_id = JassChooseRandomItem(level, type);
+    uint32_t item_id = JassChooseRandomItem(level, type, false);
 
     return jass_pushinteger(j, (int32_t)item_id);
 }
