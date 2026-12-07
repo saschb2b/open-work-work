@@ -295,6 +295,7 @@ test-eos-release:
 .PHONY: test-linux-media-release
 test-linux-media-release:
 	python3 tests/test_linux_media_release.py
+	python3 tests/test_ffmpeg_license.py
 
 .PHONY: test-changelog
 test-changelog:

@@ -212,7 +212,7 @@ From the [EOS Developer Agreement](https://onlineservices.epicgames.com/services
 (`--enable-gpl`; `avcodec_license()` "GPL version 2 or later"), and one
 executable linking GPL FFmpeg and the EOS SDK breaks both the GPL and section
 4.1(c). The owner chose an LGPL-only FFmpeg for releases on 2026-12-07:
-`dist-scripts/ffmpeg/build.sh` (its FFmpeg section in [releasing](../releasing.md)), whose
+`dist-scripts/ffmpeg/build.sh` ([FFmpeg](../releasing.md#ffmpeg)), whose
 packages refuse any FFmpeg library that does not report LGPL. An EOS release
 needs a tag that already has it.
 
