@@ -229,6 +229,7 @@ typedef struct {
     int32_t damageDice, damageSides, damageBase, damageUpgradeAmount;
     int32_t areaTargets, maxTargets, targetsAllowed;
     cstring_t targetsAllowedText; /* UnitWeapons.slk targsN is a comma-separated target list */
+    cstring_t areaTargetsText; /* splashTargsN: such a list plus sides; areaTargets is its mask (WC3_SPLASH_FLAG_*) */
     float damagePoint, backswingPoint, cooldown;
     float minCooldown, minDamage, averageDamage, maxDamage, damagePerSecond;
     float damageLossFactor, range, rangeBuffer;

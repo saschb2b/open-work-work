@@ -1000,13 +1000,25 @@ float S_LocustAttackHit(edict_t *locust, edict_t *target) {
     return MAX(0.0f, MIN(health_before, health_before - health_after));
 }
 
-static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, uint32_t mask, uint32_t targets_allowed) {
-    uint32_t flag;
+/* Who a splash reaches. `mask` is the weapon's splash list (UnitWeapons splashTargsN): unit types in the common.j
+ * bits and sides in WC3_SPLASH_FLAG_*. A list naming no side reaches every side, the attacker's own included;
+ * destructables have no side. The list was read as a number before, so every stock row fell back to the weapon's
+ * own targs and a homing splash was enemies-only whatever its list said.
+ * TODO: the attacker never takes its own splash, with or without `notself` in its list (the Cannon Tower's has it).
+ * Whether retail lets a list without it hurt the attacker is not established. */
+static bool artillery_splash_target_allowed(edict_t *attacker, edict_t *target, uint32_t mask) {
+    bool own;
 
     if (!attacker || !target || !target->inuse || target == attacker || M_IsDead(target)) return false;
-    if (!mask) mask = targets_allowed;
-    flag = G_TargetFlagForType(G_UnitTargetType(target));
-    return flag && (mask & flag) != 0;
+    if (!(mask & G_TargetFlagForType(G_UnitTargetType(target)))) return false;
+    if (!(mask & WC3_SPLASH_FLAG_SIDES) || G_IsDestructable(target)) return true;
+    own = target->s.player == attacker->s.player;
+    return ((mask & WC3_SPLASH_FLAG_ENEMY) && S_SpellIsEnemy(attacker, target)) ||
+           ((mask & WC3_SPLASH_FLAG_FRIEND) && S_SpellIsFriend(attacker, target)) ||
+           ((mask & WC3_SPLASH_FLAG_ALLIES) && !own && S_SpellIsFriend(attacker, target)) ||
+           ((mask & WC3_SPLASH_FLAG_PLAYER) && own) ||
+           ((mask & WC3_SPLASH_FLAG_NEUTRAL) && target->s.player < MAX_PLAYERS && level.mapinfo &&
+            level.mapinfo->players[target->s.player].playerType == kPlayerTypeNeutral);
 }
 
 /* Artillery snapshots an impact point, while Missile Splash resolves around a
@@ -1017,8 +1029,17 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
                                      uint32_t arrow_code, uint32_t arrow_level) {
     float max_radius;
     bool primary_hit = false;
+    uint32_t mask, aimed;
 
     if (!attacker || !impact || raw_damage <= 0 || !profile) return;
+    mask = profile->area_targets;
+    /* TODO: what retail does with rings and no splash list is not established (only the Hydra's row and profiles
+     * built in code have none), so such a weapon keeps the rule from before the lists were read: its own targets,
+     * and enemies only around a homing missile. */
+    if (!mask) mask = profile->targets_allowed | (missile_splash ? WC3_SPLASH_FLAG_ENEMY : 0);
+    /* The unit the attack was aimed at was a legal target of the weapon itself (a Mortar Team's targs1 has ward and
+     * item, its splash list has neither), whatever its side. */
+    aimed = (mask & ~(uint32_t)WC3_SPLASH_FLAG_SIDES) | profile->targets_allowed;
     if (!missile_splash) {
         artillery_spawn_meat_wagon_impact(attacker, impact);
         artillery_spawn_meat_wagon_plague_cloud(attacker, impact);
@@ -1027,8 +1048,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
     max_radius = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
     if (max_radius < 0.0f) return;
 
-    FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, profile->area_targets, profile->targets_allowed) &&
-                  (!missile_splash || other == primary || S_SpellIsEnemy(attacker, other))) {
+    FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, other == primary ? aimed : mask)) {
         float const distance = MAX(0.0f, Vector2_distance(&other->s.origin2, impact) - MAX(0.0f, other->collision));
         float factor;
         int damage;
@@ -1068,7 +1088,7 @@ static void resolve_splash_point_hit(edict_t *attacker, edict_t *primary, vec2_t
         if (length > 0.001f) {
             float const nx = dx / length, ny = dy / length;
             float const splash = MAX(profile->area_full, MAX(profile->area_medium, profile->area_small));
-            FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, profile->area_targets, profile->targets_allowed) &&
+            FILTER_EDICTS(other, artillery_splash_target_allowed(attacker, other, mask) &&
                           other != primary && !G_IsDestructable(other)) {
                 float const ox = other->s.origin2.x - impact->x;
                 float const oy = other->s.origin2.y - impact->y;
