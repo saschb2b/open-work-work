@@ -137,7 +137,9 @@ There is no `[Misc]` key for the lure: `CreepLureRadius` is in no file of any 1.
 That buff is the saved owner of the delay: its `next_tick` is the activation time, so a save taken while the ward
 waits resumes the countdown without a thinker or a save field of its own. When the tick arrives
 (`A_STATUS_TICK`), `G_CreepGuardLure(lure, Area)` orders every eligible guard within Area of the ward to attack
-it; a sleeping creep is woken first. Eligible means idle at its camp: queued, scripted, returning, fighting and
+it. A naturally sleeping creep is not drawn: `G_CreepGuardLure` asks `A_NO_ACQUIRE` before it would wake the creep,
+and natural sleep answers it (the camp notices wake first through `creep_guard_provoke`; the lure does not use
+it yet). Eligible means idle at its camp: queued, scripted, returning, fighting and
 immobile creeps keep their orders, as with camp assistance. A row without a `BuffID` cannot hold the delay; the
 lure then pulls at placement and says so on `stderr`.
 
