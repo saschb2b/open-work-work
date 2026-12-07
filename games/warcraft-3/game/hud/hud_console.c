@@ -238,7 +238,8 @@ static void UI_SetUpkeepTooltip(frameDef_t *frame, resourceTooltipText_t *storag
 }
 
 /* Retail 1.30+ ConsoleUI.fdf hangs ConsoleTexture05/06 tiles 0.256 outside the authored 4:3 root; classic
- * archives author none.  Collect them once so each console write can gate them on the recipient's class. */
+ * archives author none.  Collect them once so each console write can hide them: the world shows beside the 4:3
+ * console instead (docs/architecture/ui-canvas.md). */
 static void UI_CollectConsoleWideChrome(void) {
     hud.console_wide_count = 0;
     FOR_LOOP(i, MAX_UI_CLASSES) {
@@ -425,9 +426,9 @@ void UI_WriteConsoleBackdrop(gameClient_t *client, int32_t food_used, int32_t fo
     UI_SetUpkeepTooltip(hud.res.ResourceBarUpkeepText, &resource_tooltips[3],
                         upkeep_tier, gold_rate);
 
-    /* Class-gated chrome: a standard client never receives the extension tiles, so their configstrings are
-     * only ever registered by a wide client's write (docs/architecture/ui-canvas.md). */
-    FOR_LOOP(i, hud.console_wide_count) UI_SetHidden(hud.console_wide[i], client->canvas != UI_CANVAS_WIDE);
+    /* The extension tiles are never sent: a window wider than 4:3 shows the world beside the console instead of
+     * blocking it with wall art, so their deferred images are never registered (docs/architecture/ui-canvas.md). */
+    FOR_LOOP(i, hud.console_wide_count) UI_SetHidden(hud.console_wide[i], true);
     UI_WriteFrameWithChildren(hud.console.ConsoleUI, NULL);
     UI_WriteTimeOfDayIndicator(client);
     UI_WriteQuestIndicator(client);

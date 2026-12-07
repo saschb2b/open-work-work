@@ -4670,7 +4670,9 @@ TEST(client_screen, selection_rect_stops_at_bottom_console_status_panel) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    /* V_RenderView's world: the camera image above the console, drawn across the whole window. */
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_INFOPANEL, FT_SIMPLESTATUSBAR,
                                     0.25f, 0.44f, 0.30f, 0.08f);
 
@@ -4690,7 +4692,8 @@ TEST(client_screen, selection_rect_touching_status_panel_edge_does_not_clamp) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_INFOPANEL, FT_SIMPLESTATUSBAR,
                                     0.0f, 0.44f, 0.25f, 0.08f);
 
@@ -4708,7 +4711,8 @@ TEST(client_screen, selection_rect_stops_at_bottom_console_command_button) {
 
     test_client_stubs_init();
     FOR_LOOP(layer, MAX_LAYOUT_LAYERS) SCR_ClearLayoutLayer(layer);
-    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.viewport = MAKE(rect_t, 0.0f, 0.22f, 1.0f, 0.76f);
+    cl.viewDef.scissor = MAKE(rect_t, 0.0f, 0.0f, 1.0f, 1.0f);
     net_install_single_layout_frame(LAYER_COMMANDBAR, FT_COMMANDBUTTON,
                                     0.60f, 0.41f, 0.10f, 0.08f);
 

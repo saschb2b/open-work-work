@@ -355,10 +355,11 @@ Frames with authoritative width and height already converted independently
 must not apply the factor a second time.
 
 The client UI canvas (`client/cl_canvas.c`, [ui-canvas.md](ui-canvas.md)) owns
-how the authored scene maps onto the window. WC3 stretches the authored 0.8 × 0.6 scene when the mounted
-archives author no widescreen console chrome (classic retail behaviour) and
-widens it with the authored 4:3 HUD root centered when `ConsoleUI.fdf` authors
-the `ConsoleTexture05`/`06` extension tiles (retail 1.30+ behaviour). The
+how the authored scene maps onto the window. WC3 widens the authored 0.8 × 0.6
+scene to the window's aspect and centres the authored 4:3 HUD root in it, with
+every data version, and the world view fills the window beside it
+(`RDF_FILL_SCISSOR`); the retail `ConsoleTexture05`/`06` side tiles are never
+sent. The
 renderer projects the scene the client pushes, pointer mapping and the layout
 root read the same canvas, and WC3 glue frames and sprite layers anchor to the
 renderer scene; none of them derive geometry from the window on their own.

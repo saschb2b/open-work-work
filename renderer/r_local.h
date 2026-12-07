@@ -306,6 +306,8 @@ struct render_globals {
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
     bool shadow_ready;              /* RT_DEPTHMAP holds this world view's casters: receivers sample it until the
                                      * view ends (R_RenderFrameNative clears it; portraits and UI never see it) */
+    rect_t view_image;              /* the last world view's camera image (its viewport before RDF_FILL_SCISSOR
+                                     * widened it): the minimap outlines this, not the whole drawn rect */
     war3map_t const *world;
     texture_t *texture[TEX_COUNT];
     spriteProg_t  shader_ui;

@@ -273,6 +273,9 @@ enum {
     FLAG(RDF_USE_ENTITY_CAMERA, 5),
     FLAG(RDF_ISOLATED_PARTICLES, 6),
     FLAG(RDF_UI_SPRITE, 7), /* screen-space UI model: events keyed by instance_id, sounds non-positional */
+    /* The view draws across its whole scissor rect, framed as the viewport frames it: viewport and projection stay
+     * the camera image's (so client picking keeps its math), and the renderer extends the image to the scissor. */
+    FLAG(RDF_FILL_SCISSOR, 8),
 };
 
 #define MAX_COMMANDS 12
