@@ -2972,6 +2972,16 @@ typedef struct {
     bool build_accepted;
 } botExpansion_t;
 
+/* One AI town of a player (bot_t.towns; g_bot.c and the town natives of api_ai.h). Its index is the town id of
+ * common.ai and never changes. A town is the place a hall stood on first and outlives that hall: the site keeps its
+ * mine, its units and its build centre, so the script can ask for a hall there again. Not saved, as no bot state is:
+ * a loaded game lists the standing halls afresh. */
+typedef struct {
+    vec2_t origin; /* the hall's position, as last seen standing */
+    edict_t *hall; /* the standing hall; NULL once it is lost, until a hall stands at the site again */
+    uint32_t spawn_time; /* the hall's, so a recycled edict is not taken for it */
+} botTown_t;
+
 /* AI policy switches queried by acquisition, economy and captain decisions. */
 typedef enum {
     BOT_TARGET_HEROES    = 1 << 0,
@@ -3012,6 +3022,7 @@ typedef struct {
     ARRAY(botCommand_t, commands);
     ARRAY(edict_t *, harvesters);
     ARRAY(botGuardPost_t, guards);
+    ARRAY(botTown_t, towns); /* by town id; kept for every player, since scripts ask about their enemies' towns */
     botMode_t mode, pending_mode;
     uint32_t flags;
     int32_t replacement_count;

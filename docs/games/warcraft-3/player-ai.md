@@ -279,7 +279,7 @@ Human02's allied Uther patrol is map-trigger driven rather than an engine Patrol
 
 `CommandAI` appends to a per-player command stack; `CommandsWaiting`, `GetLastCommand`, `GetLastData`, and `PopLastCommand` expose Blizzard's newest-command consumer contract to the bound bot VM. Empty reads return zero, commands remain isolated by player, and pending storage is released on bot replacement or shutdown.
 
-`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs enumerate the player's completed town halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) in stable edict order. Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
+`ClearHarvestAI` starts a fresh assignment pass; `HarvestGold` and `HarvestWood` reserve each live owned worker at most once across that pass. A worker is a unit whose abilities gather the resource, for every race ([gathering](player-ai-gathering.md)). Town IDs are the player's towns in the order their halls (units whose classification list names TownHall, `UNIT_TYPE_TOWNHALL`) were first seen finished, and a town keeps its ID when its hall is lost ([Towns Outlive Their Halls](#towns-outlive-their-halls)). Workers and legal mines/trees are selected by geometric distance to that town; workers already carrying either resource return it before taking a new collection order. Missing towns or resources leave the requested quota unfilled rather than borrowing another town. A bounded ROC Human02 run now executes this economy loop and reports `CaptainInCombat` as the next unresolved native.
 
 TFT `Blizzard.j` calls `SetAllItemTypeSlots(11)` and `SetAllUnitTypeSlots(11)` during neutral-building initialization before either campaign map starts. Stock capacities are level defaults propagated to existing units; `SetItemTypeSlots` and `SetUnitTypeSlots` provide per-unit overrides, and later spawns inherit the current defaults. Neutral shops consume `Sellitems` or non-Hero `Sellunits` plus their authored stock fields for shared purchase/restock behavior; Tavern/Hero sales remain separate work. See [Neutral Shops And Mercenary Camps](neutral-shops.md).
 
@@ -523,6 +523,57 @@ scripts whose attack loop needs `GetEnemyBase`: the search found nothing and the
 takes a unit out of the towns. A mine belongs to the nearest gold drop-off or town (`G_BotMineOwner`), and a town's
 mine may be its Haunted or Entangled mine ([gathering](player-ai-gathering.md#towns-and-mines)).
 
+### Towns Outlive Their Halls
+
+A town is a place, and its hall is what stands there. 1.29.2's scripts say so:
+
+- `common.ai`: `MeleeTownHall(townid, unitid)` is `if TownHasMine(townid) and not TownHasHall(townid) then call
+  SecondaryTown(townid, 1, unitid)`, and `GuardSecondary` asks `TownHasHall(townid) and TownHasMine(townid)`: the two
+  are separate facts about one town. `SecondaryTown` ends in `StartUnit(1, unitid, townid)`, which compares
+  `GetTownUnitCount(unitid, townid, false)` with the quantity and calls `SetProduce(1, unitid, townid)`.
+- `human.ai`: "need a hall or we can't resource and make more peasants", `if c_hall < 1 and c_peasant_done >= 1 then`
+  `MeleeTownHall(0, TOWN_HALL)`, also for towns 1 and 2; every opening build order starts with the same calls, and
+  `orc.ai`, `undead.ai` and `elf.ai` have them for their halls.
+- `undead.ai`: `harvest_gold(townid)` is `if TownHasMine(townid) then call HarvestGold(townid, 5)` for towns 0 to 3,
+  with no look at the hall, and `BasicExpansion(c_mines < 2, UNDEAD_MINE)` stands before `MeleeTownHall(1,
+  NECROPOLIS_1)`: a town with a mine and no hall is gathered at and counts in `GetMinesOwned`.
+
+Towns were the standing halls themselves, so a town vanished with its hall and the next one took its ID.
+`TownHasMine` was false exactly when the hall had to be rebuilt, `SetProduce` had no town to build at, and a computer
+that lost its last hall kept its workers and gold and built nothing for the rest of the game.
+
+`bot_t.towns` (`botTown_t`, `g_local.h`) now holds each player's towns by ID: the hall while it stands, and the
+hall's position, which stays when the hall is gone. Every town query brings the list up to date first (`G_BotTowns`,
+`g_bot.c`); nothing runs per frame, and the list is kept for human players too, because scripts ask about their
+enemies' towns.
+
+- **A lost hall leaves its town.** `TownHasHall` is false (`G_BotTown` returns NULL), the other towns keep their IDs.
+- **The site keeps what the town had.** Its mine (`G_BotMineOwner` ranks towns by their sites, so `TownHasMine`,
+  `TownWithMine`, `GetMinesOwned` and `GetGoldOwned` go on counting it), its units (`G_BotUnitAtTown`, so
+  `GetTownUnitCount` and the town argument of `SetProduce` still pick the barracks beside the ruin) and the centre of
+  the build search (`G_BotBuildNearTown`). A request that names no town (`SetBuildUnit`, town `-1`) builds at town 0's
+  site, hall or none.
+- **`HarvestGold` and `HarvestWood` work at a town without a hall.** The workers nearest the site gather at its mine
+  and trees and carry to the drop-off their own ability finds; with no drop-off left a worker stands with its load, as
+  after a player's own Gather order.
+- **A finished hall that no town knows takes over the nearest town without a hall** whose site is within the build
+  search's reach of it (`BOT_BUILD_SEARCH_RINGS` cells of `BOT_BUILD_GRID`, 1024 units on either axis), which is
+  where `SetProduce(1, hall, town)` put it; any other new hall is a new town with the next ID. `BZ_COMPAT_GUESS`: how
+  near a new hall must stand to be the old town's hall in 1.29.2 is unknown.
+- **A Construction Site Indicator is no hall.** The translucent hall a build order leaves at the site is a spawned
+  unit of the hall's type; `G_BotIsHall` leaves it out by `SVF_OWNER_ONLY`. It passed for a finished hall while the
+  worker walked there.
+- **The engine's own searches use the first town that has a hall** (`G_BotMainHall`: home for fleeing and injured
+  units, the origin of the enemy-base, creep and expansion rankings, the hall `GetMegaTarget` looks at). That is
+  town 0's hall until town 0 loses it.
+
+What is not kept: towns are bot state, and no bot state is saved, so a loaded game lists the standing halls afresh
+and a town that had no hall at the save is gone; a script that restarts (`G_BotStart`) starts with a fresh list as
+well. Still open: an Undead expansion begins as a Haunted Mine without a hall (`BasicExpansion(.., UNDEAD_MINE)`),
+which would have to found a town by itself; here only a hall founds one. `wc3_bot_town_rebuild.*`
+(`games/warcraft-3/game/tests/t_bot_town_rebuild.c`) covers the list, the mine, the counts, the rebuild order through
+`SetProduce` and through a script, gathering without a hall and the take-over.
+
 ### Buildings That Upgrade In Place
 
 `SetProduce` is asked for a Keep with the same call as for a Barracks, and the building branch of `G_BotProduce`
@@ -630,16 +681,16 @@ enemy-base discovery state.
 
 `BZ_COMPAT_GUESS`: Blizzard does not publish how this native chooses among several valid enemy expansions. Open Work Work
 selects the hostile expansion nearest the invoking AI's primary town, with entity order as a stable tie-break. If the
-caller has no primary town, stable player/town enumeration wins. Because town IDs currently enumerate live owned town
-halls in spawn order, destroying an enemy primary hall can cause a former expansion to become town `0` and no longer
-be classified as an expansion. Stable historical town identity remains separate AI-town parity work.
+caller has no primary town, stable player/town enumeration wins. Town IDs are kept when a hall is lost
+([Towns Outlive Their Halls](#towns-outlive-their-halls)), so an expansion stays an expansion after its player's
+first hall is destroyed; `GetEnemyBase` then finds the same hall, since it looks at every hostile hall.
 
 ### Mega Target Query
 
 `GetMegaTarget()` participates only when `SetWatchMegaTargets(true)` has enabled the bot's `BOT_WATCH_MEGA` policy. Stock
 melee AI gives this query priority over ordinary enemy-expansion/base discovery, and contemporary analysis describes the
 mega target as an enemy main base left vulnerable while its defending army is elsewhere. Open Work Work therefore considers
-only each hostile player's primary town hall (`G_BotTown(enemy, 0)`), never an arbitrary unit or expansion.
+only each hostile player's primary town hall (`G_BotMainHall(enemy)`, the hall of its first town that has one), never an arbitrary unit.
 
 A main hall is eligible only when it is live, hostile, not `IsTowered`, and has no nearby live non-worker combat unit owned
 by that player. Workers carrying the stock/custom `Ahar` harvest command do not by themselves disqualify a vulnerable main.
@@ -664,8 +715,8 @@ Expansion support follows Blizzard's `common.ai` sequence: `GetNextExpansion` se
 
 `GetTownUnitCount` is now implemented using the existing stable town IDs and nearest-town ownership rule. It counts
 live owned units of the requested rawcode at that town; `dn == false` includes queued training, active construction, and
-accepted builder projects, while `dn == true` counts completed units only. Invalid town IDs return zero. The nearby
-town assignment uses nearest owned gold drop-off by distance, matching `SetProduce` town selection.
+accepted builder projects, while `dn == true` counts completed units only. Invalid town IDs return zero. A unit is
+at the town whose site is nearest, a town without a hall included, matching `SetProduce` town selection.
 
 `UnitInvis(unit)` reports the unit's intrinsic active invisibility through `S_UnitHasInvisibilityState()`. It is
 independent of which player can see or detect the unit. Stock `common.ai` checks `UnitInvis(target)` separately from
@@ -698,8 +749,9 @@ Rivercross proved the following runtime contracts:
 - Canonical neutral slots are hostile `12`, victim `13`, extra `14`, and passive `15`. Its two `ngol` mines are owned by
   neutral passive. `IsUnitType(unit, UNIT_TYPE_STRUCTURE)` must classify buildings through `G_UnitIsBuilding`; otherwise
   Blizzard's `MeleeClearExcessUnit` removes both mines during map initialization.
-- Town IDs enumerate completed owned town halls (TownHall classification) in stable edict order. A mine belongs to the
-  nearest owned gold drop-off or town, and a town has that mine when that building is the town's hall.
+- Town IDs are the player's towns in the order their finished halls (TownHall classification) were first seen, and
+  stay with the site when the hall is lost. A mine belongs to the nearest owned gold drop-off or town site, and a
+  town has that mine when its site is the nearest.
   `TownWithMine`, `TownHasMine`, `TownHasHall`, `GetMinesOwned`, and `GetGoldOwned` expose those authoritative facts.
 - `SetProduce` uses `SP_TrainUnit`, `G_IssueBuildOrder` and, for an id a building upgrades into,
   `G_StartBuildingUpgrade` ([Buildings That Upgrade In Place](#buildings-that-upgrade-in-place)). Non-done counts include accepted `build_project` orders and
