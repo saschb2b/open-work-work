@@ -8,6 +8,7 @@
  * with its start locations.
  */
 #include "ed_scen.h"
+#include "ed_dialogkeys.h"
 #include "common/mapinfo.h"
 #include "games/warcraft-3/common/player_colors.h"
 #include "games/warcraft-3/common/w3_scenario.h"
@@ -191,7 +192,7 @@ static void Ed_PagePlayers(w3iFile_t *w) {
         Ed_Put(x[1], y + Ed_SCV(SCV_NAME_Y), Ed_SCV(SCV_NAME_W), Ed_SCV(SCV_NAME_H));
         if (!p) Ed_Grey(true);
         nk_edit_string_zero_terminated(ed.nk, p ? NK_EDIT_FIELD : NK_EDIT_READ_ONLY, ed_sc.names[n], ED_MAX_STRING, NULL);
-        if (!p) Ed_Grey(false);
+        if (!p) Ed_FieldMark(FIELD_READONLY), Ed_Grey(false);
         Ed_SCColor(nk_rect(x[2], y + Ed_SCV(SCV_COLOR_Y), Ed_SCV(SCV_COLOR_W), Ed_SCV(SCV_COLOR_H)), n);
         struct nk_rect const race = nk_rect(x[3], y + Ed_SCV(SCV_RACE_Y), Ed_SCV(SCV_RACE_W), Ed_SCV(SCV_RACE_H));
         int32_t hit = Ed_SCMenu(race, races, ED_PLAYER_RACES, p ? MIN(p->race, ED_PLAYER_RACES - 1) : 0, p != NULL);

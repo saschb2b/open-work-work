@@ -139,7 +139,7 @@ float W3_GroundZ(w3eFile_t const *w3e, uint8_t const *verts, float const pos[2])
 
 /* Where a new object stands: the ground, or for a doodad that floats over water at its nearest vertex the water
  * surface when that is higher. */
-static float W3_PlaceZ(w3Site_t const *site, float const pos[2]) {
+float W3_SiteZ(w3Site_t const *site, float const pos[2]) {
     w3eFile_t const *w3e = site->w3e;
     float const ground = W3_GroundZ(w3e, NULL, pos);
     long const x = lroundf((pos[0] - w3e->center[0]) / TILE_SIZE), y = lroundf((pos[1] - w3e->center[1]) / TILE_SIZE);
@@ -192,7 +192,7 @@ dooDoodad_t W3_NewPlacement(w3Site_t const *site, float const pos[2], uint32_t *
         .dropTable = site->version >= 8 ? W3_NO_DROPS : 0,
     };
     if (site->foot) W3_PutOnGrid(site->w3e, site->foot, angle, d.pos);
-    d.pos[2] = W3_PlaceZ(site, d.pos);
+    d.pos[2] = W3_SiteZ(site, d.pos);
     return d;
 }
 
@@ -210,7 +210,7 @@ uint32_t W3_PlaceCheck(w3Site_t const *site, dooDoodad_t const *d) {
                                                s <= row->maxScale + W3_PLACE_EPSILON
                                          : same && fabsf(s - row->defScale) <= W3_PLACE_EPSILON,
         [W3_RULE_GRID] = grid,
-        [W3_RULE_Z] = fabsf(d->pos[2] - W3_PlaceZ(site, d->pos)) <= W3_PLACE_EPSILON,
+        [W3_RULE_Z] = fabsf(d->pos[2] - W3_SiteZ(site, d->pos)) <= W3_PLACE_EPSILON,
         [W3_RULE_FLAGS] = d->flags == W3_PLACE_FLAGS,
         [W3_RULE_LIFE] = d->life == (site->table == W3_PLACE_DESTRUCTS ? W3_PLACE_LIFE : W3_PLACE_NO_LIFE),
         [W3_RULE_DROPS] = site->version < 8 || (d->dropTable == W3_NO_DROPS && IS_ARRAY_EMPTY(d->drops)),

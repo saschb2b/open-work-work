@@ -14,6 +14,7 @@
 #include "ed_doodad.h"
 #include "ed_gamecam.h"
 #include "ed_grid.h"
+#include "ed_tools.h"
 #include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_props.h"
@@ -23,6 +24,7 @@
 #include "ed_models.h"
 #include "ed_newmap.h"
 #include "ed_melee.h"
+#include "ed_nudge.h"
 #include "ed_variation.h"
 #include "ed_ghost.h"
 #include "ed_misc.h"
@@ -597,6 +599,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjects(ini); /* first: it empties the Doodad palette, whose categories Ed_LoadData reads */
     Ed_LoadGameCam(ini);
     Ed_LoadGrid(ini);
+    Ed_LoadTools(ini);
     Ed_LoadMiniWin(ini);
     Ed_LoadData(ini);
     Ed_LoadTiles(ini);
@@ -608,6 +611,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadObjProps(ini);
     Ed_LoadNewMap(ini);
     Ed_LoadMelee(ini);
+    Ed_LoadNudge(ini);
     Ed_LoadVariation(ini);
     Ed_LoadGhost();
     Ed_LoadImport(ini), Ed_LoadSound(ini);

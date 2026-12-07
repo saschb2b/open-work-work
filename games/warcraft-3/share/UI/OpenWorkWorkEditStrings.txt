@@ -1,10 +1,16 @@
 // The map editor's own strings, for what it says that World Editor 1.29.2's data has no text for (docs/editor.md).
 // The editor reads them as it reads UI\WorldEditStrings.txt; a map's or a locale's archive can override this file.
 [OpenWorkWorkEditStrings]
+// The View menu's switch for World Editor's click helpers, which World Editor always shows.
+OWWSTRING_MENU_CLICKHELPERS=Click Helpers
 // Beside the placement ghost where the chosen object cannot go (docs/editor/placement-ghost.md).
 OWWSTRING_PLACE_SHIFT=Cannot be placed here. Hold Shift to place it anyway.
 // The Trigger Editor's script window, the first time a map with GUI triggers (war3map.wtg, war3map.wct) is edited.
 OWWSTRING_WARNING_GUITRIGGERS=This map's triggers were made in World Editor's Trigger Editor. This editor saves your script and keeps them unchanged, but World Editor writes war3map.j again from them each time it saves the map, and would undo these edits.
+// The new object dialog, beside the ID field, while the typed id cannot be used (docs/editor/object-new-id.md).
+OWWSTRING_OE_NEWID_FORM=An ID is four letters or digits.
+OWWSTRING_OE_NEWID_HERO=A hero's ID begins with a capital letter, any other unit's with a small one.
+OWWSTRING_OE_NEWID_TAKEN=Another object has this ID.
 // The status bar, when a terrain brush stroke ended without changing the map (ed_brushmark.c).
 OWWSTRING_STROKE_NOTHING=The brush changed nothing: the ground under it already is what this brush makes it.
 OWWSTRING_STROKE_NORAMP=No ramp made: a ramp needs a cliff one level high under the brush.
