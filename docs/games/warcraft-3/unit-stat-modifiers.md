@@ -90,6 +90,48 @@ JASS `UnitDamageTarget` applies its attack and damage types through
 [script damage](attack-damage.md#script-damage-unitdamagetarget-unitdamagepoint). Its weapon type
 is still unused.
 
+## Movement speed and its limits
+
+`unit_effective_speed` (`games/warcraft-3/game/skills/s_move.c`) is the one place a unit's speed is computed; every
+step, arrival tolerance and group cap reads it through `unit_movedistance`. It starts from `unitinfo.MoveSpeed`
+(spawn copies `UnitBalance.spd`; `SetUnitMoveSpeed` writes it), adds the flat bonuses (Boots of Speed), multiplies
+the percentage modifiers and the per-ability factors, and then holds the result to retail's limits
+(`unit_clamp_speed`):
+
+| Limit | Source | Retail 1.29.2 |
+| --- | --- | --- |
+| A unit's minimum and maximum | `Units\MiscGame.txt` `[Misc]` `MinUnitSpeed`, `MaxUnitSpeed` | 150, 400 |
+| A building type's (an uprooted Ancient: `isbldg=1`, `spd=40`) | `MinBldgSpeed`, `MaxBldgSpeed` | 25, 400 |
+| One unit type's own | `Units\UnitBalance.slk` `minSpd`, `maxSpd`; 0 means the Misc limit | critters `minSpd=100`, `ntor` 75, `nskk` 200; `Nal2`/`Nal3`/`Nalm` (Naga Sea Witch) `maxSpd=522` |
+| A map saved in the Reign of Chaos format | 25 as the unit minimum, in the code (`ROC_MAP_MIN_UNIT_SPEED`) | see below |
+
+So a Footman (270) under Slow (`Aslo` DataA 0.6) walks at 150, not 108, and a Blademaster (320) under level 3
+Endurance Aura (`AOae` DataA 0.3) runs at 400, not 416, with or without Boots of Speed (`AIms` DataA 60). The four
+Misc keys are read by `G_InitSpeedConstants` (`g_main.c`) into `game.constants`; a map's `war3mapMisc.txt` is read
+before the stock file, so DotA's `MaxUnitSpeed=522` applies. A data set without a key gets the 1.29.2 value.
+
+- **The Reign of Chaos minimum.** `MiscGame.txt` says above `MinUnitSpeed`: "Maps saved with a Reign of Chaos
+  version of the editor will use 25 for the min unit speed value since it wasn't increased to 150 until Frozen
+  Throne." No data file carries that 25, so it is a constant, applied where `G_IsReignOfChaosMap` holds (w3i format
+  24 or lower). All 45 retail `.w3m` maps are format 18 and all `.w3x` maps format 25. Which mark the retail
+  executable tests is not in the data: 43 of those `.w3m` were saved by editor builds 6030 to 6060, the editor that
+  shipped with The Frozen Throne, and only two by older builds, so "the map's format" is our reading of "a Reign of
+  Chaos version of the editor". The building minimum and both maximums are the same on every map.
+- **A unit that cannot move keeps 0.** The minimum is not applied to a unit without a speed (a building), nor to one
+  an effect holds through its speed: Aerial Shackles' `Bmlt` and Purge's pause make the product 0 while
+  `S_UnitCanTranslate` is false. A unit that is only slowed to nothing (modifiers of -100% or more) can still
+  translate and gets the minimum. Stun, Ensnare, Entangling Roots and a rooted Ancient do not go through the speed
+  at all: `S_UnitCanTranslate` and `AI_IMMOBILE` stop their orders, and their speed stays the nominal one.
+- **Speed scrolls and runes** (`AIsp`, `AIsa`, `APsa`) return `MaxUnitSpeed` before any modifier is read, as before.
+- **Earthquake** keeps its own floor of 140 (`EARTHQUAKE_MIN_MOVE_SPEED`) inside the product; under the stock limits
+  the unit minimum of 150 is what a player sees, and the 140 only shows on a Reign of Chaos map or for a unit type
+  with a lower `minSpd`.
+- **Not behind the limits yet:** the info panel's Move Speed word and JASS `GetUnitMoveSpeed` read
+  `unitinfo.MoveSpeed`, the unmodified base, and a Locust Swarm member steers with it (`locust_steer`).
+
+`wc3_unit_speed_clamp.*` (`t_unit_speed_clamp.c`) covers each row of the table, the zero cases and the Misc override.
+No save or wire layout changes: the limits are constants and the speed is derived on every read.
+
 ## Change and test checklist
 
 For a new modifier, identify its owning procedure, base value, ledger, read

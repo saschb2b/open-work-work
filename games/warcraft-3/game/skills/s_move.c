@@ -26,6 +26,7 @@
 #define MOVE_ARRIVE_TOLERANCE 4.0f
 #define MOVE_CONTACT_GRAZE 0.75f  /* contact-boundary slack so packed units can slide, not freeze */
 #define EARTHQUAKE_MIN_MOVE_SPEED 140.0f
+#define ROC_MAP_MIN_UNIT_SPEED 25.0f // speed; MiscGame.txt's minimum for a Reign of Chaos map; used as its MinUnitSpeed
 #define BZ_MOVE_FALLBACK_RETRY_MS 500 // milliseconds; bounds repeated unreachable floods; used as the retry interval
 
 typedef struct {
@@ -2092,9 +2093,26 @@ void move_start_displacement(edict_t *self, vec2_t const *target) {
     unit_setanimation(self, "walk");
 }
 
+/* Holds a speed to the limits retail holds it to: MiscGame's MinUnitSpeed..MaxUnitSpeed, MinBldgSpeed..MaxBldgSpeed
+ * for a building type (an uprooted Ancient walks at 40), and the unit type's own UnitBalance minSpd/maxSpd where it
+ * sets them (critters keep their 100, the Naga Sea Witch may reach 522). MiscGame.txt on its MinUnitSpeed: "Maps
+ * saved with a Reign of Chaos version of the editor will use 25 for the min unit speed value since it wasn't
+ * increased to 150 until Frozen Throne"; the map's w3i format is what we take for that. */
+static float unit_clamp_speed(edict_t const *ent, float speed) {
+    UnitBalance_t const *row = ent->data.UnitBalance;
+    bool const bldg = row->isBuilding || (ent->data.UnitUI && ent->data.UnitUI->isBuilding);
+    float lo = bldg ? game.constants.minBldgSpeed : game.constants.minUnitSpeed;
+    float hi = bldg ? game.constants.maxBldgSpeed : game.constants.maxUnitSpeed;
+    if (!bldg && G_IsReignOfChaosMap(level.mapinfo)) lo = ROC_MAP_MIN_UNIT_SPEED;
+    if (row->minSpeed > 0) lo = row->minSpeed;
+    if (row->maxSpeed > 0) hi = row->maxSpeed;
+    return MAX(lo, MIN(hi, speed));
+}
+
 /* Effective current move speed of a unit (runtime override, else data table). */
 static float unit_effective_speed(edict_t *ent) {
-    float speed = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
+    float const base = ent->unitinfo.MoveSpeed > 0 ? ent->unitinfo.MoveSpeed : ent->data.UnitBalance->speed;
+    float speed = base;
     if (S_ItemSpeedActive(ent)) return game.constants.maxUnitSpeed;
     /* Flat bonuses (Boots of Speed) add to the base before the percentage modifiers scale it. */
     speed += unit_status_modifier_total(ent, WC3_STATUS_MOD_MOVE_SPEED_FLAT);
@@ -2111,7 +2129,11 @@ static float unit_effective_speed(edict_t *ent) {
     /* Retail Banish slows movement by 50%; other ethereal sources need not. */
     if (S_UnitHasStatus(ent, MAKEFOURCC('B','H','b','n'))) speed *= 0.5f;
     speed *= 1.0f + S_EnduranceMoveBonus(ent);
-    return speed;
+    /* The product used to be returned as it came: a Slowed Footman walked at 108 and a Blademaster under Endurance
+     * Aura ran at 416, where retail stops at 150 and 400. The limits are for a unit that can move: one without a
+     * speed keeps 0, and so does one an effect holds through its speed (Aerial Shackles, Purge's pause). */
+    if (base <= 0 || (speed <= 0 && !S_UnitCanTranslate(ent))) return 0;
+    return unit_clamp_speed(ent, speed);
 }
 
 /* Slowest move speed across a group, so the whole group travels at it. */

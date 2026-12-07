@@ -916,8 +916,7 @@ static void InitConstants(void) {
     Stb_IniCacheLoadFiles(&game.config.misc, miscdata_files);
     InitMiscValue("AttackHalfAngle", &game.constants.attackHalfAngle);
     InitMiscValue("MaxCollisionRadius", &game.constants.maxCollisionRadius);
-    /* BZ_HARDCODED_DATA_FALLBACK: stock WC3 maximum movement speed. */
-    InitMiscValueDefault("MaxUnitSpeed", &game.constants.maxUnitSpeed, 400.0f);
+    G_InitSpeedConstants();
     InitMiscValue("DecayTime", &game.constants.decayTime);
     InitMiscValue("BoneDecayTime", &game.constants.boneDecayTime);
     InitMiscValue("DissipateTime", &game.constants.dissipateTime);
@@ -978,6 +977,16 @@ static void InitConstants(void) {
     game.constants.combatConstantsLoaded = true;
 
     G_InitFoodConstants();
+}
+
+/* The limits a unit's movement speed is held to (unit_effective_speed), from the Misc data InitConstants loaded. A
+ * function of its own so a test can run it against a Misc cache it made. */
+void G_InitSpeedConstants(void) {
+    /* BZ_HARDCODED_DATA_FALLBACK: Units\MiscGame.txt 1.29.2's values, for a data set that leaves the keys out. */
+    InitMiscValueDefault("MinUnitSpeed", &game.constants.minUnitSpeed, 150.0f);
+    InitMiscValueDefault("MaxUnitSpeed", &game.constants.maxUnitSpeed, 400.0f);
+    InitMiscValueDefault("MinBldgSpeed", &game.constants.minBldgSpeed, 25.0f);
+    InitMiscValueDefault("MaxBldgSpeed", &game.constants.maxBldgSpeed, 400.0f);
 }
 
 /* The food limit and the upkeep levels, from the Misc data InitConstants loaded. A function of its own so a test can

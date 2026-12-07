@@ -2721,7 +2721,8 @@ struct game_locals {
     struct {
         float attackHalfAngle;
         float maxCollisionRadius;
-        float maxUnitSpeed;
+        /* The limits unit_effective_speed holds a speed to: a unit's, and a building type's (an uprooted Ancient). */
+        float minUnitSpeed, maxUnitSpeed, minBldgSpeed, maxBldgSpeed;
         float decayTime;
         float boneDecayTime;
         float dissipateTime;
@@ -3746,6 +3747,7 @@ bool G_GetProductionQueueOrder(edict_t *, uint32_t index, uint32_t *ability_id, 
 bool player_pay(player_t *, uint32_t);
 
 void G_InitFoodConstants(void); // g_main.c
+void G_InitSpeedConstants(void); // g_main.c
 // g_food.c
 bool G_FoodLimitsEnabled(void);
 int32_t G_GetEffectiveFoodCap(gameClient_t *client);
