@@ -10,6 +10,7 @@
  */
 #include "ed_doodad.h"
 #include "ed_escape.h"
+#include "ed_variation.h"
 #include <stdlib.h>
 
 #define ED_PREVIEW 6.0f   // pixels; half the side of the outline where a click would place the chosen object
@@ -82,6 +83,11 @@ static w3Site_t Ed_Site(edObject_t const *o) {
                        .foot = W3_PathTexture(tables, o->row->id), .version = doo ? doo->version : 0 };
 }
 
+bool Ed_DoodadSite(uint32_t id, w3Site_t *site) {
+    FOR_EACH_ARRAY(edObject_t, o, edd.objects) if (o->row->id == id) return *site = Ed_Site(o), true;
+    return false;
+}
+
 /* The chosen object placed at x, y as one edit: World Editor's defaults, drawn from the palette's generator, and the
  * creation number after the highest war3map.doo holds. TODO: whether World Editor counts on from the highest number
  * or keeps a counter of its own the maps cannot tell; they leave the numbers of deleted objects unused (148 of 187).
@@ -92,6 +98,7 @@ bool Ed_PlaceTurned(float x, float y, float const *turn) {
     w3Site_t site = Ed_Site(&edd.objects[edd.object]);
     site.turn = turn;
     dooDoodad_t d = W3_NewPlacement(&site, (float[]){ x, y }, &edd.rng);
+    Ed_VariationApply(site.row, &d);
     dooDoodad_t const *recs = (dooDoodad_t const *)list->recs;
     FOR_LOOP(i, ARRAY_COUNT(list->recs)) d.editorId = MAX(d.editorId, recs[i].editorId + 1);
     return Ed_Place(LAYER_DOODADS, &d);
@@ -108,6 +115,7 @@ bool Ed_Placing(dooDoodad_t *d) {
     uint32_t seed = edd.rng; /* the draws the click will make, without making them */
     w3Site_t const site = Ed_Site(&edd.objects[edd.object]);
     *d = W3_NewPlacement(&site, (float[]){ hit.x, hit.y }, &seed);
+    Ed_VariationApply(site.row, d);
     return true;
 }
 
@@ -165,7 +173,7 @@ void Ed_DoodadPalette(float min_w) {
     float const inner = edd.width + 2 * (s->group_padding.x + s->group_border) + s->scrollbar_size.x +
                         2 * nk->style.selectable.padding.x;
     float const w = MAX(min_w, inner + 2 * s->padding.x + 2 * s->border);
-    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y;
+    float const h = Ed_TitleH() + 2 * s->padding.y + 2 * s->border + b + list + 3 * s->spacing.y + Ed_VariationHeight();
     struct nk_rect const r = nk_rect((float)ed.window.width - w, ED_MENU_H + ED_TOOLBAR_H, w, h);
     nk_flags const flags = NK_WINDOW_BORDER | NK_WINDOW_TITLE | Ed_BarFlags();
     if (nk_begin_titled(nk, "doodads", Ed_Text(S_PALETTE_DOODADS), r, flags)) {
@@ -190,6 +198,7 @@ void Ed_DoodadPalette(float min_w) {
             }
             nk_group_end(nk);
         }
+        Ed_VariationRows(edd.object >= 0 ? edd.objects[edd.object].row : NULL);
     }
     nk_end(nk);
 }

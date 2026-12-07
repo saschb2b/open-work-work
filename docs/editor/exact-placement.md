@@ -26,14 +26,13 @@ and from the `war3mapUnits.doo` of the install's maps.
   `_PATHING`). `WorldEditData.txt` has no key for a grid's size or for snapping to it, and the maps show none.
   **TODO:** not built; the sizes are not in the data (a pathing cell is 32 units, a terrain cell 128).
 - **Nudge Selection.** Edit > `WESTRING_MENU_NUDGE`: `WESTRING_MENU_NUDGE_MOVE_L`, `_R`, `_U`, `_D` and the four
-  diagonals, `_ROTATE_L` and `_R`, `_SCALE_U` and `_D` with `XY` and `Z` forms. **TODO:** not built. Its step and
-  its keys are in `World Editor.exe` (its accelerator table), not in its data; the strings only name the number pad
-  (`WESTRING_HOTKEY_NUMPAD_0` on). To learn the step: place a unit in World Editor 1.29.2, nudge it once, save, and
-  compare its position in the two `war3mapUnits.doo`.
+  diagonals, `_ROTATE_L` and `_R`, `_SCALE_U` and `_D` with `XY` and `Z` forms. Built: [Nudge Selection](nudge.md),
+  with steps and keys of the editor's own until World Editor's are measured (they are in `World Editor.exe`, not in
+  its data; the strings only name the number pad, `WESTRING_HOTKEY_NUMPAD_0` on).
 
-So World Editor 1.29.2 has no way to type a position or to reach a chosen non-grid point: a maker zooms in and
-drags. Fields for X and Y in the properties dialogs would be an addition to World Editor and stay out (owner, 2026-12-06:
-the editor is World Editor 1.29.2 from its own data).
+So World Editor 1.29.2 has no way to type a position: a maker zooms in and drags, or nudges by steps. Fields for X
+and Y in the properties dialogs would be an addition to World Editor and stay out (owner, 2026-12-06: the editor is
+World Editor 1.29.2 from its own data).
 
 ## A script places exactly: `ed_place`
 
