@@ -11,14 +11,49 @@ Graphics pages are in [Video and Graphics options](video-and-graphics-options.md
 | Gameplay | Keyboard Scroll | `cl_camera_scroll_speed` | slider as Mouse Scroll; the arrow keys and the gamepad stick |
 | Gameplay | Always show Health Bars | `cl_entity_overlay_default` | checkbox |
 | Gameplay | Game Port | `game_port` | 1024 to 49151, applied with Enter or OK |
-| Sound | Sound Effects Volume | `s_sound`, `s_volume` | checkbox, slider 0 to 1 |
-| Sound | Music Volume | `s_music`, `s_musicvolume` | checkbox, slider 0 to 1 |
+| Sound | Master | `s_mastervolume` | slider 0 to 1; scales everything, music and movies included |
+| Sound | Music | `s_musicvolume` | slider 0 to 1; at 0 the soundtrack pauses and resumes where it was |
+| Sound | Sound Effects | `s_volume` | slider 0 to 1; the effects bus (combat, spells, movement loops) |
+| Sound | Voice | `s_voicevolume` | slider 0 to 1; speech: dialogue, transmissions and unit responses. At 0 unit responses are refused as with Unit Responses off |
+| Sound | Ambience | `s_ambientvolume` | slider 0 to 1; day/night ambience and doodad loops |
+| Sound | Interface | `s_uivolume` | slider 0 to 1; clicks, alerts, error sounds |
+| Sound | Output Device | `s_device` | System Default (`""`) or a device by name; main menu only |
+| Sound | Audio Mode | `s_dynamics` | Wide (0, retail's mix), Normal (1), Night (2, for quiet listening) |
+| Sound | Mono Audio | `s_mono` | checked: both ears hear the same mono mix; main menu only |
+| Sound | Sound in Background | `s_background` | unchecked: silence while the window is not focused; main menu only |
 | Sound | Subtitles | `cl_subtitles` | unchecked: cinematic and transmission dialogue text stays blank; the speaker's name still shows |
 | Sound | Unit Responses | `s_responses` | unchecked: a unit's spoken reply to its player's selection or order is not played |
 
-The checkbox and slider rows are the table `option_controls` in
-`games/warcraft-3/menu/screens/options_gameplay_sound.c`; a new one is one `OPT_CONTROL` line there. Sound, Music and
-Game Port keep their code in `options_menu.c`.
+The checkbox and scroll-slider rows are the table `option_controls` in
+`games/warcraft-3/menu/screens/options_gameplay_sound.c`; a new one is one `OPT_CONTROL` line there. The volume sliders
+and Audio Mode are `sound_volumes` and `sound_mode_row` in `games/warcraft-3/common/sound_options.h`, shared by both
+Options screens; the Sound page's layout is `options_sound.c` (main menu) and `hud_menu_sound.c` (in game). Game Port
+keeps its code in `options_menu.c`. Retail's Sound and Music checkboxes and their cvars `s_sound` and `s_music` are
+gone: a slider at zero is the off switch.
+
+## The mix
+
+`client/cl_sound.c` hands the s_* cvars to the mixer as one `soundMix_t` every frame (`S_SetMix`); the mixer
+(`sound/s_sound.c`) applies it from its next block.
+
+- **Buses.** Each channel plays on one `soundBus_t`, scaled by its volume: a game-sent one-shot by its policy flags
+  (`S_PolicyBus`: `SOUND_VOICE` or `SOUND_RESPONSE` voice, `SOUND_INTERFACE` interface, else effects), an entity loop
+  by `EF_SOUND_AMBIENT` (`CL_AddEntities`, `client/cl_view.c`), a menu or launcher sound (`S_PlaySound`,
+  `S_PlaySoundFile`) interface. Music and movies are streams with their own volume; the master scales them too.
+  `EF_SOUND_EVERYWHERE` plays a loop unpositioned. The flags are bits of existing fields: no wire change.
+- **One block.** `S_MixBlock` sums streams and channels in floats, then `S_FinishMix` applies Mono, Audio Mode, the
+  master (ramped across the block from the last block's gain, so a slider or focus change never clicks) and the
+  limiter, and converts to 16 bits. Retail-level mixes come out unchanged: sums below `S_KNEE` (0.8 of full scale)
+  pass untouched, and above it bend smoothly toward full scale instead of clipping flat.
+- **Audio Mode** is a stereo-linked peak compressor (`s_ranges`: threshold, ratio, makeup in dB; 5 ms attack,
+  150 ms release). Wide is off; Normal is -20 dB 2:1 +4 dB; Night -32 dB 4:1 +12 dB, which brings a -40 dB whisper up
+  about 12 dB and a -6 dB blast down about 7.
+- **Output Device.** The main menu lists `S_DeviceName` (SDL's playback devices, through the menu import
+  `AudioDevice`); its pick runs `menu_sound_device N`, which stores the name in `s_device`. `CL_SoundFrame` reopens
+  the output (`S_SetDevice`) when the name changes; a device that will not open falls back to the default with a log
+  line. The in-game dialog has no Output Device: the server cannot list the client's devices.
+- **Sound in Background** reads `SDL_GetKeyboardFocus()`: no focused window and `s_background 0` sets the master to 0.
+- Tests: `tests/test_sound_mix.c` (`tools/oww.py test sound 'sound_mix*'`).
 
 ## How the live rows work
 
@@ -71,14 +106,22 @@ every one-shot's bus as a policy flag; nothing here changes the wire format.
   file's sound index its row's policy (`G_SoundIndexTakeLabel`). A custom map's imported speech without a
   DialogSounds label stays on the effects bus.
 - **Volume.** A loop is sent without a volume: the authored `Volume` of the loop's row (AmbientMusic's 5,
-  HumanKnightMovement's 55) is in `G_SoundIndexVolume` but the client plays loops at 1.0.
+  HumanKnightMovement's 55) is in `G_SoundIndexVolume` but the client plays loops at 1.0. The ambience files are
+  mastered as loud as effects (`AshenvaleDay.wav`: peak full scale, RMS about -20 dBFS), so at 1.0 they play far
+  louder than retail's 5/127. Sending a loop's volume needs a field the client reads (`entityState_t` or the
+  meaning of `s.sound`'s six spare bits above `MAX_SOUNDS`), a network-contract change.
 
 ## Removed retail rows
 
 Retail rows that set nothing the engine has are hidden, and the rows below take their FDF slots with
 `UI_TakePlace` (see [Options rows](video-and-graphics-options.md#options-rows)): Always show Health Bars
-takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it; Subtitles takes Ambient Sounds' slot
-below Music, with Unit Responses beside it as the FDF places it.
+takes Enhanced Tooltips' slot below Keyboard Scroll and Game Port follows it.
+
+The main menu's Sound page lists its settings as the Video page does, "Label: control" per row. Its rows are a copy of
+the Video page's (`OptionsGfx_CopyVideoPanel`, renamed `SoundRows<name>`): Display's row moved into Gamma's place,
+then the seven popup rows at AnimQuality's pitch. A slider row hides its popup and lays a copy of retail's
+`SoundVolumeSlider`, as wide as the popup, over it. Mono Audio and Sound in Background are retail's `EnviroCheckBox`
+and `PositionalCheckBox` relabelled, one row step below the last row; Subtitles and Unit Responses follow below them.
 
 | Row | Why it is gone |
 |---|---|
@@ -88,10 +131,20 @@ below Music, with Unit Responses beside it as the FDF places it.
 | Custom Keyboard Shortcuts | `CustomKeys.txt` is not read. Comes back with hotkey rebinding. |
 | Automatically Save Replays | No replays are recorded. |
 | Chat Support | Picked an IME language for 2002's chat box; read nowhere. Its cvar `ui_chat_support` is deleted. |
-| Ambient Sounds | No ambient sound sets are played yet. Comes back with them. |
-| Movement Sounds | `MovementSoundLabel` is parsed but no movement loop plays. Comes back with it. |
-| Sound Provider | Chose Miles, EAX or Dolby drivers; the SDL mixer is the only backend. Its cvar `s_provider` is deleted. |
-| Environmental Effects | EAX reverb on a sound card; obsolete. |
-| 3D Positional Audio | Hardware 3D audio; the mixer always pans and attenuates by position (`S_SpatializeChannel`). |
+| Ambient Sounds | An on/off switch; the Ambience slider replaces it ([Ambient and movement sounds](#ambient-and-movement-sounds)). |
+| Movement Sounds | Movement loops always play, on the effects bus; the Sound Effects slider covers them. |
+| Sound Provider | Chose Miles, EAX or Dolby drivers; the SDL mixer is the only backend. Its cvar `s_provider` is deleted. Output Device replaces it. |
+| Environmental Effects | EAX reverb on a sound card; obsolete. Its frame carries Mono Audio. |
+| 3D Positional Audio | Hardware 3D audio; the mixer always pans and attenuates by position (`S_SpatializeChannel`). Its frame carries Sound in Background. |
 
-The in-game Esc menu's Sound page shows the same rows greyed out (`hud_menu.c`); it keeps retail's layout.
+## In-game Options
+
+The Esc dialog's Sound page (`hud_menu_sound.c`) offers the six sliders, Audio Mode, Subtitles and Unit Responses.
+Retail's SoundPanel stacks "checkbox, label, slider below" rows, too tall for six sliders, so the page is a copy of
+VideoPanel: its four labels and three copies at Lights' pitch, the first in Gamma's place. Each control sits where the
+FDF puts a read-only value (`ResolutionValue`: right-aligned 0.216 from its label's left edge), so the column lines up
+whatever the labels say; labels stay short ("Master:") to clear it. A window resolves an anchor only to a shown frame
+written before it, so every control is copied after the label it hangs from, and the page replaces
+`EscMenuOptionsPanel_t.SoundPanel` (retail's is hidden). Each control's action names its cvar
+(`local_cvar_slider`, `local_cvar_popup`, `local_cvar_checkbox`); the client shows and sets it, and Cancel restores it.
+Test: `games/warcraft-3/game/tests/t_options_sound.c`.
