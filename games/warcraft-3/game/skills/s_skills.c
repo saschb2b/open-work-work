@@ -15,6 +15,15 @@ static cstring_t const mana_shield_orders[] = { "manashieldon", "manashieldoff",
 static cstring_t const mana_flare_orders[] = { "manaflareon", "manaflareoff", NULL };
 static cstring_t const replenish_life_orders[] = { "replenishlifeon", "replenishlifeoff", NULL };
 static cstring_t const replenish_mana_orders[] = { "replenishmanaon", "replenishmanaoff", NULL };
+/* Abilities that start with autocast on for a unit whose UnitAbilities.slk `auto` cell is blank, by AbilityData
+ * `code`, so the creep alias ACrd and a map's own aliases are covered. Warcraft III 1.29.2 does this in its ability
+ * classes: `auto=_` for the Necromancer (unec, uktn) and the Moon Well (emow, ncmw), and neither AbilityData.slk,
+ * AbilityMetaData.slk nor the abilities' Func profiles have a field for it, yet both cast from the start. Read by
+ * G_ApplyDefaultAutocast. Carrion Beetles, Essence of Blight and Spirit Touch are deliberately not here. */
+static uint32_t const autocast_on_codes[] = {
+    MAKEFOURCC('A', 'r', 'a', 'i'), /* Raise Dead */
+    MAKEFOURCC('A', 'm', 'b', 't'), /* Replenish Mana and Life */
+};
 static cstring_t const build_orders[] = { "build", NULL };
 static cstring_t const hide_orders[] = { "ambush", NULL };
 static cstring_t const grabtree_orders[] = { "grabtree", NULL };
@@ -1328,6 +1337,10 @@ bool G_UnitAutocastIsOn(edict_t *ent, uint32_t code) {
 void G_ApplyDefaultAutocast(edict_t *ent) {
     uint32_t code = ent->data.UnitAbilities ? ent->data.UnitAbilities->defaultActiveAbility : 0;
     if (code && !G_UnitAbilityLevel(ent, code)) code = S_ResolveAbilityAlias(ent, G_AbilityCode(code)).alias;
+    /* Raise Dead and Replenish used to start off, as only `auto` was read. A unit has one autocast slot, so an
+     * `auto` the unit carries keeps it; otherwise the first ability the game itself switches on takes it. */
+    FOR_LOOP(i, code ? 0 : sizeof(autocast_on_codes) / sizeof(*autocast_on_codes))
+        if ((code = S_ResolveAbilityAlias(ent, autocast_on_codes[i]).alias)) break;
     if (code) G_SetUnitAutocast(ent, code, true);
 }
 
