@@ -522,10 +522,51 @@ static bool creep_guard_begin_return(edict_t *unit) {
     return true;
 }
 
+/* Is `ent` an enemy with a live Attack order on `unit` or on a member of its camp? The camp is the call-for-help
+ * group: same owner, anchors and positions both within [Misc] CreepCallForHelp. */
+static bool creep_guard_is_assailant(edict_t const *unit, edict_t const *ent, float radius) {
+    edict_t const *victim = ent->goalentity;
+    if (!ent->inuse || M_IsDead((edict_t *)ent) || !victim || !ent->currentmove ||
+        ent->currentmove->proc != CAbilityAttack) return false;
+    if (victim != unit && (!victim->inuse || M_IsDead((edict_t *)victim) || victim->s.player != unit->s.player ||
+        !victim->orders || !victim->orders->creep_guard_enabled ||
+        Vector2_distance(&victim->orders->creep_guard_origin, &unit->orders->creep_guard_origin) > radius ||
+        Vector2_distance(&victim->s.origin2, &unit->s.origin2) > radius)) return false;
+    return S_SpellIsEnemy((edict_t *)unit, (edict_t *)ent) && S_AttackCanTarget(unit, ent);
+}
+
+/* The end of one attack is not the end of the fight. Retail sends a creep home for distance and time only ([Misc]
+ * GuardDistance, MaxGuardDistance, GuardReturnTime: it returns after chasing "without getting attacked by anyone"),
+ * so a creep whose target died or was lost first takes the next enemy: the nearest one its own acquisition scan
+ * finds, else the nearest enemy still attacking it or its camp. The second group is who retaliation and the call
+ * for help would send it against at the next hit; neither reaches a creep that is already walking home. An idle
+ * enemy beyond the acquisition range stays ignored, and the leash timers are not reset, so the tick still ends a
+ * chase. Immobile creeps keep the throttled idle scan: an out-of-reach target would restart their attack each tick. */
+static bool creep_guard_reacquire(edict_t *unit) {
+    float const radius = creep_guard_misc("CreepCallForHelp", 600.0f);
+    float dist, best_dist = FLT_MAX;
+    edict_t *best;
+    if ((unit->aiflags & AI_IMMOBILE) || G_UnitQueuedOrderCount(unit) || !unit_has_attack(unit) ||
+        S_UnitAbilityEvent(unit, A_NO_ACQUIRE)) return false;
+    best = G_FindNearestEnemy(unit, G_AcquisitionRange(unit));
+    FOR_LOOP(i, best || S_UnitAbilityEvent(unit, A_NO_RETALIATE) ? 0 : globals.num_edicts) {
+        if (!creep_guard_is_assailant(unit, g_edicts + i, radius)) continue;
+        dist = Vector2_distance(&g_edicts[i].s.origin2, &unit->s.origin2);
+        if (dist >= best_dist) continue;
+        best_dist = dist;
+        best = g_edicts + i;
+    }
+    if (best) order_attack(unit, best);
+    return best && unit->goalentity == best && unit->currentmove && unit->currentmove->proc == CAbilityAttack;
+}
+
 bool G_CreepGuardCombatEnd(edict_t *unit) {
     if (!unit || (!unit->orders || !unit->orders->creep_guard_enabled) ||
         unit->orders->creep_guard_phase != CREEP_GUARD_COMBAT ||
         unit->s.player != PLAYER_NEUTRAL_AGGRESSIVE) return false;
+    /* Fix: every kill or lost target used to start the walk home, during which the creep ignores the enemies
+     * still in range and hitting it. It now returns only when nobody is left to fight. */
+    if (creep_guard_reacquire(unit)) return true;
     if (Vector2_distance(&unit->s.origin2, &unit->orders->creep_guard_origin) <= move_settle_distance(unit)) {
         unit->orders->creep_guard_phase = CREEP_GUARD_IDLE;
         return false;
