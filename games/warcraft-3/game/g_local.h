@@ -62,7 +62,7 @@
 #define REGION_EVENT_HANDLE_ID_BASE 0x20000000u
 #define MAX_INVENTORY 6
 #define MAX_ITEM_ABILITIES 4 // abilities; UnitMetaData.slk iabi maxVal: World Editor 1.29.2 lists at most 4 per item
-#define ITEM_PICKUP_RANGE 150.0f /* world units; classic contextual-pickup reach */
+#define ITEM_PICKUP_RANGE 150.0f // world units; MiscGame.txt 1.29.2's PickupItemRange; pickup reach when the data has no key
 #ifdef WC3_DEBUG_TIMERDIALOG
 #define WC3_TIMERDIALOG_LOG(...) fprintf(stderr, "WC3_TIMERDIALOG " __VA_ARGS__)
 #else
@@ -84,7 +84,12 @@ typedef struct {
     uint32_t size;
 } wc3MapGameDataPrefixParams_t;
 
-#define ITEM_DROP_RANGE 150.0f   /* world units; point-drop reach before the carrier must move */
+#define ITEM_DROP_RANGE 100.0f // world units; MiscGame.txt 1.29.2's DropItemRange (was a guessed 150); point-drop reach when the data has no key
+#define ITEM_GIVE_RANGE 150.0f // world units; MiscGame.txt 1.29.2's GiveItemRange; unit handoff reach, radii aside, when the data has no key
+#define ITEM_PAWN_RANGE 300.0f // world units; MiscGame.txt 1.29.2's PawnItemRange; shop sale reach, radii aside, when the data has no key
+
+/* The reaches of MiscGame.txt's "Hero Inventory Items" block; indexes g_items.c's key table, read by G_ItemReach. */
+typedef enum { ITEM_REACH_DROP, ITEM_REACH_GIVE, ITEM_REACH_PICKUP, ITEM_REACH_PAWN, ITEM_REACH_COUNT } itemReach_t;
 #define MAX_SHOP_STOCK 24 // entries; exceeds Blizzard.j's default 11 item slots; bounds persisted shop merchandise
 #define MAX_CARGO 8
 #define MAX_HERO_ABILITIES 5 // Three standard skills, ultimate, and the Hero Attribute Bonus ability.
@@ -4812,6 +4817,8 @@ bool G_DropItemAtScripted(edict_t *unit, uint32_t slot, vec2_t const *position);
 bool G_DropItem(edict_t *unit, uint32_t slot);
 bool G_OrderDropItemAt(edict_t *unit, edict_t *item, vec2_t const *position);
 bool G_OrderGiveItemTarget(edict_t *source, edict_t *item, edict_t *recipient);
+bool G_OrderPawnItem(edict_t *source, edict_t *item, edict_t *shop);
+float G_ItemReach(itemReach_t which);
 void G_RemoveItem(edict_t *item);
 void G_UseItem(edict_t *unit, uint32_t slot);
 void G_UseItemWithController(edict_t *unit, uint32_t slot, edict_t *controller);
@@ -4840,6 +4847,8 @@ bool G_ShopPurchaseUnit(edict_t *clent, edict_t *shop, uint32_t unit_id);
 bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id); /* a script's sale order, for clent's player */
 cstring_t G_SelectHeroProperName(edict_t const *hero);
 bool G_ShopPawnItem(shopPawnItemParams_t *params);
+bool G_ShopCanPawnItem(shopPawnItemParams_t const *params);
+float G_ShopPawnReach(edict_t const *carrier, edict_t const *shop);
 
 // g_destructable.c
 void G_SetDestructableScriptBinding(bool enabled);

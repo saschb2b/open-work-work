@@ -2183,8 +2183,7 @@ static bool G_ItemDragSelectEntity(edict_t *clent, edict_t *target) {
     edict_t *carrier = rec ? rec->carrier : NULL;
 
     if (client && G_CanUseItemShop(client, target) && G_UnitCanControl(client, carrier) &&
-        G_InventoryCanDropItems(carrier) && G_ShopPawnItem(&(shopPawnItemParams_t){
-            .clent = clent, .shop = target, .carrier = carrier, .item = item })) {
+        G_InventoryCanDropItems(carrier) && G_OrderPawnItem(carrier, item, target)) {
         G_RefreshResourceBar(clent);
         Get_Portrait_f(clent);
         return true;
