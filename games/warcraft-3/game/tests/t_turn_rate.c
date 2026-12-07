@@ -31,6 +31,7 @@ static edict_t *tr_unit(UnitData_t *row, float rate, float angle) {
     *row = *ent->data.UnitData;
     row->turnRate = rate;
     ent->data.UnitData = row;
+    ent->unitinfo.TurnSpeed = rate; /* what spawn takes from the row */
     ent->s.angle = angle;
     ent->goalentity = alloc_test_unit(MAKEFOURCC('h','f','o','o'), TR_X + TR_AWAY, TR_Y);
     return ent;

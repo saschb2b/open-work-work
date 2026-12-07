@@ -67,6 +67,7 @@ static edict_t *af_attacker(afFix_t *fix, uint32_t class_id, float rate, float a
     *row = *ent->data.UnitData;
     row->turnRate = rate;
     ent->data.UnitData = row;
+    ent->unitinfo.TurnSpeed = rate; /* what spawn takes from the row */
     ent->s.angle = angle;
     ent->unit_state->attack1 = MAKE(unitAttack_t, .type = ATK_NORMAL, .weapon = ranged ? WPN_MISSILE : WPN_NORMAL, .range = ranged ? 500.0f : 90.0f, .damageBase = AF_HIT, .damagePoint = 0.3f, .cooldown = 1.0f, .targetsAllowed = WC3_TARGET_FLAG_GROUND);
     return ent;

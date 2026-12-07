@@ -211,7 +211,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 38: unitState_t.weaps_on, a researched renw attack mask (native 178). */
 /* Browser version 39: artillery_t.damage_loss, a line projectile's loss per unit pierced (native 179). */
 /* Browser version 40: gameClient_t and its resource-bar cache lose the window class (native 180). */
-static uint32_t const save_version = 40;
+/* Browser version 41: unitInfo_t.TurnSpeed is the unit's live turn speed (native 181). */
+static uint32_t const save_version = 41;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -268,7 +269,9 @@ static uint32_t const save_version = 40;
  * loses per unit pierced, and gives a flying mline missile its artillery component. */
 /* Version 180 drops gameClient_t.canvas and resourceBarCache_t.canvas, the window class the ui_canvas command
  * reported; the console no longer depends on it, so the serialized client is shorter. */
-static uint32_t const save_version = 180;
+/* Version 181 gives unitInfo_t.TurnSpeed a meaning: the turn speed the unit turns at, set from UnitData turnRate at
+ * spawn and by SetUnitTurnSpeed. Older saves hold 0 there, which would turn every unit at the rowless fallback. */
+static uint32_t const save_version = 181;
 
 #endif
 

@@ -469,6 +469,9 @@ void SP_SpawnUnit(edict_t *self) {
     G_ApplyUnitAbilityTraits(self);
     self->unitinfo.MoveSpeed = b->speed;
     self->unitinfo.PropWindow = DEG2RAD(d->propWin);
+    /* Retail creation hands turnRate unscaled to the turn speed SetUnitTurnSpeed writes (Warcraft III.exe 0xb89d93);
+     * it was never set, and the turning code read the row instead, so the native changed nothing. */
+    self->unitinfo.TurnSpeed = d->turnRate;
     /* Warcraft object data owns model altitude.  Keep the mutable current
      * height separate from terrain support so SetUnitFlyHeight can change it
      * without losing the unit type's authored moveHeight/default. */
