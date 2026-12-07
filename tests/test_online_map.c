@@ -3,6 +3,12 @@
 #include "shared/test.h"
 #include <sys/stat.h>
 #include <zlib.h>
+#ifdef _WIN32
+#include <direct.h>
+#define om_mkdir(path) _mkdir(path) /* MinGW's mkdir takes no mode */
+#else
+#define om_mkdir(path) mkdir(path, 0755)
+#endif
 
 void test_client_stubs_set_fs_root(cstring_t root);
 
@@ -17,9 +23,9 @@ TEST(online_map, a_guest_downloads_a_missing_map_and_refuses_a_different_copy) {
     FILE *f;
 
     snprintf(root, sizeof(root), "%s", Test_TempPath("online-map"));
-    mkdir(root, 0755);
-    snprintf(dir, sizeof(dir), "%s/Maps", root), mkdir(dir, 0755);
-    snprintf(dir, sizeof(dir), "%s/Maps/Download", root), mkdir(dir, 0755);
+    om_mkdir(root);
+    snprintf(dir, sizeof(dir), "%s/Maps", root), om_mkdir(dir);
+    snprintf(dir, sizeof(dir), "%s/Maps/Download", root), om_mkdir(dir);
     snprintf(dir, sizeof(dir), "%s/Maps/Download/Here.w3x", root);
     T_NOT_NULL(f = fopen(dir, "wb"));
     if (!f) return;
