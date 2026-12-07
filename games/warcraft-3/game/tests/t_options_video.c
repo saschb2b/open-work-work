@@ -109,7 +109,7 @@ static bool opt_below(frameDef_t const *frame, frameDef_t const *above) {
 
 /* Esc, Options: Video and Graphics offer the main menu's rows, each popup naming its cvar and every row's value for the
  * client and the Gamma slider its scale; the dead retail rows are gone. The Graphics page is a copy of VideoPanel behind
- * a tab between Video and Sound, with a fifth row placed below the fourth, and its command shows it. */
+ * a tab between Video and Sound, with a fifth and a sixth row placed below the fourth, and its command shows it. */
 TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     EscMenuMainPanelGame_t old_menu = hud.menu;
     EscMenuOptionsPanel_t old_options = hud.options;
@@ -151,7 +151,8 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_EQ(UI_PopupMenuFrame(UI_FindChildFrame(video, "EscOptionsParticlesMenu"))->Menu.ItemCount, 8);
     T_ASSERT(UI_FindChildFrame(video, "ResolutionLabel")->hidden && UI_FindChildFrame(video, "ResolutionValue")->hidden);
 
-    /* Graphics: the image rows, its first row in Gamma's place, Gamma hidden, the fifth row below the fourth. */
+    /* Graphics: the image rows, its first row in Gamma's place, Gamma hidden, the fifth row below the fourth and the
+     * sixth below the fifth. */
     gfx = UI_GameMenuGraphicsPanel(o);
     T_NOT_NULL(gfx);
     T_ASSERT(gfx != video && gfx->Parent == video->Parent);
@@ -162,13 +163,17 @@ TEST(wc3_options_video, ingame_video_and_graphics_rows_set_live_cvars) {
     T_STREQ(opt_popup(gfx, "r_anisotropy")->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "r_anisotropy 1 2 4 8 16");
     T_STREQ(opt_popup(gfx, "r_sharpen")->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "r_sharpen 0 25 50 100");
     T_ASSERT(opt_popup(video, "r_sharpen") == NULL && opt_popup(gfx, "com_maxfps") == NULL);
+    T_STREQ(opt_popup(gfx, "r_lighting")->OnClick, UI_WINDOW_CVAR_POPUP_PREFIX "r_lighting 0 1");
     occlusion = UI_FindChildFrame(gfx, "EscOptionsOcclusionMenu");
-    row4 = opt_popup(gfx, "r_sharpen");
-    T_ASSERT(occlusion == opt_popup(gfx, "r_anisotropy") && row4 != occlusion);
-    T_ASSERT(opt_below(row4, occlusion));
-    T_ASSERT(opt_below(opt_shown(gfx, "ParticlesLabel"), o->EscMenuOptionsPanel));
+    row4 = opt_popup(gfx, "r_anisotropy");
+    T_ASSERT(occlusion == opt_popup(gfx, "r_fxaa") && row4 != occlusion);
+    T_ASSERT(opt_below(row4, occlusion) && opt_below(opt_popup(gfx, "r_sharpen"), row4));
+    /* The first row keeps its FDF place below the (empty, shown) Gamma label, as on the Video page: in Gamma's own place
+     * its popup touched the title. */
+    T_ASSERT(opt_below(opt_shown(gfx, "ParticlesLabel"), opt_shown(gfx, "GammaLabel")));
+    T_STREQ(opt_shown(gfx, "GammaLabel")->Text, "");
     T_STREQ(opt_shown(gfx, "ParticlesLabel")->Text, "Particles:");
-    T_ASSERT(UI_FindChildFrame(gfx, "GammaSlider")->hidden && UI_FindChildFrame(gfx, "GammaLabel")->hidden);
+    T_ASSERT(UI_FindChildFrame(gfx, "GammaSlider")->hidden && UI_FindChildFrame(gfx, "GammaNotch")->hidden);
     T_STREQ(UI_FindChildFrame(gfx, "VideoTitleText")->Text, "Graphics Options");
 
     /* The tab sits where Sound was, Sound and Network one step lower: copies made after the tab, the retail ones hidden,

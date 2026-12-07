@@ -164,6 +164,7 @@ void MDLX_SetViewState(modelProg_t *shader) {
     shader->state.shadowMode = MDLX_ShadowMode();
     shader->state.textureMatrix = tr.viewDef.textureMatrix;
     shader->state.lightMatrix = tr.viewDef.lightMatrix;
+    shader->state.scene = tr.scene;
     shader->state.fogEnable = tr.viewDef.fogEnable ? 1 : 0;
     if (tr.viewDef.fogEnable) {
         shader->state.fogColor = (vec3_t){ tr.viewDef.fogColor.x, tr.viewDef.fogColor.y, tr.viewDef.fogColor.z };

@@ -1,5 +1,6 @@
 #include "r_local.h"
 #include "r_game.h"
+#include "r_shader.h"
 #include <limits.h>
 
 typedef struct {
@@ -89,6 +90,26 @@ void R_ReleaseEntityCameraEvents(uintptr_t instance_id) {
     R_ReleaseGameEntityCameraEvents(instance_id);
 }
 
+/* r_lighting and what Enhanced lighting reads of the view in tr.viewDef, into tr.scene and the renderer's own lit
+ * programs (models copy it in MDLX_SetViewState). The eye is where every camera ray meets: the clip-space point
+ * (0, 0, 1, 0) taken back through inverse(viewProjection), column 2 of the inverse; an orthographic view has no such
+ * point and keeps the origin. The sun is the terrain light when it is directional (its dir points at the light). */
+static void R_SetSceneLight(void) {
+    environLight_t const *sun = &tr.viewDef.terrainLight;
+    int const mode = ri.CvarString ? atoi(ri.CvarString("r_lighting", "0")) : LIGHTING_CLASSIC;
+    mat4_t inv;
+    tr.scene = (sceneLight_t){ .mode = mode > LIGHTING_CLASSIC && mode < LIGHTING_COUNT ? mode : LIGHTING_CLASSIC };
+    Matrix4_inverse(&tr.viewDef.viewProjectionMatrix, &inv);
+    if (fabsf(inv.v[11]) > 1e-6f)
+        tr.scene.eye = (vec3_t){ inv.v[8] / inv.v[11], inv.v[9] / inv.v[11], inv.v[10] / inv.v[11] };
+    if (sun->valid) tr.scene.ambient = Vector3_scale(&sun->ambient, sun->ambient_intensity);
+    if (sun->valid && sun->type == R_MODEL_LIGHT_DIRECT && Vector3_lengthsq(&sun->dir) > 0.0f) {
+        tr.scene.toSun = sun->dir, Vector3_normalize(&tr.scene.toSun);
+        tr.scene.sunColor = Vector3_scale(&sun->color, sun->intensity);
+    }
+    tr.shader_default.state.scene = tr.shader_shadowSplat.state.scene = tr.scene;
+}
+
 /* UI scenes borrow the renderer view; retaining a portrait hid the later minimap camera outline. */
 static void R_RenderFrameNative(viewDef_t const *viewDef) {
     viewDef_t saved = tr.viewDef;
@@ -125,6 +146,7 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
             Matrix4_identity(&tr.viewDef.lightMatrix);
         }
         Frustum_Calculate(&tr.viewDef.viewProjectionMatrix, &tr.viewDef.frustum);
+        R_SetSceneLight();
         R_SetupViewport(&tr.viewDef.viewport);
         R_SetupScissor(&tr.viewDef.scissor);
         R_SetupGL(false);
@@ -157,6 +179,7 @@ static void R_RenderFrameNative(viewDef_t const *viewDef) {
     }
 
     Frustum_Calculate(&tr.viewDef.viewProjectionMatrix, &tr.viewDef.frustum);
+    R_SetSceneLight();
 
     R_ProfileStage(RP_FOG);
     R_RenderFogOfWar();

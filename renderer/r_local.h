@@ -156,6 +156,34 @@ static inline void R_SwapRedBlue(uint8_t *pixels, uint32_t count, uint32_t strid
 
 /* Typed shader values are separate from the program-owned GL locations. */
 
+/* r_lighting: the Graphics page's Lighting row. Classic is Warcraft III 1.29.2's per-vertex lighting clipped at 1 and
+ * linear fog; Enhanced lights per pixel in linear space with a filmic tone curve and aerial fog
+ * (docs/video-and-graphics-options.md#enhanced-lighting). Values are the archived cvar's, so they never change meaning. */
+typedef enum {
+    LIGHTING_CLASSIC,
+    LIGHTING_ENHANCED,
+    LIGHTING_COUNT,
+} lightingMode_t;
+
+/* u_surface of the default program: what Enhanced lighting makes of the surface drawn. Plain is ground tiles and
+ * splats (no painted relief: its taps would cross atlas tiles), relief is rock (cliffs) and water gets the water
+ * response. Set per layer by the game renderer; Classic ignores it. */
+typedef enum {
+    SURFACE_PLAIN,
+    SURFACE_RELIEF,
+    SURFACE_WATER,
+} surfaceKind_t;
+
+/* What the lit and fogged programs need from the view besides its lights, set once per view (R_SetSceneLight) and
+ * copied into each program's state as one value. Read by sd_default, sd_model and sd_shadow_splat. */
+typedef struct {
+    int mode;        /* lightingMode_t */
+    vec3_t eye;      /* world camera position: the fog's view direction */
+    vec3_t toSun;    /* unit vector toward the scene's directional light; zero without one */
+    vec3_t sunColor; /* its colour times intensity; zero without one */
+    vec3_t ambient;  /* the terrain light's ambient times its intensity: what lit particles get in shade */
+} sceneLight_t;
+
 /* Simple sprite/UI shaders: position+texcoord+color vertex, unlit fragment. */
 typedef struct spritestate_s {
     mat4_t viewProjection;
@@ -166,6 +194,7 @@ typedef struct spritestate_s {
     bool fogEnable;
     vec3_t fogColor;
     vec2_t fogParams;
+    sceneLight_t scene; /* shadow splats only: their fog must match the terrain's */
 } spriteState_t;
 
 
@@ -195,6 +224,8 @@ typedef struct defaultState_s {
     vec2_t fogParams;
     vec4_t baseColor;
     int shadowMode; /* BZ_SHADOW_NONE/RECEIVE/BAKED (r_shader.h); terrain casts through the model-less cliff pass */
+    int surface;    /* surfaceKind_t; plain unless the layer being drawn says otherwise */
+    sceneLight_t scene;
 } defaultState_t;
 
 
@@ -242,6 +273,7 @@ typedef struct modelState_s {
     int shadowMode; /* BZ_SHADOW_* (r_shader.h): this pass's role in the real-time shadow map */
     int instances; /* sampler unit of the instance texture (instanced variant) */
     int instanceBase; /* texel index of the first draw record of an instanced draw */
+    sceneLight_t scene;
 } modelState_t;
 
 
@@ -306,6 +338,8 @@ struct render_globals {
     render_phase_t render_phase;    /* current whole-scene pass (solid / shadow-map / alpha); read by game renderers */
     bool shadow_ready;              /* RT_DEPTHMAP holds this world view's casters: receivers sample it until the
                                      * view ends (R_RenderFrameNative clears it; portraits and UI never see it) */
+    sceneLight_t scene;             /* this view's lighting mode, eye and sun (R_SetSceneLight); game renderers copy
+                                     * it into the programs they own */
     rect_t view_image;              /* the last world view's camera image (its viewport before RDF_FILL_SCISSOR
                                      * widened it): the minimap outlines this, not the whole drawn rect */
     war3map_t const *world;
