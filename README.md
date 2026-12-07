@@ -33,9 +33,20 @@ Blizzard Entertainment. It started as a fork of [OpenRealm](https://github.com/c
   <img src="docs/images/v0.3.0/launcher-after.jpg" width="640" alt="The launcher with The Frozen Throne selected, the blue Play button, and the Editor and Change Folder buttons" />
 </p>
 
-The launcher also offers each new release when it is out and checks the download against its SHA-256. Custom maps go
-into the `Maps` folder under `~/.local/share/warcraft-3/` (`%APPDATA%\warcraft-3\` on Windows). Everyone in a LAN
-game needs the same release. You need a graphics driver with OpenGL 3.1, or OpenGL ES 3.0 on Linux handhelds.
+The launcher also offers each new release when it is out and checks the download against its SHA-256. Everyone in a
+LAN game needs the same release. You need a graphics driver with OpenGL 3.1, or OpenGL ES 3.0 on Linux handhelds.
+
+## Add custom maps
+
+- **Download them in the game.** Single Player > Custom Game (below Game Settings) and Local Area Network > Create
+  Game (above the map list) have an **Online Maps** button. It searches [epicwar.com](https://www.epicwar.com/),
+  downloads a map with one click and selects it for your game ([the map browser](docs/map-browser.md)).
+- **Copy the file yourself.** Put the `.w3x` or `.w3m` file into the `Maps` folder of your Open Work Work folder:
+  `~/.local/share/warcraft-3/Maps/` on Linux and the Steam Deck, `%APPDATA%\warcraft-3\Maps\` on Windows. Create the
+  folder if it is not there; subfolders show as folders in the map list. Maps in your Warcraft III folder's `Maps`
+  are listed too.
+- **Join a game that uses it.** In LAN and internet games a map you do not have downloads from the host before the
+  game starts.
 
 ## What is different from Warcraft III 1.29.2
 
