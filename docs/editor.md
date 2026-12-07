@@ -212,6 +212,7 @@ at the same place conflict.
 | [Object Editor](editor/object-editor.md) | The Module menu's Object Editor: units, items, destructables and doodads over `w3u`, `w3t`, `w3b`, `w3d`; `maptool -objects` |
 | [Object Editor: what a changed field costs](editor/object-edit-cost.md) | The pause after a value changed, measured, and what an edit builds again: models, the tree, the Unit palette |
 | [Object Editor: raw data and Find](editor/object-find.md) | View > Display Values As Raw Data, Edit > Find, the Object Editor's keys in `ed_state`, a custom unit's name and icon in the Unit palette |
+| [Object Editor: limits and the edit without them](editor/object-limits.md) | A number field's `minVal` and `maxVal` named in the value dialog; Shift+Enter and Modify Field Without Limits; the editor's own strings file |
 | [Upgrades](editor/upgrades.md) | The Object Editor's Upgrades tab over `w3q`: a value per level, effects, what a retail `w3q` holds |
 | [Abilities and Buffs/Effects](editor/abilities.md) | The Object Editor's Abilities and Buffs/Effects tabs over `w3a` and `w3h`: each ability's own Data fields, levels and data pointers, what the retail files hold |
 | [Object Editor: colour codes previewed](editor/object-tooltip-preview.md) | A text with the game's colour and line codes drawn under the value dialog as the game draws it |

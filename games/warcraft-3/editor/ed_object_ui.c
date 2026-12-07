@@ -6,6 +6,7 @@
  * dialog ([NewObjectDialog]). ed_object.c holds the data and makes the edits.
  */
 #include "ed_object_find.h"
+#include "ed_object_limits.h"
 #include "ed_escape.h"
 #include "ed_object_tip.h"
 #include <limits.h>
@@ -23,7 +24,7 @@
 
 /* An item of the Object Editor's menus: its string (a tab's when kind, else shared), its key and the modifiers held
  * with it (KMOD_CTRL, KMOD_SHIFT), what it does and when it can; on: a toggle's state, which the menu shows as a
- * check box (NULL for a command). */
+ * check box (NULL for a command); own: one of the editor's own strings in place of text (NULL: text). */
 typedef struct {
     uint32_t text;
     bool kind;
@@ -32,6 +33,7 @@ typedef struct {
     void (*run)(void);
     bool (*can)(void);
     bool (*on)(void);
+    cstring_t (*own)(void);
 } edObjItem_t;
 
 /* A menu of the window's menu bar: its title, a string of the shell, and its items. */
@@ -47,6 +49,8 @@ static void Ed_ObjCmdCopy(void) { edoe.copied = edoe.objs[edoe.sel].id, edoe.cop
 static void Ed_ObjCmdPaste(void) { Ed_ObjPaste(); }
 static void Ed_ObjCmdResetSel(void) { Ed_ObjResetObject(); }
 static void Ed_ObjCmdModify(void);
+static void Ed_ObjCmdModifyFree(void);
+static cstring_t Ed_ObjFreeText(void) { return Ed_ObjLimitText(OL_MODIFY); }
 static void Ed_ObjCmdReset(void);
 static bool Ed_ObjHasSel(void) { return edoe.sel >= 0; }
 static bool Ed_ObjHasCustom(void) { return edoe.sel >= 0 && edoe.objs[edoe.sel].custom; }
@@ -55,6 +59,7 @@ static bool Ed_ObjCanPaste(void) { return edoe.copied && edoe.copy_kind == edoe.
 static bool Ed_ObjHasField(void) { return edoe.sel >= 0 && edoe.field >= 0; }
 static bool Ed_ObjHasWindow(void) { return edoe.open; }
 static bool Ed_ObjFieldChanged(void);
+static bool Ed_ObjHasLimits(void);
 static bool Ed_ObjHasChanges(void);
 
 /* TODO: World Editor 1.29.2's accelerators are in its code, not its data, and its Object Editor's menus could not be
@@ -71,6 +76,7 @@ static edObjItem_t const ed_obj_edit[] = {
     { OT_FINDNEXT, false, SDLK_g, KMOD_CTRL, Ed_ObjFindNext, Ed_ObjCanFindAgain },
     { OT_FINDPREV, false, SDLK_g, KMOD_CTRL | KMOD_SHIFT, Ed_ObjFindPrev, Ed_ObjCanFindAgain },
     { OT_MODIFY, false, SDLK_RETURN, 0, Ed_ObjCmdModify, Ed_ObjHasField },
+    { OT_MODIFY, false, SDLK_RETURN, KMOD_SHIFT, Ed_ObjCmdModifyFree, Ed_ObjHasLimits, NULL, Ed_ObjFreeText },
     { OT_RESET, false, 0, 0, Ed_ObjCmdReset, Ed_ObjFieldChanged },
 };
 
@@ -93,7 +99,7 @@ static bool ed_obj_reveal; /* Up or Down chose a row: the next frame scrolls the
 static bool ed_obj_show;   /* Find chose an object: the next frame scrolls the tree so that it shows */
 
 static cstring_t Ed_ObjItemText(edObjItem_t const *it) {
-    return it->kind ? edoe.text[edoe.tab][it->text] : edoe.shared[it->text];
+    return it->own ? it->own() : it->kind ? edoe.text[edoe.tab][it->text] : edoe.shared[it->text];
 }
 static edObj_t const *Ed_ObjSel(void) { return edoe.sel >= 0 ? &edoe.objs[edoe.sel] : NULL; }
 static w3ObjField_t const *Ed_ObjSelField(void) { return &edoe.data[edoe.tab].fields[edoe.field]; }
@@ -155,8 +161,17 @@ static void Ed_ObjEdited(char *out, size_t size) {
 
 static void Ed_ObjCmdModify(void) {
     Ed_ObjEdited(edoe.value, sizeof(edoe.value));
-    edoe.dialog = OD_FIELD, ed.dialog = DLG_OBJECT, edoe.focus = true;
+    edoe.dialog = OD_FIELD, ed.dialog = DLG_OBJECT, edoe.focus = true, edoe.free = false;
 }
+
+/* The chosen field is a number with a limit: the edit without limits has something to lift. */
+static bool Ed_ObjHasLimits(void) {
+    cstring_t lim[2];
+    return Ed_ObjHasField() && Ed_ObjLimits(Ed_ObjSel(), Ed_ObjSelField(), lim);
+}
+
+/* World Editor's Shift: the value dialog for a number that keeps to no limits. */
+static void Ed_ObjCmdModifyFree(void) { Ed_ObjCmdModify(), edoe.free = true; }
 
 static void Ed_ObjCmdReset(void) { Ed_ObjResetField(Ed_ObjSel(), Ed_ObjSelField(), edoe.level); }
 
@@ -344,7 +359,9 @@ static void Ed_ObjFields(void) {
             edoe.field = (int32_t)ed_obj_rows[r][0], edoe.level = level;
         if (Ed_ObjModified(o, f, level)) nk_label_colored(nk, shown, NK_TEXT_LEFT, changed);
         else nk_label(nk, shown, NK_TEXT_LEFT);
-        if (twice && ed.dialog == DLG_NONE) Ed_ObjCmdModify();
+        if (!twice || ed.dialog != DLG_NONE) continue;
+        if ((SDL_GetModState() & KMOD_SHIFT) && Ed_ObjHasLimits()) Ed_ObjCmdModifyFree(); /* World Editor's Shift */
+        else Ed_ObjCmdModify();
     }
 }
 
@@ -443,7 +460,10 @@ static void Ed_ObjFieldDialog(void) {
         if (n < ED_OBJ_MAX_CHOICES && first + i < edoe.num_choices)
             rows[n] = i, names[none + n++] = edoe.choices[first + i];
     float const w = (float)s->dlg[0], line = (float)ed.lay[LAY_LABEL].height;
-    float const h = (float)s->dlg[1] + (multi ? n * line : 0);
+    /* A number or a text has World Editor's message over its field: the field moves down by MsgIncrement and the
+     * dialog grows by it, as [StringDialog] says. The field at Edit_Pos covered the message before. */
+    float const inc = flag || t ? 0 : (float)s->msg_inc;
+    float const h = (float)s->dlg[1] + inc + (multi ? n * line : 0);
     Ed_ObjLabel((uint32_t)edoe.field, edoe.level, label, sizeof(label));
     Ed_ObjFill(title, sizeof(title), edoe.text[edoe.tab][OK_EDITVALUE], label);
     bool const shown = Ed_DialogBegin("objvalue", title, w, h);
@@ -475,14 +495,17 @@ static void Ed_ObjFieldDialog(void) {
             else if (hit >= 0) edoe.value[0] = '\0';
         } else {
             Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
-            nk_label(nk, f->store == OBJ_STRING ? edoe.text[edoe.tab][OK_ENTERSTRING] : edoe.shared[OT_ENTERNUMBER],
-                     NK_TEXT_LEFT);
-            enter = Ed_ObjTextField(x, y, fw, (float)s->edit_size[1]);
+            cstring_t const msg = f->store == OBJ_STRING ? edoe.text[edoe.tab][OK_ENTERSTRING] : edoe.shared[OT_ENTERNUMBER];
+            nk_label(nk, msg, NK_TEXT_LEFT);
+            Ed_ObjLimitLabel(Ed_ObjSel(), f, edoe.free, label, sizeof(label));
+            Ed_Put((float)s->msg_pos[0], (float)s->msg_pos[1], (float)s->msg_size[0], (float)s->msg_size[1]);
+            nk_label(nk, label, NK_TEXT_RIGHT); /* the limits, at the right end of the message's own line */
+            enter = Ed_ObjTextField(x, y + inc, fw, (float)s->edit_size[1]);
         }
         int const hit = Ed_Buttons(w, h, (edString_t[]){ S_OK, S_CANCEL }, 2);
         Ed_ObjEdited(was, sizeof(was));
         if (hit == 0 || enter) {
-            if (strcmp(was, edoe.value)) Ed_ObjSetField(Ed_ObjSel(), f, edoe.level, edoe.value);
+            if (strcmp(was, edoe.value)) Ed_ObjSet(Ed_ObjSel(), f, edoe.level, edoe.value, edoe.free);
             Ed_ObjClose();
         } else if (hit == 1) Ed_ObjClose();
     }

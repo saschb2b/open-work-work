@@ -3,6 +3,13 @@
 [OpenWorkWorkEditStrings]
 // Beside the placement ghost where the chosen object cannot go (docs/editor/placement-ghost.md).
 OWWSTRING_PLACE_SHIFT=Cannot be placed here. Hold Shift to place it anyway.
+// The Object Editor's edit without limits (World Editor's Shift): the Edit menu's item, and what follows World
+// Editor's "Enter a number:" in the value dialog, each %s a limit of the field's metadata.
+OWWSTRING_OE_MODIFYUNBOUNDED=Modify Field Without Limits...
+OWWSTRING_OE_LIMITS=(%s to %s)
+OWWSTRING_OE_LIMIT_MIN=(%s or more)
+OWWSTRING_OE_LIMIT_MAX=(%s or less)
+OWWSTRING_OE_LIMITS_NONE=(no limits)
 // The Trigger Editor's script window, the first time a map with GUI triggers (war3map.wtg, war3map.wct) is edited.
 OWWSTRING_WARNING_GUITRIGGERS=This map's triggers were made in World Editor's Trigger Editor. This editor saves your script and keeps them unchanged, but World Editor writes war3map.j again from them each time it saves the map, and would undo these edits.
 // The status bar, when a terrain brush stroke ended without changing the map (ed_brushmark.c).

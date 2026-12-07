@@ -78,6 +78,7 @@ typedef struct {
     char value[W3O_MAX_VALUE];                    /* OD_FIELD: the text field; OD_NEW: the name; OD_FIND: the text */
     int32_t choice;                               /* OD_FIELD: the choice picked; OD_NEW: the base, an index of objs */
     bool focus;                                   /* the dialog's text field takes the keyboard on its next frame */
+    bool free;                                    /* OD_FIELD: the edit keeps to no limits (ed_object_limits.h) */
     uint32_t copied;                              /* Copy's object, 0: none; its kind is copy_kind */
     w3ObjKind_t copy_kind;
     bool front;                                   /* just opened: the window takes the keyboard on its next frame */
@@ -120,6 +121,8 @@ uint32_t Ed_ObjLevels(edObj_t const *o);
 bool Ed_ObjTft(void);
 void Ed_ObjFill(char *out, size_t size, cstring_t fmt, cstring_t arg);
 bool Ed_ObjSetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text);
+bool Ed_ObjLimits(edObj_t const *o, w3ObjField_t const *f, cstring_t lim[2]);
+bool Ed_ObjSet(edObj_t const *o, w3ObjField_t const *f, uint32_t level, cstring_t text, bool free);
 bool Ed_ObjResetField(edObj_t const *o, w3ObjField_t const *f, uint32_t level);
 bool Ed_ObjNew(uint32_t base, cstring_t name);
 bool Ed_ObjPaste(void);
