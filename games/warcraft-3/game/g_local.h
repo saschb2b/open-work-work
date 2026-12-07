@@ -2061,6 +2061,11 @@ typedef struct {
     float progress;
 } revival_t;
 
+/* How a dead Hero comes back: queued at an Altar, priced and restored by Misc's Revive* keys, or bought at once at a
+ * Tavern (Aawa), by its Awaken* keys. Owned by Train's revival helper (s_train.c); read by G_ReviveHeroAs, the
+ * Hero's command button (hud_unit.c) and Awaken (s_awaken.c). Indexes their key tables. */
+typedef enum { HERO_RETURN_REVIVE, HERO_RETURN_AWAKEN, HERO_RETURN_COUNT } heroReturn_t;
+
 /* Hidden sacrifice-result queue record retaining the consumed worker for cancellation.
  * The queue item is the hidden result unit, so generic unit AI stays Pit-free. */
 typedef struct {
@@ -3823,6 +3828,15 @@ float G_HeroReviveTime(edict_t const *hero);
 bool G_QueueHeroRevive(edict_t *altar, edict_t *hero);
 bool G_CancelHeroRevive(edict_t *altar, edict_t *hero);
 void G_CancelHeroRevives(edict_t *altar);
+bool G_HeroAwakenCost(edict_t const *hero, uint32_t *gold, uint32_t *lumber);
+edict_t *G_HeroReturnCommand(cstring_t command, heroReturn_t *kind);
+bool G_HeroReturnCommandCost(cstring_t command, uint32_t *gold, uint32_t *lumber);
+
+// skills/s_awaken.c
+bool G_UnitCanAwakenHeroes(edict_t const *shop);
+bool G_HeroCanBeAwakenedAt(gameClient_t const *client, edict_t const *shop, edict_t const *hero);
+uint8_t G_GetAwakenButtons(shopItemButtonsParams_t *params);
+bool G_AwakenHero(edict_t *clent, edict_t *shop, edict_t *hero);
 uint8_t compress_stat(edictStat_t const *);
 uint32_t G_LoadShadowTexture(cstring_t, bool);
 
@@ -3954,6 +3968,7 @@ void G_BountyGainEvent(edict_t *victim, uint32_t recipient, uint32_t resource_st
 // hud/hud_unit.c
 uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t max_buttons);
 bool G_BuildCommandButton(edict_t *ent, cstring_t code, bool research, uint32_t level, gameCommandButton_t *button);
+bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button);
 #define COMMAND_CARD_COLUMNS 4 // cells; the command card's width, Buttonpos x 0-3
 #define COMMAND_CARD_ROWS 3    // cells; its height, Buttonpos y 0-2
 #define COMMAND_CARD_CELLS (COMMAND_CARD_COLUMNS * COMMAND_CARD_ROWS) // cells; buttons one card shows at once
@@ -4533,6 +4548,7 @@ bool G_HeroStripLevels(edict_t *, uint32_t levels);
 void G_GrantKillXP(edict_t *victim, edict_t *killer);
 void G_AwardKillBounty(edict_t *victim, edict_t *killer);
 bool G_ReviveHero(edict_t *, float x, float y);
+bool G_ReviveHeroAs(edict_t *, float x, float y, heroReturn_t kind);
 bool G_UnitIsRaisableCorpse(edict_t const *);
 bool G_UnitIsRaisableStoredCorpse(edict_t const *);
 int32_t G_CorpseUnitLevel(edict_t const *);
@@ -4784,6 +4800,7 @@ void G_UpdateShopPatronEffect(gameClient_t *client);
 uint8_t G_GetShopItemButtons(shopItemButtonsParams_t *params);
 uint8_t G_GetShopUnitButtons(shopItemButtonsParams_t *params);
 uint8_t G_GetShopButtons(shopItemButtonsParams_t *params);
+void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason);
 void G_UpdateSelectedShopStock(gameClient_t *client);
 bool G_ShopSellsItem(edict_t *shop, uint32_t item_id);
 bool G_ShopSellsUnit(edict_t *shop, uint32_t unit_id);

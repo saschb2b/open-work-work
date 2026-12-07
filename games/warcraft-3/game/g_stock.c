@@ -844,7 +844,7 @@ bool G_ShopSell(edict_t *clent, edict_t *shop, uint32_t id) {
         G_ShopSellsUnit(shop, id) && G_ShopPurchaseUnit(clent, shop, id);
 }
 
-static void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
+void G_DisableShopButton(gameCommandButton_t *button, cstring_t reason) {
     size_t used;
 
     if (!button) return;
@@ -1010,6 +1010,15 @@ uint8_t G_GetShopButtons(shopItemButtonsParams_t *params) {
             params->buttons[count].y = count / 4;
             count++;
         }
+    }
+    /* A Tavern's dead Heroes follow its merchandise (Awaken, s_awaken.c); they were not on the card at all. */
+    sub.buttons = params->buttons + count;
+    sub.max_buttons = (uint8_t)(params->max_buttons - count);
+    added = G_GetAwakenButtons(&sub);
+    FOR_LOOP(i, added) {
+        params->buttons[count].x = count % 4;
+        params->buttons[count].y = count / 4;
+        count++;
     }
     return count;
 }

@@ -3606,15 +3606,24 @@ void G_GrantKillXP(edict_t *victim, edict_t *killer) {
 /* Scripted hero revival (ReviveHero native): bring a dead hero back to life at
  * (x,y) with HP/mana set from the MiscGame revive factors (defaults: full life,
  * no mana).  Dead heroes persist (unit_decay_think) so the edict is still valid. */
-bool G_ReviveHero(edict_t *ent, float x, float y) {
+bool G_ReviveHero(edict_t *ent, float x, float y) { return G_ReviveHeroAs(ent, x, y, HERO_RETURN_REVIVE); }
+
+/* The same return with the life and mana of its kind: MiscGame.txt has HeroRevive* for an Altar and a script, and
+ * HeroAwaken* for a Tavern (half life and no mana in 1.29.2). Only the Revive keys were read, so there was no
+ * way to bring a hero back the Tavern's way. */
+bool G_ReviveHeroAs(edict_t *ent, float x, float y, heroReturn_t kind) {
+    static cstring_t const keys[HERO_RETURN_COUNT][3] = {
+        [HERO_RETURN_REVIVE] = { "HeroReviveLifeFactor", "HeroReviveManaFactor", "HeroReviveManaStart" },
+        [HERO_RETURN_AWAKEN] = { "HeroAwakenLifeFactor", "HeroAwakenManaFactor", "HeroAwakenManaStart" },
+    };
     float mana;
 
     if (!ent || !ent->inuse || !G_UnitIsHero(ent) || !M_IsDead(ent) ||
         (ent->aiflags & AI_SOUL_TRAPPED)) return false;
     if (G_HeroIsReviving(ent)) G_CancelHeroRevive(G_GetRevival(ent)->producer, ent);
-    float const lifeFactor = G_MiscNum("HeroReviveLifeFactor", 1.0f);
-    float const manaFactor = G_MiscNum("HeroReviveManaFactor", 0.0f);
-    float const manaStart = G_MiscNum("HeroReviveManaStart", 0.0f);
+    float const lifeFactor = G_MiscNum(keys[kind][0], 1.0f);
+    float const manaFactor = G_MiscNum(keys[kind][1], 0.0f);
+    float const manaStart = G_MiscNum(keys[kind][2], 0.0f);
     ent->svflags &= ~SVF_DEADMONSTER;
     ent->s.flags &= ~EF_NOT_SELECTABLE;
     ent->aiflags &= ~AI_HOLD_FRAME;

@@ -68,6 +68,9 @@ static void UI_FormatTooltipLevel(cstring_t code, cstring_t tip, cstring_t ubert
         lumber_cost = (uint32_t)G_UpgradeLumberCost(class_id, level_value);
         food_cost = 0;
     }
+    /* A revival is priced by the Hero its button names and by its building's factors (an Altar's or a Tavern's), not
+     * by a unit type, so its tooltip showed no price at all. */
+    if (G_HeroReturnCommandCost(code, &gold_cost, &lumber_cost)) food_cost = 0;
     uint32_t mana_cost = (uint32_t)(manacost + 0.5f);
     uint32_t gold_icon = 0;
     uint32_t lumber_icon = 0;
