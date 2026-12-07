@@ -3972,6 +3972,7 @@ buildCommandState_t G_GetBuildCommandState(gameClient_t *client, edict_t *worker
 buildCommandState_t G_GetTrainCommandState(gameClient_t *client, edict_t *producer, uint32_t unit_id, string_t reason, uint32_t reason_size);
 bool G_HeroRecruitmentAllowed(gameClient_t *client, uint32_t hero_id, string_t reason, uint32_t reason_size);
 bool G_HeroTokenPays(player_t const *player, uint32_t type_id);
+float G_HeroTierXPBonus(gameClient_t *client, uint32_t hero_id);
 bool G_UnitTypeIsHero(uint32_t type_id);
 buildCommandState_t G_GetResearchCommandState(gameClient_t *client, edict_t *producer, uint32_t upgrade_id, int32_t *next_level, string_t reason, uint32_t reason_size);
 buildCommandState_t G_GetBuildingUpgradeCommandState(buildingUpgradeCommandParams_t const *params);
