@@ -267,6 +267,7 @@ typedef enum {
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page);
 void UI_ConfigureGameMenuVideo(EscMenuOptionsPanel_t *options); /* hud_menu_video.c: Video and Graphics pages */
 frameDef_t *UI_GameMenuGraphicsPanel(EscMenuOptionsPanel_t *options);
+void UI_ConfigureGameMenuSound(EscMenuOptionsPanel_t *options); /* hud_menu_sound.c: the Sound page */
 void UI_ShowGameMenuOptionsVideo(edict_t *ent);
 void UI_ShowGameMenuOptionsGraphics(edict_t *ent);
 void UI_ShowGameMenuOptionsSound(edict_t *ent);

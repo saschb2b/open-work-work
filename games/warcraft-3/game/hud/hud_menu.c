@@ -4,15 +4,6 @@
 #include <time.h>
 #include <stddef.h>
 
-/* Sound page schema: { control member, client cvar, checkbox|slider }. */
-typedef struct { size_t offset; cstring_t cvar; bool slider; } optionsCvarControl_t;
-static optionsCvarControl_t const options_cvar_controls[] = {
-    { offsetof(EscMenuOptionsPanel_t, SoundCheckBox),     "s_sound",       false },
-    { offsetof(EscMenuOptionsPanel_t, SoundVolumeSlider), "s_volume",      true },
-    { offsetof(EscMenuOptionsPanel_t, MusicCheckBox),     "s_music",       false },
-    { offsetof(EscMenuOptionsPanel_t, MusicVolumeSlider), "s_musicvolume", true },
-};
-
 #define MENU_SAVE_LIST_TEXT 2048 // bytes; bounded transient list payload; used for serialized save rows
 #define MENU_SAVE_ENUM_TEXT 4096 // bytes; bounded double-NUL file list; used for save-directory enumeration
 
@@ -342,22 +333,8 @@ void UI_LoadHudMenu(void) {
         UI_SetEnabled(hud.options.SoundButton, true);
         UI_SetEnabled(hud.options.NetworkButton, false);
         UI_SetOnClick(hud.options.SoundButton, "wc3_menu_options_sound");
-        UI_SetEnabled(hud.options.AmbientCheckBox, false);
-        UI_SetEnabled(hud.options.MovementCheckBox, false);
-        UI_SetEnabled(hud.options.UnitCheckBox, false);
-        UI_SetEnabled(hud.options.SubtitlesCheckBox, false);
-        UI_SetEnabled(hud.options.EnviroCheckBox, false);
-        UI_SetEnabled(hud.options.PositionalCheckBox, false);
         UI_ConfigureGameMenuVideo(&hud.options);
-
-        /* DDX-style rows: each control names the client cvar it edits; the client applies it live and
-         * Cancel restores the previous values. */
-        FOR_LOOP(i, sizeof(options_cvar_controls) / sizeof(*options_cvar_controls)) {
-            optionsCvarControl_t const *row = options_cvar_controls + i;
-            UI_SetOnClick(*(frameDef_t **)((char *)&hud.options + row->offset), "%s%s",
-                          row->slider ? UI_WINDOW_CVAR_SLIDER_PREFIX : UI_WINDOW_CVAR_CHECKBOX_PREFIX,
-                          row->cvar);
-        }
+        UI_ConfigureGameMenuSound(&hud.options); /* each control names the client cvar it edits (hud_menu_sound.c) */
     }
 
     UI_SetText(hud.menu.PauseButtonText, HudMenuString("KEY_RESUME_GAME", "Resume Game"));
@@ -518,33 +495,6 @@ static bool MenuWriteSavePanel(edict_t *ent, menuSavePanel_t panel) {
     return true;
 }
 
-static void MenuSetOptionCheckBox(frameDef_t *frame, cstring_t cvar, bool fallback) {
-    cstring_t value;
-    bool checked;
-
-    if (!frame) return;
-    value = gi.CvarString ? gi.CvarString(cvar, fallback ? "1" : "0") : NULL;
-    checked = value ? atoi(value) != 0 : fallback;
-    frame->CheckBox.Checked = checked;
-    if (checked) frame->ui_flags |= UIFLAG_CHECKED;
-    else frame->ui_flags &= ~UIFLAG_CHECKED;
-}
-
-static void MenuSetOptionSlider(frameDef_t *frame, cstring_t cvar, float fallback) {
-    cstring_t value;
-    float fraction, min_value, max_value;
-
-    if (!frame) return;
-    value = gi.CvarString ? gi.CvarString(cvar, NULL) : NULL;
-    fraction = value && *value ? (float)atof(value) : fallback;
-    fraction = MAX(0.0f, MIN(fraction, 1.0f));
-    min_value = frame->Slider.MinValue;
-    max_value = frame->Slider.MaxValue;
-    frame->Slider.InitialValue = max_value > min_value
-        ? min_value + fraction * (max_value - min_value)
-        : min_value;
-}
-
 void UI_SetGameMenuOptionsPage(EscMenuOptionsPanel_t *options, menuOptionsPanel_t page) {
     if (!options) return;
     UI_SetHidden(options->OptionsPanel, page != MENU_OPTIONS_CATEGORIES);
@@ -566,12 +516,7 @@ static void MenuSelectOptionsPanel(menuOptionsPanel_t panel) {
     UI_SetHidden(hud.menu.TipsPanel, true);
     UI_SetHidden(hud.save_menu.EscMenuSaveGamePanel, true);
     UI_SetHidden(hud.options.EscMenuOptionsPanel, false);
-    UI_SetGameMenuOptionsPage(&hud.options, panel);
-
-    MenuSetOptionCheckBox(hud.options.SoundCheckBox, "s_sound", true);
-    MenuSetOptionSlider(hud.options.SoundVolumeSlider, "s_volume", 1.0f);
-    MenuSetOptionCheckBox(hud.options.MusicCheckBox, "s_music", true);
-    MenuSetOptionSlider(hud.options.MusicVolumeSlider, "s_musicvolume", 1.0f);
+    UI_SetGameMenuOptionsPage(&hud.options, panel); /* the client shows each control's cvar (cl_window.c) */
 
     if (hud.options.OptionsPanel && hud.options.OptionsPanel->Width > 0.0f &&
         hud.options.OptionsPanel->Height > 0.0f) {
