@@ -137,7 +137,8 @@ up, with `old > new`:
 - every effect in [Runtime stat effects](#runtime-stat-effects) on each owned unit listing the upgrade under
   Upgrades Used: `ratx`/`ratd` damage and dice, `ratr` range, `rarm` armor, `rhpx`/`rhpo`/`rhpr` hit points and
   regeneration, `rmvx`/`rmov` speed, `rmnx`/`rmnr` mana, `rlev` ability rank (back to 1 at level 0), `renw`
-  enabled attacks (back to the type's `weapsOn` at level 0);
+  enabled attacks (back to the type's `weapsOn` at level 0); `rasd` spill distance is read from the live level at
+  each launch and needs no delta;
 - the Backpack inventory refresh and the Magic Sentry presentation, which follow the player's tech;
 - requirements: per-level `Requires`, ability research gates and unit/building requirements all read the live
   level, and `G_InvalidateCommands` rebuilds the command card, so a research or ability the level had unlocked is
@@ -391,6 +392,36 @@ Flying Machine one damage line after Bombs where 1.29.2 shows two, and a Chimaer
 stock-shaped `hgyr`, `echm` and `ebal` rows and researches the three upgrades, plus a non-stock mask of 1 in the
 third effect slot on a unit with both attacks; it covers a unit built after the research, the other player's units,
 lowering the level, a save round trip, a change of owner and a morph.
+
+### `rasd` attack spill distance
+
+`rasd` is "Attack Spill Distance" in `Units\UpgradeEffectMetaData.slk` (Base `asdb` and Mod `asdm`, both `int`; the
+World Editor calls it "Attack Spill Distance Bonus"). The value is added to `UnitWeapons.spillDist1/2` of the unit's
+line weapons (`weapTp` `aline` and `mline`): how far the damage goes on behind the unit that was hit
+([Line weapons](attack-damage.md#line-weapons)). 1.29.2 has two users, the same rows in Reign of Chaos and The
+Frozen Throne, and both units' own `spillDist` is 0, so the research is the whole distance:
+
+| Upgrade | Row | Unit | Result |
+|---|---|---|---|
+| Storm Hammers `Rhhb` | `effect1=rasd base1=200` | Gryphon Rider `hgry`, attack 1 `mline` | the hammer goes through the enemies within 200 behind its target |
+| Impaling Bolt `Repb` | `effect1=rasd base1=200`, `effect2=renw base2=2` | Glaive Thrower `ebal`, `aline` | the bolt goes on 200 behind its target; `renw` moves it to attack 2, which may target trees |
+
+The effect was not read at all before: both researches completed and nothing pierced, and the Storm Hammers branch
+in `S_HumanAttackSplash` splashed inside the Gryphon Rider's `Qarea`, which its row leaves empty.
+
+It has no branch in `G_ApplyUpgradeLevelDelta` and no state on the unit: `attack_spill_distance()`
+(`skills/s_attack.c`) asks `G_UnitUpgradeEffectBonus(unit, rasd)` when a projectile launches, the same live lookup
+`rmnx` uses for a hero's mana. That reads the owner's researched level of every upgrade the unit lists under
+Upgrades Used, so it holds for units that exist when the research completes, units built later, a unit changing
+hands, a morph, a loaded game and `SetPlayerTechResearched` lowering the level, with nothing to save or rebase. A
+projectile in flight keeps the distance it launched with. `Asth`, the Storm Hammers icon ability, stays a passive
+with no behavior of its own.
+
+Not read: `rasr`, "Attack Spill Radius" (`asrb`/`asrm`), the same table's bonus to `spillRadius`. No 1.29.2 upgrade
+uses it; a map's own upgrade could.
+
+`wc3_line_weapons.*` in `games/warcraft-3/game/tests/t_line_weapons.c` covers both stock rows and a non-stock
+upgrade with two levels (120, 180) in the second effect slot.
 
 ### `rlev` — ability/spell level
 

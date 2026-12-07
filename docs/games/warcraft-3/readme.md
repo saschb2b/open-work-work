@@ -190,6 +190,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 
 - [Ability message procedures](ability-procedures.md): registry, payload/result contracts, default delegation, and lifecycle.
 
+- [Spells cast by computer players and creeps](ai-spell-casting.md): which spells a unit without a player uses in a fight, on whom, and what is left out.
 - [Neutral Creep Ability Tests](neutral-creep-ability-tests.md) — source matrix and executable gameplay contracts.
 - [Creep Ability Sandbox Map](creep-ability-sandbox.md) — generate and launch the local retail creep inspection map.
 - [Item Pickup Sandbox Map](item-pickup-sandbox.md) — generate and launch a map with every retail item, including runes.

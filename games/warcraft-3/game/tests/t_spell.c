@@ -11210,14 +11210,15 @@ TEST(wc3_spell, poison_dataa_ticks_through_entity_scheduler_and_preserves_same_s
 
 TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
     const char slk[] =
-        "ID;PWXL;N;EBB;Y4;X4\n"
+        "ID;PWXL;N;EBB;Y3;X4\n"
         "C;Y1;X1;K\"alias\"\nC;Y1;X2;K\"code\"\nC;Y1;X3;K\"DataA1\"\nC;Y1;X4;K\"Area1\"\n"
         "C;Y2;X1;K\"Amgl\"\nC;Y2;X2;K\"Amgl\"\nC;Y2;X3;K\"2\"\nC;Y2;X4;K\"200\"\n"
-        "C;Y3;X1;K\"ANca\"\nC;Y3;X2;K\"ANca\"\nC;Y3;X3;K\"0.4\"\nC;Y3;X4;K\"200\"\n"
-        "C;Y4;X1;K\"Asth\"\nC;Y4;X2;K\"Asth\"\nE\n";
+        "C;Y3;X1;K\"ANca\"\nC;Y3;X2;K\"ANca\"\nC;Y3;X3;K\"0.4\"\nC;Y3;X4;K\"200\"\nE\n";
     slkTestData_t *rows = parse_slk_string(slk), *old = G_SetSLKRows("AbilityData", rows);
-    uint32_t codes[] = { MAKEFOURCC('A','m','g','l'), MAKEFOURCC('A','N','c','a'), MAKEFOURCC('A','s','t','h') };
-    FOR_LOOP(i, 3) {
+    /* Storm Hammers (Asth) was a third case here, through a Qarea splash its stock row never had; its victims are
+     * the band behind a line weapon's target now: wc3_line_weapons.an_ethereal_unit_in_the_band_takes_magic_only. */
+    uint32_t codes[] = { MAKEFOURCC('A','m','g','l'), MAKEFOURCC('A','N','c','a') };
+    FOR_LOOP(i, 2) {
         edict_t *attacker = make_hero(MAKEFOURCC('e','h','u','n'), 300, 0, 0, 0);
         edict_t *primary = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 50, 0);
         edict_t *nearby = alloc_test_unit(MAKEFOURCC('h','f','o','o'), 60, 0);
@@ -11247,12 +11248,12 @@ TEST(wc3_spell, ethereal_secondary_targets_reject_physical_attacks) {
         unit_expirestatus(nearby, slot);
         S_ResolveAttackHit(attacker, primary, 50);
         T_FEQ(primary->health.value, 400, 0.001f);
-        T_FEQ(nearby->health.value, i == 0 ? 475 : (i == 1 ? 480 : 450), 0.001f);
+        T_FEQ(nearby->health.value, i == 0 ? 475 : 480, 0.001f);
         T_NOT_NULL(S_SpellApplyTimedStatus(nearby, "BHbn", 1, 10));
         attacker->unit_state->attack1.type = ATK_MAGIC;
         S_ResolveAttackHit(attacker, primary, 50);
         T_FEQ(primary->health.value, 350, 0.001f);
-        T_FEQ(nearby->health.value, i == 0 ? 450 : (i == 1 ? 460 : 400), 0.001f);
+        T_FEQ(nearby->health.value, i == 0 ? 450 : 460, 0.001f);
     }
     G_SetSLKRows("AbilityData", old); free_slk_rows(rows);
 }

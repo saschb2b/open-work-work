@@ -1264,6 +1264,13 @@ CLIENTCOMMAND(Button) {
             return;
         }
     }
+    /* Awaken is bought at a building that is not the player's, like its merchandise, so it is routed before the
+     * control gate; the Tavern checks the Hero, the customer and the price itself. */
+    if (!strncmp(classname, "awaken:", 7)) {
+        if (G_AwakenHero(clent, producer, G_HeroReturnCommand(classname, NULL))) Get_Portrait_f(clent);
+        Get_Commands_f(clent);
+        return;
+    }
     if (!G_UnitCanControl(client, producer)) return;
     if (!strncmp(classname, "revive:", 7)) {
         if (!G_UnitCanSpendResources(client, producer)) return;

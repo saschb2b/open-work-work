@@ -574,7 +574,7 @@ void SP_SpawnUnit(edict_t *self) {
 
     if (self->unit_state->attack1.weapon == WPN_MISSILE || self->unit_state->attack1.weapon == WPN_ARTILLERY ||
         self->unit_state->attack1.weapon == WPN_MSPLASH || self->unit_state->attack1.weapon == WPN_MBOUNCE ||
-        self->unit_state->attack1.weapon == WPN_ALINE) {
+        self->unit_state->attack1.weapon == WPN_ALINE || self->unit_state->attack1.weapon == WPN_MLINE) {
         self->unit_state->attack1.origin.x = G_UnitAttack1LaunchX(self->class_id);
         self->unit_state->attack1.origin.y = G_UnitAttack1LaunchY(self->class_id);
         self->unit_state->attack1.origin.z = G_UnitAttack1LaunchZ(self->class_id);
@@ -584,7 +584,7 @@ void SP_SpawnUnit(edict_t *self) {
     }
     if (self->unit_state->attack2.weapon == WPN_MISSILE || self->unit_state->attack2.weapon == WPN_ARTILLERY ||
         self->unit_state->attack2.weapon == WPN_MSPLASH || self->unit_state->attack2.weapon == WPN_MBOUNCE ||
-        self->unit_state->attack2.weapon == WPN_ALINE) {
+        self->unit_state->attack2.weapon == WPN_ALINE || self->unit_state->attack2.weapon == WPN_MLINE) {
         self->unit_state->attack2.origin.x = G_UnitAttack1LaunchX(self->class_id);
         self->unit_state->attack2.origin.y = G_UnitAttack1LaunchY(self->class_id);
         self->unit_state->attack2.origin.z = G_UnitAttack1LaunchZ(self->class_id);

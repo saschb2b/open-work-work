@@ -1131,9 +1131,11 @@ int S_HumanAttackDamage(edict_t *attacker, edict_t *target, int damage) {
 void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage) {
     uint32_t flak = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','f','l','k'));
     uint32_t barrage = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','r','o','c'));
-    uint32_t storm = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','s','t','h'));
     uint32_t fire_orb = G_UnitAbilityLevel(attacker, MAKEFOURCC('A','I','f','b'));
-    float radius = storm ? attacker->unit_state->attack1.areaSmall : flak ? S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 2) :
+    /* Storm Hammers (Asth) had a branch here that splashed inside the Gryphon Rider's Qarea, which its row leaves
+     * empty: it never fired. The hammer goes through its targets as a line weapon with a researched spill distance
+     * (resolve_splash_point_hit in s_attack.c). */
+    float radius = flak ? S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 2) :
                    barrage ? S_SpellNumber(MAKEFOURCC('A','r','o','c'), ABILITY_NUMBER_AREA, barrage) : 0.0f;
     uint32_t count = 0, limit = barrage ? (uint32_t)S_SpellData(MAKEFOURCC('A','r','o','c'), barrage, 3) : UINT_MAX;
     if (!fire_orb && G_InventoryCanUseItems(attacker)) {
@@ -1160,8 +1162,6 @@ void S_HumanAttackSplash(edict_t *attacker, edict_t *target, int damage) {
             if (flak) splash = distance <= S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 1) ?
                 S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 3) : S_SpellData(MAKEFOURCC('A','f','l','k'), flak, 4);
             else if (barrage) splash = S_SpellData(MAKEFOURCC('A','r','o','c'), barrage, 1);
-            else if (distance > attacker->unit_state->attack1.areaMedium) splash *= attacker->unit_state->attack1.factorSmall;
-            else if (distance > attacker->unit_state->attack1.areaFull) splash *= attacker->unit_state->attack1.factorMedium;
             T_Damage(other, attacker, (int)MAX(1.0f, splash)); count++;
         }
     }

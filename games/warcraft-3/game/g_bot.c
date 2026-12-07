@@ -85,6 +85,9 @@ static bot_t *G_BotState(uint32_t player) {
     return player < MAX_PLAYERS ? &level.bots[player] : NULL;
 }
 
+static int32_t G_BotTownCount(player_t *);
+static edict_t *G_BotMainHall(player_t *);
+
 #ifdef WC3_TRACE_AI
 static int32_t G_BotTracePlayer(jass_t *vm) {
     jass_t *root;
@@ -310,8 +313,9 @@ bool G_BotIsTowered(player_t *player, edict_t *target) {
     owner = target->s.player;
     defender = &game.clients[owner].ps;
 
-    for (int32_t town_id = 0; (town = G_BotTown(defender, town_id)); town_id++) {
-        if (Vector2_distance(&town->s.origin2, &target->s.origin2) <= BOT_TOWERED_BASE_RADIUS) {
+    for (int32_t town_id = 0, count = G_BotTownCount(defender); town_id < count; town_id++) {
+        if ((town = G_BotTown(defender, town_id)) && /* a town that lost its hall is no base to tower */
+            Vector2_distance(&town->s.origin2, &target->s.origin2) <= BOT_TOWERED_BASE_RADIUS) {
             near_base = true;
             break;
         }
@@ -347,7 +351,7 @@ edict_t *G_BotGetMegaTarget(player_t *player) {
     if (!player || (caller = PLAYER_NUM(player)) >= MAX_PLAYERS) return NULL;
     bot = G_BotState(caller);
     if (!bot || !(bot->flags & BOT_WATCH_MEGA)) return NULL;
-    home = G_BotTown(player, 0);
+    home = G_BotMainHall(player);
 
     FOR_LOOP(i, MAX_PLAYERS) {
         player_t *enemy;
@@ -357,7 +361,7 @@ edict_t *G_BotGetMegaTarget(player_t *player) {
 
         if (i == caller) continue;
         enemy = &game.clients[i].ps;
-        hall = G_BotTown(enemy, 0);
+        hall = G_BotMainHall(enemy);
         if (!G_BotUnitAlive(hall) || !G_BotIsHostile(player, hall)) continue;
         if (G_BotIsTowered(player, hall)) continue;
 
@@ -401,7 +405,7 @@ bool G_BotCreepsOnMap(void) {
 }
 
 static edict_t *G_BotCreepSearchOrigin(player_t *player) {
-    edict_t *town = G_BotTown(player, 0);
+    edict_t *town = G_BotMainHall(player);
     if (town) return town;
     if (!player) return NULL;
     FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && (unit->svflags & SVF_MONSTER))
@@ -532,7 +536,7 @@ static edict_t *G_BotFindEnemyBase(player_t *player) {
     float best_dist = 0.0f;
     uint32_t caller;
     if (!player || (caller = PLAYER_NUM(player)) >= MAX_PLAYERS) return NULL;
-    origin = G_BotTown(player, 0);
+    origin = G_BotMainHall(player);
     if (!origin) FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == caller) { origin = unit; break; }
 
     FOR_LOOP(i, MAX_PLAYERS) {
@@ -540,9 +544,9 @@ static edict_t *G_BotFindEnemyBase(player_t *player) {
         edict_t *hall;
         if (i == caller) continue;
         enemy = &game.clients[i].ps;
-        for (int32_t town_id = 0; (hall = G_BotTown(enemy, town_id)); town_id++) {
+        for (int32_t town_id = 0, count = G_BotTownCount(enemy); town_id < count; town_id++) {
             float dist;
-            if (!G_BotUnitAlive(hall) || !G_BotIsHostile(player, hall)) continue;
+            if (!(hall = G_BotTown(enemy, town_id)) || !G_BotIsHostile(player, hall)) continue;
             if (!origin) return hall;
             dist = Vector2_distance(&origin->s.origin2, &hall->s.origin2);
             if (!best || dist < best_dist || (dist == best_dist && hall->s.number < best->s.number)) {
@@ -584,14 +588,15 @@ edict_t *G_BotGetEnemyBase(player_t *player) {
  * discovery. Map "enemy expansion base" to hostile town IDs after the primary
  * town (1+), using the existing AI town model. BZ_COMPAT_GUESS: when several
  * hostile expansions exist, prefer the one nearest the caller's primary town;
- * without a caller town, stable player/town enumeration wins. */
+ * without a caller town, stable player/town enumeration wins. Town ids are kept, so an
+ * expansion stays one after its player's first town lost its hall. */
 edict_t *G_BotGetEnemyExpansion(player_t *player) {
     edict_t *home, *best = NULL;
     float best_dist = 0.0f;
     uint32_t caller;
 
     if (!player || (caller = PLAYER_NUM(player)) >= MAX_PLAYERS) return NULL;
-    home = G_BotTown(player, 0);
+    home = G_BotMainHall(player);
 
     FOR_LOOP(i, MAX_PLAYERS) {
         player_t *enemy;
@@ -599,9 +604,9 @@ edict_t *G_BotGetEnemyExpansion(player_t *player) {
 
         if (i == caller) continue;
         enemy = &game.clients[i].ps;
-        for (int32_t town_id = 1; (hall = G_BotTown(enemy, town_id)); town_id++) {
+        for (int32_t town_id = 1, count = G_BotTownCount(enemy); town_id < count; town_id++) {
             float dist;
-            if (!G_BotUnitAlive(hall) || !G_BotIsHostile(player, hall)) continue;
+            if (!(hall = G_BotTown(enemy, town_id)) || !G_BotIsHostile(player, hall)) continue;
             if (!home) return hall;
             dist = Vector2_distance(&home->s.origin2, &hall->s.origin2);
             if (!best || dist < best_dist ||
@@ -674,17 +679,80 @@ void G_BotClearHarvest(player_t *player) {
     bot->harvesters = NULL; ARRAY_COUNT(bot->harvesters) = 0;
 }
 
-/* Town IDs enumerate the player's finished town halls in spawn order, matching the expansion index used by
- * common.ai. A town hall is a unit whose classification list names TownHall (UNIT_TYPE_TOWNHALL): 1.29.2's data
+/* Town IDs are the player's towns in the order their finished halls were first seen, matching the expansion index
+ * used by common.ai. A town hall is a unit whose classification list names TownHall (UNIT_TYPE_TOWNHALL): 1.29.2's data
  * marks every race's halls so, and common.ai's TownHasHall/TownHasMine and the "hall" GetEnemyBase returns are about
  * them. Towns were gold drop-offs before, which missed the Necropolis and Tree of Life (they return lumber only) and
  * maps whose base is a building the map marks TownHall, such as Footmen Frenzy's barracks: GetEnemyBase found no
  * enemy base and the AI never attacked. */
+static bool G_BotIsHall(player_t *player, edict_t *ent) {
+    /* The Construction Site Indicator of an ordered hall (G_CreateBuildPreview, shown to its owner only) is a
+     * spawned unit of the hall's type and passed for a finished hall while the worker walked to the site. */
+    return G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && !G_GetConstruction(ent) &&
+           !(ent->svflags & SVF_OWNER_ONLY) && G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL);
+}
+
+/* The player's towns, brought up to date with the halls that stand now; every town query starts here. A town was
+ * its standing hall before, so it vanished with the hall and the next town took its id: common.ai's MeleeTownHall
+ * ("if TownHasMine(townid) and not TownHasHall(townid)") never saw the town it is written for, and a computer that
+ * lost its last hall built nothing again. Now a lost hall leaves its town in place, and a finished hall no town
+ * knows takes the nearest town without one inside the build search's reach (where SetProduce(1, hall, town) put
+ * it), or else starts a new town. BZ_COMPAT_GUESS: how near a new hall must stand to be the old town's is unknown. */
+static bot_t *G_BotTowns(player_t *player) {
+    float const reach = BOT_BUILD_SEARCH_RINGS * BOT_BUILD_GRID;
+    bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
+    if (!bot) return NULL;
+    FOR_EACH_ARRAY(botTown_t, town, bot->towns) {
+        if (town->hall && (town->hall->spawn_time != town->spawn_time || !G_BotIsHall(player, town->hall)))
+            town->hall = NULL;
+        if (town->hall) town->origin = town->hall->s.origin2; /* an uprooted Tree of Life takes its town along */
+    }
+    FILTER_EDICTS(ent, G_BotIsHall(player, ent)) {
+        botTown_t *town = NULL, *towns;
+        float best = 0;
+        bool known = false;
+        FOR_EACH_ARRAY(botTown_t, it, bot->towns) {
+            float dist = MAX(fabsf(it->origin.x - ent->s.origin2.x), fabsf(it->origin.y - ent->s.origin2.y));
+            if (it->hall == ent) known = true;
+            if (it->hall || dist > reach || (town && dist >= best)) continue;
+            town = it; best = dist;
+        }
+        if (known) continue;
+        if (!town) {
+            towns = gi.MemAlloc((ARRAY_COUNT(bot->towns) + 1) * sizeof(*towns));
+            if (bot->towns) memcpy(towns, bot->towns, ARRAY_COUNT(bot->towns) * sizeof(*towns));
+            if (bot->towns) gi.MemFree(bot->towns);
+            bot->towns = towns; town = towns + ARRAY_COUNT(bot->towns)++;
+        }
+        *town = MAKE(botTown_t, .origin = ent->s.origin2, .hall = ent, .spawn_time = ent->spawn_time);
+    }
+    return bot;
+}
+
+static int32_t G_BotTownCount(player_t *player) {
+    bot_t *bot = G_BotTowns(player);
+    return bot ? (int32_t)ARRAY_COUNT(bot->towns) : 0;
+}
+
+/* Where the town is, with or without a hall; NULL for an id the player has no town for. */
+static vec2_t const *G_BotTownOrigin(player_t *player, int32_t town) {
+    bot_t *bot = G_BotTowns(player);
+    return bot && town >= 0 && town < (int32_t)ARRAY_COUNT(bot->towns) ? &bot->towns[town].origin : NULL;
+}
+
+/* The hall of the town with this id (TownHasHall); NULL while the town has none. */
 edict_t *G_BotTown(player_t *player, int32_t town) {
-    if (!player || town < 0) return NULL;
-    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) && !G_GetConstruction(ent) &&
-                       G_UnitHasClassification(ent, WC3_UNIT_TYPE_TOWNHALL))
-        if (!town--) return ent;
+    bot_t *bot = G_BotTowns(player);
+    return bot && town >= 0 && town < (int32_t)ARRAY_COUNT(bot->towns) ? bot->towns[town].hall : NULL;
+}
+
+/* The player's base for the engine's own searches (home, enemy base, expansion ranking): the hall of its first town
+ * that has one. It was town 0's, which is the same hall until that town loses its own. */
+static edict_t *G_BotMainHall(player_t *player) {
+    bot_t *bot = G_BotTowns(player);
+    if (!bot) return NULL;
+    FOR_EACH_ARRAY(botTown_t, town, bot->towns)
+        if (town->hall) return town->hall;
     return NULL;
 }
 
@@ -701,9 +769,8 @@ bool G_BotUnitCountsAs(edict_t const *ent, uint32_t class_id, bool done) {
 }
 
 int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id, bool done) {
-    edict_t *town = G_BotTown(player, town_id);
     int32_t count = 0;
-    if (!player || !town || !class_id) return 0;
+    if (!player || !G_BotTownOrigin(player, town_id) || !class_id) return 0;
     FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && G_BotUnitCountsAs(ent, class_id, done) &&
                          ent->s.player == PLAYER_NUM(player) && !(ent->svflags & SVF_DEADMONSTER) &&
                          G_BotUnitAtTown(player, ent, town_id)) count++;
@@ -712,34 +779,42 @@ int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id,
     return count;
 }
 
-static edict_t *G_BotMineOwner(player_t *player, edict_t *mine) {
-    edict_t *best = NULL;
+/* The id of the player's town the mine belongs to: the nearest, unless a gold drop-off of no town is nearer still
+ * (-1 then, and for a player without a town). */
+static int32_t G_BotMineOwner(player_t *player, edict_t *mine) {
+    bot_t *bot = G_BotTowns(player);
+    int32_t best = -1;
     float best_dist = 0;
     edict_t probe = {0};
-    if (!player || !mine) return NULL;
+    if (!bot || !mine) return -1;
     probe.s.player = PLAYER_NUM(player);
-    /* A town owns a mine as a gold drop-off does (the test G_BotTown makes). Only drop-offs did before, so the
-     * Necropolis and the Tree of Life, which take lumber alone, owned no mine: TownHasMine was false, TownWithMine
-     * -1 and GetMinesOwned 0 for an Undead or Night Elf computer, and undead.ai never called HarvestGold. */
-    FILTER_EDICTS(town, S_CanReturnResourceAt(&probe, town, RETURN_RESOURCE_GOLD) ||
-        (G_BotUnitAlive(town) && town->s.player == PLAYER_NUM(player) && !G_GetConstruction(town) &&
-         G_UnitHasClassification(town, WC3_UNIT_TYPE_TOWNHALL))) {
-        float dist = Vector2_distance(&town->s.origin2, &mine->s.origin2);
-        if (!best || dist < best_dist) { best = town; best_dist = dist; }
+    /* A town owns a mine as a gold drop-off does. Only drop-offs did before, so the Necropolis and the Tree of
+     * Life, which take lumber alone, owned no mine: TownHasMine was false, TownWithMine -1 and GetMinesOwned 0 for
+     * an Undead or Night Elf computer, and undead.ai never called HarvestGold. A town that lost its hall owns its
+     * mine from its site, or MeleeTownHall's TownHasMine would be false exactly when the hall is to be rebuilt. */
+    FOR_EACH_ARRAY(botTown_t, town, bot->towns) {
+        float dist = Vector2_distance(&town->origin, &mine->s.origin2);
+        if (best < 0 || dist < best_dist) { best = (int32_t)(town - bot->towns); best_dist = dist; }
     }
+    FILTER_EDICTS(drop, S_CanReturnResourceAt(&probe, drop, RETURN_RESOURCE_GOLD) &&
+        (best < 0 || Vector2_distance(&drop->s.origin2, &mine->s.origin2) < best_dist)) return -1;
     return best;
 }
 
 /* A town's mine is the Haunted or Entangled mine the player owns there before any free Gold Mine, however near:
  * Acolytes and Wisps can gather at no other. S_GoldMineCanHarvest left those overlays out and passed the Gold Mine
  * hidden under one, another player's too. */
-static edict_t *G_BotHarvestTarget(player_t *player, edict_t *town, returnResource_t resource) {
+static edict_t *G_BotHarvestTarget(player_t *player, int32_t town, returnResource_t resource) {
+    vec2_t const *at = G_BotTownOrigin(player, town);
+    vec2_t origin;
     edict_t *best = NULL;
     float best_dist = 0;
     bool best_own = false;
+    if (!at) return NULL;
+    origin = *at;
     FILTER_EDICTS(ent, resource == RETURN_RESOURCE_GOLD ? S_GoldMineGoldFor(PLAYER_NUM(player), ent) > 0 :
         ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) {
-        float dist = Vector2_distance(&town->s.origin2, &ent->s.origin2);
+        float dist = Vector2_distance(&origin, &ent->s.origin2);
         bool own = resource == RETURN_RESOURCE_GOLD && S_GoldMineIsOverlay(ent);
         if (resource == RETURN_RESOURCE_GOLD && G_BotMineOwner(player, ent) != town) continue;
         if (best && (own < best_own || (own == best_own && dist >= best_dist))) continue;
@@ -748,13 +823,13 @@ static edict_t *G_BotHarvestTarget(player_t *player, edict_t *town, returnResour
     return best;
 }
 
+/* TownHasMine: asked of a town with or without a hall, as common.ai's MeleeTownHall and GuardSecondary do. */
 edict_t *G_BotTownMine(player_t *player, int32_t town) {
-    edict_t *hall = G_BotTown(player, town);
-    return hall ? G_BotHarvestTarget(player, hall, RETURN_RESOURCE_GOLD) : NULL;
+    return G_BotHarvestTarget(player, town, RETURN_RESOURCE_GOLD);
 }
 
 int32_t G_BotTownWithMine(player_t *player) {
-    for (int32_t town = 0; G_BotTown(player, town); town++)
+    for (int32_t town = 0, count = G_BotTownCount(player); town < count; town++)
         if (G_BotTownMine(player, town)) return town;
     return -1;
 }
@@ -800,7 +875,7 @@ static bool G_BotMineClaimedByOther(edict_t *mine, player_t *player) {
 
 int32_t G_BotNextExpansion(player_t *player) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    edict_t *main_town = G_BotTown(player, 0), *best = NULL;
+    edict_t *main_town = G_BotMainHall(player), *best = NULL;
     float best_dist = 0;
     if (!bot || !main_town) { if (bot) bot->expansion.valid = false; return -1; }
     if (G_BotExpansionMine(player)) {
@@ -904,31 +979,34 @@ bool G_BotSetExpansion(player_t *player, edict_t *worker, uint32_t hall_id) {
 
 uint32_t G_BotMinesOwned(player_t *player) {
     uint32_t count = 0;
-    for (int32_t town = 0; G_BotTown(player, town); town++)
+    for (int32_t town = 0, towns = G_BotTownCount(player); town < towns; town++)
         if (G_BotTownMine(player, town)) count++;
     return count;
 }
 
 uint32_t G_BotGoldOwned(player_t *player) {
     uint32_t gold = 0;
-    for (int32_t town = 0; G_BotTown(player, town); town++) {
+    for (int32_t town = 0, towns = G_BotTownCount(player); town < towns; town++) {
         edict_t *mine = G_BotTownMine(player, town);
         gold += S_GoldMineGoldFor(PLAYER_NUM(player), mine); /* a Haunted or Entangled mine holds none of its own */
     }
     return gold;
 }
 
+/* A unit is at the town it stands nearest to, a town without a hall included: the barracks beside a lost hall
+ * stays that town's, and the hall a worker builds there counts for it. */
 static bool G_BotUnitAtTown(player_t *player, edict_t *unit, int32_t town_id) {
-    edict_t *town, *nearest = NULL, *candidate;
+    bot_t *bot;
+    int32_t nearest = -1;
     float best_dist = 0;
     if (town_id < 0) return true;
-    town = G_BotTown(player, town_id);
-    if (!town) return false;
-    for (int32_t index = 0; (candidate = G_BotTown(player, index)); index++) {
-        float dist = Vector2_distance(&candidate->s.origin2, &unit->s.origin2);
-        if (!nearest || dist < best_dist) { nearest = candidate; best_dist = dist; }
+    bot = G_BotTowns(player);
+    if (!bot) return false;
+    FOR_EACH_ARRAY(botTown_t, town, bot->towns) {
+        float dist = Vector2_distance(&town->origin, &unit->s.origin2);
+        if (nearest < 0 || dist < best_dist) { nearest = (int32_t)(town - bot->towns); best_dist = dist; }
     }
-    return nearest == town;
+    return nearest == town_id;
 }
 
 static bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *point) {
@@ -937,10 +1015,11 @@ static bool G_BotBuildSiteReachable(edict_t *worker, vec2_t const *point) {
 
 static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town_id) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
-    edict_t *town = G_BotTown(player, town_id < 0 ? 0 : town_id);
-    vec2_t const *center;
-    if (!bot || !town) return false;
-    center = bot->town_spot_valid ? &bot->town_spot : &town->s.origin2;
+    /* The search is centred on the town, not on its hall: with the hall gone no building was ever ordered again,
+     * the hall itself least of all. A request that names no town still goes to the first one. */
+    vec2_t const *center = G_BotTownOrigin(player, town_id < 0 ? 0 : town_id);
+    if (!bot || !center) return false;
+    if (bot->town_spot_valid) center = &bot->town_spot;
     /* Pending footprints are not baked yet, so serialize them to keep later orders from invalidating earlier placement. */
     FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && (unit->orders ? unit->orders->build_project : 0))
         return false;
@@ -1158,8 +1237,12 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     returnResource_t resource = gold ? RETURN_RESOURCE_GOLD : RETURN_RESOURCE_LUMBER;
     edict_t *town, *target;
-    if (!bot || peons <= 0 || !(town = G_BotTown(player, town_id)) ||
-        !(target = G_BotHarvestTarget(player, town, resource))) return;
+    vec2_t origin;
+    /* The town may have no hall: undead.ai's harvest_gold calls HarvestGold(town, 5) behind TownHasMine alone. Its
+     * workers gather at the site and carry to the drop-off their own ability finds. */
+    if (!bot || peons <= 0 || !(target = G_BotHarvestTarget(player, town_id, resource))) return;
+    town = G_BotTown(player, town_id);
+    origin = *G_BotTownOrigin(player, town_id);
     FILTER_EDICTS(unit, peons > 0 && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
         G_BotHarvesting(unit, resource) && !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
         G_BotReserveHarvester(bot, unit); peons--;
@@ -1176,13 +1259,15 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
             !G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) && !G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER) &&
             (!unit->currentmove || unit->currentmove->proc != CAbilityRepair) && S_HarvestGathers(unit, resource) &&
             !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
-            float dist = Vector2_distance(&town->s.origin2, &unit->s.origin2);
+            float dist = Vector2_distance(&origin, &unit->s.origin2);
             if (!best || dist < best_dist) { best = unit; best_dist = dist; }
         }
         if (!best) return;
         G_BotReserveHarvester(bot, best);
-        if ((best->harvest ? best->harvest->gold : 0)) harvest_gold_return_to(best, town);
-        else if ((best->harvest ? best->harvest->lumber : 0)) harvest_lumber_return_to(best, town);
+        if ((best->harvest ? best->harvest->gold : 0))
+            harvest_gold_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_GOLD));
+        else if ((best->harvest ? best->harvest->lumber : 0))
+            harvest_lumber_return_to(best, town ? town : S_FindNearestResourceDropoff(best, RETURN_RESOURCE_LUMBER));
         else S_HarvestGather(best, target);
     }
 }
@@ -1479,7 +1564,7 @@ void G_BotRemoveInjuries(player_t *player) {
     uint32_t write = 0;
     if (!bot) return;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
-    town = G_BotTown(player, 0);
+    town = G_BotMainHall(player);
     FOR_LOOP(read, ARRAY_COUNT(captain->units)) {
         edict_t *unit = captain->units[read];
         if (!G_BotUnitAlive(unit)) continue;
@@ -2383,7 +2468,7 @@ void G_BotUpdateIndividualFlee(player_t *player) {
     now = G_Time();
     if ((uint32_t)(now - bot->flee_policy_last_scan) < BOT_INDIVIDUAL_FLEE_SCAN_MS) return;
     bot->flee_policy_last_scan = now;
-    home = G_BotTown(player, 0);
+    home = G_BotMainHall(player);
     if (!G_BotUnitAlive(home)) return;
 
     FILTER_EDICTS(unit, unit->s.player == PLAYER_NUM(player) &&
@@ -2641,6 +2726,7 @@ void G_BotStop(uint32_t player) {
     if (bot->commands) gi.MemFree(bot->commands);
     if (bot->harvesters) gi.MemFree(bot->harvesters);
     if (bot->guards) gi.MemFree(bot->guards);
+    if (bot->towns) gi.MemFree(bot->towns);
     memset(bot, 0, sizeof(*bot));
 }
 
