@@ -896,10 +896,15 @@ static void unit_turn_toward(edict_t *self, float target) {
     }
 }
 
+/* A structure keeps its facing; a rooted Ancient follows a target only when its Root ability says so. The attack's
+ * facing gate asks the same question, so a unit that cannot turn is never made to wait for a turn. */
+bool unit_canface(edict_t const *self) {
+    return !(self->aiflags & AI_IMMOBILE) || (S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning);
+}
+
 /* Stationary attacks/work can face their target without owning route scratch. */
 void unit_facegoal(edict_t *self) {
-    if (!self || !self->goalentity || ((self->aiflags & AI_IMMOBILE) &&
-        !(S_AncientIsRooted(self) && G_GetAncientRoot(self)->rooted_turning))) return;
+    if (!self || !self->goalentity || !unit_canface(self)) return;
     vec2_t delta = Vector2_sub(&self->goalentity->s.origin2, &self->s.origin2);
     if (Vector2_len(&delta) > 0.001f) unit_turn_toward(self, atan2f(delta.y, delta.x));
 }

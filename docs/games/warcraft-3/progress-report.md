@@ -33,8 +33,9 @@ campaign and mission or the map, your Warcraft III data version and your Open Wo
 
 - Pathfinding is Open Work Work's own, because Blizzard's router was never recovered from `Game.dll`. Routes, how a
   group spreads out and how units get around tight corners can differ ([pathfinding](pathfinding.md)).
-- A unit can hit or shoot a target behind it while it is still turning: nothing checks that it faces the target
-  before the swing ([attack and chase gaps](group-attack-chase-gaps.md)).
+- How fast a unit turns has not been compared with the original, so the turn a unit makes before it attacks a
+  target behind it may take longer or shorter than there
+  ([attack and chase gaps](group-attack-chase-gaps.md#attack-facing-gate-and-turn-animation)).
 - Spells take effect as soon as the caster is in range. The cast point and backswing in the unit data are read but
   not used, so a spell has no wind-up and the caster can act again at once. Attacks do use their timing.
 
