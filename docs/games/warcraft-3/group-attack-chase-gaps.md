@@ -103,11 +103,18 @@ What the engine does not match:
   each, so a turn ends on a tick boundary: up to 0.1 s later than there.
 - A row without `turnRate` (structures, wards) turns half a radian per tick as
   before; whether such a unit has a mover in retail was not read.
-- `SetUnitTurnSpeed` stores `unitinfo.TurnSpeed`, which the turning routine
-  does not read: it uses the UnitData row.
+
+The speed a unit turns at is its own `unitinfo.TurnSpeed`: `SP_SpawnUnit` copies
+the row's `turnRate` into it, as retail's creation does, and `SetUnitTurnSpeed`
+replaces it with the setter's modulo and floor, so a script value equal to the
+row turns exactly as an untouched unit. A change of unit type re-runs the spawn
+and takes the new row's; Polymorph and upgrades leave it, as they leave every
+field but the move speed. The attack gate's "does not turn" test stays on the
+row (`turnRate` 0), a property of the type. The turn speed is in the saved edict
+(save version 181).
 
 `t_turn_rate.c` holds the times; `t_attack_facing.c` the swing ticks that
-follow from them.
+follow from them; `t_unit_turn_speed.c` the natives.
 
 ### Target distance uses collision geometry
 
