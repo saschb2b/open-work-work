@@ -22,13 +22,13 @@ static struct { edTablePart_t part; edTableString_t text; edTableAct_t act; } co
     { TB_TW_EDITITEM, T_EDITITEM, TBA_EDITITEM },
 };
 
-static w3iItemSet_t *Ed_TbItemSet(void) { return &edt.work.w3i->itemTables[edt.sel].sets[edt.row]; }
+static w3iItemSet_t *Ed_TbItemSet(void) { return &edtb.work.w3i->itemTables[edtb.sel].sets[edtb.row]; }
 
 /* Whether a placed unit or destructible drops from table number: such a table is not deleted.
  * TODO: World Editor asks (WESTRING_ITEMTABLES_CONFIRM_DELETETABLE) and takes the table from them. */
 static bool Ed_TbTableUsed(uint32_t number) {
     dooFile_t const *doo = ed.doc.place[LAYER_DOODADS];
-    if (edt.work.units) FOR_EACH_ARRAY(dooUnit_t, u, edt.work.units->units) if (u->dropTable == number) return true;
+    if (edtb.work.units) FOR_EACH_ARRAY(dooUnit_t, u, edtb.work.units->units) if (u->dropTable == number) return true;
     if (doo) FOR_EACH_ARRAY(dooDoodad_t, d, doo->doodads) if (d->dropTable == number) return true;
     return false;
 }
@@ -41,7 +41,7 @@ static void Ed_TbAddTable(w3iFile_t *w) {
     if (list) w->itemTables = list;
     if (!list || !t.name) return free(t.name);
     FOR_EACH_ARRAY(w3iItemTable_t, o, w->itemTables) t.number = MAX(t.number, o->number + 1);
-    edt.sel = (int32_t)ARRAY_COUNT(w->itemTables), edt.row = edt.item = -1;
+    edtb.sel = (int32_t)ARRAY_COUNT(w->itemTables), edtb.row = edtb.item = -1;
     list[ARRAY_COUNT(w->itemTables)++] = t;
     w->hasUpg = w->hasTech = w->hasUnits = w->hasItems = true;
 }
@@ -52,37 +52,37 @@ static void Ed_TbDeleteTable(w3iFile_t *w, uint32_t index) {
     FOR_EACH_ARRAY(w3iItemSet_t, s, t->sets) free(s->items);
     free(t->sets), free(t->name);
     memmove(t, t + 1, (n - index - 1) * sizeof(*t));
-    ARRAY_COUNT(w->itemTables)--, edt.sel = edt.row = edt.item = edt.named = -1;
+    ARRAY_COUNT(w->itemTables)--, edtb.sel = edtb.row = edtb.item = edtb.named = -1;
 }
 
 static void Ed_TbNewSet(w3iItemTable_t *t) {
     w3iItemSet_t *sets = Ed_TbGrow(t->sets, ARRAY_COUNT(t->sets), 1, sizeof(*sets));
     if (!sets) return;
-    t->sets = sets, edt.row = (int32_t)ARRAY_COUNT(t->sets)++, edt.item = -1;
+    t->sets = sets, edtb.row = (int32_t)ARRAY_COUNT(t->sets)++, edtb.item = -1;
 }
 
 static void Ed_TbDelSet(w3iItemTable_t *t, uint32_t set) {
     uint32_t const n = ARRAY_COUNT(t->sets);
     free(t->sets[set].items);
     memmove(&t->sets[set], &t->sets[set + 1], (n - set - 1) * sizeof(w3iItemSet_t));
-    ARRAY_COUNT(t->sets)--, edt.row = edt.item = -1;
+    ARRAY_COUNT(t->sets)--, edtb.row = edtb.item = -1;
 }
 
 static void Ed_TbDelItem(w3iItemSet_t *s, uint32_t item) {
     uint32_t const n = ARRAY_COUNT(s->items);
     memmove(&s->items[item], &s->items[item + 1], (n - item - 1) * sizeof(w3iItem_t));
-    ARRAY_COUNT(s->items)--, edt.item = -1;
+    ARRAY_COUNT(s->items)--, edtb.item = -1;
 }
 
 /* The chooser's answer: the chosen set's item being edited takes it, or a new item joins the set and is chosen. */
 void Ed_TbItemPicked(uint32_t id, uint32_t chance) {
     w3iItemSet_t *s = Ed_TbItemSet();
-    if (edt.editing < 0) {
+    if (edtb.editing < 0) {
         w3iItem_t *items = Ed_TbGrow(s->items, ARRAY_COUNT(s->items), 1, sizeof(*items));
         if (!items) return;
-        s->items = items, edt.item = edt.editing = (int32_t)ARRAY_COUNT(s->items)++;
+        s->items = items, edtb.item = edtb.editing = (int32_t)ARRAY_COUNT(s->items)++;
     }
-    s->items[edt.editing] = (w3iItem_t){ chance, id };
+    s->items[edtb.editing] = (w3iItem_t){ chance, id };
 }
 
 /* The chooser on the chosen set's item, or on a new one (-1) with the chance the set's items leave of 100. */
@@ -90,7 +90,7 @@ static void Ed_TbItemOpen(int32_t item) {
     w3iItemSet_t const *s = Ed_TbItemSet();
     uint32_t left = 100;
     FOR_EACH_ARRAY(w3iItem_t, it, s->items) left -= MIN(left, it->chance);
-    edt.editing = item;
+    edtb.editing = item;
     Ed_TbPickOpen(2, item >= 0 ? s->items[item].id : 0, item >= 0 ? s->items[item].chance : left);
 }
 
@@ -108,12 +108,12 @@ static void Ed_TbItems(struct nk_rect r, w3iItemTable_t const *t) {
         w3iItemSet_t const *set = &t->sets[s];
         snprintf(text, sizeof(text), "%s %u", edtd.text[T_SET], s + 1);
         Ed_Put(0, (float)line++ * lh, r.w, lh);
-        if (nk_select_label(ed.nk, text, NK_TEXT_LEFT, edt.row == (int32_t)s && edt.item < 0)) edt.row = (int32_t)s, edt.item = -1;
+        if (nk_select_label(ed.nk, text, NK_TEXT_LEFT, edtb.row == (int32_t)s && edtb.item < 0)) edtb.row = (int32_t)s, edtb.item = -1;
         FOR_LOOP(i, ARRAY_COUNT(set->items)) {
             snprintf(text, sizeof(text), "%s %u%%", Ed_TbObjectName(set->items[i].id, name, sizeof(name)), set->items[i].chance);
             Ed_Put(ED_CHECK_W, (float)line++ * lh, r.w - ED_CHECK_W, lh);
-            if (nk_select_label(ed.nk, text, NK_TEXT_LEFT, edt.row == (int32_t)s && edt.item == (int32_t)i))
-                edt.row = (int32_t)s, edt.item = (int32_t)i;
+            if (nk_select_label(ed.nk, text, NK_TEXT_LEFT, edtb.row == (int32_t)s && edtb.item == (int32_t)i))
+                edtb.row = (int32_t)s, edtb.item = (int32_t)i;
         }
     }
     nk_layout_space_end(ed.nk);
@@ -127,9 +127,9 @@ void Ed_PageItemTables(w3iFile_t *w) {
     /* the list first: a click in it chooses the table the rest of the frame shows */
     Ed_SCLabel(Ed_Tb(TB_IT_LABEL), edtd.text[T_TABLES]);
     Ed_TbTableNames(Ed_Tb(TB_IT_LIST));
-    w3iItemTable_t *t = edt.sel >= 0 && (uint32_t)edt.sel < ARRAY_COUNT(w->itemTables) ? &w->itemTables[edt.sel] : NULL;
-    w3iItemSet_t *set = t && edt.row >= 0 && (uint32_t)edt.row < ARRAY_COUNT(t->sets) ? &t->sets[edt.row] : NULL;
-    bool const item = set && edt.item >= 0 && (uint32_t)edt.item < ARRAY_COUNT(set->items);
+    w3iItemTable_t *t = edtb.sel >= 0 && (uint32_t)edtb.sel < ARRAY_COUNT(w->itemTables) ? &w->itemTables[edtb.sel] : NULL;
+    w3iItemSet_t *set = t && edtb.row >= 0 && (uint32_t)edtb.row < ARRAY_COUNT(t->sets) ? &t->sets[edtb.row] : NULL;
+    bool const item = set && edtb.item >= 0 && (uint32_t)edtb.item < ARRAY_COUNT(set->items);
     bool const can[] = { [TBA_NEWSET] = t, [TBA_DELSET] = set, [TBA_NEWITEM] = set, [TBA_DELITEM] = item, [TBA_EDITITEM] = item };
     struct nk_rect const tb = Ed_Tb(TB_IT_TABLE), bl = Ed_Tb(TB_TW_LIST), nb = Ed_Tb(TB_TW_NEWSET);
     edTableAct_t act = TBA_NONE;
@@ -144,10 +144,10 @@ void Ed_PageItemTables(w3iFile_t *w) {
             act = ed_tw_buttons[i].act;
     }
     if (act == TBA_ADD) Ed_TbAddTable(w);
-    else if (act == TBA_DELETE) Ed_TbDeleteTable(w, (uint32_t)edt.sel);
+    else if (act == TBA_DELETE) Ed_TbDeleteTable(w, (uint32_t)edtb.sel);
     else if (act == TBA_NEWSET) Ed_TbNewSet(t);
-    else if (act == TBA_DELSET) Ed_TbDelSet(t, (uint32_t)edt.row);
+    else if (act == TBA_DELSET) Ed_TbDelSet(t, (uint32_t)edtb.row);
     else if (act == TBA_NEWITEM) Ed_TbItemOpen(-1);
-    else if (act == TBA_DELITEM) Ed_TbDelItem(set, (uint32_t)edt.item);
-    else if (act == TBA_EDITITEM) Ed_TbItemOpen(edt.item);
+    else if (act == TBA_DELITEM) Ed_TbDelItem(set, (uint32_t)edtb.item);
+    else if (act == TBA_EDITITEM) Ed_TbItemOpen(edtb.item);
 }

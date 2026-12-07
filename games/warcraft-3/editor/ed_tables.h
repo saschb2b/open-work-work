@@ -82,7 +82,7 @@ typedef struct {
 } edTables_t;
 
 extern edTablesData_t edtd;
-extern edTables_t edt;
+extern edTables_t edtb;
 
 static inline float Ed_TbV(edTableValue_t v) { return (float)edtd.values[v]; }
 

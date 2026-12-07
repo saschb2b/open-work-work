@@ -113,7 +113,7 @@ static cstring_t const ed_tb_keys[T_COUNT] = {
 };
 
 edTablesData_t edtd;
-edTables_t edt;
+edTables_t edtb;
 
 /* ------------------------------------------------------------------------------------------------ the data */
 
@@ -179,8 +179,8 @@ static void Ed_TbFreeGroup(w3iUnitTable_t *g) {
  * TODO: World Editor asks (WESTRING_RG_CONFIRM_DELETEGROUP, _DELETEPOS, _CHANGETYPE1) and sets those units to none. */
 static uint32_t Ed_TbUsed(uint32_t number) {
     uint32_t used = 0;
-    if (!edt.work.units) return 0;
-    FOR_EACH_ARRAY(dooUnit_t, u, edt.work.units->units)
+    if (!edtb.work.units) return 0;
+    FOR_EACH_ARRAY(dooUnit_t, u, edtb.work.units->units)
         if (u->random == 1 && u->randGroup == number) used = MAX(used, u->randPos + 1);
     return used;
 }
@@ -196,7 +196,7 @@ static void Ed_TbAddGroup(w3iFile_t *w) {
     }
     w->unitTables = list, ARRAY_COUNT(g.kinds) = 1;
     FOR_EACH_ARRAY(w3iUnitTable_t, o, w->unitTables) g.number = MAX(g.number, o->number + 1);
-    edt.sel = (int32_t)ARRAY_COUNT(w->unitTables), edt.row = -1;
+    edtb.sel = (int32_t)ARRAY_COUNT(w->unitTables), edtb.row = -1;
     list[ARRAY_COUNT(w->unitTables)++] = g;
     w->hasUpg = w->hasTech = w->hasUnits = true;
 }
@@ -205,7 +205,7 @@ static void Ed_TbDeleteGroup(w3iFile_t *w, uint32_t index) {
     uint32_t const n = ARRAY_COUNT(w->unitTables);
     Ed_TbFreeGroup(&w->unitTables[index]);
     memmove(&w->unitTables[index], &w->unitTables[index + 1], (n - index - 1) * sizeof(w3iUnitTable_t));
-    ARRAY_COUNT(w->unitTables)--, edt.sel = edt.row = edt.named = -1;
+    ARRAY_COUNT(w->unitTables)--, edtb.sel = edtb.row = edtb.named = -1;
 }
 
 /* A group's positions: its types and each set's objects grow (units, none) or lose their last. */
@@ -229,7 +229,7 @@ static void Ed_TbDeleteSet(w3iUnitTable_t *g, uint32_t row) {
     uint32_t const n = ARRAY_COUNT(g->rows);
     free(g->rows[row].ids);
     memmove(&g->rows[row], &g->rows[row + 1], (n - row - 1) * sizeof(w3iUnitRow_t));
-    ARRAY_COUNT(g->rows)--, edt.row = -1;
+    ARRAY_COUNT(g->rows)--, edtb.row = -1;
 }
 
 /* A copy of a set after the group's last; chosen. */
@@ -241,16 +241,16 @@ static void Ed_TbCopySet(w3iUnitTable_t *g, uint32_t row) {
     if (!ids) return;
     memcpy(ids, rows[row].ids, cols * sizeof(*ids));
     rows[n] = (w3iUnitRow_t){ .chance = rows[row].chance, .ids = ids };
-    ARRAY_COUNT(rows[n].ids) = cols, ARRAY_COUNT(g->rows)++, edt.row = (int32_t)n;
+    ARRAY_COUNT(rows[n].ids) = cols, ARRAY_COUNT(g->rows)++, edtb.row = (int32_t)n;
 }
 
 /* The name field of the chosen group or table at r: the field holds the name while the choice stays, and what is
  * typed becomes the name. */
 void Ed_TbNameField(struct nk_rect r, char **name) {
-    if (edt.named != edt.sel) snprintf(edt.name, sizeof(edt.name), "%s", *name ? *name : ""), edt.named = edt.sel;
-    Ed_TbField(r, edt.name, sizeof(edt.name), NULL);
-    if (!strcmp(edt.name, *name ? *name : "")) return;
-    char *typed = strdup(edt.name);
+    if (edtb.named != edtb.sel) snprintf(edtb.name, sizeof(edtb.name), "%s", *name ? *name : ""), edtb.named = edtb.sel;
+    Ed_TbField(r, edtb.name, sizeof(edtb.name), NULL);
+    if (!strcmp(edtb.name, *name ? *name : "")) return;
+    char *typed = strdup(edtb.name);
     if (typed) free(*name), *name = typed;
     else Ed_Fail(S_ERROR_SYSTEM, ed.doc.path, "out of memory for a name");
 }
@@ -261,15 +261,15 @@ static void Ed_TbNames(struct nk_rect r, uint32_t count, cstring_t (*name)(w3iFi
     if (!nk_group_begin(ed.nk, "tablenames", NK_WINDOW_BORDER)) return;
     nk_layout_row_dynamic(ed.nk, (float)ed.lay[LAY_LABEL].height, 1);
     FOR_LOOP(i, count)
-        if (nk_select_label(ed.nk, Ed_SCRow(name(edt.work.w3i, i)), NK_TEXT_LEFT, edt.sel == (int32_t)i) && edt.sel != (int32_t)i)
-            edt.sel = (int32_t)i, edt.row = edt.item = -1;
+        if (nk_select_label(ed.nk, Ed_SCRow(name(edtb.work.w3i, i)), NK_TEXT_LEFT, edtb.sel == (int32_t)i) && edtb.sel != (int32_t)i)
+            edtb.sel = (int32_t)i, edtb.row = edtb.item = -1;
     nk_group_end(ed.nk);
 }
 
 static cstring_t Ed_TbGroupName(w3iFile_t const *w, uint32_t i) { return w->unitTables[i].name ? w->unitTables[i].name : ""; }
 static cstring_t Ed_TbTableName(w3iFile_t const *w, uint32_t i) { return w->itemTables[i].name ? w->itemTables[i].name : ""; }
 
-void Ed_TbTableNames(struct nk_rect r) { Ed_TbNames(r, ARRAY_COUNT(edt.work.w3i->itemTables), Ed_TbTableName); }
+void Ed_TbTableNames(struct nk_rect r) { Ed_TbNames(r, ARRAY_COUNT(edtb.work.w3i->itemTables), Ed_TbTableName); }
 
 /* The chosen group's sets in a list at r: a heading (set, chance, each position's type), then a line a set with its
  * number, chance and each position's object; a click chooses the set. TODO: World Editor's columns can be dragged
@@ -291,7 +291,7 @@ static void Ed_TbSets(struct nk_rect r, w3iUnitTable_t const *g) {
         w3iUnitRow_t const *row = &g->rows[i];
         snprintf(text, sizeof(text), "%u", i + 1);
         Ed_Put(0, y, nw + cw + (float)cols * pw, lh);
-        if (nk_select_label(ed.nk, text, NK_TEXT_LEFT, edt.row == (int32_t)i)) edt.row = (int32_t)i;
+        if (nk_select_label(ed.nk, text, NK_TEXT_LEFT, edtb.row == (int32_t)i)) edtb.row = (int32_t)i;
         snprintf(text, sizeof(text), "%u%%", row->chance);
         Ed_Put(nw, y, cw, lh), nk_label(ed.nk, text, NK_TEXT_LEFT);
         FOR_LOOP(k, MIN(cols, ARRAY_COUNT(row->ids)))
@@ -317,9 +317,9 @@ static void Ed_PageGroups(w3iFile_t *w) {
     groups.h = bottom - groups.y;
     Ed_SCLabel(Ed_Tb(TB_RG_GROUPS_LABEL), edtd.text[T_GROUPS]);
     Ed_TbNames(groups, ARRAY_COUNT(w->unitTables), Ed_TbGroupName);
-    w3iUnitTable_t *g = edt.sel >= 0 && (uint32_t)edt.sel < ARRAY_COUNT(w->unitTables) ? &w->unitTables[edt.sel] : NULL;
+    w3iUnitTable_t *g = edtb.sel >= 0 && (uint32_t)edtb.sel < ARRAY_COUNT(w->unitTables) ? &w->unitTables[edtb.sel] : NULL;
     uint32_t const used = g ? Ed_TbUsed(g->number) : 0, least = MAX(used, 1);
-    bool const row = g && edt.row >= 0 && (uint32_t)edt.row < ARRAY_COUNT(g->rows);
+    bool const row = g && edtb.row >= 0 && (uint32_t)edtb.row < ARRAY_COUNT(g->rows);
     bool const can[] = { true, g && !used, g != NULL, row, row, row };
     char numbers[ED_TB_POSITIONS][ED_TB_NUM];
     cstring_t menu[ED_TB_POSITIONS];
@@ -340,11 +340,11 @@ static void Ed_PageGroups(w3iFile_t *w) {
         r.y = by;
         if (!Ed_SCButton(r, edtd.text[names[i]], can[i])) continue;
         if (under[i] == TB_RG_ADD) Ed_TbAddGroup(w);
-        else if (under[i] == TB_RG_DELETE) Ed_TbDeleteGroup(w, (uint32_t)edt.sel);
+        else if (under[i] == TB_RG_DELETE) Ed_TbDeleteGroup(w, (uint32_t)edtb.sel);
         else if (under[i] == TB_RG_ADDSET) Ed_TbSetOpen(-1);
-        else if (under[i] == TB_RG_EDITSET) Ed_TbSetOpen(edt.row);
-        else if (under[i] == TB_RG_DELSET) Ed_TbDeleteSet(g, (uint32_t)edt.row);
-        else Ed_TbCopySet(g, (uint32_t)edt.row);
+        else if (under[i] == TB_RG_EDITSET) Ed_TbSetOpen(edtb.row);
+        else if (under[i] == TB_RG_DELSET) Ed_TbDeleteSet(g, (uint32_t)edtb.row);
+        else Ed_TbCopySet(g, (uint32_t)edtb.row);
         break; /* the lists changed under the buttons after this one */
     }
 }
@@ -352,15 +352,15 @@ static void Ed_PageGroups(w3iFile_t *w) {
 /* ------------------------------------------------------------------------------------------------ the dialog */
 
 static void Ed_TablesClose(void) {
-    Ed_WorkClose(&edt.work);
+    Ed_WorkClose(&edtb.work);
     ed.dialog = DLG_NONE;
 }
 
 static void Ed_TablesOpen(bool items) {
-    memset(&edt, 0, sizeof(edt));
-    edt.items = items, edt.sel = edt.row = edt.item = edt.named = -1;
-    if (!Ed_WorkOpen(&edt.work) || !edt.work.w3i) return Ed_TablesClose();
-    if (items ? ARRAY_COUNT(edt.work.w3i->itemTables) : ARRAY_COUNT(edt.work.w3i->unitTables)) edt.sel = 0;
+    memset(&edtb, 0, sizeof(edtb));
+    edtb.items = items, edtb.sel = edtb.row = edtb.item = edtb.named = -1;
+    if (!Ed_WorkOpen(&edtb.work) || !edtb.work.w3i) return Ed_TablesClose();
+    if (items ? ARRAY_COUNT(edtb.work.w3i->itemTables) : ARRAY_COUNT(edtb.work.w3i->unitTables)) edtb.sel = 0;
     ed.dialog = DLG_TABLES;
 }
 
@@ -371,15 +371,15 @@ void Ed_CmdItemTables(void) { Ed_TablesOpen(true); }
 
 /* A frame of the dialog over the main one when one is up, else of Random Groups or Item Tables with OK and Cancel. */
 void Ed_TablesFrame(void) {
-    struct nk_rect const dlg = Ed_Tb(edt.items ? TB_IT_DLG : TB_RG_DLG);
-    edString_t const title = edt.items ? S_ITEMTABLES : S_RANDOMGROUPS;
-    if (edt.sub != TBS_NONE) return Ed_TbSubFrame();
+    struct nk_rect const dlg = Ed_Tb(edtb.items ? TB_IT_DLG : TB_RG_DLG);
+    edString_t const title = edtb.items ? S_ITEMTABLES : S_RANDOMGROUPS;
+    if (edtb.sub != TBS_NONE) return Ed_TbSubFrame();
     bool const shown = Ed_DialogBegin("tables", Ed_Text(title), dlg.w, dlg.h);
     if (shown) {
-        if (edt.items) Ed_PageItemTables(edt.work.w3i);
-        else Ed_PageGroups(edt.work.w3i);
+        if (edtb.items) Ed_PageItemTables(edtb.work.w3i);
+        else Ed_PageGroups(edtb.work.w3i);
         int const ok = Ed_Buttons(dlg.w, dlg.h, (edString_t[]){ S_OK, S_CANCEL }, 2);
-        if (ok == 1 || (ok == 0 && Ed_WorkOK(&edt.work, title))) Ed_TablesClose();
+        if (ok == 1 || (ok == 0 && Ed_WorkOK(&edtb.work, title))) Ed_TablesClose();
     }
     Ed_DialogEnd(shown);
 }
