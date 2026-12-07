@@ -52,9 +52,15 @@ static struct {
     uint32_t frames;         /* launcher frames so far */
     uint32_t stage;          /* the step's progress */
     uint32_t renderer_inits; /* CL_InitRenderer calls: the launcher showed */
-    uint32_t load_assets;
+    int init_fullscreen;     /* vid_fullscreen as the last CL_InitRenderer found it */
     uint32_t window_sets;
     size2_t window;          /* the last re.SetWindowSize */
+    windowChrome_t chrome;   /* the last re.SetWindowChrome's title bar */
+    bool framed;             /* the window has the system's frame: re.SetWindowChrome(NULL), or none yet */
+    windowState_t state;     /* re.SetWindowState's last, which re.GetWindowState answers */
+    uint32_t starts;         /* CL_StartSelf calls: the launcher's Play and Editor */
+    char args[512];          /* the last start's arguments, joined by spaces */
+    bool close_on_start;     /* the window closes after a start, so a test that plays ends there (LT_Begin: on) */
     bool timed_out;
     bool editor;             /* CL_EditorPresent's answer: a libeditor module is beside the program */
     ltStep_t step;
@@ -93,7 +99,14 @@ static void LT_EndFrame(void) {
 static void LT_Screenshot(void) {}
 static void LT_WindowChanged(void) {}
 static void LT_SetWindowSize(uint32_t w, uint32_t h) { lt.window = (size2_t){ w, h }, lt.window_sets++; }
-static void LT_LoadAssets(void) { lt.load_assets++; }
+static bool LT_DrawCursor(drawCursor_t const *cursor) { return (void)cursor, false; }
+static void LT_DrawSprite(drawSprite_t const *sprite) { (void)sprite; }
+static size2_t LT_GetTextureSize(texture_t const *texture) { return (void)texture, (size2_t){ 0, 0 }; }
+static void LT_SetWindowChrome(windowChrome_t const *chrome) {
+    lt.chrome = chrome ? *chrome : (windowChrome_t){ 0 }, lt.framed = !chrome;
+}
+static void LT_SetWindowState(windowState_t state) { lt.state = state; }
+static windowState_t LT_GetWindowState(void) { return lt.state; }
 
 /* Text LT_CHAR_W per character and LT_LINE_H per line, wrapped where the launcher asks for it. */
 static vec2_t LT_GetTextSize(drawText_t const *d) {
@@ -110,7 +123,37 @@ static void LT_DrawText(drawText_t const *d) {
     t->color = d->color;
 }
 
-void CL_InitRenderer(void) { lt.renderer_inits++; }
+/* client/cl_main.c's renderer start: counted, with the display it would open (the editor's tests read it too). */
+int test_init_fullscreen = -1;
+void CL_InitRenderer(void) {
+    lt.renderer_inits++, lt.init_fullscreen = test_init_fullscreen = Cvar_Integer("vid_fullscreen", 0);
+}
+/* client/cl_process.c's start: recorded, not started. A test that plays has the launcher's window closed after it,
+ * as the player would; the launcher itself stays open (launcher.play_starts_the_game_and_stays_open). */
+bool CL_StartSelf(cstring_t const *args, uint32_t count) {
+    size_t n = 0;
+    lt.args[0] = '\0';
+    for (uint32_t i = 0; i < count && n < sizeof(lt.args); i++)
+        n += (size_t)snprintf(lt.args + n, sizeof(lt.args) - n, "%s%s", i ? " " : "", args[i]);
+    lt.starts++;
+    if (lt.close_on_start) SDL_PushEvent(&(SDL_Event){ .type = SDL_QUIT });
+    return true;
+}
+void CL_ReapProcesses(void) {}
+
+/* The sound and music the launcher's skin plays (cl_launcher_skin.c): recorded. test_commands links no mixer; the
+ * file player's stand-in is test_editor_sound.c's. */
+extern PATHSTR test_sound_played;
+static PATHSTR lt_sound_named, lt_music;
+static uint32_t lt_music_stops;
+static int32_t lt_music_volume = -1;
+void S_PlaySoundByName(cstring_t name) { snprintf(lt_sound_named, sizeof(lt_sound_named), "%s", name); }
+void CL_MusicInit(void) {}
+void CL_MusicShutdown(void) {}
+void CL_MusicUpdate(void) {}
+void CL_MusicSetVolume(int32_t volume) { lt_music_volume = volume; }
+void CL_MusicPlayMenu(cstring_t playlist) { snprintf(lt_music, sizeof(lt_music), "%s", playlist); }
+void CL_MusicStopMenu(void) { lt_music_stops++, lt_music[0] = '\0'; }
 /* client/cl_editor_lib.c's probe; the tests say whether the module is there, whatever the build tree holds. */
 bool CL_EditorPresent(void) { return lt.editor; }
 void CON_printf(cstring_t fmt, ...) { (void)fmt; }
@@ -141,6 +184,11 @@ static bool LT_Chooser(void) { return LT_DrawnPart("Select Warcraft III") || LT_
 static bool LT_Off(cstring_t label) {
     ltText_t const *t = LT_Find(label);
     return t && !memcmp(&t->color, &SETUP_OFF, sizeof(color32_t));
+}
+
+/* The pointer to a window pixel, through SDL's queue. */
+static void LT_Move(int x, int y) {
+    SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } });
 }
 
 /* A left click on the middle of the control whose label is text, through SDL's queue in window pixels. */
@@ -204,12 +252,17 @@ static void LT_Begin(ltStep_t step) {
                         .RenderFrame = LT_RenderFrame, .SetEntityAnimFrame = LT_SetEntityAnimFrame,
                         .BeginFrame = LT_BeginFrame, .EndFrame = LT_EndFrame, .Screenshot = LT_Screenshot,
                         .WindowChanged = LT_WindowChanged, .SetWindowSize = LT_SetWindowSize,
-                        .LoadAssets = LT_LoadAssets, .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
-    lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.load_assets = lt.window_sets = 0;
-    lt.timed_out = false, lt.step = step, lt.url[0] = '\0';
+                        .SetWindowChrome = LT_SetWindowChrome, .SetWindowState = LT_SetWindowState,
+                        .GetWindowState = LT_GetWindowState, .DrawCursor = LT_DrawCursor,
+                        .DrawSprite = LT_DrawSprite, .GetTextureSize = LT_GetTextureSize,
+                        .GetTextSize = LT_GetTextSize, .DrawText = LT_DrawText };
+    lt.num_texts = lt.frames = lt.stage = lt.renderer_inits = lt.window_sets = 0;
+    lt.timed_out = false, lt.step = step, lt.url[0] = '\0', lt.framed = true, lt.state = WINDOW_NORMAL;
+    lt.starts = 0, lt.args[0] = '\0', lt.close_on_start = true;
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     Cvar_Set("cl_launcher", "1");
     Cvar_Set("cl_launcher_expansion", "1");
+    Cvar_Set("cl_launcher_music", "1");
     Cvar_Set("dedicated", "0");
     Cvar_Set("fs_expansion", "0");
     Cvar_Set("data", "");
@@ -311,40 +364,85 @@ TEST(launcher, closing_the_window_closes_the_chooser) {
     T_EQ(lt.stage, 1u);
     LT_Begin(LT_StepMouse);
     Cvar_Set("data", dir);
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 2u);
+    T_EQ(lt.starts, 1u);
 }
 
-/* Keyboard from Play's focus: up to Reign of Chaos, right to The Frozen Throne, Enter; down lands on Play (Editor is
- * not there without its module), Enter. */
+/* Keyboard from Play's focus: up to The Frozen Throne, Enter; down to Play, Enter. Editor is not there without its
+ * module. */
 static void LT_StepKeys(void) {
     if (lt.stage != 0 || !LT_Find("Play")) return;
     T_ASSERT(!LT_Find("Editor"));
-    LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_RETURN), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+    LT_Key(SDLK_UP), LT_Key(SDLK_RETURN), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
 TEST(launcher, plays_the_edition_chosen_on_it) {
     PATHSTR dir;
+    char want[MAX_PATHLEN + 32];
     LT_Begin(LT_StepMouse);
     LT_Install("launcher-edition", true, dir);
     Cvar_Set("data", dir);
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 2u);
     T_EQ(lt.renderer_inits, 1u);
+    snprintf(want, sizeof(want), "-play -data %s -roc", dir);
+    T_STREQ(lt.args, want); /* the game in a process of its own, past the launcher, with the install and edition */
     T_STREQ(Cvar_String("data", ""), dir);
-    T_STREQ(Cvar_String("fs_expansion", ""), "0");
     T_STREQ(Cvar_String("cl_launcher_expansion", ""), "0"); /* remembered */
-    CL_LauncherMounted();
-    T_EQ(lt.load_assets, 1u); /* the renderer's start-up assets again, now that the data is mounted */
 
     LT_Begin(LT_StepKeys);
     Cvar_Set("data", dir);
     Cvar_Set("cl_launcher_expansion", "0");
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 1u);
-    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+    snprintf(want, sizeof(want), "-play -data %s -tft", dir);
+    T_STREQ(lt.args, want);
     T_STREQ(Cvar_String("cl_launcher_expansion", ""), "1");
+}
+
+/* Play starts the game and the launcher stays open, as a game launcher does. The pointer on the square beside Play
+ * names it (Settings); after the start Play reads Starting... and the line under it says where the game is, and a
+ * second press so soon (a double click) starts no second game. Escape leaves the page as it is; B closes it. */
+static void LT_StepStaysOpen(void) {
+    ltText_t const *play = LT_Find("Play"), *starting = LT_Find("Starting...");
+    switch (lt.stage) {
+    case 0:
+        if (!play) return;
+        T_ASSERT(!LT_Find("Settings"));
+        LT_Move((int)((play->rect.x + play->rect.w + SETUP_PX(28)) / look.px),
+                (int)((play->rect.y + LT_LINE_H / 2) / look.px)), lt.stage++;
+        break;
+    case 1:
+        T_ASSERT(LT_Find("Settings")); /* the tooltip of the square with the bars */
+        LT_Click("Play"), lt.stage++;
+        break;
+    case 2:
+        if (lt.starts != 1 || !starting) return;
+        T_ASSERT(LT_DrawnPart("Warcraft III is starting in its own window."));
+        LT_Click("Starting..."), lt.stage++;
+        break;
+    case 3:
+        T_EQ(lt.starts, 1u);
+        LT_Key(SDLK_ESCAPE), lt.stage++;
+        break;
+    case 4:
+        T_ASSERT(starting != NULL); /* still open */
+        LT_Pad(SDL_CONTROLLER_BUTTON_B), lt.stage++;
+        break;
+    }
+}
+
+TEST(launcher, play_starts_the_game_and_stays_open) {
+    PATHSTR dir;
+    LT_Begin(LT_StepStaysOpen);
+    LT_Install("launcher-stays", true, dir);
+    Cvar_Set("data", dir);
+    lt.close_on_start = false;
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 5u);
+    T_EQ(lt.starts, 1u);
 }
 
 /* The first start: no folder yet, so the chooser is open; a folder dropped on the window is taken, the page shows it,
@@ -359,10 +457,10 @@ static void LT_StepFirstStart(void) {
 TEST(launcher, first_start_chooses_a_folder_then_plays) {
     LT_Begin(LT_StepFirstStart);
     LT_Install("launcher-first", true, lt_drop);
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 2u);
     T_STREQ(Cvar_String("data", ""), lt_drop);
-    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+    T_ASSERT(strstr(lt.args, "-play") && strstr(lt.args, lt_drop) && strstr(lt.args, "-tft"));
 }
 
 /* A Reign of Chaos install: The Frozen Throne is off. A folder without War3.mpq dropped on the page is explained and
@@ -418,14 +516,16 @@ TEST(launcher, change_takes_another_folder) {
     lt_mkdir(lt_maps);
     snprintf(lt_mpq, sizeof(lt_mpq), "%s/War3.mpq", drop);
     Cvar_Set("data", dir);
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 5u);
     T_STREQ(Cvar_String("data", ""), lt_other);
-    T_STREQ(Cvar_String("fs_expansion", ""), "1");
+    T_ASSERT(strstr(lt.args, lt_other) && strstr(lt.args, "-tft"));
 }
 
-/* Settings (controller Y): Start the game directly, the resolution and fullscreen, each applied at once and written
- * to config.cfg when the launcher closes. */
+/* Settings (controller Y): Start the game directly and Music, set at once and written to config.cfg when the launcher
+ * closes.
+ * The display is the game's (its Options): no resolution or fullscreen here, and the launcher's own window comes up
+ * plain while the game's is borderless. */
 static void LT_StepSettings(void) {
     switch (lt.stage) {
     case 0:
@@ -434,33 +534,27 @@ static void LT_StepSettings(void) {
     case 1:
         if (!LT_Find("Start the game directly")) return;
         T_ASSERT(LT_Find("Off")); /* the launcher shows: start directly is off */
-        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        T_ASSERT(!LT_Find("Resolution") && !LT_Find("Fullscreen"));
+        T_ASSERT(LT_DrawnPart("in its Options, Video"));
         LT_Pad(SDL_CONTROLLER_BUTTON_A);
         lt.stage++;
         break;
     case 2:
         T_STREQ(Cvar_String("cl_launcher", ""), "0");
-        LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT);
+        T_ASSERT(LT_Find("Music"));
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Music off */
         lt.stage++;
         break;
     case 3:
-        T_STREQ(Cvar_String("vid_mode", ""), "1");
-        T_EQ(lt.window_sets, 1u);
-        T_EQ(lt.window.width, 800u);
-        LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+        T_STREQ(Cvar_String("cl_launcher_music", ""), "0");
+        LT_Pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN), LT_Pad(SDL_CONTROLLER_BUTTON_A); /* Done */
         lt.stage++;
         break;
     case 4:
-        T_ASSERT(LT_Find("800 x 600")); /* the frame after the change */
-        T_STREQ(Cvar_String("vid_fullscreen", ""), "1");
-        T_EQ(lt.window_sets, 2u);
-        LT_Pad(SDL_CONTROLLER_BUTTON_B); /* closes the dialog */
-        lt.stage++;
-        break;
-    case 5:
         if (LT_Find("Start the game directly")) return;
-        T_ASSERT(LT_DrawnPart("(Start) Play"));
-        LT_Key(SDLK_ESCAPE); /* quits */
+        T_ASSERT(LT_Find("Play")); /* the page again, the dialog closed */
+        LT_Key(SDLK_ESCAPE); /* backs out of nothing on the page: the launcher stays */
+        LT_Pad(SDL_CONTROLLER_BUTTON_B); /* quits */
         lt.stage++;
         break;
     }
@@ -476,13 +570,16 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     remove(config);
     Cvar_Set("config", config);
     Cvar_Set("data", dir);
-    Cvar_Set("vid_native", "0");
-    Cvar_Set("vid_mode", "0");
-    Cvar_Set("vid_fullscreen", "0");
+    Cvar_Set("vid_native", "1");
+    Cvar_Set("vid_fullscreen", "1"); /* the game's borderless default */
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
-    T_EQ(lt.stage, 6u);
+    T_EQ(lt.stage, 5u);
+    T_EQ(lt.init_fullscreen, 0); /* the launcher's window came up plain */
+    T_STREQ(Cvar_String("vid_fullscreen", ""), "1"); /* and the game's setting is as it was */
+    T_STREQ(Cvar_String("vid_native", ""), "1");
     if ((f = fopen(config, "rb"))) text[fread(text, 1, sizeof(text) - 1, f)] = '\0', fclose(f);
     T_ASSERT(strstr(text, "seta cl_launcher \"0\"") != NULL);
+    T_ASSERT(strstr(text, "seta cl_launcher_music \"0\"") != NULL);
     T_ASSERT(strstr(text, "seta vid_fullscreen \"1\"") != NULL);
 
     /* the next start goes straight into the game; -launcher shows the page again */
@@ -492,7 +589,7 @@ TEST(launcher, settings_apply_at_once_and_are_kept) {
     T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_PLAY);
     T_EQ(lt.renderer_inits, 0u);
     Cvar_Set("config", "");
-    Cvar_Set("vid_mode", "0");
+    Cvar_Set("vid_native", "0");
     Cvar_Set("vid_fullscreen", "0");
 }
 
@@ -502,7 +599,7 @@ static void LT_StepNews(void) {
     switch (lt.stage) {
     case 0:
         if (!LT_Find("One file to start")) return;
-        T_ASSERT(LT_Find("Open Work Work 0.2.0"));
+        T_ASSERT(LT_Find("OPEN WORK WORK 0.2.0"));
         T_ASSERT(LT_Find("First entry") && LT_Find("Second entry"));
         T_ASSERT(LT_Click("Release Notes"));
         lt.stage++;
@@ -516,7 +613,7 @@ static void LT_StepNews(void) {
         break;
     case 2:
         if (!LT_Find("Second release")) return;
-        T_ASSERT(LT_Find("Open Work Work 0.3.0"));
+        T_ASSERT(LT_Find("OPEN WORK WORK 0.3.0"));
         Cmd_ExecuteString("launcher_quit");
         lt.stage++;
         break;
@@ -535,13 +632,15 @@ TEST(launcher, whats_new_comes_from_update_json) {
     LT_Feed("v0.2.0", "One file to start");
 }
 
-/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. Left from Settings
- * passes the missing button and reaches Reign of Chaos: right, down and Enter then play. */
+/* -editor without the editor's module: the launcher shows, says so, and has no Editor button. Right from Reign of
+ * Chaos passes the missing button and reaches Change Folder, left from there passes it back to Reign of Chaos; down
+ * twice and Enter then play. */
 static void LT_StepEditor(void) {
     if (lt.stage != 0 || !LT_Find("Play")) return;
     T_ASSERT(!LT_Find("Editor"));
     T_ASSERT(LT_DrawnPart("has no editor"));
-    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_LEFT), LT_Key(SDLK_RIGHT), LT_Key(SDLK_DOWN), LT_Key(SDLK_RETURN);
+    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_LEFT), LT_Key(SDLK_DOWN), LT_Key(SDLK_DOWN);
+    LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
@@ -551,26 +650,27 @@ TEST(launcher, editor_waits_for_its_module) {
     LT_Begin(LT_StepEditor);
     LT_Install("launcher-editor", true, dir);
     Cvar_Set("data", dir);
-    T_EQ(LT_Run(2, (cstring_t *)editor), LAUNCH_PLAY);
+    T_EQ(LT_Run(2, (cstring_t *)editor), LAUNCH_QUIT);
     T_EQ(lt.stage, 1u);
+    T_ASSERT(!strncmp(lt.args, "-play ", 6));
 }
 
-/* With the editor's module: the small Editor button in the top row, beside Settings, opens the editor by mouse and by
- * keyboard (up twice to Settings, left), and -editor goes straight to it with the edition the launcher remembers, as
- * -play goes to the game. Play keeps its row to itself. */
+/* With the editor's module: the Editor pill beside Change Folder, right of the art column's Play, starts the editor
+ * (this program with -editor, in a process of its own) by mouse and by keyboard (up twice to Reign of Chaos, right),
+ * and -editor goes straight to it with the edition the launcher remembers, as -play goes to the game. */
 static void LT_StepEditorButton(void) {
-    ltText_t const *ed = LT_Find("Editor"), *set = LT_Find("Settings"), *play = LT_Find("Play");
-    if (lt.stage != 0 || !ed || !set || !play) return;
-    T_ASSERT(ed->rect.y == set->rect.y);
-    T_ASSERT(ed->rect.x < set->rect.x);
-    T_ASSERT(play->rect.y > ed->rect.y);
+    ltText_t const *ed = LT_Find("Editor"), *change = LT_Find("Change Folder"), *play = LT_Find("Play");
+    if (lt.stage != 0 || !ed || !change || !play) return;
+    T_ASSERT(ed->rect.y == change->rect.y);
+    T_ASSERT(ed->rect.x < change->rect.x);
+    T_ASSERT(ed->rect.x > play->rect.x + play->rect.w);
     T_ASSERT(LT_Click("Editor"));
     lt.stage++;
 }
 
 static void LT_StepEditorKeys(void) {
     if (lt.stage != 0 || !LT_Find("Editor")) return;
-    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_LEFT), LT_Key(SDLK_RETURN);
+    LT_Key(SDLK_UP), LT_Key(SDLK_UP), LT_Key(SDLK_RIGHT), LT_Key(SDLK_RETURN);
     lt.stage++;
 }
 
@@ -581,14 +681,16 @@ TEST(launcher, editor_button_opens_the_editor) {
     LT_Install("launcher-editor-module", true, dir);
     Cvar_Set("data", dir);
     lt.editor = true;
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_EDITOR);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 1u);
     T_EQ(lt.renderer_inits, 1u);
+    T_ASSERT(!strncmp(lt.args, "-editor -data ", 14) && strstr(lt.args, "-tft")); /* its own process and window */
     LT_Begin(LT_StepEditorKeys);
     Cvar_Set("data", dir);
     lt.editor = true;
-    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_EDITOR);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
     T_EQ(lt.stage, 1u);
+    T_ASSERT(!strncmp(lt.args, "-editor ", 8));
     LT_Begin(NULL);
     Cvar_Set("data", dir);
     lt.editor = true;
@@ -598,6 +700,98 @@ TEST(launcher, editor_button_opens_the_editor) {
     cstring_t map;
     T_ASSERT(CL_EditorArgs(3, editor, &map));
     T_STREQ(map, "Maps\\Codec\\RoC.w3m");
+}
+
+/* A left click at a window pixel, through SDL's queue: the title bar's controls have marks, not texts. */
+static void LT_ClickAt(int x, int y) {
+    SDL_PushEvent(&(SDL_Event){ .motion = { .type = SDL_MOUSEMOTION, .x = x, .y = y } });
+    SDL_PushEvent(&(SDL_Event){ .button = { .type = SDL_MOUSEBUTTONDOWN, .button = SDL_BUTTON_LEFT,
+                                            .state = SDL_PRESSED, .x = x, .y = y } });
+}
+
+/* The window's own title bar: the system's frame goes, the bar left of the three controls (46 pixels each at 720
+ * high) moves the window and its edges resize it; maximise toggles, minimise minimises, close quits. */
+static void LT_StepTitleBar(void) {
+    int const y = 20, close = LT_WINDOW_W - 23, max = close - 46, min = max - 46;
+    if (!LT_Find("Play")) return;
+    switch (lt.stage) {
+    case 0:
+        T_ASSERT(!lt.framed);
+        T_EQ(lt.chrome.num_drag, 1u);
+        T_ASSERT(lt.chrome.drag[0].x == 0 && lt.chrome.drag[0].h > 30 && lt.chrome.drag[0].h < 50);
+        T_ASSERT(lt.chrome.drag[0].w > LT_WINDOW_W - 3 * 46 - 2 && lt.chrome.drag[0].w < LT_WINDOW_W - 3 * 46 + 2);
+        T_ASSERT(lt.chrome.border > 0);
+        LT_ClickAt(max, y), lt.stage++;
+        break;
+    case 1: if (lt.state == WINDOW_MAXIMIZED) LT_ClickAt(max, y), lt.stage++; break;
+    case 2: if (lt.state == WINDOW_NORMAL) LT_ClickAt(min, y), lt.stage++; break;
+    case 3: if (lt.state == WINDOW_MINIMIZED) LT_ClickAt(close, y), lt.stage++; break;
+    }
+}
+
+TEST(launcher, title_bar_moves_sizes_and_closes_the_window) {
+    PATHSTR dir;
+    LT_Begin(LT_StepTitleBar);
+    LT_Install("launcher-title-bar", true, dir);
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 4u);
+}
+
+/* The skin (cl_launcher_skin.c): the start sound once its gap is past; the edition's music from the theme file,
+ * "@Theme" looked up as Theme_V1 for The Frozen Throne and as Theme for Reign of Chaos, which has no Theme_V0, at the
+ * skin's share of the volume; the
+ * game's click on a press; the edition's accent; the music stopping while another window has the focus. */
+static void LT_StepSkin(void) {
+    color32_t const accent = CL_SkinAccent();
+    switch (lt.stage) {
+    case 0:
+        if (!LT_Find("Play") || !test_sound_played[0]) return;
+        T_STREQ(test_sound_played, "Fixture\\Work.wav");
+        T_STREQ(lt_music, "Fixture\\Tft.mp3");
+        T_EQ(lt_music_volume, 50); /* 0.4 of 127: behind the launcher, not at full blast */
+        T_ASSERT(accent.r == 10 && accent.g == 20 && accent.b == 30);
+        LT_Click("Reign of Chaos"), lt.stage++;
+        break;
+    case 1:
+        if (strcmp(lt_music, "Fixture\\Any.mp3")) return;
+        T_STREQ(lt_sound_named, "GlueScreenClick");
+        CL_LauncherEvent(&(SDL_Event){ .window = { .type = SDL_WINDOWEVENT, .event = SDL_WINDOWEVENT_FOCUS_LOST } });
+        lt.stage++;
+        break;
+    case 2:
+        if (lt_music[0]) return; /* stopped behind the game's window */
+        LT_Pad(SDL_CONTROLLER_BUTTON_B), lt.stage++;
+        break;
+    }
+}
+
+TEST(launcher, skin_plays_its_sounds_and_the_editions_music) {
+    static cstring_t const vars[][2] = {
+        { "cl_launcher_theme", "LauncherTheme.txt" },
+        { "cl_launcher_theme_section", "Default" },
+        { "cl_launcher_skin_music", "@Theme" },
+        { "cl_launcher_skin_start_sound", "Fixture\\Work.wav" },
+        { "cl_launcher_skin_click", "GlueScreenClick" },
+        { "cl_launcher_skin_accent_v1", "10 20 30" },
+        { "cl_launcher_skin_music_volume", "0.4" },
+    };
+    PATHSTR dir, themes;
+    char path[MAX_PATHLEN + 32];
+    FILE *f;
+    LT_Begin(LT_StepSkin);
+    LT_Install("launcher-skin", true, dir);
+    snprintf(themes, sizeof(themes), "%s", Test_TempPath("launcher-theme"));
+    lt_mkdir(themes);
+    snprintf(path, sizeof(path), "%s/LauncherTheme.txt", themes);
+    if ((f = fopen(path, "wb"))) fputs("[Default]\nTheme_V1=Fixture\\Tft.mp3\nTheme=Fixture\\Any.mp3\n", f), fclose(f);
+    T_ASSERT(FS_AddDataDirectory(themes));
+    FOR_LOOP(i, sizeof(vars) / sizeof(*vars)) Cvar_Set(vars[i][0], vars[i][1]);
+    test_sound_played[0] = lt_sound_named[0] = lt_music[0] = '\0';
+    Cvar_Set("data", dir);
+    T_EQ(LT_Run(1, (cstring_t *)lt_plain), LAUNCH_QUIT);
+    T_EQ(lt.stage, 3u);
+    FOR_LOOP(i, sizeof(vars) / sizeof(*vars)) Cvar_Set(vars[i][0], "");
 }
 
 /* The update row for each updater state: its line, its button and what the button does. */

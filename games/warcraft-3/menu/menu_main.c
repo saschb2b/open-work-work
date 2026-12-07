@@ -752,11 +752,14 @@ static void UI_MenuPair(void (*func)(uint32_t, uint32_t)) {
     if (UI_MenuNumbers(nums, 2)) func(nums[0], nums[1]);
 }
 
+/* Options, Video, Display: a window of one of the fixed sizes, or borderless (fullscreen at the desktop's own size,
+ * SDL's frameless FULLSCREEN_DESKTOP), the index after them. Exclusive fullscreen at a fixed size is left to the
+ * console (vid_fullscreen 1 with vid_native 0): borderless shows the same on today's screens without a mode switch. */
 static void UI_MenuVideoMode(uint32_t value) {
     char command[96];
     if (value == video_mode_count()) mi.Cmd_ExecuteText("seta vid_native 1\nseta vid_fullscreen 1\n");
     else if (value < video_mode_count()) {
-        snprintf(command, sizeof(command), "seta vid_native 0\nseta vid_mode %u\n", (unsigned)value);
+        snprintf(command, sizeof(command), "seta vid_native 0\nseta vid_fullscreen 0\nseta vid_mode %u\n", (unsigned)value);
         mi.Cmd_ExecuteText(command);
     } else fprintf(stderr, "UI: invalid video mode %u\n", (unsigned)value);
 }

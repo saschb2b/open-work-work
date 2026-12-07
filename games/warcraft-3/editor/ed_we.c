@@ -15,6 +15,7 @@
 #include "ed_gamecam.h"
 #include "ed_grid.h"
 #include "ed_tools.h"
+#include "ed_miniwin.h"
 #include "ed_objprops.h"
 #include "ed_props.h"
 #include "ed_region.h"
@@ -25,6 +26,7 @@
 #include "ed_melee.h"
 #include "ed_variation.h"
 #include "ed_ghost.h"
+#include "ed_misc.h"
 #include "ed_status.h"
 #include "ed_object.h"
 #include "ed_import.h"
@@ -151,6 +153,10 @@ static cstring_t const ed_string_keys[S_COUNT] = {
     [S_UNDO_PASTE_DOODAD] = "WESTRING_UNDO_PASTE_DOODAD",
     [S_UNDO_PASTE_UNIT] = "WESTRING_UNDO_PASTE_UNIT",
     [S_PASTEMODE] = "WESTRING_PASTEMODE",
+    [S_MENU_GAMECONSTANTS] = "WESTRING_MENU_GAMECONSTANTS",
+    [S_MENU_GAMEINTERFACE] = "WESTRING_MENU_GAMEINTERFACE",
+    [S_MISCDATA] = "WESTRING_MISCDATADLG_TITLE",
+    [S_SKINDATA] = "WESTRING_SKINDATADLG_TITLE",
     [S_PALETTE_UNITS] = "WESTRING_PALETTE_UNITS",
     [S_UNDO_ADD_UNIT] = "WESTRING_UNDO_ADD_UNIT",
     [S_MENU_CAMERAS] = "WESTRING_MENU_CAMERAS",
@@ -593,6 +599,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadGameCam(ini);
     Ed_LoadGrid(ini);
     Ed_LoadTools(ini);
+    Ed_LoadMiniWin(ini);
     Ed_LoadData(ini);
     Ed_LoadTiles(ini);
     Ed_LoadCliffs(ini);
@@ -606,6 +613,7 @@ static void Ed_LoadStrings(void) {
     Ed_LoadVariation(ini);
     Ed_LoadGhost();
     Ed_LoadImport(ini), Ed_LoadSound(ini);
+    Ed_LoadMisc(ini);
     Ed_LoadStatus(ini);
     Ed_LoadObjEditor(ini); /* last: it names its objects as the palettes do */
 }
@@ -647,6 +655,7 @@ static void Ed_LoadLayout(void) {
     FS_SLKFreeRows(ed_layout_schema, rows, count, sizeof(*rows));
     Ed_ScriptLayout(ok ? &ini : NULL);
     Ed_ImportLayout(ok ? &ini : NULL), Ed_SoundLayout(ok ? &ini : NULL);
+    Ed_MiscLayout(ok ? &ini : NULL);
     Stb_IniCacheFree(&ini);
     free(text);
 }
@@ -657,7 +666,7 @@ void Ed_LoadWorldEdit(void) {
 }
 
 void Ed_FreeWorldEdit(void) {
-    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen(), Ed_FreeSound();
+    Ed_FreeObjEditor(), Ed_FreeObjects(), Ed_FreeUnits(), Ed_FreeModels(), Ed_FreeScen(), Ed_FreeSound(), Ed_FreeMisc();
     Stb_IniCacheFree(&ed_strings), free(ed_strings_text), ed_strings_text = NULL;
     free(ed.tiles), free(ed.cliffs);
     ed.tiles = NULL, ARRAY_COUNT(ed.tiles) = 0, ed.cliffs = NULL, ARRAY_COUNT(ed.cliffs) = 0;

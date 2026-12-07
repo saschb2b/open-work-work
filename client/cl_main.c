@@ -1506,7 +1506,7 @@ void CL_Init(void) {
 
     Cmd_AddCommand("vid_apply", CL_VideoApply_f);
     (void)mode;
-    CL_InitRenderer(); /* already up when the launcher showed */
+    CL_InitRenderer();
     CL_CanvasInit();
     
     S_Init();

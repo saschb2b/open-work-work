@@ -44,6 +44,19 @@ void EdGL_Render(void) {
 
 void EdGL_Shutdown(void) { nk_sdl_shutdown(); }
 
+uint32_t EdGL_Picture(uint32_t id, uint8_t const *rgba, uint32_t width, uint32_t height) {
+    GLuint tex = id;
+    if (!tex) glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return tex;
+}
+
 /* The desktop's UI scale. X11 leaves scaling to each program and names the desktop's choice in the Xft.dpi resource
  * (GNOME and KDE write 192 at 200%, also for X programs under Wayland); SDL2's display DPI is the panel's physical one
  * instead (261 on a 2880x1920 13-inch panel at 200%). libX11 is the one SDL itself loaded, looked up by name so the
