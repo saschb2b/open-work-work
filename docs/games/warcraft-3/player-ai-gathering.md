@@ -116,10 +116,10 @@ XDG_DATA_HOME="$PWD/home" ../bin/openwarcraft3 -data "$(cat ../../.wc3data)" -tf
 
 ## Night Elf Start Without An Entangled Mine
 
-At Lost Temple's north start (mine at -1024, 6912) a Night Elf's Tree of Life comes to stand at (-400, 6224), 929
-units from the mine, and no `egol` exists ten seconds in: the `entangleinstant` order of `MeleeStartingUnitsNightElf`
-did not take. Blizzard.j projects the tree 650 units from the mine toward the start and keeps it inside a rectangle
-around the mine, so the tree was moved afterwards. The town's mine is then the free `ngol`, `HarvestGold` finds no
-ability of a Wisp that takes it, and that computer gets lumber only. At the west start the same script entangles.
-Open: where the tree's position changes (the placement of `CreateUnitAtLoc` for a building, or the two
-`MeleeGet*Loc` helpers).
+Fixed. At Lost Temple's north start (start -576, 6272; mine -1024, 6912) `MeleeStartingUnitsNightElf` asks for the
+Tree of Life at (-651, 6464): 650 units from the mine toward the start, clamped to 3.5 cells around the mine.
+`CreateUnitAtLoc` moved it to (-400, 6224), 929 units from the mine and out of `Aent`'s range, so `entangleinstant`
+failed, the town's mine stayed the free `ngol` and a Night Elf computer there got lumber only. The tree's row authors
+`foot` (its uprooted walk), and CreateUnit gave it the walking units' free-spot search; a rooted Ancient now keeps
+the scripted point like every other structure ([unit spawn](unit-spawn-lifecycle.md)). The other three starts of
+the map entangled before too, though their trees also stood up to 300 units off the script's point.

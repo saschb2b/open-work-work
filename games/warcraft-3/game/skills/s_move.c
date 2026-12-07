@@ -883,10 +883,11 @@ static void unit_turn_toward(edict_t *self, float target) {
     vec2_t const goal   = { cosf(target), sinf(target) };
     float const cross = facing.x * goal.y - facing.y * goal.x;
     float const dot   = facing.x * goal.x + facing.y * goal.y;
-    float turn = self->data.UnitData->turnRate;
-    /* turnRate is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2: 0x8b00c0 adds at most the
-     * mover's turn speed to its facing, once per update of the timer started at 0x4ee0c0). It was read as radians
-     * per 100 ms tick, which turned every unit 3.3 times slower than retail.
+    float turn = self->unitinfo.TurnSpeed;
+    /* The unit's turn speed: its UnitData turnRate from spawn, or what SetUnitTurnSpeed stored (it read the row,
+     * so the native changed nothing). It is radians per retail movement update of 0.03 s (Warcraft III.exe 1.29.2:
+     * 0x8b00c0 adds at most the mover's turn speed to its facing, once per update of the timer started at
+     * 0x4ee0c0). It was read as radians per 100 ms tick, which turned every unit 3.3 times slower than retail.
      * TODO: a row without turnRate (structures, wards) keeps the half radian a tick it had; whether such a unit turns
      * at all in retail was not read. */
     turn = turn > 0.0f ? turn * FRAMETIME / MOVE_TURN_STEP_MS : 0.5f;

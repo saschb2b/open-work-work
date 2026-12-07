@@ -4536,6 +4536,7 @@ TEST(wc3_movement, propwin_turns_in_place_until_inside_authored_window) {
     data.propWin = 10.0f;
     unit->data.UnitData = &data;
     unit->unitinfo.PropWindow = DEG2RAD(data.propWin);
+    unit->unitinfo.TurnSpeed = data.turnRate;
     unit->unitinfo.MoveSpeed = 100.0f;
     unit->s.angle = 0.0f;
 

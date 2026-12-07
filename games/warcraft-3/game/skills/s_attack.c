@@ -1495,6 +1495,10 @@ bool S_AttackCanAutoAcquire(edict_t const *attacker, edict_t const *target) {
     return true;
 }
 
+/* Is the attacker's current target beyond its weapon's reach (range buffer included)? Read by the creep guard
+ * (g_ai.c), which lets a creep leave a target it cannot hit for one it can. */
+bool S_AttackTargetOutOfRange(edict_t *ent) { return attack_target_out_of_range(ent); }
+
 /* Units\MiscData.txt AttackHalfAngle ("half angle in radians that a unit must meet to be facing his target", 0.5 in
  * 1.29.2) gates the start of a swing. The key was loaded and never read, so a unit hit or shot a target behind it
  * on its first think while its model still turned. A structure, and a row without UnitData turnRate (towers, wards),

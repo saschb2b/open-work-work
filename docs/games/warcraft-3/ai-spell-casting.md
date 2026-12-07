@@ -43,8 +43,8 @@ stunned, silenced, polymorphed or cycloned.
 
 Each class of spell is one row of `ai_cast_classes`, a function that says whether the spell is of its class, picks a
 target and casts. Classification reads the registry row and the ability's data, never a rawcode, so a map's own
-ability is cast like the stock one it is made from. There are two classes so far, tried in this order for each
-spell: one enemy unit, then an area of enemies.
+ability is cast like the stock one it is made from. There are three classes, tried in this order for each spell:
+one enemy unit, an area of enemies, then the spells that support the caster's side.
 
 ### One enemy unit (`ai_cast_enemy_unit`)
 
@@ -112,6 +112,31 @@ What this keeps from being wasted, all through the rows' own data:
 - Earthquake's row is not structure-only in 1.29.2 (`ground,structure,debris,tree`: it slows land units and damages
   buildings); it is channelled and left out below.
 
+### Supporting spells (`ai_cast_support`)
+
+Heals, buffs, summons, dispels and self-preservation. The data cannot name these either: in 1.29.2's
+`Units\AbilityData.slk` Holy Light's and Death Coil's `targs` are `notself` with no side, Water Elemental's, Feral
+Spirit's and Berserk's are `_` like Far Sight's, Dispel Magic's names no side, and `friend` is Invisibility's as much
+as Rejuvenation's; Dark Ritual and Death Pact (`player,nonhero`) look like buffs and kill their target. So the class
+is the registered procedure again: `ai_support_classes` lists `{ procedure, target type, rule }`, and an alias whose
+registry row has another target type is not cast.
+
+| Rule | Procedures (stock rows) | When, on whom |
+| --- | --- | --- |
+| `ai_cast_heal`, unit target | Holy Light (`AHhb`), Death Coil (`AUdc`, `ACdc`), Healing Wave (`AOhw`, `AChv`), Rejuvenation (`Arej`, `ACrj`, `ACr2`) | the friend (the caster too where `targs` allow it) that has lost `AI_CAST_HEAL_MISSING` (a quarter) of its life and has the least left. A row that names no side is for enemies too: with no friend to heal, the attack target takes it when the ability's validation lets it (Holy Light hurts the undead, Death Coil all others) |
+| `ai_cast_buff`, unit target | Anti-magic Shell (`Aams`, `Aam2`) | the nearest of the caster and the friends that are attacking a live unit, that does not carry the buff |
+| `ai_cast_self`, no target | Berserk (`Absk`), Roar (`Aroa`, `ACro`), Battle Roar (`ANbr`), Avatar (`AHav`) | while the caster does not carry the row's buff; Avatar has no `BuffID` in 1.29.2 and its own validation refuses a second one |
+| `ai_cast_save`, no target | Divine Shield (`AHds`, `ACds`), Wind Walk (`AOwk`) | the same, only at or under `AI_CAST_SAVE_LIFE` (a quarter) of the caster's life |
+| `ai_cast_summon`, no target | Water Elemental and Lava Spawn (`AHwe`, `ACwe`, `ANwm`/`Aslp`, `ANlm`), Feral Spirit (`AOsf`, `ACsf`, `ACs7`, `ACs9`), Spirit Beast (`ACs8`), Summon Bear, Quilbeast, Hawk (`ANsg`, `ANsq`, `ANsw`), Phoenix (`AHpx`), Spirit of Vengeance (`AEsv`), Mirror Image (`AOmi`) | when none of the caster's summons from this ability is out (`ai_summon_of`: `summon_ability` is the code; the Phoenix is the row's `UnitID` with the caster as owner; an illusion carries a status whose `source_ability` is the code) |
+| `ai_cast_dispel`, point | Dispel Magic (`Adis`), Disenchant (`Adcn`), Devour Magic (`Advm`) | centred on the nearest unit in cast range, reachable by the area (`S_SpellAllowsAreaTarget`) and visible, for which `S_DispelSense` holds: a positive dispellable buff on an enemy, a negative one on a friend, or an enemy summon the dispel hurts. That is Abolish Magic's autocast sense (`s_campaign_abilities.c`), shared |
+
+The class casts only in a fight: the turn is the attack's, so a healer heals while it attacks and an explicit order
+(move, hold, a player's order) is never interrupted. The waste rule (`ai_cast_wasted`) holds as for the other classes:
+a unit under Rejuvenation is not rejuvenated again, a caster under Berserk does not go berserk again.
+
+`BZ_COMPAT_GUESS`: retail's thresholds and choices are not known. `AI_CAST_HEAL_MISSING` and `AI_CAST_SAVE_LIFE` are
+simple, data-free rules; the tests assert only "casts when of use, not when not".
+
 ### What counts as wasted
 
 - **The target already carries one of the spell's buffs.** The row's `BuffID` list is compared with the retail buff
@@ -130,8 +155,9 @@ creep stays in `CREEP_GUARD_COMBAT` (its guard phase only changes when its attac
 
 Thunder Bolt's family (`s_thunderbolt.c`: `AHtb`, `ACtb`, `ACcb`, Firebolt, the campaign Storm Bolt) puts the caster
 into a cast move of its own, `{ "spell", ai_idle, NULL }`, which never ends: after a player's Storm Bolt the hero
-stands in it until its next order. `S_TryUnitAICast` therefore compares the move before and after the cast and,
-when the new one is such a cast pose (thinks `ai_idle`, has no `endfunc`), puts the attack's move and goal back, so
+stands in it until its next order. Holy Light (`s_holylight.c`) has a pose too, `{ "stand channel", ai_idle,
+holylight_done }`, whose end only stands the caster. `S_TryUnitAICast` therefore compares the move before and after
+the cast and, when the new one is such a cast pose (thinks `ai_idle`), puts the attack's move and goal back, so
 the cooldown and the target are as they were and the next swing follows. A move that does something, such as
 Devour's walk to its victim, is the spell's own and stays. The
 cast's animation is kept over the cooldown move and repeats until that swing (`/* HACK: */` in the code): a cast
@@ -148,14 +174,16 @@ not cover it.
 | What | Stock examples | Why not yet |
 | --- | --- | --- |
 | Channelled area spells | Blizzard (`AHbz`, `ACbz`), Rain of Fire (`ANrf`, `ACrf`, `ACrg`), Death and Decay (`AUdd`), Earthquake (`AOeq`), Monsoon (`ANmo`, `ACmo`), Starfall (`AEsf`), Bladestorm (`AOww`), Stampede, Volcano | `AB_CHANNEL`. The channel cannot be held yet, see [Holding a channel](#holding-a-channel) |
-| Wards and other summons at a point | Serpent Ward (`AOwd`, `Arsw`), Stasis Trap (`Asta`), Healing Ward, Sentry Ward, Rain of Chaos, Dark Portal, Pocket Factory | no `Area` and a unit of its own: they belong to the summons class. Stasis Trap has no cooldown and a 150 s ward, so it needs a count of the caster's live wards before it is cast at all |
-| Point spells for both sides or for no one | Dispel Magic (`Adis`, `Advm`, `ACde`...), Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | hostile and friendly use in one row, or no enemy at all |
-| No-target spells for the caster or its friends | Roar, Battle Roar, Divine Shield, Avatar, Mirror Image, Wind Walk, Water Elemental, Spirit Wolf, Animate Dead | `SPELL_TARGET_NONE` without an area of enemies: need their own reason to cast now |
-| Heals and buffs on friends | Holy Light, Death Coil, Healing Wave, Invisibility, Anti-magic Shell, Rejuvenation | `targs` names `friend` or `self`, or `notself` only; the target is a friend in need |
-| Unit spells whose `targs` name no side | Purge (`Aprg`, `Apg2`, `ACpu`), Finger of Death (`ANfd`, `ACfd`), Banish (`AHbn`), Doom (`ANdo`), Unholy Frenzy (`Auhf`), Frost Nova's `ACbf` and `Afrb` | the data does not say whom they are for: the same shape is Anti-magic Shell. The registry row needs a mark for "hostile" |
-| Both sides | Lightning Shield (`Alsh`), Spell Steal | `enemy` and `friend` together |
-| Channelled spells | Aerial Shackles (`Amls`), Possession (`Aps2`), Drain Life (`ACdr`), Siphon Mana | `AB_CHANNEL`: `spell_begin_channel` puts the caster to stand, which ends its attack, and the channel then has to be held and resumed from |
-| Transforms and toggles | Bear Form, Metamorphosis, Immolation, Defend | `AB_TOGGLE` or no unit target |
+| Channelled support spells | Tranquility (`AEtq`), Big Bad Voodoo (`AOvd`), Cannibalize (`Acan`, `Acn2`) | the same. Cannibalize is also an action after the fight, and the cast turn is the fight's |
+| Wards and other summons at a point | Serpent Ward (`AOwd`, `Arsw`), Stasis Trap (`Asta`), Healing Ward (`Ahwd`, `AChw`), Sentry Ward, Force of Nature (`AEfn`, `ACfr`), Rain of Chaos, Dark Portal, Pocket Factory | a point to choose: Healing Ward among wounded friends, Force of Nature on trees. Stasis Trap has no cooldown and a 150 s ward; the summon rule's "none out" would place one at a time |
+| Corpse spells | Resurrection (`AHre`), Animate Dead (`AUan`, `ACad`), Ancestral Spirit (`Aast`) | their validation accepts one corpse; a 180 s ultimate on one corpse is a waste, so they need a count of the corpses worth raising |
+| Point spells for no one | Detonate (`Adtn`, which kills its Wisp), Far Sight, Flare, Blink | no enemy and no friend in need |
+| Buffs whose use needs judgement | Invisibility (`Aivs`), Spirit Link (`Aspl`), Unholy Frenzy (`Auhf`, `ACuf`), Lightning Shield (`Alsh`, `ACls`), Dark Ritual (`AUdr`), Death Pact (`AUdp`) | Invisibility breaks at the next attack, so it is wasted on a fighter; Spirit Link wants a group; Unholy Frenzy drains its target and its status is negative; Lightning Shield names `enemy` and `friend` and burns friends beside its bearer; Dark Ritual and Death Pact kill their own unit |
+| Unit spells whose `targs` name no side | Purge (`Aprg`, `Apg2`, `ACpu`), Finger of Death (`ANfd`, `ACfd`), Banish (`AHbn`), Doom (`ANdo`), Frost Nova's `ACbf` and `Afrb` | the data does not say whom they are for: the same shape is Anti-magic Shell. The registry row needs a mark for "hostile" |
+| Both sides | Spell Steal | `enemy` and `friend` together |
+| Channelled spells | Aerial Shackles (`Amls`), Possession (`Aps2`), Drain Life (`ACdr`), Siphon Mana (`AHdr`) | `AB_CHANNEL`: `spell_begin_channel` puts the caster to stand, which ends its attack, and the channel then has to be held and resumed from |
+| Transforms | Bear Form (`Abrf`), Metamorphosis (`AEme`), Stone Form (`Astn`) | a morph needs a rule for turning back, and a Gargoyle in Stone Form cannot attack |
+| Toggles | Immolation (`AEim`, `ACim`), Mana Shield (`ANms`, `ACmf`), Defend | `AB_TOGGLE`: nothing would switch them off. Immolation drains mana every second, and a Mana Shield turns the mana the caster's spells need into a second life bar |
 | Item spells | wands, scrolls | carried as items, not in the unit's ability list; `G_BotUpdateHeroItems` (`g_bot.c`) has its own policy |
 
 ### Holding a channel
@@ -183,6 +211,18 @@ Known rough edges of the area class:
   `ground`: the count follows the row.
 - Taunt and Locust Swarm leave no buff on their victims; only the cooldown spaces their casts.
 
+Known rough edges of the supporting class:
+
+- Nobody is healed outside a fight: a Priest standing behind the line, or a creep camp after the fight, does nothing
+  until it attacks again. `ai_stand` (`g_ai.c`) gives an idle unit only its autocast turn.
+- Dispel Magic's area also strips the buffs of the caster's own units beside its target, and Anti-magic Shell
+  dispels its bearer's own positive buffs before it shields; neither is weighed.
+- Wind Walk is cast at low life, and the restored attack then breaks the invisibility with its bonus damage; the
+  computer's retreat (`g_bot.c`) decides whether the hero then flees.
+- Holy Light's and Death Coil's hostile use is tried only on the attack target, after no friend needs healing.
+- A summon's "out" check reads `owner`, which a recycled caster slot could match; the Phoenix's own replacement uses
+  `phoenix_owner_spawn_time` for that.
+
 Known rough edges of the first class:
 
 - A unit chasing its target (`ai_attack_walk`) has no turn until its first swing, so a melee hero does not open with
@@ -198,8 +238,8 @@ Known rough edges of the first class:
 Add a function with the class's rule and one row to `ai_cast_classes`; `ai_cast_usable` (owned, researched, ready,
 affordable) has already passed when it is called. Keep the cast on the ordinary path (`S_CastUnitTargetSpell`,
 `S_CastPointTargetSpell`, `S_CastNoTargetSpell`) and reuse `ai_cast_wasted` for buffs. A new procedure whose effect is
-an area of enemies is one row of `ai_area_classes`; a class that the data cannot name (summons, wards) can keep a
-procedure table of its own in the same way. A spell whose execute replaces
+an area of enemies is one row of `ai_area_classes`, and a new supporting procedure one row of `ai_support_classes`
+with the rule it follows (a new rule is a function beside `ai_cast_heal`). A spell whose execute replaces
 the caster's move is already put back into its attack by `S_TryUnitAICast`. A class for a unit that is not attacking
 (a healer behind the line) needs its own entry point: `ai_stand` (`g_ai.c`) calls `G_TryUnitAutocast` only.
 
@@ -239,8 +279,26 @@ python3 tools/oww.py test wc3-engine 'wc3_ai_cast.*'
   with its cooldown over;
 - a creep's channelled Blizzard is not begun.
 
+`games/warcraft-3/game/tests/t_ai_cast_support.c` does the same for the supporting class
+(`python3 tools/oww.py test wc3-engine 'wc3_ai_cast_support.*'`):
+
+- a computer's Paladin heals a friend at half life with Holy Light for the row's amount and goes on with his attack;
+  a friend at full life, one with a scratch and the (not undead) enemy hero get nothing;
+- the same Paladin of a human player heals nobody;
+- a computer's Archmage summons one Water Elemental, no second one while it is out, and a new one once it is gone;
+- a Neutral Hostile Furbolg Shaman rejuvenates a wounded Furbolg with `ACr2` (an alias without a cooldown), stays in
+  `CREEP_GUARD_COMBAT` and does not cast again while the Furbolg carries `Brej`;
+- Divine Shield is not raised at 60% life and is at 10%;
+- Dispel Magic is not cast while nothing would be removed, and is once the enemy carries a positive buff;
+- Berserk is cast once and not again while it lasts.
+
+`wc3_ai_cast.spells_not_meant_for_an_enemy_are_left_alone` now also asserts that Anti-magic Shell goes on its
+fighting caster and Invisibility on nobody.
+
 The rows are 1.29.2's shapes (`targs`, `BuffID`, `Area`, range, cooldown, durations) with costs that are not the
-stock ones. Not covered by a test: the cast animation over the cooldown move, which needs a model with a `spell`
+stock ones. The support fixture's Water Elemental summons a Footman: the fixture data has no `hwat`. Killing the summon beside
+the test's heroes was seen to reset the Archmage to 1 life and 0 mana a few frames later (a hero refresh from data
+the fixture does not have, not followed further), so the test takes the Elemental away with `G_FreeEdict` instead. Not covered by a test: the cast animation over the cooldown move, which needs a model with a `spell`
 sequence.
 
 See also: [autocast](autocast.md), [neutral creep guard](neutral-creep-guard.md), [player AI](player-ai.md).
