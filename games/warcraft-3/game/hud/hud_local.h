@@ -56,7 +56,6 @@ _Static_assert(WC3_LAYER_MULTIBOARD != WC3_LAYER_COMMAND_ERROR &&
 #define BZ_WC3_HUD_TIMER_DIALOG_STACK_GAP 0.0040f // normalized UI units; separates a leaderboard from a visible timer
 #define WC3_MESSAGE_LOG_TEXT_SIZE \
     (WC3_MESSAGE_LOG_MAX_ENTRIES * (WC3_MESSAGE_LOG_ENTRY_SIZE + 4) + 1)
-#define HUD_CONSOLE_WIDE_MAX 8 // frames; retail ConsoleUI.fdf authors four widescreen tiles; headroom for custom skins
 #define HUD_DEFERRED_IMAGES 16 // handles; fits deferred console chrome and EscMenu background/state keys
 #define HUD_DEFERRED_IMAGE_BASE MAX_IMAGES // handle base; deferred handles never alias a live CS_IMAGES slot
 
@@ -78,8 +77,6 @@ typedef struct {
 typedef struct {
     LoadingScreen_t loading;
     ConsoleUI_t console;
-    frameDef_t *console_wide[HUD_CONSOLE_WIDE_MAX]; /* ConsoleTexture05/06 children; written for wide clients only */
-    uint32_t console_wide_count;
     PATHSTR deferred_key[HUD_DEFERRED_IMAGES]; /* symbolic keys behind HUD_DEFERRED_IMAGE_BASE handles */
     ResourceBar_t res;
     UpperButtonBar_t upper;

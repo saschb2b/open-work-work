@@ -881,25 +881,18 @@ typedef struct {
 } size2_t;
 
 /* UI canvas contract: how the authored UI scene maps onto the window (docs/architecture/ui-canvas.md).
- * The client resolves it (common/ui_canvas.h), the renderer projects it, the game authors chrome per class. */
+ * The client resolves it (common/ui_canvas.h) and lays out against it, the renderer projects it. */
 typedef enum {
-    UI_CANVAS_STRETCH,       // authored scene fills the window at any aspect; classic WC3 without widescreen chrome
+    UI_CANVAS_STRETCH,       // authored scene fills the window at any aspect
     UI_CANVAS_EXPAND,        // scene widens with the window aspect and the HUD root is the whole scene
-    UI_CANVAS_EXPAND_CENTER, // scene widens, the authored 4:3 HUD root stays centered, extension chrome fills the sides
+    UI_CANVAS_EXPAND_CENTER, // scene widens, the authored 4:3 HUD root stays centered, the world fills the sides
 } UICANVASPOLICY;
-
-typedef enum {
-    UI_CANVAS_STANDARD,    // no scene area beside the HUD root; the game authors its 4:3 chrome only
-    UI_CANVAS_WIDE,        // scene area exists beside the HUD root; the game also authors extension chrome for it
-    UI_CANVAS_CLASS_COUNT,
-} UICANVASCLASS;
 
 typedef struct {
     rect_t scene;            // full UI scene in authored units; the renderer maps it onto the whole drawable
     rect_t root;             // server-authored HUD root inside the scene; centered under UI_CANVAS_EXPAND_CENTER
     size2_t window;        // logical window size the canvas was resolved from
     UICANVASPOLICY policy; // resolved once per mounted data by the game's client hook
-    UICANVASCLASS chrome;  // presentation class reported to the game through the ui_canvas client command
 } uiCanvas_t;
 
 /* TE_ENTITY_INDICATOR blink: lit for ON_TIME at the start of each PERIOD until LIFETIME. The client times the ring;

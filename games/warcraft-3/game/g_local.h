@@ -757,7 +757,6 @@ typedef struct {
     int32_t gold_rate;
     int32_t lumber_rate;
     uint32_t quest_until;
-    UICANVASCLASS canvas; /* class the console chrome was last authored for */
 } resourceBarCache_t;
 
 /* Game-authored HUD vitals: no world position or fog state crosses this channel.
@@ -818,9 +817,6 @@ struct client_s {
     mapPlayer_t const *mapplayer;
     uint32_t ping;
     bool no_control, no_ui;
-    /* Presentation class the client's window settled on (ui_canvas command); gates widescreen console
-     * chrome. Runtime state: the client reports it again before begin. */
-    UICANVASCLASS canvas;
     bool cheat_instant_build; /* developer cheat: owner construction/training/research completes on next work tick */
     bool cheat_instant_kill; /* developer cheat: owner damage lethally hits units/buildings/destructables */
     uint32_t modal_flags;

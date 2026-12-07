@@ -69,6 +69,10 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 180 (browser 40) drops `gameClient_t.canvas` and `resourceBarCache_t.canvas`, the window class the removed
+`ui_canvas` client command reported; the serialized client record is shorter
+([UI canvas](../../architecture/ui-canvas.md#no-client-command)).
+
 Version 179 (browser 39) adds `artillery_t.damage_loss`, the share of its damage a line projectile (Storm Hammers,
 Impaling Bolt) loses per unit pierced; a flying `mline` missile with a spill distance now carries an artillery
 component ([line weapons](attack-damage.md#line-weapons)).

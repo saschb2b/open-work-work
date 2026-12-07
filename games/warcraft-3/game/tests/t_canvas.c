@@ -1,6 +1,6 @@
-/* Server side of the UI canvas contract (docs/architecture/ui-canvas.md): widescreen console tiles are
- * registered and authored for wide clients only, and the ui_canvas command re-authors the console through
- * the real per-frame scheduler. */
+/* Server side of the UI canvas contract (docs/architecture/ui-canvas.md): widescreen console tiles are hidden
+ * at load, never registered and never sent, whatever window a client has, and the console is authored the
+ * same for every window through the real per-frame scheduler. */
 #ifdef BZ_TESTS
 #include "shared/test.h"
 #include "../g_local.h"
@@ -113,17 +113,21 @@ static void write_console(edict_t *ent) {
     UI_WriteEnd(ent);
 }
 
-TEST(wc3_canvas, console_load_defers_widescreen_tiles_and_collects_their_frames) {
+TEST(wc3_canvas, console_load_defers_widescreen_tiles_and_hides_their_frames) {
+    uint32_t wide = 0;
     canvas_setup();
     T_NOT_NULL(hud.console.ConsoleUI);
-    T_EQ(hud.console_wide_count, 4);
-    FOR_LOOP(i, hud.console_wide_count) {
-        frameDef_t const *frame = hud.console_wide[i];
-        T_ASSERT(frame->Texture.Image >= HUD_DEFERRED_IMAGE_BASE);
-        T_ASSERT(UI_IsWideChromeKey(UI_ImageKey(frame->Texture.Image)));
-        T_ASSERT(frame->Parent == hud.console.ConsoleUI);
+    FOR_LOOP(i, MAX_UI_CLASSES) {
+        frameDef_t const *frame = frames + i;
+        if (!frame->inuse || frame->Parent != hud.console.ConsoleUI || frame->Type != FT_TEXTURE) continue;
+        bool deferred = frame->Texture.Image >= HUD_DEFERRED_IMAGE_BASE;
+        /* Only the extension tiles are deferred, and every one of them is hidden from the first write on. */
+        T_EQ(deferred, UI_IsWideChromeKey(UI_ImageKey(frame->Texture.Image)));
+        T_EQ(frame->hidden, deferred);
+        wide += deferred;
     }
-    /* The 4:3 tiles precache as before; the extension art waits for a wide client. */
+    T_EQ(wide, 4);
+    /* The 4:3 tiles precache as before; the extension art is never registered. */
     T_ASSERT(canvas_registered("human-tile01"));
     T_ASSERT(!canvas_registered("tile05") && !canvas_registered("tile06"));
     T_ASSERT(!UI_IsWideChromeKey("ConsoleTexture01") && UI_IsWideChromeKey("ConsoleTexture06"));
@@ -236,67 +240,45 @@ TEST(wc3_canvas, cinematic_layer_restores_previous_skin_context) {
     canvas_teardown();
 }
 
-/* The world shows beside the console on a wide window, so neither class receives the extension tiles and their
- * deferred art is never registered. */
+/* The world shows beside the console on a wide window, so no client receives the extension tiles, write after
+ * write, and their deferred art is never registered. */
 TEST(wc3_canvas, console_write_never_sends_extension_tiles) {
     edict_t *ent = &g_edicts[0];
     gameClient_t *client = ent->client;
     canvas_setup();
     client->connected = true;
     client->ps.race = kPlayerRaceOrc;
-
-    client->canvas = UI_CANVAS_STANDARD;
-    write_console(ent);
-    T_EQ(cap.layer, LAYER_CONSOLE); T_EQ(cap.unicasts, 1);
-    T_EQ(cap.tiles, 9); T_EQ(cap.wide_tiles, 0);
-    T_ASSERT(canvas_registered("orc-tile01"));
-    T_ASSERT(!canvas_registered("tile05") && !canvas_registered("tile06"));
-
-    canvas_reset_counts();
-    client->canvas = UI_CANVAS_WIDE;
-    write_console(ent);
-    T_EQ(cap.tiles, 9); T_EQ(cap.wide_tiles, 0);
-    T_ASSERT(!canvas_registered("tile05") && !canvas_registered("tile06"));
+    FOR_LOOP(i, 2) {
+        canvas_reset_counts();
+        write_console(ent);
+        T_EQ(cap.layer, LAYER_CONSOLE); T_EQ(cap.unicasts, 1);
+        T_EQ(cap.tiles, 9); T_EQ(cap.wide_tiles, 0);
+        T_ASSERT(canvas_registered("orc-tile01"));
+        T_ASSERT(!canvas_registered("tile05") && !canvas_registered("tile06"));
+    }
     canvas_teardown();
 }
 
-TEST(wc3_canvas, ui_canvas_command_validates_class_and_resends_console_through_run_frame) {
+/* A client built before the ui_canvas command was removed still sends it before begin and after a resize.  The
+ * server ignores it as any unknown command: the real scheduler authors the console once, and the old command
+ * neither re-sends it nor brings the extension tiles. */
+TEST(wc3_canvas, removed_ui_canvas_command_changes_nothing_through_run_frame) {
     edict_t *ent = &g_edicts[0];
     gameClient_t *client = ent->client;
-    cstring_t rejected[] = { "2", "-1", "x", "1x", "" };
     canvas_setup();
     client->connected = true;
 
-    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", "1" });
-    T_EQ(client->canvas, UI_CANVAS_WIDE);
-    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", "0" });
-    T_EQ(client->canvas, UI_CANVAS_STANDARD);
-    FOR_LOOP(i, sizeof(rejected) / sizeof(rejected[0])) {
-        client->canvas = UI_CANVAS_WIDE;
-        G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", rejected[i] });
-        T_EQ(client->canvas, UI_CANVAS_WIDE);
-    }
-    G_ClientCommand(ent, 1, (cstring_t[]){ "ui_canvas" });
-    T_EQ(client->canvas, UI_CANVAS_WIDE);
-    client->canvas = UI_CANVAS_STANDARD;
-
-    /* Real scheduler: the first frame authors the console, a quiet frame re-sends nothing, and the class
-     * change alone re-sends it. */
     T_ASSERT(run_test_jass("function main takes nothing returns nothing\nendfunction\n"));
     level.started = level.scriptsStarted = true;
-    canvas_reset_counts();
-    globals.RunFrame();
-    T_EQ(cap.console_layouts, 1); T_EQ(cap.wide_tiles, 0);
-    canvas_reset_counts();
-    globals.RunFrame();
-    T_EQ(cap.console_layouts, 0);
     G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", "1" });
     canvas_reset_counts();
     globals.RunFrame();
     T_EQ(cap.console_layouts, 1); T_EQ(cap.wide_tiles, 0);
+    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", "0" });
+    G_ClientCommand(ent, 2, (cstring_t[]){ "ui_canvas", "1" });
     canvas_reset_counts();
     globals.RunFrame();
-    T_EQ(cap.console_layouts, 0);
+    T_EQ(cap.console_layouts, 0); T_EQ(cap.wide_tiles, 0);
     canvas_teardown();
 }
 #endif
