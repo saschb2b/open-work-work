@@ -376,11 +376,14 @@ bool WC3_SC2API_PlacementIsVisible(uint32_t player, uint32_t building, vec2_t co
 
 static wc3Sc2ActionResult_t sc2api_unit_cost_failure(gameClient_t *client, uint32_t unit_type) {
     UnitBalance_t const *balance = G_UnitBalance(unit_type);
+    bool token;
 
     if (!client || !balance || balance->id != unit_type) return WC3_SC2_ACTION_NOT_SUPPORTED;
-    if (MAX(0, balance->goldCost) > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD])
+    /* A hero token pays the hero's gold and lumber, so with one in hand only food can be what is missing. */
+    token = G_HeroTokenPays(&client->ps, unit_type);
+    if (!token && MAX(0, balance->goldCost) > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_GOLD])
         return WC3_SC2_ACTION_NOT_ENOUGH_VESPENE;
-    if (MAX(0, balance->lumberCost) > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER])
+    if (!token && MAX(0, balance->lumberCost) > (int32_t)client->ps.stats[PLAYERSTATE_RESOURCE_LUMBER])
         return WC3_SC2_ACTION_NOT_ENOUGH_MINERALS;
     if (!G_PlayerHasFoodFor(client, MAX(0, balance->foodUsed)))
         return WC3_SC2_ACTION_NOT_ENOUGH_FOOD;

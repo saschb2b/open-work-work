@@ -175,6 +175,7 @@ File formats, renderer notes, UI/FDF behavior, and gameplay coverage work used b
 - [Timer Dialogs And Mission Countdowns](timer-dialogs.md)
 - [Leaderboards And Counted Objective HUDs](leaderboards.md)
 - [Hero Revival](hero-revival.md)
+- [Hero Tokens](hero-tokens.md)
 - [Sounds](https://github.com/saschb2b/open-work-work/blob/main/games/warcraft-3/sounds.md)
 - [Music Playback](music.md)
 - [HUD Media Lifetime](hud-media.md)
