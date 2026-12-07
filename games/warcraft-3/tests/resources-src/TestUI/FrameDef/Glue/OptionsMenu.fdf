@@ -64,6 +64,17 @@ Frame "FRAME" "OptionsMenu" {
                     Frame "MENU" "ResolutionPopupMenuMenu" {}
                 }
             }
+            Frame "BACKDROP" "ModelDetailBackdrop" {
+                Frame "POPUPMENU" "ModelDetailMenu" {
+                    PopupTitleFrame "ModelDetailPopupMenuTitle",
+                    PopupMenuFrame "ModelDetailPopupMenuMenu",
+
+                    Frame "TEXT" "ModelDetailPopupMenuTitle" {
+                        Frame "TEXT" "StandardPopupMenuTitleTextTemplate" {}
+                    }
+                    Frame "MENU" "ModelDetailPopupMenuMenu" {}
+                }
+            }
         }
 
         Frame "FRAME" "SoundPanel" {

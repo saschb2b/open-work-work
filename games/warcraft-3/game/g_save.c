@@ -208,7 +208,8 @@ static uint32_t const save_commit = MAKEFOURCC('W', '3', 'O', 'K');
 /* Browser version 35: unitState_t.cooldown_sets and food_t.nofood, two natives' per-unit state (native 175). */
 /* Browser version 36: playerState_t.stats is 32-bit, gold and lumber up to 9999999 (native 176). */
 /* Browser version 37: gameClient_t.message is a stack of game messages (native 177). */
-static uint32_t const save_version = 37;
+/* Browser version 38: unitState_t.weaps_on, a researched renw attack mask (native 178). */
+static uint32_t const save_version = 38;
 #else
 /* Version 137 appends Stampede channel, beast and blast callbacks to the save roster. */
 /* Version 138 registers the Lava Spawn split controller callback. */
@@ -259,7 +260,9 @@ static uint32_t const save_version = 37;
 /* Version 176 widens playerState_t.stats to 32 bits, so the game client's raw record grows: gold and lumber reach the
  * retail cap of 9999999 (RESOURCE_MAX). */
 /* Version 177 turns gameClient_t.message into a stack of WC3_MESSAGE_LINES game messages, each with its own end. */
-static uint32_t const save_version = 177;
+/* Version 178 adds unitState_t.weaps_on, the attack mask a researched renw upgrade gives a unit (Flying Machine
+ * Bombs, Corrosive Breath, Impaling Bolt). */
+static uint32_t const save_version = 178;
 
 #endif
 
@@ -1249,6 +1252,7 @@ static field_t const unit_state_fields[] = {
     TF(unitState_t, war_club_ability, F_INT),
     TF(unitState_t, war_club_attacks_remaining, F_INT),
     TF(unitState_t, war_club_previous_image, F_INT),
+    TF(unitState_t, weaps_on, F_INT),
 
     TF(unitState_t, score_level_xp, F_INT),
     TF(unitState_t, shortcut_alert_until, F_IGNORE, 0, FIELD_RUNTIME),

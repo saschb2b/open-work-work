@@ -1533,6 +1533,7 @@ bool G_TransformUnitType(edict_t *unit, uint32_t type) {
     memset(&unit->unit_state->attack2, 0, sizeof(unit->unit_state->attack2));
     unit->unit_state->permanent_armor_bonus = 0.0f;
     unit->unit_state->permanent_health_bonus = 0.0f;
+    unit->unit_state->weaps_on = 0; /* the source type's renw research; SP_SpawnUnit applies the target's */
     unit->unit_state->temporary_armor_bonus = 0.0f;
     unit->unit_state->temporary_health_bonus = 0.0f;
     unit->unit_state->temporary_mana_bonus = 0.0f;

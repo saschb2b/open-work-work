@@ -74,6 +74,8 @@ static float get_unit_collision(pathTex_t const *pathtex) {
 bool player_pay(player_t *ps, uint32_t project) {
     UnitBalance_t const *b;
     if (!ps) return false;
+    /* A hero token pays for a hero in place of its gold and lumber; the token was never spent before. */
+    if (G_HeroTokenPays(ps, project)) return ps->stats[PLAYERSTATE_RESOURCE_HERO_TOKENS]--, true;
     b = G_UnitBalance(project);
     if (b->goldCost > ps->stats[PLAYERSTATE_RESOURCE_GOLD]) return false;
     if (b->lumberCost > ps->stats[PLAYERSTATE_RESOURCE_LUMBER]) return false;
@@ -612,8 +614,7 @@ void SP_SpawnUnit(edict_t *self) {
     /* `auto` / `udaa` is Warcraft's Default Active Ability rawcode.  Feed it
      * through the ordinary toggle path so ability policy, scheduler state,
      * and command-card presentation all start from the same state. */
-    if (self->data.UnitAbilities && self->data.UnitAbilities->defaultActiveAbility)
-        G_SetUnitAutocast(self, self->data.UnitAbilities->defaultActiveAbility, true);
+    G_ApplyDefaultAutocast(self);
 }
 
 /* Walkable destructables are sparse, so keep a level list instead of scanning every map edict per unit tick. */

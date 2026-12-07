@@ -3059,6 +3059,8 @@ TEST(wc3_spell, thorns_aura_returns_authored_fraction_for_melee_hits) {
 	aura->unit_state->ranks[0] = MAKE(heroability_t, .code = MAKEFOURCC('A', 'E', 'a', 'h'), .level = 1);
 	target->unit_state->attack1.weapon = WPN_NORMAL;
 	attacker->unit_state->attack1.weapon = WPN_NORMAL;
+	/* The fixture has no UnitWeapons rows; a melee attacker needs an attack type as well as a melee weapon. */
+	target->unit_state->attack1.type = attacker->unit_state->attack1.type = ATK_NORMAL;
 	T_FEQ(S_ThornsDamageReturn(target, target, 100.0f), 10.0f, 0.001f);
 	T_FEQ(S_ThornsDamageReturn(target, attacker, 100.0f), 10.0f, 0.001f);
 	attacker->unit_state->attack1.weapon = WPN_MISSILE;

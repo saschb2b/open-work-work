@@ -364,6 +364,12 @@ static bool G_BotCreepCandidate(edict_t *unit) {
         (unit->svflags & SVF_MONSTER) && !G_UnitIsBuilding(unit->class_id);
 }
 
+/* CreepsOnMap: demo.ai only sends its creep assault while the map has a creep left for GetCreepCamp to find. */
+bool G_BotCreepsOnMap(void) {
+    FILTER_EDICTS(unit, G_BotCreepCandidate(unit)) return true;
+    return false;
+}
+
 static edict_t *G_BotCreepSearchOrigin(player_t *player) {
     edict_t *town = G_BotTown(player, 0);
     if (town) return town;
@@ -654,15 +660,23 @@ edict_t *G_BotTown(player_t *player, int32_t town) {
 
 static bool G_BotUnitAtTown(player_t *, edict_t *, int32_t);
 
+/* Whether the AI's unit counts see this unit as a class_id. A building upgrading in place is an unfinished unit of
+ * its target type from the moment the upgrade starts, as in 1.29.2: common.ai's TownCountEx adds the unfinished
+ * Keeps to the finished Town Halls, StartUnit would ask again for a Keep it could not see, and undead.ai upgrades
+ * one Ziggurat at a time by asking for one Spirit Tower more than are finished. */
+bool G_BotUnitCountsAs(edict_t const *ent, uint32_t class_id, bool done) {
+    bool const morph = G_BuildingUpgradeActive(ent);
+    return (morph ? G_GetResearch(ent)->upgrade : ent->class_id) == class_id &&
+        (!done || (!morph && !G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING)));
+}
+
 int32_t G_BotTownUnitCount(player_t *player, uint32_t class_id, int32_t town_id, bool done) {
     edict_t *town = G_BotTown(player, town_id);
     int32_t count = 0;
     if (!player || !town || !class_id) return 0;
-    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && ent->class_id == class_id &&
+    FILTER_EDICTS(ent, ent->inuse && (ent->svflags & SVF_MONSTER) && G_BotUnitCountsAs(ent, class_id, done) &&
                          ent->s.player == PLAYER_NUM(player) && !(ent->svflags & SVF_DEADMONSTER) &&
-                         G_BotUnitAtTown(player, ent, town_id)) {
-        if (!done || (!G_GetConstruction(ent) && !G_UnitHasFlag(ent, UNIT_FLAG_TRAINING))) count++;
-    }
+                         G_BotUnitAtTown(player, ent, town_id)) count++;
     if (!done) FILTER_EDICTS(builder, G_BotUnitAlive(builder) && builder->s.player == PLAYER_NUM(player) &&
                                       (builder->orders ? builder->orders->build_project : 0) == class_id && G_BotUnitAtTown(player, builder, town_id)) count++;
     return count;
@@ -674,21 +688,32 @@ static edict_t *G_BotMineOwner(player_t *player, edict_t *mine) {
     edict_t probe = {0};
     if (!player || !mine) return NULL;
     probe.s.player = PLAYER_NUM(player);
-    FILTER_EDICTS(town, S_CanReturnResourceAt(&probe, town, RETURN_RESOURCE_GOLD)) {
+    /* A town owns a mine as a gold drop-off does (the test G_BotTown makes). Only drop-offs did before, so the
+     * Necropolis and the Tree of Life, which take lumber alone, owned no mine: TownHasMine was false, TownWithMine
+     * -1 and GetMinesOwned 0 for an Undead or Night Elf computer, and undead.ai never called HarvestGold. */
+    FILTER_EDICTS(town, S_CanReturnResourceAt(&probe, town, RETURN_RESOURCE_GOLD) ||
+        (G_BotUnitAlive(town) && town->s.player == PLAYER_NUM(player) && !G_GetConstruction(town) &&
+         G_UnitHasClassification(town, WC3_UNIT_TYPE_TOWNHALL))) {
         float dist = Vector2_distance(&town->s.origin2, &mine->s.origin2);
         if (!best || dist < best_dist) { best = town; best_dist = dist; }
     }
     return best;
 }
 
+/* A town's mine is the Haunted or Entangled mine the player owns there before any free Gold Mine, however near:
+ * Acolytes and Wisps can gather at no other. S_GoldMineCanHarvest left those overlays out and passed the Gold Mine
+ * hidden under one, another player's too. */
 static edict_t *G_BotHarvestTarget(player_t *player, edict_t *town, returnResource_t resource) {
     edict_t *best = NULL;
     float best_dist = 0;
-    FILTER_EDICTS(ent, resource == RETURN_RESOURCE_GOLD ? S_GoldMineCanHarvest(ent) :
+    bool best_own = false;
+    FILTER_EDICTS(ent, resource == RETURN_RESOURCE_GOLD ? S_GoldMineGoldFor(PLAYER_NUM(player), ent) > 0 :
         ent->inuse && ent->targtype == TARG_TREE && !M_IsDead(ent)) {
         float dist = Vector2_distance(&town->s.origin2, &ent->s.origin2);
+        bool own = resource == RETURN_RESOURCE_GOLD && S_GoldMineIsOverlay(ent);
         if (resource == RETURN_RESOURCE_GOLD && G_BotMineOwner(player, ent) != town) continue;
-        if (!best || dist < best_dist) { best = ent; best_dist = dist; }
+        if (best && (own < best_own || (own == best_own && dist >= best_dist))) continue;
+        best = ent; best_dist = dist; best_own = own;
     }
     return best;
 }
@@ -858,7 +883,7 @@ uint32_t G_BotGoldOwned(player_t *player) {
     uint32_t gold = 0;
     for (int32_t town = 0; G_BotTown(player, town); town++) {
         edict_t *mine = G_BotTownMine(player, town);
-        if (mine) gold += mine->resources;
+        gold += S_GoldMineGoldFor(PLAYER_NUM(player), mine); /* a Haunted or Entangled mine holds none of its own */
     }
     return gold;
 }
@@ -906,6 +931,19 @@ static bool G_BotBuildNearTown(player_t *player, uint32_t class_id, int32_t town
     return false;
 }
 
+/* A Keep, a Guard Tower or a Spirit Tower is in no worker's Builds: it is the Upgrade of a building the player
+ * owns, and 1.29.2's scripts ask for it with the same SetProduce as a Barracks. The command state is the player's
+ * own, so the cost, the requirements and a busy building (training, researching, upgrading) refuse it. */
+static bool G_BotUpgradeBuilding(player_t *player, uint32_t class_id, int32_t town_id) {
+    gameClient_t *client = G_GetPlayerClientByNumber(PLAYER_NUM(player));
+    FILTER_EDICTS(ent, G_BotUnitAlive(ent) && ent->s.player == PLAYER_NUM(player) &&
+        G_ProducerCanUpgrade(ent, class_id) && G_BotUnitAtTown(player, ent, town_id) &&
+        G_GetBuildingUpgradeCommandState(&(buildingUpgradeCommandParams_t){
+            .client = client, .producer = ent, .unit_id = class_id }) == BUILD_COMMAND_AVAILABLE)
+        return G_StartBuildingUpgrade(ent, class_id);
+    return false;
+}
+
 /* common.ai has already bounded qty by resources; each accepted action still performs authoritative checks/payment. */
 bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town_id) {
     int32_t requested = qty;
@@ -918,6 +956,13 @@ bool G_BotProduce(player_t *player, int32_t qty, uint32_t class_id, int32_t town
 #endif
     while (qty-- > 0) {
         if (G_UnitIsBuilding(class_id)) {
+            /* Fix: every building id went to a worker, so an upgrade-only id (hkee, hgtw, ostr, unp1, etoa) was
+             * refused all game and the computer stayed on tier 1. An owned building that upgrades into it does so
+             * in place; each owns its footprint, so qty of them may start in one request. */
+            if (G_BotUpgradeBuilding(player, class_id, town_id)) {
+                made++;
+                continue;
+            }
             if (!G_BotBuildNearTown(player, class_id, town_id)) {
                 stop_reason = "no_worker_or_build_site";
                 break;
@@ -1020,9 +1065,18 @@ bool G_BotUpgrade(player_t *player, uint32_t upgrade_id) {
     return false;
 }
 
+static bool G_BotCaptainHasUnit(bot_t *, edict_t *);
+
+/* At work on the resource now. For gold that is also an Acolyte at its Haunted Mine and a Wisp inside its Entangled
+ * Mine or walking to board it; for lumber also a Wisp at its tree. Only Harvest's own two moves counted before. */
 static bool G_BotHarvesting(edict_t *unit, returnResource_t resource) {
-    abilityProc_t proc = resource == RETURN_RESOURCE_GOLD ? CAbilityGoldMine : CAbilityHarvest;
-    return unit->currentmove && unit->currentmove->proc == proc;
+    abilityProc_t proc = unit->currentmove ? unit->currentmove->proc : NULL;
+    edict_t *mine;
+    if (resource != RETURN_RESOURCE_GOLD) return proc == CAbilityHarvest || proc == CAbilityWispHarvest;
+    if (proc == CAbilityGoldMine || proc == CAbilityAcolyteHarvest) return true;
+    if (proc == CAbilityBattlestations) mine = unit->orders ? unit->orders->resource_goal : NULL;
+    else mine = unit->s.renderfx & RF_HIDDEN ? S_CargoTransportForUnit(unit) : NULL; /* cargo is hidden: scan then */
+    return mine && S_GoldMineIsOverlay(mine);
 }
 
 /* A ClearHarvestAI pass preserves active jobs, then assigns each remaining worker once. */
@@ -1033,18 +1087,21 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
     if (!bot || peons <= 0 || !(town = G_BotTown(player, town_id)) ||
         !(target = G_BotHarvestTarget(player, town, resource))) return;
     FILTER_EDICTS(unit, peons > 0 && G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) &&
-        G_BotHarvesting(unit, resource) && !G_BotHarvesterReserved(bot, unit)) {
+        G_BotHarvesting(unit, resource) && !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
         G_BotReserveHarvester(bot, unit); peons--;
     }
     while (peons-- > 0) {
         edict_t *best = NULL;
         float best_dist = 0;
-        /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints. */
+        /* Preserve accepted construction orders; harvest reassignment used to strand their pending footprints.
+         * A worker is any unit whose abilities gather this resource (S_HarvestGathers), where it was a unit with
+         * Ahar: Acolytes, Wisps and Ghouls never gathered for a computer. A captain's units stay with the captain,
+         * as undead.ai splits its Ghouls into those of the attack wave and those on wood. */
         FILTER_EDICTS(unit, G_BotUnitAlive(unit) && unit->s.player == PLAYER_NUM(player) && !G_UnitHasFlag(unit, UNIT_FLAG_TRAINING) &&
             !G_GetConstruction(unit) && !(unit->orders ? unit->orders->build_project : 0) &&
-            (!unit->currentmove || (unit->currentmove->proc != CAbilityGoldMine &&
-             unit->currentmove->proc != CAbilityHarvest && unit->currentmove->proc != CAbilityRepair)) && unit->data.UnitAbilities &&
-            G_ActorHasSkill(unit, "Ahar") && !G_BotHarvesterReserved(bot, unit)) {
+            !G_BotHarvesting(unit, RETURN_RESOURCE_GOLD) && !G_BotHarvesting(unit, RETURN_RESOURCE_LUMBER) &&
+            (!unit->currentmove || unit->currentmove->proc != CAbilityRepair) && S_HarvestGathers(unit, resource) &&
+            !G_BotHarvesterReserved(bot, unit) && !G_BotCaptainHasUnit(bot, unit)) {
             float dist = Vector2_distance(&town->s.origin2, &unit->s.origin2);
             if (!best || dist < best_dist) { best = unit; best_dist = dist; }
         }
@@ -1052,8 +1109,7 @@ void G_BotHarvest(player_t *player, int32_t town_id, int32_t peons, bool gold) {
         G_BotReserveHarvester(bot, best);
         if ((best->harvest ? best->harvest->gold : 0)) harvest_gold_return_to(best, town);
         else if ((best->harvest ? best->harvest->lumber : 0)) harvest_lumber_return_to(best, town);
-        else if (resource == RETURN_RESOURCE_GOLD) harvest_gold_start(best, target);
-        else harvest_start(best, target);
+        else S_HarvestGather(best, target);
     }
 }
 
@@ -1726,7 +1782,14 @@ static bool G_BotIsHostile(player_t *player, edict_t *ent) {
 typedef struct {
     edict_t **entities;
     uint32_t count, capacity;
+    bool units_only; /* SuicidePlayerUnits: buildings are not targets of this wave */
 } botAssaultTargets_t;
+
+/* How G_BotSuicideWave launches the attack captain; set by the SuicidePlayer and SuicidePlayerUnits natives. */
+enum {
+    BOT_SUICIDE_FULL = 1 << 0, /* hold the wave until the roster has its requested size */
+    BOT_SUICIDE_UNITS = 1 << 1, /* send it at the target player's units only */
+};
 
 /* A single SuicideUnit batch issues several orders synchronously. Target
  * ownership, hostility and viewer visibility do not change between those
@@ -1740,6 +1803,7 @@ static void G_BotCollectAssaultTargets(player_t *player, int32_t target,
     FILTER_EDICTS(ent, ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
         ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
         (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
+        !(targets->units_only && G_UnitIsStructure(ent)) &&
         !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
         if (targets->count == targets->capacity) {
             uint32_t const capacity = MIN(globals.num_edicts, MAX(64u, targets->capacity * 2u));
@@ -1776,6 +1840,7 @@ static edict_t *G_BotAssaultTarget(player_t *player, edict_t *self, int32_t targ
         FILTER_EDICTS(ent, ent != self && ent->inuse && !(ent->svflags & (SVF_DEADMONSTER | SVF_NOCLIENT)) &&
             ent->health.value > 0 && ((ent->svflags & SVF_MONSTER) || G_UnitIsStructure(ent)) &&
             (target >= 0 ? ent->s.player == (uint32_t)target : G_BotIsHostile(player, ent)) &&
+            !(targets->units_only && G_UnitIsStructure(ent)) &&
             !S_UnitIsHiddenFromPlayer(ent, PLAYER_NUM(player))) {
             float dist = Vector2_distance(&self->s.origin2, &ent->s.origin2);
             if (!best || dist < best_dist) { best = ent; best_dist = dist; }
@@ -1927,18 +1992,20 @@ bool G_BotSuicideUnits(player_t *player, int32_t qty, uint32_t class_id, int32_t
 /* SuicidePlayer launches the formed assault captain at the named player and
  * reports whether the wave left. check_full holds the wave until the roster
  * reaches its requested size; without it an under-strength captain still
- * attacks so campaign scripts never stall on a missing full house. */
-bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
+ * attacks so campaign scripts never stall on a missing full house.
+ * SuicidePlayerUnits is the same launch for common.ai's SuicideOnUnits: CommonSuicideOnPlayer's bldgs argument
+ * picks between the two natives, so its wave is sent at the player's units and takes no building as a target. */
+static bool G_BotSuicideWave(player_t *player, uint32_t target, uint32_t flags) {
     bot_t *bot = player ? G_BotState(PLAYER_NUM(player)) : NULL;
     botCaptain_t *captain;
-    botAssaultTargets_t assault_targets = {0};
+    botAssaultTargets_t assault_targets = { .units_only = flags & BOT_SUICIDE_UNITS };
     bool any = false;
     if (!bot) return false;
     captain = bot->captains + BOT_CAPTAIN_ATTACK;
     if (captain->state == BOT_CAPTAIN_RETREATING) return false;
     FOR_EACH_ARRAY(edict_t *, member, captain->units) if (G_BotUnitAlive(*member)) { any = true; break; }
     if (!any) return false;
-    if (check_full && !G_BotCaptainIsFull(player)) return false;
+    if ((flags & BOT_SUICIDE_FULL) && !G_BotCaptainIsFull(player)) return false;
     G_BotAssaultTargetsInit(&assault_targets);
     if (assault_targets.entities)
         G_BotCollectAssaultTargets(player, (int32_t)target, &assault_targets);
@@ -1949,6 +2016,14 @@ bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
     captain->state = BOT_CAPTAIN_ACTIVE;
     if (bot->stage_valid) captain->goal = bot->stage;
     return true;
+}
+
+bool G_BotSuicidePlayer(player_t *player, uint32_t target, bool check_full) {
+    return G_BotSuicideWave(player, target, check_full ? BOT_SUICIDE_FULL : 0);
+}
+
+bool G_BotSuicidePlayerUnits(player_t *player, uint32_t target, bool check_full) {
+    return G_BotSuicideWave(player, target, BOT_SUICIDE_UNITS | (check_full ? BOT_SUICIDE_FULL : 0));
 }
 
 /* BZ_COMPAT_GUESS: VsUnits targets enemy units only; VsPlayer also

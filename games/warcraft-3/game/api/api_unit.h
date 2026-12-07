@@ -92,7 +92,10 @@ uint32_t GetUnitFlyHeight(jass_t *j) {
     return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.FlyHeight : 0);
 }
 UNITINFO_ACCESS(TurnSpeed);
-UNITINFO_ACCESS(AcquireRange);
+/* The range the idle scan acquires with (G_AcquisitionRange). The natives used to write and read
+ * unitinfo.AcquireRange, which nothing consumed, so a melee map's SetUnitAcquireRange(u, 200.0) on each creep
+ * did nothing and camps attacked from their UnitWeapons acquire of 500 or 600. */
+UNIT_ACCESS(AcquireRange, runtime.acquisition_range);
 
 /* UnitData.uprw is authored in degrees, while the native setter/getter use
  * radians. Keep the runtime value in native units for movement and JASS. */
@@ -264,7 +267,8 @@ uint32_t SetUnitPosition(jass_t *j) {
 }
 uint32_t GetUnitDefaultAcquireRange(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");
-    return jass_pushnumber(j, whichUnit ? whichUnit->unitinfo.AcquireRange : 0);
+    /* The unit type's authored UnitWeapons acquire, whatever SetUnitAcquireRange stored; it returned 0. */
+    return jass_pushnumber(j, whichUnit && whichUnit->data.UnitWeapons ? whichUnit->data.UnitWeapons->acquisitionRange : 0);
 }
 uint32_t GetUnitDefaultTurnSpeed(jass_t *j) {
     edict_t *whichUnit = jass_checkhandle(j, 1, "unit");

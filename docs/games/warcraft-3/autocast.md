@@ -35,10 +35,71 @@ alias, switching, removal and crash regression coverage.
 
 `UnitAbilities.slk:auto` and unit object field `udaa` are Warcraft's Default
 Active Ability. The value is an ability rawcode, not a boolean. After ordinary
-unit initialization, spawn passes a nonzero authored value through
+unit initialization, spawn calls `G_ApplyDefaultAutocast(unit)`, which passes
+the ability the unit carries for that value through
 `G_SetUnitAutocast(unit, rawcode, true)`. This keeps `edict.autocast_code`,
 ability-owned policy state, `AI_AUTOCAST_ACTIVE`, and the command-card active
-glow synchronized.
+glow synchronized. A morph runs the same spawn, so the new form's default
+applies to it (Storm Crow: `auto=Afae`, carried as `Afa2`).
+
+### The default names the base rawcode
+
+In 1.29.2's `UnitAbilities.slk`, 55 of the 74 units with an `auto` cell do not
+carry that rawcode: their `abilList` holds an alias with the same
+`AbilityData.slk` `code`. 50 of them are creeps.
+
+| Unit | `auto` | Carried in `abilList` |
+| --- | --- | --- |
+| Kobold Geomancer `nkog` | `Aslo` | `ACsw` |
+| Ogre Magi `nomg` | `Ablo` | `ACbb` |
+| Dark Troll Shadow Priest `ndtp` | `Anhe` | `Anh1` |
+| Heretic `nhhr` | `Arai` | `ACrd` |
+| Harpy Witch `nhrw` | `Afae` | `ACff` |
+| Storm Crow `edtm` | `Afae` | `Afa2` |
+
+`G_ApplyDefaultAutocast` therefore keeps the exact rawcode when the unit has it
+and otherwise asks `S_ResolveAbilityAlias(unit, G_AbilityCode(auto))` for the
+owned ability of the same `code` ([creep ability aliases](creep-ability-aliases.md)).
+The selection is the alias, so its own cost, range and data are what the
+autocast casts with. A map's own alias resolves the same way; no rawcode table
+is involved.
+
+### A default whose research is pending
+
+Selecting an autocast and casting it are separate. `A_AUTOCAST_SET` is not
+gated by research, so a Shaman (`auto=Ablo`, `[Ablo] Requires=Rost`,
+`Requiresamount=2`) trained before Shaman Master Training keeps `Ablo` as its
+selection (`unit_state.autocast`, `AI_AUTOCAST_ACTIVE`). Until the research
+completes:
+
+- `G_UnitAutocastIsOn` answers false, so the command card shows no glow and
+  `G_TryUnitAutocast` does nothing;
+- `A_AUTOCAST_ACQUIRE` stays gated by `G_UnitAbilityResearchAvailable` in
+  `S_AbilityMessage`.
+
+When the research completes, the same selection is on, for units that already
+exist and for later ones, with no hook on the research and no extra saved
+state. The selection is the only memory of the default: a toggle (command card,
+order or script) replaces or clears it, and a cleared one does not come back
+with the research.
+
+### Illusions
+
+`MiscGame.txt` `[Misc] IllusionsGetAutocast` is 0 in both the Reign of Chaos
+and The Frozen Throne sections. An illusion spawns through the ordinary unit
+spawn, which applies its type's default; `illusion_spawn` (`s_mirror_image.c`)
+clears the selection again unless the constant is nonzero. A table without the
+key reads as 0.
+
+### Defaults that are still off
+
+Measured by spawning every stock unit with an `auto` cell against 1.29.2 data:
+62 of 74 have their default selected and on (47 of them through an alias, none
+of which had it before), the Shaman and the Storm Crow select theirs pending
+research (`Rost` level 2, `Reec`), and 10 select nothing because the ability's
+procedure does not accept `A_AUTOCAST_SET` yet: Abolish Magic (`Aadm` on the
+Dryad, `ACdm`, `Andm`), Frost Armor (`ACf2` for `auto=AUfu`) and Parasite
+(`ANpa`, `ACpa`).
 
 There is no worker-specific hidden Auto Repair state. If the unit's authored
 default-active rawcode names a supported Repair ability, Repair starts enabled
@@ -148,6 +209,11 @@ Focused coverage lives primarily in `games/warcraft-3/game/tests/t_building.c` a
 - Shift-queued Repair;
 - moving away while repairing without losing the replacement goal;
 - normal Repair cleanup still clearing a Repair-owned goal.
+
+`games/warcraft-3/game/tests/t_autocast_default.c` covers the default itself:
+a creep alias and a map's own alias of `auto` selected at spawn, a default that
+waits for its research and comes on when it completes, a toggle winning over
+the default, and an illusion with and without `IllusionsGetAutocast`.
 
 ## Mixed selected-subgroup state
 
