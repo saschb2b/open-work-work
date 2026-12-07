@@ -946,8 +946,10 @@ static void G_DisableCommandButton(gameCommandButton_t *button, cstring_t reason
              "%s|cffffcc00%s|r", used ? "|n" : "", reason);
 }
 
-static bool G_BuildHeroReviveButton(edict_t *altar, edict_t *hero, uint8_t slot,
-                                    gameCommandButton_t *button) {
+/* One dead Hero's button on an Altar's card (its Revivetip, "revive:<entity>") or a Tavern's (its Awakentip,
+ * "awaken:<entity>"). The caller has checked that its building may bring this Hero back. */
+bool G_BuildHeroReturnButton(edict_t const *hero, heroReturn_t kind, uint8_t slot, gameCommandButton_t *button) {
+    bool const awaken = kind == HERO_RETURN_AWAKEN;
     char command[32];
     char fallback[128];
     cstring_t code;
@@ -955,10 +957,11 @@ static bool G_BuildHeroReviveButton(edict_t *altar, edict_t *hero, uint8_t slot,
     cstring_t tip;
     cstring_t ubertip;
 
-    if (!G_HeroCanBeRevivedAt(altar, hero) || !button) return false;
+    if (!hero || !button) return false;
     code = GetClassName(hero->class_id);
     art = FindConfigValue(code, STR_ART);
     tip = hero->data.UnitProfile ? hero->data.UnitProfile->reviveTip : NULL;
+    if (awaken) tip = hero->data.UnitProfile ? hero->data.UnitProfile->awakenTip : NULL;
     ubertip = hero->data.UnitProfile ? hero->data.UnitProfile->uberTip : NULL;
     if (!art || !*art) return false;
 
@@ -972,7 +975,7 @@ static bool G_BuildHeroReviveButton(edict_t *altar, edict_t *hero, uint8_t slot,
         UI_CopyString(button->tooltip, sizeof(button->tooltip), fallback);
     }
     UI_CopyString(button->ubertip, sizeof(button->ubertip), G_CleanTooltipString(ubertip, 0));
-    snprintf(command, sizeof(command), "revive:%u", (unsigned)hero->s.number);
+    snprintf(command, sizeof(command), "%s:%u", awaken ? "awaken" : "revive", (unsigned)hero->s.number);
     UI_CopyString(button->command, sizeof(button->command), command);
     button->x = slot % 4;
     button->y = slot / 4;
@@ -1242,7 +1245,7 @@ uint8_t G_GetCommandButtons(edict_t *ent, gameCommandButton_t *buttons, uint8_t 
     if (G_UnitCanReviveHeroes(ent)) {
         FILTER_EDICTS(hero, hero->inuse && hero->s.player == ent->s.player) {
             if (count >= max_buttons) break;
-            if (G_BuildHeroReviveButton(ent, hero, count, &buttons[count])) count++;
+            if (G_HeroCanBeRevivedAt(ent, hero) && G_BuildHeroReturnButton(hero, HERO_RETURN_REVIVE, count, &buttons[count])) count++;
         }
     }
     /* The existing Cancel command can safely cancel the active revival. Do
