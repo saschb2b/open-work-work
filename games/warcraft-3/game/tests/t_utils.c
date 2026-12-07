@@ -185,6 +185,10 @@ static void reset_test_state(void) {
     game.constants.duskTimeGameHours = 18.0f;
     game.constants.gameDayHours = 24.0f;
     game.constants.gameDayLength = 480.0f;
+    /* MiscGame.txt's speed limits, so a test that changed one (the speed rune tests do) leaves no trace. */
+    game.constants.minUnitSpeed = 150.0f;
+    game.constants.maxUnitSpeed = game.constants.maxBldgSpeed = 400.0f;
+    game.constants.minBldgSpeed = 25.0f;
     game.constants.foodCeiling = 100;
     game.constants.guardDistance = 600.0f;
     game.constants.maxGuardDistance = 1000.0f;

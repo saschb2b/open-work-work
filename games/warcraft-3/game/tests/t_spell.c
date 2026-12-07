@@ -5874,6 +5874,7 @@ TEST(wc3_spell, human_support_spells_use_authored_status_and_heal_values) {
 	T_FEQ(enemy->health.value, 290.0f, 0.001f);
 	enemy->unit_state->attack1.cooldown = 1.0f;
 	enemy->unit_state->attack1.damagePoint = 0.3f;
+	game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
 	enemy->unitinfo.MoveSpeed = 270.0f;
 	float const normal_move_distance = unit_movedistance(enemy);
 	attack_melee(enemy);
@@ -6003,6 +6004,7 @@ TEST(wc3_spell, human_support_aliases_preserve_authored_modifiers) {
         T_FEQ(enemy->health.value, 265.0f, 0.001f);
         enemy->unit_state->attack1.cooldown = 1.0f;
         enemy->unit_state->attack1.damagePoint = 0.3f;
+        game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
         enemy->unitinfo.MoveSpeed = 270.0f;
         float const normal_move_distance = unit_movedistance(enemy);
         T_ASSERT(test_execute_code(caster, "C002", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = enemy)));
@@ -8000,6 +8002,7 @@ TEST(wc3_spell, banish_matches_ethereal_combat_healing_and_movement_rules) {
 
     /* Movement step is halved for the duration of Banish. */
     unit_removestatus(banished, unit_findstatus(banished, MAKEFOURCC('B','H','b','n')), STATUS_REMOVE_SCRIPT);
+    game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
     normal_distance = unit_movedistance(banished);
     test_execute_code(caster, "AHbn", MAKE(spellTarget_t, .type = SPELL_TARGET_UNIT, .entity = banished));
     T_FEQ(unit_movedistance(banished), normal_distance * 0.5f, 0.001f);
@@ -10577,6 +10580,7 @@ TEST(wc3_spell, cripple_reduces_enemy_movement_attack_rate_and_damage_from_data)
 	caster->s.player = victim->s.player = 0; enemy->s.player = 1;
 	enemy->svflags |= SVF_MONSTER;
 	enemy->health.value = enemy->health.max_value = 500;
+	game.constants.minUnitSpeed = 25.0f; /* under the stock 150 the whole slow shows: t_unit_speed_clamp.c */
 	enemy->unitinfo.MoveSpeed = 270.0f;
 	enemy->unit_state->attack1.type = ATK_NORMAL;
 	enemy->unit_state->attack1.cooldown = 1.0f;
@@ -12135,6 +12139,7 @@ TEST(wc3_spell, earthquake_waits_for_effect_delay_slows_ground_and_damages_struc
     T_EQ(G_UnitStatusLevel(ground, MAKEFOURCC('B','O','e','q')), 1);
     T_EQ(G_UnitStatusLevel(air, MAKEFOURCC('B','O','e','q')), 0);
     T_FEQ(S_EarthquakeMoveReduction(ground), 0.75f, 0.001f);
+    game.constants.minUnitSpeed = 25.0f; /* under the stock 150 Earthquake's own floor shows: t_unit_speed_clamp.c */
     T_FEQ(unit_movedistance(ground), 10.0f * 140.0f / (float)FRAMETIME, 0.001f);
 
     S_SpellCancelChannel(caster);
