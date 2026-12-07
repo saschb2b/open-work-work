@@ -1,0 +1,13 @@
+ID;PWXL;N;E
+B;X5;Y2;D0
+C;Y1;X1;K"SoundName"
+C;Y1;X2;K"FileNames"
+C;Y1;X3;K"DirectoryBase"
+C;Y1;X4;K"Flags"
+C;Y1;X5;K"EAXFlags"
+C;Y2;X1;K"FixtureHornX"
+C;Y2;X2;K"Horn.wav"
+C;Y2;X3;K"Sound\Fixture\"
+C;Y2;X4;K"LOOPING"
+C;Y2;X5;K"HeroAcksEAX"
+E
