@@ -69,6 +69,11 @@ verification limits.
 
 Save compatibility is deliberately unsupported. Load only the current format version and serialized layout, and reject older or otherwise mismatched saves with a diagnostic. Bump the format version when the serialized layout, callback identity, or meaning changes, including changes that leave `sizeof(edict_t)` unchanged. Do not retain legacy layouts, migration defaults, compatibility aliases, or optional extension records.
 
+Version 182 (browser 42) adds `gsound_t.ambient` to the JASS snapshot's sound handles, so a `CreateMIDISound`
+handle still drives the map's ambient loop after a load, and `unitSounds_t.movement`, the unit's
+`MovementSoundLabel` loop. The ambient loop's entity is an ordinary edict found by its flags; it needs no reference
+([ambient and movement sounds](../../gameplay-and-sound-options.md#ambient-and-movement-sounds)).
+
 Version 181 (browser 41) gives `unitInfo_t.TurnSpeed` a meaning: the turn speed the unit turns at, taken from
 UnitData `turnRate` at spawn and written by `SetUnitTurnSpeed`. The edict layout is unchanged; an older save holds 0
 there ([turn speed](group-attack-chase-gaps.md#turn-speed)).

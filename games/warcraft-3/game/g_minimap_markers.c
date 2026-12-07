@@ -88,6 +88,7 @@ bool G_MinimapMarkerTint(edict_t const *ent, color32_t *out) {
  * marker for every player who does not know the building itself (whose own contact is sent once it is explored). */
 bool G_SnapshotCanSeeEntity(uint32_t player, edict_t const *ent) {
     mmMarker_t const *marker = mm_marker(ent);
+    if (ent && (ent->s.flags & EF_SOUND_EVERYWHERE)) return true; /* the map's ambience (G_SetAmbientLoop) */
     if (!marker) return G_FowPlayerCanSeeEntity(player, ent);
     if (player >= MAX_PLAYERS) return false;
     if (marker->contact == WC3_MINIMAP_CONTACT_CREEP_CAMP) return !mm_camps_hidden[player];

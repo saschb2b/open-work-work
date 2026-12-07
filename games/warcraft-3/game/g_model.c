@@ -538,6 +538,7 @@ void G_SetUnitAnimation(edict_t *unit, cstring_t animname) {
     unit->animation = !strcasecmp(primary, "walk") ?
         AnimationVariantForProperties(GetModel(unit->s.model), request, unit->animation_props) : NULL;
     if (!unit->animation) unit->animation = G_GetUnitAnimation(unit, request);
+    G_SetMovementLoopSound(unit, !strcasecmp(primary, "walk"));
 }
 
 /* Destructables do not normally run a unit move sequence. The JASS animation

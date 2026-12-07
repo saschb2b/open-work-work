@@ -911,6 +911,7 @@ UnitAckSounds_t *g_AbilitySounds; uint32_t g_AbilitySoundsCount;
 UnitAckSounds_t *g_AmbienceSounds; uint32_t g_AmbienceSoundsCount;
 UnitAckSounds_t *g_AnimSounds; uint32_t g_AnimSoundsCount;
 UnitAckSounds_t *g_DialogSounds; uint32_t g_DialogSoundsCount;
+UnitAckSounds_t *g_AmbientMusic; uint32_t g_AmbientMusicCount;
 MusicData_t *g_MusicData; uint32_t g_MusicDataCount;
 ItemData_t *g_ItemData; uint32_t g_ItemDataCount; static slkIndex_t item_idx;
 DestructableData_t *g_DestructableData; uint32_t g_DestructableDataCount; static slkIndex_t dest_idx;
@@ -1041,6 +1042,8 @@ static slkStore_t slk_stores[] = {
     /* JASS sound labels may also reference animation/dialogue sound rows. */
     { "AnimSounds",       "UI\\SoundInfo\\AnimSounds.slk",       sound_schema, sizeof(*g_AnimSounds),       (void **)&g_AnimSounds,       &g_AnimSoundsCount,       NULL, true },
     { "DialogSounds",     "UI\\SoundInfo\\DialogSounds.slk",     sound_schema, sizeof(*g_DialogSounds),     (void **)&g_DialogSounds,     &g_DialogSoundsCount,     NULL, true },
+    /* CreateMIDISound's labels (SetAmbientDaySound's LordaeronSummerDay, ...): the .wav rows retail plays for them. */
+    { "AmbientMusic",     "UI\\SoundInfo\\AmbientMusic.slk",     sound_schema, sizeof(*g_AmbientMusic),     (void **)&g_AmbientMusic,     &g_AmbientMusicCount,     NULL, true },
     /* Music.slk never shipped in retail MPQs; Warsmash loads it optionally and readers fall back to the raw token. */
     { "Music",            "UI\\SoundInfo\\Music.slk",            music_schema, sizeof(*g_MusicData),        (void **)&g_MusicData,        &g_MusicDataCount,        NULL, true },
     { "ItemData", "Units\\ItemData.slk", item_schema, sizeof(*g_ItemData), (void **)&g_ItemData, &g_ItemDataCount, &item_idx },
@@ -2457,6 +2460,13 @@ UnitAckSounds_t const *G_DialogSound(cstring_t name) {
     FOR_LOOP(i, g_DialogSoundsCount)
         if (g_DialogSounds[i].name && !strcmp(g_DialogSounds[i].name, name)) return g_DialogSounds + i;
     return &zero;
+}
+
+/* NULL when AmbientMusic.slk has no such label: CreateMIDISound then makes a sound that plays nothing. */
+UnitAckSounds_t const *G_AmbientMusic(cstring_t name) {
+    FOR_LOOP(i, g_AmbientMusicCount)
+        if (name && g_AmbientMusic[i].name && !strcmp(g_AmbientMusic[i].name, name)) return g_AmbientMusic + i;
+    return NULL;
 }
 
 UnitAckSounds_t const *G_KeyedSound(cstring_t name) {
